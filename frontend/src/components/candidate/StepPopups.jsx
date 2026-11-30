@@ -108,14 +108,16 @@ function VerifyDialog({ app, onClose, onDone }) {
   const f = app.facts || {};
   const missing = CHECKS.filter(([k]) => !ticks[k]);
   const ready = missing.length === 0 || note.trim().length >= 3;
+  // A team lead's own check goes straight to the BDE: no "TL check" by the same TL (founder 2026-11-30). Not the BDE TL; not internal hiring.
+  const lead = !!user && ['TL', 'STL'].includes(user.atsRole) && String(user.atsDepartment || '').toUpperCase() !== 'BDE' && !app.internal;
   async function send() {
     setBusy(true); setError('');
     const line = CHECKS.map(([k, label]) => `${label.split(' ')[0]} ${ticks[k] ? '✓' : '✗'}`).join(' · ');
     const comment = `Verify checklist — ${line}${note.trim() ? `. Note: ${note.trim()}` : ''}`;
     try {
-      const out = await boardMove(app.id, 'tl', { comment });
+      const out = await boardMove(app.id, lead ? 'bde' : 'tl', { comment: lead ? `${comment}. Checked by the team lead: sent straight to the BDE.` : comment });
       if (!out) { setBusy(false); return; }
-      onDone({ text: `Sent to team lead. ${app.name} is now at TL check.`, undo: { id: app.id, stage: app.stage, name: app.name } });
+      onDone({ text: lead ? `Sent to BDE. ${app.name} is now at BDE Review.` : `Sent to team lead. ${app.name} is now at TL check.`, undo: { id: app.id, stage: app.stage, name: app.name } });
       onClose();
     } catch (err) {
       if (err.response && err.response.data && err.response.data.code === 'SALARY_NEEDED') setAddSalary(true);
@@ -131,7 +133,7 @@ function VerifyDialog({ app, onClose, onDone }) {
         <>
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
           <button type="button" className="btn btn-primary" disabled={busy || !ready} onClick={send}>
-            {busy ? 'Sending…' : (app.internal ? 'Send to dept head / team lead' : 'Send to team lead')}
+            {busy ? 'Sending…' : (app.internal ? 'Send to dept head / team lead' : (lead ? 'Send to BDE' : 'Send to team lead'))}
           </button>
         </>
       )}

@@ -175,7 +175,7 @@ const PHASE_ENTRIES = [
 // null when the move is fine, otherwise the sentence to show. `resumeFrom` is
 // the stage a HOLD / REJECTED candidate was at before it (from the stage
 // history) — a re-open may go back there, or one phase on from it.
-function stageMoveProblem(fromStage, toStage, { internal = false, resumeFrom = null } = {}) {
+function stageMoveProblem(fromStage, toStage, { internal = false, resumeFrom = null, lead = false } = {}) {
   if (!toStage || fromStage === toStage) return null;
   if (EXTRA_STAGE_CODES.includes(toStage)) return null; // Hold / Reject: always
   let base = fromStage;
@@ -197,6 +197,10 @@ function stageMoveProblem(fromStage, toStage, { internal = false, resumeFrom = n
   // HR RUNS INTERNAL HIRING START TO END (founder 2026-11-03: "TLs dhi evaridhi em vundadhu, mottham antha start to end, HR ey chustharu"):
   // HR books the interview straight from its own check - there is no Dept head / TL step any more.
   if (internal && from === 0 && toStage === 'INTERVIEW_SCHEDULED') return null;
+  // A TEAM LEAD WHO CHECKS A PERSON SENDS THEM STRAIGHT TO THE BDE (founder 2026-11-30: "thaney TL kabbati, thanu evarinaina candidate ni
+  // add chesthey, verify chesi, direct ga BDE ki pampey option raavali"): there is no "TL check" by the same TL. lead = the mover is a
+  // department TL / STL (not the BDE TL).
+  if (lead && !internal && from === 0 && toStage === 'WITH_BDE') return null;
   // the sentence reads the internal chain's words too: no team lead, no client manager on TeamLink's own hires
   const name = (code) => stageLabelFor(code, { internal });
   if (internal && from < STAGE_PHASE.INTERVIEW_SCHEDULED) {

@@ -623,7 +623,8 @@ async function applyStageMove(user, applicationId, body = {}, opts = {}) {
   // The BDE team is never asked at the share step (they cannot see or type a candidate's salary); Admins stay exempt.
   // utils/salaryFit.js missingOf(): a "Fresher" current salary counts as given.
   {
-    const toTl = stage === 'TL_REVIEW' && ['NEW', 'AI_INTERVIEW_REQUIRED', 'AI_INTERVIEW_SCHEDULED', 'AI_INTERVIEW_COMPLETED', 'RECRUITER_REVIEW', 'RECRUITER_APPROVED'].includes(existing.stage);
+    // (a team lead's own check goes straight to the BDE - founder 2026-11-30 - and needs the salaries just the same)
+    const toTl = ['TL_REVIEW', 'WITH_BDE'].includes(stage) && ['NEW', 'AI_INTERVIEW_REQUIRED', 'AI_INTERVIEW_SCHEDULED', 'AI_INTERVIEW_COMPLETED', 'RECRUITER_REVIEW', 'RECRUITER_APPROVED'].includes(existing.stage);
     const toShare = ['SHARED_WITH_CLIENT', 'CLIENT_REVIEW'].includes(stage) && !['SHARED_WITH_CLIENT', 'CLIENT_REVIEW', 'CLIENT_SHORTLISTED', 'INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED', 'SELECTED', 'OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED'].includes(existing.stage);
     if ((toTl || toShare) && existing.requirement && !existing.requirement.internal && !stageGlobal(user)) {
       // eslint-disable-next-line global-require
@@ -811,7 +812,8 @@ async function applyStageMove(user, applicationId, body = {}, opts = {}) {
       resumeFrom = parked ? parked.fromStage : null;
     }
     const internal = hiringTypeOf(existing, existing.requirement) === 'TeamLink Internal Hire';
-    const chain = stageMoveProblem(existing.stage, stage, { internal, resumeFrom });
+    const lead = DEPT_HEAD_ROLES.includes(stageRoleOf(user)) && !require('../utils/scope').isBdeTl(user); // eslint-disable-line global-require
+    const chain = stageMoveProblem(existing.stage, stage, { internal, resumeFrom, lead });
     if (chain) return { status: 409, body: { error: chain } };
     // INTERNAL HIRING: the Dept Head / TL approves (HR Review → Dept Head / TL
     // → Interview). HR owns the other internal stages, but an internal
