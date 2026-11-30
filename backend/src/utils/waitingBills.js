@@ -31,12 +31,16 @@ function namesIt(txn, bill) {
   return rule ? rule[1].test(text) : (cat.length >= 5 && hay.includes(cat));
 }
 
+// marked Paid because a proof was attached: its statement line is still to come (never for cash or card payments)
+const paidByProof = (e) => e.approvalStatus === 'PAID' && !!e.proofFile && !/cash|card/i.test(e.paymentMode || '');
+
 function find(txn, expenses, planCategory) {
   if (!txn || txn.type !== 'Debit') return null;
   const T = monthNo(txn.date);
-  const waiting = (expenses || []).filter((e) => ['PENDING', 'APPROVED'].includes(e.approvalStatus) && !e.bankTxnId && e.entryKind !== 'hand' && e.expenseDate)
+  const waiting = (expenses || []).filter((e) => (['PENDING', 'APPROVED'].includes(e.approvalStatus) || paidByProof(e)) && !e.bankTxnId && e.entryKind !== 'hand' && e.expenseDate)
     .map((e) => ({ e, gap: monthNo(e.expenseDate) - T }))
-    .filter((x) => x.gap <= 1)
+    // a bill already Paid is only looked for around its own month
+    .filter((x) => x.gap <= 1 && (x.e.approvalStatus !== 'PAID' || x.gap >= -1))
     // own month, then earlier (nearest first), then the next month
     .sort((a, b) => rank(a.gap) - rank(b.gap));
   if (!waiting.length) return null;
@@ -52,6 +56,6 @@ function find(txn, expenses, planCategory) {
 }
 function rank(gap) { if (gap === 0) return 0; if (gap < 0) return -gap; return 1000 + gap; }
 
-const holdReason = (bill) => `${bill.category} ${bill.expenseCode || ''} of ₹${net(bill).toLocaleString('en-IN')} (${String(bill.expenseDate).slice(0, 10)}) is waiting to be paid - match this line to it; no new expense was made`.replace(/\s+/g, ' ');
+const holdReason = (bill) => `${bill.category} ${bill.expenseCode || ''} of ₹${net(bill).toLocaleString('en-IN')} (${String(bill.expenseDate).slice(0, 10)}) ${bill.approvalStatus === 'PAID' ? 'is already entered with its proof' : 'is waiting to be paid'} - match this line to it; no new expense was made`.replace(/\s+/g, ' ');
 
 module.exports = { find, holdReason, namesIt };

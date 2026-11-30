@@ -3110,8 +3110,29 @@ router.post('/:id/proof', async (req, res) => {
   }
   // Replacing a proof removes the old bytes rather than orphaning them.
   if (existing.proofFile && existing.proofFile !== data.proofFile) attachments.remove(existing.proofFile);
-  const expense = await prisma.officeExpense.update({ where: { id: existing.id }, data: { ...data, updatedById: req.user.id } });
+  let expense = await prisma.officeExpense.update({ where: { id: existing.id }, data: { ...data, updatedById: req.user.id } });
   const name = data.proofName;
+  // PROOF ATTACHED = PAID (founder 2026-11-30): a real file on a Pending (or old Approved) bill, attached by somebody who
+  // may mark bills Paid, marks it Paid. The Change status window sends keepStatus=1: it sets the status itself.
+  const from = approvalOf(existing);
+  if (data.proofFile && req.query.keepStatus !== '1' && existing.entryKind !== 'hand' && ['PENDING', 'APPROVED'].includes(from) && await isApprover(req.user)) {
+    const now = new Date();
+    const actor = req.user.name || req.user.email || null;
+    const done = await prisma.officeExpense.updateMany({
+      where: { id: existing.id, approvalStatus: existing.approvalStatus },
+      data: {
+        approvalStatus: 'PAID', paidStatus: 'Paid', paidAt: now, paidById: req.user.id,
+        ...(from === 'PENDING' ? { approvedById: req.user.id, approvedAt: now, approvedBy: actor } : {}),
+      },
+    });
+    if (done.count === 1) {
+      expense = await prisma.officeExpense.findUnique({ where: { id: existing.id } });
+      if (existing.vendorId) require('../utils/vendorPosting').syncExpense(existing.id, { id: req.user.id, name: actor }).catch((e) => console.error('[vendor-post]', e && e.message)); // eslint-disable-line global-require, no-console
+      await logAudit({
+        userId: req.user.id, actorName: actor, action: 'Office expense status: Paid', entity: 'OfficeExpense', entityId: existing.id, field: 'approvalStatus', fieldLabel: 'Approval status', fromValue: from, toValue: 'PAID', reason: `Proof attached: ${name}`, approvalStatus: 'PAID', approvedByName: actor, approvedAt: now,
+      });
+    }
+  }
   // Spec 21: "Bill Uploaded" the first time, "Bill Updated" when it replaces one.
   const replacing = !!(existing.proofName || existing.proofFile);
   await logAudit({

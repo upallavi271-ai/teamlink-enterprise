@@ -47,7 +47,7 @@ export default function ExpenseStatusModal({ expense, onClose, onDone }) {
       if (file) { // the proof first: if it cannot be stored, nothing else changes
         const fd = new FormData();
         fd.append('file', file);
-        await api.post(`/office-expenses/${x.id}/proof`, fd);
+        await api.post(`/office-expenses/${x.id}/proof?keepStatus=1`, fd);
       }
       const body = to === 'PAID' ? { action: 'mark_paid', paymentDate: date, paymentMode: mode } : { action: 'mark_pending', reason: reason.trim() };
       const r = await api.patch(`/office-expenses/${x.id}/status`, body);

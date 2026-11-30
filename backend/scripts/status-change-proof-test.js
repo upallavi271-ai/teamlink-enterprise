@@ -45,7 +45,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     const f1 = await fresh(e1.id);
     Z.check('E1 marked Paid WITHOUT proof: allowed, Paid, payment date + mode saved, no attachment', r1.status === 200 && f1.approvalStatus === 'PAID' && f1.paidStatus === 'Paid' && f1.paymentDate === '2026-10-25' && f1.paymentMode === 'UPI' && !f1.proofFile && !r1.body.attachment, [r1.status, r1.body && r1.body.error, f1.approvalStatus]);
     const e2 = await mkExp('B');
-    const p2 = await upload(`/api/office-expenses/${e2.id}/proof`);
+    const p2 = await upload(`/api/office-expenses/${e2.id}/proof?keepStatus=1`);
     const r2 = await status(e2.id, { action: 'mark_paid', paymentDate: '2026-10-26', paymentMode: 'Bank Transfer' });
     Z.check('E2 proof attached first, then Paid: Paid with the file on it', [200, 201].includes(p2.status) && r2.status === 200 && r2.body.status === 'PAID' && r2.body.attachment && r2.body.attachment.onServer === true, [p2.status, p2.body && p2.body.error, r2.status, r2.body && r2.body.attachment]);
     const r3 = await status(e1.id, { action: 'mark_pending', reason: 'marked paid by mistake' });

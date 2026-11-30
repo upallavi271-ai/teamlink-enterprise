@@ -84,8 +84,9 @@ export default function ExpenseDrawer({
     fd.append('file', file);
     setBusy('bill'); setErr('');
     try {
-      await api.post(`/office-expenses/${id}/proof`, fd);
-      setNote(`${file.name} attached.`);
+      const r = await api.post(`/office-expenses/${id}/proof`, fd);
+      const paidNow = st !== 'PAID' && r.data?.approvalStatus === 'PAID';
+      setNote(`${file.name} attached.${paidNow ? ' The expense is now Paid.' : ''}`);
       refresh();
     } catch (e2) { setErr(e2.response?.data?.error || 'The file could not be attached.'); }
     setBusy('');
