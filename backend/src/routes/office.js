@@ -1943,6 +1943,33 @@ router.get('/overview', async (req, res) => {
 // period does not matter to them (every open invoice, every unpaid bill).
 // Behind the same guards as the rest of this router: Office & Expenses view
 // and an Accounts-desk role, so a login that cannot open this page gets 403.
+// WHAT META CHARGED US (utils/metaSpend.js): anyone who may open this page can look; only the Super Admin books or switches on.
+const metaBoss = (req, res) => { if (req.user.role === 'SUPER_ADMIN') return true; res.status(403).json({ error: 'Only the Super Admin can add Meta charges to the books.' }); return false; };
+const metaRun = (apply) => async (req, res, next) => {
+  try {
+    if (apply && !metaBoss(req, res)) return null;
+    const out = await require('../utils/metaSpend').pull({ from: req.body?.from, to: req.body?.to, apply, user: req.user }); // eslint-disable-line global-require
+    return out.error ? res.status(400).json({ error: out.error }) : res.json(out);
+  } catch (err) { return next(err); }
+};
+router.get('/meta-spend', async (req, res, next) => {
+  try { return res.json(await require('../utils/metaSpend').status()); } catch (err) { return next(err); } // eslint-disable-line global-require
+});
+router.post('/meta-spend/preview', metaRun(false));
+router.post('/meta-spend/apply', metaRun(true));
+router.put('/meta-spend/settings', async (req, res, next) => {
+  try {
+    if (!metaBoss(req, res)) return null;
+    const MS = require('../utils/metaSpend'); // eslint-disable-line global-require
+    const auto = req.body?.auto === true;
+    const since = String(req.body?.since || '').slice(0, 10);
+    if (auto && !/^\d{4}-\d{2}-\d{2}$/.test(since)) return res.status(400).json({ error: 'Choose the date to start from.' });
+    await MS.save(auto ? { auto, since, lastRun: null } : { auto }, req.user);
+    await logAudit({ userId: req.user.id, action: `Meta charges daily read switched ${auto ? 'on' : 'off'}`, entity: 'AppSetting', entityId: 'meta.spend', toValue: auto ? `from ${since}` : 'off' });
+    return res.json(await MS.status());
+  } catch (err) { return next(err); }
+});
+
 router.get('/credit-card', async (req, res) => {
   const CP = require('../utils/cardPayment'); // eslint-disable-line global-require
   const scope = await officeScope({ period: req.query.period || 'all' });

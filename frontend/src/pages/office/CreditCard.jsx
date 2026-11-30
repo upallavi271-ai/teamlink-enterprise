@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import api from '../../api';
 import Modal from '../../components/Modal.jsx';
 import { money2, fmtD } from './officeUtil';
+import MetaSpend from './MetaSpend.jsx';
 
 function Rows({ rows, empty, canManage, onEdit }) {
   if (!rows.length) return <p className="small-muted">{empty}</p>;
@@ -29,16 +30,17 @@ function Rows({ rows, empty, canManage, onEdit }) {
   );
 }
 
-export default function CreditCard({ period, reloadKey, canManage, onAdd, onEdit, onClose }) {
+export default function CreditCard({ period, reloadKey, canManage, onAdd, onEdit, onClose, onChanged }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const [own, setOwn] = useState(0); // reload after Meta charges are added
   useEffect(() => {
     let live = true;
     api.get('/office-expenses/credit-card', { params: { period } })
       .then((r) => { if (live) setData(r.data); })
       .catch((e) => { if (live) setError(e.response?.data?.error || 'The credit card figures could not be loaded.'); });
     return () => { live = false; };
-  }, [period, reloadKey]);
+  }, [period, reloadKey, own]);
   return (
     <Modal title="Credit Card" note={data ? data.period : null} size="xwide" onClose={onClose}
       footer={(
@@ -55,6 +57,7 @@ export default function CreditCard({ period, reloadKey, canManage, onAdd, onEdit
             <div className="stat"><div className="small-muted">Spent on the card (counted as expense)</div><div style={{ fontSize: 22, fontWeight: 700 }}>{money2(data.spendTotal)}</div><div className="small-muted">{data.spends.length} expense(s)</div></div>
             <div className="stat"><div className="small-muted">Paid to the card (not counted)</div><div style={{ fontSize: 22, fontWeight: 700 }}>{money2(data.paymentTotal)}</div><div className="small-muted">{data.payments.length} payment(s)</div></div>
           </div>
+          <MetaSpend onAdded={() => { setOwn((n) => n + 1); onChanged?.(); }} />
           <h4 style={{ margin: '14px 0 6px' }}>Expenses made on the card</h4>
           <Rows rows={data.spends} empty="No card expense in this period yet. Press “+ Add card expense” and enter what was bought on the card." canManage={canManage} onEdit={onEdit} />
           <h4 style={{ margin: '16px 0 6px' }}>Card bill payments</h4>

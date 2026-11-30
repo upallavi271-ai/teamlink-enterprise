@@ -720,6 +720,7 @@ const server = app.listen(PORT, () => {
   setTimeout(() => require('./marketing/aiclips').resume().catch((e) => console.error('[omni-mk] clip resume:', e.message)), 15 * 1000).unref();
   // Timesheet daily tracking: 18:00 "not finished today - what happened?", 19:00 to whoever gave it - utils/taskDayUpdate.js (2026-11-10)
   require('./utils/taskDayUpdate').start();
+  require('./utils/metaSpend').start(); // Meta charges into office expenses, once a day: does nothing until the Super Admin switches it on (Office > Credit Card)
   require('./utils/staffingX/boot').start(); // contract staffing timers (VMS sync, Monday timesheet reminders): each OFF until its Admin switch is on; never in the sandbox
   require('./utils/mktb/agents').start(); // market wave B timers: each one does nothing until its Admin switch is ON; never in the sandbox
   // Market wave C (2026-11-21): connected mailboxes read every 5 minutes and job-alert emails every 6 hours - each only while its Admin switch is on; never in the sandbox.

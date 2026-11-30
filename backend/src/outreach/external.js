@@ -513,6 +513,7 @@ async function deleteItem(user, isAdmin, id) {
 }
 
 module.exports = {
+  secretValues, // server only (utils/metaSpend.js reads the ad account's saved token); never put in a response
   SERVICES, IDS, defOf, ensure, resetSchema, setFetcher, sandbox, publicState, save, runCheck, disconnect, normalise,
   settings, saveSettings, saveGoogleBudget,
   NETWORKS, PLANNED_NETWORKS, listPosts, getPost, createPost, deletePost, istToMs,

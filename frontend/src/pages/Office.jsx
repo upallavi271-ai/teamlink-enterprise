@@ -256,6 +256,7 @@ export default function Office() {
           reloadKey={reloadKey}
           canManage={canManage}
           onClose={() => setCard(false)}
+          onChanged={changed}
           onAdd={() => setQuick({ row: null, preset: { paymentMode: 'Credit Card', status: 'PAID' } })}
           onEdit={async (r) => {
             try { const d = await api.get(`/office-expenses/${r.id}`); setQuick({ row: d.data }); } catch (e) { setError(e.response?.data?.error || 'That expense could not be opened.'); }
