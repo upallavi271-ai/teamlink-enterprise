@@ -154,3 +154,6 @@ export function selOfMonthKey(mk) {
   if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return null;
   return monthSel(Number(m[1]), Number(m[2]) - 1);
 }
+
+// Vasu is the one who sends the money (founder 2026-11-30): what Vasu paid is never "to be sent" back to anybody.
+export const isSender = (name) => /^vasu$/i.test(String(name || '').trim());

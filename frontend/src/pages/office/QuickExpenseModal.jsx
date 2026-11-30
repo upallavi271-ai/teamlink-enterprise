@@ -16,7 +16,7 @@ import api from '../../api';
 import Modal from '../../components/Modal.jsx';
 import Combo from '../../components/Combo.jsx';
 import { APPROVAL, ApprovalBadge } from './approval.jsx';
-import { money2, todayIso, fmtD } from './officeUtil';
+import { money2, todayIso, fmtD, isSender } from './officeUtil';
 import { FormSection, useJumpToInvalid } from './FormSections.jsx';
 import AddVendorModal from './AddVendorModal.jsx';
 
@@ -315,6 +315,7 @@ export default function QuickExpenseModal({
           </Combo>
           <em className="oe-qx-hint">Leave empty when the office account paid it</em>
         </div>
+        {!isSender(f.paidByPerson) && (
         <div className="field">
           <span>Money sent back to them?</span>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 40, flexWrap: 'wrap' }}>
@@ -323,6 +324,7 @@ export default function QuickExpenseModal({
             {f.returned && <input type="date" value={f.returnedOn} onChange={set('returnedOn')} aria-label="Date the money was sent back" style={{ flex: '1 1 140px' }} />}
           </div>
         </div>
+        )}
 
         <FormSection id="oe-qx-s-amount" title="Amount & GST" className="oe-qx-full" />
         <label className={`field${bad('amount') ? ' oe-qx-bad' : ''}`} data-invalid={inv('amount')} onBlur={touch('amount')}><span>Amount (₹, before GST)</span>

@@ -31,7 +31,7 @@ import VendorListModal from './VendorListModal.jsx';
 import { ApprovalBadge, detailCache } from './approval.jsx';
 import { payChip } from './paymentProof';
 import './payproof.css';
-import { money, money2, fmtD, saveBlob } from './officeUtil';
+import { money, money2, fmtD, saveBlob, isSender } from './officeUtil';
 import './officefilters.css';
 
 const PAGE_SIZE = 10;
@@ -262,6 +262,7 @@ export default function ExpenseLedger({
                   {!r.paidByPerson ? <span className="cell-muted">Office</span> : (
                     <>
                       <b>{r.paidByPerson}</b>
+                      {!isSender(r.paidByPerson) && (
                       <div>
                         <span className={`status ${r.personSettledOn ? 'priority-low' : 'priority-high'}`}>{r.personSettledOn ? `Sent ${fmtD(r.personSettledOn)}` : 'To be sent'}</span>
                         {canManage && (
@@ -279,6 +280,7 @@ export default function ExpenseLedger({
                           >{r.personSettledOn ? 'Undo' : 'Mark sent'}</button></>
                         )}
                       </div>
+                      )}
                     </>
                   )}
                 </td>
