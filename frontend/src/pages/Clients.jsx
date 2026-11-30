@@ -28,6 +28,8 @@ import ClientEditModal from '../components/clients/ClientEditModal.jsx';
 import { FollowUpImportButton } from '../components/clients/FollowUpImport.jsx';
 import AddClientWizard from '../components/clients/AddClientWizard.jsx';
 import ClientRowActions, { NoteModal } from '../components/clients/ClientRowActions.jsx';
+import Modal from '../components/Modal.jsx';
+import FollowUpLog from '../components/clients/FollowUpLog.jsx';
 import { useClientsMeta, HEALTH_HINT } from '../components/clients/clientsMeta.js';
 import { LifecycleChip, RequestsPanel } from '../components/clients/ClientLifecycle.jsx';
 import { FollowUpsPanel } from '../components/clients/ClientBusiness.jsx';
@@ -232,6 +234,7 @@ export default function Clients() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [editing, setEditing] = useState(null);
   const [noteFor, setNoteFor] = useState(null);
+  const [followFor, setFollowFor] = useState(null); // the client whose follow-ups are open in the pop-up
   // Tick clients -> "Message these N" (only for logins the server lets message clients).
   const mayMessage = useMayMessage('clients', true);
   const [ticked, setTicked] = useState([]);
@@ -836,6 +839,7 @@ export default function Clients() {
                     meta={meta}
                     onEdit={(row) => setEditing(row)}
                     onNote={(row) => setNoteFor(row)}
+                    onFollowUps={(row) => setFollowFor(row)}
                   />
                 </td>
               </tr>
@@ -898,6 +902,11 @@ export default function Clients() {
           onClose={() => setEditing(null)}
           onSaved={() => { setEditing(null); setFlash('Client saved.'); load(); }}
         />
+      )}
+      {followFor && (
+        <Modal title={`Follow-ups - ${followFor.name}`} onClose={() => { setFollowFor(null); load(); }} size="wide">
+          <FollowUpLog key={followFor.id} clientId={followFor.id} />
+        </Modal>
       )}
       {noteFor && (
         <NoteModal client={noteFor} onClose={() => setNoteFor(null)} onSaved={() => { setNoteFor(null); setFlash(`Note added to ${noteFor.name}.`); load(); }} />

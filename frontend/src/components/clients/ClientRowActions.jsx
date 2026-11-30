@@ -69,7 +69,7 @@ export function NoteModal({ client, onClose, onSaved }) {
 // (the Client manager (BDE) field); Pause / Reactivate / Ask to pause /
 // Archive / Restore / Delete are buttons in the Client 360 header (the row
 // opens Client 360).
-export default function ClientRowActions({ c, meta, onEdit, onNote }) {
+export default function ClientRowActions({ c, meta, onEdit, onNote, onFollowUps }) {
   const navigate = useNavigate();
   if (!meta) return null;
   const a = meta.actions || {};
@@ -113,6 +113,10 @@ export default function ClientRowActions({ c, meta, onEdit, onNote }) {
       )}
       {a.note && (
         <button type="button" className="clrole-quick" title="Add a note to this client" onClick={() => onNote?.(c)}>Note</button>
+      )}
+      {/* the client's follow-ups in a pop-up, without leaving the list (founder 2026-11-30) */}
+      {onFollowUps && (
+        <button type="button" className="clrole-quick" title="See and add this client's follow-ups" onClick={() => onFollowUps(c)}>Follow-ups</button>
       )}
     </div>
   );
