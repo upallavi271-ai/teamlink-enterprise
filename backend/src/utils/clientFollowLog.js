@@ -50,6 +50,37 @@ async function writeStatus(user, clientId, status) {
   const value = JSON.stringify({ status, by: user.name || null, at: new Date().toISOString() });
   await prisma.appSetting.upsert({ where: { key: STATUS_PREFIX + clientId }, create: { key: STATUS_PREFIX + clientId, value, updatedById: user.id, updatedByName: user.name || null }, update: { value, updatedById: user.id, updatedByName: user.name || null } });
 }
+// THE WORK STATUS FOLLOWS THE FACTS (founder 2026-11-30: "req anni close chesam, close chesaa kuda running ani chupisthundhi ... client ni pause
+// chesam, pause chesthey kuda running ani chupisthundhi"). The status saved from the BDE sheets or set by hand is only a starting point:
+//   client paused                                   -> On hold      client archived / inactive  -> Stopped
+//   an open requirement                             -> the saved status, or Running (a saved "No requirement" is out of date -> Running)
+//   requirements, none open, some on hold           -> On hold
+//   requirements, all closed                        -> No requirement (Stopped stays Stopped)
+//   no requirement in TeamLink                      -> the saved status, but never Running
+const CLOSED_REQ = /^(CLOSED|CANCELLED)/;
+function workStatusFromFacts(stored, { lifecycle = 'Active', open = 0, onHold = 0, total = 0 } = {}) {
+  if (lifecycle === 'Paused') return 'On hold';
+  if (lifecycle === 'Archived' || lifecycle === 'Inactive') return 'Stopped';
+  if (open > 0) return stored && stored !== 'No requirement' ? stored : 'Running';
+  if (total > 0) return onHold > 0 || stored === 'On hold' ? 'On hold' : (stored === 'Stopped' ? 'Stopped' : 'No requirement');
+  return stored === 'Running' ? 'No requirement' : (stored || null);
+}
+// clientId -> { open, onHold, total } over all its requirements (the client's own fact, not one login's view)
+async function requirementFacts(clientIds) {
+  const out = new Map();
+  for (let i = 0; i < clientIds.length; i += 500) {
+    // eslint-disable-next-line no-await-in-loop
+    const got = await prisma.requirement.groupBy({ by: ['clientId', 'status'], where: { clientId: { in: clientIds.slice(i, i + 500) } }, _count: { _all: true } });
+    got.forEach((g) => {
+      const f = out.get(g.clientId) || { open: 0, onHold: 0, total: 0 };
+      const n = g._count._all; const st = String(g.status || '').toUpperCase();
+      f.total += n;
+      if (st === 'ON_HOLD') f.onHold += n; else if (!CLOSED_REQ.test(st)) f.open += n;
+      out.set(g.clientId, f);
+    });
+  }
+  return out;
+}
 // the client's requirements, for the line's "which requirement"
 async function requirementsOf(user, clientId) {
   const rows = await prisma.requirement.findMany({ where: { AND: [{ clientId }, S.requirementWhere(user)] }, select: { id: true, title: true, reqCode: true, status: true }, orderBy: { createdAt: 'desc' }, take: 300 });
@@ -107,12 +138,15 @@ async function list(user, q) {
   const reqNames = Object.fromEntries(reqs.map((r) => [r.id, [r.reqCode, r.title].filter(Boolean).join(' · ')]));
   const people = [...new Set(all.map((e) => e.byName).filter(Boolean))].sort();
   const [requirements, work] = await Promise.all([requirementsOf(user, found.client.id), statusOfClient(found.client.id)]);
+  const facts = (await requirementFacts([found.client.id])).get(found.client.id) || {};
+  const lifeRow = await prisma.client.findUnique({ where: { id: found.client.id }, select: { status: true } });
+  const shown = workStatusFromFacts(work ? work.status : null, { ...facts, lifecycle: require('./clientLifecycle').lifecycleOf(lifeRow && lifeRow.status) }); // eslint-disable-line global-require
   const entries = (await withCallBacks(all.map((e) => publicEntry(e, reqNames)))).map((e, i) => ({ ...e, canEdit: mayEditLine(user, all[i]), canDelete: mayManage(user) }));
   return {
     status: 200,
     body: {
       tabs: FOLLOW_TABS.map(([key, label]) => ({ key, label, count: entries.filter((e) => e.tab === key).length })),
-      requirements, workStatus: work ? work.status : null, workStatusBy: work ? work.by : null, workStatuses: WORK_STATUSES, canSetStatus: mayImport(user),
+      requirements, workStatus: shown, savedWorkStatus: work ? work.status : null, workStatusBy: work && shown === work.status ? work.by : (shown ? 'TeamLink, from the requirements and the client status' : null), workStatuses: WORK_STATUSES, canSetStatus: mayImport(user),
       client: found.client,
       requirement: found.requirement ? { id: found.requirement.id, label: [found.requirement.reqCode, found.requirement.title].filter(Boolean).join(' · ') } : null,
       entries,
@@ -807,5 +841,5 @@ async function teamExportRows(user, q) {
   };
 }
 
-module.exports = {
+module.exports = { workStatusFromFacts, requirementFacts,
   update, remove, setStatus, WORK_STATUSES, teamExportRows, exportRows, simplePreview, simpleCommit, parseSimpleSheet, candidateList, candidateAdd, teamHistory, list, add, importPreview, importCommit, parseSheet, leadingDate, matcher, mayWrite, mayImport, PREFIX };
