@@ -1,3 +1,4 @@
+import UpdateRequestBox from './candidate/UpdateRequestBox.jsx'; // ask TL / BDE / client for an update (2026-11-30)
 import { useEffect, useRef, useState } from 'react';
 import api from '../api';
 import SubStatusChip from './applications/SubStatusChip.jsx'; // the sub-status next to the stage (2026-11-17)
@@ -742,6 +743,8 @@ export function CandidateActions({
         {fullDelete && <FullDeleteButton candidateId={c.id} name={c.name} onDone={(msg) => { window.alert(msg); window.location.assign('/candidates'); }} />}
       </div>
       <WaOptInToggle entityType="candidate" id={c.id} />
+      {/* ask for an update up the chain when the step has waited more than 2 days (founder 2026-11-30) */}
+      {app && <UpdateRequestBox app={app} onFlash={onFlash} />}
 
       {moveOpen && app && moveList && (
         <div className="cdw-moveto" style={{ marginTop: 6 }}>

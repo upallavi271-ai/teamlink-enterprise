@@ -941,6 +941,34 @@ router.post('/interviews/:id/feedback/send', async (req, res) => {
   res.status(out.status || 200).json(out);
 });
 
+// ---- ASK FOR AN UPDATE up the chain (founder 2026-11-30, utils/updateRequests.js) ---------------------------------------------------------
+// recruiter -> TL -> BDE -> the client; the answer goes back to everyone who asked. The candidate must be in the login's scope.
+async function urApp(req, res, id) {
+  const app = await prisma.application.findFirst({ where: { AND: [{ id: String(id || '') }, require('../utils/scope').applicationWhere(req.user)] }, select: { id: true } }); // eslint-disable-line global-require
+  if (!app) { res.status(404).json({ error: 'That candidate is outside your access.' }); return null; }
+  return app;
+}
+const UR = () => require('../utils/updateRequests'); // eslint-disable-line global-require
+router.get('/applications/:id/update-request', async (req, res) => {
+  const app = await urApp(req, res, req.params.id); if (!app) return;
+  res.json(await UR().stateFor(app.id, req.user));
+});
+router.post('/applications/:id/update-request', async (req, res) => {
+  const app = await urApp(req, res, req.params.id); if (!app) return;
+  const out = await UR().ask(app.id, req.user, req.body && req.body.note);
+  res.status(out.status || 200).json(out);
+});
+router.post('/update-requests/:fuId/:act', async (req, res) => {
+  const t = await prisma.applicationFollowUp.findUnique({ where: { id: req.params.fuId }, select: { applicationId: true } });
+  if (!t) { res.status(404).json({ error: 'That request was not found.' }); return; }
+  const app = await urApp(req, res, t.applicationId); if (!app) return;
+  const b = req.body || {};
+  const fn = { forward: () => UR().forward(req.params.fuId, req.user, b.note), client: () => UR().askedClient(req.params.fuId, req.user, b.note), answer: () => UR().answer(req.params.fuId, req.user, b.answer) }[req.params.act];
+  if (!fn) { res.status(400).json({ error: 'Unknown action.' }); return; }
+  const out = await fn();
+  res.status(out.status || 200).json(out);
+});
+
 // ---- AI interview tab actions ----------------------------------------------
 // An expired AI interview never rejects the candidate: it can be extended,
 // resent, or handed to a recruiter for a manual screen.
