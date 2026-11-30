@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import api from '../../api';
 import './profitLoss.css';
 
@@ -20,7 +20,26 @@ function Share({ pct, kind }) {
   return <span className="pl-share" aria-hidden="true"><i className={kind} style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} /></span>;
 }
 
+// A row's name opens what is behind its figure (founder 2026-11-30: a click here must work).
+function Open({ name, open, onClick }) {
+  return (
+    <button type="button" className="link-btn" aria-expanded={open} onClick={onClick} style={{ textAlign: 'left', fontWeight: 600 }}>
+      {open ? '▾' : '▸'} {name}
+    </button>
+  );
+}
+const Invoices = ({ items }) => (
+  <table className="pl-table">
+    <thead><tr><th>Invoice</th><th>Candidate</th><th>Client</th><th>Date</th><th>Fee before GST</th></tr></thead>
+    <tbody>{items.map((x) => (
+      <tr key={x.id}><td><a href={`/invoices/${x.id}`} target="_blank" rel="noreferrer">{x.number || 'Open'}</a></td><td>{x.candidate || '—'}</td><td>{x.client || '—'}</td><td>{x.date || '—'}</td><td>{rs(x.amount)}</td></tr>
+    ))}</tbody>
+  </table>
+);
+const Behind = ({ span, children }) => <tr><td colSpan={span} style={{ background: 'var(--paper, #f7f8fa)', padding: 8 }}><div className="pl-scroll" style={{ maxHeight: 320 }}>{children}</div></td></tr>;
+
 function People({ d }) {
+  const [open, setOpen] = useState('');
   const earners = d.people.filter((p) => p.income > 0 && p.key !== 'none');
   const staff = d.people.filter((p) => p.income <= 0 && p.pay > 0);
   const none = d.people.find((p) => p.key === 'none');
@@ -32,14 +51,20 @@ function People({ d }) {
         <thead><tr><th>Recruiter</th><th>Joinings billed</th><th>Fees brought in</th><th>Salary</th><th>Profit / loss</th></tr></thead>
         <tbody>
           {earners.map((p) => (
-            <tr key={p.key}>
-              <td><b>{p.name}</b>{roleOf(p.role) && <div className="small-muted">{roleOf(p.role)}</div>}</td>
-              <td>{p.invoices}</td><td>{rs(p.income)}</td><td>{p.pay ? rs(p.pay) : <span className="small-muted">not on payroll</span>}</td>
-              <td className={tone(p.result)}>{rs(p.result)}</td>
-            </tr>
+            <Fragment key={p.key}>
+              <tr>
+                <td><Open name={p.name} open={open === p.key} onClick={() => setOpen(open === p.key ? '' : p.key)} />{roleOf(p.role) && <div className="small-muted">{roleOf(p.role)}</div>}</td>
+                <td>{p.invoices}</td><td>{rs(p.income)}</td><td>{p.pay ? rs(p.pay) : <span className="small-muted">not on payroll</span>}</td>
+                <td className={tone(p.result)}>{rs(p.result)}</td>
+              </tr>
+              {open === p.key && <Behind span={5}><Invoices items={p.items || []} /></Behind>}
+            </Fragment>
           ))}
           {none && none.income > 0 && (
-            <tr className="pl-dim"><td>Not linked to a recruiter</td><td>{none.invoices}</td><td>{rs(none.income)}</td><td>—</td><td className="pl-pos">{rs(none.income)}</td></tr>
+            <>
+              <tr className="pl-dim"><td><Open name="Not linked to a recruiter" open={open === 'none'} onClick={() => setOpen(open === 'none' ? '' : 'none')} /></td><td>{none.invoices}</td><td>{rs(none.income)}</td><td>—</td><td className="pl-pos">{rs(none.income)}</td></tr>
+              {open === 'none' && <Behind span={5}><Invoices items={none.items || []} /></Behind>}
+            </>
           )}
         </tbody>
       </table></div>
@@ -60,13 +85,17 @@ function People({ d }) {
 }
 
 function Clients({ d }) {
+  const [open, setOpen] = useState('');
   return (
     <div className="pl-view">
       <p className="pl-lead">Where the income came from: fees invoiced to each client, before GST.</p>
       <div className="pl-scroll"><table className="pl-table pl-narrow">
         <thead><tr><th>Client</th><th>Invoices</th><th>Income</th><th>Share</th></tr></thead>
         <tbody>{d.clients.map((c) => (
-          <tr key={c.name}><td>{c.name}</td><td>{c.invoices}</td><td className="pl-pos">{rs(c.income)}</td><td className="pl-share-cell"><Share pct={c.share} kind="inc" /> {c.share}%</td></tr>
+          <Fragment key={c.name}>
+            <tr><td><Open name={c.name} open={open === c.name} onClick={() => setOpen(open === c.name ? '' : c.name)} /></td><td>{c.invoices}</td><td className="pl-pos">{rs(c.income)}</td><td className="pl-share-cell"><Share pct={c.share} kind="inc" /> {c.share}%</td></tr>
+            {open === c.name && <Behind span={4}><Invoices items={c.items || []} /></Behind>}
+          </Fragment>
         ))}</tbody>
       </table></div>
     </div>
@@ -74,27 +103,39 @@ function Clients({ d }) {
 }
 
 function Expenses({ d }) {
+  const [open, setOpen] = useState('');
   return (
     <div className="pl-view">
       <p className="pl-lead">Where the money went, biggest first. Office bills are before GST.</p>
       <div className="pl-scroll"><table className="pl-table pl-narrow">
         <thead><tr><th>Expense</th><th>Amount</th><th>Share</th></tr></thead>
         <tbody>{d.costLines.map((c) => (
-          <tr key={c.name}><td>{c.name}</td><td className="pl-neg">{rs(-c.amount)}</td><td className="pl-share-cell"><Share pct={c.share} kind="cost" /> {c.share}%</td></tr>
+          <Fragment key={c.name}>
+            <tr><td><Open name={c.name} open={open === c.name} onClick={() => setOpen(open === c.name ? '' : c.name)} /></td><td className="pl-neg">{rs(-c.amount)}</td><td className="pl-share-cell"><Share pct={c.share} kind="cost" /> {c.share}%</td></tr>
+            {open === c.name && (
+              <Behind span={3}>
+                <table className="pl-table">
+                  <thead><tr><th>Date</th><th>Expense</th><th>Paid to</th><th>Details</th><th>Amount</th></tr></thead>
+                  {/* eslint-disable-next-line react/no-array-index-key */}
+                  <tbody>{(c.items || []).map((x, i) => <tr key={i}><td>{x.date}</td><td>{x.code || '—'}</td><td>{x.who || '—'}</td><td className="pl-note">{x.note || '—'}</td><td>{rs(x.amount)}</td></tr>)}</tbody>
+                </table>
+              </Behind>
+            )}
+          </Fragment>
         ))}</tbody>
       </table></div>
     </div>
   );
 }
 
-function Months({ d }) {
+function Months({ d, onPick }) {
   return (
     <div className="pl-view">
       <div className="pl-scroll"><table className="pl-table pl-narrow">
         <thead><tr><th>Month</th><th>Joinings</th><th>Earned</th><th>Spent</th><th>Profit / loss</th><th>Money received</th></tr></thead>
         <tbody>{d.rows.map((r) => (
           <tr key={r.month} className={r.result === null ? 'pl-dim' : ''}>
-            <td>{monthName(r.month)}{r.open ? ' (running)' : ''}</td><td>{r.joinings}</td><td>{rs(r.income)}</td>
+            <td>{r.result === null ? `${monthName(r.month)}${r.open ? ' (running)' : ''}` : <button type="button" className="link-btn" style={{ fontWeight: 600 }} onClick={() => onPick(r.month)}>▸ {monthName(r.month)}</button>}</td><td>{r.joinings}</td><td>{rs(r.income)}</td>
             <td>{r.noBills ? 'bills not entered' : rs(r.costs)}</td>
             <td className={r.result === null ? '' : tone(r.result)}>{r.result === null ? '—' : rs(r.result)}</td><td>{rs(r.received)}</td>
           </tr>
@@ -224,7 +265,7 @@ export default function ProfitLoss() {
       {view === 'people' && <People d={d} />}
       {view === 'clients' && <Clients d={d} />}
       {view === 'expenses' && <Expenses d={d} />}
-      {view === 'months' && <Months d={d} />}
+      {view === 'months' && <Months d={d} onPick={(m) => { setMonth(m); setView('clients'); }} />}
       {view === 'forecast' && <Forecast d={d} />}
       {view === 'checks' && <Checks d={d} />}
 

@@ -6,7 +6,7 @@
 //   income    = the fee on the month's invoices, before GST, after issued credit notes (creditNotes.billedOf); cancelled invoices left out
 //   payroll   = the month's payroll run, gross pay (PayrollRun.totalGross)
 //   statutory = PF / ESI / PT bills in office expenses
-//   office    = every other office bill before GST, credit-card payments included
+//   office    = every other office bill before GST (credit-card BILL PAYMENTS left out: utils/cardPayment.js)
 //   left out  = "Salary" bills (the payroll's own bank payout - counted once, through payroll), "TDS" bills (tax deposited for others),
 //               "assets" (equipment bought, not a running cost); "hand" entries and rejected bills, as everywhere in Accounts
 //   result    = income − payroll − statutory − office
@@ -93,6 +93,11 @@ async function buildProfitLoss({ today = new Date(), fy: fyWanted, month: monthW
         const label = STATUTORY.has(cat) ? 'PF / ESI / PT' : (String(e.category || '').trim() || 'Other');
         m.costLines = m.costLines || new Map();
         m.costLines.set(label, (m.costLines.get(label) || 0) + base);
+        m.costItems = m.costItems || new Map();
+        if (!m.costItems.has(label)) m.costItems.set(label, []);
+        m.costItems.get(label).push({
+          date: e.expenseDate || k, code: e.expenseCode || null, who: e.vendor || null, note: e.description || null, amount: R(base),
+        });
       }
     }
     if (!m) return;
@@ -167,7 +172,7 @@ async function buildProfitLoss({ today = new Date(), fy: fyWanted, month: monthW
       const items = checks.filter((c) => c.kind === kind);
       return items.length ? { kind, title, effect, count: items.length, amount: R(items.reduce((t, c) => t + (c.amount || 0), 0)), items } : null;
     }).filter(Boolean),
-    rules: 'Income is the fee on the month\'s invoices before GST, after credit notes. Costs are gross payroll, PF / ESI / PT and office bills before GST (credit-card payments included). Salary bills (the payroll\'s own payout), TDS deposits and assets bought are left out.',
+    rules: 'Income is the fee on the month\'s invoices before GST, after credit notes. Costs are gross payroll, PF / ESI / PT and office bills before GST. Salary bills (the payroll\'s own payout), TDS deposits, assets bought and credit-card bill payments (what was bought on the card is the expense) are left out.',
   };
 }
 
@@ -191,9 +196,13 @@ async function whoAndWhat({ invoices, scope, rows, at }) {
     const w = whoOf(i);
     const p = w && w.recruiterKey ? person(w.recruiterKey, w.recruiterName || 'Unknown') : person('none', 'Not linked to a recruiter');
     p.income += fee; p.invoices += 1;
+    const item = {
+      id: i.id, number: i.invoiceNumber || null, candidate: (i.candidate && i.candidate.name) || null, client: (i.client && i.client.name) || null, date: i.invoiceDate || null, amount: R(fee),
+    };
+    (p.items = p.items || []).push(item);
     const cn = (i.client && i.client.name) || 'Unknown client';
     const c = clients.get(cn) || { name: cn, income: 0, invoices: 0 };
-    c.income += fee; c.invoices += 1; clients.set(cn, c);
+    c.income += fee; c.invoices += 1; (c.items = c.items || []).push(item); clients.set(cn, c);
   });
   const pay = await prisma.employeePayrollRun.findMany({
     where: { month: { in: [...scope] } },
@@ -206,7 +215,7 @@ async function whoAndWhat({ invoices, scope, rows, at }) {
   });
   const peopleRows = [...people.values()].map((p) => ({
     key: p.key, name: p.name, role: p.role, invoices: p.invoices, income: R(p.income), pay: R(p.pay), months: p.months.size,
-    result: R(p.income - p.pay),
+    result: R(p.income - p.pay), items: p.items || [],
   })).sort((a, b) => b.result - a.result);
   // costs: salaries first, then each bill category, biggest first
   const lines = new Map();
@@ -216,7 +225,13 @@ async function whoAndWhat({ invoices, scope, rows, at }) {
     (m.costLines || new Map()).forEach((v, k) => lines.set(k, (lines.get(k) || 0) + v));
   });
   const costTotal = R([...lines.values()].reduce((t, v) => t + v, 0));
-  const costRows = [...lines.entries()].map(([name, v]) => ({ name, amount: R(v), share: costTotal ? Math.round((v / costTotal) * 1000) / 10 : 0 }))
+  // what is behind each cost line: the bills of that category, or each person's pay under Salaries
+  const behind = (name) => (name === 'Salaries (payroll)'
+    ? pay.map((r) => ({ date: r.month, code: null, who: r.employee ? r.employee.name : 'Employee', note: null, amount: R(r.grossPay) }))
+    : rows.flatMap((r) => ((at(r.month).costItems || new Map()).get(name) || []))).sort((a, b) => b.amount - a.amount);
+  const costRows = [...lines.entries()].map(([name, v]) => ({
+    name, amount: R(v), share: costTotal ? Math.round((v / costTotal) * 1000) / 10 : 0, items: behind(name),
+  }))
     .filter((c) => c.amount !== 0).sort((a, b) => b.amount - a.amount);
   const clientRows = [...clients.values()].map((c) => ({ ...c, income: R(c.income), share: income ? Math.round((c.income / income) * 1000) / 10 : 0 }))
     .sort((a, b) => b.income - a.income);
