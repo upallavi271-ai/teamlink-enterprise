@@ -29,7 +29,9 @@ export default function GstStrip({ rows, period, periodOn, clientsOn, openCard }
     return rec > 0 ? Number(r.gst || 0) * Math.min(1, Number(r.received || 0) / rec) : 0;
   });
   const claim = inward ? Number(inward.claimable || 0) : 0;
-  const payable = charged - claim;
+  // all vendor GST entered is taken off (founder 2026-11-30), as on the Office page
+  const vendorGst = inward ? Number(inward.gstPaid || 0) : 0;
+  const payable = charged - vendorGst;
   const credit = payable < 0;
 
   const Cell = ({ l, v, s, tone, title, card }) => (
@@ -56,9 +58,9 @@ export default function GstStrip({ rows, period, periodOn, clientsOn, openCard }
         card="payable"
         l={credit ? 'Credit carried forward' : 'We pay Government'}
         v={inward ? money(Math.abs(payable)) : '…'}
-        s={`charged ${money(charged)} − credit ${money(claim)}`}
+        s={`charged ${money(charged)} − vendor GST ${money(vendorGst)}`}
         tone={credit ? 'good' : 'bad'}
-        title="GST charged minus the input credit. GST is due on the invoice, even if the client has not paid yet."
+        title="GST charged minus the GST on vendor bills. GST is due on the invoice, even if the client has not paid yet. Credit is given only for bills with the vendor GSTIN."
       />
     </section>
   );

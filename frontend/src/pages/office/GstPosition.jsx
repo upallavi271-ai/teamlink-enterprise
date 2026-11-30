@@ -121,10 +121,10 @@ export default function GstPosition({
   const more = Math.max(0, d.riskVendors.length - top.length);
   const shown = d.riskBills.slice(0, 12);
   const rest = d.riskBills.length - shown.length;
-  // Payable is on the invoices raised, paid or not (founder 2026-11-30), the same figure as the "GST to pay to
-  // government" card at the top.
-  const payNow = p.payable;
-  const filledNow = o.charged - i.gstPaid;
+  // Payable is on the invoices raised, paid or not, less all vendor GST entered (founder 2026-11-30), the same figure as
+  // the "GST to pay to government" card at the top. "GSTIN bills only" is what the government would accept today.
+  const payNow = o.charged - i.gstPaid;
+  const gstinOnly = p.payable;
   const credit = payNow < 0;
 
   return (
@@ -162,8 +162,8 @@ export default function GstPosition({
         <div className="gp-cards">
           <Card label="Total under this GSTIN" value={money(p.total)} sub={`billed ${money(p.billed)} + bought ${money(p.bought)}`} />
           <Card label="To pay to Government" value={money(Math.max(0, payNow))}
-            sub={`GST on invoices ${money(o.charged)} − paid to vendors (claimable) ${money(i.claimable)}${credit ? ` · nothing to pay, ${money(-payNow)} credit left over` : ''}`} tone={credit ? 'green' : 'red'} />
-          <Card label="If the GSTINs are filled in" value={money(Math.abs(filledNow))} sub={`${filledNow < 0 ? 'credit · ' : ''}${money(p.saving)} better than now`} tone="green" />
+            sub={`GST on invoices ${money(o.charged)} − paid to vendors ${money(i.gstPaid)}${credit ? ` · nothing to pay, ${money(-payNow)} credit left over` : ''}`} tone={credit ? 'green' : 'red'} />
+          <Card label="Counting GSTIN bills only" value={money(Math.max(0, gstinOnly))} sub={`${gstinOnly < 0 ? `credit ${money(-gstinOnly)} · ` : ''}${money(p.saving)} has no vendor GSTIN yet`} tone="gold" />
           <Card label="Our GSTIN" value={d.ourGstin || 'Not set'} sub={d.ourState || 'Add it in Company details'} mono />
         </div>
         <GstGap inOut={d.inOut} />
