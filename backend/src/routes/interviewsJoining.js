@@ -1550,7 +1550,10 @@ router.get('/interviews/bookable', requirePerm('ats', 'interviews', 'Schedule In
         { requirement: { client: { name: { contains: q } } } },
       ],
     }
-    : { stage: 'CLIENT_SHORTLISTED' };
+    // with no search: everyone ready for an interview - shortlisted by the client, in front of the client, and the profiles still with
+    // the BDE (founder 2026-11-30: "interview conduct cheyyalsindhi bde kadha?" - the BDE books from their own check, the BDE TL's send
+    // to the client is not needed first; the booking itself moves the profile to Interview)
+    : { stage: { in: ['CLIENT_SHORTLISTED', 'SHARED_WITH_CLIENT', 'CLIENT_REVIEW', 'BDE_APPROVED', 'WITH_BDE', 'INTERVIEW_COMPLETED', 'INTERVIEW_SCHEDULED'] } };
   const rows = await prisma.application.findMany({
     where: { AND: [applicationWhere(req.user), base, match] },
     select: {
@@ -1561,7 +1564,7 @@ router.get('/interviews/bookable', requirePerm('ats', 'interviews', 'Schedule In
     orderBy: { updatedAt: 'desc' },
     take: 300, // founder 2026-11-30: book as many as needed at once (the picker can tick them all)
   });
-  const rank = (a) => (a.stage === 'CLIENT_SHORTLISTED' ? 0 : 1);
+  const rank = (a) => ({ CLIENT_SHORTLISTED: 0, INTERVIEW_COMPLETED: 1, INTERVIEW_SCHEDULED: 1, SHARED_WITH_CLIENT: 2, CLIENT_REVIEW: 2, BDE_APPROVED: 3, WITH_BDE: 4 }[a.stage] ?? 5);
   res.json({
     rows: rows.sort((a, b) => rank(a) - rank(b)).slice(0, 200).map((a) => ({
       id: a.id,

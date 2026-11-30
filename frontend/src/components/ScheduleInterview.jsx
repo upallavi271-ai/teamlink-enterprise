@@ -281,7 +281,7 @@ export default function ScheduleInterview({
                 {list === null && <div className="ivx-hint">Loading…</div>}
                 {listErr && <div className="error-text">{listErr}</div>}
                 {list && list.length === 0 && !listErr && (
-                  <div className="ivx-hint">{q ? 'Nobody found. Try another name or requirement.' : 'Nobody is shortlisted right now. Search to find a person.'}</div>
+                  <div className="ivx-hint">{q ? 'Nobody found. Try another name or requirement.' : 'Nobody is waiting for an interview right now. Search to find a person.'}</div>
                 )}
                 {(list || []).map((r) => {
                   const on = ticked.some((x) => x.id === r.id);
@@ -300,7 +300,7 @@ export default function ScheduleInterview({
                           <b>{r.candidate.name}</b>
                           <div>{[r.job, r.client, r.round ? `Round ${r.round} done` : null].filter(Boolean).join(' · ')}</div>
                         </span>
-                        {r.shortlisted ? <span className="ivx-pill green">Shortlisted</span> : r.nextRound ? <span className="ivx-pill blue">Next round</span> : null}
+                        {r.shortlisted ? <span className="ivx-pill green">Shortlisted</span> : r.nextRound ? <span className="ivx-pill blue">Next round</span> : r.stageLabel ? <span className="ivx-pill">{r.stageLabel}</span> : null}
                       </button>
                     </div>
                   );

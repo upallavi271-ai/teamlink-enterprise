@@ -74,7 +74,8 @@ const shortDay = (iso) => {
   if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric';
   return d.toLocaleDateString('en-GB', o);
 };
-import AtsDataTools from '../../components/AtsDataTools.jsx';
+import AtsDataTools, { useAtsIoAccess } from '../../components/AtsDataTools.jsx';
+import AtsImportDialog from '../../components/AtsImportDialog.jsx';
 // INTERVIEW CALENDAR v4 (2026-10-08): the reference layout, built from the
 // shared ATS kit + components/interviews-v4 (presentation only).
 import {
@@ -384,6 +385,11 @@ export default function InterviewCalendar() {
   const showCand = (r) => setOpenCand({ candidateId: r.candidate.id, applicationId: r.id });
   // ?schedule=1 (the BDE dashboard's "Schedule Interview") opens the dialog.
   const [scheduling, setScheduling] = useState(() => searchParams.get('schedule') === '1' && canSchedule(user));
+  // IMPORT INTERVIEW SHEET at the top (founder 2026-11-30: the BDEs keep their interview sheets, feedback included, and import them
+  // themselves): the same interview import as the list's Import button, which reads Interview Result and Feedback Comments too.
+  const ioAccess = useAtsIoAccess();
+  const [sheetImport, setSheetImport] = useState(false);
+  const mayImportSheet = !!(ioAccess && ioAccess.imports && ioAccess.imports.interviews);
   // ?book=<application> (the bell "Interview to book" a recruiter's request sends the client manager) opens the booking window on that person.
   useEffect(() => {
     const id = searchParams.get('book');
@@ -958,6 +964,11 @@ export default function InterviewCalendar() {
           {/* The page's primary action ("Book interview") is only shown to a
               login that may schedule (`canAct`, the same matrix answer the API
               enforces) — absent, not greyed out (§3). */}
+          {mayImportSheet && (
+            <button type="button" className="btn" onClick={() => setSheetImport(true)} title="Upload your interview sheet (with results and feedback). The preview shows every row before anything is saved.">
+              Import interview sheet
+            </button>
+          )}
           {canAct && (
             <button type="button" className="btn btn-primary iv4-book" onClick={() => setScheduling(true)}>
               <Icon name="plus" size={16} /> Book interview
@@ -965,6 +976,16 @@ export default function InterviewCalendar() {
           )}
         </div>
       </div>
+      {sheetImport && (
+        <AtsImportDialog
+          kinds={['interviews']}
+          labels={{ interviews: 'Interview sheet (results and feedback)' }}
+          info={(ioAccess && ioAccess.kinds) || {}}
+          undoHours={(ioAccess && ioAccess.undoHours) || 24}
+          onClose={() => setSheetImport(false)}
+          onDone={() => load()}
+        />
+      )}
       {sectionTabs}
       {scheduling && (
         <ScheduleInterview
