@@ -17,6 +17,7 @@ import Combo from '../../components/Combo.jsx';
 function ProfileModal({ profile, onClose, onSaved }) {
   const [f, setF] = useState({
     gstin: profile.gstin || '', pan: profile.pan || '', tan: profile.tan || '', accountNumber: profile.accountNumber || '',
+    legalName: profile.legalName || '', address: profile.address || '', city: profile.city || '', state: profile.state || '', pin: profile.pin || '',
     bankName: profile.bankName || '', ifsc: profile.ifsc || '', branch: profile.branch || '', accountType: profile.accountType || 'Current', upi: profile.upi || '',
   });
   const [err, setErr] = useState('');
@@ -63,6 +64,11 @@ function ProfileModal({ profile, onClose, onSaved }) {
           <input value={f.tan} maxLength={10} onChange={up('tan')} placeholder="e.g. HYDT12345A" />
           <Hint bad={tanBad} />
         </label>
+        <label className="field" style={{ gridColumn: '1 / -1' }}><span>Company name on invoices</span><input value={f.legalName} onChange={up('legalName')} /></label>
+        <label className="field" style={{ gridColumn: '1 / -1' }}><span>Address on invoices (floor, building, area)</span><input value={f.address} onChange={up('address')} /></label>
+        <label className="field"><span>City</span><input value={f.city} onChange={up('city')} /></label>
+        <label className="field"><span>State</span><input value={f.state} onChange={up('state')} /></label>
+        <label className="field"><span>PIN code</span><input value={f.pin} onChange={up('pin')} /></label>
         <label className="field"><span>Bank name</span><input value={f.bankName} onChange={up('bankName')} /></label>
         <label className="field"><span>Account number</span>
           <input value={f.accountNumber} inputMode="numeric" onChange={up('accountNumber')} />

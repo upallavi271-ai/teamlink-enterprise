@@ -2023,6 +2023,11 @@ function shapeProfile(co) {
   const pan = cleanId(co.pan);
   return {
     name: co.legalName || co.name || null,
+    legalName: co.legalName || null,
+    address: co.address || null,
+    city: co.city || null,
+    state: co.state || null,
+    pin: co.pin || null,
     gstin: gstin || null,
     gstinCheck: gc ? {
       ok: gc.ok, stateCode: gc.stateCode || gstin.slice(0, 2), stateName: gc.stateName || null, pan: gc.pan || gstin.slice(2, 12), error: gc.error,
@@ -2094,6 +2099,8 @@ router.put('/business-profile', async (req, res) => {
     data.accountType = require('../utils/openVocab').clean(t, 40); // a typed own account type is kept (2026-10-15)
   }
   ['bankName', 'branch', 'accountName'].forEach((k) => { if (b[k] !== undefined) data[k] = txt(b[k]); });
+  // the company's name and address as every invoice prints them (founder 2026-11-30)
+  ['legalName', 'address', 'city', 'state', 'pin'].forEach((k) => { if (b[k] !== undefined) data[k] = txt(b[k]) && String(txt(b[k])).slice(0, 300); });
 
   let co = await prisma.company.findFirst();
   if (!co) co = await prisma.company.create({ data: { name: 'TeamLink Consultants' } });
@@ -2103,6 +2110,7 @@ router.put('/business-profile', async (req, res) => {
   const LABEL = {
     gstin: 'GSTIN', pan: 'PAN', tan: 'TAN', ifsc: 'IFSC', accountNumber: 'Bank account number', upi: 'UPI / VPA',
     accountType: 'Account type', bankName: 'Bank name', branch: 'Branch', accountName: 'Account name',
+    legalName: 'Company name', address: 'Address', city: 'City', state: 'State', pin: 'PIN code',
   };
   const changed = Object.keys(data).filter((k) => (co[k] ?? null) !== (data[k] ?? null));
   for (const k of changed) {
