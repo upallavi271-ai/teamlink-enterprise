@@ -18,7 +18,14 @@ const SOURCES = {
   CALL: { name: 'WhatsApp calls', category: 'WhatsApp' },
   ADS: { name: 'Facebook ads', category: 'Facebook Ads' },
 };
-const MAX_DAYS = 92;
+// Meta is asked for at most 90 days at once; a longer range is read piece by piece (founder 2026-11-30), up to a year.
+const WINDOW_DAYS = 90;
+const MAX_DAYS = 370;
+const windows = (from, to) => {
+  const out = [];
+  for (let a = from; a <= to; a = addDays(a, WINDOW_DAYS)) { const b = addDays(a, WINDOW_DAYS - 1); out.push([a, b > to ? to : b]); }
+  return out;
+};
 
 let fetcher = (url) => httpJson(url, { timeoutMs: 20000 });
 const setFetcher = (f) => { fetcher = f || ((url) => httpJson(url, { timeoutMs: 20000 })); };
@@ -107,9 +114,15 @@ async function pull({ from, to, apply = false, user = null }) {
   const parts = {}; // source -> [rows], only when every account of that source answered (a part total would be wrong)
   const failed = new Set();
   const add = (src, res) => { if (res.error) { failed.add(src); problems.push(`${SOURCES[src].name}: ${res.error}`); } else (parts[src] = parts[src] || []).push(...res.rows); };
-  for (const w of acc.whatsapp) { const r = await readWaba(w, from, end); add('MSG', r.MSG); add('CALL', r.CALL); } // eslint-disable-line no-await-in-loop
+  for (const [a, b] of windows(from, end)) {
+    // a day belongs to the one piece it falls in, so a bucket Meta repeats at an edge is never counted twice
+    const own = (res) => (res.error ? res : { rows: res.rows.filter((x) => x.date >= a && x.date <= b) });
+    for (const w of acc.whatsapp) { const r = await readWaba(w, a, b); add('MSG', own(r.MSG)); add('CALL', own(r.CALL)); } // eslint-disable-line no-await-in-loop
+    if (acc.ads) add('ADS', own(await readAds(acc.ads, a, b))); // eslint-disable-line no-await-in-loop
+  }
   if (!acc.whatsapp.length) problems.push('WhatsApp: no Business Account ID and token are saved.');
-  if (acc.ads) add('ADS', await readAds(acc.ads, from, end)); else problems.push('Facebook ads: the Meta ad account is not connected.');
+  if (!acc.ads) problems.push('Facebook ads: the Meta ad account is not connected.');
+  const said = [...new Set(problems)]; problems.length = 0; problems.push(...said);
 
   const days = new Map();
   Object.entries(parts).filter(([src]) => !failed.has(src)).forEach(([src, list]) => list.forEach((x) => {
