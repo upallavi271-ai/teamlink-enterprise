@@ -924,6 +924,16 @@ async function areaLabelFor(user) {
   return nd.locked ? `${nd.locked} clients` : 'Your clients';
 }
 
+// GSTIN -> the official (legal) name, trade name, address and GST status (utils/gstLookup.js; founder 2026-11-30). For the people who
+// add or edit clients; a number that fails its checksum is answered without calling the service.
+router.get('/gstin-lookup', async (req, res) => {
+  const mayAdd = await can(req.user, 'ats', 'clients', 'Add Client', 'create');
+  const mayEdit = await can(req.user, 'ats', 'clients', 'Client Detail', 'edit');
+  if (!mayAdd && !mayEdit) return res.status(403).json({ error: "This action isn't included in your role's permissions" });
+  const out = await require('../utils/gstLookup').lookup(req.query.gstin); // eslint-disable-line global-require
+  return res.json(out);
+});
+
 router.get('/meta', async (req, res) => {
   const user = req.user;
   const role = roleOf(user);

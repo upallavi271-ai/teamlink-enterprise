@@ -256,6 +256,11 @@ const INTEGRATION_CATALOG = [
   { id: 'tally', name: 'Tally / Accounting', group: 'Finance', glyph: '\u{1F4D2}',
     desc: 'Push invoices and payments into the accounting ledger.',
     fields: [['Company name in Tally', ''], ['Connector URL', ''], ['Sync frequency', 'Daily']] },
+  // REAL (2026-11-30, utils/gstLookup.js): GSTIN -> the official name on the client form. Cashfree Secure ID > GSTIN verification.
+  { id: 'gst-lookup', name: 'GST lookup', group: 'Finance', glyph: '\u{1F9FE}',
+    desc: 'Type a client GSTIN and TeamLink fills the official (legal) name, trade name and registered address from GST. Uses Cashfree Secure ID (GSTIN verification): merchant.cashfree.com > Secure ID > Developers > API keys. Each number is looked up once and kept for 30 days.',
+    fields: [['Provider', 'Cashfree'], ['Client ID', ''], ['Client secret', ''], ['Environment', 'Production']],
+    hints: ['Provider', 'Environment'] },
   { id: 'payments', name: 'Payment Gateway', group: 'Finance', glyph: '\u{1F3E6}',
     desc: 'Collect client invoice payments online and auto-reconcile receipts.',
     fields: [['Provider', ''], ['Key ID', ''], ['Key secret', ''], ['Webhook secret', '']] },
