@@ -261,8 +261,8 @@ function shapeRecruitmentFull(app) {
     location: app.interviewLocation || null,
     // When the slot ended (for "feedback is late" in red on the calendar).
     completedAt: app.interviewCompletedAt || null,
-    status: app.interviewStatus,
-    statusLabel: interviewStatusLabel(app.interviewStatus),
+    status: app.interviewStatus || (app.interviewAt && new Date(app.interviewAt).getTime() > Date.now() ? 'SCHEDULED' : 'COMPLETED'),
+    statusLabel: interviewStatusLabel(app.interviewStatus || (app.interviewAt && new Date(app.interviewAt).getTime() > Date.now() ? 'SCHEDULED' : 'COMPLETED')),
     score: app.interviewScore,
     result: derivedResult(app),
     createdBy: app.interviewCreatedBy,
@@ -322,7 +322,10 @@ router.get('/calendar', async (req, res) => {
   // spreading the AI list's own OR over it dropped the scope entirely.
   const [recruitmentApps, aiApps, shortlistedApps] = await Promise.all([
     prisma.application.findMany({
-      where: { AND: [scope, { interviewStatus: { not: null } }, ...require('../utils/atsListFilters').calendarTerms(req.query)] }, // eslint-disable-line global-require
+      // EVERY INTERVIEW WITH A DATE (founder 2026-11-30: "ikkada interviews count kaavali"): an interview recorded by an import or an old sheet
+      // often has its date but no status - 887 of Medical's were missing from the calendar and its counts. Such a row reads Booked (date to
+      // come) or Done (date gone) - see shapeRecruitmentFull; nothing is written to the record.
+      where: { AND: [scope, { OR: [{ interviewStatus: { not: null } }, { interviewAt: { not: null } }] }, ...require('../utils/atsListFilters').calendarTerms(req.query)] }, // eslint-disable-line global-require
       include: CALENDAR_INCLUDE,
       orderBy: { interviewAt: 'asc' },
     }),
