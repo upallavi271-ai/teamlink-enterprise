@@ -18,7 +18,8 @@
 // The server checks everything again — this is the friendly version.
 // ---------------------------------------------------------------------------
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import GstinOfficial from './GstinOfficial.jsx'; // GSTIN -> the official name from GST (2026-11-30)
+import GstinOfficial from './GstinOfficial.jsx';
+import GstCertificateReader from './GstCertificateReader.jsx'; // the GST certificate (REG-06) -> GSTIN and the official name, free // GSTIN -> the official name from GST (2026-11-30)
 import FeeSlabs from './FeeSlabs.jsx'; // the CTC bands of a slab fee (2026-11-17)
 import api from '../../api';
 import Combo from '../Combo.jsx';
@@ -649,6 +650,7 @@ export default function ClientForm({
         <Field id="gst" label="GSTIN" error={errors.gst} tip="The client's 15-character GST number, like 36AABCT1234C1Z5.">
           {inp('gst', { placeholder: '36AABCT1234C1Z5', maxLength: 15, onBlur: onBlurIdentity, style: { textTransform: 'uppercase' } })}
           <GstinOfficial gst={form.gst} legalName={form.legalName} state={form.state} billingSameAsAddress={form.billingSameAsAddress} billingAddress={form.billingAddress} onFill={(patch) => set(patch)} />
+          <GstCertificateReader form={form} onFill={(patch) => set(patch)} />
         </Field>
         <Field id="pan" label="PAN" error={errors.pan} tip="The company's 10-character tax ID, like AABCT1234C.">
           {inp('pan', { placeholder: 'AABCT1234C', maxLength: 10, onBlur: onBlurIdentity, style: { textTransform: 'uppercase' } })}

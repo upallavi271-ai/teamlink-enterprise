@@ -934,6 +934,21 @@ router.get('/gstin-lookup', async (req, res) => {
   return res.json(out);
 });
 
+// THE GST CERTIFICATE (REG-06) -> GSTIN, legal name, trade name, address (utils/gstCertificate.js; founder 2026-11-30, free, no account).
+// Read only: nothing is stored; the client form fills in what was read.
+router.post('/gst-certificate', async (req, res) => {
+  const mayAdd = await can(req.user, 'ats', 'clients', 'Add Client', 'create');
+  const mayEdit = await can(req.user, 'ats', 'clients', 'Client Detail', 'edit');
+  if (!mayAdd && !mayEdit) return res.status(403).json({ error: "This action isn't included in your role's permissions" });
+  let parsed;
+  try { parsed = await require('../utils/attachments').parseMultipart(req); } catch (err) { // eslint-disable-line global-require
+    return res.status(err.code === 'TOO_LARGE' ? 413 : 400).json({ error: err.code === 'TOO_LARGE' ? 'That file is over 5 MB.' : 'Choose the GST certificate file.' });
+  }
+  if (!parsed || !parsed.file) return res.status(400).json({ error: 'Choose the GST certificate file.' });
+  const out = await require('../utils/gstCertificate').read(parsed.file); // eslint-disable-line global-require
+  return res.status(out.ok ? 200 : 422).json(out);
+});
+
 router.get('/meta', async (req, res) => {
   const user = req.user;
   const role = roleOf(user);
