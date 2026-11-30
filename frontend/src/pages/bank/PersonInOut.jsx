@@ -1,4 +1,5 @@
-// HAND LOANS: IN AND OUT BY PERSON, shown on the Bank & Reconciliation page itself (founder 2026-11-30). Choose a person and a month and see how much money they put in
+// HAND LOANS: IN AND OUT BY PERSON, at the top of the Hand loans window (founder 2026-11-30: choose who gave the loan
+// and see how much we are paying them). Choose a person and a month and see how much money they put in
 // to TeamLink and how much went out of the TeamLink account to them. Rows come from GET /bank/hand-loans (`ledger`):
 // statement lines linked to or filed as a hand loan, lines that look like one but are not filed yet, and typed hand
 // entries that have no statement line.
@@ -42,8 +43,8 @@ export default function PersonInOut({ ledger = [] }) {
   const pick = { padding: '6px 8px', minWidth: 170, width: 'auto', flex: '0 1 260px' };
 
   return (
-    <section data-testid="hand-in-out">
-      <h3 className="s6-h3">Hand loans — came in and went out, by person</h3>
+    <section data-testid="hand-in-out" style={{ marginBottom: 18 }}>
+      <h4 className="s6-h3">Choose a person — how much we paid them</h4>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', margin: '8px 0' }}>
         <select value={person} onChange={(e) => setPerson(e.target.value)} style={pick} aria-label="Person">
           <option value="">All persons</option>
@@ -65,8 +66,8 @@ export default function PersonInOut({ ledger = [] }) {
         )}
       </div>
       <div className="s6-stats">
-        <div className="s6-stat green"><div className="s6-label">Came in (they put in)</div><div className="v s6-green">{money2(t.in)}</div><div className="c">{rows.filter((r) => r.dir === 'in').length} line(s)</div></div>
-        <div className="s6-stat red"><div className="s6-label">Went out from TeamLink</div><div className="v s6-red">{money2(t.out)}</div><div className="c">{rows.filter((r) => r.dir === 'out').length} line(s)</div></div>
+        <div className="s6-stat red"><div className="s6-label">{person ? `We paid ${person}` : 'We paid (went out from TeamLink)'}</div><div className="v s6-red">{money2(t.out)}</div><div className="c">{rows.filter((r) => r.dir === 'out').length} payment(s) · {month ? monthName(month) : 'all months'}</div></div>
+        <div className="s6-stat green"><div className="s6-label">{person ? `${person} gave us` : 'They gave us (came in)'}</div><div className="v s6-green">{money2(t.in)}</div><div className="c">{rows.filter((r) => r.dir === 'in').length} line(s)</div></div>
         <div className="s6-stat"><div className="s6-label">Difference</div><div className="v" style={{ fontSize: 18 }}><Diff t={t} /></div><div className="c">{person || 'All persons'} · {month ? monthName(month) : 'All months'}</div></div>
       </div>
       {guesses && notFiled.length > 0 && (
@@ -75,7 +76,7 @@ export default function PersonInOut({ ledger = [] }) {
 
       <div className="s6-tbl fixed" style={{ maxHeight: 280, overflow: 'auto', marginBottom: 10 }}>
         <table style={{ minWidth: 640 }}>
-          <thead><tr><th className="sort">{person ? 'Month' : 'Person'}</th><th className="num">Lines</th><th className="num">Came in</th><th className="num">Went out</th><th>Difference</th></tr></thead>
+          <thead><tr><th className="sort">{person ? 'Month' : 'Person'}</th><th className="num">Lines</th><th className="num">They gave</th><th className="num">We paid</th><th>Difference</th></tr></thead>
           <tbody>
             {(person ? byMonth : byPerson).map((g) => (
               <tr key={g.key} style={{ cursor: 'pointer', fontWeight: person && g.key === month ? 700 : 400 }} onClick={() => (person ? setMonth(g.key === month ? '' : g.key) : setPerson(g.key))}>
@@ -94,7 +95,7 @@ export default function PersonInOut({ ledger = [] }) {
       {person && (
         <div className="s6-tbl fixed" style={{ maxHeight: 320, overflow: 'auto' }}>
           <table style={{ minWidth: 820 }}>
-            <thead><tr><th className="sort">Date</th><th>Narration</th><th>Account</th><th className="num">Came in</th><th className="num">Went out</th></tr></thead>
+            <thead><tr><th className="sort">Date</th><th>Narration</th><th>Account</th><th className="num">They gave</th><th className="num">We paid</th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id}>

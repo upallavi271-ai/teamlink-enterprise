@@ -232,13 +232,13 @@ export default function ProfitLoss() {
       <div className="pl-top">
         <div>
           <h2>Profit &amp; Loss</h2>
-          <div className="small-muted">Financial year {d.fy} · closed months only (the running month waits for its bills)</div>
+          <div className="small-muted">Financial year {d.fy} · {month === d.now ? 'running month: figures so far, bills may still be missing' : '"All closed months" leaves out the running month'}</div>
         </div>
         <label className="pl-period">
           <span className="small-muted">Period</span>
           <select value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Period">
             <option value="">All closed months</option>
-            {closed.slice().reverse().map((r) => <option key={r.month} value={r.month}>{monthName(r.month)}</option>)}
+            {d.rows.filter((r) => r.result !== null || r.month === d.now).reverse().map((r) => <option key={r.month} value={r.month}>{monthName(r.month)}{r.month === d.now ? ' (running)' : ''}</option>)}
           </select>
         </label>
       </div>

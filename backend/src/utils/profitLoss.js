@@ -148,7 +148,8 @@ async function buildProfitLoss({ today = new Date(), fy: fyWanted, month: monthW
   //   clients - which clients the income came from
   //   costs   - where the money went: salaries, then each office bill category
   const closedMonths = closed.map((r) => r.month);
-  const scope = monthWanted && closedMonths.includes(monthWanted) ? [monthWanted] : closedMonths;
+  // The running month can be picked on its own (founder 2026-11-30); "All closed months" still leaves it out.
+  const scope = monthWanted && (closedMonths.includes(monthWanted) || monthWanted === now) ? [monthWanted] : closedMonths;
   const inScope = new Set(scope);
   const breakdown = await whoAndWhat({ invoices, scope: inScope, rows: rows.filter((r) => inScope.has(r.month)), at });
 
