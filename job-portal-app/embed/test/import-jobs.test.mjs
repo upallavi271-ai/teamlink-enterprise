@@ -114,3 +114,12 @@ test('an OBGY role is found by the long words too', async () => {
   assert.match(alsoKnownAs('Consultant OBG'), /Gynecology/);
   assert.equal(alsoKnownAs('Professor — Pharmacology'), 'Professor — Pharmacology');
 });
+
+test('every open requirement comes before every closed one, across departments', () => {
+  const out = reshapeImportJobs([
+    { id: 'a', title: 'A', status: 'closed', department: 'Medical' }, { id: 'b', title: 'B', status: 'closed', department: 'Medical' },
+    { id: 'c', title: 'C', status: 'open', department: 'Manufacturing' }, { id: 'd', title: 'D', status: 'closed', department: 'Manufacturing' },
+    { id: 'e', title: 'E', status: 'open', department: 'Medical' },
+  ]);
+  assert.deepEqual(out.map((j) => j.status), ['open', 'open', 'closed', 'closed', 'closed']);
+});

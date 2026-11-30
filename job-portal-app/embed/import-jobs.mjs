@@ -40,7 +40,8 @@ export function reshapeImportJobs(jobs) {
   for (let i = 0; out.length < decorated.length; i += 1) {
     for (const k of keys) { const row = by.get(k)[i]; if (row) out.push(row); }
   }
-  return out;
+  // every OPEN requirement first, every CLOSED one underneath (2026-11-30: "close lo unnaa aa requirement kindaki povali"); the order inside each stays
+  return out.sort((a, b) => (b.status === 'open') - (a.status === 'open'));
 }
 
 /** Express middleware for GET /api/candidates/import/jobs. */
