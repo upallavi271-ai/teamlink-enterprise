@@ -1467,12 +1467,14 @@ function deptsWidget(c, b, k) {
 // and its dates: with dates picked, a person counts when they REACHED their present step in those dates (Joined: the joining date, as
 // everywhere); "Any time" counts everyone where they are now. Job Portal responses not yet sent to the ATS are left out, as on the cards.
 const DS_STEPS = [
+  // whose desk a person is on, in the founder's words (2026-11-30: "with TL, with BDE, with client, with BDE TL")
   ['new', 'New', ['NEW']],
   ['ai', 'AI interview', ['AI_INTERVIEW_REQUIRED', 'AI_INTERVIEW_SCHEDULED', 'AI_INTERVIEW_COMPLETED']],
-  ['rec', 'Recruiter check', ['RECRUITER_REVIEW', 'RECRUITER_APPROVED']],
-  ['tl', 'TL check', ['TL_REVIEW']],
-  ['bde', 'With BDE', ['WITH_BDE', 'BDE_APPROVED']],
-  ['sent', 'Sent to client', ['SHARED_WITH_CLIENT', 'CLIENT_REVIEW']],
+  ['rec', 'With recruiter', ['RECRUITER_REVIEW', 'RECRUITER_APPROVED']],
+  ['tl', 'With TL', ['TL_REVIEW']],
+  ['bde', 'With BDE', ['WITH_BDE']],
+  ['bdetl', 'With BDE TL', ['BDE_APPROVED']],
+  ['sent', 'With client', ['SHARED_WITH_CLIENT', 'CLIENT_REVIEW']],
   ['short', 'Client shortlisted', ['CLIENT_SHORTLISTED']],
   ['ivb', 'Interview booked', ['INTERVIEW_SCHEDULED']],
   ['ivd', 'Interview done', ['INTERVIEW_COMPLETED']],

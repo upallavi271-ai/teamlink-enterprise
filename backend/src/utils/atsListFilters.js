@@ -104,9 +104,19 @@ async function clientTerms(q, user) {
   if (mayOverview && q.priority) and.push({ priority: { in: csv(q.priority) } });
   if (mayOverview && q.industry) and.push({ OR: csv(q.industry).map((i) => ({ industry: { contains: i } })) });
   if (!blind && q.agreementStatus) and.push({ agreementStatus: { in: csv(q.agreementStatus) } });
-  // the day the client was added (IST days, both ends included)
-  if (q.createdFrom && DAY_RE.test(String(q.createdFrom))) and.push({ createdAt: { gte: istStart(q.createdFrom) } });
-  if (q.createdTo && DAY_RE.test(String(q.createdTo))) and.push({ createdAt: { lte: istEnd(q.createdTo) } });
+  // THE DAY THE CLIENT CAME (IST days, both ends included). Most clients were loaded on an import day, so "added on" alone found nobody
+  // for May - June (founder 2026-11-30: "ahh months ey clients vacharo cheyydaniki pedithey work avvatledu"): the client's first date on
+  // record - the day it was added, its first requirement or its first candidate, whichever is earliest (the same rule as the reports).
+  const fromOk = q.createdFrom && DAY_RE.test(String(q.createdFrom)); const toOk = q.createdTo && DAY_RE.test(String(q.createdTo));
+  if (fromOk || toOk) {
+    const lo = fromOk ? istStart(q.createdFrom).getTime() : -Infinity;
+    const hi = toOk ? istEnd(q.createdTo).getTime() : Infinity;
+    const rows = await prisma.$queryRawUnsafe(`SELECT c."id" AS id, MIN(c."createdAt",
+        COALESCE((SELECT MIN(r."createdAt") FROM "Requirement" r WHERE r."clientId" = c."id"), c."createdAt"),
+        COALESCE((SELECT MIN(a."createdAt") FROM "Application" a JOIN "Requirement" r ON r."id" = a."requirementId" WHERE r."clientId" = c."id"), c."createdAt")) AS came
+      FROM "Client" c`);
+    and.push(idTerm(rows.filter((r) => { const t = Number(r.came); return t >= lo && t <= hi; }).map((r) => r.id)));
+  }
   const rMin = num(q.reqMin); const rMax = num(q.reqMax);
   if (rMin !== null || rMax !== null) {
     // eslint-disable-next-line global-require
