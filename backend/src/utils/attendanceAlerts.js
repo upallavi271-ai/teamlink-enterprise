@@ -166,6 +166,7 @@ async function detect({ now = new Date(), testMode = false, settings, scope = nu
   employees.forEach((e) => {
     const day = loaded.days(e)[0];
     if (['Holiday', 'Weekly Off', 'On Leave', 'Not Joined', 'Left', 'Upcoming'].includes(day.status)) return;
+    if (day.wfhAuto) return; // work from home: nobody is told they have not checked in
     const sh = shiftOf(e, patterns, cfg);
     const ps = punchesOf.get(e.id) || [];
     const split = daySplit(ps);

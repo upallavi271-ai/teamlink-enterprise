@@ -19,6 +19,7 @@ const {
 const registerSelfAttendance = require('./attendanceSelf');
 const attendancePolicy = require('../utils/attendancePolicy');
 const leaveCharge = require('../utils/leaveCharge');
+const WFH = require('../utils/workFromHome');
 const markedLeave = require('../utils/markedLeave');
 
 const router = express.Router();
@@ -581,6 +582,91 @@ router.put('/checkin-methods', async (req, res) => {
     changed += 1;
   }
   res.json({ changed });
+});
+
+// ---- Work from home (Super Admin only; utils/workFromHome.js) -----------------
+// The people chosen here read "Present - work from home" on their empty working days, so this changes pay: Super Admin only, every
+// change audited.
+async function wfhAllowed(req, res) {
+  if (await isSuperAdmin(req.user)) return true;
+  res.status(403).json({ error: 'Only Super Admin sets work from home.' });
+  return false;
+}
+const wfhActor = (req) => ({ id: req.user.id, name: req.user.name || req.user.email });
+const wfhAnswer = (res, next, e) => (e instanceof WFH.WfhError ? res.status(e.status).json({ error: e.message }) : next(e));
+const wfhAudit = (req, action, entry, extra = {}) => logAudit({
+  userId: req.user.id, actorName: wfhActor(req).name, action, entity: 'Employee', entityId: entry.employeeId, ...extra,
+});
+
+router.get('/wfh', async (req, res, next) => {
+  try {
+    if (!await wfhAllowed(req, res)) return undefined;
+    const today = localDate();
+    const [entries, employees] = await Promise.all([
+      WFH.list(prisma),
+      prisma.employee.findMany({
+        where: withoutSystemAccounts({}), orderBy: { name: 'asc' },
+        select: { id: true, employeeCode: true, name: true, department: true, designation: true, employmentStatus: true },
+      }),
+    ]);
+    const byId = new Map(employees.map((e) => [e.id, e]));
+    const ends = await WFH.endsOf(prisma, [...new Set(entries.map((p) => p.employeeId))]);
+    const rows = entries.map((p) => {
+      const e = byId.get(p.employeeId) || {};
+      let state = p.from > today ? 'Starts later' : (p.to && p.to < today) ? 'Ended' : 'On now';
+      let warning = '';
+      if (ends.has(p.employeeId)) {
+        const last = ends.get(p.employeeId);
+        if (!last) { state = 'Left'; warning = 'Has left the company with no last working day on file, so no day is counted.'; } else if (!p.to || p.to > last) {
+          warning = `Counted only up to the last working day, ${WFH.dayWords(last)}.`;
+          if (last < today) state = 'Ended';
+        }
+      }
+      return { id: p.id, employeeId: p.employeeId, from: p.from, to: p.to, addedBy: p.addedBy || null, employeeCode: e.employeeCode || '', name: e.name || '(employee removed)', department: e.department || '', state, warning };
+    }).sort((a, b) => (a.state === 'Ended') - (b.state === 'Ended') || a.name.localeCompare(b.name) || a.from.localeCompare(b.from));
+    return res.json({
+      today,
+      oldestFrom: WFH.shiftDay(today, -WFH.MAX_BACK_DAYS),
+      entries: rows,
+      employees: employees.filter((e) => !WFH.LEFT.includes(e.employmentStatus)),
+    });
+  } catch (e) { return wfhAnswer(res, next, e); }
+});
+
+router.post('/wfh', async (req, res, next) => {
+  try {
+    if (!await wfhAllowed(req, res)) return undefined;
+    const b = req.body || {};
+    const asked = (Array.isArray(b.employeeIds) ? b.employeeIds : []).map(String);
+    const real = await prisma.employee.findMany({ where: withoutSystemAccounts({ id: { in: asked } }), select: { id: true } });
+    const out = await WFH.add(prisma, { employeeIds: real.map((e) => e.id), from: b.from, to: b.to }, wfhActor(req), localDate());
+    for (const a of out.added) {
+      // eslint-disable-next-line no-await-in-loop
+      await wfhAudit(req, 'Work from home added', a, { toValue: WFH.periodWords(a) });
+    }
+    const parts = [];
+    if (out.added.length) parts.push(`${out.added.length} employee(s) put on work from home ${WFH.periodWords(out.added[0])}.`);
+    if (out.skipped.length) parts.push(`Not added: ${out.skipped.map((s) => `${s.name} (${s.reason})`).join('; ')}.`);
+    return res.status(out.added.length ? 201 : 200).json({ ...out, message: parts.join(' ') || 'Nobody was added.' });
+  } catch (e) { return wfhAnswer(res, next, e); }
+});
+
+router.patch('/wfh/:id', async (req, res, next) => {
+  try {
+    if (!await wfhAllowed(req, res)) return undefined;
+    const { before, entry } = await WFH.change(prisma, req.params.id, req.body || {}, wfhActor(req), localDate());
+    await wfhAudit(req, 'Work from home dates changed', entry, { fromValue: WFH.periodWords(before), toValue: WFH.periodWords(entry) });
+    return res.json({ entry, message: 'Dates saved.' });
+  } catch (e) { return wfhAnswer(res, next, e); }
+});
+
+router.delete('/wfh/:id', async (req, res, next) => {
+  try {
+    if (!await wfhAllowed(req, res)) return undefined;
+    const entry = await WFH.remove(prisma, req.params.id, wfhActor(req));
+    await wfhAudit(req, 'Work from home removed', entry, { fromValue: WFH.periodWords(entry) });
+    return res.json({ removed: true, message: 'Removed.' });
+  } catch (e) { return wfhAnswer(res, next, e); }
 });
 
 // ---- Attendance policy (grace time, half/full day thresholds) ----

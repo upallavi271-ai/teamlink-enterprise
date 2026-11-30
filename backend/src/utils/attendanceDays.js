@@ -36,6 +36,7 @@ const LP = require('./latePermission'); // late coming requests: Approved / Pend
 const PC = require('./payrollCycle'); // payroll cycle + the absent-without-leave rule
 const ANL = require('./absentNoLeave');
 const PS = require('./punchSources'); // where each punch came from (Web / Biometric / Pulse / HR)
+const WFH = require('./workFromHome'); // people on work from home: their empty working days read Present
 
 const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
@@ -684,6 +685,27 @@ async function rejoinGapsFor(prisma, ids) {
   } catch { /* no gaps */ }
   return out;
 }
+// WORK FROM HOME (founder 2026-11-30): fill ONE empty working day of a person on work from home (in place). Nothing else changes:
+//   nothing recorded (Absent / Not in yet / no device data / correction waiting)  -> Present
+//   half-day leave approved, the other half empty                                 -> Half Day + Half Leave
+//   half-day leave waiting, the other half empty                                  -> Half Day, leave under review
+// Any other status (full-day leave, holiday, week off, not joined, upcoming, left) is left exactly as it is.
+function fillFromHome(row, leave, pendingLeave) {
+  if (row.noRecord || row.status === 'Not Checked In' || row.status === STATUS.INFORMED) {
+    Object.assign(row, { status: 'Present', present: 1, leave: 0, absent: 0, pending: 0, note: 'WFH', reason: 'Present — work from home' });
+    delete row.regularizationId;
+  } else if (leave && leave.half && row.status === STATUS.HALF_LEAVE_ABSENT) {
+    Object.assign(row, { status: STATUS.HALF_HALF_LEAVE, present: 0.5, absent: leave.unpaid ? 0.5 : 0, note: 'Work from home; leave covers the other half', reason: 'Half day from home, half day leave' });
+  } else if (pendingLeave && pendingLeave.half && row.status === STATUS.LEAVE_REVIEW) {
+    Object.assign(row, { status: STATUS.HALF_REVIEW, present: 0.5, absent: 0, pending: 0.5, note: 'Work from home; leave is waiting for approval', reason: 'Half day from home, the other half is leave waiting for approval' });
+    delete row.pendingHalf;
+  } else return;
+  Object.assign(row, { counted: true, session: null, earlyLogout: false, wfhAuto: true });
+  delete row.noRecord;
+  row.paid = row.present + row.leave;
+  row.colour = colourOf(row.status);
+  row.kpi = kpiOf(row);
+}
 const OFF_STATUSES = ['Holiday', 'Weekly Off'];
 const shiftDay = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 //   asOf (optional) — read the days as if today were this date. The leave
@@ -733,6 +755,7 @@ async function loadDays(prisma, { employees, from: wantFrom, to: wantTo, cfg: ra
   try {
     (await prisma.employee.findMany({ where: { id: { in: ids }, user: { role: 'SUPER_ADMIN' } }, select: { id: true } })).forEach((e) => superIds.add(e.id));
   } catch { /* no user link on an old database: nobody is auto-present */ }
+  const wfhOf = await WFH.periodsFor(prisma, ids); // the people the Super Admin put on work from home, and their days
   const SUPER_FIXABLE = new Set(['Absent', 'Not Checked In', 'Missing Check-In', 'Missing Check-Out', 'Half Day', 'Checked In', STATUS.NO_DATA, STATUS.INFORMED, STATUS.LEAVE_REVIEW, STATUS.HALF_REVIEW]);
   // Half-day requests that were REJECTED: only a note on the day (never a half day).
   const rejectedRows = await prisma.leaveRequest.findMany({
@@ -837,6 +860,9 @@ async function loadDays(prisma, { employees, from: wantFrom, to: wantTo, cfg: ra
         row.kpi = kpiOf(row);
         row.reason = 'Present — Super Admin (counted present on every working day)';
       }
+      // WORK FROM HOME (utils/workFromHome.js): a working day of a chosen person that would otherwise be empty reads Present. A day
+      // with a punch or a hand mark is never touched; a full-day leave, a holiday and a week off stay as they are.
+      if (!row.superAdminPresent && !ps.length && !recordOf.has(k) && WFH.covers(wfhOf.get(employee.id), d)) fillFromHome(row, leave, pend);
       // A half-day request that was REJECTED is not a half day - the day reads as it would without it, with a note.
       if (rejectedHalf.some((l) => l.employeeId === employee.id && l.fromDate <= d && l.toDate >= d)) row.leaveRejected = true;
       // THE TAG: a working day absent with no leave applied reads "Absent: no leave applied: 2 LOP" (only from the rule's first payroll month).
@@ -850,7 +876,7 @@ async function loadDays(prisma, { employees, from: wantFrom, to: wantTo, cfg: ra
       LP.annotate(row, lateReq.get(k) || null, lateGap);
       row.how = howMarkedOf(ps, recordOf.get(k) || null, !!(ps[0] && ps[0].imputed));
       row.howOut = howOutOf(ps);
-      row.howText = howTextOf(row.how, row.howOut);
+      row.howText = row.wfhAuto ? 'Work from home' : howTextOf(row.how, row.howOut);
       if (leave && row.status === 'On Leave' && !row.note) row.note = `${leave.type} leave`;
       if (leave) row.leaveType = leave.type;
       // Location status of the day's first check-in (web/mobile), for §10.

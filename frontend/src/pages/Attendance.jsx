@@ -23,6 +23,7 @@ import { DayStatus } from './attendance/MyAttendance.jsx';
 import NotifySettings from './attendance/NotifySettings.jsx';
 import CheckinSettings from './attendance/CheckinSettings.jsx';
 import FaceReview from './attendance/FaceReview.jsx'; // web check-ins today + face check review
+import WorkFromHome from './attendance/WorkFromHome.jsx'; // Super Admin: who works from home (their working days read Present)
 import './attendance/checkin-flow.css';
 import AlertSettings from './attendance/AlertSettings.jsx';
 import KpiReport from './attendance/KpiReport.jsx';
@@ -94,7 +95,9 @@ function NoDataNotice({ data, to }) {
   );
 }
 
-function DashboardTab({ isHR, canMark, goTab, canImportHistory = false }) {
+function DashboardTab({ isHR, canMark, goTab, canImportHistory = false, canWfh = false }) {
+  const [wfhOpen, setWfhOpen] = useState(false);
+  const [wfhSeen, setWfhSeen] = useState(0); // bumped when the window closes, so the report reads the days again
   const [range, setRange] = useState({ from: today(), to: today() });
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -224,6 +227,7 @@ function DashboardTab({ isHR, canMark, goTab, canImportHistory = false }) {
               existing Import History (old-HRMS CSV files and their samples),
               so the shared bar's own Import stays off and points there. */}
           <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            {canWfh && <button type="button" className="btn btn-sm btn-primary" onClick={() => setWfhOpen(true)} title="Choose the employees who work from home: their working days show Present">Work from home</button>}
             <DataIoBar ioKey="attendance" exportUrl="/insights/attendance/export" params={{ from: range.from, to: range.to }} showImport={false} />
             {canImportHistory && <button type="button" className="btn btn-sm" onClick={() => goTab('history')} title="Import past attendance from the old HRMS's CSV exports — sample files are on that tab">Import History →</button>}
           </span>
@@ -232,8 +236,9 @@ function DashboardTab({ isHR, canMark, goTab, canImportHistory = false }) {
             Department -> Employee, the cards and their lists, Export to Excel
             (./attendance/KpiReport.jsx). Its period also drives the daily
             marking and the regularization list below. */}
-        <KpiReport onRangeChange={(f, t) => { if (f !== range.from || t !== range.to) pickRange(f, t); }} preset={reportPreset} onOpenSummary={() => setShowSummary(true)} />
+        <KpiReport key={wfhSeen} onRangeChange={(f, t) => { if (f !== range.from || t !== range.to) pickRange(f, t); }} preset={reportPreset} onOpenSummary={() => setShowSummary(true)} />
       </Panel>
+      {wfhOpen && <WorkFromHome onClose={() => { setWfhOpen(false); setWfhSeen((n) => n + 1); load(); }} />}
 
       {/* What used to sit on the Punch log screen for HR: tries refused for being outside the office, and the face check review. */}
       <RefusedAttempts from={range.from} to={range.to} />
@@ -1032,7 +1037,7 @@ export default function Attendance() {
   // not screens of their own for HR any more: they are the Dashboard's one filter bar and list, an Export menu (punch log
   // included) and a calendar button that opens the monthly summary.
   const tabs = [
-    { key: 'dashboard', label: 'Dashboard', element: <DashboardTab isHR={isHR} canMark={canMark} goTab={setTab} canImportHistory={canImportHistory} /> },
+    { key: 'dashboard', label: 'Dashboard', element: <DashboardTab isHR={isHR} canMark={canMark} goTab={setTab} canImportHistory={canImportHistory} canWfh={canAssignMethods} /> },
     // HR, Managers, STLs and TLs have their own attendance too.
     // …but Super Admin is a system account, not an employee: no self-service tab.
     ...(isHR && !user?.systemAccount ? [{ key: 'mine', label: 'My Attendance', element: <MyAttendance /> }] : []),
