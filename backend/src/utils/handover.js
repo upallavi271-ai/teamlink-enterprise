@@ -42,6 +42,9 @@ async function handoversFor(appIds = null) {
     }).catch(() => []);
     rows.forEach((r) => {
       if (!r.entityId || !r.toValue) return;
+      // a correction of an imported sheet's name (founder 2026-11-30, the Team B workbook) says who did the work, it is not a
+      // hand-over: read as one, it gave the old work to the name the correction moved away from
+      if (/\(back to the sheet recruiter\)$/.test(r.action || '')) return;
       if (!out.has(r.entityId)) out.set(r.entityId, []);
       out.get(r.entityId).push({
         at: new Date(r.createdAt).getTime(), from: r.fromValue && r.fromValue !== '—' ? r.fromValue.replace(/ \(left\)$/, '') : null, to: r.toValue,
