@@ -1,5 +1,5 @@
 import { ReassignWork } from '../../components/ats/AtsWork.jsx'; // hand a leaver's work to someone in one screen (round 3)
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -277,8 +277,62 @@ function Stints({ r, dept }) {
 // in the list and opens the exact list it counts (metricLink — the same sets
 // as the table's numbers). Sent and Interviews are where people are NOW;
 // Joined is everyone who joined.
-const SNAP = [['submitted', 'Sent to client', 'blue'], ['interviews', 'Interviews', 'yellow'], ['joined', 'Joined', 'green']];
+// DETAIL (founder 2026-11-30: "idhi inka detail ga kaavali, with clear explanation tho"): four numbers, each with what it counts.
+const SNAP = [
+  ['submitted', 'With the client now', 'blue', 'People this recruiter sent to the client who are still in process there: at the client, shortlisted, in interview or selected. A person who joins moves to Joined; one who is rejected drops out of this number.'],
+  ['interviews', 'In interview now', 'yellow', 'People at the interview step now (booked or done, waiting for the result), counted for the recruiter who had them when the interview was booked.'],
+  ['selected', 'Selected, not joined yet', 'yellow', 'People selected or offered who have not joined yet, with this recruiter now.'],
+  ['joined', 'Joined', 'green', 'Every joining credited to this recruiter: the recruiter who got the person selected. Work done before this recruiter joined TeamLink, or by the recruiter whose seat or job they took over, counts for that earlier recruiter.'],
+];
+const SNAP_RULES = [
+  ['With the client now', SNAP[0][3]],
+  ['In interview now', SNAP[1][3]],
+  ['Selected, not joined yet', SNAP[2][3]],
+  ['Joined', SNAP[3][3]],
+  ['"Joinings of the earlier recruiter"', 'People now with this recruiter (they took over the seat or the job) who joined through the recruiter before them. Shown so nothing is hidden, but counted for the earlier recruiter. Click it to see the list.'],
+  ['Who gets the credit', 'The name on the follow-up or step on that day, else the recruiter on the job. An imported sheet counts for the name in the sheet, unless that person had not joined TeamLink yet on that day: then the person in that seat that day gets it.'],
+  ['Every number opens its list', 'Click a name to open the person, or a number to see exactly the people it counts.'],
+];
 const SNAP_TOP = 8;
+// CANDIDATES MOVED RECENTLY, at the top (founder 2026-11-30: "candidates okari daggara nunchi inkokari daggara ki move ayinappudu, paina
+// ney kanipinchali"): the last 7 days of hand-overs (by hand, a recruiter who left, taken off a job, a sheet correction), newest first,
+// one line per day + from + to + how. The full history and the hand-over itself are on Recruiter handover.
+function RecentMoves() {
+  const [rows, setRows] = useState(null);
+  useEffect(() => {
+    let live = true;
+    api.get('/ats/handover/history').then((r) => {
+      if (!live) return;
+      const since = Date.now() - 7 * 86400000;
+      setRows((r.data.rows || []).filter((h) => new Date(h.at).getTime() >= since));
+    }).catch(() => { if (live) setRows([]); });
+    return () => { live = false; };
+  }, []);
+  if (!rows || !rows.length) return null;
+  const total = rows.reduce((n, h) => n + (Number(h.count) || 0), 0);
+  const day = (d) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+  const how = (h) => (h.how === 'back to the sheet recruiter' ? 'Corrected to the sheet' : h.how);
+  return (
+    <section className="card pw-snap" style={{ marginBottom: 12 }}>
+      <div className="pw-snap-head">
+        <h3>{`Candidates moved recently · ${total.toLocaleString('en-IN')}`}</h3>
+        <span className="small-muted">Last 7 days: candidates that went from one recruiter to another, newest first. <Link to="/ats/handover">Full history and hand over</Link></span>
+      </div>
+      <div style={{ display: 'grid', gap: 4 }}>
+        {rows.slice(0, 12).map((h) => (
+          <div key={`${h.at}|${h.from}|${h.to}|${h.kind}`} style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 10px', alignItems: 'baseline', fontSize: 13, padding: '4px 0', borderTop: '1px solid var(--line, #e5e7eb)' }}>
+            <span className="small-muted" style={{ minWidth: 56 }}>{day(h.at)}</span>
+            <b>{`${h.count} candidate${h.count === 1 ? '' : 's'}`}</b>
+            <span>{`${h.from || '—'} → ${h.to}`}</span>
+            <span className="small-muted">{`${how(h)} · by ${h.by}${h.reason ? ` · ${h.reason}` : ''}`}</span>
+          </div>
+        ))}
+        {rows.length > 12 && <Link className="small-muted" to="/ats/handover">{`${rows.length - 12} more in the history`}</Link>}
+      </div>
+    </section>
+  );
+}
+
 function PerfSnapshot({ list, onOpen, noLinks = false }) {
   const [all, setAll] = useState(false);
   const people = list.filter((r) => !r.former && r.counts);
@@ -291,28 +345,38 @@ function PerfSnapshot({ list, onOpen, noLinks = false }) {
     <section className="card pw-snap">
       <div className="pw-snap-head">
         <h3>Performance snapshot</h3>
-        <span className="small-muted">Each person&apos;s own results: sent to client, interviews and joinings they did. Work done before someone joined, or by the recruiter whose seat or job they took over, stays with that recruiter.</span>
+        <span className="small-muted">Each person&apos;s own results. Work done before someone joined, or by the recruiter whose seat or job they took over, stays with that recruiter.</span>
       </div>
+      <details className="pw-snap-rules" style={{ margin: '4px 0 10px' }}>
+        <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: 13 }}>How these numbers are counted</summary>
+        <dl style={{ display: 'grid', gridTemplateColumns: 'minmax(140px, 220px) 1fr', gap: '6px 14px', margin: '8px 0 0', fontSize: 13 }}>
+          {SNAP_RULES.map(([t, d]) => <Fragment key={t}><dt style={{ fontWeight: 600 }}>{t}</dt><dd style={{ margin: 0 }} className="small-muted">{d}</dd></Fragment>)}
+        </dl>
+      </details>
       {!ranked.length && <div className="small-muted pw-snap-empty">Nobody here has sent a person to a client yet.</div>}
       {shown.map((r) => (
         <div key={r.id} className="pw-snap-row">
           <div className="pw-snap-who">
             <button type="button" className="pw-person" onClick={() => onOpen(r.id)} title="Open their 360">{r.name}</button>
             <span className="pw-role-word">{roleWord(r)}</span>
-            {r.department && <span className="small-muted">{r.department}</span>}
+            {r.department && <span className="small-muted">{[r.department, r.seatLabel || r.seat, r.tl ? `TL ${r.tl}` : null].filter(Boolean).join(' · ')}</span>}
             {/* the joinings that came with the candidates they took over: another recruiter's work, not counted (2026-11-04) */}
-            {Number(r.counts.inheritedJoined) > 0 && (
+            {Number(r.counts.inheritedJoined) > 0 && (noLinks ? (
               <span className="small-muted" title="These joinings were done by the recruiter who had these candidates before; they are counted for that recruiter">
                 {`${Number(r.counts.inheritedJoined).toLocaleString('en-IN')} joining${Number(r.counts.inheritedJoined) === 1 ? '' : 's'} of the earlier recruiter not counted`}
               </span>
-            )}
+            ) : (
+              <Link className="small-muted" to={metricLink(r.id, 'inheritedJoined')} title="These joinings were done by the recruiter who had these candidates before; they are counted for that recruiter. Click to see them.">
+                {`${Number(r.counts.inheritedJoined).toLocaleString('en-IN')} joining${Number(r.counts.inheritedJoined) === 1 ? '' : 's'} of the earlier recruiter not counted`}
+              </Link>
+            ))}
           </div>
-          {SNAP.map(([k, label, tone]) => {
+          {SNAP.map(([k, label, tone, help]) => {
             const v = Number(r.counts[k]) || 0;
             // The number is the person's own; the bar is against the best here.
             const bar = (
               <>
-                <span className="pw-snap-lbl"><span>{label}</span><b>{v ? v.toLocaleString('en-IN') : 'None'}</b></span>
+                <span className="pw-snap-lbl" title={help}><span>{label}</span><b>{v ? v.toLocaleString('en-IN') : 'None'}</b></span>
                 <ProgressBar value={v} max={max[k]} tone={v ? tone : 'grey'} />
               </>
             );
@@ -481,6 +545,7 @@ function PeopleTab({
         ? <div className="small-muted" style={{ padding: 16 }}>Loading...</div>
         : (
           <>
+            {isLead && status !== 'Former' && <RecentMoves />}
             {isLead && status !== 'Former' && <PerfSnapshot list={list.map((r) => (r.period ? { ...r, counts: { ...(r.counts || {}), submitted: r.period.sent, interviews: r.period.interviews, joined: r.period.joined, inheritedJoined: 0 } } : r))} onOpen={onOpen} noLinks={!!period} />}
             <div className="pw-tablebar">
               <span className="small-muted">
