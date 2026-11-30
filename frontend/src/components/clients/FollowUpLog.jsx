@@ -4,6 +4,8 @@ import ExportMenu from '../ExportMenu.jsx';
 import FollowUpLogImport from './FollowUpLogImport.jsx'; // Export / Import on the tab (founder 2026-11-04)
 import Combo from '../Combo.jsx';
 import './followUpLog.css';
+import { WORK_STATUS_RULES } from './workStatusHelp.js';
+import { Help } from '../ui/Guide.jsx';
 
 // THE CLIENT'S FOLLOW-UP LOG (founder 2026-11-03: "comments option recruiters ki, tls ki, bde ki andhariki vundali. vallu ey
 // roju followup chesaro teluskovadaniki"). One dated line per follow-up - who did it, on which day, what happened - the same
@@ -131,7 +133,7 @@ export default function FollowUpLog({ clientId, requirementId, candidateId, appl
         <div className="flog-tools">
           {data.workStatuses && (
             <label className="flog-status">
-              <span>Status</span>
+              <span>Status <Help text={WORK_STATUS_RULES} /></span>
               <Combo value={data.workStatus || ''} disabled={!data.canSetStatus} onChange={(e) => saveStatus(e.target.value)} aria-label="Client status">
                 <option value="">Not set</option>
                 {data.workStatuses.map((w) => <option key={w} value={w}>{w}</option>)}

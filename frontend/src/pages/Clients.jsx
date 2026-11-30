@@ -54,6 +54,7 @@ import { rowClickProps } from '../utils/rowClick.js';
 import PageFilterBar, { usePageFilters, rangeDates } from '../components/ui/PageFilterBar.jsx';
 import { istDayOf } from '../utils/dateRanges.js';
 import { Help } from '../components/ui/Guide.jsx';
+import { WORK_STATUS_HELP, WORK_STATUS_RULES } from '../components/clients/workStatusHelp.js';
 import useClientLabel from '../components/clients/useClientLabel.js'; // "Name - Location" for same-name clients (2026-10-22)
 import { matchesText } from '../components/searchMatch.js';
 import { shortPlace } from '../utils/clientLocation.js';
@@ -624,16 +625,19 @@ export default function Clients() {
         <>
           {/* Running, On hold, Stopped, No requirement at a glance; press one to list those clients */}
           {allowedCols.includes('desk') && (
+            <>
+            <div className="clients-desk-head small-muted">Work status <Help text={WORK_STATUS_RULES} /></div>
             <div className="clients-desk" role="group" aria-label="Clients by work status">
               {[...DESK_WORDS, DESK_NONE].map((w) => {
                 const n = deskRows.filter((c) => (c.deskStatus || DESK_NONE) === w).length;
                 return (
-                  <button key={w} type="button" className={`clients-desk-btn tone-${DESK_TONE[w] || 'none'}${filters.desk === w ? ' on' : ''}`} onClick={() => setFilter({ desk: filters.desk === w ? '' : w })}>
-                    <span>{w === DESK_NONE ? 'Not set' : w}</span><b>{n}</b>
+                  <button key={w} type="button" title={WORK_STATUS_HELP[w === DESK_NONE ? 'Not set' : w]} className={`clients-desk-btn tone-${DESK_TONE[w] || 'none'}${filters.desk === w ? ' on' : ''}`} onClick={() => setFilter({ desk: filters.desk === w ? '' : w })}>
+                    <span>{w === DESK_NONE ? 'Not set' : w} <Help text={WORK_STATUS_HELP[w === DESK_NONE ? 'Not set' : w]} focusable={false} /></span><b>{n}</b>
                   </button>
                 );
               })}
             </div>
+            </>
           )}
           <KpiRow className="crq4-kpis">
             <KpiTile icon="building" tone="blue" label="Total Clients" value={filtered.length} sub="In the list below" onClick={toTable} title="Go to the list" />

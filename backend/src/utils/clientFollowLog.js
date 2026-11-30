@@ -52,14 +52,16 @@ async function writeStatus(user, clientId, status) {
 }
 // THE WORK STATUS FOLLOWS THE FACTS (founder 2026-11-30: "req anni close chesam, close chesaa kuda running ani chupisthundhi ... client ni pause
 // chesam, pause chesthey kuda running ani chupisthundhi"). The status saved from the BDE sheets or set by hand is only a starting point:
-//   client paused                                   -> On hold      client archived / inactive  -> Stopped
+//   client paused                                   -> On hold (No requirement / Stopped when the BDE set it and nothing is open)
+//   client archived / inactive                      -> Stopped
 //   an open requirement                             -> the saved status, or Running (a saved "No requirement" is out of date -> Running)
 //   requirements, none open, some on hold           -> On hold
 //   requirements, all closed                        -> No requirement (Stopped stays Stopped)
 //   no requirement in TeamLink                      -> the saved status, but never Running
 const CLOSED_REQ = /^(CLOSED|CANCELLED)/;
 function workStatusFromFacts(stored, { lifecycle = 'Active', open = 0, onHold = 0, total = 0 } = {}) {
-  if (lifecycle === 'Paused') return 'On hold';
+  // a paused client the BDE marked No requirement / Stopped (founder 2026-11-30, a paused client with every requirement closed: "no requirement") keeps that mark
+  if (lifecycle === 'Paused') return (stored === 'No requirement' || stored === 'Stopped') && open === 0 ? stored : 'On hold';
   if (lifecycle === 'Archived' || lifecycle === 'Inactive') return 'Stopped';
   if (open > 0) return stored && stored !== 'No requirement' ? stored : 'Running';
   if (total > 0) return onHold > 0 || stored === 'On hold' ? 'On hold' : (stored === 'Stopped' ? 'Stopped' : 'No requirement');
