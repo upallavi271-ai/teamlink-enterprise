@@ -2500,6 +2500,8 @@ router.get('/catalog', guarded(async (req, res) => {
     // Candidate experience (surveys, NPS, complaints, apply funnel) and Client health (client NPS, escalations, retention):
     // routes/atsExperience.js, every list cut to this login's scope there. HR has no client book, so no Client health.
     experience: !!view,
+    // Business by month (routes/atsReportPack.js /business): the company view - Super Admin, Admin, Manager, Assistant Manager
+    business: (() => { const P = require('../utils/permissions'); return P.stageGlobal(req.user) || ['MANAGER', 'ASSISTANT_MANAGER'].includes(P.stageRoleOf(req.user)); })(), // eslint-disable-line global-require
     clientHealth: !!view && !(scopeOf(req.user).atsRole === 'HR' && !scopeOf(req.user).global),
     // the insight tabs (routes/atsInsights.js, market wave 2026-11-21): the same rule the insight routes apply
     ...(await (async () => {

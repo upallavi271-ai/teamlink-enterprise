@@ -111,11 +111,16 @@ async function build(q = {}) {
   const recSeen = new Map();
   const seatNow = await seatsNow();
   const facts = [];
+  // A recruiter with no team lead on record (one who has left, a name with no login, no recruiter at all): the TL of the job's department
+  // seat (MED-TL, MFG-TL) - Education has two teams, so it stays unknown there.
+  const deptTl = new Map();
+  (await prisma.positionAssignment.findMany({ where: { toDate: null, position: { code: { in: ['MED-TL', 'MFG-TL'] } } }, select: { position: { select: { code: true } }, employee: { select: { userId: true } } } }))
+    .forEach((x) => { const p = x.employee && x.employee.userId ? person(x.employee.userId) : null; if (p) deptTl.set(x.position.code === 'MED-TL' ? 'Medical' : 'Manufacturing', p); });
   const credit = (a, at, join) => {
     const req = a.requirement || {};
     const r = { recruiterId: req.recruiterId, tlId: req.tlId, tl: req.tl, bdeId: req.bdeId, positionCode: req.positionCode };
     const rec = join ? W.joinCredit(r, a.followUps, a.stageEvents, person, at, HO.get(a.id)) : W.creditAt(r, a.followUps, a.stageEvents, person, at, HO.get(a.id));
-    const tl = rec ? W.teamLeadOf(person, rec, at) : null;
+    const tl = (rec ? W.teamLeadOf(person, rec, at) : null) || deptTl.get(deptOf(req.department)) || null;
     return { rec, tl };
   };
   // selected: the first move into Selected / Offer
