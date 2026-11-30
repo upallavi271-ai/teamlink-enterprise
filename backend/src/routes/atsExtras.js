@@ -658,7 +658,8 @@ router.post('/interviews/:id/meeting-link', async (req, res) => {
   return respondWith(res, app.id, { message: `${made.provider} link created and saved on the interview.`, meetingLink: made.url });
 });
 
-// Scheduled -> Confirmed -> Started -> Completed -> Pending Feedback. No skipping.
+// Scheduled -> Confirmed -> Started -> Completed -> Pending Feedback. A step FORWARD may be skipped (founder 2026-11-30: "bde interview
+// book chesthey adhi ipovali" - a booked interview is marked done in one click); each skipped step is still written to the history.
 // Confirm / start / complete is RUNNING the interview, not booking it: whoever may book OR give feedback may do it.
 router.patch('/interviews/:id/advance', async (req, res) => {
   const app = await loadInterview(req, res, 'either');
@@ -669,17 +670,22 @@ router.patch('/interviews/:id/advance', async (req, res) => {
   }
   const expected = INTERVIEW_NEXT[app.interviewStatus];
   if (!expected) return res.status(409).json({ error: `An interview cannot be advanced from ${interviewStatusLabel(app.interviewStatus)}` });
-  if (to !== expected) {
-    return res.status(400).json({ error: `Interview must go ${interviewStatusLabel(app.interviewStatus)} → ${interviewStatusLabel(expected)} — no skipping` });
+  const CHAIN = ['SCHEDULED', 'CONFIRMED', 'STARTED', 'COMPLETED'];
+  const fromAt = CHAIN.indexOf(app.interviewStatus === 'RESCHEDULED' ? 'SCHEDULED' : app.interviewStatus);
+  const toAt = CHAIN.indexOf(to);
+  if (to !== expected && !(fromAt >= 0 && toAt > fromAt)) {
+    return res.status(400).json({ error: `Interview must go ${interviewStatusLabel(app.interviewStatus)} → ${interviewStatusLabel(expected)}` });
   }
+  const skipped = to === expected ? [] : CHAIN.slice(fromAt + 1, toAt); // the steps jumped over, in order
 
   const data = { interviewStatus: to };
-  if (to === 'STARTED') data.interviewStartedAt = new Date();
+  if (to === 'STARTED' || (to === 'COMPLETED' && !app.interviewStartedAt)) data.interviewStartedAt = new Date();
   // Completing an interview lands it in Pending Feedback straight away: the
   // feedback is what actually closes it out.
   if (to === 'COMPLETED') { data.interviewCompletedAt = new Date(); data.interviewStatus = 'PENDING_FEEDBACK'; }
 
   const updated = await prisma.application.update({ where: { id: app.id }, data });
+  for (const step of skipped) await recordEvent(app.id, step, { by: req.user.name }); // eslint-disable-line no-await-in-loop
   await recordEvent(app.id, to, { by: req.user.name });
   if (to === 'COMPLETED') await recordEvent(app.id, 'PENDING_FEEDBACK', { by: 'System' });
   await logAudit({

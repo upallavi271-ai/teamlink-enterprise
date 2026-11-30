@@ -1549,7 +1549,10 @@ function Actions({
 }) {
   const st = row.status;
   const next = INTERVIEW_NEXT[st];
-  const nextLabel = next === 'CONFIRMED' ? 'Confirm' : next === 'STARTED' ? 'Start' : 'Complete';
+  const nextLabel = next === 'CONFIRMED' ? 'Confirm' : next === 'STARTED' ? 'Start' : 'Interview done';
+  // ONE CLICK TO DONE (founder 2026-11-30: "bde interview book chesthey adhi ipovali"): a booked interview can be marked done straight
+  // away; Confirm stays as a small button for whoever still wants it.
+  const doneNow = ['SCHEDULED', 'CONFIRMED'].includes(st);
   // ONLY THE BDE BOOKS (user, 2026-10-12): book / move / cancel are for a login that may book (canBook). A Recruiter or
   // TL still runs the interview (Confirm / Start / Complete), gives feedback and tells the candidate.
   // The slot has passed: the one next thing is the feedback (where "Did not
@@ -1601,7 +1604,8 @@ function Actions({
       {/* START INTERVIEW (2026-10-14): the blue button opens the Meet link and marks the interview started. Shown to the
           interviewer, the booker, the BDE team, the job's team lead and an Admin (the server decides: row.start). */}
       <StartInterviewButton row={row} onChanged={onStarted} />{' '}
-      {next && next !== 'STARTED' && <><button className="btn btn-sm btn-primary" onClick={() => advance(row, next)}>{nextLabel}</button>{' '}</>}
+      {doneNow && <><button className="btn btn-sm btn-primary" onClick={() => advance(row, 'COMPLETED')}>Interview done</button>{' '}</>}
+      {next && next !== 'STARTED' && <><button className={'btn btn-sm' + (doneNow ? '' : ' btn-primary')} onClick={() => advance(row, next)}>{nextLabel}</button>{' '}</>}
       {canBook && <><button className="btn btn-sm" onClick={() => setDialog({ kind: 'reschedule', row })}>Reschedule</button>{' '}</>}
       <button className="btn btn-sm btn-ghost" onClick={() => setDialog({ kind: 'tell', row })}>Tell them</button>{' '}
       {canBook && <button className="btn btn-sm btn-ghost" onClick={() => setDialog({ kind: 'cancel', row })}>Cancel interview</button>}
