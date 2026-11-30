@@ -90,7 +90,7 @@ function parseChannels(value) {
 // --- scope ------------------------------------------------------------------
 const PICK = {
   id: true, name: true, employeeCode: true, department: true, designation: true,
-  email: true, phone: true, userId: true, employmentStatus: true, team: true, tl: true,
+  email: true, companyEmail: true, phone: true, userId: true, employmentStatus: true, team: true, tl: true,
 };
 
 // Every active employee this login may reach.
@@ -290,8 +290,13 @@ async function deliver({ employees, channels = [], title, message, by, exceptUse
   const queued = [];
   for (const channel of channels) {
     const s = { queued: 0, notSent: 0, noAddress: 0 };
-    const rows = employees.map((e) => {
-      const recipient = channel === 'Email' ? (e.email || '').trim() : (e.phone || '').trim();
+    // EMAIL GOES TO THE WEB MAIL TOO (founder 2026-11-30: "web mail through kuda vellali"): the work mailbox (Employee.companyEmail)
+    // and the personal address, each once
+    const people = channel === 'Email'
+      ? employees.flatMap((e) => [...new Set([e.companyEmail, e.email].map((m) => String(m || '').trim().toLowerCase()).filter(Boolean))].map((m) => ({ ...e, mailTo: m })).concat(!(e.companyEmail || e.email) ? [{ ...e, mailTo: '' }] : []))
+      : employees;
+    const rows = people.map((e) => {
+      const recipient = channel === 'Email' ? (e.mailTo || '').trim() : (e.phone || '').trim();
       let status;
       if (!recipient) { status = `Not sent — no ${channel === 'Email' ? 'email address' : 'phone number'}`; s.noAddress += 1; }
       else if (!liveStatus[channel] || !liveStatus[channel].configured) { status = NO_PROVIDER; s.notSent += 1; }
