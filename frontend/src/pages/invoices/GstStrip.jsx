@@ -8,7 +8,7 @@ import { money } from './invFormat';
 
 const sum = (list, f) => list.reduce((s, r) => s + (Number(f(r)) || 0), 0);
 
-export default function GstStrip({ rows, period, periodOn, clientsOn }) {
+export default function GstStrip({ rows, period, periodOn, clientsOn, openCard }) {
   const [inward, setInward] = useState(null); // { claimable, gstPaid, bills } | null
   const sel = periodOn && period?.from && period?.to ? `C:${period.from}:${period.to}` : 'all';
 
@@ -32,8 +32,8 @@ export default function GstStrip({ rows, period, periodOn, clientsOn }) {
   const payable = charged - claim;
   const credit = payable < 0;
 
-  const Cell = ({ l, v, s, tone, title }) => (
-    <div className={`inv-stat${tone ? ` ${tone}` : ''}`} title={title}>
+  const Cell = ({ l, v, s, tone, title, card }) => (
+    <div {...(openCard && card ? openCard(card) : {})} className={`inv-stat${tone ? ` ${tone}` : ''}`} title={title}>
       <div className="inv-stat-l">{l}</div>
       <div className="inv-stat-v">{v}</div>
       <div className="small-muted">{s}</div>
@@ -42,16 +42,18 @@ export default function GstStrip({ rows, period, periodOn, clientsOn }) {
 
   return (
     <section className="inv-stats" aria-label="GST for the invoices shown">
-      <Cell l="Taxable value" v={money(taxable)} s={`${live.length} invoice${live.length === 1 ? '' : 's'} shown`} title="Fee before GST, over the invoices the filters leave" />
-      <Cell l="GST charged" v={money(charged)} s="collected for Government" title="GST on the invoices shown" />
-      <Cell l="GST clients paid us" v={money(gotBack)} s={`${money(Math.max(0, charged - gotBack))} still to come`} tone="good" title="The part of the GST that sits in the money clients have already paid" />
+      <Cell card="taxable" l="Taxable value" v={money(taxable)} s={`${live.length} invoice${live.length === 1 ? '' : 's'} shown`} title="Fee before GST, over the invoices the filters leave" />
+      <Cell card="gst" l="GST charged" v={money(charged)} s="collected for Government" title="GST on the invoices shown" />
+      <Cell card="gstPaid" l="GST clients paid us" v={money(gotBack)} s={`${money(Math.max(0, charged - gotBack))} still to come`} tone="good" title="The part of the GST that sits in the money clients have already paid" />
       <Cell
+        card="credit"
         l="Input credit"
         v={inward ? money(claim) : '…'}
         s={`GST on our vendor bills, ${periodOn ? 'same dates' : 'all time'}${clientsOn ? ' (whole period, not per client)' : ''}`}
         title="GST on office and vendor bills whose vendor GSTIN is on file"
       />
       <Cell
+        card="payable"
         l={credit ? 'Credit carried forward' : 'We pay Government'}
         v={inward ? money(Math.abs(payable)) : '…'}
         s={`charged ${money(charged)} − credit ${money(claim)}`}

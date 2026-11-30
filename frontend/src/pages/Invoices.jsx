@@ -40,6 +40,7 @@ import {
 import { saveBlob } from './office/officeUtil';
 import { invoiceDocumentHtml, esc } from './invoices/invoiceDoc';
 import PendingSummary from './invoices/PendingSummary.jsx';
+import CardList from './invoices/CardList.jsx';
 import { INVOICE_LOGO } from './invoices/invoiceLogo.js';
 import { sendInvoice } from './invoices/invoiceShare.js';
 import {
@@ -241,6 +242,12 @@ export default function Invoices() {
   const [openList, setOpenList] = useKeptState('invoices.openInv', []);
   const openInv = useMemo(() => new Set(openList), [openList]);
   const toggleInv = useCallback((k) => setOpenList((o) => (o.includes(k) ? o.filter((x) => x !== k) : [...o, k].slice(-50))), [setOpenList]);
+  const [cardOpen, setCardOpen] = useState(''); // which headline card's list is open
+  // makes a card a button: click, Enter or Space opens what is behind it
+  const openCard = (key) => ({
+    role: 'button', tabIndex: 0, style: { cursor: 'pointer' }, 'data-card': key,
+    onClick: () => setCardOpen(key), onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setCardOpen(key); } },
+  });
   const [generate, setGenerate] = useState(false); // pick client + month, candidates come in by themselves
   const [viewFor, setViewFor] = useState(null); // null | a client invoice (the invoice window)
   const bellRef = useRef(null);
@@ -1217,15 +1224,16 @@ export default function Invoices() {
       )}
 
       <section className="inv-stats" aria-label="Headline figures">
-        <div className="inv-stat" title="Each person counted once, however many invoices name them"><div className="inv-stat-l">Total candidates</div><div className="inv-stat-v">{st.candidates}</div><div className="small-muted">placed on {st.invoices} invoice{st.invoices === 1 ? '' : 's'}</div></div>
-        <div className="inv-stat" title="Clients that have an invoice here (each client counted once, by its own id)"><div className="inv-stat-l">Total clients</div><div className="inv-stat-v">{st.clients}</div><div className="small-muted">each client counted once</div></div>
-        <div className="inv-stat"><div className="inv-stat-l">Total amount</div><div className="inv-stat-v">{money(st.total)}</div><div className="small-muted">after GST</div></div>
-        <div className="inv-stat good"><div className="inv-stat-l">Amount received</div><div className="inv-stat-v">{money(st.received)}</div><div className="small-muted">{st.receivable ? Math.round((st.received / st.receivable) * 100) : 0}% of what&apos;s receivable</div></div>
-        <div className="inv-stat" title="What is receivable (after TDS, credit notes and adjustments) minus what has been received"><div className="inv-stat-l">Pending amount</div><div className="inv-stat-v">{money(st.pending)}</div><div className="small-muted">{st.overpaidCount ? `after TDS · ${money(Math.abs(st.overpaid))} received in excess on ${st.overpaidCount} invoice${st.overpaidCount === 1 ? '' : 's'} is set off` : 'after TDS is withheld'}</div></div>
-        <div className={`inv-stat${st.overdueCount ? ' bad' : ''}`} title="Invoices that still owe money and whose due date is before today"><div className="inv-stat-l">Overdue invoices</div><div className="inv-stat-v">{st.overdueCount}</div><div className="small-muted">{st.overdueCount ? `${money(st.overdueAmount)} past due` : 'nothing past due'}</div></div>
+        <div {...openCard('candidates')} className="inv-stat" title="Each person counted once, however many invoices name them"><div className="inv-stat-l">Total candidates</div><div className="inv-stat-v">{st.candidates}</div><div className="small-muted">placed on {st.invoices} invoice{st.invoices === 1 ? '' : 's'}</div></div>
+        <div {...openCard('clients')} className="inv-stat" title="Clients that have an invoice here (each client counted once, by its own id)"><div className="inv-stat-l">Total clients</div><div className="inv-stat-v">{st.clients}</div><div className="small-muted">each client counted once</div></div>
+        <div {...openCard('total')} className="inv-stat"><div className="inv-stat-l">Total amount</div><div className="inv-stat-v">{money(st.total)}</div><div className="small-muted">after GST</div></div>
+        <div {...openCard('received')} className="inv-stat good"><div className="inv-stat-l">Amount received</div><div className="inv-stat-v">{money(st.received)}</div><div className="small-muted">{st.receivable ? Math.round((st.received / st.receivable) * 100) : 0}% of what&apos;s receivable</div></div>
+        <div {...openCard('pending')} className="inv-stat" title="What is receivable (after TDS, credit notes and adjustments) minus what has been received"><div className="inv-stat-l">Pending amount</div><div className="inv-stat-v">{money(st.pending)}</div><div className="small-muted">{st.overpaidCount ? `after TDS · ${money(Math.abs(st.overpaid))} received in excess on ${st.overpaidCount} invoice${st.overpaidCount === 1 ? '' : 's'} is set off` : 'after TDS is withheld'}</div></div>
+        <div {...openCard('overdue')} className={`inv-stat${st.overdueCount ? ' bad' : ''}`} title="Invoices that still owe money and whose due date is before today"><div className="inv-stat-l">Overdue invoices</div><div className="inv-stat-v">{st.overdueCount}</div><div className="small-muted">{st.overdueCount ? `${money(st.overdueAmount)} past due` : 'nothing past due'}</div></div>
       </section>
 
-      <GstStrip rows={rows} period={period} periodOn={periodOn(period)} clientsOn={(filters.clients || []).length > 0} />
+      <GstStrip rows={rows} period={period} periodOn={periodOn(period)} clientsOn={(filters.clients || []).length > 0} openCard={openCard} />
+      {cardOpen && <CardList card={cardOpen} rows={rows} period={periodOn(period) ? period : null} onClose={() => setCardOpen('')} />}
 
       <section className="inv-panel" aria-label="Aging">
         <div className="inv-aging-head">
