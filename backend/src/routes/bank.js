@@ -3047,6 +3047,12 @@ async function applyPlan(txn, plan, ctx, loans, req, { accepted = false, noAppro
     return { record: `bill ${b.expenseCode || b.billNumber || b.id}` };
   }
   if (a.type === 'newBill') {
+    // no automatic pass may write a second expense for one that is waiting to be paid; a person pressing Accept may
+    if (!accepted) {
+      const WB = require('../utils/waitingBills'); // eslint-disable-line global-require
+      const w = WB.find(txn, ctx.expenses, a.category);
+      if (w) return { error: WB.holdReason(w.link || w.hold) };
+    }
     const g = Number(a.gstRate || 0);
     const money = billMoney({ gst: g > 0 ? 'Yes' : 'No', gstRate: g, tds: 'No' }, ROUND(txn.amount));
     const bill = await prisma.officeExpense.create({
@@ -3171,6 +3177,25 @@ async function autoFileDebits(accountId, firstId, req) {
   for (const txn of mine) {
     if (await autoHold(txn, closed)) continue;
     const plan = linePlan(txn, ctx, loans);
+    // An entry already waiting to be paid (utils/waitingBills.js): link it, or hold the line - never a second expense.
+    const waiting = require('../utils/waitingBills').find(txn, ctx.expenses, plan && plan.action && plan.action.category); // eslint-disable-line global-require
+    if (waiting && waiting.link && !(plan && ['loan', 'settle'].includes(plan.module))) {
+      const b = waiting.link;
+      const linkIt = {
+        confidence: 'high', module: 'expense', why: `${b.category} ${b.expenseCode || ''} was waiting for this payment`, rule: null, label: b.category, action: { type: 'linkBill', billId: b.id },
+      };
+      const out = await applyPlan(txn, linkIt, ctx, loans, req);
+      if (!out.error) {
+        done.push({ txnId: txn.id, module: 'expense' });
+        await logAutoMatch(req, txn, linkIt, out.record, 'auto');
+        ctx.expenses = await prisma.officeExpense.findMany();
+      }
+      continue;
+    }
+    if (waiting && waiting.hold && plan && plan.action && plan.action.type === 'newBill') {
+      await prisma.bankTransaction.update({ where: { id: txn.id }, data: { reviewReason: require('../utils/waitingBills').holdReason(waiting.hold) } }).catch(() => {}); // eslint-disable-line global-require
+      continue;
+    }
     if (!plan || plan.confidence !== 'high' || plan.module === 'loan') continue; // loans: autoLinkLoans
     // Linking an existing bill is decided by the exact-match ladder (routes/bankRecon.js), not by this looser reading.
     if (plan.action && plan.action.type === 'linkBill') continue;
@@ -4155,6 +4180,7 @@ recon.install(router);
 // Auto-Reconcile: confidence bands, review queue, historical run, suggest-only switch (routes/bankAuto.js).
 autoRef.api = require('./bankAuto')(reconHelpers, recon);
 autoRef.api.install(router);
+router.autoFileDebits = autoFileDebits; // the import's own automatic filing, so a test can run it
 
 router.autoApi = autoRef.api;
 router.importStatement = importStatement;
