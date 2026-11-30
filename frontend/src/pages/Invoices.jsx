@@ -39,6 +39,7 @@ import {
 } from './invoices/invFormat';
 import { saveBlob } from './office/officeUtil';
 import { invoiceDocumentHtml, esc } from './invoices/invoiceDoc';
+import PendingSummary from './invoices/PendingSummary.jsx';
 import { INVOICE_LOGO } from './invoices/invoiceLogo.js';
 import { sendInvoice } from './invoices/invoiceShare.js';
 import {
@@ -1041,6 +1042,8 @@ export default function Invoices() {
         </div>
         <FilterChips filters={chipList} onClearAll={activeBits.length ? resetAll : undefined} />
       </section>
+
+      <PendingSummary rows={data.rows} filters={filters} period={period} stance={stance} onClient={(id) => setOne('clients', [id])} />
 
       {/* Joinings that are on the register and in every total, but carry no
           invoice number yet — so they cannot appear in the table below. */}
