@@ -3926,6 +3926,28 @@ router.get('/imports', async (req, res) => {
   }));
 });
 
+// Statement files imported into the wrong account (founder 2026-11-30): preview, then move. utils/bankRelocate.js.
+router.post('/relocate', async (req, res, next) => {
+  try {
+    if (req.user.role !== 'SUPER_ADMIN') return res.status(403).json({ error: 'Only the Super Admin can move statement lines between accounts.' });
+    const R = require('../utils/bankRelocate'); // eslint-disable-line global-require
+    const args = { fromAccountId: req.body?.fromAccountId, toAccountId: req.body?.toAccountId, files: req.body?.files };
+    const apply = req.body?.apply === true;
+    const p = apply ? await R.apply(args) : await R.plan(prisma, args);
+    if (p.error) return res.status(400).json({ error: p.error });
+    if (apply && p.blocked.length) return res.status(400).json({ error: 'Some lines carry records on both copies, so nothing was moved.' });
+    const out = R.report(p);
+    if (apply) {
+      await logAudit({
+        userId: req.user.id, action: 'Statement lines moved to another account', entity: 'BankAccount', entityId: p.from.id,
+        fromValue: `${p.from.bank} · ${p.files.join(', ')}`,
+        toValue: `${p.to.bank} · ${out.move} moved · ${out.duplicates.length} extra copies removed · bills removed: ${out.duplicates.filter((d) => d.removeBill).map((d) => d.removeBill.code).join(', ') || 'none'}`,
+      });
+    }
+    return res.json(out);
+  } catch (err) { return next(err); }
+});
+
 router.delete('/imports/:id', async (req, res) => {
   const imp = await prisma.bankImport.findUnique({ where: { id: req.params.id } });
   if (!imp) return res.status(404).json({ error: 'Import not found' });

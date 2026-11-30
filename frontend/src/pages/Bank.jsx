@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../api';
+import MoveStatements from './bank/MoveStatements.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { can } from '../permissions';
 import Modal from '../components/Modal';
@@ -1247,7 +1248,7 @@ function Recon({
       </div>
 
       <BalanceLogCard marks={marks} account={account} call={call} canManage={canManage} />
-      <ImportsCard imports={imports} transactions={transactions} call={call} canManage={canManage} />
+      <ImportsCard imports={imports} transactions={transactions} call={call} canManage={canManage} account={account} accounts={accounts} />
       <DuplicatesCard position={position} accountId={accountId} call={call} canManage={canManage} />
       <HowMatchCard position={position} />
     </div>
@@ -1529,13 +1530,24 @@ function BalanceLogCard({ marks, account, call, canManage }) {
   );
 }
 
-function ImportsCard({ imports, transactions, call, canManage }) {
+function ImportsCard({ imports, transactions, call, canManage, account, accounts }) {
+  const { user } = useAuth();
+  const [moving, setMoving] = useState(false);
+  const [moved, setMoved] = useState(false);
   if (!transactions.length) return null;
+  const files = Object.entries(transactions.filter((t) => t.importFile && (!t.bankAccountId || t.bankAccountId === account?.id))
+    .reduce((m, t) => ({ ...m, [t.importFile]: (m[t.importFile] || 0) + 1 }), {}))
+    .map(([name, lines]) => ({ name, lines })).sort((a, b) => a.name.localeCompare(b.name));
   return (
     <div className="card section">
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
         <h3 style={{ margin: 0 }}>Statements imported · {imports.length}</h3>
         <span className="small-muted">{transactions.length} line(s) on this account in total</span>
+        <span style={{ flex: 1 }} />
+        {user?.role === 'SUPER_ADMIN' && (accounts || []).length > 1 && files.length > 0 && (
+          <button type="button" className="btn btn-sm" onClick={() => setMoving(true)}>Move to another account</button>
+        )}
+        {moving && <MoveStatements account={account} accounts={accounts} files={files} onDone={() => setMoved(true)} onClose={() => { setMoving(false); if (moved) window.location.reload(); }} />}
       </div>
       {imports.length ? (
         <div className="tbl-wrap">
