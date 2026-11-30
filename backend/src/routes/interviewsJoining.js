@@ -1562,11 +1562,11 @@ router.get('/interviews/bookable', requirePerm('ats', 'interviews', 'Schedule In
       requirement: { select: { id: true, title: true, internal: true, client: { select: { name: true } } } },
     },
     orderBy: { updatedAt: 'desc' },
-    take: 300, // founder 2026-11-30: book as many as needed at once (the picker can tick them all)
+    take: 800, // founder 2026-11-30: book as many as needed at once (the picker can tick them all)
   });
-  const rank = (a) => ({ CLIENT_SHORTLISTED: 0, INTERVIEW_COMPLETED: 1, INTERVIEW_SCHEDULED: 1, SHARED_WITH_CLIENT: 2, CLIENT_REVIEW: 2, BDE_APPROVED: 3, WITH_BDE: 4 }[a.stage] ?? 5);
+  const rank = (a) => ({ CLIENT_SHORTLISTED: 0, WITH_BDE: 1, BDE_APPROVED: 1, INTERVIEW_COMPLETED: 2, INTERVIEW_SCHEDULED: 2, SHARED_WITH_CLIENT: 3, CLIENT_REVIEW: 3 }[a.stage] ?? 4);
   res.json({
-    rows: rows.sort((a, b) => rank(a) - rank(b)).slice(0, 200).map((a) => ({
+    rows: rows.sort((a, b) => rank(a) - rank(b)).slice(0, 300).map((a) => ({
       id: a.id,
       candidate: { id: a.candidate.id, name: a.candidate.name },
       job: a.requirement.title,
