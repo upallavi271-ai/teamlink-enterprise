@@ -38,6 +38,8 @@ import ReminderDetailsFields from './reminders/ReminderDetailsFields.jsx';
 // tick people of ONE client in the list, Continue, fill When / How / panel once. Each person is booked through the same
 // POST /book (same checks, history, notices); one time for all or spaced out; each keeps their own next round unless a
 // round is picked for all. Then a short list of who was booked, with "Tell them" per person.
+// ANY NUMBER, ANY CLIENT (founder 2026-11-30: "entha mandhiki kaavali antey antha mandhiki select chesoni, interview conduct cheskuney
+// laaga kaavali"): ticking is no longer held to one client; "Tick all shown" ticks the whole list at once.
 // ---------------------------------------------------------------------------
 const initials = (n) => String(n || '?').replace(/^ZZTEST\S*\s*/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
 const todayIst = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
@@ -67,13 +69,13 @@ function Many({ rows, onChange, onRemove }) {
   return (
     <div className="ivx-many">
       <div className="ivx-many-h">
-        <b>{`${rows.length} people · ${rows[0].client || rows[0].job || ''}`}</b>
+        <b>{`${rows.length} people${new Set(rows.map((r) => r.client || '')).size === 1 && rows[0].client ? ` · ${rows[0].client}` : ''}`}</b>
         {onChange && <button type="button" className="btn btn-sm btn-ghost" onClick={onChange}>Change</button>}
       </div>
       {rows.map((r) => (
         <div key={r.id} className="ivx-many-row">
           <span className="ivx-av" style={{ width: 24, height: 24, fontSize: 10 }} aria-hidden="true">{initials(r.candidate.name)}</span>
-          <span className="ivx-who-t"><b>{r.candidate.name}</b><div>{[r.job, `Round ${roundOf({ round: r.suggestedRound })}`].filter(Boolean).join(' · ')}</div></span>
+          <span className="ivx-who-t"><b>{r.candidate.name}</b><div>{[r.job, r.client, `Round ${roundOf({ round: r.suggestedRound })}`].filter(Boolean).join(' · ')}</div></span>
           {onRemove && rows.length > 1 && <button type="button" className="link-btn" aria-label={`Remove ${r.candidate.name}`} onClick={() => onRemove(r.id)}>Remove</button>}
         </div>
       ))}
@@ -96,7 +98,7 @@ export default function ScheduleInterview({
   const [tellFor, setTellFor] = useState(null);
   const many = chosen ? [chosen, ...more] : [];
   const pick = (row) => { setChosen(row); setMore([]); setTicked([]); setRoundAll(false); setRound(row ? roundOf({ round: row.suggestedRound }) : 1); };
-  const tickedClient = ticked.length ? (ticked[0].client || '') : null;
+  const tickAll = (rows) => setTicked((list) => [...list, ...rows.filter((r) => !list.some((x) => x.id === r.id))]);
   const toggle = (row) => setTicked((list) => (list.some((x) => x.id === row.id) ? list.filter((x) => x.id !== row.id) : [...list, row]));
   const goMany = () => { const [first, ...rest] = ticked; setChosen(first); setMore(rest); setTicked([]); setRoundAll(false); setRound(roundOf({ round: first.suggestedRound })); };
   const [q, setQ] = useState('');
@@ -283,18 +285,16 @@ export default function ScheduleInterview({
                 )}
                 {(list || []).map((r) => {
                   const on = ticked.some((x) => x.id === r.id);
-                  const other = tickedClient !== null && (r.client || '') !== tickedClient;
                   return (
-                    <div key={r.id} className={`ivx-pick-row${on ? ' is-on' : ''}${other ? ' is-off' : ''}`}>
+                    <div key={r.id} className={`ivx-pick-row${on ? ' is-on' : ''}`}>
                       <input
                         type="checkbox"
                         checked={on}
-                        disabled={other}
                         aria-label={`Tick ${r.candidate.name}`}
-                        title={other ? `Another client: book ${tickedClient} first` : 'Tick to book several people of this client together'}
+                        title="Tick to book several people together"
                         onChange={() => toggle(r)}
                       />
-                      <button type="button" onClick={() => (ticked.length ? (!other && toggle(r)) : pick(r))}>
+                      <button type="button" onClick={() => (ticked.length ? toggle(r) : pick(r))}>
                         <span className="ivx-av" style={{ width: 28, height: 28, fontSize: 11 }} aria-hidden="true">{initials(r.candidate.name)}</span>
                         <span className="ivx-who-t">
                           <b>{r.candidate.name}</b>
@@ -308,12 +308,16 @@ export default function ScheduleInterview({
               </div>
               {ticked.length > 0 ? (
                 <div className="ivx-tickbar">
-                  <span>{`${ticked.length} ticked · ${tickedClient || 'one client'}`}</span>
+                  <span>{`${ticked.length} ticked`}</span>
+                  {(list || []).some((r) => !ticked.some((x) => x.id === r.id)) && <button type="button" className="link-btn" onClick={() => tickAll(list || [])}>{`Tick all shown (${(list || []).length})`}</button>}
                   <button type="button" className="link-btn" onClick={() => setTicked([])}>Clear</button>
                   <button type="button" className="btn btn-sm btn-primary" onClick={ticked.length === 1 ? () => pick(ticked[0]) : goMany}>{ticked.length === 1 ? 'Continue' : `Continue with ${ticked.length} people`}</button>
                 </div>
               ) : (
-                <div className="ivx-hint">Tick several people of one client to book them together. Type the college name to find all its people.</div>
+                <div className="ivx-hint">
+                  {'Tick as many people as you need, of any client, to book them together. Type a college name to find all its people. '}
+                  {(list || []).length > 1 && <button type="button" className="link-btn" onClick={() => tickAll(list || [])}>{`Tick all shown (${(list || []).length})`}</button>}
+                </div>
               )}
             </>
           )}
