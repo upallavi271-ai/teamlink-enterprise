@@ -548,7 +548,62 @@ function dateYearProblem(value, label = 'date') {
   return null;
 }
 
+// ---------------------------------------------------------------------------
+// EVERY JOINING GETS ITS INVOICE (founder 2026-11-30: "candidates join ithey, automatic ga invoice vellali"). The Joined step already raises
+// it (onApplicationJoined). A joining that came in another way - an import, a sheet, a step fixed by hand - had none. This sweep raises the
+// missing ones the same way (raiseJoiningInvoice: the agreement's fee, GST/TDS, the client's number series, a 0 fee waiting for the CTC),
+// for client joinings from AUTO_INVOICE_FROM on. Older months are Accounts' own history and are left alone; a candidate who already has an
+// invoice with that client is left alone; an internal hire never gets one; the "joining proof before billing" switch still holds it.
+// Runs 1 minute after start and then every 30 minutes (AUTO_INVOICE_MS=0 turns it off), and when the invoice register opens.
+// ---------------------------------------------------------------------------
+const AUTO_INVOICE_FROM = '2026-11-01';
+let invoiceSweeping = null;
+async function raiseMissingJoiningInvoices() {
+  if (invoiceSweeping) return invoiceSweeping;
+  invoiceSweeping = (async () => {
+    let raised = 0;
+    const apps = await prisma.application.findMany({
+      where: { stage: { in: ['JOINED', 'HIRED'] }, joiningDate: { gte: AUTO_INVOICE_FROM }, requirement: { internal: false } },
+      include: { requirement: { include: { client: true } }, candidate: true },
+    });
+    for (const app of apps) { // eslint-disable-line no-restricted-syntax
+      try {
+        if (!app.requirement || !app.requirement.client || isInternalHire(app, app.requirement)) continue; // eslint-disable-line no-continue
+        // eslint-disable-next-line no-await-in-loop
+        const has = await prisma.invoice.findFirst({ where: { candidateId: app.candidateId, OR: [{ requirementId: app.requirementId }, { clientId: app.requirement.clientId }] }, select: { id: true } });
+        if (has) continue; // eslint-disable-line no-continue
+        // eslint-disable-next-line no-await-in-loop, global-require
+        if (await require('./atsWork/people').proofGate(app).catch(() => null)) continue; // eslint-disable-line no-continue
+        // eslint-disable-next-line no-await-in-loop
+        const inv = await raiseJoiningInvoice({ application: app, existing: app, userId: null });
+        if (inv) {
+          // eslint-disable-next-line no-await-in-loop
+          await prisma.application.update({ where: { id: app.id }, data: { billingStatus: 'Invoiced' } });
+          // eslint-disable-next-line no-await-in-loop
+          await logAudit({ userId: null, action: 'Invoice raised for a joining that had none (joined outside the Joined step)', entity: 'Invoice', entityId: inv.id, toValue: inv.invoiceNumber || 'Pending' }).catch(() => {});
+          raised += 1;
+        }
+      } catch (err) {
+        console.error('[joining] could not raise the missing invoice:', app.id, err.message); // eslint-disable-line no-console
+      }
+    }
+    return raised;
+  })().finally(() => { invoiceSweeping = null; });
+  return invoiceSweeping;
+}
+let invoiceTimer = null;
+function startInvoiceSweep() {
+  if (invoiceTimer || process.env.AUTO_INVOICE_MS === '0') return;
+  const every = Number(process.env.AUTO_INVOICE_MS) || 30 * 60 * 1000;
+  setTimeout(() => raiseMissingJoiningInvoices().catch(() => null), 60 * 1000).unref();
+  invoiceTimer = setInterval(() => raiseMissingJoiningInvoices().catch(() => null), every);
+  invoiceTimer.unref();
+}
+
 module.exports = {
+  raiseMissingJoiningInvoices,
+  startInvoiceSweep,
+  AUTO_INVOICE_FROM,
   fillFeePlaceholders,
   FEE_TBD,
   didNotJoin,

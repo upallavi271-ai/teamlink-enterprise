@@ -706,6 +706,7 @@ const server = app.listen(PORT, () => {
   require('./utils/atsPlus/boot').start();
   // Overdue payment reminders to the owner BDE (and, if switched on, the client) + agreement renewal reminders: every 6 hours, once per invoice per 3 days, both OFF until an Admin switches them on (utils/billingDepth.js).
   require('./utils/billingDepth').startSweep();
+  require('./utils/joining').startInvoiceSweep(); // every client joining from Nov 2026 gets its invoice, however it was recorded
   // Morning / afternoon / evening reminders + "complete this course" (bell, email, popup) - utils/dayNudges.js (2026-11-04)
   require('./utils/dayNudges').start();
   // AI Marketing Content Calendar: the tab was removed on 2026-11-16 (founder: "not necessary now"), so its "post due in an hour" notice (marketing/calendar.js startSweep,
