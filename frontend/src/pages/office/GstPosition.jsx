@@ -162,8 +162,8 @@ export default function GstPosition({
         <div className="gp-band">The position</div>
         <div className="gp-cards">
           <Card label="Total under this GSTIN" value={money(p.total)} sub={`billed ${money(p.billed)} + bought ${money(p.bought)}`} />
-          <Card label={credit ? 'Credit carried forward' : 'Payable to Government'} value={money(Math.abs(payNow))}
-            sub={`GST on bank-transfer receipts ${money(bankGst)} − claimed ${money(i.claimable)} · cash and unreceived not counted`} tone={credit ? 'green' : 'red'} />
+          <Card label="To pay to Government" value={money(Math.max(0, payNow))}
+            sub={`From clients (bank) ${money(bankGst)} − paid to vendors (claimable) ${money(i.claimable)}${credit ? ` · nothing to pay, ${money(-payNow)} credit left over` : ''} · cash and unreceived not counted`} tone={credit ? 'green' : 'red'} />
           <Card label="If the GSTINs are filled in" value={money(Math.abs(filledNow))} sub={`${filledNow < 0 ? 'credit · ' : ''}${money(p.saving)} better than now`} tone="green" />
           <Card label="Our GSTIN" value={d.ourGstin || 'Not set'} sub={d.ourState || 'Add it in Company details'} mono />
         </div>

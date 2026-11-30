@@ -171,8 +171,9 @@ export function OfficeCards({
     },
     { k: 'gstout', l: 'GST paid to vendors', v: money(kpi.gst), s: `on ${n(kpi.withGstCount, 'bill')}`, tone: 'gold', go: kpi.withGstCount ? () => show({ gst: 'with' }) : null },
     {
-      k: 'payable', l: credit ? 'GST credit carried forward' : 'GST payable to government', v: money(Math.abs(payNow)), tone: credit ? 'green' : 'red',
-      s: `GST on bank-transfer receipts ${money(o.bankGst || 0)} − credit we can claim ${money(recon.inward.claimable)}`,
+      // Founder 2026-11-30: one figure - what we have to pay Government (clients' GST less vendors' GST), never below zero.
+      k: 'payable', l: 'GST to pay to government', v: money(Math.max(0, payNow)), tone: credit ? 'green' : 'red',
+      s: `From clients (bank) ${money(o.bankGst || 0)} − paid to vendors (claimable) ${money(recon.inward.claimable)}${credit ? ` · nothing to pay, ${money(-payNow)} credit left over` : ''}`,
       t: 'Only money received by bank transfer (and other non-cash modes) carries GST to pay. Cash receipts are left out - see the Cash card.',
       x: recon.ourGstin ? `Our GSTIN ${recon.ourGstin}${recon.ourState ? ` · ${recon.ourState}` : ''}` : 'Our GSTIN: not set — add it in Business details',
       xBad: !recon.ourGstin,
