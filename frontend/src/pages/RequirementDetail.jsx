@@ -796,6 +796,14 @@ export default function RequirementDetail() {
       {!BRAND.itStaffing && <JobPostingCard jobId={r.id} title={r.title} canPost={can(user, 'ats', 'requirements', 'Job Posting', 'edit')} onChanged={load} onPost={() => setPostStepOpen(true)} />}
       {!BRAND.itStaffing && postStepOpen && <PostStepDialog job={{ id: r.id, title: r.title, reqCode: r.reqCode, tlId: r.tlId, recruiterId: r.recruiterId, recruiter: r.recruiter, department: r.department }} sources={String(r.postingSources || '').split(',').map((x) => x.trim()).filter(Boolean)} canAssign={!!p.assign} onClose={() => setPostStepOpen(false)} onChanged={load} />}
 
+      {/* JOB DESCRIPTION, ITS OWN CARD (founder 2026-11-30: "ilaa ravali job description" - as on NISH): the title and one button that opens
+          the description; "Where it is posted" and Share stay in the card below. */}
+      {!BRAND.itStaffing && (
+        <div className="card section" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div style={{ flex: '1 1 420px' }}><b style={{ fontSize: 13 }}>Job description</b></div>
+          <button className="btn btn-sm" onClick={() => setDialog('jd')}>Job description</button>
+        </div>
+      )}
       <div className="card section" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         {BRAND.itStaffing ? <div style={{ flex: '1 1 420px' }}><b style={{ fontSize: 13 }}>Job description</b></div> : (
         <div style={{ flex: '1 1 420px' }}>
@@ -811,7 +819,7 @@ export default function RequirementDetail() {
         {/* Two buttons: "Job description" (view, preview the post, generate)
             and "Share" (LinkedIn / Facebook / WhatsApp / X, each one saved). */}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button className="btn btn-sm" onClick={() => setDialog('jd')}>Job description</button>
+          {BRAND.itStaffing && <button className="btn btn-sm" onClick={() => setDialog('jd')}>Job description</button>}
           {!BRAND.itStaffing && (p.edit || p.share) && <button className="btn btn-sm" aria-expanded={shareOpen} onClick={() => setShareOpen((o) => !o)}>Share</button>}
         </div>
         {!BRAND.itStaffing && shareOpen && (p.edit || p.share) && (
