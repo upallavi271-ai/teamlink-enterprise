@@ -97,7 +97,7 @@ function DropRows({ rows, onClose }) {
       <thead><tr><th>Candidate</th><th>Requirement</th><th>Client</th><th>Joined</th><th>Dropped</th><th>Reason</th><th>Replacement</th><th aria-label="Open" /></tr></thead>
       <tbody>{rows.map((r) => (
         <tr key={r.id}>
-          <td><b className="hd-name">{r.candidate}</b>{r.recruiter && <div className="hd-sub">{r.recruiter}</div>}<ReplacementTags row={r} onlyFor /></td>
+          <td><b className="hd-name">{r.candidate}</b>{r.recruiter && <div className="hd-sub">{r.recruiter}{r.recruiterSeat ? ` · ${r.recruiterSeat}` : ''}</div>}<ReplacementTags row={r} onlyFor /></td>
           <td>{r.requirement}{r.reqCode && <div className="hd-sub">{r.reqCode}</div>}</td>
           <td>{r.client || '—'}</td>
           <td>{r.dropKind === 'nojoin' ? <span className="cell-muted">Did not join</span> : (r.joinedOn ? longDay(r.joinedOn) : <span className="cell-muted">—</span>)}</td>
@@ -174,7 +174,7 @@ function Rows({ data, onClose, onRoll, rollBusy }) {
         <thead><tr><th>Candidate</th><th>Requirement</th><th>Client</th><th>Step</th><th>{joinList ? 'Joining date' : 'Due'}</th>{joinList && <th>Roll status</th>}<th>Updated</th><th aria-label="Open" /></tr></thead>
         <tbody>{rows.map((r) => (
           <tr key={r.id}>
-            <td><b className="hd-name">{r.candidate}</b>{(r.recruiter || (bdeView && r.bde)) && <div className="hd-sub">{r.recruiter || r.bde}</div>}<ReplacementTags row={r} onlyFor /></td>
+            <td><b className="hd-name">{r.candidate}</b>{(r.recruiter || (bdeView && r.bde)) && <div className="hd-sub">{r.recruiter ? `${r.recruiter}${r.recruiterSeat ? ` · ${r.recruiterSeat}` : ''}` : r.bde}</div>}<ReplacementTags row={r} onlyFor /></td>
             <td>{r.requirement}{r.reqCode && <div className="hd-sub">{r.reqCode}</div>}</td>
             <td>{r.client || '—'}</td>
             <td><StatusChip status={r.step} tone={r.left ? 'red' : undefined} />{r.left && r.dropNote && <div className="hd-sub">{r.dropNote}</div>}<ReplacementTags row={r} onlyBy /></td>
@@ -197,7 +197,7 @@ function Rows({ data, onClose, onRoll, rollBusy }) {
             <td><b className="hd-name">{r.candidate}</b></td>
             <td>{r.requirement}{r.reqCode && <div className="hd-sub">{r.reqCode}</div>}</td>
             <td>{r.client || '—'}</td>
-            <td>{r.recruiter || <span className="cell-muted">—</span>}</td>
+            <td>{r.recruiter ? `${r.recruiter}${r.recruiterSeat ? ` · ${r.recruiterSeat}` : ''}` : <span className="cell-muted">—</span>}</td>
             <td>{r.joiningDate ? longDay(r.joiningDate) : <span className="cell-muted">—</span>}</td>
           </tr>
         ))}</tbody>

@@ -323,6 +323,20 @@ async function loadWorld(appWhere, reqWhere, today) {
       evs: (evBy.get(a.id) || []).map((e) => ({ to: e.toStage, from: e.fromStage, at: msOf(e.createdAt), actor: e.actorUserId || null, actorName: e.actorName || null, side: e.actorSide || null, role: e.actorRole || null })),
     };
   });
+  // THE RECRUITER'S SEAT beside their name (founder 2026-11-30: "recruiters names pakkaney valla positions kuda raavali - MED 4 ah, EDU 3
+  // ah"): the seat they hold today, else the last one they held (a person who has left).
+  try {
+    const asg = await prisma.positionAssignment.findMany({ select: { fromDate: true, toDate: true, position: { select: { code: true } }, employee: { select: { userId: true } } }, orderBy: { fromDate: 'asc' } });
+    const seatOf = new Map();
+    asg.forEach((a) => {
+      const uid = a.employee && a.employee.userId;
+      if (!uid || (a.toDate && a.toDate < a.fromDate) || a.fromDate > today) return;
+      const cur = seatOf.get(uid);
+      const live = !a.toDate || a.toDate >= today;
+      if (!cur || live || !cur.live) seatOf.set(uid, { code: a.position.code, live });
+    });
+    rows.forEach((x) => { const r = x.who.recruiter; if (r && r.userId && seatOf.has(r.userId)) x.who.recruiter = { ...r, seat: seatOf.get(r.userId).code }; });
+  } catch (err) { console.error('[atsHome] recruiter seats:', err.message); } // eslint-disable-line no-console
   // Per job: who worked on it and the sources on it (the person / source filters on jobs).
   const reqPeople = new Map();
   const reqSources = new Map();
@@ -2844,7 +2858,7 @@ const DRILL_HIDDEN = {
   recruiter: ['d_rec', 'd_tl', 'd_bde'], hr: ['d_rec', 'd_tl', 'd_client', 'd_bde'], tl: ['d_tl', 'd_bde'], bde: ['d_rec', 'd_tl'],
 };
 const DRILL_NO_BDE = ['d_bde'];
-const RECRUITER_FIELDS = ['recruiter', 'recKey', 'tl', 'tlKey'];
+const RECRUITER_FIELDS = ['recruiter', 'recruiterSeat', 'recKey', 'tl', 'tlKey'];
 const withoutPeople = (r) => { const o = { ...r }; RECRUITER_FIELDS.forEach((k) => { delete o[k]; }); return o; };
 
 function appRowOf(x, extra, clientDesk) {
@@ -2861,6 +2875,7 @@ function appRowOf(x, extra, clientDesk) {
     clientKey: x.internal ? '__internal__' : (r.clientId || null),
     clientId: clientDesk && !x.internal ? r.clientId || null : null,
     recruiter: x.who.recruiter ? x.who.recruiter.label : null,
+    recruiterSeat: x.who.recruiter ? x.who.recruiter.seat || null : null,
     recKey: x.who.recruiter ? x.who.recruiter.key : null,
     tl: x.who.tl ? x.who.tl.label : null,
     tlKey: x.who.tl ? x.who.tl.key : null,

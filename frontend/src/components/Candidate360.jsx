@@ -149,6 +149,14 @@ export function nextActionsFor(user, stage, app = null) {
     }
     return out;
   }
+  // A DEPARTMENT TEAM LEAD'S OWN CHECK GOES STRAIGHT TO THE BDE (founder 2026-11-30: "sirisha TL profile ikkada thanu verify chesi, BDE ki
+  // send cheyyadaniki em raavatledhu"): at the recruiter's steps a TL gets the Verify checklist, which sends to BDE Review (no TL check by
+  // the same TL). Not the BDE TL.
+  if ((RECRUITER_STEP.includes(stage) || ['RECRUITER_REVIEW', 'RECRUITER_APPROVED'].includes(stage)) && viewerStageRole(user) === 'tl'
+    && !(user.workflow && user.workflow.bdeTl) && canMoveToStage(user, 'WITH_BDE')) {
+    out.push({ id: 'tl_verify_bde', label: 'Verify & send to BDE', kind: 'popup', popup: 'verify', to: 'WITH_BDE' });
+    return out;
+  }
   if (RECRUITER_STEP.includes(stage)) {
     if (is('recruiter') && canMoveToStage(user, 'RECRUITER_REVIEW')) out.push({ id: 'review', label: 'Check candidate', kind: 'move', to: 'RECRUITER_REVIEW' });
   } else if (['RECRUITER_REVIEW', 'RECRUITER_APPROVED'].includes(stage)) {
