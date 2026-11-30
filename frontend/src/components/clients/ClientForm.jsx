@@ -376,9 +376,10 @@ export default function ClientForm({
   const [owners, setOwners] = useState([]);
   // The login's own desk (a BDE adds clients of their desk only) — GET /clients/meta.
   const [mine, setMine] = useState({});
+  const [typingType, setTypingType] = useState(false); // Company type: "Other" picked - a box to type a new type
   useEffect(() => {
     if (!user) return;
-    loadClientsMeta(user.id).then((m) => setMine({ dept: m.lockedDepartment || '', ownerLabel: m.ownerLockedLabel || '', depts: m.clientDepartments || null })).catch(() => {});
+    loadClientsMeta(user.id).then((m) => setMine({ dept: m.lockedDepartment || '', ownerLabel: m.ownerLockedLabel || '', depts: m.clientDepartments || null, types: m.companyTypes || [] })).catch(() => {});
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // The department is the BDE's own desk: set it for them on a NEW client.
   useEffect(() => {
@@ -460,10 +461,23 @@ export default function ClientForm({
           {inp('clientCode', { placeholder: mode === 'add' ? 'Made when you save' : (client?.clientCode || client?.displayCode || 'CLI0001'), disabled: mode === 'add' || !canEditCode })}
         </Field>
         <Field id="companyType" label="Company type">
-          <Combo allowCustom value={form.companyType} onChange={(e) => set({ companyType: e.target.value })}>
-            <option value="">— Pick —</option>
-            {COMPANY_TYPES.filter((x) => x !== 'Other').map((x) => <option key={x}>{x}</option>)}
-          </Combo>
+          {(() => {
+            // COMPANY TYPE: the usual ones + every type a client already has; "Other" opens a box to type a new one, which then joins the
+            // list for everybody (founder 2026-11-30: "inka chaala vuntai, edhina add cheskodaniki Other ichaka, type cheskuntey add ayyeylaaga")
+            const types = [...new Set([...COMPANY_TYPES.filter((x) => x !== 'Other'), ...(mine.types || []), ...(form.companyType && !typingType ? [form.companyType] : [])])];
+            return typingType ? (
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input autoFocus value={form.companyType} maxLength={60} placeholder="Type the company type, e.g. Trust, Government, NGO" onChange={(e) => set({ companyType: e.target.value })} style={{ flex: 1 }} />
+                <button type="button" className="btn btn-sm" onClick={() => setTypingType(false)}>Pick from list</button>
+              </div>
+            ) : (
+              <Combo allowCustom value={form.companyType} onChange={(e) => { if (e.target.value === '__other__') { set({ companyType: '' }); setTypingType(true); } else set({ companyType: e.target.value }); }}>
+                <option value="">— Pick —</option>
+                {types.map((x) => <option key={x}>{x}</option>)}
+                <option value="__other__">Other (type a new type)</option>
+              </Combo>
+            );
+          })()}
         </Field>
         <Field id="industry" label="Industry" req error={errors.industry}>
           <Combo allowCustom value={form.industry} onChange={(e) => set({ industry: e.target.value })}>

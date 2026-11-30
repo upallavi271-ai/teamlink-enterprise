@@ -968,7 +968,11 @@ router.get('/meta', async (req, res) => {
     expiring = { days: 30, count: ids.size, ids: [...ids] };
   }
 
+  // every company type a client already has (a type typed under "Other" joins the list for everybody - founder 2026-11-30)
+  const companyTypes = (await prisma.client.findMany({ where: { companyType: { not: null } }, distinct: ['companyType'], select: { companyType: true } }).catch(() => []))
+    .map((c) => String(c.companyType || '').trim()).filter(Boolean);
   res.json({
+    companyTypes,
     role,
     level,
     defaultView: DEFAULT_VIEW[role] || 'all',
