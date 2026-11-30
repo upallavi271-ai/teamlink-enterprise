@@ -72,6 +72,8 @@ async function sendInner(channel, opts = {}) {
         senderName: opts.senderName,
         useEmployeeFrom: !!opts.senderEmail,
         fromName: opts.fromName,
+        // a bulk mail (announcements, reminders) waits for the hourly limit instead of being refused (utils/mailer.js hourlySlot)
+        waitForSlot: opts.kind === 'bulk' || !!opts.waitForSlot,
         // copies (the CRM invoice email, 2026-11-17): valid addresses only, reserved test domains dropped like the To
         ...(Array.isArray(opts.cc) && opts.cc.length ? { cc: opts.cc.map((a) => String(a || '').trim()).filter((a) => core.validEmail(a) && !mailer.isReservedTestAddress(a)) } : {}),
         // files to attach (e.g. the agreement PDF to eSign in DigiLocker, 2026-10-31): [{ filename, content: Buffer, contentType }]

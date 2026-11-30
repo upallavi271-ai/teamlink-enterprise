@@ -189,8 +189,26 @@ function isReservedTestAddress(to) {
 // and the test button both want the failure as data.
 // html / attachments (optional): a report mail with tables and an Excel file (utils/eodReport.js);
 // `text` stays the plain-text fallback every mail carries.
+// THE MAIL SERVER'S HOURLY LIMIT (founder 2026-11-30: "illantivi raakunda chudu" - hundreds of "max emails per hour exceeded,
+// message discarded" notices in the HR mailbox). The hosting allows 100 mails an hour for the whole domain; above it the server takes
+// the mail, throws it away and sends a failure notice to the sender's mailbox. TeamLink keeps its own count (MAIL_HOURLY_CAP, default
+// 80: the rest is for people's own mail) and never hands the server a mail over it: a bulk mail (announcements, reminders) waits
+// for the next free minute; any other mail is reported as not sent, so it shows as such and nothing bounces.
+const HOUR_MS = 3600000;
+const sentAt = [];
+const hourlyCap = () => Math.max(1, Number(process.env.MAIL_HOURLY_CAP) || 80);
+const usedThisHour = () => { const cut = Date.now() - HOUR_MS; while (sentAt.length && sentAt[0] < cut) sentAt.shift(); return sentAt.length; };
+async function hourlySlot(wait) {
+  for (;;) {
+    if (usedThisHour() < hourlyCap()) { sentAt.push(Date.now()); return true; }
+    if (!wait) return false;
+    const freeIn = Math.max(5000, sentAt[0] + HOUR_MS - Date.now() + 1000);
+    await new Promise((r) => { setTimeout(r, Math.min(freeIn, 60000)); }); // eslint-disable-line no-await-in-loop
+  }
+}
+
 async function sendMail({
-  to, cc, subject, text, html, attachments, senderEmail, senderName, useEmployeeFrom = true, fromName, headers,
+  to, cc, subject, text, html, attachments, senderEmail, senderName, useEmployeeFrom = true, fromName, headers, waitForSlot = false,
 }) {
   // copies: a list (or one address); the envelope carries them too, or the relay would never deliver them
   const ccList = (Array.isArray(cc) ? cc : (cc ? [cc] : [])).map((a) => String(a || '').trim()).filter(Boolean);
@@ -217,6 +235,10 @@ async function sendMail({
     dupKey = d.key;
   } catch { /* the check never blocks a message */ }
   const addr = addressesFor(cfg, { senderEmail, senderName }, { useEmployeeFrom, fromName });
+  if (!(await hourlySlot(waitForSlot))) {
+    SD.release(dupKey);
+    return { ok: false, error: `Not sent: the mail server allows ${hourlyCap()} TeamLink mails an hour and that many went in the last hour. Send it again a little later.`, transient: false, hourlyLimit: true };
+  }
   try {
     const info = await buildTransport(cfg).sendMail({
       from: addr.from,
