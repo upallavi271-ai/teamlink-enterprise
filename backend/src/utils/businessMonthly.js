@@ -39,8 +39,10 @@ function monthsBetween(from, to) {
 
 async function build(q = {}) {
   const nowMonth = istDay(new Date()).slice(0, 7);
-  const from = isMonth(q.from) && q.from >= '2025-01' ? q.from : '2025-01';
-  const to = isMonth(q.to) && q.to >= from ? (q.to > nowMonth ? nowMonth : q.to) : nowMonth;
+  // the months come as fromMonth / toMonth (YYYY-MM): the app checks every "from" / "to" as a full date (2026-11-30)
+  const qFrom = q.fromMonth || q.from; const qTo = q.toMonth || q.to;
+  const from = isMonth(qFrom) && qFrom >= '2025-01' ? qFrom : '2025-01';
+  const to = isMonth(qTo) && qTo >= from ? (qTo > nowMonth ? nowMonth : qTo) : nowMonth;
   const months = monthsBetween(from, to);
   const inRange = (mo) => !!mo && mo >= from && mo <= to;
   const wantDept = listOf(q.department);

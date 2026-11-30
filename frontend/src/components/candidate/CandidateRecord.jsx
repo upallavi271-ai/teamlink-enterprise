@@ -48,7 +48,9 @@ function Flash({ msg }) {
 }
 
 async function openFile(path, fileName, download) {
-  const res = await api.get(path, { params: download ? { download: 1 } : {}, responseType: 'blob' });
+  // a Word file opens as a readable page (the browser shows nothing for a .docx); Download keeps the original
+  const word = !download && /\.docx$/i.test(String(fileName || ''));
+  const res = await api.get(path, { params: download ? { download: 1 } : (word ? { format: 'html' } : {}), responseType: 'blob' });
   const url = URL.createObjectURL(res.data);
   if (download) {
     const a = document.createElement('a');

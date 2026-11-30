@@ -22,7 +22,8 @@ export default function BusinessMonthly() {
   const [r, setR] = useState(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const params = useMemo(() => { const p = {}; Object.entries(f).forEach(([k, v]) => { if (v) p[k] = v; }); return p; }, [f]);
+  // fromMonth / toMonth: the app checks every "from" / "to" parameter as a full date
+  const params = useMemo(() => { const p = {}; Object.entries(f).forEach(([k, v]) => { if (v) p[{ from: 'fromMonth', to: 'toMonth' }[k] || k] = v; }); return p; }, [f]);
   useEffect(() => {
     let live = true;
     setBusy(true);

@@ -249,6 +249,12 @@ router.get('/:id/documents/:docId/file', async (req, res) => {
     userId: req.user.id, actorName: req.user.name, action: `Document ${download ? 'downloaded' : 'viewed'} (${d.docType})`,
     entity: 'Candidate', entityId: ctx.candidate.id, toValue: d.name,
   });
+  // a Word file to READ (View): a plain page made from it (utils/docxView.js)
+  const DV = require('../utils/docxView'); // eslint-disable-line global-require
+  if (!download && req.query.format === 'html' && DV.isDocx(d.mime, d.fileName)) {
+    const full = docs.resolveDocFile(d.file);
+    if (full) return DV.send(res, await DV.htmlOf(full, d.fileName || d.name));
+  }
   return docs.sendDocFile(res, d, { download });
 });
 

@@ -547,6 +547,9 @@ router.get('/:id/file/:rid', candidateView, async (req, res) => {
   const full = store.resolveResumeFile(stored);
   if (!full) return res.status(404).json({ error: 'The stored file is missing.' });
   const download = /^(1|true|yes)$/i.test(String(req.query.download || ''));
+  // a Word file to READ (View): a plain page made from it - a browser shows nothing for a .docx (utils/docxView.js)
+  const DV = require('../utils/docxView'); // eslint-disable-line global-require
+  if (format === 'html' && !download && DV.isDocx(mime, fileName)) return DV.send(res, await DV.htmlOf(full, fileName, v.text || ''));
   if (download || !ctx.full) {
     await logAudit({
       userId: req.user.id,
