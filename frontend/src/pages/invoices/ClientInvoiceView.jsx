@@ -15,7 +15,7 @@ const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</
 export default function ClientInvoiceView({ g, docHtml, onClose, onChanged }) {
   const [doc, setDoc] = useState(null);
   const [error, setError] = useState('');
-  const [mode, setMode] = useState('client');
+  const [mode, setMode] = useState(g.mode === 'tds' ? 'tds' : 'client');
   const frame = useRef(null);
   // Edit from the invoice window: the amount before GST, GST and TDS of one candidate's line (the same form as the invoice page).
   const [editing, setEditing] = useState(null); // the loaded invoice being edited
@@ -70,11 +70,12 @@ export default function ClientInvoiceView({ g, docHtml, onClose, onChanged }) {
         </div>
         <div className="modal-body">
           <div className="qa-row" style={{ marginBottom: 12 }}>
-            <button type="button" className={`btn btn-sm ${mode === 'client' ? 'btn-primary' : ''}`} title="What the client receives — no recruiter, no department" onClick={() => setMode('client')}>📄 Client copy</button>
+            <button type="button" className={`btn btn-sm ${mode === 'client' ? 'btn-primary' : ''}`} title="What the client receives — no recruiter, no department" onClick={() => setMode('client')}>📄 Client copy (total)</button>
+            <button type="button" className={`btn btn-sm ${mode === 'tds' ? 'btn-primary' : ''}`} title="The client's copy showing the TDS and the net payable" onClick={() => setMode('tds')}>📄 Client copy with TDS</button>
             <button type="button" className={`btn btn-sm ${mode === 'internal' ? 'btn-primary' : ''}`} title="Adds the recruiter, role and department for your own records" onClick={() => setMode('internal')}>🏛 Internal copy</button>
             <span style={{ flex: 1 }} />
             <span className="small-muted">
-              {mode === 'client' ? 'This is the copy that gets emailed or sent on WhatsApp.' : 'For the office only — never send this one out.'}
+              {mode !== 'internal' ? 'This is the copy that gets emailed or sent on WhatsApp.' : 'For the office only — never send this one out.'}
             </span>
           </div>
           {error && <div className="notice red" style={{ marginBottom: 10 }}><span>{error}</span></div>}
@@ -93,7 +94,7 @@ export default function ClientInvoiceView({ g, docHtml, onClose, onChanged }) {
         <div className="modal-foot">
           <button type="button" className="btn" onClick={onClose}>Close</button>
           {['Email', 'WhatsApp', 'Share'].map((how) => (
-            <button key={how} type="button" className="btn" disabled={!doc} onClick={() => sendInvoice(window, how, doc, g.ids, onChanged)}>
+            <button key={how} type="button" className="btn" disabled={!doc} onClick={() => sendInvoice(window, how, doc, g.ids, onChanged, mode === 'tds' ? 'tds' : 'client')}>
               {how === 'Email' ? '✉ Email' : how === 'WhatsApp' ? '🟢 WhatsApp' : '↗ Share'}
             </button>
           ))}

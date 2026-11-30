@@ -4,14 +4,16 @@
 import api from '../../api';
 import { money2, fmtD } from './invFormat';
 
-export function shareText(doc) {
+// mode 'tds' also tells the client the TDS and what is payable after it.
+export function shareText(doc, mode) {
   const co = doc.company || {};
   const bank = co.bank || {};
   const subject = `Invoice ${doc.invoiceNumber} - ${co.legalName || 'TeamLink Consultants'}`;
   const body = [
     `Dear ${doc.client?.name || 'Sir / Madam'},`,
     '',
-    `Please find our invoice ${doc.invoiceNumber} dated ${fmtD(doc.invoiceDate)} for ${money2(doc.totals.invoiceValue)} (including GST).`,
+    `Please find our invoice ${doc.invoiceNumber} dated ${fmtD(doc.invoiceDate)} for ${money2(doc.totals.invoiceValue)}${Number(doc.totals.gst) > 0 ? ` (including GST ${money2(doc.totals.gst)})` : ''}.`,
+    mode === 'tds' && Number(doc.totals.tds) > 0 ? `TDS: ${money2(doc.totals.tds)}. Net payable after TDS: ${money2(doc.totals.receivable)}.` : null,
     bank.accountNumber ? `Bank: ${bank.accountName || ''}, A/c ${bank.accountNumber}, IFSC ${bank.ifsc || ''}${bank.upi ? `, UPI ${bank.upi}` : ''}` : null,
     '',
     'Regards,',
@@ -21,8 +23,8 @@ export function shareText(doc) {
 }
 
 // win = the window the button was pressed in (this page, or the invoice's own tab).
-export async function sendInvoice(win, how, doc, ids, onSent) {
-  const { subject, body } = shareText(doc);
+export async function sendInvoice(win, how, doc, ids, onSent, mode) {
+  const { subject, body } = shareText(doc, mode);
   if (how === 'Email') {
     win.open(`mailto:${encodeURIComponent(doc.client?.email || '')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, '_blank');
   } else if (how === 'WhatsApp') {

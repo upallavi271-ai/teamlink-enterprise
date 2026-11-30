@@ -21,6 +21,9 @@ export default function GenerateInvoiceModal({ rows = [], onClose, onDone, onVie
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const pickMonth = (m) => { setFrom(m ? `${m}-01` : ''); setTo(m ? lastDay(m) : ''); };
+  const fromMonth = (m) => { setFrom(m ? `${m}-01` : ''); if (m && (!to || monthOf(to) < m)) setTo(lastDay(m)); };
+  const toMonth = (m) => { setTo(m ? lastDay(m) : ''); if (m && (!from || monthOf(from) > m)) setFrom(`${m}-01`); };
+  const [copy, setCopy] = useState('client'); // which client copy "View & send" opens: 'client' (total) or 'tds'
   const [edit, setEdit] = useState({}); // applicationId -> changes typed by the person
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState([]);
@@ -64,22 +67,31 @@ export default function GenerateInvoiceModal({ rows = [], onClose, onDone, onVie
     const gst = e.gst !== undefined ? e.gst : Number(r.taxDefaults?.gstPercent ?? r.gstPercent) > 0;
     const tds = e.tds !== undefined ? e.tds : Number(r.taxDefaults?.tdsPercent ?? r.tdsPercent) > 0;
     const on = e.on !== undefined ? e.on : !r.leftAfterJoining && r.joiningStatus !== 'Dropped';
-    const gstPct = Number(r.taxDefaults?.gstPercent ?? r.gstPercent) || 18;
-    const tdsPct = Number(r.taxDefaults?.tdsPercent ?? r.tdsPercent) || 10;
+    const usualGst = Number(r.taxDefaults?.gstPercent ?? r.gstPercent) || 18;
+    const usualTds = Number(r.taxDefaults?.tdsPercent ?? r.tdsPercent) || 10;
+    const gstPct = e.gstPct !== undefined ? e.gstPct : String(usualGst);
+    const tdsPct = e.tdsPct !== undefined ? e.tdsPct : String(usualTds);
     const a = Number(amount) || 0;
-    const gstAmt = gst ? Math.round(a * gstPct) / 100 : 0;
-    const tdsAmt = tds ? Math.round(a * tdsPct) / 100 : 0;
-    return { ctc, amount, gst, tds, on, gstPct, tdsPct, gstAmt, tdsAmt, receive: a + gstAmt - tdsAmt };
+    const gstAmt = gst ? Math.round(a * (Number(gstPct) || 0)) / 100 : 0;
+    const tdsAmt = tds ? Math.round(a * (Number(tdsPct) || 0)) / 100 : 0;
+    const rateChanged = (gst && Number(gstPct) !== usualGst) || (tds && Number(tdsPct) !== usualTds);
+    return { ctc, amount, gst, tds, on, gstPct, tdsPct, gstAmt, tdsAmt, rateChanged, receive: a + gstAmt - tdsAmt };
   };
   const set = (id, patch) => setEdit((s) => ({ ...s, [id]: { ...(s[id] || {}), ...patch } }));
   const picked = waiting.filter((r) => lineOf(r).on);
-  const total = picked.reduce((s, r) => { const l = lineOf(r); return s + (Number(l.amount) || 0) + l.gstAmt; }, 0);
+  const sums = picked.reduce((s, r) => { const l = lineOf(r); return { amount: s.amount + (Number(l.amount) || 0), gst: s.gst + l.gstAmt, tds: s.tds + l.tdsAmt }; }, { amount: 0, gst: 0, tds: 0 });
+  const total = sums.amount + sums.gst;
+  const done = raised.reduce((s, r) => ({ value: s.value + (Number(r.invoiceValue) || 0), gst: s.gst + (Number(r.gst) || 0), tds: s.tds + (Number(r.tds) || 0) }), { value: 0, gst: 0, tds: 0 });
+  // Every candidate of this client in one press: a GST invoice, or a normal one without GST.
+  const allGst = (on) => setEdit((s) => ({ ...s, ...Object.fromEntries(waiting.map((r) => [r.applicationId, { ...(s[r.applicationId] || {}), gst: on }])) }));
   const sentCount = raised.filter((r) => r.sentDate || r.sentVia).length;
 
   const generate = async () => {
     const bad = picked.find((r) => { const l = lineOf(r); return !(Number(l.ctc) > 0) || !(Number(l.amount) > 0); });
     if (bad) { window.alert(`${bad.name}: enter the annual CTC and the amount before GST.`); return; }
-    if (!window.confirm(`Generate ${picked.length} invoice(s), ${money2(total)} including GST?`)) return;
+    const badRate = picked.find((r) => { const l = lineOf(r); return (l.gst && !(Number(l.gstPct) > 0)) || (l.tds && !(Number(l.tdsPct) > 0)); });
+    if (badRate) { window.alert(`${badRate.name}: enter the GST / TDS percentage, or switch it off.`); return; }
+    if (!window.confirm(`Generate ${picked.length} invoice(s): amount ${money2(sums.amount)} + GST ${money2(sums.gst)} = ${money2(total)}, TDS ${money2(sums.tds)}?`)) return;
     setBusy(true);
     const out = [];
     for (const r of picked) {
@@ -88,8 +100,10 @@ export default function GenerateInvoiceModal({ rows = [], onClose, onDone, onVie
         const res = await api.post(`/invoices/joinings/${r.applicationId}/raise`, {
           offeredCtc: Number(l.ctc), joiningDate: r.joiningDate, gstApplicable: l.gst, tdsApplicable: l.tds,
         });
-        if (Math.abs(Number(res.data.amount) - Number(l.amount)) > 0.5) {
-          await api.patch(`/invoices/${res.data.id}`, { amount: Number(l.amount), gstApplicable: l.gst, tdsApplicable: l.tds });
+        if (Math.abs(Number(res.data.amount) - Number(l.amount)) > 0.5 || l.rateChanged) {
+          await api.patch(`/invoices/${res.data.id}`, {
+            amount: Number(l.amount), gstApplicable: l.gst, tdsApplicable: l.tds, ...(l.gst ? { gstPercent: Number(l.gstPct) } : {}), ...(l.tds ? { tdsPercent: Number(l.tdsPct) } : {}),
+          });
         }
         out.push({ ok: true, text: `${r.name}: ${res.data.invoiceNumber} generated.` });
       } catch (e) { out.push({ ok: false, text: `${r.name}: ${e.response?.data?.error || 'could not be generated.'}` }); }
@@ -126,8 +140,12 @@ export default function GenerateInvoiceModal({ rows = [], onClose, onDone, onVie
               </Combo>
             </label>
             <label className="field" style={{ flex: 1 }}>
-              <span>Month (quick pick)</span>
-              <input type="month" value={monthOf(from) && monthOf(from) === monthOf(to) ? monthOf(from) : ''} onChange={(e) => pickMonth(e.target.value)} disabled={!clientId} />
+              <span>From month</span>
+              <input type="month" value={monthOf(from)} onChange={(e) => fromMonth(e.target.value)} disabled={!clientId} />
+            </label>
+            <label className="field" style={{ flex: 1 }}>
+              <span>To month</span>
+              <input type="month" value={monthOf(to)} onChange={(e) => toMonth(e.target.value)} disabled={!clientId} />
             </label>
             <label className="field" style={{ flex: 1 }}>
               <span>Joined from</span>
@@ -152,12 +170,28 @@ export default function GenerateInvoiceModal({ rows = [], onClose, onDone, onVie
                   {' '}· <b>{waiting.length}</b> joined and not invoiced yet.
                 </span>
               </div>
+              <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
+                {waiting.length > 0 && (
+                  <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                    <b>Invoice to this client:</b>
+                    <button type="button" className={`btn btn-sm ${waiting.every((r) => lineOf(r).gst) ? 'btn-primary' : ''}`} onClick={() => allGst(true)}>With GST</button>
+                    <button type="button" className={`btn btn-sm ${waiting.every((r) => !lineOf(r).gst) ? 'btn-primary' : ''}`} onClick={() => allGst(false)}>Normal (no GST)</button>
+                  </span>
+                )}
+                <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                  <b>When sending, show:</b>
+                  <select value={copy} onChange={(e) => setCopy(e.target.value)} style={{ padding: '4px 8px' }}>
+                    <option value="client">Total amount only</option>
+                    <option value="tds">Total with GST, TDS and net payable</option>
+                  </select>
+                </label>
+              </div>
               <h4 style={{ fontSize: 12, color: 'var(--ink-soft)', margin: '0 0 8px' }}>TO BE INVOICED</h4>
               {!waiting.length ? <p className="small-muted">Nobody of this client who joined in this period is waiting for an invoice.</p> : (
                 <div className="tbl-wrap">
                   <table>
                     <thead>
-                      <tr><th>Include</th><th>Candidate</th><th>Joined</th><th>Annual CTC (₹)</th><th>Fee</th><th>Amount before GST (₹)</th><th>GST applicable</th><th>TDS applicable</th><th className="num">To receive</th></tr>
+                      <tr><th>Include</th><th>Candidate</th><th>Joined</th><th>Annual CTC (₹)</th><th>Fee</th><th>Amount before GST (₹)</th><th>GST %</th><th>TDS %</th><th className="num">To receive</th></tr>
                     </thead>
                     <tbody>
                       {waiting.map((r) => {
@@ -170,8 +204,14 @@ export default function GenerateInvoiceModal({ rows = [], onClose, onDone, onVie
                             <td><input type="number" min="0" style={{ width: 120 }} value={l.ctc} onChange={(e) => set(r.applicationId, { ctc: e.target.value, amount: undefined })} /></td>
                             <td>{r.feePercent != null ? `${r.feePercent}%` : '—'}</td>
                             <td><input type="number" min="0" step="0.01" style={{ width: 120 }} value={l.amount} onChange={(e) => set(r.applicationId, { amount: e.target.value })} /></td>
-                            <td><label><input type="checkbox" checked={l.gst} onChange={(e) => set(r.applicationId, { gst: e.target.checked })} /> {l.gst ? `${l.gstPct}% · ${money2(l.gstAmt)}` : 'No'}</label></td>
-                            <td><label><input type="checkbox" checked={l.tds} onChange={(e) => set(r.applicationId, { tds: e.target.checked })} /> {l.tds ? `${l.tdsPct}% · ${money2(l.tdsAmt)}` : 'No'}</label></td>
+                            <td style={{ whiteSpace: 'nowrap' }}>
+                              <input type="checkbox" aria-label={`GST for ${r.name}`} checked={l.gst} onChange={(e) => set(r.applicationId, { gst: e.target.checked })} />{' '}
+                              {l.gst ? <><input type="number" min="0" step="0.01" aria-label={`GST percent for ${r.name}`} style={{ width: 62 }} value={l.gstPct} onChange={(e) => set(r.applicationId, { gstPct: e.target.value })} />% · {money2(l.gstAmt)}</> : 'No GST'}
+                            </td>
+                            <td style={{ whiteSpace: 'nowrap' }}>
+                              <input type="checkbox" aria-label={`TDS for ${r.name}`} checked={l.tds} onChange={(e) => set(r.applicationId, { tds: e.target.checked })} />{' '}
+                              {l.tds ? <><input type="number" min="0" step="0.01" aria-label={`TDS percent for ${r.name}`} style={{ width: 62 }} value={l.tdsPct} onChange={(e) => set(r.applicationId, { tdsPct: e.target.value })} />% · {money2(l.tdsAmt)}</> : 'No TDS'}
+                            </td>
                             <td className="num">{money2(l.receive)}</td>
                           </tr>
                         );
@@ -180,12 +220,18 @@ export default function GenerateInvoiceModal({ rows = [], onClose, onDone, onVie
                   </table>
                 </div>
               )}
+              {picked.length > 0 && (
+                <p data-testid="gen-totals" style={{ margin: '10px 0 0' }}>
+                  <b>{picked.length}</b> selected: amount <b>{money2(sums.amount)}</b> · GST <b>{money2(sums.gst)}</b> · total <b>{money2(total)}</b> · TDS <b>{money2(sums.tds)}</b> · to receive <b>{money2(total - sums.tds)}</b>
+                </p>
+              )}
               {raised.length > 0 && (
                 <>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '16px 0 8px' }}>
                     <h4 style={{ fontSize: 12, color: 'var(--ink-soft)', margin: 0 }}>ALREADY INVOICED IN THIS PERIOD</h4>
+                    <span className="small-muted">total {money2(done.value)} · GST {money2(done.gst)} · TDS {money2(done.tds)}</span>
                     <span style={{ flex: 1 }} />
-                    {onView && <button type="button" className="btn btn-sm btn-gold" onClick={() => onView({ ids: raised.map((r) => r.id), invoiceNumber: raised[0].invoiceNumber, client: raised[0].client })}>View &amp; send all {raised.length}</button>}
+                    {onView && <button type="button" className="btn btn-sm btn-gold" onClick={() => onView({ ids: raised.map((r) => r.id), invoiceNumber: raised[0].invoiceNumber, client: raised[0].client, mode: copy })}>View &amp; send all {raised.length}</button>}
                   </div>
                   <div className="tbl-wrap">
                     <table>
@@ -199,7 +245,7 @@ export default function GenerateInvoiceModal({ rows = [], onClose, onDone, onVie
                             <td>{r.gstApplicable ? `${r.gstPercent}%` : 'No'}</td>
                             <td>{r.tdsApplicable ? `${r.tdsPercent}%` : 'No'}</td>
                             <td>{r.sentDate || r.sentVia ? <span className="status priority-low">Sent{r.sentVia ? ` · ${r.sentVia}` : ''}{r.sentDate ? ` · ${fmtD(r.sentDate)}` : ''}</span> : <span className="status priority-high">Not sent</span>}</td>
-                            <td>{onView && <button type="button" className="btn btn-sm" onClick={() => onView({ ids: [r.id], invoiceNumber: r.invoiceNumber, client: r.client })}>View &amp; send</button>}</td>
+                            <td>{onView && <button type="button" className="btn btn-sm" onClick={() => onView({ ids: [r.id], invoiceNumber: r.invoiceNumber, client: r.client, mode: copy })}>View &amp; send</button>}</td>
                           </tr>
                         ))}
                       </tbody>

@@ -26,8 +26,9 @@ export function invoiceDocumentHtml(d, mode, opts = {}) {
   const day = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '')); return m ? `${m[3]}/${m[2]}/${m[1]}` : fmtD(v); };
   // Founder 2026-11-28: the CLIENT's copy asks for the TOTAL amount (fee + GST) - TDS is not cut on it. The internal copy keeps
   // the TDS working. A fully settled invoice (nothing left after TDS) stays at nothing due.
-  const showTds = !forClient && d.totals.tds > 0;
-  const balanceDue = forClient && d.totals.tds > 0 && d.totals.balance > 0.5 ? d.totals.balance + d.totals.tds : d.totals.balance;
+  // mode 'tds' (founder 2026-11-30): the client's copy that also shows the TDS and the net payable, chosen when sending.
+  const showTds = mode !== 'client' && mode !== undefined && d.totals.tds > 0;
+  const balanceDue = !showTds && d.totals.tds > 0 && d.totals.balance > 0.5 ? d.totals.balance + d.totals.tds : d.totals.balance;
   const taxHead = d.inter
     ? '<th colspan="2" class="grp">IGST</th>'
     : '<th colspan="2" class="grp">CGST</th><th colspan="2" class="grp">SGST</th>';
@@ -156,7 +157,7 @@ export function invoiceDocumentHtml(d, mode, opts = {}) {
     <div class="foot">
       <div class="lft">
         <div class="words"><b>Total In Words</b><i>${esc(d.words.total)}</i></div>
-        ${!forClient && d.words.netAfterTds ? `<div class="words"><b>Net Payable After TDS In Words</b><i>${esc(d.words.netAfterTds)}</i></div>` : ''}
+        ${showTds && d.words.netAfterTds ? `<div class="words"><b>Net Payable After TDS In Words</b><i>${esc(d.words.netAfterTds)}</i></div>` : ''}
         <div class="notes"><b>Notes</b>
           ${esc(co.bank.accountName)}<br>
           ${co.bank.accountNumber ? `Account Number: ${esc(co.bank.accountNumber)}<br>` : ''}
