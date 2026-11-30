@@ -13,8 +13,10 @@
 //                         its history row (so the dashboard and reports count it).
 //   step moved on         the step becomes Interview done / Selected / Offer / Joined while the calendar still has that interview
 //                         as booked (and its time has passed)  ->  the calendar marks it done.
-//   joined                the step becomes Joined (or Hired)  ->  joining status "Joined" and the joining date are filled in
-//                         where they are missing (a recorded drop / left status is never overwritten).
+//   joined                the step becomes Joined (or Hired)  ->  joining status "Joined" is filled in, and the joining date
+//                         from the person's own joining date or their Joining record - NEVER today's date (2026-11-30: a date
+//                         made up as "today" put people who joined in 2024/2025 into November's joinings). No date known:
+//                         left empty for a person to fill. A recorded drop / left status is never overwritten.
 //
 // Nothing ever moves BACK, a Rejected / Hold / Joined step is never changed by an interview status, and the hook's own writes do not
 // come back into it. The Joining record and the other open applications of a joined person are handled where they always were
@@ -49,8 +51,9 @@ function plan(a, now = Date.now()) {
   if (JOINED.includes(stage)) {
     if (!a.joiningStatus || !LEFT_OR_JOINED.includes(a.joiningStatus)) data.joiningStatus = 'Joined';
     if (!a.joinedAt) {
-      const d = a.joiningDate && /^\d{4}-\d{2}-\d{2}/.test(a.joiningDate) ? new Date(`${a.joiningDate.slice(0, 10)}T09:30:00+05:30`) : null;
-      data.joinedAt = d && !Number.isNaN(d.getTime()) ? d : new Date(now);
+      const day = a.joiningDate && /^\d{4}-\d{2}-\d{2}/.test(a.joiningDate) ? a.joiningDate.slice(0, 10) : (a.recordJoinedOn || null);
+      const d = day ? new Date(`${day}T09:30:00+05:30`) : null;
+      if (d && !Number.isNaN(d.getTime())) data.joinedAt = d;
     }
   }
   return { data, move };
@@ -59,6 +62,11 @@ function plan(a, now = Date.now()) {
 async function apply(prisma, id, { actor = null, why = null } = {}) {
   const a = await prisma.application.findUnique({ where: { id }, select: SELECT });
   if (!a) return null;
+  if (JOINED.includes(a.stage) && !a.joinedAt && !a.joiningDate) {
+    // the Joining record's own date, when it has one
+    const rec = await prisma.$queryRawUnsafe('SELECT "joinedOn" FROM "JoiningRecord" WHERE "applicationId" = ? AND "joinedOn" IS NOT NULL AND "joinedOn" <> '' ORDER BY "joinedOn" DESC LIMIT 1', id).catch(() => []);
+    if (rec && rec[0] && /^\d{4}-\d{2}-\d{2}/.test(rec[0].joinedOn)) a.recordJoinedOn = String(rec[0].joinedOn).slice(0, 10);
+  }
   const { data, move } = plan(a);
   if (!Object.keys(data).length) return null;
   busy.add(id);
