@@ -11,6 +11,9 @@
 //   2. the requirement's main recruiter (else its first active recruiter),
 // so the profile shows the person working it now, and that recruiter sees it in their own list (a recruiter sees only their
 // own candidates, utils/scope.js). Joined / Hired applications keep the leaver's name: that placement was their work.
+// An application an imported sheet credits to the leaver (an "Imported ..." follow-up in their name) keeps their name too, unless
+// a recruiter on the job has worked THAT application in TeamLink since (founder 2026-11-30: "sheet lo evaru handle chesthunnaru clear
+// ga vundhi ... asalu differentiation raavoddhu" - the sweep had given ten Team B profiles of two leavers to the job's recruiters).
 // The open follow-up tasks of those applications move with them. Each move is written to the audit log, and each new owner
 // gets one bell note with the count. Nothing happens when there is nobody active on the requirement (the TL sees those on
 // "After exit", utils/afterExit.js, and assigns them).
@@ -68,6 +71,34 @@ async function followersOf(candidateIds) {
   return out;
 }
 
+// appId -> { since, later: [{ userId, at }] newest first } for the applications a sheet import credits to their (leaver) owner:
+// the newest imported follow-up in the owner's name, and the follow-ups written on that application in TeamLink after it.
+const IMPORTED = { startsWith: 'Imported' };
+async function sheetCredited(apps) {
+  const owner = new Map(apps.map((a) => [a.id, a.ownerRecruiterId]));
+  const out = new Map();
+  for (const part of chunks(apps.map((a) => a.id))) {
+    // eslint-disable-next-line no-await-in-loop
+    const rows = await prisma.applicationFollowUp.findMany({ where: { applicationId: { in: part }, createdByName: IMPORTED }, select: { applicationId: true, ownerUserId: true, createdAt: true } });
+    rows.forEach((r) => {
+      if (!r.ownerUserId || r.ownerUserId !== owner.get(r.applicationId)) return;
+      const t = new Date(r.createdAt).getTime();
+      const was = out.get(r.applicationId);
+      if (!was || t > was.since) out.set(r.applicationId, { since: t, later: [] });
+    });
+  }
+  for (const part of chunks([...out.keys()])) {
+    // eslint-disable-next-line no-await-in-loop
+    const rows = await prisma.applicationFollowUp.findMany({
+      where: { applicationId: { in: part }, ownerUserId: { not: null }, OR: [{ createdByName: null }, { NOT: { createdByName: IMPORTED } }] },
+      select: { applicationId: true, ownerUserId: true, createdAt: true },
+    });
+    rows.forEach((r) => { const o = out.get(r.applicationId); const t = new Date(r.createdAt).getTime(); if (o && t > o.since) o.later.push({ userId: r.ownerUserId, at: t }); });
+  }
+  out.forEach((o) => o.later.sort((a, b) => b.at - a.at));
+  return out;
+}
+
 let RUNNING = false;
 async function run({ applicationIds = null } = {}) {
   if (RUNNING && !applicationIds) return { moved: 0, skipped: 'already running' };
@@ -83,12 +114,15 @@ async function run({ applicationIds = null } = {}) {
     const team = (r) => [...new Set([r && r.recruiterId, ...csv(r && r.recruiterIds)].filter(Boolean))];
     const active = await activeRecruiters(apps.flatMap((a) => team(a.requirement)));
     const followers = await followersOf([...new Set(apps.map((a) => a.candidateId))]);
+    const credited = await sheetCredited(apps);
     const byOwner = new Map(); // new owner id -> count
     let moved = 0;
     for (const a of apps) {
       const onJob = team(a.requirement).filter((id) => active.has(id));
       if (!onJob.length) continue; // eslint-disable-line no-continue
-      const recent = (followers.get(a.candidateId) || []).find((f) => onJob.includes(f.userId));
+      const sheet = credited.get(a.id);
+      const recent = sheet ? sheet.later.find((f) => onJob.includes(f.userId)) : (followers.get(a.candidateId) || []).find((f) => onJob.includes(f.userId));
+      if (sheet && !recent) continue; // eslint-disable-line no-continue
       const to = recent ? recent.userId : onJob[0];
       const toName = active.get(to);
       const fromName = gone.get(a.ownerRecruiterId) || 'a recruiter who left';
