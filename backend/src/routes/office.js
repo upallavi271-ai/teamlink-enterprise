@@ -1988,7 +1988,7 @@ router.post('/monthly-plan/read', requirePerm('accounts', 'accounts', 'Office & 
 });
 router.put('/monthly-plan', requirePerm('accounts', 'accounts', 'Office & Expenses', 'edit'), async (req, res, next) => {
   try {
-    const out = await require('../utils/monthlyPlan').save(req.body?.items, req.user); // eslint-disable-line global-require
+    const out = await require('../utils/monthlyPlan').save(req.body?.items, req.user, req.body?.spread); // eslint-disable-line global-require
     if (out.error) return res.status(400).json({ error: out.error });
     await logAudit({ userId: req.user.id, action: 'Monthly payments list saved', entity: 'AppSetting', entityId: 'office.monthlyPlan', toValue: `${out.items.length} payment(s)` });
     return res.json(out);

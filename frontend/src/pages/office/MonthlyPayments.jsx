@@ -62,6 +62,7 @@ export default function MonthlyPayments({ canManage, onClose }) {
   const [error, setError] = useState('');
   const [edit, setEdit] = useState(null); // the list being changed
   const [said, setSaid] = useState('');
+  const [fromSheet, setFromSheet] = useState(null); // multi-month payments read from the sheet, saved with the list
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => {
     setError('');
@@ -77,7 +78,8 @@ export default function MonthlyPayments({ canManage, onClose }) {
       try {
         const r = await api.post('/office-expenses/monthly-plan/read', { file: String(fr.result).split(',').pop() });
         setEdit(r.data.items);
-        setSaid(`${r.data.items.length} monthly payment(s) read from the sheet (${r.data.oneTime} one-time rows left out). Check them and press Save the list.`);
+        setFromSheet(r.data.spread || []);
+        setSaid(`${r.data.items.length} monthly payment(s) and ${(r.data.spread || []).length} payment(s) covering several months read from the sheet (${r.data.oneTime} single-month one-time rows left out). Check them and press Save the list.`);
       } catch (e) { setError(e.response?.data?.error || 'The sheet could not be read.'); }
       setBusy(false);
     };
@@ -85,7 +87,7 @@ export default function MonthlyPayments({ canManage, onClose }) {
   };
   const save = async (list) => {
     setBusy(true); setError('');
-    try { await api.put('/office-expenses/monthly-plan', { items: list }); setEdit(null); setSaid('Saved.'); load(); } catch (e) { setError(e.response?.data?.error || 'That did not save.'); }
+    try { await api.put('/office-expenses/monthly-plan', { items: list, ...(fromSheet ? { spread: fromSheet } : {}) }); setEdit(null); setFromSheet(null); setSaid('Saved.'); load(); } catch (e) { setError(e.response?.data?.error || 'That did not save.'); }
     setBusy(false);
   };
   const t = data?.totals;
@@ -108,13 +110,14 @@ export default function MonthlyPayments({ canManage, onClose }) {
       {error && <div className="notice red"><span>{error}</span></div>}
       {said && <div className="notice"><span>{said}</span></div>}
       {!data && !error && <p className="small-muted">Loading…</p>}
-      {edit && <Editor key={said} items={edit} busy={busy} onSave={save} onCancel={() => { setEdit(null); setSaid(''); }} />}
+      {edit && <Editor key={said} items={edit} busy={busy} onSave={save} onCancel={() => { setEdit(null); setFromSheet(null); setSaid(''); }} />}
       {data && !edit && (
         <>
           <div className="statbar">
             {stat('To pay this month', t.expected, `before GST ${money2(t.base)} + GST ${money2(t.gst)} − TDS ${money2(t.tds)}`)}
             {stat('Paid', t.paid, null, 'var(--teal)')}
             {stat('Pending', t.pending, null, t.pending > 0.5 ? 'var(--red)' : undefined)}
+            {stat('This month’s expense (spread)', t.monthCost, `monthly payments + ${money2(t.share)} share of multi-month ones`)}
             {stat('All expenses in the books', t.booked, `${t.bookedCount} entr${t.bookedCount === 1 ? 'y' : 'ies'} dated this month`)}
           </div>
           <div className="tbl-wrap" style={{ marginTop: 10 }}>
@@ -135,6 +138,19 @@ export default function MonthlyPayments({ canManage, onClose }) {
               </tbody>
             </table>
           </div>
+          {(data.shares || []).length > 0 && (
+            <>
+              <h4 style={{ margin: '14px 0 6px' }}>Payments covering several months · this month’s share {money2(t.share)}</h4>
+              <div className="tbl-wrap" style={{ maxHeight: 300 }}>
+                <table>
+                  <thead><tr><th>Payment</th><th>Paid on</th><th className="num">Paid</th><th>Covers</th><th>This is month</th><th className="num">This month’s share</th></tr></thead>
+                  <tbody>{data.shares.map((x) => (
+                    <tr key={x.id}><td><b>{x.category}</b>{x.vendor && <div className="small-muted">{x.vendor}</div>}</td><td>{fmtD(x.paidOn)}</td><td className="num">{money2(x.net)}</td><td>{x.months} months ({x.from} to {x.until})</td><td>{x.month} of {x.months}</td><td className="num">{money2(x.monthly)}</td></tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            </>
+          )}
           {data.others.length > 0 && (
             <>
               <h4 style={{ margin: '14px 0 6px' }}>Other expenses of this month, not on the list · {money2(t.others)}</h4>

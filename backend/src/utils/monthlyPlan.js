@@ -34,6 +34,22 @@ function clean(raw, i) {
   };
 }
 
+// A payment that COVERS SEVERAL MONTHS (the sheet's "Months Covered": a yearly bill, a 12-month plan) is not due again,
+// but each of those months carries its share of it (founder 2026-11-30: "month and months ki undali").
+function cleanSpread(raw, i) {
+  const net = R(raw.net);
+  const months = Math.min(120, Math.max(1, Math.round(Number(raw.months) || 1)));
+  const paidOn = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.paidOn || '')) ? raw.paidOn : '';
+  const from = isMonth(raw.from) ? raw.from : paidOn.slice(0, 7);
+  return {
+    id: String(raw.id || `s${i}-${norm(raw.category)}-${paidOn}`).slice(0, 60),
+    category: String(raw.category || '').trim().slice(0, 80), vendor: String(raw.vendor || '').trim().slice(0, 120),
+    paidOn, net, gst: R(raw.gst), tds: R(raw.tds), months, monthly: R(net / months), from, until: isMonth(from) ? addMonths(from, months - 1) : '',
+  };
+}
+const shareOf = (list, month) => list.filter((x) => x.from && x.from <= month && month <= x.until)
+  .map((x) => ({ ...x, month: monthsBetween(x.from, month) + 1 }));
+
 // ---- reading the tracker workbook ------------------------------------------------------------------------------------
 function readTracker(buffer) {
   let wb;
@@ -45,6 +61,7 @@ function readTracker(buffer) {
   const cols = rows[head].map((c) => String(c).replace(/\s+/g, ' ').trim().toLowerCase());
   const col = (re) => cols.findIndex((c) => re.test(c));
   const at = {
+    covered: col(/months covered/), net: col(/net amount/),
     date: col(/^expense date/), category: col(/^category$/), freq: col(/frequency/), base: col(/bill amount|base/), gstRate: col(/^gst rate/), gst: col(/^gst amount/), tdsRate: col(/^tds rate/), tds: col(/^tds amount/), vendor: col(/paid to|vendor/),
   };
   if (at.date < 0 || at.base < 0 || at.freq < 0) return { error: 'The sheet needs the Expense Date, Payment Frequency and Bill Amount columns.' };
@@ -54,6 +71,7 @@ function readTracker(buffer) {
   const every = { monthly: 1, 'bi-monthly': 2, quarterly: 3, 'half-yearly': 6, yearly: 12, annual: 12 };
   const lines = rows.slice(head + 1).map((r) => ({
     date: day(r[at.date]), category: String(r[at.category]).trim(), every: every[String(r[at.freq]).trim().toLowerCase()], base: num(r[at.base]),
+    months: at.covered < 0 ? 1 : Math.round(num(r[at.covered])) || 1, net: at.net < 0 ? 0 : num(r[at.net]),
     gstRate: at.gstRate < 0 ? 0 : pct(r[at.gstRate]), gst: at.gst < 0 ? 0 : num(r[at.gst]), tdsRate: at.tdsRate < 0 ? 0 : pct(r[at.tdsRate]), tds: at.tds < 0 ? 0 : num(r[at.tds]), vendor: at.vendor < 0 ? '' : String(r[at.vendor]).trim(),
   })).filter((x) => x.date && x.category && x.base > 0);
   const repeating = lines.filter((x) => x.every);
@@ -70,23 +88,31 @@ function readTracker(buffer) {
       ...x, day: Number(x.date.slice(8, 10)), from: months[0], lastSeen: last, active: monthsBetween(last, newest) <= Math.max(2, x.every),
     }, items.length)));
   });
-  return { items: items.sort((a, b) => a.day - b.day || a.category.localeCompare(b.category)), newest, oneTime: lines.length - repeating.length };
+  const spread = lines.filter((x) => x.months > 1).map((x, i) => cleanSpread({
+    ...x, paidOn: x.date, from: x.date.slice(0, 7), net: x.net || R(x.base + x.gst - x.tds),
+  }, i));
+  return {
+    items: items.sort((a, b) => a.day - b.day || a.category.localeCompare(b.category)), spread, newest, oneTime: lines.length - repeating.length - lines.filter((x) => !x.every && x.months > 1).length,
+  };
 }
 
 // ---- storing -----------------------------------------------------------------------------------------------------------
-async function load() {
+async function stored() {
   const row = await prisma.appSetting.findUnique({ where: { key: KEY } });
-  try { return row ? JSON.parse(row.value).items || [] : []; } catch (e) { return []; }
+  try { const v = row ? JSON.parse(row.value) : {}; return { items: v.items || [], spread: v.spread || [] }; } catch (e) { return { items: [], spread: [] }; }
 }
-async function save(items, user) {
+const load = async () => (await stored()).items;
+async function save(items, user, spread) {
   if (!Array.isArray(items) || items.length > 200) return { error: 'Send the list of monthly payments (at most 200).' };
   const out = items.map(clean);
   const bad = out.find((x) => !x.category || !(x.base > 0));
   if (bad) return { error: `Every monthly payment needs a category and an amount${bad.category ? ` (${bad.category})` : ''}.` };
-  const value = JSON.stringify({ items: out });
+  if (spread !== undefined && (!Array.isArray(spread) || spread.length > 500)) return { error: 'The list of multi-month payments is not valid.' };
+  const shares = spread === undefined ? (await stored()).spread : spread.map(cleanSpread).filter((x) => x.category && x.net > 0 && x.from);
+  const value = JSON.stringify({ items: out, spread: shares });
   const by = user ? { updatedById: user.id, updatedByName: user.name || null } : {};
   await prisma.appSetting.upsert({ where: { key: KEY }, create: { key: KEY, value, ...by }, update: { value, ...by } });
-  return { items: out };
+  return { items: out, spread: shares };
 }
 
 // ---- which month each payment counts for -------------------------------------------------------------------------------
@@ -131,7 +157,8 @@ function allocate(items, payments, upto) {
 }
 
 async function monthView(month) {
-  const items = await load();
+  const { items, spread } = await stored();
+  const shares = shareOf(spread, month);
   const from = items.map((i) => i.from).sort()[0] || month;
   const next = addMonths(month, 1);
   const since = `${from < month ? from : month}-01`;
@@ -158,7 +185,11 @@ async function monthView(month) {
     items,
     rows,
     others,
+    shares,
+    spread,
     totals: {
+      share: sum(shares, (x) => x.monthly),
+      monthCost: R(sum(rows.filter((r) => !shares.some((x) => norm(x.category) === norm(r.category))), (r) => r.net) + sum(shares, (x) => x.monthly)),
       base: sum(rows, (r) => r.base), gst: sum(rows, (r) => r.gst), tds: sum(rows, (r) => r.tds), expected: sum(rows, (r) => r.net),
       paid: sum(rows, (r) => Math.min(r.paid, r.net)), pending: sum(rows, (r) => (r.status === 'Paid' ? 0 : r.left)),
       others: sum(others, (x) => x.amount),
@@ -167,4 +198,4 @@ async function monthView(month) {
   };
 }
 
-module.exports = { readTracker, load, save, monthView, allocate, clean };
+module.exports = { readTracker, load, save, monthView, allocate, clean, cleanSpread, shareOf };
