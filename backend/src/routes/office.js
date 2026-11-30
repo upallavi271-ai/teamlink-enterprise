@@ -1970,6 +1970,31 @@ router.put('/meta-spend/settings', async (req, res, next) => {
   } catch (err) { return next(err); }
 });
 
+// MONTHLY PAYMENTS (utils/monthlyPlan.js): what is due in a month and what is paid. Changing the list needs the edit right.
+router.get('/monthly-plan', async (req, res, next) => {
+  try {
+    const MP = require('../utils/monthlyPlan'); // eslint-disable-line global-require
+    const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(req.query.month || '')) ? String(req.query.month) : todayIso().slice(0, 7);
+    return res.json(await MP.monthView(month));
+  } catch (err) { return next(err); }
+});
+router.post('/monthly-plan/read', requirePerm('accounts', 'accounts', 'Office & Expenses', 'edit'), async (req, res, next) => {
+  try {
+    const raw = String(req.body?.file || '');
+    if (!raw || raw.length > 4000000) return res.status(400).json({ error: 'Choose the tracker Excel file (up to 3 MB).' });
+    const out = require('../utils/monthlyPlan').readTracker(Buffer.from(raw, 'base64')); // eslint-disable-line global-require
+    return out.error ? res.status(400).json({ error: out.error }) : res.json(out);
+  } catch (err) { return next(err); }
+});
+router.put('/monthly-plan', requirePerm('accounts', 'accounts', 'Office & Expenses', 'edit'), async (req, res, next) => {
+  try {
+    const out = await require('../utils/monthlyPlan').save(req.body?.items, req.user); // eslint-disable-line global-require
+    if (out.error) return res.status(400).json({ error: out.error });
+    await logAudit({ userId: req.user.id, action: 'Monthly payments list saved', entity: 'AppSetting', entityId: 'office.monthlyPlan', toValue: `${out.items.length} payment(s)` });
+    return res.json(out);
+  } catch (err) { return next(err); }
+});
+
 router.get('/credit-card', async (req, res) => {
   const CP = require('../utils/cardPayment'); // eslint-disable-line global-require
   const scope = await officeScope({ period: req.query.period || 'all' });

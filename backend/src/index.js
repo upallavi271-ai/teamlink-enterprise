@@ -175,6 +175,7 @@ app.use('/api/outreach/gs/marketing/brand/logo', express.json({ limit: '600kb' }
 app.use('/api/outreach/gs/marketing/poster', express.json({ limit: '700kb' })); // AI Images > Poster: a client's logo travels with the poster (a picture of up to 300 KB)
 app.use('/api/outreach/gs/marketing/projects', express.json({ limit: '700kb' })); // a client's logo travels with the project (a picture of up to 300 KB)
 app.use('/api/public/mk-project', express.json({ limit: '700kb' })); // the client's request form can carry their logo
+app.use('/api/office-expenses/monthly-plan/read', express.json({ limit: '5mb' })); // the expenditure tracker workbook, sent as text
 app.use('/api/followup-report/import', express.json({ limit: '2mb' })); // the follow-up import's choices: one per row of a sheet of up to 5,000 rows
 // Market wave C: a job board's signed application webhook needs the raw body for its HMAC (routes/mktPublic.js).
 app.use('/api/public/mkt/boards', express.raw({ type: () => true, limit: '2mb' }));

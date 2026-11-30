@@ -13,6 +13,7 @@ import Section from './office/Section.jsx';
 import ExpenseLedger from './office/ExpenseLedger.jsx';
 import GstPosition from './office/GstPosition.jsx';
 import CreditCard from './office/CreditCard.jsx';
+import MonthlyPayments from './office/MonthlyPayments.jsx';
 import GstPortalCompare from './office/GstPortalCompare.jsx'; // GST portal figures against our books, month by month
 import VendorBillsReview from './office/VendorBillsReview.jsx'; // P3 vendor portal bills
 import VendorModuleBillsReview from './office/VendorModuleBillsReview.jsx'; // vendor invoices / monthly bills of the vendor modules
@@ -85,6 +86,7 @@ export default function Office() {
   const [error, setError] = useState('');
   const [quick, setQuick] = useState(null); // null | { row: null | the expense, preset? }
   const [card, setCard] = useState(false); // the Credit Card window
+  const [plan, setPlan] = useState(false); // the Monthly payments window
   const [full, setFull] = useState(null); // null | { row, options, ourState }
   const [importing, setImporting] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -192,6 +194,7 @@ export default function Office() {
           <div className="page-sub">Every expense and bill, the money figures and the GST position — on one page.</div>
         </div>
         <div className="qa-row">
+          <button type="button" className="btn btn-sm" onClick={() => setPlan(true)} title="What has to be paid in a month, and what is already paid">📅 Monthly payments</button>
           <button type="button" className="btn btn-sm" onClick={() => setCard(true)} title="Expenses made on the credit card, and the card bill payments">💳 Credit Card</button>
           {canManage && <button type="button" className="btn btn-sm btn-primary" onClick={() => setQuick({ row: null })}>+ New Expense</button>}
         </div>
@@ -250,6 +253,7 @@ export default function Office() {
 
       <div className="ofp-audit">Every change on this page is written to the Audit Log — who and when; for the business details also the old and the new value.</div>
 
+      {plan && <MonthlyPayments canManage={canManage} onClose={() => setPlan(false)} />}
       {card && !quick && (
         <CreditCard
           period={period}
