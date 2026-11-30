@@ -167,7 +167,7 @@ async function forApplications(user, rt, appIds) {
   return out;
 }
 
-// The dialog "Who is this a replacement for?": the dropped people of the SAME client still waiting for a replacement (the same requirement first).
+// The dialog "Who is this a replacement for?": the dropped people of the SAME client not replaced yet (owed ones first, then the same requirement).
 async function waitingFor(user, rt, applicationId) {
   const app = await prisma.application.findUnique({
     where: { id: applicationId },
@@ -180,8 +180,11 @@ async function waitingFor(user, rt, applicationId) {
     'SELECT * FROM "JoiningRecord" WHERE "clientId" = ? AND "status" = ? AND COALESCE("replacementStatus", \'\') NOT IN (?, ?, ?) AND "applicationId" <> ? AND "candidateId" <> ? AND "replacementApplicationId" IS NULL',
     req.clientId, 'Dropped', V.REPL.CLOSED, V.REPL.LINKED, V.REPL.NOT_NEEDED, app.id, app.candidateId,
   );
-  const waiting = rows.filter((r) => r.hiringType !== 'TeamLink Internal Hire' && r.replacementDecision !== 'NOT_NEEDED'
-    && (r.dropWithinGuarantee === 1 || r.replacementDecision === 'NEEDED' || r.replacementTaskState === 'Open'));
+  // EVERY DROPPED PERSON OF THE CLIENT NOT REPLACED YET (founder 2026-11-30: "evari place lo replace ayyaro kuda teliyali"): a drop loaded
+  // from the joinings sheets carries no "owed" mark (inside the guarantee / client asked / open task), so the list was empty and an
+  // agreed replacement could not say whose place it took. The ones owed a replacement come first.
+  const owedOf = (r) => r.dropWithinGuarantee === 1 || r.replacementDecision === 'NEEDED' || r.replacementTaskState === 'Open';
+  const waiting = rows.filter((r) => r.hiringType !== 'TeamLink Internal Hire' && r.replacementDecision !== 'NOT_NEEDED');
   const vis = await A.visible(user, waiting, rt);
   const tasks = await A.taskStates(vis.map((r) => r.replacementTaskId));
   const records = vis.map((r) => {
@@ -189,9 +192,9 @@ async function waitingFor(user, rt, applicationId) {
     return {
       id: r.id, candidateName: r.candidateName, droppedOn: r.droppedOn, dropReason: r.dropReason, requirementId: r.requirementId, jobTitle: r.jobTitle, jobCode: r.jobCode,
       sameRequirement: !!app.requirementId && r.requirementId === app.requirementId, dueBy: r.replacementExpectedOn || (t && t.endDate) || r.guaranteeEndsOn || null,
-      decision: r.replacementDecision || null,
+      decision: r.replacementDecision || null, owed: owedOf(r),
     };
-  }).sort((a, b) => (b.sameRequirement ? 1 : 0) - (a.sameRequirement ? 1 : 0) || String(b.droppedOn || '').localeCompare(String(a.droppedOn || '')));
+  }).sort((a, b) => (b.owed ? 1 : 0) - (a.owed ? 1 : 0) || (b.sameRequirement ? 1 : 0) - (a.sameRequirement ? 1 : 0) || String(b.droppedOn || '').localeCompare(String(a.droppedOn || '')));
   return { application: app, clientName: req.client ? req.client.name : null, records };
 }
 
