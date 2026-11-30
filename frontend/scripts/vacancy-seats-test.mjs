@@ -50,6 +50,10 @@ eq('card: Medical TL 1 has no seat name, Employee 2 -> Med-7, Med-8', lines[0].p
 eq('card: Medical + Manufacturing STL 1 has no seat name', lines[1].parts, [{ role: 'STL', n: 1, seats: [] }]);
 eq('card: a team uses the team letter for its Employee seats only (Edu-A-4, Edu-A-5, Edu-B-5)', [lines[2].parts[0].seats, lines[2].parts[1].seats, lines[3].parts[0].seats, lines[3].parts[1].seats], [[], ['Edu-A-4', 'Edu-A-5'], [], ['Edu-B-5']]);
 eq('only Employee has seat names', [showsSeatNames('STL'), showsSeatNames('TL'), showsSeatNames('Employee')], [false, false, true]);
+eq('BDE seats 6 and 7 are the field seats', seatCodes('BDE', { planned: 7, vacant: 4 }), ['BDE-4', 'BDE-5', 'BDE-Field-1', 'BDE-Field-2']);
+eq('one BDE joins: the field seats stay vacant', seatCodes('BDE', { planned: 7, vacant: 3 }), ['BDE-5', 'BDE-Field-1', 'BDE-Field-2']);
+eq('other departments keep their numbers', seatCodes('Med', { planned: 7, vacant: 2 }), ['Med-6', 'Med-7']);
+eq('card: the BDE line shows the field seat names', vacantByDepartment({ groups: [{ name: 'BDE', rows: [row('Employee', 7, 4)] }] })[0].parts[0].seats, ['BDE-4', 'BDE-5', 'BDE-Field-1', 'BDE-Field-2']);
 eq('card: nothing / missing data gives no lines', [vacantByDepartment(null), vacantByDepartment({}), vacantByDepartment({ groups: [] })], [[], [], []]);
 
 console.log(`\n${pass} passed, ${fail} failed`);

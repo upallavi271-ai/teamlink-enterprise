@@ -23,12 +23,16 @@ export function teamCode(name) {
   return last.length <= 2 ? last.toUpperCase() : words[0].charAt(0).toUpperCase();
 }
 
+// SEATS THAT HAVE THEIR OWN NAME (founder 2026-11-30: "replace BDE-6 and BDE-7 with BDE-Field-1 and BDE-Field-2"): the 6th and 7th BDE
+// employee seats are the field seats. Only the name shown changes: the numbers and counts stay as they are.
+export const SEAT_NAMES = { 'BDE-6': 'BDE-Field-1', 'BDE-7': 'BDE-Field-2' };
+
 // the vacant seats of one table row: { planned, vacant } -> ["Edu-2", "Edu-3"]; no vacancy -> []
 export function seatCodes(code, row) {
   const vacant = Math.max(0, Number(row && row.vacant) || 0);
   const planned = Math.max(0, Number(row && row.planned) || 0);
   const first = Math.max(1, planned - vacant + 1);
-  return Array.from({ length: vacant }, (_, i) => `${code}-${first + i}`);
+  return Array.from({ length: vacant }, (_, i) => { const seat = `${code}-${first + i}`; return SEAT_NAMES[seat] || seat; });
 }
 
 // Only the EMPLOYEE positions get seat names (founder 2026-11-16, asked: "Employee rows only"): STL and TL show just their number.
