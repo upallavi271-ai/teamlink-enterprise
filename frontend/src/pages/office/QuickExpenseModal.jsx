@@ -61,7 +61,7 @@ const BLANK = () => ({
 });
 
 export default function QuickExpenseModal({
-  row, access, options, onClose, onSaved, onOpenFull,
+  row, access, options, onClose, onSaved, onOpenFull, preset,
 }) {
   const editing = !!row;
   const acc = access || {};
@@ -69,7 +69,7 @@ export default function QuickExpenseModal({
   // Editing is for a Pending expense; Super Admin / Admin may correct a
   // later one with a reason (the API's rule — routes/office.js).
   const overriding = editing && status !== 'PENDING';
-  const [f, setF] = useState(() => (editing ? fromRow(row) : BLANK()));
+  const [f, setF] = useState(() => (editing ? fromRow(row) : { ...BLANK(), ...(preset || {}) }));
   const [cats, setCats] = useState(options?.categories || []);
   const [file, setFile] = useState(null);
   const [tried, setTried] = useState(false);

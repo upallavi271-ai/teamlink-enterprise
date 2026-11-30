@@ -112,7 +112,7 @@ async function officeOutflow(mk) {
       monthlyAmount: true, tdsAmount: true, entryKind: true, category: true, approvalStatus: true,
     },
   });
-  const live = rows.filter((r) => r.entryKind !== 'hand');
+  const live = rows.filter((r) => r.entryKind !== 'hand' && !require('../utils/cardPayment').isCardPayment(r)); // eslint-disable-line global-require
   const amt = (r) => Number(r.monthlyAmount || 0) - Number(r.tdsAmount || 0);
   const sum = (l) => ROUND(l.reduce((s, r) => s + amt(r), 0));
   const salaryLike = live.filter((r) => SALARY_LIKE.test(String(r.category || '')));

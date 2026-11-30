@@ -12,6 +12,7 @@ import { ALL_TIME, isAllTime } from '../components/accounts/PeriodPicker.jsx';
 import Section from './office/Section.jsx';
 import ExpenseLedger from './office/ExpenseLedger.jsx';
 import GstPosition from './office/GstPosition.jsx';
+import CreditCard from './office/CreditCard.jsx';
 import GstPortalCompare from './office/GstPortalCompare.jsx'; // GST portal figures against our books, month by month
 import VendorBillsReview from './office/VendorBillsReview.jsx'; // P3 vendor portal bills
 import VendorModuleBillsReview from './office/VendorModuleBillsReview.jsx'; // vendor invoices / monthly bills of the vendor modules
@@ -82,7 +83,8 @@ export default function Office() {
   const [facts, setFacts] = useState(null);
   const [ledgerOptions, setLedgerOptions] = useState(null);
   const [error, setError] = useState('');
-  const [quick, setQuick] = useState(null); // null | { row: null | the expense }
+  const [quick, setQuick] = useState(null); // null | { row: null | the expense, preset? }
+  const [card, setCard] = useState(false); // the Credit Card window
   const [full, setFull] = useState(null); // null | { row, options, ourState }
   const [importing, setImporting] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -190,6 +192,7 @@ export default function Office() {
           <div className="page-sub">Every expense and bill, the money figures and the GST position — on one page.</div>
         </div>
         <div className="qa-row">
+          <button type="button" className="btn btn-sm" onClick={() => setCard(true)} title="Expenses made on the credit card, and the card bill payments">💳 Credit Card</button>
           {canManage && <button type="button" className="btn btn-sm btn-primary" onClick={() => setQuick({ row: null })}>+ New Expense</button>}
         </div>
       </div>
@@ -247,8 +250,21 @@ export default function Office() {
 
       <div className="ofp-audit">Every change on this page is written to the Audit Log — who and when; for the business details also the old and the new value.</div>
 
+      {card && !quick && (
+        <CreditCard
+          period={period}
+          reloadKey={reloadKey}
+          canManage={canManage}
+          onClose={() => setCard(false)}
+          onAdd={() => setQuick({ row: null, preset: { paymentMode: 'Credit Card', status: 'PAID' } })}
+          onEdit={async (r) => {
+            try { const d = await api.get(`/office-expenses/${r.id}`); setQuick({ row: d.data }); } catch (e) { setError(e.response?.data?.error || 'That expense could not be opened.'); }
+          }}
+        />
+      )}
       {quick && (
         <QuickExpenseModal
+          preset={quick.preset}
           row={quick.row}
           access={access}
           options={ledgerOptions}

@@ -412,7 +412,10 @@ async function officeScope(query) {
   // kept aside so the Rejected filter can still list it.
   const decorated = expenses.map((e) => decorate(e, vendorMap));
   const rejected = decorated.filter((r) => r.approvalStatus === 'REJECTED');
-  const all = decorated.filter((r) => r.entryKind !== 'hand' && r.approvalStatus !== 'REJECTED');
+  // Credit card BILL PAYMENTS are not expenses (utils/cardPayment.js): kept aside for the Credit Card window.
+  const { isCardPayment } = require('../utils/cardPayment'); // eslint-disable-line global-require
+  const all = decorated.filter((r) => r.entryKind !== 'hand' && r.approvalStatus !== 'REJECTED' && !isCardPayment(r));
+  const cardPayments = decorated.filter((r) => r.entryKind !== 'hand' && r.approvalStatus !== 'REJECTED' && isCardPayment(r));
   const hand = decorated.filter((r) => r.entryKind === 'hand' && r.approvalStatus !== 'REJECTED');
   // Founder 2026-11-18: a candidate dropped in the ATS drops out of Accounts' GST / invoice totals by itself.
   // An invoice that already has money received stays (that needs a credit note or refund, not a silent removal).
@@ -423,6 +426,7 @@ async function officeScope(query) {
     hand,
     rejectedInPeriod: rejected.filter((r) => range.all || inRange(r.expenseDate, range)),
     inPeriod: all.filter((r) => range.all || inRange(r.expenseDate, range)),
+    cardPaymentsInPeriod: cardPayments.filter((r) => range.all || inRange(r.expenseDate, range)),
     invoices: live,
     invoicesInPeriod: live.filter((i) => range.all || inRange(i.invoiceDate, range)),
     // Founder 2026-11-17: no joining date recorded -> not counted in any month's GST (no fallback to the invoice date).
@@ -556,7 +560,7 @@ async function expenseSummary(q) {
   const range = mk ? null : officeRange(q.period);
   const base = await prisma.officeExpense.findMany({ where: mk ? { expenseDate: { startsWith: mk } } : {} });
   const rows = base.map((e) => decorate(e))
-    .filter((r) => r.entryKind !== 'hand')
+    .filter((r) => r.entryKind !== 'hand' && !require('../utils/cardPayment').isCardPayment(r)) // eslint-disable-line global-require
     .filter((r) => mk || range.all || inRange(r.expenseDate, range));
   const asked = apprList(q.status);
   const statuses = asked.length ? asked : ['PENDING', 'APPROVED', 'PAID', 'REIMBURSED'];
@@ -630,7 +634,7 @@ router.get('/summary', async (req, res) => {
     prisma.invoice.findMany({ where: { status: { not: 'Cancelled' } } }),
   ]);
   await CNU.decorateNet(invoices); // B9.9: income after issued notes
-  const rows = expenses.map((e) => decorate(e)).filter((r) => r.entryKind !== 'hand' && r.approvalStatus !== 'REJECTED');
+  const rows = expenses.map((e) => decorate(e)).filter((r) => r.entryKind !== 'hand' && r.approvalStatus !== 'REJECTED' && !require('../utils/cardPayment').isCardPayment(r)); // eslint-disable-line global-require
   const month = req.query.month || null;
   const inScope = month ? rows.filter((r) => r.month === month) : rows;
   const invoicesInScope = month ? invoices.filter((i) => String(i.invoiceDate).slice(0, 7) === month) : invoices;
@@ -1303,7 +1307,10 @@ async function ledgerData(q) {
     vendorMapOf(),
     prisma.expenseCategory.findMany({ where: { isActive: true }, orderBy: { name: 'asc' } }),
   ]);
-  const decorated = expenses.map((e) => decorate(e, vendorMap)).filter((r) => r.entryKind !== 'hand');
+  // Credit card bill payments are listed only when their own category is asked for (utils/cardPayment.js).
+  const CP = require('../utils/cardPayment'); // eslint-disable-line global-require
+  const askedCard = listParam(q.category).some((c) => CP.isCardPayment({ category: c }));
+  const decorated = expenses.map((e) => decorate(e, vendorMap)).filter((r) => r.entryKind !== 'hand' && (askedCard || !CP.isCardPayment(r)));
   const lf = ledgerFilter(q);
   const books = decorated.filter((r) => r.approvalStatus !== 'REJECTED');
   // "Other (old status)" may list an old REJECTED row; every other view is the books.
@@ -1936,6 +1943,18 @@ router.get('/overview', async (req, res) => {
 // period does not matter to them (every open invoice, every unpaid bill).
 // Behind the same guards as the rest of this router: Office & Expenses view
 // and an Accounts-desk role, so a login that cannot open this page gets 403.
+router.get('/credit-card', async (req, res) => {
+  const CP = require('../utils/cardPayment'); // eslint-disable-line global-require
+  const scope = await officeScope({ period: req.query.period || 'all' });
+  const brief = (r) => ({
+    id: r.id, expenseCode: r.expenseCode, expenseDate: r.expenseDate, category: r.category, vendor: vendorLabel(r) || null, description: r.description || null, amount: r.afterGst,
+  });
+  const spends = scope.inPeriod.filter(CP.isCardSpend).map(brief);
+  const payments = scope.cardPaymentsInPeriod.map(brief);
+  const sum = (l) => ROUND(l.reduce((s, r) => s + Number(r.amount || 0), 0));
+  res.json({ period: scope.range.label, spends, payments, spendTotal: sum(spends), paymentTotal: sum(payments) });
+});
+
 router.get('/due-dates', async (req, res) => {
   const scope = await officeScope({ period: 'all' });
   const company = (await prisma.company.findFirst()) || {};

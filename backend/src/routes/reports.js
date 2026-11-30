@@ -434,7 +434,7 @@ router.get('/accounts', requirePerm(null, 'reports', 'Accounts Reports', 'view')
   // statement line by its date.
   const invoices = allInvoices.filter((i) => inReportRange(range, i.invoiceDate));
   // The Office page's own rule: a hand loan / the owner's money and a REJECTED bill are not costs (routes/office.js officeScope).
-  const expenses = allExpenses.filter((e) => e.entryKind !== 'hand' && e.approvalStatus !== 'REJECTED').filter((e) => inReportRange(range, e.expenseDate || e.createdAt));
+  const expenses = allExpenses.filter((e) => e.entryKind !== 'hand' && e.approvalStatus !== 'REJECTED' && !require('../utils/cardPayment').isCardPayment(e)).filter((e) => inReportRange(range, e.expenseDate || e.createdAt));
   const transactions = allTransactions.filter((t) => inReportRange(range, t.date));
   // B2 — issued credit / debit notes (utils/invoiceTax.js withNotes): the
   // receivable, income and GST below are after them; an invoice without a

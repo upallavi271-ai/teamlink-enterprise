@@ -80,7 +80,7 @@ async function buildProfitLoss({ today = new Date(), fy: fyWanted, month: monthW
   // bills, and the entries worth a second look
   const checks = [];
   const seen = new Map();
-  bills.filter((e) => e.entryKind !== 'hand' && e.approvalStatus !== 'REJECTED').forEach((e) => {
+  bills.filter((e) => e.entryKind !== 'hand' && e.approvalStatus !== 'REJECTED' && !require('./cardPayment').isCardPayment(e)).forEach((e) => {
     const k = ym(e.expenseDate) || ym(e.createdAt);
     const base = Number(e.monthlyAmount || 0) - Number(e.gstAmount || 0);
     const cat = key(e.category);

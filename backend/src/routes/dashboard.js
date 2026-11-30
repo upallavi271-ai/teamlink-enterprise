@@ -72,7 +72,7 @@ router.get(
     .filter((i) => statusMatch(deriveInvoiceStatus(i), req.query.status))
     .filter((i) => !q || [i.invoiceNumber, i.client?.name, i.client?.gst, ...(oldNames.get(i.clientId) || [])].join(' ').toLowerCase().includes(q)); // (old client names find it too; the row shows the official name)
   // The Office page's own rule: a hand loan / the owner's money and a REJECTED bill are not costs (routes/office.js officeScope).
-  const scopedExpenses = expenses.filter((e) => e.entryKind !== 'hand' && e.approvalStatus !== 'REJECTED').filter((e) => range.all || inRange(e.expenseDate, range));
+  const scopedExpenses = expenses.filter((e) => e.entryKind !== 'hand' && e.approvalStatus !== 'REJECTED' && !require('../utils/cardPayment').isCardPayment(e)).filter((e) => range.all || inRange(e.expenseDate, range));
   const live = scoped.filter((i) => deriveInvoiceStatus(i) !== 'Cancelled');
 
   const sum = (list, f) => ROUND(list.reduce((s, x) => s + f(x), 0));
@@ -1864,7 +1864,7 @@ router.get('/accounts/monthly-pl', ...MONEY_GUARDS, async (req, res, next) => {
   try {
     const reg = await require('./invoices').buildRegister(req.user, { period: 'all' }); // eslint-disable-line global-require
     const bills = await prisma.officeExpense.findMany({
-      select: { expenseDate: true, monthlyAmount: true, gstAmount: true, entryKind: true, approvalStatus: true },
+      select: { expenseDate: true, monthlyAmount: true, gstAmount: true, entryKind: true, approvalStatus: true, category: true },
     });
     const months = new Map();
     const slot = (k) => { if (!months.has(k)) months.set(k, { month: k, invoices: 0, total: 0, gst: 0, income: 0, bills: 0, expensesWithGst: 0, expenses: 0 }); return months.get(k); };
@@ -1874,7 +1874,7 @@ router.get('/accounts/monthly-pl', ...MONEY_GUARDS, async (req, res, next) => {
       const m = slot(k);
       m.invoices += 1; m.total += Number(r.invoiceValue || 0); m.gst += Number(r.gst || 0); m.income += Number(r.invoiceValue || 0) - Number(r.gst || 0);
     });
-    bills.filter((b) => b.entryKind !== 'hand' && b.approvalStatus !== 'REJECTED').forEach((b) => {
+    bills.filter((b) => b.entryKind !== 'hand' && b.approvalStatus !== 'REJECTED' && !require('../utils/cardPayment').isCardPayment(b)).forEach((b) => {
       const k = String(b.expenseDate || '').slice(0, 7);
       if (!/^\d{4}-\d{2}$/.test(k)) return;
       const m = slot(k);
