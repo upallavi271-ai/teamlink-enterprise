@@ -116,7 +116,7 @@ async function read(user, q) {
   const meaningful = statuses.length || types.size || dept || period || ev.size;
   if (!meaningful) return out;
   let rest = words.filter((w) => !drop.has(w) && !STOP.has(w));
-  // A PERSON'S OR A CLIENT'S NAME among the rest (only next to such words). People first, two words before one ("sai kumar" = N Saikumar),
+  // A PERSON'S OR A CLIENT'S NAME among the rest (only next to such words). People first, two words before one (a first name written as two words matches the one-word login),
   // compared on letters only; a client only for a word of 4+ letters (or two words) that is not part of a person's name - "sai" alone
   // named half the colleges ("Sri Sai ...") and emptied the answer (2026-11-30).
   const letters = (v) => String(v || '').toLowerCase().replace(/[^a-z]/g, '');
