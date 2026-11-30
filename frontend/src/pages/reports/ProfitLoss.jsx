@@ -114,6 +114,7 @@ function Expenses({ d }) {
             <tr><td><Open name={c.name} open={open === c.name} onClick={() => setOpen(open === c.name ? '' : c.name)} /></td><td className="pl-neg">{rs(-c.amount)}</td><td className="pl-share-cell"><Share pct={c.share} kind="cost" /> {c.share}%</td></tr>
             {open === c.name && (
               <Behind span={3}>
+                {!(c.items || []).length && <p className="small-muted" style={{ margin: 0 }}>No line-by-line detail is saved for this figure.</p>}
                 <table className="pl-table">
                   <thead><tr><th>Date</th><th>Expense</th><th>Paid to</th><th>Details</th><th>Amount</th></tr></thead>
                   {/* eslint-disable-next-line react/no-array-index-key */}
