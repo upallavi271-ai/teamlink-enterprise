@@ -150,8 +150,8 @@ export function OfficeCards({
   const n = (c, w) => `${c} ${w}${c === 1 ? '' : 's'}`;
   const show = (patch) => { setF({ ...f, ...patch }); if (onJump) onJump(); };
   const o = recon.outward; const p = recon.position;
-  // Founder 2026-11-25: GST is paid to Government on money clients paid by bank transfer; cash receipts carry no GST payment.
-  const payNow = p.payableBank != null ? p.payableBank : p.payable;
+  // Founder 2026-11-30: GST to pay is on the INVOICES RAISED (due even before the client pays), less the vendor GST we can claim.
+  const payNow = p.payable;
   const credit = payNow < 0;
   const items = [
     { k: 'count', l: 'Entries', v: kpi.count.toLocaleString('en-IN'), s: kpi.count ? `${kpi.withGstCount} with GST` : 'No bills in this view' },
@@ -173,14 +173,14 @@ export function OfficeCards({
     {
       // Founder 2026-11-30: one figure - what we have to pay Government (clients' GST less vendors' GST), never below zero.
       k: 'payable', l: 'GST to pay to government', v: money(Math.max(0, payNow)), tone: credit ? 'green' : 'red',
-      s: `From clients (bank) ${money(o.bankGst || 0)} − paid to vendors (claimable) ${money(recon.inward.claimable)}${credit ? ` · nothing to pay, ${money(-payNow)} credit left over` : ''}`,
-      t: 'Only money received by bank transfer (and other non-cash modes) carries GST to pay. Cash receipts are left out - see the Cash card.',
+      s: `GST on invoices ${money(o.charged)} − paid to vendors (claimable) ${money(recon.inward.claimable)}${credit ? ` · nothing to pay, ${money(-payNow)} credit left over` : ''} · GST received by bank so far ${money(o.bankGst || 0)}`,
+      t: 'GST on every invoice raised in this period, whether or not the client has paid yet, less the vendor GST we can claim. Check the final figure on the GST portal.',
       x: recon.ourGstin ? `Our GSTIN ${recon.ourGstin}${recon.ourState ? ` · ${recon.ourState}` : ''}` : 'Our GSTIN: not set — add it in Business details',
       xBad: !recon.ourGstin,
     },
     {
       k: 'cash', l: 'Received in cash', v: money(o.cashReceived || 0), tone: 'gold',
-      s: `GST inside it ${money(o.cashGst || 0)} · not counted in GST payable`,
+      s: `GST inside it ${money(o.cashGst || 0)}`,
       x: `By bank transfer / other: ${money(o.bankReceived || 0)}${o.unitemised > 0.5 ? ` (${money(o.unitemised)} has no receipt detail, counted as bank)` : ''}`,
       t: 'Money clients paid in cash on these invoices, and the GST inside it. Receipts with payment mode Cash, or linked to a cash deposit line of the statement, are read as cash; every other receipt is read as bank.',
     },

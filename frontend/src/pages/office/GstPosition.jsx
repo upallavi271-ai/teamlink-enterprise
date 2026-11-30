@@ -121,11 +121,10 @@ export default function GstPosition({
   const more = Math.max(0, d.riskVendors.length - top.length);
   const shown = d.riskBills.slice(0, 12);
   const rest = d.riskBills.length - shown.length;
-  // Payable counts only GST on money received by bank transfer / other non-cash modes (founder 2026-11-28), the same
-  // figure as the "GST payable to government" card at the top. Cash receipts and money not yet received are left out.
-  const payNow = p.payableBank != null ? p.payableBank : p.payable;
-  const bankGst = o.bankGst != null ? o.bankGst : o.charged;
-  const filledNow = bankGst - i.gstPaid;
+  // Payable is on the invoices raised, paid or not (founder 2026-11-30), the same figure as the "GST to pay to
+  // government" card at the top.
+  const payNow = p.payable;
+  const filledNow = o.charged - i.gstPaid;
   const credit = payNow < 0;
 
   return (
@@ -163,7 +162,7 @@ export default function GstPosition({
         <div className="gp-cards">
           <Card label="Total under this GSTIN" value={money(p.total)} sub={`billed ${money(p.billed)} + bought ${money(p.bought)}`} />
           <Card label="To pay to Government" value={money(Math.max(0, payNow))}
-            sub={`From clients (bank) ${money(bankGst)} − paid to vendors (claimable) ${money(i.claimable)}${credit ? ` · nothing to pay, ${money(-payNow)} credit left over` : ''} · cash and unreceived not counted`} tone={credit ? 'green' : 'red'} />
+            sub={`GST on invoices ${money(o.charged)} − paid to vendors (claimable) ${money(i.claimable)}${credit ? ` · nothing to pay, ${money(-payNow)} credit left over` : ''}`} tone={credit ? 'green' : 'red'} />
           <Card label="If the GSTINs are filled in" value={money(Math.abs(filledNow))} sub={`${filledNow < 0 ? 'credit · ' : ''}${money(p.saving)} better than now`} tone="green" />
           <Card label="Our GSTIN" value={d.ourGstin || 'Not set'} sub={d.ourState || 'Add it in Company details'} mono />
         </div>
