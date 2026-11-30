@@ -47,7 +47,7 @@ function fromRow(r) {
     gstPct: String(r.gstRate ?? 0),
     billNumber: r.billNumber || '',
     notes: r.remarks || r.notes || '',
-    status: r.approvalStatus || 'PENDING',
+    status: r.approvalStatus || r.status || 'PENDING',
     reason: '',
     howOften: r.frequency === 'One-Time' || r.frequency === 'One-time' || r.recurring === false ? 'once' : (r.frequency && r.frequency !== 'Monthly' ? 'other' : 'monthly'),
     paidByPerson: r.paidByPerson || '',
@@ -65,7 +65,8 @@ export default function QuickExpenseModal({
 }) {
   const editing = !!row;
   const acc = access || {};
-  const status = editing ? (row.approvalStatus || 'PENDING') : 'PENDING';
+  // a table row carries the status as `status`, the opened record as `approvalStatus`: either way a Paid bill is a correction
+  const status = editing ? (row.approvalStatus || row.status || 'PENDING') : 'PENDING';
   // Editing is for a Pending expense; Super Admin / Admin may correct a
   // later one with a reason (the API's rule — routes/office.js).
   const overriding = editing && status !== 'PENDING';
