@@ -126,7 +126,7 @@ export default function TeamReports({ fixedReport = '', embedded = false }) {
     if (!data || !data.canDrill) return;
     setTrail({ report, view, group, filters });
     setReport('daily'); setGroup('day');
-    if (view === 'team') setFilters((f) => ({ ...f, team: row.key, person: '' }));
+    if (view === 'department') { const d = String(row.key || '').replace(/^dept:/, ''); setFilters((f) => ({ ...f, department: ['none', 'BDE'].includes(d) ? '' : d, team: '', person: '' })); } else if (view === 'team') setFilters((f) => ({ ...f, team: row.key, person: '' }));
     else { setView('individual'); setFilters((f) => ({ ...f, person: row.key })); }
   }
   function back() {

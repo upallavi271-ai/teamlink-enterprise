@@ -137,7 +137,7 @@ async function accessOf(user) {
 function parseQuery(q = {}, today = DR.todayIst()) {
   const s = (v) => (typeof v === 'string' ? v.trim() : '');
   const report = REPORT_BY_ID[s(q.report)] ? s(q.report) : 'summary';
-  const view = s(q.view) === 'individual' ? 'individual' : 'team';
+  const view = ['individual', 'department'].includes(s(q.view)) ? s(q.view) : 'team'; // + Department view (founder 2026-11-30)
   const askedRange = dateRange.canonKey(s(q.range));
   const rangeKey = PERIODS.some(([k]) => k === askedRange) ? askedRange : ((!askedRange && (s(q.from) || s(q.to))) ? 'custom' : 'this_month');
   let P;
@@ -203,12 +203,24 @@ function bucketIndex(buckets) {
 let TD_CACHE = null;
 async function teamDirectory() {
   if (TD_CACHE && Date.now() - TD_CACHE.at < 45000) return TD_CACHE.value;
-  const [dir, positions, assigns, former] = await Promise.all([
+  const [dir, positions, assigns, former, eduAssigns] = await Promise.all([
     W.loadDirectory(),
     prisma.position.findMany({ select: { id: true, kind: true, reportsToId: true } }),
     prisma.positionAssignment.findMany({ where: { toDate: null }, select: { positionId: true, employee: { select: { userId: true } } } }),
     require('./formerPeople').formerKeys().catch(() => new Set()), // eslint-disable-line global-require
+    // EDUCATION TEAM A / TEAM B BY THE SEAT (founder 2026-11-30: "teamb - 8, team a 6"): the seat a person sits in now, else the
+    // last one they sat in (a person who has left keeps their team), says which Education team their work is.
+    prisma.positionAssignment.findMany({ where: { position: { code: { startsWith: 'EDU' } } }, orderBy: { fromDate: 'asc' }, select: { fromDate: true, toDate: true, position: { select: { code: true, team: true } }, employee: { select: { userId: true } } } }),
   ]);
+  const eduTeamOfUser = new Map();
+  eduAssigns.forEach((a) => {
+    const uid = a.employee && a.employee.userId;
+    if (!uid || (a.toDate && a.toDate < a.fromDate)) return;
+    const code = a.position.code;
+    const m = /^EDU-(\d+)$/.exec(code);
+    const team = m ? (Number(m[1]) <= 5 ? 'Team A' : (Number(m[1]) <= 10 ? 'Team B' : null)) : (/team\s*a/i.test(a.position.team || '') ? 'Team A' : (/team\s*b/i.test(a.position.team || '') ? 'Team B' : null));
+    if (team) eduTeamOfUser.set(uid, team);
+  });
   const empTl = new Map((await prisma.employee.findMany({ select: { userId: true, tl: true } })).filter((e) => e.userId).map((e) => [e.userId, e.tl]));
   const posById = new Map(positions.map((p) => [p.id, p]));
   const holderOfPos = new Map();
@@ -229,7 +241,7 @@ async function teamDirectory() {
     if (tl && tl !== u.id) tlOfUser.set(u.id, tl);
   });
   const value = {
-    dir, userById: dir.person.userById, tlOfUser, former,
+    dir, userById: dir.person.userById, tlOfUser, former, eduTeamOfUser,
   };
   TD_CACHE = { at: Date.now(), value };
   return value;
@@ -249,6 +261,7 @@ function makeInfo(td, world) {
     if (tk === TEAM_BDE) return 'BDE desk (client managers)';
     if (tk === TEAM_HR) return 'Internal hiring (HR)';
     if (tk === TEAM_NONE) return 'No team found';
+    if (tk.startsWith('edu:')) return `Education ${tk.slice(4)}`;
     if (tk.startsWith('n:')) { const p = world && world.people.get(tk); const nm = (p && p.label) || tk.slice(2); return `${nm}'s team`; }
     const u = td.userById.get(tk.slice(2));
     return u ? `${u.name}'s team` : 'A team';
@@ -266,16 +279,21 @@ function makeInfo(td, world) {
       role = u.atsRole;
       if (role === 'BDE') teamKey = TEAM_BDE;
       else if (role === 'HR') teamKey = TEAM_HR;
+      else if (td.eduTeamOfUser && td.eduTeamOfUser.get(uid)) teamKey = `edu:${td.eduTeamOfUser.get(uid)}`;
       else if (role === 'TL' || role === 'STL') teamKey = pk;
       else if (td.tlOfUser.get(uid)) teamKey = `u:${td.tlOfUser.get(uid)}`;
     } else if (world && world.people.get(pk)) label = world.people.get(pk).label;
     if (!teamKey) teamKey = tlKey || (world && world.personTl.get(pk)) || null;
     if (teamKey && teamKey.startsWith('u:') && !td.userById.get(teamKey.slice(2))) teamKey = null;
+    // a team named after an Education team lead (one who has left too) is that lead's Education team
+    if (teamKey && teamKey.startsWith('u:') && td.eduTeamOfUser && td.eduTeamOfUser.get(teamKey.slice(2))) teamKey = `edu:${td.eduTeamOfUser.get(teamKey.slice(2))}`;
     if (!teamKey) teamKey = TEAM_NONE;
     const dept = (world && world.personDept.get(pk)) || (u && (u.atsDepartment || ((td.dir.empByUser.get(uid) || {}).department))) || deptHint || '';
     const former = td.former.has(pk);
+    const deptWord = /^non it medical$/i.test(dept) ? 'Manufacturing' : dept;
     const out = {
       key: pk, label, role, roleWord: role ? (ROLE_WORD[role] || role) : (pk === '—' ? '' : 'Recruiter (left)'), teamKey, teamLabel: teamLabelOf(teamKey), dept, former,
+      deptKey: role === 'BDE' ? 'dept:BDE' : (deptWord ? `dept:${deptWord}` : 'dept:none'), deptLabel: role === 'BDE' ? 'BDE desk' : (deptWord || 'No department'),
     };
     memo.set(mk, out);
     return out;
@@ -436,7 +454,7 @@ async function activityTable(run, rep, { view, group, f, P }) {
   const facets = facetsOf(A.facts, f);
   const facts = A.facts.filter((x) => passes(x.info, f));
   const mkLabel = (i) => (i.former ? `${i.label} - Former` : i.label);
-  const unitOf = (i) => (view === 'team' ? { key: i.teamKey, label: i.teamLabel, last: i.teamKey === TEAM_NONE } : { key: i.key, label: mkLabel(i) });
+  const unitOf = (i) => (view !== 'individual' ? (view === 'department' ? { key: i.deptKey, label: i.deptLabel, last: i.deptKey === 'dept:none' } : { key: i.teamKey, label: i.teamLabel, last: i.teamKey === TEAM_NONE }) : { key: i.key, label: mkLabel(i) });
   const metricKeys = METRICS.map(([k]) => k);
 
   // The day-by-day report: rows are the days (weeks, months) of the period, columns the numbers.
@@ -474,10 +492,10 @@ async function activityTable(run, rep, { view, group, f, P }) {
     if (metric && idx && x.metric === metric) { const i = idx.get(x.day); if (i !== undefined) r.by.set(i, (r.by.get(i) || 0) + 1); }
   });
   const list = [...rowsMap.values()];
-  const lead = view === 'team'
-    ? [{ key: 'name', label: 'Team', type: 'text' }, numCol('people', 'People')]
+  const lead = view !== 'individual'
+    ? [{ key: 'name', label: view === 'department' ? 'Department' : 'Team', type: 'text' }, numCol('people', 'People')]
     : [{ key: 'name', label: 'Person', type: 'text' }, { key: 'team', label: 'Team', type: 'text' }, { key: 'role', label: 'Role', type: 'text' }];
-  const leadCells = (r) => (view === 'team' ? [r.label, r.people.size] : [r.label, r.team, r.role]);
+  const leadCells = (r) => (view !== 'individual' ? [r.label, r.people.size] : [r.label, r.team, r.role]);
   const nLead = lead.length;
 
   if (rep.id === 'summary') {
@@ -485,7 +503,7 @@ async function activityTable(run, rep, { view, group, f, P }) {
       key: r.key, label: r.label, last: r.last, c: [...leadCells(r), ...metricKeys.map((k) => r.counts[k])],
     })), (r) => r.c.slice(nLead).reduce((s, v) => s + v, 0));
     const total = ['Total', ...Array(nLead - 1).fill(null), ...sumCols(rows, metricKeys.length, nLead)];
-    if (view === 'team') total[1] = rows.reduce((s, r) => s + r.c[1], 0);
+    if (view !== 'individual') total[1] = rows.reduce((s, r) => s + r.c[1], 0);
     return {
       columns: [...lead, ...METRICS.map(([k, l]) => numCol(k, l))], rows, total, facets, groupLabel: '', effectiveGroup: 'total', rowsAre: 'units',
       notes: ['Pending work is known for today only, so it is not here. New profiles counts profiles created in the app, not imported sheets.'],
@@ -497,7 +515,7 @@ async function activityTable(run, rep, { view, group, f, P }) {
     key: r.key, label: r.label, last: r.last, c: [...leadCells(r), ...buckets.map((b, i) => r.by.get(i) || 0), r.counts[metric]],
   })), (r) => r.c[r.c.length - 1]);
   const total = ['Total', ...Array(nLead - 1).fill(null), ...sumCols(rows, buckets.length + 1, nLead)];
-  if (view === 'team') total[1] = rows.reduce((s, r) => s + r.c[1], 0);
+  if (view !== 'individual') total[1] = rows.reduce((s, r) => s + r.c[1], 0);
   return {
     columns: cols, rows, total, facets, groupLabel: group === 'total' ? '' : GROUPS.find(([k]) => k === group)[1], effectiveGroup: group, rowsAre: 'units', notes: [],
   };
@@ -537,7 +555,7 @@ async function appsTable(run, rep, { view, f, P }) {
   const isSource = rep.id === 'source';
   const CHANNELS = ['Naukri', 'Indeed', 'Shine', 'LinkedIn', 'Referral', 'Recruiter', 'BDE', 'Job Portal', 'Other'];
   const groups = A.PIPE;
-  const unitOf = (i) => (view === 'team' ? { key: i.teamKey, label: i.teamLabel, last: i.teamKey === TEAM_NONE } : { key: i.key, label: i.former ? `${i.label} - Former` : i.label });
+  const unitOf = (i) => (view !== 'individual' ? (view === 'department' ? { key: i.deptKey, label: i.deptLabel, last: i.deptKey === 'dept:none' } : { key: i.teamKey, label: i.teamLabel, last: i.teamKey === TEAM_NONE }) : { key: i.key, label: i.former ? `${i.label} - Former` : i.label });
   const rows = new Map();
   facts.forEach((fa) => {
     const u = unitOf(fa.info);
@@ -549,10 +567,10 @@ async function appsTable(run, rep, { view, f, P }) {
     const col = isSource ? A.channelOf(fa.x.source) : fa.x.pipe.id;
     r.by[col] = (r.by[col] || 0) + 1;
   });
-  const lead = view === 'team'
-    ? [{ key: 'name', label: 'Team', type: 'text' }, numCol('people', 'People')]
+  const lead = view !== 'individual'
+    ? [{ key: 'name', label: view === 'department' ? 'Department' : 'Team', type: 'text' }, numCol('people', 'People')]
     : [{ key: 'name', label: 'Person', type: 'text' }, { key: 'team', label: 'Team', type: 'text' }, { key: 'role', label: 'Role', type: 'text' }];
-  const leadCells = (r) => (view === 'team' ? [r.label, r.people.size] : [r.label, r.team, r.role]);
+  const leadCells = (r) => (view !== 'individual' ? [r.label, r.people.size] : [r.label, r.team, r.role]);
   const nLead = lead.length;
   const dims = isSource ? CHANNELS.map((c) => ({ id: c, label: c })) : groups.map((g) => ({ id: g.id, label: g.label }));
   const columns = [...lead, numCol('applications', 'Candidates'), ...(isSource ? [] : [numCol('inPipeline', 'In process')]), ...dims.map((d) => numCol(`d_${d.id}`, d.label)), ...(isSource ? [numCol('joinedAll', 'Joined')] : []), { key: 'conv', label: 'Joined %', type: 'pct' }];
@@ -563,7 +581,7 @@ async function appsTable(run, rep, { view, f, P }) {
   const sums = sumCols(out, columns.length - nLead - 1, nLead);
   const joinedTotal = out.reduce((s, r) => s + (isSource ? r.c[r.c.length - 2] : r.c[nLead + 2 + dims.findIndex((d) => d.id === 'joined')]), 0);
   const total = ['Total', ...Array(nLead - 1).fill(null), ...sums, pct(joinedTotal, sums[0])];
-  if (view === 'team') total[1] = out.reduce((s, r) => s + r.c[1], 0);
+  if (view !== 'individual') total[1] = out.reduce((s, r) => s + r.c[1], 0);
   return {
     columns, rows: out, total, facets, groupLabel: '', effectiveGroup: 'total', rowsAre: 'units',
     notes: [isSource
@@ -599,7 +617,7 @@ async function cashTable(run, rep, { view, group, f, P }) {
   const unitOf = (i) => {
     if (a.cash === 'clients') return { key: i.clientId, label: (i.client && i.client.name) || '—' };
     const inf = infoOfInv(i);
-    if (view === 'team') return { key: inf.teamKey, label: inf.teamLabel, last: inf.teamKey === TEAM_NONE };
+    if (view !== 'individual') return view === 'department' ? { key: inf.deptKey, label: inf.deptLabel, last: inf.deptKey === 'dept:none' } : { key: inf.teamKey, label: inf.teamLabel, last: inf.teamKey === TEAM_NONE };
     return { key: i.rec.key, label: i.rec.key === '—' ? 'No recruiter on the placement' : (inf.former ? `${inf.label} - Former` : inf.label), last: i.rec.key === '—' };
   };
   const rows = new Map();
@@ -620,11 +638,11 @@ async function cashTable(run, rep, { view, group, f, P }) {
   paysAll.forEach((p) => { const i = b.invById.get(p.invoiceId); if (i && ok(i)) { const r = row(i); r.collected += Number(p.amount || 0); r.people.add(i.rec.key); } });
   owing.filter(ok).forEach((i) => { const r = row(i); r.pending += b.outstandingOf(i); r.people.add(i.rec.key); });
 
-  const unit = a.cash === 'clients' ? 'Client' : view === 'team' ? 'Team' : 'Person';
+  const unit = a.cash === 'clients' ? 'Client' : view === 'department' ? 'Department' : view === 'team' ? 'Team' : 'Person';
   const lead = a.cash === 'clients' ? [{ key: 'name', label: 'Client', type: 'text' }]
-    : view === 'team' ? [{ key: 'name', label: 'Team', type: 'text' }, numCol('people', 'People billed')]
+    : view !== 'individual' ? [{ key: 'name', label: view === 'department' ? 'Department' : 'Team', type: 'text' }, numCol('people', 'People billed')]
       : [{ key: 'name', label: 'Person', type: 'text' }, { key: 'team', label: 'Team', type: 'text' }];
-  const leadCells = (r) => (a.cash === 'clients' ? [r.label] : view === 'team' ? [r.label, r.people.size] : [r.label, r.team]);
+  const leadCells = (r) => (a.cash === 'clients' ? [r.label] : view !== 'individual' ? [r.label, r.people.size] : [r.label, r.team]);
   const nLead = lead.length;
   const money = (key, label, extra = {}) => ({ key, label, type: 'money', ...extra });
   const columns = [...lead, numCol('invoices', 'Placements billed'), ...buckets.map((bk) => money(`b${bk.key}`, `Billed ${bk.label}`, { short: bk.short })), money('billed', 'Billed (before GST) Rs'), money('collected', 'Collected Rs'), money('pending', 'Still to come Rs')];
@@ -640,7 +658,7 @@ async function cashTable(run, rep, { view, group, f, P }) {
   const tPend = rupees(exact.reduce((s, r) => s + r.pending, 0));
   sums[sums.length - 3] = tBilled; sums[sums.length - 2] = tColl; sums[sums.length - 1] = tPend;
   const total = ['Total', ...Array(nLead - 1).fill(null), ...sums];
-  if (a.cash !== 'clients' && view === 'team') total[1] = new Set(exact.flatMap((r) => [...r.people])).size;
+  if (a.cash !== 'clients' && view !== 'individual') total[1] = new Set(exact.flatMap((r) => [...r.people])).size;
   const notes = [];
   if (!invs.length) notes.push('No money data yet. There are no invoices in your area for these filters.');
   else if (!out.length) notes.push('No invoices or payments in this period for these filters.');
@@ -703,13 +721,13 @@ async function buildTable(run, query) {
   else if (rep.family === 'money') base = await cashTable(run, rep, args);
   else base = await appsTable(run, rep, args);
   const clientWise = rep.clientWise || base.clientRows;
-  const viewWord = clientWise ? 'Client' : view === 'team' ? 'Team' : 'Individual';
+  const viewWord = clientWise ? 'Client' : view === 'department' ? 'Department' : view === 'team' ? 'Team' : 'Individual';
   const facets = base.facets;
   const reportLabel = rep.id === 'clients' ? 'Client-wise' : rep.label;
   return {
     report, reportLabel, family: rep.family, view, viewWord,
-    viewLabel: clientWise ? 'Client-wise (one line per client)' : view === 'team' ? 'Team-wise (one line per team lead\'s team)' : 'Individual (one line per person)',
-    title: clientWise ? `Client-wise report - ${rep.id === 'cash' ? 'Cash' : 'Requirements and joinings'}` : `${view === 'team' ? 'Team' : 'Individual'} report - ${reportLabel}`,
+    viewLabel: clientWise ? 'Client-wise (one line per client)' : view === 'department' ? 'Department-wise (one line per department)' : view === 'team' ? 'Team-wise (one line per team; Education by Team A / Team B)' : 'Individual (one line per person)',
+    title: clientWise ? `Client-wise report - ${rep.id === 'cash' ? 'Cash' : 'Requirements and joinings'}` : `${view === 'department' ? 'Department' : view === 'team' ? 'Team' : 'Individual'} report - ${reportLabel}`,
     sheetName: reportLabel,
     period: { key: P.key, label: P.label, from: P.from, to: P.to },
     group: base.effectiveGroup, groupLabel: base.groupLabel,
@@ -907,7 +925,7 @@ async function meta(user) {
     })),
     periods: PERIODS.map(([id, label]) => ({ id, label })),
     groups: GROUPS.map(([id, label]) => ({ id, label })),
-    views: access.selfOnly || access.bde ? [['individual', 'Me']] : [['team', 'Team'], ['individual', 'Person']],
+    views: access.selfOnly || access.bde ? [['individual', 'Me']] : [['department', 'Department'], ['team', 'Team'], ['individual', 'Person']],
     selfOnly: access.selfOnly, bde: access.bde, cash: access.cash, canExport: access.canExport,
     canExportAll: access.canExport && !access.bde && access.view !== 'accounts',
     canExportPeople: access.canExport && !access.bde && !access.selfOnly && access.view !== 'accounts',
