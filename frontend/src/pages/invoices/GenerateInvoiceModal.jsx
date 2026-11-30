@@ -55,7 +55,8 @@ export default function GenerateInvoiceModal({ rows = [], onClose, onDone, onVie
 
   const inPeriod = (r) => r.clientId === clientId && dayOf(r.joiningDate) >= from && dayOf(r.joiningDate) <= to;
   const ready = !!(clientId && from && to && from <= to);
-  const waiting = ready ? (joins || []).filter(inPeriod) : [];
+  // a candidate dropped in the ATS is not offered for invoicing at all (founder 2026-11-30)
+  const waiting = ready ? (joins || []).filter((r) => inPeriod(r) && !r.leftAfterJoining && r.joiningStatus !== 'Dropped') : [];
   const raised = ready ? rows.filter((r) => inPeriod(r) && r.status !== 'Cancelled') : [];
 
   const lineOf = (r) => {
@@ -231,7 +232,7 @@ export default function GenerateInvoiceModal({ rows = [], onClose, onDone, onVie
                     <h4 style={{ fontSize: 12, color: 'var(--ink-soft)', margin: 0 }}>ALREADY INVOICED IN THIS PERIOD</h4>
                     <span className="small-muted">total {money2(done.value)} · GST {money2(done.gst)} · TDS {money2(done.tds)}</span>
                     <span style={{ flex: 1 }} />
-                    {onView && <button type="button" className="btn btn-sm btn-gold" onClick={() => onView({ ids: raised.map((r) => r.id), invoiceNumber: raised[0].invoiceNumber, client: raised[0].client, mode: copy })}>View &amp; send all {raised.length}</button>}
+                    {onView && <button type="button" className="btn btn-sm btn-gold" onClick={() => onView({ ids: raised.map((r) => r.id), invoiceNumber: raised[0].invoiceNumber, client: raised[0].client, mode: copy, combined: true })}>One sheet for all {raised.length}: view &amp; send</button>}
                   </div>
                   <div className="tbl-wrap">
                     <table>

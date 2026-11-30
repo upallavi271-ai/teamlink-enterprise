@@ -1480,7 +1480,8 @@ function combineDocuments(docs, number) {
 }
 
 // The invoices of one client invoice, checked: all there, all in the caller's scope, one client, one base number.
-async function loadClientInvoice(user, rawIds, include) {
+// anyNumber: one sheet of one client's candidates across several invoice numbers (to send, never to record money against)
+async function loadClientInvoice(user, rawIds, include, anyNumber = false) {
   const ids = [...new Set(String(Array.isArray(rawIds) ? rawIds.join(',') : rawIds || '').split(',').map((x) => x.trim()).filter(Boolean))];
   if (!ids.length || ids.length > 100) return { status: 400, error: 'Pick the candidate invoices of one client invoice.' };
   const invoices = await prisma.invoice.findMany({ where: { id: { in: ids } }, ...(include ? { include } : {}) });
@@ -1488,7 +1489,8 @@ async function loadClientInvoice(user, rawIds, include) {
   const scope = invoiceWhere(user);
   if (invoices.some((i) => !matches(i, scope))) return { status: 403, error: (OUT_OF_SCOPE && OUT_OF_SCOPE.error) || 'Not in your area' };
   if (new Set(invoices.map((i) => i.clientId)).size > 1) return { status: 400, error: 'These invoices belong to different clients.' };
-  if (new Set(invoices.map((i) => CI.baseNumber(i.invoiceNumber || `#${i.id}`))).size > 1) return { status: 400, error: 'These invoices are not one client invoice (different invoice numbers).' };
+  const numbers = [...new Set(invoices.map((i) => CI.baseNumber(i.invoiceNumber || `#${i.id}`)))];
+  if (numbers.length > 1 && !anyNumber) return { status: 400, error: 'These invoices are not one client invoice (different invoice numbers).' };
   invoices.sort((a, b) => CI.suffixOf(a.invoiceNumber) - CI.suffixOf(b.invoiceNumber));
   // The number shown: the base number, unless the same client + base was split by date (utils/clientInvoice.js).
   const sibs = invoices[0].invoiceNumber
@@ -1500,7 +1502,8 @@ async function loadClientInvoice(user, rawIds, include) {
 }
 
 router.get('/group/document', async (req, res) => {
-  const got = await loadClientInvoice(req.user, req.query.ids, DOC_INCLUDE);
+  const sheet = req.query.combined === '1';
+  const got = await loadClientInvoice(req.user, req.query.ids, DOC_INCLUDE, sheet);
   if (got.error) return res.status(got.status).json({ error: got.error });
   const co = (await prisma.company.findFirst()) || {};
   const docs = [];
@@ -1508,7 +1511,9 @@ router.get('/group/document', async (req, res) => {
   // Earliest joining first; no date last; then the candidate number.
   docs.sort((a, b) => String(a.lines[0].joiningDate || '9999').slice(0, 10).localeCompare(String(b.lines[0].joiningDate || '9999').slice(0, 10))
     || CI.suffixOf(a.lines[0].ref) - CI.suffixOf(b.lines[0].ref));
-  res.json(combineDocuments(docs, got.number));
+  // a sheet of several numbers is headed by all of them
+  const heading = sheet ? [...new Set(got.invoices.map((i) => CI.baseNumber(i.invoiceNumber || i.id.slice(-6))))].join(', ') : got.number;
+  res.json(combineDocuments(docs, heading));
 });
 
 // RECORD A PAYMENT ON A CLIENT INVOICE: one payment, split across its candidate

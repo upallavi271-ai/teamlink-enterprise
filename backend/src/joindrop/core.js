@@ -430,6 +430,8 @@ async function reportDrop(recordId, body, actor, { from, ctx = {} } = {}) {
   });
   await audit(actor, 'Drop reported', record, `${f.droppedOn}: ${f.dropReason}`, f.dropReasonDetail);
   await legacyLeft({ app, rec: record, droppedOn: f.droppedOn, reason: f.dropReason + (f.dropReasonDetail ? ` - ${f.dropReasonDetail}` : ''), actor, within: flags.dropWithinGuarantee, from });
+  // Accounts: the placement's unpaid invoice is cancelled at once (utils/dropCancel.js); one with money stays for a person.
+  await require('../utils/dropCancel').onDrop({ applicationId: rec.applicationId, userId: actor && actor.id ? actor.id : null, why: f.dropReason }); // eslint-disable-line global-require
   const told = await N.tell({ moment: 'drop', record, ev, ctx });
   if (incentive) {
     // HR: a drop after the recruiter's incentive was decided for that month. A flag and a bell - the decision itself is never changed.

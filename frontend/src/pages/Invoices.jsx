@@ -676,7 +676,7 @@ export default function Invoices() {
       if (!w) { setViewFor(g); return; }
       w.document.title = `Invoice ${g.invoiceNumber}`;
       w.document.body.textContent = 'Opening the invoice…';
-      api.get('/invoices/group/document', { params: { ids: g.ids.join(',') } })
+      api.get('/invoices/group/document', { params: { ids: g.ids.join(','), ...(g.combined ? { combined: 1 } : {}) } })
         .then((r) => {
           const draw = (mode) => {
             const { style, inner } = invoiceDocumentHtml(r.data, mode, { logo: INVOICE_LOGO });

@@ -1234,6 +1234,8 @@ router.post('/joining/:id/not-joined', requirePerm('ats', 'interviews', 'Joining
   if (!reason) return res.status(400).json({ error: 'Say why they did not join.' });
   await prisma.application.update({ where: { id: app.id }, data: { joiningStatus: 'Dropped' } });
   await guaranteeEvent(req.user, app, 'Did not join', reason);
+  // Accounts: an unpaid invoice raised for this placement is cancelled at once (utils/dropCancel.js).
+  await require('../utils/dropCancel').onDrop({ applicationId: app.id, userId: req.user.id, why: reason }); // eslint-disable-line global-require
   // B7: a partner-sourced "did not join" cancels any payout draft and tells the partner.
   try { const PT = require('../utils/partners'); await PT.onLeft({ applicationId: app.id, inside: true, reason, user: req.user }); await PT.syncSubmission(app.id, { userId: req.user.id, note: reason }); } catch { /* optional */ } // eslint-disable-line global-require
   await logAudit({ userId: req.user.id, action: 'Did not join', entity: 'Application', entityId: app.id, fromValue: app.joiningStatus || 'Not Scheduled', toValue: 'Dropped', reason });

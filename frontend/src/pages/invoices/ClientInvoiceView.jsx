@@ -32,7 +32,7 @@ export default function ClientInvoiceView({ g, docHtml, onClose, onChanged }) {
   useEffect(() => {
     let live = true;
     setDoc(null); setError('');
-    api.get('/invoices/group/document', { params: { ids: g.ids.join(',') } })
+    api.get('/invoices/group/document', { params: { ids: g.ids.join(','), ...(g.combined ? { combined: 1 } : {}) } })
       .then((r) => { if (live) setDoc(r.data); })
       .catch((e) => { if (live) setError(e.response?.data?.error || 'The invoice could not be opened.'); });
     return () => { live = false; };
