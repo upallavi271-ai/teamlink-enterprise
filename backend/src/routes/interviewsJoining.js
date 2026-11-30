@@ -1194,6 +1194,28 @@ router.post('/joining/:id/joined', requirePerm('ats', 'interviews', 'Joining', '
 });
 
 // Joining checklist — the confirmation call (a Pipeline History row).
+// CHANGE THE JOINING DATE OF SOMEONE WHO JOINED (founder 2026-11-30: "joining date thappu - 21 nov, adhi yela edit cheyyali"): the
+// Joined button saves the day it was pressed when no date was typed. The date (and the joined day) are corrected here, with the old
+// one in the audit. The invoice is Accounts' and is not touched; the answer says so when there is one.
+router.post('/joining/:id/joined-date', requirePerm('ats', 'interviews', 'Joining', 'edit'), async (req, res) => {
+  const app = await loadScoped(req, res);
+  if (!app) return;
+  if (!['JOINED', 'HIRED'].includes(app.stage)) return res.status(409).json({ error: 'Only the date of someone who has joined is changed here. For a planned joining, use Save date.' });
+  const d = String((req.body && req.body.joiningDate) || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return res.status(400).json({ error: 'Pick the joining date.' });
+  const at = new Date(`${d}T09:30:00+05:30`);
+  if (Number.isNaN(at.getTime())) return res.status(400).json({ error: 'That date is not valid.' });
+  const yearNo = dateYearProblem(at, 'joining date');
+  if (yearNo) return res.status(400).json({ error: yearNo });
+  if (at.getTime() > Date.now() + 86400000) return res.status(400).json({ error: 'A joining that already happened cannot be in the future.' });
+  const was = app.joiningDate || (app.joinedAt ? new Date(new Date(app.joinedAt).getTime() + 330 * 60000).toISOString().slice(0, 10) : null);
+  if (was === d) return res.json({ message: 'That is already the joining date.' });
+  await prisma.application.update({ where: { id: app.id }, data: { joiningDate: d, joinedAt: at } });
+  await logAudit({ userId: req.user.id, action: 'Joining date corrected', entity: 'Application', entityId: app.id, fromValue: was || '—', toValue: d });
+  const inv = await prisma.invoice.findFirst({ where: { candidateId: app.candidateId, status: { not: 'Cancelled' } }, select: { invoiceNumber: true } }).catch(() => null);
+  return res.json({ message: `Saved. ${app.candidate ? app.candidate.name : 'The candidate'} joined on ${d.split('-').reverse().join('/')}.${inv ? ` Invoice ${inv.invoiceNumber} keeps its own date: Accounts can change it.` : ''}` });
+});
+
 router.post('/joining/:id/call', requirePerm('ats', 'interviews', 'Joining', 'edit'), async (req, res) => {
   const app = await loadScoped(req, res);
   if (!app) return;

@@ -415,6 +415,9 @@ function joinCredit(req, fus, evs, person, joinAt, handovers = null) {
 // null = not known (a recruiter with no seat and no TL on file, or no login): the caller keeps the TL it had.
 function teamLeadOf(person, recruiter, at) {
   if (!recruiter || !recruiter.userId) return null;
+  // a team lead's own profile (founder 2026-11-30: a joining on the Team B TL's own profile read under the manager): the TL is themself
+  const selfTeam = EDU_SEAT_TEAMS.find((x) => nameKey(x.tl) === nameKey(recruiter.label));
+  if (selfTeam) return { ...recruiter, team: selfTeam.team };
   const edu = person.eduSeatAt ? eduTeamOfSeat(person.eduSeatAt(recruiter.userId, at)) : null;
   if (edu) { const p = person(null, edu.tl); if (p) return { ...p, team: edu.team }; }
   const name = person.tlOf ? person.tlOf(recruiter.userId) : null;

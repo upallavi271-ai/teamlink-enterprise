@@ -182,7 +182,10 @@ export default function Joining() {
                     <div>{r.requirement.title}</div>
                     <div className="small-muted" style={{ fontSize: 12 }}>{internal ? 'TeamLink (internal)' : r.requirement.client?.name || ''}</div>
                   </td>
-                  <td className="small-muted" style={{ whiteSpace: 'nowrap' }}>{r.joiningDate ? fmtDate(r.joiningDate) : (v === 'joined' && r.joinedAt ? fmtDate(r.joinedAt) : 'Not recorded')}</td>
+                  <td className="small-muted" style={{ whiteSpace: 'nowrap' }}>
+                    {r.joiningDate ? fmtDate(r.joiningDate) : (v === 'joined' && r.joinedAt ? fmtDate(r.joinedAt) : 'Not recorded')}
+                    {v === 'joined' && canAct && <JoinDateEdit r={r} onSaved={(msg) => { setJoinedMsg(msg); load(); }} />}
+                  </td>
                   <td>
                     {v === 'joined' ? <Guarantee r={r} internal={internal} /> : (r.clientTrack && v === 'waiting' ? (
                       <div>
@@ -354,6 +357,31 @@ export default function Joining() {
           onChanged={load}
         />
       )}
+    </div>
+  );
+}
+
+// a wrong joining date on someone who joined (the Joined button saves the day it was pressed): "Change", pick the day, Save
+function JoinDateEdit({ r, onSaved }) {
+  const [open, setOpen] = useState(false);
+  const [d, setD] = useState(r.joiningDate || '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  if (!open) return <div><button type="button" className="link-btn" style={{ fontSize: 12 }} onClick={() => { setD(r.joiningDate || ''); setErr(''); setOpen(true); }}>Change date</button></div>;
+  const save = async () => {
+    setBusy(true); setErr('');
+    try {
+      const res = await api.post(`/ats/joining/${r.id}/joined-date`, { joiningDate: d });
+      setOpen(false); onSaved(res.data.message || 'Saved.');
+    } catch (e) { setErr(e.response?.data?.error || 'Could not save the date.'); }
+    setBusy(false);
+  };
+  return (
+    <div style={{ display: 'flex', gap: 4, alignItems: 'center', marginTop: 4, flexWrap: 'wrap' }}>
+      <input type="date" value={d} max={todayIso()} onChange={(e) => setD(e.target.value)} style={{ fontSize: 12 }} />
+      <button type="button" className="btn btn-sm btn-primary" disabled={busy || !d} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>
+      <button type="button" className="btn btn-sm" onClick={() => setOpen(false)}>Cancel</button>
+      {err && <div className="error-text" style={{ width: '100%', whiteSpace: 'normal' }}>{err}</div>}
     </div>
   );
 }
