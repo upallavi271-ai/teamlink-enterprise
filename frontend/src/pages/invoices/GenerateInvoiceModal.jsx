@@ -9,6 +9,7 @@ import api from '../../api';
 import Modal from '../../components/Modal.jsx';
 import Combo from '../../components/Combo.jsx';
 import { money2, fmtD } from './invFormat';
+import { sendInvoice } from './invoiceShare.js';
 
 const monthOf = (d) => String(d || '').slice(0, 7);
 const dayOf = (d) => String(d || '').slice(0, 10);
@@ -87,6 +88,18 @@ export default function GenerateInvoiceModal({ rows = [], onClose, onDone, onVie
   const allGst = (on) => setEdit((s) => ({ ...s, ...Object.fromEntries(waiting.map((r) => [r.applicationId, { ...(s[r.applicationId] || {}), gst: on }])) }));
   const sentCount = raised.filter((r) => r.sentDate || r.sentVia).length;
 
+  // "View invoice" and "Send to client": ONE sheet with every candidate invoiced for this client in the period.
+  const sheet = raised.slice(0, 100);
+  const viewAll = () => onView({ ids: sheet.map((r) => r.id), invoiceNumber: sheet[0].invoiceNumber, client: sheet[0].client, mode: copy, combined: true });
+  const [sendDoc, setSendDoc] = useState(null); // the sheet being sent
+  useEffect(() => { setSendDoc(null); }, [clientId, from, to]);
+  const openSend = async () => {
+    try {
+      const r = await api.get('/invoices/group/document', { params: { ids: sheet.map((x) => x.id).join(','), combined: 1 } });
+      setSendDoc(r.data);
+    } catch (e) { window.alert(e.response?.data?.error || 'The invoice could not be opened.'); }
+  };
+
   const generate = async () => {
     const bad = picked.find((r) => { const l = lineOf(r); return !(Number(l.ctc) > 0) || !(Number(l.amount) > 0); });
     if (bad) { window.alert(`${bad.name}: enter the annual CTC and the amount before GST.`); return; }
@@ -124,6 +137,19 @@ export default function GenerateInvoiceModal({ rows = [], onClose, onDone, onVie
       footer={(
         <>
           <button type="button" className="btn" onClick={onClose}>Close</button>
+          {sheet.length > 0 && !sendDoc && (
+            <>
+              {onView && <button type="button" className="btn btn-primary" onClick={viewAll} title="One invoice sheet with every candidate of this client in the period">👁 View invoice ({sheet.length})</button>}
+              <button type="button" className="btn btn-primary" onClick={openSend}>✉ Send to client</button>
+            </>
+          )}
+          {sendDoc && (
+            <>
+              <span className="small-muted">Send to {sendDoc.client?.name}{sendDoc.client?.email ? ` · ${sendDoc.client.email}` : ' · no email saved'} (attach the PDF saved from View):</span>
+              {['Email', 'WhatsApp', 'Share'].map((how) => <button key={how} type="button" className="btn btn-primary" onClick={() => sendInvoice(window, how, sendDoc, sheet.map((x) => x.id), () => { setSendDoc(null); onDone(); }, copy)}>{how}</button>)}
+              <button type="button" className="btn" onClick={() => setSendDoc(null)}>Back</button>
+            </>
+          )}
           <button type="button" className="btn btn-gold" disabled={busy || !picked.length} onClick={generate}>{busy ? 'Generating…' : `Generate ${picked.length || ''} invoice${picked.length === 1 ? '' : 's'}`}</button>
         </>
       )}
