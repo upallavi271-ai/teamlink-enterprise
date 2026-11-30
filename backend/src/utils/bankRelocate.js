@@ -3,7 +3,7 @@
 // date, direction, amount and running balance) is not moved twice: its records (receipts, bills, hand-loan link) are
 // carried to the target's copy and the extra copy is deleted. Where BOTH copies created their own office bill, the bill
 // with less on it is deleted (it is the same payment booked twice). Anything else that both copies carry blocks the whole
-// run. plan() changes nothing; apply() does everything in one transaction.
+// run. plan() changes nothing; apply() writes everything in one transaction.
 const prisma = require('../db');
 const SD = require('./bankStatementDedupe');
 
@@ -65,42 +65,44 @@ async function plan(db, { fromAccountId, toAccountId, files }) {
 
 const filingOf = (t) => Object.fromEntries(FILING.map((k) => [k, t[k]]));
 
+// The reading is done first, then every write goes in ONE short batch transaction (all or nothing). A long interactive
+// transaction stalled on the live database (30 Nov 2026: the gateway gave up), so no queries are awaited inside it.
 async function apply(args) {
   await SD.ensureSchema();
-  return prisma.$transaction(async (db) => {
-    const p = await plan(db, args);
-    if (p.error || p.blocked.length) return p;
-    for (const x of p.pairs) {
-      const { drop, keep } = x;
-      if (x.removeBill) {
-        await db.officeExpense.delete({ where: { id: x.removeBill.id } });
-        await db.officeExpense.update({ where: { id: x.keepBill.id }, data: { bankTxnId: keep.id } });
-        if (x.keepBill.id === drop.createdBillId) await db.bankTransaction.update({ where: { id: keep.id }, data: filingOf(drop) });
-      } else if (x.action.startsWith('carry')) {
-        const where = { bankTxnId: drop.id };
-        for (const m of ['invoicePayment', 'invoiceAdjustment', 'invoice', 'officeExpense', 'handLoanLink', 'partnerPayout']) {
-          await db[m].updateMany({ where, data: { bankTxnId: keep.id } });
-        }
-        await db.bankTransaction.update({ where: { id: keep.id }, data: filingOf(drop) });
+  const p = await plan(prisma, args);
+  if (p.error || p.blocked.length) return p;
+  const ops = [];
+  for (const x of p.pairs) {
+    const { drop, keep } = x;
+    if (x.removeBill) {
+      ops.push(prisma.officeExpense.delete({ where: { id: x.removeBill.id } }));
+      ops.push(prisma.officeExpense.update({ where: { id: x.keepBill.id }, data: { bankTxnId: keep.id } }));
+      if (x.keepBill.id === drop.createdBillId) ops.push(prisma.bankTransaction.update({ where: { id: keep.id }, data: filingOf(drop) }));
+    } else if (x.action.startsWith('carry')) {
+      const where = { bankTxnId: drop.id };
+      for (const m of ['invoicePayment', 'invoiceAdjustment', 'invoice', 'officeExpense', 'handLoanLink', 'partnerPayout']) {
+        ops.push(prisma[m].updateMany({ where, data: { bankTxnId: keep.id } }));
       }
-      await db.bankTransaction.updateMany({ where: { reversalOfId: drop.id }, data: { reversalOfId: keep.id } });
-      await db.bankTransaction.delete({ where: { id: drop.id } });
+      ops.push(prisma.bankTransaction.update({ where: { id: keep.id }, data: filingOf(drop) }));
     }
-    const ids = p.move.map((t) => t.id);
-    for (let i = 0; i < ids.length; i += 200) {
-      const chunk = ids.slice(i, i + 200);
-      const marks = chunk.map(() => '?').join(',');
-      // the duplicate-check keys belong to an account: they are written again, for the new account, at the next import
-      await db.$executeRawUnsafe(`DELETE FROM "BankTxnKey" WHERE "txnId" IN (${marks})`, ...chunk);
-      await db.bankTransaction.updateMany({ where: { id: { in: chunk } }, data: { bankAccountId: p.to.id } });
-    }
-    const imports = await db.bankImport.findMany({ where: { bankAccountId: p.from.id, file: { in: p.files } }, select: { id: true } });
-    for (const im of imports) {
-      await db.bankImport.update({ where: { id: im.id }, data: { bankAccountId: p.to.id } });
-      await db.$executeRawUnsafe('UPDATE "BankStmtBatch" SET "bankAccountId" = ? WHERE "importId" = ?', p.to.id, im.id);
-    }
-    return p;
-  }, { maxWait: 15000, timeout: 60000 });
+    ops.push(prisma.bankTransaction.updateMany({ where: { reversalOfId: drop.id }, data: { reversalOfId: keep.id } }));
+    ops.push(prisma.bankTransaction.delete({ where: { id: drop.id } }));
+  }
+  const ids = p.move.map((t) => t.id);
+  for (let i = 0; i < ids.length; i += 200) {
+    const chunk = ids.slice(i, i + 200);
+    const marks = chunk.map(() => '?').join(',');
+    // the duplicate-check keys belong to an account: they are written again, for the new account, at the next import
+    ops.push(prisma.$executeRawUnsafe(`DELETE FROM "BankTxnKey" WHERE "txnId" IN (${marks})`, ...chunk));
+    ops.push(prisma.bankTransaction.updateMany({ where: { id: { in: chunk }, bankAccountId: p.from.id }, data: { bankAccountId: p.to.id } }));
+  }
+  const imports = await prisma.bankImport.findMany({ where: { bankAccountId: p.from.id, file: { in: p.files } }, select: { id: true } });
+  for (const im of imports) {
+    ops.push(prisma.bankImport.update({ where: { id: im.id }, data: { bankAccountId: p.to.id } }));
+    ops.push(prisma.$executeRawUnsafe('UPDATE "BankStmtBatch" SET "bankAccountId" = ? WHERE "importId" = ?', p.to.id, im.id));
+  }
+  await prisma.$transaction(ops);
+  return p;
 }
 
 // What the screen shows, and the copy of every record as it was before the change.
