@@ -3,8 +3,9 @@
 //   WhatsApp messages  GET /{waba}?fields=pricing_analytics...   (cost per day)
 //   WhatsApp calls     GET /{waba}?fields=call_analytics...      (cost per day)
 //   Facebook ads       GET /act_{id}/insights?fields=spend,account_currency&time_increment=1
-// One expense per source per completed day, payment mode Credit Card, keyed by its bill number (META-MSG-2026-11-29), so
-// reading the same day again only corrects the amount - never a second entry. Meta calls these figures approximate and
+// ONE EXPENSE A MONTH (founder 2026-11-30: "okate sari WhatsApp ani ravali"): messages and calls together are "WhatsApp",
+// ads are "Facebook ads", keyed META-WA-2026-11 / META-ADS-2026-11. A month is always read from its 1st day, so reading
+// again only corrects that one entry; the day-by-day entries an earlier version wrote are folded into it. Meta calls these figures approximate and
 // they carry no tax; the card statement can differ. Only rupee accounts are booked. Nothing is booked until a Super Admin
 // presses "Add" or switches the daily pull on.
 const prisma = require('../db');
@@ -21,6 +22,13 @@ const SOURCES = {
 // Meta is asked for at most 90 days at once; a longer range is read piece by piece (founder 2026-11-30), up to a year.
 const WINDOW_DAYS = 90;
 const MAX_DAYS = 370;
+const BOOKS = {
+  WA: { parts: ['MSG', 'CALL'], name: 'WhatsApp', category: 'WhatsApp' },
+  ADS: { parts: ['ADS'], name: 'Facebook ads', category: 'Facebook Ads' },
+};
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const monthName = (m) => `${MON[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
+const monthEnd = (d) => new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)), 0)).toISOString().slice(0, 10);
 const windows = (from, to) => {
   const out = [];
   for (let a = from; a <= to; a = addDays(a, WINDOW_DAYS)) { const b = addDays(a, WINDOW_DAYS - 1); out.push([a, b > to ? to : b]); }
@@ -104,8 +112,10 @@ async function readAds(acc, from, to) {
 async function pull({ from, to, apply = false, user = null }) {
   const yesterday = addDays(todayIst(), -1);
   if (!isDay(from) || !isDay(to)) return { error: 'Choose the From and To dates.' };
-  const end = to > yesterday ? yesterday : to;
-  if (from > end) return { error: 'Only completed days can be read: choose dates up to yesterday.' };
+  if (from > (to > yesterday ? yesterday : to)) return { error: 'Only completed days can be read: choose dates up to yesterday.' };
+  // whole months, so a month's one entry always holds the whole month so far
+  from = `${from.slice(0, 7)}-01`; // eslint-disable-line no-param-reassign
+  const end = monthEnd(to) > yesterday ? yesterday : monthEnd(to);
   if (addDays(from, MAX_DAYS) <= end) return { error: `Read at most ${MAX_DAYS} days at a time.` };
   const acc = await accounts();
   if (!acc.whatsapp.length && !acc.ads) return { error: 'No Meta connection is saved. Add the WhatsApp Business details (with the Business Account ID) and the Meta ad account first.' };
@@ -124,24 +134,31 @@ async function pull({ from, to, apply = false, user = null }) {
   if (!acc.ads) problems.push('Facebook ads: the Meta ad account is not connected.');
   const said = [...new Set(problems)]; problems.length = 0; problems.push(...said);
 
-  const days = new Map();
-  Object.entries(parts).filter(([src]) => !failed.has(src)).forEach(([src, list]) => list.forEach((x) => {
-    if (!isDay(x.date) || x.date < from || x.date > end) return;
-    const k = `META-${src}-${x.date}`;
-    const d = days.get(k) || { key: k, date: x.date, source: SOURCES[src].name, category: SOURCES[src].category, amount: 0, currencies: new Set() };
-    d.amount += x.amount; if (x.amount > 0) d.currencies.add(x.currency);
-    days.set(k, d);
-  }));
-  const rows = [...days.values()].map((d) => ({ ...d, amount: money(d.amount), currencies: [...d.currencies] })).filter((d) => d.amount >= 0.01)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.source.localeCompare(b.source));
-  const existing = await prisma.officeExpense.findMany({ where: { billNumber: { in: rows.map((r) => r.key) } } });
-  const have = new Map(existing.map((e) => [e.billNumber, e]));
+  const months = new Map();
+  Object.entries(BOOKS).forEach(([book, B]) => {
+    if (B.parts.some((src) => failed.has(src))) return; // a part total would be wrong
+    B.parts.forEach((src) => (parts[src] || []).forEach((x) => {
+      if (!isDay(x.date) || x.date < from || x.date > end) return;
+      const m = x.date.slice(0, 7);
+      const k = `META-${book}-${m}`;
+      const row = months.get(k) || { key: k, book, month: m, from: `${m}-01`, date: monthEnd(`${m}-01`) > end ? end : monthEnd(`${m}-01`), source: B.name, category: B.category, amount: 0, currencies: new Set() };
+      row.amount += x.amount; if (x.amount > 0) row.currencies.add(x.currency);
+      months.set(k, row);
+    }));
+  });
+  const rows = [...months.values()].map((d) => ({ ...d, amount: money(d.amount), currencies: [...d.currencies] })).filter((d) => d.amount >= 0.01)
+    .sort((a, b) => a.month.localeCompare(b.month) || a.source.localeCompare(b.source));
+  // our own entries already on file: the month's one, and any day-by-day ones of that month
+  const mine = await prisma.officeExpense.findMany({ where: { billNumber: { startsWith: 'META-' } } });
+  const have = new Map(mine.map((e) => [e.billNumber, e]));
+  const daysOf = (r) => mine.filter((e) => BOOKS[r.book].parts.some((src) => new RegExp(`^META-${src}-${r.month}-\\d{2}$`).test(e.billNumber)));
   rows.forEach((r) => {
     const e = have.get(r.key);
     r.currency = r.currencies.join(', ') || 'unknown'; delete r.currencies;
+    r.replaces = daysOf(r).length;
     if (r.currency !== 'INR') r.action = 'not added: not in rupees';
     else if (!e) r.action = 'add';
-    else r.action = Math.abs(Number(e.monthlyAmount) - r.amount) >= 0.01 ? 'update' : 'already added';
+    else r.action = r.replaces || Math.abs(Number(e.monthlyAmount) - r.amount) >= 0.01 ? 'update' : 'already added';
     r.expenseCode = e ? e.expenseCode : null;
   });
 
@@ -150,32 +167,39 @@ async function pull({ from, to, apply = false, user = null }) {
     .filter((e) => !String(e.billNumber || '').startsWith('META-') && /whats\s?app|facebook|\bmeta\b/i.test(`${e.category || ''} ${e.vendor || ''} ${e.description || ''}`))
     .map((e) => ({ expenseCode: e.expenseCode, date: e.expenseDate, category: e.category, amount: Number(e.monthlyAmount || 0) }));
 
-  let added = 0; let updated = 0;
+  let added = 0; let updated = 0; let folded = 0;
   if (apply) {
     const { createWithCode } = require('../routes/office'); // eslint-disable-line global-require
     for (const r of rows) {
+      if (r.currency !== 'INR') continue;
+      const description = `${r.source} charges for ${monthName(r.month)} (1 to ${Number(r.date.slice(8))}), as reported by Meta (before tax)`;
+      const old = daysOf(r);
       if (r.action === 'add') {
         if (!(await prisma.expenseCategory.findFirst({ where: { name: r.category } }))) await prisma.expenseCategory.create({ data: { name: r.category } }).catch(() => {}); // eslint-disable-line no-await-in-loop
         const made = await createWithCode({ // eslint-disable-line no-await-in-loop
-          expenseDate: r.date, category: r.category, vendor: 'Meta (Facebook)', billNumber: r.key,
-          description: `${r.source} on ${r.date}, as reported by Meta (before tax)`,
+          expenseDate: r.date, category: r.category, vendor: 'Meta (Facebook)', billNumber: r.key, description,
           monthlyAmount: r.amount, gstAmount: 0, paymentMode: 'Credit Card', paidStatus: 'Paid', approvalStatus: 'PAID', entryKind: 'expense', frequency: 'One-Time', recurring: false,
         });
         r.expenseCode = made.expenseCode; r.action = 'added'; added += 1;
       } else if (r.action === 'update') {
-        await prisma.officeExpense.update({ where: { id: have.get(r.key).id }, data: { monthlyAmount: r.amount } }); // eslint-disable-line no-await-in-loop
+        await prisma.officeExpense.update({ where: { id: have.get(r.key).id }, data: { monthlyAmount: r.amount, expenseDate: r.date, description } }); // eslint-disable-line no-await-in-loop
         r.action = 'updated'; updated += 1;
       }
+      // the month's one entry is on file now: its day-by-day entries go (never one a bank line is linked to)
+      for (const e of old) {
+        if (e.bankTxnId) { problems.push(`${e.expenseCode} is linked to a bank line, so it was kept: it is also inside the ${monthName(r.month)} total.`); continue; }
+        await prisma.officeExpense.delete({ where: { id: e.id } }); folded += 1; // eslint-disable-line no-await-in-loop
+      }
     }
-    if (added || updated) {
+    if (added || updated || folded) {
       await logAudit({
-        userId: user ? user.id : null, action: 'Meta charges booked as expenses', entity: 'OfficeExpense', toValue: `${from} to ${end}: ${added} added, ${updated} corrected`,
+        userId: user ? user.id : null, action: 'Meta charges booked as expenses', entity: 'OfficeExpense', toValue: `${from} to ${end}: ${added} added, ${updated} corrected${folded ? `, ${folded} day-by-day entries folded into the monthly one` : ''}`,
       });
     }
   }
   const total = money(rows.filter((r) => r.currency === 'INR').reduce((s, r) => s + r.amount, 0));
   return {
-    from, to: end, rows, total, added, updated, problems, typed,
+    from, to: end, rows, total, added, updated, folded, problems, typed,
   };
 }
 

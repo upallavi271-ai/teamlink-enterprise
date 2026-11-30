@@ -24,7 +24,7 @@ export default function MetaSpend({ onAdded }) {
     try {
       const r = await api.post(`/office-expenses/meta-spend/${apply ? 'apply' : 'preview'}`, { from, to });
       setSeen(r.data);
-      if (apply) { setSaid(`${r.data.added} expense(s) added, ${r.data.updated} corrected.`); onAdded?.(); }
+      if (apply) { setSaid(`${r.data.added} expense(s) added, ${r.data.updated} corrected.${r.data.folded ? ` ${r.data.folded} day-by-day entries are now inside the monthly total.` : ''}`); onAdded?.(); }
     } catch (e) { setError(e.response?.data?.error || 'Meta could not be read.'); }
     setBusy(false);
   };
@@ -69,8 +69,8 @@ export default function MetaSpend({ onAdded }) {
           {seen.rows.length > 0 && (
             <div className="tbl-wrap" style={{ maxHeight: 260 }}>
               <table>
-                <thead><tr><th>Date</th><th>What</th><th className="num">Amount</th><th>Currency</th><th>Expense</th></tr></thead>
-                <tbody>{seen.rows.map((r) => <tr key={r.key}><td>{fmtD(r.date)}</td><td>{r.source}</td><td className="num">{r.amount.toFixed(2)}</td><td>{r.currency}</td><td>{[r.action, r.expenseCode].filter(Boolean).join(' · ')}</td></tr>)}</tbody>
+                <thead><tr><th>Month</th><th>What</th><th className="num">Amount</th><th>Currency</th><th>Expense</th></tr></thead>
+                <tbody>{seen.rows.map((r) => <tr key={r.key}><td>{fmtD(r.from)} – {fmtD(r.date)}</td><td>{r.source}</td><td className="num">{r.amount.toFixed(2)}</td><td>{r.currency}</td><td>{[r.action, r.expenseCode, r.replaces ? `replaces ${r.replaces} day entries` : null].filter(Boolean).join(' · ')}</td></tr>)}</tbody>
               </table>
             </div>
           )}
