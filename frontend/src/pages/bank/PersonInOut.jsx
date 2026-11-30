@@ -1,4 +1,4 @@
-// HAND LOANS: IN AND OUT BY PERSON (founder 2026-11-28): choose a person and a month and see how much money they put in
+// HAND LOANS: IN AND OUT BY PERSON, shown on the Bank & Reconciliation page itself (founder 2026-11-30). Choose a person and a month and see how much money they put in
 // to TeamLink and how much went out of the TeamLink account to them. Rows come from GET /bank/hand-loans (`ledger`):
 // statement lines linked to or filed as a hand loan, lines that look like one but are not filed yet, and typed hand
 // entries that have no statement line.
@@ -42,8 +42,8 @@ export default function PersonInOut({ ledger = [] }) {
   const pick = { padding: '6px 8px', minWidth: 170, width: 'auto', flex: '0 1 260px' };
 
   return (
-    <section data-testid="hand-in-out" style={{ marginBottom: 18 }}>
-      <h4 className="s6-h3">Came in and went out — choose a person</h4>
+    <section data-testid="hand-in-out">
+      <h3 className="s6-h3">Hand loans — came in and went out, by person</h3>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', margin: '8px 0' }}>
         <select value={person} onChange={(e) => setPerson(e.target.value)} style={pick} aria-label="Person">
           <option value="">All persons</option>

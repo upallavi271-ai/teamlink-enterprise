@@ -12,6 +12,7 @@ import { useKeptState } from '../utils/useKeptState.js';
 import AccountsImport from '../components/AccountsImport.jsx';
 import MatchPanel from './bank/MatchPanel.jsx';
 import HandLoans from './bank/HandLoans.jsx';
+import PersonInOut from './bank/PersonInOut.jsx';
 import BankStatements from './bank/BankStatements.jsx';
 import Unallocated from './bank/Unallocated.jsx';
 import TxnDetail from './bank/TxnDetail.jsx';
@@ -212,8 +213,10 @@ export default function Bank() {
     Promise.all([
       api.get('/bank/proof').then((r) => r.data).catch(() => null),
       api.get('/bank/charges').then((r) => r.data).catch(() => ({ failed: true, months: [] })),
-      api.get('/bank/hand-loans').then((r) => r.data.summary).catch(() => null),
-    ]).then(([proof, charges, loans]) => setExtras({ proof, charges, loans }));
+      api.get('/bank/hand-loans').then((r) => r.data).catch(() => null),
+    ]).then(([proof, charges, hand]) => setExtras({
+      proof, charges, loans: hand?.summary || null, ledger: hand?.ledger || null,
+    }));
     api.get('/bank/accounts').then((a) => {
       if (!fresh()) return;
       setAccounts(a.data.accounts);
@@ -460,6 +463,12 @@ function Overview({
         <div className="s6-actions" style={{ marginBottom: 16 }}>
           <button type="button" className="s6-btn" onClick={() => setDialog({ kind: 'rules' })}>⚙ Manage transaction rules</button>
         </div>
+      )}
+
+      {extras.ledger && (
+        <section className="s6-card gold-left">
+          <PersonInOut ledger={extras.ledger} />
+        </section>
       )}
 
       <section className="s6-card gold-left">
