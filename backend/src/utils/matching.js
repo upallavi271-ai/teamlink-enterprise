@@ -32,6 +32,8 @@ const ELIGIBLE_THRESHOLD = Number(process.env.MATCH_ELIGIBLE_THRESHOLD) || 50;
 const LOCATION_MATCH_PCT = 70;
 const { citiesOf } = require('./locationMatch');
 const SALARY = require('./salaryFit'); // the ONE salary helper (reading, budget, Salary fit %)
+const JT = require('./jobTextFacts'); // what a job's own text asks for: subjects, degrees, years, salary, place (2026-11-30)
+const RC = require('./resumeCache'); // every match reads the person's current resume (2026-11-30)
 
 // Prototype weights, verbatim (line 1592). They sum to 1.00.
 // Spec D (2026-10-03): an EXACT master-specialisation match (Requirement.
@@ -226,10 +228,25 @@ function skillTextOf(resume, lowerText, name) {
 //   skills); without it they come from the profile fields, as before.
 // Returns the prototype's breakdown plus the three numbers every match shows:
 //   overall · resumePct (skills + experience + education) · locPct.
-function computeMatch(candidate, requirement, opts = {}) {
+function computeMatch(candidate, requirementIn, opts = {}) {
   const reasons = []; // why it matched
   const gaps = []; // what reduced the score
-  const resume = opts && opts.resume && (opts.resume.text || opts.resume.parsed) ? opts.resume : null;
+  // THE JOB'S OWN TEXT (founder 2026-11-30, utils/jobTextFacts.js): most requirements came from the clients' sheets with only a block of
+  // text. Where a typed field is empty, the years, the salary budget and the place are read from that text (a typed field always wins).
+  const jt = JT.factsOf(requirementIn || {});
+  const requirement = { ...(requirementIn || {}) };
+  const fromText = [];
+  if (!String(requirement.experience || '').trim() && jt.experience) { requirement.experience = jt.experience; fromText.push(`${jt.experience} years of experience`); }
+  if (!/\d/.test(String(requirement.salary || '')) && jt.salaryMax) { requirement.salary = `up to ${jt.salaryMax}`; requirement.salaryType = 'Monthly'; fromText.push('the salary budget'); }
+  if (!String(requirement.location || '').trim()) {
+    const place = jt.location || (requirementIn && requirementIn.client && requirementIn.client.location) || null;
+    if (place) { requirement.location = place; fromText.push(`the place (${place})`); }
+  }
+  if (fromText.length) reasons.push(`Read from the job's own text: ${fromText.join(', ')}`);
+  // THE RESUME, ON EVERY SCREEN (founder 2026-11-30: "complete ga resume ni confirm ga base cheskoni"): the one passed in, else the
+  // person's current resume on file (utils/resumeCache.js) - before, only one screen passed it and the rest scored the typed profile.
+  const given = opts && opts.resume && (opts.resume.text || opts.resume.parsed) ? opts.resume : null;
+  const resume = given || (opts && opts.noResume ? null : RC.resumeOf(candidate && candidate.id));
   const rParsed = (resume && resume.parsed) || {};
   // FAIRNESS: the resume text without the person's name, e-mail, links and personal lines (skillTextOf above).
   const rLower = resume ? skillTextOf(resume, lc(resume.lowerText != null ? resume.lowerText : resume.text), candidate && candidate.name) : '';
@@ -268,7 +285,23 @@ function computeMatch(candidate, requirement, opts = {}) {
   const mand = mandList;
   const mandMatched = mand.filter((s) => candSkills.includes(s));
   const mandMissing = mand.filter((s) => !candSkills.includes(s));
-  const mandPct = mand.length ? mandMatched.length / mand.length : 0.6;
+  let mandPct = mand.length ? mandMatched.length / mand.length : 0.6;
+  // THE SUBJECTS THE JOB NAMES (its text: "CSE - 40k, Physics - 20-25k, Mathematics ..."), when no skill or specialisation is typed:
+  // the person must show ONE of them - in the resume, the skills, the specialisation or the education (a college asks for several).
+  const personText = ` ${[candidate.skills, candidate.specialization, candidate.education, rLower].filter(Boolean).join(' \n ').toLowerCase()} `;
+  let subjectsAsked = [];
+  let subjectsHad = [];
+  if (!mand.length && jt.subjects.length) {
+    subjectsAsked = jt.subjects;
+    subjectsHad = JT.personSubjects(personText, jt.subjects);
+    if (subjectsHad.length) {
+      mandPct = 1;
+      reasons.push(`Has the subject the job asks for: ${subjectsHad.join(', ')}${resume ? ' (from the resume and profile)' : ' (from the profile)'}`);
+    } else {
+      mandPct = 0.2;
+      gaps.push(`None of the job's subjects found${resume ? ' in the resume or profile' : ' in the profile (no resume on file)'}: ${jt.subjects.join(', ')}`);
+    }
+  }
   if (mandMatched.length) {
     reasons.push(`Matches ${mandMatched.length} of ${mand.length} mandatory skill(s): ${mandMatched.join(', ')}`);
   }
@@ -333,7 +366,13 @@ function computeMatch(candidate, requirement, opts = {}) {
   if (candEdu) {
     const need = lc(requirement.education);
     const needFirst = need.split(',')[0].trim();
-    if (!need || need === '—' || need === 'any degree') {
+    const degHad = jt.degrees.length ? JT.personDegrees(` ${lc(candEdu)} ${personText} `, jt.degrees) : [];
+    if ((!need || need === '—' || need === 'any degree') && jt.degrees.length) {
+      // the degrees the job's text names (M.Tech, PhD, MCA, B.Ed ...): any one of them
+      eduPct = degHad.length ? 1 : 0.55;
+      eduReason = degHad.length ? `Has the degree the job asks for: ${degHad.join(', ')}` : `The job asks for ${jt.degrees.join(' / ')}; education on file: ${candEdu}`;
+      (degHad.length ? reasons : gaps).push(eduReason);
+    } else if (!need || need === '—' || need === 'any degree') {
       eduPct = 0.85;
       eduReason = `Education on file: ${candEdu}`;
     } else if (lc(candEdu).includes(needFirst) || (squashEdu(needFirst) && squashEdu(candEdu).includes(squashEdu(needFirst)))) {
@@ -382,7 +421,7 @@ function computeMatch(candidate, requirement, opts = {}) {
     reasons.push(locReason);
   } else if (!reqLoc) {
     locPct = 1;
-    locReason = 'No location set on the requirement';
+    locReason = "The job's place is not known (not typed and not in its text): location not compared";
   } else if (sameCity || (curr && curr.includes(reqLoc))) {
     locPct = 1;
     locReason = `Same city — currently in ${candLocation}`;
@@ -591,6 +630,8 @@ function computeMatch(candidate, requirement, opts = {}) {
     specMatch,
     resumePct,
     resumeSource: resume ? 'resume' : 'profile',
+    // what the job's own text asked for and what was found (utils/jobTextFacts.js, 2026-11-30)
+    jobText: { subjects: subjectsAsked, subjectsHad, degrees: jt.degrees, readFromText: fromText },
     locationMatched: locationPctRounded >= LOCATION_MATCH_PCT,
     // fit_: plain numbers for the one-line reason ("3 years more experience").
     expYears: totalExp > 0 ? totalExp : null,
