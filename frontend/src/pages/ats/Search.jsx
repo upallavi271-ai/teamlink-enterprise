@@ -185,6 +185,7 @@ export default function Search() {
         </div>
       )}
       {error && <div className="notice red">{error}</div>}
+      {data && data.understood && <div className="small-muted" style={{ margin: '4px 0 8px' }}>{`Read as: ${data.understood.join(' · ')}`}</div>}
       {data && (groups.length === 0
         ? <div className="small-muted">Nothing in your scope matches{urlQ ? ` “${urlQ}”` : ' these filters'}.</div>
         : (

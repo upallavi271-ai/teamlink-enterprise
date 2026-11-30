@@ -186,8 +186,11 @@ function filtersOf(q) {
 const hasFilters = (f) => Object.entries(f).some(([k, v]) => k !== 'type' && v !== null && v !== '');
 const dateWhere = (f, field = 'createdAt') => {
   if (!f.from && !f.to) return [];
+  if (f.dateOn === 'joining') return []; // "joined in 2026": the dates are the joining date's (joinDateWhere), not when the record was made
   return [{ [field]: { ...(f.from ? { gte: new Date(`${f.from}T00:00:00+05:30`) } : {}), ...(f.to ? { lt: new Date(`${H.addDays(f.to, 1)}T00:00:00+05:30`) } : {}) } }];
 };
+// "2026 joined profiles" (utils/searchIntent.js): a joining or drop is dated by its joining date
+const joinDateWhere = (f) => (f.dateOn === 'joining' && (f.from || f.to) ? [{ joiningDate: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } }] : []);
 const LEFT = ['Replacement Due', 'Replaced', 'Left after Guarantee', 'Dropped'];
 const NOT_LEFT = { OR: [{ joiningStatus: null }, { joiningStatus: { notIn: LEFT } }] };
 // the stage words of the lists: Joined = still working; Dropped = rejected at any step or left after joining (the one definition of the History)
@@ -223,7 +226,7 @@ async function candidateFilters(v, f, limited) {
       } catch { out.push({ id: { in: [] } }); }
     }
   }
-  const app = [];
+  const app = [...joinDateWhere(f)];
   if (stageGroupsOf(f.status)) app.push(stageGroupsOf(f.status));
   if (f.owner) app.push(ownerAppArm(f.owner));
   if (f.client) app.push({ requirement: { client: { name: { contains: f.client } } } });
@@ -609,7 +612,7 @@ async function eventsGroup(user, v, ctx) {
   const match = toks.length ? allWordsX(toks, [...builders, (t) => ({ interviewer: { contains: t } })]) : {};
   const matchNoInterviewer = toks.length ? allWordsX(toks, builders) : {};
   const scope = SC.applicationWhere(user);
-  const appExtra = [...dateWhere(f), ...(f.owner ? [ownerAppArm(f.owner)] : []), ...(stageGroupsOf(f.status) ? [stageGroupsOf(f.status)] : []),
+  const appExtra = [...dateWhere(f), ...joinDateWhere(f), ...(f.owner ? [ownerAppArm(f.owner)] : []), ...(stageGroupsOf(f.status) ? [stageGroupsOf(f.status)] : []),
     ...(f.client ? [{ requirement: { client: { name: { contains: f.client } } } }] : []), ...(f.dept ? [{ requirement: { department: { contains: f.dept } } }] : [])];
   const sel = {
     id: true, candidateId: true, stage: true, interviewAt: true, interviewStatus: true, interviewer: true, interviewRound: true, offerStatus: true, offerDate: true, joiningDate: true, joiningStatus: true, joinedAt: true,
@@ -781,8 +784,15 @@ async function search(user, textIn, opts = {}) {
   if (H.external(user)) return empty;
   const { can } = require('../middleware/auth'); // eslint-disable-line global-require
   const clientDesk = !!(await can(user, 'ats', 'clients', 'Client List', 'view'));
-  const f = filtersOf(opts);
-  const toks = text.length >= 2 ? expand(tokensOf(text)) : [];
+  // PLAIN WORDS (utils/searchIntent.js): "vcare 2026 joined profiles" -> client vcare, joined, joining date in 2026, candidates and joinings.
+  // The page's own filters always win over what is read from the words.
+  const intent = await require('./searchIntent').read(user, text).catch(() => ({ rest: text, params: {}, said: [] })); // eslint-disable-line global-require
+  const merged = { ...intent.params };
+  Object.entries(opts || {}).forEach(([k, val]) => { if (val !== undefined && val !== null && val !== '') merged[k] = val; });
+  const f = filtersOf(merged);
+  f.dateOn = merged.dateOn === 'joining' ? 'joining' : null;
+  const words = intent.rest;
+  const toks = words.length >= 2 ? expand(tokensOf(words)) : [];
   if (!toks.length && !hasFilters(f)) return { ...empty, clientsAllowed: clientDesk };
   const v = await P.viewerOf(user);
   const links = {
@@ -791,7 +801,7 @@ async function search(user, textIn, opts = {}) {
   const only = GROUP_ORDER.includes(opts.group) ? opts.group : null; // a page of ONE group (Show more)
   const limited = v.bdeTeam || v.kind === 'bde';
   const ctx = {
-    toks, text, take, full, clientDesk, f, links, offset: only ? offset : 0,
+    toks, text: words, take, full, clientDesk, f, links, offset: only ? offset : 0,
   };
   const timed = (name, fn) => { const t0 = Date.now(); return fn().then((r) => { if (process.env.SEARCH_TIMING) console.log(`[search] ${name} ${Date.now() - t0} ms`); return r; }); }; // eslint-disable-line no-console
   // phase 1: who and what the words name (small tables), and the candidates whose own name / number matches
@@ -840,6 +850,7 @@ async function search(user, textIn, opts = {}) {
   } : {};
   return {
     q: text,
+    understood: intent.said && intent.said.length ? intent.said : null, // how the plain words were read ("Joined", "client “vcare”", "2026")
     mode: full ? 'full' : 'type',
     total: groups.reduce((n, g) => n + (full ? g.count : g.rows.length), 0),
     groups,
