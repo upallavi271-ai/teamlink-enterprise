@@ -35,6 +35,17 @@ router.get('/meta', guarded(async (req, res) => res.json(await RP.meta(req.user)
 
 router.get('/report', guarded(async (req, res) => res.json(await RP.screenReport(req.user, req.query || {}))));
 
+// BUSINESS BY MONTH (founder 2026-11-30): department x month - agreements, requirements open / closed, selected, joined, dropped -
+// January 2025 on, with department / TL / recruiter / month filters (utils/businessMonthly.js). The company view: Super Admin, Admin,
+// Manager, Assistant Manager.
+router.get('/business', guarded(async (req, res) => {
+  const P = require('../utils/permissions'); // eslint-disable-line global-require
+  if (!(P.stageGlobal(req.user) || ['MANAGER', 'ASSISTANT_MANAGER'].includes(P.stageRoleOf(req.user)))) {
+    return res.status(403).json({ error: 'Business by month is for the Super Admin, Admin and Managers.' });
+  }
+  return res.json(await require('../utils/businessMonthly').build(req.query || {})); // eslint-disable-line global-require
+}));
+
 function send(res, out) {
   res.setHeader('Content-Disposition', `attachment; filename="${out.name}"`);
   res.setHeader('Content-Type', out.type);

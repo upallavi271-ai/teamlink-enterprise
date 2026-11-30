@@ -1184,10 +1184,13 @@ const LIST_INCLUDE = {
 // department - raised, open now, on hold, closed. The Requirements page draws the table (By month / By department).
 router.get('/counts-by-month', async (req, res, next) => {
   try {
-    const rows = await prisma.requirement.findMany({ where: requirementWhere(req.user), select: { createdAt: true, status: true, department: true } });
+    const rows = await prisma.requirement.findMany({ where: requirementWhere(req.user), select: { id: true, createdAt: true, status: true, department: true } });
+    const BMF = require('../utils/businessMonthly'); // eslint-disable-line global-require
+    const firstApp = await BMF.requirementFirstDays();
     const out = new Map();
     rows.forEach((r) => {
-      const month = new Date(new Date(r.createdAt).getTime() + 330 * 60000).toISOString().slice(0, 7);
+      // the month it came: added, or its first candidate if earlier (imported requirements carry the import day - utils/businessMonthly.js)
+      const month = BMF.firstDayOf(r, firstApp).slice(0, 7);
       const dept = r.department || '';
       const k = `${month}|${dept}`;
       if (!out.has(k)) out.set(k, { month, department: dept, raised: 0, open: 0, onHold: 0, closed: 0 });

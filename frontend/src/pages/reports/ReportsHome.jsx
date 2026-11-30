@@ -37,6 +37,7 @@ export const REPORT_GROUPS = [
     title: 'Team & people',
     cards: [
       { id: 'team', icon: '👥', title: 'Recruiter & BDE performance', answers: 'Who sends people, gets interviews and joinings - and who is reaching target?', views: [['recruiters', 'Performance'], ['targets', 'Against target'], ['coaching', 'Ratios & coaching'], ['costperhire', 'Cost per hire']] },
+      { id: 'business', icon: '📅', title: 'Business by month', answers: 'Each department, each month from Jan 2025: agreements signed, requirements open and closed, selected, joined, dropped - by team lead or recruiter.', views: [['business', 'Business by month']] },
       { id: 'teamwise', icon: '📥', title: 'Team & person numbers', answers: 'Every number for each team and each person, by day, week or month - and download it.', views: [['teamwise', 'Team & person']] },
     ],
   },

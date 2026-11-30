@@ -6,6 +6,7 @@ import WorkflowDiagram from '../../components/workflow/WorkflowDiagram.jsx';
 import DailyReport from './DailyReport.jsx';
 // Team-wise / person-wise reports with Excel + PDF downloads, packs for the team lead (a tab here, never a sidebar entry).
 import TeamReports from './TeamReports.jsx';
+import BusinessMonthly from './BusinessMonthly.jsx';
 // Job portal numbers — a tab here now, not a sidebar entry of its own.
 import JobPortalReports from './JobPortalReports.jsx';
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
@@ -104,6 +105,8 @@ export const ATS_REPORT_TABS = [
   ['daily', 'Daily report'],
   // Every number for each team and each person, Today / Week / Month / Custom, day or month columns, Excel + PDF (routes/atsReportPack.js).
   ['teamwise', 'Team & person'],
+  // Each department, each month from Jan 2025: agreements, requirements open / closed, selected, joined, dropped (founder 2026-11-30).
+  ['business', 'Business by month'],
   ['clients', 'Client Performance'],
   ['departments', 'Department'],
   // spec D: Department → Specialization, demand (open jobs) vs supply (candidates).
@@ -528,7 +531,7 @@ const CLEARS = {
   tl: ['recruiter'],
   clientId: ['requirementId'],
 };
-const NO_FILTER_TABS = ['coaching', 'workflow', 'daily', 'jobportal', 'partners', 'teamwise', 'mybusiness', 'came', 'joindrop', 'experience', 'clienthealth', ...INSIGHT_TAB_IDS];
+const NO_FILTER_TABS = ['coaching', 'workflow', 'daily', 'jobportal', 'partners', 'teamwise', 'business', 'mybusiness', 'came', 'joindrop', 'experience', 'clienthealth', ...INSIGHT_TAB_IDS];
 // v3 colours on the cards: green good / yellow pending / red late or rejected.
 const BAD_WORDS = /late|overdue|reject|pending|waiting|not add up|no joining|still to come|drop|no-show|did not/i;
 function tileTone(label) {
@@ -857,7 +860,7 @@ function AtsReportsFull({ fixedTab = '', inPlace = null } = {}) {
       {NO_FILTER_TABS.includes(tab) ? (
         <>
           {viewSwitch && <div style={{ marginBottom: 10 }}>{viewSwitch}</div>}
-          {tab === 'coaching' ? <RecruiterInsights /> : INSIGHT_TAB_IDS.includes(tab) ? <InsightReports tab={tab} canExport={canExport} /> : tab === 'workflow' ? <WorkflowDiagram /> : tab === 'jobportal' ? <JobPortalReports embedded /> : tab === 'partners' ? <PartnersReport canExport={canExport} /> : tab === 'teamwise' ? <TeamReports /> : tab === 'came' ? <CandidateSources embedded user={user} /> : tab === 'joindrop' ? <JoinDropReport /> : tab === 'experience' ? <CandidateExperienceReport /> : tab === 'clienthealth' ? <ClientHealthReport /> : tab === 'mybusiness' ? <MyBusinessReports /> : <DailyReport />}
+          {tab === 'coaching' ? <RecruiterInsights /> : INSIGHT_TAB_IDS.includes(tab) ? <InsightReports tab={tab} canExport={canExport} /> : tab === 'workflow' ? <WorkflowDiagram /> : tab === 'jobportal' ? <JobPortalReports embedded /> : tab === 'partners' ? <PartnersReport canExport={canExport} /> : tab === 'teamwise' ? <TeamReports /> : tab === 'business' ? <BusinessMonthly /> : tab === 'came' ? <CandidateSources embedded user={user} /> : tab === 'joindrop' ? <JoinDropReport /> : tab === 'experience' ? <CandidateExperienceReport /> : tab === 'clienthealth' ? <ClientHealthReport /> : tab === 'mybusiness' ? <MyBusinessReports /> : <DailyReport />}
         </>
       ) : (<>
       {/* The same filters as every page (ATS layout v3): Department · Date
