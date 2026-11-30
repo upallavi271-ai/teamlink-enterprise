@@ -177,6 +177,9 @@
   display: flex; flex-direction: column; overflow: hidden;
 }
 .s6-modal.narrow { width: min(620px, 100%); }
+/* the whole screen (Hand loans, founder 2026-11-30) */
+.s6-overlay.full { padding: 0; }
+.s6-modal.full { width: 100%; height: 100vh; max-height: 100vh; border-radius: 0; }
 .s6-modal-head { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 16px 24px; border-bottom: 1px solid var(--s6-line); }
 .s6-modal-head h3 { font-family: var(--s6-serif); font-weight: 700; font-size: 21px; margin: 0; }
 .s6-x { flex: none; width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--s6-line); background: #fff; font-size: 20px; line-height: 1; cursor: pointer; }

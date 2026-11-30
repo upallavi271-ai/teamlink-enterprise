@@ -39,7 +39,7 @@ export default function PersonInOut({ ledger = [] }) {
   const nf = totals(notFiled);
   const byMonth = group(scope, (r) => String(r.date).slice(0, 7)).sort((a, b) => b.key.localeCompare(a.key));
   const byPerson = group(rows, (r) => r.person).sort((a, b) => (b.in + b.out) - (a.in + a.out));
-  const pick = { padding: '6px 8px', minWidth: 150 };
+  const pick = { padding: '6px 8px', minWidth: 170, width: 'auto', flex: '0 1 260px' };
 
   return (
     <section data-testid="hand-in-out" style={{ marginBottom: 18 }}>

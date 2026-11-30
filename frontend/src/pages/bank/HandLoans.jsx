@@ -482,8 +482,8 @@ export default function HandLoans({ canManage, onClose, onChanged }) {
   const unentered = data?.unentered || [];
 
   return (
-    <div className="s6-overlay" role="dialog" aria-modal="true" aria-label="Hand loans" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="s6-modal">
+    <div className="s6-overlay full" role="dialog" aria-modal="true" aria-label="Hand loans" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="s6-modal full">
         <div className="s6-modal-head">
           <div style={{ minWidth: 0, flex: 1 }}>
             <div className="hla-title-row">
