@@ -3379,6 +3379,8 @@ router.post('/', JC.requireJobCreate({ needs: 'any', internalOf: hrInternalInten
   if (data.internal) clientId = await internalClientId();
   const client = await prisma.client.findUnique({ where: { id: clientId } });
   if (!client) return res.status(400).json({ error: 'That client is no longer on file — select the client again.', field: 'clientId' });
+  // "BDE" is a desk, not a hiring department (founder 2026-11-30 check: a BDE's job was saved under "BDE"): the client's own department
+  if (!data.internal && client.ownerDepartment && require('../utils/bdeDesk').canonicalDepartment(data.department) === 'BDE') data.department = client.ownerDepartment; // eslint-disable-line global-require
   // A PAUSED / ARCHIVED client takes no new requirement (409).
   const pausedRefusal = data.internal ? null : clientNewWorkRefusal(client, 'a new requirement');
   if (pausedRefusal) return res.status(409).json({ ...pausedRefusal, field: 'clientId' });
