@@ -385,16 +385,23 @@ function DrillModal({ tab, query, target, canExport, onClose }) {
   const seq = useRef(0);
   // Sorting by a heading (user, 2026-10-17): the server orders the WHOLE list, then pages it.
   const [sort, setSort] = useState({ key: '', dir: 'asc' });
+  // FILTERS IN THE LIST (founder 2026-11-30: "keep the filters here"): a search and one filter per column, run on the server over the whole list
+  const [searchIn, setSearchIn] = useState('');
+  const [search, setSearch] = useState('');
+  const [pick, setPick] = useState({});
+  const [facets, setFacets] = useState(null);
+  useEffect(() => { const t = setTimeout(() => setSearch(searchIn.trim()), 300); return () => clearTimeout(t); }, [searchIn]);
   const LIMIT = 100;
   const sortQ = sort.key ? `&sort=${encodeURIComponent(sort.key)}&dir=${sort.dir}` : '';
-  const base = `${query}${query ? '&' : ''}${new URLSearchParams({ section: target.section, row: target.row, col: target.col }).toString()}${sortQ}`;
+  const filterQ = `${search ? `&search=${encodeURIComponent(search)}` : ''}${Object.entries(pick).filter(([, v]) => v).map(([k, v]) => `&f_${k}=${encodeURIComponent(v)}`).join('')}`;
+  const base = `${query}${query ? '&' : ''}${new URLSearchParams({ section: target.section, row: target.row, col: target.col }).toString()}${sortQ}${filterQ}`;
 
   // a new list (or a new sort): start again from the top
   useEffect(() => {
     const my = ++seq.current; // eslint-disable-line no-plusplus
     setData(null); setRows([]); setMore(false);
-    api.get(`/ats-reports/${tab}/drill?${base}&offset=0&limit=${LIMIT}`)
-      .then((res) => { if (my !== seq.current) return; setData(res.data); setRows(res.data.rows || []); setError(''); })
+    api.get(`/ats-reports/${tab}/drill?${base}&offset=0&limit=${LIMIT}&facets=1`)
+      .then((res) => { if (my !== seq.current) return; setData(res.data); setRows(res.data.rows || []); if (res.data.facets) setFacets(res.data.facets); setError(''); })
       .catch((err) => { if (my === seq.current) setError(err.response?.data?.error || 'Could not load this list.'); });
   }, [tab, base]);
   const total = data ? data.total : 0;
@@ -423,7 +430,7 @@ function DrillModal({ tab, query, target, canExport, onClose }) {
     <Modal
       size="xwide"
       title={data ? data.title : target.title}
-      note={data ? `${data.total.toLocaleString('en-IN')} ${noun}` : ''}
+      note={data ? (data.filtered ? `${data.total.toLocaleString('en-IN')} of ${(data.allTotal || data.total).toLocaleString('en-IN')} ${noun}` : `${data.total.toLocaleString('en-IN')} ${noun}`) : ''}
       onClose={onClose}
       footer={(
         <>
@@ -452,6 +459,18 @@ function DrillModal({ tab, query, target, canExport, onClose }) {
       )}
     >
       {error && <div className="error-text">{error}</div>}
+      {(facets || search || searchIn) && (
+        <div className="drill-filters" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 10 }}>
+          <input type="search" value={searchIn} onChange={(e) => setSearchIn(e.target.value)} placeholder="Search this list: name, phone, client…" aria-label="Search this list" style={{ minWidth: 220, flex: '1 1 220px', maxWidth: 320, padding: '6px 10px', font: 'inherit' }} />
+          {Object.entries(facets || {}).map(([k, f]) => (
+            <Combo key={k} value={pick[k] || ''} onChange={(e) => setPick((p) => ({ ...p, [k]: e.target.value }))} aria-label={f.label}>
+              <option value="">{`All · ${f.label}`}</option>
+              {f.options.map((o) => <option key={o.value} value={o.value}>{`${o.value} (${o.count.toLocaleString('en-IN')})`}</option>)}
+            </Combo>
+          ))}
+          {(searchIn || Object.values(pick).some(Boolean)) && <button type="button" className="btn btn-sm" onClick={() => { setSearchIn(''); setPick({}); }}>Clear filters</button>}
+        </div>
+      )}
       {!data && !error && <div className="small-muted">Loading the list…</div>}
       {data && (
         <div className="tbl-wrap tbl-fit">

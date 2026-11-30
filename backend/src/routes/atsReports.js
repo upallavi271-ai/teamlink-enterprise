@@ -2939,9 +2939,47 @@ router.get('/:report/drill', VIEW, guarded(async (req, res) => {
   const showJoin = isAppList && ordered.some((id) => { const x = infoById.get(id); return x && x.joined; });
   // Sorting by a heading (user, 2026-10-17): the whole list is read, ordered, then paged. ?sort=<column key>&dir=asc|desc
   const sortKey = isAppList ? String(q.sort || '') : '';
+  // FILTERS IN THE LIST (founder 2026-11-30: "keep the filters here ... I need filters in every card"): a search over every column and
+  // one filter per column a person picks by (client, requirement, step, detail, recruiter, seat, source), over the WHOLE list - not only
+  // the rows already on screen - with the options and their counts (each counted with the other filters on).
+  const FKEYS = ['client', 'requirement', 'stage', 'detail', 'recruiter', 'seat', 'source'];
+  const wantF = Object.fromEntries(FKEYS.map((k) => [k, String(q[`f_${k}`] || '')]).filter(([, v]) => v));
+  const search = String(q.search || '').trim().toLowerCase().slice(0, 80);
+  const filtering = isAppList && (!!search || Object.keys(wantF).length > 0);
+  const withFacets = isAppList && q.facets === '1' && ordered.length <= 15000;
   let drilled;
   let ids;
-  if (sortKey) {
+  let facets = null;
+  let filteredTotal = null;
+  if (filtering || withFacets) {
+    const all = await drillRows(ordered, found.cell, built.ctx, reportId, showJoin);
+    const txt = (r, k) => { const v = r.cells[k]; return v === null || v === undefined ? '' : String(v); };
+    const hit = (r, skip) => (!search || Object.values(r.cells).some((v) => v !== null && v !== undefined && String(v).toLowerCase().includes(search)))
+      && Object.entries(wantF).every(([k, v]) => k === skip || txt(r, k) === v);
+    let list = all.rows.filter((r) => hit(r, null));
+    if (sortKey && all.columns.some((c) => c.key === sortKey)) {
+      const dir = q.dir === 'desc' ? -1 : 1;
+      const val = (r) => (r.raw && sortKey in r.raw ? r.raw[sortKey] : r.cells[sortKey]);
+      list = list.map((r, i) => ({ r, i })).sort((a, b) => {
+        const va = val(a.r); const vb = val(b.r);
+        const na = va === null || va === undefined || va === '' || va === '—' || va === NOT_REC; const nb = vb === null || vb === undefined || vb === '' || vb === '—' || vb === NOT_REC;
+        if (na || nb) return na === nb ? a.i - b.i : (na ? 1 : -1);
+        const c = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb), 'en', { numeric: true, sensitivity: 'base' });
+        return c ? c * dir : a.i - b.i;
+      }).map((x) => x.r);
+    }
+    if (withFacets) {
+      facets = {};
+      FKEYS.filter((k) => all.columns.some((c) => c.key === k)).forEach((k) => {
+        const counts = new Map();
+        all.rows.forEach((r) => { if (!hit(r, k)) return; const v = txt(r, k); if (v && v !== '—') counts.set(v, (counts.get(v) || 0) + 1); });
+        const label = (all.columns.find((c) => c.key === k) || {}).label || k;
+        if (counts.size > 1 || wantF[k]) facets[k] = { label: PLUSX.plainWords(label), options: [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 300).map(([value, count]) => ({ value, count })) };
+      });
+    }
+    filteredTotal = filtering ? list.length : null;
+    drilled = { columns: all.columns, rows: asCsv ? list : list.slice(offset, offset + limit) };
+  } else if (sortKey) {
     const all = await drillRows(ordered, found.cell, built.ctx, reportId, showJoin);
     if (all.columns.some((c) => c.key === sortKey)) {
       const dir = q.dir === 'desc' ? -1 : 1;
@@ -2976,7 +3014,8 @@ router.get('/:report/drill', VIEW, guarded(async (req, res) => {
   }
   return res.json({
     title: found.title, section: found.sectionTitle || null, report: built.spec.title,
-    kind: found.cell.kind, total: found.cell.ids.size, offset, limit, columns, rows: rows.map(({ raw, ...r }) => r), sort: sortKey || null, dir: q.dir === 'desc' ? 'desc' : 'asc',
+    kind: found.cell.kind, total: filteredTotal !== null ? filteredTotal : found.cell.ids.size, allTotal: found.cell.ids.size, filtered: filteredTotal !== null, facets,
+    offset, limit, columns, rows: rows.map(({ raw, ...r }) => r), sort: sortKey || null, dir: q.dir === 'desc' ? 'desc' : 'asc',
   });
 }));
 
