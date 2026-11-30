@@ -64,7 +64,7 @@ async function apply(prisma, id, { actor = null, why = null } = {}) {
   if (!a) return null;
   if (JOINED.includes(a.stage) && !a.joinedAt && !a.joiningDate) {
     // the Joining record's own date, when it has one
-    const rec = await prisma.$queryRawUnsafe('SELECT "joinedOn" FROM "JoiningRecord" WHERE "applicationId" = ? AND "joinedOn" IS NOT NULL AND "joinedOn" <> '' ORDER BY "joinedOn" DESC LIMIT 1', id).catch(() => []);
+    const rec = await prisma.$queryRawUnsafe(`SELECT "joinedOn" FROM "JoiningRecord" WHERE "applicationId" = ? AND "joinedOn" IS NOT NULL AND "joinedOn" <> '' ORDER BY "joinedOn" DESC LIMIT 1`, id).catch(() => []);
     if (rec && rec[0] && /^\d{4}-\d{2}-\d{2}/.test(rec[0].joinedOn)) a.recordJoinedOn = String(rec[0].joinedOn).slice(0, 10);
   }
   const { data, move } = plan(a);
