@@ -1187,7 +1187,7 @@ export default function Requirements() {
         onFilter={(patch) => removeFilter(patch)}
       />
 
-      <ReqMonthReport onPick={(p) => {
+      <ReqMonthReport params={params} onPick={(p) => {
         // the list below: that month as the Created dates, that department, Open or Closed
         if (p.kind === 'closed') { setShowClosed(true); setView('closed'); } else setView('open');
         removeFilter({ from: p.from, to: p.to, dstatus: '' }, canFilter.hierarchy ? { ...EMPTY_HIERARCHY, department: p.department || '' } : undefined);
@@ -1529,12 +1529,15 @@ export default function Requirements() {
 // open / closed requirements shows them in the list below (the month as the Created dates, the department, Open or Closed).
 const RQ_DEPT_ORDER = ['Education', 'Medical', 'Manufacturing', 'Non IT Medical'];
 const rqMonthName = (ym) => new Date(`${ym}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
-function ReqMonthReport({ onPick }) {
+function ReqMonthReport({ onPick, params }) {
   const [data, setData] = useState(null);
   const [by, setBy] = useState('month');
   const [dept, setDept] = useState('');
   const [year, setYear] = useState('');
-  useEffect(() => { api.get('/requirements/counts-by-month').then((r) => setData(r.data.rows || [])).catch(() => setData([])); }, []);
+  // the page's filters apply (not its Created dates: the table is itself the months)
+  const { from: _f, to: _t, ...pageFilters } = params || {}; // eslint-disable-line no-unused-vars
+  const fk = JSON.stringify(pageFilters);
+  useEffect(() => { api.get('/requirements/counts-by-month', { params: pageFilters }).then((r) => setData(r.data.rows || [])).catch(() => setData([])); }, [fk]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!data || !data.length) return null;
   const depts = [...new Set(data.map((r) => r.department))].sort((a, b) => ((RQ_DEPT_ORDER.indexOf(a) + 1) || 99) - ((RQ_DEPT_ORDER.indexOf(b) + 1) || 99));
   const years = [...new Set(data.map((r) => r.month.slice(0, 4)))].sort().reverse();

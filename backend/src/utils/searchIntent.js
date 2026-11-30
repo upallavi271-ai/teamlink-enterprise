@@ -71,9 +71,34 @@ function periodOf(words) {
   return { from: `${year}-01-01`, to: `${year}-12-31`, said: `${year}`, drop: [...used] };
 }
 
+// SPELLING SLIPS (founder 2026-11-30: "sai kumar nov month joiings" found nothing): a word of 5+ letters that is one letter off (two for 8+
+// letters) from a word this search knows reads as that word. Known words and short words are left as typed, so names are not changed.
+const VOCAB = ['joined', 'joining', 'joinings', 'joinees', 'dropped', 'dropouts', 'absconded', 'selected', 'selection', 'selections', 'rejected', 'rejection',
+  'rejections', 'pending', 'inprocess', 'ongoing', 'recruiters', 'recruiter', 'handling', 'managers', 'requirements', 'requirement', 'openings', 'positions',
+  'vacancies', 'clients', 'colleges', 'hospitals', 'companies', 'invoices', 'payments', 'agreements', 'interviews', 'offers',
+  'manufacturing', 'january', 'february', 'march', 'april', 'august', 'september', 'october', 'november', 'december', 'profiles', 'candidates', 'month', 'months'];
+const VOCAB_SET = new Set(VOCAB);
+function editDistance(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i += 1) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j += 1) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+function fixSlip(w) {
+  if (w.length < 5 || !/^[a-z]+$/.test(w) || VOCAB_SET.has(w) || STOP.has(w)) return w;
+  const max = w.length >= 8 ? 2 : 1;
+  let best = null; let bestD = max + 1;
+  VOCAB.forEach((v) => { const d = editDistance(w, v, max); if (d < bestD) { best = v; bestD = d; } });
+  return best || w;
+}
+
 // q: the typed text; returns { rest, params, said } - params use the search's own filter names (utils/atsSearch.js filtersOf)
 async function read(user, q) {
-  const words = String(q || '').toLowerCase().replace(/[?!.,]/g, ' ').split(/\s+/).filter(Boolean);
+  const words = String(q || '').toLowerCase().replace(/[?!.,]/g, ' ').split(/\s+/).filter(Boolean).map(fixSlip);
   const out = { rest: q, params: {}, said: [] };
   if (words.length < 2) return out; // one word: an ordinary search
   const drop = new Set();
@@ -142,4 +167,4 @@ async function read(user, q) {
   return out;
 }
 
-module.exports = { read, periodOf };
+module.exports = { read, periodOf, fixSlip };

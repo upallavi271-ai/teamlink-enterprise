@@ -1184,7 +1184,8 @@ const LIST_INCLUDE = {
 // department - raised, open now, on hold, closed. The Requirements page draws the table (By month / By department).
 router.get('/counts-by-month', async (req, res, next) => {
   try {
-    const rows = await prisma.requirement.findMany({ where: requirementWhere(req.user), select: { id: true, createdAt: true, status: true, department: true } });
+    // the page's filters (department, client, recruiter, TL, status ...) apply here too (founder 2026-11-30: Medical chosen, the table did not change)
+    const rows = await prisma.requirement.findMany({ where: await listWhere(req), select: { id: true, createdAt: true, status: true, department: true } });
     const BMF = require('../utils/businessMonthly'); // eslint-disable-line global-require
     const firstApp = await BMF.requirementFirstDays();
     const out = new Map();
