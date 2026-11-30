@@ -684,10 +684,13 @@ const BDE_CANDIDATE_STAGES = [
 // BDE check reaches EVERY BDE of that department's desk (BDE-EDU <- Education, BDE-MFG <-
 // Non IT MFG + Non IT Medical, BDE-MED <- Medical), not only the BDE named on the client.
 // The stage rule (bdeStageWhere) still applies: with the BDE or later, never before.
+// Two BDE seats on one desk (utils/bdeSplit.js): the jobs stay split, but a profile WAITING for the BDE check (WITH_BDE) shows to
+// both seats, so either can check it and send it on (founder 2026-11-30: Sirisha's profile on a G.Pullaiah job reached only Edu-1).
 function bdeDeskShareWhere(user, s) {
-  if (s.atsRole !== 'BDE' || isBdeTl(user) || user.atsBdeSplit) return null;
+  if (s.atsRole !== 'BDE' || isBdeTl(user)) return null;
   const depts = s.bdeDeskRequirementDepartments || [];
-  return depts.length ? { requirement: { department: { in: depts } } } : null;
+  if (!depts.length) return null;
+  return user.atsBdeSplit ? { requirement: { department: { in: depts } }, stage: 'WITH_BDE' } : { requirement: { department: { in: depts } } };
 }
 function bdeStageWhere() {
   return {
@@ -811,7 +814,7 @@ function applicationInScope(user, application) {
     // (the HOLD-after-sharing arm needs the stage history: not known here)
     if (!ctx.teamWhere) ctx.teamWhere = teamRequirementWhere(user);
     const desk = bdeDeskShareWhere(user, s);
-    return !!r && (matches(r, ctx.teamWhere) || (!!desk && matches(r, desk.requirement))) && BDE_CANDIDATE_STAGES.includes(application.stage);
+    return !!r && (matches(r, ctx.teamWhere) || (!!desk && matches(r, desk.requirement) && (!desk.stage || application.stage === desk.stage))) && BDE_CANDIDATE_STAGES.includes(application.stage);
   }
   if (s.atsRole === 'MANAGER') return true;
   if (!s.positions) {
