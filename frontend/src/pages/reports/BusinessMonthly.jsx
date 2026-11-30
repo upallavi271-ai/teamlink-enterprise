@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import api from '../../api';
 import Combo from '../../components/Combo.jsx';
+import Modal from '../../components/Modal.jsx';
 import '../../components/joindrop/joindrop.css';
 
 // ---------------------------------------------------------------------------
@@ -16,6 +17,48 @@ const COLS = [
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const monthWord = (m) => { const [y, mo] = String(m).split('-'); return `${MON[Number(mo) - 1]} ${y}`; };
 const n = (v) => (v ? Number(v).toLocaleString('en-IN') : <span className="small-muted">0</span>);
+const KIND_WORD = { agreements: 'Agreements signed', reqsRaised: 'Requirements that came', reqsOpen: 'Requirements open now', reqsClosed: 'Requirements closed now', selected: 'Selected', joined: 'Joined', dropped: 'Dropped' };
+
+// THE LIST BEHIND A NUMBER (founder 2026-11-30: "vaati meedha click chesthey, avi open avvali"): the people, requirements or agreements
+// counted in that cell, each opening its own page.
+function BizList({ ask, params, onClose }) {
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    api.get('/ats-report-pack/business/list', { params: { ...params, kind: ask.kind, month: ask.month || undefined, row: ask.row || undefined, person: ask.person || undefined } })
+      .then((x) => setD(x.data)).catch((e) => setErr((e.response && e.response.data && e.response.data.error) || 'Could not open the list.'));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const title = [KIND_WORD[ask.kind], ask.row, ask.month && monthWord(ask.month), ask.personName].filter(Boolean).join(' · ');
+  const people = ['selected', 'joined', 'dropped'].includes(ask.kind);
+  const reqs = ['reqsRaised', 'reqsOpen', 'reqsClosed'].includes(ask.kind);
+  return (
+    <Modal title={title} note={d ? `${d.total.toLocaleString('en-IN')}` : ''} size="xwide" onClose={onClose} bodyStyle={{ maxHeight: '70vh', overflow: 'auto' }}>
+      {err && <div className="notice red"><span>{err}</span></div>}
+      {!d && !err && <div className="small-muted">Loading…</div>}
+      {d && (
+        <table className="table">
+          <thead>
+            <tr>
+              {people && <><th>Candidate</th><th>Requirement</th><th>Client</th><th>Recruiter</th><th>Team lead</th><th>Department</th><th>{ask.kind === 'selected' ? 'Selected on' : ask.kind === 'joined' ? 'Joining date' : 'Dropped on'}</th></>}
+              {reqs && <><th>Requirement</th><th>Client</th><th>Department</th><th>Came on</th><th>Now</th></>}
+              {ask.kind === 'agreements' && <><th>Client</th><th>Department</th><th>Signed on</th><th>Agreement</th><th>BDE</th></>}
+            </tr>
+          </thead>
+          <tbody>
+            {d.rows.map((x) => (
+              <tr key={`${x.kind}-${x.id}-${x.date}`}>
+                {people && <><td><a href={`/candidates/${x.candidateId}?app=${x.applicationId}`}>{x.candidate || '—'}</a></td><td>{[x.reqCode, x.job].filter(Boolean).join(' · ')}</td><td>{x.client}</td><td>{x.recruiter}</td><td>{x.tl || '—'}</td><td>{x.department}</td><td>{x.date || '—'}</td></>}
+                {reqs && <><td><a href={`/requirements/${x.requirementId}`}>{[x.reqCode, x.job].filter(Boolean).join(' · ')}</a></td><td>{x.client}</td><td>{x.department}</td><td>{x.date || '—'}</td><td>{x.status}</td></>}
+                {ask.kind === 'agreements' && <><td><a href={`/clients/${x.clientId}`}>{x.client}</a></td><td>{x.department}</td><td>{x.date || '—'}</td><td>{x.status}</td><td>{x.bde || '—'}</td></>}
+              </tr>
+            ))}
+            {!d.rows.length && <tr><td colSpan={7} className="small-muted">Nothing here.</td></tr>}
+          </tbody>
+        </table>
+      )}
+    </Modal>
+  );
+}
 
 export default function BusinessMonthly() {
   const [f, setF] = useState({ from: '2025-01', to: '', department: '', tl: '', recruiter: '' });
@@ -36,6 +79,9 @@ export default function BusinessMonthly() {
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const cols = r && !r.agreementsShown ? COLS.filter(([k]) => k !== 'agreements') : COLS;
   const byPerson = !!(f.tl || f.recruiter);
+  const [ask, setAsk] = useState(null); // the number clicked: { kind, month, row, person, personName }
+  // a number that opens its list
+  const nb = (v, a) => (v ? <button type="button" className="link-btn" title="Open the list" onClick={() => setAsk(a)}>{Number(v).toLocaleString('en-IN')}</button> : <span className="small-muted">0</span>);
 
   return (
     <div>
@@ -65,9 +111,9 @@ export default function BusinessMonthly() {
             <table className="table">
               <thead><tr><th>Department</th>{cols.map(([k, l]) => <th key={k} style={{ textAlign: 'right' }}>{l}</th>)}</tr></thead>
               <tbody>
-                {r.byDept.map((d) => <tr key={d.department}><td><b>{d.department}</b></td>{cols.map(([k]) => <td key={k} style={{ textAlign: 'right' }}>{n(d[k])}</td>)}</tr>)}
+                {r.byDept.map((d) => <tr key={d.department}><td><b>{d.department}</b></td>{cols.map(([k]) => <td key={k} style={{ textAlign: 'right' }}>{nb(d[k], { kind: k, row: d.department })}</td>)}</tr>)}
               </tbody>
-              <tfoot><tr><td><b>All departments</b></td>{cols.map(([k]) => <td key={k} style={{ textAlign: 'right' }}><b>{n(r.total[k])}</b></td>)}</tr></tfoot>
+              <tfoot><tr><td><b>All departments</b></td>{cols.map(([k]) => <td key={k} style={{ textAlign: 'right' }}><b>{nb(r.total[k], { kind: k })}</b></td>)}</tr></tfoot>
             </table>
           </div>
 
@@ -82,13 +128,13 @@ export default function BusinessMonthly() {
                       <tr key={`${m.month}-${x.department}`}>
                         <td>{i === 0 ? <b>{monthWord(m.month)}</b> : ''}</td>
                         <td>{x.department}</td>
-                        {cols.map(([k]) => <td key={k} style={{ textAlign: 'right' }}>{n(x[k])}</td>)}
+                        {cols.map(([k]) => <td key={k} style={{ textAlign: 'right' }}>{nb(x[k], { kind: k, month: m.month, row: x.department })}</td>)}
                       </tr>
                     )),
                     <tr key={`${m.month}-total`} style={{ background: 'var(--bg-soft, rgba(127,127,127,.08))' }}>
                       <td>{lines.length ? '' : <b>{monthWord(m.month)}</b>}</td>
                       <td><b>Month total</b></td>
-                      {cols.map(([k]) => <td key={k} style={{ textAlign: 'right' }}><b>{n(m[k])}</b></td>)}
+                      {cols.map(([k]) => <td key={k} style={{ textAlign: 'right' }}><b>{nb(m[k], { kind: k, month: m.month })}</b></td>)}
                     </tr>,
                   ];
                 })}
@@ -106,9 +152,9 @@ export default function BusinessMonthly() {
                     <td>{p.seat || <span className="small-muted">-</span>}</td>
                     <td>{p.tl || <span className="small-muted">-</span>}</td>
                     <td>{p.department}</td>
-                    <td style={{ textAlign: 'right' }}>{n(p.selected)}</td>
-                    <td style={{ textAlign: 'right' }}>{n(p.joined)}</td>
-                    <td style={{ textAlign: 'right' }}>{n(p.dropped)}</td>
+                    <td style={{ textAlign: 'right' }}>{nb(p.selected, { kind: 'selected', person: p.key, personName: p.name })}</td>
+                    <td style={{ textAlign: 'right' }}>{nb(p.joined, { kind: 'joined', person: p.key, personName: p.name })}</td>
+                    <td style={{ textAlign: 'right' }}>{nb(p.dropped, { kind: 'dropped', person: p.key, personName: p.name })}</td>
                   </tr>
                 ))}
                 {!r.recruiters.length && <tr><td colSpan={7} className="small-muted">Nobody selected, joined or dropped in these months.</td></tr>}
@@ -117,6 +163,7 @@ export default function BusinessMonthly() {
           </div>
         </div>
       )}
+      {ask && <BizList ask={ask} params={params} onClose={() => setAsk(null)} />}
     </div>
   );
 }

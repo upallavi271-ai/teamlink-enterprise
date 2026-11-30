@@ -91,22 +91,43 @@ async function read(user, q) {
   const meaningful = statuses.length || types.size || dept || period || ev.size;
   if (!meaningful) return out;
   let rest = words.filter((w) => !drop.has(w) && !STOP.has(w));
-  // a client's or a person's name among the rest (only next to such words): the matching record becomes the filter
+  // A PERSON'S OR A CLIENT'S NAME among the rest (only next to such words). People first, two words before one ("sai kumar" = N Saikumar),
+  // compared on letters only; a client only for a word of 4+ letters (or two words) that is not part of a person's name - "sai" alone
+  // named half the colleges ("Sri Sai ...") and emptied the answer (2026-11-30).
+  const letters = (v) => String(v || '').toLowerCase().replace(/[^a-z]/g, '');
+  const used = new Set();
   const people = []; let client = null;
-  for (const w of [...rest]) {
-    if (w.length < 3) continue;
-    // eslint-disable-next-line no-await-in-loop
-    const c = !client ? await prisma.client.findFirst({ where: { name: { contains: w } }, select: { name: true } }) : null;
-    if (c) { client = w; rest = rest.filter((x) => x !== w); out.said.push(`client “${w}”`); continue; }
-    // eslint-disable-next-line no-await-in-loop
-    const us = await prisma.user.findMany({ where: { name: { contains: w }, OR: [{ atsRole: { in: ['RECRUITER', 'TL', 'STL', 'BDE'] } }, { role: { in: ['RECRUITER', 'TL', 'BDE'] } }] }, select: { id: true, name: true }, take: 5 });
-    if (us.length) { people.push(...us); rest = rest.filter((x) => x !== w); out.said.push(`${us.map((u) => u.name).join(' / ')}'s work`); }
+  const staff = await prisma.user.findMany({ where: { status: 'Active', OR: [{ atsRole: { in: ['RECRUITER', 'TL', 'STL', 'BDE'] } }, { role: { in: ['RECRUITER', 'TL', 'BDE'] } }] }, select: { id: true, name: true } });
+  const staffL = staff.map((u) => ({ ...u, l: letters(u.name), words: String(u.name || '').toLowerCase().split(/[^a-z]+/).filter(Boolean) }));
+  const findPeople = (term) => {
+    const t = letters(term);
+    if (t.length < 3) return [];
+    return staffL.filter((u) => u.words.includes(term) || (t.length >= 5 && u.l.includes(t)));
+  };
+  for (let i2 = 0; i2 < rest.length - 1; i2 += 1) { // two words first
+    if (used.has(i2) || used.has(i2 + 1)) continue;
+    const hit = findPeople(rest[i2] + rest[i2 + 1]);
+    if (hit.length && hit.length <= 5) { people.push(...hit); used.add(i2); used.add(i2 + 1); }
   }
+  rest.forEach((w, i2) => {
+    if (used.has(i2) || w.length < 4) return;
+    const hit = findPeople(w);
+    if (hit.length && hit.length <= 5) { people.push(...hit); used.add(i2); }
+  });
+  if (people.length) out.said.push(`${[...new Set(people.map((u) => u.name))].join(' / ')}'s work`);
+  const left = rest.filter((w, i2) => !used.has(i2));
+  for (const term of [...left.slice(0, -1).map((w, i2) => `${w} ${left[i2 + 1]}`), ...left.filter((w) => w.length >= 4)]) {
+    if (client) break;
+    // eslint-disable-next-line no-await-in-loop
+    const c = await prisma.client.findFirst({ where: { name: { contains: term } }, select: { name: true } });
+    if (c) { client = term; out.said.push(`client “${term}”`); }
+  }
+  rest = left.filter((w) => !(client && client.split(' ').includes(w)));
   if (statuses.length) { out.params.status = statuses.map((s) => s[0]).join(','); out.said.unshift(statuses.map((s) => s[1]).join(' + ')); }
   if (ev.size) out.params.ev = [...ev].join(',');
   if (statuses.some((s) => ['joined', 'dropped'].includes(s[0])) && !ev.size) out.params.ev = statuses.map((s) => (s[0] === 'joined' ? 'joining:joined' : 'joining:dropped')).filter((x, i, a) => a.indexOf(x) === i).join(',');
   if (client) out.params.client = client;
-  if (people.length) out.params.owner = people.map((u) => u.id).join(',');
+  if (people.length) out.params.owner = [...new Set(people.map((u) => u.id))].join(',');
   if (dept) { out.params.dept = dept; out.said.push(dept); }
   if (period) {
     out.params.from = period.from; out.params.to = period.to; out.said.push(period.said);

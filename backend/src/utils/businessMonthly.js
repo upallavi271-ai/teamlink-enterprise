@@ -55,6 +55,7 @@ async function build(q = {}) {
   const person = dir.person;
   const userIdOf = (key) => (String(key).startsWith('u:') ? key.slice(2) : null);
 
+  const items = []; // every thing behind a number (the list a click opens): { kind, month, department, recKey, ...what to show }
   const cells = new Map(); // `${month}|${dept}` -> counts
   const cell = (mo, d) => {
     const k = `${mo}|${d}`;
@@ -64,12 +65,17 @@ async function build(q = {}) {
 
   // ---- agreements (the client's; not narrowed by recruiter / TL) ----
   if (!byPerson) {
-    const clients = await prisma.client.findMany({ where: { agreementStatus: { in: ['SIGNED', 'ACTIVE', 'EXPIRED'] }, agreementSignedAt: { not: null }, NOT: { clientType: 'Internal' } }, select: { ownerDepartment: true, agreementSignedAt: true } });
-    clients.forEach((c) => { const mo = monthOf(istDay(c.agreementSignedAt)); const d = deptOf(c.ownerDepartment); if (inRange(mo) && deptOk(d)) cell(mo, d).agreements += 1; });
+    const clients = await prisma.client.findMany({ where: { agreementStatus: { in: ['SIGNED', 'ACTIVE', 'EXPIRED'] }, agreementSignedAt: { not: null }, NOT: { clientType: 'Internal' } }, select: { id: true, name: true, ownerDepartment: true, agreementSignedAt: true, agreementStatus: true, bdeOwner: true } });
+    clients.forEach((c) => {
+      const mo = monthOf(istDay(c.agreementSignedAt)); const d = deptOf(c.ownerDepartment);
+      if (!inRange(mo) || !deptOk(d)) return;
+      cell(mo, d).agreements += 1;
+      items.push({ kind: 'agreements', month: mo, department: d, id: c.id, client: c.name, clientId: c.id, date: istDay(c.agreementSignedAt), status: c.agreementStatus, bde: c.bdeOwner || '' });
+    });
   }
 
   // ---- requirements ----
-  const reqs = await prisma.requirement.findMany({ select: { id: true, department: true, createdAt: true, status: true, recruiterId: true, recruiterIds: true, tlId: true, internal: true } });
+  const reqs = await prisma.requirement.findMany({ select: { id: true, reqCode: true, title: true, department: true, createdAt: true, status: true, recruiterId: true, recruiterIds: true, tlId: true, internal: true, client: { select: { name: true } } } });
   const firstApp = await requirementFirstDays();
   reqs.forEach((r) => {
     if (r.internal) return;
@@ -80,6 +86,9 @@ async function build(q = {}) {
     const c = cell(mo, d);
     c.reqsRaised += 1;
     if (r.status === 'CLOSED') c.reqsClosed += 1; else c.reqsOpen += 1;
+    const base = { month: mo, department: d, id: r.id, requirementId: r.id, reqCode: r.reqCode || '', job: r.title || '', client: r.client ? r.client.name : '', date: firstDayOf(r, firstApp), status: r.status === 'CLOSED' ? 'Closed' : 'Open' };
+    items.push({ kind: 'reqsRaised', ...base });
+    items.push({ kind: r.status === 'CLOSED' ? 'reqsClosed' : 'reqsOpen', ...base });
   });
 
   // ---- the candidate facts: selected, joined, dropped ----
@@ -98,7 +107,7 @@ async function build(q = {}) {
     const part = await prisma.application.findMany({
       where: { id: { in: ids.slice(i, i + 500) } },
       select: {
-        id: true, stage: true, requirement: { select: { recruiterId: true, tlId: true, tl: true, bdeId: true, positionCode: true, department: true, internal: true } },
+        id: true, stage: true, candidateId: true, requirementId: true, requirement: { select: { recruiterId: true, tlId: true, tl: true, bdeId: true, positionCode: true, department: true, internal: true, reqCode: true, title: true, client: { select: { name: true } } } },
         candidate: { select: { name: true } },
         followUps: { select: { ownerUserId: true, ownerName: true, ownerRole: true, ownerPositionCode: true, tlUserId: true, tlName: true, bdeUserId: true, bdeName: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
         stageEvents: { where: W.REAL_EVENT, select: { actorUserId: true, actorName: true, actorRole: true, actorPositionCode: true, createdAt: true, toStage: true, fromStage: true }, orderBy: { createdAt: 'asc' } },
@@ -132,17 +141,17 @@ async function build(q = {}) {
     if (!first) return;
     const mo = monthOf(istDay(first.createdAt));
     if (!inRange(mo)) return;
-    facts.push({ kind: 'selected', mo, a, ...credit(a, first.createdAt, false) });
+    facts.push({ kind: 'selected', mo, day: istDay(first.createdAt), a, ...credit(a, first.createdAt, false) });
   });
   joinRows.forEach((j) => {
     const a = apps.get(j.applicationId);
     if (!a || (a.requirement && a.requirement.internal)) return;
     const jd = /^\d{4}-\d{2}-\d{2}/.test(String(j.joinedOn || '')) ? String(j.joinedOn).slice(0, 10) : null;
     const who = credit(a, jd ? `${jd}T23:59:59+05:30` : null, true);
-    if (jd && inRange(monthOf(jd))) facts.push({ kind: 'joined', mo: monthOf(jd), a, ...who });
+    if (jd && inRange(monthOf(jd))) facts.push({ kind: 'joined', mo: monthOf(jd), day: jd, a, ...who });
     if (j.status === 'Dropped') {
       const dd = /^\d{4}-\d{2}-\d{2}/.test(String(j.droppedOn || '')) ? String(j.droppedOn).slice(0, 10) : jd;
-      if (dd && inRange(monthOf(dd))) facts.push({ kind: 'dropped', mo: monthOf(dd), a, ...who });
+      if (dd && inRange(monthOf(dd))) facts.push({ kind: 'dropped', mo: monthOf(dd), day: dd, a, ...who });
     }
   });
   facts.forEach((f) => {
@@ -153,6 +162,12 @@ async function build(q = {}) {
     if (wantRec.length && !(f.rec && wantRec.includes(f.rec.key))) return;
     if (wantTl.length && !(f.tl && wantTl.includes(f.tl.key))) return;
     cell(f.mo, d)[f.kind] += 1;
+    const rq = f.a.requirement || {};
+    items.push({
+      kind: f.kind, month: f.mo, department: d, recKey: f.rec ? f.rec.key : 'none', id: f.a.id, applicationId: f.a.id, candidateId: f.a.candidateId,
+      candidate: (f.a.candidate && f.a.candidate.name) || '', reqCode: rq.reqCode || '', job: rq.title || '', client: rq.client ? rq.client.name : '',
+      recruiter: f.rec ? f.rec.label : 'Earlier recruiter (not recorded)', tl: f.tl ? f.tl.label : '', date: f.day || null,
+    });
     const pk = f.rec ? f.rec.key : 'none';
     if (!people.has(pk)) {
       const uid = f.rec && f.rec.userId;
@@ -177,6 +192,7 @@ async function build(q = {}) {
   return {
     from, to, months, departments: depts, rows, byDept, byMonth, total, recruiters, agreementsShown: !byPerson,
     choices: { departments: ['Education', 'Medical', 'Manufacturing'], recruiters: opt(recSeen), tls: opt(tlSeen) },
+    ...(q.withItems ? { items } : {}),
   };
 }
 
@@ -200,4 +216,17 @@ async function seatsNow() {
   return m;
 }
 
-module.exports = { build, requirementFirstDays, firstDayOf };
+// THE LIST BEHIND A NUMBER (founder 2026-11-30: "vaati meedha click chesthey, avi open avvali"): the same build and the same filters,
+// narrowed to one kind (agreements / reqsRaised / reqsOpen / reqsClosed / selected / joined / dropped), and to a month, a department
+// and a recruiter when the number was one of theirs.
+const KINDS = ['agreements', 'reqsRaised', 'reqsOpen', 'reqsClosed', 'selected', 'joined', 'dropped'];
+async function list(q = {}) {
+  const kind = KINDS.includes(q.kind) ? q.kind : null;
+  if (!kind) return { error: 'Pick a number to open.' };
+  const out = await build({ ...q, withItems: true });
+  const rows = out.items.filter((x) => x.kind === kind && (!q.month || x.month === q.month) && (!q.row || x.department === q.row) && (!q.person || x.recKey === q.person))
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  return { kind, total: rows.length, rows: rows.slice(0, 3000) };
+}
+
+module.exports = { build, list, requirementFirstDays, firstDayOf };

@@ -45,6 +45,14 @@ router.get('/business', guarded(async (req, res) => {
   }
   return res.json(await require('../utils/businessMonthly').build(req.query || {})); // eslint-disable-line global-require
 }));
+// the list behind one of its numbers (?kind=joined&month=2026-11&row=Education&person=u:<id> + the same filters)
+router.get('/business/list', guarded(async (req, res) => {
+  const P = require('../utils/permissions'); // eslint-disable-line global-require
+  if (!(P.stageGlobal(req.user) || ['MANAGER', 'ASSISTANT_MANAGER'].includes(P.stageRoleOf(req.user)))) {
+    return res.status(403).json({ error: 'Business by month is for the Super Admin, Admin and Managers.' });
+  }
+  return res.json(await require('../utils/businessMonthly').list(req.query || {})); // eslint-disable-line global-require
+}));
 
 function send(res, out) {
   res.setHeader('Content-Disposition', `attachment; filename="${out.name}"`);
