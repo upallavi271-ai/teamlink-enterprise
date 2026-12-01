@@ -163,7 +163,7 @@ function CheckInPanel() {
             <b>Web / mobile check-in</b>
             <span className="small-muted" style={{ display: 'block' }}>
               Opens your camera for a live picture (a quick head turn or blink) that is matched to your registered photo,
-              and records your location{st.geofence && st.geofence.enabled ? ` — it must be within ${st.geofence.radiusM} m of the office` : ''}.
+              and records your location{st.geofence && st.geofence.anyLocation ? ' — you may check in from any location' : st.geofence && st.geofence.enabled ? ` — it must be within ${st.geofence.radiusM} m of the office` : ''}.
             </span>
           </span>
           <span style={{ display: 'flex', gap: 6 }}>

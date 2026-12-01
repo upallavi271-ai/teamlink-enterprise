@@ -24,6 +24,8 @@ export function distanceText(m) {
 // geofence = { enabled, accuracyCounts, accuracyCapM, offices:[{name,latitude,longitude,radiusM}] } (from /attendance/checkin/status)
 // Same rule as the server: inside when distance - (the phone's GPS accuracy, up to the cap) <= the allowed distance.
 export function evaluateFence(geofence, pos) {
+  // a person the Super Admin allows to check in from any location is never refused here (the server records where they were)
+  if (geofence && geofence.anyLocation) return { known: false, inside: true };
   if (!geofence || !geofence.enabled || !geofence.offices || !geofence.offices.length || !pos) return { known: false, inside: true };
   const counts = geofence.accuracyCounts !== false;
   const cap = Number.isFinite(Number(geofence.accuracyCapM)) ? Number(geofence.accuracyCapM) : 300;

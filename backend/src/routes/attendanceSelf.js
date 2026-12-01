@@ -38,6 +38,7 @@ const { toCsv, toXlsx } = require('../utils/tabularExport');
 const { notifyDataIo } = require('../utils/dataIoNotify');
 const leaveCharge = require('../utils/leaveCharge');
 const fence = require('../utils/geofence');
+const ANY = require('../utils/anyLocation'); // people the Super Admin lets check in from any location
 const guard = require('../utils/punchGuard');
 const CS = require('../utils/checkinSettings'); // face mode, GPS-accuracy allowance, retention
 const faceRef = require('../utils/faceRef'); // each person's reference face, computed once
@@ -147,7 +148,7 @@ module.exports = function registerSelfAttendance(router, { getConfig, methodsOf,
       employeeId: own.id,
       methods: methodsOf(own).map((k) => ({ key: k, label: CHECKIN_ASSIGNABLE[k], web: WEB_METHODS.includes(k) })),
       hasPhoto: !!photo,
-      geofence: { enabled: !!(cfg.geofenceEnabled && cfg.officeLatitude != null), radiusM: cfg.geofenceRadiusM, accuracyCounts: cs.accuracyCounts, accuracyCapM: cs.accuracyCapM, ...fence.publicOffices(await fence.loadOffices(cfg)) },
+      geofence: { anyLocation: await ANY.has(prisma, own.id), enabled: !!(cfg.geofenceEnabled && cfg.officeLatitude != null), radiusM: cfg.geofenceRadiusM, accuracyCounts: cs.accuracyCounts, accuracyCapM: cs.accuracyCapM, ...fence.publicOffices(await fence.loadOffices(cfg)) },
       face: { mode: cs.faceMode, privacy: 'Your photo is used only to check your attendance.' },
       today,
       open: punches.length ? punches[punches.length - 1].direction === 'In' : false,
@@ -243,9 +244,11 @@ module.exports = function registerSelfAttendance(router, { getConfig, methodsOf,
     }
     const cfg = await getConfig();
     const offices = await fence.loadOffices(cfg);
-    const fenceInfo = locValid
+    let fenceInfo = locValid
       ? fence.check(offices, lat, lng, accuracy, { accuracyCounts: cs.accuracyCounts, accuracyCapM: cs.accuracyCapM })
       : { inside: true, status: locRule.status, distance: null, office: null, radiusM: null, others: [], lowAccuracy: false };
+    // a person ticked "Any location" is not refused for being outside; the punch keeps the real distance and says it was allowed
+    if (!fenceInfo.inside) fenceInfo = ANY.apply(fenceInfo, await ANY.has(prisma, own.id));
     if (!fenceInfo.inside) {
       // The refused attempt is kept for HR: who, when, how far away (GET /attendance/refused-attempts).
       const dirWord = challenge.direction === 'In' ? 'check in' : 'check out';
@@ -840,7 +843,8 @@ module.exports = function registerSelfAttendance(router, { getConfig, methodsOf,
     const direction = b.direction === 'Out' ? 'Out' : 'In';
     const cs = await CS.load();
     const accuracy = Number.isFinite(acc) && acc >= 0 ? acc : null;
-    const info = fence.check(await fence.loadOffices(await getConfig()), lat, lng, accuracy, { accuracyCounts: cs.accuracyCounts, accuracyCapM: cs.accuracyCapM });
+    let info = fence.check(await fence.loadOffices(await getConfig()), lat, lng, accuracy, { accuracyCounts: cs.accuracyCounts, accuracyCapM: cs.accuracyCapM });
+    if (!info.inside) info = ANY.apply(info, await ANY.has(prisma, own.id));
     if (!info.inside) {
       await logAudit({
         userId: req.user.id, action: `Check-${direction === 'In' ? 'in' : 'out'} refused: outside geofence`, entity: 'Employee', entityId: own.id,

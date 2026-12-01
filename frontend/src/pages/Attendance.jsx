@@ -625,6 +625,7 @@ function PunchLogTab({ isHR = false }) {
 function MethodAssignment() {
   const [data, setData] = useState(null);
   const [draft, setDraft] = useState({});
+  const [anyDraft, setAnyDraft] = useState({}); // "Any location" ticks not saved yet
   const [f, setF] = useState({ q: '', department: '', method: '' });
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
@@ -632,7 +633,7 @@ function MethodAssignment() {
 
   function load() {
     api.get('/attendance/checkin-methods')
-      .then((res) => { setData(res.data); setDraft({}); })
+      .then((res) => { setData(res.data); setDraft({}); setAnyDraft({}); })
       .catch((e) => setErr(e.response?.data?.error || 'Could not load the assignments.'));
   }
   useEffect(load, []);
@@ -664,14 +665,15 @@ function MethodAssignment() {
       return next;
     });
   };
-  const changed = data.employees.filter((e) => draft[e.id]
-    && [...draft[e.id]].sort().join(',') !== [...e.methods].sort().join(','));
+  const anywhere = (e) => (anyDraft[e.id] === undefined ? !!e.anyLocation : anyDraft[e.id]);
+  const changed = data.employees.filter((e) => (draft[e.id]
+    && [...draft[e.id]].sort().join(',') !== [...e.methods].sort().join(',')) || anywhere(e) !== !!e.anyLocation);
 
   async function save() {
     setMsg(''); setErr(''); setSaving(true);
     try {
       const res = await api.put('/attendance/checkin-methods', {
-        assignments: changed.map((e) => ({ employeeId: e.id, methods: draft[e.id] })),
+        assignments: changed.map((e) => ({ employeeId: e.id, methods: current(e), anyLocation: anywhere(e) })),
       });
       setMsg(`${res.data.changed} employee(s) updated.`);
       load();
@@ -690,6 +692,7 @@ function MethodAssignment() {
       <div style={{ padding: '12px 18px 0' }}>
         <div className="small-muted" style={{ marginBottom: 8 }}>
           An employee can check in only by the methods ticked here. With nothing ticked they cannot check in at all.
+          {' '}<b>Any location</b>: that person may check in and out on web or phone from anywhere, not only near the office (their real location is still saved and shown). The face check stays.
         </div>
         <div className="filter-row">
           <input placeholder="Employee ID or name" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} />
@@ -722,6 +725,7 @@ function MethodAssignment() {
                   </div>
                 </th>
               ))}
+              <th style={{ textAlign: 'center' }} title="Web / phone check-in from any location (for the people you tick)">Any location</th>
             </tr>
           </thead>
           <tbody>
@@ -743,10 +747,21 @@ function MethodAssignment() {
                       />
                     </td>
                   ))}
+                  <td style={{ textAlign: 'center' }}>
+                    <input
+                      type="checkbox"
+                      style={{ width: 16, height: 16, minHeight: 0 }}
+                      aria-label={`Any location for ${e.name}`}
+                      checked={anywhere(e)}
+                      disabled={!anywhere(e) && !now.some((k) => k !== 'Biometric')}
+                      title={!now.some((k) => k !== 'Biometric') ? 'Give this person a web check-in method (GPS / Location or Face Recognition) first' : 'May check in from any location'}
+                      onChange={(ev) => setAnyDraft((d) => ({ ...d, [e.id]: ev.target.checked }))}
+                    />
+                  </td>
                 </tr>
               );
             })}
-            {shown.length === 0 && <tr><td colSpan={3 + data.methods.length}><ListEmpty lf={{ activeCount: f.q || f.department || f.method ? 1 : 0, clear: () => setF({ q: '', department: '', method: '' }) }} noun="employees" /></td></tr>}
+            {shown.length === 0 && <tr><td colSpan={4 + data.methods.length}><ListEmpty lf={{ activeCount: f.q || f.department || f.method ? 1 : 0, clear: () => setF({ q: '', department: '', method: '' }) }} noun="employees" /></td></tr>}
           </tbody>
         </table>
       </div>

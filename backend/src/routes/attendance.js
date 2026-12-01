@@ -20,6 +20,7 @@ const registerSelfAttendance = require('./attendanceSelf');
 const attendancePolicy = require('../utils/attendancePolicy');
 const leaveCharge = require('../utils/leaveCharge');
 const WFH = require('../utils/workFromHome');
+const ANY = require('../utils/anyLocation'); // check in from any location, for the people the Super Admin ticks
 const markedLeave = require('../utils/markedLeave');
 
 const router = express.Router();
@@ -556,9 +557,10 @@ router.get('/checkin-methods', async (req, res) => {
     select: { id: true, employeeCode: true, name: true, department: true, designation: true, checkInMethods: true },
     orderBy: { name: 'asc' },
   });
+  const anywhere = new Set((await ANY.list(prisma)).map((p) => p.employeeId));
   res.json({
     methods: CHECKIN_KEYS.map((k) => ({ key: k, label: CHECKIN_ASSIGNABLE[k] })),
-    employees: employees.map(({ checkInMethods, ...e }) => ({ ...e, methods: methodsOf({ checkInMethods }) })),
+    employees: employees.map(({ checkInMethods, ...e }) => ({ ...e, methods: methodsOf({ checkInMethods }), anyLocation: anywhere.has(e.id) })),
   });
 });
 
@@ -568,18 +570,32 @@ router.put('/checkin-methods', async (req, res) => {
   if (!list.length) return res.status(400).json({ error: 'Nothing to save.' });
   let changed = 0;
   for (const a of list) {
-    const methods = [...new Set((Array.isArray(a.methods) ? a.methods : []).map(methodKey).filter(Boolean))];
     const employee = await prisma.employee.findUnique({ where: { id: String(a.employeeId || '') } });
     if (!employee) continue;
-    const next = methods.join(',') || null;
-    if ((employee.checkInMethods || null) === next) continue;
-    await prisma.employee.update({ where: { id: employee.id }, data: { checkInMethods: next } });
-    await logAudit({
-      userId: req.user.id, action: 'Check-in methods assigned', entity: 'Employee', entityId: employee.id,
-      fromValue: methodsOf(employee).map((k) => CHECKIN_ASSIGNABLE[k]).join(', ') || 'none',
-      toValue: methods.map((k) => CHECKIN_ASSIGNABLE[k]).join(', ') || 'none',
-    });
-    changed += 1;
+    let touched = false;
+    // CHECK IN FROM ANY LOCATION (utils/anyLocation.js): changed only when the request says yes or no
+    if (typeof a.anyLocation === 'boolean' && await ANY.set(prisma, employee.id, a.anyLocation, req.user)) {
+      await logAudit({
+        userId: req.user.id, actorName: req.user.name, action: 'Check-in from any location changed', entity: 'Employee', entityId: employee.id,
+        fromValue: a.anyLocation ? 'Office distance rule applies' : 'Any location', toValue: a.anyLocation ? 'Any location' : 'Office distance rule applies',
+      });
+      touched = true;
+    }
+    // methods are written only when the request carries them, so ticking a location never clears anybody's methods
+    if (Array.isArray(a.methods)) {
+      const methods = [...new Set(a.methods.map(methodKey).filter(Boolean))];
+      const next = methods.join(',') || null;
+      if ((employee.checkInMethods || null) !== next) {
+        await prisma.employee.update({ where: { id: employee.id }, data: { checkInMethods: next } });
+        await logAudit({
+          userId: req.user.id, action: 'Check-in methods assigned', entity: 'Employee', entityId: employee.id,
+          fromValue: methodsOf(employee).map((k) => CHECKIN_ASSIGNABLE[k]).join(', ') || 'none',
+          toValue: methods.map((k) => CHECKIN_ASSIGNABLE[k]).join(', ') || 'none',
+        });
+        touched = true;
+      }
+    }
+    if (touched) changed += 1;
   }
   res.json({ changed });
 });
