@@ -1491,19 +1491,38 @@ async function upcoming(user, { now = new Date() } = {}) {
   };
   const settings = await loadSettings();
   const out = { status: 200, today: count('today'), tomorrow: count('tomorrow'), switchOn: settings.enabled, countOnly: bde, scope: admin || (P.stageRoleOf(user) === 'MANAGER') ? 'all' : (['TL', 'STL'].includes(P.stageRoleOf(user)) ? 'team' : 'own') };
+  // WHO SCHEDULED IT, AND THEIR POSITION (founder 2026-12-01: "evaru schedule chesaro, valla name & valla position kuda raavali"):
+  // a person's message names them; an automatic one (an ATS trigger) names the trigger and whose action set it off
+  const shown = bde ? [] : mine.slice(0, 300);
+  const schedIds = [...new Set(shown.map((r) => r.scheduleId).filter(Boolean))];
+  const scheds = schedIds.length ? await q(`SELECT "id", "createdById", "createdBy", "history" FROM "MessageSchedule" WHERE "id" IN (${schedIds.map(() => '?').join(',')})`, ...schedIds).catch(() => []) : [];
+  const actorOf = new Map(scheds.map((s) => { let who = null; try { const h = JSON.parse(s.history || '[]'); const m = h.map((x) => /after (.+)'s action/.exec(x.text || '')).find(Boolean); who = m ? m[1] : null; } catch { /* old row */ } return [s.id, who]; }));
+  const names = [...new Set([...shown.map((r) => r.createdBy), ...actorOf.values()].filter((n) => n && !/^automatic:/i.test(n)))];
+  const ids = [...new Set(shown.map((r) => r.createdById).filter(Boolean))];
+  const people = names.length || ids.length ? await prisma.user.findMany({ where: { OR: [...(ids.length ? [{ id: { in: ids } }] : []), ...(names.length ? [{ name: { in: names } }] : [])] }, select: { id: true, name: true, employee: { select: { designation: true, positionAssignments: { where: { toDate: null }, select: { position: { select: { code: true } } } } } } } }).catch(() => []) : [];
+  const posOf = (u) => (u ? [...((u.employee && u.employee.positionAssignments) || []).map((a) => a.position && a.position.code).filter(Boolean), u.employee && u.employee.designation].filter(Boolean).join(' · ') || null : null);
+  const byId = new Map(people.map((u) => [u.id, u]));
+  const byName = new Map(people.map((u) => [u.name, u]));
+  const whoFor = (r) => {
+    const auto = /^automatic:/i.test(r.createdBy || '');
+    const actor = auto ? actorOf.get(r.scheduleId) : null;
+    if (auto) { const u = actor ? byName.get(actor) : null; return { by: `${r.createdBy}${actor ? `, after ${actor}'s action` : ''}`, byPosition: posOf(u) }; }
+    const u = byId.get(r.createdById) || byName.get(r.createdBy);
+    return { by: (u && u.name) || r.createdBy || null, byPosition: posOf(u) };
+  };
   if (!bde) {
     out.rows = mine.slice(0, 300).map((r) => {
       if (r.kind === 'custom') {
         const c = okCand.get(r.candidateId);
         return {
           id: r.id, applicationId: r.applicationId || null, candidateId: r.candidateId, candidate: c && c.name, role: null, kind: 'custom', own: true, eventAt: null, sendAt: r.sendAt, day: bucket(r),
-          channel: r.channel, status: r.status === 'sending' ? 'planned' : r.status, reason: r.reason, label: 'Your own message', deliveryStatus: r.deliveryStatus,
+          channel: r.channel, status: r.status === 'sending' ? 'planned' : r.status, reason: r.reason, label: /^automatic:/i.test(r.createdBy || '') ? 'Automatic message' : 'Your own message', deliveryStatus: r.deliveryStatus, ...whoFor(r),
         };
       }
       const a = ok.get(r.applicationId);
       return {
         id: r.id, applicationId: r.applicationId, candidateId: a.candidateId, candidate: a.candidate && a.candidate.name, role: a.requirement && a.requirement.title, kind: r.kind, eventAt: r.eventAt, sendAt: r.sendAt, day: bucket(r),
-        channel: r.channel, status: r.status === 'sending' ? 'planned' : r.status, reason: r.reason, label: labelFor(r.stepKey, r.sendAt, r.eventAt), deliveryStatus: r.deliveryStatus,
+        channel: r.channel, status: r.status === 'sending' ? 'planned' : r.status, reason: r.reason, label: labelFor(r.stepKey, r.sendAt, r.eventAt), deliveryStatus: r.deliveryStatus, ...whoFor(r),
       };
     });
   }

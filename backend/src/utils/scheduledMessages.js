@@ -70,9 +70,17 @@ async function contextFor(cand, applicationId, creatorName, settings) {
   if (!app) app = await prisma.application.findFirst({ where: { candidateId: cand.id }, orderBy: { createdAt: 'desc' }, include: APP_INCLUDE });
   const r = (app && app.requirement) || null;
   const named = r && !r.internal && settings && settings.nameClient && r.client && r.client.name;
+  // {recruiter} on an AUTOMATIC message (an ATS trigger: "Automatic: Selection message") is the candidate's recruiter, never the trigger's
+  // own name (founder 2026-12-01: a candidate got "Automatic: Selection message will call you")
+  let recruiter = creatorName;
+  if (!recruiter || /^automatic:/i.test(recruiter)) {
+    const uid = (app && app.ownerRecruiterId) || (r && r.recruiterId) || null;
+    const u = uid ? await prisma.user.findUnique({ where: { id: uid }, select: { name: true } }).catch(() => null) : null;
+    recruiter = (u && u.name) || 'TeamLink';
+  }
   return {
     name: txt(cand.name, 80).split(' ')[0] || 'there',
-    recruiter: creatorName || 'TeamLink',
+    recruiter,
     company: 'TeamLink',
     requirement: (r && txt(r.title, 120)) || 'the role',
     client: r && r.internal ? 'TeamLink' : (named ? r.client.name : 'our client'),

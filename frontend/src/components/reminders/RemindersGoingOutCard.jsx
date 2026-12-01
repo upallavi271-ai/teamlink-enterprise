@@ -52,8 +52,12 @@ export default function RemindersGoingOutCard() {
               {(d.rows || []).map((r) => (
                 <tr key={r.id}>
                   <td><Link to={r.own ? `/candidates/${r.candidateId}?tab=scheduled` : `/candidates/${r.candidateId}?app=${r.applicationId}`}>{r.candidate}</Link><div className="small-muted" style={{ fontSize: 11 }}>{r.role}</div></td>
-                  <td>{r.own ? <span className="small-muted">Your own message</span> : `${r.kind === 'joining' ? 'Joining' : 'Interview'} ${when(r.eventAt)}`}</td>
-                  <td><b>{when(r.sendAt)}</b><div className="small-muted" style={{ fontSize: 11 }}>{r.own ? 'Written by a person' : `Automatic: ${r.label}`}</div></td>
+                  <td>{r.own ? <span className="small-muted">{r.label || 'Your own message'}</span> : `${r.kind === 'joining' ? 'Joining' : 'Interview'} ${when(r.eventAt)}`}</td>
+                  <td>
+                    <b>{when(r.sendAt)}</b>
+                    <div className="small-muted" style={{ fontSize: 11 }}>{r.own ? (r.by ? `Scheduled by ${r.by}` : 'Written by a person') : `Automatic: ${r.label}`}</div>
+                    {r.byPosition && <div className="small-muted" style={{ fontSize: 11 }}>{r.byPosition}</div>}
+                  </td>
                   <td>{r.channel}</td>
                   <td><StatusChip tone={STATUS_TONE[r.status] || 'grey'}>{STATUS_WORD[r.status] || r.status}</StatusChip>{r.reason && ['failed', 'skipped'].includes(r.status) && <div className="rem-hist">{r.reason}</div>}</td>
                 </tr>

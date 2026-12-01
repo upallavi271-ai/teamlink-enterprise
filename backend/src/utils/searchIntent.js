@@ -20,7 +20,7 @@ const prisma = require('../db');
 
 const STOP = new Set(('profiles profile candidates candidate people persons person list show me all of in on at for the a an and with who which what how many '
   + 'much total count number get give details data info information report wise month months year years by from to is are was were please '
-  + 'lo ki ni vi valla vallu enti entha mandi chupinchu kavali kaavali ivvu cheppu ayina ayyaru ayinavi ayyina unna vunna em ela yela').split(' '));
+  + 'lo ki ni vi valla vallu enti entha mandi chupinchu kavali kaavali ivvu cheppu ayina ayyaru ayinavi ayyina unna vunna em ela yela team teams').split(' '));
 const STATUS = [
   [/^(joined|joining|joinings|join|joins|joinees?)$/, 'joined', 'Joined'],
   [/^(dropped|drop|drops|dropouts?|left|absconded)$/, 'dropped', 'Dropped'],
@@ -122,7 +122,7 @@ async function read(user, q) {
   const letters = (v) => String(v || '').toLowerCase().replace(/[^a-z]/g, '');
   const used = new Set();
   const people = []; let client = null;
-  const staff = await prisma.user.findMany({ where: { status: 'Active', OR: [{ atsRole: { in: ['RECRUITER', 'TL', 'STL', 'BDE'] } }, { role: { in: ['RECRUITER', 'TL', 'BDE'] } }] }, select: { id: true, name: true } });
+  const staff = await prisma.user.findMany({ where: { status: 'Active', OR: [{ atsRole: { in: ['RECRUITER', 'TL', 'STL', 'BDE'] } }, { role: { in: ['RECRUITER', 'TL', 'BDE'] } }] }, select: { id: true, name: true, atsRole: true } });
   const staffL = staff.map((u) => ({ ...u, l: letters(u.name), words: String(u.name || '').toLowerCase().split(/[^a-z]+/).filter(Boolean) }));
   const findPeople = (term) => {
     const t = letters(term);
@@ -152,13 +152,33 @@ async function read(user, q) {
   if (ev.size) out.params.ev = [...ev].join(',');
   if (statuses.some((s) => ['joined', 'dropped'].includes(s[0])) && !ev.size) out.params.ev = statuses.map((s) => (s[0] === 'joined' ? 'joining:joined' : 'joining:dropped')).filter((x, i, a) => a.indexOf(x) === i).join(',');
   if (client) out.params.client = client;
-  if (people.length) out.params.owner = [...new Set(people.map((u) => u.id))].join(',');
+  // A TEAM LEAD'S NAME MEANS THEIR TEAM'S WORK (founder 2026-12-01: "keerthana team joinings" found nothing - only jobs naming her as
+  // TL and profiles in her own name counted): the one TL of a department reads as that department; a TL who shares a department
+  // (Education's two) reads as their team's recruiters (utils/identity.js atsTeamUserIds) and the jobs they lead.
+  let ownerIds = [...new Set(people.map((u) => u.id))];
+  for (const u of people.filter((x) => ['TL', 'STL'].includes(String(x.atsRole || '').toUpperCase()))) {
+    // Education has two teams (Team A / Team B by seat): there a TL's name is their own team, never the whole department
+    const depts = require('./defaultTeamLead').departmentsOfSingleTl(u.id).filter((d) => !/^edu/i.test(String(d))); // eslint-disable-line global-require
+    if (depts.length && !dept) {
+      dept = depts[0];
+      ownerIds = ownerIds.filter((id) => id !== u.id);
+      out.said = out.said.map((w) => w.replace(`${u.name}'s work`, `${u.name}'s team`));
+    } else {
+      // eslint-disable-next-line no-await-in-loop, global-require
+      const team = await require('./identity').resolveIdentity(u.id).then((i) => i.atsTeamUserIds || []).catch(() => []);
+      ownerIds = [...new Set([...ownerIds, ...team])];
+      out.said = out.said.map((w) => w.replace(`${u.name}'s work`, `${u.name}'s team`));
+    }
+  }
+  if (ownerIds.length) out.params.owner = ownerIds.join(',');
   if (dept) { out.params.dept = dept; out.said.push(dept); }
   if (period) {
     out.params.from = period.from; out.params.to = period.to; out.said.push(period.said);
     if (statuses.some((s) => ['joined', 'dropped'].includes(s[0]))) out.params.dateOn = 'joining';
   }
   // which groups: what was asked; "vcare recruiters" = the client (with who handles it) and the people
+  // "keerthana TEAM joinings": with a team lead named, "team" is their team, not a request to list people
+  if (people.some((x) => ['TL', 'STL'].includes(String(x.atsRole || '').toUpperCase())) && words.some((w) => /^teams?$/.test(w)) && !words.some((w) => /^(recruiters?|tls?|handling|handled|handles|bdes?|managers?|leads?)$/.test(w))) types.delete('people');
   let type = [...types];
   if (!type.length && (statuses.length || ev.size)) type = ['candidates', 'events'];
   if (type.includes('people') && client) type = ['clients', 'people'];

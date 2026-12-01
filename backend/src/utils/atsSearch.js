@@ -193,11 +193,15 @@ const dateWhere = (f, field = 'createdAt') => {
 const joinDateWhere = (f) => (f.dateOn === 'joining' && (f.from || f.to) ? [{ joiningDate: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } }] : []);
 const LEFT = ['Replacement Due', 'Replaced', 'Left after Guarantee', 'Dropped'];
 const NOT_LEFT = { OR: [{ joiningStatus: null }, { joiningStatus: { notIn: LEFT } }] };
-// the stage words of the lists: Joined = still working; Dropped = rejected at any step or left after joining (the one definition of the History)
+// the stage words of the lists: Joined = still working. DROPPED IS NOT REJECTED (founder 2026-12-01: "rejected different, dropped
+// different"): Dropped = the candidate backed out - did not join after the offer (joining status Dropped), declined after being
+// selected (a rejection on the candidate's side), or joined and then left - as on the Joining page. Rejected = the client or TeamLink
+// said no.
+const CANDIDATE_DECLINED = { stageEvents: { some: { toStage: 'REJECTED', OR: [{ actorSide: 'Candidate' }, { reasonCategory: { contains: 'Candidate declined' } }] } } };
 const stageGroup = (s) => ({
   joined: { AND: [{ stage: { in: ['JOINED', 'HIRED'] } }, NOT_LEFT] },
-  dropped: { OR: [{ stage: 'REJECTED' }, { AND: [{ stage: { in: ['JOINED', 'HIRED'] } }, { joiningStatus: { in: LEFT } }] }] },
-  rejected: { stage: 'REJECTED' },
+  dropped: { OR: [{ joiningStatus: 'Dropped' }, { AND: [{ stage: { in: ['JOINED', 'HIRED'] } }, { joiningStatus: { in: LEFT } }] }, { AND: [{ stage: 'REJECTED' }, CANDIDATE_DECLINED] }] },
+  rejected: { AND: [{ stage: 'REJECTED' }, { NOT: CANDIDATE_DECLINED }, { OR: [{ joiningStatus: null }, { joiningStatus: { not: 'Dropped' } }] }] },
   active: { stage: { notIn: ['JOINED', 'HIRED', 'REJECTED', 'SELECTED', 'OFFER', 'OFFER_ACCEPTED'] } },
   selected: { stage: { in: ['SELECTED', 'OFFER', 'OFFER_ACCEPTED'] } },
 }[s] || null);
@@ -559,16 +563,19 @@ async function candidatesGroup(user, v, ctx) {
   let facets = null;
   if (full && !browse && count <= 3000 && count > 0) {
     const all = [...matchedBy.keys()];
-    const fa = all.length && all.length <= 6000 ? await prisma.application.findMany({ where: { AND: [{ candidateId: { in: all } }, SC.applicationWhere(user)] }, select: { candidateId: true, stage: true, joiningStatus: true, rollStatus: true } }) : [];
+    const fa = all.length && all.length <= 6000 ? await prisma.application.findMany({ where: { AND: [{ candidateId: { in: all } }, SC.applicationWhere(user)] }, select: { candidateId: true, stage: true, joiningStatus: true, rollStatus: true, stageEvents: { where: { toStage: 'REJECTED' }, select: { actorSide: true, reasonCategory: true } } } }) : [];
     const per = new Map();
     fa.forEach((a) => { if (!per.has(a.candidateId)) per.set(a.candidateId, []); per.get(a.candidateId).push(a); });
-    const buckets = { joined: 0, selected: 0, dropped: 0, active: 0 };
+    const buckets = { joined: 0, selected: 0, dropped: 0, rejected: 0, active: 0 };
+    const declined = (a) => a.stage === 'REJECTED' && (a.stageEvents || []).some((e) => e.actorSide === 'Candidate' || /candidate declined/i.test(e.reasonCategory || ''));
+    const droppedOne = (a) => a.joiningStatus === 'Dropped' || V.leftAfterJoining(a) || declined(a);
     all.forEach((id) => {
       const list = per.get(id) || [];
       if (!list.length) return;
       if (list.some((a) => H.JOINED.includes(a.stage) && !V.leftAfterJoining(a))) buckets.joined += 1;
       else if (list.some((a) => ['SELECTED', 'OFFER', 'OFFER_ACCEPTED'].includes(a.stage))) buckets.selected += 1;
-      else if (list.some((a) => a.stage === 'REJECTED' || V.leftAfterJoining(a))) buckets.dropped += 1;
+      else if (list.some(droppedOne)) buckets.dropped += 1;
+      else if (list.some((a) => a.stage === 'REJECTED')) buckets.rejected += 1;
       else buckets.active += 1;
     });
     const by = {};
@@ -838,14 +845,14 @@ async function search(user, textIn, opts = {}) {
     return {
       id, title: GROUP_TITLES[id], count: full ? g.count : Math.min(g.rows.length, take), more: full ? more : g.rows.length > take, offset: only ? offset : 0, rows: full ? g.rows.slice(0, cap) : g.rows.slice(0, take),
       breakdown: full ? (id === 'events' ? g.breakdown || null : (id === 'candidates' && g.facets && g.facets.status
-        ? [['active', 'In process'], ['selected', 'Selected'], ['joined', 'Joined (still working)'], ['dropped', 'Dropped / rejected']].map(([key, label]) => ({ key, label, count: g.facets.status[key] || 0, param: 'status' }))
+        ? [['active', 'In process'], ['selected', 'Selected'], ['joined', 'Joined (still working)'], ['dropped', 'Dropped (backed out / left)'], ['rejected', 'Rejected']].map(([key, label]) => ({ key, label, count: g.facets.status[key] || 0, param: 'status' }))
         : null)) : null,
     };
   }).filter((g) => g.rows.length > 0 || (full && g.count > 0));
   const counts = Object.fromEntries(GROUP_ORDER.map((id) => [id, full ? byId[id].count : byId[id].rows.length]));
   const facets = full ? {
     type: GROUP_ORDER.map((id) => ({ value: id, label: GROUP_TITLES[id], count: counts[id] })).filter((o) => o.count > 0),
-    status: candidates.facets ? [['joined', 'Joined'], ['selected', 'Selected'], ['dropped', 'Dropped'], ['active', 'In process']].map(([value, label]) => ({ value, label, count: candidates.facets.status[value] || 0 })) : undefined,
+    status: candidates.facets ? [['joined', 'Joined'], ['selected', 'Selected'], ['dropped', 'Dropped'], ['rejected', 'Rejected'], ['active', 'In process']].map(([value, label]) => ({ value, label, count: candidates.facets.status[value] || 0 })) : undefined,
     by: candidates.facets ? BY.map((value) => ({ value, label: { name: 'Name / number', client: 'Client', requirement: 'Requirement', recruiter: 'Recruiter', tl: 'TL', bde: 'BDE' }[value], count: candidates.facets.matched[value] || 0 })).filter((o) => o.count > 0) : undefined,
   } : {};
   return {
