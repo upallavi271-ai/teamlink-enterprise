@@ -83,7 +83,7 @@ export default function ClientCrm({ page }) {
       </div>
       {err && <div className="notice" role="alert">{err}</div>}
       {!rows && !err && <div className="small-muted">Loading the clients…</div>}
-      {rows && tab === 'dashboard' && <Overview clients={clients} navigate={navigate} />}
+      {rows && tab === 'dashboard' && <Overview clients={clients} />}
       {rows && tab === 'leads' && <Prospects clients={clients} q={q} setQ={setQ} />}
       {rows && tab === 'followups' && <FollowUps clients={clients} />}
       {rows && tab === 'deals' && <Pipeline clients={clients} />}
@@ -93,65 +93,92 @@ export default function ClientCrm({ page }) {
 }
 
 // ---- Overview --------------------------------------------------------------------------------------------------------------------------
-function Overview({ clients, navigate }) {
+function Overview({ clients }) {
+  // EVERY NUMBER OPENS ITS CLIENTS RIGHT HERE (founder 2026-12-01: "ikkada ekkada click chesina akkadey open avvali"): a card, a bar, an
+  // attention line or a BDE row lists its clients in a panel just under the cards; pressing the same thing again closes it.
+  const [drill, setDrill] = useState(null); // { key, title, list }
+  const show = (key, title, list) => {
+    setDrill((d) => (d && d.key === key ? null : { key, title, list }));
+    setTimeout(() => { const el = document.getElementById('ccrm-drill'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+  };
+  const on = (key) => !!(drill && drill.key === key);
   const active = clients.filter((c) => lifeOf(c) === 'Active');
   const inactive = clients.filter((c) => lifeOf(c) === 'Inactive');
   const noReq = clients.filter((c) => !c.totalRequirements);
   const unsigned = clients.filter((c) => !agreementIsSigned(c.agreementStatus));
-  const openReqs = clients.reduce((n, c) => n + (Number(c.openRequirements) || 0), 0);
-  const joined = clients.reduce((n, c) => n + (Number(c.joinedCount) || 0), 0);
+  const withOpen = clients.filter((c) => (Number(c.openRequirements) || 0) > 0).sort((x, y) => y.openRequirements - x.openRequirements);
+  const openReqs = withOpen.reduce((n, c) => n + Number(c.openRequirements), 0);
+  const withJoined = clients.filter((c) => (Number(c.joinedCount) || 0) > 0).sort((x, y) => y.joinedCount - x.joinedCount);
+  const joined = withJoined.reduce((n, c) => n + Number(c.joinedCount), 0);
   const money = clients.some((c) => c.invoiceSummary);
-  const outstanding = clients.reduce((n, c) => n + (c.invoiceSummary ? Number(c.invoiceSummary.outstanding) || 0 : 0), 0);
-  const count = (list, key) => {
+  const owing = clients.filter((c) => c.invoiceSummary && Number(c.invoiceSummary.outstanding) > 0.5).sort((x, y) => y.invoiceSummary.outstanding - x.invoiceSummary.outstanding);
+  const outstanding = owing.reduce((n, c) => n + Number(c.invoiceSummary.outstanding), 0);
+  const grouped = (keyName, key) => {
     const m = new Map();
-    list.forEach((c) => { const k = key(c) || 'Not set'; m.set(k, (m.get(k) || 0) + 1); });
-    return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([label, value]) => ({ key: label, label, value }));
+    clients.forEach((c) => { const k = key(c) || 'Not set'; if (!m.has(k)) m.set(k, []); m.get(k).push(c); });
+    return [...m.entries()].sort((x, y) => y[1].length - x[1].length)
+      .map(([label, list]) => ({ key: `${keyName}:${label}`, label, value: list.length, onClick: () => show(`${keyName}:${label}`, `${label} (${list.length})`, list) }));
   };
-  const steps = AGREEMENT_STEPS.map(([k, label]) => ({ key: k, label, value: clients.filter((c) => agreementStepOf(c.agreementStatus) === k).length, onClick: () => navigate('/crm/deals?side=client') }));
+  const steps = AGREEMENT_STEPS.map(([k, label]) => {
+    const list = clients.filter((c) => agreementStepOf(c.agreementStatus) === k);
+    return { key: `step:${k}`, label, value: list.length, onClick: () => show(`step:${k}`, `Agreement ${label} (${list.length})`, list) };
+  });
   const bdes = useMemo(() => {
     const m = new Map();
     clients.forEach((c) => {
       const k = c.bdeLabel || c.bdeName || 'No BDE yet';
-      const r = m.get(k) || { name: k, clients: 0, open: 0, joined: 0, unsigned: 0, noReq: 0 };
-      r.clients += 1; r.open += Number(c.openRequirements) || 0; r.joined += Number(c.joinedCount) || 0;
+      const r = m.get(k) || { name: k, list: [], open: 0, joined: 0, unsigned: 0, noReq: 0 };
+      r.list.push(c); r.open += Number(c.openRequirements) || 0; r.joined += Number(c.joinedCount) || 0;
       if (!agreementIsSigned(c.agreementStatus)) r.unsigned += 1;
       if (!c.totalRequirements) r.noReq += 1;
       m.set(k, r);
     });
-    return [...m.values()].sort((a, b) => b.clients - a.clients);
+    return [...m.values()].sort((x, y) => y.list.length - x.list.length);
   }, [clients]);
   const lateNext = clients.filter((c) => c.nextActionOverdue);
   const quiet = clients.filter((c) => (Number(c.openRequirements) || 0) > 0 && (daysSince(c.lastActivityAt) === null || daysSince(c.lastActivityAt) > 30));
   const unsignedWithWork = unsigned.filter((c) => (Number(c.openRequirements) || 0) > 0);
   const lateMoney = clients.filter((c) => c.invoiceSummary && (Number(c.invoiceSummary.overdueDays) || 0) > 0);
+  const see = (key, title, list) => ({ label: 'See', onClick: () => show(key, title, list) });
   return (
     <>
       <KpiRow>
-        <KpiTile icon="building" tone="blue" label="Clients" value={clients.length} sub={`${active.length} active · ${inactive.length} inactive`} onClick={() => navigate('/crm/accounts?side=client')} />
-        <KpiTile icon="star" tone="violet" label="No requirement yet" value={noReq.length} sub="New clients to get the first requirement from" onClick={() => navigate('/crm/leads?side=client')} />
-        <KpiTile icon="file" tone="amber" label="Agreement not signed" value={unsigned.length} sub={`${unsignedWithWork.length} of them already have open requirements`} onClick={() => navigate('/crm/deals?side=client')} />
-        <KpiTile icon="briefcase" tone="teal" label="Open requirements" value={openReqs} sub="Across all clients" onClick={() => navigate('/requirements?status=LIVE')} />
-        <KpiTile icon="check" tone="green" label="Joinings" value={joined} sub="People joined at these clients, all time" />
-        {money && <KpiTile icon="file" tone="red" label="Still to collect" value={inr(outstanding)} sub={`${lateMoney.length} client(s) paying late`} />}
+        <KpiTile icon="building" tone="blue" label="Clients" value={clients.length} sub={`${active.length} active · ${inactive.length} inactive`} active={on('all')} onClick={() => show('all', `All clients (${clients.length})`, clients)} />
+        <KpiTile icon="star" tone="violet" label="No requirement yet" value={noReq.length} sub="New clients to get the first requirement from" active={on('noreq')} onClick={() => show('noreq', `No requirement yet (${noReq.length})`, noReq)} />
+        <KpiTile icon="file" tone="amber" label="Agreement not signed" value={unsigned.length} sub={`${unsignedWithWork.length} of them already have open requirements`} active={on('unsigned')} onClick={() => show('unsigned', `Agreement not signed (${unsigned.length})`, unsigned)} />
+        <KpiTile icon="briefcase" tone="teal" label="Open requirements" value={openReqs} sub={`At ${withOpen.length} clients`} active={on('open')} onClick={() => show('open', `Clients with open requirements (${withOpen.length} clients, ${openReqs} requirements)`, withOpen)} />
+        <KpiTile icon="check" tone="green" label="Joinings" value={joined} sub={`At ${withJoined.length} clients, all time`} active={on('joined')} onClick={() => show('joined', `Clients with joinings (${withJoined.length})`, withJoined)} />
+        {money && <KpiTile icon="file" tone="red" label="Still to collect" value={inr(outstanding)} sub={`${lateMoney.length} client(s) paying late`} active={on('money')} onClick={() => show('money', `Money still to collect (${owing.length} clients)`, owing)} />}
       </KpiRow>
+      {drill && (
+        <div id="ccrm-drill">
+          <Panel title={drill.title} action={{ label: 'Close', onClick: () => setDrill(null) }} flush>
+            <ClientTable list={drill.list} extra={drill.key === 'money' ? ['Still to collect', (c) => inr(c.invoiceSummary.outstanding)] : null} />
+          </Panel>
+        </div>
+      )}
       <div className="crq4-row4">
-        <Panel title="Agreement steps" sub="Made → Sent → Signed → Active · press one for the pipeline"><BarList rows={steps} /></Panel>
-        <Panel title="Work status" sub="Running, On hold, Stopped, No requirement"><BarList rows={count(clients, (c) => c.deskStatus)} /></Panel>
-        <Panel title="Clients by department"><BarList rows={count(clients, (c) => deptLabel(c.ownerDepartment) || c.ownerDepartment)} /></Panel>
+        <Panel title="Agreement steps" sub="Made → Sent → Signed → Active · press one to list them"><BarList rows={steps} /></Panel>
+        <Panel title="Work status" sub="Press one to list them"><BarList rows={grouped('desk', (c) => c.deskStatus)} /></Panel>
+        <Panel title="Clients by department" sub="Press one to list them"><BarList rows={grouped('dept', (c) => deptLabel(c.ownerDepartment) || c.ownerDepartment)} /></Panel>
         <Panel title="Needs attention" icon="alert" iconTone="red">
           <AttentionList items={[
-            unsignedWithWork.length && { key: 'u', count: unsignedWithWork.length, label: 'Open requirements, agreement not signed', sub: 'Get the agreement signed', tone: 'amber', action: { label: 'See', to: '/crm/deals?side=client' } },
-            lateNext.length && { key: 'n', count: lateNext.length, label: 'Next step overdue', sub: 'A BDE follow-up is past its day', tone: 'red', action: { label: 'See', to: '/crm/followups?side=client' } },
-            quiet.length && { key: 'q', count: quiet.length, label: 'Open requirements, nothing done in 30 days', sub: 'Call the client', tone: 'red', action: { label: 'See', to: '/crm/accounts?side=client' } },
-            lateMoney.length && { key: 'm', count: lateMoney.length, label: 'Invoices paid late', sub: 'Follow up the payment', tone: 'amber' },
+            unsignedWithWork.length && { key: 'u', count: unsignedWithWork.length, label: 'Open requirements, agreement not signed', sub: 'Get the agreement signed', tone: 'amber', action: see('att:u', `Open requirements, agreement not signed (${unsignedWithWork.length})`, unsignedWithWork) },
+            lateNext.length && { key: 'n', count: lateNext.length, label: 'Next step overdue', sub: 'A BDE follow-up is past its day', tone: 'red', action: see('att:n', `Next step overdue (${lateNext.length})`, lateNext) },
+            quiet.length && { key: 'q', count: quiet.length, label: 'Open requirements, nothing done in 30 days', sub: 'Call the client', tone: 'red', action: see('att:q', `Open requirements, nothing done in 30 days (${quiet.length})`, quiet) },
+            lateMoney.length && { key: 'm', count: lateMoney.length, label: 'Invoices paid late', sub: 'Follow up the payment', tone: 'amber', action: see('att:m', `Invoices paid late (${lateMoney.length})`, lateMoney) },
           ]} />
         </Panel>
       </div>
-      <Panel title="BDEs" sub="Each client manager's clients and what they hold" flush>
+      <Panel title="BDEs" sub="Each client manager's clients and what they hold · press a row to list the clients" flush>
         <div className="tbl-wrap">
           <table className="table">
             <thead><tr><th>Client manager (BDE)</th><th style={{ textAlign: 'right' }}>Clients</th><th style={{ textAlign: 'right' }}>Open requirements</th><th style={{ textAlign: 'right' }}>Joinings</th><th style={{ textAlign: 'right' }}>Agreement not signed</th><th style={{ textAlign: 'right' }}>No requirement yet</th></tr></thead>
-            <tbody>{bdes.map((b) => <tr key={b.name}><td><b>{b.name}</b></td><td style={{ textAlign: 'right' }}>{b.clients}</td><td style={{ textAlign: 'right' }}>{b.open}</td><td style={{ textAlign: 'right' }}>{b.joined}</td><td style={{ textAlign: 'right' }}>{b.unsigned || '—'}</td><td style={{ textAlign: 'right' }}>{b.noReq || '—'}</td></tr>)}</tbody>
+            <tbody>{bdes.map((b) => (
+              <tr key={b.name} style={{ cursor: 'pointer' }} onClick={() => show(`bde:${b.name}`, `${b.name}: clients (${b.list.length})`, b.list)}>
+                <td><b>{b.name}</b></td><td style={{ textAlign: 'right' }}>{b.list.length}</td><td style={{ textAlign: 'right' }}>{b.open}</td><td style={{ textAlign: 'right' }}>{b.joined}</td><td style={{ textAlign: 'right' }}>{b.unsigned || '—'}</td><td style={{ textAlign: 'right' }}>{b.noReq || '—'}</td>
+              </tr>
+            ))}</tbody>
           </table>
         </div>
       </Panel>
