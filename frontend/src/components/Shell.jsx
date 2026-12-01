@@ -126,7 +126,19 @@ export default function Shell() {
   // 2026-10-21: for the logins that may open the founder's Green Start product, Omni-Channel is ONE sidebar entry that opens it (below Administration,
   // above Job Portal (public)). The other logins (BDE, BDE TL, Recruiter, Marketing, Finance) keep the group with the native pages.
   const { kids: omniKids, greenStart: omniGreenStart, aiMarketing: omniAiMarketing } = useOmniEntry(user);
-  const groups = useMemo(() => (omniKids && omniKids.length && !omniGreenStart ? [...baseGroups, ['omni', 'Omni-Channel', omniKids, '📣']] : baseGroups), [baseGroups, omniKids, omniGreenStart]);
+  const groupsAll = useMemo(() => (omniKids && omniKids.length && !omniGreenStart ? [...baseGroups, ['omni', 'Omni-Channel', omniKids, '📣']] : baseGroups), [baseGroups, omniKids, omniGreenStart]);
+  // THE CRM SIDEBAR FOLLOWS THE PRODUCT / CLIENT SWITCH (founder 2026-12-01: "appudu crm side bar kuda staffing related dhey open avvali kadha"):
+  // in the Client CRM (pages/crm/ClientCrm.jsx) the same five entries read Overview, Prospects, Follow-ups, Pipeline, Clients and keep ?side=client.
+  const crmSide = useMemo(() => {
+    const q = new URLSearchParams(search).get('side');
+    if (q === 'client' || q === 'product') return q;
+    try { return window.localStorage.getItem('tl.crm.side') === 'client' ? 'client' : 'product'; } catch { return 'product'; }
+  }, [search]);
+  const groups = useMemo(() => {
+    if (crmSide !== 'client') return groupsAll;
+    const CLIENT_LABEL = { '/crm/dashboard': 'Overview', '/crm/leads': 'Prospects', '/crm/followups': 'Follow-ups', '/crm/deals': 'Pipeline', '/crm/accounts': 'Clients' };
+    return groupsAll.map((g) => (g[0] !== 'crm' ? g : [g[0], 'Client CRM', g[2].map((it) => (CLIENT_LABEL[it.to] ? { ...it, to: `${it.to}?side=client`, label: CLIENT_LABEL[it.to] } : it)), g[3]]));
+  }, [groupsAll, crmSide]);
   const section = sectionOf(pathname, user);
   // The 🔔 count and its dropdown live in ./NotificationBell.jsx (§33).
 
