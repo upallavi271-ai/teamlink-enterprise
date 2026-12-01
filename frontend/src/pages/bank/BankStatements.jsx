@@ -257,9 +257,10 @@ export default function BankStatements() {
               <thead>
                 <tr>
                   <th>Date</th>
+                  <th>In / Out</th>
                   <th>Description</th>
-                  <th className="num">Debit</th>
-                  <th className="num">Credit</th>
+                  <th className="num">Out (Debit)</th>
+                  <th className="num">In (Credit)</th>
                   <th className="num">Balance</th>
                   <th>Ref no</th>
                   <th>Status</th>
@@ -278,6 +279,7 @@ export default function BankStatements() {
                     onKeyDown={onRowKey(t)}
                   >
                     <td className="s6-mono">{ddmmyyyy(t.txnDate)}</td>
+                    <td>{t.credit ? <span className="s6-pill green">IN ↓</span> : <span className="s6-pill red">OUT ↑</span>}</td>
                     <td className="bks-desc">{t.description}</td>
                     <td className="num s6-mono s6-red">{t.debit ? amt(t.debit) : '—'}</td>
                     <td className="num s6-mono s6-green">{t.credit ? amt(t.credit) : '—'}</td>
@@ -291,10 +293,10 @@ export default function BankStatements() {
                   </tr>
                 ))}
                 {mine && !rows.length && !loading && !err && (
-                  <tr><td colSpan="7" className="bks-empty">No transactions found</td></tr>
+                  <tr><td colSpan="8" className="bks-empty">No transactions found</td></tr>
                 )}
                 {!mine && (loading || !err) && (
-                  <tr><td colSpan="7" className="bks-empty">Loading…</td></tr>
+                  <tr><td colSpan="8" className="bks-empty">Loading…</td></tr>
                 )}
               </tbody>
             </table>
