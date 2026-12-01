@@ -2,9 +2,10 @@
 // Required: date, category, description, vendor / paid to, payment mode and
 // amount. Optional: GST %, bill / invoice number, the bill file, status (new
 // only) and notes. GST Amount = Amount × GST % and Total = Amount + GST are
-// worked out as you type. The Expense ID, Added By and Created At are the
+// worked out as you type, and so is the TDS we cut (on the amount before GST;
+// founder 2026-12-01) with what is left to pay. The Expense ID, Added By and Created At are the
 // server's. The older full form (ExpenseModal.jsx) is still one press away —
-// "Edit (full details)" — for TDS, HSN, GST treatment and the rest.
+// "Edit (full details)" — for HSN, GST treatment and the rest.
 //
 // ONE SCROLLING PAGE: the sections sit one below the other under their own
 // headings, a field is checked when you leave it, and Save takes you to the
@@ -22,6 +23,7 @@ import AddVendorModal from './AddVendorModal.jsx';
 
 export const NEW_MODES = ['Bank Transfer', 'UPI', 'Cash', 'Credit Card', 'Debit Card', 'Cheque', 'Other'];
 const GST_RATES = [0, 5, 12, 18, 28];
+const TDS_RATES = [0, 0.1, 1, 2, 5, 10, 20];
 // Spec 11: PDF, JPG, JPEG, PNG. The server (utils/attachments.js) checks the
 // file's first bytes as well and takes up to 5 MB.
 const BILL_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
@@ -45,6 +47,7 @@ function fromRow(r) {
     paymentMode: r.paymentMode || '',
     amount: r.base != null ? String(r.base) : '',
     gstPct: String(r.gstRate ?? 0),
+    tdsPct: String(Number(r.tds || 0) > 0 ? (r.tdsRate || 0) : 0),
     billNumber: r.billNumber || '',
     notes: r.remarks || r.notes || '',
     status: r.approvalStatus || r.status || 'PENDING',
@@ -56,7 +59,7 @@ function fromRow(r) {
   };
 }
 const BLANK = () => ({
-  expenseDate: todayIso(), category: '', description: '', vendor: '', paymentMode: '', amount: '', gstPct: '0',
+  expenseDate: todayIso(), category: '', description: '', vendor: '', paymentMode: '', amount: '', gstPct: '0', tdsPct: '0',
   billNumber: '', notes: '', status: 'PENDING', reason: '', howOften: 'once', paidByPerson: '', returned: false, returnedOn: '',
 });
 
@@ -111,6 +114,11 @@ export default function QuickExpenseModal({
   const moneyTouched = !editing || String(r2(amount)) !== String(r2(Number(row.base) || 0)) || gstPct !== Number(row.gstRate || 0);
   const shownGst = moneyTouched ? gstAmt : Number(row.gst || 0);
   const shownTotal = moneyTouched ? total : r2(Number(row.base || 0) + Number(row.gst || 0));
+  // TDS we cut: on the amount before GST. Left as stored until the amount or the rate is changed.
+  const tdsPct = Number(f.tdsPct) || 0;
+  const tdsTouched = editing ? tdsPct !== Number(fromRow(row).tdsPct) : tdsPct > 0;
+  const base = moneyTouched ? (amount > 0 ? amount : 0) : Number(row.base || 0);
+  const shownTds = tdsTouched || (moneyTouched && tdsPct > 0) ? r2((base * tdsPct) / 100) : (editing ? Number(row.tds || 0) : 0);
 
   const errors = useMemo(() => {
     const e = {};
@@ -160,9 +168,9 @@ export default function QuickExpenseModal({
     if (moneyTouched) {
       body.baseAmount = String(r2(amount));
       body.gstRatePct = String(gstPct);
-      // A bill that carries TDS keeps its TDS rate; the amount follows the new base.
-      if (editing && Number(row.tds || 0) > 0) body.tdsRatePct = String(row.tdsRate || 0);
     }
+    // A bill that carries TDS keeps its TDS rate (the amount follows a new base); a changed rate is sent by itself.
+    if (tdsTouched || (moneyTouched && tdsPct > 0)) body.tdsRatePct = String(tdsPct);
     // One-time or every month. A monthly one is remembered for the bank statement (the server keeps its Paid To name).
     if (f.howOften !== 'other' && (!editing || f.howOften !== fromRow(row).howOften)) {
       body.frequency = f.howOften === 'monthly' ? 'Monthly' : 'One-Time';
@@ -228,6 +236,8 @@ export default function QuickExpenseModal({
   };
   const rates = [...new Set([...GST_RATES, ...(editing ? [Number(row.gstRate || 0)] : [])])].sort((a, b) => a - b);
 
+  const tdsRates = [...new Set([...TDS_RATES, ...(editing ? [Number(fromRow(row).tdsPct)] : [])])].sort((a, b) => a - b);
+
   return (
     <Modal
       title={editing ? `Edit expense · ${row.expenseCode || ''}` : 'New Expense'}
@@ -237,7 +247,7 @@ export default function QuickExpenseModal({
       footer={(
         <>
           {onOpenFull && (
-            <button type="button" className="btn btn-ghost" onClick={onOpenFull} disabled={busy} title="The full expense form — TDS, HSN / SAC, GST treatment, due date and more">
+            <button type="button" className="btn btn-ghost" onClick={onOpenFull} disabled={busy} title="The full expense form — HSN / SAC, GST treatment, due date and more">
               {editing ? 'Edit (full details)' : 'Full form'}
             </button>
           )}
@@ -326,7 +336,7 @@ export default function QuickExpenseModal({
         </div>
         )}
 
-        <FormSection id="oe-qx-s-amount" title="Amount & GST" className="oe-qx-full" />
+        <FormSection id="oe-qx-s-amount" title="Amount, GST & TDS" className="oe-qx-full" />
         <label className={`field${bad('amount') ? ' oe-qx-bad' : ''}`} data-invalid={inv('amount')} onBlur={touch('amount')}><span>Amount (₹, before GST)</span>
           <input type="number" min="0" step="0.01" inputMode="decimal" value={f.amount} onChange={set('amount')} placeholder="0.00" aria-invalid={bad('amount') ? true : undefined} />
           {bad('amount') && <em className="oe-qx-err">{errors.amount}</em>}
@@ -336,18 +346,20 @@ export default function QuickExpenseModal({
             {rates.map((x) => <option key={x} value={String(x)}>{x}%</option>)}
           </Combo>
         </label>
+        <label className="field"><span>TDS we cut %</span>
+          <Combo value={String(tdsPct)} onChange={set('tdsPct')}>
+            {tdsRates.map((x) => <option key={x} value={String(x)}>{x ? `${x}%` : 'No TDS'}</option>)}
+          </Combo>
+          <em className="oe-qx-hint">Worked out on the amount before GST (office rent is usually 10%)</em>
+        </label>
 
         <div className="oe-qx-calc oe-qx-full" aria-live="polite">
           <div><span>Amount</span><b>{money2(moneyTouched ? (amount > 0 ? amount : 0) : row.base)}</b></div>
           <div><span>GST Amount{gstPct ? ` @ ${gstPct}%` : ''}</span><b>{money2(shownGst)}</b></div>
           <div className="tot"><span>Total (Amount + GST)</span><b>{money2(shownTotal)}</b></div>
+          {shownTds > 0 && <div><span>TDS cut{tdsPct ? ` @ ${tdsPct}%` : ''}</span><b>− {money2(shownTds)}</b></div>}
+          {shownTds > 0 && <div className="tot"><span>To pay after TDS</span><b>{money2(r2(shownTotal - shownTds))}</b></div>}
         </div>
-        {editing && Number(row.tds || 0) > 0 && (
-          <div className="small-muted oe-qx-full oe-qx-tds">
-            This bill also carries TDS {row.tdsRate ? `@ ${row.tdsRate}% ` : ''}({money2(row.tds)}) — it is kept as it is (paid to the vendor after TDS:
-            {' '}{money2(r2(shownTotal - Number(row.tds || 0)))}). Change TDS in <b>Edit (full details)</b>.
-          </div>
-        )}
 
         <FormSection id="oe-qx-s-bill" title="Bill, status & notes" className="oe-qx-full" />
         <label className="field"><span>Bill / Invoice Number</span>
