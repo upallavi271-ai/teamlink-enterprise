@@ -97,14 +97,18 @@ export default function ClientCrm({ page }) {
 }
 
 // ---- Overview --------------------------------------------------------------------------------------------------------------------------
-function Overview({ clients }) {
-  // EVERY NUMBER OPENS ITS CLIENTS RIGHT HERE (founder 2026-12-01: "ikkada ekkada click chesina akkadey open avvali"): a card, a bar, an
-  // attention line or a BDE row lists its clients in a panel just under the cards; pressing the same thing again closes it.
-  const [drill, setDrill] = useState(null); // { key, title, list }
-  const show = (key, title, list) => {
-    setDrill((d) => (d && d.key === key ? null : { key, title, list }));
-    setTimeout(() => { const el = document.getElementById('ccrm-drill'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
-  };
+function Overview({ clients: allClients }) {
+  // FILTERS ON THE OVERVIEW (founder 2026-12-01: "ikkada kuda filters vundali"): Status, Agreement, Department, BDE and Work status change
+  // every number on the page.
+  const fx = useClientFilters(allClients, { hideInactive: false });
+  const clients = fx.list;
+  // EVERY NUMBER OPENS ITS OWN ROWS RIGHT HERE (founder 2026-12-01: "ikkada ekkada click chesina akkadey open avvali", then "drill downs
+  // raavali (only dhaani related info raavali)"): a client count lists clients; Open requirements lists the requirements; Joinings the
+  // people who joined; Still to collect the unpaid invoices. Pressing the same thing again closes it.
+  const [drill, setDrill] = useState(null); // { key, title, list } | { key, title, kind, ids, open }
+  const scrollTo = () => setTimeout(() => { const el = document.getElementById('ccrm-drill'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+  const show = (key, title, list) => { setDrill((d) => (d && d.key === key ? null : { key, title, list })); scrollTo(); };
+  const showRows = (key, title, kind, list, open = false) => { setDrill((d) => (d && d.key === key ? null : { key, title, kind, ids: list.map((c) => c.id), open })); scrollTo(); };
   const on = (key) => !!(drill && drill.key === key);
   const active = clients.filter((c) => lifeOf(c) === 'Active');
   const inactive = clients.filter((c) => lifeOf(c) === 'Inactive');
@@ -148,21 +152,27 @@ function Overview({ clients }) {
   const quiet = clients.filter((c) => (Number(c.openRequirements) || 0) > 0 && (daysSince(c.lastActivityAt) === null || daysSince(c.lastActivityAt) > 30));
   const unsignedWithWork = unsigned.filter((c) => (Number(c.openRequirements) || 0) > 0);
   const lateMoney = clients.filter((c) => c.invoiceSummary && (Number(c.invoiceSummary.overdueDays) || 0) > 0);
+  // MARKET ADD-ONS (2026-12-01, the 360° comparison with Bullhorn / Recruit CRM / Loxo / Zoho Recruit ...): client health, feedback
+  // owed by the client, the replacement guarantee and collections by age
+  const healthGroups = HEALTH_ORDER.map((h) => { const list = clients.filter((c) => healthOf(c).level === h); return { key: `health:${h}`, label: h, value: list.length, tone: HEALTH_TONE[h], onClick: () => show(`health:${h}`, `${h} (${list.length})`, list) }; });
+  const waitingFeedback = clients.filter((c) => (Number(c.awaitingFeedback) || 0) > 0).sort((x, y) => y.awaitingFeedback - x.awaitingFeedback);
+  const inGuarantee = clients.filter((c) => (Number(c.inGuarantee) || 0) > 0).sort((x, y) => String(x.guaranteeEnds || '').localeCompare(String(y.guaranteeEnds || '')));
   const see = (key, title, list) => ({ label: 'See', onClick: () => show(key, title, list) });
   return (
     <>
+      <div className="card section" style={{ padding: '10px 12px', marginBottom: 12 }}>{fx.bar}</div>
       <KpiRow>
         <KpiTile icon="building" tone="blue" label="Clients" value={clients.length} sub={`${active.length} active · ${noReq.length} new · ${inactive.length} inactive`} active={on('all')} onClick={() => show('all', `All clients (${clients.length})`, clients)} />
         <KpiTile icon="star" tone="violet" label="New (no requirement yet)" value={noReq.length} sub="No job yet and no active agreement" active={on('noreq')} onClick={() => show('noreq', `New - no requirement yet (${noReq.length})`, noReq)} />
         <KpiTile icon="file" tone="amber" label="Unsigned agreement" value={unsigned.length} sub={`${unsignedWithWork.length} of them already have open requirements`} active={on('unsigned')} onClick={() => show('unsigned', `Agreement not signed (${unsigned.length})`, unsigned)} />
-        <KpiTile icon="briefcase" tone="teal" label="Open requirements" value={openReqs} sub={`At ${withOpen.length} clients`} active={on('open')} onClick={() => show('open', `Clients with open requirements (${withOpen.length} clients, ${openReqs} requirements)`, withOpen)} />
-        <KpiTile icon="check" tone="green" label="Joinings" value={joined} sub={`At ${withJoined.length} clients, all time`} active={on('joined')} onClick={() => show('joined', `Clients with joinings (${withJoined.length})`, withJoined)} />
-        {money && <KpiTile icon="file" tone="red" label="Still to collect" value={inr(outstanding)} sub={`${lateMoney.length} client(s) paying late`} active={on('money')} onClick={() => show('money', `Money still to collect (${owing.length} clients)`, owing)} />}
+        <KpiTile icon="briefcase" tone="teal" label="Open requirements" value={openReqs} sub={`At ${withOpen.length} clients`} active={on('open')} onClick={() => showRows('open', `Open requirements (${openReqs}) at ${withOpen.length} clients`, 'requirements', withOpen, true)} />
+        <KpiTile icon="check" tone="green" label="Joinings" value={joined} sub={`At ${withJoined.length} clients, all time`} active={on('joined')} onClick={() => showRows('joined', `People joined (${joined}) at ${withJoined.length} clients`, 'joinings', withJoined)} />
+        {money && <KpiTile icon="file" tone="red" label="Still to collect" value={inr(outstanding)} sub={`${lateMoney.length} client(s) paying late`} active={on('money')} onClick={() => showRows('money', `Unpaid invoices - ${inr(outstanding)} still to collect`, 'money', owing)} />}
       </KpiRow>
       {drill && (
         <div id="ccrm-drill">
           <Panel title={drill.title} action={{ label: 'Close', onClick: () => setDrill(null) }} flush>
-            <ClientTable list={drill.list} extra={drill.key === 'money' ? ['Still to collect', (c) => inr(c.invoiceSummary.outstanding)] : null} />
+            {drill.kind ? <DrillRows kind={drill.kind} ids={drill.ids} open={drill.open} bucket={drill.bucket} /> : <ClientTable list={drill.list} />}
           </Panel>
         </div>
       )}
@@ -175,9 +185,22 @@ function Overview({ clients }) {
             unsignedWithWork.length && { key: 'u', count: unsignedWithWork.length, label: 'Open requirements, agreement not signed', sub: 'Get the agreement signed', tone: 'amber', action: see('att:u', `Open requirements, agreement not signed (${unsignedWithWork.length})`, unsignedWithWork) },
             lateNext.length && { key: 'n', count: lateNext.length, label: 'Next step overdue', sub: 'A BDE follow-up is past its day', tone: 'red', action: see('att:n', `Next step overdue (${lateNext.length})`, lateNext) },
             quiet.length && { key: 'q', count: quiet.length, label: 'Open requirements, nothing done in 30 days', sub: 'Call the client', tone: 'red', action: see('att:q', `Open requirements, nothing done in 30 days (${quiet.length})`, quiet) },
-            lateMoney.length && { key: 'm', count: lateMoney.length, label: 'Invoices paid late', sub: 'Follow up the payment', tone: 'amber', action: see('att:m', `Invoices paid late (${lateMoney.length})`, lateMoney) },
+            lateMoney.length && { key: 'm', count: lateMoney.length, label: 'Invoices paid late', sub: 'Follow up the payment', tone: 'amber', action: { label: 'See', onClick: () => showRows('att:m', `Late invoices of ${lateMoney.length} client(s)`, 'money', lateMoney) } },
+            waitingFeedback.length && { key: 'f', count: waitingFeedback.reduce((n, c) => n + Number(c.awaitingFeedback), 0), label: `Profiles waiting for the client's answer (${waitingFeedback.length} clients)`, sub: 'Chase the feedback', tone: 'amber', action: see('att:f', `Clients who owe feedback on shared profiles (${waitingFeedback.length})`, waitingFeedback) },
+            inGuarantee.length && { key: 'g', count: inGuarantee.reduce((n, c) => n + Number(c.inGuarantee), 0), label: `Joiners still in the replacement guarantee (${inGuarantee.length} clients)`, sub: 'A drop now means a free replacement', tone: 'blue', action: see('att:g', `Clients with joiners still in the replacement guarantee (${inGuarantee.length})`, inGuarantee) },
           ]} />
         </Panel>
+      </div>
+      <div className="crq4-row4">
+        <Panel title="Client health" sub="Healthy · Watch · At risk · Dormant - press one to list them (rule under the list)"><BarList rows={healthGroups} /><div className="small-muted" style={{ fontSize: 11.5, marginTop: 6 }}>{HEALTH_RULE}</div></Panel>
+        <Panel title="Still to collect, by age" sub="Unpaid invoices by days past due - press one for the invoices"><Ageing ids={owing.map((c) => c.id)} show={money} onPick={(b, title) => { setDrill((d) => (d && d.key === `age:${b}` ? null : { key: `age:${b}`, title, kind: 'money', ids: owing.map((c) => c.id), bucket: b })); scrollTo(); }} /></Panel>
+        <Panel title="Profiles to clients" sub="Shared → interviews → selected → joined, all clients in view"><BarList showShare={false} rows={[
+          { key: 'cv', label: 'Profiles shared', value: clients.reduce((n, c) => n + (Number(c.candidatesSubmitted) || 0), 0) },
+          { key: 'iv', label: 'Client interviews', value: clients.reduce((n, c) => n + (Number(c.clientInterviews) || 0), 0) },
+          { key: 'sel', label: 'Selected', value: clients.reduce((n, c) => n + (Number(c.selectedCount) || 0), 0) },
+          { key: 'jn', label: 'Joined', value: joined },
+          { key: 'wt', label: 'Waiting for client answer', value: waitingFeedback.reduce((n, c) => n + Number(c.awaitingFeedback), 0), onClick: () => show('att:f', `Clients who owe feedback on shared profiles (${waitingFeedback.length})`, waitingFeedback) },
+        ]} /></Panel>
       </div>
       <Panel title="BDEs" sub="Each client manager's clients and what they hold · press a row to list the clients" flush>
         <div className="tbl-wrap">
@@ -206,11 +229,12 @@ function ClientTable({ list, extra }) {
   return (
     <div className="tbl-wrap">
       <table className="table">
-        <thead><tr><th>Client</th><th>Department</th><th>Client manager (BDE)</th><th>Work status</th><th style={{ textAlign: 'right' }}>Open requirements</th><th style={{ textAlign: 'right' }}>Joined</th><th>Agreement</th><th>Last activity</th>{extra ? <th>{extra[0]}</th> : null}</tr></thead>
+        <thead><tr><th>Client</th><th>Health</th><th>Department</th><th>Client manager (BDE)</th><th>Work status</th><th style={{ textAlign: 'right' }}>Open requirements</th><th style={{ textAlign: 'right' }}>Joined</th><th>Agreement</th><th>Last activity</th>{extra ? <th>{extra[0]}</th> : null}</tr></thead>
         <tbody>
           {list.map((c) => (
             <tr key={c.id}>
               <td><ClientLink c={c} />{c.displayCode ? <div className="small-muted" style={{ fontSize: 11.5 }}>{c.displayCode}</div> : null}</td>
+              <td title={healthOf(c).why}><StatusChip status={healthOf(c).level} tone={HEALTH_TONE[healthOf(c).level]} /></td>
               <td className="cell-muted">{deptLabel(c.ownerDepartment) || c.ownerDepartment || '—'}</td>
               <td className="cell-muted">{c.bdeLabel || c.bdeName || '—'}</td>
               <td>{c.deskStatus ? <StatusChip status={c.deskStatus} /> : <span className="cell-muted">Not set</span>}</td>
@@ -253,37 +277,136 @@ const FILTERS = [
   ['dept', 'Department', 'All departments', (c) => deptLabel(c.ownerDepartment) || c.ownerDepartment || 'No department', (v) => v],
   ['bde', 'Client manager (BDE)', 'Everyone', (c) => c.bdeLabel || c.bdeName || 'No BDE yet', (v) => v],
   ['desk', 'Work status', 'Any work status', (c) => c.deskStatus || 'Not set', (v) => v],
+  ['health', 'Client health', 'Any health', (c) => healthOf(c).level, (v) => v],
 ];
-function ClientList({ clients, q, setQ }) {
+// The filter bar (Overview and Clients): { list, bar, f }. hideInactive: the Clients list leaves inactive clients out until Status asks.
+function useClientFilters(clients, { hideInactive = true, q = '', setQ = null } = {}) {
   const [f, setF] = useState({});
   const passes = (c, skip) => FILTERS.every(([k, , , get]) => k === skip || !f[k] || get(c) === f[k])
-    && (skip === 'status' || f.status || lifeOf(c) !== 'Inactive') && hit(c, q);
+    && (!hideInactive || skip === 'status' || f.status || lifeOf(c) !== 'Inactive') && hit(c, q);
   const optionsOf = ([k, , , get]) => {
     const m = new Map();
     clients.filter((c) => passes(c, k)).forEach((c) => { const v = get(c); m.set(v, (m.get(v) || 0) + 1); });
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
   };
-  const list = clients.filter((c) => passes(c)).sort((a, b) => (Number(b.openRequirements) || 0) - (Number(a.openRequirements) || 0) || a.name.localeCompare(b.name));
+  const list = clients.filter((c) => passes(c));
   const any = Object.values(f).some(Boolean) || q;
+  const bar = (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+      {setQ && <Search q={q} setQ={setQ} />}
+      {FILTERS.map((def) => {
+        const [k, label, all, , show] = def;
+        const opts = optionsOf(def);
+        const total = opts.reduce((n, [, c]) => n + c, 0);
+        return (
+          <select key={k} className="input" style={{ width: 'auto', minWidth: 150 }} aria-label={label} title={label} value={f[k] || ''} onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))}>
+            <option value="">{`${all} (${total})`}</option>
+            {opts.map(([v, c]) => <option key={v} value={v}>{`${show(v)} (${c})`}</option>)}
+          </select>
+        );
+      })}
+      {any && <button type="button" className="btn btn-sm" onClick={() => { setF({}); if (setQ) setQ(''); }}>Clear filters</button>}
+    </div>
+  );
+  return { list, bar, f };
+}
+
+function ClientList({ clients, q, setQ }) {
+  const fx = useClientFilters(clients, { hideInactive: true, q, setQ });
+  const list = [...fx.list].sort((a, b) => (Number(b.openRequirements) || 0) - (Number(a.openRequirements) || 0) || a.name.localeCompare(b.name));
   return (
-    <Panel title={`Clients (${list.length})`} sub={f.status ? 'Most open requirements first' : 'Inactive clients are left out until Status asks for them · most open requirements first'}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 10 }}>
-        <Search q={q} setQ={setQ} />
-        {FILTERS.map((def) => {
-          const [k, label, all, , show] = def;
-          const opts = optionsOf(def);
-          const total = opts.reduce((n, [, c]) => n + c, 0);
-          return (
-            <select key={k} className="input" style={{ width: 'auto', minWidth: 150 }} aria-label={label} title={label} value={f[k] || ''} onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))}>
-              <option value="">{`${all} (${total})`}</option>
-              {opts.map(([v, c]) => <option key={v} value={v}>{`${show(v)} (${c})`}</option>)}
-            </select>
-          );
-        })}
-        {any && <button type="button" className="btn btn-sm" onClick={() => { setF({}); setQ(''); }}>Clear filters</button>}
-      </div>
+    <Panel title={`Clients (${list.length})`} sub={fx.f.status ? 'Most open requirements first' : 'Inactive clients are left out until Status asks for them · most open requirements first'}>
+      <div style={{ marginBottom: 10 }}>{fx.bar}</div>
       <ClientTable list={list} />
     </Panel>
+  );
+}
+
+// ---- drill-down rows (crm/staffingDrill.js): the requirements, the people who joined, the unpaid invoices ------------------------------
+// collections by age (days past the due date)
+const BUCKETS = [['due', 'Not due yet', 0, 0], ['b30', '1-30 days late', 1, 30], ['b60', '31-60 days late', 31, 60], ['b90', '61-90 days late', 61, 90], ['b90p', 'More than 90 days late', 91, 100000]];
+const inBucket = (r, b) => { const x = BUCKETS.find(([k]) => k === b); return !x || (r.daysLate >= x[2] && r.daysLate <= x[3]); };
+function Ageing({ ids, show, onPick }) {
+  const [rows, setRows] = useState(null);
+  useEffect(() => {
+    if (!show || !ids.length) { setRows([]); return; }
+    api.post('/crm/staffing/drill', { kind: 'money', clientIds: ids }).then((r) => setRows(r.data.rows || [])).catch(() => setRows([]));
+  }, [show, ids.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!show) return <div className="small-muted">Not part of your role.</div>;
+  if (!rows) return <div className="small-muted">Loading…</div>;
+  const tones = { due: 'green', b30: 'amber', b60: 'amber', b90: 'red', b90p: 'red' };
+  return (
+    <BarList format={(v) => inr(v)} rows={BUCKETS.map(([k, label]) => {
+      const list = rows.filter((r) => inBucket(r, k));
+      const sum = list.reduce((n, r) => n + r.outstanding, 0);
+      return { key: k, label: `${label} (${list.length})`, value: sum, tone: tones[k], onClick: () => onPick(k, `Unpaid invoices - ${label}: ${inr(sum)}`) };
+    })} />
+  );
+}
+
+// CLIENT HEALTH (the market's "client health score", kept simple and readable): from the client's own facts
+const HEALTH_ORDER = ['At risk', 'Watch', 'Healthy', 'Dormant'];
+const HEALTH_TONE = { 'At risk': 'red', Watch: 'amber', Healthy: 'green', Dormant: 'slate' };
+const HEALTH_RULE = 'At risk: open requirements with nothing done in 30 days, an invoice more than 60 days late, or open requirements on an unsigned agreement. Watch: nothing done in 15 days, any late invoice, a next step overdue, or profiles waiting for the client\'s answer. Dormant: inactive, or no open requirement and nothing done in 60 days. Healthy: the rest.';
+function healthOf(c) {
+  const open = Number(c.openRequirements) || 0;
+  const idle = daysSince(c.lastActivityAt);
+  const late = c.invoiceSummary ? Number(c.invoiceSummary.overdueDays) || 0 : 0;
+  const why = [];
+  if (lifeOf(c) === 'Inactive') return { level: 'Dormant', why: 'Inactive' };
+  if (open && (idle === null || idle > 30)) why.push('open requirements, nothing done in 30 days');
+  if (late > 60) why.push(`invoice ${late} days late`);
+  if (open && !agreementIsSigned(c.agreementStatus)) why.push('open requirements on an unsigned agreement');
+  if (why.length) return { level: 'At risk', why: why.join('; ') };
+  if (!open && (idle === null || idle > 60)) return { level: 'Dormant', why: 'no open requirement, nothing done in 60 days' };
+  if (idle !== null && idle > 15) why.push(`nothing done in ${idle} days`);
+  if (late > 0) why.push(`invoice ${late} days late`);
+  if (c.nextActionOverdue) why.push('next step overdue');
+  if ((Number(c.awaitingFeedback) || 0) > 0) why.push(`${c.awaitingFeedback} profile(s) waiting for the client's answer`);
+  if (why.length) return { level: 'Watch', why: why.join('; ') };
+  return { level: 'Healthy', why: 'active, worked on recently, nothing late' };
+}
+
+function DrillRows({ kind, ids, open, bucket }) {
+  const [rows, setRows] = useState(null);
+  const [err, setErr] = useState('');
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    setRows(null); setErr('');
+    api.post('/crm/staffing/drill', { kind, clientIds: ids, open: !!open })
+      .then((r) => setRows(r.data.hidden ? [] : (r.data.rows || []).filter((x) => kind !== 'money' || !bucket || inBucket(x, bucket))))
+      .catch((e) => setErr((e.response && e.response.data && e.response.data.error) || 'Could not load these rows.'));
+  }, [kind, open, bucket, ids.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (err) return <div className="notice" role="alert">{err}</div>;
+  if (!rows) return <div className="small-muted" style={{ padding: 12 }}>Loading…</div>;
+  const needle = q.trim().toLowerCase();
+  const shown = needle ? rows.filter((r) => Object.values(r).some((v) => String(v || '').toLowerCase().includes(needle))) : rows;
+  if (!rows.length) return <div className="empty"><h3>Nothing here</h3>No rows for these clients.</div>;
+  const right = { textAlign: 'right' };
+  return (
+    <>
+      <div style={{ padding: '8px 12px' }}><Search q={q} setQ={setQ} placeholder="Search these rows" /> <span className="small-muted">{`${shown.length} of ${rows.length}`}</span></div>
+      <div className="tbl-wrap" style={{ maxHeight: 520, overflow: 'auto' }}>
+        {kind === 'requirements' && (
+          <table className="table">
+            <thead><tr><th>Requirement</th><th>Client</th><th>Department</th><th>Status</th><th style={right}>Openings</th><th style={right}>Candidates</th><th style={right}>Joined</th><th>Recruiter</th><th>TL</th><th>Added</th></tr></thead>
+            <tbody>{shown.map((r) => <tr key={r.id}><td><Link to={`/requirements/${r.id}`}><b>{r.title}</b></Link><div className="small-muted" style={{ fontSize: 11.5 }}>{r.code}</div></td><td><Link to={`/clients/${r.clientId}`}>{r.client}</Link></td><td className="cell-muted">{deptLabel(r.department) || r.department || '—'}</td><td><StatusChip status={r.open ? 'Open' : 'Closed'} tone={r.open ? 'green' : 'grey'} /></td><td style={right}>{r.openings || '—'}</td><td style={right}>{r.candidates || '—'}</td><td style={right}>{r.joined || '—'}</td><td className="cell-muted">{r.recruiter || '—'}</td><td className="cell-muted">{r.tl || '—'}</td><td className="cell-muted">{r.added ? day(r.added) : '—'}</td></tr>)}</tbody>
+          </table>
+        )}
+        {kind === 'joinings' && (
+          <table className="table">
+            <thead><tr><th>Person</th><th>Joined on</th><th>Client</th><th>Requirement</th><th>Department</th><th>Recruiter</th></tr></thead>
+            <tbody>{shown.map((r) => <tr key={r.id}><td><Link to={`/candidates/${r.candidateId}`}><b>{r.candidate}</b></Link></td><td className="cell-muted">{r.joinedOn ? day(r.joinedOn) : '—'}</td><td><Link to={`/clients/${r.clientId}`}>{r.client}</Link></td><td className="cell-muted">{r.requirement}</td><td className="cell-muted">{deptLabel(r.department) || r.department || '—'}</td><td className="cell-muted">{r.recruiter || '—'}</td></tr>)}</tbody>
+          </table>
+        )}
+        {kind === 'money' && (
+          <table className="table">
+            <thead><tr><th>Invoice</th><th>Client</th><th>Candidate</th><th>Invoice date</th><th>Due</th><th style={right}>Total</th><th style={right}>Received</th><th style={right}>Still to collect</th><th>Late</th></tr></thead>
+            <tbody>{shown.map((r) => <tr key={r.id}><td><Link to={`/invoices/${r.id}`}><b>{r.number || '—'}</b></Link></td><td><Link to={`/clients/${r.clientId}`}>{r.client}</Link></td><td className="cell-muted">{r.candidate || '—'}</td><td className="cell-muted">{r.invoiceDate ? day(r.invoiceDate) : '—'}</td><td className="cell-muted">{r.dueDate ? day(r.dueDate) : '—'}</td><td style={right}>{inr(r.total)}</td><td style={right}>{inr(r.received)}</td><td style={right}><b>{inr(r.outstanding)}</b></td><td>{r.daysLate ? <StatusChip status={`${r.daysLate} days late`} tone="red" /> : <span className="cell-muted">Not due</span>}</td></tr>)}</tbody>
+          </table>
+        )}
+      </div>
+    </>
   );
 }
 

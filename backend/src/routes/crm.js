@@ -74,6 +74,8 @@ const kindOf = (req) => KIND[req.params.kind];
 // CRM wave A (2026-11-24): own rules, approvals, webhooks, Slack / Teams, API keys, report builder, own dashboard, leaderboard, trends (routes/crmWave.js)
 router.use('/a', require('./crmWaveA')); // all under /api/crm/a/... (a path of its own, beside wave D's /api/crm/plus)
 router.get('/me', wrap((req) => CRM.me(req.user)));
+// the Client (staffing) CRM's drill-downs: a number opens its own rows (crm/staffingDrill.js, 2026-12-01)
+router.post('/staffing/drill', async (req, res, next) => { try { res.json(await require('../crm/staffingDrill').drill(req.user, req.body || {})); } catch (e) { next(e); } }); // eslint-disable-line global-require
 router.get('/dashboard', wrap((req) => CRM.dashboard(req.user, { mine: String(req.query.mine || '') === '1' })));
 router.post('/duplicates', wrap(async (req) => ({ status: 200, body: { duplicates: await CRM.duplicatesOf(req.body || {}, { exceptLeadId: req.body && req.body.exceptLeadId }) } })));
 
