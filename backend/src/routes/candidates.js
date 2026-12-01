@@ -1435,6 +1435,14 @@ function sortRows(rows, q) {
       return 0;
     })
     .map((x) => x.r);
+  // NEW ON TOP (founder 2026-12-01: "kothaga ey candidate vachina ... piaina ney vundali"): with the newest-first date orders, a person
+  // added to TeamLink in the last 48 hours comes first (newest first), even when their applied date (from a sheet or the portal) is older.
+  if (dir === -1 && ['applied', 'created', 'cameOn'].includes(sortKey)) {
+    const since = Date.now() - 48 * 3600e3;
+    const added = (r) => { const t = r.createdAt ? new Date(r.createdAt).getTime() : 0; return t >= since && t <= Date.now() + 60e3 ? t : 0; };
+    const fresh = sorted.filter((r) => added(r)).sort((x, y) => added(y) - added(x));
+    if (fresh.length) { const set = new Set(fresh); return { rows: [...fresh, ...sorted.filter((r) => !set.has(r))], sortKey, dir }; }
+  }
   return { rows: sorted, sortKey, dir };
 }
 
