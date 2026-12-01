@@ -117,13 +117,10 @@ export function nextActionsFor(user, stage, app = null) {
   const out = [];
   // STILL IN THE JOB PORTAL SCREENING: the work is on the Job Portal's
   // Applications & screening tab, ending in Send to ATS.
+  // THE SCREENING AND "SEND TO ATS" BUTTONS LIVE IN THE JOB PORTAL (founder 2026-12-01: "ee buttons job portal lo vundali"): a profile
+  // still being screened shows one way there from the ATS profile; the check and the send are done on the Job Portal page.
   if (app && isPreAtsApplication(app)) {
-    if (['RECRUITER_REVIEW', 'RECRUITER_APPROVED'].includes(stage) && is('recruiter', 'hr')) {
-      // internal hiring: no "ATS" words for HR - the same step, said as what it means (founder 2026-11-03: "send to ats ani endhuku vasthundhi. internal ki")
-      out.push({ id: 'send_to_ats', label: isInternalApp(app) ? 'Approve → book interview' : 'Send to ATS', kind: 'send_to_ats' });
-    } else if (is('recruiter', 'hr')) {
-      out.push({ id: 'screening', label: 'Open Job Portal screening', kind: 'screening' });
-    }
+    if (is('recruiter', 'hr')) out.push({ id: 'screening', label: 'Open in Job Portal', kind: 'screening' });
     return out;
   }
   // INTERNAL HIRING: HR Review → Dept Head / TL → Interview (no BDE / client).
@@ -698,12 +695,13 @@ export function CandidateActions({
   }
 
   const clientName = app ? (app.requirement?.internal ? 'TeamLink Internal' : app.requirement?.client?.name) : null;
+  const inPortal = !!app && isPreAtsApplication(app); // still in the Job Portal screening: no step buttons here (see nextActionsFor)
   const secondary = [
     editMaster && ['note', '📝 Add note', () => setNoteOpen((x) => !x)],
     editMaster && ['contact', '📞 Follow up', () => setContact(true)],
-    app && mayHold && ['hold', 'Put on hold', () => setDecision({ stage: 'HOLD', reasonCategory: '', reasonDetail: '' })],
+    app && !inPortal && mayHold && ['hold', 'Put on hold', () => setDecision({ stage: 'HOLD', reasonCategory: '', reasonDetail: '' })],
     // v3: the one Reject window (then "other matching jobs").
-    app && mayReject && ['reject', 'Reject', () => setStepPop('reject')],
+    app && !inPortal && mayReject && ['reject', 'Reject', () => setStepPop('reject')],
   ].filter(Boolean);
   const fullDelete = mayDeleteCompletely(user) && c && c.id;
   return (
@@ -723,12 +721,13 @@ export function CandidateActions({
         ))}
         {/* the sub-status next to the stage (Company Setup -> Pipeline & checks): the stage's owner picks it */}
         {app && <SubStatusChip app={app} canSet={canMoveToStage(user, app.stage)} onChanged={() => { if (onChanged) onChanged(); }} />}
-        {app && moveList && (
+        {inPortal && <div className="small-muted" style={{ width: '100%', fontSize: 12 }}>This person is still in Job Portal screening. Check them and press Send to ATS on the Job Portal page.</div>}
+        {app && !inPortal && moveList && (
           <button type="button" className={`btn btn-sm${moveOpen ? ' is-on' : ''}`} disabled={busy} aria-expanded={moveOpen} onClick={() => setMoveOpen((x) => !x)}>
             Move step
           </button>
         )}
-        {app && mayInterview && (
+        {app && !inPortal && mayInterview && (
           <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setSchedule(true)}>📅 Schedule interview</button>
         )}
         {app && mayAsk && <AskToBook applicationId={app.id} requested={app.interviewRequest || null} onDone={() => { if (onChanged) onChanged(); }} />}
