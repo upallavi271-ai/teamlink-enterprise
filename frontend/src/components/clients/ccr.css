@@ -24,3 +24,10 @@
   .ccr-funnel-row{grid-template-columns:1fr}
   .ccr-money{grid-template-columns:1fr}
 }
+
+/* The clients behind a card, right under the cards (2026-12-01) */
+.ccr-cardlist { border: 1px solid var(--border, #e2e8f0); border-radius: 12px; background: var(--surface, #fff); margin: 12px 0 16px; }
+.ccr-cardlist-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border, #e2e8f0); flex-wrap: wrap; }
+.ccr-cardlist-body { max-height: 440px; overflow: auto; }
+.ccr-cardlist-body table { width: 100%; margin: 0; }
+.ccr-cardlist-body thead th { position: sticky; top: 0; background: var(--surface, #fff); z-index: 1; }

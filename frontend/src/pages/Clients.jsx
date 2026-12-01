@@ -197,6 +197,44 @@ const inView = (c, v) => !(v === 'active' && statusOf(c) === 'Inactive')
 // "New" = added in the last 7 days (a date typed wrongly in the future does not count).
 const isNewClient = (c) => { const t = new Date(c && c.createdAt).getTime(); return Number.isFinite(t) && t >= Date.now() - 7 * 86400000 && t <= Date.now() + 86400000; };
 
+// The clients behind a card, listed right under the cards (founder 2026-12-01).
+const CARD_TITLES = {
+  total: 'All clients in this view', active: 'Active clients', inactive: 'Inactive clients', prospect: 'New clients, no requirement yet',
+  waiting: 'Agreements waiting for you', unsigned: 'Unsigned agreement', noOpen: 'No open requirement', openReqs: 'Clients with open requirements',
+};
+function CardClientList({ title, rows, deptOf, seeAgreement, onOpen, extra, onClose }) {
+  return (
+    <div className="ccr-cardlist" role="region" aria-label={title}>
+      <div className="ccr-cardlist-head">
+        <b>{title}</b> <span className="small-muted">{rows.length} {rows.length === 1 ? 'client' : 'clients'}</span>
+        <span style={{ flex: 1 }} />
+        {extra ? <button type="button" className="btn btn-sm" onClick={extra.onClick}>{extra.label}</button> : null}
+        <button type="button" className="btn btn-sm" onClick={onClose} aria-label="Close this list">Close</button>
+      </div>
+      {rows.length ? (
+        <div className="ccr-cardlist-body">
+          <table className="table">
+            <thead><tr><th>Client</th><th>Department</th><th>Client manager (BDE)</th><th>Work status</th><th style={{ textAlign: 'right' }}>Open requirements</th>{seeAgreement ? <th>Agreement</th> : null}<th /></tr></thead>
+            <tbody>
+              {rows.map((c) => (
+                <tr key={c.id}>
+                  <td><b>{c.name}</b>{c.displayCode ? <span className="clrel-sub">{c.displayCode}</span> : null}</td>
+                  <td className="cell-muted">{deptOf(c)}</td>
+                  <td className="cell-muted">{c.accountManager || c.bdeLabel || '—'}</td>
+                  <td>{c.deskStatus ? <StatusChip status={c.deskStatus} tone={DESK_TONE[c.deskStatus]} /> : <span className="cell-muted">Not set</span>}</td>
+                  <td style={{ textAlign: 'right' }}>{Number(c.activeRequirements) || '—'}</td>
+                  {seeAgreement ? <td className="cell-muted">{agreementIsSigned(c.agreementStatus) ? 'Signed' : 'Unsigned'}</td> : null}
+                  <td><button type="button" className="btn btn-sm" onClick={() => onOpen(c)}>Open</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <div className="small-muted" style={{ padding: 12 }}>No clients here.</div>}
+    </div>
+  );
+}
+
 export default function Clients() {
   const { user } = useAuth();
   const clientLabel = useClientLabel();
@@ -235,6 +273,7 @@ export default function Clients() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [editing, setEditing] = useState(null);
   const [noteFor, setNoteFor] = useState(null);
+  const [cardOpen, setCardOpen] = useState(null); // the card whose clients are open right under the cards
   const [followFor, setFollowFor] = useState(null); // the client whose follow-ups are open in the pop-up
   // Tick clients -> "Message these N" (only for logins the server lets message clients).
   const mayMessage = useMayMessage('clients', true);
@@ -527,7 +566,9 @@ export default function Clients() {
   const prospectN = filtered.filter((c) => statusOf(c) === 'Prospect').length;
   // INACTIVE (founder 2026-11-04, for the BDE / BDE TL logins: "active, inactive, no req ... add cheyu"): counted past the
   // All Active view, which hides them; pressing the card lists them (Status = Inactive).
-  const inactiveN = searched.filter((c) => statusOf(c) === 'Inactive').length;
+  // ...and it follows the other filters (founder 2026-12-01: "inactive tab lo 5 chupisthundhi, kindhaki scroll chesthey 4 ey"):
+  // with Department = Education it counts only Education's inactive clients, the same ones the list shows when pressed.
+  const inactiveN = searched.filter((c) => statusOf(c) === 'Inactive' && fields.every((f) => f.key === 'status' || !ef[f.key] || hitField(f, c, ef[f.key]))).length;
   const waitingN = clients.filter((c) => c.agreementWaiting).length;
   const unsignedN = filtered.filter((c) => !agreementIsSigned(c.agreementStatus)).length;
   const noOpenN = filtered.filter((c) => !(c.openRequirements > 0)).length;
@@ -535,7 +576,10 @@ export default function Clients() {
   const toTable = () => document.getElementById('ccr-client-table')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   // A CARD OPENS ITS LIST (founder 2026-11-30: "ee cards meedha click chesthey em open avvatledhu"): the card filters the list below
   // AND brings it into view, so the click visibly does something.
-  const pickCard = (patch) => { setFilter(patch); setTimeout(toTable, 60); };
+  // THE LIST OPENS RIGHT THERE (founder 2026-12-01: "ee card meedha click chesthey list mottham akkadey open avvali"): the card
+  // still filters the big list, and its clients open in a panel just under the cards; pressing the card again closes it.
+  const pickCard = (patch, key) => { setFilter(patch); setCardOpen(Object.values(patch).some(Boolean) ? key : null); };
+  const toggleCard = (key) => setCardOpen((k) => (k === key ? null : key));
   const deptRows = (facets.department || []).map((o) => ({
     key: o.value, label: o.label, value: o.count, active: pf.department === o.value,
     onClick: () => setPf({ ...pf, department: pf.department === o.value ? '' : o.value }),
@@ -643,15 +687,26 @@ export default function Clients() {
             </>
           )}
           <KpiRow className="crq4-kpis">
-            <KpiTile icon="building" tone="blue" label="Total Clients" value={filtered.length} sub="In the list below" onClick={toTable} title="Go to the list" />
-            <KpiTile icon="check" tone="green" label="Active" value={activeN} sub="Working with them" active={filters.status === 'Active'} onClick={has('status') ? () => pickCard({ status: filters.status === 'Active' ? '' : 'Active' }) : toTable} />
-            <KpiTile icon="x" tone="red" label="Inactive" value={inactiveN} sub="Not working with them now" active={filters.status === 'Inactive'} onClick={has('status') ? () => pickCard({ status: filters.status === 'Inactive' ? '' : 'Inactive' }) : toTable} />
-            <KpiTile icon="star" tone="violet" label={<>New clients, no requirement yet <Help text={newHelp} focusable={false} /></>} value={prospectN} sub={blind ? 'Waiting for the first requirement' : 'Send the agreement or ask for the first requirement'} title={newHelp} active={filters.status === 'Prospect'} onClick={has('status') ? () => { const on = filters.status === 'Prospect'; pickCard({ status: on ? '' : 'Prospect' }); setSortBy(on ? 'name' : 'onFile'); } : toTable} />
-            {(waitingN > 0 || filters.waiting) && <KpiTile icon="file" tone="blue" label="Agreements waiting for you" value={waitingN} sub="Your turn: press one to see them" active={!!filters.waiting} onClick={() => pickCard({ waiting: filters.waiting ? '' : '1' })} />}
-            {seeAgreement && <KpiTile icon="file" tone="amber" label="Unsigned Agreement" value={unsignedN} sub="Requirements wait for it" active={filters.signed === 'no'} onClick={() => pickCard({ signed: filters.signed === 'no' ? '' : 'no' })} />}
-            <KpiTile icon="pause" tone="slate" label="No Open Requirement" value={noOpenN} sub="Nothing to hire" active={filters.hasOpen === 'no'} onClick={() => pickCard({ hasOpen: filters.hasOpen === 'no' ? '' : 'no' })} />
-            {openJobsN !== null && <KpiTile icon="briefcase" tone="teal" label="Open Requirements" value={openJobsN} sub="Across these clients" title="Open the open requirements" onClick={() => navigate('/requirements?status=LIVE')} />}
+            <KpiTile icon="building" tone="blue" label="Total Clients" value={filtered.length} sub="Press to see them here" active={cardOpen === 'total'} onClick={() => toggleCard('total')} title="Show these clients here" />
+            <KpiTile icon="check" tone="green" label="Active" value={activeN} sub="Working with them" active={filters.status === 'Active'} onClick={has('status') ? () => pickCard({ status: filters.status === 'Active' ? '' : 'Active' }, 'active') : () => toggleCard('total')} />
+            <KpiTile icon="x" tone="red" label="Inactive" value={inactiveN} sub="Not working with them now" active={filters.status === 'Inactive'} onClick={has('status') ? () => pickCard({ status: filters.status === 'Inactive' ? '' : 'Inactive' }, 'inactive') : () => toggleCard('total')} />
+            <KpiTile icon="star" tone="violet" label={<>New clients, no requirement yet <Help text={newHelp} focusable={false} /></>} value={prospectN} sub={blind ? 'Waiting for the first requirement' : 'Send the agreement or ask for the first requirement'} title={newHelp} active={filters.status === 'Prospect'} onClick={has('status') ? () => { const on = filters.status === 'Prospect'; pickCard({ status: on ? '' : 'Prospect' }, 'prospect'); setSortBy(on ? 'name' : 'onFile'); } : () => toggleCard('total')} />
+            {(waitingN > 0 || filters.waiting) && <KpiTile icon="file" tone="blue" label="Agreements waiting for you" value={waitingN} sub="Your turn: press one to see them" active={!!filters.waiting} onClick={() => pickCard({ waiting: filters.waiting ? '' : '1' }, 'waiting')} />}
+            {seeAgreement && <KpiTile icon="file" tone="amber" label="Unsigned Agreement" value={unsignedN} sub="Requirements wait for it" active={filters.signed === 'no'} onClick={() => pickCard({ signed: filters.signed === 'no' ? '' : 'no' }, 'unsigned')} />}
+            <KpiTile icon="pause" tone="slate" label="No Open Requirement" value={noOpenN} sub="Nothing to hire" active={filters.hasOpen === 'no'} onClick={() => pickCard({ hasOpen: filters.hasOpen === 'no' ? '' : 'no' }, 'noOpen')} />
+            {openJobsN !== null && <KpiTile icon="briefcase" tone="teal" label="Open Requirements" value={openJobsN} sub="Across these clients" active={cardOpen === 'openReqs'} title="Show the clients with open requirements here" onClick={() => toggleCard('openReqs')} />}
           </KpiRow>
+          {cardOpen && (
+            <CardClientList
+              title={CARD_TITLES[cardOpen] || 'Clients'}
+              rows={cardOpen === 'openReqs' ? filtered.filter((c) => Number(c.activeRequirements) > 0).sort((x, y) => (Number(y.activeRequirements) || 0) - (Number(x.activeRequirements) || 0)) : filtered}
+              deptOf={(c) => deptLabel(deptOfClient(c, myDepts)) || '—'}
+              seeAgreement={seeAgreement}
+              onOpen={(c) => navigate(`/clients/${c.id}`)}
+              extra={cardOpen === 'openReqs' ? { label: `Open all ${openJobsN} requirements`, onClick: () => navigate('/requirements?status=LIVE') } : null}
+              onClose={() => setCardOpen(null)}
+            />
+          )}
 
           <div className={`crq4-row4${seeAgreement ? '' : ' crq4-three'}`}>
             <Panel title="Clients by Department" sub="Click a department to see its clients">
