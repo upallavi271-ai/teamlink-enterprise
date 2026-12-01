@@ -179,7 +179,10 @@ function Overview({ clients: allClients }) {
       <div className="crq4-row4">
         <Panel title="Agreement steps" sub={`${signedAll} signed in all (Signed + Active) · press one to list them`}><BarList rows={steps} /></Panel>
         <Panel title="Work status" sub="Press one to list them"><BarList rows={grouped('desk', (c) => c.deskStatus)} /></Panel>
-        <Panel title="Clients by department" sub="Press one to list them"><BarList rows={grouped('dept', (c) => deptLabel(c.ownerDepartment) || c.ownerDepartment)} /></Panel>
+        <Panel title="Clients by department" sub={`${clients.length} clients in all · press one to list them`}><BarList rows={grouped('dept', (c) => deptLabel(c.ownerDepartment) || c.ownerDepartment)} /></Panel>
+        <Panel title="Client health" sub="Healthy · Watch · At risk · Dormant - press one to list them (rule under the list)"><BarList rows={healthGroups} /><div className="small-muted" style={{ fontSize: 11.5, marginTop: 6 }}>{HEALTH_RULE}</div></Panel>
+      </div>
+      <div className="ccrm-row3">
         <Panel title="Needs attention" icon="alert" iconTone="red">
           <AttentionList items={[
             unsignedWithWork.length && { key: 'u', count: unsignedWithWork.length, label: 'Open requirements, agreement not signed', sub: 'Get the agreement signed', tone: 'amber', action: see('att:u', `Open requirements, agreement not signed (${unsignedWithWork.length})`, unsignedWithWork) },
@@ -190,9 +193,6 @@ function Overview({ clients: allClients }) {
             inGuarantee.length && { key: 'g', count: inGuarantee.reduce((n, c) => n + Number(c.inGuarantee), 0), label: `Joiners still in the replacement guarantee (${inGuarantee.length} clients)`, sub: 'A drop now means a free replacement', tone: 'blue', action: see('att:g', `Clients with joiners still in the replacement guarantee (${inGuarantee.length})`, inGuarantee) },
           ]} />
         </Panel>
-      </div>
-      <div className="crq4-row4">
-        <Panel title="Client health" sub="Healthy · Watch · At risk · Dormant - press one to list them (rule under the list)"><BarList rows={healthGroups} /><div className="small-muted" style={{ fontSize: 11.5, marginTop: 6 }}>{HEALTH_RULE}</div></Panel>
         <Panel title="Still to collect, by age" sub="Unpaid invoices by days past due - press one for the invoices"><Ageing ids={owing.map((c) => c.id)} show={money} onPick={(b, title) => { setDrill((d) => (d && d.key === `age:${b}` ? null : { key: `age:${b}`, title, kind: 'money', ids: owing.map((c) => c.id), bucket: b })); scrollTo(); }} /></Panel>
         <Panel title="Profiles to clients" sub="Shared → interviews → selected → joined, all clients in view"><BarList showShare={false} rows={[
           { key: 'cv', label: 'Profiles shared', value: clients.reduce((n, c) => n + (Number(c.candidatesSubmitted) || 0), 0) },
@@ -219,8 +219,8 @@ function Overview({ clients: allClients }) {
 }
 
 // ---- tables ----------------------------------------------------------------------------------------------------------------------------
-function Search({ q, setQ, placeholder }) {
-  return <input className="input" style={{ maxWidth: 360, margin: '4px 0 10px' }} value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder || 'Search a client, BDE or department'} aria-label="Search" />;
+function Search({ q, setQ, placeholder, bare = false }) {
+  return <input className="input" style={{ maxWidth: 360, margin: bare ? 0 : '4px 0 10px' }} value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder || 'Search a client, BDE or department'} aria-label="Search" />;
 }
 const hit = (c, q) => !q || `${c.name} ${c.bdeLabel || c.bdeName || ''} ${c.ownerDepartment || ''} ${c.displayCode || ''}`.toLowerCase().includes(q.trim().toLowerCase());
 
@@ -385,7 +385,7 @@ function DrillRows({ kind, ids, open, bucket }) {
   const right = { textAlign: 'right' };
   return (
     <>
-      <div style={{ padding: '8px 12px' }}><Search q={q} setQ={setQ} placeholder="Search these rows" /> <span className="small-muted">{`${shown.length} of ${rows.length}`}</span></div>
+      <div style={{ padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><Search q={q} setQ={setQ} placeholder="Search these rows" bare /><span className="small-muted">{`${shown.length} of ${rows.length}`}</span></div>
       <div className="tbl-wrap" style={{ maxHeight: 520, overflow: 'auto' }}>
         {kind === 'requirements' && (
           <table className="table">
