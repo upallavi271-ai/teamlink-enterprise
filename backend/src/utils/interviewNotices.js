@@ -176,6 +176,15 @@ const staffLines = (app, event, extra = {}) => lines(app, event, extra, false);
 // --- who is on this interview ---------------------------------------------------
 const APP_INCLUDE = { candidate: true, requirement: { include: { client: true } } };
 
+// The BDE TL logins: a TL of the BDE department (utils/atsHistoryPeople.js bdeTlRow - atsDepartment, or the HR record's department).
+async function bdeTlUsers() {
+  const P = require('./atsHistoryPeople'); // eslint-disable-line global-require
+  const tls = await prisma.user.findMany({ where: { atsRole: 'TL', status: 'Active' }, select: { id: true, name: true, email: true, atsRole: true, atsDepartment: true, atsScopeDepartments: true } });
+  const noDept = tls.filter((u) => !u.atsDepartment && !u.atsScopeDepartments).map((u) => u.id);
+  const emp = new Map(noDept.length ? (await prisma.employee.findMany({ where: { userId: { in: noDept } }, select: { userId: true, department: true } })).map((e) => [e.userId, e.department]) : []);
+  return tls.filter((u) => P.bdeTlRow(u, emp.get(u.id))).map(({ id, name, email }) => ({ id, name, email }));
+}
+
 async function peopleOf(app) {
   const r = app.requirement || {};
   // + the client's Owner BDE / second BDE (named on the client, not on the job).
@@ -198,6 +207,11 @@ async function peopleOf(app) {
   const panelOutside = await PANEL.panelExternal(app.id, app.interviewRound || 1).catch(() => []);
   const known = new Set(staff.map((u) => u.id));
   panelUsers.forEach((u) => { if (!known.has(u.id)) { known.add(u.id); staff.push(u); } });
+  // THE BDE TL IS TOLD (founder 2026-12-01: "bde ey interview book cheyyochu... bde tl ki information vellali, vaallaki interview book ayindhi
+  // ani"): the BDE books directly; every interview booked / moved / cancelled on a client job reaches the BDE TL too.
+  if (!r.internal) {
+    for (const u of await bdeTlUsers().catch(() => [])) { if (!known.has(u.id)) { known.add(u.id); staff.push(u); } } // eslint-disable-line no-restricted-syntax
+  }
   return {
     panelOutside: panelOutside.filter((x) => !skipPerson(`${x.name} ${x.email}`)),
     staff: staff.filter(ok),

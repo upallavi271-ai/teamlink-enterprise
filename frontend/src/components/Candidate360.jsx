@@ -166,14 +166,19 @@ export function nextActionsFor(user, stage, app = null) {
   } else if (stage === 'WITH_BDE') {
     // v3: BDE Review — Approve (→ the BDE TL, 2026-10-29) / Send back (reason).
     if (is('bde') && canMoveToStage(user, 'BDE_APPROVED')) out.push({ id: 'bde_review', label: 'BDE review', kind: 'popup', popup: 'bde', to: 'BDE_APPROVED' });
+    // DIRECT BOOKING (founder 2026-12-01: clients have no login; the BDE shares on WhatsApp, the client confirms there, and "direct ga, bde ey
+    // interview book cheyyochu"): the BDE books straight from here; the BDE TL is told the interview is booked (utils/interviewNotices.js).
+    if (is('bde') && maySchedule(user)) out.push({ id: 'schedule', label: 'Book interview', kind: 'schedule' });
   } else if (stage === 'BDE_APPROVED') {
     // the BDE TL check (founder 2026-10-29): Approve (→ Shared with client) / Send back to the BDE (reason)
     if ((role === 'all' || (user.workflow && user.workflow.bdeTl)) && canMoveToStage(user, 'SHARED_WITH_CLIENT')) out.push({ id: 'bdetl_review', label: 'BDE TL check', kind: 'popup', popup: 'bdetl', to: 'SHARED_WITH_CLIENT' });
+    if (is('bde', 'tl') && maySchedule(user)) out.push({ id: 'schedule', label: 'Book interview', kind: 'schedule' }); // direct booking (2026-12-01)
   } else if (['SHARED_WITH_CLIENT', 'CLIENT_REVIEW'].includes(stage)) {
     // e2e gap 10: two plain buttons for the client's answer (BDE, TL, Admin).
     // Yes → Client shortlisted; No → the shared Reject window, side = Client.
     if (is('bde', 'tl') && canMoveToStage(user, 'CLIENT_SHORTLISTED')) out.push({ id: 'client_yes', label: 'Client said yes', kind: 'move', to: 'CLIENT_SHORTLISTED' });
     if (is('bde', 'tl') && canMoveToStage(user, 'REJECTED')) out.push({ id: 'client_no', label: 'Client said no', kind: 'popup', popup: 'reject_client' });
+    if (is('bde', 'tl') && maySchedule(user)) out.push({ id: 'schedule', label: 'Book interview', kind: 'schedule' }); // the client said yes on WhatsApp: book at once (2026-12-01)
   } else if (stage === 'CLIENT_SHORTLISTED') {
     // Only the BDE (and the BDE TL, whose role is TL) books: maySchedule is the server's answer for this login.
     if (is('bde', 'tl') && maySchedule(user)) out.push({ id: 'schedule', label: 'Book interview', kind: 'schedule' });
