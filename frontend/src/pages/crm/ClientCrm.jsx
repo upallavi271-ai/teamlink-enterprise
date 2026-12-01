@@ -17,6 +17,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import api from '../../api';
 import { KpiRow, KpiTile, Panel, BarList, AttentionList } from '../../components/atskit/AtsKit.jsx';
 import StatusChip from '../../components/ui/StatusChip.jsx';
+import Modal from '../../components/Modal.jsx';
 import { agreementIsSigned, deptLabel } from '../../atsVocab';
 import { AGREEMENT_STEPS, agreementStepOf, agreementStepLabel } from '../../components/clients/AgreementStep.jsx';
 import '../../components/clientsreq-v4/crq4.css'; // the Clients page's four-panel row (crq4-row4)
@@ -106,7 +107,7 @@ function Overview({ clients: allClients }) {
   // raavali (only dhaani related info raavali)"): a client count lists clients; Open requirements lists the requirements; Joinings the
   // people who joined; Still to collect the unpaid invoices. Pressing the same thing again closes it.
   const [drill, setDrill] = useState(null); // { key, title, list } | { key, title, kind, ids, open }
-  const scrollTo = () => setTimeout(() => { const el = document.getElementById('ccrm-drill'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+  const scrollTo = () => {}; // the rows open in a window over the page (Modal below)
   const show = (key, title, list) => { setDrill((d) => (d && d.key === key ? null : { key, title, list })); scrollTo(); };
   const showRows = (key, title, kind, list, open = false) => { setDrill((d) => (d && d.key === key ? null : { key, title, kind, ids: list.map((c) => c.id), open })); scrollTo(); };
   const on = (key) => !!(drill && drill.key === key);
@@ -169,12 +170,12 @@ function Overview({ clients: allClients }) {
         <KpiTile icon="check" tone="green" label="Joinings" value={joined} sub={`At ${withJoined.length} clients, all time`} active={on('joined')} onClick={() => showRows('joined', `People joined (${joined}) at ${withJoined.length} clients`, 'joinings', withJoined)} />
         {money && <KpiTile icon="file" tone="red" label="Still to collect" value={inr(outstanding)} sub={`${lateMoney.length} client(s) paying late`} active={on('money')} onClick={() => showRows('money', `Unpaid invoices - ${inr(outstanding)} still to collect`, 'money', owing)} />}
       </KpiRow>
+      {/* OPENS ON THE CARD ITSELF (founder 2026-12-01: "card meedha click chesthey kindha ravadam kaadhu. ahh card meedha click chesthey
+          open avvali"): the rows come up in a window over the page, not further down */}
       {drill && (
-        <div id="ccrm-drill">
-          <Panel title={drill.title} action={{ label: 'Close', onClick: () => setDrill(null) }} flush>
-            {drill.kind ? <DrillRows kind={drill.kind} ids={drill.ids} open={drill.open} bucket={drill.bucket} /> : <ClientTable list={drill.list} />}
-          </Panel>
-        </div>
+        <Modal title={drill.title} size="ccrm-pop" onClose={() => setDrill(null)} bodyStyle={{ padding: 0 }}>
+          {drill.kind ? <DrillRows kind={drill.kind} ids={drill.ids} open={drill.open} bucket={drill.bucket} /> : <ClientTable list={drill.list} />}
+        </Modal>
       )}
       <div className="crq4-row4">
         <Panel title="Agreement steps" sub={`${signedAll} signed in all (Signed + Active) · press one to list them`}><BarList rows={steps} /></Panel>

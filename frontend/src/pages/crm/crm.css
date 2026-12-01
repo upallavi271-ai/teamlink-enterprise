@@ -279,3 +279,8 @@ main:has(> .crm-page){max-width:1680px;margin:0}
 /* Client CRM overview: Needs attention wider than the two panels beside it (2026-12-01) */
 .ccrm-row3 { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin: 16px 0; align-items: stretch; }
 @media (max-width: 1100px) { .ccrm-row3 { grid-template-columns: minmax(0, 1fr); } }
+
+/* Client CRM: a number's rows open in a window over the page (2026-12-01) */
+.modal.ccrm-pop { width: min(1240px, 96vw); max-width: 96vw; max-height: 90vh; display: flex; flex-direction: column; }
+.modal.ccrm-pop .modal-body { overflow: auto; }
+.modal.ccrm-pop .tbl-wrap { max-height: none !important; }
