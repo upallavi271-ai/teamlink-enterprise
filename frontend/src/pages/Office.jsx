@@ -13,6 +13,7 @@ import Section from './office/Section.jsx';
 import ExpenseLedger from './office/ExpenseLedger.jsx';
 import GstPosition from './office/GstPosition.jsx';
 import CreditCard from './office/CreditCard.jsx';
+import PaidFrom from './office/PaidFrom.jsx';
 import MonthlyPayments from './office/MonthlyPayments.jsx';
 import GstPortalCompare from './office/GstPortalCompare.jsx'; // GST portal figures against our books, month by month
 import VendorBillsReview from './office/VendorBillsReview.jsx'; // P3 vendor portal bills
@@ -86,6 +87,7 @@ export default function Office() {
   const [error, setError] = useState('');
   const [quick, setQuick] = useState(null); // null | { row: null | the expense, preset? }
   const [card, setCard] = useState(false); // the Credit Card window
+  const [from, setFrom] = useState(false); // the Paid from window
   const [plan, setPlan] = useState(false); // the Monthly payments window
   const [full, setFull] = useState(null); // null | { row, options, ourState }
   const [importing, setImporting] = useState(false);
@@ -196,6 +198,7 @@ export default function Office() {
         <div className="qa-row">
           <button type="button" className="btn btn-sm" onClick={() => setPlan(true)} title="What has to be paid in a month, and what is already paid">📅 Monthly payments</button>
           <button type="button" className="btn btn-sm" onClick={() => setCard(true)} title="Expenses made on the credit card, and the card bill payments">💳 Credit Card</button>
+          <button type="button" className="btn btn-sm" onClick={() => setFrom(true)} title="Purna, Chitturi Vasu and TeamLink accounts: how much went out of each, to whom and for what">👛 Purna · Vasu · TeamLink accounts</button>
           {canManage && <button type="button" className="btn btn-sm btn-primary" onClick={() => setQuick({ row: null })}>+ New Expense</button>}
         </div>
       </div>
@@ -254,6 +257,18 @@ export default function Office() {
       <div className="ofp-audit">Every change on this page is written to the Audit Log — who and when; for the business details also the old and the new value.</div>
 
       {plan && <MonthlyPayments canManage={canManage} onClose={() => setPlan(false)} />}
+      {from && !quick && (
+        <PaidFrom
+          period={period}
+          reloadKey={reloadKey}
+          canManage={canManage}
+          onClose={() => setFrom(false)}
+          onAdd={(person) => setQuick({ row: null, preset: { paidByPerson: person, status: 'PAID' } })}
+          onEdit={async (r) => {
+            try { const d = await api.get(`/office-expenses/${r.id}`); setQuick({ row: d.data }); } catch (e) { setError(e.response?.data?.error || 'That expense could not be opened.'); }
+          }}
+        />
+      )}
       {card && !quick && (
         <CreditCard
           period={period}

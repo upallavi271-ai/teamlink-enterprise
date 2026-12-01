@@ -2007,6 +2007,19 @@ router.get('/credit-card', async (req, res) => {
   res.json({ period: scope.range.label, spends, payments, spendTotal: sum(spends), paymentTotal: sum(payments) });
 });
 
+// WHOSE MONEY PAID IT (founder 2026-12-01): every expense of the period with who paid it, for the "Paid from" window
+// (Purna · Chitturi Vasu · TeamLink accounts). Office-paid card spends belong to the Credit Card window, not here.
+router.get('/paid-from', async (req, res) => {
+  const CP = require('../utils/cardPayment'); // eslint-disable-line global-require
+  const scope = await officeScope({ period: req.query.period || 'all' });
+  const cardByOffice = (r) => CP.isCardSpend(r) && !String(r.paidByPerson || '').trim();
+  const rows = scope.inPeriod.filter((r) => r.entryKind !== 'hand' && !cardByOffice(r)).map((r) => ({
+    id: r.id, expenseCode: r.expenseCode, expenseDate: r.expenseDate, category: r.category, vendor: vendorLabel(r) || null, description: r.description || null,
+    paymentMode: r.paymentMode || null, amount: r.net, paid: ['PAID', 'REIMBURSED'].includes(r.approvalStatus), paidByPerson: r.paidByPerson || null, settledOn: r.personSettledOn || null,
+  }));
+  res.json({ period: scope.range.label, rows, cardTotal: ROUND(scope.inPeriod.filter(cardByOffice).reduce((s, r) => s + Number(r.net || 0), 0)) });
+});
+
 router.get('/due-dates', async (req, res) => {
   const scope = await officeScope({ period: 'all' });
   const company = (await prisma.company.findFirst()) || {};
