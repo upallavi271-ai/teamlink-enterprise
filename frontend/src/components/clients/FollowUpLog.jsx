@@ -3,6 +3,7 @@ import api from '../../api';
 import ExportMenu from '../ExportMenu.jsx';
 import FollowUpLogImport from './FollowUpLogImport.jsx'; // Export / Import on the tab (founder 2026-11-04)
 import Combo from '../Combo.jsx';
+import { saveWorkStatus } from './WorkStatusPicker.jsx';
 import './followUpLog.css';
 import { WORK_STATUS_RULES } from './workStatusHelp.js';
 import { Help } from '../ui/Guide.jsx';
@@ -74,7 +75,9 @@ export default function FollowUpLog({ clientId, requirementId, candidateId, appl
   }
   async function saveStatus(status) {
     setError(''); setFlash('');
-    try { await api.put('/client-followlog/status', { clientId, status }); setData((d) => ({ ...d, workStatus: status || null })); } catch (e) { setError(e.response?.data?.error || 'That did not save. Please try again.'); }
+    // No requirement / Stopped with jobs still open: asks to close them first (components/clients/WorkStatusPicker.jsx saveWorkStatus)
+    const r = await saveWorkStatus(clientId, status);
+    if (r.ok) { setData((d) => ({ ...d, workStatus: status || null })); setFlash(r.message); } else if (!r.cancelled) setError(r.error);
   }
 
   // THE SEARCH (founder 2026-11-05: "yedhaina oka keyword or anything type chesethey ... ahh count kanipincheyla pettu"): every word typed must

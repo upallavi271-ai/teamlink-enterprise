@@ -22,6 +22,7 @@ import { inr } from '../utils/csv';
 import '../components/clients/clients.css';
 import '../components/clients/clientsrole.css';
 import StatusChip from '../components/ui/StatusChip.jsx';
+import WorkStatusPicker from '../components/clients/WorkStatusPicker.jsx'; // set the work status from the row (2026-12-01)
 import EmptyState from '../components/ui/EmptyState.jsx';
 import ScrollTable from '../components/ScrollTable.jsx';
 import ClientEditModal from '../components/clients/ClientEditModal.jsx';
@@ -913,6 +914,7 @@ export default function Clients() {
                     onNote={(row) => setNoteFor(row)}
                     onFollowUps={(row) => setFollowFor(row)}
                   />
+                  {['bde', 'admin'].includes(role) && <div><WorkStatusPicker c={c} onSaved={(m) => { setFlash(m); load(); }} onError={(m) => setFlash(m)} /></div>}
                 </td>
               </tr>
             ))}

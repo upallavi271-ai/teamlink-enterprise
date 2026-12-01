@@ -232,6 +232,20 @@ async function setStatus(user, body) {
   const found = await clientFor(user, { clientId: body.clientId });
   if (!found) return { status: 404, body: { error: 'This client is outside your area.' } };
   if (body.status && !WORK_STATUSES.includes(body.status)) return { status: 400, body: { error: 'Pick a status from the list.' } };
+  // NO REQUIREMENT / STOPPED WITH JOBS STILL OPEN (founder 2026-12-01: "modular ki requirement ledhu, so no req ani pedthuntey
+  // theeskovatledu"): the work status follows the facts, so open jobs kept it Running. The screen now lists those jobs and asks; with
+  // closeOpen they are closed by the normal close path (taken off the job sites too) and the status is saved.
+  if (['No requirement', 'Stopped'].includes(body.status)) {
+    const open = await prisma.requirement.findMany({ where: { clientId: found.client.id, status: { notIn: ['CLOSED', 'CANCELLED'] } }, select: { id: true, reqCode: true, title: true, status: true } });
+    if (open.length && body.closeOpen !== true) {
+      return { status: 409, body: { code: 'OPEN_REQUIREMENTS', open: open.map((r) => ({ id: r.id, code: r.reqCode, title: r.title })), error: `${open.length} requirement(s) of this client are still open: ${open.map((r) => `${r.reqCode || ''} ${r.title}`.trim()).join(', ')}. Close them and mark the client ${body.status}?` } };
+    }
+    for (const r of open) { // eslint-disable-line no-restricted-syntax
+      await prisma.requirement.update({ where: { id: r.id }, data: { status: 'CLOSED' } }); // eslint-disable-line no-await-in-loop
+      await logAudit({ userId: user.id, actorName: user.name || null, action: 'Requirement closed', entity: 'Requirement', entityId: r.id, fromValue: r.status, toValue: 'CLOSED', reason: `The client was marked ${body.status}` }); // eslint-disable-line no-await-in-loop
+      try { await require('./jobPosting').autoPost(r.id, { actorId: user.id, actorName: user.name || null, trigger: 'status', prevStatus: r.status, background: true }); } catch { /* the sites follow on their next sync */ } // eslint-disable-line global-require, no-await-in-loop
+    }
+  }
   if (body.status) await writeStatus(user, found.client.id, body.status);
   else await prisma.appSetting.deleteMany({ where: { key: STATUS_PREFIX + found.client.id } });
   await logAudit({ userId: user.id, actorName: user.name || null, action: 'Client status changed', entity: 'Client', entityId: found.client.id, fieldLabel: 'Status', toValue: body.status || 'Not set' });
