@@ -153,6 +153,8 @@ async function handle(info, result, now) {
 
   // the reply
   if (cn.chat === false) return { replied: false, why: 'off' };
+  // an Education number talks to job seekers: the client's automatic reply (and project link) never goes from it; the team was still told above
+  if (info.numberId && await require('../omniwa/education').isEducationNumber(info.numberId).catch(() => false)) return { replied: false, why: 'education number' }; // eslint-disable-line global-require
   if (await personActive(e164, now)) return { replied: false, why: 'a person is chatting' };
   const kind = intent === 'media' ? 'media' : 'text';
   const recent = await S.q(`SELECT kind, at FROM "${T}" WHERE e164 = ? AND dir = 'auto' AND at > ? ORDER BY at DESC`, e164, now - 24 * 60 * MIN);

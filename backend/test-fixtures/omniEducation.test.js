@@ -12,6 +12,9 @@ const E = require('../src/omniwa/education');
   assert.equal(E.trustReply('What salary will the college give?'), null);
   assert.equal(E.trustReply('Does the college provide free food?'), null);
   assert.equal(E.trustReply('Where is the college located?'), null);
+  assert.match(E.ackReply('Yes'), /confirming your interest/);
+  assert.match(E.ackReply('avunu'), /note chesamu/);
+  assert.equal(E.ackReply('yes, what is the salary?'), null);
   assert.ok(E.faqSearch('Will I get PF and ESI?').some((r) => /PF/.test(r.q)));
 
   let seen = '';

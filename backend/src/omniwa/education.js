@@ -29,6 +29,16 @@ const SITE = /\b(web\s?site|official (link|page)|company link)\b|వెబ్‌
 const DETAIL = /\b(detail\w*|in depth|explain\w*|elaborate|clearly|full (info|information|details)|complete (info|information|details)|vivar\w*|ardham (kaa?ledu|avvaledu|ayyela)|not understand|didn'?t understand)\b|వివరంగా|అర్థం కాలేదు/i;
 const JOB_Q = /\b(jd|job description|job role|role|salary|ctc|package|location|qualification|eligib\w*|experience|skills?|timings?|shift|openings?|vacanc\w*|joining|responsibilit\w*|work mode|specialisation|specialization|college|designation|position)\b|జీతం|అర్హత/i;
 
+// a bare "Yes" to our invitation or an "ok" is not a question: the model answered it "our recruiter will confirm it"
+const YES = /^\s*(yes|yes\s*(please|sir|madam|andi|interested)|interested|i am interested|avunu|avnu|haan|ha|ji|అవును)\s*[.!]*\s*$/i;
+const ACK = /^\s*(ok|okay|ok\s*(sir|madam|andi|thank you|thanks)|sure|sare|sari|thanks|thank you|thank u|tq|👍)\s*[.!]*\s*$/i;
+function ackReply(input) {
+  const t = String(input || '');
+  if (YES.test(t)) return /avunu|avnu|andi|అవును/i.test(t) ? 'Thank you andi, mee interest note chesamu.\nJob gurinchi emaina doubt unte adagandi.' : 'Thank you for confirming your interest.\nPlease ask if you have any question about the job.';
+  if (ACK.test(t)) return /sare|sari|andi/i.test(t) ? 'Thank you andi.' : 'Thank you.';
+  return null;
+}
+
 /** The fixed answers, or null. Several trust questions in one message are all answered. */
 function trustReply(input) {
   const t = String(input || '');
@@ -88,6 +98,8 @@ async function reply(conv, input, deps) {
   const calls = [];
   const fixed = trustReply(input);
   if (fixed) { if (fixed.includes(WEBSITE)) ctx.links.length = 0; return { ctx, calls, reply: fixed, written: true, trusted: [WEBSITE] }; }
+  const ack = ackReply(input);
+  if (ack) return { ctx, calls, reply: ack, written: true };
   const detail = DETAIL.test(String(input || ''));
   const history = deps.history.length ? deps.history : [{ role: 'user', content: String(input || '').slice(0, 1500) }];
   // "explain in detail" has no topic of its own: the topic is what they asked before
@@ -103,4 +115,4 @@ async function reply(conv, input, deps) {
   return { ctx, calls, reply: typeof out.reply === 'string' ? out.reply.trim() : '', education: true };
 }
 
-module.exports = { KEY, WEBSITE, ADDRESS, numbers, isEducationNumber, trustReply, faqSearch, jobText, reply };
+module.exports = { KEY, WEBSITE, ADDRESS, numbers, isEducationNumber, ackReply, trustReply, faqSearch, jobText, reply };
