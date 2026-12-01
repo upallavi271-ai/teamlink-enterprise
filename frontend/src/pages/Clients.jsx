@@ -583,9 +583,16 @@ export default function Clients() {
   // still filters the big list, and its clients open in a panel just under the cards; pressing the card again closes it.
   const pickCard = (patch, key) => { setFilter(patch); setCardOpen(Object.values(patch).some(Boolean) ? key : null); };
   const toggleCard = (key) => setCardOpen((k) => (k === key ? null : key));
-  const deptRows = (facets.department || []).map((o) => ({
-    key: o.value, label: o.label, value: o.count, active: pf.department === o.value,
-    onClick: () => setPf({ ...pf, department: pf.department === o.value ? '' : o.value }),
+  // CLIENTS BY DEPARTMENT COUNTS EVERY CLIENT, active and inactive (founder 2026-12-01: "ikkada kuda, clients yokka total count raavali
+  // kadha" - it read 119 + 96 + 30 = 245, the All Active view): every client but the archived, with the other filters on, the same set
+  // as the Total card; the panel says the total.
+  const deptCount = new Map();
+  searched.filter((c) => statusOf(c) !== 'Archived' && fields.every((f) => f.key === 'status' || f.key === 'department' || !ef[f.key] || hitField(f, c, ef[f.key])))
+    .forEach((c) => { const k = deptOfClient(c, myDepts) || NO_DEPT; deptCount.set(k, (deptCount.get(k) || 0) + 1); });
+  const deptTotal = [...deptCount.values()].reduce((n, v) => n + v, 0);
+  const deptRows = [...deptCount.entries()].map(([value, count]) => ({
+    key: value, label: value === NO_DEPT ? 'No department' : deptLabel(value), value: count, active: pf.department === value,
+    onClick: () => setPf({ ...pf, department: pf.department === value ? '' : value }),
   })).sort((x, y) => y.value - x.value);
   const agrRows = (facets.agreement || []).map((o) => ({
     key: o.value, label: o.label, value: o.count, active: filters.agreement === o.value,
@@ -712,7 +719,7 @@ export default function Clients() {
           )}
 
           <div className={`crq4-row4${seeAgreement ? '' : ' crq4-three'}`}>
-            <Panel title="Clients by Department" sub="Click a department to see its clients">
+            <Panel title="Clients by Department" sub={`${deptTotal} clients in all (active and inactive) · click a department to see its clients`}>
               <ShareBars rows={deptRows} max={5} />
             </Panel>
             <Panel title="Needs Attention" icon="alert" iconTone="red">
