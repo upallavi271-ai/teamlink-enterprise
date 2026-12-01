@@ -1737,6 +1737,12 @@ export function teamlinkFrontRouter({ root, express }) {
         params.push(since.toISOString());
         sql += ` and a.applied_at >= $${params.length}`;
       }
+      // ?before= : older than this (TeamLink pages back past the newest 2000 - the one-time move of earlier shortlists, 2026-12-01)
+      const before = req.query.before ? new Date(String(req.query.before)) : null;
+      if (before && !Number.isNaN(before.getTime())) {
+        params.push(before.toISOString());
+        sql += ` and a.applied_at < $${params.length}`;
+      }
       // ?aiSince= : only the applications whose AI interview started / finished since then, whenever they applied
       // (TeamLink asks every 2 minutes, so a finished interview shows in the ATS at once - founder 2026-11-03)
       const aiSince = req.query.aiSince ? new Date(String(req.query.aiSince)) : null;

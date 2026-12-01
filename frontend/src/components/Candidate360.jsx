@@ -671,7 +671,7 @@ export function CandidateActions({
     else if (a.kind === 'schedule') setSchedule(true);
     else if (a.kind === 'send_to_ats') post(`/job-portal/applications/${app.id}/send-to-ats`, (r) => (isInternalApp(app) ? `Approved — now at ${r.data.stageLabel}. Book the interview next.` : `Sent to the ATS — now at ${r.data.stageLabel}.`));
     else if (a.kind === 'hrms') post(`/ats/internal-hiring/${app.id}/create-employee`, (r) => r.data.message || 'Saved. Added as an employee.');
-    else if (a.kind === 'screening') window.location.assign('/requirements/job-portal?view=apps');
+    else if (a.kind === 'screening') window.open('/sso/job-portal', '_blank', 'noopener'); // the Job Portal itself, signed in (one gate)
     else if (a.kind === 'link') window.location.assign(a.href);
     else if (a.kind === 'prepare_offer') setOfferOpen(true);
   }

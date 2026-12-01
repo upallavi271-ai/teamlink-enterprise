@@ -520,7 +520,9 @@ export default function Candidates() {
   const [searchParams, setSearchParams] = useSearchParams();
   const tier = tierOf(user);
   const uid = (user && user.id) || 'anon';
-  const portalTab = canSeePortalApplications(user);
+  // ONE GATE (founder 2026-12-01: "asalu new from job portal ani pettala?" -> "Yes, one gate"): no New from job portal tab or tile in the ATS.
+  // The recruiter checks applicants in the Job Portal itself; its Send to ATS brings them here at Verify (utils/autoSendToAts.js fromPortalShortlist).
+  const portalTab = false && canSeePortalApplications(user);
   // dup_: the Duplicates tab is for the recruiting side (the server says who: GET /candidate-duplicates/status).
   const [dupStatus, setDupStatus] = useState(null);
   const [verifyOpen, setVerifyOpen] = useState(false); // the verify queue (resume data to check)

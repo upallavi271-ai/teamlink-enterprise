@@ -558,6 +558,12 @@ async function pullApplications(out, pullDays, fetchFn) {
       // the portal's AI interview -> the ATS application (who still has to take it / who already did)
       // eslint-disable-next-line no-await-in-loop
       if (r.body && r.body.applicationId && await syncAiInterview(r.body.applicationId, a.application && a.application.aiInterview).catch(() => false)) out.aiInterviews += 1;
+      // ONE GATE: Shortlisted in the Job Portal (its Send to ATS) -> into the ATS at Verify (utils/autoSendToAts.js fromPortalShortlist)
+      if (r.body && r.body.applicationId && a.application && a.application.stage === 'shortlisted') {
+        // eslint-disable-next-line no-await-in-loop, global-require
+        const g = await require('./autoSendToAts').fromPortalShortlist(r.body.applicationId).catch((e) => ({ sent: false, why: e.message }));
+        if (g.sent) { out.portalShortlisted = (out.portalShortlisted || 0) + 1; r.body.stage = 'RECRUITER_REVIEW'; }
+      }
       // the 65% rule: AI interview and resume both 65% or more -> into the ATS by itself (utils/autoSendToAts.js)
       if (r.body && r.body.applicationId) {
         // eslint-disable-next-line no-await-in-loop

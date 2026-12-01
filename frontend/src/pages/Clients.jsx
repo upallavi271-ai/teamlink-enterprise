@@ -687,7 +687,7 @@ export default function Clients() {
             </>
           )}
           <KpiRow className="crq4-kpis">
-            <KpiTile icon="building" tone="blue" label="Total Clients" value={filtered.length} sub="Press to see them here" active={cardOpen === 'total'} onClick={() => toggleCard('total')} title="Show these clients here" />
+            <KpiTile icon="building" tone="blue" label="Total Clients" value={filtered.length} sub={currentView === 'active' && !filters.status && inactiveN ? `${inactiveN} inactive not counted · press to see the list` : 'Press to see them here'} active={cardOpen === 'total'} onClick={() => toggleCard('total')} title="Show these clients here" />
             <KpiTile icon="check" tone="green" label="Active" value={activeN} sub="Working with them" active={filters.status === 'Active'} onClick={has('status') ? () => pickCard({ status: filters.status === 'Active' ? '' : 'Active' }, 'active') : () => toggleCard('total')} />
             <KpiTile icon="x" tone="red" label="Inactive" value={inactiveN} sub="Not working with them now" active={filters.status === 'Inactive'} onClick={has('status') ? () => pickCard({ status: filters.status === 'Inactive' ? '' : 'Inactive' }, 'inactive') : () => toggleCard('total')} />
             <KpiTile icon="star" tone="violet" label={<>New clients, no requirement yet <Help text={newHelp} focusable={false} /></>} value={prospectN} sub={blind ? 'Waiting for the first requirement' : 'Send the agreement or ask for the first requirement'} title={newHelp} active={filters.status === 'Prospect'} onClick={has('status') ? () => { const on = filters.status === 'Prospect'; pickCard({ status: on ? '' : 'Prospect' }, 'prospect'); setSortBy(on ? 'name' : 'onFile'); } : () => toggleCard('total')} />

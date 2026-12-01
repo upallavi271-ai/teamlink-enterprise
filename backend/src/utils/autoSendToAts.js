@@ -116,4 +116,39 @@ async function check(applicationId, { portalAppId = null, approved = false } = {
 // Never throws (the sync carries on).
 function checkQuietly(applicationId, opts) { return check(applicationId, opts).catch((e) => ({ sent: false, why: e.message })); }
 
-module.exports = { check, checkQuietly, MIN };
+// ONE GATE (founder 2026-12-01: "asalu new from job portal ani pettala? avasraam ledha?" -> "Yes, one gate"): the recruiter's Send to ATS
+// in the Job Portal marks the applicant Shortlisted there; the next sync brings that application into the ATS at Verify (Recruiter
+// Review; HR Review for an internal opening) - no second duplicate check / score / send in TeamLink. A duplicate flag still holds it
+// (candidateDupes.gateCheck), as it holds every move out of the first step. The candidate is not messaged again: the portal already
+// told them. quiet: no bell per person (the one-time move of the earlier shortlists).
+async function fromPortalShortlist(applicationId, { quiet = false } = {}) {
+  const V = require('./atsVocab'); // eslint-disable-line global-require
+  const app = await prisma.application.findUnique({ where: { id: applicationId }, include: { requirement: { include: { client: true } }, candidate: true } });
+  if (!app || !V.isPreAtsApplication(app)) return { sent: false, why: 'not in the Job Portal screening' };
+  if (['REJECTED', 'HOLD'].includes(app.stage)) return { sent: false, why: `stage ${app.stage}` };
+  const dupHold = await require('./candidateDupes').gateCheck(app, 'TL_REVIEW').catch(() => null); // eslint-disable-line global-require
+  if (dupHold) return { sent: false, why: 'a possible duplicate must be sorted out first' };
+  const { hiringTypeOf } = require('./joining'); // eslint-disable-line global-require
+  const internal = hiringTypeOf(app, app.requirement) === 'TeamLink Internal Hire';
+  const lands = internal ? 'HR Review' : 'Recruiter Review';
+  const source = app.source || app.candidate.source;
+  const moved = await prisma.application.updateMany({
+    where: { id: app.id, portalImportedAt: null },
+    data: { portalImportedAt: new Date(), stage: 'RECRUITER_REVIEW', hiringType: hiringTypeOf(app, app.requirement), source, firstSource: app.firstSource || source },
+  });
+  if (!moved.count) return { sent: false, why: 'already sent' };
+  await event(app, `${V.SENT_TO_ATS_ACTION} — ${lands}`, 'Shortlisted in the Job Portal (Send to ATS there).', 'RECRUITER_REVIEW');
+  await logAudit({ action: 'Job Portal application sent to ATS', entity: 'Application', entityId: app.id, fromValue: 'Shortlisted in the Job Portal', toValue: lands });
+  if (!quiet) {
+    const r = app.requirement;
+    try {
+      await require('./notify').notifyUsers([r.recruiterId, r.tlId, app.ownerRecruiterId].filter(Boolean), { // eslint-disable-line global-require
+        title: `${app.candidate.name} is in the ATS`,
+        message: `${lands} pending · ${r.title} · shortlisted in the Job Portal`,
+      });
+    } catch { /* the move is saved */ }
+  }
+  return { sent: true, lands };
+}
+
+module.exports = { check, checkQuietly, MIN, fromPortalShortlist };
