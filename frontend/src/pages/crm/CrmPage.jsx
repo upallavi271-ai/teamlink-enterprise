@@ -19,6 +19,7 @@ import CrmLeads from './CrmLeads.jsx';
 import CrmDeals from './CrmDeals.jsx';
 import CrmAccounts from './CrmAccounts.jsx';
 import CrmFollowups from './CrmFollowups.jsx';
+import ClientCrm, { CrmSideSwitch, readSide } from './ClientCrm.jsx'; // the staffing (client) CRM, read from the ATS (2026-12-01)
 import { OfflineBar } from './CrmPlusE.jsx'; // eslint-disable-line import/no-cycle
 import { setOfflineAllowed } from './crmOffline.js';
 import './crm.css';
@@ -63,6 +64,8 @@ export default function CrmPage() {
   const ctx = useMemo(() => ({ me, toast, reloadMe, openRecord, version, changed }), [me, toast, reloadMe, openRecord, version, changed]);
 
   const Page = PAGES[page];
+  // PRODUCT CRM | CLIENT CRM (founder 2026-12-01): one switch on top of every CRM page; the same five modules, the client side read from the ATS
+  const side = readSide(sp);
   if (page === 'invoices') return <Navigate to="/crm/deals?view=invoices" replace />; // invoices are a view of Deals, not a module (the CRM stays at five)
   if (!Page) return <Navigate to="/crm/dashboard" replace />; // the old CRM addresses (forms, data tables ...) land on the dashboard
   if (err) return <div className="page"><div className="page-head"><div><h1>CRM</h1></div></div><div className="notice" role="alert">{err}</div></div>;
@@ -71,7 +74,8 @@ export default function CrmPage() {
     <CrmCtx.Provider value={ctx}>
       <div className="crm-page">
         <OfflineBar />
-        <Page />
+        <CrmSideSwitch side={side} />
+        {side === 'client' ? <ClientCrm page={page} /> : <Page />}
         {stack.map((r) => <RecordPanel key={`${r.kind}:${r.id}`} kind={r.kind} id={r.id} onClose={() => setStack((s) => s.filter((x) => x !== r))} onChanged={changed} />)}
         <AskAi />
       </div>
