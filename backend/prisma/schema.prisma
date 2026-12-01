@@ -5591,3 +5591,172 @@ model PolicyAckVersion {
   @@unique([policyId, employeeId, versionNo])
   @@index([policyId])
 }
+
+// GOALS, IMPROVEMENT PLANS, ONE-TO-ONES AND REVIEW CYCLES (founder 2026-11-25 "yes": quarterly goals, 0 to 100 score, 90-day plan,
+// Team Lead proposes and HR approves; HR audit questions 352-363, 432, 517, 534). ADDITIVE: eight tables of its own, linked to employees by
+// id only. Existing reviews, targets, salary and disciplinary records are read, never written. Logic: utils/goals.js.
+model PerfGoal {
+  id             String    @id @default(cuid())
+  scope          String    @default("Employee") // Company | Department | Employee
+  employeeId     String?
+  department     String?
+  parentId       String? // the company / department goal this one supports
+  periodType     String    @default("Quarter") // Month | Quarter | Year
+  period         String // "Oct-Dec 2026", "Dec 2026", "FY 2026-27"
+  title          String
+  measure        String // how it is judged
+  target         String?
+  relevance      String? // why it matters
+  dueOn          String // YYYY-MM-DD
+  weight         Int?
+  status         String    @default("Proposed") // Proposed | Approved | Returned | Closed | Dropped
+  progress       Int       @default(0)
+  score          Int? // 0-100, given when the goal is closed
+  closeNote      String?
+  proposedById   String?
+  proposedByName String?
+  decidedByName  String?
+  decidedAt      DateTime?
+  decisionNote   String?
+  acknowledgedAt DateTime?
+  history        String? // JSON [{ at, by, action, note }]
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([employeeId])
+  @@index([status])
+}
+
+model PerfPip {
+  id              String    @id @default(cuid())
+  employeeId      String
+  concern         String // what has to improve
+  cause           String // Skill or capability | Workload | Motivation | Process or tools | Personal | Other
+  causeNote       String?
+  support         String? // the help the company gives
+  startOn         String
+  endOn           String
+  milestones      String // JSON [{ id, text, dueOn, status: Open | Met | Missed, note }]
+  checkins        String? // JSON [{ at, on, by, note, rating }]
+  status          String    @default("Proposed") // Proposed | Active | Returned | Closed
+  outcome         String? // Successful | Not successful | Cancelled
+  outcomeNote     String?
+  proposedById    String?
+  proposedByName  String?
+  decidedByName   String?
+  decidedAt       DateTime?
+  decisionNote    String?
+  acknowledgedAt  DateTime?
+  employeeComment String?
+  remindState     String?
+  history         String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([employeeId])
+  @@index([status])
+}
+
+// A one-to-one meeting, or a feedback note between reviews.
+model PerfNote {
+  id              String   @id @default(cuid())
+  kind            String // OneToOne | Feedback
+  employeeId      String
+  byUserId        String?
+  byName          String?
+  onDate          String
+  status          String   @default("Done") // Planned | Done | Cancelled
+  feedbackType    String? // Praise | Improve
+  topic           String?
+  notes           String? // the employee sees this
+  privateNote     String? // only the writer's side and HR
+  actions         String?
+  nextOn          String?
+  employeeComment String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([employeeId])
+}
+
+model PerfCycle {
+  id            String   @id @default(cuid())
+  name          String
+  periodType    String   @default("Quarter")
+  fromDate      String
+  toDate        String
+  selfDue       String
+  managerDue    String
+  departments   String? // comma list; empty = everyone
+  status        String   @default("Open") // Open | Closed
+  createdByName String?
+  createdAt     DateTime @default(now())
+}
+
+model PerfCycleEntry {
+  id             String    @id @default(cuid())
+  cycleId        String
+  employeeId     String
+  selfText       String?
+  selfScore      Int?
+  selfAt         DateTime?
+  managerText    String?
+  managerScore   Int?
+  managerById    String?
+  managerByName  String?
+  managerAt      DateTime?
+  peers          String? // JSON [{ employeeId, name, text, at }]
+  nextStep       String? // Increment | Bonus | Promotion | Training | Improvement plan | No change
+  nextStepNote   String?
+  nextStepByName String?
+  nextStepAt     DateTime?
+  remindState    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([cycleId, employeeId])
+  @@index([employeeId])
+}
+
+// An employee's objection to a rating, and what was decided. The rating itself is never edited from here.
+model PerfAppeal {
+  id            String    @id @default(cuid())
+  employeeId    String
+  reviewKind    String // Review (PerformanceReview) | Cycle (PerfCycleEntry)
+  reviewId      String
+  label         String?
+  ratedScore    Int?
+  reason        String
+  status        String    @default("Open") // Open | Rating stays | Rating changed
+  newScore      Int?
+  decision      String?
+  decidedByName String?
+  decidedAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([employeeId])
+}
+
+model PerfKpi {
+  id            String   @id @default(cuid())
+  role          String // a designation, or "Any role"
+  name          String
+  measure       String // how it is measured, or what good looks like
+  typicalTarget String?
+  kind          String   @default("Number") // Number | Behaviour
+  active        Boolean  @default(true)
+  createdByName String?
+  createdAt     DateTime @default(now())
+}
+
+// Notes of a meeting where ratings were compared across teams.
+model PerfCalibration {
+  id            String   @id @default(cuid())
+  heldOn        String
+  period        String
+  department    String?
+  attendees     String?
+  notes         String
+  createdByName String?
+  createdAt     DateTime @default(now())
+}

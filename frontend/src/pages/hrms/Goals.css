@@ -1,0 +1,49 @@
+/* Performance & Development: the extra sections of Monthly Targets and Reports. Uses the app's own colour variables. */
+.gl .gl-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.gl .gl-tabs.gl-top { border-bottom: 1px solid var(--line, #d9dfdc); padding-bottom: 10px; margin-bottom: 14px; }
+.gl .gl-tab { border: 1px solid var(--line, #d9dfdc); background: var(--paper-raised, #fff); color: var(--ink, #22333b); border-radius: 999px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+.gl .gl-tab.on { background: var(--brand, #4a6f64); border-color: var(--brand, #4a6f64); color: #fff; }
+.gl .gl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.gl .gl-bar input[type="search"] { flex: 1 1 220px; width: auto; max-width: 360px; }
+.gl .gl-bar select { width: auto; }
+.gl .gl-grow { flex: 1; }
+.gl td { vertical-align: top; }
+.gl .gl-sub { display: block; font-size: 12px; color: var(--ink-soft, #55626a); line-height: 1.5; }
+.gl .gl-line .gl-sub, .gl .gl-bar .gl-sub, .gl .gl-head .gl-sub { display: inline; }
+.gl .gl-goal { min-width: 200px; max-width: 420px; }
+.gl .gl-goal .btn { margin-top: 6px; }
+.gl .gl-text { display: block; white-space: pre-wrap; line-height: 1.5; }
+.gl .gl-late { color: #8a1f14; font-weight: 600; }
+.gl .gl-private { font-style: italic; }
+.gl .gl-pill { display: inline-block; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+.gl .gl-good { background: #dcf0e1; color: #14662f; }
+.gl .gl-warn { background: #fbebc8; color: #7a5200; }
+.gl .gl-bad { background: #f8d7d3; color: #8a1f14; }
+.gl .gl-mute { background: #e1e8e5; color: #3f554d; }
+.gl .gl-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.gl .gl-actions .btn { white-space: nowrap; }
+.gl .gl-card { margin: 0 0 12px; }
+.gl .gl-card p { margin: 8px 0; line-height: 1.55; }
+.gl .gl-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.gl .gl-head > div:first-child { margin-right: auto; }
+.gl .gl-head > div:first-child .gl-sub { display: block; }
+.gl .gl-label { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-soft, #55626a); margin: 10px 0 4px; }
+.gl .gl-line { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line, #e6eae8); }
+.gl .gl-empty { padding: 20px 14px; color: var(--ink-soft, #55626a); text-align: center; }
+.gl .gl-set { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+.gl .gl-off td { opacity: .55; }
+.gl .gl-hint { background: var(--paper, #f5f7f6); border: 1px solid var(--line, #d9dfdc); border-radius: 8px; padding: 8px 12px; font-size: 12.5px; margin-bottom: 12px; line-height: 1.5; }
+.gl .gl-check { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; margin: 6px 0 12px; }
+.gl .gl-check input { width: auto; margin-top: 3px; }
+.gl .gl-chips { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 13px; }
+.gl .gl-chips label { display: inline-flex; align-items: center; gap: 6px; }
+.gl .gl-chips input { width: auto; }
+.gl .gl-pick-list { max-height: 200px; overflow: auto; border: 1px solid var(--line, #d9dfdc); border-radius: 8px; margin-top: 6px; }
+.gl .gl-pick-list label { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 13px; cursor: pointer; }
+.gl .gl-pick-list label:hover { background: var(--brand-tint, #eef3f1); }
+.gl .gl-pick-list input { width: auto; }
+.gl .gl-pick-list span { color: var(--ink-soft, #55626a); font-size: 12px; margin-left: auto; }
+.gl .gl-mile-row { display: grid; grid-template-columns: 1fr 160px auto; gap: 8px; margin-bottom: 6px; }
+@media (max-width: 760px) {
+  .gl .gl-mile-row { grid-template-columns: 1fr; }
+}

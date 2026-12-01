@@ -51,6 +51,7 @@ const publicRoutes = require('./routes/public');
 const performanceRoutes = require('./routes/performance');
 const hrAuditRoutes = require('./routes/hrAudit'); // HR audit checks: read-only lists of what looks wrong (HR / Admin only)
 const docRegisterRoutes = require('./routes/docRegister'); // Document expiry, NDAs and policy versions: its own four tables, reminders OFF until HR switches them on
+const goalsRoutes = require('./routes/goals'); // Goals, improvement plans, one-to-ones and review cycles: its own eight Perf* tables, reminders OFF until HR switches them on
 const lmsRoutes = require('./routes/lms');
 const projectRoutes = require('./routes/projects');
 const surveyRoutes = require('./routes/surveys');
@@ -422,6 +423,7 @@ app.use('/api/public', publicRoutes);
 app.use('/api/performance', performanceRoutes);
 app.use('/api/hr-audit', hrAuditRoutes);
 app.use('/api/doc-register', docRegisterRoutes);
+app.use('/api/goals', goalsRoutes);
 // HRMS → Performance & Development → Recruiter joinings + the Super Admin popup (routes/recruiterJoinings.js).
 app.use('/api/recruiter-joinings', require('./routes/recruiterJoinings'));
 // Payroll -> Incentives: department-wise rules, awards, approval (routes/incentives.js).
@@ -770,6 +772,7 @@ const server = app.listen(PORT, () => {
   require('./utils/candidateLogins').startSchedule();
   require('./utils/requirementExpiry').startSchedule(); // once a day after 9 am: open requirements closing in 3 days, or past their closing date, to their recruiters / TL / BDEs
   require('./utils/docRegister').startSchedule(); // hourly; does nothing until HR switches the reminders on, then once a day after 9 am: document expiry and policy review reminders to HR
+  require('./utils/goals').startSchedule(); // hourly; does nothing until HR switches the reminders on, then once a day after 9 am: plan check-ins due and self reviews due
   require('./calling/voiceCampaigns').startSchedule(); // AI Voice campaigns: dispatch the waiting calls, at most `concurrency` lines at once
   require('./utils/omniVoiceSync').startSchedule(); // finished AI calls -> Omni-Channel > Voice Calling (the history there too)
   require('./utils/omniLeadSync').startSchedule(); // ad leads from Omni-Channel > Lead Management -> the team CRM (All Customers)

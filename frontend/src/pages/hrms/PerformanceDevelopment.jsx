@@ -10,6 +10,8 @@ import Performance from './Performance.jsx';
 import Projects from './Projects.jsx';
 // Recruiter joinings vs target + Super Admin's incentive / raise (2026-10-05).
 import RecruiterJoinings from './RecruiterJoinings.jsx';
+// Goals, reviews, one-to-ones and improvement plans: extra sections inside Monthly Targets and Reports (founder 2026-12-01: no new tab).
+import GoalSections from './Goals.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { isHR as hasHrmsAdmin, isSuperAdmin } from '../../permissions';
 import './performance-merged.css';
@@ -40,6 +42,7 @@ export default function PerformanceDevelopment() {
       key: 'targets',
       label: 'Monthly Targets',
       element: (
+        <GoalSections tab="targets" firstLabel="Targets & joinings" keys={['goals', 'kpis']}>
         <div className="pd-merged">
           {!joinings && (
             <section className="pd-section" id="pd-targets">
@@ -54,6 +57,7 @@ export default function PerformanceDevelopment() {
             </section>
           )}
         </div>
+        </GoalSections>
       ),
     },
     { key: 'recognition', label: 'Reward & Recognition', element: <Recognition /> },
@@ -61,13 +65,24 @@ export default function PerformanceDevelopment() {
     { key: 'disciplinary', label: 'Disciplinary Actions', element: <Disciplinary /> },
     { key: 'lms', label: 'LMS', element: <Lms /> },
     { key: 'projects', label: 'Projects', element: <Projects /> },
-    { key: 'reports', label: 'Reports', element: <Performance /> },
+    {
+      key: 'reports',
+      label: 'Reports',
+      element: (
+        <GoalSections tab="reports" firstLabel="Review scores" keys={['cycles', 'objections', 'talks', 'plans', 'lists']}>
+          <Performance />
+        </GoalSections>
+      ),
+    },
   ];
   // The old ?tab=joinings address (the HRMS popup's "Open full screen", "See my
   // joinings") opens the merged tab and scrolls to the joinings section.
   const raw = params.get('tab');
   const want = raw === 'joinings' ? 'targets' : raw;
   const [active, setActive] = useState(tabs.some((t) => t.key === want) ? want : tabs[0].key);
+  // a bell notice clicked while this page is already open goes to its tab
+  const section = params.get('section');
+  useEffect(() => { if (section && tabs.some((t) => t.key === want)) setActive(want); }, [want, section]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (raw !== 'joinings') return undefined;
     const t = setTimeout(() => { const el = document.getElementById('pd-joinings'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 600);
