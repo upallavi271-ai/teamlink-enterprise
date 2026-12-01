@@ -56,6 +56,9 @@ export default function CrmPage() {
     const raw = sp.get('open');
     if (!raw) return;
     const [k, i] = raw.split(':');
+    // ?open=client:<id> / requirement / candidate ... is the History drawer's (components/search/HistoryDrawer.jsx, the Client CRM's names):
+    // the CRM's own record window must leave it alone (founder 2026-12-01: "Customer record - This record could not be opened")
+    if (['client', 'requirement', 'candidate', 'recruiter', 'tl', 'bde'].includes(k)) return;
     openRecord(k, i);
     const n = new URLSearchParams(sp); n.delete('open'); setSp(n, { replace: true });
   }, [sp]); // eslint-disable-line react-hooks/exhaustive-deps

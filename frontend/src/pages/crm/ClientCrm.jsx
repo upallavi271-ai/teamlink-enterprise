@@ -342,7 +342,15 @@ function ClientList({ clients, q, setQ }) {
 // ---- drill-down rows (crm/staffingDrill.js): the requirements, the people who joined, the unpaid invoices ------------------------------
 // collections by age (days past the due date)
 const BUCKETS = [['due', 'Not due yet', 0, 0], ['b30', '1-30 days late', 1, 30], ['b60', '31-60 days late', 31, 60], ['b90', '61-90 days late', 61, 90], ['b90p', 'More than 90 days late', 91, 100000]];
-const inBucket = (r, b) => { const x = BUCKETS.find(([k]) => k === b); return !x || (r.daysLate >= x[2] && r.daysLate <= x[3]); };
+const inBucket = (r, b) => { const x = BUCKETS.find(([k]) => k === b); return !x || (r.daysLate >= x[2] && r.daysLate <= x[3]); };
+// the drop-downs inside a drill window: [key, label, value of a row]
+const deptOf = (r) => deptLabel(r.department) || r.department || 'No department';
+const monthOf = (d) => (d ? String(d).slice(0, 7) : 'No date');
+const DRILL_FACETS = {
+  requirements: [['status', 'Status', (r) => (r.open ? 'Open' : 'Closed')], ['dept', 'Department', deptOf], ['client', 'Client', (r) => r.client || '—'], ['recruiter', 'Recruiter', (r) => r.recruiter || 'No recruiter'], ['tl', 'TL', (r) => r.tl || 'No TL']],
+  joinings: [['month', 'Month joined', (r) => monthOf(r.joinedOn)], ['dept', 'Department', deptOf], ['client', 'Client', (r) => r.client || '—'], ['recruiter', 'Recruiter', (r) => r.recruiter || 'No recruiter']],
+  money: [['late', 'How late', (r) => (BUCKETS.find(([, , lo, hi]) => r.daysLate >= lo && r.daysLate <= hi) || BUCKETS[0])[1]], ['client', 'Client', (r) => r.client || '—'], ['due', 'Due month', (r) => monthOf(r.dueDate)]],
+};
 function Ageing({ ids, show, onPick }) {
   const [rows, setRows] = useState(null);
   useEffect(() => {
@@ -388,8 +396,9 @@ function DrillRows({ kind, ids, open, bucket }) {
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState('');
   const [q, setQ] = useState('');
+  const [ff, setFf] = useState({});
   useEffect(() => {
-    setRows(null); setErr('');
+    setRows(null); setErr(''); setFf({});
     api.post('/crm/staffing/drill', { kind, clientIds: ids, open: !!open })
       .then((r) => setRows(r.data.hidden ? [] : (r.data.rows || []).filter((x) => kind !== 'money' || !bucket || inBucket(x, bucket))))
       .catch((e) => setErr((e.response && e.response.data && e.response.data.error) || 'Could not load these rows.'));
@@ -397,12 +406,32 @@ function DrillRows({ kind, ids, open, bucket }) {
   if (err) return <div className="notice" role="alert">{err}</div>;
   if (!rows) return <div className="small-muted" style={{ padding: 12 }}>Loading…</div>;
   const needle = q.trim().toLowerCase();
-  const shown = needle ? rows.filter((r) => Object.values(r).some((v) => String(v || '').toLowerCase().includes(needle))) : rows;
+  // FILTERS IN THE WINDOW (founder 2026-12-01: "ikkada kuda filters vundali"): each option counts the rows the other filters leave
+  const facets = DRILL_FACETS[kind] || [];
+  const passes = (r, skip) => facets.every(([k, , get]) => k === skip || !ff[k] || get(r) === ff[k])
+    && (!needle || Object.values(r).some((v) => String(v || '').toLowerCase().includes(needle)));
+  const shown = rows.filter((r) => passes(r));
   if (!rows.length) return <div className="empty"><h3>Nothing here</h3>No rows for these clients.</div>;
   const right = { textAlign: 'right' };
+  const sum = kind === 'money' ? shown.reduce((n, r) => n + r.outstanding, 0) : null;
   return (
     <>
-      <div style={{ padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><Search q={q} setQ={setQ} placeholder="Search these rows" bare /><span className="small-muted">{`${shown.length} of ${rows.length}`}</span></div>
+      <div style={{ padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', position: 'sticky', top: 0, background: 'var(--surface, #fff)', zIndex: 2 }}>
+        <Search q={q} setQ={setQ} placeholder="Search these rows" bare />
+        {facets.map(([k, label, get]) => {
+          const m = new Map();
+          rows.filter((r) => passes(r, k)).forEach((r) => { const v = get(r); m.set(v, (m.get(v) || 0) + 1); });
+          const opts = [...m.entries()].sort((a, b) => (k === 'month' || k === 'due' ? String(b[0]).localeCompare(String(a[0])) : b[1] - a[1]));
+          return (
+            <select key={k} className="input" style={{ width: 'auto', minWidth: 130 }} aria-label={label} value={ff[k] || ''} onChange={(e) => setFf((x) => ({ ...x, [k]: e.target.value }))}>
+              <option value="">{`${label}: all (${opts.reduce((n, [, c]) => n + c, 0)})`}</option>
+              {opts.map(([v, c]) => <option key={v} value={v}>{`${v} (${c})`}</option>)}
+            </select>
+          );
+        })}
+        {(Object.values(ff).some(Boolean) || q) && <button type="button" className="btn btn-sm" onClick={() => { setFf({}); setQ(''); }}>Clear</button>}
+        <span className="small-muted">{`${shown.length} of ${rows.length}${sum !== null ? ` · ${inr(sum)} to collect` : ''}`}</span>
+      </div>
       <div className="tbl-wrap" style={{ maxHeight: 520, overflow: 'auto' }}>
         {kind === 'requirements' && (
           <table className="table">
