@@ -380,7 +380,7 @@ function useClientFilters(clients, { hideInactive = true, q = '', setQ = null } 
 const CLIENT_VIEWS = [['list', 'Clients'], ['contacts', 'Contacts'], ['terms', 'Fee terms & renewals']];
 function ClientList({ clients, q, setQ }) {
   const [view, setView] = useState('list');
-  const fx = useClientFilters(clients, { hideInactive: false, q, setQ }); // every client, as the Overview's agreement steps count them
+  const fx = useClientFilters(clients, { hideInactive: true, q, setQ });
   const list = [...fx.list].sort((a, b) => (Number(b.openRequirements) || 0) - (Number(a.openRequirements) || 0) || a.name.localeCompare(b.name));
   const views = <Views label="Clients view" value={view} onChange={setView} options={CLIENT_VIEWS} />;
   if (view !== 'list') {
