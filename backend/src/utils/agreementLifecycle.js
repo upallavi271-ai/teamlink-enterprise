@@ -371,7 +371,9 @@ async function sweepExpiry({ now = new Date(), onlyClientIds = null } = {}) {
       message: `${c.agreementId || 'The service agreement'} ${what} on ${e.end}.${e.explicit ? ' Renew it before then or requirements for this client stop going live.' : ' Review the terms before the renewal date.'}`,
     };
     // eslint-disable-next-line no-await-in-loop
-    await notifyUsers(recipients, alert);
+    // the bell / pop-up gets an Open button to the client (founder 2026-12-01: "open button kuda pettu")
+    await notifyUsers(recipients, { ...alert, message: `${alert.message}
+Open: /clients/${c.id}` });
     // eslint-disable-next-line no-await-in-loop
     const mail = await emailRenewal(recipients, { subject: alert.title, text: `${alert.message}
 
