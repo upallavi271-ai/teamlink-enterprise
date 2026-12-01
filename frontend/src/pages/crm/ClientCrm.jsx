@@ -124,10 +124,14 @@ function Overview({ clients }) {
     return [...m.entries()].sort((x, y) => y[1].length - x[1].length)
       .map(([label, list]) => ({ key: `${keyName}:${label}`, label, value: list.length, onClick: () => show(`${keyName}:${label}`, `${label} (${list.length})`, list) }));
   };
+  // "Signed" and "Active" are both signed (founder 2026-12-01: "chaala agreements signed ayyayi kadha?"): Active = signed and running
+  const STEP_WORDS = { DRAFT: 'Made (not sent yet)', SENT: 'Sent, waiting to sign', VIEWED: 'Opened, not signed', SIGNED: 'Signed, not active yet', ACTIVE: 'Signed and active', EXPIRED: 'Expired' };
   const steps = AGREEMENT_STEPS.map(([k, label]) => {
     const list = clients.filter((c) => agreementStepOf(c.agreementStatus) === k);
-    return { key: `step:${k}`, label, value: list.length, onClick: () => show(`step:${k}`, `Agreement ${label} (${list.length})`, list) };
+    const words = STEP_WORDS[k] || label;
+    return { key: `step:${k}`, label: words, value: list.length, onClick: () => show(`step:${k}`, `Agreement: ${words} (${list.length})`, list) };
   });
+  const signedAll = clients.filter((c) => agreementIsSigned(c.agreementStatus)).length;
   const bdes = useMemo(() => {
     const m = new Map();
     clients.forEach((c) => {
@@ -163,7 +167,7 @@ function Overview({ clients }) {
         </div>
       )}
       <div className="crq4-row4">
-        <Panel title="Agreement steps" sub="Made → Sent → Signed → Active · press one to list them"><BarList rows={steps} /></Panel>
+        <Panel title="Agreement steps" sub={`${signedAll} signed in all (Signed + Active) · press one to list them`}><BarList rows={steps} /></Panel>
         <Panel title="Work status" sub="Press one to list them"><BarList rows={grouped('desk', (c) => c.deskStatus)} /></Panel>
         <Panel title="Clients by department" sub="Press one to list them"><BarList rows={grouped('dept', (c) => deptLabel(c.ownerDepartment) || c.ownerDepartment)} /></Panel>
         <Panel title="Needs attention" icon="alert" iconTone="red">
