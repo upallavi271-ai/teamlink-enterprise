@@ -48,11 +48,18 @@ function monthsBetween(a, b) {
 }
 const istMonth = (d = new Date()) => new Date(d.getTime() + 5.5 * 3600 * 1000).toISOString().slice(0, 7);
 
-async function buildProfitLoss({ today = new Date(), fy: fyWanted, month: monthWanted } = {}) {
+async function buildProfitLoss({
+  today = new Date(), fy: fyWanted, month: monthWanted, from, to,
+} = {}) {
   const now = istMonth(today);
-  const fy = fyWanted && /^\d{4}$/.test(String(fyWanted)) ? fyOf(`${fyWanted}-04`) : fyOf(now);
+  // a period picked with the Accounts calendar (founder 2026-12-01: the same picker as Invoices), read in whole months
+  const monthOfDay = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) ? String(d).slice(0, 7) : '');
+  const fromM = monthOfDay(from);
+  const toM = monthOfDay(to);
+  const ranged = !!(fromM && toM && fromM <= toM);
+  const fy = fyWanted && /^\d{4}$/.test(String(fyWanted)) ? fyOf(`${fyWanted}-04`) : fyOf(ranged && toM < now ? toM : now);
   const lastShown = now < fy.end ? now : fy.end;
-  const months = monthsBetween(fy.start, lastShown);
+  const months = monthsBetween(ranged && fromM < fy.start && fromM >= '2020-01' ? fromM : fy.start, lastShown);
   const M = new Map(months.map((k) => [k, {
     month: k, invoices: 0, income: 0, gst: 0, tds: 0, received: 0, joinings: 0, feeByJoin: 0,
     payroll: 0, payrollPeople: 0, statutory: 0, office: 0, bills: 0, leftOut: { salary: 0, tds: 0, assets: 0 },
@@ -124,7 +131,7 @@ async function buildProfitLoss({ today = new Date(), fy: fyWanted, month: monthW
   });
   rows.filter((r) => r.noBills).forEach((r) => checks.push({ kind: r.open ? 'open' : 'nobills', month: r.month, date: r.month, amount: 0, note: '' }));
 
-  const closed = rows.filter((r) => r.result !== null);
+  const closed = rows.filter((r) => r.result !== null && r.month >= fy.start);
   const tot = (list, f) => R(list.reduce((s, r) => s + (Number(r[f]) || 0), 0));
   const last = (n) => closed.slice(-n);
   const avg = (list, f) => (list.length ? R(tot(list, f) / list.length) : 0);
@@ -149,7 +156,9 @@ async function buildProfitLoss({ today = new Date(), fy: fyWanted, month: monthW
   //   costs   - where the money went: salaries, then each office bill category
   const closedMonths = closed.map((r) => r.month);
   // The running month can be picked on its own (founder 2026-11-30); "All closed months" still leaves it out.
-  const scope = monthWanted && (closedMonths.includes(monthWanted) || monthWanted === now) ? [monthWanted] : closedMonths;
+  let scope = monthWanted && (closedMonths.includes(monthWanted) || monthWanted === now) ? [monthWanted] : closedMonths;
+  // a picked period: every month in it (up to this one) that has bills
+  if (ranged) scope = rows.filter((r) => r.month >= fromM && r.month <= toM && !r.noBills).map((r) => r.month);
   const inScope = new Set(scope);
   const breakdown = await whoAndWhat({ invoices, scope: inScope, rows: rows.filter((r) => inScope.has(r.month)), at });
 

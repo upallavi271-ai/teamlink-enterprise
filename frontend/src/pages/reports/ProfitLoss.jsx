@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import api from '../../api';
 import './profitLoss.css';
+import PeriodPicker, { ALL_TIME, isAllTime } from '../../components/accounts/PeriodPicker.jsx';
 
 // ---------------------------------------------------------------------------
 // PROFIT & LOSS (Accounts Dashboard > "Profit & Loss" button). Founder 2026-11-26: "konchem clumsy vundhi, simplify cheyyu" and
@@ -207,14 +208,14 @@ const VIEWS = [['people', 'People'], ['clients', 'Clients'], ['expenses', 'Expen
 export default function ProfitLoss() {
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
-  const [month, setMonth] = useState('');
+  const [period, setPeriod] = useState(ALL_TIME); // All time = every closed month
   const [view, setView] = useState('people');
   useEffect(() => {
     setErr('');
-    api.get('/reports/accounts/pnl', { params: month ? { month } : {} })
+    api.get('/reports/accounts/pnl', { params: isAllTime(period) ? {} : { from: period.from, to: period.to } })
       .then((r) => setD(r.data))
       .catch((e) => setErr(e.response?.data?.error || 'The profit and loss could not be loaded.'));
-  }, [month]);
+  }, [period]);
   if (err) return <div className="notice red"><span>{err}</span></div>;
   if (!d) return <div className="small-muted">Working out the profit and loss…</div>;
 
@@ -232,20 +233,16 @@ export default function ProfitLoss() {
       <div className="pl-top">
         <div>
           <h2>Profit &amp; Loss</h2>
-          <div className="small-muted">Financial year {d.fy} · {month === d.now ? 'running month: figures so far, bills may still be missing' : '"All closed months" leaves out the running month'}</div>
+          <div className="small-muted">Financial year {d.fy} · {d.period.months.includes(d.now) ? 'includes the running month: figures so far, bills may still be missing' : (isAllTime(period) ? '"All time" shows the closed months, not the running one' : 'worked out in whole months')}</div>
         </div>
-        <label className="pl-period">
-          <span className="small-muted">Period</span>
-          <select value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Period">
-            <option value="">All closed months</option>
-            {d.rows.filter((r) => r.result !== null || r.month === d.now).reverse().map((r) => <option key={r.month} value={r.month}>{monthName(r.month)}{r.month === d.now ? ' (running)' : ''}</option>)}
-          </select>
-        </label>
+        <div className="pl-period">
+          <PeriodPicker value={period} onChange={(v) => setPeriod(v || ALL_TIME)} presets={['thisMonth', 'lastMonth', 'cfy', 'pfy', 'quarter', 'half', 'custom', 'all']} align="right" />
+        </div>
       </div>
 
       <div className={`pl-answer ${s.result < 0 ? 'is-loss' : 'is-profit'}`}>
         <div className="pl-answer-text">
-          {periodText}: earned <b>{lakh(s.income)}</b>, spent <b>{lakh(s.costs)}</b>, so a <b>{s.result < 0 ? 'loss' : 'profit'} of {lakh(Math.abs(s.result))}</b>.
+          {periodText || 'No month with bills in this period'}: earned <b>{lakh(s.income)}</b>, spent <b>{lakh(s.costs)}</b>, so a <b>{s.result < 0 ? 'loss' : 'profit'} of {lakh(Math.abs(s.result))}</b>.
         </div>
         <div className="pl-answer-facts">
           {topEarner && <span>Top recruiter: <b>{topEarner.name}</b> ({lakh(topEarner.result)} after salary)</span>}
@@ -266,7 +263,7 @@ export default function ProfitLoss() {
       {view === 'people' && <People d={d} />}
       {view === 'clients' && <Clients d={d} />}
       {view === 'expenses' && <Expenses d={d} />}
-      {view === 'months' && <Months d={d} onPick={(m) => { setMonth(m); setView('clients'); }} />}
+      {view === 'months' && <Months d={d} onPick={(m) => { setPeriod({ from: `${m}-01`, to: `${m}-${String(new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0).getDate()).padStart(2, '0')}`, preset: 'custom' }); setView('clients'); }} />}
       {view === 'forecast' && <Forecast d={d} />}
       {view === 'checks' && <Checks d={d} />}
 
