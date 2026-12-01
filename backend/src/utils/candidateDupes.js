@@ -506,6 +506,11 @@ async function noteAlreadyInAts({ candidate, email, phone, portalApplicationId }
   const byPhone = pk.length && FP.normPhones(candidate.phone).some((k) => pk.includes(k));
   const byEmail = ek && FP.normEmail(candidate.email) === ek;
   const how = byPhone ? 'phone' : (byEmail ? 'email' : 'contact details');
+  // once per portal application: the hourly portal sync matched the same applicant to the profile it had itself made, and wrote this
+  // note every hour (founder 2026-12-01: "already in ats ani vundhi, kaani search chesthuntey ravatledhu")
+  const from = `portal application ${portalApplicationId || ''}`.trim();
+  const had = await q("SELECT 1 AS x FROM AuditLog WHERE entity = 'Candidate' AND entityId = ? AND action = 'Job Portal applicant already in ATS' AND fromValue = ? LIMIT 1", candidate.id, from).catch(() => []);
+  if (had.length) return;
   await require('./audit').logAudit({ // eslint-disable-line global-require
     userId: null, actorName: 'Job Portal', action: 'Job Portal applicant already in ATS', entity: 'Candidate', entityId: candidate.id,
     fromValue: `portal application ${portalApplicationId || ''}`.trim(), toValue: how, reason: `Matched by ${how}`,
@@ -513,6 +518,11 @@ async function noteAlreadyInAts({ candidate, email, phone, portalApplicationId }
 }
 async function alreadyInAts(candidateId) {
   try {
+    // "Already in ATS" only when the person really has an application in the ATS (sent from the portal, or added in the ATS itself);
+    // a profile the portal made for this same applicant is not "already in ATS"
+    const V = require('./atsVocab'); // eslint-disable-line global-require
+    const inAts = await prisma.application.count({ where: { AND: [{ candidateId }, V.IN_ATS_WHERE] } }).catch(() => 0);
+    if (!inAts) return null;
     const r = await q("SELECT toValue, createdAt FROM AuditLog WHERE entity = 'Candidate' AND entityId = ? AND action = 'Job Portal applicant already in ATS' ORDER BY createdAt DESC LIMIT 1", candidateId);
     return r[0] ? { matchedBy: r[0].toValue, at: iso(r[0].createdAt), text: `Already in ATS (matched by ${r[0].toValue})` } : null;
   } catch { return null; }
