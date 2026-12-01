@@ -300,3 +300,4 @@ main:has(> .crm-page){max-width:1680px;margin:0}
 .ccrm-sums small { font-size: 11.5px; color: var(--muted, #64748b); }
 .ccrm-meter { height: 4px; border-radius: 4px; background: var(--border, #e2e8f0); margin-top: 3px; overflow: hidden; min-width: 60px; }
 .ccrm-meter span { display: block; height: 100%; background: var(--success, #16a34a); }
+.ccrm-total td { font-weight: 700; background: var(--surface-2, #f1f5f9); border-top: 2px solid var(--border, #cbd5e1); position: sticky; bottom: 0; z-index: 1; }

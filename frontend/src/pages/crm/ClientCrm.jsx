@@ -369,7 +369,7 @@ function ClientList({ clients, q, setQ }) {
 // ---- drill-down rows (crm/staffingDrill.js): the requirements, the people who joined, the unpaid invoices ------------------------------
 // collections by age (days past the due date)
 const BUCKETS = [['due', 'Not due yet', 0, 0], ['b30', '1-30 days late', 1, 30], ['b60', '31-60 days late', 31, 60], ['b90', '61-90 days late', 61, 90], ['b90p', 'More than 90 days late', 91, 100000]];
-const inBucket = (r, b) => { const x = BUCKETS.find(([k]) => k === b); return !x || (r.daysLate >= x[2] && r.daysLate <= x[3]); };
+const inBucket = (r, b) => { const x = BUCKETS.find(([k]) => k === b); return !x || (r.daysLate >= x[2] && r.daysLate <= x[3]); };
 // the drop-downs inside a drill window: [key, label, value of a row]
 const deptOf = (r) => deptLabel(r.department) || r.department || 'No department';
 const monthOf = (d) => (d ? String(d).slice(0, 7) : 'No date');
@@ -422,6 +422,8 @@ function DrillRows({ kind, ids, open, bucket }) {
   if (!rows.length) return <div className="empty"><h3>Nothing here</h3>No rows for these clients.</div>;
   const right = { textAlign: 'right' };
   const sum = kind === 'money' ? shown.reduce((n, r) => n + r.outstanding, 0) : null;
+  // THE TOTAL AT THE BOTTOM (founder 2026-12-01: "kindha last lo dhaani total amount display avvali"): of the rows the filters leave
+  const tot = (k) => shown.reduce((n, r) => n + (Number(r[k]) || 0), 0);
   return (
     <>
       <div style={{ padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', position: 'sticky', top: 0, background: 'var(--surface, #fff)', zIndex: 2 }}>
@@ -445,18 +447,21 @@ function DrillRows({ kind, ids, open, bucket }) {
           <table className="table">
             <thead><tr><th>Requirement</th><th>Client</th><th>Department</th><th>Status</th><th style={right}>Openings</th><th style={right}>Candidates</th><th style={right}>Joined</th><th>Recruiter</th><th>TL</th><th>Added</th></tr></thead>
             <tbody>{shown.map((r) => <tr key={r.id}><td><HLink to={`/requirements/${r.id}?tab=history`}><b>{r.title}</b></HLink><div className="small-muted" style={{ fontSize: 11.5 }}>{r.code}</div></td><td><HLink to={clientHx(r.clientId)}>{r.client}</HLink></td><td className="cell-muted">{deptLabel(r.department) || r.department || '—'}</td><td><StatusChip status={r.open ? 'Open' : 'Closed'} tone={r.open ? 'green' : 'grey'} /></td><td style={right}>{r.openings || '—'}</td><td style={right}>{r.candidates || '—'}</td><td style={right}>{r.joined || '—'}</td><td className="cell-muted">{r.recruiter || '—'}</td><td className="cell-muted">{r.tl || '—'}</td><td className="cell-muted">{r.added ? day(r.added) : '—'}</td></tr>)}</tbody>
+            <tfoot><tr className="ccrm-total"><td colSpan={4}>{`Total - ${shown.length} requirement(s)`}</td><td style={right}>{tot('openings')}</td><td style={right}>{tot('candidates')}</td><td style={right}>{tot('joined')}</td><td colSpan={3} /></tr></tfoot>
           </table>
         )}
         {kind === 'joinings' && (
           <table className="table">
             <thead><tr><th>Person</th><th>Joined on</th><th>Client</th><th>Requirement</th><th>Department</th><th>Recruiter</th></tr></thead>
             <tbody>{shown.map((r) => <tr key={r.id}><td><HLink to={`/ats/history/candidate/${r.candidateId}`}><b>{r.candidate}</b></HLink></td><td className="cell-muted">{r.joinedOn ? day(r.joinedOn) : '—'}</td><td><HLink to={clientHx(r.clientId)}>{r.client}</HLink></td><td className="cell-muted">{r.requirement}</td><td className="cell-muted">{deptLabel(r.department) || r.department || '—'}</td><td className="cell-muted">{r.recruiter || '—'}</td></tr>)}</tbody>
+            <tfoot><tr className="ccrm-total"><td colSpan={6}>{`Total - ${shown.length} ${shown.length === 1 ? 'person' : 'people'} joined`}</td></tr></tfoot>
           </table>
         )}
         {kind === 'money' && (
           <table className="table">
             <thead><tr><th>Invoice</th><th>Client</th><th>Candidate</th><th>Invoice date</th><th>Due</th><th style={right}>Total</th><th style={right}>Received</th><th style={right}>Still to collect</th><th>Late</th></tr></thead>
             <tbody>{shown.map((r) => <tr key={r.id}><td><HLink to={clientHx(r.clientId, `invoice-${r.id}`)}><b>{r.number || '—'}</b></HLink></td><td><HLink to={clientHx(r.clientId)}>{r.client}</HLink></td><td className="cell-muted">{r.candidate || '—'}</td><td className="cell-muted">{r.invoiceDate ? day(r.invoiceDate) : '—'}</td><td className="cell-muted">{r.dueDate ? day(r.dueDate) : '—'}</td><td style={right}>{inr(r.total)}</td><td style={right}>{inr(r.received)}</td><td style={right}><b>{inr(r.outstanding)}</b></td><td>{r.daysLate ? <StatusChip status={`${r.daysLate} days late`} tone="red" /> : <span className="cell-muted">Not due</span>}</td></tr>)}</tbody>
+            <tfoot><tr className="ccrm-total"><td colSpan={5}>{`Total - ${shown.length} invoice(s)`}</td><td style={right}>{inr(tot('total'))}</td><td style={right}>{inr(tot('received'))}</td><td style={right}>{inr(tot('outstanding'))}</td><td /></tr></tfoot>
           </table>
         )}
       </div>
