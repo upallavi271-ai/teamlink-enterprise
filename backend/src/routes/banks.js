@@ -107,8 +107,17 @@ router.get('/:bankId/transactions', async (req, res) => {
   {
     const sums = await prisma.bankTransaction.groupBy({ by: ['type'], where, _sum: { amount: true }, _count: { _all: true } });
     const of = (type) => sums.find((x) => x.type === type);
+    // how many of them are matched, and how many statement files they came in with
+    const [matched, files] = await Promise.all([
+      prisma.bankTransaction.count({ where: { AND: [...and, RECONCILED] } }),
+      prisma.bankTransaction.groupBy({ by: ['importFile'], where, _count: { _all: true } }),
+    ]);
+    const all = sums.reduce((n, x) => n + x._count._all, 0);
     found = {
       q: q2,
+      matched, unmatched: all - matched,
+      files: files.filter((x) => x.importFile).length,
+      imported: files.filter((x) => x.importFile).reduce((n, x) => n + x._count._all, 0),
       credit: ROUND(of('Credit')?._sum.amount || 0), creditCount: of('Credit')?._count._all || 0,
       debit: ROUND(of('Debit')?._sum.amount || 0), debitCount: of('Debit')?._count._all || 0,
     };

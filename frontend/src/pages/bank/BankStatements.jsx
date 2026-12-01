@@ -241,6 +241,12 @@ export default function BankStatements() {
               <span>{mine.found.q ? <>&ldquo;{mine.found.q}&rdquo; in </> : 'All lines in '}{shownBank?.name}{P.from ? ', this period' : ''}{P.status !== 'all' ? `, ${P.status}` : ''}: <b>{mine.total}</b> statement line{mine.total === 1 ? '' : 's'}</span>
               <span>Came in <b className="s6-green" style={{ fontSize: 20 }}>₹{amt(mine.found.credit)}</b> ({mine.found.creditCount} line{mine.found.creditCount === 1 ? '' : 's'})</span>
               <span>Went out <b className="s6-red" style={{ fontSize: 20 }}>₹{amt(mine.found.debit)}</b> ({mine.found.debitCount})</span>
+              <span style={{ flexBasis: '100%', display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center' }}>
+                <span>Imported from <b>{mine.found.files}</b> statement file{mine.found.files === 1 ? '' : 's'}: <b>{mine.found.imported}</b> line{mine.found.imported === 1 ? '' : 's'}{mine.total > mine.found.imported ? ` (${mine.total - mine.found.imported} added by hand)` : ''}</span>
+                <button type="button" className="s6-btn sm" onClick={() => go({ status: 'reconciled', page: 1 })}>Matched: <b>{mine.found.matched}</b></button>
+                <button type="button" className="s6-btn sm s6-danger" onClick={() => go({ status: 'unreconciled', page: 1 })}>Not matched yet: <b>{mine.found.unmatched}</b></button>
+                {P.status !== 'all' && <button type="button" className="s6-btn sm" onClick={() => go({ status: 'all', page: 1 })}>Show all lines</button>}
+              </span>
             </div>
           )}
 
