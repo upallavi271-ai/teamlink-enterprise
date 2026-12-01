@@ -113,6 +113,7 @@ export function secondaryActions(r, { mayExport = false, kinds = BOTH_ASSIGN } =
     if (kinds.includes('assign-tl')) out.push({ key: 'assign-tl', label: 'Assign team lead' });
   }
   if (r.mayApprove) {
+    if (r.status !== 'CLOSED' && r.status !== 'ON_HOLD') out.push({ key: 'hold', label: 'Put on hold' }); // founder 2026-12-01: a hold option beside open / close
     if (r.status !== 'CLOSED') out.push({ key: 'close', label: 'Close requirement', danger: true });
     if (r.status === 'CLOSED' || r.status === 'ON_HOLD') out.push({ key: 'reopen', label: r.status === 'CLOSED' ? 'Reopen' : 'Resume' });
   }

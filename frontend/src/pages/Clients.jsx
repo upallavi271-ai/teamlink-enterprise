@@ -200,6 +200,7 @@ const isNewClient = (c) => { const t = new Date(c && c.createdAt).getTime(); ret
 
 // The clients behind a card, listed right under the cards (founder 2026-12-01).
 const CARD_TITLES = {
+  renew: 'Agreements renewing within 30 days',
   total: 'All clients, active and inactive', active: 'Active clients', inactive: 'Inactive clients', prospect: 'New clients, no requirement yet',
   waiting: 'Agreements waiting for you', unsigned: 'Unsigned agreement', noOpen: 'No open requirement', openReqs: 'Clients with open requirements',
 };
@@ -577,6 +578,15 @@ export default function Clients() {
   const unsignedN = filtered.filter((c) => !agreementIsSigned(c.agreementStatus)).length;
   const noOpenN = filtered.filter((c) => !(c.openRequirements > 0)).length;
   const openJobsN = role === 'accounts' ? null : filtered.reduce((n, c) => n + (Number(c.activeRequirements) || 0), 0);
+  // RENEWALS IN 30 DAYS (founder 2026-12-01: "keep this in ats also" - the Client CRM card): the agreement term ends within 30 days (or a
+  // written end date has passed); GET /clients/renewals, the same rule as the CRM. Only for a login that sees agreements.
+  const [renewOf, setRenewOf] = useState(null);
+  useEffect(() => {
+    if (!seeAgreement) return;
+    api.get('/clients/renewals').then((r) => setRenewOf(new Map(((r.data && r.data.rows) || []).map((x) => [x.id, x])))).catch(() => setRenewOf(new Map()));
+  }, [seeAgreement]);
+  const renewRows = renewOf ? filtered.filter((c) => c.status !== 'Inactive' && renewOf.has(c.id) && ['Expired', 'Renews in 30 days'].includes(renewOf.get(c.id).state))
+    .sort((a, b) => (renewOf.get(a.id).days ?? 0) - (renewOf.get(b.id).days ?? 0)) : [];
   const toTable = () => document.getElementById('ccr-client-table')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   // A CARD OPENS ITS LIST (founder 2026-11-30: "ee cards meedha click chesthey em open avvatledhu"): the card filters the list below
   // AND brings it into view, so the click visibly does something.
@@ -705,12 +715,13 @@ export default function Clients() {
             {(waitingN > 0 || filters.waiting) && <KpiTile icon="file" tone="blue" label="Agreements waiting for you" value={waitingN} sub="Your turn: press one to see them" active={!!filters.waiting} onClick={() => pickCard({ waiting: filters.waiting ? '' : '1' }, 'waiting')} />}
             {seeAgreement && <KpiTile icon="file" tone="amber" label="Unsigned Agreement" value={unsignedN} sub="Requirements wait for it" active={filters.signed === 'no'} onClick={() => pickCard({ signed: filters.signed === 'no' ? '' : 'no' }, 'unsigned')} />}
             <KpiTile icon="pause" tone="slate" label="No Open Requirement" value={noOpenN} sub="Nothing to hire" active={filters.hasOpen === 'no'} onClick={() => pickCard({ hasOpen: filters.hasOpen === 'no' ? '' : 'no' }, 'noOpen')} />
+            {seeAgreement && renewOf && <KpiTile icon="clock" tone="violet" label="Renewals in 30 days" value={renewRows.length} sub="Agreement term ends - review the fee" active={cardOpen === 'renew'} title="Agreements whose 12-month term ends within 30 days (they renew by themselves unless notice is given)" onClick={() => toggleCard('renew')} />}
             {openJobsN !== null && <KpiTile icon="briefcase" tone="teal" label="Open Requirements" value={openJobsN} sub="Across these clients" active={cardOpen === 'openReqs'} title="Show the clients with open requirements here" onClick={() => toggleCard('openReqs')} />}
           </KpiRow>
           {cardOpen && (
             <CardClientList
               title={CARD_TITLES[cardOpen] || 'Clients'}
-              rows={cardOpen === 'openReqs' ? filtered.filter((c) => Number(c.activeRequirements) > 0).sort((x, y) => (Number(y.activeRequirements) || 0) - (Number(x.activeRequirements) || 0)) : cardOpen === 'total' ? totalRows : filtered}
+              rows={cardOpen === 'renew' ? renewRows : cardOpen === 'openReqs' ? filtered.filter((c) => Number(c.activeRequirements) > 0).sort((x, y) => (Number(y.activeRequirements) || 0) - (Number(x.activeRequirements) || 0)) : cardOpen === 'total' ? totalRows : filtered}
               deptOf={(c) => deptLabel(deptOfClient(c, myDepts)) || '—'}
               seeAgreement={seeAgreement}
               onOpen={(c) => navigate(`/clients/${c.id}`)}

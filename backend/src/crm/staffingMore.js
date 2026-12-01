@@ -118,7 +118,7 @@ async function forecast(user, month, { clientIds, bdeNames } = {}) {
     select: { id: true, stage: true, joiningDate: true, joinedAt: true, offeredCtc: true, candidateId: true, candidate: { select: { name: true } }, requirement: { select: { clientId: true, title: true, client: { select: { name: true } } } } },
   });
   // what one joining brings, per client: the average of its invoices (amount before GST), else the average of all invoices
-  const inv = money ? await prisma.invoice.findMany({ where: { AND: [SC.invoiceWhere(user), { clientId: { in: ids } }, { status: { not: 'Cancelled' } }] }, select: { clientId: true, candidateId: true, amount: true, offeredCtc: true, invoiceDate: true, receivedAmount: true, paidDate: true } }) : [];
+  const inv = money ? await prisma.invoice.findMany({ where: { AND: [SC.invoiceWhere(user), { clientId: { in: ids } }, { status: { not: 'Cancelled' } }] }, select: { id: true, invoiceNumber: true, clientId: true, candidateId: true, amount: true, offeredCtc: true, invoiceDate: true, receivedAmount: true, paidDate: true, client: { select: { name: true } }, candidate: { select: { name: true } } } }) : [];
   const per = new Map(); let allSum = 0;
   inv.forEach((i) => { const o = per.get(i.clientId) || { n: 0, sum: 0 }; o.n += 1; o.sum += Number(i.amount) || 0; per.set(i.clientId, o); allSum += Number(i.amount) || 0; });
   const avgAll = inv.length ? allSum / inv.length : 0;
@@ -142,10 +142,13 @@ async function forecast(user, month, { clientIds, bdeNames } = {}) {
       toJoinList.push({ id: a.id, candidateId: a.candidateId, candidate: a.candidate.name, client: a.requirement.client.name, clientId: a.requirement.clientId, on: d, bde, stage: a.stage, estimate: Math.round(est) });
     }
   });
+  // the invoices of the month and the payments of the month, so each number opens its own rows
+  const invoicedList = []; const paidList = [];
   inv.forEach((i) => {
     const bde = bdeOf.get(i.clientId) || 'No BDE yet';
-    if (String(i.invoiceDate || '').slice(0, 7) === m) row(bde).invoiced += Number(i.amount) || 0;
-    if (String(i.paidDate || '').slice(0, 7) === m) row(bde).collected += Number(i.receivedAmount) || 0;
+    const base = { id: i.id, number: i.invoiceNumber, client: i.client ? i.client.name : '', clientId: i.clientId, candidate: i.candidate ? i.candidate.name : null, candidateId: i.candidateId, bde };
+    if (String(i.invoiceDate || '').slice(0, 7) === m) { row(bde).invoiced += Number(i.amount) || 0; invoicedList.push({ ...base, on: String(i.invoiceDate).slice(0, 10), amount: Math.round(Number(i.amount) || 0) }); }
+    if (String(i.paidDate || '').slice(0, 7) === m) { row(bde).collected += Number(i.receivedAmount) || 0; paidList.push({ ...base, on: String(i.paidDate).slice(0, 10), amount: Math.round(Number(i.receivedAmount) || 0) }); }
   });
   // next month: the average invoiced over the last three full months
   const last3 = [1, 2, 3].map((k) => { const d = new Date(`${m}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() - k); return d.toISOString().slice(0, 7); });
@@ -161,6 +164,7 @@ async function forecast(user, month, { clientIds, bdeNames } = {}) {
     totals: { joined: sum('joined'), toJoin: sum('toJoin'), invoiced: sum('invoiced'), collected: sum('collected'), expected: sum('expected'), targetJoinings: tsum('joinings'), targetRevenue: tsum('revenue'), nextMonth: Math.round(runRate), last3 },
     rows: money ? rows : rows.map((r) => ({ ...r, invoiced: null, collected: null, expected: null })),
     joinedList: joinedList.sort((a, b) => b.on.localeCompare(a.on)), toJoinList: toJoinList.sort((a, b) => a.on.localeCompare(b.on)),
+    invoicedList: money ? invoicedList.sort((a, b) => b.on.localeCompare(a.on)) : [], paidList: money ? paidList.sort((a, b) => b.on.localeCompare(a.on)) : [],
   };
 }
 async function setTargets(user, { month, targets } = {}) {

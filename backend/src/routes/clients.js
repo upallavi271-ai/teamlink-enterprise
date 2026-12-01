@@ -1206,6 +1206,17 @@ router.post('/agreement-preview', async (req, res) => {
 // default). Read: anyone who may see agreements (the Add Client form shows
 // the defaults). Change: Super Admin / Admin only (Agreement Lifecycle edit).
 // ---------------------------------------------------------------------------
+// AGREEMENT RENEWALS ON THE ATS CLIENTS PAGE (founder 2026-12-01, of the Client CRM card "Renewals in 30 days": "keep this in ats also"):
+// each client's agreement term end (written end date, else yearly from the start - clause 2.1) - crm/staffingMore.js terms, the same
+// numbers as the CRM. Never for a login that is blind to agreements (TL / STL / Recruiter / HR - utils/agreementPrivacy.js).
+router.get('/renewals', async (req, res, next) => {
+  try {
+    if (require('../utils/agreementPrivacy').blindTo(req.user)) return res.json({ rows: [] }); // eslint-disable-line global-require
+    const t = await require('../crm/staffingMore').terms(req.user); // eslint-disable-line global-require
+    return res.json({ rows: t.rows.map((r) => ({ id: r.clientId, state: r.renewal.state, end: r.renewal.end, days: r.renewal.days, assumed: r.renewal.assumed })) });
+  } catch (e) { return next(e); }
+});
+
 router.get('/agreement-settings', async (req, res) => {
   const [view, edit] = await Promise.all([
     can(req.user, 'ats', 'clients', 'Agreement Lifecycle', 'view'),

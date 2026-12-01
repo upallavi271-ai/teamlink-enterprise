@@ -709,7 +709,7 @@ export default function Requirements() {
   const QUICK_KEYS = ['edit', 'hold', 'reopen'];
   const quickFor = (r, items, mainKey) => QUICK_KEYS
     .map((k) => items.find((i) => i.key === k && i.key !== mainKey)).filter(Boolean).slice(0, 2);
-  const QUICK_LABEL = { edit: 'Edit', hold: 'Pause' };
+  const QUICK_LABEL = { edit: 'Edit', hold: 'On hold' };
   function pickRowAction(r, key) {
     switch (key) {
       case 'open': navigate(`/requirements/${r.id}`); break;

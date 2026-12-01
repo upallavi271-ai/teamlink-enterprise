@@ -70,12 +70,13 @@ function Flash({ msg }) { return msg ? <div className={`notice ${msg.bad ? 'red'
 
 // ---- Overview: money & BDEs (one panel: the month's numbers, then one row per BDE with their clients, targets and money) --------------
 // The page's filters apply: only the clients in view are counted, each under the BDE the client list shows (bdeName).
-export function MoneyTargets({ clients = [], onList }) {
+export function MoneyTargets({ clients = [], onList, onRows }) {
   const [month, setMonth] = useState(istMonth());
   const [f, setF] = useState(null);
   const [err, setErr] = useState('');
   const [tick, setTick] = useState(0);
-  const [pop, setPop] = useState(null); // 'joined' | 'toJoin' | 'targets'
+  const [pop, setPop] = useState(null); // { k: 'joined' | 'toJoin' | 'invoiced' | 'paid', bde } | { k: 'targets' }
+  const open = (k, bde = null) => (e) => { if (e) e.stopPropagation(); setPop({ k, bde }); };
   const bdeName = (c) => c.bdeName || 'No BDE yet';
   const idsKey = clients.map((c) => c.id).join(',');
   useEffect(() => {
@@ -101,17 +102,18 @@ export function MoneyTargets({ clients = [], onList }) {
     <Panel title="Money & BDEs" sub={`${monthName(month)} · joinings of the month, the money they bring and each BDE's target · press a BDE to list their clients`} flush
       extra={<>
         <select className="input" style={{ width: 'auto' }} aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)}>{months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}</select>
-        {f && f.canSetTargets && <button type="button" className="btn btn-sm" onClick={() => setPop('targets')}>Set targets</button>}
+        {f && f.canSetTargets && <button type="button" className="btn btn-sm" onClick={() => setPop({ k: 'targets' })}>Set targets</button>}
       </>}>
       {err && <div className="notice red" role="alert" style={{ margin: 12 }}>{err}</div>}
       {!f && !err && <div className="small-muted" style={{ padding: 12 }}>Loading…</div>}
       {f && (
         <>
           <div className="ccrm-sums">
-            <button type="button" onClick={() => setPop('joined')}><span>Joined</span><b>{t.joined}</b><small>{t.targetJoinings ? `of ${t.targetJoinings} target · ${pct(t.joined, t.targetJoinings)}` : 'no target set'}</small></button>
-            <button type="button" onClick={() => setPop('toJoin')}><span>Still to join</span><b>{t.toJoin}</b><small>joining day ahead this month</small></button>
-            {f.money && <button type="button" onClick={() => setPop('joined')}><span>Money from joinings</span><b>{inr(t.expected)}</b><small>{t.targetRevenue ? `of ${inr(t.targetRevenue)} · ${pct(t.expected, t.targetRevenue)}` : 'invoice, else client average'}</small></button>}
-            {f.money && <div><span>Invoiced · collected</span><b>{inr(t.invoiced)}</b><small>{`${inr(t.collected)} collected`}</small></div>}
+            <button type="button" onClick={open('joined')}><span>Joined</span><b>{t.joined}</b><small>{t.targetJoinings ? `of ${t.targetJoinings} target · ${pct(t.joined, t.targetJoinings)}` : 'no target set'}</small></button>
+            <button type="button" onClick={open('toJoin')}><span>Still to join</span><b>{t.toJoin}</b><small>joining day ahead this month</small></button>
+            {f.money && <button type="button" onClick={open('joined')}><span>Money from joinings</span><b>{inr(t.expected)}</b><small>{t.targetRevenue ? `of ${inr(t.targetRevenue)} · ${pct(t.expected, t.targetRevenue)}` : 'invoice, else client average'}</small></button>}
+            {f.money && <button type="button" onClick={open('invoiced')}><span>Invoiced</span><b>{inr(t.invoiced)}</b><small>{`${f.invoicedList.length} invoice(s) dated this month`}</small></button>}
+            {f.money && <button type="button" onClick={open('paid')}><span>Collected</span><b>{inr(t.collected)}</b><small>{`${f.paidList.length} payment(s) this month`}</small></button>}
             {f.money && <div><span>Next month (estimate)</span><b>{inr(t.nextMonth)}</b><small>average of the last 3 months</small></div>}
           </div>
           <div className="tbl-wrap">
@@ -121,11 +123,11 @@ export function MoneyTargets({ clients = [], onList }) {
                 {rows.map((r) => (
                   <tr key={r.bde} style={{ cursor: 'pointer' }} onClick={() => onList && onList(`bde:${r.bde}`, `${r.label}: clients (${r.list.length})`, r.list)}>
                     <td><b>{r.label}</b></td>
-                    <td style={right}>{r.list.length || '—'}</td>
-                    <td style={right}>{r.open || '—'}</td>
-                    <td style={right}>{r.joined || '—'}{r.target && r.target.joinings ? <><span className="small-muted">{` / ${r.target.joinings}`}</span>{bar(r.joined, r.target.joinings)}</> : null}</td>
-                    {f.money && <td style={right}>{r.expected ? inr(r.expected) : '—'}{r.target && r.target.revenue ? <><div className="small-muted" style={{ fontSize: 11 }}>{`of ${inr(r.target.revenue)}`}</div>{bar(r.expected, r.target.revenue)}</> : null}</td>}
-                    {f.money && <td style={right}>{r.collected ? inr(r.collected) : '—'}</td>}
+                    <td style={right}>{r.list.length ? <button type="button" className="link-btn" title="List these clients" onClick={(e) => { e.stopPropagation(); if (onList) onList(`bde:${r.bde}`, `${r.label}: clients (${r.list.length})`, r.list); }}>{r.list.length}</button> : '—'}</td>
+                    <td style={right}>{r.open ? <button type="button" className="link-btn" title="Open these requirements" onClick={(e) => { e.stopPropagation(); if (onRows) onRows(`bdereq:${r.bde}`, `${r.label}: open requirements (${r.open})`, 'requirements', r.list.filter((c) => Number(c.openRequirements) > 0), true); }}>{r.open}</button> : '—'}</td>
+                    <td style={right}>{r.joined ? <button type="button" className="link-btn" title="The people who joined" onClick={open('joined', r.bde)}>{r.joined}</button> : '—'}{r.target && r.target.joinings ? <><span className="small-muted">{` / ${r.target.joinings}`}</span>{bar(r.joined, r.target.joinings)}</> : null}</td>
+                    {f.money && <td style={right}>{r.expected ? <button type="button" className="link-btn" title="The joinings and their money" onClick={open('joined', r.bde)}>{inr(r.expected)}</button> : '—'}{r.target && r.target.revenue ? <><div className="small-muted" style={{ fontSize: 11 }}>{`of ${inr(r.target.revenue)}`}</div>{bar(r.expected, r.target.revenue)}</> : null}</td>}
+                    {f.money && <td style={right}>{r.collected ? <button type="button" className="link-btn" title="The payments" onClick={open('paid', r.bde)}>{inr(r.collected)}</button> : '—'}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -133,12 +135,36 @@ export function MoneyTargets({ clients = [], onList }) {
           </div>
         </>
       )}
-      {pop === 'joined' && f && <PeopleModal title={`Joined in ${monthName(month)} (${f.joinedList.length})`} rows={f.joinedList} money={f.money} onClose={() => setPop(null)} />}
-      {pop === 'toJoin' && f && <PeopleModal title={`Still to join in ${monthName(month)} (${f.toJoinList.length})`} rows={f.toJoinList} money={f.money} onClose={() => setPop(null)} />}
-      {pop === 'targets' && f && <TargetsModal month={month} rows={rows.filter((r) => r.bde !== 'No BDE yet').map((r) => ({ bde: r.bde, target: r.target }))} onClose={() => setPop(null)} onSaved={() => { setPop(null); setTick((x) => x + 1); }} />}
+      {pop && f && ['joined', 'toJoin'].includes(pop.k) && (() => {
+        const list = (pop.k === 'joined' ? f.joinedList : f.toJoinList).filter((x) => !pop.bde || x.bde === pop.bde);
+        return <PeopleModal title={`${pop.k === 'joined' ? 'Joined' : 'Still to join'} in ${monthName(month)}${pop.bde ? ` - ${pop.bde}` : ''} (${list.length})`} rows={list} money={f.money} onClose={() => setPop(null)} />;
+      })()}
+      {pop && f && ['invoiced', 'paid'].includes(pop.k) && (() => {
+        const list = (pop.k === 'invoiced' ? f.invoicedList : f.paidList).filter((x) => !pop.bde || x.bde === pop.bde);
+        return <InvoiceModal title={`${pop.k === 'invoiced' ? 'Invoiced' : 'Collected'} in ${monthName(month)}${pop.bde ? ` - ${pop.bde}` : ''} (${list.length})`} rows={list} paid={pop.k === 'paid'} onClose={() => setPop(null)} />;
+      })()}
+      {pop && pop.k === 'targets' && f && <TargetsModal month={month} rows={rows.filter((r) => r.bde !== 'No BDE yet').map((r) => ({ bde: r.bde, target: r.target }))} onClose={() => setPop(null)} onSaved={() => { setPop(null); setTick((x) => x + 1); }} />}
     </Panel>
   );
 }
+function InvoiceModal({ title, rows: all, paid, onClose }) {
+  const { shown: rows, bar } = useFacets(all, [['client', 'Client', (r) => r.client], ['bde', 'BDE', (r) => r.bde || 'No BDE yet']], (r) => `${r.number || ''} ${r.client} ${r.candidate || ''}`);
+  return (
+    <Modal title={title} size="ccrm-pop" onClose={onClose} bodyStyle={{ padding: 0 }}>
+      {bar}
+      {rows.length ? (
+        <div className="tbl-wrap">
+          <table className="table">
+            <thead><tr><th>Invoice</th><th>Client</th><th>Candidate</th><th>{paid ? 'Paid on' : 'Invoice date'}</th><th>BDE</th><th style={right}>{paid ? 'Received' : 'Amount'}</th></tr></thead>
+            <tbody>{rows.map((r) => <tr key={r.id}><td><HLink to={`/clients/${r.clientId}?tab=history&focus=invoice-${r.id}`}><b>{r.number || '—'}</b></HLink></td><td><HLink to={clientHx(r.clientId)}>{r.client}</HLink></td><td>{r.candidateId ? <HLink to={`/ats/history/candidate/${r.candidateId}`}>{r.candidate}</HLink> : (r.candidate || '—')}</td><td className="cell-muted">{day(r.on)}</td><td className="cell-muted">{r.bde}</td><td style={right}>{inr(r.amount)}</td></tr>)}</tbody>
+            <tfoot><tr className="ccrm-total"><td colSpan={5}>{`Total - ${rows.length} ${paid ? 'payment(s)' : 'invoice(s)'}`}</td><td style={right}>{inr(rows.reduce((n, r) => n + (Number(r.amount) || 0), 0))}</td></tr></tfoot>
+          </table>
+        </div>
+      ) : <div className="empty"><h3>Nothing</h3>Nothing in this list for the month.</div>}
+    </Modal>
+  );
+}
+
 function PeopleModal({ title, rows: all, money, onClose }) {
   const { shown: rows, bar } = useFacets(all, [['client', 'Client', (r) => r.client], ['bde', 'BDE', (r) => r.bde || 'No BDE yet'], ['bill', 'Invoice', (r) => (r.invoiced ? 'Invoice raised' : 'Not invoiced yet')]], (r) => `${r.candidate} ${r.client} ${r.bde}`);
   return (

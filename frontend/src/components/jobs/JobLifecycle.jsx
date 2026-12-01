@@ -63,7 +63,7 @@ export function JobLifecycleDialog({ kind, job, onClose, onDone }) {
       : kind === 'closeRequest' ? (!!outcome && reason.trim().length >= 3)
         : (outcome === 'filled' || outcome === 'paused' || ((outcome === 'cancelled' || outcome === 'other') && reason.trim().length >= 3));
   const asking = kind === 'closeRequest' || kind === 'recruiter';
-  const title = kind === 'pause' ? `Pause ${name}` : kind === 'closeRequest' ? `Ask to close ${name}` : kind === 'recruiter' ? `Ask for a recruiter — ${name}` : `Close ${name}`;
+  const title = kind === 'pause' ? `Put ${name} on hold` : kind === 'closeRequest' ? `Ask to close ${name}` : kind === 'recruiter' ? `Ask for a recruiter — ${name}` : `Close ${name}`;
   return (
     <Modal
       title={title}
@@ -72,7 +72,7 @@ export function JobLifecycleDialog({ kind, job, onClose, onDone }) {
         <>
           <button type="button" className="btn" onClick={onClose} disabled={busy}>Cancel</button>
           <button type="button" className={`btn ${kind === 'close' ? 'btn-danger' : 'btn-primary'}`} onClick={save} disabled={!ready || busy}>
-            {busy ? 'Saving…' : kind === 'pause' ? 'Pause requirement' : asking ? 'Send request' : 'Close requirement'}
+            {busy ? 'Saving…' : kind === 'pause' ? 'Put on hold' : asking ? 'Send request' : 'Close requirement'}
           </button>
         </>
       )}
@@ -167,7 +167,7 @@ export function JobLifecycleBar({ requirementId, onChanged, onDeleted }) {
     <div className="jobops jobops-bar">
       {lc.hold && (
         <div className={`jobops-state ${lc.hold.late ? 'is-red' : 'is-orange'}`}>
-          <span className="small-muted"><b>{lc.hold.late ? 'Pause date passed.' : 'Paused for now.'}</b></span>
+          <span className="small-muted"><b>{lc.hold.late ? 'Hold date passed.' : 'On hold for now.'}</b></span>
           <span>
             {lc.hold.reason ? `“${lc.hold.reason}”` : 'No reason was written.'}
             {lc.hold.until ? ` · look again on ${niceDay(lc.hold.until)}` : ''}
@@ -197,7 +197,7 @@ export function JobLifecycleBar({ requirementId, onChanged, onDeleted }) {
         <div className="jobops-actions">
           {r.resume && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => post('resume', 'Resumed.')}>Resume requirement</button>}
           {r.reopen && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => post('reopen', 'Reopened.')}>Reopen requirement</button>}
-          {r.pause && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setDialog('pause')}>Pause</button>}
+          {r.pause && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setDialog('pause')}>Put on hold</button>}
           {r.close && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setDialog('close')}>Close requirement</button>}
           {r.requestClose && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setDialog('closeRequest')}>Ask to close</button>}
           {r.closeRequested && <StatusChip tone="amber">Close request waiting</StatusChip>}

@@ -212,7 +212,7 @@ function Overview({ clients: allClients }) {
           {glance === 'health' && <details className="small-muted" style={{ fontSize: 12, marginTop: 8 }}><summary style={{ cursor: 'pointer' }}>How health is decided</summary>{HEALTH_RULE}</details>}
         </Panel>
       </div>
-      <MoneyTargets clients={clients} onList={(key, title, list) => show(key, title, list)} />
+      <MoneyTargets clients={clients} onList={(key, title, list) => show(key, title, list)} onRows={showRows} />
     </>
   );
 }
@@ -380,7 +380,7 @@ function useClientFilters(clients, { hideInactive = true, q = '', setQ = null } 
 const CLIENT_VIEWS = [['list', 'Clients'], ['contacts', 'Contacts'], ['terms', 'Fee terms & renewals']];
 function ClientList({ clients, q, setQ }) {
   const [view, setView] = useState('list');
-  const fx = useClientFilters(clients, { hideInactive: true, q, setQ });
+  const fx = useClientFilters(clients, { hideInactive: false, q, setQ }); // every client, as the Overview's agreement steps count them
   const list = [...fx.list].sort((a, b) => (Number(b.openRequirements) || 0) - (Number(a.openRequirements) || 0) || a.name.localeCompare(b.name));
   const views = <Views label="Clients view" value={view} onChange={setView} options={CLIENT_VIEWS} />;
   if (view !== 'list') {
@@ -505,25 +505,74 @@ function DrillRows({ kind, ids, open, bucket }) {
   );
 }
 
+// THE PIPELINE, CLEAR AND GOOD-LOOKING (founder 2026-12-01: "keep the pipeline to look more attractive"; the page ran thousands of pixels
+// long): a step strip on top (press a step to see only it), then the board - each column scrolls by itself, a card shows the client's
+// health as its colour edge, department and BDE, and chips for open requirements / joined / last activity. A card opens the client's details.
+const STEP_TONE = { DRAFT: '#64748b', SENT: '#2563eb', VIEWED: '#7c3aed', SIGNED: '#d97706', ACTIVE: '#16a34a', EXPIRED: '#dc2626' };
+const STEP_HINT = { DRAFT: 'Agreement made, not sent', SENT: 'Sent, waiting to sign', VIEWED: 'Opened, not signed', SIGNED: 'Signed, not active yet', ACTIVE: 'Signed and running', EXPIRED: 'Term over' };
+const HEALTH_EDGE = { 'At risk': '#dc2626', Watch: '#d97706', Healthy: '#16a34a', Dormant: '#94a3b8' };
 function Pipeline({ clients }) {
-  const cols = AGREEMENT_STEPS.map(([k, label]) => ({ k, label, list: clients.filter((c) => agreementStepOf(c.agreementStatus) === k) }));
+  const [q, setQ] = useState('');
+  const [focus, setFocus] = useState('');
+  const [all, setAll] = useState({});
+  const fx = useClientFilters(clients, { hideInactive: false, q, setQ }); // every client, as the Overview's agreement steps count them
+  const cols = AGREEMENT_STEPS.map(([k, label]) => {
+    const list = fx.list.filter((c) => agreementStepOf(c.agreementStatus) === k)
+      .sort((a, b) => (Number(b.openRequirements) || 0) - (Number(a.openRequirements) || 0) || a.name.localeCompare(b.name));
+    return { k, label, list, open: list.reduce((n, c) => n + (Number(c.openRequirements) || 0), 0) };
+  });
+  const total = fx.list.length || 1;
+  const shown = cols.filter((c) => (focus ? c.k === focus : true));
   return (
-    <div className="crm-client-board">
-      {cols.map((col) => (
-        <div key={col.k} className="crm-client-col">
-          <div className="crm-client-col-head"><b>{col.label}</b> <span className="small-muted">{col.list.length}</span></div>
-          {col.list.slice(0, 80).map((c) => (
-            <HLink key={c.id} to={clientHx(c.id)} className="crm-client-card">
-              <b>{c.name}</b>
-              <span className="small-muted">{[deptLabel(c.ownerDepartment) || c.ownerDepartment, c.bdeLabel || c.bdeName].filter(Boolean).join(' · ')}</span>
-              <span className="small-muted">{Number(c.openRequirements) ? `${c.openRequirements} open requirement(s)` : 'No open requirement'}{Number(c.joinedCount) ? ` · ${c.joinedCount} joined` : ''}</span>
-            </HLink>
-          ))}
-          {col.list.length > 80 && <div className="small-muted">{`${col.list.length - 80} more - see Clients`}</div>}
-          {!col.list.length && <div className="small-muted">None</div>}
-        </div>
-      ))}
-    </div>
+    <>
+      <div className="card section ccrm-bar">{fx.bar}</div>
+      <div className="ccrm-flow" role="tablist" aria-label="Agreement steps">
+        {cols.map((c, n) => (
+          <button key={c.k} type="button" role="tab" aria-selected={focus === c.k} className={`ccrm-flow-step${focus === c.k ? ' is-on' : ''}${c.list.length ? '' : ' is-empty'}`} style={{ '--tone': STEP_TONE[c.k] }}
+            onClick={() => setFocus((f) => (f === c.k ? '' : c.k))} title={focus === c.k ? 'Show every step again' : `Show only ${c.label}`}>
+            <span className="ccrm-flow-n">{n + 1}</span>
+            <span className="ccrm-flow-txt"><b>{c.label}</b><small>{STEP_HINT[c.k]}</small></span>
+            <span className="ccrm-flow-count">{c.list.length}</span>
+            <span className="ccrm-flow-bar"><span style={{ width: `${Math.round((c.list.length / total) * 100)}%` }} /></span>
+          </button>
+        ))}
+      </div>
+      {focus && <div className="small-muted" style={{ margin: '-4px 0 10px' }}>{`Showing only ${(cols.find((c) => c.k === focus) || {}).label}. `}<button type="button" className="link-btn" onClick={() => setFocus('')}>Show every step</button></div>}
+      <div className={`ccrm-board${focus ? ' is-one' : ''}`}>
+        {shown.map((col) => {
+          const limit = all[col.k] ? col.list.length : 40;
+          return (
+            <section key={col.k} className={`ccrm-col${col.list.length ? '' : ' is-empty'}`} style={{ '--tone': STEP_TONE[col.k] }} aria-label={col.label}>
+              <header className="ccrm-col-head">
+                <b>{col.label}</b>
+                <span className="ccrm-col-count">{col.list.length}</span>
+                {col.open ? <small>{`${col.open} open requirement(s)`}</small> : <small>{col.list.length ? 'No open requirement' : 'Nobody here'}</small>}
+              </header>
+              <div className="ccrm-col-body">
+                {col.list.slice(0, limit).map((c) => {
+                  const h = healthOf(c);
+                  const idle = daysSince(c.lastActivityAt);
+                  return (
+                    <HLink key={c.id} to={clientHx(c.id)} className="ccrm-card" style={{ '--edge': HEALTH_EDGE[h.level] }} title={`${c.name} - ${h.level}: ${h.why}`}>
+                      <b className="ccrm-card-name">{c.name}</b>
+                      <span className="ccrm-card-meta">{[deptLabel(c.ownerDepartment) || c.ownerDepartment, c.bdeName].filter(Boolean).join(' · ') || 'No department'}</span>
+                      <span className="ccrm-card-chips">
+                        {Number(c.openRequirements) ? <span className="ccrm-chip is-teal">{`${c.openRequirements} open`}</span> : null}
+                        {Number(c.joinedCount) ? <span className="ccrm-chip is-green">{`${c.joinedCount} joined`}</span> : null}
+                        <span className={`ccrm-chip${idle !== null && idle > 30 ? ' is-red' : ''}`}>{idle === null ? 'No activity' : idle === 0 ? 'Today' : `${idle}d ago`}</span>
+                      </span>
+                    </HLink>
+                  );
+                })}
+                {col.list.length > limit && <button type="button" className="btn btn-sm ccrm-more" onClick={() => setAll((x) => ({ ...x, [col.k]: true }))}>{`Show all ${col.list.length}`}</button>}
+                {!col.list.length && <div className="ccrm-col-none">None</div>}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+      <div className="small-muted" style={{ fontSize: 12, marginTop: 8 }}>The colour on a card's left edge is its health: green Healthy, amber Watch, red At risk, grey Dormant. Press a card for the client's details.</div>
+    </>
   );
 }
 

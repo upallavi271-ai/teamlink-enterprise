@@ -137,9 +137,9 @@ module.exports = function registerJobLifecycle(router, deps) {
       invoices,
       client: client && !r.internal ? { name: client.name, paused: !!paused, message: paused ? `${client.name} is paused, so this requirement takes no new candidates and nothing new is sent to the client.` : null } : null,
       rights: {
-        // 2026-10-13: a job is only Open or Closed. "On hold" is now a REASON in the Close dialog, so nobody pauses a job any more
-        // (a job that is already paused can still be resumed).
-        pause: false && !!perms.approve && live && (!bde || bdePause),
+        // ON HOLD IS BACK (founder 2026-12-01: "req open & close option ey vundhi ats lo, hold option kuda ivvu"): an open job can be put
+        // on hold (reason + a day to look again) by whoever may close it; Resume brings it back. (2026-10-13 had made it a close reason only.)
+        pause: !!perms.approve && live && (!bde || bdePause),
         resume: !!perms.approve && r.status === 'ON_HOLD' && (!bde || bdeResume),
         // A desk BDE does not close: they ASK (requestClose), a Manager / Admin approves.
         close: !!perms.approve && !holdOnly && r.status !== 'CLOSED',
