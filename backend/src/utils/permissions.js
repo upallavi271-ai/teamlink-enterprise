@@ -587,7 +587,9 @@ const DEFAULT_RULES = [
   // INTERNAL interview feedback — the panel's own record. A client never
   // writes this one; they write Client Feedback below, which is a separate
   // record on the same interview.
-  { module: 'interviews', features: ['Interview Feedback'], actions: ['create', 'edit'], roles: SET.PIPELINE.filter((r) => r !== 'BDE') },
+  // 2026-12-01: the BDE conducts the client interview and writes its feedback too (founder: "interview complete ayyindhi, but ikkada feedback
+  // ekkada isthamu"); the decision (approve, below) stays with the TL side.
+  { module: 'interviews', features: ['Interview Feedback'], actions: ['create', 'edit'], roles: SET.PIPELINE },
   // (P9) taking the interview DECISION is an approval: not a Recruiter's, not a BDE's.
   { module: 'interviews', features: ['Interview Feedback'], actions: ['approve'], roles: SET.PIPELINE.filter((r) => r !== 'BDE' && r !== 'RECRUITER') },
   { module: 'interviews', features: ['Client Feedback'], actions: ['create', 'edit'], roles: [...SET.PIPELINE, 'CLIENT'] },

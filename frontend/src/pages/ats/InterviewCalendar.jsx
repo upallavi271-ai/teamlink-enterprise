@@ -1584,6 +1584,8 @@ function Actions({
     return (
       <>
         {canFeedback && <><button className="btn btn-sm btn-primary" onClick={() => setDialog({ kind: 'feedback', row })}>Add feedback</button>{' '}</>}
+        {/* the slot has passed: mark it done in one click (2026-12-01), the feedback can follow */}
+        {doneNow && (canBook || canFeedback) && <><button type="button" className="btn btn-sm" onClick={() => advance(row, 'COMPLETED')}>Interview done</button>{' '}</>}
         {canBook && <button className={'btn btn-sm' + (canFeedback ? '' : ' btn-primary')} onClick={() => setDialog({ kind: 'reschedule', row })}>Reschedule</button>}
         {!canBook && <button className="btn btn-sm btn-ghost" onClick={() => setDialog({ kind: 'history', row })}>History</button>}
       </>
