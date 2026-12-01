@@ -1,6 +1,6 @@
 const express = require('express');
 const prisma = require('../db');
-const { requireAuth, requirePerm } = require('../middleware/auth');
+const { requireAuth, requirePerm, can } = require('../middleware/auth');
 const { logAudit } = require('../utils/audit');
 
 const router = express.Router();
@@ -111,7 +111,10 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
   const { title, detail, category, priority, assignedTo } = req.body;
   let employeeId = req.body.employeeId;
-  if (req.user.caps.hrmsSelfOnly) {
+  // Self-service logins always raise for themselves. So does anyone who names no employee and does not run the desk
+  // (Team Leader, BDE Team Leader, Manager: they read the team's tickets, but without Employee Services edit the New Ticket
+  // form draws no Employee picker). The Help Desk still has to pick the employee.
+  if (req.user.caps.hrmsSelfOnly || (!employeeId && !(await can(req.user, 'hrms', 'hrms', 'Employee Services', 'edit')))) {
     const own = await prisma.employee.findUnique({ where: { userId: req.user.id } });
     if (!own) return res.status(404).json({ error: 'No employee record linked to this account' });
     employeeId = own.id;
