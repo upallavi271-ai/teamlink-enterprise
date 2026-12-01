@@ -8,6 +8,7 @@ import ContactPanel from './ContactPanel.jsx';
 import WaButton from './wa/WaButton.jsx'; // free WhatsApp quick chat
 import { WaOptInToggle } from './wa/WaOptIn.jsx';
 import CandidateBulkActions from './CandidateBulkActions.jsx';
+import ScheduleInterview from './ScheduleInterview.jsx';
 import StatusChip from './ui/StatusChip.jsx';
 import {
   can, canMoveToStage, workflowStages, productRole,
@@ -885,12 +886,12 @@ export function CandidateActions({
         />
       )}
       {schedule && app && (
-        <CandidateBulkActions
-          kind="interview"
-          items={[{ id: c.id, latestApplicationId: app.id, name: c.name }]}
-          user={user}
+        // a real booking, as on the calendar (2026-12-01): it shows on the Interview Calendar with its slot and interviewer
+        <ScheduleInterview
+          preset={{ id: app.id, candidate: { name: c.name }, job: (app.requirement && app.requirement.title) || '', client: (app.requirement && app.requirement.client && app.requirement.client.name) || '' }}
           onClose={() => setSchedule(false)}
-          onDone={() => { if (onFlash) onFlash('Saved. Interview booked.'); if (onChanged) onChanged(); }}
+          onBooked={() => { if (onChanged) onChanged(); }}
+          onScheduled={(msg) => { setSchedule(false); if (onFlash) onFlash(msg || 'Interview booked. It is on the Interview Calendar.'); if (onChanged) onChanged(); }}
         />
       )}
       {contact && (

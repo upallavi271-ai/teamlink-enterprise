@@ -50,6 +50,7 @@ import ContactLists, { contactsAllowed } from '../components/broadcast/ContactLi
 import CandidateSources from '../components/candidate/CandidateSources.jsx'; // the Sources tab: where people came from, and when
 import CandidateDrawer from '../components/CandidateDrawer.jsx';
 import CandidateBulkActions from '../components/CandidateBulkActions.jsx';
+import ScheduleInterview from '../components/ScheduleInterview.jsx';
 import ReachBulkBar from '../components/reach/ReachBulkBar.jsx';
 import AskToBook, { askable, InterviewRequested } from '../components/interviews/AskToBook.jsx'; // only the BDE books: others ask the client manager
 import ReachBar from '../components/reach/ReachBar.jsx';
@@ -550,6 +551,11 @@ export default function Candidates() {
   const [rowFlash, setRowFlash] = useState(null);
   const [returnFor, setReturnFor] = useState(null);
   const [rowKind, setRowKind] = useState(null);
+  // BOOK = A REAL BOOKING (founder 2026-12-01: "book ayindhi ani vasthundhi, calendar lo em chupinchatledhu"): the row's Book interview opens
+  // the calendar's booking window (POST /ats/interviews/:id/book: slot, mode, interviewer, reminders, the calendar). It used to be a bare
+  // step move to Interview scheduled, which left no booking on the calendar.
+  const [bookFor, setBookFor] = useState(null);
+  const bookPreset = (r) => ({ id: r.latestApplicationId || r.id, candidate: { name: r.name }, job: r.requirementTitle || '', client: r.clientName || '' });
   const [rowBusy, setRowBusy] = useState('');
   // ATS layout v3: the filter bar's date range (Added date), the cards, and
   // the step popup (Verify · TL check · BDE Review · Client response · Joined).
@@ -1000,7 +1006,7 @@ export default function Candidates() {
   async function rowAct(c, a) {
     if (!c.latestApplicationId) return;
     if (a.kind === 'return') { setReturnFor(c); return; }
-    if (a.kind === 'schedule') { setRowKind({ kind: 'interview', items: [itemOf(c)] }); return; }
+    if (a.kind === 'schedule') { setBookFor(bookPreset(c)); return; }
     // e2e gaps 2 / 10: the offer is prepared on the profile; Offers screen link.
     if (a.kind === 'link') { navigate(a.href); return; }
     if (a.kind === 'prepare_offer') { openRow(c); return; }
@@ -1047,7 +1053,7 @@ export default function Candidates() {
       ['page', 'Open full profile', () => navigate(`/candidates/${c.candidateId}`)],
       live && may.stage && ['move', 'Move Stage…', () => setRowKind({ kind: 'stage', items: one() })],
       live && may.interview && ['bde_review', 'client_review', 'interview'].includes(c.stageGroup)
-        && !primary.some((a) => a.kind === 'schedule') && ['schedule', 'Schedule Interview', () => setRowKind({ kind: 'interview', items: one() })],
+        && !primary.some((a) => a.kind === 'schedule') && ['schedule', 'Schedule Interview', () => setBookFor(bookPreset(c))],
       live && may.assign && ['assign', 'Assign Recruiter', () => setRowKind({ kind: 'assign', items: one() })],
       live && c.pipelineStatus === 'Active' && may.hold && ['hold', 'Put on Hold', () => setRowKind({ kind: 'hold', items: one() })],
       c.latestApplicationId && c.pipelineStatus !== 'Rejected' && may.reject && ['reject', 'Reject', () => setRowKind({ kind: 'reject', items: one() })],
@@ -1671,7 +1677,7 @@ export default function Candidates() {
           app={stepPopup.app}
           user={user}
           onClose={() => setStepPopup(null)}
-          onNeedInterview={(a) => setRowKind({ kind: 'interview', items: [{ id: a.candidateId, rowId: a.id, latestApplicationId: a.id, name: a.name }] })}
+          onNeedInterview={(a) => setBookFor(bookPreset({ ...a, latestApplicationId: a.id }))}
           onDone={(x) => { setRowFlash({ ok: true, text: x.text || 'Saved.' }); reload(); }}
         />
       )}
@@ -1699,6 +1705,14 @@ export default function Candidates() {
         />
       )}
       {salaryFor && <AddSalaryDialog candidateId={salaryFor.candidateId} name={salaryFor.name} onClose={() => setSalaryFor(null)} onSaved={reload} />}
+      {bookFor && (
+        <ScheduleInterview
+          preset={bookFor}
+          onClose={() => setBookFor(null)}
+          onBooked={reload}
+          onScheduled={() => { setBookFor(null); reload(); }}
+        />
+      )}
       {rowKind && (
         <CandidateBulkActions
           kind={rowKind.kind}
@@ -2233,7 +2247,7 @@ export default function Candidates() {
               user={user}
               reloadKey={tick}
               onOpen={(card) => setDrawer({ candidateId: card.candidateId, applicationId: card.id })}
-              onNeedInterview={(card) => setRowKind({ kind: 'interview', items: [{ id: card.candidateId, rowId: card.id, latestApplicationId: card.id, name: card.name }] })}
+              onNeedInterview={(card) => setBookFor(bookPreset({ ...card, latestApplicationId: card.id }))}
               onChanged={reload}
               jobOptions={withCurrent(facets.requirementId, filters.requirementId, (chips.find((ch) => ch.key === 'req') || {}).value)}
               jobId={filters.requirementId}
