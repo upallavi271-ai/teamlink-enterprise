@@ -192,19 +192,25 @@ async function pendingJoinGroups(hier) {
   const joined = await prisma.application.findMany({
     where: {
       stage: { in: ['JOINED', 'HIRED'] },
-      OR: [{ billingStatus: null }, { billingStatus: { not: 'Invoiced' } }],
     },
     include: {
       candidate: true,
       requirement: { include: { client: true, recruiter: true } },
     },
   });
-  const invs = await prisma.invoice.findMany({ select: { candidateId: true, requirementId: true, clientId: true } });
+  // A CANCELLED invoice bills nobody (founder 2026-12-01: "ATS lo joined ani Accounts lo kanipinchali"): such a joining
+  // waits again, so it can be raised from here. Nothing is raised by itself.
+  const everyInv = await prisma.invoice.findMany({ select: { candidateId: true, requirementId: true, clientId: true, status: true } });
+  const invs = everyInv.filter((i) => i.status !== 'Cancelled');
+  const cancelledPair = new Set(everyInv.filter((i) => i.status === 'Cancelled' && i.candidateId && i.requirementId).map((i) => `${i.candidateId}|${i.requirementId}`));
+  const gone = (a) => /drop|replacement|did not|not join|left|abscond/i.test(String(a.joiningStatus || ''));
+  // marked Invoiced counts as billed, unless its invoice was cancelled and the person is still there on a dated joining
+  const open = (a) => a.billingStatus !== 'Invoiced' || (cancelledPair.has(`${a.candidateId}|${a.requirementId}`) && !!a.joiningDate && !gone(a));
   const billedPair = new Set(invs.filter((i) => i.candidateId && i.requirementId).map((i) => `${i.candidateId}|${i.requirementId}`));
   // A candidate who already has an invoice at this client is billed, even when that invoice names another requirement of the
   // client than the joined application does (e.g. the invoice was made against an older job) - raising again would double-bill.
   const billedLoose = new Set(invs.filter((i) => i.candidateId).map((i) => `${i.candidateId}|${i.clientId}`));
-  const waiting = joined.filter((a) => !isInternalHire(a, a.requirement)
+  const waiting = joined.filter((a) => !isInternalHire(a, a.requirement) && open(a)
     && !billedPair.has(`${a.candidateId}|${a.requirementId}`)
     && !billedLoose.has(`${a.candidateId}|${a.requirement?.clientId}`));
   // Who worked each one (utils/workers.js attribute()) — only read when the
@@ -1242,7 +1248,7 @@ router.post('/joinings/:applicationId/raise', requirePerm('accounts', 'accounts'
   if (!['JOINED', 'HIRED'].includes(app.stage)) return res.status(400).json({ error: 'Only a candidate the ATS shows as joined can be invoiced' });
   if (isInternalHire(app, app.requirement)) return res.status(400).json({ error: 'An internal TeamLink hire is never invoiced to a client' });
   if (!app.requirement?.client) return res.status(400).json({ error: 'This joining has no client on its requirement' });
-  const already = await prisma.invoice.findFirst({ where: { candidateId: app.candidateId, requirementId: app.requirementId } });
+  const already = await prisma.invoice.findFirst({ where: { candidateId: app.candidateId, requirementId: app.requirementId, status: { not: 'Cancelled' } } });
   if (already) return res.status(409).json({ error: `Already invoiced as ${already.invoiceNumber || already.id.slice(-6)}` });
 
   const body = req.body || {};
@@ -1271,6 +1277,7 @@ router.post('/joinings/:applicationId/raise', requirePerm('accounts', 'accounts'
     application: { ...app, offeredCtc: ctc, joiningDate },
     existing: app,
     userId: req.user.id,
+    again: true, // a person pressed raise: a cancelled invoice does not stand in the way
   });
   if (!raised) return res.status(400).json({ error: 'This joining cannot be invoiced' });
   // B7: a partner-sourced joining invoiced later still gets its payout draft.

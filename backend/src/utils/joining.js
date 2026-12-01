@@ -136,7 +136,7 @@ async function fillFeePlaceholders() {
 }
 
 async function raiseJoiningInvoice({
-  application, existing, userId, feePercent: feeOverride = null,
+  application, existing, userId, feePercent: feeOverride = null, again = false,
 }) {
   const requirement = existing.requirement;
   const client = requirement && requirement.client;
@@ -145,8 +145,9 @@ async function raiseJoiningInvoice({
   // Rule 1: an internal TeamLink hire is not billable to anyone. No invoice.
   if (isInternalHire(application, requirement)) return null;
 
+  // The ATS's own moves never bring back a cancelled invoice (somebody removed it); `again` is a person asking for a new one.
   const already = await prisma.invoice.findFirst({
-    where: { candidateId: existing.candidateId, requirementId: existing.requirementId },
+    where: { candidateId: existing.candidateId, requirementId: existing.requirementId, ...(again ? { status: { not: 'Cancelled' } } : {}) },
   });
   if (already) return already;
 
