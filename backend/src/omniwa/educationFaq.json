@@ -1,0 +1,306 @@
+[
+ {
+  "q": "I am working as Lab Faculty. Am I eligible for Assistant Professor?",
+  "a": "Your profile can be checked based on your completed academic qualifications and the college's eligibility criteria. Your Lab Faculty experience will be recorded separately. Final eligibility and selection depend on the college's requirements and your interview performance. Would you also be interested in Assistant Professor opportunities?"
+ },
+ {
+  "q": "Can you tell me your offered salary first?",
+  "a": "Certainly. The salary depends on the specific college's approved budget, your experience and interview performance. May I know your current or last drawn salary, if comfortable?"
+ },
+ {
+  "q": "What salary does your college offer for freshers?",
+  "a": "For some approved fresher faculty requirements, the salary may be around ₹3.5–5 LPA, depending on the college and vacancy. Some requirements may have a monthly budget around ₹25,000–₹30,000. The exact budget will be shared based on the specific college requirement. Would you be comfortable with the applicable budget?"
+ },
+ {
+  "q": "How much salary can I get as an experienced candidate?",
+  "a": "For experienced candidates, the salary depends on teaching experience, subject knowledge, qualifications, resume shortlisting and interview performance. The college will evaluate your profile and confirm the final offer."
+ },
+ {
+  "q": "What is the maximum salary you can offer?",
+  "a": "The budget varies from one college to another. We will check your profile against the suitable college requirements and share the confirmed budget available for your experience and qualification."
+ },
+ {
+  "q": "What is the client budget?",
+  "a": "The client budget depends on the specific college and position. Once we identify a suitable requirement and your resume is shortlisted, we can share the applicable budget."
+ },
+ {
+  "q": "What is your company budget?",
+  "a": "We are coordinating recruitment for different colleges. The salary budget is decided by the respective college, not uniformly by our consultancy."
+ },
+ {
+  "q": "Will you provide a fixed salary?",
+  "a": "The final salary will be confirmed by the college based on its approved budget, your experience and interview performance. We cannot confirm an amount before the college's evaluation."
+ },
+ {
+  "q": "Can you guarantee the salary you mention?",
+  "a": "We can share only the approved budget available for a specific requirement. The final salary confirmation will come from the college after the selection process."
+ },
+ {
+  "q": "Can you increase the college budget?",
+  "a": "We can communicate your salary expectation to the college. Any revision depends entirely on the college's approval."
+ },
+ {
+  "q": "Will you negotiate my salary with the college?",
+  "a": "Yes, we can communicate your expected salary and relevant experience to the college. The final decision and approval will be made by the college."
+ },
+ {
+  "q": "Can you share the salary range before I send my resume?",
+  "a": "If the approved budget is available for the specific vacancy, we can share it. May I know your qualification, specialization and preferred location so we can identify a suitable requirement?"
+ },
+ {
+  "q": "Is the salary negotiable?",
+  "a": "It depends on the college's approved budget and your profile. We can communicate your expectation, but any negotiation is subject to college approval."
+ },
+ {
+  "q": "Will the college pay salary on time?",
+  "a": "The college's salary payment process is managed by the institution. Based on the information confirmed for this requirement, we can explain its payment process. We have candidates who have already joined through our recruitment process, and we have not received negative salary-payment feedback from them so far. Would you like us to proceed with a suitable requirement?"
+ },
+ {
+  "q": "Do your colleges pay salaries regularly?",
+  "a": "Salary practices may vary by institution. We can share the information available for the particular college and clarify its salary payment cycle before you proceed."
+ },
+ {
+  "q": "Will I receive my salary every month?",
+  "a": "We will confirm the salary payment cycle with the respective college. You can also clarify the payment date and terms directly during the selection or offer process."
+ },
+ {
+  "q": "Will salary be credited before the 5th of every month?",
+  "a": "We cannot confirm a specific date without the college's confirmation. We can check the payment schedule with the institution and update you."
+ },
+ {
+  "q": "Can you give me a written salary confirmation?",
+  "a": "The official salary confirmation should be provided by the hiring college through its offer letter or authorized communication. We can request the college to clarify the approved salary details."
+ },
+ {
+  "q": "Will I get an appointment letter?",
+  "a": "The appointment or offer letter is issued according to the respective college's process. We can check and communicate the documentation process for the vacancy."
+ },
+ {
+  "q": "Are there any salary deductions?",
+  "a": "Deductions depend on the college's salary structure and applicable policies. We will request the college to clarify gross salary, in-hand salary and any deductions."
+ },
+ {
+  "q": "Will I get PF, ESI or other benefits?",
+  "a": "These benefits depend on the respective institution's policy and eligibility conditions. We will check with the college and share confirmed details."
+ },
+ {
+  "q": "What is the salary offered by the college?",
+  "a": "The budget depends on the specific college and position. If the approved budget is available, we will share it before proceeding. May I know your expected salary?"
+ },
+ {
+  "q": "What is the maximum budget for this position?",
+  "a": "The maximum budget varies by college and requirement. We will check the specific vacancy and share only the confirmed budget."
+ },
+ {
+  "q": "Can you offer ₹70,000?",
+  "a": "We can communicate your expectation to the college. The college will confirm whether ₹70,000 is within its approved budget after reviewing your profile."
+ },
+ {
+  "q": "Will the college give the salary I am expecting?",
+  "a": "We cannot guarantee an amount before the college evaluates your profile. We will communicate your expectation and check the approved budget before arranging the interview."
+ },
+ {
+  "q": "I need exactly ₹60,000. Do you have any college offering that?",
+  "a": "We will check whether any current college requirement has an approved budget matching ₹60,000. If the preferred location does not have a matching budget, we can check other locations. Would you be open to another location?"
+ },
+ {
+  "q": "If Hyderabad does not have that budget, do you have another location?",
+  "a": "We can check other available locations where the approved budget may be closer to your expectation. Which locations would you be willing to consider?"
+ },
+ {
+  "q": "Can you arrange a salary according to my experience?",
+  "a": "We will present your experience and profile to the college. The final salary will depend on the approved budget, resume shortlisting and interview performance."
+ },
+ {
+  "q": "I have 15 years of experience. Why is the salary low?",
+  "a": "We understand your concern. We will check whether another college has a budget more suitable for your experience and profile. We will share the available options before proceeding."
+ },
+ {
+  "q": "Can you submit my profile for a higher package?",
+  "a": "We can submit your profile for suitable vacancies where your qualifications and experience match the requirement. The college will decide the salary after evaluation."
+ },
+ {
+  "q": "Can I negotiate after the interview?",
+  "a": "You can communicate your salary expectation during the selection process. Any revision will depend on the college's approval and available budget."
+ },
+ {
+  "q": "What if the college offers less than my expectation?",
+  "a": "We will communicate the offer details to you. You can decide whether to accept or decline it. We will not treat the offer as accepted without your confirmation."
+ },
+ {
+  "q": "Can you confirm the salary before I travel for an offline interview?",
+  "a": "We will check the approved salary range with the college and share the available information before you travel. The final salary will still depend on the college's selection and approval."
+ },
+ {
+  "q": "Will the college increase the salary after joining?",
+  "a": "Salary revisions depend on the college's policy and management approval. We cannot promise a future hike unless the college confirms it in writing."
+ },
+ {
+  "q": "Can I ask for a salary revision after six months?",
+  "a": "You may discuss the revision policy with the college. Any increment will depend on its policy, performance evaluation and management approval."
+ },
+ {
+  "q": "Is accommodation free?",
+  "a": "Accommodation terms vary by college. We will confirm whether it is free, subsidized or subject to deductions before sharing the details."
+ },
+ {
+  "q": "Does the college provide free food?",
+  "a": "We will check the specific college's food facility and whether it is free or chargeable. We cannot confirm it without the college's approval."
+ },
+ {
+  "q": "Can I get transport facility?",
+  "a": "Transport availability depends on the college. We will check the specific requirement and share confirmed information."
+ },
+ {
+  "q": "Is accommodation deducted from salary?",
+  "a": "We will confirm whether accommodation is free or whether any deduction applies and share the details before you decide."
+ },
+ {
+  "q": "I want Pune only. Do you have any requirement there?",
+  "a": "We will check our current requirements in Pune. If there is no matching vacancy in Pune, we can share suitable opportunities in other available Maharashtra locations, subject to your interest."
+ },
+ {
+  "q": "Do you have any colleges in Maharashtra?",
+  "a": "We have recruitment requirements in locations such as Nagpur and Kolhapur, subject to current vacancy availability. May I know which locations you would be comfortable considering?"
+ },
+ {
+  "q": "Do you have any college in Nagpur?",
+  "a": "We will check the current Nagpur requirements based on your specialization and experience. May I know whether Nagpur is your preferred location or one of your options?"
+ },
+ {
+  "q": "Do you have any other nearby colleges?",
+  "a": "We can check other available college requirements near your preferred location. May I know the maximum distance you are comfortable travelling?"
+ },
+ {
+  "q": "Can you suggest the best college for my profile?",
+  "a": "We will match your qualification, specialization, teaching experience, salary expectation and preferred location with our current college requirements. The suitable options will be shared based on that match."
+ },
+ {
+  "q": "Does the college provide accommodation in Bangalore?",
+  "a": "Accommodation depends on the specific college. We will check the Bangalore requirement and confirm whether accommodation is provided."
+ },
+ {
+  "q": "Can I stay in the college hostel?",
+  "a": "We will check whether the college provides staff accommodation or hostel facilities for faculty members."
+ },
+ {
+  "q": "Is accommodation available for female faculty?",
+  "a": "We will check the availability and arrangements directly with the college and share only confirmed information."
+ },
+ {
+  "q": "Is accommodation available from the joining date?",
+  "a": "We will check the availability date with the college. We cannot guarantee immediate accommodation without confirmation."
+ },
+ {
+  "q": "I have only soft copies. Will the college accept them?",
+  "a": "For this particular requirement, the college has specified original document submission. Soft copies alone are not sufficient for the mandatory original degree certificates."
+ },
+ {
+  "q": "Can I submit the remaining documents later?",
+  "a": "The college must confirm whether it permits any pending documents to be submitted later. We cannot assure you of an exception without its approval."
+ },
+ {
+  "q": "Can I submit only photocopies?",
+  "a": "The college's specified joining process requires original degree certificates. Photocopies or soft copies alone may not satisfy that requirement. You can discuss the original-document policy directly with the college before deciding."
+ },
+ {
+  "q": "Why should I submit my original certificates?",
+  "a": "The college follows its own faculty joining and document-verification policy. Original certificates may be required for verification and, where its policy specifies, for submission during joining."
+ },
+ {
+  "q": "Why are B.Tech OD and M.Tech OD mandatory?",
+  "a": "For this particular faculty requirement, the college has specified both B.Tech OD and M.Tech OD as mandatory documents."
+ },
+ {
+  "q": "Other colleges are not asking for original documents. Why is this college asking?",
+  "a": "Different colleges may follow different joining and document-verification policies. This particular college has communicated its own document requirements."
+ },
+ {
+  "q": "Is it compulsory to submit all original documents?",
+  "a": "The college's document checklist and policy will determine which originals must be submitted. We can explain the confirmed requirements before you make your joining decision."
+ },
+ {
+  "q": "Can I keep my originals with me and show them only for verification?",
+  "a": "We can check whether the college permits verification without retaining the originals. However, if its policy requires original certificate submission, we cannot promise an exception."
+ },
+ {
+  "q": "Will the college keep my documents permanently?",
+  "a": "Please clarify this directly with the college. Ask for its written document-retention and return policy, including the conditions and timeline for returning your certificates."
+ },
+ {
+  "q": "Will I get an acknowledgement after submitting my documents?",
+  "a": "You should request a written acknowledgement listing every original document submitted, the date of submission and the person or department receiving them."
+ },
+ {
+  "q": "Are my documents safe in the college?",
+  "a": "The college should explain how it stores and safeguards original certificates. Please confirm the storage arrangements and obtain a written acknowledgement. We should not make a guarantee about storage or safety without confirmation from the college."
+ },
+ {
+  "q": "Will my certificates be kept in a locker?",
+  "a": "That depends on the college's actual storage procedure. Please confirm directly with the college before submitting your originals."
+ },
+ {
+  "q": "Can I take my documents back whenever I want?",
+  "a": "The return process depends on the college's policy and any applicable notice-period or joining conditions. Please ask the college for its written return procedure before submission."
+ },
+ {
+  "q": "Can your company help me get my documents back?",
+  "a": "We can guide you on communicating with the college and, where appropriate, help clarify the recruitment-side requirements. However, we cannot guarantee that your previous college will release your documents."
+ },
+ {
+  "q": "I am currently working in IT. Can I apply for a faculty position?",
+  "a": "Yes, we can check your educational qualifications and the current faculty requirements. Do you have completed B.Tech and M.Tech qualifications in the relevant branch?"
+ },
+ {
+  "q": "I am working in IT. If I submit my certificates to the college, what happens if I get another IT offer?",
+  "a": "Before submitting your certificates, please clarify the college's retention and return policy, including the notice period and release conditions. If you receive another offer, you can discuss it with the college and follow the agreed process."
+ },
+ {
+  "q": "If I get an IT offer, will the college return my documents?",
+  "a": "The college's document-return policy and applicable notice-period conditions will determine the process. We cannot guarantee an immediate return. Please obtain the policy in writing before submission."
+ },
+ {
+  "q": "If I resign, will I get my documents back?",
+  "a": "The document-return process depends on the college's policy and the conditions agreed at joining. Please ask the college for its written return procedure."
+ },
+ {
+  "q": "How many days' notice period should I serve?",
+  "a": "The applicable notice period should be confirmed directly with the college before joining. Please obtain clarity on the required duration and process."
+ },
+ {
+  "q": "If I receive an offer from another company, can I get my documents back?",
+  "a": "You can discuss the new offer with the college and follow its documented resignation and certificate-release procedure. Please clarify these conditions before submitting your documents."
+ },
+ {
+  "q": "If I complete one semester, will they return my documents?",
+  "a": "Please confirm whether the college has a semester-based condition. We cannot promise that completing one semester will automatically result in certificate release."
+ },
+ {
+  "q": "If I complete one year, will I get my certificates?",
+  "a": "Please ask the college for the exact conditions and obtain them in writing. The return process must be confirmed by the college."
+ },
+ {
+  "q": "What if the college refuses to return my documents?",
+  "a": "Please understand the document-retention and return policy before joining. Keep the acknowledgement and all written communication regarding your certificates."
+ },
+ {
+  "q": "Will I submit my documents to TeamLink or the college?",
+  "a": "Our role is to coordinate the recruitment process. Any original-document submission required for joining will be handled directly with the college according to its process. Please obtain an acknowledgement from the college."
+ },
+ {
+  "q": "Are you collecting my original certificates?",
+  "a": "No. We are not asking you to hand over your original certificates to us. If the college requires original documents, you will discuss and submit them directly to the college under its stated process."
+ },
+ {
+  "q": "Will I deal directly with the college after selection?",
+  "a": "Yes. If you are selected, the college will discuss the offer, salary, joining formalities and document requirements directly with you. You should proceed only after understanding and accepting those terms."
+ },
+ {
+  "q": "Can I ask the college about the documents before joining?",
+  "a": "Certainly. You should clarify the document checklist, original-certificate retention policy, acknowledgement and return conditions with the college before joining."
+ },
+ {
+  "q": "Can I decide after speaking to the college?",
+  "a": "Yes. Please understand the offer, salary, location, joining conditions and document policy first. You can decide whether you are comfortable proceeding."
+ }
+]

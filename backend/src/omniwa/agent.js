@@ -406,6 +406,11 @@ async function askMarketing(conv, cfg, input) {
 
 async function askModel(conv, cfg, input) {
   if (await Cfg.isMarketingNumber(conv.numberId).catch(() => false)) return askMarketing(conv, cfg, input);
+  // Education numbers: only what was asked, from the job description and the education script (omniwa/education.js, founder 2026-12-01)
+  const Edu = require('./education'); // eslint-disable-line global-require
+  if (await Edu.isEducationNumber(conv.numberId).catch(() => false)) {
+    return Edu.reply(conv, input, { model: (sys, hist, o) => modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: MODEL_TIMEOUT_MS, ...o }), history: await memory(conv, cfg.memoryCount), job: await T.jobFacts(conv.requirementId).catch(() => ({ available: false })) });
+  }
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
   const calls = [];
   let job = await T.jobFacts(conv.requirementId).catch(() => ({ available: false }));
@@ -697,7 +702,7 @@ async function runTurn(row, defaults, now = Date.now()) {
   const noWords = !got.reply && (ctx.handoff || ctx.links.length);
   let reply = G.clipReply(G.stripLinks(got.reply || (noWords ? cfg.fallbackMessage : ''), [...ctx.links, ...(got.trusted || [])])); // trusted = a link the business itself wrote in a knowledge entry
   // a list TeamLink wrote from the database needs no check; the model's own words do
-  const broken = got.written ? null : (!reply ? 'The AI gave no usable answer' : (got.marketing ? G.marketingProblem(reply, `${ctx.facts.join('\n')}`) : (G.promiseProblem(reply, `${ctx.facts.join('\n')}`) || G.jobClaim(reply, ctx.jobTitle))));
+  const broken = got.written ? null : (!reply ? 'The AI gave no usable answer' : (got.marketing || got.education ? G.marketingProblem(reply, `${ctx.facts.join('\n')}`) : (G.promiseProblem(reply, `${ctx.facts.join('\n')}`) || G.jobClaim(reply, ctx.jobTitle))));
   if (broken) {
     const s = await sayFallback();
     await handoff(conv, reply ? 'The AI wanted to say something that is not in the job data' : broken, now);
