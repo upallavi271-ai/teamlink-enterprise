@@ -102,8 +102,9 @@ router.get('/:bankId/transactions', async (req, res) => {
     });
   }
   const where = { AND: and };
+  // the totals of EVERY line the filters leave (all pages), with or without a search (founder 2026-12-01)
   let found = null;
-  if (q2) {
+  {
     const sums = await prisma.bankTransaction.groupBy({ by: ['type'], where, _sum: { amount: true }, _count: { _all: true } });
     const of = (type) => sums.find((x) => x.type === type);
     found = {

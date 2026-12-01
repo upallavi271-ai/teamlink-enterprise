@@ -238,7 +238,7 @@ export default function BankStatements() {
 
           {mine && mine.found && (
             <div className="s6-dash green" role="status" data-testid="bks-found" style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'baseline', fontSize: 15 }}>
-              <span>&ldquo;{mine.found.q}&rdquo; in {shownBank?.name}{P.from ? ', this period' : ''}:</span>
+              <span>{mine.found.q ? <>&ldquo;{mine.found.q}&rdquo; in </> : 'All lines in '}{shownBank?.name}{P.from ? ', this period' : ''}{P.status !== 'all' ? `, ${P.status}` : ''}: <b>{mine.total}</b> statement line{mine.total === 1 ? '' : 's'}</span>
               <span>Came in <b className="s6-green" style={{ fontSize: 20 }}>₹{amt(mine.found.credit)}</b> ({mine.found.creditCount} line{mine.found.creditCount === 1 ? '' : 's'})</span>
               <span>Went out <b className="s6-red" style={{ fontSize: 20 }}>₹{amt(mine.found.debit)}</b> ({mine.found.debitCount})</span>
             </div>
