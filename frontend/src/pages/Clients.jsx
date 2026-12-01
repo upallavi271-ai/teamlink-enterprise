@@ -204,15 +204,13 @@ const CARD_TITLES = {
   total: 'All clients, active and inactive', active: 'Active clients', inactive: 'Inactive clients', prospect: 'New clients, no requirement yet',
   waiting: 'Agreements waiting for you', unsigned: 'Unsigned agreement', noOpen: 'No open requirement', openReqs: 'Clients with open requirements',
 };
+// A CARD'S CLIENTS POP UP OVER THE PAGE (founder 2026-12-01: "total clients meedha click chesthey, kindha bad ga display avuthundhi" -
+// "yedaina card meedha click chesthey, akkade popup avvali"): the same list, in a window; Close or Esc brings the page back.
 function CardClientList({ title, rows, deptOf, seeAgreement, onOpen, extra, onClose }) {
   return (
-    <div className="ccr-cardlist" role="region" aria-label={title}>
-      <div className="ccr-cardlist-head">
-        <b>{title}</b> <span className="small-muted">{rows.length} {rows.length === 1 ? 'client' : 'clients'}</span>
-        <span style={{ flex: 1 }} />
-        {extra ? <button type="button" className="btn btn-sm" onClick={extra.onClick}>{extra.label}</button> : null}
-        <button type="button" className="btn btn-sm" onClick={onClose} aria-label="Close this list">Close</button>
-      </div>
+    <Modal title={`${title} (${rows.length} ${rows.length === 1 ? 'client' : 'clients'})`} size="xwide" onClose={onClose} bodyStyle={{ padding: 0 }}
+      footer={<>{extra ? <button type="button" className="btn" onClick={extra.onClick}>{extra.label}</button> : null}<button type="button" className="btn btn-primary" onClick={onClose}>Close</button></>}>
+    <div className="ccr-cardlist ccr-cardlist-pop" role="region" aria-label={title}>
       {rows.length ? (
         <div className="ccr-cardlist-body">
           <table className="table">
@@ -234,6 +232,7 @@ function CardClientList({ title, rows, deptOf, seeAgreement, onOpen, extra, onCl
         </div>
       ) : <div className="small-muted" style={{ padding: 12 }}>No clients here.</div>}
     </div>
+    </Modal>
   );
 }
 

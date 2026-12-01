@@ -31,3 +31,6 @@
 .ccr-cardlist-body { max-height: 440px; overflow: auto; }
 .ccr-cardlist-body table { width: 100%; margin: 0; }
 .ccr-cardlist-body thead th { position: sticky; top: 0; background: var(--surface, #fff); z-index: 1; }
+
+.ccr-cardlist.ccr-cardlist-pop { border: 0; border-radius: 0; margin: 0; }
+.ccr-cardlist-pop .ccr-cardlist-body { max-height: calc(92vh - 170px); }
