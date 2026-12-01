@@ -199,7 +199,7 @@ const isNewClient = (c) => { const t = new Date(c && c.createdAt).getTime(); ret
 
 // The clients behind a card, listed right under the cards (founder 2026-12-01).
 const CARD_TITLES = {
-  total: 'All clients in this view', active: 'Active clients', inactive: 'Inactive clients', prospect: 'New clients, no requirement yet',
+  total: 'All clients, active and inactive', active: 'Active clients', inactive: 'Inactive clients', prospect: 'New clients, no requirement yet',
   waiting: 'Agreements waiting for you', unsigned: 'Unsigned agreement', noOpen: 'No open requirement', openReqs: 'Clients with open requirements',
 };
 function CardClientList({ title, rows, deptOf, seeAgreement, onOpen, extra, onClose }) {
@@ -569,6 +569,9 @@ export default function Clients() {
   // ...and it follows the other filters (founder 2026-12-01: "inactive tab lo 5 chupisthundhi, kindhaki scroll chesthey 4 ey"):
   // with Department = Education it counts only Education's inactive clients, the same ones the list shows when pressed.
   const inactiveN = searched.filter((c) => statusOf(c) === 'Inactive' && fields.every((f) => f.key === 'status' || !ef[f.key] || hitField(f, c, ef[f.key]))).length;
+  // TOTAL = EVERY CLIENT, active and inactive together (founder 2026-12-01: "total lo active inactive kalipi vundali kadha"): all but the
+  // archived, with the other filters on, whatever the view or the Status picked.
+  const totalRows = searched.filter((c) => statusOf(c) !== 'Archived' && fields.every((f) => f.key === 'status' || !ef[f.key] || hitField(f, c, ef[f.key])));
   const waitingN = clients.filter((c) => c.agreementWaiting).length;
   const unsignedN = filtered.filter((c) => !agreementIsSigned(c.agreementStatus)).length;
   const noOpenN = filtered.filter((c) => !(c.openRequirements > 0)).length;
@@ -687,7 +690,7 @@ export default function Clients() {
             </>
           )}
           <KpiRow className="crq4-kpis">
-            <KpiTile icon="building" tone="blue" label="Total Clients" value={filtered.length} sub={currentView === 'active' && !filters.status && inactiveN ? `${inactiveN} inactive not counted · press to see the list` : 'Press to see them here'} active={cardOpen === 'total'} onClick={() => toggleCard('total')} title="Show these clients here" />
+            <KpiTile icon="building" tone="blue" label="Total Clients" value={totalRows.length} sub={inactiveN ? `Active and inactive (${inactiveN})` : 'Press to see them here'} active={cardOpen === 'total'} onClick={() => toggleCard('total')} title="Show every client here, active and inactive" />
             <KpiTile icon="check" tone="green" label="Active" value={activeN} sub="Working with them" active={filters.status === 'Active'} onClick={has('status') ? () => pickCard({ status: filters.status === 'Active' ? '' : 'Active' }, 'active') : () => toggleCard('total')} />
             <KpiTile icon="x" tone="red" label="Inactive" value={inactiveN} sub="Not working with them now" active={filters.status === 'Inactive'} onClick={has('status') ? () => pickCard({ status: filters.status === 'Inactive' ? '' : 'Inactive' }, 'inactive') : () => toggleCard('total')} />
             <KpiTile icon="star" tone="violet" label={<>New clients, no requirement yet <Help text={newHelp} focusable={false} /></>} value={prospectN} sub={blind ? 'Waiting for the first requirement' : 'Send the agreement or ask for the first requirement'} title={newHelp} active={filters.status === 'Prospect'} onClick={has('status') ? () => { const on = filters.status === 'Prospect'; pickCard({ status: on ? '' : 'Prospect' }, 'prospect'); setSortBy(on ? 'name' : 'onFile'); } : () => toggleCard('total')} />
@@ -699,7 +702,7 @@ export default function Clients() {
           {cardOpen && (
             <CardClientList
               title={CARD_TITLES[cardOpen] || 'Clients'}
-              rows={cardOpen === 'openReqs' ? filtered.filter((c) => Number(c.activeRequirements) > 0).sort((x, y) => (Number(y.activeRequirements) || 0) - (Number(x.activeRequirements) || 0)) : filtered}
+              rows={cardOpen === 'openReqs' ? filtered.filter((c) => Number(c.activeRequirements) > 0).sort((x, y) => (Number(y.activeRequirements) || 0) - (Number(x.activeRequirements) || 0)) : cardOpen === 'total' ? totalRows : filtered}
               deptOf={(c) => deptLabel(deptOfClient(c, myDepts)) || '—'}
               seeAgreement={seeAgreement}
               onOpen={(c) => navigate(`/clients/${c.id}`)}
