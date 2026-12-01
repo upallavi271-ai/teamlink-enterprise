@@ -34,7 +34,9 @@ import './payproof.css';
 import { money, money2, fmtD, saveBlob, isSender } from './officeUtil';
 import './officefilters.css';
 
-const PAGE_SIZE = 10;
+// everything the chosen month holds comes at once (founder 2026-12-01: all 19 entries, not the first 10); 100 is the
+// server's most for one request, and longer lists go on loading as they are scrolled
+const PAGE_SIZE = 100;
 
 // Excel: the filtered expenses with every money column and a TOTAL row.
 export async function exportLedger(params) {
