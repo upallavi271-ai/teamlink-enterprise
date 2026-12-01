@@ -6,7 +6,7 @@ import { useReachRights } from './reach/reachKit.js';
 import {
   C360_TAB_ALIAS, C360_MORE, C360_INTERNAL_ONLY, C360_REACH_ONLY, rememberTab,
 } from '../utils/tabMap.js'; // old tab keys -> the tab that holds them now
-import { protoDate, stageLabel } from '../atsVocab';
+import { protoDate, stageLabel, isPreAtsApplication } from '../atsVocab';
 import StatusChip from './ui/StatusChip.jsx';
 import {
   PipelineSteps, pausedFrom, ActivityList, AiInterviewSection, ClientFeedbackSection, isInternalApp,
@@ -102,9 +102,20 @@ export const clientOf = (a) => {
 const when = (v) => (v ? new Date(v).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 
 // The application a 360 shows: the picked one, else the latest.
+// A PROFILE OPENS ON ITS ATS APPLICATION (founder 2026-12-01: "send to ats click chesthey ats loki vastharu, malli screening daggara job
+// portal screening ani button endhuku vasthundhi"): when the newest application is a Job Portal one still being screened (another job)
+// and the person also has an application already in ATS, the ATS one is shown first; the portal one is a click away.
 export function currentAppOf(c, selectedId) {
   const apps = (c && c.applications) || [];
-  return apps.find((a) => a.id === selectedId) || apps.find((a) => a.id === (c && c.latestApplicationId)) || apps[0] || null;
+  const picked = apps.find((a) => a.id === selectedId);
+  if (picked) return picked;
+  const latest = apps.find((a) => a.id === (c && c.latestApplicationId)) || apps[0] || null;
+  if (latest && isPreAtsApplication(latest)) {
+    const inAts = apps.filter((a) => !isPreAtsApplication(a));
+    const live = inAts.find((a) => !['REJECTED', 'JOINED', 'HIRED'].includes(a.stage));
+    if (live || inAts[0]) return live || inAts[0];
+  }
+  return latest;
 }
 
 // How many rows each tab holds (shown on the tab).
