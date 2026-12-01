@@ -201,6 +201,10 @@ function stageMoveProblem(fromStage, toStage, { internal = false, resumeFrom = n
   // add chesthey, verify chesi, direct ga BDE ki pampey option raavali"): there is no "TL check" by the same TL. lead = the mover is a
   // department TL / STL (not the BDE TL).
   if (lead && !internal && from === 0 && toStage === 'WITH_BDE') return null;
+  // THE BDE BOOKS STRAIGHT FROM ITS OWN STEP (founder 2026-12-01: clients have no login - the BDE shares the profile on WhatsApp, the
+  // client confirms there - "direct ga, bde ey interview book cheyyochu"): With BDE / BDE TL check -> Interview booked, without the
+  // Sent to client step on TeamLink. The BDE TL is told of the booking (utils/interviewNotices.js).
+  if (!internal && from === STAGE_PHASE.WITH_BDE && toStage === 'INTERVIEW_SCHEDULED') return null;
   // the sentence reads the internal chain's words too: no team lead, no client manager on TeamLink's own hires
   const name = (code) => stageLabelFor(code, { internal });
   if (internal && from < STAGE_PHASE.INTERVIEW_SCHEDULED) {

@@ -84,14 +84,16 @@ function Many({ rows, onChange, onRemove }) {
 }
 
 export default function ScheduleInterview({
-  onClose, onScheduled, onBooked = null, preset = null,
+  onClose, onScheduled, onBooked = null, preset: onePreset = null, presetMany = null,
 }) {
+  // presetMany: the people ticked on the candidates list, booked together in one go (2026-12-01)
+  const preset = onePreset || (presetMany && presetMany.length ? presetMany[0] : null);
   const [chosen, setChosen] = useState(preset);
   const [round, setRound] = useState(() => (preset ? roundOf(preset) : 1));
   const [done, setDone] = useState(null); // the server's reply after booking
   // several people of one client: the ticked rows; `more` = everyone after the first once Continue is pressed
   const [ticked, setTicked] = useState([]);
-  const [more, setMore] = useState([]);
+  const [more, setMore] = useState(() => (!onePreset && presetMany ? presetMany.slice(1) : []));
   const [roundAll, setRoundAll] = useState(false); // false = each person's own next round
   const [gap, setGap] = useState(0); // minutes between people (0 = the same time)
   const [results, setResults] = useState(null); // [{ row, ok, time, round, message, error }]

@@ -1682,7 +1682,16 @@ export default function Candidates() {
         />
       )}
 
-      {bulkKind && (
+      {bulkKind === 'interview' && (
+        // the ticked people booked together in the calendar's booking window (a real booking each, on the calendar) - 2026-12-01
+        <ScheduleInterview
+          presetMany={selectedItems.filter((x) => x.latestApplicationId).map(bookPreset)}
+          onClose={() => setBulkKind(null)}
+          onBooked={reload}
+          onScheduled={() => { setBulkKind(null); clearSelection(); reload(); }}
+        />
+      )}
+      {bulkKind && bulkKind !== 'interview' && (
         <CandidateBulkActions
           kind={bulkKind}
           items={selectedItems}
