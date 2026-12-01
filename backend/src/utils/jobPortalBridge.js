@@ -727,6 +727,38 @@ async function fullSync({ requirementIds = null, pullDays = 90, actor = 'system'
 // EVERY 2 MINUTES (not only hourly): the applications whose AI interview started / finished lately, so "done on the jobs site"
 // shows in the ATS within minutes. Runs only while somebody is waiting for an AI interview. JOB_PORTAL_AI_POLL_MS (0 = off).
 let aiLast = null; let aiBusy = false;
+// SEND TO ATS IN THE PORTAL -> THE ATS WITHIN A MINUTE (founder 2026-12-01: "akkada recruiters send to ats click chesthey ikkadiki
+// raavali"): every minute, the applications the portal moved to Shortlisted since the last look - whenever they applied, so an old
+// application shortlisted today is not missed by the hourly sync's newest-2000 window - are brought in (a Talent Pool send creates the
+// application here too) and put at Verify (utils/autoSendToAts.js fromPortalShortlist).
+let shortBusy = false;
+let shortLast = null;
+async function pollShortlisted() {
+  if (shortBusy || !syncToken()) return { skipped: true };
+  shortBusy = true;
+  try {
+    const since = shortLast ? new Date(shortLast.getTime() - 5 * 60000) : new Date(Date.now() - 2 * 86400000);
+    const started = new Date();
+    const pulled = await portalFetch(`/integrations/teamlink/applications?shortlistedSince=${encodeURIComponent(since.toISOString())}&limit=500`, { timeoutMs: 20000 });
+    const out = { checked: 0, moved: 0 };
+    for (const a of (pulled && pulled.applications) || []) { // eslint-disable-line no-restricted-syntax
+      if (!a.application || a.application.stage !== 'shortlisted') continue;
+      // eslint-disable-next-line no-await-in-loop
+      const r = await ingestApplication(a).catch(() => null);
+      if (!r || !r.body || !r.body.applicationId) continue;
+      out.checked += 1;
+      // eslint-disable-next-line no-await-in-loop, global-require
+      const g = await require('./autoSendToAts').fromPortalShortlist(r.body.applicationId).catch(() => ({ sent: false }));
+      if (g.sent) out.moved += 1;
+    }
+    shortLast = started;
+    if (out.moved) console.log(`[job-portal] ${out.moved} shortlisted in the portal -> ATS Verify`); // eslint-disable-line no-console
+    return out;
+  } catch (e) {
+    return { error: e.message };
+  } finally { shortBusy = false; }
+}
+
 async function pollAiInterviews() {
   if (aiBusy || !syncToken()) return { skipped: true };
   aiBusy = true;
@@ -771,6 +803,8 @@ function startSchedule() {
   if (timer) timer.unref();
   const aiEvery = process.env.JOB_PORTAL_AI_POLL_MS === undefined ? 120000 : Number(process.env.JOB_PORTAL_AI_POLL_MS);
   if (aiEvery > 0) setInterval(() => { pollAiInterviews().catch(() => {}); }, aiEvery).unref();
+  const shortEvery = process.env.JOB_PORTAL_SHORTLIST_POLL_MS === undefined ? 60000 : Number(process.env.JOB_PORTAL_SHORTLIST_POLL_MS);
+  if (shortEvery > 0) setInterval(() => { pollShortlisted().catch(() => {}); }, shortEvery).unref();
 }
 
 function status() {
@@ -796,6 +830,7 @@ async function ping() {
 }
 
 module.exports = {
+  pollShortlisted,
   portalUrl, portalJobId, jobUrl, secretMatches, pushRequirement, ingestApplication, fullSync, syncAiInterview,
   startSchedule, status, ping, findCandidateByContact, PORTAL_STAGE_OF, pushStagesSoon, pushStagesNow, lastStagePush: () => stageLast, portalJobLive, portalApi, portalFetch, syncAiInterview,
   pollAiInterviews, aiInterviewDone,

@@ -1737,6 +1737,14 @@ export function teamlinkFrontRouter({ root, express }) {
         params.push(since.toISOString());
         sql += ` and a.applied_at >= $${params.length}`;
       }
+      // ?shortlistedSince= : moved to Shortlisted since then (the recruiter's Send to ATS, or any move to that stage), whenever they
+      // applied - TeamLink asks every minute and brings them into its ATS at Verify (founder 2026-12-01: "akkada recruiters send to ats
+      // click chesthey ikkadiki raavali")
+      const shortSince = req.query.shortlistedSince ? new Date(String(req.query.shortlistedSince)) : null;
+      if (shortSince && !Number.isNaN(shortSince.getTime())) {
+        params.push(shortSince.toISOString());
+        sql += ` and a.stage = 'shortlisted' and exists (select 1 from application_stage_history h where h.application_id = a.id and h.to_stage = 'shortlisted' and h.created_at >= $${params.length})`;
+      }
       // ?before= : older than this (TeamLink pages back past the newest 2000 - the one-time move of earlier shortlists, 2026-12-01)
       const before = req.query.before ? new Date(String(req.query.before)) : null;
       if (before && !Number.isNaN(before.getTime())) {
