@@ -18,6 +18,7 @@ import api from '../../api';
 import { KpiRow, KpiTile, Panel, BarList, AttentionList } from '../../components/atskit/AtsKit.jsx';
 import StatusChip from '../../components/ui/StatusChip.jsx';
 import Modal from '../../components/Modal.jsx';
+import { HLink } from '../../components/search/historyOpen.jsx'; // a client / job / person opens in the history drawer over the page (no switch to ATS)
 import { agreementIsSigned, deptLabel } from '../../atsVocab';
 import { AGREEMENT_STEPS, agreementStepOf, agreementStepLabel } from '../../components/clients/AgreementStep.jsx';
 import '../../components/clientsreq-v4/crq4.css'; // the Clients page's four-panel row (crq4-row4)
@@ -58,9 +59,13 @@ const STATUS_LABEL = { New: 'New (no requirement yet)' };
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 const inr = (n) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
 const daysSince = (iso) => (iso ? Math.floor((Date.now() - new Date(iso).getTime()) / 86400000) : null);
+const hxOf = (link) => { const m = /^\/(candidates|clients|requirements)\/([^/?]+)/.exec(String(link || '')); if (!m) return link; return m[1] === 'candidates' ? `/ats/history/candidate/${m[2]}` : `/${m[1]}/${m[2]}?tab=history`; };
 const isoDay = (d) => new Date(d.getTime() + 5.5 * 3600e3).toISOString().slice(0, 10);
 
-function ClientLink({ c, children }) { return <Link to={`/clients/${c.id}`}>{children || <b>{c.name}</b>}</Link>; }
+// STAY IN THE CRM (founder 2026-12-01: "click chesthey ats loki velthundhi, naaku akkadey open avvali, oka tab nunchi inkoka tab lo ki switch avvakudadhu"):
+// every name opens its complete history in the drawer over this page (components/search/HistoryDrawer.jsx); Back or Esc closes it.
+const clientHx = (id, focus) => `/clients/${id}?tab=history${focus ? `&focus=${focus}` : ''}`;
+function ClientLink({ c, children }) { return <HLink to={clientHx(c.id)}>{children || <b>{c.name}</b>}</HLink>; }
 
 export default function ClientCrm({ page }) {
   const navigate = useNavigate();
@@ -391,19 +396,19 @@ function DrillRows({ kind, ids, open, bucket }) {
         {kind === 'requirements' && (
           <table className="table">
             <thead><tr><th>Requirement</th><th>Client</th><th>Department</th><th>Status</th><th style={right}>Openings</th><th style={right}>Candidates</th><th style={right}>Joined</th><th>Recruiter</th><th>TL</th><th>Added</th></tr></thead>
-            <tbody>{shown.map((r) => <tr key={r.id}><td><Link to={`/requirements/${r.id}`}><b>{r.title}</b></Link><div className="small-muted" style={{ fontSize: 11.5 }}>{r.code}</div></td><td><Link to={`/clients/${r.clientId}`}>{r.client}</Link></td><td className="cell-muted">{deptLabel(r.department) || r.department || '—'}</td><td><StatusChip status={r.open ? 'Open' : 'Closed'} tone={r.open ? 'green' : 'grey'} /></td><td style={right}>{r.openings || '—'}</td><td style={right}>{r.candidates || '—'}</td><td style={right}>{r.joined || '—'}</td><td className="cell-muted">{r.recruiter || '—'}</td><td className="cell-muted">{r.tl || '—'}</td><td className="cell-muted">{r.added ? day(r.added) : '—'}</td></tr>)}</tbody>
+            <tbody>{shown.map((r) => <tr key={r.id}><td><HLink to={`/requirements/${r.id}?tab=history`}><b>{r.title}</b></HLink><div className="small-muted" style={{ fontSize: 11.5 }}>{r.code}</div></td><td><HLink to={clientHx(r.clientId)}>{r.client}</HLink></td><td className="cell-muted">{deptLabel(r.department) || r.department || '—'}</td><td><StatusChip status={r.open ? 'Open' : 'Closed'} tone={r.open ? 'green' : 'grey'} /></td><td style={right}>{r.openings || '—'}</td><td style={right}>{r.candidates || '—'}</td><td style={right}>{r.joined || '—'}</td><td className="cell-muted">{r.recruiter || '—'}</td><td className="cell-muted">{r.tl || '—'}</td><td className="cell-muted">{r.added ? day(r.added) : '—'}</td></tr>)}</tbody>
           </table>
         )}
         {kind === 'joinings' && (
           <table className="table">
             <thead><tr><th>Person</th><th>Joined on</th><th>Client</th><th>Requirement</th><th>Department</th><th>Recruiter</th></tr></thead>
-            <tbody>{shown.map((r) => <tr key={r.id}><td><Link to={`/candidates/${r.candidateId}`}><b>{r.candidate}</b></Link></td><td className="cell-muted">{r.joinedOn ? day(r.joinedOn) : '—'}</td><td><Link to={`/clients/${r.clientId}`}>{r.client}</Link></td><td className="cell-muted">{r.requirement}</td><td className="cell-muted">{deptLabel(r.department) || r.department || '—'}</td><td className="cell-muted">{r.recruiter || '—'}</td></tr>)}</tbody>
+            <tbody>{shown.map((r) => <tr key={r.id}><td><HLink to={`/ats/history/candidate/${r.candidateId}`}><b>{r.candidate}</b></HLink></td><td className="cell-muted">{r.joinedOn ? day(r.joinedOn) : '—'}</td><td><HLink to={clientHx(r.clientId)}>{r.client}</HLink></td><td className="cell-muted">{r.requirement}</td><td className="cell-muted">{deptLabel(r.department) || r.department || '—'}</td><td className="cell-muted">{r.recruiter || '—'}</td></tr>)}</tbody>
           </table>
         )}
         {kind === 'money' && (
           <table className="table">
             <thead><tr><th>Invoice</th><th>Client</th><th>Candidate</th><th>Invoice date</th><th>Due</th><th style={right}>Total</th><th style={right}>Received</th><th style={right}>Still to collect</th><th>Late</th></tr></thead>
-            <tbody>{shown.map((r) => <tr key={r.id}><td><Link to={`/invoices/${r.id}`}><b>{r.number || '—'}</b></Link></td><td><Link to={`/clients/${r.clientId}`}>{r.client}</Link></td><td className="cell-muted">{r.candidate || '—'}</td><td className="cell-muted">{r.invoiceDate ? day(r.invoiceDate) : '—'}</td><td className="cell-muted">{r.dueDate ? day(r.dueDate) : '—'}</td><td style={right}>{inr(r.total)}</td><td style={right}>{inr(r.received)}</td><td style={right}><b>{inr(r.outstanding)}</b></td><td>{r.daysLate ? <StatusChip status={`${r.daysLate} days late`} tone="red" /> : <span className="cell-muted">Not due</span>}</td></tr>)}</tbody>
+            <tbody>{shown.map((r) => <tr key={r.id}><td><HLink to={clientHx(r.clientId, `invoice-${r.id}`)}><b>{r.number || '—'}</b></HLink></td><td><HLink to={clientHx(r.clientId)}>{r.client}</HLink></td><td className="cell-muted">{r.candidate || '—'}</td><td className="cell-muted">{r.invoiceDate ? day(r.invoiceDate) : '—'}</td><td className="cell-muted">{r.dueDate ? day(r.dueDate) : '—'}</td><td style={right}>{inr(r.total)}</td><td style={right}>{inr(r.received)}</td><td style={right}><b>{inr(r.outstanding)}</b></td><td>{r.daysLate ? <StatusChip status={`${r.daysLate} days late`} tone="red" /> : <span className="cell-muted">Not due</span>}</td></tr>)}</tbody>
           </table>
         )}
       </div>
@@ -419,11 +424,11 @@ function Pipeline({ clients }) {
         <div key={col.k} className="crm-client-col">
           <div className="crm-client-col-head"><b>{col.label}</b> <span className="small-muted">{col.list.length}</span></div>
           {col.list.slice(0, 80).map((c) => (
-            <Link key={c.id} to={`/clients/${c.id}`} className="crm-client-card">
+            <HLink key={c.id} to={clientHx(c.id)} className="crm-client-card">
               <b>{c.name}</b>
               <span className="small-muted">{[deptLabel(c.ownerDepartment) || c.ownerDepartment, c.bdeLabel || c.bdeName].filter(Boolean).join(' · ')}</span>
               <span className="small-muted">{Number(c.openRequirements) ? `${c.openRequirements} open requirement(s)` : 'No open requirement'}{Number(c.joinedCount) ? ` · ${c.joinedCount} joined` : ''}</span>
-            </Link>
+            </HLink>
           ))}
           {col.list.length > 80 && <div className="small-muted">{`${col.list.length - 80} more - see Clients`}</div>}
           {!col.list.length && <div className="small-muted">None</div>}
@@ -463,7 +468,7 @@ function FollowUps({ clients }) {
           <div className="tbl-wrap">
             <table className="table">
               <thead><tr><th>Day</th><th>Client</th><th>By</th><th>Note</th></tr></thead>
-              <tbody>{log.slice(0, 300).map((x) => <tr key={x.id}><td className="cell-muted" style={{ whiteSpace: 'nowrap' }}>{x.onDate}</td><td>{x.link ? <Link to={x.link}><b>{x.name}</b></Link> : <b>{x.name}</b>}{x.about ? <div className="small-muted" style={{ fontSize: 11.5 }}>{x.about}</div> : null}</td><td className="cell-muted">{x.byName}</td><td style={{ whiteSpace: 'pre-wrap' }}>{String(x.note || '').slice(0, 400)}</td></tr>)}</tbody>
+              <tbody>{log.slice(0, 300).map((x) => <tr key={x.id}><td className="cell-muted" style={{ whiteSpace: 'nowrap' }}>{x.onDate}</td><td>{x.link ? <HLink to={hxOf(x.link)}><b>{x.name}</b></HLink> : <b>{x.name}</b>}{x.about ? <div className="small-muted" style={{ fontSize: 11.5 }}>{x.about}</div> : null}</td><td className="cell-muted">{x.byName}</td><td style={{ whiteSpace: 'pre-wrap' }}>{String(x.note || '').slice(0, 400)}</td></tr>)}</tbody>
             </table>
           </div>
         )}
