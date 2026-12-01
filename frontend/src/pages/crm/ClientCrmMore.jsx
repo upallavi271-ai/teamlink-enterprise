@@ -37,6 +37,35 @@ function useGet(url, deps = []) {
   }, [url, tick, ...deps]); // eslint-disable-line react-hooks/exhaustive-deps
   return { data, err, reload: () => setTick((t) => t + 1) };
 }
+// FILTERS IN EVERY WINDOW (founder 2026-12-01: "prathi dhaanlo, prathi card lo, filters vundali"): search + a drop-down per facet, each
+// option counting what the other drop-downs leave. facets: [key, label, (row) => value]
+function useFacets(rows, facets, searchOf) {
+  const [q, setQ] = useState('');
+  const [ff, setFf] = useState({});
+  const needle = q.trim().toLowerCase();
+  const passes = (r, skip) => facets.every(([k, , get]) => k === skip || !ff[k] || get(r) === ff[k]) && (!needle || searchOf(r).toLowerCase().includes(needle));
+  const shown = rows.filter((r) => passes(r));
+  const bar = rows.length > 1 ? (
+    <div className="ccrm-popbar">
+      <input className="input" style={{ maxWidth: 280 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search these rows" aria-label="Search" />
+      {facets.map(([k, label, get]) => {
+        const m = new Map();
+        rows.filter((r) => passes(r, k)).forEach((r) => { const v = get(r); m.set(v, (m.get(v) || 0) + 1); });
+        const opts = [...m.entries()].sort((a, b) => b[1] - a[1]);
+        if (opts.length < 2 && !ff[k]) return null;
+        return (
+          <select key={k} className="input" style={{ width: 'auto', minWidth: 130 }} aria-label={label} value={ff[k] || ''} onChange={(e) => setFf((x) => ({ ...x, [k]: e.target.value }))}>
+            <option value="">{`${label}: all (${opts.reduce((n, [, c]) => n + c, 0)})`}</option>
+            {opts.map(([v, c]) => <option key={v} value={v}>{`${v} (${c})`}</option>)}
+          </select>
+        );
+      })}
+      {(q || Object.values(ff).some(Boolean)) && <button type="button" className="btn btn-sm" onClick={() => { setQ(''); setFf({}); }}>Clear</button>}
+      <span className="small-muted">{`${shown.length} of ${rows.length}`}</span>
+    </div>
+  ) : null;
+  return { shown, bar };
+}
 function Flash({ msg }) { return msg ? <div className={`notice ${msg.bad ? 'red' : 'green'}`} role={msg.bad ? 'alert' : 'status'} style={{ marginBottom: 10 }}>{msg.text}</div> : null; }
 
 // ---- Overview: money & BDEs (one panel: the month's numbers, then one row per BDE with their clients, targets and money) --------------
@@ -110,14 +139,17 @@ export function MoneyTargets({ clients = [], onList }) {
     </Panel>
   );
 }
-function PeopleModal({ title, rows, money, onClose }) {
+function PeopleModal({ title, rows: all, money, onClose }) {
+  const { shown: rows, bar } = useFacets(all, [['client', 'Client', (r) => r.client], ['bde', 'BDE', (r) => r.bde || 'No BDE yet'], ['bill', 'Invoice', (r) => (r.invoiced ? 'Invoice raised' : 'Not invoiced yet')]], (r) => `${r.candidate} ${r.client} ${r.bde}`);
   return (
     <Modal title={title} size="ccrm-pop" onClose={onClose} bodyStyle={{ padding: 0 }}>
+      {bar}
       {rows.length ? (
         <div className="tbl-wrap">
           <table className="table">
             <thead><tr><th>Person</th><th>Joining day</th><th>Client</th><th>BDE</th>{money && <th style={right}>Money</th>}</tr></thead>
             <tbody>{rows.map((r) => <tr key={r.id}><td><HLink to={`/ats/history/candidate/${r.candidateId}`}><b>{r.candidate}</b></HLink></td><td className="cell-muted">{day(r.on)}</td><td><HLink to={clientHx(r.clientId)}>{r.client}</HLink></td><td className="cell-muted">{r.bde}</td>{money && <td style={right}>{inr(r.estimate)}<div className="small-muted" style={{ fontSize: 11 }}>{r.invoiced ? 'invoice raised' : 'estimate'}</div></td>}</tr>)}</tbody>
+            <tfoot><tr className="ccrm-total"><td colSpan={4}>{`Total - ${rows.length} ${rows.length === 1 ? 'person' : 'people'}`}</td>{money && <td style={right}>{inr(rows.reduce((n, r) => n + (Number(r.estimate) || 0), 0))}</td>}</tr></tfoot>
           </table>
         </div>
       ) : <div className="empty"><h3>Nobody</h3>No one in this list for the month.</div>}
@@ -240,10 +272,12 @@ export function CsatDueTable({ rows, canEdit, onSaved }) {
   const [rec, setRec] = useState(null);
   const [msg, setMsg] = useState(null);
   const [done, setDone] = useState(() => new Set());
-  const list = rows.filter((r) => !done.has(r.applicationId));
-  if (!list.length) return <><Flash msg={msg} /><div className="empty"><h3>No call due</h3>Every joining of the last 4 months older than 30 days has an answer.</div></>;
+  const left = rows.filter((r) => !done.has(r.applicationId));
+  const { shown: list, bar } = useFacets(left, [['client', 'Client', (r) => r.client], ['bde', 'BDE', (r) => r.bde || 'No BDE yet'], ['month', 'Joined in', (r) => String(r.joinedOn || '').slice(0, 7) || 'No date'], ['contact', 'Contact', (r) => (r.phone ? 'Has a phone' : 'No phone saved')]], (r) => `${r.candidate} ${r.client} ${r.job || ''}`);
+  if (!list.length) return <>{bar}<Flash msg={msg} /><div className="empty"><h3>No call due</h3>{left.length ? 'No row matches these filters.' : 'Every joining of the last 4 months older than 30 days has an answer.'}</div></>;
   return (
     <>
+      {bar}
       <div style={{ padding: '8px 12px 0' }}><Flash msg={msg} /></div>
       <div className="tbl-wrap"><table className="table">
         <thead><tr><th>Client</th><th>Person</th><th>Joined</th><th>Whom to call</th><th>BDE</th><th /></tr></thead>

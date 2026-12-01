@@ -231,15 +231,49 @@ function Search({ q, setQ, placeholder, bare = false }) {
 }
 const hit = (c, q) => !q || `${c.name} ${c.bdeLabel || c.bdeName || ''} ${c.ownerDepartment || ''} ${c.displayCode || ''}`.toLowerCase().includes(q.trim().toLowerCase());
 
-function ClientTable({ list, extra }) {
+// FILTERS IN EVERY CLIENT WINDOW (founder 2026-12-01: "ikkada filters vundali, prathi dhaanlo, prathi card lo"): a client list that pops
+// up from a card, a bar or a BDE row has its own search and drop-downs (each option counts what the other drop-downs leave) and a total line
+const CT_FACETS = [
+  ['dept', 'Department', (c) => deptLabel(c.ownerDepartment) || c.ownerDepartment || 'No department'],
+  ['bde', 'BDE', (c) => c.bdeLabel || c.bdeName || 'No BDE yet'],
+  ['health', 'Health', (c) => healthOf(c).level],
+  ['desk', 'Work status', (c) => c.deskStatus || 'Not set'],
+  ['agr', 'Agreement', (c) => (agreementIsSigned(c.agreementStatus) ? 'Signed' : 'Unsigned')],
+];
+function ClientTable({ list: all, extra, filters = true }) {
+  const [cq, setCq] = useState('');
+  const [ff, setFf] = useState({});
+  const passes = (c, skip) => CT_FACETS.every(([k, , get]) => k === skip || !ff[k] || get(c) === ff[k]) && hit(c, cq);
+  const list = filters ? all.filter((c) => passes(c)) : all;
+  const bar = filters && all.length > 1 ? (
+    <div className="ccrm-popbar">
+      <Search q={cq} setQ={setCq} placeholder="Search these clients" bare />
+      {CT_FACETS.map(([k, label, get]) => {
+        const m = new Map();
+        all.filter((c) => passes(c, k)).forEach((c) => { const v = get(c); m.set(v, (m.get(v) || 0) + 1); });
+        const opts = [...m.entries()].sort((a, b) => b[1] - a[1]);
+        if (opts.length < 2 && !ff[k]) return null;
+        return (
+          <select key={k} className="input" style={{ width: 'auto', minWidth: 130 }} aria-label={label} value={ff[k] || ''} onChange={(e) => setFf((x) => ({ ...x, [k]: e.target.value }))}>
+            <option value="">{`${label}: all (${opts.reduce((n, [, c]) => n + c, 0)})`}</option>
+            {opts.map(([v, c]) => <option key={v} value={v}>{`${v} (${c})`}</option>)}
+          </select>
+        );
+      })}
+      {(cq || Object.values(ff).some(Boolean)) && <button type="button" className="btn btn-sm" onClick={() => { setCq(''); setFf({}); }}>Clear</button>}
+      <span className="small-muted">{`${list.length} of ${all.length}`}</span>
+    </div>
+  ) : null;
   // THE ROW POPS UP ITS DETAILS (founder 2026-12-01: "ikkada click chesthey, details pop up avvali"): a click anywhere on the row opens the
   // client's history in the drawer over the page; its Open requirements / Joined numbers open that client's own jobs / joiners in a window.
   const openHx = useHistoryOpener();
   const [mini, setMini] = useState(null); // { title, kind, ids, open }
-  if (!list.length) return <div className="empty"><h3>Nothing here</h3>No client matches.</div>;
+  if (!list.length) return <>{bar}<div className="empty"><h3>Nothing here</h3>No client matches.</div></>;
   const rowClick = (e, c) => { if (e.target.closest('a,button,select,input')) return; openHx(clientHx(c.id)); };
   const num = (e, c, kind) => { e.stopPropagation(); setMini(kind === 'requirements' ? { title: `${c.name}: open requirements (${c.openRequirements})`, kind, ids: [c.id], open: true } : { title: `${c.name}: people joined (${c.joinedCount})`, kind, ids: [c.id] }); };
   return (
+    <>
+    {bar}
     <div className="tbl-wrap">
       <table className="table">
         <thead><tr><th>Client</th><th>Health</th><th>Department</th><th>Client manager (BDE)</th><th>Work status</th><th style={{ textAlign: 'right' }}>Open requirements</th><th style={{ textAlign: 'right' }}>Joined</th><th>Agreement</th><th>Last activity</th>{extra ? <th>{extra[0]}</th> : null}</tr></thead>
@@ -259,6 +293,7 @@ function ClientTable({ list, extra }) {
             </tr>
           ))}
         </tbody>
+        <tfoot><tr className="ccrm-total"><td colSpan={5}>{`Total - ${list.length} client(s)`}</td><td style={{ textAlign: 'right' }}>{list.reduce((n, c) => n + (Number(c.openRequirements) || 0), 0)}</td><td style={{ textAlign: 'right' }}>{list.reduce((n, c) => n + (Number(c.joinedCount) || 0), 0)}</td><td colSpan={extra ? 3 : 2} /></tr></tfoot>
       </table>
       {mini && (
         <Modal title={mini.title} size="ccrm-pop" onClose={() => setMini(null)} bodyStyle={{ padding: 0 }}>
@@ -266,6 +301,7 @@ function ClientTable({ list, extra }) {
         </Modal>
       )}
     </div>
+    </>
   );
 }
 
@@ -360,7 +396,7 @@ function ClientList({ clients, q, setQ }) {
     <div className="ccrm-toolbar">{views}</div>
     <div className="card section ccrm-bar">{fx.bar}</div>
     <Panel title={`Clients (${list.length})`} sub={fx.f.status ? 'Most open requirements first · press a row for its details' : 'Inactive clients are left out until Status asks for them · most open requirements first · press a row for its details'} flush>
-      <ClientTable list={list} />
+      <ClientTable list={list} filters={false} />
     </Panel>
     </>
   );
