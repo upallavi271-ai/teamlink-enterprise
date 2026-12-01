@@ -376,7 +376,7 @@ async function saveWaMap(input) {
 
 // Threads also goes to the Digital Marketing workspace (founder 2026-12-01: "all accounts must show in Digital Marketing"). Green Start has no
 // one-workspace rule for Threads; a Facebook Page it does keep to one workspace (database rule), so Facebook stays with the main one.
-const isDigitalMarketing = (ws) => /digitals*marketing/i.test(String((ws && ws.name) || ''));
+const isDigitalMarketing = (ws) => /digital ?marketing/i.test(String((ws && ws.name) || ''));
 
 // ---- the whole run ----------------------------------------------------------------
 let running = null;
