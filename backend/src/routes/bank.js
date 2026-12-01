@@ -296,7 +296,10 @@ function ruleHit(txn, rules) {
 
 // Our own money moving between our own accounts is neither income nor expense.
 function ownTransfer(txn, ctx) {
-  const hay = tightName(`${txn.description || ''} ${txn.reference || ''}`);
+  // Money IN by NEFT / RTGS prints who sent it AND us as the receiver ("NEFT CR-IFSC-SENDER-TEAMLINK...-UTR"): our name
+  // as the receiver says nothing (founder 2026-12-01), so only the sender's part is read.
+  const sent = /^(?:NEFT|RTGS)\s*CR-[A-Z]{4}0?[A-Z0-9]{5,7}-([^-]+)-/i.exec(String(txn.description || '').trim());
+  const hay = tightName(sent ? sent[1] : `${txn.description || ''} ${txn.reference || ''}`);
   const names = ctx.companyNames.map(tightName).filter((x) => x.length > 7);
   if (names.some((n) => hay.indexOf(n.slice(0, 14)) >= 0)) return 'our own name is on this line';
   const accs = ctx.accounts.map((b) => String(b.accNo || '').replace(/\D/g, '')).filter((a) => a.length >= 6);
@@ -4195,7 +4198,8 @@ autoRef.api = require('./bankAuto')(reconHelpers, recon);
 autoRef.api.install(router);
 router.autoFileDebits = autoFileDebits;
 router.readClient = readClient;
-router.clientDf = clientDf; // the import's own automatic filing, so a test can run it
+router.clientDf = clientDf;
+router.ownTransfer = ownTransfer; // the import's own automatic filing, so a test can run it
 
 router.autoApi = autoRef.api;
 router.importStatement = importStatement;
