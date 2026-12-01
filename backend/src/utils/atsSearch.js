@@ -295,19 +295,23 @@ const teamLine = (t) => {
 async function peopleGroup(user, v, ctx) {
   const { toks, text, take, full } = ctx;
   const rows = [];
-  if (!toks.length) return { rows, count: 0 }; // a filter alone lists records, not people
+  // THE PERSON NAMED IN PLAIN WORDS (founder 2026-12-01: "maneesha 2026 report" listed her records but not her): their own row comes first,
+  // and its history is their report. A filter alone still lists records, not people.
+  const named = !toks.length && ctx.namedIds && ctx.namedIds.length ? ctx.namedIds : null;
+  if (!toks.length && !named) return { rows, count: 0 };
   // a BDE finds themself, the BDE TL their BDEs (the logins that may open the BDE history, atsHistoryPeople.js mayBde)
   if (v.all || ['tl', 'recruiter'].includes(v.kind) || (v.bdeIds && v.bdeIds.size)) {
     const ids = new Set();
     const roles = ['RECRUITER', 'TL', 'STL', 'BDE'];
-    (await prisma.user.findMany({ where: { atsRole: { in: roles }, ...allWordsX(toks, [has('name')]) }, select: { id: true }, take: 60 })).forEach((u) => ids.add(u.id));
+    if (named) named.forEach((id) => ids.add(id));
+    else (await prisma.user.findMany({ where: { atsRole: { in: roles }, ...allWordsX(toks, [has('name')]) }, select: { id: true }, take: 60 })).forEach((u) => ids.add(u.id));
     const t0 = toks[0] ? toks[0].t : text;
-    if (toks.length === 1 || !ids.size) {
+    if (!named && (toks.length === 1 || !ids.size)) {
       const seat = await prisma.positionAssignment.findMany({ where: { toDate: null, position: { OR: [{ code: { contains: text } }, { name: { contains: text } }, { team: { contains: text } }] } }, select: { employee: { select: { userId: true } } }, take: 40 }).catch(() => []);
       seat.forEach((a) => { if (a.employee && a.employee.userId) ids.add(a.employee.userId); });
       (await prisma.employee.findMany({ where: { userId: { not: null }, OR: [{ team: { contains: text } }, { employeeCode: { contains: t0 } }, { department: { contains: text } }] }, select: { userId: true }, take: 60 }).catch(() => [])).forEach((e) => ids.add(e.userId));
     }
-    if (!ids.size) { // a typo in a name
+    if (!ids.size && !named) { // a typo in a name
       const fz = await fuzzyIds('User', ['name'], toks.map((x) => x.t), 40);
       fz.forEach((id) => ids.add(id));
     }
@@ -338,7 +342,7 @@ async function peopleGroup(user, v, ctx) {
   // employee records (HR) for a login that may view them, in its employee scope; a recruiter / TL already listed is not listed twice
   try {
     const { can } = require('../middleware/auth'); // eslint-disable-line global-require
-    if (!H.external(user) && (await can(user, 'hrms', 'hrms', 'Employee Management', 'view'))) {
+    if (!named && !H.external(user) && (await can(user, 'hrms', 'hrms', 'Employee Management', 'view'))) {
       const have = new Set(rows.map((r) => r.id));
       const emps = await prisma.employee.findMany({
         where: { AND: [SC.employeeWhere(user), { OR: [allWordsX(toks, [has('name')]), { employeeCode: { contains: text } }] }] },
@@ -371,7 +375,18 @@ async function clientsGroup(user, v, ctx) {
   const arms = [{ AND: perTok }, ...(phoneHit.length ? [{ id: { in: phoneHit } }] : []), ...(/^cl[-\s#:]/i.test(text) && idLike ? [{ id: idLike }, { id: { endsWith: idLike } }] : [])];
   const scope = SC.clientWhere(user);
   const extra = [...dateWhere(f), ...(f.dept ? [{ ownerDepartment: deptIs(f.dept) }] : []), ...(f.loc ? [{ location: { contains: f.loc } }] : []), ...(f.client ? [{ name: { contains: f.client } }] : []),
-    ...(() => { const nm = listOf(f.owner).map((o) => ctx.links.names.get(o)).filter(Boolean); return nm.length ? [{ OR: nm.map((n) => ({ bdeOwner: { contains: n } })) }] : []; })()];
+  ];
+  // THE PERSON'S CLIENTS (founder 2026-12-01: "maneesha 2026 report" listed all 251 clients - the names map was empty with no typed words):
+  // the clients they are BDE of, or whose requirements they lead / recruit on, or where they own a candidate.
+  if (f.owner) {
+    const ids = listOf(f.owner);
+    const nm = (await prisma.user.findMany({ where: { id: { in: ids } }, select: { name: true } }).catch(() => [])).map((u) => u.name).filter(Boolean);
+    extra.push({ OR: [
+      ...nm.flatMap((n) => [{ bdeOwner: { contains: n } }, { secondaryBde: { contains: n } }]),
+      { requirements: { some: { OR: [{ recruiterId: { in: ids } }, { tlId: { in: ids } }, { bdeId: { in: ids } }, ...ids.map((id) => ({ recruiterIds: { contains: id } }))] } } },
+      { requirements: { some: { applications: { some: { ownerRecruiterId: { in: ids } } } } } },
+    ] });
+  }
   let where = { AND: [...(browse ? [] : [{ OR: arms }]), scope, ...extra] };
   let fuzzy = false;
   const cSel = { id: true, name: true, clientCode: true, location: true, contactName: true, agreementStatus: true };
@@ -848,6 +863,7 @@ async function search(user, textIn, opts = {}) {
   const limited = v.bdeTeam || v.kind === 'bde';
   const ctx = {
     toks, text: words, take, full, clientDesk, f, links, offset: only ? offset : 0,
+    namedIds: !(opts && opts.owner) && Array.isArray(intent.named) ? intent.named : [], // the people the plain words named (searchIntent.js)
   };
   const timed = (name, fn) => { const t0 = Date.now(); return fn().then((r) => { if (process.env.SEARCH_TIMING) console.log(`[search] ${name} ${Date.now() - t0} ms`); return r; }); }; // eslint-disable-line no-console
   // phase 1: who and what the words name (small tables), and the candidates whose own name / number matches

@@ -175,6 +175,7 @@ async function read(user, q) {
     }
   }
   if (ownerIds.length) out.params.owner = ownerIds.join(',');
+  out.named = [...new Set(people.map((u) => u.id))]; // the people named themselves (their own row in the results, atsSearch.js peopleGroup)
   if (dept) { out.params.dept = dept; out.said.push(dept.split(',').join(' + ')); }
   if (period) {
     out.params.from = period.from; out.params.to = period.to; out.said.push(period.said);
