@@ -115,7 +115,7 @@ export function DayKpis({ kpis, date, headcount, active, onPick, extra = [], lat
   // LATE COMING: of the people who came late, how many told why and were approved (an approved one is not a payroll late).
   const lateStates = kpis.lateStates || null;
   const lateChips = lateStates ? [
-    { key: 'late:approved', label: 'Late: Approved', value: lateStates.approved, tone: 'green', title: 'Came late, told why, and a manager approved. Stays Present; not counted as a late arrival in payroll. Click to list them.' },
+    { key: 'late:approved', label: 'Late: Approved', value: lateStates.approved, tone: 'green', title: 'Came late, told why, and a manager approved. Stays Present; still counts as a late arrival in payroll. Click to list them.' },
     { key: 'late:pending', label: 'Waiting for approval', value: lateStates.pending, tone: 'orange', title: 'Told why; the approver has not decided yet. Still counts as late. Click to list them.' },
     ...(lateStates.rejected ? [{ key: 'late:rejected', label: 'Rejected', value: lateStates.rejected, tone: 'red', title: 'The reason was not accepted. Counts as late. Click to list them.' }] : []),
     { key: 'late:none', label: 'Not explained', value: lateStates.none, tone: 'red', title: 'Came late and nobody was told why. Counts as late. Click to list them.' },

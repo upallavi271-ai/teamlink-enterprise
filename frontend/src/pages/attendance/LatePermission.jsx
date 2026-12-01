@@ -5,8 +5,8 @@
 //   * APPROVER (TL / STL / HR / Manager ... the same people who approve a leave): the requests waiting on me with Approve /
 //     Reject and "Approve ticked"; filters Department / Person / Dates / Status all narrow each other, with counts.
 //   * HR / Admin can add one for somebody (it says "asked by HR" and is audited).
-// What approval does (said on the screen): the person stays Present, the day reads "Late (approved)" and is not counted as
-// a late arrival in payroll. Waiting / rejected / not explained still count as late.
+// What approval does (said on the screen): the person stays Present and the day reads "Late (approved)". It STILL COUNTS as a late
+// arrival for pay, like waiting / rejected / not explained (founder 2026-12-01).
 // ---------------------------------------------------------------------------
 import { useEffect, useMemo, useState } from 'react';
 import api from '../../api';
@@ -83,7 +83,7 @@ export function TellWhyDialog({ date: dateIn, kind = 'Explain', employeeId = '',
     return (
       <Modal title={title} onClose={onClose} footer={<button type="button" className="btn btn-primary" onClick={onClose}>Done</button>}>
         <div className="notice green">Sent. {sent.workflow?.currentOwnerName ? <><b>{sent.workflow.currentOwnerName}</b> ({sent.workflow.currentLabel}) has been asked to approve it. </> : 'Your approver has been asked. '}You will get a message when it is decided.</div>
-        <p className="small-muted" style={{ marginTop: 10 }}>If it is approved you stay Present and this day is not counted as a late arrival. Until then it still counts as late.</p>
+        <p className="small-muted" style={{ marginTop: 10 }}>If it is approved the day reads “Late (approved)” and you stay Present. It still counts as a late arrival for the late-coming pay rule.</p>
       </Modal>
     );
   }
@@ -115,7 +115,7 @@ export function TellWhyDialog({ date: dateIn, kind = 'Explain', employeeId = '',
         </div>
         <div className="field"><label>Note {reasonCode === 'other' ? '(needed)' : '(optional)'}</label><textarea rows={2} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="Anything your approver should know" /></div>
         <div className="field"><label>Picture or PDF (optional)</label><input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" onChange={(e) => setFile(e.target.files && e.target.files[0] ? e.target.files[0] : null)} /></div>
-        <div className="small-muted">Your approver is the same person who approves your leave. If they approve, this day is not counted as a late arrival.</div>
+        <div className="small-muted">Your approver is the same person who approves your leave. An approved late coming still counts for the late-coming pay rule.</div>
         {error && <div className="notice red" style={{ marginTop: 10 }}>{error}</div>}
       </div>
     </Modal>
@@ -244,7 +244,7 @@ export default function LateComing({ isHR = false, canDecide = false }) {
       <PanelPad>
         <h3 style={{ fontSize: 14, marginBottom: 4 }}>My late days</h3>
         <div className="small-muted" style={{ marginBottom: 10 }}>
-          Came after the office start time? Tell your approver why. If it is approved you stay Present and the day is not counted as a late arrival. You can do this for today and the last {settings.pastDays} days.
+          Came after the office start time? Tell your approver why. You stay Present, and an approved late coming still counts for the late-coming pay rule. You can do this for today and the last {settings.pastDays} days.
         </div>
         {myLate && myLate.length > 0 && (
           <div className="lp-mydays">

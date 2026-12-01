@@ -14,7 +14,7 @@
 // is may decide (chain.decide); out-of-scope requests are 403; a rejection needs a reason; nobody decides their own.
 //
 // WHAT APPROVAL DOES to the day is in utils/latePermission.js + utils/attendanceDays.js: approved = stays Present, "Late
-// (approved)", not a late arrival for the policy; pending / rejected / none keep counting as Late with a chip.
+// (approved)", still a late arrival for the policy (founder 2026-12-01), like pending / rejected / none, each with a chip.
 //
 //   GET   /api/late-permissions/settings              { pastDays, monthlyAllowance, reasons }
 //   PUT   /api/late-permissions/settings              Attendance & Time "configure"

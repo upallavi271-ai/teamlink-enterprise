@@ -7,15 +7,13 @@
 // Both climb the same approval ladder as a leave / regularization (utils/approvalWorkflow.js WORKFLOWS.latePermission).
 //
 // WHAT AN APPROVED REQUEST DOES TO A DAY (only the day engine reads this, nothing is stored on attendance rows):
-//   * the person stays PRESENT; the day is marked "Late (approved)" and the lateness is NOT a late arrival for the
-//     policy (payroll lateArrivals / free late arrivals / half-day cut per excess late, KPI "counts against me").
-//     Arrival up to the approved time + the grace gap (Late-after minus start time, 15 min) is excused; later = "Late
-//     beyond the approved time", which counts.
-//   * PENDING  = still counts as Late, chip "Waiting for approval".
+//   * the person stays PRESENT; the day is marked "Late (approved)" - and IT IS STILL A LATE ARRIVAL for the policy (payroll
+//     lateArrivals, the late-coming LOP rule, counts on every screen). Founder 2026-12-01: "when it is approved, more than 2 late
+//     comings cut one LOP". (Until then an approved one was excused under the 2026-10-05 day rule; payroll, which ran on the old
+//     rule, was already counting it.) Arrival after the approved time + the grace gap reads "Late beyond the approved time".
+//   * PENDING  = counts as Late, chip "Waiting for approval".
 //   * REJECTED = counts as Late, chip "Rejected".
 //   * no request = counts as Late, "Not explained".
-// The excuse only applies under the NEW day rule (a day on / after the policy's "new rule from" date, or on the KPI
-// screens before that date is set) so old payroll runs and imported months keep their numbers; the chip shows always.
 // This file has no database writes and no dependency on attendanceDays.js (which requires it).
 // ---------------------------------------------------------------------------
 const { toMinutes } = require('./attendanceMath');
@@ -79,17 +77,9 @@ function annotate(row, perm, lateGap = 0) {
     }
     row.lateState = 'approved';
     row.latePermissionText = 'Late (approved)';
-    if (row.rule === 'new') {
-      row.lateExcused = true;
-      row.late = false;
-      if (row.status === 'Late') { row.status = 'Present'; row.colour = 'green'; }
-      const was = row.reason || '';
-      row.reason = row.status === 'Present'
-        ? `Present — came ${clock(arrive)}, late but approved${perm.reason ? ` (${perm.reason})` : ''}`
-        : `${was} — late arrival approved`;
-    } else {
-      lp.notYetApplied = true; // old rule (payroll before the policy date): the chip shows, the count does not change
-    }
+    // STILL A LATE ARRIVAL (founder 2026-12-01: even when it is approved, more than 2 late comings cut one LOP). The approval is on
+    // record and shown; the day keeps counting for payroll and every screen, whatever day rule applies to it.
+    if (row.rule === 'new') row.reason = `${row.reason || `Late — came ${clock(arrive)}`} — late coming approved, still counted`;
     return row;
   }
   if (perm.status === 'Pending') { row.lateState = 'pending'; row.latePermissionText = 'Late - waiting for approval'; return row; }

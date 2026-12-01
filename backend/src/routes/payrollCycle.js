@@ -66,7 +66,7 @@ module.exports = function registerPayrollCycle(router, { payrollEmployeeWhere })
         absent: 'A working day absent with no leave applied counts as extra loss-of-pay days, valued from the monthly salary.',
         unapproved: 'A leave day that is applied but not approved counts as extra LOP days (2, like absent with no leave applied). One leave day a month is free, approved or not; an approved leave beyond it counts 1 LOP day.',
         carry: 'Each pay period has 1 free leave day. The unused ones of the earlier pay periods of the same year are saved (carry forward) until 31 Dec and cover approved leave before any LOP is cut.',
-        late: 'Every N late arrivals in a payroll month count as LOP days (3 late = 1 LOP, 4 = 1, 5 = 1, 6 = 2). Late arrivals with an approved late-coming request are not counted.',
+        late: 'Every N late arrivals in a payroll month count as LOP days (3 late = 1 LOP, 4 = 1, 5 = 1, 6 = 2). An approved late-coming request does not change the count.',
       },
     });
   });

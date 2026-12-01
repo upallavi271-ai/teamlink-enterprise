@@ -250,13 +250,12 @@ function notCountedNotes(row, p, ctx) {
   if (ctx.unRule && ctx.unRule.active && p && p.free > 0 && LR.isLeavePending(row)) {
     notes.push({ kind: 'free-day', text: `This is the free leave day of the pay period (${ctx.paidLeave} a month): it is not cut, even though the leave is not approved.` });
   }
-  if (row.lateExcused || row.lateState === 'approved') notes.push({ kind: 'late', text: 'Came late, but the late-coming request was approved, so it is not counted as a late arrival.' });
-  else if (row.late && p && p.lateNo && !p.lateCost) {
+  if (row.late && p && p.lateNo && !p.lateCost) {
     notes.push({
       kind: 'late',
-      text: ctx.lateRule && ctx.lateRule.active
+      text: (ctx.lateRule && ctx.lateRule.active
         ? `Late arrival no. ${p.lateNo}: every ${ctx.lateRule.every} late arrivals count as ${ctx.lateRule.days} LOP day(s), and this one does not complete a group yet (${p.lateNo % ctx.lateRule.every} of ${ctx.lateRule.every}), so no cut.`
-        : `Late arrival no. ${p.lateNo}: within the ${ctx.freeLate} free late arrival(s) of the pay period, so no cut.`,
+        : `Late arrival no. ${p.lateNo}: within the ${ctx.freeLate} free late arrival(s) of the pay period, so no cut.`) + (row.lateState === 'approved' ? ' Its late-coming request was approved; it still counts as a late arrival.' : ''),
     });
   }
   if (row.regularization === 'Approved') notes.push({ kind: 'regularized', text: 'An attendance correction (regularization) was approved for this day, so it counts as worked.' });

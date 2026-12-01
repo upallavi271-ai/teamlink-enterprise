@@ -2,8 +2,7 @@
 // WHO CAME LATE, AND HOW MANY TIMES - top of Attendance & Time -> Late coming (founder 2026-12-01: "more than 2 late comings - we
 // cannot tell who; filters for late comings and by how many: 2, 3, 4, 5"). One row per person for a pay month (or dates), with
 // buttons "2 or more / 3 or more / 4 or more / 5 or more" (each says how many people), an "exactly" tick, department and name.
-// The count is the one payroll uses (GET /attendance/late-counts, utils/lateCounts.js); the note under the buttons says whether an
-// approved late coming is counted.
+// The count is the one payroll uses (GET /attendance/late-counts, utils/lateCounts.js): approved late comings count too.
 // Shown only to the people who approve or export attendance; the server keeps each of them to their own people.
 // ---------------------------------------------------------------------------
 import { useEffect, useMemo, useState } from 'react';
@@ -103,7 +102,7 @@ export default function LateCounts() {
           </Combo>
           <input type="search" placeholder="Name or employee ID…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Name or employee ID" />
         </div>
-        <div className="small-muted lc-note">Counted the way payroll counts. {data && (data.approvedStillCounted ? 'An approved late coming is still counted today, because the Attendance policy date "New attendance rules from" is not set for these days.' : 'Approved late comings are not counted.')} {ruleText}</div>
+        <div className="small-muted lc-note">Counted the way payroll counts: approved late comings are counted too. {ruleText}</div>
       </div>
       {error && <div className="notice red" style={{ margin: '0 18px 10px' }}>{error}</div>}
       <ScrollTable>
@@ -115,12 +114,12 @@ export default function LateCounts() {
                 <td><b>{r.name}</b><div className="small-muted">{r.employeeCode}{r.left ? ' · left' : ''}</div></td>
                 <td className="cell-muted">{r.department || '—'}{r.team ? <div className="small-muted">{r.team}</div> : null}</td>
                 <td className="cell-muted">{r.teamLead || '—'}</td>
-                <td className="lc-count"><span className={`lc-big${r.late >= DEFAULT_MIN ? ' over' : ''}`}>{r.late}</span>{r.approved ? <div className="small-muted">+{r.approved} approved, not counted</div> : null}{r.approvedCounted ? <div className="small-muted">includes {r.approvedCounted} approved</div> : null}{r.waiting ? <div className="small-muted">{r.waiting} waiting approval</div> : null}</td>
+                <td className="lc-count"><span className={`lc-big${r.late >= DEFAULT_MIN ? ' over' : ''}`}>{r.late}</span>{r.approved ? <div className="small-muted">includes {r.approved} approved</div> : null}{r.waiting ? <div className="small-muted">{r.waiting} waiting approval</div> : null}</td>
                 <td>
                   <div className="lc-days">
                     {r.days.map((d) => (
-                      <span key={d.date} className={`lc-day${d.counted ? '' : ' ok'}`} title={d.counted ? (d.state === 'pending' ? 'Waiting for approval (counted)' : d.state === 'rejected' ? 'Rejected (counted)' : d.state === 'approved' ? 'Approved, still counted' : 'Counted') : 'Approved: not counted'}>
-                        {shortDay(d.date)}{d.checkIn ? <> · {t12(d.checkIn)}</> : null}{d.counted ? '' : ' ✓'}
+                      <span key={d.date} className={`lc-day${d.state === 'approved' ? ' ok' : ''}`} title={d.state === 'approved' ? 'Approved (still counted)' : d.state === 'pending' ? 'Waiting for approval' : d.state === 'rejected' ? 'Rejected' : 'Not explained'}>
+                        {shortDay(d.date)}{d.checkIn ? <> · {t12(d.checkIn)}</> : null}{d.state === 'approved' ? ' ✓' : ''}
                       </span>
                     ))}
                   </div>

@@ -23,19 +23,22 @@ const day = (date, extra) => ({ date, status: 'Present', checkIn: '09:40', ...ex
 const c = LC.countOf([
   day('2026-11-20', { late: true, lateState: 'none' }),
   day('2026-11-17', { late: true, lateState: 'pending' }),
-  day('2026-11-18', { late: false, lateExcused: true, lateState: 'approved' }),
+  day('2026-11-18', { late: true, lateState: 'approved' }),
   day('2026-11-19', { late: false }),
   day('2026-11-21', { late: true, lateState: 'rejected' }),
   day('2026-11-23', { late: true, status: 'Upcoming' }),
   day('2026-11-16', { late: true, status: 'Not Joined' }),
 ]);
-ok(c.late === 3, 'counts the late days; waiting and rejected count', c);
-ok(c.approved === 1 && c.approvedCounted === 0, 'an approved late coming that is excused is shown apart, not counted', c);
-const old = LC.countOf([day('2026-11-18', { late: true, lateState: 'approved' })]);
-ok(old.late === 1 && old.approvedCounted === 1 && old.approved === 0 && old.days[0].counted === true, 'an approved one that payroll still counts is counted, and said to be approved', old);
-ok(c.waiting === 1, 'the waiting one is said', c);
-ok(c.days.length === 4 && c.days[0].date === '2026-11-17' && c.days.find((d) => d.date === '2026-11-18').counted === false, 'days in date order, approved one marked not counted', c.days);
+ok(c.late === 4, 'every late day counts: approved, waiting, rejected and unexplained', c);
+ok(c.approved === 1 && c.waiting === 1, 'how many of them are approved / waiting is said', c);
+ok(c.days.length === 4 && c.days[0].date === '2026-11-17' && c.days[1].state === 'approved', 'days in date order with their state', c.days);
 ok(LC.countOf([]).late === 0 && LC.countOf(null).days.length === 0, 'nothing in, nothing counted');
+// the day engine's rule: an APPROVED late coming stays a late arrival, on the old AND the new day rule (founder 2026-12-01)
+const LP = require(path.join(BACK, 'src', 'utils', 'latePermission'));
+['old', 'new'].forEach((which) => {
+  const row = LP.annotate({ date: '2026-11-18', status: 'Late', late: true, checkIn: '09:40', rule: which, reason: 'Late' }, { id: 'x', status: 'Approved', kind: 'Explain', expectedTime: '09:40' }, 15);
+  ok(row.late === true && !row.lateExcused && row.status === 'Late' && row.lateState === 'approved' && row.latePermissionText === 'Late (approved)', `${which} day rule: approved stays late, and reads Late (approved)`, row);
+});
 const rule = { active: true, every: 3, days: 1 };
 ok([0, 2, 3, 4, 5, 6, 9].map((n) => LC.lopFor(n, rule, 2)).join(',') === '0,0,1,1,1,2,3', 'group rule: every 3 late = 1 day');
 ok([0, 2, 3, 4, 5].map((n) => LC.lopFor(n, { active: false }, 2)).join(',') === '0,0,0.5,1,1.5', 'old rule: 2 free, then half a day each');
@@ -108,7 +111,7 @@ async function api() {
     ok(order.join(',') === '5,3,2', 'most late first', order);
     ok(all.body.month === null && of(all, five).lop === null, 'for picked dates no loss of pay is claimed');
 
-    // an approved late coming: counted while the "New attendance rules from" date is not set (that is what payroll does), not after
+    // an approved late coming is counted - with the "New attendance rules from" date not set, and after it too
     const STORE = 'attendance-policy-extra';
     const before = await prisma.integration.findUnique({ where: { id: STORE } });
     const setFrom = async (date) => {
@@ -120,10 +123,10 @@ async function api() {
       await prisma.latePermission.create({ data: { employeeId: five.e.id, date: DAYS[0], expectedTime: '09:45', reason: 'test', kind: 'Explain', status: 'Approved' } });
       await setFrom('');
       const kept = await get(SA, q);
-      ok(kept.body.approvedStillCounted === true && of(kept, five).late === 5 && of(kept, five).approvedCounted === 1, 'with no policy date an approved late coming is still counted, and said so', of(kept, five));
+      ok(of(kept, five).late === 5 && of(kept, five).approved === 1, 'with no policy date an approved late coming is counted, and said to be approved', of(kept, five));
       await setFrom('2026-09-01');
       const after = await get(SA, q);
-      ok(after.body.approvedStillCounted === false && of(after, five).late === 4 && of(after, five).approved === 1 && of(after, five).approvedCounted === 0, 'with the policy date it leaves the count and shows as approved', of(after, five));
+      ok(of(after, five).late === 5 && of(after, five).approved === 1, 'with the policy date (new day rule) it is still counted', of(after, five));
     } finally {
       if (before) await prisma.integration.update({ where: { id: STORE }, data: { values: before.values } });
       else await prisma.integration.delete({ where: { id: STORE } }).catch(() => {});

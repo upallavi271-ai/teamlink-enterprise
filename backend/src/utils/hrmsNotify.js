@@ -294,7 +294,7 @@ async function latePermissionDecided({ perm, employee, by }) {
   const approved = perm.status === 'Approved';
   const title = `Late coming ${approved ? 'approved' : 'rejected'} — ${dmy(perm.date)}`;
   const message = approved
-    ? `Your late coming on ${dmy(perm.date)} (${perm.kind === 'Explain' ? 'came' : 'arrive by'} ${perm.expectedTime}) was approved by ${by ? by.name || by.email : 'your approver'}. It is not counted as a late arrival.
+    ? `Your late coming on ${dmy(perm.date)} (${perm.kind === 'Explain' ? 'came' : 'arrive by'} ${perm.expectedTime}) was approved by ${by ? by.name || by.email : 'your approver'}. It is on record with your reason; it still counts as a late arrival for the late-coming pay rule.
 Open: /attendance?tab=late`
     : `Your late coming on ${dmy(perm.date)} was rejected by ${by ? by.name || by.email : 'your approver'}. Reason: ${perm.decisionNote || '—'}. It still counts as late.
 Open: /attendance?tab=late`;

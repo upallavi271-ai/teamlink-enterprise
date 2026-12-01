@@ -384,7 +384,7 @@ async function buildDashboard(req, period) {
       offTheRolls: offTheRollsOf(employees, dayRows, asOf),
       late: dayTally.notes.late, // inside Present
       // Late arrivals by the state of their late-coming request: Late 5 = Approved 3 + Pending 1 + Not explained 1 (+ Rejected).
-      // An approved one stays Present and is NOT a policy late (not counted for payroll); the others still are.
+      // An approved one stays Present and still counts as a late arrival, like the others (founder 2026-12-01).
       lateStates: dayTally.lateStates,
       lateExcused: dayTally.lateExcused,
       lateChips: LP.chipsText(dayTally.lateStates),
@@ -860,7 +860,7 @@ async function buildList(req, tile, part) {
       : tile === 'halfDay' ? 'Half day = worked one half, or has a half-day leave (approved, pending or rejected) and did not work the other half. A half-day leave with no punch at all shows "No punches": half on leave, half absent until HR fixes it.'
       : tile === 'attOnLeave' ? 'Approved leave on a working day, leave waiting for approval, and people who asked for an attendance correction (informed). People on approved leave on a week-off or holiday are shown under Week-off / Holiday, and people on half-day leave under Half day, not here. "Punch on a leave day" and a missing check-in / check-out stay visible for HR.'
       : tile === 'present' ? (wantNote ? `These people are Present. ${D.NOTE_LABEL[wantNote]} is only a note on them - they are counted once, under Present.` : 'Everyone who came to work, including those who were late, left early or missed a check-in / check-out.')
-        : tile === 'late' ? 'People who came after the grace time. They are counted under Present. "Late coming" says whether they told why and whether it was approved: an approved one is not counted as a late arrival in payroll.'
+        : tile === 'late' ? 'People who came after the grace time. They are counted under Present. "Late coming" says whether they told why and whether it was approved: an approved one still counts as a late arrival in payroll.'
           : tile === 'missingPunch' ? 'Present, but a check-in or a check-out is missing. HR can fix these in Attendance.' : '';
     const noteTitle = wantNote ? ` - ${D.NOTE_LABEL[wantNote]}` : '';
     return out({ title: `${title}${noteTitle} on ${asOf}`, asOf, note, columns: tile === 'halfDay' ? ATT_COLS_HALF : ATT_COLS, rows });

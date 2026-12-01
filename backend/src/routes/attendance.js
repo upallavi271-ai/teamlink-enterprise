@@ -1070,7 +1070,7 @@ router.get('/dashboard', requirePerm(null, 'hrms', 'Attendance & Time', 'export'
     records: monthRecords.filter((x) => x.employeeId === e.id),
     punches: monthPunches.filter((p) => p.employeeId === e.id),
     cfg: rep.cfg,
-    // an approved late coming is not a late arrival (the same rule payroll reads)
+    // the same late days payroll reads (an approved late coming counts)
     excusedDates: new Set((rep.rowsOf.get(e.id) || []).filter((d) => d && d.lateExcused).map((d) => d.date)),
   }).halfDayCut, 0);
 
@@ -1192,7 +1192,7 @@ router.get('/kpi-report', requirePerm(null, 'hrms', 'Attendance & Time', 'export
         hours: d.hours ?? null, ...WORKED.fieldsOf(d), kpi: d.kpi || bk, kpiLabel: dayKpi.KPI_LABEL[d.kpi] || BUCKET_LABEL[bk] || '', status: d.status, reason: d.reason || '',
         session: d.kpi === 'halfDay' ? (d.session || null) : null,
         leaveKind: dayKpi.leaveKindOf(d), late: !!(d.late || d.lateExcused), lateDay: dayKpi.isLateDay(d), colour: d.colour || '',
-        // LATE COMING: where the person's request for this late day stands (approved ones are excused, not a policy late).
+        // LATE COMING: where the person's request for this late day stands (approved ones still count).
         lateState: (d.late || d.lateExcused) ? (d.lateState || 'none') : '', lateExcused: !!d.lateExcused, latePermissionText: d.latePermissionText || '',
         awlText: d.awlText || '', awlLop: d.awlLop || 0, // absent with no leave applied (payroll rule, 2026-10-12)
         workedOnOff: d.workedOnOff || null,

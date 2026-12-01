@@ -201,7 +201,7 @@ function CheckInPanel() {
 // LATE COMING on a day: where the person's request stands, and ONE clear button when they have not explained yet.
 function LateChip({ r, windowDays, onTell }) {
   if (!(r.late || r.lateExcused)) return null;
-  if (r.lateState === 'approved') return <div><span className="hl-chip tone-green" title="A manager approved. You stay Present and this is not counted as a late arrival.">{r.latePermissionText || 'Late (approved)'}</span></div>;
+  if (r.lateState === 'approved') return <div><span className="hl-chip tone-green" title="A manager approved. You stay Present; it still counts as a late arrival.">{r.latePermissionText || 'Late (approved)'}</span></div>;
   if (r.lateState === 'pending') return <div><span className="hl-chip tone-orange" title="Waiting for your approver. It still counts as late until it is approved.">{r.latePermissionText || 'Late - waiting for approval'}</span></div>;
   if (r.lateState === 'rejected') return <div><span className="hl-chip tone-red" title="The reason was not accepted. It counts as late.">{r.latePermissionText || 'Late - rejected'}</span></div>;
   const ago = Math.round((Date.parse(localToday() + 'T00:00:00Z') - Date.parse(r.date + 'T00:00:00Z')) / 86400000);
@@ -303,7 +303,7 @@ export default function MyAttendance() {
           {s && s.kpi && s.kpi.late > 0 && (
             <div className="att-late-line" data-testid="my-late-chips">
               <b>Late {s.kpi.late}</b> · Approved {s.lateApproved || 0} · Waiting {s.latePending || 0}{s.lateRejected ? ` · Rejected ${s.lateRejected}` : ''} · Not explained {s.lateNotExplained || 0}
-              <span className="small-muted"> — an approved late day stays Present and is not counted as a late arrival.</span>
+              <span className="small-muted"> — an approved late day stays Present and still counts as a late arrival.</span>
             </div>
           )}
           {data && data.rows && data.rows.length > 0 && <ListFilterBar lf={lf} storageKey="my-attendance-days" noun="days" />}

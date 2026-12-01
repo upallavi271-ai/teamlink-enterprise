@@ -871,8 +871,8 @@ async function loadDays(prisma, { employees, from: wantFrom, to: wantTo, cfg: ra
         const kind = ANL.classify(row, { withData, rejected: rejectedAny.some((l) => l.employeeId === employee.id && l.fromDate <= d && l.toDate >= d) });
         if (kind) { row.awlKind = kind; row.awlText = ANL.tagText(awlRule, kind); row.awlLop = kind === 'full' ? awlRule.days : awlRule.halfDayDays; }
       }
-      // LATE COMING: a late day carries the state of its request (Approved / Pending / Rejected / Not explained); an approved
-      // one is excused under the new rule (utils/latePermission.js).
+      // LATE COMING: a late day carries the state of its request (Approved / Pending / Rejected / Not explained); every one of
+      // them stays a late arrival (utils/latePermission.js).
       LP.annotate(row, lateReq.get(k) || null, lateGap);
       row.how = howMarkedOf(ps, recordOf.get(k) || null, !!(ps[0] && ps[0].imputed));
       row.howOut = howOutOf(ps);
@@ -952,7 +952,7 @@ function summarise(dayRows) {
     earlyLogout: 0, earlyLogouts: 0, halfDayHalfLeave: 0, halfDayUnderReview: 0, leaveUnderReview: 0, halfLeaveAbsent: 0, sandwichDays: 0,
     presentDays: 0, leaveDays: 0, absentDays: 0, pendingDays: 0, paidDays: 0, unpaidLeaveDays: 0,
     informed: 0, noData: 0,
-    // late-coming requests: how many late days are approved (excused: not in lateArrivals), waiting, rejected, not explained
+    // late-coming requests: how many late days are approved (still in lateArrivals), waiting, rejected, not explained
     lateApproved: 0, latePending: 0, lateRejected: 0, lateNotExplained: 0,
     // The KPI cards (kpiOf) — the same counts the Attendance report shows.
     kpi: Object.fromEntries(KPI_KEYS.map((k) => [k, 0])), halfFirst: 0, halfSecond: 0,
@@ -966,7 +966,7 @@ function summarise(dayRows) {
     if (d.noRecord) c.noRecord += 1;
     if (d.status === 'Holiday') c.holidays += 1;
     if (d.status === 'Weekly Off') c.weeklyOffs += 1;
-    if (d.late) c.lateArrivals += 1; // an approved late coming is not a late arrival (lateExcused, late=false)
+    if (d.late) c.lateArrivals += 1; // an approved late coming is a late arrival too
     if (d.lateExcused || d.late) {
       if (d.lateState === 'approved') c.lateApproved += 1; else if (d.lateState === 'pending') c.latePending += 1;
       else if (d.lateState === 'rejected') c.lateRejected += 1; else c.lateNotExplained += 1;
@@ -1226,7 +1226,7 @@ function tally(dayRows) {
   // can be larger than Checked in. These two counts say how much: Present = checked in + marked by HR + work from home. Information only.
   c.presentMarked = 0; c.presentWfh = 0; c.presentNoIn = 0;
   // Late arrivals by the state of their late-coming request (utils/latePermission.js). late = everyone who came after the
-  // Late-after time; approved ones are excused (not a policy late) but still listed here so the numbers add up.
+  // Late-after time; approved ones count like the others.
   c.lateStates = { late: 0, approved: 0, pending: 0, rejected: 0, none: 0 };
   c.lateExcused = 0;
   // The notes inside the Present tile (people who are Present AND late / left early / missed a punch).

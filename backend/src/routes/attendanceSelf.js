@@ -31,7 +31,6 @@ const face = require('../utils/faceEngine');
 const D = require('../utils/attendanceDays');
 const PC = require('../utils/payrollCycle');
 const LC = require('../utils/lateCounts'); // who came late and how many times (Late coming tab)
-const attendancePolicy = require('../utils/attendancePolicy');
 const PSRC = require('../utils/punchSources'); // punch source labels (Web / Biometric / Pulse / HR)
 const { employeeMatchesFilters, monthStats } = require('../utils/attendanceMath');
 const { hrStatusOf } = require('../utils/hrStatus');
@@ -575,9 +574,6 @@ module.exports = function registerSelfAttendance(router, { getConfig, methodsOf,
       const employees = roll.employees.filter((e) => D.onRolls(e, from, to, roll.lastDayOf));
       const { days } = await D.loadDays(prisma, { employees, from, to, cfg, lastDayOf: roll.lastDayOf });
       const rule = month ? PC.lateRuleFor(month, settings.late) : null;
-      // while the "New attendance rules from" date is not set (or starts inside the period) an approved late coming is still a late arrival
-      const rulesFrom = (await attendancePolicy.withExtras(cfg)).attendanceRulesFrom || '';
-      const approvedStillCounted = !rulesFrom || from < rulesFrom;
       let rows = employees.map((e) => {
         const c = LC.countOf(days(e));
         return {
@@ -585,7 +581,7 @@ module.exports = function registerSelfAttendance(router, { getConfig, methodsOf,
           teamLead: e.tl || (e.reportingManager ? e.reportingManager.name : '') || '', left: EXITED.includes(e.employmentStatus),
           ...c, lop: month ? LC.lopFor(c.late, rule, cfg.freeLateArrivalsPerMonth) : null,
         };
-      }).filter((r) => r.late > 0 || r.approved > 0)
+      }).filter((r) => r.late > 0)
         .sort((a, b) => b.late - a.late || a.name.localeCompare(b.name));
 
       if (wantsFile) {
@@ -594,12 +590,12 @@ module.exports = function registerSelfAttendance(router, { getConfig, methodsOf,
           && (!req.query.department || r.department === req.query.department)
           && (!q || `${r.employeeCode} ${r.name}`.toLowerCase().includes(q)));
         await logAudit({ userId: req.user.id, action: `Late coming counts exported (${req.query.format.toUpperCase()})`, entity: 'Attendance', toValue: `${label} · ${picked.length} employee(s)` });
-        const headers = ['Period', 'Code', 'Name', 'Department', 'Team', 'Team Lead', 'Late comings', 'Approved (not counted)', 'Approved but still counted', 'Waiting for approval', ...(month ? ['Loss of pay days for late coming'] : []), 'Late days (date and check-in)'];
-        const lines = picked.map((r) => [label, r.employeeCode, r.name, r.department, r.team, r.teamLead, r.late, r.approved, r.approvedCounted, r.waiting, ...(month ? [r.lop] : []),
-          r.days.filter((d) => d.counted).map((d) => `${d.date}${d.checkIn ? ` ${String(d.checkIn).slice(0, 5)}` : ''}`).join(', ')]);
+        const headers = ['Period', 'Code', 'Name', 'Department', 'Team', 'Team Lead', 'Late comings', 'Of which approved', 'Of which waiting for approval', ...(month ? ['Loss of pay days for late coming'] : []), 'Late days (date and check-in)'];
+        const lines = picked.map((r) => [label, r.employeeCode, r.name, r.department, r.team, r.teamLead, r.late, r.approved, r.waiting, ...(month ? [r.lop] : []),
+          r.days.map((d) => `${d.date}${d.checkIn ? ` ${String(d.checkIn).slice(0, 5)}` : ''}`).join(', ')]);
         return sendTable(res, req.query.format, `late-coming-${month || `${from}_${to}`}`, headers, lines, 'Late coming');
       }
-      return res.json({ month, from, to, label, months, rule: rule && rule.active ? { every: rule.every, days: rule.days } : null, freeLateArrivals: Number(cfg.freeLateArrivalsPerMonth || 0), approvedStillCounted, mayExport, rows });
+      return res.json({ month, from, to, label, months, rule: rule && rule.active ? { every: rule.every, days: rule.days } : null, freeLateArrivals: Number(cfg.freeLateArrivalsPerMonth || 0), mayExport, rows });
     } catch (err) { return next(err); }
   });
 

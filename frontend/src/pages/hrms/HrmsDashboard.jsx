@@ -201,9 +201,9 @@ function HrDashboard() {
           help: 'Everyone who came to work. This includes people who were late, left early, or have a check-in or check-out missing - they are counted once, here. The small notes below only tell you how many of them.',
           parts: [
             { label: `Late (after ${ao.lateAfter || '9:15 AM'})`, n: notes.late || 0, part: 'late' },
-            // LATE COMING: did they tell why, and was it approved? (an approved one is not a payroll late)
+            // LATE COMING: did they tell why, and was it approved? (an approved one still counts)
             ...(ao.lateStates && ao.lateStates.late ? [
-              { label: 'Late: Approved', n: ao.lateStates.approved, tile: 'late', part: 'approved', tone: 'green', title: 'Came late, told why, and a manager approved. Stays Present and is not counted as a late arrival in payroll.' },
+              { label: 'Late: Approved', n: ao.lateStates.approved, tile: 'late', part: 'approved', tone: 'green', title: 'Came late, told why, and a manager approved. Stays Present and still counts as a late arrival in payroll.' },
               { label: 'Waiting for approval', n: ao.lateStates.pending, tile: 'late', part: 'pending', tone: 'orange' },
               ...(ao.lateStates.rejected ? [{ label: 'Rejected', n: ao.lateStates.rejected, tile: 'late', part: 'rejected', tone: 'red' }] : []),
               { label: 'Not explained', n: ao.lateStates.none, tile: 'late', part: 'none', tone: 'red', title: 'Came late and nobody was told why. Counts as a late arrival.' },

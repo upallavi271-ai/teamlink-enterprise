@@ -94,7 +94,7 @@ const TILE_COLS = [
   { key: 'onLeave', label: 'On leave', title: 'Leave (approved or waiting) or told the manager' },
   { key: 'offDay', label: 'Week off / Holiday', title: 'Sunday and company holidays' },
   { key: 'noRecord', label: 'No device data', title: 'Days the device has not sent yet (not counted as Absent)' },
-  { key: 'late', label: 'of Present: Late', title: 'Inside Present: came after the Late-after time (approved ones stay Present and are not payroll lates)' },
+  { key: 'late', label: 'of Present: Late', title: 'Inside Present: came after the Late-after time (approved ones are counted too)' },
   { key: 'earlyLogout', label: 'of Present: Early logout', title: 'Inside Present: left before the end of the working day' },
   { key: 'missingCheckIn', label: 'of Present: Missing check-in', title: 'Inside Present: only a check-out was recorded' },
   { key: 'missingCheckOut', label: 'of Present: Missing check-out', title: 'Inside Present: came in, never pressed check-out' },

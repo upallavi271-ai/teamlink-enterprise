@@ -196,7 +196,7 @@ export default function PayrollCycleCard({ isAdmin }) {
           <span>payroll. Earlier months keep their numbers.</span>
         </div>
         <div className="pc-help">
-          Example with 3: 2 late = 0 LOP, 3 late = 1 LOP, 4 = 1, 5 = 1, 6 = 2, 9 = 3. A late arrival whose late-coming request was approved is not counted.
+          Example with 3: 2 late = 0 LOP, 3 late = 1 LOP, 4 = 1, 5 = 1, 6 = 2, 9 = 3. A late arrival whose late-coming request was approved is counted too.
           This replaces the old way (the free late arrivals of the Attendance policy, then half a day for each one more) for the months it applies to.
         </div>
         {!lateOn && <div className="pc-note">Not on yet: payroll still counts the free late arrivals of the Attendance policy, then half a day for each one more.</div>}

@@ -122,7 +122,7 @@ function monthLabel(month) {
 // Attendance rows; lateness is derived from punches (distinct dates with a late
 // check-in) unioned with any day explicitly marked Late, so hand-marked history
 // still counts. Days beyond the free monthly allowance become half-day cuts.
-// excusedDates (optional Set of YYYY-MM-DD): late days whose late coming was APPROVED (utils/latePermission.js) - not late arrivals.
+// excusedDates (optional Set of YYYY-MM-DD): late days not to count. An approved late coming is NOT one (founder 2026-12-01).
 function monthStats({ month, records, punches, cfg, excusedDates }) {
   const present = records.filter((r) => r.status === 'Present' || r.status === 'WFH').length;
   const halfDay = records.filter((r) => r.status === 'Half Day').length;
