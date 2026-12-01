@@ -18,7 +18,7 @@ import api from '../../api';
 import { KpiRow, KpiTile, Panel, BarList, AttentionList } from '../../components/atskit/AtsKit.jsx';
 import StatusChip from '../../components/ui/StatusChip.jsx';
 import Modal from '../../components/Modal.jsx';
-import { HLink } from '../../components/search/historyOpen.jsx'; // a client / job / person opens in the history drawer over the page (no switch to ATS)
+import { HLink, useHistoryOpener } from '../../components/search/historyOpen.jsx'; // a client / job / person opens in the history drawer over the page (no switch to ATS)
 import { agreementIsSigned, deptLabel } from '../../atsVocab';
 import { AGREEMENT_STEPS, agreementStepOf, agreementStepLabel } from '../../components/clients/AgreementStep.jsx';
 import '../../components/clientsreq-v4/crq4.css'; // the Clients page's four-panel row (crq4-row4)
@@ -231,21 +231,27 @@ function Search({ q, setQ, placeholder, bare = false }) {
 const hit = (c, q) => !q || `${c.name} ${c.bdeLabel || c.bdeName || ''} ${c.ownerDepartment || ''} ${c.displayCode || ''}`.toLowerCase().includes(q.trim().toLowerCase());
 
 function ClientTable({ list, extra }) {
+  // THE ROW POPS UP ITS DETAILS (founder 2026-12-01: "ikkada click chesthey, details pop up avvali"): a click anywhere on the row opens the
+  // client's history in the drawer over the page; its Open requirements / Joined numbers open that client's own jobs / joiners in a window.
+  const openHx = useHistoryOpener();
+  const [mini, setMini] = useState(null); // { title, kind, ids, open }
   if (!list.length) return <div className="empty"><h3>Nothing here</h3>No client matches.</div>;
+  const rowClick = (e, c) => { if (e.target.closest('a,button,select,input')) return; openHx(clientHx(c.id)); };
+  const num = (e, c, kind) => { e.stopPropagation(); setMini(kind === 'requirements' ? { title: `${c.name}: open requirements (${c.openRequirements})`, kind, ids: [c.id], open: true } : { title: `${c.name}: people joined (${c.joinedCount})`, kind, ids: [c.id] }); };
   return (
     <div className="tbl-wrap">
       <table className="table">
         <thead><tr><th>Client</th><th>Health</th><th>Department</th><th>Client manager (BDE)</th><th>Work status</th><th style={{ textAlign: 'right' }}>Open requirements</th><th style={{ textAlign: 'right' }}>Joined</th><th>Agreement</th><th>Last activity</th>{extra ? <th>{extra[0]}</th> : null}</tr></thead>
         <tbody>
           {list.map((c) => (
-            <tr key={c.id}>
+            <tr key={c.id} style={{ cursor: 'pointer' }} title="Open this client's details" onClick={(e) => rowClick(e, c)}>
               <td><ClientLink c={c} />{c.displayCode ? <div className="small-muted" style={{ fontSize: 11.5 }}>{c.displayCode}</div> : null}</td>
               <td title={healthOf(c).why}><StatusChip status={healthOf(c).level} tone={HEALTH_TONE[healthOf(c).level]} /></td>
               <td className="cell-muted">{deptLabel(c.ownerDepartment) || c.ownerDepartment || '—'}</td>
               <td className="cell-muted">{c.bdeLabel || c.bdeName || '—'}</td>
               <td>{c.deskStatus ? <StatusChip status={c.deskStatus} /> : <span className="cell-muted">Not set</span>}</td>
-              <td style={{ textAlign: 'right' }}>{Number(c.openRequirements) || '—'}</td>
-              <td style={{ textAlign: 'right' }}>{Number(c.joinedCount) || '—'}</td>
+              <td style={{ textAlign: 'right' }}>{Number(c.openRequirements) ? <button type="button" className="link-btn" title="Open this client's open requirements" onClick={(e) => num(e, c, 'requirements')}>{c.openRequirements}</button> : '—'}</td>
+              <td style={{ textAlign: 'right' }}>{Number(c.joinedCount) ? <button type="button" className="link-btn" title="Open the people who joined here" onClick={(e) => num(e, c, 'joinings')}>{c.joinedCount}</button> : '—'}</td>
               <td className="cell-muted">{agreementIsSigned(c.agreementStatus) ? 'Signed' : 'Unsigned'} · {agreementStepLabel(c.agreementStatus)}</td>
               <td className="cell-muted">{c.lastActivityAt ? `${day(c.lastActivityAt)}${c.lastActivityWhat ? ` · ${c.lastActivityWhat}` : ''}` : '—'}</td>
               {extra ? <td className="cell-muted">{extra[1](c)}</td> : null}
@@ -253,6 +259,11 @@ function ClientTable({ list, extra }) {
           ))}
         </tbody>
       </table>
+      {mini && (
+        <Modal title={mini.title} size="ccrm-pop" onClose={() => setMini(null)} bodyStyle={{ padding: 0 }}>
+          <DrillRows kind={mini.kind} ids={mini.ids} open={mini.open} />
+        </Modal>
+      )}
     </div>
   );
 }
