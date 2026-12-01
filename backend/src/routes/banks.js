@@ -85,7 +85,33 @@ router.get('/:bankId/transactions', async (req, res) => {
   if (to) and.push({ date: { lte: to } });
   if (reconciled === 'true') and.push(RECONCILED);
   if (reconciled === 'false') and.push(UNRECONCILED);
+  // SEARCH A CLIENT OR ANYONE (founder 2026-12-01): the narration, reference, names written on the line, and the lines
+  // that paid an invoice of a client whose name matches - with how much came in and went out over all of them.
+  const q2 = one(q.q) ? String(one(q.q)).trim().slice(0, 80) : '';
+  if (q2) {
+    const has = { contains: q2 };
+    const invs = await prisma.invoice.findMany({
+      where: { OR: [{ client: { name: has } }, { candidate: { name: has } }, { invoiceNumber: has }] },
+      select: { id: true, bankTxnId: true, payments: { select: { bankTxnId: true } } },
+    });
+    const paidBy = [...new Set(invs.flatMap((i) => [i.bankTxnId, ...i.payments.map((p) => p.bankTxnId)]).filter(Boolean))].slice(0, 900);
+    const named = invs.map((i) => i.id).slice(0, 900);
+    and.push({
+      OR: [{ description: has }, { reference: has }, { clientName: has }, { counterparty: has }, { vendor: has }, { category: has },
+        ...(paidBy.length ? [{ id: { in: paidBy } }] : []), ...(named.length ? [{ matchedInvoiceId: { in: named } }] : [])],
+    });
+  }
   const where = { AND: and };
+  let found = null;
+  if (q2) {
+    const sums = await prisma.bankTransaction.groupBy({ by: ['type'], where, _sum: { amount: true }, _count: { _all: true } });
+    const of = (type) => sums.find((x) => x.type === type);
+    found = {
+      q: q2,
+      credit: ROUND(of('Credit')?._sum.amount || 0), creditCount: of('Credit')?._count._all || 0,
+      debit: ROUND(of('Debit')?._sum.amount || 0), debitCount: of('Debit')?._count._all || 0,
+    };
+  }
 
   const page = Number(pageRaw);
   const limit = Number(limitRaw);
@@ -101,6 +127,7 @@ router.get('/:bankId/transactions', async (req, res) => {
   const isReconciled = (t) => t.reconStatus === 'Reconciled' || !!t.category || !!t.categoryKind;
   res.json({
     bank: { id: bank.id, name: bankName(bank) },
+    found,
     data: rows.map((t) => ({
       id: t.id,
       bankId: t.bankAccountId || bank.id,

@@ -48,6 +48,7 @@ function readParams(sp) {
   const status = STATUS_TO_API[sp.get('status')] ? sp.get('status') : 'all';
   const page = Math.max(1, Number.parseInt(sp.get('page') || '1', 10) || 1);
   return {
+    q: (sp.get('q') || '').slice(0, 80),
     bankId: sp.get('bankId') || '',
     from: ISO.test(from) ? from : '',
     to: ISO.test(to) ? to : '',
@@ -70,7 +71,7 @@ function pageList(page, total) {
 export default function BankStatements() {
   const [sp, setSp] = useSearchParams();
   // Coming back to Bank & Reconciliation reopens the same bank, dates, status and page (utils/useKeptState.js).
-  useKeptParams('bank.statements', ['bankId', 'from', 'to', 'status', 'page']);
+  useKeptParams('bank.statements', ['bankId', 'from', 'to', 'status', 'page', 'q']);
   const P = readParams(sp);
   const [banks, setBanks] = useState(null);
   const [banksErr, setBanksErr] = useState('');
@@ -111,6 +112,15 @@ export default function BankStatements() {
     go({ bankId: banks[0].id, page: 1 }, { replace: true });
   }, [banks, valid, go]);
 
+  // The search box: what is typed is asked for after a short pause.
+  const [typed, setTyped] = useState(P.q);
+  useEffect(() => { setTyped(P.q); }, [P.q]);
+  useEffect(() => {
+    if (typed.trim() === P.q) return undefined;
+    const t = setTimeout(() => goRef.current({ q: typed.trim(), page: 1 }, { replace: true }), 400);
+    return () => clearTimeout(t);
+  }, [typed, P.q]);
+
   // The statement for the bank in the URL — fetched on the server, stale
   // answers thrown away.
   useEffect(() => {
@@ -123,6 +133,7 @@ export default function BankStatements() {
     const params = { page: P.page, limit: LIMIT, reconciled: STATUS_TO_API[P.status] };
     if (P.from) params.from = P.from;
     if (P.to) params.to = P.to;
+    if (P.q) params.q = P.q;
     api.get(`/banks/${encodeURIComponent(P.bankId)}/transactions`, { params, signal: ctl.signal })
       .then((r) => {
         if (id !== seq.current) return; // a newer request owns the screen
@@ -136,7 +147,7 @@ export default function BankStatements() {
       })
       .finally(() => { if (id === seq.current) setLoading(false); });
     return () => ctl.abort();
-  }, [valid, P.bankId, P.from, P.to, P.status, P.page, retry]);
+  }, [valid, P.bankId, P.from, P.to, P.status, P.page, P.q, retry]);
 
   // The open line's details. Only the newest answer counts; closing (or opening another line) drops the old one.
   useEffect(() => {
@@ -151,7 +162,7 @@ export default function BankStatements() {
     return () => ctl.abort();
   }, [open]);
   // Another bank, another page or another filter: the window closes (it belonged to the old list).
-  useEffect(() => { setOpen(null); }, [P.bankId, P.from, P.to, P.status, P.page]);
+  useEffect(() => { setOpen(null); }, [P.bankId, P.from, P.to, P.status, P.page, P.q]);
   const openLine = (row, el) => setOpen({ row, el, bankId: P.bankId });
   const onRowClick = (row) => (e) => {
     if (e.target.closest && e.target.closest(OWN_ACTION) && e.target.closest(OWN_ACTION) !== e.currentTarget) return;
@@ -205,6 +216,10 @@ export default function BankStatements() {
           </div>
 
           <div className="bks-filters">
+            <label className="bks-field" style={{ flex: '1 1 260px', maxWidth: 420 }}>
+              <span className="s6-label">Client / person</span>
+              <input type="search" className="s6-search" style={{ maxWidth: 'none' }} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Search a client, candidate or any name" aria-label="Search a client or person" />
+            </label>
             <PeriodPicker
               presets
               value={period}
@@ -220,6 +235,14 @@ export default function BankStatements() {
               {mine ? `${mine.total ? `${mine.total} line${mine.total === 1 ? '' : 's'}` : 'No lines'}${shownBank ? ` · ${shownBank.name}` : ''}` : ''}
             </span>
           </div>
+
+          {mine && mine.found && (
+            <div className="s6-dash green" role="status" data-testid="bks-found" style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'baseline', fontSize: 15 }}>
+              <span>&ldquo;{mine.found.q}&rdquo; in {shownBank?.name}{P.from ? ', this period' : ''}:</span>
+              <span>Came in <b className="s6-green" style={{ fontSize: 20 }}>₹{amt(mine.found.credit)}</b> ({mine.found.creditCount} line{mine.found.creditCount === 1 ? '' : 's'})</span>
+              <span>Went out <b className="s6-red" style={{ fontSize: 20 }}>₹{amt(mine.found.debit)}</b> ({mine.found.debitCount})</span>
+            </div>
+          )}
 
           {err && (
             <div className="s6-dash red" role="alert">
