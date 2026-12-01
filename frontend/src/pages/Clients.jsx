@@ -206,11 +206,44 @@ const CARD_TITLES = {
 };
 // A CARD'S CLIENTS POP UP OVER THE PAGE (founder 2026-12-01: "total clients meedha click chesthey, kindha bad ga display avuthundhi" -
 // "yedaina card meedha click chesthey, akkade popup avvali"): the same list, in a window; Close or Esc brings the page back.
-function CardClientList({ title, rows, deptOf, seeAgreement, onOpen, extra, onClose }) {
+function CardClientList({ title, rows: all, deptOf, seeAgreement, onOpen, extra, onClose }) {
+  // FILTERS IN EVERY CARD (founder 2026-12-01: "keep the filters in every card as i mentioned earlier"): a search and a drop-down for
+  // Department, BDE, Work status and Agreement - each option counts what the other drop-downs leave - and a total line at the bottom.
+  const [q, setQ] = useState('');
+  const [ff, setFf] = useState({});
+  const facets = [
+    ['dept', 'Department', (c) => deptOf(c) || '—'],
+    ['bde', 'BDE', (c) => c.accountManager || c.bdeLabel || 'No BDE yet'],
+    ['desk', 'Work status', (c) => c.deskStatus || 'Not set'],
+    ...(seeAgreement ? [['agr', 'Agreement', (c) => (agreementIsSigned(c.agreementStatus) ? 'Signed' : 'Unsigned')]] : []),
+  ];
+  const needle = q.trim().toLowerCase();
+  const passes = (c, skip) => facets.every(([k, , get]) => k === skip || !ff[k] || get(c) === ff[k])
+    && (!needle || `${c.name} ${c.displayCode || ''} ${c.accountManager || c.bdeLabel || ''} ${deptOf(c) || ''}`.toLowerCase().includes(needle));
+  const rows = all.filter((c) => passes(c));
+  const anyFilter = !!needle || Object.values(ff).some(Boolean);
   return (
-    <Modal title={`${title} (${rows.length} ${rows.length === 1 ? 'client' : 'clients'})`} size="xwide" onClose={onClose} bodyStyle={{ padding: 0 }}
+    <Modal title={`${title} (${all.length} ${all.length === 1 ? 'client' : 'clients'})`} size="xwide" onClose={onClose} bodyStyle={{ padding: 0 }}
       footer={<>{extra ? <button type="button" className="btn" onClick={extra.onClick}>{extra.label}</button> : null}<button type="button" className="btn btn-primary" onClick={onClose}>Close</button></>}>
     <div className="ccr-cardlist ccr-cardlist-pop" role="region" aria-label={title}>
+      {all.length > 1 && (
+        <div className="ccr-cardlist-filters">
+          <input className="input" style={{ maxWidth: 260 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search these clients" aria-label="Search these clients" />
+          {facets.map(([k, label, get]) => {
+            const m = new Map();
+            all.filter((c) => passes(c, k)).forEach((c) => { const v = get(c); m.set(v, (m.get(v) || 0) + 1); });
+            const opts = [...m.entries()].sort((a, b) => b[1] - a[1]);
+            return (
+              <select key={k} className="input" style={{ width: 'auto', minWidth: 140 }} aria-label={label} value={ff[k] || ''} onChange={(e) => setFf((x) => ({ ...x, [k]: e.target.value }))}>
+                <option value="">{`${label}: all (${opts.reduce((n, [, c]) => n + c, 0)})`}</option>
+                {opts.map(([v, c]) => <option key={v} value={v}>{`${v} (${c})`}</option>)}
+              </select>
+            );
+          })}
+          {anyFilter && <button type="button" className="btn btn-sm" onClick={() => { setQ(''); setFf({}); }}>Clear</button>}
+          <span className="small-muted">{`${rows.length} of ${all.length}`}</span>
+        </div>
+      )}
       {rows.length ? (
         <div className="ccr-cardlist-body">
           <table className="table">
@@ -228,9 +261,10 @@ function CardClientList({ title, rows, deptOf, seeAgreement, onOpen, extra, onCl
                 </tr>
               ))}
             </tbody>
+            <tfoot><tr className="ccr-cardlist-total"><td colSpan={4}>{`Total - ${rows.length} ${rows.length === 1 ? 'client' : 'clients'}`}</td><td style={{ textAlign: 'right' }}>{rows.reduce((n, c) => n + (Number(c.activeRequirements) || 0), 0)}</td>{seeAgreement ? <td className="cell-muted">{`${rows.filter((c) => agreementIsSigned(c.agreementStatus)).length} signed`}</td> : null}<td /></tr></tfoot>
           </table>
         </div>
-      ) : <div className="small-muted" style={{ padding: 12 }}>No clients here.</div>}
+      ) : <div className="small-muted" style={{ padding: 12 }}>{anyFilter ? 'No client matches these filters.' : 'No clients here.'}</div>}
     </div>
     </Modal>
   );
@@ -718,7 +752,7 @@ export default function Clients() {
             {openJobsN !== null && <KpiTile icon="briefcase" tone="teal" label="Open Requirements" value={openJobsN} sub="Across these clients" active={cardOpen === 'openReqs'} title="Show the clients with open requirements here" onClick={() => toggleCard('openReqs')} />}
           </KpiRow>
           {cardOpen && (
-            <CardClientList
+            <CardClientList key={cardOpen}
               title={CARD_TITLES[cardOpen] || 'Clients'}
               rows={cardOpen === 'renew' ? renewRows : cardOpen === 'openReqs' ? filtered.filter((c) => Number(c.activeRequirements) > 0).sort((x, y) => (Number(y.activeRequirements) || 0) - (Number(x.activeRequirements) || 0)) : cardOpen === 'total' ? totalRows : filtered}
               deptOf={(c) => deptLabel(deptOfClient(c, myDepts)) || '—'}
