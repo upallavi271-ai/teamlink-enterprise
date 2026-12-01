@@ -114,9 +114,11 @@ function buildTransport(cfg) {
     // "None" encryption setting is the explicit opt-in for that; otherwise
     // certificate verification stays on.
     tls: cfg.allowInsecure ? { rejectUnauthorized: false } : undefined,
-    connectionTimeout: 15000,
-    greetingTimeout: 15000,
-    socketTimeout: 30000,
+    // 45 s (2026-12-01): the mail server (mail.tmlink.in) takes about 16 s to answer a new connection, so the old 15 s gave up on
+    // every mail just before it answered (ETIMEDOUT - Connection timeout: login invites, interview mails, announcements).
+    connectionTimeout: 45000,
+    greetingTimeout: 45000,
+    socketTimeout: 60000,
   };
   if (cfg.user || cfg.pass) options.auth = { user: cfg.user, pass: cfg.pass };
   const transport = nodemailer.createTransport(options);

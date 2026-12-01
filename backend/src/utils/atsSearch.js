@@ -339,6 +339,28 @@ async function peopleGroup(user, v, ctx) {
       });
     }
   }
+  // THE PERSON'S COMPLETE PICTURE ON THE RESULT (founder 2026-12-01: "total vunna recruiters dhi, search chesthey, valla complete info raavali"):
+  // the first people found carry their own numbers (the same funnel as their history page, for the period asked, else all time) and
+  // when they joined, so the result itself answers "how is this person doing". Their history opens the full report.
+  if (full && !ctx.offset) {
+    const HIST = { recruiter: P.recruiterHistory, tl: P.tlHistory, bde: P.bdeHistory };
+    const f = ctx.f || {};
+    for (const row of rows.filter((x) => x.type === 'person').slice(0, 3)) { // eslint-disable-line no-restricted-syntax
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        const h = HIST[row.kind] ? await HIST[row.kind](user, row.id, { ...(f.from ? { from: f.from } : {}), ...(f.to ? { to: f.to } : {}) }) : null;
+        if (!h || !Array.isArray(h.funnel)) continue; // eslint-disable-line no-continue
+        const n = (k) => (h.funnel.find((t) => t.key === k) || {}).count || 0;
+        const reqs = Array.isArray(h.requirements) ? h.requirements : [];
+        const clients = Array.isArray(h.clients) ? h.clients.length : new Set(reqs.map((x) => x.clientId || x.client).filter(Boolean)).size;
+        row.summary = [[n('sourced'), 'profiles'], [n('shared'), 'sent to client'], [n('interviewScheduled'), 'interviews'], [n('selected'), 'selected'],
+          [n('joined'), 'joined'], [n('dropped'), 'dropped'], [n('inprocess'), 'in process'], [reqs.length, 'requirements'], [clients, 'clients']]
+          .filter(([v, l]) => v > 0 || l === 'joined'); // a step that does not apply to this person (a BDE sources no profiles) is not shown as 0
+        const since = h.person && h.person.since && h.person.since.day ? `${h.person.since.est ? 'In TeamLink since' : 'Joined'} ${h.person.since.day}` : null;
+        row.teamLine = [since, h.person && h.person.designation, f.from || f.to ? `Numbers for ${[f.from, f.to].filter(Boolean).join(' to ')}` : 'Numbers: all time'].filter(Boolean).join(' · ');
+      } catch { /* the numbers are a bonus; the row and its history stay */ }
+    }
+  }
   // employee records (HR) for a login that may view them, in its employee scope; a recruiter / TL already listed is not listed twice
   try {
     const { can } = require('../middleware/auth'); // eslint-disable-line global-require

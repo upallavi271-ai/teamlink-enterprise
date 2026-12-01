@@ -16,6 +16,7 @@ const numbers = (r) => {
   if (r.type === 'candidate') return [[r.applications, 'applications'], [r.selected, 'selected now'], [r.joined, 'joined'], [r.rejected, 'rejected']];
   if (r.type === 'requirement' && r.headline) return [[r.headline.shared, 'shared'], [r.headline.selected, 'selected'], [r.headline.joined, 'joined'], [r.headline.dropped, 'dropped']];
   if (r.type === 'client' && r.requirements !== undefined) return [[r.requirements, 'requirements'], [r.open, 'open']];
+  if (r.type === 'person' && Array.isArray(r.summary)) return r.summary; // the person's own numbers (2026-12-01)
   return [];
 };
 
