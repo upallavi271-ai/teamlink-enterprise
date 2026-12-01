@@ -13,7 +13,7 @@
 // client in the ATS (/clients/:id).
 // ---------------------------------------------------------------------------
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import api from '../../api';
 import { KpiRow, KpiTile, Panel, BarList, AttentionList } from '../../components/atskit/AtsKit.jsx';
 import StatusChip from '../../components/ui/StatusChip.jsx';
@@ -22,18 +22,18 @@ import { AGREEMENT_STEPS, agreementStepOf, agreementStepLabel } from '../../comp
 import '../../components/clientsreq-v4/crq4.css'; // the Clients page's four-panel row (crq4-row4)
 
 export const SIDE_KEY = 'tl.crm.side';
-export function readSide(sp) {
-  const q = sp && sp.get('side');
-  if (q === 'client' || q === 'product') return q;
-  try { return window.localStorage.getItem(SIDE_KEY) === 'client' ? 'client' : 'product'; } catch { return 'product'; }
-}
+// OWN ADDRESSES (founder 2026-12-01: "there is no proper navigation in crm (for staffing) - prospect meedha click chesthey leads lo ki
+// velthundhi"): the Client CRM lives at /crm/staffing/<page>; /crm/<page> is always the Product CRM.
+export const STAFF_TABS = [['overview', 'Overview'], ['prospects', 'Prospects'], ['followups', 'Follow-ups'], ['pipeline', 'Pipeline'], ['clients', 'Clients']];
+export const staffPath = (k) => `/crm/staffing/${k}`;
+export function readSide(pathname) { return String(pathname || '').startsWith('/crm/staffing') ? 'client' : 'product'; }
 
 // The switch at the top of every CRM page: Product CRM (what we sell) | Client CRM (the clients we hire for).
 export function CrmSideSwitch({ side }) {
-  const [sp, setSp] = useSearchParams();
+  const navigate = useNavigate();
   const pick = (v) => {
     try { window.localStorage.setItem(SIDE_KEY, v); } catch { /* per-viewer convenience only */ }
-    const n = new URLSearchParams(sp); n.set('side', v); setSp(n, { replace: true });
+    navigate(v === 'client' ? staffPath('overview') : '/crm/dashboard');
   };
   return (
     <div className="crm-side" role="tablist" aria-label="Which CRM">
@@ -43,13 +43,17 @@ export function CrmSideSwitch({ side }) {
   );
 }
 
-const TABS = [['dashboard', 'Overview'], ['leads', 'Prospects'], ['followups', 'Follow-ups'], ['deals', 'Pipeline'], ['accounts', 'Clients']];
+// THE SAME COUNTS AS THE ATS CLIENTS PAGE (founder 2026-12-01: "same idhey count crm lo kuda vundali"): pages/Clients.jsx statusOf -
+// Active / New (no requirement yet) / Inactive / Paused / Archived; "New" = an active client with no job ever and no Active agreement.
 const lifeOf = (c) => {
-  const s = String(c.lifecycle || c.status || 'Active');
-  if (['Paused', 'Suspended'].includes(s)) return 'Paused';
-  if (['Archived', 'Inactive'].includes(s)) return s;
+  const s = String(c.status || '').trim();
+  const lc = c.lifecycle || (['Paused', 'Suspended'].includes(s) ? 'Paused' : s === 'Archived' ? 'Archived' : s === 'Inactive' ? 'Inactive' : 'Active');
+  if (lc !== 'Active') return lc;
+  if (s === 'Prospect') return 'New';
+  if (!((c.jobsEver ?? c.totalRequirements) > 0) && c.agreementStatus !== 'ACTIVE') return 'New';
   return 'Active';
 };
+const STATUS_LABEL = { New: 'New (no requirement yet)' };
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 const inr = (n) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
 const daysSince = (iso) => (iso ? Math.floor((Date.now() - new Date(iso).getTime()) / 86400000) : null);
@@ -65,7 +69,7 @@ export default function ClientCrm({ page }) {
   useEffect(() => {
     api.get('/clients').then((r) => setRows(Array.isArray(r.data) ? r.data : (r.data.rows || []))).catch((e) => setErr((e.response && e.response.data && e.response.data.error) || 'The clients could not be loaded.'));
   }, []);
-  const tab = TABS.some(([k]) => k === page) ? page : 'dashboard';
+  const tab = STAFF_TABS.some(([k]) => k === page) ? page : 'overview';
   const clients = useMemo(() => (rows || []).filter((c) => lifeOf(c) !== 'Archived'), [rows]);
 
   return (
@@ -77,17 +81,17 @@ export default function ClientCrm({ page }) {
         </div>
       </div>
       <div className="crm-side crm-side-sub" role="tablist" aria-label="Client CRM">
-        {TABS.map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} className={`btn btn-sm${tab === k ? ' btn-primary' : ''}`} onClick={() => navigate(`/crm/${k}?side=client`)}>{label}</button>
+        {STAFF_TABS.map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} className={`btn btn-sm${tab === k ? ' btn-primary' : ''}`} onClick={() => navigate(staffPath(k))}>{label}</button>
         ))}
       </div>
       {err && <div className="notice" role="alert">{err}</div>}
       {!rows && !err && <div className="small-muted">Loading the clients…</div>}
-      {rows && tab === 'dashboard' && <Overview clients={clients} />}
-      {rows && tab === 'leads' && <Prospects clients={clients} q={q} setQ={setQ} />}
+      {rows && tab === 'overview' && <Overview clients={clients} />}
+      {rows && tab === 'prospects' && <Prospects clients={clients} q={q} setQ={setQ} />}
       {rows && tab === 'followups' && <FollowUps clients={clients} />}
-      {rows && tab === 'deals' && <Pipeline clients={clients} />}
-      {rows && tab === 'accounts' && <ClientList clients={clients} q={q} setQ={setQ} />}
+      {rows && tab === 'pipeline' && <Pipeline clients={clients} />}
+      {rows && tab === 'clients' && <ClientList clients={clients} q={q} setQ={setQ} />}
     </div>
   );
 }
@@ -104,8 +108,9 @@ function Overview({ clients }) {
   const on = (key) => !!(drill && drill.key === key);
   const active = clients.filter((c) => lifeOf(c) === 'Active');
   const inactive = clients.filter((c) => lifeOf(c) === 'Inactive');
-  const noReq = clients.filter((c) => !c.totalRequirements);
-  const unsigned = clients.filter((c) => !agreementIsSigned(c.agreementStatus));
+  const noReq = clients.filter((c) => lifeOf(c) === 'New');
+  // signed / unsigned over the clients that are not inactive, as the Clients page's "Signed or not" counts them
+  const unsigned = clients.filter((c) => lifeOf(c) !== 'Inactive' && !agreementIsSigned(c.agreementStatus));
   const withOpen = clients.filter((c) => (Number(c.openRequirements) || 0) > 0).sort((x, y) => y.openRequirements - x.openRequirements);
   const openReqs = withOpen.reduce((n, c) => n + Number(c.openRequirements), 0);
   const withJoined = clients.filter((c) => (Number(c.joinedCount) || 0) > 0).sort((x, y) => y.joinedCount - x.joinedCount);
@@ -143,9 +148,9 @@ function Overview({ clients }) {
   return (
     <>
       <KpiRow>
-        <KpiTile icon="building" tone="blue" label="Clients" value={clients.length} sub={`${active.length} active · ${inactive.length} inactive`} active={on('all')} onClick={() => show('all', `All clients (${clients.length})`, clients)} />
-        <KpiTile icon="star" tone="violet" label="No requirement yet" value={noReq.length} sub="New clients to get the first requirement from" active={on('noreq')} onClick={() => show('noreq', `No requirement yet (${noReq.length})`, noReq)} />
-        <KpiTile icon="file" tone="amber" label="Agreement not signed" value={unsigned.length} sub={`${unsignedWithWork.length} of them already have open requirements`} active={on('unsigned')} onClick={() => show('unsigned', `Agreement not signed (${unsigned.length})`, unsigned)} />
+        <KpiTile icon="building" tone="blue" label="Clients" value={clients.length} sub={`${active.length} active · ${noReq.length} new · ${inactive.length} inactive`} active={on('all')} onClick={() => show('all', `All clients (${clients.length})`, clients)} />
+        <KpiTile icon="star" tone="violet" label="New (no requirement yet)" value={noReq.length} sub="No job yet and no active agreement" active={on('noreq')} onClick={() => show('noreq', `New - no requirement yet (${noReq.length})`, noReq)} />
+        <KpiTile icon="file" tone="amber" label="Unsigned agreement" value={unsigned.length} sub={`${unsignedWithWork.length} of them already have open requirements`} active={on('unsigned')} onClick={() => show('unsigned', `Agreement not signed (${unsigned.length})`, unsigned)} />
         <KpiTile icon="briefcase" tone="teal" label="Open requirements" value={openReqs} sub={`At ${withOpen.length} clients`} active={on('open')} onClick={() => show('open', `Clients with open requirements (${withOpen.length} clients, ${openReqs} requirements)`, withOpen)} />
         <KpiTile icon="check" tone="green" label="Joinings" value={joined} sub={`At ${withJoined.length} clients, all time`} active={on('joined')} onClick={() => show('joined', `Clients with joinings (${withJoined.length})`, withJoined)} />
         {money && <KpiTile icon="file" tone="red" label="Still to collect" value={inr(outstanding)} sub={`${lateMoney.length} client(s) paying late`} active={on('money')} onClick={() => show('money', `Money still to collect (${owing.length} clients)`, owing)} />}
@@ -219,21 +224,60 @@ function ClientTable({ list, extra }) {
 }
 
 function Prospects({ clients, q, setQ }) {
-  const list = clients.filter((c) => lifeOf(c) !== 'Inactive' && (!c.totalRequirements || !agreementIsSigned(c.agreementStatus)) && hit(c, q))
-    .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  const byNew = (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+  const fresh = clients.filter((c) => lifeOf(c) === 'New' && hit(c, q)).sort(byNew);
+  const unsigned = clients.filter((c) => !['Inactive', 'New'].includes(lifeOf(c)) && !agreementIsSigned(c.agreementStatus) && hit(c, q)).sort(byNew);
   return (
-    <Panel title={`Prospects (${list.length})`} sub="Clients with no requirement yet, or whose agreement is still to be signed - newest first">
-      <Search q={q} setQ={setQ} />
-      <ClientTable list={list} extra={['Added', (c) => day(c.createdAt)]} />
-    </Panel>
+    <>
+      <Panel title={`New - no requirement yet (${fresh.length})`} sub="Active clients with no job yet and no active agreement - get the first requirement (newest first)">
+        <Search q={q} setQ={setQ} />
+        <ClientTable list={fresh} extra={['Added', (c) => day(c.createdAt)]} />
+      </Panel>
+      <Panel title={`Agreement still to sign (${unsigned.length})`} sub="Clients we already work for whose agreement is not signed">
+        <ClientTable list={unsigned} extra={['Added', (c) => day(c.createdAt)]} />
+      </Panel>
+    </>
   );
 }
 
+// FILTERS WITH COUNTS, AS ON THE ATS CLIENTS PAGE (founder 2026-12-01: "ikkada filters vundali"): Status, Signed, Department, BDE and
+// Work status; each option counts the clients the OTHER filters leave. Inactive clients stay out unless Status asks for them, so
+// "Signed or not" reads the same as there (245 = 203 + 42).
+const FILTERS = [
+  ['status', 'Status', 'Any status', (c) => lifeOf(c), (v) => STATUS_LABEL[v] || v],
+  ['signed', 'Agreement', 'Signed or not', (c) => (agreementIsSigned(c.agreementStatus) ? 'Signed' : 'Unsigned'), (v) => v],
+  ['dept', 'Department', 'All departments', (c) => deptLabel(c.ownerDepartment) || c.ownerDepartment || 'No department', (v) => v],
+  ['bde', 'Client manager (BDE)', 'Everyone', (c) => c.bdeLabel || c.bdeName || 'No BDE yet', (v) => v],
+  ['desk', 'Work status', 'Any work status', (c) => c.deskStatus || 'Not set', (v) => v],
+];
 function ClientList({ clients, q, setQ }) {
-  const list = clients.filter((c) => hit(c, q)).sort((a, b) => (Number(b.openRequirements) || 0) - (Number(a.openRequirements) || 0) || a.name.localeCompare(b.name));
+  const [f, setF] = useState({});
+  const passes = (c, skip) => FILTERS.every(([k, , , get]) => k === skip || !f[k] || get(c) === f[k])
+    && (skip === 'status' || f.status || lifeOf(c) !== 'Inactive') && hit(c, q);
+  const optionsOf = ([k, , , get]) => {
+    const m = new Map();
+    clients.filter((c) => passes(c, k)).forEach((c) => { const v = get(c); m.set(v, (m.get(v) || 0) + 1); });
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  };
+  const list = clients.filter((c) => passes(c)).sort((a, b) => (Number(b.openRequirements) || 0) - (Number(a.openRequirements) || 0) || a.name.localeCompare(b.name));
+  const any = Object.values(f).some(Boolean) || q;
   return (
-    <Panel title={`Clients (${list.length})`} sub="Every client (archived left out), most open requirements first">
-      <Search q={q} setQ={setQ} />
+    <Panel title={`Clients (${list.length})`} sub={f.status ? 'Most open requirements first' : 'Inactive clients are left out until Status asks for them · most open requirements first'}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 10 }}>
+        <Search q={q} setQ={setQ} />
+        {FILTERS.map((def) => {
+          const [k, label, all, , show] = def;
+          const opts = optionsOf(def);
+          const total = opts.reduce((n, [, c]) => n + c, 0);
+          return (
+            <select key={k} className="input" style={{ width: 'auto', minWidth: 150 }} aria-label={label} title={label} value={f[k] || ''} onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))}>
+              <option value="">{`${all} (${total})`}</option>
+              {opts.map(([v, c]) => <option key={v} value={v}>{`${show(v)} (${c})`}</option>)}
+            </select>
+          );
+        })}
+        {any && <button type="button" className="btn btn-sm" onClick={() => { setF({}); setQ(''); }}>Clear filters</button>}
+      </div>
       <ClientTable list={list} />
     </Panel>
   );

@@ -1266,8 +1266,8 @@ export function AskAi() {
   const [q, setQ] = useState('');
   const [chat, setChat] = useState([]);
   const [busy, setBusy] = useState(false);
-  const { openRecord } = useCrm();
-  const SUGGEST = ['Which deals need my attention?', 'Which follow-ups are late?', 'How many leads this month, by source?', 'Deals won this month', 'Unpaid invoices', 'How far am I from my target this month?'];
+  const { openRecord, side } = useCrm();
+  const SUGGEST = side === 'client' ? ['How many clients are there?', 'Open and closed requirements by department', 'Agreements signed and unsigned', 'Joinings this month', 'Clients by BDE'] : ['Which deals need my attention?', 'Which follow-ups are late?', 'How many leads this month, by source?', 'Deals won this month', 'Unpaid invoices', 'How far am I from my target this month?'];
   // exact answers (crm/agentRouter.js) name their records: a click opens the lead / deal / customer right here
   const OPENS = { lead: 'lead', deal: 'deal', account: 'account' };
   // THE CRM AGENT (2026-11-18): the conversation goes back with each question, so "and the second one?" works; answers come from the free fast AI
@@ -1276,7 +1276,7 @@ export function AskAi() {
     if (!question || busy) return;
     const history = chat.filter((m) => !m.err).slice(-8).map((m) => ({ role: m.who === 'me' ? 'user' : 'assistant', content: m.text }));
     setChat((c) => [...c, { who: 'me', text: question }]); setQ(''); setBusy(true);
-    try { const r = await api.post('/crm/ai/ask', { question, history }); setChat((c) => [...c, { who: 'ai', text: r.data.text, items: r.data.items || [], tag: r.data.provider ? `${r.data.provider}${r.data.ms ? ` · ${(r.data.ms / 1000).toFixed(1)}s` : ''}${r.data.note ? ` · ${r.data.note}` : ''}` : '' }]); } catch (e) { setChat((c) => [...c, { who: 'ai', text: errOf(e, 'The AI is not available right now.'), err: true }]); } finally { setBusy(false); }
+    try { const r = await api.post('/crm/ai/ask', { question, history, side }); setChat((c) => [...c, { who: 'ai', text: r.data.text, items: r.data.items || [], tag: r.data.provider ? `${r.data.provider}${r.data.ms ? ` · ${(r.data.ms / 1000).toFixed(1)}s` : ''}${r.data.note ? ` · ${r.data.note}` : ''}` : '' }]); } catch (e) { setChat((c) => [...c, { who: 'ai', text: errOf(e, 'The AI is not available right now.'), err: true }]); } finally { setBusy(false); }
   }
   return (
     <>

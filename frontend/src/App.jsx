@@ -415,6 +415,8 @@ export default function App() {
         {/* CRM (2026-11-02) */}
         <Route path="crm" element={<Navigate to="/crm/dashboard" replace />} />
         <Route path="crm/:page" element={<CrmPage />} />
+        <Route path="crm/staffing/:spage" element={<CrmPage />} /> {/* the Client (staffing) CRM, 2026-12-01 */}
+        <Route path="crm/staffing" element={<Navigate to="/crm/staffing/overview" replace />} />
 
         {/* Accounts */}
         <Route path="invoices" element={<Invoices />} />

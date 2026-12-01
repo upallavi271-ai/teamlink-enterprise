@@ -129,15 +129,16 @@ export default function Shell() {
   const groupsAll = useMemo(() => (omniKids && omniKids.length && !omniGreenStart ? [...baseGroups, ['omni', 'Omni-Channel', omniKids, '📣']] : baseGroups), [baseGroups, omniKids, omniGreenStart]);
   // THE CRM SIDEBAR FOLLOWS THE PRODUCT / CLIENT SWITCH (founder 2026-12-01: "appudu crm side bar kuda staffing related dhey open avvali kadha"):
   // in the Client CRM (pages/crm/ClientCrm.jsx) the same five entries read Overview, Prospects, Follow-ups, Pipeline, Clients and keep ?side=client.
+  // on a CRM page the address says which side; elsewhere the side last chosen (pages/crm/ClientCrm.jsx CrmSideSwitch)
   const crmSide = useMemo(() => {
-    const q = new URLSearchParams(search).get('side');
-    if (q === 'client' || q === 'product') return q;
+    if (pathname.startsWith('/crm/staffing')) return 'client';
+    if (pathname.startsWith('/crm/')) return 'product';
     try { return window.localStorage.getItem('tl.crm.side') === 'client' ? 'client' : 'product'; } catch { return 'product'; }
-  }, [search]);
+  }, [pathname]);
   const groups = useMemo(() => {
     if (crmSide !== 'client') return groupsAll;
-    const CLIENT_LABEL = { '/crm/dashboard': 'Overview', '/crm/leads': 'Prospects', '/crm/followups': 'Follow-ups', '/crm/deals': 'Pipeline', '/crm/accounts': 'Clients' };
-    return groupsAll.map((g) => (g[0] !== 'crm' ? g : [g[0], 'Client CRM', g[2].map((it) => (CLIENT_LABEL[it.to] ? { ...it, to: `${it.to}?side=client`, label: CLIENT_LABEL[it.to] } : it)), g[3]]));
+    const CLIENT = { '/crm/dashboard': ['/crm/staffing/overview', 'Overview'], '/crm/leads': ['/crm/staffing/prospects', 'Prospects'], '/crm/followups': ['/crm/staffing/followups', 'Follow-ups'], '/crm/deals': ['/crm/staffing/pipeline', 'Pipeline'], '/crm/accounts': ['/crm/staffing/clients', 'Clients'] };
+    return groupsAll.map((g) => (g[0] !== 'crm' ? g : [g[0], g[1], g[2].map((it) => (CLIENT[it.to] ? { ...it, to: CLIENT[it.to][0], label: CLIENT[it.to][1] } : it)), g[3]]));
   }, [groupsAll, crmSide]);
   const section = sectionOf(pathname, user);
   // The 🔔 count and its dropdown live in ./NotificationBell.jsx (§33).

@@ -11,7 +11,7 @@
 // a Manager everything read-only.
 // ---------------------------------------------------------------------------
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import api from '../../api';
 import { CrmCtx, errOf, AskAi, RecordPanel } from './crmShared.jsx';
 import CrmDashboard from './CrmDashboard.jsx';
@@ -27,7 +27,8 @@ import './crm.css';
 const PAGES = { dashboard: CrmDashboard, leads: CrmLeads, followups: CrmFollowups, deals: CrmDeals, accounts: CrmAccounts };
 
 export default function CrmPage() {
-  const { page } = useParams();
+  const { page, spage } = useParams(); // spage: the Client CRM's own page (/crm/staffing/:spage)
+  const { pathname } = useLocation();
   const [me, setMe] = useState(null);
   const [err, setErr] = useState('');
   const [toasts, setToasts] = useState([]);
@@ -61,13 +62,14 @@ export default function CrmPage() {
   // another CRM page closes the open records - but not on the first load, or a ?open= link (a bell notice, the app's shortcut) closed at once
   const lastPage = useRef(page);
   useEffect(() => { if (lastPage.current === page) return; lastPage.current = page; setStack([]); }, [page]);
-  const ctx = useMemo(() => ({ me, toast, reloadMe, openRecord, version, changed }), [me, toast, reloadMe, openRecord, version, changed]);
+  const side = readSide(pathname);
+  const ctx = useMemo(() => ({ me, toast, reloadMe, openRecord, version, changed, side }), [me, toast, reloadMe, openRecord, version, changed, side]);
 
   const Page = PAGES[page];
-  // PRODUCT CRM | CLIENT CRM (founder 2026-12-01): one switch on top of every CRM page; the same five modules, the client side read from the ATS
-  const side = readSide(sp);
+  // PRODUCT CRM | CLIENT CRM (founder 2026-12-01): one switch on top of every CRM page; the Client CRM has its own addresses
+  // (/crm/staffing/overview|prospects|followups|pipeline|clients), read from the ATS
   if (page === 'invoices') return <Navigate to="/crm/deals?view=invoices" replace />; // invoices are a view of Deals, not a module (the CRM stays at five)
-  if (!Page) return <Navigate to="/crm/dashboard" replace />; // the old CRM addresses (forms, data tables ...) land on the dashboard
+  if (side !== 'client' && !Page) return <Navigate to="/crm/dashboard" replace />; // the old CRM addresses (forms, data tables ...) land on the dashboard
   if (err) return <div className="page"><div className="page-head"><div><h1>CRM</h1></div></div><div className="notice" role="alert">{err}</div></div>;
   if (!me) return <div className="page"><div className="small-muted">Loading the CRM…</div></div>;
   return (
@@ -75,7 +77,7 @@ export default function CrmPage() {
       <div className="crm-page">
         <OfflineBar />
         <CrmSideSwitch side={side} />
-        {side === 'client' ? <ClientCrm page={page} /> : <Page />}
+        {side === 'client' ? <ClientCrm page={spage} /> : <Page />}
         {stack.map((r) => <RecordPanel key={`${r.kind}:${r.id}`} kind={r.kind} id={r.id} onClose={() => setStack((s) => s.filter((x) => x !== r))} onChanged={changed} />)}
         <AskAi />
       </div>

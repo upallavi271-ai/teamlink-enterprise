@@ -230,11 +230,14 @@ async function mentionedRecords(user, q) {
   return out.join('\n\n');
 }
 
-async function ask(user, { question, history } = {}) {
+async function ask(user, { question, history, side } = {}) {
   const q = S.clip(question, 1000);
   if (!q) return S.fail(400, 'Ask a question.');
   // EXACT ANSWERS FIRST (crm/agentRouter.js, founder 2026-11-27): counts, lists and records straight from the CRM tables, no model
   const t0 = Date.now();
+  // THE CLIENT (STAFFING) CRM (2026-12-01): its clients, requirements, agreements, joinings and BDEs come from the ATS (crm/staffingAgent.js)
+  const staff = await require('./staffingAgent').answer(user, q, { side }).catch(() => null); // eslint-disable-line global-require
+  if (staff) return S.okBody({ text: staff.text, items: [], intent: staff.intent, provider: 'from the ATS (staffing)', ms: Date.now() - t0 });
   const code = await require('./agentRouter').answer(user, q).catch(() => null); // eslint-disable-line global-require
   if (code) return S.okBody({ text: code.text, items: code.items || [], intent: code.intent, provider: 'from your CRM data', ms: Date.now() - t0 });
   const hist = (Array.isArray(history) ? history : []).filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string').slice(-8).map((m) => ({ role: m.role, content: S.clip(m.content, 2000) }));
