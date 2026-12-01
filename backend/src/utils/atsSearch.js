@@ -712,10 +712,22 @@ async function moneyGroup(user, v, ctx) {
   const { toks, text, take, full, f } = ctx;
   const rows = [];
   let count = 0;
-  if (!toks.length) return { rows, count };
+  // BROWSE WITHOUT WORDS (founder 2026-12-01: "luhitha team november month agreements" found nothing): a person / team or a month
+  // alone is enough - the invoices and agreements of those BDEs' clients, in that month.
+  const browse = !toks.length && !!(f.owner || f.from || f.to);
+  if (!toks.length && !browse) return { rows, count };
+  // a BDE TL's team = the BDEs: the clients carry the BDE's name (bdeOwner), never the BDE TL's
+  const ownerUsers = f.owner ? await prisma.user.findMany({ where: { id: { in: listOf(f.owner) } }, select: { id: true, name: true, atsRole: true, atsDepartment: true, atsScopeDepartments: true } }).catch(() => []) : [];
+  const tlNoDept = ownerUsers.filter((u) => u.atsRole === 'TL' && !u.atsDepartment && !u.atsScopeDepartments).map((u) => u.id);
+  const empDept = new Map(tlNoDept.length ? (await prisma.employee.findMany({ where: { userId: { in: tlNoDept } }, select: { userId: true, department: true } }).catch(() => [])).map((e) => [e.userId, e.department]) : []);
+  const bdeTlNamed = ownerUsers.some((u) => u.atsRole === 'TL' && P.bdeTlRow(u, empDept.get(u.id)));
+  const bdes = bdeTlNamed ? await prisma.user.findMany({ where: { atsRole: 'BDE' }, select: { name: true } }).catch(() => []) : [];
+  const ownerNames = [...new Set([...ownerUsers, ...bdes].map((u) => u.name).filter(Boolean))];
+  const bdeArm = ownerNames.length ? { OR: ownerNames.flatMap((n) => [{ bdeOwner: { contains: n } }, { secondaryBde: { contains: n } }]) } : null;
+  if (f.owner && !ownerNames.length && browse) return { rows, count };
   const { can } = require('../middleware/auth'); // eslint-disable-line global-require
   // invoices: only a login that sees invoices, inside its invoice scope
-  if (!H.external(user) && (await can(user, 'accounts', 'accounts', 'Invoices', 'view'))) {
+  if (f.moneyKind !== 'agreement' && !H.external(user) && (await can(user, 'accounts', 'accounts', 'Invoices', 'view'))) {
     const CS = require('./clientSearch'); // eslint-disable-line global-require
     const perTok = [];
     for (const tok of toks) { // eslint-disable-line no-restricted-syntax
@@ -723,7 +735,7 @@ async function moneyGroup(user, v, ctx) {
       perTok.push({ OR: [{ invoiceNumber: { contains: tok.t } }, { notes: { contains: tok.t } }, { candidate: { name: { contains: tok.t } } }, { requirement: { title: { contains: tok.t } } }, await CS.clientRelationTerm(tok.t)] });
     }
     const extra = [...(f.from || f.to ? [{ invoiceDate: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } }] : []), ...(f.status ? [{ OR: listOf(f.status).map((s) => ({ status: { contains: s } })) }] : [])];
-    const where = { AND: [{ AND: perTok }, SC.invoiceWhere(user), ...extra] };
+    const where = { AND: [{ AND: perTok }, SC.invoiceWhere(user), ...extra, ...(bdeArm ? [{ client: bdeArm }] : [])] };
     const inv = await prisma.invoice.findMany({ where, select: { id: true, invoiceNumber: true, status: true, invoiceDate: true, clientId: true, client: { select: { name: true } }, candidate: { select: { id: true, name: true } } }, orderBy: { createdAt: 'desc' }, take: take + 1 });
     count += full ? await prisma.invoice.count({ where }) : inv.length;
     const openable = new Set();
@@ -737,7 +749,7 @@ async function moneyGroup(user, v, ctx) {
   // agreements: the client desk, and not the logins that never see agreements
   let blind = false;
   try { blind = require('./agreementPrivacy').blindTo(user); } catch { blind = false; } // eslint-disable-line global-require
-  if (ctx.clientDesk && !blind) {
+  if (f.moneyKind !== 'invoice' && ctx.clientDesk && !blind) {
     const CS = require('./clientSearch'); // eslint-disable-line global-require
     const perTok = [];
     for (const tok of toks) { // eslint-disable-line no-restricted-syntax
@@ -745,12 +757,14 @@ async function moneyGroup(user, v, ctx) {
       const alias = await CS.aliasClientIds(tok.t, { max: 100 });
       perTok.push({ OR: [{ name: { contains: tok.t } }, { agreementId: { contains: tok.t } }, { agreementStatus: { contains: tok.t } }, ...(alias.length ? [{ id: { in: alias } }] : [])] });
     }
-    const where = { AND: [{ AND: perTok }, { agreementStatus: { not: 'DRAFT' } }, SC.clientWhere(user)] };
-    const cls = await prisma.client.findMany({ where, select: { id: true, name: true, agreementId: true, agreementStatus: true, agreementEnd: true }, orderBy: { name: 'asc' }, take: take + 1 });
+    // the month = when the client signed (IST days)
+    const signed = f.from || f.to ? [{ agreementSignedAt: { ...(f.from ? { gte: new Date(`${f.from}T00:00:00+05:30`) } : {}), ...(f.to ? { lte: new Date(`${f.to}T23:59:59.999+05:30`) } : {}) } }] : [];
+    const where = { AND: [{ AND: perTok }, { agreementStatus: { not: 'DRAFT' } }, SC.clientWhere(user), ...(bdeArm ? [bdeArm] : []), ...signed] };
+    const cls = await prisma.client.findMany({ where, select: { id: true, name: true, agreementId: true, agreementStatus: true, agreementEnd: true, agreementSignedAt: true, bdeOwner: true }, orderBy: signed.length ? { agreementSignedAt: 'desc' } : { name: 'asc' }, take: take + 1 });
     count += full ? await prisma.client.count({ where }) : cls.length;
     cls.forEach((c) => rows.push({
       type: 'agreement', id: `agreement-${c.id}`, name: `Agreement — ${c.name}`, title: `Agreement — ${c.name}`, code: c.agreementId || null,
-      sub: [c.agreementStatus, c.agreementEnd ? `renewal ${H.isoDay(c.agreementEnd) || c.agreementEnd}` : null].filter(Boolean).join(' · '),
+      sub: [c.agreementStatus, c.agreementSignedAt ? `signed ${new Date(new Date(c.agreementSignedAt).getTime() + 5.5 * 3600e3).toISOString().slice(0, 10)}` : null, c.bdeOwner || null, c.agreementEnd ? `renewal ${H.isoDay(c.agreementEnd) || c.agreementEnd}` : null].filter(Boolean).join(' · '),
       to: `/clients/${c.id}?tab=history&focus=agreement`, recordTo: `/clients/${c.id}`,
     }));
   }
@@ -816,6 +830,8 @@ async function search(user, textIn, opts = {}) {
   Object.entries(opts || {}).forEach(([k, val]) => { if (val !== undefined && val !== null && val !== '') merged[k] = val; });
   const f = filtersOf(merged);
   f.dateOn = merged.dateOn === 'joining' ? 'joining' : null;
+  // "agreements" asks for agreements only, "invoices" / "bills" / "payments" for invoices only (utils/searchIntent.js)
+  f.moneyKind = ['agreement', 'invoice'].includes(merged.moneyKind) ? merged.moneyKind : null;
   if (listOf(f.status).includes('dropped') || (f.ev && f.ev.includes('joining:dropped'))) {
     const jr = await prisma.$queryRawUnsafe(`SELECT "applicationId" AS id, COALESCE("droppedOn", "joinedOn") AS d FROM "JoiningRecord" WHERE "status" = 'Dropped'`).catch(() => []);
     f._dropAll = jr.map((r) => r.id).filter(Boolean);

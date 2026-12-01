@@ -187,6 +187,9 @@ async function read(user, q) {
   if (!type.length && (statuses.length || ev.size)) type = ['candidates', 'events'];
   if (type.includes('people') && client) type = ['clients', 'people'];
   if (type.length) out.params.type = [...new Set(type)].join(',');
+  // agreements and invoices are one group; the word says which one
+  if (words.some((w) => /^agreements?$/.test(w)) && !words.some((w) => /^(invoices?|bills?|payments?)$/.test(w))) out.params.moneyKind = 'agreement';
+  else if (words.some((w) => /^(invoices?|bills?|payments?)$/.test(w)) && !words.some((w) => /^agreements?$/.test(w))) out.params.moneyKind = 'invoice';
   out.rest = rest.join(' ');
   return out;
 }
