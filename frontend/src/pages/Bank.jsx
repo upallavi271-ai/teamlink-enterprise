@@ -52,7 +52,9 @@ const BANK_GROUPS = [['month', 'Month'], ['imp', 'Statement file'], ['none', 'Ev
 // reconciliation table): Search, Type and Date range always on screen, the
 // line's state under More Filters, a Sort, and chips for what is on.
 const lineText = (t) => [t.description, t.reference, t.category, t.counterparty, t.clientName,
-  t.matchedInvoice?.invoiceNumber, t.read?.client, t.read?.party, t.read?.invoiceNumber].filter(Boolean).join(' ');
+  t.matchedInvoice?.invoiceNumber, t.matchedInvoice?.client, t.vendor, t.read?.client, t.read?.party, t.read?.invoiceNumber].filter(Boolean).join(' ');
+// who a line is from / to, as far as the books or the app's reading know it
+const whoOf = (t) => t.clientName || t.matchedInvoice?.client || t.read?.client || t.read?.party || t.vendor || t.counterparty || '';
 const LINE_TYPES = [{ value: 'Credit', label: 'Deposits (money in)' }, { value: 'Debit', label: 'Withdrawals (money out)' }];
 const LINE_FIELDS = [
   { key: 'q', type: 'search', placeholder: 'Search narration, reference, client, invoice…', get: lineText },
@@ -698,8 +700,17 @@ function AccountView({
   }
   const [month, setMonth] = useState('');
   if (month) list = list.filter((t) => monthKey(t) === month);
-  const lf = useListFilters(list, LINE_FIELDS, { sorts: LINE_SORTS, keep: 'bank.lines' });
-  const pg = usePaged(lf.rows, 50, 'bank.lines', `${lf.sig}|${accountId}|${tab}|${pill}|${month}`);
+  // SEARCHING A NAME LOOKS AT EVERY LINE OF THIS ACCOUNT (founder 2026-12-01: pick the bank, search a client or anyone,
+  // see all their statement lines and how much came in) - not only the tab that happens to be open.
+  const everyLine = month ? transactions.filter((t) => monthKey(t) === month) : transactions;
+  const lf = useListFilters(everyLine, LINE_FIELDS, { sorts: LINE_SORTS, keep: 'bank.lines' });
+  const found = String(lf.values.q || '').trim();
+  const inTab = new Set(list.map((t) => t.id));
+  const rows = found ? lf.rows : lf.rows.filter((t) => inTab.has(t.id));
+  const pg = usePaged(rows, 50, 'bank.lines', `${lf.sig}|${accountId}|${tab}|${pill}|${month}`);
+  const names = [...new Set(transactions.map(whoOf).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const sumOf = (type) => rows.filter((t) => t.type === type).reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const countOf = (type) => rows.filter((t) => t.type === type).length;
   if (!account) return <div className="card section">Add a bank account to begin.</div>;
   const s = account.stat;
 
@@ -712,7 +723,7 @@ function AccountView({
   const needsReviewCount = transactions.filter((t) => t.needsReview).length;
   // Money in that is not (fully) against an invoice yet.
   const unallocCount = transactions.filter((t) => t.type === 'Credit' && Number(t.unallocated) > 0.004 && !['Ignored', 'Reversed'].includes(t.state) && !t.category && !t.categoryKind && !t.excluded).length;
-  const total = lf.rows.length;
+  const total = rows.length;
   const shown = pg.slice;
 
   return (
@@ -774,8 +785,26 @@ function AccountView({
       )}
 
       <MonthPick rows={transactions} month={month} setMonth={setMonth} />
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '4px 0' }} data-testid="bank-who">
+        <span className="small-muted">Client / person</span>
+        <div style={{ flex: '0 1 420px', minWidth: 220 }}>
+          <Combo creatable value={found} onChange={(e) => { lf.setValue('q', e && e.target ? e.target.value : e); setPage(0); }} placeholder="Pick or type a name" aria-label="Client or person">
+            <option value="">Everyone</option>
+            {[...new Set([...names, ...(found ? [found] : [])])].map((n) => <option key={n} value={n}>{n}</option>)}
+          </Combo>
+        </div>
+        {found && <button type="button" className="btn btn-sm" onClick={() => lf.setValue('q', '')}>Clear name</button>}
+      </div>
       <ListFilterBar lf={lf} storageKey="bank-lines" noun="lines" />
-      <LineTotals rows={lf.rows} filtered={lf.activeCount > 0 || !!month} month={month} />
+      {found && (
+        <div className="notice" data-testid="bank-found" style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'baseline', margin: '8px 0', fontSize: 16 }}>
+          <span>“{found}” in {account?.bank || 'this account'}{month ? `, ${monthName(month)}` : ''}:</span>
+          <span>Came in <b style={{ color: 'var(--teal)', fontSize: 20 }}>{money2(sumOf('Credit'))}</b> ({countOf('Credit')} line{countOf('Credit') === 1 ? '' : 's'})</span>
+          <span>Went out <b style={{ color: 'var(--red)', fontSize: 20 }}>{money2(sumOf('Debit'))}</b> ({countOf('Debit')})</span>
+          <span className="small-muted">searched in every line, whichever tab is open</span>
+        </div>
+      )}
+      <LineTotals rows={rows} filtered={lf.activeCount > 0 || !!month} month={month} />
       <div className="tbl-wrap">
         <table>
           <thead>
