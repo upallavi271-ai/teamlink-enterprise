@@ -1,0 +1,454 @@
+// ---------------------------------------------------------------------------
+// CLIENT CRM ADD-ONS (founder 2026-12-01: "Build all six", after the comparison with the staffing CRMs on the market). Inside the five
+// Client CRM tabs (never a sixth module):
+//   Overview    Money & targets (this month's joinings, invoices, collections, BDE targets), Renewals, Client satisfaction
+//   Prospects   the prospect board: Not contacted -> Contacted -> Meeting -> Proposal sent -> Won / Lost, with the lost reason
+//   Follow-ups  WhatsApp / email a client from the row (the follow-up log gets the line), satisfaction calls due 30 days after a joining
+//   Clients     views: Contacts (people with their role, add / change them) and Fee terms & renewals
+// The server side is backend/src/crm/staffingMore.js. Every name opens in the drawer over the page (no switch to the ATS).
+// ---------------------------------------------------------------------------
+import { useEffect, useMemo, useState } from 'react';
+import api from '../../api';
+import { KpiRow, KpiTile, Panel, BarList } from '../../components/atskit/AtsKit.jsx';
+import StatusChip from '../../components/ui/StatusChip.jsx';
+import Modal from '../../components/Modal.jsx';
+import { HLink, useHistoryOpener } from '../../components/search/historyOpen.jsx';
+import { deptLabel } from '../../atsVocab';
+
+const clientHx = (id) => `/clients/${id}?tab=history`;
+const inr = (n) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
+const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+const errOf = (e, fb) => (e && e.response && e.response.data && e.response.data.error) || fb;
+const right = { textAlign: 'right' };
+const istMonth = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 7);
+const monthName = (m) => new Date(`${m}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+const digits = (p) => { const d = String(p || '').replace(/\D/g, ''); if (d.length === 10) return `91${d}`; if (d.length === 11 && d.startsWith('0')) return `91${d.slice(1)}`; return d.length >= 11 ? d : ''; };
+
+function useGet(url, deps = []) {
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState('');
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setErr('');
+    api.get(url).then((r) => { if (live) setData(r.data); }).catch((e) => { if (live) { setErr(errOf(e, 'Could not load this.')); setData(null); } });
+    return () => { live = false; };
+  }, [url, tick, ...deps]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { data, err, reload: () => setTick((t) => t + 1) };
+}
+function Flash({ msg }) { return msg ? <div className={`notice ${msg.bad ? 'red' : 'green'}`} role={msg.bad ? 'alert' : 'status'} style={{ marginBottom: 10 }}>{msg.text}</div> : null; }
+
+// ---- Overview: money & targets ---------------------------------------------------------------------------------------------------------
+export function MoneyTargets() {
+  const [month, setMonth] = useState(istMonth());
+  const { data: f, err, reload } = useGet(`/crm/staffing/forecast?month=${month}`, []);
+  const [pop, setPop] = useState(null); // 'joined' | 'toJoin' | 'targets'
+  const months = useMemo(() => Array.from({ length: 12 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i + 1); return new Date(d.getTime() + 5.5 * 3600e3).toISOString().slice(0, 7); }), []);
+  const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '—');
+  const t = f && f.totals;
+  return (
+    <Panel title="Money & targets" sub={`${monthName(month)} · the joinings of the month and the money they bring · BDE targets`}
+      extra={<select className="input" style={{ width: 'auto' }} aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)}>{months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}</select>}
+      action={f && f.canSetTargets ? { label: 'Set BDE targets', onClick: () => setPop('targets') } : null}>
+      {err && <div className="notice" role="alert">{err}</div>}
+      {!f && !err && <div className="small-muted">Loading…</div>}
+      {f && (
+        <>
+          <KpiRow>
+            <KpiTile icon="check" tone="green" label="Joined" value={t.joined} sub={t.targetJoinings ? `Target ${t.targetJoinings} · ${pct(t.joined, t.targetJoinings)}` : 'No joining target set'} onClick={() => setPop('joined')} />
+            <KpiTile icon="clock" tone="blue" label="Still to join this month" value={t.toJoin} sub="Selected / offer accepted, joining day ahead" onClick={() => setPop('toJoin')} />
+            {f.money && <KpiTile icon="file" tone="violet" label="Money from these joinings" value={inr(t.expected)} sub={t.targetRevenue ? `Target ${inr(t.targetRevenue)} · ${pct(t.expected, t.targetRevenue)}` : 'Each one\'s invoice, else the client\'s average'} onClick={() => setPop('joined')} />}
+            {f.money && <KpiTile icon="file" tone="teal" label="Invoiced in the month" value={inr(t.invoiced)} sub={`Collected ${inr(t.collected)}`} />}
+            {f.money && <KpiTile icon="chart" tone="amber" label="Next month (estimate)" value={inr(t.nextMonth)} sub="Average invoiced over the last 3 months" />}
+          </KpiRow>
+          <div className="tbl-wrap" style={{ marginTop: 10 }}>
+            <table className="table">
+              <thead><tr><th>Client manager (BDE)</th><th style={right}>Joined</th><th style={right}>Joining target</th><th style={right}>Still to join</th>{f.money && <><th style={right}>Money from joinings</th><th style={right}>Money target</th><th style={right}>Invoiced</th><th style={right}>Collected</th></>}</tr></thead>
+              <tbody>
+                {f.rows.map((r) => (
+                  <tr key={r.bde}>
+                    <td><b>{r.bde}</b></td>
+                    <td style={right}>{r.joined}</td>
+                    <td style={right}>{r.target && r.target.joinings ? <span title="Joined against the target">{`${r.target.joinings} · ${pct(r.joined, r.target.joinings)}`}</span> : '—'}</td>
+                    <td style={right}>{r.toJoin || '—'}</td>
+                    {f.money && <><td style={right}>{inr(r.expected)}</td><td style={right}>{r.target && r.target.revenue ? `${inr(r.target.revenue)} · ${pct(r.expected, r.target.revenue)}` : '—'}</td><td style={right}>{inr(r.invoiced)}</td><td style={right}>{inr(r.collected)}</td></>}
+                  </tr>
+                ))}
+                {!f.rows.length && <tr><td colSpan={8} className="cell-muted">Nothing in this month yet.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      {pop === 'joined' && f && <PeopleModal title={`Joined in ${monthName(month)} (${f.joinedList.length})`} rows={f.joinedList} money={f.money} onClose={() => setPop(null)} />}
+      {pop === 'toJoin' && f && <PeopleModal title={`Still to join in ${monthName(month)} (${f.toJoinList.length})`} rows={f.toJoinList} money={f.money} onClose={() => setPop(null)} />}
+      {pop === 'targets' && f && <TargetsModal month={month} rows={f.rows} onClose={() => setPop(null)} onSaved={() => { setPop(null); reload(); }} />}
+    </Panel>
+  );
+}
+function PeopleModal({ title, rows, money, onClose }) {
+  return (
+    <Modal title={title} size="ccrm-pop" onClose={onClose} bodyStyle={{ padding: 0 }}>
+      {rows.length ? (
+        <div className="tbl-wrap">
+          <table className="table">
+            <thead><tr><th>Person</th><th>Joining day</th><th>Client</th><th>BDE</th>{money && <th style={right}>Money</th>}</tr></thead>
+            <tbody>{rows.map((r) => <tr key={r.id}><td><HLink to={`/ats/history/candidate/${r.candidateId}`}><b>{r.candidate}</b></HLink></td><td className="cell-muted">{day(r.on)}</td><td><HLink to={clientHx(r.clientId)}>{r.client}</HLink></td><td className="cell-muted">{r.bde}</td>{money && <td style={right}>{inr(r.estimate)}<div className="small-muted" style={{ fontSize: 11 }}>{r.invoiced ? 'invoice raised' : 'estimate'}</div></td>}</tr>)}</tbody>
+          </table>
+        </div>
+      ) : <div className="empty"><h3>Nobody</h3>No one in this list for the month.</div>}
+    </Modal>
+  );
+}
+function TargetsModal({ month, rows, onClose, onSaved }) {
+  const [v, setV] = useState(() => Object.fromEntries(rows.filter((r) => r.bde !== 'No BDE yet').map((r) => [r.bde, { joinings: (r.target && r.target.joinings) || '', revenue: (r.target && r.target.revenue) || '' }])));
+  const [extra, setExtra] = useState('');
+  const [msg, setMsg] = useState(null);
+  const save = () => api.put('/crm/staffing/targets', { month, targets: v }).then(onSaved).catch((e) => setMsg({ bad: true, text: errOf(e, 'The targets did not save.') }));
+  const set = (k, f, val) => setV((x) => ({ ...x, [k]: { ...x[k], [f]: val } }));
+  return (
+    <Modal title={`BDE targets - ${monthName(month)}`} onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="button" className="btn btn-primary" onClick={save}>Save targets</button></>}>
+      <Flash msg={msg} />
+      <table className="table">
+        <thead><tr><th>BDE</th><th>Joinings</th><th>Money (₹)</th></tr></thead>
+        <tbody>{Object.keys(v).map((k) => (
+          <tr key={k}><td><b>{k}</b></td>
+            <td><input className="input" type="number" min="0" style={{ width: 110 }} value={v[k].joinings} onChange={(e) => set(k, 'joinings', e.target.value)} aria-label={`${k} joining target`} /></td>
+            <td><input className="input" type="number" min="0" step="1000" style={{ width: 150 }} value={v[k].revenue} onChange={(e) => set(k, 'revenue', e.target.value)} aria-label={`${k} money target`} /></td></tr>
+        ))}</tbody>
+      </table>
+      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+        <input className="input" placeholder="Another BDE's name, exactly as on their clients" value={extra} onChange={(e) => setExtra(e.target.value)} />
+        <button type="button" className="btn" disabled={!extra.trim()} onClick={() => { setV((x) => ({ ...x, [extra.trim()]: x[extra.trim()] || { joinings: '', revenue: '' } })); setExtra(''); }}>Add</button>
+      </div>
+      <div className="small-muted" style={{ marginTop: 6 }}>A blank line has no target. Targets count the people who joined in the month and the money their joinings bring.</div>
+    </Modal>
+  );
+}
+
+// ---- Overview: renewals + satisfaction ------------------------------------------------------------------------------------------------
+const RENEW_TONE = { Expired: 'red', 'Renews in 30 days': 'red', 'Renews in 60 days': 'amber', Running: 'green', 'Not signed': 'slate', 'No dates': 'slate' };
+const RENEW_ORDER = ['Expired', 'Renews in 30 days', 'Renews in 60 days', 'Running', 'No dates', 'Not signed'];
+export function RenewalsPanel() {
+  const { data, err } = useGet('/crm/staffing/terms');
+  const [pick, setPick] = useState(null);
+  const rows = (data && data.rows.filter((r) => !r.inactive)) || [];
+  const groups = RENEW_ORDER.map((s) => ({ key: s, label: s, value: rows.filter((r) => r.renewal.state === s).length, tone: RENEW_TONE[s], onClick: () => setPick(s) }));
+  return (
+    <Panel title="Agreement renewals" sub="12 months from the start, renewing by itself (clause 2.1) - 30 days' notice to change the fee · press one to list them">
+      {err && <div className="notice" role="alert">{err}</div>}
+      {!data && !err && <div className="small-muted">Loading…</div>}
+      {data && <BarList rows={groups} />}
+      {pick && <Modal title={`Agreements: ${pick} (${rows.filter((r) => r.renewal.state === pick).length})`} size="ccrm-pop" onClose={() => setPick(null)} bodyStyle={{ padding: 0 }}><TermsTable rows={rows.filter((r) => r.renewal.state === pick)} /></Modal>}
+    </Panel>
+  );
+}
+function TermsTable({ rows }) {
+  const openHx = useHistoryOpener();
+  if (!rows.length) return <div className="empty"><h3>Nothing here</h3>No client in this list.</div>;
+  return (
+    <div className="tbl-wrap">
+      <table className="table">
+        <thead><tr><th>Client</th><th>BDE</th><th>Fee</th><th>Payment</th><th>Guarantee</th><th>Started</th><th>Term ends / renews</th><th>Renewal</th></tr></thead>
+        <tbody>{rows.map((r) => (
+          <tr key={r.clientId} style={{ cursor: 'pointer' }} onClick={(e) => { if (!e.target.closest('a,button')) openHx(clientHx(r.clientId)); }}>
+            <td><HLink to={clientHx(r.clientId)}><b>{r.client}</b></HLink><div className="small-muted" style={{ fontSize: 11.5 }}>{deptLabel(r.department) || r.department || ''}</div></td>
+            <td className="cell-muted">{r.bde || '—'}</td>
+            <td>{r.fee}{!r.feeSet && <div className="small-muted" style={{ fontSize: 11 }}>standard - not written on the client</div>}</td>
+            <td className="cell-muted">{r.paymentDue || '—'}</td>
+            <td className="cell-muted">{r.guarantee || '—'}</td>
+            <td className="cell-muted">{day(r.renewal.start)}</td>
+            <td className="cell-muted">{r.renewal.end ? `${day(r.renewal.end)}${r.renewal.days != null && r.renewal.days >= 0 ? ` · in ${r.renewal.days} days` : ''}` : '—'}{r.renewal.assumed && r.renewal.end ? <div className="small-muted" style={{ fontSize: 11 }}>no end written: yearly from the start</div> : null}</td>
+            <td><StatusChip status={r.renewal.state} tone={RENEW_TONE[r.renewal.state]} /></td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+  );
+}
+export function TermsView({ q }) {
+  const { data, err } = useGet('/crm/staffing/terms');
+  const [state, setState] = useState('');
+  const needle = String(q || '').trim().toLowerCase();
+  const all = (data && data.rows.filter((r) => !r.inactive)) || [];
+  const rows = all.filter((r) => (!state || r.renewal.state === state) && (!needle || `${r.client} ${r.bde || ''} ${r.department || ''}`.toLowerCase().includes(needle)))
+    .sort((a, b) => RENEW_ORDER.indexOf(a.renewal.state) - RENEW_ORDER.indexOf(b.renewal.state) || (a.renewal.days ?? 99999) - (b.renewal.days ?? 99999));
+  return (
+    <Panel title={`Fee terms & renewals (${rows.length})`} sub="Each client's fee, payment days, guarantee and when the agreement term ends - soonest first" flush
+      extra={<select className="input" style={{ width: 'auto' }} aria-label="Renewal" value={state} onChange={(e) => setState(e.target.value)}><option value="">{`Any renewal (${all.length})`}</option>{RENEW_ORDER.map((s) => <option key={s} value={s}>{`${s} (${all.filter((r) => r.renewal.state === s).length})`}</option>)}</select>}>
+      {err && <div className="notice" role="alert">{err}</div>}
+      {!data && !err && <div className="small-muted" style={{ padding: 12 }}>Loading…</div>}
+      {data && <TermsTable rows={rows} />}
+    </Panel>
+  );
+}
+
+export function SatisfactionPanel() {
+  const { data, err, reload } = useGet('/crm/staffing/csat');
+  const [pop, setPop] = useState(null);
+  const stars = (n) => (n == null ? '—' : `${n} / 5`);
+  return (
+    <Panel title="Client satisfaction" sub="30 days after a person joins, the client is asked how it is going (1-5)">
+      {err && <div className="notice" role="alert">{err}</div>}
+      {!data && !err && <div className="small-muted">Loading…</div>}
+      {data && (
+        <BarList showShare={false} format={(v) => v} rows={[
+          { key: 'due', label: 'Calls due (joined 30+ days ago, not asked)', value: data.due.length, tone: 'amber', onClick: () => setPop('due') },
+          { key: 'done', label: `Answers recorded · average ${stars(data.average)}`, value: data.answered.length, tone: 'green', onClick: () => setPop('done') },
+          { key: 'low', label: 'Clients rating 2 or less', value: data.clients.filter((c) => c.avg <= 2).length, tone: 'red', onClick: () => setPop('done') },
+        ]} />
+      )}
+      {pop === 'due' && data && <Modal title={`Satisfaction calls due (${data.due.length})`} size="ccrm-pop" onClose={() => setPop(null)} bodyStyle={{ padding: 0 }}><CsatDueTable rows={data.due} canEdit={data.canEdit} onSaved={reload} /></Modal>}
+      {pop === 'done' && data && <Modal title={`Satisfaction answers (${data.answered.length})`} size="ccrm-pop" onClose={() => setPop(null)} bodyStyle={{ padding: 0 }}><CsatDoneTable rows={data.answered} /></Modal>}
+    </Panel>
+  );
+}
+function CsatDoneTable({ rows }) {
+  if (!rows.length) return <div className="empty"><h3>No answers yet</h3>Record a client's answer from Satisfaction calls due.</div>;
+  return (
+    <div className="tbl-wrap"><table className="table">
+      <thead><tr><th>Client</th><th>Person</th><th>Joined</th><th>Rating</th><th>Still working</th><th>What the client said</th><th>Asked by</th></tr></thead>
+      <tbody>{rows.map((r) => <tr key={r.applicationId}><td><HLink to={clientHx(r.clientId)}><b>{r.client}</b></HLink></td><td><HLink to={`/ats/history/candidate/${r.candidateId}`}>{r.candidate}</HLink></td><td className="cell-muted">{day(r.joinedOn)}</td><td><StatusChip status={`${r.rating} / 5`} tone={r.rating <= 2 ? 'red' : r.rating === 3 ? 'amber' : 'green'} /></td><td className="cell-muted">{r.stillWorking}</td><td>{r.comment || '—'}</td><td className="cell-muted">{r.byName || '—'} · {day(r.at)}</td></tr>)}</tbody>
+    </table></div>
+  );
+}
+export function CsatDueTable({ rows, canEdit, onSaved }) {
+  const [rec, setRec] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const [done, setDone] = useState(() => new Set());
+  const list = rows.filter((r) => !done.has(r.applicationId));
+  if (!list.length) return <><Flash msg={msg} /><div className="empty"><h3>No call due</h3>Every joining of the last 4 months older than 30 days has an answer.</div></>;
+  return (
+    <>
+      <div style={{ padding: '8px 12px 0' }}><Flash msg={msg} /></div>
+      <div className="tbl-wrap"><table className="table">
+        <thead><tr><th>Client</th><th>Person</th><th>Joined</th><th>Whom to call</th><th>BDE</th><th /></tr></thead>
+        <tbody>{list.map((r) => (
+          <tr key={r.applicationId}>
+            <td><HLink to={clientHx(r.clientId)}><b>{r.client}</b></HLink></td>
+            <td><HLink to={`/ats/history/candidate/${r.candidateId}`}>{r.candidate}</HLink><div className="small-muted" style={{ fontSize: 11.5 }}>{r.job}</div></td>
+            <td className="cell-muted">{day(r.joinedOn)} · {r.daysSince} days</td>
+            <td>{r.contact || r.phone ? <>{r.contact || ''}{r.phone ? <div><a href={`tel:${r.phone}`}>{r.phone}</a></div> : null}</> : <span className="cell-muted">No contact saved - add one in Clients › Contacts</span>}</td>
+            <td className="cell-muted">{r.bde || '—'}</td>
+            <td>{canEdit ? <button type="button" className="btn btn-sm btn-primary" onClick={() => setRec(r)}>Record answer</button> : null}</td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+      {rec && <CsatModal r={rec} onClose={() => setRec(null)} onSaved={(text) => { setDone((s) => new Set([...s, rec.applicationId])); setMsg({ text }); setRec(null); if (onSaved) onSaved(); }} />}
+    </>
+  );
+}
+function CsatModal({ r, onClose, onSaved }) {
+  const [rating, setRating] = useState(0);
+  const [still, setStill] = useState('Yes');
+  const [comment, setComment] = useState('');
+  const [msg, setMsg] = useState(null);
+  const save = () => api.post('/crm/staffing/csat', { applicationId: r.applicationId, rating, stillWorking: still, comment }).then((x) => onSaved(x.data.message)).catch((e) => setMsg({ bad: true, text: errOf(e, 'It did not save.') }));
+  const WORDS = ['', 'Very unhappy', 'Unhappy', 'Okay', 'Happy', 'Very happy'];
+  return (
+    <Modal title={`How is ${r.candidate} doing at ${r.client}?`} onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="button" className="btn btn-primary" disabled={!rating} onClick={save}>Save the answer</button></>}>
+      <Flash msg={msg} />
+      <div className="small-muted" style={{ marginBottom: 8 }}>Ask the client how happy they are with this joining. The answer also goes on the client's follow-up log.</div>
+      <div role="radiogroup" aria-label="Rating" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+        {[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" role="radio" aria-checked={rating === n} className={`btn${rating === n ? ' btn-primary' : ''}`} onClick={() => setRating(n)}>{`${n} · ${WORDS[n]}`}</button>)}
+      </div>
+      <label className="small-muted" htmlFor="csat-still">Still working there?</label>
+      <select id="csat-still" className="input" style={{ width: 'auto', display: 'block', marginBottom: 10 }} value={still} onChange={(e) => setStill(e.target.value)}><option>Yes</option><option>No</option></select>
+      <textarea className="input" rows={3} placeholder="What the client said (optional)" value={comment} onChange={(e) => setComment(e.target.value)} />
+    </Modal>
+  );
+}
+
+// ---- Prospects: the stage board ---------------------------------------------------------------------------------------------------
+const STAGE_TONE = { 'Not contacted': 'slate', Contacted: 'blue', Meeting: 'violet', 'Proposal sent': 'amber', Won: 'green', Lost: 'red' };
+export function ProspectBoard({ clients, lifeOf, q }) {
+  const { data, err, reload } = useGet('/crm/staffing/stages');
+  const [lose, setLose] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const needle = String(q || '').trim().toLowerCase();
+  if (err) return <div className="notice" role="alert">{err}</div>;
+  if (!data) return <div className="small-muted">Loading the prospect stages…</div>;
+  const stageOf = (c) => { const s = data.rows[c.id]; if (s && s.stage === 'Lost') return 'Lost'; if (lifeOf(c) !== 'New') return 'Won'; return (s && s.stage) || 'Not contacted'; };
+  // the board: every new client (no requirement yet), and anyone who was moved on the board (a Won one stays visible 60 days)
+  const list = clients.filter((c) => lifeOf(c) === 'New' || (data.rows[c.id] && (data.rows[c.id].stage === 'Lost' || (Date.now() - new Date(data.rows[c.id].at).getTime()) < 60 * 86400000)))
+    .filter((c) => !needle || `${c.name} ${c.bdeLabel || c.bdeName || ''} ${c.ownerDepartment || ''}`.toLowerCase().includes(needle));
+  const move = (c, stage, extra = {}) => api.put('/crm/staffing/stage', { clientId: c.id, stage, ...extra })
+    .then((r) => { setMsg({ text: r.data.message }); reload(); }).catch((e) => setMsg({ bad: true, text: errOf(e, 'It did not move.') }));
+  const lost = list.filter((c) => stageOf(c) === 'Lost');
+  const reasons = data.lostReasons.map((k) => ({ key: k, label: k, value: lost.filter((c) => data.rows[c.id] && data.rows[c.id].lostReason === k).length }));
+  return (
+    <>
+      <Flash msg={msg} />
+      <div className="crm-client-board">
+        {data.stages.map((st) => {
+          const col = list.filter((c) => stageOf(c) === st);
+          return (
+            <div key={st} className="crm-client-col">
+              <div className="crm-client-col-head"><b><StatusChip status={st} tone={STAGE_TONE[st]} /></b> <span className="small-muted">{col.length}</span></div>
+              {col.slice(0, 60).map((c) => {
+                const s = data.rows[c.id];
+                return (
+                  <div key={c.id} className="crm-client-card">
+                    <HLink to={clientHx(c.id)}><b>{c.name}</b></HLink>
+                    <span className="small-muted">{[deptLabel(c.ownerDepartment) || c.ownerDepartment, c.bdeLabel || c.bdeName].filter(Boolean).join(' · ')}</span>
+                    {s && s.lostReason && st === 'Lost' ? <span className="small-muted">{`Lost: ${s.lostReason}`}</span> : null}
+                    {s && s.at ? <span className="small-muted" style={{ fontSize: 11 }}>{`${s.byName || ''} · ${day(s.at)}`}</span> : <span className="small-muted" style={{ fontSize: 11 }}>{`Added ${day(c.createdAt)}`}</span>}
+                    {data.canEdit && st !== 'Won' && (
+                      <select className="input" style={{ width: '100%', marginTop: 4, padding: '2px 6px', fontSize: 12.5 }} aria-label={`Move ${c.name}`} value="" onChange={(e) => { const v = e.target.value; if (!v) return; if (v === 'Lost') setLose(c); else move(c, v); }}>
+                        <option value="">Move to…</option>
+                        {data.stages.filter((x) => x !== st && x !== 'Won').map((x) => <option key={x} value={x}>{x}</option>)}
+                      </select>
+                    )}
+                  </div>
+                );
+              })}
+              {col.length > 60 && <div className="small-muted">{`${col.length - 60} more - search to find one`}</div>}
+              {!col.length && <div className="small-muted">None</div>}
+            </div>
+          );
+        })}
+      </div>
+      <div className="small-muted" style={{ margin: '6px 0 12px', fontSize: 12 }}>Won comes by itself when the client's first requirement arrives. Lost asks why.</div>
+      {lost.length > 0 && <Panel title={`Why prospects were lost (${lost.length})`}><BarList rows={reasons} /></Panel>}
+      {lose && <LostModal c={lose} reasons={data.lostReasons} onClose={() => setLose(null)} onSave={(reason, note) => { move(lose, 'Lost', { lostReason: reason, note }); setLose(null); }} />}
+    </>
+  );
+}
+function LostModal({ c, reasons, onClose, onSave }) {
+  const [reason, setReason] = useState('');
+  const [note, setNote] = useState('');
+  return (
+    <Modal title={`Lost: ${c.name}`} onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="button" className="btn btn-primary" disabled={!reason} onClick={() => onSave(reason, note)}>Mark as lost</button></>}>
+      <label className="small-muted" htmlFor="lost-why">Why was it lost?</label>
+      <select id="lost-why" className="input" style={{ marginBottom: 10 }} value={reason} onChange={(e) => setReason(e.target.value)}><option value="">Pick a reason</option>{reasons.map((r) => <option key={r}>{r}</option>)}</select>
+      <textarea className="input" rows={3} placeholder="A note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+    </Modal>
+  );
+}
+
+// ---- Clients: contacts with roles -------------------------------------------------------------------------------------------------
+export function ContactsView({ q }) {
+  const { data, err, reload } = useGet('/crm/staffing/contacts');
+  const [show, setShow] = useState('');
+  const [edit, setEdit] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const needle = String(q || '').trim().toLowerCase();
+  if (err) return <div className="notice" role="alert">{err}</div>;
+  if (!data) return <div className="small-muted">Loading the contacts…</div>;
+  const hasPhone = (r) => r.people.some((p) => p.phone || p.whatsapp);
+  const rows = data.rows.filter((r) => (!needle || `${r.client} ${r.bde || ''} ${r.people.map((p) => p.name).join(' ')}`.toLowerCase().includes(needle))
+    && (!show || (show === 'none' ? !r.people.length : show === 'nophone' ? !hasPhone(r) : r.people.length > 0)))
+    .sort((a, b) => b.people.length - a.people.length || a.client.localeCompare(b.client));
+  const cell = (r, slot) => {
+    const p = r.people.find((x) => x.slot === slot);
+    if (!p) return <span className="cell-muted">—</span>;
+    return <>{p.name ? <b>{p.name}</b> : null}{p.designation ? <span className="small-muted">{` · ${p.designation}`}</span> : null}
+      {p.phone ? <div><a href={`tel:${p.phone}`}>{p.phone}</a></div> : null}{p.email ? <div><a href={`mailto:${p.email}`}>{p.email}</a></div> : null}</>;
+  };
+  return (
+    <Panel title={`Contacts (${rows.length})`} sub="The people at each client and their role - press Add / change to fill them in" flush
+      extra={<select className="input" style={{ width: 'auto' }} aria-label="Which clients" value={show} onChange={(e) => setShow(e.target.value)}>
+        <option value="">{`All clients (${data.rows.length})`}</option>
+        <option value="none">{`No contact saved (${data.rows.filter((r) => !r.people.length).length})`}</option>
+        <option value="nophone">{`No phone number (${data.rows.filter((r) => !hasPhone(r)).length})`}</option>
+        <option value="some">{`With contacts (${data.rows.filter((r) => r.people.length).length})`}</option>
+      </select>}>
+      <div style={{ padding: '8px 12px 0' }}><Flash msg={msg} /></div>
+      <div className="tbl-wrap">
+        <table className="table">
+          <thead><tr><th>Client</th>{data.slots.map((s) => <th key={s.slot}>{s.role}</th>)}<th /></tr></thead>
+          <tbody>{rows.map((r) => (
+            <tr key={r.clientId}>
+              <td><HLink to={clientHx(r.clientId)}><b>{r.client}</b></HLink><div className="small-muted" style={{ fontSize: 11.5 }}>{[deptLabel(r.department) || r.department, r.bde].filter(Boolean).join(' · ')}</div></td>
+              {data.slots.map((s) => <td key={s.slot}>{cell(r, s.slot)}</td>)}
+              <td><button type="button" className="btn btn-sm" onClick={() => setEdit(r)}>Add / change</button></td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+      {edit && <ContactModal r={edit} slots={data.slots} onClose={() => setEdit(null)} onSaved={(text) => { setMsg({ text }); setEdit(null); reload(); }} />}
+    </Panel>
+  );
+}
+function ContactModal({ r, slots, onClose, onSaved }) {
+  const start = {};
+  slots.forEach((s) => { const p = r.people.find((x) => x.slot === s.slot) || {}; Object.entries(s.fields).forEach(([k, col]) => { start[col] = p[k] || ''; }); });
+  const [v, setV] = useState(start);
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const save = () => {
+    const body = {};
+    Object.keys(v).forEach((k) => { if (String(v[k] || '').trim() !== String(start[k] || '').trim()) body[k] = String(v[k] || '').trim() || null; });
+    if (!Object.keys(body).length) { onClose(); return; }
+    setBusy(true);
+    api.put(`/clients/${r.clientId}`, body).then(() => onSaved(`${r.client}: contacts saved.`)).catch((e) => { setBusy(false); setMsg({ bad: true, text: errOf(e, 'The contacts did not save.') }); });
+  };
+  const LABEL = { name: 'Name', designation: 'Designation', phone: 'Phone', email: 'Email', whatsapp: 'WhatsApp' };
+  return (
+    <Modal title={`Contacts - ${r.client}`} size="wide" onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="button" className="btn btn-primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save contacts'}</button></>}>
+      <Flash msg={msg} />
+      {slots.map((s) => (
+        <fieldset key={s.slot} style={{ border: '1px solid var(--border, #e2e8f0)', borderRadius: 10, padding: '8px 10px', marginBottom: 10 }}>
+          <legend style={{ padding: '0 6px', fontWeight: 600 }}>{s.role}</legend>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 8 }}>
+            {Object.entries(s.fields).map(([k, col]) => <input key={col} className="input" aria-label={`${s.role} ${LABEL[k]}`} placeholder={LABEL[k]} type={k === 'email' ? 'email' : k === 'phone' || k === 'whatsapp' ? 'tel' : 'text'} value={v[col]} onChange={(e) => setV((x) => ({ ...x, [col]: e.target.value }))} />)}
+          </div>
+        </fieldset>
+      ))}
+      <div className="small-muted">Saved on the client itself, the same fields as the ATS client page.</div>
+    </Modal>
+  );
+}
+
+// ---- Follow-ups: WhatsApp / email the client from the row -------------------------------------------------------------------------
+export function useClientContacts() {
+  const { data } = useGet('/crm/staffing/contacts');
+  return useMemo(() => new Map(((data && data.rows) || []).map((r) => [r.clientId, r])), [data]);
+}
+export function SendFollowUp({ c, contacts }) {
+  const [open, setOpen] = useState(false);
+  const row = contacts.get(c.id);
+  const people = (row && row.people) || [];
+  const phoneOne = people.find((p) => digits(p.whatsapp || p.phone));
+  const mailOne = people.find((p) => p.email);
+  if (!phoneOne && !mailOne) return <span className="cell-muted" title="Add a contact in Clients › Contacts">No contact</span>;
+  return (
+    <>
+      <button type="button" className="btn btn-sm" onClick={() => setOpen(true)}>Send follow-up</button>
+      {open && <SendModal c={c} people={people} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+function SendModal({ c, people, onClose }) {
+  const reachable = people.filter((p) => digits(p.whatsapp || p.phone) || p.email);
+  const [who, setWho] = useState(0);
+  const p = reachable[who] || {};
+  const open = Number(c.openRequirements) || 0;
+  const [text, setText] = useState(`Hello ${p.name || ''},\n\n${open ? `Following up on the ${open} open position(s) at ${c.name}. Could you share your feedback on the profiles we sent and the interview slots?` : `Checking in from TeamLink - do you have any new openings at ${c.name} we can help you fill?`}${c.nextAction ? `\n\n(${c.nextAction})` : ''}\n\nThank you,\nTeamLink`);
+  const [msg, setMsg] = useState(null);
+  const log = (how) => api.post('/client-followlog', { clientId: c.id, note: `${how} follow-up sent to ${p.name || 'the client'}: ${text.replace(/\s+/g, ' ').slice(0, 400)}` })
+    .then(() => setMsg({ text: `Opened ${how}. The follow-up is written on ${c.name}'s log.` })).catch((e) => setMsg({ bad: true, text: errOf(e, 'Opened, but the log line did not save.') }));
+  const wa = () => { window.open(`https://wa.me/${digits(p.whatsapp || p.phone)}?text=${encodeURIComponent(text)}`, '_blank', 'noopener'); log('WhatsApp'); };
+  const mail = () => { window.location.href = `mailto:${p.email}?subject=${encodeURIComponent(`Follow-up - ${c.name}`)}&body=${encodeURIComponent(text)}`; log('Email'); };
+  return (
+    <Modal title={`Follow-up - ${c.name}`} onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>Close</button>
+      {p.email && <button type="button" className="btn" onClick={mail}>Email</button>}
+      {digits(p.whatsapp || p.phone) && <button type="button" className="btn btn-primary" onClick={wa}>WhatsApp</button>}</>}>
+      <Flash msg={msg} />
+      {reachable.length > 1 && <select className="input" style={{ marginBottom: 8 }} aria-label="To" value={who} onChange={(e) => setWho(Number(e.target.value))}>{reachable.map((x, i) => <option key={x.slot} value={i}>{`${x.name || x.role} (${x.role})`}</option>)}</select>}
+      <div className="small-muted" style={{ marginBottom: 6 }}>{`To ${p.name || p.role}: ${[p.whatsapp || p.phone, p.email].filter(Boolean).join(' · ')}`}</div>
+      <textarea className="input" rows={8} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message" />
+      <div className="small-muted" style={{ marginTop: 6 }}>WhatsApp / your mail opens with this text; you press send there. The line goes on the client's follow-up log.</div>
+    </Modal>
+  );
+}
+export function CsatDuePanel() {
+  const { data, err, reload } = useGet('/crm/staffing/csat');
+  return (
+    <Panel title={`Satisfaction calls due${data ? ` (${data.due.length})` : ''}`} sub="People who joined 30+ days ago (last 4 months) - ask the client how it is going" flush>
+      {err && <div className="notice" role="alert">{err}</div>}
+      {!data && !err && <div className="small-muted" style={{ padding: 12 }}>Loading…</div>}
+      {data && <CsatDueTable rows={data.due} canEdit={data.canEdit} onSaved={reload} />}
+    </Panel>
+  );
+}

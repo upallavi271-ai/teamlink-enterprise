@@ -76,6 +76,17 @@ router.use('/a', require('./crmWaveA')); // all under /api/crm/a/... (a path of 
 router.get('/me', wrap((req) => CRM.me(req.user)));
 // the Client (staffing) CRM's drill-downs: a number opens its own rows (crm/staffingDrill.js, 2026-12-01)
 router.post('/staffing/drill', async (req, res, next) => { try { res.json(await require('../crm/staffingDrill').drill(req.user, req.body || {})); } catch (e) { next(e); } }); // eslint-disable-line global-require
+// the Client CRM add-ons (crm/staffingMore.js, 2026-12-01): contacts, fee terms + renewals, forecast + BDE targets, prospect stages, satisfaction
+const SM = () => require('../crm/staffingMore'); // eslint-disable-line global-require
+const smSend = (res, r) => (r && r.status ? res.status(r.status).json(r.body) : res.json(r));
+router.get('/staffing/contacts', async (req, res, next) => { try { res.json(await SM().contacts(req.user)); } catch (e) { next(e); } });
+router.get('/staffing/terms', async (req, res, next) => { try { res.json(await SM().terms(req.user)); } catch (e) { next(e); } });
+router.get('/staffing/forecast', async (req, res, next) => { try { res.json(await SM().forecast(req.user, String(req.query.month || ''))); } catch (e) { next(e); } });
+router.put('/staffing/targets', async (req, res, next) => { try { smSend(res, await SM().setTargets(req.user, req.body || {})); } catch (e) { next(e); } });
+router.get('/staffing/stages', async (req, res, next) => { try { res.json(await SM().stages(req.user)); } catch (e) { next(e); } });
+router.put('/staffing/stage', async (req, res, next) => { try { smSend(res, await SM().setStage(req.user, req.body || {})); } catch (e) { next(e); } });
+router.get('/staffing/csat', async (req, res, next) => { try { res.json(await SM().csat(req.user)); } catch (e) { next(e); } });
+router.post('/staffing/csat', async (req, res, next) => { try { smSend(res, await SM().recordCsat(req.user, req.body || {})); } catch (e) { next(e); } });
 router.get('/dashboard', wrap((req) => CRM.dashboard(req.user, { mine: String(req.query.mine || '') === '1' })));
 router.post('/duplicates', wrap(async (req) => ({ status: 200, body: { duplicates: await CRM.duplicatesOf(req.body || {}, { exceptLeadId: req.body && req.body.exceptLeadId }) } })));
 

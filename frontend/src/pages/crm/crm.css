@@ -284,3 +284,6 @@ main:has(> .crm-page){max-width:1680px;margin:0}
 .modal.ccrm-pop { width: min(1240px, 96vw); max-width: 96vw; max-height: 90vh; display: flex; flex-direction: column; }
 .modal.ccrm-pop .modal-body { overflow: auto; }
 .modal.ccrm-pop .tbl-wrap { max-height: none !important; }
+.ccrm-row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin: 16px 0; align-items: stretch; }
+@media (max-width: 1000px) { .ccrm-row2 { grid-template-columns: minmax(0, 1fr); } }
+.crm-client-card select { cursor: pointer; }

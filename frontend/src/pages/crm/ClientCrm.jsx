@@ -7,6 +7,8 @@
 //   dashboard -> Overview        clients, agreements, open requirements, joinings, money, what needs attention, BDEs
 //   leads     -> Prospects       clients with no requirement yet or an agreement still to sign
 //   followups -> Follow-ups      the client follow-up lines (last 30 days) and the next actions that are due
+// The six add-ons of 2026-12-01 (money & targets, renewals, satisfaction, prospect board, contacts, fee terms, WhatsApp / email
+// follow-ups) are in ClientCrmMore.jsx.
 //   deals     -> Pipeline        clients by agreement step (Made -> Sent -> Viewed -> Signed -> Active)
 //   accounts  -> Clients         every client with its numbers
 // Nothing is copied: the numbers come from GET /clients and GET /client-followlog/team, the same rows the ATS shows. A row opens the
@@ -22,6 +24,7 @@ import { HLink, useHistoryOpener } from '../../components/search/historyOpen.jsx
 import { agreementIsSigned, deptLabel } from '../../atsVocab';
 import { AGREEMENT_STEPS, agreementStepOf, agreementStepLabel } from '../../components/clients/AgreementStep.jsx';
 import '../../components/clientsreq-v4/crq4.css'; // the Clients page's four-panel row (crq4-row4)
+import { MoneyTargets, RenewalsPanel, SatisfactionPanel, ProspectBoard, ContactsView, TermsView, useClientContacts, SendFollowUp, CsatDuePanel } from './ClientCrmMore.jsx'; // the six add-ons (2026-12-01)
 
 export const SIDE_KEY = 'tl.crm.side';
 // OWN ADDRESSES (founder 2026-12-01: "there is no proper navigation in crm (for staffing) - prospect meedha click chesthey leads lo ki
@@ -208,6 +211,11 @@ function Overview({ clients: allClients }) {
           { key: 'wt', label: 'Waiting for client answer', value: waitingFeedback.reduce((n, c) => n + Number(c.awaitingFeedback), 0), onClick: () => show('att:f', `Clients who owe feedback on shared profiles (${waitingFeedback.length})`, waitingFeedback) },
         ]} /></Panel>
       </div>
+      <MoneyTargets />
+      <div className="ccrm-row2">
+        <RenewalsPanel />
+        <SatisfactionPanel />
+      </div>
       <Panel title="BDEs" sub="Each client manager's clients and what they hold · press a row to list the clients" flush>
         <div className="tbl-wrap">
           <table className="table">
@@ -274,8 +282,11 @@ function Prospects({ clients, q, setQ }) {
   const unsigned = clients.filter((c) => !['Inactive', 'New'].includes(lifeOf(c)) && !agreementIsSigned(c.agreementStatus) && hit(c, q)).sort(byNew);
   return (
     <>
-      <Panel title={`New - no requirement yet (${fresh.length})`} sub="Active clients with no job yet and no active agreement - get the first requirement (newest first)">
+      <Panel title="Prospect board" sub="New clients by stage: Not contacted → Contacted → Meeting → Proposal sent → Won / Lost · move a card with its Move to…">
         <Search q={q} setQ={setQ} />
+        <ProspectBoard clients={clients} lifeOf={lifeOf} q={q} />
+      </Panel>
+      <Panel title={`New - no requirement yet (${fresh.length})`} sub="Active clients with no job yet and no active agreement - get the first requirement (newest first)">
         <ClientTable list={fresh} extra={['Added', (c) => day(c.createdAt)]} />
       </Panel>
       <Panel title={`Agreement still to sign (${unsigned.length})`} sub="Clients we already work for whose agreement is not signed">
@@ -328,14 +339,34 @@ function useClientFilters(clients, { hideInactive = true, q = '', setQ = null } 
   return { list, bar, f };
 }
 
+// THREE VIEWS OF THE CLIENTS (2026-12-01 add-ons): the list, the contacts with their role, the fee terms with the agreement renewal
+const CLIENT_VIEWS = [['list', 'Clients'], ['contacts', 'Contacts'], ['terms', 'Fee terms & renewals']];
 function ClientList({ clients, q, setQ }) {
+  const [view, setView] = useState('list');
   const fx = useClientFilters(clients, { hideInactive: true, q, setQ });
   const list = [...fx.list].sort((a, b) => (Number(b.openRequirements) || 0) - (Number(a.openRequirements) || 0) || a.name.localeCompare(b.name));
+  const views = (
+    <div className="crm-side crm-side-sub" role="tablist" aria-label="Clients view" style={{ marginBottom: 10 }}>
+      {CLIENT_VIEWS.map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={view === k} className={`btn btn-sm${view === k ? ' btn-primary' : ''}`} onClick={() => setView(k)}>{label}</button>)}
+    </div>
+  );
+  if (view !== 'list') {
+    return (
+      <>
+        {views}
+        <Search q={q} setQ={setQ} />
+        {view === 'contacts' ? <ContactsView q={q} /> : <TermsView q={q} />}
+      </>
+    );
+  }
   return (
+    <>
+    {views}
     <Panel title={`Clients (${list.length})`} sub={fx.f.status ? 'Most open requirements first' : 'Inactive clients are left out until Status asks for them · most open requirements first'}>
       <div style={{ marginBottom: 10 }}>{fx.bar}</div>
       <ClientTable list={list} />
     </Panel>
+    </>
   );
 }
 
@@ -479,6 +510,7 @@ function Pipeline({ clients }) {
 }
 
 function FollowUps({ clients }) {
+  const contacts = useClientContacts();
   const [log, setLog] = useState(null);
   const [err, setErr] = useState('');
   useEffect(() => {
@@ -494,12 +526,13 @@ function FollowUps({ clients }) {
         {due.length ? (
           <div className="tbl-wrap">
             <table className="table">
-              <thead><tr><th>Client</th><th>Next step</th><th>Who</th><th>Due</th></tr></thead>
-              <tbody>{due.slice(0, 200).map((c) => <tr key={c.id}><td><ClientLink c={c} /></td><td>{c.nextAction}</td><td className="cell-muted">{c.nextActionOwner || c.bdeLabel || c.bdeName || '—'}</td><td>{c.nextActionOverdue ? <StatusChip status="Late" tone="red" /> : null} {day(c.nextActionDue)}</td></tr>)}</tbody>
+              <thead><tr><th>Client</th><th>Next step</th><th>Who</th><th>Due</th><th>WhatsApp / email</th></tr></thead>
+              <tbody>{due.slice(0, 200).map((c) => <tr key={c.id}><td><ClientLink c={c} /></td><td>{c.nextAction}</td><td className="cell-muted">{c.nextActionOwner || c.bdeLabel || c.bdeName || '—'}</td><td>{c.nextActionOverdue ? <StatusChip status="Late" tone="red" /> : null} {day(c.nextActionDue)}</td><td><SendFollowUp c={c} contacts={contacts} /></td></tr>)}</tbody>
             </table>
           </div>
         ) : <div className="empty"><h3>Nothing due</h3>No client has a next step with a day.</div>}
       </Panel>
+      <CsatDuePanel />
       <Panel title="Client follow-ups - last 30 days" sub="What the BDEs wrote on each client, newest first" flush>
         {err && <div className="notice" role="alert">{err}</div>}
         {!log && <div className="small-muted">Loading…</div>}
