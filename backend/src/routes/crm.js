@@ -82,6 +82,7 @@ const smSend = (res, r) => (r && r.status ? res.status(r.status).json(r.body) : 
 router.get('/staffing/contacts', async (req, res, next) => { try { res.json(await SM().contacts(req.user)); } catch (e) { next(e); } });
 router.get('/staffing/terms', async (req, res, next) => { try { res.json(await SM().terms(req.user)); } catch (e) { next(e); } });
 router.get('/staffing/forecast', async (req, res, next) => { try { res.json(await SM().forecast(req.user, String(req.query.month || ''))); } catch (e) { next(e); } });
+router.post('/staffing/forecast', async (req, res, next) => { try { const b = req.body || {}; res.json(await SM().forecast(req.user, String(b.month || ''), { clientIds: b.clientIds, bdeNames: b.bdeOf })); } catch (e) { next(e); } }); // with the Overview's filters
 router.put('/staffing/targets', async (req, res, next) => { try { smSend(res, await SM().setTargets(req.user, req.body || {})); } catch (e) { next(e); } });
 router.get('/staffing/stages', async (req, res, next) => { try { res.json(await SM().stages(req.user)); } catch (e) { next(e); } });
 router.put('/staffing/stage', async (req, res, next) => { try { smSend(res, await SM().setStage(req.user, req.body || {})); } catch (e) { next(e); } });

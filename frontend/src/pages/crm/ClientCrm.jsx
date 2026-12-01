@@ -24,7 +24,7 @@ import { HLink, useHistoryOpener } from '../../components/search/historyOpen.jsx
 import { agreementIsSigned, deptLabel } from '../../atsVocab';
 import { AGREEMENT_STEPS, agreementStepOf, agreementStepLabel } from '../../components/clients/AgreementStep.jsx';
 import '../../components/clientsreq-v4/crq4.css'; // the Clients page's four-panel row (crq4-row4)
-import { MoneyTargets, RenewalsPanel, SatisfactionPanel, ProspectBoard, ContactsView, TermsView, useClientContacts, SendFollowUp, CsatDuePanel } from './ClientCrmMore.jsx'; // the six add-ons (2026-12-01)
+import { MoneyTargets, ProspectBoard, ContactsView, TermsView, useClientContacts, SendFollowUp, CsatDueTable } from './ClientCrmMore.jsx'; // the six add-ons (2026-12-01)
 
 export const SIDE_KEY = 'tl.crm.side';
 // OWN ADDRESSES (founder 2026-12-01: "there is no proper navigation in crm (for staffing) - prospect meedha click chesthey leads lo ki
@@ -107,18 +107,25 @@ export default function ClientCrm({ page }) {
 
 // ---- Overview --------------------------------------------------------------------------------------------------------------------------
 function Overview({ clients: allClients }) {
-  // FILTERS ON THE OVERVIEW (founder 2026-12-01: "ikkada kuda filters vundali"): Status, Agreement, Department, BDE and Work status change
-  // every number on the page.
+  // CLEAR AND SIMPLE (founder 2026-12-01: "staffing crm lo present clear ga neat ga ledhu ... neat ga, clear ga, simple ga, modify cheyyu"):
+  // the way the staffing CRMs on the market open (Bullhorn / Recruit CRM / Zoho Recruit / HubSpot home) - three blocks, top to bottom:
+  //   1. six numbers           clients, open requirements, joinings, still to collect, agreements to sign, renewals in 30 days
+  //   2. Today's work | Clients at a glance (one chart with a switch: health, agreement, work status, department, profiles to clients)
+  //   3. Money & BDEs          this month's joinings, money and targets, one row per BDE
+  // Every number opens its own rows in a window over the page; the filters (Department, BDE, Status, More filters) change all of it.
   const fx = useClientFilters(allClients, { hideInactive: false });
   const clients = fx.list;
-  // EVERY NUMBER OPENS ITS OWN ROWS RIGHT HERE (founder 2026-12-01: "ikkada ekkada click chesina akkadey open avvali", then "drill downs
-  // raavali (only dhaani related info raavali)"): a client count lists clients; Open requirements lists the requirements; Joinings the
-  // people who joined; Still to collect the unpaid invoices. Pressing the same thing again closes it.
-  const [drill, setDrill] = useState(null); // { key, title, list } | { key, title, kind, ids, open }
-  const scrollTo = () => {}; // the rows open in a window over the page (Modal below)
-  const show = (key, title, list) => { setDrill((d) => (d && d.key === key ? null : { key, title, list })); scrollTo(); };
-  const showRows = (key, title, kind, list, open = false) => { setDrill((d) => (d && d.key === key ? null : { key, title, kind, ids: list.map((c) => c.id), open })); scrollTo(); };
+  const [drill, setDrill] = useState(null); // { key, title, list, extra } | { key, title, kind, ids, open } | { key, title, csat }
+  const [glance, setGlance] = useState('health');
+  const [extras, setExtras] = useState({ terms: null, csat: null, stages: null });
+  useEffect(() => {
+    const get = (url, k) => api.get(url).then((r) => setExtras((x) => ({ ...x, [k]: r.data }))).catch(() => setExtras((x) => ({ ...x, [k]: false })));
+    get('/crm/staffing/terms', 'terms'); get('/crm/staffing/csat', 'csat'); get('/crm/staffing/stages', 'stages');
+  }, []);
+  const show = (key, title, list, extra) => setDrill((d) => (d && d.key === key ? null : { key, title, list, extra }));
+  const showRows = (key, title, kind, list, open = false) => setDrill((d) => (d && d.key === key ? null : { key, title, kind, ids: list.map((c) => c.id), open }));
   const on = (key) => !!(drill && drill.key === key);
+  const idSet = new Set(clients.map((c) => c.id));
   const active = clients.filter((c) => lifeOf(c) === 'Active');
   const inactive = clients.filter((c) => lifeOf(c) === 'Inactive');
   const noReq = clients.filter((c) => lifeOf(c) === 'New');
@@ -131,108 +138,94 @@ function Overview({ clients: allClients }) {
   const money = clients.some((c) => c.invoiceSummary);
   const owing = clients.filter((c) => c.invoiceSummary && Number(c.invoiceSummary.outstanding) > 0.5).sort((x, y) => y.invoiceSummary.outstanding - x.invoiceSummary.outstanding);
   const outstanding = owing.reduce((n, c) => n + Number(c.invoiceSummary.outstanding), 0);
+  const lateMoney = clients.filter((c) => c.invoiceSummary && (Number(c.invoiceSummary.overdueDays) || 0) > 0);
+  // agreement renewals (crm/staffingMore.js terms): the term ends within 30 days, or a written end date has passed
+  const termOf = new Map(((extras.terms && extras.terms.rows) || []).map((r) => [r.clientId, r]));
+  const renew = clients.filter((c) => lifeOf(c) !== 'Inactive' && termOf.has(c.id) && ['Expired', 'Renews in 30 days'].includes(termOf.get(c.id).renewal.state))
+    .sort((a, b) => (termOf.get(a.id).renewal.days ?? 0) - (termOf.get(b.id).renewal.days ?? 0));
+  const renewCol = ['Term ends', (c) => { const r = termOf.get(c.id); return r && r.renewal.end ? `${day(r.renewal.end)}${r.renewal.days >= 0 ? ` · in ${r.renewal.days} days` : ' · expired'}` : '—'; }];
+  const csatDue = ((extras.csat && extras.csat.due) || []).filter((r) => idSet.has(r.clientId));
+  const notContacted = extras.stages ? noReq.filter((c) => !extras.stages.rows[c.id]) : [];
+  const lateNext = clients.filter((c) => c.nextActionOverdue);
+  const quiet = clients.filter((c) => (Number(c.openRequirements) || 0) > 0 && (daysSince(c.lastActivityAt) === null || daysSince(c.lastActivityAt) > 30));
+  const unsignedWithWork = unsigned.filter((c) => (Number(c.openRequirements) || 0) > 0);
+  const waitingFeedback = clients.filter((c) => (Number(c.awaitingFeedback) || 0) > 0).sort((x, y) => y.awaitingFeedback - x.awaitingFeedback);
+  const inGuarantee = clients.filter((c) => (Number(c.inGuarantee) || 0) > 0).sort((x, y) => String(x.guaranteeEnds || '').localeCompare(String(y.guaranteeEnds || '')));
+  const see = (key, title, list, extra) => ({ label: 'See', onClick: () => show(key, title, list, extra) });
+
+  // Clients at a glance: one chart, a switch picks what it shows
   const grouped = (keyName, key) => {
     const m = new Map();
     clients.forEach((c) => { const k = key(c) || 'Not set'; if (!m.has(k)) m.set(k, []); m.get(k).push(c); });
     return [...m.entries()].sort((x, y) => y[1].length - x[1].length)
       .map(([label, list]) => ({ key: `${keyName}:${label}`, label, value: list.length, onClick: () => show(`${keyName}:${label}`, `${label} (${list.length})`, list) }));
   };
-  // "Signed" and "Active" are both signed (founder 2026-12-01: "chaala agreements signed ayyayi kadha?"): Active = signed and running
   const STEP_WORDS = { DRAFT: 'Made (not sent yet)', SENT: 'Sent, waiting to sign', VIEWED: 'Opened, not signed', SIGNED: 'Signed, not active yet', ACTIVE: 'Signed and active', EXPIRED: 'Expired' };
-  const steps = AGREEMENT_STEPS.map(([k, label]) => {
-    const list = clients.filter((c) => agreementStepOf(c.agreementStatus) === k);
-    const words = STEP_WORDS[k] || label;
-    return { key: `step:${k}`, label: words, value: list.length, onClick: () => show(`step:${k}`, `Agreement: ${words} (${list.length})`, list) };
-  });
-  const signedAll = clients.filter((c) => agreementIsSigned(c.agreementStatus)).length;
-  const bdes = useMemo(() => {
-    const m = new Map();
-    clients.forEach((c) => {
-      const k = c.bdeLabel || c.bdeName || 'No BDE yet';
-      const r = m.get(k) || { name: k, list: [], open: 0, joined: 0, unsigned: 0, noReq: 0 };
-      r.list.push(c); r.open += Number(c.openRequirements) || 0; r.joined += Number(c.joinedCount) || 0;
-      if (!agreementIsSigned(c.agreementStatus)) r.unsigned += 1;
-      if (!c.totalRequirements) r.noReq += 1;
-      m.set(k, r);
-    });
-    return [...m.values()].sort((x, y) => y.list.length - x.list.length);
-  }, [clients]);
-  const lateNext = clients.filter((c) => c.nextActionOverdue);
-  const quiet = clients.filter((c) => (Number(c.openRequirements) || 0) > 0 && (daysSince(c.lastActivityAt) === null || daysSince(c.lastActivityAt) > 30));
-  const unsignedWithWork = unsigned.filter((c) => (Number(c.openRequirements) || 0) > 0);
-  const lateMoney = clients.filter((c) => c.invoiceSummary && (Number(c.invoiceSummary.overdueDays) || 0) > 0);
-  // MARKET ADD-ONS (2026-12-01, the 360° comparison with Bullhorn / Recruit CRM / Loxo / Zoho Recruit ...): client health, feedback
-  // owed by the client, the replacement guarantee and collections by age
-  const healthGroups = HEALTH_ORDER.map((h) => { const list = clients.filter((c) => healthOf(c).level === h); return { key: `health:${h}`, label: h, value: list.length, tone: HEALTH_TONE[h], onClick: () => show(`health:${h}`, `${h} (${list.length})`, list) }; });
-  const waitingFeedback = clients.filter((c) => (Number(c.awaitingFeedback) || 0) > 0).sort((x, y) => y.awaitingFeedback - x.awaitingFeedback);
-  const inGuarantee = clients.filter((c) => (Number(c.inGuarantee) || 0) > 0).sort((x, y) => String(x.guaranteeEnds || '').localeCompare(String(y.guaranteeEnds || '')));
-  const see = (key, title, list) => ({ label: 'See', onClick: () => show(key, title, list) });
+  const GLANCE = [
+    ['health', 'Health', () => HEALTH_ORDER.map((h) => { const list = clients.filter((c) => healthOf(c).level === h); return { key: `health:${h}`, label: h, value: list.length, tone: HEALTH_TONE[h], onClick: () => show(`health:${h}`, `${h} (${list.length})`, list) }; })],
+    ['agreement', 'Agreement', () => AGREEMENT_STEPS.map(([k, label]) => { const list = clients.filter((c) => agreementStepOf(c.agreementStatus) === k); const w = STEP_WORDS[k] || label; return { key: `step:${k}`, label: w, value: list.length, onClick: () => show(`step:${k}`, `Agreement: ${w} (${list.length})`, list) }; })],
+    ['work', 'Work status', () => grouped('desk', (c) => c.deskStatus)],
+    ['dept', 'Department', () => grouped('dept', (c) => deptLabel(c.ownerDepartment) || c.ownerDepartment)],
+    ['funnel', 'Profiles to clients', () => [
+      { key: 'cv', label: 'Profiles shared', value: clients.reduce((n, c) => n + (Number(c.candidatesSubmitted) || 0), 0) },
+      { key: 'iv', label: 'Client interviews', value: clients.reduce((n, c) => n + (Number(c.clientInterviews) || 0), 0) },
+      { key: 'sel', label: 'Selected', value: clients.reduce((n, c) => n + (Number(c.selectedCount) || 0), 0) },
+      { key: 'jn', label: 'Joined', value: joined, onClick: () => showRows('joined', `People joined (${joined})`, 'joinings', withJoined) },
+    ]],
+  ];
+  const glanceRows = (GLANCE.find(([k]) => k === glance) || GLANCE[0])[2]();
+
   return (
     <>
-      <div className="card section" style={{ padding: '10px 12px', marginBottom: 12 }}>{fx.bar}</div>
+      <div className="card section ccrm-bar">{fx.bar}</div>
       <KpiRow>
         <KpiTile icon="building" tone="blue" label="Clients" value={clients.length} sub={`${active.length} active · ${noReq.length} new · ${inactive.length} inactive`} active={on('all')} onClick={() => show('all', `All clients (${clients.length})`, clients)} />
-        <KpiTile icon="star" tone="violet" label="New (no requirement yet)" value={noReq.length} sub="No job yet and no active agreement" active={on('noreq')} onClick={() => show('noreq', `New - no requirement yet (${noReq.length})`, noReq)} />
-        <KpiTile icon="file" tone="amber" label="Unsigned agreement" value={unsigned.length} sub={`${unsignedWithWork.length} of them already have open requirements`} active={on('unsigned')} onClick={() => show('unsigned', `Agreement not signed (${unsigned.length})`, unsigned)} />
         <KpiTile icon="briefcase" tone="teal" label="Open requirements" value={openReqs} sub={`At ${withOpen.length} clients`} active={on('open')} onClick={() => showRows('open', `Open requirements (${openReqs}) at ${withOpen.length} clients`, 'requirements', withOpen, true)} />
         <KpiTile icon="check" tone="green" label="Joinings" value={joined} sub={`At ${withJoined.length} clients, all time`} active={on('joined')} onClick={() => showRows('joined', `People joined (${joined}) at ${withJoined.length} clients`, 'joinings', withJoined)} />
         {money && <KpiTile icon="file" tone="red" label="Still to collect" value={inr(outstanding)} sub={`${lateMoney.length} client(s) paying late`} active={on('money')} onClick={() => showRows('money', `Unpaid invoices - ${inr(outstanding)} still to collect`, 'money', owing)} />}
+        <KpiTile icon="file" tone="amber" label="Agreements to sign" value={unsigned.length} sub={`${unsignedWithWork.length} already have open requirements`} active={on('unsigned')} onClick={() => show('unsigned', `Agreement not signed (${unsigned.length})`, unsigned)} />
+        <KpiTile icon="clock" tone="violet" label="Renewals in 30 days" value={extras.terms ? renew.length : '…'} sub="Agreement term ends - review the fee" active={on('renew')} onClick={() => show('renew', `Agreements renewing within 30 days (${renew.length})`, renew, renewCol)} />
       </KpiRow>
-      {/* OPENS ON THE CARD ITSELF (founder 2026-12-01: "card meedha click chesthey kindha ravadam kaadhu. ahh card meedha click chesthey
-          open avvali"): the rows come up in a window over the page, not further down */}
       {drill && (
         <Modal title={drill.title} size="ccrm-pop" onClose={() => setDrill(null)} bodyStyle={{ padding: 0 }}>
-          {drill.kind ? <DrillRows kind={drill.kind} ids={drill.ids} open={drill.open} bucket={drill.bucket} /> : <ClientTable list={drill.list} />}
+          {drill.csat ? <CsatDueTable rows={drill.csat} canEdit={!!(extras.csat && extras.csat.canEdit)} />
+            : drill.kind ? <DrillRows kind={drill.kind} ids={drill.ids} open={drill.open} bucket={drill.bucket} /> : <ClientTable list={drill.list} extra={drill.extra} />}
         </Modal>
       )}
-      <div className="crq4-row4">
-        <Panel title="Agreement steps" sub={`${signedAll} signed in all (Signed + Active) · press one to list them`}><BarList rows={steps} /></Panel>
-        <Panel title="Work status" sub="Press one to list them"><BarList rows={grouped('desk', (c) => c.deskStatus)} /></Panel>
-        <Panel title="Clients by department" sub={`${clients.length} clients in all · press one to list them`}><BarList rows={grouped('dept', (c) => deptLabel(c.ownerDepartment) || c.ownerDepartment)} /></Panel>
-        <Panel title="Client health" sub="Healthy · Watch · At risk · Dormant - press one to list them (rule under the list)"><BarList rows={healthGroups} /><div className="small-muted" style={{ fontSize: 11.5, marginTop: 6 }}>{HEALTH_RULE}</div></Panel>
-      </div>
-      <div className="ccrm-row3">
-        <Panel title="Needs attention" icon="alert" iconTone="red">
-          <AttentionList items={[
-            unsignedWithWork.length && { key: 'u', count: unsignedWithWork.length, label: 'Open requirements, agreement not signed', sub: 'Get the agreement signed', tone: 'amber', action: see('att:u', `Open requirements, agreement not signed (${unsignedWithWork.length})`, unsignedWithWork) },
-            lateNext.length && { key: 'n', count: lateNext.length, label: 'Next step overdue', sub: 'A BDE follow-up is past its day', tone: 'red', action: see('att:n', `Next step overdue (${lateNext.length})`, lateNext) },
+      <div className="ccrm-row2">
+        <Panel title="Today's work" sub="What needs doing now, most urgent first · press See" icon="alert" iconTone="red">
+          <AttentionList empty="Nothing waiting - well done." items={[
+            lateNext.length && { key: 'n', count: lateNext.length, label: 'Next step overdue', sub: 'A follow-up is past its day', tone: 'red', action: see('att:n', `Next step overdue (${lateNext.length})`, lateNext) },
             quiet.length && { key: 'q', count: quiet.length, label: 'Open requirements, nothing done in 30 days', sub: 'Call the client', tone: 'red', action: see('att:q', `Open requirements, nothing done in 30 days (${quiet.length})`, quiet) },
-            lateMoney.length && { key: 'm', count: lateMoney.length, label: 'Invoices paid late', sub: 'Follow up the payment', tone: 'amber', action: { label: 'See', onClick: () => showRows('att:m', `Late invoices of ${lateMoney.length} client(s)`, 'money', lateMoney) } },
-            waitingFeedback.length && { key: 'f', count: waitingFeedback.reduce((n, c) => n + Number(c.awaitingFeedback), 0), label: `Profiles waiting for the client's answer (${waitingFeedback.length} clients)`, sub: 'Chase the feedback', tone: 'amber', action: see('att:f', `Clients who owe feedback on shared profiles (${waitingFeedback.length})`, waitingFeedback) },
-            inGuarantee.length && { key: 'g', count: inGuarantee.reduce((n, c) => n + Number(c.inGuarantee), 0), label: `Joiners still in the replacement guarantee (${inGuarantee.length} clients)`, sub: 'A drop now means a free replacement', tone: 'blue', action: see('att:g', `Clients with joiners still in the replacement guarantee (${inGuarantee.length})`, inGuarantee) },
+            lateMoney.length && { key: 'm', count: lateMoney.length, label: 'Clients paying late', sub: 'Follow up the payment', tone: 'red', action: { label: 'See', onClick: () => showRows('att:m', `Late invoices of ${lateMoney.length} client(s)`, 'money', lateMoney) } },
+            unsignedWithWork.length && { key: 'u', count: unsignedWithWork.length, label: 'Working without a signed agreement', sub: 'Get the agreement signed', tone: 'amber', action: see('att:u', `Open requirements, agreement not signed (${unsignedWithWork.length})`, unsignedWithWork) },
+            renew.length && { key: 'r', count: renew.length, label: 'Agreements renewing within 30 days', sub: 'Last chance to revise the fee', tone: 'amber', action: see('att:r', `Agreements renewing within 30 days (${renew.length})`, renew, renewCol) },
+            waitingFeedback.length && { key: 'f', count: waitingFeedback.reduce((n, c) => n + Number(c.awaitingFeedback), 0), label: `Profiles waiting for the client's answer`, sub: `${waitingFeedback.length} clients - chase the feedback`, tone: 'amber', action: see('att:f', `Clients who owe feedback on shared profiles (${waitingFeedback.length})`, waitingFeedback) },
+            csatDue.length && { key: 's', count: csatDue.length, label: 'Satisfaction calls due', sub: 'Joined 30+ days ago - ask the client', tone: 'blue', action: { label: 'See', onClick: () => setDrill({ key: 'att:s', title: `Satisfaction calls due (${csatDue.length})`, csat: csatDue }) } },
+            notContacted.length && { key: 'c', count: notContacted.length, label: 'New clients not contacted yet', sub: 'Move them on the Prospects board', tone: 'blue', action: see('att:c', `New clients not contacted yet (${notContacted.length})`, notContacted, ['Added', (c) => day(c.createdAt)]) },
+            inGuarantee.length && { key: 'g', count: inGuarantee.reduce((n, c) => n + Number(c.inGuarantee), 0), label: 'Joiners still in the replacement guarantee', sub: `${inGuarantee.length} clients - a drop means a free replacement`, tone: 'slate', action: see('att:g', `Clients with joiners still in the replacement guarantee (${inGuarantee.length})`, inGuarantee) },
           ]} />
         </Panel>
-        <Panel title="Still to collect, by age" sub="Unpaid invoices by days past due - press one for the invoices"><Ageing ids={owing.map((c) => c.id)} show={money} onPick={(b, title) => { setDrill((d) => (d && d.key === `age:${b}` ? null : { key: `age:${b}`, title, kind: 'money', ids: owing.map((c) => c.id), bucket: b })); scrollTo(); }} /></Panel>
-        <Panel title="Profiles to clients" sub="Shared → interviews → selected → joined, all clients in view"><BarList showShare={false} rows={[
-          { key: 'cv', label: 'Profiles shared', value: clients.reduce((n, c) => n + (Number(c.candidatesSubmitted) || 0), 0) },
-          { key: 'iv', label: 'Client interviews', value: clients.reduce((n, c) => n + (Number(c.clientInterviews) || 0), 0) },
-          { key: 'sel', label: 'Selected', value: clients.reduce((n, c) => n + (Number(c.selectedCount) || 0), 0) },
-          { key: 'jn', label: 'Joined', value: joined },
-          { key: 'wt', label: 'Waiting for client answer', value: waitingFeedback.reduce((n, c) => n + Number(c.awaitingFeedback), 0), onClick: () => show('att:f', `Clients who owe feedback on shared profiles (${waitingFeedback.length})`, waitingFeedback) },
-        ]} /></Panel>
+        <Panel title="Clients at a glance" sub="Press a bar to list those clients"
+          extra={<select className="input" style={{ width: 'auto' }} aria-label="Show clients by" value={glance} onChange={(e) => setGlance(e.target.value)}>{GLANCE.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select>}>
+          <BarList rows={glanceRows} showShare={glance !== 'funnel'} />
+          {glance === 'health' && <details className="small-muted" style={{ fontSize: 12, marginTop: 8 }}><summary style={{ cursor: 'pointer' }}>How health is decided</summary>{HEALTH_RULE}</details>}
+        </Panel>
       </div>
-      <MoneyTargets />
-      <div className="ccrm-row2">
-        <RenewalsPanel />
-        <SatisfactionPanel />
-      </div>
-      <Panel title="BDEs" sub="Each client manager's clients and what they hold · press a row to list the clients" flush>
-        <div className="tbl-wrap">
-          <table className="table">
-            <thead><tr><th>Client manager (BDE)</th><th style={{ textAlign: 'right' }}>Clients</th><th style={{ textAlign: 'right' }}>Open requirements</th><th style={{ textAlign: 'right' }}>Joinings</th><th style={{ textAlign: 'right' }}>Agreement not signed</th><th style={{ textAlign: 'right' }}>No requirement yet</th></tr></thead>
-            <tbody>{bdes.map((b) => (
-              <tr key={b.name} style={{ cursor: 'pointer' }} onClick={() => show(`bde:${b.name}`, `${b.name}: clients (${b.list.length})`, b.list)}>
-                <td><b>{b.name}</b></td><td style={{ textAlign: 'right' }}>{b.list.length}</td><td style={{ textAlign: 'right' }}>{b.open}</td><td style={{ textAlign: 'right' }}>{b.joined}</td><td style={{ textAlign: 'right' }}>{b.unsigned || '—'}</td><td style={{ textAlign: 'right' }}>{b.noReq || '—'}</td>
-              </tr>
-            ))}</tbody>
-          </table>
-        </div>
-      </Panel>
+      <MoneyTargets clients={clients} onList={(key, title, list) => show(key, title, list)} />
     </>
   );
 }
 
 // ---- tables ----------------------------------------------------------------------------------------------------------------------------
+// ONE VIEW AT A TIME (founder 2026-12-01: "clear ga, simple ga"): a tab with more than one list shows a switch, not lists stacked
+function Views({ value, onChange, options, label }) {
+  return (
+    <div className="crm-side crm-side-sub ccrm-views" role="tablist" aria-label={label}>
+      {options.map(([k, text]) => <button key={k} type="button" role="tab" aria-selected={value === k} className={`btn btn-sm${value === k ? ' btn-primary' : ''}`} onClick={() => onChange(k)}>{text}</button>)}
+    </div>
+  );
+}
 function Search({ q, setQ, placeholder, bare = false }) {
   return <input className="input" style={{ maxWidth: 360, margin: bare ? 0 : '4px 0 10px' }} value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder || 'Search a client, BDE or department'} aria-label="Search" />;
 }
@@ -277,21 +270,25 @@ function ClientTable({ list, extra }) {
 }
 
 function Prospects({ clients, q, setQ }) {
+  const [view, setView] = useState('board');
   const byNew = (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
-  const fresh = clients.filter((c) => lifeOf(c) === 'New' && hit(c, q)).sort(byNew);
+  const fresh = clients.filter((c) => lifeOf(c) === 'New');
   const unsigned = clients.filter((c) => !['Inactive', 'New'].includes(lifeOf(c)) && !agreementIsSigned(c.agreementStatus) && hit(c, q)).sort(byNew);
   return (
     <>
-      <Panel title="Prospect board" sub="New clients by stage: Not contacted → Contacted → Meeting → Proposal sent → Won / Lost · move a card with its Move to…">
-        <Search q={q} setQ={setQ} />
-        <ProspectBoard clients={clients} lifeOf={lifeOf} q={q} />
-      </Panel>
-      <Panel title={`New - no requirement yet (${fresh.length})`} sub="Active clients with no job yet and no active agreement - get the first requirement (newest first)">
-        <ClientTable list={fresh} extra={['Added', (c) => day(c.createdAt)]} />
-      </Panel>
-      <Panel title={`Agreement still to sign (${unsigned.length})`} sub="Clients we already work for whose agreement is not signed">
-        <ClientTable list={unsigned} extra={['Added', (c) => day(c.createdAt)]} />
-      </Panel>
+      <div className="ccrm-toolbar">
+        <Views label="Prospects view" value={view} onChange={setView} options={[['board', `Prospect board (${fresh.length})`], ['sign', `Agreement still to sign (${unsigned.length})`]]} />
+        <Search q={q} setQ={setQ} bare />
+      </div>
+      {view === 'board' ? (
+        <Panel title="Prospect board" sub="New clients (no requirement yet) by stage · Move to… on a card · Won comes by itself with the first requirement">
+          <ProspectBoard clients={clients} lifeOf={lifeOf} q={q} />
+        </Panel>
+      ) : (
+        <Panel title={`Agreement still to sign (${unsigned.length})`} sub="Clients we already work for whose agreement is not signed - newest first" flush>
+          <ClientTable list={unsigned} extra={['Added', (c) => day(c.createdAt)]} />
+        </Panel>
+      )}
     </>
   );
 }
@@ -308,8 +305,10 @@ const FILTERS = [
   ['health', 'Client health', 'Any health', (c) => healthOf(c).level, (v) => v],
 ];
 // The filter bar (Overview and Clients): { list, bar, f }. hideInactive: the Clients list leaves inactive clients out until Status asks.
+const MAIN_FILTERS = ['dept', 'bde', 'status'];
 function useClientFilters(clients, { hideInactive = true, q = '', setQ = null } = {}) {
   const [f, setF] = useState({});
+  const [more, setMore] = useState(false);
   const passes = (c, skip) => FILTERS.every(([k, , , get]) => k === skip || !f[k] || get(c) === f[k])
     && (!hideInactive || skip === 'status' || f.status || lifeOf(c) !== 'Inactive') && hit(c, q);
   const optionsOf = ([k, , , get]) => {
@@ -322,17 +321,19 @@ function useClientFilters(clients, { hideInactive = true, q = '', setQ = null } 
   const bar = (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
       {setQ && <Search q={q} setQ={setQ} />}
-      {FILTERS.map((def) => {
+      {[...FILTERS].sort((a, b) => (MAIN_FILTERS.indexOf(a[0]) + 1 || 9) - (MAIN_FILTERS.indexOf(b[0]) + 1 || 9)).map((def) => {
         const [k, label, all, , show] = def;
+        if (!more && !MAIN_FILTERS.includes(k) && !f[k]) return null;
         const opts = optionsOf(def);
         const total = opts.reduce((n, [, c]) => n + c, 0);
         return (
-          <select key={k} className="input" style={{ width: 'auto', minWidth: 150 }} aria-label={label} title={label} value={f[k] || ''} onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))}>
+          <select key={k} className="input" style={{ width: 'auto', minWidth: 140 }} aria-label={label} title={label} value={f[k] || ''} onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))}>
             <option value="">{`${all} (${total})`}</option>
             {opts.map(([v, c]) => <option key={v} value={v}>{`${show(v)} (${c})`}</option>)}
           </select>
         );
       })}
+      <button type="button" className="btn btn-sm" aria-expanded={more} onClick={() => setMore((m) => !m)}>{more ? 'Fewer filters' : `More filters${FILTERS.filter(([k]) => !MAIN_FILTERS.includes(k) && f[k]).length ? ` (${FILTERS.filter(([k]) => !MAIN_FILTERS.includes(k) && f[k]).length})` : ''}`}</button>
       {any && <button type="button" className="btn btn-sm" onClick={() => { setF({}); if (setQ) setQ(''); }}>Clear filters</button>}
     </div>
   );
@@ -345,25 +346,20 @@ function ClientList({ clients, q, setQ }) {
   const [view, setView] = useState('list');
   const fx = useClientFilters(clients, { hideInactive: true, q, setQ });
   const list = [...fx.list].sort((a, b) => (Number(b.openRequirements) || 0) - (Number(a.openRequirements) || 0) || a.name.localeCompare(b.name));
-  const views = (
-    <div className="crm-side crm-side-sub" role="tablist" aria-label="Clients view" style={{ marginBottom: 10 }}>
-      {CLIENT_VIEWS.map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={view === k} className={`btn btn-sm${view === k ? ' btn-primary' : ''}`} onClick={() => setView(k)}>{label}</button>)}
-    </div>
-  );
+  const views = <Views label="Clients view" value={view} onChange={setView} options={CLIENT_VIEWS} />;
   if (view !== 'list') {
     return (
       <>
-        {views}
-        <Search q={q} setQ={setQ} />
+        <div className="ccrm-toolbar">{views}<Search q={q} setQ={setQ} bare /></div>
         {view === 'contacts' ? <ContactsView q={q} /> : <TermsView q={q} />}
       </>
     );
   }
   return (
     <>
-    {views}
-    <Panel title={`Clients (${list.length})`} sub={fx.f.status ? 'Most open requirements first' : 'Inactive clients are left out until Status asks for them · most open requirements first'}>
-      <div style={{ marginBottom: 10 }}>{fx.bar}</div>
+    <div className="ccrm-toolbar">{views}</div>
+    <div className="card section ccrm-bar">{fx.bar}</div>
+    <Panel title={`Clients (${list.length})`} sub={fx.f.status ? 'Most open requirements first · press a row for its details' : 'Inactive clients are left out until Status asks for them · most open requirements first · press a row for its details'} flush>
       <ClientTable list={list} />
     </Panel>
     </>
@@ -382,25 +378,6 @@ const DRILL_FACETS = {
   joinings: [['month', 'Month joined', (r) => monthOf(r.joinedOn)], ['dept', 'Department', deptOf], ['client', 'Client', (r) => r.client || '—'], ['recruiter', 'Recruiter', (r) => r.recruiter || 'No recruiter']],
   money: [['late', 'How late', (r) => (BUCKETS.find(([, , lo, hi]) => r.daysLate >= lo && r.daysLate <= hi) || BUCKETS[0])[1]], ['client', 'Client', (r) => r.client || '—'], ['due', 'Due month', (r) => monthOf(r.dueDate)]],
 };
-function Ageing({ ids, show, onPick }) {
-  const [rows, setRows] = useState(null);
-  useEffect(() => {
-    if (!show || !ids.length) { setRows([]); return; }
-    api.post('/crm/staffing/drill', { kind: 'money', clientIds: ids }).then((r) => setRows(r.data.rows || [])).catch(() => setRows([]));
-  }, [show, ids.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!show) return <div className="small-muted">Not part of your role.</div>;
-  if (!rows) return <div className="small-muted">Loading…</div>;
-  const tones = { due: 'green', b30: 'amber', b60: 'amber', b90: 'red', b90p: 'red' };
-  return (
-    <BarList format={(v) => inr(v)} rows={BUCKETS.map(([k, label]) => {
-      const list = rows.filter((r) => inBucket(r, k));
-      const sum = list.reduce((n, r) => n + r.outstanding, 0);
-      return { key: k, label: `${label} (${list.length})`, value: sum, tone: tones[k], onClick: () => onPick(k, `Unpaid invoices - ${label}: ${inr(sum)}`) };
-    })} />
-  );
-}
-
-// CLIENT HEALTH (the market's "client health score", kept simple and readable): from the client's own facts
 const HEALTH_ORDER = ['At risk', 'Watch', 'Healthy', 'Dormant'];
 const HEALTH_TONE = { 'At risk': 'red', Watch: 'amber', Healthy: 'green', Dormant: 'slate' };
 const HEALTH_RULE = 'At risk: open requirements with nothing done in 30 days, an invoice more than 60 days late, or open requirements on an unsigned agreement. Watch: nothing done in 15 days, any late invoice, a next step overdue, or profiles waiting for the client\'s answer. Dormant: inactive, or no open requirement and nothing done in 60 days. Healthy: the rest.';
@@ -511,41 +488,61 @@ function Pipeline({ clients }) {
 
 function FollowUps({ clients }) {
   const contacts = useClientContacts();
+  const [view, setView] = useState('due');
   const [log, setLog] = useState(null);
   const [err, setErr] = useState('');
+  const [csat, setCsat] = useState(null);
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     const to = new Date(); const from = new Date(Date.now() - 30 * 86400000);
     api.get('/client-followlog/team', { params: { from: isoDay(from), to: isoDay(to), kind: 'Client' } })
       .then((r) => setLog(((r.data && r.data.rows) || []).filter((x) => x.kind === 'Client')))
       .catch((e) => { setErr((e.response && e.response.data && e.response.data.error) || 'The follow-ups could not be loaded.'); setLog([]); });
   }, []);
+  useEffect(() => { api.get('/crm/staffing/csat').then((r) => setCsat(r.data)).catch(() => setCsat({ due: [], canEdit: false })); }, [tick]);
   const due = clients.filter((c) => c.nextAction && c.nextActionDue).sort((a, b) => String(a.nextActionDue).localeCompare(String(b.nextActionDue)));
+  const late = due.filter((c) => c.nextActionOverdue).length;
   return (
     <>
-      <Panel title={`Next steps due (${due.length})`} sub="Each client's next step and its day - late ones first" flush>
-        {due.length ? (
-          <div className="tbl-wrap">
-            <table className="table">
-              <thead><tr><th>Client</th><th>Next step</th><th>Who</th><th>Due</th><th>WhatsApp / email</th></tr></thead>
-              <tbody>{due.slice(0, 200).map((c) => <tr key={c.id}><td><ClientLink c={c} /></td><td>{c.nextAction}</td><td className="cell-muted">{c.nextActionOwner || c.bdeLabel || c.bdeName || '—'}</td><td>{c.nextActionOverdue ? <StatusChip status="Late" tone="red" /> : null} {day(c.nextActionDue)}</td><td><SendFollowUp c={c} contacts={contacts} /></td></tr>)}</tbody>
-            </table>
-          </div>
-        ) : <div className="empty"><h3>Nothing due</h3>No client has a next step with a day.</div>}
-      </Panel>
-      <CsatDuePanel />
-      <Panel title="Client follow-ups - last 30 days" sub="What the BDEs wrote on each client, newest first" flush>
-        {err && <div className="notice" role="alert">{err}</div>}
-        {!log && <div className="small-muted">Loading…</div>}
-        {log && !log.length && !err && <div className="empty"><h3>Nothing written</h3>No client follow-up in the last 30 days.</div>}
-        {log && log.length > 0 && (
-          <div className="tbl-wrap">
-            <table className="table">
-              <thead><tr><th>Day</th><th>Client</th><th>By</th><th>Note</th></tr></thead>
-              <tbody>{log.slice(0, 300).map((x) => <tr key={x.id}><td className="cell-muted" style={{ whiteSpace: 'nowrap' }}>{x.onDate}</td><td>{x.link ? <HLink to={hxOf(x.link)}><b>{x.name}</b></HLink> : <b>{x.name}</b>}{x.about ? <div className="small-muted" style={{ fontSize: 11.5 }}>{x.about}</div> : null}</td><td className="cell-muted">{x.byName}</td><td style={{ whiteSpace: 'pre-wrap' }}>{String(x.note || '').slice(0, 400)}</td></tr>)}</tbody>
-            </table>
-          </div>
-        )}
-      </Panel>
+      <div className="ccrm-toolbar">
+        <Views label="Follow-ups view" value={view} onChange={setView} options={[
+          ['due', `Next steps due (${due.length}${late ? `, ${late} late` : ''})`],
+          ['csat', `Satisfaction calls${csat ? ` (${csat.due.length})` : ''}`],
+          ['log', `Written - last 30 days${log ? ` (${log.length})` : ''}`],
+        ]} />
+      </div>
+      {view === 'due' && (
+        <Panel title="Next steps due" sub="Each client's next step and its day, late ones first · Send follow-up opens WhatsApp or email with a ready message" flush>
+          {due.length ? (
+            <div className="tbl-wrap">
+              <table className="table">
+                <thead><tr><th>Client</th><th>Next step</th><th>Who</th><th>Due</th><th /></tr></thead>
+                <tbody>{due.slice(0, 200).map((c) => <tr key={c.id}><td><ClientLink c={c} /></td><td>{c.nextAction}</td><td className="cell-muted">{c.nextActionOwner || c.bdeLabel || c.bdeName || '—'}</td><td style={{ whiteSpace: 'nowrap' }}>{c.nextActionOverdue ? <StatusChip status="Late" tone="red" /> : null} {day(c.nextActionDue)}</td><td><SendFollowUp c={c} contacts={contacts} /></td></tr>)}</tbody>
+              </table>
+            </div>
+          ) : <div className="empty"><h3>Nothing due</h3>No client has a next step with a day.</div>}
+        </Panel>
+      )}
+      {view === 'csat' && (
+        <Panel title="Satisfaction calls due" sub="People who joined 30+ days ago (last 4 months) - ask the client how it is going, then Record answer" flush>
+          {!csat ? <div className="small-muted" style={{ padding: 12 }}>Loading…</div> : <CsatDueTable rows={csat.due} canEdit={csat.canEdit} onSaved={() => setTick((t) => t + 1)} />}
+        </Panel>
+      )}
+      {view === 'log' && (
+        <Panel title="Client follow-ups - last 30 days" sub="What was written on each client, newest first" flush>
+          {err && <div className="notice" role="alert">{err}</div>}
+          {!log && <div className="small-muted" style={{ padding: 12 }}>Loading…</div>}
+          {log && !log.length && !err && <div className="empty"><h3>Nothing written</h3>No client follow-up in the last 30 days.</div>}
+          {log && log.length > 0 && (
+            <div className="tbl-wrap">
+              <table className="table">
+                <thead><tr><th>Day</th><th>Client</th><th>By</th><th>Note</th></tr></thead>
+                <tbody>{log.slice(0, 300).map((x) => <tr key={x.id}><td className="cell-muted" style={{ whiteSpace: 'nowrap' }}>{x.onDate}</td><td>{x.link ? <HLink to={hxOf(x.link)}><b>{x.name}</b></HLink> : <b>{x.name}</b>}{x.about ? <div className="small-muted" style={{ fontSize: 11.5 }}>{x.about}</div> : null}</td><td className="cell-muted">{x.byName}</td><td style={{ whiteSpace: 'pre-wrap' }}>{String(x.note || '').slice(0, 400)}</td></tr>)}</tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+      )}
     </>
   );
 }

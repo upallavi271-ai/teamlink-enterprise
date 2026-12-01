@@ -101,13 +101,16 @@ async function terms(user) {
 // ---- 3. forecast + BDE targets ----------------------------------------------------------------------------------------------------
 const monthOk = (m) => /^\d{4}-\d{2}$/.test(String(m || ''));
 const joinedDay = (a) => String(a.joiningDate || '').slice(0, 10) || istYmd(a.joinedAt);
-async function forecast(user, month) {
+async function forecast(user, month, { clientIds, bdeNames } = {}) {
   const m = monthOk(month) ? month : istToday().slice(0, 7);
   const today = istToday();
   const { can } = require('../middleware/auth'); // eslint-disable-line global-require
   const money = await can(user, 'accounts', 'accounts', 'Invoices', 'view');
-  const clients = await clientsInView(user, { id: true, bdeOwner: true });
-  const bdeOf = new Map(clients.map((c) => [c.id, c.bdeOwner || 'No BDE yet']));
+  // the page sends the clients in view (its filters) and the BDE name each one shows under; only clients this login may see count
+  const only = Array.isArray(clientIds) ? new Set(clientIds.map(String)) : null;
+  const shown = bdeNames && typeof bdeNames === 'object' ? bdeNames : {};
+  const clients = (await clientsInView(user, { id: true, bdeOwner: true })).filter((c) => !only || only.has(c.id));
+  const bdeOf = new Map(clients.map((c) => [c.id, String(shown[c.id] || c.bdeOwner || 'No BDE yet').slice(0, 120)]));
   const ids = clients.map((c) => c.id);
   const leftOut = await require('../utils/joinedRule').excludedIds(); // eslint-disable-line global-require
   const apps = await prisma.application.findMany({

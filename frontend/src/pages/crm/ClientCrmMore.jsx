@@ -1,7 +1,8 @@
 // ---------------------------------------------------------------------------
 // CLIENT CRM ADD-ONS (founder 2026-12-01: "Build all six", after the comparison with the staffing CRMs on the market). Inside the five
 // Client CRM tabs (never a sixth module):
-//   Overview    Money & targets (this month's joinings, invoices, collections, BDE targets), Renewals, Client satisfaction
+//   Overview    Money & BDEs (the month's joinings, money, collections, one row per BDE with the targets); renewals and satisfaction
+//               calls show in Today's work
 //   Prospects   the prospect board: Not contacted -> Contacted -> Meeting -> Proposal sent -> Won / Lost, with the lost reason
 //   Follow-ups  WhatsApp / email a client from the row (the follow-up log gets the line), satisfaction calls due 30 days after a joining
 //   Clients     views: Contacts (people with their role, add / change them) and Fee terms & renewals
@@ -38,43 +39,66 @@ function useGet(url, deps = []) {
 }
 function Flash({ msg }) { return msg ? <div className={`notice ${msg.bad ? 'red' : 'green'}`} role={msg.bad ? 'alert' : 'status'} style={{ marginBottom: 10 }}>{msg.text}</div> : null; }
 
-// ---- Overview: money & targets ---------------------------------------------------------------------------------------------------------
-export function MoneyTargets() {
+// ---- Overview: money & BDEs (one panel: the month's numbers, then one row per BDE with their clients, targets and money) --------------
+// The page's filters apply: only the clients in view are counted, each under the BDE the client list shows (bdeName).
+export function MoneyTargets({ clients = [], onList }) {
   const [month, setMonth] = useState(istMonth());
-  const { data: f, err, reload } = useGet(`/crm/staffing/forecast?month=${month}`, []);
+  const [f, setF] = useState(null);
+  const [err, setErr] = useState('');
+  const [tick, setTick] = useState(0);
   const [pop, setPop] = useState(null); // 'joined' | 'toJoin' | 'targets'
+  const bdeName = (c) => c.bdeName || 'No BDE yet';
+  const idsKey = clients.map((c) => c.id).join(',');
+  useEffect(() => {
+    let live = true;
+    setErr('');
+    api.post('/crm/staffing/forecast', { month, clientIds: clients.map((c) => c.id), bdeOf: Object.fromEntries(clients.map((c) => [c.id, bdeName(c)])) })
+      .then((r) => { if (live) setF(r.data); }).catch((e) => { if (live) setErr(errOf(e, 'The money numbers could not be loaded.')); });
+    return () => { live = false; };
+  }, [month, idsKey, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const months = useMemo(() => Array.from({ length: 12 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i + 1); return new Date(d.getTime() + 5.5 * 3600e3).toISOString().slice(0, 7); }), []);
-  const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '—');
+  const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '');
+  // one row per BDE: their clients (from the list in view) joined with the month's numbers
+  const rows = useMemo(() => {
+    const m = new Map();
+    const row = (k) => { if (!m.has(k)) m.set(k, { bde: k, label: k, list: [], open: 0, joined: 0, toJoin: 0, expected: 0, collected: 0, target: null }); return m.get(k); };
+    clients.forEach((c) => { const r = row(bdeName(c)); r.list.push(c); r.open += Number(c.openRequirements) || 0; if (c.bdeLabel) r.label = c.bdeLabel; });
+    ((f && f.rows) || []).forEach((x) => { const r = row(x.bde); Object.assign(r, { joined: x.joined, toJoin: x.toJoin, expected: x.expected, collected: x.collected, target: x.target }); });
+    return [...m.values()].sort((a, b) => (b.expected || 0) - (a.expected || 0) || b.joined - a.joined || b.list.length - a.list.length);
+  }, [clients, f]); // eslint-disable-line react-hooks/exhaustive-deps
   const t = f && f.totals;
+  const bar = (a, b) => (b ? <div className="ccrm-meter" title={`${pct(a, b)} of the target`}><span style={{ width: `${Math.min(100, Math.round((a / b) * 100))}%` }} /></div> : null);
   return (
-    <Panel title="Money & targets" sub={`${monthName(month)} · the joinings of the month and the money they bring · BDE targets`}
-      extra={<select className="input" style={{ width: 'auto' }} aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)}>{months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}</select>}
-      action={f && f.canSetTargets ? { label: 'Set BDE targets', onClick: () => setPop('targets') } : null}>
-      {err && <div className="notice" role="alert">{err}</div>}
-      {!f && !err && <div className="small-muted">Loading…</div>}
+    <Panel title="Money & BDEs" sub={`${monthName(month)} · joinings of the month, the money they bring and each BDE's target · press a BDE to list their clients`} flush
+      extra={<>
+        <select className="input" style={{ width: 'auto' }} aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)}>{months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}</select>
+        {f && f.canSetTargets && <button type="button" className="btn btn-sm" onClick={() => setPop('targets')}>Set targets</button>}
+      </>}>
+      {err && <div className="notice red" role="alert" style={{ margin: 12 }}>{err}</div>}
+      {!f && !err && <div className="small-muted" style={{ padding: 12 }}>Loading…</div>}
       {f && (
         <>
-          <KpiRow>
-            <KpiTile icon="check" tone="green" label="Joined" value={t.joined} sub={t.targetJoinings ? `Target ${t.targetJoinings} · ${pct(t.joined, t.targetJoinings)}` : 'No joining target set'} onClick={() => setPop('joined')} />
-            <KpiTile icon="clock" tone="blue" label="Still to join this month" value={t.toJoin} sub="Selected / offer accepted, joining day ahead" onClick={() => setPop('toJoin')} />
-            {f.money && <KpiTile icon="file" tone="violet" label="Money from these joinings" value={inr(t.expected)} sub={t.targetRevenue ? `Target ${inr(t.targetRevenue)} · ${pct(t.expected, t.targetRevenue)}` : 'Each one\'s invoice, else the client\'s average'} onClick={() => setPop('joined')} />}
-            {f.money && <KpiTile icon="file" tone="teal" label="Invoiced in the month" value={inr(t.invoiced)} sub={`Collected ${inr(t.collected)}`} />}
-            {f.money && <KpiTile icon="chart" tone="amber" label="Next month (estimate)" value={inr(t.nextMonth)} sub="Average invoiced over the last 3 months" />}
-          </KpiRow>
-          <div className="tbl-wrap" style={{ marginTop: 10 }}>
+          <div className="ccrm-sums">
+            <button type="button" onClick={() => setPop('joined')}><span>Joined</span><b>{t.joined}</b><small>{t.targetJoinings ? `of ${t.targetJoinings} target · ${pct(t.joined, t.targetJoinings)}` : 'no target set'}</small></button>
+            <button type="button" onClick={() => setPop('toJoin')}><span>Still to join</span><b>{t.toJoin}</b><small>joining day ahead this month</small></button>
+            {f.money && <button type="button" onClick={() => setPop('joined')}><span>Money from joinings</span><b>{inr(t.expected)}</b><small>{t.targetRevenue ? `of ${inr(t.targetRevenue)} · ${pct(t.expected, t.targetRevenue)}` : 'invoice, else client average'}</small></button>}
+            {f.money && <div><span>Invoiced · collected</span><b>{inr(t.invoiced)}</b><small>{`${inr(t.collected)} collected`}</small></div>}
+            {f.money && <div><span>Next month (estimate)</span><b>{inr(t.nextMonth)}</b><small>average of the last 3 months</small></div>}
+          </div>
+          <div className="tbl-wrap">
             <table className="table">
-              <thead><tr><th>Client manager (BDE)</th><th style={right}>Joined</th><th style={right}>Joining target</th><th style={right}>Still to join</th>{f.money && <><th style={right}>Money from joinings</th><th style={right}>Money target</th><th style={right}>Invoiced</th><th style={right}>Collected</th></>}</tr></thead>
+              <thead><tr><th>BDE</th><th style={right}>Clients</th><th style={right}>Open requirements</th><th style={right}>Joined</th>{f.money && <th style={right}>Money</th>}{f.money && <th style={right}>Collected</th>}</tr></thead>
               <tbody>
-                {f.rows.map((r) => (
-                  <tr key={r.bde}>
-                    <td><b>{r.bde}</b></td>
-                    <td style={right}>{r.joined}</td>
-                    <td style={right}>{r.target && r.target.joinings ? <span title="Joined against the target">{`${r.target.joinings} · ${pct(r.joined, r.target.joinings)}`}</span> : '—'}</td>
-                    <td style={right}>{r.toJoin || '—'}</td>
-                    {f.money && <><td style={right}>{inr(r.expected)}</td><td style={right}>{r.target && r.target.revenue ? `${inr(r.target.revenue)} · ${pct(r.expected, r.target.revenue)}` : '—'}</td><td style={right}>{inr(r.invoiced)}</td><td style={right}>{inr(r.collected)}</td></>}
+                {rows.map((r) => (
+                  <tr key={r.bde} style={{ cursor: 'pointer' }} onClick={() => onList && onList(`bde:${r.bde}`, `${r.label}: clients (${r.list.length})`, r.list)}>
+                    <td><b>{r.label}</b></td>
+                    <td style={right}>{r.list.length || '—'}</td>
+                    <td style={right}>{r.open || '—'}</td>
+                    <td style={right}>{r.joined || '—'}{r.target && r.target.joinings ? <><span className="small-muted">{` / ${r.target.joinings}`}</span>{bar(r.joined, r.target.joinings)}</> : null}</td>
+                    {f.money && <td style={right}>{r.expected ? inr(r.expected) : '—'}{r.target && r.target.revenue ? <><div className="small-muted" style={{ fontSize: 11 }}>{`of ${inr(r.target.revenue)}`}</div>{bar(r.expected, r.target.revenue)}</> : null}</td>}
+                    {f.money && <td style={right}>{r.collected ? inr(r.collected) : '—'}</td>}
                   </tr>
                 ))}
-                {!f.rows.length && <tr><td colSpan={8} className="cell-muted">Nothing in this month yet.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -82,7 +106,7 @@ export function MoneyTargets() {
       )}
       {pop === 'joined' && f && <PeopleModal title={`Joined in ${monthName(month)} (${f.joinedList.length})`} rows={f.joinedList} money={f.money} onClose={() => setPop(null)} />}
       {pop === 'toJoin' && f && <PeopleModal title={`Still to join in ${monthName(month)} (${f.toJoinList.length})`} rows={f.toJoinList} money={f.money} onClose={() => setPop(null)} />}
-      {pop === 'targets' && f && <TargetsModal month={month} rows={f.rows} onClose={() => setPop(null)} onSaved={() => { setPop(null); reload(); }} />}
+      {pop === 'targets' && f && <TargetsModal month={month} rows={rows.filter((r) => r.bde !== 'No BDE yet').map((r) => ({ bde: r.bde, target: r.target }))} onClose={() => setPop(null)} onSaved={() => { setPop(null); setTick((x) => x + 1); }} />}
     </Panel>
   );
 }
