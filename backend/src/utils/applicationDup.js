@@ -38,7 +38,7 @@ function stateOf(app, requirement) {
 }
 
 // The row the screens show. `full` = the caller may see the desk details too.
-function shape(app, requirement, { full, addedBy }) {
+function shape(app, requirement, { full, addedBy, ownerName = null }) {
   const internal = !!requirement.internal;
   return {
     id: app.id,
@@ -54,7 +54,8 @@ function shape(app, requirement, { full, addedBy }) {
     addedOnText: ymd(app.createdAt),
     ...(full ? {
       addedBy: addedBy || null,
-      recruiterName: (requirement.recruiter && requirement.recruiter.name) || null,
+      // the profile's own recruiter (the application's owner) first - the one the profile page shows - else the job's recruiter (2026-12-01)
+      recruiterName: ownerName || (requirement.recruiter && requirement.recruiter.name) || null,
       tlName: requirement.tl || null,
     } : {}),
     // One screen opens it for everyone: the candidate's page on that application (a BDE gets the limited card there).
@@ -87,7 +88,8 @@ async function existingFor(user, candidateId, requirementId) {
   if (!app) return null;
   let full = false;
   try { full = !!applicationInScope(user, app); } catch { full = false; }
-  return shape(app, app.requirement, { full, addedBy: full ? await firstActor(app.id) : null });
+  const owner = full && app.ownerRecruiterId ? await prisma.user.findUnique({ where: { id: app.ownerRecruiterId }, select: { name: true } }).catch(() => null) : null;
+  return shape(app, app.requirement, { full, addedBy: full ? await firstActor(app.id) : null, ownerName: owner ? owner.name : null });
 }
 
 // The 409 body. `candidate` = { id, name }.
@@ -113,11 +115,14 @@ async function alreadyAppliedBody(user, candidate, requirement, existing) {
   let already = `${candidate.name} is already on ${where}: step ${application.step}, added ${application.addedOnText}${by}.`;
   // NISH (IT staffing, founder 2026-11-26: "aa req ki, aa candidate already vuntey - this profile is with (recruiter name) ilaa raavali"): say
   // WHOSE it is - the recruiter of that application (its owner), else the job's recruiter, else who added it. TeamLink: the sentence above.
+  // TEAMLINK TOO (founder 2026-12-01: "ee profile dhatri daggara vundhi, kaani verey sumanth aney recruiter add chesthuntey, janathri daggara
+  // vundhi ani vasthundhi"): "added by" named who FIRST added it, read as whose it is. The sentence now says whose it is now (the
+  // application's owner), and who added it stays as its own words.
   let withName = null;
-  if (require('./atsProfile').itStaffing()) { // eslint-disable-line global-require
+  {
     const own = owner && owner.ownerRecruiterId ? await prisma.user.findUnique({ where: { id: owner.ownerRecruiterId }, select: { name: true } }).catch(() => null) : null;
     withName = (own && own.name) || application.recruiterName || application.addedBy || null;
-    if (withName) already = `This profile is with ${withName}: ${candidate.name} is already on ${where} (step ${application.step}, added ${application.addedOnText}).`;
+    if (withName) already = `This profile is with ${withName}: ${candidate.name} is already on ${where} (step ${application.step}, added ${application.addedOnText}${application.addedBy && application.addedBy !== withName ? ` by ${application.addedBy}` : ''}).`;
   }
   return {
     ...(withName ? { withRecruiter: withName } : {}),
