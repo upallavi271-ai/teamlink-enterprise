@@ -208,6 +208,14 @@ const stageGroup = (s) => ({
 // several steps at once (OR); several owners at once (the owner's own applications, or the jobs they lead or manage)
 const stageGroupsOf = (s) => { const w = listOf(s).map(stageGroup).filter(Boolean); return w.length ? (w.length === 1 ? w[0] : { OR: w }) : null; };
 const ownerAppArm = (o) => ({ OR: listOf(o).flatMap((u) => [{ ownerRecruiterId: u }, { requirement: { tlId: u } }, { requirement: { bdeId: u } }]) });
+// A DEPARTMENT BY NAME IS THAT DEPARTMENT (founder 2026-12-01: "Medical" also took "Non IT Medical", the MFG team's medical jobs, so
+// Keerthana's team showed Bhavana's joinings): a known department name matches exactly; anything else typed still matches as a part.
+const KNOWN_DEPTS = ['medical', 'non it medical', 'education', 'manufacturing', 'non it mfg', 'it', 'bde', 'hr'];
+const deptIs = (d) => {
+  const list = String(d || '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (list.length > 1 && list.every((x) => KNOWN_DEPTS.includes(x.toLowerCase()))) return { in: list };
+  return KNOWN_DEPTS.includes(String(d || '').trim().toLowerCase()) ? { equals: String(d).trim() } : { contains: d };
+};
 const csvOf = (v) => String(v || '').split(/[,;]+/).map((x) => x.trim()).filter(Boolean);
 
 // the filters on a CANDIDATE (pay / notice only for a login that reads them: a BDE or a role without the contact-and-salary right never has them)
@@ -234,7 +242,7 @@ async function candidateFilters(v, f, limited) {
   if (stageGroupsOf(f.status)) app.push(stageGroupsOf(f.status));
   if (f.owner) app.push(ownerAppArm(f.owner));
   if (f.client) app.push({ requirement: { client: { name: { contains: f.client } } } });
-  if (f.dept) app.push({ requirement: { department: { contains: f.dept } } });
+  if (f.dept) app.push({ requirement: { department: deptIs(f.dept) } });
   if (app.length) out.push({ applications: { some: { AND: app } } });
   return out;
 }
@@ -352,7 +360,7 @@ async function clientsGroup(user, v, ctx) {
   const idLike = idLikeOf(text);
   const arms = [{ AND: perTok }, ...(phoneHit.length ? [{ id: { in: phoneHit } }] : []), ...(/^cl[-\s#:]/i.test(text) && idLike ? [{ id: idLike }, { id: { endsWith: idLike } }] : [])];
   const scope = SC.clientWhere(user);
-  const extra = [...dateWhere(f), ...(f.dept ? [{ ownerDepartment: { contains: f.dept } }] : []), ...(f.loc ? [{ location: { contains: f.loc } }] : []), ...(f.client ? [{ name: { contains: f.client } }] : []),
+  const extra = [...dateWhere(f), ...(f.dept ? [{ ownerDepartment: deptIs(f.dept) }] : []), ...(f.loc ? [{ location: { contains: f.loc } }] : []), ...(f.client ? [{ name: { contains: f.client } }] : []),
     ...(() => { const nm = listOf(f.owner).map((o) => ctx.links.names.get(o)).filter(Boolean); return nm.length ? [{ OR: nm.map((n) => ({ bdeOwner: { contains: n } })) }] : []; })()];
   let where = { AND: [...(browse ? [] : [{ OR: arms }]), scope, ...extra] };
   let fuzzy = false;
@@ -412,7 +420,7 @@ async function requirementsGroup(user, v, ctx) {
   const sts = listOf(f.status).filter((x) => ['open', 'closed'].includes(x));
   const extra = [...dateWhere(f), ...(f.owner ? [{ OR: listOf(f.owner).flatMap((o) => [{ recruiterId: o }, { tlId: o }, { bdeId: o }]) }] : []),
     ...(sts.length ? [{ OR: sts.map((st) => (st === 'open' ? { status: { notIn: ['CLOSED', 'DRAFT'] } } : { status: 'CLOSED' })) }] : []),
-    ...(f.client ? [{ client: { name: { contains: f.client } } }] : []), ...(f.dept ? [{ department: { contains: f.dept } }] : []), ...(f.loc ? [{ location: { contains: f.loc } }] : [])];
+    ...(f.client ? [{ client: { name: { contains: f.client } } }] : []), ...(f.dept ? [{ department: deptIs(f.dept) }] : []), ...(f.loc ? [{ location: { contains: f.loc } }] : [])];
   const own = new Set(links.reqOwn);
   // own matches, then the requirements of the matched recruiters / TLs / BDEs, then the requirements a matched candidate applied to
   const linkArms = [];
@@ -620,7 +628,7 @@ async function eventsGroup(user, v, ctx) {
   const matchNoInterviewer = toks.length ? allWordsX(toks, builders) : {};
   const scope = SC.applicationWhere(user);
   const appExtra = [...dateWhere(f), ...joinDateWhere(f), ...(f.owner ? [ownerAppArm(f.owner)] : []), ...(stageGroupsOf(f.status) ? [stageGroupsOf(f.status)] : []),
-    ...(f.client ? [{ requirement: { client: { name: { contains: f.client } } } }] : []), ...(f.dept ? [{ requirement: { department: { contains: f.dept } } }] : [])];
+    ...(f.client ? [{ requirement: { client: { name: { contains: f.client } } } }] : []), ...(f.dept ? [{ requirement: { department: deptIs(f.dept) } }] : [])];
   const sel = {
     id: true, candidateId: true, stage: true, interviewAt: true, interviewStatus: true, interviewer: true, interviewRound: true, offerStatus: true, offerDate: true, joiningDate: true, joiningStatus: true, joinedAt: true,
     candidate: { select: { name: true } }, requirement: { select: { title: true, reqCode: true, client: { select: { name: true } } } },

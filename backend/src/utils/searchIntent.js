@@ -158,9 +158,13 @@ async function read(user, q) {
   let ownerIds = [...new Set(people.map((u) => u.id))];
   for (const u of people.filter((x) => ['TL', 'STL'].includes(String(x.atsRole || '').toUpperCase()))) {
     // Education has two teams (Team A / Team B by seat): there a TL's name is their own team, never the whole department
-    const depts = require('./defaultTeamLead').departmentsOfSingleTl(u.id).filter((d) => !/^edu/i.test(String(d))); // eslint-disable-line global-require
+    // the departments of the jobs this TL leads, as stored ("Medical" for the Medical TL, "Non IT Medical" + "Manufacturing" for the
+    // MFG TL - the founder keeps the MFG team's medical jobs as Non IT Medical); Education is never one of them (two teams)
+    // eslint-disable-next-line no-await-in-loop
+    const depts = (await prisma.requirement.groupBy({ by: ['department'], where: { tlId: u.id, department: { not: null } } }).catch(() => []))
+      .map((g) => g.department).filter((d) => d && !/^edu/i.test(String(d)));
     if (depts.length && !dept) {
-      dept = depts[0];
+      dept = depts.join(',');
       ownerIds = ownerIds.filter((id) => id !== u.id);
       out.said = out.said.map((w) => w.replace(`${u.name}'s work`, `${u.name}'s team`));
     } else {
@@ -171,7 +175,7 @@ async function read(user, q) {
     }
   }
   if (ownerIds.length) out.params.owner = ownerIds.join(',');
-  if (dept) { out.params.dept = dept; out.said.push(dept); }
+  if (dept) { out.params.dept = dept; out.said.push(dept.split(',').join(' + ')); }
   if (period) {
     out.params.from = period.from; out.params.to = period.to; out.said.push(period.said);
     if (statuses.some((s) => ['joined', 'dropped'].includes(s[0]))) out.params.dateOn = 'joining';
