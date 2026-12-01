@@ -328,7 +328,7 @@ function MonthlyTable({ preset = null, goList = null }) {
                 {TILE_COLS.map((c) => (
                   <td key={c.key} className="att-num">
                     {goList && (!c.plain || c.key === 'punchDays')
-                      ? <button type="button" className="link-btn" onClick={() => goList(data.from, data.to, `pd:${c.key === 'punchDays' ? 'punched' : c.key}`, r.employeeCode)} title="Open these days in the Biometric list">{r.tiles[c.key]}</button>
+                      ? <button type="button" className="link-btn" onClick={() => goList(data.from, data.to, `pd:${c.key === 'punchDays' ? 'punched' : c.key}`, r.employeeCode)} title="Open these days in the attendance list">{r.tiles[c.key]}</button>
                       : r.tiles[c.key]}
                   </td>
                 ))}

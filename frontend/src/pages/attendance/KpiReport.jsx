@@ -19,9 +19,11 @@ import { FacetSelect } from '../../components/ui/ListPageHeader.jsx';
 import Pager, { usePaged } from '../../components/Pager.jsx';
 import ScrollTable from '../../components/ScrollTable.jsx';
 import { downloadFrom } from './MyAttendance.jsx';
-import { SourceChips, SourceFilter, PunchToggle, PunchDetails } from '../../components/PunchSourceChip.jsx';
+import { SourceFilter, PunchToggle, PunchDetails } from '../../components/PunchSourceChip.jsx';
 import { fmtDay, clock12, localToday, addDays, HalfLeaveChip, HalfLeaveSub } from './DayReport.jsx';
-import { BiometricList, PunchLogList } from './DashboardLists.jsx'; // the biometric list and the punch log, on this same Dashboard
+import { PunchTimes, Intervals, PunchLogList } from './DashboardLists.jsx'; // punch times and time intervals of the one list below
+import { useAuth } from '../../context/AuthContext.jsx';
+import { can } from '../../permissions';
 // Total working time as text: "6h 47m" / "35 min" (the same wording as the punch log's time away).
 const workText = (m) => (m == null ? '' : m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m} min`);
 import '../../components/ExportMenu.css';
@@ -108,6 +110,9 @@ const t12 = (t) => (t ? clock12(String(t).slice(0, 5)) : '—');
 // `preset` = { from, to, q, tile, n }: the Monthly summary opened this period / person / count here (n changes each time).
 // `onOpenSummary` draws the calendar button that opens the Monthly summary.
 export default function KpiReport({ onRangeChange, preset = null, onOpenSummary = null } = {}) {
+  const { user } = useAuth();
+  // the report (cards + the one list) needs the Attendance export right, as its server route does
+  const hasReport = can(user, 'hrms', 'hrms', 'Attendance & Time', 'export');
   const [mode, setMode] = useState('day');
   const [anchor, setAnchor] = useState(localToday());
   const [custom, setCustom] = useState({ from: localToday(), to: localToday() });
@@ -165,7 +170,8 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
     return true;
   };
   const s = q.trim().toLowerCase();
-  const list = rowsAll.filter((x) => match(x) && (!s || `${x.name} ${x.employeeCode} ${x.department}`.toLowerCase().includes(s)));
+  const list = rowsAll.filter((x) => match(x) && (!s || `${x.name} ${x.employeeCode} ${x.department} ${x.designation || ''}`.toLowerCase().includes(s)));
+  const punchTotal = list.reduce((n, x) => n + (x.punchCount || 0), 0);
   const page = usePaged(list, 50);
 
   // Typing a From or To date opens exactly that period (the From – To choice), whatever Day / Week / Month was on.
@@ -270,13 +276,6 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
       </div>
 
       <SourceFilter value={src} onChange={(v) => { setSrc(v); setPick(noPick); }} totals={data?.facets?.punchSource} />
-      {/* ONE DASHBOARD (founder 2026-11-17): three lists below follow this one filter bar - one click to jump to each. */}
-      <div className="att-kr-jump" aria-label="Lists on this dashboard">
-        <span className="small-muted">On this page:</span>
-        {[['att-kr-days', 'Day-by-day status'], ['att-biometric', 'Biometric list'], ['att-punchlog', 'Punch log']].map(([id, label]) => (
-          <button key={id} type="button" className="att-kr-part" onClick={() => { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{label}</button>
-        ))}
-      </div>
       {error && <div className="notice red">{error}</div>}
       {!data && !error && <div className="small-muted">Loading…</div>}
 
@@ -363,33 +362,39 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
 
           <div className="att-kr-list" id="att-kr-days">
             <div className="att-kr-list-head">
-              <b>{listTitle}</b> <span className="small-muted">— {list.length} {list.length === 1 ? 'day' : 'days'}</span>
+              <b>{listTitle}</b> <span className="small-muted">— {list.length} {list.length === 1 ? 'day' : 'days'} · {punchTotal.toLocaleString()} {punchTotal === 1 ? 'punch' : 'punches'}</span>
               {pick.kpi && <button type="button" className="btn btn-sm" onClick={() => setPick(noPick)}>Show all days</button>}
-              <input type="search" placeholder="Search name, ID, department" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
+              <input type="search" placeholder="Search name, ID, department, designation" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
             </div>
             <ScrollTable maxHeight="60vh">
               <table>
                 <thead>
-                  <tr><th>Name</th><th>Employee ID</th><th>Department</th><th>Date</th><th>In</th><th>Out</th><th title="First check-in to last check-out">Total working time</th><th>Check-in method</th><th>Punches by source</th><th>Result</th><th>Why</th></tr>
+                  <tr><th>Name</th><th>Employee ID</th><th>Department</th><th>Date</th><th>First in</th><th>Last out</th><th title="First check-in to last check-out">Total working time</th><th title="How many times the person punched, each time with where it came from">Punches</th><th title="Every punch between the check-in and the check-out: out → back, and the time away.">Time interval</th><th>Check-in method · Work location</th><th>Result</th><th>Why</th></tr>
                 </thead>
                 <tbody>
                   {page.slice.map((x) => [(
                     <tr key={`${x.employeeId}|${x.date}`}>
-                      <td><b>{x.name}</b></td>
+                      <td><b>{x.name}</b>{x.designation ? <div className="small-muted">{x.designation}</div> : null}</td>
                       <td>{x.employeeCode}</td>
                       <td className="cell-muted">{x.department || '—'}</td>
                       <td style={{ whiteSpace: 'nowrap' }}>{fmtDay(x.date)}</td>
                       <td style={{ whiteSpace: 'nowrap' }}>{t12(x.checkIn)}</td>
                       <td style={{ whiteSpace: 'nowrap' }}>{t12(x.checkOut)}</td>
                       <td style={{ whiteSpace: 'nowrap' }} title={x.workedMinutes != null ? 'First check-in to last check-out' : 'Needs both a check-in and a check-out'}>{x.workedMinutes != null ? <b>{workText(x.workedMinutes)}</b> : '—'}</td>
-                      <td className="cell-muted">{x.howText || x.how || '—'}</td>
-                      <td><SourceChips counts={x.sourceCounts} />{(x.punchList || []).length > 0 && <div><PunchToggle open={openRow === `${x.employeeId}|${x.date}`} count={x.punchList.length} onClick={() => setOpenRow(openRow === `${x.employeeId}|${x.date}` ? null : `${x.employeeId}|${x.date}`)} /></div>}</td>
+                      <td className="att-kr-punches">
+                        {x.punchCount > 0 || (x.punchTimes || []).length > 0
+                          ? <><b>{x.punchCount || 0}</b> <PunchTimes list={x.punchTimes || []} /></>
+                          : <span className="cell-muted">No punch</span>}
+                        {(x.punchList || []).length > 0 && <div><PunchToggle open={openRow === `${x.employeeId}|${x.date}`} count={x.punchList.length} onClick={() => setOpenRow(openRow === `${x.employeeId}|${x.date}` ? null : `${x.employeeId}|${x.date}`)} /></div>}
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap' }}><Intervals intervals={x.intervals} total={x.intervalMinutes} hrSet={x.hrSetTimes} hasPunches={(x.punchTimes || []).length > 0} /></td>
+                      <td className="cell-muted">{x.howText || x.how || '—'}{x.workLocation ? <div className="small-muted">{x.workLocation}</div> : null}</td>
                       <td><span className={`att-kr-pill tone-${CARDS.find((k) => k.key === x.tile)?.tone || 'grey'}`}>{NAME[x.tile] || x.kpiLabel}{x.session ? ` · ${x.session === 'First half' ? '1st half' : '2nd half'}` : ''}</span>{(x.notes || []).map((nk) => <span key={nk} className="att-kr-pill tone-orange">{NOTE_NAME[nk]}</span>)}{x.halfLeave ? <HalfLeaveChip state={x.halfLeave} half={x.halfLeaveHalf} by={x.halfLeaveBy} /> : null}{x.latePermissionText ? <span className={`att-kr-pill tone-${x.lateExcused ? 'green' : 'orange'}`}>{x.latePermissionText}</span> : null}{x.awlText ? <span className="att-kr-pill tone-red" title="No leave applied: payroll counts extra loss of pay">{x.awlText}</span> : null}{x.workedOnOff ? <span className="att-kr-pill tone-blue" title={`Came in on a ${x.workedOnOff}`}>Worked on {x.workedOnOff.startsWith('holiday') ? 'holiday' : 'week off'}</span> : null}</td>
                       <td className="att-kr-why">{x.reason}</td>
                     </tr>
-                  ), openRow === `${x.employeeId}|${x.date}` && <tr key={`${x.employeeId}|${x.date}|d`}><td colSpan="11"><PunchDetails list={x.punchList} /></td></tr>])}
+                  ), openRow === `${x.employeeId}|${x.date}` && <tr key={`${x.employeeId}|${x.date}|d`}><td colSpan="12"><PunchDetails list={x.punchList} /></td></tr>])}
                   {list.length === 0 && (
-                    <tr><td colSpan="11" className="att-kr-empty">{pick.kpi ? `No ${(pick.note ? NOTE_NAME[pick.note] : NAME[pick.kpi]).toLowerCase()} days in this period.` : 'Nobody is on the rolls in this period.'}</td></tr>
+                    <tr><td colSpan="12" className="att-kr-empty">{pick.kpi ? `No ${(pick.note ? NOTE_NAME[pick.note] : NAME[pick.kpi]).toLowerCase()} days in this period.` : 'Nobody is on the rolls in this period.'}</td></tr>
                   )}
                 </tbody>
               </table>
@@ -399,9 +404,8 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
         </>
       )}
 
-      {/* The biometric list and the punch log: same period, department, employee, method and source as everything above. */}
-      <BiometricList from={from} to={to} dept={dept} emp={emp} empCode={emp ? empCode() : ''} how={how} src={src} />
-      <PunchLogList from={from} to={to} dept={dept} emp={emp} how={how} src={src} />
+      {/* a login without the report keeps the punch log: it is the only place on this screen that shows it punches */}
+      {!hasReport && <PunchLogList from={from} to={to} dept={dept} emp={emp} how={how} src={src} />}
     </div>
   );
 }

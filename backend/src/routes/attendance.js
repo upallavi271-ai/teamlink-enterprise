@@ -1175,6 +1175,30 @@ router.get('/kpi-report', requirePerm(null, 'hrms', 'Attendance & Time', 'export
   const rep = await dayReport(req, {}, from, to);
   const cfg = await attendancePolicy.withExtras(rep.cfg);
   const p = dayKpi.policyTimes(cfg);
+  // ONE LIST (founder 2026-12-01: the Biometric list and the Punch log are covered by this list, and are no longer drawn under it):
+  // each day row also says the designation, the work location, every punch time with where it came from and the time intervals,
+  // worked out exactly as those two lists do (reportDay(), punchCountOf(), utils/punchIntervals.js).
+  const facts = await dayFacts(rep.employees.map((e) => e.id), from, to);
+  const punchFactsOf = (e, d) => {
+    const key = facts.k(e.id, d.date);
+    const ps = facts.punches(e.id, d.date);
+    const h = facts.history.get(key) || null;
+    const day = daySplit(ps);
+    const srcs = withPunchSources(ps, h);
+    const pc = punchCountOf(srcs.rawPunches, day.checkIn, day.checkOut, h);
+    const iv = PIV.build({ rawPunches: srcs.rawPunches, record: facts.record.get(key) || null, firstInTime: pc.firstInTime, lastOutTime: pc.lastOutTime });
+    return {
+      designation: e.designation || '',
+      workLocation: reportDay(e, ps, h, d).workLocation,
+      punchCount: pc.punchCount,
+      punchTimes: iv.entries.map((x) => ({ time: x.time, direction: x.direction, from: x.from, source: x.source, kind: x.kind })),
+      punchTimesText: punchTimesText(pc.punchList),
+      intervals: iv.intervals,
+      intervalMinutes: iv.intervalMinutes,
+      intervalText: PIV.intervalsText(iv.intervals),
+      hrSetTimes: iv.hrSet,
+    };
+  };
   const all = [];
   rep.employees.forEach((e) => {
     (rep.rowsOf.get(e.id) || []).forEach((d) => {
@@ -1199,6 +1223,7 @@ router.get('/kpi-report', requirePerm(null, 'hrms', 'Attendance & Time', 'export
         how: d.how || '', howOut: d.howOut || '', howText: d.howText || '', dayStatus: d.status,
         // every raw punch of the day, all sources (utils/punchSources.js)
         punchList: d.punchList || [], sourceCounts: d.sourceCounts || { web: 0, biometric: 0, pulse: 0, hr: 0 },
+        ...punchFactsOf(e, d),
         _day: bk === 'halfDay' ? d : null,
       });
     });
@@ -1278,9 +1303,11 @@ router.get('/kpi-report', requirePerm(null, 'hrms', 'Attendance & Time', 'export
   const format = String(req.query.format || '').toLowerCase();
   if (format === 'csv' || format === 'xlsx') {
     const t12 = (t) => (t ? dayKpi.clock(toMinutes(String(t).slice(0, 5))) : '');
-    const headers = ['Name', 'Employee ID', 'Department', 'Date', 'Day', 'In time', 'Out time', 'Total working time', 'Check-in method', 'Hours', 'Result', 'Note', 'Half', 'Half day leave', 'Half day leave approved by', 'Late', 'Late coming', 'Worked on week off / holiday', 'Reason'];
+    const headers = ['Name', 'Employee ID', 'Department', 'Date', 'Day', 'In time', 'Out time', 'Total working time', 'Check-in method', 'Hours', 'Result', 'Note', 'Half', 'Half day leave', 'Half day leave approved by', 'Late', 'Late coming', 'Worked on week off / holiday', 'Reason',
+      'Designation', 'Work Location', 'Punches', 'Punch times', 'Time interval']; // new columns go at the end: the old ones keep their place
     const data = list.map((x) => [x.name, x.employeeCode, x.department, x.date, x.weekday, t12(x.checkIn), t12(x.checkOut), x.workedText || '', x.howText || '', x.hours ?? '',
-      TILE_LABEL[x.tile] || x.kpiLabel, x.noteText || '', x.session === 'First half' ? '1st half' : x.session === 'Second half' ? '2nd half' : '', x.halfLeaveText ? `${x.halfLeaveText.replace('Half day leave: ', '')}${x.halfLeaveHalf ? ` (${x.halfLeaveHalf})` : ''}` : '', x.halfLeaveBy || '', x.lateDay ? 'Yes' : '', x.lateDay ? (x.latePermissionText || 'Not explained') : '', x.workedOnOff ? 'Yes' : '', x.reason]);
+      TILE_LABEL[x.tile] || x.kpiLabel, x.noteText || '', x.session === 'First half' ? '1st half' : x.session === 'Second half' ? '2nd half' : '', x.halfLeaveText ? `${x.halfLeaveText.replace('Half day leave: ', '')}${x.halfLeaveHalf ? ` (${x.halfLeaveHalf})` : ''}` : '', x.halfLeaveBy || '', x.lateDay ? 'Yes' : '', x.lateDay ? (x.latePermissionText || 'Not explained') : '', x.workedOnOff ? 'Yes' : '', x.reason,
+      x.designation, x.workLocation, x.punchCount, x.punchTimesText, x.intervalText]);
     const tagKey = tile ? (note ? dayKpi.NOTE_LABEL[note] : TILE_LABEL[tile]) : (kpi ? dayKpi.KPI_LABEL[kpi] : '');
     const tag = `${tagKey ? `${tagKey.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-` : ''}${from === to ? from : `${from}_to_${to}`}`;
     return sendTabular(res, format, `attendance-${tag}`, headers, data, 'Attendance');
