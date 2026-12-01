@@ -164,6 +164,13 @@ function clientDf(clients) {
   return df;
 }
 
+// Words that thousands of payers carry: they never say WHICH client on their own (founder 2026-12-01: "STAR POWERZ
+// DIGITAL TECHNOLOGIES" was read as Sri Chaitanya because two of its old names say "Technology" and "Technical").
+const GENERIC_WORDS = new Set(('COLLEGE COLLEGES INSTITUTE INSTITUTES INSTITUTION INSTITUTIONS INSTITUTIONAL ENGINEERING TECHNOLOGY TECHNOLOGIES TECHNOLOGICAL TECHNICAL '
+  + 'SCIENCE SCIENCES MEDICAL HOSPITAL HOSPITALS CLINIC CLINICS HEALTH HEALTHCARE EDUCATION EDUCATIONAL SOCIETY TRUST GROUP GROUPS RESEARCH ACADEMY UNIVERSITY SCHOOL SCHOOLS DEGREE JUNIOR '
+  + 'PHARMACY PHARMACEUTICAL PHARMACEUTICALS WOMEN WOMENS DIGITAL SOLUTIONS SERVICES PRIVATE LIMITED INDIA CAMPUS CENTRE CENTER FOUNDATION MEMORIAL CHARITABLE MANAGEMENT STUDIES AUTONOMOUS '
+  + 'HYDERABAD TELANGANA ANDHRA PRADESH CONSULTANTS CONSULTANCY ENTERPRISES INDUSTRIES').split(' '));
+
 // Reads the client out of the narration before it ever looks at the amount.
 function readClient(description, clients, df) {
   const d = normName(description);
@@ -174,12 +181,18 @@ function readClient(description, clients, df) {
     const words = [...new Set(nameWords(c).split(' ').filter((w) => w.length >= 4))];
     if (!words.length) return;
     let score = 0;
+    let own = 0; // hits on a word that is really this client's, not a generic one
+    const counted = new Set();
     words.forEach((w) => {
       // Bank narrations truncate — a five-letter prefix is enough to call it a hit.
       const hit = d.indexOf(w) >= 0 || (w.length >= 6 && d.indexOf(w.slice(0, 5)) >= 0);
-      if (hit) score += ((df[w] || 9) <= 2 ? 2 : 1);
+      if (!hit || counted.has(w.slice(0, 5))) return; // spellings of one word are one hit
+      counted.add(w.slice(0, 5));
+      const generic = GENERIC_WORDS.has(w);
+      if (!generic) own += 1;
+      score += (!generic && (df[w] || 9) <= 2 ? 2 : 1);
     });
-    if (score > bestScore) { best = c; bestScore = score; }
+    if (own && score > bestScore) { best = c; bestScore = score; }
   });
   if (bestScore >= 3) return best;
   // A cheque deposit often prints one word only — "CHQ DEP … : LORDS". If that
@@ -188,7 +201,7 @@ function readClient(description, clients, df) {
   let hits = 0;
   clients.forEach((c) => {
     const words = [...new Set(nameWords(c).split(' ').filter((w) => w.length >= 5))];
-    if (words.some((w) => (df[w] || 9) <= 1 && d.indexOf(w) >= 0)) { hits += 1; solo = c; }
+    if (words.some((w) => !GENERIC_WORDS.has(w) && (df[w] || 9) <= 1 && d.indexOf(w) >= 0)) { hits += 1; solo = c; }
   });
   return hits === 1 ? solo : null;
 }
@@ -4180,7 +4193,9 @@ recon.install(router);
 // Auto-Reconcile: confidence bands, review queue, historical run, suggest-only switch (routes/bankAuto.js).
 autoRef.api = require('./bankAuto')(reconHelpers, recon);
 autoRef.api.install(router);
-router.autoFileDebits = autoFileDebits; // the import's own automatic filing, so a test can run it
+router.autoFileDebits = autoFileDebits;
+router.readClient = readClient;
+router.clientDf = clientDf; // the import's own automatic filing, so a test can run it
 
 router.autoApi = autoRef.api;
 router.importStatement = importStatement;
