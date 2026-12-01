@@ -190,7 +190,14 @@ const dateWhere = (f, field = 'createdAt') => {
   return [{ [field]: { ...(f.from ? { gte: new Date(`${f.from}T00:00:00+05:30`) } : {}), ...(f.to ? { lt: new Date(`${H.addDays(f.to, 1)}T00:00:00+05:30`) } : {}) } }];
 };
 // "2026 joined profiles" (utils/searchIntent.js): a joining or drop is dated by its joining date
-const joinDateWhere = (f) => (f.dateOn === 'joining' && (f.from || f.to) ? [{ joiningDate: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } }] : []);
+// DROPS ARE DATED BY THE JOINING & DROP RECORD (founder 2026-12-01: "november month dropped" showed 1, Business by month 15): a drop
+// asked for a period is a JoiningRecord marked Dropped with its drop date (else its joining date) in the period, as Business by month counts
+const onlyDropped = (f) => listOf(f.status).length ? listOf(f.status).every((x) => x === 'dropped') : !!(f.ev && f.ev.length && f.ev.every((x) => x === 'joining:dropped'));
+const joinDateWhere = (f) => {
+  if (!(f.dateOn === 'joining' && (f.from || f.to))) return [];
+  if (f._dropRange && onlyDropped(f)) return [{ id: { in: f._dropRange.length ? f._dropRange : ['__none__'] } }];
+  return [{ joiningDate: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } }];
+};
 const LEFT = ['Replacement Due', 'Replaced', 'Left after Guarantee', 'Dropped'];
 const NOT_LEFT = { OR: [{ joiningStatus: null }, { joiningStatus: { notIn: LEFT } }] };
 // the stage words of the lists: Joined = still working. DROPPED IS NOT REJECTED (founder 2026-12-01: "rejected different, dropped
@@ -206,7 +213,10 @@ const stageGroup = (s) => ({
   selected: { stage: { in: ['SELECTED', 'OFFER', 'OFFER_ACCEPTED'] } },
 }[s] || null);
 // several steps at once (OR); several owners at once (the owner's own applications, or the jobs they lead or manage)
-const stageGroupsOf = (s) => { const w = listOf(s).map(stageGroup).filter(Boolean); return w.length ? (w.length === 1 ? w[0] : { OR: w }) : null; };
+const stageGroupsOf = (s, f = null) => {
+  const w = listOf(s).map((k) => (k === 'dropped' && f && f._dropAll && f._dropAll.length ? { OR: [stageGroup(k), { id: { in: f._dropAll } }] } : stageGroup(k))).filter(Boolean);
+  return w.length ? (w.length === 1 ? w[0] : { OR: w }) : null;
+};
 const ownerAppArm = (o) => ({ OR: listOf(o).flatMap((u) => [{ ownerRecruiterId: u }, { requirement: { tlId: u } }, { requirement: { bdeId: u } }]) });
 // A DEPARTMENT BY NAME IS THAT DEPARTMENT (founder 2026-12-01: "Medical" also took "Non IT Medical", the MFG team's medical jobs, so
 // Keerthana's team showed Bhavana's joinings): a known department name matches exactly; anything else typed still matches as a part.
@@ -239,7 +249,7 @@ async function candidateFilters(v, f, limited) {
     }
   }
   const app = [...joinDateWhere(f)];
-  if (stageGroupsOf(f.status)) app.push(stageGroupsOf(f.status));
+  if (stageGroupsOf(f.status, f)) app.push(stageGroupsOf(f.status, f));
   if (f.owner) app.push(ownerAppArm(f.owner));
   if (f.client) app.push({ requirement: { client: { name: { contains: f.client } } } });
   if (f.dept) app.push({ requirement: { department: deptIs(f.dept) } });
@@ -627,7 +637,7 @@ async function eventsGroup(user, v, ctx) {
   const match = toks.length ? allWordsX(toks, [...builders, (t) => ({ interviewer: { contains: t } })]) : {};
   const matchNoInterviewer = toks.length ? allWordsX(toks, builders) : {};
   const scope = SC.applicationWhere(user);
-  const appExtra = [...dateWhere(f), ...joinDateWhere(f), ...(f.owner ? [ownerAppArm(f.owner)] : []), ...(stageGroupsOf(f.status) ? [stageGroupsOf(f.status)] : []),
+  const appExtra = [...dateWhere(f), ...joinDateWhere(f), ...(f.owner ? [ownerAppArm(f.owner)] : []), ...(stageGroupsOf(f.status, f) ? [stageGroupsOf(f.status, f)] : []),
     ...(f.client ? [{ requirement: { client: { name: { contains: f.client } } } }] : []), ...(f.dept ? [{ requirement: { department: deptIs(f.dept) } }] : [])];
   const sel = {
     id: true, candidateId: true, stage: true, interviewAt: true, interviewStatus: true, interviewer: true, interviewRound: true, offerStatus: true, offerDate: true, joiningDate: true, joiningStatus: true, joinedAt: true,
@@ -637,7 +647,7 @@ async function eventsGroup(user, v, ctx) {
   const JR = require('./joinedRule'); // eslint-disable-line global-require
   const droppedIds = [...(await JR.droppedAppIds().catch(() => new Set()))];
   const JOINED_ST = { stage: { in: ['JOINED', 'HIRED'] } };
-  const isDroppedW = { OR: [{ AND: [JOINED_ST, { joiningStatus: { in: LEFT } }] }, { joiningStatus: 'Dropped' }, ...(droppedIds.length ? [{ id: { in: droppedIds } }] : [])] };
+  const isDroppedW = { OR: [{ AND: [JOINED_ST, { joiningStatus: { in: LEFT } }] }, { joiningStatus: 'Dropped' }, ...(droppedIds.length ? [{ id: { in: droppedIds } }] : []), ...(f._dropAll && f._dropAll.length ? [{ id: { in: f._dropAll } }] : [])] };
   const now = new Date();
   const STATUS_W = {
     'interview:upcoming': { AND: [{ interviewAt: { gte: now } }, { OR: [{ interviewStatus: null }, { interviewStatus: { not: 'COMPLETED' } }] }] },
@@ -806,6 +816,11 @@ async function search(user, textIn, opts = {}) {
   Object.entries(opts || {}).forEach(([k, val]) => { if (val !== undefined && val !== null && val !== '') merged[k] = val; });
   const f = filtersOf(merged);
   f.dateOn = merged.dateOn === 'joining' ? 'joining' : null;
+  if (listOf(f.status).includes('dropped') || (f.ev && f.ev.includes('joining:dropped'))) {
+    const jr = await prisma.$queryRawUnsafe(`SELECT "applicationId" AS id, COALESCE("droppedOn", "joinedOn") AS d FROM "JoiningRecord" WHERE "status" = 'Dropped'`).catch(() => []);
+    f._dropAll = jr.map((r) => r.id).filter(Boolean);
+    if (f.from || f.to) f._dropRange = jr.filter((r) => { const d = String(r.d || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(d) && (!f.from || d >= f.from) && (!f.to || d <= f.to); }).map((r) => r.id);
+  }
   const words = intent.rest;
   const toks = words.length >= 2 ? expand(tokensOf(words)) : [];
   if (!toks.length && !hasFilters(f)) return { ...empty, clientsAllowed: clientDesk };
