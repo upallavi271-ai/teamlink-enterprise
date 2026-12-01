@@ -49,6 +49,45 @@ function departmentForNew(ctx, data, college) {
   return null;
 }
 
+// FIND WHAT IS ALREADY ON FILE BEFORE ADDING ANYTHING (founder 2026-12-01: a BDE's interview sheet made two colleges again as new clients, four "Interview Screening" requirements and six people who were already in the ATS under a slightly
+// different spelling). Words, not spelling: dots, case and "of / and / the" do not count.
+const STOP_WORDS = new Set(['of', 'and', 'the', 'for', '&']);
+const wordsOf = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((w) => w && !STOP_WORDS.has(w));
+// every word of the sheet's name is in the other name, in order (a short college name -> the full one on file; a name -> the same
+// name with an initial or a middle name added). One letter matches an initial.
+function wordsIn(short, long) {
+  const a = wordsOf(short); const b = wordsOf(long);
+  if (!a.length || !b.length) return false;
+  let j = 0;
+  for (const w of a) { // eslint-disable-line no-restricted-syntax
+    while (j < b.length && !(b[j] === w || (w.length === 1 && b[j][0] === w) || (b[j].length === 1 && w[0] === b[j]))) j += 1;
+    if (j >= b.length) return false;
+    j += 1;
+  }
+  return true;
+}
+// the one client the sheet's college name means, when it is not written exactly as on file (null when none or several)
+async function clientLike(college) {
+  const first = wordsOf(college)[0];
+  if (!first) return null;
+  const rows = await prisma.client.findMany({ where: { name: { contains: first }, status: { not: 'Archived' } }, select: { id: true, name: true } });
+  const hits = rows.filter((c) => wordsIn(college, c.name) || wordsIn(c.name, college));
+  return hits.length === 1 ? hits[0] : null;
+}
+// the one person already in the ATS at this client with this name (null when none, or when the name fits two people)
+async function personAtClient(clientId, name) {
+  const first = wordsOf(name)[0];
+  if (!first || !clientId) return null;
+  const apps = await prisma.application.findMany({
+    where: { requirement: { clientId }, candidate: { name: { contains: first } } },
+    select: { id: true, candidateId: true, requirementId: true, updatedAt: true, candidate: { select: { name: true } }, requirement: { select: { reqCode: true } } },
+    orderBy: { updatedAt: 'desc' },
+  });
+  const hits = apps.filter((a) => wordsIn(name, a.candidate.name) || wordsIn(a.candidate.name, name));
+  const people = [...new Set(hits.map((a) => a.candidateId))];
+  return people.length === 1 ? hits[0] : null;
+}
+
 // Whoever may import interview schedules (the route checks that) may have this
 // sheet add what it needs: no separate "add client / job / candidate" right.
 async function ensureScreeningRefs({ ctx, data, note, HANDLERS, isDry }) {
@@ -60,11 +99,29 @@ async function ensureScreeningRefs({ ctx, data, note, HANDLERS, isDry }) {
   // 1. the college, as a client
   let clientId = ix.client.get(ix.ckey(college)) || ix.clientByAlias(college);
   if (!clientId) {
+    const like = await clientLike(college);
+    if (like) { clientId = like.id; ix.client.set(ix.ckey(college), like.id); note(`"${college}" read as the client "${like.name}"`); }
+  }
+  if (!clientId) {
     const dep = departmentForNew(ctx, data, college);
     if (!dep) throw new Error(`"${college}" is not a client yet and its department is not known: add a Department column (Education, Medical or Manufacturing)`);
     await HANDLERS.client({ data: { name: college, ownerDepartment: dep.dept }, ix, dry });
     clientId = ix.client.get(ix.ckey(college));
     note(`new client "${college}" (${dep.dept}, from ${dep.from})`);
+  }
+
+  // 1b. the person already in the ATS at this client: the interview goes on THAT application - no new requirement, no new profile
+  if (!isDry(clientId)) {
+    const known = await personAtClient(clientId, name);
+    if (known && known.requirement && known.requirement.reqCode) {
+      const ref = `ref:EXISTING:${known.candidateId}`;
+      ix.candidate.set(ix.norm(ref), known.candidateId);
+      ix.requirement.set(ix.norm(known.requirement.reqCode), known.requirementId);
+      data._candidate = ref;
+      data._requirement = known.requirement.reqCode;
+      if (known.candidate.name !== name) note(`"${name}" read as "${known.candidate.name}", already in the ATS (${known.requirement.reqCode})`);
+      return { planned: false };
+    }
   }
 
   // 2. its requirement (made once, then reused)

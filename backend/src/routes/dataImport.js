@@ -1458,7 +1458,8 @@ const HANDLERS = {
       fields.interviewRound = round;
       // With a time, local clock time; a date alone is kept as that date.
       if (data._date) {
-        fields.interviewAt = data._time ? new Date(`${data._date}T${data._time}:00`) : new Date(`${data._date}T00:00:00.000Z`);
+        // a date with no time reads 10:00 AM India time (2026-12-01: midnight UTC showed on the calendar as 5:30 AM)
+        fields.interviewAt = data._time ? new Date(`${data._date}T${data._time}:00`) : new Date(`${data._date}T10:00:00+05:30`);
       }
       if (data._comments) fields.interviewFeedback = data._comments;
       fields.interviewCode = app.interviewCode || `INT-${app.id.slice(-6).toUpperCase()}`;
