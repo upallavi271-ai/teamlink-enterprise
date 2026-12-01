@@ -4274,7 +4274,12 @@ router.put('/:id', requirePerm('ats', 'candidates', 'Candidate Master', 'edit'),
   // only (founder 2026-10-29: "the edit access is only for recruiter & super admin, developer"). Notes / documents keep
   // their own rights.
   const roles = [req.user.role, req.user.atsRole];
-  if (!roles.includes('SUPER_ADMIN') && req.user.atsRole !== 'RECRUITER') {
+  // SALARY BY THE TEAM LEAD (founder 2026-12-01: "idhi tl ... profile, thanu kuda add cheskovachu kadha"): a TL / STL may write the
+  // current and expected salary (the Add salary window), nothing else on the profile.
+  const SALARY_ONLY = ['currentSalary', 'expectedSalary', 'currentSalaryUnit', 'expectedSalaryUnit'];
+  const salaryOnly = Object.keys(req.body || {}).length > 0 && Object.keys(req.body || {}).every((k) => SALARY_ONLY.includes(k));
+  const tlSalary = salaryOnly && ['TL', 'STL'].includes(req.user.atsRole);
+  if (!roles.includes('SUPER_ADMIN') && req.user.atsRole !== 'RECRUITER' && !tlSalary) {
     return res.status(403).json({ error: 'Only a recruiter or a Super Admin can edit a candidate profile.' });
   }
   // SCOPE, as on every other write here: a record outside this login's reach
