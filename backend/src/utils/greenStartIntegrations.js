@@ -374,6 +374,10 @@ async function saveWaMap(input) {
   return { ok: true, map: next };
 }
 
+// Threads also goes to the Digital Marketing workspace (founder 2026-12-01: "all accounts must show in Digital Marketing"). Green Start has no
+// one-workspace rule for Threads; a Facebook Page it does keep to one workspace (database rule), so Facebook stays with the main one.
+const isDigitalMarketing = (ws) => /digitals*marketing/i.test(String((ws && ws.name) || ''));
+
 // ---- the whole run ----------------------------------------------------------------
 let running = null;
 async function sync({ force = false, why = 'manual', by = null } = {}) {
@@ -430,7 +434,7 @@ async function sync({ force = false, why = 'manual', by = null } = {}) {
           if (ch === 'whatsapp' && mapped && ws.waDone) r = ws.waDone;
           else if (ch === 'whatsapp' && mapped) r = await pushOne(token, ws, ch, waWant(ws), fps[k] || null, force); // eslint-disable-line no-await-in-loop
           else if (ch === 'whatsapp' && i > 0) r = { state: 'skipped', words: `One WhatsApp number can belong to one workspace only: it is in "${wss[0].name}".` };
-          else if (ch === 'threads' && i > 0) r = { state: 'skipped', words: `Threads is given to the main workspace only: "${wss[0].name}".` };
+          else if (ch === 'threads' && i > 0 && !isDigitalMarketing(ws)) r = { state: 'skipped', words: `Threads is given to "${wss[0].name}" and the Digital Marketing workspace only.` };
           else if (ch === 'facebook' && i > 0) r = { state: 'skipped', words: `The Facebook Page is given to the main workspace only: "${wss[0].name}".` };
           else if (ch === 'linkedin' && i > 0) r = { state: 'skipped', words: `LinkedIn is given to the main workspace only: "${wss[0].name}".` };
           else r = await pushOne(token, ws, ch, want[ch], fps[k] || null, force); // eslint-disable-line no-await-in-loop
