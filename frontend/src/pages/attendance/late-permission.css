@@ -34,3 +34,23 @@
 .att-day .att-eqcell{white-space:nowrap;font-size:11px}
 .att-day .att-payroll-col{background:var(--paper)}
 .att-day .att-kpi-notes .att-note{cursor:pointer}
+
+/* Who came late, and how many times (LateCounts.jsx) */
+.lc-top { padding: 12px 18px 4px; }
+.lc-top .lp-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-left: 0; padding-right: 0; }
+.lc-top .lp-filters > * { flex: 0 1 270px; min-width: 180px; }
+.lc-top .lp-filters > label { flex: 0 0 auto; margin: 0; }
+.lc-steps { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.lc-n { display: inline-block; min-width: 20px; margin-left: 6px; padding: 0 6px; border-radius: 10px; background: rgba(0, 0, 0, 0.08); font-size: 12px; line-height: 18px; text-align: center; }
+.btn-primary .lc-n { background: rgba(255, 255, 255, 0.25); }
+.lc-num { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.lc-num input { width: 70px; }
+.lc-exact { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.lc-exact input { width: 15px; height: 15px; min-height: 0; min-width: 0; }
+.lc-note { margin: 4px 0 8px; font-size: 12px; }
+.lc-count { text-align: center; white-space: nowrap; }
+.lc-big { font-size: 18px; font-weight: 700; }
+.lc-big.over { color: #c0392b; }
+.lc-days { display: flex; flex-wrap: wrap; gap: 4px; min-width: 220px; }
+.lc-day { display: inline-block; padding: 1px 7px; border-radius: 10px; background: #fdf0e1; border: 1px solid #f3d3a8; color: #7a4b12; font-size: 12px; white-space: nowrap; }
+.lc-day.ok { background: #e8f6ec; border-color: #bfe3c9; color: #1e6b36; }

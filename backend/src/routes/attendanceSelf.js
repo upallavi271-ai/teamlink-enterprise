@@ -11,6 +11,7 @@
 //   GET  /my-days                 §10 My Attendance: own days, date range / month / year
 //   GET  /team-days               §11 Team attendance, day by day, inside RBAC scope
 //   GET  /monthly-summary         §11 per-employee monthly counts (+ csv / xlsx)
+//   GET  /late-counts             who came late and how many times in a pay month / dates (+ csv / xlsx), inside RBAC scope
 //   GET  /geofence, PUT /geofence Super Admin: office location, radius, face threshold
 //
 // Everyone with an employee record — TL, STL, HR, Assistant Manager, Manager,
@@ -21,13 +22,16 @@
 
 const fs = require('fs');
 const prisma = require('../db');
-const { requirePerm } = require('../middleware/auth');
+const { requirePerm, can } = require('../middleware/auth');
 const { logAudit } = require('../utils/audit');
 const { employeeWhere, employeeInScope, OUT_OF_SCOPE } = require('../utils/scope');
 const { withoutSystemAccounts } = require('../utils/systemAccounts');
 const attachments = require('../utils/attachments');
 const face = require('../utils/faceEngine');
 const D = require('../utils/attendanceDays');
+const PC = require('../utils/payrollCycle');
+const LC = require('../utils/lateCounts'); // who came late and how many times (Late coming tab)
+const attendancePolicy = require('../utils/attendancePolicy');
 const PSRC = require('../utils/punchSources'); // punch source labels (Web / Biometric / Pulse / HR)
 const { employeeMatchesFilters, monthStats } = require('../utils/attendanceMath');
 const { hrStatusOf } = require('../utils/hrStatus');
@@ -527,6 +531,76 @@ module.exports = function registerSelfAttendance(router, { getConfig, methodsOf,
         ['Code', 'Name', 'Department', ...DAY_HEADERS], rows.map((r) => [r.employeeCode, r.name, r.department || '', ...dayCells(r)]), 'Team Attendance');
     }
     res.json({ ...range, employees: employees.length, rows });
+  });
+
+  // WHO CAME LATE, HOW MANY TIMES (founder 2026-12-01; utils/lateCounts.js). ?month=YYYY-MM (a pay month; default the running one)
+  // or ?from&to. ?format=csv|xlsx gives the file, narrowed by ?min=N&exact=1&department=&q= like the screen. Anybody who approves or
+  // exports attendance sees the people in their own scope; the file needs the export right.
+  router.get('/late-counts', async (req, res, next) => {
+    try {
+      const mayExport = !req.user.caps.hrmsSelfOnly && await can(req.user, 'hrms', 'hrms', 'Attendance & Time', 'export');
+      const may = mayExport || (!req.user.caps.hrmsSelfOnly && await can(req.user, 'hrms', 'hrms', 'Attendance & Time', 'approve'));
+      if (!may) return res.status(403).json({ error: "This isn't included in your role's permissions" });
+      const wantsFile = req.query.format === 'csv' || req.query.format === 'xlsx';
+      if (wantsFile && !mayExport) return res.status(403).json({ error: "Downloading isn't included in your role's permissions" });
+
+      const settings = await PC.getSettings();
+      const today = D.localDate();
+      const current = PC.monthOfDate(today, settings.cycle).month;
+      // the running pay month and the five before it
+      const back = (m, n) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo - 1 - n, 1)).toISOString().slice(0, 7); };
+      const months = [0, 1, 2, 3, 4, 5].map((n) => { const c = PC.cycleOf(back(current, n), settings.cycle); return { key: c.key, label: c.label, rangeText: c.rangeText, from: c.from, to: c.to, current: n === 0 }; });
+
+      let month = null; let from; let to; let label;
+      if (req.query.from || req.query.to) {
+        const r = rangeOf({ from: req.query.from, to: req.query.to });
+        if (r.error) return res.status(400).json({ error: r.error });
+        ({ from, to } = r);
+        if (D.eachDay(from, to).length > 93) return res.status(400).json({ error: 'Pick at most three months of dates.' });
+        label = `${from} to ${to}`;
+      } else {
+        month = req.query.month ? String(req.query.month) : current;
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return res.status(400).json({ error: 'month must be YYYY-MM.' });
+        const c = PC.cycleOf(month, settings.cycle);
+        ({ from, to } = c);
+        label = `${c.label} pay month (${c.rangeText})`;
+      }
+
+      const cfg = await getConfig();
+      const all = await prisma.employee.findMany({
+        where: withoutSystemAccounts(employeeWhere(req.user)), orderBy: { name: 'asc' },
+        include: { user: { select: { status: true } }, reportingManager: { select: { name: true } } },
+      });
+      const roll = await D.rollOf(prisma, all);
+      const employees = roll.employees.filter((e) => D.onRolls(e, from, to, roll.lastDayOf));
+      const { days } = await D.loadDays(prisma, { employees, from, to, cfg, lastDayOf: roll.lastDayOf });
+      const rule = month ? PC.lateRuleFor(month, settings.late) : null;
+      // while the "New attendance rules from" date is not set (or starts inside the period) an approved late coming is still a late arrival
+      const rulesFrom = (await attendancePolicy.withExtras(cfg)).attendanceRulesFrom || '';
+      const approvedStillCounted = !rulesFrom || from < rulesFrom;
+      let rows = employees.map((e) => {
+        const c = LC.countOf(days(e));
+        return {
+          employeeId: e.id, employeeCode: e.employeeCode, name: e.name, department: e.department || '', team: e.team || '',
+          teamLead: e.tl || (e.reportingManager ? e.reportingManager.name : '') || '', left: EXITED.includes(e.employmentStatus),
+          ...c, lop: month ? LC.lopFor(c.late, rule, cfg.freeLateArrivalsPerMonth) : null,
+        };
+      }).filter((r) => r.late > 0 || r.approved > 0)
+        .sort((a, b) => b.late - a.late || a.name.localeCompare(b.name));
+
+      if (wantsFile) {
+        const q = String(req.query.q || '').trim().toLowerCase();
+        const picked = rows.filter((r) => LC.matches(r.late, req.query.min, req.query.exact === '1')
+          && (!req.query.department || r.department === req.query.department)
+          && (!q || `${r.employeeCode} ${r.name}`.toLowerCase().includes(q)));
+        await logAudit({ userId: req.user.id, action: `Late coming counts exported (${req.query.format.toUpperCase()})`, entity: 'Attendance', toValue: `${label} · ${picked.length} employee(s)` });
+        const headers = ['Period', 'Code', 'Name', 'Department', 'Team', 'Team Lead', 'Late comings', 'Approved (not counted)', 'Approved but still counted', 'Waiting for approval', ...(month ? ['Loss of pay days for late coming'] : []), 'Late days (date and check-in)'];
+        const lines = picked.map((r) => [label, r.employeeCode, r.name, r.department, r.team, r.teamLead, r.late, r.approved, r.approvedCounted, r.waiting, ...(month ? [r.lop] : []),
+          r.days.filter((d) => d.counted).map((d) => `${d.date}${d.checkIn ? ` ${String(d.checkIn).slice(0, 5)}` : ''}`).join(', ')]);
+        return sendTable(res, req.query.format, `late-coming-${month || `${from}_${to}`}`, headers, lines, 'Late coming');
+      }
+      return res.json({ month, from, to, label, months, rule: rule && rule.active ? { every: rule.every, days: rule.days } : null, freeLateArrivals: Number(cfg.freeLateArrivalsPerMonth || 0), approvedStillCounted, mayExport, rows });
+    } catch (err) { return next(err); }
   });
 
   // MONTHLY SUMMARY + MONTHLY REPORT in one (the old "Reports (Monthly)" tab

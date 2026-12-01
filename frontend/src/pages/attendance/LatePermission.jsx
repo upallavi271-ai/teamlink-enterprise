@@ -19,6 +19,7 @@ import { ListEmpty } from '../../components/ui/ListFilters.jsx';
 import { can } from '../../permissions';
 import './late-permission.css';
 import Combo from '../../components/Combo.jsx';
+import LateCounts from './LateCounts.jsx'; // who came late and how many times (2 / 3 / 4 / 5 or more)
 
 const pad = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -159,6 +160,7 @@ export default function LateComing({ isHR = false, canDecide = false }) {
   const [rejectReason, setRejectReason] = useState('');
   const [edit, setEdit] = useState(null);
   const canConfigure = can(user, 'hrms', 'hrms', 'Attendance & Time', 'configure');
+  const seesCounts = canDecide || can(user, 'hrms', 'hrms', 'Attendance & Time', 'export');
 
   const load = () => api.get('/late-permissions').then((r) => setList(r.data)).catch(() => setList([]));
   const loadMine = (days) => {
@@ -235,6 +237,9 @@ export default function LateComing({ isHR = false, canDecide = false }) {
 
   return (
     <div className="lp">
+      {/* ---- who came late, how many times (approvers / HR / Admin): first, so it is seen at once ---- */}
+      {seesCounts && <LateCounts />}
+
       {/* ---- the employee's own part: ONE clear button per late day ---- */}
       <PanelPad>
         <h3 style={{ fontSize: 14, marginBottom: 4 }}>My late days</h3>
