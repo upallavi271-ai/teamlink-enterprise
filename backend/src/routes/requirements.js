@@ -1557,6 +1557,27 @@ function personDepartments(u) {
   return [...new Set([u && u.atsDepartment, ...csv(u && u.atsScopeDepartments)].filter(Boolean))];
 }
 
+// A TL WHOSE PARTNER TL HAS LEFT ASSIGNS THAT TEAM TOO (founder 2026-12-01: "usha left ayyindhi kabbati - usha team recruiters ki kuda sirisha
+// requirements assign chesey laaga pettu"): the TLs paired on a department (AppSetting tlPartnerGroups, utils/tlPartners.js) - when one of
+// them has left (HR record Exited / Relieved / Exit Process, or the login switched off), the other one's bench takes in the leaver's team.
+// -> { ids: [recruiter ids], byTl: Map(userId -> { tlId, tlName }) }
+async function leftPartnerTeams(userId) {
+  const out = { ids: [], byTl: new Map() };
+  try {
+    const row = await prisma.appSetting.findUnique({ where: { key: 'tlPartnerGroups' } });
+    const groups = row && row.value ? JSON.parse(row.value) : [];
+    const partners = [...new Set((Array.isArray(groups) ? groups : []).filter((g) => Array.isArray(g.tls) && g.tls.includes(userId)).flatMap((g) => g.tls).filter((id) => id !== userId))];
+    if (!partners.length) return out;
+    const tls = await prisma.user.findMany({ where: { id: { in: partners } }, select: { id: true, name: true, status: true, employee: { select: { employmentStatus: true } } } });
+    for (const tl of tls.filter((u) => u.status !== 'Active' || (u.employee && LEFT_EMPLOYMENT.includes(u.employee.employmentStatus)))) { // eslint-disable-line no-restricted-syntax
+      // eslint-disable-next-line no-await-in-loop
+      const team = await teamOfTl(tl.id);
+      (team ? team.ids : []).filter((id) => id !== tl.id).forEach((id) => { out.ids.push(id); out.byTl.set(id, { tlId: tl.id, tlName: tl.name }); });
+    }
+  } catch { /* no pairing: the TL's own bench */ }
+  return out;
+}
+
 async function assignableWhere(user) {
   const s = scopeOf(user);
   const where = {
@@ -1615,6 +1636,10 @@ async function assignableWhere(user) {
       ]
       : [{ id: s.userId }, ...bdeArms];
     if (team.length && ['TL', 'STL', 'MANAGER', 'ASSISTANT_MANAGER'].includes(s.atsRole)) where.OR.push({ id: { in: team } });
+    if (['TL', 'STL'].includes(s.atsRole)) {
+      const inherited = await leftPartnerTeams(s.userId);
+      if (inherited.ids.length) where.OR.push({ id: { in: inherited.ids } });
+    }
   }
   return where;
 }
@@ -1759,9 +1784,16 @@ async function recruiterBench(user, { tlId = null, department = null } = {}) {
     return sorted.map((p, i) => ({ ...p, leastBusy: i === 0 && sorted.length > 1 && !even }));
   };
 
-  // A TL: one list — their own team.
+  // A TL: one list — their own team (and, under its own heading, the team of a partner TL who has left: leftPartnerTeams).
   if (s.atsRole === 'TL' && !s.global) {
-    return { mode: 'team', groups: [{ key: 'mine', label: 'Your team', people: tag(people) }] };
+    const inherited = await leftPartnerTeams(s.userId);
+    const theirs = people.filter((p) => inherited.byTl.has(p.id));
+    const mine = people.filter((p) => !inherited.byTl.has(p.id));
+    const groups = [{ key: 'mine', label: 'Your team', people: tag(mine) }];
+    const byTl = new Map();
+    theirs.forEach((p) => { const t = inherited.byTl.get(p.id); if (!byTl.has(t.tlId)) byTl.set(t.tlId, { key: `left-${t.tlId}`, label: `${t.tlName}'s team (TL has left)`, people: [] }); byTl.get(t.tlId).people.push(p); });
+    byTl.forEach((g) => groups.push({ ...g, people: tag(g.people) }));
+    return { mode: 'team', groups };
   }
   // Everyone else: by team (the recruiter's TL), the job's TL's team first.
   const lead = tlId ? await teamOfTl(tlId) : null;
