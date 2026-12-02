@@ -35,6 +35,8 @@ const money = (n) => `Rs ${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
 const pretty = (iso) => (iso ? new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
 const monthPretty = (ym) => (ym ? new Date(`${ym}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
 
+const grossOf = (r) => (r.payMode === 'Stipend' ? Number(r.stipend) || 0 : (Number(r.basic) || 0) + (Number(r.hra) || 0) + (Number(r.bonus) || 0) + (Number(r.specialAllowance) || 0) + (Number(r.conveyance) || 0));
+const mon = (ym) => (ym ? new Date(`${ym}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
 const WORKING_FIELDS = {
   id: true, name: true, employeeCode: true, department: true, designation: true, team: true, email: true, personalEmail: true, companyEmail: true,
   phone: true, dateOfBirth: true, dateOfJoining: true, reportingManagerId: true, bankAccountNumber: true, ifscCode: true, panNumber: true,
@@ -64,6 +66,18 @@ function makeContext(now = Date.now()) {
     exits: () => once('exits', async () => {
       const gone = await prisma.employee.findMany({ where: withoutSystemAccounts({ employmentStatus: { in: [...GONE, 'Exit Process', 'Notice Period'] } }), select: { id: true } });
       return exitDate.liveRecords(gone.map((e) => e.id));
+    }),
+    // The statutory numbers of the people working now (UAN, ESI number, employee type)
+    statutory: () => once('statutory', () => prisma.employee.findMany({ where: withoutSystemAccounts({ employmentStatus: { notIn: LEFT } }), select: { id: true, uanNumber: true, esiNumber: true, employeeType: true } })),
+    // { by: Map(employeeId -> { payMode, gross, esiApplicable }), ceiling } from the current salary structures and the payroll ESI ceiling.
+    // gross is the same base the payroll uses: basic + hra + bonus + special allowance + conveyance (the stipend for a stipend).
+    salary: () => once('salary', async () => {
+      const [rows, cfg] = await Promise.all([
+        prisma.salaryStructure.findMany({ select: { employeeId: true, payMode: true, stipend: true, basic: true, hra: true, bonus: true, specialAllowance: true, conveyance: true, esiApplicable: true } }),
+        prisma.hrConfig.findFirst().catch(() => null),
+      ]);
+      const by = new Map(rows.map((r) => [r.employeeId, { payMode: r.payMode, gross: grossOf(r), esiApplicable: r.esiApplicable }]));
+      return { by, ceiling: cfg && cfg.esiGrossCeiling != null ? Number(cfg.esiGrossCeiling) : 21000 };
     }),
     // Map(employeeId -> day rows of the last 30 days) from the attendance day engine (the same one the Attendance screens use)
     days30: () => once('days30', async () => {
@@ -379,6 +393,134 @@ const CHECKS = [
         if (r.over > 0) rows.push({ employeeId: null, name: `${g.name} · ${r.role}`, code: '', department: g.name, designation: r.role, detail: `Planned ${r.planned}, actually ${r.filled} (${r.over} over).` });
       }));
       return rows;
+    },
+  },
+  // ---- Statutory (founder 2026-11-25, HR audit questions 151, 152, 156, 441, 442, 487, 488, 489, 531) ----
+  {
+    key: 'no-uan', group: 'Statutory', title: 'Salaried employees with no UAN on record', severity: 'Medium', questions: [151, 488],
+    why: 'The monthly PF return cannot name a person who has no UAN.',
+    async run(ctx) {
+      const [people, st, sal] = await Promise.all([ctx.working(), ctx.statutory(), ctx.salary()]);
+      const uan = new Map(st.map((e) => [e.id, String(e.uanNumber || '').trim()]));
+      return people.filter((e) => { const s = sal.by.get(e.id); return s && s.payMode !== 'Stipend' && s.gross > 0 && !uan.get(e.id); }).map((e) => ({ ...who(e), detail: 'No UAN is recorded, so PF cannot be filed for this person.' }));
+    },
+  },
+  {
+    key: 'esi-no-number', group: 'Statutory', title: 'People who come under ESI but have no ESI number', severity: 'Medium', questions: [151, 488],
+    why: 'Their ESI is cut from the salary, but the number to file it under is missing.',
+    async run(ctx) {
+      const [people, st, sal] = await Promise.all([ctx.working(), ctx.statutory(), ctx.salary()]);
+      const num = new Map(st.map((e) => [e.id, String(e.esiNumber || '').trim()]));
+      return people.filter((e) => {
+        const s = sal.by.get(e.id);
+        if (!s || s.payMode === 'Stipend' || !(s.gross > 0)) return false;
+        const covered = s.esiApplicable === true || (s.esiApplicable === null && s.gross <= sal.ceiling);
+        return covered && !num.get(e.id);
+      }).map((e) => ({ ...who(e), detail: `Comes under ESI (monthly gross ${money(sal.by.get(e.id).gross)}) but no ESI number is recorded.` }));
+    },
+  },
+  {
+    key: 'esi-mismatch', group: 'Statutory', title: 'ESI switched on or off against the wage ceiling', severity: 'Medium', questions: [531, 152],
+    why: 'ESI is set by hand on these salary structures and does not match the wage ceiling. It may be right (for example someone already covered), but HR should confirm.',
+    async run(ctx) {
+      const [people, sal] = await Promise.all([ctx.working(), ctx.salary()]);
+      const out = [];
+      people.forEach((e) => {
+        const s = sal.by.get(e.id);
+        if (!s || s.payMode === 'Stipend' || !(s.gross > 0)) return;
+        if (s.esiApplicable === true && s.gross > sal.ceiling) out.push({ ...who(e), detail: `ESI is switched on, but the monthly gross ${money(s.gross)} is above the ceiling of ${money(sal.ceiling)}.` });
+        if (s.esiApplicable === false && s.gross <= sal.ceiling) out.push({ ...who(e), detail: `ESI is switched off, but the monthly gross ${money(s.gross)} is within the ceiling of ${money(sal.ceiling)}.` });
+      });
+      return out;
+    },
+  },
+  {
+    key: 'esi-ceiling-crossed', group: 'Statutory', title: 'Salary revisions in the last 12 months that crossed the ESI ceiling', severity: 'Low', questions: [489],
+    why: 'When a revision takes the gross over (or back under) the ceiling, the rule that someone covered stays covered until the end of the contribution period (April to September, October to March) has to be applied.',
+    async run(ctx) {
+      const [people, sal] = await Promise.all([ctx.working(), ctx.salary()]);
+      const ids = people.map((e) => e.id);
+      if (!ids.length) return [];
+      const versions = await prisma.salaryStructureVersion.findMany({ where: { employeeId: { in: ids } }, orderBy: { effectiveFrom: 'asc' }, select: { employeeId: true, effectiveFrom: true, payMode: true, stipend: true, basic: true, hra: true, bonus: true, specialAllowance: true, conveyance: true } });
+      const since = shiftDay(ctx.today, -365);
+      const byEmp = new Map();
+      versions.forEach((v) => { if (!byEmp.has(v.employeeId)) byEmp.set(v.employeeId, []); byEmp.get(v.employeeId).push(v); });
+      const byId = new Map(people.map((e) => [e.id, e]));
+      const out = [];
+      byEmp.forEach((list, id) => {
+        for (let i = 1; i < list.length; i += 1) {
+          const a = list[i - 1]; const b = list[i];
+          if (a.payMode === 'Stipend' || b.payMode === 'Stipend' || b.effectiveFrom < since) continue; // eslint-disable-line no-continue
+          const g0 = grossOf(a); const g1 = grossOf(b);
+          if (g0 > 0 && g1 > 0 && (g0 <= sal.ceiling) !== (g1 <= sal.ceiling)) out.push({ ...who(byId.get(id)), detail: `From ${mon(b.effectiveFrom.slice(0, 7))} the monthly gross went from ${money(g0)} to ${money(g1)}, ${g1 > sal.ceiling ? 'over' : 'back under'} the ESI ceiling of ${money(sal.ceiling)}.` });
+        }
+      });
+      return out;
+    },
+  },
+  {
+    key: 'contract-long', group: 'Statutory', title: 'Interns here over 6 months and contract staff here over 12 months', severity: 'Medium', questions: [441],
+    why: 'An internship or a contract that keeps running looks like permanent employment. Check the classification.',
+    async run(ctx) {
+      const [people, st] = await Promise.all([ctx.working(), ctx.statutory()]);
+      const type = new Map(st.map((e) => [e.id, e.employeeType]));
+      const out = [];
+      people.forEach((e) => {
+        const t = type.get(e.id); const j = dayOf(e.dateOfJoining);
+        if (!j || !['Intern', 'Contract'].includes(t)) return;
+        const days = Math.round((Date.parse(`${ctx.today}T00:00:00Z`) - Date.parse(`${j}T00:00:00Z`)) / DAY);
+        if ((t === 'Intern' && days > 183) || (t === 'Contract' && days > 365)) out.push({ ...who(e), detail: `${t} for ${Math.floor(days / 30.4)} months (joined ${pretty(j)}).` });
+      });
+      return out;
+    },
+  },
+  {
+    key: 'seven-day-week', group: 'Statutory', title: 'People recorded present on all 7 days of a week (last 8 weeks)', severity: 'Low', questions: [442],
+    why: 'A weekly day of rest is a legal requirement. A full seven-day week may mean a day was marked present by mistake, or that no rest day was given.',
+    async run(ctx) {
+      const people = await ctx.working();
+      const from = shiftDay(ctx.today, -56);
+      const rows = await prisma.attendance.findMany({ where: { date: { gte: from, lte: ctx.today }, status: { in: ['Present', 'Late', 'Half Day'] } }, select: { employeeId: true, date: true } });
+      const weeks = new Map();
+      rows.forEach((r) => {
+        const dow = new Date(`${r.date}T00:00:00Z`).getUTCDay();
+        const monday = shiftDay(r.date, -((dow + 6) % 7));
+        const k = `${r.employeeId}|${monday}`;
+        if (!weeks.has(k)) weeks.set(k, new Set());
+        weeks.get(k).add(r.date);
+      });
+      const hit = new Map();
+      weeks.forEach((set, k) => { if (set.size === 7) { const [id, monday] = k.split('|'); if (!hit.has(id)) hit.set(id, []); hit.get(id).push(monday); } });
+      return people.filter((e) => hit.has(e.id)).map((e) => ({ ...who(e), detail: `All 7 days present in ${hit.get(e.id).length} week${hit.get(e.id).length === 1 ? '' : 's'} (week of ${pretty(hit.get(e.id).sort().slice(-1)[0])} is the latest).` }));
+    },
+  },
+  {
+    key: 'below-minimum-wage', group: 'Statutory', title: 'Salaried employees paid below the minimum monthly wage HR has set', severity: 'High', questions: [156, 442],
+    why: 'The minimum wage differs by state and by kind of work. HR enters the amount under Compliance > Settings, and this list checks everybody against it.',
+    async run(ctx) {
+      const row = await prisma.appSetting.findUnique({ where: { key: 'compliance.settings' } }).catch(() => null);
+      let wage = null;
+      try { wage = Number(JSON.parse((row && row.value) || '{}').minWageMonthly) || null; } catch { wage = null; }
+      if (!wage) return [{ employeeId: null, name: 'Not set up yet', code: '', department: '', designation: '', detail: 'Enter the minimum monthly wage under Compliance calendar > Settings. Until then this check cannot run.' }];
+      const [people, sal] = await Promise.all([ctx.working(), ctx.salary()]);
+      return people.filter((e) => { const s = sal.by.get(e.id); return s && s.payMode !== 'Stipend' && s.gross > 0 && s.gross < wage; })
+        .map((e) => ({ ...who(e), detail: `Monthly gross ${money(sal.by.get(e.id).gross)} is below the minimum of ${money(wage)}.` }));
+    },
+  },
+  {
+    key: 'gratuity-soon', group: 'Statutory', title: 'People who reach 5 years of service within 6 months (gratuity)', severity: 'Low', questions: [487],
+    why: 'From the fifth year the company owes gratuity. This is the list to plan the money for. The full register is under Compliance > Gratuity.',
+    async run(ctx) {
+      const people = await ctx.working();
+      const out = [];
+      people.forEach((e) => {
+        const j = dayOf(e.dateOfJoining);
+        if (!j) return;
+        const due = `${Number(j.slice(0, 4)) + 5}-${j.slice(5)}`;
+        const left = Math.round((Date.parse(`${due}T00:00:00Z`) - Date.parse(`${ctx.today}T00:00:00Z`)) / DAY);
+        if (left > 0 && left <= 183) out.push({ ...who(e), detail: `Completes 5 years on ${pretty(due)} (in ${left} days).` });
+      });
+      return out;
     },
   },
   {

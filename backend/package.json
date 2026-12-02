@@ -26,6 +26,7 @@
     "hr-audit-test": "node scripts/hr-audit-test.js",
     "doc-register-test": "node scripts/doc-register-test.js",
     "goals-test": "node scripts/goals-test.js",
+    "compliance-test": "node scripts/compliance-test.js",
     "leave-split-test": "node scripts/leave-split-approval-test.js",
     "openai-calling-test": "node scripts/openai-calling-test.js",
     "employee-hello-test": "node scripts/employee-hello-test.js",

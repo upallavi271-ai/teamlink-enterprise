@@ -5762,3 +5762,124 @@ model PerfCalibration {
   createdByName String?
   createdAt     DateTime @default(now())
 }
+
+// COMPLIANCE CALENDAR, STATUTORY RECORDS, SELF-AUDITS AND AUDIT FINDINGS (founder 2026-11-25 "yes", HR audit questions 150-160, 439-449,
+// 487-493, 531). ADDITIVE: six tables of its own. Lives inside Administration > HR audit checks. Logic: utils/compliance.js.
+// A rule that is due again and again (PF on the 15th, TDS return every quarter ...). One row per obligation.
+model ComplianceItem {
+  id              String   @id @default(cuid())
+  name            String
+  area            String // PF | ESI | Professional tax | TDS | Labour welfare fund | POSH | Shops and establishment | Bonus | Other
+  frequency       String // Monthly | Quarterly | Yearly | One-off
+  schedule        String // JSON { type: 'monthly', day, offset } | { type: 'dates', dates: ['MM-DD'] } | { type: 'once', on }
+  location        String? // state / office it is for
+  ownerEmployeeId String?
+  ownerName       String?
+  escalateToId    String?
+  escalateToName  String?
+  applies         Boolean  @default(true)
+  startFrom       String // YYYY-MM-DD: nothing is due before this day
+  note            String?
+  active          Boolean  @default(true)
+  createdByName   String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// One period of one obligation that was done (or marked not applicable). No row = not done yet.
+model ComplianceDone {
+  id         String   @id @default(cuid())
+  itemId     String
+  periodKey  String // 'YYYY-MM' | 'YYYY-MM-DD' | 'once'
+  status     String   @default("Done") // Done | Not applicable
+  doneOn     String
+  doneByName String?
+  reference  String? // challan number, acknowledgement number
+  amount     Float?
+  note       String?
+  createdAt  DateTime @default(now())
+
+  @@unique([itemId, periodKey])
+  @@index([itemId])
+}
+
+// Notices, penalties, inspections, registrations and licences, law changes: the statutory paper HR keeps.
+model ComplianceRecord {
+  id            String   @id @default(cuid())
+  kind          String // Notice | Penalty | Inspection | Registration or licence | Law change | Other
+  title         String
+  authority     String?
+  location      String?
+  refNo         String?
+  onDate        String? // received / held / issued
+  dueOn         String? // reply or action due
+  validUntil    String? // registrations and licences
+  amount        Float?
+  status        String   @default("Open") // Open | Closed
+  ownerName     String?
+  note          String?
+  closeNote     String?
+  createdByName String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([kind])
+}
+
+// A recurring self-audit and its checklist.
+model ComplianceAudit {
+  id            String   @id @default(cuid())
+  title         String
+  area          String?
+  frequency     String // Monthly | Quarterly | Half-yearly | Yearly
+  checklist     String // JSON [{ id, text }]
+  ownerName     String?
+  lastDoneOn    String?
+  nextDueOn     String?
+  active        Boolean  @default(true)
+  createdByName String?
+  createdAt     DateTime @default(now())
+}
+
+model ComplianceAuditRun {
+  id              String   @id @default(cuid())
+  auditId         String
+  doneOn          String
+  byName          String?
+  results         String // JSON [{ text, result: OK | Not OK | N/A, note }]
+  summary         String?
+  signedOffByName String?
+  signedOffOn     String?
+  createdAt       DateTime @default(now())
+
+  @@index([auditId])
+}
+
+model ComplianceFinding {
+  id             String   @id @default(cuid())
+  code           String // F-001
+  title          String
+  source         String // Self-audit | Inspection | Notice | Other
+  sourceRef      String?
+  area           String?
+  severity       String   @default("Medium") // High | Medium | Low
+  rootCauseKind  String? // People | Process | System | Policy | Training | Other
+  rootCause      String?
+  action         String? // the corrective action
+  ownerName      String?
+  targetOn       String?
+  status         String   @default("Open") // Open | In progress | Done, waiting for check | Closed
+  closureNote    String?
+  doneById       String? // who said it was done: not the one who may verify it
+  doneOn         String?
+  verifiedByName String?
+  verifiedOn     String?
+  verifyNote     String?
+  repeatOfId     String?
+  history        String? // JSON [{ at, by, action, note }]
+  createdByName  String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([status])
+}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import api from '../../api';
+import ComplianceSections from './Compliance.jsx';
 import './HrAuditChecks.css';
 
 // ---------------------------------------------------------------------------
@@ -10,7 +11,9 @@ import './HrAuditChecks.css';
 // HR and Admin with company-wide scope only: anybody else gets the server's 403 and sees the plain sentence below.
 // ---------------------------------------------------------------------------
 
-const GROUPS = ['People records', 'Access', 'Attendance and leave', 'Payroll', 'Process'];
+const GROUPS = ['People records', 'Access', 'Attendance and leave', 'Payroll', 'Statutory', 'Process'];
+// The first section is the page as it always was; the others are the compliance sections (founder 2026-12-02: inside the HR audit checks, no module of its own).
+const SECTIONS = [['checks', 'Checks'], ['calendar', 'Compliance calendar'], ['records', 'Statutory records'], ['audits', 'Self-audits'], ['findings', 'Audit findings'], ['gratuity', 'Gratuity']];
 const SEV_RANK = { High: 0, Medium: 1, Low: 2 };
 const SHOW_ROWS = 200;
 
@@ -93,6 +96,9 @@ function DetailPanel({ check, onClose }) {
 }
 
 export default function HrAuditChecks() {
+  const [params, setParams] = useSearchParams();
+  const section = SECTIONS.some(([k]) => k === params.get('section')) ? params.get('section') : 'checks';
+  const goSection = (k) => setParams(k === 'checks' ? {} : { section: k }, { replace: true });
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -122,18 +128,26 @@ export default function HrAuditChecks() {
       <div className="page-head">
         <div>
           <h1>HR audit checks</h1>
-          <div className="page-sub">Read-only. Lists what looks wrong in the data TeamLink already keeps, so HR can check it. Nothing on this page changes any record.</div>
+          <div className="page-sub">{section === 'checks'
+            ? 'Read-only. Lists what looks wrong in the data TeamLink already keeps, so HR can check it. Nothing in the checks changes any record.'
+            : 'Statutory dates, records, self-audits, audit findings and the gratuity register. Anyone who can open this page can read them. Only HR and Admin can change them.'}</div>
         </div>
-        <div className="hra-head-actions">
-          {data && <span className="small-muted">Worked out {when(data.generatedAt)}</span>}
-          <button type="button" className="btn btn-sm" onClick={() => load(true)} disabled={loading}>{loading ? 'Checking…' : 'Check again'}</button>
-        </div>
+        {section === 'checks' && (
+          <div className="hra-head-actions">
+            {data && <span className="small-muted">Worked out {when(data.generatedAt)}</span>}
+            <button type="button" className="btn btn-sm" onClick={() => load(true)} disabled={loading}>{loading ? 'Checking…' : 'Check again'}</button>
+          </div>
+        )}
       </div>
+      <div className="hra-filters" role="tablist" aria-label="HR audit sections" style={{ marginBottom: 14 }}>
+        {SECTIONS.map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={section === k} className={`hra-chip${section === k ? ' on' : ''}`} onClick={() => goSection(k)}>{label}</button>)}
+      </div>
+      {section !== 'checks' && <ComplianceSections section={section} />}
 
-      {error && <div className="error-text" role="alert">{error}</div>}
-      {loading && !data && !error && <div className="small-muted">Working out the checks…</div>}
+      {section === 'checks' && error && <div className="error-text" role="alert">{error}</div>}
+      {section === 'checks' && loading && !data && !error && <div className="small-muted">Working out the checks…</div>}
 
-      {data && (
+      {section === 'checks' && data && (
         <>
           <h2 className="hra-h2">Headline HR numbers</h2>
           {data.kpiError && <div className="error-text">{data.kpiError}</div>}
