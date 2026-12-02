@@ -122,7 +122,7 @@ function statusOf(c) {
 
 // On screen a Prospect is called "New" (a client we have, with no job and no signed agreement yet).
 const statusWord = (st) => (st === 'Prospect' ? 'New' : st);
-const NEW_HELP = 'We have the client but no requirement and no signed agreement yet. BDE: send the agreement or ask for the first requirement.';
+const NEW_HELP = 'This client has never had a requirement in TeamLink and has no signed agreement yet (not necessarily a new client). BDE: send the agreement or ask for the first requirement.';
 const STALE_DAYS = 14;
 // How long the client has been on file (since it came on board, else since it was added).
 function onFileDays(c) {
@@ -201,7 +201,7 @@ const isNewClient = (c) => { const t = new Date(c && c.createdAt).getTime(); ret
 // The clients behind a card, listed right under the cards (founder 2026-12-01).
 const CARD_TITLES = {
   renew: 'Agreements renewing within 30 days',
-  total: 'All clients, active and inactive', active: 'Active clients', inactive: 'Inactive clients', prospect: 'New clients, no requirement yet',
+  total: 'All clients, active and inactive', active: 'Active clients', inactive: 'Inactive clients', prospect: 'No requirement in TeamLink yet',
   waiting: 'Agreements waiting for you', unsigned: 'Unsigned agreement', noOpen: 'No open requirement', openReqs: 'Clients with open requirements',
 };
 // A CARD'S CLIENTS POP UP OVER THE PAGE (founder 2026-12-01: "total clients meedha click chesthey, kindha bad ga display avuthundhi" -
@@ -274,7 +274,7 @@ export default function Clients() {
   const { user } = useAuth();
   const clientLabel = useClientLabel();
   const blind = agreementBlind(user); // TL / STL / Recruiter / HR: not one word about agreements (2026-10-12)
-  const newHelp = blind ? 'We have the client but no requirement yet. Ask the client manager (BDE) for the first requirement.' : NEW_HELP;
+  const newHelp = blind ? 'This client has never had a requirement in TeamLink. Ask the client manager (BDE) for the first requirement.' : NEW_HELP;
   const navigate = useNavigate();
   const allowed = can(user, 'ats', 'clients', 'Client List', 'view');
   const myDepts = (user && user.scope && user.scope.departments) || null;
@@ -394,7 +394,7 @@ export default function Clients() {
       { key: 'agreement', get: (c) => agreementStepOf(c.agreementStatus), label: (v) => agreementStepLabel(v) },
       { key: 'expiring', get: (c) => expiryOf(c, expiringIds, today, in30), label: (v) => EXPIRY_LABEL[v] || v },
       { key: 'hasOpen', get: (c) => (c.openRequirements > 0 ? 'yes' : 'no'), label: (v) => HAS_OPEN_LABEL[v] || v },
-      { key: 'status', get: (c) => statusOf(c), label: (v) => (v === 'Prospect' ? 'New (no requirement yet)' : v) },
+      { key: 'status', get: (c) => statusOf(c), label: (v) => (v === 'Prospect' ? 'No requirement in TeamLink yet' : v) },
       { key: 'desk', get: (c) => c.deskStatus || DESK_NONE, label: (v) => (v === DESK_NONE ? 'Not set' : v) },
       { key: 'outstanding', get: (c) => (c.invoiceSummary?.outstanding > 0.5 ? '1' : null), label: () => 'Has unpaid invoices' },
       { key: 'overdue', get: (c) => OVERDUE_STEPS.filter((d) => (c.invoiceSummary?.overdueDays || 0) >= Number(d)), label: (v) => `Late ${v}+ days` },
@@ -476,7 +476,7 @@ export default function Clients() {
   const chips = [
     { key: 'search', label: 'Search', value: filters.search, onRemove: () => setFilter({ search: '' }) },
     { key: 'industry', label: 'Industry', value: filters.industry, onRemove: () => setFilter({ industry: '' }) },
-    { key: 'status', label: 'Status', value: filters.status === 'Prospect' ? 'New (no requirement yet)' : filters.status, onRemove: () => setFilter({ status: '' }) },
+    { key: 'status', label: 'Status', value: filters.status === 'Prospect' ? 'No requirement in TeamLink yet' : filters.status, onRemove: () => setFilter({ status: '' }) },
     { key: 'desk', label: 'Work status', value: filters.desk === DESK_NONE ? 'Not set' : filters.desk, onRemove: () => setFilter({ desk: '' }) },
     { key: 'unassigned', label: 'Client manager', value: filters.unassigned ? 'Nobody yet' : '', onRemove: () => setFilter({ unassigned: '' }) },
     { key: 'expiring', label: 'Agreement ends', value: filters.expiring ? (EXPIRY_LABEL[filters.expiring] || filters.expiring) : '', onRemove: () => setFilter({ expiring: '' }) },
@@ -767,7 +767,7 @@ export default function Clients() {
             <KpiTile icon="building" tone="blue" label="Total Clients" value={totalRows.length} sub={inactiveN ? `Active and inactive (${inactiveN})` : 'Press to see them here'} active={cardOpen === 'total'} onClick={() => toggleCard('total')} title="Show every client here, active and inactive" />
             <KpiTile icon="check" tone="green" label="Active" value={activeN} sub="Working with them" active={filters.status === 'Active'} onClick={has('status') ? () => pickCard({ status: filters.status === 'Active' ? '' : 'Active' }, 'active') : () => toggleCard('total')} />
             <KpiTile icon="x" tone="red" label="Inactive" value={inactiveN} sub="Not working with them now" active={filters.status === 'Inactive'} onClick={has('status') ? () => pickCard({ status: filters.status === 'Inactive' ? '' : 'Inactive' }, 'inactive') : () => toggleCard('total')} />
-            <KpiTile icon="star" tone="violet" label={<>New clients, no requirement yet <Help text={newHelp} focusable={false} /></>} value={prospectN} sub={blind ? 'Waiting for the first requirement' : 'Send the agreement or ask for the first requirement'} title={newHelp} active={filters.status === 'Prospect'} onClick={has('status') ? () => { const on = filters.status === 'Prospect'; pickCard({ status: on ? '' : 'Prospect' }, 'prospect'); setSortBy(on ? 'name' : 'onFile'); } : () => toggleCard('total')} />
+            <KpiTile icon="star" tone="violet" label={<>No requirement in TeamLink yet <Help text={newHelp} focusable={false} /></>} value={prospectN} sub={blind ? 'Waiting for the first requirement' : 'Send the agreement or ask for the first requirement'} title={newHelp} active={filters.status === 'Prospect'} onClick={has('status') ? () => { const on = filters.status === 'Prospect'; pickCard({ status: on ? '' : 'Prospect' }, 'prospect'); setSortBy(on ? 'name' : 'onFile'); } : () => toggleCard('total')} />
             {(waitingN > 0 || filters.waiting) && <KpiTile icon="file" tone="blue" label="Agreements waiting for you" value={waitingN} sub="Your turn: press one to see them" active={!!filters.waiting} onClick={() => pickCard({ waiting: filters.waiting ? '' : '1' }, 'waiting')} />}
             {seeAgreement && <KpiTile icon="file" tone="amber" label="Unsigned Agreement" value={unsignedN} sub="Requirements wait for it" active={filters.signed === 'no'} onClick={() => pickCard({ signed: filters.signed === 'no' ? '' : 'no' }, 'unsigned')} />}
             <KpiTile icon="pause" tone="slate" label="No Open Requirement" value={noOpenN} sub="Nothing to hire" active={filters.hasOpen === 'no'} onClick={() => pickCard({ hasOpen: filters.hasOpen === 'no' ? '' : 'no' }, 'noOpen')} />
@@ -810,7 +810,7 @@ export default function Clients() {
       {flash && <div className="notice">{flash}</div>}
       {filters.status === 'Prospect' && (
         <div className="notice clrel-newbanner" role="note">
-          <b>New clients, no requirement yet.</b> {blind ? 'We have these clients but no requirement yet.' : 'We have these clients but no requirement and no signed agreement yet. Client manager (BDE): send the agreement or ask for the first requirement.'}
+          <b>No requirement in TeamLink yet.</b> {blind ? 'These clients have never had a requirement in TeamLink.' : 'These clients have never had a requirement in TeamLink (most are older clients brought in by the October import) and no signed agreement yet. Client manager (BDE): send the agreement or ask for the first requirement.'}
           {' '}The ones on file longest are first. <b>Orange</b> means more than {STALE_DAYS} days.
         </div>
       )}
