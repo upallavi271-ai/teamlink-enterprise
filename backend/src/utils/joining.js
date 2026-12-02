@@ -117,7 +117,7 @@ async function fillFeePlaceholders() {
         if (f.feePercent != null) pct = f.feePercent;
       }
       const amount = Math.round((Number(app.offeredCtc) * pct) / 100);
-      const def = TAX.defaultsFor(inv.client, company, { gst: 18, tds: 10 });
+      const def = TAX.defaultsFor(inv.client, company, { gst: 0, tds: 0 });
       const tax = TAX.calcTax({ base: amount, ...def });
       // eslint-disable-next-line no-await-in-loop
       await prisma.invoice.update({
@@ -171,7 +171,7 @@ async function raiseJoiningInvoice({
   // amounts to 2 decimals — the one calculation in utils/invoiceTax.js.
   // eslint-disable-next-line global-require
   const TAX = require('./invoiceTax');
-  const taxDef = TAX.defaultsFor(client, (await prisma.company.findFirst()) || {}, { gst: 18, tds: 10 });
+  const taxDef = TAX.defaultsFor(client, (await prisma.company.findFirst()) || {}, { gst: 0, tds: 0 });
   const tax = TAX.calcTax({ base: amount, ...taxDef });
   const { gst, tds, gstPercent, tdsPercent } = tax;
 

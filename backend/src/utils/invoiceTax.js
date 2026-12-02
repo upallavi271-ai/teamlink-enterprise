@@ -130,7 +130,8 @@ function calcTax({
 // The rates and GST type a NEW invoice for this client starts with — the
 // client's own agreed rates and its GST / TDS Applicable flags, the GST type
 // from the two states. `fallback` = what the caller used before when the
-// client has no rate ({ gst: 18, tds: 10 } for a joining, 0 / 0 otherwise).
+// client has no rate. Always 0 / 0 now (founder 2026-12-02): an invoice carries exactly the GST % and TDS % the client has in the
+// ATS, and a client with none gets no GST and no TDS - never a guessed 18% / 10%.
 function defaultsFor(client, company, fallback = {}) {
   const cli = client || {};
   const off = (v) => /^no$/i.test(String(v || '').trim());

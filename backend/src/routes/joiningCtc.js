@@ -98,7 +98,7 @@ router.post('/:applicationId', async (req, res, next) => {
       if (isPercent(inv)) {
         const TAX = require('../utils/invoiceTax'); // eslint-disable-line global-require
         const base = Math.round((ctc * Number(inv.feePercent)) / 100);
-        const taxDef = TAX.defaultsFor(inv.client, (await prisma.company.findFirst()) || {}, { gst: 18, tds: 10 });
+        const taxDef = TAX.defaultsFor(inv.client, (await prisma.company.findFirst()) || {}, { gst: 0, tds: 0 });
         const t = TAX.readTaxInput({ amount: base }, inv, taxDef);
         if (t.error) return res.status(400).json({ error: `The invoice could not be worked out again: ${t.error}` });
         Object.assign(data, t.data);

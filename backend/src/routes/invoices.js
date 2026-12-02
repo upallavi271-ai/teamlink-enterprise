@@ -1213,7 +1213,7 @@ router.get('/joinings', async (req, res) => {
   const clients = ids.length ? await prisma.client.findMany({ where: { id: { in: ids } } }) : [];
   const byId = new Map(clients.map((c) => [c.id, c]));
   const rows = plan.all.map((r) => {
-    const d = TAX.defaultsFor(byId.get(r.clientId) || {}, company, { gst: 18, tds: 10 });
+    const d = TAX.defaultsFor(byId.get(r.clientId) || {}, company, { gst: 0, tds: 0 });
     return {
       ...r,
       taxDefaults: {
@@ -1263,7 +1263,7 @@ router.post('/joinings/:applicationId/raise', requirePerm('accounts', 'accounts'
   // P4 — the GST / TDS the screen chose (client defaults otherwise), checked
   // BEFORE anything is written. The amount before GST is the fee on the CTC.
   const cli = app.requirement.client;
-  const taxDef = TAX.defaultsFor(cli, (await prisma.company.findFirst()) || {}, { gst: 18, tds: 10 });
+  const taxDef = TAX.defaultsFor(cli, (await prisma.company.findFirst()) || {}, { gst: 0, tds: 0 });
   const feeUsed = fee != null ? fee : (cli.agreementFeePercent != null ? cli.agreementFeePercent : 8.33);
   const taxBody = {
     gstApplicable: body.gstApplicable, gstType: body.gstType, gstPercent: body.gstPercent, gst: body.gst,
