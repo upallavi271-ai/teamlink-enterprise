@@ -512,7 +512,7 @@ function SalaryStructuresTable({ canEdit, defaultBonus }) {
 
 // ---- Tab 1: Dashboard -------------------------------------------------------
 
-function DashboardTab({ canRun, isAdmin, goTab }) {
+function DashboardOverview({ canRun, isAdmin, goTab }) {
   const [fnf, setFnf] = useState([]);
   const [fnfStatus, setFnfStatus] = useState('');
   const [policy, setPolicy] = useState(null);
@@ -674,7 +674,26 @@ function DashboardTab({ canRun, isAdmin, goTab }) {
   );
 }
 
-// ---- Tab 2: Reports ---------------------------------------------------------
+// THE DASHBOARD HAS TWO TABS (founder 2026-12-02: "payroll module lo report ane tab separate ga em vodhu, dashboard lo report ane tab ani
+// pettu"): Overview - what the Dashboard always was - and Report - what used to be the page's own Reports tab. A login that only sees its
+// own salary structure keeps the one screen it had.
+function DashboardTab({ canRun, isAdmin, goTab, canViewLedger, startOn = 'overview' }) {
+  const [inner, setInner] = useState(startOn);
+  if (!canRun) return <DashboardOverview canRun={canRun} isAdmin={isAdmin} goTab={goTab} />;
+  return (
+    <TabsPage
+      embedded
+      value={inner}
+      onChange={setInner}
+      tabs={[
+        { key: 'overview', label: 'Overview', element: <DashboardOverview canRun={canRun} isAdmin={isAdmin} goTab={goTab} /> },
+        { key: 'report', label: 'Report', element: <ReportsTab canRun={canRun} canViewLedger={canViewLedger} /> },
+      ]}
+    />
+  );
+}
+
+// ---- The Report tab of the Dashboard (it was the page's Reports tab until 2026-12-02) ----------------------
 
 function ReportsTab({ canRun, canViewLedger }) {
   usePayrollCycle();
@@ -1024,6 +1043,8 @@ export default function Payroll() {
     || can(user, 'hrms', 'hrms', 'Payroll & Compensation', 'approve')
     || can(user, 'accounts', 'accounts', 'Journal & Ledger', 'view');
   const [tab, setTab] = useState(() => { try { return new URLSearchParams(window.location.search).get('tab') === 'payslips' ? 'payslips' : 'dashboard'; } catch { return 'dashboard'; } });
+  // an old /payroll?tab=reports link still lands on the report: it is the Dashboard's Report tab now
+  const dashboardStart = (() => { try { return new URLSearchParams(window.location.search).get('tab') === 'reports' ? 'report' : 'overview'; } catch { return 'overview'; } })();
 
   const banner = isAdmin
     ? <ScopeNote amber>Full, unrestricted access — configures pay structures, processes/approves any run, organization-wide.</ScopeNote>
@@ -1041,9 +1062,8 @@ export default function Payroll() {
       value={tab}
       onChange={setTab}
       tabs={[
-        { key: 'dashboard', label: canRun ? 'Dashboard' : 'My Salary Structure', element: <DashboardTab canRun={canRun} isAdmin={isAdmin} goTab={setTab} /> },
+        { key: 'dashboard', label: canRun ? 'Dashboard' : 'My Salary Structure', element: <DashboardTab canRun={canRun} isAdmin={isAdmin} goTab={setTab} canViewLedger={can(user, 'accounts', 'accounts', 'Journal & Ledger', 'view')} startOn={dashboardStart} /> },
         ...(canRun ? [
-          { key: 'reports', label: 'Reports', element: <ReportsTab canRun={canRun} canViewLedger={can(user, 'accounts', 'accounts', 'Journal & Ledger', 'view')} /> },
           { key: 'structure', label: 'Salary Structure', element: <StructureTab canRun={canRun} isAdmin={isAdmin} /> },
           { key: 'process', label: 'Process Payroll', element: <ProcessTab canRun={canRun} canSeeRuns={canSeeRuns} /> },
         ] : []),
