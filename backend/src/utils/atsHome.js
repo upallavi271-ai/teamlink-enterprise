@@ -1177,10 +1177,105 @@ function funnel(c, b, sel, { title = 'Hiring progress' } = {}) {
     rows: steps.map(([label, test, def], i) => {
       const list = apps.filter(test);
       const drill = addSet(b, `funnel-${i}`, { kind: 'app', title: `${label} — of people added ${c.word}`, ids: ids(list) });
-      return { label, value: list.length, pct: n0 && i ? Math.round((list.length / n0) * 100) : null, drill, def };
+      return { label, value: list.length, pct: n0 && i ? Math.round((list.length / n0) * 100) : null, drill, def, n: list.length };
+    }).map((r, i, all) => {
+      // CONVERSION AND DROP-OFF PER STEP (ATS gap report 2026-12-02): of the people at the step before, how many reached this one
+      if (!i) return r;
+      const before = all[i - 1].n;
+      const conv = before ? Math.round((r.n / before) * 100) : null;
+      return { ...r, conv, drop: conv === null ? null : 100 - conv };
     }),
     zero: `Nobody added ${c.word}`,
   };
+}
+
+// ---- RECRUITMENT ANALYTICS (ATS gap report 2026-12-02: "Build them") --------------------------------------------------------------
+// Three panels the market dashboards have and this one lacked; every number opens its own list.
+//   Source effectiveness   per source (the tidy source name): applications in the dates picked -> in the ATS -> sent to client ->
+//                          interview -> selected -> joined, and the joined % of applications
+//   Ageing                 candidates waiting at their current step (0-2, 3-7, 8-15, 16-30, 30+ days) and open requirements by days
+//                          open (0-7, 8-15, 16-30, 31-60, 60+)
+//   Fill rate              requirements raised in the last 6 months: positions, filled (joined, not dropped, up to the openings), fill %
+//                          by department and by recruiter
+function sourcesWidget(c, b, sel) {
+  const CS = require('./candidateSource'); // eslint-disable-line global-require
+  const apps = sel.filter((x) => inPeriod(msOf(x.a.createdAt), c.period));
+  const hit = (x, set) => set.includes(x.a.stage) || x.evs.some((e) => set.includes(e.to));
+  const ivDead = (x) => ['CANCELLED', 'NO_SHOW'].includes(String(x.a.interviewStatus || '').toUpperCase()) && x.a.stage !== 'INTERVIEW_COMPLETED' && !x.evs.some((e) => e.to === 'INTERVIEW_COMPLETED') && !hit(x, SELECTED_ON);
+  const STEPS = [
+    ['apps', 'Applications', () => true],
+    ['ats', 'In the ATS', (x) => !x.pre],
+    ['sent', 'Sent to client', (x) => !x.pre && (hit(x, CLIENT_CHAIN) || (!!x.a.interviewAt && liveInterview(x.a)))],
+    ['iv', 'Interview', (x) => !x.pre && !ivDead(x) && (hit(x, INTERVIEW_ON) || (!!x.a.interviewAt && liveInterview(x.a)))],
+    ['sel', 'Selected', (x) => !x.pre && hit(x, SELECTED_ON)],
+    ['joined', 'Joined', (x) => !x.pre && hit(x, JOINED) && !JRULE.excluded(x.a.id)],
+  ];
+  const by = new Map();
+  apps.forEach((x) => { const k = CS.canonicalSource(x.a.source) || 'Other'; if (!by.has(k)) by.set(k, []); by.get(k).push(x); });
+  const rows = [...by.entries()].sort((a, z) => z[1].length - a[1].length).slice(0, 14).map(([src, list], n) => {
+    const cells = {};
+    STEPS.forEach(([key, label, test]) => {
+      const l = list.filter(test);
+      cells[key] = { value: l.length, drill: l.length ? addSet(b, `src-${n}-${key}`, { kind: 'app', title: `${src} — ${label.toLowerCase()} (applications ${c.word})`, ids: ids(l) }) : null };
+    });
+    return { source: src, ...cells, conv: list.length ? Math.round((cells.joined.value / list.length) * 1000) / 10 : null };
+  });
+  return { id: 'sources', type: 'sources', size: 'half', title: 'Source effectiveness', period: c.word, steps: STEPS.map(([k, l]) => ({ key: k, label: l })), rows, zero: `No application ${c.word}` };
+}
+
+const AGE_PEOPLE = [['0-2 days', 0, 2], ['3-7 days', 3, 7], ['8-15 days', 8, 15], ['16-30 days', 16, 30], ['More than 30 days', 31, 1e6]];
+const AGE_JOBS = [['0-7 days', 0, 7], ['8-15 days', 8, 15], ['16-30 days', 16, 30], ['31-60 days', 31, 60], ['More than 60 days', 61, 1e6]];
+function ageingWidget(c, b, k) {
+  const now = Date.now();
+  const atStepSince = (x) => { let t = 0; (x.evs || []).forEach((e) => { if (e.to === x.a.stage && e.at > t) t = e.at; }); return t || msOf(x.a.createdAt); };
+  const people = k.people.map((x) => ({ x, d: Math.floor((now - atStepSince(x)) / 86400000) }));
+  const jobs = k.openJobs.map((r) => ({ r, d: Math.floor((now - msOf(r.createdAt)) / 86400000) }));
+  const band = (list, bands, kind, pre) => bands.map(([label, lo, hi], i) => {
+    const l = list.filter((y) => y.d >= lo && y.d <= hi);
+    return { label, value: l.length, tone: i >= 4 ? 'red' : i === 3 ? 'amber' : null, drill: l.length ? addSet(b, `${pre}-${i}`, { kind, title: `${kind === 'req' ? 'Open requirements open' : 'Candidates waiting at their step'} ${label.toLowerCase()}`, ids: l.map((y) => (y.x ? y.x.a.id : y.r.id)) }) : null };
+  });
+  return {
+    id: 'ageing', type: 'ageing', size: 'half', title: 'Ageing',
+    people: band(people, AGE_PEOPLE, 'app', 'age-p'), jobs: band(jobs, AGE_JOBS, 'req', 'age-j'),
+    peopleTotal: people.length, jobsTotal: jobs.length,
+    peopleNote: 'Candidates in process (not rejected, on hold or joined), by days since they reached their current step',
+    jobsNote: 'Open requirements, by days since they were raised',
+  };
+}
+
+async function fillWidget(c, b, k) {
+  const since = Date.now() - 183 * 86400000;
+  const reqs = k.reqs.filter((r) => msOf(r.createdAt) >= since && !['CANCELLED', 'DRAFT'].includes(String(r.status)));
+  const joinedBy = new Map();
+  k.sel.forEach((x) => { if (JOINED.includes(x.a.stage) && !JRULE.excluded(x.a.id)) { const id = x.a.requirementId; if (!joinedBy.has(id)) joinedBy.set(id, []); joinedBy.get(id).push(x); } });
+  const fold = (keyOf, labelOf) => {
+    const m = new Map();
+    reqs.forEach((r) => {
+      const key = keyOf(r) || '—';
+      const g = m.get(key) || { label: labelOf(r) || 'Not set', reqs: [], positions: 0, filled: 0, people: [] };
+      const open = Math.max(1, Number(r.openings) || 1);
+      const j = joinedBy.get(r.id) || [];
+      g.reqs.push(r.id); g.positions += open; g.filled += Math.min(open, j.length); g.people.push(...j.slice(0, open));
+      m.set(key, g);
+    });
+    return [...m.entries()].map(([key, g], n) => ({
+      label: g.label, requirements: g.reqs.length, positions: g.positions, filled: g.filled,
+      rate: g.positions ? Math.round((g.filled / g.positions) * 100) : null,
+      drillReqs: addSet(b, `fill-${keyOf.name}-${n}-r`, { kind: 'req', title: `${g.label} — requirements raised in the last 6 months`, ids: g.reqs }),
+      drillFilled: g.people.length ? addSet(b, `fill-${keyOf.name}-${n}-f`, { kind: 'app', title: `${g.label} — positions filled (joined)`, ids: ids(g.people) }) : null,
+    })).sort((a, z) => z.positions - a.positions);
+  };
+  const byDept = function dept(r) { return r.department; };
+  // the requirement's recruiter: the single field, else the first of its recruiter list (as the rest of the dashboard reads it)
+  const firstRec = (r) => r.recruiterId || String(r.recruiterIds || '').split(',').map((x) => x.trim()).filter(Boolean)[0] || null;
+  const recIds = [...new Set(reqs.map(firstRec).filter(Boolean))];
+  const recName = new Map((recIds.length ? await prisma.user.findMany({ where: { id: { in: recIds } }, select: { id: true, name: true } }) : []).map((u) => [u.id, u.name]));
+  const byRec = function rec(r) { return firstRec(r); };
+  const departments = fold(byDept, (r) => r.department || 'No department');
+  const recruiters = fold(byRec, (r) => recName.get(firstRec(r)) || (r.recruiter && r.recruiter.name) || 'No recruiter').slice(0, 12);
+  const positions = departments.reduce((n, d) => n + d.positions, 0);
+  const filled = departments.reduce((n, d) => n + d.filled, 0);
+  return { id: 'fill', type: 'fill', size: 'half', title: 'Fill rate', note: 'Requirements raised in the last 6 months: positions (openings) filled by a joining that was not dropped', departments, recruiters, positions, filled, rate: positions ? Math.round((filled / positions) * 100) : null };
 }
 
 // Joinings — last 6 months (a line).
@@ -1660,6 +1755,7 @@ async function companyHome(c, b, k) {
     b.widgets = [
       kpis(b.top), att, team, ...happening, deptStagesWidget(c, b, k),
       ...moreOf([money && { ...money, size: 'half' }, funnel(c, b, k.sel), joinTrend(c, b, k.sel), activityBanner(c, k)]),
+      sourcesWidget(c, b, k.sel), ageingWidget(c, b, k), await fillWidget(c, b, k),
     ].filter(Boolean);
   } else {
     // Admin / Ops — "is the system and data healthy?" (no revenue).
@@ -1668,6 +1764,7 @@ async function companyHome(c, b, k) {
     b.widgets = [
       kpis(b.top), att, team, ...happening, deptStagesWidget(c, b, k),
       ...moreOf([{ id: 'cleanup', type: 'cleanup', size: 'half', title: 'Data cleanup', stale: b.cleanup.stale, oldUnassigned: b.cleanup.oldUnassigned, days: b.cleanup.days, joinedNoDate: b.cleanup.joinedNoDate, joinedWrongDate: b.cleanup.joinedWrongDate, to: b.cleanup.to, health: h ? { problems: h.problems, drill: h.problems ? 'health' : null } : null }]),
+      sourcesWidget(c, b, k.sel), ageingWidget(c, b, k), await fillWidget(c, b, k),
     ].filter(Boolean);
   }
 }

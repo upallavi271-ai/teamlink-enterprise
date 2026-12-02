@@ -78,12 +78,26 @@ function PinnedChart({ pin }) {
 }
 
 // -> { sections: [...] } for AtsV4 (each section: { id, label, row, cards: [{ id, label, node, flex }] })
-export function useInsightCards({ enabled, card }) {
+// THE DASHBOARD'S FILTERS APPLY HERE TOO (ATS gap report 2026-12-02: the cards showed the whole scope whatever was picked): the same
+// department / client / requirement / recruiter / team lead / BDE / source / job type go to the insight call (the Reports' filter names).
+const INSIGHT_KEYS = ['department', 'clientId', 'requirementId', 'recruiter', 'tl', 'bde', 'source', 'jobType'];
+function insightParams(params) {
+  const p = params || {};
+  const out = {};
+  INSIGHT_KEYS.forEach((k) => { if (p[k]) out[k] = p[k]; });
+  const key = (v) => String(v).split(',').map((x) => (x.includes(':') ? x : `u:${x}`)).join(',');
+  if (p.recruiterId && !out.recruiter) out.recruiter = key(p.recruiterId);
+  if (p.bdeId && !out.bde) out.bde = key(p.bdeId);
+  return out;
+}
+export function useInsightCards({ enabled, card, params }) {
   const [d, setD] = useState(null);
+  const qp = insightParams(params);
+  const qKey = JSON.stringify(qp);
   const load = useCallback(() => {
     if (!enabled) { setD(null); return; }
-    api.get('/ats-insights/dashboard').then((x) => setD(x.data)).catch(() => setD(null));
-  }, [enabled]);
+    api.get('/ats-insights/dashboard', { params: qp }).then((x) => setD(x.data)).catch(() => setD(null));
+  }, [enabled, qKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(load, [load]);
   if (!enabled || !d) return [];
   const t = d.ttf.tiles;

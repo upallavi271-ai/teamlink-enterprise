@@ -8,6 +8,7 @@ import { LineChart, DonutChart } from '../../charts';
 import { can, canRaiseRequirement, canStartJob } from '../../../permissions';
 import './atsV4.css';
 import { TeamJoinTile } from './TeamJoinTile.jsx'; // one joinings card per team (2026-11-20)
+import { SourcesPanel, AgeingPanel, FillPanel } from './AnalyticsPanels.jsx'; // source effectiveness, ageing, fill rate (ATS gap report 2026-12-02)
 import { useInsightCards } from './InsightCards.jsx'; // time to fill, closest to fill, forecast, plan my day, leaderboard, ask for a chart, my charts (2026-11-21)
 import {
   arrange, moveOnto, moveBy, cardKey, LayoutBox, LayoutBar,
@@ -555,12 +556,13 @@ function Hiring({ w, onDrill }) {
     <li key={r.label} title={r.def}>
       <span>{r.label === 'Added' ? 'Added in the dates picked' : r.label}</span>
       {r.value ? <button type="button" className="av4-n" onClick={() => onDrill(r.drill)}>{fmt(r.value)}</button> : <span className="av4-dash">0</span>}
+      {r.conv !== undefined && r.conv !== null ? <span className="av4-conv" title="Of the people at the step before: reached this step / dropped off">{`${r.conv}% · drop ${r.drop}%`}</span> : null}
     </li>
   );
   return (
     <Panel title={w.title} sub={`People added ${w.period || ''}`.trim()} icon="trend" className="av4-hiring">
       <DonutChart data={data} centerValue={fmt(selN)} centerLabel="Selected" size={120} empty={`Nobody selected ${w.period || ''}`.trim()} title={w.title} />
-      <ul className="av4-steps">{[added, sent, iv].map(step)}</ul>
+      <ul className="av4-steps">{[added, sent, iv, sel, joined].map(step)}</ul>
     </Panel>
   );
 }
@@ -647,6 +649,9 @@ export default function AtsV4({
   const line = take((w) => w.type === 'line');
   const money = take((w) => w.type === 'money');
   const funnel = take((w) => w.type === 'funnel');
+  const sourcesW = take((w) => w.type === 'sources');
+  const ageingW = take((w) => w.type === 'ageing');
+  const fillW = take((w) => w.type === 'fill');
   const today = take((w) => w.type === 'today');
   const banner = take((w) => w.type === 'banner');
   const fill = [];
@@ -703,7 +708,7 @@ export default function AtsV4({
 
   const card = (id, label, node, flex) => (node ? { id: cardKey(id), label, node, flex } : null);
   // the insight cards (InsightCards.jsx): not while reading someone else's dashboard, and only for a login with ATS Reports
-  const insightSections = useInsightCards({ enabled: !readOnly && !!user && (can(user, null, 'reports', 'ATS Reports', 'view') || can(user, null, 'reports', 'My Results', 'view')), card });
+  const insightSections = useInsightCards({ enabled: !readOnly && !!user && (can(user, null, 'reports', 'ATS Reports', 'view') || can(user, null, 'reports', 'My Results', 'view')), card, params });
   const wLabel = (w, fallback) => (w && (w.title || FOLD_NAMES[w.type])) || fallback;
   const sections = [
     { id: 'workspace', label: 'My business workspace', cards: [card('workspace', 'My business workspace', workspace && draw(workspace))] },
@@ -776,6 +781,16 @@ export default function AtsV4({
         card('hiring', wLabel(funnel, 'Hiring progress'), funnel && <Hiring w={funnel} onDrill={onDrill} />),
         ...fill.map((w) => card(`w:${w.id}`, wLabel(w, 'More'), <div className="av4-slot av4-fill">{draw(w)}</div>)),
         card('activity', 'Recent activity', (today || banner) && <Activity today={today} banner={banner} onDrill={onDrill} />, 'activity'),
+      ],
+    },
+    {
+      id: 'analytics',
+      label: 'Recruitment analytics',
+      row: 'av4-row av4-row3',
+      cards: [
+        card('sources', 'Source effectiveness', sourcesW && <SourcesPanel w={sourcesW} onDrill={onDrill} />, 'chart'),
+        card('ageing', 'Ageing', ageingW && <AgeingPanel w={ageingW} onDrill={onDrill} />, 'chart'),
+        card('fill', 'Fill rate', fillW && <FillPanel w={fillW} onDrill={onDrill} />, 'chart'),
       ],
     },
     ...insightSections,
