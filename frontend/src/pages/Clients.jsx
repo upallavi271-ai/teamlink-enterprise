@@ -165,7 +165,7 @@ const SIGNED_LABEL = { yes: 'Signed', no: 'Unsigned' };
 const NO_DEPT = '__none__';
 const EMPTY_FILTERS = {
   search: '', industry: '', status: '', owner: '', expiring: '', unassigned: '', department: '', location: '',
-  agreement: '', hasOpen: '', outstanding: '', overdue: '', signed: '', waiting: '', desk: '', gstPct: '', tdsPct: '',
+  agreement: '', hasOpen: '', outstanding: '', overdue: '', signed: '', waiting: '', desk: '', gstPct: '', tdsPct: '', feeTerm: '', replTerm: '', payTerm: '',
   reqSpec: '', reqQual: '', reqTitle: '', // what the client's requirements ask for (2026-11-17)
 };
 // the work status of a client, from its Follow-ups or the BDE sheets
@@ -376,6 +376,11 @@ export default function Clients() {
       // GST % / TDS % (founder 2026-12-02: "ey percent gst evarevariki vunnadhi, tds ey percent evarevariki vunnadhi ani kuda filter"):
       // only for a login that sees the commercial terms (the server leaves the numbers out for everyone else)
       { key: 'gstPct', get: (c) => (c.gstPercent === undefined ? null : c.gstPercent === null ? 'Not set' : String(Number(c.gstPercent))), label: (v) => (v === 'Not set' ? 'GST not set' : `${v}% GST`) },
+      // COMMISSION, REPLACEMENT, PAYMENT DUE (founder 2026-12-02: "8.33% of annual CTC ivi kuda telyali, entha mandhiki ey kinda of vundho adhi
+      // kuda filters vundali"): the client's agreed terms, as the client page shows them
+      { key: 'feeTerm', get: (c) => { if (c.agreementFeePercent === undefined && c.feeType === undefined) return null; if (c.feeType === 'FIXED' || c.feeType === 'PER_CANDIDATE') return `₹${Math.round(Number(c.feeAmount) || 0).toLocaleString('en-IN')} ${c.feeType === 'FIXED' ? 'fixed' : 'per person'}`; if (c.feeType === 'SLAB') return 'Fee slabs'; return c.agreementFeePercent == null ? 'Not set' : `${Number(c.agreementFeePercent)}% of annual CTC`; } },
+      { key: 'replTerm', get: (c) => (c.guaranteePeriod === undefined ? null : (String(c.guaranteePeriod || '').trim() || 'Not set')) },
+      { key: 'payTerm', get: (c) => (c.paymentDue === undefined ? null : (String(c.paymentDue || '').trim() || 'Not set')) },
       { key: 'tdsPct', get: (c) => (c.tdsPercent === undefined ? null : c.tdsPercent === null ? 'Not set' : String(Number(c.tdsPercent))), label: (v) => (v === 'Not set' ? 'TDS not set' : `${v}% TDS`) }, // the recruiters named on the client's requirements (founder 2026-12-02)
       { key: 'owner', get: (c) => c.bdeOwner || c.bdeName, label: (v) => (v ? (clients.find((c) => (c.bdeOwner || c.bdeName) === v)?.bdeLabel || v) : v) },
       { key: 'unassigned', get: (c) => (String(c.bdeOwner || '').trim() ? null : '1') },
@@ -476,6 +481,9 @@ export default function Clients() {
     { key: 'unassigned', label: 'Client manager', value: filters.unassigned ? 'Nobody yet' : '', onRemove: () => setFilter({ unassigned: '' }) },
     { key: 'expiring', label: 'Agreement ends', value: filters.expiring ? (EXPIRY_LABEL[filters.expiring] || filters.expiring) : '', onRemove: () => setFilter({ expiring: '' }) },
     { key: 'signed', label: 'Agreement', value: SIGNED_LABEL[filters.signed] || '', onRemove: () => setFilter({ signed: '' }) },
+    { key: 'feeTerm', label: 'Commission', value: filters.feeTerm, onRemove: () => setFilter({ feeTerm: '' }) },
+    { key: 'replTerm', label: 'Replacement', value: filters.replTerm, onRemove: () => setFilter({ replTerm: '' }) },
+    { key: 'payTerm', label: 'Payment due', value: filters.payTerm, onRemove: () => setFilter({ payTerm: '' }) },
     { key: 'gstPct', label: 'GST', value: filters.gstPct ? `${filters.gstPct}${filters.gstPct === 'Not set' ? '' : '%'}` : '', onRemove: () => setFilter({ gstPct: '' }) },
     { key: 'tdsPct', label: 'TDS', value: filters.tdsPct ? `${filters.tdsPct}${filters.tdsPct === 'Not set' ? '' : '%'}` : '', onRemove: () => setFilter({ tdsPct: '' }) },
     { key: 'waiting', label: 'Agreements', value: filters.waiting ? 'Waiting for me' : '', onRemove: () => setFilter({ waiting: '' }) },
@@ -726,6 +734,9 @@ export default function Clients() {
         {allowedCols.includes('desk') && <FacetSelect label="Work status" value={filters.desk} onChange={(v) => setFilter({ desk: v })} options={facets.desk} allLabel="Any work status" />}
         {has('status') && <FacetSelect label="Status" value={filters.status} onChange={(v) => setFilter({ status: v })} options={statusFacets.status} allLabel="Any status" />}
         {(has('agreement') || seeAgreement) && <FacetSelect label="Signed?" value={filters.signed} onChange={(v) => setFilter({ signed: v })} options={facets.signed} allLabel="Signed or not" />}
+        {(facets.feeTerm || []).length > 0 && <FacetSelect label="Commission" value={filters.feeTerm} onChange={(v) => setFilter({ feeTerm: v })} options={facets.feeTerm} allLabel="Any commission" title="The agreed fee: % of annual CTC, fixed amount or slabs" />}
+        {(facets.replTerm || []).length > 0 && <FacetSelect label="Replacement" value={filters.replTerm} onChange={(v) => setFilter({ replTerm: v })} options={facets.replTerm} allLabel="Any replacement period" title="The agreed replacement / guarantee period" />}
+        {(facets.payTerm || []).length > 0 && <FacetSelect label="Payment due" value={filters.payTerm} onChange={(v) => setFilter({ payTerm: v })} options={facets.payTerm} allLabel="Any payment terms" title="When the invoice must be paid" />}
         {(facets.gstPct || []).length > 0 && <FacetSelect label="GST %" value={filters.gstPct} onChange={(v) => setFilter({ gstPct: v })} options={facets.gstPct} allLabel="Any GST %" title="Which GST % each client is billed at" />}
         {(facets.tdsPct || []).length > 0 && <FacetSelect label="TDS %" value={filters.tdsPct} onChange={(v) => setFilter({ tdsPct: v })} options={facets.tdsPct} allLabel="Any TDS %" title="Which TDS % each client deducts" />}
         <FacetSelect label="Specialization" value={filters.reqSpec || ''} onChange={(v) => setFilter({ reqSpec: v })} options={facets.reqSpec} allLabel="All specializations" title="Clients whose requirements ask for this specialization" />
