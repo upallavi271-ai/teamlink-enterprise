@@ -618,7 +618,7 @@ async function candidateHistory(viewerUser, candidateId) {
     push(istDay(e.createdAt), e.createdAt, 'stage', `${where}: ${txt}${e.actorName ? ` (${e.actorName})` : ''}`, { applicationId: e.applicationId });
   });
   const ievs = appIds.length ? await prisma.interviewEvent.findMany({ where: { applicationId: { in: appIds } }, select: { applicationId: true, status: true, reason: true, toSlot: true, by: true, createdAt: true }, orderBy: { createdAt: 'asc' } }) : [];
-  ievs.forEach((e) => push(istDay(e.createdAt), e.createdAt, 'interview', `${reqLabel.get(e.applicationId) || ''}: interview ${String(e.status).toLowerCase()}${e.toSlot ? ` for ${istDay(e.toSlot)}` : ''}${e.reason ? ` (${e.reason})` : ''}`, { applicationId: e.applicationId }));
+  ievs.forEach((e) => push(istDay(e.createdAt), e.createdAt, 'interview', `${reqLabel.get(e.applicationId) || ''}: interview ${String(e.status).toLowerCase()}${istDay(e.toSlot) ? ` for ${istDay(e.toSlot)}` : ''}${e.reason ? ` (${e.reason})` : ''}`, { applicationId: e.applicationId }));
   const fbs = appIds.length ? await prisma.interviewFeedback.findMany({ where: { applicationId: { in: appIds } }, select: { applicationId: true, kind: true, recommendation: true, overall: true, submittedBy: true, createdAt: true } }) : [];
   fbs.filter((f) => !limited || f.kind === 'Client').forEach((f) => push(istDay(f.createdAt), f.createdAt, 'feedback', `${reqLabel.get(f.applicationId) || ''}: ${f.kind === 'Client' ? 'client' : 'internal'} interview feedback - ${f.recommendation}${f.overall ? `: ${String(f.overall).slice(0, 160)}` : ''}${f.submittedBy ? ` (${f.submittedBy})` : ''}`, { applicationId: f.applicationId }));
   recs.forEach((r) => {

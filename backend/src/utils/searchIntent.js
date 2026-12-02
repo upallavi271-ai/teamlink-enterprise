@@ -184,6 +184,10 @@ async function read(user, q) {
   // which groups: what was asked; "vcare recruiters" = the client (with who handles it) and the people
   // "keerthana TEAM joinings": with a team lead named, "team" is their team, not a request to list people
   if (people.some((x) => ['TL', 'STL'].includes(String(x.atsRole || '').toUpperCase())) && words.some((w) => /^teams?$/.test(w)) && !words.some((w) => /^(recruiters?|tls?|handling|handled|handles|bdes?|managers?|leads?)$/.test(w))) types.delete('people');
+  // "all recruiters november month joinings", "education team november joinings" (founder 2026-12-02: 0 results): with a result asked
+  // for (joined / selected / interviews / offers ...), "recruiters / team / TL / BDE" say whose work it is - the joinings are the answer,
+  // not a list of people
+  if (statuses.length || ev.size) { types.delete('people'); if (types.size) { types.add('candidates'); types.add('events'); } }
   let type = [...types];
   if (!type.length && (statuses.length || ev.size)) type = ['candidates', 'events'];
   if (type.includes('people') && client) type = ['clients', 'people'];

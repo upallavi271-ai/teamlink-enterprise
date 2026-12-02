@@ -43,7 +43,8 @@ const IDX = new Map(ORDER.map((s, i) => [s, i]));
 const idxOf = (s) => (IDX.has(s) ? IDX.get(s) : -1);
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-const istDay = (d) => (d ? new Date(new Date(d).getTime() + IST).toISOString().slice(0, 10) : null);
+// an unreadable date (a bad reschedule slot) gives null, never a crash of the whole History tab
+const istDay = (d) => { const t = d ? new Date(d).getTime() : NaN; return Number.isFinite(t) ? new Date(t + IST).toISOString().slice(0, 10) : null; };
 const isoDay = (v) => (DAY_RE.test(String(v || '').slice(0, 10)) && String(v).slice(0, 4) > '2014' && String(v).slice(0, 4) < '2101' ? String(v).slice(0, 10) : null);
 const todayIst = () => new Date(Date.now() + IST).toISOString().slice(0, 10);
 const daysBetween = (a, b) => (a && b ? Math.round((new Date(`${b}T00:00:00Z`) - new Date(`${a}T00:00:00Z`)) / 86400000) : null);

@@ -38,6 +38,9 @@ const ENTITIES = {
       joiningStatus: { label: 'Joining', type: 'text', get: (x) => x.a.joiningStatus || '—' },
       joined: { label: 'Joined', type: 'text', get: (x) => (x.joined ? 'Yes' : 'No') },
       daysInStage: { label: 'Days in this step', type: 'num', get: (x) => x.daysInStage || 0 },
+      sentToClient: { label: 'Sent to client', type: 'text', get: (x) => (x.reached('shared') ? 'Yes' : 'No') },
+      sentOn: { label: 'Sent to client on', type: 'date', get: (x) => C.istDay(x.crossedAt && x.crossedAt.shared) },
+      active: { label: 'In active pipeline', type: 'text', get: (x) => (x.inPipeline ? 'Yes' : 'No') },
     },
     dateField: 'addedOn',
     rows: (ctx) => ctx.apps,
@@ -60,17 +63,20 @@ const ENTITIES = {
       ageDays: { label: 'Days open', type: 'num', get: (r) => r.ageDays },
       addedOn: { label: 'Added on', type: 'date', get: (r) => C.istDay(r.createdAt) },
       addedMonth: { label: 'Month added', type: 'month', get: (r) => month(C.istDay(r.createdAt)) },
+      closedOn: { label: 'Closed on', type: 'date', get: (r, n, s) => (r.status === 'CLOSED' ? s.closed.get(r.id) || null : null) },
+      closedMonth: { label: 'Month closed', type: 'month', get: (r, n, s) => (r.status === 'CLOSED' ? month(s.closed.get(r.id)) : null) },
     },
     dateField: 'addedOn',
     rows: (ctx) => ctx.reqs,
-    prep: (ctx) => {
+    prep: async (ctx) => {
+      const closed = await closeDays();
       const per = new Map();
       ctx.apps.forEach((x) => {
         const p = per.get(x.req.id) || { all: 0, shared: 0, joined: 0 };
         p.all += 1; if (x.reached('shared')) p.shared += 1; if (x.joined) p.joined += 1;
         per.set(x.req.id, p);
       });
-      return { per };
+      return { per, closed };
     },
   },
   joinings: {
@@ -81,6 +87,8 @@ const ENTITIES = {
       client: { label: 'Client', type: 'text', get: (x) => x.req.clientName },
       department: { label: 'Department', type: 'text', get: (x) => x.req.department || '—' },
       recruiter: { label: 'Recruiter', type: 'text', get: (x) => (x.recruiter && x.recruiter.label) || '—' },
+      tl: { label: 'Team lead', type: 'text', get: (x) => (x.tl && x.tl.label) || '—' },
+      bde: { label: 'Client manager (BDE)', type: 'text', get: (x) => (x.bde && x.bde.label) || '—' },
       source: { label: 'Source', type: 'text', get: (x) => x.source || '—' },
       joinedOn: { label: 'Joined on', type: 'date', get: (x) => C.joinDayOf(x) },
       joinedMonth: { label: 'Month joined', type: 'month', get: (x) => month(C.joinDayOf(x)) },
@@ -98,6 +106,7 @@ const ENTITIES = {
       client: { label: 'Client', type: 'text', get: (x) => x.req.clientName },
       department: { label: 'Department', type: 'text', get: (x) => x.req.department || '—' },
       recruiter: { label: 'Recruiter', type: 'text', get: (x) => (x.recruiter && x.recruiter.label) || '—' },
+      tl: { label: 'Team lead', type: 'text', get: (x) => (x.tl && x.tl.label) || '—' },
       status: { label: 'Interview status', type: 'text', get: (x) => x.a.interviewStatus || '—' },
       result: { label: 'Result', type: 'text', get: (x) => x.a.interviewResult || '—' },
       mode: { label: 'Mode', type: 'text', get: (x) => x.a.interviewMode || '—' },
@@ -107,14 +116,54 @@ const ENTITIES = {
     dateField: 'interviewOn',
     rows: (ctx) => ctx.apps.filter((x) => x.a.interviewAt),
   },
+  // CLIENTS (founder 2026-12-02: "ey kind of questions adigina answers cheseylaaga vundali"): "which clients have no open requirement",
+  // "how many Medical clients" - the clients this login may see (scope clientWhere), with their requirements and joinings counted from
+  // the same scoped report rows as everything else here.
+  clients: {
+    label: 'Clients',
+    fields: {
+      client: { label: 'Client', type: 'text', get: (c) => c.name },
+      department: { label: 'Department', type: 'text', get: (c) => c.ownerDepartment || '—' },
+      bde: { label: 'Client manager (BDE)', type: 'text', get: (c) => c.bdeOwner || '—' },
+      status: { label: 'Client status', type: 'text', get: (c) => c.status || 'Active' },
+      location: { label: 'Location', type: 'text', get: (c) => c.location || '—' },
+      hasOpenReq: { label: 'Has an open requirement', type: 'text', get: (c) => (c.openReqs > 0 ? 'Yes' : 'No') },
+      openReqs: { label: 'Open requirements', type: 'num', get: (c) => c.openReqs },
+      allReqs: { label: 'All requirements', type: 'num', get: (c) => c.allReqs },
+      candidates: { label: 'Candidates', type: 'num', get: (c) => c.cands },
+      joinings: { label: 'Joinings', type: 'num', get: (c) => c.joins },
+      addedOn: { label: 'Added on', type: 'date', get: (c) => C.istDay(c.createdAt) },
+      addedMonth: { label: 'Month added', type: 'month', get: (c) => month(C.istDay(c.createdAt)) },
+    },
+    dateField: 'addedOn',
+    load: async (user, ctx) => {
+      const prisma = require('../../db'); // eslint-disable-line global-require
+      const { clientWhere } = require('../scope'); // eslint-disable-line global-require
+      const rows = await prisma.client.findMany({ where: clientWhere(user), select: { id: true, name: true, ownerDepartment: true, bdeOwner: true, status: true, location: true, createdAt: true } });
+      const per = new Map(rows.map((c) => [c.id, { ...c, openReqs: 0, allReqs: 0, cands: 0, joins: 0 }]));
+      (ctx.reqs || []).forEach((r) => { const c = per.get(r.clientId); if (c) { c.allReqs += 1; if (M.LIVE.includes(r.status)) c.openReqs += 1; } });
+      (ctx.apps || []).forEach((x) => { const c = per.get(x.req.clientId); if (c) { c.cands += 1; if (x.joined) c.joins += 1; } });
+      return [...per.values()];
+    },
+  },
 };
+// the day each requirement was closed (IST), from the audit log; kept 5 minutes
+let CLOSE_DAYS = { at: 0, map: new Map() };
+async function closeDays() {
+  if (Date.now() - CLOSE_DAYS.at < 5 * 60000) return CLOSE_DAYS.map;
+  const prisma = require('../../db'); // eslint-disable-line global-require
+  const rows = await prisma.$queryRawUnsafe(`SELECT "entityId" AS id, MAX("createdAt") AS at FROM "AuditLog" WHERE "entity" = 'Requirement' AND ("action" LIKE 'Requirement closed%' OR ("fieldLabel" IN ('Status', 'status') AND "toValue" = 'CLOSED')) GROUP BY "entityId"`).catch(() => []);
+  const map = new Map(rows.map((r) => [r.id, C.istDay(typeof r.at === 'number' || /^\d+$/.test(String(r.at)) ? Number(r.at) : r.at)]));
+  CLOSE_DAYS = { at: Date.now(), map };
+  return map;
+}
 const OPS = {
   text: ['is', 'isnot', 'contains', 'in'],
   num: ['gte', 'lte', 'is'],
   date: ['gte', 'lte'],
   month: ['is', 'gte', 'lte'],
 };
-const RANGES = ['all', '7d', '30d', '90d', '180d', '365d', 'thisMonth', 'lastMonth', 'thisYear', 'custom'];
+const RANGES = ['all', 'today', 'yesterday', 'tomorrow', 'thisWeek', 'lastWeek', 'nextWeek', '7d', '30d', '90d', '180d', '365d', 'thisMonth', 'lastMonth', 'thisYear', 'lastYear', 'custom'];
 const CHARTS = ['bar', 'line', 'donut', 'table'];
 const MAX_ROWS = 2000;
 const MAX_GROUPS = 50;
@@ -159,9 +208,12 @@ function clean(raw) {
   const sort = ['value_desc', 'value_asc', 'label_asc', 'label_desc'].includes(r.sort) ? r.sort : (groupBy && E.fields[groupBy].type === 'month' ? 'label_asc' : 'value_desc');
   const limit = Math.max(1, Math.min(groupBy ? MAX_GROUPS : MAX_ROWS, Math.round(Number(r.limit) || (groupBy ? 20 : 500))));
   const title = str(r.title || '', 120).trim();
+  // the range is read on this date ("sent to client this week" = the day it was sent, not the day it was added)
+  const dateBy = r.dateBy && has(r.dateBy) && E.fields[r.dateBy].type === 'date' && r.dateBy !== E.dateField ? r.dateBy : null;
+  const flow = entity === 'requirements' && r.flow === true;
   return {
     spec: {
-      entity, columns: columns.length ? columns : Object.keys(E.fields).slice(0, 6), filters, range, ...(range === 'custom' ? { from, to } : {}), groupBy, measure, chart, sort, limit, ...(title ? { title } : {}),
+      entity, columns: columns.length ? columns : Object.keys(E.fields).slice(0, 6), filters, range, ...(range === 'custom' ? { from, to } : {}), ...(dateBy ? { dateBy } : {}), ...(flow ? { flow } : {}), groupBy, measure, chart, sort, limit, ...(title ? { title } : {}),
     },
     dropped,
   };
@@ -171,6 +223,15 @@ function rangeWindow(spec) {
   const t = C.today();
   const days = { '7d': 7, '30d': 30, '90d': 90, '180d': 180, '365d': 365 }[spec.range];
   if (days) return { from: C.addDays(t, -(days - 1)), to: t };
+  if (spec.range === 'today') return { from: t, to: t };
+  if (spec.range === 'yesterday') { const y = C.addDays(t, -1); return { from: y, to: y }; }
+  if (spec.range === 'tomorrow') { const y = C.addDays(t, 1); return { from: y, to: y }; }
+  // a week is Monday to Sunday
+  const mon = C.addDays(t, -((new Date(`${t}T00:00:00Z`).getUTCDay() + 6) % 7));
+  if (spec.range === 'thisWeek') return { from: mon, to: C.addDays(mon, 6) };
+  if (spec.range === 'lastWeek') return { from: C.addDays(mon, -7), to: C.addDays(mon, -1) };
+  if (spec.range === 'nextWeek') return { from: C.addDays(mon, 7), to: C.addDays(mon, 13) };
+  if (spec.range === 'lastYear') { const y = Number(t.slice(0, 4)) - 1; return { from: `${y}-01-01`, to: `${y}-12-31` }; }
   if (spec.range === 'thisMonth') return { from: `${t.slice(0, 7)}-01`, to: t };
   if (spec.range === 'lastMonth') {
     const d = new Date(`${t.slice(0, 7)}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() - 1);
@@ -199,14 +260,23 @@ const matchOne = (v, f) => {
 async function run(user, spec) {
   const E = ENTITIES[spec.entity];
   const ctx = await C.ctxFor(user, {});
-  const prepared = E.prep ? E.prep(ctx) : {};
-  let rows = E.rows(ctx);
+  const prepared = E.prep ? await E.prep(ctx) : {};
+  let rows = E.load ? await E.load(user, ctx, prepared) : E.rows(ctx);
   const needNames = Object.prototype.hasOwnProperty.call(E.fields, 'candidate') && (spec.columns.includes('candidate') || spec.groupBy === 'candidate' || spec.filters.some((f) => f.field === 'candidate'));
   const names = needNames ? await C.namesOf(rows.map((x) => x.a && x.a.candidateId)) : new Map();
   const val = (row, k) => E.fields[k].get(row, names, prepared);
   const win = rangeWindow(spec);
-  if (win) rows = rows.filter((x) => { const d = val(x, E.dateField); return d && d >= win.from && d <= win.to; });
+  const dateField = spec.dateBy || E.dateField;
   spec.filters.forEach((f) => { rows = rows.filter((x) => matchOne(val(x, f.field), f)); });
+  // OPENED AND CLOSED: opened = added in the window, closed = closed in the window (all time: every one, and the closed ones)
+  let flowOf = null;
+  if (spec.flow) {
+    const inW = (d) => !!d && (!win || (d >= win.from && d <= win.to));
+    const opened = new Set(rows.filter((x) => (win ? inW(val(x, 'addedOn')) : true)));
+    const closedRows = new Set(rows.filter((x) => (win ? inW(val(x, 'closedOn')) : x.status === 'CLOSED')));
+    rows = rows.filter((x) => opened.has(x) || closedRows.has(x));
+    flowOf = { opened, closed: closedRows };
+  } else if (win) rows = rows.filter((x) => { const d = val(x, dateField); return d && d >= win.from && d <= win.to; });
   const columns = spec.columns.map((k) => ({ key: k, label: E.fields[k].label, type: E.fields[k].type }));
   const out = {
     entity: spec.entity, entityLabel: E.label, columns, total: rows.length, window: win, chart: spec.chart,
@@ -221,11 +291,16 @@ async function run(user, spec) {
       if (spec.measure.field) { const v = Number(val(x, spec.measure.field)); if (Number.isFinite(v)) { e.sum += v; e.vals += 1; } }
       g.set(k, e);
     });
+    if (flowOf) {
+      g.forEach((e) => { e.opened = 0; e.closed = 0; });
+      rows.forEach((x) => { const e = g.get(val(x, spec.groupBy) || '—'); if (flowOf.opened.has(x)) e.opened += 1; if (flowOf.closed.has(x)) e.closed += 1; });
+    }
     let groups = [...g.values()].map((e) => ({
       key: e.label,
       label: E.fields[spec.groupBy].type === 'month' && e.label !== '—' ? C.monthLabel(e.label) : e.label,
       value: spec.measure.op === 'sum' ? Math.round(e.sum * 10) / 10 : spec.measure.op === 'avg' ? (e.vals ? Math.round((e.sum / e.vals) * 10) / 10 : 0) : e.n,
       count: e.n,
+      ...(flowOf ? { value: e.opened, opened: e.opened, closed: e.closed } : {}),
     }));
     const cmp = {
       value_desc: (a, b) => b.value - a.value, value_asc: (a, b) => a.value - b.value,
@@ -244,31 +319,79 @@ async function run(user, spec) {
     return c.type === 'month' && v ? C.monthLabel(v) : (v === undefined ? null : v);
   }));
   out.cut = rows.length > out.rows.length;
+  if (flowOf) out.flow = { opened: flowOf.opened.size, closed: flowOf.closed.size };
+  if (!spec.groupBy && spec.measure.field) {
+    const vals = rows.map((x) => Number(val(x, spec.measure.field))).filter(Number.isFinite);
+    out.value = spec.measure.op === 'sum' ? Math.round(vals.reduce((n, v) => n + v, 0) * 10) / 10 : (vals.length ? Math.round((vals.reduce((n, v) => n + v, 0) / vals.length) * 10) / 10 : null);
+  }
+  out.answer = answerOf(spec, out);
   return out;
+}
+
+// THE ANSWER IN ONE LINE, made in code from the rows (never by the AI): "134 requirements (status Open, department Medical)."
+const WHEN = {
+  all: '', today: 'today', yesterday: 'yesterday', tomorrow: 'tomorrow', thisWeek: 'this week', lastWeek: 'last week', nextWeek: 'next week', '7d': 'in the last 7 days',
+  '30d': 'in the last 30 days', '90d': 'in the last 90 days', '180d': 'in the last 6 months', '365d': 'in the last 12 months', thisMonth: 'this month', lastMonth: 'last month',
+  thisYear: 'this year', lastYear: 'last year',
+};
+const fmtDay = (d) => (d ? `${Number(d.slice(8, 10))} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}` : '');
+function whenText(spec, win) {
+  if (spec.range === 'custom') return `from ${fmtDay(win && win.from)} to ${fmtDay(win && win.to)}`;
+  const w = WHEN[spec.range] || '';
+  return w && win && !['today', 'yesterday', 'tomorrow'].includes(spec.range) && win.from !== win.to ? `${w} (${fmtDay(win.from)} - ${fmtDay(win.to)})` : (w && win ? `${w} (${fmtDay(win.from)})` : w);
+}
+function answerOf(spec, out) {
+  const E = ENTITIES[spec.entity];
+  const opWord = { is: '', isnot: 'not ', contains: 'name has ', in: 'one of ', gte: 'at least ', lte: 'at most ' };
+  const fl = spec.filters.map((f) => `${E.fields[f.field].label.toLowerCase()}: ${opWord[f.op] || ''}${Array.isArray(f.value) ? f.value.join(' / ') : f.value}`);
+  const when = whenText(spec, out.window);
+  const dateWord = spec.dateBy ? ` (by ${E.fields[spec.dateBy].label.toLowerCase()})` : '';
+  const tail = `${fl.length ? ` - ${fl.join(', ')}` : ''}${when ? `, ${when}${dateWord}` : ''}`;
+  if (out.flow) {
+    const head = `Requirements opened: ${out.flow.opened}, closed: ${out.flow.closed}${tail || ' (all time)'}.`;
+    if (!spec.groupBy || !out.groups || !out.groups.length) return head;
+    return `${head} By ${E.fields[spec.groupBy].label.toLowerCase()}: ${out.groups.slice(0, 8).map((x) => `${x.label} - opened ${x.opened}, closed ${x.closed}`).join('; ')}${out.groupCount > 8 ? ' …' : ''}.`;
+  }
+  if (spec.groupBy && out.groups) {
+    const g = out.groups;
+    if (!g.length) return `None found${tail}.`;
+    const what = spec.measure.op === 'count' ? E.label.toLowerCase() : out.measure.label.toLowerCase();
+    const top = g.slice(0, 5).map((x) => `${x.label}: ${x.value}`).join('; ');
+    return `${E.label} by ${E.fields[spec.groupBy].label.toLowerCase()}${tail}. ${out.total} ${E.label.toLowerCase()} in all across ${out.groupCount} ${E.fields[spec.groupBy].label.toLowerCase()} group(s). Highest: ${top}${out.groupCount > 5 ? ' …' : ''} (${what}).`;
+  }
+  if (spec.measure.field) return `${out.measure ? out.measure.label : `${spec.measure.op === 'sum' ? 'Total' : 'Average'} ${E.fields[spec.measure.field].label.toLowerCase()}`}: ${out.value === null || out.value === undefined ? 'no data' : out.value} (${out.total} ${E.label.toLowerCase()}${tail}).`;
+  return `${out.total} ${E.label.toLowerCase()}${tail}.`;
 }
 
 function describe(spec) {
   const E = ENTITIES[spec.entity];
   const what = spec.measure.op === 'count' ? E.label : `${spec.measure.op === 'sum' ? 'Total' : 'Average'} ${E.fields[spec.measure.field].label.toLowerCase()}`;
   const by = spec.groupBy ? ` by ${E.fields[spec.groupBy].label.toLowerCase()}` : '';
-  const when = { all: '', '7d': ', last 7 days', '30d': ', last 30 days', '90d': ', last 90 days', '180d': ', last 6 months', '365d': ', last 12 months', thisMonth: ', this month', lastMonth: ', last month', thisYear: ', this year', custom: `, ${spec.from || '…'} to ${spec.to || 'today'}` }[spec.range];
+  const when = { today: ', today', yesterday: ', yesterday', tomorrow: ', tomorrow', thisWeek: ', this week', lastWeek: ', last week', nextWeek: ', next week', lastYear: ', last year', all: '', '7d': ', last 7 days', '30d': ', last 30 days', '90d': ', last 90 days', '180d': ', last 6 months', '365d': ', last 12 months', thisMonth: ', this month', lastMonth: ', last month', thisYear: ', this year', custom: `, ${spec.from || '…'} to ${spec.to || 'today'}` }[spec.range];
   return `${what}${by}${when}`;
 }
 
 // --- "Ask for a chart" ------------------------------------------------------------------------------
 // The keyword reader: always there, and the answer when no AI responds.
-function parseQuestion(q) {
-  const t = ` ${String(q || '').toLowerCase()} `;
+function parseQuestion(q, forceEntity = null) {
+  const t = ` ${String(q || '').toLowerCase().replace(/[?!.,;:()]/g, ' ').replace(/\s+/g, ' ')} `;
   let entity = 'applications';
-  if (/\bjoin(ed|ing|ings|ers)?\b|\bhires?\b|\bhired\b|placements?|(days|time) to (fill|hire)/.test(t)) entity = 'joinings';
-  else if (/\binterviews?\b/.test(t)) entity = 'interviews';
-  else if (/\b(requirements?|jobs?|openings?|vacanc(y|ies)|positions?)\b/.test(t)) entity = 'requirements';
+  let strong = false;
+  const JOIN = /\bjoin(ed|ing|ings|ers|ee|ees)?\b|\bhires?\b|\bhired\b|placements?|(days|time) to (fill|hire)/;
+  const IV = /\binterviews?\b/;
+  // a question ABOUT clients ("which clients have no open requirement", "how many medical clients")
+  const CLIENTQ = /\b(how many|which|list|show|count|number of|total|all)\s+(of\s+)?(the\s+|our\s+)?(\w+\s+){0,2}clients?\b|\bclients?\s+(with|without|having|that|who|which|where|have|has)\b/;
+  const REQW = /\b(requirements?|reqs?|jobs?|openings?|vacanc(y|ies)|positions?)\b/;
+  const CANDW = /\b(candidates?|profiles?|cvs?|resumes?|applications?|submi(t|ts|tted|ssions?)|sent to (the )?clients?|pipeline)\b/;
+  const onlyClients = /\bclients?\b/.test(t) && !/\b(by|per|each|every)\s+clients?\b|client[- ]?wise/.test(t) && !REQW.test(t) && !CANDW.test(t);
+  if (forceEntity && ENTITIES[forceEntity]) entity = forceEntity;
+  else if (JOIN.test(t)) { entity = 'joinings'; strong = true; } else if (IV.test(t)) { entity = 'interviews'; strong = true; } else if (onlyClients) { entity = 'clients'; strong = true; } else if (IV.test(t)) { entity = 'interviews'; strong = true; } else if (CLIENTQ.test(t) && !/\b(candidates?|profiles?|cvs?|resumes?)\b/.test(t)) { entity = 'clients'; strong = true; } else if (/\b(requirements?|reqs?|jobs?|openings?|vacanc(y|ies)|positions?)\b/.test(t)) { entity = 'requirements'; strong = true; } else if (/\b(candidates?|profiles?|cvs?|resumes?|applications?|submi(t|ts|tted|ssions?)|sent to (the )?clients?|shared|pipeline)\b/.test(t)) strong = true;
   const E = ENTITIES[entity];
   const by = [
     [/\b(by|per|each|wise|every)\s+(month|monthly)|month[- ]?wise|month by month|trend|over time/, E.fields.joinedMonth ? 'joinedMonth' : E.fields.interviewMonth ? 'interviewMonth' : 'addedMonth'],
     [/\b(by|per|each)\s+client|client[- ]?wise/, 'client'],
     [/\b(by|per|each)\s+recruiter|recruiter[- ]?wise/, 'recruiter'],
-    [/\b(by|per|each)\s+(team lead|tl)\b|tl[- ]?wise/, 'tl'],
+    [/\b(by|per|each)\s+(team lead|tl|team)\b|tl[- ]?wise|team[- ]?wise|team lead[- ]?wise/, 'tl'],
     [/\b(by|per|each)\s+(bde|client manager)|bde[- ]?wise/, 'bde'],
     [/\b(by|per|each)\s+source|source[- ]?wise|where .* come from/, 'source'],
     [/\b(by|per|each)\s+department|department[- ]?wise|dept[- ]?wise/, 'department'],
@@ -277,23 +400,191 @@ function parseQuestion(q) {
     [/\b(by|per|each)\s+(result|outcome)/, 'result'],
     [/\b(by|per|each)\s+(mode)/, 'mode'],
   ].find(([re, k]) => re.test(t) && E.fields[k])
+    // "which recruiter has the most joinings", "top client", "best source", "least ... team lead"
+    || [[/recruiter/, 'recruiter'], [/\b(team lead|tl|team)\b/, 'tl'], [/\b(bde|client manager)\b/, 'bde'], [/\bclient\b/, 'client'], [/\bsource\b/, 'source'], [/\bdepartment\b/, 'department'], [/\blocation\b/, 'location']]
+      .find(([re, k]) => /\b(which|most|highest|top|best|least|lowest|maximum|minimum|rank|ranking|leaderboard)\b/.test(t) && re.test(t) && E.fields[k] && !(entity === 'clients' && k === 'client'))
     // "top 10 sources by joinings", "which clients ...": the plural noun names the grouping
-    || [[/ sources /, 'source'], [/ clients /, 'client'], [/ recruiters /, 'recruiter'], [/ departments /, 'department'], [/ locations /, 'location']].find(([re, k]) => re.test(t) && E.fields[k]);
-  const range = /last 7 days|this week|past week/.test(t) ? '7d' : /last 30 days|past month|last one month/.test(t) ? '30d' : /last 90 days|last 3 months|last quarter|past 3 months/.test(t) ? '90d'
-    : /last 6 months|past 6 months/.test(t) ? '180d' : /last 12 months|last year|past year/.test(t) ? '365d' : /this month/.test(t) ? 'thisMonth' : /last month|previous month/.test(t) ? 'lastMonth' : /this year/.test(t) ? 'thisYear' : 'all';
+    || [[/ sources /, 'source'], [/ clients /, 'client'], [/ recruiters /, 'recruiter'], [/ departments /, 'department'], [/ locations /, 'location']].find(([re, k]) => re.test(t) && E.fields[k] && entity !== 'clients');
+  const range = /\btoday\b|\btoday'?s\b/.test(t) ? 'today' : /\byesterday\b/.test(t) ? 'yesterday' : /\btomorrow\b/.test(t) ? 'tomorrow'
+    : /\bthis week\b|\bcurrent week\b/.test(t) ? 'thisWeek' : /\blast week\b|\bprevious week\b/.test(t) ? 'lastWeek' : /\bnext week\b/.test(t) ? 'nextWeek'
+      : /last 7 days|past week|past 7 days/.test(t) ? '7d' : /last 30 days|past month|last one month|past 30 days/.test(t) ? '30d' : /last 90 days|last 3 months|last quarter|past 3 months/.test(t) ? '90d'
+        : /last 6 months|past 6 months/.test(t) ? '180d' : /last 12 months|past year|past 12 months/.test(t) ? '365d' : /\blast year\b|\bprevious year\b/.test(t) ? 'lastYear' : /this month|current month/.test(t) ? 'thisMonth' : /last month|previous month/.test(t) ? 'lastMonth' : /this year|current year/.test(t) ? 'thisYear' : 'all';
+  let from = null; let to = null;
+  const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const m0 = /\b(january|february|march|april|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\b(?:\s*[-']?\s*(\d{4}|\d{2})\b)?|\b(?:in|of|for|during)\s+(may)\b(?:\s*[-']?\s*(\d{4}|\d{2})\b)?/.exec(t);
+  const mm = m0 ? [m0[0], m0[1] || m0[3], m0[2] || m0[4]] : null;
+  let range2 = range;
+  if (range === 'all' && mm) {
+    const mi = MON.indexOf(mm[1].slice(0, 3));
+    const now = C.today(); const cy = Number(now.slice(0, 4)); const cm = Number(now.slice(5, 7));
+    let y = mm[2] ? Number(mm[2].length === 2 ? `20${mm[2]}` : mm[2]) : (mi + 1 <= cm ? cy : cy - 1);
+    if (!(y >= 2015 && y <= 2100)) y = cy;
+    from = `${y}-${String(mi + 1).padStart(2, '0')}-01`;
+    to = C.addDays(mi === 11 ? `${y + 1}-01-01` : `${y}-${String(mi + 2).padStart(2, '0')}-01`, -1);
+    range2 = 'custom';
+  }
   const filters = [];
-  if (entity === 'requirements' && /\bopen\b/.test(t)) filters.push({ field: 'status', op: 'is', value: 'Open' });
-  if (entity === 'requirements' && /\bclosed\b/.test(t)) filters.push({ field: 'status', op: 'is', value: 'Closed' });
+  let dateBy = null;
+  const OPENED = /\b(opened|raised|received|created|added|new|came|posted)\b/.test(t);
+  const CLOSEW = /\bclos(e|ed|es|ing|ure|ures)\b/.test(t);
+  const flow = entity === 'requirements' && (OPENED || (/\bopen\b/.test(t) && CLOSEW));
+  if (entity === 'requirements' && !flow && /\b(open|live|active|running)\b/.test(t)) filters.push({ field: 'status', op: 'is', value: 'Open' });
+  if (entity === 'requirements' && !flow && CLOSEW) { filters.push({ field: 'status', op: 'is', value: 'Closed' }); if (range2 !== 'all') dateBy = 'closedOn'; }
+  if (entity === 'requirements' && /\bon ?hold\b/.test(t)) filters.push({ field: 'status', op: 'is', value: 'On hold' });
+  if (entity === 'clients') {
+    if (/\b(no|without|zero|not any|nil)\s+(\w+\s+)?(open\s+|live\s+|active\s+)?(requirements?|reqs?|jobs?|openings?)\b|\bno req\b/.test(t)) filters.push({ field: 'hasOpenReq', op: 'is', value: 'No' });
+    else if (/\b(with|having|has|have)\s+(an?\s+)?(open|live|active)\s+(requirements?|reqs?|jobs?)\b/.test(t)) filters.push({ field: 'hasOpenReq', op: 'is', value: 'Yes' });
+    if (/\binactive\b/.test(t)) filters.push({ field: 'status', op: 'is', value: 'Inactive' });
+    else if (/\bactive clients?\b/.test(t)) filters.push({ field: 'status', op: 'is', value: 'Active' });
+  }
+  if (entity === 'applications' && /\bsubmi(t|ts|tted|ssions?)\b|\bsen[dt]\b.*\bclients?\b|shared (with|to) (the )?clients?|\bcvs? sent\b|profiles? sent/.test(t)) {
+    filters.push({ field: 'sentToClient', op: 'is', value: 'Yes' });
+    if (range2 !== 'all') dateBy = 'sentOn';
+  }
+  if (entity === 'applications' && /\b(active|live|in) pipeline\b|\bactive (candidates|profiles)\b/.test(t)) filters.push({ field: 'active', op: 'is', value: 'Yes' });
+  // the department named in the question
+  const D = deptOf(q);
+  if (D && E.fields.department && !(by && by[1] === 'department')) filters.push({ field: 'department', op: 'is', value: D });
   let measure = { op: 'count' };
   if (entity === 'joinings' && /(average|avg|usual|mean).*(days|time)|time to (fill|hire)/.test(t)) measure = { op: 'avg', field: /hire/.test(t) ? 'daysToHire' : 'daysToFill' };
   if (entity === 'requirements' && /openings/.test(t) && /(total|sum|how many)/.test(t)) measure = { op: 'sum', field: 'openings' };
   const chart = /\b(pie|donut|share)\b/.test(t) ? 'donut' : /\bline\b|trend/.test(t) ? 'line' : /\btable|list\b/.test(t) && !by ? 'table' : undefined;
   const top = /\btop\s+(\d{1,2})\b/.exec(t);
-  return { entity, groupBy: by ? by[1] : null, range, filters, measure, chart, ...(top ? { limit: Number(top[1]) } : {}) };
+  const columns = entity === 'clients' ? ['client', 'department', 'bde', 'status', 'openReqs', 'allReqs', 'joinings'] : undefined;
+  return { entity, strong, ...(flow ? { flow: true } : {}), groupBy: by ? by[1] : null, range: range2, ...(range2 === 'custom' ? { from, to } : {}), filters, measure, chart, ...(dateBy ? { dateBy } : {}), ...(columns ? { columns } : {}), ...(top ? { limit: Number(top[1]) } : {}) };
+}
+// Medical / Education / Manufacturing / IT / Non IT Medical, as the question names it
+function deptOf(q) {
+  const raw = String(q || '');
+  const t = ` ${raw.toLowerCase()} `;
+  if (/non[- ]?it[- ]?medical|non[- ]it med/.test(t)) return 'Non IT Medical';
+  if (/\bmedical\b|\bmed\b|\bhealthcare\b|\bhospital(s)?\b/.test(t)) return 'Medical';
+  if (/\beducation\b|\bedu\b|\bcolleges?\b/.test(t)) return 'Education';
+  if (/\bmanufacturing\b|\bmfg\b|\bnon[- ]?it\b/.test(t)) return 'Manufacturing';
+  if (/\bIT\b/.test(raw) || /\bit (department|dept|team|jobs?|requirements?|reqs?|clients?|recruit\w*)\b/.test(t)) return 'IT';
+  return null;
+}
+
+// A PERSON NAMED IN THE QUESTION ("Bhavana team", "joinings of Sowmya") -> a filter on the team lead / recruiter / BDE whose name has it.
+const NOT_NAMES = new Set('open closed team lead client clients joined joining joinings interview interviews today week month year total count number which most highest lowest least list show medical education manufacturing department recruiter recruiters profile profiles candidate candidates requirement requirements active inactive hold status submitted sent with without have has from this last next their they them what when where give tell many much about'.split(' '));
+let PEOPLE = { at: 0, list: [] };
+async function peopleNamed(question) {
+  if (Date.now() - PEOPLE.at > 10 * 60000) {
+    const prisma = require('../../db'); // eslint-disable-line global-require
+    const rows = await prisma.user.findMany({ where: { atsRole: { not: null } }, select: { name: true, atsRole: true } }).catch(() => []);
+    PEOPLE = { at: Date.now(), list: rows.filter((u) => u.name) };
+  }
+  const words = String(question || '').toLowerCase().replace(/[^a-z\s.]/g, ' ').split(/[\s.]+/).filter((w) => w.length >= 4 && !NOT_NAMES.has(w));
+  const hits = [];
+  words.forEach((w) => {
+    const who = PEOPLE.list.filter((u) => String(u.name).toLowerCase().split(/[\s.]+/).includes(w));
+    if (who.length) hits.push({ word: w, roles: [...new Set(who.map((u) => u.atsRole))] });
+  });
+  return hits;
+}
+
+// THE QUESTION'S OWN WORDS WIN (founder 2026-12-02): the department, the time ("today", "this week"), the grouping ("which recruiter ...")
+// and a person it names are read in code and override / complete whatever the AI made of it - the AI only fills what the words leave open.
+const bareId = (v) => (typeof v === 'string' ? v.split(':')[0].trim() : v); // the AI sometimes answers "client:text"
+async function enforce(raw, question) {
+  const first = parseQuestion(maskPii(question));
+  let spec = raw && typeof raw === 'object' ? { ...raw } : {};
+  spec.entity = bareId(spec.entity);
+  spec.groupBy = bareId(spec.groupBy) || null;
+  if (Array.isArray(spec.filters)) spec.filters = spec.filters.map((f) => (f && typeof f === 'object' ? { ...f, field: bareId(f.field) } : f));
+  if (first.strong && first.entity !== spec.entity) spec = { ...first, title: '' };
+  if (!ENTITIES[spec.entity]) spec = { ...first };
+  // the words read again for the entity it ended up as
+  const local = spec.entity === first.entity ? first : parseQuestion(maskPii(question), spec.entity);
+  const E = ENTITIES[spec.entity] || ENTITIES.applications;
+  const q0 = ` ${String(question || '').toLowerCase()} `;
+  // no time word in the question = all time (the AI must not invent "last week")
+  const TIMEW = /\b(today|yesterday|tomorrow|day|days|week|weeks|month|months|year|years|quarter|since|between|from|till|until|before|after|ytd|mtd|january|february|march|april|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec|\d{4})\b|\b(in|of|for|during) may\b/;
+  if (local.range === 'all' && !TIMEW.test(q0)) { spec.range = 'all'; delete spec.from; delete spec.to; }
+  // "how many ..." with no "by / per / wise" = one number, not a grouping
+  if (!local.groupBy && /\b(how many|how much|count|number of|total)\b/.test(q0) && !/\b(by|per|each|wise|breakdown|split|which|top|most|least|highest|lowest)\b/.test(q0)) spec.groupBy = null;
+  // an AI filter stays only when its value is words of the question itself (it invented "client is Medical", "month joined = November"):
+  // a month field takes only "2026-11"; the department named in the question is the department, never a client or a person
+  const dep = deptOf(question);
+  const filters = (Array.isArray(spec.filters) ? spec.filters : []).filter((f) => {
+    if (!f || !E.fields[f.field]) return false;
+    const ty = E.fields[f.field].type;
+    const vals = (Array.isArray(f.value) ? f.value : [f.value]).map((v) => String(v == null ? '' : v).toLowerCase().trim()).filter(Boolean);
+    if (!vals.length) return false;
+    if (ty === 'month') return vals.every((v) => /^\d{4}-\d{2}$/.test(v));
+    if (ty === 'num' || ty === 'date') return true;
+    if (dep && f.field !== 'department' && vals.some((v) => v === dep.toLowerCase())) return false;
+    return vals.every((v) => q0.includes(v));
+  });
+  if (spec.groupBy && ((spec.entity === 'clients' && spec.groupBy === 'client') || !E.fields[spec.groupBy])) spec.groupBy = null;
+  // "opened and closed" (founder 2026-12-02: "ey client, ey month lo enni reqs open chesaru, enni close chesaru"): both numbers
+  // the time comes from the question's words (the window): the AI's own month / date filters go (it wrote "2023-11" for "november")
+  if (local.range !== 'all') for (let i = filters.length - 1; i >= 0; i -= 1) if (['month', 'date'].includes(E.fields[filters[i].field].type)) filters.splice(i, 1);
+  // a person's name is matched by part ("Sowmya" = "Thipparthi Sowmya")
+  filters.forEach((f) => { if (['recruiter', 'tl', 'bde', 'client'].includes(f.field) && f.op === 'is') f.op = 'contains'; });
+  if (spec.entity === 'requirements' && local.flow) { spec.flow = true; for (let i = filters.length - 1; i >= 0; i -= 1) if (filters[i].field === 'status') filters.splice(i, 1); }
+  const put =(f) => { const i = filters.findIndex((x) => x.field === f.field); if (i >= 0) filters[i] = f; else filters.push(f); };
+  local.filters.forEach(put);
+  if (local.range !== 'all') { spec.range = local.range; delete spec.from; delete spec.to; if (local.range === 'custom') { spec.from = local.from; spec.to = local.to; } }
+  if (local.dateBy) spec.dateBy = local.dateBy;
+  if (local.groupBy && E.fields[local.groupBy]) spec.groupBy = local.groupBy;
+  if (spec.groupBy && filters.some((f) => f.field === spec.groupBy && f.op === 'is')) spec.groupBy = null;
+  if (local.limit) spec.limit = local.limit;
+  if (local.columns && !spec.columns) spec.columns = local.columns;
+  // a named person
+  const t = ` ${String(question || '').toLowerCase()} `;
+  const hits = await peopleNamed(question).catch(() => []);
+  hits.forEach((h) => {
+    let field = 'recruiter';
+    if (/\b(team|tl|team lead|lead)\b/.test(t) || (h.roles.every((r) => ['TL', 'STL'].includes(r)) && !/recruiter/.test(t))) field = 'tl';
+    if (h.roles.every((r) => r === 'BDE') || /\b(bde|client manager)\b/.test(t)) field = 'bde';
+    if (!E.fields[field]) field = E.fields.recruiter ? 'recruiter' : null;
+    if (!field) return;
+    ['recruiter', 'tl', 'bde'].forEach((k) => { const i = filters.findIndex((x) => x.field === k && String(x.value || '').toLowerCase().includes(h.word)); if (i >= 0) filters.splice(i, 1); });
+    put({ field, op: 'contains', value: h.word });
+  });
+  // A CLIENT NAMED IN THE QUESTION ("Nova requirements opened and closed"): a word of 4+ letters that is in a client's name (and not a
+  // person's, a department's, a month's or an ordinary question word) filters on that client
+  if (E.fields.client && spec.entity !== 'clients' && !filters.some((f) => f.field === 'client') && !hits.length) {
+    const cw = await clientWord(question).catch(() => null);
+    if (cw) put({ field: 'client', op: 'contains', value: cw });
+  }
+  spec.filters = filters;
+  if (spec.title && (local.strong || local.range !== 'all')) delete spec.title;
+  return spec;
+}
+
+let CLIENT_WORDS = { at: 0, list: [] };
+const NOT_CLIENT = new Set('requirements requirement opened closed close open wise client clients joinings joining joined interviews interview month year week today november october september december january february march april june july august team recruiter recruiters which many show list total count number hospital hospitals college colleges institute medical education manufacturing sciences engineering technology school group with from this last next have were what came added raised received created posted give'.split(' '));
+async function clientWord(question) {
+  if (Date.now() - CLIENT_WORDS.at > 10 * 60000) {
+    const prisma = require('../../db'); // eslint-disable-line global-require
+    const rows = await prisma.client.findMany({ select: { name: true } }).catch(() => []);
+    CLIENT_WORDS = { at: Date.now(), list: rows.map((r) => String(r.name || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)) };
+  }
+  const words = String(question || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 4 && !NOT_CLIENT.has(w) && !NOT_NAMES.has(w));
+  for (const w of words) {
+    const n = CLIENT_WORDS.list.filter((ws) => ws.includes(w)).length;
+    if (n >= 1 && n <= 15) return w;
+  }
+  return null;
+}
+
+// "Is this a question for the numbers?" - an ATS word and a counting / ranking word (the AI Assistant hands these to the builder)
+function looksLikeAtsNumbers(q) {
+  const t = ` ${String(q || '').toLowerCase()} `;
+  if (/\b(leave|attendance|salary|payroll|payslip|invoice|payment|expense|employee|holiday|shift|biometric|gst|tds|agreement|password)\b/.test(t)) return false;
+  const noun = /\b(requirements?|reqs?|jobs?|openings?|vacanc(y|ies)|positions?|candidates?|profiles?|cvs?|resumes?|applications?|interviews?|joinings?|joined|joinees?|hires?|hired|placements?|clients?|submissions?|submitted|sent to client|pipeline|offers?|selected|rejected|shortlisted)\b/;
+  const ask = /\b(how many|how much|count|number of|total|which|top|most|least|highest|lowest|best|list|show|give|by|wise|per|breakdown|split|compare|trend)\b/;
+  return noun.test(t) && ask.test(t);
 }
 
 const maskPii = (s) => String(s || '').replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]').replace(/\+?\d[\d\s-]{7,}\d/g, '[number]').slice(0, 400);
 async function specFromQuestion(question) {
+  const r0 = await specFromQuestionRaw(question);
+  return { ...r0, raw: await enforce(r0.raw, question) };
+}
+async function specFromQuestionRaw(question) {
   const q = maskPii(question);
   const local = parseQuestion(q);
   let viaAi = false; let note = '';
@@ -313,4 +604,4 @@ async function specFromQuestion(question) {
   return { raw: local, viaAi, note: note || 'Built from the words of the question' };
 }
 
-module.exports = { ENTITIES, schema, clean, run, describe, parseQuestion, specFromQuestion, maskPii, rangeWindow };
+module.exports = { ENTITIES, schema, clean, run, describe, parseQuestion, specFromQuestion, maskPii, rangeWindow, enforce, deptOf, looksLikeAtsNumbers, answerOf };

@@ -180,7 +180,7 @@ router.post('/ask', wrap(async (req, res) => {
   let { spec, dropped } = B.clean(raw);
   let usedNote = note;
   // an AI answer that names nothing we know falls back to the words of the question
-  if (viaAi && dropped.length && !spec.groupBy) { ({ spec, dropped } = B.clean(B.parseQuestion(B.maskPii(question)))); usedNote = 'Built from the words of the question'; }
+  if (viaAi && dropped.length && !spec.groupBy) { ({ spec, dropped } = B.clean(await B.enforce(B.parseQuestion(B.maskPii(question)), question))); usedNote = 'Built from the words of the question'; }
   return res.json({ question, spec, dropped, via: viaAi ? 'ai' : 'words', note: usedNote, result: await B.run(req.user, spec) });
 }));
 

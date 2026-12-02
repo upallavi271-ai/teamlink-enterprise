@@ -146,6 +146,26 @@ router.post('/ask', async (req, res) => {
   // the numbers and their source shown - no model or key needed. A request to
   // CHANGE something is not done here; the answer points to Do mode. Anything it
   // does not recognise falls through to the language model below, as before.
+  // ATS NUMBERS COME FROM THE ONE REPORT ENGINE (founder 2026-12-02: "ey kind of questions adigina answers cheseylaaga vundali"): "how
+  // many / which / by ..." about requirements, candidates, interviews, joinings or clients is answered by utils/insights/builder.js - the
+  // same scoped rows as ATS Reports and the Reports "Ask" box, so the two never disagree. The answer line is made in code from the rows.
+  try {
+    const IB = require('../utils/insights/builder'); // eslint-disable-line global-require
+    if (IB.looksLikeAtsNumbers(message) && (await require('../utils/insights/core').access(req.user)).ok) { // eslint-disable-line global-require
+      const { raw } = await IB.specFromQuestion(message);
+      const { spec } = IB.clean(raw);
+      const r = await IB.run(req.user, spec);
+      if (r && r.answer) {
+        return res.json({
+          answer: `${r.answer}\n\nThe full list and chart: Reports > Ask (type the same question).`, options: [], clarify: false, source: 'ATS reports',
+          ...(voice ? { heard: { text: message, confidence: voice.confidence, lang: voice.lang, low: aiAccess.isLowConfidence(voice) } } : {}),
+        });
+      }
+    }
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.error('[ai-ask] report engine answer failed, using the usual answer:', err && err.message);
+  }
   try {
     const quick = await require('../ai/assistant/ask').tryAnswer(req.user, req.headers.authorization, message); // eslint-disable-line global-require
     if (quick) {

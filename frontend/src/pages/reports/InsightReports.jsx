@@ -373,7 +373,7 @@ function Builder({ canExport }) {
 }
 
 // --- 01.12 ask for a chart --------------------------------------------------------------------------
-const EXAMPLES = ['Joinings by client this year', 'Candidates added month by month in the last 6 months', 'Open requirements by department', 'Interviews by recruiter last 30 days', 'Average days to fill by client', 'Top 10 sources by joinings'];
+const EXAMPLES = ['Recruiter wise joinings last month', 'Team wise joinings this month', 'Client wise requirements opened and closed this month', 'Which clients have no open requirement', 'Interviews today', 'Joinings by client this year','Candidates added month by month in the last 6 months', 'Open requirements by department', 'Interviews by recruiter last 30 days', 'Average days to fill by client', 'Top 10 sources by joinings'];
 export function AskChart({ compact = false }) {
   const [q, setQ] = useState('');
   const [out, setOut] = useState(null);
@@ -395,6 +395,7 @@ export function AskChart({ compact = false }) {
       {out && (
         <div className={compact ? '' : 'card ins-card'}>
           <h3>{out.result.title} <span className="small-muted">· {out.result.total} row(s)</span></h3>
+          {out.result.answer && <p className="ins-answer" style={{ fontSize: 15, fontWeight: 600, margin: '4px 0 10px' }}>{out.result.answer}</p>}
           <ResultChart result={out.result} height={compact ? 180 : 240} max={compact ? 8 : 0} />
           {!compact && <ResultTable result={out.result} />}
           <p className="small-muted">{out.note}. Only TeamLink&apos;s own fields are used; the numbers are your own area.{out.dropped && out.dropped.length ? ` Not understood: ${out.dropped.join(', ')}.` : ''}</p>
