@@ -60,6 +60,13 @@ prisma.$use(async (params, next) => {
   return next(params);
 });
 
+// owner_: a new application that names no recruiter takes the one recruiter who already holds the candidate (utils/ownerOfNew.js,
+// founder 2026-12-02: an imported application showed under the seat's recruiter instead). Never throws.
+prisma.$use(async (params, next) => {
+  if (params.model === 'Application' && (params.action === 'create' || params.action === 'createMany')) await require('./utils/ownerOfNew').fill(prisma, params); // eslint-disable-line global-require
+  return next(params);
+});
+
 // dup_: every way a candidate comes in or changes gets its duplicate check (utils/candidateDupHook.js).
 // Never throws; answers nothing when the duplicate tables are not there.
 prisma.$use(async (params, next) => {
