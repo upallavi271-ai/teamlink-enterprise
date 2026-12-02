@@ -435,6 +435,13 @@ async function saveInfo(applicationId, kind, d, user, { markPlan = false } = {})
 }
 
 // The words for one message. `spec` = { kind, mode, language, sendAt, eventAt, stepKey }; `info` = the saved venue / contact details (or the booking window's draft).
+// WHY REMINDERS FAILED WITH 131049 (founder 2026-12-02: "why they were failing? rectify this"): outside the 24-hour window a reminder went on the
+// company's general template, which Meta files as MARKETING - and Meta stops marketing messages to a person who already had several
+// ("not delivered to maintain healthy ecosystem engagement", 131049). Interview and joining reminders now go on these approved UTILITY
+// templates instead (Meta's limit is for marketing only):
+//   tl_interview_fixed  "Hi {{1}}, your next interview for the {{2}} role is fixed. Date and time: {{3}} ..."
+//   tl_joining_reminder "Hi {{1}}, this is a reminder about your joining for the {{2}} role. Joining date: {{3}} ..."
+const UTILITY_TPL = { interview: 'tl_interview_fixed', joining: 'tl_joining_reminder' };
 async function buildMessage(app, spec, info, settings, templates) {
   const cand = app.candidate || {};
   const r = app.requirement || {};
@@ -470,7 +477,10 @@ async function buildMessage(app, spec, info, settings, templates) {
   if (kind === 'interview' && mode === 'offline') { if (!tokens.venue) missing.push('venue name'); if (!tokens.address) missing.push('address'); if (!tokens.contact) missing.push('contact person'); }
   if (kind === 'interview' && mode === 'online' && !tokens.link) missing.push('meeting link');
   if (kind === 'joining') { if (!tokens.address && !tokens.venue) missing.push('reporting place'); if (!tokens.contact) missing.push('contact person'); }
-  return { text, subject, missing, templateKey: templateKeyOf(kind, mode), language };
+  // the same reminder as Meta's UTILITY template (approved at Meta, fixed words + blanks): used when the 24-hour chat window is shut
+  const ut = UTILITY_TPL[kind];
+  const utility = ut ? { name: ut, vars: [tokens.first_name, tokens.role || 'new', kind === 'joining' ? tokens.date : `${tokens.date}, ${tokens.time}`] } : null;
+  return { text, subject, missing, templateKey: templateKeyOf(kind, mode), language, utility };
 }
 
 // ------------------------------------------------------------------ the candidate: language and channels
@@ -1085,7 +1095,7 @@ async function saveDetails(user, applicationId, kind, details) {
 
 // ------------------------------------------------------------------ sending
 function creditActor(row) { return row.createdById || null; }
-async function whatsappSend(row, to, text, purpose = 'Interview and joining reminder') {
+async function whatsappSend(row, to, text, purpose = 'Interview and joining reminder', utility = null) {
   const core = require('./messagingCore'); // eslint-disable-line global-require
   const delivery = require('./messageDelivery'); // eslint-disable-line global-require
   const m = core.normalizeMobile(to);
@@ -1094,7 +1104,8 @@ async function whatsappSend(row, to, text, purpose = 'Interview and joining remi
   // THE CRM's RULE: plain words only inside the 24-hour window, else the company's general template with the message as its blank
   const WN = require('./waNumbers'); // eslint-disable-line global-require
   const open = await WN.windowOpenSystem(m.e164).catch(() => false);
-  if (!open) {
+  const useUtility = !open && utility && utility.name;
+  if (!open && !useUtility) {
     const wa = require('./whatsappCloud'); // eslint-disable-line global-require
     const cfg = await wa.whatsappConfig().catch(() => null);
     if (cfg && cfg.configured !== false && !wa.simulated(cfg) && !(cfg.templates && cfg.templates.bulk)) {
@@ -1102,8 +1113,8 @@ async function whatsappSend(row, to, text, purpose = 'Interview and joining remi
     }
   }
   return require('./messaging').send('WhatsApp', { // eslint-disable-line global-require
-    to: m.e164, text, kind: open ? 'session' : 'bulk', ...(open ? {} : { vars: [text] }), automatic: true, actorUserId: creditActor(row) || undefined,
-    meta: { audience: 'candidates', personId: row.candidateId, senderUserId: creditActor(row) || undefined, purpose, template: row.templateKey, module: 'ATS', ...(row.idemKey ? { idempotencyKey: row.idemKey } : {}) },
+    to: m.e164, text, kind: open ? 'session' : 'bulk', ...(open ? {} : useUtility ? { vars: utility.vars, template: { name: utility.name, language: 'en' } } : { vars: [text] }), automatic: true, actorUserId: creditActor(row) || undefined,
+    meta: { audience: 'candidates', personId: row.candidateId, senderUserId: creditActor(row) || undefined, purpose, template: useUtility ? utility.name : row.templateKey, module: 'ATS', ...(row.idemKey ? { idempotencyKey: row.idemKey } : {}) },
   });
 }
 async function deliver(row, app, settings, tpls) {
@@ -1112,7 +1123,7 @@ async function deliver(row, app, settings, tpls) {
   const m = await buildMessage(app, { kind: row.kind, mode: modeOf(app), language: row.language, sendAt: row.sendAt, eventAt: row.eventAt, stepKey: row.stepKey }, info, settings, tpls);
   const messaging = require('./messaging'); // eslint-disable-line global-require
   let res;
-  if (row.channel === 'WhatsApp') res = await whatsappSend(row, cand.phone, m.text);
+  if (row.channel === 'WhatsApp') res = await whatsappSend(row, cand.phone, m.text, undefined, m.utility);
   else if (row.channel === 'SMS') {
     const proven = await smsProven();
     if (!proven.ok) res = { ok: false, notConfigured: true, error: proven.why };
@@ -1420,6 +1431,35 @@ async function sendTest(user, { kind = 'interview', mode = 'offline', channel = 
 
 // ------------------------------------------------------------------ delivery ticks (utils/messageDelivery.js)
 const RANK = { Sent: 1, Delivered: 2, Read: 3 };
+// META REFUSED THE WHATSAPP (131049, its marketing limit for this person): the same words go by EMAIL at once, so the candidate still gets
+// them (founder 2026-12-02). Only when the candidate has an email, Email reminders are not switched off, and the row still has its text.
+const META_LIMIT = /131049|healthy ecosystem/i;
+async function emailInstead(r, error) {
+  try {
+    if (r.channel !== 'WhatsApp' || !META_LIMIT.test(String(error || '')) || !String(r.message || '').trim()) return null;
+    const settings = await loadSettings();
+    if (settings.channels && settings.channels.Email === false) return null;
+    const cand = await prisma.candidate.findUnique({ where: { id: String(r.candidateId) }, select: { id: true, name: true, email: true, doNotContact: true, consentStatus: true } });
+    const core = require('./messagingCore'); // eslint-disable-line global-require
+    if (!cand || cand.doNotContact || cand.consentStatus === 'WITHDRAWN' || !core.validEmail(String(cand.email || '').trim())) return null;
+    if (await require('./messageDelivery').optedOut('Email', String(cand.email).trim()).catch(() => false)) return null; // eslint-disable-line global-require
+    const subject = r.kind === 'joining' ? 'Your joining - reminder from TeamLink Consultants' : r.kind === 'interview' ? 'Your interview - reminder from TeamLink Consultants' : 'Message from TeamLink Consultants';
+    const res = await require('./messaging').send('Email', { // eslint-disable-line global-require
+      to: String(cand.email).trim(), subject, text: r.message, fromName: 'TeamLink', actorUserId: r.createdById || undefined,
+      meta: { audience: 'candidates', personId: r.candidateId, senderUserId: r.createdById || undefined, purpose: r.kind === 'custom' ? 'Scheduled message' : 'Interview and joining reminder', template: `${r.templateKey || r.kind} (email - WhatsApp refused by Meta)`, module: 'ATS' },
+    });
+    if (!res || !res.ok) return { ok: false, why: WHY(res) };
+    await prisma.candidateMessage.create({
+      data: {
+        candidateId: r.candidateId, applicationId: r.applicationId || null, channel: 'Email', template: r.kind === 'custom' ? 'SCHEDULED_MESSAGE' : `REMINDER_${String(r.kind).toUpperCase()}`,
+        templateLabel: 'Sent by email: WhatsApp refused by Meta', trigger: 'Scheduled reminder', recipient: cand.email, subject, body: r.message,
+        status: 'SENT', statusDetail: 'Accepted by the mail server', providerRef: res.providerRef || null, sentAt: new Date(), attempts: 1,
+        senderUserId: r.createdById || null, senderName: r.createdBy || 'TeamLink',
+      },
+    }).catch(() => {});
+    return { ok: true, providerRef: res.providerRef || null };
+  } catch (e) { return { ok: false, why: `Internal error: ${e.message}` }; }
+}
 async function applyDeliveryStatus(providerRef, status, error, at) {
   try {
     await ensure();
@@ -1430,8 +1470,20 @@ async function applyDeliveryStatus(providerRef, status, error, at) {
     let n = 0;
     for (const r of rows) {
       if (word !== 'Failed' && (RANK[r.deliveryStatus] || 0) >= RANK[word]) continue; // eslint-disable-line no-continue
+      // eslint-disable-next-line no-await-in-loop
+      const mail = word === 'Failed' ? await emailInstead(r, error) : null;
+      if (mail && mail.ok) {
+        const why = `WhatsApp refused by Meta (${txt(error, 120) || '131049'}) - the same message went by email instead`;
+        // eslint-disable-next-line no-await-in-loop
+        await x('UPDATE "ScheduledReminder" SET "channel" = \'Email\', "status" = \'sent\', "deliveryStatus" = \'Sent\', "providerRef" = ?, "reason" = ?, "updatedAt" = ?, "history" = ? WHERE "id" = ?',
+          mail.providerRef, why, nowIso(), addHistory(r, 'System', `WhatsApp not delivered (Meta ${stamp(at || new Date())}); sent by email instead`), r.id);
+        // eslint-disable-next-line no-await-in-loop
+        if (r.scheduleId) await require('./messageSchedules').refresh(r.scheduleId).catch(() => {}); // eslint-disable-line global-require
+        n += 1;
+        continue; // eslint-disable-line no-continue
+      }
       const st = word === 'Failed' ? 'failed' : (word === 'Sent' ? r.status : 'delivered');
-      const reason = word === 'Failed' ? `Not delivered: ${txt(error, 250) || 'the provider reported it as not delivered'}` : r.reason;
+      const reason = word === 'Failed' ? `Not delivered: ${txt(error, 250) || 'the provider reported it as not delivered'}${mail && mail.why ? ` (email instead also failed: ${mail.why})` : ''}` : r.reason;
       // DELIVERED only from the provider's own report (this callback), never from the API accepting it: the time is kept on the row
       const deliveredAt = ['Delivered', 'Read'].includes(word) && !r.deliveredAt ? new Date(at || Date.now()).toISOString() : (r.deliveredAt || null);
       // eslint-disable-next-line no-await-in-loop
@@ -1597,6 +1649,7 @@ module.exports = {
   sync, panel, listForCandidate, suggest, previewOne, patchRow, addRow, cancelAll, saveDetails, sendNow, sendTest, run, digestBells, applyDeliveryStatus, upcoming, forInterview,
   coversInterview, startSweep, autoSyncMiddleware, summaryOf, rowsOf, infoOf, saveInfo, ensure, accessOf, cleanInfo, stepKeyOf, istDay,
   // for utils/scheduledMessages.js (the person's own scheduled messages share this table and this worker)
+  emailInstead,
   internals: {
     q, x, nowIso, newId, istMinutes, istDay, atIst, addHistory, stamp, bell, whatsappSend, smsProven, setStatus, isAdminLogin, bdeSide, isTestPerson, sandboxOn, txt,
     MAX_TRIES, BACKOFF_MIN, STALE_MS, MIN, HOUR, DAY, WHY, labelFor, timeWords, dateWords,
