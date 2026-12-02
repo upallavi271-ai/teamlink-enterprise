@@ -17,6 +17,17 @@ const C = require('./core');
 const M = require('./metrics');
 
 const STAGE_TEXT = (x) => (x.pipe && x.pipe.label) || x.a.stage;
+// THE TEAM (founder 2026-12-02: "mfg team recruiter wise november joinings" found nothing - the MFG team fills Non IT Medical jobs): the ATS
+// department of the person's team lead, not of the job. Read before each run, kept 10 minutes.
+let TEAM_DEPT = { at: 0, map: new Map() };
+async function loadTeamDept() {
+  if (Date.now() - TEAM_DEPT.at < 10 * 60000) return;
+  const prisma = require('../../db'); // eslint-disable-line global-require
+  const rows = await prisma.user.findMany({ where: { atsDepartment: { not: null } }, select: { id: true, atsDepartment: true } }).catch(() => []);
+  TEAM_DEPT = { at: Date.now(), map: new Map(rows.map((u) => [u.id, u.atsDepartment])) };
+}
+const teamOf = (x) => (x.tl && x.tl.userId && TEAM_DEPT.map.get(x.tl.userId)) || '—';
+const TEAM_FIELD = { label: 'Team (team lead\'s department)', type: 'text', get: teamOf };
 const month = (d) => (d ? String(d).slice(0, 7) : null);
 const ENTITIES = {
   applications: {
@@ -30,6 +41,7 @@ const ENTITIES = {
       source: { label: 'Source', type: 'text', get: (x) => x.source || '—' },
       recruiter: { label: 'Recruiter', type: 'text', get: (x) => (x.recruiter && x.recruiter.label) || '—' },
       tl: { label: 'Team lead', type: 'text', get: (x) => (x.tl && x.tl.label) || '—' },
+      team: TEAM_FIELD,
       bde: { label: 'Client manager (BDE)', type: 'text', get: (x) => (x.bde && x.bde.label) || '—' },
       addedOn: { label: 'Added on', type: 'date', get: (x) => C.istDay(x.a.createdAt) },
       addedMonth: { label: 'Month added', type: 'month', get: (x) => month(C.istDay(x.a.createdAt)) },
@@ -88,6 +100,7 @@ const ENTITIES = {
       department: { label: 'Department', type: 'text', get: (x) => x.req.department || '—' },
       recruiter: { label: 'Recruiter', type: 'text', get: (x) => (x.recruiter && x.recruiter.label) || '—' },
       tl: { label: 'Team lead', type: 'text', get: (x) => (x.tl && x.tl.label) || '—' },
+      team: TEAM_FIELD,
       bde: { label: 'Client manager (BDE)', type: 'text', get: (x) => (x.bde && x.bde.label) || '—' },
       source: { label: 'Source', type: 'text', get: (x) => x.source || '—' },
       joinedOn: { label: 'Joined on', type: 'date', get: (x) => C.joinDayOf(x) },
@@ -107,6 +120,7 @@ const ENTITIES = {
       department: { label: 'Department', type: 'text', get: (x) => x.req.department || '—' },
       recruiter: { label: 'Recruiter', type: 'text', get: (x) => (x.recruiter && x.recruiter.label) || '—' },
       tl: { label: 'Team lead', type: 'text', get: (x) => (x.tl && x.tl.label) || '—' },
+      team: TEAM_FIELD,
       status: { label: 'Interview status', type: 'text', get: (x) => x.a.interviewStatus || '—' },
       result: { label: 'Result', type: 'text', get: (x) => x.a.interviewResult || '—' },
       mode: { label: 'Mode', type: 'text', get: (x) => x.a.interviewMode || '—' },
@@ -259,6 +273,7 @@ const matchOne = (v, f) => {
 // Run a CLEAN spec over this login's scoped rows.
 async function run(user, spec) {
   const E = ENTITIES[spec.entity];
+  await loadTeamDept();
   const ctx = await C.ctxFor(user, {});
   const prepared = E.prep ? await E.prep(ctx) : {};
   let rows = E.load ? await E.load(user, ctx, prepared) : E.rows(ctx);
@@ -455,7 +470,10 @@ function parseQuestion(q, forceEntity = null) {
   if (entity === 'applications' && /\b(active|live|in) pipeline\b|\bactive (candidates|profiles)\b/.test(t)) filters.push({ field: 'active', op: 'is', value: 'Yes' });
   // the department named in the question
   const D = deptOf(q);
-  if (D && E.fields.department && !(by && by[1] === 'department')) filters.push({ field: 'department', op: 'is', value: D });
+  const teamWord = D && E.fields.team && /\b(mfg|manufacturing|medical|med|education|edu|non[- ]?it(\s+medical)?|it)\s+teams?\b/.test(t);
+  // the Non IT Medical jobs are the MFG team's desk: "non it team" = the Manufacturing team
+  if (D && teamWord) filters.push({ field: 'team', op: 'is', value: D === 'Non IT Medical' ? 'Manufacturing' : D });
+  else if (D && E.fields.department && !(by && by[1] === 'department')) filters.push({ field: 'department', op: 'is', value: D });
   let measure = { op: 'count' };
   if (entity === 'joinings' && /(average|avg|usual|mean).*(days|time)|time to (fill|hire)/.test(t)) measure = { op: 'avg', field: /hire/.test(t) ? 'daysToHire' : 'daysToFill' };
   if (entity === 'requirements' && /openings/.test(t) && /(total|sum|how many)/.test(t)) measure = { op: 'sum', field: 'openings' };
@@ -525,6 +543,10 @@ async function enforce(raw, question) {
     if (ty === 'month') return vals.every((v) => /^\d{4}-\d{2}$/.test(v));
     if (ty === 'num' || ty === 'date') return true;
     if (dep && f.field !== 'department' && vals.some((v) => v === dep.toLowerCase())) return false;
+    // department words are never a client / person ("non it" as a client name), and a team is only ever a department
+    const DEPT_WORDS = /^(non[- ]?it( medical)?|medical|med|education|edu|manufacturing|mfg|it|hospitals?|colleges?|healthcare)$/;
+    if (['client', 'recruiter', 'tl', 'bde', 'source', 'location'].includes(f.field) && vals.some((v) => DEPT_WORDS.test(v))) return false;
+    if (f.field === 'team' && !vals.every((v) => ['medical', 'education', 'manufacturing', 'it', 'non it medical', 'r&d', 'bde', 'hr'].includes(v))) return false;
     return vals.every((v) => q0.includes(v));
   });
   if (spec.groupBy && ((spec.entity === 'clients' && spec.groupBy === 'client') || !E.fields[spec.groupBy])) spec.groupBy = null;
@@ -536,6 +558,8 @@ async function enforce(raw, question) {
   if (spec.entity === 'requirements' && local.flow) { spec.flow = true; for (let i = filters.length - 1; i >= 0; i -= 1) if (filters[i].field === 'status') filters.splice(i, 1); }
   const put =(f) => { const i = filters.findIndex((x) => x.field === f.field); if (i >= 0) filters[i] = f; else filters.push(f); };
   local.filters.forEach(put);
+  const teamF = local.filters.find((f) => f.field === 'team');
+  if (teamF) for (let i = filters.length - 1; i >= 0; i -= 1) if (filters[i].field === 'department' && String(filters[i].value).toLowerCase() === String(teamF.value).toLowerCase()) filters.splice(i, 1);
   if (local.range !== 'all') { spec.range = local.range; delete spec.from; delete spec.to; if (local.range === 'custom') { spec.from = local.from; spec.to = local.to; } }
   if (local.dateBy) spec.dateBy = local.dateBy;
   if (local.groupBy && E.fields[local.groupBy]) spec.groupBy = local.groupBy;
