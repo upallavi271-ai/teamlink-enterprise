@@ -68,6 +68,33 @@ const named = (v) => (v && v !== 'NONE' ? v : null);
 // the Medical (MED) desk never sees those, and the Manufacturing desk no longer sees MED's.
 const DEPT_FAMILY = { manufacturing: ['Non IT Medical'] };
 const withFamily = (list) => [...new Set(list.flatMap((d) => [d, ...(DEPT_FAMILY[String(d).toLowerCase()] || [])]))];
+// WHO IS IN WHICH DEPARTMENT, for "a profile held by another department's team" (founder 2026-12-02: "ee profile bhavana dhi, kaani
+// keerthana login lo endhuku kanipisthundhi? ilaantivi em ayina vuntey check chesi modify cheyyu"): userId -> their ATS department.
+// Read in the background and kept a few minutes (the scope functions are synchronous); empty until the first read, which then simply
+// leaves nothing out.
+let DEPT_PEOPLE = { at: 0, map: new Map(), loading: false };
+function deptPeople() {
+  if (!DEPT_PEOPLE.loading && Date.now() - DEPT_PEOPLE.at > 5 * 60000) {
+    DEPT_PEOPLE.loading = true;
+    require('../db').user.findMany({ where: { atsDepartment: { not: null } }, select: { id: true, atsDepartment: true } }) // eslint-disable-line global-require
+      .then((rows) => { DEPT_PEOPLE = { at: Date.now(), map: new Map(rows.filter((r) => String(r.atsDepartment || '').trim()).map((r) => [r.id, r.atsDepartment])), loading: false }; })
+      .catch(() => { DEPT_PEOPLE.loading = false; });
+  }
+  return DEPT_PEOPLE.map;
+}
+// The people of OTHER departments than this TL's (department families together: Manufacturing + Non IT Medical are one desk; the BDE
+// desk is not a recruiting team): their profiles stay with their own TL even on a job of this TL's department.
+function otherDeptHolders(tlDepts) {
+  const mine = new Set(withFamily(tlDepts || []).map((d) => String(d).toLowerCase()));
+  if (!mine.size) return [];
+  const out = [];
+  deptPeople().forEach((dept, id) => {
+    const fam = withFamily([dept]).map((d) => String(d).toLowerCase());
+    if (/^bde$/i.test(dept)) return;
+    if (!fam.some((d) => mine.has(d))) out.push(id);
+  });
+  return out;
+}
 
 function scopeOf(user) {
   const u = user || {};
@@ -642,7 +669,10 @@ function applicationWhere(user, opts = {}) {
     // avvali ... TL ki andhari profiles display avvali"): every application on a job of their department - Medical and Non IT
     // still apart (deptTlLimit) - whichever seat or recruiter it is with, old or new. In Education both TLs see both teams.
     const dept = s.atsRole === 'TL' ? deptTlLimit(user) : null;
-    return { OR: [{ ownerRecruiterId: s.userId }, ...(dept ? [{ requirement: dept }] : []), ...(old ? [old] : []), where] };
+    // ...except a profile HELD BY ANOTHER DEPARTMENT'S TEAM (founder 2026-12-02): it stays with that team's TL, even on this TL's job
+    const others = otherDeptHolders(depts);
+    const seen = { OR: [...(dept ? [{ requirement: dept }] : []), ...(old ? [old] : []), where] };
+    return { OR: [{ ownerRecruiterId: s.userId }, others.length ? { AND: [seen, { OR: [{ ownerRecruiterId: null }, { ownerRecruiterId: { notIn: others } }] }] } : seen] };
   }
   return where;
 }
@@ -804,6 +834,8 @@ function applicationInScope(user, application) {
   // a department TL: every profile of their department, and the ones they own (founder 2026-11-28, see applicationWhere)
   if (s.atsRole === 'TL' && !ctx.bdeTl) {
     if (s.userId && application.ownerRecruiterId === s.userId) return true;
+    // held by another department's team: that team's TL's, not this one's (founder 2026-12-02)
+    if (application.ownerRecruiterId && otherDeptHolders((s.departments || []).filter((d) => d && !/^bde$/i.test(d))).includes(application.ownerRecruiterId)) return false;
     const dept = deptTlLimit(user);
     if (dept && application.requirement && matches(application.requirement, dept)) return true;
   }
