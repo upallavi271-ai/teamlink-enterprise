@@ -782,6 +782,76 @@ router.post('/interviews/:id/no-show', async (req, res) => {
   await respondWith(res, app.id);
 });
 
+// EDIT AN INTERVIEW (founder 2026-12-02: "if i need to edit the timings how can i do?" - "not only timings, how anything i want to
+// edit"): one window changes the day and time, type, mode, interviewer, round, place and meeting link. A new day / time is a reschedule
+// (history kept, count + 1, everyone told, invite re-sent); a time between 9 PM and 7 AM asks once more (2:45 AM was saved for a
+// 2:45 PM interview); saving the same thing twice changes nothing.
+router.put('/interviews/:id/details', async (req, res) => {
+  const app = await loadInterview(req, res);
+  if (!app) return;
+  const b = req.body || {};
+  const data = {};
+  const changes = [];
+  const str = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
+  if (b.interviewType !== undefined) {
+    const t = str(b.interviewType, 60);
+    if (t && !INTERVIEW_SLOT_TYPES.includes(t)) return res.status(400).json({ error: `Interview type must be one of: ${INTERVIEW_SLOT_TYPES.join(', ')}` });
+    if (t && t !== (app.interviewType || '')) { data.interviewType = t; changes.push(['Interview type', app.interviewType || '—', t]); }
+  }
+  if (b.interviewMode !== undefined) {
+    const m = INTERVIEW_MODES.find((x) => x.toLowerCase() === str(b.interviewMode, 30).toLowerCase());
+    if (b.interviewMode && !m) return res.status(400).json({ error: `Mode must be one of: ${INTERVIEW_MODES.join(', ')}` });
+    if (m && m !== (app.interviewMode || '')) { data.interviewMode = m; changes.push(['Mode', app.interviewMode || '—', m]); }
+  }
+  [['interviewer', 'Interviewer', 160], ['interviewLocation', 'Location', 300], ['interviewMeetingLink', 'Meeting link', 500]].forEach(([k, label, max]) => {
+    if (b[k] === undefined) return;
+    const v = str(b[k], max) || null;
+    if ((v || '') !== (app[k] || '')) { data[k] = v; changes.push([label, app[k] || '—', v || '—']); }
+  });
+  if (data.interviewMeetingLink && !/^https?:\/\//i.test(data.interviewMeetingLink)) return res.status(400).json({ error: 'The meeting link must start with http:// or https://' });
+  if (b.interviewRound !== undefined && b.interviewRound !== '') {
+    const r = Math.round(Number(b.interviewRound));
+    if (!(r >= 1 && r <= 10)) return res.status(400).json({ error: 'The round is a number from 1 to 10.' });
+    if (r !== (app.interviewRound || 1)) { data.interviewRound = r; changes.push(['Round', String(app.interviewRound || 1), String(r)]); }
+  }
+  let when = null;
+  if (b.date || b.time) {
+    const date = str(b.date, 10); const time = str(b.time, 5);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return res.status(400).json({ error: 'Pick the date and the time.' });
+    when = new Date(`${date}T${time}:00+05:30`); // India time, written out
+    if (Number.isNaN(when.getTime())) return res.status(400).json({ error: 'That date or time is not valid.' });
+    if (app.interviewAt && Math.abs(new Date(app.interviewAt).getTime() - when.getTime()) < 60000) when = null; // the same time: not a move
+    else {
+      if (when.getTime() < Date.now() - 5 * 60000) return res.status(400).json({ error: 'That time has already passed - pick a later time.' });
+      const hh = Number(time.slice(0, 2));
+      if ((hh >= 21 || hh < 7) && !b.nightOk) {
+        const h12 = `${((hh + 11) % 12) + 1}:${time.slice(3)} ${hh < 12 ? 'AM' : 'PM'}`;
+        return res.status(409).json({ error: `${h12} is at night. If you meant the daytime, change AM / PM; if the night time is right, tick "Yes, this time is right".`, code: 'NIGHT_TIME' });
+      }
+    }
+  }
+  if (!when && !changes.length) return res.status(200).json({ ok: true, unchanged: true, message: 'Nothing changed.' });
+  const reason = str(b.reason, 300) || 'Interview details edited';
+  if (when) {
+    data.interviewAt = when; data.interviewStatus = 'RESCHEDULED'; data.interviewRescheduleCount = (app.interviewRescheduleCount || 0) + 1; data.interviewCancelReason = null;
+  }
+  await prisma.application.update({ where: { id: app.id }, data });
+  if (when) {
+    const fromSlot = app.interviewAt ? app.interviewAt.toISOString() : '—';
+    await recordEvent(app.id, 'RESCHEDULED', { reason, by: req.user.name, fromSlot, toSlot: when.toISOString() });
+    await logAudit({ userId: req.user.id, action: `Interview rescheduled — ${reason}`, entity: 'Application', entityId: app.id, fromValue: fromSlot, toValue: when.toISOString() });
+  }
+  for (const [label, from, to] of changes) { // eslint-disable-line no-restricted-syntax
+    await logAudit({ userId: req.user.id, action: `Interview ${label.toLowerCase()} changed`, entity: 'Application', entityId: app.id, fromValue: String(from), toValue: String(to), reason }); // eslint-disable-line no-await-in-loop
+  }
+  // the new time / place reaches everyone, and the calendar invite is sent again (never blocks the save)
+  if (when || changes.some(([l]) => ['Mode', 'Location', 'Meeting link'].includes(l))) {
+    await require('../utils/interviewNotices').announceInterview(app.id, 'rescheduled', { actor: req.user, fromSlot: app.interviewAt, reason, candidateEmail: false }).catch(() => {}); // eslint-disable-line global-require
+    await require('../utils/interviewMeet').sendInvites(app.id, 'rescheduled', { actor: req.user, fromSlot: app.interviewAt, reason }).catch(() => {}); // eslint-disable-line global-require
+  }
+  await respondWith(res, app.id);
+});
+
 // Every reschedule is appended to the history — the old slot is never lost.
 router.post('/interviews/:id/reschedule', async (req, res) => {
   const app = await loadInterview(req, res);
@@ -792,6 +862,8 @@ router.post('/interviews/:id/reschedule', async (req, res) => {
   if (!reason) return res.status(400).json({ error: 'A reason is required' });
   const when = new Date(interviewAt);
   if (Number.isNaN(when.getTime())) return res.status(400).json({ error: 'That date is not valid' });
+  // THE SAME MOVE TWICE IS NOT A NEW RESCHEDULE (2026-12-02: one Reschedule was saved 6 times in 4 seconds - "moved 6x")
+  if (app.interviewAt && Math.abs(new Date(app.interviewAt).getTime() - when.getTime()) < 60000) return res.status(409).json({ error: 'The interview is already at that time.', code: 'SAME_TIME' });
 
   const fromSlot = app.interviewAt ? app.interviewAt.toISOString() : '—';
   await prisma.application.update({

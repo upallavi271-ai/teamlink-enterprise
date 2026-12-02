@@ -1405,6 +1405,7 @@ export default function InterviewCalendar() {
       </section>
 
       {dialog?.kind === 'reschedule' && <RescheduleForm dialog={dialog} setDialog={setDialog} act={act} error={error} />}
+      {dialog?.kind === 'edit' && <EditInterviewForm dialog={dialog} setDialog={setDialog} act={act} error={error} />}
       {dialog?.kind === 'cancel' && <CancelForm dialog={dialog} setDialog={setDialog} act={act} error={error} />}
       {dialog?.kind === 'feedback' && (
         <ShortFeedbackForm
@@ -1587,6 +1588,7 @@ function Actions({
         {/* the slot has passed: mark it done in one click (2026-12-01), the feedback can follow */}
         {doneNow && (canBook || canFeedback) && <><button type="button" className="btn btn-sm" onClick={() => advance(row, 'COMPLETED')}>Interview done</button>{' '}</>}
         {canBook && <button className={'btn btn-sm' + (canFeedback ? '' : ' btn-primary')} onClick={() => setDialog({ kind: 'reschedule', row })}>Reschedule</button>}
+        {canBook && <button className="btn btn-sm" onClick={() => setDialog({ kind: 'edit', row })}>Edit</button>}
         {!canBook && <button className="btn btn-sm btn-ghost" onClick={() => setDialog({ kind: 'history', row })}>History</button>}
       </>
     );
@@ -1595,7 +1597,7 @@ function Actions({
   if (['CANCELLED', 'NO_SHOW', 'RESCHEDULED'].includes(st)) {
     return (
       <>
-        {canBook && <><button className="btn btn-sm btn-primary" onClick={() => setDialog({ kind: 'reschedule', row })}>Reschedule</button>{' '}</>}
+        {canBook && <><button className="btn btn-sm btn-primary" onClick={() => setDialog({ kind: 'reschedule', row })}>Reschedule</button>{' '}<button className="btn btn-sm" onClick={() => setDialog({ kind: 'edit', row })}>Edit</button>{' '}</>}
         {st === 'RESCHEDULED' && <><button className={'btn btn-sm' + (canBook ? '' : ' btn-primary')} onClick={() => advance(row, 'CONFIRMED')}>Confirm</button>{' '}</>}
         <button className="btn btn-sm btn-ghost" onClick={() => setDialog({ kind: 'tell', row })}>Tell them</button>{' '}
         <button className="btn btn-sm btn-ghost" onClick={() => setDialog({ kind: 'history', row })}>History</button>
@@ -1629,7 +1631,7 @@ function Actions({
       <StartInterviewButton row={row} onChanged={onStarted} />{' '}
       {doneNow && <><button className="btn btn-sm btn-primary" onClick={() => advance(row, 'COMPLETED')}>Interview done</button>{' '}</>}
       {next && next !== 'STARTED' && <><button className={'btn btn-sm' + (doneNow ? '' : ' btn-primary')} onClick={() => advance(row, next)}>{nextLabel}</button>{' '}</>}
-      {canBook && <><button className="btn btn-sm" onClick={() => setDialog({ kind: 'reschedule', row })}>Reschedule</button>{' '}</>}
+      {canBook && <><button className="btn btn-sm" onClick={() => setDialog({ kind: 'reschedule', row })}>Reschedule</button>{' '}<button className="btn btn-sm" onClick={() => setDialog({ kind: 'edit', row })}>Edit</button>{' '}</>}
       <button className="btn btn-sm btn-ghost" onClick={() => setDialog({ kind: 'tell', row })}>Tell them</button>{' '}
       {canBook && <button className="btn btn-sm btn-ghost" onClick={() => setDialog({ kind: 'cancel', row })}>Cancel interview</button>}
       {!canBook && <button className="btn btn-sm btn-ghost" onClick={() => setDialog({ kind: 'history', row })}>History</button>}
@@ -1664,10 +1666,65 @@ function Panel({ title, subtitle, children, onClose, error = '' }) {
   );
 }
 
+// EDIT AN INTERVIEW (founder 2026-12-02: "not only timings, how anything i want to edit"): day and time, type, mode, interviewer,
+// round, place and meeting link in one window (PUT /ats/interviews/:id/details). A new day / time counts as a reschedule; a night time
+// (9 PM - 7 AM) is confirmed first; the button saves once.
+const pad2 = (n) => String(n).padStart(2, '0');
+const ymdOf = (iso) => { if (!iso) return ''; const d = new Date(iso); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+const hmOf = (iso) => { if (!iso) return ''; const d = new Date(iso); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+const h12Of = (hm) => { if (!/^\d{2}:\d{2}$/.test(hm || '')) return ''; const h = Number(hm.slice(0, 2)); return `${((h + 11) % 12) + 1}:${hm.slice(3)} ${h < 12 ? 'AM' : 'PM'}`; };
+function EditInterviewForm({ dialog, setDialog, act, error }) {
+  const { row } = dialog;
+  const [v, setV] = useState({
+    date: ymdOf(row.interviewAt), time: hmOf(row.interviewAt), interviewType: row.type || 'Client Interview', interviewMode: row.mode || 'Online',
+    interviewer: row.interviewer || '', interviewRound: row.round || 1, interviewLocation: row.location || '', interviewMeetingLink: row.meetingLink || '', reason: '',
+  });
+  const [busy, setBusy] = useState(false);
+  const [nightOk, setNightOk] = useState(false);
+  const set = (k) => (e) => setV((x) => ({ ...x, [k]: e.target.value }));
+  const moved = v.date !== ymdOf(row.interviewAt) || v.time !== hmOf(row.interviewAt);
+  const hh = /^\d{2}:/.test(v.time) ? Number(v.time.slice(0, 2)) : null;
+  const night = moved && hh !== null && (hh >= 21 || hh < 7);
+  const submit = async (e) => {
+    e.preventDefault();
+    if (busy || (night && !nightOk)) return;
+    setBusy(true);
+    const body = { ...v, nightOk };
+    if (!moved) { delete body.date; delete body.time; }
+    await act(() => api.put(`/ats/interviews/${row.id}/details`, body), moved ? `Saved. Moved to ${fmtDate(`${v.date}T${v.time}`)} ${h12Of(v.time)}.` : 'Saved. Interview details changed.',
+      moved ? () => setDialog({ kind: 'tell', row, tellKind: 'rescheduled', saved: `Saved. ${row.candidate.name} · moved to ${fmtDate(`${v.date}T${v.time}`)} ${h12Of(v.time)}` }) : null);
+    setBusy(false);
+  };
+  return (
+    <Panel title={`Edit interview — ${row.candidate.name}`} subtitle={`Now ${fmtDate(row.interviewAt)} ${fmtTime(row.interviewAt)} · ${row.statusLabel}`} onClose={() => setDialog(null)} error={error}>
+      <form onSubmit={submit}>
+        <div className="grid-2">
+          <label className="field"><span>Date</span><input id="ive-date" type="date" required value={v.date} onChange={set('date')} /></label>
+          <label className="field"><span>{`Time${v.time ? ` (${h12Of(v.time)})` : ''}`}</span><input id="ive-time" type="time" required value={v.time} onChange={set('time')} /></label>
+          <label className="field"><span>Interview type</span><select id="ive-type" value={v.interviewType} onChange={set('interviewType')}>{['Client Interview', 'Recruiter Interview', 'TL Interview'].map((t) => <option key={t}>{t}</option>)}</select></label>
+          <label className="field"><span>Mode</span><select id="ive-mode" value={v.interviewMode} onChange={set('interviewMode')}>{['Online', 'In Person', 'Telephonic'].map((t) => <option key={t}>{t}</option>)}</select></label>
+          <label className="field"><span>Interviewer</span><input id="ive-who" value={v.interviewer} onChange={set('interviewer')} placeholder="Who takes the interview" /></label>
+          <label className="field"><span>Round</span><input id="ive-round" type="number" min="1" max="10" value={v.interviewRound} onChange={set('interviewRound')} /></label>
+          <label className="field"><span>Location</span><input id="ive-loc" value={v.interviewLocation} onChange={set('interviewLocation')} placeholder="Address (in person)" /></label>
+          <label className="field"><span>Meeting link</span><input id="ive-link" value={v.interviewMeetingLink} onChange={set('interviewMeetingLink')} placeholder="https://… (online)" /></label>
+        </div>
+        <label className="field"><span>{moved ? 'Reason for the new time' : 'Note (optional)'}</span><input id="ive-reason" required={moved} value={v.reason} onChange={set('reason')} placeholder={moved ? 'Why is it moving?' : 'What changed and why'} /></label>
+        {night && <label className="ivx-hint" style={{ display: 'block', color: 'var(--danger, #b91c1c)' }}><input type="checkbox" checked={nightOk} onChange={(e) => setNightOk(e.target.checked)} /> {`${h12Of(v.time)} is at night - tick "Yes, this time is right", or change AM / PM`}</label>}
+        <div className="ivx-hint">A new date or time counts as a reschedule: everyone is told and the calendar invite is sent again.</div>
+        <button className="btn btn-primary btn-sm" type="submit" disabled={busy || (night && !nightOk)}>{busy ? 'Saving…' : 'Save changes'}</button>
+      </form>
+    </Panel>
+  );
+}
+
 function RescheduleForm({ dialog, setDialog, act, error }) {
   const { row } = dialog;
   const [when, setWhen] = useState('');
   const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [nightOk, setNightOk] = useState(false);
+  const hh = when ? Number(String(when).slice(11, 13)) : null;
+  const night = hh !== null && (hh >= 21 || hh < 7);
   return (
     <Panel
       title={`Reschedule — ${row.candidate.name}`}
@@ -1676,9 +1733,12 @@ function RescheduleForm({ dialog, setDialog, act, error }) {
       error={error}
     >
       <form
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          act(() => api.post(`/ats/interviews/${row.id}/reschedule`, { interviewAt: when, reason, viaPopup: true }), `Saved. Moved to ${fmtDate(when)} ${fmtTime(when)}.`, () => setDialog({ kind: 'tell', row, tellKind: 'rescheduled', saved: `Saved. ${row.candidate.name} · moved to ${fmtDate(when)} ${fmtTime(when)}` }));
+          if (busy || (night && !nightOk)) return; // one save per click; a night time is confirmed first (2026-12-02)
+          setBusy(true);
+          await act(() => api.post(`/ats/interviews/${row.id}/reschedule`, { interviewAt: `${when}:00+05:30`, reason, viaPopup: true }), `Saved. Moved to ${fmtDate(when)} ${fmtTime(when)}.`, () => setDialog({ kind: 'tell', row, tellKind: 'rescheduled', saved: `Saved. ${row.candidate.name} · moved to ${fmtDate(when)} ${fmtTime(when)}` }));
+          setBusy(false);
         }}
       >
         <div className="grid-2">
@@ -1687,7 +1747,8 @@ function RescheduleForm({ dialog, setDialog, act, error }) {
           <label className="field"><span>Reason</span>
             <input required value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why is it moving?" /></label>
         </div>
-        <button className="btn btn-primary btn-sm" type="submit">Reschedule</button>
+        {night && <label className="ivx-hint" style={{ display: 'block', color: 'var(--danger, #b91c1c)' }}><input type="checkbox" checked={nightOk} onChange={(e) => setNightOk(e.target.checked)} /> {`${fmtTime(when)} is at night - tick if that is right (else change AM / PM)`}</label>}
+        <button className="btn btn-primary btn-sm" type="submit" disabled={busy || (night && !nightOk)}>{busy ? 'Saving…' : 'Reschedule'}</button>
       </form>
     </Panel>
   );
