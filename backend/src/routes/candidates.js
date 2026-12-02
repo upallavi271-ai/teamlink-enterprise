@@ -956,6 +956,8 @@ const SPEC_SAME = [
   [/^(nursing|staff nurs(e|ing)|gnm|b\.?sc nursing)$/i, 'Nursing'],
   [/^(hr|human resources?|human resource management)$/i, 'HR'],
   [/^(maths|mathematics)$/i, 'Mathematics'],
+  [/^b\.? ?ed\.?$/i, 'B.Ed (Education)'], // "Bed" is the teaching degree (founder 2026-12-02: "bed enti?")
+  [/^m\.? ?ed\.?$/i, 'M.Ed (Education)'],
 ];
 function specText(s) {
   const t = String(s || '').replace(/\s+/g, ' ').trim();
