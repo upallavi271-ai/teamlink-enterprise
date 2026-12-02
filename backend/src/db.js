@@ -53,6 +53,13 @@ const prisma = new PrismaClient();
   await pragma('PRAGMA busy_timeout=5000', true);
 })();
 
+// specfmt_: a candidate's specialization is saved in one correct format whoever writes it - form, edit, sheet import, job portal (utils/specCanon.js,
+// founder 2026-12-02: "vallu yela enter chesina, correct format lo theeskuney laaga arrange cheyyu"). Never throws.
+prisma.$use(async (params, next) => {
+  if (params.model === 'Candidate') { try { require('./utils/specCanon').hookArgs(params); } catch { /* saved as written */ } } // eslint-disable-line global-require
+  return next(params);
+});
+
 // dup_: every way a candidate comes in or changes gets its duplicate check (utils/candidateDupHook.js).
 // Never throws; answers nothing when the duplicate tables are not there.
 prisma.$use(async (params, next) => {
