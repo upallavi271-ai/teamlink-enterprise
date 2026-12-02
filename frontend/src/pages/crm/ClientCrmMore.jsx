@@ -15,6 +15,7 @@ import StatusChip from '../../components/ui/StatusChip.jsx';
 import Modal from '../../components/Modal.jsx';
 import { HLink, useHistoryOpener } from '../../components/search/historyOpen.jsx';
 import { deptLabel } from '../../atsVocab';
+import { useClient360 } from './Client360.jsx'; // a prospect card opens the client's 360 profile
 
 const clientHx = (id) => `/clients/${id}?tab=history`;
 const inr = (n) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
@@ -346,6 +347,7 @@ function CsatModal({ r, onClose, onSaved }) {
 // ---- Prospects: the stage board ---------------------------------------------------------------------------------------------------
 const STAGE_TONE = { 'Not contacted': 'slate', Contacted: 'blue', Meeting: 'violet', 'Proposal sent': 'amber', Won: 'green', Lost: 'red' };
 export function ProspectBoard({ clients, lifeOf, q }) {
+  const open360 = useClient360();
   const { data, err, reload } = useGet('/crm/staffing/stages');
   const [lose, setLose] = useState(null);
   const [msg, setMsg] = useState(null);
@@ -373,7 +375,7 @@ export function ProspectBoard({ clients, lifeOf, q }) {
                 const s = data.rows[c.id];
                 return (
                   <div key={c.id} className="crm-client-card">
-                    <HLink to={clientHx(c.id)}><b>{c.name}</b></HLink>
+                    <button type="button" className="link-btn" style={{ textAlign: 'left' }} onClick={() => open360(c)}><b>{c.name}</b></button>
                     <span className="small-muted">{[deptLabel(c.ownerDepartment) || c.ownerDepartment, c.bdeLabel || c.bdeName].filter(Boolean).join(' · ')}</span>
                     {s && s.lostReason && st === 'Lost' ? <span className="small-muted">{`Lost: ${s.lostReason}`}</span> : null}
                     {s && s.at ? <span className="small-muted" style={{ fontSize: 11 }}>{`${s.byName || ''} · ${day(s.at)}`}</span> : <span className="small-muted" style={{ fontSize: 11 }}>{`Added ${day(c.createdAt)}`}</span>}
@@ -534,5 +536,39 @@ export function CsatDuePanel() {
       {!data && !err && <div className="small-muted" style={{ padding: 12 }}>Loading…</div>}
       {data && <CsatDueTable rows={data.due} canEdit={data.canEdit} onSaved={reload} />}
     </Panel>
+  );
+}
+
+// WRITE A FOLLOW-UP FROM THE ROW (the CRM research, 2026-12-02: "Complete / Reschedule" on Next steps due): what happened, and the day
+// to call back - the client's follow-up log gets the line and the reminder pops up on that day (utils/followUpReminders.js).
+export function WriteFollowUp({ c }) {
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState('');
+  const [remindOn, setRemindOn] = useState('');
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+  const save = () => {
+    setBusy(true);
+    api.post('/client-followlog', { clientId: c.id, note, remindOn: remindOn || undefined })
+      .then((r) => { setMsg({ text: (r.data && r.data.message) || 'Saved.' }); setNote(''); setRemindOn(''); })
+      .catch((e) => setMsg({ bad: true, text: errOf(e, 'It did not save.') }))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <>
+      <button type="button" className="btn btn-sm" onClick={() => { setOpen(true); setMsg(null); }}>Write follow-up</button>
+      {open && (
+        <Modal title={`Follow-up - ${c.name}`} onClose={() => setOpen(false)} footer={<><button type="button" className="btn" onClick={() => setOpen(false)}>Close</button><button type="button" className="btn btn-primary" disabled={busy || note.trim().length < 3} onClick={save}>{busy ? 'Saving…' : 'Save'}</button></>}>
+          <Flash msg={msg} />
+          {c.nextAction && <div className="small-muted" style={{ marginBottom: 8 }}>{`Next step: ${c.nextAction}`}</div>}
+          <textarea className="input" rows={4} placeholder="What happened - call, WhatsApp, meeting, email - and what is next" value={note} onChange={(e) => setNote(e.target.value)} aria-label="What happened" />
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
+            <label className="small-muted" htmlFor={`wf-${c.id}`}>Call back on (reschedule)</label>
+            <input id={`wf-${c.id}`} className="input" type="date" style={{ width: 'auto' }} min={today} value={remindOn} onChange={(e) => setRemindOn(e.target.value)} />
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }
