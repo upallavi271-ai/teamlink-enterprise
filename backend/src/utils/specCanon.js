@@ -53,13 +53,31 @@ function tidy(value) {
 }
 
 // db.js: put the saved form on any Candidate write that carries a specialization (create, update, upsert, createMany, updateMany)
+// A PLACE in one format (review 2026-12-02: "Hyderabad 186" and "hyderabad 27" listed apart): spaces tidied, and a place typed all in
+// small or all in capital letters gets capitals on each word ("hyderabad" / "HYDERABAD" -> "Hyderabad"). Mixed case is kept as typed.
+function placeTidy(v) {
+  if (typeof v !== 'string') return v;
+  const t = v.replace(/\s+/g, ' ').replace(/\s*,\s*/g, ', ').trim();
+  if (!/[a-z]/i.test(t)) return t;
+  if (/^hyd\.?$/i.test(t)) return 'Hyderabad';
+  if (t !== t.toLowerCase() && t !== t.toUpperCase()) return t;
+  // short codes keep their capitals (KPHB, WFH, AP, HSR); other words get a capital first letter
+  const CODES = new Set(['kphb', 'wfh', 'ap', 'up', 'mp', 'hp', 'hsr', 'ecil', 'lb', 'ts', 'tn', 'uk', 'usa', 'uae', 'ncr', 'ghmc', 'jntu', 'mg', 'btm', 'nri', 'ksa']);
+  const allCaps = t === t.toUpperCase();
+  return t.toLowerCase().replace(/[a-z][a-z.]*/g, (w) => (CODES.has(w.replace(/\./g, '')) || (allCaps && w.length <= 3 && t.length <= 4) ? w.toUpperCase() : w === 'hyd' ? 'Hyderabad' : w.charAt(0).toUpperCase() + w.slice(1)));
+}
 function hookArgs(params) {
   if (params.model !== 'Candidate') return;
-  const fix = (d) => { if (d && typeof d === 'object' && typeof d.specialization === 'string') d.specialization = canon(d.specialization); };
+  const fix = (d) => {
+    if (!d || typeof d !== 'object') return;
+    if (typeof d.specialization === 'string') d.specialization = canon(d.specialization);
+    if (typeof d.location === 'string') d.location = placeTidy(d.location);
+    if (typeof d.preferredLocation === 'string') d.preferredLocation = placeTidy(d.preferredLocation);
+  };
   const a = params.args || {};
   if (['create', 'update', 'updateMany'].includes(params.action)) { if (Array.isArray(a.data)) a.data.forEach(fix); else fix(a.data); }
   if (params.action === 'createMany') { if (Array.isArray(a.data)) a.data.forEach(fix); else fix(a.data); }
   if (params.action === 'upsert') { fix(a.create); fix(a.update); }
 }
 
-module.exports = { canon, tidy, hookArgs, SPEC_SAME };
+module.exports = { canon, tidy, hookArgs, SPEC_SAME, placeTidy };
