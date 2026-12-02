@@ -34,6 +34,15 @@ function isLate(time, graceTime) {
   return t != null && g != null && t > g;
 }
 
+// A check-in time HR (or the Super Admin) types in Marked attendance decides Present / Late (founder 2026-12-02, Banka Mrudula:
+// the device said 09:16, HR set 09:10, and the day stayed Late). Only the two statuses a punch sets by itself follow the time;
+// Half Day / Absent / Leave / WFH are HR's own decision and stay as they are. No check-in typed = nothing to follow.
+function statusAfterSetTime(status, checkIn, graceTime) {
+  if (!checkIn || (status !== 'Present' && status !== 'Late')) return status;
+  if (toMinutes(checkIn) == null || toMinutes(graceTime) == null) return status;
+  return isLate(checkIn, graceTime) ? 'Late' : 'Present';
+}
+
 // Device punches carry seconds (clockTime); two punches in the same minute keep their order.
 const clockOf = (p) => p.clockTime || p.time || '';
 const sortedPunches = (punches) => [...punches].sort((a, b) => clockOf(a).localeCompare(clockOf(b)));
@@ -130,8 +139,11 @@ function monthStats({ month, records, punches, cfg, excusedDates }) {
   const leave = records.filter((r) => r.status === 'Leave' || r.status === 'On Leave').length;
   const markedLate = records.filter((r) => r.status === 'Late').length;
 
-  const lateDates = new Set(records.filter((r) => r.status === 'Late').map((r) => r.date));
-  punches.filter((p) => p.direction === 'In' && isLate(p.time, cfg.graceTime)).forEach((p) => lateDates.add(p.date));
+  // A day whose check-in HR set by hand is late or not by THAT time - not by the device punch of the day or an older Late mark.
+  const hrSetIn = new Map(records.filter((r) => r.timesSetBy && r.checkIn).map((r) => [r.date, r.checkIn]));
+  const lateDates = new Set(records.filter((r) => r.status === 'Late' && !hrSetIn.has(r.date)).map((r) => r.date));
+  punches.filter((p) => p.direction === 'In' && !hrSetIn.has(p.date) && isLate(p.time, cfg.graceTime)).forEach((p) => lateDates.add(p.date));
+  hrSetIn.forEach((ci, d) => { if (isLate(ci, cfg.graceTime)) lateDates.add(d); });
   if (excusedDates && excusedDates.size) excusedDates.forEach((d) => lateDates.delete(d));
   const late = lateDates.size;
 
@@ -161,7 +173,7 @@ function employeeMatchesFilters(e, q = {}) {
 
 module.exports = {
   CHECKIN_METHODS, DIRECTIONS,
-  toMinutes, isLate, sortedPunches, firstIn, lastOut, clockOf,
+  toMinutes, isLate, statusAfterSetTime, sortedPunches, firstIn, lastOut, clockOf,
   directionFromState, daySplit, dayCheckIn, dayCheckOut, methodLabel, toSeconds, hms,
   calendarDays, businessDays, monthLabel, monthStats, employeeMatchesFilters,
 };

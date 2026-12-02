@@ -4,7 +4,7 @@ const { requireAuth, requirePerm, can } = require('../middleware/auth');
 const { logAudit } = require('../utils/audit');
 const { employeeWhere, employeeRecordWhere, employeeInScope, OUT_OF_SCOPE } = require('../utils/scope');
 const {
-  CHECKIN_METHODS, DIRECTIONS, toMinutes, isLate, sortedPunches, clockOf,
+  CHECKIN_METHODS, DIRECTIONS, toMinutes, isLate, statusAfterSetTime, sortedPunches, clockOf,
   daySplit, dayCheckIn, dayCheckOut, methodLabel, toSeconds, hms,
   calendarDays, businessDays, monthLabel, monthStats, employeeMatchesFilters,
 } = require('../utils/attendanceMath');
@@ -329,12 +329,14 @@ router.post('/', async (req, res) => {
     return res.status(403).json({ error: `These times were set by ${before.timesSetBy}. Ask HR to change them.` });
   }
   const timeData = timesEdit ? { checkIn: checkIn || null, checkOut: checkOut || null, timesSetBy: req.user.name || req.user.email, timesSetAt: new Date() } : { checkIn, checkOut };
+  // HR types a check-in: Present / Late follows that time (utils/attendanceMath.js statusAfterSetTime)
+  const statusToSave = timesEdit ? statusAfterSetTime(status, checkIn, (await getConfig()).graceTime) : status;
   const attendance = await prisma.attendance.upsert({
     where: { employeeId_date: { employeeId, date } },
-    update: { status, ...timeData },
-    create: { employeeId, date, status, ...timeData },
+    update: { status: statusToSave, ...timeData },
+    create: { employeeId, date, status: statusToSave, ...timeData },
   });
-  await logAudit({ userId: req.user.id, action: 'Attendance marked', entity: 'Attendance', entityId: attendance.id, toValue: status });
+  await logAudit({ userId: req.user.id, action: 'Attendance marked', entity: 'Attendance', entityId: attendance.id, toValue: statusToSave });
   if (timesEdit) {
     await logAudit({
       userId: req.user.id, actorName: req.user.name, action: 'Attendance times changed', entity: 'Attendance', entityId: attendance.id,
