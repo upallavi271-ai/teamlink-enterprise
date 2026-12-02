@@ -29,3 +29,4 @@
   .msel-foot{display:none}
 }
 .msel-grp{color:var(--ink-soft,#5b6577);font-weight:400;font-size:11.5px}
+.msel-total{padding:0 8px 6px;font-size:12px;border-bottom:1px solid var(--border,#e2e8f0);margin-bottom:4px}

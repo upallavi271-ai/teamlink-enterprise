@@ -127,6 +127,16 @@ export default function MultiSelect({
             <button type="button" className="link-btn" onClick={clear} disabled={!draft.length}>Clear</button>
             <span className="small-muted">{draft.length ? `${draft.length} ticked` : 'Tick one or more'}</span>
           </div>
+          {/* THE OVERALL COUNT (founder 2026-12-02: "overall specializations count vuntey better"): how many choices there are and how many
+              records they hold, "Not given" counted apart */}
+          {base.length > 1 && (() => {
+            const real = base.filter((o) => String(o.value) !== 'none');
+            const counted = base.some((o) => o.count !== undefined && o.count !== null);
+            const sum = (rows) => rows.reduce((n, o) => n + (Number(o.count) || 0), 0);
+            const none = base.find((o) => String(o.value) === 'none');
+            const noun = plural || (/s$/i.test(label) ? label : `${label}s`);
+            return <div className="msel-total small-muted">{`${real.length} ${String(noun).toLowerCase()}${counted ? ` · ${sum(base).toLocaleString('en-IN')} in all` : ''}${none && Number(none.count) ? ` · ${Number(none.count).toLocaleString('en-IN')} not given` : ''}`}</div>;
+          })()}
           {!shown.length && <div className="msel-hint">{noMatchText(q)}</div>}
           <div className="msel-list">
             {shown.map((o, i) => {
