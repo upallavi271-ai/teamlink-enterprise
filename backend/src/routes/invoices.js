@@ -231,8 +231,9 @@ async function pendingJoinGroups(hier) {
     const feePct = ff && ff.feeType === 'PERCENT_CTC' ? cli?.agreementFeePercent : (ff ? ff.feePercent : null);
     // eslint-disable-next-line no-nested-ternary
     const billing = ff && ff.feeType !== 'PERCENT_CTC' ? (ff.amount != null ? ROUND(ff.amount) : null) : ((a.offeredCtc != null && feePct != null) ? ROUND(FC.feeOfCtc(a.offeredCtc, feePct)) : null);
-    const gstPct = cli?.gstPercent ?? 0;
-    const tdsPct = cli?.tdsPercent ?? 0;
+    const gstPct = /^no$/i.test(String(cli?.gstApplicable || '').trim()) ? 0 : (cli?.gstPercent ?? 0);
+    // TDS only for a client marked TDS Yes (founder 2026-12-02: only JBIET, Holy Mary and Shifa cut TDS) - the same rule the invoice uses
+    const tdsPct = /^yes$/i.test(String(cli?.tdsApplicable || '').trim()) ? (cli?.tdsPercent ?? 0) : 0;
     const who = hier ? attributeApplication({ ...a, ...(workedBy.get(a.id) || {}) }, hier, cli?.ownerDepartment) : null;
     const cur = map.get(key) || {
       clientId: cli?.id || null,
