@@ -137,7 +137,9 @@ function defaultsFor(client, company, fallback = {}) {
   const off = (v) => /^no$/i.test(String(v || '').trim());
   const sup = supplyOf(company, cli);
   const gstPercent = off(cli.gstApplicable) ? 0 : (cli.gstPercent != null ? Number(cli.gstPercent) : Number(fallback.gst || 0));
-  const tdsPercent = off(cli.tdsApplicable) ? 0 : (cli.tdsPercent != null ? Number(cli.tdsPercent) : Number(fallback.tds || 0));
+  // TDS only when the client is marked "TDS added: Yes" in the ATS (founder 2026-12-02): an unset flag reads as No, as the ATS
+  // form shows it - the 10% stored beside it is only the form's starting value.
+  const tdsPercent = /^yes$/i.test(String(cli.tdsApplicable || '').trim()) ? (cli.tdsPercent != null ? Number(cli.tdsPercent) : Number(fallback.tds || 0)) : 0;
   return {
     gstType: gstPercent > 0 ? (sup.suggested || 'CGST_SGST') : 'NONE',
     gstTypeFrom: gstPercent > 0 ? (sup.suggested ? 'states' : 'assumed') : 'client',
