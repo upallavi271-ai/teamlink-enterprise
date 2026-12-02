@@ -47,12 +47,45 @@ async function contacts(user) {
   const select = { id: true, name: true, ownerDepartment: true, bdeOwner: true, landline: true, companyEmail: true };
   SLOTS.forEach(([, , f]) => Object.values(f).forEach((k) => { select[k] = true; }));
   const list = await clientsInView(user, select);
+  const more = await settingsLike('clientcontacts.');
   const rows = list.map((c) => ({
     clientId: c.id, client: c.name, department: c.ownerDepartment, bde: c.bdeOwner, landline: c.landline || null, companyEmail: c.companyEmail || null,
-    people: SLOTS.map(([slot, role, f]) => ({ slot, role, fields: f, name: c[f.name] || null, designation: c[f.designation] || null, phone: c[f.phone] || null, email: c[f.email] || null, whatsapp: f.whatsapp ? c[f.whatsapp] || null : null }))
-      .filter((p) => p.name || p.phone || p.email),
+    people: [
+      ...SLOTS.map(([slot, role, f]) => ({ slot, role, fields: f, name: c[f.name] || null, designation: c[f.designation] || null, phone: c[f.phone] || null, email: c[f.email] || null, whatsapp: f.whatsapp ? c[f.whatsapp] || null : null }))
+        .filter((p) => p.name || p.phone || p.email),
+      ...(((more.get(c.id) || {}).list) || []).map((p) => ({ ...p, slot: `more:${p.id}`, role: p.role || 'Contact', extra: true })),
+    ],
   }));
-  return { rows, slots: SLOTS.map(([slot, role, f]) => ({ slot, role, fields: f })) };
+  return { rows, slots: SLOTS.map(([slot, role, f]) => ({ slot, role, fields: f })), canEdit: mayWorkClients(user) };
+}
+
+// MORE CONTACTS PER CLIENT (the 360 research, 2026-12-02: "allow multiple contacts within one company"): beside the client's four fixed
+// places (decision maker, second, HR / hiring, accounts), any number more - name, designation, department, mobile, email, primary,
+// decision-maker, preferred way to reach. The same person twice at one client (same mobile or email) is refused.
+const PHONE = (v) => String(v || '').replace(/\D/g, '').slice(-10);
+async function saveContacts(user, clientId, list) {
+  if (!mayWorkClients(user)) return { status: 403, body: { error: 'A Viewer on the CRM team list cannot change contacts.' } };
+  const c = await prisma.client.findFirst({ where: { AND: [SC.clientWhere(user), { id: String(clientId || '') }] }, select: { id: true, name: true, contactPhone: true, contactEmail: true, secondaryContactPhone: true, secondaryContactEmail: true, recruitmentContactPhone: true, recruitmentContactEmail: true, billingContactPhone: true, billingContactEmail: true } });
+  if (!c) return { status: 404, body: { error: 'This client is outside your area.' } };
+  const clean = []; const seen = new Set([c.contactPhone, c.secondaryContactPhone, c.recruitmentContactPhone, c.billingContactPhone].map(PHONE).filter((x) => x.length === 10));
+  const seenMail = new Set([c.contactEmail, c.secondaryContactEmail, c.recruitmentContactEmail, c.billingContactEmail].map((x) => String(x || '').trim().toLowerCase()).filter(Boolean));
+  for (const p of (Array.isArray(list) ? list : []).slice(0, 50)) { // eslint-disable-line no-restricted-syntax
+    const name = String(p.name || '').trim().slice(0, 120);
+    const phone = String(p.phone || '').trim().slice(0, 30); const email = String(p.email || '').trim().toLowerCase().slice(0, 160);
+    if (!name && !phone && !email) continue; // eslint-disable-line no-continue
+    if (!name) return { status: 400, body: { error: 'Each contact needs a name.' } };
+    if (phone && PHONE(phone).length !== 10) return { status: 400, body: { error: `${name}: the mobile number needs 10 digits.` } };
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { status: 400, body: { error: `${name}: the email does not look right.` } };
+    if (phone && seen.has(PHONE(phone))) return { status: 400, body: { error: `${name}: this mobile number is already a contact of ${c.name}.` } };
+    if (email && seenMail.has(email)) return { status: 400, body: { error: `${name}: this email is already a contact of ${c.name}.` } };
+    if (phone) seen.add(PHONE(phone)); if (email) seenMail.add(email); // eslint-disable-line max-statements-per-line
+    clean.push({ id: String(p.id || '').slice(0, 20) || require('crypto').randomBytes(5).toString('hex'), name, designation: String(p.designation || '').trim().slice(0, 120) || null, department: String(p.department || '').trim().slice(0, 80) || null, role: String(p.role || '').trim().slice(0, 60) || null, phone: phone || null, email: email || null, primary: !!p.primary, decisionMaker: !!p.decisionMaker, prefers: ['Call', 'WhatsApp', 'Email'].includes(p.prefers) ? p.prefers : null }); // eslint-disable-line global-require
+  }
+  const key = `clientcontacts.${c.id}`;
+  const v = JSON.stringify({ list: clean, at: new Date().toISOString(), byName: user.name || null });
+  await prisma.appSetting.upsert({ where: { key }, create: { key, value: v, updatedById: user.id, updatedByName: user.name || null }, update: { value: v, updatedById: user.id, updatedByName: user.name || null } });
+  await logAudit({ userId: user.id, actorName: user.name || null, action: 'Client contacts changed', entity: 'Client', entityId: c.id, toValue: `${clean.length} more contact(s)`, reason: clean.map((x) => x.name).join(', ').slice(0, 500) || null }).catch(() => {});
+  return { status: 200, body: { ok: true, message: `${c.name}: ${clean.length} more contact(s) saved.`, list: clean } };
 }
 
 // ---- 2. fee terms + renewals --------------------------------------------------------------------------------------------------------
@@ -81,6 +114,7 @@ async function terms(user) {
   const list = await clientsInView(user, {
     id: true, name: true, ownerDepartment: true, bdeOwner: true, status: true, agreementStatus: true, agreementStart: true, agreementEnd: true, agreementActivatedAt: true, agreementSignedAt: true,
     agreementFeePercent: true, feeType: true, feeAmount: true, paymentTerms: true, paymentDue: true, guaranteePeriod: true, replacementTerms: true, invoiceTrigger: true, gstPercent: true, tdsPercent: true,
+    agreementId: true, agreementSentAt: true, agreementViewedAt: true, agreementSignedBy: true, agreementSignedByTitle: true, agreementTemplate: true, clientCode: true,
   });
   const today = istToday();
   return {
@@ -91,6 +125,7 @@ async function terms(user) {
         : c.feeType === 'SLAB' ? 'Slabs' : `${Number(c.agreementFeePercent ?? 8.33)}% of yearly CTC`;
       return {
         clientId: c.id, client: c.name, department: c.ownerDepartment, bde: c.bdeOwner, inactive: c.status === 'Inactive',
+        agreementRef: c.agreementId || null, sentAt: istYmd(c.agreementSentAt), viewedAt: istYmd(c.agreementViewedAt), signedAt: istYmd(c.agreementSignedAt), signedBy: c.agreementSignedBy ? [c.agreementSignedBy, c.agreementSignedByTitle].filter(Boolean).join(', ') : null, template: c.agreementTemplate || null,
         fee, feeSet: !!c.feeType, paymentDue: c.paymentDue || null, paymentTerms: c.paymentTerms || null, guarantee: c.guaranteePeriod || null,
         replacement: c.replacementTerms || null, gst: c.gstPercent, tds: c.tdsPercent, agreementStatus: c.agreementStatus, renewal: r,
       };
@@ -292,4 +327,4 @@ async function runDaily({ force = false } = {}) {
   return sent;
 }
 
-module.exports = { contacts, terms, renewalOf, forecast, setTargets, stages, setStage, csat, recordCsat, runDaily, STAGES, LOST_REASONS };
+module.exports = { contacts, saveContacts, terms, renewalOf, forecast, setTargets, stages, setStage, csat, recordCsat, runDaily, STAGES, LOST_REASONS };
