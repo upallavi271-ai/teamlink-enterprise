@@ -63,7 +63,17 @@ export function ResultChart({ result, height = 240, max = 0 }) {
   if (result.chart === 'line') return <LineChart points={data} height={height} title={result.title} />;
   if (result.chart === 'donut') return <DonutChart data={data} title={result.title} />;
   const long = data.length > 8 || data.some((d) => d.label.length > 14);
-  return <BarChart data={data} horizontal={long} height={long ? Math.max(height, data.length * 26) : height} title={result.title} />;
+  // the bars shown may be only the top ones: say how many more there are, so nobody adds up the bars and gets a smaller total
+  const all = Number(result.groupCount) || result.groups.length;
+  const hidden = all - data.length;
+  const hiddenSum = result.groups.slice(data.length).reduce((n, g) => n + (Number(g.value) || 0), 0);
+  const note = hidden > 0 ? (
+    <div className="small-muted" style={{ marginTop: 4 }}>
+      {`Top ${data.length} of ${all} shown.`}
+      {result.groups.length >= all && result.measure && result.measure.op === 'count' ? ` The other ${hidden} have ${hiddenSum} between them (${result.total} in all).` : ` ${hidden} more - see the full list (${result.total} in all).`}
+    </div>
+  ) : null;
+  return <><BarChart data={data} horizontal={long} height={long ? Math.max(height, data.length * 26) : height} title={result.title} />{note}</>;
 }
 // The rows of a builder result.
 export function ResultTable({ result, max = 50 }) {
