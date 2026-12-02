@@ -78,6 +78,10 @@ const RULES = {
   mayApprove: ['admin', 'tl', 'bdetl'], // Campaigns: approve or send back a campaign a BDE made
   mayForms: ['admin', 'bdetl', 'bde', 'tl'], // Contacts > Forms (public capture forms)
   mayCustomFields: ['admin'], // Contacts > Custom fields
+  // ALL CUSTOMERS (Contacts & Audiences > Contacts) is for the Team Leads and the Admins (founder 2026-12-02: "TLs ki matrame"): a TL / Senior TL / BDE TL sees the customers
+  // of their own department (outreach/deptCustomers.js), an Admin all of them. HR keeps the page for its staff (internal) list only. Recruiters never had it (recruiterScope.js).
+  // Manager / Assistant Manager, BDE and Marketing no longer open it (page and API: routes/omniGsCrm.js).
+  seesCustomers: ['admin', 'tl', 'bdetl', 'hr'],
   // AI Marketing (2026-11-11): Omni-Channel > AI Marketing. Write with AI, save drafts, ask for approval, brand voice, AI usage = Admin + Marketing.
   // Approve or send back AI content = Admin (any), a Team Lead / BDE TL for content of their own department (never their own).
   mayAiMarketing: ['admin', 'marketing'],
@@ -149,6 +153,7 @@ const ROLE_ROWS = [
   ['seesLeads', 'Look at job-promotion contacts, audiences, templates and campaigns'],
   ['mayRun', 'Import contacts, add people, make audiences and send requirement campaigns'],
   ['seesAllLeads', 'See every contact (not only their own)'],
+  ['seesCustomers', 'All Customers page (Contacts & Audiences > Contacts): a Team Lead sees their own department\'s customers'],
   ['masked', 'Phone numbers and emails hidden'],
   ['mayOptOut', 'Mark a person as opted out'],
   ['mayOptIn', 'Opt a person in again (with a reason)'],
@@ -174,7 +179,7 @@ function rolesTable() {
     notes: [
       'Managers and Assistant Managers can look and download, but cannot change anything.',
       'The HR desk can only send staff messages after an Admin ticks "Internal HR may send" (Campaigns > Sending settings).',
-      'A BDE, BDE TL or Team Lead sees only the contacts they brought in. A Recruiter sees only the audiences of their own department, with phone numbers and emails hidden.',
+      'A Team Lead, Senior TL or BDE TL sees the customers of their own department: tagged with it, one of its kinds, or added by someone who works in it. Only Team Leads and Admins open All Customers. A BDE sees only the contacts they brought in. A Recruiter sees only the audiences of their own department, with phone numbers and emails hidden.',
       'Roles themselves (who is a BDE, a Team Lead ...) are edited in the Role Catalog under Administration.',
     ],
   };
@@ -253,7 +258,8 @@ function pagesFor(u) {
   add(mayExternalShells(u), 'social');
   add(h.insights.length > 0 || h.myActivity, 'analytics');
   add(h.templates, 'tplshared', 'templates', 'studio'); // tplshared = the shared Template library tab
-  add(h.contacts, 'crm', 'customers', 'segments', 'forms');
+  add(h.contacts, 'crm', 'segments', 'forms');
+  add(h.contacts && has('seesCustomers')(u), 'customers'); // All Customers: Team Leads, Admins (and HR for its staff list) only (founder 2026-12-02)
   add(h.automation, 'automation', 'botbuilder', 'botdata');
   add(mayExternalShells(u), 'fbchannel', 'igchannel', 'fbcatalogs', 'shopify', 'adsmanager', 'googlecampaigns', 'googleads', 'ganalytics');
   add(h.dashboard, 'connections'); // Channel Connections > Connection status + Sync health (reads only; no key is ever shown)
@@ -300,7 +306,7 @@ function me(u) {
     level: level(u), levelWords: LEVEL_WORDS[level(u)], hubs: hubsFor(u), pages: pagesFor(u), marketing: k === 'marketing' || marketingIds.has(u.id),
     greenStart: mayGreenStart(u), canExportReport: mayExportReport(u), canCreditsView: mayCreditsView(u),
     canLibraryUpload: has('mayLibraryUpload')(u), canImportAts: has('mayImportAts')(u), canApprove: has('mayApprove')(u), canForms: has('mayForms')(u), canCustomFields: has('mayCustomFields')(u),
-    canAiMarketing: has('mayAiMarketing')(u), canAiApprove: has('mayAiApprove')(u),
+    canAiMarketing: has('mayAiMarketing')(u), canAiApprove: has('mayAiApprove')(u), canCustomers: has('seesCustomers')(u),
   };
 }
 

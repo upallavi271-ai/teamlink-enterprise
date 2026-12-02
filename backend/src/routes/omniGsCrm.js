@@ -36,6 +36,9 @@ const limit = (n = 240) => {
 };
 const jsonOf = (v) => { try { return v ? JSON.parse(v) : null; } catch { return null; } };
 router.use(needTables);
+// ALL CUSTOMERS IS FOR TEAM LEADS AND ADMINS (founder 2026-12-02: "TLs ki matrame"). The server refuses every /customers route (list, detail, add, edit, opt-out / opt-in, export) to a
+// login without it, not only the sidebar; what a Team Lead / BDE TL gets back is their own department's customers (contacts.scopeConds -> outreach/deptCustomers.js). HR passes for the staff list.
+router.use('/customers', (req, res, next) => (A.has('seesCustomers')(req.user) ? next() : res.status(403).json({ error: 'All Customers is for Team Leads and Admins.', code: 'ROLE_SCOPE' })));
 
 // ---- CRM FIELDS -------------------------------------------------------------------------------------------------------------------------------
 router.get('/fields', wrap(async (req, res) => res.json(await Crm.fieldsList(req.user))));

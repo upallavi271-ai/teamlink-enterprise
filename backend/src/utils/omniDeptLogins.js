@@ -31,7 +31,14 @@ const ROLE = 'team_leader';
 const RECRUITER_ROLE = 'recruiter';
 // OFF until OMNI_ROLE_BY_KIND=1 in backend/.env: turning it on changes the Green Start role of existing recruiters (Team Leader -> Recruiter) at their next sign-in,
 // which the owner approves after the backup and the list of names.
-const staffRoleFor = (kind) => (kind === 'recruiter' && /^(1|true|yes|on)$/i.test(String(process.env.OMNI_ROLE_BY_KIND || '').trim()) ? RECRUITER_ROLE : ROLE);
+const flagOn = (v) => /^(1|true|yes|on)$/i.test(String(v || '').trim());
+// ALL CUSTOMERS FOR TEAM LEADS ONLY, THE GREEN START SIDE (founder 2026-12-02: "TLs ki matrame All Customers module e department ki kanipinchali"). Green Start's "Team Leader" role
+// includes its All Customers page (the workspace of the person's department, so a department only sees its own); the smaller "Recruiter" role does not. With
+// OMNI_CUSTOMERS_TL_ONLY=1 the kinds of login that are NOT a Team Lead / Senior TL / BDE TL (Manager / Assistant Manager, BDE, Marketing) open Green Start as "Recruiter".
+// OFF until it is set in backend/.env: it changes their Green Start role at the next sign-in, and they lose the other Team Leader screens there too (Templates, Automation ...),
+// so the owner approves it first. HR keeps its role (its staff list is not a customer list). An Admin is never changed.
+const CUSTOMERS_TL_ONLY_KINDS = ['view', 'bde', 'marketing'];
+const staffRoleFor = (kind) => (((kind === 'recruiter' && flagOn(process.env.OMNI_ROLE_BY_KIND)) || (CUSTOMERS_TL_ONLY_KINDS.includes(kind) && flagOn(process.env.OMNI_CUSTOMERS_TL_ONLY))) ? RECRUITER_ROLE : ROLE);
 // Super Admin / Admin / developer open Omni-Channel with THEIR OWN email (founder 2026-11-06: "when i open the developer page so omnichannel also open same email"):
 // that account is an Organization Admin of every workspace, so it sees everything the company account sees. The company account stays for TeamLink's background sync only.
 const ADMIN_ROLE = 'organization_admin';

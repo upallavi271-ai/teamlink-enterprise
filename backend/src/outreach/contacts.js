@@ -157,7 +157,9 @@ async function scopeConds(user, type) {
     segs.forEach((s) => { const rc = R.segmentConds(s.rules); parts.push(`(${[...rc.conds, 'c.contactType = \'candidate_lead\''].join(' AND ')})`); params.push(...rc.params); });
     return { conds: [`(${parts.join(' OR ')})`], params };
   }
-  // bde / bdetl / tl: the contacts they brought in
+  // tl / stl / bdetl (founder 2026-12-02): the customers of their OWN department (outreach/deptCustomers.js), not only the ones they typed in themselves
+  if (k === 'tl' || k === 'bdetl') return require('./deptCustomers').conds(user); // eslint-disable-line global-require
+  // bde / marketing: the contacts they brought in
   return { conds: ['c.contactType = \'candidate_lead\'', '(c.ownerUserId = ? OR c.createdById = ?)'], params: [user.id, user.id] };
 }
 

@@ -208,6 +208,13 @@ export default function CustomersPage() {
         <Tabs value={type} onChange={switchType} tabs={[['candidate_lead', 'Candidate contacts'], ['internal', 'Internal (staff) contacts']]} />
       )}
       {type === 'internal' && <Banner tone="info">Internal contacts are your own staff. They never get job promotions or tracked apply links.</Banner>}
+      {type !== 'internal' && meta && meta.departmentScope && (
+        <Banner tone="info">
+          {meta.departments && meta.departments.length
+            ? `You see the customers of your department: ${meta.departments.join(', ')}. Customers of other departments are not shown.`
+            : 'Your login has no department yet, so you see only the customers you added yourself. Ask an Admin to set your department.'}
+        </Banner>
+      )}
       <div style={{ margin: '6px 0 10px' }}><Tabs value={tab} onChange={setTab} tabs={[['customers', 'Customers'], ['imports', 'Imports']]} /></div>
       {err && <Banner tone="error">{err}</Banner>}
 

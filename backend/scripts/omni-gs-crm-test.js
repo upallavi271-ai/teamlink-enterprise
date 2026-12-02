@@ -25,6 +25,7 @@ if (PORT === 4010) process.exit(2);
 const API = `http://127.0.0.1:${PORT}`;
 process.env.DATABASE_URL = `file:${WORK.split(path.sep).join('/')}?socket_timeout=60`;
 process.env.TEST_MODE = '1';
+process.env.OMNI_RECRUITER_SCOPE = '0'; // the recruiter cut (Dashboard / Channels / Campaigns only, 2026-11-16) has its own test; here the Forms / Audiences checks for a recruiter are about the CRM pages' own rules
 require(path.join(BACK, 'node_modules/dotenv')).config({ path: path.join(BACK, '.env'), override: false });
 process.env.DATABASE_URL = `file:${WORK.split(path.sep).join('/')}?socket_timeout=60`;
 
@@ -78,14 +79,18 @@ const qs = (o) => `?${Object.entries(o).filter(([, v]) => v !== undefined && v !
     for (const c of await prisma.user.findMany({ where: { status: 'Active', atsRole: 'BDE', ...live }, take: 12 })) { // eslint-disable-line no-await-in-loop
       if (A0.kind(await resolveIdentity(c.id)) === 'bde') { bde = c; break; } // eslint-disable-line no-await-in-loop
     }
+    let bt = null; // a BDE TL: the masked login that still opens All Customers (a BDE and a Manager no longer do, 2026-12-02)
+    for (const c of await prisma.user.findMany({ where: { status: 'Active', atsRole: 'TL', ...live }, take: 40 })) { // eslint-disable-line no-await-in-loop
+      if (A0.kind(await resolveIdentity(c.id)) === 'bdetl') { bt = c; break; } // eslint-disable-line no-await-in-loop
+    }
     const am = await first({ atsRole: 'ASSISTANT_MANAGER' });
     if (am) await prisma.employee.updateMany({ where: { userId: am.id }, data: { employmentStatus: 'Active' } });
     const hr = await first({ atsRole: 'HR', ...live });
     const recEmps = await prisma.employee.findMany({ where: { employmentStatus: 'Active', user: { atsRole: 'RECRUITER', status: 'Active' }, department: { not: null } }, include: { user: true }, take: 60 });
     const tlEmp = await prisma.employee.findFirst({ where: { userId: tl && tl.id } });
     const rec = recEmps.find((e) => e.department && tlEmp && e.department !== tlEmp.department) || recEmps[0];
-    check('0 the copy has the people the test needs (Super Admin, TL, BDE, Assistant Manager, HR, a recruiter with a department)', !!(sa && tl && bde && am && hr && rec), { sa: !!sa, tl: !!tl, bde: !!bde, am: !!am, hr: !!hr, rec: !!rec });
-    await prisma.user.updateMany({ where: { id: { in: [sa, tl, bde, am, hr, rec.user].filter(Boolean).map((u) => u.id) } }, data: { passwordHash: 'x' } });
+    check('0 the copy has the people the test needs (Super Admin, TL, BDE, Assistant Manager, HR, a recruiter with a department)', !!(sa && tl && bde && bt && am && hr && rec), { sa: !!sa, tl: !!tl, bde: !!bde, am: !!am, hr: !!hr, rec: !!rec });
+    await prisma.user.updateMany({ where: { id: { in: [sa, tl, bde, bt, am, hr, rec.user].filter(Boolean).map((u) => u.id) } }, data: { passwordHash: 'x' } });
     const recU = rec.user; const recDept = rec.department;
     const base = { passwordHash: 'x', hrmsAccess: false, atsAccess: true, accountsRole: 'NONE', accountsAccess: false, status: 'Active' };
     const client = await prisma.user.create({ data: { ...base, name: `ZZTEST client ${RUN}`, email: `zz-crm-client-${RUN}@example.test`, username: `zz-crm-client-${RUN}@example.test`, role: 'CLIENT', atsRole: 'CLIENT' } });
@@ -108,7 +113,7 @@ const qs = (o) => `?${Object.entries(o).filter(([, v]) => v !== undefined && v !
     for (let i = 0; i < 120 && !healthy; i += 1) { try { healthy = (await fetch(`${API}/api/health`, { signal: AbortSignal.timeout(1500) })).ok; } catch { await sleep(1000); } }
     if (!healthy) { console.error('The throw-away server did not start.\n', log.slice(-1500)); process.exit(3); }
     const tokenOf = async (u) => jwt.sign(tokenPayload(await resolveIdentity(u.id)), process.env.JWT_SECRET, { expiresIn: '2h' });
-    const T = { sa: await tokenOf(sa), tl: await tokenOf(tl), bde: await tokenOf(bde), am: await tokenOf(am), hr: await tokenOf(hr), rec: await tokenOf(recU), client: await tokenOf(client), acct: await tokenOf(acct) };
+    const T = { sa: await tokenOf(sa), tl: await tokenOf(tl), bde: await tokenOf(bde), bt: await tokenOf(bt), am: await tokenOf(am), hr: await tokenOf(hr), rec: await tokenOf(recU), client: await tokenOf(client), acct: await tokenOf(acct) };
     const allText = []; // every response text of the CRM area, for the "no Draft" check
     const call = async (m, p, t, b, o) => { const r = await http(m, p, T[t], b, o); if (/application\/json/.test(r.type)) allText.push(r.text); return r; };
 
@@ -177,40 +182,39 @@ const qs = (o) => `?${Object.entries(o).filter(([, v]) => v !== undefined && v !
     const pg = await call('GET', `${G}/customers${qs({ pageSize: 10, page: 1 })}`, 'sa');
     check('C14 paging: 10 rows per page, total counted, page number kept', pg.body.pageSize === 10 && pg.body.contacts.length <= 10 && pg.body.total >= 3 && pg.body.page === 1);
 
-    // ---- masking: BDE
+    // ---- masking: BDE TL (the masked login that still opens All Customers; a BDE and a Manager are refused since 2026-12-02)
     const pB = phone(); const eB = mail('b');
-    const cB = await mkC({ name: `ZZTEST BDE own ${RUN}`, phone: pB, email: eB, language: 'Hindi', customValues: { lead_stage: 'New', [typesMade.phone.key]: '9333344455' } }, 'bde');
-    check('C15 a BDE adds a customer (own contact)', cB.status === 200 && cB.body.id, cB.text);
-    const lB = await call('GET', `${G}/customers${qs({ pageSize: 100 })}`, 'bde');
+    const cB = await mkC({ name: `ZZTEST BDE own ${RUN}`, phone: pB, email: eB, language: 'Hindi', customValues: { lead_stage: 'New', [typesMade.phone.key]: '9333344455' } }, 'bt');
+    check('C15 a BDE TL adds a customer (own contact)', cB.status === 200 && cB.body.id, cB.text);
+    const lB = await call('GET', `${G}/customers${qs({ pageSize: 100 })}`, 'bt');
     const rowB = lB.body.contacts.find((c) => c.id === cB.body.id);
-    check('C16 BDE list: phone and email are masked, never the real value; masked flag set', !!rowB && /•/.test(rowB.phone) && !lB.text.includes(pB) && !lB.text.includes(eB) && rowB.email.includes('@') && lB.body.masked === true, rowB && { p: rowB.phone, e: rowB.email });
+    check('C16 BDE TL list: phone and email are masked, never the real value; masked flag set', !!rowB && /•/.test(rowB.phone) && !lB.text.includes(pB) && !lB.text.includes(eB) && rowB.email.includes('@') && lB.body.masked === true, rowB && { p: rowB.phone, e: rowB.email });
     check('C17 BDE sees only own people (not the Admin\'s customer)', !lB.body.contacts.some((c) => c.id === id1));
-    const bq = await call('GET', `${G}/customers${qs({ q: pB.slice(2, 8) })}`, 'bde');
-    const bf = await call('GET', `${G}/customers${qs({ filters: { phone: 'zzzz999' } })}`, 'bde');
-    const be = await call('GET', `${G}/customers${qs({ filters: { email: 'nomatch-xyz' } })}`, 'bde');
+    const bq = await call('GET', `${G}/customers${qs({ q: pB.slice(2, 8) })}`, 'bt');
+    const bf = await call('GET', `${G}/customers${qs({ filters: { phone: 'zzzz999' } })}`, 'bt');
+    const be = await call('GET', `${G}/customers${qs({ filters: { email: 'nomatch-xyz' } })}`, 'bt');
     check('C18 a masked login cannot find a person by phone or email (search finds nothing; phone / email filters are ignored, so they cannot be used to probe)', bq.body.total === 0 && bf.body.total === lB.body.total && be.body.total === lB.body.total, { q: bq.body.total, f: bf.body.total, e: be.body.total, all: lB.body.total });
     const adm = await call('GET', `${G}/customers/${cB.body.id}`, 'sa');
     check('C19 a BDE cannot set a phone-type custom field (not stored); the Admin sees none from the BDE', adm.status === 200 && !(adm.body.contact.customValues[typesMade.phone.key]), adm.body.contact && adm.body.contact.customValues);
     const setPh = await call('PUT', `${G}/customers/${id1}`, 'sa', { customValues: { [typesMade.phone.key]: '9111122233' }, enforceRequired: false });
     const lB2 = await call('GET', `${G}/customers/${id1}`, 'sa');
     check('C20 the Admin sees the phone-type value; a BDE-style masked view of such a value never shows the digits (unit)', setPh.status === 200 && lB2.body.contact.customValues[typesMade.phone.key] === '9111122233' && !/9111122233/.test(JSON.stringify(require(path.join(BACK, 'src/outreach/crmApi')).maskCustomValue({ type: 'phone' }, '9111122233'))));
-    const bAll = await call('GET', `${G}/customers/${id1}`, 'bde');
+    const bAll = await call('GET', `${G}/customers/${id1}`, 'bt');
     check('C21 a BDE opening the Admin\'s customer by id: 404', bAll.status === 404, bAll.status);
 
     // ---- recruiter / HR / manager / outside logins
     const lRec = await call('GET', `${G}/customers${qs({ pageSize: 100 })}`, 'rec');
-    const recNames = lRec.body.contacts.map((c) => c.name);
-    check('C22 Recruiter sees the contact of their own department (masked) and NOT another department\'s', recNames.includes(`ZZTEST recdept ${RUN}`) && !recNames.includes(`ZZTEST otherdept ${RUN}`) && lRec.body.contacts.every((c) => !/^\+91\d{10}$/.test(c.phone)), { n: recNames.length });
-    check('C23 Recruiter cannot add, edit, or open another department\'s customer', (await mkC({ name: 'ZZTEST rec add', phone: phone() }, 'rec')).status === 403 && (await call('PUT', `${G}/customers/${cRecOwn.id}`, 'rec', { city: 'x' })).status === 403 && (await call('GET', `${G}/customers/${cRecOther.id}`, 'rec')).status === 404);
+    check('C22 Recruiter: All Customers is closed (403); the contacts of their own department are reached through audiences and campaigns, not this page', lRec.status === 403 && (await call('GET', `${G}/customers/${cRecOwn.id}`, 'rec')).status === 403, { s: lRec.status });
+    check('C23 Recruiter cannot add, edit, or open any customer here (403)', (await mkC({ name: 'ZZTEST rec add', phone: phone() }, 'rec')).status === 403 && (await call('PUT', `${G}/customers/${cRecOwn.id}`, 'rec', { city: 'x' })).status === 403 && (await call('GET', `${G}/customers/${cRecOther.id}`, 'rec')).status === 403);
     const lHr = await call('GET', `${G}/customers${qs({ pageSize: 100 })}`, 'hr');
     const lHrI = await call('GET', `${G}/customers${qs({ type: 'internal' })}`, 'hr');
     check('C24 HR: no promotion customers, the internal list opens (200)', lHr.body.total === 0 && lHrI.status === 200 && lHrI.body.meta.canInternal === true, { t: lHr.body.total, s: lHrI.status });
     const iAdd = await mkC({ name: `ZZTEST staff ${RUN}`, phone: phone(), contactType: 'internal' }, 'hr');
     const lHrI2 = await call('GET', `${G}/customers${qs({ type: 'internal' })}`, 'hr');
-    const lBdeI = await call('GET', `${G}/customers${qs({ type: 'internal' })}`, 'bde');
+    const lBdeI = await call('GET', `${G}/customers${qs({ type: 'internal' })}`, 'bt');
     check('C25 HR adds an internal (staff) contact and sees it; a BDE sees no internal contacts; the promotion list never shows it', iAdd.status === 200 && lHrI2.body.contacts.some((c) => c.name.includes('staff')) && lBdeI.body.total === 0 && !(await call('GET', `${G}/customers${qs({ pageSize: 100 })}`, 'sa')).body.contacts.some((c) => c.id === iAdd.body.id), iAdd.text);
     const lAm = await call('GET', `${G}/customers${qs({ pageSize: 100 })}`, 'am');
-    check('C26 Manager (view): sees everyone, cannot add / edit (403)', lAm.body.contacts.some((c) => c.id === id1) && lAm.body.canWrite === false && (await mkC({ name: 'ZZTEST am', phone: phone() }, 'am')).status === 403 && (await call('PUT', `${G}/customers/${id1}`, 'am', { city: 'x' })).status === 403);
+    check('C26 Manager (view): All Customers is closed (403 on the list, add and edit); only Team Leads and Admins open it', lAm.status === 403 && (await mkC({ name: 'ZZTEST am', phone: phone() }, 'am')).status === 403 && (await call('PUT', `${G}/customers/${id1}`, 'am', { city: 'x' })).status === 403 && (await call('GET', `${G}/customers${qs({ pageSize: 100 })}`, 'bde')).status === 403);
     check('C27 Client and Accounts logins: refused (403)', (await call('GET', `${G}/customers`, 'client')).status === 403 && (await call('GET', `${G}/customers`, 'acct')).status === 403);
 
     // ---- edit
@@ -222,7 +226,7 @@ const qs = (o) => `?${Object.entries(o).filter(([, v]) => v !== undefined && v !
     const inlClear = await call('PUT', `${G}/customers/${id1}`, 'sa', { customValues: { lead_status: '' }, enforceRequired: false });
     const d1b = await call('GET', `${G}/customers/${id1}`, 'sa');
     check('C29 inline Lead status: set, a value not in the list refused (400), cleared with an empty value', inl.status === 200 && inlBad.status === 400 && inlClear.status === 200 && d1b.body.contact.leadStatus === '', { a: inl.status, b: inlBad.status, c: inlClear.status });
-    check('C30 a BDE cannot edit the Admin\'s customer (404) but can edit their own', (await call('PUT', `${G}/customers/${id1}`, 'bde', { city: 'x' })).status === 404 && (await call('PUT', `${G}/customers/${cB.body.id}`, 'bde', { city: 'Pune', notes: 'own edit' })).status === 200);
+    check('C30 a BDE cannot edit the Admin\'s customer (404) but can edit their own', (await call('PUT', `${G}/customers/${id1}`, 'bt', { city: 'x' })).status === 404 && (await call('PUT', `${G}/customers/${cB.body.id}`, 'bt', { city: 'Pune', notes: 'own edit' })).status === 200);
     const pOnly = await mkC({ name: `ZZTEST mailonly ${RUN}`, email: mail('m') });
     const fillP = phone();
     const addPh = await call('PUT', `${G}/customers/${pOnly.body.id}`, 'sa', { phone: fillP, enforceRequired: false });
@@ -234,14 +238,14 @@ const qs = (o) => `?${Object.entries(o).filter(([, v]) => v !== undefined && v !
     // ---- detail, consent
     const det = await call('GET', `${G}/customers/${id1}`, 'sa');
     check('C33 detail: boxes, a "who may message them" table (Not asked), a timeline list, history list, flags', det.status === 200 && det.body.contact.channels.length === 3 && Array.isArray(det.body.timeline) && Array.isArray(det.body.history) && det.body.flags.canEdit === true && det.body.flags.canOptIn === true && det.body.timeline.some((t) => /Added to Omni-Channel/.test(t.text)), det.text.slice(0, 400));
-    const detB = await call('GET', `${G}/customers/${cB.body.id}`, 'bde');
+    const detB = await call('GET', `${G}/customers/${cB.body.id}`, 'bt');
     check('C34 detail for a BDE: masked phone / email, can opt out but not record permission', detB.status === 200 && /•/.test(detB.body.contact.phone) && !detB.text.includes(pB) && !detB.text.includes(eB) && detB.body.flags.canOptOut === true && detB.body.flags.canOptIn === false, detB.body && detB.body.flags);
-    const oo = await call('POST', `${G}/customers/${cB.body.id}/opt-out`, 'bde', { channel: 'whatsapp', reason: 'Asked on the phone to stop' });
-    const ooShort = await call('POST', `${G}/customers/${cB.body.id}/opt-out`, 'bde', { channel: 'whatsapp', reason: 'no' });
-    const detB2 = await call('GET', `${G}/customers/${cB.body.id}`, 'bde');
+    const oo = await call('POST', `${G}/customers/${cB.body.id}/opt-out`, 'bt', { channel: 'whatsapp', reason: 'Asked on the phone to stop' });
+    const ooShort = await call('POST', `${G}/customers/${cB.body.id}/opt-out`, 'bt', { channel: 'whatsapp', reason: 'no' });
+    const detB2 = await call('GET', `${G}/customers/${cB.body.id}`, 'bt');
     const wa = detB2.body.contact.channels.find((c) => c.channel === 'whatsapp');
     check('C35 Opt out (with a reason): the channel shows Opted out with the date and how; a too-short reason is refused', oo.status === 200 && ooShort.status === 400 && wa.state === 'opted_out' && wa.at && /Marked by the team/.test(wa.how), wa);
-    check('C36 only an Admin can record permission (BDE 403); the Admin\'s record shows who / how', (await call('POST', `${G}/customers/${cB.body.id}/opt-in`, 'bde', { channel: 'whatsapp', reason: 'they said yes' })).status === 403 && (await call('POST', `${G}/customers/${cB.body.id}/opt-in`, 'sa', { channel: 'email', reason: 'Confirmed by phone call today' })).status === 200 && (await call('GET', `${G}/customers/${cB.body.id}`, 'sa')).body.contact.channels.find((c) => c.channel === 'email').how === 'Recorded by an Admin');
+    check('C36 only an Admin can record permission (BDE 403); the Admin\'s record shows who / how', (await call('POST', `${G}/customers/${cB.body.id}/opt-in`, 'bt', { channel: 'whatsapp', reason: 'they said yes' })).status === 403 && (await call('POST', `${G}/customers/${cB.body.id}/opt-in`, 'sa', { channel: 'email', reason: 'Confirmed by phone call today' })).status === 200 && (await call('GET', `${G}/customers/${cB.body.id}`, 'sa')).body.contact.channels.find((c) => c.channel === 'email').how === 'Recorded by an Admin');
 
     // ---- export
     const ex = await call('GET', `${G}/customers/export${qs({ q: 'ZZTEST' })}`, 'sa');
@@ -249,7 +253,7 @@ const qs = (o) => `?${Object.entries(o).filter(([, v]) => v !== undefined && v !
     const wbk = ex.status === 200 ? XLSX.read(ex.buf, { type: 'buffer' }) : null;
     const sheet = wbk ? XLSX.utils.sheet_to_json(wbk.Sheets[wbk.SheetNames[0]], { header: 1 }) : [];
     check('C37 Export Excel (Admin): a real .xlsx with the column names and the rows', ex.status === 200 && /spreadsheetml/.test(ex.type) && sheet.length >= 4 && sheet[0].includes('Customer Name') && sheet[0].includes('Permission') && sheet[0].includes('Lead stage'), { s: ex.status, h: sheet[0] });
-    check('C38 Export is Admin only (TL 403, BDE 403, Manager 403) and is audited without a phone or email', (await call('GET', `${G}/customers/export`, 'tl')).status === 403 && (await call('GET', `${G}/customers/export`, 'bde')).status === 403 && (await call('GET', `${G}/customers/export`, 'am')).status === 403 && await (async () => { const a = await prisma.auditLog.findFirst({ where: { userId: sa.id, action: 'Outreach contacts downloaded', toValue: { contains: 'Customers page' } }, orderBy: { createdAt: 'desc' } }); return !!a && !/\d{8,}|@/.test(a.toValue || ''); })());
+    check('C38 Export is Admin only (TL 403, BDE 403, Manager 403) and is audited without a phone or email', (await call('GET', `${G}/customers/export`, 'tl')).status === 403 && (await call('GET', `${G}/customers/export`, 'bt')).status === 403 && (await call('GET', `${G}/customers/export`, 'am')).status === 403 && await (async () => { const a = await prisma.auditLog.findFirst({ where: { userId: sa.id, action: 'Outreach contacts downloaded', toValue: { contains: 'Customers page' } }, orderBy: { createdAt: 'desc' } }); return !!a && !/\d{8,}|@/.test(a.toValue || ''); })());
 
     // ================================================================ I: IMPORT (the same engine, new boxes)
     const csv = (rows) => Buffer.from(`${rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n')}\r\n`);
@@ -392,7 +396,7 @@ const qs = (o) => `?${Object.entries(o).filter(([, v]) => v !== undefined && v !
     check('W22 the maker edits the form and names a Team Lead as a permitted member; who may open it follows', mem.status === 200 && mem.body.form.memberIds.includes(tl.id) && (await call('GET', `${G}/forms`, 'tl')).body.forms.some((f) => f.id === form.id) && (await call('GET', `${G}/forms/submissions${qs({ formId: form.id })}`, 'tl')).body.rows.length >= 3);
     check('W23 a permitted member who is not the maker cannot change or delete the form (403)', (await call('PUT', `${G}/forms/${form.id}`, 'tl', { title: 'hack' })).status === 403 && (await call('DELETE', `${G}/forms/${form.id}`, 'tl')).status === 403);
     const tab = await call('GET', `${G}/customers${qs({ form: form.id })}`, 'sa');
-    const tabB = await call('GET', `${G}/customers${qs({ form: form.id })}`, 'bde');
+    const tabB = await call('GET', `${G}/customers${qs({ form: form.id })}`, 'bt');
     check('W24 the Customers form tab shows only the people that form collected (BDE: only if they are his / her own)', tab.body.total >= 2 && tab.body.contacts.every((c) => /^Form:/.test(c.source)) && tabB.body.total === tab.body.total && tabB.body.contacts.every((c) => /•/.test(c.phone)), { a: tab.body.total, b: tabB.body.total });
     const off = await call('PUT', `${G}/forms/${form.id}`, 'bde', { title: `ZZTEST Form ${RUN}`, status: 'off' });
     check('W25 switched off = the public link stops (404); switched on again it works', off.status === 200 && (await http('GET', P)).status === 404 && (await call('PUT', `${G}/forms/${form.id}`, 'bde', { title: `ZZTEST Form ${RUN}`, status: 'on' })).status === 200 && (await http('GET', P)).status === 200);

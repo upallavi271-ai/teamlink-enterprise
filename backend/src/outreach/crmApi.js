@@ -181,7 +181,11 @@ async function metaOf(user, defs, type) {
   let forms = [];
   try { forms = (await require('./forms').list(user)).forms.map((f) => ({ id: f.id, title: f.title })); } catch { forms = []; } // eslint-disable-line global-require
   const ready = await S.ready();
+  // a Team Lead / Senior TL / BDE TL sees their own department's customers: the page says which department(s) (founder 2026-12-02)
+  const lead = ['tl', 'bdetl'].includes(A.kind(user));
+  const myDepts = lead && type !== 'internal' ? (await require('./deptCustomers').departmentsOf(user)).map((d) => require('../utils/omniWsNames').title(d)) : []; // eslint-disable-line global-require
   return {
+    departmentScope: lead && type !== 'internal', departments: myDepts,
     fields: defs.map((f) => ({ id: f.id, name: f.name, type: f.type, options: f.options || [], color: f.color, required: f.required, description: f.description })),
     kinds: ready ? (await S.industries()).map((i) => i.name) : [], forms, canImport: A.mayWrite(user, type), canAdd: A.mayWrite(user, type), canExport: A.isAdmin(user), canImportAts: A.has('mayImportAts')(user), canInternal: A.seesInternal(user),
     canPromo: A.seesLeads(user), isAdmin: A.isAdmin(user), masked: A.masked(user), canOptOut: A.mayOptOut(user), canOptIn: A.mayOptIn(user),
