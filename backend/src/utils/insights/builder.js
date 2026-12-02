@@ -422,6 +422,17 @@ function parseQuestion(q, forceEntity = null) {
     from = `${y}-${String(mi + 1).padStart(2, '0')}-01`;
     to = C.addDays(mi === 11 ? `${y + 1}-01-01` : `${y}-${String(mi + 2).padStart(2, '0')}-01`, -1);
     range2 = 'custom';
+  } else if (range === 'all') {
+    // A YEAR typed alone ("2025 joinings", founder 2026-12-02: it was read as this year): that calendar year; a financial year
+    // ("FY 2025-26", "2025-26", "financial year 2025") = 1 April to 31 March
+    const fy = /\b(?:fy|financial year|f\.y\.?)\s*'?(20\d{2})(?:\s*[-/]\s*(\d{2}|20\d{2}))?\b|\b(20\d{2})\s*[-/]\s*(\d{2})\b/.exec(t);
+    const yr = /\b(20\d{2})\b/.exec(t);
+    if (fy) {
+      const y = Number(fy[1] || fy[3]);
+      from = `${y}-04-01`; to = `${y + 1}-03-31`; range2 = 'custom';
+    } else if (yr && Number(yr[1]) >= 2015 && Number(yr[1]) <= 2100) {
+      from = `${yr[1]}-01-01`; to = `${yr[1]}-12-31`; range2 = 'custom';
+    }
   }
   const filters = [];
   let dateBy = null;
