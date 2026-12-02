@@ -242,7 +242,7 @@ export default function ProfitLoss() {
 
       <div className={`pl-answer ${s.result < 0 ? 'is-loss' : 'is-profit'}`}>
         <div className="pl-answer-text">
-          {periodText || 'No month with bills in this period'}: earned <b>{lakh(s.income)}</b> (final amount after TDS <b>{lakh(s.final)}</b>), spent <b>{lakh(s.costs)}</b>, so a <b>{s.result < 0 ? 'loss' : 'profit'} of {lakh(Math.abs(s.result))}</b>.
+          {periodText || 'No month with bills in this period'}: earned <b>{lakh(s.income)}</b>, final amount after TDS <b>{lakh(s.final)}</b>, less spent (salary, PF / ESI / PT, office and expenses) <b>{lakh(s.costs)}</b>, so a <b>{s.result < 0 ? 'loss' : 'profit'} of {lakh(Math.abs(s.result))}</b>.
         </div>
         <div className="pl-answer-facts">
           {topEarner && <span>Top recruiter: <b>{topEarner.name}</b> ({lakh(topEarner.result)} after salary)</span>}

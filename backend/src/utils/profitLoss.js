@@ -124,7 +124,8 @@ async function buildProfitLoss({
       month: k, open, noBills,
       invoices: m.invoices, joinings: m.joinings, income: R(m.income), gst: R(m.gst), tds: R(m.tds), final: R(m.income - m.tds), received: R(m.received),
       payroll: R(m.payroll), payrollPeople: m.payrollPeople, statutory: R(m.statutory), office: R(m.office), costs: R(cost),
-      result: open || noBills ? null : R(m.income - cost),
+      // profit / loss = FINAL amount (before GST less the TDS the clients cut) minus everything spent (founder 2026-12-02)
+      result: open || noBills ? null : R(m.income - m.tds - cost),
       feePerJoining: m.joinings ? R(m.feeByJoin / m.joinings) : null,
       leftOut: { salary: R(m.leftOut.salary), tds: R(m.leftOut.tds), assets: R(m.leftOut.assets) },
     };
@@ -182,7 +183,7 @@ async function buildProfitLoss({
       const items = checks.filter((c) => c.kind === kind);
       return items.length ? { kind, title, effect, count: items.length, amount: R(items.reduce((t, c) => t + (c.amount || 0), 0)), items } : null;
     }).filter(Boolean),
-    rules: 'Income is the fee on the month\'s invoices before GST, after credit notes. Costs are gross payroll, PF / ESI / PT and office bills before GST. Salary bills (the payroll\'s own payout), TDS deposits, assets bought and credit-card bill payments (what was bought on the card is the expense) are left out.',
+    rules: 'Income is the fee on the month\'s invoices before GST, after credit notes. Final amount is that income less the TDS the clients cut (as Final amount on Invoices). Profit / loss = Final amount minus Spent. Costs are gross payroll, PF / ESI / PT and office bills before GST. Salary bills (the payroll\'s own payout), TDS deposits, assets bought and credit-card bill payments (what was bought on the card is the expense) are left out.',
   };
 }
 
@@ -249,7 +250,7 @@ async function whoAndWhat({ invoices, scope, rows, at }) {
     people: peopleRows,
     clients: clientRows,
     costLines: costRows,
-    summary: { income, final: R(income - rows.reduce((t, r) => t + (Number(r.tds) || 0), 0)), costs: costTotal, result: R(income - costTotal) },
+    summary: (() => { const final = R(income - rows.reduce((t, r) => t + (Number(r.tds) || 0), 0)); return { income, final, costs: costTotal, result: R(final - costTotal) }; })(),
   };
 }
 
