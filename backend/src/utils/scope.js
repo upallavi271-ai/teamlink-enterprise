@@ -687,7 +687,10 @@ const BDE_CANDIDATE_STAGES = [
 // Two BDE seats on one desk (utils/bdeSplit.js): the jobs stay split, but a profile WAITING for the BDE check (WITH_BDE) shows to
 // both seats, so either can check it and send it on (founder 2026-11-30: a TL's profile on one seat's job reached only that seat),
 // and every joining of the desk shows to both too (founder 2026-11-30: every Team A and Team B joining for each Education BDE).
-const SPLIT_SHARED_STAGES = ['WITH_BDE', 'JOINED', 'HIRED'];
+// ...and every profile at the client steps (founder 2026-12-02: "ee profiles kuda bde ki chupinchali, interview book cheyyadaniki" -
+// "Yes, both see them"): shared with the client, client review / shortlist, interview, selected, offer - so either Education BDE can
+// book the interview. The requirements themselves stay split.
+const SPLIT_SHARED_STAGES = ['WITH_BDE', 'BDE_APPROVED', 'SHARED_WITH_CLIENT', 'CLIENT_REVIEW', 'CLIENT_SHORTLISTED', 'INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED', 'SELECTED', 'OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED'];
 function bdeDeskShareWhere(user, s) {
   if (s.atsRole !== 'BDE' || isBdeTl(user)) return null;
   const depts = s.bdeDeskRequirementDepartments || [];
