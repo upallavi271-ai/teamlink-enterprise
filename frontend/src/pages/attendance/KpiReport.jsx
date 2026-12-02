@@ -369,7 +369,7 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
             <ScrollTable maxHeight="60vh">
               <table>
                 <thead>
-                  <tr><th>Name</th><th>Employee ID</th><th>Department</th><th>Date</th><th>First in</th><th>Last out</th><th title="First check-in to last check-out">Total working time</th><th title="How many times the person punched, each time with where it came from">Punches</th><th title="Every punch between the check-in and the check-out: out → back, and the time away.">Time interval</th><th>Check-in method · Work location</th><th>Result</th><th>Why</th></tr>
+                  <tr><th>Name</th><th>Employee ID</th><th>Department</th><th>Date</th><th>First in</th><th>Last out</th><th title="First check-in to last check-out">Total working time</th><th title="How many times the person punched, with each time. Open All punches to see where each came from.">Punches</th><th title="Every punch between the check-in and the check-out: out → back, and the time away.">Time interval</th><th>Check-in method · Work location</th><th>Result</th><th>Why</th></tr>
                 </thead>
                 <tbody>
                   {page.slice.map((x) => [(

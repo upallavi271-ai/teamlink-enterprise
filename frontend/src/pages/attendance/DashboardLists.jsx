@@ -15,20 +15,19 @@ import { downloadFrom } from './MyAttendance.jsx';
 import { PunchToggle, PunchDetails } from '../../components/PunchSourceChip.jsx';
 
 const hhmm = (t) => (t ? String(t).slice(0, 5) : '—');
-// The short word on each punch time: where the punch came from.
-const PUNCH_FROM = { web: 'Web', biometric: 'Device', bioimport: 'Import', pulse: 'Import', hr: 'HR' };
 // What each time is on the day (server: utils/punchIntervals.js).
 const PUNCH_KIND = { checkin: 'Check-in', checkout: 'Check-out', interval: 'Interval', extra: 'Outside the day' };
 const minsText = (m) => (m == null ? '' : m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m} min`);
 const spanName = (from, to) => (from === to ? from : `${from}_to_${to}`);
 
-// Every punch time of a day, each saying where it came from.
+// Every time of a day, plain (founder 2026-12-02: "9:10, 9:16 are intervals, do not write HR 9:10 like that"): no HR / Device / Web word on
+// the time. Hover a time, or open "All punches", to see where it came from.
 export function PunchTimes({ list }) {
   return (
     <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 4 }}>
       {list.map((p, i) => (
-        <span key={`${p.time}-${i}`} className={`psc-chip psc-${p.source}`} title={`${p.time} · ${PUNCH_KIND[p.kind] || (p.direction === 'Out' ? 'Out' : 'In')} · ${p.from}`}>
-          {hhmm(p.time)} <span style={{ fontWeight: 400 }}>{PUNCH_FROM[p.source] || p.from}</span>
+        <span key={`${p.time}-${i}`} className="psc-chip psc-plain" title={`${p.time} · ${PUNCH_KIND[p.kind] || (p.direction === 'Out' ? 'Out' : 'In')} · ${p.from}`}>
+          {hhmm(p.time)}
         </span>
       ))}
     </span>
@@ -36,7 +35,7 @@ export function PunchTimes({ list }) {
 }
 
 // Every punch between the check-in and the check-out: out -> back, with the time away.
-export function Intervals({ intervals, total, hrSet, hasPunches }) {
+export function Intervals({ intervals, total, hasPunches }) {
   return (
     <>
       {(intervals || []).length
@@ -52,7 +51,6 @@ export function Intervals({ intervals, total, hrSet, hasPunches }) {
           </>
         )
         : <span className="cell-muted">{hasPunches ? 'No interval' : '—'}</span>}
-      {hrSet && <div className="small-muted" title="HR set the check-in / check-out by hand; they stand over the device punches">HR set times</div>}
     </>
   );
 }
@@ -136,8 +134,8 @@ export function PunchLogList({ from, to, dept, emp, how, src }) {
       q={q} setQ={setQ} onExport={exportAs} busy={busy} disabled={!data} open={open} setOpen={setOpen}
       hint={(
         <>
-          <b>Punches</b> = how many times the person punched that day. Each time says where it came from: <b>Device</b> (biometric machine), <b>Web</b> (web / mobile check-in),
-          {' '}<b>Import</b> (old HRMS file) or <b>HR</b> (typed or set by HR). <b>Time interval</b> = every punch between the check-in and the check-out, out → back, with the time away.
+          <b>Punches</b> = how many times the person punched that day, with each time. Open <b>All punches</b> to see where each one came from.
+          {' '}<b>Time interval</b> = every punch between the check-in and the check-out, out → back, with the time away.
           {' '}<label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, margin: '0 0 0 8px' }} title="Also list the people on the rolls with no punch that day">
             <input type="checkbox" style={{ width: 15, height: 15, minHeight: 0, minWidth: 0 }} checked={absentees} onChange={(e) => setAbsentees(e.target.checked)} /> Show people without punches
           </label>

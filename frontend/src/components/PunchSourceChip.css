@@ -5,6 +5,7 @@
 .psc-chip.psc-bioimport { background: #f1f5f9; color: #334155; border-color: #cbd5e1; }
 .psc-chip.psc-pulse { background: #fff4e0; color: #9a5b00; border-color: #f5d49a; }
 .psc-chip.psc-hr { background: #f3e8ff; color: #6b21a8; border-color: #dcc2f7; }
+.psc-chip.psc-plain { background: #f1f5f9; color: #0f172a; border-color: #cbd5e1; }
 .psc-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .psc-chips b { font-weight: 700; }
 .psc-filter { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 10px; }
