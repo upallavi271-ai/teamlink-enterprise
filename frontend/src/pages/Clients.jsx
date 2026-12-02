@@ -355,8 +355,8 @@ export default function Clients() {
   const pfDates = rangeDates(pf.range, pf.from, pf.to);
   // The effective filter set: the panel's + the bar's.
   const ef = useMemo(() => ({
-    ...filters, department: pf.department || '', owner: pf.bdeId || '', clientId: pf.clientId || '',
-  }), [filters, pf.department, pf.bdeId, pf.clientId]);
+    ...filters, department: pf.department || '', owner: pf.bdeId || '', recruiter: pf.recruiterId || '', clientId: pf.clientId || '',
+  }), [filters, pf.department, pf.bdeId, pf.recruiterId, pf.clientId]);
   const has = (k) => (meta?.filters || []).includes(k);
   const activeFilterCount = Object.values(filters).filter(Boolean).length;
   const panelFilterCount = Object.entries(filters).filter(([k, v]) => k !== 'search' && v).length;
@@ -372,6 +372,7 @@ export default function Clients() {
     const in30 = ymd(new Date(Date.now() + 30 * 86400000));
     return [
       { key: 'industry', get: (c) => c.industry },
+      { key: 'recruiter', get: (c) => c.recruiters || [] }, // the recruiters named on the client's requirements (founder 2026-12-02)
       { key: 'owner', get: (c) => c.bdeOwner || c.bdeName, label: (v) => (v ? (clients.find((c) => (c.bdeOwner || c.bdeName) === v)?.bdeLabel || v) : v) },
       { key: 'unassigned', get: (c) => (String(c.bdeOwner || '').trim() ? null : '1') },
       { key: 'department', get: (c) => deptOfClient(c, myDepts) || NO_DEPT, label: (v) => (v === NO_DEPT ? 'No department' : deptLabel(v)) },
@@ -448,7 +449,10 @@ export default function Clients() {
   const barOptions = useMemo(() => ({
     department: facets.department || [],
     clientId: facets.clientId || [],
-    people: (facets.owner || []).map((o) => ({ ...o, value: `bde:${o.value}`, group: 'Client managers (BDE)' })),
+    people: [
+      ...(facets.owner || []).map((o) => ({ ...o, value: `bde:${o.value}`, group: 'Client managers (BDE)' })),
+      ...(facets.recruiter || []).map((o) => ({ ...o, value: `rec:${o.value}`, group: 'Recruiters' })), // clients each recruiter works on
+    ],
   }), [facets]);
 
 

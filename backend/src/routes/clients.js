@@ -332,7 +332,7 @@ function healthOf(lastAt, liveReqs, now = Date.now()) {
 const PIPELINE_WORK_FIELDS = [
   'workStatus', 'nextAction', 'nextActionKind', 'candidatesPending', 'nextActionOwner', 'nextActionDue',
   'nextActionOverdue', 'awaitingDecision', 'candidatesSubmitted', 'candidatesTotal', 'clientInterviews',
-  'selectedCount', 'pendingDecisions', 'awaitingFeedback', 'recruiterName',
+  'selectedCount', 'pendingDecisions', 'awaitingFeedback', 'recruiterName', 'recruiters',
 ];
 const COMMERCIAL_WORK_FIELDS = ['guaranteeDays', 'inGuarantee', 'guaranteeEnds'];
 function workFor(role, row) {
@@ -464,7 +464,7 @@ async function clientWorkload(user, clients, { allClients = false } = {}) {
       // AND, not a spread: requirementWhere() may itself carry clientId.
       where: { AND: [bdeTl ? {} : teamRequirementWhere(user), clientIn ? { clientId: clientIn } : {}] },
       select: {
-        id: true, clientId: true, status: true, recruiterId: true, title: true, specialisation: true, specialisationId: true, qualificationId: true,
+        id: true, clientId: true, status: true, recruiterId: true, recruiterIds: true, title: true, specialisation: true, specialisationId: true, qualificationId: true,
         bde: { select: { name: true } }, recruiter: { select: { name: true } },
       },
     }),
@@ -621,6 +621,10 @@ async function clientWorkload(user, clients, { allClients = false } = {}) {
   });
 
   const today = new Date(`${todayIso}T00:00:00Z`);
+  // THE RECRUITERS OF A CLIENT (founder 2026-12-02: "ikkada recruiters names kuda vacheylaaga chudu" - the Clients page's person filter):
+  // everyone named on its requirements, the main recruiter and the co-recruiters
+  const coIdsAll = [...new Set(reqRows.flatMap((r) => String(r.recruiterIds || '').split(',').map((x) => x.trim()).filter(Boolean)))];
+  const coName = new Map(coIdsAll.length ? (await prisma.user.findMany({ where: { id: { in: coIdsAll } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]) : []);
   const out = new Map();
   clients.forEach((c) => {
     const mine = appsByClient.get(c.id) || [];
@@ -747,6 +751,7 @@ async function clientWorkload(user, clients, { allClients = false } = {}) {
       bdePosition: bdeName ? bdeDir.positionFor(bdeName) : null,
       bdeLabel: bdeName ? bdeDir.labelFor(bdeName) : null,
       recruiterName: recruiterName || null,
+      recruiters: [...new Set(allReqs.flatMap((r) => [r.recruiter && r.recruiter.name, ...String(r.recruiterIds || '').split(',').map((x) => coName.get(x.trim()))]).filter(Boolean))].sort(),
       accountOwner: c.accountManager || bdeName || null,
       // §8.1 — Client Health badge.
       ...healthOf(last ? last.at : null, reqs.length),
