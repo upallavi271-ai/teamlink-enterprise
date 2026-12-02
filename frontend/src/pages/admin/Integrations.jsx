@@ -474,6 +474,14 @@ export default function Integrations() {
                     </div>
                     {c.error && !c.jobBoard && <div className="cell-muted" style={{ padding: '0 18px 10px', fontSize: 11.5, color: 'var(--red)' }}>{c.error}</div>}
                     {c.jobBoard && <JobBoardIntegration channel={c} run={run} onConfigure={openConfigure} reloadKey={`${c.state}|${c.lastTest || ''}|${c.lastSync || ''}`} />}
+                    {c.mailboxes && (
+                      <div className="cell-muted" style={{ padding: '0 18px 10px', fontSize: 12 }}>
+                        {c.mailboxes.connected
+                          ? `Connected through ${c.mailboxes.connected} response mailbox${c.mailboxes.connected === 1 ? '' : 'es'} (the Job Portal reads the ${c.name} response mails${c.mailboxes.lastRead ? `, last read ${new Date(c.mailboxes.lastRead).toLocaleString('en-IN')}` : ''}).`
+                          : `No ${c.name} response mailbox is connected yet - connect one in Naukri & Shine mailboxes to bring ${c.name} responses in.`}
+                        {c.mailboxes.failing > 0 && <div style={{ color: 'var(--red)' }}>{`${c.mailboxes.failing} mailbox${c.mailboxes.failing === 1 ? '' : 'es'} failing: `}{c.mailboxes.failingList.map((m) => `${m.address}${m.recruiter ? ` (${m.recruiter})` : ''} - ${m.error}`).join('; ')}</div>}
+                      </div>
+                    )}
                     {c.id === 'naukri' && <NaukriMethods />}
                   </div>
                 ))}

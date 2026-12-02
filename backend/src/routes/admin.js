@@ -2014,6 +2014,25 @@ router.get('/integrations', requirePerm(null, 'administration', 'Integrations', 
     bioChannel.state = device ? bio.deviceState(device).state : 'Not Connected';
     bioChannel.device = shapeDevice(device);
   }
+  // NAUKRI / SHINE ARE CONNECTED THROUGH THEIR RESPONSE MAILBOXES (founder 2026-12-02: "naukari, shine ivi connect ayyi vunnayi kabbti ...
+  // integrations lo connected ani pettu"): the Job Portal reads the response mails (Integrations > Naukri & Shine mailboxes). A board
+  // with at least one working mailbox shows Connected, with how many work and which fail; the paid posting API stays as it was.
+  try {
+    const { portalFetch } = require('../utils/jobPortalBridge'); // eslint-disable-line global-require
+    const r = await portalFetch('/integrations/teamlink/mailboxes/intake/source-connections', { timeoutMs: 6000 });
+    ['naukri', 'shine'].forEach((src) => {
+      const ch = channels.find((c) => c.id === src);
+      if (!ch) return;
+      const list = (r.connections || []).filter((c) => c.source === src);
+      const ok = list.filter((c) => c.status === 'connected');
+      ch.mailboxes = {
+        connected: ok.length, failing: list.length - ok.length,
+        lastRead: ok.map((c) => c.lastSyncAt).filter(Boolean).sort().pop() || null,
+        failingList: list.filter((c) => c.status !== 'connected').map((c) => ({ address: c.address, recruiter: c.recruiterName || null, error: String(c.lastError || c.statusLabel || '').slice(0, 160) })),
+      };
+      if (ok.length && ch.state !== 'Connected') { ch.state = 'Connected'; ch.connectedVia = 'mailbox'; }
+    });
+  } catch { /* the Job Portal not reachable: the cards keep their own state */ }
   res.json({
     groups: INTEGRATION_GROUPS,
     channels,
