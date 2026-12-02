@@ -942,12 +942,30 @@ function joinedMatches(days, q) {
 // SPECIALIZATION AND EXPERIENCE FILTERS WITH COUNTS (founder 2026-11-17: "specialization meedha click cheyyagane radiology 7, cardiology 8, gynecology ...,
 // M.Tech 10, CSE 11; experience kuda filter undali - complete ATS lo"). The specialization is the master name when the profile is mapped, else the free text
 // the profile carries, tidied (so "radiology" and "Radiology " count together). Experience in bands.
+// ONE OPTION PER BRANCH (founder 2026-12-02: "Cse 507, CSE 65" were two options - "rendu cheyyu"): the Specialization filter reads the
+// words case-blind and puts the usual ways of writing one branch under one name. Only the label is shared; the profile keeps its words.
+const SPEC_SAME = [
+  [/^(cse|cs|c\.s\.e|computer science( and | & | )?(engineering|engg)?|computer science engineering|b\.?tech ?\(?cse\)?)$/i, 'CSE'],
+  [/^(ece|e\.c\.e|electronics( and | & | )communications?( engineering| engg)?|electronics & communication engineering)$/i, 'ECE'],
+  [/^(eee|electrical( and | & | )electronics( engineering| engg)?)$/i, 'EEE'],
+  [/^(it|information technology)$/i, 'IT'],
+  [/^(ai ?& ?ml|ai ?- ?ml|aiml|ai and ml|artificial intelligence( and | & )machine learning|cse ?\(?ai ?& ?ml\)?)$/i, 'AI & ML'],
+  [/^(ai ?& ?ds|aids|ai and ds|artificial intelligence( and | & )data science)$/i, 'AI & DS'],
+  [/^(mech|mechanical|mechanical engineering)$/i, 'Mechanical'],
+  [/^(civil|civil engineering)$/i, 'Civil'],
+  [/^(nursing|staff nurs(e|ing)|gnm|b\.?sc nursing)$/i, 'Nursing'],
+  [/^(hr|human resources?|human resource management)$/i, 'HR'],
+  [/^(maths|mathematics)$/i, 'Mathematics'],
+];
 function specText(s) {
   const t = String(s || '').replace(/\s+/g, ' ').trim();
   if (!t) return null;
-  return t.split(' ').map((w) => (w.length <= 4 && w === w.toUpperCase() ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())).join(' ').slice(0, 60);
+  // a short all-letters word is an abbreviation whatever its case ("Cse", "cse", "CSE" -> "CSE"); other words start with a capital
+  return t.split(' ').map((w) => (/^[a-z]{2,3}$/i.test(w) && !/^(and|the|of|in|for)$/i.test(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())).join(' ').slice(0, 60);
 }
-const specOf = (c, specL) => (specL && c.specialisationId && specL.spec(c.specialisationId)) || specText(c.specialization);
+// the branch label: the usual spellings of one branch share one name (SPEC_SAME); only for Specialization, never the Qualification
+const specLabel = (v) => { const t = String(v || '').replace(/\s+/g, ' ').trim(); const same = t && SPEC_SAME.find(([re]) => re.test(t)); return same ? same[1] : specText(t); };
+const specOf = (c, specL) => (specL && c.specialisationId && specL.spec(c.specialisationId)) || specLabel(c.specialization);
 const qualOf = (c, specL) => (specL && c.qualificationId && specL.qual(c.qualificationId)) || specText(c.education);
 const EXP_BANDS = [['0-1', 0, 1], ['1-3', 1, 3], ['3-5', 3, 5], ['5-10', 5, 10], ['10+', 10, Infinity]];
 function expBandOf(y) {
