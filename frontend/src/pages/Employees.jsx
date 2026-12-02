@@ -1,22 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import GeneratePassword from '../components/GeneratePassword.jsx';
 import { PasswordBadge, PasswordStatusRows } from '../components/PasswordStatus.jsx';
-import { HR_STATUSES, hrStatusOf } from '../hrStatus';
+import { HR_STATUSES } from '../hrStatus';
+import { inStatus, employeeMatches, filterCounts, positionLabel } from '../employeeFilters.js'; // who the table shows + the numbers beside each dropdown choice
 
 // The status filter: the five HRMS statuses plus On Probation and Rejoined (founder, 2026-10-15).
 const STATUS_CHOICES = ['Active', 'On Probation', 'Rejoined', ...HR_STATUSES.filter((s) => s !== 'Active')];
-function inStatus(e, st) {
-  if (st === 'On Probation') return e.employmentStatus === 'On Probation';
-  if (st === 'Rejoined') return !!e.rejoined;
-  return hrStatusOf(e.employmentStatus, e.loginStatus) === st;
-}
 // "Apr 2026" — seat dates are YYYY-MM-DD strings.
 const seatMonth = (iso) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }) : '');
 import { Link } from 'react-router-dom';
 import EmployeePhoto from '../components/EmployeePhoto.jsx';
 import api from '../api';
 import useClientFilters from '../components/ats/useClientFilters.jsx';
-import { dropDefaultStatus } from '../components/ats/rowFilters.js';
 import Pager, { usePaged } from '../components/Pager.jsx';
 import SendManyDialog from '../components/messaging/SendMessage.jsx'; // message the employees shown (templates, preview, confirm)
 import useMayMessage from '../components/messaging/useMayMessage.js'; // the server says who may message many employees at once
@@ -302,36 +297,27 @@ export default function Employees() {
   const tenureIn = (e, code) => [...(e.seats || [])].reverse().find((t) => t.code === code) || null;
   // `ignoreStatus`: the TL-wise view counts every status (its columns ARE the
   // status split), under all the other filters.
-  const matchesFilters = (e, ignoreStatus = false) => {
-    if (filters.position && !(e.seats || []).some((t) => t.code === filters.position)) return false;
-    const q = filters.q.trim().toLowerCase();
-    if (q && !`${e.name} ${e.employeeCode} ${e.email || ''} ${e.phone || ''} ${e.designation || ''} ${e.department || ''}`.toLowerCase().includes(q)) return false;
-    if (filters.dept && e.department !== filters.dept) return false;
-    if (filters.designation && e.designation !== filters.designation) return false;
-    if (filters.role && (e.role || '') !== filters.role
-      && !Object.values(e.productRoles || {}).includes(filters.role)) return false;
-    // WHOLE HISTORY (founder 2026-11-20): a search or any filter looks at everybody, people who have left included, unless a status was picked on purpose
-    const widened = dropDefaultStatus(filters.status, 'Active', !!q || cf.active);
-    if (!ignoreStatus && !filters.position && filters.status && !widened && !inStatus(e, filters.status)) return false;
-    if (filters.login && e.loginStatus !== filters.login) return false;
-    return true;
-  };
+  // (the rule itself lives in employeeFilters.js so the numbers beside the dropdown choices use the very same one)
+  const matchesFilters = (e, ignoreStatus = false) => employeeMatches(e, filters, { barOn: !!cf.active, ignoreStatus });
   const filtered = useMemo(() => cf.rows.filter((e) => matchesFilters(e)).sort((a, b) => (filters.position
     ? (tenureIn(a, filters.position)?.from || '').localeCompare(tenureIn(b, filters.position)?.from || '')
     : 0)), [cf.rows, filters]); // eslint-disable-line react-hooks/exhaustive-deps
   const tlWiseIds = useMemo(() => cf.rows.filter((e) => matchesFilters(e, true)).map((e) => e.id), [cf.rows, filters]); // eslint-disable-line react-hooks/exhaustive-deps
+  // THE NUMBERS BESIDE THE DROPDOWN CHOICES (founder 2026-12-02): each is what the table would show if you chose it now - under the
+  // Status (Active ...), login state, search, shared bar and the other dropdowns; a dropdown leaves its OWN choice out of its numbers,
+  // so every choice stays on offer. Same rule as the table (employeeFilters.js), over the same people (cf.rows).
+  const counts = useMemo(() => filterCounts(cf.rows, filters, { barOn: !!cf.active }), [cf.rows, cf.active, filters]);
   // The Positions dropdown: every seat anyone has held, in the chosen
-  // department, with how many people have sat in it.
+  // department, with how many people have sat in it (n) and how many of them the filters let through (shown).
   const positionOptions = useMemo(() => {
-    const count = new Map();
+    const seats = new Set();
     rows.forEach((e) => (e.seats || []).forEach((t) => {
       if (filters.dept && t.department && t.department !== filters.dept) return;
-      if (!count.has(t.code)) count.set(t.code, new Set());
-      count.get(t.code).add(e.id);
+      seats.add(t.code);
     }));
-    return [...count.entries()].map(([code, ids]) => ({ code, n: ids.size }))
+    return [...seats].map((code) => ({ code, n: counts.position.byAll[code] || 0, shown: counts.position.by[code] || 0 }))
       .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
-  }, [rows, filters.dept]);
+  }, [rows, filters.dept, counts]);
 
   // 257 employee records after the import, so the table shows a page at a
   // time. `filtered` stays whole for the counts and the filter dropdowns.
@@ -345,11 +331,7 @@ export default function Employees() {
     return out;
   }, [rows]);
   // how many people hold each department / designation / role (2026-11-18: every filter shows its counts and the overall count)
-  const countOf = useMemo(() => {
-    const out = { department: {}, designation: {}, role: {} };
-    rows.forEach((e) => ['department', 'designation', 'role'].forEach((k) => { if (e[k]) out[k][e[k]] = (out[k][e[k]] || 0) + 1; }));
-    return out;
-  }, [rows]);
+  const countOf = { department: counts.department.by, designation: counts.designation.by, role: counts.role.by };
   const rowDepts = useMemo(() => [...new Set(rows.map((e) => e.department).filter(Boolean))].sort(), [rows]);
   // Every configured designation (incl. Role Catalog custom roles), not only
   // the ones somebody already holds — a role added a minute ago is filterable.
@@ -818,19 +800,23 @@ export default function Employees() {
           value={filters.q} onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value }))}
         />
         <Combo value={filters.dept} onChange={(e) => setFilters((f) => ({ ...f, dept: e.target.value }))}>
-          <option value="">{`All departments (${rows.filter((e) => e.department).length})`}</option>
+          <option value="">{`All departments (${counts.department.all})`}</option>
           {rowDepts.map((d) => <option key={d} value={d}>{`${d} (${countOf.department[d] || 0})`}</option>)}
         </Combo>
         <Combo value={filters.designation} onChange={(e) => setFilters((f) => ({ ...f, designation: e.target.value }))}>
-          <option value="">{`All designations (${rows.filter((e) => e.designation).length})`}</option>
+          <option value="">{`All designations (${counts.designation.all})`}</option>
           {rowDesignations.map((d) => <option key={d} value={d}>{`${d} (${countOf.designation[d] || 0})`}</option>)}
         </Combo>
         <Combo value={filters.position} onChange={(e) => setFilters((f) => ({ ...f, position: e.target.value }))}>
-          <option value="">{`All positions (${positionOptions.reduce((s, o) => s + (Number(o.n) || 0), 0)})`}</option>
-          {positionOptions.map((o) => <option key={o.code} value={o.code}>{`${o.code} · ${o.n} ${o.n === 1 ? 'person' : 'people'}`}</option>)}
+          <option value="">{(() => {
+            const shown = positionOptions.reduce((s, o) => s + o.shown, 0);
+            const ever = positionOptions.reduce((s, o) => s + o.n, 0);
+            return `All positions (${shown === ever ? ever : `${shown} of ${ever}`})`;
+          })()}</option>
+          {positionOptions.map((o) => <option key={o.code} value={o.code}>{positionLabel(o.code, o.shown, o.n)}</option>)}
         </Combo>
         <Combo value={filters.role} onChange={(e) => setFilters((f) => ({ ...f, role: e.target.value }))}>
-          <option value="">{`All roles (${rows.filter((e) => e.role).length})`}</option>
+          <option value="">{`All roles (${counts.role.all})`}</option>
           {rowRoles.map((r) => <option key={r} value={r}>{`${atsRoleLabel(r)} (${countOf.role[r] || 0})`}</option>)}
         </Combo>
         <Combo value={filters.status} onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))}>
