@@ -256,6 +256,10 @@ async function duplicateMatches(user, { email, phone, name, excludeId, dob, educ
     },
   });
   const byId = new Map(rows.map((r) => [r.id, r]));
+  // who HOLDS each application (its own recruiter), not the requirement's first recruiter (2026-12-02: the panel said "Already with
+  // Ashravya" for a candidate held by N Saikumar)
+  const ownerIds = [...new Set(rows.flatMap((r) => r.applications.map((a) => a.ownerRecruiterId)).filter(Boolean))];
+  const ownerName = new Map(ownerIds.length ? (await prisma.user.findMany({ where: { id: { in: ownerIds } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]) : []);
   const s = scopeOf(user);
   return hits.filter((h) => byId.has(h.id)).map((h) => {
     const c = byId.get(h.id);
@@ -280,7 +284,7 @@ async function duplicateMatches(user, { email, phone, name, excludeId, dob, educ
         const last = [...c.applications].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
         const r = last && last.requirement;
         if (!r) return null;
-        const who = (r.recruiter && r.recruiter.name) || r.tl || null;
+        const who = ownerName.get(last.ownerRecruiterId) || (r.recruiter && r.recruiter.name) || r.tl || null;
         return who || r.department ? { name: who, department: r.department || null } : null;
       })(),
       archived: c.profileStatus === 'Archived',
