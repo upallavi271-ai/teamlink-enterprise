@@ -218,7 +218,11 @@ function clean(raw) {
   if (r.groupBy && !groupBy) dropped.push(`group by ${str(r.groupBy, 30)}`);
   let measure = { op: 'count', field: null };
   if (r.measure && ['sum', 'avg'].includes(r.measure.op) && has(r.measure.field) && E.fields[r.measure.field].type === 'num') measure = { op: r.measure.op, field: r.measure.field };
-  const chart = CHARTS.includes(r.chart) ? r.chart : (groupBy ? (E.fields[groupBy].type === 'month' ? 'line' : 'bar') : 'table');
+  // a LINE only for a month-by-month trend; names (recruiters, clients ...) are bars (founder 2026-12-02: a recruiter-wise line, names on top
+  // of each other); a donut only for a few groups
+  let chart = CHARTS.includes(r.chart) ? r.chart : (groupBy ? (E.fields[groupBy].type === 'month' ? 'line' : 'bar') : 'table');
+  if (chart === 'line' && !(groupBy && E.fields[groupBy].type === 'month')) chart = groupBy ? 'bar' : 'table';
+  if (chart === 'donut' && !groupBy) chart = 'table';
   const sort = ['value_desc', 'value_asc', 'label_asc', 'label_desc'].includes(r.sort) ? r.sort : (groupBy && E.fields[groupBy].type === 'month' ? 'label_asc' : 'value_desc');
   const limit = Math.max(1, Math.min(groupBy ? MAX_GROUPS : MAX_ROWS, Math.round(Number(r.limit) || (groupBy ? 20 : 500))));
   const title = str(r.title || '', 120).trim();
