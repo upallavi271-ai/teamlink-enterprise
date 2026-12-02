@@ -246,6 +246,8 @@ const PIPE_SUBS = [
 const MASTER_SUBS = [
   { id: 'all', label: 'All people', hint: 'Every person you can see — one row each, however many requirements' },
   { id: 'inactive', label: 'Inactive', hint: 'No application activity in the chosen number of days' },
+  // founder 2026-12-02: the people added but never put on a requirement (not in the ATS, not in Job Portal screening) - open one to put them on a requirement
+  { id: 'noreq', label: 'Not on a requirement', hint: 'People on no requirement at all - open a person to put them on a requirement' },
   // cand7_: archived people are hidden everywhere else; open one to bring it back.
   { id: 'archived', label: 'Archived', hint: 'Archived people — hidden from every list, nothing deleted. Open one to bring it back.', archive: true },
 ];

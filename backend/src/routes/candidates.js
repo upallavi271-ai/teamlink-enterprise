@@ -579,7 +579,17 @@ function ownerUserIdOf(app, followUp) {
 // ---------------------------------------------------------------------------
 const candidateCode = (id) => `CAN-${String(id || '').slice(-8).toUpperCase()}`;
 const PIPELINE_SUBS = ['all', 'active', 'hold', 'selected', 'joined', 'rejected'];
-const MASTER_SUBS = ['all', 'duplicates', 'inactive', 'archived'];
+const MASTER_SUBS = ['all', 'duplicates', 'inactive', 'noreq', 'archived'];
+// PEOPLE ON NO REQUIREMENT (founder 2026-12-02: "if i want to see the list how can i see?" - "Yes, add the tab"): a person with no
+// application at all - not in the ATS and not in Job Portal screening. Read from the applications themselves (not the login's view of
+// them), so a person on a job the login cannot see is not counted as "on no requirement". Kept for a minute.
+let anyAppCache = { at: 0, ids: null };
+async function idsWithApplications() {
+  if (anyAppCache.ids && Date.now() - anyAppCache.at < 60000) return anyAppCache.ids;
+  const g = await prisma.application.groupBy({ by: ['candidateId'] });
+  anyAppCache = { at: Date.now(), ids: new Set(g.map((x) => x.candidateId)) };
+  return anyAppCache.ids;
+}
 function normaliseViewSub(view, sub) {
   const v = String(view || '').toLowerCase();
   const s = String(sub || '').toLowerCase();
@@ -1722,8 +1732,10 @@ async function masterCore(req, sub, snap, all) {
   });
   const withActivity = filtered.map((r) => ({ r, last: lastApplicationActivity(r, snap) }));
   const inactiveRows = withActivity.filter((x) => !x.last || x.last < cutoff);
-  const subsBase = { all: liveCount, inactive: inactiveRows.length, archived: archivedCount };
-  const pick = sub === 'inactive' ? inactiveRows : withActivity;
+  const anyApp = await idsWithApplications();
+  const noreqRows = sub === 'archived' ? [] : withActivity.filter((x) => !anyApp.has(x.r.id));
+  const subsBase = { all: liveCount, inactive: inactiveRows.length, noreq: noreqRows.length, archived: archivedCount };
+  const pick = sub === 'inactive' ? inactiveRows : sub === 'noreq' ? noreqRows : withActivity;
   const shaped = pick.map(({ r, last }) => {
     const apps = r.applications || [];
     const latest = apps.find((a) => a.id === r.latestApplicationId) || null;
@@ -1796,7 +1808,7 @@ async function masterList(req, res, sub) {
     if (w.supported && w.show) dupCount = w.waiting;
     else if (!w.supported && isDupAdmin(req.user)) dupCount = (await visibleDuplicateGroups()).groups.contact.length;
   } catch { dupCount = null; }
-  const subs = { all: subsBase.all, inactive: subsBase.inactive, duplicates: dupCount, archived: subsBase.archived };
+  const subs = { all: subsBase.all, inactive: subsBase.inactive, noreq: subsBase.noreq, duplicates: dupCount, archived: subsBase.archived };
   if (q.idsOnly === '1') {
     return res.json({
       total: sorted.rows.length,
@@ -1860,6 +1872,7 @@ async function masterSourceFacet(user, q) {
   const days = inactiveDaysOf(q);
   const cutoff = Date.now() - days * 86400000;
   const snap = sub === 'inactive' ? await ensureNextActionContext() : null;
+  const anyApp = sub === 'noreq' ? await idsWithApplications() : null;
   const counts = new Map();
   let total = 0;
   const own = { ...q, stage: '', followUp: '' };
@@ -1870,6 +1883,7 @@ async function masterSourceFacet(user, q) {
       const last = lastApplicationActivity(r, snap);
       if (last && last >= cutoff) return;
     }
+    if (anyApp && anyApp.has(r.id)) return;
     counts.set(r.sourceKey, (counts.get(r.sourceKey) || 0) + 1);
     if (!own.source || sourceSetOf(own.source).has(r.sourceKey)) total += 1;
   });
