@@ -23,7 +23,7 @@ const ym = (v) => {
   return /^\d{4}-\d{2}/.test(s) ? s.slice(0, 7) : '';
 };
 const key = (s) => String(s || '').trim().toLowerCase();
-const LEFT_OUT = { salary: 'salary', tds: 'tds', assets: 'assets', asset: 'assets' };
+const LEFT_OUT = { salary: 'salary', salaries: 'salary', tds: 'tds', assets: 'assets', asset: 'assets' };
 const STATUTORY = new Set(['pf', 'esi', 'pt']);
 const CHECK_KINDS = [
   ['open', 'This month is still running', 'Its office bills are not entered yet, so it has no result.'],
@@ -122,7 +122,7 @@ async function buildProfitLoss({
     const cost = m.payroll + m.statutory + m.office;
     return {
       month: k, open, noBills,
-      invoices: m.invoices, joinings: m.joinings, income: R(m.income), gst: R(m.gst), tds: R(m.tds), received: R(m.received),
+      invoices: m.invoices, joinings: m.joinings, income: R(m.income), gst: R(m.gst), tds: R(m.tds), final: R(m.income - m.tds), received: R(m.received),
       payroll: R(m.payroll), payrollPeople: m.payrollPeople, statutory: R(m.statutory), office: R(m.office), costs: R(cost),
       result: open || noBills ? null : R(m.income - cost),
       feePerJoining: m.joinings ? R(m.feeByJoin / m.joinings) : null,
@@ -171,7 +171,7 @@ async function buildProfitLoss({
     period: { months: scope, label: scope.length === 1 ? scope[0] : (scope.length ? `${scope[0]} to ${scope[scope.length - 1]}` : '') },
     ...breakdown,
     totals: {
-      months: closed.length, income: tot(closed, 'income'), costs: tot(closed, 'costs'), result: actual,
+      months: closed.length, income: tot(closed, 'income'), final: tot(closed, 'final'), costs: tot(closed, 'costs'), result: actual,
       received: tot(rows, 'received'), invoiced: tot(rows, 'income'), joinings: tot(rows, 'joinings'),
       averageResult: closed.length ? R(actual / closed.length) : 0,
     },
@@ -249,7 +249,7 @@ async function whoAndWhat({ invoices, scope, rows, at }) {
     people: peopleRows,
     clients: clientRows,
     costLines: costRows,
-    summary: { income, costs: costTotal, result: R(income - costTotal) },
+    summary: { income, final: R(income - rows.reduce((t, r) => t + (Number(r.tds) || 0), 0)), costs: costTotal, result: R(income - costTotal) },
   };
 }
 

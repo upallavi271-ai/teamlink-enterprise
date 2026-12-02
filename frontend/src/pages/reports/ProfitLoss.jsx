@@ -134,10 +134,10 @@ function Months({ d, onPick }) {
   return (
     <div className="pl-view">
       <div className="pl-scroll"><table className="pl-table pl-narrow">
-        <thead><tr><th>Month</th><th>Joinings</th><th>Earned</th><th>Spent</th><th>Profit / loss</th><th>Money received</th></tr></thead>
+        <thead><tr><th>Month</th><th>Joinings</th><th>Earned</th><th title="Before GST less TDS: the same as Final amount on the Invoices page">Final amount</th><th>Spent</th><th>Profit / loss</th><th>Money received</th></tr></thead>
         <tbody>{d.rows.map((r) => (
           <tr key={r.month} className={r.result === null ? 'pl-dim' : ''}>
-            <td>{r.result === null ? `${monthName(r.month)}${r.open ? ' (running)' : ''}` : <button type="button" className="link-btn" style={{ fontWeight: 600 }} onClick={() => onPick(r.month)}>▸ {monthName(r.month)}</button>}</td><td>{r.joinings}</td><td>{rs(r.income)}</td>
+            <td>{r.result === null ? `${monthName(r.month)}${r.open ? ' (running)' : ''}` : <button type="button" className="link-btn" style={{ fontWeight: 600 }} onClick={() => onPick(r.month)}>▸ {monthName(r.month)}</button>}</td><td>{r.joinings}</td><td>{rs(r.income)}</td><td>{rs(r.final)}</td>
             <td>{r.noBills ? 'bills not entered' : rs(r.costs)}</td>
             <td className={r.result === null ? '' : tone(r.result)}>{r.result === null ? '—' : rs(r.result)}</td><td>{rs(r.received)}</td>
           </tr>
@@ -242,7 +242,7 @@ export default function ProfitLoss() {
 
       <div className={`pl-answer ${s.result < 0 ? 'is-loss' : 'is-profit'}`}>
         <div className="pl-answer-text">
-          {periodText || 'No month with bills in this period'}: earned <b>{lakh(s.income)}</b>, spent <b>{lakh(s.costs)}</b>, so a <b>{s.result < 0 ? 'loss' : 'profit'} of {lakh(Math.abs(s.result))}</b>.
+          {periodText || 'No month with bills in this period'}: earned <b>{lakh(s.income)}</b> (final amount after TDS <b>{lakh(s.final)}</b>), spent <b>{lakh(s.costs)}</b>, so a <b>{s.result < 0 ? 'loss' : 'profit'} of {lakh(Math.abs(s.result))}</b>.
         </div>
         <div className="pl-answer-facts">
           {topEarner && <span>Top recruiter: <b>{topEarner.name}</b> ({lakh(topEarner.result)} after salary)</span>}
