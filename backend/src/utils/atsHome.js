@@ -1162,10 +1162,12 @@ function funnel(c, b, sel, { title = 'Hiring progress' } = {}) {
   const apps = sel.filter((x) => !x.pre && inPeriod(msOf(x.a.createdAt), c.period));
   const hit = (x, set) => set.includes(x.a.stage) || x.evs.some((e) => set.includes(e.to));
   const interviewed = (x) => !!x.a.interviewAt && liveInterview(x.a);
+  // a cancelled / no-show interview that never went further is not an interview (ATS dashboard check 2026-12-02)
+  const ivDead = (x) => ['CANCELLED', 'NO_SHOW'].includes(String(x.a.interviewStatus || '').toUpperCase()) && x.a.stage !== 'INTERVIEW_COMPLETED' && !x.evs.some((e) => e.to === 'INTERVIEW_COMPLETED') && !hit(x, SELECTED_ON);
   const steps = [
     ['Added', () => true, `People added ${c.word}.`],
     ['Sent to client', (x) => hit(x, CLIENT_CHAIN) || interviewed(x), 'Reached "Sent to client" or any later step, or has an interview date.'],
-    ['Interview', (x) => hit(x, INTERVIEW_ON) || interviewed(x), 'Has an interview date, or reached "Interview fixed" or later.'],
+    ['Interview', (x) => !ivDead(x) && (hit(x, INTERVIEW_ON) || interviewed(x)), 'Has an interview date, or reached "Interview fixed" or later (a cancelled or no-show interview that went no further is not counted).'],
     ['Selected', (x) => hit(x, SELECTED_ON), 'Reached Selected, Offer, Waiting to join or Joined.'],
     ['Joined', (x) => hit(x, JOINED) && !JRULE.excluded(x.a.id), 'Joined.'],
   ];
@@ -2437,7 +2439,8 @@ function stepLevel(x) {
   const hit = (set) => set.includes(x.a.stage) || x.evs.some((e) => set.includes(e.to));
   if (hit(JOINED) && !JRULE.excluded(x.a.id)) return 4;
   if (hit(SELECTED_ON)) return 3;
-  if (hit(INTERVIEW_ON) || (x.a.interviewAt && liveInterview(x.a))) return 2;
+  const ivDead = ['CANCELLED', 'NO_SHOW'].includes(String(x.a.interviewStatus || '').toUpperCase()) && x.a.stage !== 'INTERVIEW_COMPLETED' && !x.evs.some((e) => e.to === 'INTERVIEW_COMPLETED');
+  if (!ivDead && (hit(INTERVIEW_ON) || (x.a.interviewAt && liveInterview(x.a)))) return 2;
   if (hit(CLIENT_CHAIN)) return 1;
   return 0;
 }

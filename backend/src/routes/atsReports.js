@@ -617,7 +617,7 @@ async function loadContext(user, f, { appDate = 'createdAt' } = {}) {
       reached: (k) => (k === 'joined' ? joined : reach >= M[k]),
       screened: a.stage !== 'NEW' || reach > 0,
       joined,
-      inPipeline: !closed,
+      inPipeline: !closed && a.stage !== 'HOLD', // ATS dashboard check 2026-12-02: on Hold is not active pipeline (the dashboard's NOT_ACTIVE rule)
       since,
       crossedAt,
       source: sourceOf({ ...a, candidate: base.candById.get(a.candidateId) || null }),
@@ -1464,7 +1464,7 @@ function interviewFacts(x) {
   if (s === 'RESCHEDULED') f.rescheduled = true;
   if (s === 'CANCELLED') f.cancelled = true;
   if (s === 'NO_SHOW') f.noShow = true;
-  if (x.stage === 'SELECTED') f.selected = true;
+  if (['SELECTED', 'OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED'].includes(x.stage)) f.selected = true; // selected, also when they went on to an offer or joined (2026-12-02)
   if (x.stage === 'REJECTED') f.rejected = true;
   if (x.stage === 'HOLD') f.hold = true;
   return f;

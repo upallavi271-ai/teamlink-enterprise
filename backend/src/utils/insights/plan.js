@@ -41,7 +41,7 @@ async function tasksFor(user) {
     const jd = C.isoDay(x.a.joiningDate);
     if (jd && jd >= t0 && jd <= week && x.reached('accepted')) {
       out.push({ kind: 'joining', who, job: job(x), client: x.req.clientName, step: 'Offer accepted', days: C.dayDiff(t0, jd), detail: `joins on ${jd}`, open: candLink(x), score: KIND.joining.base + (7 - C.dayDiff(t0, jd)) * 2 });
-    } else if (iv === t0) {
+    } else if (iv === t0 && !['CANCELLED', 'NO_SHOW'].includes(String(x.a.interviewStatus || '').toUpperCase())) { // a cancelled interview is not today's work (2026-12-02)
       out.push({ kind: 'interview', who, job: job(x), client: x.req.clientName, step: 'Interview', days: 0, detail: 'interview today - confirm the person is ready', open: candLink(x), score: KIND.interview.base });
     } else if (x.pipe.id === 'offer' && x.daysInStage >= 2) {
       out.push({ kind: 'offer', who, job: job(x), client: x.req.clientName, step: 'Offer', days: x.daysInStage, detail: `offer out for ${x.daysInStage} days`, open: candLink(x), score: KIND.offer.base + Math.min(20, x.daysInStage) });

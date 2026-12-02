@@ -287,7 +287,7 @@ function DeptStages({ w, onDrill }) {
       : <Zero what={label} />;
   };
   return (
-    <Panel title="Candidates by department and step" sub={`Each number is people ${w.basis}. Click a number to see who.`} icon="chart" className="av4-dstages" flush>
+    <Panel title="Candidates by department and step" sub={`Each number is applications ${w.basis} - a person on two requirements counts twice. Click a number to see who.`} icon="chart" className="av4-dstages" flush>
       <div className="av4-scroll">
         <table className="ak-table av4-tbl av4-dstbl">
           <thead>
