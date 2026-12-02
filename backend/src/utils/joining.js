@@ -116,7 +116,7 @@ async function fillFeePlaceholders() {
         const f = FC.feeFor(inv.client, Number(app.offeredCtc), { slabs: await FC.slabsOf(inv.client.id) });
         if (f.feePercent != null) pct = f.feePercent;
       }
-      const amount = Math.round((Number(app.offeredCtc) * pct) / 100);
+      const amount = require('./atsFlowConfig').feeOfCtc(app.offeredCtc, pct); // eslint-disable-line global-require
       const def = TAX.defaultsFor(inv.client, company, { gst: 0, tds: 0 });
       const tax = TAX.calcTax({ base: amount, ...def });
       // eslint-disable-next-line no-await-in-loop

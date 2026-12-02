@@ -394,12 +394,21 @@ const slabText = (slabs) => (Array.isArray(slabs) ? slabs.map((s, i) => (s.upTo 
 
 // THE FEE OF ONE JOINING, from the client's agreement. override = a commission % set for this joining (the Joined popup).
 // -> { feeType, amount (null = waits for the CTC), feePercent (null on a fixed fee), basis (words for the audit / notes) }
+// The fee a percentage of the annual CTC comes to. The agreements' "8.33%" means ONE MONTH'S SALARY, so it is worked out as
+// CTC / 12 (founder 2026-12-02: ₹4,80,000 gives ₹40,000, not ₹39,984); every other percentage is plain CTC x % / 100.
+const ONE_MONTH_PCT = 8.33;
+function feeOfCtc(ctc, pct) {
+  const c = Number(ctc); const p = Number(pct);
+  if (!(c > 0) || !(p > 0)) return 0;
+  return Math.abs(p - ONE_MONTH_PCT) < 0.005 ? Math.round(c / 12) : Math.round((c * p) / 100);
+}
+
 function feeFor(client, ctc, { slabs = null, override = null } = {}) {
   const c = client || {};
   const hasCtc = Number(ctc) > 0;
   const agreed = c.agreementFeePercent != null ? Number(c.agreementFeePercent) : V.DEFAULT_FEE_PERCENT;
   if (override != null && Number(override) > 0) {
-    return { feeType: 'PERCENT_CTC', feePercent: Number(override), amount: hasCtc ? Math.round((Number(ctc) * Number(override)) / 100) : null, basis: `Commission ${override}% set at joining` };
+    return { feeType: 'PERCENT_CTC', feePercent: Number(override), amount: hasCtc ? feeOfCtc(ctc, override) : null, basis: `Commission ${override}% set at joining` };
   }
   const type = FEE_TYPES.includes(c.feeType) ? c.feeType : 'PERCENT_CTC';
   if ((type === 'FIXED' || type === 'PER_CANDIDATE') && Number(c.feeAmount) > 0) {
@@ -408,14 +417,14 @@ function feeFor(client, ctc, { slabs = null, override = null } = {}) {
   if (type === 'SLAB' && Array.isArray(slabs) && slabs.length) {
     const pct = slabPercent(slabs, ctc);
     if (pct == null) return { feeType: 'SLAB', feePercent: null, amount: null, basis: `Slab fee (${slabText(slabs)}): waits for the CTC` };
-    return { feeType: 'SLAB', feePercent: pct, amount: Math.round((Number(ctc) * pct) / 100), basis: `Slab fee: ${pct}% for a CTC of ₹${Number(ctc).toLocaleString('en-IN')} (${slabText(slabs)})` };
+    return { feeType: 'SLAB', feePercent: pct, amount: feeOfCtc(ctc, pct), basis: `Slab fee: ${pct}% for a CTC of ₹${Number(ctc).toLocaleString('en-IN')} (${slabText(slabs)})` };
   }
-  return { feeType: 'PERCENT_CTC', feePercent: agreed, amount: hasCtc ? Math.round((Number(ctc) * agreed) / 100) : null, basis: `${agreed}% of CTC` };
+  return { feeType: 'PERCENT_CTC', feePercent: agreed, amount: hasCtc ? feeOfCtc(ctc, agreed) : null, basis: `${agreed}% of CTC${Math.abs(Number(agreed) - ONE_MONTH_PCT) < 0.005 ? " (one month's salary)" : ''}` };
 }
 
 module.exports = {
   ensure, DEFAULT_LABELS, refreshLabels, labelsFresh, startLabelRefresh, saveLabels, resetLabels,
   subStatuses, subStatus, cleanSub, addSub, updateSub, removeSub, resetSubs, subStatusMap, attachSubStatus, applicationIdsWithSub, setAppSub, subStatusLog,
   SHARE_ITEMS, checklistSettings, saveChecklistSettings, resetChecklistSettings, shareChecklistFor, needsShareChecklist, shareChecklistProblem,
-  FEE_TYPES, FEE_TYPE_LABELS, cleanSlabs, slabsOf, slabMap, saveSlabs, slabPercent, slabText, feeFor,
+  FEE_TYPES, FEE_TYPE_LABELS, cleanSlabs, slabsOf, slabMap, saveSlabs, slabPercent, slabText, feeFor, feeOfCtc,
 };

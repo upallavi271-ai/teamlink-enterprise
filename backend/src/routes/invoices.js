@@ -230,7 +230,7 @@ async function pendingJoinGroups(hier) {
     const ff = cli ? FC.feeFor(cli, a.offeredCtc, { slabs: slabs.get(cli.id) }) : null;
     const feePct = ff && ff.feeType === 'PERCENT_CTC' ? cli?.agreementFeePercent : (ff ? ff.feePercent : null);
     // eslint-disable-next-line no-nested-ternary
-    const billing = ff && ff.feeType !== 'PERCENT_CTC' ? (ff.amount != null ? ROUND(ff.amount) : null) : ((a.offeredCtc != null && feePct != null) ? ROUND(Number(a.offeredCtc) * Number(feePct) / 100) : null);
+    const billing = ff && ff.feeType !== 'PERCENT_CTC' ? (ff.amount != null ? ROUND(ff.amount) : null) : ((a.offeredCtc != null && feePct != null) ? ROUND(FC.feeOfCtc(a.offeredCtc, feePct)) : null);
     const gstPct = cli?.gstPercent ?? 0;
     const tdsPct = cli?.tdsPercent ?? 0;
     const who = hier ? attributeApplication({ ...a, ...(workedBy.get(a.id) || {}) }, hier, cli?.ownerDepartment) : null;
@@ -1269,7 +1269,7 @@ router.post('/joinings/:applicationId/raise', requirePerm('accounts', 'accounts'
     gstApplicable: body.gstApplicable, gstType: body.gstType, gstPercent: body.gstPercent, gst: body.gst,
     tdsApplicable: body.tdsApplicable, tdsPercent: body.tdsPercent, tdsBase: body.tdsBase, tds: body.tds, tdsSection: body.tdsSection,
   };
-  const taxIn = TAX.readTaxInput({ ...taxBody, amount: Math.round((ctc * feeUsed) / 100) }, {}, taxDef);
+  const taxIn = TAX.readTaxInput({ ...taxBody, amount: require('../utils/atsFlowConfig').feeOfCtc(ctc, feeUsed) }, {}, taxDef); // eslint-disable-line global-require
   if (taxIn.error) return res.status(400).json({ error: taxIn.error });
 
   await prisma.application.update({ where: { id: app.id }, data: { offeredCtc: ctc, joiningDate } });

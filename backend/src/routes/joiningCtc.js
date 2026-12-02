@@ -50,7 +50,8 @@ function lockedWhy(inv) {
 }
 // a percentage invoice follows the CTC; a flat-fee one keeps its amount
 const isPercent = (inv) => !!inv && inv.feePercent != null && inv.offeredCtc != null && Number(inv.offeredCtc) > 0
-  && Math.abs(Math.round((Number(inv.offeredCtc) * Number(inv.feePercent)) / 100) - Number(inv.amount)) <= 2;
+  && (Math.abs(Math.round((Number(inv.offeredCtc) * Number(inv.feePercent)) / 100) - Number(inv.amount)) <= 2
+    || Math.abs(require('../utils/atsFlowConfig').feeOfCtc(inv.offeredCtc, inv.feePercent) - Number(inv.amount)) <= 2); // eslint-disable-line global-require
 
 router.get('/:applicationId', async (req, res, next) => {
   try {
@@ -97,7 +98,7 @@ router.post('/:applicationId', async (req, res, next) => {
       const data = { offeredCtc: ctc };
       if (isPercent(inv)) {
         const TAX = require('../utils/invoiceTax'); // eslint-disable-line global-require
-        const base = Math.round((ctc * Number(inv.feePercent)) / 100);
+        const base = require('../utils/atsFlowConfig').feeOfCtc(ctc, inv.feePercent); // eslint-disable-line global-require
         const taxDef = TAX.defaultsFor(inv.client, (await prisma.company.findFirst()) || {}, { gst: 0, tds: 0 });
         const t = TAX.readTaxInput({ amount: base }, inv, taxDef);
         if (t.error) return res.status(400).json({ error: `The invoice could not be worked out again: ${t.error}` });
