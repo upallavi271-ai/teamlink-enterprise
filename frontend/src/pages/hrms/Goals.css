@@ -44,6 +44,7 @@
 .gl .gl-pick-list input { width: auto; }
 .gl .gl-pick-list span { color: var(--ink-soft, #55626a); font-size: 12px; margin-left: auto; }
 .gl .gl-mile-row { display: grid; grid-template-columns: 1fr 160px auto; gap: 8px; margin-bottom: 6px; }
+.gl .gl-sel td { background: var(--brand-tint, #eef3f1); }
 @media (max-width: 760px) {
   .gl .gl-mile-row { grid-template-columns: 1fr; }
 }

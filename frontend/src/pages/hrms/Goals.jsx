@@ -13,12 +13,12 @@ import Pager, { usePaged } from '../../components/Pager.jsx';
 import { ComposeModal, Field, Row, useSubmit } from '../../components/ComposeForm.jsx';
 import './Goals.css';
 
-const pretty = (d) => (d ? new Date(`${String(d).slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
+export const pretty = (d) => (d ? new Date(`${String(d).slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
 const plusDays = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const TONE = { Proposed: 'warn', Returned: 'bad', Approved: 'good', Active: 'good', Closed: 'mute', Dropped: 'mute', Open: 'warn', Done: 'good', Planned: 'warn', Cancelled: 'mute', 'Rating stays': 'mute', 'Rating changed': 'good', 'On track': 'good', Partly: 'warn', 'Off track': 'bad', Met: 'good', Missed: 'bad' };
-const Pill = ({ children, tone }) => <span className={`gl-pill gl-${tone || TONE[children] || 'mute'}`}>{children}</span>;
+export const Pill = ({ children, tone }) => <span className={`gl-pill gl-${tone || TONE[children] || 'mute'}`}>{children}</span>;
 
-function useData(url) {
+export function useData(url) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const load = useCallback(() => {
@@ -28,10 +28,10 @@ function useData(url) {
   useEffect(() => { setData(null); load(); }, [load]);
   return { data, error, load };
 }
-const Wait = ({ error }) => <div className={error ? 'error-text gl-empty' : 'gl-empty'}>{error || 'Loading...'}</div>;
+export const Wait = ({ error }) => <div className={error ? 'error-text gl-empty' : 'gl-empty'}>{error || 'Loading...'}</div>;
 
 // A small form for one action: fields = [{ key, label, type, options, initial, hint, rows }]
-function Ask({ title, note, fields, submitLabel = 'Save', onSubmit, onClose }) {
+export function Ask({ title, note, fields, submitLabel = 'Save', onSubmit, onClose }) {
   const [v, setV] = useState(() => Object.fromEntries(fields.map((f) => [f.key, f.initial ?? (f.type === 'check' ? false : '')])));
   const { busy, error, run } = useSubmit();
   const set = (k) => (e) => setV((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
@@ -58,7 +58,7 @@ function Ask({ title, note, fields, submitLabel = 'Save', onSubmit, onClose }) {
   );
 }
 
-function PeoplePick({ people, picked, onChange, max }) {
+export function PeoplePick({ people, picked, onChange, max }) {
   const [q, setQ] = useState('');
   const needle = q.trim().toLowerCase();
   const shown = people.filter((p) => !needle || `${p.name} ${p.code || ''} ${p.department || ''} ${p.designation || ''}`.toLowerCase().includes(needle));
@@ -79,7 +79,7 @@ function PeoplePick({ people, picked, onChange, max }) {
     </div>
   );
 }
-const PersonSelect = ({ people, value, onChange }) => (
+export const PersonSelect = ({ people, value, onChange }) => (
   <Combo value={value} onChange={(e) => onChange(e.target.value)}>
     <option value="">Select employee</option>
     {people.map((p) => <option key={p.id} value={p.id}>{p.name}{p.code ? ` · ${p.code}` : ''}</option>)}

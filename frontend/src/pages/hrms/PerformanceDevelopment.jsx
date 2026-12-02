@@ -12,6 +12,8 @@ import Projects from './Projects.jsx';
 import RecruiterJoinings from './RecruiterJoinings.jsx';
 // Goals, reviews, one-to-ones and improvement plans: extra sections inside Monthly Targets and Reports (founder 2026-12-01: no new tab).
 import GoalSections from './Goals.jsx';
+// Training needs, mandatory training, sessions, skill matrix, development plans and costs: extra sections inside the LMS tab (founder 2026-12-02: no new tab).
+import TrainingSections from './Training.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { isHR as hasHrmsAdmin, isSuperAdmin } from '../../permissions';
 import './performance-merged.css';
@@ -63,7 +65,15 @@ export default function PerformanceDevelopment() {
     { key: 'recognition', label: 'Reward & Recognition', element: <Recognition /> },
     { key: 'kt', label: 'Knowledge Transfer', element: <KT /> },
     { key: 'disciplinary', label: 'Disciplinary Actions', element: <Disciplinary /> },
-    { key: 'lms', label: 'LMS', element: <Lms /> },
+    {
+      key: 'lms',
+      label: 'LMS',
+      element: (
+        <TrainingSections tab="lms" firstLabel="Courses and learning">
+          <Lms />
+        </TrainingSections>
+      ),
+    },
     { key: 'projects', label: 'Projects', element: <Projects /> },
     {
       key: 'reports',

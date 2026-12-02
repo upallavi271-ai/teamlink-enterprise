@@ -5883,3 +5883,158 @@ model ComplianceFinding {
 
   @@index([status])
 }
+
+// TRAINING NEEDS, MANDATORY TRAINING, SESSIONS AND ATTENDANCE, SKILL MATRIX, DEVELOPMENT PLANS AND TRAINING COSTS (founder 2026-12-02 "Yes, build it";
+// HR audit questions 235-245, 428-431). ADDITIVE: eight tables of its own. Lives inside Performance & Development > LMS. Logic: utils/training.js.
+// Courses, assignments, assessments and certificates (the existing LMS tables) are only read.
+model TrainRequest {
+  id            String    @id @default(cuid())
+  employeeIds   String // JSON [{ id, name }]
+  topic         String
+  reason        String?
+  source        String // Employee asked | Manager | Review | Skill gap | Business need
+  mode          String    @default("Classroom") // Classroom | Coaching | On the job | Online
+  programme     String?
+  provider      String?
+  estimatedCost Float?
+  neededBy      String?
+  urgency       String    @default("Normal") // Low | Normal | High
+  status        String    @default("Raised") // Raised | Approved | Rejected | Done | Cancelled
+  raisedById    String?
+  raisedByName  String?
+  decidedByName String?
+  decidedAt     DateTime?
+  decisionNote  String?
+  doneNote      String?
+  history       String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([status])
+}
+
+// A training that has to be done by everybody, or by a department: with the course that covers it, and how often it comes round again.
+model TrainMandatory {
+  id            String   @id @default(cuid())
+  name          String
+  appliesTo     String   @default("Everyone") // Everyone | comma list of departments
+  courseId      String?
+  everyMonths   Int?
+  dueDays       Int      @default(30)
+  startFrom     String
+  note          String?
+  active        Boolean  @default(true)
+  createdByName String?
+  createdAt     DateTime @default(now())
+}
+
+// A classroom or webinar session.
+model TrainSession {
+  id            String   @id @default(cuid())
+  title         String
+  startsOn      String
+  startTime     String?
+  endTime       String?
+  trainer       String?
+  venue         String?
+  mandatoryId   String?
+  capacity      Int?
+  cost          Float?
+  department    String?
+  note          String?
+  status        String   @default("Planned") // Planned | Held | Cancelled
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime @default(now())
+}
+
+// Who was invited to, attended, and said what about a session; or was marked as having done a mandatory training by hand.
+model TrainAttendance {
+  id           String    @id @default(cuid())
+  sessionId    String?
+  mandatoryId  String?
+  employeeId   String
+  status       String    @default("Invited") // Invited | Present | Absent
+  doneOn       String?
+  rating       Int? // the learner's own rating, 1 to 5
+  feedbackNote String?
+  feedbackAt   DateTime?
+  impact       Int? // the manager's rating of what changed at work, 1 to 5
+  impactNote   String?
+  impactById   String?
+  impactAt     DateTime?
+  markedByName String?
+  createdAt    DateTime  @default(now())
+
+  @@unique([sessionId, employeeId])
+  @@index([employeeId])
+  @@index([sessionId])
+}
+
+model TrainSkill {
+  id            String   @id @default(cuid())
+  name          String
+  category      String?
+  requirements  String? // JSON [{ department, designation, level }] the level wanted for a department and / or job
+  active        Boolean  @default(true)
+  createdByName String?
+  createdAt     DateTime @default(now())
+}
+
+model TrainSkillRating {
+  id            String    @id @default(cuid())
+  employeeId    String
+  skillId       String
+  selfLevel     Int? // 0 to 4
+  selfAt        DateTime?
+  managerLevel  Int? // 0 to 4
+  managerById   String?
+  managerByName String?
+  managerAt     DateTime?
+  note          String?
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([employeeId, skillId])
+  @@index([employeeId])
+}
+
+// An individual development plan.
+model TrainPlan {
+  id             String    @id @default(cuid())
+  employeeId     String
+  goal           String
+  careerAim      String?
+  mentorName     String?
+  modes          String? // JSON ['Classroom', 'Coaching', 'On the job', 'Online', 'Mentoring']
+  skillIds       String? // JSON [skillId]
+  actions        String // JSON [{ id, text, kind, dueOn, status: Open | Done, note }]
+  startOn        String
+  reviewOn       String?
+  potential      String? // Ready now | Ready in 1-2 years | Later | Not assessed
+  status         String    @default("Draft") // Draft | Active | Done | Dropped
+  reviews        String? // JSON [{ at, on, by, note, progress }]
+  proposedById   String?
+  proposedByName String?
+  approvedByName String?
+  approvedAt     DateTime?
+  history        String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([employeeId])
+}
+
+model TrainCost {
+  id            String   @id @default(cuid())
+  onDate        String
+  title         String
+  kind          String // Course fee | Trainer charge | Venue | Materials | Travel | Other
+  amount        Float
+  department    String?
+  sessionId     String?
+  courseId      String?
+  employeeId    String?
+  note          String?
+  createdByName String?
+  createdAt     DateTime @default(now())
+}
