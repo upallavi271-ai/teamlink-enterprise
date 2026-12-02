@@ -26,7 +26,7 @@ const errText = (e, f) => (e?.response ? e.response.data?.error || f : 'Cannot r
 const two = (n) => String(n).padStart(2, '0');
 const when = (s) => { if (!s) return '—'; const d = new Date(s); return `${two(d.getDate())}-${two(d.getMonth() + 1)}-${d.getFullYear()}`; };
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
-const BLANK = { name: '', companyName: '', contactPerson: '', email: '', phone: '', gstin: '', pan: '', category: '', paymentTerms: '', address: '', notes: '' };
+const BLANK = { name: '', companyName: '', contactPerson: '', email: '', phone: '', gstin: '', pan: '', category: '', paymentTerms: '', matchWords: '', address: '', notes: '' };
 const TERMS = ['Immediate', 'Advance', 'Net 7', 'Net 15', 'Net 30', 'Net 45', 'Net 60'];
 
 export default function VendorManagement({ onSaved, onError, onOpenLogins, onLink, onMailDone }) {
@@ -227,6 +227,7 @@ export function VendorForm({ row, onClose, onSaved, requireCategory }) {
         </div>
         <datalist id="vm-cats">{[...new Set([...(reg?.categories || []).map((c) => c.label), ...cats])].map((c) => <option key={c} value={c} />)}</datalist>
         {field('paymentTerms', 'Payment terms', { max: 200, list: 'vm-terms', ph: 'e.g. Net 30' })}
+        {field('matchWords', 'Auto-match words', { max: 300, ph: 'e.g. laptop repair, screen repair' })}
         <datalist id="vm-terms">{TERMS.map((t) => <option key={t} value={t} />)}</datalist>
         {field('address', 'Address', { area: true, full: true })}
         {field('notes', 'Notes (only your team sees these)', { area: true, full: true, max: 1000 })}
@@ -305,7 +306,7 @@ function VendorDetail({ id, onClose, onChanged, onSaved, onError, onOpenLogins, 
             <div className="vm-sec-h"><h4>Details</h4><button type="button" className="btn btn-sm" onClick={() => setEdit(true)}>Edit</button></div>
             <WaOptInToggle entityType="vendor" id={v.id} />
             <dl className="vm-dl">
-              {[['Company name', v.companyName], ['Contact person', v.contactPerson], ['Phone', v.phone], ['Vendor contact email', v.email], ['GSTIN', v.gstin], ['PAN', v.pan], ['Category', v.category], ['Payment terms', v.paymentTerms], ['Address', v.address], ['Notes', v.notes]]
+              {[['Company name', v.companyName], ['Contact person', v.contactPerson], ['Phone', v.phone], ['Vendor contact email', v.email], ['GSTIN', v.gstin], ['PAN', v.pan], ['Category', v.category], ['Payment terms', v.paymentTerms], ['Auto-match words', v.matchWords], ['Address', v.address], ['Notes', v.notes]]
                 .map(([k, x]) => <div key={k}><dt>{k}</dt><dd>{x || '—'}</dd></div>)}
             </dl>
           </section>

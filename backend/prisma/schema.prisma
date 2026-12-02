@@ -2885,6 +2885,8 @@ model OfficeVendor {
   deactivatedById    String?
   deactivationReason String?
   sharedDocuments    VendorSharedDocument[]
+  // Words / phrases (comma separated, e.g. "laptop repair, screen repair") that tie an expense to this vendor on their own when no vendor name was typed.
+  matchWords         String?
 
   @@index([phoneKey])
 }

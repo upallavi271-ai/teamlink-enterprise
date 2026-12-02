@@ -73,6 +73,7 @@ const rowOf = (v, extra = {}) => ({
   category: v.category || null,
   categoryKey: require('../config/vendorModules').resolveCategory(v.category),
   paymentTerms: v.paymentTerms || null,
+  matchWords: v.matchWords || null,
   notes: v.notes || null,
   isActive: v.isActive !== false,
   statusText: v.isActive === false ? 'Switched off' : 'Active',

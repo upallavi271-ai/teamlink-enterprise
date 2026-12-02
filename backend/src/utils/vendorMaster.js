@@ -31,6 +31,7 @@ const TEXT = {
   address: ['Address', 500],
   category: ['Category', 60],
   paymentTerms: ['Payment terms', 200],
+  matchWords: ['Auto-match words', 300],
   notes: ['Notes', 1000],
 };
 const EDITABLE = ['name', 'gstin', 'pan', ...Object.keys(TEXT)];
@@ -205,7 +206,7 @@ async function createVendor(body, { actor, source = 'Office', confirm = false } 
 
 const SHOWN = {
   name: 'Vendor name', companyName: 'Company name', contactPerson: 'Contact person', email: 'Email', phone: 'Phone', address: 'Address',
-  gstin: 'GSTIN', pan: 'PAN', category: 'Category', paymentTerms: 'Payment terms', notes: 'Notes',
+  gstin: 'GSTIN', pan: 'PAN', category: 'Category', paymentTerms: 'Payment terms', matchWords: 'Auto-match words', notes: 'Notes',
 };
 
 // Edit. Returns { row, changes:[{field,label,from,to}] } or { status, body }.
@@ -276,13 +277,38 @@ async function vendorByName(name) {
   return all.find((v) => nameKey(v.name) === k) || null;
 }
 
+// Words a vendor claims ("laptop repair, screen repair") -> a clean list.
+const wordsOf = (v) => String(v || '').split(/[,;\n]/).map((w) => squash(w).toLowerCase()).filter((w) => w.length >= 3);
+
+// Picks the ONE active vendor whose matchWords appear in the expense's own text
+// (category / description / notes / the vendor field). The longest phrase wins;
+// two different vendors claiming equally long phrases is a "maybe" -> null.
+function vendorByWords(texts, vendors) {
+  const hay = ` ${texts.map((t) => squash(t).toLowerCase()).filter(Boolean).join(' | ')} `;
+  if (hay.trim() === '') return null;
+  let best = null; let tie = false;
+  for (const v of vendors) {
+    if (v.isActive === false) continue;
+    for (const w of wordsOf(v.matchWords)) {
+      if (!hay.includes(w)) continue;
+      if (!best || w.length > best.len) { best = { v, len: w.length }; tie = false; } else if (w.length === best.len && best.v.id !== v.id) tie = true;
+    }
+  }
+  return best && !tie ? best.v : null;
+}
+
 // Fills vendorId + the snapshot on an expense `data` object that is about to be
-// written. `vendorId` explicitly sent wins; otherwise an exact name match.
+// written. `vendorId` explicitly sent wins; then an exact name match; then the
+// vendor's own matchWords found in the expense's category / description / notes.
 // A GSTIN typed on the bill itself is kept (the bill's own GSTIN is the truth).
 async function attachVendor(data, { vendorId = null } = {}) {
   let v = null;
   if (vendorId) v = await prisma.officeVendor.findUnique({ where: { id: String(vendorId) } });
   else if (data.vendor) v = await vendorByName(data.vendor);
+  if (!v && !vendorId) {
+    const withWords = await prisma.officeVendor.findMany({ where: { isActive: true, matchWords: { not: null } } });
+    v = vendorByWords([data.vendor, data.category, data.description, data.notes], withWords);
+  }
   if (!v) return data;
   const snap = vendorSnapshot(v);
   data.vendorId = snap.vendorId;
@@ -294,6 +320,7 @@ async function attachVendor(data, { vendorId = null } = {}) {
 }
 
 module.exports = {
+  vendorByWords, wordsOf,
   EDITABLE, TEXT, SHOWN, squash, nameKey, coreKey, gstinKeyOf, panKeyOf, emailKeyOf, phoneKeyOf,
   readVendor, findDuplicates, duplicateResponse, nextVendorCode, createVendor, updateVendor, setVendorActive,
   vendorSnapshot, vendorByName, attachVendor, brief,
