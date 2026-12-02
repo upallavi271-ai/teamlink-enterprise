@@ -4,6 +4,7 @@ import api from '../../api';
 import ListFilterBar, { useListFilters } from '../../components/ui/ListFilters.jsx';
 import NotificationsPanel from '../../components/NotificationsPanel.jsx'; // the person's notifications (click opens the screen each is about)
 import OrgChartWhatsApp from './OrgChartWhatsApp.jsx'; // the WhatsApp screen: the chats on the left, the open chat on the right
+import Succession from './Succession.jsx'; // Succession planning: a confidential view for the Super Admin, Admin and HR (founder 2026-12-02: no new menu)
 import useVisiblePoll from '../../components/messaging/useVisiblePoll.js';
 import { useContactRule } from '../../components/messaging/useMayMessage.js';
 import './org-chart.css';
@@ -206,12 +207,15 @@ export default function OrgChart() {
   const [openMap, setOpenMap] = useState({});
   // Chart | WhatsApp chats, and which chat is open, live in the address (?view=whatsapp&chat=EMPLOYEE:<id>): a link opens the same screen
   const [sp, setSp] = useSearchParams();
-  const view = sp.get('view') === 'whatsapp' ? 'whatsapp' : 'chart';
+  // Succession planning is asked of the server first: only the Super Admin, Admin and HR get an answer, and only they see the view
+  const [succ, setSucc] = useState(null);
+  useEffect(() => { api.get('/succession/context').then(() => setSucc(true)).catch(() => setSucc(false)); }, []);
+  const view = sp.get('view') === 'whatsapp' ? 'whatsapp' : (sp.get('view') === 'succession' && succ !== false ? 'succession' : 'chart');
   const chatParam = sp.get('chat') || '';
   const chatId = chatParam.startsWith('EMPLOYEE:') ? chatParam.slice(9) : null;
   const go = useCallback((v, id) => {
     const n = new URLSearchParams(sp);
-    if (v === 'whatsapp') n.set('view', 'whatsapp'); else n.delete('view');
+    if (v === 'whatsapp' || v === 'succession') n.set('view', v); else n.delete('view');
     if (v === 'whatsapp' && id) n.set('chat', `EMPLOYEE:${id}`); else n.delete('chat');
     setSp(n, { replace: true });
   }, [sp, setSp]);
@@ -317,15 +321,20 @@ export default function OrgChart() {
 
       <NotificationsPanel />
 
-      {contact.allowed && (
-        <div className="oc-views" role="tablist" aria-label="Chart or WhatsApp chats">
+      {(contact.allowed || succ) && (
+        <div className="oc-views" role="tablist" aria-label="Chart, WhatsApp chats or succession planning">
           <button type="button" role="tab" aria-selected={view === 'chart'} className={`btn btn-sm${view === 'chart' ? ' btn-primary' : ''}`} onClick={() => go('chart')}>🌳 Chart</button>
-          <button type="button" role="tab" aria-selected={view === 'whatsapp'} className={`btn btn-sm${view === 'whatsapp' ? ' btn-primary' : ''}`} onClick={() => go('whatsapp', chatId)}>
-            💬 WhatsApp chats
-            {waUnread > 0 && <span className="oc-badge" aria-label={`${waUnread} chats with a new reply`}>{waUnread}</span>}
-          </button>
+          {contact.allowed && (
+            <button type="button" role="tab" aria-selected={view === 'whatsapp'} className={`btn btn-sm${view === 'whatsapp' ? ' btn-primary' : ''}`} onClick={() => go('whatsapp', chatId)}>
+              💬 WhatsApp chats
+              {waUnread > 0 && <span className="oc-badge" aria-label={`${waUnread} chats with a new reply`}>{waUnread}</span>}
+            </button>
+          )}
+          {succ && <button type="button" role="tab" aria-selected={view === 'succession'} className={`btn btn-sm${view === 'succession' ? ' btn-primary' : ''}`} onClick={() => go('succession')}>🧭 Succession</button>}
         </div>
       )}
+
+      {view === 'succession' && <Succession />}
 
       {view === 'whatsapp' && <OrgChartWhatsApp people={rows} personId={chatId} onSelect={(id) => go('whatsapp', id)} onUnread={setWaUnread} />}
 

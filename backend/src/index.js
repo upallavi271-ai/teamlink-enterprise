@@ -54,6 +54,7 @@ const docRegisterRoutes = require('./routes/docRegister'); // Document expiry, N
 const goalsRoutes = require('./routes/goals'); // Goals, improvement plans, one-to-ones and review cycles: its own eight Perf* tables, reminders OFF until HR switches them on
 const complianceRoutes = require('./routes/compliance'); // Compliance calendar, statutory records, self-audits, findings and gratuity register (sections of HR audit checks): its own six Compliance* tables, reminders OFF until HR switches them on
 const trainingRoutes = require('./routes/training'); // Training needs, mandatory training, sessions, skill matrix, development plans and costs (sections of Performance & Development > LMS): its own eight Train* tables, reminders OFF until HR switches them on
+const successionRoutes = require('./routes/succession'); // Succession planning (a view of the Organization Chart page): its own five Succ* tables, confidential, reminders OFF until HR switches them on
 const lmsRoutes = require('./routes/lms');
 const projectRoutes = require('./routes/projects');
 const surveyRoutes = require('./routes/surveys');
@@ -430,6 +431,7 @@ app.use('/api/doc-register', docRegisterRoutes);
 app.use('/api/goals', goalsRoutes);
 app.use('/api/compliance', complianceRoutes);
 app.use('/api/training', trainingRoutes);
+app.use('/api/succession', successionRoutes);
 // HRMS → Performance & Development → Recruiter joinings + the Super Admin popup (routes/recruiterJoinings.js).
 app.use('/api/recruiter-joinings', require('./routes/recruiterJoinings'));
 // Payroll -> Incentives: department-wise rules, awards, approval (routes/incentives.js).
@@ -781,6 +783,7 @@ const server = app.listen(PORT, () => {
   require('./utils/goals').startSchedule(); // hourly; does nothing until HR switches the reminders on, then once a day after 9 am: plan check-ins due and self reviews due
   require('./utils/compliance').startSchedule(); // hourly; does nothing until HR switches the reminders on, then once a day after 9 am: compliance dates, notices and licences, findings and self-audits due
   require('./utils/training').startSchedule(); // hourly; does nothing until HR switches the reminders on, then once a day after 9 am: mandatory training overdue, sessions tomorrow, manager ratings and plan reviews due
+  require('./utils/succession').startSchedule(); // hourly; does nothing until HR switches the reminders on, then once a day after 9 am: succession plan reviews due and key roles at risk, to HR and the Super Admin only
   require('./calling/voiceCampaigns').startSchedule(); // AI Voice campaigns: dispatch the waiting calls, at most `concurrency` lines at once
   require('./utils/omniVoiceSync').startSchedule(); // finished AI calls -> Omni-Channel > Voice Calling (the history there too)
   require('./utils/omniLeadSync').startSchedule(); // ad leads from Omni-Channel > Lead Management -> the team CRM (All Customers)

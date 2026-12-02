@@ -6050,3 +6050,98 @@ model TrainCost {
   createdByName String?
   createdAt     DateTime @default(now())
 }
+
+// SUCCESSION PLANNING (founder 2026-12-02 "Yes, build it"; HR audit questions 244, 246-256). ADDITIVE: five tables of their own. Lives inside the
+// Organization Chart page as a "Succession" view. Confidential: only Super Admin, Admin and HR read or change it, and nobody is told they are on it.
+// Logic: utils/succession.js. Employees, the chart, reviews and development plans are only read.
+// A role that would hurt if it stood empty, and who holds it now.
+model SuccRole {
+  id                 String    @id @default(cuid())
+  title              String
+  department         String?
+  holderEmployeeId   String? // the person who holds it now (null = vacant)
+  holderName         String?
+  impact             String    @default("High") // what an empty role would cost: High | Medium | Low
+  risk               String    @default("Medium") // how likely it is to fall empty soon: High | Medium | Low
+  interimEmployeeId  String? // who covers it first, if the holder goes suddenly
+  interimName        String?
+  backups            String? // JSON [{ id, name }] people who can cover the duties
+  reviewEveryMonths  Int       @default(6)
+  lastReviewedOn     String?
+  nextReviewOn       String?
+  signedOffByName    String?
+  note               String?
+  active             Boolean   @default(true)
+  createdByName      String?
+  history            String? // JSON [{ at, by, action, note }]
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([holderEmployeeId])
+}
+
+// A named successor for a role: how ready they are, what is missing, how they are being prepared.
+model SuccSuccessor {
+  id             String    @id @default(cuid())
+  roleId         String
+  employeeId     String
+  employeeName   String?
+  rank           Int       @default(1) // 1 = first choice
+  readiness      String    @default("Ready in 1-2 years") // Ready now | Ready in 1-2 years | Ready in 3+ years
+  readyInMonths  Int?
+  strengths      String?
+  gaps           String?
+  prep           String? // JSON [{ id, text, kind, dueOn, status: Open | Done }] stretch tasks, mentoring, acting roles, courses
+  trainPlanId    String? // the development plan (Performance & Development > LMS) that prepares them
+  lastReviewedOn String?
+  createdByName  String?
+  history        String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([roleId, employeeId])
+  @@index([employeeId])
+}
+
+// Potential is not the same as performance: how far a person could grow, rated by a person.
+model SuccPotential {
+  id          String   @id @default(cuid())
+  employeeId  String   @unique
+  potential   String // High | Medium | Low
+  aspiration  String? // Yes | Unsure | No: wants a bigger role
+  note        String?
+  ratedByName String?
+  updatedAt   DateTime @updatedAt
+}
+
+// A leadership programme: a cohort, modules, mentors, outcomes.
+model SuccProgram {
+  id            String   @id @default(cuid())
+  name          String
+  aim           String?
+  startOn       String?
+  endOn         String?
+  mentors       String? // JSON ['name']
+  modules       String? // JSON [{ id, text, dueOn, done }]
+  members       String? // JSON [{ employeeId, name, status: In progress | Completed | Left, outcome }]
+  status        String   @default("Active") // Active | Done
+  createdByName String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// A key role that fell empty and how it was filled: the record that shows whether the plans work.
+model SuccFill {
+  id              String   @id @default(cuid())
+  roleId          String?
+  roleTitle       String
+  vacatedOn       String
+  filledOn        String
+  internal        Boolean  @default(true)
+  filledById      String?
+  filledByName    String?
+  wasNamedSuccessor Boolean @default(false)
+  note            String?
+  createdByName   String?
+  createdAt       DateTime @default(now())
+}
