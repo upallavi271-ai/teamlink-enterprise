@@ -437,6 +437,13 @@ router.get('/calendar', async (req, res) => {
 
 // Every round's / every edit's feedback of one interview (utils/feedbackHistory.js), inside the caller's scope.
 // The BDE team never reads the internal panel's feedback (P2); a client only its own side.
+// ONE INTERVIEW, for the Reschedule / Edit window opened from a candidate row or profile (founder 2026-12-02: "reschedule button??")
+router.get('/interviews/:id/one', async (req, res) => {
+  const app = await loadInterview(req, res, 'either');
+  if (!app) return;
+  await respondWith(res, app.id);
+});
+
 router.get('/interviews/:id/feedback-history', async (req, res, next) => {
   try {
     const app = await prisma.application.findFirst({ where: { AND: [{ id: req.params.id }, calendarScope(req.user)] }, select: { id: true } });

@@ -114,6 +114,7 @@ import {
 } from '../components/JobPicker.jsx';
 // The look of this page (founder 2026-11-21: "make this page look more attractive"): loaded last, so it sits over the kit's rules.
 import '../components/candidates-v4/candidatesLook.css';
+import InterviewEditModal from '../components/interviews/InterviewEditModal.jsx'; // reschedule / edit an interview from the row (2026-12-02)
 
 // A soft colour per person for the initials circle (the same name always gets the same colour).
 const AVATAR_TONES = 8;
@@ -552,6 +553,7 @@ export default function Candidates() {
   const [error, setError] = useState('');
   const [rowFlash, setRowFlash] = useState(null);
   const [returnFor, setReturnFor] = useState(null);
+  const [ivEditFor, setIvEditFor] = useState(null); // { id, name }: the Reschedule / edit interview window (2026-12-02)
   const [rowKind, setRowKind] = useState(null);
   // BOOK = A REAL BOOKING (founder 2026-12-01: "book ayindhi ani vasthundhi, calendar lo em chupinchatledhu"): the row's Book interview opens
   // the calendar's booking window (POST /ats/interviews/:id/book: slot, mode, interviewer, reminders, the calendar). It used to be a bare
@@ -1009,6 +1011,7 @@ export default function Candidates() {
     if (!c.latestApplicationId) return;
     if (a.kind === 'return') { setReturnFor(c); return; }
     if (a.kind === 'schedule') { setBookFor(bookPreset(c)); return; }
+    if (a.kind === 'ivedit') { setIvEditFor({ id: c.latestApplicationId, name: c.name }); return; } // reschedule / edit interview (2026-12-02)
     // e2e gaps 2 / 10: the offer is prepared on the profile; Offers screen link.
     if (a.kind === 'link') { navigate(a.href); return; }
     if (a.kind === 'prepare_offer') { openRow(c); return; }
@@ -1716,6 +1719,7 @@ export default function Candidates() {
         />
       )}
       {salaryFor && <AddSalaryDialog candidateId={salaryFor.candidateId} name={salaryFor.name} onClose={() => setSalaryFor(null)} onSaved={reload} />}
+      {ivEditFor && <InterviewEditModal applicationId={ivEditFor.id} name={ivEditFor.name} onClose={() => setIvEditFor(null)} onSaved={(msg) => { setIvEditFor(null); setRowFlash({ ok: true, text: msg }); reload(); }} />}
       {bookFor && (
         <ScheduleInterview
           preset={bookFor}

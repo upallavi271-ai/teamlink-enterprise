@@ -9,6 +9,7 @@ import WaButton from './wa/WaButton.jsx'; // free WhatsApp quick chat
 import { WaOptInToggle } from './wa/WaOptIn.jsx';
 import CandidateBulkActions from './CandidateBulkActions.jsx';
 import ScheduleInterview from './ScheduleInterview.jsx';
+import InterviewEditModal from './interviews/InterviewEditModal.jsx'; // reschedule / edit an interview from the profile (2026-12-02)
 import StatusChip from './ui/StatusChip.jsx';
 import {
   can, canMoveToStage, workflowStages, productRole,
@@ -183,6 +184,9 @@ export function nextActionsFor(user, stage, app = null) {
   } else if (stage === 'CLIENT_SHORTLISTED') {
     // Only the BDE (and the BDE TL, whose role is TL) books: maySchedule is the server's answer for this login.
     if (is('bde', 'tl') && maySchedule(user)) out.push({ id: 'schedule', label: 'Book interview', kind: 'schedule' });
+  } else if (stage === 'INTERVIEW_SCHEDULED') {
+    // RESCHEDULE / EDIT FROM THE ROW AND THE PROFILE (founder 2026-12-02: "reschedule button??"): the Interview Calendar's Edit window, here
+    if (is('bde', 'tl', 'recruiter', 'hr') && (maySchedule(user) || can(user, 'ats', 'interviews', 'Schedule Interview', 'edit'))) out.push({ id: 'reschedule', label: 'Reschedule / edit interview', kind: 'ivedit' });
   } else if (stage === 'SELECTED') {
     // e2e gap 2: the offer is made here (TL approves, then it is sent) —
     // "Move step" no longer jumps to Offer.
@@ -584,6 +588,7 @@ export function CandidateActions({
   const [note, setNote] = useState('');
   const [contact, setContact] = useState(false);
   const [schedule, setSchedule] = useState(false);
+  const [ivEdit, setIvEdit] = useState(false); // Reschedule / edit interview (2026-12-02)
   const [returning, setReturning] = useState(false);
   // ATS layout v3: Verify · TL check · BDE Review · Client response · Joined · Reject.
   const [stepPop, setStepPop] = useState(null);
@@ -675,6 +680,7 @@ export function CandidateActions({
     else if (a.kind === 'move') move(a.to);
     else if (a.kind === 'return') setReturning(true);
     else if (a.kind === 'schedule') setSchedule(true);
+    else if (a.kind === 'ivedit') setIvEdit(true);
     else if (a.kind === 'send_to_ats') post(`/job-portal/applications/${app.id}/send-to-ats`, (r) => (isInternalApp(app) ? `Approved — now at ${r.data.stageLabel}. Book the interview next.` : `Sent to the ATS — now at ${r.data.stageLabel}.`));
     else if (a.kind === 'hrms') post(`/ats/internal-hiring/${app.id}/create-employee`, (r) => r.data.message || 'Saved. Added as an employee.');
     else if (a.kind === 'screening') window.open('/sso/job-portal', '_blank', 'noopener'); // the Job Portal itself, signed in (one gate)
@@ -885,6 +891,7 @@ export function CandidateActions({
           onDone={async (text) => { setOfferOpen(false); if (onFlash) onFlash(text); if (onChanged) await onChanged(); }}
         />
       )}
+      {ivEdit && app && <InterviewEditModal applicationId={app.id} name={c.name} onClose={() => setIvEdit(false)} onSaved={(msg) => { setIvEdit(false); if (onFlash) onFlash(msg); if (onChanged) onChanged(); }} />}
       {schedule && app && (
         // a real booking, as on the calendar (2026-12-01): it shows on the Interview Calendar with its slot and interviewer
         <ScheduleInterview
