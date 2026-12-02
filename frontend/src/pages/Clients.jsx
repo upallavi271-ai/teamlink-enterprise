@@ -165,7 +165,7 @@ const SIGNED_LABEL = { yes: 'Signed', no: 'Unsigned' };
 const NO_DEPT = '__none__';
 const EMPTY_FILTERS = {
   search: '', industry: '', status: '', owner: '', expiring: '', unassigned: '', department: '', location: '',
-  agreement: '', hasOpen: '', outstanding: '', overdue: '', signed: '', waiting: '', desk: '',
+  agreement: '', hasOpen: '', outstanding: '', overdue: '', signed: '', waiting: '', desk: '', gstPct: '', tdsPct: '',
   reqSpec: '', reqQual: '', reqTitle: '', // what the client's requirements ask for (2026-11-17)
 };
 // the work status of a client, from its Follow-ups or the BDE sheets
@@ -372,7 +372,11 @@ export default function Clients() {
     const in30 = ymd(new Date(Date.now() + 30 * 86400000));
     return [
       { key: 'industry', get: (c) => c.industry },
-      { key: 'recruiter', get: (c) => c.recruiters || [] }, // the recruiters named on the client's requirements (founder 2026-12-02)
+      { key: 'recruiter', get: (c) => c.recruiters || [] },
+      // GST % / TDS % (founder 2026-12-02: "ey percent gst evarevariki vunnadhi, tds ey percent evarevariki vunnadhi ani kuda filter"):
+      // only for a login that sees the commercial terms (the server leaves the numbers out for everyone else)
+      { key: 'gstPct', get: (c) => (c.gstPercent === undefined ? null : c.gstPercent === null ? 'Not set' : String(Number(c.gstPercent))), label: (v) => (v === 'Not set' ? 'GST not set' : `${v}% GST`) },
+      { key: 'tdsPct', get: (c) => (c.tdsPercent === undefined ? null : c.tdsPercent === null ? 'Not set' : String(Number(c.tdsPercent))), label: (v) => (v === 'Not set' ? 'TDS not set' : `${v}% TDS`) }, // the recruiters named on the client's requirements (founder 2026-12-02)
       { key: 'owner', get: (c) => c.bdeOwner || c.bdeName, label: (v) => (v ? (clients.find((c) => (c.bdeOwner || c.bdeName) === v)?.bdeLabel || v) : v) },
       { key: 'unassigned', get: (c) => (String(c.bdeOwner || '').trim() ? null : '1') },
       { key: 'department', get: (c) => deptOfClient(c, myDepts) || NO_DEPT, label: (v) => (v === NO_DEPT ? 'No department' : deptLabel(v)) },
@@ -472,6 +476,8 @@ export default function Clients() {
     { key: 'unassigned', label: 'Client manager', value: filters.unassigned ? 'Nobody yet' : '', onRemove: () => setFilter({ unassigned: '' }) },
     { key: 'expiring', label: 'Agreement ends', value: filters.expiring ? (EXPIRY_LABEL[filters.expiring] || filters.expiring) : '', onRemove: () => setFilter({ expiring: '' }) },
     { key: 'signed', label: 'Agreement', value: SIGNED_LABEL[filters.signed] || '', onRemove: () => setFilter({ signed: '' }) },
+    { key: 'gstPct', label: 'GST', value: filters.gstPct ? `${filters.gstPct}${filters.gstPct === 'Not set' ? '' : '%'}` : '', onRemove: () => setFilter({ gstPct: '' }) },
+    { key: 'tdsPct', label: 'TDS', value: filters.tdsPct ? `${filters.tdsPct}${filters.tdsPct === 'Not set' ? '' : '%'}` : '', onRemove: () => setFilter({ tdsPct: '' }) },
     { key: 'waiting', label: 'Agreements', value: filters.waiting ? 'Waiting for me' : '', onRemove: () => setFilter({ waiting: '' }) },
     { key: 'location', label: 'Location', value: filters.location, onRemove: () => setFilter({ location: '' }) },
     { key: 'agreement', label: 'Agreement', value: filters.agreement ? agreementStepLabel(filters.agreement) : '', onRemove: () => setFilter({ agreement: '' }) },
@@ -720,6 +726,8 @@ export default function Clients() {
         {allowedCols.includes('desk') && <FacetSelect label="Work status" value={filters.desk} onChange={(v) => setFilter({ desk: v })} options={facets.desk} allLabel="Any work status" />}
         {has('status') && <FacetSelect label="Status" value={filters.status} onChange={(v) => setFilter({ status: v })} options={statusFacets.status} allLabel="Any status" />}
         {(has('agreement') || seeAgreement) && <FacetSelect label="Signed?" value={filters.signed} onChange={(v) => setFilter({ signed: v })} options={facets.signed} allLabel="Signed or not" />}
+        {(facets.gstPct || []).length > 0 && <FacetSelect label="GST %" value={filters.gstPct} onChange={(v) => setFilter({ gstPct: v })} options={facets.gstPct} allLabel="Any GST %" title="Which GST % each client is billed at" />}
+        {(facets.tdsPct || []).length > 0 && <FacetSelect label="TDS %" value={filters.tdsPct} onChange={(v) => setFilter({ tdsPct: v })} options={facets.tdsPct} allLabel="Any TDS %" title="Which TDS % each client deducts" />}
         <FacetSelect label="Specialization" value={filters.reqSpec || ''} onChange={(v) => setFilter({ reqSpec: v })} options={facets.reqSpec} allLabel="All specializations" title="Clients whose requirements ask for this specialization" />
         <FacetSelect label="Qualification" value={filters.reqQual || ''} onChange={(v) => setFilter({ reqQual: v })} options={facets.reqQual} allLabel="All qualifications" title="Clients whose requirements ask for this qualification" />
         <FacetSelect label="Designation" value={filters.reqTitle || ''} onChange={(v) => setFilter({ reqTitle: v })} options={facets.reqTitle} allLabel="All designations" title="Clients with a requirement for this role" />
