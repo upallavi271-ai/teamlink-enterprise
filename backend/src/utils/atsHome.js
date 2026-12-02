@@ -1244,8 +1244,10 @@ function ageingWidget(c, b, k) {
 }
 
 async function fillWidget(c, b, k) {
-  const since = Date.now() - 183 * 86400000;
-  const reqs = k.reqs.filter((r) => msOf(r.createdAt) >= since && !['CANCELLED', 'DRAFT'].includes(String(r.status)));
+  // OPEN requirements only (founder 2026-12-02: "mfg lo 127 reqs ekkada vunnai, only 29 ey kadha, medical lo 134 ey kadha?" - "raised in the
+  // last 6 months" took in every old requirement the October imports added, closed ones too): the open jobs, their openings, and how many
+  // of those are filled by a joining that was not dropped
+  const reqs = k.reqs.filter(isLiveReq);
   const joinedBy = new Map();
   k.sel.forEach((x) => { if (JOINED.includes(x.a.stage) && !JRULE.excluded(x.a.id)) { const id = x.a.requirementId; if (!joinedBy.has(id)) joinedBy.set(id, []); joinedBy.get(id).push(x); } });
   const fold = (keyOf, labelOf) => {
@@ -1261,7 +1263,7 @@ async function fillWidget(c, b, k) {
     return [...m.entries()].map(([key, g], n) => ({
       label: g.label, requirements: g.reqs.length, positions: g.positions, filled: g.filled,
       rate: g.positions ? Math.round((g.filled / g.positions) * 100) : null,
-      drillReqs: addSet(b, `fill-${keyOf.name}-${n}-r`, { kind: 'req', title: `${g.label} — requirements raised in the last 6 months`, ids: g.reqs }),
+      drillReqs: addSet(b, `fill-${keyOf.name}-${n}-r`, { kind: 'req', title: `${g.label} — open requirements`, ids: g.reqs }),
       drillFilled: g.people.length ? addSet(b, `fill-${keyOf.name}-${n}-f`, { kind: 'app', title: `${g.label} — positions filled (joined)`, ids: ids(g.people) }) : null,
     })).sort((a, z) => z.positions - a.positions);
   };
@@ -1275,7 +1277,7 @@ async function fillWidget(c, b, k) {
   const recruiters = fold(byRec, (r) => recName.get(firstRec(r)) || (r.recruiter && r.recruiter.name) || 'No recruiter').slice(0, 12);
   const positions = departments.reduce((n, d) => n + d.positions, 0);
   const filled = departments.reduce((n, d) => n + d.filled, 0);
-  return { id: 'fill', type: 'fill', size: 'half', title: 'Fill rate', note: 'Requirements raised in the last 6 months: positions (openings) filled by a joining that was not dropped', departments, recruiters, positions, filled, rate: positions ? Math.round((filled / positions) * 100) : null };
+  return { id: 'fill', type: 'fill', size: 'half', title: 'Fill rate', note: 'Open requirements: their positions (openings), and how many are already filled by a joining that was not dropped', departments, recruiters, positions, filled, rate: positions ? Math.round((filled / positions) * 100) : null };
 }
 
 // Joinings — last 6 months (a line).

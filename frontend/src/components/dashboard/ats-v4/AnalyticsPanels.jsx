@@ -2,7 +2,7 @@
 // RECRUITMENT ANALYTICS ON THE ATS DASHBOARD (the ATS gap report, 2026-12-02: "Build them"):
 //   Source effectiveness   per source: applications -> in the ATS -> sent to client -> interview -> selected -> joined, joined %
 //   Ageing                 candidates waiting at their step, open requirements by days open (switch between the two)
-//   Fill rate              positions filled by department / by recruiter (requirements raised in the last 6 months)
+//   Fill rate              positions filled by department / by recruiter (open requirements)
 // The numbers come from the dashboard call (backend/src/utils/atsHome.js sourcesWidget / ageingWidget / fillWidget); every number
 // opens its own list through the dashboard's drill (onDrill).
 // ---------------------------------------------------------------------------
@@ -77,7 +77,7 @@ export function FillPanel({ w, onDrill }) {
       {!rows.length ? <div className="av4-note" style={{ padding: 12 }}>No requirement raised in the last 6 months.</div> : (
         <div className="av4-scroll">
           <table className="ak-table av4-tbl av4-antbl">
-            <thead><tr><th>{by === 'departments' ? 'Department' : 'Recruiter'}</th><th className="num">Requirements</th><th className="num">Positions</th><th className="num">Filled</th><th>Fill %</th></tr></thead>
+            <thead><tr><th>{by === 'departments' ? 'Department' : 'Recruiter'}</th><th className="num">Open requirements</th><th className="num">Positions</th><th className="num">Filled</th><th>Fill %</th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.label}>
