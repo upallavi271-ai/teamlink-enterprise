@@ -1203,12 +1203,16 @@ router.get('/kpi-report', requirePerm(null, 'hrms', 'Attendance & Time', 'export
     const srcs = withPunchSources(ps, h);
     const pc = punchCountOf(srcs.rawPunches, day.checkIn, day.checkOut, h);
     const iv = PIV.build({ rawPunches: srcs.rawPunches, record: facts.record.get(key) || null, firstInTime: pc.firstInTime, lastOutTime: pc.lastOutTime });
+    // Every time of the day counts as a punch here (founder 2026-12-02: "9:10 and 9:16 are 2 punches"): the check-in / check-out HR set by hand
+    // join the device / web punches, so the number, the times shown and "All punches" all agree.
+    const allPunches = withHrTimes(d.punchList, iv);
     return {
       designation: e.designation || '',
       workLocation: reportDay(e, ps, h, d).workLocation,
-      punchCount: pc.punchCount,
+      punchCount: iv.entries.length,
+      allPunches,
       punchTimes: iv.entries.map((x) => ({ time: x.time, direction: x.direction, from: x.from, source: x.source, kind: x.kind })),
-      punchTimesText: punchTimesText(pc.punchList),
+      punchTimesText: iv.entries.map((x) => hhmmOf(x.time)).join(', '),
       intervals: iv.intervals,
       intervalMinutes: iv.intervalMinutes,
       intervalText: PIV.intervalsText(iv.intervals),
@@ -1515,8 +1519,19 @@ function punchCountOf(raw, fin, lout, h) {
     lastOutTime: (lout ? clockOf(lout) : null) || (h && h.lastCheckOut) || null,
   };
 }
+// The raw punches of a day plus the check-in / check-out times HR set by hand in Marked attendance (utils/punchIntervals.js adds those as
+// "hrSet" entries), in time order: one list that has every time of the day. Display only; nothing stored changes.
+function withHrTimes(raw, iv) {
+  const hr = ((iv && iv.entries) || []).filter((x) => x.hrSet).map((x) => ({
+    id: null, time: x.time, direction: x.direction, source: 'hr', sourceLabel: 'Set by HR', group: 'hr', method: 'Set by HR',
+    distanceM: null, location: null, locationStatus: null, usedAs: '',
+  }));
+  if (!hr.length) return raw || [];
+  const key = (t) => { const s = String(t || ''); return s.length === 5 ? `${s}:00` : s; };
+  return [...(raw || []), ...hr].sort((a, b) => key(a.time).localeCompare(key(b.time)));
+}
 const hhmmOf = (t) => (t ? String(t).slice(0, 5) : '');
-const punchTimesText = (list) => (list || []).map((p) => `${hhmmOf(p.time)} (${p.from})`).join(', ');
+const punchTimesText =(list) => (list || []).map((p) => `${hhmmOf(p.time)} (${p.from})`).join(', ');
 
 // DATE-WISE: default one day (today); a From–To range of up to 62 days is
 // grouped by date, each date with its own totals from dayReport() — the same
@@ -1618,6 +1633,9 @@ router.get('/punch-log', requirePerm(null, 'hrms', 'Attendance & Time', 'view'),
       source: sourceOf(ps, null, h),
       ...srcs,
       ...pc,
+      // every time of the day counts: the punches plus the check-in / check-out HR set by hand (same number as the times drawn below)
+      punchCount: iv.entries.length,
+      allPunches: withHrTimes(srcs.rawPunches, iv), // rawPunches (source filters, counts) stays the real punches only
       // the list the screen draws: the punches plus HR's own times, each tagged check-in / check-out / interval
       punchList: iv.entries.map((x) => ({ time: x.time, direction: x.direction, from: x.from, source: x.source, group: x.group, kind: x.kind })),
       // HR's manual times stand over the punches, so the punch log reads the same First in / Last out as Marked attendance

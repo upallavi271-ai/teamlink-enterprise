@@ -573,7 +573,7 @@ function PunchLogTab({ isHR = false }) {
                         </span>
                       )
                       : <span className="cell-muted">{r.dayStatus || 'No punch'}</span>}
-                    {(r.rawPunches || []).length > 0 && <div><PunchToggle open={openRow === rk} count={r.rawPunches.length} onClick={() => setOpenRow(openRow === rk ? null : rk)} /></div>}
+                    {(r.allPunches || r.rawPunches || []).length > 0 && <div><PunchToggle open={openRow === rk} count={(r.allPunches || r.rawPunches).length} onClick={() => setOpenRow(openRow === rk ? null : rk)} /></div>}
                   </td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     {(r.intervals || []).length
@@ -594,7 +594,7 @@ function PunchLogTab({ isHR = false }) {
                   <td style={{ whiteSpace: 'nowrap' }}>{hhmm(r.firstInTime)}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{r.lastOutTime ? hhmm(r.lastOutTime) : <span className="cell-muted">{list.length ? 'No check-out' : '—'}</span>}</td>
                 </tr>,
-                openRow === rk && <tr key={`${rk}-d`}><td colSpan="8"><PunchDetails list={r.rawPunches} /></td></tr>,
+                openRow === rk && <tr key={`${rk}-d`}><td colSpan="8"><PunchDetails list={r.allPunches || r.rawPunches} /></td></tr>,
               ];
             })}
             {data && rows.length === 0 && (

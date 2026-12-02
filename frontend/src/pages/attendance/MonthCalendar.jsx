@@ -40,7 +40,7 @@ export const CATS = [
   { key: 'present', label: 'Present', tone: 'green' },
   { key: 'absent', label: 'Absent', tone: 'red' },
   { key: 'halfDay', label: 'Half day', tone: 'red' },
-  { key: 'onLeave', label: 'On leave', tone: 'green' },
+  { key: 'onLeave', label: 'On leave', tone: 'violet' }, // own colour (founder 2026-12-02): it was green, the same as Present
   { key: 'late', label: 'Late coming', tone: 'orange' },
   { key: 'earlyLogout', label: 'Early logout', tone: 'orange' },
   { key: 'missingCheckIn', label: 'Missing check-in', tone: 'red' },

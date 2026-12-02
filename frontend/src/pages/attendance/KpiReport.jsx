@@ -82,12 +82,13 @@ function ExportDrop({ busy, disabled, items }) {
 }
 
 // The tiles, in the user's order. tone = the four colours of the simple-UX
-// rule (green done · blue going on · orange waiting · red problem).
+// rule (green done · blue going on · orange waiting · red problem), plus violet for On leave (founder 2026-12-02: "on leave change to
+// another color": it was green, the same as Present) and grey for the days off.
 const CARDS = [
   { key: 'present', label: 'Present', tone: 'green', hint: 'Came to work' },
   { key: 'absent', label: 'Absent', tone: 'red', hint: 'No check-in, did not inform' },
   { key: 'halfDay', label: 'Half day', tone: 'red', hint: 'Worked one half', parts: [['first', 'Worked 1st half'], ['second', 'Worked 2nd half'], ['marked', 'Marked by HR']] },
-  { key: 'onLeave', label: 'On leave', tone: 'green', hint: 'Leave or told the manager', parts: [['approved', 'Approved'], ['pending', 'Pending'], ['informed', 'Informed']] },
+  { key: 'onLeave', label: 'On leave', tone: 'violet', hint: 'Leave or told the manager', parts: [['approved', 'Approved'], ['pending', 'Pending'], ['informed', 'Informed']] },
   { key: 'offDay', label: 'Week off / Holiday', tone: 'grey', hint: 'Sunday and company holidays' },
   { key: 'notYet', label: 'Not in yet', tone: 'blue', hint: 'Today, no punch yet', onlyIfAny: true },
   { key: 'noData', label: 'No device data', tone: 'grey', hint: 'Device has not sent these days', onlyIfAny: true },
@@ -385,14 +386,14 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
                         {x.punchCount > 0 || (x.punchTimes || []).length > 0
                           ? <><b>{x.punchCount || 0}</b> <PunchTimes list={x.punchTimes || []} /></>
                           : <span className="cell-muted">No punch</span>}
-                        {(x.punchList || []).length > 0 && <div><PunchToggle open={openRow === `${x.employeeId}|${x.date}`} count={x.punchList.length} onClick={() => setOpenRow(openRow === `${x.employeeId}|${x.date}` ? null : `${x.employeeId}|${x.date}`)} /></div>}
+                        {(x.allPunches || x.punchList || []).length > 0 && <div><PunchToggle open={openRow === `${x.employeeId}|${x.date}`} count={(x.allPunches || x.punchList).length} onClick={() => setOpenRow(openRow === `${x.employeeId}|${x.date}` ? null : `${x.employeeId}|${x.date}`)} /></div>}
                       </td>
                       <td style={{ whiteSpace: 'nowrap' }}><Intervals intervals={x.intervals} total={x.intervalMinutes} hrSet={x.hrSetTimes} hasPunches={(x.punchTimes || []).length > 0} /></td>
                       <td className="cell-muted">{x.howText || x.how || '—'}{x.workLocation ? <div className="small-muted">{x.workLocation}</div> : null}</td>
                       <td><span className={`att-kr-pill tone-${CARDS.find((k) => k.key === x.tile)?.tone || 'grey'}`}>{NAME[x.tile] || x.kpiLabel}{x.session ? ` · ${x.session === 'First half' ? '1st half' : '2nd half'}` : ''}</span>{(x.notes || []).map((nk) => <span key={nk} className="att-kr-pill tone-orange">{NOTE_NAME[nk]}</span>)}{x.halfLeave ? <HalfLeaveChip state={x.halfLeave} half={x.halfLeaveHalf} by={x.halfLeaveBy} /> : null}{x.latePermissionText ? <span className={`att-kr-pill tone-${x.lateExcused ? 'green' : 'orange'}`}>{x.latePermissionText}</span> : null}{x.awlText ? <span className="att-kr-pill tone-red" title="No leave applied: payroll counts extra loss of pay">{x.awlText}</span> : null}{x.workedOnOff ? <span className="att-kr-pill tone-blue" title={`Came in on a ${x.workedOnOff}`}>Worked on {x.workedOnOff.startsWith('holiday') ? 'holiday' : 'week off'}</span> : null}</td>
                       <td className="att-kr-why">{x.reason}</td>
                     </tr>
-                  ), openRow === `${x.employeeId}|${x.date}` && <tr key={`${x.employeeId}|${x.date}|d`}><td colSpan="12"><PunchDetails list={x.punchList} /></td></tr>])}
+                  ), openRow === `${x.employeeId}|${x.date}` && <tr key={`${x.employeeId}|${x.date}|d`}><td colSpan="12"><PunchDetails list={x.allPunches || x.punchList} /></td></tr>])}
                   {list.length === 0 && (
                     <tr><td colSpan="12" className="att-kr-empty">{pick.kpi ? `No ${(pick.note ? NOTE_NAME[pick.note] : NAME[pick.kpi]).toLowerCase()} days in this period.` : 'Nobody is on the rolls in this period.'}</td></tr>
                   )}

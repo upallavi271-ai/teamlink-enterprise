@@ -160,13 +160,13 @@ export function PunchLogList({ from, to, dept, emp, how, src }) {
                   <td style={{ textAlign: 'center', fontSize: 15 }}><b>{r.punchCount || 0}</b></td>
                   <td>
                     {list.length ? <PunchTimes list={list} /> : <span className="cell-muted">{r.dayStatus || 'No punch'}</span>}
-                    {(r.rawPunches || []).length > 0 && <div><PunchToggle open={openRow === rk} count={r.rawPunches.length} onClick={() => setOpenRow(openRow === rk ? null : rk)} /></div>}
+                    {(r.allPunches || r.rawPunches || []).length > 0 && <div><PunchToggle open={openRow === rk} count={(r.allPunches || r.rawPunches).length} onClick={() => setOpenRow(openRow === rk ? null : rk)} /></div>}
                   </td>
                   <td style={{ whiteSpace: 'nowrap' }}><Intervals intervals={r.intervals} total={r.intervalMinutes} hrSet={r.hrSetTimes} hasPunches={list.length > 0} /></td>
                   <td style={{ whiteSpace: 'nowrap' }}>{hhmm(r.firstInTime)}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{r.lastOutTime ? hhmm(r.lastOutTime) : <span className="cell-muted">{list.length ? 'No check-out' : '—'}</span>}</td>
                 </tr>,
-                openRow === rk && <tr key={`${rk}-d`}><td colSpan="8"><PunchDetails list={r.rawPunches} /></td></tr>,
+                openRow === rk && <tr key={`${rk}-d`}><td colSpan="8"><PunchDetails list={r.allPunches || r.rawPunches} /></td></tr>,
               ];
             })}
             {data && rows.length === 0 && <tr><td colSpan="8" className="att-kr-empty">No punches in these dates.</td></tr>}

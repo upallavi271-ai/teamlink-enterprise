@@ -30,6 +30,7 @@
 .att-kr-card.tone-orange{border-left-color:var(--amber)}
 .att-kr-card.tone-red{border-left-color:var(--red)}
 .att-kr-card.tone-grey{border-left-color:#9aa3ae}
+.att-kr-card.tone-violet{border-left-color:#8b5cf6}
 .att-kr-eq{font-size:12px;color:var(--ink-soft);margin:4px 0 14px;line-height:1.5}
 .att-kr-eq b{color:var(--ink)}
 .att-kr-list-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
@@ -42,6 +43,7 @@
 .att-kr-pill.tone-orange{background:var(--amber-tint);color:var(--amber)}
 .att-kr-pill.tone-red{background:var(--red-tint);color:var(--red)}
 .att-kr-pill.tone-grey{background:#eef0f3;color:#5b6470}
+.att-kr-pill.tone-violet{background:#f1ebfe;color:#6d3fd1}
 @media (max-width:640px){
   .att-kr{padding:12px 12px 14px}
   .att-kr-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}

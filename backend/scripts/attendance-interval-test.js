@@ -158,7 +158,19 @@ let server = null;
     check('A3 the list has HR\'s check-in, the two presses as intervals, HR\'s check-out',
       ra && kinds(ra) === '09:30:checkin:hr,13:00:interval:biometric,14:05:interval:biometric,18:30:checkout:hr', ra && kinds(ra));
     check('A4 one interval: 13:00 -> 14:05, 65 minutes away; the text says so', ra && ra.intervals.length === 1 && ra.intervals[0].minutes === 65 && ra.intervalMinutes === 65 && ra.intervalText === '13:00 → 14:05 (1h 05m)', ra && [ra.intervals, ra.intervalText]);
-    check('A5 First in / Last out read HR\'s times (09:30 / 18:30), as Marked attendance does; Punches counts the 2 real punches', ra && ra.firstInTime === '09:30' && ra.lastOutTime === '18:30' && ra.punchCount === 2 && ra.hrSetTimes === true, ra && [ra.firstInTime, ra.lastOutTime, ra.punchCount, ra.hrSetTimes]);
+    check('A5 First in / Last out read HR\'s times (09:30 / 18:30), as Marked attendance does; Punches counts EVERY time listed (HR 09:30, 2 presses, HR 18:30 = 4; founder 2026-12-02 "09:10 and 09:16 are 2 punches")', ra && ra.firstInTime === '09:30' && ra.lastOutTime === '18:30' && ra.punchCount === 4 && ra.hrSetTimes === true, ra && [ra.firstInTime, ra.lastOutTime, ra.punchCount, ra.hrSetTimes]);
+    check('A6 "All punches" has the same 4 times (HR\'s two joined to the 2 real presses, in time order); the real punches alone stay 2 for the source filters',
+      ra && Array.isArray(ra.allPunches) && ra.allPunches.length === 4 && ra.allPunches.map((p) => String(p.time).slice(0, 5)).join(',') === '09:30,13:00,14:05,18:30' && ra.rawPunches.length === 2 && ra.punchList.length === ra.punchCount,
+      ra && [ra.allPunches, ra.rawPunches && ra.rawPunches.length]);
+    // the Dashboard list (kpi-report) reads the same number, and its Excel / CSV text has plain times
+    const kA = await http('GET', `/api/attendance/kpi-report?from=${DAY}&to=${DAY}&employeeId=${a.e.id}`, hr.t);
+    const kRow = ((kA.body && (kA.body.rows || kA.body.list || [])) || []).find((x) => x.employeeId === a.e.id);
+    check('A7 Dashboard row: Punches 4 = 4 times shown = 4 in All punches; the text has plain times (no source word)',
+      kRow && kRow.punchCount === 4 && kRow.punchTimes.length === 4 && kRow.allPunches.length === 4 && kRow.punchTimesText === '09:30, 13:00, 14:05, 18:30',
+      kRow ? [kRow.punchCount, kRow.punchTimes.length, kRow.allPunches && kRow.allPunches.length, kRow.punchTimesText] : [kA.status, Object.keys(kA.body || {})]);
+    // E (HR time and a device press in the same minute) is ONE time, not two: the number follows the list
+    const rE0 = rowOf(e);
+    check('A8 same-minute HR time and device press count once (E: 09:12 once, 18:00 HR check-out = 2)', rE0 && rE0.punchCount === rE0.punchList.length && rE0.punchCount === 2, rE0 && [rE0.punchCount, rE0.punchList.length]);
 
     // B
     const rb = rowOf(b);

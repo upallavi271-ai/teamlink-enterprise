@@ -33,12 +33,14 @@
 .tone-orange{background:var(--amber-tint);color:var(--amber)}
 .tone-red{background:var(--red-tint);color:var(--red)}
 .tone-grey{background:#eef0f3;color:#5b6470}
+.att-cal-pill.tone-violet,.att-cal-chip.tone-violet{background:#f1ebfe;color:#6d3fd1}
 .att-cal-pill{display:inline-block;font-size:11.5px;font-weight:600;border-radius:10px;padding:1px 8px;margin:1px 4px 1px 0;white-space:nowrap}
 .att-cal-legend{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:12px 0 6px}
 .att-cal-key{font:inherit;font-size:12.5px;display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:3px 10px;cursor:pointer;background:var(--paper)}
 .att-cal-key i{display:inline-block;width:10px;height:10px;border-radius:50%;background:currentColor}
 .att-cal-key.on{border-color:var(--navy);box-shadow:inset 0 0 0 1px var(--navy)}
-.att-cal-key.tone-green,.att-cal-key.tone-red,.att-cal-key.tone-orange,.att-cal-key.tone-grey,.att-cal-key.tone-blue{background:var(--paper)}
+.att-cal-key.tone-green,.att-cal-key.tone-red,.att-cal-key.tone-orange,.att-cal-key.tone-grey,.att-cal-key.tone-blue,.att-cal-key.tone-violet{background:var(--paper)}
+.att-cal-key.tone-violet i{color:#8b5cf6}
 .att-cal-key.tone-green i{color:var(--teal)}.att-cal-key.tone-red i{color:var(--red)}.att-cal-key.tone-orange i{color:var(--amber)}.att-cal-key.tone-grey i{color:#9aa3ae}.att-cal-key.tone-blue i{color:var(--blue)}
 .att-cal-key{color:var(--ink)}
 .att-cal-keyhint{margin-left:6px}
