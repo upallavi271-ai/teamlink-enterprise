@@ -953,10 +953,9 @@ function joinedMatches(days, q) {
 // M.Tech 10, CSE 11; experience kuda filter undali - complete ATS lo"). The specialization is the master name when the profile is mapped, else the free text
 // the profile carries, tidied (so "radiology" and "Radiology " count together). Experience in bands.
 function specText(s) {
-  const t = String(s || '').replace(/\s+/g, ' ').trim();
-  if (!t) return null;
-  // a short all-letters word is an abbreviation whatever its case ("Cse", "cse", "CSE" -> "CSE"); other words start with a capital
-  return t.split(' ').map((w) => (/^[a-z]{2,3}$/i.test(w) && !/^(and|the|of|in|for)$/i.test(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())).join(' ').slice(0, 60);
+  // the same tidy-up the database uses (utils/specCanon.js): known short forms in capitals (CSE, HR, OT), other words with a capital first
+  const t = require('../utils/specCanon').tidy(s); // eslint-disable-line global-require
+  return t ? t.slice(0, 60) : null;
 }
 // the branch label: the usual spellings of one branch share one name (SPEC_SAME); only for Specialization, never the Qualification
 // (the rules live in utils/specCanon.js, the same ones the database uses when a specialization is saved)

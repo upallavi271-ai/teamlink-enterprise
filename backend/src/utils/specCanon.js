@@ -24,6 +24,8 @@ const SPEC_SAME = [
   [/^(obg|obgy|obgyn|ob ?& ?gy|obstetrics( and | & )gyn(a)?ecology)$/i, 'OBGY'],
 ];
 const SMALL = /^(and|the|of|in|for|to|on|at|by|or)$/i;
+// short forms written in capitals whatever the case they were typed in
+const SHORT_FORMS = new Set(['cse', 'ece', 'eee', 'it', 'cs', 'ai', 'ml', 'ds', 'hr', 'mba', 'mca', 'bca', 'bba', 'bcom', 'mcom', 'msc', 'bsc', 'mpc', 'bpc', 'cec', 'mec', 'hec', 'mlt', 'dmlt', 'ent', 'dvl', 'obg', 'obgy', 'rmo', 'ot', 'icu', 'nicu', 'picu', 'ccu', 'er', 'mbbs', 'md', 'ms', 'dm', 'mch', 'dnb', 'bds', 'mds', 'bhms', 'bams', 'gnm', 'anm', 'iti', 'phd', 'ug', 'pg', 'qa', 'qc', 'rnd', 'sap', 'erp', 'ui', 'ux', 'iot', 'vlsi', 'cad', 'cam', 'hvac', 'ece', 'eie', 'ice', 'csm', 'csd', 'aiml', 'aids', 'bfsi', 'kyc', 'gst', 'tds', 'mis', 'crm', 'bpo', 'kpo', 'nlp', 'sql', 'aws', 'gcp']);
 
 function canon(value) {
   if (value === null || value === undefined) return value;
@@ -31,13 +33,21 @@ function canon(value) {
   if (!t) return '';
   const same = SPEC_SAME.find(([re]) => re.test(t));
   if (same) return same[1];
+  return tidy(t);
+}
+
+// the casing / spacing tidy alone, without the branch names (the Qualification and Designation filters use it too)
+function tidy(value) {
+  const t = String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
+  if (!t) return '';
   let n = 0;
   // each run of letters on its own, so words after a hyphen or inside brackets read the same: IT-Software, Science (MPC)
   return t.replace(/[A-Za-z]+/g, (w) => {
     const first = n === 0; n += 1;
-    if (/^[a-z]{2,3}$/i.test(w) && !SMALL.test(w)) return w.toUpperCase();
+    if (SHORT_FORMS.has(w.toLowerCase())) return w.toUpperCase(); // cse / Cse -> CSE (only known short forms: "Any", "Lab", "Bio" stay words)
     if (!first && SMALL.test(w)) return w.toLowerCase();
-    if (w.length >= 2 && w.length <= 6 && w === w.toUpperCase()) return w; // MBBS, OBGY, DVL
+    if (w.length >= 2 && w.length <= 6 && w === w.toUpperCase()) return w; // MBBS, OBGY, DVL written in capitals stay so
+    if (/[a-z][A-Z]/.test(w)) return w.charAt(0).toUpperCase() + w.slice(1); // GeneralSurgeon, BioChemistry keep their inner capital
     return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
   }).replace(/(\S)\(/g, '$1 (').slice(0, 120);
 }
@@ -52,4 +62,4 @@ function hookArgs(params) {
   if (params.action === 'upsert') { fix(a.create); fix(a.update); }
 }
 
-module.exports = { canon, hookArgs, SPEC_SAME };
+module.exports = { canon, tidy, hookArgs, SPEC_SAME };
