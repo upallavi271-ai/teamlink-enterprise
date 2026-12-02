@@ -100,6 +100,10 @@ export const isHR = (user) => can(user, 'hrms', 'hrms', 'Employee Management', '
 // second permission system: every one is a can() call on the matrix the server
 // sent.
 export const canEditEmployees = (user) => can(user, 'hrms', 'hrms', 'Employee Management', 'edit');
+// DECIDING an employee's submitted profile (Approve & lock / Send back) and their edit-access request (Grant / Decline).
+// The HR desk holds this (backend/src/utils/permissions.js: Employee Management / approve, SET.HR_DESK) and so do Super Admin / Admin;
+// the buttons used to be drawn for Super Admin / Admin only, so an HR login could see the review and not decide it.
+export const canApproveEmployees = (user) => can(user, 'hrms', 'hrms', 'Employee Management', 'approve');
 // Employee Services covers announcements, assets, documents, helpdesk,
 // surveys, resignations, shift-roster records and expense claims — see the
 // requirePerm() calls in backend/src/routes/{announcements,assetInventory,

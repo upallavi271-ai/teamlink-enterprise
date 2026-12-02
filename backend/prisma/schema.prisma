@@ -997,6 +997,15 @@ model Employee {
   state                    String?
   country                  String?
   postalCode               String?
+  // PERMANENT ADDRESS (2026-12-02). The columns above are the CURRENT address; these seven are the
+  // PERMANENT one. Both addresses are mandatory on the employee's own profile (utils/employeeAddress.js).
+  permAddressLine1         String?
+  permAddressLine2         String?
+  permCity                 String?
+  permDistrict             String?
+  permState                String?
+  permCountry              String?
+  permPostalCode           String?
   bloodGroup               String?
   branch                   String? // office location: Bengaluru | Chennai | Hyderabad, etc.
   shift                    String?    @default("General (9:00 AM – 6:00 PM)")
@@ -1029,6 +1038,9 @@ model Employee {
   // Mobile: the number that was actually proved, masked for display.
   mobileVerified           String?
   mobileVerifiedAt         DateTime?
+  // SHA-256 of the exact ten digits that were proved (employeeId:digits). The masked value above keeps only the last four
+  // digits, which cannot tell a changed number from the proved one; this can. Empty on numbers proved before 2026-12-02.
+  mobileVerifiedHash       String?
   // The in-flight one-time code. Hashed, expiring, attempt-counted — the
   // same shape as the agreement OTP and the employee email OTP.
   verifyKind               String? // MOBILE | AADHAAR

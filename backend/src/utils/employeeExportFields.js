@@ -66,7 +66,7 @@ const ROLE_LABEL = { HR: 'HR', ACCOUNTANT: 'Accounts', SUPER_ADMIN: 'Super Admin
 // deprecated full-Aadhaar column.
 const EXCLUDED = new Set([
   'id', 'userId', 'reportingManagerId', 'aadhaarNumber', 'aadhaarVerifyRef',
-  'verifyKind', 'verifyTarget', 'verifyLast4', 'verifyOtpHash', 'verifyOtpExpiresAt', 'verifyOtpAttempts',
+  'verifyKind', 'verifyTarget', 'verifyLast4', 'verifyOtpHash', 'verifyOtpExpiresAt', 'verifyOtpAttempts', 'mobileVerifiedHash',
   'onboardingTasks', 'offboardingTasks', 'pendingChanges', 'unlockedById', 'checkInMethods',
 ]);
 
@@ -134,6 +134,14 @@ const MODEL_FIELDS = [
   ['state', 'State', 'personal'],
   ['country', 'Country', 'personal'],
   ['postalCode', 'PIN Code', 'personal'],
+  // the PERMANENT address (2026-12-02); the columns above are the current one
+  ['permAddressLine1', 'Permanent Address Line 1', 'personal'],
+  ['permAddressLine2', 'Permanent Address Line 2', 'personal'],
+  ['permCity', 'Permanent City', 'personal'],
+  ['permDistrict', 'Permanent District', 'personal'],
+  ['permState', 'Permanent State', 'personal'],
+  ['permCountry', 'Permanent Country', 'personal'],
+  ['permPostalCode', 'Permanent PIN Code', 'personal'],
   ['panNumber', 'PAN', 'statutory'],
   ['uanNumber', 'UAN', 'statutory'],
   ['pfNumber', 'PF Number', 'statutory'],

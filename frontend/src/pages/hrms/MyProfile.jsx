@@ -8,6 +8,9 @@ import Combo from '../../components/Combo.jsx';
 import EmployeeProfileForm, { SELF_FIELDS, formFromEmployee } from '../../components/EmployeeProfileForm.jsx';
 import EmployeeDocuments from '../../components/EmployeeDocuments.jsx';
 import EmailVerify from '../../components/EmailVerify.jsx';
+import PhoneVerify from '../../components/PhoneVerify.jsx';
+import { useFieldLayout } from '../../utils/employeeFieldLayout';
+import { ALL_COLS as ADDRESS_COLS, addressProblems, addressMessage } from '../../employeeAddress.js';
 import EmployeePhoto from '../../components/EmployeePhoto.jsx';
 import ExportMenu from '../../components/ExportMenu.jsx';
 import ListFilterBar, { useListFilters, ListEmpty } from '../../components/ui/ListFilters.jsx';
@@ -38,6 +41,7 @@ export default function MyProfile() {
   const { user } = useAuth();
   const isTeamLead = hasTeamOversight(user);
   const isDeptScoped = hasTeamOversight(user);
+  const FL = useFieldLayout();
   const [employee, setEmployee] = useState(null);
   const [config, setConfig] = useState(null);
   const [error, setError] = useState('');
@@ -184,6 +188,9 @@ export default function MyProfile() {
   async function submit(e) {
     e.preventDefault();
     setMessage('');
+    // BOTH ADDRESSES ARE MANDATORY (founder 2026-12-02). Said here, before anything is asked or uploaded; the server refuses it too.
+    const addressFaults = addressProblems(form, new Set(ADDRESS_COLS.filter((c) => FL.paused(c))));
+    if (addressFaults.length) { setMessage(addressMessage(addressFaults)); return; }
     // eslint-disable-next-line no-alert
     if (!confirm('Submit your employee profile to HR? The form locks as soon as it is submitted — you can still view it, but further changes need HR to reopen it.')) return;
     try {
@@ -408,6 +415,13 @@ export default function MyProfile() {
           </div>
           {employee.unlockRequestStatus === 'Pending' ? (
             <div className="status priority-medium">Edit access requested ({employee.unlockRequestReason}) — awaiting HR review</div>
+          ) : employee.unlockRequestStatus === 'Approved' ? (
+            // HR approved the request; the window opens in a second step. Without this the page offered the request form again,
+            // and a second request used up one of the three the employee has.
+            <div className="status approved" data-testid="unlock-approved">
+              HR approved your edit request ({employee.unlockRequestReason}). HR will now open the edit window — this page will then say
+              &quot;Edit access granted&quot; and you can change your details, bank details included. You do not need to ask again.
+            </div>
           ) : requestsLeft > 0 ? (
             <form onSubmit={requestUnlock}>
               <div className="grid-2">
@@ -438,9 +452,21 @@ export default function MyProfile() {
         {/* The photo leads the form; uploading it is a document, so it works
             whenever documents can be added. */}
         <EmployeePhoto employeeId={employee.id} name={employee.name} />
-        <EmployeeProfileForm mode="self" form={form} setForm={setForm} employee={employee} readOnly={!editable} />
-        {/* The email in the form above, proved by a code sent to it. */}
-        <EmailVerify email={form.email} disabled={false} />
+        {/* The OTP checks sit RIGHT UNDER the Phone and Email boxes they prove (founder 2026-12-02). Verifying is still allowed
+            while the form is locked: HR does not approve whether somebody owns a phone or an inbox. */}
+        <EmployeeProfileForm
+          mode="self" form={form} setForm={setForm} employee={employee} readOnly={!editable}
+          phoneSlot={(
+            <PhoneVerify
+              phone={form.phone}
+              onVerified={({ verification, phone }) => {
+                if (phone) setForm((f) => ({ ...f, phone }));
+                if (verification) setEmployee((emp) => ({ ...emp, phone: phone || emp.phone, verification }));
+              }}
+            />
+          )}
+          emailSlot={<EmailVerify compact email={form.email} disabled={false} />}
+        />
 
         {/* DOCUMENTS — a section OF this form (user, 2026-09-29), not a
             separate one. While the form is open, the files picked here go up

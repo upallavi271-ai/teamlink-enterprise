@@ -59,7 +59,12 @@ async function call(method, p, token, body) {
     check('F2 Aadhaar is not in it (it goes through the verification panel)', Array.isArray(fs0) && !fs0.some((x) => x.field === 'aadhaarNumber'));
 
     const bg = before.bloodGroup === 'O+' ? 'B+' : 'O+';
-    const sent = { bloodGroup: bg, city: 'ZZ City', emergencyContactName: 'ZZ Contact', emergencyContactPhone: '9876543210', addressLine2: '' };
+    // Both the current and the permanent address are mandatory on a submission (2026-12-02), so this one carries both.
+    const sent = {
+      bloodGroup: bg, city: 'ZZ City', emergencyContactName: 'ZZ Contact', emergencyContactPhone: '9876543210', addressLine2: '',
+      addressLine1: 'ZZ 1 Test Road', state: 'Telangana', country: 'India', postalCode: '500001',
+      permAddressLine1: 'ZZ 2 Home Street', permCity: 'ZZ Home Town', permState: 'Andhra Pradesh', permCountry: 'India', permPostalCode: '522001',
+    };
     const s = await call('PUT', '/api/employees/me', TE, sent);
     check('F3 the employee submits', s.status === 200, s.body || s.text);
     const m1 = await call('GET', '/api/employees/me', TE);

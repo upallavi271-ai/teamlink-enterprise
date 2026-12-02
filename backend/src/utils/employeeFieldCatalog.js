@@ -75,7 +75,9 @@ const CATALOG = [
   row('phone', 'Phone', S.contact, 'TEXT'),
   row('email', 'Email', S.contact, 'TEXT', { ...need('It is the sign-in address.'), reqLocked: true }),
 
-  row('addressType', 'Address Type', S.address, 'DROPDOWN', { choices: 'Address Types' }),
+  // Since 2026-12-02 there are TWO addresses, current and permanent, so the one-address "Address Type" box is no longer
+  // drawn on any screen (where: none). The original columns below are the CURRENT address; the perm* columns are the permanent one.
+  row('addressType', 'Address Type', S.address, 'DROPDOWN', { choices: 'Address Types', where: { form: false, profile: false, list: false } }),
   row('addressLine1', 'Address Line 1', S.address, 'TEXT'),
   row('addressLine2', 'Address Line 2', S.address, 'TEXT'),
   row('city', 'City / Town', S.address, 'TEXT'),
@@ -83,6 +85,13 @@ const CATALOG = [
   row('state', 'State / Province', S.address, 'TEXT'),
   row('country', 'Country', S.address, 'TEXT'),
   row('postalCode', 'Postal Code', S.address, 'TEXT'),
+  row('permAddressLine1', 'Permanent address line 1', S.address, 'TEXT'),
+  row('permAddressLine2', 'Permanent address line 2', S.address, 'TEXT'),
+  row('permCity', 'Permanent city / town', S.address, 'TEXT'),
+  row('permDistrict', 'Permanent district', S.address, 'TEXT'),
+  row('permState', 'Permanent state / province', S.address, 'TEXT'),
+  row('permCountry', 'Permanent country', S.address, 'TEXT'),
+  row('permPostalCode', 'Permanent postal code', S.address, 'TEXT'),
 
   row('emergencyContactName', 'Emergency contact name', S.emergency, 'TEXT'),
   row('emergencyContactRelation', 'Emergency contact relation', S.emergency, 'TEXT'),

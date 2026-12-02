@@ -7,6 +7,10 @@ import { useMasters, withCurrent } from '../utils/masters';
 // MANAGE FIELDS: labels, help text, required star, order and Pause of the
 // built-in fields — set in Employee Management -> Manage Fields.
 import { useFieldLayout } from '../utils/employeeFieldLayout';
+// THE TWO ADDRESSES (founder 2026-12-02): current + permanent, both mandatory on the employee's own form.
+import {
+  KEYS as ADDR_KEYS, CURRENT as ADDR_CUR, PERMANENT as ADDR_PERM, REQUIRED as ADDR_REQUIRED, PERMANENT_COLS, postalFault, sameAsCurrent,
+} from '../employeeAddress.js';
 
 // ---------------------------------------------------------------------------
 // THE EMPLOYEE FORM — one set of sections and fields for both doors.
@@ -36,7 +40,9 @@ const EMP_STATUSES = ['Active', 'On Probation', 'Notice Period', 'Exit Process',
 // identity-verification panel instead, and only the last four digits are kept.
 export const SELF_FIELDS = [
   'phone', 'email', 'dateOfBirth', 'gender', 'bloodGroup',
-  'addressType', 'addressLine1', 'addressLine2', 'city', 'district', 'state', 'country', 'postalCode',
+  // The current address, then the permanent one. (The old one-address "Address Type" box is gone: there are two addresses now.)
+  'addressLine1', 'addressLine2', 'city', 'district', 'state', 'country', 'postalCode',
+  ...PERMANENT_COLS,
   'emergencyContactName', 'emergencyContactPhone', 'emergencyContactRelation',
   'branch', 'shift', 'employmentExperience', 'educationDetails', 'skills',
   'bankName', 'bankAccountNumber', 'ifscCode', 'panNumber', 'uanNumber', 'pfNumber', 'esiNumber',
@@ -88,8 +94,12 @@ function display(employee, key) {
 export default function EmployeeProfileForm({
   form, setForm, employee, mode = 'self', readOnly = false, isAdmin = false, hrEmployment = null, hrOptions = null,
   canEditCode = false, documents = null,
+  // OTP checks drawn right under the Phone and the Email boxes (self mode only; the page passes them in).
+  phoneSlot = null, emailSlot = null,
 }) {
   const full = mode === 'hr' && !readOnly && !!hrOptions;
+  // "Permanent address is the same as the current one": null = not touched (ticked only when the two already match).
+  const [sameExplicit, setSameExplicit] = useState(null);
   const masters = useMasters();
   const FL = useFieldLayout();
   // The label HR gave the field, its ✱ when required, and its help text.
@@ -105,6 +115,19 @@ export default function EmployeeProfileForm({
     ? (form.dateOfBirth ? new Date(`${String(form.dateOfBirth).slice(0, 10)}T00:00:00`).toLocaleDateString('en-GB') : '')
     : display(employee, 'dateOfBirth');
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  // While "same as current" is ticked, the permanent address follows the current one as it is typed.
+  const sameAddr = sameExplicit === null ? sameAsCurrent(form) : sameExplicit;
+  const currentAddrKey = ADDR_KEYS.map((k) => form[ADDR_CUR[k]] ?? '').join('\u0001');
+  useEffect(() => {
+    if (sameExplicit !== true || readOnly) return;
+    const patch = {};
+    ADDR_KEYS.forEach((k) => {
+      const c = form[ADDR_CUR[k]] ?? '';
+      if ((form[ADDR_PERM[k]] ?? '') !== c) patch[ADDR_PERM[k]] = c;
+    });
+    if (Object.keys(patch).length) setForm({ ...form, ...patch });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sameExplicit, currentAddrKey, readOnly]);
   // A master list (live), plus the value already on the record so opening the
   // form never changes a legacy value.
   const live = (key, fallback, field) => withCurrent((masters && masters[key] && masters[key].length) ? masters[key] : fallback, field ? value(field) : []);
@@ -196,13 +219,18 @@ export default function EmployeeProfileForm({
 
   // A plain text field. Anything this caller cannot write is shown, disabled,
   // with the value on record — the whole form, every section, is always visible.
-  const text = (k, label, who = 'both', props = {}) => (
-    <label className="field" key={k}>
-      <span>{labelOf(k, label)}{star(k)}</span>
-      <input value={value(k)} disabled={!writable(who)} onChange={set(k)} {...props} />
-      {help(k)}
-    </label>
-  );
+  // `required` draws the ✱ and makes the browser ask for the box while the person can still type in it; `hint` is a note under the box.
+  const text = (k, label, who = 'both', props = {}) => {
+    const { required, hint, ...rest } = props;
+    return (
+      <label className="field" key={k}>
+        <span>{labelOf(k, label)}{star(k)}{required ? <b className="req-star" title="Required"> ✱</b> : null}</span>
+        <input value={value(k)} disabled={!writable(who)} onChange={set(k)} required={!!required && writable(who)} {...rest} />
+        {hint}
+        {help(k)}
+      </label>
+    );
+  };
   const pick = (k, label, choices, who = 'both', { creatable = false, blank = 'Select' } = {}) => (
     <label className="field" key={k}>
       <span>{labelOf(k, label)}{star(k)}</span>
@@ -235,6 +263,21 @@ export default function EmployeeProfileForm({
       </>
     );
   };
+
+  // The OTP box under Phone / Email, when the page gave one (the employee's own form).
+  const withSlot = (k, node, slot) => (slot ? <div className="field-verify" key={k}>{node}{slot}</div> : node);
+  // The employee is filling the form in: both addresses are mandatory (line 1, city, state, country, postal code).
+  const selfOpen = mode === 'self' && !readOnly;
+  // One address as form items. `follows` = shown but not typed in (the permanent one while "same as current" is ticked).
+  const addressItems = (cols, labels, follows) => ADDR_KEYS.map((k) => {
+    const col = cols[k];
+    const fault = k === 'postal' && value(col) ? postalFault(value(col), value(cols.country)) : null;
+    return [col, text(col, labels[k], follows ? 'none' : 'both', {
+      required: selfOpen && ADDR_REQUIRED.includes(k),
+      placeholder: k === 'postal' ? '6-digit PIN code' : undefined,
+      hint: fault ? <small className="error-text">Postal code {fault}</small> : null,
+    })];
+  });
 
   // Aadhaar: HR keeps the field it always had; the employee sees only what
   // verification kept — never the full number, and never an input for it.
@@ -273,20 +316,45 @@ export default function EmployeeProfileForm({
       ], { first: true })}
 
       {section('Contact Information', [
-        ['phone', text('phone', 'Phone')],
-        ['email', text('email', 'Email')],
+        // The OTP check sits right under the box it proves (founder 2026-12-02), not in a panel further down.
+        ['phone', withSlot('phone', text('phone', 'Phone'), phoneSlot)],
+        ['email', withSlot('email', text('email', 'Email'), emailSlot)],
       ])}
 
-      {section('Address', [
-        ['addressType', pick('addressType', 'Address Type', live('addressTypes', ['Current', 'Permanent'], 'addressType'), 'both', { blank: 'Select type' })],
-        ['addressLine1', text('addressLine1', 'Address Line 1')],
-        ['addressLine2', text('addressLine2', 'Address Line 2')],
-        ['city', text('city', 'City / Town')],
-        ['district', text('district', 'District')],
-        ['state', text('state', 'State / Province')],
-        ['country', text('country', 'Country')],
-        ['postalCode', text('postalCode', 'Postal Code')],
-      ])}
+      {section('Current address', addressItems(ADDR_CUR, {
+        line1: 'Address Line 1', line2: 'Address Line 2', city: 'City / Town', district: 'District', state: 'State / Province', country: 'Country', postal: 'Postal Code',
+      }, false), {
+        note: (mode === 'self' && employee?.addressType === 'Permanent' && !value('permAddressLine1')) ? (
+          <div className="notice amber" style={{ marginBottom: 8 }}>
+            You earlier marked this address as your Permanent address. It now shows here as your Current address — check it, then fill in your Permanent address below.
+          </div>
+        ) : (
+          <div className="small-muted" style={{ marginBottom: 8 }}>
+            {selfOpen ? 'Both your current and your permanent address are required. ' : ''}Where you live now.
+          </div>
+        ),
+      })}
+
+      {section('Permanent address', addressItems(ADDR_PERM, {
+        line1: 'Permanent address line 1', line2: 'Permanent address line 2', city: 'Permanent city / town', district: 'Permanent district',
+        state: 'Permanent state / province', country: 'Permanent country', postal: 'Permanent postal code',
+      }, sameAddr && writable('both')), {
+        note: (
+          <div style={{ marginBottom: 8 }}>
+            {writable('both') && (
+              <label className="same-addr" style={{ display: 'flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={sameAddr}
+                  onChange={(e) => setSameExplicit(e.target.checked)}
+                />
+                <span>Same as my current address</span>
+              </label>
+            )}
+            <div className="small-muted">The address on your Aadhaar or family home — it may be different from where you live now.</div>
+          </div>
+        ),
+      })}
 
       {section('Emergency Contact', [
         ['emergencyContactName', text('emergencyContactName', 'Name')],

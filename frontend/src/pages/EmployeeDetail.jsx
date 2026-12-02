@@ -3,7 +3,7 @@ import RepliesPanel from '../components/omni/RepliesPanel.jsx'; // Omni-Channel:
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import api from '../api';
 import { useAuth } from '../context/AuthContext.jsx';
-import { isAdmin as hasAdminAccess, isHR as hasHrmsAdmin, canEditEmployees } from '../permissions';
+import { isAdmin as hasAdminAccess, isHR as hasHrmsAdmin, canEditEmployees, canApproveEmployees } from '../permissions';
 import { STATUS_BADGE, statusLabel } from '../components/ProfileStatusBanner.jsx';
 import Combo from '../components/Combo.jsx';
 import EmployeeProfileForm from '../components/EmployeeProfileForm.jsx';
@@ -28,6 +28,8 @@ const EDIT_FIELDS = [
   'name', 'email', 'phone', 'department', 'team', 'designation', 'location', 'employmentStatus', 'employeeType',
   'emergencyContactName', 'emergencyContactPhone', 'emergencyContactRelation', 'addressType',
   'addressLine1', 'addressLine2', 'city', 'district', 'state', 'country', 'postalCode', 'bloodGroup',
+  // the permanent address (2026-12-02); the columns above are the current one
+  'permAddressLine1', 'permAddressLine2', 'permCity', 'permDistrict', 'permState', 'permCountry', 'permPostalCode',
   'branch', 'shift', 'employmentExperience', 'educationDetails', 'skills',
   'bankName', 'bankAccountNumber', 'ifscCode', 'panNumber', 'aadhaarNumber', 'uanNumber', 'pfNumber', 'esiNumber',
   // On the employee's own form, so on HR's too — it is ONE form now
@@ -49,6 +51,9 @@ export default function EmployeeDetail() {
   // (§3, §4) and hold the view; they must not be handed the buttons.
   const isHR = hasHrmsAdmin(user) && canEditEmployees(user);
   const isAdmin = hasAdminAccess(user);
+  // The HR desk decides profile reviews and edit-access requests too (founder 2026-12-02: "hr login ki employee profiles reviews
+  // approve cheyadaniki undali"). The server already allowed it (Employee Management / approve); only these buttons were Admin-only.
+  const canDecide = canApproveEmployees(user);
   const canEditCode = user?.role === 'SUPER_ADMIN';
   // Edit is Employee Management EDIT (HR / Admin / Super Admin, a scoped STL);
   // Manager and Assistant Manager are view-only and never see it. The server
@@ -206,9 +211,16 @@ export default function EmployeeDetail() {
           ? { reason: unlockNote }
           : { note: unlockNote || undefined, hours: Number(grant.hours), section: grant.section });
       setUnlockNote('');
-      setNotice(action === 'approve'
-        ? `Edit access granted until ${new Date(res.data.unlockExpiresAt).toLocaleString('en-GB')}.`
-        : 'Request declined — the employee has been given your reason.');
+      if (action === 'approve') {
+        // APPROVING ONLY RECORDS THE DECISION (routes/employees.js, "TWO STEPS"): the profile stays locked until the window is
+        // opened. This used to say "Edit access granted until 01/01/1970" — untrue, and the employee could not change anything
+        // (bank details included) while HR believed access had been given. Say the next step, and open its form ready filled.
+        setNotice('Request approved — but the profile is still LOCKED. Press "Grant edit access" in the form below to open the window; until then the employee cannot change anything, bank details included.');
+        setGrant({ open: true, hours: Number(grant.hours) || 48, section: grant.section, reason: employee.unlockRequestReason || '' });
+        setTimeout(() => { const f = document.getElementById('grant-form'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 400);
+      } else {
+        setNotice('Request declined — the employee has been given your reason.');
+      }
       load();
     } catch (err) {
       setError(err.response?.data?.error || 'That decision could not be saved.');
@@ -359,10 +371,25 @@ export default function EmployeeDetail() {
         </div>
       )}
 
+      {/* APPROVED BUT NOT YET OPEN: the request was approved and the window has not been opened, so the employee is still locked out.
+          Said here so it is not forgotten when HR leaves the page and comes back. */}
+      {isHR && employee.isLocked && employee.unlockRequestStatus === 'Approved' && !grant.open && (
+        <div className="notice amber" style={{ marginBottom: 12 }}>
+          <b>{employee.name}&apos;s edit-access request is approved, but the profile is still locked.</b>{' '}
+          They cannot change anything (bank details included) until you open the window.{' '}
+          <button
+            type="button" className="btn btn-sm btn-primary"
+            onClick={() => setGrant({ open: true, hours: 48, section: 'All fields', reason: employee.unlockRequestReason || '' })}
+          >
+            Grant edit access now
+          </button>
+        </div>
+      )}
+
       {/* GRANT EDIT ACCESS — not Edit Scope. This reopens ONE employee's own
           profile for a bounded time; it never widens what anybody can see. */}
       {grant.open && isHR && (
-        <form className="card section" onSubmit={submitGrant} style={{ borderColor: 'var(--teal)' }}>
+        <form id="grant-form" className="card section" onSubmit={submitGrant} style={{ borderColor: 'var(--teal)' }}>
           <h3>Grant edit access — {employee.name}</h3>
           <div className="small-muted" style={{ marginBottom: 8 }}>
             This temporarily unlocks <b>this employee&apos;s own profile</b> so they can correct it. It does not change
@@ -436,7 +463,7 @@ export default function EmployeeDetail() {
               </tbody>
             </table>
           </div>
-          {isAdmin && (
+          {canDecide && (
             <div style={{ marginTop: 10 }}>
               <label className="field">
                 <span>Note to the employee (required when sending back)</span>
@@ -470,7 +497,7 @@ export default function EmployeeDetail() {
           <h3>Edit access requested</h3>
           <div className="kv"><span className="k">Reason</span><span>{employee.unlockRequestReason}</span></div>
           <div className="small-muted">Request {employee.unlockRequestCount} of 3 for this employee (lifetime cap).</div>
-          {isAdmin && (
+          {canDecide && (
             <div style={{ marginTop: 10 }}>
               <label className="field">
                 <span>Note to the employee (required when declining)</span>
@@ -650,7 +677,10 @@ export default function EmployeeDetail() {
           <div className="card">
             <h3 style={{ fontSize: 13, marginBottom: 8 }}>Address & Emergency Contact</h3>
             {!FL.paused('addressLine1') && (
-              <div className="kv"><span className="k">{FL.label('addressLine1', 'Address')}</span><span>{[employee.addressLine1, !FL.paused('city') && employee.city, !FL.paused('state') && employee.state, !FL.paused('postalCode') && employee.postalCode].filter(Boolean).join(', ') || employee.address || '—'}</span></div>
+              <div className="kv"><span className="k">{FL.label('addressLine1', 'Current address')}</span><span>{[employee.addressLine1, !FL.paused('city') && employee.city, !FL.paused('state') && employee.state, !FL.paused('postalCode') && employee.postalCode].filter(Boolean).join(', ') || employee.address || '—'}</span></div>
+            )}
+            {!FL.paused('permAddressLine1') && (
+              <div className="kv"><span className="k">Permanent address</span><span>{[employee.permAddressLine1, !FL.paused('permCity') && employee.permCity, !FL.paused('permState') && employee.permState, !FL.paused('permPostalCode') && employee.permPostalCode].filter(Boolean).join(', ') || '—'}</span></div>
             )}
             {!FL.paused('emergencyContactName') && (
               <div className="kv"><span className="k">{FL.label('emergencyContactName', 'Emergency Contact')}</span><span>{employee.emergencyContactName || '—'} {employee.emergencyContactRelation && !FL.paused('emergencyContactRelation') ? `(${employee.emergencyContactRelation})` : ''} {employee.emergencyContactPhone && !FL.paused('emergencyContactPhone') ? `— ${employee.emergencyContactPhone}` : ''}</span></div>

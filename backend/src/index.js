@@ -99,7 +99,7 @@ require('./utils/webSecurity').configureApp(app);
 // entry's actor) and res.json() would otherwise serialise its bcrypt hash and
 // set-password token hash along with the name. Stripped here, once, for every
 // JSON response — no screen reads them.
-const NEVER_SERIALISED = new Set(['passwordHash', 'setPasswordTokenHash', 'agreementOtpHash', 'verifyOtpHash', 'codeHash', 'passwordEnc', 'extraEnc']); // + the credentials vault's ciphertext (utils/credentialVault.js)
+const NEVER_SERIALISED = new Set(['passwordHash', 'setPasswordTokenHash', 'agreementOtpHash', 'verifyOtpHash', 'mobileVerifiedHash', 'codeHash', 'passwordEnc', 'extraEnc']); // + the credentials vault's ciphertext (utils/credentialVault.js)
 app.set('json replacer', (key, value) => (NEVER_SERIALISED.has(key) ? undefined : value));
 // VENDOR PORTAL ISOLATION (utils/vendorAuth.js): a vendor session may reach
 // /api/vendor-portal/* and NOTHING else — every other path answers 403.

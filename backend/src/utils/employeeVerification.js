@@ -166,6 +166,21 @@ async function sendCode({ employee, otp, mobile, ttlMinutes, ref }) {
   return r;
 }
 
+// THE EXACT NUMBER THAT WAS PROVED (2026-12-02). The masked copy on the record keeps only the last four digits, so it cannot
+// tell a changed number from the proved one. A hash of the full ten digits can, and stores nothing readable.
+function mobileHash(employeeId, digits) {
+  return crypto.createHash('sha256').update(`${employeeId}:mobile:${digits}`).digest('hex');
+}
+// Is THIS number (typed in the form, or on file) the one that was proved? Numbers proved before the hash existed
+// fall back to the masked copy (last four digits) — the best that record can say.
+function mobileVerifiedFor(employee, rawPhone) {
+  if (!employee || !employee.mobileVerifiedAt) return false;
+  const shape = mobileShape(rawPhone);
+  if (!shape.ok) return false;
+  if (employee.mobileVerifiedHash) return employee.mobileVerifiedHash === mobileHash(employee.id, shape.digits);
+  return !!employee.mobileVerified && maskMobile(shape.digits) === employee.mobileVerified;
+}
+
 // What the screen needs to render the panel. No secrets in it.
 function verificationState(employee) {
   const pending = !!(employee.verifyKind && employee.verifyOtpExpiresAt
@@ -173,6 +188,8 @@ function verificationState(employee) {
   return {
     mobile: {
       verified: !!employee.mobileVerifiedAt,
+      // verified AND still the number on file — a changed number is not verified until it is proved again
+      currentVerified: mobileVerifiedFor(employee, employee.phone),
       number: employee.mobileVerified || null,
       at: employee.mobileVerifiedAt || null,
     },
@@ -285,6 +302,7 @@ async function confirmVerification(employee, { otp }) {
         ...clear,
         mobileVerified: maskMobile(employee.verifyTarget),
         mobileVerifiedAt: new Date(),
+        mobileVerifiedHash: mobileHash(employee.id, employee.verifyTarget),
         // The proved number becomes the number on file. Verifying one and
         // storing another would make the tick meaningless.
         phone: employee.verifyTarget,
@@ -315,6 +333,7 @@ async function confirmVerification(employee, { otp }) {
       // The mobile WAS genuinely proved on the way through, so record that.
       mobileVerified: maskMobile(employee.verifyTarget),
       mobileVerifiedAt: new Date(),
+      mobileVerifiedHash: mobileHash(employee.id, employee.verifyTarget),
       phone: employee.verifyTarget,
     },
   });
@@ -349,6 +368,8 @@ module.exports = {
   OTP_MAX_ATTEMPTS,
   KINDS,
   mobileShape,
+  mobileHash,
+  mobileVerifiedFor,
   smsChannel,
   verificationState,
   startVerification,

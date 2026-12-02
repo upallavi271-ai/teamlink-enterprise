@@ -31,10 +31,12 @@ const MASK_ROLES = ['TL', 'STL', 'MANAGER', 'ASSISTANT_MANAGER'];
 const BANK_KEYS = ['bankAccountNumber', 'ifscCode'];
 const ID_KEYS = ['panNumber', 'uanNumber', 'pfNumber', 'esiNumber'];
 const AADHAAR_KEYS = ['aadhaarNumber', 'aadhaarLast4'];
-const ADDRESS_KEYS = ['address', 'addressLine1', 'addressLine2', 'district', 'postalCode', 'state'];
+const ADDRESS_KEYS = ['address', 'addressLine1', 'addressLine2', 'district', 'postalCode', 'state',
+  // the PERMANENT address (2026-12-02) is kept from everyone the current one is kept from
+  'permAddressLine1', 'permAddressLine2', 'permCity', 'permDistrict', 'permState', 'permCountry', 'permPostalCode'];
 const EMERGENCY_KEYS = ['emergencyContactName', 'emergencyContactPhone', 'emergencyContactRelation'];
 const SALARY_KEYS = ['salaryStructure', 'salaryVersions', 'ctc', 'annualCtc', 'monthlyCtc', 'grossSalary', 'monthlyGross', 'currentCtc', 'netSalary'];
-const SECRET_KEYS = ['biometricPin', 'verifyOtpHash', 'verifyTarget', 'verifyLast4', 'aadhaarVerifyRef'];
+const SECRET_KEYS = ['biometricPin', 'verifyOtpHash', 'verifyTarget', 'verifyLast4', 'aadhaarVerifyRef', 'mobileVerifiedHash'];
 // field names (audit / pending-change rows) whose from / to values must be masked.
 const SENSITIVE_FIELD_NAMES = new Set([...BANK_KEYS, ...ID_KEYS, ...AADHAAR_KEYS, ...ADDRESS_KEYS, ...EMERGENCY_KEYS, 'dateOfBirth', 'bankName', 'ctc', 'salary']);
 

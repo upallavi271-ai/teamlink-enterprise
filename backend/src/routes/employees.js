@@ -50,6 +50,8 @@ const { today: positionToday, hasLeft: seatHolderLeft, lastWorkingDayOf } = requ
 const seatRelease = require('../utils/seatRelease');
 const empVerify = require('../utils/employeeVerification');
 const emailVerify = require('../utils/employeeEmailVerification');
+// The two addresses (current + permanent), both mandatory on the employee's own profile (founder 2026-12-02).
+const addr = require('../utils/employeeAddress');
 // Super Admin is a system account, not an employee: it drops out of every
 // employee list, count, export and import below.
 const { withoutSystemAccounts } = require('../utils/systemAccounts');
@@ -147,6 +149,9 @@ const SELF_SERVICE_FIELDS = {
   phone: 'Phone', email: 'Email', dateOfBirth: 'Date of birth', gender: 'Gender', bloodGroup: 'Blood group',
   addressType: 'Address type', addressLine1: 'Address line 1', addressLine2: 'Address line 2', city: 'City',
   district: 'District', state: 'State', country: 'Country', postalCode: 'Postal code',
+  // The PERMANENT address (the columns above are the current one) — founder 2026-12-02.
+  permAddressLine1: 'Permanent address line 1', permAddressLine2: 'Permanent address line 2', permCity: 'Permanent city',
+  permDistrict: 'Permanent district', permState: 'Permanent state', permCountry: 'Permanent country', permPostalCode: 'Permanent postal code',
   emergencyContactName: 'Emergency contact name', emergencyContactPhone: 'Emergency contact phone', emergencyContactRelation: 'Emergency contact relation',
   branch: 'Branch', shift: 'Shift', employmentExperience: 'Employment type', educationDetails: 'Education details', skills: 'Skills & certifications',
   bankName: 'Bank name', bankAccountNumber: 'Account number', ifscCode: 'IFSC code', panNumber: 'PAN number',
@@ -398,11 +403,13 @@ router.get('/me', async (req, res) => {
   const shown = {};
   (employee.pendingChanges ? JSON.parse(employee.pendingChanges) : (sentBack || [])).forEach((c) => { shown[c.field] = c.to; });
   const fillSummary = Object.entries(SELF_SERVICE_FIELDS)
-    .filter(([field]) => field !== 'aadhaarNumber' && !pausedNow.has(field)) // Aadhaar goes through the verification panel, never the form
+    // Aadhaar goes through the verification panel, never the form; the old one-address "Address Type" box is not on the form any more
+    .filter(([field]) => field !== 'aadhaarNumber' && field !== 'addressType' && !pausedNow.has(field))
     .map(([field, label]) => {
       const v = Object.prototype.hasOwnProperty.call(shown, field) ? shown[field] : employee[field];
       const st = fieldDefs.stateOf(field);
-      return { field, label: (st && st.label) || label, filled: v !== null && v !== undefined && String(v).trim() !== '', required: requiredNow.has(field) };
+      // both addresses are mandatory (line 1, city, state, country, postal code) whatever Manage Fields says
+      return { field, label: (st && st.label) || label, filled: v !== null && v !== undefined && String(v).trim() !== '', required: requiredNow.has(field) || addr.REQUIRED_COLS.has(field) };
     });
   res.json({
     ...withComputed(employee),
@@ -557,7 +564,32 @@ router.post('/me/verify/confirm', async (req, res, next) => {
       kind: done.kind,
       verified: done.verified,
       note: done.note,
+      phone: done.employee.phone, // the proved number is the number on file now — the box beside Phone shows it
       verification: empVerify.verificationState(done.employee),
+    });
+  } catch (err) { return next(err); }
+});
+
+// MOBILE, ASKED BESIDE THE PHONE FIELD (founder 2026-12-02: the OTP check sits right next to the Phone field, not in a panel
+// further down). The number comes from the form, because the employee may be verifying the one they just typed. It answers:
+// is THIS exact number the one proved, is a code already out for it, and can an SMS go at all. The code itself is never returned.
+router.get('/me/verify/mobile-state', async (req, res, next) => {
+  try {
+    const employee = await prisma.employee.findUnique({ where: { userId: req.user.id } });
+    if (!employee) return res.status(404).json({ error: 'No employee record linked to this account' });
+    const typed = req.query.phone !== undefined ? req.query.phone : employee.phone;
+    const shape = empVerify.mobileShape(typed);
+    const state = empVerify.verificationState(employee);
+    const outstanding = shape.ok && employee.verifyKind && employee.verifyTarget === shape.digits
+      && employee.verifyOtpExpiresAt && employee.verifyOtpExpiresAt > new Date();
+    return res.json({
+      valid: shape.ok,
+      problem: shape.ok ? null : shape.error,
+      verified: shape.ok && empVerify.mobileVerifiedFor(employee, typed),
+      verifiedAt: shape.ok && empVerify.mobileVerifiedFor(employee, typed) ? employee.mobileVerifiedAt : null,
+      pending: outstanding ? state.pending : null,
+      resendWait: empVerify.resendWait(employee),
+      channel: await empVerify.smsChannel(),
     });
   } catch (err) { return next(err); }
 });
@@ -624,6 +656,20 @@ router.put('/me', async (req, res) => {
     if (req.body[field] !== current) {
       changes.push({ field, label, from: current, to: req.body[field] });
     }
+  }
+  // BOTH ADDRESSES ARE MANDATORY (founder 2026-12-02: "current address and permanent address renduu mandatory ga fill cheyali").
+  // Judged on what the record will hold after this submission (what the form sent, else what is on file), so no
+  // client — the screen, curl, anything — can submit a profile with either address missing. Paused fields are not asked for.
+  {
+    const problems = addr.addressProblems(addr.merged(employee, req.body), pausedNow);
+    if (problems.length) {
+      return res.status(400).json({ error: addr.addressMessage(problems), fields: problems.map((p) => p.col), addressProblems: problems });
+    }
+  }
+  // An address typed before there were two was marked "Permanent" by the person (the old Address Type box). The original columns
+  // are the CURRENT address now, so say so in what HR reviews, rather than leaving a stale word on the record.
+  if (employee.addressType === 'Permanent' && req.body.addressType === undefined && req.body.addressLine1 !== undefined) {
+    changes.push({ field: 'addressType', label: SELF_SERVICE_FIELDS.addressType, from: 'Permanent', to: 'Current' });
   }
   // SUBMITTING WITH NO FIELD CHANGES IS STILL A SUBMISSION. An employee whose
   // record HR already filled in, or who was sent back only to upload a
@@ -1163,6 +1209,9 @@ router.get('/:id/export.xlsx', requirePerm(null, 'hrms', 'Employee Management', 
     ['Address', [
       ['Address Type', e.addressType], ['Line 1', e.addressLine1 || e.address], ['Line 2', e.addressLine2],
       ['City', e.city], ['District', e.district], ['State', e.state], ['Country', e.country], ['PIN Code', e.postalCode],
+      // the permanent address (2026-12-02); the lines above are the current one
+      ['Permanent Line 1', e.permAddressLine1], ['Permanent Line 2', e.permAddressLine2], ['Permanent City', e.permCity],
+      ['Permanent District', e.permDistrict], ['Permanent State', e.permState], ['Permanent Country', e.permCountry], ['Permanent PIN Code', e.permPostalCode],
     ]],
     ['Bank & Statutory', [
       ['Bank Name', e.bankName], ['Account Number', e.bankAccountNumber], ['IFSC', e.ifscCode],
@@ -2890,6 +2939,7 @@ router.put('/:id', requirePerm(null, 'hrms', 'Employee Management', 'edit'), asy
     'name', 'email', 'phone', 'department', 'team', 'designation', 'location', 'employmentStatus', 'employeeType',
     'emergencyContactName', 'emergencyContactPhone', 'emergencyContactRelation', 'address', 'addressType',
     'addressLine1', 'addressLine2', 'city', 'district', 'state', 'country', 'postalCode', 'bloodGroup',
+    ...addr.PERMANENT_COLS, // the permanent address (founder 2026-12-02)
     'branch', 'shift', 'employmentExperience', 'educationDetails', 'skills',
     'bankName', 'bankAccountNumber', 'ifscCode', 'panNumber', 'uanNumber', 'pfNumber', 'esiNumber',
     // Date of birth and gender were on the employee's own form but not on

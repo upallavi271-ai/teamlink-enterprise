@@ -16,7 +16,9 @@ import api from '../api';
 // ---------------------------------------------------------------------------
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
-export default function EmailVerify({ email, disabled }) {
+// `compact` = drawn right under the Email box on the form (founder 2026-12-02: the OTP check sits beside the field it proves),
+// without its own heading or the address repeated; otherwise the original boxed row.
+export default function EmailVerify({ email, disabled, compact = false }) {
   const address = String(email || '').trim().toLowerCase();
   const [state, setState] = useState(null);
   const [code, setCode] = useState('');
@@ -64,24 +66,25 @@ export default function EmailVerify({ email, disabled }) {
   const verified = !!(state && state.verified);
   const pending = !!(state && state.pending);
 
+  const row = compact ? 'verify-inline-row' : 'email-verify-row';
   return (
-    <div className="email-verify">
-      <div className="email-verify-row">
-        <span className="k">Email verification</span>
-        <span className="small-muted">{address}</span>
+    <div className={compact ? 'verify-inline' : 'email-verify'} data-testid="email-verify">
+      <div className={row}>
+        {!compact && <span className="k">Email verification</span>}
+        {!compact && <span className="small-muted">{address}</span>}
         {!valid && <span className="status pending">Enter a valid email</span>}
-        {valid && verified && <span className="status approved">✓ Verified</span>}
-        {valid && !verified && <span className="status priority-high">Not verified</span>}
+        {valid && verified && <span className="status approved" data-testid="email-verified">✓ {compact ? 'Email verified' : 'Verified'}</span>}
+        {valid && !verified && <span className="status priority-high" data-testid="email-not-verified">Not verified</span>}
         {valid && !verified && !disabled && (
-          <button type="button" className="btn btn-sm" onClick={send} disabled={!!busy}>
-            {busy === 'send' ? 'Sending…' : pending ? 'Resend code' : 'Send code'}
+          <button type="button" className="btn btn-sm" onClick={send} disabled={!!busy} data-testid="email-send">
+            {busy === 'send' ? 'Sending…' : pending ? (compact ? 'Resend OTP' : 'Resend code') : compact ? 'Send OTP' : 'Send code'}
           </button>
         )}
       </div>
       {valid && !verified && pending && !disabled && (
-        <div className="email-verify-row">
+        <div className={row}>
           <input
-            inputMode="numeric" maxLength={6} placeholder="6-digit code" value={code}
+            inputMode="numeric" maxLength={6} placeholder={compact ? '6-digit OTP' : '6-digit code'} value={code} data-testid="email-otp"
             onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (code.length === 6) verify(); } }}
             style={{ width: 130 }}
