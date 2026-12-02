@@ -16,3 +16,12 @@ assert.equal(vendorByWords(['', 'laptop repair', '', ''], [off]), null);        
 assert.equal(vendorByWords(['', 'laptop repair', '', ''], [brilliant, { ...brilliant, id: 'c' }]), null); // two equal claims = a person decides
 assert.equal(vendorByWords([], [brilliant]), null);
 console.log('vendorMatchWords: all passed');
+
+// Proof: an expense linked to a vendor shows its attached bill in the vendor portal (kind 'expense-proof').
+const { fromExpense } = require('../src/utils/vendorInvoices');
+const exp = { id: 'e1', monthlyAmount: 1180, gstAmount: 180, tdsAmount: 0, approvalStatus: 'APPROVED', proofFile: 'abc.pdf', proofName: 'bill.pdf' };
+assert.equal(fromExpense(exp, null).hasDocument, true);
+assert.equal(fromExpense(exp, null).proofExpenseId, 'e1');
+assert.equal(fromExpense({ ...exp, proofFile: null }, null).proofExpenseId, null);
+assert.equal(fromExpense(exp, { documentFile: 'own.pdf' }).proofExpenseId, null); // the vendor's own file wins
+console.log('vendor expense proof: all passed');

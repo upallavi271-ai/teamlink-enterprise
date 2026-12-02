@@ -534,6 +534,11 @@ async function resolveOwnedFile(vendor, kind, id, idx) {
     const b = await DBX.one('SELECT "documentFile","documentMime","documentName","id" FROM "VendorModuleBill" WHERE "id" = ? AND "vendorId" = ?', [String(id || ''), vendor.vendorId]);
     return b && b.documentFile ? { file: b.documentFile, mime: b.documentMime, name: b.documentName } : null;
   }
+  if (kind === 'expense-proof') {
+    // the bill / proof attached to an Accounts expense that is linked to THIS vendor (never a rejected one)
+    const e = await prisma.officeExpense.findFirst({ where: { id: String(id || ''), vendorId: vendor.vendorId, entryKind: { not: 'hand' }, NOT: { approvalStatus: 'REJECTED' } }, select: { id: true, proofFile: true, proofMime: true, proofName: true } });
+    return e && e.proofFile ? { file: e.proofFile, mime: e.proofMime, name: e.proofName || 'bill' } : null;
+  }
   if (kind === 'repair-invoice') {
     // the invoice file of a repair in this vendor's own set (Assets Vendor Portal)
     return AVP.ownedRepairInvoice(vendor, id);
@@ -571,7 +576,7 @@ router.post('/download-link', vendorOnly, async (req, res) => {
   const kind = str(b.kind);
   // An asset vendor's files are the repair invoices and the order documents; the finance portal's bill files are not its business.
   const myKind = await KIND.kindOfRow({ ...req.vendor.row, vendorId: req.vendor.vendorId });
-  const KINDS_OF = { assets: ['repair-invoice', 'repair-proof', 'bill-upload', 'po-challan', 'shared'], idcards: ['po-challan'], telecom: ['airtel-bill'] };
+  const KINDS_OF = { assets: ['repair-invoice', 'repair-proof', 'bill-upload', 'po-challan', 'shared', 'expense-proof'], idcards: ['po-challan', 'expense-proof'], telecom: ['airtel-bill'] };
   if (KINDS_OF[myKind] ? !KINDS_OF[myKind].includes(kind) : (kind === 'repair-invoice' || kind === 'airtel-bill' || kind === 'bill-upload')) {
     return res.status(403).json({ error: 'Forbidden. This file is not yours.' });
   }

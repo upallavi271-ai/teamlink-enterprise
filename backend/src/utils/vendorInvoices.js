@@ -51,7 +51,9 @@ function fromExpense(e, sub) {
     paymentDate: paid ? (e.paymentDate || isoDay(e.paidAt) || isoDay(e.reimbursedAt)) : null,
     paymentMode: paid ? (e.paymentMode || null) : null,
     description: e.description || null,
-    hasDocument: !!(sub && sub.documentFile),
+    hasDocument: !!((sub && sub.documentFile) || e.proofFile),
+    // the bill / proof Accounts attached to the expense itself (no vendor-sent file): the portal opens it as kind 'expense-proof'
+    proofExpenseId: !(sub && sub.documentFile) && e.proofFile ? e.id : null,
     vendorNameSnap: e.vendor || null,
   };
 }
@@ -118,7 +120,7 @@ async function listVendorInvoices(vendorId, { forVendor = false } = {}) {
   if (!forVendor) return { rows, summary };
   const VENDOR_FIELDS = [
     'key', 'submissionId', 'billCode', 'billNumber', 'billDate', 'dueDate', 'amount', 'gst', 'tds', 'total', 'netPayable', 'paid', 'status', 'statusText',
-    'paidAmount', 'outstanding', 'paymentDate', 'paymentMode', 'description', 'rejectionReason', 'hasDocument', 'assetCode', 'assetName',
+    'paidAmount', 'outstanding', 'paymentDate', 'paymentMode', 'description', 'rejectionReason', 'hasDocument', 'proofExpenseId', 'assetCode', 'assetName',
   ];
   return {
     rows: rows.map((r) => Object.fromEntries(VENDOR_FIELDS.map((k) => [k, r[k] === undefined ? null : r[k]]))),

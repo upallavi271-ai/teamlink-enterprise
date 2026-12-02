@@ -38,7 +38,7 @@ function fromLegacy(r) {
     date: day(r.billDate), dueDate: day(r.dueDate), description: r.description || null, amount: r.amount, gst: r.gst, tds: r.tds, total: r.total,
     netPayable: r.netPayable, paid: !!r.paid, paidAmount: r.paidAmount || 0, outstanding: r.outstanding || 0, status: r.status, statusText: r.statusText,
     paymentDate: day(r.paymentDate), paymentMode: r.paymentMode || null, paymentRef: null, rejectionReason: r.rejectionReason || null,
-    document: r.hasDocument && r.submissionId ? { kind: 'bill', id: r.submissionId } : null,
+    document: r.hasDocument && r.submissionId && !r.proofExpenseId ? { kind: 'bill', id: r.submissionId } : (r.proofExpenseId ? { kind: 'expense-proof', id: r.proofExpenseId } : null),
   };
 }
 const MOD_STATUS = {
