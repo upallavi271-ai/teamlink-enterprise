@@ -847,10 +847,15 @@ function monthsWidget(c, b, rows, w, recs, scopeWord = '') {
   const left = recs.filter((r) => ids.has(r.applicationId));
   const joined = rows.filter(isJoined).map((x) => ({ x, day: joinFacts(x).day }));
   const noJoin = noJoinOf(rows, recs);
+  // SELECTED (founder 2026-12-03: "ikkada selected kuda pettu"): the day the person was first moved to Selected, from their step history
+  const selected = rows.filter((x) => !x.pre).map((x) => {
+    const e = (x.evs || []).filter((ev) => ev.to === 'SELECTED' && ev.at).sort((p1, p2) => p1.at - p2.at)[0];
+    return e ? { x, day: istDayOf(e.at) } : null;
+  }).filter(Boolean);
   // Every month that has anything in it, newest first: at least six, at most 24 (founder 2026-11-20: a "More" button shows the remaining months;
   // the screen draws the first six and reveals the rest on click)
   let first = c.today.slice(0, 7);
-  [...joined.map((o) => o.day), ...left.map((r) => r.droppedOn), ...noJoin.map((o) => o.day)].forEach((d) => {
+  [...joined.map((o) => o.day), ...left.map((r) => r.droppedOn), ...noJoin.map((o) => o.day), ...selected.map((o) => o.day)].forEach((d) => {
     const mo = String(d || '').slice(0, 7);
     if (/^\d{4}-\d{2}$/.test(mo) && mo < first) first = mo;
   });
@@ -861,23 +866,25 @@ function monthsWidget(c, b, rows, w, recs, scopeWord = '') {
   const out = months.map((m) => {
     const label = `${MONTH_NAMES[+m.slice(5) - 1]} ${m.slice(0, 4)}`;
     const inM = (d) => !!d && String(d).slice(0, 7) === m;
+    const S = selected.filter((o) => inM(o.day)).map((o) => o.x);
     const J = joined.filter((o) => inM(o.day)).map((o) => o.x);
     const L = left.filter((r) => inM(r.droppedOn));
     const N = noJoin.filter((o) => inM(o.day));
     const A = L.filter(asked);
     const R = left.filter((r) => r.replacementStatus === 'Closed' && inM(replacedDayOf(w, r)));
     const cell = (n, id) => ({ n, drill: n ? id : null });
+    addSet(b, `mon-${m}-selected`, { kind: 'app', world: w, title: `Selected in ${label}${sfx}`, ids: ids2(S) });
     addSet(b, `mon-${m}-joined`, { kind: 'app', world: w, title: `Joined in ${label}${sfx}`, ids: ids2(J), extra: joinExtraOf(J) });
     recSetOf(b, w, `mon-${m}-left`, `Left after joining in ${label}${sfx}`, L);
     addSet(b, `mon-${m}-nojoin`, { kind: 'app', world: w, title: `Did not join in ${label}${sfx}`, ids: N.map((o) => o.x.a.id), extra: new Map(N.map((o) => [o.x.a.id, nojoinExtra(o.day)])) });
     recSetOf(b, w, `mon-${m}-asked`, `Replacement asked (left in ${label})${sfx}`, A);
     recSetOf(b, w, `mon-${m}-replaced`, `Replaced in ${label}${sfx}`, R);
     return {
-      month: m, label, joined: cell(J.length, `mon-${m}-joined`), left: cell(L.length, `mon-${m}-left`), nojoin: cell(N.length, `mon-${m}-nojoin`),
+      month: m, label, selected: cell(S.length, `mon-${m}-selected`), joined: cell(J.length, `mon-${m}-joined`), left: cell(L.length, `mon-${m}-left`), nojoin: cell(N.length, `mon-${m}-nojoin`),
       asked: cell(A.length, `mon-${m}-asked`), replaced: cell(R.length, `mon-${m}-replaced`),
     };
   });
-  if (!out.some((r) => r.joined.n || r.left.n || r.nojoin.n || r.asked.n || r.replaced.n)) return null;
+  if (!out.some((r) => r.selected.n || r.joined.n || r.left.n || r.nojoin.n || r.asked.n || r.replaced.n)) return null;
   return { id: 'drops-months', type: 'months', size: 'full', title: `Joinings, drops & replacements — month by month${scopeWord ? ` · ${scopeWord}` : ''}`, rows: out };
 }
 const ids2 = (list) => list.map((x) => x.a.id);

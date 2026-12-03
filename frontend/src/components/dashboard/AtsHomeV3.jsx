@@ -327,7 +327,7 @@ function Activity({ w, onDrill }) {
 
 // JOININGS, DROPS & REPLACEMENTS MONTH BY MONTH (utils/atsHome.js monthsWidget, 2026-11-10): a department TL sees their department,
 // the BDE TL and the admins every department. Every number opens its list.
-const MONTH_COLS = [['joined', 'Joined'], ['left', 'Left after joining'], ['nojoin', 'Did not join'], ['asked', 'Replacement asked'], ['replaced', 'Replaced']];
+const MONTH_COLS = [['selected', 'Selected'], ['joined', 'Joined'], ['left', 'Left after joining'], ['nojoin', 'Did not join'], ['asked', 'Replacement asked'], ['replaced', 'Replaced']];
 const MONTHS_FIRST = 6; // the first six months show; the rest sit behind "More months"
 function Months({ w, onDrill }) {
   const [all, setAll] = useState(false);
