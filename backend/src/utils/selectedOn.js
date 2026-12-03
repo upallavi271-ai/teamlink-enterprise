@@ -57,8 +57,9 @@ async function build() {
     if (normalizeRecommendation(f.recommendation) !== 'Selected') return;
     offer(f.applicationId, f.submittedById ? ms(f.createdAt) : ivDay(f.applicationId, ms(f.createdAt)));
   });
-  // back before Selected now: not selected
-  [...best.keys()].forEach((id) => { const a = apps.get(id); if (a && BEFORE_SELECTED.includes(a.stage)) best.delete(id); });
+  // back before Selected now, or REJECTED now (founder 2026-12-03: "selected lo rejected endhuku vacharu?" - a clean-up that marked a rejected
+  // person Joined for a few minutes, or a selection that ended in a reject): not selected
+  [...best.keys()].forEach((id) => { const a = apps.get(id); if (a && (BEFORE_SELECTED.includes(a.stage) || a.stage === 'REJECTED')) best.delete(id); });
   // the joining-day cap
   best.forEach((t, id) => {
     const a = apps.get(id);

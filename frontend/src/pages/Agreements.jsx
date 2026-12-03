@@ -28,6 +28,7 @@ import { CrqHead } from '../components/clientsreq-v4/ListBits.jsx';
 import useClientLabel from '../components/clients/useClientLabel.js'; // "Name - Location" for same-name clients (2026-10-22)
 import SendManyDialog from '../components/messaging/SendMessage.jsx'; // message the ticked clients (agreement link / reminder)
 import useMayMessage from '../components/messaging/useMayMessage.js'; // the server says who may message clients
+import ContactDialog from '../components/messaging/ContactDialog.jsx'; // Call / Mail / WhatsApp a client from its row (2026-12-03)
 
 // The monthly agreement report (moved here from the Requirements screen's old
 // "Agreement Report" sub-tab, §5): counts from each client's own milestones;
@@ -253,6 +254,7 @@ export default function Agreements() {
   }), [clients, statusFilter, search, signedPick]);
   const paged = usePaged(rows, 25, keep, `${statusFilter}|${search}|${signedPick ? `${signedPick.key}${signedPick.dept}` : ''}`);
   const mayMessage = desk && mayMessageClients;
+  const [reach, setReach] = useState(null); // { c, channel, who } - the Call / Mail / WhatsApp window for one client
   const tickedNow = ticked.filter((id) => rows.some((c) => c.id === id)); // ticks that are still in the list
 
   if (blocked) {
@@ -397,6 +399,19 @@ export default function Agreements() {
           )}
         </div>
       )}
+      {reach && (
+        <ContactDialog
+          channel={reach.channel}
+          audience="clients"
+          personId={reach.c.id}
+          purposeLabel="Client follow-up"
+          name={reach.who.name ? `${reach.who.name} (${reach.c.name})` : reach.c.name}
+          phone={reach.who.phone || ''}
+          email={reach.who.email || ''}
+          onClose={() => setReach(null)}
+          onLogged={() => {}}
+        />
+      )}
       {uploadFor && <ViewAgreementWindow clientId={uploadFor} onClose={() => setUploadFor('')} onChanged={() => { loadMissing(); loadDrive(); api.get('/clients').then((res) => setClients(res.data)).catch(() => {}); }} />}
       <div className="filter-row">
         <input placeholder="Search client or agreement number…" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -429,7 +444,7 @@ export default function Agreements() {
                   />
                 </th>
               )}
-              <th>Client</th>{desk && <th>Client manager (BDE)</th>}<th>Agreement no.</th><th>Step</th><th>Fee</th><th>Ends</th>
+              <th>Client</th><th>Contact</th>{desk && <th>Client manager (BDE)</th>}<th>Agreement no.</th><th>Step</th><th>Fee</th><th>Ends</th>
               {desk && <><th>Open requirements</th><th>Requirements waiting</th></>}<th />
             </tr>
           </thead>
@@ -446,6 +461,7 @@ export default function Agreements() {
                   </td>
                 )}
                 <td><b>{clientLabel(c)}</b></td>
+                <td onClick={(e) => e.stopPropagation()}><ContactCell c={c} onReach={(channel, who) => setReach({ c, channel, who })} /></td>
                 {desk && <td className="cell-muted">{c.bdeLabel || c.bdeOwner || c.bdeName || '—'}</td>}
                 <td style={{ whiteSpace: 'nowrap' }}>{c.agreementId ? <b>{c.agreementId}</b> : <span className="cell-muted" title="A number is added when the agreement is made.">Not numbered yet</span>}</td>
                 <td>
@@ -479,10 +495,10 @@ export default function Agreements() {
               </tr>
             ))}
             {!loaded && (
-              <tr><td colSpan={(desk ? 9 : 6) + (mayMessage ? 1 : 0)} className="small-muted" style={{ padding: 16 }}>Loading agreements…</td></tr>
+              <tr><td colSpan={(desk ? 10 : 7) + (mayMessage ? 1 : 0)} className="small-muted" style={{ padding: 16 }}>Loading agreements…</td></tr>
             )}
             {loaded && rows.length === 0 && (
-              <tr><td colSpan={(desk ? 9 : 6) + (mayMessage ? 1 : 0)} className="small-muted" style={{ padding: 16 }}>{clients.length ? 'No agreements match. Clear the search or the step.' : 'No agreements yet. Add a client to make one.'}</td></tr>
+              <tr><td colSpan={(desk ? 10 : 7) + (mayMessage ? 1 : 0)} className="small-muted" style={{ padding: 16 }}>{clients.length ? 'No agreements match. Clear the search or the step.' : 'No agreements yet. Add a client to make one.'}</td></tr>
             )}
           </tbody>
         </table>
@@ -529,6 +545,31 @@ export default function Agreements() {
             </table>
           </div>
         ))}
+    </div>
+  );
+}
+
+// THE CLIENT'S CONTACT ON THE AGREEMENTS LIST (founder 2026-12-03: "ikkada contact details kuda add cheyyu ... call, mail & whatsapp buttons kuda pettu,
+// ikkadi nunchey calls & etc... chesey laaga"): the main contact (else the first of its Contacts list) with Call / Mail / WhatsApp; each opens
+// the one contact window (components/messaging/ContactDialog.jsx: the message, the number, and the call or message logged on the client).
+function ContactCell({ c, onReach }) {
+  const people = [];
+  if (c.contactName || c.contactPhone || c.contactEmail) people.push({ name: c.contactName, phone: c.contactPhone, email: c.contactEmail, role: 'Main' });
+  (c.contactList || []).forEach((x) => { if (!people.some((p) => p.phone && x.phone && String(p.phone).replace(/\D/g, '').slice(-10) === String(x.phone).replace(/\D/g, '').slice(-10))) people.push(x); });
+  if (!people.length) return <span className="cell-muted">{c.contactPhone === undefined ? '—' : 'No contact yet'}</span>;
+  const p = people.find((x) => x.phone) || people[0];
+  const more = Math.max(0, Math.max(people.length, c.contactListCount || 0) - 1);
+  const btn = { padding: '1px 7px', fontSize: 12, marginRight: 4 };
+  return (
+    <div style={{ minWidth: 150 }}>
+      <div style={{ fontWeight: 600, fontSize: 12.5 }}>{p.name || 'Contact'}{p.role && p.role !== 'Main' ? <span className="cell-muted" style={{ fontWeight: 400 }}>{` · ${p.role}`}</span> : null}</div>
+      {p.phone && <div className="cell-muted" style={{ fontSize: 12 }}>{p.phone}</div>}
+      <div style={{ marginTop: 3, whiteSpace: 'nowrap' }}>
+        {p.phone && <button type="button" className="btn btn-sm" style={btn} title={`Call ${p.name || 'the client'}`} onClick={() => onReach('Call', p)}>📞 Call</button>}
+        {(p.email || people.find((x) => x.email)) && <button type="button" className="btn btn-sm" style={btn} title="Write a mail" onClick={() => onReach('Email', p.email ? p : people.find((x) => x.email))}>✉️ Mail</button>}
+        {p.phone && <button type="button" className="btn btn-sm" style={btn} title="Send a WhatsApp message" onClick={() => onReach('WhatsApp', p)}>💬 WhatsApp</button>}
+      </div>
+      {more > 0 && <div className="cell-muted" style={{ fontSize: 11.5 }} title={people.slice(1).map((x) => `${x.name || ''} ${x.phone || ''}`.trim()).join('\n')}>{`+${more} more on the client's Contacts`}</div>}
     </div>
   );
 }

@@ -843,6 +843,19 @@ router.get('/', require('../utils/responseMemo').memoRoute('clients'), async (re
     const facts = await CFL.requirementFacts(rowsOut.map((r) => r.id));
     const statusById = new Map(clients.map((c) => [c.id, c.status]));
     rowsOut.forEach((r) => { r.deskStatus = CFL.workStatusFromFacts(byClient.get(r.id) || null, { ...(facts.get(r.id) || {}), storedAt: storedAtOf.get(r.id) || 0, lifecycle: clientLifecycle.lifecycleOf(statusById.get(r.id)) }); });
+    // THE CONTACTS LIST TOO (founder 2026-12-03, the Agreements list: "contact details kuda add cheyyu ... call, mail & whatsapp buttons"): the
+    // people added to a client's Contacts (utils/clientDepth.js ClientContact) - only on rows that already carry the client's contact fields
+    try {
+      const shown = rowsOut.filter((r) => r.contactPhone !== undefined).map((r) => r.id);
+      const byClient = new Map();
+      for (let i = 0; i < shown.length; i += 400) {
+        const part = shown.slice(i, i + 400);
+        // eslint-disable-next-line no-await-in-loop
+        const got = await prisma.$queryRawUnsafe(`SELECT "clientId", "role", "name", "phone", "email" FROM "ClientContact" WHERE "clientId" IN (${part.map(() => '?').join(',')}) ORDER BY "sortOrder", "at"`, ...part).catch(() => []);
+        got.forEach((x) => { if (!byClient.has(x.clientId)) byClient.set(x.clientId, []); byClient.get(x.clientId).push({ role: x.role, name: x.name, phone: x.phone, email: x.email }); });
+      }
+      rowsOut.forEach((r) => { const l = byClient.get(r.id); if (l && l.length) { r.contactList = l.slice(0, 4); r.contactListCount = l.length; } });
+    } catch (e) { console.error('[clients] contact list:', e.message); } // eslint-disable-line no-console
     // the client's State / District NAMES for the filters (utils/clientPlaces.js) - a team lead's rows carry no address, only these two
     // words (founder 2026-12-03: "ee filters anni TL logins lo ... vundali")
     try {
