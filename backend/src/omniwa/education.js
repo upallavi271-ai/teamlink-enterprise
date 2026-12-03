@@ -8,6 +8,7 @@
 // ---------------------------------------------------------------------------
 const FAQ = require('./educationFaq.json');
 const Flow = require('./educationFlow');
+const Topics = require('./educationTopics');
 
 const KEY = 'omni.wa.educationNumbers';
 const WEBSITE = 'https://tmlink.in';
@@ -39,6 +40,8 @@ function ackReply(input) {
   if (ACK.test(t)) return /sare|sari|andi/i.test(t) ? 'Thank you andi.' : 'Thank you.';
   return null;
 }
+
+const topicReply = (input) => Topics.topicReply(input, TENGLISH.test(String(input || '')));
 
 /** The fixed answers, or null. Several trust questions in one message are all answered. */
 function trustReply(input) {
@@ -112,6 +115,13 @@ async function reply(conv, input, deps) {
   }
   const ack = ackReply(input);
   if (ack) return { ctx, calls, reply: `${ack}${owed}`, written: true };
+  const topic = topicReply(input);
+  if (topic) {
+    if (/call/i.test(topic)) ctx.handoff = 'An education candidate asked for a call';
+    return { ctx, calls, reply: `${topic}${owed}`, written: true };
+  }
+  // "send me the job details": our own message to them is the details
+  if (Topics.DETAILS.test(String(input || '')) && (deps.sent || [])[0]) return { ctx, calls, reply: `${String(deps.sent[0]).slice(0, 600)}${owed}`, written: true };
   const detail = DETAIL.test(String(input || ''));
   const history = deps.history.length ? deps.history : [{ role: 'user', content: String(input || '').slice(0, 1500) }];
   // "explain in detail" has no topic of its own: the topic is what they asked before
@@ -129,4 +139,4 @@ async function reply(conv, input, deps) {
   return { ctx, calls, reply: typeof out.reply === 'string' ? out.reply.trim() : '', education: true, ...(owed ? { again: owed } : {}) };
 }
 
-module.exports = { KEY, WEBSITE, ADDRESS, numbers, isEducationNumber, ackReply, trustReply, faqSearch, jobText, reply };
+module.exports = { KEY, WEBSITE, ADDRESS, numbers, isEducationNumber, topicReply, ackReply, trustReply, faqSearch, jobText, reply };
