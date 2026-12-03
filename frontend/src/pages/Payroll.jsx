@@ -105,8 +105,9 @@ function MyStructure() {
       subtitle={data.employee ? `${data.employee.name}${data.employee.employeeCode ? ` · ${data.employee.employeeCode}` : ''} — your monthly pay as HR has set it` : 'No employee record is linked to this login.'}
       b={isStipend ? null : data.breakup}
       stipend={isStipend ? Number(s.stipend || 0) : undefined}
+      stipendCuts={data.stipendCuts || undefined}
       empty="HR has not set your salary structure yet."
-      footer={s ? `Last updated ${new Date(s.updatedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}.${!isStipend && s.ctc ? ` Annual CTC ${inr(s.ctc)}.` : ''}` : null}
+      footer={s ? `Net pay is for a full month; unpaid days reduce it. Last updated ${new Date(s.updatedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}.${!isStipend && s.ctc ? ` Annual CTC ${inr(s.ctc)}.` : ''}` : null}
     />
   );
 }

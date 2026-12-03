@@ -164,15 +164,49 @@ router.get('/reference-structure', requirePerm(null, 'hrms', 'Payroll & Compensa
 
 // The caller's OWN salary structure — the employee's side of Payroll &
 // Compensation. Never anybody else's.
+// WHAT A FULL MONTH ACTUALLY PAYS (founder 2026-12-03: ESI was missing on the employee's card, so net pay showed too high). The cuts are
+// the payroll's own arithmetic for a full month (payrollEngine.computeEntry), so the card cannot differ from the payslip on them.
+async function fullMonthOf(ss) {
+  const month = new Date().toISOString().slice(0, 7);
+  return PE.computeEntry({ version: ss, att: { workingDays: 30, daysPresent: 30, daysLop: 0 }, policy: PE.forMonth(await PE.getPolicy(), month) });
+}
+
+// The employee's own breakup with ESI, TDS and other deductions in it. `breakup` = breakupOf()'s (Standard Package or an extra structure).
+function withOwnCuts(breakup, p) {
+  const named = breakup.lines ? breakup.lines.deductions.reduce((n, x) => n + x.amount, 0) : 0; // shown under their own names already
+  return {
+    ...breakup,
+    takeHome: true,
+    conveyance: p.conveyance, gross: p.grossPay,
+    employeePf: p.pfEmployee, professionalTax: p.professionalTax, esi: p.esiEmployee, tds: p.tds,
+    otherDeductions: Math.max(0, p.otherDeductions - named),
+    deductions: p.pfEmployee + p.esiEmployee + p.professionalTax + p.tds + p.otherDeductions,
+    net: p.netPay,
+    ctcCheck: p.grossPay + (Number(breakup.employerPf) || 0) + (Number(breakup.gratuity) || 0),
+  };
+}
+
 router.get('/my-structure', async (req, res) => {
   const me = await prisma.employee.findUnique({ where: { userId: req.user.id }, include: { salaryStructure: true } });
   if (!me) return res.json({ employee: null, structure: null, breakup: null });
   const cfg = await getPolicy();
   const ss = me.salaryStructure;
+  let breakup = breakupOf(ss, cfg, ss ? await ST.linesOf(ss.currentVersionId) : null);
+  let stipendCuts = null;
+  if (ss && ss.payMode === 'Stipend') {
+    const p = await fullMonthOf(ss);
+    const total = p.esiEmployee + p.tds + p.otherDeductions;
+    if (total > 0) stipendCuts = { esi: p.esiEmployee, tds: p.tds, otherDeductions: p.otherDeductions, deductions: total, net: p.netPay };
+  } else if (breakup) {
+    // a salary with only a CTC on file is worked out from the rules above, and the same figures are what payroll would be given
+    const source = Number(ss.basic) > 0 ? ss : { ...ss, basic: breakup.basic, hra: breakup.hra, bonus: breakup.bonus, specialAllowance: breakup.special, employeePf: breakup.employeePf, employerPf: breakup.employerPf, professionalTax: breakup.professionalTax, gratuity: breakup.gratuity };
+    breakup = withOwnCuts(breakup, await fullMonthOf(source));
+  }
   return res.json({
     employee: { id: me.id, name: me.name, employeeCode: me.employeeCode, department: me.department, designation: me.designation },
     structure: ss ? { payMode: ss.payMode, ctc: ss.ctc, stipend: ss.stipend, updatedAt: ss.updatedAt } : null,
-    breakup: breakupOf(ss, cfg, ss ? await ST.linesOf(ss.currentVersionId) : null),
+    breakup,
+    stipendCuts,
   });
 });
 
