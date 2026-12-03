@@ -249,6 +249,8 @@ function clientInView(view, r) {
 // An AI interview is only still "owed" while the candidate is before the
 // Recruiter Review; one who was screened manually and moved on is not
 // waiting on an AI interview any more.
+const SELECTED_ON_STAGES = ['SELECTED', 'OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED'];
+const JOINED_ON_STAGES = ['JOINED', 'HIRED'];
 const AI_OPEN_STAGES = ['NEW', 'AI_INTERVIEW_REQUIRED', 'AI_INTERVIEW_SCHEDULED'];
 function aiInView(view, r) {
   const owed = AI_OPEN_STAGES.includes(r.stage) && ['Required', 'Scheduled', 'Started'].includes(r.status);
@@ -868,7 +870,7 @@ export default function InterviewCalendar() {
     const me = new Date(now.getFullYear(), now.getMonth() + 1, 1);
     const ps = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const [wa, wb] = thisWeek();
-    const out = { upWeek: 0, doneM: 0, doneP: 0, cxl: 0, moved: 0 };
+    const out = { upWeek: 0, doneM: 0, doneP: 0, cxl: 0, moved: 0, selM: 0, joinM: 0 };
     filtered.forEach((r) => {
       const ld = localDay(r.interviewAt);
       if (clientInView('upcoming', r) && ld && ld >= wa && ld <= wb) out.upWeek += 1;
@@ -876,6 +878,12 @@ export default function InterviewCalendar() {
         const t = new Date(r.interviewAt);
         if (t >= ms && t < me) out.doneM += 1;
         else if (t >= ps && t < ms) out.doneP += 1;
+      }
+      // SELECTED / JOINED (founder 2026-12-03: "ikkada selected & joined kuda raavali"): this month's interviews whose candidate is now
+      // Selected or further, and those who have joined (one row per application, so a person counts once)
+      if (r.interviewAt && SELECTED_ON_STAGES.includes(r.stage)) {
+        const t = new Date(r.interviewAt);
+        if (t >= ms && t < me) { out.selM += 1; if (JOINED_ON_STAGES.includes(r.stage)) out.joinM += 1; }
       }
       if (['CANCELLED', 'NO_SHOW'].includes(r.status)) out.cxl += 1;
       if (r.status === 'RESCHEDULED') out.moved += 1;
@@ -1019,6 +1027,18 @@ export default function InterviewCalendar() {
           sub={kpi.doneP ? undefined : 'Interviews held this month'}
           title="Interviews this month that are done (completed, feedback pending or feedback in)"
           onClick={() => openList('all', { label: 'Completed this month', test: (r) => DONE_STATUSES.includes(r.status) && inThisMonth(r) })}
+        />
+        <KpiTile
+          icon="star" tone="green" label="Selected (this month)" value={kpi.selM} loading={!loaded}
+          sub="Interviewed this month, now Selected or further"
+          title="People with an interview this month who are now Selected, at the offer, or joined"
+          onClick={() => openList('all', { label: 'Selected (interviewed this month)', test: (r) => SELECTED_ON_STAGES.includes(r.stage) && inThisMonth(r) })}
+        />
+        <KpiTile
+          icon="user" tone="blue" label="Joined (this month)" value={kpi.joinM} loading={!loaded}
+          sub="Interviewed this month and joined"
+          title="People with an interview this month who have joined"
+          onClick={() => openList('all', { label: 'Joined (interviewed this month)', test: (r) => JOINED_ON_STAGES.includes(r.stage) && inThisMonth(r) })}
         />
         <KpiTile
           icon="x" tone="red" label="Cancelled / Rescheduled" value={kpi.cxl + kpi.moved} loading={!loaded}
