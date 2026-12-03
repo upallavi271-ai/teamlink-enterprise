@@ -292,8 +292,9 @@ router.post('/interviews/:id/client-feedback', requirePerm('ats', 'interviews', 
   if (short) { req.body.overall = short.overall; Object.assign(req.body, short.ratings); }
   const overall = (req.body.overall || '').trim();
   if (!overall) return res.status(400).json({ error: 'Overall feedback is required' });
-  const recommendation = normalizeRecommendation(req.body.recommendation);
-  if (!recommendation) return res.status(400).json({ error: 'Recommendation must be Selected, Rejected or Hold' });
+  const nextRound = req.body.nextRound === true; // the client wants another round (utils/feedbackSelect.js NEXT_ROUND)
+  const recommendation = nextRound ? 'Next round' : normalizeRecommendation(req.body.recommendation);
+  if (!recommendation) return res.status(400).json({ error: 'Recommendation must be Selected, Next round, Rejected or Hold' });
 
   const data = {
     ...readRatings(req.body),
@@ -310,7 +311,8 @@ router.post('/interviews/:id/client-feedback', requirePerm('ats', 'interviews', 
   });
   // every round and every edit kept (utils/feedbackHistory.js)
   await require('../utils/feedbackHistory').record(app.id, 'Client', app.interviewRound || 1, data, req.user).catch(() => {}); // eslint-disable-line global-require
-  await require('../utils/feedbackSelect').selectFromFeedback(req.user, app.id, { kind: 'Client', recommendation }); // eslint-disable-line global-require
+  if (nextRound) await require('../utils/feedbackSelect').nextRoundFromFeedback(req.user, app.id, { kind: 'Client' }); // eslint-disable-line global-require
+  else await require('../utils/feedbackSelect').selectFromFeedback(req.user, app.id, { kind: 'Client', recommendation }); // eslint-disable-line global-require
   await logAudit({
     userId: req.user.id, action: `Client interview feedback submitted — ${recommendation}`,
     entity: 'Application', entityId: app.id, toValue: recommendation,

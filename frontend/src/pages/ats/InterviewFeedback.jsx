@@ -160,6 +160,7 @@ export default function InterviewFeedback() {
         <ShortFeedbackForm
           row={dialog.row}
           existing={dialog.row.internalFeedback}
+          allowNextRound={!['OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED', 'REJECTED'].includes(dialog.row.stage)}
           onClose={() => setDialog(null)}
           onSubmit={(body) => run(() => api.post(`/ats/interviews/${dialog.row.id}/feedback`, body), `Feedback saved for ${dialog.row.candidate.name}.`)}
         />
@@ -169,6 +170,7 @@ export default function InterviewFeedback() {
           kind="Client"
           row={dialog.row}
           existing={dialog.row.clientFeedback}
+          allowNextRound={!['OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED', 'REJECTED'].includes(dialog.row.stage)}
           onClose={() => setDialog(null)}
           onSubmit={(body) => run(() => api.post(`/ats/interviews/${dialog.row.id}/client-feedback`, body), 'Saved what the client said.')}
         />

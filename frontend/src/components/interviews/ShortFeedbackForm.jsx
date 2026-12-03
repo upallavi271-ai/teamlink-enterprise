@@ -27,7 +27,7 @@ import Combo from '../Combo.jsx';
 // ---------------------------------------------------------------------------
 const OUTCOMES = [
   ['Selected', 'Selected', 'green'],
-  ['NEXT', 'Next round', 'blue'],
+  ['NEXT', 'Selected for next round', 'blue'], // founder 2026-12-03: saved as "Next round", never as Selected
   ['Hold', 'On hold', 'orange'],
   ['Rejected', 'Rejected', 'red'],
 ];
@@ -72,7 +72,7 @@ export default function ShortFeedbackForm({
   const [rating, setRating] = useState(ratingOf(existing) || 0);
   const [comment, setComment] = useState(String((existing && existing.overall) || ''));
   // "Interview not done" opens this form straight on Did not attend (founder 2026-12-03)
-  const [result, setResult] = useState(startNoShow && allowNoShow ? 'NO_SHOW' : ((existing && existing.recommendation) || ''));
+  const [result, setResult] = useState(startNoShow && allowNoShow ? 'NO_SHOW' : ((existing && (existing.recommendation === 'Next round' ? 'NEXT' : existing.recommendation)) || ''));
   const [rej, setRej] = useState(EMPTY_REJECT);
   const [reason, setReason] = useState('');
   const [reasonText, setReasonText] = useState('');
@@ -162,7 +162,7 @@ export default function ShortFeedbackForm({
               <b>Comment</b>
               <textarea rows="3" maxLength={4000} placeholder={result === 'NEXT' ? 'What went well? What should the next round check?' : 'One or two lines, e.g. 5 years ICU, calm, clear English. 60-day notice.'} value={comment} onChange={(e) => setComment(e.target.value)} />
             </div>
-            {result === 'NEXT' && <div className="ivx-hint">After saving, the booking window opens for round {nextNo}.</div>}
+            {result === 'NEXT' && <div className="ivx-hint">Not a final selection: the step stays at Interview done until round {nextNo} decides. Book round {nextNo} next.</div>}
             {result === 'Rejected' && rejectForm && <RejectFields value={rej} onChange={setRej} />}
             {result === 'Rejected' && !rejectForm && kind === 'Internal' && <div className="ivx-hint">Your TL or client manager confirms the reject on the Feedback tab.</div>}
           </>

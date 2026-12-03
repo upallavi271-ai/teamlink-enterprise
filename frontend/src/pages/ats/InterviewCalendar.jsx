@@ -1432,7 +1432,7 @@ export default function InterviewCalendar() {
           existing={dialog.row.internalFeedback || dialog.row.clientFeedback}
           allowNoShow={!['FEEDBACK_SUBMITTED', 'CANCELLED', 'NO_SHOW'].includes(dialog.row.status)}
           startNoShow={!!dialog.notDone}
-          allowNextRound={!DECIDED_STAGES.includes(dialog.row.stage)}
+          allowNextRound={!['OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED', 'REJECTED'].includes(dialog.row.stage)}
           rejectForm={canDecide}
           onClose={() => setDialog(null)}
           onSubmit={(body, rej) => saveFeedback(dialog.row, body, rej)}

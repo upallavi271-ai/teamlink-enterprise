@@ -973,7 +973,7 @@ router.post('/interviews/:id/feedback', async (req, res) => {
     where: { id: app.id },
     data: {
       interviewStatus: 'FEEDBACK_SUBMITTED', interviewFeedback: feedback,
-      interviewResult: result, interviewScore: score,
+      interviewResult: req.body.nextRound === true ? 'Next round' : result, interviewScore: score,
       // Completing the interview moves the pipeline forward (to Interview done, with its history row, from any step before it -
       // utils/stepSync.js does it for every screen), but the select/reject decision stays a decision of its own.
     },
@@ -984,7 +984,8 @@ router.post('/interviews/:id/feedback', async (req, res) => {
     experience: rating(req.body.experience),
     roleFit: rating(req.body.roleFit),
     overall: feedback,
-    recommendation: result,
+    // "Next round" is its own answer (utils/feedbackSelect.js NEXT_ROUND): it never counts as Selected
+    recommendation: req.body.nextRound === true ? 'Next round' : result,
     submittedById: req.user.id,
     submittedBy: req.user.name,
   };
@@ -995,12 +996,13 @@ router.post('/interviews/:id/feedback', async (req, res) => {
   });
   // every round and every edit kept (utils/feedbackHistory.js)
   await require('../utils/feedbackHistory').record(app.id, 'Internal', app.interviewRound || 1, data, req.user).catch(() => {}); // eslint-disable-line global-require
-  await require('../utils/feedbackSelect').selectFromFeedback(req.user, app.id, { kind: 'Internal', recommendation: data.recommendation }); // eslint-disable-line global-require
-  // ... and as that round's own feedback row (per round, typed).
+  if (req.body.nextRound === true) await require('../utils/feedbackSelect').nextRoundFromFeedback(req.user, app.id, { kind: 'Internal' }); // eslint-disable-line global-require
+  else await require('../utils/feedbackSelect').selectFromFeedback(req.user, app.id, { kind: 'Internal', recommendation: data.recommendation }); // eslint-disable-line global-require
+  // ... and as that round's own feedback row (per round, typed): passing this round reads Selected there.
   try {
     let fbType = roundFb && roundFb.roundType;
     if (!fbType) { const cur = (await IRn.roundsOf(app, { withFeedback: false, withAttachments: false })).find((r) => r.round === (app.interviewRound || 1)); fbType = (cur && cur.roundType) || 'Other'; }
-    const val = roundFb || { roundType: fbType, technical: data.technical, communication: data.communication, experience: data.experience, roleFit: data.roleFit, details: {}, overall: data.overall, recommendation: data.recommendation };
+    const val = roundFb || { roundType: fbType, technical: data.technical, communication: data.communication, experience: data.experience, roleFit: data.roleFit, details: {}, overall: data.overall, recommendation: result };
     await IRn.saveFeedback(app.id, app.interviewRound || 1, val, req.user);
   } catch (e) { console.error('[round feedback]', e.message); } // eslint-disable-line no-console
   // Round N in the history (layout v3); "Next round" = passed this round, the

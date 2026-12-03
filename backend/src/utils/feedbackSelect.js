@@ -41,4 +41,31 @@ async function selectFromFeedback(user, applicationId, { kind = 'Internal', reco
   }
 }
 
-module.exports = { selectFromFeedback, AT_INTERVIEW };
+// NEXT ROUND IS NOT SELECTED (founder 2026-12-03: "selected for second round alaaga option pettu ... selected for 2nd round"): "Next round"
+// was stored as Selected, so the move above took such a person to Selected. Now the feedback says Next round, nothing selects, and a person
+// already at Selected with no offer issued goes back to Interview done (history row + audit line), the next round to be booked.
+const NEXT_ROUND = 'Next round';
+async function nextRoundFromFeedback(user, applicationId, { kind = 'Internal' } = {}) {
+  try {
+    const app = await prisma.application.findUnique({ where: { id: applicationId } });
+    if (!app || app.stage !== 'SELECTED' || !['', 'Not Issued'].includes(String(app.offerStatus || ''))) return null;
+    const SE = require('./stageEvents'); // eslint-disable-line global-require
+    const moveInfo = {
+      user, existing: app, toStage: 'INTERVIEW_COMPLETED', action: 'Next round (from the feedback)',
+      comment: `The ${kind === 'Client' ? "client's" : 'interview'} feedback says next round: round ${(app.interviewRound || 1) + 1} is to be booked, so the step is back at Interview done.`,
+    };
+    const eventData = await SE.stageEventData(moveInfo);
+    const [updated] = await prisma.$transaction([
+      prisma.application.update({ where: { id: app.id }, data: { stage: 'INTERVIEW_COMPLETED' } }),
+      prisma.applicationStageEvent.create({ data: eventData }),
+    ]);
+    await logAudit({ userId: user && user.id, actorName: user && user.name, action: 'Next round (from the feedback)', entity: 'Application', entityId: app.id, fromValue: stageLabel(app.stage), toValue: stageLabel('INTERVIEW_COMPLETED') }).catch(() => {});
+    await SE.recordWorkflowMove({ ...moveInfo, application: updated, skipEvent: true }).catch((e) => console.error('[feedback-next-round] workflow', e.message)); // eslint-disable-line no-console
+    return { moved: true };
+  } catch (e) {
+    console.error('[feedback-next-round]', e && e.message); // eslint-disable-line no-console
+    return null;
+  }
+}
+
+module.exports = { selectFromFeedback, nextRoundFromFeedback, NEXT_ROUND, AT_INTERVIEW };
