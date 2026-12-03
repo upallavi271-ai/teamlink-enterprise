@@ -1029,9 +1029,14 @@ export default function Invoices() {
               {badge('before', 'Before GST', totals.before)}
               {badge('gst', 'GST charged', totals.gst)}
               {badge('after', 'After GST', totals.after)}
-              {badge('receivable', 'Net receivable', totals.receivable)}
+              {/* founder 2026-12-03: say that the TDS is already taken off */}
+              <div className="inv-badge" title="After GST less the TDS the clients cut">
+                <span>Net receivable (after reducing TDS)</span>
+                <strong>{money2(totals.receivable)}</strong>
+                <em className="inv-tdssplit">TDS reduced {money2(totals.tds)}</em>
+              </div>
               {badge('received', 'Received', totals.received)}
-              {badge('pending', 'Balance', totals.pending)}
+              {badge('pending', 'Pending invoice amount', totals.pending)}
               {/* founder 2026-11-28: "Final amount" is what is ours - GST and TDS both taken out (Before GST - TDS). */}
               <div className="inv-badge" data-testid="inv-final-amount" title={`Before GST less TDS, across the ${rows.length} invoice(s) the filters leave`}>
                 <span>Final amount (without GST and TDS)</span>
