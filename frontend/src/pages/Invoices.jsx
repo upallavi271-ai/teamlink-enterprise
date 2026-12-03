@@ -227,7 +227,7 @@ function PnlBadge({ period }) {
     <div className="inv-badge inv-badge-wide" data-testid="inv-pnl">
       <span>{p ? (loss ? 'Loss' : 'Profit') : 'Profit / Loss'} · {from ? 'months of the period' : 'all closed months'} · whole company</span>
       <strong style={{ color: loss ? '#b42318' : '#067647' }}>{p ? money2(Math.abs(p.result)) : '…'}</strong>
-      {p && <em className="inv-tdssplit">Invoices after TDS {money2(p.final)} − spent {money2(p.costs)}</em>}
+      {p && <em className="inv-tdssplit">Invoices amount excluding GST and TDS <b>{money2(p.final)}</b> − spent {money2(p.costs)}</em>}
     </div>
   );
 }
