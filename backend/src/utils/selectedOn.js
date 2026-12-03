@@ -10,13 +10,18 @@
 //     came in on 28 Nov - 1 Dec for interviews held in Aug - Nov): the interview day it carries, since the import's own date is not a
 //     selection date; with no interview day it gives no date,
 // and never later than the joining day for someone who joined with a typed joining date (a joining entered late, all steps clicked that day).
-// Only for an application that reached Selected or further (a step move, or its stage now). Read-only; cached for a minute.
+// Only for an application that reached Selected or further (a step move, or its stage now) and is not back BEFORE Selected now: someone
+// moved back to an interview step (founder 2026-12-03: "selected for 2nd round", not a final selection) was not selected. Someone selected
+// and later rejected, put on hold or dropped still counts on the day they were selected. Read-only; cached for a minute.
 // ---------------------------------------------------------------------------
 const prisma = require('../db');
 const { normalizeRecommendation } = require('./atsVocab');
 
 const SELECTED_ON = ['SELECTED', 'OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED'];
 const JOINED = ['JOINED', 'HIRED'];
+// the steps before a selection: an application back at one of these is not counted as selected
+const BEFORE_SELECTED = ['NEW', 'SOURCED', 'SCREENING', 'RECRUITER_REVIEW', 'RECRUITER_APPROVED', 'TL_REVIEW', 'WITH_BDE', 'BDE_APPROVED', 'SHARED_WITH_CLIENT',
+  'CLIENT_SHORTLISTED', 'INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED', 'AI_INTERVIEW', 'AI_INTERVIEW_COMPLETED'];
 const TTL_MS = 60 * 1000;
 let CACHE = { at: 0, map: new Map(), p: null };
 
@@ -52,6 +57,8 @@ async function build() {
     if (normalizeRecommendation(f.recommendation) !== 'Selected') return;
     offer(f.applicationId, f.submittedById ? ms(f.createdAt) : ivDay(f.applicationId, ms(f.createdAt)));
   });
+  // back before Selected now: not selected
+  [...best.keys()].forEach((id) => { const a = apps.get(id); if (a && BEFORE_SELECTED.includes(a.stage)) best.delete(id); });
   // the joining-day cap
   best.forEach((t, id) => {
     const a = apps.get(id);
