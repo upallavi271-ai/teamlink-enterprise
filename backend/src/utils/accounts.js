@@ -238,7 +238,10 @@ const pctTxt = (p) => (p == null || p === '' || Number.isNaN(Number(p)) ? '—' 
 // "Billing type" as the client agreement states it. Percentage of annual CTC is
 // the only basis this application models; a flat-fee invoice says so.
 function billingLabel(client, invoice) {
-  const pct = invoice && invoice.feePercent != null ? invoice.feePercent : (client ? client.agreementFeePercent : null);
+  // The percentage the ATS client carries comes first (founder 2026-12-03: "ATS lo unna percent ikkada kuda undali"):
+  // some invoices had 8.33 saved on them although the client is billed at 6% / 7%.
+  const own = client ? client.agreementFeePercent : null;
+  const pct = own != null && own !== '' ? own : (invoice ? invoice.feePercent : null);
   if (pct != null && pct !== '') return `% of Annual CTC · ${pctTxt(pct)}`;
   return 'Flat fee';
 }
