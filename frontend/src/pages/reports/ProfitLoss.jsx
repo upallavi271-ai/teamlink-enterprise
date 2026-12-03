@@ -31,17 +31,17 @@ function Money({ d, s }) {
       <p>{s.result < 0 ? 'Loss' : 'Profit'} for the period: <b className={tone(s.result)}>{exact(s.result)}</b> (final amount {exact(s.final)} − spent {exact(s.costs)})</p>
       <div style={{ overflowX: 'auto' }}>
         <table className="table">
-          <thead><tr><th>Received on</th><th>Client</th><th>Invoice</th><th className="num">Amount</th><th>Matched to statement</th></tr></thead>
+          <thead><tr><th>Received on</th><th>Client</th><th>Invoice</th><th>Candidate</th><th className="num">Amount</th><th>Matched to statement</th></tr></thead>
           <tbody>
             {r.items.map((x, i) => (
               <tr key={i}>
-                <td>{x.date}</td><td>{x.client}</td><td>{x.invoice}</td><td className="num">{exact(x.amount)}</td>
+                <td>{x.date}</td><td>{x.client}</td><td>{x.invoice}</td><td>{x.candidate}</td><td className="num">{exact(x.amount)}</td>
                 <td>{x.statement ? `${x.statement.date} · ${exact(x.statement.amount)} · ${x.statement.text || ''}` : `Not in a statement (${x.method})`}</td>
               </tr>
             ))}
-            {!r.items.length && <tr><td colSpan="5">No money received in this period.</td></tr>}
+            {!r.items.length && <tr><td colSpan="6">No money received in this period.</td></tr>}
           </tbody>
-          <tfoot><tr><td colSpan="3"><b>TOTAL ({r.items.length})</b></td><td className="num"><b>{exact(r.total)}</b></td><td /></tr></tfoot>
+          <tfoot><tr><td colSpan="4"><b>TOTAL ({r.items.length})</b></td><td className="num"><b>{exact(r.total)}</b></td><td /></tr></tfoot>
         </table>
       </div>
     </div>

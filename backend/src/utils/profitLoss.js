@@ -175,7 +175,7 @@ async function buildProfitLoss({
   // MONEY RECEIVED FROM INVOICES (founder 2026-12-03): every receipt of the period, the exact amount, and the bank statement
   // line it is matched to (a receipt with no line is said so). Read-only.
   const receiptMonths = new Set((ranged ? months.filter((k) => k >= fromM && k <= toM) : months));
-  const allPays = await prisma.invoicePayment.findMany({ include: { invoice: { include: { client: true } } } });
+  const allPays = await prisma.invoicePayment.findMany({ include: { invoice: { include: { client: true, candidate: true } } } });
   const inMonths = allPays.filter((p) => receiptMonths.has(ym(p.date)) && Number(p.amount) > 0 && p.invoice && p.invoice.status !== 'Cancelled');
   const lines = new Map((await prisma.bankTransaction.findMany({
     where: { id: { in: [...new Set(inMonths.map((p) => p.bankTxnId).filter(Boolean))] } },
@@ -184,7 +184,7 @@ async function buildProfitLoss({
   const receiptItems = inMonths.sort((a, b) => String(a.date).localeCompare(String(b.date))).map((p) => {
     const t = p.bankTxnId ? lines.get(p.bankTxnId) : null;
     return {
-      date: p.date, client: p.invoice.client?.name || '', invoice: p.invoice.invoiceNumber || '', amount: R2(p.amount), method: p.method || '',
+      date: p.date, client: p.invoice.client?.name || '', invoice: p.invoice.invoiceNumber || '', candidate: p.invoice.candidate?.name || '', amount: R2(p.amount), method: p.method || '',
       statement: t ? { date: t.date, amount: R2(t.amount), text: t.reference || t.description } : null,
     };
   });

@@ -940,6 +940,7 @@ function Thinks({ txn }) {
       <>
         <b>{txn.matchedInvoice?.invoiceNumber || '—'}</b>
         {txn.clientName && <div className="small-muted">{txn.clientName}</div>}
+        {txn.matchedInvoice?.candidate && <div className="small-muted">Candidate: {txn.matchedInvoice.candidate}</div>}
         <div className="small-muted">posted as a client receipt</div>
       </>
     );
@@ -1291,6 +1292,7 @@ function Against({ txn }) {
       <>
         <b>{txn.matchedInvoice?.invoiceNumber || '—'}</b>
         <div className="small-muted">{(txn.clientName || txn.matchedInvoice?.client || '').slice(0, 26)}</div>
+        {txn.matchedInvoice?.candidate && <div className="small-muted">Candidate: {txn.matchedInvoice.candidate}</div>}
         {txn.excess > 0 && <span className="status priority-medium">{money(txn.excess)} unposted</span>}
       </>
     );

@@ -724,7 +724,7 @@ function decorate(txn, invoiceById, suggestion, read) {
     // match / no match — with the client it recognised and why.
     read: read || null,
     matchedInvoice: inv
-      ? { id: inv.id, invoiceNumber: inv.invoiceNumber, client: inv.client?.name, total: invoiceTotal(inv), outstanding: invoiceOutstanding(inv), status: inv.status }
+      ? { id: inv.id, invoiceNumber: inv.invoiceNumber, client: inv.client?.name, candidate: inv.candidate?.name || null, total: invoiceTotal(inv), outstanding: invoiceOutstanding(inv), status: inv.status }
       : null,
     suggestion: suggestion
       ? {
