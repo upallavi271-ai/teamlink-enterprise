@@ -91,23 +91,29 @@ async function buildProfitLoss({
     const k = ym(e.expenseDate) || ym(e.createdAt);
     const base = Number(e.monthlyAmount || 0) - Number(e.gstAmount || 0);
     const cat = key(e.category);
-    const m = at(k);
-    if (m) {
+    // A YEARLY bill is one payment for 12 months (founder 2026-12-03): each of the 12 months from its date carries 1/12.
+    // Everything else sits wholly in its own month.
+    const yearly = e.frequency === 'Yearly' && /^\d{4}-\d{2}$/.test(String(k || ''));
+    const share = yearly ? base / 12 : base;
+    for (let n = 0; n < (yearly ? 12 : 1); n += 1) {
+      const mk = yearly ? new Date(Date.UTC(Number(k.slice(0, 4)), Number(k.slice(5, 7)) - 1 + n, 1)).toISOString().slice(0, 7) : k;
+      const m = at(mk);
+      if (!m) continue; // eslint-disable-line no-continue
       m.bills += 1;
-      if (LEFT_OUT[cat]) m.leftOut[LEFT_OUT[cat]] += base;
+      if (LEFT_OUT[cat]) m.leftOut[LEFT_OUT[cat]] += share;
       else {
-        if (STATUTORY.has(cat)) m.statutory += base; else m.office += base;
+        if (STATUTORY.has(cat)) m.statutory += share; else m.office += share;
         const label = STATUTORY.has(cat) ? 'PF / ESI / PT' : (String(e.category || '').trim() || 'Other');
         m.costLines = m.costLines || new Map();
-        m.costLines.set(label, (m.costLines.get(label) || 0) + base);
+        m.costLines.set(label, (m.costLines.get(label) || 0) + share);
         m.costItems = m.costItems || new Map();
         if (!m.costItems.has(label)) m.costItems.set(label, []);
         m.costItems.get(label).push({
-          date: e.expenseDate || k, code: e.expenseCode || null, who: e.vendor || null, note: e.description || null, amount: R(base),
+          date: e.expenseDate || k, code: e.expenseCode || null, who: e.vendor || null, note: yearly ? `${e.description || label} (yearly, month ${n + 1} of 12)` : (e.description || null), amount: R(share),
         });
       }
     }
-    if (!m) return;
+    if (!at(k)) return;
     const sig = `${k}|${cat}|${R(e.monthlyAmount)}|${e.expenseDate || ''}|${e.description || ''}`;
     if (R(e.monthlyAmount) >= 10000 && seen.has(sig)) checks.push({ kind: 'twice', month: k, date: e.expenseDate || k, category: e.category, amount: R(e.monthlyAmount), note: e.description || '' });
     seen.set(sig, true);
