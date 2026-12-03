@@ -242,6 +242,7 @@ function shapeRecruitmentFull(app) {
     requirement: {
       id: app.requirement.id,
       title: app.requirement.title,
+      reqCode: app.requirement.reqCode || null, // REQ-0015 beside the INT id (founder 2026-12-03, the calendar audit)
       department: app.requirement.department,
       tl: app.requirement.tl,
       client: app.requirement.client ? { id: app.requirement.client.id, name: app.requirement.client.name } : null,

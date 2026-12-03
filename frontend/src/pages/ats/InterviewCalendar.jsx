@@ -93,7 +93,7 @@ import '../../components/interviews-v4/iv4.css';
 // v4: the left column's quick filters — the list's own views, counted.
 const QUICK = [
   ['upcoming', 'Upcoming', 'blue'], ['today', 'Today', 'teal'], ['feedback', 'Interview done, no feedback', 'amber'],
-  ['moved', 'Rescheduled / did not attend', 'violet'], ['completed', 'Done', 'green'], ['cancelled', 'Cancelled / no-show', 'red'],
+  ['moved', 'Rescheduled / did not attend', 'violet'], ['completed', 'Feedback in', 'green'], ['cancelled', 'Cancelled / no-show', 'red'],
 ];
 // "Completed" for the KPI tile: the interview happened (done, feedback owed or in).
 const DONE_STATUSES = ['COMPLETED', 'PENDING_FEEDBACK', 'FEEDBACK_SUBMITTED'];
@@ -142,7 +142,7 @@ const VIEW_IDS = ['upcoming', 'today', 'week', 'feedback', 'moved', 'completed',
 const AI_VIEW_IDS = ['upcoming', 'today', 'feedback', 'completed', 'cancelled', 'all'];
 const CLIENT_VIEW_LABELS = {
   upcoming: 'Upcoming', today: 'Today', week: 'This week', feedback: 'Interview done, no feedback',
-  moved: 'Rescheduled / did not attend', completed: 'Done', cancelled: 'Cancelled / no-show', all: 'All',
+  moved: 'Rescheduled / did not attend', completed: 'Feedback in', cancelled: 'Cancelled / no-show', all: 'All',
 };
 // The AI interview's equivalents: it has a deadline, not a slot, and it is
 // "reviewed" by a recruiter rather than given feedback.
@@ -225,10 +225,16 @@ const dayOf = (iso) => (iso ? istDayOf(iso) : null);
 
 // A live slot whose date has passed is not "upcoming" any more — it is owed
 // an update, so it is shown under Pending Feedback and marked Overdue.
+// OVERDUE FROM THE TIME (founder 2026-12-03, the calendar audit: 12:30, 1:30, 2:30 interviews still "upcoming" at 17:58): a live slot whose
+// time has gone is waiting for its outcome / feedback, not upcoming
 function slotOverdue(r) {
-  const d = dayOf(r.interviewAt);
-  return LIVE_SLOT.includes(r.status) && !!d && d < todayIso();
+  const t = r.interviewAt ? new Date(r.interviewAt).getTime() : NaN;
+  return LIVE_SLOT.includes(r.status) && Number.isFinite(t) && t < Date.now();
 }
+// FEEDBACK STILL TO COME: only a candidate still at the interview step (Interview booked / done) - not one on Hold or past it - whose
+// interview is done (or its time has gone) and who has no feedback yet. The Candidates page and the dashboard use the same idea
+// (utils/nextAction.js isClientFeedbackPending); 493 of the old 597 sat at Hold and 533 were over 90 days old.
+const AT_INTERVIEW_STEP = ['INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED'];
 // Once the candidate is Selected / Rejected (or past it) a still-open slot is
 // history, not something to attend or give feedback on.
 const DECIDED_STAGES = ['SELECTED', 'OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED', 'REJECTED'];
@@ -236,11 +242,11 @@ function clientInView(view, r) {
   const d = dayOf(r.interviewAt);
   const open = !DECIDED_STAGES.includes(r.stage);
   switch (view) {
-    case 'upcoming': return open && LIVE_SLOT.includes(r.status) && (!d || d >= todayIso());
+    case 'upcoming': return open && LIVE_SLOT.includes(r.status) && (!d || new Date(r.interviewAt).getTime() >= Date.now());
     case 'today': return d === todayIso() && !['CANCELLED', 'NO_SHOW'].includes(r.status);
     case 'week': { const [a, b] = thisWeek(); const ld = localDay(r.interviewAt); return !!ld && ld >= a && ld <= b && !['CANCELLED', 'NO_SHOW'].includes(r.status); }
     case 'moved': return open && ['RESCHEDULED', 'NO_SHOW'].includes(r.status);
-    case 'feedback': return open && (['PENDING_FEEDBACK', 'COMPLETED'].includes(r.status) || slotOverdue(r));
+    case 'feedback': return open && AT_INTERVIEW_STEP.includes(r.stage) && !r.clientFeedback && (['PENDING_FEEDBACK', 'COMPLETED'].includes(r.status) || slotOverdue(r));
     case 'completed': return r.status === 'FEEDBACK_SUBMITTED';
     case 'cancelled': return ['CANCELLED', 'NO_SHOW'].includes(r.status);
     default: return true;
@@ -877,7 +883,7 @@ export default function InterviewCalendar() {
       if (r.interviewAt && DONE_STATUSES.includes(r.status)) {
         const t = new Date(r.interviewAt);
         if (t >= ms && t < me) out.doneM += 1;
-        else if (t >= ps && t < ms) out.doneP += 1;
+        else if (t >= ps && t < new Date(now.getFullYear(), now.getMonth() - 1, now.getDate() + 1)) out.doneP += 1; // the same days of last month
       }
       // SELECTED / JOINED (founder 2026-12-03): the same days the dashboard counts - selected = the day the selection was decided
       // (server: utils/selectedOn.js), joined = the joining date - one row per application, so a person counts once
@@ -1010,7 +1016,7 @@ export default function InterviewCalendar() {
       <KpiRow className="iv4-kpis">
         <KpiTile
           icon="calendar" tone="blue" label="Today's interviews" value={cards.today} loading={!loaded}
-          sub={cards.today > 0 ? 'Click to see the list' : (cards.week > 0 ? 'None today — see this week' : 'None today')}
+          sub={(() => { const off = (data.recruitment || []).filter((r) => dayOf(r.interviewAt) === todayIso() && ['CANCELLED', 'NO_SHOW'].includes(r.status)).length; const base = cards.today > 0 ? 'Click to see the list' : (cards.week > 0 ? 'None today — see this week' : 'None today'); return off ? `${base} · ${off} more did not attend / cancelled` : base; })()}
           title="Interviews booked for today"
           onClick={() => openList(cards.today > 0 || !(cards.week > 0) ? 'today' : 'week')}
         />
@@ -1022,7 +1028,7 @@ export default function InterviewCalendar() {
         />
         <KpiTile
           icon="check" tone="teal" label="Completed (this month)" value={kpi.doneM} loading={!loaded}
-          delta={pctChange(kpi.doneM, kpi.doneP)} deltaLabel="vs last month"
+          delta={pctChange(kpi.doneM, kpi.doneP)} deltaLabel="vs the same days last month"
           sub={kpi.doneP ? undefined : 'Interviews held this month'}
           title="Interviews this month that are done (completed, feedback pending or feedback in)"
           onClick={() => openList('all', { label: 'Completed this month', test: (r) => DONE_STATUSES.includes(r.status) && inThisMonth(r) })}
@@ -1040,7 +1046,7 @@ export default function InterviewCalendar() {
           onClick={() => openList('all', { label: 'Joined this month', test: (r) => !!r.joinedOn && JOINED_ON_STAGES.includes(r.stage) && inMonthOf(`${r.joinedOn}T12:00:00+05:30`) })}
         />
         <KpiTile
-          icon="x" tone="red" label="Cancelled / Rescheduled" value={kpi.cxl + kpi.moved} loading={!loaded}
+          icon="x" tone="red" label="Moved / did not attend" value={kpi.cxl + kpi.moved} loading={!loaded}
           sub={`${kpi.cxl.toLocaleString('en-IN')} cancelled / no-show · ${kpi.moved.toLocaleString('en-IN')} moved`}
           title="Cancelled, did not attend, or moved to a new time — none of them rejects the candidate"
           onClick={() => openList('all', { label: 'Cancelled / rescheduled', test: (r) => ['CANCELLED', 'NO_SHOW', 'RESCHEDULED'].includes(r.status) })}
@@ -1151,7 +1157,7 @@ export default function InterviewCalendar() {
                   <tr key={r.id} className="ak-row-click" onClick={() => focusRow(r)}>
                     <td className="iv4-nowrap">{fmtTime(r.interviewAt)}</td>
                     <td className="iv4-trunc" title={r.candidate.name}>{r.candidate.name}</td>
-                    <td className="iv4-trunc" title={`${r.requirement.title} · ${r.interviewCode}`}>{r.interviewCode}</td>
+                    <td className="iv4-trunc" title={`${r.requirement.title} · ${r.requirement.reqCode || ''} · ${r.interviewCode}`}>{r.requirement.reqCode ? `${r.requirement.reqCode} · ${r.interviewCode}` : r.interviewCode}</td>
                     <td className="iv4-trunc" title={r.requirement.client?.name || 'TeamLink (internal)'}>{r.requirement.client?.name || 'TeamLink (internal)'}</td>
                     <td><Pill tone={statusTone(r)}>{r.statusLabel}</Pill></td>
                     <td className="iv4-go" aria-hidden="true">→</td>
@@ -1179,7 +1185,7 @@ export default function InterviewCalendar() {
                     <span className="iv4-next-when">{`${fmtDay(new Date(r.interviewAt))}, ${fmtTime(r.interviewAt)}`}</span>
                     <span className="iv4-next-who">
                       <b title={r.candidate.name}>{r.candidate.name}</b>
-                      <span title={r.requirement.title}>{`${r.requirement.title} · ${r.interviewCode}`}</span>
+                      <span title={r.requirement.title}>{`${r.requirement.title} · ${r.requirement.reqCode ? `${r.requirement.reqCode} · ` : ''}${r.interviewCode}`}</span>
                     </span>
                     <Pill tone={statusTone(r)}>{r.statusLabel}</Pill>
                   </button>
@@ -1353,7 +1359,7 @@ export default function InterviewCalendar() {
                           <a href={`/candidates/${r.candidate.id}`} onClick={(e) => { e.preventDefault(); showCand(r); }}>{r.candidate.name}</a>
                           <div className="ivv3-sub2" title={r.requirement.title}>
                             <Link to={`/requirements/${r.requirement.id}`}>{r.requirement.title}</Link>
-                            {` · ${r.interviewCode}`}
+                            {` · ${r.requirement.reqCode ? `${r.requirement.reqCode} · ` : ''}${r.interviewCode}`}
                           </div>
                         </td>
                         <td>
