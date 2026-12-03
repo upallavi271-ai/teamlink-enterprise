@@ -817,8 +817,25 @@ function bulkDaysFor(st) {
   return BULK_MEMO.set;
 }
 
+// LAST UPDATED = THE LATEST REAL WORK (founder 2026-12-03: old candidates showed under "Last updated 1-3 Dec" because data corrections - a
+// recruiter set on a record, a hand-back to the sheet recruiter - touched their records): a step move, a screening step, a note, a call, a
+// message or a follow-up a person made (utils/nextAction.js lastAction / candAction), else the day the application was added. A record's
+// own change time (updatedAt) is not used: imports and corrections change it without any work being done.
+function realActivityAt(apps, candId, snap, fallback) {
+  let last = 0;
+  (apps || []).forEach((a) => {
+    const t0 = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const t1 = (snap && snap.lastAction && snap.lastAction.get(a.id)) || 0;
+    last = Math.max(last, t0, t1);
+  });
+  const tc = (snap && snap.candAction && snap.candAction.get(candId)) || 0;
+  last = Math.max(last, tc);
+  return last ? new Date(last) : (fallback || null);
+}
+
 async function buildPagedRows(user, st, s, shared = false) {
   let candidates = st.candidates;
+  const actSnap = await ensureNextActionContext().catch(() => null); // the real work (Last updated)
   let sharedIds = null;
   if (s.role === 'CANDIDATE') candidates = candidates.filter((c) => c.id === s.candidateId);
   else if (!s.global && !SC_POOL(user)) {
@@ -877,11 +894,8 @@ async function buildPagedRows(user, st, s, shared = false) {
     if (!shared && viewerKind(user) === 'internal') row.salaryMissing = SALARY.missingOf(c);
     // Ownership (spec #2 §24): Department · Section · TL · Recruiter · BDE.
     row.section = sectionOfCode(sections, row.positionCode);
-    // Last activity: the latest change on any application this login sees.
-    row.lastActivityAt = apps.reduce((m, a) => {
-      const t = a.updatedAt || a.createdAt;
-      return t && (!m || new Date(t) > new Date(m)) ? t : m;
-    }, null) || c.createdAt;
+    // Last activity: the latest real work on any application this login sees (realActivityAt)
+    row.lastActivityAt = realActivityAt(apps, c.id, actSnap, c.createdAt);
     row.interviewAt = latest ? latest.interviewAt || null : null;
     row.interviewStatus = latest ? latest.interviewStatus || null : null;
     row.ownerUserId = latest ? ownerUserIdOf(latest, row.followUp) : null;
@@ -1250,7 +1264,7 @@ async function buildPipelineRows(user, st, s, snap) {
         bdeName: r && r.bde ? r.bde.name : null,
         interviewAt: a.interviewAt || null,
         interviewStatus: a.interviewStatus || null,
-        lastActivityAt: a.updatedAt || a.createdAt,
+        lastActivityAt: realActivityAt([a], null, snap, a.createdAt), // the latest real work, not a correction (realActivityAt)
         aiInterviewStatus: a.aiInterviewStatus || 'Required',
         ...(kind === 'client' ? {} : { matchScore: a.matchScore ?? a.resumeScore ?? null }),
         ...(fitViewer ? { salaryFit: SALARY.fitFor(c, r, fitViewer) } : {}),
