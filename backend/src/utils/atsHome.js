@@ -3046,7 +3046,9 @@ function appRowOf(x, extra, clientDesk) {
     interviewAt: x.a.interviewAt,
     joiningDate: x.a.joiningDate,
     rollStatus: x.a.rollStatus || null,
-    updatedAt: x.a.updatedAt,
+    // UPDATED = the latest real step move, else the day it was added (founder 2026-12-03: old candidates showed under "Last updated
+    // 1-3 Dec" because data corrections changed their records' own change time, which is not work)
+    updatedAt: new Date(Math.max(msOf(x.a.createdAt), ...(x.evs || []).map((e) => Number(e.at) || 0))),
     createdAt: x.a.createdAt,
     ...(x.na ? dueExtra(x.na) : { dueKey: 'closed' }),
     ...(extra || {}),

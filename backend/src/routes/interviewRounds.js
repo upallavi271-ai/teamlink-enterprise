@@ -90,6 +90,7 @@ router.put('/interviews/:id/rounds/:round/feedback', wrap(async (req, res) => {
   if (round === (app.interviewRound || 1)) {
     const data = { technical: out.value.technical, communication: out.value.communication, experience: out.value.experience, roleFit: out.value.roleFit, overall: out.value.overall, recommendation: out.value.recommendation, submittedById: req.user.id, submittedBy: req.user.name };
     await prisma.interviewFeedback.upsert({ where: { applicationId_kind: { applicationId: app.id, kind: 'Internal' } }, create: { applicationId: app.id, kind: 'Internal', ...data }, update: data });
+    await require('../utils/feedbackSelect').selectFromFeedback(req.user, app.id, { kind: 'Internal', recommendation: data.recommendation }); // eslint-disable-line global-require
   }
   await logAudit({ userId: req.user.id, action: `Interview round ${round} feedback saved (${out.value.roundType}) - ${out.value.recommendation}`, entity: 'Application', entityId: app.id, toValue: out.value.recommendation });
   const all = await IR.roundsOf(app);

@@ -978,6 +978,7 @@ router.post('/interviews/:id/feedback', async (req, res) => {
   });
   // every round and every edit kept (utils/feedbackHistory.js)
   await require('../utils/feedbackHistory').record(app.id, 'Internal', app.interviewRound || 1, data, req.user).catch(() => {}); // eslint-disable-line global-require
+  await require('../utils/feedbackSelect').selectFromFeedback(req.user, app.id, { kind: 'Internal', recommendation: data.recommendation }); // eslint-disable-line global-require
   // ... and as that round's own feedback row (per round, typed).
   try {
     let fbType = roundFb && roundFb.roundType;
