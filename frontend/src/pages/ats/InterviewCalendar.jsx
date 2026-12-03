@@ -879,18 +879,17 @@ export default function InterviewCalendar() {
         if (t >= ms && t < me) out.doneM += 1;
         else if (t >= ps && t < ms) out.doneP += 1;
       }
-      // SELECTED / JOINED (founder 2026-12-03: "ikkada selected & joined kuda raavali"): this month's interviews whose candidate is now
-      // Selected or further, and those who have joined (one row per application, so a person counts once)
-      if (r.interviewAt && SELECTED_ON_STAGES.includes(r.stage)) {
-        const t = new Date(r.interviewAt);
-        if (t >= ms && t < me) { out.selM += 1; if (JOINED_ON_STAGES.includes(r.stage)) out.joinM += 1; }
-      }
+      // SELECTED / JOINED (founder 2026-12-03): the same days the dashboard counts - selected = the day the selection was decided
+      // (server: utils/selectedOn.js), joined = the joining date - one row per application, so a person counts once
+      if (r.selectedOn) { const t = new Date(r.selectedOn); if (t >= ms && t < me) out.selM += 1; }
+      if (r.joinedOn && JOINED_ON_STAGES.includes(r.stage)) { const t = new Date(`${r.joinedOn}T12:00:00+05:30`); if (t >= ms && t < me) out.joinM += 1; }
       if (['CANCELLED', 'NO_SHOW'].includes(r.status)) out.cxl += 1;
       if (r.status === 'RESCHEDULED') out.moved += 1;
     });
     return out;
   }, [filtered]);
   const inThisWeek = (r) => { const [a, b] = thisWeek(); const ld = localDay(r.interviewAt); return !!ld && ld >= a && ld <= b; };
+  const inMonthOf = (v) => { const t = new Date(v); const n = new Date(); return t >= new Date(n.getFullYear(), n.getMonth(), 1) && t < new Date(n.getFullYear(), n.getMonth() + 1, 1); };
   const inThisMonth = (r) => {
     if (!r.interviewAt) return false;
     const t = new Date(r.interviewAt);
@@ -1030,15 +1029,15 @@ export default function InterviewCalendar() {
         />
         <KpiTile
           icon="star" tone="green" label="Selected (this month)" value={kpi.selM} loading={!loaded}
-          sub="Interviewed this month, now Selected or further"
-          title="People with an interview this month who are now Selected, at the offer, or joined"
-          onClick={() => openList('all', { label: 'Selected (interviewed this month)', test: (r) => SELECTED_ON_STAGES.includes(r.stage) && inThisMonth(r) })}
+          sub="Selection decided this month (same as the dashboard)"
+          title="People whose selection was decided this month (the feedback saying Selected, or the move to Selected) - the dashboard counts the same day"
+          onClick={() => openList('all', { label: 'Selected this month', test: (r) => !!r.selectedOn && inMonthOf(r.selectedOn) })}
         />
         <KpiTile
           icon="user" tone="blue" label="Joined (this month)" value={kpi.joinM} loading={!loaded}
-          sub="Interviewed this month and joined"
-          title="People with an interview this month who have joined"
-          onClick={() => openList('all', { label: 'Joined (interviewed this month)', test: (r) => JOINED_ON_STAGES.includes(r.stage) && inThisMonth(r) })}
+          sub="Joining date this month"
+          title="People at Joined whose joining date is this month"
+          onClick={() => openList('all', { label: 'Joined this month', test: (r) => !!r.joinedOn && JOINED_ON_STAGES.includes(r.stage) && inMonthOf(`${r.joinedOn}T12:00:00+05:30`) })}
         />
         <KpiTile
           icon="x" tone="red" label="Cancelled / Rescheduled" value={kpi.cxl + kpi.moved} loading={!loaded}

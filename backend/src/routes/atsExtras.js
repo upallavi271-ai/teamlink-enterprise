@@ -366,6 +366,23 @@ router.get('/calendar', async (req, res) => {
   const panels = bdeView ? new Map() : await require('../utils/interviewPanel').panelsFor(recruitmentApps);
   recruitment.forEach((r) => { r.panel = bdeView ? [] : (panels.get(r.id) || []); });
   await decorateStart(req.user, recruitment, recruitmentApps);
+  // THE SAME SELECTED / JOINED DAYS AS THE DASHBOARD (founder 2026-12-03: "ikkada 2 ey vunnaru ee month lo selected, mari dashboard lo endhuku
+  // antha mandhi"): selectedOn = the day the selection was decided (utils/selectedOn.js); joinedOn = the typed joining date, else the
+  // joined stamp, for someone at Joined
+  {
+    const SO = await require('../utils/selectedOn').map(); // eslint-disable-line global-require
+    const byId = new Map(recruitmentApps.map((a) => [a.id, a]));
+    recruitment.forEach((r) => {
+      const t = SO.get(r.id);
+      r.selectedOn = t != null ? new Date(t).toISOString() : null;
+      const a = byId.get(r.id);
+      const typed = a && /^(\d{4})-\d{2}-\d{2}/.exec(String(a.joiningDate || '').trim());
+      const joinedDay = a && ['JOINED', 'HIRED'].includes(a.stage)
+        ? (typed && +typed[1] >= 2015 && +typed[1] <= 2100 ? typed[0] : (a.joinedAt ? new Date(new Date(a.joinedAt).getTime() + 330 * 60000).toISOString().slice(0, 10) : null))
+        : null;
+      r.joinedOn = joinedDay;
+    });
+  }
   // The BDE filter reads "Name · BDE MED" (the position), like the Add Client form.
   if (recruitment.some((r) => r.requirement.bde)) {
     const bdeDir = await require('../utils/bdeSeats').bdeDirectory(); // eslint-disable-line global-require

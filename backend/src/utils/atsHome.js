@@ -857,10 +857,12 @@ function monthsWidget(c, b, rows, w, recs, scopeWord = '') {
   const left = recs.filter((r) => ids.has(r.applicationId));
   const joined = rows.filter(isJoined).map((x) => ({ x, day: joinFacts(x).day }));
   const noJoin = noJoinOf(rows, recs);
-  // SELECTED (founder 2026-12-03: "ikkada selected kuda pettu"): the day the person was first moved to Selected, from their step history
+  // SELECTED (founder 2026-12-03: "ikkada selected kuda pettu"): the day the selection was decided (utils/selectedOn.js) - the same day the
+  // Selected card and the Interview Calendar use
+  const SO = require('./selectedOn').peek(); // eslint-disable-line global-require
   const selected = rows.filter((x) => !x.pre).map((x) => {
-    const e = (x.evs || []).filter((ev) => ev.to === 'SELECTED' && ev.at).sort((p1, p2) => p1.at - p2.at)[0];
-    return e ? { x, day: istDayOf(capAt(x, e.at)) } : null;
+    const t = SO.get(x.a.id);
+    return t != null ? { x, day: istDayOf(t) } : null;
   }).filter(Boolean);
   // Every month that has anything in it, newest first: at least six, at most 24 (founder 2026-11-20: a "More" button shows the remaining months;
   // the screen draws the first six and reveals the rest on click)
@@ -1428,6 +1430,7 @@ async function buildHome(user, req) {
   // ?fresh=1 right after a bulk action: read the rows again, now.
   const w = await worldFor(user, { fresh: !!(req && req.query && req.query.fresh === '1') });
   P.mark('world');
+  await require('./selectedOn').map({ fresh: !!(req && req.query && req.query.fresh === '1') }); // eslint-disable-line global-require
   const b = newBoard(c.layout);
   b.world = w;
   // A test login (ZZTEST) also sees the test rows (the automated tests), like the Team page does.
@@ -1486,13 +1489,17 @@ async function buildHome(user, req) {
   const realEv = (e) => !e.imp;
   const newJobs = (p) => reqs.filter((r) => inPeriod(msOf(r.createdAt), p) && real(r.createdAt)).length;
   const added = (p) => sel.filter((x) => !x.pre && inPeriod(capAt(x, msOf(x.a.createdAt)), p) && real(x.a.createdAt)).length;
-  const selectedIn = (p) => sel.filter((x) => x.evs.some((e) => SELECTED_ON.includes(e.to) && !(e.from && SELECTED_ON.includes(e.from)) && inPeriod(capAt(x, e.at), p) && realEv(e))).length;
+  // SELECTED IN A PERIOD = the day the selection was decided (utils/selectedOn.js): the same day on the Interview Calendar, the months table
+  // and every list
+  const SO = require('./selectedOn').peek(); // eslint-disable-line global-require
+  const soIn = (x, p) => { const t = SO.get(x.a.id); return t != null && inPeriod(t, p); };
+  const selectedIn = (p) => sel.filter((x) => soIn(x, p)).length;
   // THE PICKED PERIOD FIRST (founder 2026-12-03: "this month ani drop down vundhi ... asalu ee month lo anni selected ey levu"): with a date
   // range picked, these cards count that period and say the all-time total under the number; with All time they are as before
   const ranged = c.period.key !== 'all';
   const newJobList = reqs.filter((r) => inPeriod(msOf(r.createdAt), c.period) && real(r.createdAt));
   const addedList = sel.filter((x) => !x.pre && inPeriod(capAt(x, msOf(x.a.createdAt)), c.period) && real(x.a.createdAt));
-  const selectedList = sel.filter((x) => x.evs.some((e) => SELECTED_ON.includes(e.to) && !(e.from && SELECTED_ON.includes(e.from)) && inPeriod(capAt(x, e.at), c.period) && realEv(e)));
+  const selectedList = sel.filter((x) => soIn(x, c.period));
   if (ranged) {
     addSet(b, 'open-jobs-new', { kind: 'req', title: `Requirements added ${c.word}`, ids: newJobList.map((r) => r.id) });
     addSet(b, 'people-added', { kind: 'app', title: `Added ${c.word}`, ids: ids(addedList), extra: extraOf(addedList.filter((x) => x.na)) });
