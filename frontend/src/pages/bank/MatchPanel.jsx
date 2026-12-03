@@ -64,6 +64,14 @@ function Breakdown({ x }) {
   );
 }
 
+const cameWithTds = (b, bank) => b.tds > 0.005 && Math.abs(bank - ((b.gross || 0) - (b.received || 0))) <= 1;
+const howCame = (b, bank) => {
+  if (cameWithTds(b, bank)) return 'Full amount, TDS not cut';
+  const due = (b.net || 0) - (b.received || 0);
+  if (Math.abs(bank - due) <= 1) return b.tds > 0.005 ? 'Came after cutting TDS' : 'Full amount, no TDS';
+  return bank < due ? 'Part payment' : 'More than this invoice';
+};
+
 const MAX_BYTES = 8 * 1024 * 1024;
 const FILE_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
 
@@ -253,6 +261,20 @@ export default function MatchPanel({
     ? post(`/bank/${txn.id}/settle-invoices`, { invoiceIds: ids }, (d) => `Settled ${d.parts.map((x) => x.invoiceNumber).join(', ')} — ${money2(d.posted)} recorded against the invoice(s)${d.unallocated > 0.5 ? `; ${money2(d.unallocated)} left unposted` : ''}.`)
     : post(`/bank/${txn.id}/match-bills`, { billIds: ids }, (d) => `${d.settled} office bill(s) settled from this line${d.unposted > 0.5 ? `; ${money2(d.unposted)} left unposted` : ''}${d.markedPaid ? ` · ${d.markedPaid} marked Paid` : ''}${d.pendingApproval ? ` · ${d.pendingApproval} still Pending - an approver has to mark ${d.pendingApproval === 1 ? 'it' : 'them'} Paid` : ''}.`));
 
+  // The client paid the whole amount without cutting TDS: the invoice's TDS becomes 0, then the line is matched to it.
+  async function matchWithTds(x) {
+    if (!window.confirm(`${x.invoiceNumber}: the client paid with TDS (nothing cut). Set TDS to 0 on this invoice and match this ${money2(txn.amount)} to it?`)) return;
+    setBusy(true); setFail('');
+    try {
+      await api.patch(`/invoices/${x.id}`, { tdsPercent: 0 });
+    } catch (e) {
+      setFail(e.response?.data?.error || 'The TDS on the invoice could not be changed.');
+      setBusy(false);
+      return;
+    }
+    await matchIds([x.id]);
+  }
+
   const linkLoan = (loanId) => post(`/bank/hand-loans/${loanId}/link`, { bankTxnId: txn.id }, (d) => (d.cleared
     ? `Linked — the loan is now cleared (${fmtD(d.clearedDate)}).`
     : `Linked to the hand loan — ${money2(d.pending)} still pending on it.`));
@@ -352,7 +374,13 @@ export default function MatchPanel({
       {isCredit ? (
         <>
           <td><b className="bkp-mono">{x.invoiceNumber}</b>{x.pointed && <span className="status priority-low bkp-chip">named in the narration</span>}</td>
-          <td>{x.client}</td>
+          <td>{x.client}{x.candidate && <div className="small-muted">Candidate: {x.candidate}</div>}
+            {/* founder 2026-12-03: did this money come after the client cut TDS, or with it; GST included or none */}
+            {x.breakdown && <div className="small-muted"><b>{howCame(x.breakdown, ROUND(txn.amount))}</b> · {x.breakdown.gst > 0.005 ? `GST ${money2(x.breakdown.gst)} included` : 'no GST'} · TDS {money2(x.breakdown.tds)}</div>}
+            {x.breakdown && cameWithTds(x.breakdown, ROUND(txn.amount)) && (
+              <button type="button" className="btn btn-sm" disabled={busy} onClick={() => matchWithTds(x)}>Client paid WITH TDS: set TDS 0 and match</button>
+            )}
+          </td>
           <td>{fmtD(x.invoiceDate)}</td>
           <td className="num">
             {money2(x.outstanding)}<div className="small-muted">net still to come</div>
