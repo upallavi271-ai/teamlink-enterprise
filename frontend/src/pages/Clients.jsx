@@ -217,7 +217,17 @@ function placeName(v) {
   if (t.length <= 4 && t === t.toUpperCase()) return t;
   return t.toLowerCase().replace(/(^|[\s(/-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
 }
-const placesOf = (c) => [...new Set([c.location, ...(c.locations || [])].map(placeName).filter(Boolean))];
+// THE AGREEMENT'S ADDRESS TOO (founder 2026-12-03: "agreement lo vunna locations kuda theesko"): the client's address (written from the signed
+// agreement) gives its town - the last part once the state, pincode and India are taken out: "Medchal, Hyderabad. Telangana 501401" -> Hyderabad,
+// "Asansol- 713339 (West Bengal)" -> Asansol, "Solapur-Maharashtra" -> Solapur
+const STATE_WORDS = /\b(telangana|andhra pradesh|karnataka|tamil ?nadu|maharashtra|kerala|odisha|orissa|gujarat|rajasthan|uttar pradesh|madhya pradesh|punjab|haryana|delhi|west bengal|bihar|jharkhand|chhattisgarh|goa|uttarakhand|assam|india)\b/gi;
+function townOfAddress(c) {
+  const parts = String(c.street || '').split(/[,\n()]+|\.\s+/)
+    .map((x) => x.replace(/\b\d{3}\s?\d{3}\b/g, '').replace(STATE_WORDS, '').replace(/^[\s\-–.]+|[\s\-–.]+$/g, '').trim())
+    .filter((x) => x && !/^\d+[\w/#&-]*$/.test(x) && !/^(dist|district|mandal|post|po|pin)\b/i.test(x));
+  return placeName(parts[parts.length - 1] || c.area || '');
+}
+const placesOf = (c) => [...new Set([c.location, ...(c.locations || [])].map(placeName).concat(townOfAddress(c)).filter(Boolean))];
 
 function CardClientList({ title, rows: all, deptOf, seeAgreement, onOpen, extra, onClose }) {
   // FILTERS IN EVERY CARD (founder 2026-12-01: "keep the filters in every card as i mentioned earlier"): a search and a drop-down for
