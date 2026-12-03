@@ -102,7 +102,7 @@ export function OfficeFilterBar({
         <ManySelect label="Payment mode" allLabel="All payment modes" value={f.mode} onChange={(v) => set({ mode: v })} options={opts(fc.mode)} loading={!facets} />
         <FacetSelect label="Source" allLabel="All sources" value={f.source} onChange={(v) => set({ source: v })} options={opts(fc.source)} loading={!facets} />
         {/* Repeats every month / year, or paid once (founder 2026-11-26) */}
-        <FacetSelect label="Monthly / One-time" allLabel="All (monthly and one-time)" value={f.repeats || ''} onChange={(v) => set({ repeats: v })} options={[...opts(fc.repeats), ...(f.repeats === 'NotYearly' ? [{ value: 'NotYearly', label: 'All except yearly' }] : [])]} loading={!facets} />
+        <FacetSelect label="Monthly / One-time" allLabel="All (monthly and one-time)" value={f.repeats || ''} onChange={(v) => set({ repeats: v })} options={[...opts(fc.repeats, (o) => (o.value === 'Yearly' ? 'Yearly payment' : (o.label || o.value))), ...((fc.repeats || []).some((o) => o.value === 'Yearly') ? [] : [{ value: 'Yearly', label: 'Yearly payment', count: 0 }]), ...(f.repeats === 'NotYearly' ? [{ value: 'NotYearly', label: 'All except yearly' }] : [])]} loading={!facets} />
       </div>
       <FilterChips filters={chips} onClearAll={on ? clearAll : undefined} />
     </div>
