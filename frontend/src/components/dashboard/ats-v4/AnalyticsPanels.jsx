@@ -85,7 +85,7 @@ export function FillPanel({ w, onDrill }) {
                   <td className="num"><N v={r.requirements} drill={r.drillReqs} onDrill={onDrill} /></td>
                   <td className="num">{fmt(r.positions)}</td>
                   <td className="num"><N v={r.filled} drill={r.drillFilled} onDrill={onDrill} /></td>
-                  <td><span className="av4-fill"><span style={{ width: `${Math.min(100, r.rate || 0)}%` }} /></span> {r.rate === null ? '—' : `${r.rate}%`}</td>
+                  <td><span className="av4-fillbar"><span style={{ width: `${Math.min(100, r.rate || 0)}%` }} /></span> {r.rate === null ? '—' : `${r.rate}%`}</td>
                 </tr>
               ))}
             </tbody>
