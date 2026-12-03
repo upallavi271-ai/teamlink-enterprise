@@ -230,6 +230,7 @@ let SNAP = {
   fuActivity: new Map(), // appId -> latest follow-up contact / created date (ms)
   appDates: new Map(), // live appId -> { createdAt, updatedAt, interviewAt, joiningDate }
   bulkDays: new Set(), // IST days of bulk imports
+  importDays: new Set(), // IST days with BULK_DAY_MIN+ applications CREATED (an import's own rows), for "added" counts
   tracks: new Map(), // appId -> client-hiring record (offer / joining letter steps)
 };
 let inflight = null;
@@ -304,6 +305,10 @@ async function build(stamp, t0 = Date.now()) {
   allEvents.forEach((e) => tallyDay('e', e.createdAt));
   const bulkDays = new Set();
   perDay.forEach((n, k) => { if (n >= BULK_DAY_MIN) bulkDays.add(k.split('|')[1]); });
+  // IMPORT DAYS FOR "ADDED" COUNTS (founder 2026-12-03, the cards said "Added this month 0"): only a day with hundreds of NEW rows is an
+  // import. A day of many updates or step moves (a data correction, a hand-back, closing requirements) still had real additions.
+  const importDays = new Set();
+  perDay.forEach((n, k) => { const [kind, day] = k.split('|'); if (kind === 'c' && n >= BULK_DAY_MIN) importDays.add(day); });
   const anyEntries = new Map();
   allEvents.forEach((e) => {
     if (e.fromStage && e.fromStage === e.toStage) return;
@@ -379,7 +384,7 @@ async function build(stamp, t0 = Date.now()) {
     tracks,
     builtAt: t0, loaded: true, stamp, checkedAt: Date.now(),
     entries, lastAction, candAction, openFu, clientFeedback: new Set(fbs.map((f) => f.applicationId)),
-    activeUsers, userRoles, nameToId, anyEntries, fuActivity, appDates, bulkDays,
+    activeUsers, userRoles, nameToId, anyEntries, fuActivity, appDates, bulkDays, importDays,
   };
   return SNAP;
 }

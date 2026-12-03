@@ -273,7 +273,7 @@ async function loadWorld(appWhere, reqWhere, today) {
   // eslint-disable-next-line global-require
   const W = require('./workers');
   const FU_SELECT = { applicationId: true, ownerUserId: true, ownerName: true, ownerRole: true, ownerPositionCode: true, tlUserId: true, tlName: true, bdeUserId: true, bdeName: true, createdAt: true };
-  const EV_SELECT = { applicationId: true, fromStage: true, toStage: true, actorUserId: true, actorName: true, actorRole: true, actorPositionCode: true, actorSide: true, createdAt: true };
+  const EV_SELECT = { applicationId: true, fromStage: true, toStage: true, action: true, actorUserId: true, actorName: true, actorRole: true, actorPositionCode: true, actorSide: true, createdAt: true };
   const [clients, cands, dir, fus, evs] = await Promise.all([
     chunked(clientIds, (part) => prisma.client.findMany({ where: { id: { in: part } }, select: { id: true, name: true, bdeOwner: true, ownerDepartment: true } })),
     whole ? rawAll('Candidate', ['id', 'name'], []) : chunked(candIds, (part) => prisma.candidate.findMany({ where: { id: { in: part } }, select: { id: true, name: true } })),
@@ -320,7 +320,7 @@ async function loadWorld(appWhere, reqWhere, today) {
       internal: NA.isInternal(a),
       na: live ? NA.nextActionFor(a, { today }) : null,
       cand: candName.get(a.candidateId) || '—',
-      evs: (evBy.get(a.id) || []).map((e) => ({ to: e.toStage, from: e.fromStage, at: msOf(e.createdAt), actor: e.actorUserId || null, actorName: e.actorName || null, side: e.actorSide || null, role: e.actorRole || null })),
+      evs: (evBy.get(a.id) || []).map((e) => ({ to: e.toStage, from: e.fromStage, at: msOf(e.createdAt), actor: e.actorUserId || null, actorName: e.actorName || null, side: e.actorSide || null, role: e.actorRole || null, imp: /import/i.test(e.action || '') })),
     };
   });
   // THE RECRUITER'S SEAT beside their name (founder 2026-11-30: "recruiters names pakkaney valla positions kuda raavali - MED 4 ah, EDU 3
@@ -1469,18 +1469,20 @@ async function buildHome(user, req) {
   }
   // Everyone marked Joined in this view, whatever the date: the tile says so under the number.
   const joinedEver = sel.filter(isJoined).length;
-  // "New" / "added" never count a bulk import's own rows (they are not work).
-  const bulk = NA.snapshot().bulkDays || new Set();
-  const real = (v) => !bulk.has(NA.istDay(v));
+  // "New" / "added" never count a bulk import's own rows (they are not work): a row created on an import day (hundreds of NEW rows that
+  // day - not a day of many updates), and a step that a sheet import wrote (its history says Imported).
+  const importDays = NA.snapshot().importDays || new Set();
+  const real = (v) => !importDays.has(NA.istDay(v));
+  const realEv = (e) => !e.imp;
   const newJobs = (p) => reqs.filter((r) => inPeriod(msOf(r.createdAt), p) && real(r.createdAt)).length;
   const added = (p) => sel.filter((x) => !x.pre && inPeriod(msOf(x.a.createdAt), p) && real(x.a.createdAt)).length;
-  const selectedIn = (p) => sel.filter((x) => x.evs.some((e) => SELECTED_ON.includes(e.to) && !(e.from && SELECTED_ON.includes(e.from)) && inPeriod(e.at, p) && real(e.at))).length;
+  const selectedIn = (p) => sel.filter((x) => x.evs.some((e) => SELECTED_ON.includes(e.to) && !(e.from && SELECTED_ON.includes(e.from)) && inPeriod(e.at, p) && realEv(e))).length;
   // THE PICKED PERIOD FIRST (founder 2026-12-03: "this month ani drop down vundhi ... asalu ee month lo anni selected ey levu"): with a date
   // range picked, these cards count that period and say the all-time total under the number; with All time they are as before
   const ranged = c.period.key !== 'all';
   const newJobList = reqs.filter((r) => inPeriod(msOf(r.createdAt), c.period) && real(r.createdAt));
   const addedList = sel.filter((x) => !x.pre && inPeriod(msOf(x.a.createdAt), c.period) && real(x.a.createdAt));
-  const selectedList = sel.filter((x) => x.evs.some((e) => SELECTED_ON.includes(e.to) && !(e.from && SELECTED_ON.includes(e.from)) && inPeriod(e.at, c.period) && real(e.at)));
+  const selectedList = sel.filter((x) => x.evs.some((e) => SELECTED_ON.includes(e.to) && !(e.from && SELECTED_ON.includes(e.from)) && inPeriod(e.at, c.period) && realEv(e)));
   if (ranged) {
     addSet(b, 'open-jobs-new', { kind: 'req', title: `Requirements added ${c.word}`, ids: newJobList.map((r) => r.id) });
     addSet(b, 'people-added', { kind: 'app', title: `Added ${c.word}`, ids: ids(addedList), extra: extraOf(addedList.filter((x) => x.na)) });
@@ -1519,7 +1521,7 @@ async function buildHome(user, req) {
 
   // Sent to the client in a period: a step move INTO "Sent to client" or later
   // (not a bulk import's own rows) — the v3 Department overview "Submitted".
-  const submittedIn = (x, p) => !x.pre && x.evs.some((e) => CLIENT_CHAIN.includes(e.to) && !(e.from && CLIENT_CHAIN.includes(e.from)) && inPeriod(e.at, p) && real(e.at));
+  const submittedIn = (x, p) => !x.pre && x.evs.some((e) => CLIENT_CHAIN.includes(e.to) && !(e.from && CLIENT_CHAIN.includes(e.from)) && inPeriod(e.at, p) && realEv(e));
   const k = {
     P, w, all, sel, base, rows, live, reqs, openJobs, people, interviews, selected, inAts, T,
     jobsNoRecruiter, newUnassigned, clientDecision, overdueRows, reviewWaiting, submittedIn,
@@ -1890,7 +1892,7 @@ function funnelLevel(x) {
 }
 function funnelV3(c, b, sel) {
   // A bulk import's own rows are not sourcing work (the same rule as "N added").
-  const bulk = NA.snapshot().bulkDays || new Set();
+  const bulk = NA.snapshot().importDays || new Set();
   const apps = sel.filter((x) => !x.pre && inPeriod(msOf(x.a.createdAt), c.period) && !bulk.has(NA.istDay(x.a.createdAt)));
   const lv = new Map(apps.map((x) => [x.a.id, funnelLevel(x)]));
   const n0 = apps.length;
@@ -2636,7 +2638,7 @@ function todayWidget(c, b, k) {
   const bulk = NA.snapshot().bulkDays || new Set();
   const sel = k.sel.filter((x) => !x.pre);
   const list = [
-    ['added', 'Added today', 'People added to a requirement today (not bulk imports).', sel.filter((x) => inDay(msOf(x.a.createdAt), c.today) && !bulk.has(NA.istDay(x.a.createdAt))), 'blue'],
+    ['added', 'Added today', 'People added to a requirement today (not bulk imports).', sel.filter((x) => inDay(msOf(x.a.createdAt), c.today) && !(NA.snapshot().importDays || new Set()).has(NA.istDay(x.a.createdAt))), 'blue'],
     ['sent', 'Sent to client today', 'People moved to "Sent to client" today.', sel.filter((x) => k.submittedIn(x, day)), 'blue'],
     ['interviews', 'Interviews today', 'Interviews booked for today.', sel.filter((x) => x.a.interviewAt && liveInterview(x.a) && inDay(msOf(x.a.interviewAt), c.today)), 'blue'],
     ['offers', 'Selected / offer today', 'People selected or given an offer today.', sel.filter((x) => enteredIn(x, SELECTED_NOT_JOINED, day)), 'orange'],
