@@ -306,11 +306,22 @@ function seatApplicationWhere(s) {
 // team also works Medical - "bhavna vaallu medical meedha kuda work chesthunnaru") AND it is on their team's chain; never
 // the rest (an Education job a Manufacturing TL was once named on). The BDE TL, STLs and everyone else: unchanged.
 // Manufacturing's Medical work is filed "Non IT Medical" (2026-10-29), which scopeOf() already adds to their departments.
+// NAMED ON IT = MAY OPEN IT (founder 2026-12-03: "kle reqs ippudu nenu bhavana ki assign chesanu, kaani kanipinchatledhu" - Medical jobs given to
+// the Manufacturing TL as a second team lead were refused as "outside your access scope"): a TL or recruiter named on a requirement (main
+// or extra team lead, main or co-recruiter) always reaches it and its candidates, whatever its department. Both walls below keep
+// everything else apart.
+function namedOnArm(s) {
+  if (!s || !s.userId) return null;
+  if (s.atsRole === 'TL') return RT.tlArm([s.userId]);
+  if (s.atsRole === 'RECRUITER') return { OR: [{ recruiterId: s.userId }, { recruiterIds: { contains: s.userId } }] };
+  return null;
+}
+const orNamed = (rule, s) => { const named = rule ? namedOnArm(s) : null; return named ? { OR: [rule, named] } : rule; };
 function deptTlLimit(user) {
   const s = atsScopeOf(user);
   if (s.global || s.atsRole !== 'TL' || isBdeTl(user)) return null;
   const own = withFamily([...(s.departments || []), ...((s.positions && s.positions.departments) || [])].filter(Boolean));
-  return own.length ? RD.deptArm(own) : null;
+  return own.length ? orNamed(RD.deptArm(own), s) : null;
 }
 // MEDICAL vs NON IT MEDICAL, both ways (founder 2026-10-29: "non it medical related yevi - medical ki kanipinchakudadhu
 // (req, profiles); medical related yevi - non it ki kanipinchakudadhu"): a TL or recruiter of the MED desk never reaches a
@@ -322,7 +333,7 @@ function nonItSplit(user) {
   const d = new Set((s.departments || []).map((x) => String(x).toLowerCase()));
   const hide = d.has('medical') && !d.has('non it medical') ? 'Non IT Medical'
     : (d.has('non it medical') && !d.has('medical') ? 'Medical' : null);
-  return hide ? { OR: [{ department: null }, { department: { notIn: [hide] } }] } : null;
+  return hide ? orNamed({ OR: [{ department: null }, { department: { notIn: [hide] } }] }, s) : null;
 }
 // EDUCATION TEAM A vs TEAM B, both ways (founder 2026-11-11: "team a profiles team b ki kanipinchakudadhu, team b profiles team a
 // ki kanipinchakudadhu"): a TL / STL / Recruiter of one Education team never reaches an application of the other team - one whose
