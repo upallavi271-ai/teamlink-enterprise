@@ -1042,18 +1042,18 @@ export default function Requirements() {
           or for a role without the Department filter, or while one is set). */}
       {/* Specialization is always shown, with its counts (founder 2026-11-17: "specialization meedha click cheyyagane radiology 7, cardiology 8 ...; aa
           specialization click chesthe aa clients names dropdown lo raavali"): picking one narrows the Client list to the clients with such requirements. */}
-      {role !== 'accounts' && <FacetSelect multi label="Specialization" allLabel="All specializations" value={filters.specialisationId} options={fo('specialisationId')} loading={facetsLoading} onChange={(v) => setDraftFilter({ specialisationId: v })} />}
-      {role !== 'accounts' && <FacetSelect multi label="Qualification" allLabel="All qualifications" value={filters.qualificationId} options={fo('qualificationId')} loading={facetsLoading} onChange={(v) => setDraftFilter({ qualificationId: v })} />}
-      {role !== 'accounts' && <FacetSelect multi label="Designation" allLabel="All designations" value={filters.title} options={fo('title')} loading={facetsLoading} onChange={(v) => setDraftFilter({ title: v })} />}
-      {canFilter.hiring && <FacetSelect multi label="Client / Internal" allLabel="Client and internal" value={filters.type} options={fo('type')} onChange={(v) => setDraftFilter({ type: v })} />}
+      {role !== 'accounts' && <FacetSelect multi stacked label="Specialization" allLabel="All specializations" value={filters.specialisationId} options={fo('specialisationId')} loading={facetsLoading} onChange={(v) => setDraftFilter({ specialisationId: v })} />}
+      {role !== 'accounts' && <FacetSelect multi stacked label="Qualification" allLabel="All qualifications" value={filters.qualificationId} options={fo('qualificationId')} loading={facetsLoading} onChange={(v) => setDraftFilter({ qualificationId: v })} />}
+      {role !== 'accounts' && <FacetSelect multi stacked label="Designation" allLabel="All designations" value={filters.title} options={fo('title')} loading={facetsLoading} onChange={(v) => setDraftFilter({ title: v })} />}
+      {canFilter.hiring && <FacetSelect multi stacked label="Client / Internal" allLabel="Client and internal" value={filters.type} options={fo('type')} onChange={(v) => setDraftFilter({ type: v })} />}
     </>
   );
   // v4 — the filters that sit on the one filter card (after the page filter bar).
   const topFilters = (
     <>
-      {role !== 'accounts' && <FacetSelect multi label="Status" allLabel="All status" value={filters.status} options={fo('status')} onChange={(v) => setDraftFilter({ status: v })} />}
-      <FacetSelect multi label="Priority" allLabel="All priority" value={filters.priority} options={priorityOptions} onChange={(v) => setDraftFilter({ priority: v })} />
-      {role !== 'accounts' && <FacetSelect multi label="Location" allLabel="All locations" value={filters.location} options={fo('location')} onChange={(v) => setDraftFilter({ location: v })} />}
+      {role !== 'accounts' && <FacetSelect multi stacked label="Status" allLabel="All status" value={filters.status} options={fo('status')} onChange={(v) => setDraftFilter({ status: v })} />}
+      <FacetSelect multi stacked label="Priority" allLabel="All priority" value={filters.priority} options={priorityOptions} onChange={(v) => setDraftFilter({ priority: v })} />
+      {role !== 'accounts' && <FacetSelect multi stacked label="Location" allLabel="All locations" value={filters.location} options={fo('location')} onChange={(v) => setDraftFilter({ location: v })} />}
       {canFilter.agreement && (
         <PanelField label="Agreement">
           <Combo value={filters.agreement} onChange={(e) => setDraftFilter({ agreement: e.target.value })}>
@@ -1179,6 +1179,7 @@ export default function Requirements() {
         }}
       >
         <PageFilterBar
+          stacked
           multiDept
           multiClient
           multiPeople
@@ -1191,7 +1192,7 @@ export default function Requirements() {
         >
           {/* Team lead sits with the others (cascading, with counts). */}
           {canFilter.hierarchy && (
-            <FacetSelect multi label="Team lead" allLabel="All team leads" value={idOf(h.tl)} options={fo('tlId')} loading={facetsLoading}
+            <FacetSelect multi stacked label="Team lead" allLabel="All team leads" value={idOf(h.tl)} options={fo('tlId')} loading={facetsLoading}
               onChange={(v) => setDraftH({ ...h, tl: toIds(v) })} />
           )}
         </PageFilterBar>
@@ -1300,27 +1301,8 @@ export default function Requirements() {
               {loadError && <div className="notice red">{loadError}</div>}
               {rowError && <div className="notice red" style={{ display: 'flex', justifyContent: 'space-between' }}>{rowError}<button type="button" className="btn btn-sm btn-ghost" onClick={() => setRowError('')}>×</button></div>}
 
-              {canPost && (counts.postWait > 0 || postWaitOn) && (
-                <div className="rr-postwait" role="group" aria-label="Waiting to be posted by hand">
-                  <button type="button" aria-pressed={postWaitOn} className={`reqq-chip${postWaitOn ? ' is-on' : ''}`} onClick={() => setPostWaitOn((v) => !v)}>
-                    {`Waiting to be posted by hand (${nf(counts.postWait || 0)})`}
-                  </button>
-                  <button type="button" className="btn btn-sm btn-primary" onClick={() => openWalk(null)}>Post them one by one</button>
-                  <span className="small-muted">Requirements that a person still has to post by hand on Naukri, Shine, Indeed or LinkedIn.</span>
-                </div>
-              )}
-
-              {data.postedCounts && (
-                <div className="rr-postwait" role="group" aria-label="Posted on">
-                  <b style={{ fontSize: 13 }}>Posted on</b>
-                  {postedChips(data.postedCounts, postedOn).map(([k, label]) => (
-                    <button type="button" key={k || 'any'} aria-pressed={postedOn === k} className={`reqq-chip${postedOn === k ? ' is-on' : ''}`} onClick={() => setPostedOn(k)}>
-                      {k && !['none', 'expired'].includes(k) ? `${label} (${nf(data.postedCounts[k] || 0)})` : label}
-                    </button>
-                  ))}
-                  {canPost && <button type="button" className="btn btn-sm" onClick={() => setTrackerOpen(true)} title="Where every requirement is posted, waiting or expired">Posting tracker</button>}
-                </div>
-              )}
+              {/* the "Waiting to be posted by hand" and "Posted on" strips were taken off this page (founder 2026-12-03: "remove this from here"):
+                  posting stays on each requirement, in the bulk bar and on the Posting tab */}
 
               {canSelect && selected.size > 0 && (
                 <div className="reqbulk-bar" role="region" aria-label="Bulk actions">
@@ -1551,6 +1533,7 @@ export default function Requirements() {
 const RQ_DEPT_ORDER = ['Education', 'Medical', 'Manufacturing', 'Non IT Medical'];
 const rqMonthName = (ym) => new Date(`${ym}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 function ReqMonthReport({ onPick, params }) {
+  const [open, setOpen] = useKeptState('monthsOpen', false);
   const [data, setData] = useState(null);
   const [by, setBy] = useState('month');
   const [dept, setDept] = useState('');
@@ -1578,9 +1561,15 @@ function ReqMonthReport({ onPick, params }) {
   return (
     <div className="card section" aria-label="Requirements by month and department" style={{ margin: '0 0 12px' }}>
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
-        <h3 style={{ margin: 0, fontSize: 15 }}>Requirements by month</h3>
+        <button type="button" className="link-btn" aria-expanded={open} onClick={() => setOpen((o) => !o)} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: 0, background: 'none', border: 0, cursor: 'pointer' }}>
+          <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+          <h3 style={{ margin: 0, fontSize: 15 }}>Requirements by month</h3>
+        </button>
         <span className="small-muted">raised in the month, and where they are now</span>
         <span style={{ flex: 1 }} />
+        {!open && <button type="button" className="btn btn-sm" onClick={() => setOpen(true)}>Show</button>}
+        {open && <button type="button" className="btn btn-sm btn-ghost" onClick={() => setOpen(false)}>Hide</button>}
+        {open && (<>
         <div className="iv4-seg" role="tablist" aria-label="Count by">
           {[['month', 'By month'], ['dept', 'By department']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={by === k} className={by === k ? 'is-on' : ''} onClick={() => setBy(k)}>{l}</button>)}
         </div>
@@ -1593,7 +1582,9 @@ function ReqMonthReport({ onPick, params }) {
         <select aria-label="Year" value={y} onChange={(e) => setYear(e.target.value)} style={{ width: "auto" }}>
           {years.map((x) => <option key={x} value={x}>{x}</option>)}
         </select>
+        </>)}
       </div>
+      {open && (
       <div className="tbl-wrap" style={{ maxHeight: 360, overflow: 'auto' }}>
         <table>
           <thead><tr><th>{by === 'month' ? 'Month' : 'Department'}</th><th>Raised</th><th>Open now</th><th>On hold</th><th>Closed</th></tr></thead>
@@ -1607,6 +1598,7 @@ function ReqMonthReport({ onPick, params }) {
           <tfoot><tr><td><b>{by === 'month' ? `${y}${dept ? ` · ${deptLabel(dept)}` : ''}` : `All departments · ${y}`}</b></td><td><b>{total.raised}</b></td><td><b>{total.open}</b></td><td><b>{total.onHold}</b></td><td><b>{total.closed}</b></td></tr></tfoot>
         </table>
       </div>
+      )}
     </div>
   );
 }

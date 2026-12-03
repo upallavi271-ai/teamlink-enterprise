@@ -164,6 +164,7 @@ export function usePageFilters(defaults, opts) {
 export default function PageFilterBar({
   value: valueProp, onChange: onChangeProp, show, options, facetModule = 'requirements', facetParams, className = '',
   ranges, children, extraSet = false, onClear, multiClient = false, multiDept = false, multiPeople = false,
+  stacked = false, // the name above each box (the Clients page look), 2026-12-03
 }) {
   const { user } = useAuth() || {};
   const [urlValue, setUrlValue] = usePageFilters(undefined, { remember: !valueProp });
@@ -213,10 +214,10 @@ export default function PageFilterBar({
   return (
     <div className={`pfb ${className}`} role="search" aria-label="Filters for this page">
       {want.department && (
-        <FacetSelect multi={multiDept} label="Department" value={value.department} onChange={(v) => set({ department: v })} options={deptOpts} allLabel="All departments" loading={loading} />
+        <FacetSelect multi={multiDept} stacked={stacked} label="Department" value={value.department} onChange={(v) => set({ department: v })} options={deptOpts} allLabel="All departments" loading={loading} />
       )}
       {wantHiring && (
-        <MultiSelect label="Hiring type" allLabel="Contract and full time" hideZero={false} value={value.jobType || ''} onChange={(v) => set({ jobType: v })} options={HIRING_TYPES.map((t) => ({ value: t, label: t }))} />
+        <MultiSelect stacked={stacked} label="Hiring type" allLabel="Contract and full time" hideZero={false} value={value.jobType || ''} onChange={(v) => set({ jobType: v })} options={HIRING_TYPES.map((t) => ({ value: t, label: t }))} />
       )}
       {want.dateRange && (
         <label className="lph-facet pfb-range">
@@ -237,13 +238,14 @@ export default function PageFilterBar({
         </span>
       )}
       {want.client && (
-        <FacetSelect multi={multiClient} label="Client" value={value.clientId} onChange={(v) => set({ clientId: v })} options={clientOpts} allLabel="All clients" loading={loading} />
+        <FacetSelect multi={multiClient} stacked={stacked} label="Client" value={value.clientId} onChange={(v) => set({ clientId: v })} options={clientOpts} allLabel="All clients" loading={loading} />
       )}
       {want.people && multiPeople && (peopleOpts.length > 0 || personValue) && (() => {
         // several recruiters / client managers at once: the value is a comma list of rec:<person> / bde:<person>
         const ticked = [...csvToList(value.recruiterId).map((x) => `rec:${x}`), ...csvToList(value.bdeId).map((x) => `bde:${x}`)];
         return (
           <MultiSelect
+            stacked={stacked}
             label="Recruiter / BDE"
             allLabel="Everyone"
             value={listToCsv(ticked)}

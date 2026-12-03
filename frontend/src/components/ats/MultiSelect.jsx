@@ -30,7 +30,7 @@ export function summaryOf(chosenLabels) {
 }
 
 export default function MultiSelect({
-  label, value, onChange, options, allLabel, plural = '', loading = false, title, hideZero = true, openToken = 0, className = '', noLabel = false, delay = 300,
+  label, value, onChange, options, allLabel, plural = '', loading = false, title, hideZero = true, openToken = 0, className = '', noLabel = false, delay = 300, stacked = false,
 }) {
   const [open, setOpen] = useState(false);
   const [flip, setFlip] = useState(false);
@@ -102,8 +102,8 @@ export default function MultiSelect({
     else if ((e.key === 'Enter' || e.key === ' ') && shown.length) { e.preventDefault(); toggle(shown[Math.min(act, shown.length - 1)].value); }
   };
   const allText = allLabel || 'All';
-  const buttonText = draft.length ? summary : allText === 'All' || /^(any|all)/i.test(allText) ? 'All' : allText;
-  return (
+  const buttonText = draft.length ? summary : (stacked ? allText : (allText === 'All' || /^(any|all)/i.test(allText) ? 'All' : allText));
+  const control = (
     <div className={`msel${draft.length ? ' is-set' : ''} ${className}`} ref={box} title={title || label}>
       <button
         type="button"
@@ -113,7 +113,7 @@ export default function MultiSelect({
         onClick={() => setOpen((o) => !o)}
         onKeyDown={(e) => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); setOpen(true); } }}
       >
-        <span className="msel-sum">{noLabel ? buttonText : `${label}: ${buttonText}`}</span>
+        <span className="msel-sum">{noLabel || stacked ? buttonText : `${label}: ${buttonText}`}</span>
         <span aria-hidden="true">{open ? '▴' : '▾'}</span>
       </button>
       {open && (
@@ -155,4 +155,14 @@ export default function MultiSelect({
       )}
     </div>
   );
+  // STACKED (founder 2026-12-03, the Requirements filters "clients lo vunnattu"): the name above the box, as on the Clients page
+  if (stacked) {
+    return (
+      <div className="lph-facet msel-stacked" title={title || label}>
+        <span className="lph-facet-lbl">{label}</span>
+        {control}
+      </div>
+    );
+  }
+  return control;
 }
