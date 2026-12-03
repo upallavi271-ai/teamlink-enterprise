@@ -1040,6 +1040,7 @@ export default function Invoices() {
                 <span>Received (actual)</span>
                 <strong>{money2(totals.received)}</strong>
                 <em className="inv-tdssplit">TDS cut {money2(sumOf(rows.filter((x) => x.received > 0), (x) => x.tds))}</em>
+                <em className="inv-tdssplit">Including TDS: <b>{money2(totals.received + sumOf(rows.filter((x) => x.received > 0), (x) => x.tds))}</b></em>
               </div>
               {badge('pending', 'Pending invoice amount', totals.pending)}
               {/* founder 2026-11-28: "Final amount" is what is ours - GST and TDS both taken out (Before GST - TDS). */}
