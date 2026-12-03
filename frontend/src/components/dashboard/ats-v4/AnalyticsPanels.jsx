@@ -99,10 +99,10 @@ export function FillPanel({ w, onDrill }) {
 // INTERVIEWS COMPLETED BY MONTH (founder 2026-12-03): rows by Department / Team lead / Recruiter, the last 6 months, a total; filters for the
 // three. The server sends one cell per department + team lead + recruiter + month with its own list; a number here adds cells up and opens the
 // union of their lists ("u~a~b").
-const IV_BY = [['d', 'Department'], ['t', 'Team lead'], ['r', 'Recruiter']];
+const IV_BY = [['d', 'Department'], ['g', 'Team'], ['t', 'Team lead'], ['r', 'Recruiter']]; // Team: Education by seat (Edu Team A / Edu Team B)
 export function IvMonthsPanel({ w, onDrill }) {
   const [by, setBy] = useState('d');
-  const [f, setF] = useState({ d: '', t: '', r: '' });
+  const [f, setF] = useState({ d: '', g: '', t: '', r: '' });
   const cells = w.cells || [];
   const months = w.months || [];
   const passes = (c, skip) => IV_BY.every(([k]) => k === skip || !f[k] || c[k] === f[k]);
@@ -134,9 +134,9 @@ export function IvMonthsPanel({ w, onDrill }) {
             </select>
           );
         })}
-        {(f.d || f.t || f.r) && <button type="button" className="btn btn-sm" onClick={() => setF({ d: '', t: '', r: '' })}>Clear filters</button>}
+        {(f.d || f.g || f.t || f.r) && <button type="button" className="btn btn-sm" onClick={() => setF({ d: '', g: '', t: '', r: '' })}>Clear filters</button>}
       </div>
-      {!rowKeys.length ? <div className="av4-note" style={{ padding: 12 }}>No interview completed in the last 6 months{f.d || f.t || f.r ? ' for these filters' : ''}.</div> : (
+      {!rowKeys.length ? <div className="av4-note" style={{ padding: 12 }}>No interview completed in the last 6 months{f.d || f.g || f.t || f.r ? ' for these filters' : ''}.</div> : (
         <div className="av4-scroll">
           <table className="ak-table av4-tbl av4-antbl">
             <thead><tr><th>{label}</th>{months.map((mo) => <th key={mo} className="num">{mo}</th>)}<th className="num">Total</th></tr></thead>

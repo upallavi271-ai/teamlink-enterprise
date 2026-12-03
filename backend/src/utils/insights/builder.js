@@ -28,6 +28,13 @@ async function loadTeamDept() {
 }
 const teamOf = (x) => (x.tl && x.tl.userId && TEAM_DEPT.map.get(x.tl.userId)) || '—';
 const TEAM_FIELD = { label: 'Team (team lead\'s department)', type: 'text', get: teamOf };
+// EDUCATION'S TWO TEAMS go by the seat (EDU-1..5 Team A, EDU-6..10 Team B; utils/workers.js eduTeamOfSeat), founder 2026-12-03
+const eduTeamOf = (x) => {
+  if (!x.req || !/^education$/i.test(String(x.req.department || ''))) return '—';
+  const t = require('../workers').eduTeamOfSeat(x.seat || x.req.positionCode); // eslint-disable-line global-require
+  return t ? t.team : 'Education (no seat)';
+};
+const EDU_TEAM_FIELD = { label: 'Education team (A / B)', type: 'text', get: eduTeamOf };
 const month = (d) => (d ? String(d).slice(0, 7) : null);
 const ENTITIES = {
   applications: {
@@ -42,6 +49,7 @@ const ENTITIES = {
       recruiter: { label: 'Recruiter', type: 'text', get: (x) => (x.recruiter && x.recruiter.label) || '—' },
       tl: { label: 'Team lead', type: 'text', get: (x) => (x.tl && x.tl.label) || '—' },
       team: TEAM_FIELD,
+      eduTeam: EDU_TEAM_FIELD,
       bde: { label: 'Client manager (BDE)', type: 'text', get: (x) => (x.bde && x.bde.label) || '—' },
       addedOn: { label: 'Added on', type: 'date', get: (x) => C.istDay(x.a.createdAt) },
       addedMonth: { label: 'Month added', type: 'month', get: (x) => month(C.istDay(x.a.createdAt)) },
@@ -101,6 +109,7 @@ const ENTITIES = {
       recruiter: { label: 'Recruiter', type: 'text', get: (x) => (x.recruiter && x.recruiter.label) || '—' },
       tl: { label: 'Team lead', type: 'text', get: (x) => (x.tl && x.tl.label) || '—' },
       team: TEAM_FIELD,
+      eduTeam: EDU_TEAM_FIELD,
       bde: { label: 'Client manager (BDE)', type: 'text', get: (x) => (x.bde && x.bde.label) || '—' },
       source: { label: 'Source', type: 'text', get: (x) => x.source || '—' },
       joinedOn: { label: 'Joined on', type: 'date', get: (x) => C.joinDayOf(x) },
@@ -121,6 +130,8 @@ const ENTITIES = {
       recruiter: { label: 'Recruiter', type: 'text', get: (x) => (x.recruiter && x.recruiter.label) || '—' },
       tl: { label: 'Team lead', type: 'text', get: (x) => (x.tl && x.tl.label) || '—' },
       team: TEAM_FIELD,
+      eduTeam: EDU_TEAM_FIELD,
+      completed: { label: 'Interview completed', type: 'text', get: (x) => (['INTERVIEW_COMPLETED', 'SELECTED', 'OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED'].includes(x.a.stage) || String(x.a.interviewStatus || '').toUpperCase() === 'COMPLETED' || (x.evs || []).some((e) => e.toStage === 'INTERVIEW_COMPLETED') ? 'Yes' : 'No') },
       status: { label: 'Interview status', type: 'text', get: (x) => x.a.interviewStatus || '—' },
       result: { label: 'Result', type: 'text', get: (x) => x.a.interviewResult || '—' },
       mode: { label: 'Mode', type: 'text', get: (x) => x.a.interviewMode || '—' },
@@ -455,6 +466,7 @@ function parseQuestion(q, forceEntity = null) {
   }
   const filters = [];
   let dateBy = null;
+  let eduBy = false;
   const OPENED = /\b(opened|raised|received|created|added|new|came|posted)\b/.test(t);
   const CLOSEW = /\bclos(e|ed|es|ing|ure|ures)\b/.test(t);
   const flow = entity === 'requirements' && (OPENED || (/\bopen\b/.test(t) && CLOSEW));
@@ -474,6 +486,14 @@ function parseQuestion(q, forceEntity = null) {
   if (entity === 'applications' && /\b(active|live|in) pipeline\b|\bactive (candidates|profiles)\b/.test(t)) filters.push({ field: 'active', op: 'is', value: 'Yes' });
   // the department named in the question
   const D = deptOf(q);
+  // "completed / done / attended interviews": only the ones that happened (the dashboard's Interviews completed rule)
+  if (entity === 'interviews' && /\b(completed|complete|done|attended|happened|finished)\b/.test(t)) filters.push({ field: 'completed', op: 'is', value: 'Yes' });
+  if (E.fields.eduTeam) {
+    const ta = /\bteam[\s-]*a\b/.test(t); const tb = /\bteam[\s-]*b\b/.test(t);
+    if (ta && tb) { eduBy = true; if (E.fields.department) filters.push({ field: 'department', op: 'is', value: 'Education' }); }
+    else if (ta) filters.push({ field: 'eduTeam', op: 'is', value: 'Edu Team A' });
+    else if (tb) filters.push({ field: 'eduTeam', op: 'is', value: 'Edu Team B' });
+  }
   const teamWord = D && E.fields.team && /\b(mfg|manufacturing|medical|med|education|edu|non[- ]?it(\s+medical)?|it)\s+teams?\b/.test(t);
   // the Non IT Medical jobs are the MFG team's desk: "non it team" = the Manufacturing team
   if (D && teamWord) filters.push({ field: 'team', op: 'is', value: D === 'Non IT Medical' ? 'Manufacturing' : D });
@@ -484,7 +504,7 @@ function parseQuestion(q, forceEntity = null) {
   const chart = /\b(pie|donut|share)\b/.test(t) ? 'donut' : /\bline\b|trend/.test(t) ? 'line' : /\btable|list\b/.test(t) && !by ? 'table' : undefined;
   const top = /\btop\s+(\d{1,2})\b/.exec(t);
   const columns = entity === 'clients' ? ['client', 'department', 'bde', 'status', 'openReqs', 'allReqs', 'joinings'] : undefined;
-  return { entity, strong, ...(flow ? { flow: true } : {}), groupBy: by ? by[1] : null, range: range2, ...(range2 === 'custom' ? { from, to } : {}), filters, measure, chart, ...(dateBy ? { dateBy } : {}), ...(columns ? { columns } : {}), ...(top ? { limit: Number(top[1]) } : {}) };
+  return { entity, strong, ...(flow ? { flow: true } : {}), groupBy: eduBy ? 'eduTeam' : (by ? by[1] : null), range: range2, ...(range2 === 'custom' ? { from, to } : {}), filters, measure, chart, ...(dateBy ? { dateBy } : {}), ...(columns ? { columns } : {}), ...(top ? { limit: Number(top[1]) } : {}) };
 }
 // Medical / Education / Manufacturing / IT / Non IT Medical, as the question names it
 function deptOf(q) {
@@ -579,7 +599,7 @@ async function enforce(raw, question) {
     if (h.roles.every((r) => r === 'BDE') || /\b(bde|client manager)\b/.test(t)) field = 'bde';
     if (!E.fields[field]) field = E.fields.recruiter ? 'recruiter' : null;
     if (!field) return;
-    ['recruiter', 'tl', 'bde'].forEach((k) => { const i = filters.findIndex((x) => x.field === k && String(x.value || '').toLowerCase().includes(h.word)); if (i >= 0) filters.splice(i, 1); });
+    ['recruiter', 'tl', 'bde', 'client'].forEach((k) => { const i = filters.findIndex((x) => x.field === k && String(x.value || '').toLowerCase().includes(h.word)); if (i >= 0) filters.splice(i, 1); }); // "usha team" is a person, never a client
     put({ field, op: 'contains', value: h.word });
   });
   // A CLIENT NAMED IN THE QUESTION ("Nova requirements opened and closed"): a word of 4+ letters that is in a client's name (and not a

@@ -1332,12 +1332,16 @@ function ivMonthsWidget(c, b, sel) {
     if (isTest(dep)) return;
     const t = (x.who && x.who.tl && x.who.tl.label) || 'No team lead';
     const r = (x.who && x.who.recruiter && x.who.recruiter.label) || 'No recruiter';
-    const key = `${dep}\u0001${t}\u0001${r}\u0001${mi}`;
-    if (!groups.has(key)) groups.set(key, { d: dep, t, r, m: mi, ids: [] });
+    // the TEAM: Education by its seat (EDU-1..5 Team A, EDU-6..10 Team B, founder 2026-12-03 "education team a & team b difference kuda
+    // teliyali"); every other department is its own team
+    const seat = (x.who && (x.who.seat || (x.who.recruiter && x.who.recruiter.seat))) || (x.a.requirement && x.a.requirement.positionCode) || null;
+    const g = /^education$/i.test(dep) ? ((require('./workers').eduTeamOfSeat(seat) || {}).team || 'Education (no seat)') : dep; // eslint-disable-line global-require
+    const key = `${dep}\u0001${g}\u0001${t}\u0001${r}\u0001${mi}`;
+    if (!groups.has(key)) groups.set(key, { d: dep, g, t, r, m: mi, ids: [] });
     groups.get(key).ids.push(x.a.id);
   });
   let n = 0;
-  const cells = [...groups.values()].map((g) => ({ d: g.d, t: g.t, r: g.r, m: g.m, n: g.ids.length, set: addSet(b, `ivm-${n++}`, { kind: 'app', title: 'Interviews completed', ids: g.ids }) }));
+  const cells = [...groups.values()].map((g) => ({ d: g.d, g: g.g, t: g.t, r: g.r, m: g.m, n: g.ids.length, set: addSet(b, `ivm-${n++}`, { kind: 'app', title: 'Interviews completed', ids: g.ids }) }));
   return {
     id: 'ivMonths', type: 'ivmonths', size: 'full', title: 'Interviews completed — by month', months: months.map((mo) => mo.label), cells,
     note: 'Last 6 months by interview date. Completed = reached "Interview done" or later, or marked Completed; a cancelled or no-show interview is not counted.',
