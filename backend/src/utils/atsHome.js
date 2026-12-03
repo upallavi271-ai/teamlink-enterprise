@@ -1302,6 +1302,48 @@ function joinTrend(c, b, sel) {
   };
 }
 
+// INTERVIEWS COMPLETED, MONTH BY MONTH (founder 2026-12-03: "interviews ey month lo ey department vallavi enni complete ayyayi ani kuda dashboard
+// lo vundali" + "ey department, ey teamlead, ey recruiter dhi filter pettina kuda raavali"): the last 6 months. An interview is COMPLETED when the
+// application reached "Interview done" or later (or the interview is marked Completed); a cancelled / no-show one that went no further is not.
+// Its month is the interview date (else the day it was marked done). The page groups and filters by department / team lead / recruiter
+// (credited as on every other card): each finest group (department + team lead + recruiter + month) is one list, and a number on the page
+// opens the union of the groups it adds up (homeList "u~" sets).
+function ivMonthsWidget(c, b, sel) {
+  const [y, m] = c.today.split('-').map(Number);
+  const months = Array.from({ length: 6 }, (_, i) => {
+    const d0 = new Date(Date.UTC(y, m - 6 + i, 1));
+    return { key: d0.toISOString().slice(0, 7), label: d0.toLocaleString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' }) };
+  });
+  const mIdx = new Map(months.map((mo, i) => [mo.key, i]));
+  const DONE_ON = ['INTERVIEW_COMPLETED', ...SELECTED_ON];
+  const hit = (x, set) => set.includes(x.a.stage) || (x.evs || []).some((e) => set.includes(e.to));
+  const groups = new Map();
+  sel.forEach((x) => {
+    if (x.pre) return;
+    const st = String(x.a.interviewStatus || '').toUpperCase();
+    const reached = hit(x, DONE_ON);
+    if (!reached && st !== 'COMPLETED') return;
+    let day = istDayOf(x.a.interviewAt);
+    if (!day) { const e = [...(x.evs || [])].reverse().find((ev) => ev.to === 'INTERVIEW_COMPLETED'); day = e ? istDayOf(e.at) : null; }
+    if (!day || day > c.today) return;
+    const mi = mIdx.get(day.slice(0, 7));
+    if (mi === undefined) return;
+    const dep = (x.a.requirement && x.a.requirement.department) || 'No department';
+    if (isTest(dep)) return;
+    const t = (x.who && x.who.tl && x.who.tl.label) || 'No team lead';
+    const r = (x.who && x.who.recruiter && x.who.recruiter.label) || 'No recruiter';
+    const key = `${dep}\u0001${t}\u0001${r}\u0001${mi}`;
+    if (!groups.has(key)) groups.set(key, { d: dep, t, r, m: mi, ids: [] });
+    groups.get(key).ids.push(x.a.id);
+  });
+  let n = 0;
+  const cells = [...groups.values()].map((g) => ({ d: g.d, t: g.t, r: g.r, m: g.m, n: g.ids.length, set: addSet(b, `ivm-${n++}`, { kind: 'app', title: 'Interviews completed', ids: g.ids }) }));
+  return {
+    id: 'ivMonths', type: 'ivmonths', size: 'full', title: 'Interviews completed — by month', months: months.map((mo) => mo.label), cells,
+    note: 'Last 6 months by interview date. Completed = reached "Interview done" or later, or marked Completed; a cancelled or no-show interview is not counted.',
+  };
+}
+
 // A short list widget: the top 5 rows + "See all N".
 function listWidget(b, id, title, list, { size = 'half', zero, setId, setTitle, row } = {}) {
   const sid = addSet(b, setId || `w-${id}`, { kind: 'app', title: setTitle || title, ids: ids(list), extra: extraOf(list.filter((x) => x.na)) });
@@ -1757,7 +1799,7 @@ async function companyHome(c, b, k) {
     b.widgets = [
       kpis(b.top), att, team, ...happening, deptStagesWidget(c, b, k),
       ...moreOf([money && { ...money, size: 'half' }, funnel(c, b, k.sel), joinTrend(c, b, k.sel), activityBanner(c, k)]),
-      sourcesWidget(c, b, k.sel), ageingWidget(c, b, k), await fillWidget(c, b, k),
+      sourcesWidget(c, b, k.sel), ageingWidget(c, b, k), await fillWidget(c, b, k), ivMonthsWidget(c, b, k.sel),
     ].filter(Boolean);
   } else {
     // Admin / Ops — "is the system and data healthy?" (no revenue).
@@ -1766,7 +1808,7 @@ async function companyHome(c, b, k) {
     b.widgets = [
       kpis(b.top), att, team, ...happening, deptStagesWidget(c, b, k),
       ...moreOf([{ id: 'cleanup', type: 'cleanup', size: 'half', title: 'Data cleanup', stale: b.cleanup.stale, oldUnassigned: b.cleanup.oldUnassigned, days: b.cleanup.days, joinedNoDate: b.cleanup.joinedNoDate, joinedWrongDate: b.cleanup.joinedWrongDate, to: b.cleanup.to, health: h ? { problems: h.problems, drill: h.problems ? 'health' : null } : null }]),
-      sourcesWidget(c, b, k.sel), ageingWidget(c, b, k), await fillWidget(c, b, k),
+      sourcesWidget(c, b, k.sel), ageingWidget(c, b, k), await fillWidget(c, b, k), ivMonthsWidget(c, b, k.sel),
     ].filter(Boolean);
   }
 }
@@ -3101,6 +3143,12 @@ async function homeList(user, b, setId, q = {}) {
   if (setId.startsWith('__job:') && b.kx) return jobDetail(b, setId.slice(6));
   // A Team leads number on a board rebuilt since: make its sets again.
   if (!b.sets.has(setId) && /^tlr?-/.test(setId) && b.kx) await tlsList(user, b);
+  // "u~a~b~c": the union of lists a, b, c of this board (a filtered number on the Interviews completed card adds up several groups)
+  if (!b.sets.has(setId) && setId.startsWith('u~')) {
+    const parts = setId.slice(2).split('~').filter((x) => x && !x.startsWith('u~')).slice(0, 400).map((x) => b.sets.get(x)).filter((x) => x && x.kind === 'app');
+    if (!parts.length) return null;
+    b.sets.set(setId, { id: setId, kind: 'app', title: parts[0].title, ids: [...new Set(parts.flatMap((x) => x.ids))] });
+  }
   const set = b.sets.get(setId);
   if (!set) return null;
   const layout = b.layout;

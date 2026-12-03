@@ -95,3 +95,71 @@ export function FillPanel({ w, onDrill }) {
     </Panel>
   );
 }
+
+// INTERVIEWS COMPLETED BY MONTH (founder 2026-12-03): rows by Department / Team lead / Recruiter, the last 6 months, a total; filters for the
+// three. The server sends one cell per department + team lead + recruiter + month with its own list; a number here adds cells up and opens the
+// union of their lists ("u~a~b").
+const IV_BY = [['d', 'Department'], ['t', 'Team lead'], ['r', 'Recruiter']];
+export function IvMonthsPanel({ w, onDrill }) {
+  const [by, setBy] = useState('d');
+  const [f, setF] = useState({ d: '', t: '', r: '' });
+  const cells = w.cells || [];
+  const months = w.months || [];
+  const passes = (c, skip) => IV_BY.every(([k]) => k === skip || !f[k] || c[k] === f[k]);
+  const shown = cells.filter((c) => passes(c));
+  const optsOf = (k) => {
+    const m = new Map();
+    cells.filter((c) => passes(c, k)).forEach((c) => m.set(c[k], (m.get(c[k]) || 0) + c.n));
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  };
+  const sum = (list) => list.reduce((n, c) => n + c.n, 0);
+  const drill = (list) => (list.length ? `u~${list.map((c) => c.set).join('~')}` : null);
+  const rowKeys = [...new Set(shown.map((c) => c[by]))].sort((a, b) => sum(shown.filter((c) => c[by] === b)) - sum(shown.filter((c) => c[by] === a)));
+  const total = sum(shown);
+  const label = IV_BY.find(([k]) => k === by)[1];
+  return (
+    <Panel title="Interviews completed — by month" sub={`${fmt(total)} completed in the last 6 months · ${w.note}`} icon="check" className="av4-an" flush
+      extra={(
+        <div className="av4-seg" role="tablist" aria-label="Show by">
+          {IV_BY.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={by === k} className={by === k ? 'is-on' : ''} onClick={() => setBy(k)}>{l}</button>)}
+        </div>
+      )}>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', padding: '8px 12px' }}>
+        {IV_BY.map(([k, l]) => {
+          const opts = optsOf(k);
+          return (
+            <select key={k} className="input" style={{ width: 'auto', minWidth: 170 }} aria-label={l} value={f[k]} onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))}>
+              <option value="">{`${l}: all (${fmt(opts.reduce((n, [, c]) => n + c, 0))})`}</option>
+              {opts.map(([v, c]) => <option key={v} value={v}>{`${v} (${fmt(c)})`}</option>)}
+            </select>
+          );
+        })}
+        {(f.d || f.t || f.r) && <button type="button" className="btn btn-sm" onClick={() => setF({ d: '', t: '', r: '' })}>Clear filters</button>}
+      </div>
+      {!rowKeys.length ? <div className="av4-note" style={{ padding: 12 }}>No interview completed in the last 6 months{f.d || f.t || f.r ? ' for these filters' : ''}.</div> : (
+        <div className="av4-scroll">
+          <table className="ak-table av4-tbl av4-antbl">
+            <thead><tr><th>{label}</th>{months.map((mo) => <th key={mo} className="num">{mo}</th>)}<th className="num">Total</th></tr></thead>
+            <tbody>
+              {rowKeys.map((rk) => {
+                const mine = shown.filter((c) => c[by] === rk);
+                return (
+                  <tr key={rk}>
+                    <td><b>{rk}</b></td>
+                    {months.map((mo, i) => { const l = mine.filter((c) => c.m === i); return <td key={mo} className="num"><N v={sum(l)} drill={drill(l)} onDrill={onDrill} /></td>; })}
+                    <td className="num"><N v={sum(mine)} drill={drill(mine)} onDrill={onDrill} /></td>
+                  </tr>
+                );
+              })}
+              <tr className="av4-total">
+                <td><b>Total</b></td>
+                {months.map((mo, i) => { const l = shown.filter((c) => c.m === i); return <td key={mo} className="num"><b><N v={sum(l)} drill={drill(l)} onDrill={onDrill} /></b></td>; })}
+                <td className="num"><b><N v={total} drill={drill(shown)} onDrill={onDrill} /></b></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Panel>
+  );
+}

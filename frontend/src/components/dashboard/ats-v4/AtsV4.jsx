@@ -8,7 +8,7 @@ import { LineChart, DonutChart } from '../../charts';
 import { can, canRaiseRequirement, canStartJob } from '../../../permissions';
 import './atsV4.css';
 import { TeamJoinTile } from './TeamJoinTile.jsx'; // one joinings card per team (2026-11-20)
-import { SourcesPanel, AgeingPanel, FillPanel } from './AnalyticsPanels.jsx'; // source effectiveness, ageing, fill rate (ATS gap report 2026-12-02)
+import { SourcesPanel, AgeingPanel, FillPanel, IvMonthsPanel } from './AnalyticsPanels.jsx'; // source effectiveness, ageing, fill rate (ATS gap report 2026-12-02)
 import { useInsightCards } from './InsightCards.jsx'; // time to fill, closest to fill, forecast, plan my day, leaderboard, ask for a chart, my charts (2026-11-21)
 import {
   arrange, moveOnto, moveBy, cardKey, LayoutBox, LayoutBar,
@@ -652,6 +652,7 @@ export default function AtsV4({
   const sourcesW = take((w) => w.type === 'sources');
   const ageingW = take((w) => w.type === 'ageing');
   const fillW = take((w) => w.type === 'fill');
+  const ivMonthsW = take((w) => w.type === 'ivmonths');
   const today = take((w) => w.type === 'today');
   const banner = take((w) => w.type === 'banner');
   const fill = [];
@@ -791,6 +792,14 @@ export default function AtsV4({
         card('sources', 'Source effectiveness', sourcesW && <SourcesPanel w={sourcesW} onDrill={onDrill} />, 'chart'),
         card('ageing', 'Ageing', ageingW && <AgeingPanel w={ageingW} onDrill={onDrill} />, 'chart'),
         card('fill', 'Fill rate', fillW && <FillPanel w={fillW} onDrill={onDrill} />, 'chart'),
+      ],
+    },
+    {
+      id: 'interviews-month',
+      label: 'Interviews completed by month',
+      row: 'av4-row',
+      cards: [
+        card('ivmonths', 'Interviews completed — by month', ivMonthsW && <IvMonthsPanel w={ivMonthsW} onDrill={onDrill} />, 'chart'),
       ],
     },
     ...insightSections,
