@@ -253,6 +253,7 @@ async function rawAll(table, cols, dateCols, orderBy = null) {
 }
 
 async function loadWorld(appWhere, reqWhere, today) {
+  await require('./workDept').warm().catch(() => {}); // eslint-disable-line global-require
   const t0 = Date.now();
   // The whole company (no scope filter): plain SQL reads, ~3x faster than
   // the same rows through Prisma's object mapping.
@@ -336,6 +337,10 @@ async function loadWorld(appWhere, reqWhere, today) {
       if (!cur || live || !cur.live) seatOf.set(uid, { code: a.position.code, live });
     });
     rows.forEach((x) => { const r = x.who.recruiter; if (r && r.userId && seatOf.has(r.userId)) x.who.recruiter = { ...r, seat: seatOf.get(r.userId).code }; });
+    // the candidate's department: whose medical work it is (utils/workDept.js - MFG seats Non IT Medical, MED seats Medical), by the seat shown
+    // beside the recruiter
+    const WDp = require('./workDept'); // eslint-disable-line global-require
+    rows.forEach((x) => { x.wdept = WDp.of(x.a.id, (x.a.requirement && x.a.requirement.department) || null, x.a.ownerRecruiterId, x.who.recruiter ? x.who.recruiter.seat : null); });
   } catch (err) { console.error('[atsHome] recruiter seats:', err.message); } // eslint-disable-line no-console
   // Per job: who worked on it and the sources on it (the person / source filters on jobs).
   const reqPeople = new Map();
@@ -515,7 +520,7 @@ function rowMatches(x, f, except = []) {
   const { a } = x;
   const r = a.requirement || {};
   const on = (k) => !!f[k] && !except.includes(k);
-  if (on('department') && !MPH.multiHas(f.department, r.department || '__none__')) return false;
+  if (on('department') && !MPH.multiHas(f.department, (x.wdept !== undefined ? x.wdept : r.department) || '__none__')) return false;
   if (on('jobType') && !hiringTypeHit(f.jobType, r.employmentType)) return false;
   if (on('clientId') && !MPH.multiHas(f.clientId, r.clientId)) return false;
   if (on('requirementId') && !MPH.multiHas(f.requirementId, a.requirementId)) return false;
@@ -3073,7 +3078,7 @@ function appRowOf(x, extra, clientDesk) {
     requirementId: x.a.requirementId,
     requirement: r.title || '—',
     reqCode: r.reqCode || null,
-    department: r.department || null,
+    department: (x.wdept !== undefined ? x.wdept : r.department) || null,
     client: x.internal ? 'TeamLink Internal' : (r.client ? r.client.name : null),
     clientKey: x.internal ? '__internal__' : (r.clientId || null),
     clientId: clientDesk && !x.internal ? r.clientId || null : null,

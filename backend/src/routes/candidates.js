@@ -36,6 +36,7 @@ const { hasPersonQuery, attributedApplications } = require('../utils/workers');
 // The paged list's in-memory working set (kept current by deltas).
 const { getListState, markCandidateDirty } = require('../utils/candidateListCache');
 const SEAT = require('../utils/applicationSeat'); // Team A / Team B of an Education profile (2026-11-28)
+const WD = require('../utils/workDept'); // a candidate's medical work: Medical (MED seats) or Non IT Medical (MFG seats) - 2026-12-03
 const ADDED = require('../utils/candidateAddedBy'); // who typed / uploaded each person: that login keeps seeing them before any requirement
 // THE ACTUAL WORKFLOW (2026-09-29): an internal opening's stages read HR Review /
 // Dept Head / TL, and its next action is the internal chain's.
@@ -362,7 +363,7 @@ function decorate(candidate, { user, sharedIds = null, followUps = null, withApp
     stageDetailLabel: stepShown(latest, stageDetail(latest, { internal: isInternalApp(latest, requirement) })),
     requirementId: latest.requirementId,
     requirementTitle: requirement ? requirement.title : null,
-    requirementDepartment: requirement ? requirement.department : null,
+    requirementDepartment: requirement ? WD.of(latest.id, requirement.department, latest.ownerRecruiterId, shownSeat(kind === 'internal' && followUps ? followUps.get(latest.id) : null, latest, requirement)) : null, // whose medical work (utils/workDept.js)
     clientId: requirement ? requirement.clientId : null,
     clientName: requirement ? (requirement.internal ? 'TeamLink Internal' : (client && client.name) || null) : null,
     // WHO WORKED THIS APPLICATION: the recruiter, seat and TL recorded on its
@@ -1063,7 +1064,7 @@ function rowMatches(r, q, ctx, { skipStage = false } = {}) {
   if (!skipStage && !stageMatches(r, q)) return false;
   const apps = r.applications || [];
   const any = (pred) => apps.length > 0 && apps.some(pred);
-  if (q.department && !any((a) => a.requirement && MP.multiHas(q.department, a.requirement.department))) return false;
+  if (q.department && !any((a) => a.requirement && MP.multiHas(q.department, WD.of(a.id, a.requirement.department, a.ownerRecruiterId)))) return false;
   if (q.jobType && !any((a) => a.requirement && HIRING_OK(q.jobType, a.requirement.employmentType))) return false; // NISH (IT staffing)
   if (q.pool === 'mine' && r.mine === false) return false; // NISH: the "My candidates" tab
   // ?hiring=internal | client — the Client | Internal split of the actual
@@ -1222,7 +1223,7 @@ async function buildPipelineRows(user, st, s, snap) {
         requirementId: a.requirementId,
         requirementTitle: r ? r.title : null,
         reqCode: r ? r.reqCode || null : null,
-        requirementDepartment: r ? r.department || null : null,
+        requirementDepartment: r ? WD.of(a.id, r.department || null, a.ownerRecruiterId, positionCode) : null, // whose medical work (utils/workDept.js)
         // Education: Team A (EDU-1..5) or Team B (EDU-6..10), from the profile's seat (founder 2026-11-28: both TLs see both teams,
         // "clearly visible that it belongs to Team A or Team B"). Staff only.
         eduTeam: kind !== 'client' && r && /^education$/i.test(r.department || '') ? SEAT.eduTeamOfApp(a.id, a.ownerRecruiterId) : null,
@@ -1932,6 +1933,7 @@ async function pagedList(req, res) {
 }
 
 router.get('/', async (req, res, next) => {
+  await WD.warm().catch(() => {});
   if (req.query.paged !== '1') return next();
   try {
     return await pagedList(req, res);
