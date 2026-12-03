@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { KeepScroll } from '../utils/keepPlace.js'; // Back / Forward return to where the page was scrolled (2026-12-03)
 import { workRoleLabel } from '../permissions';
 import {
   sectionLabel, mayRenderSection, groupsForUser, phoneGroupsFor, flattenGroups, sectionOf, scoreMatch,
@@ -497,6 +498,7 @@ export default function Shell() {
           <ModuleTabs pathname={pathname} />
           <AiCallOfferHost />
           {hasAtsWork(user) && <HistoryDrawerHost />}
+          <KeepScroll />
           {mayRenderSection(user, pathname) ? <Outlet /> : (
             <div className="card">
               <h1>Not available</h1>

@@ -1,6 +1,7 @@
 import BRAND from '../brand.js'; // NISH (IT staffing): Hiring type in place of Department
 import { cloneElement, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useKeptState } from '../utils/keepPlace.js'; // Back to this page: the same view, sort, page and requirement (2026-12-03)
 import { ListFilterStrip, useListXf } from '../components/ats/ListFilters.jsx';
 import api from '../api';
 import RequirementForm from '../components/RequirementForm.jsx';
@@ -315,11 +316,11 @@ export default function Requirements() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   // '' = the role's default chip (the server decides: §1 default tab).
-  const [view, setView] = useState('');
-  const [showClosed, setShowClosed] = useState(false);
-  const [sort, setSort] = useState('created');
-  const [dir, setDir] = useState('desc');
-  const [page, setPage] = useState(1);
+  const [view, setView] = useKeptState('view', '');
+  const [showClosed, setShowClosed] = useKeptState('showClosed', false);
+  const [sort, setSort] = useKeptState('sort', 'created');
+  const [dir, setDir] = useKeptState('dir', 'desc');
+  const [page, setPage] = useKeptState('page', 1);
   const [size, setSizeState] = useState(readSize);
   const setSize = (s) => { setSizeState(s); try { window.localStorage.setItem('tl.requirements.pageSize', String(s)); } catch { /* ignore */ } };
 
@@ -373,8 +374,11 @@ export default function Requirements() {
 
   // The filter panel edits a DRAFT; Apply commits it. Chips show what is
   // applied; removing one applies at once.
-  const [applied, setApplied] = useState(initial);
-  const [draft, setDraft] = useState(initial);
+  // kept for this browser tab (Back from a requirement keeps them); a link that carries filters (?clientId=, ?department=) still wins
+  const cameWithFilters = useRef([...searchParams.keys()].length > 0).current;
+  const [applied, setApplied] = useKeptState('applied', initial);
+  const [draft, setDraft] = useKeptState('draft', initial);
+  useEffect(() => { if (cameWithFilters) { setApplied(initial); setDraft(initial); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const filters = applied.filters;
   const h = applied.h;
   // Spec 2026-10-03 §B: a filter chosen in the Filters panel applies at once
@@ -431,7 +435,11 @@ export default function Requirements() {
   const [clientsReady, setClientsReady] = useState(false);
   const [drawer, setDrawer] = useState(null);
   // The row shown in the "Selected requirement" panel: '' = the first row, 'none' = cleared.
-  const [pickId, setPickId] = useState('');
+  const [pickId, setPickId] = useKeptState('pickId', '');
+  // THE SAME REQUIREMENT STAYS OPEN (founder 2026-12-03: "requirement ki team lead ni assign chesthey, malli mottham poyi, yedhodho page ki
+  // navigate avuthundhi"): after a change (a team lead assigned, a recruiter, a hold) the list reloads and the requirement may leave the
+  // view it was in ("Needs a team lead"); the panel then showed the FIRST row. Now it keeps the one you were on, read again by its code.
+  const [keptRow, setKeptRow] = useState(null);
   // A big screen keeps the panel beside the table; a smaller one slides it in
   // over the table (row click) so the table can use the whole width.
   const docked = useMedia('(min-width: 1700px)');
@@ -475,6 +483,12 @@ export default function Requirements() {
   useEffect(() => { setPage(1); }, [paramKey, view, sort, dir, size, showClosed]);
   useEffect(() => { setSelected(new Map()); }, [paramKey, view]);
 
+  function rowAgain(r) {
+    if (!r || !r.id) return Promise.resolve(null);
+    return api.get('/requirements', { params: { view: 'all', search: r.reqCode || r.title, showClosed: '1', page: 1, pageSize: 25 } })
+      .then((res) => ((res.data && res.data.rows) || []).find((x) => x.id === r.id) || null)
+      .catch(() => null);
+  }
   function load() {
     setLoading(true);
     setLoadError('');
@@ -1073,7 +1087,14 @@ export default function Requirements() {
   // Docked (big screen): the panel always shows a row (the first until one is
   // clicked). Slide-over (smaller screen): only a row the person clicked.
   const picked = pickId && pickId !== 'none' ? data.rows.find((r) => r.id === pickId) || null : null;
-  const current = pickId === 'none' ? null : (picked || (docked ? (data.rows[0] || null) : null));
+  useEffect(() => { if (picked) setKeptRow(picked); }, [picked]);
+  const keptOne = !picked && keptRow && keptRow.id === pickId ? keptRow : null;
+  // the kept requirement, read again (it no longer matches this view / filter), so its team lead and step are current
+  useEffect(() => {
+    if (!keptOne || loading) return;
+    rowAgain(keptOne).then((row) => { if (row) setKeptRow(row); });
+  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const current = pickId === 'none' ? null : (picked || keptOne || (docked ? (data.rows[0] || null) : null));
   // Row click: the "Selected job" panel (beside the list, or sliding in over it).
   const pickRow = (r) => setPickId(r.id);
   useEffect(() => {
@@ -1460,7 +1481,7 @@ export default function Requirements() {
           onClose={() => setBulk(null)}
           onDone={() => {
             load();
-            if (bulk.fromDrawer) setDrawer(null);
+            if (bulk.fromDrawer) { const d = drawer; if (d) rowAgain(d).then((row) => { if (row) setDrawer(row); }); }
             else if (!bulk.single) setSelected(new Map());
           }}
         />

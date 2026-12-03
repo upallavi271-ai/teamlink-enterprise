@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useKeptState } from '../utils/keepPlace.js'; // Back from a client: the open card, search, filters and sort as you left them (2026-12-03)
 import { ListFilterStrip, useListXf } from '../components/ats/ListFilters.jsx';
 import api from '../api';
 import Pager, { usePaged } from '../components/Pager.jsx';
@@ -252,8 +253,9 @@ function districtOf(c) {
 function CardClientList({ title, rows: all, deptOf, seeAgreement, onOpen, extra, onClose }) {
   // FILTERS IN EVERY CARD (founder 2026-12-01: "keep the filters in every card as i mentioned earlier"): a search and a drop-down for
   // Department, BDE, Work status and Agreement - each option counts what the other drop-downs leave - and a total line at the bottom.
-  const [q, setQ] = useState('');
-  const [ff, setFf] = useState({});
+  // kept for this browser tab, per card (utils/keepPlace.js): back from a client, the card's search and drop-downs are as you left them
+  const [q, setQ] = useKeptState(`card.${title}.q`, '');
+  const [ff, setFf] = useKeptState(`card.${title}.ff`, {});
   const facets = [
     ['dept', 'Department', (c) => deptOf(c) || '—'],
     ['bde', 'BDE', (c) => c.accountManager || c.bdeLabel || 'No BDE yet'],
@@ -355,7 +357,8 @@ export default function Clients() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [editing, setEditing] = useState(null);
   const [noteFor, setNoteFor] = useState(null);
-  const [cardOpen, setCardOpen] = useState(null); // the card whose clients are open right under the cards
+  // the card whose clients are open right under the cards - kept for this tab, so Back from a client opens the same card (2026-12-03)
+  const [cardOpen, setCardOpen] = useKeptState('cardOpen', null);
   const [followFor, setFollowFor] = useState(null); // the client whose follow-ups are open in the pop-up
   // Tick clients -> "Message these N" (only for logins the server lets message clients).
   const mayMessage = useMayMessage('clients', true);
@@ -383,16 +386,16 @@ export default function Clients() {
   const visibleCols = allowedCols.filter((k) => cols.includes(k));
 
   const views = VIEWS[role] || [['all', 'All Clients']];
-  const [view, setView] = useState('');
+  const [view, setView] = useKeptState('view', '');
   const currentView = view || meta?.defaultView || views[0][0];
-  const [sortBy, setSortByState] = useState('');
-  const [sortRev, setSortRev] = useState(false);
+  const [sortBy, setSortByState] = useKeptState('sortBy', '');
+  const [sortRev, setSortRev] = useKeptState('sortRev', false);
   const setSortBy = (k) => { setSortByState(k); setSortRev(false); };
-  const [onlyNew, setOnlyNew] = useState(false);
+  const [onlyNew, setOnlyNew] = useKeptState('onlyNew', false);
   const currentSort = sortBy || (role === 'accounts' ? 'outstanding' : 'name');
   // A table heading: the first click sorts by it, the next reverses it.
   const sortByCol = (k) => { if (!k) return; if (k === currentSort) setSortRev((r) => !r); else setSortBy(k); };
-  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [filters, setFilters] = useKeptState('filters', EMPTY_FILTERS);
   const setFilter = (patch) => setFilters((f) => ({ ...f, ...patch }));
   // ATS layout v3 — the page filter bar on top (Department · Date range ·
   // Client · Client manager), kept in the URL; counted here in the browser,
