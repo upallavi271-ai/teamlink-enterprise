@@ -707,6 +707,16 @@ const joinFacts = (x) => {
 };
 // The extra the lists behind the Joined numbers carry: the day used and where it came from.
 const joinExtraOf = (list) => new Map(list.map((x) => { const f = joinFacts(x); return [x.a.id, { joinDay: f.day, joinHow: f.how, joinWrong: f.wrong }]; }));
+// A LATE ENTRY NEVER COUNTS AFTER THE JOINING (founder 2026-12-03: four candidates who joined in October / November were added and
+// clicked through to Joined on 3 Dec, and showed as added and selected in December): someone who has joined was added and selected on
+// or before their joining day. So for a person who reached Joined with a typed joining date, the day they were added and the day they
+// were selected are capped at that joining day. Everyone else keeps the day the step was clicked.
+const joinCapMs = (x) => {
+  if (!(JOINED.includes(x.a.stage) || (x.evs || []).some((e) => JOINED.includes(e.to)))) return null;
+  const f = joinFacts(x);
+  return f.how === 'entered' && f.day ? msOf(`${f.day}T23:59:59+05:30`) : null;
+};
+const capAt = (x, ms) => { const cap = joinCapMs(x); return cap != null && ms > cap ? cap : ms; };
 const enteredIn = (x, stages, p) => x.evs.some((e) => stages.includes(e.to) && !(e.from && stages.includes(e.from)) && inPeriod(e.at, p));
 
 // ▲▼ against the period before ("▲ 12 vs last month").
@@ -850,7 +860,7 @@ function monthsWidget(c, b, rows, w, recs, scopeWord = '') {
   // SELECTED (founder 2026-12-03: "ikkada selected kuda pettu"): the day the person was first moved to Selected, from their step history
   const selected = rows.filter((x) => !x.pre).map((x) => {
     const e = (x.evs || []).filter((ev) => ev.to === 'SELECTED' && ev.at).sort((p1, p2) => p1.at - p2.at)[0];
-    return e ? { x, day: istDayOf(e.at) } : null;
+    return e ? { x, day: istDayOf(capAt(x, e.at)) } : null;
   }).filter(Boolean);
   // Every month that has anything in it, newest first: at least six, at most 24 (founder 2026-11-20: a "More" button shows the remaining months;
   // the screen draws the first six and reveals the rest on click)
@@ -1475,14 +1485,14 @@ async function buildHome(user, req) {
   const real = (v) => !importDays.has(NA.istDay(v));
   const realEv = (e) => !e.imp;
   const newJobs = (p) => reqs.filter((r) => inPeriod(msOf(r.createdAt), p) && real(r.createdAt)).length;
-  const added = (p) => sel.filter((x) => !x.pre && inPeriod(msOf(x.a.createdAt), p) && real(x.a.createdAt)).length;
-  const selectedIn = (p) => sel.filter((x) => x.evs.some((e) => SELECTED_ON.includes(e.to) && !(e.from && SELECTED_ON.includes(e.from)) && inPeriod(e.at, p) && realEv(e))).length;
+  const added = (p) => sel.filter((x) => !x.pre && inPeriod(capAt(x, msOf(x.a.createdAt)), p) && real(x.a.createdAt)).length;
+  const selectedIn = (p) => sel.filter((x) => x.evs.some((e) => SELECTED_ON.includes(e.to) && !(e.from && SELECTED_ON.includes(e.from)) && inPeriod(capAt(x, e.at), p) && realEv(e))).length;
   // THE PICKED PERIOD FIRST (founder 2026-12-03: "this month ani drop down vundhi ... asalu ee month lo anni selected ey levu"): with a date
   // range picked, these cards count that period and say the all-time total under the number; with All time they are as before
   const ranged = c.period.key !== 'all';
   const newJobList = reqs.filter((r) => inPeriod(msOf(r.createdAt), c.period) && real(r.createdAt));
-  const addedList = sel.filter((x) => !x.pre && inPeriod(msOf(x.a.createdAt), c.period) && real(x.a.createdAt));
-  const selectedList = sel.filter((x) => x.evs.some((e) => SELECTED_ON.includes(e.to) && !(e.from && SELECTED_ON.includes(e.from)) && inPeriod(e.at, c.period) && realEv(e)));
+  const addedList = sel.filter((x) => !x.pre && inPeriod(capAt(x, msOf(x.a.createdAt)), c.period) && real(x.a.createdAt));
+  const selectedList = sel.filter((x) => x.evs.some((e) => SELECTED_ON.includes(e.to) && !(e.from && SELECTED_ON.includes(e.from)) && inPeriod(capAt(x, e.at), c.period) && realEv(e)));
   if (ranged) {
     addSet(b, 'open-jobs-new', { kind: 'req', title: `Requirements added ${c.word}`, ids: newJobList.map((r) => r.id) });
     addSet(b, 'people-added', { kind: 'app', title: `Added ${c.word}`, ids: ids(addedList), extra: extraOf(addedList.filter((x) => x.na)) });
@@ -1893,7 +1903,7 @@ function funnelLevel(x) {
 function funnelV3(c, b, sel) {
   // A bulk import's own rows are not sourcing work (the same rule as "N added").
   const bulk = NA.snapshot().importDays || new Set();
-  const apps = sel.filter((x) => !x.pre && inPeriod(msOf(x.a.createdAt), c.period) && !bulk.has(NA.istDay(x.a.createdAt)));
+  const apps = sel.filter((x) => !x.pre && inPeriod(capAt(x, msOf(x.a.createdAt)), c.period) && !bulk.has(NA.istDay(x.a.createdAt)));
   const lv = new Map(apps.map((x) => [x.a.id, funnelLevel(x)]));
   const n0 = apps.length;
   return {
@@ -2638,7 +2648,7 @@ function todayWidget(c, b, k) {
   const bulk = NA.snapshot().bulkDays || new Set();
   const sel = k.sel.filter((x) => !x.pre);
   const list = [
-    ['added', 'Added today', 'People added to a requirement today (not bulk imports).', sel.filter((x) => inDay(msOf(x.a.createdAt), c.today) && !(NA.snapshot().importDays || new Set()).has(NA.istDay(x.a.createdAt))), 'blue'],
+    ['added', 'Added today', 'People added to a requirement today (not bulk imports).', sel.filter((x) => inDay(capAt(x, msOf(x.a.createdAt)), c.today) && !(NA.snapshot().importDays || new Set()).has(NA.istDay(x.a.createdAt))), 'blue'],
     ['sent', 'Sent to client today', 'People moved to "Sent to client" today.', sel.filter((x) => k.submittedIn(x, day)), 'blue'],
     ['interviews', 'Interviews today', 'Interviews booked for today.', sel.filter((x) => x.a.interviewAt && liveInterview(x.a) && inDay(msOf(x.a.interviewAt), c.today)), 'blue'],
     ['offers', 'Selected / offer today', 'People selected or given an offer today.', sel.filter((x) => enteredIn(x, SELECTED_NOT_JOINED, day)), 'orange'],
