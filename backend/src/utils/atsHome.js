@@ -3098,6 +3098,10 @@ function appRowOf(x, extra, clientDesk) {
     interviewStatus: x.a.interviewStatus || null,
     // what the Due date is for (founder 2026-12-03: "due today ani endhuku vasthundhi"): the next step's own words, shown under the Due chip
     nextStep: x.na && x.na.action ? x.na.action : null,
+    // who does it, and whether it waits on someone outside (founder 2026-12-03: "mention the clear info in the due today")
+    nextOwner: x.na ? (x.na.ownerName || x.na.ownerRole || null) : null,
+    nextOwnerRole: x.na && x.na.ownerName && x.na.ownerRole ? x.na.ownerRole : null,
+    waitingOn: x.na && x.na.waitingOn ? x.na.waitingOn : null,
     joiningDate: x.a.joiningDate,
     rollStatus: x.a.rollStatus || null,
     // UPDATED = the latest real step move, else the day it was added (founder 2026-12-03: old candidates showed under "Last updated

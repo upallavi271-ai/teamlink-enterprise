@@ -51,10 +51,23 @@ function DueChip({ r }) {
   if (r.dueKey === 'closed') return <StatusChip tone="green">Done</StatusChip>;
   return <span className="cell-muted">—</span>;
 }
-// WHAT IS DUE (founder 2026-12-03: "due today ani endhuku vasthundhi"): the next step's own words under the chip
+// WHAT IS DUE, CLEARLY (founder 2026-12-03: "due today ani endhuku vasthundhi" / "mention the clear info in the due today"): under the chip,
+// the next step in plain words (an older step it replaced, "(was: ...)", goes to the hover text), who must do it, and whom it waits on
 function DueCell({ r }) {
-  const what = !r.note && r.dueKey !== 'closed' && r.nextStep ? r.nextStep : null;
-  return <><DueChip r={r} />{what && <div className="hd-sub" title="The next step, and the day it is due">{what}</div>}</>;
+  const open = !r.note && r.dueKey !== 'closed' && r.nextStep;
+  if (!open) return <DueChip r={r} />;
+  const full = String(r.nextStep);
+  const main = full.replace(/\s*\(was:[\s\S]*\)\s*$/, '').trim() || full;
+  const when = r.dueKey === 'due_today' ? 'today' : r.dueKey === 'overdue' ? `by ${shortDate(r.due)} (late)` : r.due ? `by ${shortDate(r.due)}` : '';
+  const who = r.nextOwner ? `${r.nextOwner}${r.nextOwnerRole ? ` (${r.nextOwnerRole})` : ''}` : 'No one named yet';
+  const tip = `Next step: ${full}\nWho: ${who}${when ? `\nWhen: ${when}` : ''}${r.waitingOn ? `\nWaiting on: ${r.waitingOn}` : ''}`;
+  return (
+    <div title={tip}>
+      <DueChip r={r} />
+      <div className="hd-sub"><b>Next:</b> {main}</div>
+      <div className="hd-sub"><b>Who:</b> {who}{r.waitingOn ? ` · waiting on the ${String(r.waitingOn).toLowerCase()}` : ''}</div>
+    </div>
+  );
 }
 // WHEN THE INTERVIEW WAS (founder 2026-12-03: "vallaki actual ga interviews yeppudu complete ayinayo, ahh date & time display avvali")
 const IV_DONE = ['COMPLETED', 'FEEDBACK_SUBMITTED'];
