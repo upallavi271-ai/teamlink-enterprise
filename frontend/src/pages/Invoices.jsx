@@ -1116,20 +1116,30 @@ export default function Invoices() {
                 <em className="inv-tdssplit">
                   Pending {money2(totals.tdsPending)} · Deducted {money2(totals.tdsDeducted)} · Certificate in hand {money2(totals.tdsCertified)}
                 </em>
-                {/* founder 2026-12-03: out of the total TDS - who cut it, who paid without cutting, who has not paid yet */}
-                {[
-                  ['Cut TDS and paid', (x) => howPaid(x) === 'Paid after cutting TDS', 'amount they sent'],
-                  ['Paid WITHOUT cutting TDS', (x) => howPaid(x) === 'Paid WITH TDS (not cut)', 'amount they sent'],
-                  ['Part payment', (x) => howPaid(x) === 'Part payment', 'received so far'],
-                  ['Not paid yet', (x) => !(Number(x.received) > 0), null],
-                ].map(([label, is, what]) => {
-                  const list = rows.filter((x) => Number(x.tds) > 0 && is(x));
-                  return (
-                    <em key={label} className="inv-tdssplit" data-testid="inv-tdsgroup">
-                      {label}: {list.length} · TDS <b>{money2(sumOf(list, (x) => x.tds))}</b>{what ? <> · {what} <b>{money2(sumOf(list, (x) => x.received))}</b></> : null}
-                    </em>
+                {/* founder 2026-12-03: out of the total TDS - who cut it, who paid without cutting, who has not paid, and the totals */}
+                {(() => {
+                  const groups = [
+                    ['TDS cut and paid', (x) => howPaid(x) === 'Paid after cutting TDS'],
+                    ['Paid without cutting TDS', (x) => ['Paid WITH TDS (not cut)', 'Paid in full, no TDS cut', 'Paid'].includes(howPaid(x))],
+                    ['Part payment', (x) => howPaid(x) === 'Part payment'],
+                    ['Not paid yet', (x) => !(Number(x.received) > 0)],
+                  ].map(([label, is]) => [label, rows.filter(is)]);
+                  const cell = { textAlign: 'right', padding: '2px 0 2px 12px', whiteSpace: 'nowrap' };
+                  const line = (label, list, bold) => (
+                    <tr key={label} data-testid="inv-tdsgroup" style={bold ? { fontWeight: 700, borderTop: '1px solid #c7d2e5' } : undefined}>
+                      <td style={{ textAlign: 'left', padding: '2px 0' }}>{label}</td>
+                      <td style={cell}>{list.length}</td>
+                      <td style={cell}>{money2(sumOf(list, (x) => x.tds))}</td>
+                      <td style={cell}>{money2(sumOf(list, (x) => x.received))}</td>
+                    </tr>
                   );
-                })}
+                  return (
+                    <table style={{ width: '100%', fontSize: 13, marginTop: 6 }}>
+                      <thead><tr><th style={{ textAlign: 'left' }}>Group</th><th style={cell}>Invoices</th><th style={cell}>TDS</th><th style={cell}>Amount received</th></tr></thead>
+                      <tbody>{groups.map(([label, list]) => line(label, list))}{line('Total', rows, true)}</tbody>
+                    </table>
+                  );
+                })()}
               </div>
             </div>
           </div>
