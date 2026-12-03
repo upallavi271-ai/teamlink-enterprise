@@ -803,7 +803,7 @@ export default function Clients() {
           placeholder: role === 'tl' || role === 'accounts' ? 'Search clients…' : 'Search name, code, contact or GST…',
         }}
       >
-        <PageFilterBar value={pf} onChange={setPf} options={barOptions} show={{ department: true, dateRange: true, client: true, people: role !== 'tl' && role !== 'accounts' }} />
+        <PageFilterBar value={pf} onChange={setPf} options={barOptions} show={{ department: true, dateRange: true, client: true, people: role !== 'accounts' }} /> {/* team leads too (founder 2026-12-03: "recruiter/bde dropdown tls logins lo kuda kanipinchali") */}
         {allowedCols.includes('desk') && <FacetSelect label="Work status" value={filters.desk} onChange={(v) => setFilter({ desk: v })} options={facets.desk} allLabel="Any work status" />}
         {has('status') && <FacetSelect label="Status" value={filters.status} onChange={(v) => setFilter({ status: v })} options={statusFacets.status} allLabel="Any status" />}
         {(has('agreement') || seeAgreement) && <FacetSelect label="Signed?" value={filters.signed} onChange={(v) => setFilter({ signed: v })} options={facets.signed} allLabel="Signed or not" />}
