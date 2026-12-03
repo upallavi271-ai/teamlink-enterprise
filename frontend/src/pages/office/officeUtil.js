@@ -160,4 +160,4 @@ export function selOfMonthKey(mk) {
 
 // Vasu is the one who sends the money (founder 2026-11-30): what Vasu paid is never "to be sent" back to anybody.
 // "Vasu.", "Chitturi Vasu" are the same person.
-export const isSender = (name) => /vasu/i.test(String(name || ''));
+export const isSender = (name) => /bvasub/i.test(String(name || ''));
