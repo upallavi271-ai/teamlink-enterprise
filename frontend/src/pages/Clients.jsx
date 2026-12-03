@@ -164,7 +164,7 @@ const COL_SORT = {
 const SIGNED_LABEL = { yes: 'Signed', no: 'Unsigned' };
 const NO_DEPT = '__none__';
 const EMPTY_FILTERS = {
-  search: '', industry: '', status: '', owner: '', expiring: '', unassigned: '', department: '', location: '',
+  search: '', industry: '', status: '', owner: '', expiring: '', unassigned: '', department: '', location: '', state: '', district: '',
   agreement: '', hasOpen: '', outstanding: '', overdue: '', signed: '', waiting: '', desk: '', gstPct: '', tdsPct: '', feeTerm: '', replTerm: '', payTerm: '',
   reqSpec: '', reqQual: '', reqTitle: '', // what the client's requirements ask for (2026-11-17)
 };
@@ -228,6 +228,26 @@ function townOfAddress(c) {
   return placeName(parts[parts.length - 1] || c.area || '');
 }
 const placesOf = (c) => [...new Set([c.location, ...(c.locations || [])].map(placeName).concat(townOfAddress(c)).filter(Boolean))];
+// STATE and DISTRICT too (founder 2026-12-03: "state, district, city anni raavali drop downs lo" - from the agreement): the client's State
+// field, else a state named in its address / location; the district only where the address names one ("Wayanad Dist", "Kolhapur District",
+// "Medchal-Malkajgiri (Dist.)", "Dist Buldana")
+const STATE_NAMES = ['Telangana', 'Andhra Pradesh', 'Karnataka', 'Tamil Nadu', 'Maharashtra', 'Kerala', 'Odisha', 'Gujarat', 'Rajasthan', 'Uttar Pradesh', 'Madhya Pradesh', 'Punjab', 'Haryana', 'Delhi', 'West Bengal', 'Bihar', 'Jharkhand', 'Chhattisgarh', 'Goa', 'Uttarakhand', 'Assam'];
+function stateOf(c) {
+  const own = String(c.state || '').trim();
+  const hay = `${own} ${c.street || ''} ${c.location || ''} ${(c.locations || []).join(' ')}`.toLowerCase().replace(/tamilnadu/g, 'tamil nadu').replace(/\borissa\b/g, 'odisha');
+  const hit = STATE_NAMES.find((n) => hay.includes(n.toLowerCase()));
+  if (hit) return hit;
+  if (/\b(ap|a\.p\.)\b/i.test(`${own} ${c.street || ''}`)) return 'Andhra Pradesh';
+  if (/\b(ts|t\.s\.)\b/i.test(`${own} ${c.street || ''}`)) return 'Telangana';
+  return own ? placeName(own) : '';
+}
+function districtOf(c) {
+  const t = String(c.street || '').replace(/\n/g, ', ');
+  const m = /([A-Za-z][A-Za-z .-]{1,40}?)\s*\(?\s*dist(?:rict)?\.?\s*\)?(?=[\s,.-]|$)/i.exec(t) || /\bdist(?:rict)?\.?\s*[:-]?\s*([A-Za-z][A-Za-z .-]{1,40})/i.exec(t);
+  if (!m) return '';
+  const name = m[1].split(',').pop().replace(/[-.\s]+$/g, '').replace(/^\s*[-.]+/, '').trim();
+  return name.length >= 3 ? placeName(name) : '';
+}
 
 function CardClientList({ title, rows: all, deptOf, seeAgreement, onOpen, extra, onClose }) {
   // FILTERS IN EVERY CARD (founder 2026-12-01: "keep the filters in every card as i mentioned earlier"): a search and a drop-down for
@@ -238,7 +258,9 @@ function CardClientList({ title, rows: all, deptOf, seeAgreement, onOpen, extra,
     ['dept', 'Department', (c) => deptOf(c) || '—'],
     ['bde', 'BDE', (c) => c.accountManager || c.bdeLabel || 'No BDE yet'],
     ['desk', 'Work status', (c) => c.deskStatus || 'Not set'],
-    ['loc', 'Location', (c) => placeName(c.location) || placesOf(c)[0] || 'Not given'],
+    ['state', 'State', (c) => stateOf(c) || 'Not given'],
+    ['dist', 'District', (c) => districtOf(c) || 'Not given'],
+    ['loc', 'City / town', (c) => placeName(c.location) || placesOf(c)[0] || 'Not given'],
     ...(seeAgreement ? [['agr', 'Agreement', (c) => (agreementIsSigned(c.agreementStatus) ? 'Signed' : 'Unsigned')]] : []),
   ];
   const needle = q.trim().toLowerCase();
@@ -414,6 +436,8 @@ export default function Clients() {
       { key: 'signed', get: (c) => (agreementIsSigned(c.agreementStatus) ? 'yes' : 'no'), label: (v) => SIGNED_LABEL[v] || v },
       // the client's own place AND the places of its requirements (c.locations, from GET /clients): a company with requirements in many places lists them all
       { key: 'location', get: (c) => placesOf(c) },
+      { key: 'state', get: (c) => stateOf(c) || 'Not given' },
+      { key: 'district', get: (c) => districtOf(c) || 'Not given' },
       // Agreement steps (2026-10-13): the clients whose agreement waits for THIS login (BDE: sent back; Purna Sir; BDE TL).
       { key: 'waiting', get: (c) => (c.agreementWaiting ? '1' : null), label: () => 'Waiting for me' },
       { key: 'agreement', get: (c) => agreementStepOf(c.agreementStatus), label: (v) => agreementStepLabel(v) },
@@ -512,7 +536,9 @@ export default function Clients() {
     { key: 'gstPct', label: 'GST', value: filters.gstPct ? `${filters.gstPct}${filters.gstPct === 'Not set' ? '' : '%'}` : '', onRemove: () => setFilter({ gstPct: '' }) },
     { key: 'tdsPct', label: 'TDS', value: filters.tdsPct ? `${filters.tdsPct}${filters.tdsPct === 'Not set' ? '' : '%'}` : '', onRemove: () => setFilter({ tdsPct: '' }) },
     { key: 'waiting', label: 'Agreements', value: filters.waiting ? 'Waiting for me' : '', onRemove: () => setFilter({ waiting: '' }) },
-    { key: 'location', label: 'Location', value: filters.location, onRemove: () => setFilter({ location: '' }) },
+    { key: 'location', label: 'City / town', value: filters.location, onRemove: () => setFilter({ location: '' }) },
+    { key: 'state', label: 'State', value: filters.state, onRemove: () => setFilter({ state: '' }) },
+    { key: 'district', label: 'District', value: filters.district, onRemove: () => setFilter({ district: '' }) },
     { key: 'agreement', label: 'Agreement', value: filters.agreement ? agreementStepLabel(filters.agreement) : '', onRemove: () => setFilter({ agreement: '' }) },
     { key: 'hasOpen', label: 'Has open requirements', value: HAS_OPEN_LABEL[filters.hasOpen] || '', onRemove: () => setFilter({ hasOpen: '' }) },
     { key: 'outstanding', label: 'Has unpaid invoices', value: filters.outstanding ? 'Yes' : '', onRemove: () => setFilter({ outstanding: '' }) },
@@ -767,7 +793,9 @@ export default function Clients() {
         <FacetSelect label="Specialization" value={filters.reqSpec || ''} onChange={(v) => setFilter({ reqSpec: v })} options={facets.reqSpec} allLabel="All specializations" title="Clients whose requirements ask for this specialization" />
         <FacetSelect label="Qualification" value={filters.reqQual || ''} onChange={(v) => setFilter({ reqQual: v })} options={facets.reqQual} allLabel="All qualifications" title="Clients whose requirements ask for this qualification" />
         <FacetSelect label="Designation" value={filters.reqTitle || ''} onChange={(v) => setFilter({ reqTitle: v })} options={facets.reqTitle} allLabel="All designations" title="Clients with a requirement for this role" />
-        {has('location') && <FacetSelect label="Location" value={filters.location} onChange={(v) => setFilter({ location: v })} options={facets.location} allLabel="All locations" />}
+        {has('location') && <FacetSelect label="State" value={filters.state} onChange={(v) => setFilter({ state: v })} options={facets.state} allLabel="All states" />}
+        {has('location') && <FacetSelect label="District" value={filters.district} onChange={(v) => setFilter({ district: v })} options={facets.district} allLabel="All districts" title="Where the agreement's address names the district" />}
+        {has('location') && <FacetSelect label="City / town" value={filters.location} onChange={(v) => setFilter({ location: v })} options={facets.location} allLabel="All cities / towns" />}
       </FilterCard>
 
       {loaded && clients.length > 0 && (
