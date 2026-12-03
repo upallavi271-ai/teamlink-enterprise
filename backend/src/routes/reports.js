@@ -418,7 +418,7 @@ router.get('/accounts/pnl', requirePerm(null, 'reports', 'Accounts Reports', 'vi
     // Working it out takes long on the live server and the Invoices page asks for it too (2026-12-03): the same question
     // within 3 minutes gets the same answer, and people asking together share one working.
     const q = {
-      fy: req.query.fy, month: req.query.month, from: req.query.from, to: req.query.to,
+      fy: req.query.fy, month: req.query.month, from: req.query.from, to: req.query.to, yearly: req.query.yearly,
     };
     const key = JSON.stringify(q);
     let hit = pnlCache.get(key);

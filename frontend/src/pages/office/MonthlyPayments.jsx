@@ -58,6 +58,7 @@ function Editor({ items, onSave, onCancel, busy }) {
 
 export default function MonthlyPayments({ canManage, onClose }) {
   const [month, setMonth] = useState(nowMonth());
+  const [show, setShow] = useState('all'); // all | monthly | yearly (founder 2026-12-03)
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [edit, setEdit] = useState(null); // the list being changed
@@ -91,6 +92,9 @@ export default function MonthlyPayments({ canManage, onClose }) {
     setBusy(false);
   };
   const t = data?.totals;
+  const everyOf = new Map((data?.items || []).map((x) => [x.id, Number(x.every) || 1]));
+  const shownRows = (data?.rows || []).filter((r) => show === 'all' || (show === 'yearly' ? everyOf.get(r.id) === 12 : (everyOf.get(r.id) || 1) === 1));
+  const shownShares = show === 'monthly' ? [] : (data?.shares || []).filter((x) => show === 'all' || Number(x.months) === 12);
   const stat = (label, v, sub, color) => <div className="stat"><div className="small-muted">{label}</div><div style={{ fontSize: 20, fontWeight: 700, color }}>{money2(v)}</div>{sub && <div className="small-muted">{sub}</div>}</div>;
 
   return (
@@ -98,6 +102,13 @@ export default function MonthlyPayments({ canManage, onClose }) {
       footer={<button type="button" className="btn" onClick={onClose}>Close</button>}>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
         <label className="small-muted">Month <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></label>
+        <label className="small-muted">Show{' '}
+          <select value={show} onChange={(e) => setShow(e.target.value)}>
+            <option value="all">All payments</option>
+            <option value="monthly">Monthly payments only</option>
+            <option value="yearly">Yearly payments only</option>
+          </select>
+        </label>
         <span style={{ flex: 1 }} />
         {canManage && !edit && <button type="button" className="btn btn-sm" disabled={!data} onClick={() => { setSaid(''); setEdit(data.items); }}>Change the list</button>}
         {canManage && (
@@ -124,7 +135,7 @@ export default function MonthlyPayments({ canManage, onClose }) {
             <table>
               <thead><tr><th>Due</th><th>Payment</th><th className="num">Before GST</th><th className="num">GST</th><th className="num">TDS</th><th className="num">To pay</th><th className="num">Paid</th><th>Status</th><th>Paid by which entry</th></tr></thead>
               <tbody>
-                {data.rows.map((r) => (
+                {shownRows.map((r) => (
                   <tr key={r.id}>
                     <td className="small-muted">{r.day}</td>
                     <td><b>{r.category}</b>{r.vendor && <div className="small-muted">{r.vendor}</div>}</td>
@@ -134,24 +145,24 @@ export default function MonthlyPayments({ canManage, onClose }) {
                     <td className="small-muted">{r.matches.map((m) => `${m.code || 'bank line (not filed)'} · ${fmtD(m.date)} · ${money2(m.amount)}`).join('; ') || '—'}</td>
                   </tr>
                 ))}
-                {!data.rows.length && <tr><td colSpan="9" className="empty-mini">{data.items.length ? 'Nothing is due in this month.' : 'The list is empty. Press “Read from the tracker Excel”, or “Change the list” to add payments.'}</td></tr>}
+                {!shownRows.length && <tr><td colSpan="9" className="empty-mini">{data.items.length ? (show === 'yearly' ? 'No yearly payment is due in this month.' : 'Nothing is due in this month.') : 'The list is empty. Press “Read from the tracker Excel”, or “Change the list” to add payments.'}</td></tr>}
               </tbody>
             </table>
           </div>
-          {(data.shares || []).length > 0 && (
+          {shownShares.length > 0 && (
             <>
               <h4 style={{ margin: '14px 0 6px' }}>Payments covering several months · this month’s share {money2(t.share)}</h4>
               <div className="tbl-wrap" style={{ maxHeight: 300 }}>
                 <table>
                   <thead><tr><th>Payment</th><th>Paid on</th><th className="num">Paid</th><th>Covers</th><th>This is month</th><th className="num">This month’s share</th></tr></thead>
-                  <tbody>{data.shares.map((x) => (
+                  <tbody>{shownShares.map((x) => (
                     <tr key={x.id}><td><b>{x.category}</b>{x.vendor && <div className="small-muted">{x.vendor}</div>}</td><td>{fmtD(x.paidOn)}</td><td className="num">{money2(x.net)}</td><td>{x.months} months ({x.from} to {x.until})</td><td>{x.month} of {x.months}</td><td className="num">{money2(x.monthly)}</td></tr>
                   ))}</tbody>
                 </table>
               </div>
             </>
           )}
-          {data.others.length > 0 && (
+          {show !== 'yearly' && data.others.length > 0 && (
             <>
               <h4 style={{ margin: '14px 0 6px' }}>Other expenses of this month, not on the list · {money2(t.others)}</h4>
               <div className="tbl-wrap" style={{ maxHeight: 260 }}>

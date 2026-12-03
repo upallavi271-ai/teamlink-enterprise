@@ -49,7 +49,7 @@ function monthsBetween(a, b) {
 const istMonth = (d = new Date()) => new Date(d.getTime() + 5.5 * 3600 * 1000).toISOString().slice(0, 7);
 
 async function buildProfitLoss({
-  today = new Date(), fy: fyWanted, month: monthWanted, from, to,
+  today = new Date(), fy: fyWanted, month: monthWanted, from, to, yearly: yearlyWanted,
 } = {}) {
   const now = istMonth(today);
   // a period picked with the Accounts calendar (founder 2026-12-01: the same picker as Invoices), read in whole months
@@ -95,6 +95,8 @@ async function buildProfitLoss({
     // Everything else sits wholly in its own month.
     const yearly = e.frequency === 'Yearly' && /^\d{4}-\d{2}$/.test(String(k || ''));
     const share = yearly ? base / 12 : base;
+    // "Without yearly payments" (founder 2026-12-03): the month's own spending only.
+    if (yearly && yearlyWanted === 'exclude') return;
     for (let n = 0; n < (yearly ? 12 : 1); n += 1) {
       const mk = yearly ? new Date(Date.UTC(Number(k.slice(0, 4)), Number(k.slice(5, 7)) - 1 + n, 1)).toISOString().slice(0, 7) : k;
       const m = at(mk);

@@ -241,12 +241,13 @@ export default function ProfitLoss() {
   const [err, setErr] = useState('');
   const [period, setPeriod] = useState(ALL_TIME); // All time = every closed month
   const [view, setView] = useState('people');
+  const [yearly, setYearly] = useState(''); // '' = split 1/12 a month, 'exclude' = left out (founder 2026-12-03)
   useEffect(() => {
     setErr('');
-    api.get('/reports/accounts/pnl', { params: isAllTime(period) ? {} : { from: period.from, to: period.to } })
+    api.get('/reports/accounts/pnl', { params: { ...(isAllTime(period) ? {} : { from: period.from, to: period.to }), ...(yearly ? { yearly } : {}) } })
       .then((r) => setD(r.data))
       .catch((e) => setErr(e.response?.data?.error || 'The profit and loss could not be loaded.'));
-  }, [period]);
+  }, [period, yearly]);
   if (err) return <div className="notice red"><span>{err}</span></div>;
   if (!d) return <div className="small-muted">Working out the profit and loss…</div>;
 
@@ -267,6 +268,12 @@ export default function ProfitLoss() {
           <div className="small-muted">Financial year {d.fy} · {d.period.months.includes(d.now) ? 'includes the running month: figures so far, bills may still be missing' : (isAllTime(period) ? '"All time" shows the closed months, not the running one' : 'worked out in whole months')}</div>
         </div>
         <div className="pl-period">
+          <label className="small-muted">Yearly payments{' '}
+            <select value={yearly} onChange={(e) => setYearly(e.target.value)}>
+              <option value="">Included (split monthly)</option>
+              <option value="exclude">Leave out (this month&rsquo;s only)</option>
+            </select>
+          </label>
           <PeriodPicker value={period} onChange={(v) => setPeriod(v || ALL_TIME)} presets={['thisMonth', 'lastMonth', 'cfy', 'pfy', 'quarter', 'half', 'custom', 'all']} align="right" />
         </div>
       </div>
