@@ -245,6 +245,7 @@ const placesOf = (c) => [...new Set([c.location, ...(c.locations || [])].map(pla
 // "Medchal-Malkajgiri (Dist.)", "Dist Buldana")
 const STATE_NAMES = ['Telangana', 'Andhra Pradesh', 'Karnataka', 'Tamil Nadu', 'Maharashtra', 'Kerala', 'Odisha', 'Gujarat', 'Rajasthan', 'Uttar Pradesh', 'Madhya Pradesh', 'Punjab', 'Haryana', 'Delhi', 'West Bengal', 'Bihar', 'Jharkhand', 'Chhattisgarh', 'Goa', 'Uttarakhand', 'Assam'];
 function stateOf(c) {
+  if (!c.state && !c.street && !c.location && c.placeState) return c.placeState; // a team lead's row: the server's state name only
   const own = String(c.state || '').trim();
   const hay = `${own} ${c.street || ''} ${c.location || ''} ${(c.locations || []).join(' ')}`.toLowerCase().replace(/tamilnadu/g, 'tamil nadu').replace(/\borissa\b/g, 'odisha');
   const hit = STATE_NAMES.find((n) => hay.includes(n.toLowerCase()));
@@ -254,6 +255,7 @@ function stateOf(c) {
   return own ? placeName(own) : '';
 }
 function districtOf(c) {
+  if (!c.street && !c.location && c.placeDistrict) return c.placeDistrict; // a team lead's row: the server's district name only
   // the address, then the Locations box (a whole address there often names the district: "Bhongir, Yadadri Bhuvanagiri (Dist)")
   const t = `${c.street || ''}, ${c.location || ''}, ${(c.locations || []).join(', ')}`.replace(/\n/g, ', ');
   const m = /([A-Za-z][A-Za-z .-]{1,40}?)\s*\(?\s*dist(?:rict)?\.?\s*\)?(?=[\s,.-]|$)/i.exec(t) || /\bdist(?:rict)?\.?\s*[:-]?\s*([A-Za-z][A-Za-z .-]{1,40})/i.exec(t);
@@ -505,6 +507,8 @@ export default function Clients() {
     [viewRows, filters.status],
   );
   const facets = useLocalFacets(listRows, fields, ef);
+  // State / District / City: every login that has places to pick from - team leads too (founder 2026-12-03)
+  const showPlaces = has('location') || ['state', 'district', 'location'].some((k) => (facets[k] || []).some((o) => o.value !== 'Not given'));
   // Every status is offered — Inactive and Archived included — whatever the view.
   const statusFacets = useLocalFacets(searched, fields, ef);
 
@@ -818,9 +822,9 @@ export default function Clients() {
         <FacetSelect label="Specialization" value={filters.reqSpec || ''} onChange={(v) => setFilter({ reqSpec: v })} options={facets.reqSpec} allLabel="All specializations" title="Clients whose requirements ask for this specialization" />
         <FacetSelect label="Qualification" value={filters.reqQual || ''} onChange={(v) => setFilter({ reqQual: v })} options={facets.reqQual} allLabel="All qualifications" title="Clients whose requirements ask for this qualification" />
         <FacetSelect label="Designation" value={filters.reqTitle || ''} onChange={(v) => setFilter({ reqTitle: v })} options={facets.reqTitle} allLabel="All designations" title="Clients with a requirement for this role" />
-        {has('location') && <FacetSelect label="State" value={filters.state} onChange={(v) => setFilter({ state: v })} options={facets.state} allLabel="All states" />}
-        {has('location') && <FacetSelect label="District" value={filters.district} onChange={(v) => setFilter({ district: v })} options={facets.district} allLabel="All districts" title="Where the agreement's address names the district" />}
-        {has('location') && <FacetSelect label="City / town" value={filters.location} onChange={(v) => setFilter({ location: v })} options={facets.location} allLabel="All cities / towns" />}
+        {showPlaces && <FacetSelect label="State" value={filters.state} onChange={(v) => setFilter({ state: v })} options={facets.state} allLabel="All states" />}
+        {showPlaces && <FacetSelect label="District" value={filters.district} onChange={(v) => setFilter({ district: v })} options={facets.district} allLabel="All districts" title="Where the agreement's address names the district" />}
+        {showPlaces && <FacetSelect label="City / town" value={filters.location} onChange={(v) => setFilter({ location: v })} options={facets.location} allLabel="All cities / towns" />}
       </FilterCard>
 
       {loaded && clients.length > 0 && (

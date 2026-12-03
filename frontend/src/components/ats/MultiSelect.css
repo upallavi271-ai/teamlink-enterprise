@@ -31,5 +31,7 @@
 .msel-grp{color:var(--ink-soft,#5b6577);font-weight:400;font-size:11.5px}
 .msel-total{padding:0 8px 6px;font-size:12px;border-bottom:1px solid var(--border,#e2e8f0);margin-bottom:4px}
 /* stacked (2026-12-03): the name above the box, as a plain labelled select on the Clients page */
-.msel-stacked .msel{display:block;width:100%}
-.msel-stacked .msel-btn{min-height:36px}
+.msel-stacked{min-width:0}
+.msel-stacked .msel{display:block;width:100%;min-width:0}
+.msel-stacked .msel-btn{min-height:34px}
+.msel-stacked .msel-sum{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}

@@ -843,6 +843,12 @@ router.get('/', require('../utils/responseMemo').memoRoute('clients'), async (re
     const facts = await CFL.requirementFacts(rowsOut.map((r) => r.id));
     const statusById = new Map(clients.map((c) => [c.id, c.status]));
     rowsOut.forEach((r) => { r.deskStatus = CFL.workStatusFromFacts(byClient.get(r.id) || null, { ...(facts.get(r.id) || {}), storedAt: storedAtOf.get(r.id) || 0, lifecycle: clientLifecycle.lifecycleOf(statusById.get(r.id)) }); });
+    // the client's State / District NAMES for the filters (utils/clientPlaces.js) - a team lead's rows carry no address, only these two
+    // words (founder 2026-12-03: "ee filters anni TL logins lo ... vundali")
+    try {
+      const PL = await require('../utils/clientPlaces').all(); // eslint-disable-line global-require
+      rowsOut.forEach((r) => { const v = PL.get(r.id); if (v) { r.placeState = v.state || null; r.placeDistrict = v.district || null; } });
+    } catch (e) { console.error('[clients] places:', e.message); } // eslint-disable-line no-console
     // the Education BDE seat(s) of each client, for the "BDE seat" filter (utils/bdeSplit.js desksOfClients; founder 2026-12-03)
     try {
       const desks = await require('../utils/bdeSplit').desksOfClients(); // eslint-disable-line global-require

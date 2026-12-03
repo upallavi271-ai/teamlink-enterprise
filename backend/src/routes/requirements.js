@@ -674,6 +674,13 @@ async function listWhere(req) {
   { const tw = MP.parseMulti(q.type).filter((x) => x === 'client' || x === 'internal'); if (tw.length === 1) and.push({ internal: tw[0] === 'internal' }); }
   if (q.clientId) and.push({ clientId: { in: MP.parseMulti(q.clientId) } });
   if (q.location) and.push({ location: { in: MP.parseMulti(q.location) } });
+  // the CLIENT's State / District / Work status, as on the Clients page (utils/clientPlaces.js; founder 2026-12-03)
+  for (const [param, field] of [['clientState', 'state'], ['clientDistrict', 'district'], ['workStatus', 'desk']]) { // eslint-disable-line no-restricted-syntax
+    if (q[param]) {
+      const ids = await require('../utils/clientPlaces').clientIdsWhere(field, MP.parseMulti(q[param])); // eslint-disable-line global-require, no-await-in-loop
+      and.push({ clientId: { in: ids.length ? ids : ['__none__'] } });
+    }
+  }
   if (q.recruiterId) {
     and.push({ OR: MP.parseMulti(q.recruiterId).flatMap((rid) => [{ recruiterId: rid }, { recruiterIds: { contains: rid } }]) });
   }

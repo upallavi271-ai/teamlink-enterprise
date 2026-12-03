@@ -241,7 +241,7 @@ function saveRange(u, range, f) {
   try { window.sessionStorage.setItem(DATES_KEY(u), JSON.stringify({ range, from: f.from || '', to: f.to || '' })); } catch { /* storage off */ }
 }
 const EMPTY_FILTERS = {
-  search: '', clientId: '', location: '', bde: '', status: '', priority: '', from: '', to: '', mine: '', sla: '', agreement: '',
+  search: '', clientId: '', location: '', clientState: '', clientDistrict: '', workStatus: '', bde: '', status: '', priority: '', from: '', to: '', mine: '', sla: '', agreement: '',
   closing: '', nocand: '',
   // The New button: only requirements posted in the last 7 days ('1').
   fresh: '',
@@ -544,6 +544,9 @@ export default function Requirements() {
     { key: 'client', label: 'Client', value: filters.clientId ? clientName(filters.clientId) : '', onRemove: () => removeFilter({ clientId: '' }) },
     { key: 'bde', label: 'Client manager (BDE)', value: filters.bde ? (workers.bdes?.find?.((w) => w.value === filters.bde)?.name || splitPersonValue(filters.bde).name || 'Selected person') : '', onRemove: () => removeFilter({ bde: '' }) },
     { key: 'location', label: 'Location', value: filters.location, onRemove: () => removeFilter({ location: '' }) },
+    { key: 'clientState', label: 'State', value: filters.clientState, onRemove: () => removeFilter({ clientState: '' }) },
+    { key: 'clientDistrict', label: 'District', value: filters.clientDistrict, onRemove: () => removeFilter({ clientDistrict: '' }) },
+    { key: 'workStatus', label: 'Work status', value: filters.workStatus, onRemove: () => removeFilter({ workStatus: '' }) },
     { key: 'status', label: 'Status', value: filters.status ? (filters.status === 'LIVE' ? 'Open' : requirementStatusLabel(filters.status)) : '', onRemove: () => removeFilter({ status: '' }) },
     { key: 'agreement', label: 'Agreement', value: filters.agreement === 'pending' ? 'Waiting' : '', onRemove: () => removeFilter({ agreement: '' }) },
     { key: 'priority', label: 'Priority', value: filters.priority ? priorityFilterLabel(filters.priority) : '', onRemove: () => removeFilter({ priority: '' }) },
@@ -1054,6 +1057,10 @@ export default function Requirements() {
       {role !== 'accounts' && <FacetSelect multi stacked label="Status" allLabel="All status" value={filters.status} options={fo('status')} onChange={(v) => setDraftFilter({ status: v })} />}
       <FacetSelect multi stacked label="Priority" allLabel="All priority" value={filters.priority} options={priorityOptions} onChange={(v) => setDraftFilter({ priority: v })} />
       {role !== 'accounts' && <FacetSelect multi stacked label="Location" allLabel="All locations" value={filters.location} options={fo('location')} onChange={(v) => setDraftFilter({ location: v })} />}
+      {/* the client's State / District / Work status, as on the Clients page (founder 2026-12-03: "ee filters anni ... requirements lo kuda vundali") */}
+      {role !== 'accounts' && <FacetSelect multi stacked label="State" allLabel="All states" value={filters.clientState} options={fo('clientState')} onChange={(v) => setDraftFilter({ clientState: v })} />}
+      {role !== 'accounts' && <FacetSelect multi stacked label="District" allLabel="All districts" value={filters.clientDistrict} options={fo('clientDistrict')} onChange={(v) => setDraftFilter({ clientDistrict: v })} />}
+      {role !== 'accounts' && <FacetSelect multi stacked label="Work status" allLabel="Any work status" value={filters.workStatus} options={fo('workStatus')} onChange={(v) => setDraftFilter({ workStatus: v })} />}
       {canFilter.agreement && (
         <PanelField label="Agreement">
           <Combo value={filters.agreement} onChange={(e) => setDraftFilter({ agreement: e.target.value })}>

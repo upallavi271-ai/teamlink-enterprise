@@ -90,6 +90,15 @@ async function requirementFacets(user, q) {
   } catch { /* the primary counts stand */ }
   // spec D: Qualification / Specialization (master ids), cascading like the
   // rest; a requirement not mapped yet counts under 'none' ("Not mapped yet").
+  // the client's State / District / Work status (utils/clientPlaces.js): requirements counted by their client's value
+  const places = await require('./clientPlaces').all().catch(() => new Map()); // eslint-disable-line global-require
+  const byClientField = async (param, field) => {
+    const per = await group('clientId', [param]);
+    const out = new Map();
+    per.forEach((n, cid) => { const v = (places.get(cid) || {})[field] || 'Not given'; out.set(v, (out.get(v) || 0) + n); });
+    return out;
+  };
+  const [stateF, districtF, deskF] = await Promise.all([byClientField('clientState', 'state'), byClientField('clientDistrict', 'district'), byClientField('workStatus', 'desk')]);
   const [qualF, specF, titleF] = await Promise.all([
     group('qualificationId', ['qualificationId']),
     group('specialisationId', ['specialisationId']),
@@ -131,6 +140,9 @@ async function requirementFacets(user, q) {
       status: statusList,
       priority: finish(prio, null, q.priority),
       location: finish(loc, null, q.location),
+      clientState: finish(stateF, null, q.clientState),
+      clientDistrict: finish(districtF, null, q.clientDistrict),
+      workStatus: finish(deskF, null, q.workStatus),
       type: finish(type, (v) => (v === 'internal' ? 'Internal' : 'Client'), q.type),
       deadline,
       qualificationId: finish(noneKey(qualF), (v) => (v === 'none' ? 'Not mapped yet' : specLabels.qual(v) || 'Unknown'), q.qualificationId),
