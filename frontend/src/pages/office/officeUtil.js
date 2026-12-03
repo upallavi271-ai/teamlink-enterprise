@@ -1,9 +1,12 @@
 // Shared helpers for Office & Expenses — money, dates, the financial year and
 // the statutory due dates.
 
+// The exact amount: paise are shown when there are any (founder 2026-12-03: a ₹1.59 bank charge read as ₹2).
 export const money = (n) => {
-  const v = Number(n);
-  return `₹${Math.round(Number.isFinite(v) ? v : 0).toLocaleString('en-IN')}`;
+  const x = Number(n);
+  const v = Math.round((Number.isFinite(x) ? x : 0) * 100) / 100;
+  const paise = Number.isInteger(v) ? 0 : 2;
+  return `₹${v.toLocaleString('en-IN', { minimumFractionDigits: paise, maximumFractionDigits: paise })}`;
 };
 export const money2 = (n) => {
   const v = Number(n);
