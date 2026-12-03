@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from 'react';
 import PeriodPicker, { ALL_TIME, isAllTime, periodText } from '../../components/accounts/PeriodPicker.jsx';
 import { FacetSelect } from '../../components/ui/ListPageHeader.jsx';
 import FilterChips from '../../components/FilterChips.jsx';
+import MultiPick from '../../components/MultiPick.jsx';
 import { money } from './officeUtil';
 import './officefilters.css';
 
@@ -39,6 +40,22 @@ export function officeParams(f, pv) {
 
 const opts = (list, labelOf) => (list || []).map((o) => ({ value: o.value, label: labelOf ? labelOf(o) : (o.label || o.value), count: o.n }));
 
+// Category / Vendor / Payment mode take SEVERAL at once (founder 2026-12-03). The value stays one string, "A|B",
+// which the API already reads as a list.
+const many = (v) => String(v || '').split('|').filter(Boolean);
+function ManySelect({
+  label, allLabel, value, onChange, options, loading,
+}) {
+  return (
+    <div className="lph-facet">
+      <span className="lph-facet-lbl">{label}</span>
+      <MultiPick value={many(value)} onChange={(v) => onChange(v.join('|'))} placeholder={allLabel} loading={loading}
+        options={(options || []).map((o) => ({ value: o.value, label: `${o.label} (${o.count})` }))}
+        labelOf={(v) => v} />
+    </div>
+  );
+}
+
 export function OfficeFilterBar({
   f, setF, pv, setPv, facets,
 }) {
@@ -48,11 +65,11 @@ export function OfficeFilterBar({
   const chips = [
     !isAllTime(pv) && { key: 'period', label: 'Period', value: periodText(pv), onRemove: () => setPv(ALL_TIME) },
     f.q.trim() && { key: 'q', label: 'Search', value: f.q.trim(), onRemove: () => set({ q: '' }) },
-    f.category && { key: 'category', label: 'Category', value: f.category, onRemove: () => set({ category: '' }) },
-    f.vendor && { key: 'vendor', label: 'Vendor', value: f.vendor, onRemove: () => set({ vendor: '' }) },
+    f.category && { key: 'category', label: 'Category', value: many(f.category).join(', '), onRemove: () => set({ category: '' }) },
+    f.vendor && { key: 'vendor', label: 'Vendor', value: many(f.vendor).join(', '), onRemove: () => set({ vendor: '' }) },
     f.gst && { key: 'gst', label: 'GST on the bill', value: labelOf('gst', f.gst), onRemove: () => set({ gst: '' }) },
     f.status && { key: 'status', label: 'Status', value: labelOf('status', f.status), onRemove: () => set({ status: '' }) },
-    f.mode && { key: 'mode', label: 'Payment mode', value: f.mode, onRemove: () => set({ mode: '' }) },
+    f.mode && { key: 'mode', label: 'Payment mode', value: many(f.mode).join(', '), onRemove: () => set({ mode: '' }) },
     f.source && { key: 'source', label: 'Source', value: labelOf('source', f.source), onRemove: () => set({ source: '' }) },
     f.repeats && { key: 'repeats', label: 'Monthly / One-time', value: labelOf('repeats', f.repeats), onRemove: () => set({ repeats: '' }) },
   ].filter(Boolean);
@@ -62,8 +79,8 @@ export function OfficeFilterBar({
     <div className="ofb" role="search" aria-label="Filters for the whole page">
       <div className="ofb-grid">
         <div className="ofb-period"><PeriodPicker value={pv} onChange={setPv} /></div>
-        <FacetSelect label="Category" allLabel="All categories" value={f.category} onChange={(v) => set({ category: v })} options={opts(fc.category)} loading={!facets} />
-        <FacetSelect label="Vendor" allLabel="All vendors" value={f.vendor} onChange={(v) => set({ vendor: v })} options={opts(fc.vendor)} loading={!facets} />
+        <ManySelect label="Category" allLabel="All categories" value={f.category} onChange={(v) => set({ category: v })} options={opts(fc.category)} loading={!facets} />
+        <ManySelect label="Vendor" allLabel="All vendors" value={f.vendor} onChange={(v) => set({ vendor: v })} options={opts(fc.vendor)} loading={!facets} />
         <label className="lph-facet ofb-q">
           <span className="lph-facet-lbl">Search</span>
           <input type="search" value={f.q} placeholder="Expense ID, bill no, vendor, category…" onChange={(e) => set({ q: e.target.value })} />
@@ -71,7 +88,7 @@ export function OfficeFilterBar({
         <FacetSelect label="GST on the bill" allLabel="All bills" value={f.gst} onChange={(v) => set({ gst: v })} options={opts(fc.gst)} loading={!facets}
           title="With GST · Without GST · Vendor GSTIN missing (GST on the bill, no valid vendor GSTIN) · Vendor GSTIN available" />
         <FacetSelect label="Status" allLabel="All" value={f.status} onChange={(v) => set({ status: v })} options={opts(fc.status)} loading={!facets} />
-        <FacetSelect label="Payment mode" allLabel="All payment modes" value={f.mode} onChange={(v) => set({ mode: v })} options={opts(fc.mode)} loading={!facets} />
+        <ManySelect label="Payment mode" allLabel="All payment modes" value={f.mode} onChange={(v) => set({ mode: v })} options={opts(fc.mode)} loading={!facets} />
         <FacetSelect label="Source" allLabel="All sources" value={f.source} onChange={(v) => set({ source: v })} options={opts(fc.source)} loading={!facets} />
         {/* Repeats every month / year, or paid once (founder 2026-11-26) */}
         <FacetSelect label="Monthly / One-time" allLabel="All (monthly and one-time)" value={f.repeats || ''} onChange={(v) => set({ repeats: v })} options={opts(fc.repeats)} loading={!facets} />
