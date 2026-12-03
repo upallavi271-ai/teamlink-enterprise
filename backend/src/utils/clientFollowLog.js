@@ -59,11 +59,18 @@ async function writeStatus(user, clientId, status) {
 //   requirements, all closed                        -> No requirement (Stopped stays Stopped)
 //   no requirement in TeamLink                      -> the saved status, but never Running
 const CLOSED_REQ = /^(CLOSED|CANCELLED)/;
-function workStatusFromFacts(stored, { lifecycle = 'Active', open = 0, onHold = 0, total = 0 } = {}) {
+const FACTS_RULE_FROM = new Date('2026-11-30T00:00:00+05:30').getTime();
+// RUNNING SET BY HAND AFTER THE LAST REQUIREMENT CHANGE STAYS RUNNING (founder 2026-12-03: "running loki set chesthunte avvatledhu" - BVC,
+// no open requirement in TeamLink yet): Running chosen AFTER the client's requirements last changed is today's word and is shown; a
+// Running from before the requirements were closed still gives way to the facts (founder 2026-11-30). storedAt / lastReqAt: ms.
+function workStatusFromFacts(stored, { lifecycle = 'Active', open = 0, onHold = 0, total = 0, storedAt = 0, lastReqAt = 0 } = {}) {
+  // (only a Running chosen since the facts rule began, 30 Nov: older sheet marks keep following the facts)
+  const freshRunning = stored === 'Running' && storedAt >= FACTS_RULE_FROM && storedAt > (lastReqAt || 0);
   // a paused client the BDE marked No requirement / Stopped (founder 2026-11-30, a paused client with every requirement closed: "no requirement") keeps that mark
   if (lifecycle === 'Paused') return (stored === 'No requirement' || stored === 'Stopped') && open === 0 ? stored : 'On hold';
   if (lifecycle === 'Archived' || lifecycle === 'Inactive') return 'Stopped';
   if (open > 0) return stored && stored !== 'No requirement' ? stored : 'Running';
+  if (freshRunning) return 'Running';
   if (total > 0) return onHold > 0 || stored === 'On hold' ? 'On hold' : (stored === 'Stopped' ? 'Stopped' : 'No requirement');
   return stored === 'Running' ? 'No requirement' : (stored || null);
 }
@@ -72,9 +79,11 @@ async function requirementFacts(clientIds) {
   const out = new Map();
   for (let i = 0; i < clientIds.length; i += 500) {
     // eslint-disable-next-line no-await-in-loop
-    const got = await prisma.requirement.groupBy({ by: ['clientId', 'status'], where: { clientId: { in: clientIds.slice(i, i + 500) } }, _count: { _all: true } });
+    const got = await prisma.requirement.groupBy({ by: ['clientId', 'status'], where: { clientId: { in: clientIds.slice(i, i + 500) } }, _count: { _all: true }, _max: { updatedAt: true } });
     got.forEach((g) => {
-      const f = out.get(g.clientId) || { open: 0, onHold: 0, total: 0 };
+      const f = out.get(g.clientId) || { open: 0, onHold: 0, total: 0, lastReqAt: 0 };
+      const last = g._max && g._max.updatedAt ? new Date(g._max.updatedAt).getTime() : 0;
+      if (last > f.lastReqAt) f.lastReqAt = last;
       const n = g._count._all; const st = String(g.status || '').toUpperCase();
       f.total += n;
       if (st === 'ON_HOLD') f.onHold += n; else if (!CLOSED_REQ.test(st)) f.open += n;
@@ -142,7 +151,7 @@ async function list(user, q) {
   const [requirements, work] = await Promise.all([requirementsOf(user, found.client.id), statusOfClient(found.client.id)]);
   const facts = (await requirementFacts([found.client.id])).get(found.client.id) || {};
   const lifeRow = await prisma.client.findUnique({ where: { id: found.client.id }, select: { status: true } });
-  const shown = workStatusFromFacts(work ? work.status : null, { ...facts, lifecycle: require('./clientLifecycle').lifecycleOf(lifeRow && lifeRow.status) }); // eslint-disable-line global-require
+  const shown = workStatusFromFacts(work ? work.status : null, { ...facts, storedAt: work && work.at ? new Date(work.at).getTime() : 0, lifecycle: require('./clientLifecycle').lifecycleOf(lifeRow && lifeRow.status) }); // eslint-disable-line global-require
   const entries = (await withCallBacks(all.map((e) => publicEntry(e, reqNames)))).map((e, i) => ({ ...e, canEdit: mayEditLine(user, all[i]), canDelete: mayManage(user) }));
   return {
     status: 200,

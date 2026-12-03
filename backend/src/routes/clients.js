@@ -835,11 +835,12 @@ router.get('/', require('../utils/responseMemo').memoRoute('clients'), async (re
   if (roleOf(req.user) !== 'client' && rowsOut.length) {
     const marks = await prisma.appSetting.findMany({ where: { key: { startsWith: 'clientwork.' } }, select: { key: true, value: true } });
     const byClient = new Map(marks.map((m) => { try { return [m.key.slice('clientwork.'.length), JSON.parse(m.value).status]; } catch { return [m.key, null]; } }));
+    const storedAtOf = new Map(marks.map((m) => { try { const v = JSON.parse(m.value); return [m.key.slice('clientwork.'.length), v.at ? new Date(v.at).getTime() : 0]; } catch { return [m.key, 0]; } }));
     // the saved status gives way to the facts: paused, all requirements closed, on hold (utils/clientFollowLog.js workStatusFromFacts)
     const CFL = require('../utils/clientFollowLog'); // eslint-disable-line global-require
     const facts = await CFL.requirementFacts(rowsOut.map((r) => r.id));
     const statusById = new Map(clients.map((c) => [c.id, c.status]));
-    rowsOut.forEach((r) => { r.deskStatus = CFL.workStatusFromFacts(byClient.get(r.id) || null, { ...(facts.get(r.id) || {}), lifecycle: clientLifecycle.lifecycleOf(statusById.get(r.id)) }); });
+    rowsOut.forEach((r) => { r.deskStatus = CFL.workStatusFromFacts(byClient.get(r.id) || null, { ...(facts.get(r.id) || {}), storedAt: storedAtOf.get(r.id) || 0, lifecycle: clientLifecycle.lifecycleOf(statusById.get(r.id)) }); });
   }
   // The step each agreement is at (a chip) and "Waiting for me" (?waiting=1). A TL / Recruiter / HR login gets neither.
   if (!require('../utils/agreementPrivacy').blindTo(req.user)) {
