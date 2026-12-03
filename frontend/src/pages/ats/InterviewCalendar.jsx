@@ -1432,6 +1432,7 @@ export default function InterviewCalendar() {
           row={dialog.row}
           existing={dialog.row.internalFeedback || dialog.row.clientFeedback}
           allowNoShow={!['FEEDBACK_SUBMITTED', 'CANCELLED', 'NO_SHOW'].includes(dialog.row.status)}
+          startNoShow={!!dialog.notDone}
           allowNextRound={!DECIDED_STAGES.includes(dialog.row.stage)}
           rejectForm={canDecide}
           onClose={() => setDialog(null)}
@@ -1607,6 +1608,7 @@ function Actions({
         {canFeedback && <><button className="btn btn-sm btn-primary" onClick={() => setDialog({ kind: 'feedback', row })}>Add feedback</button>{' '}</>}
         {/* the slot has passed: mark it done in one click (2026-12-01), the feedback can follow */}
         {doneNow && (canBook || canFeedback) && <><button type="button" className="btn btn-sm" onClick={() => advance(row, 'COMPLETED')}>Interview done</button>{' '}</>}
+        {doneNow && (canBook || canFeedback) && <><button type="button" className="btn btn-sm" title="The interview did not happen: say why, and book a new time if you want" onClick={() => setDialog({ kind: 'feedback', row, notDone: true })}>Interview not done</button>{' '}</>}
         {canBook && <button className={'btn btn-sm' + (canFeedback ? '' : ' btn-primary')} onClick={() => setDialog({ kind: 'reschedule', row })}>Reschedule</button>}
         {canBook && <button className="btn btn-sm" onClick={() => setDialog({ kind: 'edit', row })}>Edit</button>}
         {!canBook && <button className="btn btn-sm btn-ghost" onClick={() => setDialog({ kind: 'history', row })}>History</button>}
@@ -1650,6 +1652,7 @@ function Actions({
           interviewer, the booker, the BDE team, the job's team lead and an Admin (the server decides: row.start). */}
       <StartInterviewButton row={row} onChanged={onStarted} />{' '}
       {doneNow && <><button className="btn btn-sm btn-primary" onClick={() => advance(row, 'COMPLETED')}>Interview done</button>{' '}</>}
+      {doneNow && <><button type="button" className="btn btn-sm" title="The interview did not happen: say why, and book a new time if you want" onClick={() => setDialog({ kind: 'feedback', row, notDone: true })}>Interview not done</button>{' '}</>}
       {next && next !== 'STARTED' && <><button className={'btn btn-sm' + (doneNow ? '' : ' btn-primary')} onClick={() => advance(row, next)}>{nextLabel}</button>{' '}</>}
       {canBook && <><button className="btn btn-sm" onClick={() => setDialog({ kind: 'reschedule', row })}>Reschedule</button>{' '}<button className="btn btn-sm" onClick={() => setDialog({ kind: 'edit', row })}>Edit</button>{' '}</>}
       <button className="btn btn-sm btn-ghost" onClick={() => setDialog({ kind: 'tell', row })}>Tell them</button>{' '}

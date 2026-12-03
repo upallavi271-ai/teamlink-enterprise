@@ -67,11 +67,12 @@ function FeedbackHistory({ appId }) {
 }
 
 export default function ShortFeedbackForm({
-  row, existing, kind = 'Internal', allowNoShow = false, allowNextRound = false, rejectForm = false, onSubmit, onNoShow, onClose,
+  row, existing, kind = 'Internal', allowNoShow = false, allowNextRound = false, rejectForm = false, onSubmit, onNoShow, onClose, startNoShow = false,
 }) {
   const [rating, setRating] = useState(ratingOf(existing) || 0);
   const [comment, setComment] = useState(String((existing && existing.overall) || ''));
-  const [result, setResult] = useState((existing && existing.recommendation) || '');
+  // "Interview not done" opens this form straight on Did not attend (founder 2026-12-03)
+  const [result, setResult] = useState(startNoShow && allowNoShow ? 'NO_SHOW' : ((existing && existing.recommendation) || ''));
   const [rej, setRej] = useState(EMPTY_REJECT);
   const [reason, setReason] = useState('');
   const [reasonText, setReasonText] = useState('');
