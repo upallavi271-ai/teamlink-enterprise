@@ -111,7 +111,8 @@ async function reply(conv, input, deps) {
     if (deps.save) await deps.save(step.state);
     if (step.handoff) ctx.handoff = step.handoff;
     if (step.notInterested) ctx.notInterested = true;
-    return { ctx, calls, reply: step.reply, written: true };
+    // our own registration link may leave: only links listed here pass the link filter
+    return { ctx, calls, reply: step.reply, written: true, ...(step.link ? { trusted: [step.link] } : {}) };
   }
   const ack = ackReply(input);
   if (ack) return { ctx, calls, reply: `${ack}${owed}`, written: true };
@@ -120,7 +121,7 @@ async function reply(conv, input, deps) {
     if (/call/i.test(topic)) ctx.handoff = 'An education candidate asked for a call';
     return { ctx, calls, reply: `${topic}${owed}`, written: true };
   }
-  // "send me the job details": our own message to them is the details
+  // "send me the job details" in the middle of the chat: our own message to them is the details
   if (Topics.DETAILS.test(String(input || '')) && (deps.sent || [])[0]) return { ctx, calls, reply: `${String(deps.sent[0]).slice(0, 600)}${owed}`, written: true };
   const detail = DETAIL.test(String(input || ''));
   const history = deps.history.length ? deps.history : [{ role: 'user', content: String(input || '').slice(0, 1500) }];

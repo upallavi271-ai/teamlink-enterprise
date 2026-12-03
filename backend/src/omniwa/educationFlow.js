@@ -1,22 +1,40 @@
 // ---------------------------------------------------------------------------
-// EDUCATION CHAT AFTER OUR PROMOTION (founder 2026-12-03, "Ai Agent Content 3 December"): the candidate who replies is helped towards joining. Their questions are
-// answered, their doubts get one honest answer from facts we can stand behind, and ONE question about this job is asked at a time. Nothing unrelated to the job is
-// asked (no other careers, no IT / pharmacy menu), nobody is pushed twice, and nothing is promised. Pure functions: the state is a small object the caller keeps.
+// EDUCATION CHAT, STAGE BY STAGE (founder 2026-12-03, "Ai Agent Update Using Modules"): greeting and full name, then the screening ONE question at a time (qualification,
+// academics, experience, location, salary, joining, documents), consent, and the Job Portal registration link. A question in between is answered and the owed one follows.
+// Nothing is promised and nobody is pushed twice. Pure functions: the state is a small object the caller keeps.
 // ---------------------------------------------------------------------------
+const REGISTER_LINK = 'https://teamlink.teamlinks.in/careers?ref=rwnuv2w';
+
+const hasPhd = (a) => /ph\.?\s?d|doctorate/i.test(a.qualification || '');
+const postGrad = (a) => /m\.?\s?tech|m\.?e\b|m\.?\s?sc|mca|mba|m\.?\s?pharm|m\.?\s?phil|ph\.?\s?d/i.test(a.qualification || '');
+const noTeaching = (a) => /fresher|^\s*(no|nil|none|0)\b|no (teaching )?experience|ledu/i.test(a.teaching || '');
+const working = (a) => !/not working|not currently|resigned|relieved|available now|immediate|ledu|fresher|^\s*no\b/i.test(a.working || '');
+
+// [key, applies when, English, Tenglish]
 const STEPS = [
-  ['qualification', 'May I know your highest qualification and specialization?', 'Mee highest qualification, specialization enti?'],
-  ['passing', 'Which year did you complete it, and with what percentage / CGPA?', 'Ee year lo complete chesaru? Percentage / CGPA entha?'],
-  ['experience', 'How many years of teaching experience do you have? (Fresher is also fine)', 'Mee teaching experience entha? (Fresher ayina parledu)'],
-  ['location', 'Where are you staying now (city and area)?', 'Ippudu ekkada untunnaru (city, area)?'],
-  ['preferred', 'Is the job location in our message comfortable for you? If not, which location do you prefer?', 'Maa message lo unna job location meeku okena? Lekapothe ee location kavali?'],
-  ['joining', 'Are you working now? If selected, how soon can you join?', 'Ippudu work chesthunnara? Select ayite enni rojullo join avvagalaru?'],
-  ['salary', 'May I know your current and expected salary?', 'Mee current salary, expected salary entha?'],
-  ['documents', 'Do you have your original certificates (10th, Inter, B.Tech, M.Tech / PhD) with you?', 'Mee original certificates (10th, Inter, B.Tech, M.Tech / PhD) mee daggara unnaya?'],
+  ['name', null, 'May I know your full name, please?', 'Mee full name cheppagalara?'],
+  ['qualification', null, 'May I know your highest qualification and specialization?', 'Mee highest qualification, specialization enti?'],
+  ['phd', hasPhd, 'Is your Ph.D. completed or ongoing, and from which university?', 'Mee Ph.D. complete ayinda, ongoing aa? Ee university?'],
+  ['passing', null, 'Which year did you complete it, and with what percentage / CGPA?', 'Ee year lo complete chesaru? Percentage / CGPA entha?'],
+  ['ug', postGrad, 'What is your B.Tech / degree specialization and passing year?', 'Mee B.Tech / degree specialization, passing year enti?'],
+  ['teaching', null, 'How many years of teaching experience do you have? (Fresher is also fine)', 'Mee teaching experience entha? (Fresher ayina parledu)'],
+  ['industry', noTeaching, 'Do you have any industry or corporate work experience?', 'Industry / corporate experience emaina unda?'],
+  ['location', null, 'Which city are you in now, and which area?', 'Ippudu ee city lo, ee area lo untunnaru?'],
+  ['preferred', null, 'Which location would you prefer for your next job?', 'Next job ki ee location prefer chestaru?'],
+  ['salary', null, 'May I know your current and expected salary?', 'Mee current salary, expected salary entha?'],
+  ['working', null, 'Are you currently working, or presently available to join?', 'Ippudu work chesthunnara, leda join avvadaniki available aa?'],
+  ['notice', working, 'What is your notice period, and is an early release possible?', 'Mee notice period entha? Early release possible aa?'],
+  ['joining', null, 'If you are selected, how soon can you join? (earliest date)', 'Select ayite enni rojullo join avvagalaru? (earliest date)'],
+  ['docs10', null, 'Do you have your 10th and Intermediate original certificates and marks memos?', 'Mee 10th, Inter original certificates, marks memos unnaya?'],
+  ['docsug', null, 'Do you have your B.Tech / degree marks memos, PC, CMM and Original Degree (OD)?', 'Mee B.Tech / degree memos, PC, CMM, OD unnaya?'],
+  ['docspg', postGrad, 'Do you have your M.Tech / PG marks memos, PC, CMM and OD (and Ph.D. certificate, if any)?', 'Mee M.Tech / PG memos, PC, CMM, OD (Ph.D. certificate unte adi kooda) unnaya?'],
+  ['docsexp', (a) => !noTeaching(a), 'Do you have your previous experience certificates and relieving letters?', 'Mee experience certificates, relieving letters unnaya?'],
+  ['consent', null, 'May we save your details in our candidate database to contact you for suitable openings? (Yes / No)', 'Suitable openings kosam mee details maa database lo save cheyyochaa? (Yes / No)'],
 ];
 
-const INTERESTED = /^\s*(yes|yes\s*(please|sir|madam|andi|i am|interested)[\s\S]{0,20}|interested|i am interested|i'm interested|avunu|avnu|haan|ha|అవును|ఆసక్తి ఉంది)\s*[.!]*\s*$/i;
-const NOT_INTERESTED = /\b(not\s*interested|no\s*thanks|don'?t\s*want|do not want|interest\s*ledu|interested\s*(ga\s*)?(le|ledu)|vaddu|vaddandi|nahi chahiye)\b|^\s*no\s*[.!]*\s*$|ఆసక్తి లేదు|వద్దు/i;
-const QUESTION = /\?\s*$|^\s*(what|where|when|how|which|why|who|can|could|do|does|is|are|will|would|shall|any|please tell|tell me|send)\b|\b(enti|entha|enta|ekkada|elaa?|eppudu|evaru|unda|undha|cheppandi|chepandi|cheppu|kavali)\b|ఎంత|ఎక్కడ|ఏంటి/i;
+const START = /^\s*(1|hi|hii+|hello|hey|yes|yes\s*(please|sir|madam|andi|i am|interested)[\s\S]{0,20}|interested|i am interested|i'm interested|i am looking for a job|looking for (a )?job|i saw your job[\s\S]{0,40}|(please )?share (the )?job details|avunu|avnu|haan|ha|అవును|ఆసక్తి ఉంది)\s*[.!]*\s*$/i;
+const NOT_INTERESTED = /\b(not\s*interested|no\s*thanks|don'?t\s*want|do not want|interest\s*ledu|interested\s*(ga\s*)?(le|ledu)|vaddu|vaddandi|nahi chahiye)\b|^\s*(2|no)\s*[.!]*\s*$|ఆసక్తి లేదు|వద్దు/i;
+const QUESTION = /\?\s*$|^\s*(what|where|when|how|which|why|who|can|could|do|does|is|are|will|would|shall|any|tell me|send)\b|\b(enti|entha|enta|ekkada|elaa?|eppudu|evaru|unda|undha|cheppandi|chepandi|cheppu|kavali)\b|ఎంత|ఎక్కడ|ఏంటి/i;
 const TENGLISH = /\b(meeru|miru|mee|andi|ledu|chestara|cheppandi|ekkada|unda|undi|naku|naaku|kavali|ela|enti|entha|avunu|vaddu|chesthunnanu|ayyanu|sare)\b|[ఀ-౿]/i;
 
 // a doubt we can answer honestly: one reason, no pressure, nothing promised
@@ -24,48 +42,56 @@ const OBJECTIONS = [
   [/\b(salary|pay|package)\b[^?]*\b(low|less|takkuva|kam)\b|\b(low|less|takkuva)\b[^?]*\b(salary|pay)\b/i, 'I understand. The final salary is decided by the college from your experience and interview. We can share your expectation with the college; there is no charge for you.', 'Ardham ayindi andi. Final salary mee experience, interview batti college decide chesthundi. Mee expectation college ki cheptamu; meeku ye charge undadu.'],
   [/\b(far|dooram|distance|relocat\w*|too long)\b/i, 'I understand. Tell us your preferred location and we will check suitable college requirements there too. Accommodation depends on the college and we share only confirmed details.', 'Ardham ayindi andi. Meeku kavalsina location cheppandi, akkada requirements kuda chustamu. Accommodation college batti untundi, confirm ayinadi matrame cheptamu.'],
   [/\b(busy|later|tarvata|taruvata|not now|ippudu kaadu|time ledu)\b/i, 'No problem. You can reply whenever you are free; it takes only a few short questions.', 'Parledu andi. Meeku time unnappudu reply cheyyandi; konni chinna questions matrame.'],
-  [/\b(already working|working now|currently working|job lo unna\w*)\b[^?]*\b(not|no|vaddu|ledu)\b/i, 'That is fine. Many candidates explore while working; you can plan joining after your notice period.', 'Parledu andi. Job chesthune chudavachu; notice period tarvata join plan cheyyavachu.'],
 ];
 
 const isQuestion = (t) => QUESTION.test(String(t || ''));
 const say = (te, en, tel) => (te ? tel : en);
+const stepOf = (key) => STEPS.find((s) => s[0] === key) || null;
+const nextKey = (answers) => { const s = STEPS.find(([key, when]) => answers[key] === undefined && (!when || when(answers))); return s ? s[0] : null; };
+const ask = (key, te) => { const s = stepOf(key); return s ? s[te ? 3 : 2] : ''; };
 
 /**
- * One turn of the flow. state: { campaignId, step, answers, declined, done } (or empty). Returns null when this message is for the ordinary
- * answering (a question, or a chat that has not said yes), else { reply, state, handoff?, notInterested? }.
- * `again` (second function) is the question still owed after an ordinary answer.
+ * One turn. state: { campaignId, key, answers, declined, done } (or empty). null = the ordinary answering takes this message (a question, or a chat that has not
+ * started). Otherwise { reply, state, handoff?, notInterested? }.
  */
 function turn(input, state, campaignId) {
   const t = String(input || '').trim();
-  let s = state && state.campaignId === (campaignId || null) ? { ...state, answers: { ...(state.answers || {}) } } : { campaignId: campaignId || null, step: null, answers: {} };
+  const s = state && state.campaignId === (campaignId || null) ? { ...state, answers: { ...(state.answers || {}) } } : { campaignId: campaignId || null, key: null, answers: {} };
   const te = TENGLISH.test(t) || !!s.te;
   s.te = te;
-  const owed = () => (s.step != null && STEPS[s.step] ? STEPS[s.step][te ? 2 : 1] : '');
+  const owed = () => (s.key ? ask(s.key, te) : '');
 
-  if (NOT_INTERESTED.test(t) && !(s.step != null && /^\s*no\s*[.!]*\s*$/i.test(t))) { // a "no" to one of our questions is an answer, not a goodbye
-    if (s.declined) return { reply: say(te, 'No problem. Thank you for your time. If your friends are looking for a faculty job, please share our number.', 'Parledu andi, mee time ki thanks. Mee friends evaraina faculty job chusthunte maa number share cheyyandi.'), state: { ...s, step: null, done: true }, notInterested: true };
-    return { reply: say(te, 'I understand. Before you decide: we do not charge candidates, and you are welcome to visit our office and enquire.\nMay I know your concern: salary, location or timing?', 'Ardham ayindi andi. Decide chese mundu: memu candidates daggara charge cheyyamu, maa office ki vachi enquiry cheyyavachu.\nMee concern enti: salary, location leda timing?'), state: { ...s, declined: true } };
+  if (s.field) { // they told us which other field they want
+    return { reply: say(te, 'Thank you. We will check our current requirements for that field and our team will contact you if there is a match.', 'Thanks andi. Aa field lo current requirements chusi, match unte maa team contact chestundi.'), state: { ...s, field: false, done: true, answers: { ...s.answers, field: t.slice(0, 200) } }, handoff: 'An education candidate prefers another field' };
+  }
+  // a plain "no" to one of our questions is an answer, not a goodbye
+  if (NOT_INTERESTED.test(t) && !(s.key && /^\s*(2|no)\s*[.!]*\s*$/i.test(t))) {
+    if (s.declined) return { reply: say(te, 'No problem. Thank you for your time.', 'Parledu andi, mee time ki thanks.'), state: { ...s, key: null, done: true }, notInterested: true };
+    return { reply: say(te, 'No problem. We do not charge candidates. We would like to understand your career preference: which field are you interested in? (Guest Faculty, Engineering Teaching, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)', 'Parledu andi. Memu candidates daggara charge cheyyamu. Meeku ee field lo interest undi? (Guest Faculty, Engineering Teaching, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)'), state: { ...s, key: null, declined: true, field: true } };
   }
   const objection = !isQuestion(t) && OBJECTIONS.find(([re]) => re.test(t));
-  if (objection) {
-    if (s.step == null && !s.done) s.step = 0;
-    return { reply: `${say(te, objection[1], objection[2])}${owed() ? `\n\n${owed()}` : ''}`, state: s };
-  }
-  if (s.step == null) {
-    if (s.done || !INTERESTED.test(t)) return null;
-    s.step = 0;
-    return { reply: `${say(te, 'Thank you for your interest. We help you with suitable college faculty openings, with no charge to you.', 'Mee interest ki thanks andi. College faculty openings ki memu help chesthamu, meeku ye charge undadu.')}\n\n${owed()}`, state: s };
+  if (objection) return { reply: `${say(te, objection[1], objection[2])}${owed() ? `\n\n${owed()}` : ''}`, state: s };
+
+  if (!s.key) {
+    if (s.done || !START.test(t)) return null;
+    s.key = 'name';
+    return { reply: `${say(te, 'Greetings from TeamLink Consultants OPC Pvt Ltd!\nThank you for contacting us. We are happy to assist you with suitable career opportunities.', 'TeamLink Consultants OPC Pvt Ltd nunchi namaskaram andi!\nMaaku message chesinanduku thanks. Meeku suitable opportunities lo help chesthamu.')}\n${owed()}`, state: s };
   }
   if (isQuestion(t)) return null; // answered as usual; the owed question follows it
-  s.answers[STEPS[s.step][0]] = t.slice(0, 300);
-  s.step += 1;
-  if (s.step >= STEPS.length) {
-    return { reply: say(te, 'Thank you, we have noted your details. Our HR team will check them with the college requirement and contact you.', 'Thanks andi, mee details note chesamu. Maa HR team college requirement tho chusi meeku contact chestharu.'), state: { ...s, step: null, done: true }, handoff: 'An education candidate answered all the questions' };
+
+  const asked = s.key;
+  s.answers[asked] = t.slice(0, 300);
+  if (asked === 'consent') {
+    const done = { ...s, key: null, done: true };
+    if (/^\s*(no|2|vaddu|ledu)\b/i.test(t)) return { reply: say(te, 'No problem, we will not save them. Thank you for your time.', 'Sare andi, save cheyyamu. Mee time ki thanks.'), state: done, handoff: 'An education candidate finished the screening and said no to saving the details' };
+    return { reply: say(te, `Thank you for providing your professional details.\nPlease complete your registration on our official TeamLink Job Portal:\n${REGISTER_LINK}\nOnce you complete it, please confirm here.`, `Mee details ichinanduku thanks andi.\nMaa official TeamLink Job Portal lo registration complete cheyyandi:\n${REGISTER_LINK}\nComplete ayyaka ikkada cheppandi.`), state: done, handoff: 'An education candidate answered all the questions', link: REGISTER_LINK };
   }
-  return { reply: `${say(te, 'Thank you.', 'Thanks andi.')} ${owed()}`, state: s };
+  s.key = nextKey(s.answers);
+  const thanks = asked === 'name' ? say(te, `Thank you, ${t.slice(0, 60)}.`, `Thanks ${t.slice(0, 60)} garu.`) : say(te, 'Thank you.', 'Thanks andi.');
+  return { reply: `${thanks} ${owed()}`, state: s };
 }
 
 /** The question still owed, to follow an ordinary answer. */
-const again = (state) => (state && state.step != null && STEPS[state.step] ? `\n\n${STEPS[state.step][state.te ? 2 : 1]}` : '');
+const again = (state) => (state && state.key ? `\n\n${ask(state.key, state.te)}` : '');
 
-module.exports = { STEPS, turn, again, isQuestion };
+module.exports = { STEPS, REGISTER_LINK, turn, again, isQuestion, nextKey };
