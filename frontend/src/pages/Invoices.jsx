@@ -210,6 +210,8 @@ const howPaidAll = (list) => {
 // PROFIT or LOSS of the period, on the Invoices page too (founder 2026-12-03). The same figure as Profit & Loss
 // (invoices after TDS less everything spent), for the whole company in whole months - the other filters do not change it.
 function PnlBadge({ period }) {
+  const from = periodOn(period) ? period.from : '';
+  const to = periodOn(period) ? period.to : '';
   const key = `tl_pnl_${from}_${to}`;
   const [state, setState] = useState({ p: null, failed: false });
   const [attempt, setAttempt] = useState(0);
