@@ -5,7 +5,7 @@
 //
 // When feedback with the recommendation Selected is saved and the step is still at the interview (Interview booked / Interview done), the
 // step moves to Selected exactly as Decide -> Selected does it: the stage, the offer status, the history row, the audit line and the usual
-// workflow follow-ups - whoever saved the feedback (founder 2026-12-03). Rejected and Hold stay a person.s decision. Never throws.
+// workflow follow-ups - whoever saved the feedback (founder 2026-12-03). Rejected and Hold stay a person's decision. Never throws.
 // ---------------------------------------------------------------------------
 const prisma = require('../db');
 const { logAudit } = require('./audit');
