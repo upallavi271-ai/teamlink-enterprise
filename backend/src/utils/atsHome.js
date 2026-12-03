@@ -1475,11 +1475,27 @@ async function buildHome(user, req) {
   const newJobs = (p) => reqs.filter((r) => inPeriod(msOf(r.createdAt), p) && real(r.createdAt)).length;
   const added = (p) => sel.filter((x) => !x.pre && inPeriod(msOf(x.a.createdAt), p) && real(x.a.createdAt)).length;
   const selectedIn = (p) => sel.filter((x) => x.evs.some((e) => SELECTED_ON.includes(e.to) && !(e.from && SELECTED_ON.includes(e.from)) && inPeriod(e.at, p) && real(e.at))).length;
+  // THE PICKED PERIOD FIRST (founder 2026-12-03: "this month ani drop down vundhi ... asalu ee month lo anni selected ey levu"): with a date
+  // range picked, these cards count that period and say the all-time total under the number; with All time they are as before
+  const ranged = c.period.key !== 'all';
+  const newJobList = reqs.filter((r) => inPeriod(msOf(r.createdAt), c.period) && real(r.createdAt));
+  const addedList = sel.filter((x) => !x.pre && inPeriod(msOf(x.a.createdAt), c.period) && real(x.a.createdAt));
+  const selectedList = sel.filter((x) => x.evs.some((e) => SELECTED_ON.includes(e.to) && !(e.from && SELECTED_ON.includes(e.from)) && inPeriod(e.at, c.period) && real(e.at)));
+  if (ranged) {
+    addSet(b, 'open-jobs-new', { kind: 'req', title: `Requirements added ${c.word}`, ids: newJobList.map((r) => r.id) });
+    addSet(b, 'people-added', { kind: 'app', title: `Added ${c.word}`, ids: ids(addedList), extra: extraOf(addedList.filter((x) => x.na)) });
+    addSet(b, 'selected-in', { kind: 'app', title: `Selected ${c.word}`, ids: ids(selectedList), extra: extraOf(selectedList.filter((x) => x.na)) });
+  }
   const T = {
-    openJobs: (label = 'Open requirements') => tile('open-jobs', label, openJobs.length, 'now', { drill: 'open-jobs', sub: newJobs(c.period) ? `${fmtN(newJobs(c.period))} new ${c.word}` : null, zero: 'No open requirements' }) /* stock tile: NO delta (a count of new jobs is not comparable to the stock) */,
-    people: (label = 'In process') => tile('people', label, people.length, 'now', { drill: 'people', sub: added(c.period) ? `${fmtN(added(c.period))} added ${c.word}` : null, zero: 'Nobody in process' }),
+    ...(ranged ? {
+      openJobs: (label = `Requirements added ${c.word}`) => tile('open-jobs', label, newJobList.length, 'range', { drill: 'open-jobs-new', sub: `${fmtN(openJobs.length)} open right now (all dates)`, zero: `No new requirements ${c.word}` }),
+      people: (label = `Added ${c.word}`) => tile('people', label, addedList.length, 'range', { drill: 'people-added', sub: `${fmtN(people.length)} in process right now (all dates)`, zero: `Nobody added ${c.word}` }),
+      selected: (label = `Selected ${c.word}`) => tile('selected', label, selectedList.length, 'range', { drill: 'selected-in', sub: `${fmtN(selected.length)} selected, not joined yet (all dates)`, zero: `Nobody selected ${c.word}` }),
+    } : {}),
+    openJobs0: (label = 'Open requirements') => tile('open-jobs', label, openJobs.length, 'now', { drill: 'open-jobs', sub: newJobs(c.period) ? `${fmtN(newJobs(c.period))} new ${c.word}` : null, zero: 'No open requirements' }) /* stock tile: NO delta (a count of new jobs is not comparable to the stock) */,
+    people0: (label = 'In process') => tile('people', label, people.length, 'now', { drill: 'people', sub: added(c.period) ? `${fmtN(added(c.period))} added ${c.word}` : null, zero: 'Nobody in process' }),
     interviews: (label = `Interviews ${c.word}`) => tile('interviews', label, interviews.length, 'range', { drill: 'interviews', delta: delta(c, interviews.length, interviewsIn(c.prev).length), zero: everTracked ? 'No interviews scheduled' : 'Not tracked yet' }),
-    selected: (label = 'Selected, not joined') => tile('selected', label, selected.length, 'now', { drill: 'selected', sub: selectedIn(c.period) ? `${fmtN(selectedIn(c.period))} selected ${c.word}` : null, zero: 'Nobody waiting to join' }),
+    selected0: (label = 'Selected, not joined') => tile('selected', label, selected.length, 'now', { drill: 'selected', sub: selectedIn(c.period) ? `${fmtN(selectedIn(c.period))} selected ${c.word}` : null, zero: 'Nobody waiting to join' }),
     joined: (label = `Joined ${c.word}`) => tile('joined', label, joined.length, 'range', {
       drill: 'joined', delta: delta(c, joined.length, joinedPrev),
       ...(leftOfJoined.length ? { stillWorking: joined.length, left: { n: leftOfJoined.length, drill: 'joined-left', text: `${fmtN(leftOfJoined.length)} left after joining (shown under Dropped)` } } : {}),
@@ -1487,6 +1503,7 @@ async function buildHome(user, req) {
       zero: c.period.key !== 'all' && joinedEver ? `None ${c.word} · ${fmtN(joinedEver)} in total` : `No joinings ${c.word}`,
     }),
   };
+  if (!ranged) { T.openJobs = T.openJobs0; T.people = T.people0; T.selected = T.selected0; }
 
   // Shared problem sets.
   const jobsNoRecruiter = openJobs.filter((r) => !recruiterOf(r));
@@ -1792,10 +1809,20 @@ async function attentionWidget(c, b, k, { unsigned: withUnsigned = true } = {}) 
   return { id: 'attention', type: 'lines', size: 'half', title: 'Needs attention', ...lines, empty: 'Nothing needs attention. All caught up 🎉' };
 }
 
+// CLIENT HAS NOT REPLIED, for the picked period: sent to the client in the period and still without a reply; the all-time total under it.
+// All time: every one waiting, as before.
+function clientWaitTile(c, b, clientDecision) {
+  if (c.period.key === 'all') return tile('client-feedback', 'Client has not replied', clientDecision.length, 'now', { drill: 'client-feedback', zero: 'Every client has replied' });
+  const sentAt = (x) => { const e = [...(x.evs || [])].reverse().find((v) => CLIENT_DECISION.includes(v.to)); return e ? e.at : msOf(x.a.createdAt); };
+  const inP = clientDecision.filter((x) => inPeriod(sentAt(x), c.period));
+  addSet(b, 'client-feedback-in', { kind: 'app', title: `Sent to the client ${c.word}, no reply yet`, ids: ids(inP), extra: extraOf(inP.filter((x) => x.na)) });
+  return tile('client-feedback', `Sent ${c.word}, no reply`, inP.length, 'range', { drill: 'client-feedback-in', sub: `${fmtN(clientDecision.length)} waiting in all (all dates)`, zero: `Nothing sent ${c.word} is waiting` });
+}
+
 // ---- Super Admin / Admin ---------------------------------------------------------------
 async function companyHome(c, b, k) {
   const { T, clientDecision, overdueRows } = k;
-  b.top = [T.openJobs(), T.people(), T.interviews(), T.selected(), T.joined()];
+  b.top = [T.openJobs(), T.people(), T.interviews(), clientWaitTile(c, b, clientDecision), T.selected(), T.joined()];
   b.greeting = greetingOf([
     { id: 'late', label: 'late', value: overdueRows.length, drill: 'overdue', tone: 'red' },
     { id: 'client-feedback', label: 'waiting for a client reply', value: clientDecision.length, drill: 'client-feedback', tone: 'amber' },
