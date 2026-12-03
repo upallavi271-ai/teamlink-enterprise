@@ -1045,15 +1045,17 @@ export default function Requirements() {
           or for a role without the Department filter, or while one is set). */}
       {/* Specialization is always shown, with its counts (founder 2026-11-17: "specialization meedha click cheyyagane radiology 7, cardiology 8 ...; aa
           specialization click chesthe aa clients names dropdown lo raavali"): picking one narrows the Client list to the clients with such requirements. */}
-      {role !== 'accounts' && <FacetSelect multi stacked label="Specialization" allLabel="All specializations" value={filters.specialisationId} options={fo('specialisationId')} loading={facetsLoading} onChange={(v) => setDraftFilter({ specialisationId: v })} />}
-      {role !== 'accounts' && <FacetSelect multi stacked label="Qualification" allLabel="All qualifications" value={filters.qualificationId} options={fo('qualificationId')} loading={facetsLoading} onChange={(v) => setDraftFilter({ qualificationId: v })} />}
-      {role !== 'accounts' && <FacetSelect multi stacked label="Designation" allLabel="All designations" value={filters.title} options={fo('title')} loading={facetsLoading} onChange={(v) => setDraftFilter({ title: v })} />}
-      {canFilter.hiring && <FacetSelect multi stacked label="Client / Internal" allLabel="Client and internal" value={filters.type} options={fo('type')} onChange={(v) => setDraftFilter({ type: v })} />}
     </>
   );
   // v4 — the filters that sit on the one filter card (after the page filter bar).
   const topFilters = (
     <>
+      {/* Specialization, Qualification, Designation, Client / Internal on the card too (founder 2026-12-03: "ikkada specializations, qualifications,
+          designations etc... anni vundali") */}
+      {role !== 'accounts' && <FacetSelect multi stacked label="Specialization" allLabel="All specializations" value={filters.specialisationId} options={fo('specialisationId')} loading={facetsLoading} onChange={(v) => setDraftFilter({ specialisationId: v })} />}
+      {role !== 'accounts' && <FacetSelect multi stacked label="Qualification" allLabel="All qualifications" value={filters.qualificationId} options={fo('qualificationId')} loading={facetsLoading} onChange={(v) => setDraftFilter({ qualificationId: v })} />}
+      {role !== 'accounts' && <FacetSelect multi stacked label="Designation" allLabel="All designations" value={filters.title} options={fo('title')} loading={facetsLoading} onChange={(v) => setDraftFilter({ title: v })} />}
+      {canFilter.hiring && <FacetSelect multi stacked label="Client / Internal" allLabel="Client and internal" value={filters.type} options={fo('type')} onChange={(v) => setDraftFilter({ type: v })} />}
       {role !== 'accounts' && <FacetSelect multi stacked label="Status" allLabel="All status" value={filters.status} options={fo('status')} onChange={(v) => setDraftFilter({ status: v })} />}
       <FacetSelect multi stacked label="Priority" allLabel="All priority" value={filters.priority} options={priorityOptions} onChange={(v) => setDraftFilter({ priority: v })} />
       {role !== 'accounts' && <FacetSelect multi stacked label="Location" allLabel="All locations" value={filters.location} options={fo('location')} onChange={(v) => setDraftFilter({ location: v })} />}
