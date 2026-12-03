@@ -3095,6 +3095,9 @@ function appRowOf(x, extra, clientDesk) {
     stageLabel: V.stepShown(x.a, V.stageLabelFor(x.a.stage, { internal: x.internal })),
     ...(V.leftAfterJoining(x.a) ? { left: true, dropNote: V.dropWords(x.a.id) } : {}),
     interviewAt: x.a.interviewAt,
+    interviewStatus: x.a.interviewStatus || null,
+    // what the Due date is for (founder 2026-12-03: "due today ani endhuku vasthundhi"): the next step's own words, shown under the Due chip
+    nextStep: x.na && x.na.action ? x.na.action : null,
     joiningDate: x.a.joiningDate,
     rollStatus: x.a.rollStatus || null,
     // UPDATED = the latest real step move, else the day it was added (founder 2026-12-03: old candidates showed under "Last updated

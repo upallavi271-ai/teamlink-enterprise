@@ -43,13 +43,26 @@ const FACET_ALL = {
   d_client: 'All clients', d_job: 'All requirements', d_rec: 'All recruiters', d_tl: 'All team leads', d_bde: 'All client managers', d_step: 'All steps', d_due: 'Any', d_dept: 'All departments',
 };
 
-function DueCell({ r }) {
+function DueChip({ r }) {
   if (r.note) return <StatusChip tone={r.tone === 'red' ? 'red' : 'amber'}>{r.note}</StatusChip>;
   if (r.dueKey === 'overdue') return <StatusChip tone="red" title={`Was due ${r.due}`}>Late · {shortDate(r.due)}</StatusChip>;
   if (r.dueKey === 'due_today') return <StatusChip tone="amber">Due today</StatusChip>;
   if (r.dueKey === 'upcoming' && r.due) return <StatusChip tone="blue">Due {shortDate(r.due)}</StatusChip>;
   if (r.dueKey === 'closed') return <StatusChip tone="green">Done</StatusChip>;
   return <span className="cell-muted">—</span>;
+}
+// WHAT IS DUE (founder 2026-12-03: "due today ani endhuku vasthundhi"): the next step's own words under the chip
+function DueCell({ r }) {
+  const what = !r.note && r.dueKey !== 'closed' && r.nextStep ? r.nextStep : null;
+  return <><DueChip r={r} />{what && <div className="hd-sub" title="The next step, and the day it is due">{what}</div>}</>;
+}
+// WHEN THE INTERVIEW WAS (founder 2026-12-03: "vallaki actual ga interviews yeppudu complete ayinayo, ahh date & time display avvali")
+const IV_DONE = ['COMPLETED', 'FEEDBACK_SUBMITTED'];
+function InterviewCell({ r }) {
+  if (!r.interviewAt) return <span className="cell-muted">—</span>;
+  const st = String(r.interviewStatus || '').toUpperCase();
+  const word = IV_DONE.includes(st) ? 'Done' : st === 'NO_SHOW' ? 'Did not attend' : st === 'CANCELLED' ? 'Cancelled' : (new Date(r.interviewAt) < new Date() ? 'Held' : 'Booked');
+  return <>{dateTime(r.interviewAt)}<div className="hd-sub">{word}</div></>;
 }
 
 // The lists behind the Joined numbers: the joining day that was used, and where it came from.
@@ -169,15 +182,17 @@ function Rows({ data, onClose, onRoll, rollBusy }) {
   if (k === 'app') {
     const joinList = rows.some((r) => r.joinHow);
     const bdeView = rows.some((r) => 'bde' in r);
+    const ivCol = rows.some((r) => r.interviewAt);
     return (
       <table className="hd-tbl">
-        <thead><tr><th>Candidate</th><th>Requirement</th><th>Client</th><th>Step</th><th>{joinList ? 'Joining date' : 'Due'}</th>{joinList && <th>Roll status</th>}<th>Updated</th><th aria-label="Open" /></tr></thead>
+        <thead><tr><th>Candidate</th><th>Requirement</th><th>Client</th><th>Step</th>{ivCol && <th>Interview</th>}<th>{joinList ? 'Joining date' : 'Due'}</th>{joinList && <th>Roll status</th>}<th>Updated</th><th aria-label="Open" /></tr></thead>
         <tbody>{rows.map((r) => (
           <tr key={r.id}>
             <td><b className="hd-name">{r.candidate}</b>{(r.recruiter || (bdeView && r.bde)) && <div className="hd-sub">{r.recruiter ? `${r.recruiter}${r.recruiterSeat ? ` · ${r.recruiterSeat}` : ''}` : r.bde}</div>}<ReplacementTags row={r} onlyFor /></td>
             <td>{r.requirement}{r.reqCode && <div className="hd-sub">{r.reqCode}</div>}</td>
             <td>{r.client || '—'}</td>
             <td><StatusChip status={r.step} tone={r.left ? 'red' : undefined} />{r.left && r.dropNote && <div className="hd-sub">{r.dropNote}</div>}<ReplacementTags row={r} onlyBy /></td>
+            {ivCol && <td><InterviewCell r={r} /></td>}
             <td>{joinList ? <JoinCell r={r} /> : <DueCell r={r} />}</td>
             {joinList && <td><RollCell r={r} onRoll={onRoll} busy={rollBusy === r.id} /></td>}
             <td className="hd-sub">{shortDate(r.updatedAt)}</td>

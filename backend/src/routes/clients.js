@@ -841,6 +841,11 @@ router.get('/', require('../utils/responseMemo').memoRoute('clients'), async (re
     const facts = await CFL.requirementFacts(rowsOut.map((r) => r.id));
     const statusById = new Map(clients.map((c) => [c.id, c.status]));
     rowsOut.forEach((r) => { r.deskStatus = CFL.workStatusFromFacts(byClient.get(r.id) || null, { ...(facts.get(r.id) || {}), storedAt: storedAtOf.get(r.id) || 0, lifecycle: clientLifecycle.lifecycleOf(statusById.get(r.id)) }); });
+    // the Education BDE seat(s) of each client, for the "BDE seat" filter (utils/bdeSplit.js desksOfClients; founder 2026-12-03)
+    try {
+      const desks = await require('../utils/bdeSplit').desksOfClients(); // eslint-disable-line global-require
+      rowsOut.forEach((r) => { const d = desks.get(r.id); if (d && d.size) r.bdeDesks = [...d].sort(); });
+    } catch (e) { console.error('[clients] bde seats:', e.message); } // eslint-disable-line no-console
   }
   // The step each agreement is at (a chip) and "Waiting for me" (?waiting=1). A TL / Recruiter / HR login gets neither.
   if (!require('../utils/agreementPrivacy').blindTo(req.user)) {

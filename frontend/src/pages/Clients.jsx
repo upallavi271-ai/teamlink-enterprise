@@ -168,7 +168,13 @@ const EMPTY_FILTERS = {
   search: '', industry: '', status: '', owner: '', expiring: '', unassigned: '', department: '', location: '', state: '', district: '',
   agreement: '', hasOpen: '', outstanding: '', overdue: '', signed: '', waiting: '', desk: '', gstPct: '', tdsPct: '', feeTerm: '', replTerm: '', payTerm: '',
   reqSpec: '', reqQual: '', reqTitle: '', // what the client's requirements ask for (2026-11-17)
+  bdeSeat: '', // BDE EDU 1 / BDE EDU 2 (2026-12-03)
 };
+// BDE SEAT (founder 2026-12-03: "iddhari BDEs ki anni clients kanipinchali, kaani oka filter pettu, bde edu1 & edu2 ani, appudu valla clients matramey
+// kanipinchelaaga"): an Education client's seat(s) from the Edu-1 / Edu-2 sheets (server: utils/bdeSplit.js desksOfClients)
+const isEduClient = (c) => /educ/i.test(String(c.ownerDepartment || c.department || ''));
+const bdeSeatOf = (c) => (c.bdeDesks && c.bdeDesks.length ? c.bdeDesks : (isEduClient(c) ? ['none'] : null));
+const bdeSeatLabel = (v) => (v === 'none' ? 'In no BDE sheet yet' : `BDE EDU ${v}`);
 // the work status of a client, from its Follow-ups or the BDE sheets
 const DESK_WORDS = ['Running', 'On hold', 'Stopped', 'No requirement'];
 const DESK_NONE = '__notset';
@@ -449,6 +455,7 @@ export default function Clients() {
       { key: 'location', get: (c) => placesOf(c) },
       { key: 'state', get: (c) => stateOf(c) || 'Not given' },
       { key: 'district', get: (c) => districtOf(c) || 'Not given' },
+      { key: 'bdeSeat', get: bdeSeatOf, label: bdeSeatLabel },
       // Agreement steps (2026-10-13): the clients whose agreement waits for THIS login (BDE: sent back; Purna Sir; BDE TL).
       { key: 'waiting', get: (c) => (c.agreementWaiting ? '1' : null), label: () => 'Waiting for me' },
       { key: 'agreement', get: (c) => agreementStepOf(c.agreementStatus), label: (v) => agreementStepLabel(v) },
@@ -553,6 +560,7 @@ export default function Clients() {
     { key: 'location', label: 'City / town', value: filters.location, onRemove: () => setFilter({ location: '' }) },
     { key: 'state', label: 'State', value: filters.state, onRemove: () => setFilter({ state: '' }) },
     { key: 'district', label: 'District', value: filters.district, onRemove: () => setFilter({ district: '' }) },
+    { key: 'bdeSeat', label: 'BDE seat', value: filters.bdeSeat ? bdeSeatLabel(filters.bdeSeat) : '', onRemove: () => setFilter({ bdeSeat: '' }) },
     { key: 'agreement', label: 'Agreement', value: filters.agreement ? agreementStepLabel(filters.agreement) : '', onRemove: () => setFilter({ agreement: '' }) },
     { key: 'hasOpen', label: 'Has open requirements', value: HAS_OPEN_LABEL[filters.hasOpen] || '', onRemove: () => setFilter({ hasOpen: '' }) },
     { key: 'outstanding', label: 'Has unpaid invoices', value: filters.outstanding ? 'Yes' : '', onRemove: () => setFilter({ outstanding: '' }) },
@@ -804,6 +812,7 @@ export default function Clients() {
         {(facets.payTerm || []).length > 0 && <FacetSelect label="Payment due" value={filters.payTerm} onChange={(v) => setFilter({ payTerm: v })} options={facets.payTerm} allLabel="Any payment terms" title="When the invoice must be paid" />}
         {(facets.gstPct || []).length > 0 && <FacetSelect label="GST %" value={filters.gstPct} onChange={(v) => setFilter({ gstPct: v })} options={facets.gstPct} allLabel="Any GST %" title="Which GST % each client is billed at" />}
         {(facets.tdsPct || []).length > 0 && <FacetSelect label="TDS %" value={filters.tdsPct} onChange={(v) => setFilter({ tdsPct: v })} options={facets.tdsPct} allLabel="Any TDS %" title="Which TDS % each client deducts" />}
+        {(facets.bdeSeat || []).length > 0 && <FacetSelect label="BDE seat" value={filters.bdeSeat || ''} onChange={(v) => setFilter({ bdeSeat: v })} options={facets.bdeSeat} allLabel="Both BDE seats" title="Education clients of BDE EDU 1 or BDE EDU 2 (from their sheets); both seats still see every client" />}
         <FacetSelect label="Specialization" value={filters.reqSpec || ''} onChange={(v) => setFilter({ reqSpec: v })} options={facets.reqSpec} allLabel="All specializations" title="Clients whose requirements ask for this specialization" />
         <FacetSelect label="Qualification" value={filters.reqQual || ''} onChange={(v) => setFilter({ reqQual: v })} options={facets.reqQual} allLabel="All qualifications" title="Clients whose requirements ask for this qualification" />
         <FacetSelect label="Designation" value={filters.reqTitle || ''} onChange={(v) => setFilter({ reqTitle: v })} options={facets.reqTitle} allLabel="All designations" title="Clients with a requirement for this role" />

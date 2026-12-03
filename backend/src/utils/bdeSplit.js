@@ -81,6 +81,21 @@ const seesLine = (user, e) => {
 
 const forget = () => { held = null; sheets = null; };
 
+// WHICH BDE SEAT'S CLIENT (founder 2026-12-03: "edu1 ki kontha mandhi clients, edu2 ki kontha mandhi ... iddhari BDEs ki anni clients kanipinchali,
+// kaani oka filter pettu, bde edu1 & edu2 ani"): clientId -> ['1'] / ['2'] / ['1','2'], from the Edu-1 / Edu-2 sheets imported into the
+// client's follow-ups, plus the clients added from a later sheet (AppSetting "bde-edu-desk.extra": { clientId: ['2'] }). Both seats still
+// see every client; this only feeds the Clients page filter "BDE seat".
+async function desksOfClients() {
+  const map = new Map([...(await sheetDesks())].map(([k, v]) => [k, new Set(v)]));
+  const extra = await prisma.appSetting.findUnique({ where: { key: 'bde-edu-desk.extra' } }).catch(() => null);
+  if (extra) {
+    try {
+      Object.entries(JSON.parse(extra.value) || {}).forEach(([id, ds]) => { if (!map.has(id)) map.set(id, new Set()); (ds || []).forEach((d) => map.get(id).add(String(d))); });
+    } catch { /* a bad value: the sheets alone */ }
+  }
+  return map;
+}
+
 module.exports = {
-  viewOf, seesLine, deskOfSheet, forget,
+  viewOf, seesLine, deskOfSheet, forget, desksOfClients,
 };
