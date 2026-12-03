@@ -8,7 +8,7 @@ import { LineChart, DonutChart } from '../../charts';
 import { can, canRaiseRequirement, canStartJob } from '../../../permissions';
 import './atsV4.css';
 import { TeamJoinTile } from './TeamJoinTile.jsx'; // one joinings card per team (2026-11-20)
-import { SourcesPanel, AgeingPanel, FillPanel, IvMonthsPanel } from './AnalyticsPanels.jsx'; // source effectiveness, ageing, fill rate (ATS gap report 2026-12-02)
+import { SourcesPanel, AgeingPanel, FillPanel, IvMonthsPanel, FunnelPanel, IvOpsPanel, OfferJoinPanel } from './AnalyticsPanels.jsx'; // source effectiveness, ageing, fill rate (ATS gap report 2026-12-02)
 import { useInsightCards } from './InsightCards.jsx'; // time to fill, closest to fill, forecast, plan my day, leaderboard, ask for a chart, my charts (2026-11-21)
 import {
   arrange, moveOnto, moveBy, cardKey, LayoutBox, LayoutBar,
@@ -653,6 +653,9 @@ export default function AtsV4({
   const ageingW = take((w) => w.type === 'ageing');
   const fillW = take((w) => w.type === 'fill');
   const ivMonthsW = take((w) => w.type === 'ivmonths');
+  const hfunnelW = take((w) => w.type === 'hfunnel'); // the three operations widgets (2026-12-03)
+  const ivOpsW = take((w) => w.type === 'ivops');
+  const offerJoinW = take((w) => w.type === 'offerjoin');
   const today = take((w) => w.type === 'today');
   const banner = take((w) => w.type === 'banner');
   const fill = [];
@@ -782,6 +785,16 @@ export default function AtsV4({
         card('hiring', wLabel(funnel, 'Hiring progress'), funnel && <Hiring w={funnel} onDrill={onDrill} />),
         ...fill.map((w) => card(`w:${w.id}`, wLabel(w, 'More'), <div className="av4-slot av4-fill">{draw(w)}</div>)),
         card('activity', 'Recent activity', (today || banner) && <Activity today={today} banner={banner} onDrill={onDrill} />, 'activity'),
+      ],
+    },
+    {
+      id: 'ops',
+      label: 'Pipeline, interviews and offers',
+      row: 'av4-row av4-row3',
+      cards: [
+        card('hfunnel', 'Hiring funnel', hfunnelW && <FunnelPanel w={hfunnelW} onDrill={onDrill} />, 'chart'),
+        card('ivops', 'Interviews & feedback', ivOpsW && <IvOpsPanel w={ivOpsW} onDrill={onDrill} />),
+        card('offerjoin', 'Offer to joining', offerJoinW && <OfferJoinPanel w={offerJoinW} onDrill={onDrill} />),
       ],
     },
     {

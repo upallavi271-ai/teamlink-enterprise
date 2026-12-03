@@ -1332,6 +1332,80 @@ function joinTrend(c, b, sel) {
 // Its month is the interview date (else the day it was marked done). The page groups and filters by department / team lead / recruiter
 // (credited as on every other card): each finest group (department + team lead + recruiter + month) is one list, and a number on the page
 // opens the union of the groups it adds up (homeList "u~" sets).
+// ===========================================================================
+// THREE OPERATIONS WIDGETS (founder 2026-12-03, the dashboard audit: "Yes, build 3"):
+//   Hiring funnel       people added in the period: each step reached, % that moved on / dropped, now at the step, late at the step
+//   Interviews & feedback   today, tomorrow, next 7 days, feedback pending / late, no-shows in the period, rescheduled
+//   Offer to joining    waiting for the offer, offer with the candidate, accepted, declined, joining this week / month, joining date passed
+// Every number opens its list (addSet). The same rules as the rest of the board: liveInterview, NA.isClientFeedbackPending, the offer and
+// joining-letter record (NA.snapshot().tracks), a typed joining date.
+// ===========================================================================
+const dayPlus = (d, n) => { const t = new Date(`${d}T00:00:00Z`); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+const typedDay = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '').trim()); return m && +m[1] >= 2015 && +m[1] <= 2100 ? m[0] : null; };
+const NOW_LEVEL_STEP = (x) => { const v = FUNNEL_LEVEL.get(x.a.stage); return v === undefined ? (x.a.stage === 'NEW' || /REVIEW|AI_/.test(x.a.stage || '') ? 0 : null) : v; };
+function opsWidgets(c, b, k) {
+  const out = [];
+  try {
+    // ---- 1. Hiring funnel --------------------------------------------------
+    const bulk = NA.snapshot().importDays || new Set();
+    const apps = k.sel.filter((x) => !x.pre && inPeriod(capAt(x, msOf(x.a.createdAt)), c.period) && !bulk.has(NA.istDay(x.a.createdAt)));
+    const lv = new Map(apps.map((x) => [x.a.id, funnelLevel(x)]));
+    let prev = null;
+    const rows = FUNNEL_V3.map(([label, , def], i) => {
+      const reached = apps.filter((x) => lv.get(x.a.id) >= i);
+      const now = apps.filter((x) => (!CLOSED.includes(x.a.stage) || JOINED.includes(x.a.stage)) && NOW_LEVEL_STEP(x) === i);
+      const late = now.filter((x) => x.na && x.na.dueStatus === 'overdue');
+      const drill = addSet(b, `hf-${i}`, { kind: 'app', title: `${label}: reached, of people added ${c.word}`, ids: ids(reached), extra: extraOf(reached.filter((x) => x.na)) });
+      const nowDrill = now.length ? addSet(b, `hf-${i}-now`, { kind: 'app', title: `At ${label} now, of people added ${c.word}`, ids: ids(now), extra: extraOf(now.filter((x) => x.na)) }) : null;
+      const lateDrill = late.length ? addSet(b, `hf-${i}-late`, { kind: 'app', title: `Late at ${label}, of people added ${c.word}`, ids: ids(late), extra: extraOf(late) }) : null;
+      const moved = prev && prev.length ? Math.round((reached.length / prev.length) * 100) : null;
+      const row = { label, def, reached: reached.length, drill, moved, dropped: moved == null ? null : 100 - moved, now: now.length, nowDrill, late: late.length, lateDrill };
+      prev = reached;
+      return row;
+    });
+    out.push({ id: 'hfunnel', type: 'hfunnel', size: 'third', title: 'Hiring funnel', period: c.word, note: `People added ${c.word} (not bulk imports): how many reached each step, moved on, are there now and are late there`, rows, zero: `Nobody added ${c.word}` });
+
+    // ---- 2. Interviews & feedback --------------------------------------------
+    const live = k.sel.filter((x) => !x.pre && !CLOSED.includes(x.a.stage));
+    const today = c.today;
+    const ivDay = (x) => (x.a.interviewAt ? istDayOf(x.a.interviewAt) : null);
+    const booked = live.filter((x) => x.a.interviewAt && liveInterview(x.a) && !['COMPLETED', 'FEEDBACK_SUBMITTED'].includes(String(x.a.interviewStatus || '').toUpperCase()));
+    const fbPending = live.filter((x) => NA.isClientFeedbackPending(x.a));
+    const lateCut = msOf(`${dayPlus(today, -1)}T00:00:00+05:30`);
+    const ivRows = [
+      ['today', 'Today', booked.filter((x) => ivDay(x) === today), 'Interviews booked for today'],
+      ['tomorrow', 'Tomorrow', booked.filter((x) => ivDay(x) === dayPlus(today, 1)), 'Interviews booked for tomorrow'],
+      ['week', 'Next 7 days', booked.filter((x) => { const d = ivDay(x); return d && d > today && d <= dayPlus(today, 7); }), 'Booked from tomorrow to 7 days ahead'],
+      ['fb', 'Feedback pending', fbPending, 'The interview is done and the client has not given feedback'],
+      ['fblate', 'Feedback late', fbPending.filter((x) => msOf(x.a.interviewAt) && msOf(x.a.interviewAt) < lateCut), 'Feedback pending for more than a day after the interview'],
+      ['noshow', `No-shows ${c.word}`, k.sel.filter((x) => !x.pre && String(x.a.interviewStatus || '').toUpperCase() === 'NO_SHOW' && x.a.interviewAt && inPeriod(msOf(x.a.interviewAt), c.period)), 'The candidate did not attend'],
+      ['moved', 'Rescheduled', live.filter((x) => String(x.a.interviewStatus || '').toUpperCase() === 'RESCHEDULED'), 'Interviews moved to a new time and not held yet'],
+    ].map(([id, label, list, def]) => ({ id, label, def, value: list.length, drill: list.length ? addSet(b, `ivo-${id}`, { kind: 'app', title: label, ids: ids(list), extra: extraOf(list.filter((x) => x.na)) }) : null, tone: (id === 'fblate' || id === 'noshow') && list.length ? 'red' : (id === 'fb' && list.length ? 'amber' : null) }));
+    out.push({ id: 'ivops', type: 'ivops', size: 'third', title: 'Interviews & feedback', rows: ivRows, to: '/ats/interviews' });
+
+    // ---- 3. Offer to joining --------------------------------------------------
+    const tracks = NA.snapshot().tracks || new Map();
+    const offerOf = (x) => { const t = tracks.get(x.a.id); return t && t.offer ? String(t.offer.state || '').toUpperCase() : ''; };
+    const pool = k.sel.filter((x) => !x.pre && ['SELECTED', 'OFFER', 'OFFER_ACCEPTED'].includes(x.a.stage));
+    const accepted = (x) => x.a.stage === 'OFFER_ACCEPTED' || x.a.offerStatus === 'Offer Accepted' || ['ACCEPTED', 'ACKNOWLEDGED'].includes(offerOf(x));
+    const withCand = (x) => !accepted(x) && (x.a.stage === 'OFFER' || ['RELEASED', 'SHARED'].includes(offerOf(x)));
+    const declined = (x) => x.a.offerStatus === 'Offer Declined' || offerOf(x) === 'DECLINED';
+    const jd = (x) => typedDay(x.a.joiningDate);
+    const d0 = new Date(`${today}T00:00:00Z`); const dow = (d0.getUTCDay() + 6) % 7; const wkFrom = dayPlus(today, -dow); const wkTo = dayPlus(wkFrom, 6);
+    const moFrom = `${today.slice(0, 7)}-01`; const moTo = dayPlus(`${dayPlus(moFrom, 32).slice(0, 7)}-01`, -1);
+    const ojRows = [
+      ['waiting', 'Waiting for the offer', pool.filter((x) => !accepted(x) && !withCand(x) && !declined(x)), 'Selected; the offer letter is not out yet'],
+      ['with', 'Offer with the candidate', pool.filter(withCand), 'The offer is released or shared; the answer is pending'],
+      ['accepted', 'Accepted, not joined yet', pool.filter(accepted), 'Accepted the offer; waiting for the joining day'],
+      ['declined', 'Declined the offer', k.sel.filter((x) => !x.pre && x.a.stage !== 'JOINED' && declined(x)), 'Said no to the offer (all dates)'],
+      ['jweek', 'Joining this week', pool.filter((x) => { const d = jd(x); return d && d >= wkFrom && d <= wkTo; }), 'Joining date this week (Mon to Sun), not joined yet'],
+      ['jmonth', 'Joining this month', pool.filter((x) => { const d = jd(x); return d && d >= moFrom && d <= moTo; }), 'Joining date this month, not joined yet'],
+      ['jlate', 'Joining date passed', pool.filter((x) => { const d = jd(x); return d && d < today; }), 'The joining date has gone and the person is not marked Joined'],
+    ].map(([id, label, list, def]) => ({ id, label, def, value: list.length, drill: list.length ? addSet(b, `oj-${id}`, { kind: 'app', title: label, ids: ids(list), extra: id.startsWith('j') ? joinExtraOf(list) : extraOf(list.filter((x) => x.na)) }) : null, tone: id === 'jlate' && list.length ? 'red' : (id === 'declined' && list.length ? 'amber' : null) }));
+    out.push({ id: 'offerjoin', type: 'offerjoin', size: 'third', title: 'Offer to joining', rows: ojRows, to: '/ats/offers' });
+  } catch (err) { console.error('[atsHome] ops widgets:', err.message); } // eslint-disable-line no-console
+  return out;
+}
 function ivMonthsWidget(c, b, sel) {
   const [y, m] = c.today.split('-').map(Number);
   const months = Array.from({ length: 6 }, (_, i) => {
@@ -1859,7 +1933,7 @@ async function companyHome(c, b, k) {
   if (c.layout === 'superadmin' || isBdeTl(c.user)) {
     const money = await memoPanel('money', c, b, moneyPanel);
     b.widgets = [
-      kpis(b.top), att, team, ...happening, deptStagesWidget(c, b, k),
+      kpis(b.top), att, team, ...happening, deptStagesWidget(c, b, k), ...opsWidgets(c, b, k),
       ...moreOf([money && { ...money, size: 'half' }, funnel(c, b, k.sel), joinTrend(c, b, k.sel), activityBanner(c, k)]),
       sourcesWidget(c, b, k.sel), ageingWidget(c, b, k), await fillWidget(c, b, k), ivMonthsWidget(c, b, k.sel),
     ].filter(Boolean);
@@ -1868,7 +1942,7 @@ async function companyHome(c, b, k) {
     const h = c.systemAlerts ? await healthRows() : null;
     if (h) addSet(b, 'health', { kind: 'integ', title: 'System problems', rows: h.rows });
     b.widgets = [
-      kpis(b.top), att, team, ...happening, deptStagesWidget(c, b, k),
+      kpis(b.top), att, team, ...happening, deptStagesWidget(c, b, k), ...opsWidgets(c, b, k),
       ...moreOf([{ id: 'cleanup', type: 'cleanup', size: 'half', title: 'Data cleanup', stale: b.cleanup.stale, oldUnassigned: b.cleanup.oldUnassigned, days: b.cleanup.days, joinedNoDate: b.cleanup.joinedNoDate, joinedWrongDate: b.cleanup.joinedWrongDate, to: b.cleanup.to, health: h ? { problems: h.problems, drill: h.problems ? 'health' : null } : null }]),
       sourcesWidget(c, b, k.sel), ageingWidget(c, b, k), await fillWidget(c, b, k), ivMonthsWidget(c, b, k.sel),
     ].filter(Boolean);

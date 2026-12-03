@@ -163,3 +163,60 @@ export function IvMonthsPanel({ w, onDrill }) {
     </Panel>
   );
 }
+
+// ---------------------------------------------------------------------------
+// THREE OPERATIONS PANELS (founder 2026-12-03, the dashboard audit: "Yes, build 3") - server: utils/atsHome.js opsWidgets
+// ---------------------------------------------------------------------------
+const Rows = ({ rows, onDrill }) => (
+  <ul className="av4-steps" style={{ marginTop: 0 }}>
+    {rows.map((r) => (
+      <li key={r.id || r.label} title={r.def} style={{ gridTemplateColumns: 'minmax(0,1fr) 54px' }}>
+        <span>{r.label}</span>
+        <N v={r.value} drill={r.drill} onDrill={onDrill} tone={r.tone} />
+      </li>
+    ))}
+  </ul>
+);
+export function FunnelPanel({ w, onDrill }) {
+  const rows = w.rows || [];
+  const none = !rows.length || !rows[0].reached;
+  return (
+    <Panel title="Hiring funnel" sub={w.note} icon="trend" className="av4-an" flush>
+      {none ? <div className="av4-note" style={{ padding: 12 }}>{w.zero}</div> : (
+        <div className="av4-scroll">
+          <table className="ak-table av4-tbl av4-antbl">
+            <thead><tr><th>Step</th><th className="num" title="How many reached this step or a later one">Reached</th><th className="num" title="Of the step before: reached this step">Moved on</th><th className="num" title="Of the step before: stopped before this step">Dropped</th><th className="num" title="At this step right now">Now here</th><th className="num" title="At this step now and past the due date of their next action">Late here</th></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.label} title={r.def}>
+                  <td><b>{r.label}</b></td>
+                  <td className="num"><N v={r.reached} drill={r.drill} onDrill={onDrill} /></td>
+                  <td className="num">{r.moved == null ? '—' : `${r.moved}%`}</td>
+                  <td className="num">{r.dropped == null ? '—' : `${r.dropped}%`}</td>
+                  <td className="num"><N v={r.now} drill={r.nowDrill} onDrill={onDrill} /></td>
+                  <td className="num"><N v={r.late} drill={r.lateDrill} onDrill={onDrill} tone={r.late ? 'red' : undefined} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Panel>
+  );
+}
+export function IvOpsPanel({ w, onDrill }) {
+  return (
+    <Panel title="Interviews & feedback" sub="Booked ahead, and feedback still to come" icon="calendar" className="av4-an">
+      <Rows rows={w.rows || []} onDrill={onDrill} />
+      {w.to && <a className="av4-note" href={w.to} style={{ display: 'inline-block', marginTop: 8 }}>Open the Interview Calendar →</a>}
+    </Panel>
+  );
+}
+export function OfferJoinPanel({ w, onDrill }) {
+  return (
+    <Panel title="Offer to joining" sub="Where each selected person stands, and who joins when" icon="check" className="av4-an">
+      <Rows rows={w.rows || []} onDrill={onDrill} />
+      {w.to && <a className="av4-note" href={w.to} style={{ display: 'inline-block', marginTop: 8 }}>Open Offers →</a>}
+    </Panel>
+  );
+}
