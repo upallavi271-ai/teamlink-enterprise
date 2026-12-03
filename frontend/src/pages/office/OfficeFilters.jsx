@@ -71,7 +71,7 @@ export function OfficeFilterBar({
     f.status && { key: 'status', label: 'Status', value: labelOf('status', f.status), onRemove: () => set({ status: '' }) },
     f.mode && { key: 'mode', label: 'Payment mode', value: many(f.mode).join(', '), onRemove: () => set({ mode: '' }) },
     f.source && { key: 'source', label: 'Source', value: labelOf('source', f.source), onRemove: () => set({ source: '' }) },
-    f.repeats && { key: 'repeats', label: 'Monthly / One-time', value: f.repeats === 'NotYearly' ? 'All except yearly' : labelOf('repeats', f.repeats), onRemove: () => set({ repeats: '' }) },
+    f.repeats && { key: 'repeats', label: 'Monthly / One-time', value: f.repeats === 'NotYearly' ? 'Monthly (without yearly)' : labelOf('repeats', f.repeats), onRemove: () => set({ repeats: '' }) },
   ].filter(Boolean);
   const on = chips.length > 0;
   // Two quick views (founder 2026-12-03): only this month's payments (no yearly ones), or the year's yearly payments.
@@ -105,12 +105,20 @@ export function OfficeFilterBar({
         <label className="lph-facet">
           {/* a plain list: "Yearly payment" is offered even when nothing is yearly yet (founder 2026-12-03) */}
           <span className="lph-facet-lbl">Monthly / One-time</span>
-          <select value={f.repeats || ''} onChange={(e) => set({ repeats: e.target.value })}>
-            <option value="">All (monthly and one-time)</option>
-            {[['Monthly', 'Monthly payment'], ['One-time', 'One-time payment'], ['Yearly', 'Yearly payment'], ['NotYearly', 'All except yearly'],
+          <select
+            value={f.repeats || ''}
+            onChange={(e) => {
+              const v = e.target.value;
+              // Monthly = the bills paid in a month: with no period picked, the running month (founder 2026-12-03)
+              if (v === 'NotYearly' && isAllTime(pv)) setPv({ from: monthView.from, to: monthView.to, preset: 'custom' });
+              set({ repeats: v });
+            }}
+          >
+            <option value="">All (monthly, yearly and one-time)</option>
+            {[['NotYearly', 'Monthly (bills paid in the month)'], ['Yearly', 'Yearly'], ['One-time', 'One-time (paid once)'], ['Monthly', 'Repeats every month'],
               ...(fc.repeats || []).filter((o) => !['Monthly', 'One-time', 'Yearly'].includes(o.value)).map((o) => [o.value, o.label || o.value])].map(([v, l]) => {
-              const n = (fc.repeats || []).find((o) => o.value === v)?.n;
-              return <option key={v} value={v}>{v === 'NotYearly' || !facets ? l : `${l} (${n || 0})`}</option>;
+              const n = v === 'NotYearly' ? (fc.repeats || []).filter((o) => o.value !== 'Yearly').reduce((t, o) => t + (Number(o.n) || 0), 0) : (fc.repeats || []).find((o) => o.value === v)?.n;
+              return <option key={v} value={v}>{!facets ? l : `${l} (${n || 0})`}</option>;
             })}
           </select>
         </label>
