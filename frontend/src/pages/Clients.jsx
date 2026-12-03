@@ -211,7 +211,8 @@ const CARD_TITLES = {
 // comma, spaces tidied, capitals on each word when it was typed all small or all capitals, "Hyd" = Hyderabad - so "hyderabad", "HYDERABAD" and
 // "Hyderabad, Telangana" are one option. Mixed case stays as typed (KPHB, HSR Layout).
 function placeName(v) {
-  const t = String(v || '').split(',')[0].replace(/\s+/g, ' ').trim();
+  // a trailing dash and a leading "near" are not part of the name ("Warangal –", "Near Chennai")
+  const t = String(v || '').split(',')[0].replace(/\s+/g, ' ').trim().replace(/[\s\-–.]+$/, '').replace(/^near\s+/i, '');
   if (!t || !/[a-z]/i.test(t)) return '';
   if (/^hyd\.?$/i.test(t)) return 'Hyderabad';
   if (t !== t.toLowerCase() && t !== t.toUpperCase()) return t;
@@ -222,13 +223,17 @@ function placeName(v) {
 // agreement) gives its town - the last part once the state, pincode and India are taken out: "Medchal, Hyderabad. Telangana 501401" -> Hyderabad,
 // "Asansol- 713339 (West Bengal)" -> Asansol, "Solapur-Maharashtra" -> Solapur
 const STATE_WORDS = /\b(telangana|andhra pradesh|karnataka|tamil ?nadu|maharashtra|kerala|odisha|orissa|gujarat|rajasthan|uttar pradesh|madhya pradesh|punjab|haryana|delhi|west bengal|bihar|jharkhand|chhattisgarh|goa|uttarakhand|assam|india)\b/gi;
-function townOfAddress(c) {
-  const parts = String(c.street || '').split(/[,\n()]+|\.\s+/)
+function townOfText(text, fallback = '') {
+  const parts = String(text || '').replace(/^address\s*:\s*/i, '').split(/[,\n()]+|\.\s+/)
     .map((x) => x.replace(/\b\d{3}\s?\d{3}\b/g, '').replace(STATE_WORDS, '').replace(/^[\s\-–.]+|[\s\-–.]+$/g, '').trim())
-    .filter((x) => x && !/^\d+[\w/#&-]*$/.test(x) && !/^(dist|district|mandal|post|po|pin)\b/i.test(x));
-  return placeName(parts[parts.length - 1] || c.area || '');
+    .filter((x) => x && !/^\d+[\w/#&-]*$/.test(x) && !/^(dist|district|mandal|post|po|pin)\b/i.test(x) && !/\bdist(rict)?\.?$/i.test(x));
+  return placeName(parts[parts.length - 1] || fallback || '');
 }
-const placesOf = (c) => [...new Set([c.location, ...(c.locations || [])].map(placeName).concat(townOfAddress(c)).filter(Boolean))];
+const townOfAddress = (c) => townOfText(c.street, c.area);
+// A LOCATION TYPED AS A WHOLE ADDRESS (founder 2026-12-03, a client's Locations box: "3rd Cross, Yellur Rd, ..., Belagavi, Karnataka"): its town
+// is read like the address (the last part, state and pincode out) - the first part ("3rd Cross") is a street, not a place. 20 of 250 clients.
+const placeOfLocation = (v) => (String(v || '').split(',').length >= 3 ? townOfText(v) : placeName(v));
+const placesOf = (c) => [...new Set([c.location, ...(c.locations || [])].map(placeOfLocation).concat(townOfAddress(c)).filter(Boolean))];
 // STATE and DISTRICT too (founder 2026-12-03: "state, district, city anni raavali drop downs lo" - from the agreement): the client's State
 // field, else a state named in its address / location; the district only where the address names one ("Wayanad Dist", "Kolhapur District",
 // "Medchal-Malkajgiri (Dist.)", "Dist Buldana")
@@ -243,7 +248,8 @@ function stateOf(c) {
   return own ? placeName(own) : '';
 }
 function districtOf(c) {
-  const t = String(c.street || '').replace(/\n/g, ', ');
+  // the address, then the Locations box (a whole address there often names the district: "Bhongir, Yadadri Bhuvanagiri (Dist)")
+  const t = `${c.street || ''}, ${c.location || ''}, ${(c.locations || []).join(', ')}`.replace(/\n/g, ', ');
   const m = /([A-Za-z][A-Za-z .-]{1,40}?)\s*\(?\s*dist(?:rict)?\.?\s*\)?(?=[\s,.-]|$)/i.exec(t) || /\bdist(?:rict)?\.?\s*[:-]?\s*([A-Za-z][A-Za-z .-]{1,40})/i.exec(t);
   if (!m) return '';
   const name = m[1].split(',').pop().replace(/[-.\s]+$/g, '').replace(/^\s*[-.]+/, '').trim();
