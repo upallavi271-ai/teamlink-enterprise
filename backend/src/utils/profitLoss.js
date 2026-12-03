@@ -4,7 +4,7 @@
 //
 // One month's result, the way the books already read it (routes/office.js, accrual basis, GST left out on both sides):
 //   income    = the fee on the month's invoices, before GST, after issued credit notes (creditNotes.billedOf); cancelled invoices left out
-//   payroll   = the month's payroll run, gross pay (PayrollRun.totalGross)
+//   payroll   = the Salary entries of Office & Expenses; a month with none: the payroll run's gross (PayrollRun.totalGross)
 //   statutory = PF / ESI / PT bills in office expenses
 //   office    = every other office bill before GST (credit-card BILL PAYMENTS left out: utils/cardPayment.js)
 //   left out  = "Salary" bills (the payroll's own bank payout - counted once, through payroll), "TDS" bills (tax deposited for others),
@@ -100,6 +100,9 @@ async function buildProfitLoss({
       const m = at(mk);
       if (!m) continue; // eslint-disable-line no-continue
       m.bills += 1;
+      if (LEFT_OUT[cat] === 'salary') {
+        (m.salaryItems = m.salaryItems || []).push({ date: e.expenseDate || k, code: e.expenseCode || null, who: e.vendor || null, note: e.description || null, amount: R(share) });
+      }
       if (LEFT_OUT[cat]) m.leftOut[LEFT_OUT[cat]] += share;
       else {
         if (STATUTORY.has(cat)) m.statutory += share; else m.office += share;
@@ -119,6 +122,13 @@ async function buildProfitLoss({
     seen.set(sig, true);
     if (cat === 'tds' && base >= 100000) checks.push({ kind: 'tds', month: k, date: e.expenseDate || k, category: e.category, amount: R(base), note: e.description || '' });
     if (/bank fee/.test(cat) && base >= 10000) checks.push({ kind: 'fee', month: k, date: e.expenseDate || k, category: e.category, amount: R(base), note: e.description || '' });
+  });
+
+  // SALARY COMES FROM OFFICE & EXPENSES (founder 2026-12-03: "Expenses salary"): a month with Salary entries costs what
+  // was entered there. A month with none still reads the payroll register, so it is never shown as costing no salary.
+  months.forEach((k) => {
+    const m = at(k);
+    if (m.leftOut.salary > 0) { m.payroll = m.leftOut.salary; m.leftOut.salary = 0; }
   });
 
   const rows = months.map((k) => {
@@ -212,7 +222,7 @@ async function buildProfitLoss({
       const items = checks.filter((c) => c.kind === kind);
       return items.length ? { kind, title, effect, count: items.length, amount: R(items.reduce((t, c) => t + (c.amount || 0), 0)), items } : null;
     }).filter(Boolean),
-    rules: 'Income is the fee on the month\'s invoices before GST, after credit notes. Final amount is that income less the TDS the clients cut (as Final amount on Invoices). Profit / loss = Final amount minus Spent. Costs are gross payroll, PF / ESI / PT and office bills before GST. Salary bills (the payroll\'s own payout), TDS deposits, assets bought and credit-card bill payments (what was bought on the card is the expense) are left out.',
+    rules: 'Salary is what is entered under Salary in Office & Expenses (payroll register only for a month with no such entry). Income is the fee on the month\'s invoices before GST, after credit notes. Final amount is that income less the TDS the clients cut (as Final amount on Invoices). Profit / loss = Final amount minus Spent. Costs are gross payroll, PF / ESI / PT and office bills before GST. Salary bills (the payroll\'s own payout), TDS deposits, assets bought and credit-card bill payments (what was bought on the card is the expense) are left out.',
   };
 }
 
@@ -263,13 +273,16 @@ async function whoAndWhat({ invoices, scope, rows, at }) {
   const lines = new Map();
   rows.forEach((r) => {
     const m = at(r.month);
-    lines.set('Salaries (payroll)', (lines.get('Salaries (payroll)') || 0) + r.payroll);
+    lines.set('Salaries (payroll)', (lines.get('Salaries (payroll)') || 0) + r.payroll); // from Expenses when entered
     (m.costLines || new Map()).forEach((v, k) => lines.set(k, (lines.get(k) || 0) + v));
   });
   const costTotal = R([...lines.values()].reduce((t, v) => t + v, 0));
   // what is behind each cost line: the bills of that category, or each person's pay under Salaries
   const behind = (name) => (name === 'Salaries (payroll)'
-    ? pay.map((r) => ({ date: r.month, code: null, who: r.employee ? r.employee.name : 'Employee', note: null, amount: R(r.grossPay) }))
+    ? [
+      ...rows.flatMap((r) => at(r.month).salaryItems || []),
+      ...pay.filter((r) => !at(r.month)?.salaryItems).map((r) => ({ date: r.month, code: null, who: r.employee ? r.employee.name : 'Employee', note: null, amount: R(r.grossPay) })),
+    ]
     : rows.flatMap((r) => ((at(r.month).costItems || new Map()).get(name) || []))).sort((a, b) => b.amount - a.amount);
   const costRows = [...lines.entries()].map(([name, v]) => ({
     name, amount: R(v), share: costTotal ? Math.round((v / costTotal) * 1000) / 10 : 0, items: behind(name),
