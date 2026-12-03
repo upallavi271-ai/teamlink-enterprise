@@ -189,6 +189,24 @@ function Field({
 }
 const readShowAll = () => { const v = readStore(SHOWALL_KEY); return v == null ? true : v === '1'; };
 
+// Did the client pay AFTER cutting TDS, or the whole amount WITH it? (founder 2026-12-03) Read from the invoice's own figures;
+// a rupee either way is paise rounding.
+const howPaid = (r) => {
+  const got = Number(r.received) || 0;
+  if (!(got > 0)) return '';
+  const tds = Number(r.tds) || 0;
+  const full = Number(r.invoiceValue) || 0;
+  const net = Number(r.receivable) || 0;
+  if (got < net - 1) return 'Part payment';
+  if (!(tds > 0)) return got >= full - 1 ? 'Paid in full, no TDS cut' : 'Paid';
+  return got >= full - 1 ? 'Paid WITH TDS (not cut)' : 'Paid after cutting TDS';
+};
+const howPaidAll = (list) => {
+  const n = new Map();
+  list.forEach((r) => { const k = howPaid(r); if (k) n.set(k, (n.get(k) || 0) + 1); });
+  return [...n.entries()].map(([k, c]) => `${k}: ${c}`).join(' · ');
+};
+
 export default function Invoices() {
   const { user } = useAuth();
   const clientLabel = useClientLabel();
@@ -1040,6 +1058,7 @@ export default function Invoices() {
                 <span>Received (actual)</span>
                 <strong>{money2(totals.received)}</strong>
                 <em className="inv-tdssplit">TDS cut {money2(sumOf(rows.filter((x) => x.received > 0), (x) => x.tds))}</em>
+                <em className="inv-tdssplit">{howPaidAll(rows)}</em>
                 <em className="inv-tdssplit">Including TDS: <b>{money2(totals.received + sumOf(rows.filter((x) => x.received > 0), (x) => x.tds))}</b></em>
               </div>
               {badge('pending', 'Pending invoice amount', totals.pending)}
@@ -1088,7 +1107,7 @@ export default function Invoices() {
                       <td className="inv-mono"><Link to={`/invoices/${r.id}`}>{r.invoiceNumber || '—'}</Link></td>
                       <td>{r.candidate || '—'}</td>
                       <td>{r.client || '—'}</td>
-                      <td className="num">{r.received > 0 ? money2(r.received) : '—'}{r.received > 0 && r.tds > 0 && <div className="small-muted">TDS cut {money2(r.tds)}</div>}</td>
+                      <td className="num">{r.received > 0 ? money2(r.received) : '—'}{r.received > 0 && r.tds > 0 && <div className="small-muted">TDS cut {money2(r.tds)}</div>}{r.received > 0 && <div className="small-muted"><b>{howPaid(r)}</b></div>}</td>
                       <td>{r.eligible ? 'Yes' : <span className="small-muted">No — {r.why}</span>}</td>
                     </tr>
                   ))}
