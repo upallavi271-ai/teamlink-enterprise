@@ -339,8 +339,10 @@ async function loginFor(reqUser) {
   }
   const u = reqUser && reqUser.id ? await prisma.user.findUnique({ where: { id: String(reqUser.id) } }).catch(() => null) : null;
   if (!u) return { blocked: true, reason: 'Your TeamLink login could not be read.' };
-  const mine = new Set([...WN.departmentsOfUser(u), ...WN.departmentsOfUser(reqUser)]);
+  const all = new Set([...WN.departmentsOfUser(u), ...WN.departmentsOfUser(reqUser)]);
   const logins = (await getSetting(KEY, {})).departments || {};
+  // BDE people open the BDE number only (their desk, e.g. BDE-EDU, counts as a department too and used to win): utils/bdeDesk.omniDepartments
+  const mine = require('./bdeDesk').omniDepartments(all, [u.atsDepartment, reqUser && reqUser.department], logins); // eslint-disable-line global-require
   const hit = Object.entries(logins).find(([k, row]) => mine.has(k) && row.state === 'ready' && row.email);
   // INDIVIDUAL LOGINS (owner 2026-11-10): the person opens with THEIR OWN email, with a role in only their department's workspace(s). Since 2026-11-16 this does NOT
   // wait for the shared department login to be "ready" (owner: "admin add cheyyakunda, automatic ga greenstart open avvali"): the workspaces come from the department's

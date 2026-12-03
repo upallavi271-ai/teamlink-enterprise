@@ -103,4 +103,13 @@ function seatLabel(code) {
   return parseBdeSeat(code).label;
 }
 
-module.exports = { canonicalDepartment, desksInText, bdeDesks, isBdeDepartment, parseBdeSeat, deptOfBdeSeat, seatLabel };
+// Which departments' Omni-Channel workspaces a person opens (founder 2026-12-03: "BDE team ki BDE number undi, kani vere organization numbers chupistundi").
+// Somebody whose own department is BDE opens the BDE workspace only: their desk (BDE-EDU, BDE-MFG ...) counts as a department too, and only one was picked,
+// so an Education-desk BDE got the Education numbers. While there is no BDE workspace yet, and for everybody else, nothing changes.
+function omniDepartments(all, own, logins) {
+  const bde = logins && logins.bde;
+  if (!bde || !Array.isArray(bde.workspaceIds) || !bde.workspaceIds.length) return all;
+  return (own || []).some((d) => canonicalDepartment(d) === 'BDE') ? new Set(['bde']) : all;
+}
+
+module.exports = { canonicalDepartment, desksInText, bdeDesks, isBdeDepartment, parseBdeSeat, deptOfBdeSeat, seatLabel, omniDepartments };
