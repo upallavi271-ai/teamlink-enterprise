@@ -412,11 +412,23 @@ router.get('/job-portal', requirePerm(null, 'reports', 'Job Portal Reports', 'vi
 
 // PROFIT & LOSS + FORECAST (founder 2026-11-25: "i need this in accounts"): Accounts > Reports > Profit & Loss. Read-only; the money of
 // the whole company, so it asks for both Accounts Reports and Invoices (the same pair the Placement margin view asks for).
+const pnlCache = new Map();
 router.get('/accounts/pnl', requirePerm(null, 'reports', 'Accounts Reports', 'view'), requirePerm('accounts', 'accounts', 'Invoices', 'view'), async (req, res) => {
   try {
-    res.json(await require('../utils/profitLoss').buildProfitLoss({
+    // Working it out takes long on the live server and the Invoices page asks for it too (2026-12-03): the same question
+    // within 3 minutes gets the same answer, and people asking together share one working.
+    const q = {
       fy: req.query.fy, month: req.query.month, from: req.query.from, to: req.query.to,
-    })); // eslint-disable-line global-require
+    };
+    const key = JSON.stringify(q);
+    let hit = pnlCache.get(key);
+    if (!hit || Date.now() - hit.at > 180000) {
+      hit = { at: Date.now(), p: require('../utils/profitLoss').buildProfitLoss(q) }; // eslint-disable-line global-require
+      if (pnlCache.size > 50) pnlCache.clear();
+      pnlCache.set(key, hit);
+      hit.p.catch(() => pnlCache.delete(key));
+    }
+    res.json(await hit.p);
   } catch (e) {
     console.error('[reports] profit & loss', e); // eslint-disable-line no-console
     res.status(500).json({ error: 'The profit and loss could not be worked out.' });
