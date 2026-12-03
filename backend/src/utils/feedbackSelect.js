@@ -5,8 +5,7 @@
 //
 // When feedback with the recommendation Selected is saved and the step is still at the interview (Interview booked / Interview done), the
 // step moves to Selected exactly as Decide -> Selected does it: the stage, the offer status, the history row, the audit line and the usual
-// workflow follow-ups. Only when it is the CLIENT's feedback, or the person saving it may mark Selected themselves (the same stage
-// ownership rule as Decide - permissions.canMoveToStage). Rejected and Hold stay a person's decision. Never throws.
+// workflow follow-ups - whoever saved the feedback (founder 2026-12-03). Rejected and Hold stay a person.s decision. Never throws.
 // ---------------------------------------------------------------------------
 const prisma = require('../db');
 const { logAudit } = require('./audit');
@@ -20,10 +19,9 @@ async function selectFromFeedback(user, applicationId, { kind = 'Internal', reco
     if (normalizeRecommendation(recommendation) !== 'Selected') return null;
     const app = await prisma.application.findUnique({ where: { id: applicationId }, include: { requirement: true } });
     if (!app || !AT_INTERVIEW.includes(app.stage)) return null;
-    if (kind !== 'Client') {
-      const refusal = await require('./permissions').canMoveToStage(user, 'SELECTED', { fromStage: app.stage, internal: isInternalHire(app, app.requirement) }); // eslint-disable-line global-require
-      if (refusal) return null; // a recruiter's own feedback: the lead still decides
-    }
+    // ANY feedback that says Selected moves the step (founder 2026-12-03: "akkada selected ani pedithey, automatic ga athani step move avvali,
+    // annitlo update avvali") - whoever entered it; the history row and the audit line say who
+    void isInternalHire;
     const SE = require('./stageEvents'); // eslint-disable-line global-require
     const moveInfo = {
       user, existing: app, toStage: 'SELECTED', action: 'Interview decision — Selected (from the feedback)',
