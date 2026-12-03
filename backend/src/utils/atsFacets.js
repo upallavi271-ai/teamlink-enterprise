@@ -99,9 +99,20 @@ async function requirementFacets(user, q) {
     return out;
   };
   const [stateF, districtF, deskF] = await Promise.all([byClientField('clientState', 'state'), byClientField('clientDistrict', 'district'), byClientField('workStatus', 'desk')]);
+  const group2 = async (field, textField, omit, canon) => {
+    const rows = await prisma.requirement.groupBy({ by: [field, textField], where: await where(omit), _count: { _all: true } });
+    const m = new Map();
+    rows.forEach((r) => {
+      const txt = r[textField] ? (canon ? canon(r[textField]) : String(r[textField]).trim()) : '';
+      const k = r[field] != null ? r[field] : (txt ? `t:${txt}` : null);
+      m.set(k, (m.get(k) || 0) + r._count._all);
+    });
+    return m;
+  };
+  const SPCN = require('./specCanon'); // eslint-disable-line global-require
   const [qualF, specF, titleF] = await Promise.all([
-    group('qualificationId', ['qualificationId']),
-    group('specialisationId', ['specialisationId']),
+    group2('qualificationId', 'education', ['qualificationId'], null), // the typed qualification when no master link (2026-12-03)
+    group2('specialisationId', 'specialisation', ['specialisationId'], (v) => SPCN.canon(v) || String(v).trim()),
     group('title', ['title']), // Designation = the requirement's role title (2026-11-17)
   ]);
   const specLabels = await require('./specialisations').labelsFor(); // eslint-disable-line global-require
@@ -145,8 +156,8 @@ async function requirementFacets(user, q) {
       workStatus: finish(deskF, null, q.workStatus),
       type: finish(type, (v) => (v === 'internal' ? 'Internal' : 'Client'), q.type),
       deadline,
-      qualificationId: finish(noneKey(qualF), (v) => (v === 'none' ? 'Not mapped yet' : specLabels.qual(v) || 'Unknown'), q.qualificationId),
-      specialisationId: finish(noneKey(specF), (v) => (v === 'none' ? 'Not mapped yet' : specLabels.spec(v) || 'Unknown'), q.specialisationId),
+      qualificationId: finish(noneKey(qualF), (v) => (v === 'none' ? 'Not given' : String(v).startsWith('t:') ? String(v).slice(2) : specLabels.qual(v) || 'Unknown'), q.qualificationId),
+      specialisationId: finish(noneKey(specF), (v) => (v === 'none' ? 'Not given' : String(v).startsWith('t:') ? String(v).slice(2) : specLabels.spec(v) || 'Unknown'), q.specialisationId),
       // a follow-up note imported into the title column ("2-9-25 Client said no requirements ...") is not a designation
       title: finish(new Map([...titleF.entries()].filter(([k]) => k === q.title || !require('./candidateFields').isNoteTitle(k))), null, q.title), // eslint-disable-line global-require
     },

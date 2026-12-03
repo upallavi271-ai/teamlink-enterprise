@@ -666,8 +666,26 @@ async function listWhere(req) {
   // MANY VALUES per filter (founder 2026-11-20): OR inside one filter, AND across filters (utils/multiParam.js)
   const MP = require('../utils/multiParam'); // eslint-disable-line global-require
   const orNone = (field, raw) => { const w = MP.parseMulti(raw); if (!w.length) return null; const ids = w.filter((x) => x !== 'none'); const arms = []; if (ids.length) arms.push({ [field]: { in: ids } }); if (w.includes('none')) arms.push({ [field]: null }); return arms.length === 1 ? arms[0] : { OR: arms }; };
-  if (q.qualificationId) and.push(orNone('qualificationId', q.qualificationId));
-  if (q.specialisationId) and.push(orNone('specialisationId', q.specialisationId));
+  // THE TYPED VALUE TOO (founder 2026-12-03, a recruiter's Specialization list said only "Not mapped yet (10)"): 891 of 899 requirements have
+  // no master-list link but have the specialization / qualification typed in; a "t:<text>" value picks those (utils/atsFacets.js counts them)
+  const typedArm = async (field, textField, raw, canon) => {
+    const w = MP.parseMulti(raw); const typed = w.filter((x) => String(x).startsWith('t:')).map((x) => String(x).slice(2));
+    const rest = w.filter((x) => !String(x).startsWith('t:'));
+    const arms = [];
+    const base = rest.length ? orNone(field, rest.join(',')) : null;
+    if (base) arms.push(base);
+    if (typed.length) {
+      let raws = typed;
+      if (canon) { // every spelling whose tidy form is the picked one
+        const all = await prisma.requirement.groupBy({ by: [textField], where: { [field]: null } });
+        raws = all.map((r) => r[textField]).filter((v) => v && typed.includes(canon(v)));
+      }
+      arms.push({ AND: [{ [field]: null }, { [textField]: { in: raws.length ? raws : ['__none__'] } }] });
+    }
+    return arms.length ? (arms.length === 1 ? arms[0] : { OR: arms }) : null;
+  };
+  if (q.qualificationId) { const a = await typedArm('qualificationId', 'education', q.qualificationId, null); if (a) and.push(a); }
+  if (q.specialisationId) { const a = await typedArm('specialisationId', 'specialisation', q.specialisationId, (v) => require('../utils/specCanon').canon(v) || String(v).trim()); if (a) and.push(a); } // eslint-disable-line global-require
   if (q.title) and.push({ title: { in: MP.parseMulti(q.title) } }); // the Designation filter (2026-11-17)
   // ?type=client | internal — the Client | Internal split of the actual
   // workflow (internal hiring is not a separate module; it is this filter).
