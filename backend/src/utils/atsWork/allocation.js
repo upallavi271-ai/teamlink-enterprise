@@ -137,7 +137,9 @@ async function giveTo(requirement, picks, actor, { auto = false } = {}) {
     fromValue: [before.recruiterId, ...csv(before.recruiterIds)].filter(Boolean).join(' / ') || 'unassigned', toValue: all.join(' / '),
     reason: auto ? 'Admin switch "Suggest and auto-assign recruiters when a requirement opens"' : null,
   });
-  await notifyUsers(ids, { title: `Requirement ${updated.reqCode || updated.title} assigned to you`, message: `${updated.title} — ${updated.department || 'no department'}.\nOpen: /requirements/${updated.id}` });
+  // the client's name too (founder 2026-12-03: "ey client oo clients names kuda vundali")
+  const cl = updated.internal ? { name: 'TeamLink (internal)' } : (updated.clientId ? await prisma.client.findUnique({ where: { id: updated.clientId }, select: { name: true } }).catch(() => null) : null);
+  await notifyUsers(ids, { title: `Requirement ${updated.reqCode || updated.title} assigned to you`, message: `${updated.title}${cl && cl.name ? ` — ${cl.name}` : ''} — ${updated.department || 'no department'}.\nOpen: /requirements/${updated.id}` });
   return updated;
 }
 

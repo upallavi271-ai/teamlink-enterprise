@@ -3233,16 +3233,22 @@ async function notifyAssignment(requirement, actorId, verb = 'assigned to you') 
   seatLeads.forEach((id) => { if (!ids.includes(id)) ids.push(id); });
   // the TL with no recruiter on it yet hears what to do next (founder 2026-10-29): post it, and pick who gets the responses
   const tlTodo = requirement.tlId && !requirement.recruiterId && !csv(requirement.recruiterIds).length;
+  // THE CLIENT'S NAME IN THE NOTICE (founder 2026-12-03: "ey client oo clients names kuda vundali")
+  const clientName = requirement.internal ? 'TeamLink (internal)'
+    : (requirement.client && requirement.client.name)
+      || (requirement.clientId ? ((await prisma.client.findUnique({ where: { id: requirement.clientId }, select: { name: true } }).catch(() => null)) || {}).name : null)
+      || null;
+  const forWhom = clientName ? ` — ${clientName}` : '';
   await notifyUsers(ids.filter((id) => !(tlTodo && id === requirement.tlId)), {
     title: `Requirement ${requirement.reqCode || requirement.title} ${verb}`,
-    message: `${requirement.title} — ${requirement.department || 'no department'}.`,
+    message: `${requirement.title}${forWhom} — ${requirement.department || 'no department'}.`,
     exceptUserId: actorId,
     open: `/requirements/${requirement.id}`,
   });
   if (tlTodo) {
     await notifyUsers([requirement.tlId], {
       title: `You got a new requirement: ${requirement.reqCode || requirement.title}`,
-      message: `${requirement.title} — post it anywhere you want. While posting, pick the recruiter who gets all its responses.`,
+      message: `${requirement.title}${forWhom} — post it anywhere you want. While posting, pick the recruiter who gets all its responses.`,
       exceptUserId: actorId,
       open: `/requirements/${requirement.id}`,
     });
