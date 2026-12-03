@@ -897,12 +897,15 @@ router.get('/', async (req, res) => {
   const idsHere = filtered.map((t) => t.id);
   const [allocRows, billRows] = await Promise.all([
     prisma.invoicePayment.findMany({ where: { bankTxnId: { in: idsHere } }, select: { bankTxnId: true, amount: true, invoiceId: true } }),
-    prisma.officeExpense.findMany({ where: { bankTxnId: { in: idsHere } }, select: { bankTxnId: true, monthlyAmount: true, tdsAmount: true, expenseCode: true, vendor: true, category: true } }),
+    prisma.officeExpense.findMany({ where: { bankTxnId: { in: idsHere } }, select: { id: true, bankTxnId: true, monthlyAmount: true, tdsAmount: true, expenseCode: true, vendor: true, category: true, proofName: true, proofFile: true } }),
   ]);
   const allocBy = new Map();
   allocRows.forEach((p) => { const a = allocBy.get(p.bankTxnId) || { p: 0, invoiceIds: new Set() }; a.p += BIC.toPaise(p.amount); a.invoiceIds.add(p.invoiceId); allocBy.set(p.bankTxnId, a); });
   const billBy = new Map();
   billRows.forEach((b) => { const a = billBy.get(b.bankTxnId) || { p: 0, labels: [] }; a.p += BIC.toPaise(b.monthlyAmount) - BIC.toPaise(b.tdsAmount); a.labels.push(b.expenseCode || b.vendor || b.category); billBy.set(b.bankTxnId, a); });
+  // The office bills each line paid, with the bill / challan on them: the statement line is one proof, this file the other.
+  const proofsBy = new Map();
+  billRows.forEach((b) => { const a = proofsBy.get(b.bankTxnId) || []; a.push({ id: b.id, code: b.expenseCode || b.vendor || b.category, proofName: b.proofName || null, hasFile: !!b.proofFile }); proofsBy.set(b.bankTxnId, a); });
   res.json(filtered.map((t) => {
     const needsMatch = txnState(t) === 'Unmatched';
     const read = readLine(t, ctx);
@@ -928,6 +931,7 @@ router.get('/', async (req, res) => {
         row.difference = null;
       }
     }
+    row.bills = proofsBy.get(t.id) || [];
     row.breakHere = breaks.get(t.id) || null;
     // S5: what the app would do with a line nobody has filed yet.
     if (lineOpen(t, loanLinked)) {

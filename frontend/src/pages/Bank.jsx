@@ -925,6 +925,55 @@ function PlanLine({ txn, canManage, act, busy }) {
 const POSSIBLE_KINDS = ['possible', 'named', 'amount', 'many', 'client'];
 const isPossible = (t) => t.type === 'Credit' && t.read && (POSSIBLE_KINDS.includes(t.read.kind) || (t.read.kind === 'already' && !t.read.clear));
 
+// The two proofs of a payment filed as an office expense: the bank statement line itself, and the bill / challan.
+function ExpenseProofs({ txn }) {
+  const { user } = useAuth();
+  const [added, setAdded] = useState({});
+  const [busy, setBusy] = useState(null);
+  const [error, setError] = useState('');
+  if (!txn.bills?.length) return null;
+  const canEdit = can(user, 'accounts', 'accounts', 'Office & Expenses', 'edit');
+  const upload = async (id, file) => {
+    if (!file) return;
+    setBusy(id); setError('');
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const r = await api.post(`/office-expenses/${id}/proof`, fd);
+      setAdded((a) => ({ ...a, [id]: r.data.proofName || file.name }));
+    } catch (e) { setError(e.response?.data?.error || 'The file could not be uploaded.'); }
+    setBusy(null);
+  };
+  const view = async (id) => {
+    setError('');
+    try {
+      const r = await api.get(`/office-expenses/${id}/proof/file`, { params: { inline: 1 }, responseType: 'blob' });
+      window.open(URL.createObjectURL(r.data), '_blank');
+    } catch (e) { setError('The file could not be opened.'); }
+  };
+  return (
+    <div className="small-muted">
+      <div>✓ Proof 1: bank statement line</div>
+      {txn.bills.map((b) => {
+        const name = added[b.id] || b.proofName;
+        return (
+          <div key={b.id}>
+            {name ? '✓' : '✗'} Proof 2 ({b.code}): {name || 'bill / challan not added'}{' '}
+            {(added[b.id] || b.hasFile) && <button type="button" className="link-btn" onClick={() => view(b.id)}>View</button>}{' '}
+            {canEdit && (
+              <label className="link-btn" style={{ cursor: 'pointer' }}>
+                {busy === b.id ? 'Uploading…' : name ? 'Replace' : 'Add bill / challan'}
+                <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" hidden disabled={busy === b.id} onChange={(e) => { upload(b.id, e.target.files[0]); e.target.value = ''; }} />
+              </label>
+            )}
+          </div>
+        );
+      })}
+      {error && <div className="status priority-high">{error}</div>}
+    </div>
+  );
+}
+
 // What the app thinks a line is, before anyone has said anything.
 function Thinks({ txn }) {
   if (txn.category || txn.counterparty) {
@@ -932,6 +981,7 @@ function Thinks({ txn }) {
       <>
         <b>{txn.category || txn.counterparty}</b>{' '}
         <span className="status">{txn.categoryKind === 'transfer' ? 'our own transfer' : txn.categoryKind === 'hand' ? 'hand loan' : 'office expense'}</span>
+        <ExpenseProofs txn={txn} />
       </>
     );
   }
@@ -1303,6 +1353,7 @@ function Against({ txn }) {
       <>
         <b>{txn.category || txn.counterparty}</b>{' '}
         <span className="status">{txn.categoryKind === 'transfer' ? 'our own transfer' : txn.categoryKind === 'hand' ? 'hand loan' : 'office expense'}</span>
+        <ExpenseProofs txn={txn} />
       </>
     );
   }
