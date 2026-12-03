@@ -420,7 +420,9 @@ export default function Clients() {
     ...filters, department: pf.department || '', owner: pf.bdeId || '', recruiter: pf.recruiterId || '', clientId: pf.clientId || '',
   }), [filters, pf.department, pf.bdeId, pf.recruiterId, pf.clientId]);
   const has = (k) => (meta?.filters || []).includes(k);
-  const pairsOf = (c, skip) => (c.reqPairs || []).filter((x) => (skip === 'reqSpec' || !ef.reqSpec || x.s === ef.reqSpec)
+  // a picked recruiter keeps only the requirements they are on (founder 2026-12-03): their specializations, qualifications, designations
+  const recruiterOk = (x) => !ef.recruiter || !Array.isArray(x.r) || x.r.includes(ef.recruiter);
+  const pairsOf = (c, skip) => (c.reqPairs || []).filter((x) => recruiterOk(x) && (skip === 'reqSpec' || !ef.reqSpec || x.s === ef.reqSpec)
     && (skip === 'reqQual' || !ef.reqQual || x.q === ef.reqQual) && (skip === 'reqTitle' || !ef.reqTitle || x.t === ef.reqTitle));
   const activeFilterCount = Object.values(filters).filter(Boolean).length;
   const panelFilterCount = Object.entries(filters).filter(([k, v]) => k !== 'search' && v).length;
@@ -473,7 +475,7 @@ export default function Clients() {
       { key: 'reqQual', get: (c) => (c.reqPairs ? [...new Set(pairsOf(c, 'reqQual').map((x) => x.q).filter(Boolean))] : c.reqQuals || []) },
       { key: 'reqTitle', get: (c) => (c.reqPairs ? [...new Set(pairsOf(c, 'reqTitle').map((x) => x.t).filter(Boolean))] : c.reqTitles || []) },
     ];
-  }, [expiringIds, today, ef.reqSpec, ef.reqQual, ef.reqTitle]);
+  }, [expiringIds, today, ef.reqSpec, ef.reqQual, ef.reqTitle, ef.recruiter]);
   const matchAll = (c) => fields.every((f) => !ef[f.key] || hitField(f, c, ef[f.key]));
 
   // search → (view) → archived rule. ARCHIVED — hidden from every view

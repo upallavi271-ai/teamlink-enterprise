@@ -729,7 +729,9 @@ async function clientWorkload(user, clients, { allClients = false } = {}) {
       reqSpecs: [...new Set(allReqs.map((x) => SPC.canon((specLab && x.specialisationId && specLab.spec(x.specialisationId)) || CF.tidy(x.specialisation))).filter(Boolean))],
       // each requirement's own specialization / qualification / designation together (founder 2026-12-03: "bio chemistry click cheyyaganey,
       // dhaani related dhey designation lo display avvali") - the page links the three drop-downs through these
-      reqPairs: allReqs.map((x) => ({ s: SPC.canon((specLab && x.specialisationId && specLab.spec(x.specialisationId)) || CF.tidy(x.specialisation)) || null, q: (specLab && x.qualificationId && specLab.qual(x.qualificationId)) || null, t: SPC.tidy(x.title) && !CF.isNoteTitle(CF.tidy(x.title)) ? SPC.tidy(x.title) : null })).filter((x) => x.s || x.q || x.t),
+      // r: the recruiters on that requirement (founder 2026-12-03: "recruiter name filter pedithey, ahh recruiter ki vunna specialization,
+      // designation etc... thanaki related vi anni update avvali") - picking a recruiter leaves only their requirements' values
+      reqPairs: allReqs.map((x) => ({ s: SPC.canon((specLab && x.specialisationId && specLab.spec(x.specialisationId)) || CF.tidy(x.specialisation)) || null, q: (specLab && x.qualificationId && specLab.qual(x.qualificationId)) || null, t: SPC.tidy(x.title) && !CF.isNoteTitle(CF.tidy(x.title)) ? SPC.tidy(x.title) : null, r: [...new Set([x.recruiter && x.recruiter.name, ...String(x.recruiterIds || '').split(',').map((v) => coName.get(v.trim()))].filter(Boolean))] })).filter((x) => x.s || x.q || x.t),
       reqQuals: [...new Set(allReqs.map((x) => specLab && x.qualificationId && specLab.qual(x.qualificationId)).filter(Boolean))],
       reqTitles: [...new Set(allReqs.map((x) => CF.tidy(x.title)).filter((t) => t && !CF.isNoteTitle(t)).map((t) => SPC.tidy(t)))],
       awaitingDecision: awaitingDecision.length,
