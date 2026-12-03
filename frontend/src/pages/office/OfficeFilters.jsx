@@ -102,7 +102,18 @@ export function OfficeFilterBar({
         <ManySelect label="Payment mode" allLabel="All payment modes" value={f.mode} onChange={(v) => set({ mode: v })} options={opts(fc.mode)} loading={!facets} />
         <FacetSelect label="Source" allLabel="All sources" value={f.source} onChange={(v) => set({ source: v })} options={opts(fc.source)} loading={!facets} />
         {/* Repeats every month / year, or paid once (founder 2026-11-26) */}
-        <FacetSelect label="Monthly / One-time" allLabel="All (monthly and one-time)" value={f.repeats || ''} onChange={(v) => set({ repeats: v })} options={[...opts(fc.repeats, (o) => (o.value === 'Yearly' ? 'Yearly payment' : (o.label || o.value))), ...((fc.repeats || []).some((o) => o.value === 'Yearly') ? [] : [{ value: 'Yearly', label: 'Yearly payment', count: 0 }]), ...(f.repeats === 'NotYearly' ? [{ value: 'NotYearly', label: 'All except yearly' }] : [])]} loading={!facets} />
+        <label className="lph-facet">
+          {/* a plain list: "Yearly payment" is offered even when nothing is yearly yet (founder 2026-12-03) */}
+          <span className="lph-facet-lbl">Monthly / One-time</span>
+          <select value={f.repeats || ''} onChange={(e) => set({ repeats: e.target.value })}>
+            <option value="">All (monthly and one-time)</option>
+            {[['Monthly', 'Monthly payment'], ['One-time', 'One-time payment'], ['Yearly', 'Yearly payment'], ['NotYearly', 'All except yearly'],
+              ...(fc.repeats || []).filter((o) => !['Monthly', 'One-time', 'Yearly'].includes(o.value)).map((o) => [o.value, o.label || o.value])].map(([v, l]) => {
+              const n = (fc.repeats || []).find((o) => o.value === v)?.n;
+              return <option key={v} value={v}>{v === 'NotYearly' || !facets ? l : `${l} (${n || 0})`}</option>;
+            })}
+          </select>
+        </label>
       </div>
       <FilterChips filters={chips} onClearAll={on ? clearAll : undefined} />
     </div>
