@@ -1666,7 +1666,9 @@ router.get('/:id/overview', async (req, res) => {
   });
   const tally = (m) => [...m.entries()].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count);
   // Review #3 §5 — Assigned TL on the Client 360 comes from its requirements.
-  const tlIds = [...new Set(requirements.map((r) => r.tlId).filter(Boolean))];
+  const RTL = require('../utils/reqTeamLeads'); // eslint-disable-line global-require
+  await RTL.ensure().catch(() => {});
+  const tlIds = [...new Set(requirements.flatMap((r) => RTL.tlsOf(r)).filter(Boolean))];
   const tlNames = (!forClient && tlIds.length)
     ? new Map((await prisma.user.findMany({ where: { id: { in: tlIds } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]))
     : new Map();
@@ -1721,6 +1723,8 @@ router.get('/:id/overview', async (req, res) => {
         recruiterName: r.recruiter ? r.recruiter.name : null,
         bdeName: r.bde ? r.bde.name : null,
         tlName: forClient ? null : ((r.tlId && tlNames.get(r.tlId)) || r.tl || null),
+        // every team lead on it, the main one first (founder 2026-12-03: two or more team leads on one requirement)
+        tlNames: forClient ? [] : RTL.tlsOf(r).map((id) => tlNames.get(id)).filter(Boolean),
         live: requirementIsLive(r.status),
         ...(forClient ? {} : {
           filled: joinedOfJob.get(r.id) || 0,

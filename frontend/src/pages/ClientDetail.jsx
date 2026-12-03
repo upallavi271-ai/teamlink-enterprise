@@ -4,6 +4,8 @@ import { ClientContacts, ClientCredit, PortalUsage } from '../components/clients
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import RequirementBulk from '../components/jobs/RequirementBulk.jsx'; // tick requirements -> assign team leads / recruiters (2026-12-03)
+import { assignKinds } from '../components/jobs/reqActions.js';
 import api from '../api';
 import Modal from '../components/Modal.jsx';
 import {
@@ -303,6 +305,18 @@ export default function ClientDetail() {
     ],
   });
   const reqPage = usePaged(reqLf.rows);
+  // TICK AND ASSIGN (founder 2026-12-03: "ee requirements ni keerthana ki bhavana iddhariki okatey sari assign cheyyali, left side lo check boxes
+  // ... yentha mandhi kaina assign chesey laaga"): tick any requirements, then Assign team leads / Assign recruiters - one or more people, all
+  // ticked requirements at once (components/jobs/RequirementBulk.jsx; the server checks the permission again)
+  const kinds = assignKinds(user);
+  const mayTick = !data.redacted && kinds.length > 0;
+  const [ticked, setTicked] = useState(() => new Set());
+  const [assignKind, setAssignKind] = useState(null);
+  const tick = (id) => setTicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const shownIds = reqPage.slice.map((r) => r.id);
+  const allShownTicked = shownIds.length > 0 && shownIds.every((id) => ticked.has(id));
+  const tickAllShown = () => setTicked((s) => { const n = new Set(s); if (allShownTicked) shownIds.forEach((id) => n.delete(id)); else shownIds.forEach((id) => n.add(id)); return n; });
+  const tickedItems = (data.requirements || []).filter((r) => ticked.has(r.id)).map((r) => ({ id: r.id, reqCode: r.reqCode, title: r.title }));
   const candLf = useListFilters(data.candidates, [
     { key: 'q', type: 'search', placeholder: 'Search name, requirement or role…', get: (a) => `${a.candidateName || ''} ${a.requirementCode || ''} ${a.requirementTitle || ''} ${a.candidateDesignation || ''}` },
     { key: 'stage', label: 'Step', primary: true, get: (a) => stepOf(a) },
@@ -837,12 +851,29 @@ export default function ClientDetail() {
           </div>
         )}
         <ListFilterBar lf={reqLf} storageKey="cl360-req" noun="requirements" />
+        {mayTick && ticked.size > 0 && (
+          <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 12px', margin: '8px 0' }}>
+            <b>{`${ticked.size} requirement${ticked.size === 1 ? '' : 's'} ticked`}</b>
+            {kinds.includes('assign-tl') && <button type="button" className="btn btn-sm btn-primary" onClick={() => setAssignKind('assign-tl')}>Assign team leads</button>}
+            {kinds.includes('assign-recruiter') && <button type="button" className="btn btn-sm" onClick={() => setAssignKind('assign-recruiter')}>Assign recruiters</button>}
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setTicked(new Set())}>Clear</button>
+          </div>
+        )}
+        {assignKind && (
+          <RequirementBulk
+            kind={assignKind}
+            items={tickedItems}
+            onClose={() => setAssignKind(null)}
+            onDone={() => { load(); }}
+          />
+        )}
         {/* 8 columns (simplicity checklist #12). Department, Priority and
             Recruiter are filters here and on the job's own page. */}
         <div className="tbl-wrap">
           <table>
             <thead>
               <tr>
+                {mayTick && <th style={{ width: 32 }}><input type="checkbox" aria-label="Tick every requirement on this page" checked={allShownTicked} onChange={tickAllShown} /></th>}
                 <th>Requirement ID</th><th>Requirement</th><th>Location</th><th>Openings</th>
                 {!data.redacted && <><th>Filled</th><th>Recruiters</th></>}
                 <th>Due date</th><th>Status</th>
@@ -851,6 +882,11 @@ export default function ClientDetail() {
             <tbody>
               {reqPage.slice.map((r) => (
                 <tr key={r.id} {...rowClickProps(() => navigate(`/requirements/${r.id}`), { href: `/requirements/${r.id}` })}>
+                  {mayTick && (
+                    <td onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                      <input type="checkbox" aria-label={`Tick ${r.reqCode || r.title}`} checked={ticked.has(r.id)} onChange={() => tick(r.id)} />
+                    </td>
+                  )}
                   <td><Link to={`/requirements/${r.id}`}>{r.reqCode || r.id.slice(0, 8)}</Link></td>
                   <td>{r.title}</td>
                   <td className="cell-muted">{r.location || '—'}</td>
@@ -860,7 +896,8 @@ export default function ClientDetail() {
                       <td className="cell-muted">{r.filled ? `${r.filled} of ${r.openings || 1}` : 'None yet'}</td>
                       <td className="cell-muted clrel-wrap">
                         {(r.recruiters || []).length ? r.recruiters.join(', ') : <span className="rr-unassigned">Needs a recruiter</span>}
-                        {r.tlName ? <span className="clrel-sub">{`TL ${r.tlName}`}</span> : null}
+                        {(r.tlNames && r.tlNames.length) ? <span className="clrel-sub">{`${r.tlNames.length > 1 ? 'TLs' : 'TL'} ${r.tlNames.join(', ')}`}</span>
+                          : r.tlName ? <span className="clrel-sub">{`TL ${r.tlName}`}</span> : null}
                       </td>
                     </>
                   )}
@@ -868,8 +905,8 @@ export default function ClientDetail() {
                   <td>{r.displayStatus ? <JobStatusChip status={r.displayStatus} /> : <span className={`status ${requirementBadgeClass(r.status)}`}>{requirementStatusLabel(r.status)}</span>}</td>
                 </tr>
               ))}
-              {!data.requirements.length && <Empty cols={8}>{canNewJob ? 'No requirements yet. Press + New Requirement to add one.' : 'No requirements yet.'}</Empty>}
-              {data.requirements.length > 0 && !reqLf.rows.length && <tr><td colSpan={8} style={{ padding: 0 }}><ListEmpty lf={reqLf} noun="requirements" /></td></tr>}
+              {!data.requirements.length && <Empty cols={mayTick ? 9 : 8}>{canNewJob ? 'No requirements yet. Press + New Requirement to add one.' : 'No requirements yet.'}</Empty>}
+              {data.requirements.length > 0 && !reqLf.rows.length && <tr><td colSpan={mayTick ? 9 : 8} style={{ padding: 0 }}><ListEmpty lf={reqLf} noun="requirements" /></td></tr>}
             </tbody>
           </table>
         </div>
