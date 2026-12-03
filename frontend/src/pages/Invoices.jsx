@@ -1035,7 +1035,12 @@ export default function Invoices() {
                 <strong>{money2(totals.receivable)}</strong>
                 <em className="inv-tdssplit">TDS reduced {money2(totals.tds)}</em>
               </div>
-              {badge('received', 'Received', totals.received)}
+              {/* founder 2026-12-03: what actually came, and the TDS the client cut on it */}
+              <div className="inv-badge" title="Money that actually came in, and the TDS cut on those invoices">
+                <span>Received (actual)</span>
+                <strong>{money2(totals.received)}</strong>
+                <em className="inv-tdssplit">TDS cut {money2(sumOf(rows.filter((x) => x.received > 0), (x) => x.tds))}</em>
+              </div>
               {badge('pending', 'Pending invoice amount', totals.pending)}
               {/* founder 2026-11-28: "Final amount" is what is ours - GST and TDS both taken out (Before GST - TDS). */}
               <div className="inv-badge" data-testid="inv-final-amount" title={`Before GST less TDS, across the ${rows.length} invoice(s) the filters leave`}>
@@ -1082,7 +1087,7 @@ export default function Invoices() {
                       <td className="inv-mono"><Link to={`/invoices/${r.id}`}>{r.invoiceNumber || '—'}</Link></td>
                       <td>{r.candidate || '—'}</td>
                       <td>{r.client || '—'}</td>
-                      <td className="num">{r.received > 0 ? money2(r.received) : '—'}</td>
+                      <td className="num">{r.received > 0 ? money2(r.received) : '—'}{r.received > 0 && r.tds > 0 && <div className="small-muted">TDS cut {money2(r.tds)}</div>}</td>
                       <td>{r.eligible ? 'Yes' : <span className="small-muted">No — {r.why}</span>}</td>
                     </tr>
                   ))}
