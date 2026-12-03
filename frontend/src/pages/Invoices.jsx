@@ -207,6 +207,31 @@ const howPaidAll = (list) => {
   return [...n.entries()].map(([k, c]) => `${k}: ${c}`).join(' · ');
 };
 
+// PROFIT or LOSS of the period, on the Invoices page too (founder 2026-12-03). The same figure as Profit & Loss
+// (invoices after TDS less everything spent), for the whole company in whole months - the other filters do not change it.
+function PnlBadge({ period }) {
+  const [p, setP] = useState(null);
+  const from = periodOn(period) ? period.from : '';
+  const to = periodOn(period) ? period.to : '';
+  useEffect(() => {
+    let alive = true;
+    setP(null);
+    api.get('/reports/accounts/pnl', { params: from ? { from, to } : {} })
+      .then((r) => { if (alive) setP(r.data.summary || false); })
+      .catch(() => { if (alive) setP(false); });
+    return () => { alive = false; };
+  }, [from, to]);
+  if (p === false) return null;
+  const loss = p && p.result < 0;
+  return (
+    <div className="inv-badge inv-badge-wide" data-testid="inv-pnl">
+      <span>{p ? (loss ? 'Loss' : 'Profit') : 'Profit / Loss'} · {from ? 'months of the period' : 'all closed months'} · whole company</span>
+      <strong style={{ color: loss ? '#b42318' : '#067647' }}>{p ? money2(Math.abs(p.result)) : '…'}</strong>
+      {p && <em className="inv-tdssplit">Invoices after TDS {money2(p.final)} − spent {money2(p.costs)}</em>}
+    </div>
+  );
+}
+
 export default function Invoices() {
   const { user } = useAuth();
   const clientLabel = useClientLabel();
@@ -1044,6 +1069,7 @@ export default function Invoices() {
             {/* P4 — the totals of the invoices shown, in the order an invoice
                 adds up: Before GST → GST → After GST → TDS → Net → Received → Balance. */}
             <div className="inv-badges" aria-live="polite">
+              <PnlBadge period={period} />
               {badge('before', 'Before GST', totals.before)}
               {badge('gst', 'GST charged', totals.gst)}
               {badge('after', 'After GST', totals.after)}
