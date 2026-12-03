@@ -39,9 +39,9 @@ const E = require('../src/omniwa/education');
   r = F.turn('M.Tech CSE', r.state, 'c1');
   assert.match(r.reply, /Which year/);
   assert.match(F.turn('salary is low', r.state, 'c1').reply, /final salary/i);
-  let s = r.state; const seen = [];
-  while (s.key !== 'consent') { seen.push(s.key); s = F.turn(s.key === 'teaching' ? 'fresher' : 'answer', s, 'c1').state; }
-  assert.ok(seen.includes('industry') && seen.includes('docspg') && !seen.includes('phd') && !seen.includes('docsexp'), seen.join(','));
+  let s = r.state; const keys = [];
+  while (s.key !== 'consent') { keys.push(s.key); s = F.turn(s.key === 'teaching' ? 'fresher' : 'answer', s, 'c1').state; }
+  assert.ok(keys.includes('industry') && keys.includes('docspg') && !keys.includes('phd') && !keys.includes('docsexp'), keys.join(','));
   const end = F.turn('yes', s, 'c1');
   assert.ok(end.reply.includes(F.REGISTER_LINK) && end.handoff && end.state.done);
   assert.equal(F.turn('yes', end.state, 'c1'), null, 'finished: not asked again');
