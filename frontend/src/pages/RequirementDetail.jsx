@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import JobAutoMessages from '../components/automsg/JobAutoMessages.jsx'; // automatic stage messages: this job's setting
 import { RequirementIndustryCard } from '../components/ats/OfferBgv.jsx'; // industry checklist, BGV needed, gender/age criteria
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { BackLink } from '../utils/keepPlace.jsx'; // Back goes to the page you came from (2026-12-03)
 import { rowClickProps } from '../utils/rowClick.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import TabStrip from '../components/ui/TabStrip.jsx'; // main tabs + More menu + the caption line (founder 2026-11-20)
@@ -1223,7 +1224,7 @@ export default function RequirementDetail() {
 
   return (
     <div>
-      <Link className="small-muted" to="/requirements">← Requirements</Link>
+      <BackLink to="/requirements" label="← Requirements" />
 
       {!r.internal && <JobDupNote jobId={r.id} onOpenList={() => navigate('/requirements?tab=duplicates')} />}
       {!r.internal && <ChangeReviewBanner jobId={r.id} onChanged={load} />}

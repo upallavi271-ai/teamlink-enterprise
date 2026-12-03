@@ -3,6 +3,7 @@ import { ClientAiSummary } from '../components/atsPlus/BusinessDev.jsx'; // AI c
 import { ClientContacts, ClientCredit, PortalUsage } from '../components/clients/ClientDepth.jsx'; // unlimited contacts with roles, credit terms, portal usage (audit 133 / 134 / 142 / 711)
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { BackLink } from '../utils/keepPlace.jsx'; // Back goes to the page you came from (2026-12-03)
 import { useAuth } from '../context/AuthContext.jsx';
 import RequirementBulk from '../components/jobs/RequirementBulk.jsx'; // tick requirements -> assign team leads / recruiters (2026-12-03)
 import { assignKinds } from '../components/jobs/reqActions.js';
@@ -538,7 +539,7 @@ export default function ClientDetail() {
 
   return (
     <div>
-      <Link className="small-muted" to="/clients">← Clients</Link>
+      <BackLink to="/clients" label="← Clients" />
       <div className="page-head" style={{ marginTop: 10 }}>
         <div>
           <h1 style={{ fontSize: 20 }}>{c.name}</h1>

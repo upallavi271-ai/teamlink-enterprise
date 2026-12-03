@@ -4,6 +4,7 @@ import CallHistory from '../components/browsercall/CallHistory.jsx'; // real bro
 import CandidateHistory from '../components/ats/CandidateHistory.jsx'; // History tab: the complete history of the person (applications, totals, one timeline)
 import { DupBanner } from '../components/duplicates/DupChip.jsx'; // dup_
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { BackLink } from '../utils/keepPlace.jsx'; // Back goes to the page you came from (2026-12-03)
 import api from '../api';
 import { ApplicationExtrasCard } from '../components/ats/OfferBgv.jsx'; // industry checklist, gender/age flag, BGV, counter-offers
 import { useAuth } from '../context/AuthContext.jsx';
@@ -426,7 +427,7 @@ export default function CandidateDetail() {
 
   return (
     <div>
-      <Link className="small-muted" to="/candidates">← Back to candidates</Link>
+      <BackLink to="/candidates" label="← Back to candidates" />
       {/* cand7_: initials · name · phone · email · location · current step +
           the big Call / WhatsApp / Mail / SMS buttons; the portal invite beside them. */}
       <div style={{ marginTop: 10 }}>

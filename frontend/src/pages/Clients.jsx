@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useKeptState } from '../utils/keepPlace.js'; // Back from a client: the open card, search, filters and sort as you left them (2026-12-03)
+import { useKeptState } from '../utils/keepPlace.jsx'; // Back from a client: the open card, search, filters and sort as you left them (2026-12-03)
 import { ListFilterStrip, useListXf } from '../components/ats/ListFilters.jsx';
 import api from '../api';
 import Pager, { usePaged } from '../components/Pager.jsx';

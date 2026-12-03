@@ -1,7 +1,7 @@
 import BRAND from '../brand.js'; // NISH (IT staffing): Hiring type in place of Department
 import { cloneElement, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { useKeptState } from '../utils/keepPlace.js'; // Back to this page: the same view, sort, page and requirement (2026-12-03)
+import { useKeptState } from '../utils/keepPlace.jsx'; // Back to this page: the same view, sort, page and requirement (2026-12-03)
 import { ListFilterStrip, useListXf } from '../components/ats/ListFilters.jsx';
 import api from '../api';
 import RequirementForm from '../components/RequirementForm.jsx';
