@@ -532,6 +532,7 @@ async function clientWorkload(user, clients, { allClients = false } = {}) {
   const bucket = () => new Map(ids.map((id) => [id, []]));
   const reqsByClient = bucket();
   const CF = require('../utils/candidateFields'); // eslint-disable-line global-require
+  const SPC = require('../utils/specCanon'); // eslint-disable-line global-require
   const specLab = await CF.labels();
   reqRows.forEach((r) => { if (reqsByClient.has(r.clientId)) reqsByClient.get(r.clientId).push(r); });
   const appsByClient = bucket();
@@ -725,9 +726,12 @@ async function clientWorkload(user, clients, { allClients = false } = {}) {
       nextActionOverdue: overdue.length > 0,
       openRequirements: reqs.length,
       // the Specialization / Qualification / Designation filters (2026-11-17): what this client's requirements ask for
-      reqSpecs: [...new Set(allReqs.map((x) => (specLab && x.specialisationId && specLab.spec(x.specialisationId)) || CF.tidy(x.specialisation)).filter(Boolean))],
+      reqSpecs: [...new Set(allReqs.map((x) => SPC.canon((specLab && x.specialisationId && specLab.spec(x.specialisationId)) || CF.tidy(x.specialisation))).filter(Boolean))],
+      // each requirement's own specialization / qualification / designation together (founder 2026-12-03: "bio chemistry click cheyyaganey,
+      // dhaani related dhey designation lo display avvali") - the page links the three drop-downs through these
+      reqPairs: allReqs.map((x) => ({ s: SPC.canon((specLab && x.specialisationId && specLab.spec(x.specialisationId)) || CF.tidy(x.specialisation)) || null, q: (specLab && x.qualificationId && specLab.qual(x.qualificationId)) || null, t: SPC.tidy(x.title) && !CF.isNoteTitle(CF.tidy(x.title)) ? SPC.tidy(x.title) : null })).filter((x) => x.s || x.q || x.t),
       reqQuals: [...new Set(allReqs.map((x) => specLab && x.qualificationId && specLab.qual(x.qualificationId)).filter(Boolean))],
-      reqTitles: [...new Set(allReqs.map((x) => CF.tidy(x.title)).filter((t) => t && !CF.isNoteTitle(t)))],
+      reqTitles: [...new Set(allReqs.map((x) => CF.tidy(x.title)).filter((t) => t && !CF.isNoteTitle(t)).map((t) => SPC.tidy(t)))],
       awaitingDecision: awaitingDecision.length,
       // --- §9 relationship numbers -------------------------------------
       activeRequirements: reqs.length,

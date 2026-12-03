@@ -27,9 +27,41 @@ const SMALL = /^(and|the|of|in|for|to|on|at|by|or)$/i;
 // short forms written in capitals whatever the case they were typed in
 const SHORT_FORMS = new Set(['cse', 'ece', 'eee', 'it', 'cs', 'ai', 'ml', 'ds', 'hr', 'mba', 'mca', 'bca', 'bba', 'bcom', 'mcom', 'msc', 'bsc', 'mpc', 'bpc', 'cec', 'mec', 'hec', 'mlt', 'dmlt', 'ent', 'dvl', 'obg', 'obgy', 'rmo', 'ot', 'icu', 'nicu', 'picu', 'ccu', 'er', 'mbbs', 'md', 'ms', 'dm', 'mch', 'dnb', 'bds', 'mds', 'bhms', 'bams', 'gnm', 'anm', 'iti', 'phd', 'ug', 'pg', 'qa', 'qc', 'rnd', 'sap', 'erp', 'ui', 'ux', 'iot', 'vlsi', 'cad', 'cam', 'hvac', 'ece', 'eie', 'ice', 'csm', 'csd', 'aiml', 'aids', 'bfsi', 'kyc', 'gst', 'tds', 'mis', 'crm', 'bpo', 'kpo', 'nlp', 'sql', 'aws', 'gcp']);
 
+// SPELLING SLIPS (founder 2026-12-03: "Pharmcology (1)" and "Pharmacology (2)" - "rendu okatey kadha"): a long word one letter off a
+// known subject (a letter missing, extra, changed or two swapped) reads as that subject - Pharmcology / Pharmocology / Pharamcology ->
+// Pharmacology. Only words of 8+ letters and only ONE slip, so different subjects (Psychology / Physiology) never merge.
+const SUBJECTS = ['anatomy', 'physiology', 'biochemistry', 'pharmacology', 'pathology', 'microbiology', 'paediatrics', 'pediatrics', 'orthopaedics',
+  'orthopedics', 'ophthalmology', 'dermatology', 'psychiatry', 'radiology', 'radiodiagnosis', 'anaesthesiology', 'anesthesiology', 'anaesthesia',
+  'anesthesia', 'cardiology', 'neurology', 'nephrology', 'gastroenterology', 'oncology', 'pulmonology', 'physiotherapy', 'pharmaceutics',
+  'pharmacognosy', 'pharmaceutical', 'mathematics', 'chemistry', 'biotechnology', 'mechanical', 'electrical', 'electronics', 'engineering',
+  'medicine', 'community', 'forensic', 'professor', 'assistant', 'associate', 'management', 'commerce', 'emergency', 'obstetrics',
+  'gynaecology', 'gynecology', 'otorhinolaryngology', 'endocrinology', 'neurosurgery', 'urology', 'dentistry', 'periodontics', 'prosthodontics',
+  'orthodontics', 'endodontics', 'pedodontics', 'radiotherapy', 'immunohematology', 'transfusion', 'statistics', 'economics', 'psychology'];
+const SUBJECT_SET = new Set(SUBJECTS);
+function oneSlip(a, b) { // true when a and b differ by exactly one edit (insert, delete, change, or two neighbours swapped)
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i += 1;
+  if (a.length === b.length) {
+    if (a.slice(i + 1) === b.slice(i + 1)) return true; // one letter changed
+    return a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2); // two swapped
+  }
+  const [lng, sht] = a.length > b.length ? [a, b] : [b, a];
+  return lng.slice(i + 1) === sht.slice(i); // one letter more / less
+}
+function fixSlips(text) {
+  return String(text == null ? '' : text).replace(/[A-Za-z]{8,}/g, (w) => {
+    const l = w.toLowerCase();
+    if (SUBJECT_SET.has(l)) return w;
+    const hit = SUBJECTS.find((sj) => sj.length >= 8 && oneSlip(l, sj));
+    if (!hit) return w;
+    return w === w.toUpperCase() ? hit.toUpperCase() : hit.charAt(0).toUpperCase() + hit.slice(1);
+  });
+}
+
 function canon(value) {
   if (value === null || value === undefined) return value;
-  const t = String(value).replace(/\s+/g, ' ').trim().replace(/^[-–,.:;\s]+|[-–,:;\s]+$/g, '');
+  const t = fixSlips(String(value).replace(/\s+/g, ' ').trim().replace(/^[-–,.:;\s]+|[-–,:;\s]+$/g, ''));
   if (!t) return '';
   const same = SPEC_SAME.find(([re]) => re.test(t));
   if (same) return same[1];
@@ -38,7 +70,7 @@ function canon(value) {
 
 // the casing / spacing tidy alone, without the branch names (the Qualification and Designation filters use it too)
 function tidy(value) {
-  const t = String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
+  const t = fixSlips(String(value == null ? '' : value).replace(/\s+/g, ' ').trim());
   if (!t) return '';
   let n = 0;
   // each run of letters on its own, so words after a hyphen or inside brackets read the same: IT-Software, Science (MPC)
@@ -80,4 +112,4 @@ function hookArgs(params) {
   if (params.action === 'upsert') { fix(a.create); fix(a.update); }
 }
 
-module.exports = { canon, tidy, hookArgs, SPEC_SAME, placeTidy };
+module.exports = { canon, tidy, hookArgs, SPEC_SAME, placeTidy, fixSlips };

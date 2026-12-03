@@ -405,6 +405,8 @@ export default function Clients() {
     ...filters, department: pf.department || '', owner: pf.bdeId || '', recruiter: pf.recruiterId || '', clientId: pf.clientId || '',
   }), [filters, pf.department, pf.bdeId, pf.recruiterId, pf.clientId]);
   const has = (k) => (meta?.filters || []).includes(k);
+  const pairsOf = (c, skip) => (c.reqPairs || []).filter((x) => (skip === 'reqSpec' || !ef.reqSpec || x.s === ef.reqSpec)
+    && (skip === 'reqQual' || !ef.reqQual || x.q === ef.reqQual) && (skip === 'reqTitle' || !ef.reqTitle || x.t === ef.reqTitle));
   const activeFilterCount = Object.values(filters).filter(Boolean).length;
   const panelFilterCount = Object.entries(filters).filter(([k, v]) => k !== 'search' && v).length;
 
@@ -448,11 +450,14 @@ export default function Clients() {
       { key: 'outstanding', get: (c) => (c.invoiceSummary?.outstanding > 0.5 ? '1' : null), label: () => 'Has unpaid invoices' },
       { key: 'overdue', get: (c) => OVERDUE_STEPS.filter((d) => (c.invoiceSummary?.overdueDays || 0) >= Number(d)), label: (v) => `Late ${v}+ days` },
       // what the client's requirements ask for (2026-11-17): a client is counted under each of its specializations / qualifications / designations
-      { key: 'reqSpec', get: (c) => c.reqSpecs || [] },
-      { key: 'reqQual', get: (c) => c.reqQuals || [] },
-      { key: 'reqTitle', get: (c) => c.reqTitles || [] },
+      // LINKED (founder 2026-12-03: "bio chemistry click cheyyaganey, dhaani related dhey designation lo display avvali"): read off each
+      // requirement's own specialization + qualification + designation together (reqPairs), so picking Biochemistry leaves only the
+      // Biochemistry designations - not every designation of a client that has one Biochemistry requirement
+      { key: 'reqSpec', get: (c) => (c.reqPairs ? [...new Set(pairsOf(c, 'reqSpec').map((x) => x.s).filter(Boolean))] : c.reqSpecs || []) },
+      { key: 'reqQual', get: (c) => (c.reqPairs ? [...new Set(pairsOf(c, 'reqQual').map((x) => x.q).filter(Boolean))] : c.reqQuals || []) },
+      { key: 'reqTitle', get: (c) => (c.reqPairs ? [...new Set(pairsOf(c, 'reqTitle').map((x) => x.t).filter(Boolean))] : c.reqTitles || []) },
     ];
-  }, [expiringIds, today]);
+  }, [expiringIds, today, ef.reqSpec, ef.reqQual, ef.reqTitle]);
   const matchAll = (c) => fields.every((f) => !ef[f.key] || hitField(f, c, ef[f.key]));
 
   // search → (view) → archived rule. ARCHIVED — hidden from every view
