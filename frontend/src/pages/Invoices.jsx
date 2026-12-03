@@ -1097,6 +1097,11 @@ export default function Invoices() {
                 <strong>{money2(totals.received)}</strong>
                 <em className="inv-tdssplit">TDS cut {money2(sumOf(rows.filter((x) => x.received > 0), (x) => x.tds))}</em>
                 <em className="inv-tdssplit">{howPaidAll(rows)}</em>
+                {/* founder 2026-12-03: for those who cut TDS - the TDS in total, and what they sent after cutting it */}
+                {(() => {
+                  const cut = rows.filter((x) => howPaid(x) === 'Paid after cutting TDS');
+                  return cut.length ? <em className="inv-tdssplit" data-testid="inv-aftertds">{cut.length} paid after cutting TDS: total TDS <b>{money2(sumOf(cut, (x) => x.tds))}</b> · amount they sent <b>{money2(sumOf(cut, (x) => x.received))}</b></em> : null;
+                })()}
                 <em className="inv-tdssplit">Including TDS: <b>{money2(totals.received + sumOf(rows.filter((x) => x.received > 0), (x) => x.tds))}</b></em>
               </div>
               {badge('pending', 'Pending invoice amount', totals.pending)}
