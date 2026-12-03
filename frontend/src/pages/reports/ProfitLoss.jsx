@@ -17,6 +17,37 @@ const monthName = (k) => (k ? `${MON[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)
 const tone = (n) => (n < 0 ? 'pl-neg' : 'pl-pos');
 const roleOf = (r) => String(r || '').replace(/^Employee\s*·\s*/i, '').replace(/^Employee$/i, '');
 
+const exact = (n) => `${n < 0 ? '−' : ''}₹${Math.abs(Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+// Money that actually came from the invoices, with the statement line each receipt is matched to (founder 2026-12-03).
+function Money({ d, s }) {
+  const r = d.receipts || { items: [], total: 0, matched: 0, unmatched: 0 };
+  return (
+    <div>
+      <p>
+        Money received from invoices: <b>{exact(r.total)}</b> · matched to a bank statement line <b>{exact(r.matched)}</b>
+        {' '}· not in a statement <b>{exact(r.unmatched)}</b>
+      </p>
+      <p>{s.result < 0 ? 'Loss' : 'Profit'} for the period: <b className={tone(s.result)}>{exact(s.result)}</b> (final amount {exact(s.final)} − spent {exact(s.costs)})</p>
+      <div style={{ overflowX: 'auto' }}>
+        <table className="table">
+          <thead><tr><th>Received on</th><th>Client</th><th>Invoice</th><th className="num">Amount</th><th>Matched to statement</th></tr></thead>
+          <tbody>
+            {r.items.map((x, i) => (
+              <tr key={i}>
+                <td>{x.date}</td><td>{x.client}</td><td>{x.invoice}</td><td className="num">{exact(x.amount)}</td>
+                <td>{x.statement ? `${x.statement.date} · ${exact(x.statement.amount)} · ${x.statement.text || ''}` : `Not in a statement (${x.method})`}</td>
+              </tr>
+            ))}
+            {!r.items.length && <tr><td colSpan="5">No money received in this period.</td></tr>}
+          </tbody>
+          <tfoot><tr><td colSpan="3"><b>TOTAL ({r.items.length})</b></td><td className="num"><b>{exact(r.total)}</b></td><td /></tr></tfoot>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function Share({ pct, kind }) {
   return <span className="pl-share" aria-hidden="true"><i className={kind} style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} /></span>;
 }
@@ -203,7 +234,7 @@ function Checks({ d }) {
   );
 }
 
-const VIEWS = [['people', 'People'], ['clients', 'Clients'], ['expenses', 'Expenses'], ['months', 'Month by month'], ['forecast', 'Forecast'], ['checks', 'To check']];
+const VIEWS = [['money', 'Money received'], ['people', 'People'], ['clients', 'Clients'], ['expenses', 'Expenses'], ['months', 'Month by month'], ['forecast', 'Forecast'], ['checks', 'To check']];
 
 export default function ProfitLoss() {
   const [d, setD] = useState(null);
@@ -260,6 +291,7 @@ export default function ProfitLoss() {
         ))}
       </div>
 
+      {view === 'money' && <Money d={d} s={s} />}
       {view === 'people' && <People d={d} />}
       {view === 'clients' && <Clients d={d} />}
       {view === 'expenses' && <Expenses d={d} />}

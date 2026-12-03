@@ -172,8 +172,31 @@ async function buildProfitLoss({
   // money owed now (every client invoice not paid in full, after notes)
   const owed = invoices.map((i) => CNU.pendingOf(i)).filter((p) => p > 0.5);
 
+  // MONEY RECEIVED FROM INVOICES (founder 2026-12-03): every receipt of the period, the exact amount, and the bank statement
+  // line it is matched to (a receipt with no line is said so). Read-only.
+  const receiptMonths = new Set((ranged ? months.filter((k) => k >= fromM && k <= toM) : months));
+  const allPays = await prisma.invoicePayment.findMany({ include: { invoice: { include: { client: true } } } });
+  const inMonths = allPays.filter((p) => receiptMonths.has(ym(p.date)) && Number(p.amount) > 0 && p.invoice && p.invoice.status !== 'Cancelled');
+  const lines = new Map((await prisma.bankTransaction.findMany({
+    where: { id: { in: [...new Set(inMonths.map((p) => p.bankTxnId).filter(Boolean))] } },
+    select: { id: true, date: true, amount: true, description: true, reference: true },
+  })).map((t) => [t.id, t]));
+  const receiptItems = inMonths.sort((a, b) => String(a.date).localeCompare(String(b.date))).map((p) => {
+    const t = p.bankTxnId ? lines.get(p.bankTxnId) : null;
+    return {
+      date: p.date, client: p.invoice.client?.name || '', invoice: p.invoice.invoiceNumber || '', amount: R2(p.amount), method: p.method || '',
+      statement: t ? { date: t.date, amount: R2(t.amount), text: t.reference || t.description } : null,
+    };
+  });
+  const sum2 = (list) => R2(list.reduce((n, x) => n + x.amount, 0));
+  const receipts = {
+    items: receiptItems, total: sum2(receiptItems),
+    matched: sum2(receiptItems.filter((x) => x.statement)), unmatched: sum2(receiptItems.filter((x) => !x.statement)),
+  };
+
   return {
     fy: fy.label, from: fy.start, to: fy.end, now,
+    receipts,
     rows,
     period: { months: scope, label: scope.length === 1 ? scope[0] : (scope.length ? `${scope[0]} to ${scope[scope.length - 1]}` : '') },
     ...breakdown,
@@ -192,6 +215,8 @@ async function buildProfitLoss({
     rules: 'Income is the fee on the month\'s invoices before GST, after credit notes. Final amount is that income less the TDS the clients cut (as Final amount on Invoices). Profit / loss = Final amount minus Spent. Costs are gross payroll, PF / ESI / PT and office bills before GST. Salary bills (the payroll\'s own payout), TDS deposits, assets bought and credit-card bill payments (what was bought on the card is the expense) are left out.',
   };
 }
+
+const R2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 async function whoAndWhat({ invoices, scope, rows, at }) {
   const inv = invoices.filter((i) => scope.has(ym(i.invoiceDate)));
