@@ -248,6 +248,10 @@ async function sendQueued(rows, { subject, text, senderEmail, senderName }) {
   // eslint-disable-next-line global-require
   const messaging = require('./messaging');
   for (const row of rows) {
+    // claimed first ("Sending"), so the resume sweep below and this loop never send one mail twice
+    // eslint-disable-next-line no-await-in-loop
+    const claimed = await prisma.notification.updateMany({ where: { id: row.id, status: { in: ['Queued', 'Sending'] } }, data: { status: 'Sending' } }).catch(() => ({ count: 0 }));
+    if (!claimed.count) continue; // eslint-disable-line no-continue
     // One retry for a transient failure; the per-channel rate limit lives in
     // messaging.send().
     // eslint-disable-next-line no-await-in-loop
@@ -264,6 +268,31 @@ async function sendQueued(rows, { subject, text, senderEmail, senderName }) {
       data: { status: result.ok ? 'Sent' : `Failed — ${String(result.error || 'provider refused').slice(0, 160)}` },
     }).catch(() => {});
   }
+}
+
+// NOTHING STAYS QUEUED AFTER A RESTART (founder 2026-12-03: "announcement post chesi, mail ki kuda vellali ani mail button click chesthey,
+// mail ki send avatledhu" - 30 of 37 stayed Queued): the mails above go one by one inside the running server, waiting for the mail server's
+// hourly limit, so a restart (a deploy) dropped the rest. This sweep, run a minute after every start and every 10 minutes, sends what is
+// still Queued from the last 2 days (at start also a "Sending" one the restart cut off). Same limit, same one-send-per-row claim.
+let resuming = false;
+async function resumeQueued({ startup = false } = {}) {
+  if (resuming) return 0;
+  resuming = true;
+  try {
+    const since = new Date(Date.now() - 2 * 24 * 3600000);
+    // right after a start nothing else is sending, so a "Sending" row left by the restart is picked up too; later runs take Queued only
+    const rows = await prisma.notification.findMany({
+      where: { userId: null, channel: 'Email', createdAt: { gte: since }, status: { in: startup ? ['Queued', 'Sending'] : ['Queued'] } },
+      orderBy: { createdAt: 'asc' }, take: 500,
+    }).catch(() => []);
+    const groups = new Map();
+    rows.forEach((r) => { const k = `${r.title}\u0001${r.message || ''}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
+    for (const list of groups.values()) {
+      // eslint-disable-next-line no-await-in-loop
+      await sendQueued(list, { subject: list[0].title, text: list[0].message || list[0].title });
+    }
+    return rows.length;
+  } finally { resuming = false; }
 }
 
 // Writes the in-app notification for every recipient with a login, plus one
@@ -379,6 +408,7 @@ async function audienceOptions(user) {
 }
 
 module.exports = {
+  resumeQueued,
   EXITED,
   CHANNELS,
   list,

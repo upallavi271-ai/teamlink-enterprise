@@ -342,6 +342,9 @@ app.use('/api/public/mk-meeting', require('./routes/mkMeetingPublic')); // AI Ma
 setTimeout(() => { try { if (!require('./utils/sandbox').isSandbox()) require('./marketing/meetingVoice').prewarm().catch(() => {}); } catch { /* no voice on this server */ } }, 60000).unref(); // the meeting's first sentences are made a minute after start (marketing/meetingVoice.js)
 setInterval(() => { try { if (!require('./utils/sandbox').isSandbox()) require('./marketing/meeting').runSlotReminders().catch(() => {}); } catch { /* the meeting tables are not there yet */ } }, 60000).unref(); // a bell and a WhatsApp 10 minutes before a call time a client booked (marketing/meeting.js)
 // the Client CRM's morning bell for each BDE (crm/staffingMore.js runDaily: renewals, satisfaction calls, new clients not contacted); once a day after 9:30 IST
+// announcement / bulk e-mails still Queued after a restart are sent (utils/audience.js resumeQueued): a minute after start, then every 10 minutes
+setTimeout(() => { try { if (!require('./utils/sandbox').isSandbox()) require('./utils/audience').resumeQueued({ startup: true }).catch(() => {}); } catch { /* not ready */ } }, 60000).unref();
+setInterval(() => { try { if (!require('./utils/sandbox').isSandbox()) require('./utils/audience').resumeQueued().catch(() => {}); } catch { /* not ready */ } }, 10 * 60000).unref();
 if (process.env.CRM_REMIND_MS !== '0') setInterval(() => { try { if (!require('./utils/sandbox').isSandbox()) require('./crm/staffingMore').runDaily().catch(() => {}); } catch { /* not ready */ } }, 15 * 60000).unref();
 app.use('/api/public/outreach', require('./routes/outreachLibraryPublic')); // Library share links (token in the address, no login)
 app.use('/api/public/outreach', require('./routes/outreachFormsPublic')); // public capture forms: GET / POST /forms/:token (no login, honeypot + rate limit)
