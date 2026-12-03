@@ -206,6 +206,19 @@ const CARD_TITLES = {
 };
 // A CARD'S CLIENTS POP UP OVER THE PAGE (founder 2026-12-01: "total clients meedha click chesthey, kindha bad ga display avuthundhi" -
 // "yedaina card meedha click chesthey, akkade popup avvali"): the same list, in a window; Close or Esc brings the page back.
+// THE PLACE AS ONE NAME (founder 2026-12-03: "ey client ekkado locations kuda dropdowns lo raavali, filter pedithey"): the town before the first
+// comma, spaces tidied, capitals on each word when it was typed all small or all capitals, "Hyd" = Hyderabad - so "hyderabad", "HYDERABAD" and
+// "Hyderabad, Telangana" are one option. Mixed case stays as typed (KPHB, HSR Layout).
+function placeName(v) {
+  const t = String(v || '').split(',')[0].replace(/\s+/g, ' ').trim();
+  if (!t || !/[a-z]/i.test(t)) return '';
+  if (/^hyd\.?$/i.test(t)) return 'Hyderabad';
+  if (t !== t.toLowerCase() && t !== t.toUpperCase()) return t;
+  if (t.length <= 4 && t === t.toUpperCase()) return t;
+  return t.toLowerCase().replace(/(^|[\s(/-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+}
+const placesOf = (c) => [...new Set([c.location, ...(c.locations || [])].map(placeName).filter(Boolean))];
+
 function CardClientList({ title, rows: all, deptOf, seeAgreement, onOpen, extra, onClose }) {
   // FILTERS IN EVERY CARD (founder 2026-12-01: "keep the filters in every card as i mentioned earlier"): a search and a drop-down for
   // Department, BDE, Work status and Agreement - each option counts what the other drop-downs leave - and a total line at the bottom.
@@ -215,11 +228,12 @@ function CardClientList({ title, rows: all, deptOf, seeAgreement, onOpen, extra,
     ['dept', 'Department', (c) => deptOf(c) || '—'],
     ['bde', 'BDE', (c) => c.accountManager || c.bdeLabel || 'No BDE yet'],
     ['desk', 'Work status', (c) => c.deskStatus || 'Not set'],
+    ['loc', 'Location', (c) => placeName(c.location) || placesOf(c)[0] || 'Not given'],
     ...(seeAgreement ? [['agr', 'Agreement', (c) => (agreementIsSigned(c.agreementStatus) ? 'Signed' : 'Unsigned')]] : []),
   ];
   const needle = q.trim().toLowerCase();
   const passes = (c, skip) => facets.every(([k, , get]) => k === skip || !ff[k] || get(c) === ff[k])
-    && (!needle || `${c.name} ${c.displayCode || ''} ${c.accountManager || c.bdeLabel || ''} ${deptOf(c) || ''}`.toLowerCase().includes(needle));
+    && (!needle || `${c.name} ${c.displayCode || ''} ${c.accountManager || c.bdeLabel || ''} ${deptOf(c) || ''} ${c.location || ''} ${(c.locations || []).join(' ')}`.toLowerCase().includes(needle));
   const rows = all.filter((c) => passes(c));
   const anyFilter = !!needle || Object.values(ff).some(Boolean);
   return (
@@ -247,11 +261,12 @@ function CardClientList({ title, rows: all, deptOf, seeAgreement, onOpen, extra,
       {rows.length ? (
         <div className="ccr-cardlist-body">
           <table className="table">
-            <thead><tr><th>Client</th><th>Department</th><th>Client manager (BDE)</th><th>Work status</th><th style={{ textAlign: 'right' }}>Open requirements</th>{seeAgreement ? <th>Agreement</th> : null}<th /></tr></thead>
+            <thead><tr><th>Client</th><th>Location</th><th>Department</th><th>Client manager (BDE)</th><th>Work status</th><th style={{ textAlign: 'right' }}>Open requirements</th>{seeAgreement ? <th>Agreement</th> : null}<th /></tr></thead>
             <tbody>
               {rows.map((c) => (
                 <tr key={c.id}>
                   <td><b>{c.name}</b>{c.displayCode ? <span className="clrel-sub">{c.displayCode}</span> : null}</td>
+                  <td className="cell-muted">{placesOf(c).join(', ') || '—'}</td>
                   <td className="cell-muted">{deptOf(c)}</td>
                   <td className="cell-muted">{c.accountManager || c.bdeLabel || '—'}</td>
                   <td>{c.deskStatus ? <StatusChip status={c.deskStatus} tone={DESK_TONE[c.deskStatus]} /> : <span className="cell-muted">Not set</span>}</td>
@@ -261,7 +276,7 @@ function CardClientList({ title, rows: all, deptOf, seeAgreement, onOpen, extra,
                 </tr>
               ))}
             </tbody>
-            <tfoot><tr className="ccr-cardlist-total"><td colSpan={4}>{`Total - ${rows.length} ${rows.length === 1 ? 'client' : 'clients'}`}</td><td style={{ textAlign: 'right' }}>{rows.reduce((n, c) => n + (Number(c.activeRequirements) || 0), 0)}</td>{seeAgreement ? <td className="cell-muted">{`${rows.filter((c) => agreementIsSigned(c.agreementStatus)).length} signed`}</td> : null}<td /></tr></tfoot>
+            <tfoot><tr className="ccr-cardlist-total"><td colSpan={5}>{`Total - ${rows.length} ${rows.length === 1 ? 'client' : 'clients'}`}</td><td style={{ textAlign: 'right' }}>{rows.reduce((n, c) => n + (Number(c.activeRequirements) || 0), 0)}</td>{seeAgreement ? <td className="cell-muted">{`${rows.filter((c) => agreementIsSigned(c.agreementStatus)).length} signed`}</td> : null}<td /></tr></tfoot>
           </table>
         </div>
       ) : <div className="small-muted" style={{ padding: 12 }}>{anyFilter ? 'No client matches these filters.' : 'No clients here.'}</div>}
@@ -388,7 +403,7 @@ export default function Clients() {
       { key: 'clientId', get: (c) => c.id, label: (v, c) => clientLabel(c) },
       { key: 'signed', get: (c) => (agreementIsSigned(c.agreementStatus) ? 'yes' : 'no'), label: (v) => SIGNED_LABEL[v] || v },
       // the client's own place AND the places of its requirements (c.locations, from GET /clients): a company with requirements in many places lists them all
-      { key: 'location', get: (c) => (c.locations && c.locations.length ? c.locations : c.location) },
+      { key: 'location', get: (c) => placesOf(c) },
       // Agreement steps (2026-10-13): the clients whose agreement waits for THIS login (BDE: sent back; Purna Sir; BDE TL).
       { key: 'waiting', get: (c) => (c.agreementWaiting ? '1' : null), label: () => 'Waiting for me' },
       { key: 'agreement', get: (c) => agreementStepOf(c.agreementStatus), label: (v) => agreementStepLabel(v) },
