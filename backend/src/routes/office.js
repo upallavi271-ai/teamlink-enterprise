@@ -1259,7 +1259,12 @@ function repeatsOf(r) {
 // The filter lists each kind by name - Monthly, Quarterly, Yearly ..., One-time (founder 2026-11-26: "monthly, one time, filter pettukune laaga");
 // "Repeats" (every repeating kind together) still works for an old link.
 const REPEAT_ORDER = ['Monthly', 'Quarterly', '3 Times a Year', 'Half-Yearly', 'Yearly', 'One-time'];
-const repeatsMatch = (want) => (want === 'Repeats' ? (r) => repeatsOf(r) !== 'One-time' : (r) => repeatsOf(r) === want);
+// "NotYearly" (founder 2026-12-03): the month's own payments only, without the yearly ones (portal subscriptions and the like).
+const repeatsMatch = (want) => {
+  if (want === 'Repeats') return (r) => repeatsOf(r) !== 'One-time';
+  if (want === 'NotYearly') return (r) => repeatsOf(r) !== 'Yearly';
+  return (r) => repeatsOf(r) === want;
+};
 
 function ledgerFilter(q) {
   const from = ISO_DAY.test(String(q.from || '')) ? q.from : null;
@@ -1351,7 +1356,7 @@ async function ledgerData(q) {
     source: [['Manual', 'Entered by staff'], ['Vendor Portal', 'Vendor Portal']].map(([value, label]) => ({ value, label, n: lf.run(books, 'source').filter((r) => (String(r.reportingTags || '').includes('Vendor Portal')) === (value === 'Vendor Portal')).length })),
     repeats: (() => {
       const m = new Map(); lf.run(books, 'repeats').forEach((r) => { const k = repeatsOf(r); m.set(k, (m.get(k) || 0) + 1); });
-      if (q.repeats && !m.has(q.repeats) && q.repeats !== 'Repeats') m.set(q.repeats, 0);
+      if (q.repeats && !m.has(q.repeats) && q.repeats !== 'Repeats' && q.repeats !== 'NotYearly') m.set(q.repeats, 0);
       const rank = (k) => { const i = REPEAT_ORDER.indexOf(k); return i < 0 ? 50 : i; };
       return [...m.entries()].sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0])).map(([value, n]) => ({ value, label: value === 'One-time' ? 'One-time (paid once)' : value, n }));
     })(),
