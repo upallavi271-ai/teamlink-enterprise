@@ -1116,6 +1116,20 @@ export default function Invoices() {
                 <em className="inv-tdssplit">
                   Pending {money2(totals.tdsPending)} · Deducted {money2(totals.tdsDeducted)} · Certificate in hand {money2(totals.tdsCertified)}
                 </em>
+                {/* founder 2026-12-03: out of the total TDS - who cut it, who paid without cutting, who has not paid yet */}
+                {[
+                  ['Cut TDS and paid', (x) => howPaid(x) === 'Paid after cutting TDS', 'amount they sent'],
+                  ['Paid WITHOUT cutting TDS', (x) => howPaid(x) === 'Paid WITH TDS (not cut)', 'amount they sent'],
+                  ['Part payment', (x) => howPaid(x) === 'Part payment', 'received so far'],
+                  ['Not paid yet', (x) => !(Number(x.received) > 0), null],
+                ].map(([label, is, what]) => {
+                  const list = rows.filter((x) => Number(x.tds) > 0 && is(x));
+                  return (
+                    <em key={label} className="inv-tdssplit" data-testid="inv-tdsgroup">
+                      {label}: {list.length} · TDS <b>{money2(sumOf(list, (x) => x.tds))}</b>{what ? <> · {what} <b>{money2(sumOf(list, (x) => x.received))}</b></> : null}
+                    </em>
+                  );
+                })}
               </div>
             </div>
           </div>
