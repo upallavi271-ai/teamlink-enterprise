@@ -3551,6 +3551,25 @@ async function homeList(user, b, setId, q = {}) {
       const tg = await RPm.tags(user, droppedIds).catch(() => new Map());
       rows.forEach((r) => { if (droppedIds.includes(r.id)) RPm.put(r, tg.get(r.id)); });
     }
+    // WHY REJECTED (founder 2026-12-04: "reject ithey, endhuku reject ani reason vundali kadha"): who rejected, the reason and the step it was
+    // rejected at, from the rejection record (utils/rejections.js) - on the rejected rows of this page
+    const pageRej = rows.slice((page - 1) * size, page * size).filter((r) => r.stage === 'REJECTED' || /^rejected$/i.test(String(r.step || '')));
+    if (pageRej.length) {
+      const ix = await require('./rejections').index().catch(() => null); // eslint-disable-line global-require
+      if (ix && ix.byApplication) {
+        pageRej.forEach((r) => {
+          const rec = ix.byApplication.get(r.id);
+          if (!rec) return;
+          r.rejectWhy = {
+            by: rec.byLabel || null,
+            reason: rec.reason || null,
+            detail: rec.detail || null,
+            clientSaid: rec.clientSaid || null,
+            at: rec.fromStage || null,
+          };
+        });
+      }
+    }
   }
   return {
     id: setId, title: set.title, kind: set.kind === 'event' ? 'event' : set.kind,

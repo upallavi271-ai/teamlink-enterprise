@@ -220,7 +220,7 @@ function Rows({ data, onClose, onRoll, rollBusy }) {
             <td><b className="hd-name">{r.candidate}</b>{(r.recruiter || (bdeView && r.bde)) && <div className="hd-sub">{r.recruiter ? `${r.recruiter}${r.recruiterSeat ? ` · ${r.recruiterSeat}` : ''}` : r.bde}</div>}<ReplacementTags row={r} onlyFor /></td>
             <td>{r.requirement}{r.reqCode && <div className="hd-sub">{r.reqCode}</div>}</td>
             <td>{r.client || '—'}</td>
-            <td><StatusChip status={r.step} tone={r.left ? 'red' : undefined} />{r.left && r.dropNote && <div className="hd-sub">{r.dropNote}</div>}<ReplacementTags row={r} onlyBy /></td>
+            <td><StatusChip status={r.step} tone={r.left ? 'red' : undefined} />{r.left && r.dropNote && <div className="hd-sub">{r.dropNote}</div>}<RejectWhy w={r.rejectWhy} /><ReplacementTags row={r} onlyBy /></td>
             {ivCol && <td><InterviewCell r={r} /></td>}
             <td>{joinList ? <JoinCell r={r} /> : <DueCell r={r} />}</td>
             {joinList && <td><RollCell r={r} onRoll={onRoll} busy={rollBusy === r.id} /></td>}
@@ -494,5 +494,17 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose }
         )}
       </div>
     </Modal>
+  );
+}
+
+// WHY REJECTED (founder 2026-12-04: "reject ithey, endhuku reject ani reason vundali kadha"): who said no, the reason, and the step it happened at
+function RejectWhy({ w }) {
+  if (!w) return null;
+  const reason = w.reason || 'No reason recorded';
+  const tip = [w.by && `Rejected by: ${w.by}`, `Reason: ${reason}`, w.detail && `Detail: ${w.detail}`, w.clientSaid && `Client said: ${w.clientSaid}`, w.at && `At: ${w.at}`].filter(Boolean).join(' · ');
+  return (
+    <div className="hd-sub" title={tip} style={{ maxWidth: 240 }}>
+      <b>{w.by || 'Rejected'}</b>{`: ${reason}`}{w.detail ? ` - ${String(w.detail).slice(0, 80)}` : ''}{w.at ? <span className="cell-muted">{` · at ${w.at}`}</span> : null}
+    </div>
   );
 }
