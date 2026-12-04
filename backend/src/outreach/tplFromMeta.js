@@ -53,6 +53,22 @@ function layoutOf(hit) {
   return { body: String((b && b.text) || '').slice(0, 4000) || '(no text)', extra, category: cat === 'MARKETING' ? 'Marketing' : (cat === 'AUTHENTICATION' ? 'Authentication' : 'Utility'), promotional: cat === 'MARKETING' };
 }
 
+// THE TEMPLATES ALREADY HERE, to match Meta's list against: one row per name, ids only (2026-12-04: reading every whole row filled the
+// server's memory). A template is found by Meta's own spelling first. The cleaned-up spelling alone missed names with "__" (or a "_" at
+// either end), so those were added AGAIN every 15 minutes; it still matches names typed a little differently here. The oldest row wins.
+async function knownTemplates() {
+  const rows = await S.q(`SELECT id, name, waTemplateName, MIN(createdAt) AS createdAt FROM "OutreachTemplate" WHERE channel = 'whatsapp' AND status = 'active' GROUP BY name, waTemplateName`);
+  rows.sort((a, b) => Number(a.createdAt) - Number(b.createdAt));
+  const exact = new Map(); const cleaned = new Map();
+  const add = (r) => {
+    if (r.waTemplateName && !exact.has(r.waTemplateName)) exact.set(r.waTemplateName, r);
+    const k = P.slug(r.waTemplateName || r.name);
+    if (!cleaned.has(k)) cleaned.set(k, r);
+  };
+  rows.forEach(add);
+  return { find: (metaName) => exact.get(S.clip(metaName, 120)) || cleaned.get(metaName) || null, add, size: rows.length };
+}
+
 // TeamLink side: every active WhatsApp template takes Meta's answer; templates only Meta has are added
 async function refreshTeamLink() {
   if (require('../utils/sandbox').isSandbox()) return { skipped: 'test mode' }; // eslint-disable-line global-require
@@ -60,9 +76,7 @@ async function refreshTeamLink() {
   await Waba.ensure();
   const acc = await Waba.accounts();
   const targets = acc.accounts.filter((g) => g.cfg && !wa().simulated(g.cfg));
-  const rows = await S.q('SELECT * FROM "OutreachTemplate" WHERE channel = \'whatsapp\' AND status = \'active\'');
-  const byName = new Map();
-  rows.forEach((r) => { const k = P.slug(r.waTemplateName || r.name); if (!byName.has(k)) byName.set(k, r); });
+  const known = await knownTemplates();
   const report = { accounts: 0, updated: 0, added: [], failed: [] };
   const touched = new Set();
   for (const g of targets) { // eslint-disable-line no-restricted-syntax
@@ -72,7 +86,7 @@ async function refreshTeamLink() {
     for (const hit of got.list) { // eslint-disable-line no-restricted-syntax
       if (!hit || !hit.name || String(hit.status).toUpperCase() === 'DELETED') continue; // eslint-disable-line no-continue
       const f = { status: META_STATUS[String(hit.status || '').toUpperCase()] || 'pending', metaId: hit.id ? String(hit.id) : null, metaStatus: String(hit.status || ''), reason: hit.rejected_reason && hit.rejected_reason !== 'NONE' ? String(hit.rejected_reason) : '', checkedAt: nowIso() };
-      let row = byName.get(hit.name);
+      let row = known.find(hit.name);
       if (!row) {
         // made in Omni-Channel (or in Meta Business Manager): add it, so its approval shows here too
         const l = layoutOf(hit);
@@ -80,8 +94,8 @@ async function refreshTeamLink() {
         await S.run(`INSERT INTO "OutreachTemplate" (id, name, channel, audience, promotional, subject, body, waTemplateName, waLanguage, waApprovalStatus, dltTemplateId, senderId, status, createdById, createdByName, createdAt, updatedAt)
           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'active',?,?,?,?)`, id, S.clip(hit.name, 80), 'whatsapp', 'candidate_lead', l.promotional ? 1 : 0, null, l.body, S.clip(hit.name, 120), S.clip(hit.language || 'en_US', 12), f.status, null, null, null, 'From Meta (made in Omni-Channel or Business Manager)', now, now); // eslint-disable-line no-await-in-loop
         await T.saveExtras(id, { category: l.category, promotional: l.promotional, extra: { ...l.extra, meta: { id: f.metaId, status: f.metaStatus, reason: f.reason, checkedAt: f.checkedAt, wabaId: g.wabaId, from: 'meta' }, review: { source: 'meta' } } }); // eslint-disable-line no-await-in-loop
-        row = (await S.q('SELECT * FROM "OutreachTemplate" WHERE id = ?', id))[0]; // eslint-disable-line no-await-in-loop
-        byName.set(hit.name, row);
+        row = { id, name: S.clip(hit.name, 80), waTemplateName: S.clip(hit.name, 120) };
+        known.add(row);
         report.added.push(hit.name);
       }
       await Waba.put(row.id, g.wabaId, f); // eslint-disable-line no-await-in-loop
@@ -147,4 +161,4 @@ function start() {
   if (every.unref) every.unref();
 }
 
-module.exports = { refreshTeamLink, bothWays, start, layoutOf, listAt, pendingFollowMeta, lastRun: () => last };
+module.exports = { knownTemplates, refreshTeamLink, bothWays, start, layoutOf, listAt, pendingFollowMeta, lastRun: () => last };
