@@ -90,6 +90,16 @@ const E = require('../src/omniwa/education');
   assert.match(no1.reply, /holding you back/); assert.equal(no1.state.key, 'interview');
   const yes1 = F.turn('1, Monday 11 am', st2, 'c1');
   assert.match(yes1.handoff, /Arrange an interview: 1, Monday/); assert.ok(yes1.state.done);
+  // one reminder, only mid-questions, only to a test number, inside the window
+  const R = require('../src/omniwa/educationRemind');
+  const H = 3600000; const t0 = 100 * H;
+  const c = { e164: '911', mode: 'ai', state: 'active', lastInboundAt: t0, lastAiAt: t0 + 1000, collected: JSON.stringify({ edu: { key: 'salary', answers: {} } }) };
+  assert.ok(R.due(c, t0 + 4 * H, ['911']));
+  assert.ok(!R.due(c, t0 + H, ['911']) && !R.due(c, t0 + 25 * H, ['911']) && !R.due(c, t0 + 4 * H, []) && !R.due(c, t0 + 4 * H, ['922']));
+  assert.ok(!R.due({ ...c, collected: JSON.stringify({ edu: { key: 'salary', reminded: true } }) }, t0 + 4 * H, ['911']));
+  assert.ok(!R.due({ ...c, mode: 'paused' }, t0 + 4 * H, ['911']) && !R.due({ ...c, state: 'needs_human' }, t0 + 4 * H, ['911']));
+  assert.ok(R.due({ ...c, state: 'needs_human', collected: JSON.stringify({ edu: { key: 'interview' } }) }, t0 + 4 * H, ['911']));
+  assert.match(R.message({ key: 'salary' }), /expected salary[\s\S]*STOP/);
   console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
