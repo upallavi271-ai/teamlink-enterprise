@@ -179,7 +179,7 @@ router.get('/client', requireAuth, wrap(async (req, res) => {
   const client = await prisma.client.findUnique({
     where: { id: clientId },
     select: {
-      id: true, name: true, legalName: true, clientCode: true, industry: true, location: true, website: true, status: true, bdeOwner: true,
+      id: true, name: true, legalName: true, clientCode: true, industry: true, location: true, website: true, status: true, bdeOwner: true, ownerDepartment: true,
       contactName: true, contactDesignation: true, contactEmail: true, contactPhone: true,
       houseNumber: true, street: true, area: true, landmark: true, state: true, pincode: true, country: true,
       gst: true, pan: true,
@@ -303,7 +303,31 @@ router.get('/client', requireAuth, wrap(async (req, res) => {
   // Who looks after this client at TeamLink: "Name · Position" (user, 2026-10-09).
   // eslint-disable-next-line global-require
   const bdeDir = await require('../utils/bdeSeats').bdeDirectory();
-  const yourContact = client.bdeOwner ? { name: client.bdeOwner, position: bdeDir.positionFor(client.bdeOwner), label: bdeDir.labelFor(client.bdeOwner) } : null;
+  // THE CLIENT SEES ITS ACCOUNT MANAGER, NEVER "former BDE" (founder 2026-12-04, the client portal review: "Never show 'former BDE' to the client.
+  // Display the currently assigned Account Manager with contact details"): the saved BDE while they still work here, else the BDE who covers
+  // the client's department now, else the BDE TL. Name, phone and e-mail only; no internal seat words.
+  const yourContact = await (async () => {
+    const { canonicalDepartment } = require('../utils/bdeDesk'); // eslint-disable-line global-require
+    const saved = client.bdeOwner ? bdeDir.infoFor(client.bdeOwner) : null;
+    let who = saved && !saved.former ? saved : null;
+    if (!who) {
+      const dep = canonicalDepartment(client.ownerDepartment || '');
+      const live = bdeDir.all().filter((i) => i.active !== false);
+      who = live.find((i) => !i.isTl && dep && canonicalDepartment(i.desk || '') === dep) || live.find((i) => i.isTl) || null;
+    }
+    if (!who && client.bdeOwner && !(saved && saved.former)) return { name: client.bdeOwner, label: client.bdeOwner, title: 'Account manager' };
+    if (!who) return null;
+    let phone = null; let email = null;
+    try {
+      const emp = who.employeeId
+        ? await prisma.employee.findUnique({ where: { id: who.employeeId }, select: { phone: true, email: true, user: { select: { email: true } } } })
+        : (who.userId ? await prisma.employee.findFirst({ where: { userId: who.userId }, select: { phone: true, email: true, user: { select: { email: true } } } }) : null);
+      const usr = !emp && who.userId ? await prisma.user.findUnique({ where: { id: who.userId }, select: { email: true } }) : null;
+      phone = (emp && emp.phone) || null;
+      email = (emp && ((emp.user && emp.user.email) || emp.email)) || (usr && usr.email) || null;
+    } catch { /* the name alone still helps */ }
+    return { name: who.name, title: 'Account manager', phone, email, label: [who.name, phone, email].filter(Boolean).join(' · ') };
+  })();
   const count = (reqId, pred) => shared.filter((a) => a.requirementId === reqId && pred(a)).length;
   const reqRows = requirements.map((r) => {
     const joined = count(r.id, (a) => JOINED.includes(a.stage) && !require('../utils/joinedRule').excluded(a.id)); // eslint-disable-line global-require
@@ -322,7 +346,7 @@ router.get('/client', requireAuth, wrap(async (req, res) => {
       status: REQ_STATUS_WORDS(r.status),
       // A Draft is a request still to be checked and opened by TeamLink.
       waitingForTeamLink: r.status === 'DRAFT',
-      handledBy: yourContact ? yourContact.label : null,
+      handledBy: yourContact ? yourContact.name : null,
       live: requirementIsLive(r.status),
       raisedAt: r.createdAt,
       // REQUIREMENT AGEING (founder ATS audit 2026-11-17): "Open for N days" on every live requirement the client sees - the same
@@ -415,6 +439,14 @@ router.get('/client', requireAuth, wrap(async (req, res) => {
       upcomingInterviews: interviews.filter((i) => i.upcoming).length,
       selected: hires.filter((h) => h.status !== 'Joined').length,
       joined: hires.filter((h) => h.status === 'Joined').length,
+      // the client portal review (founder 2026-12-04): what is waiting on the client, and the all-time totals the tabs list
+      feedbackPending: candidates.filter((c) => /^Interview done/.test(c.status || '') && !c.yourFeedback).length,
+      shared: candidates.length,
+      interviewsAll: interviews.length,
+      interviewsHeld: interviews.filter((i) => !i.upcoming && !/cancelled|did not attend|missed/i.test(String(i.status || ''))).length,
+      offersMade: hires.filter((h) => h.status === 'Offer made').length,
+      offersAccepted: hires.filter((h) => h.status === 'Offer accepted').length,
+      hiresAll: hires.length,
     },
     // What this login may DO (the ticks); the server re-checks every one.
     permissions: {

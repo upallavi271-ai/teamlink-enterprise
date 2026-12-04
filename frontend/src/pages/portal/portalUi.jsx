@@ -37,11 +37,12 @@ export function Tabs({ tabs, active, onChange }) {
   );
 }
 
-export function Stat({ value, label, onClick }) {
+export function Stat({ value, label, sub, onClick }) {
   return (
     <button type="button" className="tlp-stat" onClick={onClick}>
       <div className="v">{value ?? 0}</div>
       <div className="l">{label}</div>
+      {sub && <div className="s">{sub}</div>}
     </button>
   );
 }
