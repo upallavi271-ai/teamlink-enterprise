@@ -17,9 +17,11 @@ import './HrAuditChecks.css';
 // ---------------------------------------------------------------------------
 
 const GROUPS = ['People records', 'Access', 'Attendance and leave', 'Payroll', 'Statutory', 'Process'];
-// The first section is the page as it always was; the others are the compliance sections (founder 2026-12-02: inside the HR audit checks, no module of its own).
-const SECTIONS = [['checks', 'Checks'], ['attrition', 'Attrition and retention'], ['calendar', 'Compliance calendar'], ['records', 'Statutory records'], ['audits', 'Self-audits'], ['findings', 'Audit findings'], ['gratuity', 'Gratuity'], ['contract', 'Contract workers'], ['diversity', 'Diversity & pay']];
-const OWN_SECTIONS = ['checks', 'attrition', 'contract', 'diversity']; // the others are the compliance sections
+// The first section is the page as it always was. Compliance calendar, Statutory records, Self-audits and Audit findings are built
+// (Compliance.jsx, /api/compliance) but taken off the page on the founder's word (2026-12-04: "only important and useful features");
+// to bring one back, add its entry here. An old ?section= link to one of them opens the checks.
+const SECTIONS = [['checks', 'Checks'], ['attrition', 'Attrition and retention'], ['gratuity', 'Gratuity'], ['contract', 'Contract workers'], ['diversity', 'Diversity & pay']];
+const OWN_SECTIONS = ['checks', 'attrition', 'contract', 'diversity']; // the other one is a compliance section
 const SEV_RANK = { High: 0, Medium: 1, Low: 2 };
 const SHOW_ROWS = 200;
 // the lists where HR writes proof against a line, and the kind of note each uses
@@ -121,7 +123,7 @@ export default function HrAuditChecks() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(null);
-  const [onlyFindings, setOnlyFindings] = useState(false);
+  const [onlyFindings, setOnlyFindings] = useState(true); // checks with nothing found start folded away (2026-12-04)
   const [sev, setSev] = useState('All');
   const [context, setContext] = useState(null);
   const [limitsOpen, setLimitsOpen] = useState(false);
@@ -138,7 +140,7 @@ export default function HrAuditChecks() {
   useEffect(() => { load(false); loadContext(); }, []);
 
   const grouped = useMemo(() => {
-    const list = (data ? data.checks : []).filter((c) => (sev === 'All' || c.severity === sev) && (!onlyFindings || c.count > 0));
+    const list = (data ? data.checks : []).filter((c) => (sev === 'All' || c.severity === sev) && (!onlyFindings || c.count !== 0)); // "Could not check" (null) stays in view
     return GROUPS.map((g) => ({ name: g, items: list.filter((c) => c.group === g).sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity]) })).filter((g) => g.items.length);
   }, [data, sev, onlyFindings]);
 
@@ -152,7 +154,7 @@ export default function HrAuditChecks() {
           <h1>HR audit checks</h1>
           <div className="page-sub">{section === 'contract' ? 'Contractors, the workers they supply, their papers, challans and invoices. HR’s own register: nothing here pays or blocks a bill.' : section === 'diversity' ? 'Who works here, hiring and shortlists, pay compared like with like, and internal moves.' : section === 'attrition' ? 'Who is leaving, from where and why, and early signs worth a conversation. Worked out from records TeamLink already keeps.' : section === 'checks'
             ? 'Lists what looks wrong in the data TeamLink already keeps, so HR can check it. Nothing here changes a record; a note you add is kept beside it.'
-            : 'Statutory dates, records, self-audits, audit findings and the gratuity register. Anyone who can open this page can read them. Only HR and Admin can change them.'}</div>
+            : 'The gratuity register: who is eligible, who reaches 5 years soon, and an estimate of the amount.'}</div>
         </div>
         {section === 'checks' && (
           <div className="hra-head-actions">

@@ -504,12 +504,12 @@ const CHECKS = [
   },
   {
     key: 'below-minimum-wage', group: 'Statutory', title: 'Salaried employees paid below the minimum monthly wage HR has set', severity: 'High', questions: [156, 442],
-    why: 'The minimum wage differs by state and by kind of work. HR enters the amount under Compliance > Settings, and this list checks everybody against it.',
+    why: 'The minimum wage differs by state and by kind of work. HR enters the amount with the Limits button on this page, and this list checks everybody against it.',
     async run(ctx) {
       const row = await prisma.appSetting.findUnique({ where: { key: 'compliance.settings' } }).catch(() => null);
       let wage = null;
       try { wage = Number(JSON.parse((row && row.value) || '{}').minWageMonthly) || null; } catch { wage = null; }
-      if (!wage) return [{ employeeId: null, name: 'Not set up yet', code: '', department: '', designation: '', detail: 'Enter the minimum monthly wage under Compliance calendar > Settings. Until then this check cannot run.' }];
+      if (!wage) return [{ employeeId: null, name: 'Not set up yet', code: '', department: '', designation: '', detail: 'Enter the minimum monthly wage with the Limits button at the top of this page. Until then this check cannot run.' }];
       const [people, sal] = await Promise.all([ctx.working(), ctx.salary()]);
       return people.filter((e) => { const s = sal.by.get(e.id); return s && s.payMode !== 'Stipend' && s.gross > 0 && s.gross < wage; })
         .map((e) => ({ ...who(e), detail: `Monthly gross ${money(sal.by.get(e.id).gross)} is below the minimum of ${money(wage)}.` }));
@@ -517,7 +517,7 @@ const CHECKS = [
   },
   {
     key: 'gratuity-soon', group: 'Statutory', title: 'People who reach 5 years of service within 6 months (gratuity)', severity: 'Low', questions: [487],
-    why: 'From the fifth year the company owes gratuity. This is the list to plan the money for. The full register is under Compliance > Gratuity.',
+    why: 'From the fifth year the company owes gratuity. This is the list to plan the money for. The full register is under the Gratuity tab on this page.',
     async run(ctx) {
       const people = await ctx.working();
       const out = [];

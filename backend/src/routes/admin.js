@@ -1382,8 +1382,12 @@ router.post('/recycle-bin/:id/restore', requirePerm(null, 'administration', 'Aud
   } catch (e) { return next(e); }
 });
 // ERRORS (utils/apiErrors.js): failed requests of the last N days, grouped (same route + same error), most frequent first.
+// DEVELOPER TEAM ONLY (founder 2026-12-04): the logins in ERROR_ALERT_EMAILS, the same addresses that get the alert.
+const isDeveloper = (req) => require('../utils/apiErrors').developerEmails().includes(String((req.user && req.user.email) || '').toLowerCase()); // eslint-disable-line global-require
+router.get('/errors/access', requirePerm(null, 'administration', 'Audit Logs', 'view'), (req, res) => res.json({ developer: isDeveloper(req) }));
 router.get('/errors', requirePerm(null, 'administration', 'Audit Logs', 'view'), async (req, res, next) => {
-  try { res.json({ groups: await require('../utils/apiErrors').groups({ days: Math.min(60, Number(req.query.days) || 7) }) }); } catch (e) { next(e); } // eslint-disable-line global-require
+  if (!isDeveloper(req)) return res.status(403).json({ error: 'The error list is for the developer team only.' });
+  try { return res.json({ groups: await require('../utils/apiErrors').groups({ days: Math.min(60, Number(req.query.days) || 7) }) }); } catch (e) { return next(e); } // eslint-disable-line global-require
 });
 // TAMPER CHECK (utils/auditSeal.js): seal what is new, then walk the whole chain.
 router.post('/audit/verify', requirePerm(null, 'administration', 'Audit Logs', 'view'), async (req, res, next) => {

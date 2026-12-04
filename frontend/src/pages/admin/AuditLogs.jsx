@@ -82,7 +82,7 @@ function ErrorGroups() {
         <select value={days} onChange={(e) => setDays(Number(e.target.value))} style={{ width: 'auto' }}>
           {[1, 7, 30, 60].map((d) => <option key={d} value={d}>Last {d} day{d === 1 ? '' : 's'}</option>)}
         </select>
-        <span className="small-muted">The same failure 5 times in 10 minutes sends Super Admins a bell note.</span>
+        <span className="small-muted">The same failure 5 times in 10 minutes sends the developer team an email and a bell note.</span>
       </div>
       <div className="tbl-wrap tbl-fit">
         <table>
@@ -165,8 +165,11 @@ export default function AuditLogs() {
   const [error, setError] = useState('');
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(PAGE_SIZES[0]);
-  // Tabs inside this page (no sidebar entry): all activity / HR sensitive actions (Internal HR delete, export, import) / who has that access.
+  // Tabs inside this page (no sidebar entry). The "HR sensitive actions" tab was only a filter and was taken off on 2026-12-04: those
+  // lines are still in All activity (Record type "HrSensitive"). "Errors" shows for the developer team only; the server refuses the rest.
   const [view, setView] = useState('all');
+  const [developer, setDeveloper] = useState(false);
+  useEffect(() => { api.get('/admin/errors/access').then((r) => setDeveloper(!!r.data.developer)).catch(() => setDeveloper(false)); }, []);
 
   const lf = useListFilters(logs, [
     { key: 'q', type: 'search', placeholder: 'Search action, record, value or person…', minWidth: 260 },
@@ -185,7 +188,6 @@ export default function AuditLogs() {
     // The date range goes as from / to, which is what the route reads.
     const { dateFrom, dateTo, ...rest } = lf.params;
     const params = { ...rest, page, pageSize: size, sort: lf.sort };
-    if (view === 'hr') params.entity = 'HrSensitive';
     if (view === 'access' || view === 'viewed' || view === 'errors' || view === 'bin') return undefined;
     if (dateFrom) params.from = dateFrom;
     if (dateTo) params.to = dateTo;
@@ -222,10 +224,9 @@ export default function AuditLogs() {
 
       <div style={{ display: 'flex', gap: 8, margin: '6px 0 10px', flexWrap: 'wrap' }}>
         <button className={`btn btn-sm ${view === 'all' ? 'btn-primary' : ''}`} onClick={() => setView('all')}>All activity</button>
-        <button className={`btn btn-sm ${view === 'hr' ? 'btn-primary' : ''}`} onClick={() => setView('hr')}>HR sensitive actions</button>
         <button className={`btn btn-sm ${view === 'access' ? 'btn-primary' : ''}`} onClick={() => setView('access')}>Who has Internal HR access</button>
         <button className={`btn btn-sm ${view === 'viewed' ? 'btn-primary' : ''}`} onClick={() => setView('viewed')} title="Who opened which candidate / employee record or document">Who viewed</button>
-        <button className={`btn btn-sm ${view === 'errors' ? 'btn-primary' : ''}`} onClick={() => setView('errors')} title="Requests that failed on the server, grouped">Errors</button>
+        {developer && <button className={`btn btn-sm ${view === 'errors' ? 'btn-primary' : ''}`} onClick={() => setView('errors')} title="Requests that failed on the server, grouped">Errors</button>}
         <button className={`btn btn-sm ${view === 'bin' ? 'btn-primary' : ''}`} onClick={() => setView('bin')} title="Deleted candidates of the last 90 days - restore them">Recycle bin</button>
         <SealCheck />
         {view !== 'access' && view !== 'viewed' && view !== 'errors' && view !== 'bin' && (
@@ -236,7 +237,6 @@ export default function AuditLogs() {
             onClick={async () => {
               const { dateFrom, dateTo, ...rest } = lf.params;
               const params = { ...rest };
-              if (view === 'hr') params.entity = 'HrSensitive';
               if (dateFrom) params.from = dateFrom;
               if (dateTo) params.to = dateTo;
               try {

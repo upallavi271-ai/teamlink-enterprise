@@ -132,9 +132,20 @@ export function NotesOnRecord({ kind, canWrite, version, onChanged }) {
 // The numbers the lists compare against.
 export function LimitsForm({ context, onClose, onSaved }) {
   const [v, setV] = useState(() => ({ ...context.limits }));
+  // The minimum wage that one check compares salaries with. It is kept with the compliance settings and typed here (2026-12-04),
+  // because the screen it used to be typed on is no longer on the page. null = not read yet, and then it is not saved.
+  const [wage, setWage] = useState(null);
+  const [wageWas, setWageWas] = useState(null);
+  useEffect(() => {
+    api.get('/compliance/settings').then((r) => { const w = String(r.data.settings.minWageMonthly || ''); setWage(w); setWageWas(w); }).catch(() => {});
+  }, []);
   const { busy, error, run } = useSubmit();
   async function submit() {
-    const ok = await run(async () => { await api.put('/hr-audit/limits', v); return true; });
+    const ok = await run(async () => {
+      await api.put('/hr-audit/limits', v);
+      if (wage !== wageWas) await api.put('/compliance/settings', { minWageMonthly: wage });
+      return true;
+    });
     if (ok) { onSaved(); onClose(); }
   }
   const keys = Object.keys(context.defaults);
@@ -149,6 +160,11 @@ export function LimitsForm({ context, onClose, onSaved }) {
           ))}
         </Row>
       )))}
+      {wage !== null && (
+        <Field label="Minimum monthly wage, in rupees" hint="For the check that lists salaried people paid below it. Leave blank for none.">
+          <input type="number" min="0" value={wage} onChange={(e) => setWage(e.target.value)} />
+        </Field>
+      )}
     </ComposeModal>
   );
 }
