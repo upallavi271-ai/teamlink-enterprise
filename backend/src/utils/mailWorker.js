@@ -22,6 +22,13 @@
 // sent days later when one is configured — only rows from the last day are
 // re-queued (requeueHeldMessages). A stale "your interview is tomorrow" text
 // is worse than none. Email keeps its original behaviour.
+//
+// A TEXT THE PROVIDER HOLDS AS "NOT SET UP" LEAVES THE QUEUE (2026-12-04): the
+// SMS gate holds everything until one delivery report has come back; the held
+// rows stayed QUEUED, so the oldest ten were tried again every minute for weeks
+// (about 14,000 "failed" records a day) and the rows behind them never got a
+// turn. They now become NOT_SENT with the reason, and a text that has waited
+// more than a day is not sent late.
 // ---------------------------------------------------------------------------
 
 const prisma = require('../db');
@@ -74,6 +81,16 @@ async function processRow(row, summary) {
     summary.failed += 1;
     return;
   }
+  const isText = row.channel === 'SMS' || row.channel === 'WhatsApp';
+  const dueSince = row.nextAttemptAt || row.createdAt; // a retry counts from the time it was due
+  if (isText && dueSince && Date.now() - new Date(dueSince).getTime() > FRESH_MS) {
+    await prisma.candidateMessage.update({
+      where: { id: row.id },
+      data: { status: NOT_SENT, statusDetail: 'Not sent: it had waited more than a day, so it was not sent late.', nextAttemptAt: null },
+    });
+    summary.held += 1;
+    return;
+  }
   // An SMS / WhatsApp recorded with its Message template (utils/interviewNotices.js sendSpecFor) goes as exactly that template:
   // the Meta-approved WhatsApp template with its blanks, or the DLT template. Without one: the "bulk" template / plain text as before.
   let spec = null;
@@ -111,7 +128,20 @@ async function processRow(row, summary) {
     summary.sent += 1;
     return;
   }
-  if (result.notConfigured) { summary.held += 1; return; }
+  if (result.notConfigured) {
+    summary.held += 1;
+    // a text leaves the queue (see the top of this file); email keeps its original behaviour
+    if (isText) {
+      await prisma.candidateMessage.update({
+        where: { id: row.id },
+        data: {
+          status: NOT_SENT, statusDetail: `Not sent: ${result.error || NOT_SENT_DETAIL}`.slice(0, 500),
+          lastError: String(result.error || '').slice(0, 500), lastAttemptAt: new Date(), nextAttemptAt: null,
+        },
+      });
+    }
+    return;
+  }
   const retryable = result.transient && attempts < MAX_ATTEMPTS;
   await prisma.candidateMessage.update({
     where: { id: row.id },
