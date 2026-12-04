@@ -1564,7 +1564,16 @@ async function recruiterWorkWidget(c, b, k) {
     // A RECRUITER PICKED AT THE TOP = only that recruiter's row (founder 2026-12-04: "sai kumar dhi drop down pedithey, thanaki related kaanivi kuda
     // endhuku display avuthunnai" - a requirement that names several recruiters brought the others in)
     const pickedRec = MPH.parseMulti(c.f.recruiter || '');
-    const out = [...rows.values()].filter((r) => r.label && !isTest(r.label) && (!pickedRec.length || pickedRec.includes(r.key))).map((r) => ({
+    // EDUCATION TEAM A / B PICKED (founder 2026-12-04: "team a drop down pettinappudu, team b vaallu endhuku kanipisthunnaru" - a Team A job also
+    // names Team B recruiters): only that team's recruiters; someone with no Education seat stays only when their own candidates are in the rows
+    const pickedTeams = MPH.parseMulti(c.f.eduTeam || '');
+    const teamOf = k.w.eduTeamOfUser || new Map();
+    const teamOk = (r) => {
+      if (!pickedTeams.length) return true;
+      const t = teamOf.get(String(r.key).replace(/^u:/, ''));
+      return t ? pickedTeams.includes(t) : (r.sh.length + r.iv.length + r.sel.length + r.jn.length + r.dr.length) > 0;
+    };
+    const out = [...rows.values()].filter((r) => r.label && !isTest(r.label) && (!pickedRec.length || pickedRec.includes(r.key)) && teamOk(r)).map((r) => ({
       name: r.label, seat: r.seat,
       reqAll: cell('req', `${r.label}: requirements assigned`, r.reqAll), reqOpen: cell('req', `${r.label}: open requirements`, r.reqOpen), reqClosed: cell('req', `${r.label}: closed requirements`, r.reqClosed),
       sh: cell('app', `${r.label}: sent to the client ${c.word}`, r.sh), iv: cell('app', `${r.label}: interviews held ${c.word}`, r.iv),
