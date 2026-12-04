@@ -13,7 +13,7 @@ import PeriodPicker, { ALL_TIME, isAllTime, periodText } from '../../components/
 import { FacetSelect } from '../../components/ui/ListPageHeader.jsx';
 import FilterChips from '../../components/FilterChips.jsx';
 import MultiPick from '../../components/MultiPick.jsx';
-import { money, currentMonthSel, fyOf } from './officeUtil';
+import { money, currentMonthSel } from './officeUtil';
 import './officefilters.css';
 
 export const OFFICE_BLANK = {
@@ -71,23 +71,31 @@ export function OfficeFilterBar({
     f.status && { key: 'status', label: 'Status', value: labelOf('status', f.status), onRemove: () => set({ status: '' }) },
     f.mode && { key: 'mode', label: 'Payment mode', value: many(f.mode).join(', '), onRemove: () => set({ mode: '' }) },
     f.source && { key: 'source', label: 'Source', value: labelOf('source', f.source), onRemove: () => set({ source: '' }) },
-    f.repeats && { key: 'repeats', label: 'Monthly / One-time', value: f.repeats === 'NotYearly' ? 'Monthly (without yearly)' : labelOf('repeats', f.repeats), onRemove: () => set({ repeats: '' }) },
+    f.repeats && { key: 'repeats', label: 'Monthly / One-time', value: f.repeats === 'NotYearly' ? 'Average monthly (yearly split)' : labelOf('repeats', f.repeats), onRemove: () => set({ repeats: '' }) },
   ].filter(Boolean);
   const on = chips.length > 0;
-  // Two quick views (founder 2026-12-03): only this month's payments (no yearly ones), or the year's yearly payments.
+  // ONE filter with two readings of a month (founder 2026-12-03):
+  //   This month      - what was actually paid in it, a yearly payment in full;
+  //   Average monthly - a yearly payment split by 12, so each month shows its share (NotYearly + the shares, server side).
   const [, mFrom, mTo] = currentMonthSel().split(':');
-  const fy = fyOf();
-  const monthView = { from: mFrom, to: mTo, repeats: 'NotYearly' };
-  const yearView = { from: `${fy}-04-01`, to: `${fy + 1}-03-31`, repeats: 'Yearly' };
-  const isView = (v) => !isAllTime(pv) && pv.from === v.from && pv.to === v.to && f.repeats === v.repeats;
-  const quick = (v) => { setPv({ from: v.from, to: v.to, preset: 'custom' }); set({ repeats: v.repeats }); };
+  const oneMonth = !isAllTime(pv) && String(pv.from).slice(0, 7) === String(pv.to).slice(0, 7);
+  const view = f.repeats === 'NotYearly' ? 'average' : (oneMonth && !f.repeats ? 'actual' : '');
+  const pickView = (v) => {
+    if (v && !oneMonth) setPv({ from: mFrom, to: mTo, preset: 'custom' });
+    if (!v) setPv(ALL_TIME);
+    set({ repeats: v === 'average' ? 'NotYearly' : '' });
+  };
   const clearAll = () => { setF(OFFICE_BLANK); setPv(ALL_TIME); };
   return (
     <div className="ofb" role="search" aria-label="Filters for the whole page">
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-        <button type="button" className={`btn btn-sm${isView(monthView) ? ' btn-primary' : ''}`} aria-pressed={isView(monthView)} onClick={() => quick(monthView)}>This month&rsquo;s payments</button>
-        <button type="button" className={`btn btn-sm${isView(yearView) ? ' btn-primary' : ''}`} aria-pressed={isView(yearView)} onClick={() => quick(yearView)}>Yearly payments (this year)</button>
-      </div>
+      <label className="lph-facet" style={{ maxWidth: 420, marginBottom: 10 }}>
+        <span className="lph-facet-lbl">This month / Average monthly</span>
+        <select value={view} onChange={(e) => pickView(e.target.value)}>
+          <option value="">All payments (as paid)</option>
+          <option value="actual">This month &mdash; payments made in the month (yearly in full)</option>
+          <option value="average">Average monthly &mdash; yearly payments split by 12</option>
+        </select>
+      </label>
       <div className="ofb-grid">
         <div className="ofb-period"><PeriodPicker value={pv} onChange={setPv} /></div>
         <ManySelect label="Category" allLabel="All categories" value={f.category} onChange={(v) => set({ category: v })} options={opts(fc.category)} loading={!facets} />
@@ -105,19 +113,11 @@ export function OfficeFilterBar({
         <label className="lph-facet">
           {/* a plain list: "Yearly payment" is offered even when nothing is yearly yet (founder 2026-12-03) */}
           <span className="lph-facet-lbl">Monthly / One-time</span>
-          <select
-            value={f.repeats || ''}
-            onChange={(e) => {
-              const v = e.target.value;
-              // Monthly = the bills paid in a month: with no period picked, the running month (founder 2026-12-03)
-              if (v === 'NotYearly' && isAllTime(pv)) setPv({ from: monthView.from, to: monthView.to, preset: 'custom' });
-              set({ repeats: v });
-            }}
-          >
+          <select value={f.repeats === 'NotYearly' ? '' : (f.repeats || '')} onChange={(e) => set({ repeats: e.target.value })}>
             <option value="">All (monthly, yearly and one-time)</option>
-            {[['NotYearly', 'Monthly (bills paid in the month)'], ['Yearly', 'Yearly'], ['One-time', 'One-time (paid once)'], ['Monthly', 'Repeats every month'],
+            {[['Monthly', 'Monthly payment'], ['Yearly', 'Yearly payment'], ['One-time', 'One-time (paid once)'],
               ...(fc.repeats || []).filter((o) => !['Monthly', 'One-time', 'Yearly'].includes(o.value)).map((o) => [o.value, o.label || o.value])].map(([v, l]) => {
-              const n = v === 'NotYearly' ? (fc.repeats || []).filter((o) => o.value !== 'Yearly').reduce((t, o) => t + (Number(o.n) || 0), 0) : (fc.repeats || []).find((o) => o.value === v)?.n;
+              const n = (fc.repeats || []).find((o) => o.value === v)?.n;
               return <option key={v} value={v}>{!facets ? l : `${l} (${n || 0})`}</option>;
             })}
           </select>
