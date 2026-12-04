@@ -256,7 +256,7 @@ module.exports = function registerPayrollRuns(router, { payrollEmployeeWhere }) 
     const ctcOf = await CTC.monthlyCtcFor(entries);
     const salary = await SD.forMonth(month, entries.map((e) => e.employeeId));
     const n = (v) => REG.r2(v);
-    const headers = ['Employee ID', 'Name', 'Department', 'Designation', 'Pay type', 'Monthly CTC', 'Working days', 'Days present', 'Days before joining', 'LOP days', 'Payable days', 'Non-payable days',
+    const headers = ['Employee ID', 'Name', 'Department', 'Designation', 'Pay type', 'Monthly CTC', 'Working days', 'Days present', 'Days before joining', 'Days after leaving', 'LOP days', 'Payable days', 'Non-payable days',
       'Basic', 'HRA', 'Special allowance', 'Conveyance', 'Bonus', 'Incentive', 'Other earnings', 'Gross', 'LOP amount', 'Earned gross',
       'Earned basic', 'Earned HRA', 'Earned conveyance', 'Earned special allowance', 'Earned bonus', 'Earned stipend', 'PF rule',
       'PF (employee)', 'ESI (employee)', 'Professional tax', 'TDS', 'Other deductions', 'Total deductions', 'Net pay',
@@ -276,7 +276,7 @@ module.exports = function registerPayrollRuns(router, { payrollEmployeeWhere }) 
     const rowOf = (v) => {
       const { e } = v;
       return [e.employee.employeeCode || '', e.employee.name, e.employee.department || '', e.employee.designation || '', e.payMode || '',
-        v.monthlyCtc ? n(v.monthlyCtc) : '', e.workingDays ?? '', e.daysPresent ?? '', v.join ? v.join.beforeDays : '', v.join ? v.join.lopDays : (e.daysLop ?? ''), v.ep.payable, v.ep.nonPayable,
+        v.monthlyCtc ? n(v.monthlyCtc) : '', e.workingDays ?? '', e.daysPresent ?? '', v.join ? (v.join.leftOn ? v.join.joinedBefore || '' : v.join.beforeDays) : '', v.join && v.join.leftOn ? v.join.afterDays : '', v.join ? v.join.lopDays : (e.daysLop ?? ''), v.ep.payable, v.ep.nonPayable,
         n(e.basic), n(e.hra), n(e.specialAllowance), n(e.conveyance), n(e.bonus), n(e.incentive), n(e.arrears), n(e.grossPay), n(e.lopDeduction), n(e.earnedGross),
         n(v.eBasic), n(v.eHra), n(v.eConveyance), n(v.eSpecial), n(v.eBonus), n(v.eStipend), v.pfRule,
         n(e.pfEmployee), n(e.esiEmployee), n(e.professionalTax), n(e.tds), n(e.otherDeductions), n(e.totalDeductions), n(e.netPay),
@@ -288,7 +288,7 @@ module.exports = function registerPayrollRuns(router, { payrollEmployeeWhere }) 
       const t = (k) => n(list.reduce((sum, v) => sum + n(val(v, k)), 0));
       const days = (k) => list.reduce((sum, v) => sum + (Number(v.ep[k]) || 0), 0);
       const T = Object.fromEntries(MONEY.map((k) => [k, t(k)]));
-      return ['', label, '', '', '', T.monthlyCtc, '', '', '', '', days('payable'), days('nonPayable'), T.basic, T.hra, T.specialAllowance, T.conveyance, T.bonus, T.incentive, T.arrears, T.grossPay,
+      return ['', label, '', '', '', T.monthlyCtc, '', '', '', '', '', days('payable'), days('nonPayable'), T.basic, T.hra, T.specialAllowance, T.conveyance, T.bonus, T.incentive, T.arrears, T.grossPay,
         T.lopDeduction, T.earnedGross, T.eBasic, T.eHra, T.eConveyance, T.eSpecial, T.eBonus, T.eStipend, '',
         T.pfEmployee, T.esiEmployee, T.professionalTax, T.tds, T.otherDeductions, T.totalDeductions, T.netPay,
         T.pfEmployer, T.esiEmployer, T.gratuity, '', '', ...(salary ? ['', '', ''] : [])];

@@ -282,9 +282,15 @@ export default function PayrollEditor({ entryId, canAdjust = false, onClose, onS
             <div className="pe-days">
               <div className={`pe-line${changedField('workingDays') ? ' changed' : ''}`}><label htmlFor="pe-wd">Working days</label><input id="pe-wd" type="number" min="1" max="31" step="0.5" disabled={!editable} value={vals.workingDays} onChange={(ev) => setDays('workingDays', ev.target.value)} /></div>
               <div className={`pe-line${changedField('daysLop') ? ' changed' : ''}`}><label htmlFor="pe-paid">Paid days</label><input id="pe-paid" type="number" min="0" step="0.5" disabled={!editable} value={Math.max(0, num(vals.workingDays) - num(vals.daysLop))} onChange={(ev) => setDays('paid', ev.target.value)} /></div>
-              <div className={`pe-line${changedField('daysLop') ? ' changed' : ''}`}><label htmlFor="pe-lop">{data.join ? `LOP days (after ${startWord})` : 'LOP days'}</label><input id="pe-lop" type="number" min="0" step="0.5" disabled={!editable} value={!data.join || vals.daysLop === '' ? vals.daysLop : Math.max(0, p2(num(vals.daysLop) - before0))} onChange={(ev) => setDays('daysLop', ev.target.value)} /></div>
+              <div className={`pe-line${changedField('daysLop') ? ' changed' : ''}`}><label htmlFor="pe-lop">{data.join ? (data.join.leftOn ? 'LOP days (while employed)' : `LOP days (after ${startWord})`) : 'LOP days'}</label><input id="pe-lop" type="number" min="0" step="0.5" disabled={!editable} value={!data.join || vals.daysLop === '' ? vals.daysLop : Math.max(0, p2(num(vals.daysLop) - before0))} onChange={(ev) => setDays('daysLop', ev.target.value)} /></div>
             </div>
-            {data.join && (
+            {data.join && data.join.leftOn && (
+              <div className="pe-perday" data-testid="pe-left">
+                <b>Last working day {new Date(`${data.join.leftOn}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.</b> The {data.join.beforeDays} day(s) outside their time with the company are never paid and are not loss of pay.
+                {' '}In the LOP box type only the loss of pay while employed. Not paid in all: {p2(num(vals.daysLop))} day(s).
+              </div>
+            )}
+            {data.join && !data.join.leftOn && (
               <div className="pe-perday" data-testid="pe-join">
                 <b>{data.join.word === 'rejoining' ? 'Rejoined' : 'Joined'} {new Date(`${data.join.joinedOn}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.</b> The {data.join.beforeDays} day(s) before are never paid and are counted by themselves.
                 {' '}In the LOP box type only the loss of pay after that date. Not paid in all: {p2(num(vals.daysLop))} day(s).

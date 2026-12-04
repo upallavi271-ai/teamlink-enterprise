@@ -93,6 +93,32 @@ const ok = (id, cond, info = '') => { if (cond) { pass += 1; } else { fail += 1;
     ok('C07', h && h.daysPresent === 5, JSON.stringify([h && h.daysPresent]));
     ok('C08', !!(await rec('I')), 'money still owed keeps the record');
 
+    // ---- A. a resignation still WAITING for approval is not a last working day
+    const J = await mk('J', [d1, d2, d3, d4]);
+    await status('J', 'Notice Period');
+    await prisma.employeeRecord.create({ data: { type: 'RESIGNATION', employeeId: J.id, title: 'ZZTEST pending resignation', status: 'Pending Approval', date: d2 } });
+    const je = await prisma.employee.findUnique({ where: { id: J.id } });
+    ok('A01', !(await E.leaversIn([je], cycle)).has(J.id), 'a pending date is not used');
+    await calc();
+    const j = await rec('J');
+    ok('A02', j && j.daysPresent === 4 && j.netPay > 0, JSON.stringify([j && j.daysPresent, j && j.netPay]));
+    await prisma.employeeRecord.updateMany({ where: { employeeId: J.id }, data: { status: 'Accepted' } });
+    ok('A03', (await E.leaversIn([je], cycle)).get(J.id) === d2, 'an approved date is used');
+
+    // ---- B. days after the last working day are apart from LOP (A: left on d4, came d1-d3)
+    const JD = require('../src/utils/payrollJoinDays');
+    const aRec = await rec('A');
+    const split = await JD.splitter();
+    const s = await split(month, aRec, P.A.dateOfJoining);
+    const afterDays = D.eachDay(d4, cycle.to).length - 1;
+    ok('B01', s && s.leftOn === d4 && s.afterDays === afterDays && s.lopDays === Math.round((aRec.daysLop - afterDays) * 100) / 100 && s.daysFromJoining === aRec.workingDays - afterDays && s.periodTo === d4 && s.word === 'leaving', JSON.stringify([s, aRec.daysLop, afterDays]));
+    ok('B02', s.paidDays === Math.round((aRec.workingDays - aRec.daysLop) * 100) / 100, 'paid days are unchanged');
+    const early = await split(month, { workingDays: aRec.workingDays, daysLop: 0, employeeId: P.A.id }, P.A.dateOfJoining);
+    ok('B03', early === null, 'a record that does not take those days off is not split');
+    ok('B04', /last working day/.test(JD.tooFew('X', s, 0) || ''), JD.tooFew('X', s, 0));
+    const box = await require('../src/utils/payrollLopBreakdown').forEntry(await prisma.employeePayrollRun.findUnique({ where: { id: aRec.id }, include: { employee: true } }), { desk: true });
+    ok('B05', box.join && box.join.leftOn === d4 && box.terms.afterLeaving === 0 && box.dates.every((x) => x.date <= d4) && box.record.daysLop === s.lopDays, JSON.stringify([box.record.daysLop, s.lopDays, box.dates.map((x) => x.date).slice(-3)]));
+
     // marked exited later -> the sweep takes the record off
     await status('E', 'Exited');
     const swept = await PX.sweepOnce();

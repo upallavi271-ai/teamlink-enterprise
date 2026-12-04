@@ -64,7 +64,7 @@ export function PayslipSheet({ p, onLop = null }) {
     ['Days Worked', p.daysWorked, 'LOP Days', onLop ? <LopLink value={p.lopDays} onOpen={onLop} /> : p.lopDays],
     ['DOJ', e.dateOfJoining, 'Salary month', p.periodLabel || p.period],
     ...(p.periodRange ? [['Pay period', p.periodRange, 'Days in period', p.periodDays]] : []),
-    ...(p.join ? [['Salary from', p.join.joinedText, `Days from ${p.join.word}`, p.join.daysFromJoining]] : []),
+    ...(p.join ? [p.join.leftOn ? ['Last working day', p.join.leftText, 'Days employed', p.join.daysFromJoining] : ['Salary from', p.join.joinedText, `Days from ${p.join.word}`, p.join.daysFromJoining]] : []),
     ['Department', e.department, 'Designation', e.designation],
     ['Location', e.location, 'Bank A/C Number', e.bankAccountNumber],
     ['Monthly Gross', `₹${money(p.monthlyGross)}`, 'Bank Name', e.bankName],

@@ -106,11 +106,12 @@ function AttendanceEditor({ row, month, onClose, onSaved }) {
       <div className="prb-note">
         From attendance: {row.override ? row.override.autoDaysPresent : row.daysPresent} present · {row.override ? row.override.autoDaysLop : row.daysLop} LOP of {row.workingDays} payroll days
         {d.absent != null && <> (absent {d.absent}, half days {d.halfDay}, no check-in {d.missingCheckIn}, leave {d.onLeave}, late beyond allowance {d.excessLate})</>}.
-        {early > 0 && <> The {early} day(s) before {row.join.word} ({shortDay(row.join.joinedOn)}) are not paid; type only the loss of pay after that date.</>}
+        {early > 0 && !row.join.leftOn && <> The {early} day(s) before {row.join.word} ({shortDay(row.join.joinedOn)}) are not paid; type only the loss of pay after that date.</>}
+        {early > 0 && row.join.leftOn && <> The last working day is {shortDay(row.join.leftOn)}: the {early} day(s) outside that time are not paid; type only the loss of pay up to that date.</>}
       </div>
       <div className="grid-2" style={{ marginTop: 10 }}>
         <div className="field"><label>Days present</label><input type="number" min="0" step="0.5" value={present} onChange={(e) => setPresent(e.target.value)} /></div>
-        <div className="field"><label>{row.join ? `LOP days (after ${row.join.word})` : 'LOP days'}</label><input type="number" min="0" step="0.5" value={lop} onChange={(e) => setLop(e.target.value)} /></div>
+        <div className="field"><label>{row.join ? (row.join.leftOn ? `LOP days (up to ${shortDay(row.join.leftOn)})` : `LOP days (after ${row.join.word})`) : 'LOP days'}</label><input type="number" min="0" step="0.5" value={lop} onChange={(e) => setLop(e.target.value)} /></div>
       </div>
       <div className="field"><label>Reason (recorded in the audit log)</label><input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Approved regularization not yet in attendance" /></div>
       {error && <div className="error-text">{error}</div>}
@@ -164,7 +165,7 @@ function AttendancePanel({ month, canEdit, reloadKey, onChanged }) {
                       <td className="cell-muted">{r.workingDays}</td>
                       <td>{r.daysPresent}</td>
                       <td>{r.join && r.daysLop >= r.join.beforeDays
-                        ? <>{Math.round((r.daysLop - r.join.beforeDays) * 100) / 100}<div className="prb-note">from {shortDay(r.join.joinedOn)}</div></>
+                        ? <>{Math.round((r.daysLop - r.join.beforeDays) * 100) / 100}<div className="prb-note">{r.join.leftOn ? `up to ${shortDay(r.join.leftOn)}` : `from ${shortDay(r.join.joinedOn)}`}</div></>
                         : r.daysLop}</td>
                       <td>{r.source === 'OVERRIDE' ? <span className="status pending" title={`${r.override.reason} — ${r.override.by}`}>Override</span> : <span className="cell-muted">Attendance</span>}</td>
                       <td className="cell-muted">{r.payrollStatus ? STATUS_LABEL[r.payrollStatus] : '—'}</td>
@@ -207,7 +208,7 @@ function EntryDetail({ id, onClose }) {
           <div className="psb-who">
             <span>{[e.employee.employeeCode, e.employee.department, e.employee.designation].filter(Boolean).join(' · ')}</span>
             <span className={`status ${STATUS_CLS[e.status]}`}>{STATUS_LABEL[e.status]}</span>
-            <span>{e.join ? `Counted from ${shortDay(e.join.joinedOn)} (${e.join.word}) to ${shortDay(e.join.periodTo)}` : data.period ? `Pay period ${data.period.rangeText}` : ''}</span>
+            <span>{e.join ? `Counted from ${shortDay(e.join.joinedOn)}${e.join.leftOn ? '' : ` (${e.join.word})`} to ${shortDay(e.join.periodTo)}${e.join.leftOn ? ' (last working day)' : ''}` : data.period ? `Pay period ${data.period.rangeText}` : ''}</span>
           </div>
           {e.rejectionReason && <div className="psb-back"><b>Sent back:</b> {e.rejectionReason}</div>}
           {data.salaryDate && (

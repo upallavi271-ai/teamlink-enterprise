@@ -133,11 +133,13 @@ async function leaversIn(employees, cycle) {
   if (!cycle.custom) return out;
   const ids = employees.filter((e) => EXIT_STATUSES.includes(e.employmentStatus)).map((e) => e.id);
   if (!ids.length) return out;
-  const sums = await require('./resignationInfo').summariesFor(ids).catch(() => new Map());
-  sums.forEach((x, id) => { if (x && x.lastWorkingDate && x.lastWorkingDate < cycle.to) out.set(id, x.lastWorkingDate); });
+  // ONLY AN APPROVED last working day (founder 2026-12-04, Sai Sirisha: a resignation still waiting for approval had its asked date used,
+  // so a person who was still coming read as Left with nothing to pay). Attendance already reads it this way (utils/exitDate.js).
+  const exits = await require('./exitDate').exitDatesFor(ids).catch(() => new Map());
+  exits.forEach((x, id) => { if (x && x.date && x.date < cycle.to) out.set(id, x.date); });
   // EXITED WITH NO LAST WORKING DAY ON FILE (founder 2026-12-04, "Pay the days worked"): nothing is paid after the last day they attended
   // (before this, the days still to come were counted as paid).
-  const noDate = employees.filter((e) => ['Relieved', 'Exited'].includes(e.employmentStatus) && !(sums.get(e.id) && sums.get(e.id).lastWorkingDate));
+  const noDate = employees.filter((e) => ['Relieved', 'Exited'].includes(e.employmentStatus) && !exits.has(e.id));
   if (noDate.length) {
     const { lastDayOf } = await D.rollOf(prisma, noDate);
     noDate.forEach((e) => { const last = lastDayOf.get(e.id) || null; if (!last || last < cycle.to) out.set(e.id, last); });

@@ -809,7 +809,7 @@ async function payslipPayload(slip) {
       ? editLines.deductions
       : (Number(slip.otherDeductions) > 0 ? [{ label: 'Other Deductions', amount: Number(slip.otherDeductions) }] : [])),
     ...(!join && lopDeduction > 0 ? [{ label: `LOP (${dayWord(lopDays)})`, amount: lopDeduction }] : []),
-    ...(join && joinAmounts.beforeJoining > 0 ? [{ label: `Before ${join.word} (${dayWord(join.beforeDays)})`, amount: joinAmounts.beforeJoining }] : []),
+    ...(join && joinAmounts.beforeJoining > 0 ? [{ label: `${join.leftOn ? (join.joinedBefore ? 'Not with the company' : 'After leaving') : `Before ${join.word}`} (${dayWord(join.beforeDays)})`, amount: joinAmounts.beforeJoining }] : []),
     ...(join && joinAmounts.lop > 0 ? [{ label: `LOP (${dayWord(join.lopDays)})`, amount: joinAmounts.lop }] : []),
     ...(lateCut > 0 ? [{ label: `Late arrivals (${slip.lateDays || 0})`, amount: lateCut }] : []),
   ];
@@ -853,7 +853,7 @@ async function payslipPayload(slip) {
     workingDays,
     lopDays: join ? join.lopDays : lopDays,
     daysWorked: workingDays != null ? Math.max(0, workingDays - lopDays) : null,
-    join: join ? { ...join, joinedText: fmtDoj(join.joinedOn), amount: joinAmounts.beforeJoining } : null,
+    join: join ? { ...join, joinedText: fmtDoj(join.joinedOn), leftText: join.leftOn ? fmtDoj(join.leftOn) : null, amount: joinAmounts.beforeJoining } : null,
     monthlyGross: gross,
     earnings,
     deductions,

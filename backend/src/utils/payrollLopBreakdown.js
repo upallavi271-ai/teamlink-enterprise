@@ -362,7 +362,7 @@ async function forEntry(entry, { desk = true } = {}) {
   // Joined inside the pay period (founder 2026-11-27): the days before joining are not LOP on the screen. Every LOP number below is
   // shown without them; nothing stored changes, and the comparison stored <-> attendance is still made on the full numbers.
   const gaps = (await D.rejoinGapsFor(prisma, [emp.id])).get(emp.id) || [];
-  const join = JD.splitOf({ workingDays: Number(entry.workingDays) || workingDays, daysLop: r2(entry.daysLop), dateOfJoining: emp.dateOfJoining, gaps }, cycle, policy, workingDays);
+  const join = JD.splitOf({ workingDays: Number(entry.workingDays) || workingDays, daysLop: r2(entry.daysLop), dateOfJoining: emp.dateOfJoining, gaps, leftOn: leavers.get(emp.id) || null }, cycle, policy, workingDays);
   const off = join ? join.beforeDays : 0;
   const less = (v) => r2(Math.max(0, Number(v) - off));
 
@@ -372,7 +372,7 @@ async function forEntry(entry, { desk = true } = {}) {
   rows.forEach((row) => {
     const p = x.byDate.get(row.date) || null;
     // before joining: said once, in its own line (for somebody who came back these days read 'Left' - they are before joining too)
-    if (join && p && row.date < join.joinedOn) return;
+    if (join && p && (row.date < join.joinedOn || (join.leftOn && row.date > join.leftOn))) return;
     if (p && p.lop > 0) { counted.push(dayOf(row, p, ctx, req)); return; }
     if (row.status === 'Weekly Off' && !row.sandwich) { weeklyOffs += 1; return; }
     const notes = notCountedNotes(row, p, ctx);
@@ -456,7 +456,7 @@ async function forEntry(entry, { desk = true } = {}) {
       leaveCarry: carryRule.active,
     },
     terms: join
-      ? { ...x.terms, beforeJoining: 0, afterLeaving: [...x.byDate.values()].filter((p) => p.date >= join.joinedOn).reduce((n, p) => n + p.afterExit, 0) }
+      ? { ...x.terms, beforeJoining: 0, afterLeaving: join.leftOn ? 0 : [...x.byDate.values()].filter((p) => p.date >= join.joinedOn).reduce((n, p) => n + p.afterExit, 0) }
       : x.terms,
     // CARRY-FORWARD LEAVE: the unused free leave days of the earlier pay periods of this year, and how much pay used
     carry: {
