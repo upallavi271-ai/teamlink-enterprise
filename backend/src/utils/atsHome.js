@@ -1433,58 +1433,176 @@ function opsWidgets(c, b, k) {
   } catch (err) { console.error('[atsHome] ops widgets:', err.message); } // eslint-disable-line no-console
   return out;
 }
-function ivMonthsWidget(c, b, sel) {
+// the day an interview was HELD (reached "Interview done" or later, or marked Completed; a cancelled / no-show one is not): the interview
+// date, else the move to Interview done. One rule for the team / month table and the recruiter table.
+const IV_DONE_ON = ['INTERVIEW_COMPLETED', ...SELECTED_ON];
+function ivHeldDay(x, today) {
+  const st = String(x.a.interviewStatus || '').toUpperCase();
+  const reached = IV_DONE_ON.includes(x.a.stage) || (x.evs || []).some((e) => IV_DONE_ON.includes(e.to));
+  if (!reached && st !== 'COMPLETED') return null;
+  let day = istDayOf(x.a.interviewAt);
+  if (!day) { const e = [...(x.evs || [])].reverse().find((ev) => ev.to === 'INTERVIEW_COMPLETED'); day = e ? istDayOf(e.at) : null; }
+  return day && day <= today ? day : null;
+}
+// the day a person dropped: left after joining (the Joining & Drop record's drop day) or did not join (the step closed as Dropped)
+function dropDayOf(x, recById) {
+  const r = recById.get(x.a.id);
+  if (r) return r.droppedOn ? String(r.droppedOn).slice(0, 10) : null;
+  if (x.a.joiningStatus === 'Dropped' && !JOINED.includes(x.a.stage)) return closedDayOf(x);
+  return null;
+}
+
+// TEAM / DEPARTMENT BY MONTH (founder 2026-12-03 interviews; 2026-12-04 "ey team or ey dept vallu ey month lo enni joinings icharu, enni interviews
+// conduct chepincharu" and the note "Team wise, Department wise, joinings, Replacements, Dropped, interviews, selected - all should be in
+// dashboard"): one cell per department + team + team lead + recruiter + month + kind:
+//   iv  interview held          sel  selected (the day it was decided, utils/selectedOn.js)     jn  joined (joining day, still working)
+//   dr  dropped (left after joining, or did not join, by the drop day)                           rp  replaced (the replacement joined)
+async function ivMonthsWidget(c, b, k) {
+  const sel = k.sel;
   const [y, m] = c.today.split('-').map(Number);
   const months = Array.from({ length: 6 }, (_, i) => {
     const d0 = new Date(Date.UTC(y, m - 6 + i, 1));
     return { key: d0.toISOString().slice(0, 7), label: d0.toLocaleString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' }) };
   });
   const mIdx = new Map(months.map((mo, i) => [mo.key, i]));
-  const DONE_ON = ['INTERVIEW_COMPLETED', ...SELECTED_ON];
-  const hit = (x, set) => set.includes(x.a.stage) || (x.evs || []).some((e) => set.includes(e.to));
+  const monthOf = (day) => (day && day <= c.today ? mIdx.get(String(day).slice(0, 7)) : undefined);
+  const SO = require('./selectedOn').peek(); // eslint-disable-line global-require
+  const recs = await droppedRecords();
+  const recById = new Map(recs.map((r) => [r.applicationId, r]));
   const groups = new Map();
-  // JOININGS TOO (founder 2026-12-04: "ey team or ey dept vallu ey month lo enni joinings icharu, enni interviews conduct chepincharu ani clear
-  // ga vundali, dashboard lo"): one cell per department + team + team lead + recruiter + month + kind ('iv' interview done, 'jn' joined)
   const put = (x, mi, kind) => {
+    if (mi === undefined) return;
     const dep = (x.wdept !== undefined && x.wdept !== null ? x.wdept : (x.a.requirement && x.a.requirement.department)) || 'No department';
     if (isTest(dep)) return;
     const t = (x.who && x.who.tl && x.who.tl.label) || 'No team lead';
     const r = (x.who && x.who.recruiter && x.who.recruiter.label) || 'No recruiter';
-    // the TEAM: Education by the profile's seat (EDU-1..5 Team A, EDU-6..10 Team B - the same rule as the Department filter's Team A / B);
-    // every other department is its own team
+    // the TEAM: Education by the profile's seat (EDU-1..5 Team A, EDU-6..10 Team B - the same rule as the Department filter's Team A / B)
     const g = /^education$/i.test(dep) ? (x.eduTeam ? `Education Team ${x.eduTeam}` : 'Education (no seat)') : dep;
     const key = [dep, g, t, r, mi, kind].join('\u0001');
     if (!groups.has(key)) groups.set(key, { d: dep, g, t, r, m: mi, k: kind, ids: [] });
     groups.get(key).ids.push(x.a.id);
   };
+  const byIdSel = new Map(sel.map((x) => [x.a.id, x]));
   sel.forEach((x) => {
     if (x.pre) return;
-    // joined: the joining day (the product's one join-day rule); a person who left after joining is not counted (utils/joinedRule.js)
-    if (isJoined(x)) {
-      const jd = joinDay(x);
-      const mj = jd && jd <= c.today ? mIdx.get(jd.slice(0, 7)) : undefined;
-      if (mj !== undefined) put(x, mj, 'jn');
-    }
-    const st = String(x.a.interviewStatus || '').toUpperCase();
-    const reached = hit(x, DONE_ON);
-    if (!reached && st !== 'COMPLETED') return;
-    let day = istDayOf(x.a.interviewAt);
-    if (!day) { const e = [...(x.evs || [])].reverse().find((ev) => ev.to === 'INTERVIEW_COMPLETED'); day = e ? istDayOf(e.at) : null; }
-    if (!day || day > c.today) return;
-    const mi = mIdx.get(day.slice(0, 7));
-    if (mi === undefined) return;
-    put(x, mi, 'iv');
+    put(x, monthOf(ivHeldDay(x, c.today)), 'iv');
+    const so = SO.get(x.a.id);
+    if (so != null) put(x, monthOf(istDayOf(so)), 'sel');
+    if (isJoined(x)) put(x, monthOf(joinDay(x)), 'jn');
+    put(x, monthOf(dropDayOf(x, recById)), 'dr');
+  });
+  // replaced: the replacement joined in the month, counted under the team of the person who left
+  recs.forEach((r) => {
+    if (r.replacementStatus !== 'Closed') return;
+    const x = byIdSel.get(r.applicationId);
+    if (x) put(x, monthOf(replacedDayOf(k.w, r)), 'rp');
   });
   let n = 0;
-  const byId = new Map(sel.map((x) => [x.a.id, x]));
+  const TITLE = { iv: 'Interviews held', sel: 'Selected', jn: 'Joined', dr: 'Dropped', rp: 'Replaced' };
   const cells = [...groups.values()].map((g) => ({
     d: g.d, g: g.g, t: g.t, r: g.r, m: g.m, k: g.k, n: g.ids.length,
-    set: addSet(b, `ivm-${n++}`, { kind: 'app', title: g.k === 'jn' ? 'Joined' : 'Interviews completed', ids: g.ids, ...(g.k === 'jn' ? { extra: joinExtraOf(g.ids.map((id) => byId.get(id)).filter(Boolean)) } : {}) }),
+    set: addSet(b, `ivm-${n++}`, {
+      kind: 'app', title: TITLE[g.k], ids: g.ids,
+      ...(g.k === 'jn' ? { extra: joinExtraOf(g.ids.map((id) => byIdSel.get(id)).filter(Boolean)) } : {}),
+      ...(g.k === 'dr' || g.k === 'rp' ? { extra: new Map(g.ids.map((id) => [id, recById.get(id) ? dropExtra(recById.get(id)) : nojoinExtra(dropDayOf(byIdSel.get(id), recById))])) } : {}),
+    }),
   }));
   return {
-    id: 'ivMonths', type: 'ivmonths', size: 'full', title: 'Interviews & joinings — by team and month', months: months.map((mo) => mo.label), cells,
-    note: 'Last 6 months. Interviews = by interview date, reached "Interview done" or later (a cancelled or no-show interview is not counted). Joinings = by joining date, people still working (a person who left after joining is not counted).',
+    id: 'ivMonths', type: 'ivmonths', size: 'full', title: 'Team & department results by month', months: months.map((mo) => mo.label), cells,
+    kinds: [['iv', 'Interviews'], ['sel', 'Selected'], ['jn', 'Joined'], ['dr', 'Dropped'], ['rp', 'Replaced']],
+    note: 'Interviews = held (reached "Interview done" or later; cancelled / no-show not counted), by interview date. Selected = the day the selection was decided. Joined = joining date, still working. Dropped = left after joining or did not join, by the drop day. Replaced = the replacement joined.',
   };
+}
+
+// RECRUITER RESULTS (founder 2026-12-04, the note: "ey recruiter ki enni reqs assign chesaru, enni open vunnai, enni closed vunnai. ey year / ey
+// month lo, ey date lo enni interviews ki share chesaru, enni selected ayyayi, entha mandhi join ayyaru, entha mandhi drop ayyaru - all this
+// should be visible in dashboard"): one row per recruiter. Requirements = as they stand now (named on the requirement); the rest in the
+// dashboard's date range (Today / this month / this year / From - To): sent to the client, interviews held, selected, joined, dropped.
+async function recruiterWorkWidget(c, b, k) {
+  try {
+    const p = c.period;
+    const inP = (d) => !!d && d >= p.from && d <= p.to;
+    const SO = require('./selectedOn').peek(); // eslint-disable-line global-require
+    const recs = await droppedRecords();
+    const recById = new Map(recs.map((r) => [r.applicationId, r]));
+    const rows = new Map();
+    const rowOf = (key, label, seat) => {
+      if (!rows.has(key)) rows.set(key, { key, label, seat: seat || null, reqAll: [], reqOpen: [], reqClosed: [], sh: [], iv: [], sel: [], jn: [], dr: [] });
+      const r = rows.get(key);
+      if (!r.label && label) r.label = label;
+      if (!r.seat && seat) r.seat = seat;
+      return r;
+    };
+    k.sel.forEach((x) => {
+      if (x.pre || !x.who || !x.who.recruiter || !x.who.recruiter.key) return;
+      const R = rowOf(x.who.recruiter.key, x.who.recruiter.label, x.who.recruiter.seat);
+      if (k.submittedIn(x, p)) R.sh.push(x.a.id);
+      if (inP(ivHeldDay(x, c.today))) R.iv.push(x.a.id);
+      const so = SO.get(x.a.id);
+      if (so != null && inPeriod(so, p)) R.sel.push(x.a.id);
+      if (isJoined(x) && inP(joinDay(x))) R.jn.push(x.a.id);
+      if (inP(dropDayOf(x, recById))) R.dr.push(x.a.id);
+    });
+    // requirements naming the recruiter (as they stand now)
+    const names = new Map((await prisma.user.findMany({ where: { id: { in: [...new Set(k.reqs.flatMap((r) => [r.recruiterId, ...String(r.recruiterIds || '').split(',')]).filter(Boolean))] } }, select: { id: true, name: true } }).catch(() => [])).map((u) => [u.id, u.name]));
+    k.reqs.forEach((r) => {
+      if (r.status === 'DRAFT') return;
+      new Set([r.recruiterId, ...String(r.recruiterIds || '').split(',')].map((s) => String(s || '').trim()).filter(Boolean)).forEach((uid) => {
+        if (!names.has(uid) && !rows.has(`u:${uid}`)) return;
+        const R = rowOf(`u:${uid}`, names.get(uid) || null, null);
+        R.reqAll.push(r.id);
+        (isLiveReq(r) ? R.reqOpen : R.reqClosed).push(r.id);
+      });
+    });
+    let n = 0;
+    const cell = (kind, title, list) => ({ v: list.length, drill: list.length ? addSet(b, `rw-${n++}`, { kind, title, ids: list }) : null });
+    const out = [...rows.values()].filter((r) => r.label && !isTest(r.label)).map((r) => ({
+      name: r.label, seat: r.seat,
+      reqAll: cell('req', `${r.label}: requirements assigned`, r.reqAll), reqOpen: cell('req', `${r.label}: open requirements`, r.reqOpen), reqClosed: cell('req', `${r.label}: closed requirements`, r.reqClosed),
+      sh: cell('app', `${r.label}: sent to the client ${c.word}`, r.sh), iv: cell('app', `${r.label}: interviews held ${c.word}`, r.iv),
+      sel: cell('app', `${r.label}: selected ${c.word}`, r.sel), jn: cell('app', `${r.label}: joined ${c.word}`, r.jn), dr: cell('app', `${r.label}: dropped ${c.word}`, r.dr),
+    })).filter((r) => r.reqAll.v || r.sh.v || r.iv.v || r.sel.v || r.jn.v || r.dr.v)
+      .sort((a, z) => z.jn.v - a.jn.v || z.sel.v - a.sel.v || z.iv.v - a.iv.v || z.reqOpen.v - a.reqOpen.v || String(a.name).localeCompare(String(z.name)));
+    if (!out.length) return null;
+    return {
+      id: 'recWork', type: 'recwork', size: 'full', title: 'Recruiters — requirements and results', period: c.word, rows: out,
+      note: `Requirements: named on the requirement, as they stand now (closed = filled, closed or stopped). Sent, interviews, selected, joined and dropped: ${c.word} (change the date range at the top: a day, a month, a year or From - To).`,
+    };
+  } catch (err) { console.error('[atsHome] recruiter results:', err.message); return null; } // eslint-disable-line no-console
+}
+
+// AGREEMENTS ENDING / RENEWING (founder 2026-12-04, the note: "ey agreements expire avuthunnai, renewal date etc - idhi dashboard lo kanipinchali"):
+// every signed client agreement in the login's client scope with the end of its current term - the written end date, else 12, 24 ... months
+// from its start (or the signing day), the first one today or later (utils/agreementLifecycle.js endOf). Never for a login that may not see
+// agreements (utils/agreementPrivacy.js: TL / recruiter / HR).
+async function renewalsWidget(c, b) {
+  try {
+    if (require('./agreementPrivacy').notificationFilter(c.user)) return null; // eslint-disable-line global-require
+    const AL = require('./agreementLifecycle'); // eslint-disable-line global-require
+    const clients = await prisma.client.findMany({
+      where: and(clientWhere(c.user), { OR: [{ agreementSignedAt: { not: null } }, { agreementStatus: { in: ['SIGNED', 'ACTIVE', 'EXPIRED'] } }] }),
+      select: { id: true, name: true, status: true, agreementStatus: true, agreementStart: true, agreementEnd: true, agreementSignedAt: true, bdeOwner: true, ownerDepartment: true },
+    });
+    const todayD = new Date(`${c.today}T00:00:00Z`);
+    const plus = (n) => { const d = new Date(todayD.getTime() + n * DAY); return d.toISOString().slice(0, 10); };
+    const rows = clients.filter((x) => !isTest(x.name) && x.status !== 'Archived').map((x) => {
+      const signed = x.agreementSignedAt ? istDayOf(x.agreementSignedAt) : null;
+      const e = AL.endOf({ agreementEnd: x.agreementEnd, agreementStart: x.agreementStart || signed }, todayD);
+      if (!e) return null;
+      const days = Math.round((new Date(`${e.end}T00:00:00Z`) - todayD) / DAY);
+      return { id: x.id, name: x.name, department: x.ownerDepartment || null, bde: x.bdeOwner || null, signed, ends: e.end, explicit: !!e.explicit, days, inactive: x.status === 'Inactive' };
+    }).filter(Boolean).sort((a, z) => a.ends.localeCompare(z.ends));
+    const ended = rows.filter((r) => r.days < 0);
+    const in30 = rows.filter((r) => r.days >= 0 && r.days <= 30);
+    const in90 = rows.filter((r) => r.days > 30 && r.days <= 90);
+    const later = rows.filter((r) => r.days > 90);
+    return {
+      id: 'renewals', type: 'renewals', size: 'full', title: 'Agreements — ending and renewing', today: c.today, rows: rows.filter((r) => r.days <= 90).slice(0, 60),
+      counts: { ended: ended.length, in30: in30.length, in90: in90.length, later: later.length, all: rows.length },
+      upto: plus(90),
+      note: 'Ends = the end date written on the agreement; renews = 12 months from its start (or the day it was signed), repeated until today. A renewing agreement goes on by itself unless notice is given.',
+    };
+  } catch (err) { console.error('[atsHome] renewals:', err.message); return null; } // eslint-disable-line no-console
 }
 
 // A short list widget: the top 5 rows + "See all N".
@@ -1976,7 +2094,7 @@ async function companyHome(c, b, k) {
     b.widgets = [
       kpis(b.top), att, team, ...happening, deptStagesWidget(c, b, k), ...opsWidgets(c, b, k),
       ...moreOf([money && { ...money, size: 'half' }, funnel(c, b, k.sel), joinTrend(c, b, k.sel), activityBanner(c, k)]),
-      sourcesWidget(c, b, k.sel), ageingWidget(c, b, k), await fillWidget(c, b, k), ivMonthsWidget(c, b, k.sel),
+      sourcesWidget(c, b, k.sel), ageingWidget(c, b, k), await fillWidget(c, b, k), await ivMonthsWidget(c, b, k), await recruiterWorkWidget(c, b, k), await renewalsWidget(c, b),
     ].filter(Boolean);
   } else {
     // Admin / Ops — "is the system and data healthy?" (no revenue).
@@ -1985,7 +2103,7 @@ async function companyHome(c, b, k) {
     b.widgets = [
       kpis(b.top), att, team, ...happening, deptStagesWidget(c, b, k), ...opsWidgets(c, b, k),
       ...moreOf([{ id: 'cleanup', type: 'cleanup', size: 'half', title: 'Data cleanup', stale: b.cleanup.stale, oldUnassigned: b.cleanup.oldUnassigned, days: b.cleanup.days, joinedNoDate: b.cleanup.joinedNoDate, joinedWrongDate: b.cleanup.joinedWrongDate, to: b.cleanup.to, health: h ? { problems: h.problems, drill: h.problems ? 'health' : null } : null }]),
-      sourcesWidget(c, b, k.sel), ageingWidget(c, b, k), await fillWidget(c, b, k), ivMonthsWidget(c, b, k.sel),
+      sourcesWidget(c, b, k.sel), ageingWidget(c, b, k), await fillWidget(c, b, k), await ivMonthsWidget(c, b, k), await recruiterWorkWidget(c, b, k), await renewalsWidget(c, b),
     ].filter(Boolean);
   }
 }

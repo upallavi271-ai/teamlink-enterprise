@@ -8,7 +8,7 @@ import { LineChart, DonutChart } from '../../charts';
 import { can, canRaiseRequirement, canStartJob } from '../../../permissions';
 import './atsV4.css';
 import { TeamJoinTile } from './TeamJoinTile.jsx'; // one joinings card per team (2026-11-20)
-import { SourcesPanel, AgeingPanel, FillPanel, IvMonthsPanel, FunnelPanel, IvOpsPanel, OfferJoinPanel } from './AnalyticsPanels.jsx'; // source effectiveness, ageing, fill rate (ATS gap report 2026-12-02)
+import { SourcesPanel, AgeingPanel, FillPanel, IvMonthsPanel, FunnelPanel, IvOpsPanel, OfferJoinPanel, RecWorkPanel, RenewalsPanel } from './AnalyticsPanels.jsx'; // source effectiveness, ageing, fill rate (ATS gap report 2026-12-02)
 import { useInsightCards } from './InsightCards.jsx'; // time to fill, closest to fill, forecast, plan my day, leaderboard, ask for a chart, my charts (2026-11-21)
 import {
   arrange, moveOnto, moveBy, cardKey, LayoutBox, LayoutBar,
@@ -653,6 +653,8 @@ export default function AtsV4({
   const ageingW = take((w) => w.type === 'ageing');
   const fillW = take((w) => w.type === 'fill');
   const ivMonthsW = take((w) => w.type === 'ivmonths');
+  const recWorkW = take((w) => w.type === 'recwork'); // recruiters: requirements and results (2026-12-04)
+  const renewalsW = take((w) => w.type === 'renewals'); // agreements ending / renewing (2026-12-04)
   const hfunnelW = take((w) => w.type === 'hfunnel'); // the three operations widgets (2026-12-03)
   const ivOpsW = take((w) => w.type === 'ivops');
   const offerJoinW = take((w) => w.type === 'offerjoin');
@@ -809,10 +811,26 @@ export default function AtsV4({
     },
     {
       id: 'interviews-month',
-      label: 'Interviews & joinings by team and month',
+      label: 'Team & department results by month',
       row: 'av4-row',
       cards: [
-        card('ivmonths', 'Interviews & joinings — by team and month', ivMonthsW && <IvMonthsPanel w={ivMonthsW} onDrill={onDrill} />, 'chart'),
+        card('ivmonths', 'Team & department results', ivMonthsW && <IvMonthsPanel w={ivMonthsW} onDrill={onDrill} />, 'chart'),
+      ],
+    },
+    {
+      id: 'recruiter-work',
+      label: 'Recruiters: requirements and results',
+      row: 'av4-row',
+      cards: [
+        card('recwork', 'Recruiters — requirements and results', recWorkW && <RecWorkPanel w={recWorkW} onDrill={onDrill} />, 'chart'),
+      ],
+    },
+    {
+      id: 'renewals',
+      label: 'Agreements ending and renewing',
+      row: 'av4-row',
+      cards: [
+        card('renewals', 'Agreements — ending and renewing', renewalsW && <RenewalsPanel w={renewalsW} />, 'chart'),
       ],
     },
     ...insightSections,

@@ -7,6 +7,7 @@
 // opens its own list through the dashboard's drill (onDrill).
 // ---------------------------------------------------------------------------
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Panel } from '../../atskit/AtsKit.jsx';
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-IN');
@@ -96,83 +97,170 @@ export function FillPanel({ w, onDrill }) {
   );
 }
 
-// INTERVIEWS & JOININGS BY TEAM AND MONTH (founder 2026-12-03 interviews; 2026-12-04 "ey team or ey dept vallu ey month lo enni joinings icharu,
-// enni interviews conduct chepincharu ani clear ga vundali"): rows by Team (Education Team A / Team B by seat, every other department) /
-// Department / Team lead / Recruiter, the last 6 months, Interviews and Joinings side by side, a total. The server sends one cell per
-// department + team + team lead + recruiter + month + kind ('iv' / 'jn') with its own list; a number adds cells up and opens their lists ("u~a~b").
+// TEAM & DEPARTMENT RESULTS BY MONTH (founder 2026-12-03 / 2026-12-04: "ey team or ey dept vallu ey month lo enni joinings icharu, enni interviews
+// conduct chepincharu" and the note "Team wise, Department wise, joinings, Replacements, Dropped, interviews, selected - all should be in
+// dashboard"). Two ways to read it:
+//   One month    rows = Team (Education Team A / B by seat, every other department) / Department / Team lead / Recruiter; columns = Interviews,
+//                Selected, Joined, Dropped, Replaced for the month picked (or the 6 months together)
+//   Month by month   one of those, the last 6 months side by side
+// The server sends one cell per department + team + team lead + recruiter + month + kind with its own list; a number opens the people ("u~a~b").
 const IV_BY = [['g', 'Team'], ['d', 'Department'], ['t', 'Team lead'], ['r', 'Recruiter']];
-const IV_KINDS = [['both', 'Both'], ['iv', 'Interviews'], ['jn', 'Joinings']];
+const KIND_TONE = { jn: 'green', dr: 'red' };
 export function IvMonthsPanel({ w, onDrill }) {
+  const kindsAll = w.kinds || [['iv', 'Interviews'], ['jn', 'Joined']];
+  const months = w.months || [];
+  const [view, setView] = useState('month');
+  const [mi, setMi] = useState(String(Math.max(0, months.length - 1))); // the current month first; 'all' = the 6 months together
+  const [metric, setMetric] = useState(kindsAll[0][0]);
   const [by, setBy] = useState('g');
-  const [kind, setKind] = useState('both');
   const [f, setF] = useState({ d: '', g: '', t: '', r: '' });
   const cells = w.cells || [];
-  const months = w.months || [];
-  const kinds = kind === 'both' ? ['iv', 'jn'] : [kind];
   const passes = (c, skip) => IV_BY.every(([k]) => k === skip || !f[k] || c[k] === f[k]);
   const shown = cells.filter((c) => passes(c));
-  const optsOf = (k) => {
-    const m = new Map();
-    cells.filter((c) => passes(c, k)).forEach((c) => m.set(c[k], (m.get(c[k]) || 0) + c.n));
-    return [...m.entries()].sort((a, b) => b[1] - a[1]);
-  };
+  const optsOf = (k) => [...new Set(cells.filter((c) => passes(c, k)).map((c) => c[k]))].sort();
   const sum = (list) => list.reduce((n, c) => n + c.n, 0);
-  const of = (list, k) => list.filter((c) => (c.k || 'iv') === k);
+  const kindOf = (c) => c.k || 'iv';
   const drill = (list) => (list.length ? `u~${list.map((c) => c.set).join('~')}` : null);
-  const rowKeys = [...new Set(shown.map((c) => c[by]))].sort((a, b) => sum(shown.filter((c) => c[by] === b)) - sum(shown.filter((c) => c[by] === a)));
+  const inMonth = (c) => mi === 'all' || c.m === Number(mi);
+  const rowKeys = [...new Set(shown.map((c) => c[by]))].sort((a, b) => {
+    const s = (k) => sum(shown.filter((c) => c[by] === k && (view === 'month' ? inMonth(c) : kindOf(c) === metric)));
+    return s(b) - s(a) || String(a).localeCompare(String(b));
+  });
   const label = IV_BY.find(([k]) => k === by)[1];
-  const word = { iv: 'Interviews', jn: 'Joinings' };
-  const short = { iv: 'Int.', jn: 'Join' };
-  const cellsFor = (list, bold) => [
-    ...months.flatMap((mo, i) => kinds.map((k) => { const l = of(list, k).filter((c) => c.m === i); const v = <N v={sum(l)} drill={drill(l)} onDrill={onDrill} />; return <td key={`${mo}${k}`} className="num" style={k === 'jn' ? { color: 'var(--ok, #18794e)' } : null}>{bold ? <b>{v}</b> : v}</td>; })),
-    ...kinds.map((k) => { const l = of(list, k); return <td key={`t${k}`} className="num"><b><N v={sum(l)} drill={drill(l)} onDrill={onDrill} /></b></td>; }),
-  ];
-  const subtitle = `${fmt(sum(of(shown, 'iv')))} interviews · ${fmt(sum(of(shown, 'jn')))} joinings in the last 6 months · ${w.note}`;
+  const monthWord = mi === 'all' ? 'the last 6 months' : months[Number(mi)];
+  const td = (list, k, bold) => { const v = <N v={sum(list)} drill={drill(list)} onDrill={onDrill} tone={KIND_TONE[k]} />; return bold ? <b>{v}</b> : v; };
+  const seg = (items, val, set, aria) => (
+    <div className="av4-seg" role="tablist" aria-label={aria}>
+      {items.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={val === k} className={val === k ? 'is-on' : ''} onClick={() => set(k)}>{l}</button>)}
+    </div>
+  );
   return (
-    <Panel title="Interviews & joinings — by team and month" sub={subtitle} icon="check" className="av4-an" flush
+    <Panel title="Team & department results" sub={w.note} icon="check" className="av4-an" flush
       extra={(
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <div className="av4-seg" role="tablist" aria-label="Show">
-            {IV_KINDS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={kind === k} className={kind === k ? 'is-on' : ''} onClick={() => setKind(k)}>{l}</button>)}
-          </div>
-          <div className="av4-seg" role="tablist" aria-label="Rows by">
-            {IV_BY.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={by === k} className={by === k ? 'is-on' : ''} onClick={() => setBy(k)}>{l}</button>)}
-          </div>
+          {seg([['month', 'One month'], ['trend', 'Month by month']], view, setView, 'View')}
+          {seg(IV_BY, by, setBy, 'Rows by')}
         </div>
       )}>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', padding: '8px 12px' }}>
-        {IV_BY.map(([k, l]) => {
-          const opts = optsOf(k);
-          return (
-            <select key={k} className="input" style={{ width: 'auto', minWidth: 170 }} aria-label={l} value={f[k]} onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))}>
-              <option value="">{`${l}: all`}</option>
-              {opts.map(([v]) => <option key={v} value={v}>{v}</option>)}
-            </select>
-          );
-        })}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', padding: '8px 12px', alignItems: 'center' }}>
+        {view === 'month' ? (
+          <select className="input" style={{ width: 'auto', minWidth: 150 }} aria-label="Month" value={mi} onChange={(e) => setMi(e.target.value)}>
+            {months.map((mo, i) => <option key={mo} value={String(i)}>{mo}</option>).reverse()}
+            <option value="all">Last 6 months together</option>
+          </select>
+        ) : (
+          <select className="input" style={{ width: 'auto', minWidth: 150 }} aria-label="Show" value={metric} onChange={(e) => setMetric(e.target.value)}>
+            {kindsAll.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+        )}
+        {IV_BY.map(([k, l]) => (
+          <select key={k} className="input" style={{ width: 'auto', minWidth: 150 }} aria-label={l} value={f[k]} onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))}>
+            <option value="">{`${l}: all`}</option>
+            {optsOf(k).map((v) => <option key={v} value={v}>{v}</option>)}
+          </select>
+        ))}
         {(f.d || f.g || f.t || f.r) && <button type="button" className="btn btn-sm" onClick={() => setF({ d: '', g: '', t: '', r: '' })}>Clear filters</button>}
       </div>
-      {!rowKeys.length ? <div className="av4-note" style={{ padding: 12 }}>No interview or joining in the last 6 months{f.d || f.g || f.t || f.r ? ' for these filters' : ''}.</div> : (
+      {!rowKeys.length ? <div className="av4-note" style={{ padding: 12 }}>Nothing in the last 6 months{f.d || f.g || f.t || f.r ? ' for these filters' : ''}.</div> : (
         <div className="av4-scroll">
           <table className="ak-table av4-tbl av4-antbl">
-            <thead>
-              {kinds.length > 1 && (
-                <tr><th aria-hidden="true" />{months.map((mo) => <th key={mo} colSpan={2} className="num" style={{ textAlign: 'center' }}>{mo}</th>)}<th colSpan={2} className="num" style={{ textAlign: 'center' }}>6 months</th></tr>
-              )}
-              <tr>
-                <th>{label}</th>
-                {months.flatMap((mo) => kinds.map((k) => <th key={`${mo}${k}`} className="num" title={word[k]}>{kinds.length > 1 ? short[k] : mo}</th>))}
-                {kinds.map((k) => <th key={`t${k}`} className="num">{kinds.length > 1 ? `Total ${short[k]}` : 'Total'}</th>)}
+            {view === 'month' ? (
+              <>
+                <thead><tr><th>{`${label} · ${monthWord}`}</th>{kindsAll.map(([k, l]) => <th key={k} className="num">{l}</th>)}</tr></thead>
+                <tbody>
+                  {rowKeys.map((rk) => {
+                    const mine = shown.filter((c) => c[by] === rk && inMonth(c));
+                    return <tr key={rk}><td><b>{rk}</b></td>{kindsAll.map(([k]) => <td key={k} className="num">{td(mine.filter((c) => kindOf(c) === k), k)}</td>)}</tr>;
+                  })}
+                  <tr className="av4-total"><td><b>Total</b></td>{kindsAll.map(([k]) => <td key={k} className="num">{td(shown.filter((c) => inMonth(c) && kindOf(c) === k), k, true)}</td>)}</tr>
+                </tbody>
+              </>
+            ) : (
+              <>
+                <thead><tr><th>{`${label} · ${(kindsAll.find(([k]) => k === metric) || [])[1]}`}</th>{months.map((mo) => <th key={mo} className="num">{mo}</th>)}<th className="num">6 months</th></tr></thead>
+                <tbody>
+                  {rowKeys.map((rk) => {
+                    const mine = shown.filter((c) => c[by] === rk && kindOf(c) === metric);
+                    return <tr key={rk}><td><b>{rk}</b></td>{months.map((mo, i) => <td key={mo} className="num">{td(mine.filter((c) => c.m === i), metric)}</td>)}<td className="num">{td(mine, metric, true)}</td></tr>;
+                  })}
+                  <tr className="av4-total"><td><b>Total</b></td>{months.map((mo, i) => <td key={mo} className="num">{td(shown.filter((c) => c.m === i && kindOf(c) === metric), metric, true)}</td>)}<td className="num">{td(shown.filter((c) => kindOf(c) === metric), metric, true)}</td></tr>
+                </tbody>
+              </>
+            )}
+          </table>
+        </div>
+      )}
+      <div className="av4-note" style={{ padding: '6px 12px 10px' }}>Press a number to see the people.</div>
+    </Panel>
+  );
+}
+
+// RECRUITERS — REQUIREMENTS AND RESULTS (founder 2026-12-04, the note): one row per recruiter; the requirements as they stand now, the rest in the
+// dashboard's date range (the Date range at the top: a day, a month, a year, From - To). Every number opens its list.
+const RW_COLS = [['reqAll', 'Assigned', 'Requirements naming them'], ['reqOpen', 'Open', 'Requirements still open'], ['reqClosed', 'Closed', 'Filled, closed or stopped'],
+  ['sh', 'Sent to client', 'Profiles sent to the client'], ['iv', 'Interviews', 'Interviews held'], ['sel', 'Selected', 'Selected (the day it was decided)'], ['jn', 'Joined', 'Joined, still working'], ['dr', 'Dropped', 'Left after joining or did not join']];
+export function RecWorkPanel({ w, onDrill }) {
+  const [q, setQ] = useState('');
+  const rows = (w.rows || []).filter((r) => !q || `${r.name} ${r.seat || ''}`.toLowerCase().includes(q.toLowerCase()));
+  const tot = (k) => rows.reduce((n, r) => n + (r[k] ? r[k].v : 0), 0);
+  return (
+    <Panel title="Recruiters — requirements and results" sub={w.note} icon="users" className="av4-an" flush
+      extra={<input className="input" style={{ width: 200 }} placeholder="Find a recruiter or position" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find a recruiter" />}>
+      <div className="av4-scroll">
+        <table className="ak-table av4-tbl av4-antbl">
+          <thead>
+            <tr><th aria-hidden="true" /><th colSpan={3} className="num" style={{ textAlign: 'center' }}>Requirements (now)</th><th colSpan={5} className="num" style={{ textAlign: 'center' }}>{`Candidates · ${w.period}`}</th></tr>
+            <tr><th>Recruiter</th>{RW_COLS.map(([k, l, t]) => <th key={k} className="num" title={t}>{l}</th>)}</tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={`${r.name}${r.seat || ''}`}>
+                <td><b>{r.name}</b>{r.seat ? <span className="cell-muted">{` · ${r.seat}`}</span> : null}</td>
+                {RW_COLS.map(([k]) => <td key={k} className="num"><N v={r[k] && r[k].v} drill={r[k] && r[k].drill} onDrill={onDrill} tone={KIND_TONE[k]} /></td>)}
               </tr>
-            </thead>
+            ))}
+            {rows.length > 1 && <tr className="av4-total"><td><b>Total</b></td>{RW_COLS.map(([k]) => <td key={k} className="num"><b>{fmt(tot(k))}</b></td>)}</tr>}
+          </tbody>
+        </table>
+      </div>
+      <div className="av4-note" style={{ padding: '6px 12px 10px' }}>A requirement that names several recruiters counts for each of them, so the requirement totals add up to more than the requirements.</div>
+    </Panel>
+  );
+}
+
+// AGREEMENTS — ENDING AND RENEWING (founder 2026-12-04, the note: "ey agreements expire avuthunnai, renewal date etc - dashboard lo kanipinchali")
+const dmy = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
+export function RenewalsPanel({ w }) {
+  const [band, setBand] = useState('in30');
+  const c = w.counts || {};
+  const rows = (w.rows || []).filter((r) => (band === 'ended' ? r.days < 0 : band === 'in30' ? r.days >= 0 && r.days <= 30 : r.days > 30 && r.days <= 90));
+  const bands = [['ended', `Ended (${fmt(c.ended)})`], ['in30', `Next 30 days (${fmt(c.in30)})`], ['in90', `31–90 days (${fmt(c.in90)})`]];
+  return (
+    <Panel title="Agreements — ending and renewing" sub={`${fmt(c.all)} signed agreements · ${fmt(c.later)} renew after 90 days · ${w.note}`} icon="clock" className="av4-an" flush
+      extra={(
+        <div className="av4-seg" role="tablist" aria-label="When">
+          {bands.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={band === k} className={band === k ? 'is-on' : ''} onClick={() => setBand(k)}>{l}</button>)}
+        </div>
+      )}>
+      {!rows.length ? <div className="av4-note" style={{ padding: 12 }}>{band === 'ended' ? 'No agreement has ended.' : 'No agreement ends or renews in these days.'}</div> : (
+        <div className="av4-scroll">
+          <table className="ak-table av4-tbl av4-antbl">
+            <thead><tr><th>Client</th><th>Department</th><th>Client manager</th><th>Signed on</th><th>Ends / renews on</th><th className="num">Days left</th></tr></thead>
             <tbody>
-              {rowKeys.map((rk) => <tr key={rk}><td><b>{rk}</b></td>{cellsFor(shown.filter((c) => c[by] === rk), false)}</tr>)}
-              <tr className="av4-total"><td><b>Total</b></td>{cellsFor(shown, true)}</tr>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td><Link to={`/clients/${r.id}`}>{r.name}</Link>{r.inactive ? <span className="cell-muted"> · inactive</span> : null}</td>
+                  <td>{r.department || '—'}</td>
+                  <td>{r.bde || '—'}</td>
+                  <td>{dmy(r.signed)}</td>
+                  <td>{dmy(r.ends)} <span className="cell-muted">{r.explicit ? '(end date)' : '(renews)'}</span></td>
+                  <td className="num" style={{ color: r.days < 0 ? 'var(--bad, #b42318)' : r.days <= 7 ? 'var(--warn, #b45309)' : undefined }}><b>{r.days < 0 ? `${-r.days} ago` : r.days}</b></td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
       )}
-      {kinds.length > 1 && <div className="av4-note" style={{ padding: '6px 12px 10px' }}>Int. = interviews conducted · Join = joinings. Press a number to see the people.</div>}
     </Panel>
   );
 }
