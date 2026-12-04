@@ -3,6 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import api from '../../api';
 import ComplianceSections from './Compliance.jsx';
 import Attrition from './Attrition.jsx';
+import ContractWorkforce from '../hrms/ContractWorkforce.jsx';
+import { DiversityReport } from '../hrms/Mobility.jsx';
 import { NoteForm, NotesOnRecord, LimitsForm } from './AuditNotes.jsx';
 import './HrAuditChecks.css';
 
@@ -16,7 +18,8 @@ import './HrAuditChecks.css';
 
 const GROUPS = ['People records', 'Access', 'Attendance and leave', 'Payroll', 'Statutory', 'Process'];
 // The first section is the page as it always was; the others are the compliance sections (founder 2026-12-02: inside the HR audit checks, no module of its own).
-const SECTIONS = [['checks', 'Checks'], ['attrition', 'Attrition and retention'], ['calendar', 'Compliance calendar'], ['records', 'Statutory records'], ['audits', 'Self-audits'], ['findings', 'Audit findings'], ['gratuity', 'Gratuity']];
+const SECTIONS = [['checks', 'Checks'], ['attrition', 'Attrition and retention'], ['calendar', 'Compliance calendar'], ['records', 'Statutory records'], ['audits', 'Self-audits'], ['findings', 'Audit findings'], ['gratuity', 'Gratuity'], ['contract', 'Contract workers'], ['diversity', 'Diversity & pay']];
+const OWN_SECTIONS = ['checks', 'attrition', 'contract', 'diversity']; // the others are the compliance sections
 const SEV_RANK = { High: 0, Medium: 1, Low: 2 };
 const SHOW_ROWS = 200;
 // the lists where HR writes proof against a line, and the kind of note each uses
@@ -147,7 +150,7 @@ export default function HrAuditChecks() {
       <div className="page-head">
         <div>
           <h1>HR audit checks</h1>
-          <div className="page-sub">{section === 'attrition' ? 'Who is leaving, from where and why, and early signs worth a conversation. Worked out from records TeamLink already keeps.' : section === 'checks'
+          <div className="page-sub">{section === 'contract' ? 'Contractors, the workers they supply, their papers, challans and invoices. HR’s own register: nothing here pays or blocks a bill.' : section === 'diversity' ? 'Who works here, hiring and shortlists, pay compared like with like, and internal moves.' : section === 'attrition' ? 'Who is leaving, from where and why, and early signs worth a conversation. Worked out from records TeamLink already keeps.' : section === 'checks'
             ? 'Lists what looks wrong in the data TeamLink already keeps, so HR can check it. Nothing here changes a record; a note you add is kept beside it.'
             : 'Statutory dates, records, self-audits, audit findings and the gratuity register. Anyone who can open this page can read them. Only HR and Admin can change them.'}</div>
         </div>
@@ -163,7 +166,9 @@ export default function HrAuditChecks() {
         {SECTIONS.map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={section === k} className={`hra-chip${section === k ? ' on' : ''}`} onClick={() => goSection(k)}>{label}</button>)}
       </div>
       {section === 'attrition' && <Attrition canWrite={canWrite} />}
-      {section !== 'checks' && section !== 'attrition' && <ComplianceSections section={section} />}
+      {section === 'contract' && <ContractWorkforce canWrite={canWrite} />}
+      {section === 'diversity' && (canWrite ? <DiversityReport /> : <div className="small-muted">The diversity and pay report is for HR and Admin only.</div>)}
+      {!OWN_SECTIONS.includes(section) && <ComplianceSections section={section} />}
       {limitsOpen && context && <LimitsForm context={context} onClose={() => setLimitsOpen(false)} onSaved={() => { loadContext(); load(true); setOpen(null); }} />}
 
       {section === 'checks' && error && <div className="error-text" role="alert">{error}</div>}

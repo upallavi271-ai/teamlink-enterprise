@@ -6421,3 +6421,178 @@ model DisciplineFile {
 
   @@index([caseId])
 }
+
+// HR BUDGET, INTERNAL MOVES, CONTRACT WORKERS, REMOTE WORK (HR gap areas 8-11, 2026-12-04). New tables only.
+model HrBudgetLine {
+  id                 String @id @default(cuid())
+  year               String
+  department         String?
+  head               String
+  amount             Float
+  note               String?
+  status             String @default("Draft")
+  approvedByName     String?
+  approvedAt         DateTime?
+  createdByName      String?
+  createdAt          DateTime @default(now())
+}
+
+model HrSpend {
+  id                 String @id @default(cuid())
+  month              String
+  department         String?
+  head               String
+  amount             Float
+  note               String?
+  createdByName      String?
+  createdAt          DateTime @default(now())
+}
+
+model InternalJob {
+  id                 String @id @default(cuid())
+  title              String
+  department         String?
+  location           String?
+  description        String
+  openOn             String
+  closesOn           String
+  requirementCode    String?
+  closed             Boolean @default(false)
+  createdByName      String?
+  createdAt          DateTime @default(now())
+}
+
+model InternalApplication {
+  id                 String @id @default(cuid())
+  jobId              String
+  employeeId         String
+  employeeName       String
+  department         String?
+  note               String
+  status             String
+  decidedByName      String?
+  releaseDueOn       String?
+  releaseManagerId   String?
+  releasedOn         String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  @@index([jobId])
+  @@index([employeeId])
+}
+
+model AccommodationRequest {
+  id                 String @id @default(cuid())
+  employeeId         String
+  employeeName       String
+  department         String?
+  need               String
+  status             String
+  reply              String?
+  answeredByName     String?
+  answeredOn         String?
+  createdAt          DateTime @default(now())
+}
+
+model Contractor {
+  id                 String @id @default(cuid())
+  name               String
+  services           String
+  contactName        String?
+  contactPhone       String?
+  licenceNo          String?
+  licenceExpires     String?
+  pfCode             String?
+  esiCode            String?
+  gstin              String?
+  insuranceExpires   String?
+  agreementStart     String?
+  agreementEnd       String?
+  billingBasis       String?
+  note               String?
+  active             Boolean @default(true)
+  createdAt          DateTime @default(now())
+}
+
+model ContractWorker {
+  id                 String @id @default(cuid())
+  contractorId       String
+  name               String
+  role               String
+  core               Boolean @default(false)
+  startOn            String
+  endOn              String?
+  dayRate            Float?
+  uan                String?
+  esiNo              String?
+  inductionOn        String?
+  policiesAcceptedOn String?
+  reviewedOn         String?
+  createdAt          DateTime @default(now())
+  @@index([contractorId])
+}
+
+model ContractorMonth {
+  id                 String @id @default(cuid())
+  contractorId       String
+  month              String
+  personDays         Float
+  attendanceRef      String?
+  pfChallanNo        String?
+  pfPaidOn           String?
+  esiChallanNo       String?
+  esiPaidOn          String?
+  invoiceNo          String?
+  invoiceAmount      Float?
+  note               String?
+  createdAt          DateTime @default(now())
+  @@index([contractorId])
+}
+
+model ContractorReview {
+  id                 String @id @default(cuid())
+  contractorId       String
+  onDate             String
+  quality            Int
+  timeliness         Int
+  compliance         Int
+  note               String?
+  createdAt          DateTime @default(now())
+  @@index([contractorId])
+}
+
+model RemoteRequest {
+  id                 String @id @default(cuid())
+  employeeId         String
+  employeeName       String
+  employeeCode       String?
+  department         String?
+  managerId          String?
+  type               String
+  fromDate           String
+  toDate             String
+  place              String
+  state              String?
+  country            String?
+  purpose            String
+  status             String
+  decisionNote       String?
+  decidedByName      String?
+  decidedOn          String?
+  assessment         String?
+  createdAt          DateTime @default(now())
+  @@index([employeeId])
+  @@index([status])
+}
+
+model RemoteVisit {
+  id                 String @id @default(cuid())
+  requestId          String
+  employeeId         String
+  onDate             String
+  note               String
+  latitude           Float?
+  longitude          Float?
+  accuracyM          Float?
+  at                 DateTime @default(now())
+  @@index([requestId])
+}

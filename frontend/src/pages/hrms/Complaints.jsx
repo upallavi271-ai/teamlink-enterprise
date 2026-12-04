@@ -8,6 +8,7 @@ import { useSearchParams } from 'react-router-dom';
 import api from '../../api';
 import Modal from '../../components/Modal.jsx';
 import Combo from '../../components/Combo.jsx';
+import { Accommodations } from './Mobility.jsx';
 import './DocRegister.css';
 
 const errOf = (e, fallback) => (e.response && e.response.data && e.response.data.error) || fallback;
@@ -434,14 +435,19 @@ export default function HelpdeskSections({ children }) {
   const [params, setParams] = useSearchParams();
   const wanted = params.get('section') === 'private';
   const [priv, setPriv] = useState(wanted);
+  const [acc, setAcc] = useState(false);
   useEffect(() => { if (wanted) setPriv(true); }, [wanted]);
-  const show = data && (data.enabled || data.hr || data.canHandle);
-  if (!show) return children;
-  const pick = (k) => { setPriv(k === 'private'); setParams(k === 'private' ? { tab: 'helpdesk', section: 'private' } : { tab: 'helpdesk' }, { replace: true }); };
+  const mob = useData('/mobility/context').data; // accommodation requests (HR gap area 9)
+  const showPrivate = !!data && (data.enabled || data.hr || data.canHandle);
+  const showAcc = !!mob && (mob.enabled || mob.hr);
+  const pick = (k) => { setAcc(k === 'acc'); setPriv(k === 'private'); setParams(k === 'private' ? { tab: 'helpdesk', section: 'private' } : { tab: 'helpdesk' }, { replace: true }); };
+  const at = acc && showAcc ? 'acc' : priv && showPrivate ? 'private' : 'tickets';
   return (
     <>
-      <div className="drg"><Tabs label="Help Desk sections" tabs={[['tickets', 'Tickets'], ['private', 'Confidential complaints']]} value={priv ? 'private' : 'tickets'} onChange={pick} /></div>
-      {priv ? <div className="drg"><Section ctx={data} reload={load} /></div> : children}
+      {showPrivate || showAcc ? <div className="drg"><Tabs label="Help Desk sections" tabs={[['tickets', 'Tickets'], ...(showPrivate ? [['private', 'Confidential complaints']] : []), ...(showAcc ? [['acc', 'Accommodation requests']] : [])]} value={at} onChange={pick} /></div> : null}
+      {at === 'private' && <div className="drg"><Section ctx={data} reload={load} /></div>}
+      {at === 'acc' && <div className="drg"><Accommodations ctx={mob} /></div>}
+      {at === 'tickets' && children}
     </>
   );
 }

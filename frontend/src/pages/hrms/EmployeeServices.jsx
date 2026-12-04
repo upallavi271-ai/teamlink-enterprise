@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import Helpdesk from './Helpdesk.jsx';
 import HelpdeskSections from './Complaints.jsx';
+import AnnouncementSections from './OpeningsBeside.jsx';
 import Assets from './Assets.jsx';
 import Stationery from './Stationery.jsx';
 import Announcements from './Announcements.jsx';
@@ -82,7 +83,7 @@ export default function EmployeeServices() {
   // the tickets screen as before; the confidential complaints section sits beside it for those who have something there
   if (tab === 'helpdesk') body = <HelpdeskSections><Helpdesk view={view} onOpen={open} onBack={back} /></HelpdeskSections>;
   else if (tab === 'assets') body = kind === 'stationery' ? <Stationery /> : <Assets view={view} onOpen={open} onBack={back} />;
-  else if (tab === 'announcements') body = <Announcements view={view} onOpen={open} onBack={back} />;
+  else if (tab === 'announcements') body = <AnnouncementSections><Announcements view={view} onOpen={open} onBack={back} /></AnnouncementSections>;
   else if (tab === 'survey') body = <Surveys view={view} onOpen={open} onBack={back} />;
   else if (tab === 'resignation') body = <Resignation />;
   else if (extra) { const C = extra[4]; body = <C />; }

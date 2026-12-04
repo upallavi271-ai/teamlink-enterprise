@@ -435,6 +435,12 @@ app.use('/api/public/mkt', require('./routes/mktPublic'));
 app.use('/api/public', publicRoutes);
 app.use('/api/performance', performanceRoutes);
 app.use('/api/hr-audit', hrAuditRoutes);
+// HR budget, internal moves + diversity, contract workers, remote + field work (HR gap areas 8-11).
+const hrAreas = require('./routes/hrAreas');
+app.use('/api/hr-budget', hrAreas.budget);
+app.use('/api/mobility', hrAreas.mobility);
+app.use('/api/contract-workforce', hrAreas.contract);
+app.use('/api/remote-work', hrAreas.remote);
 // Confidential complaints + POSH, and the fair disciplinary process (HR gap area 7; both switched off until the Super Admin turns them on).
 app.use('/api/complaints', require('./routes/complaints').complaints);
 app.use('/api/discipline-process', require('./routes/complaints').process);
