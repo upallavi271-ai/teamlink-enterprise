@@ -298,6 +298,8 @@ app.use('/api/company-bridge', require('./routes/companyBridge'));
 // FORMER EMPLOYEES (Exited / Relieved): the limited page - own attendance, leave records, offer letter, joining letter (utils/formerAccess.js).
 app.use('/api/former', require('./routes/former'));
 app.use('/api/clients', clientRoutes);
+app.use('/api/company-documents', require('./routes/companyDocuments').staff); // our company's papers (GST, PAN, MSME ...) shared with any client or by link (founder 2026-12-04)
+app.use('/api/public/company-doc', require('./routes/companyDocuments').pub); // the link page: anyone with the link, until it expires or is taken back
 // AGREEMENT PREPARATION WORKFLOW (2026-10-13): BDE > Purna Sir (HR) > BDE TL > client. Its own door so the HR step never opens the client routes.
 app.use('/api/agreement-flow', require('./routes/agreementFlow'));
 app.use('/api/client-merge', require('./routes/clientMerge')); // Duplicate clients (SA/Admin)
@@ -363,6 +365,7 @@ app.use('/api/portal/client/concerns', require('./routes/atsExperience').portalR
 app.use('/api/portal/client', require('./routes/clientDepth').portalRouter); // the client confirms a requirement (optional step) - ahead of routes/portal.js
 app.use('/api/portal/client/contract', require('./routes/staffingXPortal').clientRouter); // contract staffing: the client approves its contractors' timesheets (ATS wave 2 X) - ahead of routes/portal.js
 app.use('/api/portal/candidate/contract', require('./routes/staffingXPortal').candidateRouter); // contract staffing: a placed contractor sends their own timesheets - ahead of routes/portal.js
+app.use('/api/portal/client/company-documents', require('./routes/companyDocuments').portal); // our GST / PAN papers shared with this client (2026-12-04) - ahead of routes/portal.js
 app.use('/api/portal', require('./routes/portal'));
 // JOINING & DROP (2026-10-17): the joining record, the drop, the client's replacement decision, the journey, the client history (routes/joinDrop.js).
 app.use('/api/join-drop', require('./routes/joinDrop'));

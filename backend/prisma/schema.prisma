@@ -6224,3 +6224,46 @@ model StaffAgreementPerson {
   @@unique([agreementId, employeeId])
   @@index([employeeId])
 }
+
+// OUR COMPANY'S OWN PAPERS (founder 2026-12-04: "company related gst, pan etc... ee documents anni verey clients ledha existing clients ki
+// pdfs share cheyyali" -> "sir evarikaina share cheyyalai anukuntey chesey laaga"): GST certificate, PAN, MSME, incorporation, cancelled
+// cheque ... kept once (routes/companyDocuments.js) and shared with any client (their portal) or anyone (an expiring link). Never deleted:
+// a paper is archived (hidden), a share is taken back.
+model CompanyDocument {
+  id             String    @id @default(cuid())
+  title          String
+  docType        String    @default("Other")
+  fileStored     String
+  fileName       String?
+  fileMime       String?
+  fileSize       Int?
+  expiryDate     String? // YYYY-MM-DD
+  note           String?
+  uploadedById   String?
+  uploadedByName String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  archivedAt     DateTime?
+  archivedByName String?
+}
+
+// One share: kind CLIENT (the client's portal shows the papers) or LINK (anyone with the link, until it expires). docIds = JSON array.
+model CompanyDocumentShare {
+  id           String    @id @default(cuid())
+  kind         String    @default("CLIENT")
+  clientId     String?
+  recipient    String?
+  docIds       String
+  token        String?   @unique
+  expiresAt    DateTime?
+  note         String?
+  sharedById   String?
+  sharedByName String?
+  createdAt    DateTime  @default(now())
+  revokedAt    DateTime?
+  revokedByName String?
+  opens        Int       @default(0)
+  lastOpenedAt DateTime?
+
+  @@index([clientId])
+}

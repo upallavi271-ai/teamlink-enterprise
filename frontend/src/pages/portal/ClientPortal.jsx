@@ -18,6 +18,7 @@ import ClientJoinDrop from './ClientJoinDrop.jsx';
 import { ClientTimesheetsX } from '../../components/staffingX/PortalContractX.jsx'; // contract staff: approve the contractors' weeks (ATS wave 2 X) // Joinings and drops: who joined, who dropped, the replacement answer
 import Combo from '../../components/Combo.jsx';
 import { ViewAgreementButton } from '../../components/agreements/SignedAgreementFiles.jsx'; // the one shared "View agreement" button
+import ClientCompanyDocs from './ClientCompanyDocs.jsx'; // our GST / PAN / MSME papers the company shared with this client (routes/companyDocuments.js, 2026-12-04)
 import ClientConcerns from './ClientConcerns.jsx'; // raise a concern / escalation and follow it (routes/atsExperience.js, 2026-11-17)
 import ClientCreative from './ClientCreative.jsx'; // AI Marketing in the client's own login: see our creative work, choose one (the approval), send a new request (2026-11-14)
 
@@ -92,7 +93,9 @@ export default function ClientPortal() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [tab, setTab] = useState(() => { try { const t = new URLSearchParams(window.location.search).get('tab'); return t === 'joindrop' || t === 'creative' ? t : 'overview'; } catch { return 'overview'; } });
+  const [tab, setTab] = useState(() => { try { const t = new URLSearchParams(window.location.search).get('tab'); return t === 'joindrop' || t === 'creative' || t === 'companydocs' ? t : 'overview'; } catch { return 'overview'; } });
+  const [companyDocs, setCompanyDocs] = useState(0); // our company papers shared with this client (the tab shows only when there are some)
+  useEffect(() => { api.get('/portal/client/company-documents').then((r) => setCompanyDocs(((r.data && r.data.rows) || []).length)).catch(() => {}); }, []);
   const [jdWaiting, setJdWaiting] = useState(0); // dropped candidates still waiting for this client's replacement answer
   const [jdList, setJdList] = useState([]); // those people: name, job, day left, reason (the alert names them, 2026-12-04)
   const [deciding, setDeciding] = useState(null);
@@ -331,6 +334,7 @@ export default function ClientPortal() {
           invoices ? { id: 'invoices', label: 'Invoices', count: invoices.length } : null,
           mayReports ? { id: 'reports', label: 'Reports' } : null,
           { id: 'concerns', label: 'Concerns' },
+          companyDocs > 0 || tab === 'companydocs' ? { id: 'companydocs', label: 'Company documents', count: companyDocs || undefined } : null,
         ]}
       />
 
@@ -544,6 +548,7 @@ export default function ClientPortal() {
       {tab === 'joindrop' && <ClientJoinDrop onChanged={loadJd} />}
       {tab === 'timesheets' && stx && <ClientTimesheetsX onChanged={loadStx} />}
       {tab === 'concerns' && <ClientConcerns />}
+      {tab === 'companydocs' && <ClientCompanyDocs onCount={setCompanyDocs} />}
       {tab === 'creative' && capOn('CREATIVE') && <ClientCreative userName={user && user.name} onCount={setCreativeWaiting} />}
       {tab === 'hires' && (data.offers || []).length > 0 && (
         <ClientOffers offers={data.offers} onChanged={(msg) => { setNotice(msg || 'Saved.'); setError(''); load(); }} />

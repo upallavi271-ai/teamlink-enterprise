@@ -17,6 +17,7 @@ import { t as trZ } from '../i18n.jsx'; // the header buttons in Telugu / Hindi 
 import Combo from '../components/Combo.jsx';
 import '../components/jobs/jobs.css';
 import ClientDuplicatesButton from '../components/ClientDuplicatesButton.jsx';
+import CompanyDocsButton from '../components/clients/CompanyDocsButton.jsx'; // our GST / PAN / MSME papers shared with any client or by link (founder 2026-12-04)
 import ColumnChooser, { useColumns } from '../components/jobs/ColumnChooser.jsx';
 import { RelNum, lastActivityText } from '../components/clients/relationship.jsx';
 import { inr } from '../utils/csv';
@@ -811,6 +812,8 @@ export default function Clients() {
         tools={(
           <>
             {a.merge ? <span className="crq4-extra"><ClientDuplicatesButton /></span> : null}
+            {/* founder 2026-12-04: company papers to any client or anyone (shows only for Super Admin / Admin / HR - the server decides) */}
+            <CompanyDocsButton />
             {meta ? (
               <AtsDataTools
                 module="clients"
