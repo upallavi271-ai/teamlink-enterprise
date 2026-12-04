@@ -809,10 +809,10 @@ export default function AtsV4({
     },
     {
       id: 'interviews-month',
-      label: 'Interviews completed by month',
+      label: 'Interviews & joinings by team and month',
       row: 'av4-row',
       cards: [
-        card('ivmonths', 'Interviews completed — by month', ivMonthsW && <IvMonthsPanel w={ivMonthsW} onDrill={onDrill} />, 'chart'),
+        card('ivmonths', 'Interviews & joinings — by team and month', ivMonthsW && <IvMonthsPanel w={ivMonthsW} onDrill={onDrill} />, 'chart'),
       ],
     },
     ...insightSections,

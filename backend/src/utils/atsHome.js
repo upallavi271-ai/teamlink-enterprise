@@ -1443,8 +1443,28 @@ function ivMonthsWidget(c, b, sel) {
   const DONE_ON = ['INTERVIEW_COMPLETED', ...SELECTED_ON];
   const hit = (x, set) => set.includes(x.a.stage) || (x.evs || []).some((e) => set.includes(e.to));
   const groups = new Map();
+  // JOININGS TOO (founder 2026-12-04: "ey team or ey dept vallu ey month lo enni joinings icharu, enni interviews conduct chepincharu ani clear
+  // ga vundali, dashboard lo"): one cell per department + team + team lead + recruiter + month + kind ('iv' interview done, 'jn' joined)
+  const put = (x, mi, kind) => {
+    const dep = (x.wdept !== undefined && x.wdept !== null ? x.wdept : (x.a.requirement && x.a.requirement.department)) || 'No department';
+    if (isTest(dep)) return;
+    const t = (x.who && x.who.tl && x.who.tl.label) || 'No team lead';
+    const r = (x.who && x.who.recruiter && x.who.recruiter.label) || 'No recruiter';
+    // the TEAM: Education by the profile's seat (EDU-1..5 Team A, EDU-6..10 Team B - the same rule as the Department filter's Team A / B);
+    // every other department is its own team
+    const g = /^education$/i.test(dep) ? (x.eduTeam ? `Education Team ${x.eduTeam}` : 'Education (no seat)') : dep;
+    const key = [dep, g, t, r, mi, kind].join('\u0001');
+    if (!groups.has(key)) groups.set(key, { d: dep, g, t, r, m: mi, k: kind, ids: [] });
+    groups.get(key).ids.push(x.a.id);
+  };
   sel.forEach((x) => {
     if (x.pre) return;
+    // joined: the joining day (the product's one join-day rule); a person who left after joining is not counted (utils/joinedRule.js)
+    if (isJoined(x)) {
+      const jd = joinDay(x);
+      const mj = jd && jd <= c.today ? mIdx.get(jd.slice(0, 7)) : undefined;
+      if (mj !== undefined) put(x, mj, 'jn');
+    }
     const st = String(x.a.interviewStatus || '').toUpperCase();
     const reached = hit(x, DONE_ON);
     if (!reached && st !== 'COMPLETED') return;
@@ -1453,23 +1473,17 @@ function ivMonthsWidget(c, b, sel) {
     if (!day || day > c.today) return;
     const mi = mIdx.get(day.slice(0, 7));
     if (mi === undefined) return;
-    const dep = (x.a.requirement && x.a.requirement.department) || 'No department';
-    if (isTest(dep)) return;
-    const t = (x.who && x.who.tl && x.who.tl.label) || 'No team lead';
-    const r = (x.who && x.who.recruiter && x.who.recruiter.label) || 'No recruiter';
-    // the TEAM: Education by its seat (EDU-1..5 Team A, EDU-6..10 Team B, founder 2026-12-03 "education team a & team b difference kuda
-    // teliyali"); every other department is its own team
-    const seat = (x.who && (x.who.seat || (x.who.recruiter && x.who.recruiter.seat))) || (x.a.requirement && x.a.requirement.positionCode) || null;
-    const g = /^education$/i.test(dep) ? ((require('./workers').eduTeamOfSeat(seat) || {}).team || 'Education (no seat)') : dep; // eslint-disable-line global-require
-    const key = `${dep}\u0001${g}\u0001${t}\u0001${r}\u0001${mi}`;
-    if (!groups.has(key)) groups.set(key, { d: dep, g, t, r, m: mi, ids: [] });
-    groups.get(key).ids.push(x.a.id);
+    put(x, mi, 'iv');
   });
   let n = 0;
-  const cells = [...groups.values()].map((g) => ({ d: g.d, g: g.g, t: g.t, r: g.r, m: g.m, n: g.ids.length, set: addSet(b, `ivm-${n++}`, { kind: 'app', title: 'Interviews completed', ids: g.ids }) }));
+  const byId = new Map(sel.map((x) => [x.a.id, x]));
+  const cells = [...groups.values()].map((g) => ({
+    d: g.d, g: g.g, t: g.t, r: g.r, m: g.m, k: g.k, n: g.ids.length,
+    set: addSet(b, `ivm-${n++}`, { kind: 'app', title: g.k === 'jn' ? 'Joined' : 'Interviews completed', ids: g.ids, ...(g.k === 'jn' ? { extra: joinExtraOf(g.ids.map((id) => byId.get(id)).filter(Boolean)) } : {}) }),
+  }));
   return {
-    id: 'ivMonths', type: 'ivmonths', size: 'full', title: 'Interviews completed — by month', months: months.map((mo) => mo.label), cells,
-    note: 'Last 6 months by interview date. Completed = reached "Interview done" or later, or marked Completed; a cancelled or no-show interview is not counted.',
+    id: 'ivMonths', type: 'ivmonths', size: 'full', title: 'Interviews & joinings — by team and month', months: months.map((mo) => mo.label), cells,
+    note: 'Last 6 months. Interviews = by interview date, reached "Interview done" or later (a cancelled or no-show interview is not counted). Joinings = by joining date, people still working (a person who left after joining is not counted).',
   };
 }
 

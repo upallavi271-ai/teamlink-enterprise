@@ -96,15 +96,19 @@ export function FillPanel({ w, onDrill }) {
   );
 }
 
-// INTERVIEWS COMPLETED BY MONTH (founder 2026-12-03): rows by Department / Team lead / Recruiter, the last 6 months, a total; filters for the
-// three. The server sends one cell per department + team lead + recruiter + month with its own list; a number here adds cells up and opens the
-// union of their lists ("u~a~b").
-const IV_BY = [['d', 'Department'], ['g', 'Team'], ['t', 'Team lead'], ['r', 'Recruiter']]; // Team: Education by seat (Edu Team A / Edu Team B)
+// INTERVIEWS & JOININGS BY TEAM AND MONTH (founder 2026-12-03 interviews; 2026-12-04 "ey team or ey dept vallu ey month lo enni joinings icharu,
+// enni interviews conduct chepincharu ani clear ga vundali"): rows by Team (Education Team A / Team B by seat, every other department) /
+// Department / Team lead / Recruiter, the last 6 months, Interviews and Joinings side by side, a total. The server sends one cell per
+// department + team + team lead + recruiter + month + kind ('iv' / 'jn') with its own list; a number adds cells up and opens their lists ("u~a~b").
+const IV_BY = [['g', 'Team'], ['d', 'Department'], ['t', 'Team lead'], ['r', 'Recruiter']];
+const IV_KINDS = [['both', 'Both'], ['iv', 'Interviews'], ['jn', 'Joinings']];
 export function IvMonthsPanel({ w, onDrill }) {
-  const [by, setBy] = useState('d');
+  const [by, setBy] = useState('g');
+  const [kind, setKind] = useState('both');
   const [f, setF] = useState({ d: '', g: '', t: '', r: '' });
   const cells = w.cells || [];
   const months = w.months || [];
+  const kinds = kind === 'both' ? ['iv', 'jn'] : [kind];
   const passes = (c, skip) => IV_BY.every(([k]) => k === skip || !f[k] || c[k] === f[k]);
   const shown = cells.filter((c) => passes(c));
   const optsOf = (k) => {
@@ -113,15 +117,27 @@ export function IvMonthsPanel({ w, onDrill }) {
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
   };
   const sum = (list) => list.reduce((n, c) => n + c.n, 0);
+  const of = (list, k) => list.filter((c) => (c.k || 'iv') === k);
   const drill = (list) => (list.length ? `u~${list.map((c) => c.set).join('~')}` : null);
   const rowKeys = [...new Set(shown.map((c) => c[by]))].sort((a, b) => sum(shown.filter((c) => c[by] === b)) - sum(shown.filter((c) => c[by] === a)));
-  const total = sum(shown);
   const label = IV_BY.find(([k]) => k === by)[1];
+  const word = { iv: 'Interviews', jn: 'Joinings' };
+  const short = { iv: 'Int.', jn: 'Join' };
+  const cellsFor = (list, bold) => [
+    ...months.flatMap((mo, i) => kinds.map((k) => { const l = of(list, k).filter((c) => c.m === i); const v = <N v={sum(l)} drill={drill(l)} onDrill={onDrill} />; return <td key={`${mo}${k}`} className="num" style={k === 'jn' ? { color: 'var(--ok, #18794e)' } : null}>{bold ? <b>{v}</b> : v}</td>; })),
+    ...kinds.map((k) => { const l = of(list, k); return <td key={`t${k}`} className="num"><b><N v={sum(l)} drill={drill(l)} onDrill={onDrill} /></b></td>; }),
+  ];
+  const subtitle = `${fmt(sum(of(shown, 'iv')))} interviews · ${fmt(sum(of(shown, 'jn')))} joinings in the last 6 months · ${w.note}`;
   return (
-    <Panel title="Interviews completed — by month" sub={`${fmt(total)} completed in the last 6 months · ${w.note}`} icon="check" className="av4-an" flush
+    <Panel title="Interviews & joinings — by team and month" sub={subtitle} icon="check" className="av4-an" flush
       extra={(
-        <div className="av4-seg" role="tablist" aria-label="Show by">
-          {IV_BY.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={by === k} className={by === k ? 'is-on' : ''} onClick={() => setBy(k)}>{l}</button>)}
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <div className="av4-seg" role="tablist" aria-label="Show">
+            {IV_KINDS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={kind === k} className={kind === k ? 'is-on' : ''} onClick={() => setKind(k)}>{l}</button>)}
+          </div>
+          <div className="av4-seg" role="tablist" aria-label="Rows by">
+            {IV_BY.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={by === k} className={by === k ? 'is-on' : ''} onClick={() => setBy(k)}>{l}</button>)}
+          </div>
         </div>
       )}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', padding: '8px 12px' }}>
@@ -129,37 +145,34 @@ export function IvMonthsPanel({ w, onDrill }) {
           const opts = optsOf(k);
           return (
             <select key={k} className="input" style={{ width: 'auto', minWidth: 170 }} aria-label={l} value={f[k]} onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))}>
-              <option value="">{`${l}: all (${fmt(opts.reduce((n, [, c]) => n + c, 0))})`}</option>
-              {opts.map(([v, c]) => <option key={v} value={v}>{`${v} (${fmt(c)})`}</option>)}
+              <option value="">{`${l}: all`}</option>
+              {opts.map(([v]) => <option key={v} value={v}>{v}</option>)}
             </select>
           );
         })}
         {(f.d || f.g || f.t || f.r) && <button type="button" className="btn btn-sm" onClick={() => setF({ d: '', g: '', t: '', r: '' })}>Clear filters</button>}
       </div>
-      {!rowKeys.length ? <div className="av4-note" style={{ padding: 12 }}>No interview completed in the last 6 months{f.d || f.g || f.t || f.r ? ' for these filters' : ''}.</div> : (
+      {!rowKeys.length ? <div className="av4-note" style={{ padding: 12 }}>No interview or joining in the last 6 months{f.d || f.g || f.t || f.r ? ' for these filters' : ''}.</div> : (
         <div className="av4-scroll">
           <table className="ak-table av4-tbl av4-antbl">
-            <thead><tr><th>{label}</th>{months.map((mo) => <th key={mo} className="num">{mo}</th>)}<th className="num">Total</th></tr></thead>
-            <tbody>
-              {rowKeys.map((rk) => {
-                const mine = shown.filter((c) => c[by] === rk);
-                return (
-                  <tr key={rk}>
-                    <td><b>{rk}</b></td>
-                    {months.map((mo, i) => { const l = mine.filter((c) => c.m === i); return <td key={mo} className="num"><N v={sum(l)} drill={drill(l)} onDrill={onDrill} /></td>; })}
-                    <td className="num"><N v={sum(mine)} drill={drill(mine)} onDrill={onDrill} /></td>
-                  </tr>
-                );
-              })}
-              <tr className="av4-total">
-                <td><b>Total</b></td>
-                {months.map((mo, i) => { const l = shown.filter((c) => c.m === i); return <td key={mo} className="num"><b><N v={sum(l)} drill={drill(l)} onDrill={onDrill} /></b></td>; })}
-                <td className="num"><b><N v={total} drill={drill(shown)} onDrill={onDrill} /></b></td>
+            <thead>
+              {kinds.length > 1 && (
+                <tr><th aria-hidden="true" />{months.map((mo) => <th key={mo} colSpan={2} className="num" style={{ textAlign: 'center' }}>{mo}</th>)}<th colSpan={2} className="num" style={{ textAlign: 'center' }}>6 months</th></tr>
+              )}
+              <tr>
+                <th>{label}</th>
+                {months.flatMap((mo) => kinds.map((k) => <th key={`${mo}${k}`} className="num" title={word[k]}>{kinds.length > 1 ? short[k] : mo}</th>))}
+                {kinds.map((k) => <th key={`t${k}`} className="num">{kinds.length > 1 ? `Total ${short[k]}` : 'Total'}</th>)}
               </tr>
+            </thead>
+            <tbody>
+              {rowKeys.map((rk) => <tr key={rk}><td><b>{rk}</b></td>{cellsFor(shown.filter((c) => c[by] === rk), false)}</tr>)}
+              <tr className="av4-total"><td><b>Total</b></td>{cellsFor(shown, true)}</tr>
             </tbody>
           </table>
         </div>
       )}
+      {kinds.length > 1 && <div className="av4-note" style={{ padding: '6px 12px 10px' }}>Int. = interviews conducted · Join = joinings. Press a number to see the people.</div>}
     </Panel>
   );
 }
