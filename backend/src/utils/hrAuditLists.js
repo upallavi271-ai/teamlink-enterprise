@@ -232,7 +232,7 @@ const NEW_CHECKS = [
   },
   {
     key: 'salary-seen-outside', group: 'Payroll', title: 'Someone else’s salary opened or downloaded by a login outside HR, Accounts and Admin (last 90 days)', severity: 'High', questions: [481],
-    why: 'TeamLink records every payslip and payroll screen opened. A person reading their own payslip is never listed.',
+    why: 'TeamLink records every payslip and payroll screen opened. A person reading their own payslip is never listed. A payslip that was later worked out again cannot be traced to its owner, so it is not listed.',
     async run(ctx) {
       const since = new Date(ctx.now - 90 * DAY);
       const RL = require('./readLog'); // eslint-disable-line global-require
@@ -255,7 +255,8 @@ const NEW_CHECKS = [
       all.forEach((a) => {
         const u = byId.get(a.userId);
         if (!u || [u.role, u.hrmsRole, u.accountsRole].some((r) => PAY_ROLES.includes(r))) return;
-        if (a.entity === 'Payslip' && u.employee && owner.get(a.entityId) === u.employee.id) return;
+        // listed only when TeamLink can say whose payslip it was: a recalculated payslip replaces the old one, and the old id points nowhere
+        if (a.entity === 'Payslip' && (!owner.has(a.entityId) || (u.employee && owner.get(a.entityId) === u.employee.id))) return;
         if (!per.has(u.id)) per.set(u.id, { u, n: 0, last: null });
         const g = per.get(u.id); g.n += 1;
         if (!g.last || a.at > g.last.at) g.last = a;
@@ -332,9 +333,13 @@ const NEW_CHECKS = [
       const byId = new Map(users.map((u) => [u.id, u]));
       const per = new Map();
       const { officeFrom, officeTo } = ctx.limits;
+      const counted = new Set(); // one download can write two log lines: the same login in the same minute is one download
       bulk.forEach((l) => {
         const u = byId.get(l.userId);
         if (!u) return;
+        const minute = `${l.userId}|${Math.floor(l.createdAt.getTime() / 60000)}`;
+        if (counted.has(minute)) return;
+        counted.add(minute);
         const ist = new Date(l.createdAt.getTime() + 330 * 60000);
         const odd = ist.getUTCDay() === 0 || ist.getUTCHours() < officeFrom || ist.getUTCHours() >= officeTo;
         const other = ![u.role, u.hrmsRole, u.accountsRole].some((r) => PAY_ROLES.includes(r));

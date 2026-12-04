@@ -172,6 +172,32 @@ const keep = async (model, data) => { const row = await prisma[model].create({ d
       assert.ok(!seen.some((r) => r.name === hrUser.name));
     });
 
+    await t('a payslip that no longer exists is never called someone else’s; a real one of another person is; one’s own is not', async () => {
+      const viewer = await mkUser('Viewer', 'EMPLOYEE');
+      const v = await mkEmp('Viewer', { userId: viewer.id, department: 'ZZ Lists Other' });
+      const mkSlip = (employeeId, month) => keep('payslip', { employeeId, month, basic: 1000, hra: 0, allowances: 0, deductions: 0, netPay: 1000 });
+      await keep('auditLog', { userId: viewer.id, action: 'Payslip downloaded', entity: 'Payslip', entityId: `zz-gone-${stamp}` });
+      assert.ok(!rowFor(await rowsOf('salary-seen-outside'), v.name), 'a payslip that no longer exists must not be listed');
+      const own = await mkSlip(v.id, '2026-10');
+      await keep('auditLog', { userId: viewer.id, action: 'Payslip downloaded', entity: 'Payslip', entityId: own.id });
+      checks.resetCache();
+      assert.ok(!rowFor(await rowsOf('salary-seen-outside'), v.name), 'their own payslip must not be listed');
+      const other = await mkSlip(b.id, '2026-10');
+      await keep('auditLog', { userId: viewer.id, action: 'Payslip downloaded', entity: 'Payslip', entityId: other.id });
+      checks.resetCache();
+      assert.ok(/^1 time /.test(rowFor(await rowsOf('salary-seen-outside'), v.name).detail));
+    });
+
+    await t('two log lines written by one download count as one download', async () => {
+      const u = await mkUser('Twice', 'RECRUITER');
+      const e = await mkEmp('Twice', { userId: u.id, department: 'ZZ Lists Other' });
+      const at = new Date(now - 3 * DAY); at.setUTCHours(6, 0, 5, 0);
+      while (new Date(at.getTime() + 330 * 60000).getUTCDay() === 0) at.setTime(at.getTime() - DAY);
+      await keep('auditLog', { userId: u.id, action: 'Leave report exported (XLSX)', entity: 'LeaveBalance', createdAt: at });
+      await keep('auditLog', { userId: u.id, action: 'Data export — Leave', entity: 'DataIO', createdAt: new Date(at.getTime() + 2000) });
+      assert.ok(/^1 download by a RECRUITER login/.test(rowFor(await rowsOf('exports-odd'), e.name).detail));
+    });
+
     await t('an expired document is listed with the days since', async () => {
       await keep('trackedDocument', { employeeId: b.id, employeeName: b.name, kind: 'Licence', title: 'ZZ licence', expiresOn: ago(12), status: 'Active' });
       assert.ok(/ZZ licence expired/.test(rowFor(await rowsOf('documents-expired'), b.name).detail));
