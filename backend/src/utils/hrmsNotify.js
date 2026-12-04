@@ -501,6 +501,7 @@ async function retryFailed({ now = new Date(), mailer = sendMail, testMode = fal
   for (const row of rows) {
     const done = retriesDoneOf(row.status);
     if (done === null || !row.recipient || !testFilter(row, testMode, scope)) continue; // eslint-disable-line no-continue
+    if (isAtsBell({ title: row.title, message: row.message })) continue; // eslint-disable-line no-continue -- an ATS mail is not tried again (2026-12-04)
     if (now.getTime() < row.createdAt.getTime() + RETRY_AFTER_MIN[done] * 60000) continue; // eslint-disable-line no-continue
     out.tried += 1;
     // eslint-disable-next-line no-await-in-loop
@@ -596,15 +597,20 @@ async function run({ now = new Date(), mailer = sendMail, testMode = false, scop
 //   - "Open: /path" in the note becomes a full link; a failed send is retried by retryFailed() like the other emails
 const BELL_WAIT_MS = 60 * 1000; // give a screen that sends its own email a minute to do so first
 const BELL_BATCH = 300;
+// is this bell about the ATS? (utils/atsUpdates.js isAtsNote, the same test the ATS dashboard's Updates centre uses)
+const isAtsBell = (n) => { try { return require('./atsUpdates').isAtsBell(n); } catch { return false; } }; // eslint-disable-line global-require
 async function bellsToEmail({ now = new Date(), mailer = sendMail, settings = null, testMode = false, scope = null } = {}) {
   const s = settings || await getSettings();
   const out = { looked: 0, sent: 0, notSent: 0, skipped: 0 };
   if (!s.emailsOn || !s.emailsOnAt) return out;
   const since = new Date(Math.max(new Date(s.emailsOnAt).getTime(), now.getTime() - 86400000));
-  const bells = await prisma.notification.findMany({
+  // ATS BELLS ARE NOT MAILED (founder 2026-12-04: "ats related vi mails pothunnai, mails em avasaram ledhu, akkada application lo,
+  // notification lo display avuthey chaalu"): candidates, requirements, interviews, clients and agreements stay in the bell / pop-up;
+  // HR, tasks, approvals and the rest are mailed as before. They are left out BEFORE the batch, so a busy ATS day cannot crowd out HR mails.
+  const bells = (await prisma.notification.findMany({
     where: { userId: { not: null }, OR: [{ channel: 'In-App' }, { channel: null }], createdAt: { gte: since, lte: new Date(now.getTime() - BELL_WAIT_MS) } },
-    orderBy: { createdAt: 'asc' }, take: BELL_BATCH, select: { id: true, userId: true, title: true, message: true, createdAt: true },
-  });
+    orderBy: { createdAt: 'asc' }, take: BELL_BATCH * 20, select: { id: true, userId: true, title: true, message: true, recipient: true, createdAt: true },
+  })).filter((b) => { const ats = isAtsBell(b); if (ats) out.ats = (out.ats || 0) + 1; return !ats; }).slice(0, BELL_BATCH);
   if (!bells.length) return out;
   const users = new Map((await prisma.user.findMany({ where: { id: { in: [...new Set(bells.map((b) => b.userId))] } }, select: { id: true, name: true, email: true, status: true } })).map((u) => [u.id, u]));
   const base = String(process.env.APP_BASE_URL || '').replace(/\/+$/, '');

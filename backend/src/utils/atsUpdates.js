@@ -39,13 +39,16 @@ const ADMIN_ROLES = ['SUPER_ADMIN', 'ADMIN'];
 
 // ---- the event types ---------------------------------------------------------------------------------------------------
 const TYPES = {
-  client_feedback: { label: 'Client feedback on a candidate', hint: 'Shortlist, reject, hold, or interview feedback from the client' },
-  client_message: { label: 'Client comment or message', hint: 'A concern or message the client wrote in the portal' },
-  client_requirement: { label: 'Client raised or changed a requirement', hint: 'A new job request, or the client confirming / asking to change one' },
-  client_interview: { label: 'Client interview request or slot', hint: 'The client asked for an interview or picked a time' },
-  client_offer: { label: 'Client confirmed an offer or joining', hint: 'Offer / joining letter released, acknowledged, joined, or a drop' },
-  client_login: { label: 'Client portal login request', hint: 'A portal login was asked for a client person' },
-  client_agreement: { label: 'Agreement signed by the client', hint: 'BDE side and Admins only' },
+// NO ATS MAILS TO THE TEAM (founder 2026-12-04: "ats related vi mails pothunnai, mails em avasaram ledhu, akkada application lo, notification lo display
+// avuthey chaalu"): client updates and the interview mails are pop-up / bell only unless an Admin switches a mail on
+// (Administration > Step timing > Client updates). Mails to candidates and clients are not these and are unchanged.
+  client_feedback: { label: 'Client feedback on a candidate', hint: 'Shortlist, reject, hold, or interview feedback from the client', mailDefault: false },
+  client_message: { label: 'Client comment or message', hint: 'A concern or message the client wrote in the portal', mailDefault: false },
+  client_requirement: { label: 'Client raised or changed a requirement', hint: 'A new job request, or the client confirming / asking to change one', mailDefault: false },
+  client_interview: { label: 'Client interview request or slot', hint: 'The client asked for an interview or picked a time', mailDefault: false },
+  client_offer: { label: 'Client confirmed an offer or joining', hint: 'Offer / joining letter released, acknowledged, joined, or a drop', mailDefault: false },
+  client_login: { label: 'Client portal login request', hint: 'A portal login was asked for a client person', mailDefault: false },
+  client_agreement: { label: 'Agreement signed by the client', hint: 'BDE side and Admins only', mailDefault: false },
   // the TEAM's own changes (utils/teamPopups.js, founder 2026-11-27): pop-up for everyone concerned, no mail unless an Admin switches it on
   team_candidate: { label: 'New candidate on a requirement', hint: 'Added, applied, imported or synced onto a job', mailDefault: false },
   team_requirement: { label: 'New requirement', hint: 'A requirement was added', mailDefault: false },
@@ -58,7 +61,7 @@ const TYPES = {
 const DEFAULTS = {
   types: Object.fromEntries(Object.keys(TYPES).map((k) => [k, { popup: true, mail: TYPES[k].mailDefault !== false }])),
   digestMinutes: 15,
-  interviews: { todayPopup: true, morningMail: true, morningAt: '08:00', hourMail: true, min15Popup: true },
+  interviews: { todayPopup: true, morningMail: false, morningAt: '08:00', hourMail: false, min15Popup: true }, // mails off by default (2026-12-04)
 };
 
 const now0 = () => new Date();
@@ -113,9 +116,9 @@ function normalise(v = {}) {
     digestMinutes: Number.isFinite(dm) && dm >= 0 && dm <= 240 ? Math.round(dm) : DEFAULTS.digestMinutes,
     interviews: {
       todayPopup: bool(iv.todayPopup, true),
-      morningMail: bool(iv.morningMail, true),
+      morningMail: bool(iv.morningMail, false),
       morningAt: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(iv.morningAt || '')) ? iv.morningAt : DEFAULTS.interviews.morningAt,
-      hourMail: bool(iv.hourMail, true),
+      hourMail: bool(iv.hourMail, false),
       min15Popup: bool(iv.min15Popup, true),
     },
   };
@@ -493,6 +496,18 @@ function isAtsNote(n, open) {
   if (open && ATS_OPEN.test(open)) return true;
   return ATS_TITLE.test(t);
 }
+// the same test for a bell row as stored (the "Open: /path" last line read from the message) - used by the bell-to-mail sweep (utils/hrmsNotify.js)
+// A step move with no "Open:" line ("T. MANJULA moved to Selected" / "Waiting to join pending · Professor — KG Reddy ...") is ATS too.
+const ATS_BELL_TITLE = /\bmoved to\b|→|\bselected\b|\brejected\b|did not attend|no[- ]show|\breq-\d|guarantee ends|\bis in the ats\b/i;
+const ATS_BELL_TEXT = /\breq-\d|waiting to join|requirement|replacement period/i;
+function isAtsBell(n) {
+  const x = n || {};
+  const m = OPEN_RE.exec(String(x.message || ''));
+  const open = m ? m[1] : null;
+  if (isAtsNote(x, open)) return true;
+  if ((open && NOT_ATS_OPEN.test(open)) || NOT_ATS_TITLE.test(String(x.title || '')) || NOT_ATS_TEXT.test(String(x.message || ''))) return false;
+  return ATS_BELL_TITLE.test(String(x.title || '')) || ATS_BELL_TEXT.test(String(x.message || ''));
+}
 const reportBase = () => ({ kind: 'report', virtual: true });
 // The reports a person has today: the same screens they already open, one line each, read state per day.
 async function reportItems(user, { now = now0() } = {}) {
@@ -593,5 +608,5 @@ function startSweep() {
 
 module.exports = {
   TYPES, KINDS, DEFAULTS, SETTINGS_KEY, ensure, settings, saveSettings, prefOf, savePref, recipientsFor, mayHear, publish, flushDigests,
-  popupsFor, seen, interviewsToday, markRead, sweepInterviewMails, feed, markItems, markAll, kindOf, isAtsNote, maskContact, startSweep, istDay, claim,
+  popupsFor, seen, interviewsToday, markRead, sweepInterviewMails, feed, markItems, markAll, kindOf, isAtsNote, isAtsBell, maskContact, startSweep, istDay, claim,
 };
