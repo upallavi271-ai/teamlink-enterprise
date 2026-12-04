@@ -73,14 +73,17 @@ function trendParams(pf) {
   return { ...out, range: 'custom', from: ymd(new Date(now.getFullYear(), now.getMonth() - 11, 1)), to: ymd(now), anyTime: '1' };
 }
 
+// ONE MEANING PER NUMBER (founder 2026-12-04, the Reports review: "Top Selected 386, Funnel Selected 1,764 ... add a clear metric definition: current
+// stage / total historical / unique / date-period"): the cards are WHERE EACH APPLICATION IS NOW (the Candidates screen's steps); the funnel
+// is how many EVER REACHED each step, so it is always bigger. Each card says which, and its tooltip gives the rule.
 const KPIS = [
-  { key: 'applications', label: 'Total applications', icon: 'file', tone: 'blue' },
-  { key: 'pipeline', label: 'In pipeline', icon: 'users', tone: 'green' },
-  { key: 'interview', label: 'Interviews', icon: 'calendar', tone: 'violet' },
-  { key: 'selected', label: 'Selected', icon: 'check', tone: 'teal' },
-  { key: 'joined', label: 'Joined', icon: 'handshake', tone: 'green' },
-  { key: 'rejected', label: 'Rejected', icon: 'x', tone: 'red', bad: true },
-  { key: 'hold', label: 'Hold', icon: 'pause', tone: 'slate', bad: true },
+  { key: 'applications', label: 'Applications', word: 'added in the dates', def: 'Every application added in the dates picked (TeamLink ATS and Job Portal responses).', icon: 'file', tone: 'blue' },
+  { key: 'pipeline', label: 'In process', word: 'now', def: 'Applications not rejected and not joined, where they stand now (Hold included).', icon: 'users', tone: 'green' },
+  { key: 'interview', label: 'At interview', word: 'step now', def: 'Applications at an interview step now. The funnel below counts everyone who ever reached an interview.', icon: 'calendar', tone: 'violet' },
+  { key: 'selected', label: 'Selected', word: 'step now, not joined', def: 'Applications at Selected now (not joined yet). The funnel below counts everyone ever selected, joined included.', icon: 'check', tone: 'teal' },
+  { key: 'joined', label: 'Joined', word: 'all who joined', def: 'Applications that joined (a person who left after joining is shown apart as Dropped).', icon: 'handshake', tone: 'green' },
+  { key: 'rejected', label: 'Rejected', word: 'now', def: 'Applications rejected, where they stand now.', icon: 'x', tone: 'red', bad: true },
+  { key: 'hold', label: 'On hold', word: 'now', def: 'Applications on hold now.', icon: 'pause', tone: 'slate', bad: true },
 ];
 
 const ACT_ICON = {
@@ -278,7 +281,7 @@ export default function ReportsOverview({
                   key={k.key}
                   icon={k.icon}
                   tone={k.tone}
-                  label={k.label}
+                  label={`${k.label} · ${k.word}`}
                   value={dept.error ? null : v}
                   loading={dept.loading && !d}
                   delta={delta}
@@ -286,11 +289,12 @@ export default function ReportsOverview({
                   upIsGood={!k.bad}
                   sub={t && t.sub ? plainWords(t.sub) : tileSub}
                   onClick={t && t.drill && num(v) > 0 ? () => drill('recruitment', qDept, 'tiles', '', t.key, plainWords(t.label)) : undefined}
-                  title={t && t.drill && num(v) > 0 ? 'Show who is behind this number' : undefined}
+                  title={`${k.def}${t && t.drill && num(v) > 0 ? ' Press to see who is behind this number.' : ''}`}
                 />
               );
             })}
           </KpiRow>
+          <div className="small-muted" style={{ margin: '-4px 0 10px' }}>Cards: where each application is <b>now</b>. Hiring funnel: how many <b>ever reached</b> each step (a person who reached a later step counts in every earlier one), so its numbers are bigger. Hover a card for its rule.</div>
 
           <div className="rv4-row rv4-two rv4-fix">
             <Panel
@@ -307,7 +311,7 @@ export default function ReportsOverview({
                 : <div className="ak-empty">No applications in this period.</div>)}
             </Panel>
 
-            <Panel title="Hiring funnel" action={{ label: 'View details', onClick: () => onOpen('funnel', { card: 'funnel' }) }}>
+            <Panel title="Hiring funnel" sub="Ever reached each step" action={{ label: 'View details', onClick: () => onOpen('funnel', { card: 'funnel' }) }}>
               {fun.loading && !fun.data ? loadingTxt : errTxt(fun) || (funSec && funSec.rows.length && num(funSec.get(funSec.rows[0], 'count')) > 0 ? (
                 <FunnelShape
                   steps={funSec.rows.map((r) => ({
@@ -434,7 +438,7 @@ export default function ReportsOverview({
       )}
       {allowed && !full && can('funnel') && (
         <div className="rv4-row rv4-one rv4-fix">
-          <Panel title="Hiring funnel" action={{ label: 'View details', onClick: () => onOpen('funnel', { card: 'funnel' }) }}>
+          <Panel title="Hiring funnel" sub="Ever reached each step" action={{ label: 'View details', onClick: () => onOpen('funnel', { card: 'funnel' }) }}>
             {fun.loading && !fun.data ? loadingTxt : errTxt(fun) || (funSec && funSec.rows.length && num(funSec.get(funSec.rows[0], 'count')) > 0 ? (
               <FunnelShape
                 steps={funSec.rows.map((r) => ({

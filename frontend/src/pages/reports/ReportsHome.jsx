@@ -24,7 +24,7 @@ import { useReportCatalog } from './ReportBits.jsx';
 export const REPORT_GROUPS = [
   {
     id: 'progress',
-    title: 'Hiring progress',
+    title: 'Hiring overview',
     cards: [
       { id: 'funnel', icon: '🔻', title: 'Hiring funnel', answers: 'How many people go from applied to joined, by step and by department?', views: [['funnel', 'Steps'], ['departments', 'By department']] },
       { id: 'people', icon: '🧭', title: 'People in process', answers: 'Where is everyone now, and how is each team doing?', views: [['candidates', 'Where they are'], ['recruitment', 'By team']] },
@@ -62,7 +62,7 @@ export const REPORT_GROUPS = [
   },
   {
     id: 'speed',
-    title: 'Speed & quality',
+    title: 'Quality & SLA',
     cards: [
       { id: 'ttf', icon: '⚡', title: 'Time to hire', answers: 'How many days to fill a requirement - per requirement, per client and per opening?', views: [['timetofill', 'Time to fill'], ['ttfjob', 'By job & client'], ['openings', 'Per opening']] },
       { id: 'qoh', icon: '⭐', title: 'Quality of hire', answers: 'How do clients rate the people we placed, 30, 60 and 90 days after joining?', views: [['qoh', 'Quality of hire']] },
@@ -74,7 +74,7 @@ export const REPORT_GROUPS = [
   },
   {
     id: 'sources',
-    title: 'Sources & money',
+    title: 'Sources & finance',
     cards: [
       { id: 'sources', icon: '🧲', title: 'Where candidates come from', answers: 'Which sources bring people, and who joins from each?', views: [['came', 'People & dates'], ['sources', 'All sources'], ['quality', 'Best sources'], ['campaigns', 'Campaigns & referrals'], ['partners', 'Partners']] },
       { id: 'portal', icon: '🌐', title: 'Job portal', answers: 'How many people applied from our website?', views: [['jobportal', 'Job portal']] },
@@ -85,10 +85,17 @@ export const REPORT_GROUPS = [
   {
     // market wave 2026-11-21 (routes/atsInsights.js): forecasts, the report builder, alerts / e-mails, compliance and the BI feed
     id: 'build',
-    title: 'Forecast, build & data',
+    title: 'Forecast & planning',
     cards: [
       { id: 'forecast', icon: '🔮', title: 'Forecast & closest to fill', answers: 'How many joinings (and fees) will the pipeline bring, which jobs are nearly filled, and where do people get stuck?', views: [['forecast', 'Pipeline forecast'], ['readiness', 'Closest to fill'], ['bottlenecks', 'Bottlenecks & forecast']] },
       { id: 'builder', icon: '🧩', title: 'Build your own report', answers: 'Pick what, which columns, filters and grouping - or just ask for a chart. Save, share with your team, download.', views: [['builder', 'Build a report'], ['askchart', 'Ask for a chart']] },
+    ],
+  },
+  {
+    // the Reports review (founder 2026-12-04): "Governance & Automation" as its own group
+    id: 'governance',
+    title: 'Governance & automation',
+    cards: [
       { id: 'schedules', icon: '🔔', title: 'Alerts & scheduled e-mails', answers: 'Tell me when a number crosses my limit, and e-mail my dashboard or a report on a schedule.', views: [['schedules', 'Alerts & e-mails']] },
       { id: 'compliance', icon: '🛡️', title: 'Compliance (DPDP)', answers: 'Consent status, data retention and who opened personal data.', views: [['compliance', 'Compliance (DPDP)']] },
       { id: 'bifeed', icon: '🔌', title: 'BI feed', answers: 'Connect Power BI, Looker Studio or Excel to TeamLink numbers with a read-only key.', views: [['bifeed', 'BI feed']] },
@@ -165,12 +172,27 @@ function useCardJumps() {
   };
 }
 
+// FIND A REPORT FAST (founder 2026-12-04, the Reports review: "search, favorites and recently used; category-wise expandable sections"):
+// a search over the name, the question and the views; a star keeps a report on top (Your favourites); the last opened ones show under
+// Recently opened; each group opens and closes. Kept in this browser only (a per-person convenience).
+const LS = { fav: 'tl.reports.fav', recent: 'tl.reports.recent', closed: 'tl.reports.closed' };
+const readLs = (k) => { try { const v = JSON.parse(window.localStorage.getItem(k) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+const writeLs = (k, v) => { try { window.localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage off */ } };
+
 export default function ReportsHome({ tabs = [], onOpen, onOpenPage, embedded = false }) {
   const cat = useReportCatalog();
   const justMoved = useCardJumps();
   const [moved, setMoved] = useState('');
+  const [q, setQ] = useState('');
+  const [fav, setFav] = useState(() => readLs(LS.fav));
+  const [recent, setRecent] = useState(() => readLs(LS.recent));
+  const [closed, setClosed] = useState(() => readLs(LS.closed));
+  const remember = (id) => { const next = [id, ...recent.filter((x) => x !== id)].slice(0, 6); setRecent(next); writeLs(LS.recent, next); };
+  const toggleFav = (id) => { const next = fav.includes(id) ? fav.filter((x) => x !== id) : [...fav, id]; setFav(next); writeLs(LS.fav, next); };
+  const toggleGroup = (id) => { const next = closed.includes(id) ? closed.filter((x) => x !== id) : [...closed, id]; setClosed(next); writeLs(LS.closed, next); };
   const open = (c, el) => {
     if (justMoved(el)) { setMoved(c.id); setTimeout(() => setMoved((m) => (m === c.id ? '' : m)), 2500); return; }
+    remember(c.id);
     onOpen(c.views[0][0], c.id);
   };
   const known = new Set(REPORT_GROUPS.flatMap((g) => g.cards.flatMap((c) => (c.views || []).map(([id]) => id))));
@@ -183,6 +205,14 @@ export default function ReportsHome({ tabs = [], onOpen, onOpenPage, embedded = 
       .filter((c) => c.link || c.views.length)
       .filter((c) => allowed(c, cat)),
   })).filter((g) => g.cards.length);
+  const allCards = groups.flatMap((g) => g.cards);
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const hit = (c) => !words.length || words.every((w) => `${c.title} ${c.answers || ''} ${(c.views || []).map(([, l]) => l).join(' ')}`.toLowerCase().includes(w));
+  const shownGroups = [
+    ...(!words.length && fav.length ? [{ id: '__fav', title: 'Your favourites', cards: fav.map((id) => allCards.find((c) => c.id === id)).filter(Boolean) }] : []),
+    ...(!words.length && recent.length ? [{ id: '__recent', title: 'Recently opened', cards: recent.map((id) => allCards.find((c) => c.id === id)).filter(Boolean) }] : []),
+    ...groups.map((g) => ({ ...g, cards: g.cards.filter(hit) })),
+  ].filter((g) => g.cards.length);
 
   return (
     <div className="rphome">
@@ -190,9 +220,22 @@ export default function ReportsHome({ tabs = [], onOpen, onOpenPage, embedded = 
       {!embedded && cat && cat.scope && <div className="rphome-scope">Your area: <b>{cat.scope}</b></div>}
       {!cat && <div className="small-muted">Loading your reports…</div>}
       {cat && !groups.length && <div className="notice">No reports are part of your role yet. Ask your admin if you need one.</div>}
-      {groups.map((g) => (
+      {cat && groups.length > 0 && (
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', margin: '4px 0 10px' }}>
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search reports by name, number or question…" aria-label="Search reports" style={{ flex: '1 1 260px', maxWidth: 460, padding: '7px 10px', font: 'inherit' }} />
+          <span className="small-muted">{`${allCards.length} reports in ${groups.length} groups${words.length ? ` · ${shownGroups.reduce((n, g) => n + g.cards.length, 0)} match` : ''}`}</span>
+        </div>
+      )}
+      {cat && words.length > 0 && !shownGroups.length && <div className="small-muted">No report matches that. Try another word, or use Build your own report.</div>}
+      {shownGroups.map((g) => (
         <section key={g.id}>
-          <h2>{g.title}</h2>
+          <h2>
+            <button type="button" className="link-btn" style={{ font: 'inherit', color: 'inherit' }} aria-expanded={!closed.includes(g.id) || words.length > 0} onClick={() => toggleGroup(g.id)}>
+              {`${closed.includes(g.id) && !words.length ? '▸' : '▾'} ${g.title}`}
+            </button>
+            <span className="small-muted" style={{ fontWeight: 400, fontSize: 13, marginLeft: 8 }}>{`${g.cards.length} report${g.cards.length === 1 ? '' : 's'}`}</span>
+          </h2>
+          {(!closed.includes(g.id) || words.length > 0) && (
           <div className="rphome-grid">
             {g.cards.map((c) => {
               const body = (
@@ -205,6 +248,10 @@ export default function ReportsHome({ tabs = [], onOpen, onOpenPage, embedded = 
                     {c.views && c.views.length > 1 && <span className="rphome-views">{c.views.map(([, l]) => l).join(' · ')}</span>}
                     {moved === c.id && <span className="rphome-lock" role="status">The page moved as you clicked - click {c.title} again.</span>}
                   </span>
+                  <span role="button" tabIndex={0} className="rphome-star" title={fav.includes(c.id) ? 'Remove from your favourites' : 'Add to your favourites'} aria-label={fav.includes(c.id) ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={fav.includes(c.id)}
+                    onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggleFav(c.id); }}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); toggleFav(c.id); } }}
+                    style={{ marginLeft: 'auto', alignSelf: 'flex-start', fontSize: 16, color: fav.includes(c.id) ? '#d97706' : '#94a3b8', padding: '0 2px' }}>{fav.includes(c.id) ? '★' : '☆'}</span>
                 </>
               );
               return c.link
@@ -212,6 +259,7 @@ export default function ReportsHome({ tabs = [], onOpen, onOpenPage, embedded = 
                 : <button key={c.id} type="button" className="rphome-card" data-card={c.id} onClick={(e) => open(c, e.currentTarget)}>{body}</button>;
             })}
           </div>
+          )}
         </section>
       ))}
     </div>
