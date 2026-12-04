@@ -2063,8 +2063,17 @@ router.post('/bulk', async (req, res, next) => {
       const wantTlExtras = action === 'assign-tl' ? (tlTargets ? tlTargets.slice(1).map((t) => t.id) : []) : null;
       if (action === 'assign-tl' && r.tlId === target.id && RT.extrasOf(r.id).join(',') === wantTlExtras.join(',')) { results.push({ ...base, ok: false, skipped: true, error: `Already with ${tlTargets ? tlTargets.map((t) => t.name).join(', ') : target.name}` }); continue; }
       if (action === 'assign-tl' ? false : teamIds ? (r.recruiterId === teamIds[0] && csv(r.recruiterIds).join(',') === teamIds.slice(1).join(',')) : r[field] === target.id) { results.push({ ...base, ok: false, skipped: true, error: `Already with ${target.name}` }); continue; }
+      // THE SHARED MEDICAL CLIENTS (founder 2026-12-04, utils/nonItClients.js: both Medical teams work them, "but both teams were different"): the
+      // OTHER desk's team lead (Bhavana on Keerthana's job, or the other way round) gives the job to THEIR OWN recruiters - added beside the
+      // recruiter already on it (never in place of them), the team lead named on the job as an extra team lead, and no candidate changes hands.
+      let crossDesk = false;
+      if (action === 'assign-recruiter' && r.clientId && r.tlId && r.tlId !== user.id && s.atsRole === 'TL' && require('../utils/nonItClients').idsSync().has(r.clientId)) { // eslint-disable-line global-require
+        // eslint-disable-next-line no-await-in-loop
+        const mine = await tlTeam(user.id);
+        crossDesk = (targets || [target]).every((t) => inTeam(mine, t));
+      }
       // eslint-disable-next-line no-await-in-loop
-      if (action === 'assign-recruiter' && r.department && !targetDepts.includes(r.department) && !(eff && inTeam(await tlTeam(eff.id), target))) {
+      if (action === 'assign-recruiter' && !crossDesk && r.department && !targetDepts.includes(r.department) && !(eff && inTeam(await tlTeam(eff.id), target))) {
         results.push({
           ...base,
           ok: false,
@@ -2076,10 +2085,17 @@ router.post('/bulk', async (req, res, next) => {
       }
       const data = { [field]: target.id };
       if (teamIds && action !== 'assign-tl') data.recruiterIds = teamIds.slice(1).join(',') || null;
+      if (crossDesk) {
+        // beside the recruiters already on it: the main one stays (a job with none takes this desk's first pick as its main recruiter)
+        const picks = teamIds || [target.id];
+        const on = [r.recruiterId, ...csv(r.recruiterIds)].filter(Boolean);
+        if (r.recruiterId) { delete data.recruiterId; data.recruiterIds = [...new Set([...csv(r.recruiterIds), ...picks.filter((id) => !on.includes(id))])].join(',') || null; }
+        else { data.recruiterId = picks[0]; data.recruiterIds = [...new Set([...csv(r.recruiterIds), ...picks.slice(1)])].join(',') || null; }
+      }
       if (action === 'assign-tl') data.tl = target.name;
       else {
         // eslint-disable-next-line no-await-in-loop
-        const seat = await seatOfRecruiter(target.id);
+        const seat = crossDesk ? null : await seatOfRecruiter(target.id); // a shared job keeps its own seat
         if (seat) { data.positionId = seat.id; data.positionCode = seat.code; }
         if (r.status === 'OPEN') data.status = 'RECRUITER_ASSIGNED';
         // The department's one default TL is written onto the job with its recruiter.
@@ -2093,7 +2109,11 @@ router.post('/bulk', async (req, res, next) => {
         // eslint-disable-next-line no-await-in-loop, global-require
         // a handover, recorded per candidate; a Joined / Hired candidate stays with who placed them (utils/handover.js, 2026-11-10)
         void onIt;
-        await require('../utils/handover').toDefaultOwner(updated, { id: user.id, name: user.name }).catch(() => null);
+        // a shared Medical client's job given by the other desk: nobody's candidates move (each team keeps its own)
+        if (!crossDesk) await require('../utils/handover').toDefaultOwner(updated, { id: user.id, name: user.name }).catch(() => null);
+        // the other desk's team lead is named on the job beside its own team lead, so it stays on their team's list
+        // eslint-disable-next-line no-await-in-loop
+        if (crossDesk && !RT.extrasOf(r.id).includes(user.id)) await RT.setExtras(r.id, r.tlId, [...RT.extrasOf(r.id), user.id]);
       }
       // eslint-disable-next-line no-await-in-loop
       if (action === 'assign-tl') await RT.setExtras(r.id, target.id, wantTlExtras); // assigning TLs REPLACES the team (several = main + also assigned)

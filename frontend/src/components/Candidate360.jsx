@@ -742,6 +742,8 @@ export function CandidateActions({
         {app && !inPortal && mayInterview && (
           <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setSchedule(true)}>📅 Schedule interview</button>
         )}
+        {/* APPLY AGAIN on a rejected application (founder 2026-12-04: "where is the apply again button?" - it sat only on the Career tab) */}
+        {app && app.stage === 'REJECTED' && <ApplyAgain user={user} candidateId={c.id} app={app} onDone={(msg) => { if (onFlash) onFlash(msg); if (onChanged) onChanged(); }} />}
         {app && mayAsk && <AskToBook applicationId={app.id} requested={app.interviewRequest || null} onDone={() => { if (onChanged) onChanged(); }} />}
         {app && !mayAsk && app.interviewRequest && <InterviewRequested request={app.interviewRequest} />}
         {/* cand7_: separate plain buttons, not a ⋯ menu (user rule: no dropdown actions). */}
@@ -1292,5 +1294,36 @@ export function CurrentApplication({
         />
       )}
     </>
+  );
+}
+
+// APPLY AGAIN (founder 2026-12-04): a rejected application opened again at the first step for the same requirement, after a team lead / Admin
+// says why (POST /candidates/:id/reapply - the same rule as the Career tab's "Apply again"). The old rejection stays in the history.
+const REAPPLY_ROLES = ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'ASSISTANT_MANAGER', 'STL', 'TL'];
+function ApplyAgain({ user, candidateId, app, onDone }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  if (!user || ![user.role, user.atsRole].some((r) => REAPPLY_ROLES.includes(r))) return null;
+  const requirementId = app.requirementId || (app.requirement && app.requirement.id);
+  if (!requirementId) return null;
+  const go = async () => {
+    setBusy(true); setErr('');
+    try {
+      const r = await api.post(`/candidates/${candidateId}/reapply`, { requirementId, reason: reason.trim() });
+      setOpen(false); setReason('');
+      onDone((r.data && r.data.message) || 'Opened again at the first step.');
+    } catch (e) { setErr((e.response && e.response.data && e.response.data.error) || 'Could not open it again.'); }
+    setBusy(false);
+  };
+  if (!open) return <button type="button" className="btn btn-sm" title="Open this rejected application again for the same requirement (the old rejection stays in the history)" onClick={() => setOpen(true)}>↩ Apply again…</button>;
+  return (
+    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', width: '100%', marginTop: 4 }}>
+      <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why again? e.g. The college asked to interview her again" aria-label="Why apply again" style={{ minWidth: 260, flex: '1 1 260px' }} />
+      <button type="button" className="btn btn-sm btn-primary" disabled={busy || reason.trim().length < 3} onClick={go}>Confirm apply again</button>
+      <button type="button" className="btn btn-sm" onClick={() => { setOpen(false); setErr(''); }}>Cancel</button>
+      {err && <span className="small-muted" style={{ color: 'var(--bad, #b42318)' }}>{err}</span>}
+    </div>
   );
 }
