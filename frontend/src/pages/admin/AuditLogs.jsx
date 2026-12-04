@@ -33,6 +33,7 @@ function SealCheck() {
         : out.ok ? (
           <span className="small-muted" style={{ color: 'var(--success, #157f3b)' }}>
             ✓ Untouched: the newest {Number(out.checked).toLocaleString('en-IN')} of {Number(out.sealed).toLocaleString('en-IN')} sealed rows checked now, none changed or deleted.
+            {out.known ? ` ${Number(out.known).toLocaleString('en-IN')} of them were edited by TeamLink itself (approve / reject, merge, undo).` : ''}
             {out.full ? ` Full check of every row ${new Date(out.full.at).toLocaleDateString('en-GB')}: ${out.full.ok ? 'OK' : 'BROKEN'}.` : ' The full check of every row runs tonight.'}
           </span>
         )

@@ -208,6 +208,9 @@ prisma.$use(async (params, next) => {
   try { TP.after(params, result, was); } catch (err) { console.error('[team-popups] hook:', err.message); } // eslint-disable-line no-console
   return result;
 });
+// sealnotes_: the edits TeamLink itself makes to old audit lines (decisions, merges, a deleted login) are noted, so the nightly tamper
+// check can tell them from a change made behind the app's back (utils/auditSealNotes.js, 2026-12-04).
+require('./utils/auditSealNotes').hook(prisma);
 // keys_: "settings whose key starts with ..." by the key index, not by reading all half a million settings (utils/settingKeys.js, 2026-12-04:
 // three of those searches run before every request and stalled TeamLink for a minute after updates).
 prisma.$use(require('./utils/settingKeys').prismaHook());

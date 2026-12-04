@@ -5,6 +5,8 @@
 // previous row's fingerprint) is kept in "AuditSeal". Change one sealed row, or delete one, and every fingerprint from that
 // point on no longer matches - verify() names the first row that breaks. The chain's head is written to the server log
 // each day, so even somebody who rewrote the seal table would be caught against those lines.
+// A few features edit an old line on purpose (approve / reject, merges, a deleted login): the app notes each such edit with a
+// signed note (utils/auditSealNotes.js) and the check accepts exactly that, nothing else.
 //
 // Size: the live trail is ~2 million rows. Sealing works in batches (2,000 rows per transaction, 20,000 per 5-minute
 // tick, so the backlog is sealed over the first hours without holding the database); verify walks the chain page by page.
@@ -18,6 +20,7 @@
 // ---------------------------------------------------------------------------
 const crypto = require('crypto');
 const prisma = require('../db');
+const Notes = require('./auditSealNotes');
 
 const GENESIS = 'teamlink-audit-genesis';
 let READY = null;
@@ -28,8 +31,7 @@ function ensure() {
   }
   return READY;
 }
-const FIELDS = ['id', 'userId', 'action', 'entity', 'entityId', 'fromValue', 'toValue', 'field', 'fieldLabel', 'reason', 'approvalStatus', 'approvedByName', 'approvedAt', 'actorName', 'createdAt'];
-const iso = (v) => (v instanceof Date ? v.toISOString() : v == null ? '' : String(v));
+const { FIELDS, iso } = Notes;
 const fingerprint = (row, prev) => crypto.createHash('sha256').update(`${prev}\u0001${FIELDS.map((f) => iso(row[f])).join('\u0001')}`).digest('hex');
 
 let SEALING = false;
@@ -69,7 +71,7 @@ async function verify({ last = null, page = 2000 } = {}) {
     const [anchor] = await prisma.$queryRawUnsafe('SELECT "hash" FROM "AuditSeal" WHERE "seq" = ?', from - 1);
     prev = anchor ? anchor.hash : GENESIS;
   }
-  let checked = 0;
+  let checked = 0; let known = 0;
   for (let s = from; s <= maxSeq; s += page) {
     // eslint-disable-next-line no-await-in-loop
     const seals = await prisma.$queryRawUnsafe('SELECT "seq","auditId","hash" FROM "AuditSeal" WHERE "seq" >= ? AND "seq" < ? ORDER BY "seq"', s, s + page);
@@ -83,11 +85,74 @@ async function verify({ last = null, page = 2000 } = {}) {
       const r = byId.get(x.auditId);
       if (!r) return { ok: false, sealed: maxSeq, checked, brokenAt: { seq: Number(x.seq), auditId: x.auditId, why: 'This audit row was deleted after it was sealed.' } };
       const h = fingerprint(r, prev);
-      if (h !== x.hash) return { ok: false, sealed: maxSeq, checked, brokenAt: { seq: Number(x.seq), auditId: x.auditId, why: 'This audit row was changed after it was sealed.', action: r.action, at: iso(r.createdAt) } };
-      prev = h; checked += 1;
+      if (h !== x.hash) {
+        // eslint-disable-next-line no-await-in-loop
+        if (!await Notes.isKnown(prisma, r)) return { ok: false, sealed: maxSeq, checked, brokenAt: { seq: Number(x.seq), auditId: x.auditId, why: 'This audit row was changed after it was sealed.', action: r.action, at: iso(r.createdAt) } };
+        known += 1; // an edit TeamLink itself made and noted
+      }
+      prev = x.hash; checked += 1; // the chain goes on from what was sealed
     }
   }
-  return { ok: true, sealed: maxSeq, checked, from, head: prev };
+  return { ok: true, sealed: maxSeq, checked, from, head: prev, known };
+}
+
+// ---- ONCE: the edits TeamLink made before it noted them (2026-12-04) -------------------------------------------
+// Each is accepted only when putting back what the feature changes gives the sealed fingerprint again, so nothing else on the
+// line differs. Runs once (AppSetting audit.sealAdopted); after that only noted edits are accepted.
+const ADOPT_KEY = 'audit.sealAdopted';
+async function earlierEdit(r, prev, hash, mergeLogs) {
+  const gives = (change) => fingerprint({ ...r, ...change }, prev) === hash;
+  if (r.approvalStatus != null) {
+    for (const approvalStatus of ['Pending', 'Approving', null]) {
+      for (const reason of [null, r.reason]) {
+        if (gives({ approvalStatus, approvedByName: null, approvedAt: null, reason })) return 'decision';
+      }
+    }
+  }
+  if (r.userId == null && r.entity === 'User' && gives({ userId: r.entityId })) return 'login deleted';
+  for (const text of mergeLogs.filter((t) => t.includes(r.id))) {
+    for (const old of new Set(text.match(/c[a-z0-9]{20,30}|[a-z]+_[a-z0-9]{10,30}/g) || [])) {
+      if (gives({ entityId: old })) return 'moved';
+    }
+  }
+  return null;
+}
+async function adopt({ page = 2000 } = {}) {
+  await ensure(); await Notes.ensure(prisma);
+  const mergeLogs = [];
+  for (const table of ['CandidateMergeLog', 'JobMergeLog', 'ClientMerge']) {
+    try { (await prisma.$queryRawUnsafe(`SELECT * FROM "${table}"`)).forEach((row) => mergeLogs.push(Object.values(row).map(String).join(' '))); } catch { /* no such table here */ }
+  }
+  const [top] = await prisma.$queryRawUnsafe('SELECT MAX("seq") AS m FROM "AuditSeal"');
+  const maxSeq = Number(top && top.m) || 0;
+  let prev = GENESIS; let adopted = 0; const open = [];
+  for (let s = 1; s <= maxSeq; s += page) {
+    // eslint-disable-next-line no-await-in-loop
+    const seals = await prisma.$queryRawUnsafe('SELECT "seq","auditId","hash" FROM "AuditSeal" WHERE "seq" >= ? AND "seq" < ? ORDER BY "seq"', s, s + page);
+    // eslint-disable-next-line no-await-in-loop
+    const rows = await prisma.auditLog.findMany({ where: { id: { in: seals.map((x) => x.auditId) } } });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    for (const x of seals) {
+      const r = byId.get(x.auditId);
+      if (r && fingerprint(r, prev) !== x.hash && !await Notes.isKnown(prisma, r)) { // eslint-disable-line no-await-in-loop
+        const kind = await earlierEdit(r, prev, x.hash, mergeLogs); // eslint-disable-line no-await-in-loop
+        if (kind) { adopted += await Notes.add(prisma, [r], `earlier ${kind}`); } else if (open.length < 50) open.push(Number(x.seq)); // eslint-disable-line no-await-in-loop
+      }
+      prev = x.hash;
+    }
+    await new Promise((res) => { setImmediate(res); }); // eslint-disable-line no-await-in-loop
+  }
+  const value = JSON.stringify({ at: new Date().toISOString(), adopted, open });
+  await prisma.appSetting.upsert({ where: { key: ADOPT_KEY }, create: { key: ADOPT_KEY, value }, update: { value } });
+  return { adopted, open };
+}
+async function adoptOnce() {
+  if (await prisma.appSetting.findUnique({ where: { key: ADOPT_KEY } })) return null;
+  const out = await adopt();
+  console.log(`[audit-seal] earlier edits made by TeamLink noted: ${out.adopted}; not explained: ${out.open.length}`); // eslint-disable-line no-console
+  const v = await fullCheck(); // so the screen shows today's answer, not last night's
+  console.log(`[audit-seal] full check ${v.ok ? 'OK' : 'BROKEN'}: ${v.checked} rows in ${v.seconds}s`); // eslint-disable-line no-console
+  return out;
 }
 
 const CHECK_KEY = 'audit.sealCheck';
@@ -128,8 +193,9 @@ function start() {
     } catch (e) { console.error('[audit-seal]', e.message); } // eslint-disable-line no-console
   };
   setTimeout(tick, 90000).unref?.();
+  setTimeout(() => { adoptOnce().catch((e) => console.error('[audit-seal]', e.message)); }, 8 * 60000).unref?.(); // eslint-disable-line no-console
   TIMER = setInterval(tick, 5 * 60000);
   if (TIMER.unref) TIMER.unref();
 }
 
-module.exports = { seal, verify, fullCheck, lastFullCheck, start, fingerprint };
+module.exports = { seal, verify, fullCheck, lastFullCheck, start, fingerprint, adopt, adoptOnce };

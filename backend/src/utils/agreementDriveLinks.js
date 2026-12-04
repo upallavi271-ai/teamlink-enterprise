@@ -527,7 +527,11 @@ async function bumpRun(user, runId, delta, fresh) {
     lines: t.lines + delta.lines, added: t.added + delta.added, replaced: t.replaced + delta.replaced, skipped: t.skipped + delta.skipped,
   };
   const text = `Added ${total.added}, replaced ${total.replaced}, skipped ${total.skipped} of ${total.lines} lines`;
-  if (row) await prisma.auditLog.update({ where: { id: row.id }, data: { fromValue: JSON.stringify(total), toValue: text } });
+  if (row) {
+    const counted = { fromValue: JSON.stringify(total), toValue: text };
+    await prisma.auditLog.update({ where: { id: row.id }, data: counted });
+    require('./auditSealNotes').noteLater(prisma, [row.id], counted, 'counter'); // eslint-disable-line global-require
+  }
   else if (fresh !== false) {
     await logAudit({ userId: user.id, actorName: user.name || null, action: 'Agreement Drive links bulk run', entity: 'AgreementLinkRun', entityId: runId, fromValue: JSON.stringify(total), toValue: text, reason: 'Bulk Drive links for client agreements' });
   }

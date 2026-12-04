@@ -214,7 +214,8 @@ async function recordOne(ev) {
       b.n += 1;
       b.rows = (b.rows === null && rows(ev.count) === null) ? null : (b.rows || 0) + (rows(ev.count) || 0);
       const text = sentence(ev, b.n, b.rows);
-      await prisma.auditLog.update({ where: { id: b.auditId }, data: { toValue: text, reason: `filters: ${ev.filters}; IP ${ev.ip}; ${b.n} times` } }).catch(() => {});
+      const counted = { toValue: text, reason: `filters: ${ev.filters}; IP ${ev.ip}; ${b.n} times` };
+      await prisma.auditLog.update({ where: { id: b.auditId }, data: counted }).then(() => require('./auditSealNotes').noteLater(prisma, [b.auditId], counted, 'counter')).catch(() => {}); // eslint-disable-line global-require
       for (const x of b.notes) {
         // eslint-disable-next-line no-await-in-loop
         await prisma.notification.update({ where: { id: x }, data: { message: text } }).catch(() => {});
@@ -249,7 +250,10 @@ async function recordOne(ev) {
     }
     bursts.set(key, b);
     const mail = await emailAdmins({ id: ev.actorId, name: ev.actorName, email: ev.actorEmail }, cfg, admins, text, `TeamLink: ${text.replace(/\.$/, '')}`);
-    if (mail.status !== 'off') await prisma.auditLog.update({ where: { id: audit.id }, data: { reason: `filters: ${ev.filters}; IP ${ev.ip}; 1 time; e-mail: ${mail.status}` } }).catch(() => {});
+    if (mail.status !== 'off') {
+      const told = { reason: `filters: ${ev.filters}; IP ${ev.ip}; 1 time; e-mail: ${mail.status}` };
+      await prisma.auditLog.update({ where: { id: audit.id }, data: told }).then(() => require('./auditSealNotes').noteLater(prisma, [audit.id], told, 'counter')).catch(() => {}); // eslint-disable-line global-require
+    }
     return { first: true, n: 1, notified: admins.length, mail: mail.status };
   } catch (e) {
     // eslint-disable-next-line no-console
