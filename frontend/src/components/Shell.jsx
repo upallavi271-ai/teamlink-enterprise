@@ -425,7 +425,9 @@ export default function Shell() {
             {/* From the day before an interview, every hour: the recruiter, TL and BDE see it on screen (2026-11-04). */}
             {hasAtsWork(user) && <InterviewPopup />}
             {/* What a client did (feedback, a comment, a requirement, an offer ...) pops up for everyone concerned; today's interviews once a day (2026-11-23). */}
-            {hasAtsWork(user) && <UpdatesPopupStack />}
+            {/* Staff only, and fresh for each login (founder 2026-12-04, the client portal showed a staff login's notices after a sign-in in the
+                same tab): never for a client / candidate login, and key = the login, so nothing of the person before stays on screen. */}
+            {hasAtsWork(user) && !['CLIENT', 'CANDIDATE'].includes(user.role) && !['CLIENT', 'CANDIDATE'].includes(user.atsRole) && !user.clientId && <UpdatesPopupStack key={user.id} />}
             {/* Admin health dot: system problems only (dashboard review #2). */}
             {hasAtsWork(user) && <HealthDot />}
             <div className="avatar">{initials(user?.name)}</div>

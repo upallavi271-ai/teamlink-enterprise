@@ -45,7 +45,7 @@ const FACET_ALL = {
 
 function DueChip({ r }) {
   if (r.note) return <StatusChip tone={r.tone === 'red' ? 'red' : 'amber'}>{r.note}</StatusChip>;
-  if (r.dueKey === 'overdue') return <StatusChip tone="red" title={`Was due ${r.due}`}>Late · {shortDate(r.due)}</StatusChip>;
+  if (r.dueKey === 'overdue') return <StatusChip tone="red" title={`Was due ${r.due}`}>Late · was due {shortDate(r.due)}</StatusChip>;
   if (r.dueKey === 'due_today') return <StatusChip tone="amber">Due today</StatusChip>;
   if (r.dueKey === 'upcoming' && r.due) return <StatusChip tone="blue">Due {shortDate(r.due)}</StatusChip>;
   if (r.dueKey === 'closed') return <StatusChip tone="green">Done</StatusChip>;
@@ -60,14 +60,30 @@ function DueCell({ r }) {
   const main = full.replace(/\s*\(was:[\s\S]*\)\s*$/, '').trim() || full;
   const when = r.dueKey === 'due_today' ? 'today' : r.dueKey === 'overdue' ? `by ${shortDate(r.due)} (late)` : r.due ? `by ${shortDate(r.due)}` : '';
   const who = r.nextOwner ? `${r.nextOwner}${r.nextOwnerRole ? ` (${r.nextOwnerRole})` : ''}` : 'No one named yet';
-  const tip = `Next step: ${full}\nWho: ${who}${when ? `\nWhen: ${when}` : ''}${r.waitingOn ? `\nWaiting on: ${r.waitingOn}` : ''}`;
+  // PLAIN WORDS (founder 2026-12-04: "ee step asalu ardham kaavatledhu, pedithey clear ga pettu"): what to do, who does it, and - only when the
+  // work really sits with the client - what we are waiting for. "Waiting on the client" is no longer glued to a job that is ours to do.
+  const todo = plainStep(main);
+  const clientWait = r.waitingOn && /client/i.test(String(r.waitingOn)) && /client/i.test(main);
+  const tip = `What to do: ${todo}\nWho does it: ${who}${when ? `\nWhen: ${when}` : ''}${clientWait ? '\nWaiting for: the client\'s answer' : ''}`;
   return (
     <div title={tip}>
       <DueChip r={r} />
-      <div className="hd-sub"><b>Next:</b> {main}</div>
-      <div className="hd-sub"><b>Who:</b> {who}{r.waitingOn ? ` · waiting on the ${String(r.waitingOn).toLowerCase()}` : ''}</div>
+      <div className="hd-sub"><b>What to do:</b> {todo}</div>
+      <div className="hd-sub"><b>Who does it:</b> {who}</div>
+      {clientWait && <div className="hd-sub"><b>Waiting for:</b> the client&apos;s answer</div>}
     </div>
   );
+}
+// machine-made next steps, said as a plain instruction
+const PLAIN_STEPS = [
+  [/^candidate replied on whatsapp:?\s*review$/i, 'Read the candidate\'s WhatsApp reply and answer it'],
+  [/^candidate replied on whatsapp/i, 'Read the candidate\'s WhatsApp reply and answer it'],
+  [/^(.+?):\s*review$/i, (m) => `Review: ${m[1]}`],
+];
+function plainStep(text) {
+  const t = String(text || '').trim();
+  for (const [re, out] of PLAIN_STEPS) { const m = re.exec(t); if (m) return typeof out === 'function' ? out(m) : out; }
+  return t;
 }
 // WHEN THE INTERVIEW WAS (founder 2026-12-03: "vallaki actual ga interviews yeppudu complete ayinayo, ahh date & time display avvali")
 const IV_DONE = ['COMPLETED', 'FEEDBACK_SUBMITTED'];
