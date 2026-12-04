@@ -41,8 +41,6 @@ import TransferHistory from '../components/employees/TransferHistory.jsx';
 import EmployeeDocuments from '../components/EmployeeDocuments.jsx';
 // Seat wording for the Position picker (free / held by / leaving) and the "after someone leaves" worklist.
 import { seatOptionLabel, seatSummary } from '../components/seatLabel.js';
-import AfterExit from '../components/employees/AfterExit.jsx';
-import { ReassignWork } from '../components/ats/AtsWork.jsx'; // one screen to hand a leaver's ATS work to someone
 import { ExitProfileRow, ExitChip } from './hrms/ExitCenter.jsx';
 import MarkLeftButton from '../components/employees/MarkLeft.jsx';
 import RejoinButton, { RejoinInfo } from '../components/employees/Rejoin.jsx';
@@ -52,7 +50,6 @@ const lwdLabel = (iso) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString(
 const ON_NOTICE = ['Notice Period', 'Exit Process'];
 // The list's horizontal scrollbar at the TOP as well as the bottom.
 import ScrollTable from '../components/ScrollTable.jsx';
-import IdCardOrders from './hrms/IdCardOrders.jsx'; // the "ID card orders" tab (vendor modules)
 import { ViewAsButton } from '../components/ViewAs.jsx';
 // WhatsApp quick chat (free wa.me links): row icon, row ticks + 'Send WhatsApp', Resume bar (components/wa/)
 import WaButton from '../components/wa/WaButton.jsx';
@@ -676,10 +673,6 @@ export default function Employees() {
         </div>
       )}
 
-      {/* Someone left: what still points at them (clients, jobs, team members). Shows nothing when all is handed over. */}
-      <AfterExit canEdit={!!caps.edit} onChanged={load} />
-      <ReassignWork />
-
       {credentials && (
         <div className="card section" style={{ borderColor: credentials.sent ? undefined : 'var(--warn)' }}>
           <h3 style={{ fontSize: 13 }}>Sign-in details for {credentials.name}</h3>
@@ -786,15 +779,13 @@ export default function Employees() {
       <div className="tabs" style={{ marginBottom: 12 }}>
         <div className={`tab${view === 'list' ? ' active' : ''}`} onClick={() => setView('list')}>Employees ({filtered.length})</div>
         <div className={`tab${view === 'tl' ? ' active' : ''}`} onClick={() => setView('tl')}>TL-wise</div>
-        {caps.create && <div className={`tab${view === 'idcards' ? ' active' : ''}`} onClick={() => setView('idcards')}>ID card orders</div>}
       </div>
-      {view === 'idcards' && <IdCardOrders />}
 
       {/* FILTERS — search, department, designation, role, employment status and
           login status. They narrow what the server already scoped; they never
           widen it. */}
-      {view !== 'idcards' && cf.bar}
-      <div className="filter-row" style={view === 'idcards' ? { display: 'none' } : undefined}>
+      {cf.bar}
+      <div className="filter-row">
         <input
           type="text" placeholder="Search name, ID, email, phone or designation…"
           value={filters.q} onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value }))}
