@@ -1283,6 +1283,16 @@ const repeatsMatch = (want) => {
   return (r) => repeatsOf(r) === want;
 };
 
+function searchText(r) {
+  const day = (d) => {
+    const m = /^(d{4})-(d{2})-(d{2})/.exec(String(d || ''));
+    return m ? `${m[0]} ${m[3]} ${['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'][Number(m[2]) - 1]} ${m[1]}` : '';
+  };
+  return [r.expenseCode, r.billNumber, r.description, vendorLabel(r), r.category, r.paidByPerson, r.paymentMode, r.remarks, r.notes,
+    day(r.expenseDate), day(r.paymentDate), repeatsOf(r), r.approvalStatus, r.base, r.net, r.gross, r.proofName]
+    .map((x) => String(x == null ? '' : x)).join(' ').toLowerCase();
+}
+
 function ledgerFilter(q) {
   const from = ISO_DAY.test(String(q.from || '')) ? q.from : null;
   const to = ISO_DAY.test(String(q.to || '')) ? q.to : null;
@@ -1304,9 +1314,8 @@ function ledgerFilter(q) {
     repeats: String(q.repeats || '').trim() ? repeatsMatch(String(q.repeats).trim()) : null,
     // Source (vendor portal v2 §11): a bill booked from a vendor's submission carries the tag 'Vendor Portal'.
     source: q.source === 'Vendor Portal' || q.source === 'Manual' ? (r) => (String(r.reportingTags || '').includes('Vendor Portal')) === (q.source === 'Vendor Portal') : null,
-    // Search (spec 17): Expense ID, bill no, description, vendor and category.
-    q: term ? (r) => [r.expenseCode, r.billNumber, r.description, vendorLabel(r), r.category]
-      .map((x) => String(x || '')).join(' ').toLowerCase().includes(term) : null,
+    // Search ANYTHING (founder 2026-12-03): whatever the table shows - words in any order, every one of them must be there.
+    q: term ? (r) => { const text = searchText(r); return term.split(/s+/).every((w) => text.includes(w.replace(/[₹,]/g, ''))); } : null,
   };
   const run = (rows, skip) => rows.filter((r) => Object.entries(tests).every(([k, t]) => !t || k === skip || t(r)));
   return {

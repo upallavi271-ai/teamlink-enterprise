@@ -223,6 +223,8 @@ export default function Office() {
         info="After GST = Before GST + GST. Total = After GST − TDS (what the vendor is paid). Paid + Pending = Total.">
         <ExpenseLedger
           params={params}
+          search={lf.q}
+          onSearch={(v) => setLf((cur) => ({ ...cur, q: v }))}
           reloadKey={reloadKey}
           canManage={canManage}
           onImport={() => setImporting(true)}

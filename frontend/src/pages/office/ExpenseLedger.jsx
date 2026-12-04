@@ -61,7 +61,7 @@ const Money = ({ v, cls = '' }) => (
 );
 
 export default function ExpenseLedger({
-  params, reloadKey, canManage, onImport, onEdit, onEditFull, onChanged, onError, onExportRegister, onOptions, onClear,
+  params, reloadKey, canManage, onImport, onEdit, onEditFull, onChanged, onError, onExportRegister, onOptions, onClear, search, onSearch,
 }) {
   const [data, setData] = useState(null); // the last response: totals, options, access, total
   const [rows, setRows] = useState([]); // every row loaded so far, in order
@@ -216,6 +216,17 @@ export default function ExpenseLedger({
           {acc.editVendors && <button type="button" className="btn btn-sm" onClick={() => setVendorList(true)}>Vendors (edit)</button>}
         </div>
       </div>
+
+      {onSearch && (
+        <input
+          type="search"
+          value={search || ''}
+          onChange={(e) => onSearch(e.target.value)}
+          placeholder="Search anything in this table — description, vendor, paid by, category, amount, date, Expense ID…"
+          aria-label="Search anything in the expenses table"
+          style={{ width: '100%', margin: '0 0 8px' }}
+        />
+      )}
 
       <ScrollSync fit bodyRef={boxRef} className={`tbl-wrap oe-lg-tbl oe-lg2${busy ? ' busy' : ''}`} deps={[rows.length, !!data]}>
         <table>
