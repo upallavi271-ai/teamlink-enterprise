@@ -117,7 +117,23 @@ function jobText(job) {
  * One answer. deps: { model(system, history, opts), history, job }. A trust question needs no model (written: true).
  * Returns the same shape askModel returns.
  */
-async function reply(conv, typed, deps) {
+// a question we have already put to them is never put again (founder 2026-12-04: "adigindhi malli malli adagavaddhu")
+function unrepeated(out, history) {
+  const said = (history || []).filter((m) => m.role === 'assistant').map((m) => m.content).join('\n');
+  const asked = Flow.STEPS.flatMap((s) => [s[2], s[3]]).filter((q) => said.includes(q));
+  const strip = (text) => asked.reduce((t, q) => t.split(q).join(''), String(text || '')).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  const reply = strip(out.reply);
+  // never an empty answer: a message that was only the question gets a short thank you
+  const result = { ...out, reply: out.reply && !reply ? 'Thank you.' : reply };
+  if (out.again && !strip(out.again)) delete result.again;
+  return result;
+}
+
+async function reply(conv, input, deps) {
+  return unrepeated(await answer(conv, input, deps), deps.history);
+}
+
+async function answer(conv, typed, deps) {
   // what they mean is read with the spelling put right
   const input = fixSpelling(typed);
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };

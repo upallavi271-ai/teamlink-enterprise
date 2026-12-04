@@ -49,7 +49,8 @@ const E = require('../src/omniwa/education');
   const end = F.turn('yes', s, 'c1');
   assert.ok(end.reply.includes(F.REGISTER_LINK) && end.handoff && end.state.done);
   assert.equal(F.turn('yes', end.state, 'c1'), null, 'finished: not asked again');
-  assert.equal(F.turn('yes', end.state, 'c2').state.key, 'name', 'a new promotion starts again');
+  const re2 = F.turn('yes', end.state, 'c2');
+  assert.ok(re2.state.key === null && re2.handoff && /already have your details/.test(re2.reply), 'a new promotion does not ask everything again');
   for (const w of ['YES IAM INTERESTED', "i'm intrested sir", 'I am looking for associate professor position']) assert.equal(F.turn(w, undefined, 'c4').state.key, 'name', w);
   assert.equal(F.turn('are you looking for me?', undefined, 'c4'), null);
   const ap = F.turn('HOW TO APLLY FOR THIS POSITION', undefined, 'c5');
@@ -125,6 +126,16 @@ const E = require('../src/omniwa/education');
   assert.match(second.reply, /never charge[\s\S]*full name/); assert.equal(second.state.key, 'name'); assert.ok(!second.notInterested);
   const third = F.turn('not interested', second.state, 'z1');
   assert.ok(third.notInterested && third.state.done);
+  // nothing is asked twice: not after answering a query, not on a new promotion, not what they volunteered
+  const q = 'May I know your full name, please?';
+  const was = [{ role: 'assistant', content: `Greetings
+${q}` }];
+  const rq = await E.reply({}, 'any fees?', { model, history: was, job, openJobs, state: { key: 'name', answers: {} } });
+  assert.match(rq.reply, /do not charge/); assert.ok(!rq.reply.includes(q));
+  const again2 = F.turn('Interested', { campaignId: 'a', key: null, done: true, answers: { name: 'Ravi', location: 'Guntur' } }, 'b');
+  assert.equal(again2.state.key, 'teaching');
+  const vol = F.turn('Ravi, M.Tech CSE, fresher, expecting 4 LPA', F.turn('Interested', undefined, 'v').state, 'v').state;
+  assert.equal(vol.key, 'location'); assert.ok(vol.answers.salary && vol.answers.teaching && vol.answers.qualification);
   console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

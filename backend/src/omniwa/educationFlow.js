@@ -58,6 +58,13 @@ const stepOf = (key) => STEPS.find((s) => s[0] === key) || null;
 const nextKey = (answers) => { const s = STEPS.find(([key, when]) => answers[key] === undefined && (!when || when(answers))); return s ? s[0] : null; };
 const ask = (key, te) => { const s = stepOf(key); return s ? s[te ? 3 : 2] : ''; };
 
+const VOLUNTEERED = [
+  ['qualification', /\b(m\.?\s?tech|b\.?\s?tech|ph\.?\s?d|m\.?\s?sc|mba|mca|m\.?\s?pharm)\b/i],
+  ['teaching', /\bfresher\b|\b\d+\+?\s*(years?|yrs?)\b[^.\n]{0,20}\b(teaching|experience|exp)\b|\bexperience\b[^.\n]{0,15}\b\d+\s*(years?|yrs?)\b/i],
+  ['salary', /\b\d+(\.\d+)?\s*(lpa|lakhs?)\b|\bsalary\b[^.\n]{0,25}\d/i],
+  ['location', /\b(i am (from|in|at)|iam (from|in|at)|staying (in|at)|living (in|at)|residing (in|at))\b/i],
+];
+
 /**
  * One turn. state: { campaignId, key, answers, declined, done } (or empty). null = the ordinary answering takes this message (a question, or a chat that has not
  * started). Otherwise { reply, state, handoff?, notInterested? }.
@@ -66,7 +73,7 @@ function turn(input, state, campaignId) {
   const t = String(input || '').trim();
   // A new promotion in the MIDDLE of the questions keeps the place (2026-12-04: the same question came again and again); a fresh "yes" to it, or a finished chat, starts over.
   const same = state && (state.campaignId === (campaignId || null) || ((state.key || state.field) && !starts(t)));
-  const s = same ? { ...state, campaignId: campaignId || null, answers: { ...(state.answers || {}) } } : { campaignId: campaignId || null, key: null, answers: {} };
+  const s = same ? { ...state, campaignId: campaignId || null, answers: { ...(state.answers || {}) } } : { campaignId: campaignId || null, key: null, answers: { ...((state && state.answers) || {}) } };
   const te = TENGLISH.test(t) || !!s.te;
   s.te = te;
   const owed = () => (s.key ? ask(s.key, te) : '');
@@ -107,7 +114,9 @@ ${ask(key, te)}`, state: { ...s, key, field: false, askedAgain: true } };
 
   if (!s.key) {
     if (s.done || !starts(t)) return null;
-    s.key = 'name';
+    s.key = nextKey(s.answers);
+    // everything was answered earlier: nothing is asked a second time
+    if (!s.key) return { reply: say(te, 'Thank you for your interest. We already have your details and our recruiter will take it forward for this opening.', 'Mee interest ki thanks andi. Mee details maa daggara unnayi, ee opening ki maa recruiter munduku teesukeltaru.'), state: { ...s, done: true }, handoff: 'An education candidate with all details on record is interested again' };
     return { reply: `${say(te, 'Greetings from TeamLink Consultants OPC Pvt Ltd!\nThank you for contacting us. We are happy to assist you with suitable career opportunities.', 'TeamLink Consultants OPC Pvt Ltd nunchi namaskaram andi!\nMaaku message chesinanduku thanks. Meeku suitable opportunities lo help chesthamu.')}\n${owed()}`, state: s };
   }
   if (isQuestion(t)) return null; // answered as usual; the owed question follows it
@@ -122,6 +131,8 @@ ${ask(key, te)}`, state: { ...s, key, field: false, askedAgain: true } };
   // "yes iam interested" again is not a name (or any other answer): thank them and ask the owed question once more
   if (asked !== 'consent' && starts(t) && (asked === 'name' || /int[a-z]*sted/i.test(t))) return { reply: `${say(te, 'Thank you for your interest.', 'Mee interest ki thanks andi.')} ${owed()}`, state: s };
   s.answers[asked] = t.slice(0, 300);
+  // told in the same message without being asked: kept, so it is not asked later
+  for (const [key, re] of VOLUNTEERED) if (key !== asked && s.answers[key] === undefined && re.test(t)) s.answers[key] = t.slice(0, 300);
   if (asked === 'consent') {
     const done = { ...s, key: null, done: true };
     if (/^\s*(no|2|vaddu|ledu)\b/i.test(t)) return { reply: say(te, 'No problem, we will not save them. Thank you for your time.', 'Sare andi, save cheyyamu. Mee time ki thanks.'), state: done, handoff: 'An education candidate finished the screening and said no to saving the details' };
