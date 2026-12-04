@@ -281,7 +281,7 @@ const refused = async (status, ...args) => { const r = await call(...args); asse
       const after = await rowsOf('below-minimum-wage');
       assert.ok(named(after, 'e1') && !named(after, 'e2'), 'only the one below 16,000');
       const s = await good('hr', 'GET', '/hr-audit/summary?refresh=1');
-      assert.ok(s.checks.filter((c) => c.group === 'Statutory').length === 8);
+      assert.ok(s.checks.filter((c) => c.group === 'Statutory').length === 9); // 8 from compliance + contract workers over 240 days (2026-12-03)
     });
 
     await t('reminders: off until HR switches them on, then each is told once (overdue once a week)', async () => {

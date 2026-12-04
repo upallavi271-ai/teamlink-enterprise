@@ -14,13 +14,12 @@
 const prisma = require('../db');
 const { withoutSystemAccounts } = require('./systemAccounts');
 const exitDate = require('./exitDate');
+const auditNotes = require('./hrAuditNotes');
+const { NEW_CHECKS } = require('./hrAuditLists');
 
 const LEFT = ['Exited', 'Relieved', 'Terminated', 'Inactive', 'Exit Process'];
 const GONE = ['Exited', 'Relieved', 'Terminated'];
 const DAY = 86400000;
-const LATE_LIMIT = 5; // late marks in the last 30 days that make a person show up
-const ABSENT_LIMIT = 3; // days absent with no leave in the last 30 days
-const HELPDESK_DAYS = 3; // a ticket still open after this many days
 const NO_LOGIN_DAYS = 90;
 
 const istToday = (now = Date.now()) => new Date(now + 330 * 60000).toISOString().slice(0, 10);
@@ -59,6 +58,7 @@ function makeContext(now = Date.now()) {
   return {
     now,
     today,
+    limits: { ...auditNotes.DEFAULTS }, // replaced by the saved limits before the checks run (summary / detail)
     working: () => once('working', () => prisma.employee.findMany({ where: withoutSystemAccounts({ employmentStatus: { notIn: LEFT } }), select: WORKING_FIELDS, orderBy: { name: 'asc' } })),
     gone: () => once('gone', () => prisma.employee.findMany({ where: withoutSystemAccounts({ employmentStatus: { in: GONE } }), select: { ...WORKING_FIELDS, offboardingStatus: true, user: { select: { status: true, lastLoginAt: true } } } })),
     allPeople: () => once('allPeople', () => prisma.employee.findMany({ where: withoutSystemAccounts({}), select: { id: true, department: true, employmentStatus: true, dateOfJoining: true } })),
@@ -270,7 +270,7 @@ const CHECKS = [
     },
   },
   {
-    key: 'repeat-late', group: 'Attendance and leave', title: `Employees late ${LATE_LIMIT} or more times in the last 30 days`, severity: 'Low', questions: [478, 17, 326],
+    key: 'repeat-late', group: 'Attendance and leave', title: (l) => `Employees late ${l.lateLimit} or more times in the last 30 days`, severity: 'Low', questions: [478, 17, 326],
     why: 'Repeated late arrival is where a talk or a warning usually starts.',
     async run(ctx) {
       const days = await ctx.days30();
@@ -278,13 +278,13 @@ const CHECKS = [
       const rows = [];
       working.forEach((e) => {
         const n = (days.get(e.id) || []).filter((d) => d.counted !== false && d.status === 'Late').length;
-        if (n >= LATE_LIMIT) rows.push({ ...who(e), detail: `Late ${n} times in the last 30 days.`, _n: n });
+        if (n >= ctx.limits.lateLimit) rows.push({ ...who(e), detail: `Late ${n} times in the last 30 days.`, _n: n });
       });
       return rows.sort((a, b) => b._n - a._n).map(({ _n, ...r }) => r);
     },
   },
   {
-    key: 'repeat-absent', group: 'Attendance and leave', title: `Employees absent without leave ${ABSENT_LIMIT} or more days in the last 30 days`, severity: 'Medium', questions: [335, 478],
+    key: 'repeat-absent', group: 'Attendance and leave', title: (l) => `Employees absent without leave ${l.absentLimit} or more days in the last 30 days`, severity: 'Medium', questions: [335, 478],
     why: 'Absence with no leave applied needs a conversation and may cost loss of pay.',
     async run(ctx) {
       const ANL = require('./absentNoLeave'); // eslint-disable-line global-require
@@ -296,7 +296,7 @@ const CHECKS = [
       const rows = [];
       working.forEach((e) => {
         const n = (days.get(e.id) || []).filter((d) => ANL.classify(d, { withData, rejected: false }) === 'full').length;
-        if (n >= ABSENT_LIMIT) rows.push({ ...who(e), detail: `${n} days absent with no leave applied, in the last 30 days.`, _n: n });
+        if (n >= ctx.limits.absentLimit) rows.push({ ...who(e), detail: `${n} days absent with no leave applied, in the last 30 days.`, _n: n });
       });
       return rows.sort((a, b) => b._n - a._n).map(({ _n, ...r }) => r);
     },
@@ -354,10 +354,10 @@ const CHECKS = [
     },
   },
   {
-    key: 'helpdesk-overdue', group: 'Process', title: `Help Desk tickets still open after ${HELPDESK_DAYS} days`, severity: 'Medium', questions: [479, 26, 27],
+    key: 'helpdesk-overdue', group: 'Process', title: (l) => `Help Desk tickets still open after ${l.helpdeskDays} days`, severity: 'Medium', questions: [479, 26, 27],
     why: 'Employee requests waiting this long are slipping.',
     async run(ctx) {
-      const before = new Date(ctx.now - HELPDESK_DAYS * DAY);
+      const before = new Date(ctx.now - ctx.limits.helpdeskDays * DAY);
       const tickets = await prisma.employeeRecord.findMany({
         where: { type: 'HELPDESK', status: { in: ['Open', 'In Progress'] }, createdAt: { lt: before } },
         select: { title: true, category: true, priority: true, status: true, createdAt: true, employee: { select: { ...WORKING_FIELDS } } }, orderBy: { createdAt: 'asc' },
@@ -367,20 +367,28 @@ const CHECKS = [
   },
   {
     key: 'exit-clearance-pending', group: 'Process', title: 'Last working day passed but exit clearance is not finished (last 90 days)', severity: 'Medium', questions: [474, 345, 144],
-    why: 'Assets, access and documents should be cleared on the last working day.',
+    why: 'Assets, access, full and final and the work handover should be closed after the last working day. The most overdue is first. People already marked Relieved are looked at too.',
     async run(ctx) {
       const exits = await ctx.exits();
       const ids = [...exits.keys()];
       if (!ids.length) return [];
-      const people = await prisma.employee.findMany({ where: { id: { in: ids } }, select: { ...WORKING_FIELDS, offboardingStatus: true } });
+      const CL = require('./exitChecklist'); // eslint-disable-line global-require
+      const people = await prisma.employee.findMany({ where: withoutSystemAccounts({ id: { in: ids } }), select: { ...WORKING_FIELDS, offboardingStatus: true, offboardingTasks: true } });
       const from = shiftDay(ctx.today, -90);
       const rows = [];
-      people.forEach((e) => {
+      for (const e of people) { // eslint-disable-line no-restricted-syntax
         const v = exits.get(e.id); const d = v && exitDate.dateOf(v.record, v.detail);
-        if (!d || d > ctx.today || d < from || e.offboardingStatus === 'Cleared') return;
-        rows.push({ ...who(e), detail: `Last working day was ${pretty(d)}; clearance is ${e.offboardingStatus ? e.offboardingStatus.toLowerCase() : 'not started'}${e.employmentStatus === 'Notice Period' ? ' and the person is still on notice' : ''}.` });
-      });
-      return rows;
+        if (!d || d > ctx.today || d < from) continue; // eslint-disable-line no-continue
+        // the same list the exit record shows, worked out without writing anything
+        const list = await CL.peek({ ...v.record, employee: e }); // eslint-disable-line no-await-in-loop
+        if (!list) continue; // eslint-disable-line no-continue
+        const open = list.steps.filter((s) => !s.done && ['handover', 'assets', 'access', 'fnf'].includes(s.key)).map((s) => s.label);
+        if (!open.length && e.offboardingStatus === 'Cleared') continue; // eslint-disable-line no-continue
+        const over = Math.round((Date.parse(`${ctx.today}T00:00:00Z`) - Date.parse(`${d}T00:00:00Z`)) / DAY);
+        const what = open.length ? `Still open: ${open.join(', ')}` : `Clearance is ${e.offboardingStatus ? e.offboardingStatus.toLowerCase() : 'not started'}`;
+        rows.push({ ...who(e), detail: `Last working day was ${pretty(d)} (${over} day${over === 1 ? '' : 's'} ago). ${what}${e.employmentStatus === 'Notice Period' ? '; the person is still on notice' : ''}.`, _n: over });
+      }
+      return rows.sort((a, b) => b._n - a._n).map(({ _n, ...r }) => r);
     },
   },
   {
@@ -534,6 +542,7 @@ const CHECKS = [
         .map((e) => ({ ...who(e), detail: 'No performance review in the last 12 months.' }));
     },
   },
+  ...NEW_CHECKS,
 ];
 
 // ---------------------------------------------------------------------------------------------------------------- the KPI strip
@@ -589,15 +598,21 @@ async function kpis(ctx) {
 let cache = { at: 0, value: null };
 const TTL = 2 * 60 * 1000;
 
-const meta = (c) => ({ key: c.key, group: c.group, title: c.title, severity: c.severity, questions: c.questions, why: c.why });
+const titleOf = (c, limits) => (typeof c.title === 'function' ? c.title(limits) : c.title);
+const meta = (c, limits = auditNotes.DEFAULTS) => ({ key: c.key, group: c.group, title: titleOf(c, limits), severity: c.severity, questions: c.questions, why: c.why });
+async function contextWithLimits(now) {
+  const ctx = makeContext(now);
+  ctx.limits = await auditNotes.limits();
+  return ctx;
+}
 
 async function summary({ refresh = false, now = Date.now() } = {}) {
   if (!refresh && cache.value && now - cache.at < TTL) return cache.value;
-  const ctx = makeContext(now);
+  const ctx = await contextWithLimits(now);
   const settled = await Promise.allSettled(CHECKS.map((c) => c.run(ctx)));
   const checks = CHECKS.map((c, i) => {
     const s = settled[i];
-    return s.status === 'fulfilled' ? { ...meta(c), count: s.value.length } : { ...meta(c), count: null, error: 'This check could not be worked out just now.' };
+    return s.status === 'fulfilled' ? { ...meta(c, ctx.limits), count: s.value.length } : { ...meta(c, ctx.limits), count: null, error: 'This check could not be worked out just now.' };
   });
   settled.forEach((s, i) => { if (s.status === 'rejected') console.error(`[hr-audit] ${CHECKS[i].key}`, s.reason && s.reason.message); }); // eslint-disable-line no-console
   let k = null; let kpiError = null;
@@ -610,10 +625,11 @@ async function summary({ refresh = false, now = Date.now() } = {}) {
 async function detail(key, { now = Date.now() } = {}) {
   const c = CHECKS.find((x) => x.key === key);
   if (!c) return null;
-  const rows = await c.run(makeContext(now));
-  return { check: meta(c), columns: ['Name', 'Employee code', 'Department', 'Designation', 'What is wrong'], rows };
+  const ctx = await contextWithLimits(now);
+  const rows = await c.run(ctx);
+  return { check: meta(c, ctx.limits), columns: ['Name', 'Employee code', 'Department', 'Designation', 'What is wrong'], rows };
 }
 
 const resetCache = () => { cache = { at: 0, value: null }; };
 
-module.exports = { CHECKS, summary, detail, kpis, makeContext, resetCache, LEFT, GONE };
+module.exports = { CHECKS, summary, detail, kpis, makeContext, contextWithLimits, resetCache, LEFT, GONE };

@@ -124,6 +124,13 @@ async function forRecord(record) {
   return view(steps);
 }
 
+// The same list, read only: nothing is ticked or written (HR audit checks).
+async function peek(record) {
+  if (CLOSED_RECORD.includes(record.status)) return null;
+  const { tasks, facts } = await load(record);
+  return view(stepsFrom(facts, tasks));
+}
+
 // HR's tick. -> the new list, or { error } in plain words.
 async function tick(record, key, done, user) {
   const step = STEPS.find((s) => s.key === key);
@@ -140,4 +147,4 @@ async function tick(record, key, done, user) {
   return { checklist: view(steps), label: step.label };
 }
 
-module.exports = { STEPS, LABELS, autoFacts, stepsFrom, tasksAfter, statusAfter, forRecord, tick };
+module.exports = { STEPS, LABELS, autoFacts, stepsFrom, tasksAfter, statusAfter, forRecord, peek, tick };

@@ -19,6 +19,11 @@ const RULES = [
   [/^\/api\/portal\/client\/resume\/([A-Za-z0-9_-]{8,})$/, 'Application', 'Resume opened in the client portal'],
   // Employee Monitoring screenshots (founder 2026-11-17): every open of a screenshot image is logged (Admin / HR only can open one)
   [/^\/api\/monitoring\/screenshots\/(shot[A-Za-z0-9_-]{8,})$/, 'Monitoring', 'Screenshot opened'],
+  // Pay (HR audit question 481, 2026-12-03): a payslip, a payroll record or a salary list opened. Only records who looked; changes nothing.
+  [/^\/api\/payroll\/payslips\/([A-Za-z0-9_-]{8,})$/, 'Payslip', 'Payslip opened'],
+  [/^\/api\/payroll\/entries\/([A-Za-z0-9_-]{8,})$/, 'Payroll', 'Payroll record opened'],
+  [/^\/api\/payroll\/(structures)$/, 'Payroll', 'Salary structure list opened'],
+  [/^\/api\/payroll\/(entries)$/, 'Payroll', 'Process Payroll list opened'],
 ];
 const recent = new Map(); // `${userId}|${entity}|${id}|${what}` -> ms
 const WINDOW = 10 * 60000;

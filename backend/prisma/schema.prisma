@@ -6145,3 +6145,27 @@ model SuccFill {
   createdByName   String?
   createdAt       DateTime @default(now())
 }
+
+// HR AUDIT NOTES (HR gap area 5, 2026-12-03): HR's proof or explanation against a flagged item on the HR audit checks, plus exit
+// interviews and retention actions. A note never changes the record it is about. (utils/hrAuditNotes.js)
+model HrAuditNote {
+  id            String   @id @default(cuid())
+  kind          String
+  subjectId     String
+  employeeId    String?
+  title         String?
+  note          String?
+  data          String?
+  onDate        String?
+  dueOn         String?
+  status        String?
+  fileStored    String?
+  fileName      String?
+  fileMime      String?
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([kind, subjectId])
+}
