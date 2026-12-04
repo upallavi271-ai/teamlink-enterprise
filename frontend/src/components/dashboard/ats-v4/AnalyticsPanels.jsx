@@ -122,11 +122,13 @@ export function IvMonthsPanel({ w, onDrill }) {
   const kindOf = (c) => c.k || 'iv';
   const drill = (list) => (list.length ? `u~${list.map((c) => c.set).join('~')}` : null);
   const inMonth = (c) => mi === 'all' || c.m === Number(mi);
-  const rowKeys = [...new Set(shown.map((c) => c[by]))].sort((a, b) => {
-    const s = (k) => sum(shown.filter((c) => c[by] === k && (view === 'month' ? inMonth(c) : kindOf(c) === metric)));
+  const rowKeys = [...new Set(shown.filter((c) => kindOf(c) !== 'ivx' || view === 'month').map((c) => c[by]))].sort((a, b) => {
+    const s = (k) => sum(shown.filter((c) => c[by] === k && kindOf(c) !== 'ivx' && (view === 'month' ? inMonth(c) : kindOf(c) === metric)));
     return s(b) - s(a) || String(a).localeCompare(String(b));
   });
   const label = IV_BY.find(([k]) => k === by)[1];
+  // the people at an interview step whose interview date nobody knows (old imports, founder 2026-12-04): their own column, in no month
+  const hasUnknown = shown.some((c) => kindOf(c) === 'ivx');
   const monthWord = mi === 'all' ? 'the last 6 months' : months[Number(mi)];
   const td = (list, k, bold) => { const v = <N v={sum(list)} drill={drill(list)} onDrill={onDrill} tone={KIND_TONE[k]} />; return bold ? <b>{v}</b> : v; };
   const seg = (items, val, set, aria) => (
@@ -166,13 +168,13 @@ export function IvMonthsPanel({ w, onDrill }) {
           <table className="ak-table av4-tbl av4-antbl">
             {view === 'month' ? (
               <>
-                <thead><tr><th>{`${label} · ${monthWord}`}</th>{kindsAll.map(([k, l]) => <th key={k} className="num">{l}</th>)}</tr></thead>
+                <thead><tr><th>{`${label} · ${monthWord}`}</th>{kindsAll.map(([k, l]) => <th key={k} className="num">{l}</th>)}{hasUnknown && <th className="num" title="At an interview step, but nobody knows the interview date (old imports) - not in any month">Interview date not known</th>}</tr></thead>
                 <tbody>
                   {rowKeys.map((rk) => {
                     const mine = shown.filter((c) => c[by] === rk && inMonth(c));
-                    return <tr key={rk}><td><b>{rk}</b></td>{kindsAll.map(([k]) => <td key={k} className="num">{td(mine.filter((c) => kindOf(c) === k), k)}</td>)}</tr>;
+                    return <tr key={rk}><td><b>{rk}</b></td>{kindsAll.map(([k]) => <td key={k} className="num">{td(mine.filter((c) => kindOf(c) === k), k)}</td>)}{hasUnknown && <td className="num">{td(shown.filter((c) => c[by] === rk && kindOf(c) === 'ivx'), 'ivx')}</td>}</tr>;
                   })}
-                  <tr className="av4-total"><td><b>Total</b></td>{kindsAll.map(([k]) => <td key={k} className="num">{td(shown.filter((c) => inMonth(c) && kindOf(c) === k), k, true)}</td>)}</tr>
+                  <tr className="av4-total"><td><b>Total</b></td>{kindsAll.map(([k]) => <td key={k} className="num">{td(shown.filter((c) => inMonth(c) && kindOf(c) === k), k, true)}</td>)}{hasUnknown && <td className="num">{td(shown.filter((c) => kindOf(c) === 'ivx'), 'ivx', true)}</td>}</tr>
                 </tbody>
               </>
             ) : (

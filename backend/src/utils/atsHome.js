@@ -1491,6 +1491,9 @@ async function ivMonthsWidget(c, b, k) {
   sel.forEach((x) => {
     if (x.pre) return;
     put(x, monthOf(ivHeldDay(x, c.today)), 'iv');
+    // INTERVIEW DATE NOT KNOWN (founder 2026-12-04, "Mark 'date not known'": old imported people at an interview step whose date nobody
+    // knows) - counted on their own line (month -1), so dated + not known = everyone at the interview step
+    if (['INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED'].includes(x.a.stage) && !x.a.interviewAt) put(x, -1, 'ivx');
     const so = SO.get(x.a.id);
     if (so != null) put(x, monthOf(istDayOf(so)), 'sel');
     if (isJoined(x)) put(x, monthOf(joinDay(x)), 'jn');
@@ -1503,7 +1506,7 @@ async function ivMonthsWidget(c, b, k) {
     if (x) put(x, monthOf(replacedDayOf(k.w, r)), 'rp');
   });
   let n = 0;
-  const TITLE = { iv: 'Interviews held', sel: 'Selected', jn: 'Joined', dr: 'Dropped', rp: 'Replaced' };
+  const TITLE = { iv: 'Interviews held', sel: 'Selected', jn: 'Joined', dr: 'Dropped', rp: 'Replaced', ivx: 'At the interview step - interview date not known' };
   const cells = [...groups.values()].map((g) => ({
     d: g.d, g: g.g, t: g.t, r: g.r, m: g.m, k: g.k, n: g.ids.length,
     set: addSet(b, `ivm-${n++}`, {
@@ -1515,7 +1518,7 @@ async function ivMonthsWidget(c, b, k) {
   return {
     id: 'ivMonths', type: 'ivmonths', size: 'full', title: 'Team & department results by month', months: months.map((mo) => mo.label), cells,
     kinds: [['iv', 'Interviews'], ['sel', 'Selected'], ['jn', 'Joined'], ['dr', 'Dropped'], ['rp', 'Replaced']],
-    note: 'Interviews = held (reached "Interview done" or later; cancelled / no-show not counted), by interview date. Selected = the day the selection was decided. Joined = joining date, still working. Dropped = left after joining or did not join, by the drop day. Replaced = the replacement joined.',
+    note: 'Interviews = held (reached "Interview done" or later; cancelled / no-show not counted), by interview date. Selected = the day the selection was decided. Joined = joining date, still working. Dropped = left after joining or did not join, by the drop day. Replaced = the replacement joined. Interview date not known = at an interview step, but nobody knows the date (old imports, confirmed by the team) - in no month.',
   };
 }
 

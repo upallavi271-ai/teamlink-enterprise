@@ -88,6 +88,8 @@ function plainStep(text) {
 // WHEN THE INTERVIEW WAS (founder 2026-12-03: "vallaki actual ga interviews yeppudu complete ayinayo, ahh date & time display avvali")
 const IV_DONE = ['COMPLETED', 'FEEDBACK_SUBMITTED'];
 function InterviewCell({ r }) {
+  // at an interview step with no date: the team confirmed the date is not known (old imports, founder 2026-12-04)
+  if (!r.interviewAt && ['INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED'].includes(r.stage)) return <span className="cell-muted" title="Old import: nobody knows the interview date">Date not known</span>;
   if (!r.interviewAt) return <span className="cell-muted">—</span>;
   const st = String(r.interviewStatus || '').toUpperCase();
   const word = IV_DONE.includes(st) ? 'Done' : st === 'NO_SHOW' ? 'Did not attend' : st === 'CANCELLED' ? 'Cancelled' : (new Date(r.interviewAt) < new Date() ? 'Held' : 'Booked');
