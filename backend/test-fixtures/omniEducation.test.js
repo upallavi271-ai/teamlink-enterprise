@@ -51,7 +51,11 @@ const E = require('../src/omniwa/education');
   const ap = F.turn('HOW TO APLLY FOR THIS POSITION', undefined, 'c5');
   assert.ok(ap.reply.includes(F.REGISTER_LINK) && ap.state.key === 'name');
   let n = F.turn('not interested', undefined, 'c3');
-  assert.match(n.reply, /which field/); assert.equal(F.turn('nonit', n.state, 'c3').search, 'nonit');
+  assert.match(n.reply, /why you are not interested/); assert.equal(F.turn('nonit', n.state, 'c3').search, 'nonit');
+  const mid = F.turn('Ravi', F.turn('Interested', undefined, 'p1').state, 'p1').state;
+  const moved = F.turn('M.Tech IT', mid, 'p2'); // a new promotion in the middle keeps the place
+  assert.equal(moved.state.answers.qualification, 'M.Tech IT'); assert.equal(moved.state.key, 'passing'); assert.ok(!moved.state.itTalked);
+  for (const w of ['I am interested in teaching and IT both', 'naaku IT lo interest undi', 'I prefer software field']) { const x = F.turn(w, mid, 'p1'); assert.ok(x.showOpen, w); assert.match(x.reply, /no IT opening|IT openings levu/); }
   const J = require('../src/omniwa/educationJobs');
   assert.deepEqual(J.departmentOf('nonit'), ['Manufacturing']); assert.deepEqual(J.departmentOf('assistant professor cse'), ['Education']); assert.equal(J.departmentOf('java developer'), null);
   assert.equal(J.rank([{ title: '2D ECHO Technicians' }, { title: 'Faculty - CSE', location: 'Hyderabad' }], J.wordsOf('M.Tech CSE')).rows[0].title, 'Faculty - CSE');

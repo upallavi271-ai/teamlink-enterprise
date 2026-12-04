@@ -37,6 +37,8 @@ const START = /^\s*(1|hi|hii+|hello|hey|yes|yes\s*(please|sir|madam|andi|i am|in
 const WANTS = /\b(interested|intrested|intersted|interest undi|looking for)\b/i;
 const starts = (t) => START.test(t) || (t.length <= 120 && WANTS.test(t) && !/\b(not|no)\b|\?/i.test(t));
 const APPLY = /\bhow\b[^.]{0,25}\b(apply|aply|aplly|register)\b|\b(apply|aply|aplly|register)\b[^.]{0,25}\b(how|ela|elaa)\b|\b(ela|elaa)\b[^.]{0,15}\bapply\b|^\s*(i want to )?apply\s*[.!]*\s*$/i;
+// they lean to IT ("IT lo interest", "teaching and IT both"): not the branch "M.Tech IT", which has none of these words
+const LEANS_IT = /\b(interest\w*|intrest\w*|prefer\w*|looking|want|chestaa?nu|kavali)\b[^.]{0,30}\b(it (field|job|jobs|industry|sector|side|company)|software|in it\b)|\b(it (field|job|jobs|industry|sector|side)|software( job| field| side)?|\bit lo)\b[^.]{0,30}\b(interest\w*|intrest\w*|prefer\w*|undi|kavali|chestaa?nu)|\bboth\b[^.]{0,30}\b(it|teaching)\b|\bteaching\b[^.]{0,20}\b(and|or)\s+it\b/i;
 const NOT_INTERESTED = /\b(not\s*interested|no\s*thanks|don'?t\s*want|do not want|interest\s*ledu|interested\s*(ga\s*)?(le|ledu)|vaddu|vaddandi|nahi chahiye)\b|^\s*(2|no)\s*[.!]*\s*$|ఆసక్తి లేదు|వద్దు/i;
 const QUESTION = /\?\s*$|^\s*(what|where|when|how|which|why|who|can|could|do|does|is|are|will|would|shall|any|tell me|send)\b|\b(enti|entha|enta|ekkada|elaa?|eppudu|evaru|unda|undha|cheppandi|chepandi|cheppu|kavali)\b|ఎంత|ఎక్కడ|ఏంటి/i;
 const TENGLISH = /\b(meeru|miru|mee|andi|ledu|chestara|cheppandi|ekkada|unda|undi|naku|naaku|kavali|ela|enti|entha|avunu|vaddu|chesthunnanu|ayyanu|sare)\b|[ఀ-౿]/i;
@@ -60,7 +62,9 @@ const ask = (key, te) => { const s = stepOf(key); return s ? s[te ? 3 : 2] : '';
  */
 function turn(input, state, campaignId) {
   const t = String(input || '').trim();
-  const s = state && state.campaignId === (campaignId || null) ? { ...state, answers: { ...(state.answers || {}) } } : { campaignId: campaignId || null, key: null, answers: {} };
+  // A new promotion in the MIDDLE of the questions keeps the place (2026-12-04: the same question came again and again); a fresh "yes" to it, or a finished chat, starts over.
+  const same = state && (state.campaignId === (campaignId || null) || ((state.key || state.field) && !starts(t)));
+  const s = same ? { ...state, campaignId: campaignId || null, answers: { ...(state.answers || {}) } } : { campaignId: campaignId || null, key: null, answers: {} };
   const te = TENGLISH.test(t) || !!s.te;
   s.te = te;
   const owed = () => (s.key ? ask(s.key, te) : '');
@@ -70,13 +74,24 @@ function turn(input, state, campaignId) {
     if (!s.key && !s.done) s.key = 'name';
     return { reply: `${say(te, 'You can apply here: answer a few short questions in this chat, or register on our TeamLink Job Portal:', 'Ila apply cheyyavachu: ikkada konni chinna questions ki answer ivvandi, leda maa TeamLink Job Portal lo register avvandi:')}\n${REGISTER_LINK}${owed() ? `\n\n${owed()}` : ''}`, state: s, link: REGISTER_LINK };
   }
+  // honest comparison, once: nothing is claimed that we cannot stand behind (no "no one is ever removed", no IT opening we do not have)
+  if (LEANS_IT.test(t) && !s.itTalked) {
+    s.itTalked = true;
+    if (!s.key && !s.done) s.key = 'name';
+    return { reply: say(te, 'That is a fair choice to think about. To be honest with you: we have no IT opening at the moment, and IT hiring goes up and down with projects. College teaching is generally steadier, has fixed academic hours and builds your experience and research profile, and you keep your technical subject. The final terms depend on the college.\nWould you like to try a teaching role while you keep an eye on IT?', 'Aalochinchadaniki manchi vishayame andi. Nijam cheppalante ippudu maa daggara IT openings levu, IT hiring projects batti perugutundi, taggutundi. College teaching generally konchem stable ga untundi, fixed academic timings, mee experience, research profile perugutayi, mee technical subject lone untaru. Final terms college batti untayi.\nIT chusukuntu teaching kuda try chestara?'), state: s, showOpen: true };
+  }
+  if (s.field && OBJECTIONS.some(([re]) => re.test(t))) { s.field = false; s.key = 'name'; } // they gave a reason, not a field
+  if (s.field && /^\s*(salary|location|timing|timings)\s*[.!]*\s*$/i.test(t)) {
+    s.field = false; s.key = 'name';
+    return { reply: say(te, 'Thank you for telling me. Share your expectation and we will look for a college that fits it; you decide only after seeing the offer. May I know your full name, please?', 'Cheppinanduku thanks andi. Mee expectation cheppandi, daaniki taggattu college chustamu; offer chusaake meeru decide cheyyavachu. Mee full name cheppagalara?'), state: s };
+  }
   if (s.field) { // they told us which other field they want: show what is open there (the caller reads the ATS) and carry on
     return { reply: '', search: t, state: { ...s, field: false, declined: true, key: 'name', answers: { ...s.answers, field: t.slice(0, 200) } } };
   }
   // a plain "no" to one of our questions is an answer, not a goodbye
   if (NOT_INTERESTED.test(t) && !(s.key && /^\s*(2|no)\s*[.!]*\s*$/i.test(t))) {
     if (s.declined) return { reply: say(te, 'No problem. Thank you for your time.', 'Parledu andi, mee time ki thanks.'), state: { ...s, key: null, done: true }, notInterested: true };
-    return { reply: say(te, 'No problem. We do not charge candidates. We would like to understand your career preference: which field are you interested in? (Guest Faculty, Engineering Teaching, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)', 'Parledu andi. Memu candidates daggara charge cheyyamu. Meeku ee field lo interest undi? (Guest Faculty, Engineering Teaching, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)'), state: { ...s, key: null, declined: true, field: true }, showOpen: true };
+    return { reply: say(te, 'I understand. Before you decide: we do not charge candidates, and there is no harm in attending one interview and comparing the offer.\nMay I know why you are not interested: salary, location, timing, or are you looking for another role or field? (Guest Faculty, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)', 'Ardham ayindi andi. Decide chese mundu: memu charge cheyyamu, oka interview attend ayyi offer compare cheskovadam lo nashtam ledu.\nEnduku interest ledo cheppagalara: salary, location, timing, leda vere role / field chusthunnara? (Guest Faculty, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)'), state: { ...s, key: null, declined: true, field: true }, showOpen: true };
   }
   const objection = !isQuestion(t) && OBJECTIONS.find(([re]) => re.test(t));
   if (objection) return { reply: `${say(te, objection[1], objection[2])}${owed() ? `\n\n${owed()}` : ''}`, state: s };
