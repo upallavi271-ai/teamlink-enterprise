@@ -87,7 +87,9 @@ async function approvedWhatsApp() {
   try {
     const S = require('../outreach/store'); // eslint-disable-line global-require
     if (await S.ready()) {
-      const ot = await S.q("SELECT id, name, body, waTemplateName, waLanguage FROM \"OutreachTemplate\" WHERE channel = 'whatsapp' AND status = 'active' AND LOWER(COALESCE(waApprovalStatus,'')) = 'approved' AND COALESCE(waTemplateName,'') <> ''");
+      // EXACT COPIES ARE ONE TEMPLATE (2026-12-04): a sync had left 345,000 copies of about 1,500; reading them all took 2 GB of memory
+      // and froze TeamLink for 10 s, a minute after every start and every 10 minutes. The oldest row of each stands for its copies.
+      const ot = await S.q("SELECT id, name, body, waTemplateName, waLanguage, MIN(createdAt) AS createdAt FROM \"OutreachTemplate\" WHERE channel = 'whatsapp' AND status = 'active' AND LOWER(COALESCE(waApprovalStatus,'')) = 'approved' AND COALESCE(waTemplateName,'') <> '' GROUP BY name, body, waTemplateName, waLanguage");
       ot.forEach((r) => { const o = portalShape({ id: `omni_${r.id}`, name: r.name, body: r.body, waName: r.waTemplateName, language: r.waLanguage }); if (o.row) rows.push(o.row); else skipped.push(o.skip); });
     }
   } catch { /* outreach tables not there yet */ }

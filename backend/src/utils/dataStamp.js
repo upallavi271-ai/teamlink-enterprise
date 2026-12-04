@@ -29,7 +29,8 @@ async function snapshotPart() {
     prisma.candidateNote.aggregate({ _count: { _all: true }, _max: { createdAt: true } }),
     prisma.candidateMessage.aggregate({ _count: { _all: true }, _max: { createdAt: true } }),
     prisma.interviewFeedback.aggregate({ _count: { _all: true }, _max: { updatedAt: true } }),
-    prisma.auditLog.aggregate({ where: { entity: { in: ['Candidate', 'Application'] } }, _count: { _all: true }, _max: { createdAt: true } }),
+    // only the lines a PERSON wrote (the build below reads no others): 4 million machine lines made counting them all slow, every few seconds
+    prisma.auditLog.aggregate({ where: { entity: { in: ['Candidate', 'Application'] }, userId: { not: null } }, _count: { _all: true }, _max: { createdAt: true } }),
     prisma.user.groupBy({ by: ['status'], _count: { _all: true } }),
     prisma.application.aggregate({ _count: { _all: true }, _max: { updatedAt: true } }),
   ]);

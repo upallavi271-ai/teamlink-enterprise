@@ -61,7 +61,8 @@ async function followersOf(candidateIds) {
     const [msgs, done, logs] = await Promise.all([
       prisma.candidateMessage.findMany({ where: { candidateId: { in: part }, senderUserId: { not: null }, createdAt: { gte: since } }, select: { candidateId: true, senderUserId: true, createdAt: true } }),
       prisma.applicationFollowUp.findMany({ where: { candidateId: { in: part }, completedById: { not: null }, completedAt: { gte: since } }, select: { candidateId: true, completedById: true, completedAt: true } }),
-      prisma.appSetting.findMany({ where: { OR: part.map((id) => ({ key: { startsWith: `candlog.${id}.` } })) }, select: { value: true } }),
+      // key RANGES ('.' then '/' is the next character): the same rows, by the key index; startsWith read the whole settings table (6 s)
+      prisma.appSetting.findMany({ where: { OR: part.map((id) => ({ key: { gte: `candlog.${id}.`, lt: `candlog.${id}/` } })) }, select: { value: true } }),
     ]);
     msgs.forEach((m) => push(m.candidateId, m.senderUserId, m.createdAt));
     done.forEach((f) => push(f.candidateId, f.completedById, f.completedAt));

@@ -96,7 +96,8 @@ async function saveTrack(appId, track, user) {
   return track;
 }
 async function loadAll() {
-  const rows = await prisma.appSetting.findMany({ where: { key: { startsWith: PREFIX } }, select: { key: true, value: true } }).catch(() => []);
+  // a key RANGE (':' then ';' is the next character): startsWith read every one of half a million settings to find these
+  const rows = await prisma.appSetting.findMany({ where: { key: { gte: PREFIX, lt: `${PREFIX.slice(0, -1)};` } }, select: { key: true, value: true } }).catch(() => []);
   const map = new Map();
   rows.forEach((r) => { try { map.set(r.key.slice(PREFIX.length), JSON.parse(r.value)); } catch { /* skip */ } });
   return map;

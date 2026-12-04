@@ -360,7 +360,7 @@ async function sweepExpiry({ now = new Date(), onlyClientIds = null } = {}) {
     const stage = [...reminderDays].sort((a, b) => a - b).find((d) => daysLeft <= d);
     // eslint-disable-next-line no-await-in-loop
     const sent = await prisma.auditLog.findFirst({
-      where: { action: REMIND_ACTION(stage), entityId: c.id, toValue: e.end }, select: { id: true },
+      where: { entity: 'Client', action: REMIND_ACTION(stage), entityId: c.id, toValue: e.end }, select: { id: true },
     });
     if (sent) continue;
     // eslint-disable-next-line no-await-in-loop
@@ -416,7 +416,7 @@ async function sweepSigningReminders({ now = new Date(), onlyClientIds = null, r
     const expiresAt = signing.linkExpiresAt(c);
     if (expiresAt && expiresAt < now) {
       // eslint-disable-next-line no-await-in-loop
-      const told = await prisma.auditLog.findFirst({ where: { action: signing.ACTION.expiredLink, entityId: c.id, toValue: key }, select: { id: true } });
+      const told = await prisma.auditLog.findFirst({ where: { entity: 'Client', action: signing.ACTION.expiredLink, entityId: c.id, toValue: key }, select: { id: true } });
       if (!told) {
         // eslint-disable-next-line no-await-in-loop
         await logAudit({ action: signing.ACTION.expiredLink, entity: 'Client', entityId: c.id, toValue: key, reason: `Sent ${key.slice(0, 10)}, unsigned after ${signing.linkMeta(c).days} days` });
@@ -435,7 +435,7 @@ async function sweepSigningReminders({ now = new Date(), onlyClientIds = null, r
     const due = SIGN_REMINDER_DAYS.filter((d) => age >= d).pop();
     if (!due) continue;
     // eslint-disable-next-line no-await-in-loop
-    const sent = await prisma.auditLog.findFirst({ where: { action: signing.ACTION.reminder(due), entityId: c.id, toValue: key }, select: { id: true } });
+    const sent = await prisma.auditLog.findFirst({ where: { entity: 'Client', action: signing.ACTION.reminder(due), entityId: c.id, toValue: key }, select: { id: true } });
     if (sent) continue;
     // eslint-disable-next-line no-await-in-loop
     // The link token is stored hashed; the server re-derives it (utils/agreementSigning.js).

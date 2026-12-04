@@ -242,13 +242,15 @@ async function stampNow() {
     prisma.candidateNote.aggregate({ _count: { _all: true }, _max: { createdAt: true } }),
     prisma.candidateMessage.aggregate({ _count: { _all: true }, _max: { createdAt: true } }),
     prisma.interviewFeedback.aggregate({ _count: { _all: true }, _max: { updatedAt: true } }),
-    prisma.auditLog.aggregate({ where: { entity: { in: ['Candidate', 'Application'] } }, _count: { _all: true }, _max: { createdAt: true } }),
+    // only the lines a PERSON wrote (the build below reads no others): 4 million machine lines made counting them all slow, every few seconds
+    prisma.auditLog.aggregate({ where: { entity: { in: ['Candidate', 'Application'] }, userId: { not: null } }, _count: { _all: true }, _max: { createdAt: true } }),
     prisma.user.groupBy({ by: ['status'], _count: { _all: true } }),
     // The applications' own dates (interview / joining date, created) feed
     // the default due date.
     prisma.application.aggregate({ _count: { _all: true }, _max: { updatedAt: true } }),
     // Client hiring (utils/clientTrack.js): the offer / joining letter steps change who owes what.
-    prisma.appSetting.aggregate({ where: { key: { startsWith: 'client-track:' } }, _count: { _all: true }, _max: { updatedAt: true } }),
+    // a key RANGE, not startsWith: the same rows, found by the table's key index instead of reading all half a million settings
+    prisma.appSetting.aggregate({ where: { key: { gte: 'client-track:', lt: 'client-track;' } }, _count: { _all: true }, _max: { updatedAt: true } }),
   ]);
   const t = (d) => (d ? new Date(d).getTime() : 0);
   const people = users.map((u) => `${u.status}:${u._count._all}`).sort().join(',');
