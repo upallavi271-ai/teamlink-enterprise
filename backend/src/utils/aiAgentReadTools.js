@@ -163,8 +163,12 @@ const READ_TOOLS = [
           where: { employeeId: gate.employeeId }, orderBy: { createdAt: 'desc' }, take: 10,
         }),
       ]);
+      // the first leave of every pay month counts as Sick Leave (utils/sickFirst.js): the same numbers as the Leave screens
+      const sickFirst = require('./sickFirst'); // eslint-disable-line global-require
+      const sick = await sickFirst.context();
+      const shift = sickFirst.shiftOf((await sickFirst.movesFor([gate.employeeId], sick)).get(gate.employeeId), sick ? sickFirst.balanceYear(sick) : 0);
       return {
-        balances: balances.map((b) => ({
+        balances: balances.map((x) => sickFirst.adjustBalance(x, shift, sick)).map((b) => ({
           type: b.type, entitlement: b.total, taken: b.taken, remaining: Math.max(0, b.total - b.taken),
         })),
         pendingCount: requests.filter((r) => r.status === 'Pending').length,

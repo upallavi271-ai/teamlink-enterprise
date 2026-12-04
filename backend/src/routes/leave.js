@@ -21,6 +21,8 @@ const attachments = require('../utils/attachments'); // leave work-handover docu
 const leadRule = require('../utils/leadLeave');
 const markedLeave = require('../utils/markedLeave');
 const leaveSplit = require('../utils/leaveSplit'); // pay-month rule: first days Team Lead then HR, the rest Super Admin (2026-11-27)
+const PC = require('../utils/payrollCycle');
+const sickFirst = require('../utils/sickFirst'); // the first leave of every pay month counts as Sick Leave (2026-12-04)
 
 const router = express.Router();
 router.use(requireAuth);
@@ -385,6 +387,8 @@ router.get('/:id/workflow', async (req, res, next) => {
     if (request.employee && (isApplicant || mayAct || await workflow.isParticipant(WF, request.id, req.user.id))) {
       try { employeeLeave = await employeeLeaveFor(request, split); } catch (e) { console.error('[leave] employee history failed', e.message); }
     }
+    // how many days of THIS request count as Sick Leave (the first leave of its pay month)
+    const sickDays = employeeLeave ? (await sickDaysOf(request.employeeId).catch(() => new Map())).get(request.id) || 0 : 0;
     // A LEAVE APPLIED BEFORE THE PAY-MONTH RULE: offered to be split by it, to those who may press the button (utils/leaveSplit.js movable).
     let canSplit = null;
     if (!split && mayAct && maySplit(req.user, steps)) {
@@ -408,6 +412,7 @@ router.get('/:id/workflow', async (req, res, next) => {
       handover,
       history,
       canSplit,
+      sickDays,
       leave: {
         id: request.id,
         employee: request.employee ? {
@@ -590,11 +595,13 @@ router.post('/', async (req, res, next) => {
   // not be applied for beyond what is available (balance minus pending). HR
   // (Leave configure) may override for a deliberate exception.
   const avail = (await availabilityFor(employeeId)).find((t) => t.type === type);
-  if (avail && avail.limited && days > avail.available) {
+  // the first leave day of a pay month comes out of Sick Leave, not out of this type (utils/sickFirst.js)
+  const asSick = await sickFirst.portionFor(employeeId, { type, fromDate, toDate, days, halfDay }).catch(() => ({ days: 0 }));
+  if (avail && avail.limited && days - asSick.days > avail.available) {
     const mayOverride = req.body.overrideBalance && await can(req.user, 'hrms', 'hrms', 'Leave & Holidays', 'configure');
     if (!mayOverride) {
       return res.status(409).json({
-        error: `Not enough ${type} balance: ${avail.available} day(s) available (${avail.remaining} left, ${avail.pending} pending), ${days} requested.`,
+        error: `Not enough ${type} balance: ${avail.available} day(s) available (${avail.remaining} left, ${avail.pending} pending), ${days} requested${asSick.days ? ` (${asSick.days} of them counted as ${asSick.sick})` : ''}.`,
         availability: avail,
       });
     }
@@ -674,7 +681,7 @@ router.post('/', async (req, res, next) => {
   // A leave in parts keeps one handover (on the first part) for the whole dates.
   const handover = await saveHandover({ ...mine, toDate }, employee, req.body || {}, req.user).catch((e) => { console.error('[leave] handover', e.message); return null; });
   const parts = split ? saved.map((r) => ({ id: r.id, part: splits.get(r.id) ? splits.get(r.id).part : 1, kind: splits.get(r.id) ? splits.get(r.id).kind : null, fromDate: r.fromDate, toDate: r.toDate, days: r.days })) : null;
-  return res.status(201).json({ ...mine, workflow: chain, ...(parts ? { split: { limit: split.limit, totalDays: split.totalDays, months: split.months, parts } } : {}), ...(handover ? { handover } : {}), ...(req.leaveTeamNotice ? { teamNotice: req.leaveTeamNotice } : {}) });
+  return res.status(201).json({ ...mine, workflow: chain, ...(parts ? { split: { limit: split.limit, totalDays: split.totalDays, months: split.months, parts } } : {}), ...(handover ? { handover } : {}), ...(req.leaveTeamNotice ? { teamNotice: req.leaveTeamNotice } : {}), ...(asSick.days ? { sickDays: asSick.days } : {}) });
   } catch (err) {
     return next(err);
   }
@@ -1106,9 +1113,12 @@ async function availabilityFor(employeeId) {
   const counted = new Set((await prisma.auditLog.findMany({
     where: { action: LEAVE_PRECOUNTED, entityId: { in: pending.map((p) => p.id) } }, select: { entityId: true },
   })).map((a) => a.entityId));
+  // first leave of the pay month = Sick Leave: the balance reads with those days moved (utils/sickFirst.js)
+  const sick = await sickFirst.context();
+  const shift = sickFirst.shiftOf((await sickFirst.movesFor([employeeId], sick)).get(employeeId), sick ? sickFirst.balanceYear(sick) : 0);
   return types.map((t) => {
-    const b = balances.find((x) => x.type === t.name);
-    const pend = pending.filter((p) => p.type === t.name && !counted.has(p.id)).reduce((s, p) => s + Number(p.days ?? 1), 0);
+    const b = sickFirst.adjustBalance(balances.find((x) => x.type === t.name), shift, sick);
+    const pend = sickFirst.adjustPending(t.name, pending.filter((p) => p.type === t.name && !counted.has(p.id)).reduce((s, p) => s + Number(p.days ?? 1), 0), shift, sick);
     const remaining = b ? Math.max(0, b.total - b.taken) : 0;
     // Only a type with an entitlement (cap > 0, not unpaid) is held to it.
     const limited = t.unit !== 'unpaid' && Number(t.cap || 0) > 0;
@@ -1118,6 +1128,13 @@ async function availabilityFor(employeeId) {
       available: limited ? Math.max(0, Math.round((remaining - pend) * 100) / 100) : null,
     };
   });
+}
+
+// Days of each of this employee's requests that count as Sick Leave although applied as another type. Map(leaveId -> days)
+async function sickDaysOf(employeeId) {
+  const out = new Map();
+  ((await sickFirst.movesFor([employeeId])).get(employeeId) || []).forEach((m) => out.set(m.id, Math.round(((out.get(m.id) || 0) + m.days) * 100) / 100));
+  return out;
 }
 
 // EVERY OTHER LEAVE OF ONE EMPLOYEE, with what was decided, plus the balance - shown where the approver decides (GET /:id/workflow).
@@ -1146,6 +1163,7 @@ async function employeeLeaveFor(request, current = null) {
   const charged = await leaveCharge.chargedMap(ids).catch(() => new Map());
   const metaOf = await leaveMeta.metaMap(ids).catch(() => new Map());
   const approvals = await leaveSplit.approvalsFor(ids).catch(() => new Map()); // everyone who approved or rejected, level by level
+  const sickDays = await sickDaysOf(request.employeeId).catch(() => new Map());
   return {
     year,
     totals,
@@ -1162,6 +1180,7 @@ async function employeeLeaveFor(request, current = null) {
         decision: policy.decisionInfo(r, summaries[r.id] || null),
         appliedAt: r.createdAt,
         approvals: approvals.get(r.id) || [],
+        sickDays: sickDays.get(r.id) || 0,
         split: sp ? { kind: sp.kind, part: sp.part, of: sp.of, sameApplication: !!(current && current.group === sp.group) } : null,
       };
     }),
@@ -1182,11 +1201,14 @@ router.get('/availability', async (req, res, next) => {
 async function monthlyData(employees, year) {
   const types = (await prisma.leaveType.findMany({ orderBy: { name: 'asc' } })).filter((t) => t.active);
   const ids = employees.map((e) => e.id);
+  // With the first-leave-is-Sick rule the twelve months are pay months (utils/sickFirst.js).
+  const sick = await sickFirst.context();
+  const range = sick ? { from: PC.cycleOf(`${year}-01`, sick.cycle).from, to: PC.cycleOf(`${year}-12`, sick.cycle).to } : { from: `${year}-01-01`, to: `${year}-12-31` };
   const [balances, requests] = await Promise.all([
     prisma.leaveBalance.findMany({ where: { employeeId: { in: ids } } }),
     prisma.leaveRequest.findMany({
-      where: { employeeId: { in: ids }, status: { in: ['Approved', 'Pending'] }, fromDate: { lte: `${year}-12-31` }, toDate: { gte: `${year}-01-01` } },
-      select: { id: true, employeeId: true, type: true, fromDate: true, toDate: true, days: true, status: true },
+      where: { employeeId: { in: ids }, status: { in: ['Approved', 'Pending'] }, fromDate: { lte: range.to }, toDate: { gte: range.from } },
+      select: { id: true, employeeId: true, type: true, fromDate: true, toDate: true, days: true, status: true, reason: true },
     }),
   ]);
   // Items 4/6: an approved request charged through the ledger counts what it
@@ -1194,19 +1216,29 @@ async function monthlyData(employees, year) {
   const charged = await leaveCharge.chargedMap(requests.filter((r) => r.status === 'Approved').map((r) => r.id));
   requests.forEach((r) => { if (r.status === 'Approved' && charged.has(r.id)) r.days = charged.get(r.id); });
   const now = new Date();
-  const currentYear = now.getFullYear();
-  const currentMonth = now.getMonth() + 1;
-  return employees.map((e) => ({
-    employee: { id: e.id, employeeCode: e.employeeCode, name: e.name, department: e.department, team: e.team, designation: e.designation },
-    types: policy.monthlyFor({
+  const running = sick ? sickFirst.currentMonthKey(sick) : null;
+  const currentYear = running ? Number(running.slice(0, 4)) : now.getFullYear();
+  const currentMonth = running ? Number(running.slice(5)) : now.getMonth() + 1;
+  const moves = await sickFirst.movesFor(ids, sick);
+  return employees.map((e) => {
+    const mine = requests.filter((r) => r.employeeId === e.id);
+    const inList = new Set(mine.map((r) => r.id));
+    const moved = moves.get(e.id) || [];
+    const shift = sickFirst.shiftOf(moved, currentYear);
+    const byType = policy.monthlyFor({
       year,
       types,
-      balances: balances.filter((b) => b.employeeId === e.id),
-      requests: requests.filter((r) => r.employeeId === e.id),
+      balances: balances.filter((b) => b.employeeId === e.id).map((b) => sickFirst.adjustBalance(b, shift, sick)),
+      requests: mine,
       currentYear,
       currentMonth,
-    }),
-  }));
+      ...(sick ? { portionsOf: (r) => sickFirst.byMonth(r, sick), moves: moved.filter((m) => inList.has(m.id)), sickType: sick.sick } : {}),
+    });
+    if (sick) {
+      byType.forEach((t) => t.months.forEach((m) => { const c = PC.cycleOf(m.month, sick.cycle); if (c.custom) m.range = c.rangeText; }));
+    }
+    return { employee: { id: e.id, employeeCode: e.employeeCode, name: e.name, department: e.department, team: e.team, designation: e.designation }, types: byType };
+  });
 }
 const yearOf = (q) => {
   const y = Number(q.year);
@@ -1219,7 +1251,8 @@ router.get('/monthly', async (req, res, next) => {
     if (!emp) return undefined;
     const year = yearOf(req.query);
     const [data] = await monthlyData([emp], year);
-    return res.json({ year, leaveYear: `Jan – Dec ${year}`, ...data });
+    const sick = await sickFirst.context();
+    return res.json({ year, leaveYear: `Jan – Dec ${year}`, sickFirst: sick ? { sickType: sick.sick } : null, ...data });
   } catch (err) { return next(err); }
 });
 
@@ -1272,12 +1305,17 @@ router.get('/monthly-requests', async (req, res, next) => {
     const month = String(req.query.month || '');
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return res.status(400).json({ error: 'Pick a month, like 2026-10.' });
     const [y, m] = month.split('-').map(Number);
-    const last = `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
+    const sick = await sickFirst.context();
+    const range = sick ? PC.cycleOf(month, sick.cycle) : { from: `${month}-01`, to: `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}` };
     const type = req.query.type ? String(req.query.type) : null;
+    // The Sick Leave number also holds the first days that were applied as Casual / Planned Leave.
+    const wanted = sick && type === sick.sick ? { type: { in: [sick.sick, ...sick.movable] } } : type ? { type } : {};
     const rows = await prisma.leaveRequest.findMany({
-      where: { employeeId: emp.id, ...(type ? { type } : {}), status: { in: ['Approved', 'Pending'] }, fromDate: { lte: last }, toDate: { gte: `${month}-01` } },
+      where: { employeeId: emp.id, ...wanted, status: { in: ['Approved', 'Pending'] }, fromDate: { lte: range.to }, toDate: { gte: range.from } },
       orderBy: [{ fromDate: 'asc' }, { createdAt: 'asc' }],
     });
+    const moved = new Map();
+    ((await sickFirst.movesFor([emp.id], sick)).get(emp.id) || []).filter((x) => x.month === month).forEach((x) => moved.set(x.id, (moved.get(x.id) || 0) + x.days));
     let charged = new Map();
     try { charged = await leaveCharge.chargedMap(rows.filter((r) => r.status === 'Approved').map((r) => r.id)); } catch { charged = new Map(); }
     const requests = rows.map((r) => {
@@ -1290,7 +1328,14 @@ router.get('/monthly-requests', async (req, res, next) => {
         fromDate: r.fromDate,
         toDate: r.toDate || r.fromDate,
         days: r.days == null ? 1 : r.days,
-        inMonth: policy.allocate({ ...r, days })[month] || 0,
+        inMonth: (() => {
+          const own = sick ? sickFirst.byMonth(r, sick, days)[month] || 0 : policy.allocate({ ...r, days })[month] || 0;
+          const asSick = moved.get(r.id) || 0;
+          if (!sick || !type) return own;
+          if (type === sick.sick) return r.type === sick.sick ? own : asSick;
+          return Math.max(0, Math.round((own - asSick) * 100) / 100);
+        })(),
+        asSick: moved.get(r.id) || 0,
         halfDay: leaveText.halfOf(r),
         reasonText: t.reasonText || '',
         decidedBy: r.decidedBy || null,
@@ -1326,8 +1371,14 @@ router.get('/balances', async (req, res) => {
   const counted = new Set((await prisma.auditLog.findMany({
     where: { action: LEAVE_PRECOUNTED, entityId: { in: pendingRows.map((r) => r.id) } }, select: { entityId: true },
   })).map((a) => a.entityId));
-  const pendingOf = (empId, type) => pendingRows.filter((r) => r.employeeId === empId && r.type === type && !counted.has(r.id))
-    .reduce((sum, r) => sum + Number(r.days ?? 1), 0);
+  // first leave of the pay month = Sick Leave: balances read with those days moved (utils/sickFirst.js)
+  const sick = await sickFirst.context();
+  const moves = await sickFirst.movesFor(employees.map((e) => e.id), sick);
+  const year = sick ? sickFirst.balanceYear(sick) : 0;
+  const shifts = new Map(employees.map((e) => [e.id, sickFirst.shiftOf(moves.get(e.id), year)]));
+  const pendingOf = (empId, type) => sickFirst.adjustPending(type, pendingRows.filter((r) => r.employeeId === empId && r.type === type && !counted.has(r.id))
+    .reduce((sum, r) => sum + Number(r.days ?? 1), 0), shifts.get(empId), sick);
+  const balanceOf = (empId, type) => sickFirst.adjustBalance(balances.find((x) => x.employeeId === empId && x.type === type), shifts.get(empId), sick);
 
   if (req.query.format === 'xlsx') {
     if (!await can(req.user, 'hrms', 'hrms', 'Leave & Holidays', 'export')) return res.status(403).json({ error: "Export isn't included in your role's permissions" });
@@ -1339,7 +1390,7 @@ router.get('/balances', async (req, res) => {
       ...types.flatMap((t) => [`${t.code} entitled`, `${t.code} taken`, `${t.code} pending`, `${t.code} balance`])];
     const body = list.map((e) => [e.employeeCode, e.name, e.department || '', e.team || '', e.designation || '', e.employmentStatus || '',
       ...types.flatMap((t) => {
-        const b = balances.find((x) => x.employeeId === e.id && x.type === t.name);
+        const b = balanceOf(e.id, t.name);
         return b ? [b.total, b.taken, pendingOf(e.id, t.name), Math.max(0, b.total - b.taken)] : ['', '', '', ''];
       })]);
     await logAudit({ userId: req.user.id, actorName: req.user.name, action: 'Leave balances exported (XLSX)', entity: 'LeaveBalance', toValue: `${body.length} employees` });
@@ -1360,7 +1411,7 @@ router.get('/balances', async (req, res) => {
       // For the Employee status filter on the balance grid.
       employmentStatus: e.employmentStatus,
       balances: types.map((t) => {
-        const b = balances.find((x) => x.employeeId === e.id && x.type === t.name);
+        const b = balanceOf(e.id, t.name);
         return b
           ? { type: t.name, code: t.code, total: b.total, taken: b.taken, remaining: Math.max(0, b.total - b.taken), pending: pendingOf(e.id, t.name) }
           : { type: t.name, code: t.code, total: null, taken: null, remaining: null, pending: 0 };
@@ -1623,6 +1674,8 @@ router.get('/concurrency-policy', async (req, res) => {
     teamLeaveLimit: await require('../utils/teamLeaveLimit').getSettings(), // eslint-disable-line global-require
     // founder 2026-11-25: the TL approves the first days of a long leave, the Super Admin the rest (utils/leaveSplit.js)
     splitApproval: await leaveSplit.status(),
+    // founder 2026-12-04: the first leave of every pay month counts as Sick Leave (utils/sickFirst.js)
+    sickFirst: await sickFirst.getSettings(),
   });
 });
 
@@ -1635,6 +1688,36 @@ router.put('/split-approval', require('../utils/internalHr').blockRoute('setting
     await logAudit({ userId: req.user.id, action: 'Leave split approval updated', entity: 'AppSetting', entityId: leaveSplit.KEY, fromValue: JSON.stringify(r.before), toValue: JSON.stringify(r.settings) });
     return res.json({ splitApproval: await leaveSplit.status() });
   } catch (err) { return next(err); }
+});
+
+// THE FIRST LEAVE OF THE MONTH COUNTS AS SICK LEAVE, on / off (Leave policy). It changes how balances read, nothing stored.
+router.put('/sick-first', require('../utils/internalHr').blockRoute('settings'), requirePerm(null, 'hrms', 'Leave & Holidays', 'configure'), async (req, res, next) => {
+  try {
+    const r = await sickFirst.saveSettings({ enabled: (req.body || {}).enabled }, { id: req.user.id, name: req.user.name || req.user.email });
+    if (r.error) return res.status(400).json({ error: r.error });
+    await logAudit({ userId: req.user.id, action: 'First leave counts as sick updated', entity: 'AppSetting', entityId: sickFirst.KEY, fromValue: JSON.stringify(r.before), toValue: JSON.stringify(r.settings) });
+    return res.json({ sickFirst: r.settings });
+  } catch (err) { return next(err); }
+});
+
+// Tells the Apply form how many of the days will count as Sick Leave. Changes nothing, never blocks.
+router.get('/sick-preview', async (req, res) => {
+  const from = String(req.query.from || '').slice(0, 10);
+  const to = String(req.query.to || req.query.from || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) return res.status(400).json({ error: 'Send from and to dates (YYYY-MM-DD).' });
+  try {
+    const id = String(req.query.employeeId || '');
+    const emp = await prisma.employee.findUnique({ where: id ? { id } : { userId: req.user.id } });
+    if (!emp || (emp.userId !== req.user.id && !employeeInScope(req.user, emp))) return res.json({ sick: null });
+    const halfDay = req.query.halfDay ? String(req.query.halfDay) : null;
+    let days = 0.5;
+    if (!halfDay) {
+      const counted = (await require('../utils/leaveDays').countFor(from, to)).countedDays; // eslint-disable-line global-require
+      days = Number(req.query.days) > 0 ? Math.min(Number(req.query.days), counted) : counted;
+    }
+    const portion = await sickFirst.portionFor(emp.id, { type: String(req.query.type || ''), fromDate: from, toDate: halfDay ? from : to, days, halfDay });
+    return res.json({ sick: portion.days ? { days: portion.days, months: portion.months, type: portion.sick, ofDays: days } : null });
+  } catch (e) { console.error('[leave] sick preview failed', e.message); return res.json({ sick: null }); }
 });
 
 // Item 6 — the SANDWICH RULE on / off (Leave Policy). On: a holiday or weekly

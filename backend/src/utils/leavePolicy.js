@@ -214,7 +214,9 @@ const round2 = (n) => Math.round(n * 100) / 100;
 //   first month of the CURRENT leave year — the balances on file are this
 //   year's. For another year the entitlement is not on record, so nothing is
 //   credited and the table says so.
-function monthlyFor({ year, types, balances, requests, currentYear, currentMonth }) {
+// portionsOf / moves / sickType: the first-leave-of-the-month rule (utils/sickFirst.js) - months are then pay months, and the days it
+// counts as Sick Leave leave their own type and show under Sick.
+function monthlyFor({ year, types, balances, requests, currentYear, currentMonth, portionsOf = allocate, moves = [], sickType = null }) {
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${pad(i + 1)}`);
   return types.map((t) => {
     const bal = balances.find((b) => b.type === t.name) || null;
@@ -223,7 +225,13 @@ function monthlyFor({ year, types, balances, requests, currentYear, currentMonth
     mine.forEach((r) => {
       const bucket = r.status === 'Approved' ? taken : (r.status === 'Pending' ? pending : null);
       if (!bucket) return;
-      Object.entries(allocate(r)).forEach(([k, v]) => { bucket[k] = (bucket[k] || 0) + v; });
+      Object.entries(portionsOf(r)).forEach(([k, v]) => { bucket[k] = (bucket[k] || 0) + v; });
+    });
+    moves.forEach((m) => {
+      const sign = m.type === t.name ? -1 : (t.name === sickType ? 1 : 0);
+      if (!sign) return;
+      const bucket = m.bucket === 'approved' ? taken : pending;
+      bucket[m.month] = Math.max(0, round2((bucket[m.month] || 0) + sign * m.days));
     });
     let creditKnown = true;
     const credited = {};

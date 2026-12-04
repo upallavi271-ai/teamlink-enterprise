@@ -30,6 +30,7 @@
     "compliance-test": "node scripts/compliance-test.js",
     "training-test": "node scripts/training-test.js",
     "succession-test": "node scripts/succession-test.js",
+    "leave-sick-first-test": "node scripts/leave-sick-first-test.js",
     "leave-split-test": "node scripts/leave-split-approval-test.js",
     "openai-calling-test": "node scripts/openai-calling-test.js",
     "employee-hello-test": "node scripts/employee-hello-test.js",

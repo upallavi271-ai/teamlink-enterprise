@@ -47,6 +47,9 @@ export default function LeaveRequestScreen({ requestId, onClose, onActed = () =>
             <div><span className="cell-muted">Leave ID:</span> <b>LV-{String(leave.id).slice(-4).toUpperCase()}</b></div>
           </div>
           <SplitNote split={data.split} currentId={leave.id} onOpenPart={openOther} />
+          {data.sickDays > 0 && leave.status !== 'Rejected' && leave.status !== 'Cancelled' && (
+            <div className="lvx-split" data-testid="sick-note"><b>{data.sickDays} day of this leave counts as Sick Leave</b>: it is the first leave of its pay month.</div>
+          )}
           <LeaveFacts leave={leave} handoffs={data.handoffs} early={data.earlyLogout} source={data.source} pulse={data.pulse} handover={data.handover} />
 
           {/* What this employee has already taken, then the decision, on the same screen (founder 2026-11-25). */}

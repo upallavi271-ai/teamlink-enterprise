@@ -123,6 +123,7 @@ function LeaveTable({ requests, all = false }) {
               <tr key={r.id} className={r.split?.sameApplication ? 'lvx-same' : undefined}>
                 <td><b>{dates(r.fromDate, r.toDate)}</b>
                   <div className="lvx-muted">{r.type} · {n}{used}</div>
+                  {r.sickDays > 0 && <div className="lvx-muted">{r.sickDays} day counted as Sick Leave</div>}
                   {r.split && r.split.of > 1 && <div className="lvx-muted">{r.split.sameApplication ? 'Other part of this leave' : `Part ${r.split.part} of ${r.split.of}`}</div>}
                 </td>
                 <td>

@@ -43,11 +43,12 @@ function LeaveMonthPeek({ employeeId, name, type, month, onClose, onActed }) {
       .then((r) => {
         if (!alive) return;
         setData(r.data);
-        if (r.data.requests.length === 1) setOpenId(r.data.requests[0].id);
+        if (r.data.requests.length === 1 && !r.data.requests[0].asSick) setOpenId(r.data.requests[0].id);
       })
       .catch((e) => { if (alive) setError(e.response?.data?.error || 'Could not load these leaves.'); });
     return () => { alive = false; };
   }, [employeeId, type, month]);
+  // one leave opens its chain at once; a number that holds a day counted as Sick is listed first, so the reason for it is seen
   const single = !!data && data.requests.length === 1;
   if (openId) {
     return <LeaveRequestScreen requestId={openId} onActed={onActed} onClose={() => { if (single) onClose(); else setOpenId(null); }} />;
@@ -58,16 +59,18 @@ function LeaveMonthPeek({ employeeId, name, type, month, onClose, onActed }) {
       {error && <div className="error-text">{error}</div>}
       {!data && !error && <EmptyMini>Loading…</EmptyMini>}
       {data && list.length === 0 && <EmptyMini>No approved or pending leave in {monthName(month)}.</EmptyMini>}
-      {list.length > 1 && (
+      {(list.length > 1 || (list.length === 1 && list[0].asSick > 0)) && (
         <>
-          <div className="lvx-muted" style={{ marginBottom: 8 }}>{list.length} leaves touch {monthName(month)}. Open one to see when it was taken, who approved it and the reason.</div>
+          <div className="lvx-muted" style={{ marginBottom: 8 }}>{list.length} {list.length === 1 ? 'leave touches' : 'leaves touch'} {monthName(month)}. Open one to see when it was taken, who approved it and the reason.</div>
           <div className="tbl-wrap lvx-table">
             <table>
               <thead><tr><th>Leave</th><th>From</th><th>To</th><th>Days in {monthName(month).split(' ')[0]}</th><th>Status</th><th>Reason</th><th /></tr></thead>
               <tbody>
                 {list.map((r) => (
                   <tr key={r.id}>
-                    <td>{r.type}{r.halfDay ? <div className="lvx-muted">{/^half day$/i.test(r.halfDay) ? 'Half day' : r.halfDay}</div> : null}</td>
+                    <td>{r.type}{r.halfDay ? <div className="lvx-muted">{/^half day$/i.test(r.halfDay) ? 'Half day' : r.halfDay}</div> : null}
+                      {r.asSick > 0 && <div className="lvx-muted" data-testid="as-sick">{r.asSick} day counted as Sick Leave (first leave of the month)</div>}
+                    </td>
                     <td style={{ whiteSpace: 'nowrap' }}>{dayText(r.fromDate)}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>{dayText(r.toDate)}</td>
                     <td>{r.inMonth}{Number(r.days) !== Number(r.inMonth) ? <span className="lvx-muted"> of {r.days}</span> : null}</td>
@@ -101,8 +104,10 @@ function EmployeeMonthTables({ data, onPeek }) {
     <div style={{ padding: '6px 18px 14px' }}>
       <div className="lvx-muted" style={{ marginBottom: 8 }}>
         <b>{data.employee.name}</b> ({data.employee.employeeCode}) · {data.employee.department || '—'}{data.employee.team ? ` · ${data.employee.team}` : ''} · {data.leaveYear}.
-        {' '}Taken = approved days in the month (a half day counts 0.5; a leave spanning two months is split by calendar days).
-        Pending is shown but not deducted. A yearly leave type is credited in the first month of the leave year. Click a number to see the leave.
+        {' '}{data.sickFirst
+          ? <>Months are pay months. <b>The first leave day of each month counts as {data.sickFirst.sickType}</b>, even when Casual or Planned Leave was applied for. Taken = approved days (a half day counts 0.5).</>
+          : 'Taken = approved days in the month (a half day counts 0.5; a leave spanning two months is split by calendar days).'}
+        {' '}Pending is shown but not deducted. A yearly leave type is credited in the first month of the leave year. Click a number to see the leave.
       </div>
       {data.types.map((t) => (
         <div key={t.type} className="lvx-month">
@@ -118,7 +123,7 @@ function EmployeeMonthTables({ data, onPeek }) {
               <tbody>
                 {t.months.map((m) => (
                   <tr key={m.month} className={m.taken || m.pending || m.credited ? '' : 'lvx-quiet'}>
-                    <td>{m.label}</td><td>{m.opening}</td><td>{m.credited || '—'}</td>
+                    <td>{m.label}{m.range && <div className="lvx-muted">{m.range}</div>}</td><td>{m.opening}</td><td>{m.credited || '—'}</td>
                     <td>{m.taken ? <MonthNumber taken={m.taken} onClick={() => onPeek(t.type, m.month)} /> : '—'}</td>
                     <td>{m.pending ? <button type="button" className="link-btn" title="Click: the pending leave" onClick={() => onPeek(t.type, m.month)}>{m.pending}</button> : '—'}</td>
                     <td className={m.closing < 0 ? 'lvx-neg' : ''}>{m.closing}</td>

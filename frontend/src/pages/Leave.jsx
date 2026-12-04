@@ -244,11 +244,25 @@ function ApplyLeaveModal({ types, employees, isHR, canOverride, onClose, onSaved
     }).then((r) => { if (alive) setPreview(r.data.split); }).catch(() => { if (alive) setPreview(null); });
     return () => { alive = false; };
   }, [form.fromDate, form.toDate, form.days, form.halfDay, form.employeeId, half, isHR]);
+  // THE FIRST LEAVE OF THE PAY MONTH IS SICK LEAVE (founder 2026-12-04): how many of these days will come out of Sick Leave.
+  const [asSick, setAsSick] = useState(null);
+  useEffect(() => {
+    if (!form.type || !form.fromDate || (!half && (!form.toDate || form.toDate < form.fromDate)) || (isHR && !form.employeeId)) { setAsSick(null); return undefined; }
+    let alive = true;
+    api.get('/leave/sick-preview', {
+      params: {
+        type: form.type, from: form.fromDate, to: half ? form.fromDate : form.toDate, days: half ? undefined : Number(form.days) || undefined,
+        halfDay: half ? form.halfDay : undefined, employeeId: isHR ? form.employeeId : undefined,
+      },
+    }).then((r) => { if (alive) setAsSick(r.data.sick); }).catch(() => { if (alive) setAsSick(null); });
+    return () => { alive = false; };
+  }, [form.type, form.fromDate, form.toDate, form.days, form.halfDay, form.employeeId, half, isHR]);
   const calSpan = form.fromDate && form.toDate ? Math.max(1, Math.round((new Date(form.toDate) - new Date(form.fromDate)) / 86400000) + 1) : null;
   const allOff = !!(count && count.calendarDays > 0 && count.countedDays === 0);
   const span = count ? count.countedDays : calSpan;
   const days = half ? 0.5 : Number(form.days) || 0;
-  const over = !!(a && a.limited && days > a.available);
+  // the day counted as Sick Leave needs none of this type's balance
+  const over = !!(a && a.limited && days - (asSick ? asSick.days : 0) > a.available);
 
   async function submit() {
     setError('');
@@ -338,6 +352,11 @@ function ApplyLeaveModal({ types, employees, isHR, canOverride, onClose, onSaved
           {allOff
             ? 'These dates are all Sundays or company holidays, so no leave is needed.'
             : <>Counted: <b>{count.countedDays}</b> day{count.countedDays === 1 ? '' : 's'} of {count.calendarDays}. Not counted: {count.skipped.map((s) => `${s.date.slice(8, 10)}-${s.date.slice(5, 7)} (${s.reason})`).join(', ')}.</>}
+        </div>
+      )}
+      {asSick && !allOff && (
+        <div className="notice amber" style={{ display: 'block', marginBottom: 10, fontSize: 12.5 }} data-testid="sick-preview">
+          <b>{asSick.days} of {asSick.ofDays} day{asSick.ofDays === 1 ? '' : 's'} will count as {asSick.type}</b>: the first leave of the pay month{asSick.months.length ? ` (${asSick.months.join(', ')})` : ''}. The rest comes out of {form.type}.
         </div>
       )}
       {preview && !allOff && (
@@ -510,6 +529,16 @@ function DashboardTab({ user, isHR, canEditPolicy, canApprove, canConfigure, rel
       const res = await api.put('/leave/team-limit', patch);
       setCaps((c) => ({ ...c, teamLeaveLimit: res.data.teamLeaveLimit }));
       setPolicyMsg(res.data.teamLeaveLimit.enabled ? `Saved. At most ${res.data.teamLeaveLimit.limit} people of one team can be on leave on the same day.` : 'Saved. The team leave limit is off.');
+    } catch (e) { setPolicyMsg(e.response?.data?.error || 'Could not save. Try again.'); }
+  }
+
+  // The first leave of every pay month counts as Sick Leave (founder 2026-12-04).
+  async function saveSickFirst(enabled) {
+    setPolicyMsg('');
+    try {
+      const res = await api.put('/leave/sick-first', { enabled });
+      setCaps((c) => ({ ...c, sickFirst: res.data.sickFirst }));
+      setPolicyMsg(res.data.sickFirst.enabled ? 'Saved. The first leave of every pay month now counts as Sick Leave.' : 'Saved. Leave counts only under the type applied for.');
     } catch (e) { setPolicyMsg(e.response?.data?.error || 'Could not save. Try again.'); }
   }
 
@@ -745,6 +774,23 @@ function DashboardTab({ user, isHR, canEditPolicy, canApprove, canConfigure, rel
                   <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span className={`status ${caps.splitApproval.applies ? 'active' : 'hold'}`}>{caps.splitApproval.enabled ? 'On' : 'Off'}</span>
                     {canEditPolicy && <button className="btn btn-sm" data-testid="split-switch" onClick={() => saveSplit(!caps.splitApproval.enabled)}>{caps.splitApproval.enabled ? 'Switch off' : 'Switch on'}</button>}
+                  </span>
+                </AssignRow>
+              )}
+              {/* THE FIRST LEAVE OF THE MONTH IS SICK LEAVE (founder 2026-12-04) */}
+              {caps.sickFirst && (
+                <AssignRow>
+                  <span>
+                    <b>First leave of the month is Sick Leave</b><br />
+                    <span className="cell-muted" style={{ fontSize: 11.5 }}>
+                      {caps.sickFirst.enabled
+                        ? 'On: the first leave day of every pay month counts as Sick Leave, even when Casual or Planned Leave was applied for. A month with no leave carries its Sick Leave day forward. Counted for all of 2026. Salary is not changed.'
+                        : 'Off: leave counts only under the type applied for.'}
+                    </span>
+                  </span>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span className={`status ${caps.sickFirst.enabled ? 'active' : 'hold'}`}>{caps.sickFirst.enabled ? 'On' : 'Off'}</span>
+                    {canEditPolicy && <button className="btn btn-sm" data-testid="sick-switch" onClick={() => saveSickFirst(!caps.sickFirst.enabled)}>{caps.sickFirst.enabled ? 'Switch off' : 'Switch on'}</button>}
                   </span>
                 </AssignRow>
               )}
