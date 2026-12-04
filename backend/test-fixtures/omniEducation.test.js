@@ -82,6 +82,14 @@ const E = require('../src/omniwa/education');
   assert.equal(kept.answers.preferred, 'Uttar Pradesh'); assert.equal(F.nextKey({ ...kept.answers, name: 'a', qualification: 'M.Tech', passing: '1', ug: '1', teaching: '2', location: 'x' }), 'salary');
   const there = await E.reply({}, 'Pune lo openings unnaya', { model, history: [], job, openJobs });
   assert.match(there.reply, /Pune lo ippudu unna openings/);
+  // after consent the open roles are shown and an interview is asked for; a "no" gets one honest reason
+  let st2;
+  const fin = await E.reply({ campaignId: 'c1' }, 'yes', { model, history: [], job, openJobs, state: { campaignId: 'c1', key: 'consent', answers: { name: 'Ravi', qualification: 'M.Tech CSE', preferred: 'Hyderabad' } }, save: async (x) => { st2 = x; } });
+  assert.ok(fin.reply.includes(F.REGISTER_LINK) && fin.ctx.handoff); assert.match(fin.reply, /Faculty - CSE/); assert.match(fin.reply, /attend an interview/); assert.equal(st2.key, 'interview');
+  const no1 = F.turn('no', st2, 'c1');
+  assert.match(no1.reply, /holding you back/); assert.equal(no1.state.key, 'interview');
+  const yes1 = F.turn('1, Monday 11 am', st2, 'c1');
+  assert.match(yes1.handoff, /Arrange an interview: 1, Monday/); assert.ok(yes1.state.done);
   console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

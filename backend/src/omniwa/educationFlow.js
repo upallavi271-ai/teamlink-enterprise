@@ -30,6 +30,8 @@ const STEPS = [
   ['docspg', postGrad, 'Do you have your M.Tech / PG marks memos, PC, CMM and OD (and Ph.D. certificate, if any)?', 'Mee M.Tech / PG memos, PC, CMM, OD (Ph.D. certificate unte adi kooda) unnaya?'],
   ['docsexp', (a) => !noTeaching(a), 'Do you have your previous experience certificates and relieving letters?', 'Mee experience certificates, relieving letters unnaya?'],
   ['consent', null, 'May we save your details in our candidate database to contact you for suitable openings? (Yes / No)', 'Suitable openings kosam mee details maa database lo save cheyyochaa? (Yes / No)'],
+  // after consent (founder 2026-12-04: an interested candidate must not be lost): which open role, and when they can attend. Never picked by nextKey.
+  ['interview', () => false, 'Which of these would you attend an interview for, and which day and time suit you?', 'Veetilo deniki interview attend avutaru? Ee roju, ee time meeku veelu?'],
 ];
 
 const START = /^\s*(1|hi|hii+|hello|hey|yes|yes\s*(please|sir|madam|andi|i am|interested)[\s\S]{0,20}|interested|i am interested|i'm interested|i am looking for a job|looking for (a )?job|i saw your job[\s\S]{0,40}|(please )?share (the )?job details|avunu|avnu|haan|ha|అవును|ఆసక్తి ఉంది)\s*[.!]*\s*$/i;
@@ -104,11 +106,17 @@ function turn(input, state, campaignId) {
   if (isQuestion(t)) return null; // answered as usual; the owed question follows it
 
   const asked = s.key;
+  if (asked === 'interview') {
+    // one honest reason, once; their second answer is accepted
+    if (/^\s*(no|vaddu|ledu)\b/i.test(t) && !s.askedWhy) return { reply: say(te, 'I understand. Attending does not commit you to joining, and we do not charge you: you decide after seeing the offer. What is holding you back: salary, location or timing?', 'Ardham ayindi andi. Interview attend ayithe join avvalani em ledu, memu charge cheyyamu: offer chusaake decide cheyyavachu. Enduku aalochistunnaru: salary, location, leda timing?'), state: { ...s, askedWhy: true } };
+    s.answers.interview = t.slice(0, 300);
+    return { reply: say(te, 'Thank you, I have noted that and passed it to our recruiter to arrange. The interview date is final only after the college confirms it.', 'Thanks andi, note chesi maa recruiter ki pampanu, vaaru arrange chestharu. College confirm chesaake interview date final avutundi.'), state: { ...s, key: null, done: true }, handoff: `Arrange an interview: ${t.slice(0, 120)}` };
+  }
   s.answers[asked] = t.slice(0, 300);
   if (asked === 'consent') {
     const done = { ...s, key: null, done: true };
     if (/^\s*(no|2|vaddu|ledu)\b/i.test(t)) return { reply: say(te, 'No problem, we will not save them. Thank you for your time.', 'Sare andi, save cheyyamu. Mee time ki thanks.'), state: done, handoff: 'An education candidate finished the screening and said no to saving the details' };
-    return { reply: say(te, `Thank you for providing your professional details.\nPlease complete your registration on our official TeamLink Job Portal:\n${REGISTER_LINK}\nOnce you complete it, please confirm here.`, `Mee details ichinanduku thanks andi.\nMaa official TeamLink Job Portal lo registration complete cheyyandi:\n${REGISTER_LINK}\nComplete ayyaka ikkada cheppandi.`), state: done, handoff: 'An education candidate answered all the questions', link: REGISTER_LINK };
+    return { reply: say(te, `Thank you for providing your professional details.\nPlease complete your registration on our official TeamLink Job Portal:\n${REGISTER_LINK}\nOnce you complete it, please confirm here.`, `Mee details ichinanduku thanks andi.\nMaa official TeamLink Job Portal lo registration complete cheyyandi:\n${REGISTER_LINK}\nComplete ayyaka ikkada cheppandi.`), state: done, handoff: 'An education candidate answered all the questions', link: REGISTER_LINK, offerInterview: true };
   }
   s.key = nextKey(s.answers);
   const thanks = asked === 'name' ? say(te, `Thank you, ${t.slice(0, 60)}.`, `Thanks ${t.slice(0, 60)} garu.`) : say(te, 'Thank you.', 'Thanks andi.');

@@ -155,6 +155,25 @@ async function reply(conv, input, deps) {
     // before they decide: show what they would be saying no to
     return { ctx, calls, written: true, reply: found ? `${te ? 'Decide chese mundu, ippudu unna openings:' : 'Before you decide, these are open now:'}\n${found.list}\n\n${step.reply}` : step.reply };
   }
+  // screening done: show what is open for THEM and ask for an interview, so an interested candidate is not left with only a link
+  if (step && step.offerInterview) {
+    const a = step.state.answers;
+    const words = `${a.qualification || ''} ${a.field || ''}`;
+    const wanted = Jobs.placeOf(a.preferred);
+    const near = wanted ? await findJobs(words, '', wanted).catch(() => null) : null;
+    const found = near || await findJobs(words, a.preferred || '').catch(() => null);
+    const state = found ? { ...step.state, key: 'interview', done: false } : step.state;
+    if (deps.save) await deps.save(state);
+    ctx.handoff = step.handoff;
+    const none = wanted && !near ? (state.te ? `${wanted.name} lo ippudu openings levu andi; vere chotla ivi unnayi.
+` : `Nothing is open in ${wanted.name} right now; these are open elsewhere.
+`) : '';
+    const offer = found ? `
+
+${none}${state.te ? 'Mee profile ki ippudu unna openings:' : 'Openings you can be considered for:'}
+${found.list}${Flow.again(state)}` : '';
+    return { ctx, calls, written: true, trusted: [step.link], reply: `${step.reply}${offer}` };
+  }
   if (step) {
     if (deps.save) await deps.save(step.state);
     if (step.handoff) ctx.handoff = step.handoff;
