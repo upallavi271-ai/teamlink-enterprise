@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import './multipick.css';
 import { resolveCustom, sameOption, CUSTOM_MAX } from './customValue.js';
 import { matchesText, noMatchText } from './searchMatch.js';
@@ -34,6 +34,18 @@ export default function MultiPick({
   const [addErr, setAddErr] = useState('');
   const [customErr, setCustomErr] = useState('');
   const [act, setAct] = useState(0);
+  // A click (or Tab) anywhere outside the box closes the list (founder 2026-12-03: it stayed open).
+  const box = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    // composedPath: a row that removes itself on click is still counted as inside
+    const away = (e) => { if (box.current && !e.composedPath().includes(box.current)) setOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', away);
+    document.addEventListener('focusin', away);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('focusin', away); document.removeEventListener('keydown', esc); };
+  }, [open]);
   const byValue = useMemo(() => new Map([...options, ...special].map((o) => [o.value, o])), [options, special]);
   const specialSet = useMemo(() => new Set(special.map((s) => s.value)), [special]);
   const nameOf = (v) => (labelOf ? labelOf(v) : (byValue.get(v) ? byValue.get(v).label : v));
@@ -132,7 +144,7 @@ export default function MultiPick({
   const stop = (fn) => (e) => { e.stopPropagation(); fn(e); };
 
   return (
-    <div className={`mpk${disabled ? ' is-off' : ''}`} id={id}>
+    <div className={`mpk${disabled ? ' is-off' : ''}`} id={id} ref={box}>
       <div
         className={`mpk-chips${disabled ? '' : ' is-ctl'}${open ? ' is-open' : ''}`}
         role={disabled ? undefined : 'combobox'}
