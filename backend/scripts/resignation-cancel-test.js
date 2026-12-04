@@ -94,7 +94,7 @@ async function cleanup() {
     const A = await person('A', tl);
     const a = await resign(A);
     let row = await rowOf(A.u, a);
-    ok(row && row.canCancel === true && row.ownFiled === true && !row.cancelled, 'the employee is offered Cancel on their own row', JSON.stringify(row && { c: row.canCancel, o: row.ownFiled }));
+    ok(row && row.canCancel === true && !row.cancelled, 'the employee is offered Cancel on their own row', JSON.stringify(row && { c: row.canCancel }));
     let r = await cancel(A.u, a);
     ok(r.status === 400 && /why/i.test(r.body.error), 'a reason is required', `${r.status} ${r.text}`);
     ok((await rec(a)).status === 'Pending Approval', 'nothing changed without a reason');
@@ -159,7 +159,14 @@ async function cleanup() {
     ok(r.status === 200 && r.body.exitRecordId, 'offboarding started', `${r.status} ${r.text.slice(0, 160)}`);
     const d = r.body.exitRecordId;
     row = await rowOf(D.u, d);
-    ok(row && row.ownFiled === false, 'an exit HR started is not marked as the employee\'s own filing', JSON.stringify(row && row.ownFiled));
+    ok(row && row.canCancel === false, 'the employee gets no Cancel on an exit HR started', JSON.stringify(row && row.canCancel));
+    ok(!(await http(D.u, 'GET', `/resignations/${d}`)).body.canCancel, 'nor on the letter');
+    const mine = (await http(D.u, 'GET', `/resignations/exit/${d}`)).body;
+    ok(mine.actions && !mine.actions.canWithdraw && !mine.actions.canCancelFor, 'nor on the exit record', JSON.stringify(mine.actions));
+    r = await cancel(D.u, d, 'I want to stay');
+    ok(r.status === 403 && /HR started/.test(r.body.error), 'and asking directly is refused', `${r.status} ${r.text}`);
+    ok((await rec(d)).status === 'Pending Approval' && (await emp(D.e.id)).offboardingStatus === 'Waiting for exit approval', 'nothing changed');
+    ok((await rowOf(hr.u, d)).canCancel === true, 'HR is offered Cancel on it');
     r = await cancel(hr.u, d, 'started by mistake');
     ok(r.status === 200, 'HR cancels it', `${r.status} ${r.text.slice(0, 160)}`);
     e = await emp(D.e.id);
@@ -175,6 +182,8 @@ async function cleanup() {
     r = await http(hr.u, 'PUT', `/employees/${E.e.id}`, { employmentStatus: 'Exit Process' });
     ok(r.status === 200, 'Edit form sets Exit Process', `${r.status} ${r.text.slice(0, 160)}`);
     const er = await prisma.employeeRecord.findFirst({ where: { employeeId: E.e.id, type: 'RESIGNATION' } });
+    r = await cancel(E.u, er.id, 'I want to stay');
+    ok(r.status === 403 && (await emp(E.e.id)).employmentStatus === 'Exit Process', 'the employee cannot undo the status HR set', `${r.status} ${r.text}`);
     r = await http(sa.u, 'PATCH', `/resignations/${er.id}/status`, { status: 'Withdrawn' });
     ok(r.status === 400, 'the other cancel route also asks for a reason', `${r.status} ${r.text.slice(0, 160)}`);
     r = await http(sa.u, 'PATCH', `/resignations/${er.id}/status`, { status: 'Withdrawn', reason: 'wrong person' });
@@ -234,6 +243,21 @@ async function cleanup() {
     const both = await Promise.all([cancel(M.u, m, 'first press'), cancel(M.u, m, 'second press')]);
     ok(both.map((x) => x.status).sort().join(',') === '200,409', 'one works, one is refused', both.map((x) => `${x.status} ${x.text.slice(0, 80)}`).join(' | '));
     ok((await history(m)).filter((x) => x.action === 'Resignation withdrawn by the employee').length === 1, 'one line in the history');
+
+    console.log('\n9b. an HR person cannot cancel an exit somebody else started about them; HR typing in a resignation is still the employee\'s');
+    const hr2 = await mkUser('HR2', 'HR', 'HR');
+    r = await http(sa.u, 'POST', `/resignations/exit/employee/${hr2.e.id}/initiate`, { reason: 'Role closed' });
+    ok(r.status === 201, 'the Super Admin starts an exit for an HR person', `${r.status} ${r.text.slice(0, 160)}`);
+    const h2 = r.body.recordId;
+    r = await cancel(hr2.u, h2, 'no thank you');
+    ok(r.status === 403, 'they cannot cancel it themselves', `${r.status} ${r.text}`);
+    r = await http(hr2.u, 'PATCH', `/resignations/${h2}/status`, { status: 'Withdrawn', reason: 'no thank you' });
+    ok(r.status === 403, 'not through the other route either', `${r.status} ${r.text}`);
+    ok((await cancel(hr.u, h2, 'agreed to stay')).status === 200, 'another HR person can');
+    const N = await person('N', tl);
+    r = await http(hr.u, 'POST', '/resignations', { employeeId: N.e.id, reason: 'Higher studies' });
+    ok(r.status === 201, 'HR types in a resignation for an employee', `${r.status} ${r.text.slice(0, 160)}`);
+    ok((await cancel(N.u, r.body.id, 'changed my mind')).status === 200, 'the employee can cancel that: it is their resignation');
 
     console.log('\n10. the rule on its own');
     const say = (status, employmentStatus, date) => cancelRule.blocker({ record: { status, date }, detail: null, employee: { name: 'X', employmentStatus }, day: '2026-12-04' });

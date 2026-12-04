@@ -680,7 +680,7 @@ router.statusHandler = statusHandler; // utils: routes/exitCenter.js approve / r
 
 // CANCEL A RESIGNATION (utils/resignationCancel.js). The employee cancels their OWN alone - nobody confirms it - while it waits for
 // approval or during notice, up to and including the last working day; the HR desk / Super Admin can cancel for somebody.
-// A reason is required and kept in the history.
+// An exit HR started is the exception: only HR / the Super Admin cancels it. A reason is required and kept in the history.
 router.patch('/:id/withdraw', async (req, res, next) => {
   try {
     const found = await prisma.employeeRecord.findUnique({ where: { id: req.params.id }, include: { employee: true } });

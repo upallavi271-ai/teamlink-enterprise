@@ -531,8 +531,8 @@ async function buildView(req, ctx) {
   const dateChanges = await exitDate.changesFor({ recordId: record.id, limit: 50 });
   const around = await exitFlow.peopleAround(employee);
   const settings = await exitFlow.getSettings();
-  // may this person cancel it now (utils/resignationCancel.js): their own, or the HR desk / Super Admin for somebody
-  const mayCancel = !resignationCancel.blocker({ record, detail, employee, day });
+  // may this person cancel it now (utils/resignationCancel.js): their own resignation (not an exit HR started), or the HR desk / Super Admin
+  const mayCancel = resignationCancel.mayAsk(user, record, detail, employee) && !resignationCancel.blocker({ record, detail, employee, day });
   const actions = {
     canApprove: mayDecide, canReject: mayDecide, canSendBack: mayDecide, direct: canDirect && !canAct,
     canEditDate: desk(user) && !['Rejected', 'Withdrawn'].includes(record.status),
@@ -543,7 +543,7 @@ async function buildView(req, ctx) {
     canEarlyRelease: desk(user) && SERVING.includes(record.status) && !!lwd && lwd > day,
     canOverride: isSA(user) && ![...exitFlow.FINAL_STATUSES].includes(employee.employmentStatus) && !['Rejected', 'Withdrawn'].includes(record.status),
     canWithdraw: mayCancel && isOwn(user, employee),
-    canCancelFor: mayCancel && !isOwn(user, employee) && resignationCancel.onDesk(user, employee),
+    canCancelFor: mayCancel && !isOwn(user, employee),
     canSettings: isSA(user),
     canMark: await exitFlow.deskDirect(user) && !exitFlow.FINAL_STATUSES.includes(employee.employmentStatus) && !isOwn(user, employee),
   };

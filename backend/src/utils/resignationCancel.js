@@ -4,6 +4,8 @@
 //
 // His rule: THE EMPLOYEE CANCELS ALONE, nobody has to confirm it, up to and including the last working day. After they are relieved it is a
 // Rejoin (utils/rejoin.js), not a cancel. The HR desk / Super Admin can also cancel for somebody.
+// AN EXIT HR STARTED is not the employee's to cancel (founder, same day): Initiate exit, offboarding, a status set on the Edit form, a record
+// made from an exit date or loaded from a file - only the HR desk / Super Admin cancels those, never the person it is about.
 //
 // One function for every way in (the button on the Resignation screen, on the exit record, and PATCH /:id/status 'Withdrawn'):
 //   * the record is KEPT and marked 'Withdrawn' (the status the app always used); who, when and why are written in the audit trail
@@ -35,8 +37,11 @@ class CancelRefused extends Error {
 
 const isOwn = (user, record) => !!(user && user.employeeId && record && record.employeeId === user.employeeId);
 const onDesk = (user, employee) => exitDate.isHrDesk(user) && employeeInScope(user, employee);
-// An exit the person's resignation form made. HR-started exits and loaded history are not "their own resignation".
+// A resignation the Submit Resignation form made. HR-started exits and loaded history are not "their own resignation".
 const selfFiled = (detail) => !detail || (!/^Imported/i.test(detail.submittedByName || '') && (!detail.source || detail.source === 'Filed in TeamLink'));
+// The person an exit is about may cancel it only when it is their own resignation - even when they sit on the HR desk themselves.
+const HR_STARTED = 'HR started this exit, so only HR or the Super Admin can cancel it.';
+const ownButHrStarted = (user, record, detail) => isOwn(user, record) && !selfFiled(detail);
 
 // Why this resignation cannot be cancelled now, in plain words; null = it can. Pure.
 function blocker({ record, detail, employee, day = today() }) {
@@ -113,16 +118,20 @@ async function tellPeople({ record, employee, user, own, why, stage, warnings, s
   } catch (err) { console.error('[resignationCancel] notice failed:', err && err.message); return 0; } // eslint-disable-line no-console
 }
 
-// What the screens may offer on one resignation: may this person cancel it now, was it their own filing, and who cancelled it.
+// Is this person one who may cancel this one at all (whatever its state)?
+const mayAsk = (user, record, detail, employee) => (isOwn(user, record) ? selfFiled(detail) : onDesk(user, employee));
+
+// What the screens may offer on one resignation: may this person cancel it now, and who cancelled it.
 function screenFields({ user, record, detail, employee, cancelled }) {
-  const may = !!employee && (isOwn(user, record) || onDesk(user, employee)) && !blocker({ record, detail, employee });
-  return { canCancel: may, ownFiled: selfFiled(detail), cancelled: (cancelled && cancelled.get(record.id)) || null };
+  const may = !!employee && mayAsk(user, record, detail, employee) && !blocker({ record, detail, employee });
+  return { canCancel: may, cancelled: (cancelled && cancelled.get(record.id)) || null };
 }
 
 // Cancel one resignation. The caller has already decided this person may ask. Throws CancelRefused in plain words.
 async function cancelResignation({ record, employee, user, reason }) {
   const why = String(reason == null ? '' : reason).replace(/\s+/g, ' ').trim().slice(0, 500);
   const detail = await prisma.resignationDetail.findUnique({ where: { recordId: record.id } });
+  if (ownButHrStarted(user, record, detail)) throw new CancelRefused(403, HR_STARTED);
   const no = blocker({ record, detail, employee });
   if (no) throw new CancelRefused(409, no);
   if (why.length < 3) throw new CancelRefused(400, 'Say why the resignation is being cancelled (a few words).');
@@ -177,4 +186,4 @@ async function cancellationsOf(recordIds) {
   return new Map(rows.map((r) => [r.entityId, { by: r.actorName || (r.user && r.user.name) || null, at: r.createdAt, reason: r.reason || null }]));
 }
 
-module.exports = { OPEN, ACTIONS, CancelRefused, isOwn, onDesk, selfFiled, blocker, statusBefore, screenFields, cancelResignation, cancellationsOf };
+module.exports = { OPEN, ACTIONS, HR_STARTED, CancelRefused, isOwn, onDesk, selfFiled, mayAsk, blocker, statusBefore, screenFields, cancelResignation, cancellationsOf };

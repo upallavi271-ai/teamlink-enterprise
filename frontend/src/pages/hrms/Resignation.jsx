@@ -813,8 +813,8 @@ function ResignationList({ onOpenExit }) {
                 <button className="btn btn-sm" onClick={() => setOpenId(r.id)}>{r.workflow && (r.workflow.currentOwnerUserId === user?.id) ? 'Review' : 'View'}</button>
                 {onOpenExit && <button className="btn btn-sm" onClick={() => onOpenExit(r.id)}>Exit record</button>}
                 {isHR && SERVING.includes(r.status) && <button className="btn btn-sm" onClick={() => relieve(r)}>Relieve</button>}
-                {/* the employee's own filing, or the HR desk for somebody (the server says who may: canCancel) */}
-                {r.canCancel && (r.employeeId !== user?.employeeId || r.ownFiled) && <button className="btn btn-sm" onClick={() => setCancelling(r)}>Cancel resignation</button>}
+                {/* the server says who may (canCancel): the employee on their own resignation, or the HR desk for somebody */}
+                {r.canCancel && <button className="btn btn-sm" onClick={() => setCancelling(r)}>Cancel resignation</button>}
               </span>
             </AssignRow>
           ))}
