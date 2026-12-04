@@ -312,7 +312,32 @@ async function isOverTlLimit(leave, employee) {
   return !!(verdict.rule && verdict.rule.enabled && !verdict.allowed);
 }
 
+// CASUAL + SICK + PLANNED ADDED TOGETHER, one line per person (founder 2026-12-04: a choice in the Month-wise report's leave list, not a
+// new leave type). Taken and Pending are all three. Credited, Closing and the balance on record are of the types that have a number of
+// days (Planned Leave has none, so it is not taken off them).
+const COMBINED = 'combined';
+const COMBINED_LABEL = 'Casual + Sick + Planned';
+const COMBINED_NAMES = /^(casual|sick|planned)\b/i;
+function combineTypes(types) {
+  const all = (types || []).filter((t) => COMBINED_NAMES.test(t.type));
+  if (!all.length) return null;
+  const limited = all.filter((t) => t.unit !== 'unpaid' && Number(t.cap || 0) > 0);
+  const add = (list, get) => round2(list.reduce((n, t) => n + (Number(get(t)) || 0), 0));
+  const months = all[0].months.map((m, i) => ({
+    month: m.month, label: m.label, ...(m.range ? { range: m.range } : {}),
+    opening: add(limited, (t) => t.months[i].opening), credited: add(limited, (t) => t.months[i].credited),
+    taken: add(all, (t) => t.months[i].taken), pending: add(all, (t) => t.months[i].pending), closing: add(limited, (t) => t.months[i].closing),
+  }));
+  const rec = limited.filter((t) => t.onRecord);
+  return {
+    type: COMBINED_LABEL, code: 'ALL', combined: true, creditKnown: limited.every((t) => t.creditKnown), months,
+    totals: { credited: add(limited, (t) => t.totals.credited), taken: add(all, (t) => t.totals.taken), pending: add(all, (t) => t.totals.pending), closing: add(limited, (t) => t.totals.closing) },
+    onRecord: rec.length ? { total: add(rec, (t) => t.onRecord.total), taken: add(rec, (t) => t.onRecord.taken), remaining: add(rec, (t) => t.onRecord.remaining) } : null,
+  };
+}
+
 module.exports = {
+  COMBINED, COMBINED_NAMES, combineTypes,
   routePastTl, isOverTlLimit,
   getTlRule, setTlRule, actingAsTl, evaluateTlRule, TL_RULE_DEFAULT,
   reassignTargets, performReassign, REASSIGNED, PRECOUNTED,

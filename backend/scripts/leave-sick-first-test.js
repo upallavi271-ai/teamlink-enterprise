@@ -193,6 +193,14 @@ async function mk(tag, role) {
     r = await call(hr.t, 'GET', `/leave/monthly-report?year=${Y}`);
     const row = (r.body.rows || []).find((q) => q.id === e1.e.id && q.type === SL);
     ok(row && row.totals.taken === 2, 'the report for everyone shows the same', row && row.totals);
+    r = await call(hr.t, 'GET', `/leave/monthly-report?year=${Y}&type=combined`);
+    const mine = (r.body.rows || []).filter((q) => q.id === e1.e.id);
+    const both = mine[0];
+    ok(mine.length === 1 && both.type === 'Casual + Sick + Planned' && both.typeKey === 'combined', 'all leaves together: one line per person', mine.map((q) => q.type));
+    ok(both && both.totals.taken === 5 && both.months[2].taken === 4 && both.months[3].taken === 1, 'the line adds Casual and Sick: 4 in March, 1 in April, 5 in the year', both && [both.totals, both.months.map((q) => q.taken)]);
+    ok(both && both.onRecord && both.onRecord.remaining === sick.onRecord.remaining + cas.onRecord.remaining, 'balance now is Casual plus Sick', both && [both.onRecord, sick.onRecord, cas.onRecord]);
+    r = await call(hr.t, 'GET', `/leave/monthly-requests?employeeId=${e1.e.id}&type=combined&month=${Y}-03`);
+    ok(r.body.requests.reduce((n, q) => n + q.inMonth, 0) === 4, 'the leaves behind that number add up to it', r.body.requests.map((q) => `${q.type}:${q.inMonth}`));
 
     console.log('\nG. The other balance screens, applying with no Casual left, switching off');
     r = await call(hr.t, 'GET', '/leave/balances');

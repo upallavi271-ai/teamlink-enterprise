@@ -55,7 +55,7 @@ function LeaveMonthPeek({ employeeId, name, type, month, onClose, onActed }) {
   }
   const list = (data && data.requests) || [];
   return (
-    <Modal title={`${name} · ${type || 'Leave'} · ${monthName(month)}`} onClose={onClose} wide footer={<button className="btn" onClick={onClose}>Close</button>}>
+    <Modal title={`${name} · ${type === 'combined' ? 'Casual + Sick + Planned' : type || 'Leave'} · ${monthName(month)}`} onClose={onClose} wide footer={<button className="btn" onClick={onClose}>Close</button>}>
       {error && <div className="error-text">{error}</div>}
       {!data && !error && <EmptyMini>Loading…</EmptyMini>}
       {data && list.length === 0 && <EmptyMini>No approved or pending leave in {monthName(month)}.</EmptyMini>}
@@ -267,16 +267,17 @@ export function MonthlyReport({ canExport, allowRelieved = false }) {
             <option value="">All departments</option>
             {departments.map((d) => <option key={d}>{d}</option>)}
           </Combo>
-          <Combo value={employeeNow} onChange={(e) => setEmployee(e.target.value)} style={{ minWidth: 220 }} title="Employee names">
-            <option value="">{department ? `All employees of ${department}` : 'All employees'}</option>
-            {employees.map((e) => <option key={e.id} value={e.id}>{e.name}{e.code ? ` (${e.code})` : ''}</option>)}
-          </Combo>
           <Combo value={team} onChange={(e) => { setTeam(e.target.value); setEmployee(''); }} style={{ minWidth: 130 }}>
             <option value="">All teams</option>
             {teams.map((t) => <option key={t}>{t}</option>)}
           </Combo>
+          <Combo value={employeeNow} onChange={(e) => setEmployee(e.target.value)} style={{ minWidth: 220 }} title="Employee names">
+            <option value="">{department ? `All employees of ${department}` : 'All employees'}</option>
+            {employees.map((e) => <option key={e.id} value={e.id}>{e.name}{e.code ? ` (${e.code})` : ''}</option>)}
+          </Combo>
           <Combo value={type} onChange={(e) => setType(e.target.value)} style={{ minWidth: 150 }}>
             <option value="">All leave types</option>
+            <option value="combined">All leaves together (Casual + Sick + Planned)</option>
             <option>Casual Leave</option>
             <option>Planned Leave</option>
             <option>Sick Leave</option>
@@ -302,6 +303,11 @@ export function MonthlyReport({ canExport, allowRelieved = false }) {
           <div className="lvx-muted" style={{ margin: '0 18px 6px', fontSize: 12 }}>
             Click a number to see the leave: the dates, who approved it and the reason. Click a name for that person&apos;s month-by-month balance. <b>Balance now</b> is the balance on record today.
           </div>
+          {type === 'combined' && (
+            <div className="lvx-muted" style={{ margin: '0 18px 6px', fontSize: 12 }} data-testid="combined-note">
+              <b>Casual, Sick and Planned Leave added together</b>, one line per person. Taken and Pending are all three; Credited, Closing and Balance now are Casual and Sick, because Planned Leave has no fixed number of days.
+            </div>
+          )}
           {monthKey && (
             <div className="lvx-muted" style={{ margin: '0 18px 6px', fontSize: 12 }}>
               <b>{monthName(month)} {year}</b>: {rows.length} {rows.length === 1 ? 'person' : 'people'} took or have pending leave this month
@@ -330,7 +336,7 @@ export function MonthlyReport({ canExport, allowRelieved = false }) {
                     <td>{r.creditKnown ? r.totals.credited : <span className="lvx-muted" title="Entitlement not on record for this year">n/a</span>}</td>
                     {r.months.filter((m) => !monthKey || m.month === monthKey).map((m) => (
                       <td key={m.month} style={{ textAlign: 'center' }} title={m.pending ? `${m.pending} pending` : undefined}>
-                        <MonthNumber taken={m.taken} pending={m.pending} onClick={() => setPeek({ employeeId: r.id, name: r.name, type: r.type, month: m.month })} />
+                        <MonthNumber taken={m.taken} pending={m.pending} onClick={() => setPeek({ employeeId: r.id, name: r.name, type: r.typeKey || r.type, month: m.month })} />
                       </td>
                     ))}
                     <td><b>{r.totals.taken}</b></td><td>{r.totals.pending || ''}</td>

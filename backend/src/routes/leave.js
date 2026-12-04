@@ -1272,9 +1272,10 @@ router.get('/monthly-report', async (req, res, next) => {
     const employees = await prisma.employee.findMany({ where, orderBy: { name: 'asc' } });
     const data = await monthlyData(employees, year);
     const typeFilter = req.query.type ? String(req.query.type) : null;
+    const combined = typeFilter === policy.COMBINED; // Casual + Sick + Planned on one line (utils/leavePolicy.js)
     const rows = [];
-    data.forEach((d) => d.types.filter((t) => !typeFilter || t.type === typeFilter).forEach((t) => rows.push({
-      ...d.employee, type: t.type, creditKnown: t.creditKnown, months: t.months.map((m) => ({ month: m.month, taken: m.taken, pending: m.pending, closing: m.closing })),
+    data.forEach((d) => (combined ? [policy.combineTypes(d.types)].filter(Boolean) : d.types.filter((t) => !typeFilter || t.type === typeFilter)).forEach((t) => rows.push({
+      ...d.employee, type: t.type, ...(t.combined ? { typeKey: policy.COMBINED } : {}), creditKnown: t.creditKnown, months: t.months.map((m) => ({ month: m.month, taken: m.taken, pending: m.pending, closing: m.closing })),
       totals: t.totals, onRecord: t.onRecord,
     })));
     if (req.query.format === 'xlsx') {
@@ -1307,9 +1308,13 @@ router.get('/monthly-requests', async (req, res, next) => {
     const [y, m] = month.split('-').map(Number);
     const sick = await sickFirst.context();
     const range = sick ? PC.cycleOf(month, sick.cycle) : { from: `${month}-01`, to: `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}` };
-    const type = req.query.type ? String(req.query.type) : null;
+    // 'combined' = the Casual + Sick + Planned line: every one of those leaves, with all its days in the month.
+    const combined = req.query.type === policy.COMBINED;
+    const type = req.query.type && !combined ? String(req.query.type) : null;
     // The Sick Leave number also holds the first days that were applied as Casual / Planned Leave.
-    const wanted = sick && type === sick.sick ? { type: { in: [sick.sick, ...sick.movable] } } : type ? { type } : {};
+    const wanted = combined
+      ? { type: { in: (await prisma.leaveType.findMany({ select: { name: true } })).map((t) => t.name).filter((n) => policy.COMBINED_NAMES.test(n)) } }
+      : sick && type === sick.sick ? { type: { in: [sick.sick, ...sick.movable] } } : type ? { type } : {};
     const rows = await prisma.leaveRequest.findMany({
       where: { employeeId: emp.id, ...wanted, status: { in: ['Approved', 'Pending'] }, fromDate: { lte: range.to }, toDate: { gte: range.from } },
       orderBy: [{ fromDate: 'asc' }, { createdAt: 'asc' }],
