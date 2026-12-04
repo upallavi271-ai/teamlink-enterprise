@@ -357,6 +357,15 @@ function medicalShownAs(user) {
   const d = new Set((s.departments || []).map((x) => String(x).toLowerCase()));
   return (d.has('non it medical') || d.has('manufacturing')) && !d.has('medical') ? 'Non IT Medical' : null;
 }
+// A MEDICAL-DESK TEAM LEAD ON A SHARED MEDICAL CLIENT'S JOB (founder 2026-12-04: "nenu ichina clients list bhavana ki access vundali" - Bhavana
+// opened Keerthana's job and was told "it is not assigned to you"): any job of the listed clients that this TL reaches may be given to THEIR OWN
+// team's recruiters (routes/requirements.js, crossDesk) - added beside the people already on it; nobody else is taken off, the team lead stays.
+function sharedDeskTl(user, record) {
+  const s = atsScopeOf(user);
+  if (!record || !record.clientId || s.global || s.atsRole !== 'TL' || isBdeTl(user)) return false;
+  if (!sharedClientIds(s.departments).includes(record.clientId)) return false;
+  return matches(record, requirementWhere(user));
+}
 const orShared = (rule, depts) => { const arm = rule ? sharedMedArm(depts) : null; return arm ? { OR: [rule, arm] } : rule; };
 function deptTlLimit(user, { shared = true } = {}) {
   const s = atsScopeOf(user);
@@ -1351,6 +1360,7 @@ module.exports = {
   scopeOf,
   atsScopeOf,
   medicalShownAs,
+  sharedDeskTl,
   requirementWhere,
   teamRequirementWhere,
   UNASSIGNED_WHERE,

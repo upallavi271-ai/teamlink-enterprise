@@ -5,6 +5,7 @@ const { requireAuth, requirePerm, can, requireProduct } = require('../middleware
 const {
   requirementWhere, clientWhere, candidateWhere, matches, atsScopeOf: scopeOf, isAssignedTo, OUT_OF_SCOPE,
   teamRequirementWhere, UNASSIGNED_WHERE, isUnassigned, atsViewRole, clientPickerWhere, applicationWhere, isBdeTl: isBdeTlUser,
+  sharedDeskTl,
 } = require('../utils/scope');
 const { clientLevelFor } = require('../utils/clientRedact');
 const clientSearch = require('../utils/clientSearch');
@@ -181,7 +182,9 @@ async function requirementPermissions(user, record) {
     // job type included (PUT /:id). TL / STL / Recruiter / HR / Manager keep their current limits.
     fullEdit: edit && owned && (s.global || isBdeTeam(user)),
     assignUnclaimed: assign && unclaimed,
-    assign: assign && owned,
+    assign: assign && (owned || (!!record && sharedDeskTl(user, record))),
+    // a shared Medical client's job named to the other desk's TL: this TL adds only their own recruiters (scope.js sharedDeskTl)
+    assignOwnTeamOnly: assign && !owned && !!record && sharedDeskTl(user, record),
     // a TL / STL / Recruiter cannot edit or close a job: "Ask the client manager to edit or close this job" (2026-10-13)
     askChange: view && JC.mayAskToAdd(user),
     share: share && (chain || bdeTlOwns || bdeDeskOwns),
@@ -2035,7 +2038,9 @@ router.post('/bulk', async (req, res, next) => {
       if (!matches(r, scopeW)) { results.push({ ...base, ok: false, error: 'Outside your access' }); continue; }
       const unclaimed = !r.tlId && !r.recruiterId && !r.recruiterIds;
       const owned = s.global || isAssignedTo(user, r) || (perm === 'assign' && unclaimed) || (action === 'assign-tl' && bdeSide(user) && !r.internal);
-      if (!owned) {
+      // the shared Medical clients (founder 2026-12-04): the other desk's TL gives the job to their own recruiters (crossDesk below)
+      const viaShared = !owned && action === 'assign-recruiter' && sharedDeskTl(user, r);
+      if (!owned && !viaShared) {
         results.push({ ...base, ok: false, error: 'You can view this requirement, but it is not assigned to you — ask its TL or an Admin.' });
         continue;
       }
@@ -2067,11 +2072,12 @@ router.post('/bulk', async (req, res, next) => {
       // OTHER desk's team lead (Bhavana on Keerthana's job, or the other way round) gives the job to THEIR OWN recruiters - added beside the
       // recruiter already on it (never in place of them), the team lead named on the job as an extra team lead, and no candidate changes hands.
       let crossDesk = false;
-      if (action === 'assign-recruiter' && r.clientId && r.tlId && r.tlId !== user.id && s.atsRole === 'TL' && require('../utils/nonItClients').idsSync().has(r.clientId)) { // eslint-disable-line global-require
+      if (action === 'assign-recruiter' && r.clientId && s.atsRole === 'TL' && (viaShared || (r.tlId && r.tlId !== user.id && require('../utils/nonItClients').idsSync().has(r.clientId)))) { // eslint-disable-line global-require
         // eslint-disable-next-line no-await-in-loop
         const mine = await tlTeam(user.id);
         crossDesk = (targets || [target]).every((t) => inTeam(mine, t));
       }
+      if (viaShared && !crossDesk) { results.push({ ...base, ok: false, error: 'This job is with another team lead. You can add only your own team\'s recruiters to it.' }); continue; }
       // eslint-disable-next-line no-await-in-loop
       if (action === 'assign-recruiter' && !crossDesk && r.department && !targetDepts.includes(r.department) && !(eff && inTeam(await tlTeam(eff.id), target))) {
         results.push({
@@ -2113,7 +2119,7 @@ router.post('/bulk', async (req, res, next) => {
         if (!crossDesk) await require('../utils/handover').toDefaultOwner(updated, { id: user.id, name: user.name }).catch(() => null);
         // the other desk's team lead is named on the job beside its own team lead, so it stays on their team's list
         // eslint-disable-next-line no-await-in-loop
-        if (crossDesk && !RT.extrasOf(r.id).includes(user.id)) await RT.setExtras(r.id, r.tlId, [...RT.extrasOf(r.id), user.id]);
+        if (crossDesk && updated.tlId && updated.tlId !== user.id && !RT.extrasOf(r.id).includes(user.id)) await RT.setExtras(r.id, updated.tlId, [...RT.extrasOf(r.id), user.id]);
       }
       // eslint-disable-next-line no-await-in-loop
       if (action === 'assign-tl') await RT.setExtras(r.id, target.id, wantTlExtras); // assigning TLs REPLACES the team (several = main + also assigned)
@@ -3956,6 +3962,8 @@ router.post('/:id/assign', requirePerm('ats', 'requirements', 'Requirement Detai
   }
 
   const before = req.requirement;
+  // a shared Medical client's job with the other desk's TL (founder 2026-12-04): only this TL's own recruiters change on it
+  if (perms.assignOwnTeamOnly && !s.global) return assignOwnTeam(req, res, before);
   // The BDE side does not pick recruiters: the team lead does (founder 2026-11-05).
   if (bdeSide(req.user) && ((req.body.recruiterId !== undefined && (req.body.recruiterId || null) !== (before.recruiterId || null))
     || (req.body.recruiterIds !== undefined && csv(Array.isArray(req.body.recruiterIds) ? req.body.recruiterIds.join(',') : req.body.recruiterIds).join(',') !== csv(before.recruiterIds).join(',')))) {
@@ -4026,6 +4034,38 @@ router.post('/:id/assign', requirePerm('ats', 'requirements', 'Requirement Detai
   await notifyAssignment(requirement, req.user.id);
   res.json({ ...requirement, tlIds: RT.tlsOf(requirement) });
 });
+
+// THE OTHER DESK'S TEAM LEAD ON A SHARED MEDICAL CLIENT'S JOB (founder 2026-12-04, scope.js sharedDeskTl): the recruiters asked for that are in
+// this TL's own team go on the job (or come off it); everyone else on it stays, the team lead stays, nobody's candidates move. The TL is named
+// on the job as an extra team lead so it stays on their team's list.
+async function assignOwnTeam(req, res, before) {
+  const user = req.user;
+  const mine = await teamOfTl(user.id);
+  const asked = [...new Set([req.body.recruiterId, ...csv(Array.isArray(req.body.recruiterIds) ? req.body.recruiterIds.join(',') : req.body.recruiterIds)].filter(Boolean).map(String))];
+  const askedPeople = asked.length ? await prisma.user.findMany({ where: { id: { in: asked } }, select: { id: true, name: true, atsDepartment: true, atsScopeDepartments: true } }) : [];
+  const ownAsked = asked.filter((id) => { const p = askedPeople.find((x) => x.id === id); return p && inTeam(mine, p); });
+  const on = [before.recruiterId, ...csv(before.recruiterIds)].filter(Boolean);
+  const onPeople = on.length ? await prisma.user.findMany({ where: { id: { in: on } }, select: { id: true, name: true, atsDepartment: true, atsScopeDepartments: true } }) : [];
+  const others = on.filter((id) => { const p = onPeople.find((x) => x.id === id); return !(p && inTeam(mine, p)); });
+  const strangers = asked.filter((id) => !ownAsked.includes(id) && !on.includes(id));
+  if (strangers.length) return res.status(400).json({ error: 'This job is with another team lead. You can add only your own team\'s recruiters to it.' });
+  const all = [...new Set([...others, ...ownAsked])];
+  const main = before.recruiterId && others.includes(before.recruiterId) ? before.recruiterId : (all[0] || null);
+  const data = { recruiterId: main, recruiterIds: all.filter((id) => id !== main).join(',') || null };
+  if (main && before.status === 'OPEN') data.status = 'RECRUITER_ASSIGNED';
+  if (!before.tlId) { const dtl = defaultTl.defaultFor(before.department); data.tlId = dtl ? dtl.id : user.id; data.tl = dtl ? dtl.name : user.name; }
+  if (data.recruiterId === (before.recruiterId || null) && (data.recruiterIds || null) === (csv(before.recruiterIds).join(',') || null)) return res.json({ ...before, tlIds: RT.tlsOf(before) });
+  const requirement = await prisma.requirement.update({ where: { id: before.id }, data });
+  if (requirement.tlId && requirement.tlId !== user.id && !RT.extrasOf(requirement.id).includes(user.id)) await RT.setExtras(requirement.id, requirement.tlId, [...RT.extrasOf(requirement.id), user.id]);
+  await logAudit({
+    userId: user.id, actorName: user.name, action: 'Requirement assignment changed', entity: 'Requirement', entityId: requirement.id,
+    fromValue: [before.tlId, before.recruiterId, ...csv(before.recruiterIds)].filter(Boolean).join(' / ') || 'unassigned',
+    toValue: [requirement.tlId, requirement.recruiterId, ...csv(requirement.recruiterIds)].filter(Boolean).join(' / ') || 'unassigned',
+    reason: 'Shared Medical client: the other desk\'s team lead set their own recruiters on the job',
+  });
+  await notifyAssignment(requirement, user.id);
+  return res.json({ ...requirement, tlIds: RT.tlsOf(requirement) });
+}
 
 // VIEW != APPROVE. Holding the approve action is not enough to open, hold or
 // close a requirement you can merely SEE — the same record-level rule the
