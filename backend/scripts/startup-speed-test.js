@@ -64,6 +64,29 @@ const check = (ok, what, extra = '') => { if (ok) { passed += 1; console.log(`  
   const range = await find({ OR: ['c1', 'c2'].map((id) => ({ key: { gte: `candlog.${id}.`, lt: `candlog.${id}/` } })) });
   check(range === 'candlog.c1.001,candlog.c1.002,candlog.c2.001', 'candidate notes: only the asked people, not c10', range);
 
+  console.log('== "starts with" on the settings table, everywhere');
+  const K = require('../src/utils/settingKeys'); // eslint-disable-line global-require
+  const keys2 = ['reqTls.j1', 'reqTls.j2', 'reqTls/zz', 'reqTlsX', 'REQTLS.UPPER', 'reqDepts.j9', 'bc.dnc.9', 'bc.optout.1', 'core.a', 'extra.a', 'client-sla:c1'];
+  await prisma.appSetting.deleteMany({});
+  for (const key of keys2) await prisma.appSetting.create({ data: { key, value: JSON.stringify([key]) } }); // eslint-disable-line no-await-in-loop
+  const rows = async (where) => (await prisma.appSetting.findMany({ where, select: { key: true }, orderBy: { key: 'asc' } })).map((r) => r.key).join();
+  check(await rows({ key: { startsWith: 'reqTls.' } }) === 'reqTls.j1,reqTls.j2', 'a prefix search returns exactly that prefix (by key range: a look-alike in capitals is not read)', await rows({ key: { startsWith: 'reqTls.' } }));
+  check(await rows({ OR: [{ key: { startsWith: 'bc.dnc.' } }, { key: { startsWith: 'client-sla:' } }] }) === 'bc.dnc.9,client-sla:c1', 'two prefixes at once');
+  check(await prisma.appSetting.count({ where: { key: { startsWith: 'reqDepts.' } } }) === 1, 'counting too');
+  const agg = await prisma.appSetting.aggregate({ where: { key: { startsWith: 'reqTls.' }, updatedAt: { gt: new Date(0) } }, _count: { _all: true } });
+  check(agg._count._all === 2, 'with another condition');
+  check((await rows({ NOT: { key: { startsWith: 'core.' } } })).split(',').length === keys2.length - 1, '"does not start with" is left as it was');
+  const w = { key: { startsWith: 'reqTls.' } };
+  await rows(w);
+  check(w.key.startsWith === 'reqTls.' && w.key.gte === undefined, "the caller's own filter is not changed");
+  check(JSON.stringify(K.byKeyRange({ key: { startsWith: '' } })) === '{"key":{"startsWith":""}}', 'an empty prefix is left alone');
+  const D = require('../src/utils/reqDepartments'); // eslint-disable-line global-require
+  await prisma.appSetting.create({ data: { key: 'reqDepts.job1', value: JSON.stringify(['Medical']) } });
+  await D.ensure(true);
+  check(D.extrasOf('job1').join() === 'Medical', 'the check that runs before every request still finds its rows');
+  const del = await prisma.appSetting.deleteMany({ where: { key: { startsWith: 'reqTls.' } } });
+  check(del.count === 2 && await rows({ key: { startsWith: 'reqTls' } }) === 'reqTls/zz,reqTlsX', 'removing by prefix removes only that prefix', String(del.count));
+
   await prisma.$disconnect();
   console.log(`\n${failed ? 'FAILED' : 'ALL PASSED'}: ${passed} passed, ${failed} failed`);
 })().catch((e) => { console.error(e); failed += 1; }).finally(() => {

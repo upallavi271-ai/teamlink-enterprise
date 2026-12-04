@@ -208,6 +208,9 @@ prisma.$use(async (params, next) => {
   try { TP.after(params, result, was); } catch (err) { console.error('[team-popups] hook:', err.message); } // eslint-disable-line no-console
   return result;
 });
+// keys_: "settings whose key starts with ..." by the key index, not by reading all half a million settings (utils/settingKeys.js, 2026-12-04:
+// three of those searches run before every request and stalled TeamLink for a minute after updates).
+prisma.$use(require('./utils/settingKeys').prismaHook());
 // atsver_: any ATS write raises the "ATS data changed" number (open histories / search reload) and clears the joinings / drops / rejections caches
 // at once (utils/atsVersion.js, founder 2026-11-27: "ats lo updates ayina prathi saari, annitlo update avvali")
 prisma.$use(require('./utils/atsVersion').prismaHook());
