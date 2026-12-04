@@ -166,7 +166,7 @@ const SIGNED_LABEL = { yes: 'Signed', no: 'Unsigned' };
 const NO_DEPT = '__none__';
 const EMPTY_FILTERS = {
   search: '', industry: '', status: '', owner: '', expiring: '', unassigned: '', department: '', location: '', state: '', district: '',
-  agreement: '', hasOpen: '', outstanding: '', overdue: '', signed: '', signedYear: '', renewMonth: '', waiting: '', desk: '', gstPct: '', tdsPct: '', feeTerm: '', replTerm: '', payTerm: '',
+  agreement: '', hasOpen: '', outstanding: '', overdue: '', signed: '', signedYear: '', renewMonth: '', reqId: '', waiting: '', desk: '', gstPct: '', tdsPct: '', feeTerm: '', replTerm: '', payTerm: '',
   reqSpec: '', reqQual: '', reqTitle: '', // what the client's requirements ask for (2026-11-17)
   bdeSeat: '', // BDE EDU 1 / BDE EDU 2 (2026-12-03)
 };
@@ -443,13 +443,19 @@ export default function Clients() {
   const has = (k) => (meta?.filters || []).includes(k);
   // a picked recruiter keeps only the requirements they are on (founder 2026-12-03): their specializations, qualifications, designations
   const recruiterOk = (x) => !ef.recruiter || !Array.isArray(x.r) || x.r.includes(ef.recruiter);
-  const pairsOf = (c, skip) => (c.reqPairs || []).filter((x) => recruiterOk(x) && (skip === 'reqSpec' || !ef.reqSpec || x.s === ef.reqSpec)
+  const pairsOf = (c, skip) => (c.reqPairs || []).filter((x) => recruiterOk(x) && (skip === 'reqId' || !ef.reqId || String(ef.reqId).split(',').includes(x.id)) && (skip === 'reqSpec' || !ef.reqSpec || x.s === ef.reqSpec)
     && (skip === 'reqQual' || !ef.reqQual || x.q === ef.reqQual) && (skip === 'reqTitle' || !ef.reqTitle || x.t === ef.reqTitle));
   const activeFilterCount = Object.values(filters).filter(Boolean).length;
   const panelFilterCount = Object.entries(filters).filter(([k, v]) => k !== 'search' && v).length;
 
   const expiringIds = useMemo(() => new Set(meta?.expiring?.ids || []), [meta]);
   const today = ymd(new Date());
+  // "REQ-0137 · Sales Manager · Client" for the Requirement filter (2026-12-04)
+  const reqLabelOf = useMemo(() => {
+    const m = new Map();
+    clients.forEach((c) => (c.reqPairs || []).forEach((x) => { if (x.id && !m.has(x.id)) m.set(x.id, [x.c, x.t || 'Requirement', c.name].filter(Boolean).join(' · ') + (x.st && /CLOSED|FILLED|CANCEL/i.test(x.st) ? ' (closed)' : '')); }));
+    return m;
+  }, [clients]);
 
   // Spec 2026-10-03 §B — every filter is counted here in the browser (the
   // page holds the whole scoped list): each option carries its count over the
@@ -494,11 +500,14 @@ export default function Clients() {
       // LINKED (founder 2026-12-03: "bio chemistry click cheyyaganey, dhaani related dhey designation lo display avvali"): read off each
       // requirement's own specialization + qualification + designation together (reqPairs), so picking Biochemistry leaves only the
       // Biochemistry designations - not every designation of a client that has one Biochemistry requirement
+      // THE REQUIREMENT ITSELF (founder 2026-12-04: "reqs filter kuda raavali"): the requirements of the clients shown, narrowed by the recruiter and
+      // the specialization / qualification / designation picked
+      { key: 'reqId', get: (c) => (c.reqPairs ? [...new Set(pairsOf(c, 'reqId').map((x) => x.id).filter(Boolean))] : []), label: (v) => reqLabelOf.get(v) || v },
       { key: 'reqSpec', get: (c) => (c.reqPairs ? [...new Set(pairsOf(c, 'reqSpec').map((x) => x.s).filter(Boolean))] : c.reqSpecs || []) },
       { key: 'reqQual', get: (c) => (c.reqPairs ? [...new Set(pairsOf(c, 'reqQual').map((x) => x.q).filter(Boolean))] : c.reqQuals || []) },
       { key: 'reqTitle', get: (c) => (c.reqPairs ? [...new Set(pairsOf(c, 'reqTitle').map((x) => x.t).filter(Boolean))] : c.reqTitles || []) },
     ];
-  }, [expiringIds, today, ef.reqSpec, ef.reqQual, ef.reqTitle, ef.recruiter]);
+  }, [expiringIds, today, ef.reqSpec, ef.reqQual, ef.reqTitle, ef.recruiter, ef.reqId, reqLabelOf]);
   const matchAll = (c) => fields.every((f) => !ef[f.key] || hitField(f, c, ef[f.key]));
 
   // search → (view) → archived rule. ARCHIVED — hidden from every view
@@ -578,6 +587,7 @@ export default function Clients() {
     { key: 'unassigned', label: 'Client manager', value: filters.unassigned ? 'Nobody yet' : '', onRemove: () => setFilter({ unassigned: '' }) },
     { key: 'expiring', label: 'Agreement ends', value: filters.expiring ? (EXPIRY_LABEL[filters.expiring] || filters.expiring) : '', onRemove: () => setFilter({ expiring: '' }) },
     { key: 'signed', label: 'Agreement', value: SIGNED_LABEL[filters.signed] || '', onRemove: () => setFilter({ signed: '' }) },
+    { key: 'reqId', label: 'Requirement', value: filters.reqId ? String(filters.reqId).split(',').map((v) => reqLabelOf.get(v) || v).join(', ') : '', onRemove: () => setFilter({ reqId: '' }) },
     { key: 'signedYear', label: 'Signed in', value: filters.signedYear || '', onRemove: () => setFilter({ signedYear: '' }) },
     { key: 'renewMonth', label: 'Renews', value: filters.renewMonth ? String(filters.renewMonth).split(',').map(monthWords).join(', ') : '', onRemove: () => setFilter({ renewMonth: '' }) },
     { key: 'feeTerm', label: 'Commission', value: filters.feeTerm, onRemove: () => setFilter({ feeTerm: '' }) },
@@ -847,6 +857,7 @@ export default function Clients() {
         <FacetSelect label="Specialization" value={filters.reqSpec || ''} onChange={(v) => setFilter({ reqSpec: v })} options={facets.reqSpec} allLabel="All specializations" title="Clients whose requirements ask for this specialization" />
         <FacetSelect label="Qualification" value={filters.reqQual || ''} onChange={(v) => setFilter({ reqQual: v })} options={facets.reqQual} allLabel="All qualifications" title="Clients whose requirements ask for this qualification" />
         <FacetSelect label="Designation" value={filters.reqTitle || ''} onChange={(v) => setFilter({ reqTitle: v })} options={facets.reqTitle} allLabel="All designations" title="Clients with a requirement for this role" />
+        {(facets.reqId || []).length > 0 && <FacetSelect multi label="Requirement" value={filters.reqId || ''} onChange={(v) => setFilter({ reqId: v })} options={facets.reqId} allLabel="All requirements" title="The requirements of the clients shown - pick a recruiter to see only theirs" />}
         {showPlaces && <FacetSelect label="State" value={filters.state} onChange={(v) => setFilter({ state: v })} options={facets.state} allLabel="All states" />}
         {showPlaces && <FacetSelect label="District" value={filters.district} onChange={(v) => setFilter({ district: v })} options={facets.district} allLabel="All districts" title="Where the agreement's address names the district" />}
         {showPlaces && <FacetSelect label="City / town" value={filters.location} onChange={(v) => setFilter({ location: v })} options={facets.location} allLabel="All cities / towns" />}
