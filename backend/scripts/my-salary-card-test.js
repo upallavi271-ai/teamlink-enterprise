@@ -32,7 +32,7 @@ const ok = (id, cond, info = '') => { if (cond) { pass += 1; } else { fail += 1;
   };
   const person = async (tag, structure) => {
     const u = await mkUser('EMPLOYEE', tag);
-    const e = await prisma.employee.create({ data: { employeeCode: `ZZM${tag}${stamp}`.toUpperCase(), name: `ZZTEST MySal ${tag}`, email: `zztest-mysal-p${tag}-${stamp}@example.test`, department: 'ZZTEST', employmentStatus: 'Active', dateOfJoining: new Date('2025-01-01T00:00:00Z'), userId: u.id } });
+    const e = await prisma.employee.create({ data: { employeeCode: `ZZM${tag}${stamp}`.toUpperCase(), name: `ZZTEST MySal ${tag}`, email: `zztest-mysal-p${tag}-${stamp}@example.test`, department: `ZZTEST-${stamp}`, employmentStatus: 'Active', dateOfJoining: new Date('2025-01-01T00:00:00Z'), userId: u.id } });
     emps.push(e.id);
     if (structure) await prisma.salaryStructure.create({ data: { employeeId: e.id, ...structure } });
     return { e, token: tok(u.id) };
@@ -140,6 +140,27 @@ const ok = (id, cond, info = '') => { if (cond) { pass += 1; } else { fail += 1;
     const H = await person('H', null);
     d = await mine(H);
     ok('N01', d.breakup === null && d.structure === null && d.stipendCuts === null, JSON.stringify(d));
+
+    // ---- the Report tab's payout by department: the same take-home, added up
+    const paid = [];
+    for (const x of [A, B, C, D, E2, F, G]) paid.push((await payroll(x.e.id)).netPay); // eslint-disable-line no-await-in-loop
+    const rep = (await call(adminToken, 'GET', '/payroll/reports')).data;
+    const dep = (rep.byDepartment || []).find((x) => x.department === `ZZTEST-${stamp}`);
+    ok('P01', dep && dep.employees === 8 && dep.net === paid.reduce((n, v) => n + v, 0), JSON.stringify([dep, paid]));
+
+    // ---- the salary export: the salary in force carries payroll's PT, ESI and net (before TDS / other), even if the stored ESI is stale
+    await prisma.salaryStructureVersion.deleteMany({ where: { employeeId: A.e.id } });
+    const stale = await prisma.salaryStructure.findUnique({ where: { employeeId: A.e.id } });
+    const { id: _i, updatedAt: _u, currentVersionId: _c, ...fields } = stale; // eslint-disable-line no-unused-vars
+    const version = await prisma.salaryStructureVersion.create({ data: { ...fields, effectiveFrom: '2026-01-01', esiEmployee: 0 } });
+    await prisma.salaryStructure.update({ where: { employeeId: A.e.id }, data: { currentVersionId: version.id } });
+    const csvRes = await fetch(`${API}/io/payroll-salary/export?format=csv&employeeId=${A.e.id}`, { headers: { authorization: `Bearer ${adminToken}` } });
+    const csv = (await csvRes.text()).replace(/^\uFEFF/, '').trim().split(/\r?\n/);
+    const cells = (line) => line.match(/("([^"]|"")*"|[^,]*)(,|$)/g).map((c) => c.replace(/,$/, '').replace(/^"|"$/g, ''));
+    const head = cells(csv[0] || '');
+    const row = cells(csv[1] || '');
+    const col = (label) => row[head.indexOf(label)];
+    ok('E10', csvRes.status === 200 && col('Gross') === '16200' && col('Professional Tax') === '150' && col('ESI (employee)') === '122' && col('Net (before TDS / other)') === '14968', `${csvRes.status} ${JSON.stringify([col('Gross'), col('Professional Tax'), col('ESI (employee)'), col('Net (before TDS / other)')])}`);
   } catch (e) {
     fail += 1; console.log('ERROR', String(e.stack || e).slice(-1200));
   } finally {

@@ -237,9 +237,11 @@ function diff(before, after, ruleBefore = null, ruleAfter = null) {
   return out;
 }
 
-function rowOf(e, v, rule = null) {
+// `now` = what payroll takes in a full month, given for the salary IN FORCE (founder 2026-12-04: net pay right in this export too): the
+// ESI figure kept on a record can be out of date, and professional tax is the slab payroll takes. Older versions keep their own figures.
+function rowOf(e, v, rule = null, now = null) {
   const b = v && v.payMode !== 'Stipend' ? structureFromRow(v) : null;
-  const esi = Number(v && v.esiEmployee) || 0;
+  const esi = now ? now.esiEmployee : Number(v && v.esiEmployee) || 0;
   return {
     employeeCode: e.employeeCode || '',
     employeeName: e.name || '',
@@ -258,11 +260,12 @@ function rowOf(e, v, rule = null) {
     hra: b ? b.hra : '',
     bonusPaid: b ? b.bonus : '',
     special: b ? b.special : '',
-    gross: b ? b.gross : (v ? Number(v.stipend) || 0 : ''),
-    employeePf: b ? b.employeePf : '',
-    professionalTax: b ? b.professionalTax : '',
+    gross: now ? now.grossPay : (b ? b.gross : (v ? Number(v.stipend) || 0 : '')),
+    employeePf: b ? (now ? now.pfEmployee : b.employeePf) : '',
+    professionalTax: b ? (now ? now.professionalTax : b.professionalTax) : '',
     esiEmployee: v ? esi : '',
-    net: b ? b.net - esi : (v ? (Number(v.stipend) || 0) - esi : ''),
+    // before TDS / other, as the column says: payroll's net with those two put back
+    net: now ? now.netPay + now.tds + now.otherDeductions : (b ? b.net - esi : (v ? (Number(v.stipend) || 0) - esi : '')),
     employerPf: b ? b.employerPf : '',
     gratuity: b ? b.gratuity : '',
     // Full: amounts are left blank (fill them to set exact amounts); the PF rule in force is shown.
@@ -303,6 +306,11 @@ module.exports = {
     const byEmp = new Map();
     versions.forEach((v) => { if (!byEmp.has(v.employeeId)) byEmp.set(v.employeeId, []); byEmp.get(v.employeeId).push(v); });
     const pfRules = await REG.pfRulesFor(versions.map((v) => v.id));
+    // the version in force for each person, and what payroll takes from it in a full month
+    const inForce = new Map((ids.length ? await prisma.salaryStructure.findMany({ where: { employeeId: { in: ids } }, select: { employeeId: true, currentVersionId: true } }) : [])
+      .map((s) => [s.employeeId, s.currentVersionId]));
+    const rules = E.forMonth(await E.getPolicy(), new Date().toISOString().slice(0, 7));
+    const nowOf = (e, v) => (inForce.get(e.id) === v.id ? E.computeEntry({ version: v, att: { workingDays: 30, daysPresent: 30, daysLop: 0 }, policy: rules }) : null);
     const currentOnly = String(filters.current || '') === '1';
     const one = !!io.str(filters.employeeId);
     const out = [];
@@ -314,7 +322,7 @@ module.exports = {
         if (one || E.PAYABLE_STATUSES.includes(e.employmentStatus)) out.push(rowOf(e, null));
         return;
       }
-      (currentOnly ? vs.slice(0, 1) : vs).forEach((v) => out.push(rowOf(e, v, pfRules.get(v.id) || null)));
+      (currentOnly ? vs.slice(0, 1) : vs).forEach((v) => out.push(rowOf(e, v, pfRules.get(v.id) || null, nowOf(e, v))));
     });
     return out;
   },

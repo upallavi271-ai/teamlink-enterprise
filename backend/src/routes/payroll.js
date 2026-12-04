@@ -702,11 +702,13 @@ router.get('/reports', requirePerm(null, 'hrms', 'Payroll & Compensation', 'edit
     };
   }
 
+  const rules = await cutsPolicy();
   const byDepartment = {};
   employees.forEach((e) => {
     const key = e.department || 'Unassigned';
     const ss = e.salaryStructure;
-    const net = ss?.payMode === 'Stipend' ? Number(ss.stipend || 0) : (breakupOf(ss, cfg)?.net || 0);
+    const x = cutsFor(ss, breakupOf(ss, cfg), rules); // ESI and the other cuts taken off, as payroll takes them
+    const net = ss?.payMode === 'Stipend' ? (x.stipendCuts ? x.stipendCuts.net : Number(ss.stipend || 0)) : (x.breakup?.net || 0);
     if (!byDepartment[key]) byDepartment[key] = { department: key, employees: 0, net: 0 };
     byDepartment[key].employees += 1;
     byDepartment[key].net += net;
