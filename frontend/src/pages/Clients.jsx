@@ -10,8 +10,9 @@ import { agreementBlind } from '../utils/agreementPrivacy.js';
 import { can } from '../permissions';
 import AtsDataTools from '../components/AtsDataTools.jsx';
 import {
-  ListToolbar, ListFooter, FacetSelect, useLocalFacets,
+  ListToolbar, ListFooter, FacetSelect, useLocalFacets, valueIn,
 } from '../components/ui/ListPageHeader.jsx';
+import { csvToList } from '../components/ats/MultiSelect.jsx'; // tick boxes: several values in one filter (founder 2026-12-04)
 import BranchSwitchZ, { useWorkingBranch } from '../components/atsPlus/BranchSwitchZ.jsx'; // 05.11 the working branch (ATS wave 2 Z)
 import { t as trZ } from '../i18n.jsx'; // the header buttons in Telugu / Hindi (ATS wave 2 Z, 13.06)
 import Combo from '../components/Combo.jsx';
@@ -217,7 +218,7 @@ function expiryOf(c, expiringIds, today, in30) {
 }
 const hitField = (f, c, v) => {
   const got = f.get(c);
-  return (Array.isArray(got) ? got : [got]).some((x) => String(x ?? '') === String(v));
+  return (Array.isArray(got) ? got : [got]).some((x) => valueIn(v, x)); // one value or several ticked ones (founder 2026-12-04: tick boxes)
 };
 const inView = (c, v) => !(v === 'active' && statusOf(c) === 'Inactive')
   && !(v === 'outstanding' && !(c.invoiceSummary?.outstanding > 0.5));
@@ -444,8 +445,8 @@ export default function Clients() {
   const has = (k) => (meta?.filters || []).includes(k);
   // a picked recruiter keeps only the requirements they are on (founder 2026-12-03): their specializations, qualifications, designations
   const recruiterOk = (x) => !ef.recruiter || !Array.isArray(x.r) || x.r.includes(ef.recruiter);
-  const pairsOf = (c, skip) => (c.reqPairs || []).filter((x) => recruiterOk(x) && (skip === 'reqId' || !ef.reqId || String(ef.reqId).split(',').includes(x.id)) && (skip === 'reqSpec' || !ef.reqSpec || x.s === ef.reqSpec)
-    && (skip === 'reqQual' || !ef.reqQual || x.q === ef.reqQual) && (skip === 'reqTitle' || !ef.reqTitle || x.t === ef.reqTitle));
+  const pairsOf = (c, skip) => (c.reqPairs || []).filter((x) => recruiterOk(x) && (skip === 'reqId' || !ef.reqId || String(ef.reqId).split(',').includes(x.id)) && (skip === 'reqSpec' || !ef.reqSpec || valueIn(ef.reqSpec, x.s))
+    && (skip === 'reqQual' || !ef.reqQual || valueIn(ef.reqQual, x.q)) && (skip === 'reqTitle' || !ef.reqTitle || valueIn(ef.reqTitle, x.t)));
   const activeFilterCount = Object.values(filters).filter(Boolean).length;
   const panelFilterCount = Object.entries(filters).filter(([k, v]) => k !== 'search' && v).length;
 
@@ -591,19 +592,22 @@ export default function Clients() {
     { key: 'reqId', label: 'Requirement', value: filters.reqId ? String(filters.reqId).split(',').map((v) => reqLabelOf.get(v) || v).join(', ') : '', onRemove: () => setFilter({ reqId: '' }) },
     { key: 'signedYear', label: 'Signed in', value: filters.signedYear || '', onRemove: () => setFilter({ signedYear: '' }) },
     { key: 'renewMonth', label: 'Renews', value: filters.renewMonth ? String(filters.renewMonth).split(',').map(monthWords).join(', ') : '', onRemove: () => setFilter({ renewMonth: '' }) },
-    { key: 'feeTerm', label: 'Commission', value: filters.feeTerm, onRemove: () => setFilter({ feeTerm: '' }) },
-    { key: 'replTerm', label: 'Replacement', value: filters.replTerm, onRemove: () => setFilter({ replTerm: '' }) },
-    { key: 'payTerm', label: 'Payment due', value: filters.payTerm, onRemove: () => setFilter({ payTerm: '' }) },
-    { key: 'gstPct', label: 'GST', value: filters.gstPct ? `${filters.gstPct}${filters.gstPct === 'Not set' ? '' : '%'}` : '', onRemove: () => setFilter({ gstPct: '' }) },
-    { key: 'tdsPct', label: 'TDS', value: filters.tdsPct ? `${filters.tdsPct}${filters.tdsPct === 'Not set' ? '' : '%'}` : '', onRemove: () => setFilter({ tdsPct: '' }) },
+    { key: 'feeTerm', label: 'Commission', value: filters.feeTerm ? csvToList(filters.feeTerm).join(', ') : '', onRemove: () => setFilter({ feeTerm: '' }) },
+    { key: 'replTerm', label: 'Replacement', value: filters.replTerm ? csvToList(filters.replTerm).join(', ') : '', onRemove: () => setFilter({ replTerm: '' }) },
+    { key: 'payTerm', label: 'Payment due', value: filters.payTerm ? csvToList(filters.payTerm).join(', ') : '', onRemove: () => setFilter({ payTerm: '' }) },
+    { key: 'gstPct', label: 'GST', value: filters.gstPct ? csvToList(filters.gstPct).map((g) => `${g}${g === 'Not set' ? '' : '%'}`).join(', ') : '', onRemove: () => setFilter({ gstPct: '' }) },
+    { key: 'tdsPct', label: 'TDS', value: filters.tdsPct ? csvToList(filters.tdsPct).map((g) => `${g}${g === 'Not set' ? '' : '%'}`).join(', ') : '', onRemove: () => setFilter({ tdsPct: '' }) },
     { key: 'waiting', label: 'Agreements', value: filters.waiting ? 'Waiting for me' : '', onRemove: () => setFilter({ waiting: '' }) },
-    { key: 'location', label: 'City / town', value: filters.location, onRemove: () => setFilter({ location: '' }) },
-    { key: 'state', label: 'State', value: filters.state, onRemove: () => setFilter({ state: '' }) },
-    { key: 'district', label: 'District', value: filters.district, onRemove: () => setFilter({ district: '' }) },
-    { key: 'bdeSeat', label: 'BDE seat', value: filters.bdeSeat ? bdeSeatLabel(filters.bdeSeat) : '', onRemove: () => setFilter({ bdeSeat: '' }) },
+    { key: 'location', label: 'City / town', value: filters.location ? csvToList(filters.location).join(', ') : '', onRemove: () => setFilter({ location: '' }) },
+    { key: 'state', label: 'State', value: filters.state ? csvToList(filters.state).join(', ') : '', onRemove: () => setFilter({ state: '' }) },
+    { key: 'district', label: 'District', value: filters.district ? csvToList(filters.district).join(', ') : '', onRemove: () => setFilter({ district: '' }) },
+    { key: 'bdeSeat', label: 'BDE seat', value: filters.bdeSeat ? csvToList(filters.bdeSeat).map(bdeSeatLabel).join(', ') : '', onRemove: () => setFilter({ bdeSeat: '' }) },
     { key: 'agreement', label: 'Agreement', value: filters.agreement ? agreementStepLabel(filters.agreement) : '', onRemove: () => setFilter({ agreement: '' }) },
     { key: 'hasOpen', label: 'Has open requirements', value: HAS_OPEN_LABEL[filters.hasOpen] || '', onRemove: () => setFilter({ hasOpen: '' }) },
     { key: 'outstanding', label: 'Has unpaid invoices', value: filters.outstanding ? 'Yes' : '', onRemove: () => setFilter({ outstanding: '' }) },
+    { key: 'reqSpec', label: 'Specialization', value: filters.reqSpec ? csvToList(filters.reqSpec).join(', ') : '', onRemove: () => setFilter({ reqSpec: '' }) },
+    { key: 'reqQual', label: 'Qualification', value: filters.reqQual ? csvToList(filters.reqQual).join(', ') : '', onRemove: () => setFilter({ reqQual: '' }) },
+    { key: 'reqTitle', label: 'Designation', value: filters.reqTitle ? csvToList(filters.reqTitle).join(', ') : '', onRemove: () => setFilter({ reqTitle: '' }) },
     { key: 'overdue', label: 'Late', value: filters.overdue ? `${filters.overdue}+ days` : '', onRemove: () => setFilter({ overdue: '' }) },
   ];
 
@@ -851,19 +855,19 @@ export default function Clients() {
         {(has('agreement') || seeAgreement) && <FacetSelect label="Signed?" value={filters.signed} onChange={(v) => setFilter({ signed: v })} options={facets.signed} allLabel="Signed or not" />}
         {(has('agreement') || seeAgreement) && (facets.signedYear || []).length > 0 && <FacetSelect multi label="Agreement signed in" value={filters.signedYear} onChange={(v) => setFilter({ signedYear: v })} options={[...(facets.signedYear || [])].sort((a, b) => String(b.value).localeCompare(String(a.value)))} allLabel="Any year" title="The year the client signed the agreement" />}
         {(has('agreement') || seeAgreement) && (facets.renewMonth || []).length > 0 && <FacetSelect multi label="Renews / ends" value={filters.renewMonth} onChange={(v) => setFilter({ renewMonth: v })} options={[...(facets.renewMonth || [])].sort((a, b) => String(a.value).localeCompare(String(b.value)))} allLabel="Any month" title="When the agreement's current term ends: the written end date, else 12 months from its start" />}
-        {(facets.feeTerm || []).length > 0 && <FacetSelect label="Commission" value={filters.feeTerm} onChange={(v) => setFilter({ feeTerm: v })} options={facets.feeTerm} allLabel="Any commission" title="The agreed fee: % of annual CTC, fixed amount or slabs" />}
-        {(facets.replTerm || []).length > 0 && <FacetSelect label="Replacement" value={filters.replTerm} onChange={(v) => setFilter({ replTerm: v })} options={facets.replTerm} allLabel="Any replacement period" title="The agreed replacement / guarantee period" />}
-        {(facets.payTerm || []).length > 0 && <FacetSelect label="Payment due" value={filters.payTerm} onChange={(v) => setFilter({ payTerm: v })} options={facets.payTerm} allLabel="Any payment terms" title="When the invoice must be paid" />}
-        {(facets.gstPct || []).length > 0 && <FacetSelect label="GST %" value={filters.gstPct} onChange={(v) => setFilter({ gstPct: v })} options={facets.gstPct} allLabel="Any GST %" title="Which GST % each client is billed at" />}
-        {(facets.tdsPct || []).length > 0 && <FacetSelect label="TDS %" value={filters.tdsPct} onChange={(v) => setFilter({ tdsPct: v })} options={facets.tdsPct} allLabel="Any TDS %" title="Which TDS % each client deducts" />}
-        {(facets.bdeSeat || []).length > 0 && <FacetSelect label="BDE seat" value={filters.bdeSeat || ''} onChange={(v) => setFilter({ bdeSeat: v })} options={facets.bdeSeat} allLabel="Both BDE seats" title="Education clients of BDE EDU 1 or BDE EDU 2 (from their sheets); both seats still see every client" />}
-        <FacetSelect label="Specialization" value={filters.reqSpec || ''} onChange={(v) => setFilter({ reqSpec: v })} options={facets.reqSpec} allLabel="All specializations" title="Clients whose requirements ask for this specialization" />
-        <FacetSelect label="Qualification" value={filters.reqQual || ''} onChange={(v) => setFilter({ reqQual: v })} options={facets.reqQual} allLabel="All qualifications" title="Clients whose requirements ask for this qualification" />
-        <FacetSelect label="Designation" value={filters.reqTitle || ''} onChange={(v) => setFilter({ reqTitle: v })} options={facets.reqTitle} allLabel="All designations" title="Clients with a requirement for this role" />
+        {(facets.feeTerm || []).length > 0 && <FacetSelect multi label="Commission" value={filters.feeTerm} onChange={(v) => setFilter({ feeTerm: v })} options={facets.feeTerm} allLabel="Any commission" title="The agreed fee: % of annual CTC, fixed amount or slabs" />}
+        {(facets.replTerm || []).length > 0 && <FacetSelect multi label="Replacement" value={filters.replTerm} onChange={(v) => setFilter({ replTerm: v })} options={facets.replTerm} allLabel="Any replacement period" title="The agreed replacement / guarantee period" />}
+        {(facets.payTerm || []).length > 0 && <FacetSelect multi label="Payment due" value={filters.payTerm} onChange={(v) => setFilter({ payTerm: v })} options={facets.payTerm} allLabel="Any payment terms" title="When the invoice must be paid" />}
+        {(facets.gstPct || []).length > 0 && <FacetSelect multi label="GST %" value={filters.gstPct} onChange={(v) => setFilter({ gstPct: v })} options={facets.gstPct} allLabel="Any GST %" title="Which GST % each client is billed at" />}
+        {(facets.tdsPct || []).length > 0 && <FacetSelect multi label="TDS %" value={filters.tdsPct} onChange={(v) => setFilter({ tdsPct: v })} options={facets.tdsPct} allLabel="Any TDS %" title="Which TDS % each client deducts" />}
+        {(facets.bdeSeat || []).length > 0 && <FacetSelect multi label="BDE seat" value={filters.bdeSeat || ''} onChange={(v) => setFilter({ bdeSeat: v })} options={facets.bdeSeat} allLabel="Both BDE seats" title="Education clients of BDE EDU 1 or BDE EDU 2 (from their sheets); both seats still see every client" />}
+        <FacetSelect multi label="Specialization" value={filters.reqSpec || ''} onChange={(v) => setFilter({ reqSpec: v })} options={facets.reqSpec} allLabel="All specializations" title="Clients whose requirements ask for this specialization" />
+        <FacetSelect multi label="Qualification" value={filters.reqQual || ''} onChange={(v) => setFilter({ reqQual: v })} options={facets.reqQual} allLabel="All qualifications" title="Clients whose requirements ask for this qualification" />
+        <FacetSelect multi label="Designation" value={filters.reqTitle || ''} onChange={(v) => setFilter({ reqTitle: v })} options={facets.reqTitle} allLabel="All designations" title="Clients with a requirement for this role" />
         {(facets.reqId || []).length > 0 && <FacetSelect multi label="Requirement" value={filters.reqId || ''} onChange={(v) => setFilter({ reqId: v })} options={facets.reqId} allLabel="All requirements" title="The requirements of the clients shown - pick a recruiter to see only theirs" />}
-        {showPlaces && <FacetSelect label="State" value={filters.state} onChange={(v) => setFilter({ state: v })} options={facets.state} allLabel="All states" />}
-        {showPlaces && <FacetSelect label="District" value={filters.district} onChange={(v) => setFilter({ district: v })} options={facets.district} allLabel="All districts" title="Where the agreement's address names the district" />}
-        {showPlaces && <FacetSelect label="City / town" value={filters.location} onChange={(v) => setFilter({ location: v })} options={facets.location} allLabel="All cities / towns" />}
+        {showPlaces && <FacetSelect multi label="State" value={filters.state} onChange={(v) => setFilter({ state: v })} options={facets.state} allLabel="All states" />}
+        {showPlaces && <FacetSelect multi label="District" value={filters.district} onChange={(v) => setFilter({ district: v })} options={facets.district} allLabel="All districts" title="Where the agreement's address names the district" />}
+        {showPlaces && <FacetSelect multi label="City / town" value={filters.location} onChange={(v) => setFilter({ location: v })} options={facets.location} allLabel="All cities / towns" />}
       </FilterCard>
 
       {/* THE RECRUITER'S REQUIREMENTS (founder 2026-12-04: "open & closed & ahh reqs akkada kanipinchali, clients yela kanipistharo alaaga reqs kuda
