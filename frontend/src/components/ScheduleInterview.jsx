@@ -142,7 +142,9 @@ export default function ScheduleInterview({
   }, [q, chosen]);
 
   const linkState = form.provider === 'Google Meet' ? linkCheck(form.meetingLink).state : providerCheck(form.provider, form.meetingLink).state;
-  const ready = chosen && form.date && form.time && panel.length > 0 && !(form.mode === 'Online' && linkState === 'bad');
+  // an online interview needs its meeting link (founder 2026-12-04, "Paste link at booking": no more Jitsi rooms that wait for a host)
+  const needLink = form.mode === 'Online' && !form.meetingLink.trim();
+  const ready = chosen && form.date && form.time && panel.length > 0 && !(form.mode === 'Online' && linkState === 'bad') && !needLink;
 
   const body = (row, i) => ({
     round: many.length > 1 && !roundAll ? roundOf({ round: row.suggestedRound }) : round,
@@ -373,7 +375,10 @@ export default function ScheduleInterview({
           </div>
           <div style={{ marginTop: 8 }}>
             {form.mode === 'Online' ? (
-              <MeetingProviderField provider={form.provider} onProvider={(p) => set({ provider: p })} value={form.meetingLink} onChange={(v) => set({ meetingLink: v })} />
+              <>
+                <MeetingProviderField provider={form.provider} onProvider={(p) => set({ provider: p })} value={form.meetingLink} onChange={(v) => set({ meetingLink: v })} />
+                {needLink && <div className="small-muted" style={{ marginTop: 4, color: 'var(--warn, #b45309)' }}>Paste the meeting link (Google Meet, Zoom or Teams) - it is needed to book an online interview.</div>}
+              </>
             ) : (
               <div style={{ display: 'grid', gap: 8 }}>
                 <div className="rem-grid" style={{ gridTemplateColumns: '1fr' }}>

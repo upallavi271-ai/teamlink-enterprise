@@ -1672,6 +1672,12 @@ router.post('/interviews/:id/book', mayBookHere, async (req, res) => {
     meetingLink = chk.url;
     linkWarning = chk.warning || null;
   }
+  // an online interview needs its meeting link at booking (founder 2026-12-04) - unless an Admin set the company Meet link or the Google
+  // Calendar auto-link
+  if (mode === 'Online' && !meetingLink) {
+    const ms = await IMEET.loadSettings().catch(() => ({}));
+    if (!ms.defaultMeetLink && !ms.calendarAutoLink) return res.status(400).json({ error: IMEET.PASTE_LINK, field: 'meetingLink' });
+  }
   if (!interviewer) return res.status(400).json({ error: 'Add who will take the interview (one or more people).' });
   // CLASHES (ATS audit 2026-11-17): the panel or the candidate already booked within the hour. A warning in the reply, never a block
   // (the booking window checks the same thing first, utils/interviewClash.js, and shows the panel's day).
@@ -1714,8 +1720,8 @@ router.post('/interviews/:id/book', mayBookHere, async (req, res) => {
   }
   if (mode === 'Online' && !meetingLink) {
     const fb = await IMEET.fallbackLink(app);
-    meetingLink = fb.url;
-    autoLinkNote = `No link was given, so ${fb.provider} is used: ${fb.url}`;
+    if (fb) { meetingLink = fb.url; autoLinkNote = `No link was given, so ${fb.provider} is used: ${fb.url}`; }
+    else autoLinkNote = `${autoLinkNote ? `${autoLinkNote} ` : ''}Add the meeting link on the interview before it starts.`;
   }
   await prisma.application.update({
     where: { id: app.id },

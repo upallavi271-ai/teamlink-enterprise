@@ -669,6 +669,7 @@ router.post('/interviews/:id/meeting-link', async (req, res) => {
   if (made.needsAccount || !made.ok) {
     // no Google / Teams account: the company Meet link, else a Jitsi room - saved and mailed to the candidate at once (2026-11-03)
     const fb = await require('../utils/interviewMeet').fallbackLink(app); // eslint-disable-line global-require
+    if (!fb) return res.status(409).json({ needsAccount: true, error: require('../utils/interviewMeet').PASTE_LINK }); // eslint-disable-line global-require
     await prisma.application.update({ where: { id: app.id }, data: { interviewMeetingLink: fb.url } });
     await logAudit({ userId: req.user.id, action: `Meeting link created — ${fb.provider}`, entity: 'Application', entityId: app.id, fromValue: app.interviewMeetingLink || '—', toValue: fb.url });
     await require('../utils/interviewMeet').sendInvites(app.id, 'rescheduled', { actor: req.user, reason: 'The meeting link is added' }).catch(() => null); // eslint-disable-line global-require
