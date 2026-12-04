@@ -70,6 +70,20 @@ async function requirementFacets(user, q) {
     group('internal', ['type']),
     prisma.requirement.count({ where: await where([]) }),
   ]);
+  // THE RECRUITER COUNTS FOLLOW THE LIST'S RULE (founder 2026-12-04, routes/requirements.js recruiterId): a requirement counts for every recruiter
+  // named on it (the main one and the co-recruiters) and for every recruiter whose candidates are on it - once per recruiter.
+  try {
+    const rq = await prisma.requirement.findMany({ where: await where(['recruiterId', 'workedByName']), select: { id: true, recruiterId: true, recruiterIds: true } });
+    const own = rq.length ? await prisma.application.groupBy({ by: ['requirementId', 'ownerRecruiterId'], where: { requirementId: { in: rq.map((r) => r.id) }, ownerRecruiterId: { not: null } } }) : [];
+    const ownBy = new Map();
+    own.forEach((g) => { if (!ownBy.has(g.requirementId)) ownBy.set(g.requirementId, []); ownBy.get(g.requirementId).push(g.ownerRecruiterId); });
+    rec.clear();
+    rq.forEach((r) => {
+      const who = new Set([r.recruiterId, ...String(r.recruiterIds || '').split(',').map((x) => x.trim()), ...(ownBy.get(r.id) || [])].filter(Boolean));
+      if (!who.size) rec.set(null, (rec.get(null) || 0) + 1);
+      who.forEach((u) => rec.set(u, (rec.get(u) || 0) + 1));
+    });
+  } catch { /* the main-recruiter counts stand */ }
   // A job in SEVERAL departments counts once under each of them (utils/reqDepartments.js).
   try {
     const RD = require('./reqDepartments'); // eslint-disable-line global-require

@@ -700,7 +700,8 @@ async function listWhere(req) {
     }
   }
   if (q.recruiterId) {
-    and.push({ OR: MP.parseMulti(q.recruiterId).flatMap((rid) => [{ recruiterId: rid }, { recruiterIds: { contains: rid } }]) });
+    // named on the requirement, or has candidates on it (founder 2026-12-04: "vallaki vunna reqs kuda kanipinchali")
+    and.push({ OR: MP.parseMulti(q.recruiterId).flatMap((rid) => [{ recruiterId: rid }, { recruiterIds: { contains: rid } }, { applications: { some: { ownerRecruiterId: rid } } }]) });
   }
   if (q.tlId) {
     // A TL's jobs include the jobs of the department they are the ONE team lead of.

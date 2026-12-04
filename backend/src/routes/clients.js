@@ -624,7 +624,12 @@ async function clientWorkload(user, clients, { allClients = false } = {}) {
   const today = new Date(`${todayIso}T00:00:00Z`);
   // THE RECRUITERS OF A CLIENT (founder 2026-12-02: "ikkada recruiters names kuda vacheylaaga chudu" - the Clients page's person filter):
   // everyone named on its requirements, the main recruiter and the co-recruiters
-  const coIdsAll = [...new Set(reqRows.flatMap((r) => String(r.recruiterIds || '').split(',').map((x) => x.trim()).filter(Boolean)))];
+  // ... AND the recruiters whose candidates are on it (founder 2026-12-04: "vallaki vunna reqs kuda kanipinchali, vallaki vunna clients" - priyanka P
+  // had candidates at St Peter, Vcare, Centracare and Ajara without being named on those requirements, so the filter left them out)
+  const ownerRows = await prisma.application.groupBy({ by: ['requirementId', 'ownerRecruiterId'], where: { AND: [appScope, appClient, { ownerRecruiterId: { not: null } }] } }).catch(() => []);
+  const ownersByReq = new Map();
+  ownerRows.forEach((g) => { if (!ownersByReq.has(g.requirementId)) ownersByReq.set(g.requirementId, new Set()); ownersByReq.get(g.requirementId).add(g.ownerRecruiterId); });
+  const coIdsAll = [...new Set([...reqRows.flatMap((r) => String(r.recruiterIds || '').split(',').map((x) => x.trim()).filter(Boolean)), ...ownerRows.map((g) => g.ownerRecruiterId)])];
   const coName = new Map(coIdsAll.length ? (await prisma.user.findMany({ where: { id: { in: coIdsAll } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]) : []);
   const out = new Map();
   clients.forEach((c) => {
@@ -731,7 +736,7 @@ async function clientWorkload(user, clients, { allClients = false } = {}) {
       // dhaani related dhey designation lo display avvali") - the page links the three drop-downs through these
       // r: the recruiters on that requirement (founder 2026-12-03: "recruiter name filter pedithey, ahh recruiter ki vunna specialization,
       // designation etc... thanaki related vi anni update avvali") - picking a recruiter leaves only their requirements' values
-      reqPairs: allReqs.map((x) => ({ s: SPC.canon((specLab && x.specialisationId && specLab.spec(x.specialisationId)) || CF.tidy(x.specialisation)) || null, q: (specLab && x.qualificationId && specLab.qual(x.qualificationId)) || null, t: SPC.tidy(x.title) && !CF.isNoteTitle(CF.tidy(x.title)) ? SPC.tidy(x.title) : null, r: [...new Set([x.recruiter && x.recruiter.name, ...String(x.recruiterIds || '').split(',').map((v) => coName.get(v.trim()))].filter(Boolean))] })).filter((x) => x.s || x.q || x.t),
+      reqPairs: allReqs.map((x) => ({ s: SPC.canon((specLab && x.specialisationId && specLab.spec(x.specialisationId)) || CF.tidy(x.specialisation)) || null, q: (specLab && x.qualificationId && specLab.qual(x.qualificationId)) || null, t: SPC.tidy(x.title) && !CF.isNoteTitle(CF.tidy(x.title)) ? SPC.tidy(x.title) : null, r: [...new Set([x.recruiter && x.recruiter.name, ...String(x.recruiterIds || '').split(',').map((v) => coName.get(v.trim())), ...[...(ownersByReq.get(x.id) || [])].map((v) => coName.get(v))].filter(Boolean))] })).filter((x) => x.s || x.q || x.t),
       reqQuals: [...new Set(allReqs.map((x) => specLab && x.qualificationId && specLab.qual(x.qualificationId)).filter(Boolean))],
       reqTitles: [...new Set(allReqs.map((x) => CF.tidy(x.title)).filter((t) => t && !CF.isNoteTitle(t)).map((t) => SPC.tidy(t)))],
       awaitingDecision: awaitingDecision.length,
@@ -757,7 +762,7 @@ async function clientWorkload(user, clients, { allClients = false } = {}) {
       bdePosition: bdeName ? bdeDir.positionFor(bdeName) : null,
       bdeLabel: bdeName ? bdeDir.labelFor(bdeName) : null,
       recruiterName: recruiterName || null,
-      recruiters: [...new Set(allReqs.flatMap((r) => [r.recruiter && r.recruiter.name, ...String(r.recruiterIds || '').split(',').map((x) => coName.get(x.trim()))]).filter(Boolean))].sort(),
+      recruiters: [...new Set(allReqs.flatMap((r) => [r.recruiter && r.recruiter.name, ...String(r.recruiterIds || '').split(',').map((x) => coName.get(x.trim())), ...[...(ownersByReq.get(r.id) || [])].map((x) => coName.get(x))]).filter(Boolean))].sort(),
       accountOwner: c.accountManager || bdeName || null,
       // §8.1 — Client Health badge.
       ...healthOf(last ? last.at : null, reqs.length),
