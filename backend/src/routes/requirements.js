@@ -2873,6 +2873,9 @@ router.get('/:id', async (req, res) => {
     }));
     return res.json({ ...shaped, permissions });
   }
+  // the requirement page says the same as the list (founder 2026-12-04: "medical - keerthana, non it medical - bhavana"): the Manufacturing /
+  // Non IT desk sees a shared Medical client's job as Non IT Medical here too (scope.js medicalShownAs)
+  if (/^medical$/i.test(payload.department || '') && require('../utils/scope').medicalShownAs(req.user)) payload.department = 'Non IT Medical'; // eslint-disable-line global-require
   return res.json({ ...payload, permissions, postingLog: await postingLogOf(requirement.id) });
 });
 
@@ -3772,6 +3775,12 @@ router.put('/:id', JC.requireJobManage(), requirePerm('ats', 'requirements', 'Re
 
     const before = req.requirement;
     const data = pickRequirement(req.body);
+    // the Non IT desk is SHOWN a shared Medical client's job as "Non IT Medical" (GET /:id above): saving its form keeps the job Medical
+    if (/^medical$/i.test(before.department || '') && require('../utils/scope').medicalShownAs(req.user)) { // eslint-disable-line global-require
+      if (/^non it medical$/i.test(data.department || '')) data.department = before.department;
+      if (Array.isArray(data.departments) && /^non it medical$/i.test(String(data.departments[0] || ''))) data.departments = [before.department, ...data.departments.slice(1)];
+    }
+    if (Array.isArray(req.body.departments) && /^medical$/i.test(before.department || '') && /^non it medical$/i.test(String(req.body.departments[0] || '')) && require('../utils/scope').medicalShownAs(req.user)) req.body.departments = [before.department, ...req.body.departments.slice(1)]; // eslint-disable-line global-require
     if (!perms.post) delete data.postingSources; // the sites are the posters' (team lead, BDE TL, Admin), not the BDE's
     await require('../utils/openVocab').applyJob(req, data, before); // typed Education / Qualification / Specialization (2026-10-14) // eslint-disable-line global-require
 
