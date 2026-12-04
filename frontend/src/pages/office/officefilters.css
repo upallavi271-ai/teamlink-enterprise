@@ -45,3 +45,8 @@
 .oe-lg-bar2 .oe-lg-count{flex:1 1 auto}
 @media (min-width:1200px){.ofk{grid-template-columns:repeat(8,minmax(0,1fr))}}
 .ofk-v.mono{white-space:normal;overflow-wrap:anywhere;font-size:12.5px}
+
+/* The several-at-once lists (Category / Vendor / Payment mode) FLOAT over the filters here (founder 2026-12-03: opening
+   one pushed the whole grid apart - MultiPick opens in the page by default, and this grid lines up by its bottom). */
+.ofb .mpk{position:relative}
+.ofb .mpk-panel{position:absolute;top:calc(100% + 4px);left:0;min-width:max(100%,260px);z-index:60;background:#fff;box-shadow:0 12px 28px rgba(15,30,60,.18)}
