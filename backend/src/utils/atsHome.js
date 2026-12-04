@@ -347,9 +347,15 @@ async function loadWorld(appWhere, reqWhere, today) {
     const AS = require('./applicationSeat'); // eslint-disable-line global-require
     const letter = (seat) => { const t = AS.eduTeamOfSeat(AS.normSeat(seat)); return t ? t.slice(-1) : null; };
     seatOf.forEach((v, uid) => { const l = letter(v.code); if (l) eduTeamOfUser.set(uid, l); });
+    // the SAME rule as the Candidates chip and the Interview Calendar: the profile's own seat (its latest follow-up), else its owner's
+    // Education seat (utils/applicationSeat.js eduTeamOfApp); only then the seat shown beside the recruiter
+    await AS.seatMap();
     rows.forEach((x) => {
       const dep = x.wdept !== undefined && x.wdept !== null ? x.wdept : (x.a.requirement && x.a.requirement.department);
-      x.eduTeam = /^education$/i.test(dep || '') && x.who.recruiter ? letter(x.who.recruiter.seat) : null;
+      x.isEdu = /^education$/i.test(dep || '');
+      if (!x.isEdu) { x.eduTeam = null; return; }
+      const own = AS.eduTeamOfApp(x.a.id, x.a.ownerRecruiterId);
+      x.eduTeam = own ? own.slice(-1) : (x.who.recruiter ? letter(x.who.recruiter.seat) : null);
     });
   } catch (err) { console.error('[atsHome] recruiter seats:', err.message); } // eslint-disable-line no-console
   // Per job: who worked on it and the sources on it (the person / source filters on jobs).
@@ -538,7 +544,8 @@ function rowMatches(x, f, except = []) {
   if (on('priority') && !MPH.multiHas(f.priority, r.priority)) return false;
   if (on('source') && !MPH.multiHas(f.source, a.source)) return false;
   for (const k of ['recruiter', 'tl', 'bde']) if (on(k) && !(x.who && x.who[k] && MPH.multiHas(f[k], x.who[k].key))) return false;
-  if (on('eduTeam') && !MPH.multiHas(f.eduTeam, x.eduTeam || '__none__')) return false; // Education Team A / B (2026-12-04)
+  // Education Team A / B (2026-12-04): narrows the EDUCATION rows only (Medical + "Education · Team A" keeps all of Medical)
+  if (on('eduTeam') && x.isEdu && !MPH.multiHas(f.eduTeam, x.eduTeam || '__none__')) return false;
   return true;
 }
 // A job against the filters: its own fields, or (people / source) the
@@ -561,8 +568,7 @@ function reqMatches(w, r, f, except = []) {
     if (!(worked && wantKeys.some((key) => worked.has(key))) && !named) return false;
   }
   // Education Team A / B: an Education job worked on (or named) by a recruiter on that team's seats
-  if (on('eduTeam')) {
-    if (!/^education$/i.test(r.department || '')) return false;
+  if (on('eduTeam') && /^education$/i.test(r.department || '')) {
     const want = MPH.parseMulti(f.eduTeam);
     const team = w.eduTeamOfUser || new Map();
     const people = [...(((w.reqPeople.get(r.id) || {}).recruiter) || new Set())].map((key) => String(key).replace(/^u:/, ''));
@@ -3153,12 +3159,12 @@ function jobDetail(b, reqId) {
 // is not offered.
 // ===========================================================================
 const DRILL_PAGE = 25;
-const DRILL_KEYS = ['d_client', 'd_job', 'd_rec', 'd_tl', 'd_bde', 'd_step', 'd_due', 'd_dept'];
+const DRILL_KEYS = ['d_client', 'd_job', 'd_rec', 'd_seat', 'd_tl', 'd_bde', 'd_step', 'd_due', 'd_dept'];
 // Which drill filters a role gets (a recruiter never sees other people).
 // THE BDE TEAM (user, 2026-10-10): the client managers and their lead see client work by CLIENT MANAGER;
 // no recruiter or team-lead column, name or filter anywhere in their lists. Only the BDE team gets d_bde.
 const DRILL_HIDDEN = {
-  recruiter: ['d_rec', 'd_tl', 'd_bde'], hr: ['d_rec', 'd_tl', 'd_client', 'd_bde'], tl: ['d_tl', 'd_bde'], bde: ['d_rec', 'd_tl'],
+  recruiter: ['d_rec', 'd_seat', 'd_tl', 'd_bde'], hr: ['d_rec', 'd_seat', 'd_tl', 'd_client', 'd_bde'], tl: ['d_tl', 'd_bde'], bde: ['d_rec', 'd_seat', 'd_tl'],
 };
 const DRILL_NO_BDE = ['d_bde'];
 const RECRUITER_FIELDS = ['recruiter', 'recruiterSeat', 'recKey', 'tl', 'tlKey'];
@@ -3233,6 +3239,8 @@ function facetDefs(kind) {
       ['d_client', 'Client', (r) => r.clientKey, (r) => r.client || '—'],
       ['d_job', 'Requirement', (r) => r.requirementId, (r) => r.requirement],
       ['d_rec', 'Recruiter', (r) => r.recKey || '__none__', (r) => r.recruiter || 'Nobody named'],
+      // POSITION (founder 2026-12-04: "ikkada positions filters kuda vundali"): the seat shown beside the recruiter (EDU-3, MED-4, MFG-2 ...)
+      ['d_seat', 'Position', (r) => r.recruiterSeat || '__none__', (r) => r.recruiterSeat || 'No position'],
       ['d_tl', 'Team lead', (r) => r.tlKey || '__none__', (r) => r.tl || 'Nobody named'],
       ['d_bde', 'Client manager (BDE)', (r) => r.bdeKey || '__none__', (r) => r.bde || 'Nobody named'],
       ['d_step', 'Step', (r) => r.step, (r) => r.step],
@@ -3363,6 +3371,7 @@ async function homeList(user, b, setId, q = {}) {
     let opts = [...m.values()];
     if (k === 'd_step') opts.sort((x, y) => (STEP_ORDER.indexOf(x.value) - STEP_ORDER.indexOf(y.value)) || y.count - x.count);
     else if (k === 'd_due') opts.sort((x, y) => DUE_ORDER.indexOf(x.value) - DUE_ORDER.indexOf(y.value));
+    else if (k === 'd_seat') opts.sort((x, y) => (x.value === '__none__') - (y.value === '__none__') || String(x.value).localeCompare(String(y.value), 'en', { numeric: true })); // EDU-1, EDU-2 ... EDU-10, then MED, MFG
     else opts.sort((x, y) => y.count - x.count || String(x.label).localeCompare(String(y.label)));
     opts = opts.filter((o) => !isTest(o.label)).slice(0, 300);
     // every ticked value stays offered, even at 0 (its own label when another row of the set carries it)

@@ -40,7 +40,7 @@ const dateTime = (v) => {
   return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 };
 const FACET_ALL = {
-  d_client: 'All clients', d_job: 'All requirements', d_rec: 'All recruiters', d_tl: 'All team leads', d_bde: 'All client managers', d_step: 'All steps', d_due: 'Any', d_dept: 'All departments',
+  d_client: 'All clients', d_job: 'All requirements', d_rec: 'All recruiters', d_seat: 'All positions', d_tl: 'All team leads', d_bde: 'All client managers', d_step: 'All steps', d_due: 'Any', d_dept: 'All departments',
 };
 
 function DueChip({ r }) {

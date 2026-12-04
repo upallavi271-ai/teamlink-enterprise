@@ -1,4 +1,5 @@
 import { HomeWorkCards } from '../ats/AtsWork.jsx'; // carried over, end of day, AI shortlist approval (round 3)
+import { deptOptionsWithTeams, joinDeptValue, splitDeptValue } from '../../utils/eduTeamDept.js'; // Education Team A / B in the Department list
 import { Fragment, useEffect, useState } from 'react';
 import DashSearchBar from '../search/DashSearchBar.jsx'; // the big search bar: the complete history of whatever is searched
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
@@ -487,17 +488,23 @@ export default function AtsHome() {
   const tlOptions = (opts.tl && (opts.tl.length > 0 || extra.tl))
     ? <FacetSelect multi label="Team lead" value={extra.tl || ''} onChange={(v) => { const p = new URLSearchParams(sp); if (v) p.set('tl', v); else p.delete('tl'); setSp(p, { replace: true }); }} options={opts.tl} allLabel="All team leads" />
     : null;
-  // EDUCATION TEAM A / TEAM B (founder 2026-12-04): shown when the rows hold both teams (or one is picked); by the recruiter's seat
-  const eduTeamOptions = ((opts.eduTeam || []).length > 1 || extra.eduTeam)
-    ? <FacetSelect multi label="Education team" value={extra.eduTeam || ''} onChange={(v) => { const p = new URLSearchParams(sp); if (v) p.set('eduTeam', v); else p.delete('eduTeam'); setSp(p, { replace: true }); }} options={opts.eduTeam || []} allLabel="Team A and Team B" />
-    : null;
+  // EDUCATION TEAM A / TEAM B inside the Department dropdown (founder 2026-12-04: "separate education em avasaram ledhu, departments drop
+  // down lo team a team b ahh ani kanpinchali"): utils/eduTeamDept.js; the URL keeps department=Education and eduTeam=A / B
+  const hasEduTeams = (opts.eduTeam || []).length > 0 || !!extra.eduTeam;
+  const pickDeptTeams = (csvNext) => {
+    const { department, eduTeam } = splitDeptValue(csvNext, joinDeptValue(f.department, extra.eduTeam));
+    const p = new URLSearchParams(sp);
+    if (department) p.set('department', department); else p.delete('department');
+    if (eduTeam) p.set('eduTeam', eduTeam); else p.delete('eduTeam');
+    setSp(p, { replace: true });
+  };
   const pickDept = (d) => { const have = csvToList(f.department); setF({ ...f, department: listToCsv(have.includes(d) ? have.filter((x) => x !== d) : [...have, d]) }); };
   // THE DEPARTMENT CHOOSER (user, 2026-10-05): only when the login has 2+
   // departments (or one is already picked, so it can be cleared).
   const deptTicked = csvToList(f.department);
   const deptList = ((data && data.deptChoices) || []).filter((o) => o.count > 0 || o.jobs > 0 || deptTicked.includes(o.value));
-  const showDept = deptList.length > 1 || !!f.department;
-  const deptName = deptTicked.map((d) => (deptList.find((o) => o.value === d) || {}).label || (d === '__none__' ? 'No department' : d)).join(' + ');
+  const showDept = deptList.length > 1 || !!f.department || hasEduTeams;
+  const deptName = deptTicked.map((d) => (deptList.find((o) => o.value === d) || {}).label || (d === '__none__' ? 'No department' : d)).join(' + ') + (extra.eduTeam ? ` (${extra.eduTeam.split(',').map((t) => `Team ${t}`).join(' + ')})` : '');
   // the overall count on "All departments" (2026-11-18): every department's in-process count added up
   const deptAllText = `All departments (${fmt(deptList.reduce((s, o) => s + (Number(o.count) || 0), 0))} in process)`;
   const deptText = (o) => `${o.label} (${o.count ? `${fmt(o.count)} in process` : `${fmt(o.jobs)} open ${o.jobs === 1 ? 'requirement' : 'requirements'}`})`;
@@ -593,7 +600,7 @@ export default function AtsHome() {
       )}
     </div>
   );
-  const extraChips = EXTRA_FILTERS.filter(([k]) => extra[k] && !(k === 'tl' && tlOptions) && !(k === 'eduTeam' && eduTeamOptions)).map(([k, l]) => (
+  const extraChips = EXTRA_FILTERS.filter(([k]) => extra[k] && !(k === 'tl' && tlOptions) && !(k === 'eduTeam' && showDept)).map(([k, l]) => (
     <StatusChip key={k} tone="blue">
       {l}: {labelOf(k, extra[k])}{' '}
       <button type="button" className="link-btn" aria-label={`Remove ${l}`} onClick={() => dropExtra(k)}>✕</button>
@@ -628,11 +635,10 @@ export default function AtsHome() {
           <div className="av4-tools">
             {dashboardOfPicker}
             {showDept && (
-              <MultiSelect label="Department" allLabel={deptAllText} value={f.department || ''} onChange={(csv) => setF({ ...f, department: csv })} options={deptList.map((o) => ({ value: o.value, label: deptText(o) }))} />
+              <MultiSelect label="Department" allLabel={deptAllText} value={joinDeptValue(f.department, extra.eduTeam)} onChange={pickDeptTeams} options={deptOptionsWithTeams(deptList.map((o) => ({ value: o.value, label: deptText(o) })), { show: hasEduTeams })} />
             )}
             <PageFilterBar multiClient multiPeople className="av4-pfb" value={f} onChange={setF} show={{ ...show, department: false, jobType: true }} options={barOptions} ranges={RANGES} extraSet={Object.keys(extra).length > 0} onClear={clearAll}>
               {tlOptions}
-              {eduTeamOptions}
             </PageFilterBar>
             {data && data.mayExport && <DashboardExport url="/dashboard/ats/home/export" params={params} />}
             <button type="button" className="btn btn-primary av4-refresh" onClick={() => setReload((n) => n + 1)} disabled={loading} title="Load the numbers again">
@@ -694,7 +700,7 @@ export default function AtsHome() {
       {/* Row 1: the department chooser (2+ departments). "Your area" is in the top bar. */}
       {showDept && (
       <div className={`ah-deptbar${f.department ? ' is-picked' : ''}`}>
-        <MultiSelect label="Department" allLabel={deptAllText} value={f.department || ''} onChange={(csv) => setF({ ...f, department: csv })} options={deptList.map((o) => ({ value: o.value, label: deptText(o) }))} />
+        <MultiSelect label="Department" allLabel={deptAllText} value={joinDeptValue(f.department, extra.eduTeam)} onChange={pickDeptTeams} options={deptOptionsWithTeams(deptList.map((o) => ({ value: o.value, label: deptText(o) })), { show: hasEduTeams })} />
         {f.department && <button type="button" className="btn btn-sm ah-dept-all" onClick={() => setF({ ...f, department: '' })}>✕ All departments</button>}
         {f.department && <span className="small-muted">Everything below is {deptName} only.</span>}
       </div>

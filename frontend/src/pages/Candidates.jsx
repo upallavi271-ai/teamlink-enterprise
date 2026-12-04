@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { deptOptionsWithTeams, joinDeptValue, splitDeptValue } from '../utils/eduTeamDept.js'; // Education Team A / B in the Department list
 import MissingHint from '../components/ui/MissingHint.jsx';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../api';
@@ -841,7 +842,7 @@ export default function Candidates() {
   // the board, the cards and the Filters panel stay one set. Options come
   // from the candidates facets (cascading, with counts).
   const pfValue = {
-    department: hier.department || '',
+    department: joinDeptValue(hier.department, filters.eduTeam), // Education · Team A / B show inside the Department list (2026-12-04)
     clientId: filters.clientId || '',
     recruiterId: hier.recruiter || '',
     bdeId: filters.bde || '',
@@ -851,7 +852,9 @@ export default function Candidates() {
     jobType: filters.jobType || '',
   };
   function setPageFilters(v) {
-    const n = v || {};
+    const n0 = v || {};
+    const dt = splitDeptValue(n0.department, pfValue.department); // "Education · Team A" -> department=Education + eduTeam=A
+    const n = { ...n0, department: dt.department };
     setHier((h) => ({ ...h, department: n.department || '', ...(n.department !== h.department ? { section: '' } : {}), recruiter: n.recruiterId || '' }));
     const d = rangeDates(n.range || '', n.from || '', n.to || '');
     setDateRange({ range: n.range || '', from: n.from || '', to: n.to || '' });
@@ -863,10 +866,11 @@ export default function Candidates() {
       appliedFrom: d.from || '',
       appliedTo: d.to || '',
       jobType: n.jobType || '',
+      eduTeam: dt.eduTeam,
     }));
   }
   const pfOptions = {
-    department: withCurrent(facets.department, hier.department),
+    department: (() => { const d = withCurrent(facets.department, hier.department); return deptOptionsWithTeams(d, { show: d.some((o) => /^education$/i.test(o.value)) || !!filters.eduTeam }); })(),
     clientId: withCurrent(facets.clientId, filters.clientId),
     people: [
       ...withCurrent(facets.recruiter, hier.recruiter, personLabel(hier.recruiter)).map((o) => ({ ...o, value: `rec:${o.value}`, group: 'Recruiters' })),
@@ -1514,10 +1518,6 @@ export default function Candidates() {
           show={{ department: true, dateRange: false, client: false, people: show.recruiter || show.bde, jobType: true }}
         />
         <HierarchyFilter multi value={hier} onChange={setHier} show={{ department: false, tl: false, recruiter: false }} />
-        {/* EDUCATION TEAM A / TEAM B (founder 2026-12-04): by the profile's seat, EDU-1..5 Team A, EDU-6..10 Team B */}
-        {!['CLIENT', 'CANDIDATE'].includes(user?.role) && (!hier.department || /education/i.test(hier.department) || filters.eduTeam) && (
-          <MultiSelect label="Education team" value={filters.eduTeam || ''} onChange={(v) => setFilter({ eduTeam: v })} allLabel="Team A and Team B" options={[{ value: 'A', label: 'Team A (EDU-1 to EDU-5)' }, { value: 'B', label: 'Team B (EDU-6 to EDU-10)' }]} />
-        )}
         {!masterView && (
           <>
             {show.tl && (

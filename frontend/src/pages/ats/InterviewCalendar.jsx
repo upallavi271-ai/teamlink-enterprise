@@ -1,4 +1,5 @@
 import { t as tr } from '../../i18n.jsx'; // ATS headings in Telugu / Hindi (ATS wave 2 Z, 13.06)
+import { deptOptionsWithTeams, joinDeptValue, splitDeptValue } from '../../utils/eduTeamDept.js'; // Education Team A / B in the Department list
 import { useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, useSearchParams } from 'react-router-dom';
 import { ListFilterStrip, useListXf } from '../../components/ats/ListFilters.jsx';
@@ -199,7 +200,7 @@ function calPred(r, k, v) {
     case 'requirement': return valueIn(v, r.requirement.title);
     case 'candidate': return valueIn(v, r.candidate.name);
     case 'hiringType': return valueIn(v, r.hiringType);
-    case 'eduTeam': return valueIn(v, r.requirement.eduTeam ? r.requirement.eduTeam.slice(-1) : null);
+    case 'eduTeam': return !/^education$/i.test(r.requirement.department || '') || valueIn(v, r.requirement.eduTeam ? r.requirement.eduTeam.slice(-1) : null); // Education rows only
     case 'spec': case 'qual': case 'desig': case 'expBand': return !!r.person && valueIn(v, r.person[k]);
     default: return true;
   }
@@ -1069,15 +1070,14 @@ export default function InterviewCalendar() {
       <div className="iv4-filters" role="search">
         <PageFilterBar
           className="iv4-pfb iv4-pfb-a"
-          value={pf}
-          onChange={(v) => { setPf(v); setDrill(null); }}
-          options={pfOptions}
+          value={{ ...pf, department: joinDeptValue(pf.department, filters.eduTeam) }}
+          onChange={(v) => { const dt = splitDeptValue(v.department, joinDeptValue(pf.department, filters.eduTeam)); setPf({ ...v, department: dt.department }); setFilter({ eduTeam: dt.eduTeam }); setDrill(null); }}
+          options={{ ...pfOptions, department: deptOptionsWithTeams(pfOptions.department, { show: (barFacets.eduTeam || []).length > 0 || !!filters.eduTeam, counts: Object.fromEntries((barFacets.eduTeam || []).map((o) => [o.value, o.count])) }) }}
           show={{ department: true, dateRange: false, client: true, people: false }}
         />
         <FacetSelect multi label="Requirement" value={filters.requirement} onChange={(v) => setFilter({ requirement: v })} options={barFacets.requirement} allLabel="All requirements" />
         <FacetSelect multi label="Interview type" value={filters.type} onChange={pickType} options={barTypeOptions} allLabel="All types" />
         <FacetSelect multi label="Status" value={filters.status} onChange={(v) => setFilter({ status: v })} options={barFacets.status} allLabel="All statuses" />
-        {((barFacets.eduTeam || []).length > 0 || filters.eduTeam) && <FacetSelect multi label="Education team" value={filters.eduTeam} onChange={(v) => setFilter({ eduTeam: v })} options={barFacets.eduTeam || []} allLabel="Team A and Team B" />}
         <PageFilterBar
           className="iv4-pfb iv4-pfb-b"
           value={pf}
