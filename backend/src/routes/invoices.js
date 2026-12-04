@@ -19,6 +19,7 @@ const { raiseJoiningInvoice, isInternalHire } = require('../utils/joining');
 const {
   REQ_ATTR_SELECT, loadHierarchy, attributeApplication, hierarchyPayload, attributionData, tlSeatOf,
 } = require('../utils/invoiceHierarchy');
+const { payerName } = require('../utils/payerName');
 // P4 — GST & TDS: the one calculation (utils/invoiceTax.js).
 const TAX = require('../utils/invoiceTax');
 // 2026-10-14 — one client = one row: the grouping, the number a new candidate line takes, and the payment split.
@@ -578,6 +579,7 @@ function paymentHistoryOf(i, received, txnById) {
       bankLineDate: t ? t.date : null,
       bankLineReference: t ? (t.reference || null) : null,
       bankLineState: t ? t.reconStatus : null,
+      payer: t ? payerName(t.description) : null, // who the bank says sent it (utils/payerName.js)
       // where the receipt came from, and whether a real bank credit stands behind it (utils/invoiceVerify.js)
       source: IV.sourceOf(p),
       verified: IV.rowVerified(p, p.bankTxnId ? (t || null) : null),
@@ -654,7 +656,7 @@ async function buildRegister(user, query) {
   // The statement lines behind the receipts (one query), for the Bank Line links and the reconciliation status.
   const txnIds = [...new Set(invoices.flatMap((x) => x.payments.map((p) => p.bankTxnId)).filter(Boolean))];
   const txnRows = txnIds.length
-    ? await prisma.bankTransaction.findMany({ where: { id: { in: txnIds } }, select: { id: true, date: true, reference: true, reconStatus: true, amount: true, type: true, matchedBy: true, matchedDate: true, importFile: true } })
+    ? await prisma.bankTransaction.findMany({ where: { id: { in: txnIds } }, select: { id: true, date: true, reference: true, reconStatus: true, amount: true, type: true, matchedBy: true, matchedDate: true, importFile: true, description: true } })
     : [];
   const txnById = new Map(txnRows.map((t) => [t.id, t]));
   // bank credits matched to an invoice but not yet posted as a receipt (state Matched): the invoice says so instead of a bare Pending

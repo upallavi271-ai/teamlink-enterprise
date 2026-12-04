@@ -34,6 +34,8 @@ export const ciHeadClass = (key) => [CI_NUM.has(key) ? 'num' : '', `c-${key}`, k
 
 const tdsWordOf = (g) => (g.tdsLines === 0 ? '—' : g.tdsInHand === g.tdsLines ? 'Received' : (g.tdsInHand ? `${g.tdsInHand} of ${g.tdsLines}` : 'Pending'));
 const sentShort = (g) => (g.sentAll ? `${g.sentVia}${g.sentDate ? ` · ${fmtD(g.sentDate)}` : ''}` : (g.sentSome ? 'Some only' : 'Not sent'));
+// the sender names on the bank lines behind this invoice's receipts
+const fromOf = (g) => [...new Set(g.payments.map((p) => p.payer).filter(Boolean))].join(', ');
 const modesOf = (g) => [...new Set(g.payments.map((p) => p.method).filter(Boolean))].join(', ') || '—';
 const joinOrDash = (a) => (a && a.length ? a.join(', ') : '—');
 
@@ -246,13 +248,14 @@ function Panel({
         ) : (
           <div className="ci-tw">
             <table className="ci-pays">
-              <thead><tr><th>Date</th><th className="num">Amount</th><th>Mode</th><th>Reference</th><th>Proof</th></tr></thead>
+              <thead><tr><th>Date</th><th className="num">Amount</th><th>Payment from</th><th>Mode</th><th>Reference</th><th>Proof</th></tr></thead>
               <tbody>
                 {g.payments.map((p) => (
                   <Fragment key={p.id}>
                   <tr title={p.lines > 1 ? `One payment shared across ${p.lines} candidate lines` : undefined}>
                     <td>{p.date ? fmtD(p.date) : 'date not recorded'}</td>
                     <td className="num">{money2(p.amount)}</td>
+                    <td>{p.payer || '—'}</td>
                     <td>{p.method || '—'}</td>
                     <td>{p.reference || p.bankLineReference || '—'}</td>
                     <td>
@@ -269,7 +272,7 @@ function Panel({
                     </td>
                   </tr>
                   {lineOf === p.id && p.bankTxnId && (
-                    <tr><td colSpan={5}><BankLineView invoiceId={p.invoiceId} txnId={p.bankTxnId} /></td></tr>
+                    <tr><td colSpan={6}><BankLineView invoiceId={p.invoiceId} txnId={p.bankTxnId} /></td></tr>
                   )}
                   </Fragment>
                 ))}
@@ -321,7 +324,11 @@ export function ClientInvoiceRow({
           {g.status === 'Cancelled' && <div className="small-muted">cancelled</div>}
         </td>
         <td>{fmtD(g.invoiceDate)}</td>
-        <td title={g.client}><div className="inv-cell-ellip ci-client">{g.client}</div></td>
+        <td title={fromOf(g) ? `${g.client}
+Payment from: ${fromOf(g)}` : g.client}>
+          <div className="inv-cell-ellip ci-client">{g.client}</div>
+          {fromOf(g) && <div className="inv-cell-ellip ci-client small-muted">Payment from: {fromOf(g)}</div>}
+        </td>
         <td title={g.billingTypes.join('\n') || undefined}><div className="inv-cell-ellip inv-ell-bt">{g.billingType}</div></td>
         <td title={g.gstins.join('\n') || undefined}>{joinOrDash(g.gstins)}</td>
         <td><div className="inv-cell-ellip inv-ell-bt" title={g.departments.join(', ') || undefined}>{joinOrDash(g.departments)}</div></td>
