@@ -11,7 +11,7 @@ import { ComposeModal, Field, AiAssist, useSubmit, CheckLine } from '../../compo
 import ApprovalChain, { ApprovalChainLine, fmtDateTime } from '../../components/ApprovalChain.jsx';
 import DataIoBar from '../../components/dataio/DataIoBar.jsx';
 import { useSearchParams } from 'react-router-dom';
-import ExitApprovals, { ExitChecklist, ExitLetters, ExitRecordModal, EditDateModal } from './ExitCenter.jsx';
+import ExitApprovals, { ExitChecklist, ExitLetters, ExitRecordModal, EditDateModal, CancelResignationModal } from './ExitCenter.jsx';
 import './Resignation.css';
 
 // ---------------------------------------------------------------------------
@@ -260,7 +260,7 @@ function ResignationFormModal({ isHR, employees, me, onClose, onSaved }) {
           {isHR && !employeeId && <EmptyMini>Pick the employee to fill in their details.</EmptyMini>}
           {blocked && (
             <div className="rsg-warn" style={{ marginTop: 10 }}>
-              There is already a resignation on file that is {cfg.openResignation.status.toLowerCase()}. It has to be decided or withdrawn first.
+              There is already a resignation on file that is {cfg.openResignation.status.toLowerCase()}. It has to be decided or cancelled first.
             </div>
           )}
 
@@ -428,6 +428,7 @@ function printLetter(node, title) {
 
 // ---- ONE RESIGNATION: the letter as filed + its full approval history -------
 function ResignationDetailModal({ id, isHR, myEmployeeId, onClose, onChanged }) {
+  const [cancelling, setCancelling] = useState(false);
   // EDIT THE DATES (founder 2026-10-26: "resignation lo edit access - super admin ki, hr ki vundali"): resigned on, notice days and the
   // last working day (it follows resigned on + notice days). The server lets only the HR desk / Super Admin save.
   const [editDates, setEditDates] = useState(false);
@@ -501,6 +502,13 @@ function ResignationDetailModal({ id, isHR, myEmployeeId, onClose, onChanged }) 
             <div><span>Submitted</span><b>{r.submittedAt ? fmtDateTime(r.submittedAt) : '—'}</b></div>
             <div><span>Submitted By</span><b>{r.submittedBy || r.employeeInfo?.name || '—'}</b></div>
             <div><span>Reporting Manager</span><b>{r.employeeInfo?.reportingManager || '—'}</b></div>
+            {r.cancelled && (
+              <>
+                <div><span>Cancelled by</span><b>{r.cancelled.by || '—'}</b></div>
+                <div><span>Cancelled on</span><b>{fmtDateTime(r.cancelled.at)}</b></div>
+                <div className="rsg-wide"><span>Why it was cancelled</span><b>{r.cancelled.reason || 'Not recorded'}</b></div>
+              </>
+            )}
           </div>
 
           {isHR && !['Rejected', 'Withdrawn'].includes(r.status) && (
@@ -515,8 +523,8 @@ function ResignationDetailModal({ id, isHR, myEmployeeId, onClose, onChanged }) 
               onSaved={() => { setEditDates(false); load(); onChanged(); }}
             />
           )}
-          <ExitChecklist recordId={r.id} />
-          {isHR && <ExitLetters recordId={r.id} />}
+          <ExitChecklist key={`list:${r.status}`} recordId={r.id} />
+          {isHR && <ExitLetters key={`letters:${r.status}`} recordId={r.id} />}
           <SectionLabel style={{ marginTop: 16 }}>Approval Chain</SectionLabel>
           {mayDecide && lastStep && (
             <Field label="Approved last working date (optional)" hint={`Blank keeps the requested date (${f?.requestedLastWorkingDate ? lorDate(f.requestedLastWorkingDate) : '—'}). Used only when this approval is the final one.`}>
@@ -526,14 +534,20 @@ function ResignationDetailModal({ id, isHR, myEmployeeId, onClose, onChanged }) 
           <ApprovalChain workflow={wf} onDecide={decide} busy={busy} error={error} recordStatus={r.status} />
 
           <div className="rsg-actions">
-            {mine && OPEN.includes(r.status) && (
-              <button className="btn btn-sm" disabled={busy} onClick={() => { if (window.confirm('Withdraw your resignation?')) act(() => api.patch(`/resignations/${id}/withdraw`), 'Could not withdraw'); }}>Withdraw my resignation</button>
+            {r.canCancel && (
+              <button className="btn btn-sm" disabled={busy} onClick={() => setCancelling(true)}>{mine ? 'Cancel my resignation' : 'Cancel resignation'}</button>
             )}
             {isHR && SERVING.includes(r.status) && (
               <button className="btn btn-sm" disabled={busy} onClick={() => act(() => api.patch(`/resignations/${id}/status`, { status: 'Relieved' }), 'Could not relieve')}>Mark Relieved</button>
             )}
           </div>
           {!mayDecide && error && <div className="error-text">{error}</div>}
+          {cancelling && (
+            <CancelResignationModal
+              id={id} name={r.employeeInfo?.name || r.employee?.name} own={!!mine} onNotice={r.status !== 'Pending Approval'}
+              onClose={() => setCancelling(false)} onDone={() => { load(); onChanged(); }}
+            />
+          )}
         </div>
       )}
     </Modal>
@@ -604,6 +618,7 @@ function ResignationList({ onOpenExit }) {
   const [recording, setRecording] = useState(false);
   const [openId, setOpenId] = useState(null);
   const [settings, setSettings] = useState(false);
+  const [cancelling, setCancelling] = useState(null); // the row whose resignation is being cancelled
 
   function load() {
     api.get('/resignations').then((res) => setRecords(res.data)).catch((err) => setError(err.response?.data?.error || 'Could not load resignations'));
@@ -690,6 +705,12 @@ function ResignationList({ onOpenExit }) {
         <ResignationDetailModal id={openId} isHR={isHR} myEmployeeId={user?.employeeId} onClose={() => setOpenId(null)} onChanged={load} />
       )}
       {settings && <FormSettingsModal onClose={() => setSettings(false)} />}
+      {cancelling && (
+        <CancelResignationModal
+          id={cancelling.id} name={cancelling.employee?.name} own={cancelling.employeeId === user?.employeeId} onNotice={cancelling.status !== 'Pending Approval'}
+          onClose={() => setCancelling(null)} onDone={load}
+        />
+      )}
 
       <StatRow cells={[
         { value: summary?.pendingApproval ?? pendingApproval, label: 'Pending Approval' },
@@ -779,15 +800,21 @@ function ResignationList({ onOpenExit }) {
                   {r.daysLeft != null ? ` · ${r.daysLeft >= 0 ? `${r.daysLeft} day(s) left` : 'past'}` : ''}
                 </span>
                 {r.workflow && <ApprovalChainLine workflow={r.workflow} compact />}
+                {r.cancelled && (
+                  <div className="rsg-row-meta">Cancelled by <b>{r.cancelled.by || '—'}</b> on {fmtDateTime(r.cancelled.at)}{r.cancelled.reason ? ` · Why: ${r.cancelled.reason}` : ''}</div>
+                )}
                 {r.workflow?.state === 'Pending' && r.workflow.currentApprover && (
                   <div className="rsg-row-meta">With {r.workflow.approvalLevel}: <b>{r.workflow.currentApprover}</b></div>
                 )}
               </span>
-              <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
+              {/* with the Cancel button the row wraps, so the words on the left keep their room */}
+              <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0, ...(r.canCancel ? { flexWrap: 'wrap', justifyContent: 'flex-end', maxWidth: 260 } : null) }}>
                 <span className={`status ${statusCls(r.status)}`}>{r.status}</span>
                 <button className="btn btn-sm" onClick={() => setOpenId(r.id)}>{r.workflow && (r.workflow.currentOwnerUserId === user?.id) ? 'Review' : 'View'}</button>
                 {onOpenExit && <button className="btn btn-sm" onClick={() => onOpenExit(r.id)}>Exit record</button>}
                 {isHR && SERVING.includes(r.status) && <button className="btn btn-sm" onClick={() => relieve(r)}>Relieve</button>}
+                {/* the employee's own filing, or the HR desk for somebody (the server says who may: canCancel) */}
+                {r.canCancel && (r.employeeId !== user?.employeeId || r.ownFiled) && <button className="btn btn-sm" onClick={() => setCancelling(r)}>Cancel resignation</button>}
               </span>
             </AssignRow>
           ))}

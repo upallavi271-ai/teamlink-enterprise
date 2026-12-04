@@ -12,6 +12,7 @@ const resignationInfo = require('../utils/resignationInfo');
 const exitFlow = require('../utils/exitFlow');
 const exitDate = require('../utils/exitDate');
 const { countOnNotice } = require('../utils/onNotice');
+const resignationCancel = require('../utils/resignationCancel');
 
 // Marking a resignation Relieved ends the person's seat (utils/seatRelease.js); this names who did it.
 const seatRelease = require('../utils/seatRelease');
@@ -39,7 +40,7 @@ router.use('/exit', require('./exitCenter'));
 //    checklist Employee Management → Offboarding uses).
 //    A REJECTION ends it; the employee stays as they were.
 // 4. Relieved (the administrative close-out after notice) and Withdrawn (the
-//    employee taking it back) stay single-step, as they always were.
+//    resignation being cancelled, utils/resignationCancel.js) stay single-step.
 // ---------------------------------------------------------------------------
 const WF_RES = 'resignation';
 
@@ -238,7 +239,7 @@ async function detailsFor(ids) {
 // FINAL APPROVAL / REJECTION / closing the chain live in utils/exitFlow.js now (one place for every
 // caller: this router, the Edit form, offboarding). Same effect as before; a rejection now also puts
 // somebody whose status was moved to Exit Process / Notice Period back to Active.
-const { applyApproval, applyRejection, closeChain } = exitFlow;
+const { applyApproval, applyRejection } = exitFlow;
 
 // Who may file a resignation FOR this employee: themselves, or an in-scope
 // login that decides / creates Employee Services records.
@@ -271,8 +272,12 @@ router.get('/', async (req, res, next) => {
       hrConfig(),
     ]);
     const details = await detailsFor(records.map((r) => r.id));
-    // Each row carries its chain summary, so the list says WHO IT IS WAITING ON.
-    res.json(await chain.decorate(WF_RES, records.map((r) => present(r, cfg.noticePeriodDays, details[r.id]))));
+    // Each row carries its chain summary, so the list says WHO IT IS WAITING ON; and whether this person may cancel it / who did.
+    const cancelled = await resignationCancel.cancellationsOf(records.filter((r) => r.status === 'Withdrawn').map((r) => r.id));
+    res.json(await chain.decorate(WF_RES, records.map((r) => ({
+      ...present(r, cfg.noticePeriodDays, details[r.id]),
+      ...resignationCancel.screenFields({ user: req.user, record: r, detail: details[r.id], employee: r.employee, cancelled }),
+    }))));
   } catch (err) {
     next(err);
   }
@@ -535,8 +540,10 @@ router.get('/:id', async (req, res, next) => {
     const view = steps.length ? await workflow.view(WF_RES, record.id, req.user, { canAct }) : null;
     if (view && view.canDirect && !mayAct) view.canDirect = false;
     const location = record.employee ? (record.employee.branch || record.employee.location || null) : null;
+    const cancelled = await resignationCancel.cancellationsOf(record.status === 'Withdrawn' ? [record.id] : []);
     return res.json({
       ...present(record, cfg.noticePeriodDays, detail),
+      ...resignationCancel.screenFields({ user: req.user, record, detail, employee: record.employee, cancelled }),
       employeeInfo: detail
         ? { id: record.employeeId, employeeCode: detail.employeeCode, name: detail.employeeName, department: detail.department, designation: detail.designation, reportingManager: detail.reportingManager, location }
         : await employeeInfo(record.employee),
@@ -659,16 +666,11 @@ async function statusHandler(req, res, next) {
       const detail = await prisma.resignationDetail.findUnique({ where: { recordId: existing.id } });
       return res.json(present(record, cfg.noticePeriodDays, detail));
     }
-    if (status === 'Withdrawn') await closeChain(existing.id, `Not reached — the resignation was withdrawn (${req.user.name || req.user.email})`);
-    const record = await prisma.employeeRecord.update({ where: { id: existing.id }, data: { status } });
-    await prisma.employee.update({
-      where: { id: existing.employeeId },
-      data: SERVING.includes(existing.status) ? { employmentStatus: 'Active', offboardingStatus: null } : {},
-    });
-    await logAudit({ userId: req.user.id, actorName: req.user.name || req.user.email, action: `Resignation ${status}`, entity: 'EmployeeRecord', entityId: record.id, fromValue: existing.status, toValue: status });
-    const detail = await prisma.resignationDetail.findUnique({ where: { recordId: existing.id } });
-    return res.json(present(record, cfg.noticePeriodDays, detail));
+    // What is left is 'Withdrawn': the same cancel as the button on the screen (a reason is required).
+    const out = await resignationCancel.cancelResignation({ record: existing, employee, user: req.user, reason: note });
+    return res.json({ ...present(out.record, cfg.noticePeriodDays, out.detail), warnings: out.warnings });
   } catch (err) {
+    if (err.refused) return res.status(err.status).json({ error: err.message });
     return next(err);
   }
 }
@@ -676,25 +678,22 @@ router.patch('/:id/status', requirePerm(null, 'hrms', 'Employee Services', 'appr
 router.formConfig = formConfig; // the configured exit reasons (Relieve now offers the same list)
 router.statusHandler = statusHandler; // utils: routes/exitCenter.js approve / reject call the same code
 
-// The employee takes their OWN resignation back while it is awaiting
-// approval or during notice. No approval needed.
+// CANCEL A RESIGNATION (utils/resignationCancel.js). The employee cancels their OWN alone - nobody confirms it - while it waits for
+// approval or during notice, up to and including the last working day; the HR desk / Super Admin can cancel for somebody.
+// A reason is required and kept in the history.
 router.patch('/:id/withdraw', async (req, res, next) => {
   try {
-    const existing = await prisma.employeeRecord.findUnique({ where: { id: req.params.id } });
-    if (!existing || existing.type !== 'RESIGNATION') return res.status(404).json({ error: 'Resignation not found' });
-    if (!req.user.employeeId || existing.employeeId !== req.user.employeeId) {
-      return res.status(403).json({ error: 'Only the employee who resigned can withdraw it here.' });
+    const found = await prisma.employeeRecord.findUnique({ where: { id: req.params.id }, include: { employee: true } });
+    if (!found || found.type !== 'RESIGNATION' || !found.employee) return res.status(404).json({ error: 'Resignation not found' });
+    const { employee, ...record } = found;
+    if (!resignationCancel.isOwn(req.user, record) && !resignationCancel.onDesk(req.user, employee)) {
+      return res.status(403).json({ error: 'Only the employee who resigned, or HR / the Super Admin, can cancel it.' });
     }
-    if (!OPEN.includes(existing.status)) return res.status(409).json({ error: `A ${existing.status.toLowerCase()} resignation can no longer be withdrawn.` });
-    await closeChain(existing.id, 'Not reached — the employee withdrew the resignation');
-    const record = await prisma.employeeRecord.update({ where: { id: existing.id }, data: { status: 'Withdrawn' } });
-    if (SERVING.includes(existing.status)) {
-      await prisma.employee.update({ where: { id: existing.employeeId }, data: { employmentStatus: 'Active', offboardingStatus: null } });
-    }
-    await logAudit({ userId: req.user.id, action: 'Resignation withdrawn by the employee', entity: 'EmployeeRecord', entityId: existing.id, fromValue: existing.status, toValue: 'Withdrawn' });
-    const [detail, cfg] = await Promise.all([prisma.resignationDetail.findUnique({ where: { recordId: existing.id } }), hrConfig()]);
-    return res.json(present(record, cfg.noticePeriodDays, detail));
+    const out = await resignationCancel.cancelResignation({ record, employee, user: req.user, reason: req.body && req.body.reason });
+    const cfg = await hrConfig();
+    return res.json({ ...present(out.record, cfg.noticePeriodDays, out.detail), warnings: out.warnings });
   } catch (err) {
+    if (err.refused) return res.status(err.status).json({ error: err.message });
     return next(err);
   }
 });

@@ -22,6 +22,7 @@ const { logAudit } = require('../utils/audit');
 const workflow = require('../utils/approvalWorkflow');
 const exitFlow = require('../utils/exitFlow');
 const exitDate = require('../utils/exitDate');
+const resignationCancel = require('../utils/resignationCancel');
 const { toXlsx, toPdf } = require('../utils/tabularExport');
 const { systemRequesterError } = require('../utils/systemAccounts');
 
@@ -425,7 +426,7 @@ async function timelineOf({ record, employee, detail, steps, day, simple }) {
   });
   if (record.status === 'Withdrawn') {
     const w = audits.find((a) => /withdrawn/i.test(a.action));
-    push({ key: 'withdrawn', label: 'Withdrawn', state: 'rejected', who: w ? w.actorName : null, at: w ? w.createdAt : record.updatedAt });
+    push({ key: 'withdrawn', label: 'Cancelled (withdrawn)', state: 'rejected', who: w ? w.actorName : null, at: w ? w.createdAt : record.updatedAt, note: w && w.reason ? `Reason: ${w.reason}` : null });
     return { items, audits };
   }
   if (rejected) return { items, audits };
@@ -459,7 +460,7 @@ async function timelineOf({ record, employee, detail, steps, day, simple }) {
 }
 
 function eventsOf(audits) {
-  const WANT = /^(Reason for leaving recorded|Exit date changed|Exit dates edited|Exit early release|Exit finalized WITHOUT|Exit sent back|Exit approval finished|Resignation (approved|rejected)|Direct Super Admin)/;
+  const WANT = /^(Reason for leaving recorded|Exit date changed|Exit dates edited|Exit early release|Exit finalized WITHOUT|Exit sent back|Exit approval finished|Resignation (approved|rejected|[Ww]ithdrawn)|Exit checklist cleared|Direct Super Admin)/;
   return audits.filter((a) => WANT.test(a.action)).map((a) => ({
     id: a.id, action: a.action, by: a.actorName || 'System', at: a.createdAt, from: a.fromValue, to: a.toValue, reason: a.reason || null,
   })).reverse();
@@ -530,6 +531,8 @@ async function buildView(req, ctx) {
   const dateChanges = await exitDate.changesFor({ recordId: record.id, limit: 50 });
   const around = await exitFlow.peopleAround(employee);
   const settings = await exitFlow.getSettings();
+  // may this person cancel it now (utils/resignationCancel.js): their own, or the HR desk / Super Admin for somebody
+  const mayCancel = !resignationCancel.blocker({ record, detail, employee, day });
   const actions = {
     canApprove: mayDecide, canReject: mayDecide, canSendBack: mayDecide, direct: canDirect && !canAct,
     canEditDate: desk(user) && !['Rejected', 'Withdrawn'].includes(record.status),
@@ -539,7 +542,8 @@ async function buildView(req, ctx) {
     finalizeBlocked: desk(user) && verdict && !verdict.ok ? verdict.message : null,
     canEarlyRelease: desk(user) && SERVING.includes(record.status) && !!lwd && lwd > day,
     canOverride: isSA(user) && ![...exitFlow.FINAL_STATUSES].includes(employee.employmentStatus) && !['Rejected', 'Withdrawn'].includes(record.status),
-    canWithdraw: isOwn(user, employee) && OPEN.includes(record.status),
+    canWithdraw: mayCancel && isOwn(user, employee),
+    canCancelFor: mayCancel && !isOwn(user, employee) && resignationCancel.onDesk(user, employee),
     canSettings: isSA(user),
     canMark: await exitFlow.deskDirect(user) && !exitFlow.FINAL_STATUSES.includes(employee.employmentStatus) && !isOwn(user, employee),
   };
@@ -565,7 +569,8 @@ async function buildView(req, ctx) {
   };
   if (!own) {
     out.events = eventsOf(audits);
-    out.usage = await usageOf({ record, employee, detail });
+    // a cancelled resignation's date is used nowhere, so there is nothing to compare it with
+    out.usage = record.status === 'Withdrawn' ? null : await usageOf({ record, employee, detail });
     out.people = { tlUserId: around.tl, hrUserId: around.hr };
   }
   return out;

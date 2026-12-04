@@ -336,6 +336,56 @@ export function ExitLetters({ recordId }) {
   );
 }
 
+// ---- CANCEL A RESIGNATION (backend utils/resignationCancel.js): a reason and one press, nobody confirms it. The same box is opened from
+// the Resignation list, the resignation letter and the exit record.
+export function CancelResignationModal({ id, name, own, onNotice, onClose, onDone }) {
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [check, setCheck] = useState(null); // things HR should look at, after it is done
+  async function save() {
+    setBusy(true); setError('');
+    try {
+      const r = await api.patch(`/resignations/${id}/withdraw`, { reason });
+      const w = (r.data && r.data.warnings) || [];
+      onDone(r.data);
+      if (w.length && !own) setCheck(w); else onClose();
+    } catch (e) { setError(err(e, 'Could not cancel the resignation')); setBusy(false); }
+  }
+  return (
+    <Modal
+      title={own ? 'Cancel my resignation' : `Cancel the resignation of ${name}`} onClose={onClose}
+      footer={check ? <button className="btn" onClick={onClose}>Close</button> : (
+        <>
+          <button className="btn" disabled={busy} onClick={onClose}>Keep the resignation</button>
+          <button className="btn btn-primary" disabled={busy || reason.trim().length < 3} onClick={save}>{busy ? 'Cancelling…' : 'Cancel the resignation'}</button>
+        </>
+      )}
+    >
+      <div className="exc">
+        {check ? (
+          <>
+            <div className="exc-info" role="status">The resignation is cancelled. {name} stays on as before.</div>
+            {check.map((w) => <div key={w} className="exc-warn" role="status">Please check: {w}</div>)}
+          </>
+        ) : (
+          <>
+            <div>
+              {own ? 'You stay' : `${name} stays`} on as before{onNotice ? ': the notice period ends and the exit checklist is cleared' : ' and it leaves the approval list'}.
+              {' '}The resignation is kept on file, marked Withdrawn. {own ? 'Your team lead, HR and the Super Admin are told.' : 'The employee, their team lead, HR and the Super Admin are told.'}
+            </div>
+            <div className="field">
+              <label htmlFor="rsg-cancel-why">Why is it being cancelled?</label>
+              <textarea id="rsg-cancel-why" rows="3" maxLength={500} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder={own ? 'For example: I have decided to continue' : 'For example: they have decided to continue'} />
+            </div>
+            {error && <div className="error-text" role="alert">{error}</div>}
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
 export function ExitRecordModal({ id, onClose, onChanged, autoEdit = false }) {
   const [v, setV] = useState(null);
   const [loadError, setLoadError] = useState('');
@@ -348,6 +398,7 @@ export function ExitRecordModal({ id, onClose, onChanged, autoEdit = false }) {
   const [text, setText] = useState('');
   const [status, setStatus] = useState('Relieved');
   const [why, setWhy] = useState('');
+  const [cancelling, setCancelling] = useState(false);
 
   function load() {
     setLoadError('');
@@ -384,8 +435,9 @@ export function ExitRecordModal({ id, onClose, onChanged, autoEdit = false }) {
             {v.finalApprover && !v.simple && <div><span>Final approver</span><b>{v.finalApprover}</b></div>}
           </div>
 
-          <ExitChecklist recordId={v.id} />
-          <ExitLetters recordId={v.id} />
+          {/* keyed on the status, so they read again after a decision or a cancel */}
+          <ExitChecklist key={`list:${v.status}`} recordId={v.id} />
+          <ExitLetters key={`letters:${v.status}`} recordId={v.id} />
 
           {/* THE APPROVAL CARD: three separate buttons for the person whose turn it is */}
           {(a.canApprove || a.canReject || a.canSendBack) && v.status === 'Pending Approval' && (
@@ -413,7 +465,7 @@ export function ExitRecordModal({ id, onClose, onChanged, autoEdit = false }) {
             {a.canMark && <button className="btn btn-sm btn-primary" onClick={() => setPanel('mark')}>Mark as Exited / Relieved</button>}
             {a.canEarlyRelease && <button className="btn btn-sm" onClick={() => setPanel(panel === 'early' ? '' : 'early')}>Release early</button>}
             {a.canOverride && <button className="btn btn-sm exc-reject" onClick={() => setPanel(panel === 'override' ? '' : 'override')}>Finish without approval</button>}
-            {a.canWithdraw && <button className="btn btn-sm" disabled={busy} onClick={() => { if (window.confirm('Withdraw your resignation?')) run(() => api.patch(`/resignations/${id}/withdraw`)); }}>Withdraw my resignation</button>}
+            {(a.canWithdraw || a.canCancelFor) && <button className="btn btn-sm" disabled={busy} onClick={() => setCancelling(true)}>{a.canWithdraw ? 'Cancel my resignation' : 'Cancel resignation'}</button>}
             {a.canSettings && <span className="exc-grow" />}
           </div>
           {a.finalizeBlocked && <div className="exc-info">{a.finalizeBlocked}</div>}
@@ -502,6 +554,12 @@ export function ExitRecordModal({ id, onClose, onChanged, autoEdit = false }) {
       )}
       {panel === 'mark' && v && <MarkLeftDialog employee={{ id: v.employee.id, name: v.employee.name }} onClose={() => setPanel('')} onDone={() => { setPanel(''); load(); onChanged && onChanged(); }} />}
       {editDate && v && <EditDateModal record={v} onClose={() => setEditDate(false)} onSaved={(d) => { setEditDate(false); setV(d); setWarnings(d.warnings || []); onChanged && onChanged(); }} />}
+      {cancelling && v && (
+        <CancelResignationModal
+          id={id} name={v.employee.name} own={!!a.canWithdraw} onNotice={v.status !== 'Pending Approval'}
+          onClose={() => setCancelling(false)} onDone={() => { load(); onChanged && onChanged(); }}
+        />
+      )}
     </Modal>
   );
 }
