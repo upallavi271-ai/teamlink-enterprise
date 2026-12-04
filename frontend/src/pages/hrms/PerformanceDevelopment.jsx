@@ -5,6 +5,7 @@ import Targets from './Targets.jsx';
 import Recognition from './Recognition.jsx';
 import KT from './KT.jsx';
 import Disciplinary from './Disciplinary.jsx';
+import DisciplinarySections from './FairProcess.jsx';
 import Lms from './Lms.jsx';
 import Performance from './Performance.jsx';
 import Projects from './Projects.jsx';
@@ -64,7 +65,7 @@ export default function PerformanceDevelopment() {
     },
     { key: 'recognition', label: 'Reward & Recognition', element: <Recognition /> },
     { key: 'kt', label: 'Knowledge Transfer', element: <KT /> },
-    { key: 'disciplinary', label: 'Disciplinary Actions', element: <Disciplinary /> },
+    { key: 'disciplinary', label: 'Disciplinary Actions', element: <DisciplinarySections><Disciplinary /></DisciplinarySections> },
     {
       key: 'lms',
       label: 'LMS',

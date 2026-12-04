@@ -133,8 +133,8 @@ export function AcceptBy({ policyId }) {
         )}
       </form>
       {!!data.late && (
-        <div className="tbl-wrap"><table><thead><tr><th>Late</th><th>Department</th><th>Should have accepted by</th></tr></thead>
-          <tbody>{data.waiting.filter((x) => x.late).slice(0, 200).map((x) => <tr key={x.employeeId}><td><b>{x.name}</b><div className="small-muted">{x.employeeCode}</div></td><td>{x.department || '—'}</td><td className="drg-late">{fmt(x.dueOn)}</td></tr>)}</tbody></table></div>
+        <div className="tbl-wrap"><table><thead><tr><th>Late</th><th>Department</th><th>Should have accepted by</th><th>Opened the wording</th></tr></thead>
+          <tbody>{data.waiting.filter((x) => x.late).slice(0, 200).map((x) => <tr key={x.employeeId}><td><b>{x.name}</b><div className="small-muted">{x.employeeCode}</div></td><td>{x.department || '—'}</td><td className="drg-late">{fmt(x.dueOn)}</td><td>{x.openedOn ? fmt(x.openedOn) : 'Not yet'}</td></tr>)}</tbody></table></div>
       )}
     </>
   );

@@ -24,6 +24,8 @@ const RULES = [
   [/^\/api\/payroll\/entries\/([A-Za-z0-9_-]{8,})$/, 'Payroll', 'Payroll record opened'],
   [/^\/api\/payroll\/(structures)$/, 'Payroll', 'Salary structure list opened'],
   [/^\/api\/payroll\/(entries)$/, 'Payroll', 'Process Payroll list opened'],
+  // a person opening a policy's wording: shows it reached them even before they accept (HR question 380)
+  [/^\/api\/doc-register\/policies\/([A-Za-z0-9_-]{8,})\/file$/, 'PolicyText', 'Policy wording opened'],
 ];
 const recent = new Map(); // `${userId}|${entity}|${id}|${what}` -> ms
 const WINDOW = 10 * 60000;

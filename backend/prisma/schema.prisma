@@ -821,9 +821,11 @@ model AuditLog {
   @@index([createdAt])
 }
 
-// =============================================================================
+// ======================================================================}
+
 // HRMS
-// =============================================================================
+// ======================================================================}
+
 
 // Super Admin-managed lists that populate the Department/Team dropdowns
 // elsewhere in the app (e.g. adding an employee). Employee.department/team
@@ -1777,9 +1779,11 @@ model FnfRequest {
   processedAt      DateTime?
 }
 
-// =============================================================================
+// ======================================================================}
+
 // ACCOUNTS
-// =============================================================================
+// ======================================================================}
+
 
 model Invoice {
   id            String       @id @default(cuid())
@@ -2395,9 +2399,11 @@ model ExpenseCategory {
   updatedAt DateTime @updatedAt
 }
 
-// =============================================================================
+// ======================================================================}
+
 // HRMS — long tail
-// =============================================================================
+// ======================================================================}
+
 
 model PerformanceReview {
   id             String   @id @default(cuid())
@@ -2813,9 +2819,11 @@ model HrConfig {
   tdsDefaultPctOfGross         Float   @default(0)
 }
 
-// =============================================================================
+// ======================================================================}
+
 // ADMINISTRATION
-// =============================================================================
+// ======================================================================}
+
 
 model Company {
   id       String  @id @default(cuid())
@@ -3399,7 +3407,8 @@ model DesignationRole {
   updatedAt    DateTime @updatedAt
 }
 
-// =============================================================================
+// ======================================================================}
+
 // ROLES — the role catalogue as data (Role & Permission Management).
 //
 // Seeded with the 13 system roles (isSystem = true); an administrator adds
@@ -3411,7 +3420,8 @@ model DesignationRole {
 // and ATS stage ownership only (utils/roleRegistry.js); they never grant a
 // permission. `permissions` is the simple module x action matrix the Role
 // Catalog form edits, kept for display; the engine reads RoleAccess.
-// =============================================================================
+// ======================================================================}
+
 model Role {
   id          String   @id @default(cuid())
   code        String   @unique
@@ -3429,7 +3439,8 @@ model Role {
   updatedAt   DateTime @updatedAt
 }
 
-// =============================================================================
+// ======================================================================}
+
 // CANDIDATES — pipeline history, communications, notes, documents (cand_)
 //
 // Four NEW tables. Nothing here alters an existing table: the only schema
@@ -3437,7 +3448,8 @@ model Role {
 // silently drops columns added by other migrations cannot be triggered.
 // The relation fields added to Candidate / Application below are virtual
 // (Prisma back-references); they produce no column on those tables.
-// =============================================================================
+// ======================================================================}
+
 
 // Pipeline History — the stage chain with Who / When / Action / Comment.
 // One row per transition. The Application.stage column stays the single source
@@ -3704,7 +3716,8 @@ model CandidateDocument {
   deleteReason  String?
 }
 
-// =============================================================================
+// ======================================================================}
+
 // TIMESHEET — tasks, task comments, and email verification codes (tsheet_)
 //
 // THREE NEW TABLES. Nothing here alters an existing table: the migration is
@@ -3714,7 +3727,8 @@ model CandidateDocument {
 // Task.assigneeId / assignedById are PLAIN SCALARS holding a User.id, not
 // Prisma relations — exactly like User.candidateId above. A relation would put
 // back-reference fields on User, and this branch does not touch that model.
-// =============================================================================
+// ======================================================================}
+
 
 // One row per task on the Timesheet screen's My Tasks list.
 model Task {
@@ -6266,4 +6280,144 @@ model CompanyDocumentShare {
   lastOpenedAt DateTime?
 
   @@index([clientId])
+}
+
+// CONFIDENTIAL COMPLAINTS, POSH AND FAIR DISCIPLINE (HR gap area 7, 2026-12-04; utils/complaints.js, poshRecords.js, fairDiscipline.js).
+model ComplaintMember {
+  id         String   @id @default(cuid())
+  listKind   String
+  employeeId String?
+  name       String
+  role       String
+  gender     String?
+  email      String?
+  termFrom   String?
+  termTo     String?
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+}
+
+model Complaint {
+  id                 String   @id @default(cuid())
+  seq                Int      @unique
+  code               String   @unique
+  category           String
+  isPosh             Boolean  @default(false)
+  subject            String
+  details            String
+  incidentOn         String?
+  againstEmployeeId  String?
+  againstName        String?
+  department         String?
+  reporterEmployeeId String?
+  reporterName       String?
+  hideName           Boolean  @default(false)
+  anonymous          Boolean  @default(false)
+  trackHash          String?
+  urgent             Boolean  @default(false)
+  status             String
+  raisedOn           String
+  ackDueOn           String
+  closeDueOn         String
+  acknowledgedOn     String?
+  closedOn           String?
+  outcome            String?
+  actionTaken        String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([reporterEmployeeId])
+  @@index([status])
+}
+
+model ComplaintEntry {
+  id           String   @id @default(cuid())
+  complaintId  String
+  kind         String
+  text         String?
+  onDate       String?
+  toReporter   Boolean  @default(false)
+  fromReporter Boolean  @default(false)
+  byName       String?
+  fileStored   String?
+  fileName     String?
+  fileMime     String?
+  createdAt    DateTime @default(now())
+
+  @@index([complaintId])
+}
+
+model PoshRecord {
+  id            String   @id @default(cuid())
+  kind          String
+  title         String
+  year          Int?
+  dueOn         String?
+  doneOn        String?
+  note          String?
+  attendees     String?
+  fileStored    String?
+  fileName      String?
+  fileMime      String?
+  createdByName String?
+  createdAt     DateTime @default(now())
+}
+
+model DisciplineCase {
+  id               String    @id @default(cuid())
+  employeeId       String
+  employeeName     String
+  employeeCode     String?
+  department       String?
+  violation        String
+  policyId         String?
+  policyTitle      String?
+  allegation       String
+  replyDueOn       String
+  status           String
+  openedAt         DateTime?
+  ackAt            DateTime?
+  ackName          String?
+  reply            String?
+  repliedAt        DateTime?
+  hearingOn        String?
+  hearingNote      String?
+  action           String?
+  decisionReason   String?
+  differsReason    String?
+  sentBackNote     String?
+  decidedById      String?
+  decidedByName    String?
+  decidedAt        DateTime?
+  approvedByName   String?
+  approvedAt       DateTime?
+  decisionOpenedAt DateTime?
+  decisionAckAt    DateTime?
+  appealText       String?
+  appealedAt       DateTime?
+  appealOutcome    String?
+  appealNote       String?
+  recordId         String?
+  history          String?
+  createdById      String?
+  createdByName    String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([employeeId])
+  @@index([status])
+}
+
+model DisciplineFile {
+  id         String   @id @default(cuid())
+  caseId     String
+  kind       String
+  fileStored String
+  fileName   String
+  fileMime   String?
+  byEmployee Boolean  @default(false)
+  byName     String?
+  createdAt  DateTime @default(now())
+
+  @@index([caseId])
 }

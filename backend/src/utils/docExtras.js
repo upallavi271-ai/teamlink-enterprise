@@ -147,6 +147,14 @@ async function standing(now = Date.now()) {
 
 const ruleView = (r) => ({ acceptWithinDays: r ? r.acceptWithinDays : null, lastRemindedOn: r ? dayOfDate(r.lastRemindedOn) : null });
 
+// Map(userId -> the day they last opened this policy's wording)
+async function openedBy(policyId) {
+  const RL = require('./readLog'); // eslint-disable-line global-require
+  await RL.ensure();
+  const rows = await prisma.$queryRawUnsafe('SELECT "userId", MAX("at") AS "at" FROM "ReadLog" WHERE "entity" = ? AND "entityId" = ? GROUP BY "userId"', 'PolicyText', policyId);
+  return new Map(rows.map((r) => [r.userId, istToday(Date.parse(r.at))]));
+}
+
 async function acceptance(policyId) {
   const all = await standing();
   const one = all.find((x) => x.policy.id === String(policyId));
@@ -154,7 +162,8 @@ async function acceptance(policyId) {
     const rule = await prisma.policyRule.findUnique({ where: { policyId: String(policyId) } });
     return { rule: ruleView(rule), published: false, waiting: [], late: 0 };
   }
-  const waiting = one.people.filter((x) => x.state !== 'Current').map(({ userId, ...x }) => x);
+  const opened = await openedBy(one.policy.id);
+  const waiting = one.people.filter((x) => x.state !== 'Current').map(({ userId, ...x }) => ({ ...x, openedOn: opened.get(userId) || null }));
   return { rule: ruleView(one.rule), published: true, waiting, late: waiting.filter((x) => x.late).length };
 }
 

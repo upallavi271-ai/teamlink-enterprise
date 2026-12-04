@@ -435,6 +435,9 @@ app.use('/api/public/mkt', require('./routes/mktPublic'));
 app.use('/api/public', publicRoutes);
 app.use('/api/performance', performanceRoutes);
 app.use('/api/hr-audit', hrAuditRoutes);
+// Confidential complaints + POSH, and the fair disciplinary process (HR gap area 7; both switched off until the Super Admin turns them on).
+app.use('/api/complaints', require('./routes/complaints').complaints);
+app.use('/api/discipline-process', require('./routes/complaints').process);
 app.use('/api/doc-register', docRegisterRoutes);
 app.use('/api/goals', goalsRoutes);
 app.use('/api/compliance', complianceRoutes);
@@ -788,6 +791,7 @@ const server = app.listen(PORT, () => {
   require('./utils/portalOmniMirror').startSync(); // the approved Omni-Channel WhatsApp templates are given to the Job Portal's Send WhatsApp (every 10 minutes)
   require('./utils/candidateLogins').startSchedule();
   require('./utils/requirementExpiry').startSchedule(); // once a day after 9 am: open requirements closing in 3 days, or past their closing date, to their recruiters / TL / BDEs
+  require('./utils/complaints').startSchedule(); // hourly; does nothing until complaints are switched on, then once a day after 9 am: late complaints and follow-up checks to the committee
   require('./utils/docRegister').startSchedule(); // hourly; does nothing until HR switches the reminders on, then once a day after 9 am: document expiry and policy review reminders to HR
   require('./utils/goals').startSchedule(); // hourly; does nothing until HR switches the reminders on, then once a day after 9 am: plan check-ins due and self reviews due
   require('./utils/compliance').startSchedule(); // hourly; does nothing until HR switches the reminders on, then once a day after 9 am: compliance dates, notices and licences, findings and self-audits due
