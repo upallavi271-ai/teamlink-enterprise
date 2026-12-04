@@ -11,6 +11,7 @@ import FilterChips from '../../components/FilterChips.jsx';
 import DateRangePicker, { useDateRange, rangeParams } from '../../components/DateRangePicker.jsx';
 import { Tiles, DrillPanel } from './DashboardDrill.jsx';
 import TodayDeptChart from './TodayDeptChart.jsx';
+import AnnouncementList from '../../components/AnnouncementList.jsx'; // an announcement opens right under its row (2026-12-04)
 import { useVacancies, VacanciesPopup } from '../../components/dashboard/Vacancies.jsx'; // vacancies per department (2026-11-02), a tile in the Attendance row
 // Recruiter joinings (2026-10-05): Super Admin's month-end popup + a recruiter's own figure.
 import NewItems from '../../components/dashboard/NewItems.jsx'; // the New button (2026-10-13), HRMS lines only (2026-10-24)
@@ -328,12 +329,7 @@ function HrDashboard() {
           <PanelHead title="Announcements" />
           {data.announcements.length === 0
             ? <EmptyMini>No announcements posted.</EmptyMini>
-            : data.announcements.map((a) => (
-              <AssignRow key={a.id}>
-                <span>{a.title} <span className="cell-muted" style={{ fontSize: 11.5 }}>— {a.category || 'General'}</span></span>
-                <span className="cell-muted" style={{ fontSize: 11.5 }}>{a.date}</span>
-              </AssignRow>
-            ))}
+            : <AnnouncementList items={data.announcements} showCategory />}
         </Panel>
         <Panel>
           <PanelHead title="Upcoming Holidays" />
@@ -405,9 +401,7 @@ function MyDashboard() {
         <PanelHead title="Announcements" />
         {announcements.length === 0
           ? <EmptyMini>No announcements posted.</EmptyMini>
-          : announcements.slice(0, 3).map((a) => (
-            <AssignRow key={a.id}><span>{a.title}</span><span className="cell-muted" style={{ fontSize: 11.5 }}>{a.date}</span></AssignRow>
-          ))}
+          : <AnnouncementList items={announcements.slice(0, 3)} />}
       </Panel>
     </div>
   );
