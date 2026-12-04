@@ -202,6 +202,25 @@ async function mk(tag, role) {
     r = await call(hr.t, 'GET', `/leave/monthly-requests?employeeId=${e1.e.id}&type=combined&month=${Y}-03`);
     ok(r.body.requests.reduce((n, q) => n + q.inMonth, 0) === 4, 'the leaves behind that number add up to it', r.body.requests.map((q) => `${q.type}:${q.inMonth}`));
 
+    console.log('\nH. Carry-forward leave on the screens');
+    const carryBefore = await prisma.appSetting.findUnique({ where: { key: PC.CARRY_KEY } });
+    await prisma.appSetting.upsert({ where: { key: PC.CARRY_KEY }, update: { value: JSON.stringify({ effectiveFrom: `${Y}-01` }) }, create: { key: PC.CARRY_KEY, value: JSON.stringify({ effectiveFrom: `${Y}-01` }) } });
+    await wait(3500);
+    const nowMonth = Number(PC.monthOfDate(new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10), cycle).month.slice(5));
+    const idle = await mk('IDLE', 'EMPLOYEE');
+    r = await call(hr.t, 'GET', '/leave/carry-forward');
+    ok(r.body.active === true && r.body.rows[idle.e.id] && r.body.rows[idle.e.id].saved === nowMonth - 1, `no leave this year: ${nowMonth - 1} days saved`, [r.body.active, r.body.rows[idle.e.id]]);
+    ok(r.body.rows[e1.e.id] && r.body.rows[e1.e.id].saved === Math.max(0, nowMonth - 5), 'extra leave in March used the saved days; the months after April are saved again', r.body.rows[e1.e.id]);
+    r = await call(idle.t, 'GET', '/leave/carry-forward');
+    ok(r.status === 200 && Object.keys(r.body.rows).join() === idle.e.id, 'an employee sees only their own', [r.status, Object.keys(r.body.rows || {}).length]);
+    r = await call(idle.t, 'GET', `/leave/carry-forward?employeeId=${e1.e.id}`);
+    ok(r.status === 200 && Object.keys(r.body.rows).length === 0, 'and nobody else\'s by asking for them', r.body.rows);
+    await prisma.appSetting.deleteMany({ where: { key: PC.CARRY_KEY } });
+    await wait(3500);
+    r = await call(hr.t, 'GET', '/leave/carry-forward');
+    ok(r.body.active === false, 'with the carry-forward rule off nothing is shown', r.body);
+    if (carryBefore) await prisma.appSetting.create({ data: { key: carryBefore.key, value: carryBefore.value } });
+
     console.log('\nG. The other balance screens, applying with no Casual left, switching off');
     r = await call(hr.t, 'GET', '/leave/balances');
     const grid = (r.body.rows || []).find((q) => q.employeeId === e1.e.id);

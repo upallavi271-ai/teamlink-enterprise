@@ -98,6 +98,35 @@ function MonthNumber({ taken, pending, onClick, title }) {
   );
 }
 
+// CARRY-FORWARD LEAVE of the people on screen (GET /leave/carry-forward): { active, label, rows: { employeeId: { saved, months } } }.
+function useCarry(params, on, again) {
+  const [carry, setCarry] = useState(null);
+  const key = JSON.stringify(params);
+  useEffect(() => {
+    if (!on) { setCarry(null); return undefined; }
+    let alive = true;
+    api.get('/leave/carry-forward', { params }).then((r) => { if (alive) setCarry(r.data.active ? r.data : null); }).catch(() => { if (alive) setCarry(null); });
+    return () => { alive = false; };
+  }, [key, on, again]); // eslint-disable-line react-hooks/exhaustive-deps
+  return carry;
+}
+
+// One person's saved days, with the months they came from.
+function CarryBox({ employeeId }) {
+  const carry = useCarry({ employeeId, includeRelieved: 1 }, !!employeeId, 0);
+  const mine = carry && carry.rows[employeeId];
+  if (!mine) return null;
+  return (
+    <div className="lvx-split" data-testid="carry-box" style={{ margin: '0 18px 10px' }}>
+      <div><b>Carry-forward leave: {mine.saved} day{mine.saved === 1 ? '' : 's'} saved</b> (as of the pay month {carry.label}).</div>
+      <div className="lvx-muted">Each pay month has 1 free leave day. The unused ones are saved until 31 Dec, and extra approved leave uses them.</div>
+      {mine.months.length > 0 && (
+        <div className="lvx-muted">{mine.months.map((m) => `${m.label}: ${m.saved > 0 ? `+${m.saved} saved` : ''}${m.covered > 0 ? `${m.covered} used` : ''}`).join(' · ')}</div>
+      )}
+    </div>
+  );
+}
+
 // ONE EMPLOYEE, every leave type, month by month: Opening / Credited / Taken / Pending / Closing.
 function EmployeeMonthTables({ data, onPeek }) {
   return (
@@ -109,6 +138,7 @@ function EmployeeMonthTables({ data, onPeek }) {
           : 'Taken = approved days in the month (a half day counts 0.5; a leave spanning two months is split by calendar days).'}
         {' '}Pending is shown but not deducted. A yearly leave type is credited in the first month of the leave year. Click a number to see the leave.
       </div>
+      <CarryBox employeeId={data.employee.id} />
       {data.types.map((t) => (
         <div key={t.type} className="lvx-month">
           <div className="lvx-month-head">
@@ -240,6 +270,8 @@ export function MonthlyReport({ canExport, allowRelieved = false }) {
   }, [all, department, team]);
   const employeeNow = employees.some((e) => e.id === employee) ? employee : ''; // a pick that the year / type / department no longer has counts as "everyone"
   const monthKeys = data?.rows?.[0]?.months?.map((m) => m.month) || [];
+  // saved days expire on 31 Dec, so they are shown with this year only
+  const carry = useCarry({ includeRelieved: includeRelieved ? 1 : undefined }, year === new Date().getFullYear(), reload);
   const monthKey = month ? monthKeys.find((k) => k.endsWith(`-${month}`)) || '' : '';
   const monthName = (mm) => new Date(`2000-${mm}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long' });
   const byPerson = useMemo(() => all.filter((r) => (!department || r.department === department) && (!team || (r.team || '') === team)
@@ -324,6 +356,7 @@ export function MonthlyReport({ canExport, allowRelieved = false }) {
                   <th title={monthKey ? 'The whole year, not only this month' : undefined}>{monthKey ? 'Pending (year)' : 'Pending'}</th>
                   <th title={monthKey ? 'At the end of the year' : undefined}>Closing</th>
                   <th title="The balance on record today (this leave year)">Balance now</th>
+                  {carry && <th title="Free leave days saved from earlier pay months of this year (they expire on 31 Dec)">Carry forward</th>}
                 </tr>
               </thead>
               <tbody>
@@ -344,9 +377,14 @@ export function MonthlyReport({ canExport, allowRelieved = false }) {
                     <td title={r.onRecord ? `Entitled ${r.onRecord.total} · taken ${r.onRecord.taken}` : 'Only the current leave year has a balance on record'}>
                       {r.onRecord ? <><b>{r.onRecord.remaining}</b><span className="lvx-muted"> of {r.onRecord.total}</span></> : <span className="lvx-muted">—</span>}
                     </td>
+                    {carry && (
+                      <td data-testid="carry-cell">{carry.rows[r.id]
+                        ? <button type="button" className="link-btn" title="Click: the months these days were saved in" onClick={() => setWho({ employeeId: r.id, name: r.name })}><b>{carry.rows[r.id].saved}</b></button>
+                        : <span className="lvx-muted">—</span>}</td>
+                    )}
                   </tr>
                 ))}
-                {rows.length === 0 && <tr><td colSpan={10 + months.length} className="small-muted" style={{ padding: 16 }}>No employees.</td></tr>}
+                {rows.length === 0 && <tr><td colSpan={11 + months.length} className="small-muted" style={{ padding: 16 }}>No employees.</td></tr>}
               </tbody>
             </table>
           </div>

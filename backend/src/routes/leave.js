@@ -1240,6 +1240,37 @@ async function monthlyData(employees, year) {
     return { employee: { id: e.id, employeeCode: e.employeeCode, name: e.name, department: e.department, team: e.team, designation: e.designation }, types: byType };
   });
 }
+// CARRY-FORWARD LEAVE, TO BE SEEN (founder 2026-12-04: "where do I see that this employee has carry forward leaves"): the days saved from
+// the earlier pay months of this year, exactly as salary and the approval rule work them out (utils/payrollLeaveCarry.js). Map(id -> {
+// saved, months }) for the running pay month, or null while the carry-forward rule is off.
+async function carryNow(employees) {
+  const settings = await PC.getSettings();
+  const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+  const month = PC.monthOfDate(today, settings.cycle).month;
+  if (!PC.carryRuleFor(month, settings.carry).active) return null;
+  const policyCfg = (await prisma.hrConfig.findFirst()) || {};
+  const of = await require('../utils/payrollLeaveCarry').carryIn(employees, month, policyCfg, settings); // eslint-disable-line global-require
+  return { month, label: PC.cycleOf(month, settings.cycle).label, of };
+}
+
+router.get('/carry-forward', async (req, res, next) => {
+  try {
+    const includeRelieved = req.query.includeRelieved === '1' || req.query.includeRelieved === 'true';
+    const scope = withoutSystemAccounts({ ...employeeWhere(req.user), ...(includeRelieved ? {} : { employmentStatus: { notIn: ['Relieved', 'Exited'] } }) });
+    const one = String(req.query.employeeId || '');
+    // one person: within the same scope, never instead of it
+    const employees = await prisma.employee.findMany({ where: one ? { AND: [scope, { id: one }] } : scope });
+    const c = await carryNow(employees);
+    if (!c) return res.json({ active: false, rows: {} });
+    const rows = {};
+    employees.forEach((e) => {
+      const v = c.of.get(e.id);
+      if (v) rows[e.id] = { saved: v.saved, months: v.months.filter((m) => m.saved > 0 || m.covered > 0).map((m) => ({ month: m.month, label: m.label, used: m.used, saved: m.saved, covered: m.covered })) };
+    });
+    return res.json({ active: true, month: c.month, label: c.label, rows });
+  } catch (err) { return next(err); }
+});
+
 const yearOf = (q) => {
   const y = Number(q.year);
   return Number.isInteger(y) && y > 2000 && y < 2100 ? y : new Date().getFullYear();
@@ -1280,11 +1311,12 @@ router.get('/monthly-report', async (req, res, next) => {
     })));
     if (req.query.format === 'xlsx') {
       const monthKeys = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
+      const carry = year === new Date().getFullYear() ? await carryNow(employees) : null; // saved days expire on 31 Dec
       const headers = ['Employee ID', 'Name', 'Department', 'Team', 'Designation', 'Leave type', 'Credited',
-        ...monthKeys.map((k) => `Taken ${policy.monthLabel(k)}`), 'Taken (year)', 'Pending', 'Closing', 'Balance on record'];
+        ...monthKeys.map((k) => `Taken ${policy.monthLabel(k)}`), 'Taken (year)', 'Pending', 'Closing', 'Balance on record', ...(carry ? ['Carry-forward saved'] : [])];
       const body = rows.map((r) => [r.employeeCode, r.name, r.department || '', r.team || '', r.designation || '', r.type,
         r.creditKnown ? r.totals.credited : 'not on record', ...r.months.map((m) => m.taken), r.totals.taken, r.totals.pending,
-        r.creditKnown ? r.totals.closing : '', r.onRecord ? r.onRecord.remaining : '']);
+        r.creditKnown ? r.totals.closing : '', r.onRecord ? r.onRecord.remaining : '', ...(carry ? [(carry.of.get(r.id) || { saved: 0 }).saved] : [])]);
       await logAudit({ userId: req.user.id, actorName: req.user.name, action: 'Leave month-wise report exported (XLSX)', entity: 'LeaveBalance', toValue: `${year} · ${rows.length} rows` });
       await notifyDataIo(req, { kind: 'export', module: 'Leave', count: rows.length, what: 'rows of the leave month-wise report', format: 'xlsx', detail: `year ${year}` });
       res.setHeader('Content-Disposition', `attachment; filename="leave-monthly-${year}.xlsx"`);
