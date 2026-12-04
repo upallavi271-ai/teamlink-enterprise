@@ -65,21 +65,31 @@ const DEPT_ORDER = ['Education', 'Medical', 'Manufacturing'];
 const deptOfClient = (c) => c.ownerDepartment || 'Other';
 const monthName = (ym) => new Date(`${ym}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 const dayName = (d) => new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+// BY YEAR TOO (founder 2026-12-04: "agreements lo clients sign chesina dates vunnai, ahh dates base cheskoni, ey year lo enni agreements
+// ayinai, ey year lo entha mandhi clients vacharu ani filter pettukuntey teliyali"): the same signing date, counted per year, with the
+// number of clients who came that year (a client counts in the year of its FIRST signed agreement).
+const keyName = (by, k) => (by === 'year' ? k : by === 'month' ? monthName(k) : dayName(k));
 function SignedReport({ clients, pick, onPick }) {
-  const [by, setBy] = useState('month');
+  const [by, setBy] = useState('year');
   const signed = clients.map((c) => ({ c, day: signedDayOf(c) })).filter((x) => isSignedByClient(x.c));
   const dated = signed.filter((x) => x.day);
   const undated = signed.length - dated.length;
   const depts = [...new Set(dated.map((x) => deptOfClient(x.c)))].sort((a, b) => ((DEPT_ORDER.indexOf(a) + 1) || 99) - ((DEPT_ORDER.indexOf(b) + 1) || 99));
+  const years = [...new Set(dated.map((x) => x.day.slice(0, 4)))].sort().reverse();
   const months = [...new Set(dated.map((x) => x.day.slice(0, 7)))].sort().reverse();
   const [month, setMonth] = useState('');
+  const [year, setYear] = useState(''); // By month: one year, or all
   const m = month || months[0] || '';
-  const keyOf = (x) => (by === 'month' ? x.day.slice(0, 7) : x.day);
-  const pool = by === 'month' ? dated : dated.filter((x) => x.day.slice(0, 7) === m);
+  const keyOf = (x) => (by === 'year' ? x.day.slice(0, 4) : by === 'month' ? x.day.slice(0, 7) : x.day);
+  const pool = by === 'year' ? dated : by === 'month' ? dated.filter((x) => !year || x.day.slice(0, 4) === year) : dated.filter((x) => x.day.slice(0, 7) === m);
   const keys = [...new Set(pool.map(keyOf))].sort().reverse();
   const n = (k, d) => pool.filter((x) => keyOf(x) === k && (!d || deptOfClient(x.c) === d)).length;
+  // the year each client first signed (one agreement per client today; a renewal later would not count the client twice)
+  const firstYear = new Map();
+  dated.forEach((x) => { const y = x.day.slice(0, 4); const was = firstYear.get(x.c.id); if (!was || y < was) firstYear.set(x.c.id, y); });
+  const newClients = (y) => [...firstYear.values()].filter((v) => v === y).length;
   const cell = (k, d, count) => (count
-    ? <button type="button" className={`link-btn${pick && pick.key === k && (pick.dept || '') === (d || '') ? ' is-on' : ''}`} title="List these agreements" onClick={() => onPick({ by, key: k, dept: d || '', label: `${by === 'month' ? monthName(k) : dayName(k)}${d ? ` · ${deptLabel(d)}` : ''}` })}>{count}</button>
+    ? <button type="button" className={`link-btn${pick && pick.key === k && (pick.dept || '') === (d || '') ? ' is-on' : ''}`} title="List these agreements" onClick={() => onPick({ by, key: k, dept: d || '', label: `${keyName(by, k)}${d ? ` · ${deptLabel(d)}` : ''}` })}>{count}</button>
     : <span className="cell-muted">—</span>);
   if (!signed.length) return null;
   return (
@@ -89,8 +99,14 @@ function SignedReport({ clients, pick, onPick }) {
         <span className="small-muted">by the date on the agreement (when the client signed and stamped it)</span>
         <span style={{ flex: 1 }} />
         <div className="iv4-seg" role="tablist" aria-label="Count by">
-          {[['month', 'By month'], ['day', 'By day']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={by === k} className={by === k ? 'is-on' : ''} onClick={() => setBy(k)}>{l}</button>)}
+          {[['year', 'By year'], ['month', 'By month'], ['day', 'By day']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={by === k} className={by === k ? 'is-on' : ''} onClick={() => setBy(k)}>{l}</button>)}
         </div>
+        {by === 'month' && years.length > 1 && (
+          <select aria-label="Year" value={year} onChange={(e) => setYear(e.target.value)} style={{ width: 'auto' }}>
+            <option value="">All years</option>
+            {years.map((y) => <option key={y} value={y}>{y}</option>)}
+          </select>
+        )}
         {by === 'day' && (
           <select aria-label="Month" value={m} onChange={(e) => setMonth(e.target.value)} style={{ width: "auto" }}>
             {months.map((x) => <option key={x} value={x}>{monthName(x)}</option>)}
@@ -99,21 +115,23 @@ function SignedReport({ clients, pick, onPick }) {
       </div>
       <div className="tbl-wrap" style={{ maxHeight: 360, overflow: 'auto' }}>
         <table>
-          <thead><tr><th>{by === 'month' ? 'Month' : 'Day'}</th>{depts.map((d) => <th key={d}>{deptLabel(d)}</th>)}<th>Total</th></tr></thead>
+          <thead><tr><th>{by === 'year' ? 'Year' : by === 'month' ? 'Month' : 'Day'}</th>{depts.map((d) => <th key={d}>{deptLabel(d)}</th>)}<th>{by === 'year' ? 'Agreements signed' : 'Total'}</th>{by === 'year' && <th title="Clients whose first agreement was signed in that year">New clients</th>}</tr></thead>
           <tbody>
             {keys.map((k) => (
               <tr key={k}>
-                <td><b>{by === 'month' ? monthName(k) : dayName(k)}</b></td>
+                <td><b>{keyName(by, k)}</b></td>
                 {depts.map((d) => <td key={d}>{cell(k, d, n(k, d))}</td>)}
                 <td><b>{cell(k, '', n(k, ''))}</b></td>
+                {by === 'year' && <td>{newClients(k) || <span className="cell-muted">—</span>}</td>}
               </tr>
             ))}
           </tbody>
           <tfoot>
             <tr>
-              <td><b>{by === 'month' ? 'All months' : monthName(m)}</b></td>
+              <td><b>{by === 'year' ? 'All years' : by === 'month' ? (year ? `All of ${year}` : 'All months') : monthName(m)}</b></td>
               {depts.map((d) => <td key={d}><b>{pool.filter((x) => deptOfClient(x.c) === d).length}</b></td>)}
               <td><b>{pool.length}</b></td>
+              {by === 'year' && <td><b>{firstYear.size}</b></td>}
             </tr>
           </tfoot>
         </table>
@@ -233,10 +251,17 @@ export default function Agreements() {
   }, [clients]);
 
   const [signedPick, setSignedPick] = useState(null); // a number pressed in "Agreements signed"
+  const [signedYear, setSignedYear] = useKeptState(keep && `${keep}.year`, ''); // "Signed in" year filter (2026-12-04)
+  const yearCounts = useMemo(() => {
+    const m = new Map();
+    clients.forEach((c) => { const d = signedDayOf(c); if (d) m.set(d.slice(0, 4), (m.get(d.slice(0, 4)) || 0) + 1); });
+    return [...m].sort((a, b) => b[0].localeCompare(a[0]));
+  }, [clients]);
   const rows = useMemo(() => clients.filter((c) => {
+    if (signedYear) { const d = signedDayOf(c); if (!d || d.slice(0, 4) !== signedYear) return false; }
     if (signedPick) {
       const d = signedDayOf(c);
-      if (!d || (signedPick.by === 'month' ? d.slice(0, 7) : d) !== signedPick.key) return false;
+      if (!d || (signedPick.by === 'year' ? d.slice(0, 4) : signedPick.by === 'month' ? d.slice(0, 7) : d) !== signedPick.key) return false;
       if (signedPick.dept && deptOfClient(c) !== signedPick.dept) return false;
     }
     if (statusFilter === 'SIGNED_ALL') { if (!isSignedByClient(c)) return false; }
@@ -251,8 +276,8 @@ export default function Agreements() {
       if (!(q && hay.includes(q)) && !(num && (hay.includes(`agr${num}`) || hay.includes(`cli${num}`)))) return false;
     }
     return true;
-  }), [clients, statusFilter, search, signedPick]);
-  const paged = usePaged(rows, 25, keep, `${statusFilter}|${search}|${signedPick ? `${signedPick.key}${signedPick.dept}` : ''}`);
+  }), [clients, statusFilter, search, signedPick, signedYear]);
+  const paged = usePaged(rows, 25, keep, `${statusFilter}|${search}|${signedYear}|${signedPick ? `${signedPick.key}${signedPick.dept}` : ''}`);
   const mayMessage = desk && mayMessageClients;
   const [reach, setReach] = useState(null); // { c, channel, who } - the Call / Mail / WhatsApp window for one client
   const tickedNow = ticked.filter((id) => rows.some((c) => c.id === id)); // ticks that are still in the list
@@ -420,7 +445,13 @@ export default function Agreements() {
           {stepOptions.map((s) => <option key={s} value={s}>{`${agreementStepLabel(s)} (${stepCounts[s]})`}</option>)}
           {signedCount > 0 && <option value="SIGNED_ALL">{`Signed by the client (${signedCount})`}</option>}
         </Combo>
-        {(search || statusFilter) && <button type="button" className="btn btn-sm" onClick={() => { setSearch(''); setStatusFilter(''); }}>Clear all</button>}
+        {yearCounts.length > 0 && (
+          <Combo value={signedYear} onChange={(e) => setSignedYear(e.target.value)} aria-label="Signed in year" title="The year the client signed the agreement">
+            <option value="">Signed in: any year</option>
+            {yearCounts.map(([y, c]) => <option key={y} value={y}>{`Signed in ${y} (${c})`}</option>)}
+          </Combo>
+        )}
+        {(search || statusFilter || signedYear) && <button type="button" className="btn btn-sm" onClick={() => { setSearch(''); setStatusFilter(''); setSignedYear(''); }}>Clear all</button>}
         <span className="cell-muted" style={{ fontSize: 12 }}>{rows.length ? `${rows.length} agreement${rows.length === 1 ? '' : 's'}` : ''}</span>
       </div>
 
