@@ -1131,6 +1131,7 @@ export default function Invoices() {
               <div className="inv-badge" title="Money that actually came in, and the TDS cut on those invoices">
                 <span>Received (actual)</span>
                 <strong>{money2(totals.received)}</strong>
+                <em className="inv-tdssplit"><b>Including GST</b> · the amount that came in, after the client cut TDS. TDS is not cut from it again.</em>
                 <em className="inv-tdssplit">TDS cut {money2(sumOf(rows.filter((x) => x.received > 0), (x) => x.tds))}</em>
                 <em className="inv-tdssplit">{howPaidAll(rows)}</em>
                 {/* founder 2026-12-03: for those who cut TDS - the TDS in total, and what they sent after cutting it */}
