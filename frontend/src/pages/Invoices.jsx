@@ -252,6 +252,9 @@ function PaidInMonth({ rows, period }) {
   const [picked, setPicked] = useState('');
   const [open, setOpen] = useState(false);
   useEffect(() => { setPicked(''); }, [fromPeriod]);
+  // money a client sent that is on no invoice yet (filed as advance on the bank screen) counts too
+  const [advances, setAdvances] = useState([]);
+  useEffect(() => { api.get('/bank/client-payment/advances').then((r) => setAdvances(r.data.lines || [])).catch(() => setAdvances([])); }, []);
   const month = picked || fromPeriod || new Date(Date.now() + 330 * 60000).toISOString().slice(0, 7);
   const byClient = new Map();
   let count = 0;
@@ -260,19 +263,26 @@ function PaidInMonth({ rows, period }) {
     // an older import has no receipt rows, only the day it was marked paid
     const list = real.length ? real : (Number(r.received) > 0.005 && r.paidDate ? [{ date: r.paidDate, amount: r.received }] : []);
     list.filter((p) => String(p.date).slice(0, 7) === month).forEach((p) => {
-      const c = byClient.get(r.clientId) || { name: r.client, amount: 0, n: 0 };
+      const c = byClient.get(r.clientId) || { id: r.clientId, name: r.client, amount: 0, n: 0 };
       c.amount += Number(p.amount); c.n += 1; count += 1;
       byClient.set(r.clientId, c);
     });
+  });
+  advances.filter((a) => String(a.date).slice(0, 7) === month && Number(a.amount) > 0).forEach((a) => {
+    const id = a.clientId || a.client;
+    const c = byClient.get(id) || { id, name: a.client, amount: 0, n: 0 };
+    c.amount += Number(a.amount); c.n += 1; count += 1;
+    c.advance = (c.advance || 0) + Number(a.amount);
+    byClient.set(id, c);
   });
   const clients = [...byClient.values()].sort((a, b) => b.amount - a.amount);
   const total = sumOf(clients, (c) => c.amount);
   return (
     <div className="inv-badge inv-badge-wide" data-testid="inv-paidmonth">
-      <span>Clients who paid in <input type="month" aria-label="Month" value={month} onChange={(e) => setPicked(e.target.value)} /></span>
+      <span>Clients who paid (all clients; the filters do not apply) in <input type="month" aria-label="Month" value={month} onChange={(e) => setPicked(e.target.value)} /></span>
       <strong>{clients.length} client{clients.length === 1 ? '' : 's'} · {money2(total)}</strong>
       <em className="inv-tdssplit">{count} payment{count === 1 ? '' : 's'} received in the month{clients.length > 0 && <> · <button type="button" className="link-btn" onClick={() => setOpen((o) => !o)}>{open ? 'Hide the list' : 'Who paid how much'}</button></>}</em>
-      {open && clients.map((c) => <em key={c.name} className="inv-tdssplit">{c.name} — <b>{money2(c.amount)}</b>{c.n > 1 ? ` (${c.n} payments)` : ''}</em>)}
+      {open && clients.map((c) => <em key={c.id} className="inv-tdssplit">{c.name} — <b>{money2(c.amount)}</b>{c.n > 1 ? ` (${c.n} payments)` : ''}{c.advance ? <span> · {money2(c.advance)} is advance, on no invoice yet</span> : null}</em>)}
     </div>
   );
 }
@@ -506,6 +516,8 @@ export default function Invoices() {
   }, [data, filters, period, stance]);
   // every filter except the period: the month box picks money by the day it came
   const paidRows = useMemo(() => (data ? data.rows.filter((r) => r.status !== 'Cancelled' && passes(r, filters, { from: null, to: null, preset: 'all', applyTo: 'joining' }, stance)) : []), [data, filters, stance]);
+  // the month box lists EVERY client who paid, whatever the page filters say (founder 2026-12-04)
+  const allLive = useMemo(() => (data ? data.rows.filter((r) => r.status !== 'Cancelled') : []), [data]);
   // ONE CLIENT in view: money on that client's bank lines that no invoice has taken (shown with a minus). Only for one
   // client - across all clients, old imports marked paid without receipts would make the figure wrong.
   const extraLines = useMemo(() => {
@@ -1122,7 +1134,7 @@ export default function Invoices() {
             {/* P4 — the totals of the invoices shown, in the order an invoice
                 adds up: Before GST → GST → After GST → TDS → Net → Received → Balance. */}
             <div className="inv-badges" aria-live="polite">
-              <PaidInMonth rows={paidRows} period={period} />
+              <PaidInMonth rows={allLive} period={period} />
               <PnlBadge period={period} />
               {badge('before', 'Before GST', totals.before)}
               {badge('gst', 'GST charged', totals.gst)}
