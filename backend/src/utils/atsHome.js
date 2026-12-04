@@ -1556,7 +1556,10 @@ async function recruiterWorkWidget(c, b, k) {
     });
     let n = 0;
     const cell = (kind, title, list) => ({ v: list.length, drill: list.length ? addSet(b, `rw-${n++}`, { kind, title, ids: list }) : null });
-    const out = [...rows.values()].filter((r) => r.label && !isTest(r.label)).map((r) => ({
+    // A RECRUITER PICKED AT THE TOP = only that recruiter's row (founder 2026-12-04: "sai kumar dhi drop down pedithey, thanaki related kaanivi kuda
+    // endhuku display avuthunnai" - a requirement that names several recruiters brought the others in)
+    const pickedRec = MPH.parseMulti(c.f.recruiter || '');
+    const out = [...rows.values()].filter((r) => r.label && !isTest(r.label) && (!pickedRec.length || pickedRec.includes(r.key))).map((r) => ({
       name: r.label, seat: r.seat,
       reqAll: cell('req', `${r.label}: requirements assigned`, r.reqAll), reqOpen: cell('req', `${r.label}: open requirements`, r.reqOpen), reqClosed: cell('req', `${r.label}: closed requirements`, r.reqClosed),
       sh: cell('app', `${r.label}: sent to the client ${c.word}`, r.sh), iv: cell('app', `${r.label}: interviews held ${c.word}`, r.iv),
@@ -1575,7 +1578,7 @@ async function recruiterWorkWidget(c, b, k) {
 // every signed client agreement in the login's client scope with the end of its current term - the written end date, else 12, 24 ... months
 // from its start (or the signing day), the first one today or later (utils/agreementLifecycle.js endOf). Never for a login that may not see
 // agreements (utils/agreementPrivacy.js: TL / recruiter / HR).
-async function renewalsWidget(c, b) {
+async function renewalsWidget(c, b, k) {
   try {
     if (require('./agreementPrivacy').notificationFilter(c.user)) return null; // eslint-disable-line global-require
     const AL = require('./agreementLifecycle'); // eslint-disable-line global-require
@@ -1585,7 +1588,12 @@ async function renewalsWidget(c, b) {
     });
     const todayD = new Date(`${c.today}T00:00:00Z`);
     const plus = (n) => { const d = new Date(todayD.getTime() + n * DAY); return d.toISOString().slice(0, 10); };
-    const rows = clients.filter((x) => !isTest(x.name) && x.status !== 'Archived').map((x) => {
+    // THE FILTERS AT THE TOP APPLY (founder 2026-12-04): a picked department, client, recruiter / BDE or team lead keeps only the clients of the
+    // requirements and candidates the dashboard shows for it
+    const f = c.f || {};
+    const narrowed = ['department', 'clientId', 'recruiter', 'bde', 'tl', 'requirementId', 'eduTeam', 'jobType', 'priority', 'source'].some((key) => f[key]);
+    const keep = narrowed && k ? new Set([...k.reqs.map((r) => r.clientId), ...k.sel.map((x) => x.a.requirement && x.a.requirement.clientId)].filter(Boolean)) : null;
+    const rows = clients.filter((x) => !isTest(x.name) && x.status !== 'Archived' && (!keep || keep.has(x.id))).map((x) => {
       const signed = x.agreementSignedAt ? istDayOf(x.agreementSignedAt) : null;
       const e = AL.endOf({ agreementEnd: x.agreementEnd, agreementStart: x.agreementStart || signed }, todayD);
       if (!e) return null;
@@ -2094,7 +2102,7 @@ async function companyHome(c, b, k) {
     b.widgets = [
       kpis(b.top), att, team, ...happening, deptStagesWidget(c, b, k), ...opsWidgets(c, b, k),
       ...moreOf([money && { ...money, size: 'half' }, funnel(c, b, k.sel), joinTrend(c, b, k.sel), activityBanner(c, k)]),
-      sourcesWidget(c, b, k.sel), ageingWidget(c, b, k), await fillWidget(c, b, k), await ivMonthsWidget(c, b, k), await recruiterWorkWidget(c, b, k), await renewalsWidget(c, b),
+      sourcesWidget(c, b, k.sel), ageingWidget(c, b, k), await fillWidget(c, b, k), await ivMonthsWidget(c, b, k), await recruiterWorkWidget(c, b, k), await renewalsWidget(c, b, k),
     ].filter(Boolean);
   } else {
     // Admin / Ops — "is the system and data healthy?" (no revenue).
@@ -2103,7 +2111,7 @@ async function companyHome(c, b, k) {
     b.widgets = [
       kpis(b.top), att, team, ...happening, deptStagesWidget(c, b, k), ...opsWidgets(c, b, k),
       ...moreOf([{ id: 'cleanup', type: 'cleanup', size: 'half', title: 'Data cleanup', stale: b.cleanup.stale, oldUnassigned: b.cleanup.oldUnassigned, days: b.cleanup.days, joinedNoDate: b.cleanup.joinedNoDate, joinedWrongDate: b.cleanup.joinedWrongDate, to: b.cleanup.to, health: h ? { problems: h.problems, drill: h.problems ? 'health' : null } : null }]),
-      sourcesWidget(c, b, k.sel), ageingWidget(c, b, k), await fillWidget(c, b, k), await ivMonthsWidget(c, b, k), await recruiterWorkWidget(c, b, k), await renewalsWidget(c, b),
+      sourcesWidget(c, b, k.sel), ageingWidget(c, b, k), await fillWidget(c, b, k), await ivMonthsWidget(c, b, k), await recruiterWorkWidget(c, b, k), await renewalsWidget(c, b, k),
     ].filter(Boolean);
   }
 }
