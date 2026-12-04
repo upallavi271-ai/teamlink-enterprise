@@ -112,6 +112,8 @@ function turn(input, state, campaignId) {
     s.answers.interview = t.slice(0, 300);
     return { reply: say(te, 'Thank you, I have noted that and passed it to our recruiter to arrange. The interview date is final only after the college confirms it.', 'Thanks andi, note chesi maa recruiter ki pampanu, vaaru arrange chestharu. College confirm chesaake interview date final avutundi.'), state: { ...s, key: null, done: true }, handoff: `Arrange an interview: ${t.slice(0, 120)}` };
   }
+  // "yes iam interested" again is not a name (or any other answer): thank them and ask the owed question once more
+  if (asked !== 'consent' && starts(t) && (asked === 'name' || /int[a-z]*sted/i.test(t))) return { reply: `${say(te, 'Thank you for your interest.', 'Mee interest ki thanks andi.')} ${owed()}`, state: s };
   s.answers[asked] = t.slice(0, 300);
   if (asked === 'consent') {
     const done = { ...s, key: null, done: true };

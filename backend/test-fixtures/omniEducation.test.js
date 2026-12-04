@@ -100,6 +100,10 @@ const E = require('../src/omniwa/education');
   assert.ok(!R.due({ ...c, mode: 'paused' }, t0 + 4 * H, ['911']) && !R.due({ ...c, state: 'needs_human' }, t0 + 4 * H, ['911']));
   assert.ok(R.due({ ...c, state: 'needs_human', collected: JSON.stringify({ edu: { key: 'interview' } }) }, t0 + 4 * H, ['911']));
   assert.match(R.message({ key: 'salary' }), /expected salary[\s\S]*STOP/);
+  // an interest message while a question is owed is not stored as its answer
+  const wait = F.turn('Interested', undefined, 'q1').state;
+  for (const w of ['yes iam interested', 'Yes', 'hi']) { const x = F.turn(w, wait, 'q1'); assert.equal(x.state.key, 'name', w); assert.equal(x.state.answers.name, undefined, w); assert.match(x.reply, /full name/, w); }
+  assert.equal(F.turn('Sravanthi', wait, 'q1').state.answers.name, 'Sravanthi');
   console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
