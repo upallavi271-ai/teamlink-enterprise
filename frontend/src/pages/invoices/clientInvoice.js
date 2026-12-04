@@ -116,6 +116,10 @@ function proofNote(live) {
   };
 }
 
+// A candidate who dropped (did not join, or joined and left) is not counted as a candidate (founder 2026-12-04). Their
+// invoice and its money stay exactly as they are.
+export const isDroppedRow = (r) => !!r.leftAfterJoining || /drop|left/i.test(String(r.joiningStatus || ''));
+
 // Build the client-invoice rows from the (already filtered) register rows.
 // `index` = groupIndex(all rows of the register).
 export function buildClientInvoices(rows, index) {
@@ -152,7 +156,8 @@ export function buildClientInvoices(rows, index) {
       invoiceDate: lead.invoiceDate,
       clientId: lead.clientId,
       client: lead.client,
-      candidates: members.length,
+      candidates: members.filter((m) => !isDroppedRow(m)).length,
+      droppedCount: members.filter(isDroppedRow).length,
       hiddenByFilters: Math.max(0, info.total - list.length),
       candidateNames: members.map((m) => m.candidateName).filter(Boolean),
       billingType: billingTypes.length > 1 ? `Mixed (${billingTypes.length})` : (billingTypes[0] || '—'),

@@ -15,6 +15,7 @@ import ClientInvoiceRows, { CI_HEADS, CI_NUM } from './ClientInvoiceRows.jsx';
 import { buildClientInvoices } from './clientInvoice';
 import './clientGroups.css';
 import { useKeptState } from '../../utils/useKeptState.js';
+import { isDroppedRow } from './clientInvoice';
 
 const sum = (list, f) => Math.round(list.reduce((s, r) => s + (Number(f(r)) || 0), 0) * 100) / 100;
 const STATUS_TONE = {
@@ -38,7 +39,7 @@ export function buildClientGroups(rows, sortKey, index) {
     // The client's invoices: one per client invoice, not one per candidate.
     g.inv = buildClientInvoices(g.list, index);
     g.invoices = g.inv.filter((x) => x.status !== 'Cancelled').length;
-    g.candidates = new Set(live.map((r) => r.candidateId || r.candidateName).filter(Boolean)).size;
+    g.candidates = new Set(live.filter((r) => !isDroppedRow(r)).map((r) => r.candidateId || r.candidateName).filter(Boolean)).size;
     g.total = sum(live, (r) => r.receivable);
     g.paid = sum(live, (r) => r.received);
     g.pending = sum(live, (r) => r.pending);

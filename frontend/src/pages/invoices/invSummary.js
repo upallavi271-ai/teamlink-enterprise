@@ -18,7 +18,7 @@
 // still owes (the due date its row shows). The five open buckets add up to the "All" chip; "Settled" holds the rest.
 // Clicking a chip keeps those client invoices WHOLE (never half a client invoice).
 // ---------------------------------------------------------------------------
-import { keyOf } from './clientInvoice';
+import { keyOf, isDroppedRow } from './clientInvoice';
 
 export const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const sumOf = (list, f) => r2(list.reduce((s, x) => s + (Number(f(x)) || 0), 0));
@@ -45,7 +45,7 @@ export function cardsOf(rows, groups) {
   const overdue = liveGroups.filter((g) => g.overdue && g.open);
   const overpaid = live.filter((r) => r.pending < -0.5);
   return {
-    candidates: new Set(live.map((r) => r.candidateId).filter(Boolean)).size,
+    candidates: new Set(live.filter((r) => !isDroppedRow(r)).map((r) => r.candidateId).filter(Boolean)).size,
     clients: new Set(live.map((r) => r.clientId || `name:${r.client}`)).size,
     invoices: liveGroups.length, // client invoices (the list's rows)
     lines: live.length, // candidate lines behind them

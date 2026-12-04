@@ -889,7 +889,8 @@ async function buildRegister(user, query) {
     rows,
     kpis: {
       // Candidates = distinct people with a live invoice; clients = distinct client IDS (two clients may share a name).
-      candidates: new Set(live.map((r) => r.candidateId).filter(Boolean)).size,
+      // dropped people are not counted as candidates (their money stays)
+      candidates: new Set(live.filter((r) => !r.leftAfterJoining && !/drop|left/i.test(String(r.joiningStatus || ''))).map((r) => r.candidateId).filter(Boolean)).size,
       clients: new Set(live.map((r) => r.clientId).filter(Boolean)).size,
       invoices: live.length,
       billing: sum('billing'),

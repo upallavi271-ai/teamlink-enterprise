@@ -169,7 +169,7 @@ function Panel({
       <section className="ci-sec">
         <h4>Candidates in this invoice</h4>
         {g.hiddenByFilters > 0 && (
-          <div className="ci-note">Showing {g.candidates} of {g.candidates + g.hiddenByFilters} candidates — your filters hide the rest, and the amounts below add up only these.</div>
+          <div className="ci-note">Showing {g.members.length} of {g.members.length + g.hiddenByFilters} candidates — your filters hide the rest, and the amounts below add up only these.</div>
         )}
         <div className="ci-tw">
           <table className="ci-cands">
@@ -203,7 +203,7 @@ function Panel({
             </tbody>
             <tfoot>
               <tr>
-                <td colSpan={6}><b>Total</b> <span className="small-muted">{g.candidates} candidate{g.candidates === 1 ? '' : 's'}</span></td>
+                <td colSpan={6}><b>Total</b> <span className="small-muted">{g.candidates} candidate{g.candidates === 1 ? '' : 's'}{g.droppedCount ? ` · ${g.droppedCount} dropped, not counted` : ''}</span></td>
                 <td className="num">{money2(g.billing)}</td>
                 <td className="num">{money2(g.gst)}</td>
                 <td className="num"><b>{money2(g.invoiceValue)}</b></td><td />

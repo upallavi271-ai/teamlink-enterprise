@@ -133,7 +133,7 @@ function groupSummary(members) {
   else if (live.some((m) => m.status === 'Overdue')) status = 'Overdue';
   else status = 'Pending';
   return {
-    candidates: members.length,
+    candidates: members.filter((r) => !r.leftAfterJoining && !/drop|left/i.test(String(r.joiningStatus || ''))).length,
     billing: sum('billing'),
     gst: sum('gst'),
     invoiceValue: sum('invoiceValue'),

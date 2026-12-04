@@ -5,13 +5,14 @@ import { useEffect, useState } from 'react';
 import api from '../../api';
 import Modal from '../../components/Modal.jsx';
 import { money2, fmtD } from './invFormat';
+import { isDroppedRow } from './clientInvoice';
 
 const n = (v) => Number(v) || 0;
 const sum = (l, f) => l.reduce((s, r) => s + n(f(r)), 0);
 const gstGot = (r) => (n(r.receivable) > 0 ? n(r.gst) * Math.min(1, n(r.received) / n(r.receivable)) : 0);
 
 export const CARDS = {
-  candidates: { title: 'Candidates', pick: (l) => l },
+  candidates: { title: 'Candidates', pick: (l) => l.filter((r) => !isDroppedRow(r)) },
   clients: { title: 'Clients', pick: (l) => l, byClient: true },
   total: { title: 'Total amount (after GST)', pick: (l) => l },
   received: { title: 'Amount received', pick: (l) => l.filter((r) => n(r.received) !== 0) },
@@ -96,7 +97,7 @@ export default function CardList({ card, rows, period, onClose }) {
               {!list.length && <tr><td colSpan="12" className="empty-mini">Nothing to show.</td></tr>}
             </tbody>
             {list.length > 0 && (
-              <tfoot><tr><td colSpan="4">TOTAL · {new Set(list.map((r) => r.candidateId).filter(Boolean)).size} candidate(s)</td><td className="num">{money2(sum(list, (r) => r.billing))}</td><td className="num">{money2(sum(list, (r) => r.gst))}</td><td className="num">{money2(sum(list, (r) => r.tds))}</td><td className="num">{money2(sum(list, (r) => r.invoiceValue))}</td><td className="num">{money2(sum(list, (r) => r.received))}</td>{c.gstCol && <td className="num">{money2(sum(list, gstGot))}</td>}<td className="num">{money2(sum(list, (r) => r.pending))}</td><td /></tr></tfoot>
+              <tfoot><tr><td colSpan="4">TOTAL · {new Set(list.filter((r) => !isDroppedRow(r)).map((r) => r.candidateId).filter(Boolean)).size} candidate(s)</td><td className="num">{money2(sum(list, (r) => r.billing))}</td><td className="num">{money2(sum(list, (r) => r.gst))}</td><td className="num">{money2(sum(list, (r) => r.tds))}</td><td className="num">{money2(sum(list, (r) => r.invoiceValue))}</td><td className="num">{money2(sum(list, (r) => r.received))}</td>{c.gstCol && <td className="num">{money2(sum(list, gstGot))}</td>}<td className="num">{money2(sum(list, (r) => r.pending))}</td><td /></tr></tfoot>
             )}
           </table>
         </div>

@@ -63,6 +63,7 @@ import './invoices/invoices.css';
 import './invoices/invTable.css';
 import './invoices/invFilters.css';
 import './invoices/invTax.css';
+import { isDroppedRow } from './invoices/clientInvoice';
 
 // AccountsDashboard and InvoiceDetail import these from here.
 export { money, money2, fmtD };
@@ -640,8 +641,8 @@ export default function Invoices() {
   const openTds = sumOf(rows.filter((r) => r.status !== 'Cancelled' && r.pending > 0.5), (r) => r.tds);
   // Header counts (S7.6): candidates on the invoices shown, and how many of
   // those placements the ATS marks as dropped.
-  const shownCands = new Set(rows.map((r) => r.candidateId).filter(Boolean)).size;
-  const dropped = rows.filter((r) => /drop/i.test(String(r.joiningStatus || '')) || r.leftAfterJoining).length;
+  const shownCands = new Set(rows.filter((r) => !isDroppedRow(r)).map((r) => r.candidateId).filter(Boolean)).size;
+  const dropped = rows.filter(isDroppedRow).length;
 
   // A saved view keeps EVERYTHING on screen: period (with its "Apply to"),
   // every filter incl. Recruiter, the age chip, grouping, sort and the
@@ -1413,7 +1414,7 @@ export default function Invoices() {
             Invoices · {invGroups.length.toLocaleString('en-IN')}
             <span className="count">
               {invGroups.length !== allGroups.length ? `of ${allGroups.length} · ` : ''}
-              {shownCands} candidate{shownCands === 1 ? '' : 's'} · {dropped ? `${dropped} dropped` : 'none dropped'}
+              {shownCands} candidate{shownCands === 1 ? '' : 's'} · {dropped ? `${dropped} dropped (not counted)` : 'none dropped'}
             </span>
           </h3>
           <div className="inv-tbar-r">
