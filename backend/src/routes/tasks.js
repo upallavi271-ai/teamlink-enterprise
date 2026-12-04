@@ -83,7 +83,8 @@ const EXITED = ['Relieved', 'Exited', 'Exit Process'];
 
 // A notice must never fail the request, but it must also be FINISHED before the
 // answer goes back (a fire-and-forget write races the caller's next write on
-// SQLite and can be dropped under load).
+// SQLite and can be dropped under load). The bell is what is finished here; the
+// email is NOT waited for (the task email line in utils/hrmsNotify.js).
 async function quiet(p) {
   try { await p; } catch (e) { console.error('[tasks] notify failed', e.message); }
 }
@@ -783,7 +784,8 @@ router.get('/reports', VIEW, async (req, res, next) => {
 // department is the assignee's and the status is Not Started. Both can still
 // be sent (the AI assistant does).
 // ---------------------------------------------------------------------------
-async function createTask(me, input = {}, opts = {}) {
+// prepareTask() checks one task and says what would be written; it writes NOTHING. finishTask() is what follows a saved row.
+async function prepareTask(me, input = {}, opts = {}) {
   const {
     department, name, description, subTaskName,
     startDate, endDate, dependent, dependsOnId,
@@ -838,36 +840,63 @@ async function createTask(me, input = {}, opts = {}) {
     dependsOn = found.task.id;
   }
 
-  const task = await prisma.task.create({
-    data: {
-      name: String(name).trim(),
-      department: dept,
-      description: description ? String(description) : null,
-      subTaskName: subTaskName ? String(subTaskName).trim() : null,
-      status,
-      priority,
-      startDate: start,
-      endDate: end,
-      dependent: !!dependent,
-      dependsOnId: dependsOn,
-      assigneeId: target.userId,
-      assignedById: me.id,
-      assigneeName: target.name,
-      assignedByName: me.name,
-      // A task created straight into a later state still gets its stamps, so
-      // the lifecycle never has a hole in it.
-      startedAt: status === 'Not Started' ? null : new Date(),
-      completedAt: status === 'Completed' ? new Date() : null,
-      reviewState: status === 'Completed' ? 'Pending Review' : 'Not Submitted',
-    },
-  });
+  const data = {
+    name: String(name).trim(),
+    department: dept,
+    description: description ? String(description) : null,
+    subTaskName: subTaskName ? String(subTaskName).trim() : null,
+    status,
+    priority,
+    startDate: start,
+    endDate: end,
+    dependent: !!dependent,
+    dependsOnId: dependsOn,
+    assigneeId: target.userId,
+    assignedById: me.id,
+    assigneeName: target.name,
+    assignedByName: me.name,
+    // A task created straight into a later state still gets its stamps, so
+    // the lifecycle never has a hole in it.
+    startedAt: status === 'Not Started' ? null : new Date(),
+    completedAt: status === 'Completed' ? new Date() : null,
+    reviewState: status === 'Completed' ? 'Pending Review' : 'Not Submitted',
+  };
+  return { data, target, estimate };
+}
+
+async function finishTask(me, task, { target, estimate }) {
   if (estimate !== null) await setEstimate(task, estimate, target.employeeId);
   await logAudit({
     userId: me.id, action: 'Task created', entity: 'Task', entityId: task.id,
     toValue: `${task.name} → ${task.assigneeName}`,
     reason: target.userId === me.id ? 'For themselves' : `Given to ${task.assigneeName}${target.department ? ` (${target.department})` : ''}`,
   });
-  return { status: 201, body: { ...task, estimatedHours: estimate } };
+  return { ...task, estimatedHours: estimate };
+}
+
+async function createTask(me, input = {}, opts = {}) {
+  const ready = await prepareTask(me, input, opts);
+  if (ready.status) return ready;
+  const task = await prisma.task.create({ data: ready.data });
+  return { status: 201, body: await finishTask(me, task, ready) };
+}
+
+// ONE TASK FOR EACH OF MANY PEOPLE - all of them or none (founder 2026-12-04: a TL gave 3 tasks to the team and some got 1, some 2,
+// some 3). Everyone is checked first, then every row is written in ONE database transaction, so an error or a server restart can
+// never leave part of the team with the task and the rest without. `targets` are people assignable() has already offered.
+async function createTasks(me, input, targets) {
+  const ready = [];
+  for (const target of targets) {
+    // eslint-disable-next-line no-await-in-loop
+    const one = await prepareTask(me, { ...input, assigneeId: target.userId }, { target });
+    if (one.status) return one;
+    ready.push(one);
+  }
+  const rows = await prisma.$transaction(ready.map((r) => prisma.task.create({ data: r.data })));
+  const tasks = [];
+  // eslint-disable-next-line no-await-in-loop
+  for (let i = 0; i < rows.length; i += 1) tasks.push(await finishTask(me, rows[i], ready[i]));
+  return { status: 201, tasks };
 }
 
 router.post('/', VIEW, async (req, res, next) => {
@@ -887,18 +916,11 @@ router.post('/', VIEW, async (req, res, next) => {
       if (outside.length) {
         return res.status(403).json({ error: `${OUT_OF_SCOPE.error}: ${outside.length} of the people you picked ${outside.length === 1 ? 'is' : 'are'} not in your team.` });
       }
-      const created = [];
-      for (const id of ids) {
-        // eslint-disable-next-line no-await-in-loop
-        const out = await createTask(req.user, { ...req.body, assigneeId: id });
-        if (out.status !== 201) {
-          // Nothing was written for this person; tell the caller how far it got.
-          return res.status(out.status).json({ ...out.body, created: created.length, ids: created.map((t) => t.id) });
-        }
-        created.push(out.body);
-        // eslint-disable-next-line no-await-in-loop
-        await quiet(hrmsNotify.taskAssigned(out.body, req.user));
-      }
+      const out = await createTasks(req.user, req.body, ids.map((id) => people.find((p) => p.userId === id)));
+      if (out.status !== 201) return res.status(out.status).json({ ...out.body, created: 0, ids: [] });
+      const created = out.tasks;
+      // eslint-disable-next-line no-await-in-loop
+      for (const t of created) await quiet(hrmsNotify.taskAssigned(t, req.user)); // bells now; the emails follow by themselves
       return res.status(201).json({
         created: created.length,
         ids: created.map((t) => t.id),
@@ -912,8 +934,8 @@ router.post('/', VIEW, async (req, res, next) => {
     // caller's scope (403 for anything outside it), then keeps only the people
     // assignable() offers — a task goes to a LOGIN, so someone with no account
     // is reported as skipped, never silently given a task nobody can open —
-    // and runs createTask() once per person, so each copy passes exactly the
-    // same validation and audit as a single create.
+    // and gives each person their own copy (createTasks), so each one passes
+    // exactly the same validation and audit as a single create.
     const aud = parseAudience(req.body);
     if (aud) {
       const { canAssignOthers, people } = await assignable(req.user);
@@ -924,16 +946,10 @@ router.post('/', VIEW, async (req, res, next) => {
       const targets = out.employees.map((e) => byEmployee.get(e.id)).filter(Boolean);
       const skipped = out.employees.filter((e) => !byEmployee.has(e.id)).map((e) => e.name);
       if (!targets.length) return res.status(400).json({ error: 'None of the selected people has a login to receive a task.' });
-      // Validate once before writing anything, so a bad field is one 400, not
-      // a half-created batch.
-      const first = await createTask(req.user, { ...req.body, assigneeId: targets[0].userId });
-      if (first.status !== 201) return res.status(first.status).json(first.body);
-      const created = [first.body];
-      for (const t of targets.slice(1)) {
-        // eslint-disable-next-line no-await-in-loop
-        const o = await createTask(req.user, { ...req.body, assigneeId: t.userId });
-        if (o.status === 201) created.push(o.body);
-      }
+      // All of them or none: a bad field is one 400, never a half-created batch.
+      const made = await createTasks(req.user, req.body, targets);
+      if (made.status !== 201) return res.status(made.status).json(made.body);
+      const created = made.tasks;
       const delivery = await deliver({
         employees: out.employees.filter((e) => byEmployee.has(e.id)),
         channels: parseChannels(req.body.channels),
@@ -944,7 +960,7 @@ router.post('/', VIEW, async (req, res, next) => {
       });
       return res.status(201).json({
         created: created.length, label: out.label, skipped, ids: created.map((t) => t.id),
-        name: first.body.name, assigneeName: out.label, delivery, deliveryText: describeDelivery(delivery),
+        name: created[0].name, assigneeName: out.label, delivery, deliveryText: describeDelivery(delivery),
       });
     }
     const out = await createTask(req.user, req.body);

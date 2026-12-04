@@ -201,9 +201,27 @@ function displayStatus(row, s) {
   return st;
 }
 
+// THE TASK EMAIL LINE (founder 2026-12-04). The mail server takes about 16 s a message. A task button that waited for it ran for
+// minutes ("Give to 10 people", "Approve all"), and an update restarting the server meanwhile cut it off part-way. So a task notice
+// writes its bell at once and its email joins this line, which sends them one at a time with nobody waiting. A restart loses the
+// line but nothing in it: those bells have no email, so bellsToEmail() below sends them.
+// `queuedMail` (`userId|title`) is what is waiting in this process: nobody else may send those, so no person gets an email twice.
+const queuedMail = new Set();
+const mailKey = (userId, title) => `${userId || ''}|${title}`;
+let mailLine = Promise.resolve();
+function sendLater(key, send) {
+  queuedMail.add(key);
+  mailLine = mailLine.then(send)
+    .catch((e) => console.error('[tasks] task email failed', e.message))
+    .then(() => { queuedMail.delete(key); });
+}
+// ends when every email handed to the line so far has gone (tests)
+const mailsGone = () => mailLine;
+
 // One event for one person. Returns what happened, for tests and logs.
 //   who: { userId, name, email }
-async function notify(event, who, { title, message, html = null }, { now = new Date(), mailer = sendMail, settings = null } = {}) {
+//   later(key, send): when given (sendLater), an email that has to go at once joins the line instead of being waited for
+async function notify(event, who, { title, message, html = null }, { now = new Date(), mailer = sendMail, settings = null, later = null } = {}) {
   const s = settings || await getSettings();
   const sw = s.events[event] || { inApp: false, email: false };
   const out = { inApp: false, email: null };
@@ -221,16 +239,20 @@ async function notify(event, who, { title, message, html = null }, { now = new D
         await prisma.notification.create({ data: { ...row, recipient: who.name || null, status: NO_ADDRESS } });
         out.email = NO_ADDRESS;
       }
-    } else if (!await seenToday({ userId: who.userId, recipient: who.email, title, channel: 'Email', now })) {
+    } else if (!queuedMail.has(mailKey(who.userId, title)) && !await seenToday({ userId: who.userId, recipient: who.email, title, channel: 'Email', now })) {
       // One email per person per event per day: the Notification row is the record (title carries the date).
       if (mode === 'now' && !s.emailsOn) {
         await prisma.notification.create({ data: { ...row, recipient: who.email, status: EMAILS_OFF } });
         out.email = EMAILS_OFF;
       } else if (mode === 'now') {
-        const r = await mailer({ to: who.email, subject: `TeamLink — ${title}`, text: message || title, ...(html ? { html } : {}), useEmployeeFrom: false });
-        const status = statusOfResult(r, 0);
-        await prisma.notification.create({ data: { ...row, recipient: who.email, status } });
-        out.email = status;
+        const send = async () => {
+          const r = await mailer({ to: who.email, subject: `TeamLink — ${title}`, text: message || title, ...(html ? { html } : {}), useEmployeeFrom: false });
+          const status = statusOfResult(r, 0);
+          await prisma.notification.create({ data: { ...row, recipient: who.email, status } });
+          return status;
+        };
+        if (later) later(mailKey(who.userId, title), send);
+        else out.email = await send();
       } else {
         // Daily email only. Attendance alerts say plainly when the master switch is off; others keep waiting as before.
         const off = !s.emailsOn && ATTENDANCE_MAIL_EVENTS.includes(event);
@@ -344,7 +366,7 @@ async function regularizationRaised({ reg, employee, mailer = sendMail }) {
   return approvalRaised({ workflow: 'regularization', recordId: reg.id, employee: e, title: `Attendance correction — ${e.name}, ${dmy(date)}`, line, openPath: '/attendance?tab=regularization', mailer });
 }
 
-async function taskAssigned(task, by) {
+async function taskAssigned(task, by, opts = {}) {
   if (!task || !task.assigneeId || (by && task.assigneeId === by.id)) return null;
   const u = await prisma.user.findUnique({ where: { id: task.assigneeId }, select: { id: true, name: true, email: true } });
   if (!u) return null;
@@ -354,23 +376,23 @@ async function taskAssigned(task, by) {
   return notify('taskAssigned', { userId: u.id, name: u.name, email: u.email }, {
     title: `New task from ${from}: ${task.name}${due}`,
     message: `${from} gave you a task: ${task.name}.${task.endDate ? ` Finish by ${dmy(task.endDate)}.` : ''}${pri} Open Timesheet to start it and add your hours.\nOpen: /employee-services?tab=timesheet`,
-  });
+  }, { later: sendLater, ...opts });
 }
 
 // The person who GAVE a task hears when it is finished.
-async function taskDone(task, by) {
+async function taskDone(task, by, opts = {}) {
   if (!task || !task.assignedById || task.assignedById === task.assigneeId || (by && task.assignedById === by.id)) return null;
   const u = await prisma.user.findUnique({ where: { id: task.assignedById }, select: { id: true, name: true, email: true } });
   if (!u) return null;
   return notify('taskDone', { userId: u.id, name: u.name, email: u.email }, {
     title: `Task finished: ${task.name} (${task.assigneeName})`,
     message: `${task.assigneeName} marked "${task.name}" as done and sent it to you to check. Open Timesheet, then Tasks I gave.\nOpen: /employee-services?tab=timesheet`,
-  });
+  }, { later: sendLater, ...opts });
 }
 
 // The person a task was given to hears when it changes under them: a new due
 // date, moved to someone else, or cancelled. `short` heads the bell entry; `what` is a plain sentence.
-async function taskChanged(task, by, short, what, userId) {
+async function taskChanged(task, by, short, what, userId, opts = {}) {
   const id = userId || (task && task.assigneeId);
   if (!task || !id || (by && id === by.id)) return null;
   const u = await prisma.user.findUnique({ where: { id }, select: { id: true, name: true, email: true } });
@@ -379,7 +401,7 @@ async function taskChanged(task, by, short, what, userId) {
   return notify('taskChanged', { userId: u.id, name: u.name, email: u.email }, {
     title: `${short}: ${task.name}`,
     message: `${who}: ${what}\nOpen: /employee-services?tab=timesheet`,
-  });
+  }, { later: sendLater, ...opts });
 }
 
 // Attendance events come from utils/attendanceAlerts.js (one per person per day).
@@ -617,9 +639,10 @@ async function bellsToEmail({ now = new Date(), mailer = sendMail, settings = nu
   const done = new Set();
   for (const b of bells) {
     out.looked += 1;
-    const key = `${b.userId}|${b.title}`;
+    const key = mailKey(b.userId, b.title);
     const u = users.get(b.userId);
-    if (done.has(key) || !u || (u.status && u.status !== 'Active')) { out.skipped += 1; continue; } // eslint-disable-line no-continue
+    // (queuedMail: its own email is still waiting in the task email line above)
+    if (done.has(key) || queuedMail.has(key) || !u || (u.status && u.status !== 'Active')) { out.skipped += 1; continue; } // eslint-disable-line no-continue
     if (testMode ? !(scope && scope.userIds.includes(u.id)) : isTest(u.email, u.name)) { out.skipped += 1; continue; } // eslint-disable-line no-continue
     done.add(key);
     // its own email already (written by the screen that made the bell, or by this sweep before)?
@@ -694,5 +717,5 @@ function registerRoutes(router, { requirePerm }) {
 module.exports = {
   STORE_ID, EVENTS, EVENT_KEYS, WAITING, ATTENDANCE_EVENT,
   MODES, ATTENDANCE_MAIL_EVENTS, EMAILS_OFF, NOT_SET_UP, NO_ADDRESS, modeOf, displayStatus, retryFailed, waitingOnes, sendWaiting, resend,
-  getSettings, saveSettings, notify, bellsToEmail, approvalRaised, leaveRaised, regularizationRaised, dayName, KIND_WORDS, leaveDecided, latePermissionRaised, latePermissionDecided, taskAssigned, taskDone, taskChanged, reminders, sendDigests, run, registerRoutes, whoOfEmployee, sendDayEnd,
+  getSettings, saveSettings, notify, bellsToEmail, approvalRaised, leaveRaised, regularizationRaised, dayName, KIND_WORDS, leaveDecided, latePermissionRaised, latePermissionDecided, taskAssigned, mailsGone, taskDone, taskChanged, reminders, sendDigests, run, registerRoutes, whoOfEmployee, sendDayEnd,
 };
