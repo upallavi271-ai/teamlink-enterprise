@@ -16,6 +16,13 @@ const HEAVY = [
   /^\/api\/clients\/?$/, /^\/api\/ats\/(calendar|offers|joining|interview-feedback|interviews)\/?$/, /^\/api\/dashboard\b/,
   /^\/api\/ats-reports\b/, /^\/api\/reports\b/, /^\/api\/ats\/home\b/, /^\/api\/ats\/data-quality\b/, /^\/api\/invoices\/?$/,
 ];
+// The three small answers every signed-in screen keeps asking for are NOT in this line (2026-12-04): waiting behind the big lists made
+// them "keep failing", and 14,000 bell reads a day filled the turns. utils/pollMemo.js keeps their answers and limits them on its own.
+const OWN_LINE = /^\/api\/dashboard\/(ats\/alerts|ats\/health|today)\/?$/;
+const isHeavy = (p) => !OWN_LINE.test(p) && HEAVY.some((re) => re.test(p));
+const BUSY = { error: 'TeamLink is very busy right now. Try again in a few seconds.', code: 'BUSY' };
+const WHY = 'Server busy: too many big pages at once, no turn came in time'; // what the developers' error alert shows (utils/apiErrors.js)
+const refuse = (res) => { res.locals = res.locals || {}; res.locals.errorMessage = WHY; res.status(503).json(BUSY); };
 let running = 0; let served = 0; let refused = 0;
 const line = [];
 
@@ -30,16 +37,16 @@ function middleware() {
   return (req, res, nxt) => {
     if (req.method !== 'GET') return nxt();
     const p = String(req.originalUrl || '').split('?')[0];
-    if (!HEAVY.some((re) => re.test(p))) return nxt();
+    if (!isHeavy(p)) return nxt();
     let released = false;
     const release = () => { if (released) return; released = true; running -= 1; served += 1; next(); };
     const go = () => { res.on('finish', release); res.on('close', release); nxt(); };
     if (running < MAX) { running += 1; return go(); }
-    if (line.length >= QUEUE) { refused += 1; return res.status(503).json({ error: 'TeamLink is very busy right now. Try again in a few seconds.', code: 'BUSY' }); }
+    if (line.length >= QUEUE) { refused += 1; return refuse(res); }
     const w = { done: false, go };
     w.timer = setTimeout(() => {
       if (w.done) return; w.done = true; refused += 1;
-      if (!res.headersSent) res.status(503).json({ error: 'TeamLink is very busy right now. Try again in a few seconds.', code: 'BUSY' });
+      if (!res.headersSent) refuse(res);
     }, WAIT_MS);
     // a person who closes the page leaves the line
     req.on('close', () => { if (!w.done) { w.done = true; clearTimeout(w.timer); } });
@@ -49,4 +56,4 @@ function middleware() {
 }
 const stats = () => ({ running, waiting: line.filter((w) => !w.done).length, max: MAX, served, refused });
 
-module.exports = { middleware, stats, HEAVY };
+module.exports = { middleware, stats, HEAVY, isHeavy };

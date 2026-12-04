@@ -3,6 +3,8 @@ const prisma = require('../db');
 const JRULE = require('../utils/joinedRule');
 const RT = require('../utils/reqTeamLeads');
 const { requireAuth, requirePerm, requireProduct, can } = require('../middleware/auth');
+// The bell, "today" and the health dot are asked all day by every screen: their answers are kept a short time (utils/pollMemo.js).
+const { pollMemo } = require('../utils/pollMemo');
 const {
   requirementWhere, applicationWhere, clientWhere, candidateWhere, atsScopeOf: scopeOf, employeeWhere,
 } = require('../utils/scope');
@@ -716,15 +718,20 @@ async function importantAlerts(user, s, appScope) {
       ],
     };
     const where = { AND: [appScope, { stage: { notIn: CLOSED_STAGES } }, ...(OVERSIGHT_OWNERS.includes(s.atsRole) ? [mineArm] : [])] };
+    // LIGHT READ (2026-12-04): every open application in scope is read here. Attaching its job and its person to each of thousands of
+    // rows was most of the bell's time and memory, so each job is read once, and names only for the few rows the bell shows.
     const apps = await prisma.application.findMany({
       where,
       select: {
         id: true, candidateId: true, requirementId: true, stage: true, createdAt: true, updatedAt: true, source: true, portalImportedAt: true,
         hiringType: true, interviewAt: true, joiningDate: true,
-        candidate: { select: { name: true } },
-        requirement: { select: { title: true, recruiterId: true, recruiterIds: true, tlId: true, bdeId: true, internal: true, hiringType: true, client: { select: { name: true, bdeOwner: true } } } },
       },
     });
+    const jobs = new Map((await prisma.requirement.findMany({
+      where: { id: { in: [...new Set(apps.map((a) => a.requirementId).filter(Boolean))] } },
+      select: { id: true, title: true, recruiterId: true, recruiterIds: true, tlId: true, bdeId: true, internal: true, hiringType: true, client: { select: { name: true, bdeOwner: true } } },
+    })).map(({ id, ...job }) => [id, job]));
+    apps.forEach((a) => { a.requirement = jobs.get(a.requirementId) || null; });
     const viewer = { id: me, atsRole: s.atsRole };
     const screening = SCREENING_ATS_ROLES.includes(s.atsRole);
     apps.forEach((a) => {
@@ -732,11 +739,16 @@ async function importantAlerts(user, s, appScope) {
       const na = NA.nextActionFor(a, { today: t });
       if (!['overdue', 'due_today'].includes(na.dueStatus) || !NA.needsActionBy(a, na, viewer)) return;
       items.push({
-        id: a.id, candidateId: a.candidateId, candidate: a.candidate ? a.candidate.name : '—', requirementId: a.requirementId,
+        id: a.id, candidateId: a.candidateId, candidate: '—', requirementId: a.requirementId,
         requirement: a.requirement ? a.requirement.title : null, action: na.action, due: na.dueAt, overdue: na.dueStatus === 'overdue',
       });
     });
     items.sort((x, y) => (y.overdue - x.overdue) || String(x.due).localeCompare(String(y.due)));
+    const shown = items.slice(0, 8); // the rows returned below
+    if (shown.length) {
+      const names = new Map((await prisma.candidate.findMany({ where: { id: { in: shown.map((x) => x.candidateId) } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
+      shown.forEach((x) => { x.candidate = names.get(x.candidateId) || '—'; });
+    }
     const over = items.filter((x) => x.overdue).length;
     // "My tasks" — the same number as the dashboard greeting and the login popup.
     lines.push({ id: 'my-actions', label: 'My tasks (late or due today)', count: items.length, late: over, sub: over ? `${over} late` : (items.length ? 'due today' : null), tone: over ? 'red' : 'amber', to: '/ats/dashboard' });
@@ -791,6 +803,7 @@ router.get(
   // Outside logins use /api/portal (review #3 access audit).
   require('../utils/permissions').requireInternal,
   requirePerm(null, 'dashboard', 'Pending Approvals', 'view'),
+  pollMemo('ats-alerts', 2 * 60000),
   async (req, res, next) => {
     try {
       res.json(await atsAlerts(req.user));
@@ -1582,7 +1595,7 @@ const HOME_CACHE = new Map();
 // context, as the Super Admin.
 const { asBoardSubject } = require('../utils/dashboardOf');
 // The Admin health dot in the top bar (integration / sync / job-posting errors).
-router.get('/ats/health', ...ATS_BOARD_GUARDS, async (req, res, next) => {
+router.get('/ats/health', ...ATS_BOARD_GUARDS, pollMemo('ats-health', 5 * 60000), async (req, res, next) => {
   try { return res.json(await atsHome.healthDot(req.user)); } catch (err) { return next(err); }
 });
 // May this login EXPORT the dashboard? The same answer as the Export buttons
@@ -2053,7 +2066,7 @@ router.get('/control-tower/list', require('../utils/permissions').requireInterna
     return res.set('Cache-Control', 'no-store').json(await require('../utils/controlTowerLists').list(req.query || {}));
   } catch (err) { if (err && err.status === 404) return res.status(404).json({ error: err.message }); return next(err); }
 });
-router.get('/today', require('../utils/permissions').requireInternal, async (req, res, next) => {
+router.get('/today', require('../utils/permissions').requireInternal, pollMemo('today', 2 * 60000), async (req, res, next) => {
   try {
     return res.json(await roleDash.todayTasks(req.user));
   } catch (err) { return next(err); }

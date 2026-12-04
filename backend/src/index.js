@@ -195,12 +195,14 @@ app.use(require('./utils/clientUpdateEvents').middleware);
 app.use('/api', require('./utils/joinedRule').middleware());
 // WHO LOOKED AT WHAT (utils/readLog.js): a candidate / employee record or document opened is written after the answer (200 only).
 app.use(require('./utils/readLog').middleware());
-// FAILED REQUESTS (utils/apiErrors.js): every 500+ answer recorded and grouped; 5 of the same in 10 minutes -> a bell to Super Admins.
+// FAILED REQUESTS (utils/apiErrors.js): every 500+ answer recorded and grouped; 5 of the same in 10 minutes -> the developer team is told.
 app.use(require('./utils/apiErrors').middleware());
 // OVERLOAD PROTECTION (utils/heavyGate.js): the big list / report requests take turns (12 at a time) instead of all at once.
 app.use(require('./utils/heavyGate').middleware());
 // a write through the API raises the data version the short answer memo (utils/responseMemo.js) is keyed on
 app.use('/api', require('./utils/responseMemo').writeWatcher());
+// a person's own save makes their kept bell / today / health answers fresh at once (utils/pollMemo.js)
+app.use(require('./utils/pollMemo').writeWatcher());
 
 app.get('/api/health', (req, res) => res.json(process.env.COMPANY_KEY ? { ok: true, company: String(process.env.COMPANY_KEY).trim().toLowerCase() } : { ok: true }));
 // SUPER ADMIN "VIEW AS" IS READ-ONLY (utils/viewAs.js): a View-as token may
