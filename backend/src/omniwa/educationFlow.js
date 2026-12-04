@@ -33,6 +33,10 @@ const STEPS = [
 ];
 
 const START = /^\s*(1|hi|hii+|hello|hey|yes|yes\s*(please|sir|madam|andi|i am|interested)[\s\S]{0,20}|interested|i am interested|i'm interested|i am looking for a job|looking for (a )?job|i saw your job[\s\S]{0,40}|(please )?share (the )?job details|avunu|avnu|haan|ha|అవును|ఆసక్తి ఉంది)\s*[.!]*\s*$/i;
+// real candidates write it many ways: "YES IAM INTERESTED", "i'm intrested sir", "I am looking for associate professor position" (founder 2026-12-04: the chat did not start)
+const WANTS = /\b(interested|intrested|intersted|interest undi|looking for)\b/i;
+const starts = (t) => START.test(t) || (t.length <= 120 && WANTS.test(t) && !/\b(not|no)\b|\?/i.test(t));
+const APPLY = /\bhow\b[^.]{0,25}\b(apply|aply|aplly|register)\b|\b(apply|aply|aplly|register)\b[^.]{0,25}\b(how|ela|elaa)\b|\b(ela|elaa)\b[^.]{0,15}\bapply\b|^\s*(i want to )?apply\s*[.!]*\s*$/i;
 const NOT_INTERESTED = /\b(not\s*interested|no\s*thanks|don'?t\s*want|do not want|interest\s*ledu|interested\s*(ga\s*)?(le|ledu)|vaddu|vaddandi|nahi chahiye)\b|^\s*(2|no)\s*[.!]*\s*$|ఆసక్తి లేదు|వద్దు/i;
 const QUESTION = /\?\s*$|^\s*(what|where|when|how|which|why|who|can|could|do|does|is|are|will|would|shall|any|tell me|send)\b|\b(enti|entha|enta|ekkada|elaa?|eppudu|evaru|unda|undha|cheppandi|chepandi|cheppu|kavali)\b|ఎంత|ఎక్కడ|ఏంటి/i;
 const TENGLISH = /\b(meeru|miru|mee|andi|ledu|chestara|cheppandi|ekkada|unda|undi|naku|naaku|kavali|ela|enti|entha|avunu|vaddu|chesthunnanu|ayyanu|sare)\b|[ఀ-౿]/i;
@@ -61,6 +65,11 @@ function turn(input, state, campaignId) {
   s.te = te;
   const owed = () => (s.key ? ask(s.key, te) : '');
 
+  // "how to apply?": the way in, and the first question
+  if (APPLY.test(t) && !s.field) {
+    if (!s.key && !s.done) s.key = 'name';
+    return { reply: `${say(te, 'You can apply here: answer a few short questions in this chat, or register on our TeamLink Job Portal:', 'Ila apply cheyyavachu: ikkada konni chinna questions ki answer ivvandi, leda maa TeamLink Job Portal lo register avvandi:')}\n${REGISTER_LINK}${owed() ? `\n\n${owed()}` : ''}`, state: s, link: REGISTER_LINK };
+  }
   if (s.field) { // they told us which other field they want
     return { reply: say(te, 'Thank you. We will check our current requirements for that field and our team will contact you if there is a match.', 'Thanks andi. Aa field lo current requirements chusi, match unte maa team contact chestundi.'), state: { ...s, field: false, done: true, answers: { ...s.answers, field: t.slice(0, 200) } }, handoff: 'An education candidate prefers another field' };
   }
@@ -73,7 +82,7 @@ function turn(input, state, campaignId) {
   if (objection) return { reply: `${say(te, objection[1], objection[2])}${owed() ? `\n\n${owed()}` : ''}`, state: s };
 
   if (!s.key) {
-    if (s.done || !START.test(t)) return null;
+    if (s.done || !starts(t)) return null;
     s.key = 'name';
     return { reply: `${say(te, 'Greetings from TeamLink Consultants OPC Pvt Ltd!\nThank you for contacting us. We are happy to assist you with suitable career opportunities.', 'TeamLink Consultants OPC Pvt Ltd nunchi namaskaram andi!\nMaaku message chesinanduku thanks. Meeku suitable opportunities lo help chesthamu.')}\n${owed()}`, state: s };
   }
