@@ -1539,8 +1539,11 @@ async function recruiterWorkWidget(c, b, k) {
       return r;
     };
     k.sel.forEach((x) => {
-      if (x.pre || !x.who || !x.who.recruiter || !x.who.recruiter.key) return;
-      const R = rowOf(x.who.recruiter.key, x.who.recruiter.label, x.who.recruiter.seat);
+      if (x.pre) return;
+      // a candidate with no recruiter recorded (old imported work) gets its own row, so the table's totals match the dashboard's numbers
+      // (founder 2026-12-04: "count proper ga tally avvali")
+      const rec = x.who && x.who.recruiter && x.who.recruiter.key ? x.who.recruiter : { key: '__none__', label: 'No recruiter recorded', seat: null };
+      const R = rowOf(rec.key, rec.label, rec.seat);
       if (k.submittedIn(x, p)) R.sh.push(x.a.id);
       if (inP(ivHeldDay(x, c.today))) R.iv.push(x.a.id);
       const so = SO.get(x.a.id);
@@ -1574,12 +1577,13 @@ async function recruiterWorkWidget(c, b, k) {
       return t ? pickedTeams.includes(t) : (r.sh.length + r.iv.length + r.sel.length + r.jn.length + r.dr.length) > 0;
     };
     const out = [...rows.values()].filter((r) => r.label && !isTest(r.label) && (!pickedRec.length || pickedRec.includes(r.key)) && teamOk(r)).map((r) => ({
+      none: r.key === '__none__',
       name: r.label, seat: r.seat,
       reqAll: cell('req', `${r.label}: requirements assigned`, r.reqAll), reqOpen: cell('req', `${r.label}: open requirements`, r.reqOpen), reqClosed: cell('req', `${r.label}: closed requirements`, r.reqClosed),
       sh: cell('app', `${r.label}: sent to the client ${c.word}`, r.sh), iv: cell('app', `${r.label}: interviews held ${c.word}`, r.iv),
       sel: cell('app', `${r.label}: selected ${c.word}`, r.sel), jn: cell('app', `${r.label}: joined ${c.word}`, r.jn), dr: cell('app', `${r.label}: dropped ${c.word}`, r.dr),
     })).filter((r) => r.reqAll.v || r.sh.v || r.iv.v || r.sel.v || r.jn.v || r.dr.v)
-      .sort((a, z) => z.jn.v - a.jn.v || z.sel.v - a.sel.v || z.iv.v - a.iv.v || z.reqOpen.v - a.reqOpen.v || String(a.name).localeCompare(String(z.name)));
+      .sort((a, z) => (a.none - z.none) || z.jn.v - a.jn.v || z.sel.v - a.sel.v || z.iv.v - a.iv.v || z.reqOpen.v - a.reqOpen.v || String(a.name).localeCompare(String(z.name)));
     if (!out.length) return null;
     return {
       id: 'recWork', type: 'recwork', size: 'full', title: 'Recruiters — requirements and results', period: c.word, rows: out,
