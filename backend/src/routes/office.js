@@ -1288,8 +1288,9 @@ function searchText(r) {
     const m = /^(d{4})-(d{2})-(d{2})/.exec(String(d || ''));
     return m ? `${m[0]} ${m[3]} ${['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'][Number(m[2]) - 1]} ${m[1]}` : '';
   };
-  return [r.expenseCode, r.billNumber, r.description, vendorLabel(r), r.category, r.paidByPerson, r.paymentMode, r.remarks, r.notes,
-    day(r.expenseDate), day(r.paymentDate), repeatsOf(r), r.approvalStatus, r.base, r.net, r.gross, r.proofName]
+  // only what the table's own columns show (founder 2026-12-03: a word found in hidden notes brought rows that did not show it)
+  return [r.expenseCode, r.billNumber, r.description, vendorLabel(r), r.category, r.paidByPerson || 'Office',
+    day(r.expenseDate), day(r.paymentDate), repeatsOf(r), r.approvalStatus, r.base, r.net, r.gross]
     .map((x) => String(x == null ? '' : x)).join(' ').toLowerCase();
 }
 
