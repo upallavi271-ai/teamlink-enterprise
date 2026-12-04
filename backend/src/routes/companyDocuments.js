@@ -298,7 +298,7 @@ staff.post('/mail', wrap(async (req, res) => {
   }
   const s = await prisma.companyDocumentShare.create({ data: { kind: 'MAIL', clientId: client ? client.id : null, recipient: to.join(', ').slice(0, 500), docIds: JSON.stringify(docs.map((d) => d.id)), note: note || null, sharedById: req.user.id, sharedByName: actorOf(req) } });
   await logAudit({ userId: req.user.id, actorName: actorOf(req), action: 'Company documents mailed', entity: client ? 'Client' : 'CompanyDocumentShare', entityId: client ? client.id : s.id, toValue: `${to.join(', ')}: ${names}`.slice(0, 300), reason: `Mail server answer: ${String(out.response || out.providerRef || '').slice(0, 180)}` }).catch(() => null); // the server's own answer + message id, to trace a mail that did not arrive
-  return res.status(201).json({ message: `Mail sent to ${to.join(', ')} with ${docs.length} PDF${docs.length === 1 ? '' : 's'} attached.${reply.senderEmail ? ` Replies come to ${reply.senderEmail}.` : ''}` });
+  return res.status(201).json({ message: `Mail sent to ${to.join(', ')} with ${docs.length} PDF${docs.length === 1 ? '' : 's'} attached. It can take 5-10 minutes to reach their inbox (the mail server checks the PDFs first).${reply.senderEmail ? ` Replies come to ${reply.senderEmail}.` : ''}` });
 }));
 
 staff.post('/shares/:id/revoke', wrap(async (req, res) => {
