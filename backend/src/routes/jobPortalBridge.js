@@ -73,6 +73,13 @@ router.post('/applications', async (req, res) => {
   return res.status(out.status).json(out.body);
 });
 
+// SEND TO ATS REACHES THE ATS AT ONCE (2026-12-04): the portal says "somebody was just shortlisted" and the look that otherwise happens every
+// minute runs now (utils/jobPortalBridge.js pollShortlisted: brings them in and puts them at Verify). Secret only; carries no data.
+router.post('/shortlisted-now', async (req, res) => {
+  if (!bridge.secretMatches(req.get('x-job-portal-secret'))) return res.status(401).json({ error: 'Invalid or missing job portal secret' });
+  try { return res.json(await bridge.pollShortlisted()); } catch (err) { return res.json({ error: String((err && err.message) || err).slice(0, 200) }); }
+});
+
 // SEND TO ATS FOR A REQUIREMENT NOT PUBLISHED ON THE PORTAL (2026-11-28): the portal hands the ticked candidates here (bridge secret + the
 // recruiter's e-mail); utils/portalSendToAts.js adds them to that requirement's pipeline, owned by that recruiter.
 router.post('/send-to-ats', async (req, res) => {

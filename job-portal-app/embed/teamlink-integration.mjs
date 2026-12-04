@@ -761,6 +761,11 @@ export function teamlinkFrontRouter({ root, express }) {
     res.set('Cache-Control', 'no-cache');
     res.sendFile(join(import.meta.dirname, 'omni-panel-addon.js'));
   });
+  // SEND TO ATS REACHES THE ATS AT ONCE: after a send is answered, TeamLink looks immediately (embed/ats-now.mjs); its one-minute look stays
+  r.use(['/api/ats/send-to-pipeline', '/api/ats/send-applications'], wrap(async (req, res, next) => {
+    const M = await import(pathToFileURL(join(import.meta.dirname, 'ats-now.mjs')).href);
+    return M.atsNow({ api: teamlinkApi(), secret: pushSecret() })(req, res, next);
+  }));
   // SEND TO ATS for a requirement not published on the portal goes to the ATS itself (embed/send-to-ats-stub.mjs); published jobs are the portal's own route
   r.post('/api/ats/send-to-pipeline', json, wrap(async (req, res, next) => {
     const M = await import(pathToFileURL(join(import.meta.dirname, 'send-to-ats-stub.mjs')).href);

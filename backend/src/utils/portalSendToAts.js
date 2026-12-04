@@ -35,7 +35,12 @@ async function sendToAts(email, body, deps = {}) {
       });
       const o = (out && out.body) || {};
       if (out.status >= 400) results.push({ candidateId: id, name, outcome: 'refused', reason: o.error || 'could not be added' });
-      else results.push({ candidateId: id, name, outcome: o.duplicate ? 'already' : 'added', applicationId: o.applicationId, stage: o.stage });
+      else {
+        // the same gate as a published job's Send to ATS: it goes straight to Verify (Recruiter Review / HR Review), not left waiting as "new from the portal"
+        // eslint-disable-next-line no-await-in-loop
+        const moved = o.applicationId ? await (deps.toAts || ((appId) => require('./autoSendToAts').fromPortalShortlist(appId)))(o.applicationId).catch(() => ({ sent: false })) : { sent: false }; // eslint-disable-line global-require
+        results.push({ candidateId: id, name, outcome: o.duplicate ? 'already' : 'added', applicationId: o.applicationId, stage: moved.sent ? 'RECRUITER_REVIEW' : o.stage });
+      }
     } catch (err) { results.push({ candidateId: id, name, outcome: 'refused', reason: 'could not be added' }); console.error('[send-to-ats]', err.message); } // eslint-disable-line no-console
   }
   return { ok: true, results };

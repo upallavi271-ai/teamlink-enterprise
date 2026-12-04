@@ -10,9 +10,12 @@ const { sendToAts } = require(path.join(src, 'utils/portalSendToAts.js'));
   const who = async (e) => (e === 'rec@x.test' ? { id: 'u9', products: { ats: true } } : null);
   const got = [];
   const ingest = async (p) => { got.push(p); return p.candidate.id === 'c2' ? { status: 200, body: { duplicate: true, applicationId: 'A0' } } : { status: 201, body: { applicationId: 'A1', stage: 'NEW' } }; };
-  const deps = { identityFor: who, ingest };
+  const gated = [];
+  const deps = { identityFor: who, ingest, toAts: async (appId) => { gated.push(appId); return { sent: appId === 'A1' }; } };
   const r = await sendToAts('rec@x.test', { requirementId: 'r1', candidates: [{ id: 'c1', name: 'Asha', email: 'a@x.test' }, { id: 'c2', name: 'Bala', phone: '9000000002' }, { id: 'c3', name: 'No Contact' }] }, deps);
   assert.deepEqual(r.results.map((x) => x.outcome), ['added', 'already', 'refused']);
+  assert.deepEqual(gated, ['A1', 'A0']); // both go through the one gate to Verify (a repeat changes nothing there)
+  assert.equal(r.results[0].stage, 'RECRUITER_REVIEW');
   assert.equal(got[0].requirementId, 'r1');
   assert.equal(got[0].ownerUserId, 'u9'); // the sending recruiter owns the application, so it is in their list
   assert.equal(got[0].application.id, 'ats_c1_r1');
