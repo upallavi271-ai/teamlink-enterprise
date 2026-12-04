@@ -72,6 +72,16 @@ const E = require('../src/omniwa/education');
   assert.match(E.topicReply('call me'), /call/);
   assert.equal(E.topicReply('what is the salary?'), null);
   assert.equal((await E.reply({}, 'send me the job details', { model, history: [], job, sent: ['OUR PROMO'] })).reply, 'OUR PROMO');
+  // a place they name is answered for that place, honestly, and not asked again
+  assert.equal(J.placeOf('Interested in Uttar Pradesh').name, 'Uttar Pradesh'); assert.equal(J.placeOf('M.Tech CSE'), null);
+  assert.ok(J.inPlace('Pune', J.placeOf('openings in Maharashtra?'))); assert.ok(!J.inPlace('Pune', J.placeOf('Mumbai jobs')));
+  let kept;
+  const elsewhere = async (t, x, place) => (place ? null : { list: '1. Faculty - CSE - Pune' });
+  const up = await E.reply({}, 'Interested in Uttar Pradesh', { model, history: [], job, openJobs: elsewhere, save: async (st) => { kept = st; } });
+  assert.match(up.reply, /no openings in Uttar Pradesh/); assert.match(up.reply, /Pune/); assert.match(up.reply, /full name/);
+  assert.equal(kept.answers.preferred, 'Uttar Pradesh'); assert.equal(F.nextKey({ ...kept.answers, name: 'a', qualification: 'M.Tech', passing: '1', ug: '1', teaching: '2', location: 'x' }), 'salary');
+  const there = await E.reply({}, 'Pune lo openings unnaya', { model, history: [], job, openJobs });
+  assert.match(there.reply, /Pune lo ippudu unna openings/);
   console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

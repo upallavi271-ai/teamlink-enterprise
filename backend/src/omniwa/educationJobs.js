@@ -14,6 +14,45 @@ function departmentOf(text) {
   return ['Education'];
 }
 
+// the states candidates name, with the cities an ATS location may carry instead of the state
+const STATES = {
+  'Andhra Pradesh': 'vijayawada guntur visakhapatnam vizag tirupati nellore kurnool kakinada rajahmundry anantapur kadapa ongole eluru',
+  Telangana: 'hyderabad secunderabad warangal karimnagar nizamabad khammam',
+  'Tamil Nadu': 'chennai coimbatore madurai trichy salem vellore',
+  Karnataka: 'bangalore bengaluru mysore mysuru mangalore hubli belgaum',
+  Kerala: 'kochi cochin trivandrum thiruvananthapuram calicut kozhikode thrissur',
+  Maharashtra: 'mumbai pune nagpur nashik aurangabad kolhapur solapur thane',
+  'Uttar Pradesh': 'lucknow noida kanpur ghaziabad agra varanasi meerut prayagraj allahabad mathura bareilly gorakhpur',
+  'Madhya Pradesh': 'bhopal indore gwalior jabalpur',
+  Gujarat: 'ahmedabad surat vadodara rajkot gandhinagar',
+  Rajasthan: 'jaipur jodhpur udaipur kota ajmer',
+  Punjab: 'ludhiana amritsar jalandhar patiala mohali',
+  Haryana: 'gurgaon gurugram faridabad sonipat rohtak',
+  Delhi: 'new delhi',
+  'West Bengal': 'kolkata durgapur siliguri',
+  Odisha: 'bhubaneswar cuttack rourkela',
+  Bihar: 'patna gaya',
+  Jharkhand: 'ranchi jamshedpur dhanbad',
+  Chhattisgarh: 'raipur bilaspur bhilai',
+  Assam: 'guwahati',
+  Uttarakhand: 'dehradun roorkee haridwar',
+  'Himachal Pradesh': 'shimla solan',
+  Goa: 'panaji',
+};
+const has1 = (t, w) => new RegExp('\\b' + w + '\\b', 'i').test(t);
+/** The state or city named in the words: { name, words } (words = what an ATS location may say), or null. */
+function placeOf(text) {
+  const t = String(text || '');
+  for (const [state, cities] of Object.entries(STATES)) {
+    const list = cities.split(' ').filter((c) => c !== 'new');
+    if (has1(t, state)) return { name: state, words: [state.toLowerCase(), ...list] };
+    const city = list.find((c) => has1(t, c));
+    if (city) return { name: city[0].toUpperCase() + city.slice(1), words: [city] };
+  }
+  return null;
+}
+const inPlace = (location, place) => place.words.some((w) => has1(String(location || ''), w));
+
 /** Rows scored by the words: title and specialisation count most, then the place. With no word that fits, the newest of the department. */
 function rank(rows, words, limit = 3) {
   const has = (v, w) => new RegExp(`(^|[^a-z0-9])${w.replace(/\+/g, '\\+')}`, 'i').test(String(v || ''));
@@ -32,16 +71,16 @@ function rank(rows, words, limit = 3) {
 const line = (r, i) => `${i + 1}. ${r.title}${r.location ? ` - ${r.location}` : ''}${r.experience ? ` - ${r.experience}` : ''}`;
 
 /** { list: '1. …', matched, department } or null when nothing of that department is open. */
-async function openJobs(text, extra = '') {
+async function openJobs(text, extra = '', place = null) {
   const dept = departmentOf(text);
   if (!dept) return null;
   const prisma = require('../db'); // eslint-disable-line global-require
   const { REQUIREMENT_LIVE_STATUSES } = require('../utils/atsVocab'); // eslint-disable-line global-require
   const rows = await prisma.requirement.findMany({ where: { status: { in: REQUIREMENT_LIVE_STATUSES }, internal: false, department: { in: dept } }, orderBy: { createdAt: 'desc' }, take: 300 });
-  const picked = rank(rows.map((r) => ({ title: r.title, specialisation: r.specialisation, qualifications: r.qualifications || r.education, location: r.location, experience: r.experience || null })), wordsOf(`${text} ${extra}`));
+  const picked = rank(rows.filter((r) => !place || inPlace(r.location, place)).map((r) => ({ title: r.title, specialisation: r.specialisation, qualifications: r.qualifications || r.education, location: r.location, experience: r.experience || null })), wordsOf(`${text} ${extra}`));
   if (!picked.rows.length) return null;
   return { list: picked.rows.map(line).join('\n'), matched: picked.matched, department: dept[0] };
 }
 
 const ASKS_OPENINGS = /\b(openings?|vacanc\w*|requirements?|any jobs?|which jobs?|jobs? (available|unnaya|emaina|open)|available (jobs?|positions?|posts?))\b/i;
-module.exports = { departmentOf, wordsOf, rank, openJobs, ASKS_OPENINGS };
+module.exports = { placeOf, inPlace, departmentOf, wordsOf, rank, openJobs, ASKS_OPENINGS };

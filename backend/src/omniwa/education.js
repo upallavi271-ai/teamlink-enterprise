@@ -22,7 +22,7 @@ async function numbers() {
 }
 async function isEducationNumber(numberId) { return !!numberId && (await numbers()).includes(String(numberId)); }
 
-const TENGLISH = /\b(meeru|miru|mee|meedi|andi|ledu|ledha|chestara|chestaara|chesthara|cheppandi|cheppu|ekkada|unda|undha|undi|naku|naaku|kavali|kaavali|ela|elaa|enti|nijama|nijamena|dabbulu?)\b/i;
+const TENGLISH = /\b(meeru|miru|mee|meedi|andi|ledu|ledha|chestara|chestaara|chesthara|cheppandi|cheppu|ekkada|unda|undha|undi|unnaya|unnayi|naku|naaku|kavali|kaavali|ela|elaa|enti|nijama|nijamena|dabbulu?)\b/i;
 const CHARGE = /\b(you|meeru|miru|consultancy|teamlink|team link|any|registration)\b[^?.]*\b(charge[sd]?|charges|fees?|commission)\b|\b(charge[sd]?|charges|fees?|commission|money|dabbulu?|amount)\b[^?.]*\b(you|meeru|miru|teesukunt\w*|tisukunt\w*|chestaa?ra|chesthara|kattaa?li|ivvaa?li|to pay|should i pay|do i pay)\b|^\s*(any\s+)?(charges?|fees?)\s*\??\s*$|ఫీజు|ఛార్జ్|డబ్బు(లు)? (తీసుకుంటారా|కట్టాలా)/i;
 const NOT_OUR_CHARGE = /\b(salary|tuition|reimbursement|pending fee|accommodation|hostel|food|buyout|notice)\b/i;
 const GENUINE = /\b(genuine|fake|fraud|legit|trusted|trustable|trustworthy)\b|\b(company|consultancy|job|this)\b[^?.]*\b(true|real|original|nijam\w*)\b|\b(can|shall) (i|we) trust\b|nammach|nammavach|నిజమేనా|నమ్మవచ్చా/i;
@@ -30,6 +30,7 @@ const OFFICE = /\b(your|mee|me|meeru|company|consultancy|teamlink|team link)\b[^
 const SITE = /\b(web\s?site|official (link|page)|company link)\b|వెబ్‌?సైట్/i;
 // only a request for detail makes a long answer
 const DETAIL = /\b(detail\w*|in depth|explain\w*|elaborate|clearly|full (info|information|details)|complete (info|information|details)|vivar\w*|ardham (kaa?ledu|avvaledu|ayyela)|not understand|didn'?t understand)\b|వివరంగా|అర్థం కాలేదు/i;
+const PLACE_ASK = /\b(interested|intrested|intersted|interest|looking|prefer\w*|openings?|vacanc\w*|jobs?|kavali|unda|undha|unnaya)\b/i;
 const JOB_Q = /\b(jd|job description|job role|role|salary|ctc|package|location|qualification|eligib\w*|experience|skills?|timings?|shift|openings?|vacanc\w*|joining|responsibilit\w*|work mode|specialisation|specialization|college|designation|position)\b|జీతం|అర్హత/i;
 
 // a bare "Yes" to our invitation or an "ok" is not a question: the model answered it "our recruiter will confirm it"
@@ -112,6 +113,25 @@ async function reply(conv, input, deps) {
   const findJobs = deps.openJobs || Jobs.openJobs;
   const te = TENGLISH.test(String(input || ''));
   const mine = (st) => Object.values((st && st.answers) || {}).join(' ').slice(0, 300);
+  // "interested in Uttar Pradesh": answer about THAT place, say honestly when nothing is open there, and never ask the preferred location again
+  const said0 = String(input || '');
+  const place = PLACE_ASK.test(said0) && !/\b(not|no|vaddu|ledu)\b/i.test(said0) && !['location', 'preferred'].includes(deps.state && deps.state.key) && Jobs.placeOf(said0);
+  if (place) {
+    const old = deps.state || {};
+    const state = old.key || old.done ? { ...old, answers: { ...(old.answers || {}) } } : { campaignId: conv.campaignId || null, key: 'name', answers: {}, te };
+    state.answers = { ...state.answers, preferred: place.name };
+    const there = await findJobs(said0, mine(old), place).catch(() => null);
+    const other = there ? null : await findJobs(said0, mine(old)).catch(() => null);
+    if (deps.save) await deps.save(state);
+    if (!there) ctx.handoff = `An education candidate wants ${place.name}, with nothing open there now`;
+    let reply;
+    if (there) reply = [te ? `${place.name} lo ippudu unna openings:` : `These are open now in ${place.name}:`, there.list].join('\n');
+    else {
+      reply = te ? `Nijam cheppalante ${place.name} lo ippudu maa daggara openings levu andi. Mee preferred location note chesamu.` : `To be honest, we have no openings in ${place.name} right now. We have noted it as your preferred location.`;
+      if (other) reply = [reply, '', te ? 'Vere chotla ippudu ivi unnayi. Veetilo emaina meeku okay na?' : 'These are open in other places. Would any of them work for you?', other.list].join('\n');
+    }
+    return { ctx, calls, written: true, reply: `${reply}${Flow.again(state)}` };
+  }
   // "any openings?": the real ones from the ATS, then on with the chat
   if (Jobs.ASKS_OPENINGS.test(String(input || ''))) {
     const found = await findJobs(input, mine(deps.state)).catch(() => null);
