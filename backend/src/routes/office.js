@@ -1227,6 +1227,23 @@ const LEDGER_SORTS = {
   pending: (r) => (PENDING_LIKE.includes(r.approvalStatus) ? r.net : 0),
 };
 
+// The part of each yearly bill that belongs to the months from..to: 1/12 for each of its months in that span.
+function yearlyShares(books, tests, from, to) {
+  const no = (d) => Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7)) - 1;
+  const out = [];
+  books.forEach((r) => {
+    if (repeatsOf(r) !== 'Yearly' || !r.expenseDate) return;
+    if (!Object.entries(tests).every(([k, t]) => !t || k === 'date' || k === 'repeats' || t(r))) return;
+    const n = Math.min(no(to), no(r.expenseDate) + 11) - Math.max(no(from), no(r.expenseDate)) + 1;
+    if (n <= 0) return;
+    const part = (v) => ROUND((Number(v || 0) * n) / 12);
+    out.push({
+      ...r, base: part(r.base), gst: part(r.gst), afterGst: part(r.afterGst), tds: part(r.tds), net: part(r.net), monthShare: { months: n, full: r.net },
+    });
+  });
+  return out;
+}
+
 function ledgerTotals(list) {
   const s = (l, f) => ROUND(l.reduce((a, r) => a + f(r), 0));
   return {
@@ -1321,6 +1338,11 @@ async function ledgerData(q) {
   // "Other (old status)" may list an old REJECTED row; every other view is the books.
   const pool = lf.status === 'OTHER' ? decorated : books;
   let rows = lf.run(pool);
+  // THE MONTHLY VIEW (founder 2026-12-03): a YEARLY bill is listed in each of its 12 months with 1/12 of its money,
+  // whichever month it was paid in. The other filters apply to it as to any bill.
+  if (String(q.repeats || '') === 'NotYearly' && ISO_DAY.test(String(q.from || '')) && ISO_DAY.test(String(q.to || ''))) {
+    rows = rows.concat(yearlyShares(pool, lf.tests, q.from, q.to));
+  }
 
   const sort = LEDGER_SORTS[q.sort] ? q.sort : 'date';
   const dir = q.dir === 'asc' ? 'asc' : 'desc';
@@ -1364,25 +1386,11 @@ async function ledgerData(q) {
   const vendorCounts = new Map();
   books.forEach((r) => { const v = vendorLabel(r); if (v) vendorCounts.set(v, (vendorCounts.get(v) || 0) + 1); });
   const usedModes = [...new Set(decorated.map((r) => r.paymentMode).filter(Boolean))];
-  // A YEARLY bill is divided by 12 into the months from its date (founder 2026-12-03): the Monthly view says the share
-  // of the yearly bills for its month(s), whichever month they were paid in. The other filters apply.
-  let yearlyShare = null;
-  if (String(q.repeats || '') === 'NotYearly' && ISO_DAY.test(String(q.from || '')) && ISO_DAY.test(String(q.to || ''))) {
-    const no = (d) => Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7)) - 1;
-    let sum = 0; let bills = 0;
-    books.filter((r) => repeatsOf(r) === 'Yearly' && r.expenseDate
-      && Object.entries(lf.tests).every(([k, t]) => !t || k === 'date' || k === 'repeats' || t(r))).forEach((r) => {
-      const n = Math.min(no(q.to), no(r.expenseDate) + 11) - Math.max(no(q.from), no(r.expenseDate)) + 1;
-      if (n > 0) { sum += (Number(r.total || 0) / 12) * n; bills += 1; }
-    });
-    yearlyShare = { amount: ROUND(sum), bills };
-  }
   return {
     rows,
     filtered,
     sort,
     dir,
-    yearlyShare,
     totals: ledgerTotals(rows),
     all: ledgerTotals(books),
     options: {
@@ -1438,7 +1446,8 @@ function ledgerRow(r, names, txnDates, payment) {
     expenseDate: r.expenseDate || null,
     category: r.category || null,
     repeats: repeatsOf(r), // "Monthly" / "Quarterly" / ... / "One-time"
-    description: r.description || null,
+    description: r.monthShare ? `${r.description || r.category || ''} (yearly bill of ₹${r.monthShare.full.toLocaleString('en-IN')}: ${r.monthShare.months} of 12 months)`.trim() : (r.description || null),
+    monthShare: r.monthShare || null,
     vendor: vendorLabel(r) || null,
     paymentMode: r.paymentMode || null,
     amount: r.base,
@@ -1509,7 +1518,6 @@ router.get('/ledger', async (req, res) => {
     dir: d.dir,
     totals: d.totals,
     all: d.all,
-    yearlyShare: d.yearlyShare,
     options: d.options,
     access: {
       approver,
