@@ -14,6 +14,7 @@ import {
   ComposeModal, Field, Row, CheckLine, useSubmit,
 } from '../../components/ComposeForm.jsx';
 import DocumentTracking, { PoliciesToAccept } from './DocRegister.jsx';
+import { MyAgreements, WordingModal } from './DocExtras.jsx';
 import './DocRegister.css';
 
 // Expiry dates, NDAs, policy versions and their reminders live inside this tab (founder 2026-11-28), for HR / Admin only
@@ -102,17 +103,22 @@ export default function Documents() {
   const [publishing, setPublishing] = useState(false);
   const [sent, setSent] = useState('');
   const [chainFor, setChainFor] = useState(null); // the document whose approval chain is open
+  const [wordings, setWordings] = useState([]); // policies with wording to read
+  const [reading, setReading] = useState(null);
+  const [accepted, setAccepted] = useState(0); // so the waiting box is looked up again after Acknowledge
   // A team lead may SUBMIT a document; the server never publishes it without the approval chain.
   const isLead = ['TL', 'STL'].includes(user.hrmsRole) || ['TL', 'STL'].includes(user.role);
   const mayUpload = isHR || isLead;
 
   function load() {
     api.get('/documents').then((res) => setDocuments(res.data));
+    api.get('/doc-register/wordings').then((res) => setWordings(res.data.policyIds || [])).catch(() => setWordings([]));
   }
   useEffect(load, []);
 
   async function acknowledge(id) {
     await api.post(`/documents/${id}/acknowledge`);
+    setAccepted((n) => n + 1);
     load();
   }
 
@@ -155,7 +161,8 @@ export default function Documents() {
       )}
       {section !== 'documents' ? <DocumentTracking section={section} onSection={goSection} /> : (
       <>
-      {!canTrack && <PoliciesToAccept />}
+      {!canTrack && <PoliciesToAccept refreshKey={accepted} />}
+      <MyAgreements />
       {/* hrms-24 §3 — each employee's documents on file and policy
           acknowledgments, in this login's scope (own only without the
           export permission): Export all · Export one employee; Import is
@@ -218,7 +225,7 @@ export default function Documents() {
           <tbody>
             {page.slice.map((d) => (
               <tr key={d.id}>
-                <td>{d.title}</td>
+                <td>{d.title}{wordings.includes(d.id) && <button type="button" className="btn btn-sm" style={{ marginLeft: 8 }} onClick={() => setReading(d)}>Read</button>}</td>
                 <td>{d.category}</td>
                 <td>{d.mandatory ? 'Yes' : 'No'}</td>
                 <td>{d.target}</td>
@@ -254,6 +261,7 @@ export default function Documents() {
         </table>
       </div>
       {shown.length > 0 && <Pager page={page} noun="documents" />}
+      {reading && <WordingModal policyId={reading.id} title={reading.title} onClose={() => setReading(null)} />}
       {chainFor && <ApprovalChainModal type="document" recordId={chainFor.id} onClose={() => setChainFor(null)} onChanged={load} />}
       </>
       )}

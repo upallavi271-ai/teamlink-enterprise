@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import api from '../../api';
+import { WordingModal, PolicyWording, AcceptBy, NewJoiners, PlanAll, RemovedPolicies, OnlineAgreements, PendingDocs, NoExpiry } from './DocExtras.jsx';
 import './DocRegister.css';
 
 // ---------------------------------------------------------------------------
@@ -35,7 +36,7 @@ function Pill({ text }) {
 function ItemForm({ preset, item, onDone, onCancel }) {
   const editing = !!item;
   const [f, setF] = useState(item ? { title: item.title, issuedOn: item.issuedOn || '', expiresOn: item.expiresOn || '', note: item.note || '', documentId: item.documentId || '' }
-    : { employeeId: preset ? preset.employeeId : '', kind: preset ? preset.kind : 'Document', title: '', issuedOn: '', expiresOn: '', note: '', documentId: '' });
+    : { employeeId: preset ? preset.employeeId : '', kind: preset ? preset.kind : 'Document', title: preset?.title || '', issuedOn: '', expiresOn: '', note: '', documentId: preset?.documentId || '' });
   const [who, setWho] = useState(preset ? preset.name : '');
   const [found, setFound] = useState([]);
   const [files, setFiles] = useState([]);
@@ -134,7 +135,9 @@ function RenewForm({ item, onDone, onCancel }) {
   );
 }
 
-const ITEM_TABS = [['expired', 'Expired'], ['soon', 'Due soon'], ['valid', 'Valid'], ['noExpiry', 'No expiry'], ['agreements', 'NDAs & agreements'], ['noNda', 'No NDA on record'], ['all', 'All']];
+const ITEM_TABS = [['expired', 'Expired'], ['soon', 'Due soon'], ['valid', 'Valid'], ['noExpiry', 'No expiry'], ['agreements', 'NDAs & agreements'], ['noNda', 'No NDA on record'], ['all', 'All'],
+  ['noDate', 'Uploaded, no date'], ['pending', 'Pending documents'], ['online', 'Send for acceptance']];
+const EXTRA_TABS = ['noDate', 'pending', 'online']; // lists of their own (DocExtras.jsx)
 
 function ExpiryTab({ onChanged }) {
   const [bucket, setBucket] = useState('expired');
@@ -175,17 +178,20 @@ function ExpiryTab({ onChanged }) {
       <div className="drg-tabs" role="tablist">
         {ITEM_TABS.map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={bucket === k} className={`drg-tab${bucket === k ? ' on' : ''}${k === 'expired' && data && data.counts.expired ? ' alert' : ''}`} onClick={() => setBucket(k)}>
-            {label}{k === 'noNda' ? (noNda ? <span className="drg-n">{nn.length}</span> : null) : (data ? <span className="drg-n">{data.counts[k]}</span> : null)}
+            {label}{k === 'noNda' ? (noNda ? <span className="drg-n">{nn.length}</span> : null) : (data && data.counts[k] !== undefined ? <span className="drg-n">{data.counts[k]}</span> : null)}
           </button>
         ))}
       </div>
-      <div className="drg-filters">
+      {bucket === 'noDate' && <NoExpiry onAdd={(preset) => { setMsg(''); setForm({ preset }); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />}
+      {bucket === 'pending' && <PendingDocs />}
+      {bucket === 'online' && <OnlineAgreements onChanged={() => { load(); onChanged(); }} />}
+      {!EXTRA_TABS.includes(bucket) && <div className="drg-filters">
         <input type="search" placeholder="Search name, code or document" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
         {bucket !== 'noNda' && <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Kind"><option value="">All kinds</option>{(data ? data.kinds : []).map((k) => <option key={k}>{k}</option>)}</select>}
         <span className="drg-grow" />
         <button type="button" className="btn btn-sm" onClick={() => exportFile('xlsx')}>Download Excel</button>
         <button type="button" className="btn btn-sm btn-primary" onClick={() => { setMsg(''); setForm({}); }}>Add item</button>
-      </div>
+      </div>}
 
       {bucket === 'noNda' && noNda && (
         <>
@@ -201,8 +207,8 @@ function ExpiryTab({ onChanged }) {
         </>
       )}
 
-      {bucket !== 'noNda' && data && !rows.length && <div className="small-muted drg-empty">{data.counts.all ? 'Nothing in this list.' : 'Nothing is tracked yet. Press "Add item" to start with a passport, a visa, a licence or an NDA.'}</div>}
-      {bucket !== 'noNda' && !!rows.length && (
+      {bucket !== 'noNda' && !EXTRA_TABS.includes(bucket) && data && !rows.length && <div className="small-muted drg-empty">{data.counts.all ? 'Nothing in this list.' : 'Nothing is tracked yet. Press "Add item" to start with a passport, a visa, a licence or an NDA.'}</div>}
+      {bucket !== 'noNda' && !EXTRA_TABS.includes(bucket) && !!rows.length && (
         <div className="tbl-wrap">
           <table>
             <thead><tr><th>Employee</th><th>Item</th><th>Expires</th><th>Status</th><th>File</th><th /></tr></thead>
@@ -238,7 +244,8 @@ function ExpiryTab({ onChanged }) {
 }
 
 // ---- Policies -----------------------------------------------------------------------------------------------------------------------
-const POLICY_TABS = [['all', 'All'], ['mandatory', 'Mandatory'], ['reviewDue', 'Review due'], ['reack', 'Needs re-acceptance'], ['pending', 'Not accepted'], ['noPlan', 'No review plan']];
+const POLICY_TABS = [['all', 'All'], ['mandatory', 'Mandatory'], ['reviewDue', 'Review due'], ['reack', 'Needs re-acceptance'], ['pending', 'Not accepted'], ['noPlan', 'No review plan'],
+  ['joiners', 'New joiners'], ['removed', 'Removed policies']];
 
 function PolicyDetail({ id, onBack, onChanged }) {
   const [d, setD] = useState(null);
@@ -302,6 +309,9 @@ function PolicyDetail({ id, onBack, onChanged }) {
         </form>
       </div>
 
+      <PolicyWording policyId={id} title={p.title} currentVersion={p.currentVersion} />
+      <AcceptBy key={p.currentVersion} policyId={id} />
+
       <h3 className="drg-h3">Versions</h3>
       {!d.versions.length && <div className="small-muted">No revision has been recorded: this is the original issue (version 1).</div>}
       <ul className="drg-timeline">
@@ -349,12 +359,15 @@ function PoliciesTab({ onChanged }) {
       {error && <div className="error-text" role="alert">{error}</div>}
       <div className="drg-tabs" role="tablist">
         {POLICY_TABS.map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={bucket === k} className={`drg-tab${bucket === k ? ' on' : ''}`} onClick={() => setBucket(k)}>{label}{data ? <span className="drg-n">{data.counts[k]}</span> : null}</button>
+          <button key={k} type="button" role="tab" aria-selected={bucket === k} className={`drg-tab${bucket === k ? ' on' : ''}`} onClick={() => setBucket(k)}>{label}{data && data.counts[k] !== undefined ? <span className="drg-n">{data.counts[k]}</span> : null}</button>
         ))}
       </div>
-      <div className="drg-filters"><input type="search" placeholder="Search a policy" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" /></div>
-      {data && !rows.length && <div className="small-muted drg-empty">No policy in this list.</div>}
-      {!!rows.length && (
+      {bucket === 'joiners' && <NewJoiners />}
+      {bucket === 'removed' && <RemovedPolicies />}
+      {bucket === 'noPlan' && data && <PlanAll count={data.counts.noPlan} onDone={() => { load(); onChanged(); }} />}
+      {!['joiners', 'removed'].includes(bucket) && <div className="drg-filters"><input type="search" placeholder="Search a policy" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" /></div>}
+      {data && !['joiners', 'removed'].includes(bucket) && !rows.length && <div className="small-muted drg-empty">No policy in this list.</div>}
+      {!['joiners', 'removed'].includes(bucket) && !!rows.length && (
         <div className="tbl-wrap">
           <table>
             <thead><tr><th>Policy</th><th>Version</th><th>Review</th><th>Accepted</th><th>Accept again</th><th>Never accepted</th><th /></tr></thead>
@@ -415,6 +428,7 @@ function SettingsTab({ onChanged }) {
             <input type="number" min="1" max="90" value={days} onChange={(e) => setDays(e.target.value)} />
           </label>
           <label className="drg-check"><input type="checkbox" checked={s.tellEmployee} onChange={(e) => save({ tellEmployee: e.target.checked }, e.target.checked ? 'The employee is reminded too.' : 'Only HR is reminded.')} /> Also remind the employee about their own document</label>
+          <label className="drg-check"><input type="checkbox" checked={s.tellPending} onChange={(e) => save({ tellPending: e.target.checked }, e.target.checked ? 'People who are late accepting a policy will be reminded once a week while reminders are ON.' : 'Late acceptances are not reminded by themselves.')} /> Also remind people who are late accepting a policy (once a week; needs an “accept within” number on the policy)</label>
           <div className="drg-actions">
             <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => save({})}>Save</button>
             {s.enabled && <button type="button" className="btn btn-sm" disabled={busy} onClick={sweep}>Send the reminders now</button>}
@@ -426,22 +440,36 @@ function SettingsTab({ onChanged }) {
 }
 
 // ---- the employee's own list (shown above the Documents list only when something is waiting) -------------------------------
-export function PoliciesToAccept() {
+export function PoliciesToAccept({ refreshKey }) {
   const [rows, setRows] = useState([]);
+  const [first, setFirst] = useState([]); // mandatory policies never accepted
+  const [read, setRead] = useState(null);
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
   // a failed look-up shows nothing: the Documents list below keeps working as before
-  const load = useCallback(() => { api.get('/doc-register/my-policies').then((r) => setRows(r.data.rows || [])).catch(() => setRows([])); }, []);
-  useEffect(() => { load(); }, [load]);
+  const load = useCallback(() => { api.get('/doc-register/my-policies').then((r) => { setRows(r.data.rows || []); setFirst(r.data.mandatory || []); }).catch(() => { setRows([]); setFirst([]); }); }, []);
+  useEffect(() => { load(); }, [load, refreshKey]);
   async function accept(r) {
     setError(''); setMsg('');
     try { await api.post(`/doc-register/policies/${r.policyId}/reack`); setMsg(`Thank you. You accepted version ${r.currentVersion} of ${r.title}.`); load(); } catch (e) { setError(errOf(e, 'This could not be saved.')); }
   }
-  if (!rows.length && !msg && !error) return null;
+  if (!rows.length && !first.length && !msg && !error) return null;
   return (
     <div className="drg">
       {msg && <div className="drg-ok" role="status">{msg}</div>}
       {error && <div className="error-text" role="alert">{error}</div>}
+      {!!first.length && (
+        <>
+          <h3 className="drg-h3">Mandatory policies waiting for you</h3>
+          {first.map((r) => (
+            <div key={r.policyId} className="drg-mine">
+              <div><b>{r.title}</b>{r.dueOn && <span className={`small-muted${r.late ? ' drg-late' : ''}`}> · accept by {fmt(r.dueOn)}{r.late ? ' (late)' : ''}</span>}<div className="small-muted">Read it, then press Acknowledge against it in the list below.</div></div>
+              {r.hasWording && <button type="button" className="btn btn-sm" onClick={() => setRead(r)}>Read</button>}
+            </div>
+          ))}
+        </>
+      )}
+      {read && <WordingModal policyId={read.policyId} title={read.title} onClose={() => setRead(null)} />}
       {!!rows.length && <h3 className="drg-h3">Policies to accept again</h3>}
       {rows.map((r) => (
         <div key={r.policyId} className="drg-mine">

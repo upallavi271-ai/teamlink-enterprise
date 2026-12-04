@@ -40,7 +40,8 @@ async function getSettings() {
   try { v = row ? JSON.parse(row.value) : {}; } catch { v = {}; }
   const soonDays = Number.isInteger(v.soonDays) && v.soonDays >= 1 && v.soonDays <= 90 ? v.soonDays : 30;
   // the employee is reminded too unless HR switched that off (founder 2026-11-25: "hr and employee too")
-  return { enabled: v.enabled === true, soonDays, tellEmployee: v.tellEmployee === undefined ? true : v.tellEmployee === true, enabledAt: v.enabledAt || null, enabledByName: v.enabledByName || null };
+  // tellPending (2026-12-04): also remind people who have not accepted a policy that is overdue. Starts OFF.
+  return { enabled: v.enabled === true, soonDays, tellEmployee: v.tellEmployee === undefined ? true : v.tellEmployee === true, tellPending: v.tellPending === true, enabledAt: v.enabledAt || null, enabledByName: v.enabledByName || null };
 }
 /** body: { enabled?, soonDays?, tellEmployee? } -> { settings } | { error, status } */
 async function saveSettings(body, user) {
@@ -53,6 +54,7 @@ async function saveSettings(body, user) {
     next.soonDays = n;
   }
   if (b.tellEmployee !== undefined) next.tellEmployee = b.tellEmployee === true || b.tellEmployee === 'true';
+  if (b.tellPending !== undefined) next.tellPending = b.tellPending === true || b.tellPending === 'true';
   if (b.enabled !== undefined) {
     const on = b.enabled === true || b.enabled === 'true';
     if (on && !cur.enabled) { next.enabledAt = new Date().toISOString(); next.enabledByName = user ? user.name : null; }
@@ -337,9 +339,11 @@ async function sweep({ now = Date.now(), notify, force = false } = {}) {
   const expiry = await remindExpiry({ now, notify, force });
   let reviews = { told: [] };
   try { reviews = await require('./policyRegister').remindReviews({ now, notify, hrUserIds }); } catch (e) { reviews = { error: e.message, told: [] }; } // eslint-disable-line global-require
+  let waiting = { skipped: true };
+  try { waiting = await require('./docExtras').remindWaiting({ now, notify }); } catch (e) { waiting = { error: e.message }; } // eslint-disable-line global-require
   const value = JSON.stringify({ lastRun: today });
   await prisma.appSetting.upsert({ where: { key: STATE_KEY }, update: { value }, create: { key: STATE_KEY, value } }).catch(() => null);
-  return { expiry, reviews };
+  return { expiry, reviews, waiting };
 }
 
 let timer = null;

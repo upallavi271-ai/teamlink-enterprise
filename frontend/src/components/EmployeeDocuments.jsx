@@ -137,6 +137,7 @@ const EmployeeDocuments = forwardRef(function EmployeeDocuments({
       const body = new FormData();
       body.append('docType', item.docType);
       body.append('docName', String(item.docName || '').trim());
+      if (item.expiresOn && item.docType !== PHOTO) body.append('expiresOn', item.expiresOn);
       body.append('file', item.file);
       // No explicit Content-Type: the browser has to set the multipart boundary.
       await api.post(`/employees/${id}/documents`, body, {
@@ -402,6 +403,12 @@ const EmployeeDocuments = forwardRef(function EmployeeDocuments({
                             // Inside the employee form: Enter must not submit it.
                             onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
                           />
+                          {type !== PHOTO && (
+                            <label className="cell-muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+                              Expires on (if it does)
+                              <input type="date" value={p.expiresOn || ''} disabled={p.status === 'uploading'} style={{ width: 'auto' }} onChange={(e) => patch(p.key, { expiresOn: e.target.value })} />
+                            </label>
+                          )}
                           {!draft && !uploadOnSave && p.status === 'ready' && (
                             <button type="button" className="btn btn-sm btn-primary" disabled={!!problem(p)} onClick={() => retry(p)}>Upload</button>
                           )}

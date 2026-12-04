@@ -3787,6 +3787,10 @@ router.post('/:id/documents', async (req, res) => {
     action: 'Employee document uploaded', entity: 'Employee', entityId: employee.id,
     toValue: docAuditLabel(doc),
   });
+  // HR gap area 6 (Q35): an expiry date typed with the file goes into the expiry tracker, linked to it. The upload stands either way.
+  if (parsed.fields.expiresOn) {
+    try { await require('../utils/docExtras').trackUpload(req.user, employee, doc, parsed.fields.expiresOn); } catch (e) { console.error('[documents] expiry not tracked', e.message); } // eslint-disable-line global-require, no-console
+  }
   return res.status(201).json({
     id: doc.id, docType: doc.docType, docName: doc.docName, fileName: doc.fileName,
     mime: doc.mime, size: doc.size, uploadedAt: doc.uploadedAt,

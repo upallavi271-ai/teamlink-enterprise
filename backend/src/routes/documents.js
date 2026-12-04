@@ -236,11 +236,16 @@ router.post('/:id/acknowledge', async (req, res) => {
   if (!doc) return res.status(404).json({ error: 'Document not found' });
   if ((doc.approvalStatus || 'Approved') !== 'Approved' || !doc.published) return res.status(403).json({ error: 'This document is not published' });
   if (!reachesEmployee(doc, own)) return res.status(403).json({ error: 'This document was not sent to you' });
+  const before = await prisma.acknowledgment.findUnique({ where: { documentId_employeeId: { documentId: req.params.id, employeeId: own.id } } });
   const ack = await prisma.acknowledgment.upsert({
     where: { documentId_employeeId: { documentId: req.params.id, employeeId: own.id } },
     update: {},
     create: { documentId: req.params.id, employeeId: own.id },
   });
+  // HR gap area 6 (Q379): a FIRST acceptance records which version was accepted. Never stops the acceptance itself.
+  if (!before) {
+    try { await require('../utils/docExtras').noteVersionAccepted(doc.id, own.id); } catch (e) { console.error('[documents] version not noted', e.message); } // eslint-disable-line global-require, no-console
+  }
   res.status(201).json(ack);
 });
 

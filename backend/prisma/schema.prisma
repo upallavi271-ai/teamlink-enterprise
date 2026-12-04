@@ -6169,3 +6169,58 @@ model HrAuditNote {
 
   @@index([kind, subjectId])
 }
+
+// DOCUMENTS AND POLICIES, remaining pieces (HR gap area 6, 2026-12-04; utils/docExtras.js). New tables only.
+model PolicyFile {
+  id          String   @id @default(cuid())
+  policyId    String
+  versionNo   Int
+  title       String?
+  body        String?
+  fileStored  String?
+  fileName    String?
+  fileMime    String?
+  addedByName String?
+  addedAt     DateTime @default(now())
+
+  @@unique([policyId, versionNo])
+}
+
+model PolicyRule {
+  id               String    @id @default(cuid())
+  policyId         String    @unique
+  acceptWithinDays Int?
+  lastRemindedOn   DateTime?
+  updatedAt        DateTime  @updatedAt
+}
+
+model StaffAgreement {
+  id            String    @id @default(cuid())
+  kind          String
+  title         String
+  body          String?
+  fileStored    String?
+  fileName      String?
+  fileMime      String?
+  expiresOn     DateTime?
+  closedAt      DateTime?
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime  @default(now())
+}
+
+model StaffAgreementPerson {
+  id                String    @id @default(cuid())
+  agreementId       String
+  employeeId        String
+  employeeName      String
+  employeeCode      String?
+  department        String?
+  acceptedAt        DateTime?
+  typedName         String?
+  ip                String?
+  trackedDocumentId String?
+
+  @@unique([agreementId, employeeId])
+  @@index([employeeId])
+}
