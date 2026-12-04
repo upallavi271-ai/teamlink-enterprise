@@ -40,15 +40,16 @@ function defaultAllocation(invoices, amount) {
 //   invoices      the client's invoice rows (must contain every allocated invoice, with .clientId)
 //   clientId      the client the person picked
 function planClientPayment({
-  line, alreadyPosted = 0, allocations = [], invoices = [], clientId, date, today,
+  line, alreadyPosted = 0, allocations = [], invoices = [], clientId, date, today, useLeftover = false,
 }) {
   if (!clientId) return { error: 'Choose the client who paid.' };
-  if (paise(alreadyPosted) > 0) return { error: 'This line is already applied to an invoice - undo that first.' };
+  // useLeftover: a posted line that still has money not given to any invoice - only that remainder may be applied now
+  if (!useLeftover && paise(alreadyPosted) > 0) return { error: 'This line is already applied to an invoice - undo that first.' };
   if (date !== undefined) {
     if (!ISO.test(String(date || ''))) return { error: 'Enter the date the money arrived.' };
     if (today && String(date) > today) return { error: 'A payment date cannot be in the future.' };
   }
-  const lineP = paise(line.amount);
+  const lineP = paise(line.amount) - (useLeftover ? paise(alreadyPosted) : 0);
   if (!(lineP > 0)) return { error: 'This line has no amount.' };
   const seen = new Set();
   let appliedP = 0;

@@ -2100,7 +2100,9 @@ router.post('/:id/client-payment', async (req, res) => {
   const txn = await loadTxn(req.params.id);
   if (!txn) return res.status(404).json({ error: 'Transaction not found' });
   const state = txnState(txn);
-  if (state === 'Reconciled') return res.status(400).json({ error: 'This line is already posted — undo it first' });
+  // the unused part of an already posted line can be given to more invoices of the SAME client (founder 2026-12-04)
+  const useLeftover = !!(req.body && req.body.useLeftover) && state === 'Reconciled';
+  if (state === 'Reconciled' && !useLeftover) return res.status(400).json({ error: 'This line is already posted — undo it first' });
   if (state === 'Ignored' || state === 'Reversed') return res.status(400).json({ error: 'This line is ignored — restore it first' });
   if (txn.type !== 'Credit') return res.status(400).json({ error: 'Only money received can be a client payment' });
   const applyAdvance = !!(req.body && req.body.applyAdvance) && isAdvance(txn);
@@ -2119,17 +2121,19 @@ router.post('/:id/client-payment', async (req, res) => {
   try {
     out = await prisma.$transaction(async (tx) => {
       const fresh = await tx.bankTransaction.findUnique({ where: { id: txn.id } });
-      if (!fresh || fresh.reconStatus === 'Reconciled' || ((fresh.category || fresh.categoryKind) && !(applyAdvance && isAdvance(fresh)))) throw conflict('This line was just filed by someone else — reload and look again.', 409);
-      const done = await tx.invoicePayment.findMany({ where: { bankTxnId: txn.id }, select: { amount: true } });
+      if (!fresh || (fresh.reconStatus === 'Reconciled' && !useLeftover) || ((fresh.category || fresh.categoryKind) && !(applyAdvance && isAdvance(fresh)))) throw conflict('This line was just filed by someone else — reload and look again.', 409);
+      const done = await tx.invoicePayment.findMany({ where: { bankTxnId: txn.id }, select: { amount: true, invoice: { select: { clientId: true } } } });
+      if (useLeftover && (!done.length || done.some((p) => p.invoice.clientId !== clientId))) throw conflict('This line is posted to another client - its remainder cannot be used here');
       const posted = done.reduce((s, p) => s + BIC.toPaise(p.amount), 0) / 100;
       const invs = await tx.invoice.findMany({ where: { id: { in: allocations.map((a) => a.invoiceId) } } });
       const rowsOf = await tx.invoicePayment.groupBy({ by: ['invoiceId'], where: { invoiceId: { in: invs.map((i) => i.id) } }, _sum: { amount: true } });
       const rowSum = new Map(rowsOf.map((r) => [r.invoiceId, r._sum.amount || 0]));
       const invoices = invs.map((i) => ({ ...i, unproven: ROUND(Math.max(0, Number(i.receivedAmount || 0) - (rowSum.get(i.id) || 0))) }));
       const plan = CP.planClientPayment({
-        line: { amount: fresh.amount }, alreadyPosted: posted, allocations, invoices, clientId, date, today,
+        line: { amount: fresh.amount }, alreadyPosted: posted, allocations, invoices, clientId, date, today, useLeftover,
       });
       if (plan.error) throw conflict(plan.error);
+      if (useLeftover && !plan.parts.length) throw conflict('Enter an amount for at least one invoice');
       for (let i = 0; i < plan.parts.length; i += 1) {
         const part = plan.parts[i];
         const invoice = invoices.find((x) => x.id === part.invoiceId);
@@ -2158,7 +2162,7 @@ router.post('/:id/client-payment', async (req, res) => {
         updated = await tx.bankTransaction.update({
           where: { id: fresh.id },
           data: {
-            matched: true, matchedInvoiceId: plan.parts[0].invoiceId, reconStatus: 'Reconciled', matchedBy: actor(req),
+            matched: true, matchedInvoiceId: (useLeftover && fresh.matchedInvoiceId) || plan.parts[0].invoiceId, reconStatus: 'Reconciled', matchedBy: actor(req),
             matchedDate: toIsoDate(new Date()), clientName: client.name, excess: plan.unapplied > 0.004 ? plan.unapplied : null,
             ...(applyAdvance ? { category: null, categoryKind: null, counterparty: null } : {}),
           },
