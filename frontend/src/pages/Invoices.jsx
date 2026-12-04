@@ -1149,7 +1149,7 @@ export default function Invoices() {
                 {/* founder 2026-12-04: the card above counts by INVOICE date; this counts by the day the money came, whatever the invoice's date */}
                 {periodOn(period) && (() => {
                   const came = sumOf(paidRows.flatMap((r) => r.payments || []).filter((p) => String(p.date) >= String(period.from) && String(p.date) <= String(period.to)), (p) => p.amount);
-                  return <em className="inv-tdssplit" data-testid="inv-came">Money that came in between these dates (older invoices too): <b>{money2(came)}</b></em>;
+                  return <em className="inv-tdssplit" data-testid="inv-came">Money that came in between these dates (older invoices too): <b>{money2(came + sumOf(extraLines.filter((b) => String(b.date) >= String(period.from) && String(b.date) <= String(period.to)), (b) => b.extra))}</b></em>;
                 })()}
                 <em className="inv-tdssplit"><b>Including GST</b> · the amount that came in, after the client cut TDS. TDS is not cut from it again.</em>
                 <em className="inv-tdssplit">TDS cut {money2(sumOf(rows.filter((x) => x.received > 0), (x) => x.tds))}</em>
