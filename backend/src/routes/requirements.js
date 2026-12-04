@@ -659,7 +659,12 @@ async function listWhere(req) {
   const where = { AND: [requirementWhere(req.user)] };
   const and = where.AND;
 
-  if (q.department) and.push(RD.deptArm(String(q.department).split(',')));
+  if (q.department) {
+    // the Manufacturing / Non IT desk sees the shared Medical clients' jobs as "Non IT Medical" (founder 2026-12-04, scope.js medicalShownAs)
+    let deps = String(q.department).split(',');
+    if (require('../utils/scope').medicalShownAs(req.user)) deps = deps.flatMap((d) => (/^non it medical$/i.test(d) ? [d, 'Medical'] : (/^medical$/i.test(d) ? ['__none__'] : [d]))); // eslint-disable-line global-require
+    and.push(RD.deptArm(deps));
+  }
   // NISH (IT staffing, utils/atsProfile.js): ?jobType=Contract,Full Time - the requirement's employment type
   { const hw = require('../utils/atsProfile').requirementHiringWhere(q.jobType); if (hw) and.push(hw); } // eslint-disable-line global-require
   // spec D: Qualification / Specialization filters (master ids).
@@ -1355,6 +1360,7 @@ router.get('/', require('../utils/responseMemo').memoRoute('requirements'), asyn
     if (await can(req.user, 'ats', 'requirements', 'Job Posting', 'edit')) postWait = await prisma.requirement.count({ where: { AND: [scopeW, jc.waitingHandWhere()] } }).catch(() => 0);
   }
   const policy = await viewerPolicy(req.user);
+  if (require('../utils/scope').medicalShownAs(req.user)) rows.forEach((r) => { if (/^medical$/i.test(r.department || '')) r.department = 'Non IT Medical'; }); // eslint-disable-line global-require
   return res.json({
     rows, total, page, pageSize, pages, sort, dir, view,
     counts: { ...counts, filtered: all, scopeTotal, postWait },

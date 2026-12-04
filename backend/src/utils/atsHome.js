@@ -682,8 +682,13 @@ async function context(user, req) {
     // when Role Catalog grants Dashboard / System Alerts.
     can(user, null, 'dashboard', 'System Alerts', 'view'),
   ]);
+  // THE MEDICAL DESK THIS LOGIN SEES (founder 2026-12-04, scope.js medicalShownAs): for the Manufacturing / Non IT desk a Medical job it reaches
+  // (a shared Medical client's) is "Non IT Medical" - in the department list and in the department filter
+  const medAs = require('./scope').medicalShownAs(user); // eslint-disable-line global-require
+  const deptAsked = f.department || '';
+  if (medAs && f.department) f.department = MPH.multiCsv(MPH.parseMulti(f.department).flatMap((d) => (/^non it medical$/i.test(d) ? [d, 'Medical'] : (/^medical$/i.test(d) ? ['__none__'] : [d]))));
   return {
-    user, s, layout, filterLayout, today, f, dept: f.department || '', period, prev, noPrev, clientDesk, mayMoney, systemAlerts,
+    user, s, layout, filterLayout, today, f, dept: deptAsked, medAs, period, prev, noPrev, clientDesk, mayMoney, systemAlerts,
     word: PERIOD_WORD[key] || `in ${period.label || `${period.from} – ${period.to}`}`, prevWord: PREV_WORD[key] || 'the period before',
     screening: SCREENING.includes(layout),
     monthStart: `${today.slice(0, 7)}-01`, yearStart: `${today.slice(0, 4)}-01-01`,
@@ -2022,7 +2027,8 @@ function greetingOf(items) {
 // the open jobs when nobody is in process yet. Cascades with the other filters.
 function deptChoices(c, k) {
   const m = new Map();
-  const add = (d, key) => {
+  const add = (d0, key) => {
+    const d = c.medAs && /^medical$/i.test(d0 || '') ? c.medAs : d0; // the Non IT desk sees the shared Medical jobs as Non IT Medical
     const v = d || '__none__';
     if (isTest(v)) return;
     const e = m.get(v) || { value: v, label: d || 'No department', count: 0, jobs: 0 };
@@ -2035,7 +2041,7 @@ function deptChoices(c, k) {
   });
   k.w.reqs.forEach((r) => { if (isLiveReq(r) && reqMatches(k.w, r, c.f, ['department'])) add(r.department, 'jobs'); });
   const out = [...m.values()].sort((x, y) => (x.value === '__none__') - (y.value === '__none__') || y.count - x.count || y.jobs - x.jobs || String(x.label).localeCompare(String(y.label)));
-  MPH.parseMulti(c.f.department).forEach((pd) => { if (!m.has(pd)) out.push({ value: pd, label: pd === '__none__' ? 'No department' : pd, count: 0, jobs: 0 }); });
+  MPH.parseMulti(c.dept || c.f.department).forEach((pd) => { if (!m.has(pd)) out.push({ value: pd, label: pd === '__none__' ? 'No department' : pd, count: 0, jobs: 0 }); });
   return out;
 }
 
@@ -3320,6 +3326,7 @@ function appRowOf(x, extra, clientDesk) {
     requirement: r.title || '—',
     reqCode: r.reqCode || null,
     department: (x.wdept !== undefined ? x.wdept : r.department) || null,
+    eduTeam: x.eduTeam || null, // Education Team A / B by the profile's seat (the Department filter of the list, 2026-12-04)
     client: x.internal ? 'TeamLink Internal' : (r.client ? r.client.name : null),
     clientKey: x.internal ? '__internal__' : (r.clientId || null),
     clientId: clientDesk && !x.internal ? r.clientId || null : null,
@@ -3375,7 +3382,9 @@ function facetDefs(kind) {
   if (kind === 'app') {
     return [
       // Department too (founder 2026-11-27: "department filter kuda vundali" on Joined this month and every list behind a dashboard number)
-      ['d_dept', 'Department', (r) => r.department || '__none__', (r) => r.department || 'No department'],
+      // Education split into Team A / Team B (founder 2026-12-04: "team a team b ane drop down raavali"), by the profile's seat
+      ['d_dept', 'Department', (r) => (/^education$/i.test(r.department || '') ? `Education:${r.eduTeam || '-'}` : (r.department || '__none__')),
+        (r) => (/^education$/i.test(r.department || '') ? (r.eduTeam ? `Education · Team ${r.eduTeam}` : 'Education · no seat') : (r.department || 'No department'))],
       ['d_client', 'Client', (r) => r.clientKey, (r) => r.client || '—'],
       ['d_job', 'Requirement', (r) => r.requirementId, (r) => r.requirement],
       ['d_rec', 'Recruiter', (r) => r.recKey || '__none__', (r) => r.recruiter || 'Nobody named'],
@@ -3494,7 +3503,9 @@ async function homeList(user, b, setId, q = {}) {
   };
   const searched = (term ? all.filter((r) => search(r).some((v) => v && String(v).toLowerCase().includes(term))) : all).filter(inDays);
   const defs = facetDefs(set.kind).filter(([k]) => !hidden.includes(k));
-  const matches = (r, except) => defs.every(([k, , val]) => k === except || !picked[k] || picked[k].includes(String(val(r) ?? '')));
+  // a link that picks the whole department ("Education") still opens both teams' rows ("Education:A", "Education:B")
+  const hitPick = (k, v) => picked[k].includes(v) || (k === 'd_dept' && v.includes(':') && picked[k].includes(v.split(':')[0]));
+  const matches = (r, except) => defs.every(([k, , val]) => k === except || !picked[k] || hitPick(k, String(val(r) ?? '')));
   const rows = searched.filter((r) => matches(r, null));
   // Cascading options with counts; none at zero (the picked one stays).
   const facets = {};

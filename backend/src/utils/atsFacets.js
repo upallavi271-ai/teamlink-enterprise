@@ -84,6 +84,8 @@ async function requirementFacets(user, q) {
       who.forEach((u) => rec.set(u, (rec.get(u) || 0) + 1));
     });
   } catch { /* the main-recruiter counts stand */ }
+  // the Manufacturing / Non IT desk counts the shared Medical clients' jobs under "Non IT Medical" (founder 2026-12-04, scope.js medicalShownAs)
+  if (require('./scope').medicalShownAs(user) && dept.has('Medical')) { dept.set('Non IT Medical', (dept.get('Non IT Medical') || 0) + dept.get('Medical')); dept.delete('Medical'); } // eslint-disable-line global-require
   // A job in SEVERAL departments counts once under each of them (utils/reqDepartments.js).
   try {
     const RD = require('./reqDepartments'); // eslint-disable-line global-require

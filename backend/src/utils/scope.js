@@ -328,6 +328,15 @@ function sharedMedArm(depts) {
   const ids = [...NC.idsSync()];
   return ids.length ? { clientId: { in: ids } } : null;
 }
+// THE MEDICAL DESK A LOGIN SEES (founder 2026-12-04: "medical - keerthana, non it medical - bhavana, mfg - bhavana"): for the Manufacturing /
+// Non IT desk, a Medical requirement it reaches (one of the shared Medical clients above) is shown and filtered as "Non IT Medical"; the
+// Medical desk keeps seeing it as Medical. null = no change for this login.
+function medicalShownAs(user) {
+  const s = atsScopeOf(user);
+  if (s.global || isBdeTl(user)) return null;
+  const d = new Set((s.departments || []).map((x) => String(x).toLowerCase()));
+  return (d.has('non it medical') || d.has('manufacturing')) && !d.has('medical') ? 'Non IT Medical' : null;
+}
 const orShared = (rule, depts) => { const arm = rule ? sharedMedArm(depts) : null; return arm ? { OR: [rule, arm] } : rule; };
 function deptTlLimit(user) {
   const s = atsScopeOf(user);
@@ -1299,6 +1308,7 @@ module.exports = {
   atsDepartmentsOf,
   scopeOf,
   atsScopeOf,
+  medicalShownAs,
   requirementWhere,
   teamRequirementWhere,
   UNASSIGNED_WHERE,
