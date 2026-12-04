@@ -24,6 +24,7 @@ const RD = require('./reqDepartments'); // extra departments of a job (2026-10-1
 const RT = require('./reqTeamLeads'); // extra team leads of a job (2026-10-14)
 const RR = require('./responseRecipients'); // the recruiters who receive a job's responses (2026-11-20)
 const AP = require('./atsProfile');
+const NC = require('./nonItClients'); // Medical clients both Medical teams work (founder 2026-12-04)
 const SEAT = require('./applicationSeat'); // the seat a profile belongs to: its latest recruiter follow-up (founder 2026-11-28) // NISH (IT staffing): one recruitment department, one shared candidate pool (2026-11-26)
 
 // THE SHARED POOL (founder 2026-11-26, NISH only: "evaru ey profiles add chesina, recruiters ki tls ki andhariki kanipinchali ... valladhi okate
@@ -317,11 +318,22 @@ function namedOnArm(s) {
   return null;
 }
 const orNamed = (rule, s) => { const named = rule ? namedOnArm(s) : null; return named ? { OR: [rule, named] } : rule; };
+// MEDICAL CLIENTS BOTH MEDICAL TEAMS WORK (founder 2026-12-04, utils/nonItClients.js: "ee clients list ki, keerthana team work chestharu, bhavana
+// team work chestharu. but both teams were different"): the requirements of the listed clients reach both Medical desks (Medical, and the
+// Manufacturing / Non IT Medical desk) past the two walls below; the candidates stay with their own team (applicationWhere: otherDeptHolders,
+// and a recruiter's own-candidates rule).
+const MED_DESKS = ['medical', 'non it medical', 'manufacturing'];
+function sharedMedArm(depts) {
+  if (!(depts || []).some((d) => MED_DESKS.includes(String(d).toLowerCase()))) return null;
+  const ids = [...NC.idsSync()];
+  return ids.length ? { clientId: { in: ids } } : null;
+}
+const orShared = (rule, depts) => { const arm = rule ? sharedMedArm(depts) : null; return arm ? { OR: [rule, arm] } : rule; };
 function deptTlLimit(user) {
   const s = atsScopeOf(user);
   if (s.global || s.atsRole !== 'TL' || isBdeTl(user)) return null;
   const own = withFamily([...(s.departments || []), ...((s.positions && s.positions.departments) || [])].filter(Boolean));
-  return own.length ? orNamed(RD.deptArm(own), s) : null;
+  return own.length ? orShared(orNamed(RD.deptArm(own), s), own) : null;
 }
 // MEDICAL vs NON IT MEDICAL, both ways (founder 2026-10-29: "non it medical related yevi - medical ki kanipinchakudadhu
 // (req, profiles); medical related yevi - non it ki kanipinchakudadhu"): a TL or recruiter of the MED desk never reaches a
@@ -333,7 +345,7 @@ function nonItSplit(user) {
   const d = new Set((s.departments || []).map((x) => String(x).toLowerCase()));
   const hide = d.has('medical') && !d.has('non it medical') ? 'Non IT Medical'
     : (d.has('non it medical') && !d.has('medical') ? 'Medical' : null);
-  return hide ? orNamed({ OR: [{ department: null }, { department: { notIn: [hide] } }] }, s) : null;
+  return hide ? orShared(orNamed({ OR: [{ department: null }, { department: { notIn: [hide] } }] }, s), s.departments) : null;
 }
 // EDUCATION TEAM A vs TEAM B, both ways (founder 2026-11-11: "team a profiles team b ki kanipinchakudadhu, team b profiles team a
 // ki kanipinchakudadhu"): a TL / STL / Recruiter of one Education team never reaches an application of the other team - one whose
@@ -541,7 +553,10 @@ function isBdeTl(user) {
 // the clients holding such a job are theirs too - names only for a TL, like the rest of the list.
 function withJobDepartments(s, own) {
   const jobOnly = (s.departments || []).filter((d) => !(s.deptClientDepartments || []).includes(d) && /^non it medical$/i.test(d));
-  return jobOnly.length ? { OR: [own, { requirements: { some: { department: { in: jobOnly } } } }] } : own;
+  const withJobs = jobOnly.length ? { OR: [own, { requirements: { some: { department: { in: jobOnly } } } }] } : own;
+  // the Medical clients both Medical teams work (2026-12-04) are in both desks' client lists
+  const shared = sharedMedArm(s.departments);
+  return shared ? { OR: [withJobs, { id: shared.clientId }] } : withJobs;
 }
 
 function clientWhere(user) {
