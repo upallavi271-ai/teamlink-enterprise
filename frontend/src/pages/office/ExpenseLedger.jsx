@@ -217,6 +217,12 @@ export default function ExpenseLedger({
         </div>
       </div>
 
+      {data?.yearlyShare?.bills > 0 && (
+        <div className="notice" data-testid="oe-yearly-share">
+          <span>Yearly bills, divided by month: this period&rsquo;s share is <b>{money2(data.yearlyShare.amount)}</b> from {data.yearlyShare.bills} yearly bill(s). With the bills listed below ({money2(data.totals.total)}) the total is <b>{money2(data.totals.total + data.yearlyShare.amount)}</b>.</span>
+        </div>
+      )}
+
       <ScrollSync fit bodyRef={boxRef} className={`tbl-wrap oe-lg-tbl oe-lg2${busy ? ' busy' : ''}`} deps={[rows.length, !!data]}>
         <table>
           <thead>
@@ -293,7 +299,7 @@ export default function ExpenseLedger({
                 <Money v={r.gst} />
                 <Money v={r.after} />
                 <Money v={r.tds} />
-                <td className="num" title={money2(r.total)}><b>{money(r.total)}</b></td>
+                <td className="num" title={money2(r.total)}><b>{money(r.total)}</b>{r.repeats === 'Yearly' && <div className="small-muted">{money2(r.total / 12)} a month</div>}</td>
                 <Money v={r.paid} cls="oe-paid" />
                 <Money v={r.pending} cls="oe-pend" />
                 <td className="oe-nowrap">

@@ -1364,11 +1364,25 @@ async function ledgerData(q) {
   const vendorCounts = new Map();
   books.forEach((r) => { const v = vendorLabel(r); if (v) vendorCounts.set(v, (vendorCounts.get(v) || 0) + 1); });
   const usedModes = [...new Set(decorated.map((r) => r.paymentMode).filter(Boolean))];
+  // A YEARLY bill is divided by 12 into the months from its date (founder 2026-12-03): the Monthly view says the share
+  // of the yearly bills for its month(s), whichever month they were paid in. The other filters apply.
+  let yearlyShare = null;
+  if (String(q.repeats || '') === 'NotYearly' && ISO_DAY.test(String(q.from || '')) && ISO_DAY.test(String(q.to || ''))) {
+    const no = (d) => Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7)) - 1;
+    let sum = 0; let bills = 0;
+    books.filter((r) => repeatsOf(r) === 'Yearly' && r.expenseDate
+      && Object.entries(lf.tests).every(([k, t]) => !t || k === 'date' || k === 'repeats' || t(r))).forEach((r) => {
+      const n = Math.min(no(q.to), no(r.expenseDate) + 11) - Math.max(no(q.from), no(r.expenseDate)) + 1;
+      if (n > 0) { sum += (Number(r.total || 0) / 12) * n; bills += 1; }
+    });
+    yearlyShare = { amount: ROUND(sum), bills };
+  }
   return {
     rows,
     filtered,
     sort,
     dir,
+    yearlyShare,
     totals: ledgerTotals(rows),
     all: ledgerTotals(books),
     options: {
@@ -1495,6 +1509,7 @@ router.get('/ledger', async (req, res) => {
     dir: d.dir,
     totals: d.totals,
     all: d.all,
+    yearlyShare: d.yearlyShare,
     options: d.options,
     access: {
       approver,
