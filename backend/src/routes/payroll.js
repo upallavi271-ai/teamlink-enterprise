@@ -140,12 +140,14 @@ router.get('/structure', requirePerm(null, 'hrms', 'Payroll & Compensation', 'ed
     where: withoutSystemAccounts(payrollEmployeeWhere(req)), include: { salaryStructure: true }, orderBy: { name: 'asc' },
   });
   const notes = await ST.linesFor(employees.map((e) => e.salaryStructure && e.salaryStructure.currentVersionId));
+  const rules = await cutsPolicy();
   res.json(
     employees.map((e) => {
       const ss = e.salaryStructure;
       const note = ss ? notes.get(ss.currentVersionId) : null;
       // employmentStatus: so the list can open on the people who are still here (ACTIVE EMPLOYEES FIRST, founder 2026-11-14); nothing else changes
-      return { employeeId: e.id, employeeCode: e.employeeCode, name: e.name, department: e.department, employmentStatus: e.employmentStatus, structure: ss, breakup: breakupOf(ss, cfg, note) };
+      const x = cutsFor(ss, breakupOf(ss, cfg, note), rules); // net pay with every cut payroll makes
+      return { employeeId: e.id, employeeCode: e.employeeCode, name: e.name, department: e.department, employmentStatus: e.employmentStatus, structure: ss, breakup: x.breakup, stipendCuts: x.stipendCuts };
     })
   );
 });
@@ -159,54 +161,83 @@ router.get('/reference-structure', requirePerm(null, 'hrms', 'Payroll & Compensa
     ? Number(req.query.monthlyCtc)
     : (req.query.ctc != null && req.query.ctc !== '' ? Number(req.query.ctc) / 12 : 25000);
   const bonus = req.query.bonus != null && req.query.bonus !== '' ? Number(req.query.bonus) : undefined;
-  res.json(computeStructure(Number.isFinite(monthly) ? monthly : 0, cfg, { bonus }));
+  const b = computeStructure(Number.isFinite(monthly) ? monthly : 0, cfg, { bonus });
+  res.json(withOwnCuts(b, fullMonth(versionOf(b), await cutsPolicy())));
 });
 
 // The caller's OWN salary structure — the employee's side of Payroll &
 // Compensation. Never anybody else's.
-// WHAT A FULL MONTH ACTUALLY PAYS (founder 2026-12-03: ESI was missing on the employee's card, so net pay showed too high). The cuts are
-// the payroll's own arithmetic for a full month (payrollEngine.computeEntry), so the card cannot differ from the payslip on them.
-async function fullMonthOf(ss) {
-  const month = new Date().toISOString().slice(0, 7);
-  return PE.computeEntry({ version: ss, att: { workingDays: 30, daysPresent: 30, daysLop: 0 }, policy: PE.forMonth(await PE.getPolicy(), month) });
+// WHAT A FULL MONTH ACTUALLY PAYS (founder 2026-12-03: ESI was missing on the employee's card, so net pay showed too high; 2026-12-04:
+// "Yes, add it" to HR's screens too). The cuts are the payroll's own arithmetic for a full month (payrollEngine.computeEntry), so no
+// salary screen can differ from the payslip on them. `month` picks the rules in force (stipend / PF settings start from a month).
+async function cutsPolicy(month) {
+  const m = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(month || '')) ? month : new Date().toISOString().slice(0, 7);
+  return PE.forMonth(await PE.getPolicy(), m);
 }
+const fullMonth = (version, policy) => PE.computeEntry({ version, att: { workingDays: 30, daysPresent: 30, daysLop: 0 }, policy });
 
-// The employee's own breakup with ESI, TDS and other deductions in it. `breakup` = breakupOf()'s (Standard Package or an extra structure).
+// the salary record a breakup stands for (a CTC-only record, the Standard Package example, typed figures)
+const versionOf = (b, more = {}) => ({
+  payMode: 'Package', basic: b.basic, hra: b.hra, bonus: b.bonus, specialAllowance: b.special, conveyance: b.conveyance || 0,
+  employeePf: b.employeePf, employerPf: b.employerPf, professionalTax: b.professionalTax, gratuity: b.gratuity,
+  tds: null, otherDeductions: 0, esiApplicable: null, ...more,
+});
+
+// A breakup (Standard Package or an extra structure) with ESI, TDS and other deductions in it. `otherExtra` = the "other deductions"
+// that are not already listed under an extra structure's own names.
 function withOwnCuts(breakup, p) {
-  const named = breakup.lines ? breakup.lines.deductions.reduce((n, x) => n + x.amount, 0) : 0; // shown under their own names already
+  const named = breakup.lines ? breakup.lines.deductions.reduce((n, x) => n + x.amount, 0) : 0;
   return {
     ...breakup,
     takeHome: true,
     conveyance: p.conveyance, gross: p.grossPay,
     employeePf: p.pfEmployee, professionalTax: p.professionalTax, esi: p.esiEmployee, tds: p.tds,
-    otherDeductions: Math.max(0, p.otherDeductions - named),
+    otherDeductions: p.otherDeductions, otherExtra: Math.max(0, p.otherDeductions - named),
     deductions: p.pfEmployee + p.esiEmployee + p.professionalTax + p.tds + p.otherDeductions,
     net: p.netPay,
     ctcCheck: p.grossPay + (Number(breakup.employerPf) || 0) + (Number(breakup.gratuity) || 0),
   };
 }
 
+// One saved salary -> { breakup, stipendCuts }. A stipend has no breakup; it carries cuts only when payroll would make one.
+function cutsFor(ss, breakup, policy) {
+  if (ss && ss.payMode === 'Stipend') {
+    const p = fullMonth(ss, policy);
+    const total = p.esiEmployee + p.tds + p.otherDeductions;
+    return { breakup: null, stipendCuts: total > 0 ? { esi: p.esiEmployee, tds: p.tds, otherExtra: p.otherDeductions, deductions: total, net: p.netPay } : null };
+  }
+  if (!ss || !breakup) return { breakup, stipendCuts: null };
+  const source = Number(ss.basic) > 0 ? ss : versionOf(breakup, { tds: ss.tds, otherDeductions: ss.otherDeductions, esiApplicable: ss.esiApplicable });
+  return { breakup: withOwnCuts(breakup, fullMonth(source, policy)), stipendCuts: null };
+}
+
+// What payroll would take off figures HR is still typing in the Edit window. Pure arithmetic: nothing is read about anyone or saved.
+router.post('/take-home-preview', requirePerm(null, 'hrms', 'Payroll & Compensation', 'edit'), async (req, res) => {
+  const b = req.body || {};
+  const n = (v) => Math.max(-10000000, Math.min(10000000, Number(v) || 0));
+  const typed = {
+    basic: n(b.basic), hra: n(b.hra), bonus: n(b.bonus), special: n(b.specialAllowance), conveyance: n(b.conveyance),
+    employeePf: n(b.employeePf), employerPf: n(b.employerPf), professionalTax: n(b.professionalTax), gratuity: n(b.gratuity),
+  };
+  const version = versionOf(typed, {
+    tds: b.tds === '' || b.tds === null || b.tds === undefined ? null : n(b.tds),
+    otherDeductions: n(b.otherDeductions),
+    esiApplicable: b.esiApplicable === true || b.esiApplicable === false ? b.esiApplicable : null,
+  });
+  res.json(withOwnCuts({ ...typed, valid: typed.special >= 0 }, fullMonth(version, await cutsPolicy(String(b.effectiveFrom || '').slice(0, 7)))));
+});
+
 router.get('/my-structure', async (req, res) => {
   const me = await prisma.employee.findUnique({ where: { userId: req.user.id }, include: { salaryStructure: true } });
   if (!me) return res.json({ employee: null, structure: null, breakup: null });
   const cfg = await getPolicy();
   const ss = me.salaryStructure;
-  let breakup = breakupOf(ss, cfg, ss ? await ST.linesOf(ss.currentVersionId) : null);
-  let stipendCuts = null;
-  if (ss && ss.payMode === 'Stipend') {
-    const p = await fullMonthOf(ss);
-    const total = p.esiEmployee + p.tds + p.otherDeductions;
-    if (total > 0) stipendCuts = { esi: p.esiEmployee, tds: p.tds, otherDeductions: p.otherDeductions, deductions: total, net: p.netPay };
-  } else if (breakup) {
-    // a salary with only a CTC on file is worked out from the rules above, and the same figures are what payroll would be given
-    const source = Number(ss.basic) > 0 ? ss : { ...ss, basic: breakup.basic, hra: breakup.hra, bonus: breakup.bonus, specialAllowance: breakup.special, employeePf: breakup.employeePf, employerPf: breakup.employerPf, professionalTax: breakup.professionalTax, gratuity: breakup.gratuity };
-    breakup = withOwnCuts(breakup, await fullMonthOf(source));
-  }
+  const own = cutsFor(ss, breakupOf(ss, cfg, ss ? await ST.linesOf(ss.currentVersionId) : null), await cutsPolicy());
   return res.json({
     employee: { id: me.id, name: me.name, employeeCode: me.employeeCode, department: me.department, designation: me.designation },
     structure: ss ? { payMode: ss.payMode, ctc: ss.ctc, stipend: ss.stipend, updatedAt: ss.updatedAt } : null,
-    breakup,
-    stipendCuts,
+    breakup: own.breakup,
+    stipendCuts: own.stipendCuts,
   });
 });
 
@@ -440,7 +471,17 @@ router.post('/structures/preview', requirePerm(null, 'hrms', 'Payroll & Compensa
   const cleaned = ST.cleanDefinition({ ...typed, name: typed.name || 'New structure' }, await getPolicy());
   if (cleaned.error) return res.json({ error: cleaned.error, breakup: null });
   const result = ST.compute(cleaned.definition, Number(body.monthlyCtc) || 0);
-  return res.json({ error: result.error, breakup: ST.breakupOfResult(result, cleaned.definition.name) });
+  let breakup = ST.breakupOfResult(result, cleaned.definition.name);
+  if (!result.error && breakup) {
+    const named = breakup.lines.deductions.reduce((n, x) => n + x.amount, 0);
+    const version = versionOf(breakup, {
+      tds: body.tds === '' || body.tds === null || body.tds === undefined ? null : Math.max(0, Number(body.tds) || 0),
+      otherDeductions: named + Math.max(0, Math.round(Number(body.otherOnTop) || 0)),
+      esiApplicable: body.esiApplicable === true || body.esiApplicable === false ? body.esiApplicable : null,
+    });
+    breakup = withOwnCuts(breakup, fullMonth(version, await cutsPolicy(String(body.effectiveFrom || '').slice(0, 7))));
+  }
+  return res.json({ error: result.error, breakup });
 });
 
 async function saveStructure(req, res, id) {

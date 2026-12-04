@@ -28,13 +28,13 @@ function Row({ label, value, total, ded }) {
   );
 }
 
-// ESI, TDS and other deductions: only on an employee's own card (`takeHome`), and only when there is something to take off.
+// ESI, TDS and other deductions: only for figures the server worked out with every cut (`takeHome`), and only when there is one.
 function OwnCuts({ x }) {
   return (
     <>
       {x.esi > 0 && <Row label="ESI (Employee State Insurance)" value={minus(x.esi)} ded />}
       {x.tds > 0 && <Row label="TDS (Income Tax)" value={minus(x.tds)} ded />}
-      {x.otherDeductions > 0 && <Row label="Other Deductions" value={minus(x.otherDeductions)} ded />}
+      {x.otherExtra > 0 && <Row label="Other Deductions" value={minus(x.otherExtra)} ded />}
     </>
   );
 }
@@ -78,9 +78,9 @@ export default function SalaryStructureCard({
             <div className="ss-sec ded">Deductions</div>
             {b.employeePf > 0 && <Row label="PF (Provident Fund)" value={minus(b.employeePf)} ded />}
             {b.professionalTax > 0 && <Row label="PT (Professional Tax)" value={minus(b.professionalTax)} ded />}
-            {b.takeHome && <OwnCuts x={{ ...b, otherDeductions: 0 }} />}
+            {b.takeHome && <OwnCuts x={{ ...b, otherExtra: 0 }} />}
             {b.lines.deductions.map((x) => <Row key={x.label} label={x.label} value={minus(x.amount)} ded />)}
-            {b.takeHome && b.otherDeductions > 0 && <Row label="Other Deductions" value={minus(b.otherDeductions)} ded />}
+            {b.takeHome && b.otherExtra > 0 && <Row label="Other Deductions" value={minus(b.otherExtra)} ded />}
             <Row label="Total Deductions" value={minus(b.deductions)} total ded />
 
             <div className="ss-net"><span>Net Pay</span><span className="ss-amt">{rupees(b.net)}</span></div>

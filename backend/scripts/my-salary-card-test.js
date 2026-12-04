@@ -75,7 +75,7 @@ const ok = (id, cond, info = '') => { if (cond) { pass += 1; } else { fail += 1;
     // ---- TDS and other deductions; ESI switched off for the person
     const C = await person('C', pkg({ tds: 500, otherDeductions: 300, esiApplicable: false }));
     b = (await mine(C)).breakup;
-    ok('C01', b.esi === 0 && b.tds === 500 && b.otherDeductions === 300 && b.net === 16200 - 960 - 150 - 500 - 300 && b.net === (await payroll(C.e.id)).netPay, JSON.stringify(b));
+    ok('C01', b.esi === 0 && b.tds === 500 && b.otherDeductions === 300 && b.otherExtra === 300 && b.net === 16200 - 960 - 150 - 500 - 300 && b.net === (await payroll(C.e.id)).netPay, JSON.stringify(b));
 
     // ---- conveyance is part of the gross
     const F = await person('F', pkg({ conveyance: 1600 }));
@@ -92,7 +92,7 @@ const ok = (id, cond, info = '') => { if (cond) { pass += 1; } else { fail += 1;
     ok('D01', d.breakup === null && d.stipendCuts === null && d.structure.stipend === 10000, JSON.stringify(d));
     const E2 = await person('E', { payMode: 'Stipend', stipend: 10000, ctc: 120000, otherDeductions: 250 });
     d = await mine(E2);
-    ok('E01', d.stipendCuts && d.stipendCuts.esi === 0 && d.stipendCuts.otherDeductions === 250 && d.stipendCuts.net === 9750 && d.stipendCuts.net === (await payroll(E2.e.id)).netPay, JSON.stringify(d.stipendCuts));
+    ok('E01', d.stipendCuts && d.stipendCuts.esi === 0 && d.stipendCuts.otherExtra === 250 && d.stipendCuts.net === 9750 && d.stipendCuts.net === (await payroll(E2.e.id)).netPay, JSON.stringify(d.stipendCuts));
 
     // ---- an extra structure: its own deduction keeps its name, ESI is added, net matches payroll
     const created = await call(adminToken, 'POST', '/payroll/structures', {
@@ -110,8 +110,31 @@ const ok = (id, cond, info = '') => { if (cond) { pass += 1; } else { fail += 1;
     ok('S01', put.status === 200, JSON.stringify(put.data).slice(0, 300));
     b = (await mine(G)).breakup;
     p = await payroll(G.e.id);
-    ok('S02', b.lines && b.lines.deductions.some((x) => x.label === 'Insurance' && x.amount === 200) && b.esi > 0 && b.otherDeductions === 0, JSON.stringify([b.lines && b.lines.deductions, b.esi, b.otherDeductions]));
+    ok('S02', b.lines && b.lines.deductions.some((x) => x.label === 'Insurance' && x.amount === 200) && b.esi > 0 && b.otherExtra === 0 && b.otherDeductions === 200, JSON.stringify([b.lines && b.lines.deductions, b.esi, b.otherExtra]));
     ok('S03', b.net === p.netPay && b.deductions === b.employeePf + b.professionalTax + b.esi + b.tds + 200, JSON.stringify([b.net, p.netPay, b.deductions]));
+
+    // ---- HR's screens show the same cuts
+    const list = (await call(adminToken, 'GET', '/payroll/structure')).data;
+    const rowOf = (id) => list.find((x) => x.employeeId === id) || {};
+    const rA = rowOf(A.e.id).breakup || {};
+    ok('L01', rA.esi === 122 && rA.professionalTax === 150 && rA.net === 14968 && rA.net === (await payroll(A.e.id)).netPay, JSON.stringify(rA));
+    ok('L02', rowOf(B.e.id).breakup.esi === 0 && rowOf(B.e.id).breakup.net === 37400, JSON.stringify(rowOf(B.e.id).breakup));
+    ok('L03', rowOf(C.e.id).breakup.tds === 500 && rowOf(C.e.id).breakup.otherDeductions === 300 && rowOf(D.e.id).breakup === null && rowOf(D.e.id).stipendCuts === null && rowOf(E2.e.id).stipendCuts.net === 9750, 'list rows');
+    ok('L04', rowOf(G.e.id).breakup.net === (await payroll(G.e.id)).netPay && rowOf(G.e.id).breakup.esi > 0, JSON.stringify(rowOf(G.e.id).breakup));
+    const low = (await call(adminToken, 'GET', '/payroll/reference-structure?monthlyCtc=18000')).data;
+    const high = (await call(adminToken, 'GET', '/payroll/reference-structure?monthlyCtc=40000')).data;
+    ok('R01', low.gross <= 21000 && low.esi === Math.ceil(low.gross * 0.0075) && low.net === low.gross - low.deductions && low.ctcCheck === 18000, JSON.stringify(low));
+    ok('R02', high.esi === 0 && high.net === high.gross - high.employeePf - high.professionalTax && high.basic === 16000, JSON.stringify(high));
+    const typed = { basic: 8000, hra: 3200, bonus: 1000, specialAllowance: 4000, employeePf: 960, employerPf: 960, professionalTax: 200, gratuity: 385 };
+    const t1 = (await call(adminToken, 'POST', '/payroll/take-home-preview', { ...typed, esiApplicable: null, tds: '', otherDeductions: '' })).data;
+    ok('T01', t1.esi === 122 && t1.professionalTax === 150 && t1.net === 14968 && t1.ctcCheck === 17545, JSON.stringify(t1));
+    const t2 = (await call(adminToken, 'POST', '/payroll/take-home-preview', { ...typed, esiApplicable: false, tds: '400', otherDeductions: '100' })).data;
+    ok('T02', t2.esi === 0 && t2.tds === 400 && t2.otherExtra === 100 && t2.net === 16200 - 960 - 150 - 400 - 100, JSON.stringify(t2));
+    ok('T03', (await call(A.token, 'POST', '/payroll/take-home-preview', typed)).status === 403);
+    const ex = (await call(adminToken, 'POST', '/payroll/structures/preview', { structureId: created.data.id, monthlyCtc: 18000, otherOnTop: 50 })).data.breakup;
+    ok('X01', ex.esi > 0 && ex.otherExtra === 50 && ex.otherDeductions === 250 && ex.net === ex.gross - ex.deductions, JSON.stringify(ex));
+    const exOff = (await call(adminToken, 'POST', '/payroll/structures/preview', { structureId: created.data.id, monthlyCtc: 18000, esiApplicable: false })).data.breakup;
+    ok('X02', exOff.esi === 0, JSON.stringify(exOff.esi));
 
     // ---- nobody on file
     const H = await person('H', null);

@@ -83,7 +83,7 @@ function ReferenceStructure({ defaultBonus }) {
           </div>
         </>
       )}
-      footer={b ? <>Annual CTC {inr(b.annualCtc)}. Basic 40% of CTC · HRA 40% of Basic · PF 12% of Basic · Gratuity 4.81% of Basic · PT on the Telangana slab · Special Allowance takes the rest.</> : null}
+      footer={b ? <>Annual CTC {inr(b.annualCtc)}. Basic 40% of CTC · HRA 40% of Basic · PF 12% of Basic · Gratuity 4.81% of Basic · PT on the Telangana slab · ESI when the gross is within the ESI limit · Special Allowance takes the rest.</> : null}
     />
   );
 }
@@ -201,6 +201,25 @@ function StructureEditor({ row, defaultBonus, onClose, onSaved }) {
   const mismatch = !isCustom && mode === 'Package' && monthly > 0 && live.ctcCheck !== monthly;
   const saved = history?.custom || null;
   const deleted = saved && !structures.some((t) => t.id === saved.structureId) ? saved : null;
+  const esiChoice = esi === 'yes' ? true : esi === 'no' ? false : null;
+  // What payroll will actually take off the typed figures (ESI, TDS, other, the PT slab), worked out by the server for the preview.
+  const [takeHome, setTakeHome] = useState(null);
+  const takeSeq = useRef(0);
+  const takeBody = JSON.stringify({
+    basic: live.basic, hra: live.hra, bonus: live.bonus, specialAllowance: live.special, conveyance: (!saved && Number(s?.conveyance)) || 0,
+    employeePf: live.employeePf, employerPf: live.employerPf, professionalTax: live.professionalTax, gratuity: live.gratuity,
+    esiApplicable: esiChoice, tds, otherDeductions: other, effectiveFrom,
+  });
+  useEffect(() => {
+    const n = ++takeSeq.current;
+    if (mode !== 'Package' || isCustom) { setTakeHome(null); return undefined; }
+    const t = setTimeout(() => {
+      api.post('/payroll/take-home-preview', JSON.parse(takeBody))
+        .then((res) => { if (n === takeSeq.current) setTakeHome(res.data); })
+        .catch(() => { if (n === takeSeq.current) setTakeHome(null); });
+    }, 250);
+    return () => clearTimeout(t);
+  }, [takeBody, mode, isCustom]);
   // The figures of the chosen extra structure for the typed CTC, worked out by the server.
   const [customPreview, setCustomPreview] = useState(null);
   const previewSeq = useRef(0);
@@ -208,14 +227,14 @@ function StructureEditor({ row, defaultBonus, onClose, onSaved }) {
     const n = ++previewSeq.current;
     if (!isCustom) { setCustomPreview(null); return undefined; }
     const t = setTimeout(() => {
-      const body = { monthlyCtc: monthly, structureId };
+      const body = { monthlyCtc: monthly, structureId, esiApplicable: esiChoice, tds, otherOnTop: other, effectiveFrom };
       if (saved && saved.structureId === structureId) body.definition = saved.definition; // used only if it was deleted
       api.post('/payroll/structures/preview', body)
         .then((res) => { if (n === previewSeq.current) setCustomPreview(res.data); })
         .catch((err) => { if (n === previewSeq.current) setCustomPreview({ error: err.response?.data?.error || 'Could not work out the preview.', breakup: null }); });
     }, 250);
     return () => clearTimeout(t);
-  }, [isCustom, structureId, monthly, history]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isCustom, structureId, monthly, history, esi, tds, other, effectiveFrom]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function chooseStructure(id) {
     setStructureId(id);
@@ -339,7 +358,7 @@ function StructureEditor({ row, defaultBonus, onClose, onSaved }) {
             )}
           </div>
           <div style={{ flex: '1 1 280px', minWidth: 0 }}>
-            <SalaryStructureCard b={live} title="Preview" subtitle="What this employee will see on their side." />
+            <SalaryStructureCard b={takeHome || live} title="Preview" subtitle="What this employee will see on their side." />
           </div>
         </div>
       ) : (
@@ -415,7 +434,7 @@ const STRUCTURE_FIELDS = [
 const STRUCTURE_SORTS = [
   { key: 'name', label: 'Name A–Z', cmp: (a, b) => String(a.name || '').localeCompare(String(b.name || '')) },
   { key: 'code', label: 'Employee ID', cmp: (a, b) => String(a.employeeCode || '').localeCompare(String(b.employeeCode || ''), undefined, { numeric: true }) },
-  { key: 'net', label: 'Net (high to low)', cmp: (a, b) => (Number(b.breakup?.net ?? b.structure?.stipend) || 0) - (Number(a.breakup?.net ?? a.structure?.stipend) || 0) },
+  { key: 'net', label: 'Net (high to low)', cmp: (a, b) => (Number(b.breakup?.net ?? b.stipendCuts?.net ?? b.structure?.stipend) || 0) - (Number(a.breakup?.net ?? a.stipendCuts?.net ?? a.structure?.stipend) || 0) },
 ];
 
 function SalaryStructuresTable({ canEdit, defaultBonus }) {
@@ -429,11 +448,14 @@ function SalaryStructuresTable({ canEdit, defaultBonus }) {
   // CTC and net per month, location: the shared bar over the rows (components/ats/useClientFilters.jsx)
   const cf = useClientFilters('paystructures', lf.rows, {
     ctc: (r) => (r.breakup ? r.breakup.ctcCheck : (r.structure ? r.structure.stipend : null)),
-    net: (r) => (r.breakup ? r.breakup.net : (r.structure ? r.structure.stipend : null)),
+    net: (r) => (r.breakup ? r.breakup.net : (r.stipendCuts ? r.stipendCuts.net : r.structure ? r.structure.stipend : null)),
     location: (r) => r.location,
   }, null, { noun: 'employees' });
   const filtered = cf.rows;
   const page = usePaged(filtered);
+  // TDS / other deductions get a column only when somebody has one; ESI always has its own
+  const anyOther = rows.some((r) => r.breakup && (r.breakup.tds > 0 || r.breakup.otherDeductions > 0));
+  const parts = anyOther ? 12 : 11; // the columns from Basic to Gratuity
 
   return (
     <Panel style={{ marginTop: 16 }}>
@@ -455,7 +477,7 @@ function SalaryStructuresTable({ canEdit, defaultBonus }) {
           <thead>
             <tr>
               <th>Code</th><th>Name</th><th>Pay Type</th>
-              <th>Basic</th><th>HRA</th><th>Bonus</th><th>Special Allowance</th><th>Gross</th><th>PF</th><th>PT</th>
+              <th>Basic</th><th>HRA</th><th>Bonus</th><th>Special Allowance</th><th>Gross</th><th>PF</th><th>PT</th><th>ESI</th>{anyOther && <th>TDS / other</th>}
               <th>Net</th><th>Employer PF</th><th>Gratuity</th><th>CTC / month</th><th></th>
             </tr>
           </thead>
@@ -470,22 +492,24 @@ function SalaryStructuresTable({ canEdit, defaultBonus }) {
                   <td>{r.name}<EmployeeStatusTag employmentStatus={r.employmentStatus} /></td>
                   <td className="cell-muted">{s ? (s.payMode || 'Package') : '—'}{b?.structureName && <div style={{ fontSize: 11 }}>{b.structureName}</div>}</td>
                   {isStipend ? (
-                    <td colSpan="10" className="cell-muted" style={{ textAlign: 'center', fontStyle: 'italic' }}>Fixed stipend {inr(s?.stipend)} — no components, no PF/PT</td>
+                    <td colSpan={parts} className="cell-muted" style={{ textAlign: 'center', fontStyle: 'italic' }}>Fixed stipend {inr(s?.stipend)} — no components, no PF/PT{r.stipendCuts ? ` · deductions ${inr(r.stipendCuts.deductions)} · net ${inr(r.stipendCuts.net)}` : ''}</td>
                   ) : b ? (
                     <>
                       <td className="cell-muted">{inr(b.basic)}</td>
                       <td className="cell-muted">{inr(b.hra)}</td>
                       <td className="cell-muted">{inr(b.bonus)}</td>
-                      <td className="cell-muted" title={b.lines ? b.lines.earnings.map((x) => `${x.label} ${inr(x.amount)}`).join(', ') : undefined}>{inr(b.special + (b.lines ? b.conveyance || 0 : 0))}</td>
+                      <td className="cell-muted" title={b.lines ? b.lines.earnings.map((x) => `${x.label} ${inr(x.amount)}`).join(', ') : b.conveyance ? `Includes conveyance ${inr(b.conveyance)}` : undefined}>{inr(b.special + (b.conveyance || 0))}</td>
                       <td className="cell-muted">{inr(b.gross)}</td>
                       <td className="cell-muted">{inr(b.employeePf)}</td>
                       <td className="cell-muted">{inr(b.professionalTax)}</td>
+                      <td className="cell-muted">{inr(b.esi)}</td>
+                      {anyOther && <td className="cell-muted">{inr((b.tds || 0) + (b.otherDeductions || 0))}</td>}
                       <td><b>{inr(b.net)}</b></td>
                       <td className="cell-muted">{inr(b.employerPf)}</td>
                       <td className="cell-muted">{inr(b.gratuity)}</td>
                     </>
                   ) : (
-                    <td colSpan="10" className="cell-muted" style={{ textAlign: 'center', fontStyle: 'italic' }}>Not set</td>
+                    <td colSpan={parts} className="cell-muted" style={{ textAlign: 'center', fontStyle: 'italic' }}>Not set</td>
                   )}
                   <td className="cell-muted">{isStipend ? '—' : b ? inr(b.ctcCheck) : '—'}</td>
                   <td>
@@ -494,7 +518,7 @@ function SalaryStructuresTable({ canEdit, defaultBonus }) {
                 </tr>
               );
             })}
-            {filtered.length === 0 && <tr><td colSpan="15"><ListEmpty lf={lf} noun="employees" title="No employees in your scope." /></td></tr>}
+            {filtered.length === 0 && <tr><td colSpan={parts + 5}><ListEmpty lf={lf} noun="employees" title="No employees in your scope." /></td></tr>}
           </tbody>
         </table>
       </div>
