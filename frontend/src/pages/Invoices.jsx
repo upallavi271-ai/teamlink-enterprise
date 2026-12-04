@@ -244,6 +244,38 @@ function PnlBadge({ period }) {
   );
 }
 
+// HOW MANY CLIENTS PAID IN A MONTH, AND HOW MUCH (founder 2026-12-03). Read from the receipt dates: whatever month the
+// invoice is from, money counts in the month it came. The other filters apply; the month is the box's own.
+function PaidInMonth({ rows, period }) {
+  const fromPeriod = periodOn(period) && String(period.from).slice(0, 7) === String(period.to).slice(0, 7) ? String(period.from).slice(0, 7) : '';
+  const [picked, setPicked] = useState('');
+  const [open, setOpen] = useState(false);
+  useEffect(() => { setPicked(''); }, [fromPeriod]);
+  const month = picked || fromPeriod || new Date(Date.now() + 330 * 60000).toISOString().slice(0, 7);
+  const byClient = new Map();
+  let count = 0;
+  rows.forEach((r) => {
+    const real = (r.payments || []).filter((p) => Number(p.amount) > 0 && p.date);
+    // an older import has no receipt rows, only the day it was marked paid
+    const list = real.length ? real : (Number(r.received) > 0.005 && r.paidDate ? [{ date: r.paidDate, amount: r.received }] : []);
+    list.filter((p) => String(p.date).slice(0, 7) === month).forEach((p) => {
+      const c = byClient.get(r.clientId) || { name: r.client, amount: 0, n: 0 };
+      c.amount += Number(p.amount); c.n += 1; count += 1;
+      byClient.set(r.clientId, c);
+    });
+  });
+  const clients = [...byClient.values()].sort((a, b) => b.amount - a.amount);
+  const total = sumOf(clients, (c) => c.amount);
+  return (
+    <div className="inv-badge inv-badge-wide" data-testid="inv-paidmonth">
+      <span>Clients who paid in <input type="month" aria-label="Month" value={month} onChange={(e) => setPicked(e.target.value)} /></span>
+      <strong>{clients.length} client{clients.length === 1 ? '' : 's'} · {money2(total)}</strong>
+      <em className="inv-tdssplit">{count} payment{count === 1 ? '' : 's'} received in the month{clients.length > 0 && <> · <button type="button" className="link-btn" onClick={() => setOpen((o) => !o)}>{open ? 'Hide the list' : 'Who paid how much'}</button></>}</em>
+      {open && clients.map((c) => <em key={c.name} className="inv-tdssplit">{c.name} — <b>{money2(c.amount)}</b>{c.n > 1 ? ` (${c.n} payments)` : ''}</em>)}
+    </div>
+  );
+}
+
 export default function Invoices() {
   const { user } = useAuth();
   const clientLabel = useClientLabel();
@@ -471,6 +503,8 @@ export default function Invoices() {
     if (!data) return [];
     return data.rows.filter((r) => passes(r, filters, period, stance));
   }, [data, filters, period, stance]);
+  // every filter except the period: the month box picks money by the day it came
+  const paidRows = useMemo(() => (data ? data.rows.filter((r) => r.status !== 'Cancelled' && passes(r, filters, { from: null, to: null, preset: 'all', applyTo: 'joining' }, stance)) : []), [data, filters, stance]);
   // ONE CLIENT = ONE ROW. The register's candidate rows are grouped (invoices/clientInvoice.js)
   // AFTER the filters, so every card, chip, the TOTAL and the downloads still add up the same rows.
   const index = useMemo(() => groupIndex(data?.rows || []), [data]);
@@ -1081,6 +1115,7 @@ export default function Invoices() {
             {/* P4 — the totals of the invoices shown, in the order an invoice
                 adds up: Before GST → GST → After GST → TDS → Net → Received → Balance. */}
             <div className="inv-badges" aria-live="polite">
+              <PaidInMonth rows={paidRows} period={period} />
               <PnlBadge period={period} />
               {badge('before', 'Before GST', totals.before)}
               {badge('gst', 'GST charged', totals.gst)}
