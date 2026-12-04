@@ -33,7 +33,11 @@ const E = require('../src/omniwa/education');
   let r = F.turn('Interested', undefined, 'c1');
   assert.match(r.reply, /full name/); assert.equal(r.state.key, 'name');
   r = F.turn('Ravi Kumar', r.state, 'c1');
-  assert.match(r.reply, /Thank you, Ravi Kumar\..*qualification/);
+  assert.match(r.reply, /Thank you, Ravi Kumar\..*city/);
+  // location, experience and salary are asked of everybody, right after the name
+  r = F.turn('Guntur', r.state, 'c1'); assert.match(r.reply, /teaching experience/);
+  r = F.turn('fresher', r.state, 'c1'); assert.match(r.reply, /expected salary/);
+  r = F.turn('3 lpa', r.state, 'c1'); assert.match(r.reply, /qualification/);
   assert.equal(F.turn('what is the salary?', r.state, 'c1'), null);
   assert.match(F.again(r.state), /qualification/);
   r = F.turn('M.Tech CSE', r.state, 'c1');
@@ -53,7 +57,8 @@ const E = require('../src/omniwa/education');
   let n = F.turn('not interested', undefined, 'c3');
   assert.match(n.reply, /why you are not interested/); assert.equal(F.turn('nonit', n.state, 'c3').search, 'nonit');
   const mid = F.turn('Ravi', F.turn('Interested', undefined, 'p1').state, 'p1').state;
-  const moved = F.turn('M.Tech IT', mid, 'p2'); // a new promotion in the middle keeps the place
+  const atQual = ['Guntur', 'fresher', '3 lpa'].reduce((x, w) => F.turn(w, x, 'p1').state, mid);
+  const moved = F.turn('M.Tech IT', atQual, 'p2'); // a new promotion in the middle keeps the place
   assert.equal(moved.state.answers.qualification, 'M.Tech IT'); assert.equal(moved.state.key, 'passing'); assert.ok(!moved.state.itTalked);
   for (const w of ['I am interested in teaching and IT both', 'naaku IT lo interest undi', 'I prefer software field']) { const x = F.turn(w, mid, 'p1'); assert.ok(x.showOpen, w); assert.match(x.reply, /no IT opening|IT openings levu/); }
   const J = require('../src/omniwa/educationJobs');
@@ -114,6 +119,12 @@ const E = require('../src/omniwa/education');
   assert.equal(fixSpelling('Sai Sirisha, Kukatpally, I have interest'), 'Sai Sirisha, Kukatpally, I have interest');
   const sp = await E.reply({}, 'wat is the sallary', { model, history: [], job: { available: false }, openJobs, sent: [promoPay] });
   assert.match(sp.reply, /3\.5 LPA/);
+  // not interested: a reason is asked, one more honest try with a question, then it is accepted
+  const first = F.turn('not interested', undefined, 'z1');
+  const second = F.turn('not interested', first.state, 'z1');
+  assert.match(second.reply, /never charge[\s\S]*full name/); assert.equal(second.state.key, 'name'); assert.ok(!second.notInterested);
+  const third = F.turn('not interested', second.state, 'z1');
+  assert.ok(third.notInterested && third.state.done);
   console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

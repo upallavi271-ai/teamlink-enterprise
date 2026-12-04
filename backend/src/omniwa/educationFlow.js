@@ -13,15 +13,15 @@ const working = (a) => !/not working|not currently|resigned|relieved|available n
 // [key, applies when, English, Tenglish]
 const STEPS = [
   ['name', null, 'May I know your full name, please?', 'Mee full name cheppagalara?'],
+  ['location', null, 'Which city are you in now, and which area?', 'Ippudu ee city lo, ee area lo untunnaru?'],
+  ['teaching', null, 'How many years of teaching experience do you have? (Fresher is also fine)', 'Mee teaching experience entha? (Fresher ayina parledu)'],
+  ['salary', null, 'May I know your current and expected salary?', 'Mee current salary, expected salary entha?'],
   ['qualification', null, 'May I know your highest qualification and specialization?', 'Mee highest qualification, specialization enti?'],
   ['phd', hasPhd, 'Is your Ph.D. completed or ongoing, and from which university?', 'Mee Ph.D. complete ayinda, ongoing aa? Ee university?'],
   ['passing', null, 'Which year did you complete it, and with what percentage / CGPA?', 'Ee year lo complete chesaru? Percentage / CGPA entha?'],
   ['ug', postGrad, 'What is your B.Tech / degree specialization and passing year?', 'Mee B.Tech / degree specialization, passing year enti?'],
-  ['teaching', null, 'How many years of teaching experience do you have? (Fresher is also fine)', 'Mee teaching experience entha? (Fresher ayina parledu)'],
   ['industry', noTeaching, 'Do you have any industry or corporate work experience?', 'Industry / corporate experience emaina unda?'],
-  ['location', null, 'Which city are you in now, and which area?', 'Ippudu ee city lo, ee area lo untunnaru?'],
   ['preferred', null, 'Which location would you prefer for your next job?', 'Next job ki ee location prefer chestaru?'],
-  ['salary', null, 'May I know your current and expected salary?', 'Mee current salary, expected salary entha?'],
   ['working', null, 'Are you currently working, or presently available to join?', 'Ippudu work chesthunnara, leda join avvadaniki available aa?'],
   ['notice', working, 'What is your notice period, and is an early release possible?', 'Mee notice period entha? Early release possible aa?'],
   ['joining', null, 'If you are selected, how soon can you join? (earliest date)', 'Select ayite enni rojullo join avvagalaru? (earliest date)'],
@@ -87,11 +87,18 @@ function turn(input, state, campaignId) {
     s.field = false; s.key = 'name';
     return { reply: say(te, 'Thank you for telling me. Share your expectation and we will look for a college that fits it; you decide only after seeing the offer. May I know your full name, please?', 'Cheppinanduku thanks andi. Mee expectation cheppandi, daaniki taggattu college chustamu; offer chusaake meeru decide cheyyavachu. Mee full name cheppagalara?'), state: s };
   }
-  if (s.field) { // they told us which other field they want: show what is open there (the caller reads the ATS) and carry on
+  if (s.field && !NOT_INTERESTED.test(t)) { // they told us which other field they want: show what is open there (the caller reads the ATS) and carry on
     return { reply: '', search: t, state: { ...s, field: false, declined: true, key: 'name', answers: { ...s.answers, field: t.slice(0, 200) } } };
   }
   // a plain "no" to one of our questions is an answer, not a goodbye
   if (NOT_INTERESTED.test(t) && !(s.key && /^\s*(2|no)\s*[.!]*\s*$/i.test(t))) {
+    // a second "no" gets one more honest, job-related reason and the questions that find a better fit; the third is accepted
+    if (s.declined && !s.askedAgain) {
+      const key = nextKey(s.answers) || null;
+      if (key) return { reply: `${say(te, 'I understand. One thing before you go: sharing your details does not commit you to anything and we never charge you. It only lets us look for a college that suits your location and expected salary.', 'Ardham ayindi andi. Okka maata: details ivvadam valla meeru deeniki commit avvaru, memu eppudu charge cheyyamu. Mee location, expected salary ki taggattu college chudadaniki matrame.')}
+
+${ask(key, te)}`, state: { ...s, key, field: false, askedAgain: true } };
+    }
     if (s.declined) return { reply: say(te, 'No problem. Thank you for your time.', 'Parledu andi, mee time ki thanks.'), state: { ...s, key: null, done: true }, notInterested: true };
     return { reply: say(te, 'I understand. Before you decide: we do not charge candidates, and there is no harm in attending one interview and comparing the offer.\nMay I know why you are not interested: salary, location, timing, or are you looking for another role or field? (Guest Faculty, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)', 'Ardham ayindi andi. Decide chese mundu: memu charge cheyyamu, oka interview attend ayyi offer compare cheskovadam lo nashtam ledu.\nEnduku interest ledo cheppagalara: salary, location, timing, leda vere role / field chusthunnara? (Guest Faculty, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)'), state: { ...s, key: null, declined: true, field: true }, showOpen: true };
   }
