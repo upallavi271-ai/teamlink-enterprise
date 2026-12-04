@@ -25,7 +25,8 @@ async function saveSettings(user, body) {
   if (!K.isSuper(user)) return K.bad('Only the Super Admin switches this on or changes it.', 403);
   const c = K.clean([{ key: 'enabled', type: 'bool' }, { key: 'lateAfter', type: 'int', min: 17, max: 23, required: true, label: 'Late hour' }, { key: 'lateDaysLimit', type: 'int', min: 1, max: 31, required: true, label: 'Late days' }, { key: 'weekendDaysLimit', type: 'int', min: 1, max: 8, required: true, label: 'Weekend days' }, { key: 'homeState', type: 'text', required: true, label: 'Home state' }], body || {}, await settings());
   if (c.error) return c;
-  return { settings: await K.saveSetting(user, KEY, c.data, `Remote and field work settings saved (${c.data.enabled ? 'ON' : 'OFF'})`) };
+  const onSince = (await settings()).onSince || (c.data.enabled ? K.istToday() : null); // duty could not be asked for before this day
+  return { settings: await K.saveSetting(user, KEY, { ...c.data, onSince }, `Remote and field work settings saved (${c.data.enabled ? 'ON' : 'OFF'})`) };
 }
 const tell = async (employeeIds, title, message) => {
   const users = (await prisma.employee.findMany({ where: { id: { in: employeeIds.filter(Boolean) } }, select: { userId: true } })).map((e) => e.userId).filter(Boolean);
@@ -124,6 +125,7 @@ async function reports(user) {
   const st = await settings();
   const today = K.istToday();
   const from = K.addDays(today, -90);
+  const holidays = new Set((await prisma.holiday.findMany({ where: { date: { gte: from }, NOT: { type: 'Optional' } }, select: { date: true } })).map((h) => h.date.slice(0, 10)));
   const [requests, visits, attendance, claims, people] = await Promise.all([
     prisma.remoteRequest.findMany({ where: { status: 'Approved', toDate: { gte: from } } }),
     prisma.remoteVisit.findMany({ where: { onDate: { gte: from } } }),
@@ -133,7 +135,7 @@ async function reports(user) {
   ]);
   const of = new Map(people.map((p) => [p.id, p]));
   const att = new Map(attendance.map((a) => [`${a.employeeId}|${a.date}`, a]));
-  const days = (r) => { const out = []; for (let d = r.fromDate < from ? from : r.fromDate; d <= r.toDate && d <= today; d = K.addDays(d, 1)) if (new Date(`${d}T00:00:00Z`).getUTCDay() !== 0) out.push(d); return out; };
+  const days = (r) => { const out = []; for (let d = r.fromDate < from ? from : r.fromDate; d <= r.toDate && d < today; d = K.addDays(d, 1)) if (new Date(`${d}T00:00:00Z`).getUTCDay() !== 0 && !holidays.has(d)) out.push(d); return out; };
   // approved away days with no attendance at all, or marked absent: HR corrects them the usual way
   const missing = requests.filter((r) => r.type !== 'Relocation').map((r) => {
     const bad = days(r).filter((d) => { const a = att.get(`${r.employeeId}|${d}`); return !a || a.status === 'Absent'; });
@@ -141,7 +143,7 @@ async function reports(user) {
     return { name: r.employeeName, code: r.employeeCode, type: r.type, place: r.place, fromDate: r.fromDate, toDate: r.toDate, noAttendance: bad, noVisitDays: noVisit.length };
   }).filter((x) => x.noAttendance.length || x.noVisitDays);
   const covered = (c) => requests.some((r) => r.employeeId === c.employeeId && ['Outstation duty', 'Field visit'].includes(r.type) && c.date.slice(0, 10) >= r.fromDate && c.date.slice(0, 10) <= r.toDate);
-  const travelNoDuty = claims.filter((c) => TRAVEL.test(`${c.category || ''} ${c.title || ''} ${c.detail || ''}`) && !covered(c)).map((c) => ({ name: c.employee ? c.employee.name : '', title: c.title, amount: c.amount, date: c.date.slice(0, 10) }));
+  const travelNoDuty = claims.filter((c) => st.onSince && c.date.slice(0, 10) >= st.onSince && TRAVEL.test(`${c.category || ''} ${c.title || ''} ${c.detail || ''}`) && !covered(c)).map((c) => ({ name: c.employee ? c.employee.name : '', title: c.title, amount: c.amount, date: c.date.slice(0, 10) }));
   // late nights and weekend days in the last 4 weeks, from check-out times on record
   const since = K.addDays(today, -28);
   const tired = new Map();
@@ -159,11 +161,11 @@ async function reports(user) {
   const versions = moved.length ? await prisma.salaryStructureVersion.findMany({ where: { employeeId: { in: moved.map((r) => r.employeeId) } }, select: { employeeId: true, createdAt: true } }) : [];
   const allowances = moved.filter((r) => !versions.some((v) => v.employeeId === r.employeeId && v.createdAt.toISOString().slice(0, 10) >= r.fromDate)).map((r) => ({ name: r.employeeName, code: r.employeeCode, place: r.place, state: r.state || '', fromDate: r.fromDate }));
   // punches the checks doubted: outside the office circle, weak location, or a failed live check
-  const punches = await prisma.attendancePunch.findMany({ where: { date: { gte: since }, OR: [{ locationStatus: { notIn: ['inside', 'Inside', 'ok', 'OK'] } }, { accuracyM: { gt: 200 } }, { verificationStatus: { in: ['failed', 'Failed', 'mismatch', 'review'] } }] }, include: { employee: { select: { name: true, employeeCode: true } } }, orderBy: { date: 'desc' }, take: 200 }).catch(() => []);
+  const punches = await prisma.attendancePunch.findMany({ where: { date: { gte: since }, OR: [{ locationStatus: 'Outside geofence' }, { accuracyM: { gt: 200 } }, { verificationStatus: { in: ['Face not matched', 'Not this person (HR)'] } }] }, include: { employee: { select: { name: true, employeeCode: true } } }, orderBy: { date: 'desc' }, take: 200 }).catch(() => []);
   return {
     settings: st, missing, travelNoDuty, fatigue, allowances,
-    punchExceptions: punches.filter((p) => p.locationStatus || p.verificationStatus || (p.accuracyM || 0) > 200).map((p) => ({ name: p.employee ? p.employee.name : '', code: p.employee ? p.employee.employeeCode : '', date: p.date, time: p.time, location: p.locationStatus || '', accuracyM: p.accuracyM, distanceM: p.distanceM, check: p.verificationStatus || '' })),
-    note: 'These lists only read. Approved outstation days are not marked Present by themselves: correct the day in Attendance if needed. TeamLink cannot detect every fake location.',
+    punchExceptions: punches.map((p) => ({ name: p.employee ? p.employee.name : '', code: p.employee ? p.employee.employeeCode : '', date: p.date, time: p.time, location: p.locationStatus || '', accuracyM: p.accuracyM, distanceM: p.distanceM, check: p.verificationStatus || '' })),
+    note: 'These lists only read. Approved outstation days are not marked Present by themselves: correct the day in Attendance if needed. Travel claims are checked only from the day this was switched on. TeamLink cannot detect every fake location.',
   };
 }
 

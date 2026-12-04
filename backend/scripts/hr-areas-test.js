@@ -92,6 +92,13 @@ const KEYS = ['hrbudget.settings', 'mobility.settings', 'contract.settings', 're
       await refused(403, 'ann', 'GET', '/hr-budget/overview');
       const o = await good('hr', 'GET', '/hr-budget/overview');
       const fy = o.year;
+      const spentOn = (x, h) => (x.byHead.find((r) => r.head === h) || { spent: 0 }).spent;
+      for (const [category, amount, extra] of [['Portals', 1000], ['assets', 300], ['Salary', 500, { description: 'ZZ recruiter salary' }], ['Portals', 700, { approvalStatus: 'REJECTED' }], ['Portals', 900, { entryKind: 'hand' }], ['Credit Card Payment', 800, { description: 'ZZ naukri' }]]) {
+        made.other.push(['officeExpense', (await prisma.officeExpense.create({ data: { category, monthlyAmount: amount, expenseDate: ymd(now), approvalStatus: 'PAID', ...extra } })).id]);
+      }
+      const billed = await good('hr', 'GET', '/hr-budget/overview');
+      assert.strictEqual(spentOn(billed, 'Recruitment') - spentOn(o, 'Recruitment'), 1000, 'only the real portal bill counts');
+      assert.strictEqual(spentOn(billed, 'Assets and stationery') - spentOn(o, 'Assets and stationery'), 300);
       await refused(400, 'hr', 'POST', '/hr-budget/lines', { year: '2026', head: 'Training', amount: 10 });
       await refused(400, 'hr', 'POST', '/hr-budget/lines', { year: fy, head: 'Training', amount: -5 });
       await good('hr', 'POST', '/hr-budget/lines', { year: fy, head: 'Training', amount: 10000, department: 'ZZ HA Dept' });
@@ -210,10 +217,12 @@ const KEYS = ['hrbudget.settings', 'mobility.settings', 'contract.settings', 're
       await good('ann', 'POST', `/remote-work/requests/${reqId}/visits`, { note: 'At the client office', latitude: 17.7, longitude: 83.3 });
       await refused(404, 'ben', 'POST', `/remote-work/requests/${reqId}/visits`, { note: 'not mine' });
       assert.strictEqual(await prisma.attendance.count({ where: { employeeId: ann.e.id } }), rows);
-      made.other.push(['employeeRecord', (await prisma.employeeRecord.create({ data: { type: 'EXPENSE', employeeId: ben.e.id, title: 'ZZ taxi fare', category: 'Travel', amount: 400, date: ymd(now - 2 * DAY), status: 'Approved' } })).id]);
+      for (const [title, day] of [['ZZ taxi fare', ymd(now)], ['ZZ old taxi fare', ymd(now - 2 * DAY)]]) made.other.push(['employeeRecord', (await prisma.employeeRecord.create({ data: { type: 'EXPENSE', employeeId: ben.e.id, title, category: 'Travel', amount: 400, date: day, status: 'Approved' } })).id]);
       const rep = await good('hr', 'GET', '/remote-work/reports');
       assert.ok(rep.missing.some((m) => m.code === ann.e.employeeCode && m.noAttendance.length));
       assert.ok(rep.travelNoDuty.some((c) => c.title === 'ZZ taxi fare'));
+      assert.ok(!rep.travelNoDuty.some((c) => c.title === 'ZZ old taxi fare'), 'a claim from before the switch is not a finding');
+      assert.ok(rep.missing.every((m) => !m.noAttendance.includes(ymd(now))), 'today is not over yet');
       await refused(403, 'ann', 'GET', '/remote-work/reports');
     });
     await t('work from another state needs HR and every tax and law check', async () => {
@@ -223,6 +232,16 @@ const KEYS = ['hrbudget.settings', 'mobility.settings', 'contract.settings', 're
       await refused(400, 'hr', 'PUT', `/remote-work/requests/${id}`, { status: 'Approved' });
       const ctx = await good('hr', 'GET', '/remote-work/context');
       await good('hr', 'PUT', `/remote-work/requests/${id}`, { status: 'Approved', assessment: ctx.checks });
+    });
+    await t('only doubtful punches are listed, not ordinary ones', async () => {
+      const punch = async (time, locationStatus, verificationStatus) => made.other.push(['attendancePunch', (await prisma.attendancePunch.create({ data: { employeeId: ann.e.id, date: ymd(now - DAY), time, locationStatus, verificationStatus, accuracyM: 20 } })).id]);
+      await punch('09:01', 'Inside geofence', 'Verified');
+      await punch('09:02', 'Outside geofence (any location allowed)', 'Verified');
+      await punch('09:03', 'No geofence configured', 'Face not checked');
+      await punch('09:04', 'Outside geofence', 'Verified');
+      await punch('09:05', 'Inside geofence', 'Face not matched');
+      const times = (await good('hr', 'GET', '/remote-work/reports')).punchExceptions.filter((p) => p.code === ann.e.employeeCode).map((p) => p.time).sort();
+      assert.deepStrictEqual(times, ['09:04', '09:05']);
     });
     await t('late nights and Sundays over the limit are listed', async () => {
       for (let i = 1; i <= 3; i += 1) made.other.push(['attendance', (await prisma.attendance.create({ data: { employeeId: lead.e.id, date: ymd(now - i * DAY), status: 'Present', checkIn: '10:00', checkOut: '22:15' } })).id]);

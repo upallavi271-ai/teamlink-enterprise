@@ -9,6 +9,7 @@ const prisma = require('../db');
 const K = require('./registerKit');
 const { NOT_SYSTEM_EMPLOYEE } = require('./systemAccounts');
 const exitDate = require('./exitDate');
+const { isCardPayment } = require('./cardPayment');
 const { EXITED } = require('./audience');
 
 const HEADS = ['Salaries', 'Employer contributions', 'Employee claims', 'Recruitment', 'Training', 'Engagement and welfare', 'Assets and stationery', 'Overtime', 'Other'];
@@ -33,11 +34,24 @@ const SPEND_FIELDS = [
 ];
 
 const RE = {
-  Recruitment: /recruit|job ?portal|naukri|indeed|linkedin|resdex|agency|consultan|hiring|walk.?in|campus/i,
+  Recruitment: /recruit|job ?portal|naukri|indeed|linkedin|resdex|agency|hiring|walk.?in|campus/i,
   Training: /train|course|certif|workshop|seminar|learning/i,
   'Engagement and welfare': /engage|celebrat|party|festival|welfare|team ?outing|gift|birthday|refresh|snack|sports|health ?check|insurance for staff/i,
   'Assets and stationery': /stationery|laptop|computer|furniture|printer|headset|mobile phone|sim card/i,
 };
+
+// An office bill's head: its category first (the office files job portals and assets under their own names), then its words.
+// Payroll and tax categories are left out - salaries and employer contributions already come from the payroll runs.
+const BY_CATEGORY = [['Recruitment', /^(job ?)?portals?$|^shine$|naukri|foundit|monster|indeed|linkedin|apna|work ?india/i], ['Assets and stationery', /^assets?$/i]];
+const PAYROLL_CATEGORY = /^(salary|salaries|pf|esi|esic|pt|tds|gst)$/i;
+function headOfBill(o) {
+  const category = String(o.category || '').trim();
+  if (PAYROLL_CATEGORY.test(category)) return null;
+  const named = BY_CATEGORY.find(([, re]) => re.test(category));
+  if (named) return named[0];
+  const words = `${category} ${o.description || ''}`;
+  return Object.keys(RE).find((h) => RE[h].test(words)) || null;
+}
 
 const yearOf = (day) => { const y = Number(day.slice(0, 4)); const s = Number(day.slice(5, 7)) >= 4 ? y : y - 1; return `${s}-${String((s + 1) % 100).padStart(2, '0')}`; };
 const monthsOf = (fy) => Array.from({ length: 12 }, (_, i) => { const d = new Date(Date.UTC(Number(fy.slice(0, 4)), 3 + i, 1)); return d.toISOString().slice(0, 7); });
@@ -66,10 +80,10 @@ async function actuals(fy) {
   claims.forEach((c) => add(c.date.slice(0, 7), dept.get(c.employeeId), 'Employee claims', c.amount, 'Employee claims'));
   const training = await prisma.trainCost.findMany().catch(() => []);
   training.forEach((t) => { const d = dayStr(t.onDate); if (d) add(d.slice(0, 7), t.department || (t.employeeId && dept.get(t.employeeId)), 'Training', t.amount, 'Training costs'); });
-  const office = await prisma.officeExpense.findMany({ select: { category: true, description: true, vendor: true, monthlyAmount: true, expenseDate: true, createdAt: true } });
-  office.forEach((o) => {
-    const words = `${o.category || ''} ${o.description || ''}`;
-    const head = Object.keys(RE).find((h) => RE[h].test(words));
+  const office = await prisma.officeExpense.findMany({ select: { category: true, description: true, monthlyAmount: true, expenseDate: true, createdAt: true, entryKind: true, approvalStatus: true } });
+  // the same bills the Accounts screens count: no hand loans, no rejected bills, no credit-card settlements
+  office.filter((o) => o.entryKind !== 'hand' && o.approvalStatus !== 'REJECTED' && !isCardPayment(o)).forEach((o) => {
+    const head = headOfBill(o);
     const d = dayStr(o.expenseDate) || dayStr(o.createdAt);
     if (head && d) add(d.slice(0, 7), 'Company', head, o.monthlyAmount, 'Office expenses');
   });
@@ -112,7 +126,7 @@ async function overview(user, { year } = {}) {
     lines: lines.map((l) => ({ id: l.id, year: l.year, department: l.department || '', head: l.head, amount: l.amount, note: l.note || '', status: l.status, approvedBy: l.approvedByName || '' })),
     spend: (await prisma.hrSpend.findMany({ where: { month: { in: months } }, orderBy: { month: 'desc' } })),
     settings: cfg, canApprove: K.isSuper(user),
-    notes: 'Salaries and employer contributions come from payroll runs that are past draft. Claims count once approved. Office bills are matched to recruitment, training, welfare or assets by their words. Spend made outside TeamLink counts only if typed in. Overtime has no pay rule, so it counts only what is typed in.',
+    notes: 'Salaries and employer contributions come from payroll runs that are past draft. Claims count once approved. Office bills count under recruitment or assets by their category (Portals, Shine, assets), and under training, welfare or the others by their words. An asset recorded both as a bill and with a price in the asset register counts twice. Spend made outside TeamLink counts only if typed in. Overtime has no pay rule, so it counts only what is typed in.',
   };
 }
 
