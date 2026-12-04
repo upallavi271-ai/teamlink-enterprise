@@ -135,6 +135,13 @@ async function leaversIn(employees, cycle) {
   if (!ids.length) return out;
   const sums = await require('./resignationInfo').summariesFor(ids).catch(() => new Map());
   sums.forEach((x, id) => { if (x && x.lastWorkingDate && x.lastWorkingDate < cycle.to) out.set(id, x.lastWorkingDate); });
+  // EXITED WITH NO LAST WORKING DAY ON FILE (founder 2026-12-04, "Pay the days worked"): nothing is paid after the last day they attended
+  // (before this, the days still to come were counted as paid).
+  const noDate = employees.filter((e) => ['Relieved', 'Exited'].includes(e.employmentStatus) && !(sums.get(e.id) && sums.get(e.id).lastWorkingDate));
+  if (noDate.length) {
+    const { lastDayOf } = await D.rollOf(prisma, noDate);
+    noDate.forEach((e) => { const last = lastDayOf.get(e.id) || null; if (!last || last < cycle.to) out.set(e.id, last); });
+  }
   return out;
 }
 
@@ -454,6 +461,22 @@ async function calculateMonth({ month, employeeWhere = {}, department = null, em
       if (more.length) employees = [...employees, ...more].sort((a, b) => String(a.name).localeCompare(String(b.name)));
     }
   }
+  // EXITED (founder 2026-12-04, utils/payrollExit.js): somebody who has left with no day attended is not on the payroll (their Draft is
+  // removed first); one already on this month's Draft payroll is worked out again, up to their last day, not left as it was.
+  const PX = require('./payrollExit');
+  {
+    const scope = [employeeWhere];
+    if (department) scope.push({ department });
+    if (Array.isArray(employeeIds)) scope.push({ id: { in: employeeIds } });
+    if (!dryRun) await PX.removeNoShow({ month, employeeWhere: { AND: scope }, actor });
+    const have = new Set(employees.map((e) => e.id));
+    const on = await prisma.employeePayrollRun.findMany({
+      where: { month, status: 'DRAFT', employee: { AND: [...scope, { employmentStatus: { in: PX.GONE } }, NOT_SYSTEM_EMPLOYEE] } },
+      select: { employee: true },
+    });
+    const more = on.map((x) => x.employee).filter((e) => !have.has(e.id));
+    if (more.length) employees = [...employees, ...more].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  }
   const ids = employees.map((e) => e.id);
   const [versions, { workingDays, map: inputs }, existing, incentives] = await Promise.all([
     versionsFor(ids, month),
@@ -489,6 +512,10 @@ async function calculateMonth({ month, employeeWhere = {}, department = null, em
     // upload chey ... evvi correct calculation ne") keeps the register's figures: never recalculated
     if (prior && (prior.importNote || prior.importedBreakup)) { locked.push({ ...base, id: prior.id, status: 'IMPORTED' }); return; }
     if (prior && editedSet.has(prior.id)) { edited.push({ ...base, id: prior.id }); return; }
+    // exited and never came in this pay period: no record (money still owed - an incentive or an adjustment - still gets one)
+    if (PX.GONE.includes(emp.employmentStatus) && !(Number((inputs.get(emp.id) || {}).daysPresent) > 0) && !(Number(incentives.get(emp.id)) > 0) && !adjMap.get(emp.id)) {
+      skipped.push({ ...base, reason: PX.SKIP_REASON }); return;
+    }
     rows.push({
       ...base, ...c, adjLines: adjusted.lines, salaryVersionId: v.id, effectiveFrom: v.effectiveFrom,
       attendanceSource: inputs.get(emp.id).source, attendance: inputs.get(emp.id), existingId: prior ? prior.id : null,

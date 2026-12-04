@@ -728,6 +728,7 @@ const server = app.listen(PORT, () => {
   require('./utils/atsPlus/boot').start();
   // Overdue payment reminders to the owner BDE (and, if switched on, the client) + agreement renewal reminders: every 6 hours, once per invoice per 3 days, both OFF until an Admin switches them on (utils/billingDepth.js).
   require('./utils/billingDepth').startSweep();
+  require('./utils/payrollExit').start(); // somebody marked exited with no day attended comes off the Draft payroll (founder 2026-12-04)
   require('./utils/joining').startInvoiceSweep(); // every client joining from Nov 2026 gets its invoice, however it was recorded
   // Morning / afternoon / evening reminders + "complete this course" (bell, email, popup) - utils/dayNudges.js (2026-11-04)
   require('./utils/dayNudges').start();
