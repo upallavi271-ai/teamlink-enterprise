@@ -166,7 +166,7 @@ const SIGNED_LABEL = { yes: 'Signed', no: 'Unsigned' };
 const NO_DEPT = '__none__';
 const EMPTY_FILTERS = {
   search: '', industry: '', status: '', owner: '', expiring: '', unassigned: '', department: '', location: '', state: '', district: '',
-  agreement: '', hasOpen: '', outstanding: '', overdue: '', signed: '', waiting: '', desk: '', gstPct: '', tdsPct: '', feeTerm: '', replTerm: '', payTerm: '',
+  agreement: '', hasOpen: '', outstanding: '', overdue: '', signed: '', signedYear: '', renewMonth: '', waiting: '', desk: '', gstPct: '', tdsPct: '', feeTerm: '', replTerm: '', payTerm: '',
   reqSpec: '', reqQual: '', reqTitle: '', // what the client's requirements ask for (2026-11-17)
   bdeSeat: '', // BDE EDU 1 / BDE EDU 2 (2026-12-03)
 };
@@ -180,6 +180,25 @@ const DESK_WORDS = ['Running', 'On hold', 'Stopped', 'No requirement'];
 const DESK_NONE = '__notset';
 const DESK_TONE = { Running: 'green', 'On hold': 'amber', Stopped: 'red', 'No requirement': 'grey' };
 const ymd = (d) => d.toISOString().slice(0, 10);
+// AGREEMENT SIGNED IN WHICH YEAR, AND WHEN IT RENEWS (founder 2026-12-04: "ahh agreement ey year lo ayyindhi, renewal yeppudu - agreement time
+// yeppudu ipothundhi; year drop down pettina kuda ahh year lo ayina agreements raavali"): the signing day (Signed on), and the end of the
+// current term - the written end date, else the start (or the signing day) + 12, 24 ... months, the first one today or later
+// (the same rule as utils/agreementLifecycle.js endOf on the server).
+const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
+const istYmd = (v) => { if (!v) return null; const t = new Date(v).getTime(); return Number.isFinite(t) ? new Date(t + 330 * 60000).toISOString().slice(0, 10) : null; };
+const plusMonths = (day, n) => { const d = new Date(`${day}T00:00:00Z`); const dd = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + n); const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(); d.setUTCDate(Math.min(dd, last)); return ymd(d); };
+function agreementDates(c, today) {
+  const signedYes = !!c.agreementSignedAt || ['SIGNED', 'ACTIVE', 'EXPIRED'].includes(String(c.agreementStatus || '').toUpperCase());
+  if (!signedYes) return null;
+  const signed = istYmd(c.agreementSignedAt || c.agreementActivatedAt);
+  const explicit = YMD_RE.test(String(c.agreementEnd || '')) ? c.agreementEnd : null;
+  const base = YMD_RE.test(String(c.agreementStart || '')) ? c.agreementStart : signed;
+  let renews = explicit;
+  if (!renews && base) { let k = 1; renews = plusMonths(base, 12); while (renews < today && k < 200) { k += 1; renews = plusMonths(base, 12 * k); } }
+  return { signed, renews, explicit: !!explicit };
+}
+const monthWords = (ym) => new Date(`${ym}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
+const dayWords = (d) => new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 
 // Filter option labels (spec 2026-10-03 §B — Clients filters).
 const EXPIRY_LABEL = {
@@ -455,6 +474,8 @@ export default function Clients() {
       { key: 'department', get: (c) => deptOfClient(c, myDepts) || NO_DEPT, label: (v) => (v === NO_DEPT ? 'No department' : deptLabel(v)) },
       { key: 'clientId', get: (c) => c.id, label: (v, c) => clientLabel(c) },
       { key: 'signed', get: (c) => (agreementIsSigned(c.agreementStatus) ? 'yes' : 'no'), label: (v) => SIGNED_LABEL[v] || v },
+      { key: 'signedYear', get: (c) => { const d = agreementDates(c, today); return d && d.signed ? d.signed.slice(0, 4) : (d ? 'No date' : null); }, label: (v) => (v === 'No date' ? 'Signed, no date saved' : `Signed in ${v}`) },
+      { key: 'renewMonth', get: (c) => { const d = agreementDates(c, today); return d && d.renews ? d.renews.slice(0, 7) : null; }, label: (v) => (`${v}` < today.slice(0, 7) ? `Ended ${monthWords(v)}` : `Renews ${monthWords(v)}`) },
       // the client's own place AND the places of its requirements (c.locations, from GET /clients): a company with requirements in many places lists them all
       { key: 'location', get: (c) => placesOf(c) },
       { key: 'state', get: (c) => stateOf(c) || 'Not given' },
@@ -557,6 +578,8 @@ export default function Clients() {
     { key: 'unassigned', label: 'Client manager', value: filters.unassigned ? 'Nobody yet' : '', onRemove: () => setFilter({ unassigned: '' }) },
     { key: 'expiring', label: 'Agreement ends', value: filters.expiring ? (EXPIRY_LABEL[filters.expiring] || filters.expiring) : '', onRemove: () => setFilter({ expiring: '' }) },
     { key: 'signed', label: 'Agreement', value: SIGNED_LABEL[filters.signed] || '', onRemove: () => setFilter({ signed: '' }) },
+    { key: 'signedYear', label: 'Signed in', value: filters.signedYear || '', onRemove: () => setFilter({ signedYear: '' }) },
+    { key: 'renewMonth', label: 'Renews', value: filters.renewMonth ? String(filters.renewMonth).split(',').map(monthWords).join(', ') : '', onRemove: () => setFilter({ renewMonth: '' }) },
     { key: 'feeTerm', label: 'Commission', value: filters.feeTerm, onRemove: () => setFilter({ feeTerm: '' }) },
     { key: 'replTerm', label: 'Replacement', value: filters.replTerm, onRemove: () => setFilter({ replTerm: '' }) },
     { key: 'payTerm', label: 'Payment due', value: filters.payTerm, onRemove: () => setFilter({ payTerm: '' }) },
@@ -623,7 +646,7 @@ export default function Clients() {
             {c.agreementStageLabel && <> <StageChip label={c.agreementStageLabel} colour={c.agreementStageColour} /></>}
             <span className="clrel-sub">
               {`Step: ${agreementStepLabel(c.agreementStatus)}`}
-              {c.agreementEnd ? ` · ends ${c.agreementEnd}${expiringIds.has(c.id) ? ' (soon)' : ''}` : ''}
+              {(() => { const d = agreementDates(c, today); if (!d) return ''; return `${d.signed ? ` · signed ${dayWords(d.signed)}` : ''}${d.renews ? ` · ${d.renews < today ? 'ended' : (d.explicit ? 'ends' : 'renews')} ${dayWords(d.renews)}${expiringIds.has(c.id) ? ' (soon)' : ''}` : ''}`; })()}
             </span>
           </td>
         );
@@ -813,6 +836,8 @@ export default function Clients() {
         {allowedCols.includes('desk') && <FacetSelect label="Work status" value={filters.desk} onChange={(v) => setFilter({ desk: v })} options={facets.desk} allLabel="Any work status" />}
         {has('status') && <FacetSelect label="Status" value={filters.status} onChange={(v) => setFilter({ status: v })} options={statusFacets.status} allLabel="Any status" />}
         {(has('agreement') || seeAgreement) && <FacetSelect label="Signed?" value={filters.signed} onChange={(v) => setFilter({ signed: v })} options={facets.signed} allLabel="Signed or not" />}
+        {(has('agreement') || seeAgreement) && (facets.signedYear || []).length > 0 && <FacetSelect multi label="Agreement signed in" value={filters.signedYear} onChange={(v) => setFilter({ signedYear: v })} options={[...(facets.signedYear || [])].sort((a, b) => String(b.value).localeCompare(String(a.value)))} allLabel="Any year" title="The year the client signed the agreement" />}
+        {(has('agreement') || seeAgreement) && (facets.renewMonth || []).length > 0 && <FacetSelect multi label="Renews / ends" value={filters.renewMonth} onChange={(v) => setFilter({ renewMonth: v })} options={[...(facets.renewMonth || [])].sort((a, b) => String(a.value).localeCompare(String(b.value)))} allLabel="Any month" title="When the agreement's current term ends: the written end date, else 12 months from its start" />}
         {(facets.feeTerm || []).length > 0 && <FacetSelect label="Commission" value={filters.feeTerm} onChange={(v) => setFilter({ feeTerm: v })} options={facets.feeTerm} allLabel="Any commission" title="The agreed fee: % of annual CTC, fixed amount or slabs" />}
         {(facets.replTerm || []).length > 0 && <FacetSelect label="Replacement" value={filters.replTerm} onChange={(v) => setFilter({ replTerm: v })} options={facets.replTerm} allLabel="Any replacement period" title="The agreed replacement / guarantee period" />}
         {(facets.payTerm || []).length > 0 && <FacetSelect label="Payment due" value={filters.payTerm} onChange={(v) => setFilter({ payTerm: v })} options={facets.payTerm} allLabel="Any payment terms" title="When the invoice must be paid" />}
