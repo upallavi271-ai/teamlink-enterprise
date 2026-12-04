@@ -738,7 +738,14 @@ function applicationWhere(user, opts = {}) {
     // ...except a profile HELD BY ANOTHER DEPARTMENT'S TEAM (founder 2026-12-02): it stays with that team's TL, even on this TL's job
     const others = otherDeptHolders(depts);
     const seen = { OR: [...(dept ? [{ requirement: dept }] : []), ...(old ? [old] : []), ...(sharedOwn ? [sharedOwn] : []), where] };
-    return { OR: [{ ownerRecruiterId: s.userId }, others.length ? { AND: [seen, { OR: [{ ownerRecruiterId: null }, { ownerRecruiterId: { notIn: others } }] }] } : seen] };
+    const out = { OR: [{ ownerRecruiterId: s.userId }, others.length ? { AND: [seen, { OR: [{ ownerRecruiterId: null }, { ownerRecruiterId: { notIn: others } }] }] } : seen] };
+    // THE SHARED MEDICAL CLIENTS, the Non IT desk (2026-12-04): on their Medical jobs only its own team's candidates - the old unassigned
+    // profiles there are the Medical desk's history and stay with it
+    const sharedIds = medicalShownAs(user) ? sharedClientIds(depts) : [];
+    if (sharedIds.length) {
+      return { AND: [out, { OR: [{ requirement: { OR: [{ clientId: { notIn: sharedIds } }, { department: null }, { department: { notIn: ['Medical'] } }] } }, { ownerRecruiterId: { in: [s.userId, ...mates.length ? mates : sameDeptHolders(depts)] } }] }] };
+    }
+    return out;
   }
   return where;
 }
@@ -902,7 +909,11 @@ function applicationInScope(user, application) {
     if (s.userId && application.ownerRecruiterId === s.userId) return true;
     // held by another department's team: that team's TL's, not this one's (founder 2026-12-02)
     if (application.ownerRecruiterId && otherDeptHolders((s.departments || []).filter((d) => d && !/^bde$/i.test(d))).includes(application.ownerRecruiterId)) return false;
-    const dept = deptTlLimit(user);
+    // the shared Medical clients, the Non IT desk (2026-12-04): on their Medical jobs only its own team's candidates
+    const rq = application.requirement || {};
+    if (medicalShownAs(user) && rq.clientId && /^medical$/i.test(rq.department || '') && sharedClientIds(s.departments).includes(rq.clientId)
+      && !sameDeptHolders((s.departments || []).filter((d) => d && !/^bde$/i.test(d))).includes(application.ownerRecruiterId)) return false;
+    const dept = deptTlLimit(user, { shared: false });
     if (dept && application.requirement && matches(application.requirement, dept)) return true;
   }
   // another recruiter's candidate (founder 2026-10-26)
