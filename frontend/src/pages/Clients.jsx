@@ -863,6 +863,10 @@ export default function Clients() {
         {showPlaces && <FacetSelect label="City / town" value={filters.location} onChange={(v) => setFilter({ location: v })} options={facets.location} allLabel="All cities / towns" />}
       </FilterCard>
 
+      {/* THE RECRUITER'S REQUIREMENTS (founder 2026-12-04: "open & closed & ahh reqs akkada kanipinchali, clients yela kanipistharo alaaga reqs kuda
+          kanipinchali, evariki assign chesi vunnavi vallaki"): with a recruiter picked, their requirements at the clients shown - open and closed */}
+      {loaded && ef.recruiter && <RecruiterReqs who={ef.recruiter} clients={filtered} pairsOf={pairsOf} onOpen={(id) => navigate(`/requirements/${id}`)} />}
+
       {loaded && clients.length > 0 && (
         <>
           {/* Running, On hold, Stopped, No requirement at a glance; press one to list those clients */}
@@ -1169,6 +1173,57 @@ export default function Clients() {
       )}
       {noteFor && (
         <NoteModal client={noteFor} onClose={() => setNoteFor(null)} onSaved={() => { setNoteFor(null); setFlash(`Note added to ${noteFor.name}.`); load(); }} />
+      )}
+    </div>
+  );
+}
+
+// The recruiter's requirements on the Clients page (2026-12-04): Open / Closed / All, one row per requirement, the client beside it; "Assigned"
+// when the requirement names them, "Their candidates" when they only have candidates on it. A row opens the requirement.
+const REQ_CLOSED = /CLOSED|FILLED|CANCEL|COMPLETED|LOST|STOPPED/i;
+function RecruiterReqs({ who, clients, pairsOf, onOpen }) {
+  const [tab, setTab] = useState('open');
+  const names = String(who || '').split(',').filter(Boolean);
+  const seen = new Set();
+  const rows = [];
+  clients.forEach((c) => pairsOf(c, null).forEach((x) => {
+    if (!x.id || seen.has(x.id)) return;
+    seen.add(x.id);
+    const assigned = (x.nm || []).some((n) => names.includes(n));
+    rows.push({ id: x.id, code: x.c, title: x.t || 'Requirement', client: c.name, status: x.st || '', closed: REQ_CLOSED.test(x.st || ''), how: assigned ? 'Assigned' : 'Their candidates' });
+  }));
+  rows.sort((a, b) => String(b.code || '').localeCompare(String(a.code || ''), 'en', { numeric: true }));
+  const open = rows.filter((r) => !r.closed);
+  const closed = rows.filter((r) => r.closed);
+  const list = tab === 'open' ? open : tab === 'closed' ? closed : rows;
+  const word = (st) => String(st || '').toLowerCase().replace(/_/g, ' ').replace(/^./, (m) => m.toUpperCase());
+  return (
+    <div className="card section" style={{ margin: '0 0 12px' }} aria-label="Requirements of the recruiter picked">
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
+        <h3 style={{ margin: 0, fontSize: 15 }}>{`Requirements of ${names.join(', ')}`}</h3>
+        <span className="small-muted">{`${rows.length} at the ${clients.length} client${clients.length === 1 ? '' : 's'} shown · ${rows.filter((r) => r.how === 'Assigned').length} assigned to them`}</span>
+        <span style={{ flex: 1 }} />
+        <div className="iv4-seg" role="tablist" aria-label="Which requirements">
+          {[['open', `Open (${open.length})`], ['closed', `Closed (${closed.length})`], ['all', `All (${rows.length})`]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+        </div>
+      </div>
+      {!list.length ? <div className="small-muted">{tab === 'open' ? 'No open requirement.' : tab === 'closed' ? 'No closed requirement.' : 'No requirement.'}</div> : (
+        <div className="tbl-wrap" style={{ maxHeight: 360, overflow: 'auto' }}>
+          <table>
+            <thead><tr><th>Req ID</th><th>Requirement</th><th>Client</th><th>Status</th><th>How</th></tr></thead>
+            <tbody>
+              {list.map((r) => (
+                <tr key={r.id} className="clickable" onClick={() => onOpen(r.id)} title="Open this requirement">
+                  <td><b>{r.code || '—'}</b></td>
+                  <td>{r.title}</td>
+                  <td>{r.client}</td>
+                  <td><span className={`chip${r.closed ? '' : ' green'}`}>{word(r.status)}</span></td>
+                  <td className={r.how === 'Assigned' ? '' : 'cell-muted'}>{r.how}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );
