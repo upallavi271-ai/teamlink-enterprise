@@ -64,6 +64,17 @@ function ShareBox({ picked, docs, onDone }) {
   const [err, setErr] = useState('');
   const [link, setLink] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [mailClient, setMailClient] = useState(null); // { id, name }
+  const [mailRows, setMailRows] = useState(null);
+  const [mailTo, setMailTo] = useState([]);
+  const [extra, setExtra] = useState('');
+  const [message, setMessage] = useState('');
+  const pickMailClient = (c) => {
+    setMailClient(c); setMailRows(null); setMailTo([]);
+    api.get(`/company-documents/clients/${c.id}/emails`).then((r) => { const rows = (r.data && r.data.rows) || []; setMailRows(rows); setMailTo(rows.length ? [rows[0].email] : []); }).catch(() => setMailRows([]));
+  };
+  const typed = extra.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
+  const allTo = [...new Set([...mailTo, ...typed])];
   useEffect(() => { api.get('/company-documents/clients').then((r) => setClients((r.data && r.data.rows) || [])).catch(() => setClients([])); }, []);
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -73,6 +84,14 @@ function ShareBox({ picked, docs, onDone }) {
   const toggle = (id) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
   const share = async () => {
     setBusy(true); setErr(''); setLink(null);
+    if (mode === 'mail') {
+      if (!window.confirm(`Send ${picked.length} paper${picked.length === 1 ? '' : 's'} as PDF attachments to ${allTo.join(', ')}?`)) { setBusy(false); return; }
+      try {
+        const r = await api.post('/company-documents/mail', { docIds: picked, to: allTo, clientId: mailClient ? mailClient.id : null, message });
+        onDone(r.data && r.data.message, false);
+      } catch (e) { setErr(errOf(e, 'The mail was not sent.')); } finally { setBusy(false); }
+      return;
+    }
     try {
       const body = mode === 'link' ? { docIds: picked, link: { recipient, days: Number(days) } } : { docIds: picked, clientIds: chosen };
       const r = await api.post('/company-documents/share', body);
@@ -89,6 +108,7 @@ function ShareBox({ picked, docs, onDone }) {
       <div style={{ display: 'flex', gap: 6 }}>
         <button type="button" className={`btn btn-sm${mode === 'clients' ? ' btn-primary' : ''}`} onClick={() => setMode('clients')}>With clients (their portal)</button>
         <button type="button" className={`btn btn-sm${mode === 'link' ? ' btn-primary' : ''}`} onClick={() => setMode('link')}>Anyone, by a link</button>
+        <button type="button" className={`btn btn-sm${mode === 'mail' ? ' btn-primary' : ''}`} onClick={() => setMode('mail')}>✉️ By mail (PDFs attached)</button>
       </div>
       {mode === 'clients' ? (
         <>
@@ -104,6 +124,33 @@ function ShareBox({ picked, docs, onDone }) {
             {clients && !shown.length && <div className="small-muted">No client by that name.</div>}
           </div>
           <div className="small-muted">{chosen.length ? `${chosen.length} client${chosen.length === 1 ? '' : 's'} picked. ` : ''}They see the papers in their portal under "Company documents" and get a bell.</div>
+        </>
+      ) : mode === 'mail' ? (
+        <>
+          {!mailClient ? (
+            <>
+              <input className="input" placeholder="Search the client to mail…" value={q} onChange={(e) => setQ(e.target.value)} />
+              <div style={{ maxHeight: 200, overflowY: 'auto', border: '1px solid var(--line, #e4e4e7)', borderRadius: 6, padding: 6 }}>
+                {clients === null ? <div className="small-muted">Loading clients…</div> : shown.map((c) => (
+                  <button key={c.id} type="button" className="link-btn" style={{ display: 'block', textAlign: 'left', padding: '4px 2px', width: '100%' }} onClick={() => pickMailClient(c)}>{c.name}</button>
+                ))}
+              </div>
+              <div className="small-muted">Or type mail IDs below without picking a client (a new client, a bank …).</div>
+            </>
+          ) : (
+            <div style={{ display: 'grid', gap: 4 }}>
+              <div><b>{mailClient.name}</b> <button type="button" className="link-btn" onClick={() => { setMailClient(null); setMailRows(null); setMailTo([]); }}>change</button></div>
+              {mailRows === null ? <div className="small-muted">Loading their mail IDs…</div> : !mailRows.length ? <div className="small-muted">No mail ID saved for this client. Type one below.</div> : mailRows.map((m) => (
+                <label key={m.email} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <input type="checkbox" checked={mailTo.includes(m.email)} onChange={() => setMailTo((t) => (t.includes(m.email) ? t.filter((x) => x !== m.email) : [...t, m.email]))} />
+                  <span>{m.email}</span><span className="small-muted">{[m.name, m.role].filter(Boolean).join(' · ')}</span>
+                </label>
+              ))}
+            </div>
+          )}
+          <input className="input" placeholder="Other mail IDs (comma between them)" value={extra} onChange={(e) => setExtra(e.target.value)} />
+          <textarea className="input" rows={2} placeholder="A line to them (optional) - otherwise: Please find attached our company documents for your records" value={message} maxLength={1000} onChange={(e) => setMessage(e.target.value)} />
+          <div className="small-muted">{allTo.length ? `Goes to: ${allTo.join(', ')}. ` : ''}Sent from the company mail with the papers attached; their reply comes to you.</div>
         </>
       ) : (
         <>
@@ -124,7 +171,7 @@ function ShareBox({ picked, docs, onDone }) {
           <a className="btn btn-sm" href={wa} target="_blank" rel="noopener noreferrer">Send on WhatsApp</a>
         </div>
       )}
-      <div><button type="button" className="btn btn-primary btn-sm" disabled={busy || (mode === 'clients' && !chosen.length)} onClick={share}>{busy ? 'Sharing…' : (mode === 'link' ? 'Make the link' : 'Share')}</button></div>
+      <div><button type="button" className="btn btn-primary btn-sm" disabled={busy || (mode === 'clients' && !chosen.length) || (mode === 'mail' && !allTo.length)} onClick={share}>{busy ? (mode === 'mail' ? 'Sending…' : 'Sharing…') : (mode === 'link' ? 'Make the link' : mode === 'mail' ? 'Send mail' : 'Share')}</button></div>
     </div>
   );
 }
@@ -159,7 +206,7 @@ function CompanyDocsModal({ onClose }) {
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <button type="button" className="btn btn-sm" onClick={() => { setAdding((v) => !v); setReplace(null); setFlash(''); }}>{adding ? 'Close' : '+ Add a paper'}</button>
             <button type="button" className="btn btn-primary btn-sm" disabled={!picked.length} onClick={() => { setSharing((v) => !v); setFlash(''); }} title={picked.length ? '' : 'Tick the papers to share first'}>{`Share${picked.length ? ` (${picked.length})` : ''}`}</button>
-            <span className="small-muted">Tick the papers, then Share: with clients (their portal) or anyone by a link.</span>
+            <span className="small-muted">Tick the papers, then Share: by mail (PDFs attached), with clients (their portal) or anyone by a link.</span>
             {docs.length > live.length && <label className="small-muted" style={{ marginLeft: 'auto' }}><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived ({docs.length - live.length})</label>}
           </div>
           {adding && <AddPaper types={data.docTypes} onDone={done} />}
@@ -198,14 +245,14 @@ function CompanyDocsModal({ onClose }) {
               {!shares.length && <tr><td colSpan={6} className="small-muted">Nothing shared yet.</td></tr>}
               {shares.map((s) => (
                 <tr key={s.id}>
-                  <td><b>{s.to}</b><div className="small-muted">{s.kind === 'LINK' ? 'Link' : 'Client portal'}</div></td>
+                  <td><b>{s.to}</b><div className="small-muted">{s.kind === 'LINK' ? 'Link' : s.kind === 'MAIL' ? 'Mail (PDFs attached)' : 'Client portal'}</div></td>
                   <td>{s.docs.map((x) => x.title).join(', ')}</td>
                   <td>{day(s.createdAt)}<div className="small-muted">{s.sharedByName || ''}</div></td>
                   <td>{s.kind === 'LINK' ? `${s.opens} time${s.opens === 1 ? '' : 's'}${s.lastOpenedAt ? ` · last ${day(s.lastOpenedAt)}` : ''}` : '—'}</td>
-                  <td>{s.revoked ? `Taken back ${day(s.revokedAt)}` : s.expired ? `Expired ${day(s.expiresAt)}` : (s.expiresAt ? `Open till ${day(s.expiresAt)}` : 'Open')}</td>
+                  <td>{s.kind === 'MAIL' ? 'Sent' : s.revoked ? `Taken back ${day(s.revokedAt)}` : s.expired ? `Expired ${day(s.expiresAt)}` : (s.expiresAt ? `Open till ${day(s.expiresAt)}` : 'Open')}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     {s.link && !s.revoked && !s.expired && <button type="button" className="btn btn-sm" onClick={() => { navigator.clipboard.writeText(s.link).then(() => setFlash('Link copied.')).catch(() => setFlash(s.link)); }}>Copy link</button>}{' '}
-                    {!s.revoked && !s.expired && <button type="button" className="btn btn-sm" onClick={() => { if (window.confirm(s.kind === 'LINK' ? 'Close this link? It will stop opening.' : `Take back from ${s.to}? They will no longer see these papers.`)) act(() => api.post(`/company-documents/shares/${s.id}/revoke`)); }}>Take back</button>}
+                    {s.kind !== 'MAIL' && !s.revoked && !s.expired && <button type="button" className="btn btn-sm" onClick={() => { if (window.confirm(s.kind === 'LINK' ? 'Close this link? It will stop opening.' : `Take back from ${s.to}? They will no longer see these papers.`)) act(() => api.post(`/company-documents/shares/${s.id}/revoke`)); }}>Take back</button>}
                   </td>
                 </tr>
               ))}

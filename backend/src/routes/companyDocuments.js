@@ -124,7 +124,7 @@ staff.get('/', wrap(async (req, res) => {
     docTypes: DOC_TYPES,
     docs: docs.map(shapeDoc),
     shares: shares.map((s) => ({
-      id: s.id, kind: s.kind, clientId: s.clientId, to: s.kind === 'CLIENT' ? (cname.get(s.clientId) || 'Client') : (s.recipient || 'Anyone with the link'),
+      id: s.id, kind: s.kind, clientId: s.clientId, to: s.kind === 'CLIENT' ? (cname.get(s.clientId) || 'Client') : s.kind === 'MAIL' ? `${s.clientId && cname.get(s.clientId) ? `${cname.get(s.clientId)}: ` : ''}${s.recipient || ''}` : (s.recipient || 'Anyone with the link'),
       docs: idsOf(s.docIds).map((id) => ({ id, title: title.get(id) || '(paper)' })),
       link: s.kind === 'LINK' && s.token ? linkOf(req, s.token) : null,
       expiresAt: s.expiresAt, expired: !!(s.expiresAt && s.expiresAt.getTime() < now), note: s.note,
@@ -227,6 +227,77 @@ staff.post('/share', wrap(async (req, res) => {
     message: `Shared with ${clients.length} client${clients.length === 1 ? '' : 's'}. They see it in their portal, Company documents.${noLogin.length ? ` No portal login yet: ${noLogin.slice(0, 5).join(', ')}${noLogin.length > 5 ? ` and ${noLogin.length - 5} more` : ''} - make a link for them instead.` : ''}`,
     noLogin,
   });
+}));
+
+// BY MAIL (founder 2026-12-04: "yes, add the mail button"): the papers as PDF attachments, to the mail IDs picked from a client's saved
+// contacts (or typed). Sent from the company mail with Reply-To the sender; ONE explicit send, so the "ATS mails off" rule does not apply.
+const EMAIL = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[A-Za-z]{2,}$/;
+staff.get('/clients/:id/emails', wrap(async (req, res) => {
+  const c = await prisma.client.findUnique({ where: { id: String(req.params.id) } });
+  if (!c) return res.status(404).json({ error: 'Client not found.' });
+  const out = []; const seen = new Set();
+  const add = (email, name, role) => {
+    String(email || '').split(/[\s,;/]+/).map((e) => e.trim().toLowerCase().replace(/\.$/, '')).filter((e) => EMAIL.test(e)).forEach((e) => {
+      if (seen.has(e)) return; seen.add(e); out.push({ email: e, name: clean(name, 80) || null, role: role || null });
+    });
+  };
+  add(c.contactEmail, c.contactName, 'Main contact');
+  add(c.recruitmentContactEmail, c.recruitmentContactName, 'Recruitment');
+  add(c.secondaryContactEmail, c.secondaryContactName, 'Second contact');
+  add(c.billingContactEmail, c.billingContactName, 'Billing');
+  const list = await prisma.$queryRawUnsafe('SELECT name, role, designation, email, notes FROM "ClientContact" WHERE "clientId" = ?', c.id).catch(() => []);
+  list.forEach((x) => {
+    add(x.email, x.name, x.designation || x.role);
+    const also = String(x.notes || '').match(/Also mail:\s*([^\n]+)/i);
+    if (also) add(also[1], x.name, `${x.designation || x.role || 'Contact'} (other mail)`);
+  });
+  return res.json({ client: { id: c.id, name: c.name }, rows: out });
+}));
+
+staff.post('/mail', wrap(async (req, res) => {
+  const b = req.body || {};
+  const want = [...new Set((Array.isArray(b.docIds) ? b.docIds : []).map(String))];
+  const docs = want.length ? await prisma.companyDocument.findMany({ where: { id: { in: want }, archivedAt: null }, orderBy: { title: 'asc' } }) : [];
+  if (!docs.length) return res.status(400).json({ error: 'Tick at least one paper to send.' });
+  const to = [...new Set((Array.isArray(b.to) ? b.to : String(b.to || '').split(/[\s,;]+/)).map((e) => String(e || '').trim().toLowerCase()).filter(Boolean))];
+  const bad = to.filter((e) => !EMAIL.test(e));
+  if (bad.length) return res.status(400).json({ error: `This mail ID does not look right: ${bad[0]}` });
+  if (!to.length) return res.status(400).json({ error: 'Pick or type at least one mail ID.' });
+  if (to.length > 10) return res.status(400).json({ error: 'At most 10 mail IDs in one send.' });
+  const client = b.clientId ? await prisma.client.findUnique({ where: { id: String(b.clientId) }, select: { id: true, name: true } }) : null;
+  const files = [];
+  for (const d of docs) { // eslint-disable-line no-restricted-syntax
+    const full = attachments.resolveStored(d.fileStored);
+    if (!full) return res.status(404).json({ error: `The file of "${d.title}" is no longer on the server. Upload a new copy first.` });
+    const ext = (String(d.fileName || '').match(/\.(pdf|png|jpe?g)$/i) || ['.pdf'])[0];
+    files.push({ filename: `${d.title.replace(/[^\w.\- ()]+/g, ' ').trim()}${ext}`, path: full, contentType: d.fileMime || 'application/pdf' });
+  }
+  const company = await require('../utils/portalAccess').companyName().catch(() => 'TeamLink'); // eslint-disable-line global-require
+  let reply = {};
+  try { const id = await require('../utils/candidateComms').senderIdentity(req.user); if (id.senderEmail) reply = { senderEmail: id.senderEmail, senderName: id.senderName }; } catch { reply = {}; } // eslint-disable-line global-require
+  const who = reply.senderName || actorOf(req);
+  const note = clean(b.message, 1000);
+  const subject = clean(b.subject, 150) || `${company} - company documents`;
+  const text = [
+    'Dear Sir / Madam,', '',
+    `Greetings from ${company}!`, '',
+    note || 'Please find attached our company documents for your records:',
+    ...docs.map((d) => `  - ${d.title}`), '',
+    'If you need anything else, just reply to this mail.', '',
+    'Regards,', who, company,
+  ].join('\n');
+  const out = await require('../utils/mailer').sendMail({ // eslint-disable-line global-require
+    to: to[0], cc: to.slice(1), subject, text, attachments: files, ...reply, useEmployeeFrom: false, fromName: company,
+  });
+  const names = docs.map((d) => d.title).join(', ');
+  if (!out || !out.ok) {
+    const why = (out && out.error) || 'mail is not set up';
+    await logAudit({ userId: req.user.id, actorName: actorOf(req), action: 'Company documents mail NOT sent', entity: 'CompanyDocument', toValue: `${to.join(', ')}: ${String(why).slice(0, 200)}` }).catch(() => null);
+    return res.status(502).json({ error: `The mail was not sent: ${why}` });
+  }
+  const s = await prisma.companyDocumentShare.create({ data: { kind: 'MAIL', clientId: client ? client.id : null, recipient: to.join(', ').slice(0, 500), docIds: JSON.stringify(docs.map((d) => d.id)), note: note || null, sharedById: req.user.id, sharedByName: actorOf(req) } });
+  await logAudit({ userId: req.user.id, actorName: actorOf(req), action: 'Company documents mailed', entity: client ? 'Client' : 'CompanyDocumentShare', entityId: client ? client.id : s.id, toValue: `${to.join(', ')}: ${names}`.slice(0, 300) }).catch(() => null);
+  return res.status(201).json({ message: `Mail sent to ${to.join(', ')} with ${docs.length} PDF${docs.length === 1 ? '' : 's'} attached.${reply.senderEmail ? ` Replies come to ${reply.senderEmail}.` : ''}` });
 }));
 
 staff.post('/shares/:id/revoke', wrap(async (req, res) => {
