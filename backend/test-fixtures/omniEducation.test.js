@@ -104,6 +104,10 @@ const E = require('../src/omniwa/education');
   const wait = F.turn('Interested', undefined, 'q1').state;
   for (const w of ['yes iam interested', 'Yes', 'hi']) { const x = F.turn(w, wait, 'q1'); assert.equal(x.state.key, 'name', w); assert.equal(x.state.answers.name, undefined, w); assert.match(x.reply, /full name/, w); }
   assert.equal(F.turn('Sravanthi', wait, 'q1').state.answers.name, 'Sravanthi');
+  // a salary question is answered with the salary, not with the fresher topic
+  const promoPay = 'Hello\n**Salary:**\n• **Freshers:** 3.5 LPA - 5.0 LPA\n• **Experienced:** Based on experience\n\nReply YES';
+  const p = await E.reply({}, 'how mach they pay for fresher', { model, history: [], job: { available: false }, openJobs, sent: [promoPay] });
+  assert.match(p.reply, /Freshers: 3\.5 LPA/); assert.match(p.reply, /Experienced/); assert.doesNotMatch(p.reply, /consider freshers|Reply YES/);
   console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

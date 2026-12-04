@@ -43,6 +43,19 @@ function ackReply(input) {
   return null;
 }
 
+// "how much do they pay for a fresher?" is a salary question, not a "can freshers apply?" one
+const PAY_Q = /\b(salary|package|ctc|stipend|jeetham)\b|\bhow (much|mach)\b.{0,30}\bpay\b|\bpay (for|entha|scale|ela)\b|జీతం/i;
+/** The salary lines of our own message to them, as we wrote them; '' when it had none. */
+function salaryOf(message) {
+  const lines = String(message || '').replace(/\*/g, '').split(/\r?\n/);
+  const at = lines.findIndex((l) => /salary|ctc|package/i.test(l));
+  if (at < 0) return '';
+  const out = [lines[at]];
+  for (let i = at + 1; i < lines.length && out.length < 5 && /^\s*([•·\-]|fresher|experienced)/i.test(lines[i]); i += 1) out.push(lines[i]);
+  const text = out.map((l) => l.trim()).join('\n');
+  return /\d|based on|negotiable/i.test(text) ? text : '';
+}
+
 const topicReply = (input) => Topics.topicReply(input, TENGLISH.test(String(input || '')));
 
 /** The fixed answers, or null. Several trust questions in one message are all answered. */
@@ -183,7 +196,12 @@ ${found.list}${Flow.again(state)}` : '';
   }
   const ack = ackReply(input);
   if (ack) return { ctx, calls, reply: `${ack}${owed}`, written: true };
-  const topic = topicReply(input);
+  const pay = PAY_Q.test(String(input || ''));
+  // a linked job description with a salary still answers through the model, as before
+  const salary = pay && !(deps.job && deps.job.available && deps.job.salary) ? salaryOf((deps.sent || [])[0]) : '';
+  if (salary) return { ctx, calls, written: true, reply: `${salary}
+${te ? 'Final salary interview tarvata college decide chesthundi andi.' : 'The college decides the final salary after the interview.'}${owed}` };
+  const topic = pay ? null : topicReply(input);
   if (topic) {
     if (/call/i.test(topic)) ctx.handoff = 'An education candidate asked for a call';
     return { ctx, calls, reply: `${topic}${owed}`, written: true };
