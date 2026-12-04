@@ -268,6 +268,15 @@ function PaidInMonth({ rows, period }) {
       byClient.set(r.clientId, c);
     });
   });
+  // THE EXACT AMOUNT SENT (founder 2026-12-04): what a client's bank line carries beyond the invoices counts too
+  const seenLine = new Set();
+  rows.forEach((r) => (r.bankLines || []).forEach((b) => {
+    if (seenLine.has(b.txnId) || !(b.extra > 1) || String(b.date).slice(0, 7) !== month) return;
+    seenLine.add(b.txnId);
+    const c = byClient.get(r.clientId) || { id: r.clientId, name: r.client, amount: 0, n: 0 };
+    c.amount += Number(b.extra); c.over = (c.over || 0) + Number(b.extra);
+    byClient.set(r.clientId, c);
+  }));
   advances.filter((a) => String(a.date).slice(0, 7) === month && Number(a.amount) > 0).forEach((a) => {
     const id = a.clientId || a.client;
     const c = byClient.get(id) || { id, name: a.client, amount: 0, n: 0 };
@@ -282,7 +291,7 @@ function PaidInMonth({ rows, period }) {
       <span>Clients who paid (all clients; the filters do not apply) in <input type="month" aria-label="Month" value={month} onChange={(e) => setPicked(e.target.value)} /></span>
       <strong>{clients.length} client{clients.length === 1 ? '' : 's'} · {money2(total)}</strong>
       <em className="inv-tdssplit">{count} payment{count === 1 ? '' : 's'} received in the month{clients.length > 0 && <> · <button type="button" className="link-btn" onClick={() => setOpen((o) => !o)}>{open ? 'Hide the list' : 'Who paid how much'}</button></>}</em>
-      {open && clients.map((c) => <em key={c.id} className="inv-tdssplit">{c.name} — <b>{money2(c.amount)}</b>{c.n > 1 ? ` (${c.n} payments)` : ''}{c.advance ? <span> · {money2(c.advance)} is advance, on no invoice yet</span> : null}</em>)}
+      {open && clients.map((c) => <em key={c.id} className="inv-tdssplit">{c.name} — <b>{money2(c.amount)}</b>{c.n > 1 ? ` (${c.n} payments)` : ''}{c.advance ? <span> · {money2(c.advance)} is advance, on no invoice yet</span> : null}{c.over ? <span> · {money2(c.over)} of it is extra, on no invoice</span> : null}</em>)}
     </div>
   );
 }
