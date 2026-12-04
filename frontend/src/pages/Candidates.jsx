@@ -56,6 +56,7 @@ import ReachBulkBar from '../components/reach/ReachBulkBar.jsx';
 import AskToBook, { askable, InterviewRequested } from '../components/interviews/AskToBook.jsx'; // only the BDE books: others ask the client manager
 import ReachBar from '../components/reach/ReachBar.jsx';
 import ReachRowButtons from '../components/reach/ReachRowButtons.jsx';
+import FollowUpsRowButton from '../components/reach/FollowUpsRowButton.jsx'; // Follow-ups next to Contact (founder 2026-12-04)
 // WhatsApp quick chat (free wa.me links): a row icon, a bulk 'Send WhatsApp' + 'Mark opted in', and the Resume bar (components/wa/)
 import WaButton from '../components/wa/WaButton.jsx';
 import CallButton from '../components/browsercall/CallButton.jsx'; // manual browser call (SIM line)
@@ -2324,7 +2325,7 @@ export default function Candidates() {
                 <colgroup>
                   <col style={{ width: 36 }} />
                   {shownCols.map((col) => <col key={col.id} style={{ width: SIMPLE_W[col.id] }} />)}
-                  {reach.one && <col style={{ width: 142 }} />}
+                  {reach.one && <col style={{ width: 250 }} />}
                 </colgroup>
               )}
               <thead>
@@ -2355,7 +2356,7 @@ export default function Candidates() {
                       <input type="checkbox" aria-label={`Select ${c.name} — ${c.requirementTitle || ''}`} checked={selected.has(c.id)} onChange={() => toggleRow(c)} />
                     </td>
                     {shownCols.map((col) => <Cell key={col.id} col={col.id} c={c} ctx={cellCtx} onOpen={() => openRow(c)} />)}
-                    {reach.one && <td className="rch-sticky-right" onClick={(e) => e.stopPropagation()}><ReachRowButtons person={personOfRow(c)} onLogged={reload} /><WaButton entityType="candidate" id={c.candidateId} name={c.name} hasNumber={'phone' in c ? !!c.phone : undefined} applicationId={c.id} /></td>}
+                    {reach.one && <td className="rch-sticky-right" onClick={(e) => e.stopPropagation()}><ReachRowButtons person={personOfRow(c)} onLogged={reload} /><FollowUpsRowButton candidateId={c.candidateId} applicationId={c.id} name={c.name} onClosed={reload} /><WaButton entityType="candidate" id={c.candidateId} name={c.name} hasNumber={'phone' in c ? !!c.phone : undefined} applicationId={c.id} /></td>}
                   </tr>
                 ))}
                 {!loading && fresh && rows.length === 0 && (
