@@ -70,13 +70,13 @@ function turn(input, state, campaignId) {
     if (!s.key && !s.done) s.key = 'name';
     return { reply: `${say(te, 'You can apply here: answer a few short questions in this chat, or register on our TeamLink Job Portal:', 'Ila apply cheyyavachu: ikkada konni chinna questions ki answer ivvandi, leda maa TeamLink Job Portal lo register avvandi:')}\n${REGISTER_LINK}${owed() ? `\n\n${owed()}` : ''}`, state: s, link: REGISTER_LINK };
   }
-  if (s.field) { // they told us which other field they want
-    return { reply: say(te, 'Thank you. We will check our current requirements for that field and our team will contact you if there is a match.', 'Thanks andi. Aa field lo current requirements chusi, match unte maa team contact chestundi.'), state: { ...s, field: false, done: true, answers: { ...s.answers, field: t.slice(0, 200) } }, handoff: 'An education candidate prefers another field' };
+  if (s.field) { // they told us which other field they want: show what is open there (the caller reads the ATS) and carry on
+    return { reply: '', search: t, state: { ...s, field: false, declined: true, key: 'name', answers: { ...s.answers, field: t.slice(0, 200) } } };
   }
   // a plain "no" to one of our questions is an answer, not a goodbye
   if (NOT_INTERESTED.test(t) && !(s.key && /^\s*(2|no)\s*[.!]*\s*$/i.test(t))) {
     if (s.declined) return { reply: say(te, 'No problem. Thank you for your time.', 'Parledu andi, mee time ki thanks.'), state: { ...s, key: null, done: true }, notInterested: true };
-    return { reply: say(te, 'No problem. We do not charge candidates. We would like to understand your career preference: which field are you interested in? (Guest Faculty, Engineering Teaching, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)', 'Parledu andi. Memu candidates daggara charge cheyyamu. Meeku ee field lo interest undi? (Guest Faculty, Engineering Teaching, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)'), state: { ...s, key: null, declined: true, field: true } };
+    return { reply: say(te, 'No problem. We do not charge candidates. We would like to understand your career preference: which field are you interested in? (Guest Faculty, Engineering Teaching, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)', 'Parledu andi. Memu candidates daggara charge cheyyamu. Meeku ee field lo interest undi? (Guest Faculty, Engineering Teaching, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)'), state: { ...s, key: null, declined: true, field: true }, showOpen: true };
   }
   const objection = !isQuestion(t) && OBJECTIONS.find(([re]) => re.test(t));
   if (objection) return { reply: `${say(te, objection[1], objection[2])}${owed() ? `\n\n${owed()}` : ''}`, state: s };

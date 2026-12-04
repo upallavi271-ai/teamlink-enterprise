@@ -9,6 +9,7 @@
 const FAQ = require('./educationFaq.json');
 const Flow = require('./educationFlow');
 const Topics = require('./educationTopics');
+const Jobs = require('./educationJobs');
 
 const KEY = 'omni.wa.educationNumbers';
 const WEBSITE = 'https://tmlink.in';
@@ -79,7 +80,9 @@ const RULES = `You are TeamLink Consultants' WhatsApp assistant for faculty / ed
 - Answer ONLY what they asked. Do not add other information, and do not ask screening questions.
 - Be professional and clear. Never write paragraphs.
 - If the message is not a question, thank them in one line.
-- Use only APPROVED ANSWERS and THE JOB DESCRIPTION below. If the answer is not there, say in one line that our recruiter will confirm it, and set "handoff":true.
+- First understand what they mean (interest, doubt, objection, a question about openings or applying), even with spelling mistakes, and answer THAT.
+- Use only OUR MESSAGE, THE JOB DESCRIPTION, OPEN NOW and APPROVED ANSWERS below for facts.
+- NEVER answer only "our recruiter will confirm it". Say what you DO know that helps; if one exact detail is missing, say you will get that detail, and give one honest reason to go ahead.
 - A question about the job (role, salary, location, qualification, experience, timings, openings) is answered from THE JOB DESCRIPTION only.
 - Never promise a job, selection, salary or date. We never charge candidates money.
 - You want this candidate to join through us: be warm and positive, and when it fits, add ONE honest point from OUR MESSAGE or THE JOB DESCRIPTION that helps them decide. Never push or repeat it.
@@ -106,7 +109,32 @@ async function reply(conv, input, deps) {
   // the question about this job that is still owed follows every other answer
   const owed = Flow.again(deps.state);
   if (fixed) return { ctx, calls, reply: `${fixed}${owed}`, written: true, trusted: [WEBSITE] };
+  const findJobs = deps.openJobs || Jobs.openJobs;
+  const te = TENGLISH.test(String(input || ''));
+  const mine = (st) => Object.values((st && st.answers) || {}).join(' ').slice(0, 300);
+  // "any openings?": the real ones from the ATS, then on with the chat
+  if (Jobs.ASKS_OPENINGS.test(String(input || ''))) {
+    const found = await findJobs(input, mine(deps.state)).catch(() => null);
+    if (found) {
+      const state = deps.state && deps.state.key ? deps.state : { campaignId: conv.campaignId || null, key: 'name', answers: {}, te };
+      if (deps.save) await deps.save(state);
+      return { ctx, calls, written: true, reply: `${te ? 'Ippudu ee openings unnayi:' : 'These are open now:'}\n${found.list}${Flow.again(state)}` };
+    }
+  }
   const step = Flow.turn(input, deps.state, conv.campaignId);
+  if (step && (step.search || step.showOpen)) {
+    const found = await findJobs(step.search || (deps.sent || [])[0] || '', mine(step.state)).catch(() => null);
+    if (deps.save) await deps.save(step.state);
+    if (step.search) {
+      const reply = found
+        ? `${te ? 'Mee kosam ippudu unna openings:' : 'These openings are open now:'}\n${found.list}\n\n${te ? 'Veetilo emaina nacchithe mee full name cheppandi.' : 'If any of these suits you, may I know your full name?'}`
+        : (te ? 'Aa field lo ippudu openings levu andi. Mee full name cheppandi, requirement raagane maa team contact chestundi.' : 'Nothing is open in that field right now. May I know your full name, so we can contact you when it opens?');
+      if (!found) ctx.handoff = 'An education candidate wants a field with nothing open now';
+      return { ctx, calls, written: true, reply };
+    }
+    // before they decide: show what they would be saying no to
+    return { ctx, calls, written: true, reply: found ? `${te ? 'Decide chese mundu, ippudu unna openings:' : 'Before you decide, these are open now:'}\n${found.list}\n\n${step.reply}` : step.reply };
+  }
   if (step) {
     if (deps.save) await deps.save(step.state);
     if (step.handoff) ctx.handoff = step.handoff;
@@ -134,10 +162,23 @@ async function reply(conv, input, deps) {
   const about = JOB_Q.test(String(input || '')) && deps.job && deps.job.available ? '\nThis question is about the job: use THE JOB DESCRIPTION.' : '';
   const promo = (deps.sent || []).slice(0, 2).map((b) => String(b).slice(0, 900)).join('\n---\n');
   if (promo) ctx.facts.push(promo);
-  const system = `${RULES}\n${detail ? LONG : SHORT}${about}\n\nOUR MESSAGE TO THIS CANDIDATE:\n${promo || 'Not on record.'}\n\nTHE JOB DESCRIPTION:\n${job}\n\nAPPROVED ANSWERS:\n${approved}`;
+  const open = await findJobs(`${input} ${before}`, mine(deps.state)).catch(() => null);
+  if (open) ctx.facts.push(open.list);
+  const system = `${RULES}\n${detail ? LONG : SHORT}${about}\n\nOUR MESSAGE TO THIS CANDIDATE:\n${promo || 'Not on record.'}\n\nTHE JOB DESCRIPTION:\n${job}\n\nOPEN NOW (from our system):\n${open ? open.list : 'Not available.'}\n\nAPPROVED ANSWERS:\n${approved}`;
   const out = await deps.model(system, history, {});
   if (out.handoff === true) ctx.handoff = 'An education candidate asked something the script and the job description do not answer';
-  return { ctx, calls, reply: typeof out.reply === 'string' ? out.reply.trim() : '', education: true, ...(owed ? { again: owed } : {}) };
+  let said = typeof out.reply === 'string' ? out.reply.trim() : '';
+  // a bare "recruiter will confirm" helps nobody: say we will get it, and move the talk forward
+  if (/recruiter\b.{0,30}\bconfirm/i.test(said) && said.length < 90) {
+    said = te ? 'Aa exact detail college team nunchi teesukoni cheptanu andi.' : 'I will get that exact detail from the college team for you.';
+    if (open) said += `\n${te ? 'Ippudu unna openings:' : 'Meanwhile, these are open now:'}\n${open.list}`;
+    if (!owed) {
+      const state = { campaignId: conv.campaignId || null, key: 'name', answers: {}, te };
+      if (deps.save && !(deps.state && deps.state.done)) { await deps.save(state); said += Flow.again(state); }
+    }
+    return { ctx, calls, reply: `${said}${owed}`, written: true };
+  }
+  return { ctx, calls, reply: said, education: true, ...(owed ? { again: owed } : {}) };
 }
 
 module.exports = { KEY, WEBSITE, ADDRESS, numbers, isEducationNumber, topicReply, ackReply, trustReply, faqSearch, jobText, reply };
