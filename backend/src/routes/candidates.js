@@ -1066,6 +1066,8 @@ function rowMatches(r, q, ctx, { skipStage = false } = {}) {
   const any = (pred) => apps.length > 0 && apps.some(pred);
   if (q.department && !any((a) => a.requirement && MP.multiHas(q.department, WD.of(a.id, a.requirement.department, a.ownerRecruiterId)))) return false;
   if (q.jobType && !any((a) => a.requirement && HIRING_OK(q.jobType, a.requirement.employmentType))) return false; // NISH (IT staffing)
+  // EDUCATION TEAM A / TEAM B (founder 2026-12-04): an Education application on that team's seats (A = EDU-1..5, B = EDU-6..10)
+  if (q.eduTeam && !any((a) => a.requirement && /^education$/i.test(a.requirement.department || '') && MP.multiHas(q.eduTeam, String(SEAT.eduTeamOfApp(a.id, a.ownerRecruiterId) || '').slice(-1) || '__none__'))) return false;
   if (q.pool === 'mine' && r.mine === false) return false; // NISH: the "My candidates" tab
   // ?hiring=internal | client — the Client | Internal split of the actual
   // workflow (internal hiring is a filter here, not a separate module).
@@ -1369,6 +1371,7 @@ function pipelineRowMatches(r, q, ctx, { skipStage = false } = {}) {
   if (!skipStage && !pipelineStageMatches(r, q)) return false;
   if (q.department && !MP.multiHas(q.department, r.requirementDepartment)) return false;
   if (q.jobType && !HIRING_OK(q.jobType, r.requirementEmploymentType)) return false; // NISH (IT staffing)
+  if (q.eduTeam && !MP.multiHas(q.eduTeam, String(r.eduTeam || '').slice(-1) || '__none__')) return false; // Education Team A / B (2026-12-04)
   if (q.pool === 'mine' && r.mine === false) return false; // NISH: the "My candidates" tab
   if (q.hiring && !hiringOk(q.hiring, !!r.internal)) return false;
   if (q.clientId && !MP.multiHas(q.clientId, r.clientId)) return false;
@@ -1730,6 +1733,7 @@ async function contactDayMap(user) {
 }
 async function masterCore(req, sub, snap, all) {
   const q = req.query;
+  if (q.eduTeam) await SEAT.seatMap(); // the seats behind Team A / B
   const att = hasPersonQuery(q) ? await attributedApplications(req.user, q) : null;
   const ctx = await searchCtxOf(req.user, q.search, att ? att.ids : null);
   if (q.contactedFrom || q.contactedTo) ctx.fxContact = await contactDayMap(req.user); // last-contacted day per person (the People rows carry none)
@@ -1912,6 +1916,7 @@ async function masterSourceFacet(user, q) {
 // the same decorated rows, the same scope, the same matcher. `skip` blanks some filters (for the cascading option counts); the
 // person filters (recruiter / TL / BDE) are looked up once per distinct combination.
 async function peopleFor(user, q, skip = [], personCache = new Map()) {
+  if (q.eduTeam) await SEAT.seatMap(); // the seats behind Team A / B
   const qq = { ...q, stage: '', followUp: '' };
   skip.forEach((k) => { qq[k] = ''; });
   let ids = null;

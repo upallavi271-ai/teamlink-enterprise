@@ -244,6 +244,8 @@ function shapeRecruitmentFull(app) {
       title: app.requirement.title,
       reqCode: app.requirement.reqCode || null, // REQ-0015 beside the INT id (founder 2026-12-03, the calendar audit)
       department: app.requirement.department,
+      // EDUCATION TEAM A / TEAM B (founder 2026-12-04): by the profile's seat (utils/applicationSeat.js; the seats are read before the rows)
+      eduTeam: /^education$/i.test(app.requirement.department || '') ? require('../utils/applicationSeat').eduTeamOfApp(app.id, app.ownerRecruiterId) : null, // eslint-disable-line global-require
       tl: app.requirement.tl,
       client: app.requirement.client ? { id: app.requirement.client.id, name: app.requirement.client.name } : null,
       recruiter: require('../utils/applicationOwner').ownerRecruiter(app), // this candidate's recruiter = the owner (2026-10-29) // eslint-disable-line global-require
@@ -361,6 +363,7 @@ router.get('/calendar', async (req, res) => {
   ]);
 
   const bdeView = isBdeView(req.user);
+  await require('../utils/applicationSeat').seatMap().catch(() => null); // eslint-disable-line global-require -- Team A / B on Education rows
   const recruitment = recruitmentApps.map((a) => shapeRecruitment(a, bdeView));
   // B4: the panel of each interview (current round), migrated on read for old rows.
   // eslint-disable-next-line global-require
@@ -567,6 +570,7 @@ async function decorateStart(user, rows, apps) {
 async function respondWith(res, id, extra = {}) {
   const app = await prisma.application.findUnique({ where: { id }, include: CALENDAR_INCLUDE });
   const bdeView = isBdeView(res.req && res.req.user);
+  await require('../utils/applicationSeat').seatMap().catch(() => null); // eslint-disable-line global-require
   const row = shapeRecruitment(app, bdeView);
   // eslint-disable-next-line global-require
   row.panel = bdeView ? [] : ((await require('../utils/interviewPanel').panelsFor([app])).get(app.id) || []);

@@ -326,6 +326,7 @@ async function loadWorld(appWhere, reqWhere, today) {
   });
   // THE RECRUITER'S SEAT beside their name (founder 2026-11-30: "recruiters names pakkaney valla positions kuda raavali - MED 4 ah, EDU 3
   // ah"): the seat they hold today, else the last one they held (a person who has left).
+  const eduTeamOfUser = new Map(); // userId -> 'A' | 'B' (Education seats EDU-1..5 / EDU-6..10)
   try {
     const asg = await prisma.positionAssignment.findMany({ select: { fromDate: true, toDate: true, position: { select: { code: true } }, employee: { select: { userId: true } } }, orderBy: { fromDate: 'asc' } });
     const seatOf = new Map();
@@ -341,6 +342,15 @@ async function loadWorld(appWhere, reqWhere, today) {
     // beside the recruiter
     const WDp = require('./workDept'); // eslint-disable-line global-require
     rows.forEach((x) => { x.wdept = WDp.of(x.a.id, (x.a.requirement && x.a.requirement.department) || null, x.a.ownerRecruiterId, x.who.recruiter ? x.who.recruiter.seat : null); });
+    // EDUCATION TEAM A / TEAM B (founder 2026-12-04: "education ki dashboard lo, candidates pipeline lo, interview calendar lo, team a team b
+    // vundali"): an Education candidate belongs to the team of the seat shown beside its recruiter (EDU-1..5 Team A, EDU-6..10 Team B)
+    const AS = require('./applicationSeat'); // eslint-disable-line global-require
+    const letter = (seat) => { const t = AS.eduTeamOfSeat(AS.normSeat(seat)); return t ? t.slice(-1) : null; };
+    seatOf.forEach((v, uid) => { const l = letter(v.code); if (l) eduTeamOfUser.set(uid, l); });
+    rows.forEach((x) => {
+      const dep = x.wdept !== undefined && x.wdept !== null ? x.wdept : (x.a.requirement && x.a.requirement.department);
+      x.eduTeam = /^education$/i.test(dep || '') && x.who.recruiter ? letter(x.who.recruiter.seat) : null;
+    });
   } catch (err) { console.error('[atsHome] recruiter seats:', err.message); } // eslint-disable-line no-console
   // Per job: who worked on it and the sources on it (the person / source filters on jobs).
   const reqPeople = new Map();
@@ -353,7 +363,7 @@ async function loadWorld(appWhere, reqWhere, today) {
     if (x.a.source) { if (!reqSources.has(id)) reqSources.set(id, new Set()); reqSources.get(id).add(x.a.source); }
   });
   return {
-    rows, byId: new Map(rows.map((x) => [x.a.id, x])), reqs, reqById, reqPeople, reqSources,
+    rows, byId: new Map(rows.map((x) => [x.a.id, x])), reqs, reqById, reqPeople, reqSources, eduTeamOfUser,
     builtAt: Date.now(), buildMs: Date.now() - t0, today,
   };
 }
@@ -483,7 +493,7 @@ setTimeout(warmCompanyWorld, 500).unref?.();
 // attribution (utils/workers.js), so they match the names on the rows.
 // jobType (NISH, IT staffing: Contract / Full Time / Contract to Hire = the requirement's employmentType) is only ever sent by a screen built
 // with VITE_ATS_PROFILE=it-staffing; TeamLink's never sends it.
-const FILTER_KEYS = ['department', 'clientId', 'tl', 'recruiter', 'bde', 'requirementId', 'hiring', 'priority', 'source', 'jobType'];
+const FILTER_KEYS = ['department', 'clientId', 'tl', 'recruiter', 'bde', 'requirementId', 'hiring', 'priority', 'source', 'jobType', 'eduTeam'];
 const AP = require('./atsProfile');
 const hiringTypeHit = (csv, employmentType) => MPH.parseMulti(csv).map(AP.hiringTypeOf).includes(AP.hiringTypeOf(employmentType) || '__none__');
 // Filters a role does not get: a recruiter never picks (or sees) other people.
@@ -528,6 +538,7 @@ function rowMatches(x, f, except = []) {
   if (on('priority') && !MPH.multiHas(f.priority, r.priority)) return false;
   if (on('source') && !MPH.multiHas(f.source, a.source)) return false;
   for (const k of ['recruiter', 'tl', 'bde']) if (on(k) && !(x.who && x.who[k] && MPH.multiHas(f[k], x.who[k].key))) return false;
+  if (on('eduTeam') && !MPH.multiHas(f.eduTeam, x.eduTeam || '__none__')) return false; // Education Team A / B (2026-12-04)
   return true;
 }
 // A job against the filters: its own fields, or (people / source) the
@@ -548,6 +559,15 @@ function reqMatches(w, r, f, except = []) {
     const wantKeys = MPH.parseMulti(f[k]);
     const named = wantKeys.some((key) => key.startsWith('u:') && (r[PERSON_FIELD[k]] === key.slice(2) || (k === 'recruiter' && String(r.recruiterIds || '').split(',').includes(key.slice(2)))));
     if (!(worked && wantKeys.some((key) => worked.has(key))) && !named) return false;
+  }
+  // Education Team A / B: an Education job worked on (or named) by a recruiter on that team's seats
+  if (on('eduTeam')) {
+    if (!/^education$/i.test(r.department || '')) return false;
+    const want = MPH.parseMulti(f.eduTeam);
+    const team = w.eduTeamOfUser || new Map();
+    const people = [...(((w.reqPeople.get(r.id) || {}).recruiter) || new Set())].map((key) => String(key).replace(/^u:/, ''));
+    String(r.recruiterIds || '').split(',').concat(r.recruiterId || []).filter(Boolean).forEach((id) => people.push(id));
+    if (!people.some((id) => want.includes(team.get(id)))) return false;
   }
   return true;
 }
@@ -589,6 +609,7 @@ function filterOptions(c, base) {
     hiring: facet('hiring', (x) => (x.internal ? 'internal' : 'client'), (x) => (x.internal ? 'Internal hiring' : 'Client hiring')),
     priority: facet('priority', (x) => r(x).priority || null, (x) => r(x).priority),
     source: facet('source', (x) => (x.a.source && x.a.source.length <= 60 ? x.a.source : null), (x) => x.a.source),
+    eduTeam: facet('eduTeam', (x) => x.eduTeam || null, (x) => `Education Team ${x.eduTeam}`),
   };
 }
 

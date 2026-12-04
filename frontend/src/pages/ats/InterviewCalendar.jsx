@@ -126,7 +126,7 @@ const DONE_STATUSES = ['COMPLETED', 'PENDING_FEEDBACK', 'FEEDBACK_SUBMITTED'];
 // attributed to, so a recruiter who has left still finds their interviews.
 const EMPTY_FILTERS = {
   q: '', status: '', type: '', date: '', client: '', recruiter: '', tl: '', bde: '', positionCode: '',
-  department: '', requirement: '', candidate: '', hiringType: '', from: '', to: '', phase: '',
+  department: '', requirement: '', candidate: '', hiringType: '', eduTeam: '', from: '', to: '', phase: '',
   spec: '', qual: '', desig: '', expBand: '',
 };
 
@@ -179,6 +179,8 @@ const CAL_FIELDS = [
   { key: 'requirement', get: (r) => r.requirement.title },
   { key: 'candidate', get: (r) => r.candidate.name },
   { key: 'hiringType', get: (r) => r.hiringType },
+  // Education Team A / Team B (founder 2026-12-04), by the profile's seat
+  { key: 'eduTeam', get: (r) => (r.requirement.eduTeam ? r.requirement.eduTeam.slice(-1) : null), label: (v) => `Education Team ${v}` },
   // the four person filters (founder 2026-11-17), with counts
   { key: 'spec', get: (r) => (r.person ? r.person.spec : null), label: (v) => (v === 'none' ? 'Not given' : v) },
   { key: 'qual', get: (r) => (r.person ? r.person.qual : null), label: (v) => (v === 'none' ? 'Not given' : v) },
@@ -197,6 +199,7 @@ function calPred(r, k, v) {
     case 'requirement': return valueIn(v, r.requirement.title);
     case 'candidate': return valueIn(v, r.candidate.name);
     case 'hiringType': return valueIn(v, r.hiringType);
+    case 'eduTeam': return valueIn(v, r.requirement.eduTeam ? r.requirement.eduTeam.slice(-1) : null);
     case 'spec': case 'qual': case 'desig': case 'expBand': return !!r.person && valueIn(v, r.person[k]);
     default: return true;
   }
@@ -495,6 +498,7 @@ export default function InterviewCalendar() {
     requirement: filters.requirement,
     candidate: filters.candidate,
     hiringType: filters.hiringType,
+    eduTeam: filters.eduTeam,
     spec: filters.spec, qual: filters.qual, desig: filters.desig, expBand: filters.expBand,
   }), [filters, deptFilter]);
   const pr = calRange(pf);
@@ -764,6 +768,7 @@ export default function InterviewCalendar() {
     { key: 'req', label: 'Requirement', value: filters.requirement, onRemove: () => setFilter({ requirement: '' }) },
     { key: 'cand', label: 'Candidate', value: filters.candidate, onRemove: () => setFilter({ candidate: '' }) },
     { key: 'ht', label: 'Hiring type', value: filters.hiringType, onRemove: () => setFilter({ hiringType: '' }) },
+    { key: 'et', label: 'Education', value: filters.eduTeam ? String(filters.eduTeam).split(',').filter(Boolean).map((t) => `Team ${t}`).join(' + ') : '', onRemove: () => setFilter({ eduTeam: '' }) },
     { key: 'date', label: 'Date', value: filters.date ? fmtDate(filters.date) : '', onRemove: () => setFilter({ date: '' }) },
   ].filter((c) => c && c.value);
 
@@ -1072,6 +1077,7 @@ export default function InterviewCalendar() {
         <FacetSelect multi label="Requirement" value={filters.requirement} onChange={(v) => setFilter({ requirement: v })} options={barFacets.requirement} allLabel="All requirements" />
         <FacetSelect multi label="Interview type" value={filters.type} onChange={pickType} options={barTypeOptions} allLabel="All types" />
         <FacetSelect multi label="Status" value={filters.status} onChange={(v) => setFilter({ status: v })} options={barFacets.status} allLabel="All statuses" />
+        {((barFacets.eduTeam || []).length > 0 || filters.eduTeam) && <FacetSelect multi label="Education team" value={filters.eduTeam} onChange={(v) => setFilter({ eduTeam: v })} options={barFacets.eduTeam || []} allLabel="Team A and Team B" />}
         <PageFilterBar
           className="iv4-pfb iv4-pfb-b"
           value={pf}

@@ -384,6 +384,7 @@ const EXTRA_FILTERS = [
   ['hiring', 'Hiring type'],
   ['priority', 'Priority'],
   ['source', 'Source'],
+  ['eduTeam', 'Education team'],
 ];
 // The Date range choices of THIS dashboard (the server also reads last_month and
 // this_quarter; every number, the lists and the Export follow the one picked).
@@ -485,6 +486,10 @@ export default function AtsHome() {
   // (a TL, a recruiter and HR never get it — the server leaves it out of their options).
   const tlOptions = (opts.tl && (opts.tl.length > 0 || extra.tl))
     ? <FacetSelect multi label="Team lead" value={extra.tl || ''} onChange={(v) => { const p = new URLSearchParams(sp); if (v) p.set('tl', v); else p.delete('tl'); setSp(p, { replace: true }); }} options={opts.tl} allLabel="All team leads" />
+    : null;
+  // EDUCATION TEAM A / TEAM B (founder 2026-12-04): shown when the rows hold both teams (or one is picked); by the recruiter's seat
+  const eduTeamOptions = ((opts.eduTeam || []).length > 1 || extra.eduTeam)
+    ? <FacetSelect multi label="Education team" value={extra.eduTeam || ''} onChange={(v) => { const p = new URLSearchParams(sp); if (v) p.set('eduTeam', v); else p.delete('eduTeam'); setSp(p, { replace: true }); }} options={opts.eduTeam || []} allLabel="Team A and Team B" />
     : null;
   const pickDept = (d) => { const have = csvToList(f.department); setF({ ...f, department: listToCsv(have.includes(d) ? have.filter((x) => x !== d) : [...have, d]) }); };
   // THE DEPARTMENT CHOOSER (user, 2026-10-05): only when the login has 2+
@@ -588,7 +593,7 @@ export default function AtsHome() {
       )}
     </div>
   );
-  const extraChips = EXTRA_FILTERS.filter(([k]) => extra[k] && !(k === 'tl' && tlOptions)).map(([k, l]) => (
+  const extraChips = EXTRA_FILTERS.filter(([k]) => extra[k] && !(k === 'tl' && tlOptions) && !(k === 'eduTeam' && eduTeamOptions)).map(([k, l]) => (
     <StatusChip key={k} tone="blue">
       {l}: {labelOf(k, extra[k])}{' '}
       <button type="button" className="link-btn" aria-label={`Remove ${l}`} onClick={() => dropExtra(k)}>✕</button>
@@ -627,6 +632,7 @@ export default function AtsHome() {
             )}
             <PageFilterBar multiClient multiPeople className="av4-pfb" value={f} onChange={setF} show={{ ...show, department: false, jobType: true }} options={barOptions} ranges={RANGES} extraSet={Object.keys(extra).length > 0} onClear={clearAll}>
               {tlOptions}
+              {eduTeamOptions}
             </PageFilterBar>
             {data && data.mayExport && <DashboardExport url="/dashboard/ats/home/export" params={params} />}
             <button type="button" className="btn btn-primary av4-refresh" onClick={() => setReload((n) => n + 1)} disabled={loading} title="Load the numbers again">

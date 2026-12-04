@@ -174,6 +174,8 @@ const EMPTY = {
 // ---------------------------------------------------------------------------
 const EMPTY_FILTERS = {
   search: '', clientId: '', requirementId: '', bde: '', location: '', source: '',
+  // Education Team A / Team B (founder 2026-12-04): 'A' / 'B' (comma list), by the profile's seat
+  eduTeam: '',
   // NISH (IT staffing): Contract / Full Time / Contract to Hire, the bar's Hiring type (never set on TeamLink)
   jobType: '',
   // The New button: only people / applications added in the last 7 days ('1').
@@ -433,7 +435,7 @@ const dueLabel = (ymd) => {
 };
 
 // Deep links (?stage= ?status= ?view= ?sub= ?followUp= ?quick= ?requirementId=).
-const DEEP_KEYS = ['stage', 'status', 'requirementId', 'clientId', 'followUp', 'hiring', 'bde'];
+const DEEP_KEYS = ['stage', 'status', 'requirementId', 'clientId', 'followUp', 'hiring', 'bde', 'eduTeam'];
 const STATUS_VALUES = ['Active', 'Hold', 'Rejected', 'Joined', 'None'];
 function normOneStatus(v) {
   const s = String(v || '').trim().toLowerCase();
@@ -488,7 +490,7 @@ function fromUrl(sp, portalAllowed, dupAllowed = true) {
       ...EMPTY_FILTERS, ...readUrlFilters(sp), stage: stageFilter, status, followUp, bde: sp.get('bde') || '', source: sp.get('source') || '',
       cameFrom: sp.get('cameFrom') || '', cameTo: sp.get('cameTo') || '', cameKind: sp.get('cameKind') || '',
       joinedFrom: sp.get('joinedFrom') || '', joinedTo: sp.get('joinedTo') || '',
-      requirementId: sp.get('requirementId') || '', clientId: sp.get('clientId') || '',
+      requirementId: sp.get('requirementId') || '', clientId: sp.get('clientId') || '', eduTeam: sp.get('eduTeam') || '',
       hiring: ['client', 'internal'].includes(sp.get('hiring') || sp.get('type')) ? (sp.get('hiring') || sp.get('type')) : '',
     },
     hier: {
@@ -1150,6 +1152,7 @@ export default function Candidates() {
     { key: 'search', label: 'Search', value: filters.search, onRemove: () => setFilter({ search: '' }) },
     { key: 'new', label: 'Show', value: filters.new === '1' ? 'New (added in the last 7 days)' : '', onRemove: () => setFilter({ new: '' }) },
     { key: 'hiring', label: 'Hiring', value: filters.hiring === 'internal' ? 'Internal' : filters.hiring === 'client' ? 'Client' : '', onRemove: () => setFilter({ hiring: '' }) },
+    { key: 'eduTeam', label: 'Education', value: filters.eduTeam ? String(filters.eduTeam).split(',').filter(Boolean).map((t) => `Team ${t}`).join(' + ') : '', onRemove: () => setFilter({ eduTeam: '' }) },
     { key: 'quick', label: 'Show', value: main === 'pipeline' && quick && tabId !== 'todo' ? (QUICK.find((x) => x[0] === quick) || [])[1] : '', onRemove: () => setQuick('') },
     { key: 'bde', label: 'Client manager', value: filters.bde ? (filters.bde.startsWith('name:') ? filters.bde.slice(5) : 'selected') : '', onRemove: () => setFilter({ bde: '' }) },
     { key: 'client', label: 'Client', value: filters.clientId ? (facetLabel('clientId', filters.clientId) || clientNameFromJobs || 'selected') : '', onRemove: () => setFilter({ clientId: '', requirementId: '' }) },
@@ -1511,6 +1514,10 @@ export default function Candidates() {
           show={{ department: true, dateRange: false, client: false, people: show.recruiter || show.bde, jobType: true }}
         />
         <HierarchyFilter multi value={hier} onChange={setHier} show={{ department: false, tl: false, recruiter: false }} />
+        {/* EDUCATION TEAM A / TEAM B (founder 2026-12-04): by the profile's seat, EDU-1..5 Team A, EDU-6..10 Team B */}
+        {!['CLIENT', 'CANDIDATE'].includes(user?.role) && (!hier.department || /education/i.test(hier.department) || filters.eduTeam) && (
+          <MultiSelect label="Education team" value={filters.eduTeam || ''} onChange={(v) => setFilter({ eduTeam: v })} allLabel="Team A and Team B" options={[{ value: 'A', label: 'Team A (EDU-1 to EDU-5)' }, { value: 'B', label: 'Team B (EDU-6 to EDU-10)' }]} />
+        )}
         {!masterView && (
           <>
             {show.tl && (
