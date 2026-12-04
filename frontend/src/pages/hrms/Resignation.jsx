@@ -626,7 +626,8 @@ function ResignationList({ onOpenExit }) {
 
   const checklist = summary?.exitChecklist || [];
   const pendingApproval = records.filter((r) => r.status === 'Pending Approval').length;
-  const serving = records.filter((r) => SERVING.includes(r.status)).length;
+  // people with a resignation in who have not left, approved or not (the server's summary counts the same way)
+  const serving = new Set(records.filter((r) => OPEN.includes(r.status) && !['Relieved', 'Exited', 'Terminated', 'Exit Process'].includes(r.employee?.employmentStatus)).map((r) => r.employeeId)).size;
   const relieved = records.filter((r) => r.status === 'Relieved').length;
   const isMine = (r) => r.workflow && r.workflow.currentOwnerUserId === user?.id;
   // Everything except the year / month choice — the base the month totals count.

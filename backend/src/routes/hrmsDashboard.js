@@ -17,6 +17,7 @@ const leaveReconcile = require('../utils/leaveReconcile');
 const { halfOf } = require('../utils/leaveText');
 const leaveGenuine = require('../utils/leaveGenuine'); // 2026-10-13: Pending Approvals count only GENUINE pending leave
 const { withoutSystemAccounts } = require('../utils/systemAccounts');
+const notice = require('../utils/onNotice');
 const { activeDepartmentSet, filterActiveDepartments } = require('../utils/masters');
 
 const router = express.Router();
@@ -327,6 +328,7 @@ async function buildDashboard(req, period) {
       newJoiners: employees.filter(joinedInRange).length,
       onLeave: onLeave.size,
       servingNotice: employees.filter(EMP_TILE.notice).length,
+      noticeWaiting: employees.filter((e) => EMP_TILE.notice(e) && e.openResignation === 'waiting').length, // not approved yet
       exitProcess: employees.filter(EMP_TILE.exitProcess).length,
       left: employees.filter(EMP_TILE.left).length,
       relieved: employees.filter(EMP_TILE.relieved).length,
@@ -466,15 +468,17 @@ const LEFT_STATUSES = D.LEFT_EMPLOYMENT; // Relieved, Exited
 const TILE_STATUSES = ['Active', 'Notice Period', 'Exit Process', ...LEFT_STATUSES];
 const EMP_TILE = {
   total: () => true,
-  active: (e) => e.employmentStatus === 'Active',
-  notice: (e) => e.employmentStatus === 'Notice Period',
+  // Serving notice = everybody with a resignation in (utils/onNotice.js), even before it is approved; they are not counted again
+  // under Active or Other, so the tiles still add up.
+  active: (e) => e.employmentStatus === 'Active' && !notice.onNotice(e),
+  notice: (e) => notice.onNotice(e),
   exitProcess: (e) => e.employmentStatus === 'Exit Process',
   left: (e) => LEFT_STATUSES.includes(e.employmentStatus),
   // HEADCOUNT (founder 2026-10-27): the people working here now = everybody who has not left (Active + Notice + Exit process + Other)
   empHeadcount: (e) => !LEFT_STATUSES.includes(e.employmentStatus),
   relieved: (e) => e.employmentStatus === 'Relieved',
   exited: (e) => e.employmentStatus === 'Exited',
-  other: (e) => !TILE_STATUSES.includes(e.employmentStatus),
+  other: (e) => !TILE_STATUSES.includes(e.employmentStatus) && !notice.onNotice(e),
 };
 
 // The filtered, scoped employee set every figure on the page is counted over.
@@ -533,6 +537,8 @@ async function loadBase(req) {
     orderBy: { name: 'asc' },
   });
   await attachManagers(allEmployees);
+  const open = await notice.openResignations(); // 'waiting' | 'approved' per person: a submitted resignation counts as on notice
+  allEmployees.forEach((e) => { e.openResignation = open.get(e.id) || ''; });
   const employees = allEmployees.filter((e) => matchesFilters(e, req.query));
   return { allEmployees, employees, ids: employees.map((e) => e.id) };
 }
@@ -683,7 +689,7 @@ function t12(t) {
 async function peopleExtras(emps) {
   const ids = emps.map((e) => e.id);
   if (!ids.length) return { seat: new Map(), lwd: new Map() };
-  const goneIds = emps.filter((e) => ['Notice Period', 'Exit Process', ...LEFT_STATUSES].includes(e.employmentStatus)).map((e) => e.id);
+  const goneIds = emps.filter((e) => ['Notice Period', 'Exit Process', ...LEFT_STATUSES].includes(e.employmentStatus) || notice.onNotice(e)).map((e) => e.id);
   const [assignments, details, records] = await Promise.all([
     prisma.positionAssignment.findMany({ where: { employeeId: { in: ids } }, select: { employeeId: true, fromDate: true, toDate: true, position: { select: { code: true } } }, orderBy: { fromDate: 'asc' } }),
     prisma.resignationDetail.findMany({ where: { employeeId: { in: goneIds } }, orderBy: { createdAt: 'desc' }, select: { employeeId: true, approvedLastWorkingDate: true, requestedLastWorkingDate: true } }),
@@ -804,6 +810,21 @@ async function buildList(req, tile, part) {
       more = (e) => { const r = ri.get(e.id); return { resignedOn: r ? (r.resignedOn || '') : '', resignReason: r ? r.reason : '' }; };
       cols = EXIT_COLS;
       note = note || 'Resigned on = the day and time the resignation was given; the Resignation screen has the full letter.';
+      if (tile === 'notice') {
+        // Approved, or still waiting - and for whom (the open step of the approval chain).
+        const waitingRecs = list.filter((e) => e.openResignation === 'waiting').map((e) => (ri.get(e.id) || {}).recordId).filter(Boolean);
+        const steps = waitingRecs.length ? await prisma.approvalStep.findMany({ where: { workflow: 'resignation', status: 'Pending', recordId: { in: waitingRecs } }, select: { recordId: true, approverName: true } }) : [];
+        const approval = (e) => {
+          if (e.openResignation === 'approved') return 'Approved';
+          if (e.openResignation !== 'waiting') return '';
+          const who = steps.filter((s) => s.recordId === (ri.get(e.id) || {}).recordId).map((s) => s.approverName).filter(Boolean);
+          return who.length ? `Waiting for ${who.join(', ')}` : 'Waiting for approval';
+        };
+        const base = more;
+        more = (e) => ({ ...base(e), approval: approval(e) });
+        cols = [...EXIT_COLS.slice(0, 5), C('approval', 'Approval'), ...EXIT_COLS.slice(5)];
+        note = `Everybody who has put in a resignation and has not left yet, approved or not. The last working day of a resignation still waiting is the date asked for. ${note}`;
+      }
     }
     return out({ title: `${title}${sub}`, note, columns: cols, rows: peopleRows(list, extras, more) });
   }

@@ -195,7 +195,10 @@ const SETS = {
   async employees(p) {
     const f = p.filter || 'Active';
     const status = f === 'former' ? { in: ['Relieved', 'Exited'] } : f === 'all' ? undefined : f;
-    const base = status === undefined ? {} : { employmentStatus: status };
+    // Active / Notice period follow the card (utils/onNotice.js): a resignation that is in counts as on notice, approved or not.
+    const ON = require('./onNotice'); // eslint-disable-line global-require
+    const openIds = f === 'Active' || f === 'Notice Period' ? [...(await ON.openResignations()).keys()] : [];
+    const base = f === 'Active' ? ON.activeWhere(openIds) : f === 'Notice Period' ? ON.noticeWhere(openIds) : status === undefined ? {} : { employmentStatus: status };
     const where0 = withoutSystemAccounts(base);
     const and = and1(where0, dayCond(p, 'dateOfJoining'));
     if (p.text) and.push({ OR: [{ name: { contains: p.text } }, { employeeCode: { contains: p.text } }, { department: { contains: p.text } }, { designation: { contains: p.text } }, { email: { contains: p.text } }] });
@@ -211,7 +214,7 @@ const SETS = {
       title: 'Employees', sub: 'People who work here now. Pick Notice period or Former to see the others.', ...res, facets, dateField: 'Joined on',
       filters: [{ key: 'filter', label: 'Show', value: f, options: [['Active', 'Active'], ['Notice Period', 'On notice period'], ['former', 'Former (relieved / exited)'], ['all', 'Everyone']] }],
       columns: [col('code', 'Code', 'text', 'code'), col('name', 'Name', 'text', 'name'), col('department', 'Department', 'text', 'department'), col('designation', 'Designation', 'text', 'designation'), col('status', 'Status', 'status')],
-      rows: res.rows.map((e) => ({ id: e.id, c: { code: e.employeeCode, name: e.name, department: e.department || '-', designation: e.designation || '-', status: e.employmentStatus }, d: [field('Official email', e.email), field('Phone', e.phone), field('Team', e.team), field('Team lead', e.tl), field('Reporting manager', e.reportingManager), field('Branch', e.branch)] })),
+      rows: res.rows.map((e) => ({ id: e.id, c: { code: e.employeeCode, name: e.name, department: e.department || '-', designation: e.designation || '-', status: f === 'Notice Period' && e.employmentStatus !== 'Notice Period' ? 'Resigned, not approved yet' : e.employmentStatus }, d: [field('Official email', e.email), field('Phone', e.phone), field('Team', e.team), field('Team lead', e.tl), field('Reporting manager', e.reportingManager), field('Branch', e.branch)] })),
     };
   },
   async requirements(p) {

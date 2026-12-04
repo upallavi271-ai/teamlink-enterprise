@@ -11,6 +11,7 @@ const { CONSULTANT } = require('../utils/agreement');
 const resignationInfo = require('../utils/resignationInfo');
 const exitFlow = require('../utils/exitFlow');
 const exitDate = require('../utils/exitDate');
+const { countOnNotice } = require('../utils/onNotice');
 
 // Marking a resignation Relieved ends the person's seat (utils/seatRelease.js); this names who did it.
 const seatRelease = require('../utils/seatRelease');
@@ -280,12 +281,13 @@ router.get('/', async (req, res, next) => {
 // Summary for the Resignation screen.
 router.get('/summary', requirePerm(null, 'hrms', 'Employee Services', 'export'), async (req, res) => {
   const [records, cfg] = await Promise.all([
-    prisma.employeeRecord.findMany({ where: { type: 'RESIGNATION', ...employeeRecordWhere(req.user) } }),
+    prisma.employeeRecord.findMany({ where: { type: 'RESIGNATION', ...employeeRecordWhere(req.user) }, include: { employee: { select: { employmentStatus: true } } } }),
     hrConfig(),
   ]);
   res.json({
     pendingApproval: records.filter((r) => r.status === PENDING).length,
-    servingNotice: records.filter((r) => SERVING.includes(r.status)).length,
+    // PEOPLE with a resignation in who have not left, approved or not - the same count as the HRMS dashboard (utils/onNotice.js)
+    servingNotice: countOnNotice(records),
     relieved: records.filter((r) => r.status === 'Relieved').length,
     rejected: records.filter((r) => r.status === 'Rejected').length,
     withdrawn: records.filter((r) => r.status === 'Withdrawn').length,

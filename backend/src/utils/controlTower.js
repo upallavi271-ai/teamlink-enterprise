@@ -20,6 +20,7 @@ const CNU = require('./creditNotes');
 const { withoutSystemAccounts } = require('./systemAccounts');
 const { INTEGRATION_CATALOG } = require('./adminCatalog');
 const PV = require('./pipelineView');
+const ON = require('./onNotice'); // a submitted resignation counts as on notice, not as Active
 
 const DAY = 86400000;
 const ROUND = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -50,7 +51,7 @@ async function build() {
 
   const [empActive, empGroups, signedToday, usersByStatus, reqLive, reqAll, activeAgg, stageGroups, candidatesAll, leavePending, invoiceRows, payRows, bankGroups,
     integrations, syncFailed, portalFailed, audit, vendorBills, noContact, empNoMail] = await Promise.all([
-    prisma.employee.count({ where: withoutSystemAccounts({ employmentStatus: 'Active' }) }),
+    ON.openResignations().then((open) => prisma.employee.count({ where: withoutSystemAccounts(ON.activeWhere([...open.keys()])) })),
     prisma.employee.groupBy({ by: ['employmentStatus'], _count: { _all: true } }),
     prisma.user.count({ where: { lastLoginAt: { gte: todayStart }, internalAccount: false } }),
     prisma.user.groupBy({ by: ['status'], where: { internalAccount: false }, _count: { _all: true } }),
@@ -87,7 +88,7 @@ async function build() {
   // ---- people ----
   const empBy = Object.fromEntries(empGroups.map((g) => [g.employmentStatus, g._count._all]));
   const employeesTotal = empGroups.reduce((s, g) => s + g._count._all, 0);
-  const notice = num(empBy['Notice Period']);
+  const notice = await ON.openResignations().then((open) => prisma.employee.count({ where: withoutSystemAccounts(ON.noticeWhere([...open.keys()])) }));
   const former = num(empBy.Relieved) + num(empBy.Exited);
   const usersActive = num((usersByStatus.find((g) => g.status === 'Active') || { _count: { _all: 0 } })._count._all);
   const usersTotal = usersByStatus.reduce((s, g) => s + g._count._all, 0);
@@ -181,7 +182,7 @@ async function build() {
       {
         key: 'employees', set: 'employees', label: 'Employees (active)', value: empActive, scope: 'Now', to: '/employees?employmentStatus=Active',
         sub: `${notice} on notice · ${former.toLocaleString('en-IN')} former`,
-        definition: 'People who work here now (status Active; the Super Admin login is not counted). Former employees (Relieved, Exited) are not included.',
+        definition: 'People who work here now (status Active; the Super Admin login is not counted). Anyone with a resignation in, approved or not, is counted under On notice instead. Former employees (Relieved, Exited) are not included.',
         extra: { total: employeesTotal, notice, former, signedToday, usersActive, usersTotal },
       },
       {

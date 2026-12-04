@@ -2773,7 +2773,10 @@ router.get('/', requirePerm(null, 'hrms', 'Employee Management', 'view'), async 
     where.department = req.query.department;
   }
   const employees = await prisma.employee.findMany({ where: withoutSystemAccounts(where), include: { reportingManager: true }, orderBy: { name: 'asc' } });
-  res.json(employees.map(withComputed));
+  // A resignation that is in but not decided yet counts as "on notice" on the home dashboard (utils/onNotice.js). Only the people who
+  // manage employee records are told who that is.
+  const open = (await can(req.user, 'hrms', 'hrms', 'Employee Management', 'edit')) ? await require('../utils/onNotice').openResignations() : null; // eslint-disable-line global-require
+  res.json(employees.map((e) => ({ ...withComputed(e), ...(open ? { openResignation: open.get(e.id) || '' } : {}) })));
 });
 
 router.put('/:id/manager', requirePerm(null, 'hrms', 'Employee Management', 'edit'), async (req, res) => {

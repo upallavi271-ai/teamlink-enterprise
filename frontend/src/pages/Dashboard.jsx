@@ -334,6 +334,9 @@ function ProductDashboard({ user }) {
   // read failed.
   const tileOf = (d, key) => (d && d.tiles ? ((d.tiles.find((t) => t.key === key) || {}).value ?? null) : null);
   const tickets = (hrms && hrms.tickets) || [];
+  // On notice = status Notice Period, or a resignation is in (approved or not) and the person has not left (same rule as the server's
+  // utils/onNotice.js).
+  const isOnNotice = (e) => e.employmentStatus === 'Notice Period' || (!!e.openResignation && !['Relieved', 'Exited', 'Terminated', 'Exit Process'].includes(e.employmentStatus));
   // Over a range this is marks, not people: present on 20 days counts 20.
   const present = attendance.filter((a) => ['Present', 'Late'].includes(a.status)).length;
   const myToday = attendance[0] ? attendance[0].status : 'Not marked';
@@ -389,7 +392,7 @@ function ProductDashboard({ user }) {
               label="Employees (now)"
               value={hrms.employees ? hrms.employees.filter((e) => ['Active', 'Notice Period'].includes(e.employmentStatus)).length : null}
               sub={hrms.employees
-                ? `${hrms.employees.filter((e) => e.employmentStatus === 'Active').length} active · ${hrms.employees.filter((e) => e.employmentStatus === 'Notice Period').length} on notice · ${hrms.employees.filter((e) => ['Relieved', 'Exited'].includes(e.employmentStatus)).length} former (not counted)`
+                ? `${hrms.employees.filter((e) => e.employmentStatus === 'Active' && !isOnNotice(e)).length} active · ${hrms.employees.filter(isOnNotice).length} on notice · ${hrms.employees.filter((e) => ['Relieved', 'Exited'].includes(e.employmentStatus)).length} former (not counted)`
                 : null}
               to="/employees"
             />

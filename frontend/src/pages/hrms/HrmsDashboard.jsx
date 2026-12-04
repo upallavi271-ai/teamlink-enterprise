@@ -163,7 +163,7 @@ function HrDashboard() {
         { id: 'total', tile: 'total', value: eo.total, label: now('Total Employees'), help: `Active ${eo.active} + Notice period ${eo.servingNotice} + Exit process ${eo.exitProcess} + Left ${eo.left} (Relieved ${eo.relieved}, Exited ${eo.exited})${eo.other ? ` + Other ${eo.other}` : ''} = ${eo.total}. The system Super Admin account is not counted.` },
         { id: 'headcount', tile: 'empHeadcount', value: eo.headcount, label: now('Headcount'), help: 'The people working here now: everybody who has not left (Active + Serving notice + Exit process).' },
         { id: 'active', tile: 'active', value: eo.active, label: now('Active') },
-        { id: 'notice', tile: 'notice', value: eo.servingNotice, label: now('Serving Notice') },
+        { id: 'notice', tile: 'notice', value: eo.servingNotice, label: now('Serving Notice'), sub: eo.noticeWaiting ? `${eo.noticeWaiting} waiting for approval` : undefined, help: 'Everybody who has put in a resignation and has not left yet, even before it is approved. They are not counted again under Active.' },
         { id: 'exit', tile: 'exitProcess', value: eo.exitProcess, label: now('Exit Process') },
         { id: 'left', tile: 'left', value: eo.left, label: now('Left'), parts: [{ label: 'Relieved', n: eo.relieved, part: 'relieved' }, { label: 'Exited', n: eo.exited, part: 'exited' }] },
         ...(eo.other ? [{ id: 'other', tile: 'other', value: eo.other, label: now('Other Status'), sub: (eo.otherStatuses || []).join(', ') }] : []),
