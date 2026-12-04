@@ -108,6 +108,12 @@ const E = require('../src/omniwa/education');
   const promoPay = 'Hello\n**Salary:**\n• **Freshers:** 3.5 LPA - 5.0 LPA\n• **Experienced:** Based on experience\n\nReply YES';
   const p = await E.reply({}, 'how mach they pay for fresher', { model, history: [], job: { available: false }, openJobs, sent: [promoPay] });
   assert.match(p.reply, /Freshers: 3\.5 LPA/); assert.match(p.reply, /Experienced/); assert.doesNotMatch(p.reply, /consider freshers|Reply YES/);
+  // spelling mistakes are understood; names and other words stay as typed
+  const { fixSpelling } = require('../src/omniwa/educationSpell');
+  assert.equal(fixSpelling('iam intrsted , sallary entha? lcoation and experiecn'), 'iam interested , salary entha? location and experience');
+  assert.equal(fixSpelling('Sai Sirisha, Kukatpally, I have interest'), 'Sai Sirisha, Kukatpally, I have interest');
+  const sp = await E.reply({}, 'wat is the sallary', { model, history: [], job: { available: false }, openJobs, sent: [promoPay] });
+  assert.match(sp.reply, /3\.5 LPA/);
   console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -10,6 +10,7 @@ const FAQ = require('./educationFaq.json');
 const Flow = require('./educationFlow');
 const Topics = require('./educationTopics');
 const Jobs = require('./educationJobs');
+const { fixSpelling } = require('./educationSpell');
 
 const KEY = 'omni.wa.educationNumbers';
 const WEBSITE = 'https://tmlink.in';
@@ -116,7 +117,9 @@ function jobText(job) {
  * One answer. deps: { model(system, history, opts), history, job }. A trust question needs no model (written: true).
  * Returns the same shape askModel returns.
  */
-async function reply(conv, input, deps) {
+async function reply(conv, typed, deps) {
+  // what they mean is read with the spelling put right
+  const input = fixSpelling(typed);
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
   const calls = [];
   const fixed = trustReply(input);
