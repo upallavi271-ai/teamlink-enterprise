@@ -5,6 +5,7 @@
 .inv-taxwarn { display: inline-block; margin-top: 3px; font-size: 10.5px; font-weight: 600; color: var(--amber); background: var(--amber-tint); border-radius: 6px; padding: 1px 6px; cursor: help; white-space: nowrap; }
 
 .inv-badges .inv-badge-wide { grid-column: 1 / -1; }
+.inv-badge b.inv-paidwarn { color: #b42318; }
 .inv-badge .inv-tdssplit { font-style: normal; font-size: 11.5px; color: var(--ink-soft); line-height: 1.35; }
 
 /* The invoice summary (InvoiceDetail) — one calculation, line by line. */

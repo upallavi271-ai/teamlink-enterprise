@@ -526,7 +526,7 @@ function paymentFacts(i, received, txnById) {
   pays.filter((p) => p.bankTxnId).forEach((p) => {
     const t = txnById.get(p.bankTxnId);
     if (!t) return;
-    const e = byTxn.get(p.bankTxnId) || { txnId: t.id, date: t.date, reference: t.reference || null, state: t.reconStatus, applied: 0 };
+    const e = byTxn.get(p.bankTxnId) || { txnId: t.id, date: t.date, reference: t.reference || null, state: t.reconStatus, applied: 0, extra: t.extra || 0 };
     e.applied = ROUND(e.applied + Number(p.amount || 0));
     byTxn.set(p.bankTxnId, e);
   });
@@ -658,6 +658,10 @@ async function buildRegister(user, query) {
   const txnRows = txnIds.length
     ? await prisma.bankTransaction.findMany({ where: { id: { in: txnIds } }, select: { id: true, date: true, reference: true, reconStatus: true, amount: true, type: true, matchedBy: true, matchedDate: true, importFile: true, description: true } })
     : [];
+  // what of each bank credit is on NO invoice (the client sent more than the invoices take) - founder 2026-12-04
+  const usedOf = txnIds.length ? await prisma.invoicePayment.groupBy({ by: ['bankTxnId'], where: { bankTxnId: { in: txnIds } }, _sum: { amount: true } }) : [];
+  const usedBy = new Map(usedOf.map((u) => [u.bankTxnId, u._sum.amount || 0]));
+  txnRows.forEach((t) => { t.extra = t.type === 'Credit' ? ROUND(Math.max(0, Number(t.amount || 0) - (usedBy.get(t.id) || 0))) : 0; });
   const txnById = new Map(txnRows.map((t) => [t.id, t]));
   // bank credits matched to an invoice but not yet posted as a receipt (state Matched): the invoice says so instead of a bare Pending
   const matchedOf = await matchedCreditsOf(invoices.map((x) => x.id));

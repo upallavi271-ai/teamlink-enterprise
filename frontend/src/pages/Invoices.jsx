@@ -506,6 +506,12 @@ export default function Invoices() {
   }, [data, filters, period, stance]);
   // every filter except the period: the month box picks money by the day it came
   const paidRows = useMemo(() => (data ? data.rows.filter((r) => r.status !== 'Cancelled' && passes(r, filters, { from: null, to: null, preset: 'all', applyTo: 'joining' }, stance)) : []), [data, filters, stance]);
+  // ONE CLIENT in view: money on that client's bank lines that no invoice has taken (shown with a minus). Only for one
+  // client - across all clients, old imports marked paid without receipts would make the figure wrong.
+  const extraLines = useMemo(() => {
+    if (new Set(paidRows.map((r) => r.clientId)).size !== 1) return [];
+    return [...new Map(paidRows.flatMap((r) => r.bankLines || []).filter((b) => b.extra > 0.5).map((b) => [b.txnId, b])).values()];
+  }, [paidRows]);
   // ONE CLIENT = ONE ROW. The register's candidate rows are grouped (invoices/clientInvoice.js)
   // AFTER the filters, so every card, chip, the TOTAL and the downloads still add up the same rows.
   const index = useMemo(() => groupIndex(data?.rows || []), [data]);
@@ -1130,7 +1136,16 @@ export default function Invoices() {
               {/* founder 2026-12-03: what actually came, and the TDS the client cut on it */}
               <div className="inv-badge" title="Money that actually came in, and the TDS cut on those invoices">
                 <span>Received (actual)</span>
-                <strong>{money2(totals.received)}</strong>
+                {(() => {
+                  const extra = sumOf(extraLines.filter((b) => !periodOn(period) || (String(b.date) >= String(period.from) && String(b.date) <= String(period.to))), (b) => b.extra);
+                  if (!(extra > 0.5)) return <strong>{money2(totals.received)}</strong>;
+                  return (
+                    <>
+                      <strong>{money2(totals.received + extra)}</strong>
+                      <em className="inv-tdssplit" data-testid="inv-extra">On these invoices {money2(totals.received)} · <b className="inv-paidwarn">Extra received, on no invoice: − {money2(extra)}</b></em>
+                    </>
+                  );
+                })()}
                 {/* founder 2026-12-04: the card above counts by INVOICE date; this counts by the day the money came, whatever the invoice's date */}
                 {periodOn(period) && (() => {
                   const came = sumOf(paidRows.flatMap((r) => r.payments || []).filter((p) => String(p.date) >= String(period.from) && String(p.date) <= String(period.to)), (p) => p.amount);
