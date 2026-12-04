@@ -129,7 +129,8 @@ function ShareBox({ picked, docs, onDone }) {
         <>
           {!mailClient ? (
             <>
-              <input className="input" placeholder="Search the client to mail…" value={q} onChange={(e) => setQ(e.target.value)} />
+              <input className="input" placeholder="Search the client by name…" value={q} onChange={(e) => setQ(e.target.value)} />
+              {/@/.test(q) && <div className="small-muted" style={{ color: '#b54708' }}>That looks like a mail ID: type it in the "Other mail IDs" box below, not here.</div>}
               <div style={{ maxHeight: 200, overflowY: 'auto', border: '1px solid var(--line, #e4e4e7)', borderRadius: 6, padding: 6 }}>
                 {clients === null ? <div className="small-muted">Loading clients…</div> : shown.map((c) => (
                   <button key={c.id} type="button" className="link-btn" style={{ display: 'block', textAlign: 'left', padding: '4px 2px', width: '100%' }} onClick={() => pickMailClient(c)}>{c.name}</button>

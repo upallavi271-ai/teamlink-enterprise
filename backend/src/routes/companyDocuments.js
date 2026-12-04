@@ -272,7 +272,8 @@ staff.post('/mail', wrap(async (req, res) => {
     const ext = (String(d.fileName || '').match(/\.(pdf|png|jpe?g)$/i) || ['.pdf'])[0];
     files.push({ filename: `${d.title.replace(/[^\w.\- ()]+/g, ' ').trim()}${ext}`, path: full, contentType: d.fileMime || 'application/pdf' });
   }
-  const company = await require('../utils/portalAccess').companyName().catch(() => 'TeamLink'); // eslint-disable-line global-require
+  const co = await prisma.company.findFirst({ select: { name: true } }).catch(() => null);
+  const company = (co && co.name) || 'TeamLink';
   let reply = {};
   try { const id = await require('../utils/candidateComms').senderIdentity(req.user); if (id.senderEmail) reply = { senderEmail: id.senderEmail, senderName: id.senderName }; } catch { reply = {}; } // eslint-disable-line global-require
   const who = reply.senderName || actorOf(req);
