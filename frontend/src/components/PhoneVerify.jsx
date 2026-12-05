@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import api from '../api';
 
 // ---------------------------------------------------------------------------
@@ -29,12 +29,20 @@ export default function PhoneVerify({ phone, locked = false, refreshKey = 0, onS
   const [note, setNote] = useState('');
   const [wait, setWait] = useState(0);
 
-  const read = () => api.get('/employees/me/verify/mobile-state', { params: { phone: typed } })
-    .then((r) => { setState(r.data); setWait(r.data.resendWait || 0); return r.data; })
-    .catch(() => { setState(null); return null; });
+  // Only the newest answer counts (founder 2026-12-05): a slow reply for a half-typed number used to arrive after the right one and leave
+  // "A mobile number is 10 digits" under a full number. askedFor keeps an older complaint off the screen while the new check is on its way.
+  const latest = useRef(0);
+  const read = () => {
+    latest.current += 1;
+    const mine = latest.current;
+    return api.get('/employees/me/verify/mobile-state', { params: { phone: typed } })
+      .then((r) => { if (mine !== latest.current) return null; setState({ ...r.data, askedFor: typed }); setWait(r.data.resendWait || 0); return r.data; })
+      .catch(() => { if (mine === latest.current) setState(null); return null; });
+  };
 
   // Re-read whenever the number in the box settles.
   useEffect(() => {
+    latest.current += 1; // whatever is still on its way is about the old number
     setError(''); setNote(''); setCode('');
     if (!typed) { setState(null); return undefined; }
     const t = setTimeout(read, 400);
@@ -122,7 +130,7 @@ export default function PhoneVerify({ phone, locked = false, refreshKey = 0, onS
   return (
     <div className="verify-inline" data-testid="phone-verify">
       <div className="verify-inline-row">
-        {state && !valid && <span className="status pending">{state.problem || 'Enter a valid mobile number'}</span>}
+        {state && !valid && state.askedFor === typed && <span className="status pending">{state.problem || 'Enter a valid mobile number'}</span>}
         {state && valid && verified && <span className="status approved" data-testid="phone-verified">✓ Mobile verified</span>}
         {state && valid && !verified && <span className="status priority-high" data-testid="phone-not-verified">Not verified</span>}
         {state && valid && !verified && (
