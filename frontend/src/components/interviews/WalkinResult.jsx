@@ -6,7 +6,7 @@
 //                     (open seats from the HRMS vacancy plan, or a new one typed) - that makes the HRMS employee
 //   Joined / Hired    "HRMS login": the company email (optionally the cPanel mailbox) -> login -> sign-in details to their personal mail
 // Server: routes/walkin.js  /walkin/result/*, /walkin/flow/*.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import api from '../../api';
 import { Modal } from '../proto.jsx';
 
@@ -185,7 +185,7 @@ function AcceptDialog({ c, flow, onClose, onDone }) {
 }
 
 // ---- Offer accepted: the joining letter, then Joined ---------------------------------------------------------------------
-function JoiningDialog({ c, flow, onClose, onDone }) {
+function JoiningDialog({ c, flow, onClose, onDone, onSkip }) {
   const j = flow.joiningLetter || {};
   const [joiningDate, setJoiningDate] = useState(j.joiningDate || flow.offer.joiningDate || today());
   const [reportingTime, setReportingTime] = useState(j.reportingTime || '09:30');
@@ -200,7 +200,7 @@ function JoiningDialog({ c, flow, onClose, onDone }) {
   return (
     <Modal title={`Joining letter: ${c.name}`} onClose={onClose} footer={(
       <>
-        <button type="button" className="btn" onClick={onClose}>Cancel</button>
+        {onSkip ? <button type="button" className="btn btn-ghost" onClick={onSkip}>They came already: Joined</button> : <button type="button" className="btn" onClick={onClose}>Cancel</button>}
         <button type="button" className="btn" disabled={!ready || !!busy} onClick={see}>{busy === 'see' ? 'Making…' : 'See the letter (PDF)'}</button>
         <button type="button" className="btn btn-primary" disabled={!ready || !!busy} onClick={send}>{busy === 'send' ? 'Sending…' : `Send to ${(flow.candidate && flow.candidate.email) || 'their mail'}`}</button>
       </>
@@ -246,7 +246,7 @@ function JoinedDialog({ c, flow, onClose, onDone }) {
 
 function AcceptedDialog({ c, flow, onClose, onDone }) {
   const [step, setStep] = useState(flow.joiningLetter && flow.joiningLetter.sentAt ? '' : 'letter');
-  if (step === 'letter') return <JoiningDialog c={c} flow={flow} onClose={onClose} onDone={onDone} />;
+  if (step === 'letter') return <JoiningDialog c={c} flow={flow} onClose={onClose} onDone={onDone} onSkip={() => setStep('joined')} />;
   if (step === 'joined') return <JoinedDialog c={c} flow={flow} onClose={onClose} onDone={onDone} />;
   const j = flow.joiningLetter;
   return (
@@ -281,7 +281,19 @@ function LoginDialog({ c, flow, onClose, onDone }) {
 
 const LABEL = { SELECTED: 'Offer letter', OFFER: 'Offer accepted?', OFFER_ACCEPTED: 'Joining', JOINED: 'HRMS login', HIRED: 'HRMS login' };
 
-export default function WalkinResult({ c, onDone }) {
+// the Candidates rows carry the candidate's id in c.id and the application's in c.latestApplicationId
+const appIdOf = (c) => (c && (c.latestApplicationId || c.rowId || c.id)) || null;
+
+// "Prepare offer" / "Offer answer" / "Mark joined" on an internal row open these steps in place (founder 2026-12-05: "redirect avvakudadhu,
+// akkadey prepare avvali, prepare ayyaka send button raavali"): pages/Candidates.jsx sends this event; handled = a step opened.
+export function openWalkinStep(c) {
+  const detail = { id: appIdOf(c), handled: false };
+  window.dispatchEvent(new CustomEvent('walkin-step', { detail }));
+  return detail.handled;
+}
+
+export default function WalkinResult({ c: row, onDone, hideButton = false }) {
+  const c = row ? { ...row, id: appIdOf(row) } : row;
   const [can, setCan] = useState(false);
   const [open, setOpen] = useState(false);
   const [flow, setFlow] = useState(null);
@@ -290,6 +302,13 @@ export default function WalkinResult({ c, onDone }) {
   const stage = c && c.currentStage;
   const after = ['JOINED', 'HIRED'].includes(stage);
   useEffect(() => { let on = true; canRecord().then((v) => { if (on) setCan(v); }); return () => { on = false; }; }, []);
+  const startRef = useRef(null);
+  useEffect(() => {
+    if (!can || !c || !c.internal) return undefined;
+    const on = (e) => { if (e.detail && e.detail.id === c.id && startRef.current) { e.detail.handled = true; startRef.current(); } };
+    window.addEventListener('walkin-step', on);
+    return () => window.removeEventListener('walkin-step', on);
+  }, [can, c && c.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // a joined row shows "HRMS login" only while the employee has none
   useEffect(() => {
     if (!can || !c || !c.internal || !after) return undefined;
@@ -301,10 +320,11 @@ export default function WalkinResult({ c, onDone }) {
   if (after && !(flow && flow.employee && !flow.employee.hasLogin)) return msg ? <span className="small-muted" style={{ fontSize: 11.5 }}>{msg}</span> : null;
   const label = BEFORE.includes(stage) ? LABEL[stage] : 'Result';
   const start = async (e) => {
-    e.stopPropagation(); setErr('');
+    if (e) e.stopPropagation(); setErr('');
     if (!BEFORE.includes(stage)) { setOpen(true); return; }
     try { const r = await api.get(`/walkin/flow/${c.id}`); setFlow(r.data); setOpen(true); } catch (x) { setErr(errOf(x, 'Could not open it.')); }
   };
+  startRef.current = () => start();
   const done = (m) => { setOpen(false); setMsg(m); if (onDone) onDone(); };
   const close = () => setOpen(false);
   let dialog = null;
@@ -317,7 +337,7 @@ export default function WalkinResult({ c, onDone }) {
   }
   return (
     <>
-      <button type="button" className="btn btn-sm" title="Internal hiring: the next step for this candidate" onClick={start}>{label}</button>
+      {!hideButton && <button type="button" className="btn btn-sm" title="Internal hiring: the next step for this candidate" onClick={start}>{label}</button>}
       {(msg || err) && <span className={err ? 'error-text' : 'small-muted'} style={{ fontSize: 11.5 }}>{err || msg}</span>}
       {dialog}
     </>

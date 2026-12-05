@@ -116,7 +116,7 @@ import {
 } from '../components/JobPicker.jsx';
 // The look of this page (founder 2026-11-21: "make this page look more attractive"): loaded last, so it sits over the kit's rules.
 import '../components/candidates-v4/candidatesLook.css';
-import WalkinResult from '../components/interviews/WalkinResult.jsx'; // the in-person interview result on internal hiring rows (2026-12-05)
+import WalkinResult, { openWalkinStep } from '../components/interviews/WalkinResult.jsx'; // the in-person interview result on internal hiring rows (2026-12-05)
 import InterviewEditModal from '../components/interviews/InterviewEditModal.jsx'; // reschedule / edit an interview from the row (2026-12-02)
 
 // A soft colour per person for the initials circle (the same name always gets the same colour).
@@ -1021,6 +1021,8 @@ export default function Candidates() {
     if (a.kind === 'schedule') { setBookFor(bookPreset(c)); return; }
     if (a.kind === 'ivedit') { setIvEditFor({ id: c.latestApplicationId, name: c.name }); return; } // reschedule / edit interview (2026-12-02)
     // e2e gaps 2 / 10: the offer is prepared on the profile; Offers screen link.
+    // internal hiring: the offer, its answer and the joining open in place on the row (components/interviews/WalkinResult.jsx), not on another page
+    if (c.internal && walkinRouted(a) && openWalkinStep(c)) return;
     if (a.kind === 'link') { navigate(a.href); return; }
     if (a.kind === 'prepare_offer') { openRow(c); return; }
     // ATS layout v3: Verify · TL check · BDE Review · Client response · Joined.
@@ -2955,6 +2957,9 @@ function PhoneCards({
   );
 }
 
+// the internal-hiring actions that open the in-place steps instead (offer, its answer, the joining)
+const walkinRouted = (a) => !!a && (a.kind === 'prepare_offer' || (a.kind === 'link' && a.href === '/ats/offers') || (a.kind === 'popup' && a.popup === 'joined'));
+
 // THE ONE NEXT ACTION: the move THIS login owns at this step, as one button
 // that does it; anyone else sees whose move it is.
 function NextCell({ c, ctx, onOpen }) {
@@ -2983,7 +2988,7 @@ function NextCell({ c, ctx, onOpen }) {
           <AskToBook applicationId={c.id} requested={c.interviewRequest || null} onDone={() => ctx.reload && ctx.reload()} />
         )}
         {/* internal hiring: HR records the in-person interview's result (Selected / Rejected with a reason / Joined into a department) */}
-        {live && c.internal && <WalkinResult c={c} onDone={() => ctx && ctx.reload && ctx.reload()} />}
+        {live && c.internal && <WalkinResult c={c} hideButton={acts.some(walkinRouted)} onDone={() => ctx && ctx.reload && ctx.reload()} />}
         {live && c.interviewRequest && !(ctx && askable(ctx.user, c.currentStage, c.interviewStatus, c.internal)) && <InterviewRequested request={c.interviewRequest} />}
         {acts.length === 0 && live && c.pipelineStatus === 'Hold' && (
           <button type="button" className="link-btn cpl-next" onClick={onOpen}>Review hold →</button>
