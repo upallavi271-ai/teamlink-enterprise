@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../../api';
 import StatusChip from '../ui/StatusChip.jsx';
-import { when, STATUS_WORD, STATUS_TONE } from './remUtil.js';
+import { when, STATUS_WORD, STATUS_TONE, istDate, istTime, fromIst } from './remUtil.js';
 
 // ---------------------------------------------------------------------------
 // The schedules of the advanced scheduler (utils/messageSchedules.js), shared by the candidate tab and the Scheduled Messages page:
@@ -23,22 +23,68 @@ export async function scheduleAction(s, kind) {
   return api.post(`/ats/scheduled-messages/${s.id}/resume`, {});
 }
 
+// ONE message of a schedule (2026-12-05): change its time, cancel it, or try a failed one again - the others are not touched
+function OccActions({ o, onDone }) {
+  const [moving, setMoving] = useState(false);
+  const [day, setDay] = useState(istDate(o.scheduledAt));
+  const [hm, setHm] = useState(istTime(o.scheduledAt));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const go = async (action, body = {}) => {
+    setBusy(true); setErr('');
+    try { const r = await api.post(`/ats/scheduled-messages/occurrence/${o.id}/${action}`, body); setMoving(false); onDone(r.data.message); } catch (e) { setErr(e.response?.data?.error || 'Could not do that.'); } finally { setBusy(false); }
+  };
+  if (o.status === 'planned') {
+    return (
+      <div>
+        {!moving && (
+          <span style={{ display: 'inline-flex', gap: 4 }}>
+            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setMoving(true)}>Change time</button>
+            <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => { if (window.confirm('Cancel only this message? The others stay.')) go('cancel'); }}>Cancel</button>
+          </span>
+        )}
+        {moving && (
+          <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap' }}>
+            <input type="date" aria-label="New date" value={day} onChange={(e) => setDay(e.target.value)} />
+            <input type="time" aria-label="New time" value={hm} onChange={(e) => setHm(e.target.value)} />
+            <button type="button" className="btn btn-sm btn-primary" disabled={busy || !day || !hm} onClick={() => go('reschedule', { sendAt: fromIst(day, hm) })}>Save</button>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setMoving(false)}>Back</button>
+          </span>
+        )}
+        {err && <div className="rem-bad" style={{ fontSize: 11.5 }}>{err}</div>}
+      </div>
+    );
+  }
+  if (['failed', 'skipped'].includes(o.status)) {
+    return (
+      <div>
+        <button type="button" className="btn btn-sm" disabled={busy} onClick={() => go('retry')}>Retry</button>
+        {err && <div className="rem-bad" style={{ fontSize: 11.5 }}>{err}</div>}
+      </div>
+    );
+  }
+  return null;
+}
+
 export function OccurrenceTable({ id, refreshKey = 0 }) {
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
+  const [mine, setMine] = useState(0);
+  const [said, setSaid] = useState('');
   useEffect(() => {
     let live = true;
     api.get(`/ats/scheduled-messages/${id}`).then((r) => { if (live) setD(r.data); }).catch((e) => { if (live) setErr(e.response?.data?.error || 'Could not load the messages.'); });
     return () => { live = false; };
-  }, [id, refreshKey]);
+  }, [id, refreshKey, mine]);
   if (err) return <div className="rem-bad">{err}</div>;
   if (!d) return <div className="small-muted">Loading…</div>;
   const full = d.access === 'full';
   return (
     <div style={{ overflowX: 'auto' }} data-testid="sm-occurrences">
       {d.schedule.stopReason && <div className="rem-hist" style={{ marginBottom: 4 }}>{`Stopped: ${d.schedule.stopReason}`}</div>}
+      {said && <div className="notice green" style={{ margin: '4px 0' }}>{said}</div>}
       <table className="rem-table">
-        <thead><tr><th>#</th><th>Scheduled</th><th>Sent</th><th>Delivered</th><th>Status</th>{full && <th>Provider id</th>}<th>Reason</th><th>Tries</th></tr></thead>
+        <thead><tr><th>#</th><th>Scheduled</th><th>Sent</th><th>Delivered</th><th>Status</th>{full && <th>Provider id</th>}<th>Reason</th><th>Tries</th>{full && <th aria-label="Actions" />}</tr></thead>
         <tbody>
           {d.occurrences.map((o) => (
             <tr key={o.id}>
@@ -50,9 +96,10 @@ export function OccurrenceTable({ id, refreshKey = 0 }) {
               {full && <td className="small-muted" style={{ fontSize: 11, overflowWrap: 'anywhere' }}>{o.providerMessageId || '—'}</td>}
               <td className="small-muted" style={{ fontSize: 11.5 }}>{o.failureReason || ''}</td>
               <td>{o.attempts || 0}</td>
+              {full && <td><OccActions o={o} onDone={(m) => { setSaid(m || 'Done.'); setMine((n) => n + 1); }} /></td>}
             </tr>
           ))}
-          {!d.occurrences.length && <tr><td colSpan={8} className="small-muted">No messages planned right now.</td></tr>}
+          {!d.occurrences.length && <tr><td colSpan={9} className="small-muted">No messages planned right now.</td></tr>}
         </tbody>
       </table>
       {d.schedule.kind === 'recurring' && d.schedule.endMode !== 'manual' && d.schedule.totalPlanned > d.occurrences.length && (

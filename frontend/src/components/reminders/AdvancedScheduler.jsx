@@ -153,3 +153,67 @@ export default function AdvancedScheduler({ value: r, onChange, timezones = [], 
     </div>
   );
 }
+
+// ---------------------------------------------------------------------------
+// MULTIPLE DATES × MULTIPLE TIMES (founder 2026-12-05: "one message -> multiple dates -> multiple times ... 3 dates x 3 times = 9 deliveries",
+// the third choice after One-time / Recurring). Dates and times are added and removed on their own; every date goes at every time; the count is
+// live and the engine (utils/messageSchedules.js kind 'dates') makes one message per pair, each changed, cancelled and tracked by itself.
+// ---------------------------------------------------------------------------
+export function defaultDates() {
+  const t = addDays(istDate(new Date().toISOString()), 1);
+  return { kind: 'dates', dates: [t], times: ['10:00'], timezone: 'Asia/Kolkata', newDate: addDays(t, 1), newTime: '13:00' };
+}
+export const datesPayload = (v) => ({ kind: 'dates', dates: v.dates, times: v.times, timezone: v.timezone || 'Asia/Kolkata' });
+const dayWords = (ymd) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+const hmWords = (hm) => { const [h, m] = hm.split(':').map(Number); return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+
+export function DatesTimesPicker({ value: v, onChange, timezones = [], hours = { start: '07:00', end: '20:00' }, todayMin }) {
+  const set = (p) => onChange({ ...v, ...p });
+  const minDay = todayMin || istDate(new Date().toISOString());
+  const addDate = () => { if (v.newDate && !v.dates.includes(v.newDate)) set({ dates: [...v.dates, v.newDate].sort(), newDate: addDays(v.newDate, 1) }); };
+  const addTime = () => { if (v.newTime && !v.times.includes(v.newTime)) set({ times: [...v.times, v.newTime].sort() }); };
+  const total = v.dates.length * v.times.length;
+  const chip = (label, onRemove, key) => (
+    <span key={key} className="sm-chip" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, border: '1px solid var(--line, #d6dbe4)', borderRadius: 999, padding: '3px 6px 3px 10px', margin: '0 6px 6px 0', fontSize: 13 }}>
+      {label}
+      <button type="button" className="link-btn" aria-label={`Remove ${label}`} title="Remove" onClick={onRemove} style={{ fontSize: 15, lineHeight: 1 }}>×</button>
+    </span>
+  );
+  return (
+    <div className="sm-adv" data-testid="sm-dates">
+      <div className="sm-label">Selected dates</div>
+      <div>{v.dates.length ? v.dates.map((d) => chip(dayWords(d), () => set({ dates: v.dates.filter((x) => x !== d) }), d)) : <span className="small-muted">No date yet.</span>}</div>
+      <div className="rem-actions" style={{ alignItems: 'center' }}>
+        <input type="date" aria-label="Date to add" min={minDay} value={v.newDate || ''} onChange={(e) => set({ newDate: e.target.value })} />
+        <button type="button" className="btn btn-sm" disabled={!v.newDate || v.dates.includes(v.newDate)} onClick={addDate}>+ Add date</button>
+      </div>
+
+      <div className="sm-label">Selected times</div>
+      <div>{v.times.length ? v.times.map((t) => chip(hmWords(t), () => set({ times: v.times.filter((x) => x !== t) }), t)) : <span className="small-muted">No time yet.</span>}</div>
+      <div className="rem-actions" style={{ alignItems: 'center' }}>
+        <input type="time" aria-label="Time to add" value={v.newTime || ''} onChange={(e) => set({ newTime: e.target.value })} />
+        <button type="button" className="btn btn-sm" disabled={!v.newTime || v.times.includes(v.newTime)} onClick={addTime}>+ Add time</button>
+        <span className="small-muted">{`Times between ${hours.start} and ${hours.end} (the company's sending hours)`}</span>
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, margin: '10px 0 4px' }}>
+        <b style={{ fontSize: 26 }} data-testid="sm-dates-total">{total}</b>
+        <span>{`message${total === 1 ? '' : 's'} · ${v.dates.length} date${v.dates.length === 1 ? '' : 's'} × ${v.times.length} time${v.times.length === 1 ? '' : 's'} = ${total}`}</span>
+      </div>
+      {total > 0 && total <= 60 && (
+        <div style={{ overflowX: 'auto' }}>
+          <table className="table" style={{ fontSize: 12.5, width: 'auto' }}>
+            <thead><tr><th>Date</th>{v.times.map((t) => <th key={t}>{hmWords(t)}</th>)}</tr></thead>
+            <tbody>{v.dates.map((d) => <tr key={d}><td>{dayWords(d)}</td>{v.times.map((t) => <td key={t} style={{ color: '#1f7a4d' }}>Send</td>)}</tr>)}</tbody>
+          </table>
+        </div>
+      )}
+      {total > 100 && <div className="rem-bad">The most is 100 messages in one schedule. Remove some dates or times.</div>}
+
+      <div className="sm-label">Timezone</div>
+      <select aria-label="Timezone" value={v.timezone} onChange={(e) => set({ timezone: e.target.value })}>
+        {(timezones.length ? timezones : [{ value: 'Asia/Kolkata', label: 'India (IST)' }]).map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+      </select>
+    </div>
+  );
+}

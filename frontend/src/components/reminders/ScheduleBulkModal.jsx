@@ -5,7 +5,7 @@ import {
   istDate, istTime, fromIst, addDays, when,
 } from './remUtil.js';
 import AdvancedScheduler, {
-  defaultRecurring, specPayload, useSchedulePreview, ScheduleSummary,
+  defaultRecurring, specPayload, useSchedulePreview, ScheduleSummary, DatesTimesPicker, defaultDates, datesPayload,
 } from './AdvancedScheduler.jsx';
 import './reminders.css';
 
@@ -23,7 +23,8 @@ export default function ScheduleBulkModal({ candidates = [], schedule = null, on
   const [opt, setOpt] = useState(null);
   const [loadErr, setLoadErr] = useState('');
   const [channel, setChannel] = useState(schedule ? schedule.channel : 'WhatsApp');
-  const [howOften, setHowOften] = useState(schedule && schedule.kind === 'recurring' ? 'rec' : (schedule ? 'one' : 'rec'));
+  const [howOften, setHowOften] = useState(schedule && schedule.kind === 'dates' ? 'dates' : (schedule && schedule.kind === 'recurring' ? 'rec' : (schedule ? 'one' : 'rec')));
+  const [multi, setMulti] = useState(() => (schedule && schedule.kind === 'dates' ? { ...defaultDates(), dates: schedule.dates || [], times: schedule.times || [], timezone: schedule.timezone || 'Asia/Kolkata' } : defaultDates()));
   const start = schedule ? (schedule.nextAt || schedule.startAt) : null;
   const [date, setDate] = useState(start ? istDate(start) : addDays(istDate(new Date().toISOString()), 1));
   const [time, setTime] = useState(start ? istTime(start) : '10:00');
@@ -47,13 +48,14 @@ export default function ScheduleBulkModal({ candidates = [], schedule = null, on
     }).catch((e) => setLoadErr(e.response?.data?.error || 'Could not open the scheduler.'));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const sendAt = fromIst(date, time);
-  const payload = howOften === 'rec' ? specPayload(rec) : (sendAt ? { kind: 'one-time', startAt: sendAt } : null);
+  const payload = howOften === 'dates' ? datesPayload(multi) : (howOften === 'rec' ? specPayload(rec) : (sendAt ? { kind: 'one-time', startAt: sendAt } : null));
   const pv = useSchedulePreview(payload, !!opt);
   const title = schedule ? `Change the schedule - ${schedule.candidate ? schedule.candidate.name : ''}` : `Schedule a message - ${candidates.length} candidate${candidates.length === 1 ? '' : 's'}`;
 
   async function submit() {
     setErr('');
     if (!body.trim()) { setErr('Write the message first.'); return; }
+    if (howOften === 'dates' && !(multi.dates.length && multi.times.length)) { setErr('Add at least one date and one time.'); return; }
     setBusy(true);
     try {
       const words = { channel, body, ...(channel === 'Email' ? { subject } : {}) };
@@ -129,6 +131,7 @@ export default function ScheduleBulkModal({ candidates = [], schedule = null, on
             <div className="rem-quick" role="group" aria-label="One-time or recurring">
               <button type="button" className={`btn btn-sm${howOften === 'one' ? ' btn-primary' : ''}`} aria-pressed={howOften === 'one'} disabled={!!schedule && schedule.kind === 'recurring'} onClick={() => setHowOften('one')}>One-time message (send once)</button>
               <button type="button" className={`btn btn-sm${howOften === 'rec' ? ' btn-primary' : ''}`} aria-pressed={howOften === 'rec'} onClick={() => setHowOften('rec')}>Recurring message (send multiple times)</button>
+              <button type="button" className={`btn btn-sm${howOften === 'dates' ? ' btn-primary' : ''}`} aria-pressed={howOften === 'dates'} onClick={() => setHowOften('dates')}>Multiple dates × multiple times</button>
             </div>
             {howOften === 'one' && (
               <div className="rem-actions" style={{ marginTop: 6 }}>
@@ -136,6 +139,7 @@ export default function ScheduleBulkModal({ candidates = [], schedule = null, on
                 <input type="time" aria-label="Time" value={time} onChange={(e) => setTime(e.target.value)} />
               </div>
             )}
+            {howOften === 'dates' && <DatesTimesPicker value={multi} onChange={setMulti} timezones={opt.timezones} hours={{ start: opt.hours.windowStart, end: opt.hours.windowEnd }} />}
             {howOften === 'rec' && <AdvancedScheduler value={rec} onChange={setRec} timezones={opt.timezones} hours={{ start: opt.hours.windowStart, end: opt.hours.windowEnd }} />}
           </div>
           <div>

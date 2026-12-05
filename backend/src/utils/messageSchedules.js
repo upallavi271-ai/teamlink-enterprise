@@ -47,7 +47,8 @@ const {
 } = SR.internals;
 
 const CHANNELS = ['WhatsApp', 'SMS', 'Email'];
-const KINDS = ['one-time', 'recurring'];
+const KINDS = ['one-time', 'recurring', 'dates']; // dates = MULTIPLE DATES x MULTIPLE TIMES (founder 2026-12-05)
+const MANY = (k) => k === 'recurring' || k === 'dates'; // a schedule of more than one message
 const FREQS = ['daily', 'weekly', 'monthly', 'custom'];
 const UNITS = ['hours', 'days', 'weeks'];
 const END_MODES = ['count', 'until', 'manual'];
@@ -124,6 +125,7 @@ const whenWords = (ms, tz) => `${WD[partsOf(ms, tz).wd]} ${longDate(ms, tz)}, ${
 function* timesOf(spec, afterMs = -Infinity) {
   const tz = spec.timezone;
   const start = spec.startMs;
+  if (spec.kind === 'dates') { for (const t of spec.slots || []) if (t > afterMs) yield t; return; } // every chosen date x every chosen time, in order
   if (spec.kind !== 'recurring') { if (start > afterMs) yield start; return; }
   const hm = localHm(start, tz);
   const day0 = localDay(start, tz);
@@ -194,14 +196,16 @@ function planTimes(spec, cap = MAX_OCCURRENCES) {
   for (const t of timesOf(spec)) {
     if (spec.kind === 'recurring' && spec.endMode === 'until' && localDay(t, spec.timezone) > spec.endDate) break;
     out.push(t);
-    if (spec.kind !== 'recurring') break;
+    if (!MANY(spec.kind)) break;
     if (spec.endMode === 'count' && out.length >= spec.totalCount) break;
     if (out.length > cap) break;
   }
   return out;
 }
 
+const datesWords = (s) => { const nd = (s.dates || []).length; const nt = (s.times || []).length; return `${nd} date${nd === 1 ? '' : 's'} × ${nt} time${nt === 1 ? '' : 's'}`; };
 function frequencyWords(s) {
+  if (s.kind === 'dates') return datesWords(s);
   if (s.kind !== 'recurring') return 'One-time';
   if (s.frequency === 'daily') return 'Daily';
   if (s.frequency === 'weekly') return `Weekly on ${(s.weekdays || []).map((d) => WD[d]).join(', ')}`;
@@ -211,6 +215,7 @@ function frequencyWords(s) {
 }
 // "Daily x 5", "Weekly x 4", "One-time", "Every 2 days until 30 Nov 2026", "Daily (until stopped)"
 function frequencyLabel(s) {
+  if (s.kind === 'dates') return `${datesWords(s)} = ${(s.slots || []).length || s.totalCount || 0} messages`;
   if (s.kind !== 'recurring') return 'One-time';
   const base = s.frequency === 'weekly' ? 'Weekly' : s.frequency === 'monthly' ? 'Monthly' : frequencyWords(s);
   if (s.endMode === 'count') return `${base} x ${s.totalCount}`;
@@ -232,6 +237,7 @@ function summaryOf(spec) {
     notes.push(`In a month with fewer than ${spec.monthDay} days it goes on the last day of that month${short ? ` (for example ${longDate(short, tz)})` : ''}.`);
   }
   if (spec.kind === 'recurring' && spec.frequency === 'custom' && spec.intervalUnit === 'hours') notes.push(`Times outside the sending window (${spec.windowStart}-${spec.windowEnd}) are left out and not counted.`);
+  if (spec.kind === 'dates') notes.push(`${(spec.dates || []).length} date${(spec.dates || []).length === 1 ? '' : 's'} × ${(spec.times || []).length} time${(spec.times || []).length === 1 ? '' : 's'} = ${times.length} message${times.length === 1 ? '' : 's'}. Each one is its own message: it can be changed or cancelled by itself.`);
   if (manual) notes.push(`It goes on until you stop it. The next ${WINDOW_MAX} messages (or the next ${WINDOW_DAYS} days) are planned at a time and more are added as they go.`);
   const lines = [];
   if (first) {
@@ -259,6 +265,18 @@ function cleanSpec(b = {}, settings, base = null) {
   const st = b.startTime !== undefined ? b.startTime : null;
   if (sd || st) startMs = validDay(sd) && validHm(st) && timezone !== 'INVALID' ? zoned(sd, st, timezone) : NaN;
   else if (b.startAt !== undefined || b.sendAt !== undefined) { const t = Date.parse(b.startAt !== undefined ? b.startAt : b.sendAt); startMs = Number.isNaN(t) ? NaN : t; } else if (base && base.startAt) startMs = Date.parse(base.startAt);
+  // MULTIPLE DATES x MULTIPLE TIMES: every chosen date at every chosen time (in the chosen time zone), each pair once
+  let dates = []; let times = []; let slots = [];
+  if (kind === 'dates') {
+    const listOf = (v) => (Array.isArray(v) ? v : String(v || '').split(',')).map((x) => String(x).trim()).filter(Boolean);
+    dates = [...new Set(listOf(pick('dates', [])))].sort();
+    times = [...new Set(listOf(pick('times', [])))].sort();
+    const okD = dates.every(validDay); const okT = times.every(validHm);
+    if (!okD || !okT) { dates = okD ? dates : ['INVALID']; times = okT ? times : ['INVALID']; } else if (timezone !== 'INVALID') {
+      slots = [...new Set(dates.flatMap((d) => times.map((hm) => zoned(d, hm, timezone))))].sort((p, r) => p - r);
+    }
+    startMs = slots.length ? slots[0] : NaN;
+  }
   let weekdays = pick('weekdays', []);
   if (typeof weekdays === 'string') weekdays = weekdays.split(',').filter((v) => v !== '');
   weekdays = [...new Set((Array.isArray(weekdays) ? weekdays : []).map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6))].sort();
@@ -271,7 +289,10 @@ function cleanSpec(b = {}, settings, base = null) {
     intervalUnit: pick('intervalUnit', 'days'),
     startMs,
     endMode: kind === 'recurring' ? (END_MODES.includes(pick('endMode', 'count')) ? pick('endMode', 'count') : 'INVALID') : 'count',
-    totalCount: kind === 'recurring' ? intOr(pick('totalCount', null), null) : 1,
+    totalCount: kind === 'recurring' ? intOr(pick('totalCount', null), null) : (kind === 'dates' ? slots.length : 1),
+    dates,
+    times,
+    slots,
     endDate: pick('endDate', null) || null,
     timezone,
     windowStart: validHm(pick('windowStart', null)) ? pick('windowStart', null) : lo,
@@ -290,6 +311,19 @@ function validateSpec(spec, { now = new Date(), used = 0, startUnchanged = false
   if ((ws && !validHm(ws)) || (we && !validHm(we))) return bad('Write the sending window as HH:MM, for example 07:00 and 20:00.');
   if (hmMin(spec.windowStart) >= hmMin(spec.windowEnd)) return bad('The sending window must end after it starts.');
   if (hmMin(spec.windowStart) < hmMin(spec._adminLo) || hmMin(spec.windowEnd) > hmMin(spec._adminHi)) return bad(`The sending window must be inside ${spec._adminLo}-${spec._adminHi} (the company's sending hours).`);
+  if (spec.kind === 'dates') {
+    if (spec.dates.includes('INVALID') || spec.times.includes('INVALID')) return bad('Write every date as a date and every time as HH:MM.');
+    if (!spec.dates.length) return bad('Add at least one date.');
+    if (!spec.times.length) return bad('Add at least one time.');
+    if (spec.slots.length > MAX_OCCURRENCES) return bad(`${spec.dates.length} dates × ${spec.times.length} times = ${spec.slots.length} messages: the most is ${MAX_OCCURRENCES}. Remove some dates or times.`);
+    const outside = spec.times.filter((hm) => hmMin(hm) < hmMin(spec.windowStart) || hmMin(hm) > hmMin(spec.windowEnd));
+    if (outside.length) return bad(`${outside.join(', ')} is outside the sending window (${spec.windowStart}-${spec.windowEnd}). Pick times inside it.`);
+    if (!startUnchanged) {
+      const past = spec.slots.filter((t) => t < now.getTime() + MIN_AHEAD_MIN * MIN);
+      if (past.length) return bad(`${past.length === 1 ? 'One date and time is' : `${past.length} dates and times are`} already over or less than ${MIN_AHEAD_MIN} minutes away (${whenWords(past[0], spec.timezone)}). Remove ${past.length === 1 ? 'it' : 'them'} or pick later ones.`);
+    }
+    if (spec.slots[spec.slots.length - 1] > now.getTime() + MAX_AHEAD_DAYS * DAY) return bad('Pick dates within the next year.');
+  }
   if (spec.startMs === null || Number.isNaN(spec.startMs)) return bad('Pick the start date and time.');
   if (!startUnchanged) {
     if (spec.startMs < now.getTime() + MIN_AHEAD_MIN * MIN) return bad(`The start must be at least ${MIN_AHEAD_MIN} minutes from now (no past dates).`);
@@ -338,6 +372,7 @@ function ensure() {
         "exhausted" INTEGER NOT NULL DEFAULT 0, "lastGeneratedAt" TEXT,
         "createdById" TEXT, "createdBy" TEXT, "editedById" TEXT, "editedBy" TEXT, "createdAt" TEXT NOT NULL, "updatedAt" TEXT NOT NULL,
         "idemKey" TEXT, "history" TEXT, "sourceRowId" TEXT)`);
+      await x('ALTER TABLE "MessageSchedule" ADD COLUMN "slots" TEXT').catch((e) => { if (!/duplicate column/i.test(String(e && e.message))) throw e; }); // kind dates: {dates, times}
       await x('CREATE UNIQUE INDEX IF NOT EXISTS "MessageSchedule_idem" ON "MessageSchedule" ("idemKey") WHERE "idemKey" IS NOT NULL');
       await x('CREATE INDEX IF NOT EXISTS "MessageSchedule_cand" ON "MessageSchedule" ("candidateId","status")');
       await x('CREATE INDEX IF NOT EXISTS "MessageSchedule_app" ON "MessageSchedule" ("applicationId","trigger")');
@@ -394,8 +429,16 @@ async function adoptRow(rowOrId, extra = {}) {
 // ------------------------------------------------------------------ rows
 const getSched = async (id) => (await q('SELECT * FROM "MessageSchedule" WHERE "id" = ?', String(id)))[0] || null;
 const occOf = (sid) => q('SELECT * FROM "ScheduledReminder" WHERE "scheduleId" = ? ORDER BY "sendAt", "seq"', String(sid));
+function slotsOfRow(s) {
+  if (s.kind !== 'dates') return {};
+  let v = {};
+  try { v = JSON.parse(s.slots || '{}') || {}; } catch { v = {}; }
+  const dates = Array.isArray(v.dates) ? v.dates : []; const times = Array.isArray(v.times) ? v.times : []; const tz = s.timezone || 'Asia/Kolkata';
+  return { dates, times, slots: [...new Set(dates.flatMap((d) => times.map((hm) => zoned(d, hm, tz))))].sort((p, r) => p - r) };
+}
 function specOfRow(s) {
   return {
+    ...slotsOfRow(s),
     kind: s.kind, frequency: s.frequency, weekdays: String(s.weekdays || '').split(',').filter((v) => v !== '').map(Number), monthDay: s.monthDay == null ? null : Number(s.monthDay),
     intervalValue: s.intervalValue == null ? null : Number(s.intervalValue), intervalUnit: s.intervalUnit, startMs: Date.parse(s.startAt), endMode: s.endMode,
     totalCount: s.totalCount == null ? null : Number(s.totalCount), endDate: s.endDate, timezone: s.timezone || 'Asia/Kolkata', windowStart: s.windowStart || '07:00', windowEnd: s.windowEnd || '20:00',
@@ -423,14 +466,14 @@ function shapeSchedule(s, occ, extra = {}, full = true) {
   const spec = specOfRow(s);
   const planned = occ.filter((o) => ['planned', 'sending'].includes(o.status)).sort((a, b) => a.sendAt.localeCompare(b.sendAt));
   const sentRows = occ.filter((o) => o.sentAt).sort((a, b) => String(b.sentAt).localeCompare(String(a.sentAt)));
-  const totalPlanned = s.kind !== 'recurring' ? 1 : (s.endMode === 'count' ? Number(s.totalCount) : (s.endMode === 'until' ? (summaryOf(spec).total || occ.length) : null));
+  const totalPlanned = s.kind === 'dates' ? Number(s.totalCount) : s.kind !== 'recurring' ? 1 : (s.endMode === 'count' ? Number(s.totalCount) : (s.endMode === 'until' ? (summaryOf(spec).total || occ.length) : null));
   const done = c.sent + c.failed + c.skipped;
   return {
     id: s.id, candidateId: s.candidateId, applicationId: s.applicationId || null, requirementId: s.requirementId || null, recruiterId: s.recruiterId || null, interviewId: s.interviewId || null,
     candidate: extra.candidate || null, requirement: extra.requirement || null, recruiter: extra.recruiter || null,
     channel: s.channel, kind: s.kind, frequency: s.frequency, frequencyLabel: frequencyLabel(spec), frequencyWords: frequencyWords(spec),
     weekdays: spec.weekdays, monthDay: spec.monthDay, intervalValue: spec.intervalValue, intervalUnit: s.intervalUnit, endMode: s.endMode, totalCount: s.totalCount == null ? null : Number(s.totalCount), endDate: s.endDate,
-    timezone: spec.timezone, windowStart: spec.windowStart, windowEnd: spec.windowEnd, startAt: s.startAt,
+    timezone: spec.timezone, windowStart: spec.windowStart, windowEnd: spec.windowEnd, startAt: s.startAt, dates: spec.dates || null, times: spec.times || null,
     trigger: s.trigger || null, triggerLabel: s.trigger ? ((TRIGGERS.find((t) => t.key === s.trigger) || {}).label || s.trigger) : null, automatic: !!s.trigger,
     status: s.status, stopReason: s.stopReason || null, stoppedAt: s.stoppedAt || null, stoppedBy: s.stoppedBy || null,
     firstAt: occ.length ? occ.map((o) => o.sendAt).sort()[0] : s.startAt,
@@ -471,7 +514,7 @@ async function refresh(sid) {
   const c = countsOf(occ);
   let status;
   if (c.planned) status = (c.sent + c.failed + c.skipped) ? 'active' : 'upcoming';
-  else if (Number(s.exhausted) === 1 || s.kind !== 'recurring') status = c.sent ? 'completed' : (c.failed + c.skipped ? 'failed' : (c.cancelled ? 'cancelled' : 'completed'));
+  else if (Number(s.exhausted) === 1 || !MANY(s.kind)) status = c.sent ? 'completed' : (c.failed + c.skipped ? 'failed' : (c.cancelled ? 'cancelled' : 'completed'));
   else status = (c.sent + c.failed + c.skipped) ? 'active' : 'upcoming';
   if (status !== s.status) await x('UPDATE "MessageSchedule" SET "status" = ?, "updatedAt" = ? WHERE "id" = ?', status, nowIso(), sid);
   return { ...s, status };
@@ -486,6 +529,24 @@ async function extend(sid, { now = new Date() } = {}) {
     const occ = await occOf(sid);
     let used = occ.length;
     let planned = occ.filter((o) => ['planned', 'sending'].includes(o.status)).length;
+    // MULTIPLE DATES x TIMES: each chosen pair is planned once, known by its own slot (eventAt keeps the pair's time even when that one
+    // message is moved; a sent or cancelled pair is never planned again, also after the dates / times are changed). 20 waiting at a time.
+    if (s.kind === 'dates') {
+      const have = new Set(occ.map((o) => Date.parse(o.eventAt || o.sendAt)));
+      let seq = occ.reduce((m, o) => Math.max(m, Number(o.seq) || 0), 0);
+      const todo = (spec.slots || []).filter((t) => !have.has(t) && t > now.getTime());
+      let madeD = 0;
+      for (const t of todo) {
+        if (planned >= WINDOW_MAX) break;
+        seq += 1;
+        // eslint-disable-next-line no-await-in-loop
+        if (await insertOcc(s, seq, t)) { madeD += 1; planned += 1; }
+      }
+      const left = todo.length - madeD;
+      await x('UPDATE "MessageSchedule" SET "exhausted" = ?, "lastGeneratedAt" = ?, "updatedAt" = ? WHERE "id" = ?', left > 0 ? 0 : 1, nowIso(), nowIso(), sid);
+      await refresh(sid);
+      return madeD;
+    }
     const maxRow = occ.reduce((m, o) => Math.max(m, Date.parse(o.sendAt)), -Infinity);
     let after = Math.max(maxRow, spec.startMs - 1, s.kind === 'recurring' ? now.getTime() : -Infinity);
     const horizon = now.getTime() + WINDOW_DAYS * DAY;
@@ -493,7 +554,7 @@ async function extend(sid, { now = new Date() } = {}) {
     let exhausted = false;
     const it = timesOf(spec, after);
     while (planned < WINDOW_MAX) {
-      if (s.kind !== 'recurring' && used >= 1) { exhausted = true; break; }
+      if (!MANY(s.kind) && used >= 1) { exhausted = true; break; }
       if (s.endMode === 'count' && used >= Number(s.totalCount)) { exhausted = true; break; }
       const nx = it.next();
       if (nx.done) { exhausted = true; break; }
@@ -517,7 +578,7 @@ async function insertOcc(s, seq, atMs) {
   const t = nowIso();
   const iso = new Date(atMs).toISOString();
   const notify = [...new Set([s.createdById, s.recruiterId].filter(Boolean))].join(',');
-  const hist = JSON.stringify([{ at: t, by: 'System', text: `Planned: message ${seq}${s.kind === 'recurring' && s.endMode === 'count' ? ` of ${s.totalCount}` : ''} for ${stamp(iso)}` }]);
+  const hist = JSON.stringify([{ at: t, by: 'System', text: `Planned: message ${seq}${MANY(s.kind) && s.endMode === 'count' ? ` of ${s.totalCount}` : ''} for ${stamp(iso)}` }]);
   const n = await x(`INSERT OR IGNORE INTO "ScheduledReminder" ("id","applicationId","candidateId","kind","eventAt","sendAt","channel","templateKey","language","status","stepKey","createdById","createdBy","createdAt","updatedAt","notifyIds","history","subject","body","scheduleId","seq","idemKey")
     VALUES (?,?,?,'custom',?,?,?,'custom',?,'planned','MSG',?,?,?,?,?,?,?,?,?,?,?)`,
   newOccId(), s.applicationId || '', s.candidateId, iso, iso, s.channel, s.language || 'en', s.createdById || null, s.createdBy || null, t, t, notify, hist,
@@ -528,7 +589,7 @@ async function insertOcc(s, seq, atMs) {
 async function extendDue(now = new Date()) {
   await ensure();
   const cut = new Date(now.getTime() + (WINDOW_DAYS - 1) * DAY).toISOString();
-  const rows = await q('SELECT "id" FROM "MessageSchedule" WHERE "status" IN (\'upcoming\',\'active\') AND "kind" = \'recurring\' AND "exhausted" = 0 AND ("lastGeneratedAt" IS NULL OR "lastGeneratedAt" < ?) LIMIT 300', cut);
+  const rows = await q('SELECT "id" FROM "MessageSchedule" WHERE "status" IN (\'upcoming\',\'active\') AND "kind" IN (\'recurring\',\'dates\') AND "exhausted" = 0 AND ("lastGeneratedAt" IS NULL OR "lastGeneratedAt" < ?) LIMIT 300', cut);
   let n = 0;
   for (const r of rows) {
     // eslint-disable-next-line no-await-in-loop
@@ -586,7 +647,7 @@ async function plannedFor(candidateId) {
     // eslint-disable-next-line no-await-in-loop
     const occ = await occOf(s.id);
     const c = countsOf(occ);
-    if (s.kind !== 'recurring') n += c.planned;
+    if (!MANY(s.kind)) n += c.planned;
     else if (s.endMode === 'count') n += Math.max(0, Number(s.totalCount) - (c.sent + c.failed + c.skipped + c.cancelled));
     else if (s.endMode === 'until') { const all = summaryOf(specOfRow(s)).total || 0; n += Math.max(c.planned, all - (c.sent + c.failed + c.skipped + c.cancelled)); } else n += Math.max(c.planned, WINDOW_MAX);
   }
@@ -652,7 +713,7 @@ async function createOne(user, cid, ctx) {
   if (dup.length || dupRow.length) return { refused: { candidateId: cid, name: cand.name, status: 409, reason: 'This same message is already scheduled for this candidate at that first time.' } };
   const already = await plannedFor(cand.id);
   if (already + newCount > MAX_PLANNED_CANDIDATE) return { refused: { candidateId: cid, name: cand.name, status: 409, reason: `${cand.name} already has ${already} messages planned: the most is ${MAX_PLANNED_CANDIDATE} per candidate. Cancel some or plan fewer.` } };
-  if (spec.kind !== 'recurring') {
+  if (!MANY(spec.kind)) {
     const one = await q('SELECT COUNT(*) AS n FROM "ScheduledReminder" r LEFT JOIN "MessageSchedule" s ON s."id" = r."scheduleId" WHERE r."kind" = \'custom\' AND r."candidateId" = ? AND r."status" IN (\'planned\',\'sending\') AND (s."id" IS NULL OR s."kind" = \'one-time\')', cand.id);
     if (Number(one[0].n) >= SM.MAX_PLANNED) return { refused: { candidateId: cid, name: cand.name, status: 409, reason: `There are already ${SM.MAX_PLANNED} messages waiting for this candidate. Cancel one or wait until some are sent.` } };
   }
@@ -679,8 +740,9 @@ async function createOne(user, cid, ctx) {
     spec.kind === 'recurring' ? spec.frequency : null, spec.kind === 'recurring' && spec.frequency === 'weekly' ? spec.weekdays.join(',') : null,
     spec.kind === 'recurring' && spec.frequency === 'monthly' ? spec.monthDay : null, spec.kind === 'recurring' && spec.frequency === 'custom' ? spec.intervalValue : null,
     spec.kind === 'recurring' && spec.frequency === 'custom' ? spec.intervalUnit : null, new Date(spec.startMs).toISOString(), spec.kind === 'recurring' ? spec.endMode : 'count',
-    spec.kind === 'recurring' ? (spec.endMode === 'count' ? spec.totalCount : null) : 1, spec.kind === 'recurring' && spec.endMode === 'until' ? spec.endDate : null,
+    spec.kind === 'recurring' ? (spec.endMode === 'count' ? spec.totalCount : null) : (spec.kind === 'dates' ? spec.slots.length : 1), spec.kind === 'recurring' && spec.endMode === 'until' ? spec.endDate : null,
     spec.timezone, spec.windowStart, spec.windowEnd, user.id, who(user), t, t, idem, hist);
+    if (spec.kind === 'dates') await x('UPDATE "MessageSchedule" SET "slots" = ? WHERE "id" = ?', JSON.stringify({ dates: spec.dates, times: spec.times }), sid);
   } catch (e) {
     if (/UNIQUE/i.test(String(e.message)) && idem) { const had = (await q('SELECT * FROM "MessageSchedule" WHERE "idemKey" = ?', idem))[0]; if (had) return { created: { candidateId: cid, name: cand.name, scheduleId: had.id, repeated: true } }; }
     throw e;
@@ -779,13 +841,13 @@ async function edit(user, id, b = {}, { now = new Date() } = {}) {
   const channel = b.channel !== undefined ? b.channel : s.channel;
   const m = await SM.checkMessage(cand, { channel, subject: b.subject !== undefined ? b.subject : s.subject, body: b.body !== undefined ? b.body : s.body }, settings);
   if (m.error) return m;
-  const base = { ...s, weekdays: String(s.weekdays || '').split(',').filter((v) => v !== '').map(Number) };
+  const base = { ...s, weekdays: String(s.weekdays || '').split(',').filter((v) => v !== '').map(Number), ...slotsOfRow(s) };
   const startGiven = b.startDate !== undefined || b.startTime !== undefined || b.startAt !== undefined;
-  const spec = cleanSpec({ ...b, ...(startGiven ? {} : { startAt: s.startAt }) }, settings, base);
+  const spec = cleanSpec({ ...b, ...(startGiven || (b.kind || s.kind) === 'dates' ? {} : { startAt: s.startAt }) }, settings, base);
   if (s.kind === 'one-time' && spec.kind === 'recurring' && (await occOf(s.id)).some((o) => o.status !== 'planned')) return { status: 409, error: 'This message has already been handled. Make a new schedule instead.' };
   const occ = await occOf(s.id);
   const used = occ.filter((o) => o.status !== 'planned').length;
-  const startUnchanged = !startGiven || spec.startMs === Date.parse(s.startAt);
+  const startUnchanged = spec.kind === 'dates' ? JSON.stringify([spec.dates, spec.times]) === JSON.stringify([base.dates || [], base.times || []]) : (!startGiven || spec.startMs === Date.parse(s.startAt));
   const v = validateSpec(spec, { now, used, startUnchanged });
   if (v.error) return v;
   if (startUnchanged && s.kind === 'one-time' && Date.parse(s.startAt) < now.getTime() + MIN) return { status: 400, error: 'The time of this message has come: pick a new time to change it.' };
@@ -804,8 +866,9 @@ async function edit(user, id, b = {}, { now = new Date() } = {}) {
       "timezone" = ?, "windowStart" = ?, "windowEnd" = ?, "status" = CASE WHEN "status" = 'paused' THEN 'paused' ELSE 'upcoming' END, "exhausted" = 0, "lastGeneratedAt" = NULL, "editedById" = ?, "editedBy" = ?, "updatedAt" = ?, "history" = ? WHERE "id" = ?`,
     channel, channel === 'Email' ? (m.subj || SM.DEFAULT_SUBJECT) : null, m.text, spec.kind, spec.kind === 'recurring' ? spec.frequency : null, spec.kind === 'recurring' && spec.frequency === 'weekly' ? spec.weekdays.join(',') : null,
     spec.kind === 'recurring' && spec.frequency === 'monthly' ? spec.monthDay : null, spec.kind === 'recurring' && spec.frequency === 'custom' ? spec.intervalValue : null, spec.kind === 'recurring' && spec.frequency === 'custom' ? spec.intervalUnit : null,
-    new Date(spec.startMs).toISOString(), spec.kind === 'recurring' ? spec.endMode : 'count', spec.kind === 'recurring' ? (spec.endMode === 'count' ? spec.totalCount : null) : 1, spec.kind === 'recurring' && spec.endMode === 'until' ? spec.endDate : null,
+    new Date(spec.startMs).toISOString(), spec.kind === 'recurring' ? spec.endMode : 'count', spec.kind === 'recurring' ? (spec.endMode === 'count' ? spec.totalCount : null) : (spec.kind === 'dates' ? spec.slots.length : 1), spec.kind === 'recurring' && spec.endMode === 'until' ? spec.endDate : null,
     spec.timezone, spec.windowStart, spec.windowEnd, user.id, who(user), nowIso(), addHist(s, who(user), notes.join('; ')), s.id);
+    await x('UPDATE "MessageSchedule" SET "slots" = ? WHERE "id" = ?', spec.kind === 'dates' ? JSON.stringify({ dates: spec.dates, times: spec.times }) : null, s.id);
   });
   const fresh = await getSched(s.id);
   if (fresh.status !== 'paused') await extend(s.id, { now });
@@ -940,7 +1003,7 @@ async function after(r, now = new Date()) {
   if (!r || !r.scheduleId) return;
   try {
     const s = await getSched(r.scheduleId);
-    if (s && s.kind === 'recurring' && LIVE.includes(s.status)) await extend(s.id, { now });
+    if (s && MANY(s.kind) && LIVE.includes(s.status)) await extend(s.id, { now });
     await refresh(r.scheduleId);
   } catch (e) { console.error('[messageSchedules] after:', e.message); } // eslint-disable-line no-console
 }
@@ -1350,11 +1413,55 @@ async function preview(user, b = {}, { now = new Date() } = {}) {
   return { status: 200, ok: true, summary: v.summary };
 }
 
+// ------------------------------------------------------------------ ONE MESSAGE of a schedule (founder 2026-12-05: "each scheduled delivery individually
+// edit / cancel ... failed message retry ... without duplicating successful deliveries"). action: cancel | reschedule {sendAt} | retry
+async function occAction(user, occId, action, b = {}, { now = new Date() } = {}) {
+  await ensure();
+  const o = (await q('SELECT * FROM "ScheduledReminder" WHERE "id" = ? AND "scheduleId" IS NOT NULL', String(occId)))[0];
+  if (!o) return { status: 404, error: 'That message is not there.' };
+  const got = await loadFor(user, o.scheduleId);
+  if (got.error) return got;
+  const { s } = got;
+  const by = who(user);
+  const hist = (text) => { let h = []; try { h = JSON.parse(o.history || '[]'); } catch { h = []; } h.push({ at: nowIso(), by, text: txt(text, 300) }); return JSON.stringify(h.slice(-40)); };
+  let note;
+  if (action === 'cancel') {
+    if (o.status !== 'planned') return { status: 409, error: 'Only a message that is still waiting can be cancelled.' };
+    await x('UPDATE "ScheduledReminder" SET "status" = \'cancelled\', "reason" = ?, "history" = ?, "updatedAt" = ? WHERE "id" = ? AND "status" = \'planned\'', `Cancelled by ${by}`, hist(`Cancelled by ${by}`), nowIso(), o.id);
+    note = `Message ${o.seq || ''} (${stamp(o.sendAt)}) cancelled`;
+  } else if (action === 'reschedule') {
+    if (o.status !== 'planned') return { status: 409, error: 'Only a message that is still waiting can be moved.' };
+    const t = Date.parse(b.sendAt);
+    if (Number.isNaN(t)) return { status: 400, error: 'Pick the new date and time.' };
+    if (t < now.getTime() + MIN_AHEAD_MIN * MIN) return { status: 400, error: `Pick a time at least ${MIN_AHEAD_MIN} minutes from now.` };
+    if (t > now.getTime() + MAX_AHEAD_DAYS * DAY) return { status: 400, error: 'Pick a time within the next year.' };
+    const tz = s.timezone || 'Asia/Kolkata';
+    const lm = localMin(t, tz);
+    if (lm < hmMin(s.windowStart || '07:00') || lm > hmMin(s.windowEnd || '20:00')) return { status: 400, error: `The time must be inside the sending window (${s.windowStart}-${s.windowEnd}).` };
+    const iso = new Date(t).toISOString();
+    const clash = await q('SELECT "id" FROM "ScheduledReminder" WHERE "scheduleId" = ? AND "sendAt" = ? AND "id" <> ? AND "status" IN (\'planned\',\'sending\',\'sent\',\'delivered\') LIMIT 1', s.id, iso, o.id);
+    if (clash.length) return { status: 409, error: 'Another message of this schedule already goes at that time.' };
+    await x('UPDATE "ScheduledReminder" SET "sendAt" = ?, "history" = ?, "updatedAt" = ? WHERE "id" = ? AND "status" = \'planned\'', iso, hist(`Moved from ${stamp(o.sendAt)} to ${stamp(iso)} by ${by}`), nowIso(), o.id);
+    note = `Message ${o.seq || ''} moved from ${stamp(o.sendAt)} to ${stamp(iso)}`;
+  } else if (action === 'retry') {
+    if (!['failed', 'skipped'].includes(o.status)) return { status: 409, error: 'Only a message that failed can be tried again.' };
+    if (s.status === 'cancelled') return { status: 409, error: 'This schedule was cancelled.' };
+    const iso = new Date(now.getTime() + 2 * MIN).toISOString();
+    await x('UPDATE "ScheduledReminder" SET "status" = \'planned\', "reason" = NULL, "attempts" = 0, "nextAttemptAt" = NULL, "sendAt" = ?, "history" = ?, "updatedAt" = ? WHERE "id" = ? AND "status" IN (\'failed\',\'skipped\')', iso, hist(`Tried again by ${by}`), nowIso(), o.id);
+    if (['failed', 'completed'].includes(s.status)) await x('UPDATE "MessageSchedule" SET "status" = \'active\', "updatedAt" = ? WHERE "id" = ?', nowIso(), s.id);
+    note = `Message ${o.seq || ''} tried again (it goes in about 2 minutes)`;
+  } else return { status: 400, error: 'Unknown action.' };
+  await x('UPDATE "MessageSchedule" SET "history" = ?, "updatedAt" = ? WHERE "id" = ?', addHist(s, by, note), nowIso(), s.id);
+  await refresh(s.id);
+  await logAudit({ userId: user.id, actorName: by, action: `Scheduled message ${action === 'cancel' ? 'cancelled' : action === 'retry' ? 'tried again' : 'moved'}`, entity: 'Candidate', entityId: s.candidateId, toValue: note.slice(0, 300) }).catch(() => {});
+  return { ...(await getOne(user, s.id)), message: `${note}.` };
+}
+
 module.exports = {
   stopIds,
   CHANNELS, TIMEZONES, TRIGGERS, TRIGGER_KEY, STATUSES, OCC_STATUSES, MAX_OCCURRENCES, MAX_PLANNED_CANDIDATE, WINDOW_DAYS, WINDOW_MAX, EXPORT_HEADERS, NO_RESPONSE,
   ensure, migrateExisting, adoptRow, timesOf, planTimes, summaryOf, cleanSpec, validateSpec, frequencyLabel,
-  create, getOne, pause, resume, cancel, edit, listAll, exportRows, forCandidate, options, preview,
+  create, getOne, pause, resume, cancel, edit, occAction, listAll, exportRows, forCandidate, options, preview,
   extend, extendDue, refresh, gate, after, syncFromRow, stopWhere,
   loadTriggers, saveTriggers, fire, triggerState, onCandidateReply, onApplicationCreated, onStageMove, onAtsEvent, eventMiddleware,
   internals: { zoned, partsOf, localDay, localMin, clampForward, clampSameDay, getSched, occOf, plannedFor },

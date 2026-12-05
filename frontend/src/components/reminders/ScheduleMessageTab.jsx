@@ -5,7 +5,7 @@ import {
   istDate, istTime, fromIst, addDays, when, STATUS_WORD, STATUS_TONE,
 } from './remUtil.js';
 import AdvancedScheduler, {
-  defaultRecurring, specPayload, useSchedulePreview, ScheduleSummary,
+  defaultRecurring, specPayload, useSchedulePreview, ScheduleSummary, DatesTimesPicker, defaultDates, datesPayload,
 } from './AdvancedScheduler.jsx';
 import ScheduleList from './ScheduleList.jsx';
 import './reminders.css';
@@ -66,8 +66,9 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
   const [warn, setWarn] = useState('');
   const [busy, setBusy] = useState(false);
   // ADVANCED SCHEDULING (2026-11-20): one-time or recurring, more recipients, the live summary
-  const [howOften, setHowOften] = useState('one'); // one | rec
+  const [howOften, setHowOften] = useState('one'); // one | rec | dates (multiple dates x multiple times, 2026-12-05)
   const [rec, setRec] = useState(() => defaultRecurring());
+  const [multi, setMulti] = useState(() => defaultDates());
   const [others, setOthers] = useState([]); // more candidates: [{ id, name }]
   const [find, setFind] = useState('');
   const [found, setFound] = useState([]);
@@ -125,7 +126,8 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
     const t = setTimeout(() => { api.get('/candidates/picker', { params: { q: find.trim() } }).then((r) => setFound((r.data.rows || []).filter((c) => c.id !== candidateId && !others.some((o) => o.id === c.id)).slice(0, 8))).catch(() => setFound([])); }, 250);
     return () => clearTimeout(t);
   }, [find]); // eslint-disable-line react-hooks/exhaustive-deps
-  const advancedPayload = howOften === 'rec' ? specPayload(rec) : (sendAtIso ? { kind: 'one-time', startAt: sendAtIso } : null);
+  const timing = () => (howOften === 'dates' ? datesPayload(multi) : specPayload(rec));
+  const advancedPayload = howOften === 'rec' || howOften === 'dates' ? timing() : (sendAtIso ? { kind: 'one-time', startAt: sendAtIso } : null);
   const preview2 = useSchedulePreview(advancedPayload, !!d && d.access === 'full' && !editing);
   const insert = (text) => {
     const el = area.current;
@@ -147,18 +149,19 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
     if (!body.trim()) { setErr('Write the message first.'); return; }
     if (howOften === 'one' && !sendAtIso) { setErr('Pick the date and time when the message should go.'); return; }
     // a recurring message, a repeating schedule being changed, or more than one candidate: the schedule engine (/api/ats/scheduled-messages)
-    if (howOften === 'rec' || editSched || others.length) {
+    if (howOften === 'dates' && !(multi.dates.length && multi.times.length)) { setErr('Add at least one date and one time.'); return; }
+    if (howOften === 'rec' || howOften === 'dates' || editSched || others.length) {
       setBusy(true);
       try {
         const words = { channel, body, ...(channel === 'Email' ? { subject } : {}) };
         if (editSched) {
-          const r = await api.patch(`/ats/scheduled-messages/${editSched.id}`, { ...words, ...specPayload(rec) });
+          const r = await api.patch(`/ats/scheduled-messages/${editSched.id}`, { ...words, ...timing() });
           setNote(`Changes saved: ${r.data.schedule.frequencyLabel}. The messages already sent stay as they are.`);
         } else {
           const ids = [candidateId, ...others.map((o) => o.id)];
           const r = await api.post('/ats/scheduled-messages', {
             ...words, candidateIds: ids, ...(applicationId ? { applicationIds: { [candidateId]: applicationId } } : {}), idempotencyKey: idem.current,
-            ...(howOften === 'rec' ? specPayload(rec) : { kind: 'one-time', startAt: sendAtIso }),
+            ...(howOften === 'rec' || howOften === 'dates' ? timing() : { kind: 'one-time', startAt: sendAtIso }),
           });
           const s = r.data.summary;
           setNote(`Scheduled: ${s.label}${s.first ? `, first ${when(s.first)}` : ''}${ids.length > 1 ? ` - ${r.data.message}` : ''}.`);
@@ -186,7 +189,8 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
   };
   // a repeating schedule: its words and its timing come back into the form
   const editSchedule = (s) => {
-    setEditing(null); setEditSched(s); setHowOften('rec'); setChannel(s.channel); setBody(s.body || ''); setSubject(s.subject || ''); setErr(''); setNote(''); setResult(null);
+    setEditing(null); setEditSched(s); setHowOften(s.kind === 'dates' ? 'dates' : 'rec'); setChannel(s.channel);
+    if (s.kind === 'dates') setMulti({ ...defaultDates(), dates: s.dates || [], times: s.times || [], timezone: s.timezone || 'Asia/Kolkata' }); setBody(s.body || ''); setSubject(s.subject || ''); setErr(''); setNote(''); setResult(null);
     const start = s.nextAt || s.startAt;
     setRec({
       kind: 'recurring', frequency: s.frequency || 'daily', weekdays: s.weekdays && s.weekdays.length ? s.weekdays : [1], monthDay: s.monthDay || 1, intervalValue: s.intervalValue || 2, intervalUnit: s.intervalUnit || 'days',
@@ -262,8 +266,10 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
           <div className="rem-quick" role="group" aria-label="One-time or recurring" style={{ marginBottom: 6 }}>
             <button type="button" className={`btn btn-sm${howOften === 'one' ? ' btn-primary' : ''}`} aria-pressed={howOften === 'one'} disabled={!!editSched} onClick={() => setHowOften('one')}>One-time message (send once)</button>
             <button type="button" className={`btn btn-sm${howOften === 'rec' ? ' btn-primary' : ''}`} aria-pressed={howOften === 'rec'} onClick={() => setHowOften('rec')}>Recurring message (send multiple times)</button>
+            <button type="button" className={`btn btn-sm${howOften === 'dates' ? ' btn-primary' : ''}`} aria-pressed={howOften === 'dates'} onClick={() => setHowOften('dates')}>Multiple dates × multiple times</button>
           </div>
         )}
+        {howOften === 'dates' && <DatesTimesPicker value={multi} onChange={setMulti} timezones={(d.advanced && d.advanced.timezones) || []} hours={d.advanced ? d.advanced.window : undefined} />}
         {howOften === 'rec' && <AdvancedScheduler value={rec} onChange={setRec} timezones={(d.advanced && d.advanced.timezones) || []} hours={d.advanced ? d.advanced.window : undefined} />}
         {howOften === 'one' && (
         <>
