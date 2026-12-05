@@ -2981,6 +2981,7 @@ router.put('/:id', requirePerm(null, 'hrms', 'Employee Management', 'edit'), asy
     // profile show is now editable here too — joining date, the TL / STL
     // names and the reporting manager.
     'dateOfJoining', 'tl', 'stl', 'reportingManagerId',
+    'joiningDesignation',
   ];
   const data = {};
   editableFields.forEach((f) => { if (req.body[f] !== undefined) data[f] = req.body[f]; });
@@ -3057,6 +3058,9 @@ router.put('/:id', requirePerm(null, 'hrms', 'Employee Management', 'edit'), asy
       }
     }
   }
+
+  // Free text on purpose: it records what the person was called on the day they joined, which may be an old title.
+  if (data.joiningDesignation !== undefined) data.joiningDesignation = String(data.joiningDesignation || '').trim().slice(0, 120) || null;
 
   // DESIGNATION COMES FROM THE MASTER (DesignationRole). A legacy value already
   // on the record is kept (warned, not blocked); CHANGING to a value that is

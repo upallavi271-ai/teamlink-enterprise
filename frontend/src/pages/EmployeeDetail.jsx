@@ -38,6 +38,7 @@ const EDIT_FIELDS = [
   // THE FULL EDIT FORM (2026-09-29): the Add form / record fields the profile
   // used to show read-only.
   'dateOfJoining', 'tl', 'stl', 'reportingManagerId',
+  'joiningDesignation',
 ];
 
 export default function EmployeeDetail() {
@@ -663,6 +664,7 @@ export default function EmployeeDetail() {
               ['team', 'Team', employee.team],
               ['branch', 'Branch', employee.branch],
               ['designation', 'Designation', employee.designation],
+              ['joiningDesignation', 'Joining Designation', employee.joiningDesignation || employee.designation],
               ['shift', 'Shift', employee.shift],
               ['employeeType', 'Employee Type', employee.employeeType],
               ['gender', 'Gender', employee.gender],

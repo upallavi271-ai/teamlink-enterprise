@@ -871,6 +871,8 @@ const istDayOf = (d) => {
   const t = new Date(d).getTime();
   return Number.isNaN(t) ? null : new Date(t + 330 * 60000).toISOString().slice(0, 10);
 };
+// An offer letter is about the day of joining: a later promotion must not change it.
+const joiningDesignationOf = (employee) => String((employee && (employee.joiningDesignation || employee.designation)) || '').trim();
 async function appFromEmployee(employee) {
   let tlId = null; // the reporting manager's login, so the "reporting manager" detail works as it does for a hire
   if (employee.reportingManagerId) {
@@ -883,7 +885,7 @@ async function appFromEmployee(employee) {
     joiningDate: istDayOf(employee.dateOfJoining),
     offeredCtc: null,
     candidate: { name: employee.name || '', location: place },
-    requirement: { title: employee.designation || '', department: employee.department || '', location: place, tlId },
+    requirement: { title: joiningDesignationOf(employee), department: employee.department || '', location: place, tlId },
   };
 }
 async function pdfForEmployee(employee) {
@@ -955,7 +957,7 @@ async function emailForEmployee(employee, actor, { to: typedTo } = {}) {
   if (!full) return { state: 'NOT_SENT', message: 'The offer letter file could not be found on the server. Press Make offer letter again (delete the old one first).' };
   const company = (await companyOf()).name;
   const first = String(employee.name || '').trim().split(/\s+/)[0] || 'there';
-  const subject = `Your offer letter${employee.designation ? ` - ${employee.designation}` : ''} at ${company}`;
+  const subject = `Your offer letter${joiningDesignationOf(employee) ? ` - ${joiningDesignationOf(employee)}` : ''} at ${company}`;
   const text = [
     `Dear ${first},`, '',
     `Greetings from ${company}!`, '',

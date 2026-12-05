@@ -376,6 +376,8 @@ export default function EmployeeProfileForm({
           </>
         )],
         ['designation', designationField()],
+        // HR's form only: the title on the day of joining, printed on the offer letter
+        ['joiningDesignation', mode === 'hr' && !readOnly ? text('joiningDesignation', 'Joining Designation (used on the offer letter)', 'hr') : null],
         ['location', text('location', 'Location', 'hr')],
         ['branch', pick('branch', 'Branch', branchList, 'both', { creatable: true, blank: 'Select branch' })],
         ['shift', pick('shift', 'Shift', live('shifts', [], 'shift'), 'both', { creatable: true, blank: 'Select shift' })],

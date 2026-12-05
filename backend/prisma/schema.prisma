@@ -981,6 +981,9 @@ model Employee {
   stl                      String?
   tl                       String?
   designation              String?
+  // The designation the person JOINED with. A promotion changes `designation` only; the offer letter prints this one.
+  // Filled by itself from the old value the first time `designation` changes (db.js), and HR can correct it.
+  joiningDesignation       String?
   location                 String?
   dateOfJoining            DateTime?
   employmentStatus         String     @default("Active") // Active | On Probation | Notice Period | Exit Process | Relieved | Exited

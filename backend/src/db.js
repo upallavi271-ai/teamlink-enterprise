@@ -51,6 +51,11 @@ const prisma = new PrismaClient();
   // Wait rather than fail when another connection holds the write lock.
   // busy_timeout also reports the value it set, so it reads like a query too.
   await pragma('PRAGMA busy_timeout=5000', true);
+  // JOINING DESIGNATION: designation is written from many places (edit form, import, transfer, approval), so the database
+  // itself keeps the old value the first time it changes. Made here, not only in a migration, so a rebuilt table gets it back.
+  await pragma(`CREATE TRIGGER IF NOT EXISTS "Employee_keep_joining_designation" AFTER UPDATE OF "designation" ON "Employee"
+    WHEN COALESCE(NEW."joiningDesignation", '') = '' AND COALESCE(OLD."designation", '') <> '' AND OLD."designation" IS NOT NEW."designation"
+    BEGIN UPDATE "Employee" SET "joiningDesignation" = OLD."designation" WHERE "id" = NEW."id"; END`, false);
 })();
 
 // specfmt_: a candidate's specialization is saved in one correct format whoever writes it - form, edit, sheet import, job portal (utils/specCanon.js,
