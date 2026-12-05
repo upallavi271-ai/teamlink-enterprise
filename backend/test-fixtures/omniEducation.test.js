@@ -258,6 +258,43 @@ ${q}` }];
     assert.equal(F.nextKey({ name: 'a', location: 'a', teaching: 'a', salary: 'a', qualification: 'Ph.D', phd: 'a' }), 'research');
     assert.deepEqual(C.corrections('my name is Ravi Teja').changes, { name: 'Ravi Teja' });
   }
+  // founder 2026-12-05: only a real answer to that question is kept; the chat in the screenshot saved every line as a detail
+  {
+    const A = require('../src/omniwa/educationAnswers');
+    const C = require('../src/omniwa/educationConfirm');
+    const junk = { name: 'already we had a conversation right', email: 'no', preferred: 'already i have gave all the details again you...', location: 'yes', qualification: 'M.tech -cse', passing: 'i am resently pass out', teaching: 'ok', salary: 'update me', joining: 'i am not working', netset: 'no' };
+    assert.equal(C.summary(junk, null), 'Qualification: M.tech -cse\nNET / SET / GATE: no');
+    assert.equal(C.summary(junk, { name: 'Pujitha' }).split('\n')[0], 'Name: Pujitha');
+    for (const [key, v] of Object.entries(junk)) if (!['qualification', 'netset'].includes(key)) assert.equal(A.check(key, v), null, key);
+    for (const key of ['name', 'location', 'preferred', 'qualification', 'passing', 'teaching', 'salary', 'joining', 'email']) for (const v of ['ok', 'yes', 'ok sir', 'update me', 'I already told you', '👍']) assert.equal(A.check(key, v), null, `${key}: ${v}`);
+    const good = { name: ['Pujitha', 'K. Ravi Teja', 'Sai Sirisha', 'శ్రావణి'], location: ['Guntur', 'Kukatpally, Hyderabad'], preferred: ['any', 'Vizag'], qualification: ['M.tech -cse', 'B.E Mechanical', 'MBA', 'MSc Maths, B.Ed'], passing: ['2024', '72%', '8.1 CGPA'], teaching: ['fresher', 'no', '2 years'], salary: ['30000', '4 LPA', 'negotiable'], joining: ['immediately', '15 days'], netset: ['no', 'GATE 2022'], working: ['i am not working', 'yes'] };
+    for (const [key, list] of Object.entries(good)) for (const v of list) assert.ok(A.check(key, v), `${key}: ${v}`);
+    assert.equal(A.check('name', 'my name is Pujitha'), 'Pujitha');
+    assert.equal(A.check('location', 'I am from Guntur'), 'Guntur');
+    // asked once more, in other words, then left blank
+    const start = F.turn('Interested', undefined, 'j').state;
+    const one = F.turn('ok', start, 'j'); assert.equal(one.state.key, 'name'); assert.match(one.reply, /only your full name/);
+    const two = F.turn('update me', one.state, 'j'); assert.equal(two.state.key, 'location'); assert.equal(two.state.answers.name, '');
+    assert.equal(F.turn('Pujitha', one.state, 'j').state.answers.name, 'Pujitha');
+    const moan = F.turn('already we had a conversation right', start, 'j'); assert.match(moan.reply, /Sorry/); assert.equal(moan.state.answers.name, 'told earlier');
+    // through the whole reply: the second asking is not removed as a repeated question
+    const via = await E.reply({}, 'ok', { model, history: [{ role: 'assistant', content: 'May I know your full name, please?' }], job, openJobs: async () => null, state: start, save: async () => {} });
+    assert.match(via.reply, /only your full name/);
+    // nobody can be kept going round: any junk reaches the end
+    let st = start; let turns = 0;
+    while (st.key && turns < 60) { st = F.turn('hmm', st, 'j').state; turns += 1; }
+    assert.ok(st.done && !st.key && turns < 45, `${st.key} ${turns}`);
+    assert.ok(Object.entries(st.answers).every(([k, v]) => v === '' || k === 'confirm'), JSON.stringify(st.answers));
+    // saving needs a clear yes
+    const cons = { campaignId: 'j', key: 'consent', answers: {} };
+    const unsure = F.turn('update me', cons, 'j'); assert.equal(unsure.state.key, 'consent'); assert.match(unsure.reply, /Yes or No/);
+    const still = F.turn('hmm', unsure.state, 'j'); assert.ok(still.state.done && !still.link);
+    assert.ok(F.turn('yes', unsure.state, 'j').link);
+    // at the check: no complaint or "ok sir" is a correction, and a labelled junk value changes nothing
+    const conf = { campaignId: 'j', key: 'confirm', answers: { name: 'Pujitha' } };
+    const upd = F.turn('update me', conf, 'j'); assert.notEqual(upd.state.key, 'confirm'); assert.equal(upd.state.answers.confirm, 'checked'); assert.ok(!upd.state.corrected);
+    assert.equal(F.turn('Name: ok', conf, 'j').state.answers.name, 'Pujitha');
+  }
   console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

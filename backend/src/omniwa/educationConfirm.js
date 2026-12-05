@@ -23,14 +23,22 @@ const FIELDS = [
   ['research', 'Publications', 'publications?|research'],
 ];
 
+const Answers = require('./educationAnswers');
+
 const clean = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+
+/** Their own answer, only when it can be that detail: chats from before the check still hold "ok" or a complaint as a value. */
+function said(answers, key) {
+  const v = answers && answers[key];
+  return v && v !== 'told earlier' ? Answers.check(key, v) : null;
+}
 
 /** The lines we hold about them: their answers over the imported record. */
 function summary(answers, record) {
   const out = [];
   for (const [key, label] of FIELDS) {
-    const v = clean((answers && answers[key]) || (record && record[key]));
-    if (v && v !== 'told earlier') out.push(`${label}: ${v.length > 45 ? `${v.slice(0, 45)}...` : v}`);
+    const v = clean(said(answers, key) || (record && record[key]));
+    if (v) out.push(`${label}: ${v.length > 45 ? `${v.slice(0, 45)}...` : v}`);
   }
   return out.join('\n');
 }
@@ -73,4 +81,4 @@ async function record(conv) {
   return null;
 }
 
-module.exports = { FIELDS, summary, corrections, record, OK, WRONG };
+module.exports = { FIELDS, said, summary, corrections, record, OK, WRONG };

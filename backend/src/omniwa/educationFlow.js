@@ -4,6 +4,7 @@
 // Nothing is promised and nobody is pushed twice. Pure functions: the state is a small object the caller keeps.
 // ---------------------------------------------------------------------------
 const Confirm = require('./educationConfirm');
+const Answers = require('./educationAnswers');
 const REGISTER_LINK = 'https://teamlink.teamlinks.in/careers?ref=rwnuv2w';
 
 const hasPhd = (a) => /ph\.?\s?d|doctorate/i.test(a.qualification || '');
@@ -142,8 +143,17 @@ ${ask(key, te, s)}`, state: { ...s, key, field: false, askedAgain: true } };
       return { reply: `${lead} ${owed()}`.trim(), state: s };
     };
     if (Confirm.OK.test(t)) return goOn(say(te, 'Noted.', 'Sare andi.'));
+    // "I already told you", "update me", "ok sir": no correction in it, and the check is not asked again
+    if (Answers.COMPLAINT.test(t)) return goOn(say(te, 'Sorry about that.', 'Sorry andi.'));
+    if (!Confirm.WRONG.test(t) && (Answers.META.test(t) || Answers.isFiller(t))) return goOn(say(te, 'Noted.', 'Sare andi.'));
     if (Confirm.WRONG.test(t)) return { reply: say(te, 'Which detail is wrong? Send the correct one, for example: Location: Guntur', 'Ee detail tappu ga undi? Correct detail pampandi, example: Location: Guntur'), state: s };
     const { changes, rest } = Confirm.corrections(t);
+    // "Name: ok" is not a correction of the name: it goes to the team as written
+    for (const [k, v] of Object.entries(changes)) {
+      const good = Answers.check(k, v);
+      if (good) changes[k] = good;
+      else { delete changes[k]; rest.push(`${k}: ${v}`); }
+    }
     Object.assign(s.answers, changes);
     s.corrected = [...(s.corrected || []), ...Object.entries(changes).map(([k, v]) => `${k}: ${v}`), ...rest].slice(-8);
     s.checks = (s.checks || 0) + 1;
@@ -182,14 +192,35 @@ ${ask(key, te, s)}`, state: { ...s, key, field: false, askedAgain: true } };
   // "yes iam interested" again is not a name (or any other answer): thank them and ask the owed question once more
   if (asked !== 'consent' && starts(t) && (asked === 'name' || /int[a-z]*sted/i.test(t))) return { reply: `${say(te, 'Thank you for your interest.', 'Mee interest ki thanks andi.')} ${owed()}`, state: s };
   // "i already told you": say sorry and move on, never the same detail again
-  if (asked !== 'consent' && /\balready \s*(told|said|shared|sent|given|mentioned)\b|\b(mundhe|already) chepp|\bcheppanu (kada|ga)\b/i.test(t)) {
+  if (asked !== 'consent' && Answers.COMPLAINT.test(t)) {
     s.answers[asked] = 'told earlier';
     s.key = nextKey(s.answers);
     return { reply: `${say(te, 'Sorry about that, noted.', 'Sorry andi, note chesamu.')} ${owed()}`, state: s };
   }
+  // told in the same message without being asked: kept, so it is not asked later
+  const volunteered = () => {
+    for (const [key, re] of VOLUNTEERED) {
+      const v = key !== asked && s.answers[key] === undefined && re.test(t) && Answers.check(key, t);
+      if (v) s.answers[key] = v.slice(0, 300);
+    }
+  };
+  // not an answer to this question: asked once more, then left blank (never a third time)
+  const unclear = (text) => {
+    volunteered();
+    if (s.retried !== asked) return { reply: text, state: { ...s, retried: asked } };
+    s.answers[asked] = '';
+    s.key = nextKey(s.answers);
+    if (s.key === 'consent' && s.answers.consent !== undefined) s.key = null;
+    return { reply: owed(), state: s.key ? s : { ...s, done: true } };
+  };
+  // the second half of the salary question ("monthly") is read with the figure already held
+  const value = asked === 'email' || asked === 'consent' || (asked === 'salary' && s.unitAsked) ? t : Answers.check(asked, t);
+  if (value === null) return unclear(Answers.retryText(asked, te));
   // a figure with no period: monthly or yearly is asked once, and kept with the figure
   if (asked === 'salary') {
-    if (s.unitAsked) s.answers.salary = `${s.answers.salary || ''} ${t}`.trim().slice(0, 300);
+    if (s.unitAsked) {
+      if (!Answers.isNoise(t) && /\d|month|annum|annual|year|\byrs?\b|lpa|lakh|lac|\bp\.?\s?[ma]\b|\bctc\b|nela|samvatsar/i.test(t)) s.answers.salary = `${s.answers.salary || ''} ${t}`.trim().slice(0, 300);
+    }
     else if (/\d/.test(t) && !/month|annum|annual|year|\byrs?\b|lpa|lakh|lac|\bp\.?\s?[ma]\b|\bctc\b|nela|samvatsar/i.test(t)) {
       s.answers.salary = t.slice(0, 300);
       return { reply: say(te, 'Is that per month or per year?', 'Adi monthly aa, yearly aa?'), state: { ...s, unitAsked: true } };
@@ -202,22 +233,28 @@ ${ask(key, te, s)}`, state: { ...s, key, field: false, askedAgain: true } };
   // a mail id that cannot be one is asked once more
   if (asked === 'email') {
     const mail = t.match(/[^\s@,;]+@[^\s@,;]+\.[a-z]{2,}/i);
-    if (!mail && !s.mailAsked && !/\b(no|ledu|nahi|don'?t have)\b/i.test(t)) return { reply: say(te, 'That does not look like an email ID. Please send it like name@gmail.com', 'Adi email ID laaga ledu andi. name@gmail.com laaga pampandi.'), state: { ...s, mailAsked: true } };
-    s.answers.email = mail ? mail[0] : t.slice(0, 120);
+    if (!mail && !s.mailAsked && !/^\s*(no|ledu|nahi)\b|\bdon'?t have\b/i.test(t)) return { reply: say(te, 'That does not look like an email ID. Please send it like name@gmail.com', 'Adi email ID laaga ledu andi. name@gmail.com laaga pampandi.'), state: { ...s, mailAsked: true } };
+    s.answers.email = mail ? mail[0] : '';
     s.key = nextKey(s.answers);
     if (s.key === 'consent' && s.answers.consent !== undefined) s.key = null;
     return { reply: owed(), state: s };
   }
-  s.answers[asked] = t.slice(0, 300);
-  // told in the same message without being asked: kept, so it is not asked later
-  for (const [key, re] of VOLUNTEERED) if (key !== asked && s.answers[key] === undefined && re.test(t)) s.answers[key] = t.slice(0, 300);
+  s.answers[asked] = value.slice(0, 300);
+  volunteered();
   if (asked === 'consent') {
     const done = { ...s, key: null, done: true };
-    if (/^\s*(no|2|vaddu|ledu)\b/i.test(t)) return { reply: say(te, 'No problem, we will not save them. Thank you for your time.', 'Sare andi, save cheyyamu. Mee time ki thanks.'), state: done, handoff: 'An education candidate finished the screening and said no to saving the details' };
+    const refused = /^\s*(no|2|vaddu|ledu)\b|\b(do not|don'?t) save\b/i.test(t);
+    // saving their details needs a clear yes: "update me" is not one
+    if (!refused && !/^\s*(yes|yeah|yep|ya|ok|okay|sure|avunu|avnu|sare|sari|haan|ha|1|y)\b|\b(you (can|may)|please save|save (it|them|cheyy?\w*)|cheyy?ochu)\b|👍/i.test(t)) {
+      delete s.answers.consent;
+      if (s.retried !== asked) return { reply: say(te, 'Please reply Yes or No: shall we keep your details for suitable openings?', 'Yes leda No cheppandi: suitable openings kosam mee details unchamantara?'), state: { ...s, retried: asked } };
+      return { reply: say(te, 'No problem. We will not save them without your Yes.', 'Parledu andi. Mee Yes lekunda save cheyyamu.'), state: { ...done, answers: { ...s.answers, consent: '' } }, handoff: 'An education candidate finished the screening without a clear yes to saving the details' };
+    }
+    if (refused) return { reply: say(te, 'No problem, we will not save them. Thank you for your time.', 'Sare andi, save cheyyamu. Mee time ki thanks.'), state: done, handoff: 'An education candidate finished the screening and said no to saving the details' };
     return { reply: say(te, `Thank you for providing your professional details.\nPlease complete your registration on our official TeamLink Job Portal:\n${REGISTER_LINK}\nOnce you complete it, please confirm here.`, `Mee details ichinanduku thanks andi.\nMaa official TeamLink Job Portal lo registration complete cheyyandi:\n${REGISTER_LINK}\nComplete ayyaka ikkada cheppandi.`), state: done, handoff: `An education candidate answered all the questions${s.corrected ? `. Corrected: ${s.corrected.join('; ')}` : ''}`.slice(0, 300), link: REGISTER_LINK, offerInterview: true };
   }
   s.key = nextKey(s.answers);
-  const thanks = asked === 'name' ? say(te, `Thank you, ${t.slice(0, 60)}.`, `Thanks ${t.slice(0, 60)} garu.`) : '';
+  const thanks = asked === 'name' ? say(te, `Thank you, ${value}.`, `Thanks ${value} garu.`) : '';
   return { reply: `${thanks} ${owed()}`.trim(), state: s };
 }
 

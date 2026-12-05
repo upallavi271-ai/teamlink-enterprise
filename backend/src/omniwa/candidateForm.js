@@ -46,9 +46,10 @@ async function load(token) {
 // what the page starts with: the last saved form, else what the chat and our records already know
 async function prefill(row, conv) {
   if (row.data) return parse(row.data);
-  const record = (await require('./educationConfirm').record(conv).catch(() => null)) || {}; // eslint-disable-line global-require
-  const said = (parse(conv.collected).edu || {}).answers || {};
-  const get = (k) => { const v = said[k] || record[k]; return v && v !== 'told earlier' ? String(v) : ''; };
+  const Confirm = require('./educationConfirm'); // eslint-disable-line global-require
+  const record = (await Confirm.record(conv).catch(() => null)) || {};
+  const answers = (parse(conv.collected).edu || {}).answers || {};
+  const get = (k) => String(Confirm.said(answers, k) || record[k] || '');
   const phone = String(conv.e164 || '').replace(/^91(?=\d{10}$)/, '');
   return { name: get('name') || conv.name || '', contact: phone, whatsapp: phone, email: get('email'), currentLocation: get('location') };
 }
