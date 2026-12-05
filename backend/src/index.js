@@ -300,6 +300,8 @@ app.use('/api/former', require('./routes/former'));
 app.use('/api/clients', clientRoutes);
 app.use('/api/step-requests', require('./routes/stepRequests')); // the BDE moves a Selected person to Joined / Dropped / Left / Replaced, the BDE TL approves (founder 2026-12-05)
 app.use('/api/company-documents', require('./routes/companyDocuments').staff); // our company's papers (GST, PAN, MSME ...) shared with any client or by link (founder 2026-12-04)
+app.use('/api/public/walkin', require('./routes/walkin').pub); // the walk-in candidate's QR form: one registration lands in the ATS (founder 2026-12-05)
+app.use('/api/walkin', require('./routes/walkin').staff); // HR / Admin: the walk-in QR of an internal opening
 app.use('/api/public/company-doc', require('./routes/companyDocuments').pub); // the link page: anyone with the link, until it expires or is taken back
 // AGREEMENT PREPARATION WORKFLOW (2026-10-13): BDE > Purna Sir (HR) > BDE TL > client. Its own door so the HR step never opens the client routes.
 app.use('/api/agreement-flow', require('./routes/agreementFlow'));

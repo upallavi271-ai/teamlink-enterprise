@@ -1,4 +1,5 @@
 import BRAND from '../brand.js'; // NISH (IT staffing): Hiring type in place of Department
+import WalkinQrButton from '../components/requirements/WalkinQrButton.jsx'; // walk-in QR of an internal opening (HR / Admin, 2026-12-05)
 import { cloneElement, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useKeptState } from '../utils/keepPlace.jsx'; // Back to this page: the same view, sort, page and requirement (2026-12-03)
@@ -1149,6 +1150,7 @@ export default function Requirements() {
         tools={(
           <>
             <AtsDataTools module="requirements" kinds={['requirements']} onImported={load} body={exportBody} />
+            <WalkinQrButton />
             <button type="button" className={`btn${filters.fresh === '1' ? ' btn-primary' : ''}`} title="Requirements posted in the last 7 days, newest first. Click again to see everything." onClick={() => { if (filters.fresh === '1') removeFilter({ fresh: '' }); else { setSort('created'); setDir('desc'); const vs = ((data && data.views) || []).map((v) => v.key); setView(vs.includes('all') ? 'all' : (vs.includes('open') ? 'open' : view)); setDraftFilter({ fresh: '1' }); } }}>🆕 New</button>
             {canRaiseRequirement(user)
               ? <button type="button" className="btn btn-primary" onClick={() => openForm()} title={isHrUser ? "TeamLink's own opening (internal hiring)" : undefined}>{trZ(isHrUser ? '+ New internal opening' : '+ Add Requirement')}</button>

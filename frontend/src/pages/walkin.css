@@ -1,0 +1,29 @@
+/* The walk-in QR form (WalkinForm.jsx): a phone page, light and dark */
+:root{--wk-bg:#f3f5f9;--wk-card:#fff;--wk-ink:#14213d;--wk-soft:#5b6478;--wk-line:#d6dbe4;--wk-brand:#1f3a68;--wk-bad:#b91c1c;--wk-ok:#047857}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--wk-bg:#0f1420;--wk-card:#182033;--wk-ink:#e8ecf4;--wk-soft:#9aa4b8;--wk-line:#2c3650;--wk-brand:#7aa2e3;--wk-bad:#f87171;--wk-ok:#34d399}}
+:root[data-theme="dark"]{--wk-bg:#0f1420;--wk-card:#182033;--wk-ink:#e8ecf4;--wk-soft:#9aa4b8;--wk-line:#2c3650;--wk-brand:#7aa2e3;--wk-bad:#f87171;--wk-ok:#34d399}
+.wk-shell{min-height:100vh;background:var(--wk-bg);color:var(--wk-ink);padding:16px;box-sizing:border-box;font-family:inherit}
+.wk-card{max-width:560px;margin:0 auto;background:var(--wk-card);border:1px solid var(--wk-line);border-radius:16px;padding:20px 18px;box-sizing:border-box}
+.wk-head{border-bottom:1px solid var(--wk-line);margin:-4px 0 14px;padding-bottom:12px}
+.wk-co{font-size:13px;font-weight:700;color:var(--wk-brand);letter-spacing:.02em}
+.wk-card h1{font-size:22px;margin:4px 0 6px}
+.wk-muted{color:var(--wk-soft);font-size:13.5px;margin:2px 0}
+.wk-small{font-size:12px;margin-top:10px;text-align:center}
+.wk-req{color:var(--wk-bad)}
+.wk-field{display:grid;gap:5px;margin:0 0 14px;border:0;padding:0}
+.wk-field>span,.wk-field legend{font-weight:600;font-size:14.5px;padding:0}
+.wk-field input[type=text],.wk-field input[type=tel],.wk-field input[type=email],.wk-field input[type=date]{width:100%;box-sizing:border-box;font-size:16px;padding:11px 12px;border:1.5px solid var(--wk-line);border-radius:10px;background:transparent;color:inherit}
+.wk-field input:focus{outline:2px solid var(--wk-brand);outline-offset:1px}
+.wk-field small{color:var(--wk-soft);font-size:12.5px}
+.wk-bad input{border-color:var(--wk-bad)!important}
+.wk-radio{display:flex;flex-wrap:wrap;gap:10px}
+.wk-radio legend{width:100%;margin-bottom:6px}
+.wk-radio label{display:inline-flex;align-items:center;gap:8px;border:1.5px solid var(--wk-line);border-radius:10px;padding:10px 16px;font-size:15px;cursor:pointer}
+.wk-radio input{width:18px;height:18px}
+.wk-err{border:1px solid var(--wk-bad);color:var(--wk-bad);border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:14px}
+.wk-btn{width:100%;font-size:16px;font-weight:700;padding:13px;border-radius:12px;border:0;background:var(--wk-brand);color:#fff;cursor:pointer}
+.wk-btn:disabled{opacity:.6}
+.wk-btn-ghost{background:transparent;color:var(--wk-brand);border:1.5px solid var(--wk-line);margin-top:14px}
+.wk-hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+.wk-done{text-align:center;padding:32px 18px}
+.wk-tick{width:64px;height:64px;border-radius:50%;margin:0 auto 12px;display:grid;place-items:center;font-size:34px;color:#fff;background:var(--wk-ok)}

@@ -111,6 +111,7 @@ import UpdateProfile from './pages/UpdateProfile.jsx'; // market wave B 03.17: t
 import BRAND from './brand.js'; // NISH (IT staffing) only screens
 import ContractStaffX from './components/staffingX/ContractStaffX.jsx'; // ATS wave 2 X: Clients & Requirements > Contract staff
 import AiGovernance from './components/mktb/AiGovernance.jsx'; // market wave B: Administration > ATS settings > AI governance & automation
+import WalkinForm from './pages/WalkinForm.jsx'; // the walk-in candidate's QR form (public, 2026-12-05)
 import JoiningLink from './pages/JoiningLink.jsx'; // client hiring: the candidate's joining-letter link (public)
 import { SelfBookPage, TakeTestPage, CareersSitePage, SiteJobPage } from './pages/MktPublic.jsx'; // market wave 2026-11-21: self-booking, tests, the careers site (public)
 import { PreboardingPage, StatusPage, TrustPage, SlaPage, PrivacyNoticePage, VerifyPage } from './pages/public/PublicPages.jsx'; // market wave public pages (no login)
@@ -256,6 +257,7 @@ export default function App() {
       <Route path="/privacy-notice" element={<PrivacyNoticePage />} />
       <Route path="/talk/:token" element={<TalkLink />} />
       <Route path="/joining/:token" element={<JoiningLink />} />
+      <Route path="/walkin/:code" element={<WalkinForm />} />
       <Route path="/update-profile/:token" element={<UpdateProfile />} />
       <Route path="/prep/:token" element={<InterviewPrepPage />} />
       {/* market wave 2026-11-21 (routes/mktPublic.js): the candidate picks an interview time, takes a test; the agency careers site and its job / apply page */}
