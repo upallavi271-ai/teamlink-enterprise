@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import api from '../../api';
 import { useData, useAct, Wait, Tabs, getFile } from './Complaints.jsx';
-import { Besides, FieldsForm, Table, Kpis, Heading, Register, rs, fmt } from './RegisterKit.jsx';
+import { FieldsForm, Table, Kpis, Heading, Register, rs, fmt } from './RegisterKit.jsx';
+import Fold from '../../components/Fold.jsx';
 import { BudgetSection, seesBudget } from './HrBudget.jsx';
 import { CutoffSection } from './CutoffChecks.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -289,14 +290,19 @@ function Section({ ctx, reload }) {
   );
 }
 
-// The Payroll screen as before, with Cut-off checks, HR budget & cost and Pay & benefits beside it for those who have them.
-export default function PayrollSections({ children }) {
+// INSIDE THE EXISTING PAYROLL TABS (founder 2026-12-05: "not separate tabs"): Cut-off checks sits under Process Payroll, HR budget & cost
+// under the Dashboard's Report, Pay & benefits under Salary Structure (an employee sees their benefits under their own salary screen).
+export function CutoffFold() {
+  const { data: ctx } = useData(`${BASE}/context`);
+  return ctx && ctx.manage ? <Fold id="cutoff" title="Cut-off checks" hint="Before running the month's payroll"><CutoffSection /></Fold> : null;
+}
+export function BudgetFold() {
   const { user } = useAuth();
+  return seesBudget(user) ? <Fold id="budget" title="HR budget & cost"><BudgetSection /></Fold> : null;
+}
+function BenefitsBody({ ctx, reload }) { return <Section ctx={ctx} reload={reload} />; }
+export function BenefitsFold() {
   const { data: ctx, load } = useData(`${BASE}/context`);
-  const sections = [
-    ...(ctx && ctx.manage ? [{ key: 'cutoff', label: 'Cut-off checks', element: <CutoffSection /> }] : []),
-    ...(seesBudget(user) ? [{ key: 'budget', label: 'HR budget & cost', element: <BudgetSection /> }] : []),
-    ...(ctx && (ctx.manage || ctx.mine) ? [{ key: 'benefits', label: ctx.manage ? 'Pay & benefits' : 'Benefits & nominees', element: <Section ctx={ctx} reload={load} /> }] : []),
-  ];
-  return <Besides label="Payroll sections" first="Payroll" sections={sections}>{children}</Besides>;
+  if (!ctx || !(ctx.manage || ctx.mine)) return null;
+  return <Fold id="benefits" title={ctx.manage ? 'Pay & benefits' : 'Benefits & nominees'}><BenefitsBody ctx={ctx} reload={load} /></Fold>;
 }

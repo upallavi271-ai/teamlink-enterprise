@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import api from '../../api';
 import { useData, useAct, Wait, Tabs, getFile } from './Complaints.jsx';
-import { Beside, FieldsForm, Table, Heading, fmt, rs } from './RegisterKit.jsx';
+import { FieldsForm, Table, Heading, fmt, rs } from './RegisterKit.jsx';
+import Fold from '../../components/Fold.jsx';
 import './DocRegister.css';
 
 const phonePlace = () => new Promise((resolve) => {
@@ -98,8 +99,9 @@ function Section({ ctx, reload }) {
   );
 }
 
-export default function AttendanceWithRemote({ children }) {
+// INSIDE the Regularization tab of Attendance (founder 2026-12-05: "not a separate tab"); ?section=remote (bell notices) opens it.
+export function RemoteFold() {
   const { data, load } = useData('/remote-work/context');
   const show = !!data && (data.enabled || data.hr);
-  return <Beside show={show} label="Attendance sections" first="Attendance" secondLabel="Remote & field" sectionKey="remote" second={data ? <Section ctx={data} reload={load} /> : null}>{children}</Beside>;
+  return show ? <Fold id="remote" title="Remote & field work"><Section ctx={data} reload={load} /></Fold> : null;
 }

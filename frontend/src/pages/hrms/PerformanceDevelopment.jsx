@@ -18,6 +18,7 @@ import TrainingSections from './Training.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { isHR as hasHrmsAdmin, isSuperAdmin } from '../../permissions';
 import './performance-merged.css';
+import Fold from '../../components/Fold.jsx';
 
 // Who the Recruiter joinings tab is for: Super Admin, the HR / Admin desk,
 // TLs (their team) and recruiters (their own). The server scopes the rows.
@@ -59,11 +60,13 @@ export default function PerformanceDevelopment() {
               <RecruiterJoinings />
             </section>
           )}
+          {/* Reward & Recognition and Projects are no tabs of their own any more (founder 2026-12-05): they sit here, closed until opened. */}
+          <Fold id="recognition" title="Reward & Recognition"><Recognition /></Fold>
+          <Fold id="projects" title="Projects"><Projects /></Fold>
         </div>
         </GoalSections>
       ),
     },
-    { key: 'recognition', label: 'Reward & Recognition', element: <Recognition /> },
     { key: 'kt', label: 'Knowledge Transfer', element: <KT /> },
     { key: 'disciplinary', label: 'Disciplinary Actions', element: <DisciplinarySections><Disciplinary /></DisciplinarySections> },
     {
@@ -75,7 +78,6 @@ export default function PerformanceDevelopment() {
         </TrainingSections>
       ),
     },
-    { key: 'projects', label: 'Projects', element: <Projects /> },
     {
       key: 'reports',
       label: 'Reports',
@@ -89,7 +91,8 @@ export default function PerformanceDevelopment() {
   // The old ?tab=joinings address (the HRMS popup's "Open full screen", "See my
   // joinings") opens the merged tab and scrolls to the joinings section.
   const raw = params.get('tab');
-  const want = raw === 'joinings' ? 'targets' : raw;
+  // the old ?tab=recognition / ?tab=projects open Monthly Targets, where that section opens itself (components/Fold.jsx)
+  const want = ['joinings', 'recognition', 'projects'].includes(raw) ? 'targets' : raw;
   const [active, setActive] = useState(tabs.some((t) => t.key === want) ? want : tabs[0].key);
   // a bell notice clicked while this page is already open goes to its tab
   const section = params.get('section');
@@ -102,7 +105,7 @@ export default function PerformanceDevelopment() {
   return (
     <TabsPage
       title="Performance & Development"
-      subtitle="Targets, recognition, knowledge transfer, discipline and learning"
+      subtitle="Targets and recognition, knowledge transfer, discipline and learning"
       value={active}
       onChange={setActive}
       tabs={tabs}

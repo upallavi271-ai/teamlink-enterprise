@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { BenefitsFold, BudgetFold, CutoffFold } from './hrms/PayBenefits.jsx';
 import api from '../api';
 import { useAuth } from '../context/AuthContext.jsx';
 import TabsPage from '../components/TabsPage.jsx';
@@ -704,7 +705,7 @@ function DashboardOverview({ canRun, isAdmin, goTab }) {
 // own salary structure keeps the one screen it had.
 function DashboardTab({ canRun, isAdmin, goTab, canViewLedger, startOn = 'overview' }) {
   const [inner, setInner] = useState(startOn);
-  if (!canRun) return <DashboardOverview canRun={canRun} isAdmin={isAdmin} goTab={goTab} />;
+  if (!canRun) return <><DashboardOverview canRun={canRun} isAdmin={isAdmin} goTab={goTab} /><BenefitsFold /><BudgetFold /></>;
   return (
     <TabsPage
       embedded
@@ -712,7 +713,7 @@ function DashboardTab({ canRun, isAdmin, goTab, canViewLedger, startOn = 'overvi
       onChange={setInner}
       tabs={[
         { key: 'overview', label: 'Overview', element: <DashboardOverview canRun={canRun} isAdmin={isAdmin} goTab={goTab} /> },
-        { key: 'report', label: 'Report', element: <ReportsTab canRun={canRun} canViewLedger={canViewLedger} /> },
+        { key: 'report', label: 'Report', element: <><ReportsTab canRun={canRun} canViewLedger={canViewLedger} /><BudgetFold /></> },
       ]}
     />
   );
@@ -1089,8 +1090,8 @@ export default function Payroll() {
       tabs={[
         { key: 'dashboard', label: canRun ? 'Dashboard' : 'My Salary Structure', element: <DashboardTab canRun={canRun} isAdmin={isAdmin} goTab={setTab} canViewLedger={can(user, 'accounts', 'accounts', 'Journal & Ledger', 'view')} startOn={dashboardStart} /> },
         ...(canRun ? [
-          { key: 'structure', label: 'Salary Structure', element: <StructureTab canRun={canRun} isAdmin={isAdmin} /> },
-          { key: 'process', label: 'Process Payroll', element: <ProcessTab canRun={canRun} canSeeRuns={canSeeRuns} /> },
+          { key: 'structure', label: 'Salary Structure', element: <><StructureTab canRun={canRun} isAdmin={isAdmin} /><BenefitsFold /></> },
+          { key: 'process', label: 'Process Payroll', element: <><ProcessTab canRun={canRun} canSeeRuns={canSeeRuns} /><CutoffFold /></> },
         ] : []),
         ...(!canRun && canSeeRuns ? [
           { key: 'process', label: viewOnly ? 'Payroll Runs' : 'Approve & Pay', element: <ProcessTab canRun={false} canSeeRuns /> },

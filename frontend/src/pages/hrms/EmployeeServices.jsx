@@ -14,6 +14,7 @@ import Documents from './Documents.jsx';
 import ShiftRoster from './ShiftRoster.jsx';
 import Timesheet from './Timesheet.jsx';
 import Expenses from './Expenses.jsx';
+import Fold from '../../components/Fold.jsx';
 import './employee-services-kind.css';
 
 // The prototype's five Employee Services tabs, each with its own page head
@@ -25,8 +26,8 @@ const PROTO_TABS = [
   // like notepads and pens - pages/hrms/Stationery.jsx) behind a switch inside it.
   ['assets', 'Assets', 'Assets & Stationery', 'Things the company owns (laptops, SIMs, headsets) and things that get used up (notepads, pens): who has what, repairs, stock.'],
   ['announcements', 'Announcements', 'Announcements', 'Company-wide notice board.'],
-  ['survey', 'Engagement Survey', 'Employee Engagement Surveys', 'Create pulse surveys and review aggregated results.'],
-  ['resignation', 'Resignation', 'Resignation', 'Notice period, last working day, exit checklist and relieving.'],
+  // Engagement Survey is no tab of its own any more (founder 2026-12-05): it sits inside Announcements (SurveyInside below).
+  ['resignation','Resignation', 'Resignation', 'Notice period, last working day, exit checklist and relieving.'],
 ];
 
 const EXTRA_TABS = [
@@ -39,6 +40,12 @@ const EXTRA_TABS = [
   ['timesheet', 'Timesheet', 'Timesheet', 'Track and assign work across your team — create a task, assign it, and follow it to done.', Timesheet],
   ['expenses', 'Expense Claims', 'Expense & Travel Claims', 'Claims, approvals and reimbursement.', Expenses],
 ];
+
+// The surveys screen keeps its own opened-tile state, apart from the Announcements one around it.
+function SurveyInside() {
+  const [view, setView] = useState(null);
+  return <Surveys view={view} onOpen={setView} onBack={() => setView(null)} />;
+}
 
 export default function EmployeeServices() {
   const { user } = useAuth();
@@ -53,6 +60,8 @@ export default function EmployeeServices() {
   useEffect(() => {
     // The old ?tab=stationery address lands on Assets with the Stationery switch on.
     if (urlTab === 'stationery') { setTab('assets'); setKind('stationery'); setView(null); return; }
+    // The old ?tab=survey address lands on Announcements, where the survey now opens itself (Fold).
+    if (urlTab === 'survey') { setTab('announcements'); setView(null); return; }
     if (urlTab && [...PROTO_TABS, ...EXTRA_TABS].some(([k]) => k === urlTab)) { setTab(urlTab); setView(null); if (urlTab === 'assets') setKind('assets'); }
   }, [urlTab, params]);
 
@@ -84,8 +93,14 @@ export default function EmployeeServices() {
   // the tickets screen as before; the confidential complaints section sits beside it for those who have something there
   if (tab === 'helpdesk') body = <HelpdeskSections><Helpdesk view={view} onOpen={open} onBack={back} /></HelpdeskSections>;
   else if (tab === 'assets') body = kind === 'stationery' ? <Stationery /> : <Assets view={view} onOpen={open} onBack={back} />;
-  else if (tab === 'announcements') body = <AnnouncementSections><Announcements view={view} onOpen={open} onBack={back} /></AnnouncementSections>;
-  else if (tab === 'survey') body = <Surveys view={view} onOpen={open} onBack={back} />;
+  else if (tab === 'announcements') {
+    body = (
+      <>
+        <AnnouncementSections><Announcements view={view} onOpen={open} onBack={back} /></AnnouncementSections>
+        <Fold id="survey" title="Engagement Survey" hint="Pulse surveys and their results"><SurveyInside /></Fold>
+      </>
+    );
+  }
   else if (tab === 'resignation') body = <ResignationSections><Resignation /></ResignationSections>;
   else if (extra) { const C = extra[4]; body = <C />; }
 

@@ -53,8 +53,6 @@ import Attendance from './pages/Attendance.jsx';
 import EmployeeMonitoring from './pages/monitoring/EmployeeMonitoring.jsx'; // HRMS -> Employee Monitoring (2026-11-04)
 import Leave from './pages/Leave.jsx';
 import Payroll from './pages/Payroll.jsx';
-import PayrollSections from './pages/hrms/PayBenefits.jsx'; // HR budget & cost and Pay & benefits beside Payroll
-import AttendanceWithRemote from './pages/hrms/RemoteWork.jsx'; // remote & field work beside Attendance
 import HrmsDashboard from './pages/hrms/HrmsDashboard.jsx';
 import PerformanceDevelopment from './pages/hrms/PerformanceDevelopment.jsx';
 import EmployeeServices from './pages/hrms/EmployeeServices.jsx';
@@ -313,10 +311,10 @@ export default function App() {
         <Route path="hrms/seat-history" element={<Navigate to="/admin/positions?tab=history" replace />} />
         <Route path="employees" element={<Employees />} />
         <Route path="employees/:id" element={<EmployeeDetail />} />
-        <Route path="attendance" element={<AttendanceWithRemote><Attendance /></AttendanceWithRemote>} />
+        <Route path="attendance" element={<Attendance />} />
         <Route path="monitoring" element={<EmployeeMonitoring />} />
         <Route path="leave" element={<Leave />} />
-        <Route path="payroll" element={<PayrollSections><Payroll /></PayrollSections>} />
+        <Route path="payroll" element={<Payroll />} />
         <Route path="performance" element={<PerformanceDevelopment />} />
         <Route path="employee-services" element={<EmployeeServices />} />
         <Route path="doc-register" element={<Navigate to="/employee-services?tab=documents" replace />} />
