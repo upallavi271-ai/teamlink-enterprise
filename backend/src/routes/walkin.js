@@ -251,6 +251,32 @@ function fromGoogle(values) {
   v.extra = extra.join(' · ').slice(0, 600);
   return { v, submittedAt };
 }
+async function googleRow(f, lf, values) {
+  const { v, submittedAt } = fromGoogle(values);
+  if (!v.name || (!v.phone && !v.email)) return { kind: 'bad' };
+  const seenKey = `walkin.seen.${crypto.createHash('sha1').update(`${f.code}|${submittedAt || ''}|${v.phone || v.email}`).digest('hex').slice(0, 24)}`;
+  if (await prisma.appSetting.findUnique({ where: { key: seenKey } })) return { kind: 'skipped' };
+  const out = await register(lf, v, { via: 'Google Form', submittedAt });
+  await prisma.appSetting.create({ data: { key: seenKey, value: JSON.stringify({ at: new Date().toISOString(), candidateId: out.candidateId, submittedAt }) } }).catch(() => null);
+  return { kind: 'added', out };
+}
+const keyOk = (f, key) => !!(f && f.secret && String(key || '').length === f.secret.length && crypto.timingSafeEqual(Buffer.from(String(key)), Buffer.from(f.secret)));
+// THE OLD ROWS IN BATCHES (Apps Script stops a run after 6 minutes): up to 25 rows a call, each like one answer; the script remembers the
+// next row and a second run goes on from there
+pub.post('/:code/google-batch', wrap(async (req, res) => {
+  const b = req.body || {};
+  const f = await formOf(req.params.code);
+  if (!keyOk(f, b.secret)) return res.status(403).json({ error: 'Wrong key. Copy the script again from TeamLink (Internal Hiring -> Walk-in QR).' });
+  const lf = await liveForm(req.params.code);
+  if (lf.error) return res.status(lf.status).json({ error: lf.error });
+  const rows = Array.isArray(b.rows) ? b.rows.slice(0, 25) : [];
+  const tally = { added: 0, skipped: 0, bad: 0 };
+  for (const values of rows) { // eslint-disable-line no-restricted-syntax
+    try { const r = await googleRow(f, lf, values); tally[r.kind] += 1; } catch (e) { tally.bad += 1; console.error('[walkin] batch row:', e.message); } // eslint-disable-line no-await-in-loop, no-console
+  }
+  return res.json({ ok: true, ...tally });
+}));
+
 pub.post('/:code/google', wrap(async (req, res) => {
   const b = req.body || {};
   const f = await formOf(req.params.code);
@@ -314,9 +340,33 @@ function setup() {
   Logger.log('Connected: every new answer now goes to TeamLink.');
 }
 function sendAllOld() {
-  var sheet = responseSheet_(); var last = sheet.getLastRow(); var sent = 0;
-  for (var r = 2; r <= last; r++) { var res = sendRow_(sheet, r); if (res.indexOf('201') === 0) sent++; Utilities.sleep(250); }
-  Logger.log('Old rows looked at: ' + (last - 1) + ', newly added to TeamLink: ' + sent);
+  // 25 rows a call; stops before Google's 6-minute limit and remembers where - press Run again until it says "All old rows done"
+  var sheet = responseSheet_(); var last = sheet.getLastRow(); var cols = sheet.getLastColumn();
+  var heads = sheet.getRange(1, 1, 1, cols).getValues()[0].map(function (h) { return String(h).trim(); });
+  var props = PropertiesService.getScriptProperties();
+  var start = Number(props.getProperty('teamlinkNextRow') || 2);
+  var t0 = Date.now(); var added = 0, skipped = 0, bad = 0;
+  while (start <= last && Date.now() - t0 < 270000) {
+    var n = Math.min(25, last - start + 1);
+    var vals = sheet.getRange(start, 1, n, cols).getValues();
+    var rows = vals.map(function (v) {
+      var o = {};
+      for (var i = 0; i < heads.length; i++) {
+        if (!heads[i]) continue;
+        var x = v[i];
+        if (x instanceof Date) x = Utilities.formatDate(x, 'Asia/Kolkata', heads[i].toLowerCase() === 'timestamp' ? "yyyy-MM-dd'T'HH:mm:ss" : 'yyyy-MM-dd');
+        o[heads[i]] = String(x);
+      }
+      return o;
+    });
+    var res = UrlFetchApp.fetch(TEAMLINK_URL + '-batch', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ secret: TEAMLINK_KEY, rows: rows }), muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) { Logger.log('Stopped at row ' + start + ' (TeamLink answered ' + res.getResponseCode() + '). Press Run again in a minute.'); break; }
+    var j = JSON.parse(res.getContentText()); added += j.added; skipped += j.skipped; bad += j.bad;
+    start += n; props.setProperty('teamlinkNextRow', String(start));
+  }
+  Logger.log('This run: added ' + added + ', already there ' + skipped + ', no name / phone ' + bad + '.');
+  if (start > last) { props.deleteProperty('teamlinkNextRow'); Logger.log('All old rows done (' + (last - 1) + ' rows).'); }
+  else Logger.log('Not finished: press Run on sendAllOld again - it goes on from row ' + start + ' of ' + last + '.');
 }
 `;
 }
