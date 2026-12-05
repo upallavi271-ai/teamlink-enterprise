@@ -210,8 +210,36 @@ const formLine = (te, edit) => {
   return te ? 'Type cheyyadam kashtam ayite ee form fill cheyyandi:' : 'If you prefer not to type, fill this form:';
 };
 
+// after the form or the questions (founder 2026-12-05: it asked them to fill the form again): show what we hold and ask for changes
+const DETAILS_ASK = /\b(my|naa?)\s+details\b|\bwhat details\b|\balready\b[^.?]{0,30}\b(filled|submitted|sent|given|ichanu|ichaanu)\b|\b(i|i have|i've)\b[^.?]{0,15}\b(filled|submitted)\b|\bfill ches(a|aa)(nu)?\b|\bwhat (should|shall|do) i (have to )?do\b|\b(nenu )?(ippudu )?(em|emi) cheyy?al[ie]\b/i;
+async function review(input, deps, te) {
+  const st = deps.state;
+  if (!st || !st.done || st.key || !st.answers || !st.answers.name) return null;
+  const Confirm = require('./educationConfirm'); // eslint-disable-line global-require
+  const base = { ctx: { links: [], handoff: null, notInterested: false, facts: [] }, calls: [], written: true };
+  const text = String(input || '');
+  if (st.reviewing) {
+    if (/^\s*(no|no changes?|nothing|ledu|em ledu|vaddu)(\s+(sir|madam|andi|thanks))?\s*[.!]*\s*$/i.test(text)) {
+      if (deps.save) await deps.save({ ...st, reviewing: false });
+      return { ...base, reply: te ? 'Sare andi, marpulu levu. Inka emaina doubts unnaya?' : 'Okay, no changes. Do you have any other doubts? Please ask us here.' };
+    }
+    const { changes } = Confirm.corrections(text);
+    const lines = Confirm.FIELDS.filter(([k]) => changes[k]).map(([k, label]) => label + ': ' + changes[k]);
+    if (lines.length) {
+      if (deps.save) await deps.save({ ...st, answers: { ...st.answers, ...changes } });
+      base.ctx.handoff = ('An education candidate changed their details: ' + lines.join('; ')).slice(0, 300);
+      return { ...base, reply: (te ? 'Mee marpu note chesamu, maa team update chestundi:\n' : 'We have noted your change, and our team will update it:\n') + lines.join('\n') + (te ? '\nInka emaina marchala?' : '\nAnything else to change?') };
+    }
+  }
+  if (!DETAILS_ASK.test(text) && !FORM_ASK.test(text)) return null;
+  if (deps.save) await deps.save({ ...st, reviewing: true });
+  return { ...base, reply: (te ? 'Mee details maa daggara unnayi, malli fill cheyyakkarledu:\n' : 'We already have your details, you do not need to fill them again:\n') + Confirm.summary(st.answers, st.record) + (te ? '\n\nEmaina marchala? Correct detail pampandi, example: Location: Guntur' : '\n\nDo you want to change anything? Send the correct one, for example: Location: Guntur') };
+}
+
 async function reply(conv, input, deps) {
   const url = deps.formLink ? await deps.formLink().catch(() => null) : null;
+  const reviewed = await review(input, deps, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
+  if (reviewed) return { ...reviewed, reply: fit(reviewed.reply) };
   const asked = !!url && FORM_ASK.test(String(input || ''));
   const te = TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te);
   const out = asked
@@ -485,6 +513,7 @@ ${te ? 'Final salary interview tarvata college decide chesthundi andi.' : 'The c
       if (deps.save) await deps.save(state);
       next = Flow.again(state);
     }
+    if (!next) return { ctx, calls, written: true, reply: anyDoubts(te) };
     return { ctx, calls, written: true, reply: (te ? 'Mee interest ki thanks andi. Mundu mee details konni kavali.' : 'Thank you for your interest. First we need a few details from you.') + next };
   }
   return { ctx, calls, reply: said, education: true, ...(owed ? { again: owed } : {}) };

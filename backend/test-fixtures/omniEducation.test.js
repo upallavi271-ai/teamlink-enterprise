@@ -148,6 +148,14 @@ const E = require('../src/omniwa/education');
   assert.ok(/HR Recruiter - Hyderabad/.test(hrYes.reply), hrYes.reply);
   const hrNo = await Ed.reply({ campaignId: 'c1' }, hrq, { hrJobs: async () => null, history: [], sent: [] });
   assert.ok(/no HR openings/.test(hrNo.reply), hrNo.reply);
+  let savedChat = { key: null, done: true, formDone: true, answers: { name: 'Kota Maneesha', location: 'Kolkata', qualification: 'M.Tech (CSE)', consent: 'yes' } };
+  const say2 = (t) => Ed.reply({ campaignId: 'c1' }, t, { state: savedChat, save: async (x) => { savedChat = x; }, formLink: async () => 'https://x/f', history: [], sent: [] });
+  for (const t of ['what details I have already filled the form above', 'What should I do now']) {
+    const r = await say2(t);
+    assert.ok(/Kolkata/.test(r.reply) && /change anything/.test(r.reply) && !r.reply.includes('https://x/f'), r.reply);
+  }
+  assert.ok(/noted your change/.test((await say2('Location: Guntur')).reply) && savedChat.answers.location === 'Guntur');
+  assert.ok(/no changes/.test((await say2('no')).reply));
   const R = require('../src/omniwa/educationRemind');
   const H = 3600000; const t0 = 100 * H;
   const c = { e164: '911', mode: 'ai', state: 'active', lastInboundAt: t0, lastAiAt: t0 + 1000, collected: JSON.stringify({ edu: { key: 'salary', answers: {} } }) };
