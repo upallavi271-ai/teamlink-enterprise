@@ -291,6 +291,7 @@ export default function AccountsImport({
       <div className="field">
         <label>File</label>
         <input type="file" onChange={choose} />
+        {fixedKind === 'expenses' && <div style={{ marginTop: 6 }}><a className="link-btn" href="/downloads/office-expenses-import-sheet.xlsx" download>⬇ Download the import sheet</a> — fill it and choose it here.</div>}
         <div className="small-muted" style={{ marginTop: 4 }}>
           Any spreadsheet: Excel <b>.xlsx .xls .xlsm .xlsb</b>, OpenDocument <b>.ods</b>, <b>.csv</b>, <b>.tsv</b> or <b>.txt</b> —
           straight from net banking, Tally, Zoho or your own register. Nothing is written until you press Import.

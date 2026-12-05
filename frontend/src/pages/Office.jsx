@@ -199,6 +199,7 @@ export default function Office() {
           <button type="button" className="btn btn-sm" onClick={() => setPlan(true)} title="What has to be paid in a month, and what is already paid">📅 Monthly payments</button>
           <button type="button" className="btn btn-sm" onClick={() => setCard(true)} title="Expenses made on the credit card, and the card bill payments">💳 Credit Card</button>
           <button type="button" className="btn btn-sm" onClick={() => setFrom(true)} title="Purna, Chitturi Vasu and TeamLink accounts: how much went out of each, to whom and for what">👛 Purna · Vasu · TeamLink accounts</button>
+          {canManage && <a className="btn btn-sm" href="/downloads/office-expenses-import-sheet.xlsx" download title="An empty Excel sheet with the right columns: fill it, then Upload sheet">⬇ Import sheet (format)</a>}
           {canManage && <button type="button" className="btn btn-sm" onClick={() => setImporting(true)} title="Add many expenses at once from an Excel or CSV sheet. You see the rows before anything is saved.">⬆ Upload sheet</button>}
           {canManage && <button type="button" className="btn btn-sm btn-primary" onClick={() => setQuick({ row: null })}>+ New Expense</button>}
         </div>
