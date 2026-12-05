@@ -124,3 +124,7 @@
 .stepmv-table{margin:0 10px 10px;width:calc(100% - 20px)}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .stepmv-box{background:#3a2c10;border-color:#7a5a1c}}
 :root[data-theme="dark"] .stepmv-box{background:#3a2c10;border-color:#7a5a1c}
+
+.stepmv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.stepmv-pay{display:flex;gap:6px}.stepmv-pay .input:first-child{flex:1;min-width:0}.stepmv-pay select{width:auto}
+.stepmv-warn{border:1px solid #f5c26b;background:#fff8eb;color:#7a4a00;border-radius:8px;padding:8px 10px;font-size:13px}

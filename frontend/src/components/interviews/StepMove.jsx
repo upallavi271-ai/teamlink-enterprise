@@ -58,7 +58,21 @@ function Decide({ rq, onDone }) {
   );
 }
 
-const what = (rq) => [rq.day ? dmy(rq.day) : '', rq.reason || '', rq.note || ''].filter(Boolean).join(' · ');
+const what = (rq) => [rq.day ? dmy(rq.day) : '', rq.ctc ? `CTC ₹${Number(rq.ctc).toLocaleString('en-IN')} a year` : '', rq.location || '', rq.designation || '', rq.reportingPerson ? `reports to ${rq.reportingPerson}` : '', rq.reason || '', rq.note || ''].filter(Boolean).join(' · ');
+
+// "Selected with 35000" / "75k+ 3k epf" -> 35000 / 75000 (the monthly pay the feedback says), else null
+function payFromFeedback(row) {
+  const t = String((row.clientFeedback && row.clientFeedback.overall) || row.feedback || (row.internalFeedback && row.internalFeedback.overall) || '');
+  const m = t.match(/(\d[\d,.]*)\s*(k|lakh|lpa|l)?\b/i);
+  if (!m) return null;
+  let n = Number(m[1].replace(/,/g, ''));
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const u = (m[2] || '').toLowerCase();
+  if (u === 'k') n *= 1000;
+  if (u === 'lakh' || u === 'l' || u === 'lpa') return { amount: Math.round(n * 100000), per: 'year' };
+  return n >= 100000 ? { amount: n, per: 'year' } : { amount: n, per: 'month' };
+}
+const inr = (n) => Number(n || 0).toLocaleString('en-IN');
 
 function MoveDialog({ row, onClose, onDone }) {
   const [opts, setOpts] = useState(null);
@@ -66,20 +80,43 @@ function MoveDialog({ row, onClose, onDone }) {
   const [day, setDay] = useState(todayIst());
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
+  const fb = payFromFeedback(row);
+  const [pay, setPay] = useState(fb ? String(fb.amount) : '');
+  const [per, setPer] = useState(fb ? fb.per : 'month');
+  const [place, setPlace] = useState('');
+  const [desig, setDesig] = useState('');
+  const [rPerson, setRPerson] = useState('');
+  const [rContact, setRContact] = useState('');
+  const [confirm, setConfirm] = useState(null); // the CTC check asks "is this right?"
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   useEffect(() => {
-    api.get(`/step-requests/options/${row.id}`).then((r) => { setOpts(r.data); if (r.data.moves.length === 1) setTo(r.data.moves[0].to); })
-      .catch((e) => setErr(errOf(e, 'Could not load the steps.')));
-  }, [row.id]);
+    api.get(`/step-requests/options/${row.id}`).then((r) => {
+      setOpts(r.data);
+      if (r.data.moves.length === 1) setTo(r.data.moves[0].to);
+      const d = r.data.defaults || {};
+      setPlace(d.location || ''); setDesig(d.designation || '');
+      if (!fb && d.ctc) { setPay(String(d.ctc)); setPer('year'); }
+    }).catch((e) => setErr(errOf(e, 'Could not load the steps.')));
+  }, [row.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const needDay = to === 'JOINED' || to === 'LEFT';
   const needReason = to === 'DROPPED' || to === 'LEFT';
-  const send = async () => {
+  const joined = to === 'JOINED';
+  const yearly = Math.round(Number(String(pay).replace(/,/g, '')) * (per === 'month' ? 12 : 1)) || 0;
+  const missing = !to || (needDay && !day) || (needReason && !reason.trim()) || (joined && (!yearly || !place.trim()));
+  const send = async (confirmCtc = false) => {
     setBusy(true); setErr('');
     try {
-      const r = await api.post('/step-requests', { applicationId: row.id, to, day: needDay ? day : undefined, reason: needReason ? reason : undefined, note });
+      const r = await api.post('/step-requests', {
+        applicationId: row.id, to, day: needDay ? day : undefined, reason: needReason ? reason : undefined, note,
+        ...(joined ? { ctc: yearly, confirmCtc, location: place, designation: desig, reportingPerson: rPerson, reportingContact: rContact } : {}),
+      });
       onDone(r.data.message);
-    } catch (e) { setErr(errOf(e, 'Could not send. Try again.')); setBusy(false); }
+    } catch (e) {
+      const d = e && e.response && e.response.data;
+      if (d && d.needsConfirm) { setConfirm(d.error); setBusy(false); return; }
+      setErr(errOf(e, 'Could not send. Try again.')); setBusy(false);
+    }
   };
   const direct = opts && opts.mayDecide;
   return (
@@ -89,8 +126,8 @@ function MoveDialog({ row, onClose, onDone }) {
       footer={(
         <>
           <button type="button" className="btn" onClick={onClose}>Not now</button>
-          <button type="button" className="btn btn-primary" disabled={busy || !to || (needDay && !day) || (needReason && !reason.trim())} onClick={send}>
-            {busy ? 'Sending…' : direct ? 'Move now' : 'Send to BDE TL'}
+          <button type="button" className="btn btn-primary" disabled={busy || missing} onClick={() => send(!!confirm)}>
+            {busy ? 'Sending…' : confirm ? 'Yes, the CTC is right' : direct ? 'Move now' : 'Send to BDE TL'}
           </button>
         </>
       )}
@@ -104,19 +141,59 @@ function MoveDialog({ row, onClose, onDone }) {
           <div className="stepmv-picks" role="radiogroup" aria-label="What happened">
             {opts.moves.map((m) => (
               <label key={m.to} className={`stepmv-pick${to === m.to ? ' on' : ''}`} style={to === m.to ? { borderColor: TONE[m.to], color: TONE[m.to] } : null}>
-                <input type="radio" name="stepmv" checked={to === m.to} onChange={() => setTo(m.to)} /> {m.label}
+                <input type="radio" name="stepmv" checked={to === m.to} onChange={() => { setTo(m.to); setConfirm(null); }} /> {m.label}
               </label>
             ))}
           </div>
-          {needDay && (
-            <label className="field">
-              <span>{to === 'JOINED' ? 'Joined on' : 'Left on'}</span>
-              <input type="date" className="input" value={day} max={todayIst()} onChange={(e) => setDay(e.target.value)} />
-            </label>
-          )}
+          <div className={joined ? 'stepmv-grid' : ''}>
+            {needDay && (
+              <label className="field">
+                <span>{joined ? 'Joining date *' : 'Left on *'}</span>
+                <input type="date" className="input" value={day} max={todayIst()} onChange={(e) => setDay(e.target.value)} />
+              </label>
+            )}
+            {joined && (
+              <label className="field">
+                <span>CTC *</span>
+                <span className="stepmv-pay">
+                  <input className="input" inputMode="numeric" value={pay} onChange={(e) => { setPay(e.target.value.replace(/[^\d,]/g, '')); setConfirm(null); }} placeholder="35000" />
+                  <select className="input" value={per} onChange={(e) => { setPer(e.target.value); setConfirm(null); }} aria-label="Per month or per year">
+                    <option value="month">per month</option>
+                    <option value="year">per year</option>
+                  </select>
+                </span>
+                {yearly > 0 && <span className="small-muted">{`₹${inr(yearly)} a year${per === 'month' ? ` (₹${inr(Number(String(pay).replace(/,/g, '')))} × 12)` : ` (₹${inr(Math.round(yearly / 12))} a month)`}`}</span>}
+              </label>
+            )}
+            {joined && (
+              <label className="field">
+                <span>Joined at (city / branch) *</span>
+                <input className="input" value={place} maxLength={120} onChange={(e) => setPlace(e.target.value)} placeholder="e.g. Hyderabad" />
+              </label>
+            )}
+            {joined && (
+              <label className="field">
+                <span>Designation</span>
+                <input className="input" value={desig} maxLength={120} onChange={(e) => setDesig(e.target.value)} placeholder="e.g. Assistant Professor - CSE" />
+              </label>
+            )}
+            {joined && (
+              <label className="field">
+                <span>Reporting person</span>
+                <input className="input" value={rPerson} maxLength={120} onChange={(e) => setRPerson(e.target.value)} placeholder="Name and role at the client" />
+              </label>
+            )}
+            {joined && (
+              <label className="field">
+                <span>Reporting person's phone / mail</span>
+                <input className="input" value={rContact} maxLength={160} onChange={(e) => setRContact(e.target.value)} />
+              </label>
+            )}
+          </div>
+          {confirm && <div className="stepmv-warn">{confirm}</div>}
           {needReason && (
             <label className="field">
-              <span>{to === 'DROPPED' ? 'Why did they not join?' : 'Why did they leave?'}</span>
+              <span>{to === 'DROPPED' ? 'Why did they not join? *' : 'Why did they leave? *'}</span>
               <input className="input" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} placeholder={to === 'DROPPED' ? 'e.g. Took another offer' : 'e.g. Resigned'} />
             </label>
           )}
@@ -124,7 +201,7 @@ function MoveDialog({ row, onClose, onDone }) {
             <span>Note for the BDE TL (optional)</span>
             <textarea className="input" rows={2} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} placeholder="What the client said" />
           </label>
-          <div className="small-muted">{direct ? 'You approve these, so it is done at once.' : 'Nothing changes until the BDE TL approves. They get a notice now.'}</div>
+          <div className="small-muted">{direct ? 'You approve these, so it is done at once.' : 'Nothing changes until the BDE TL approves. They get a notice now.'}{joined ? ' On Joined the invoice is made from this CTC, as on the Joining screen.' : ''}</div>
         </div>
       )}
     </Modal>

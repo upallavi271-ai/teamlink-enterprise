@@ -38,7 +38,7 @@ const mayAsk = (user) => mayDecide(user) || atsViewRole(user) === 'bde';
 async function loadApp(user, id) {
   return prisma.application.findFirst({
     where: { AND: [{ id: String(id || '') }, applicationWhere(user)] },
-    include: { candidate: { select: { id: true, name: true } }, requirement: { select: { id: true, title: true, reqCode: true, internal: true, clientId: true, tlId: true, bdeId: true, recruiterId: true, client: { select: { name: true } } } } },
+    include: { candidate: { select: { id: true, name: true } }, requirement: { select: { id: true, title: true, reqCode: true, internal: true, location: true, clientId: true, tlId: true, bdeId: true, recruiterId: true, client: { select: { name: true } } } } },
   });
 }
 
@@ -63,8 +63,22 @@ const save = (r, user) => prisma.appSetting.upsert({
   update: { value: JSON.stringify(r), updatedById: user.id, updatedByName: user.name || null },
 });
 
-function checkBody(to, b) {
+async function checkBody(to, b) {
   const out = { note: clip(b.note, 1000) || null };
+  // JOINED carries what the Joining screen asks (founder 2026-12-05: "ctc, joining date etc... anni enter cheyyali"): the yearly CTC (checked by
+  // utils/ctcCheck.js, an odd figure needs a confirm), the place, the designation and the reporting person
+  if (to === 'JOINED') {
+    const ctcCheck = require('../utils/ctcCheck'); // eslint-disable-line global-require
+    if (ctcCheck.isBlank(b.ctc) || !(Number(b.ctc) > 0)) return { error: 'Enter the CTC (yearly, in rupees).' };
+    const problem = await ctcCheck.check(b.ctc, b.confirmCtc);
+    if (problem) return { error: problem.body.error, status: problem.status, extra: problem.body };
+    out.ctc = Math.round(Number(b.ctc));
+    out.location = clip(b.location, 120);
+    if (!out.location) return { error: 'Enter the place (city or branch) where the candidate joined.' };
+    out.designation = clip(b.designation, 120) || null;
+    out.reportingPerson = clip(b.reportingPerson, 120) || null;
+    out.reportingContact = clip(b.reportingContact, 160) || null;
+  }
   if (to === 'JOINED' || to === 'LEFT') {
     const day = clip(b.day, 10);
     if (!isDay(day)) return { error: to === 'JOINED' ? 'Pick the day the candidate joined.' : 'Pick the day the candidate left.' };
@@ -89,12 +103,21 @@ async function apply(rq, actor) {
   if (rq.to === 'JOINED') {
     await prisma.application.update({ where: { id: app.id }, data: { joiningDate: rq.day } }); // the joining record takes the day from here
     const { applyStageMove } = require('./applications'); // eslint-disable-line global-require
-    const out = await applyStageMove(actor, app.id, { stage: 'JOINED', comment: why }, { viaFlow: true });
+    const out = await applyStageMove(actor, app.id, { stage: 'JOINED', comment: why, ...(rq.ctc ? { offeredCtc: rq.ctc, confirmCtc: true } : {}) }, { viaFlow: true });
     if (out.status >= 300) {
       await prisma.application.update({ where: { id: app.id }, data: { joiningDate: app.joiningDate || null } });
       return { error: (out.body && out.body.error) || 'The move to Joined was refused.' };
     }
     await prisma.application.update({ where: { id: app.id }, data: { joinedAt: new Date(`${rq.day}T09:30:00+05:30`) } });
+    // the joining record (Joining & Drop): the day, place, designation, reporting person and pay the BDE entered
+    try {
+      const JD = require('../joindrop/core'); // eslint-disable-line global-require
+      const rec = await JD.ensureForApplication(app.id);
+      const patch = { joinedOn: rq.day };
+      ['location', 'designation', 'reportingPerson', 'reportingContact'].forEach((k) => { if (rq[k]) patch[k] = rq[k]; });
+      if (rq.ctc) patch.offeredCtc = rq.ctc;
+      if (rec) await JD.correctJoining(rec.id, patch, actor, { from: 'BDE', reason: 'Joining details from the BDE step move' }).catch((e) => { if (!(e && e.status === 409)) throw e; });
+    } catch (e) { console.error('[step-requests] joining details:', e.message); } // eslint-disable-line no-console
     return { ok: true };
   }
   if (rq.to === 'DROPPED') {
@@ -159,7 +182,7 @@ router.get('/options/:applicationId', async (req, res, next) => {
   try {
     const app = await loadApp(req.user, req.params.applicationId);
     if (!app) return res.status(404).json({ error: 'Candidate not found.' });
-    res.json({ moves: movesFor(app).map((to) => ({ to, label: LABEL[to] })), stage: app.stage, joiningStatus: app.joiningStatus || null, mayDecide: mayDecide(req.user) });
+    res.json({ moves: movesFor(app).map((to) => ({ to, label: LABEL[to] })), stage: app.stage, joiningStatus: app.joiningStatus || null, mayDecide: mayDecide(req.user), defaults: { location: app.requirement.location || '', designation: app.requirement.title || '', ctc: app.offeredCtc || null } });
   } catch (e) { return next(e); }
 });
 
@@ -173,8 +196,8 @@ router.post('/', async (req, res, next) => {
     const app = await loadApp(req.user, b.applicationId);
     if (!app) return res.status(404).json({ error: 'Candidate not found, or not in your area.' });
     if (!movesFor(app).includes(to)) return res.status(409).json({ error: `${app.candidate.name} cannot be moved to ${LABEL[to]} from where they are now.` });
-    const chk = checkBody(to, b);
-    if (chk.error) return res.status(400).json({ error: chk.error });
+    const chk = await checkBody(to, b);
+    if (chk.error) return res.status(chk.status || 400).json({ ...(chk.extra || {}), error: chk.error });
     const all = await allRequests();
     if (all.some((r) => r.status === 'PENDING' && r.applicationId === app.id)) return res.status(409).json({ error: `A move for ${app.candidate.name} is already waiting for the BDE TL.` });
     const rq = {
