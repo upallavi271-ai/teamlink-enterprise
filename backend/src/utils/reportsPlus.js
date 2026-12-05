@@ -92,10 +92,15 @@ function joinDayOf(x) {
 // --- Compare periods ----------------------------------------------------------
 // This month so far vs the SAME DAYS of last month (1–3 Oct vs 1–3 Sep), so an
 // early-month figure is not set against a whole month. Quarter the same way.
+// 'prev' (founder note 2026-12-05: "compare with previous period" for ANY date range): the chosen dates against the same number of days
+// just before them. It needs a date range: over all time there is nothing before to compare with.
+const hasDates = (q) => !!q && ((q.range && !['all', 'any', ''].includes(String(q.range))) || !!q.from || !!q.to);
 function compareKind(q) {
   const c = String((q && q.compare) || '');
+  if (c === 'prev') return hasDates(q) ? 'prev' : '';
   return c === 'month' || c === 'quarter' ? c : '';
 }
+const addDaysYmd = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
 function lastDayOfMonth(y, m) { return new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); }
 function shift(from, to, months) {
   const [fy, fm] = from.split('-').map(Number);
@@ -108,7 +113,12 @@ function shift(from, to, months) {
   const end = new Date(start.getTime() + offset * DAY).toISOString().slice(0, 10);
   return { from: start.toISOString().slice(0, 10), to: end < endOfPrev ? end : endOfPrev, lastDay: lastDayOfMonth(sy, sm) };
 }
-function compareRanges(kind) {
+function compareRanges(kind, q = {}) {
+  if (kind === 'prev') {
+    const cur = dateRange.resolve({ range: q.range, from: q.from, to: q.to });
+    const len = dayDiff(cur.from, cur.to) + 1;
+    return { cur, prev: { from: addDaysYmd(cur.from, -len), to: addDaysYmd(cur.from, -1) } };
+  }
   const cur = dateRange.resolve({ range: kind === 'quarter' ? 'this_quarter' : 'this_month' });
   const prev = shift(cur.from, cur.to, kind === 'quarter' ? 3 : 1);
   return { cur, prev };
@@ -137,8 +147,10 @@ async function expandQuery(q0) {
   const kind = compareKind(q);
   if (kind) {
     if (q.comparePrev === '1') {
-      const { prev } = compareRanges(kind);
+      const { prev } = compareRanges(kind, q);
       Object.assign(q, { range: 'custom', from: prev.from, to: prev.to });
+    } else if (kind === 'prev') {
+      // the chosen dates stay as they are
     } else {
       Object.assign(q, { range: kind === 'quarter' ? 'this_quarter' : 'this_month', from: '', to: '' });
     }
@@ -170,7 +182,7 @@ function mergeCompare(cur, prev, kind, ranges) {
   });
   cur.compare = {
     kind,
-    label: kind === 'quarter' ? 'This quarter vs last quarter' : 'This month vs last month',
+    label: kind === 'prev' ? `${spanLabel(ranges.cur.from, ranges.cur.to)} vs the ${dayDiff(ranges.cur.from, ranges.cur.to) + 1} days before (${spanLabel(ranges.prev.from, ranges.prev.to)})` : (kind === 'quarter' ? 'This quarter vs last quarter' : 'This month vs last month'),
     cur: { from: ranges.cur.from, to: ranges.cur.to, label: spanLabel(ranges.cur.from, ranges.cur.to) },
     prev: { from: ranges.prev.from, to: ranges.prev.to, label: spanLabel(ranges.prev.from, ranges.prev.to) },
   };

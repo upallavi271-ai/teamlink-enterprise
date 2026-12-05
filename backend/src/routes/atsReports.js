@@ -702,11 +702,13 @@ async function loadContext(user, f, { appDate = 'createdAt' } = {}) {
 }
 
 // --- Shared pieces ---------------------------------------------------------
+// the founder's buckets (Reports & Team note 2026-12-05: "no update for 3/7/15/30 days")
 const AGE_BANDS = [
-  { key: '0-2', label: '0–2 days', max: 2 },
-  { key: '3-7', label: '3–7 days', max: 7 },
+  { key: '0-3', label: '0–3 days', max: 3 },
+  { key: '4-7', label: '4–7 days', max: 7 },
   { key: '8-15', label: '8–15 days', max: 15 },
-  { key: '15plus', label: '15+ days', max: Infinity },
+  { key: '16-30', label: '16–30 days', max: 30 },
+  { key: '30plus', label: '30+ days', max: Infinity },
 ];
 const REQ_AGE_BANDS = [
   { key: '0-7', label: '0–7 days', max: 7 },
@@ -856,6 +858,8 @@ function buildFunnel(ctx) {
     { key: 'count', label: 'Applications', drill: 'app' },
     { key: 'ofAll', label: '% of applications', type: 'pct' },
     { key: 'ofPrev', label: 'Conversion from previous step', type: 'pct' },
+    { key: 'lost', label: 'Dropped off at this step', type: 'num' },
+    { key: 'dropPct', label: 'Drop-off %', type: 'pct' },
   ], { sub: 'Cumulative — an application that reached a later step is counted in every earlier one, so these numbers are bigger than the strip on Candidates & Pipeline, which counts where each application is NOW. Shortlisted = recruiter approved or further.' });
   FUNNEL_STEPS.forEach((st) => {
     const row = funnel.row(st.key);
@@ -867,17 +871,22 @@ function buildFunnel(ctx) {
   funnel.rows.forEach((row) => {
     row.cells.ofAll = pct(row.cells.count.n, all);
     row.cells.ofPrev = prev === null ? null : pct(row.cells.count.n, prev);
+    // the drop between this step and the one before it (count and %): Applications has none
+    row.cells.lost = prev === null ? null : Math.max(0, prev - row.cells.count.n);
+    row.cells.dropPct = prev === null || !prev ? null : pct(Math.max(0, prev - row.cells.count.n), prev);
     prev = row.cells.count.n;
     t.push(row.key, row.cells.step, row.cells.count);
   });
   t.value('conversion', 'Conversion', pct(funnel.rows.get('joined').cells.count.n, all), 'Joined ÷ Applications', 'pct');
 
-  const derive = (c) => { c.conv = pct(c.joined.n, c.applied.n); };
+  const derive = (c) => { c.conv = pct(c.joined.n, c.applied.n); c.ivSel = pct(c.selected.n, c.interview.n); c.selJoin = pct(c.joined.n, c.selected.n); };
   const byDept = section('funnelDept', 'Funnel by department', [
     { key: 'department', label: 'Department' },
     ...FUNNEL_STEPS.map((st) => ({ key: st.key, label: st.label, drill: 'app' })),
+    { key: 'ivSel', label: 'Interview → Selected', type: 'pct' },
+    { key: 'selJoin', label: 'Selected → Joined', type: 'pct' },
     { key: 'conv', label: 'Conversion', type: 'pct' },
-  ], { sub: 'The same steps per requirement department. Conversion is Joined ÷ Applications.' });
+  ], { sub: 'The same steps per requirement department. Interview → Selected = Selected ÷ Interview; Selected → Joined = Joined ÷ Selected; Conversion is Joined ÷ Applications.' });
   ctx.apps.forEach((x) => {
     const d = x.req.department || '—';
     const c = byDept.row(d).cells;
@@ -2563,7 +2572,7 @@ router.get('/revenue', guarded(async (req, res) => {
   const kind = PLUSX.compareKind(req.query);
   if (kind) {
     const prev = PLUS.revenuePayload(req.user, await revenueFor(req, { comparePrev: '1' }));
-    PLUSX.mergeCompare(payload, prev, kind, PLUSX.compareRanges(kind));
+    PLUSX.mergeCompare(payload, prev, kind, PLUSX.compareRanges(kind, req.query));
   }
   return res.json(payload);
 }));
@@ -2620,7 +2629,7 @@ router.get('/recruiter-revenue', guarded(async (req, res) => {
   const kind = PLUSX.compareKind(req.query);
   if (kind) {
     const prev = RR.payload(req.user, await recruiterRevenueFor(req, { comparePrev: '1' }));
-    PLUSX.mergeCompare(payload, prev, kind, PLUSX.compareRanges(kind));
+    PLUSX.mergeCompare(payload, prev, kind, PLUSX.compareRanges(kind, req.query));
   }
   return res.json(payload);
 }));
@@ -2699,12 +2708,13 @@ router.get('/:report', VIEW, guarded(async (req, res) => {
   if (!built) return res.status(404).json({ error: 'No such report' });
   const payload = serialize(req.params.report, built, req.user);
   await fillNames(payload);
+  payload.generatedAt = new Date().toISOString(); // "Last updated" on the screen (founder note 2026-12-05: data freshness)
   // Compare periods (section 17): the same report for the previous span, so
   // every number can show its change.
   const kind = PLUSX.compareKind(req.query);
   if (kind) {
     const prevBuilt = await build({ user: req.user, query: { ...req.query, comparePrev: '1' } }, req.params.report, { fresh: true });
-    PLUSX.mergeCompare(payload, serialize(req.params.report, prevBuilt, req.user), kind, PLUSX.compareRanges(kind));
+    PLUSX.mergeCompare(payload, serialize(req.params.report, prevBuilt, req.user), kind, PLUSX.compareRanges(kind, req.query));
   }
   return res.json(payload);
 }));

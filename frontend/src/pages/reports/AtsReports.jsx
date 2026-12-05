@@ -859,7 +859,9 @@ function AtsReportsFull({ fixedTab = '', inPlace = null } = {}) {
     <>
       Your area: <b>{data.scope}</b>
       {' · '}
-      {data.compare ? `${data.compare.cur.label} vs ${data.compare.prev.label}` : data.period.label}
+      {data.compare ? (data.compare.kind === 'prev' ? data.compare.label : `${data.compare.cur.label} vs ${data.compare.prev.label}`) : data.period.label}
+      {!data.compare && compare === 'prev' ? ' · pick a date range to compare with the period before it' : ''}
+      {data.generatedAt ? ` · Last updated ${new Date(data.generatedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : ''}
       {loading ? ' · updating…' : ''}
     </>
   ) : null;

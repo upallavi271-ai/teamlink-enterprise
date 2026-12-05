@@ -66,7 +66,8 @@ export function OfBar({ value, target, children }) {
   );
 }
 
-export const COMPARE_CHOICES = [['', 'Off'], ['month', 'This month vs last'], ['quarter', 'This quarter vs last']];
+// prev (2026-12-05): the dates picked on the page against the same number of days just before them
+export const COMPARE_CHOICES = [['', 'Off'], ['prev', 'Previous period'], ['month', 'This month vs last'], ['quarter', 'This quarter vs last']];
 export function CompareToggle({ value, onChange }) {
   return (
     <span className="rpb-compare" role="group" aria-label="Compare periods">
