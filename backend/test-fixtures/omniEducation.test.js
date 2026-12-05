@@ -166,6 +166,15 @@ const E = require('../src/omniwa/education');
   const block = 'Kota Maneesha\nmteamlink@gmail.com\n9959283444\nM.Tech CSE\n8 YEARS\nhydrabad';
   const got = await Ed.reply({ campaignId: 'c1' }, block, { history: [], sent: [] });
   assert.ok(/received your details/.test(got.reply) && !/full name/.test(got.reply), got.reply);
+  const Fl = require('../src/omniwa/educationFlow');
+  const fr = Fl.turn("it's not for me and i am asking all details for my friend", { campaignId: 'c1', key: 'notice', answers: {} }, 'c1');
+  assert.ok(/their qualification/.test(fr.reply) && fr.state.key === null, fr.reply);
+  const n1 = Fl.turn('I am not looking for job', { campaignId: 'c1', key: 'notice', answers: {} }, 'c1');
+  assert.ok(/why you are not interested/.test(n1.reply), n1.reply);
+  const n2 = Fl.turn('not interested', n1.state, 'c1');
+  assert.ok(/why you are not interested/.test(n2.reply), n2.reply);
+  const nd = await Ed.reply({ campaignId: 'c1' }, 'no', { state: { key: null, done: true, answers: { name: 'Ravi' } }, history: [{ role: 'assistant', content: 'Okay. Do you have any other doubts? Please ask us here.' }], sent: [] });
+  assert.ok(nd.reply.includes('once your interview is scheduled'), nd.reply);
   const R = require('../src/omniwa/educationRemind');
   const H = 3600000; const t0 = 100 * H;
   const c = { e164: '911', mode: 'ai', state: 'active', lastInboundAt: t0, lastAiAt: t0 + 1000, collected: JSON.stringify({ edu: { key: 'salary', answers: {} } }) };
@@ -212,7 +221,7 @@ const E = require('../src/omniwa/education');
   // not interested: a reason is asked, one more honest try with a question, then it is accepted
   const first = F.turn('not interested', undefined, 'z1');
   const second = F.turn('not interested', first.state, 'z1');
-  assert.match(second.reply, /never charge[\s\S]*full name/); assert.equal(second.state.key, 'name'); assert.ok(!second.notInterested);
+  assert.ok(second.reply.includes('never charge') && second.reply.includes('why you are not interested')); assert.ok(second.state.field && !second.notInterested);
   const third = F.turn('not interested', second.state, 'z1');
   assert.ok(third.notInterested && third.state.done);
   // nothing is asked twice: not after answering a query, not on a new promotion, not what they volunteered

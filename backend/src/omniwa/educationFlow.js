@@ -56,7 +56,7 @@ const starts = (t) => opener(t) || START.test(t) || (t.length <= 120 && WANTS.te
 const APPLY = /\bhow\b[^.]{0,25}\b(apply|aply|aplly|register)\b|\b(apply|aply|aplly|register)\b[^.]{0,25}\b(how|ela|elaa)\b|\b(ela|elaa)\b[^.]{0,15}\bapply\b|^\s*(i want to )?apply\s*[.!]*\s*$/i;
 // they lean to IT ("IT lo interest", "teaching and IT both"): not the branch "M.Tech IT", which has none of these words
 const LEANS_IT = /\b(interest\w*|intrest\w*|prefer\w*|looking|want|chestaa?nu|kavali)\b[^.]{0,30}\b(it (field|job|jobs|industry|sector|side|company)|software|in it\b)|\b(it (field|job|jobs|industry|sector|side)|software( job| field| side)?|\bit lo)\b[^.]{0,30}\b(interest\w*|intrest\w*|prefer\w*|undi|kavali|chestaa?nu)|\bboth\b[^.]{0,30}\b(it|teaching)\b|\bteaching\b[^.]{0,20}\b(and|or)\s+it\b|\bit lo+\b[^.]{0,30}\w*(ntere?st|undi|kavali)|^\s*it\s+(interest|intrest)/i;
-const NOT_INTERESTED = /\b(not\s*interested|no\s*thanks|don'?t\s*want|do not want|interest\s*ledu|interested\s*(ga\s*)?(le|ledu)|vaddu|vaddandi|nahi chahiye)\b|^\s*(2|no)\s*[.!]*\s*$|ఆసక్తి లేదు|వద్దు/i;
+const NOT_INTERESTED = /\bnot looking (for )?(a |any )?(job|change)\b(?!\s+(in|at|as)\b)|\b(not\s*interested|no\s*thanks|don'?t\s*want|do not want|interest\s*ledu|interested\s*(ga\s*)?(le|ledu)|vaddu|vaddandi|nahi chahiye)\b|^\s*(2|no)\s*[.!]*\s*$|ఆసక్తి లేదు|వద్దు/i;
 const QUESTION = /\?\s*$|^\s*(what|where|when|how|which|why|who|can|could|do|does|is|are|will|would|shall|any|tell me|send)\b|\b(enti|entha|enta|ekkada|elaa?|eppudu|evaru|unda|undha|cheppandi|chepandi|cheppu|kavali)\b|ఎంత|ఎక్కడ|ఏంటి/i;
 const TENGLISH = /\b(meeru|miru|mee|andi|ledu|chestara|cheppandi|ekkada|unda|undi|naku|naaku|kavali|ela|enti|entha|avunu|vaddu|chesthunnanu|ayyanu|sare)\b|[ఀ-౿]/i;
 
@@ -126,14 +126,16 @@ function turn(input, state, campaignId, record) {
   if (s.field && !NOT_INTERESTED.test(t)) { // they told us which other field they want: show what is open there (the caller reads the ATS) and carry on
     return { reply: '', search: t, state: { ...s, field: false, declined: true, key: 'name', answers: { ...s.answers, field: t.slice(0, 200) } } };
   }
+  // asking for somebody else (2026-12-05: our questions went on being asked to them)
+  if (/\b(for|kosam) (my |a |naa )?(friend|brother|sister|wife|husband|relative|cousin)\b|\b(friend|brother|sister|wife|husband) (kosam|gurinchi)\b|\bnot for me\b/i.test(t)) {
+    return { reply: say(te, 'Sure. Please ask them to message us on this number with their name, qualification, experience and preferred location, and we will check the openings that suit them. We never charge candidates.\nMay I know their qualification and subject?', 'Tappakunda andi. Vaarini ee number ki vaari name, qualification, experience, preferred location message cheyyamani cheppandi; vaariki set ayye openings chustamu. Memu charge cheyyamu.\nVaari qualification, subject cheppagalara?'), state: { ...s, key: null, field: false, done: true, forFriend: true }, handoff: 'An education candidate is asking for a friend or relative' };
+  }
   // a plain "no" to one of our questions is an answer, not a goodbye
   if (NOT_INTERESTED.test(t) && !(s.key && /^\s*(2|no)\s*[.!]*\s*$/i.test(t))) {
     // a second "no" gets one more honest, job-related reason and the questions that find a better fit; the third is accepted
     if (s.declined && !s.askedAgain) {
-      const key = nextKey(s.answers) || null;
-      if (key) return { reply: `${say(te, 'I understand. One thing before you go: sharing your details does not commit you to anything and we never charge you. It only lets us look for a college that suits your location and expected salary.', 'Ardham ayindi andi. Okka maata: details ivvadam valla meeru deeniki commit avvaru, memu eppudu charge cheyyamu. Mee location, expected salary ki taggattu college chudadaniki matrame.')}
-
-${ask(key, te, s)}`, state: { ...s, key, field: false, askedAgain: true } };
+      // the second 'no' (founder 2026-12-05): ask WHY, with one honest reason to stay; their answer is then taken up
+      return { reply: say(te, 'I understand. One thing before you go: sharing your details does not commit you to anything and we never charge you. It only lets us look for a college that suits your location and expected salary.\nMay I know why you are not interested: salary, location, timing, or are you happy in your present job?', 'Ardham ayindi andi. Okka maata: details ivvadam valla meeru deeniki commit avvaru, memu eppudu charge cheyyamu. Mee location, expected salary ki taggattu college chudadaniki matrame.\nEnduku interest ledo cheppagalara: salary, location, timing, leda ippudunna job lo happy ga unnara?'), state: { ...s, key: null, field: true, askedRole: false, askedAgain: true } };
     }
     if (s.declined) return { reply: say(te, 'No problem. Thank you for your time.', 'Parledu andi, mee time ki thanks.'), state: { ...s, key: null, done: true }, notInterested: true };
     return { reply: say(te, 'I understand. Before you decide: we do not charge candidates, and there is no harm in attending one interview and comparing the offer.\nMay I know why you are not interested? Is there any issue with this job role, such as salary, location or timing?\nOr are you interested in another job role? (Guest Faculty, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)', 'Ardham ayindi andi. Decide chese mundu: memu charge cheyyamu, oka interview attend ayyi offer compare cheskovadam lo nashtam ledu.\nEnduku interest ledo cheppagalara? Ee job role lo emaina issue unda: salary, location, timing?\nLeda vere job role meeda interest undha? (Guest Faculty, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)'), state: { ...s, key: null, declined: true, field: true }, showOpen: true };

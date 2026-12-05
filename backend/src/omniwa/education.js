@@ -253,10 +253,25 @@ async function takeDetails(conv, input, deps, te) {
   };
 }
 
+// 'no doubts' after we asked (founder 2026-12-05): we will tell them once the interview is scheduled; the team is told to arrange it
+const NO_DOUBTS = /^[ ]*(no|nope|nothing|no doubts?|no thanks|ledu|em ledu|emi ledu|levu|em levu)( (doubts?|ledu|levu|sir|madam|andi|thanks|thank you))*[ .!]*$/i;
+async function noDoubts(input, deps, te) {
+  const st = deps.state || {};
+  const last = (deps.history || []).filter((m) => m.role === 'assistant').slice(-1)[0];
+  if (st.key || st.field || st.notInterested || !last || !/other doubts|doubts unnaya/i.test(String(last.content)) || !NO_DOUBTS.test(String(input || '').trim())) return null;
+  if (deps.save && st.reviewing) await deps.save({ ...st, reviewing: false });
+  return {
+    ctx: { links: [], handoff: 'An interested education candidate has no more doubts: schedule the interview', notInterested: false, facts: [] }, calls: [], written: true,
+    reply: te ? 'Sare andi. Mee interview schedule chesaaka meeku cheptamu. Thank you.' : 'Okay. We will let you know once your interview is scheduled. Thank you.',
+  };
+}
+
 async function reply(conv, input, deps) {
   const url = deps.formLink ? await deps.formLink().catch(() => null) : null;
   const taken = await takeDetails(conv, input, deps, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
   if (taken) return taken;
+  const clear = await noDoubts(input, deps, !!(deps.state && deps.state.te));
+  if (clear) return clear;
   const reviewed = await review(input, deps, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
   if (reviewed) return { ...reviewed, reply: fit(reviewed.reply) };
   const asked = !!url && FORM_ASK.test(String(input || ''));
