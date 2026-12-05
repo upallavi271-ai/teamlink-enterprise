@@ -17,7 +17,7 @@
 .invf-switch input:checked + .invf-switch-ui::after { transform: translateX(14px); }
 .invf-switch input:focus-visible + .invf-switch-ui { outline: 2px solid rgba(31, 56, 100, .35); outline-offset: 2px; }
 
-.invf-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 20px; align-items: start; }
+.invf-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 480px); gap: 14px 20px; align-items: start; }
 .invf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; min-width: 0; }
 .invf-search { grid-column: span 2; }
 
