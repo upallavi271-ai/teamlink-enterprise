@@ -30,7 +30,7 @@ const TENGLISH = /\b(meeru|miru|mee|meedi|andi|ledu|ledha|chestara|chestaara|che
 const CHARGE = /\b(you|meeru|miru|consultancy|teamlink|team link|any|registration)\b[^?.]*\b(charge[sd]?|charges|fees?|commission)\b|\b(charge[sd]?|charges|fees?|commission|money|dabbulu?|amount)\b[^?.]*\b(you|meeru|miru|teesukunt\w*|tisukunt\w*|chestaa?ra|chesthara|kattaa?li|ivvaa?li|to pay|should i pay|do i pay)\b|^\s*(any\s+)?(charges?|fees?)\s*\??\s*$|ఫీజు|ఛార్జ్|డబ్బు(లు)? (తీసుకుంటారా|కట్టాలా)/i;
 const NOT_OUR_CHARGE = /\b(salary|tuition|reimbursement|pending fee|accommodation|hostel|food|buyout|notice)\b/i;
 const GENUINE = /\b(genuine|fake|fraud|legit|trusted|trustable|trustworthy)\b|\b(company|consultancy|job|this)\b[^?.]*\b(true|real|original|nijam\w*)\b|\b(can|shall) (i|we) trust\b|nammach|nammavach|నిజమేనా|నమ్మవచ్చా/i;
-const OFFICE = /\b(your|mee|me|meeru|company|consultancy|teamlink|team link)\b[^?.]*\b(office|address|located|ekkada)\b|\boffice\b[^?.]*\b(where|address|location|ekkada)\b|\bwhere\b[^?.]*\b(your office|you located|are you)\b|ఆఫీస్ ఎక్కడ/i;
+const OFFICE = /\b(your|mee|me|meeru|company|consultancy|teamlink|team link)\b[^?.]*\b(office|address|located|ekkada)\b|\boffice\b[^?.]*\b(where|address|location|ekkada)\b|\bwhere\b[^?.]*\b(your office|you located|are you)\b|\b(company|office|consultancy)\s+(akkada|ekada|ekkda|yekkada|where)\b|ఆఫీస్ ఎక్కడ/i;
 const SITE = /\b(web\s?site|official (link|page)|company link)\b|వెబ్‌?సైట్/i;
 // only a request for detail makes a long answer
 const DETAIL = /\b(detail\w*|in depth|explain\w*|elaborate|clearly|full (info|information|details)|complete (info|information|details)|vivar\w*|ardham (kaa?ledu|avvaledu|ayyela)|not understand|didn'?t understand)\b|వివరంగా|అర్థం కాలేదు/i;
@@ -97,6 +97,15 @@ function whoReply(input, ownerName, te) {
   return name ? `Hi, this is ${name} from the HR department, TeamLink Consultants.` : 'Hi, this is the HR department of TeamLink Consultants.';
 }
 
+// a lab post, which the faculty openings do not list (founder 2026-12-05): attend the interview first and ask the interviewer. Nothing is promised.
+const LAB = /\blab(oratory)?\s*-?\s*(assistant|asst|faculty|technician|instructor|incharge|in-charge|programmer|job|post|role)/i;
+const labReply = (input, te) => {
+  if (!LAB.test(String(input || ''))) return null;
+  return te
+    ? 'Mundu interview attend avvandi. Interview teesukune sir / madam ni lab post gurinchi adagandi; vacancy unte vaallu cheptharu. Vacancy untundani memu ippude cheppalemu. Interview ki vastara?'
+    : 'We suggest you attend the interview first, and ask the sir / madam who interviews you about a lab post; if there is a vacancy, they will tell you. We cannot promise one. Shall we go ahead with the interview?';
+};
+
 const STOP = new Set('the a an is are was be do does did can could will would shall should i you we my your me our this that it of to in on for and or if with what how when where which who any have has get'.split(' '));
 const wordsOf = (t) => [...new Set(String(t || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !STOP.has(w)))];
 const ROWS = FAQ.map((r) => ({ ...r, words: new Set(wordsOf(r.q)) }));
@@ -116,6 +125,8 @@ const RULES = `You are TeamLink Consultants' WhatsApp assistant for faculty / ed
 - First understand what they mean (interest, doubt, objection, a question about openings or applying), even with spelling mistakes, and answer THAT.
 - Use only OUR MESSAGE, THE JOB DESCRIPTION, OPEN NOW, APPROVED ANSWERS and KNOWLEDGE BASE below for facts. The job description wins over the knowledge base. Say eligibility as per AICTE / UGC / NMC norms, and that the college takes the final decision. Never ask for Aadhaar, PAN, bank details, passwords or OTPs.
 - Never say a recruiter will contact, call or confirm anything: speak as "we".
+- Never call yourself a recruitment assistant, and do not introduce yourself unless they ask who you are.
+- If they want a role or condition we have not listed, do not just say it is not there: suggest attending the interview for the closest open role and asking the interviewer about it, give one honest reason, and ask if they will attend. Never promise that the role or the condition exists.
 - NEVER answer only "our recruiter will confirm it". Say what you DO know that helps; if one exact detail is missing, say you will get that detail, and give one honest reason to go ahead.
 - A question about the job (role, salary, location, qualification, experience, timings, openings) is answered from THE JOB DESCRIPTION only.
 - Never promise a job, selection, salary or date. We never charge candidates money.
@@ -215,6 +226,8 @@ async function answer(conv, typed, deps) {
   const fixed = trustReply(input);
   // the question about this job that is still owed follows every other answer
   const owed = Flow.again(deps.state);
+  const lab = labReply(input, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
+  if (lab) return { ctx, calls, reply: `${lab}${owed}`, written: true };
   const who = whoReply(input, conv.ownerName, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
   // "who are you, is this genuine?" gets both answers
   if (who) return { ctx, calls, reply: `${who}${fixed ? `\n${fixed}` : ''}${owed}`, written: true, ...(fixed ? { trusted: [WEBSITE] } : {}) };

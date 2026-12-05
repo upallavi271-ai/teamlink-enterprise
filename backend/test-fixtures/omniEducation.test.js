@@ -43,7 +43,7 @@ const E = require('../src/omniwa/education');
   r = F.turn('3 lpa', r.state, 'c1'); assert.match(r.reply, /qualification/);
   assert.equal(F.turn('what is the salary?', r.state, 'c1'), null);
   assert.match(F.again(r.state), /qualification/);
-  r = F.turn('M.Tech CSE', r.state, 'c1');
+  r = F.turn('M.Sc Maths', r.state, 'c1');
   assert.match(r.reply, /NET \/ SET/);
   r = F.turn('NET 2019', r.state, 'c1');
   assert.match(r.reply, /Which year/);
@@ -65,7 +65,7 @@ const E = require('../src/omniwa/education');
   const mid = F.turn('Ravi', F.turn('Interested', undefined, 'p1').state, 'p1').state;
   const atQual = ['Guntur', 'fresher', '3 lpa'].reduce((x, w) => F.turn(w, x, 'p1').state, mid);
   const moved = F.turn('M.Tech IT', atQual, 'p2'); // a new promotion in the middle keeps the place
-  assert.equal(moved.state.answers.qualification, 'M.Tech IT'); assert.equal(moved.state.key, 'netset'); assert.ok(!moved.state.itTalked);
+  assert.equal(moved.state.answers.qualification, 'M.Tech IT'); assert.equal(moved.state.key, 'passing'); assert.ok(!moved.state.itTalked);
   for (const w of ['I am interested in teaching and IT both', 'naaku IT lo interest undi', 'I prefer software field', 'IT loo interested', 'it lo interest undi']) { const x = F.turn(w, mid, 'p1'); assert.ok(x.showOpen, w); assert.match(x.reply, /no IT opening|IT openings levu/); }
   const J = require('../src/omniwa/educationJobs');
   assert.deepEqual(J.departmentOf('nonit'), ['Manufacturing']); assert.deepEqual(J.departmentOf('assistant professor cse'), ['Education']); assert.deepEqual(J.departmentOf('java developer'), ['IT']);
@@ -297,6 +297,15 @@ ${q}` }];
     const conf = { campaignId: 'j', key: 'confirm', answers: { name: 'Pujitha' } };
     const upd = F.turn('update me', conf, 'j'); assert.notEqual(upd.state.key, 'confirm'); assert.equal(upd.state.answers.confirm, 'checked'); assert.ok(!upd.state.corrected);
     assert.equal(F.turn('Name: ok', conf, 'j').state.answers.name, 'Pujitha');
+  }
+  // founder 2026-12-05: NET / SET for Humanities & Sciences only; a lab post; "company akkada vundi"
+  {
+    const base = { name: 'a', location: 'a', teaching: 'a', salary: 'a' };
+    for (const q of ['M.Sc Maths', 'MA English', 'M.Com', 'M.Sc Chemistry, Ph.D']) assert.equal(F.nextKey({ ...base, qualification: q, phd: 'a', research: 'a' }), 'netset', q);
+    for (const q of ['M.Tech CSE', 'MBA', 'MCA', 'M.Pharm', 'B.Tech ECE']) assert.notEqual(F.nextKey({ ...base, qualification: q }), 'netset', q);
+    const lab = await E.reply({}, 'I want as lab assistant', { model, history: [], job, openJobs: async () => null });
+    assert.match(lab.reply, /attend the interview first/);
+    assert.match((await E.reply({}, 'company akkada vundi', { model, history: [], job, openJobs: async () => null })).reply, /Manjeera Trinity/);
   }
   console.log('omniEducation: all passed');
   process.exit(0);

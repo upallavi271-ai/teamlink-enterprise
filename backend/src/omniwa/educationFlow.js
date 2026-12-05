@@ -8,12 +8,15 @@ const Answers = require('./educationAnswers');
 const REGISTER_LINK = 'https://teamlink.teamlinks.in/careers?ref=rwnuv2w';
 
 const hasPhd = (a) => /ph\.?\s?d|doctorate/i.test(a.qualification || '');
-const postGrad = (a) => /m\.?\s?tech|m\.?e\b|m\.?\s?sc|mca|mba|m\.?\s?pharm|m\.?\s?phil|ph\.?\s?d/i.test(a.qualification || '');
+const postGrad = (a) => /m\.?\s?tech|m\.?e\b|m\.?\s?sc|mca|mba|m\.?\s?pharm|m\.?\s?phil|ph\.?\s?d|\bm\.\s?a\b|\bma\b|\bm\.?\s?com\b/i.test(a.qualification || '');
 const noTeaching = (a) => /fresher|^\s*(no|nil|none|0)\b|no (teaching )?experience|ledu/i.test(a.teaching || '');
 const working = (a) => !/not working|not currently|resigned|relieved|available now|immediate|ledu|fresher|^\s*no\b/i.test(a.working || '');
 
 // their B.Tech branch and year are already in what they said (2026-12-05: "btech ece" then "btech 2019" and it was asked again)
 const toldUg = (a) => /\bb\.?\s?tech\W{0,4}(ece|cse|eee|it|mech\w*|civil|chem\w*|aiml|ai)\b/i.test(`${a.qualification || ''} ${a.passing || ''}`) && /\b(b\.?\s?tech|b\.?e|degree)\b[^,;\n]{0,25}(19|20)\d\d/i.test(`${a.qualification || ''}, ${a.passing || ''}`);
+
+// NET / SET / SLET is asked of Humanities & Sciences postgraduates only (founder 2026-12-05), not of engineering, MBA, MCA or pharmacy
+const hsSubject = (a) => postGrad(a) && !/m\.?\s?tech|m\.?e\b|mca|mba|pharm/i.test(a.qualification || '') && /english|math|physics|chemistry|botany|zoology|bio|statistic|economic|commerce|telugu|hindi|sanskrit|history|politic|sociology|psychology|humanities|h\s?&\s?s|m\.\s?a\b|\bma\b|m\.?\s?com/i.test(a.qualification || '');
 
 // [key, applies when, English, Tenglish]
 const STEPS = [
@@ -24,7 +27,7 @@ const STEPS = [
   ['qualification', null, 'May I know your highest qualification and specialization?', 'Mee highest qualification, specialization enti?'],
   ['phd', hasPhd, 'Is your Ph.D. completed or ongoing, and from which university?', 'Mee Ph.D. complete ayinda, ongoing aa? Ee university?'],
   ['research', hasPhd, 'How many research publications (SCI / Scopus / UGC-CARE) do you have, and have you guided any Ph.D. scholars?', 'Mee research publications (SCI / Scopus / UGC-CARE) enni? Ph.D. scholars ki guide chesara?'],
-  ['netset', postGrad, 'Have you qualified NET / SET / SLET or GATE? If yes, which subject and year?', 'NET / SET / SLET leda GATE qualify ayyara? Ayite ee subject, ee year?'],
+  ['netset', hsSubject, 'Have you qualified NET / SET / SLET? If yes, which subject and year?', 'NET / SET / SLET qualify ayyara? Ayite ee subject, ee year?'],
   ['passing', null, 'Which year did you complete it, and with what percentage / CGPA?', 'Ee year lo complete chesaru? Percentage / CGPA entha?'],
   ['ug', (a) => postGrad(a) && !toldUg(a), 'What is your B.Tech / degree specialization and passing year?', 'Mee B.Tech / degree specialization, passing year enti?'],
   ['industry', noTeaching, 'Do you have any industry or corporate work experience?', 'Industry / corporate experience emaina unda?'],
