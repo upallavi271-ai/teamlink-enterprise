@@ -1285,7 +1285,7 @@ const repeatsMatch = (want) => {
 
 function searchText(r) {
   const day = (d) => {
-    const m = /^(d{4})-(d{2})-(d{2})/.exec(String(d || ''));
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || ''));
     return m ? `${m[0]} ${m[3]} ${['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'][Number(m[2]) - 1]} ${m[1]}` : '';
   };
   // only what the table's own columns show (founder 2026-12-03: a word found in hidden notes brought rows that did not show it)
@@ -1316,7 +1316,7 @@ function ledgerFilter(q) {
     // Source (vendor portal v2 §11): a bill booked from a vendor's submission carries the tag 'Vendor Portal'.
     source: q.source === 'Vendor Portal' || q.source === 'Manual' ? (r) => (String(r.reportingTags || '').includes('Vendor Portal')) === (q.source === 'Vendor Portal') : null,
     // Search ANYTHING (founder 2026-12-03): whatever the table shows - words in any order, every one of them must be there.
-    q: term ? (r) => { const text = searchText(r); return term.split(/s+/).every((w) => text.includes(w.replace(/[₹,]/g, ''))); } : null,
+    q: term ? (r) => { const text = searchText(r); return term.split(/\s+/).every((w) => text.includes(w.replace(/[₹,]/g, ''))); } : null,
   };
   const run = (rows, skip) => rows.filter((r) => Object.entries(tests).every(([k, t]) => !t || k === skip || t(r)));
   return {

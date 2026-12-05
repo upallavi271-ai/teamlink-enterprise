@@ -85,6 +85,13 @@ export function OfficeFilterBar({
     if (!v) setPv(ALL_TIME);
     set({ repeats: v === 'average' ? 'NotYearly' : '' });
   };
+  // Picking ONE month shows each yearly bill's share of that month at once (founder 2026-12-05); "This month" above still
+  // shows what was actually paid. All time cannot be split, so the split view is dropped there.
+  const pickPeriod = (v) => {
+    setPv(v);
+    if (isAllTime(v)) { if (f.repeats === 'NotYearly') set({ repeats: '' }); return; }
+    if (!f.repeats && String(v.from).slice(0, 7) === String(v.to).slice(0, 7)) set({ repeats: 'NotYearly' });
+  };
   const clearAll = () => { setF(OFFICE_BLANK); setPv(ALL_TIME); };
   return (
     <div className="ofb" role="search" aria-label="Filters for the whole page">
@@ -97,7 +104,7 @@ export function OfficeFilterBar({
         </select>
       </label>
       <div className="ofb-grid">
-        <div className="ofb-period"><PeriodPicker value={pv} onChange={setPv} /></div>
+        <div className="ofb-period"><PeriodPicker value={pv} onChange={pickPeriod} /></div>
         <ManySelect label="Category" allLabel="All categories" value={f.category} onChange={(v) => set({ category: v })} options={opts(fc.category)} loading={!facets} />
         <ManySelect label="Vendor" allLabel="All vendors" value={f.vendor} onChange={(v) => set({ vendor: v })} options={opts(fc.vendor)} loading={!facets} />
         <label className="lph-facet ofb-q">
