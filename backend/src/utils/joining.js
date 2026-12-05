@@ -258,14 +258,17 @@ async function createHrmsEmployee({ application, candidate, requirement, userId 
   // The next TL<nnn> — the same series Add Employee issues (utils/employeeCode.js).
   // eslint-disable-next-line global-require
   const employeeCode = await require('./employeeCode').nextEmployeeCode();
+  // the offer letter's designation and the department / team HR picked at "Joined" (routes/walkin.js, appSetting internalOffer.<id>)
+  const offered = await require('./offerLetterMail').readOverride(application.id).catch(() => ({})); // eslint-disable-line global-require
   const employee = await prisma.employee.create({
     data: {
       employeeCode,
       name: candidate.name,
       email: candidate.email || null,
       phone: candidate.phone || null,
-      department: requirement.department || null,
-      designation: requirement.title || null,
+      department: offered.joinDepartment || requirement.department || null,
+      designation: offered.designation || requirement.title || null,
+      ...(offered.joinTeam ? { team: offered.joinTeam } : {}),
       location: candidate.location || requirement.location || null,
       branch: requirement.location || null,
       employeeType: requirement.employmentType === 'Contract' ? 'Contract' : 'Full-time',

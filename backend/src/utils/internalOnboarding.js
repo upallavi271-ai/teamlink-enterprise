@@ -132,8 +132,16 @@ async function sendJoiningPack({ employeeId, applicationId, actorId, resend = fa
   } catch (e) { out.manager = `not set: ${e.message}`; }
 
   // 2. login + set-password email (as Employees > Create login)
+  // A walk-in hire joined from the Candidates row (routes/walkin.js) gets the login only when HR gives the company email
+  // ("Create HRMS login", founder 2026-12-05), so no login is made on the personal email here.
+  let waitsForCompanyEmail = false;
+  if (application && !employee.userId) {
+    try { const row = await prisma.appSetting.findUnique({ where: { key: `internalOffer.${application.id}` } }); waitsForCompanyEmail = !!(row && JSON.parse(row.value).waitForCompanyEmail); } catch { /* none */ }
+  }
   try {
-    if (employee.userId) {
+    if (waitsForCompanyEmail && !resend) {
+      out.login = 'waits for the company email: HR presses Create HRMS login';
+    } else if (employee.userId) {
       out.login = resend ? await resendCredentials(employee, actorId) : 'already has a login';
     } else if (!employee.email) {
       out.login = 'not made: no email on the employee record - add it, then press Send joining pack';
@@ -188,7 +196,7 @@ async function sendJoiningPack({ employeeId, applicationId, actorId, resend = fa
         `Welcome to ${v.company}! Your joining letter is attached.`, '',
         `Employee code: ${v.employeeCode}`, `Designation: ${v.designation}`, `Department: ${v.department}`, `Date of joining: ${v.joiningDate}`, `Place of work: ${v.location}`, `Reporting to: ${v.manager}`, '',
         'Your first days - HR will complete these with you:', ...tasks.map((t) => `  - ${t}`), '',
-        'You will get a separate email with a link to set your TeamLink password. After you sign in you will find your attendance, leave, payslips and documents in HRMS.', '',
+        waitsForCompanyEmail && !employee.userId ? 'HR will give you your company email and your TeamLink sign-in details. After you sign in you will find your attendance, leave, payslips and documents in HRMS.' : 'You will get a separate email with a link to set your TeamLink password. After you sign in you will find your attendance, leave, payslips and documents in HRMS.', '',
         'Regards,', 'HR, TeamLink',
       ].join('\n');
       const r = await require('./mailer').sendMail({ // eslint-disable-line global-require

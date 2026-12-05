@@ -251,7 +251,27 @@ async function companyOf() {
 }
 
 const APP_INCLUDE = { candidate: true, requirement: { include: { client: { select: { name: true } } } } };
-const loadApp = (id) => prisma.application.findUnique({ where: { id: String(id) }, include: APP_INCLUDE });
+// PER-CANDIDATE DETAILS (founder 2026-12-05, internal hiring "Generate offer letter"): HR may set this candidate's designation,
+// department, place, stipend, confirmed CTC and the joining date for the letter. Kept in appSetting 'internalOffer.<applicationId>'
+// (the same record keeps the walk-in flow's joining letter and login state); absent = the job's details and the editor's figures, as before.
+const OVERRIDE_PREFIX = 'internalOffer.';
+async function readOverride(applicationId) {
+  try { const row = await prisma.appSetting.findUnique({ where: { key: OVERRIDE_PREFIX + String(applicationId) } }); const v = row ? JSON.parse(row.value) : null; return v && typeof v === 'object' ? v : {}; } catch { return {}; }
+}
+async function saveOverride(applicationId, patch, user) {
+  const next = { ...(await readOverride(applicationId)), ...patch, updatedAt: new Date().toISOString(), updatedByName: (user && user.name) || null };
+  const who = user ? { updatedById: user.id, updatedByName: user.name || null } : {};
+  await prisma.appSetting.upsert({ where: { key: OVERRIDE_PREFIX + String(applicationId) }, create: { key: OVERRIDE_PREFIX + String(applicationId), value: JSON.stringify(next), ...who }, update: { value: JSON.stringify(next), ...who } });
+  return next;
+}
+const loadApp = async (id) => {
+  const app = await prisma.application.findUnique({ where: { id: String(id) }, include: APP_INCLUDE });
+  if (!app) return app;
+  app.offerOverride = await readOverride(app.id);
+  // the joining date typed for the letter, until the real one is on the application
+  if (!isDay(app.joiningDate) && isDay(app.offerOverride.joiningDate)) app.joiningDate = String(app.offerOverride.joiningDate).slice(0, 10);
+  return app;
+};
 
 async function managerOf(requirement) {
   if (!requirement || !requirement.tlId) return '';
@@ -266,6 +286,8 @@ const sampleValues = () => Object.fromEntries(TOKENS.map((t) => [t.key, t.sample
 async function valuesFor(app, tpl) {
   const r = app.requirement || {};
   const c = app.candidate || {};
+  const o = app.offerOverride || {};
+  if (Number(o.monthlySalary) > 0 || Number(o.confirmedCtc) > 0) tpl = { ...tpl, ...(Number(o.monthlySalary) > 0 ? { monthlySalary: Number(o.monthlySalary) } : {}), ...(Number(o.confirmedCtc) > 0 ? { confirmedCtc: Number(o.confirmedCtc) } : {}) }; // eslint-disable-line no-param-reassign
   const company = await companyOf();
   // letterDate: set only for a letter drawn from an employee record (appFromEmployee): it is dated the day they joined, however
   // late it is downloaded (founder 2026-12-05). A candidate's letter has none and is dated today, as before.
@@ -274,9 +296,9 @@ async function valuesFor(app, tpl) {
   return {
     name: c.name || '',
     firstName: String(c.name || '').trim().split(/\s+/)[0] || '',
-    designation: require('./joiningDesignationRule').letterTitle(r.title || ''), // eslint-disable-line global-require
-    department: require('./joiningDesignationRule').letterDepartment(r.department || ''), // eslint-disable-line global-require
-    location: r.location || c.location || '',
+    designation: o.designation || require('./joiningDesignationRule').letterTitle(r.title || ''), // eslint-disable-line global-require
+    department: o.department || require('./joiningDesignationRule').letterDepartment(r.department || ''), // eslint-disable-line global-require
+    location: o.location || r.location || c.location || '',
     joiningDate: shortDay(app.joiningDate),
     joiningDay: longDay(app.joiningDate, { day: undefined, month: undefined, year: undefined, weekday: 'long' }),
     ctc: tpl.showCtc === false ? '' : inr(app.offeredCtc),
@@ -287,7 +309,7 @@ async function valuesFor(app, tpl) {
     workingHours: tpl.workingHours || '',
     manager: await managerOf(r),
     company: company.name,
-    probationMonths: String(require('./probationLength').isLead({ designation: r.title }) ? (tpl.traineeMonthsLead || 3) : (tpl.traineeMonths || 3)), // eslint-disable-line global-require
+    probationMonths: String(require('./probationLength').isLead({ designation: o.designation || r.title }) ? (tpl.traineeMonthsLead || 3) : (tpl.traineeMonths || 3)), // eslint-disable-line global-require
     offerDate: shortDay(letterDate || istToday()),
     refNo: `TL/OL/${year}/${String(app.id).slice(-6).toUpperCase()}`,
   };
@@ -379,7 +401,7 @@ async function buildModel(app, tpl, { sample = false } = {}) {
     terms,
     closing: fillPlain(tpl.closing, bold),
     signatory: { name: sig.name || fillPlain(tpl.signatoryName, vals), title: sig.title || fillPlain(tpl.signatoryTitle, vals), company: company.name, png: sig.png || null },
-    acceptance: { line: fillPlain(tpl.acceptanceLine, vals), name: vals.name },
+    acceptance: { line: fillPlain(tpl.acceptanceLine, vals), name: vals.name, heading: tpl.acceptanceHeading || 'Acceptance of Offer' },
     footerNote: fillPlain(tpl.footerNote, vals),
     subject: fillPlain(tpl.subject, vals),
     vals,
@@ -448,7 +470,7 @@ ${blocks.join('')}
 ${m.closing ? `<div style="margin:14px 0 30px 0">${para(m.closing, 0)}</div>` : ''}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
   <td width="50%" style="vertical-align:top;line-height:1.5;font-size:15px">Yours sincerely,<br><b>For ${esc(m.signatory.company)}</b><br>${sigImg}${SIGN_LINE}<br><b>${esc(m.signatory.name || LS.SIGNATORY_FALLBACK)}</b>${m.signatory.title ? `<br>${esc(m.signatory.title)}` : ''}</td>
-  <td width="50%" style="vertical-align:top;text-align:right;line-height:1.5;font-size:15px">Acceptance of Offer${m.acceptance.line ? `<br><span style="font-size:13px">${esc(m.acceptance.line)}</span>` : ''}<br><br><br>${SIGN_LINE}<br><b>Signature of Candidate</b><br>Date: ______________</td>
+  <td width="50%" style="vertical-align:top;text-align:right;line-height:1.5;font-size:15px">${esc(m.acceptance.heading || 'Acceptance of Offer')}${m.acceptance.line ? `<br><span style="font-size:13px">${esc(m.acceptance.line)}</span>` : ''}<br><br><br>${SIGN_LINE}<br><b>Signature of Candidate</b><br>Date: ______________</td>
 </tr></table>
 ${m.footerNote ? `<div style="margin-top:22px;font-size:11px;color:#666;text-align:center">${esc(m.footerNote)}</div>` : ''}
 ${letterFooter}
@@ -471,7 +493,7 @@ function renderText(m) {
   if (m.terms.length) lines.push('');
   if (m.closing) lines.push(unmark(m.closing), '');
   lines.push('Yours sincerely,', `For ${m.signatory.company}`, '', SIGN_LINE, m.signatory.name || LS.SIGNATORY_FALLBACK, ...(m.signatory.title ? [m.signatory.title] : []));
-  lines.push('', 'Acceptance of Offer', ...(m.acceptance.line ? [m.acceptance.line] : []), '', SIGN_LINE, `Signature of Candidate (${m.acceptance.name})`, 'Date: ______________');
+  lines.push('', m.acceptance.heading || 'Acceptance of Offer', ...(m.acceptance.line ? [m.acceptance.line] : []), '', SIGN_LINE, `Signature of Candidate (${m.acceptance.name})`, 'Date: ______________');
   if (m.footerNote) lines.push('', m.footerNote);
   const foot = [m.company.address, m.company.phone, m.company.email, m.company.website].filter(Boolean).join(' | ');
   if (foot) lines.push('', '--', foot);
@@ -595,7 +617,7 @@ async function renderPdf(m) {
     const leftEnd = doc.y;
     // right: Acceptance of Offer / (words) / (space) / ____ / Signature of Candidate / Date
     const R = L + W - colW;
-    font(false).text('Acceptance of Offer', R, top, { width: colW, align: 'right' });
+    font(false).text(t(m.acceptance.heading || 'Acceptance of Offer'), R, top, { width: colW, align: 'right' });
     if (m.acceptance.line) doc.font('Helvetica').fontSize(9).fillColor('#000').text(t(m.acceptance.line), R, doc.y, { width: colW, align: 'right' });
     font(false).text(SIGN_LINE, R, signY, { width: colW, align: 'right' });
     font(true).text('Signature of Candidate', R, doc.y, { width: colW, align: 'right' });
@@ -997,7 +1019,96 @@ async function previewTemplate(body) {
   return { html: renderHtml(m, { logoSrc: logo ? `data:image/png;base64,${logo.toString('base64')}` : null }), subject: m.subject, omitted: m.omitted };
 }
 
+// --- THE JOINING LETTER BEFORE JOINING (founder 2026-12-05: "offer accepted ani reply istehy ... send the joining letter ani ravali,
+// appudu joining date & time mention chesthe, vallu ahh date ki vastharu"). An internal hire who accepted the offer is mailed a joining
+// letter on the same letterhead as the offer letter: the joining date, reporting time, place, whom to report to and the documents to
+// bring. The employee's own joining letter (utils/internalOnboarding.js, with the employee code) is still made on the day they join.
+const DOCS_TO_BRING = 'Relieving and Service Certificates from previous employers (if applicable).\nLast 6 months’ pay slips from the previous organization.\nPhotocopies of Academic Certificates.\nTwo passport-sized photographs.\nPhotocopies of Address & ID proofs (PAN Card & Aadhaar Card).';
+const plainTyped = (v, n) => String(v == null ? '' : v).replace(/[{}]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
+function joiningTemplate(d) {
+  return {
+    ...DEFAULT_TEMPLATE,
+    subject: 'Your joining letter - {{designation}} at {{company}}',
+    title: 'Joining Letter',
+    coverNote: 'Dear {{firstName}},\n\nThank you for accepting our offer. Your joining letter is below, and it is also attached as a PDF. Please come to the office on the date and at the time given, with the documents listed.\n\nIf you have any question, just reply to this email.',
+    intro: 'Dear {{name}},\n\nWe are glad that you have accepted our offer for the position of {{designation}} in the {{department}} Department at {{company}}, and we ask you to report for joining as below:',
+    termsHeading: '',
+    details: [],
+    terms: [
+      { title: 'Date of Joining', text: '{{joiningDate}} ({{joiningDay}})' },
+      { title: 'Reporting Time', text: plainTyped(d.reportingTime, 60) },
+      { title: 'Place', text: plainTyped(d.place, 200) },
+      ...(plainTyped(d.reportingTo, 120) ? [{ title: 'Report To', text: plainTyped(d.reportingTo, 120) }] : []),
+      { title: 'Documents Required at Joining', text: DOCS_TO_BRING },
+    ],
+    closing: 'On your first day HR will complete your joining formalities with you: document verification, your company email and system access, and an introduction to your team and reporting manager.\n\nWe look forward to welcoming you to {{company}}.',
+    acceptanceLine: '',
+    acceptanceHeading: 'Acknowledgement',
+    footerNote: '',
+  };
+}
+const timeText = (hhmm) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || '').trim());
+  if (!m) return plainTyped(hhmm, 60);
+  const h = Number(m[1]); return `${((h + 11) % 12) + 1}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`;
+};
+async function joiningModel(app, d) {
+  const settings = await loadSettings();
+  const tpl = joiningTemplate({ ...d, reportingTime: timeText(d.reportingTime) });
+  return buildModel({ ...app, joiningDate: d.joiningDate }, { ...tpl, signatoryName: settings.template.signatoryName, signatoryTitle: settings.template.signatoryTitle || 'HR Department' });
+}
+async function joiningLetterPdfOf(applicationId, d) {
+  const app = await loadApp(applicationId);
+  if (!app) return null;
+  return { pdf: await renderPdf(await joiningModel(app, d)), name: `Joining-letter-${String((app.candidate && app.candidate.name) || 'candidate').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)}.pdf` };
+}
+// -> { state: SENT | FAILED | BLOCKED, message, status }
+async function sendJoiningLetter(applicationId, actor, d) {
+  const app = await loadApp(applicationId);
+  if (!app) return { state: 'BLOCKED', message: 'The application was not found.', status: 404 };
+  const b = blocker({ ...app, joiningDate: d.joiningDate });
+  if (b) return { state: 'BLOCKED', code: b.code, message: b.why, status: 409 };
+  const m = await joiningModel(app, d);
+  let out;
+  try {
+    const pdf = await renderPdf(m);
+    const logo = await logoPng();
+    const html = renderHtml(m, { logoSrc: logo ? 'cid:teamlink-logo' : null, signatureSrc: m.signatory.png ? 'cid:teamlink-signature' : null });
+    const safe = String(m.to.name || 'Candidate').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'Candidate';
+    const reply = await replyToFor(app, actor);
+    // eslint-disable-next-line global-require
+    out = await require('./mailer').sendMail({
+      to: app.candidate.email.trim(), subject: m.subject, text: renderText(m), html,
+      attachments: [
+        { filename: `Joining-letter-${safe}.pdf`, content: pdf, contentType: 'application/pdf' },
+        ...(logo ? [{ filename: 'teamlink-logo.png', content: logo, contentType: 'image/png', cid: 'teamlink-logo', contentDisposition: 'inline' }] : []),
+        ...(m.signatory.png ? [{ filename: 'signature.png', content: m.signatory.png, contentType: 'image/png', cid: 'teamlink-signature', contentDisposition: 'inline' }] : []),
+      ],
+      ...reply, useEmployeeFrom: false, fromName: 'TeamLink HR',
+    });
+  } catch (e) { out = { ok: false, error: `The letter could not be made: ${e.message}` }; }
+  const ok = !!(out && out.ok);
+  const why = ok ? null : String((out && (out.error || out.reason)) || 'The mail was not sent.').slice(0, 400);
+  const when = `${shortDay(d.joiningDate)} at ${timeText(d.reportingTime)}`;
+  try {
+    await prisma.candidateMessage.create({
+      data: {
+        candidateId: app.candidateId, applicationId: app.id, channel: 'Email', template: 'JOINING_LETTER_MAIL', templateLabel: 'Joining letter', trigger: 'Joining letter: sent by hand',
+        recipient: app.candidate.email || '', subject: m.subject || null,
+        body: `The joining letter for ${m.vals.designation || 'the job'}, joining ${when}, place ${plainTyped(d.place, 200)}, was sent as an email with the letter in the mail and attached as a PDF.`,
+        status: ok ? 'SENT' : (out && out.notConfigured ? 'NOT_SENT_NO_PROVIDER' : 'FAILED'), statusDetail: ok ? 'Sent.' : why,
+        senderUserId: actor && actor.id ? actor.id : null, senderName: (actor && actor.name) || 'TeamLink',
+        providerRef: (out && out.providerRef) || null, sentAt: ok ? new Date() : null, attempts: 1, lastAttemptAt: new Date(), lastError: ok ? null : why,
+      },
+    });
+  } catch (e) { console.error('[joining-letter] message row:', e.message); } // eslint-disable-line no-console
+  await timelineEvent(app, actor, ok ? 'Joining letter emailed to the candidate' : 'Joining letter could NOT be emailed', ok ? `Joining ${when}. Letter in the mail and as a PDF.` : why);
+  await logAudit({ userId: actor && actor.id ? actor.id : null, action: ok ? 'Joining letter emailed' : 'Joining letter email failed', entity: 'Application', entityId: app.id, toValue: (ok ? `Sent - joining ${when}` : why).slice(0, 200) });
+  return ok ? { state: 'SENT', message: `The joining letter was emailed to ${app.candidate.email.trim()}.`, status: 200 } : { state: 'FAILED', message: `The joining letter was not sent: ${why}`, status: 409 };
+}
+
 module.exports = {
+  readOverride, saveOverride, sendJoiningLetter, joiningLetterPdfOf,
   SETTINGS_KEY, TEMPLATE_PURPOSE, TOKENS, DEFAULT_TEMPLATE, LIMITS,
   loadSettings, setAutomatic, cleanTemplate, saveTemplate, resetTemplate,
   buildModel, renderHtml, renderText, renderPdf, valuesFor,

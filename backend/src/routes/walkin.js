@@ -211,6 +211,8 @@ staff.post('/result/:id', wrap(async (req, res) => {
     if ((await stageNow()) === 'OFFER') await move('OFFER_ACCEPTED', { comment: 'Offer accepted in person (walk-in)' }, { viaFlow: true, silent: true, skipNotice: true });
     if (!['JOINED', 'HIRED'].includes(await stageNow())) await prisma.application.update({ where: { id: app.id }, data: { joiningDate: day } });
     const joinStartedAt = new Date();
+    const offerOv = await require('../utils/offerLetterMail').readOverride(app.id); // eslint-disable-line global-require
+    await require('../utils/offerLetterMail').saveOverride(app.id, { waitForCompanyEmail: true, joinDepartment: dept, joinTeam: team || null }, req.user); // eslint-disable-line global-require
     if (!['JOINED', 'HIRED'].includes(await stageNow())) await move('JOINED', { comment: `Joined ${dept}${team ? ` · ${team}` : ''}${note ? ` - ${note}` : ''}` }, { viaFlow: true });
     // a department typed here is kept for the next time (the HRMS Department list itself is not changed)
     const known = [...(await prisma.department.findMany({ select: { name: true } }).catch(() => [])).map((d) => d.name), ...(await extraDepts())];
@@ -226,7 +228,7 @@ staff.post('/result/:id', wrap(async (req, res) => {
         // joindesig_: a record made by this very click got the joining designation of the requirement's department; it takes the
         // one of the department they actually join. A record that was there before (rehire, added by HR) keeps its own.
         const joining = emp.department !== dept && emp.createdAt >= joinStartedAt ? { joiningDesignation: require('../utils/joiningDesignationRule').defaultFor(dept, emp.designation) } : {}; // eslint-disable-line global-require
-        await prisma.employee.update({ where: { id: emp.id }, data: { department: dept, ...(team ? { team } : {}), ...joining } });
+        await prisma.employee.update({ where: { id: emp.id }, data: { department: dept, ...(team ? { team } : {}), ...joining, ...(offerOv.designation && emp.createdAt >= joinStartedAt ? { designation: offerOv.designation } : {}) } });
         await logAudit({ userId: req.user.id, action: 'Internal hire: department set on joining', entity: 'Employee', entityId: emp.id, field: 'department', fromValue: [emp.department, emp.team].filter(Boolean).join(' · ') || null, toValue: [dept, team].filter(Boolean).join(' · '), reason: `Walk-in result · ${app.requirement ? app.requirement.title : ''}` });
       }
       if (emp) empMsg = ` HRMS employee ${emp.employeeCode || ''} is in ${dept}${team ? ` · ${team}` : ''}.`;
@@ -237,6 +239,181 @@ staff.post('/result/:id', wrap(async (req, res) => {
     if (e && e.status) return res.status(e.status).json({ error: e.message });
     throw e;
   }
+}));
+
+// ---- THE STEPS AFTER SELECTED (founder 2026-12-05: "selected tharvatha, generate offer letter button raavali ... send click chesthey,
+// valla mails ki velali. vallu offer accepted ani reply isthey ... send the joining letter ... joining date & time mention chesthe, vallu
+// ahh date ki vastharu. vachaka, joined ... dept ki add chestham ... create hrms employee login ani raavali, appudu company mail id ... enter
+// chesi, valalaki send chesthey, vallu ahh application lo login avutharu").
+//   GET  /flow/:id                     where this candidate stands + the details each step needs
+//   POST /flow/:id/offer               the letter's details for this candidate (designation, department, place, joining date, stipend, CTC)
+//   GET  /flow/:id/offer.pdf           the offer letter as it will go (utils/offerLetterMail.js, the company's offer letter format)
+//   POST /flow/:id/offer/send          mails it; Selected -> Offer
+//   POST /flow/:id/accepted            the candidate said yes (by reply mail): Offer -> Offer accepted
+//   GET  /flow/:id/joining-letter.pdf  POST /flow/:id/joining-letter   joining date, reporting time, place, whom to report to - mailed
+//   Joined (with the department) stays POST /result/:id; the login waits for the company email:
+//   POST /flow/:id/login               company email (optionally the cPanel mailbox) -> login -> sign-in details to the personal email
+const OLM = require('../utils/offerLetterMail');
+const isYmd = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+async function flowApp(id) {
+  const app = await prisma.application.findUnique({ where: { id: String(id) }, include: { candidate: { select: { id: true, name: true, email: true, phone: true } }, requirement: { select: { internal: true, hiringType: true, title: true, department: true, location: true } } } });
+  if (!app) return { error: 'That candidate is not on this opening any more.', status: 404 };
+  const internal = app.hiringType ? app.hiringType === 'TeamLink Internal Hire' : !!(app.requirement && app.requirement.internal);
+  if (!internal) return { error: 'These steps are for TeamLink\'s own openings (internal hiring).', status: 400 };
+  return { app };
+}
+const flowMove = async (user, app, stage, body = {}, opts = {}) => {
+  const { applyStageMove } = require('./applications'); // eslint-disable-line global-require
+  const out = await applyStageMove(user, app.id, { stage, ...body }, opts);
+  if (out.status >= 300) { const e = new Error((out.body && out.body.error) || `Could not move ${app.candidate ? app.candidate.name : 'this person'} on.`); e.status = out.status; throw e; }
+  return out.body;
+};
+const flowWrap = (fn) => wrap(async (req, res) => {
+  try { return await fn(req, res); } catch (e) { if (e && e.status) return res.status(e.status).json({ error: e.message }); throw e; }
+});
+
+staff.get('/flow/:id', flowWrap(async (req, res) => {
+  const { app, error, status } = await flowApp(req.params.id);
+  if (error) return res.status(status).json({ error });
+  const o = await OLM.readOverride(app.id);
+  const tpl = (await OLM.loadSettings()).template;
+  const r = app.requirement || {};
+  const mail = await OLM.statusOf(app.id).catch(() => null);
+  let employee = null;
+  if (app.hrmsEmployeeId) {
+    const e = await prisma.employee.findUnique({ where: { id: app.hrmsEmployeeId }, select: { id: true, employeeCode: true, name: true, department: true, team: true, designation: true, email: true, userId: true } });
+    if (e) {
+      const cols = (await prisma.$queryRawUnsafe('SELECT "personalEmail", "companyEmail" FROM "Employee" WHERE "id" = ?', e.id).catch(() => []))[0] || {};
+      const CP = require('../utils/cpanelMail'); // eslint-disable-line global-require
+      const local = CP.suggestLocalPart(e.name);
+      employee = { ...e, hasLogin: !!e.userId, personalEmail: cols.personalEmail || null, companyEmail: cols.companyEmail || null, suggestedEmail: local && CP.domain() ? `${local}@${CP.domain()}` : '', cpanel: CP.configured(), domain: CP.domain() || '' };
+    }
+  }
+  res.json({
+    stage: app.stage, candidate: app.candidate, joiningDate: app.joiningDate || null,
+    offer: {
+      designation: o.designation || r.title || '', department: o.department || r.department || '', location: o.location || r.location || 'Hyderabad',
+      joiningDate: o.joiningDate || app.joiningDate || '', monthlySalary: Number(o.monthlySalary) > 0 ? Number(o.monthlySalary) : (tpl.monthlySalary || 0),
+      confirmedCtc: Number(o.confirmedCtc) > 0 ? Number(o.confirmedCtc) : (tpl.confirmedCtc || 0), saved: !!o.designation,
+    },
+    offerMail: mail ? { state: mail.state, sentAt: mail.sentAt, sentByName: mail.sentByName, to: mail.to, reason: mail.reason } : null,
+    joiningLetter: o.joiningLetter || null,
+    waitsForLogin: !!o.waitForCompanyEmail,
+    employee,
+  });
+}));
+
+staff.post('/flow/:id/offer', flowWrap(async (req, res) => {
+  const { app, error, status } = await flowApp(req.params.id);
+  if (error) return res.status(status).json({ error });
+  const b = req.body || {};
+  const designation = clip(b.designation, 80); const department = clip(b.department, 60); const location = clip(b.location, 80);
+  const joiningDate = String(b.joiningDate || '').slice(0, 10);
+  const money = (v) => Math.round(Number(String(v == null ? '' : v).replace(/[,\s₹]/g, '')) || 0);
+  const monthlySalary = money(b.monthlySalary); const confirmedCtc = money(b.confirmedCtc);
+  if (!designation) return res.status(400).json({ error: 'Write the designation for the letter.' });
+  if (!department) return res.status(400).json({ error: 'Pick the department for the letter.' });
+  if (!isYmd(joiningDate)) return res.status(400).json({ error: 'Pick the joining date for the letter.' });
+  if (monthlySalary < 0 || monthlySalary > 1000000) return res.status(400).json({ error: 'Write the stipend per month as rupees, for example 10000.' });
+  if (confirmedCtc < 0 || confirmedCtc > 100000000) return res.status(400).json({ error: 'Write the CTC per year as rupees, for example 300000.' });
+  await OLM.saveOverride(app.id, { designation, department, location, joiningDate, monthlySalary, confirmedCtc }, req.user);
+  await logAudit({ userId: req.user.id, action: 'Offer letter details saved', entity: 'Application', entityId: app.id, toValue: `${designation} · ${department} · joining ${joiningDate}` });
+  res.json({ ok: true, message: 'Saved. Check the letter, then send it.' });
+}));
+
+staff.get('/flow/:id/offer.pdf', flowWrap(async (req, res) => {
+  const { app, error, status } = await flowApp(req.params.id);
+  if (error) return res.status(status).json({ error });
+  const made = await OLM.pdfOf(app.id);
+  if (!made) return res.status(404).json({ error: 'The letter could not be made.' });
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${made.name}"`);
+  res.send(made.pdf);
+}));
+
+staff.post('/flow/:id/offer/send', flowWrap(async (req, res) => {
+  const { app, error, status } = await flowApp(req.params.id);
+  if (error) return res.status(status).json({ error });
+  if (!['SELECTED', 'OFFER'].includes(app.stage)) return res.status(409).json({ error: app.stage === 'OFFER_ACCEPTED' ? 'They already accepted the offer.' : 'Mark them Selected first.' });
+  if (!(await OLM.readOverride(app.id)).designation) return res.status(409).json({ error: 'Save the letter\'s details first.' });
+  const out = await OLM.sendNow(app.id, req.user, { trigger: 'Generate offer letter' });
+  if (out.state !== 'SENT') return res.status(out.status || 409).json({ error: out.message });
+  if (app.stage === 'SELECTED') await flowMove(req.user, app, 'OFFER', { comment: 'Offer letter emailed to the candidate' }, { viaFlow: true, silent: true, skipNotice: true });
+  res.json({ ok: true, message: `${out.message} When they reply that they accept, press "Offer accepted".` });
+}));
+
+staff.post('/flow/:id/accepted', flowWrap(async (req, res) => {
+  const { app, error, status } = await flowApp(req.params.id);
+  if (error) return res.status(status).json({ error });
+  if (app.stage !== 'OFFER') return res.status(409).json({ error: app.stage === 'OFFER_ACCEPTED' ? 'Already marked accepted.' : 'Send the offer letter first.' });
+  await flowMove(req.user, app, 'OFFER_ACCEPTED', { comment: clip(req.body && req.body.note, 300) || 'The candidate accepted the offer (reply to the offer letter mail)' }, { viaFlow: true, silent: true, skipNotice: true });
+  res.json({ ok: true, message: `${app.candidate ? app.candidate.name : 'The candidate'} accepted the offer. Now send the joining letter.` });
+}));
+
+function joiningDetails(q) {
+  const d = { joiningDate: String(q.joiningDate || '').slice(0, 10), reportingTime: clip(q.reportingTime, 20), place: clip(q.place, 200), reportingTo: clip(q.reportingTo, 120) };
+  if (!isYmd(d.joiningDate)) return { error: 'Pick the joining date.' };
+  if (!d.reportingTime) return { error: 'Write the reporting time.' };
+  if (!d.place) return { error: 'Write the place they come to.' };
+  return { d };
+}
+staff.get('/flow/:id/joining-letter.pdf', flowWrap(async (req, res) => {
+  const { app, error, status } = await flowApp(req.params.id);
+  if (error) return res.status(status).json({ error });
+  const j = joiningDetails(req.query || {});
+  if (j.error) return res.status(400).json({ error: j.error });
+  const made = await OLM.joiningLetterPdfOf(app.id, j.d);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${made.name}"`);
+  res.send(made.pdf);
+}));
+staff.post('/flow/:id/joining-letter', flowWrap(async (req, res) => {
+  const { app, error, status } = await flowApp(req.params.id);
+  if (error) return res.status(status).json({ error });
+  if (app.stage !== 'OFFER_ACCEPTED') return res.status(409).json({ error: app.stage === 'OFFER' ? 'Press "Offer accepted" first.' : 'The joining letter goes after the offer is accepted.' });
+  const j = joiningDetails(req.body || {});
+  if (j.error) return res.status(400).json({ error: j.error });
+  const out = await OLM.sendJoiningLetter(app.id, req.user, j.d);
+  if (out.state !== 'SENT') return res.status(out.status || 409).json({ error: out.message });
+  await prisma.application.update({ where: { id: app.id }, data: { joiningDate: j.d.joiningDate, joiningStatus: 'Joining Scheduled' } });
+  await OLM.saveOverride(app.id, { joiningDate: j.d.joiningDate, joiningLetter: { ...j.d, sentAt: new Date().toISOString(), sentByName: req.user.name || null } }, req.user);
+  res.json({ ok: true, message: `${out.message} On the day they come, press "Joined".` });
+}));
+
+staff.post('/flow/:id/login', flowWrap(async (req, res) => {
+  const { app, error, status } = await flowApp(req.params.id);
+  if (error) return res.status(status).json({ error });
+  if (!app.hrmsEmployeeId) return res.status(409).json({ error: 'Press "Joined" first: that makes the HRMS employee.' });
+  const CE = require('../utils/companyEmail'); // eslint-disable-line global-require
+  const b = req.body || {};
+  let employee = await prisma.employee.findUnique({ where: { id: app.hrmsEmployeeId } });
+  if (!employee) return res.status(404).json({ error: 'The HRMS employee is not there.' });
+  const email = clip(b.companyEmail, 120).toLowerCase();
+  if (!email && !b.createMailbox) return res.status(400).json({ error: 'Write the company email.' });
+  const password = String(b.password || '') || CE.generatedPassword(employee);
+  // a company email on the cPanel domain needs its mailbox there (its password is set to the same first password)
+  const CP = require('../utils/cpanelMail'); // eslint-disable-line global-require
+  if (email && !b.createMailbox && CP.configured() && email.split('@')[1] === String(CP.domain() || '').toLowerCase()) {
+    const list = await CP.listMailboxes().catch(() => ({ ok: false }));
+    if (list.ok && !list.emails.has(email)) return res.status(409).json({ error: `There is no mailbox ${email} in cPanel yet. Tick "Also make this mailbox in cPanel", or make it in cPanel first.` });
+  }
+  // 1. the company email (and the cPanel mailbox when asked)
+  const a = await CE.assign(req.user, employee, { email, createMailbox: !!b.createMailbox, password });
+  if (a.status >= 300) return res.status(a.status).json({ error: a.body.error });
+  employee = await prisma.employee.findUnique({ where: { id: employee.id } });
+  // 2. the login, on the company email
+  if (!employee.userId) {
+    const { createLoginFor } = require('./employees'); // eslint-disable-line global-require
+    const made = await createLoginFor({ user: req.user, headers: req.headers || {} }, employee);
+    if (made.error) return res.status(made.status || 400).json({ error: `The company email is saved, but the login was not made: ${made.error}` });
+    employee = await prisma.employee.findUnique({ where: { id: employee.id } });
+  }
+  // 3. the sign-in details to their personal email
+  const s = await CE.sendCredentials(req.user, employee, { password });
+  if (s.status >= 300) return res.status(s.status).json({ error: `The login is made, but the details were not sent: ${s.body.error}` });
+  await OLM.saveOverride(app.id, { waitForCompanyEmail: false, loginMadeAt: new Date().toISOString(), loginMadeByName: req.user.name || null }, req.user);
+  await logAudit({ userId: req.user.id, action: 'Internal hire: HRMS login made with the company email', entity: 'Employee', entityId: employee.id, toValue: employee.email });
+  res.json({ ok: true, message: `${employee.name} signs in with ${employee.email}. ${s.body.message}` });
 }));
 
 // ---- public ------------------------------------------------------------------------------------
