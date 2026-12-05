@@ -62,6 +62,8 @@ const OBJECTIONS = [
 ];
 
 const ROLE_WORDS = /guest|school|\bit\b|non|teach|faculty|\bhr\b|account|pharm|medical|nurs|lab|admin|professor|lecturer|manufactur|production|software|developer|market|sales|engineer/i;
+// an answer to "which one, which day and time?": a number of the list, a role, a day, a time, or a plain yes
+const NAMES_A_SLOT = /^\s*[1-6](?![\d%])|\d{1,2}([:.]\d{2})?\s*(a\.?m|p\.?m|ki\b|o'?\s?clock)|\d{1,2}[:.]\d{2}|\b(today|tomorrow|repu|ivala|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend|morning|afternoon|evening|night|udayam|sayantram|any ?(day|time)|first|second|third|faculty|professor|teacher|lecturer|cse|ece|m\.?tech|yes|ok|okay|all|both|avunu|sare)\b/i;
 const isQuestion = (t) => QUESTION.test(String(t || ''));
 const say = (te, en, tel) => (te ? tel : en);
 const stepOf = (key) => STEPS.find((s) => s[0] === key) || null;
@@ -172,6 +174,8 @@ ${ask(key, te, s)}`, state: { ...s, key, field: false, askedAgain: true } };
   if (asked === 'interview') {
     // one honest reason, once; their second answer is accepted
     if (/^\s*(no|vaddu|ledu)\b/i.test(t) && !s.askedWhy) return { reply: say(te, 'I understand. Attending does not commit you to joining, and we do not charge you: you decide after seeing the offer. What is holding you back: salary, location or timing?', 'Ardham ayindi andi. Interview attend ayithe join avvalani em ledu, memu charge cheyyamu: offer chusaake decide cheyyavachu. Enduku aalochistunnaru: salary, location, leda timing?'), state: { ...s, askedWhy: true } };
+    // "80%" is not a role, a day or a time: asked once more
+    if (!NAMES_A_SLOT.test(t) && !s.askedWhen) return { reply: say(te, 'Please tell me which opening (its number) and which day and time suit you, for example: 1, tomorrow 11 am.', 'Ee opening (number), ee roju, ee time veelo cheppandi. Example: 1, repu 11 am.'), state: { ...s, askedWhen: true } };
     s.answers.interview = t.slice(0, 300);
     return { reply: say(te, 'Thank you, I have noted that and we will arrange it. The interview date is final only after the college confirms it.', 'Thanks andi, note chesamu, memu arrange chestamu. College confirm chesaake interview date final avutundi.'), state: { ...s, key: null, done: true }, handoff: `Arrange an interview: ${t.slice(0, 120)}` };
   }
