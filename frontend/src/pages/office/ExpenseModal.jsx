@@ -312,6 +312,7 @@ export default function ExpenseModal({
 
   return (
     <Modal
+      keepOpen
       title={editing ? (overriding ? 'Correct an approved expense' : 'Edit expense') : 'Add Expense'}
       note={editing ? (row.vendor || row.billName) : null}
       size="wide oe-exp-modal oe-fs-modal"
@@ -337,7 +338,8 @@ export default function ExpenseModal({
       )}
     >
       <SectionIndex sections={SECTIONS} label="Expense form sections" />
-      <form id="oe-exp-form" ref={formRef} onSubmit={save} className="oe-form oe-fs-form" noValidate>
+      <form id="oe-exp-form" ref={formRef} onSubmit={save} className="oe-form oe-fs-form" noValidate
+        onKeyDown={(e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); }}>
         {overriding && (
           <div className="notice amber oe-span3" role="note">
             <span>

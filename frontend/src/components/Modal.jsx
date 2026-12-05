@@ -3,12 +3,12 @@
 // See teamlink-enterprise_69.html openModal(), and .overlay in styles.css.
 // `footer` and `foot` are the same slot under two names — the ATS and
 // Administration screens were written against different ones.
-export default function Modal({ title, note, size, onClose, children, footer, foot, bodyStyle }) {
+export default function Modal({ title, note, size, onClose, children, footer, foot, bodyStyle, keepOpen }) {
   const footContent = footer ?? foot;
   return (
     <div
       className="overlay show"
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose?.(); }}
+      onMouseDown={(e) => { if (!keepOpen && e.target === e.currentTarget) onClose?.(); }}
     >
       <div className={`modal${size ? ` ${size}` : ''}`}>
         <div className="modal-head">

@@ -240,6 +240,7 @@ export default function QuickExpenseModal({
 
   return (
     <Modal
+      keepOpen
       title={editing ? `Edit expense · ${row.expenseCode || ''}` : 'New Expense'}
       note={editing ? (overriding ? `${APPROVAL[status]?.long || status} — correction` : null) : null}
       size="oe-qx"
@@ -259,7 +260,9 @@ export default function QuickExpenseModal({
         </>
       )}
     >
-      <form id="oe-qx-form" ref={formRef} className="oe-qx-grid oe-fs-form" onSubmit={save} noValidate>
+      <form id="oe-qx-form" ref={formRef} className="oe-qx-grid oe-fs-form" onSubmit={save} noValidate
+        // founder 2026-12-05: the form saves only on its Save button - Enter in a box used to save and close it
+        onKeyDown={(e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); }}>
         {overriding && (
           <div className="notice amber oe-qx-full" role="note">
             <span>
