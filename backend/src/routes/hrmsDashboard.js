@@ -104,7 +104,10 @@ router.get('/progress', requirePerm(null, 'hrms', 'HRMS Dashboard', 'view'), asy
   const { employees } = await loadBase(req);
   const today = D.localDate();
   const month = (period.to < today ? period.to : today).slice(0, 7);
-  const people = await progress.load(prisma, progress.counted(employees, await activeDepartmentSet(), req.query), month);
+  const board = await RJ.monthBoard(month, { bde: true }).catch(() => ({ rows: [] }));
+  const people = await progress.load(prisma, progress.counted(employees, await activeDepartmentSet(), req.query), month, board);
+  // who gave the month's joinings: from everybody this login may see, whoever they are today (utils/employeeProgress.js joiningMakers)
+  const makers = progress.joiningMakers(employees, board.rows);
   const level = new Set(people.map((p) => p.department)).size === 1 && (req.query.department || req.query.manager || req.query.q) ? 'employee' : 'department';
   const teamMap = await require('../utils/vacancies').teamsByDepartment().catch(() => new Map()); // eslint-disable-line global-require
   const rows = progress.rowsFor(people, level, teamMap);
@@ -123,7 +126,20 @@ router.get('/progress', requirePerm(null, 'hrms', 'HRMS Dashboard', 'view'), asy
       });
     } catch { /* the category count is a bonus: the chart never depends on it */ }
   }
-  return res.json({ month, label: RJ.monthLabel(month), level, overall: progress.groupFigures('all', 'All', people), rows });
+  const overall = progress.groupFigures('all', 'All', people);
+  let otherMakers = [];
+  if (level === 'department') {
+    progress.addMakers(rows, makers, teamMap);
+    const counts = rows.map((r) => r.joinings).filter((n) => n != null);
+    overall.joinings = counts.length ? counts.reduce((a, b) => a + b, 0) : null;
+  } else {
+    // one department, listed person by person: whoever gave a joining but is not on the list (on notice, left) is named under it
+    const shown = new Set(rows.map((r) => r.key));
+    const departments = new Set(people.map((p) => p.department));
+    otherMakers = makers.filter((m) => !shown.has(m.id) && departments.has(m.department));
+    if (otherMakers.length) overall.joinings = (overall.joinings || 0) + otherMakers.reduce((n, m) => n + m.count, 0);
+  }
+  return res.json({ month, label: RJ.monthLabel(month), level, overall, rows, otherMakers });
 });
 
 // An employee's own month. Their own figures only, so the dashboard permission is not needed.

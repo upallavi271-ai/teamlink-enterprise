@@ -92,14 +92,48 @@ function counted(employees, liveDepartments, query = {}) {
   return filterActiveDepartments(live, liveDepartments, (e) => e.department, query.department).filter((e) => e.department);
 }
 
+// WHO GAVE THE MONTH'S JOININGS (founder 2026-12-05: "update this month's joinings here, and show who gave them, right there"). The column
+// added up only the Active people who have a target, so a joining made by somebody now on notice was missing. Every joining of the month
+// made by a person of the department is counted and named, whoever they are today; the target stays the Active people's target. The same
+// board the ATS Recruiter joinings screen uses (utils/recruiterJoinings.js monthBoard).
+function joiningMakers(employees, boardRows) {
+  const byId = new Map(employees.map((e) => [e.id, e]));
+  return (boardRows || []).filter((r) => r.joinings > 0 && byId.has(r.employeeId)).map((r) => {
+    const e = byId.get(r.employeeId);
+    return {
+      id: e.id, name: e.name, department: e.department || '', team: e.team || '', count: r.joinings,
+      note: e.employmentStatus && e.employmentStatus !== 'Active' ? e.employmentStatus : '',
+      days: (r.joiningList || []).map((x) => x.joiningDate || x.signedOn).filter(Boolean).sort(),
+    };
+  }).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+const total = (list) => list.reduce((n, m) => n + m.count, 0);
+const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+
+// Puts the count and the names on each department row and on its teams (rows are changed in place and returned).
+function addMakers(rows, makers, teamMap) {
+  rows.forEach((row) => {
+    const mine = makers.filter((m) => sameName(m.department, row.name));
+    const set = (target, list) => { target.joinings = list.length || target.joiningTarget != null ? total(list) : null; if (list.length) target.makers = list; };
+    set(row, mine);
+    const names = teamMap && teamMap.get(String(row.name).toLowerCase());
+    if (!row.teams || !names) return;
+    const byTeam = new Map(splitByTeam(names, mine, (m) => m.team).map((t) => [t.name, t.items]));
+    const placed = new Set();
+    row.teams.forEach((t) => { const list = byTeam.get(t.name) || []; list.forEach((m) => placed.add(m.id)); set(t, list); });
+    row.makersElsewhere = mine.filter((m) => !placed.has(m.id)); // a team with nobody Active has no row of its own
+  });
+  return rows;
+}
+
 // The month's figures for these employees, from the same sources as their own screens.
-async function load(prisma, employees, month) {
+async function load(prisma, employees, month, preBoard = null) {
   const today = D.localDate();
   const { from, to: monthEnd } = D.monthRange(month);
   const to = monthEnd < today ? monthEnd : today;
   const ids = employees.map((e) => e.id);
   const [board, targets, reviews, courses, cfg, roll] = await Promise.all([
-    RJ.monthBoard(month, { bde: true }).catch(() => ({ rows: [] })), // the BDE team's joinings are the client agreements they got signed
+    preBoard || RJ.monthBoard(month, { bde: true }).catch(() => ({ rows: [] })), // the BDE team's joinings are the client agreements they got signed
     prisma.employeeRecord.findMany({ where: { type: 'TARGET', employeeId: { in: ids }, date: { startsWith: month } }, select: { employeeId: true, status: true, amount: true, achieved: true } }),
     prisma.performanceReview.findMany({ where: { employeeId: { in: ids }, approvalStatus: 'Approved' }, orderBy: { createdAt: 'asc' }, select: { employeeId: true, score: true } }),
     prisma.courseAssignment.findMany({ where: { employeeId: { in: ids } }, select: { employeeId: true, completed: true } }),
@@ -132,4 +166,4 @@ async function load(prisma, employees, month) {
   }));
 }
 
-module.exports = { load, counted, personFigures, groupFigures, personRow, rowsFor, targetDone };
+module.exports = { load, counted, personFigures, groupFigures, personRow, rowsFor, targetDone, joiningMakers, addMakers };

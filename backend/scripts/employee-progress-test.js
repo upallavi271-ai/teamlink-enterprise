@@ -68,3 +68,23 @@ assert.deepStrictEqual([T.teamKey('Team-A'), T.teamNameOf(['Team A', 'Team B'], 
 assert.strictEqual(P.groupFigures('m', 'm', [blank]).joiningTarget, null, 'nobody has a joining target: no count, not 0 of 0');
 
 console.log('employee progress: all passed');
+
+// WHO GAVE THE MONTH'S JOININGS (founder 2026-12-05): a joining by somebody now on notice counts and is named; the target does not change
+const emp = (id, name, team, employmentStatus) => ({ id, name, department: 'Education', team, employmentStatus });
+const all = [emp('j1', 'Asha', 'Team B', 'Active'), emp('j2', 'Bela', 'Team B', 'Notice Period'), emp('j3', 'Chitra', 'Team A', 'Active')];
+const boardRows = [
+  { employeeId: 'j1', joinings: 1, joiningList: [{ joiningDate: '2026-12-02' }] },
+  { employeeId: 'j2', joinings: 1, joiningList: [{ joiningDate: '2026-12-03' }] },
+  { employeeId: 'j3', joinings: 0, joiningList: [] },
+  { employeeId: 'someone-outside-my-scope', joinings: 5, joiningList: [] },
+];
+const makers = P.joiningMakers(all, boardRows);
+assert.deepStrictEqual(makers.map((m) => [m.name, m.count, m.note, m.days[0]]), [['Asha', 1, '', '2026-12-02'], ['Bela', 1, 'Notice Period', '2026-12-03']], 'only people the viewer may see, with what they are today');
+const plan = new Map([['education', ['Team A', 'Team B']]]);
+const active = [rec('j1', 'Team B', 20, 1), rec('j3', 'Team A', 16, 0)];
+const [withNames] = P.addMakers(P.rowsFor(active, 'department', plan), makers, plan);
+assert.deepStrictEqual([withNames.joinings, withNames.joiningTarget], [2, 36], 'both joinings count; the target is still the Active people target');
+const teamB = withNames.teams.find((t) => t.name === 'Team B');
+assert.deepStrictEqual([teamB.joinings, teamB.joiningTarget, teamB.makers.map((m) => m.name)], [2, 20, ['Asha', 'Bela']]);
+assert.deepStrictEqual([withNames.teams.find((t) => t.name === 'Team A').joinings, withNames.makersElsewhere.length], [0, 0]);
+console.log('joining makers: ok');

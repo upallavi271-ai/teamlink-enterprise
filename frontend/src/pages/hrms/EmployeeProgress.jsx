@@ -6,7 +6,7 @@
 // departments (utils/employeeProgress.js counted). Hovering a slice or a row lights both. Colours are the validated categorical palette, one each, kept per
 // department so a filter never repaints one (employee-progress.css). Past eight departments the rest are grey and named in the legend. Once the list is down
 // to one department, the same donut shows who has met all their targets. "No data" is a dash, never 0%.
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import api from '../../api';
 import ChartCard, { useTip } from '../../components/charts/ChartCard.jsx';
 import { SectionLabel, StatRow } from '../../components/proto.jsx';
@@ -38,7 +38,7 @@ const COLUMNS = [
     key: 'joinings',
     name: 'Joinings',
     hint: 'ATS joinings this month out of the joining targets',
-    fmt: (r) => (r.joiningCategories ? `${r.joiningCategories.achieved} of ${r.joiningCategories.target}${r.joiningCategories.above ? ` (+${r.joiningCategories.above})` : ''}` : r.joiningTarget == null ? '—' : `${r.joinings} of ${r.joiningTarget}`),
+    fmt: (r) => (r.joiningCategories ? `${r.joiningCategories.achieved} of ${r.joiningCategories.target}${r.joiningCategories.above ? ` (+${r.joiningCategories.above})` : ''}` : r.joiningTarget == null ? (r.joinings ? `${r.joinings}` : '—') : `${r.joinings} of ${r.joiningTarget}`),
     title: (r) => {
       const jc = r.joiningCategories;
       if (jc) {
@@ -87,8 +87,28 @@ function Donut({ slices, total, word, active, setActive }) {
 
 const cell = (c, r) => (c.fmt ? c.fmt(r) : show(r[c.key]));
 
-function Details({ rows, people, overall, slotFor, active, setActive, onPickDept }) {
+// WHO GAVE THE MONTH'S JOININGS, right under the department or team (founder 2026-12-05).
+const shortDay = (d) => new Date(`${String(d).slice(0, 10)}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+function Makers({ list, span, label = 'Joinings by' }) {
+  return (
+    <tr className="epg-makers">
+      <td colSpan={span}>
+        <span className="epg-makers-label">{label}:</span>
+        {list.map((m) => (
+          <span key={m.id} className="epg-maker">
+            <b>{m.name}</b> {m.count}
+            {m.days.length > 0 && ` (${m.days.slice(0, 4).map(shortDay).join(', ')}${m.days.length > 4 ? '…' : ''})`}
+            {m.note && <em> · {m.note.toLowerCase()}</em>}
+          </span>
+        ))}
+      </td>
+    </tr>
+  );
+}
+
+function Details({ rows, people, overall, otherMakers = [], slotFor, active, setActive, onPickDept }) {
   const clickable = !people && !!onPickDept;
+  const span = COLUMNS.length + (people ? 1 : 2);
   // a department the plan splits into teams (Education: Team A / Team B) is followed by one smaller row per team; the department row counts everybody
   const list = people ? rows : rows.flatMap((r) => [r, ...(r.teams || []).map((t, i) => ({ ...t, sub: true, parent: r.key, alt: i }))]);
   return (
@@ -102,20 +122,28 @@ function Details({ rows, people, overall, slotFor, active, setActive, onPickDept
           </tr>
         </thead>
         <tbody>
-          {list.map((r) => (
-            <tr key={r.key} className={`${active === r.key || (!r.sub && r.teams && (r.teams || []).some((t) => t.key === active)) ? 'on' : ''}${r.sub ? ' epg-sub' : ''}`} onMouseEnter={() => setActive(r.key)} onMouseLeave={() => setActive(null)}>
-              <td>
-                <span className="epg-who">
-                  {slotFor(r) && <i className={`epg-s${slotFor(r)} epg-alt${r.alt || 0}`} />}
-                  {clickable
-                    ? <button type="button" title={`Show the people of ${r.sub ? r.parent : r.name}`} onClick={() => onPickDept(r.sub ? r.parent : r.key)}>{r.sub ? `↳ ${r.name}` : r.name}</button>
-                    : <span>{r.name}</span>}
-                </span>
-              </td>
-              {!people && <td className="num">{r.people}</td>}
-              {COLUMNS.map((c) => <td key={c.key} className="num" title={c.title(r, people)}>{cell(c, r)}</td>)}
-            </tr>
-          ))}
+          {list.map((r) => {
+            // a department split into teams names people under each team; only those with no team row of their own sit under the department
+            const who = !r.sub && r.teams && r.teams.length ? r.makersElsewhere : r.makers;
+            return (
+              <Fragment key={r.key}>
+                <tr className={`${active === r.key || (!r.sub && r.teams && (r.teams || []).some((t) => t.key === active)) ? 'on' : ''}${r.sub ? ' epg-sub' : ''}`} onMouseEnter={() => setActive(r.key)} onMouseLeave={() => setActive(null)}>
+                  <td>
+                    <span className="epg-who">
+                      {slotFor(r) && <i className={`epg-s${slotFor(r)} epg-alt${r.alt || 0}`} />}
+                      {clickable
+                        ? <button type="button" title={`Show the people of ${r.sub ? r.parent : r.name}`} onClick={() => onPickDept(r.sub ? r.parent : r.key)}>{r.sub ? `↳ ${r.name}` : r.name}</button>
+                        : <span>{r.name}</span>}
+                    </span>
+                  </td>
+                  {!people && <td className="num">{r.people}</td>}
+                  {COLUMNS.map((c) => <td key={c.key} className="num" title={c.title(r, people)}>{cell(c, r)}</td>)}
+                </tr>
+                {!people && who && who.length > 0 && <Makers list={who} span={span} />}
+              </Fragment>
+            );
+          })}
+          {people && otherMakers.length > 0 && <Makers list={otherMakers} span={span} label="Also joined this month" />}
         </tbody>
         {!people && (
           <tfoot>
@@ -165,7 +193,7 @@ export default function EmployeeProgress({ params, onPickDept }) {
     <div className="hd-epg">
       <ChartCard
         title={people ? 'Employee performance' : 'Department wise employee performance'}
-        sub={`${d.label}, so far. Active employees only. ${people ? 'The round graph shows who has met all their targets.' : 'The round graph shows people per department.'}`}
+        sub={`${d.label}, so far. Active employees only (joinings count everyone who made one this month). ${people ?'The round graph shows who has met all their targets.' : 'The round graph shows people per department.'}`}
         isEmpty={d.rows.length === 0} empty="No employees match these filters."
       >
         <div className="epg-actions">
@@ -181,7 +209,7 @@ export default function EmployeeProgress({ params, onPickDept }) {
             )}
           </div>
           {table
-            ? <Details rows={d.rows} people={people} overall={o} slotFor={(r) => (people ? null : slots.get(r.key))} active={active} setActive={setActive} onPickDept={onPickDept} />
+            ? <Details rows={d.rows} people={people} overall={o} otherMakers={d.otherMakers || []}slotFor={(r) => (people ? null : slots.get(r.key))} active={active} setActive={setActive} onPickDept={onPickDept} />
             : (
               <ul className="epg-key">
                 {slices.map((s) => (
