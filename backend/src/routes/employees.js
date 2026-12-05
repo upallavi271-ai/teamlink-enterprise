@@ -3746,6 +3746,29 @@ router.get('/:id/employment-history', async (req, res) => {
   res.json(await require('../utils/employmentHistory').historyOf(employee)); // eslint-disable-line global-require
 });
 
+// DOCUMENT CHECK (founder 2026-12-05): do the uploaded Aadhaar / PAN / bank documents say what the record says? Read on this server,
+// warn only, nothing changed (utils/docCheck.js). The same people who may open the documents; the "Check" button is HR's.
+router.get('/:id/doc-check', async (req, res, next) => {
+  try {
+    const ctx = await loadForDocuments(req, res);
+    if (!ctx) return;
+    res.json({ ...(await require('../utils/docCheck').forEmployee(ctx.employee)), canCheck: !!ctx.access.hr }); // eslint-disable-line global-require
+  } catch (e) { next(e); }
+});
+router.post('/:id/doc-check', async (req, res, next) => {
+  try {
+    const ctx = await loadForDocuments(req, res);
+    if (!ctx) return;
+    if (!ctx.access.hr) { res.status(403).json({ error: 'Only HR can run the check on a document that is already uploaded.' }); return; }
+    const docCheck = require('../utils/docCheck'); // eslint-disable-line global-require
+    const doc = await prisma.employeeDocument.findUnique({ where: { id: String((req.body || {}).docId || '') } });
+    if (!doc || doc.employeeId !== ctx.employee.id) { res.status(404).json({ error: 'Document not found' }); return; }
+    if (!docCheck.CHECKS[doc.docType]) { res.status(400).json({ error: 'Only Aadhaar, PAN and bank documents are checked.' }); return; }
+    await docCheck.run(doc.id);
+    res.json({ ...(await docCheck.forEmployee(ctx.employee)), canCheck: true });
+  } catch (e) { next(e); }
+});
+
 router.get('/:id/documents', async (req, res) => {
   const ctx = await loadForDocuments(req, res, { read: true });
   if (!ctx) return;
@@ -3948,6 +3971,8 @@ router.post('/:id/documents', async (req, res) => {
   if (parsed.fields.expiresOn) {
     try { await require('../utils/docExtras').trackUpload(req.user, employee, doc, parsed.fields.expiresOn); } catch (e) { console.error('[documents] expiry not tracked', e.message); } // eslint-disable-line global-require, no-console
   }
+  // read an Aadhaar / PAN / bank file and compare it with the record, after the answer; never delays or fails the upload
+  if (require('../utils/docCheck').CHECKS[doc.docType]) require('../utils/docCheck').queue(doc.id); // eslint-disable-line global-require
   return res.status(201).json({
     id: doc.id, docType: doc.docType, docName: doc.docName, fileName: doc.fileName,
     mime: doc.mime, size: doc.size, uploadedAt: doc.uploadedAt,

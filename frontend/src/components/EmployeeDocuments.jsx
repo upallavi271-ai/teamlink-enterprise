@@ -3,6 +3,22 @@ import api from '../api';
 import './EmployeeDocuments.css';
 import Combo from './Combo.jsx';
 import HrLetters from './HrLetters.jsx';
+import useDocCheck, { CHECKED_TYPES, docChanged } from './useDocCheck';
+
+// One line under an Aadhaar / PAN / bank file: does it agree with the saved details? (founder 2026-12-05; warn only)
+function DocCheckLine({ item }) {
+  if (!item) return null;
+  if (item.state === 'checking') return <span className="cell-muted">Checking this document against the details…</span>;
+  if (item.state === 'not-checked') return <span className="cell-muted">Not checked against the details yet.</span>;
+  return (
+    <>
+      {item.mismatched.length > 0 && <span className="error-text" data-testid="doc-mismatch">Does not match: {item.mismatched.join(', ')}.</span>}
+      {item.matched.length > 0 && <span className="edocs-st ok">Matches: {item.matched.join(', ')}.</span>}
+      {item.unread.length > 0 && <span className="cell-muted">Could not read: {item.unread.join(', ')}.</span>}
+      {item.why && <span className="cell-muted">{item.why}</span>}
+    </>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Documents on an employee's file — Aadhaar, PAN, certificates, joining
@@ -105,6 +121,14 @@ const EmployeeDocuments = forwardRef(function EmployeeDocuments({
   // draft's `meta` stands in, so the waiting files stay on screen.
   const canUpload = !readOnly && (data ? !!data.canUpload : !!meta);
   const docs = data?.documents || [];
+  // DOCUMENT CHECK: how each Aadhaar / PAN / bank file compares with the record; HR can run it on an older file.
+  const check = useDocCheck(target || null);
+  const checkOf = new Map((check?.items || []).map((i) => [i.docId, i]));
+  const [checking, setChecking] = useState('');
+  async function runCheck(docId) {
+    setChecking(docId); setError('');
+    try { await api.post(`/employees/${target}/doc-check`, { docId }); docChanged(); } catch (e) { setError(e.response?.data?.error || 'The document could not be checked.'); } finally { setChecking(''); }
+  }
 
   // Why this file cannot go, or '' when it can.
   function problem(item) {
@@ -162,6 +186,7 @@ const EmployeeDocuments = forwardRef(function EmployeeDocuments({
   function settle(id) {
     setPending((list) => list.filter((p) => p.status !== 'done'));
     load(id);
+    docChanged();
   }
 
   async function uploadAll(id = target) {
@@ -261,6 +286,7 @@ const EmployeeDocuments = forwardRef(function EmployeeDocuments({
       await api.delete(`/employees/${target}/documents/${doc.id}`);
       setNotice('Document deleted.');
       load();
+      docChanged();
     } catch (err) {
       setError(err.response?.data?.error || 'That document could not be deleted.');
     } finally { setBusy(''); }
@@ -369,8 +395,14 @@ const EmployeeDocuments = forwardRef(function EmployeeDocuments({
                           {sizeLabel(d.size)} · {new Date(d.uploadedAt).toLocaleDateString('en-GB')}
                           {d.uploadedByName ? ` · ${d.uploadedByName}` : ''}
                         </span>
+                        {CHECKED_TYPES.includes(type) && <DocCheckLine item={checkOf.get(d.id)} />}
                       </div>
                       <div className="edocs-acts">
+                        {CHECKED_TYPES.includes(type) && check?.canCheck && (
+                          <button type="button" className="btn btn-sm" disabled={!!checking || checkOf.get(d.id)?.state === 'checking'} onClick={() => runCheck(d.id)}>
+                            {checking === d.id ? 'Checking…' : checkOf.get(d.id)?.state === 'done' ? 'Check again' : 'Check'}
+                          </button>
+                        )}
                         <button type="button" className="btn btn-sm" onClick={() => openFile(d, 'inline')}>View</button>
                         <button type="button" className="btn btn-sm" onClick={() => openFile(d, 'attachment')}>Download</button>
                         {!readOnly && d.canDelete && (

@@ -7,6 +7,7 @@ import { useMasters, withCurrent } from '../utils/masters';
 // MANAGE FIELDS: labels, help text, required star, order and Pause of the
 // built-in fields — set in Employee Management -> Manage Fields.
 import { useFieldLayout } from '../utils/employeeFieldLayout';
+import useDocCheck from './useDocCheck';
 // THE TWO ADDRESSES (founder 2026-12-02): current + permanent, both mandatory on the employee's own form.
 import {
   KEYS as ADDR_KEYS, CURRENT as ADDR_CUR, PERMANENT as ADDR_PERM, REQUIRED as ADDR_REQUIRED, PERMANENT_COLS, postalFault, sameAsCurrent,
@@ -121,6 +122,17 @@ export default function EmployeeProfileForm({
     ? (form.dateOfBirth ? new Date(`${String(form.dateOfBirth).slice(0, 10)}T00:00:00`).toLocaleDateString('en-GB') : '')
     : display(employee, 'dateOfBirth');
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  // DOCUMENT CHECK (founder 2026-12-05): a saved detail that an uploaded Aadhaar / PAN / bank document does not agree with gets a red
+  // note under its box. Warn only. The note is about the SAVED value, so it goes while that box is being changed.
+  const docCheck = useDocCheck(employee?.id, ['name', 'dateOfBirth', 'panNumber', 'aadhaarLast4', 'bankAccountNumber', 'ifscCode'].map((k) => employee?.[k] ?? '').join('|'));
+  const savedInput = (k) => (k === 'dateOfBirth' ? String(employee?.dateOfBirth || '').slice(0, 10) : String(employee?.[k] ?? ''));
+  const beingChanged = (k) => inForm(k) && (k === 'aadhaarNumber' ? !!String(form[k] || '').trim() : String(form[k] ?? '').slice(0, k === 'dateOfBirth' ? 10 : undefined) !== savedInput(k));
+  const docNote = (k, field = k) => {
+    const types = docCheck?.notes?.[field];
+    if (!types || beingChanged(k)) return null;
+    const names = types.map((t) => (t === 'PAN' ? 'PAN card' : t === 'Bank Document' ? 'bank document' : t)).join(' and ');
+    return <small className="error-text" data-testid={`doc-note-${field}`}>Does not match {mode === 'self' ? 'your' : 'the'} uploaded {names}. Please check this.</small>;
+  };
   // While "same as current" is ticked, the permanent address follows the current one as it is typed.
   const sameAddr = sameExplicit === null ? sameAsCurrent(form) : sameExplicit;
   const currentAddrKey = ADDR_KEYS.map((k) => form[ADDR_CUR[k]] ?? '').join('\u0001');
@@ -292,24 +304,27 @@ export default function EmployeeProfileForm({
     ? text('aadhaarNumber', 'Aadhaar (only the last 4 digits are kept)', 'hr', {
       placeholder: employee?.aadhaarLast4 ? `On file: XXXX XXXX ${employee.aadhaarLast4}` : '12 digits',
       inputMode: 'numeric',
+      hint: docNote('aadhaarNumber', 'aadhaar'),
     })
-    : aadhaarSlot ? <div className="field-verify" key="aadhaar">{aadhaarSlot}</div> : (
+    : aadhaarSlot ? <div className="field-verify" key="aadhaar">{aadhaarSlot}{docNote('aadhaarNumber', 'aadhaar')}</div> : (
       <label className="field" key="aadhaar">
         <span>Aadhaar</span>
         <input disabled value={aadhaarLast4 ? `XXXX XXXX ${aadhaarLast4}` : 'Not on file'} />
+        {docNote('aadhaarNumber', 'aadhaar')}
       </label>
     );
 
   return (
     <>
       {section('Personal Information', [
-        ['name', text('name', 'Full name', 'hr')],
+        ['name', text('name', 'Full name', 'hr', { hint: docNote('name') })],
         ['dateOfBirth', (
           <label className="field" key="dateOfBirth">
             <span>{labelOf('dateOfBirth', 'Date of Birth')}{star('dateOfBirth')}</span>
             {writable('both')
               ? <input type="date" value={value('dateOfBirth')} onChange={set('dateOfBirth')} />
               : <input value={dobShown} disabled />}
+            {docNote('dateOfBirth')}
             {help('dateOfBirth')}
           </label>
         )],
@@ -471,9 +486,9 @@ export default function EmployeeProfileForm({
 
       {section('Bank & Statutory Details', [
         ['bankName', text('bankName', 'Bank name', bankWho)],
-        ['bankAccountNumber', text('bankAccountNumber', 'Account number', bankWho)],
-        ['ifscCode', text('ifscCode', 'IFSC code', bankWho)],
-        ['panNumber', text('panNumber', 'PAN number')],
+        ['bankAccountNumber', text('bankAccountNumber', 'Account number', bankWho, { hint: docNote('bankAccountNumber') })],
+        ['ifscCode', text('ifscCode', 'IFSC code', bankWho, { hint: docNote('ifscCode') })],
+        ['panNumber', text('panNumber', 'PAN number', 'both', { hint: docNote('panNumber') })],
         ['aadhaarNumber', aadhaar],
         ['uanNumber', text('uanNumber', 'UAN number')],
         ['pfNumber', text('pfNumber', 'PF number')],
