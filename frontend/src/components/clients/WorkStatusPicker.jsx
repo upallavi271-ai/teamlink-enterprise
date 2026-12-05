@@ -33,7 +33,8 @@ export default function WorkStatusPicker({ c, onSaved, onError }) {
     setBusy(true);
     const r = await saveWorkStatus(c.id, v);
     setBusy(false);
-    if (r.ok) { if (onSaved) onSaved(`${c.name}: ${r.message}`); } else if (!r.cancelled && onError) onError(r.error);
+    // the new status shows at once (founder 2026-12-05: 'status maarusthuntey quick ga change avvatledhu'): onSaved gets the status picked
+    if (r.ok) { if (onSaved) onSaved(`${c.name}: ${r.message}`, v || null); } else if (!r.cancelled && onError) onError(r.error);
   };
   return (
     <select className="input clrole-status-pick" style={{ width: 'auto', minWidth: 140, marginTop: 4, padding: '2px 6px', fontSize: 12.5 }} disabled={busy}

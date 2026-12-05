@@ -1110,7 +1110,7 @@ export default function Clients() {
                     onNote={(row) => setNoteFor(row)}
                     onFollowUps={(row) => setFollowFor(row)}
                   />
-                  {['bde', 'admin'].includes(role) && <div><WorkStatusPicker c={c} onSaved={(m) => { setFlash(m); load(); }} onError={(m) => setFlash(m)} /></div>}
+                  {['bde', 'admin'].includes(role) && <div><WorkStatusPicker c={c} onSaved={(m, st) => { setFlash(m); setClients((list) => list.map((x) => (x.id === c.id ? { ...x, deskStatus: st } : x))); load(); }} onError={(m) => setFlash(m)} /></div>}
                 </td>
               </tr>
             ))}
