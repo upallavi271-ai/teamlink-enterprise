@@ -189,6 +189,8 @@ function Field({
     </Tag>
   );
 }
+// What of an invoice's received money has a bank statement line behind it.
+const bankedOf = (r) => (r.payments || []).reduce((s, p) => s + (p.bankTxnId ? Number(p.amount) || 0 : 0), 0);
 const readShowAll = () => { const v = readStore(SHOWALL_KEY); return v == null ? true : v === '1'; };
 
 // Did the client pay AFTER cutting TDS, or the whole amount WITH it? (founder 2026-12-03) Read from the invoice's own figures;
@@ -1158,19 +1160,22 @@ export default function Invoices() {
               {/* founder 2026-12-03: what actually came, and the TDS the client cut on it */}
               <div className="inv-badge" title="Money that actually came in, and the TDS cut on those invoices">
                 <span>Received (actual)</span>
+                {/* founder 2026-12-05: Received is only money with a bank statement line; anything else is shown apart */}
                 {(() => {
                   const extra = sumOf(extraLines.filter((b) => !periodOn(period) || (String(b.date) >= String(period.from) && String(b.date) <= String(period.to))), (b) => b.extra);
-                  if (!(extra > 0.5)) return <strong>{money2(totals.received)}</strong>;
+                  const banked = sumOf(rows, bankedOf);
+                  const unbanked = totals.received - banked;
                   return (
                     <>
-                      <strong>{money2(totals.received + extra)}</strong>
-                      <em className="inv-tdssplit" data-testid="inv-extra">On these invoices {money2(totals.received)} · <b className="inv-paidwarn">Extra received, on no invoice: − {money2(extra)}</b></em>
+                      <strong data-testid="inv-banked">{money2(banked + (extra > 0.5 ? extra : 0))}</strong>
+                      {extra > 0.5 && <em className="inv-tdssplit" data-testid="inv-extra">On these invoices {money2(banked)} · <b className="inv-paidwarn">Extra received, on no invoice: − {money2(extra)}</b></em>}
+                      {unbanked > 0.5 && <em className="inv-tdssplit" data-testid="inv-unbanked"><b className="inv-paidwarn">Marked received but no bank line: {money2(unbanked)}</b> (not counted above)</em>}
                     </>
                   );
                 })()}
                 {/* founder 2026-12-04: the card above counts by INVOICE date; this counts by the day the money came, whatever the invoice's date */}
                 {periodOn(period) && (() => {
-                  const came = sumOf(paidRows.flatMap((r) => r.payments || []).filter((p) => String(p.date) >= String(period.from) && String(p.date) <= String(period.to)), (p) => p.amount);
+                  const came = sumOf(paidRows.flatMap((r) => r.payments || []).filter((p) => p.bankTxnId && String(p.date) >= String(period.from) && String(p.date) <= String(period.to)), (p) => p.amount);
                   return <em className="inv-tdssplit" data-testid="inv-came">Money that came in between these dates (older invoices too): <b>{money2(came + sumOf(extraLines.filter((b) => String(b.date) >= String(period.from) && String(b.date) <= String(period.to)), (b) => b.extra))}</b></em>;
                 })()}
                 <em className="inv-tdssplit"><b>Including GST</b> · the amount that came in, after the client cut TDS. TDS is not cut from it again.</em>
@@ -1181,7 +1186,7 @@ export default function Invoices() {
                   const cut = rows.filter((x) => howPaid(x) === 'Paid after cutting TDS');
                   return cut.length ? <em className="inv-tdssplit" data-testid="inv-aftertds">{cut.length} paid after cutting TDS: total TDS <b>{money2(sumOf(cut, (x) => x.tds))}</b> · amount they sent <b>{money2(sumOf(cut, (x) => x.received))}</b></em> : null;
                 })()}
-                <em className="inv-tdssplit">Including TDS: <b>{money2(totals.received + sumOf(rows.filter((x) => x.received > 0), (x) => x.tds))}</b></em>
+                <em className="inv-tdssplit">Including TDS: <b>{money2(sumOf(rows, bankedOf) + sumOf(rows.filter((x) => bankedOf(x) > 0), (x) => x.tds))}</b></em>
               </div>
               {badge('pending', 'Pending invoice amount', totals.pending)}
               {/* founder 2026-11-28: "Final amount" is what is ours - GST and TDS both taken out (Before GST - TDS). */}
