@@ -65,6 +65,16 @@ export default function CompanyEmailCard({ employeeId, onChanged }) {
     } finally { setBusy(false); }
   }
 
+  async function webmailOff() {
+    setBusy(true); setError(''); setMsg('');
+    try {
+      await api.post(`/employees/${employeeId}/company-email/webmail-off`);
+      await load();
+    } catch (e) {
+      setError(e.response?.data?.error || 'That did not go. Please try again.');
+    } finally { setBusy(false); }
+  }
+
   async function sendCredentials() {
     const where = to.trim() || `their phone ${s.phoneMasked} (WhatsApp, else SMS)`;
     if (!window.confirm(`This makes "${pw}" the TeamLink password${s.cpanel.on ? ' and the webmail password' : ''} for ${s.companyEmail}, and sends both links with it to ${where}. TeamLink asks them for a new password at the first sign-in. Go ahead?`)) return;
@@ -97,6 +107,14 @@ export default function CompanyEmailCard({ employeeId, onChanged }) {
       <div className="kv"><span className="k">Company email</span><span>{s.companyEmail || 'Not given yet'}</span></div>
       <div className="kv"><span className="k">Signs in with</span><span>{s.loginEmail || 'No login yet'}</span></div>
       {s.assignedAt && <div className="kv"><span className="k">Given by</span><span>{`${s.assignedBy || 'HR'} · ${new Date(s.assignedAt).toLocaleString('en-GB')}`}</span></div>}
+      {s.webmail && (
+        <div className={`notice ${s.webmail.tone}`} style={{ marginTop: 6 }} data-testid="webmail-access">
+          <div style={{ minWidth: 0 }}>
+            <div style={{ overflowWrap: 'anywhere' }}><strong>Webmail sign-in: </strong>{s.webmail.text}</div>
+            {s.webmail.canClose && <div style={{ marginTop: 6 }}><button type="button" className="btn btn-sm" disabled={busy} onClick={webmailOff}>{busy ? 'Working…' : 'Turn off webmail now'}</button></div>}
+          </div>
+        </div>
+      )}
       {showForm ? (
         <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
           {noPersonal && s.companyEmail === null && !s.workingEmail && (

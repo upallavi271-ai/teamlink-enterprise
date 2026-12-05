@@ -2955,6 +2955,15 @@ router.post('/:id/company-email/credentials', requirePerm(null, 'hrms', 'Employe
   const out = await require('../utils/companyEmail').sendCredentials(req.user, employee, { password: req.body.password, to: req.body.to }); // eslint-disable-line global-require
   res.status(out.status).json(out.body);
 });
+// Turn off a leaver's webmail sign-in now (also somebody who left before TeamLink did this by itself, utils/webmailAccess.js)
+router.post('/:id/company-email/webmail-off', requirePerm(null, 'hrms', 'Employee Management', 'edit'), async (req, res, next) => {
+  try {
+    const employee = await employeeForCompanyEmail(req, res);
+    if (!employee) return;
+    const out = await require('../utils/webmailAccess').closeNow(req.user, employee); // eslint-disable-line global-require
+    res.status(out.status).json(out.body);
+  } catch (err) { next(err); }
+});
 
 router.put('/:id', requirePerm(null, 'hrms', 'Employee Management', 'edit'), async (req, res) => {
   const existingForScope = await prisma.employee.findUnique({ where: { id: req.params.id } });

@@ -72,4 +72,43 @@ async function setMailboxPassword({ email, password }, deps = {}) {
   }
 }
 
-module.exports = { configured, domain, suggestLocalPart, tempPassword, createMailbox, setMailboxPassword };
+// one UAPI call with the address in the body -> { ok, data } | { ok: false, error }
+async function uapi(fn, params, deps = {}) {
+  const c = env();
+  if (!configured()) return { ok: false, error: 'cPanel is not connected on this server.' };
+  try {
+    const f = deps.fetch || fetch;
+    const res = await f(`${c.base || `https://${c.host}:${c.port}`}/execute/Email/${fn}`, {
+      method: 'POST', headers: { Authorization: `cpanel ${c.user}:${c.token}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params).toString(), signal: AbortSignal.timeout(20000),
+    });
+    const raw = await res.json().catch(() => null);
+    const body = raw && raw.result ? raw.result : raw;
+    if (!res.ok || !body) return { ok: false, error: res.status === 401 || res.status === 403 ? 'cPanel refused the API token. Check CPANEL_USER and CPANEL_TOKEN on the server.' : `cPanel did not answer properly (${res.status}).` };
+    if (body.status !== 1) return { ok: false, error: `cPanel said: ${(body.errors && body.errors[0]) || 'it did not do it.'}` };
+    return { ok: true, data: body.data };
+  } catch (e) {
+    return { ok: false, error: `cPanel could not be reached: ${e.message}` };
+  }
+}
+
+// THE SIGN-IN OF ONE MAILBOX, off and on again (UAPI Email::suspend_login / unsuspend_login): webmail and mail apps cannot sign in; mail still arrives,
+// nothing is deleted and the password stays (utils/webmailAccess.js).
+async function setLogin(fn, email, deps) {
+  const address = String(email || '').toLowerCase();
+  const [localPart, mailDomain] = address.split('@');
+  if (!localPart || mailDomain !== env().domain) return { ok: false, error: `This mailbox is not on ${env().domain}.` };
+  const r = await uapi(fn, { email: address }, deps);
+  return r.ok ? { ok: true } : r;
+}
+const suspendLogin = ({ email }, deps) => setLogin('suspend_login', email, deps);
+const unsuspendLogin = ({ email }, deps) => setLogin('unsuspend_login', email, deps);
+
+// the mailboxes there are -> { ok, emails: Set } | { ok: false } (an answer without addresses counts as not known)
+async function listMailboxes(deps) {
+  const r = await uapi('list_pops', {}, deps);
+  if (!r.ok || !Array.isArray(r.data)) return { ok: false, error: r.error };
+  const emails = new Set(r.data.map((x) => String((x && x.email) || '').toLowerCase()).filter((e) => e.includes('@')));
+  return emails.size ? { ok: true, emails } : { ok: false };
+}
+
+module.exports = { configured, domain, suggestLocalPart, tempPassword, createMailbox, setMailboxPassword, suspendLogin, unsuspendLogin, listMailboxes };

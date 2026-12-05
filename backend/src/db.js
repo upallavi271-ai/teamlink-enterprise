@@ -157,6 +157,16 @@ prisma.$use(async (params, next) => {
   return result;
 });
 
+// webmail_: a status written for a person (exit, relieve, rejoin, import, edit) closes or opens their company webmail sign-in a few seconds later
+// (utils/webmailAccess.js, founder 2026-12-05). Never throws, never waits; the 5-minute run catches anything missed.
+prisma.$use(async (params, next) => {
+  const result = await next(params);
+  if (params.model === 'Employee' && /^(create|createMany|update|updateMany|upsert)$/.test(params.action)) {
+    try { require('./utils/webmailAccess').afterWrite(params); } catch { /* the 5-minute run catches up */ } // eslint-disable-line global-require
+  }
+  return result;
+});
+
 // push_: a notification written for a person is also sent to the phones they switched alerts on for (utils/webPush.js).
 // Runs after the write, in the background; a person with no phone registered costs one indexed count. Never throws, never waits.
 prisma.$use(async (params, next) => {

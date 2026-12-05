@@ -58,6 +58,8 @@ async function state(employee) {
     suggestion: local && domains.length === 1 ? `${local}@${domains[0]}` : '',
     domains,
     cpanel: { on: CP.configured(), domain: CP.domain() || null },
+    // somebody who has left: whether their webmail sign-in is off (utils/webmailAccess.js)
+    webmail: await require('./webmailAccess').statusOf(employee).catch(() => null), // eslint-disable-line global-require
     generatedPassword: generatedPassword(employee),
     // where Send credentials goes on its own: their own email from the profile, else their phone
     personalSuggestion: await personalOf(employee, c).catch(() => null),
