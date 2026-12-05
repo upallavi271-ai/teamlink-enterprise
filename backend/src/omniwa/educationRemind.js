@@ -1,11 +1,10 @@
 // ---------------------------------------------------------------------------
 // EDUCATION CHAT: ONE REMINDER TO A CANDIDATE WHO WENT SILENT (founder 2026-12-04: an interested candidate must not be lost).
-// Only in the middle of our questions, once per talk, 3 hours after their last message and still inside WhatsApp's 24 hours, never in quiet hours (gate.js), never when a person
+// Only in the middle of our questions, once per talk, 20 minutes (founder 2026-12-05) after their last message and still inside WhatsApp's 24 hours, never in quiet hours (gate.js), never when a person
 // has written since, and ONLY to the AI test numbers: with no test numbers set, nothing is sent.
 // ---------------------------------------------------------------------------
-const Flow = require('./educationFlow');
 
-const AFTER = 3 * 3600000;
+const AFTER = 20 * 60000;
 const BEFORE = 23 * 3600000; // free text must go inside Meta's 24 hours
 const parse = (s) => { try { return JSON.parse(s || '{}'); } catch { return {}; } };
 
@@ -22,9 +21,10 @@ function due(conv, now, testNumbers) {
   return !!last && Number(conv.lastAiAt) >= last && quiet >= AFTER && quiet <= BEFORE;
 }
 
+// are they busy, and when can we connect? (the owed question is not repeated)
 function message(edu) {
-  const head = edu.te ? 'Namaskaram andi, chinna reminder. Meeku veelu unnappudu manam aagina daggara nunchi continue cheyyavachu.' : 'Hello, a gentle reminder. Whenever you are free, we can continue from where we stopped.';
-  return `${head}${Flow.again(edu)}\n\n${edu.te ? 'Messages vaddu ante STOP ani reply cheyyandi.' : 'Reply STOP to stop messages from us.'}`;
+  return edu.te ? 'Namaskaram andi, meeru busy ga unnara? Tarvata message cheyyamantara?\nMeeku ee time veelu avutundo cheppandi, aa time ki connect avutamu.\n\nMessages vaddu ante STOP ani reply cheyyandi.'
+    : 'Hello, are you busy right now? Shall we message you later?\nPlease tell us what time suits you, and we will connect with you then.\n\nReply STOP to stop messages from us.';
 }
 
 let busy = false;
@@ -50,7 +50,7 @@ async function sweep(now = Date.now()) {
       const mem = parse(conv.collected);
       const text = message(mem.edu);
       // marked first: a failed send is not tried again and again
-      await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', JSON.stringify({ ...mem, edu: { ...mem.edu, reminded: true } }), conv.id);
+      await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', JSON.stringify({ ...mem, edu: { ...mem.edu, reminded: true, awaitTime: true } }), conv.id);
       if ((await Agent.sendText(conv, text)).ok) sent += 1;
     }
   } finally { busy = false; }

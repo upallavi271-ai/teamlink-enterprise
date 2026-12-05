@@ -179,6 +179,22 @@ async function answer(conv, typed, deps) {
     }
     return { ctx, calls, reply: `${concern}${owed}`, written: true };
   }
+  // their answer to "are you busy, what time suits you?": a time goes to the recruiter and is never stored as a screening answer
+  if (deps.state && deps.state.awaitTime) {
+    const said = String(input || '').trim();
+    const time = /\d{1,2}([:.]\d{2})?\s*(a\.?m|p\.?m|ki|o'?clock|gantal\w*)\b|\b(today|tonight|tomorrow|morning|afternoon|evening|night|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend|after \d+|repu|ivala|sayantram|udayam|madhyahnam)\b/i.test(said);
+    const busy = /\b(busy|later|not now|tarvata|taruvata)\b/i.test(said);
+    const { awaitTime, ...rest } = deps.state;
+    const next = !time && busy ? deps.state : rest;
+    if (deps.save) await deps.save(next);
+    deps = { ...deps, state: next };
+    const tel = TENGLISH.test(said) || !!rest.te;
+    if (time) {
+      ctx.handoff = `Candidate wants to connect at: ${said.slice(0, 120)}`;
+      return { ctx, calls, written: true, reply: tel ? 'Sare andi, note chesamu. Aa time ki maa recruiter meetho connect avutaru.' : 'Noted. Our recruiter will connect with you at that time.' };
+    }
+    if (busy) return { ctx, calls, written: true, reply: tel ? 'Parledu andi. Meeku ee time veelu avutundi?' : 'No problem. What time would suit you?' };
+  }
   if (deps.state && deps.state.nearOffer) {
     const { nearOffer, ...rest } = deps.state;
     if (deps.save) await deps.save(rest);

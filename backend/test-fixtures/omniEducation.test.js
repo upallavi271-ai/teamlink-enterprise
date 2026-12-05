@@ -101,11 +101,17 @@ const E = require('../src/omniwa/education');
   const H = 3600000; const t0 = 100 * H;
   const c = { e164: '911', mode: 'ai', state: 'active', lastInboundAt: t0, lastAiAt: t0 + 1000, collected: JSON.stringify({ edu: { key: 'salary', answers: {} } }) };
   assert.ok(R.due(c, t0 + 4 * H, ['911']));
-  assert.ok(!R.due(c, t0 + H, ['911']) && !R.due(c, t0 + 25 * H, ['911']) && !R.due(c, t0 + 4 * H, []) && !R.due(c, t0 + 4 * H, ['922']));
+  assert.ok(R.due(c, t0 + H / 3, ['911']) && !R.due(c, t0 + H / 4, ['911']) && !R.due(c, t0 + 25 * H, ['911']) && !R.due(c, t0 + 4 * H, []) && !R.due(c, t0 + 4 * H, ['922']));
   assert.ok(!R.due({ ...c, collected: JSON.stringify({ edu: { key: 'salary', reminded: true } }) }, t0 + 4 * H, ['911']));
   assert.ok(!R.due({ ...c, mode: 'paused' }, t0 + 4 * H, ['911']) && !R.due({ ...c, state: 'needs_human' }, t0 + 4 * H, ['911']));
   assert.ok(R.due({ ...c, state: 'needs_human', collected: JSON.stringify({ edu: { key: 'interview' } }) }, t0 + 4 * H, ['911']));
-  assert.match(R.message({ key: 'salary' }), /expected salary[\s\S]*STOP/);
+  assert.match(R.message({ key: 'salary' }), /busy[\s\S]*what time[\s\S]*STOP/);
+  let kept2;
+  const waitSt = { key: 'salary', answers: {}, reminded: true, awaitTime: true };
+  const b1 = await E.reply({}, 'I am busy now', { model, history: [], job, openJobs: async () => null, state: waitSt, save: async (x) => { kept2 = x; } });
+  assert.match(b1.reply, /What time/); assert.ok(kept2.awaitTime);
+  const b2 = await E.reply({}, 'tomorrow 5 pm', { model, history: [], job, openJobs: async () => null, state: kept2, save: async (x) => { kept2 = x; } });
+  assert.match(b2.reply, /at that time/); assert.match(b2.ctx.handoff, /tomorrow 5 pm/); assert.ok(!kept2.awaitTime && !kept2.answers.salary);
   // an interest message while a question is owed is not stored as its answer
   const wait = F.turn('Interested', undefined, 'q1').state;
   for (const w of ['yes iam interested', 'Yes', 'hi']) { const x = F.turn(w, wait, 'q1'); assert.equal(x.state.key, 'name', w); assert.equal(x.state.answers.name, undefined, w); assert.match(x.reply, /full name/, w); }
