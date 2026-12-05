@@ -171,10 +171,15 @@ function jobText(job) {
 // a question we have already put to them is never put again (founder 2026-12-04: "adigindhi malli malli adagavaddhu")
 // no "thank you" in any reply (founder 2026-12-05: it was said again and again): the whole sentence goes
 // the candidate never reads "recruiter" (founder 2026-12-05): it is "we"
-const asUs = (text) => String(text || '').replace(/\b(our|the|a|maa)\s+(senior\s+)?(recruiter|recruitment team)\s+will\b/gi, 'we will').replace(/\b(our|the|a|maa)\s+(senior\s+)?(recruiter|recruitment team)\b/gi, 'our team').replace(/\brecruiters?\b/gi, 'team').replace(/(^|[.!?]\s+)we will/g, (m, a) => `${a}We will`);
+const asUs = (text) => String(text || '').replace(/\b(our|the|a|maa)\s+(senior\s+)?(recruiter|recruitment team)\s+will\b/gi, 'we will').replace(/\b(our|the|a|maa)\s+(senior\s+)?(recruiter|recruitment team)\b/gi, 'our team').replace(/(?<!\bhr )\brecruiters?\b/gi, 'team').replace(/(^|[.!?]\s+)we will/g, (m, a) => `${a}We will`);
 const noThanks = (text) => String(text || '').replace(/[^.!?\n]*\b(thank ?you|thanks|thank u)\b[^.!?\n]*[.!]*[ \t]*/gi, '').replace(/\n{3,}/g, '\n\n').trim();
 
 function unrepeated(out, history) {
+  // the same list of openings is not sent twice
+  const list = String(out.reply || '').split('\n').filter((l) => /^\d\. /.test(l)).join('\n');
+  if (list.split('\n').length > 2 && (history || []).some((m) => m.role === 'assistant' && String(m.content).includes(list))) {
+    return { ...out, reply: 'These are all the openings we have for this right now (listed above). Which one would you like? If you are looking for a different role, please tell us the role.' };
+  }
   const said = (history || []).filter((m) => m.role === 'assistant').map((m) => m.content).join('\n');
   const asked = Flow.STEPS.filter((s) => s[0] !== 'confirm').flatMap((s) => [s[2], s[3]]).filter((q) => said.includes(q));
   const strip = (text) => asked.reduce((t, q) => t.split(q).join(''), String(text || '')).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
@@ -249,6 +254,16 @@ async function answer(conv, typed, deps) {
   const owed = Flow.again(deps.state);
   if (deps.state && deps.state.done && !deps.state.key && !deps.state.field && !deps.state.awaitTime && !deps.state.nearOffer && onlyOkay(input)) {
     return { ctx, calls, written: true, reply: anyDoubts(TENGLISH.test(String(input || '')) || !!deps.state.te) };
+  }
+  if (Jobs.ASKS_HR.test(String(input || ''))) {
+    const speaks = TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te);
+    const hr = await (deps.hrJobs || Jobs.hrJobs)().catch(() => undefined);
+    if (hr !== undefined) {
+      ctx.handoff = 'An education candidate asked about an HR / recruiter position';
+      const said = hr ? (speaks ? 'Avunu andi, ee opening undi:\n' : 'Yes, we have this opening:\n') + hr.list + (speaks ? '\nDeeniki interview attend avutara?' : '\nWould you like to attend an interview for it?')
+        : (speaks ? 'Nijam cheppalante ippudu HR openings levu andi. Mee interest note chesamu.' : 'To be honest, we have no HR openings right now. We have noted your interest.');
+      return { ctx, calls, written: true, reply: said + owed };
+    }
   }
   const college = collegeReply(input, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
   if (college) return { ctx, calls, reply: `${college}${owed}`, written: true };

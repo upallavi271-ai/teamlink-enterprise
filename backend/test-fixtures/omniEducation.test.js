@@ -142,6 +142,12 @@ const E = require('../src/omniwa/education');
     const o = await require('../src/omniwa/education').reply({ campaignId: 'c1' }, w, { state: { campaignId: 'c1', key: null, done: true, answers: { consent: 'yes', confirm: 'checked' } }, history: [], sent: [] });
     assert.ok(/any other doubts/.test(o.reply), w + ': ' + o.reply);
   }
+  const Ed = require('../src/omniwa/education');
+  const hrq = 'I am looking for HR recruiter position, is there any openings';
+  const hrYes = await Ed.reply({ campaignId: 'c1' }, hrq, { hrJobs: async () => ({ list: '1. HR Recruiter - Hyderabad' }), history: [], sent: [] });
+  assert.ok(/HR Recruiter - Hyderabad/.test(hrYes.reply), hrYes.reply);
+  const hrNo = await Ed.reply({ campaignId: 'c1' }, hrq, { hrJobs: async () => null, history: [], sent: [] });
+  assert.ok(/no HR openings/.test(hrNo.reply), hrNo.reply);
   const R = require('../src/omniwa/educationRemind');
   const H = 3600000; const t0 = 100 * H;
   const c = { e164: '911', mode: 'ai', state: 'active', lastInboundAt: t0, lastAiAt: t0 + 1000, collected: JSON.stringify({ edu: { key: 'salary', answers: {} } }) };

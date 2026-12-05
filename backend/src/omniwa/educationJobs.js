@@ -121,5 +121,16 @@ async function openJobs(text, extra = '', place = null) {
   return { list: picked.rows.map(line).join('\n'), places: picked.rows.map((r) => r.location).filter(Boolean), matched: picked.matched, department: dept[0] };
 }
 
+// "I am looking for HR recruiter position" (founder 2026-12-05: the teaching list came back, twice). TeamLink's own HR hiring is marked internal in the ATS, so internal rows count here.
+const ASKS_HR = /\b(hr|human resources?|talent acquisition)\b[^.?]{0,20}\b(recruit\w*|executive|position|post|job|role|openings?|vacanc\w*)|\brecruiter\s+(position|post|job|role|openings?|vacanc\w*)/i;
+const HR_TITLE = /\bhr\b|human resource|recruit|talent acquisition/i;
+async function hrJobs() {
+  const prisma = require('../db'); // eslint-disable-line global-require
+  const { REQUIREMENT_LIVE_STATUSES } = require('../utils/atsVocab'); // eslint-disable-line global-require
+  const rows = await prisma.requirement.findMany({ where: { status: { in: REQUIREMENT_LIVE_STATUSES } }, orderBy: { createdAt: 'desc' }, select: { title: true, location: true, experience: true } });
+  const hr = rows.filter((r) => HR_TITLE.test(r.title)).slice(0, 6);
+  return hr.length ? { list: hr.map(line).join('\n') } : null;
+}
+
 const ASKS_OPENINGS = /\b(openings?|vacanc\w*|requirements?|any jobs?|which jobs?|jobs? (available|unnaya|emaina|open)|available (jobs?|positions?|posts?))\b/i;
-module.exports = { STATE_CITIES: STATES, nearbyOf, placeOf, inPlace, departmentOf, wordsOf, rank, openJobs, ASKS_OPENINGS };
+module.exports = { STATE_CITIES: STATES, nearbyOf, placeOf, inPlace, departmentOf, wordsOf, rank, openJobs, ASKS_OPENINGS, ASKS_HR, hrJobs };
