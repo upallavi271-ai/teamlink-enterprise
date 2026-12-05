@@ -820,7 +820,13 @@ async function droppedRecords() {
   try {
     const S = require('../joindrop/schema'); // eslint-disable-line global-require
     if (await S.ensure()) {
-      return await S.rows('SELECT "applicationId", "backfilled", "joinedOn", "droppedOn", "dropReason", "dropReasonDetail", "dropWithinGuarantee", "guaranteeEndsOn", "replacementDecision", "replacementStatus", "replacementApplicationId", "updatedAt" FROM "JoiningRecord" WHERE "status" = \'Dropped\'');
+      const rows = await S.rows('SELECT "applicationId", "backfilled", "joinedOn", "droppedOn", "dropReason", "dropReasonDetail", "dropWithinGuarantee", "guaranteeEndsOn", "replacementDecision", "replacementStatus", "replacementApplicationId", "updatedAt", "dropReportedAt" FROM "JoiningRecord" WHERE "status" = \'Dropped\'');
+      // AN OLD JOINING MARKED DROPPED WITH THE DAY IT WAS MARKED (founder 2026-12-05: "vallu ey dates na drop ayyaro adhey vundali, last month dhi
+      // kaadhu"): twelve sheet joinings from March - September were marked Dropped on 18 Nov with 18 Nov as the drop day. For a joining brought in
+      // from the sheets, a drop day equal to the day somebody recorded it is not the day they left: it counts as "day not recorded" (the "so far"
+      // figure only, never in a month or a date range) until the real day is put in with Correct on the Joining & Drop record.
+      return rows.map((r) => (Number(r.backfilled) && r.droppedOn && r.dropReportedAt && String(r.droppedOn).slice(0, 10) === istDayOf(r.dropReportedAt)
+        ? { ...r, droppedOn: null, markedOn: String(r.droppedOn).slice(0, 10) } : r));
     }
   } catch (err) { console.error('[atsHome] drops failed:', err.message); } // eslint-disable-line no-console
   return [];
@@ -834,7 +840,7 @@ function dropExtra(r) {
   return {
     dropKind: 'left', joinedOn: r.joinedOn || null, droppedOn: r.droppedOn || null, dropReason: reason,
     inGuarantee: r.dropWithinGuarantee === 1 ? true : (r.dropWithinGuarantee === 0 ? false : null), guaranteeEndsOn: r.guaranteeEndsOn || null,
-    replacement: repl, replTone, note: `Left ${r.droppedOn ? dmyShort(r.droppedOn) : '(day not recorded)'}${reason ? ` · ${reason}` : ''} · ${repl}`, tone: replTone === 'red' ? 'red' : 'amber',
+    replacement: repl, replTone, note: `Left ${r.droppedOn ? dmyShort(r.droppedOn) : `(day not recorded${r.markedOn ? ` - marked dropped on ${dmyShort(r.markedOn)}` : ''})`}${reason ? ` · ${reason}` : ''} · ${repl}`, tone: replTone === 'red' ? 'red' : 'amber',
   };
 }
 // The list behind "N left after joining" on a joinings card credited by utils/recruiterJoinings.js (ids only): the drop day and reason from the record.
