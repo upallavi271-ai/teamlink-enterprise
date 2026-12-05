@@ -256,7 +256,12 @@ pub.post('/:code/google', wrap(async (req, res) => {
   const lf = await liveForm(req.params.code);
   if (lf.error) return res.status(lf.status).json({ error: lf.error });
   const { v, submittedAt } = fromGoogle(b.values);
-  if (!v.name || (!v.phone && !v.email)) return res.status(400).json({ error: 'The row has no name, or no phone and mail.' });
+  if (!v.name || (!v.phone && !v.email)) {
+    // the question titles only (never the answers), to see which column did not match
+    const qs = Object.keys(b.values || {}).map((q) => clip(q, 60));
+    console.warn('[walkin] google row not matched; questions:', JSON.stringify(qs), 'matched:', JSON.stringify(Object.keys(v).filter((k) => v[k]))); // eslint-disable-line no-console
+    return res.status(400).json({ error: 'The row has no name, or no phone and mail.', questions: qs });
+  }
   const seenKey = `walkin.seen.${crypto.createHash('sha1').update(`${f.code}|${submittedAt || ''}|${v.phone || v.email}`).digest('hex').slice(0, 24)}`;
   if (await prisma.appSetting.findUnique({ where: { key: seenKey } })) return res.json({ ok: true, skipped: true, message: 'Already in TeamLink.' });
   const out = await register(lf, v, { via: 'Google Form', submittedAt });
