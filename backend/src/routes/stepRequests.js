@@ -193,7 +193,10 @@ router.post('/', async (req, res, next) => {
     await save(rq, req.user);
     await logAudit({ userId: req.user.id, action: 'Step move asked (waits for the BDE TL)', entity: 'Application', entityId: app.id, fromValue: app.stage, toValue: LABEL[to], reason: [chk.day, chk.reason, chk.note].filter(Boolean).join(' · ').slice(0, 500) || null });
     const tls = await require('../utils/clientBdes').bdeTlIds().catch(() => []); // eslint-disable-line global-require
-    await notifyUsers(tls, {
+    // only the BDE TLs still working here (a relieved one's login is closed)
+    const { LEFT } = require('../utils/leftLogin'); // eslint-disable-line global-require
+    const working = tls.length ? (await prisma.user.findMany({ where: { id: { in: tls } }, select: { id: true, status: true, employee: { select: { employmentStatus: true } } } })).filter((u) => u.status === 'Active' && !(u.employee && LEFT.includes(u.employee.employmentStatus))).map((u) => u.id) : [];
+    await notifyUsers(working, {
       title: `Approve: ${app.candidate.name} → ${LABEL[to]}`,
       message: `${req.user.name || 'The BDE'} asks to move ${app.candidate.name} (${app.requirement.title}${rq.clientName ? `, ${rq.clientName}` : ''}) to ${LABEL[to]}${chk.day ? ` on ${chk.day.split('-').reverse().join('/')}` : ''}${chk.reason ? ` - ${chk.reason}` : ''}. Approve or reject on the Interview Calendar.`,
       exceptUserId: req.user.id, open: '/ats/calendar?approvals=1',
