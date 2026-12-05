@@ -150,6 +150,13 @@ ${q}` }];
   assert.ok(!Kb.SECTIONS.some((x) => /NPTEL/.test(x.lines.join(' '))));
   await E.reply({}, 'can I become associate professor without phd', { model, history: [], job, openJobs: async () => null });
   assert.match(seen, /KNOWLEDGE BASE:\s*\[/);
+  // what they already gave is not asked again
+  const told = { name: 'A', location: 'Hyd', teaching: 'fresher', salary: '3', qualification: 'btech ece, mtech cse' };
+  const ug = F.turn('btech 2019,mtech -2022 - 58%,605', { campaignId: 'u', key: 'passing', answers: told }, 'u');
+  assert.equal(ug.state.key, 'industry', ug.state.key); assert.doesNotMatch(ug.reply, /thank/i);
+  assert.equal(F.nextKey({ ...told, qualification: 'mtech cse', passing: '2022' }), 'ug');
+  const al = F.turn('yes i already told you', ug.state, 'u');
+  assert.match(al.reply, /Sorry about that/); assert.equal(al.state.key, 'preferred');
   console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

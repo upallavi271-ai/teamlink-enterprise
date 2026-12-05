@@ -10,6 +10,9 @@ const postGrad = (a) => /m\.?\s?tech|m\.?e\b|m\.?\s?sc|mca|mba|m\.?\s?pharm|m\.?
 const noTeaching = (a) => /fresher|^\s*(no|nil|none|0)\b|no (teaching )?experience|ledu/i.test(a.teaching || '');
 const working = (a) => !/not working|not currently|resigned|relieved|available now|immediate|ledu|fresher|^\s*no\b/i.test(a.working || '');
 
+// their B.Tech branch and year are already in what they said (2026-12-05: "btech ece" then "btech 2019" and it was asked again)
+const toldUg = (a) => /\bb\.?\s?tech\W{0,4}(ece|cse|eee|it|mech\w*|civil|chem\w*|aiml|ai)\b/i.test(`${a.qualification || ''} ${a.passing || ''}`) && /\b(b\.?\s?tech|b\.?e|degree)\b[^,;\n]{0,25}(19|20)\d\d/i.test(`${a.qualification || ''}, ${a.passing || ''}`);
+
 // [key, applies when, English, Tenglish]
 const STEPS = [
   ['name', null, 'May I know your full name, please?', 'Mee full name cheppagalara?'],
@@ -19,7 +22,7 @@ const STEPS = [
   ['qualification', null, 'May I know your highest qualification and specialization?', 'Mee highest qualification, specialization enti?'],
   ['phd', hasPhd, 'Is your Ph.D. completed or ongoing, and from which university?', 'Mee Ph.D. complete ayinda, ongoing aa? Ee university?'],
   ['passing', null, 'Which year did you complete it, and with what percentage / CGPA?', 'Ee year lo complete chesaru? Percentage / CGPA entha?'],
-  ['ug', postGrad, 'What is your B.Tech / degree specialization and passing year?', 'Mee B.Tech / degree specialization, passing year enti?'],
+  ['ug', (a) => postGrad(a) && !toldUg(a), 'What is your B.Tech / degree specialization and passing year?', 'Mee B.Tech / degree specialization, passing year enti?'],
   ['industry', noTeaching, 'Do you have any industry or corporate work experience?', 'Industry / corporate experience emaina unda?'],
   ['preferred', null, 'Which location would you prefer for your next job?', 'Next job ki ee location prefer chestaru?'],
   ['working', null, 'Are you currently working, or presently available to join?', 'Ippudu work chesthunnara, leda join avvadaniki available aa?'],
@@ -130,6 +133,12 @@ ${ask(key, te)}`, state: { ...s, key, field: false, askedAgain: true } };
   }
   // "yes iam interested" again is not a name (or any other answer): thank them and ask the owed question once more
   if (asked !== 'consent' && starts(t) && (asked === 'name' || /int[a-z]*sted/i.test(t))) return { reply: `${say(te, 'Thank you for your interest.', 'Mee interest ki thanks andi.')} ${owed()}`, state: s };
+  // "i already told you": say sorry and move on, never the same detail again
+  if (asked !== 'consent' && /\balready \s*(told|said|shared|sent|given|mentioned)\b|\b(mundhe|already) chepp|\bcheppanu (kada|ga)\b/i.test(t)) {
+    s.answers[asked] = 'told earlier';
+    s.key = nextKey(s.answers);
+    return { reply: `${say(te, 'Sorry about that, noted.', 'Sorry andi, note chesamu.')} ${owed()}`, state: s };
+  }
   s.answers[asked] = t.slice(0, 300);
   // told in the same message without being asked: kept, so it is not asked later
   for (const [key, re] of VOLUNTEERED) if (key !== asked && s.answers[key] === undefined && re.test(t)) s.answers[key] = t.slice(0, 300);
@@ -139,8 +148,8 @@ ${ask(key, te)}`, state: { ...s, key, field: false, askedAgain: true } };
     return { reply: say(te, `Thank you for providing your professional details.\nPlease complete your registration on our official TeamLink Job Portal:\n${REGISTER_LINK}\nOnce you complete it, please confirm here.`, `Mee details ichinanduku thanks andi.\nMaa official TeamLink Job Portal lo registration complete cheyyandi:\n${REGISTER_LINK}\nComplete ayyaka ikkada cheppandi.`), state: done, handoff: 'An education candidate answered all the questions', link: REGISTER_LINK, offerInterview: true };
   }
   s.key = nextKey(s.answers);
-  const thanks = asked === 'name' ? say(te, `Thank you, ${t.slice(0, 60)}.`, `Thanks ${t.slice(0, 60)} garu.`) : say(te, 'Thank you.', 'Thanks andi.');
-  return { reply: `${thanks} ${owed()}`, state: s };
+  const thanks = asked === 'name' ? say(te, `Thank you, ${t.slice(0, 60)}.`, `Thanks ${t.slice(0, 60)} garu.`) : '';
+  return { reply: `${thanks} ${owed()}`.trim(), state: s };
 }
 
 /** The question still owed, to follow an ordinary answer. */
