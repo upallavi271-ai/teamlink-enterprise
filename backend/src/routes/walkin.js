@@ -270,15 +270,37 @@ pub.post('/:code/google-batch', wrap(async (req, res) => {
   const lf = await liveForm(req.params.code);
   if (lf.error) return res.status(lf.status).json({ error: lf.error });
   const rows = Array.isArray(b.rows) ? b.rows.slice(0, 25) : [];
-  const tally = { added: 0, skipped: 0, bad: 0 };
-  // old rows: quiet - no bell, no pop-up for each one (the TL sees them in the list)
-  await require('../utils/teamPopups').quietly(async () => { // eslint-disable-line global-require
-    for (const values of rows) { // eslint-disable-line no-restricted-syntax
-      try { const r = await googleRow(f, lf, values, { quiet: true }); tally[r.kind] += 1; } catch (e) { tally.bad += 1; console.error('[walkin] batch row:', e.message); } // eslint-disable-line no-await-in-loop, no-console
-    }
-  });
-  return res.json({ ok: true, ...tally });
+  // THE OLD ROWS ARE COLLECTED HERE AND LOADED BY A SEPARATE JOB (2026-12-05: inside the busy web server 25 rows took more than the 60-second
+  // limit; alone they take a few seconds): each batch is kept as it came (appSetting walkin.queue.*) and drainQueue() registers them quietly
+  if (rows.length) await prisma.appSetting.create({ data: { key: `walkin.queue.${f.code}.${Date.now()}.${crypto.randomBytes(3).toString('hex')}`, value: JSON.stringify({ code: f.code, rows, at: new Date().toISOString() }) } });
+  return res.json({ ok: true, added: rows.length, skipped: 0, bad: 0, queued: rows.length });
 }));
+
+// LOAD THE COLLECTED OLD ROWS (run by a separate node process: node -e "require('./src/routes/walkin').drainQueue()")
+async function drainQueue({ log = console.log } = {}) { // eslint-disable-line no-console
+  const tally = { added: 0, skipped: 0, bad: 0, batches: 0 };
+  for (;;) { // eslint-disable-line no-constant-condition
+    const q = await prisma.appSetting.findMany({ where: { key: { startsWith: 'walkin.queue.' } }, orderBy: { key: 'asc' }, take: 20 }); // eslint-disable-line no-await-in-loop
+    if (!q.length) break;
+    for (const row of q) { // eslint-disable-line no-restricted-syntax
+      let job; try { job = JSON.parse(row.value); } catch { job = null; }
+      const f = job ? await formOf(job.code) : null; // eslint-disable-line no-await-in-loop
+      const lf = f ? await liveForm(job.code) : { error: 'no form' }; // eslint-disable-line no-await-in-loop
+      if (!lf.error) {
+        await require('../utils/teamPopups').quietly(async () => { // eslint-disable-line global-require, no-await-in-loop
+          for (const values of job.rows) { // eslint-disable-line no-restricted-syntax
+            try { const r = await googleRow(f, lf, values, { quiet: true }); tally[r.kind] += 1; } catch (e) { tally.bad += 1; log(`row failed: ${e.message}`); } // eslint-disable-line no-await-in-loop
+          }
+        });
+      }
+      await prisma.appSetting.delete({ where: { key: row.key } }).catch(() => null); // eslint-disable-line no-await-in-loop
+      tally.batches += 1;
+    }
+    log(`walk-in old rows: ${JSON.stringify(tally)}`);
+  }
+  return tally;
+}
+
 
 pub.post('/:code/google', wrap(async (req, res) => {
   const b = req.body || {};
@@ -374,4 +396,4 @@ function sendAllOld() {
 `;
 }
 
-module.exports = { staff, pub };
+module.exports = { staff, pub, drainQueue };
