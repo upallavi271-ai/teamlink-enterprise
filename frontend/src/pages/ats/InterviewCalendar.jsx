@@ -1593,16 +1593,22 @@ function RowFeedback({ r }) {
   const sent = sentOf(r);
   const text = String((fb && fb.overall) || r.feedback || '').replace(/\s+/g, ' ').trim();
   const rec = String((fb && fb.recommendation) || r.result || '').trim();
-  if (!text && !rec) return null;
+  // why rejected (2026-12-05): the rejection record's reason, who, and what the client said
+  const why = r.stage === 'REJECTED' ? r.rejectWhy : null;
+  const whyText = why ? [why.reason ? `Reason: ${why.reason}` : '', why.detail && why.detail !== why.reason ? why.detail : '', why.clientSaid ? `Client: ${why.clientSaid}` : '', why.by ? `by ${why.by}` : ''].filter(Boolean).join(' · ') : '';
+  if (!text && !rec && !whyText) return null;
   const tone = /reject|not selected/i.test(rec) ? 'bad' : /select|recommend|hire/i.test(rec) ? 'ok' : '';
   // "Selected with 38k" already says Selected: the words alone, in the decision's colour
   const says = rec && text.toLowerCase().startsWith(rec.toLowerCase());
   return (
-    <div className="ivv3-fb" title={[says ? null : rec, text].filter(Boolean).join(' - ')}>
+    <>
+    {(text || rec) && <div className="ivv3-fb" title={[says ? null : rec, text].filter(Boolean).join(' - ')}>
       {rec && !says && <b className={`ivv3-fb-rec ${tone ? `ivv3-fb-${tone}` : ''}`}>{rec}</b>}
       {text && text.toLowerCase() !== rec.toLowerCase() && <span className={says && tone ? `ivv3-fb-${tone}` : ''}>{text}</span>}
       {sent && <div className="ivv3-sub2" title={sent.reason || ''}>{`Sent to the team · ${new Date(sent.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`}</div>}
-    </div>
+    </div>}
+    {why && whyText && <div className="ivv3-fb-why" title={whyText}>{whyText}</div>}
+    </>
   );
 }
 
