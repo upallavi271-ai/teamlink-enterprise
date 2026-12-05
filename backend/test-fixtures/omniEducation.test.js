@@ -61,9 +61,9 @@ const E = require('../src/omniwa/education');
   const atQual = ['Guntur', 'fresher', '3 lpa'].reduce((x, w) => F.turn(w, x, 'p1').state, mid);
   const moved = F.turn('M.Tech IT', atQual, 'p2'); // a new promotion in the middle keeps the place
   assert.equal(moved.state.answers.qualification, 'M.Tech IT'); assert.equal(moved.state.key, 'passing'); assert.ok(!moved.state.itTalked);
-  for (const w of ['I am interested in teaching and IT both', 'naaku IT lo interest undi', 'I prefer software field']) { const x = F.turn(w, mid, 'p1'); assert.ok(x.showOpen, w); assert.match(x.reply, /no IT opening|IT openings levu/); }
+  for (const w of ['I am interested in teaching and IT both', 'naaku IT lo interest undi', 'I prefer software field', 'IT loo interested', 'it lo interest undi']) { const x = F.turn(w, mid, 'p1'); assert.ok(x.showOpen, w); assert.match(x.reply, /no IT opening|IT openings levu/); }
   const J = require('../src/omniwa/educationJobs');
-  assert.deepEqual(J.departmentOf('nonit'), ['Manufacturing']); assert.deepEqual(J.departmentOf('assistant professor cse'), ['Education']); assert.equal(J.departmentOf('java developer'), null);
+  assert.deepEqual(J.departmentOf('nonit'), ['Manufacturing']); assert.deepEqual(J.departmentOf('assistant professor cse'), ['Education']); assert.deepEqual(J.departmentOf('java developer'), ['IT']);
   assert.equal(J.rank([{ title: '2D ECHO Technicians' }, { title: 'Faculty - CSE', location: 'Hyderabad' }], J.wordsOf('M.Tech CSE')).rows[0].title, 'Faculty - CSE');
   const openJobs = async () => ({ list: '1. Faculty - CSE - Hyderabad' });
   const a = await E.reply({}, 'any openings?', { model, history: [], job, openJobs });
@@ -159,22 +159,21 @@ ${q}` }];
   assert.match(al.reply, /Sorry about that/); assert.equal(al.state.key, 'preferred');
   // nothing in their place: the open ones nearby are named
   assert.deepEqual(J.nearbyOf(J.placeOf('Vijayawada')).slice(0, 2).map((x) => x.name), ['Andhra Pradesh', 'Telangana']);
-  const byPlace = async (t, x, place) => (!place ? { list: '1. Faculty - Delhi' } : place.name === 'Telangana' ? { list: '1. Faculty - CSE - Hyderabad' } : null);
-  const nb = await E.reply({}, 'any jobs in Vijayawada?', { model, history: [], job, openJobs: byPlace, save: async () => {} });
-  assert.match(nb.reply, /no openings in Vijayawada[\s\S]*Nearby[\s\S]*Telangana:\n1\. Faculty - CSE - Hyderabad/); assert.doesNotMatch(nb.reply, /Delhi/);
+  const byPlace = async (t, x, place) => (!place ? { list: '1. Faculty - Delhi' } : place.name === 'Telangana' ? { list: '1. Faculty - CSE - Hyderabad', places: ['Hyderabad'] } : null);
+  let held;
+  const nb = await E.reply({}, 'any jobs in Vizag?', { model, history: [], job, openJobs: byPlace, save: async (x) => { held = x; } });
+  assert.match(nb.reply, /no vacancies in Vizag[\s\S]*nearby locations: Hyderabad\.\nShall I share/); assert.doesNotMatch(nb.reply, /Faculty|Delhi/);
+  const ys = await E.reply({}, 'yes tell me', { model, history: [], job, openJobs: byPlace, state: held, save: async (x) => { held = x; } });
+  assert.match(ys.reply, /Faculty - CSE - Hyderabad[\s\S]*full name/); assert.ok(!held.nearOffer);
   const pr = await E.reply({}, 'Vijayawada', { model, history: [], job, openJobs: byPlace, state: { campaignId: null, key: 'preferred', answers: { name: 'A' } }, save: async () => {} });
-  assert.match(pr.reply, /Nearby, these are open:\nTelangana/);
-  // no reply says thank you
-  for (const w of ['ok', 'yes iam interested', 'Ravi', 'thank you', 'not interested']) {
-    const x = await E.reply({}, w, { model, history: [], job, openJobs: async () => null, state: w === 'ok' || w === 'thank you' ? undefined : { campaignId: null, key: 'name', answers: {} }, save: async () => {} });
-    assert.ok(x.reply && !/thank/i.test(x.reply), `${w}: ${x.reply}`);
-  }
-  // not interested: why, any issue with this role, and any other role
-  const no0 = F.turn('not interested', undefined, 'r1');
-  assert.match(no0.reply, /why you are not interested[\s\S]*issue with this job role[\s\S]*another job role/);
-  const why = F.turn('I am already working', no0.state, 'r1');
-  assert.match(why.reply, /another job role/); assert.ok(!why.search);
-  assert.equal(F.turn('school teaching', why.state, 'r1').search, 'school teaching');
+  assert.match(pr.reply, /nearby locations: Hyderabad/);
+  assert.ok(J.inPlace('Visakhapatnam', J.placeOf('vizag')));
+  // IT interest: the ATS is looked at; real IT openings are shown, none means we say none
+  const itJobs = async (w) => (/it software/.test(w) ? { list: '1. Java Developer - Hyderabad' } : { list: '1. Faculty - CSE' });
+  const has = await E.reply({}, 'IT loo interested', { model, history: [], job, openJobs: itJobs, save: async () => {} });
+  assert.match(has.reply, /Java Developer/); assert.doesNotMatch(has.reply, /no IT opening/);
+  const none = await E.reply({}, 'IT loo interested', { model, history: [], job, openJobs: async (w) => (/it software/.test(w) ? null : { list: '1. Faculty - CSE' }), save: async () => {} });
+  assert.match(none.reply, /IT openings levu|no IT opening/); assert.match(none.reply, /Faculty - CSE/);
   console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

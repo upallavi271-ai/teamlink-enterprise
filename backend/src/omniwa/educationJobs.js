@@ -5,12 +5,12 @@
 const NOISE = new Set('i am iam im is are the a an for in of to any job jobs opening openings vacancy vacancies requirement requirements position positions post posts interested not looking want need please sir madam andi naaku naku kavali unda undha emaina unnaya what which role field teaching faculty professor department work apply how this that your you my me with and or'.split(' '));
 const wordsOf = (t) => [...new Set(String(t || '').toLowerCase().replace(/[^a-z0-9+ ]+/g, ' ').split(/\s+/).filter((w) => w.length > 1 && !NOISE.has(w) && !['tech', 'mtech', 'btech'].includes(w)))].slice(0, 8);
 
-/** The ATS department the words are about. IT has none of ours: null. */
+/** The ATS department the words are about. IT is looked up too: whatever is open there is shown, nothing is assumed. */
 function departmentOf(text) {
   const t = String(text || '').toLowerCase();
   if (/medical|pharma|nurs|doctor|hospital|mbbs|physio/.test(t)) return ['Medical', 'Non IT Medical'];
   if (/non[\s-]*it\b|nonit|manufactur|production|industry job/.test(t)) return ['Manufacturing'];
-  if (/\bit\b|software|java|python|developer|testing/.test(t) && !/faculty|professor|teaching|lecturer/.test(t)) return null;
+  if (/\bit\b|software|java|python|developer|testing/.test(t) && !/faculty|professor|teaching|lecturer/.test(t)) return ['IT'];
   return ['Education'];
 }
 
@@ -39,6 +39,7 @@ const STATES = {
   'Himachal Pradesh': 'shimla solan',
   Goa: 'panaji',
 };
+const ALIASES = ['vizag visakhapatnam', 'bangalore bengaluru', 'mysore mysuru', 'kochi cochin', 'trivandrum thiruvananthapuram', 'calicut kozhikode', 'gurgaon gurugram', 'prayagraj allahabad'].map((a) => a.split(' '));
 const has1 = (t, w) => new RegExp('\\b' + w + '\\b', 'i').test(t);
 /** The state or city named in the words: { name, words } (words = what an ATS location may say), or null. */
 function placeOf(text) {
@@ -47,7 +48,7 @@ function placeOf(text) {
     const list = cities.split(' ').filter((c) => c !== 'new');
     if (has1(t, state)) return { name: state, words: [state.toLowerCase(), ...list] };
     const city = list.find((c) => has1(t, c));
-    if (city) return { name: city[0].toUpperCase() + city.slice(1), words: [city] };
+    if (city) return { name: city[0].toUpperCase() + city.slice(1), words: ALIASES.find((a) => a.includes(city)) || [city] };
   }
   return null;
 }
@@ -111,7 +112,7 @@ async function openJobs(text, extra = '', place = null) {
   const rows = await prisma.requirement.findMany({ where: { status: { in: REQUIREMENT_LIVE_STATUSES }, internal: false, department: { in: dept } }, orderBy: { createdAt: 'desc' }, take: 300 });
   const picked = rank(rows.filter((r) => !place || inPlace(r.location, place)).map((r) => ({ title: r.title, specialisation: r.specialisation, qualifications: r.qualifications || r.education, location: r.location, experience: r.experience || null })), wordsOf(`${text} ${extra}`));
   if (!picked.rows.length) return null;
-  return { list: picked.rows.map(line).join('\n'), matched: picked.matched, department: dept[0] };
+  return { list: picked.rows.map(line).join('\n'), places: picked.rows.map((r) => r.location).filter(Boolean), matched: picked.matched, department: dept[0] };
 }
 
 const ASKS_OPENINGS = /\b(openings?|vacanc\w*|requirements?|any jobs?|which jobs?|jobs? (available|unnaya|emaina|open)|available (jobs?|positions?|posts?))\b/i;

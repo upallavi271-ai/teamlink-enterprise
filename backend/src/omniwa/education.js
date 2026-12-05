@@ -141,13 +141,21 @@ async function reply(conv, input, deps) {
 // nothing in their place: the open requirements of the nearest places that have any (at most two places), or null
 async function nearbyJobs(findJobs, text, extra, place) {
   const out = [];
+  const where = [];
   for (const p of Jobs.nearbyOf(place)) {
     const found = await findJobs(text, extra, p).catch(() => null);
-    if (found) out.push(`${p.name}:\n${found.list}`);
+    if (found) { out.push(`${p.name}:\n${found.list}`); where.push(...(found.places && found.places.length ? found.places : [p.name])); }
     if (out.length >= 2) break;
   }
-  return out.length ? out.join('\n') : null;
+  return out.length ? { list: out.join('\n'), names: [...new Set(where)].slice(0, 4).join(', ') } : null;
 }
+
+// "we have vacancies in these nearby places, shall I tell you?" (founder 2026-12-05): the places first, the list when they say yes
+function nearbyAsk(place, near, te) {
+  const { names } = near;
+  return te ? `${place} lo ippudu vacancies levu andi. Daggarlo ee locations lo vacancies unnayi: ${names}.\nAa vivaralu cheppamantara?` : `There are no vacancies in ${place} right now. We have vacancies in these nearby locations: ${names}.\nShall I share those openings with you?`;
+}
+const SAYS_YES = /^\s*(yes|yeah|ya|ok|okay|sure|please|share|tell|send|avunu|avnu|sare|sari|cheppandi|chepandi|cheppu|pampandi|haan|ha)\b/i;
 
 async function answer(conv, typed, deps) {
   // what they mean is read with the spelling put right
@@ -171,6 +179,12 @@ async function answer(conv, typed, deps) {
     }
     return { ctx, calls, reply: `${concern}${owed}`, written: true };
   }
+  if (deps.state && deps.state.nearOffer) {
+    const { nearOffer, ...rest } = deps.state;
+    if (deps.save) await deps.save(rest);
+    deps = { ...deps, state: rest };
+    if (SAYS_YES.test(String(input || ''))) return { ctx, calls, written: true, reply: `${nearOffer}${Flow.again(rest)}` };
+  }
   const findJobs = deps.openJobs || Jobs.openJobs;
   const te = TENGLISH.test(String(input || ''));
   const mine = (st) => Object.values((st && st.answers) || {}).join(' ').slice(0, 300);
@@ -184,13 +198,16 @@ async function answer(conv, typed, deps) {
     const there = await findJobs(said0, mine(old), place).catch(() => null);
     const near = there ? null : await nearbyJobs(findJobs, said0, mine(old), place);
     const other = there || near ? null : await findJobs(said0, mine(old)).catch(() => null);
-    if (deps.save) await deps.save(state);
+    if (deps.save) await deps.save(near ? { ...state, nearOffer: near.list } : state);
+    if (near) {
+      ctx.handoff = `An education candidate wants ${place.name}, with nothing open there now`;
+      return { ctx, calls, written: true, reply: nearbyAsk(place.name, near, te) };
+    }
     if (!there) ctx.handoff = `An education candidate wants ${place.name}, with nothing open there now`;
     let reply;
     if (there) reply = [te ? `${place.name} lo ippudu unna openings:` : `These are open now in ${place.name}:`, there.list].join('\n');
     else {
       reply = te ? `Nijam cheppalante ${place.name} lo ippudu maa daggara openings levu andi. Mee preferred location note chesamu.` : `To be honest, we have no openings in ${place.name} right now. We have noted it as your preferred location.`;
-      if (near) reply = [reply, '', te ? 'Daggarlo ippudu ivi open ga unnayi. Veetilo emaina meeku okay na?' : 'Nearby, these are open now. Would any of them work for you?', near].join('\n');
       if (other) reply = [reply, '', te ? 'Vere chotla ippudu ivi unnayi. Veetilo emaina meeku okay na?' : 'These are open in other places. Would any of them work for you?', other.list].join('\n');
     }
     return { ctx, calls, written: true, reply: `${reply}${Flow.again(state)}` };
@@ -205,6 +222,14 @@ async function answer(conv, typed, deps) {
     }
   }
   const step = Flow.turn(input, deps.state, conv.campaignId);
+  // they lean to IT: what the ATS really has open in IT is shown; only when there is none do we say so and talk about teaching
+  if (step && step.itLean) {
+    const it = await findJobs('it software', '').catch(() => null);
+    if (it) {
+      if (deps.save) await deps.save(step.state);
+      return { ctx, calls, written: true, reply: `${te ? 'Ippudu ee IT openings unnayi. Veetilo emaina meeku set avutunda?' : 'These IT openings are open now. Does any of them suit you?'}\n${it.list}` };
+    }
+  }
   if (step && (step.search || step.showOpen)) {
     const found = await findJobs(step.search || (deps.sent || [])[0] || '', mine(step.state)).catch(() => null);
     if (deps.save) await deps.save(step.state);
@@ -243,9 +268,13 @@ ${found.list}${Flow.again(state)}` : '';
     const there = await findJobs(words, '', wish).catch(() => null);
     const near = there ? null : await nearbyJobs(findJobs, words, '', wish);
     if (there || near) {
+      if (near) {
+        if (deps.save) await deps.save({ ...step.state, nearOffer: near.list });
+        return { ctx, calls, written: true, reply: nearbyAsk(wish.name, near, te || step.state.te) };
+      }
       if (deps.save) await deps.save(step.state);
-      const head = there ? (te ? `${wish.name} lo ippudu unna openings:` : `These are open now in ${wish.name}:`) : (te ? `${wish.name} lo ippudu openings levu andi. Daggarlo ivi unnayi:` : `Nothing is open in ${wish.name} right now. Nearby, these are open:`);
-      return { ctx, calls, written: true, reply: `${head}\n${there ? there.list : near}\n\n${step.reply}` };
+      const head = te ? `${wish.name} lo ippudu unna openings:` : `These are open now in ${wish.name}:`;
+      return { ctx, calls, written: true, reply: `${head}\n${there.list}\n\n${step.reply}` };
     }
   }
   if (step) {
