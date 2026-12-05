@@ -16,7 +16,7 @@ const DOC_TYPES = [
   // the exit letters TeamLink itself issues (utils/exitLetters.js); 'Experience Certificate' stays the one from an EARLIER employer
   'Service Certificate', 'Relieving Letter',
   // the other letters HR sends from the employee's Documents (utils/hrLetters.js)
-  'Appointment Letter', 'Appraisal Letter', 'Internship Offer Letter', 'Internship Completion Certificate', OTHER_DOC_TYPE,
+  'Appointment Letter', 'TL Appointment Letter', 'Appraisal Letter', 'Experience Letter', 'Internship Offer Letter', 'Internship Completion Certificate', OTHER_DOC_TYPE,
 ];
 // Names used before item 25. Not offered any more; a file already filed under
 // one keeps its type and stays viewable (the documents list shows it).

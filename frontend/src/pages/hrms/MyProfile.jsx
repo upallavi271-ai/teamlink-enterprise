@@ -7,6 +7,7 @@ import ProfileStatusBanner, { STATUS_BADGE, statusLabel } from '../../components
 import Combo from '../../components/Combo.jsx';
 import EmployeeProfileForm, { SELF_FIELDS, formFromEmployee } from '../../components/EmployeeProfileForm.jsx';
 import EmployeeDocuments from '../../components/EmployeeDocuments.jsx';
+import EmploymentHistory from '../../components/employees/EmploymentHistory.jsx';
 import EmailVerify from '../../components/EmailVerify.jsx';
 import PhoneVerify from '../../components/PhoneVerify.jsx';
 import AadhaarVerify from '../../components/AadhaarVerify.jsx';
@@ -479,6 +480,8 @@ export default function MyProfile() {
           </div>
         )}
       </form>
+
+      <EmploymentHistory employeeId={employee.id} />
 
       {/* ATS-100 B6.1: every employee can refer people and share a personal link. */}
       <ReferPanel />

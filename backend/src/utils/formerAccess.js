@@ -42,7 +42,7 @@ const MESSAGE = 'Your access has ended. You can only download your attendance, l
 const ENDED_MESSAGE = 'Your access has ended. Please contact HR if you think this is a mistake.';
 // Only these kinds of file, by the type HR filed them under. No guessing from the file's name (a "letter" could be a warning).
 // Relieving Letter and Service Certificate (utils/exitLetters.js, 2026-11-24): the exit letters HR issues from the resignation screen.
-const LETTER_TYPES = ['Offer Letter', 'Joining Letter', 'Relieving Letter', 'Service Certificate'];
+const LETTER_TYPES = ['Offer Letter', 'Joining Letter', 'Relieving Letter', 'Service Certificate', 'Experience Letter'];
 const iso = (v) => { try { return v ? new Date(v).toISOString().slice(0, 10) : null; } catch { return null; } };
 
 function clean(v) {

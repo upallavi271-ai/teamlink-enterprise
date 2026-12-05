@@ -3686,6 +3686,16 @@ async function loadForDocuments(req, res, { read = false } = {}) {
   return { employee, access };
 }
 
+// Employment History on the profile: the same people who may open the record (designation and department only, never pay).
+router.get('/:id/employment-history', async (req, res) => {
+  const employee = await prisma.employee.findUnique({ where: { id: req.params.id } });
+  if (!employee) return res.status(404).json({ error: 'Employee not found' });
+  const own = !!employee.userId && employee.userId === req.user.id;
+  if (!own && req.user.caps.hrmsSelfOnly) return res.status(403).json({ error: "This isn't included in your role's permissions" });
+  if (!own && !(await assertInScope(req, employee))) return res.status(403).json({ error: 'This record is outside your department scope' });
+  res.json(await require('../utils/employmentHistory').historyOf(employee)); // eslint-disable-line global-require
+});
+
 router.get('/:id/documents', async (req, res) => {
   const ctx = await loadForDocuments(req, res, { read: true });
   if (!ctx) return;

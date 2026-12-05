@@ -12,6 +12,7 @@ import RejoinButton, { RejoinInfo } from '../components/employees/Rejoin.jsx';
 import EmployeeDocuments from '../components/EmployeeDocuments.jsx';
 import { seatOptionLabel } from '../components/seatLabel.js'; // free / held / leaving wording for the Position picker
 import ExtraFields from '../components/employees/ExtraFields.jsx';
+import EmploymentHistory from '../components/employees/EmploymentHistory.jsx';
 import ExportMenu from '../components/ExportMenu.jsx';
 import NoticeDays from '../components/employees/NoticeDays.jsx';
 import CompanyEmailCard from '../components/employees/CompanyEmailCard.jsx'; // the personal email stays, the company email becomes the login (2026-11-06)
@@ -718,6 +719,7 @@ export default function EmployeeDetail() {
           deletes, a view-only Manager / Assistant Manager views and downloads,
           and a role the server refuses (403) sees no section at all. */}
       {!editing && <ExtraFields employeeId={employee.id} />}
+      {!editing && <EmploymentHistory employeeId={employee.id} refreshKey={employee.designation + employee.department + (employee.joiningDesignation || '')} />}
       {!editing && (
         <EmployeeDocuments
           employeeId={employee.id}
