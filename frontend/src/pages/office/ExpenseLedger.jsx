@@ -203,7 +203,7 @@ export default function ExpenseLedger({
           {data ? `${data.total} expense${data.total === 1 ? '' : 's'}${data.filtered ? ` match the filters (of ${data.all.count})` : ''}` : 'Loading…'}
         </span>
         <div className="oe-lg-acts">
-          {canManage && onImport && <button type="button" className="btn btn-sm" onClick={onImport}>⬆ Import</button>}
+          {canManage && onImport && <button type="button" className="btn btn-sm" onClick={onImport}>⬆ Upload sheet</button>}
           <button type="button" className="btn btn-sm" disabled={!!exporting || acc.export === false} onClick={() => doExport('xlsx')} title="The expenses these filters show, with every money column and the TOTAL row">
             {exporting === 'xlsx' ? 'Preparing…' : '⬇ Excel'}
           </button>
