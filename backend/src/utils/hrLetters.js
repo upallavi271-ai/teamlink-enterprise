@@ -110,12 +110,12 @@ async function factsFor(employeeId) {
     name: clean(employee.name),
     first: clean(employee.name).split(' ')[0] || 'there',
     code: clean(employee.employeeCode, 40),
-    designation: clean(employee.designation),
+    designation: require('./joiningDesignationRule').letterTitle(clean(employee.designation)), // eslint-disable-line global-require
     // the appointment letter is about the day of joining: a later promotion must not change it
-    joiningDesignation: clean(employee.joiningDesignation || employee.designation),
+    joiningDesignation: require('./joiningDesignationRule').letterTitle(clean(employee.joiningDesignation || employee.designation)), // eslint-disable-line global-require
     joiningProbationMonths: (employee.joiningDesignation && employee.joiningDesignation !== employee.designation
       ? require('./probationLength').isLead({ designation: employee.joiningDesignation }) : lead) ? probation.leadMonths : probation.months, // eslint-disable-line global-require
-    department: clean(employee.department),
+    department: require('./joiningDesignationRule').letterDepartment(clean(employee.department)), // eslint-disable-line global-require
     place: clean(employee.branch || employee.location || employee.city),
     manager: manager ? clean(`${manager.name}${manager.designation ? `, ${manager.designation}` : ''}`) : '',
     joined: istDay(employee.dateOfJoining),

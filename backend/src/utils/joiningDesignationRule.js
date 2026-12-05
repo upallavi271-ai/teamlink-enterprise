@@ -1,15 +1,23 @@
 // THE JOINING DESIGNATION BY DEPARTMENT (founder 2026-12-05): R&D joins as "Prompt Engineer", every other department as
-// "HR-Recruiter", and IT is left as it is. It is only a default: a value HR types on the record always wins.
+// "HR-Recruiter", a BDE (by department or designation) as "Business Development Executive", and IT is left as it is. It is only a default: a value HR types on the record always wins.
 // Administration is left out until the founder says otherwise; a record with no department waits until it gets one.
 // The one-time change of the existing records is the migration 20261205180000_joining_designation_by_department.
 // No require of ../db here: db.js itself reads this file.
 const RD_TITLE = 'Prompt Engineer';
 const OTHER_TITLE = 'HR-Recruiter';
+const BDE_TITLE = 'Business Development Executive';
 const RD = ['r&d', 'research&development', 'researchanddevelopment'];
 const KEEP = ['', 'it', 'informationtechnology', 'administration']; // no default for these
 const key = (department) => String(department || '').toLowerCase().replace(/\s+/g, '');
 
-function defaultFor(department) {
+const BDE_DEPARTMENTS = ['businessdevelopment', 'businessdevelopmentexecutive']; // and anything that starts with "bde"
+const isBde = (department, designation) => {
+  const d = key(department); const t = key(designation);
+  return d.startsWith('bde') || BDE_DEPARTMENTS.includes(d) || t.startsWith('bde') || t === 'businessdevelopmentexecutive';
+};
+
+function defaultFor(department, designation) {
+  if (isBde(department, designation)) return BDE_TITLE;
   const d = key(department);
   if (RD.includes(d)) return RD_TITLE;
   return KEEP.includes(d) ? null : OTHER_TITLE;
@@ -18,7 +26,7 @@ function defaultFor(department) {
 // the data of a new employee, before it is written
 function fill(data) {
   if (!data || String(data.joiningDesignation || '').trim()) return;
-  const title = defaultFor(data.department);
+  const title = defaultFor(data.department, data.designation);
   if (title) data.joiningDesignation = title;
 }
 
@@ -27,6 +35,14 @@ const list = (values) => values.map((v) => `'${v}'`).join(', ');
 const sqlKey = (col) => `lower(replace(trim(COALESCE(${col}, '')), ' ', ''))`;
 const FIRST_DEPARTMENT_TRIGGER = `CREATE TRIGGER IF NOT EXISTS "Employee_joining_designation_first_department" AFTER UPDATE OF "department" ON "Employee"
   WHEN COALESCE(NEW."joiningDesignation", '') = '' AND ${sqlKey('OLD."department"')} = '' AND ${sqlKey('NEW."department"')} NOT IN (${list(KEEP)})
-  BEGIN UPDATE "Employee" SET "joiningDesignation" = CASE WHEN ${sqlKey('NEW."department"')} IN (${list(RD)}) THEN '${RD_TITLE}' ELSE '${OTHER_TITLE}' END WHERE "id" = NEW."id"; END`;
+  BEGIN UPDATE "Employee" SET "joiningDesignation" = CASE WHEN ${sqlKey('NEW."department"')} IN (${list(RD)}) THEN '${RD_TITLE}' WHEN ${sqlKey('NEW."department"')} LIKE 'bde%' OR ${sqlKey('NEW."department"')} IN (${list(BDE_DEPARTMENTS)}) THEN '${BDE_TITLE}' ELSE '${OTHER_TITLE}' END WHERE "id" = NEW."id"; END`;
 
-module.exports = { RD_TITLE, OTHER_TITLE, defaultFor, fill, FIRST_DEPARTMENT_TRIGGER };
+// How the short names read on a letter. The records themselves keep "R&D" and "BDE": screens and access go by them.
+const letterDepartment = (department) => {
+  const d = key(department);
+  if (RD.includes(d)) return 'Research & Development';
+  return d === 'bde' ? 'Business Development' : department;
+};
+const letterTitle = (title) => (key(title) === 'bde' ? BDE_TITLE : title);
+
+module.exports = { RD_TITLE, OTHER_TITLE, BDE_TITLE, defaultFor, fill, letterDepartment, letterTitle, FIRST_DEPARTMENT_TRIGGER };

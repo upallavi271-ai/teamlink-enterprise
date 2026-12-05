@@ -221,11 +221,11 @@ staff.post('/result/:id', wrap(async (req, res) => {
     const after = await prisma.application.findUnique({ where: { id: app.id }, select: { hrmsEmployeeId: true } });
     let empMsg = '';
     if (after && after.hrmsEmployeeId) {
-      const emp = await prisma.employee.findUnique({ where: { id: after.hrmsEmployeeId }, select: { id: true, employeeCode: true, department: true, team: true, createdAt: true } });
+      const emp = await prisma.employee.findUnique({ where: { id: after.hrmsEmployeeId }, select: { id: true, employeeCode: true, department: true, team: true, designation: true, createdAt: true } });
       if (emp && (emp.department !== dept || (team && emp.team !== team))) {
         // joindesig_: a record made by this very click got the joining designation of the requirement's department; it takes the
         // one of the department they actually join. A record that was there before (rehire, added by HR) keeps its own.
-        const joining = emp.department !== dept && emp.createdAt >= joinStartedAt ? { joiningDesignation: require('../utils/joiningDesignationRule').defaultFor(dept) } : {}; // eslint-disable-line global-require
+        const joining = emp.department !== dept && emp.createdAt >= joinStartedAt ? { joiningDesignation: require('../utils/joiningDesignationRule').defaultFor(dept, emp.designation) } : {}; // eslint-disable-line global-require
         await prisma.employee.update({ where: { id: emp.id }, data: { department: dept, ...(team ? { team } : {}), ...joining } });
         await logAudit({ userId: req.user.id, action: 'Internal hire: department set on joining', entity: 'Employee', entityId: emp.id, field: 'department', fromValue: [emp.department, emp.team].filter(Boolean).join(' · ') || null, toValue: [dept, team].filter(Boolean).join(' · '), reason: `Walk-in result · ${app.requirement ? app.requirement.title : ''}` });
       }
