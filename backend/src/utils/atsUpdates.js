@@ -180,8 +180,20 @@ async function recipientsFor({ type, clientId, requirementId, applicationId, own
   let owner = null;
   if (ownerApp && reqRow && !agreement) {
     try {
-      const t = await require('./teamLeadChange').teamLeadOfApplication({ ...ownerApp, requirement: reqRow }); // eslint-disable-line global-require
-      owner = { userId: (t.owner && t.owner.userId) || null, name: (t.owner && t.owner.name) || null, seatCode: t.seatCode || (t.owner && t.owner.seatCode) || null, tlUserId: t.tlUserId || null, tlName: t.tlName || null };
+      // the candidate's RECRUITER (founder 2026-12-05: "recruiter sailaja ani endhuku vastharu?"): the application's owner when that is a recruiter /
+      // team lead, else the job's recruiter - never a BDE who only has a follow-up open on the candidate; their seat and that seat's team lead
+      const pick = async (id) => (id ? prisma.user.findUnique({ where: { id }, select: { id: true, name: true, atsRole: true, role: true } }).catch(() => null) : null);
+      const isRec = (u) => !!u && ['RECRUITER', 'TL', 'STL'].includes(u.atsRole || u.role) && !/bde/i.test(String(u.atsRole || ''));
+      let u = await pick(ownerApp.ownerRecruiterId);
+      if (!isRec(u)) u = await pick(reqRow.recruiterId);
+      if (isRec(u)) {
+        const TLC = require('./teamLeadChange'); // eslint-disable-line global-require
+        await TLC.ensureIndex().catch(() => null);
+        const seat = TLC.peekByUser(u.id);
+        let shown = null;
+        try { const AO = require('./applicationOwner'); await AO.warmSeats(); shown = AO.seatOf(u.id, ownerApp.createdAt); } catch { shown = null; } // eslint-disable-line global-require
+        owner = { userId: u.id, name: u.name, seatCode: shown || (seat && seat.code) || null, tlUserId: (seat && seat.tlUserId) || reqRow.tlId || null };
+      }
     } catch { owner = null; }
   }
   const byOwner = !!(owner && owner.userId);
