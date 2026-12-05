@@ -25,6 +25,7 @@
     "conversation-ticks-test": "node scripts/conversation-ticks-test.js",
     "hr-areas-test": "node scripts/hr-areas-test.js",
     "pay-benefits-exit-test": "node scripts/pay-benefits-exit-test.js",
+    "cutoff-summary-test": "node scripts/cutoff-summary-test.js",
     "complaints-posh-test": "node scripts/complaints-posh-test.js",
     "doc-extras-test": "node scripts/doc-extras-test.js",
     "hr-audit-lists-test": "node scripts/hr-audit-lists-test.js",

@@ -305,6 +305,8 @@ async function decideOne(user, id, status, comment) {
   if (!await chain.mayTouch(WF, existing.id, user, existing.employee)) return { status: 403, body: chain.OUT_OF_SCOPE };
   if (existing.employee && existing.employee.userId && existing.employee.userId === user.id) return { status: 403, body: { error: 'You cannot decide your own request. Your approver will.' } };
   if (existing.status !== 'Pending') return { status: 409, body: { error: `This request was already ${existing.status.toLowerCase()}.` } };
+  const locked = await require('../utils/payrollFreeze').refusal(user, existing.date); // the payroll lock
+  if (locked) return { status: 409, body: { error: locked, code: 'PAYROLL_LOCKED' } };
   if (status === 'Rejected' && !comment) return { status: 400, body: { error: 'A rejection reason is required.' } };
 
   await chain.ensure(WF, { recordId: existing.id, employee: existing.employee, open: true });

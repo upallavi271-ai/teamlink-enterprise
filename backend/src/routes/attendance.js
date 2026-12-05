@@ -323,6 +323,8 @@ router.post('/', async (req, res) => {
     if (!employeeInScope(req.user, target)) return res.status(403).json(OUT_OF_SCOPE);
   }
 
+  const locked = await require('../utils/payrollFreeze').refusal(req.user, date); // the payroll lock
+  if (locked) return res.status(409).json({ error: locked, code: 'PAYROLL_LOCKED' });
   const before = await prisma.attendance.findUnique({ where: { employeeId_date: { employeeId, date } } });
   // times the Super Admin / HR set are not overwritten by the person's own mark
   if (!timesEdit && before && before.timesSetBy && ((checkIn !== undefined && checkIn !== before.checkIn) || (checkOut !== undefined && checkOut !== before.checkOut))) {
@@ -384,6 +386,8 @@ router.post('/bulk', async (req, res, next) => {
     if (!BULK_STATUSES.includes(status)) return res.status(400).json({ error: `Status must be one of: ${BULK_STATUSES.join(', ')}.` });
     if (!isDate(from) || !isDate(to)) return res.status(400).json({ error: 'Pick the From and To dates.' });
     if (from > to) return res.status(400).json({ error: 'The From date is after the To date.' });
+    const locked = await require('../utils/payrollFreeze').refusal(req.user, from, to); // the payroll lock
+    if (locked) return res.status(409).json({ error: locked, code: 'PAYROLL_LOCKED' });
     const all = eachDay(from, to);
     if (all.length > BULK_MAX_DAYS) return res.status(400).json({ error: `Pick at most ${BULK_MAX_DAYS} days at a time.` });
     const { countRange, load } = require('../utils/leaveDays'); // eslint-disable-line global-require
@@ -487,6 +491,8 @@ router.patch('/regularizations/:id/decision', requirePerm(null, 'hrms', 'Attenda
     return res.status(403).json(chain.OUT_OF_SCOPE);
   }
   if (existing.status !== 'Pending') return res.status(409).json({ error: `This request was already ${existing.status.toLowerCase()}.` });
+  const locked = await require('../utils/payrollFreeze').refusal(req.user, existing.date); // the payroll lock
+  if (locked) return res.status(409).json({ error: locked, code: 'PAYROLL_LOCKED' });
 
   // A request raised before the chain shipped gets one now, so it climbs the
   // ladder rather than being decided in a single click.

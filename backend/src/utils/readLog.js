@@ -25,6 +25,7 @@ const RULES = [
   [/^\/api\/payroll\/(structures)$/, 'Payroll', 'Salary structure list opened'],
   [/^\/api\/payroll\/(entries)$/, 'Payroll', 'Process Payroll list opened'],
   [/^\/api\/pay-benefits\/(matrix)$/, 'Payroll', 'Pay matrix opened'],
+  [/^\/api\/payroll-cutoff\/(overview)$/, 'Payroll', 'Payroll cut-off checks opened'],
   [/^\/api\/pay-benefits\/rounds\/([A-Za-z0-9_-]{8,})$/, 'Payroll', 'Salary revision round opened'],
   // a person opening a policy's wording: shows it reached them even before they accept (HR question 380)
   [/^\/api\/doc-register\/policies\/([A-Za-z0-9_-]{8,})\/file$/, 'PolicyText', 'Policy wording opened'],

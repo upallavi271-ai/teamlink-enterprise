@@ -6760,3 +6760,34 @@ model HrExitFollowUp {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 }
+
+// ---------------------------------------------------------------------------
+// PAYROLL CUT-OFF (HR gap area 14, 2026-12-05). A locked period and HR's "looked at" marks on the pre-payroll checks.
+// utils/payrollFreeze.js, utils/cutoffChecks.js. No lock exists until the Super Admin creates one.
+// ---------------------------------------------------------------------------
+model HrPayFreeze {
+  id           String    @id @default(cuid())
+  month        String
+  fromDate     String
+  toDate       String
+  note         String?
+  frozenByName String?
+  createdAt    DateTime  @default(now())
+  liftedAt     DateTime?
+  liftedByName String?
+
+  @@index([liftedAt])
+}
+
+model HrCutoffSignoff {
+  id        String   @id @default(cuid())
+  month     String
+  checkKey  String
+  found     Int
+  note      String?
+  byId      String?
+  byName    String?
+  createdAt DateTime @default(now())
+
+  @@unique([month, checkKey])
+}

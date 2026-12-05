@@ -708,6 +708,10 @@ router.patch('/:id/decision', requirePerm(null, 'hrms', 'Leave & Holidays', 'app
     return res.status(403).json(OUT_OF_SCOPE);
   }
 
+  // THE PAYROLL LOCK (utils/payrollFreeze.js): while a pay period is locked, only the Super Admin decides leave for its days.
+  const locked = await require('../utils/payrollFreeze').refusal(req.user, existing.fromDate, existing.toDate);
+  if (locked) return res.status(409).json({ error: locked, code: 'PAYROLL_LOCKED' });
+
   const cfg = await getConfig();
   const days = existing.days != null ? existing.days : daySpan(existing.fromDate, existing.toDate);
 

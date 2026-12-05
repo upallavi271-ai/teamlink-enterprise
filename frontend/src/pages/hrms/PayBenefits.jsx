@@ -5,6 +5,7 @@ import api from '../../api';
 import { useData, useAct, Wait, Tabs, getFile } from './Complaints.jsx';
 import { Besides, FieldsForm, Table, Kpis, Heading, Register, rs, fmt } from './RegisterKit.jsx';
 import { BudgetSection, seesBudget } from './HrBudget.jsx';
+import { CutoffSection } from './CutoffChecks.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 
 const BASE = '/pay-benefits';
@@ -288,11 +289,12 @@ function Section({ ctx, reload }) {
   );
 }
 
-// The Payroll screen as before, with HR budget & cost and Pay & benefits beside it for those who have them.
+// The Payroll screen as before, with Cut-off checks, HR budget & cost and Pay & benefits beside it for those who have them.
 export default function PayrollSections({ children }) {
   const { user } = useAuth();
   const { data: ctx, load } = useData(`${BASE}/context`);
   const sections = [
+    ...(ctx && ctx.manage ? [{ key: 'cutoff', label: 'Cut-off checks', element: <CutoffSection /> }] : []),
     ...(seesBudget(user) ? [{ key: 'budget', label: 'HR budget & cost', element: <BudgetSection /> }] : []),
     ...(ctx && (ctx.manage || ctx.mine) ? [{ key: 'benefits', label: ctx.manage ? 'Pay & benefits' : 'Benefits & nominees', element: <Section ctx={ctx} reload={load} /> }] : []),
   ];

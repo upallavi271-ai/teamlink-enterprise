@@ -447,6 +447,8 @@ app.use('/api/contract-workforce', hrAreas.contract);
 app.use('/api/remote-work', hrAreas.remote);
 app.use('/api/pay-benefits', hrAreas.payBenefits);
 app.use('/api/exit-follow-up', hrAreas.exitFollowUp);
+app.use('/api/payroll-cutoff', hrAreas.payrollCutoff);
+app.use('/api/hr-summary', hrAreas.hrSummary);
 // Confidential complaints + POSH, and the fair disciplinary process (HR gap area 7; both switched off until the Super Admin turns them on).
 app.use('/api/complaints', require('./routes/complaints').complaints);
 app.use('/api/discipline-process', require('./routes/complaints').process);

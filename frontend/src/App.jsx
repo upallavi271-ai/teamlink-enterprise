@@ -56,6 +56,7 @@ import Payroll from './pages/Payroll.jsx';
 import PayrollSections from './pages/hrms/PayBenefits.jsx'; // HR budget & cost and Pay & benefits beside Payroll
 import AttendanceWithRemote from './pages/hrms/RemoteWork.jsx'; // remote & field work beside Attendance
 import HrmsDashboard from './pages/hrms/HrmsDashboard.jsx';
+import HrSummarySections from './pages/hrms/HrSummary.jsx'; // Monthly summary beside the HRMS Dashboard
 import PerformanceDevelopment from './pages/hrms/PerformanceDevelopment.jsx';
 import EmployeeServices from './pages/hrms/EmployeeServices.jsx';
 import Timesheet from './pages/hrms/Timesheet.jsx';
@@ -307,7 +308,7 @@ export default function App() {
         {/* HRMS — matches the prototype's 6-item sidebar; the long tail of
             sub-features lives as tabs inside Performance & Development and
             Employee Services (see those two pages). */}
-        <Route path="hrms" element={<HrmsDashboard />} />
+        <Route path="hrms" element={<HrSummarySections><HrmsDashboard /></HrSummarySections>} />
         {/* Moved to Administration -> Positions & Seat History (Seat History tab). */}
         <Route path="hrms/seat-history" element={<Navigate to="/admin/positions?tab=history" replace />} />
         <Route path="employees" element={<Employees />} />

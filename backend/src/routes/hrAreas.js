@@ -7,6 +7,8 @@
 //   /api/remote-work         utils/remoteWork.js        (Attendance & Time)
 //   /api/pay-benefits        utils/payBenefits.js       (Payroll & Compensation; areas 12-13, 2026-12-05)
 //   /api/exit-follow-up      utils/exitFollowUp.js      (Employee Services > Resignation)
+//   /api/payroll-cutoff      utils/cutoffChecks.js      (Payroll & Compensation; areas 14-15)
+//   /api/hr-summary          utils/hrSummary.js         (HRMS Dashboard)
 // ---------------------------------------------------------------------------
 const express = require('express');
 const { requireAuth } = require('../middleware/auth');
@@ -19,6 +21,8 @@ const C = require('../utils/contractWorkforce');
 const R = require('../utils/remoteWork');
 const P = require('../utils/payBenefits');
 const X = require('../utils/exitFollowUp');
+const Q = require('../utils/cutoffChecks');
+const S = require('../utils/hrSummary');
 const { can, requirePerm } = require('../middleware/auth');
 
 const run = (fn) => async (req, res, next) => {
@@ -147,4 +151,21 @@ exitFollowUp.get('/overview', run((req) => X.overview(req.user, { months: req.qu
 exitFollowUp.put('/:employeeId', run((req) => X.save(req.user, req.params.employeeId, req.body)));
 exitFollowUp.get('/export', run(async (req, res) => sendTable(req, res, 'ExitFollowUp', await X.table(req.user, { months: req.query.months, what: req.query.what }))));
 
-module.exports = { budget, mobility, contract, remote, payBenefits, exitFollowUp };
+// Payroll cut-off checks: the same permission as editing salary structures; locking is the Super Admin's (decided in the utils).
+const payrollCutoff = router();
+payrollCutoff.use(managesPay);
+payrollCutoff.get('/overview', run((req) => Q.overview(req.user, { month: req.query.month })));
+payrollCutoff.post('/signoff', run((req) => Q.signoff(req.user, req.body)));
+payrollCutoff.post('/salary-check/:id', run((req) => Q.checkSalary(req.user, req.params.id)));
+payrollCutoff.post('/lock', run((req) => Q.lock(req.user, req.body)));
+payrollCutoff.post('/unlock/:id', run((req) => Q.unlock(req.user, req.params.id)));
+payrollCutoff.put('/settings', run((req) => Q.saveSettings(req.user, req.body)));
+payrollCutoff.get('/export', run(async (req, res) => sendTable(req, res, 'PayrollCutoff', await Q.table(req.user, { month: req.query.month }))));
+
+const hrSummary = router();
+hrSummary.get('/', run((req) => S.pack(req.user, { month: req.query.month })));
+hrSummary.put('/targets', run((req) => S.saveTargets(req.user, req.body)));
+hrSummary.put('/note', run((req) => S.saveNote(req.user, req.body)));
+hrSummary.get('/export', run(async (req, res) => sendTable(req, res, 'HrSummary', await S.table(req.user, { month: req.query.month, what: req.query.what }))));
+
+module.exports = { budget, mobility, contract, remote, payBenefits, exitFollowUp, payrollCutoff, hrSummary };
