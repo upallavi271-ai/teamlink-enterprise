@@ -276,7 +276,7 @@ pub.post('/:code/google-batch', wrap(async (req, res) => {
   return res.json({ ok: true, added: rows.length, skipped: 0, bad: 0, queued: rows.length });
 }));
 
-// LOAD THE COLLECTED OLD ROWS (run by a separate node process: node -e "require('./src/routes/walkin').drainQueue()")
+// LOAD THE COLLECTED OLD ROWS (run by a separate node process that loads this file and calls drainQueue())
 async function drainQueue({ log = console.log } = {}) { // eslint-disable-line no-console
   const tally = { added: 0, skipped: 0, bad: 0, batches: 0 };
   for (;;) { // eslint-disable-line no-constant-condition
