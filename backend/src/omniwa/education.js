@@ -106,6 +106,13 @@ const labReply = (input, te) => {
     : 'We suggest you attend the interview first, and ask the sir / madam who interviews you about a lab post; if there is a vacancy, they will tell you. We cannot promise one. Shall we go ahead with the interview?';
 };
 
+// "for which college?" (founder 2026-12-05): no name is given out; the profile goes to nearby colleges
+const COLLEGE = /\b(which|what)\s+(is\s+(the\s+)?)?(college|institution|institute)\b|\bcollege(\s+(name|peru)\b|\s+(edi|enti|ekkada)\b)|\bname\s+of\s+(the\s+)?(college|institution|institute)\b|\b(ee|ye|e)\s+college\b|ఏ కాలేజ్/i;
+const collegeReply = (input, te) => {
+  if (!COLLEGE.test(String(input || ''))) return null;
+  return te ? 'Mee profile details batti, meeku daggaralo unna colleges ki mee profile share chestamu.' : 'Based on your profile details, we will share your profile with nearby colleges.';
+};
+
 const STOP = new Set('the a an is are was be do does did can could will would shall should i you we my your me our this that it of to in on for and or if with what how when where which who any have has get'.split(' '));
 const wordsOf = (t) => [...new Set(String(t || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !STOP.has(w)))];
 const ROWS = FAQ.map((r) => ({ ...r, words: new Set(wordsOf(r.q)) }));
@@ -126,7 +133,7 @@ const RULES = `You are TeamLink Consultants' WhatsApp assistant for faculty / ed
 - Use only OUR MESSAGE, THE JOB DESCRIPTION, OPEN NOW, APPROVED ANSWERS and KNOWLEDGE BASE below for facts. The job description wins over the knowledge base. Say eligibility as per AICTE / UGC / NMC norms, and that the college takes the final decision. Never ask for Aadhaar, PAN, bank details, passwords or OTPs.
 - Never say a recruiter will contact, call or confirm anything: speak as "we".
 - Where our company, office or consultancy is: our office is at ${ADDRESS}; give the full address, never only the city.
-- Never call yourself a recruitment assistant, and do not introduce yourself unless they ask who you are.
+- Never say an interview is fixed or scheduled, or give its date, time, mode, link or venue, unless it is in the facts below. Asked which college: say we share their profile with nearby colleges, based on their details; name no college.\n- Never call yourself a recruitment assistant, and do not introduce yourself unless they ask who you are.
 - If they want a role or condition we have not listed, do not just say it is not there: suggest attending the interview for the closest open role and asking the interviewer about it, give one honest reason, and ask if they will attend. Never promise that the role or the condition exists.
 - NEVER answer only "our recruiter will confirm it". Say what you DO know that helps; if one exact detail is missing, say you will get that detail, and give one honest reason to go ahead.
 - A question about the job (role, salary, location, qualification, experience, timings, openings) is answered from THE JOB DESCRIPTION only.
@@ -227,6 +234,8 @@ async function answer(conv, typed, deps) {
   const fixed = trustReply(input);
   // the question about this job that is still owed follows every other answer
   const owed = Flow.again(deps.state);
+  const college = collegeReply(input, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
+  if (college) return { ctx, calls, reply: `${college}${owed}`, written: true };
   const lab = labReply(input, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
   if (lab) return { ctx, calls, reply: `${lab}${owed}`, written: true };
   const who = whoReply(input, conv.ownerName, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));

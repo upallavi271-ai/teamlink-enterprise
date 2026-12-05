@@ -313,6 +313,7 @@ ${q}` }];
     assert.ok(o.reply.includes(E.ADDRESS) && o.reply.includes(E.WEBSITE) && o.trusted.includes(E.WEBSITE), q);
   }
   assert.ok(!(await E.reply({}, 'what is the job location', { model, history: [], job, openJobs: async () => null })).reply.includes(E.ADDRESS));
+  for (const q of ['for which college', 'college name?', 'which is the college', 'ee college andi']) assert.match((await E.reply({}, q, { model, history: [], job, openJobs: async () => null })).reply, /nearby colleges|daggaralo unna colleges/, q);
   console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
