@@ -19,6 +19,8 @@ const KEY = 'omni.wa.educationNumbers';
 const WEBSITE = 'https://tmlink.in';
 const ADDRESS = '606, 6th Floor, Manjeera Trinity Corporate, KPHB, Hyderabad - 500072'; // as on tmlink.in
 
+const PROMISES_INTERVIEW = /\b(we(\s+wi|['’])ll|we\s+(will|shall|are going to))\s+(send|share|schedule|arrange|fix|book)\b[^.?]*\binterview\b|\byour interview\b[^.?]*\b(is|has been)\s+(scheduled|confirmed|fixed|booked)\b/i;
+
 async function numbers() {
   const prisma = require('../db'); // eslint-disable-line global-require
   const row = await prisma.appSetting.findUnique({ where: { key: KEY } });
@@ -434,6 +436,16 @@ ${te ? 'Final salary interview tarvata college decide chesthundi andi.' : 'The c
       if (deps.save && !(deps.state && deps.state.done)) { await deps.save(state); said += Flow.again(state); }
     }
     return { ctx, calls, reply: `${said}${owed}`, written: true };
+  }
+  // the model never promises an interview: our questions are asked instead
+  if (PROMISES_INTERVIEW.test(said)) {
+    let next = owed;
+    if (!next && !(deps.state && deps.state.done)) {
+      const state = { campaignId: conv.campaignId || null, key: 'name', answers: {}, te };
+      if (deps.save) await deps.save(state);
+      next = Flow.again(state);
+    }
+    return { ctx, calls, written: true, reply: (te ? 'Mee interest ki thanks andi. Mundu mee details konni kavali.' : 'Thank you for your interest. First we need a few details from you.') + next };
   }
   return { ctx, calls, reply: said, education: true, ...(owed ? { again: owed } : {}) };
 }

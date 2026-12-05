@@ -50,7 +50,9 @@ const STEPS = [
 const START = /^\s*(1|hi|hii+|hello|hey|yes|yes\s*(please|sir|madam|andi|i am|interested)[\s\S]{0,20}|interested|i am interested|i'm interested|i am looking for a job|looking for (a )?job|i saw your job[\s\S]{0,40}|(please )?share (the )?job details|avunu|avnu|haan|ha|అవును|ఆసక్తి ఉంది)\s*[.!]*\s*$/i;
 // real candidates write it many ways: "YES IAM INTERESTED", "i'm intrested sir", "I am looking for associate professor position" (founder 2026-12-04: the chat did not start)
 const WANTS = /\b(interested|intrested|intersted|interest undi|looking for)\b/i;
-const starts = (t) => START.test(t) || (t.length <= 120 && WANTS.test(t) && !/\b(not|no)\b|\?/i.test(t));
+// "Hello" then "Yes" arrive as one input (2026-12-05: the questions did not start and the model promised an interview): every line a greeting or a yes starts them
+const opener = (t) => { const lines = String(t).split(/\n+/).map((l) => l.replace(/[\s,]+(sir|madam|mam|andi)\s*[.!]*\s*$/i, '').trim()).filter(Boolean); return !!lines.length && lines.every((l) => START.test(l)); };
+const starts = (t) => opener(t) || START.test(t) || (t.length <= 120 && WANTS.test(t) && !/\b(not|no)\b|\?/i.test(t));
 const APPLY = /\bhow\b[^.]{0,25}\b(apply|aply|aplly|register)\b|\b(apply|aply|aplly|register)\b[^.]{0,25}\b(how|ela|elaa)\b|\b(ela|elaa)\b[^.]{0,15}\bapply\b|^\s*(i want to )?apply\s*[.!]*\s*$/i;
 // they lean to IT ("IT lo interest", "teaching and IT both"): not the branch "M.Tech IT", which has none of these words
 const LEANS_IT = /\b(interest\w*|intrest\w*|prefer\w*|looking|want|chestaa?nu|kavali)\b[^.]{0,30}\b(it (field|job|jobs|industry|sector|side|company)|software|in it\b)|\b(it (field|job|jobs|industry|sector|side)|software( job| field| side)?|\bit lo)\b[^.]{0,30}\b(interest\w*|intrest\w*|prefer\w*|undi|kavali|chestaa?nu)|\bboth\b[^.]{0,30}\b(it|teaching)\b|\bteaching\b[^.]{0,20}\b(and|or)\s+it\b|\bit lo+\b[^.]{0,30}\w*(ntere?st|undi|kavali)|^\s*it\s+(interest|intrest)/i;
