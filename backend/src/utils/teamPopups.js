@@ -19,6 +19,8 @@ const als = new AsyncLocalStorage();
 /** Who is making this request (middleware/auth.js requireAuth). Everything the request writes is "by" them. */
 function enter(user) { if (user && user.id) als.enterWith({ id: user.id, name: user.name || null }); }
 const actorNow = () => als.getStore() || null;
+// QUIETLY (2026-12-05): a bulk load of old records (the walk-in Google sheet's old rows) tells nobody, one pop-up per person would flood the team
+function quietly(fn) { return als.run({ ...(als.getStore() || {}), quiet: true }, fn); }
 
 const on = () => process.env.TEAM_POPUPS === 'on' || (process.env.TEAM_POPUPS !== 'off' && !process.env.TEST_MODE && process.env.NODE_ENV !== 'test');
 const WAIT = () => Number(process.env.TEAM_POPUPS_WAIT_MS) || 6000;
@@ -30,6 +32,7 @@ const queue = new Map();
 function add(type, { requirementId = null, clientId = null, applicationId = null, to = '' } = {}) {
   if (!on()) return;
   const a = actorNow();
+  if (a && a.quiet) return;
   const key = `${type}|${requirementId || clientId || applicationId || ''}|${to}|${a ? a.id : ''}`;
   let g = queue.get(key);
   if (!g) {
@@ -158,4 +161,4 @@ async function flushAll() {
   return out;
 }
 
-module.exports = { enter, actorNow, watches, before, after, add, flushAll, on };
+module.exports = { quietly, enter, actorNow, watches, before, after, add, flushAll, on };

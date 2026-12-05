@@ -175,7 +175,7 @@ async function register(lf, v, meta = {}) {
   ].join('\n');
   await prisma.candidateNote.create({ data: { candidateId: candidate.id, applicationId: application.id, body, authorName: viaGoogle ? 'Walk-in Google Form' : 'Walk-in QR form', authorRole: 'Candidate' } });
   await logAudit({ action: again ? 'Walk-in came again' : 'Walk-in registered', entity: 'Application', entityId: application.id, toValue: `${candidate.name} · ${r.title}`, reason: `${viaGoogle ? 'Google Form' : 'QR'} ${lf.f.code}${created ? ' · new candidate' : ' · existing candidate'}` });
-  await notifyUsers([r.tlId, r.recruiterId, ...String(r.recruiterIds || '').split(',').map((x) => x.trim())], {
+  if (!meta.quiet) await notifyUsers([r.tlId, r.recruiterId, ...String(r.recruiterIds || '').split(',').map((x) => x.trim())], {
     title: again ? `Walk-in again: ${candidate.name}` : `Walk-in registered: ${candidate.name}`,
     message: `${r.title}${v.interviewDate ? ` · interview ${dmy(v.interviewDate)}` : ''} · ${v.qualification || '-'}, ${v.location || '-'}`,
     open: `/candidates/${candidate.id}`,
@@ -251,12 +251,12 @@ function fromGoogle(values) {
   v.extra = extra.join(' · ').slice(0, 600);
   return { v, submittedAt };
 }
-async function googleRow(f, lf, values) {
+async function googleRow(f, lf, values, { quiet = false } = {}) {
   const { v, submittedAt } = fromGoogle(values);
   if (!v.name || (!v.phone && !v.email)) return { kind: 'bad' };
   const seenKey = `walkin.seen.${crypto.createHash('sha1').update(`${f.code}|${submittedAt || ''}|${v.phone || v.email}`).digest('hex').slice(0, 24)}`;
   if (await prisma.appSetting.findUnique({ where: { key: seenKey } })) return { kind: 'skipped' };
-  const out = await register(lf, v, { via: 'Google Form', submittedAt });
+  const out = await register(lf, v, { via: 'Google Form', submittedAt, quiet });
   await prisma.appSetting.create({ data: { key: seenKey, value: JSON.stringify({ at: new Date().toISOString(), candidateId: out.candidateId, submittedAt }) } }).catch(() => null);
   return { kind: 'added', out };
 }
@@ -271,9 +271,12 @@ pub.post('/:code/google-batch', wrap(async (req, res) => {
   if (lf.error) return res.status(lf.status).json({ error: lf.error });
   const rows = Array.isArray(b.rows) ? b.rows.slice(0, 25) : [];
   const tally = { added: 0, skipped: 0, bad: 0 };
-  for (const values of rows) { // eslint-disable-line no-restricted-syntax
-    try { const r = await googleRow(f, lf, values); tally[r.kind] += 1; } catch (e) { tally.bad += 1; console.error('[walkin] batch row:', e.message); } // eslint-disable-line no-await-in-loop, no-console
-  }
+  // old rows: quiet - no bell, no pop-up for each one (the TL sees them in the list)
+  await require('../utils/teamPopups').quietly(async () => { // eslint-disable-line global-require
+    for (const values of rows) { // eslint-disable-line no-restricted-syntax
+      try { const r = await googleRow(f, lf, values, { quiet: true }); tally[r.kind] += 1; } catch (e) { tally.bad += 1; console.error('[walkin] batch row:', e.message); } // eslint-disable-line no-await-in-loop, no-console
+    }
+  });
   return res.json({ ok: true, ...tally });
 }));
 
