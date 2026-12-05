@@ -107,7 +107,8 @@ function rank(rows, words, limit = 6) {
   return { rows: out, matched: hits.length > 0 };
 }
 
-const line = (r, i) => `${i + 1}. ${r.title}${r.location ? ` - ${r.location}` : ''}${r.experience ? ` - ${r.experience}` : ''}${forFresher(r) ? ' (freshers can apply)' : ''}`;
+const specOf = (r) => (r.specialisation && !String(r.title).toLowerCase().includes(String(r.specialisation).toLowerCase()) ? ` (${r.specialisation})` : '');
+const line = (r, i) => `${i + 1}. ${r.title}${specOf(r)}${r.location ? ` - ${r.location}` : ''}${r.experience ? ` - ${r.experience}` : ''}${forFresher(r) ? ' (freshers can apply)' : ''}`;
 
 /** { list: '1. …', matched, department } or null when nothing of that department is open. */
 async function openJobs(text, extra = '', place = null) {
@@ -132,5 +133,23 @@ async function hrJobs() {
   return hr.length ? { list: hr.map(line).join('\n') } : null;
 }
 
+// "I am MD/MS OBGY" (founder 2026-12-05: CSE faculty openings came back): a medical speciality is looked up by its own words
+const SPECIALITIES = [
+  ['OBG / Gynaecology', 'obg|obgy|obgyn|obs(tetrics)?\\s*(and|&)\\s*gyn\\w*|gyn(a)?ec\\w*'], ['General Medicine', 'general medicine|general physician'], ['General Surgery', 'general surg\\w*'],
+  ['Paediatrics', 'pa?ediatric\\w*'], ['Orthopaedics', 'ortho(pa?edic\\w*)?'], ['Anaesthesia', 'ana?esth\\w*'], ['Radiology', 'radiolog\\w*|radio ?diagnosis'], ['Dermatology', 'dermatolog\\w*|dvl'],
+  ['Psychiatry', 'psychiatr\\w*'], ['Ophthalmology', 'ophthalm\\w*'], ['ENT', 'ent|oto(rhino)?laryng\\w*'], ['Anatomy', 'anatomy'], ['Physiology', 'physiology'], ['Biochemistry', 'bio ?chemistry'],
+  ['Pathology', 'pathology'], ['Microbiology', 'micro ?biology'], ['Pharmacology', 'pharmacology'], ['Community Medicine', 'community medicine|spm|psm'], ['Forensic Medicine', 'forensic'],
+  ['Cardiology', 'cardiolog\\w*'], ['Neurology', 'neurolog\\w*'], ['Nephrology', 'nephrolog\\w*'], ['Urology', 'urolog\\w*'], ['Pulmonology', 'pulmonolog\\w*'], ['Gastroenterology', 'gastro\\w*'],
+].map(([name, words]) => ({ name, re: new RegExp('\\b(' + words + ')\\b', 'i') }));
+const specialityOf = (text) => SPECIALITIES.find((s) => s.re.test(String(text || ''))) || null;
+async function specJobs(spec, text = '') {
+  const prisma = require('../db'); // eslint-disable-line global-require
+  const { REQUIREMENT_LIVE_STATUSES } = require('../utils/atsVocab'); // eslint-disable-line global-require
+  const rows = await prisma.requirement.findMany({ where: { status: { in: REQUIREMENT_LIVE_STATUSES }, internal: false, department: { in: ['Medical', 'Non IT Medical'] } }, orderBy: { createdAt: 'desc' }, select: { title: true, specialisation: true, location: true, experience: true } });
+  const seen = new Set();
+  const hits = rows.filter((r) => spec.re.test(r.title + ' ' + (r.specialisation || '')) && (/nurs/i.test(text) || !/nurs/i.test(r.title)) && !seen.has(line(r, 0).toLowerCase()) && seen.add(line(r, 0).toLowerCase())).slice(0, 6);
+  return hits.length ? { list: hits.map(line).join('\n') } : null;
+}
+
 const ASKS_OPENINGS = /\b(openings?|vacanc\w*|requirements?|any jobs?|which jobs?|jobs? (available|unnaya|emaina|open)|available (jobs?|positions?|posts?))\b/i;
-module.exports = { STATE_CITIES: STATES, nearbyOf, placeOf, inPlace, departmentOf, wordsOf, rank, openJobs, ASKS_OPENINGS, ASKS_HR, hrJobs };
+module.exports = { STATE_CITIES: STATES, nearbyOf, placeOf, inPlace, departmentOf, wordsOf, rank, openJobs, ASKS_OPENINGS, ASKS_HR, hrJobs, specialityOf, specJobs };

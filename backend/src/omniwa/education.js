@@ -175,6 +175,11 @@ const asUs = (text) => String(text || '').replace(/\b(our|the|a|maa)\s+(senior\s
 const noThanks = (text) => String(text || '').replace(/[^.!?\n]*\b(thank ?you|thanks|thank u)\b[^.!?\n]*[.!]*[ \t]*/gi, '').replace(/\n{3,}/g, '\n\n').trim();
 
 function unrepeated(out, history) {
+  // the very same message is never sent twice in a row
+  const last = (history || []).filter((m) => m.role === 'assistant').slice(-1)[0];
+  if (last && out.reply && String(last.content).trim() === String(out.reply).trim()) {
+    return { ...out, reply: 'Sorry for repeating. We have noted your message, and our team will check it. Please tell us if you have any other doubt.' };
+  }
   // the same list of openings is not sent twice
   const list = String(out.reply || '').split('\n').filter((l) => /^\d\. /.test(l)).join('\n');
   if (list.split('\n').length > 2 && (history || []).some((m) => m.role === 'assistant' && String(m.content).includes(list))) {
@@ -236,8 +241,22 @@ async function review(input, deps, te) {
   return { ...base, reply: (te ? 'Mee details maa daggara unnayi, malli fill cheyyakkarledu:\n' : 'We already have your details, you do not need to fill them again:\n') + Confirm.summary(st.answers, st.record) + (te ? '\n\nEmaina marchala? Correct detail pampandi, example: Location: Guntur' : '\n\nDo you want to change anything? Send the correct one, for example: Location: Guntur') };
 }
 
+// their details typed as one block (2026-12-05: "First we need a few details" came back again and again): taken as given, nothing is asked a second time
+const detailsBlock = (input) => { const t = String(input || ''); return t.split('\n').filter((l) => l.trim()).length >= 4 && /\b[6-9]\d{9}\b|\S+@\S+\.\w{2,}/.test(t); };
+async function takeDetails(conv, input, deps, te) {
+  if (!detailsBlock(input)) return null;
+  const old = deps.state || { campaignId: conv.campaignId || null, answers: {}, te };
+  if (deps.save) await deps.save({ ...old, key: null, field: false, done: true, answers: { ...(old.answers || {}), sent: String(input).slice(0, 500) } });
+  return {
+    ctx: { links: [], handoff: ('An education candidate sent their details: ' + String(input).replace(/\s+/g, ' ')).slice(0, 300), notInterested: false, facts: [] }, calls: [], written: true,
+    reply: te ? 'Thanks andi, mee details andayi, maa team ki pampamu. Malli pampakkarledu.\nInterview date college confirm chesaake final avutundi.' : 'Thank you, we have received your details and passed them to our team. You do not need to send them again.\nAn interview date is final only after the college confirms it.',
+  };
+}
+
 async function reply(conv, input, deps) {
   const url = deps.formLink ? await deps.formLink().catch(() => null) : null;
+  const taken = await takeDetails(conv, input, deps, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
+  if (taken) return taken;
   const reviewed = await review(input, deps, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
   if (reviewed) return { ...reviewed, reply: fit(reviewed.reply) };
   const asked = !!url && FORM_ASK.test(String(input || ''));
@@ -282,6 +301,22 @@ async function answer(conv, typed, deps) {
   const owed = Flow.again(deps.state);
   if (deps.state && deps.state.done && !deps.state.key && !deps.state.field && !deps.state.awaitTime && !deps.state.nearOffer && onlyOkay(input)) {
     return { ctx, calls, written: true, reply: anyDoubts(TENGLISH.test(String(input || '')) || !!deps.state.te) };
+  }
+  const named = Jobs.specialityOf(input);
+  const spec = named || (/special[iz]|\bwhich (branch|department)\b/i.test(String(input || '')) && deps.state && Jobs.specialityOf(deps.state.speciality));
+  if (spec) {
+    const speaks = TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te);
+    const found = await (deps.specJobs || Jobs.specJobs)(spec, String(input || '')).catch(() => undefined);
+    if (found !== undefined) {
+      const old = deps.state || { campaignId: conv.campaignId || null, key: 'name', answers: {}, te: speaks };
+      const state = { ...old, speciality: spec.name, answers: { ...(old.answers || {}) } };
+      if (named && state.key === 'qualification') { state.answers.qualification = String(input).trim().slice(0, 300); state.key = Flow.nextKey(state.answers) || null; }
+      if (deps.save) await deps.save(state);
+      ctx.handoff = 'A medical candidate (' + spec.name + ') asked about openings';
+      const said = found ? (speaks ? spec.name + ' ki ippudu unna openings:\n' : 'These are open now for ' + spec.name + ':\n') + found.list
+        : (speaks ? 'Nijam cheppalante ippudu ' + spec.name + ' openings levu andi. Mee specialization note chesamu.' : 'To be honest, we have no ' + spec.name + ' openings right now. We have noted your specialization.');
+      return { ctx, calls, written: true, reply: said + Flow.again(state) };
+    }
   }
   if (Jobs.ASKS_HR.test(String(input || ''))) {
     const speaks = TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te);

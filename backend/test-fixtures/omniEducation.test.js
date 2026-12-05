@@ -156,6 +156,16 @@ const E = require('../src/omniwa/education');
   }
   assert.ok(/noted your change/.test((await say2('Location: Guntur')).reply) && savedChat.answers.location === 'Guntur');
   assert.ok(/no changes/.test((await say2('no')).reply));
+  const J2 = require('../src/omniwa/educationJobs');
+  for (const t of ['I am medical graduate in MD/MS OBGY', 'which specialization cause i am from obgy']) {
+    assert.equal(J2.specialityOf(t).name, 'OBG / Gynaecology');
+    const r = await Ed.reply({ campaignId: 'c1' }, t, { specJobs: async () => ({ list: '1. Professor — OBG' }), history: [], sent: [] });
+    assert.ok(/open now for OBG/.test(r.reply) && /Professor — OBG/.test(r.reply), r.reply);
+  }
+  assert.equal(J2.specialityOf('I am interested, send me the details'), null);
+  const block = 'Kota Maneesha\nmteamlink@gmail.com\n9959283444\nM.Tech CSE\n8 YEARS\nhydrabad';
+  const got = await Ed.reply({ campaignId: 'c1' }, block, { history: [], sent: [] });
+  assert.ok(/received your details/.test(got.reply) && !/full name/.test(got.reply), got.reply);
   const R = require('../src/omniwa/educationRemind');
   const H = 3600000; const t0 = 100 * H;
   const c = { e164: '911', mode: 'ai', state: 'active', lastInboundAt: t0, lastAiAt: t0 + 1000, collected: JSON.stringify({ edu: { key: 'salary', answers: {} } }) };
