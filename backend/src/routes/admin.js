@@ -2624,6 +2624,9 @@ router.post('/integrations/:id/test-message', requirePerm(null, 'administration'
   // SMS (2026-10-27): the admin types the message - with SMS Push Platform / MSG91 it must be the text of the approved Bulk / General DLT template
   const typed = String(req.body.text || '').trim().slice(0, 1000);
   const text = typed || `TeamLink test message from Administration → Integrations (${req.user.name}). If you received this, ${channel} works.`;
+  // a DLT portal blank ({#num#}, {#var#}) pasted into the test box would reach the phone as it is (founder 2026-12-05)
+  const blank = channel === 'SMS' ? require('../utils/smsGateway').dltBlankProblem(text) : null; // eslint-disable-line global-require
+  if (blank) return res.status(400).json({ error: blank });
   // one test per number + text a minute: a double click never sends two SMS
   const dupKey = `${req.params.id}|${to.replace(/\D/g, '')}|${text}`;
   const last = TEST_MSG_SEEN.get(dupKey);

@@ -111,7 +111,7 @@ router.post('/preview', wrap(async (req, res) => {
   const { t, error } = await templateFor(req.body && req.body.templateId);
   if (error) return res.status(400).json({ error });
   const w = wording(t, { name: (req.body.recipientName || '').trim() }, req.body.variables);
-  return res.json({ text: w.text, missing: w.missing, chars: w.info.chars, segments: w.info.segments, encoding: w.info.encoding, dltTemplateId: t.dltTemplateId, senderId: t.senderId || null });
+  return res.json({ text: w.text, problem: sms.dltBlankProblem(w.text), missing: w.missing, chars: w.info.chars, segments: w.info.segments, encoding: w.info.encoding, dltTemplateId: t.dltTemplateId, senderId: t.senderId || null });
 }));
 
 // ---- send ------------------------------------------------------------------------
@@ -134,6 +134,9 @@ router.post('/send', wrap(async (req, res) => {
   }
   const { t, error } = await templateFor(b.templateId);
   if (error) return res.status(400).json({ error });
+  // this screen sends the words as written: a DLT blank left in them would reach the phone as it is
+  const blank = sms.dltBlankProblem(wording(t, { name: 'name' }, b.variables).text);
+  if (blank) return res.status(400).json({ error: blank });
   const cfg = await sms.smsConfig();
   if (!cfg.configured) return res.status(400).json({ error: `SMS is not ready: ${cfg.reason}` });
   const idemKey = String(b.idempotencyKey || '').trim().slice(0, 80);

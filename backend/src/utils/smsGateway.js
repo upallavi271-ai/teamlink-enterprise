@@ -459,13 +459,25 @@ async function testConnection() {
 // The settings as saved, checked on the server (the on / off switch left out): [] = good to switch on.
 async function validateSms() { return (await smsConfig({ ignoreSwitch: true })).problems; }
 
+// A BLANK FROM THE DLT PORTAL ({#num#}, {#var#}, {#url#} ...) in words typed or picked by a person is never a real value (founder 2026-12-05:
+// the SMS showed "{#num#}"). The screens that send words as written (Send SMS, Test SMS) refuse such a text. null = no blank.
+const DLT_BLANK = /\{#[^{}#\n]{0,30}#\}/;
+function dltBlankProblem(text) {
+  const m = DLT_BLANK.exec(String(text || ''));
+  return m ? `Not sent: the message still has ${m[0]}. That is a blank from the DLT template, not a real value, and it would reach the phone exactly like that. Put the real value in its place. (A one-time code is made only by the Send OTP button beside the phone number.)` : null;
+}
+
 // The OTP SMS text (2026-10-28). SMS Push Platform sends the text word for word, so when the approved DLT OTP text is saved it is used,
 // with {code} / {minutes} filled in; otherwise the caller's own sentence.
 // 2026-12-05 (founder: "it shows the same {#num#}"): the text is often pasted straight from the DLT portal, which writes the variable as
-// {#num#}. When there is no {code} and exactly ONE {#num#}, that place is the code. Two or more are left alone: we cannot know which is which.
+// {#num#} or {#var#}. When there is no {code} and the text has exactly ONE DLT blank, of one of those two kinds, that place is the code.
+// More than one blank is left alone: we cannot know which is which.
 function otpText(cfg, code, minutes, fallback) {
   let t = cfg && cfg.otpText;
-  if (t && !/\{code\}/i.test(t) && (t.match(/\{#num#\}/gi) || []).length === 1) t = t.replace(/\{#num#\}/i, '{code}');
+  if (t && !/\{code\}/i.test(t)) {
+    const blanks = t.match(new RegExp(DLT_BLANK, 'g')) || [];
+    if (blanks.length === 1 && /^\{#(num|var)#\}$/i.test(blanks[0])) t = t.replace(blanks[0], '{code}');
+  }
   if (t && /\{code\}/i.test(t)) return t.replace(/\{code\}/gi, code).replace(/\{minutes\}/gi, String(minutes));
   return fallback;
 }
@@ -481,4 +493,4 @@ function loginText(cfg, loginId, url) {
 // New login details = not proven any more: the next Test SMS proves them again.
 async function forgetProof() { const prisma = require('../db'); await prisma.appSetting.deleteMany({ where: { key: { in: [PUSH_KEY, 'smsgw.dlrSeen'] } } }).catch(() => {}); } // eslint-disable-line global-require
 
-module.exports = { smsConfig, validateSms, forgetProof, sendSms, otpText, loginText, testConnection, providerOf, BASES, pushNames, pushLastAccepted, PUSH_DEFAULT_NAMES, PUSH_DEFAULT_ID, parsePushReply, pullDelivery, pushHostOk, pushDlrUrl, PUSH_HOSTS };
+module.exports = { smsConfig, validateSms, forgetProof, sendSms, dltBlankProblem, otpText, loginText,testConnection, providerOf, BASES, pushNames, pushLastAccepted, PUSH_DEFAULT_NAMES, PUSH_DEFAULT_ID, parsePushReply, pullDelivery, pushHostOk, pushDlrUrl, PUSH_HOSTS };

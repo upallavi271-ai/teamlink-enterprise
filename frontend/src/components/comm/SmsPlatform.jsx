@@ -170,11 +170,12 @@ function SendTab({ testFocus }) {
       {tpl && <div className="cm-help">Template words: <i>{tpl.body}</i></div>}
       <div className="cm-help">Scheduling for later is not offered: the provider's document does not describe it. Messages go now.</div>
       {prev && (
-        <div className="cm-line cm-blue"><b>This is exactly what will be sent:</b>
+        <div className="cm-line cm-blue"><b>{prev.problem ? 'The words as they are now:' : 'This is exactly what will be sent:'}</b>
           <div className="sp-preview">{prev.text}</div>
           <div className="cm-sub">{prev.chars} characters · {prev.segments} SMS part{prev.segments === 1 ? '' : 's'} ({prev.encoding}){prev.missing && prev.missing.length ? ` · missing: ${prev.missing.join(', ')}` : ''}</div>
         </div>
       )}
+      {prev && prev.problem && prev.problem !== err && <div className="cm-line cm-red">{prev.problem}</div>}
       {err && <div className="cm-line cm-red">{err}</div>}
       {confirm && (
         <div className="cm-warn"><b>Send {confirm} SMS?</b> Each one is a real message that costs credit. Check the preview first.
