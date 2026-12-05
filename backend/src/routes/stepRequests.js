@@ -94,10 +94,20 @@ async function checkBody(to, b) {
   return out;
 }
 
+// is the person already where the request asks? (then Approve only closes the request)
+function alreadyAt(app, to) {
+  if (to === 'JOINED') return JOINED_STAGES.includes(app.stage);
+  if (to === 'DROPPED') return app.joiningStatus === 'Dropped';
+  if (to === 'LEFT') return [JOINING_REPLACEMENT_DUE, JOINING_LEFT_AFTER_GUARANTEE, JOINING_REPLACED].includes(app.joiningStatus);
+  if (to === 'REPLACED') return app.joiningStatus === JOINING_REPLACED;
+  return false;
+}
 // THE MOVE ITSELF, done as the approver
 async function apply(rq, actor) {
   const app = await prisma.application.findUnique({ where: { id: rq.applicationId }, include: { candidate: { select: { name: true } }, requirement: { include: { client: { select: { name: true } } } } } });
   if (!app) return { error: 'That candidate\'s application is no longer there.' };
+  // ALREADY THERE (2026-12-05: an Approve went through while the server restarted, so the request was left waiting): the step is done - mark it
+  if (alreadyAt(app, rq.to)) return { ok: true, already: true };
   if (!movesFor(app).includes(rq.to)) return { error: `${app.candidate ? app.candidate.name : 'The candidate'} is no longer at a step where this can be done (now: ${app.stage}${app.joiningStatus ? `, ${app.joiningStatus}` : ''}).` };
   const why = `Asked by ${rq.askedByName || 'the BDE'}${rq.note ? `: ${rq.note}` : ''}; approved by ${actor.name || 'the BDE TL'}`;
   if (rq.to === 'JOINED') {
@@ -236,9 +246,11 @@ async function decide(req, res, yes) {
   if (rq.status !== 'PENDING') return res.status(409).json({ error: `Already ${String(rq.status).toLowerCase()} by ${rq.decidedByName || 'someone'}.` });
   const note = clip(req.body && req.body.note, 500) || null;
   if (!yes && !note) return res.status(400).json({ error: 'Say why it is rejected, so the BDE knows.' });
+  let already = false;
   if (yes) {
     const out = await apply(rq, req.user);
     if (out.error) return res.status(409).json({ error: out.error });
+    already = !!out.already;
   }
   Object.assign(rq, { status: yes ? 'APPROVED' : 'REJECTED', decidedById: req.user.id, decidedByName: req.user.name || null, decidedAt: new Date().toISOString(), decisionNote: note });
   await save(rq, req.user);
@@ -248,7 +260,7 @@ async function decide(req, res, yes) {
     message: `${req.user.name || 'The BDE TL'} ${yes ? 'approved' : 'rejected'} moving ${rq.candidateName} to ${LABEL[rq.to]}${note ? `: ${note}` : '.'}`,
     open: '/ats/calendar',
   }).catch(() => null);
-  return res.json({ ok: true, request: shape(rq), message: yes ? `${rq.candidateName}: ${LABEL[rq.to]}. Done.` : `Rejected. ${rq.askedByName || 'The BDE'} is told.` });
+  return res.json({ ok: true, request: shape(rq), message: yes ? (already ? `${rq.candidateName} is already ${LABEL[rq.to]}. The request is closed.` : `${rq.candidateName}: ${LABEL[rq.to]}. Done.`) : `Rejected. ${rq.askedByName || 'The BDE'} is told.` });
 }
 router.post('/:id/approve', async (req, res, next) => { try { await decide(req, res, true); } catch (e) { next(e); } });
 router.post('/:id/reject', async (req, res, next) => { try { await decide(req, res, false); } catch (e) { next(e); } });
