@@ -108,3 +108,19 @@
 .ivx-many-row{display:flex;align-items:center;gap:10px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--paper-raised,#fff)}
 .ivx-many-row .ivx-who-t{flex:1;min-width:0}
 .ivx-many-row .ivx-who-t div{font-size:12px;color:var(--ink-soft)}
+
+/* Move step after the client's answer, BDE TL approves (StepMove.jsx, 2026-12-05) */
+.stepmv{margin-top:6px}
+.stepmv-btn{border-radius:999px}
+.stepmv-chip{display:inline-block;border:1px solid currentColor;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:700;background:var(--surface,#fff)}
+.stepmv-decide{display:inline-flex;flex-wrap:wrap;gap:6px;margin-top:5px;align-items:center}
+.stepmv-rej{display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center}
+.stepmv-no{color:#b91c1c}
+.stepmv-picks{display:flex;flex-wrap:wrap;gap:8px}
+.stepmv-pick{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--line,#d6dbe4);border-radius:10px;padding:8px 12px;cursor:pointer;font-weight:600}
+.stepmv-pick.on{background:var(--surface-2,#f6f8fb)}
+.stepmv-box{border:1px solid #f5c26b;background:#fff8eb;border-radius:12px;margin:0 0 12px;overflow:auto}
+.stepmv-box-head{display:flex;justify-content:space-between;align-items:center;width:100%;padding:10px 14px;background:none;border:0;cursor:pointer;text-align:left;color:inherit}
+.stepmv-table{margin:0 10px 10px;width:calc(100% - 20px)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .stepmv-box{background:#3a2c10;border-color:#7a5a1c}}
+:root[data-theme="dark"] .stepmv-box{background:#3a2c10;border-color:#7a5a1c}

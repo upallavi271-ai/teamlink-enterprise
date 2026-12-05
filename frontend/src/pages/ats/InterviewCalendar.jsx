@@ -41,6 +41,7 @@ import { InterviewTellWithPrep as InterviewTell, InterviewPrepSection, Interview
 // attend" inside it), the Day / Week / Month calendar toggle, late feedback
 // in red, and the Admin switch for automatic reminders.
 import ShortFeedbackForm from '../../components/interviews/ShortFeedbackForm.jsx';
+import { useStepRequests, StepMove, StepApprovals } from '../../components/interviews/StepMove.jsx'; // Selected -> Joined / Dropped ..., the BDE TL approves (2026-12-05)
 import InterviewCalendarGrid, { isLateFeedback } from '../../components/interviews/InterviewCalendarGrid.jsx';
 import '../../components/interviews/Interviews.css';
 import { Modal } from '../../components/proto.jsx';
@@ -617,6 +618,10 @@ export default function InterviewCalendar() {
     });
   }, [filtered, views.recruitment, sort, drill]);
 
+  // THE BDE MOVES A SELECTED PERSON ON, THE BDE TL APPROVES (founder 2026-12-05): the waiting requests of the people on screen
+  const step = useStepRequests(useMemo(() => rows.filter((r) => decisionOf(r) === 'Selected').map((r) => r.id).sort(), [rows]));
+  const stepDone = (msg) => { setError(''); setNotice(msg); step.reload(); load(); };
+
   // --- v3 CARDS: Today · This week · Feedback pending · Rescheduled / did not attend
   const cards = useMemo(() => {
     const c = { today: 0, week: 0, feedback: 0, moved: 0, late: 0 };
@@ -1065,6 +1070,8 @@ export default function InterviewCalendar() {
         />
       </KpiRow>
 
+      <StepApprovals step={step} onDone={stepDone} startOpen={searchParams.get('approvals') === '1'} />
+
       {/* FILTER BAR — Department · Client · Job · Interview type · Status ·
           Date range · Recruiter / BDE · Search (the page's existing filters). */}
       <div className="iv4-filters" role="search">
@@ -1385,6 +1392,7 @@ export default function InterviewCalendar() {
                           {isLateFeedback(r) ? <> <StatusChip status="Feedback late" tone="red" /></> : slotOverdue(r) && <> <StatusChip status="Waiting for feedback" tone="yellow" /></>}
                           {r.cancelReason && <div className="ivv3-sub2" title={r.cancelReason}>{r.cancelReason}</div>}
                           <RowFeedback r={r} />
+                          <StepMove row={r} step={step} selected={decisionOf(r) === 'Selected'} onDone={stepDone} />
                         </td>
                         <td style={{ whiteSpace: 'nowrap' }}>
                           {!canRun ? <span className="small-muted">—</span> : <Actions row={r} advance={advance} setDialog={setDialog} onNextRound={bookNext} canFeedback={canFeedback} canBook={canAct} onStarted={load} onSend={canFeedback ? setSendFor : null} />}
