@@ -7,7 +7,7 @@ const E = require('../src/omniwa/education');
   assert.equal(E.trustReply('Do you charge any money?'), 'No. We do not charge candidates any money.');
   assert.match(E.trustReply('meeru emaina money charge chestara'), /^Ledu andi/);
   const real = E.trustReply('Is your company true?');
-  assert.match(real, /genuine/); assert.match(real, /606, 6th Floor, Manjeera Trinity, KPHB/); assert.match(real, /https:\/\/tmlink\.in/);
+  assert.match(real, /genuine/); assert.match(real, /606, 6th Floor, Manjeera Trinity Corporate, KPHB/); assert.match(real, /https:\/\/tmlink\.in/);
   assert.match(E.trustReply('where is your office?'), /KPHB/);
   assert.equal(E.trustReply('What salary will the college give?'), null);
   assert.equal(E.trustReply('Does the college provide free food?'), null);
@@ -307,6 +307,12 @@ ${q}` }];
     assert.match(lab.reply, /attend the interview first/);
     assert.match((await E.reply({}, 'company akkada vundi', { model, history: [], job, openJobs: async () => null })).reply, /Manjeera Trinity/);
   }
+  // founder 2026-12-05: every way of asking where we are gets the address and the website
+  for (const q of ['company akkada vundi', 'where is your company location', "i'm asking about you consultancy location", 'office address please', 'where is your consultancy']) {
+    const o = await E.reply({}, q, { model, history: [], job, openJobs: async () => null });
+    assert.ok(o.reply.includes(E.ADDRESS) && o.reply.includes(E.WEBSITE) && o.trusted.includes(E.WEBSITE), q);
+  }
+  assert.ok(!(await E.reply({}, 'what is the job location', { model, history: [], job, openJobs: async () => null })).reply.includes(E.ADDRESS));
   console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

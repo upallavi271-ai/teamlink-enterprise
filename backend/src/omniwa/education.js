@@ -17,7 +17,7 @@ const Time = require('./educationTime');
 
 const KEY = 'omni.wa.educationNumbers';
 const WEBSITE = 'https://tmlink.in';
-const ADDRESS = 'Office 606, 6th Floor, Manjeera Trinity, KPHB, Hyderabad';
+const ADDRESS = '606, 6th Floor, Manjeera Trinity Corporate, KPHB, Hyderabad - 500072'; // as on tmlink.in
 
 async function numbers() {
   const prisma = require('../db'); // eslint-disable-line global-require
@@ -30,7 +30,7 @@ const TENGLISH = /\b(meeru|miru|mee|meedi|andi|ledu|ledha|chestara|chestaara|che
 const CHARGE = /\b(you|meeru|miru|consultancy|teamlink|team link|any|registration)\b[^?.]*\b(charge[sd]?|charges|fees?|commission)\b|\b(charge[sd]?|charges|fees?|commission|money|dabbulu?|amount)\b[^?.]*\b(you|meeru|miru|teesukunt\w*|tisukunt\w*|chestaa?ra|chesthara|kattaa?li|ivvaa?li|to pay|should i pay|do i pay)\b|^\s*(any\s+)?(charges?|fees?)\s*\??\s*$|ఫీజు|ఛార్జ్|డబ్బు(లు)? (తీసుకుంటారా|కట్టాలా)/i;
 const NOT_OUR_CHARGE = /\b(salary|tuition|reimbursement|pending fee|accommodation|hostel|food|buyout|notice)\b/i;
 const GENUINE = /\b(genuine|fake|fraud|legit|trusted|trustable|trustworthy)\b|\b(company|consultancy|job|this)\b[^?.]*\b(true|real|original|nijam\w*)\b|\b(can|shall) (i|we) trust\b|nammach|nammavach|నిజమేనా|నమ్మవచ్చా/i;
-const OFFICE = /\b(your|mee|me|meeru|company|consultancy|teamlink|team link)\b[^?.]*\b(office|address|located|ekkada)\b|\boffice\b[^?.]*\b(where|address|location|ekkada)\b|\bwhere\b[^?.]*\b(your office|you located|are you)\b|\b(company|office|consultancy)\s+(akkada|ekada|ekkda|yekkada|where)\b|ఆఫీస్ ఎక్కడ/i;
+const OFFICE = /\b(your|mee|me|meeru|company|consultancy|teamlink|team link)\b[^?.]*\b(office|address|located|ekkada)\b|\boffice\b[^?.]*\b(where|address|location|ekkada)\b|\bwhere\b[^?.]*\b(your office|you located|are you)\b|\b(company|office|consultancy)\s+(akkada|ekada|ekkda|yekkada|where)\b|\b(company|office|consultancy|consultency|teamlink)(\s+(ki|yokka))?\s+(location|address)\b|\bwhere\s+(is|are)\s+(your|the|ur|this|you)\s+(company|office|consultancy|consultency)\b|\b(location|address)\s+of\s+(your|the|ur|this)\s+(company|office|consultancy|consultency)\b|ఆఫీస్ ఎక్కడ/i;
 const SITE = /\b(web\s?site|official (link|page)|company link)\b|వెబ్‌?సైట్/i;
 // only a request for detail makes a long answer
 const DETAIL = /\b(detail\w*|in depth|explain\w*|elaborate|clearly|full (info|information|details)|complete (info|information|details)|vivar\w*|ardham (kaa?ledu|avvaledu|ayyela)|not understand|didn'?t understand)\b|వివరంగా|అర్థం కాలేదు/i;
@@ -125,6 +125,7 @@ const RULES = `You are TeamLink Consultants' WhatsApp assistant for faculty / ed
 - First understand what they mean (interest, doubt, objection, a question about openings or applying), even with spelling mistakes, and answer THAT.
 - Use only OUR MESSAGE, THE JOB DESCRIPTION, OPEN NOW, APPROVED ANSWERS and KNOWLEDGE BASE below for facts. The job description wins over the knowledge base. Say eligibility as per AICTE / UGC / NMC norms, and that the college takes the final decision. Never ask for Aadhaar, PAN, bank details, passwords or OTPs.
 - Never say a recruiter will contact, call or confirm anything: speak as "we".
+- Where our company, office or consultancy is: our office is at ${ADDRESS}; give the full address, never only the city.
 - Never call yourself a recruitment assistant, and do not introduce yourself unless they ask who you are.
 - If they want a role or condition we have not listed, do not just say it is not there: suggest attending the interview for the closest open role and asking the interviewer about it, give one honest reason, and ask if they will attend. Never promise that the role or the condition exists.
 - NEVER answer only "our recruiter will confirm it". Say what you DO know that helps; if one exact detail is missing, say you will get that detail, and give one honest reason to go ahead.
