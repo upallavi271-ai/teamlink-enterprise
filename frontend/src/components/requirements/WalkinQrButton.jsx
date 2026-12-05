@@ -57,6 +57,19 @@ function WalkinModal({ onClose }) {
                   <a className="btn btn-sm" href={f.url} target="_blank" rel="noreferrer">Open the form</a>
                   <button type="button" className="btn btn-sm btn-ghost" onClick={() => toggle(f)}>{f.active ? 'Switch off' : 'Switch on'}</button>
                 </div>
+                {/* the QR already printed opens the Google Form: a script in its sheet sends every answer here (routes/walkin.js googleScript) */}
+                <details style={{ marginTop: 10 }}>
+                  <summary style={{ cursor: 'pointer', fontWeight: 600 }}>{`Connect the Google Form (the QR already printed)${f.googleCount ? ` · ${f.googleCount} came from Google` : ''}`}</summary>
+                  <ol className="small-muted" style={{ margin: '6px 0', paddingLeft: 18 }}>
+                    <li>Open the Google sheet where the form&apos;s answers go (with the Google login that owns it).</li>
+                    <li>Extensions → Apps Script. Delete what is there, paste the script (button below), press Save.</li>
+                    <li>At the top pick <b>setup</b>, press Run, and allow when Google asks. From now on every answer comes here the moment it is submitted.</li>
+                    <li>Pick <b>sendAllOld</b> and press Run once: the answers already in the sheet come too (a row sent before is skipped).</li>
+                  </ol>
+                  <button type="button" className="btn btn-sm btn-primary" onClick={async () => { try { await navigator.clipboard.writeText(f.googleScript); setMsg('Script copied. Paste it in the sheet: Extensions → Apps Script.'); } catch { setMsg('Select the script below and copy it.'); } }}>Copy script</button>
+                  <pre style={{ maxHeight: 160, overflow: 'auto', fontSize: 11, background: 'var(--surface-2, #f6f8fb)', padding: 8, borderRadius: 8, marginTop: 6, whiteSpace: 'pre-wrap' }}>{f.googleScript}</pre>
+                  <div className="small-muted">The script holds this QR&apos;s key: keep it inside the sheet, do not share it.</div>
+                </details>
               </div>
             </div>
           ))}

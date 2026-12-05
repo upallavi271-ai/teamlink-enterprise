@@ -29,8 +29,13 @@ const CLOSED = ['CLOSED', 'CANCELLED', 'FILLED'];
 const clip = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
 const istDay = (d = new Date()) => new Date(new Date(d).getTime() + 330 * 60000).toISOString().slice(0, 10);
 
+// HR (any HR login: internal hiring is theirs) and the Admin / Super Admin
 async function mayManage(user) {
-  try { const r = await WF.rolesOf(user); return !!(r.admin || r.hr); } catch { return false; }
+  try {
+    const s = require('../utils/scope').atsScopeOf(user); // eslint-disable-line global-require
+    if (s.global || [user.role, user.atsRole, user.hrmsRole, s.atsRole].includes('HR')) return true;
+    const r = await WF.rolesOf(user); return !!(r.admin || r.hr);
+  } catch { return false; }
 }
 function publicBase(req) {
   if (process.env.APP_BASE_URL) return String(process.env.APP_BASE_URL).replace(/\/+$/, '');
@@ -79,9 +84,12 @@ staff.get('/', wrap(async (req, res) => {
     const r = reqs.find((x) => x.id === f.requirementId) || null;
     const apps = await prisma.application.findMany({ where: { requirementId: f.requirementId, source: SOURCE }, select: { createdAt: true } }); // eslint-disable-line no-await-in-loop
     const url = linkOf(req, f.code);
+    if (!f.secret) { f.secret = crypto.randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 24); await saveForm(f, req.user); } // eslint-disable-line no-await-in-loop
     out.push({
       ...f, url, qr: await QR.toDataURL(url, { margin: 1, width: 420, errorCorrectionLevel: 'M' }), // eslint-disable-line no-await-in-loop
-      requirement: r, open: !!(f.active && r && !CLOSED.includes(r.status)),
+      requirement: r, open: !!(f.active && r && !CLOSED.includes(r.status)), secret: undefined,
+      googleScript: googleScript(`${publicBase(req)}/api/public/walkin/${f.code}/google`, f.secret),
+      googleCount: await prisma.application.count({ where: { requirementId: f.requirementId, firstSource: 'Walk-in Google Form' } }), // eslint-disable-line no-await-in-loop
       total: apps.length, today: apps.filter((a) => istDay(a.createdAt) === today).length,
     });
   }
@@ -132,6 +140,48 @@ async function liveForm(code) {
   return { f, r };
 }
 
+// ONE WALK-IN REGISTRATION (the QR page and the Google Form both come here): the candidate (found by phone / mail, or new), the
+// application on the opening, a note with every answer, the TL / recruiter told.
+async function register(lf, v, meta = {}) {
+  const { r } = lf;
+  const viaGoogle = meta.via === 'Google Form';
+  const bridge = require('../utils/jobPortalBridge'); // eslint-disable-line global-require
+  let candidate = await bridge.findCandidateByContact({ email: v.email || null, phone: v.phone || null });
+  let created = false;
+  if (!candidate) {
+    candidate = await prisma.candidate.create({ data: { name: v.name, phone: v.phone || null, email: v.email || null, location: v.location || null, education: v.qualification || null, source: 'Walk-in', firstSource: viaGoogle ? 'Walk-in Google Form' : SOURCE } });
+    created = true;
+  } else {
+    const fill = {};
+    if (!candidate.email && v.email) fill.email = v.email;
+    if (!candidate.location && v.location) fill.location = v.location;
+    if (!candidate.education && v.qualification) fill.education = v.qualification;
+    if (Object.keys(fill).length) candidate = await prisma.candidate.update({ where: { id: candidate.id }, data: fill });
+  }
+  try { require('../utils/candidateListCache').markCandidateDirty(candidate.id); } catch { /* optional */ } // eslint-disable-line global-require
+  let application = await prisma.application.findUnique({ where: { candidateId_requirementId: { candidateId: candidate.id, requirementId: r.id } } });
+  const again = !!application;
+  if (!application) {
+    application = await prisma.application.create({ data: { candidateId: candidate.id, requirementId: r.id, stage: 'NEW', source: SOURCE, firstSource: viaGoogle ? 'Walk-in Google Form' : SOURCE, applicationMethod: 'Walk-in', hiringType: 'TeamLink Internal Hire' } });
+  }
+  const dmy = (d) => d.split('-').reverse().join('/');
+  const body = [
+    `${again ? 'Came again - walk-in registration' : 'Walk-in registration'} (${viaGoogle ? 'Google Form' : 'QR'}) for ${r.title} · interview date ${v.interviewDate ? dmy(v.interviewDate) : 'not given'}${meta.submittedAt ? ` · sent ${meta.submittedAt.replace('T', ' ')}` : ''}`,
+    `Qualification: ${v.qualification || '-'} · Current location: ${v.location || '-'}${v.email ? ` · Mail: ${v.email}` : ''}${viaGoogle && v.phone ? ` · Phone: ${v.phone}` : ''}`,
+    `Experience: ${v.experience || 'not said'}${v.sector ? ` (${v.sector})` : ''}`,
+    `Mother: ${v.motherName || '-'} (${v.motherOccupation || '-'}) · Father: ${v.fatherName || '-'} (${v.fatherOccupation || '-'}) · Siblings: ${v.siblings || '-'}`,
+    `Heard about the job from: ${v.heardFrom || '-'}`,
+  ].join('\n');
+  await prisma.candidateNote.create({ data: { candidateId: candidate.id, applicationId: application.id, body, authorName: viaGoogle ? 'Walk-in Google Form' : 'Walk-in QR form', authorRole: 'Candidate' } });
+  await logAudit({ action: again ? 'Walk-in came again' : 'Walk-in registered', entity: 'Application', entityId: application.id, toValue: `${candidate.name} · ${r.title}`, reason: `${viaGoogle ? 'Google Form' : 'QR'} ${lf.f.code}${created ? ' · new candidate' : ' · existing candidate'}` });
+  await notifyUsers([r.tlId, r.recruiterId, ...String(r.recruiterIds || '').split(',').map((x) => x.trim())], {
+    title: again ? `Walk-in again: ${candidate.name}` : `Walk-in registered: ${candidate.name}`,
+    message: `${r.title}${v.interviewDate ? ` · interview ${dmy(v.interviewDate)}` : ''} · ${v.qualification || '-'}, ${v.location || '-'}`,
+    open: `/candidates/${candidate.id}`,
+  }).catch(() => null);
+  return { ok: true, again, candidateId: candidate.id, message: again ? 'Thank you. Your details are updated - please wait for your interview.' : 'Thank you. Your details are saved - please wait for your interview.' };
+}
+
 pub.get('/:code', wrap(async (req, res) => {
   const lf = await liveForm(req.params.code);
   if (lf.error) return res.status(lf.status).json({ error: lf.error });
@@ -165,42 +215,102 @@ pub.post('/:code', wrap(async (req, res) => {
   if (!['Yes', 'No', ''].includes(v.experience)) v.experience = '';
   if (!allow(`walkin-phone|${v.phone}`, 5, 60 * 60000)) return res.status(429).json({ error: 'This number was registered just now. Please ask the person at the desk.' });
 
-  const { r } = lf;
-  const bridge = require('../utils/jobPortalBridge'); // eslint-disable-line global-require
-  let candidate = await bridge.findCandidateByContact({ email: v.email || null, phone: v.phone });
-  let created = false;
-  if (!candidate) {
-    candidate = await prisma.candidate.create({ data: { name: v.name, phone: v.phone, email: v.email || null, location: v.location, education: v.qualification, source: 'Walk-in', firstSource: SOURCE } });
-    created = true;
-  } else {
-    const fill = {};
-    if (!candidate.email && v.email) fill.email = v.email;
-    if (!candidate.location) fill.location = v.location;
-    if (!candidate.education) fill.education = v.qualification;
-    if (Object.keys(fill).length) candidate = await prisma.candidate.update({ where: { id: candidate.id }, data: fill });
-  }
-  try { require('../utils/candidateListCache').markCandidateDirty(candidate.id); } catch { /* optional */ } // eslint-disable-line global-require
-  let application = await prisma.application.findUnique({ where: { candidateId_requirementId: { candidateId: candidate.id, requirementId: r.id } } });
-  const again = !!application;
-  if (!application) {
-    application = await prisma.application.create({ data: { candidateId: candidate.id, requirementId: r.id, stage: 'NEW', source: SOURCE, firstSource: SOURCE, applicationMethod: 'Walk-in', hiringType: 'TeamLink Internal Hire' } });
-  }
-  const dmy = (d) => d.split('-').reverse().join('/');
-  const body = [
-    `${again ? 'Came again - walk-in registration' : 'Walk-in registration'} (QR) for ${r.title} · interview date ${dmy(v.interviewDate)}`,
-    `Qualification: ${v.qualification} · Current location: ${v.location}${v.email ? ` · Mail: ${v.email}` : ''}`,
-    `Experience: ${v.experience || 'not said'}${v.sector ? ` (${v.sector})` : ''}`,
-    `Mother: ${v.motherName} (${v.motherOccupation}) · Father: ${v.fatherName} (${v.fatherOccupation}) · Siblings: ${v.siblings}`,
-    `Heard about the job from: ${v.heardFrom}`,
-  ].join('\n');
-  await prisma.candidateNote.create({ data: { candidateId: candidate.id, applicationId: application.id, body, authorName: 'Walk-in QR form', authorRole: 'Candidate' } });
-  await logAudit({ action: again ? 'Walk-in came again' : 'Walk-in registered', entity: 'Application', entityId: application.id, toValue: `${candidate.name} · ${r.title}`, reason: `QR ${lf.f.code}${created ? ' · new candidate' : ' · existing candidate'}` });
-  await notifyUsers([r.tlId, r.recruiterId, ...String(r.recruiterIds || '').split(',').map((x) => x.trim())], {
-    title: again ? `Walk-in again: ${candidate.name}` : `Walk-in registered: ${candidate.name}`,
-    message: `${r.title} · interview ${dmy(v.interviewDate)} · ${v.qualification}, ${v.location}`,
-    open: `/candidates/${candidate.id}`,
-  }).catch(() => null);
-  return res.status(201).json({ ok: true, again, message: again ? 'Thank you. Your details are updated - please wait for your interview.' : 'Thank you. Your details are saved - please wait for your interview.' });
+  const out = await register(lf, v, { via: 'QR' });
+  return res.status(201).json(out);
 }));
+
+// ---- THE GOOGLE FORM (founder 2026-12-05: "already qr stick chesey vundhi, outside" -> "do whatever is possible & best"): the printed QR
+// opens the Google Form, so a small script in its response sheet (googleScript below, pasted once by someone who owns the sheet) sends
+// every new answer here the moment it is submitted, and once, on demand, the old rows. Each answer is registered like a QR one. The
+// form's secret key proves it is that sheet; a row already sent (same time + phone / mail) is not sent in twice.
+const QUESTION = [
+  ['interviewDate', /interview\s*date/i], ['name', /name\s*of\s*(the\s*)?candidate|^\s*(full\s*)?name\s*$/i], ['phone', /contact\s*(number|no)|phone|mobile/i],
+  ['qualification', /qualification/i], ['location', /location/i], ['email', /mail/i], ['sector', /which\s*sector|in\s*which/i], ['experience', /^\s*experience\s*$/i],
+  ['motherOccupation', /mother\s*occ/i], ['fatherOccupation', /father\s*occ/i], ['motherName', /mother/i], ['fatherName', /father/i],
+  ['siblings', /s[il]i?b|sibling/i], ['heardFrom', /from\s*where|know\s*about|hear/i],
+];
+function fromGoogle(values) {
+  const v = {}; let submittedAt = null;
+  Object.entries(values || {}).forEach(([q, a]) => {
+    const ans = clip(Array.isArray(a) ? a.join(', ') : a, 300);
+    if (/^\s*timestamp\s*$/i.test(q)) { submittedAt = clip(a, 25); return; }
+    const hit = QUESTION.find(([k, re]) => !v[k] && re.test(q));
+    if (hit && ans) v[hit[0]] = ans;
+  });
+  const day = String(v.interviewDate || '').trim();
+  let iso = /^\d{4}-\d{2}-\d{2}/.test(day) ? day.slice(0, 10) : '';
+  if (!iso) { const m = day.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/); if (m) iso = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; } // dd/mm/yyyy (India)
+  v.interviewDate = iso;
+  const digits = String(v.phone || '').replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '').replace(/^0(?=\d{10}$)/, '');
+  v.phone = digits.length >= 10 ? digits.slice(-10) : '';
+  v.email = String(v.email || '').toLowerCase().trim();
+  if (v.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.email)) v.email = '';
+  if (!['Yes', 'No'].includes(v.experience)) v.experience = /^y/i.test(v.experience || '') ? 'Yes' : (/^n/i.test(v.experience || '') ? 'No' : '');
+  return { v, submittedAt };
+}
+pub.post('/:code/google', wrap(async (req, res) => {
+  const b = req.body || {};
+  const f = await formOf(req.params.code);
+  const key = String(b.secret || '');
+  if (!f || !f.secret || key.length !== f.secret.length || !crypto.timingSafeEqual(Buffer.from(key), Buffer.from(f.secret))) return res.status(403).json({ error: 'Wrong key. Copy the script again from TeamLink (Internal Hiring -> Walk-in QR).' });
+  const lf = await liveForm(req.params.code);
+  if (lf.error) return res.status(lf.status).json({ error: lf.error });
+  const { v, submittedAt } = fromGoogle(b.values);
+  if (!v.name || (!v.phone && !v.email)) return res.status(400).json({ error: 'The row has no name, or no phone and mail.' });
+  const seenKey = `walkin.seen.${crypto.createHash('sha1').update(`${f.code}|${submittedAt || ''}|${v.phone || v.email}`).digest('hex').slice(0, 24)}`;
+  if (await prisma.appSetting.findUnique({ where: { key: seenKey } })) return res.json({ ok: true, skipped: true, message: 'Already in TeamLink.' });
+  const out = await register(lf, v, { via: 'Google Form', submittedAt });
+  await prisma.appSetting.create({ data: { key: seenKey, value: JSON.stringify({ at: new Date().toISOString(), candidateId: out.candidateId, submittedAt }) } }).catch(() => null);
+  return res.status(201).json(out);
+}));
+
+// the script for the response sheet (Extensions -> Apps Script): setup() once, sendAllOld() once for the old rows
+function googleScript(url, secret) {
+  return `// TeamLink walk-in: sends every Google Form answer to TeamLink Internal Hiring.
+// 1) Paste all of this in Extensions -> Apps Script, Save.  2) Pick "setup" at the top, press Run, allow.
+// 3) Pick "sendAllOld", press Run once: the answers already in the sheet go to TeamLink too (a row sent before is skipped).
+var TEAMLINK_URL = '${url}';
+var TEAMLINK_KEY = '${secret}';
+var RESPONSE_SHEET_ID = 625560821; // the "Form responses" tab (gid in the sheet's address)
+
+function responseSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var all = ss.getSheets();
+  for (var i = 0; i < all.length; i++) if (all[i].getSheetId() === RESPONSE_SHEET_ID) return all[i];
+  for (var j = 0; j < all.length; j++) if (String(all[j].getRange(1, 1).getValue()).toLowerCase() === 'timestamp') return all[j];
+  return all[0];
+}
+function sendRow_(sheet, row) {
+  var cols = sheet.getLastColumn();
+  var heads = sheet.getRange(1, 1, 1, cols).getValues()[0];
+  var vals = sheet.getRange(row, 1, 1, cols).getValues()[0];
+  var out = {};
+  for (var i = 0; i < heads.length; i++) {
+    var h = String(heads[i]).trim(); var v = vals[i];
+    if (!h) continue;
+    if (v instanceof Date) v = Utilities.formatDate(v, 'Asia/Kolkata', h.toLowerCase() === 'timestamp' ? "yyyy-MM-dd'T'HH:mm:ss" : 'yyyy-MM-dd');
+    out[h] = String(v);
+  }
+  var res = UrlFetchApp.fetch(TEAMLINK_URL, { method: 'post', contentType: 'application/json', payload: JSON.stringify({ secret: TEAMLINK_KEY, values: out }), muteHttpExceptions: true });
+  return res.getResponseCode() + ' ' + res.getContentText().slice(0, 120);
+}
+function onFormSubmit(e) {
+  var sheet = e && e.range ? e.range.getSheet() : responseSheet_();
+  var row = e && e.range ? e.range.getRow() : sheet.getLastRow();
+  sendRow_(sheet, row);
+}
+function setup() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'onFormSubmit') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('onFormSubmit').forSpreadsheet(ss).onFormSubmit().create();
+  Logger.log('Connected: every new answer now goes to TeamLink.');
+}
+function sendAllOld() {
+  var sheet = responseSheet_(); var last = sheet.getLastRow(); var sent = 0;
+  for (var r = 2; r <= last; r++) { var res = sendRow_(sheet, r); if (res.indexOf('201') === 0) sent++; Utilities.sleep(250); }
+  Logger.log('Old rows looked at: ' + (last - 1) + ', newly added to TeamLink: ' + sent);
+}
+`;
+}
 
 module.exports = { staff, pub };
