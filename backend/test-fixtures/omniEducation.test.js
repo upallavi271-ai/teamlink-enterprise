@@ -75,6 +75,26 @@ const E = require('../src/omniwa/education');
   const full = Array.from({ length: 8 }, (x, i) => ({ title: `CSE Faculty ${i}`, experience: '2-6 yrs' })).concat({ title: 'Teacher' }, { title: 'Assistant professor', experience: '0-2 yrs' });
   const six = J.rank(full, ['cse']).rows.map((x) => x.title);
   assert.equal(six.length, 6); assert.ok(six.includes('Assistant professor'), six.join(','));
+  // the details form: mandatory fields, and the link in the greeting and when asked
+  const FF = require('../src/omniwa/candidateFormFields');
+  const empty = FF.clean({});
+  assert.deepEqual(FF.missing(empty, false), ['full name', 'contact number (10 digits)', 'email ID', 'qualification', 'current salary (0 if none)', 'expected salary', 'salary per month or per year', 'documents available', 'resume']);
+  const full1 = FF.clean({ name: 'Ravi', contact: '+91 98765 43210', email: 'r@x.com', qualifications: ['M.Tech / M.E', 'B.Tech / B.E'], mtechBranches: ['CSE'], btechBranches: ['ECE'], currentSalary: '30000', expectedSalary: '40000', salaryPer: 'month', documents: ['10th memo'], teachingYears: '2' });
+  assert.deepEqual(FF.missing(full1, true), []);
+  assert.equal(FF.toCandidate(full1).education, 'M.Tech (CSE), B.Tech (ECE)'); assert.equal(FF.toCandidate(full1).phone, '9876543210'); assert.equal(FF.toAnswers(full1).salary, '30000 per month, expected 40000 per month');
+  const html = require('../src/omniwa/candidateFormPage').form({ data: { name: '"><script>x</script>' }, jobPlaces: ['Hyderabad'] });
+  assert.ok(!html.includes('<script>x') && /Yes, continue with my profile/.test(html) && /Edit \/ add more details/.test(html));
+  new Function(html.split('<script>')[1].split('</script>')[0]);
+  const url = 'https://teamlink.teamlinks.in/api/public/candidate-form/abc';
+  const hello = await E.reply({ campaignId: 'f' }, 'Interested', { model, history: [], job, openJobs: async () => null, save: async () => {}, formLink: async () => url });
+  assert.ok(hello.reply.includes(url) && /full name/.test(hello.reply) && hello.trusted.includes(url));
+  const askf = await E.reply({}, 'form pampandi', { model, history: [], job, openJobs: async () => null, state: { key: 'name', answers: {} }, formLink: async () => url });
+  assert.ok(askf.reply.includes(url));
+  // who is this: the promotion sender's name; a bot is admitted when asked
+  const me = await E.reply({ ownerName: 'Sneha' }, 'who is this may i know your name', { model, history: [], job, openJobs: async () => null, state: { key: 'name', answers: {} } });
+  assert.match(me.reply, /^Hi, this is Sneha from the HR department/); assert.match(me.reply, /full name/);
+  assert.match((await E.reply({ ownerName: 'Sneha' }, 'are you a bot?', { model, history: [], job, openJobs: async () => null })).reply, /automated assistant/);
+  assert.match((await E.reply({ ownerName: 'Edu 1' }, 'mee peru enti', { model, history: [], job, openJobs: async () => null })).reply, /HR department/);
   const iv = { campaignId: 'i', key: 'interview', answers: {} };
   const pct = F.turn('80%', iv, 'i'); assert.equal(pct.state.key, 'interview'); assert.ok(!pct.handoff && /which day and time/.test(pct.reply));
   for (const w of ['1, tomorrow 11 am', '2', 'repu 11 ki', 'Monday morning']) assert.ok(F.turn(w, iv, 'i').handoff, w);

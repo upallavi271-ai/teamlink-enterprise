@@ -291,6 +291,7 @@ app.use([
 app.use([
   '/api/clients', '/api/rejections', '/api/candidate-resumes', '/api/ats-io', '/api/candidate-duplicates',
 ], require('./utils/clientRedact').atsPrivacyGuard);
+app.use('/api/public/candidate-form', require('./omniwa/candidateForm').router); // the WhatsApp candidate's details form: a secret link per chat (founder 2026-12-05)
 app.use('/api/auth', authRoutes);
 // COMPANY SWITCHER (utils/companyBridge.js): TeamLink's "Companies" menu and the one-way door into a separate company's copy. It answers
 // "nothing set up" until its key files exist and changes nothing about any other route.

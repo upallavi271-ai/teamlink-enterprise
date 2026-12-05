@@ -146,6 +146,7 @@ async function onInbound(info, result) {
       ownerUserId = COALESCE(?, ownerUserId), ownerName = COALESCE(?, ownerName), promoAt = COALESCE(?, promoAt), lastInboundAt = ?, lastText = ?, unread = unread + 1, pendingAt = ?, updatedAt = ? WHERE id = ?`,
     conv.name, info.numberId || null, link.requirementId || null, link.campaignId || null, link.campaignName || null, link.ownerUserId || null, link.ownerName || null, link.promoAt || null, at, clip(info.text, 200), now, now, conv.id);
     if (result.stop || G.isStop(info.text)) await optOut({ ...conv, candidateId: candidateId || conv.candidateId }, info.text, now);
+    require('./typing').show({ ...conv, numberId: info.numberId || conv.numberId }, cfg, provider); // eslint-disable-line global-require -- not waited for: "typing..." shows while the answer is prepared
     await require('./followup').onInbound(conv); // eslint-disable-line global-require -- the customer wrote: follow-ups waiting for them are dropped, the count starts again
     Live.changed();
     return { conv: conv.id };
@@ -413,7 +414,7 @@ async function askModel(conv, cfg, input) {
       conv.collected = JSON.stringify({ ...JSON.parse(conv.collected || '{}'), edu: state });
       await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
     };
-    return Edu.reply(conv, input, { record: () => require('./educationConfirm').record(conv), state: JSON.parse(conv.collected || '{}').edu, save, sent: await T.sentBodies(conv).catch(() => []), model: (sys, hist, o) => modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: MODEL_TIMEOUT_MS, ...o }), history: await memory(conv, cfg.memoryCount), job: await T.jobFacts(conv.requirementId).catch(() => ({ available: false })) });
+    return Edu.reply(conv, input, { formLink: () => require('./candidateForm').linkFor(conv), record: () => require('./educationConfirm').record(conv), state: JSON.parse(conv.collected || '{}').edu, save, sent: await T.sentBodies(conv).catch(() => []), model: (sys, hist, o) => modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: MODEL_TIMEOUT_MS, ...o }), history: await memory(conv, cfg.memoryCount), job: await T.jobFacts(conv.requirementId).catch(() => ({ available: false })) });
   }
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
   const calls = [];

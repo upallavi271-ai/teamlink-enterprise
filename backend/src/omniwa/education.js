@@ -82,6 +82,21 @@ function trustReply(input) {
   return out.join('\n');
 }
 
+// "who is this?": the person whose login sent the promotion (founder 2026-12-05). Asked whether it is a bot, we say so: a person's name never stands for "a person is typing".
+const WHO = /\bwho\s+(is|are)\s+(this|you|u)\b|\b(your|ur)\s+(good\s+)?name\b|\bwho am i (talking|speaking|chatting)\b|\b(mee|meeru|mi)\s+(peru|evaru)\b|^\s*(evaru|evaru (idi|meeru)|idi evaru)\s*\??\s*$/i;
+const BOT = /\b(are you|is this|r u|meeru)\b[^?.]{0,20}\b(bot|robot|chat ?bot|automated|computer|ai|human|real person|manishi)\b/i;
+// a login called "Edu 1" or "Admin" is not a person's name
+const personOf = (name) => { const n = String(name || '').trim(); return n && !/\d|admin|team|developer|test|hr\b|recruit|system|assistant|claude/i.test(n) ? n.split(/\s+/).slice(0, 2).join(' ') : null; };
+function whoReply(input, ownerName, te) {
+  const t = String(input || '');
+  const bot = BOT.test(t);
+  if (!bot && !WHO.test(t)) return null;
+  const name = personOf(ownerName);
+  if (bot) return te ? `Nenu TeamLink automated assistant ni andi${name ? `, ${name} (HR department) tarapuna chat chesthunnanu` : ''}.` : `I am TeamLink's automated assistant${name ? `, chatting for ${name} from the HR department` : ''}.`;
+  if (te) return name ? `Namaskaram andi, nenu ${name}, TeamLink Consultants HR department nunchi.` : 'Namaskaram andi, TeamLink Consultants HR department nunchi.';
+  return name ? `Hi, this is ${name} from the HR department, TeamLink Consultants.` : 'Hi, this is the HR department of TeamLink Consultants.';
+}
+
 const STOP = new Set('the a an is are was be do does did can could will would shall should i you we my your me our this that it of to in on for and or if with what how when where which who any have has get'.split(' '));
 const wordsOf = (t) => [...new Set(String(t || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !STOP.has(w)))];
 const ROWS = FAQ.map((r) => ({ ...r, words: new Set(wordsOf(r.q)) }));
@@ -139,9 +154,9 @@ function unrepeated(out, history) {
 }
 
 // a message is cut at 700 characters on the way out (guard.js): a long list loses its last openings, never the question under it
-function fit(text) {
+function fit(text, max = 700) {
   const lines = String(text || '').split('\n');
-  while (lines.join('\n').length > 700) {
+  while (lines.join('\n').length > max) {
     const last = lines.map((l) => /^\d+\. /.test(l)).lastIndexOf(true);
     if (last < 0) break;
     lines.splice(last, 1);
@@ -149,9 +164,28 @@ function fit(text) {
   return lines.join('\n');
 }
 
+// "form", "I can't type": the form link. It also travels with the greeting and with the end of the screening (founder 2026-12-05)
+const FORM_ASK = /\bform\b|\b(can ?not|can'?t|do ?n[o']?t want to|not able to) type\b|\btype (cheyy?alenu|cheyalenu|cheyyaleenu|kashtam)\b/i;
+const GREETED = /Greetings from TeamLink|nunchi namaskaram andi!/;
+const FINISHED = /Once you complete it, please confirm here|Complete ayyaka ikkada cheppandi/;
+const formLine = (te, edit) => {
+  if (edit) return te ? 'Mee details chusi edit cheyyadaniki (okkasari):' : 'To check or edit your details (one time):';
+  return te ? 'Type cheyyadam kashtam ayite ee form fill cheyyandi:' : 'If you prefer not to type, fill this form:';
+};
+
 async function reply(conv, input, deps) {
-  const out = unrepeated(await answer(conv, input, deps), deps.history);
-  return out.reply ? { ...out, reply: fit(out.reply) } : out;
+  const url = deps.formLink ? await deps.formLink().catch(() => null) : null;
+  const asked = !!url && FORM_ASK.test(String(input || ''));
+  const te = TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te);
+  const out = asked
+    ? { ctx: { links: [], handoff: null, notInterested: false, facts: [] }, calls: [], written: true, reply: `${te ? 'Ee form lo mee details fill cheyyandi:' : 'Please fill your details in this form:'}\n${url}` }
+    : unrepeated(await answer(conv, input, deps), deps.history);
+  if (!out.reply) return out;
+  const done = FINISHED.test(out.reply);
+  const add = url && !asked && (done || GREETED.test(out.reply)) ? `\n\n${formLine(te, done)}\n${url}` : '';
+  // the form line is kept whole: the list above it is shortened first
+  const body = add ? `${fit(out.reply, 700 - add.length)}${add}` : fit(out.reply);
+  return { ...out, reply: body, ...(add || asked ? { trusted: [...(out.trusted || []), url] } : {}) };
 }
 
 // nothing in their place: the open requirements of the nearest places that have any (at most two places), or null
@@ -181,6 +215,9 @@ async function answer(conv, typed, deps) {
   const fixed = trustReply(input);
   // the question about this job that is still owed follows every other answer
   const owed = Flow.again(deps.state);
+  const who = whoReply(input, conv.ownerName, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
+  // "who are you, is this genuine?" gets both answers
+  if (who) return { ctx, calls, reply: `${who}${fixed ? `\n${fixed}` : ''}${owed}`, written: true, ...(fixed ? { trusted: [WEBSITE] } : {}) };
   if (fixed) return { ctx, calls, reply: `${fixed}${owed}`, written: true, trusted: [WEBSITE] };
   // certificate, data and interview-date worries: TeamLink's own words, and never stored as an answer
   const concern = concernReply(input, TENGLISH.test(String(input || '')) || /\bivva/i.test(String(input || '')) || !!(deps.state && deps.state.te));
