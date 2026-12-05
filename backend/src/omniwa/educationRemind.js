@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // EDUCATION CHAT: ONE REMINDER TO A CANDIDATE WHO WENT SILENT (founder 2026-12-04: an interested candidate must not be lost).
 // Only in the middle of our questions, once per talk, 20 minutes (founder 2026-12-05) after their last message and still inside WhatsApp's 24 hours, never in quiet hours (gate.js), never when a person
-// has written since, and ONLY to the AI test numbers: with no test numbers set, nothing is sent.
+// has written since. With AI test numbers set, only to them; with none, to everyone the AI answers (founder 2026-12-05).
 // ---------------------------------------------------------------------------
 
 const AFTER = 20 * 60000;
@@ -10,12 +10,13 @@ const parse = (s) => { try { return JSON.parse(s || '{}'); } catch { return {}; 
 
 /** May this chat be reminded now? (the chat's own facts; stop lists, window and quiet hours are the gate's) */
 function due(conv, now, testNumbers) {
+  const mayGet = !(testNumbers || []).length || testNumbers.includes(conv.e164);
   const edu = parse(conv.collected).edu;
   if (!edu) return false;
   // the time they gave us has come: only then, and still inside WhatsApp's 24 hours
-  if (edu.callAt) return (testNumbers || []).includes(conv.e164) && conv.mode === 'ai' && ['active', 'needs_human'].includes(conv.state) && !conv.pendingAt && !conv.runningAt && now >= edu.callAt && now - Number(conv.lastInboundAt) <= BEFORE;
+  if (edu.callAt) return mayGet && conv.mode === 'ai' && ['active', 'needs_human'].includes(conv.state) && !conv.pendingAt && !conv.runningAt && now >= edu.callAt && now - Number(conv.lastInboundAt) <= BEFORE;
   if (!edu.key || edu.reminded) return false;
-  if (!(testNumbers || []).includes(conv.e164)) return false;
+  if (!mayGet) return false;
   // 'needs_human' is also how the finished screening alerts the recruiter: the interview question is still ours
   if (conv.mode !== 'ai' || !(conv.state === 'active' || (conv.state === 'needs_human' && edu.key === 'interview'))) return false;
   if (conv.pendingAt || conv.runningAt) return false;
@@ -44,7 +45,7 @@ async function sweep(now = Date.now()) {
     const S = require('../outreach/store');
     const Cfg = require('./config');
     const cfg = await Cfg.read();
-    if (!cfg.enabled || !cfg.testNumbers.length) return { sent };
+    if (!cfg.enabled) return { sent };
     const Edu = require('./education');
     const Gate = require('./gate');
     const Agent = require('./agent');

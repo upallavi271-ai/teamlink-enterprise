@@ -139,7 +139,7 @@ const E = require('../src/omniwa/education');
   const H = 3600000; const t0 = 100 * H;
   const c = { e164: '911', mode: 'ai', state: 'active', lastInboundAt: t0, lastAiAt: t0 + 1000, collected: JSON.stringify({ edu: { key: 'salary', answers: {} } }) };
   assert.ok(R.due(c, t0 + 4 * H, ['911']));
-  assert.ok(R.due(c, t0 + H / 3, ['911']) && !R.due(c, t0 + H / 4, ['911']) && !R.due(c, t0 + 25 * H, ['911']) && !R.due(c, t0 + 4 * H, []) && !R.due(c, t0 + 4 * H, ['922']));
+  assert.ok(R.due(c, t0 + H / 3, ['911']) && !R.due(c, t0 + H / 4, ['911']) && !R.due(c, t0 + 25 * H, ['911']) && R.due(c, t0 + 4 * H, []) && !R.due(c, t0 + 4 * H, ['922']));
   assert.ok(!R.due({ ...c, collected: JSON.stringify({ edu: { key: 'salary', reminded: true } }) }, t0 + 4 * H, ['911']));
   assert.ok(!R.due({ ...c, mode: 'paused' }, t0 + 4 * H, ['911']) && !R.due({ ...c, state: 'needs_human' }, t0 + 4 * H, ['911']));
   assert.ok(R.due({ ...c, state: 'needs_human', collected: JSON.stringify({ edu: { key: 'interview' } }) }, t0 + 4 * H, ['911']));
