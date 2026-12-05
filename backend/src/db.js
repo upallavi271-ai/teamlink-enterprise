@@ -56,7 +56,19 @@ const prisma = new PrismaClient();
   await pragma(`CREATE TRIGGER IF NOT EXISTS "Employee_keep_joining_designation" AFTER UPDATE OF "designation" ON "Employee"
     WHEN COALESCE(NEW."joiningDesignation", '') = '' AND COALESCE(OLD."designation", '') <> '' AND OLD."designation" IS NOT NEW."designation"
     BEGIN UPDATE "Employee" SET "joiningDesignation" = OLD."designation" WHERE "id" = NEW."id"; END`, false);
+  await pragma(require('./utils/joiningDesignationRule').FIRST_DEPARTMENT_TRIGGER, false); // eslint-disable-line global-require
 })();
+
+// joindesig_: a new employee, whichever screen or import adds them, gets the joining designation of their department unless one
+// was given (utils/joiningDesignationRule.js, founder 2026-12-05). Done before the write, so the offer letter made on Add has it.
+prisma.$use(async (params, next) => {
+  if (params.model === 'Employee' && params.args && ['create', 'createMany', 'upsert'].includes(params.action)) {
+    const { fill } = require('./utils/joiningDesignationRule'); // eslint-disable-line global-require
+    if (params.action === 'upsert') fill(params.args.create);
+    else [].concat(params.args.data).forEach(fill);
+  }
+  return next(params);
+});
 
 // specfmt_: a candidate's specialization is saved in one correct format whoever writes it - form, edit, sheet import, job portal (utils/specCanon.js,
 // founder 2026-12-02: "vallu yela enter chesina, correct format lo theeskuney laaga arrange cheyyu"). Never throws.

@@ -210,6 +210,7 @@ staff.post('/result/:id', wrap(async (req, res) => {
     if ((await stageNow()) === 'SELECTED') await move('OFFER', { comment: 'Offer given in person (walk-in)' }, { viaFlow: true, silent: true, skipNotice: true });
     if ((await stageNow()) === 'OFFER') await move('OFFER_ACCEPTED', { comment: 'Offer accepted in person (walk-in)' }, { viaFlow: true, silent: true, skipNotice: true });
     if (!['JOINED', 'HIRED'].includes(await stageNow())) await prisma.application.update({ where: { id: app.id }, data: { joiningDate: day } });
+    const joinStartedAt = new Date();
     if (!['JOINED', 'HIRED'].includes(await stageNow())) await move('JOINED', { comment: `Joined ${dept}${team ? ` · ${team}` : ''}${note ? ` - ${note}` : ''}` }, { viaFlow: true });
     // a department typed here is kept for the next time (the HRMS Department list itself is not changed)
     const known = [...(await prisma.department.findMany({ select: { name: true } }).catch(() => [])).map((d) => d.name), ...(await extraDepts())];
@@ -220,9 +221,12 @@ staff.post('/result/:id', wrap(async (req, res) => {
     const after = await prisma.application.findUnique({ where: { id: app.id }, select: { hrmsEmployeeId: true } });
     let empMsg = '';
     if (after && after.hrmsEmployeeId) {
-      const emp = await prisma.employee.findUnique({ where: { id: after.hrmsEmployeeId }, select: { id: true, employeeCode: true, department: true, team: true } });
+      const emp = await prisma.employee.findUnique({ where: { id: after.hrmsEmployeeId }, select: { id: true, employeeCode: true, department: true, team: true, createdAt: true } });
       if (emp && (emp.department !== dept || (team && emp.team !== team))) {
-        await prisma.employee.update({ where: { id: emp.id }, data: { department: dept, ...(team ? { team } : {}) } });
+        // joindesig_: a record made by this very click got the joining designation of the requirement's department; it takes the
+        // one of the department they actually join. A record that was there before (rehire, added by HR) keeps its own.
+        const joining = emp.department !== dept && emp.createdAt >= joinStartedAt ? { joiningDesignation: require('../utils/joiningDesignationRule').defaultFor(dept) } : {}; // eslint-disable-line global-require
+        await prisma.employee.update({ where: { id: emp.id }, data: { department: dept, ...(team ? { team } : {}), ...joining } });
         await logAudit({ userId: req.user.id, action: 'Internal hire: department set on joining', entity: 'Employee', entityId: emp.id, field: 'department', fromValue: [emp.department, emp.team].filter(Boolean).join(' · ') || null, toValue: [dept, team].filter(Boolean).join(' · '), reason: `Walk-in result · ${app.requirement ? app.requirement.title : ''}` });
       }
       if (emp) empMsg = ` HRMS employee ${emp.employeeCode || ''} is in ${dept}${team ? ` · ${team}` : ''}.`;

@@ -267,7 +267,10 @@ async function valuesFor(app, tpl) {
   const r = app.requirement || {};
   const c = app.candidate || {};
   const company = await companyOf();
-  const year = (isDay(app.offerDate) ? app.offerDate : istToday()).slice(0, 4);
+  // letterDate: set only for a letter drawn from an employee record (appFromEmployee): it is dated the day they joined, however
+  // late it is downloaded (founder 2026-12-05). A candidate's letter has none and is dated today, as before.
+  const letterDate = isDay(app.letterDate) ? String(app.letterDate).slice(0, 10) : null;
+  const year = (letterDate || (isDay(app.offerDate) ? app.offerDate : istToday())).slice(0, 4);
   return {
     name: c.name || '',
     firstName: String(c.name || '').trim().split(/\s+/)[0] || '',
@@ -285,7 +288,7 @@ async function valuesFor(app, tpl) {
     manager: await managerOf(r),
     company: company.name,
     probationMonths: String(require('./probationLength').isLead({ designation: r.title }) ? (tpl.traineeMonthsLead || 3) : (tpl.traineeMonths || 6)), // eslint-disable-line global-require
-    offerDate: shortDay(istToday()),
+    offerDate: shortDay(letterDate || istToday()),
     refNo: `TL/OL/${year}/${String(app.id).slice(-6).toUpperCase()}`,
   };
 }
@@ -883,6 +886,7 @@ async function appFromEmployee(employee) {
   return {
     id: employee.employeeCode || employee.id, // only the letter's reference uses it: TL/OL/<year>/<employee code>
     joiningDate: istDayOf(employee.dateOfJoining),
+    letterDate: istDayOf(employee.dateOfJoining), // the date on the letter, and the year in its reference
     offeredCtc: null,
     candidate: { name: employee.name || '', location: place },
     requirement: { title: joiningDesignationOf(employee), department: employee.department || '', location: place, tlId },

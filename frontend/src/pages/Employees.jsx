@@ -39,6 +39,7 @@ import TlWiseView from '../components/employees/TlWiseView.jsx';
 import EmployeeAvatar from '../components/employees/EmployeeAvatar.jsx';
 import TransferHistory from '../components/employees/TransferHistory.jsx';
 import EmployeeDocuments from '../components/EmployeeDocuments.jsx';
+import OfferLetterCard from '../components/employees/OfferLetterCard.jsx';
 // Seat wording for the Position picker (free / held by / leaving) and the "after someone leaves" worklist.
 import { seatOptionLabel, seatSummary } from '../components/seatLabel.js';
 import { ExitProfileRow, ExitChip } from './hrms/ExitCenter.jsx';
@@ -1386,6 +1387,7 @@ export default function Employees() {
           {!FL.paused('location') && <div className="kv"><span className="k">{FL.label('location', 'Location')}</span><span>{detail.location || '—'}</span></div>}
           <div className="kv"><span className="k">{FL.label('dateOfJoining', 'Joining Date')}</span><span>{detail.joiningDate || '—'}</span></div>
           <div className="kv"><span className="k">{FL.label('employmentStatus', 'Employment Status')}</span><span>{detail.employmentStatus}</span></div>
+          <OfferLetterCard key={`offer-${detail.id}`} employeeId={detail.id} row />
           {/* RESIGNATION — when (date AND time) and why, from the resignation record. */}
           {detail.resignation && (
             <>

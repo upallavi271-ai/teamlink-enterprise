@@ -13,6 +13,7 @@ import EmployeeDocuments from '../components/EmployeeDocuments.jsx';
 import { seatOptionLabel } from '../components/seatLabel.js'; // free / held / leaving wording for the Position picker
 import ExtraFields from '../components/employees/ExtraFields.jsx';
 import EmploymentHistory from '../components/employees/EmploymentHistory.jsx';
+import OfferLetterCard from '../components/employees/OfferLetterCard.jsx';
 import ExportMenu from '../components/ExportMenu.jsx';
 import NoticeDays from '../components/employees/NoticeDays.jsx';
 import CompanyEmailCard from '../components/employees/CompanyEmailCard.jsx'; // the personal email stays, the company email becomes the login (2026-11-06)
@@ -718,6 +719,7 @@ export default function EmployeeDetail() {
           component asks the server what this caller may do: HR uploads and
           deletes, a view-only Manager / Assistant Manager views and downloads,
           and a role the server refuses (403) sees no section at all. */}
+      {!editing && <OfferLetterCard employeeId={employee.id} refreshKey={employee.designation + employee.dateOfJoining + (employee.joiningDesignation || '')} />}
       {!editing && <ExtraFields employeeId={employee.id} />}
       {!editing && <EmploymentHistory employeeId={employee.id} refreshKey={employee.designation + employee.department + (employee.joiningDesignation || '')} />}
       {!editing && (
