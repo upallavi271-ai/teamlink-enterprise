@@ -132,6 +132,11 @@ const check = (name, ok, detail) => {
     r = await call('POST', '/me/verify/confirm', { otp: code });
     const after = await prisma.employee.findUnique({ where: { id: emp.id } });
     check('B9 the code from the SMS verifies the mobile', r.status === 200 && r.body.verified === true && !!after.mobileVerifiedAt && after.phone === MOBILE, r);
+    // another kind of code (a client's agreement signing code) has its own words: it must NOT go out under the employee OTP template. Not sent,
+    // "not set up", so the caller moves on to WhatsApp / email (founder 2026-12-05).
+    const before = GOT.length;
+    const other = await require(path.join(BACK, 'src/utils/messaging')).send('SMS', { to: MOBILE, kind: 'otp', text: '123456 is your TeamLink agreement signing code. Do not share it.', vars: ['123456', 10] });
+    check('B10 another code is not sent under the employee OTP template (OTP id filled, gateway proven)', other.ok === false && GOT.length === before && /no approved template of its own/.test(other.error || ''), { ok: other.ok, outcome: other.outcome, error: other.error, sentToProvider: GOT.length - before });
 
     // C. the provider refuses / answers without an id: never "sent", no code left outstanding
     MODE = 'err';

@@ -162,6 +162,7 @@ async function sendCode({ employee, otp, mobile, ttlMinutes, ref }) {
   const text = sms.otpText(cfg, otp, ttlMinutes, fallback);
   const r = await messaging.send('SMS', {
     to: mobile, kind: 'otp', text, vars: [otp, ttlMinutes],
+    templateId: (cfg && cfg.templates && cfg.templates.otp) || undefined, // this code is the one the OTP DLT template was registered for
     meta: { audience: 'employee', personId: employee.id, personName: employee.name, purpose: 'Mobile verification OTP', module: 'HRMS', masked: true }, // no sender: an OTP never spends a person's message credits
   });
   console.info(`[verify-otp ${ref}] provider=${r.provider || '-'} outcome=${r.outcome}${r.providerRef ? ` providerRef=${r.providerRef}` : ''}${r.errorCode ? ` code=${r.errorCode}` : ''}${r.ok ? '' : ` error="${String(r.error || '').slice(0, 200)}"`}`);

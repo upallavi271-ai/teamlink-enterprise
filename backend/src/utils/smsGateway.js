@@ -270,9 +270,15 @@ async function viaTwilio(cfg, { mobile, text }) {
 
 async function viaSmsPush(cfg, { mobile, kind, text, templateId: ownTemplate, senderId }) {
   const p = cfg.push;
-  const templateId = ownTemplate || cfg.templates[kind];
+  // THE OTP DLT TEMPLATE IS ONE REGISTERED SENTENCE: the employee phone code's (founder 2026-12-05: keep other codes off it). Only a caller that
+  // names it (utils/employeeVerification.js sendCode) goes out under it. Any other code - agreement signing, candidate checks - has its own
+  // words, which the operator would block under this id while the screen said "sent": it is "not set up" instead, so the caller falls back
+  // (WhatsApp, email) as before.
+  const templateId = ownTemplate || (kind === 'otp' ? '' : cfg.templates[kind]);
   if (!templateId) {
-    return { ok: false, notConfigured: true, transient: false, provider: 'SMSGW', error: `SMS Push Platform delivers only DLT-approved templates: choose a template that has a DLT Template ID (or add the "${kind}" template id in Integrations > SMS Gateway).` };
+    return { ok: false, notConfigured: true, transient: false, provider: 'SMSGW', error: kind === 'otp'
+      ? 'SMS Push Platform delivers only DLT-approved templates, and this code has no approved template of its own (the OTP template is for the employee phone code only), so it was not sent by SMS.'
+      : `SMS Push Platform delivers only DLT-approved templates: choose a template that has a DLT Template ID (or add the "${kind}" template id in Integrations > SMS Gateway).` };
   }
   const n = pushNames(p.names);
   // HOW THE REQUEST GOES (founder 2026-10-27, live answer "username doesnot exist or invalid or username wrongly encoded"): the provider's
