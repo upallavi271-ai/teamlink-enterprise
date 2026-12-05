@@ -42,6 +42,11 @@ const JOB_Q = /\b(jd|job description|job role|role|salary|ctc|package|location|q
 // a bare "Yes" to our invitation or an "ok" is not a question: the model answered it "our recruiter will confirm it"
 const YES = /^\s*(yes|yes\s*(please|sir|madam|andi|interested)|interested|i am interested|avunu|avnu|haan|ha|ji|అవును)\s*[.!]*\s*$/i;
 const ACK = /^\s*(ok|okay|ok\s*(sir|madam|andi|thank you|thanks)|sure|sare|sari|thanks|thank you|thank u|tq|👍)\s*[.!]*\s*$/i;
+// the questions are over (often through the form) and they say "okay" (2026-12-05: a bare "Okay." came back three times): we ask whether they have doubts
+const OKAY_LINE = /^\s*(ok|okay|okk+|k|sure|fine|done|yes|ya|yeah|sare|sari|avunu|avnu|thanks?|thank you|interested|i am interested|i'?m interested)(\s+(sir|madam|mam|andi))?\s*[.!👍🙏]*\s*$/i;
+const onlyOkay = (input) => { const lines = String(input || '').split(/\n+/).filter((l) => l.trim()); return !!lines.length && lines.every((l) => OKAY_LINE.test(l)); };
+const anyDoubts = (te) => (te ? 'Sare andi, mee details maa daggara unnayi.\nInka emaina doubts unnaya? Unte ikkada adagandi.' : 'Okay, we have your details.\nDo you have any other doubts? Please ask us here.');
+
 function ackReply(input) {
   const t = String(input || '');
   if (YES.test(t)) return /avunu|avnu|andi|అవును/i.test(t) ? 'Thank you andi, mee interest note chesamu.\nJob gurinchi emaina doubt unte adagandi.' : 'Thank you for confirming your interest.\nPlease ask if you have any question about the job.';
@@ -175,7 +180,7 @@ function unrepeated(out, history) {
   const strip = (text) => asked.reduce((t, q) => t.split(q).join(''), String(text || '')).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   const reply = asUs(noThanks(strip(out.reply)));
   // never an empty answer: a message that was only the question gets a short thank you
-  const result = { ...out, reply: out.reply && !reply ? 'Okay.' : reply };
+  const result = { ...out, reply: out.reply && !reply ? 'Okay. Do you have any other doubts? Please ask us here.' : reply };
   if (out.again && !strip(out.again)) delete result.again;
   return result;
 }
@@ -242,6 +247,9 @@ async function answer(conv, typed, deps) {
   const fixed = trustReply(input);
   // the question about this job that is still owed follows every other answer
   const owed = Flow.again(deps.state);
+  if (deps.state && deps.state.done && !deps.state.key && !deps.state.field && !deps.state.awaitTime && !deps.state.nearOffer && onlyOkay(input)) {
+    return { ctx, calls, written: true, reply: anyDoubts(TENGLISH.test(String(input || '')) || !!deps.state.te) };
+  }
   const college = collegeReply(input, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
   if (college) return { ctx, calls, reply: `${college}${owed}`, written: true };
   if (AM_I_ELIGIBLE.test(String(input || ''))) {
