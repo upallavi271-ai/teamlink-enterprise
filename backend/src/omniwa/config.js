@@ -46,7 +46,7 @@ async function save(user, b = {}) {
     fallbackMessage: b.fallbackMessage === undefined ? c.fallbackMessage : S.clip(String(b.fallbackMessage).trim(), 700),
     maxTurns: b.maxTurns === undefined ? c.maxTurns : whole(b.maxTurns, 1, 50, c.maxTurns),
     memoryCount: b.memoryCount === undefined ? c.memoryCount : whole(b.memoryCount, 2, 40, c.memoryCount),
-    debounceSeconds: b.debounceSeconds === undefined ? c.debounceSeconds : whole(b.debounceSeconds, 2, 120, c.debounceSeconds),
+    debounceSeconds: b.debounceSeconds === undefined ? c.debounceSeconds : whole(b.debounceSeconds, 1, 120, c.debounceSeconds),
     promoDays: b.promoDays === undefined ? c.promoDays : whole(b.promoDays, 1, 30, c.promoDays),
     testNumbers: b.testNumbers === undefined ? c.testNumbers : [...new Set((Array.isArray(b.testNumbers) ? b.testNumbers : String(b.testNumbers).split(/[\s,;]+/)).map((n) => digitsOf(n)).filter((n) => n.length >= 10))],
   };

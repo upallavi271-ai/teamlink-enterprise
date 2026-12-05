@@ -69,7 +69,7 @@ function AiForm() {
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
         <Field label="AI replies before a person takes over"><input className="input" type="number" min="1" max="50" value={c.maxTurns} onChange={set('maxTurns')} /></Field>
         <Field label="Messages it remembers"><input className="input" type="number" min="2" max="40" value={c.memoryCount} onChange={set('memoryCount')} /></Field>
-        <Field label="Wait for more messages (seconds)"><input className="input" type="number" min="2" max="120" value={c.debounceSeconds} onChange={set('debounceSeconds')} /></Field>
+        <Field label="Wait for more messages (seconds)"><input className="input" type="number" min="1" max="120" value={c.debounceSeconds} onChange={set('debounceSeconds')} /></Field>
         <Field label="A reply counts for a promotion for (days)"><input className="input" type="number" min="1" max="30" value={c.promoDays} onChange={set('promoDays')} /></Field>
       </div>
       <Btn primary onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Btn>

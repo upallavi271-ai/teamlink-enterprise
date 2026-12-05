@@ -1,6 +1,6 @@
 // The form page itself: one plain HTML page for a phone, no login, nothing loaded from elsewhere.
 const F = require('./candidateFormFields');
-const { STATE_CITIES } = require('./educationJobs');
+const { PLACES, TOWNS } = require('./candidateFormPlaces');
 
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const forScript = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
@@ -16,7 +16,8 @@ const notice = (text) => page(`<div class="card"><p>${esc(text)}</p></div>`);
 
 const boxes = (name, values, chosen) => `<div class="boxes">${values.map((v) => `<label><input type="checkbox" name="${name}" value="${esc(v)}"${(chosen || []).includes(v) ? ' checked' : ''}> ${esc(v)}</label>`).join('')}</div>`;
 const req = ' <b class="req">*</b>';
-const cap = (c) => c[0].toUpperCase() + c.slice(1);
+
+const option = (v) => `<option value="${esc(v)}">${esc(v)}</option>`;
 
 // runs in the candidate's browser (written without template strings)
 const SCRIPT = `
@@ -29,6 +30,15 @@ var shown=false;
 function refresh(){var q=picked('qualifications');all('[data-for]').forEach(function(e){e.classList.toggle('hide',q.indexOf(e.getAttribute('data-for'))<0)});
 var kept=shown?picked('documents'):DOCS;shown=true;var box=$('#docs');box.textContent='';
 docList().forEach(function(v){var l=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.name='documents';i.value=v;i.checked=kept.indexOf(v)>=0;l.appendChild(i);l.appendChild(document.createTextNode(' '+v));box.appendChild(l)})}
+function el(tag,text){var e=document.createElement(tag);if(text)e.textContent=text;return e}
+function tick(name,value,on,label){var l=el('label'),i=el('input');i.type='checkbox';i.name=name;i.value=value;i.checked=on;l.appendChild(i);l.appendChild(document.createTextNode(' '+(label||value)));return l}
+function chosenBox(v){return all('#chosen input').filter(function(e){return e.value===v})[0]}
+function choose(v,on){var c=chosenBox(v);if(on&&!c){var l=tick('preferred',v,true);l.firstChild.onchange=function(){l.remove();towns()};$('#chosen').appendChild(l)}if(!on&&c)c.parentNode.remove()}
+function districts(){var d=$('#district'),list=PLACES[$('#state').value]||[];d.textContent='';d.appendChild(el('option','Choose district'));d.firstChild.value='';
+list.forEach(function(x){var o=el('option',x[0]);o.value=x[0];d.appendChild(o)});$('#districtPick').classList.toggle('hide',!list.length);towns()}
+function towns(){var box=$('#towns'),name=$('#district').value,row=(PLACES[$('#state').value]||[]).filter(function(x){return x[0]===name})[0];box.textContent='';$('#townPick').classList.toggle('hide',!row);if(!row)return;
+row[1].map(function(t){return[t,t]}).concat([[name+' district','Anywhere in '+name+' district']]).forEach(function(p){var l=tick('town',p[0],!!chosenBox(p[0]),p[1]);l.firstChild.onchange=function(){choose(p[0],this.checked)};box.appendChild(l)})}
+$('#state').onchange=districts;$('#district').onchange=towns;all('#chosen label').forEach(function(l){l.firstChild.onchange=function(){l.remove();towns()}});
 function industry(){$('#ind').classList.toggle('hide',Number($('#teachingYears').value)>0)}
 all('input[name=qualifications]').forEach(function(e){e.onchange=refresh});$('#teachingYears').oninput=industry;$('#currentLocation').setAttribute('list','cities');refresh();industry();
 function data(){var d={};all('#f input[type=text],#f input[type=tel],#f input[type=email],#f input[type=number],#f select,#f textarea').forEach(function(e){if(e.name)d[e.name]=e.value.trim()});
@@ -51,8 +61,8 @@ $('#msg').textContent='Your details are saved. We will contact you about suitabl
 
 function form({ data: d = {}, jobPlaces = [], hasResume = '', editing = false }) {
   const text = (name, label, { type = 'text', must = false } = {}) => `<label class="f" for="${name}">${label}${must ? req : ''}</label><input id="${name}" name="${name}" type="${type}" value="${esc(d[name])}">`;
-  const cities = F.STATES.map((s) => [s, String(STATE_CITIES[s] || '').split(' ').filter(Boolean).map(cap)]);
-  const allCities = [...new Set([...jobPlaces, ...cities.flatMap(([, c]) => c)])];
+  const allCities = [...new Set([...jobPlaces, ...TOWNS])];
+  const others = (d.preferred || []).filter((x) => !jobPlaces.includes(x));
   const friend = (i) => { const r = (d.references || [])[i] || {}; return `<label class="f">Friend ${i + 1}</label><input type="text" class="rn" placeholder="Name" value="${esc(r.name)}"><input type="tel" class="rp" placeholder="Mobile number" value="${esc(r.phone)}"><input type="text" class="rr" placeholder="Qualification / role" value="${esc(r.role)}">`; };
   return page(`<p class="small">${editing ? 'You can edit your details this one time. The newest details are kept.' : 'Fill your details. Fields marked * are required.'}</p>
 <form id="f" novalidate>
@@ -64,7 +74,10 @@ function form({ data: d = {}, jobPlaces = [], hasResume = '', editing = false })
 <div class="card"><h2>Salary</h2>${text('currentSalary', 'Current salary (0 if none)', { must: true })}${text('expectedSalary', 'Expected salary', { must: true })}<label class="f">These figures are${req}</label><div class="boxes">${[['month', 'Per month'], ['year', 'Per year']].map(([v, l]) => `<label><input type="radio" name="salaryPer" value="${v}"${d.salaryPer === v ? ' checked' : ''}> ${l}</label>`).join('')}</div></div>
 <div class="card"><h2>Location</h2>${text('currentLocation', 'Current location (city)')}<datalist id="cities">${allCities.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
 <label class="f">Preferred locations</label>${jobPlaces.length ? `<p class="small">Where we have jobs now:</p>${boxes('preferred', jobPlaces, d.preferred)}` : ''}
-${cities.map(([s, c]) => `<details><summary>${esc(s)}</summary>${boxes('preferred', c.filter((x) => !jobPlaces.includes(x)), d.preferred)}</details>`).join('')}${text('preferredOther', 'Any other location')}</div>
+<p class="small">Other places: choose the state, then the district, then tick the towns.</p><div class="boxes" id="chosen">${others.map((v) => `<label><input type="checkbox" name="preferred" value="${esc(v)}" checked> ${esc(v)}</label>`).join('')}</div>
+<label class="f" for="state">State</label><select id="state"><option value="">Choose state</option>${F.STATES.map(option).join('')}</select>
+<div id="districtPick" class="hide"><label class="f" for="district">District</label><select id="district"></select></div>
+<div id="townPick" class="hide"><label class="f">City / town</label><div class="boxes" id="towns"></div></div>${text('preferredOther', 'Any other location')}</div>
 <div class="card"><h2>Documents available with you${req}</h2><div class="boxes" id="docs"></div></div>
 <div class="card"><h2>Notice period and resume</h2><label class="f" for="notice">Notice period</label><select id="notice" name="notice"><option value="">Choose</option>${F.NOTICE.map((n) => `<option${d.notice === n ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
 <label class="f" for="resume">Resume (PDF or Word, up to 10 MB)${req}</label><input id="resume" type="file" accept=".pdf,.doc,.docx">${hasResume ? `<p class="small">Already with us: ${esc(hasResume)}. Attach only to change it.</p>` : ''}</div>
@@ -72,7 +85,7 @@ ${cities.map(([s, c]) => `<details><summary>${esc(s)}</summary>${boxes('preferre
 <p id="err" class="err"></p><button type="submit">See my details</button></form>
 <div id="check" class="card hide"><h2>Are these details correct?</h2><pre id="sum"></pre><p class="small">By continuing you agree that TeamLink may save these details and your resume and contact you about suitable jobs.</p><p id="err2" class="err"></p><button type="button" id="yes">Yes, continue with my profile</button><button type="button" id="edit" class="alt">Edit / add more details</button></div>
 <div id="done" class="card hide"><p id="msg"></p></div>
-<script>var HAS=${forScript(!!hasResume)},DOCS=${forScript(d.documents || [])};${SCRIPT}</script>`);
+<script>var HAS=${forScript(!!hasResume)},DOCS=${forScript(d.documents || [])},PLACES=${forScript(PLACES)};${SCRIPT}</script>`);
 }
 
 module.exports = { form, notice };
