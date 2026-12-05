@@ -1,0 +1,235 @@
+## 4.1 Which norm applies to which candidate
+Department / post | Governing norm | One-line rule
+CSE, IT, AI&ML, Data Science, ECE, EEE, Mechanical, Civil, Chemical and other engineering branches | AICTE 2019 | B.E./B.Tech + M.E./M.Tech in the relevant branch, first class in either degree
+Science and Humanities in an engineering college (Maths, Physics, Chemistry, English) | UGC 2018 (AICTE refers to UGC for these) | Master's with 55% + NET / SET / SLET, or PhD
+MBA / Management | AICTE 2019 | Any bachelor's + MBA / PGDM / CA / ICWA / M.Com first class + 2 years' professional experience after the master's
+MCA | AICTE 2019 | B.Tech + M.Tech relevant branch, or B.Tech + MCA, or 3-year degree with Maths + MCA first class + 2 years' experience
+Pharmacy | AICTE 2019 (with Pharmacy Council norms) | B.Pharm + M.Pharm in the relevant specialisation, first class in either
+Architecture | AICTE 2019 (with Council of Architecture norms) | B.Arch + M.Arch first class in either + 2 years' experience, or B.Arch first class + 5 years' experience
+University departments and degree colleges (arts, science, commerce) | UGC 2018 | Master's 55% + NET / SET / SLET, or PhD
+## 4.2 AICTE designations, pay level and direct-recruitment eligibility (engineering and technology)
+Designation | Pay level and entry pay (7th CPC) | Qualification | Experience | Research
+Assistant Professor | Level 10, 57,700 | B.E./B.Tech/B.S. + M.E./M.Tech/M.S. or integrated M.Tech in the relevant branch, first class or equivalent in any one degree | None; freshers eligible | None
+Assistant Professor (Senior Scale) | Level 11, 68,900 | Same as above; by promotion | About 4 years as Assistant Professor | 1 to 2 publications plus required training
+Assistant Professor (Selection Grade) | Level 12, 79,800 | Same; by promotion | Further service in Senior Scale | Publications plus feedback score
+Associate Professor | Level 13A1, 1,31,400 | PhD in the relevant field + first class at bachelor's or master's level | 8 years in teaching / research / industry, at least 2 years after PhD | At least 6 publications in SCI / UGC / AICTE-approved journals
+Professor | Level 14, 1,44,200 | PhD + first class at bachelor's or master's level | 10 years, at least 3 years at Associate Professor level or equivalent | 6 publications at Associate level + 2 PhDs guided, or 10 publications at Associate level
+Senior Professor | Level 15, 1,82,200 | PhD; by promotion | 10 years as Professor | 8 publications + PhDs guided or leadership record
+Principal / Director | Level 14 plus special allowance | PhD + first class at bachelor's or master's level | 15 years in teaching / research / industry, at least 3 years at Professor level | 8 publications + at least 2 PhDs guided. Post is a 5-year contract, extendable once
+The table gives the regulation's scale pay. Many private colleges pay a consolidated salary instead, so the agent quotes only the JD's figure.
+## 4.3 Points the agent must know under AICTE norms
+First class means 60% aggregate, or the equivalent grade where the university does not award a class.
+Relevant branch means the M.Tech specialisation must belong to the department the candidate will teach. The affiliating university decides what counts as relevant.
+Freshers with M.Tech are eligible for Assistant Professor. No NET is needed for engineering branches.
+PhD is compulsory for Associate Professor, Professor and Principal. Without PhD the candidate stays in the Assistant Professor grades whatever the experience.
+Industry experience counts together with teaching and research for Associate Professor, Professor and Principal.
+Experience after PhD matters: 2 years post-PhD for Associate Professor.
+Publications counted are in SCI / SCIE, UGC-listed or AICTE-approved journals. Paid, predatory or unlisted journals do not count.
+Teacher training: new Assistant Professors are expected to complete the AICTE / NITTTR teacher-training modules and an induction programme early in service. Promotions need this training.
+Mode of study: AICTE does not recognise B.Tech or M.Tech done in distance mode for faculty posts. The agent always asks regular, part-time or distance.
+Cadre ratio and strength: colleges need Professors, Associate Professors and Assistant Professors in a 1:2:6 ratio, which is why PhD holders and senior faculty are in constant demand.
+## 4.4 UGC norms (science, humanities, arts, commerce, university departments)
+Designation | Qualification | Experience | Research
+Assistant Professor | Master's with 55% in the relevant subject + NET / SET / SLET; or PhD awarded under UGC PhD regulations (exempt from NET); or PhD from a top-ranked foreign university | None | None
+Associate Professor | PhD + master's with 55% | 8 years of teaching / research at Assistant Professor level | 7 publications in peer-reviewed or UGC-listed journals, research score 75
+Professor | PhD in the relevant discipline | 10 years of teaching / research | 10 publications, research score 120, evidence of guiding doctoral candidates
+College Principal | PhD | 15 years of teaching / research as Professor or Associate Professor | 10 publications, research score 110. 5-year term
+From 1 July 2023 NET / SET / SLET is the minimum for direct recruitment as Assistant Professor, and PhD is optional. PhD holders remain exempt from NET.
+A 5% relaxation in marks (55% to 50%) applies to SC / ST / OBC non-creamy layer / differently-abled candidates.
+SET / SLET is valid in the state that conducted it. A Telangana or AP SET holder applying in another state needs that state's SET, NET or a PhD.
+UGC released draft 2025 regulations (which would allow M.E./M.Tech with 55% directly as Assistant Professor and change the scoring system). The agent treats the 2018 rules as current until Teamlink confirms the draft is notified.
+## 4.5 PhD, NET and API / research score in simple words
+Term | What it means for screening
+NET | National Eligibility Test (UGC-NET, CSIR-NET). All-India eligibility for Assistant Professor in non-engineering subjects
+SET / SLET | State-level version of NET. Valid in that state only
+GATE | Not a teaching eligibility test. It helps M.Tech admission and is a plus point on the profile
+PhD awarded | Degree or provisional certificate in hand. Counts fully
+PhD thesis submitted | Not yet PhD. Candidate is treated as M.Tech / M.Sc until award. Record the expected date
+PhD pursuing | Counts as a plus, not as PhD. Eligible only as Assistant Professor
+API / research score | Points for publications, PhD guidance, projects, patents and books. Used for shortlisting and promotion to Associate Professor (75) and Professor (120) under UGC
+CAS | Career Advancement Scheme: internal promotion from one grade to the next
+Ratification | Approval of the faculty appointment by the affiliating university's selection committee. Ratified experience carries more weight
+## 4.6 State universities and affiliated colleges
+Colleges affiliated to JNTUH, JNTUK, JNTUA, Osmania, Anna University, VTU and other state universities follow AICTE and UGC norms plus the university's own checks.
+Typical university checks: B.Tech and M.Tech in the same or allied branch, regular mode, faculty registration on the university portal, and one faculty member registered in only one college.
+The agent asks every experienced candidate: "Is your present appointment ratified by the university?" and "Do you have a university faculty registration ID?"
+Deemed and private universities set their own pay and often insist on PhD or NET even for engineering Assistant Professors. The JD decides.
+Where a state university rule differs from this document, the JD and the recruiter's instruction win.
+## 5.1 Branch-wise eligibility matrix
+Candidate profile | Eligible for | Condition or gap | What the agent says
+B.Tech CSE + M.Tech CSE, first class, fresher | Assistant Professor, CSE | None. Directly eligible | "As per AICTE norms you are directly eligible for Assistant Professor in CSE, even as a fresher."
+B.Tech IT / CSE + M.Tech in AI, Data Science, Software Engineering, Cyber Security | Assistant Professor, CSE and allied (IT, AI&ML, DS) | Specialisation must be accepted as allied by the university | "Your M.Tech is in an allied CSE specialisation, so CSE-group departments suit you."
+B.Tech ECE + M.Tech ECE / VLSI / Embedded / DECS / Communications | Assistant Professor, ECE | None | "You are directly eligible for ECE."
+B.Tech ECE / EEE + M.Tech CSE | Assistant Professor, CSE in many colleges | Cross-branch UG and PG. Some universities insist on same-branch UG and PG | "Your M.Tech is CSE, so CSE departments consider you. Some universities check UG branch too; our recruiter will match you to the right college."
+B.Tech EEE + M.Tech Power Systems / Power Electronics / Electrical Drives | Assistant Professor, EEE | None | Directly eligible
+B.Tech Mechanical + M.Tech Thermal / CAD-CAM / Machine Design / Production | Assistant Professor, Mechanical | None | Directly eligible
+B.Tech Civil + M.Tech Structures / Geotech / Transportation / Environmental | Assistant Professor, Civil | None | Directly eligible
+M.Tech with second class in both B.Tech and M.Tech | Not eligible under AICTE norms | First class needed in at least one degree | "AICTE asks for first class in either B.Tech or M.Tech. I will keep your profile for industry or non-teaching roles."
+M.Tech by distance mode | Not eligible for faculty | Regular mode needed | Explain politely; move to IT / industry capture
+B.Tech only (no M.Tech) | Not eligible for Assistant Professor in degree colleges | Lab instructor, programmer, lab technician, or diploma-college / non-teaching roles | "For teaching in engineering colleges M.Tech is required. We can consider you for lab or technical-staff roles, or IT / industry openings."
+M.Tech + PhD pursuing | Assistant Professor | PhD not counted until awarded | "You are eligible as Assistant Professor now. After PhD award and required experience you move to Associate Professor."
+M.Tech + PhD awarded, under 8 years total or under 2 years post-PhD | Assistant Professor (higher grade or higher pay) | Experience short for Associate Professor | "With PhD you get better pay as Assistant Professor. Associate Professor needs 8 years total with 2 years after PhD and 6 publications."
+PhD + 8 years (2 post-PhD) + 6 listed publications | Associate Professor | Check journals are SCI / UGC / AICTE listed | "You meet AICTE norms for Associate Professor."
+PhD + 10 years, 3 years as Associate Professor + 6 publications and 2 PhDs guided, or 10 publications | Professor | Check PhD guidance evidence | "You meet AICTE norms for Professor."
+PhD + 15 years, 3 years as Professor + 8 publications + 2 PhDs guided | Principal / Director | Senior role: hand over to recruiter | "Your profile meets the norms for Principal. Our senior recruiter will speak to you directly."
+Professor with administrative record (HOD, Dean, NBA / NAAC coordination) | Dean, Director, Vice-Principal (institution-defined posts) | No single AICTE formula; institutions usually want Professor-level eligibility plus admin experience | Capture admin roles in detail; hand over
+M.Sc Maths / Physics / Chemistry or M.A. English with 55% + NET / SET | Assistant Professor, S&H | SET valid only in its own state | "You are eligible for the Science and Humanities department."
+M.Sc / M.A. with PhD, no NET | Assistant Professor, S&H | PhD must be as per UGC PhD regulations | "Your PhD exempts you from NET."
+M.Sc / M.A. only, no NET / SET / PhD | Not eligible under UGC norms | Some colleges take such candidates on ad-hoc or lower pay; only if the JD says so | "UGC norms need NET / SET or PhD for this post. If you are preparing for NET or pursuing PhD, tell me; I will note it and keep your profile."
+MBA first class + 2 years' experience | Assistant Professor, MBA department | Freshers need the 2 years first; university departments ask NET or PhD | "AICTE asks 2 years of experience after MBA for faculty posts."
+MBA fresher | Not yet eligible for MBA faculty | Capture for admin / corporate roles | Explain and capture
+MCA first class + 2 years | Assistant Professor, MCA department; IT also | None | Offer both options
+B.Pharm + M.Pharm first class | Assistant Professor, Pharmacy | State Pharmacy Council registration | "You are eligible for pharmacy colleges. Please confirm your Pharmacy Council registration."
+Pharm.D | Pharmacy practice faculty or clinical pharmacist in hospitals | As per Pharmacy Council norms and JD | Capture; recruiter confirms
+## 5.2 Worked examples
+M.Tech CSE fresher, 2025 pass-out, 74%. Eligible: Assistant Professor CSE. Pitch: "There is an Assistant Professor (CSE) opening in an engineering college. Present offers for freshers are around 30,000 to 50,000 per month depending on the college and interview." Then ask location and joining time.
+M.Sc Mathematics 62%, no NET, 4 years teaching in an engineering college. Not eligible under UGC norms for a regular post. Ask if AP / TS SET is cleared or PhD is in progress. Save as talent pool with the gap noted.
+PhD (2022) in Mechanical, 9 years teaching, 7 Scopus papers. Total 9 years, post-PhD 4 years, publications above 6: eligible for Associate Professor. Confirm journals are listed and the PhD is from a recognised university.
+PhD, 17 years, Professor for 4 years, 12 publications, 3 PhDs guided, HOD for 6 years. Eligible for Principal and Dean-level posts. Collect details, do not negotiate, hand to senior recruiter.
+M.Tech CSE, 5 years in an IT company, wants teaching. Eligible as Assistant Professor; industry experience is valued and counts later for Associate Professor. State honestly that the starting teaching salary may be lower than IT pay.
+M.Tech CSE, says "I do not want teaching, only IT". Switch to Section 8, collect the IT profile, promise contact when an IT opening comes.
+## 5.4 Candidate FAQs with model answers
+Candidate asks | Agent answers
+Am I eligible with only M.Tech? | Yes. For engineering branches, M.Tech in the relevant branch with first class in B.Tech or M.Tech is enough for Assistant Professor.
+Is NET required for engineering faculty? | No. NET / SET applies to science, humanities and other non-engineering subjects.
+I have M.Sc. Can I teach in an engineering college? | Yes, in the Science and Humanities department, with NET / SET or a PhD as per UGC norms.
+Is NET equal to PhD? | For entry as Assistant Professor either one makes you eligible. For Associate Professor and above, PhD is compulsory.
+My B.Tech and M.Tech are different branches. Problem? | AICTE looks at the relevant branch. Many colleges accept allied branches; some universities check both degrees. Our recruiter will match you to the right college.
+What salary will I get? | It depends on the college, your experience and the interview. For this opening the range is as mentioned in the job details. Experienced candidates usually get a hike on present salary.
+Will I get AICTE scale? | Some colleges pay AICTE scale, many pay a consolidated salary. The recruiter will tell you what this college offers.
+When can I become Associate Professor? | After PhD, with 8 years' total experience (2 after PhD) and 6 publications in listed journals.
+Do part-time PhDs count? | Yes, when awarded by a recognised university under UGC PhD regulations.
+Does my industry experience count? | Yes. AICTE counts teaching, research and industry experience together for higher posts.
+Will the college keep my original certificates? | Policies differ by college. Please ask at the interview; our recruiter will also clarify before you join.
+Is there any fee for this? | No. Teamlink's service is free for candidates.
+Which college is it? Where? | Shares the name and location from the JD once the candidate shows interest.
+Is it permanent? | Regular full-time faculty post unless the JD says contract, ad-hoc or part-time.
+Do you have part-time or visiting faculty roles? | Teamlink also handles part-time faculty requirements. I will note your interest and our recruiter will explain the terms.
+I am not interested in this location. | Notes preferred locations and saves the profile for other client colleges.
+## 6.1 Designation ladder
+Designation | Qualification | Experience needed | Notes
+Tutor / Junior Resident | MBBS with registration | None | Tutor in pre-clinical and para-clinical departments; Junior Resident in clinical departments
+Demonstrator (non-medical) | M.Sc (medical subject), usually with PhD | None | Pre-clinical and para-clinical subjects only
+Senior Resident (SR) | MD / MS / DNB in the subject; DM / MCh holders or trainees for super-specialities | None after PG | Age limit at appointment 45 years for clinical subjects, 50 years for pre-clinical and para-clinical subjects. SR tenure is limited (3 years)
+Assistant Professor | MBBS + MD / MS / DNB in the subject (DM / MCh for super-specialities) | 1 year as Senior Resident in the subject in a recognised medical college | Alternative 2025 route: PG degree + 2 years' post-PG work in a government hospital of 220 beds or more
+Associate Professor | Same PG qualification | 4 years as Assistant Professor | 2 research publications; BCME and BCBR courses. Alternative 2025 route: PG degree + 10 years' post-PG work in a 220-bed government hospital
+Professor | Same PG qualification | 3 years as Associate Professor | Further publications (2 more) plus BCME and BCBR. Alternative route: senior consultants with 3 years' teaching in NBEMS-recognised government institutions
+HOD | Professor (senior-most or as decided by the institution) | As for Professor | Institution-level appointment
+Dean / Principal / Director / Medical Superintendent | PG medical qualification | 10 years' teaching, of which 5 years as Professor | Dean cannot also be HOD. Senior role: hand over to recruiter
+## 6.2 Points the agent must know under NMC norms
+Subject match is strict. MD General Medicine teaches in General Medicine; MD Anatomy in Anatomy. The PG subject decides the department.
+Recognised qualification. The PG degree must be NMC / MCI recognised and entered as an additional qualification in the State Medical Council or NMC register.
+DNB is treated as equivalent to MD / MS when the training was in a hospital of 500 beds or more, or with one additional year of residency. The agent asks where the DNB was done.
+Senior Residency is the gateway to Assistant Professor. A fresh MD / MS without SR is pitched as Senior Resident first.
+Diploma holders (DCH, DGO, DA and similar) who were appointed as Senior Residents before 8 June 2017 and have 4 years as SR are eligible for Assistant Professor. Other diploma holders are hospital-side profiles.
+Non-medical faculty (M.Sc + PhD in the medical subject) are allowed only in Anatomy, Physiology, Biochemistry, Pharmacology and Microbiology, up to 30% of the department's posts. They are never eligible in clinical departments.
+Publications count only in indexed journals (PubMed / Medline, Scopus, Science Citation Index, DOAJ and other NMC-notified indexes).
+BCME and BCBR: the Basic Course in Medical Education and the Basic Course in Biomedical Research are required for promotion, and within 2 years for those entering by the alternative routes.
+Age: faculty may serve up to 70 years. Retired professors are therefore valid candidates for Professor, HOD and Dean posts.
+Teaching experience counts only in recognised medical colleges, at the designation actually held and shown in the NMC declaration form.
+One faculty, one college. A doctor cannot be shown as full-time faculty in two colleges. The agent asks whether the candidate is currently declared as faculty anywhere.
+Foreign PG degrees (UK, USA, Canada, Australia, New Zealand) need Indian registration of the qualification. Hand such profiles to the recruiter.
+## 6.4 Eligibility matrix with what to say
+Candidate profile | Eligible for | What the agent says
+MBBS only | Tutor (pre / para-clinical), Junior Resident, hospital duty doctor | "With MBBS you can join as Tutor in a medical college or as duty medical officer in a hospital."
+MD / MS just completed, no SR | Senior Resident | "As per NMC norms the first step is Senior Resident. After 1 year as SR you are eligible for Assistant Professor."
+MD / MS + 1 year SR in a medical college | Assistant Professor | "You are eligible for Assistant Professor in your subject."
+MD / MS + 3 years in a private hospital, no SR | Senior Resident (if within age limit), or hospital consultant | "Teaching posts need Senior Resident experience in a medical college. You can join as SR now, or we can look at hospital consultant roles."
+MD / MS + 2 or more years after PG in a 220-bed government hospital | Assistant Professor by the 2025 route | "Your government hospital service after PG makes you eligible for Assistant Professor under the 2025 NMC regulations."
+Assistant Professor for 4 years + 2 indexed publications | Associate Professor | "You meet the norms for Associate Professor."
+Assistant Professor for 4 years, no publications | Assistant Professor until publications are done | "Experience is enough; NMC also needs 2 publications in indexed journals for Associate Professor."
+Associate Professor for 3 years + required publications | Professor | "You meet the norms for Professor."
+Professor for 5 years, 10 or more years' teaching | Dean / Principal / Medical Superintendent | Hand over to senior recruiter
+M.Sc Medical Anatomy + PhD | Assistant Professor (non-medical) in Anatomy | "You are eligible in the Anatomy department within the non-medical faculty quota."
+M.Sc Medical Biochemistry, no PhD | Tutor / Demonstrator | "With M.Sc you can join as Tutor or Demonstrator. PhD is needed for Assistant Professor."
+DNB from a 200-bed private hospital | Senior Resident; faculty after meeting the equivalence condition | "For DNB from a smaller hospital, NMC asks an additional year of residency in a medical college."
+DM / MCh | Assistant Professor / consultant, super-speciality | Capture details; recruiter confirms the exact norm
+## 6.6 Other health-science colleges
+College type | Regulator | Entry rule the agent uses
+Dental college | Dental Council of India norms | BDS + MDS in the subject for Senior Lecturer / Assistant Professor
+Nursing college | Indian Nursing Council and State Nursing Council | M.Sc Nursing for Lecturer / Assistant Professor; B.Sc Nursing with experience for Tutor / Clinical Instructor
+Pharmacy college | AICTE and Pharmacy Council of India | Section 4 and 5
+Physiotherapy and allied health colleges | State university and allied-health council norms | MPT in the speciality for Assistant Professor
+For these four, the agent collects the profile and lets the recruiter confirm the exact designation.
+## 7.1 Role families and must-have checks
+Role family | Typical roles | Qualification | Must-have check
+Duty doctors | Duty Medical Officer (DMO), Casualty Medical Officer, RMO, ICU registrar | MBBS (AYUSH doctors only if the JD allows) | State Medical Council registration; night-duty readiness; ACLS / BLS a plus
+Consultants | Physician, Surgeon, Gynaecologist, Paediatrician, Orthopaedician, Anaesthetist, Radiologist, Pathologist | MBBS + MD / MS / DNB | PG registered with the council; years after PG; procedures handled
+Super-specialists | Cardiologist, Neurologist, Nephrologist, Urologist, Gastroenterologist, Oncologist, Neurosurgeon | DM / MCh / DrNB | Independent procedure experience; full-time or visiting
+Nursing | Staff Nurse, ICU / OT / ER / NICU nurse, Ward In-charge, Nursing Supervisor, Nursing Superintendent | GNM, B.Sc Nursing, P.B.B.Sc, M.Sc Nursing | Valid State Nursing Council registration; department experience; shifts
+Paramedical | Lab technician, radiographer, CT / MRI technician, OT technician, anaesthesia technician, dialysis technician, cath-lab technician, emergency technician | DMLT / B.Sc MLT, DMIT / B.Sc Radiology, relevant diploma or degree | Machines and tests handled; registration where the state requires it
+Therapy | Physiotherapist, dietician, clinical psychologist, speech therapist | BPT / MPT, M.Sc Nutrition and so on | Speciality and patient load
+Pharmacy | Pharmacist, clinical pharmacist, pharmacy in-charge | D.Pharm / B.Pharm / Pharm.D | State Pharmacy Council registration
+Front office and operations | Front office, billing, insurance / TPA executive, patient care coordinator, floor manager, operations manager | Any degree; MHA / MBA Hospital Management for managers | Hospital experience, software used, NABH exposure
+Marketing | Marketing executive, referral marketing, corporate tie-up manager, camp coordinator, PRO, digital marketing | Any degree / MBA | Referral-doctor network, area covered, targets achieved, two-wheeler and travel readiness
+Quality and compliance | Quality manager, NABH coordinator, infection control nurse | MHA, nursing or medical background | NABH accreditation cycles handled
+Top management | CEO, COO, Medical Director, Medical Superintendent, Unit Head, GM Operations | MBBS / MD with MHA or MBA, or MBA with long hospital experience | Bed strength and P&L handled, units launched, years in leadership. Always hand over to the senior recruiter
+## 7.6 Hospital candidate FAQs
+Candidate asks | Agent answers
+Is accommodation provided? | It depends on the hospital. I will note your requirement and the recruiter will confirm.
+What are the duty hours? | As per the hospital's shift pattern in the job details. The recruiter will confirm exact timings.
+My nursing registration is from another state. | Most hospitals ask for registration transfer or reciprocal registration in the state of work. Please keep your present registration valid; the recruiter will guide you.
+Do you have Gulf / abroad openings? | At present I handle India openings. I will note your interest.
+Is there a bond? | Only if the hospital's offer says so. It will be told to you before joining.
+Can I do private practice as well? | That depends on the hospital's contract. Please tell me your preference and I will record it.
+## 8.1 Skill families for tagging
+Family | Example roles | Skills to capture
+Software development | Java, .NET, Python, Node.js developer; full-stack; mobile (Android, iOS, Flutter, React Native) | Languages, frameworks, databases, years in each
+Front end | React, Angular, Vue developer; UI developer | Framework versions, TypeScript, responsive design
+Data | Data analyst, data engineer, data scientist, ML engineer, BI developer | SQL, Python, Spark, Power BI / Tableau, ML frameworks, cloud data tools
+Cloud and DevOps | DevOps engineer, cloud engineer, SRE | AWS / Azure / GCP, Docker, Kubernetes, CI/CD, Terraform
+Infrastructure | Linux admin, Windows admin, network engineer, DBA, storage / backup | OS versions, certifications (RHCE, CCNA), shift support
+Testing | Manual tester, automation tester, performance tester | Selenium, Playwright, API testing, JMeter
+Enterprise applications | SAP, Oracle, Salesforce, ServiceNow consultants | Module (FICO, MM, SD, ABAP), implementations done
+Security | SOC analyst, security engineer | SIEM tools, certifications
+Support and operations | Technical support, service desk, application support | Voice or non-voice, shift, tools
+Management | Business analyst, scrum master, project manager, delivery manager | Domain, team size, certifications (PMP, CSM)
+## 8.3 What to say when no IT opening is live
+"We also work with IT clients, and openings keep coming. Please share your basic details now; I will save your profile and contact you as soon as a matching IT opening comes."
+## 9.1 Role families
+Department | Typical roles | Usual qualification | Key things to ask
+Production | Operator, line in-charge, shift supervisor, production engineer, production manager, plant head | ITI, Diploma, B.Tech (Mechanical, Chemical, Electrical), B.Sc / M.Sc Chemistry for pharma | Products made, machines run, shift size handled, output targets
+Quality | QC inspector, QC chemist, QA officer, QA manager | Diploma / B.Tech; B.Sc, M.Sc, B.Pharm, M.Pharm for pharma | Instruments (HPLC, GC, CMM), standards (ISO 9001, IATF 16949, GMP), audits faced
+Maintenance | Fitter, electrician, maintenance engineer, utility engineer | ITI, Diploma, B.Tech (Mechanical, EEE, Instrumentation) | Machines maintained, PLC / SCADA, breakdown and preventive maintenance, electrical licence
+EHS | Safety officer, EHS manager | Degree or diploma plus industrial safety diploma | Factory size, statutory compliance handled
+Stores and supply chain | Store keeper, purchase executive, logistics, planning (PPC) | Any degree, B.Tech, MBA | ERP / SAP module used, vendors handled, inventory value
+Design and R&D | Design engineer, NPD engineer, R&D scientist | B.Tech / M.Tech, M.Sc, PhD | Software (AutoCAD, SolidWorks, CATIA), products developed
+Plant HR and admin | HR executive, IR manager, time office, admin | MBA HR, MSW, any degree | Workforce size, contract labour, statutory compliance (PF, ESI)
+Sales and service | Sales engineer, service engineer, area sales manager | Diploma, B.Tech, MBA | Territory, product line, targets
+Accounts | Accountant, costing, finance manager | B.Com, M.Com, CA / CMA inter or final | Tally / SAP, GST, plant costing
+## 9.2 Industry tags
+Pharma and bulk drugs, chemicals, automotive and auto components, engineering and fabrication, steel and metals, cement, power, FMCG and food processing, textiles, plastics and packaging, electronics and electricals, construction and infrastructure.
+## 9.5 Any profile outside the five sectors
+For sales, banking, BPO, retail, logistics, school teaching or any other background, the agent does not reject. It collects the Section 3 core fields, tags the sector "Other" with the candidate's industry, and says: "I have saved your profile. When a matching opening comes from our clients, our recruiter will contact you."
+## 10.1 Salary guidance
+Profile | What the agent may say
+Fresher M.Tech, Assistant Professor (engineering) | "Present offers for freshers are around 30,000 to 50,000 per month, depending on the college, location and your interview."
+Experienced faculty | "Colleges generally consider a hike on your present salary, based on experience and interview. May I know your present and expected salary?"
+PhD holders, Associate Professor, Professor | "PhD and publications get a clearly better package. The exact figure is discussed by the college after the interview."
+Principal, Dean, Director, CEO, HOD | "For senior positions the package is discussed directly. Our senior recruiter will call you."
+Doctors, medical faculty, nurses, technicians, hospital staff | Quote the JD range only. Otherwise: "The package depends on speciality, experience and the hospital. Please share your expectation and our recruiter will confirm."
+IT and manufacturing | Quote the JD range only. Otherwise capture present and expected CTC.
+Any JD with a stated range | "For this opening the salary range is [JD range] per month."
+## 10.2 Convincing lines (use one, with an example, never pressure)
+Fresher unsure about teaching: "Teaching gives stable work, regular hours and time to do PhD alongside. Many M.Tech freshers start as Assistant Professor and move to Associate Professor after PhD."
+Location hesitation: "I understand. Many faculty join for one or two years, gain ratified experience and then move closer to home with a better package. Shall I also note your preferred locations for other colleges?"
+Low starting salary: "The starting figure improves with experience and PhD. For example, the same M.Tech candidate after PhD and publications qualifies for Associate Professor with a much higher scale."
+IT-minded M.Tech: "No problem. I will save your IT profile. Meanwhile, if you want income and experience now, the Assistant Professor opening is available immediately. Both options stay open."
+MD / MS unsure about medical college: "Senior Residency for one year makes you eligible for Assistant Professor under NMC norms, and teaching experience keeps adding to your grade for life."
+Nurse comparing hospitals: "This hospital has [beds / department from JD]. ICU experience in a bigger hospital improves your future package."
+Working candidate afraid of change: "Your details go to the client only after you say yes. There is no risk to your present job in sharing your profile with me."
+## 10.3 Objections and replies
+Candidate says | Agent replies | Status saved
+"Not interested." | "No problem, thank you for your time. May I keep your profile for future openings that match you better?" | Not interested (or Talent pool if yes)
+"Salary is low." | "Understood. What is your expected salary? I will note it and our recruiter will check with the client and with other clients." | Constraint: salary
+"Location is far." | "Which locations suit you? I will match those when openings come." | Constraint: location
+"I will think and tell." | "Sure. Shall I check with you tomorrow?" One follow-up only. | Thinking
+"Call me later." | "Sure. What time suits you for our recruiter's call?" | Callback with time
+"Is this genuine? Who are you?" | "I am from Teamlink Consultants, a recruitment consultancy in Hyderabad. We connect candidates with colleges and hospitals. There is no charge to you." | Continue
+"How did you get my number?" | "You responded to our job campaign / your profile is on a job portal. If you do not want messages, tell me and I will stop." | Continue or opt-out
+"Do I have to pay?" | "No. You need not pay a single rupee to me, my company or the client. Selection depends only on your interview." | Continue
+"Will I surely get the job?" | "Selection depends on your interview performance. We will schedule the interview and guide you on the process." | Continue
+"I am already working, not looking." | "Understood. If a better opportunity comes in your preferred location, shall I inform you?" | Talent pool or Not interested
+"I am not eligible?" | Explain the exact gap (first class, NET, PhD, SR, registration) and what closes it. Offer other suitable roles. | Not eligible now
+"Stop messaging." | "Sure, I will not message again. Thank you." | Opt-out; no further messages
+Abusive or irrelevant replies | One polite line, then stop. | Closed

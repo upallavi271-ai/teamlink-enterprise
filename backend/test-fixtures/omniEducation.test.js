@@ -136,6 +136,20 @@ ${q}` }];
   assert.equal(again2.state.key, 'teaching');
   const vol = F.turn('Ravi, M.Tech CSE, fresher, expecting 4 LPA', F.turn('Interested', undefined, 'v').state, 'v').state;
   assert.equal(vol.key, 'location'); assert.ok(vol.answers.salary && vol.answers.teaching && vol.answers.qualification);
+  // the founder's certificate / data / interview answers; each fits one WhatsApp reply
+  const C = require('../src/omniwa/educationConcerns');
+  for (const [w, want] of [['I am not ready to submit my certificates', /remain with you/], ['it is illegal to collect certificates', /surrender/], ['why should I share all my data? I already shared my CV', /valid question/], ['when will the interview and process happen?', /shortlists your profile/], ['certificates ivvanu', /deposit cheyyalsina/]]) {
+    const x = await E.reply({}, w, { model, history: [], job, openJobs, state: { key: 'docs10', answers: {} }, save: async (st) => { assert.ok(st.key !== 'docs10' && !Object.values(st.answers).includes(w), 'stored as an answer'); } });
+    assert.match(x.reply, want, w);
+  }
+  for (const w of ['Yes I have all certificates', "I don't have my OD yet", 'I will submit my documents', 'M.Tech CSE']) assert.equal(C.concernReply(w), null, w);
+  for (const c of C.CONCERNS) assert.ok(c[1].length <= 640 && c[2].length <= 640, c[1].slice(0, 30));
+  // the knowledge base reaches the model with the closest lines; unconfirmed practice is left out
+  const Kb = require('../src/omniwa/educationKb');
+  assert.match(Kb.search('Is NET required for engineering faculty?'), /SET applies to science/);
+  assert.ok(!Kb.SECTIONS.some((x) => /NPTEL/.test(x.lines.join(' '))));
+  await E.reply({}, 'can I become associate professor without phd', { model, history: [], job, openJobs: async () => null });
+  assert.match(seen, /KNOWLEDGE BASE:\s*\[/);
   console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

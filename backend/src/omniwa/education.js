@@ -10,6 +10,8 @@ const FAQ = require('./educationFaq.json');
 const Flow = require('./educationFlow');
 const Topics = require('./educationTopics');
 const Jobs = require('./educationJobs');
+const Kb = require('./educationKb');
+const { concernReply } = require('./educationConcerns');
 const { fixSpelling } = require('./educationSpell');
 
 const KEY = 'omni.wa.educationNumbers';
@@ -96,7 +98,7 @@ const RULES = `You are TeamLink Consultants' WhatsApp assistant for faculty / ed
 - Be professional and clear. Never write paragraphs.
 - If the message is not a question, thank them in one line.
 - First understand what they mean (interest, doubt, objection, a question about openings or applying), even with spelling mistakes, and answer THAT.
-- Use only OUR MESSAGE, THE JOB DESCRIPTION, OPEN NOW and APPROVED ANSWERS below for facts.
+- Use only OUR MESSAGE, THE JOB DESCRIPTION, OPEN NOW, APPROVED ANSWERS and KNOWLEDGE BASE below for facts. The job description wins over the knowledge base. Say eligibility as per AICTE / UGC / NMC norms, and that the college takes the final decision. Never ask for Aadhaar, PAN, bank details, passwords or OTPs.
 - NEVER answer only "our recruiter will confirm it". Say what you DO know that helps; if one exact detail is missing, say you will get that detail, and give one honest reason to go ahead.
 - A question about the job (role, salary, location, qualification, experience, timings, openings) is answered from THE JOB DESCRIPTION only.
 - Never promise a job, selection, salary or date. We never charge candidates money.
@@ -142,6 +144,19 @@ async function answer(conv, typed, deps) {
   // the question about this job that is still owed follows every other answer
   const owed = Flow.again(deps.state);
   if (fixed) return { ctx, calls, reply: `${fixed}${owed}`, written: true, trusted: [WEBSITE] };
+  // certificate, data and interview-date worries: TeamLink's own words, and never stored as an answer
+  const concern = concernReply(input, TENGLISH.test(String(input || '')) || /\bivva/i.test(String(input || '')) || !!(deps.state && deps.state.te));
+  if (concern) {
+    const st = deps.state;
+    // worried about documents: "no certificates are needed now", so we stop asking for them
+    if (st && st.key && /certificat|original|document|memo/i.test(String(input || ''))) {
+      const answers = { docs10: 'not now', docsug: 'not now', docspg: 'not now', docsexp: 'not now', ...(st.answers || {}) };
+      const next = { ...st, answers, key: /^docs/.test(st.key) ? Flow.nextKey(answers) : st.key };
+      if (deps.save) await deps.save(next);
+      return { ctx, calls, reply: `${concern}${Flow.again(next)}`, written: true };
+    }
+    return { ctx, calls, reply: `${concern}${owed}`, written: true };
+  }
   const findJobs = deps.openJobs || Jobs.openJobs;
   const te = TENGLISH.test(String(input || ''));
   const mine = (st) => Object.values((st && st.answers) || {}).join(' ').slice(0, 300);
@@ -235,12 +250,14 @@ ${te ? 'Final salary interview tarvata college decide chesthundi andi.' : 'The c
   const job = jobText(deps.job);
   const approved = hits.length ? hits.map((h) => `Q: ${h.q}\nA: ${h.a}`).join('\n') : 'None for this question.';
   ctx.facts.push(job, approved);
+  const known = Kb.search(`${input} ${before}`);
+  if (known) ctx.facts.push(known);
   const about = JOB_Q.test(String(input || '')) && deps.job && deps.job.available ? '\nThis question is about the job: use THE JOB DESCRIPTION.' : '';
   const promo = (deps.sent || []).slice(0, 2).map((b) => String(b).slice(0, 900)).join('\n---\n');
   if (promo) ctx.facts.push(promo);
   const open = await findJobs(`${input} ${before}`, mine(deps.state)).catch(() => null);
   if (open) ctx.facts.push(open.list);
-  const system = `${RULES}\n${detail ? LONG : SHORT}${about}\n\nOUR MESSAGE TO THIS CANDIDATE:\n${promo || 'Not on record.'}\n\nTHE JOB DESCRIPTION:\n${job}\n\nOPEN NOW (from our system):\n${open ? open.list : 'Not available.'}\n\nAPPROVED ANSWERS:\n${approved}`;
+  const system = `${RULES}\n${detail ? LONG : SHORT}${about}\n\nOUR MESSAGE TO THIS CANDIDATE:\n${promo || 'Not on record.'}\n\nTHE JOB DESCRIPTION:\n${job}\n\nOPEN NOW (from our system):\n${open ? open.list : 'Not available.'}\n\nAPPROVED ANSWERS:\n${approved}\n\nKNOWLEDGE BASE:\n${known || 'Nothing on this.'}`;
   const out = await deps.model(system, history, {});
   if (out.handoff === true) ctx.handoff = 'An education candidate asked something the script and the job description do not answer';
   let said = typeof out.reply === 'string' ? out.reply.trim() : '';
