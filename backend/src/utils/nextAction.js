@@ -199,10 +199,10 @@ const INTERNAL_CHAIN = {
   TL_REVIEW: ['Book the interview / Reject', 'HR'],
   INTERVIEW_SCHEDULED: ['Confirm Interview', 'HR'],
   INTERVIEW_COMPLETED: ['Record Feedback', 'HR'],
-  SELECTED: ['Prepare / Send Offer', 'HR'],
-  OFFER: ['Follow Up Offer', 'HR'],
-  OFFER_ACCEPTED: ['Confirm Joining', 'HR'],
-  JOINED: ['Create HRMS Employee', 'HR'],
+  SELECTED: ['Make and send the offer letter', 'HR'],
+  OFFER: ['Offer accepted? (when they reply)', 'HR'],
+  OFFER_ACCEPTED: ['Send the joining letter, then Joined', 'HR'],
+  JOINED: ['HRMS login with the company email', 'HR'],
   HIRED: ['No Action', '—'],
   HOLD: ['Review Hold', 'HR'],
   REJECTED: ['No Action', '—'],
@@ -272,7 +272,7 @@ async function build(stamp, t0 = Date.now()) {
       where: { completedAt: null },
       select: {
         id: true, applicationId: true, dueDate: true, dueTime: true, ownerUserId: true, ownerName: true, ownerRole: true,
-        nextAction: true, autoCreated: true, createdAt: true, updatedAt: true, createdById: true,
+        nextAction: true, autoCreated: true, purpose: true, createdAt: true, updatedAt: true, createdById: true,
       },
       orderBy: { createdAt: 'desc' },
     }),
@@ -599,7 +599,9 @@ function nextActionFor(app, ctx = {}) {
   const r = app && app.requirement;
   const fu = ctx.followUp !== undefined ? ctx.followUp : (app && app.id ? snap.openFu.get(app.id) || null : null);
   // A follow-up the SYSTEM made for the old 'prepare the offer' flow does not override a client-hiring step.
-  const openFu = fu && !fu.completedAt && !(ov && fu.autoCreated) ? fu : null;
+  // (internal hiring, 2026-12-05) the automatic "Prepare and send the offer letter" chase is the Selected step's: past it, it no longer speaks
+  const staleOfferChase = !!(fu && internal && fu.autoCreated && fu.purpose === 'Offer' && stage !== 'SELECTED');
+  const openFu = fu && !fu.completedAt && !(ov && fu.autoCreated) && !staleOfferChase ? fu : null;
   const enteredMs = stageEnteredAt(app, snap);
   const est = live ? entryEstimate(app, snap) : { ms: enteredMs, estimated: false, source: null };
   let dueAt = null;

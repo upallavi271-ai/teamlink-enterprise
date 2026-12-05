@@ -2962,7 +2962,12 @@ const walkinRouted = (a) => !!a && (a.kind === 'prepare_offer' || (a.kind === 'l
 
 // THE ONE NEXT ACTION: the move THIS login owns at this step, as one button
 // that does it; anyone else sees whose move it is.
-function NextCell({ c, ctx, onOpen }) {
+function NextCell({ c: row, ctx, onOpen }) {
+  // a step saved on this row moves it on at once (founder 2026-12-05: "accepted ani pettaganey, automatic ga update avvali"); the list's
+  // reload then brings the same
+  const [stepNow, setStepNow] = useState(null);
+  useEffect(() => { setStepNow(null); }, [row.currentStage, row.latestApplicationId]);
+  const c = stepNow && stepNow !== row.currentStage ? { ...row, currentStage: stepNow, nextAction: '', pipelineStatus: stepNow === 'REJECTED' ? 'Rejected' : row.pipelineStatus } : row;
   const live = c.pipelineStatus === 'Active' || c.pipelineStatus === 'Hold';
   const acts = live && ctx ? nextActionsFor(ctx.user, c.currentStage, { stage: c.currentStage, requirement: { internal: !!c.internal } }) : [];
   const menu = ctx ? ctx.menuFor(c) : [];
@@ -2988,7 +2993,7 @@ function NextCell({ c, ctx, onOpen }) {
           <AskToBook applicationId={c.id} requested={c.interviewRequest || null} onDone={() => ctx.reload && ctx.reload()} />
         )}
         {/* internal hiring: HR records the in-person interview's result (Selected / Rejected with a reason / Joined into a department) */}
-        {live && c.internal && <WalkinResult c={c} hideButton={acts.some(walkinRouted)} onDone={() => ctx && ctx.reload && ctx.reload()} />}
+        {live && c.internal && <WalkinResult c={c} hideButton={acts.some(walkinRouted)} onDone={(st) => { if (st) setStepNow(st); if (ctx && ctx.reload) ctx.reload(); }} />}
         {live && c.interviewRequest && !(ctx && askable(ctx.user, c.currentStage, c.interviewStatus, c.internal)) && <InterviewRequested request={c.interviewRequest} />}
         {acts.length === 0 && live && c.pipelineStatus === 'Hold' && (
           <button type="button" className="link-btn cpl-next" onClick={onOpen}>Review hold →</button>

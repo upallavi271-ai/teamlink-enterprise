@@ -193,12 +193,12 @@ staff.post('/result/:id', wrap(async (req, res) => {
       if (!reason && !detail) return res.status(400).json({ error: 'Say why: pick a reason.' });
       if (reason === 'Other' && !detail) return res.status(400).json({ error: 'With "Other", write what happened.' });
       await move('REJECTED', { rejectedBy: side, reasonCategory: reason || 'Other', reasonDetail: detail || null, comment: detail || reason });
-      return res.json({ ok: true, message: `${who}: rejected (${reason || 'Other'}).` });
+      return res.json({ ok: true, stage: 'REJECTED', message: `${who}: rejected (${reason || 'Other'}).` });
     }
     if (['HOLD', 'REJECTED'].includes(await stageNow())) return res.status(409).json({ error: `${who} is on hold or rejected. Bring them back on their profile first.` });
     await recordInterview();
     if (!['SELECTED', 'OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED'].includes(await stageNow())) await move('SELECTED', { comment: note || 'Selected in the walk-in interview' });
-    if (result === 'SELECTED') return res.json({ ok: true, message: `${who}: selected.` });
+    if (result === 'SELECTED') return res.json({ ok: true, stage: 'SELECTED', message: `${who}: selected.` });
 
     // JOINED
     const day = String(b.joiningDate || '').slice(0, 10);
@@ -234,7 +234,7 @@ staff.post('/result/:id', wrap(async (req, res) => {
       if (emp) empMsg = ` HRMS employee ${emp.employeeCode || ''} is in ${dept}${team ? ` · ${team}` : ''}.`;
     }
     await logAudit({ userId: req.user.id, action: 'Internal hire joined', entity: 'Application', entityId: app.id, toValue: [dept, team].filter(Boolean).join(' · '), reason: `Joining ${day}` });
-    return res.json({ ok: true, message: `${who}: joined ${dept}${team ? ` · ${team}` : ''} on ${day.split('-').reverse().join('/')}.${empMsg}` });
+    return res.json({ ok: true, stage: await stageNow(), message: `${who}: joined ${dept}${team ? ` · ${team}` : ''} on ${day.split('-').reverse().join('/')}.${empMsg}` });
   } catch (e) {
     if (e && e.status) return res.status(e.status).json({ error: e.message });
     throw e;
@@ -268,6 +268,10 @@ const flowMove = async (user, app, stage, body = {}, opts = {}) => {
   if (out.status >= 300) { const e = new Error((out.body && out.body.error) || `Could not move ${app.candidate ? app.candidate.name : 'this person'} on.`); e.status = out.status; throw e; }
   return out.body;
 };
+// the old flow's automatic chase ("Prepare and send the offer letter (Offers tab)") is done once the letter went
+async function closeOfferChase(app, user) {
+  await prisma.applicationFollowUp.updateMany({ where: { applicationId: app.id, completedAt: null, autoCreated: true, purpose: 'Offer' }, data: { completedAt: new Date(), completedById: user ? user.id : null, completedNote: 'Closed automatically - the offer letter was emailed.' } }).catch(() => null);
+}
 const flowWrap = (fn) => wrap(async (req, res) => {
   try { return await fn(req, res); } catch (e) { if (e && e.status) return res.status(e.status).json({ error: e.message }); throw e; }
 });
@@ -339,7 +343,9 @@ staff.post('/flow/:id/offer/send', flowWrap(async (req, res) => {
   const out = await OLM.sendNow(app.id, req.user, { trigger: 'Generate offer letter' });
   if (out.state !== 'SENT') return res.status(out.status || 409).json({ error: out.message });
   if (app.stage === 'SELECTED') await flowMove(req.user, app, 'OFFER', { comment: 'Offer letter emailed to the candidate' }, { viaFlow: true, silent: true, skipNotice: true });
-  res.json({ ok: true, message: `${out.message} When they reply that they accept, press "Offer accepted".` });
+  await prisma.application.update({ where: { id: app.id }, data: { offerStatus: 'Offer Released' } }).catch(() => null);
+  await closeOfferChase(app, req.user);
+  res.json({ ok: true, stage: 'OFFER', message: `${out.message} When they reply that they accept, press "Offer accepted".` });
 }));
 
 staff.post('/flow/:id/accepted', flowWrap(async (req, res) => {
@@ -347,7 +353,9 @@ staff.post('/flow/:id/accepted', flowWrap(async (req, res) => {
   if (error) return res.status(status).json({ error });
   if (app.stage !== 'OFFER') return res.status(409).json({ error: app.stage === 'OFFER_ACCEPTED' ? 'Already marked accepted.' : 'Send the offer letter first.' });
   await flowMove(req.user, app, 'OFFER_ACCEPTED', { comment: clip(req.body && req.body.note, 300) || 'The candidate accepted the offer (reply to the offer letter mail)' }, { viaFlow: true, silent: true, skipNotice: true });
-  res.json({ ok: true, message: `${app.candidate ? app.candidate.name : 'The candidate'} accepted the offer. Now send the joining letter.` });
+  await prisma.application.update({ where: { id: app.id }, data: { offerStatus: 'Offer Accepted' } }).catch(() => null);
+  await closeOfferChase(app, req.user);
+  res.json({ ok: true, stage: 'OFFER_ACCEPTED', message: `${app.candidate ? app.candidate.name : 'The candidate'} accepted the offer. Now send the joining letter.` });
 }));
 
 function joiningDetails(q) {
@@ -377,7 +385,7 @@ staff.post('/flow/:id/joining-letter', flowWrap(async (req, res) => {
   if (out.state !== 'SENT') return res.status(out.status || 409).json({ error: out.message });
   await prisma.application.update({ where: { id: app.id }, data: { joiningDate: j.d.joiningDate, joiningStatus: 'Joining Scheduled' } });
   await OLM.saveOverride(app.id, { joiningDate: j.d.joiningDate, joiningLetter: { ...j.d, sentAt: new Date().toISOString(), sentByName: req.user.name || null } }, req.user);
-  res.json({ ok: true, message: `${out.message} On the day they come, press "Joined".` });
+  res.json({ ok: true, stage: 'OFFER_ACCEPTED', message: `${out.message} On the day they come, press "Joined".` });
 }));
 
 staff.post('/flow/:id/login', flowWrap(async (req, res) => {

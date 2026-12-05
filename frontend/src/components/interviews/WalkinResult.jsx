@@ -84,7 +84,7 @@ function ResultDialog({ c, onClose, onDone }) {
       const body = { result, note };
       if (result === 'REJECTED') Object.assign(body, { rejectedBy: side, reasonCategory: reason, reasonDetail: detail });
       const r = await api.post(`/walkin/result/${c.id}`, body);
-      onDone(r.data.message);
+      onDone(r.data.message, r.data.stage);
     } catch (e) { setErr(errOf(e, 'Could not save the result.')); setBusy(false); }
   };
   const ready = result === 'SELECTED' || (result === 'REJECTED' && reason && (reason !== 'Other' || detail.trim()));
@@ -135,7 +135,7 @@ function OfferDialog({ c, flow, onClose, onDone }) {
   useEffect(() => { loadOptions().then((d) => { setOpt(d); if (o.department && !d.departments.some((x) => x.name === o.department)) { setDept('__new'); setNewDept(o.department); } }).catch(() => setOpt({ departments: [] })); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const saveDetails = () => api.post(`/walkin/flow/${c.id}/offer`, { designation, department: dept === '__new' ? newDept.trim() : dept, location, joiningDate, monthlySalary: stipend, confirmedCtc: ctc });
   const see = async () => { setErr(''); setBusy('see'); try { await saveDetails(); await openPdf(`/walkin/flow/${c.id}/offer.pdf`); } catch (e) { setErr(e.message && !e.response ? e.message : errOf(e, 'Could not make the letter.')); } setBusy(''); };
-  const send = async () => { setErr(''); setBusy('send'); try { await saveDetails(); const r = await api.post(`/walkin/flow/${c.id}/offer/send`); onDone(r.data.message); } catch (e) { setErr(errOf(e, 'Could not send the letter.')); setBusy(''); } };
+  const send = async () => { setErr(''); setBusy('send'); try { await saveDetails(); const r = await api.post(`/walkin/flow/${c.id}/offer/send`); onDone(r.data.message, r.data.stage); } catch (e) { setErr(errOf(e, 'Could not send the letter.')); setBusy(''); } };
   const email = flow.candidate && flow.candidate.email;
   const ready = designation.trim() && (dept === '__new' ? newDept.trim() : dept) && joiningDate;
   return (
@@ -167,7 +167,7 @@ function AcceptDialog({ c, flow, onClose, onDone }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [resend, setResend] = useState(false);
-  const yes = async () => { setErr(''); setBusy(true); try { const r = await api.post(`/walkin/flow/${c.id}/accepted`); onDone(r.data.message); } catch (e) { setErr(errOf(e, 'Could not save.')); setBusy(false); } };
+  const yes = async () => { setErr(''); setBusy(true); try { const r = await api.post(`/walkin/flow/${c.id}/accepted`); onDone(r.data.message, r.data.stage); } catch (e) { setErr(errOf(e, 'Could not save.')); setBusy(false); } };
   if (resend) return <OfferDialog c={c} flow={flow} onClose={onClose} onDone={onDone} />;
   const m = flow.offerMail;
   return (
@@ -195,7 +195,7 @@ function JoiningDialog({ c, flow, onClose, onDone, onSkip }) {
   const [err, setErr] = useState('');
   const body = { joiningDate, reportingTime, place, reportingTo };
   const see = async () => { setErr(''); setBusy('see'); try { await openPdf(`/walkin/flow/${c.id}/joining-letter.pdf`, body); } catch (e) { setErr(e.message); } setBusy(''); };
-  const send = async () => { setErr(''); setBusy('send'); try { const r = await api.post(`/walkin/flow/${c.id}/joining-letter`, body); onDone(r.data.message); } catch (e) { setErr(errOf(e, 'Could not send the joining letter.')); setBusy(''); } };
+  const send = async () => { setErr(''); setBusy('send'); try { const r = await api.post(`/walkin/flow/${c.id}/joining-letter`, body); onDone(r.data.message, r.data.stage); } catch (e) { setErr(errOf(e, 'Could not send the joining letter.')); setBusy(''); } };
   const ready = joiningDate && reportingTime && place.trim();
   return (
     <Modal title={`Joining letter: ${c.name}`} onClose={onClose} footer={(
@@ -228,7 +228,7 @@ function JoinedDialog({ c, flow, onClose, onDone }) {
   useEffect(() => { loadOptions().then((d) => { setOpt(d); if (flow.offer.department && !d.departments.some((x) => x.name === flow.offer.department)) { setDept('__new'); setNewDept(flow.offer.department); } }).catch(() => setOpt({ departments: [] })); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
     setErr(''); setBusy(true);
-    try { const r = await api.post(`/walkin/result/${c.id}`, { result: 'JOINED', joiningDate: day, department: dept === '__new' ? newDept.trim() : dept, team }); onDone(`${r.data.message} Next: "HRMS login" with the company email.`); } catch (e) { setErr(errOf(e, 'Could not save the joining.')); setBusy(false); }
+    try { const r = await api.post(`/walkin/result/${c.id}`, { result: 'JOINED', joiningDate: day, department: dept === '__new' ? newDept.trim() : dept, team }); onDone(`${r.data.message} Next: "HRMS login" with the company email.`, r.data.stage); } catch (e) { setErr(errOf(e, 'Could not save the joining.')); setBusy(false); }
   };
   const ready = day && (dept === '__new' ? newDept.trim() : dept);
   return (
@@ -265,7 +265,7 @@ function LoginDialog({ c, flow, onClose, onDone }) {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const save = async () => { setErr(''); setBusy(true); try { const r = await api.post(`/walkin/flow/${c.id}/login`, { companyEmail: email, createMailbox: mailbox, password }); onDone(r.data.message); } catch (e) { setErr(errOf(e, 'Could not make the login.')); setBusy(false); } };
+  const save = async () => { setErr(''); setBusy(true); try { const r = await api.post(`/walkin/flow/${c.id}/login`, { companyEmail: email, createMailbox: mailbox, password }); onDone(r.data.message, r.data.stage); } catch (e) { setErr(errOf(e, 'Could not make the login.')); setBusy(false); } };
   return (
     <Modal title={`HRMS login: ${e0.name} (${e0.employeeCode || ''})`} onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="button" className="btn btn-primary" disabled={busy || !email.trim()} onClick={save}>{busy ? 'Making…' : 'Make the login and send the details'}</button></>}>
       <p className="small-muted" style={{ marginTop: 0 }}>{`${e0.department || ''}${e0.team ? ` · ${e0.team}` : ''}. The sign-in details go to their personal mail (${e0.personalEmail || e0.email || 'on the profile'}); they sign in with the company email and set a new password at the first sign-in.`}</p>
@@ -279,7 +279,7 @@ function LoginDialog({ c, flow, onClose, onDone }) {
   );
 }
 
-const LABEL = { SELECTED: 'Offer letter', OFFER: 'Offer accepted?', OFFER_ACCEPTED: 'Joining', JOINED: 'HRMS login', HIRED: 'HRMS login' };
+const LABEL = { SELECTED: 'Offer letter', OFFER: 'Offer accepted?', OFFER_ACCEPTED: 'Joining letter / Joined', JOINED: 'HRMS login', HIRED: 'HRMS login' };
 
 // the Candidates rows carry the candidate's id in c.id and the application's in c.latestApplicationId
 const appIdOf = (c) => (c && (c.latestApplicationId || c.rowId || c.id)) || null;
@@ -325,7 +325,7 @@ export default function WalkinResult({ c: row, onDone, hideButton = false }) {
     try { const r = await api.get(`/walkin/flow/${c.id}`); setFlow(r.data); setOpen(true); } catch (x) { setErr(errOf(x, 'Could not open it.')); }
   };
   startRef.current = () => start();
-  const done = (m) => { setOpen(false); setMsg(m); if (onDone) onDone(); };
+  const done = (m, st) => { setOpen(false); setMsg(m); if (onDone) onDone(st || null); };
   const close = () => setOpen(false);
   let dialog = null;
   if (open) {

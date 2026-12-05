@@ -137,13 +137,13 @@ export function nextActionsFor(user, stage, app = null) {
       // THE NEXT STEP AFTER SELECTED (founder 2026-11-05: "select ayyaka, step move cheyyadaniki raavteldhu"): "Move step" cannot skip the
       // offer, so the offer is made here. HR makes it, then approves and sends it on the Offers screen (internal hiring has no TL step).
       if (is('hr', 'recruiter', 'tl') && can(user, 'ats', 'interviews', 'Offers', 'edit')) {
-        if (app.offerStatus === OFFER_PREPARED) out.push({ id: 'offers', label: 'Approve & send offer (Offers screen)', kind: 'link', href: '/ats/offers' });
+        if (app.offerStatus === OFFER_PREPARED) out.push({ id: 'offers', label: 'Send offer', kind: 'link', href: '/ats/offers' });
         else out.push({ id: 'prepare_offer', label: 'Prepare offer', kind: 'prepare_offer' });
       }
     } else if (stage === 'OFFER') {
-      if (is('hr', 'recruiter', 'tl') && can(user, 'ats', 'interviews', 'Offers', 'view')) out.push({ id: 'offers', label: 'Offer answer (Offers screen)', kind: 'link', href: '/ats/offers' });
+      if (is('hr', 'recruiter', 'tl') && can(user, 'ats', 'interviews', 'Offers', 'view')) out.push({ id: 'offers', label: 'Offer accepted?', kind: 'link', href: '/ats/offers' });
     } else if (stage === 'OFFER_ACCEPTED') {
-      if (is('hr', 'recruiter', 'tl') && can(user, 'ats', 'interviews', 'Joining', 'edit') && app.joiningStatus !== 'Dropped') out.push({ id: 'joined', label: 'Mark joined', kind: 'popup', popup: 'joined', to: 'JOINED' });
+      if (is('hr', 'recruiter', 'tl') && can(user, 'ats', 'interviews', 'Joining', 'edit') && app.joiningStatus !== 'Dropped') out.push({ id: 'joined', label: 'Joining letter / Joined', kind: 'popup', popup: 'joined', to: 'JOINED' });
     } else if (stage === 'JOINED') {
       if (is('hr') && can(user, 'ats', 'interviews', 'Internal Hiring', 'approve')) out.push({ id: 'hrms', label: 'Add as employee', kind: 'hrms' });
     }
