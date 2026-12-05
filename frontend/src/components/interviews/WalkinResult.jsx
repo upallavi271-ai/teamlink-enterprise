@@ -292,7 +292,7 @@ export function openWalkinStep(c) {
   return detail.handled;
 }
 
-export default function WalkinResult({ c: row, onDone, hideButton = false }) {
+export default function WalkinResult({ c: row, onDone, hideButton = false, fallback = '' }) {
   const c = row ? { ...row, id: appIdOf(row) } : row;
   const [can, setCan] = useState(false);
   const [open, setOpen] = useState(false);
@@ -316,8 +316,13 @@ export default function WalkinResult({ c: row, onDone, hideButton = false }) {
     api.get(`/walkin/flow/${c.id}`).then((r) => { if (on) setFlow(r.data); }).catch(() => {});
     return () => { on = false; };
   }, [can, c && c.id, stage]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!can || !c || !c.internal || stage === 'REJECTED') return msg ? <span className="small-muted" style={{ fontSize: 11.5 }}>{msg}</span> : null;
-  if (after && !(flow && flow.employee && !flow.employee.hasLogin)) return msg ? <span className="small-muted" style={{ fontSize: 11.5 }}>{msg}</span> : null;
+  if (!can || !c || !c.internal || stage === 'REJECTED') return msg || fallback ? <span className="small-muted" style={{ fontSize: 11.5 }}>{msg || fallback}</span> : null;
+  // joined: the login step while the employee has none; once made, a plain done line
+  if (after && !(flow && flow.employee && !flow.employee.hasLogin)) {
+    const e1 = flow && flow.employee;
+    const line = msg || (e1 ? `Done: ${e1.employeeCode || 'employee'} signs in with ${e1.companyEmail || e1.email || 'their login'}` : (flow ? 'No HRMS employee yet' : ''));
+    return line ? <span className="small-muted" style={{ fontSize: 11.5 }}>{line}</span> : null;
+  }
   const label = BEFORE.includes(stage) ? LABEL[stage] : 'Result';
   const start = async (e) => {
     if (e) e.stopPropagation(); setErr('');

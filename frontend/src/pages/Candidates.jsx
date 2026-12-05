@@ -2993,7 +2993,8 @@ function NextCell({ c: row, ctx, onOpen }) {
           <AskToBook applicationId={c.id} requested={c.interviewRequest || null} onDone={() => ctx.reload && ctx.reload()} />
         )}
         {/* internal hiring: HR records the in-person interview's result (Selected / Rejected with a reason / Joined into a department) */}
-        {live && c.internal && <WalkinResult c={c} hideButton={acts.some(walkinRouted)} onDone={(st) => { if (st) setStepNow(st); if (ctx && ctx.reload) ctx.reload(); }} />}
+        {/* (a Joined / Hired row is not "live" any more, but its HRMS login may still be to make) */}
+        {(live || ['JOINED', 'HIRED'].includes(c.currentStage)) && c.internal && <WalkinResult c={c} fallback={live ? '' : (c.nextAction && c.nextAction !== '—' ? c.nextAction : '—')} hideButton={acts.some(walkinRouted)} onDone={(st) => { if (st) setStepNow(st); if (ctx && ctx.reload) ctx.reload(); }} />}
         {live && c.interviewRequest && !(ctx && askable(ctx.user, c.currentStage, c.interviewStatus, c.internal)) && <InterviewRequested request={c.interviewRequest} />}
         {acts.length === 0 && live && c.pipelineStatus === 'Hold' && (
           <button type="button" className="link-btn cpl-next" onClick={onOpen}>Review hold →</button>
@@ -3003,7 +3004,7 @@ function NextCell({ c: row, ctx, onOpen }) {
             {c.nextAction || '—'}
           </span>
         )}
-        {!live && <span className="small-muted">{c.nextAction && c.nextAction !== '—' ? c.nextAction : '—'}</span>}
+        {!live && !(c.internal && ['JOINED', 'HIRED'].includes(c.currentStage)) && <span className="small-muted">{c.nextAction && c.nextAction !== '—' ? c.nextAction : '—'}</span>}
         {/* No "⋯" menu on the row (simplicity checklist #11): Move step,
             Schedule, Assign, Hold and Reject are visible buttons in the
             candidate window (row click) and in the bar that appears when
