@@ -35,6 +35,7 @@ const STEPS = [
   ['docsug', null, 'Do you have your B.Tech / degree marks memos, PC, CMM and Original Degree (OD)?', 'Mee B.Tech / degree memos, PC, CMM, OD unnaya?'],
   ['docspg', postGrad, 'Do you have your M.Tech / PG marks memos, PC, CMM and OD (and Ph.D. certificate, if any)?', 'Mee M.Tech / PG memos, PC, CMM, OD (Ph.D. certificate unte adi kooda) unnaya?'],
   ['docsexp', (a) => !noTeaching(a), 'Do you have your previous experience certificates and relieving letters?', 'Mee experience certificates, relieving letters unnaya?'],
+  ['email', null, 'May I have your email ID, please?', 'Mee email ID cheppandi?'],
   // what we hold is shown above this question (founder 2026-12-05)
   ['confirm', null, 'Are these details correct? Reply Yes, or send the correct one (example: Location: Guntur).', 'Ee details anni correct ga unnaya? Correct ayite Yes anandi, tappu unte correct detail pampandi (example: Location: Guntur).'],
   ['consent', null, 'May we save your details in our candidate database to contact you for suitable openings? (Yes / No)', 'Suitable openings kosam mee details maa database lo save cheyyochaa? (Yes / No)'],
@@ -92,6 +93,7 @@ function turn(input, state, campaignId, record) {
   const te = TENGLISH.test(t) || !!s.te;
   s.te = te;
   if (record) s.record = record;
+  if (record && record.email && s.answers.email === undefined) s.answers.email = record.email;
   const owed = () => (s.key ? ask(s.key, te, s) : '');
 
   // "how to apply?": the way in, and the first question
@@ -133,6 +135,8 @@ ${ask(key, te, s)}`, state: { ...s, key, field: false, askedAgain: true } };
     const goOn = (lead) => {
       s.answers.confirm = 'checked';
       s.key = nextKey(s.answers);
+      // a chat that had finished earlier: nothing is left to ask after the check
+      if (!s.key || (s.key === 'consent' && s.answers.consent !== undefined)) return { reply: `${lead} ${say(te, 'We have your details and will take it forward.', 'Mee details maa daggara unnayi, memu munduku teesukeltamu.')}`, state: { ...s, key: null, done: true }, handoff: `An education candidate checked their details${s.corrected ? `. Corrected: ${s.corrected.join('; ')}` : ''}`.slice(0, 300) };
       return { reply: `${lead} ${owed()}`.trim(), state: s };
     };
     if (Confirm.OK.test(t)) return goOn(say(te, 'Noted.', 'Sare andi.'));
@@ -150,6 +154,12 @@ ${ask(key, te, s)}`, state: { ...s, key, field: false, askedAgain: true } };
   if (objection) return { reply: `${say(te, objection[1], objection[2])}${owed() ? `\n\n${owed()}` : ''}`, state: s };
 
   if (!s.key) {
+    // finished earlier without a mail id or a check of the details (founder 2026-12-05): asked now
+    if (starts(t) && s.answers.consent !== undefined && s.answers.confirm === undefined) {
+      s.done = false;
+      s.key = s.answers.email === undefined ? 'email' : 'confirm';
+      return { reply: owed(), state: s };
+    }
     if (s.done || !starts(t)) return null;
     s.key = nextKey(s.answers);
     // everything was answered earlier: nothing is asked a second time
@@ -172,6 +182,15 @@ ${ask(key, te, s)}`, state: { ...s, key, field: false, askedAgain: true } };
     s.answers[asked] = 'told earlier';
     s.key = nextKey(s.answers);
     return { reply: `${say(te, 'Sorry about that, noted.', 'Sorry andi, note chesamu.')} ${owed()}`, state: s };
+  }
+  // a mail id that cannot be one is asked once more
+  if (asked === 'email') {
+    const mail = t.match(/[^\s@,;]+@[^\s@,;]+\.[a-z]{2,}/i);
+    if (!mail && !s.mailAsked && !/\b(no|ledu|nahi|don'?t have)\b/i.test(t)) return { reply: say(te, 'That does not look like an email ID. Please send it like name@gmail.com', 'Adi email ID laaga ledu andi. name@gmail.com laaga pampandi.'), state: { ...s, mailAsked: true } };
+    s.answers.email = mail ? mail[0] : t.slice(0, 120);
+    s.key = nextKey(s.answers);
+    if (s.key === 'consent' && s.answers.consent !== undefined) s.key = null;
+    return { reply: owed(), state: s };
   }
   s.answers[asked] = t.slice(0, 300);
   // told in the same message without being asked: kept, so it is not asked later
