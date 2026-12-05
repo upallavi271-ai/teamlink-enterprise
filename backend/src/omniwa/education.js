@@ -100,6 +100,12 @@ function whoReply(input, ownerName, te) {
 }
 
 // a lab post, which the faculty openings do not list (founder 2026-12-05): attend the interview first and ask the interviewer. Nothing is promised.
+// "am I eligible for any of these?" (founder 2026-12-05): we ask for their details (form or chat) and say then; nothing is decided or promised here
+const AM_I_ELIGIBLE = /\b(am|will) i\b[^.?]{0,40}\b(eligible|suitable|qualified|fit)\b|\bi am\b[^.?]{0,15}\beligible\b[^.]{0,40}\?|\b(can|could) i\b[^.?]{0,30}\bbe (eligible|considered)\b|\b(naa?ku|nenu)\b[^.?]{0,30}\beligib\w*|\beligible\s*(na+|aa+|ena|a)\s*\??\s*$/i;
+const eligibleReply = (input, te, url) => (AM_I_ELIGIBLE.test(String(input || ''))
+  ? (te ? 'Mee details pampandi andi; vaati batti meeru eligible aa kaada cheptamu.' : 'Please share your details with us. Based on them, we will tell you whether you are eligible.')
+    + (url ? '\n' + (te ? 'Ee form fill cheyyandi, leda ikkada chat lo cheppandi:' : 'Fill this form, or tell us here in the chat:') + '\n' + url : '')
+  : null);
 const LAB = /\blab(oratory)?\s*-?\s*(assistant|asst|faculty|technician|instructor|incharge|in-charge|programmer|job|post|role)/i;
 const labReply = (input, te) => {
   if (!LAB.test(String(input || ''))) return null;
@@ -238,6 +244,17 @@ async function answer(conv, typed, deps) {
   const owed = Flow.again(deps.state);
   const college = collegeReply(input, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
   if (college) return { ctx, calls, reply: `${college}${owed}`, written: true };
+  if (AM_I_ELIGIBLE.test(String(input || ''))) {
+    const speaks = TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te);
+    const link = deps.formLink ? await deps.formLink().catch(() => null) : null;
+    let next = owed;
+    if (!next && !(deps.state && deps.state.done)) {
+      const state = { campaignId: conv.campaignId || null, key: 'name', answers: {}, te: speaks };
+      if (deps.save) await deps.save(state);
+      next = Flow.again(state);
+    }
+    return { ctx, calls, written: true, ...(link ? { trusted: [link] } : {}), reply: eligibleReply(input, speaks, link) + next };
+  }
   const lab = labReply(input, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
   if (lab) return { ctx, calls, reply: `${lab}${owed}`, written: true };
   const who = whoReply(input, conv.ownerName, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));

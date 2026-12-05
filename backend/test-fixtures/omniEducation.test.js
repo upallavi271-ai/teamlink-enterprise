@@ -136,6 +136,8 @@ const E = require('../src/omniwa/education');
   assert.match(yes1.handoff, /Arrange an interview: 1, Monday/); assert.ok(yes1.state.done);
   // one reminder, only mid-questions, only to a test number, inside the window
   for (const hi of ['Hello\nYes', 'Hello sir', 'YES']) assert.equal(require('../src/omniwa/educationFlow').turn(hi, undefined, 'c1').state.key, 'name', hi);
+  const el = await require('../src/omniwa/education').reply({ campaignId: 'c1' }, 'As I am having more than 10 yrs am I eligible for any of the position mentioned here', { formLink: async () => 'https://x/f', history: [], sent: [] });
+  assert.ok(/whether you are eligible/.test(el.reply) && el.reply.split('https://x/f').length === 2 && /full name/.test(el.reply), el.reply);
   const R = require('../src/omniwa/educationRemind');
   const H = 3600000; const t0 = 100 * H;
   const c = { e164: '911', mode: 'ai', state: 'active', lastInboundAt: t0, lastAiAt: t0 + 1000, collected: JSON.stringify({ edu: { key: 'salary', answers: {} } }) };
