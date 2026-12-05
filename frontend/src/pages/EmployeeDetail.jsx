@@ -43,11 +43,25 @@ const EDIT_FIELDS = [
   'joiningDesignation',
 ];
 
+// The record view shows EVERY detail an employee can fill in (founder 2026-12-05: filled details were not visible to the Super Admin).
+// A viewer the server masks gets the date of birth as "12 Apr": shown as it came.
+const birthDate = (v) => {
+  const s = String(v || '');
+  return /^\d{4}-\d{2}-\d{2}/.test(s) ? new Date(`${s.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC' }) : s;
+};
+// Only the last four digits of Aadhaar are ever shown (and only those are kept).
+const aadhaarText = (e) => {
+  const v = String(e.aadhaarLast4 || e.aadhaarNumber || '');
+  return v ? `XXXX XXXX ${v.slice(-4)}` : '';
+};
+
 export default function EmployeeDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
   const FL = useFieldLayout();
+  // an address on one line; a field HR has paused in Manage Fields stays out
+  const addressText = (cols) => cols.filter((c) => !FL.paused(c)).map((c) => employee[c]).filter(Boolean).join(', ');
   // isHR draws WRITE controls here — granting edit access, ticking an
   // onboarding task, starting offboarding — so it asks Employee Management
   // EDIT and not only VIEW. A Manager and an Assistant Manager are view-only
@@ -670,6 +684,7 @@ export default function EmployeeDetail() {
               ['shift', 'Shift', employee.shift],
               ['employeeType', 'Employee Type', employee.employeeType],
               ['gender', 'Gender', employee.gender],
+              ['dateOfBirth', 'Date of Birth', birthDate(employee.dateOfBirth)],
               ['bloodGroup', 'Blood Group', employee.bloodGroup],
               ['dateOfJoining', 'Date of Joining', employee.dateOfJoining ? new Date(employee.dateOfJoining).toLocaleDateString() : ''],
               ['reportingManagerId', 'Reporting Manager', employee.reportingManager?.name],
@@ -681,10 +696,10 @@ export default function EmployeeDetail() {
           <div className="card">
             <h3 style={{ fontSize: 13, marginBottom: 8 }}>Address & Emergency Contact</h3>
             {!FL.paused('addressLine1') && (
-              <div className="kv"><span className="k">{FL.label('addressLine1', 'Current address')}</span><span>{[employee.addressLine1, !FL.paused('city') && employee.city, !FL.paused('state') && employee.state, !FL.paused('postalCode') && employee.postalCode].filter(Boolean).join(', ') || employee.address || '—'}</span></div>
+              <div className="kv"><span className="k">{FL.label('addressLine1', 'Current address')}</span><span>{addressText(['addressLine1', 'addressLine2', 'city', 'district', 'state', 'country', 'postalCode']) || employee.address || '—'}</span></div>
             )}
             {!FL.paused('permAddressLine1') && (
-              <div className="kv"><span className="k">Permanent address</span><span>{[employee.permAddressLine1, !FL.paused('permCity') && employee.permCity, !FL.paused('permState') && employee.permState, !FL.paused('permPostalCode') && employee.permPostalCode].filter(Boolean).join(', ') || '—'}</span></div>
+              <div className="kv"><span className="k">Permanent address</span><span>{addressText(['permAddressLine1', 'permAddressLine2', 'permCity', 'permDistrict', 'permState', 'permCountry', 'permPostalCode']) || '—'}</span></div>
             )}
             {!FL.paused('emergencyContactName') && (
               <div className="kv"><span className="k">{FL.label('emergencyContactName', 'Emergency Contact')}</span><span>{employee.emergencyContactName || '—'} {employee.emergencyContactRelation && !FL.paused('emergencyContactRelation') ? `(${employee.emergencyContactRelation})` : ''} {employee.emergencyContactPhone && !FL.paused('emergencyContactPhone') ? `— ${employee.emergencyContactPhone}` : ''}</span></div>
@@ -696,7 +711,9 @@ export default function EmployeeDetail() {
             {(isHR || isAdmin) && <CompanyEmailCard employeeId={employee.id} onChanged={load} />}
 
             <h3 style={{ fontSize: 13, margin: '14px 0 8px' }}>Bank & Statutory <span className="small-muted">(restricted)</span></h3>
-            {!FL.paused('bankName') && <div className="kv"><span className="k">{FL.label('bankName', 'Bank')}</span><span>{employee.bankName ? `${employee.bankName} · ${employee.bankAccountNumber || '—'}` : '—'}</span></div>}
+            {!FL.paused('bankName') && <div className="kv"><span className="k">{FL.label('bankName', 'Bank')}</span><span>{[employee.bankName, employee.bankAccountNumber].filter(Boolean).join(' · ') || '—'}</span></div>}
+            {!FL.paused('ifscCode') && <div className="kv"><span className="k">{FL.label('ifscCode', 'IFSC Code')}</span><span>{employee.ifscCode || '—'}</span></div>}
+            {!FL.paused('aadhaarNumber') && <div className="kv"><span className="k">{FL.label('aadhaarNumber', 'Aadhaar')}</span><span>{aadhaarText(employee) || '—'}</span></div>}
             {!FL.paused('panNumber') && <div className="kv"><span className="k">{FL.label('panNumber', 'PAN')}</span><span>{employee.panNumber || '—'}</span></div>}
             {!FL.paused('uanNumber') && <div className="kv"><span className="k">UAN / PF / ESI</span><span>{employee.uanNumber || '—'} / {employee.pfNumber || '—'} / {employee.esiNumber || '—'}</span></div>}
 
