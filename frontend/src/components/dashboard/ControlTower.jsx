@@ -12,45 +12,97 @@ import './controlTower.css';
 // anipinchali - for super admin"): the same two sections as the ATS dashboard (utils/atsHome.js dropsWidget + monthsWidget, company-wide
 // for a Super Admin / Admin), and every number opens its list of names in the same details panel.
 const ATS_LIST_URL = '/dashboard/ats/home/list';
-function JoinDrops() {
-  // a Department filter for the joinings / drops / replacements (founder 2026-11-12: "filters on dashboard"); the ATS home scopes these
-  // sections by department (utils/atsHome.js), and the section titles change from "All departments" to the one picked.
-  const [dept, setDept] = useState('');
+function JoinDrops({ params }) {
+  // follows the filters at the top of the Tower (founder 2026-12-05); the ATS home does the scoping (utils/atsHome.js)
   const [ws, setWs] = useState(null);
-  const [depts, setDepts] = useState([]);
   const [err, setErr] = useState('');
   const [setId, setSetId] = useState(null);
+  const key = JSON.stringify(params);
   useEffect(() => {
     let off = false;
     setErr('');
-    api.get('/dashboard/ats/home', { params: dept ? { department: dept } : {} }).then((r) => {
+    api.get('/dashboard/ats/home', { params }).then((r) => {
       if (off) return;
       const all = (r.data && r.data.widgets) || [];
       setWs(['drops', 'drops-months'].map((id) => all.find((w) => w.id === id)).filter(Boolean));
-      const dc = (r.data && r.data.deptChoices) || [];
-      if (dc.length) setDepts(dc.filter((d) => d.value && d.value !== '__none__').map((d) => ({ value: d.value, label: d.label || d.value })));
     }).catch((e) => { if (!off) setErr(e.response?.data?.error || 'Joinings, drops and replacements could not be loaded.'); });
     return () => { off = true; };
-  }, [dept]);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   if (err) return <div className="notice red" style={{ marginBottom: 12 }}><span>{err}</span></div>;
   if (!ws) return <div className="ct-card ct-jd-loading">Loading joinings, drops and replacements…</div>;
-  if (!ws.length && !depts.length) return null;
+  if (!ws.length) return null;
   return (
-    <>
-      {depts.length > 0 && (
-        <div className="ct-jd-filter">
-          <MultiSelect label="Department" allLabel="All departments" value={dept} onChange={setDept} options={depts} />
-          {dept && <button type="button" className="ct-jd-clear" onClick={() => setDept('')}>Show all departments</button>}
-        </div>
-      )}
-      <div className="ct-jd ahome">
-        {ws.map((w) => {
-          const Draw = V3_WIDGETS[w.type];
-          return Draw ? <div key={w.id} className="ct-jd-box"><Draw w={w} onDrill={(id) => id && setSetId(id)} /></div> : null;
-        })}
-        {setId && <HomeDrill listUrl={ATS_LIST_URL} params={dept ? { department: dept } : {}} setId={setId} onClose={() => setSetId(null)} />}
+    <div className="ct-jd ahome">
+      {ws.map((w) => {
+        const Draw = V3_WIDGETS[w.type];
+        return Draw ? <div key={w.id} className="ct-jd-box"><Draw w={w} onDrill={(id) => id && setSetId(id)} /></div> : null;
+      })}
+      {setId && <HomeDrill listUrl={ATS_LIST_URL} params={params} setId={setId} onClose={() => setSetId(null)} />}
+    </div>
+  );
+}
+
+// THE FILTERS AT THE TOP (founder 2026-12-05: Department, Month / dates, Client, Recruiter / team lead). What each one narrows is
+// said under the bar; the rules are in backend utils/towerFilter.js.
+const NO_FILTER = { dept: '', client: '', recruiter: '', tl: '', when: '', from: '', to: '' };
+const istNow = () => new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
+function datesOf(f) {
+  const today = istNow();
+  if (f.when === 'this_month') return { from: `${today.slice(0, 7)}-01`, to: today };
+  if (f.when === 'last_month') {
+    const end = new Date(new Date(`${today.slice(0, 7)}-01T00:00:00Z`).getTime() - 86400000).toISOString().slice(0, 10);
+    return { from: `${end.slice(0, 7)}-01`, to: end };
+  }
+  if (f.when === 'custom') return { from: f.from, to: f.to };
+  return { from: '', to: '' };
+}
+const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v));
+// for the Tower's own figures and lists
+const towerParams = (f) => { const d = datesOf(f); return clean({ gDept: f.dept, gClient: f.client, gRecruiter: f.recruiter, gTl: f.tl, gFrom: d.from, gTo: d.to }); };
+// for the joinings / drops section (the ATS home's own names)
+function atsParams(f) {
+  const d = datesOf(f);
+  const dated = f.when === 'this_month' || f.when === 'last_month' ? { range: f.when } : (d.from && d.to ? { range: 'custom', from: d.from, to: d.to } : {});
+  return clean({ department: f.dept, clientId: f.client, recruiterId: f.recruiter, tl: f.tl ? f.tl.split(',').map((x) => `u:${x}`).join(',') : '', ...dated });
+}
+
+function Filters({ value, onChange }) {
+  const [opts, setOpts] = useState(null);
+  useEffect(() => { api.get('/dashboard/control-tower/options').then((r) => setOpts(r.data)).catch(() => setOpts(null)); }, []);
+  if (!opts) return null;
+  const set = (k) => (v) => onChange({ ...value, [k]: v });
+  const any = Object.keys(towerParams(value)).length > 0;
+  return (
+    <div className="ct-filters" data-testid="ct-filters">
+      <div className="ct-filters-row">
+        <MultiSelect label="Department" allLabel="All departments" value={value.dept} onChange={set('dept')} options={opts.departments} />
+        <MultiSelect label="Client" allLabel="All clients" value={value.client} onChange={set('client')} options={opts.clients} />
+        <MultiSelect label="Recruiter" allLabel="All recruiters" value={value.recruiter} onChange={set('recruiter')} options={opts.recruiters} />
+        <MultiSelect label="Team lead" allLabel="All team leads" value={value.tl} onChange={set('tl')} options={opts.teamLeads} />
+        <label className="ct-when">Dates
+          <select value={value.when} onChange={(e) => set('when')(e.target.value)} aria-label="Dates">
+            <option value="">Usual</option>
+            <option value="this_month">This month</option>
+            <option value="last_month">Last month</option>
+            <option value="custom">Pick dates</option>
+          </select>
+        </label>
+        {value.when === 'custom' && (
+          <>
+            <input type="date" aria-label="From date" value={value.from} onChange={(e) => set('from')(e.target.value)} />
+            <input type="date" aria-label="To date" value={value.to} onChange={(e) => set('to')(e.target.value)} />
+          </>
+        )}
+        {any && <button type="button" className="btn btn-sm" onClick={() => onChange(NO_FILTER)}>Clear filters</button>}
       </div>
-    </>
+      {any && (
+        <p className="ct-filters-note">
+          Department, client, recruiter and team lead narrow requirements, candidates, pending actions, the hiring pipeline and joinings.
+          Employees follow only the department, money only the client, dates only joinings and cash received.
+          Needs attention, integrations, data health and activity are for the whole company.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -115,7 +167,7 @@ function Drawer({ panel, onClose }) {
   const load = useCallback(() => {
     const mine = (seq.current += 1);
     setBusy(true); setError('');
-    api.get('/dashboard/control-tower/list', { params: { set: panel.set, stage: panel.stage || undefined, month: panel.month || undefined, open: panel.open || undefined, q: qDeb || panel.q || undefined, filter: state.filter || undefined, sort: state.sort || undefined, dir: state.sort ? state.dir : undefined, page: state.page, ...extra } })
+    api.get('/dashboard/control-tower/list', { params: { set: panel.set, stage: panel.stage || undefined, month: panel.month || undefined, open: panel.open || undefined, q: qDeb || panel.q || undefined, filter: state.filter || undefined, sort: state.sort || undefined, dir: state.sort ? state.dir : undefined, page: state.page, ...extra, ...(panel.global || {}) } })
       .then((r) => { if (mine === seq.current) setData(r.data); })
       .catch((e) => { if (mine === seq.current) setError(e.response?.data?.error || 'These details could not be loaded.'); })
       .finally(() => { if (mine === seq.current) setBusy(false); });
@@ -135,7 +187,7 @@ function Drawer({ panel, onClose }) {
   const mayExport = useDrillRight('admin');
   // The file holds every page of the list for the search / filter picked (not only the page on the screen).
   async function buildFile() {
-    const base = { set: panel.set, stage: panel.stage || undefined, month: panel.month || undefined, open: panel.open || undefined, q: qDeb || panel.q || undefined, filter: state.filter || undefined, sort: state.sort || undefined, dir: state.sort ? state.dir : undefined, ...extra };
+    const base = { set: panel.set, stage: panel.stage || undefined, month: panel.month || undefined, open: panel.open || undefined, q: qDeb || panel.q || undefined, filter: state.filter || undefined, sort: state.sort || undefined, dir: state.sort ? state.dir : undefined, ...extra, ...(panel.global || {}) };
     const all = [];
     const last = Math.max(1, (data && data.pages) || 1);
     for (let p = 1; p <= last; p += 1) {
@@ -233,7 +285,7 @@ function FragmentRow({ open, onToggle, cols, r, det }) {
 function Tile({ k, onShow }) {
   const value = k.money ? lakhs(k.value) : num(k.value);
   return (
-    <button type="button" className={`ct-kpi ct-${TONE_OF[k.key] || 'blue'}`} onClick={() => onShow({ set: k.set, title: k.label })} title={k.definition} aria-label={`${k.label}: ${value}. ${k.sub}. ${k.scope}. Click to view details.`}>
+    <button type="button" className={`ct-kpi ct-${TONE_OF[k.key] || 'blue'}`} onClick={() => onShow({ set: k.set, title: k.label, narrowed: true })} title={k.definition} aria-label={`${k.label}: ${value}. ${k.sub}. ${k.scope}. Click to view details.`}>
       <span className="ct-kpi-ic"><Svg d={ICON[k.key] || ICON.pending} /></span>
       <span className="ct-kpi-body">
         <span className="ct-kpi-label">{k.label}</span>
@@ -258,12 +310,12 @@ function Cash({ cash, onShow }) {
   return (
     <div className="ct-card ct-cash">
       <div className="ct-card-head"><b>Cash collection</b><span className="ct-chip" title={cash.definition}>{cash.scope}</span></div>
-      <button type="button" className="ct-cash-big" onClick={() => onShow({ set: 'cash', title: 'Cash received' })}>{`₹${Number(cash.receivedAllTime).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}<small>Received (all time) · click for the payments</small></button>
+      <button type="button" className="ct-cash-big" onClick={() => onShow({ set: 'cash', title: 'Cash received', narrowed: true })}>{`₹${Number(cash.receivedAllTime).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}<small>{cash.bigLabel || 'Received (all time)'} · click for the payments</small></button>
       <svg viewBox={`0 0 ${W} ${H}`} className="ct-chart" role="group" aria-label="Cash received per month, last 6 months. Click a month for its payments.">
         {ticks.map((v) => (<g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className="ct-grid" /><text x={L - 4} y={y(v) + 3} textAnchor="end" className="ct-axis">{v === 0 ? '0' : `${Math.round(v / 1000)}k`}</text></g>))}
         <polyline points={pts} className="ct-line" fill="none" />
         {cash.months.map((m, i) => (
-          <g key={m.key} className="ct-pt" role="button" tabIndex={0} aria-label={`${m.label}: ${inr0(m.amount)}. Click for the payments.`} onClick={() => onShow({ set: 'cash', month: m.key, title: `Cash received in ${m.label}` })} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onShow({ set: 'cash', month: m.key, title: `Cash received in ${m.label}` }); } }}>
+          <g key={m.key} className="ct-pt" role="button" tabIndex={0} aria-label={`${m.label}: ${inr0(m.amount)}. Click for the payments.`} onClick={() => onShow({ set: 'cash', month: m.key, title: `Cash received in ${m.label}`, narrowed: true })} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onShow({ set: 'cash', month: m.key, title: `Cash received in ${m.label}`, narrowed: true }); } }}>
             <circle cx={x(i)} cy={y(m.amount)} r="11" className="ct-hit"><title>{`${m.label}: ${inr0(m.amount)}`}</title></circle>
             <circle cx={x(i)} cy={y(m.amount)} r="3.5" className="ct-dot" />
             <text x={x(i)} y={H - 6} textAnchor="middle" className="ct-axis">{m.label}</text>
@@ -281,16 +333,23 @@ export default function ControlTower() {
   const [showChecks, setShowChecks] = useState(false);
   const [panel, setPanel] = useState(null);
   const mayExport = useDrillRight('admin');
+  const [filters, setFilters] = useState(NO_FILTER);
+  const gp = towerParams(filters);
+  const gpKey = JSON.stringify(gp);
+  const asked = useRef(0);
   const load = useCallback(() => {
     setBusy(true); setError('');
-    api.get('/dashboard/control-tower').then((r) => setD(r.data)).catch((e) => setError(e.response?.data?.error || 'The Control Tower could not be loaded.')).finally(() => setBusy(false));
-  }, []);
+    asked.current += 1;
+    const mine = asked.current;
+    api.get('/dashboard/control-tower', { params: JSON.parse(gpKey) }).then((r) => { if (mine === asked.current) setD(r.data); }).catch((e) => setError(e.response?.data?.error || 'The Control Tower could not be loaded.')).finally(() => setBusy(false));
+  }, [gpKey]);
   useEffect(() => {
     load();
     const t = setInterval(() => { if (!document.hidden) load(); }, 120000); // quietly refresh every 2 minutes while the tab is open
     return () => clearInterval(t);
   }, [load]);
-  const show = useCallback((p) => { setShowChecks(false); setPanel(p); }, []);
+  // lists opened from a figure the filters narrow are narrowed the same way; attention, integrations and activity never are
+  const show = useCallback((p) => { setShowChecks(false); setPanel(p.narrowed ? { ...p, global: JSON.parse(gpKey) } : p); }, [gpKey]);
   const hide = useCallback(() => setPanel(null), []);
 
   if (error && !d) return <div className="notice red ct-err"><span>{error} <button type="button" className="link-btn" onClick={load}>Try again</button></span></div>;
@@ -306,7 +365,8 @@ export default function ControlTower() {
     d.pipeline.stages.forEach((s) => add('Hiring pipeline', s.label, s.count, `${s.pct}% of ${d.pipeline.total} applications`));
     add('Hiring pipeline', 'Rejected (outside the chain)', d.pipeline.outside.rejected);
     add('Hiring pipeline', 'On hold (outside the chain)', d.pipeline.outside.hold);
-    add('Cash collection', 'Received (all time)', d.cash.receivedAllTime, d.cash.scope);
+    add('Cash collection', d.cash.bigLabel || 'Received (all time)', d.cash.receivedAllTime, d.cash.scope);
+    Object.entries(gp).forEach(([k, v]) => add('Filters applied', k.slice(1), v));
     d.cash.months.forEach((m) => add('Cash collection', m.label, m.amount));
     add('System & integrations health', 'Connected', d.integrations.connected);
     add('System & integrations health', 'Needs attention', d.integrations.errors);
@@ -336,9 +396,11 @@ export default function ControlTower() {
       </header>
       {error && <div className="notice red" style={{ marginBottom: 8 }}><span>{error} (showing the last figures)</span></div>}
 
+      <Filters value={filters} onChange={setFilters} />
+
       <div className="ct-kpis">{d.kpis.map((k) => <Tile key={k.key} k={k} onShow={show} />)}</div>
 
-      <JoinDrops />
+      <JoinDrops params={atsParams(filters)} />
 
       <div className="ct-grid2">
         <div className="ct-col">
@@ -359,7 +421,7 @@ export default function ControlTower() {
               <div className="ct-card-head"><b>Hiring pipeline</b><span className="ct-sub" title={d.pipeline.definition}>{num(d.pipeline.total)} applications · {d.pipeline.scope}</span></div>
               <div className="ct-chevrons">
                 {d.pipeline.stages.map((s, i) => (
-                  <button type="button" key={s.key} className={`ct-chev c${i}`} onClick={() => show({ set: s.set, stage: s.stage, title: `Hiring pipeline: ${s.label}` })} title={`${s.label}: ${num(s.count)} (${s.pct}%). Click for the list.`}>
+                  <button type="button" key={s.key} className={`ct-chev c${i}`} onClick={() => show({ set: s.set, stage: s.stage, title: `Hiring pipeline: ${s.label}`, narrowed: true })} title={`${s.label}: ${num(s.count)} (${s.pct}%). Click for the list.`}>
                     <b>{num(s.count)}</b><span>{s.label}</span>
                     <small>{s.pct}%</small>
                   </button>

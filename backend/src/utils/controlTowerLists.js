@@ -15,6 +15,7 @@ const { INTEGRATION_CATALOG } = require('./adminCatalog');
 const PV = require('./pipelineView');
 const MP = require('./multiParam');
 const DR = require('./dateRange');
+const TF = require('./towerFilter'); // the filters at the top of the Tower (gDept, gClient ...): a list opened from a filtered figure follows them
 
 const DAY = 86400000;
 const ROUND = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -47,7 +48,7 @@ function params(q) {
   const dFrom = DR.validIso(str(q.dFrom)) ? str(q.dFrom) : '';
   const dTo = DR.validIso(str(q.dTo)) ? str(q.dTo) : '';
   return {
-    text: str(q.q), filter: str(q.filter), sort: str(q.sort), dir: str(q.dir) === 'asc' ? 'asc' : 'desc', page, pageSize, month: str(q.month), stage: str(q.stage), open: str(q.open), id: str(q.id), multi, dFrom, dTo,
+    g: TF.read(q), text: str(q.q), filter: str(q.filter), sort: str(q.sort), dir: str(q.dir) === 'asc' ? 'asc' : 'desc', page, pageSize, month: str(q.month), stage: str(q.stage), open: str(q.open), id: str(q.id), multi, dFrom, dTo,
   };
 }
 const col = (key, label, type = 'text', sort = null) => ({ key, label, type, sort: sort || null });
@@ -176,6 +177,7 @@ const APP_FACETS = [
 async function apps(p, stages, { notIn, extra } = {}) {
   const and = [stages ? { stage: { in: stages } } : { stage: { notIn: notIn || TERMINAL } }];
   if (extra) and.push(extra);
+  if (TF.applicationWhere(p.g)) and.push(TF.applicationWhere(p.g));
   if (p.text) and.push({ OR: [{ candidate: { is: { name: { contains: p.text } } } }, { candidate: { is: { email: { contains: p.text } } } }, { candidate: { is: { phone: { contains: p.text } } } }, { requirement: { is: { title: { contains: p.text } } } }, { requirement: { is: { reqCode: { contains: p.text } } } }, { requirement: { is: { client: { is: { name: { contains: p.text } } } } } }] });
   const dc = dayCond(p, 'createdAt');
   if (dc) and.push(dc);
@@ -200,7 +202,7 @@ const SETS = {
     const openIds = f === 'Active' || f === 'Notice Period' ? [...(await ON.openResignations()).keys()] : [];
     const base = f === 'Active' ? ON.activeWhere(openIds) : f === 'Notice Period' ? ON.noticeWhere(openIds) : status === undefined ? {} : { employmentStatus: status };
     const where0 = withoutSystemAccounts(base);
-    const and = and1(where0, dayCond(p, 'dateOfJoining'));
+    const and = and1(where0, dayCond(p, 'dateOfJoining'), TF.employeeWhere(p.g));
     if (p.text) and.push({ OR: [{ name: { contains: p.text } }, { employeeCode: { contains: p.text } }, { department: { contains: p.text } }, { designation: { contains: p.text } }, { email: { contains: p.text } }] });
     // department, designation and employee type only (never salary, location, gender, age or other personal facts)
     const { where, facets } = await dbFilters(p, and, [
@@ -220,7 +222,7 @@ const SETS = {
   async requirements(p) {
     const f = p.filter || 'live';
     const status = f === 'live' ? { in: REQUIREMENT_LIVE_STATUSES } : f === 'hold' ? 'ON_HOLD' : f === 'closed' ? 'CLOSED' : undefined;
-    const and = and1(status === undefined ? {} : { status }, dayCond(p, 'createdAt'));
+    const and = and1(status === undefined ? {} : { status }, dayCond(p, 'createdAt'), TF.requirementWhere(p.g));
     if (p.text) and.push({ OR: [{ title: { contains: p.text } }, { reqCode: { contains: p.text } }, { department: { contains: p.text } }, { client: { is: { name: { contains: p.text } } } }] });
     const clientNames = async (opts) => {
       const cs = await prisma.client.findMany({ where: { id: { in: opts.map((o) => o.value).filter((v) => v !== NONE) } }, select: { id: true, name: true } });
@@ -267,7 +269,7 @@ const SETS = {
     return { title: 'Pending actions', sub: 'ATS applications waiting for someone to act, plus leave requests (pick Leave requests).', ...r, filters: pendingFilter(f) };
   },
   async leave(p) {
-    const and = and1({ status: 'Pending' }, dayCond(p, 'fromDate', 'day'));
+    const and = and1({ status: 'Pending' }, dayCond(p, 'fromDate', 'day'), TF.leaveWhere(p.g));
     if (p.text) and.push({ OR: [{ employee: { is: { name: { contains: p.text } } } }, { employee: { is: { department: { contains: p.text } } } }, { type: { contains: p.text } }, { reason: { contains: p.text } }] });
     const { where, facets } = await dbFilters(p, and, [
       { key: 'type', label: 'Leave type', ...byColumn('leaveRequest', 'type', 'No type') },
@@ -294,7 +296,7 @@ const SETS = {
     };
   },
   async receivables(p) {
-    const inv = await prisma.invoice.findMany({ include: { client: { select: { name: true } } } });
+    const inv = await prisma.invoice.findMany({ where: TF.invoiceWhere(p.g) || {}, include: { client: { select: { name: true } } } });
     await CNU.decorateNet(inv).catch(() => null);
     // every invoice behind the figure: what is owed, and (negative) what a client has overpaid, so the list adds up to the figure exactly
     let rows = inv.filter((i) => i.status !== 'Cancelled' && Math.abs(A.invoiceOutstanding(i)) > 0.004);
@@ -405,7 +407,7 @@ const SETS = {
     };
   },
   async cash(p) {
-    const and = and1(dayCond(p, 'date', 'day'));
+    const and = and1(dayCond(p, 'date', 'day'), p.g.client.length || p.g.dated ? TF.paymentWhere(p.g) : null);
     if (/^\d{4}-\d{2}$/.test(p.month)) and.push({ date: { startsWith: p.month } });
     if (p.text) and.push({ OR: [{ reference: { contains: p.text } }, { method: { contains: p.text } }, { invoice: { is: { invoiceNumber: { contains: p.text } } } }, { invoice: { is: { client: { is: { name: { contains: p.text } } } } } }] });
     const { where, facets } = await dbFilters(p, and, [{ key: 'method', label: 'Method', ...byColumn('invoicePayment', 'method', 'Not given') }]);

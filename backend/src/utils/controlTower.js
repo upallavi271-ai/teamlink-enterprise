@@ -41,7 +41,103 @@ const CRITICAL = /role|permission|access|delete|remov|merge|import|password|stat
 let memo = { at: 0, data: null };
 const TTL_MS = 45000;
 
-async function build() {
+// The hiring chain from a count per application stage (used for the whole company and for a filtered view).
+function chainOf(byStage) {
+  const groupCount = (ids) => PV.STAGE_GROUPS.filter((g) => ids.includes(g.id)).reduce((s, g) => s + g.stages.reduce((t, st) => t + num(byStage[st]), 0), 0);
+  const chain = [
+    { key: 'screening', label: 'Being checked', count: groupCount(['new', 'ai_interview', 'recruiter_review', 'tl_review', 'bde_review']), to: '/candidates?view=pipeline&sub=active' },
+    { key: 'client', label: 'With client', count: groupCount(['client_review']), to: '/candidates?stage=SHARED_WITH_CLIENT,CLIENT_REVIEW,CLIENT_SHORTLISTED' },
+    { key: 'interview', label: 'Interview', count: groupCount(['interview']), to: '/candidates?stage=INTERVIEW_SCHEDULED,INTERVIEW_COMPLETED' },
+    { key: 'selected', label: 'Selected / offer', count: groupCount(['selected', 'offer', 'joining']), to: '/candidates?stage=SELECTED,OFFER,OFFER_ACCEPTED' },
+    { key: 'joined', label: 'Joined', count: groupCount(['joined']), to: '/candidates?view=pipeline&sub=joined' },
+  ];
+  const total = chain.reduce((s, x) => s + x.count, 0);
+  chain.forEach((x) => { x.set = 'pipeline'; x.stage = x.key; x.pct = total ? Math.round((x.count / total) * 1000) / 10 : 0; });
+  return { chain, total };
+}
+
+// With filters (utils/towerFilter.js, founder 2026-12-05): only the figures a filter can honestly narrow are worked out again; every
+// other part of the page is the company's, as before.
+async function build(f) {
+  const base = await buildAll();
+  return f && f.any ? filtered(base, f) : base;
+}
+
+async function filtered(base, f) {
+  const TF = require('./towerFilter'); // eslint-disable-line global-require
+  const rw = TF.requirementWhere(f); const aw = TF.applicationWhere(f); const ew = TF.employeeWhere(f); const iw = TF.invoiceWhere(f);
+  const kpis = base.kpis.map((k) => ({ ...k }));
+  const set = (key, patch) => Object.assign(kpis.find((k) => k.key === key), patch, { filtered: true });
+  const unmoved = (key, words) => { const k = kpis.find((x) => x.key === key); k.sub = `${k.sub} · ${words}`; };
+  const out = { ...base, kpis, filtered: true };
+  const rupees = (n) => `₹${Math.round(n).toLocaleString('en-IN')}`;
+
+  if (ew) {
+    const ids = [...(await ON.openResignations()).keys()];
+    const [active, notice, former] = await Promise.all([
+      prisma.employee.count({ where: withoutSystemAccounts({ AND: [ON.activeWhere(ids), ew] }) }),
+      prisma.employee.count({ where: withoutSystemAccounts({ AND: [ON.noticeWhere(ids), ew] }) }),
+      prisma.employee.count({ where: withoutSystemAccounts({ AND: [{ employmentStatus: { in: ['Relieved', 'Exited'] } }, ew] }) }),
+    ]);
+    set('employees', { value: active, sub: `${notice} on notice · ${former} former` });
+  } else if (f.hiring) unmoved('employees', 'not by client / recruiter');
+
+  if (rw) {
+    const open = { AND: [{ stage: { notIn: TERMINAL } }, aw] };
+    const [live, all, apps, people, stages, leave] = await Promise.all([
+      prisma.requirement.count({ where: { AND: [{ status: { in: REQUIREMENT_LIVE_STATUSES } }, rw] } }),
+      prisma.requirement.count({ where: rw }),
+      prisma.application.count({ where: open }),
+      prisma.application.findMany({ where: open, select: { candidateId: true }, distinct: ['candidateId'] }),
+      prisma.application.groupBy({ by: ['stage'], where: aw, _count: { _all: true } }),
+      prisma.leaveRequest.count({ where: { AND: [{ status: 'Pending' }, TF.leaveWhere(f) || {}] } }),
+    ]);
+    const by = Object.fromEntries(stages.map((g) => [g.stage, g._count._all]));
+    const pendingAts = PENDING_STAGES.reduce((s, st) => s + num(by[st]), 0);
+    set('requirements', { value: live, sub: `of ${all.toLocaleString('en-IN')} in all` });
+    set('candidates', { value: people.length, sub: `${apps.toLocaleString('en-IN')} active applications` });
+    set('pending', {
+      value: pendingAts + leave,
+      sub: f.client.length || f.people ? `${pendingAts.toLocaleString('en-IN')} in ATS · leave not counted` : `${pendingAts.toLocaleString('en-IN')} in ATS · ${leave.toLocaleString('en-IN')} leave requests`,
+    });
+    const { chain, total } = chainOf(by);
+    out.pipeline = { ...base.pipeline, total, stages: chain, outside: { rejected: num(by.REJECTED), hold: num(by.HOLD) } };
+  }
+
+  if (iw) {
+    const inv = await prisma.invoice.findMany({ where: iw, include: { client: { select: { name: true } } } });
+    await CNU.decorateNet(inv).catch(() => null);
+    const live = inv.filter((i) => i.status !== 'Cancelled');
+    const owed = ROUND(live.reduce((s, i) => s + A.invoiceOutstanding(i), 0));
+    const over = live.filter((i) => A.invoiceOutstanding(i) > 0.5 && i.dueDate && A.daysOverdue(i.dueDate) > 0);
+    set('receivables', { value: owed, sub: over.length ? `${over.length} overdue · ${rupees(over.reduce((s, i) => s + A.invoiceOutstanding(i), 0))}` : '0 overdue' });
+  } else if (f.hiring) unmoved('receivables', 'not by department / recruiter');
+
+  if (iw || f.dated) {
+    const pays = await prisma.invoicePayment.findMany({ where: TF.paymentWhere(f), select: { date: true, amount: true } });
+    // the months of the picked dates (the latest twelve), else the same six months as before
+    let keys = base.cash.months.map((m) => m.key);
+    if (f.dated) {
+      const to = (f.to || base.today).slice(0, 7);
+      const from = (f.from || pays.map((p) => String(p.date).slice(0, 7)).sort()[0] || to).slice(0, 7);
+      keys = [];
+      const d = new Date(`${to}-01T00:00:00Z`);
+      while (keys.length < 12 && d.toISOString().slice(0, 7) >= from) { keys.unshift(d.toISOString().slice(0, 7)); d.setUTCMonth(d.getUTCMonth() - 1); }
+    }
+    const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const months = keys.map((k) => ({ key: k, label: MON[Number(k.slice(5, 7)) - 1], amount: ROUND(pays.filter((p) => String(p.date).startsWith(k)).reduce((s, p) => s + num(p.amount), 0)) }));
+    out.cash = {
+      ...base.cash,
+      receivedAllTime: ROUND(pays.reduce((s, p) => s + num(p.amount), 0)),
+      bigLabel: f.dated ? 'Received (picked dates)' : 'Received (all time)',
+      scope: f.dated ? 'Picked dates, by payment date' : base.cash.scope,
+      months,
+    };
+  }
+  return out;
+}
+
+async function buildAll() {
   if (memo.data && Date.now() - memo.at < TTL_MS) return memo.data;
   const now = new Date();
   const today = istDay(now);
@@ -97,16 +193,7 @@ async function build() {
   const act = (activeAgg && activeAgg[0]) || { apps: 0, cands: 0 };
   const byStage = Object.fromEntries(stageGroups.map((g) => [g.stage, g._count._all]));
   const pendingAts = PENDING_STAGES.reduce((s, st) => s + num(byStage[st]), 0);
-  const groupCount = (ids) => PV.STAGE_GROUPS.filter((g) => ids.includes(g.id)).reduce((s, g) => s + g.stages.reduce((t, st) => t + num(byStage[st]), 0), 0);
-  const chain = [
-    { key: 'screening', label: 'Being checked', count: groupCount(['new', 'ai_interview', 'recruiter_review', 'tl_review', 'bde_review']), to: '/candidates?view=pipeline&sub=active' },
-    { key: 'client', label: 'With client', count: groupCount(['client_review']), to: '/candidates?stage=SHARED_WITH_CLIENT,CLIENT_REVIEW,CLIENT_SHORTLISTED' },
-    { key: 'interview', label: 'Interview', count: groupCount(['interview']), to: '/candidates?stage=INTERVIEW_SCHEDULED,INTERVIEW_COMPLETED' },
-    { key: 'selected', label: 'Selected / offer', count: groupCount(['selected', 'offer', 'joining']), to: '/candidates?stage=SELECTED,OFFER,OFFER_ACCEPTED' },
-    { key: 'joined', label: 'Joined', count: groupCount(['joined']), to: '/candidates?view=pipeline&sub=joined' },
-  ];
-  const chainTotal = chain.reduce((s, x) => s + x.count, 0);
-  chain.forEach((x) => { x.set = 'pipeline'; x.stage = x.key; x.pct = chainTotal ? Math.round((x.count / chainTotal) * 1000) / 10 : 0; });
+  const { chain, total: chainTotal } = chainOf(byStage);
 
   // ---- money: client receivables (what clients owe us) ----
   await CNU.decorateNet(invoiceRows).catch(() => null);

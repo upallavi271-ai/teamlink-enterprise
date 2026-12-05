@@ -2056,7 +2056,15 @@ router.get('/admin-desk/list', ...ADMIN_GUARDS, async (req, res, next) => {
 router.get('/control-tower', require('../utils/permissions').requireInternal, requirePerm(null, 'administration', 'Users', 'view'), async (req, res, next) => {
   try {
     if (!['SUPER_ADMIN', 'ADMIN'].includes(req.user.role)) return res.status(403).json({ error: 'The Control Tower is for Super Admin and Admin.' });
-    return res.set('Cache-Control', 'no-store').json(await require('../utils/controlTower').build());
+    return res.set('Cache-Control', 'no-store').json(await require('../utils/controlTower').build(require('../utils/towerFilter').read(req.query)));
+  } catch (err) { return next(err); }
+});
+// What the filters at the top of the Tower offer (founder 2026-12-05): departments, clients, and the recruiters / team leads who are
+// named on requirements. Same guard as the Tower.
+router.get('/control-tower/options', require('../utils/permissions').requireInternal, requirePerm(null, 'administration', 'Users', 'view'), async (req, res, next) => {
+  try {
+    if (!['SUPER_ADMIN', 'ADMIN'].includes(req.user.role)) return res.status(403).json({ error: 'The Control Tower is for Super Admin and Admin.' });
+    return res.set('Cache-Control', 'no-store').json(await require('../utils/towerFilterOptions').options());
   } catch (err) { return next(err); }
 });
 // The details behind every Control Tower figure, opened in the dashboard's own drawer (utils/controlTowerLists.js). Same guard as the Tower.

@@ -113,3 +113,10 @@ main:has(.ct){max-width:1680px}
 .ct-jd-filter label{display:flex;gap:6px;align-items:center;font-size:13.5px;color:var(--ink-soft,#5b6577)}
 .ct-jd-filter select{padding:7px 10px;border:1px solid var(--line,#e4e7ec);border-radius:8px;background:var(--card,#fff);font-size:13.5px}
 .ct-jd-clear{border:0;background:none;color:#2563eb;cursor:pointer;font-size:13px;padding:0}
+
+/* the filters at the top (founder 2026-12-05) */
+.ct-filters { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--line, #e5e7eb); border-radius: 12px; background: var(--card, #fff); }
+.ct-filters-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.ct-when { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.ct-filters-row select, .ct-filters-row input[type="date"] { width: auto; min-width: 0; }
+.ct-filters-note { margin: 8px 0 0; font-size: 12.5px; color: var(--ct-soft, #6b7280); }
