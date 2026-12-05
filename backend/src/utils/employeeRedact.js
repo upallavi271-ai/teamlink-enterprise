@@ -36,7 +36,7 @@ const ADDRESS_KEYS = ['address', 'addressLine1', 'addressLine2', 'district', 'po
   'permAddressLine1', 'permAddressLine2', 'permCity', 'permDistrict', 'permState', 'permCountry', 'permPostalCode'];
 const EMERGENCY_KEYS = ['emergencyContactName', 'emergencyContactPhone', 'emergencyContactRelation'];
 const SALARY_KEYS = ['salaryStructure', 'salaryVersions', 'ctc', 'annualCtc', 'monthlyCtc', 'grossSalary', 'monthlyGross', 'currentCtc', 'netSalary'];
-const SECRET_KEYS = ['biometricPin', 'verifyOtpHash', 'verifyTarget', 'verifyLast4', 'aadhaarVerifyRef', 'mobileVerifiedHash'];
+const SECRET_KEYS = ['biometricPin', 'verifyOtpHash', 'verifyTarget', 'verifyLast4', 'aadhaarVerifyRef', 'mobileVerifiedHash', 'emergencyVerifiedHash'];
 // field names (audit / pending-change rows) whose from / to values must be masked.
 const SENSITIVE_FIELD_NAMES = new Set([...BANK_KEYS, ...ID_KEYS, ...AADHAAR_KEYS, ...ADDRESS_KEYS, ...EMERGENCY_KEYS, 'dateOfBirth', 'bankName', 'ctc', 'salary']);
 

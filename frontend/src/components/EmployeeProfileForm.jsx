@@ -95,8 +95,8 @@ function display(employee, key) {
 export default function EmployeeProfileForm({
   form, setForm, employee, mode = 'self', readOnly = false, isAdmin = false, hrEmployment = null, hrOptions = null,
   canEditCode = false, documents = null,
-  // OTP checks drawn right under the Phone and the Email boxes (self mode only; the page passes them in).
-  phoneSlot = null, emailSlot = null,
+  // OTP checks drawn right under the Phone, Email and Emergency Contact number boxes (self mode only; the page passes them in).
+  phoneSlot = null, emailSlot = null, emergencySlot = null,
   // The employee's own Aadhaar box with its OTP (self mode only). It is the whole field, not a box under one.
   aadhaarSlot = null,
 }) {
@@ -267,7 +267,7 @@ export default function EmployeeProfileForm({
     );
   };
 
-  // The OTP box under Phone / Email, when the page gave one (the employee's own form).
+  // The OTP box under Phone / Email / Emergency number, when the page gave one (the employee's own form).
   const withSlot = (k, node, slot) => (slot ? <div className="field-verify" key={k}>{node}{slot}</div> : node);
   // The employee is filling the form in: both addresses are mandatory (line 1, city, state, country, postal code).
   const selfOpen = mode === 'self' && !readOnly;
@@ -358,7 +358,7 @@ export default function EmployeeProfileForm({
       {section('Emergency Contact', [
         ['emergencyContactName', text('emergencyContactName', 'Name')],
         ['emergencyContactRelation', text('emergencyContactRelation', 'Relation')],
-        ['emergencyContactPhone', text('emergencyContactPhone', 'Number')],
+        ['emergencyContactPhone', withSlot('emergencyContactPhone', text('emergencyContactPhone', 'Number'), emergencySlot)],
       ])}
 
       {section('Employment Details', [

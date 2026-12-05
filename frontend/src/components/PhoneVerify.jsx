@@ -16,9 +16,13 @@ import api from '../api';
 //
 // `locked` = the form is read-only, so the Phone box cannot be typed in. A new number can still be verified (the removed
 // Identity verification card allowed it): "Verify a different number" opens a small box of its own.
-// `refreshKey` changes when the Aadhaar box sends or confirms a code (one code is outstanding at a time).
+// `refreshKey` changes when another box sends or confirms a code (one code is outstanding at a time).
+// `emergency` (founder 2026-12-05) = the same box under the Emergency Contact number: the code goes to THAT person, who reads it back.
+// Confirming records only the proof; the number itself is saved with the form as before, so there is no "different number" there.
 // ---------------------------------------------------------------------------
-export default function PhoneVerify({ phone, locked = false, refreshKey = 0, onSent, onVerified }) {
+export default function PhoneVerify({ phone, locked = false, refreshKey = 0, onSent, onVerified, emergency = false }) {
+  const kind = emergency ? 'EMERGENCY' : 'MOBILE';
+  const tid = emergency ? 'emergency' : 'phone'; // data-testid prefix
   // null = checking the number in the Phone box
   const [other, setOther] = useState(null);
   const typed = String((locked && other !== null ? other : phone) || '').trim();
@@ -35,7 +39,7 @@ export default function PhoneVerify({ phone, locked = false, refreshKey = 0, onS
   const read = () => {
     latest.current += 1;
     const mine = latest.current;
-    return api.get('/employees/me/verify/mobile-state', { params: { phone: typed } })
+    return api.get(`/employees/me/verify/${emergency ? 'emergency' : 'mobile'}-state`, { params: { phone: typed } })
       .then((r) => { if (mine !== latest.current) return null; setState({ ...r.data, askedFor: typed }); setWait(r.data.resendWait || 0); return r.data; })
       .catch(() => { if (mine === latest.current) setState(null); return null; });
   };
@@ -68,8 +72,8 @@ export default function PhoneVerify({ phone, locked = false, refreshKey = 0, onS
   async function send() {
     setBusy('send'); setError(''); setNote('');
     try {
-      const r = await api.post('/employees/me/verify/start', { kind: 'MOBILE', mobile: typed });
-      setNote(`Code sent by SMS to ${r.data.mobile}. It expires in ${r.data.ttlMinutes} minutes.`);
+      const r = await api.post('/employees/me/verify/start', { kind, mobile: typed });
+      setNote(`Code sent by SMS to ${r.data.mobile}. It expires in ${r.data.ttlMinutes} minutes.${emergency ? ' Ask your emergency contact to read it to you.' : ''}`);
       await read();
       setWait(60);
       if (onSent) onSent();
@@ -83,9 +87,9 @@ export default function PhoneVerify({ phone, locked = false, refreshKey = 0, onS
   async function verify() {
     setBusy('verify'); setError(''); setNote('');
     try {
-      const r = await api.post('/employees/me/verify/confirm', { otp: code, kind: 'MOBILE' });
+      const r = await api.post('/employees/me/verify/confirm', { otp: code, kind });
       setCode('');
-      setNote('Mobile number verified.');
+      setNote(emergency ? 'Emergency contact number verified.' : 'Mobile number verified.');
       await read();
       setOther(null);
       if (onVerified) onVerified({ verification: r.data.verification, phone: r.data.phone });
@@ -96,7 +100,7 @@ export default function PhoneVerify({ phone, locked = false, refreshKey = 0, onS
   }
 
   // keyed, and drawn last in both returns, so the box being typed in is not rebuilt (and does not lose the cursor)
-  const different = locked ? (
+  const different = locked && !emergency ? (
     other === null ? (
       <div className="verify-inline-row" key="other-number">
         <button type="button" className="btn btn-sm" onClick={() => setOther('')} data-testid="phone-other">Verify a different number</button>
@@ -117,7 +121,7 @@ export default function PhoneVerify({ phone, locked = false, refreshKey = 0, onS
   if (!typed) {
     return (
       <div className="verify-inline">
-        <span className="small-muted">Enter your mobile number, then verify it with a code.</span>
+        <span className="small-muted">{emergency ? 'Enter the emergency contact number, then verify it with a code sent to that person.' : 'Enter your mobile number, then verify it with a code.'}</span>
         {different}
       </div>
     );
@@ -128,13 +132,13 @@ export default function PhoneVerify({ phone, locked = false, refreshKey = 0, onS
   const channelDown = !!(state && state.channel && !state.channel.deliverable);
 
   return (
-    <div className="verify-inline" data-testid="phone-verify">
+    <div className="verify-inline" data-testid={`${tid}-verify`}>
       <div className="verify-inline-row">
         {state && !valid && state.askedFor === typed && <span className="status pending">{state.problem || 'Enter a valid mobile number'}</span>}
-        {state && valid && verified && <span className="status approved" data-testid="phone-verified">✓ Mobile verified</span>}
-        {state && valid && !verified && <span className="status priority-high" data-testid="phone-not-verified">Not verified</span>}
+        {state && valid && verified && <span className="status approved" data-testid={`${tid}-verified`}>✓ {emergency ? 'Number verified' : 'Mobile verified'}</span>}
+        {state && valid && !verified && <span className="status priority-high" data-testid={`${tid}-not-verified`}>Not verified</span>}
         {state && valid && !verified && (
-          <button type="button" className="btn btn-sm" onClick={send} disabled={!!busy || channelDown || wait > 0} data-testid="phone-send">
+          <button type="button" className="btn btn-sm" onClick={send} disabled={!!busy || channelDown || wait > 0} data-testid={`${tid}-send`}>
             {busy === 'send' ? 'Sending…' : wait > 0 ? `Resend in ${wait}s` : pending ? 'Resend code' : 'Send OTP'}
           </button>
         )}
@@ -142,22 +146,22 @@ export default function PhoneVerify({ phone, locked = false, refreshKey = 0, onS
       {state && valid && !verified && pending && (
         <div className="verify-inline-row">
           <input
-            inputMode="numeric" maxLength={6} placeholder="6-digit OTP" value={code} data-testid="phone-otp"
+            inputMode="numeric" maxLength={6} placeholder="6-digit OTP" value={code} data-testid={`${tid}-otp`}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (code.length === 6) verify(); } }}
             style={{ width: 130 }}
           />
-          <button type="button" className="btn btn-sm btn-primary" onClick={verify} disabled={code.length !== 6 || !!busy} data-testid="phone-verify-btn">
+          <button type="button" className="btn btn-sm btn-primary" onClick={verify} disabled={code.length !== 6 || !!busy} data-testid={`${tid}-verify-btn`}>
             {busy === 'verify' ? 'Verifying…' : 'Verify'}
           </button>
           <span className="small-muted">{state.pending.attemptsLeft} attempt(s) left</span>
         </div>
       )}
-      {channelDown && !verified && <div className="notice amber" style={{ margin: 0 }}>{state.channel.reason} A code cannot reach your phone until that is connected.</div>}
+      {channelDown && !verified && <div className="notice amber" style={{ margin: 0 }}>{state.channel.reason} A code cannot reach {emergency ? 'that phone' : 'your phone'} until that is connected.</div>}
       {note && <div className="small-muted">{note}</div>}
       {error && <div className="error-text">{error}</div>}
       {state && valid && !verified && !pending && !error && !channelDown && (
-        <div className="small-muted" style={{ fontSize: 11.5 }}>Press Send OTP and enter the 6-digit code that arrives by SMS on this number.</div>
+        <div className="small-muted" style={{ fontSize: 11.5 }}>{emergency ? 'Press Send OTP. The 6-digit code goes by SMS to your emergency contact: ask them to read it to you, then enter it here.' : 'Press Send OTP and enter the 6-digit code that arrives by SMS on this number.'}</div>
       )}
       {different}
     </div>

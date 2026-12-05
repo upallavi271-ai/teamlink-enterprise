@@ -1046,9 +1046,12 @@ model Employee {
   // SHA-256 of the exact ten digits that were proved (employeeId:digits). The masked value above keeps only the last four
   // digits, which cannot tell a changed number from the proved one; this can. Empty on numbers proved before 2026-12-02.
   mobileVerifiedHash       String?
+  // the emergency contact number proved by a code sent to it (2026-12-05): when, and a hash of the exact ten digits
+  emergencyVerifiedAt      DateTime?
+  emergencyVerifiedHash    String?
   // The in-flight one-time code. Hashed, expiring, attempt-counted — the
   // same shape as the agreement OTP and the employee email OTP.
-  verifyKind               String? // MOBILE | AADHAAR
+  verifyKind               String? // MOBILE | AADHAAR | EMERGENCY
   verifyTarget             String? // the digits the code was sent to
   verifyLast4              String? // Aadhaar last four, held until confirmed
   verifyOtpHash            String?

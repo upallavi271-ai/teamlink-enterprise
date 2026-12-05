@@ -84,7 +84,9 @@ const AADHAAR_CHECK_NOTE = 'Checked only — the number has a valid 12-digit Aad
 // 5 minutes (founder 2026-12-05): the approved DLT OTP text says "valid for 5 minutes", so the code must expire when it says.
 const OTP_TTL_MINUTES = 5;
 const OTP_MAX_ATTEMPTS = 5;
-const KINDS = ['MOBILE', 'AADHAAR'];
+// EMERGENCY (founder 2026-12-05): the emergency contact's number, proved by a code sent to THAT number. It records only the proof -
+// the number itself reaches the record the usual way (the profile form and HR's review).
+const KINDS = ['MOBILE', 'AADHAAR', 'EMERGENCY'];
 
 function hashOtp(otp, salt) {
   return crypto.createHash('sha256').update(`${salt}:${String(otp)}`).digest('hex');
@@ -154,7 +156,7 @@ async function smsChannel() {
 // ref = a correlation id for the server log and the screen; the code, the
 // number and every credential stay out of the log.
 // ---------------------------------------------------------------------------
-async function sendCode({ employee, otp, mobile, ttlMinutes, ref }) {
+async function sendCode({ employee, otp, mobile, ttlMinutes, ref, kind }) {
   const sms = require('./smsGateway'); // eslint-disable-line global-require
   const messaging = require('./messaging'); // eslint-disable-line global-require
   const cfg = await sms.smsConfig().catch(() => null);
@@ -163,7 +165,7 @@ async function sendCode({ employee, otp, mobile, ttlMinutes, ref }) {
   const r = await messaging.send('SMS', {
     to: mobile, kind: 'otp', text, vars: [otp, ttlMinutes],
     templateId: (cfg && cfg.templates && cfg.templates.otp) || undefined, // this code is the one the OTP DLT template was registered for
-    meta: { audience: 'employee', personId: employee.id, personName: employee.name, purpose: 'Mobile verification OTP', module: 'HRMS', masked: true }, // no sender: an OTP never spends a person's message credits
+    meta: { audience: 'employee', personId: employee.id, personName: employee.name, purpose: kind === 'EMERGENCY' ? 'Emergency contact verification OTP' : 'Mobile verification OTP', module: 'HRMS', masked: true }, // no sender: an OTP never spends a person's message credits
   });
   console.info(`[verify-otp ${ref}] provider=${r.provider || '-'} outcome=${r.outcome}${r.providerRef ? ` providerRef=${r.providerRef}` : ''}${r.errorCode ? ` code=${r.errorCode}` : ''}${r.ok ? '' : ` error="${String(r.error || '').slice(0, 200)}"`}`);
   return r;
@@ -184,6 +186,23 @@ function mobileVerifiedFor(employee, rawPhone) {
   return !!employee.mobileVerified && maskMobile(shape.digits) === employee.mobileVerified;
 }
 
+function emergencyHash(employeeId, digits) {
+  return crypto.createHash('sha256').update(`${employeeId}:emergency:${digits}`).digest('hex');
+}
+// Is THIS number (typed in the form, or on file) the emergency number that was proved? Change one digit and it is not.
+function emergencyVerifiedFor(employee, rawPhone) {
+  if (!employee || !employee.emergencyVerifiedAt || !employee.emergencyVerifiedHash) return false;
+  const shape = mobileShape(rawPhone);
+  return shape.ok && employee.emergencyVerifiedHash === emergencyHash(employee.id, shape.digits);
+}
+// An emergency contact is somebody else: the employee's own number does not count.
+function isOwnNumber(employee, rawPhone) {
+  const a = mobileShape(rawPhone);
+  const b = mobileShape(employee && employee.phone);
+  return a.ok && b.ok && a.digits === b.digits;
+}
+const OWN_NUMBER = 'This is your own number. An emergency contact needs somebody else’s number.';
+
 // What the screen needs to render the panel. No secrets in it.
 function verificationState(employee) {
   const pending = !!(employee.verifyKind && employee.verifyOtpExpiresAt
@@ -195,6 +214,10 @@ function verificationState(employee) {
       currentVerified: mobileVerifiedFor(employee, employee.phone),
       number: employee.mobileVerified || null,
       at: employee.mobileVerifiedAt || null,
+    },
+    emergency: {
+      currentVerified: emergencyVerifiedFor(employee, employee.emergencyContactPhone),
+      at: employee.emergencyVerifiedAt || null,
     },
     aadhaar: {
       verified: !!employee.aadhaarVerifiedAt,
@@ -220,7 +243,7 @@ function verificationState(employee) {
 // code to the browser.
 // ---------------------------------------------------------------------------
 async function startVerification(employee, { kind, mobile, aadhaar }) {
-  if (!KINDS.includes(kind)) return { error: 'Choose mobile or Aadhaar verification.' };
+  if (!KINDS.includes(kind)) return { error: 'Choose mobile, emergency contact or Aadhaar verification.' };
 
   let last4 = null;
   if (kind === 'AADHAAR') {
@@ -231,10 +254,11 @@ async function startVerification(employee, { kind, mobile, aadhaar }) {
     // writes it, and it is not returned.
   }
 
-  // Both paths need a phone: the code is TeamLink's own SMS to it. (It is not
+  // Every path needs a phone: the code is TeamLink's own SMS to it. (It is not
   // the OTP UIDAI would send to the Aadhaar-linked number.)
-  const shape = mobileShape(mobile || employee.phone);
+  const shape = mobileShape(mobile || (kind === 'EMERGENCY' ? employee.emergencyContactPhone : employee.phone));
   if (!shape.ok) return { error: shape.error };
+  if (kind === 'EMERGENCY' && isOwnNumber(employee, shape.digits)) return { error: OWN_NUMBER };
 
   const otp = newOtp();
   await prisma.employee.update({
@@ -294,6 +318,15 @@ async function confirmVerification(employee, { otp }) {
     verifyOtpExpiresAt: null,
     verifyOtpAttempts: 0,
   };
+
+  if (employee.verifyKind === 'EMERGENCY') {
+    const updated = await prisma.employee.update({
+      where: { id: employee.id },
+      // only the proof is written: the number, the name and the relation go through the profile form as before
+      data: { ...clear, emergencyVerifiedAt: new Date(), emergencyVerifiedHash: emergencyHash(employee.id, employee.verifyTarget) },
+    });
+    return { employee: updated, kind: 'EMERGENCY', verified: true, note: null };
+  }
 
   if (employee.verifyKind === 'MOBILE') {
     const updated = await prisma.employee.update({
@@ -364,6 +397,9 @@ module.exports = {
   mobileShape,
   mobileHash,
   mobileVerifiedFor,
+  emergencyVerifiedFor,
+  isOwnNumber,
+  OWN_NUMBER,
   smsChannel,
   verificationState,
   startVerification,

@@ -508,7 +508,7 @@ router.post('/me/verify/start', async (req, res, next) => {
     // MOBILE proves the mailbox, not the number. Only the provider accepting
     // the SMS counts as sent; anything else clears the code and says why.
     const sent = await empVerify.sendCode({
-      employee, otp: started.otp, mobile: started.mobile, ttlMinutes: started.ttlMinutes, ref,
+      employee, otp: started.otp, mobile: started.mobile, ttlMinutes: started.ttlMinutes, ref, kind: started.kind,
     });
     if (!sent.ok) {
       await empVerify.clearPending(employee.id);
@@ -554,11 +554,12 @@ router.post('/me/verify/confirm', async (req, res, next) => {
     // for, and the other check's code is not taken (nor is an attempt spent on it).
     const wanted = String(req.body.kind || '');
     if (wanted && employee.verifyKind && wanted !== employee.verifyKind) {
-      return res.status(400).json({
-        error: employee.verifyKind === 'AADHAAR'
-          ? 'The last code was sent for the Aadhaar check. Enter it beside the Aadhaar number, or send a new code here.'
-          : 'The last code was sent for your mobile number. Enter it beside the Phone box, or send a new code here.',
-      });
+      const where = {
+        AADHAAR: 'for the Aadhaar check. Enter it beside the Aadhaar number',
+        EMERGENCY: 'to your emergency contact. Enter it beside that number',
+        MOBILE: 'for your mobile number. Enter it beside the Phone box',
+      }[employee.verifyKind];
+      return res.status(400).json({ error: `The last code was sent ${where}, or send a new code here.` });
     }
 
     const done = await empVerify.confirmVerification(employee, { otp: req.body.otp });
@@ -574,7 +575,8 @@ router.post('/me/verify/confirm', async (req, res, next) => {
       kind: done.kind,
       verified: done.verified,
       note: done.note,
-      phone: done.employee.phone, // the proved number is the number on file now — the box beside Phone shows it
+      // for MOBILE / AADHAAR the proved number is the number on file now — the box beside Phone shows it. An emergency code changes no number.
+      ...(done.kind === 'EMERGENCY' ? {} : { phone: done.employee.phone }),
       verification: empVerify.verificationState(done.employee),
     });
   } catch (err) { return next(err); }
@@ -597,6 +599,30 @@ router.get('/me/verify/mobile-state', async (req, res, next) => {
       problem: shape.ok ? null : shape.error,
       verified: shape.ok && empVerify.mobileVerifiedFor(employee, typed),
       verifiedAt: shape.ok && empVerify.mobileVerifiedFor(employee, typed) ? employee.mobileVerifiedAt : null,
+      pending: outstanding ? state.pending : null,
+      resendWait: empVerify.resendWait(employee),
+      channel: await empVerify.smsChannel(),
+    });
+  } catch (err) { return next(err); }
+});
+
+// EMERGENCY CONTACT, ASKED BESIDE ITS NUMBER (founder 2026-12-05). The same answer as the Phone box gives, for the emergency number.
+router.get('/me/verify/emergency-state', async (req, res, next) => {
+  try {
+    const employee = await prisma.employee.findUnique({ where: { userId: req.user.id } });
+    if (!employee) return res.status(404).json({ error: 'No employee record linked to this account' });
+    const typed = req.query.phone !== undefined ? req.query.phone : employee.emergencyContactPhone;
+    const shape = empVerify.mobileShape(typed);
+    const own = empVerify.isOwnNumber(employee, typed);
+    const state = empVerify.verificationState(employee);
+    const outstanding = shape.ok && employee.verifyKind === 'EMERGENCY' && employee.verifyTarget === shape.digits
+      && employee.verifyOtpExpiresAt && employee.verifyOtpExpiresAt > new Date();
+    const verified = shape.ok && !own && empVerify.emergencyVerifiedFor(employee, typed);
+    return res.json({
+      valid: shape.ok && !own,
+      problem: !shape.ok ? shape.error : own ? empVerify.OWN_NUMBER : null,
+      verified,
+      verifiedAt: verified ? employee.emergencyVerifiedAt : null,
       pending: outstanding ? state.pending : null,
       resendWait: empVerify.resendWait(employee),
       channel: await empVerify.smsChannel(),
@@ -2873,6 +2899,8 @@ router.get('/:id', async (req, res) => {
     ? await require('../utils/noticeAutoExit').progressFor([employee.id]).catch(() => new Map()) : new Map(); // eslint-disable-line global-require
   res.json({
     ...withComputed(employee),
+    // was the emergency number on the record proved by a code sent to it? (worked out here: the hash itself never leaves the server)
+    emergencyContactVerified: empVerify.emergencyVerifiedFor(employee, employee.emergencyContactPhone),
     notice: noticeMap.get(employee.id) || null,
     position: heldNow ? heldNow.position.code : '',
     positionSince: heldNow ? heldNow.fromDate : null,

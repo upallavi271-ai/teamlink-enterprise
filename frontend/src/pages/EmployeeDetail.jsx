@@ -702,7 +702,10 @@ export default function EmployeeDetail() {
               <div className="kv"><span className="k">Permanent address</span><span>{addressText(['permAddressLine1', 'permAddressLine2', 'permCity', 'permDistrict', 'permState', 'permCountry', 'permPostalCode']) || '—'}</span></div>
             )}
             {!FL.paused('emergencyContactName') && (
-              <div className="kv"><span className="k">{FL.label('emergencyContactName', 'Emergency Contact')}</span><span>{employee.emergencyContactName || '—'} {employee.emergencyContactRelation && !FL.paused('emergencyContactRelation') ? `(${employee.emergencyContactRelation})` : ''} {employee.emergencyContactPhone && !FL.paused('emergencyContactPhone') ? `— ${employee.emergencyContactPhone}` : ''}</span></div>
+              <div className="kv"><span className="k">{FL.label('emergencyContactName', 'Emergency Contact')}</span><span>{employee.emergencyContactName || '—'} {employee.emergencyContactRelation && !FL.paused('emergencyContactRelation') ? `(${employee.emergencyContactRelation})` : ''} {employee.emergencyContactPhone && !FL.paused('emergencyContactPhone') ? `— ${employee.emergencyContactPhone}` : ''}
+                {/* proved by a code sent to that number (the employee does it on their own profile) */}
+                {employee.emergencyContactPhone && !FL.paused('emergencyContactPhone') ? <span className={`status ${employee.emergencyContactVerified ? 'approved' : 'pending'}`} style={{ marginLeft: 8 }}>{employee.emergencyContactVerified ? '✓ number verified' : 'not verified'}</span> : null}
+              </span></div>
             )}
             <div className="kv"><span className="k">Login Account</span><span>{employee.user ? `${employee.user.name} · ${employee.user.role}` : 'Not linked'}</span></div>
             <div className="kv"><span className="k">Sign-in details</span>

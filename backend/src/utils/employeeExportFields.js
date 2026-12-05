@@ -66,7 +66,7 @@ const ROLE_LABEL = { HR: 'HR', ACCOUNTANT: 'Accounts', SUPER_ADMIN: 'Super Admin
 // deprecated full-Aadhaar column.
 const EXCLUDED = new Set([
   'id', 'userId', 'reportingManagerId', 'aadhaarNumber', 'aadhaarVerifyRef',
-  'verifyKind', 'verifyTarget', 'verifyLast4', 'verifyOtpHash', 'verifyOtpExpiresAt', 'verifyOtpAttempts', 'mobileVerifiedHash',
+  'verifyKind', 'verifyTarget', 'verifyLast4', 'verifyOtpHash', 'verifyOtpExpiresAt', 'verifyOtpAttempts', 'mobileVerifiedHash', 'emergencyVerifiedHash',
   'onboardingTasks', 'offboardingTasks', 'pendingChanges', 'unlockedById', 'checkInMethods',
 ]);
 
@@ -98,6 +98,7 @@ const MODEL_FIELDS = [
   ['educationDetails', 'Education', 'standard'],
   ['mobileVerified', 'Mobile Verified', 'standard'],
   ['mobileVerifiedAt', 'Mobile Verified On', 'standard'],
+  ['emergencyVerifiedAt', 'Emergency Number Verified On', 'standard'],
   ['profileStage', 'Profile Status', 'standard'],
   ['isLocked', 'Profile Locked', 'standard'],
   ['credentialsSentStatus', 'Sign-in Email', 'standard'],
@@ -247,7 +248,7 @@ function registry() {
       : (e) => {
         const v = e[name];
         if (v === null || v === undefined) return '';
-        if (isDate) return ['createdAt', 'updatedAt', 'reviewedAt', 'unlockExpiresAt', 'unlockedAt', 'unlockDecidedAt', 'credentialsSentAt', 'mobileVerifiedAt', 'aadhaarVerifiedAt'].includes(name) ? ts(v) : d10(v);
+        if (isDate) return ['createdAt', 'updatedAt', 'reviewedAt', 'unlockExpiresAt', 'unlockedAt', 'unlockDecidedAt', 'credentialsSentAt', 'mobileVerifiedAt', 'emergencyVerifiedAt', 'aadhaarVerifiedAt'].includes(name) ? ts(v) : d10(v);
         if (isBool) return v ? 'Yes' : 'No';
         return v;
       };

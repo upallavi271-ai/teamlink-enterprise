@@ -58,6 +58,7 @@ export default function MyProfile() {
   // The Phone and Aadhaar OTP boxes share one outstanding code: when one sends, the other re-reads its state.
   const [phoneCodes, setPhoneCodes] = useState(0);
   const [aadhaarCodes, setAadhaarCodes] = useState(0);
+  const [emergencyCodes, setEmergencyCodes] = useState(0);
   // "Your offer letter": the PDF, from the employee's own login (the server checks: profile 100% + joining date reached)
   const [olBusy, setOlBusy] = useState(false);
   const [olError, setOlError] = useState('');
@@ -436,17 +437,28 @@ export default function MyProfile() {
             <PhoneVerify
               phone={form.phone}
               locked={!editable}
-              refreshKey={aadhaarCodes}
+              refreshKey={aadhaarCodes + emergencyCodes}
               onSent={() => setPhoneCodes((n) => n + 1)}
               onVerified={proved}
             />
           )}
           emailSlot={<EmailVerify compact email={form.email} disabled={false} />}
+          // the emergency contact's number: the code goes to THAT number; confirming records the proof only, never a number
+          emergencySlot={(
+            <PhoneVerify
+              emergency
+              phone={form.emergencyContactPhone}
+              locked={!editable}
+              refreshKey={phoneCodes + aadhaarCodes}
+              onSent={() => setEmergencyCodes((n) => n + 1)}
+              onVerified={({ verification }) => { if (verification) setEmployee((emp) => ({ ...emp, verification })); }}
+            />
+          )}
           aadhaarSlot={employee.verification && (
             <AadhaarVerify
               phone={form.phone}
               info={employee.verification.aadhaar}
-              refreshKey={phoneCodes}
+              refreshKey={phoneCodes + emergencyCodes}
               onSent={() => setAadhaarCodes((n) => n + 1)}
               onVerified={(done) => { proved(done); setAadhaarCodes((n) => n + 1); }}
             />
