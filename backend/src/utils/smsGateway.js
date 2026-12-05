@@ -402,10 +402,14 @@ async function sendSms({ to, kind = 'bulk', text, vars, templateId, senderId, pr
   // Founder 2026-10-27: "Do not enable automatic ATS / Job Portal SMS until a real test SMS succeeds." Until the provider has accepted one
   // message from here (the Test SMS on Administration -> Integrations -> SMS Gateway, sent with proving: true), every other SMS is held
   // as "not configured" - recorded, never transmitted, never called sent.
+  // THE EMPLOYEE'S OWN CODE is the one exception (founder 2026-12-05): the person presses Send OTP and sees at once whether it arrives, and no
+  // delivery report has ever reached us from this provider. It still needs one accepted Test SMS. It is known by naming the OTP DLT template,
+  // which only utils/employeeVerification.js sendCode does. Everything automatic stays held until a delivery report is received.
   if (cfg.provider === 'SMSGW' && !proving) {
+    const ownCode = kind === 'otp' && !!templateId && templateId === cfg.templates.otp;
     const accepted = await pushLastAccepted();
-    const dlr = accepted ? await require('./smsPushDlrReport').dlrSeen() : null; // eslint-disable-line global-require
-    if (!accepted || !dlr) {
+    const dlr = accepted && !ownCode ? await require('./smsPushDlrReport').dlrSeen() : null; // eslint-disable-line global-require
+    if (!accepted || (!dlr && !ownCode)) {
       return {
         ok: false, notConfigured: true, notProven: true, transient: false, provider: 'SMSGW',
         error: !accepted

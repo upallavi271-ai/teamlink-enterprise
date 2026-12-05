@@ -110,10 +110,13 @@ const check = (name, ok, detail) => {
     check('B3 "Send the code" without the OTP template: 409 with that reason (not "Something went wrong"), nothing sent, no code made', r.status === 409 && /OTP DLT Template ID/.test(r.body.error) && GOT.length === 1 && !(await pending()), r);
 
     await save({ [F.pushOtpTpl]: OTP_TPL, [F.pushOtpText]: 'Your TeamLink OTP is {code}. Valid for {minutes} minutes.' });
+    await prove(false);
     r = await call('POST', '/me/verify/start', { kind: 'MOBILE', mobile: MOBILE });
-    check('B4 Test SMS accepted but no delivery report yet (gateway not proven): refused in plain words, nothing more sent, no code left', r.status === 409 && /no delivery report/i.test(r.body.error) && GOT.length === 1 && !(await pending()), r);
+    check('B4 no Test SMS accepted yet: refused in plain words, nothing sent, no code left', r.status === 409 && /not proven yet/i.test(r.body.error) && GOT.length === 1 && !(await pending()), r);
 
-    await prove(true);
+    // founder 2026-12-05: the employee's own code goes once a Test SMS was accepted; no delivery report is waited for
+    await prisma.appSetting.create({ data: { key: 'smsgw.accepted', value: JSON.stringify({ at: new Date().toISOString(), ref: 'T1' }) } });
+    check('B4a (no delivery report has been received at this point)', !(await prisma.appSetting.findUnique({ where: { key: 'smsgw.dlrSeen' } })));
     r = await call('POST', '/me/verify/start', { kind: 'MOBILE', mobile: MOBILE });
     const sent = GOT[GOT.length - 1];
     const q = sent ? new URL(sent.url, 'http://x').searchParams : new URLSearchParams();
@@ -132,10 +135,19 @@ const check = (name, ok, detail) => {
     r = await call('POST', '/me/verify/confirm', { otp: code });
     const after = await prisma.employee.findUnique({ where: { id: emp.id } });
     check('B9 the code from the SMS verifies the mobile', r.status === 200 && r.body.verified === true && !!after.mobileVerifiedAt && after.phone === MOBILE, r);
+    // only the employee's own code skips the wait for a delivery report: everything else is still held
+    const messaging = require(path.join(BACK, 'src/utils/messaging'));
+    let before = GOT.length;
+    const auto = await messaging.send('SMS', { to: MOBILE, kind: 'bulk', text: 'TeamLink automatic message', vars: ['x'] });
+    check('B11 an automatic SMS is still held until a delivery report arrives', auto.ok === false && GOT.length === before && /no delivery report/i.test(auto.error || ''), { error: auto.error, sentToProvider: GOT.length - before });
+    const held = await messaging.send('SMS', { to: MOBILE, kind: 'otp', text: '123456 is your TeamLink agreement signing code. Do not share it.', vars: ['123456', 10] });
+    check('B12 another kind of code is still held too', held.ok === false && GOT.length === before && /no delivery report/i.test(held.error || ''), { error: held.error, sentToProvider: GOT.length - before });
+
     // another kind of code (a client's agreement signing code) has its own words: it must NOT go out under the employee OTP template. Not sent,
     // "not set up", so the caller moves on to WhatsApp / email (founder 2026-12-05).
-    const before = GOT.length;
-    const other = await require(path.join(BACK, 'src/utils/messaging')).send('SMS', { to: MOBILE, kind: 'otp', text: '123456 is your TeamLink agreement signing code. Do not share it.', vars: ['123456', 10] });
+    await prove(true);
+    before = GOT.length;
+    const other = await messaging.send('SMS', { to: MOBILE, kind: 'otp', text: '123456 is your TeamLink agreement signing code. Do not share it.', vars: ['123456', 10] });
     check('B10 another code is not sent under the employee OTP template (OTP id filled, gateway proven)', other.ok === false && GOT.length === before && /no approved template of its own/.test(other.error || ''), { ok: other.ok, outcome: other.outcome, error: other.error, sentToProvider: GOT.length - before });
 
     // C. the provider refuses / answers without an id: never "sent", no code left outstanding
