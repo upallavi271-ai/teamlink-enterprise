@@ -733,30 +733,40 @@ async function runTurn(row, defaults, now = Date.now()) {
   return { replied: true };
 }
 
+// Several chats are answered at the same time (founder 2026-12-05: replies were slow): one after another, one slow model answer held up everybody who replied to a
+// campaign. `busy` only covers the picking, so a chat is never taken twice; runningAt keeps a chat that is being answered out of the next pick.
+const MAX_TURNS_AT_ONCE = 8;
 let busy = false;
+let active = 0;
 async function tick(now = Date.now(), { force = false } = {}) {
-  if (busy) return { busy: true };
+  if (busy || active >= MAX_TURNS_AT_ONCE) return { busy: true };
   busy = true;
+  let convs;
+  let cfg;
   try {
     await ensure();
-    const cfg = await Cfg.read();
+    cfg = await Cfg.read();
     const before = force ? now : now - cfg.debounceSeconds * 1000;
-    const rows = await S.q('SELECT * FROM "OmniWaConv" WHERE pendingAt IS NOT NULL AND pendingAt <= ? AND (runningAt IS NULL OR runningAt < ?) ORDER BY pendingAt ASC LIMIT 5', before, now - 300000);
-    const out = [];
-    for (const row of rows) {
-      const conv = { ...row, pendingAt: num(row.pendingAt) };
-      await S.run('UPDATE "OmniWaConv" SET runningAt = ? WHERE id = ?', now, conv.id); // eslint-disable-line no-await-in-loop
+    const rows = await S.q('SELECT * FROM "OmniWaConv" WHERE pendingAt IS NOT NULL AND pendingAt <= ? AND (runningAt IS NULL OR runningAt < ?) ORDER BY pendingAt ASC LIMIT ?', before, now - 300000, MAX_TURNS_AT_ONCE - active);
+    convs = rows.map((row) => ({ ...row, pendingAt: num(row.pendingAt) }));
+    for (const conv of convs) await S.run('UPDATE "OmniWaConv" SET runningAt = ? WHERE id = ?', now, conv.id); // eslint-disable-line no-await-in-loop
+    active += convs.length;
+  } finally { busy = false; }
+  const ran = await Promise.all(convs.map(async (conv) => {
+    try {
+      let result;
       try {
-        out.push(await runTurn(conv, cfg, now)); // eslint-disable-line no-await-in-loop
+        result = await runTurn(conv, cfg, now);
       } catch (err) {
         console.error('[omni-wa] turn:', err && err.message); // eslint-disable-line no-console
-        await log(conv, { input: conv.lastText, outcome: 'error', error: err && err.message }); // eslint-disable-line no-await-in-loop
+        await log(conv, { input: conv.lastText, outcome: 'error', error: err && err.message });
       }
       // a message that came during the run keeps its place and gets its own answer
-      await S.run('UPDATE "OmniWaConv" SET runningAt = NULL, pendingAt = CASE WHEN pendingAt = ? THEN NULL ELSE pendingAt END WHERE id = ?', conv.pendingAt, conv.id); // eslint-disable-line no-await-in-loop
-    }
-    return { ran: out };
-  } finally { busy = false; }
+      await S.run('UPDATE "OmniWaConv" SET runningAt = NULL, pendingAt = CASE WHEN pendingAt = ? THEN NULL ELSE pendingAt END WHERE id = ?', conv.pendingAt, conv.id);
+      return result;
+    } finally { active -= 1; }
+  }));
+  return { ran: ran.filter((r) => r !== undefined) };
 }
 
 // A restart (an update, a crash) in the middle of a turn: tick() had set runningAt and runTurn had marked the person's messages consumed, so the answer was
