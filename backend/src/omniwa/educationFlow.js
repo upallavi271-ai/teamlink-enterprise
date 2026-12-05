@@ -3,6 +3,7 @@
 // academics, experience, location, salary, joining, documents), consent, and the Job Portal registration link. A question in between is answered and the owed one follows.
 // Nothing is promised and nobody is pushed twice. Pure functions: the state is a small object the caller keeps.
 // ---------------------------------------------------------------------------
+const Confirm = require('./educationConfirm');
 const REGISTER_LINK = 'https://teamlink.teamlinks.in/careers?ref=rwnuv2w';
 
 const hasPhd = (a) => /ph\.?\s?d|doctorate/i.test(a.qualification || '');
@@ -21,6 +22,8 @@ const STEPS = [
   ['salary', null, 'May I know your current and expected salary?', 'Mee current salary, expected salary entha?'],
   ['qualification', null, 'May I know your highest qualification and specialization?', 'Mee highest qualification, specialization enti?'],
   ['phd', hasPhd, 'Is your Ph.D. completed or ongoing, and from which university?', 'Mee Ph.D. complete ayinda, ongoing aa? Ee university?'],
+  ['research', hasPhd, 'How many research publications (SCI / Scopus / UGC-CARE) do you have, and have you guided any Ph.D. scholars?', 'Mee research publications (SCI / Scopus / UGC-CARE) enni? Ph.D. scholars ki guide chesara?'],
+  ['netset', postGrad, 'Have you qualified NET / SET / SLET or GATE? If yes, which subject and year?', 'NET / SET / SLET leda GATE qualify ayyara? Ayite ee subject, ee year?'],
   ['passing', null, 'Which year did you complete it, and with what percentage / CGPA?', 'Ee year lo complete chesaru? Percentage / CGPA entha?'],
   ['ug', (a) => postGrad(a) && !toldUg(a), 'What is your B.Tech / degree specialization and passing year?', 'Mee B.Tech / degree specialization, passing year enti?'],
   ['industry', noTeaching, 'Do you have any industry or corporate work experience?', 'Industry / corporate experience emaina unda?'],
@@ -32,6 +35,8 @@ const STEPS = [
   ['docsug', null, 'Do you have your B.Tech / degree marks memos, PC, CMM and Original Degree (OD)?', 'Mee B.Tech / degree memos, PC, CMM, OD unnaya?'],
   ['docspg', postGrad, 'Do you have your M.Tech / PG marks memos, PC, CMM and OD (and Ph.D. certificate, if any)?', 'Mee M.Tech / PG memos, PC, CMM, OD (Ph.D. certificate unte adi kooda) unnaya?'],
   ['docsexp', (a) => !noTeaching(a), 'Do you have your previous experience certificates and relieving letters?', 'Mee experience certificates, relieving letters unnaya?'],
+  // what we hold is shown above this question (founder 2026-12-05)
+  ['confirm', null, 'Are these details correct? Reply Yes, or send the correct one (example: Location: Guntur).', 'Ee details anni correct ga unnaya? Correct ayite Yes anandi, tappu unte correct detail pampandi (example: Location: Guntur).'],
   ['consent', null, 'May we save your details in our candidate database to contact you for suitable openings? (Yes / No)', 'Suitable openings kosam mee details maa database lo save cheyyochaa? (Yes / No)'],
   // after consent (founder 2026-12-04: an interested candidate must not be lost): which open role, and when they can attend. Never picked by nextKey.
   ['interview', () => false, 'Which of these would you attend an interview for, and which day and time suit you?', 'Veetilo deniki interview attend avutaru? Ee roju, ee time meeku veelu?'],
@@ -60,7 +65,13 @@ const isQuestion = (t) => QUESTION.test(String(t || ''));
 const say = (te, en, tel) => (te ? tel : en);
 const stepOf = (key) => STEPS.find((s) => s[0] === key) || null;
 const nextKey = (answers) => { const s = STEPS.find(([key, when]) => answers[key] === undefined && (!when || when(answers))); return s ? s[0] : null; };
-const ask = (key, te) => { const s = stepOf(key); return s ? s[te ? 3 : 2] : ''; };
+const ask = (key, te, state) => {
+  const s = stepOf(key);
+  if (!s) return '';
+  const q = s[te ? 3 : 2];
+  if (key !== 'confirm' || !state) return q;
+  return `${te ? 'Maa daggara unna mee details:' : 'These are the details we have:'}\n${Confirm.summary(state.answers, state.record)}\n\n${q}`;
+};
 
 const VOLUNTEERED = [
   ['qualification', /\b(m\.?\s?tech|b\.?\s?tech|ph\.?\s?d|m\.?\s?sc|mba|mca|m\.?\s?pharm)\b/i],
@@ -73,14 +84,15 @@ const VOLUNTEERED = [
  * One turn. state: { campaignId, key, answers, declined, done } (or empty). null = the ordinary answering takes this message (a question, or a chat that has not
  * started). Otherwise { reply, state, handoff?, notInterested? }.
  */
-function turn(input, state, campaignId) {
+function turn(input, state, campaignId, record) {
   const t = String(input || '').trim();
   // A new promotion in the MIDDLE of the questions keeps the place (2026-12-04: the same question came again and again); a fresh "yes" to it, or a finished chat, starts over.
   const same = state && (state.campaignId === (campaignId || null) || ((state.key || state.field) && !starts(t)));
   const s = same ? { ...state, campaignId: campaignId || null, answers: { ...(state.answers || {}) } } : { campaignId: campaignId || null, key: null, answers: { ...((state && state.answers) || {}) } };
   const te = TENGLISH.test(t) || !!s.te;
   s.te = te;
-  const owed = () => (s.key ? ask(s.key, te) : '');
+  if (record) s.record = record;
+  const owed = () => (s.key ? ask(s.key, te, s) : '');
 
   // "how to apply?": the way in, and the first question
   if (APPLY.test(t) && !s.field) {
@@ -111,10 +123,28 @@ function turn(input, state, campaignId) {
       const key = nextKey(s.answers) || null;
       if (key) return { reply: `${say(te, 'I understand. One thing before you go: sharing your details does not commit you to anything and we never charge you. It only lets us look for a college that suits your location and expected salary.', 'Ardham ayindi andi. Okka maata: details ivvadam valla meeru deeniki commit avvaru, memu eppudu charge cheyyamu. Mee location, expected salary ki taggattu college chudadaniki matrame.')}
 
-${ask(key, te)}`, state: { ...s, key, field: false, askedAgain: true } };
+${ask(key, te, s)}`, state: { ...s, key, field: false, askedAgain: true } };
     }
     if (s.declined) return { reply: say(te, 'No problem. Thank you for your time.', 'Parledu andi, mee time ki thanks.'), state: { ...s, key: null, done: true }, notInterested: true };
     return { reply: say(te, 'I understand. Before you decide: we do not charge candidates, and there is no harm in attending one interview and comparing the offer.\nMay I know why you are not interested? Is there any issue with this job role, such as salary, location or timing?\nOr are you interested in another job role? (Guest Faculty, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)', 'Ardham ayindi andi. Decide chese mundu: memu charge cheyyamu, oka interview attend ayyi offer compare cheskovadam lo nashtam ledu.\nEnduku interest ledo cheppagalara? Ee job role lo emaina issue unda: salary, location, timing?\nLeda vere job role meeda interest undha? (Guest Faculty, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)'), state: { ...s, key: null, declined: true, field: true }, showOpen: true };
+  }
+  // their check of what we hold: a correction is never read as a worry or as another answer
+  if (s.key === 'confirm' && !isQuestion(t)) {
+    const goOn = (lead) => {
+      s.answers.confirm = 'checked';
+      s.key = nextKey(s.answers);
+      return { reply: `${lead} ${owed()}`.trim(), state: s };
+    };
+    if (Confirm.OK.test(t)) return goOn(say(te, 'Noted.', 'Sare andi.'));
+    if (Confirm.WRONG.test(t)) return { reply: say(te, 'Which detail is wrong? Send the correct one, for example: Location: Guntur', 'Ee detail tappu ga undi? Correct detail pampandi, example: Location: Guntur'), state: s };
+    const { changes, rest } = Confirm.corrections(t);
+    Object.assign(s.answers, changes);
+    s.corrected = [...(s.corrected || []), ...Object.entries(changes).map(([k, v]) => `${k}: ${v}`), ...rest].slice(-8);
+    s.checks = (s.checks || 0) + 1;
+    // three rounds are enough: every correction is on record
+    if (s.checks >= 3) return goOn(say(te, 'Noted, we will update your details.', 'Note chesamu andi, mee details update chestamu.'));
+    const noted = rest.length ? `${say(te, 'Noted your correction:', 'Mee correction note chesamu:')} ${rest.join('; ').slice(0, 120)}\n\n` : '';
+    return { reply: `${noted}${ask('confirm', te, s)}`, state: s };
   }
   const objection = !isQuestion(t) && OBJECTIONS.find(([re]) => re.test(t));
   if (objection) return { reply: `${say(te, objection[1], objection[2])}${owed() ? `\n\n${owed()}` : ''}`, state: s };
@@ -123,7 +153,7 @@ ${ask(key, te)}`, state: { ...s, key, field: false, askedAgain: true } };
     if (s.done || !starts(t)) return null;
     s.key = nextKey(s.answers);
     // everything was answered earlier: nothing is asked a second time
-    if (!s.key) return { reply: say(te, 'Thank you for your interest. We already have your details and our recruiter will take it forward for this opening.', 'Mee interest ki thanks andi. Mee details maa daggara unnayi, ee opening ki maa recruiter munduku teesukeltaru.'), state: { ...s, done: true }, handoff: 'An education candidate with all details on record is interested again' };
+    if (!s.key) return { reply: say(te, 'Thank you for your interest. We already have your details and we will take it forward for this opening.', 'Mee interest ki thanks andi. Mee details maa daggara unnayi, ee opening ki memu munduku teesukeltamu.'), state: { ...s, done: true }, handoff: 'An education candidate with all details on record is interested again' };
     return { reply: `${say(te, 'Greetings from TeamLink Consultants OPC Pvt Ltd!\nThank you for contacting us. We are happy to assist you with suitable career opportunities.', 'TeamLink Consultants OPC Pvt Ltd nunchi namaskaram andi!\nMaaku message chesinanduku thanks. Meeku suitable opportunities lo help chesthamu.')}\n${owed()}`, state: s };
   }
   if (isQuestion(t)) return null; // answered as usual; the owed question follows it
@@ -133,7 +163,7 @@ ${ask(key, te)}`, state: { ...s, key, field: false, askedAgain: true } };
     // one honest reason, once; their second answer is accepted
     if (/^\s*(no|vaddu|ledu)\b/i.test(t) && !s.askedWhy) return { reply: say(te, 'I understand. Attending does not commit you to joining, and we do not charge you: you decide after seeing the offer. What is holding you back: salary, location or timing?', 'Ardham ayindi andi. Interview attend ayithe join avvalani em ledu, memu charge cheyyamu: offer chusaake decide cheyyavachu. Enduku aalochistunnaru: salary, location, leda timing?'), state: { ...s, askedWhy: true } };
     s.answers.interview = t.slice(0, 300);
-    return { reply: say(te, 'Thank you, I have noted that and passed it to our recruiter to arrange. The interview date is final only after the college confirms it.', 'Thanks andi, note chesi maa recruiter ki pampanu, vaaru arrange chestharu. College confirm chesaake interview date final avutundi.'), state: { ...s, key: null, done: true }, handoff: `Arrange an interview: ${t.slice(0, 120)}` };
+    return { reply: say(te, 'Thank you, I have noted that and we will arrange it. The interview date is final only after the college confirms it.', 'Thanks andi, note chesamu, memu arrange chestamu. College confirm chesaake interview date final avutundi.'), state: { ...s, key: null, done: true }, handoff: `Arrange an interview: ${t.slice(0, 120)}` };
   }
   // "yes iam interested" again is not a name (or any other answer): thank them and ask the owed question once more
   if (asked !== 'consent' && starts(t) && (asked === 'name' || /int[a-z]*sted/i.test(t))) return { reply: `${say(te, 'Thank you for your interest.', 'Mee interest ki thanks andi.')} ${owed()}`, state: s };
@@ -149,7 +179,7 @@ ${ask(key, te)}`, state: { ...s, key, field: false, askedAgain: true } };
   if (asked === 'consent') {
     const done = { ...s, key: null, done: true };
     if (/^\s*(no|2|vaddu|ledu)\b/i.test(t)) return { reply: say(te, 'No problem, we will not save them. Thank you for your time.', 'Sare andi, save cheyyamu. Mee time ki thanks.'), state: done, handoff: 'An education candidate finished the screening and said no to saving the details' };
-    return { reply: say(te, `Thank you for providing your professional details.\nPlease complete your registration on our official TeamLink Job Portal:\n${REGISTER_LINK}\nOnce you complete it, please confirm here.`, `Mee details ichinanduku thanks andi.\nMaa official TeamLink Job Portal lo registration complete cheyyandi:\n${REGISTER_LINK}\nComplete ayyaka ikkada cheppandi.`), state: done, handoff: 'An education candidate answered all the questions', link: REGISTER_LINK, offerInterview: true };
+    return { reply: say(te, `Thank you for providing your professional details.\nPlease complete your registration on our official TeamLink Job Portal:\n${REGISTER_LINK}\nOnce you complete it, please confirm here.`, `Mee details ichinanduku thanks andi.\nMaa official TeamLink Job Portal lo registration complete cheyyandi:\n${REGISTER_LINK}\nComplete ayyaka ikkada cheppandi.`), state: done, handoff: `An education candidate answered all the questions${s.corrected ? `. Corrected: ${s.corrected.join('; ')}` : ''}`.slice(0, 300), link: REGISTER_LINK, offerInterview: true };
   }
   s.key = nextKey(s.answers);
   const thanks = asked === 'name' ? say(te, `Thank you, ${t.slice(0, 60)}.`, `Thanks ${t.slice(0, 60)} garu.`) : '';
@@ -157,6 +187,6 @@ ${ask(key, te)}`, state: { ...s, key, field: false, askedAgain: true } };
 }
 
 /** The question still owed, to follow an ordinary answer. */
-const again = (state) => (state && state.key ? `\n\n${ask(state.key, state.te)}` : '');
+const again = (state) => (state && state.key ? `\n\n${ask(state.key, state.te, state)}` : '');
 
 module.exports = { STEPS, REGISTER_LINK, turn, again, isQuestion, nextKey };

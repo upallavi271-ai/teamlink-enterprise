@@ -41,6 +41,8 @@ const E = require('../src/omniwa/education');
   assert.equal(F.turn('what is the salary?', r.state, 'c1'), null);
   assert.match(F.again(r.state), /qualification/);
   r = F.turn('M.Tech CSE', r.state, 'c1');
+  assert.match(r.reply, /NET \/ SET/);
+  r = F.turn('NET 2019', r.state, 'c1');
   assert.match(r.reply, /Which year/);
   assert.match(F.turn('salary is low', r.state, 'c1').reply, /final salary/i);
   let s = r.state; const keys = [];
@@ -60,7 +62,7 @@ const E = require('../src/omniwa/education');
   const mid = F.turn('Ravi', F.turn('Interested', undefined, 'p1').state, 'p1').state;
   const atQual = ['Guntur', 'fresher', '3 lpa'].reduce((x, w) => F.turn(w, x, 'p1').state, mid);
   const moved = F.turn('M.Tech IT', atQual, 'p2'); // a new promotion in the middle keeps the place
-  assert.equal(moved.state.answers.qualification, 'M.Tech IT'); assert.equal(moved.state.key, 'passing'); assert.ok(!moved.state.itTalked);
+  assert.equal(moved.state.answers.qualification, 'M.Tech IT'); assert.equal(moved.state.key, 'netset'); assert.ok(!moved.state.itTalked);
   for (const w of ['I am interested in teaching and IT both', 'naaku IT lo interest undi', 'I prefer software field', 'IT loo interested', 'it lo interest undi']) { const x = F.turn(w, mid, 'p1'); assert.ok(x.showOpen, w); assert.match(x.reply, /no IT opening|IT openings levu/); }
   const J = require('../src/omniwa/educationJobs');
   assert.deepEqual(J.departmentOf('nonit'), ['Manufacturing']); assert.deepEqual(J.departmentOf('assistant professor cse'), ['Education']); assert.deepEqual(J.departmentOf('java developer'), ['IT']);
@@ -110,8 +112,22 @@ const E = require('../src/omniwa/education');
   const waitSt = { key: 'salary', answers: {}, reminded: true, awaitTime: true };
   const b1 = await E.reply({}, 'I am busy now', { model, history: [], job, openJobs: async () => null, state: waitSt, save: async (x) => { kept2 = x; } });
   assert.match(b1.reply, /What time/); assert.ok(kept2.awaitTime);
-  const b2 = await E.reply({}, 'tomorrow 5 pm', { model, history: [], job, openJobs: async () => null, state: kept2, save: async (x) => { kept2 = x; } });
-  assert.match(b2.reply, /at that time/); assert.match(b2.ctx.handoff, /tomorrow 5 pm/); assert.ok(!kept2.awaitTime && !kept2.answers.salary);
+  // founder 2026-12-05: the chat itself messages at their time; no recruiter is brought in or mentioned
+  const noon = Date.UTC(2026, 11, 5, 5, 53); // 11:23 am IST
+  const T = require('../src/omniwa/educationTime');
+  assert.equal(T.wantedAt('11:30 ki free ga vuntanu apudu msg chey naku', noon), Date.UTC(2026, 11, 5, 6, 0));
+  assert.equal(T.say(T.wantedAt('tomorrow 5 pm', noon), noon), '5:00 pm tomorrow');
+  assert.equal(T.wantedAt('after 2 hours', noon), noon + 2 * 3600000);
+  assert.equal(T.wantedAt('I have 5 years experience', noon), null);
+  const b2 = await E.reply({}, '11:30 ki free ga vuntanu apudu msg chey naku', { now: noon, model, history: [], job, openJobs: async () => null, state: kept2, save: async (x) => { kept2 = x; } });
+  assert.equal(b2.reply, 'Sare andi. 11:30 am ki ivala meeku message chesthanu.');
+  assert.ok(!b2.ctx.handoff && kept2.callAt && !kept2.awaitTime && !kept2.answers.salary);
+  const b3 = await E.reply({}, 'apudu msg chey naku', { now: noon, model, history: [], job, openJobs: async () => null, state: kept2, save: async (x) => { kept2 = x; } });
+  assert.equal(b3.reply, 'Sare andi.'); assert.ok(!kept2.answers.salary);
+  const due = { e164: '911', mode: 'ai', state: 'active', lastInboundAt: noon, lastAiAt: noon, collected: JSON.stringify({ edu: kept2 }) };
+  assert.equal(R.due(due, kept2.callAt - 60000, ['911']), false);
+  assert.equal(R.due(due, kept2.callAt, ['911']), true);
+  assert.match(R.message(kept2), /cheppina time[\s\S]*salary/);
   // an interest message while a question is owed is not stored as its answer
   const wait = F.turn('Interested', undefined, 'q1').state;
   for (const w of ['yes iam interested', 'Yes', 'hi']) { const x = F.turn(w, wait, 'q1'); assert.equal(x.state.key, 'name', w); assert.equal(x.state.answers.name, undefined, w); assert.match(x.reply, /full name/, w); }
@@ -157,7 +173,7 @@ ${q}` }];
   await E.reply({}, 'can I become associate professor without phd', { model, history: [], job, openJobs: async () => null });
   assert.match(seen, /KNOWLEDGE BASE:\s*\[/);
   // what they already gave is not asked again
-  const told = { name: 'A', location: 'Hyd', teaching: 'fresher', salary: '3', qualification: 'btech ece, mtech cse' };
+  const told = { netset: 'no', name: 'A', location: 'Hyd', teaching: 'fresher', salary: '3', qualification: 'btech ece, mtech cse' };
   const ug = F.turn('btech 2019,mtech -2022 - 58%,605', { campaignId: 'u', key: 'passing', answers: told }, 'u');
   assert.equal(ug.state.key, 'industry', ug.state.key); assert.doesNotMatch(ug.reply, /thank/i);
   assert.equal(F.nextKey({ ...told, qualification: 'mtech cse', passing: '2022' }), 'ug');
@@ -180,6 +196,27 @@ ${q}` }];
   assert.match(has.reply, /Java Developer/); assert.doesNotMatch(has.reply, /no IT opening/);
   const none = await E.reply({}, 'IT loo interested', { model, history: [], job, openJobs: async (w) => (/it software/.test(w) ? null : { list: '1. Faculty - CSE' }), save: async () => {} });
   assert.match(none.reply, /IT openings levu|no IT opening/); assert.match(none.reply, /Faculty - CSE/);
+  // founder 2026-12-05: after the questions they check what we hold, imported details included, and correct it
+  {
+    const C = require('../src/omniwa/educationConfirm');
+    const record = { name: 'Old Name', email: 'ravi@example.com', location: 'Nellore' };
+    const answers = { name: 'Ravi', location: 'Guntur', teaching: '2 years', salary: '30k, 40k', qualification: 'Ph.D CSE', phd: 'done', research: '3', netset: 'no', passing: '2020', ug: 'B.Tech CSE 2015', preferred: 'Hyderabad', working: 'not working', joining: 'now', docs10: 'yes', docsug: 'yes', docspg: 'yes' };
+    let st = { campaignId: 'k', key: 'docsexp', answers };
+    let o = F.turn('yes', st, 'k', record);
+    assert.equal(o.state.key, 'confirm');
+    assert.match(o.reply, /Name: Ravi\nEmail: ravi@example.com/); assert.match(o.reply, /Current location: Guntur/); assert.match(o.reply, /correct\?/);
+    assert.match(F.turn('no', o.state, 'k').reply, /Which detail is wrong/);
+    const fix = F.turn('Location: Vijayawada, salary is 45k', o.state, 'k');
+    assert.equal(fix.state.answers.location, 'Vijayawada'); assert.equal(fix.state.answers.salary, '45k'); assert.match(fix.reply, /Current location: Vijayawada/);
+    let saved;
+    const via = await E.reply({ campaignId: 'k' }, 'preferred location: Vizag', { history: [{ role: 'assistant', content: o.reply }], state: o.state, save: async (x) => { saved = x; }, openJobs: async () => null });
+    assert.equal(saved.answers.preferred, 'Vizag'); assert.match(via.reply, /Preferred location: Vizag[\s\S]*correct\?/);
+    const ok = F.turn('yes', fix.state, 'k');
+    assert.equal(ok.state.key, 'consent');
+    assert.match(F.turn('yes', ok.state, 'k').handoff, /Corrected: location: Vijayawada/);
+    assert.equal(F.nextKey({ name: 'a', location: 'a', teaching: 'a', salary: 'a', qualification: 'Ph.D', phd: 'a' }), 'research');
+    assert.deepEqual(C.corrections('my name is Ravi Teja').changes, { name: 'Ravi Teja' });
+  }
   console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

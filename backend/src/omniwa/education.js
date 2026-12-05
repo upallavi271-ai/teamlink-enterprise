@@ -13,6 +13,7 @@ const Jobs = require('./educationJobs');
 const Kb = require('./educationKb');
 const { concernReply } = require('./educationConcerns');
 const { fixSpelling } = require('./educationSpell');
+const Time = require('./educationTime');
 
 const KEY = 'omni.wa.educationNumbers';
 const WEBSITE = 'https://tmlink.in';
@@ -99,6 +100,7 @@ const RULES = `You are TeamLink Consultants' WhatsApp assistant for faculty / ed
 - If the message is not a question, thank them in one line.
 - First understand what they mean (interest, doubt, objection, a question about openings or applying), even with spelling mistakes, and answer THAT.
 - Use only OUR MESSAGE, THE JOB DESCRIPTION, OPEN NOW, APPROVED ANSWERS and KNOWLEDGE BASE below for facts. The job description wins over the knowledge base. Say eligibility as per AICTE / UGC / NMC norms, and that the college takes the final decision. Never ask for Aadhaar, PAN, bank details, passwords or OTPs.
+- Never say a recruiter will contact, call or confirm anything: speak as "we".
 - NEVER answer only "our recruiter will confirm it". Say what you DO know that helps; if one exact detail is missing, say you will get that detail, and give one honest reason to go ahead.
 - A question about the job (role, salary, location, qualification, experience, timings, openings) is answered from THE JOB DESCRIPTION only.
 - Never promise a job, selection, salary or date. We never charge candidates money.
@@ -121,13 +123,15 @@ function jobText(job) {
  */
 // a question we have already put to them is never put again (founder 2026-12-04: "adigindhi malli malli adagavaddhu")
 // no "thank you" in any reply (founder 2026-12-05: it was said again and again): the whole sentence goes
+// the candidate never reads "recruiter" (founder 2026-12-05): it is "we"
+const asUs = (text) => String(text || '').replace(/\b(our|the|a|maa)\s+(senior\s+)?(recruiter|recruitment team)\s+will\b/gi, 'we will').replace(/\b(our|the|a|maa)\s+(senior\s+)?(recruiter|recruitment team)\b/gi, 'our team').replace(/\brecruiters?\b/gi, 'team').replace(/(^|[.!?]\s+)we will/g, (m, a) => `${a}We will`);
 const noThanks = (text) => String(text || '').replace(/[^.!?\n]*\b(thank ?you|thanks|thank u)\b[^.!?\n]*[.!]*[ \t]*/gi, '').replace(/\n{3,}/g, '\n\n').trim();
 
 function unrepeated(out, history) {
   const said = (history || []).filter((m) => m.role === 'assistant').map((m) => m.content).join('\n');
-  const asked = Flow.STEPS.flatMap((s) => [s[2], s[3]]).filter((q) => said.includes(q));
+  const asked = Flow.STEPS.filter((s) => s[0] !== 'confirm').flatMap((s) => [s[2], s[3]]).filter((q) => said.includes(q));
   const strip = (text) => asked.reduce((t, q) => t.split(q).join(''), String(text || '')).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-  const reply = noThanks(strip(out.reply));
+  const reply = asUs(noThanks(strip(out.reply)));
   // never an empty answer: a message that was only the question gets a short thank you
   const result = { ...out, reply: out.reply && !reply ? 'Okay.' : reply };
   if (out.again && !strip(out.again)) delete result.again;
@@ -179,21 +183,33 @@ async function answer(conv, typed, deps) {
     }
     return { ctx, calls, reply: `${concern}${owed}`, written: true };
   }
-  // their answer to "are you busy, what time suits you?": a time goes to the recruiter and is never stored as a screening answer
-  if (deps.state && deps.state.awaitTime) {
-    const said = String(input || '').trim();
-    const time = /\d{1,2}([:.]\d{2})?\s*(a\.?m|p\.?m|ki|o'?clock|gantal\w*)\b|\b(today|tonight|tomorrow|morning|afternoon|evening|night|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend|after \d+|repu|ivala|sayantram|udayam|madhyahnam)\b/i.test(said);
-    const busy = /\b(busy|later|not now|tarvata|taruvata)\b/i.test(said);
-    const { awaitTime, ...rest } = deps.state;
-    const next = !time && busy ? deps.state : rest;
-    if (deps.save) await deps.save(next);
-    deps = { ...deps, state: next };
-    const tel = TENGLISH.test(said) || !!rest.te;
-    if (time) {
-      ctx.handoff = `Candidate wants to connect at: ${said.slice(0, 120)}`;
-      return { ctx, calls, written: true, reply: tel ? 'Sare andi, note chesamu. Aa time ki maa recruiter meetho connect avutaru.' : 'Noted. Our recruiter will connect with you at that time.' };
+  // WHEN TO MESSAGE THEM (founder 2026-12-05): the chat itself messages at that time (educationRemind.js); nobody is told a recruiter will connect
+  {
+    const st = deps.state || {};
+    const said = String(typed || '').trim();
+    const now = deps.now || Date.now();
+    const asksUs = /\b(msg|message|ping|text)\b/i.test(said) && !/\?\s*$/.test(said);
+    const at = st.awaitTime || (st.key && asksUs) ? Time.wantedAt(said, now) : null;
+    const tel = TENGLISH.test(said) || /\b(ki|chey|cheyyi|msg chey)\b/i.test(said) || !!st.te;
+    const keep = async (next) => { if (deps.save) await deps.save(next); deps = { ...deps, state: next }; };
+    if (at) {
+      const { awaitTime, callAt, ...rest } = st;
+      // WhatsApp lets us write only within 24 hours of their last message
+      if (at - now > 23 * 3600000) {
+        await keep({ ...rest, awaitTime: true });
+        return { ctx, calls, written: true, reply: tel ? 'Ee roju leda repu ee time lopu veelu avutundi? Appudu meeku message chesthanu.' : 'Could you give me a time within the next day? I will message you then.' };
+      }
+      await keep({ ...rest, te: tel, callAt: at, reminded: true });
+      return { ctx, calls, written: true, reply: tel ? `Sare andi. ${Time.say(at, now).replace(' today', ' ki ivala').replace(' tomorrow', ' ki repu')} meeku message chesthanu.` : `Sure. I will message you at ${Time.say(at, now)}.` };
     }
-    if (busy) return { ctx, calls, written: true, reply: tel ? 'Parledu andi. Meeku ee time veelu avutundi?' : 'No problem. What time would suit you?' };
+    // "then message me", sent right after the time: not an answer to our question
+    if (st.callAt && said.length < 60 && /\b(msg|message|appudu|apudu|then|ok|okay|sare|sari|thanks)\b/i.test(said)) return { ctx, calls, written: true, reply: tel ? 'Sare andi.' : 'Okay.' };
+    if (st.awaitTime && /\b(busy|later|not now|tarvata|taruvata)\b/i.test(said)) {
+      await keep(st);
+      return { ctx, calls, written: true, reply: tel ? 'Parledu andi. Meeku ee time veelu avutundi?' : 'No problem. What time would suit you?' };
+    }
+    // they wrote about something else: the chat goes on and the planned message is dropped
+    if (st.awaitTime || st.callAt) { const { awaitTime, callAt, ...rest } = st; await keep(rest); }
   }
   if (deps.state && deps.state.nearOffer) {
     const { nearOffer, ...rest } = deps.state;
@@ -206,7 +222,7 @@ async function answer(conv, typed, deps) {
   const mine = (st) => Object.values((st && st.answers) || {}).join(' ').slice(0, 300);
   // "interested in Uttar Pradesh": answer about THAT place, say honestly when nothing is open there, and never ask the preferred location again
   const said0 = String(input || '');
-  const place = PLACE_ASK.test(said0) && !/\b(not|no|vaddu|ledu)\b/i.test(said0) && !['location', 'preferred'].includes(deps.state && deps.state.key) && Jobs.placeOf(said0);
+  const place = PLACE_ASK.test(said0) && !/\b(not|no|vaddu|ledu)\b/i.test(said0) && !['location', 'preferred', 'confirm'].includes(deps.state && deps.state.key) && Jobs.placeOf(said0);
   if (place) {
     const old = deps.state || {};
     const state = old.key || old.done ? { ...old, answers: { ...(old.answers || {}) } } : { campaignId: conv.campaignId || null, key: 'name', answers: {}, te };
@@ -237,7 +253,8 @@ async function answer(conv, typed, deps) {
       return { ctx, calls, written: true, reply: `${te ? 'Ippudu ee openings unnayi:' : 'These are open now:'}\n${found.list}${Flow.again(state)}` };
     }
   }
-  const step = Flow.turn(input, deps.state, conv.campaignId);
+  const record = deps.record ? await deps.record().catch(() => null) : null;
+  const step = Flow.turn(input, deps.state, conv.campaignId, record);
   // they lean to IT: what the ATS really has open in IT is shown; only when there is none do we say so and talk about teaching
   if (step && step.itLean) {
     const it = await findJobs('it software', '').catch(() => null);
@@ -309,7 +326,10 @@ ${found.list}${Flow.again(state)}` : '';
 ${te ? 'Final salary interview tarvata college decide chesthundi andi.' : 'The college decides the final salary after the interview.'}${owed}` };
   const topic = pay ? null : topicReply(input);
   if (topic) {
-    if (/call/i.test(topic)) ctx.handoff = 'An education candidate asked for a call';
+    if (/call/i.test(topic)) {
+      ctx.handoff = 'An education candidate asked for a call';
+      if (deps.save) await deps.save({ ...(deps.state || { campaignId: conv.campaignId || null, key: null, answers: {} }), awaitTime: true });
+    }
     return { ctx, calls, reply: `${topic}${owed}`, written: true };
   }
   // "send me the job details" in the middle of the chat: our own message to them is the details
