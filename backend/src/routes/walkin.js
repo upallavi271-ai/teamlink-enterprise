@@ -171,6 +171,7 @@ async function register(lf, v, meta = {}) {
     `Experience: ${v.experience || 'not said'}${v.sector ? ` (${v.sector})` : ''}`,
     `Mother: ${v.motherName || '-'} (${v.motherOccupation || '-'}) · Father: ${v.fatherName || '-'} (${v.fatherOccupation || '-'}) · Siblings: ${v.siblings || '-'}`,
     `Heard about the job from: ${v.heardFrom || '-'}`,
+    ...(v.extra ? [`From the sheet: ${v.extra}`] : []),
   ].join('\n');
   await prisma.candidateNote.create({ data: { candidateId: candidate.id, applicationId: application.id, body, authorName: viaGoogle ? 'Walk-in Google Form' : 'Walk-in QR form', authorRole: 'Candidate' } });
   await logAudit({ action: again ? 'Walk-in came again' : 'Walk-in registered', entity: 'Application', entityId: application.id, toValue: `${candidate.name} · ${r.title}`, reason: `${viaGoogle ? 'Google Form' : 'QR'} ${lf.f.code}${created ? ' · new candidate' : ' · existing candidate'}` });
@@ -230,12 +231,13 @@ const QUESTION = [
   ['siblings', /s[il]i?b|sibling/i], ['heardFrom', /from\s*where|know\s*about|hear/i],
 ];
 function fromGoogle(values) {
-  const v = {}; let submittedAt = null;
+  const v = {}; let submittedAt = null; const extra = [];
   Object.entries(values || {}).forEach(([q, a]) => {
     const ans = clip(Array.isArray(a) ? a.join(', ') : a, 300);
     if (/^\s*timestamp\s*$/i.test(q)) { submittedAt = clip(a, 25); return; }
     const hit = QUESTION.find(([k, re]) => !v[k] && re.test(q));
     if (hit && ans) v[hit[0]] = ans;
+    else if (!hit && ans) extra.push(`${clip(q, 40)}: ${ans}`); // a column HR added in the sheet (Status-1, Status-2 ...): kept in the note
   });
   const day = String(v.interviewDate || '').trim();
   let iso = /^\d{4}-\d{2}-\d{2}/.test(day) ? day.slice(0, 10) : '';
@@ -246,6 +248,7 @@ function fromGoogle(values) {
   v.email = String(v.email || '').toLowerCase().trim();
   if (v.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.email)) v.email = '';
   if (!['Yes', 'No'].includes(v.experience)) v.experience = /^y/i.test(v.experience || '') ? 'Yes' : (/^n/i.test(v.experience || '') ? 'No' : '');
+  v.extra = extra.join(' · ').slice(0, 600);
   return { v, submittedAt };
 }
 pub.post('/:code/google', wrap(async (req, res) => {
