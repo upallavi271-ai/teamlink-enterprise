@@ -205,7 +205,8 @@ function displayStatus(row, s) {
 // minutes ("Give to 10 people", "Approve all"), and an update restarting the server meanwhile cut it off part-way. So a task notice
 // writes its bell at once and its email joins this line, which sends them one at a time with nobody waiting. A restart loses the
 // line but nothing in it: those bells have no email, so bellsToEmail() below sends them.
-// `queuedMail` (`userId|title`) is what is waiting in this process: nobody else may send those, so no person gets an email twice.
+// `queuedMail` (`userId|title`) is what this process is sending or has waiting: nobody else may send those, so no person gets an
+// email twice. (Reminder runs start every 5 minutes, also while the last is still sending: some reminders went three times.)
 const queuedMail = new Set();
 const mailKey = (userId, title) => `${userId || ''}|${title}`;
 let mailLine = Promise.resolve();
@@ -217,6 +218,9 @@ function sendLater(key, send) {
 }
 // ends when every email handed to the line so far has gone (tests)
 const mailsGone = () => mailLine;
+// REMINDERS CAN WAIT (founder 2026-12-05): they leave room in the mail server's hourly limit for what cannot (utils/mailer.js canWait).
+const REMINDERS = new Set(['taskDue', 'taskLate', 'taskDayAsk', 'taskDayReport', 'dayNudge']);
+const HELD = 'Waiting for room in the hourly mail limit'; // returned, never written down: the bell has no email yet, bellsToEmail() sends it
 
 // One event for one person. Returns what happened, for tests and logs.
 //   who: { userId, name, email }
@@ -239,26 +243,37 @@ async function notify(event, who, { title, message, html = null }, { now = new D
         await prisma.notification.create({ data: { ...row, recipient: who.name || null, status: NO_ADDRESS } });
         out.email = NO_ADDRESS;
       }
-    } else if (!queuedMail.has(mailKey(who.userId, title)) && !await seenToday({ userId: who.userId, recipient: who.email, title, channel: 'Email', now })) {
-      // One email per person per event per day: the Notification row is the record (title carries the date).
-      if (mode === 'now' && !s.emailsOn) {
-        await prisma.notification.create({ data: { ...row, recipient: who.email, status: EMAILS_OFF } });
-        out.email = EMAILS_OFF;
-      } else if (mode === 'now') {
-        const send = async () => {
-          const r = await mailer({ to: who.email, subject: `TeamLink — ${title}`, text: message || title, ...(html ? { html } : {}), useEmployeeFrom: false });
-          const status = statusOfResult(r, 0);
-          await prisma.notification.create({ data: { ...row, recipient: who.email, status } });
-          return status;
-        };
-        if (later) later(mailKey(who.userId, title), send);
-        else out.email = await send();
-      } else {
-        // Daily email only. Attendance alerts say plainly when the master switch is off; others keep waiting as before.
-        const off = !s.emailsOn && ATTENDANCE_MAIL_EVENTS.includes(event);
-        await prisma.notification.create({ data: { ...row, recipient: who.email, status: off ? EMAILS_OFF : WAITING } });
-        out.email = off ? EMAILS_OFF : WAITING;
-      }
+    } else if (!queuedMail.has(mailKey(who.userId || who.email, title))) {
+      // taken at once, so that another run asking about the same message meanwhile does not send it too
+      const key = mailKey(who.userId || who.email, title);
+      queuedMail.add(key);
+      let handedOn = false;
+      try {
+        if (!await seenToday({ userId: who.userId, recipient: who.email, title, channel: 'Email', now })) {
+          // One email per person per event per day: the Notification row is the record (title carries the date).
+          if (mode === 'now' && !s.emailsOn) {
+            await prisma.notification.create({ data: { ...row, recipient: who.email, status: EMAILS_OFF } });
+            out.email = EMAILS_OFF;
+          } else if (mode === 'now') {
+            // can the alert-to-email run send it later? Only if there is a bell, and one it mails
+            const canHold = !!(sw.inApp && who.userId && s.emailsOnAt && !isAtsBell({ title, message, recipient: who.name }));
+            const send = async () => {
+              const r = await mailer({ to: who.email, subject: `TeamLink — ${title}`, text: message || title, ...(html ? { html } : {}), useEmployeeFrom: false, ...(canHold && REMINDERS.has(event) ? { canWait: true } : {}) });
+              // the hour is full: kept, not marked failed
+              if (r.hourlyLimit && canHold) return HELD;
+              const status = statusOfResult(r, 0);
+              await prisma.notification.create({ data: { ...row, recipient: who.email, status } });
+              return status;
+            };
+            if (later) { later(key, send); handedOn = true; } else out.email = await send();
+          } else {
+            // Daily email only. Attendance alerts say plainly when the master switch is off; others keep waiting as before.
+            const off = !s.emailsOn && ATTENDANCE_MAIL_EVENTS.includes(event);
+            await prisma.notification.create({ data: { ...row, recipient: who.email, status: off ? EMAILS_OFF : WAITING } });
+            out.email = off ? EMAILS_OFF : WAITING;
+          }
+        }
+      } finally { if (!handedOn) queuedMail.delete(key); }
     }
   }
   return out;
@@ -617,11 +632,59 @@ async function run({ now = new Date(), mailer = sendMail, testMode = false, scop
 //   - a bell that already has its own email (same person, same title, around the same time) is not emailed twice
 //   - one email per person per title per day; inactive logins and test addresses are skipped
 //   - "Open: /path" in the note becomes a full link; a failed send is retried by retryFailed() like the other emails
+//   - (2026-12-05) only alerts still WAITING for an email are counted: it used to take the oldest 300 of the day, emailed ones
+//     included, and on a busy day ran 5 to 10 hours behind. One run at a time. Its mail can wait (utils/mailer.js canWait): at the
+//     hourly limit it stops, writes nothing, and carries on in a later run.
 const BELL_WAIT_MS = 60 * 1000; // give a screen that sends its own email a minute to do so first
-const BELL_BATCH = 300;
+const BELL_BATCH = 300; // emails one run may send
+const BELL_LOOK = 20000; // alerts of the last day one run looks through (the newest, should there ever be more)
+const BELL_CHUNK = 500;
+let bellsRunning = false; // a long queue takes longer to send than the 5 minutes until the next run
 // is this bell about the ATS? (utils/atsUpdates.js isAtsNote, the same test the ATS dashboard's Updates centre uses)
 const isAtsBell = (n) => { try { return require('./atsUpdates').isAtsBell(n); } catch { return false; } }; // eslint-disable-line global-require
-async function bellsToEmail({ now = new Date(), mailer = sendMail, settings = null, testMode = false, scope = null } = {}) {
+// Which of these alerts already have their email: same person and title, since today began (or since 15 minutes before the alert,
+// if that is earlier). One read for the whole list; returns the question for one alert.
+async function mailedAlready(bells, now) {
+  const from = (b) => Math.min(startOfDay(now).getTime(), b.createdAt.getTime() - 15 * 60000);
+  const rows = await prisma.notification.findMany({
+    where: { channel: 'Email', userId: { in: [...new Set(bells.map((b) => b.userId))] }, title: { in: [...new Set(bells.map((b) => b.title))] }, createdAt: { gte: new Date(Math.min(...bells.map(from))) } },
+    select: { userId: true, title: true, createdAt: true },
+  });
+  const latest = new Map();
+  rows.forEach((r) => { const k = mailKey(r.userId, r.title); latest.set(k, Math.max(latest.get(k) || 0, r.createdAt.getTime())); });
+  return (b) => (latest.get(mailKey(b.userId, b.title)) || -Infinity) >= from(b);
+}
+
+// The alerts still waiting for an email, oldest first. An alert that needs none does not take one of the places.
+async function bellsWaiting({ now, since, testMode, scope, out }) {
+  const all = (await prisma.notification.findMany({
+    where: { userId: { not: null }, OR: [{ channel: 'In-App' }, { channel: null }], createdAt: { gte: since, lte: new Date(now.getTime() - BELL_WAIT_MS) } },
+    orderBy: { createdAt: 'desc' }, take: BELL_LOOK, select: { id: true, userId: true, title: true, message: true, recipient: true, createdAt: true },
+  })).reverse().filter((b) => { const ats = isAtsBell(b); if (ats) out.ats = (out.ats || 0) + 1; return !ats; });
+  const waiting = [];
+  const taken = new Set();
+  for (let at = 0; at < all.length && waiting.length < BELL_BATCH; at += BELL_CHUNK) {
+    const chunk = all.slice(at, at + BELL_CHUNK);
+    // eslint-disable-next-line no-await-in-loop
+    const users = new Map((await prisma.user.findMany({ where: { id: { in: [...new Set(chunk.map((b) => b.userId))] } }, select: { id: true, name: true, email: true, status: true } })).map((u) => [u.id, u]));
+    const had = await mailedAlready(chunk, now); // eslint-disable-line no-await-in-loop
+    for (const b of chunk) {
+      if (waiting.length >= BELL_BATCH) break;
+      out.looked += 1;
+      const key = mailKey(b.userId, b.title);
+      const u = users.get(b.userId);
+      // (queuedMail: its own email is still waiting in the task email line above)
+      if (taken.has(key) || queuedMail.has(key) || !u || (u.status && u.status !== 'Active')
+        || (testMode ? !(scope && scope.userIds.includes(u.id)) : isTest(u.email, u.name))
+        || had(b)) { out.skipped += 1; continue; } // eslint-disable-line no-continue
+      taken.add(key);
+      waiting.push({ b, u, key });
+    }
+  }
+  return waiting;
+}
+
+async function sendBells({ now, mailer, settings, testMode, scope }) {
   const s = settings || await getSettings();
   const out = { looked: 0, sent: 0, notSent: 0, skipped: 0 };
   if (!s.emailsOn || !s.emailsOnAt) return out;
@@ -629,41 +692,40 @@ async function bellsToEmail({ now = new Date(), mailer = sendMail, settings = nu
   // ATS BELLS ARE NOT MAILED (founder 2026-12-04: "ats related vi mails pothunnai, mails em avasaram ledhu, akkada application lo,
   // notification lo display avuthey chaalu"): candidates, requirements, interviews, clients and agreements stay in the bell / pop-up;
   // HR, tasks, approvals and the rest are mailed as before. They are left out BEFORE the batch, so a busy ATS day cannot crowd out HR mails.
-  const bells = (await prisma.notification.findMany({
-    where: { userId: { not: null }, OR: [{ channel: 'In-App' }, { channel: null }], createdAt: { gte: since, lte: new Date(now.getTime() - BELL_WAIT_MS) } },
-    orderBy: { createdAt: 'asc' }, take: BELL_BATCH * 20, select: { id: true, userId: true, title: true, message: true, recipient: true, createdAt: true },
-  })).filter((b) => { const ats = isAtsBell(b); if (ats) out.ats = (out.ats || 0) + 1; return !ats; }).slice(0, BELL_BATCH);
-  if (!bells.length) return out;
-  const users = new Map((await prisma.user.findMany({ where: { id: { in: [...new Set(bells.map((b) => b.userId))] } }, select: { id: true, name: true, email: true, status: true } })).map((u) => [u.id, u]));
+  const waiting = await bellsWaiting({ now, since, testMode, scope, out });
   const base = String(process.env.APP_BASE_URL || '').replace(/\/+$/, '');
-  const done = new Set();
-  for (const b of bells) {
-    out.looked += 1;
-    const key = mailKey(b.userId, b.title);
-    const u = users.get(b.userId);
-    // (queuedMail: its own email is still waiting in the task email line above)
-    if (done.has(key) || queuedMail.has(key) || !u || (u.status && u.status !== 'Active')) { out.skipped += 1; continue; } // eslint-disable-line no-continue
-    if (testMode ? !(scope && scope.userIds.includes(u.id)) : isTest(u.email, u.name)) { out.skipped += 1; continue; } // eslint-disable-line no-continue
-    done.add(key);
-    // its own email already (written by the screen that made the bell, or by this sweep before)?
-    // eslint-disable-next-line no-await-in-loop
-    const had = await prisma.notification.findFirst({ where: { userId: b.userId, title: b.title, channel: 'Email', createdAt: { gte: new Date(Math.min(startOfDay(now).getTime(), b.createdAt.getTime() - 15 * 60000)) } }, select: { id: true } });
-    if (had) { out.skipped += 1; continue; } // eslint-disable-line no-continue
-    const row = { userId: b.userId, title: b.title, message: b.message || null, channel: 'Email', read: true };
-    if (!u.email) {
+  for (const { b, u, key } of waiting) {
+    // sending takes a while (about 16 s a message): ask again just before this one goes, and keep others off it meanwhile
+    if (queuedMail.has(key)) { out.skipped += 1; continue; } // eslint-disable-line no-continue
+    queuedMail.add(key);
+    try {
+      if ((await mailedAlready([b], now))(b)) { out.skipped += 1; continue; } // eslint-disable-line no-await-in-loop, no-continue
+      const row = { userId: b.userId, title: b.title, message: b.message || null, channel: 'Email', read: true };
+      if (!u.email) {
+        // eslint-disable-next-line no-await-in-loop
+        await prisma.notification.create({ data: { ...row, recipient: u.name || null, status: NO_ADDRESS } });
+        out.notSent += 1; continue; // eslint-disable-line no-continue
+      }
+      const text = String(b.message || b.title).replace(/(^|\n)Open: (\/\S*)/g, (m, nl, p) => `${nl}Open: ${base ? base + p : p}`);
       // eslint-disable-next-line no-await-in-loop
-      await prisma.notification.create({ data: { ...row, recipient: u.name || null, status: NO_ADDRESS } });
-      out.notSent += 1; continue; // eslint-disable-line no-continue
-    }
-    const text = String(b.message || b.title).replace(/(^|\n)Open: (\/\S*)/g, (m, nl, p) => `${nl}Open: ${base ? base + p : p}`);
-    // eslint-disable-next-line no-await-in-loop
-    const r = await mailer({ to: u.email, subject: `TeamLink — ${b.title}`, text, useEmployeeFrom: false });
-    const status = statusOfResult(r, 0);
-    // eslint-disable-next-line no-await-in-loop
-    await prisma.notification.create({ data: { ...row, recipient: u.email, status } });
-    if (status === 'Sent') out.sent += 1; else out.notSent += 1;
+      const r = await mailer({ to: u.email, subject: `TeamLink — ${b.title}`, text, useEmployeeFrom: false, canWait: true });
+      // the mail server's hourly limit: nothing is written down, so a later run sends it (it used to be marked failed for good)
+      if (r.hourlyLimit) break;
+      const status = statusOfResult(r, 0);
+      // eslint-disable-next-line no-await-in-loop
+      await prisma.notification.create({ data: { ...row, recipient: u.email, status } });
+      if (status === 'Sent') out.sent += 1; else out.notSent += 1;
+    } finally { queuedMail.delete(key); }
   }
   return out;
+}
+
+async function bellsToEmail({ now = new Date(), mailer = sendMail, settings = null, testMode = false, scope = null } = {}) {
+  if (bellsRunning) return { looked: 0, sent: 0, notSent: 0, skipped: 0, busy: true };
+  bellsRunning = true;
+  try {
+    return await sendBells({ now, mailer, settings, testMode, scope });
+  } finally { bellsRunning = false; }
 }
 
 // GET / PUT /api/attendance/notify-settings (Attendance & Time configure).

@@ -30,6 +30,7 @@
 // ---------------------------------------------------------------------------
 
 const nodemailer = require('nodemailer');
+const prisma = require('../db');
 const { readConfig } = require('./integrationStore');
 const { ENV_VAR } = require('./secrets');
 
@@ -194,15 +195,46 @@ function isReservedTestAddress(to) {
 // THE MAIL SERVER'S HOURLY LIMIT (founder 2026-11-30: "illantivi raakunda chudu" - hundreds of "max emails per hour exceeded,
 // message discarded" notices in the HR mailbox). The hosting allows 100 mails an hour for the whole domain; above it the server takes
 // the mail, throws it away and sends a failure notice to the sender's mailbox. TeamLink keeps its own count (MAIL_HOURLY_CAP, default
-// 80: the rest is for people's own mail) and never hands the server a mail over it: a bulk mail (announcements, reminders) waits
-// for the next free minute; any other mail is reported as not sent, so it shows as such and nothing bounces.
+// 80: the rest is for people's own mail) and never hands the server a mail over it: a bulk mail (announcements) waits for the next
+// free minute; a notice that has a bell is kept for a later hour (utils/hrmsNotify.js); any other mail is reported as not sent, so it
+// shows as such and nothing bounces.
+// THE COUNT SURVIVES A RESTART (founder 2026-12-05): it was kept in memory only, so each of the day's many updates started it again from
+// nothing and the app went well past the server's limit. It is saved in the Integration table, row 'mail-hour'.
+// A quarter of the allowance is kept for mail that cannot wait (sign-in, leave decisions, new tasks): a mail marked `canWait`
+// (reminders, and the alert-to-email run) is refused earlier, and whoever sends it keeps it for later.
 const HOUR_MS = 3600000;
 const sentAt = [];
 const hourlyCap = () => Math.max(1, Number(process.env.MAIL_HOURLY_CAP) || 80);
 const usedThisHour = () => { const cut = Date.now() - HOUR_MS; while (sentAt.length && sentAt[0] < cut) sentAt.shift(); return sentAt.length; };
-async function hourlySlot(wait) {
+const limitFor = (canWait) => hourlyCap() - (canWait ? Math.floor(hourlyCap() / 4) : 0);
+const HOUR_STORE = 'mail-hour';
+// (in the test sandbox every run starts from nothing, unless the test is about this: TEST_MAIL_HOUR=1)
+const keepsHour = () => !require('./sandbox').isSandbox() || process.env.TEST_MAIL_HOUR === '1'; // eslint-disable-line global-require
+let hourRead = null; // read once, before the first mail of this process
+function readHour() {
+  if (!hourRead) {
+    hourRead = (async () => {
+      if (!keepsHour()) return;
+      const row = await prisma.integration.findUnique({ where: { id: HOUR_STORE } });
+      const cut = Date.now() - HOUR_MS;
+      sentAt.push(...(JSON.parse((row && row.values) || '{}').sentAt || []).map(Number).filter((t) => t > cut));
+      sentAt.sort((a, b) => a - b);
+    })().catch((e) => console.error('[mail] the hourly count could not be read:', e.message));
+  }
+  return hourRead;
+}
+let hourSaved = Promise.resolve();
+function saveHour() {
+  if (!keepsHour()) return;
+  hourSaved = hourSaved.then(() => {
+    const values = JSON.stringify({ sentAt });
+    return prisma.integration.upsert({ where: { id: HOUR_STORE }, update: { values }, create: { id: HOUR_STORE, enabled: true, state: 'Internal', values } });
+  }).catch((e) => console.error('[mail] the hourly count could not be saved:', e.message));
+}
+async function hourlySlot(wait, canWait) {
+  await readHour();
   for (;;) {
-    if (usedThisHour() < hourlyCap()) { sentAt.push(Date.now()); return true; }
+    if (usedThisHour() < limitFor(canWait)) { sentAt.push(Date.now()); saveHour(); return true; }
     if (!wait) return false;
     const freeIn = Math.max(5000, sentAt[0] + HOUR_MS - Date.now() + 1000);
     await new Promise((r) => { setTimeout(r, Math.min(freeIn, 60000)); }); // eslint-disable-line no-await-in-loop
@@ -210,7 +242,7 @@ async function hourlySlot(wait) {
 }
 
 async function sendMail({
-  to, cc, subject, text, html, attachments, senderEmail, senderName, useEmployeeFrom = true, fromName, headers, waitForSlot = false,
+  to, cc, subject, text, html, attachments, senderEmail, senderName, useEmployeeFrom = true, fromName, headers, waitForSlot = false, canWait = false,
 }) {
   // copies: a list (or one address); the envelope carries them too, or the relay would never deliver them
   const ccList = (Array.isArray(cc) ? cc : (cc ? [cc] : [])).map((a) => String(a || '').trim()).filter(Boolean);
@@ -237,7 +269,7 @@ async function sendMail({
     dupKey = d.key;
   } catch { /* the check never blocks a message */ }
   const addr = addressesFor(cfg, { senderEmail, senderName }, { useEmployeeFrom, fromName });
-  if (!(await hourlySlot(waitForSlot))) {
+  if (!(await hourlySlot(waitForSlot, canWait))) {
     SD.release(dupKey);
     return { ok: false, error: `Not sent: the mail server allows ${hourlyCap()} TeamLink mails an hour and that many went in the last hour. Send it again a little later.`, transient: false, hourlyLimit: true };
   }
