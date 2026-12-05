@@ -116,6 +116,7 @@ import {
 } from '../components/JobPicker.jsx';
 // The look of this page (founder 2026-11-21: "make this page look more attractive"): loaded last, so it sits over the kit's rules.
 import '../components/candidates-v4/candidatesLook.css';
+import WalkinResult from '../components/interviews/WalkinResult.jsx'; // the in-person interview result on internal hiring rows (2026-12-05)
 import InterviewEditModal from '../components/interviews/InterviewEditModal.jsx'; // reschedule / edit an interview from the row (2026-12-02)
 
 // A soft colour per person for the initials circle (the same name always gets the same colour).
@@ -2981,6 +2982,8 @@ function NextCell({ c, ctx, onOpen }) {
         {live && ctx && askable(ctx.user, c.currentStage, c.interviewStatus, c.internal) && (
           <AskToBook applicationId={c.id} requested={c.interviewRequest || null} onDone={() => ctx.reload && ctx.reload()} />
         )}
+        {/* internal hiring: HR records the in-person interview's result (Selected / Rejected with a reason / Joined into a department) */}
+        {live && c.internal && <WalkinResult c={c} onDone={() => ctx && ctx.reload && ctx.reload()} />}
         {live && c.interviewRequest && !(ctx && askable(ctx.user, c.currentStage, c.interviewStatus, c.internal)) && <InterviewRequested request={c.interviewRequest} />}
         {acts.length === 0 && live && c.pipelineStatus === 'Hold' && (
           <button type="button" className="link-btn cpl-next" onClick={onOpen}>Review hold →</button>

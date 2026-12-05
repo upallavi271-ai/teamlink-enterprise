@@ -124,6 +124,117 @@ staff.post('/:code', wrap(async (req, res) => {
   res.json({ ok: true, message: f.active ? 'The QR takes registrations.' : 'The QR is switched off: the page says registrations are closed.' });
 }));
 
+// ---- the interview RESULT on an internal hire (founder 2026-12-05: "already interview offline lo theeskuntaru. vallu selected ahh
+// rejected ahh ani, joined ahh ani feedback pedtharu, rejected itey reason mention cheyyali, joined ithey, ey dept join avuthunnaro, add
+// cheyyadaniki, assign a dept or add a dept ani raavali" + "vacancies data - hrms lo vundhi, ey dept nunchi ey vacancies vunnai ani").
+// The interview happens in person, so HR records only the result:
+//   Selected  the offline interview is written (booked + done, today, no notices / candidate messages) and the person moves to Selected.
+//   Rejected  a reason is required (TeamLink's own decision or the candidate's), the normal Reject.
+//   Joined    joining date + the department they join (the HRMS vacancy plan lists which department has seats open; a department not in
+//             the list can be typed). Selected first if needed, then the normal Joined - which makes the HRMS employee as it always has -
+//             and that employee gets the chosen department (and team).
+// Every move goes through routes/applications.js applyStageMove: the same checks, history, audit and screens as any other move.
+const RESULT_DEPTS_KEY = 'walkin.extraDepartments';
+const PAST_INTERVIEW = ['INTERVIEW_COMPLETED', 'SELECTED', 'OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED'];
+async function extraDepts() {
+  try { const row = await prisma.appSetting.findUnique({ where: { key: RESULT_DEPTS_KEY } }); const v = row ? JSON.parse(row.value) : []; return Array.isArray(v) ? v : []; } catch { return []; }
+}
+staff.get('/result/options', wrap(async (req, res) => {
+  const V = require('../utils/vacancies'); // eslint-disable-line global-require
+  const view = await V.view().catch(() => ({ groups: [] }));
+  const seen = new Set(); const out = [];
+  const low = (s) => String(s || '').trim().toLowerCase();
+  // one row per department of the plan (a group that covers two departments - one STL for Medical + Manufacturing - is not a department)
+  view.groups.filter((g) => g.departments.length === 1).forEach((g) => {
+    const name = g.departments[0]; seen.add(low(name));
+    out.push({
+      name, vacant: g.vacant, planned: g.planned, filled: g.filled,
+      roles: g.rows.filter((r) => r.vacant > 0).map((r) => `${r.role} ${r.vacant}`),
+      teams: (g.teams || []).map((t) => ({ name: t.name, vacant: t.vacant })),
+    });
+  });
+  const more = [
+    ...(await prisma.department.findMany({ where: { active: true }, select: { name: true }, orderBy: { name: 'asc' } }).catch(() => [])).map((d) => d.name),
+    ...(await extraDepts()),
+  ];
+  more.forEach((n) => { if (n && !seen.has(low(n))) { seen.add(low(n)); out.push({ name: n, vacant: null, roles: [], teams: [] }); } });
+  out.sort((a, b) => (b.vacant || 0) - (a.vacant || 0) || (a.vacant == null) - (b.vacant == null) || a.name.localeCompare(b.name));
+  res.json({ departments: out, reasons: ['Profile Not Matching', 'Communication', 'Insufficient Experience', 'Salary Expectation', 'Location / Relocation', 'Not Eligible', 'Culture Fit', 'Other'], candidateReasons: ['Not Interested', 'Did Not Attend Interview', 'Offer Declined', 'Accepted Another Offer', 'Salary Expectation', 'Not Reachable', 'Other'] });
+}));
+
+staff.post('/result/:id', wrap(async (req, res) => {
+  const b = req.body || {};
+  const result = String(b.result || '').toUpperCase();
+  if (!['SELECTED', 'REJECTED', 'JOINED'].includes(result)) return res.status(400).json({ error: 'Pick Selected, Rejected or Joined.' });
+  const app = await prisma.application.findUnique({ where: { id: String(req.params.id) }, include: { candidate: { select: { name: true } }, requirement: { select: { internal: true, hiringType: true, title: true } } } });
+  if (!app) return res.status(404).json({ error: 'That candidate is not on this opening any more.' });
+  const internal = app.hiringType ? app.hiringType === 'TeamLink Internal Hire' : !!(app.requirement && app.requirement.internal);
+  if (!internal) return res.status(400).json({ error: 'The interview result here is for TeamLink\'s own openings (internal hiring).' });
+  const who = app.candidate ? app.candidate.name : 'This person';
+  const note = clip(b.note, 500);
+  const { applyStageMove } = require('./applications'); // eslint-disable-line global-require
+  const move = async (stage, body = {}, opts = {}) => {
+    const out = await applyStageMove(req.user, app.id, { stage, ...body }, opts);
+    if (out.status >= 300) { const e = new Error((out.body && out.body.error) || `Could not move ${who} to ${stage}.`); e.status = out.status; throw e; }
+    return out.body;
+  };
+  const stageNow = async () => (await prisma.application.findUnique({ where: { id: app.id }, select: { stage: true } })).stage;
+  // the interview took place in person: write it as booked and done today, without the booking's reminders or candidate messages
+  const recordInterview = async () => {
+    let s = await stageNow();
+    if (['HOLD', 'REJECTED'].includes(s) || PAST_INTERVIEW.includes(s)) return;
+    if (s !== 'INTERVIEW_SCHEDULED') { await move('INTERVIEW_SCHEDULED', { interviewAt: new Date().toISOString(), comment: 'Walk-in interview, in person (recorded with the result)' }, { silent: true, skipNotice: true }); s = 'INTERVIEW_SCHEDULED'; }
+    await move('INTERVIEW_COMPLETED', { comment: 'Walk-in interview done, in person' }, { silent: true, skipNotice: true });
+  };
+  try {
+    if (result === 'REJECTED') {
+      const side = b.rejectedBy === 'Candidate' ? 'Candidate' : 'Internal';
+      const reason = clip(b.reasonCategory, 60); const detail = clip(b.reasonDetail, 500);
+      if (!reason && !detail) return res.status(400).json({ error: 'Say why: pick a reason.' });
+      if (reason === 'Other' && !detail) return res.status(400).json({ error: 'With "Other", write what happened.' });
+      await move('REJECTED', { rejectedBy: side, reasonCategory: reason || 'Other', reasonDetail: detail || null, comment: detail || reason });
+      return res.json({ ok: true, message: `${who}: rejected (${reason || 'Other'}).` });
+    }
+    if (['HOLD', 'REJECTED'].includes(await stageNow())) return res.status(409).json({ error: `${who} is on hold or rejected. Bring them back on their profile first.` });
+    await recordInterview();
+    if (!['SELECTED', 'OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED'].includes(await stageNow())) await move('SELECTED', { comment: note || 'Selected in the walk-in interview' });
+    if (result === 'SELECTED') return res.json({ ok: true, message: `${who}: selected.` });
+
+    // JOINED
+    const day = String(b.joiningDate || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return res.status(400).json({ error: 'Pick the joining date.' });
+    const dept = clip(b.department, 60);
+    if (!dept) return res.status(400).json({ error: 'Pick the department they join, or type a new one.' });
+    const team = clip(b.team, 40);
+    // the offer was given and taken in person too: Offer and Offer accepted are written on the way (no offer letter, no messages)
+    if ((await stageNow()) === 'SELECTED') await move('OFFER', { comment: 'Offer given in person (walk-in)' }, { viaFlow: true, silent: true, skipNotice: true });
+    if ((await stageNow()) === 'OFFER') await move('OFFER_ACCEPTED', { comment: 'Offer accepted in person (walk-in)' }, { viaFlow: true, silent: true, skipNotice: true });
+    if (!['JOINED', 'HIRED'].includes(await stageNow())) await prisma.application.update({ where: { id: app.id }, data: { joiningDate: day } });
+    if (!['JOINED', 'HIRED'].includes(await stageNow())) await move('JOINED', { comment: `Joined ${dept}${team ? ` · ${team}` : ''}${note ? ` - ${note}` : ''}` }, { viaFlow: true });
+    // a department typed here is kept for the next time (the HRMS Department list itself is not changed)
+    const known = [...(await prisma.department.findMany({ select: { name: true } }).catch(() => [])).map((d) => d.name), ...(await extraDepts())];
+    if (!known.some((n) => n.toLowerCase() === dept.toLowerCase())) {
+      const list = [...(await extraDepts()), dept];
+      await prisma.appSetting.upsert({ where: { key: RESULT_DEPTS_KEY }, create: { key: RESULT_DEPTS_KEY, value: JSON.stringify(list), updatedById: req.user.id, updatedByName: req.user.name || null }, update: { value: JSON.stringify(list), updatedById: req.user.id, updatedByName: req.user.name || null } });
+    }
+    const after = await prisma.application.findUnique({ where: { id: app.id }, select: { hrmsEmployeeId: true } });
+    let empMsg = '';
+    if (after && after.hrmsEmployeeId) {
+      const emp = await prisma.employee.findUnique({ where: { id: after.hrmsEmployeeId }, select: { id: true, employeeCode: true, department: true, team: true } });
+      if (emp && (emp.department !== dept || (team && emp.team !== team))) {
+        await prisma.employee.update({ where: { id: emp.id }, data: { department: dept, ...(team ? { team } : {}) } });
+        await logAudit({ userId: req.user.id, action: 'Internal hire: department set on joining', entity: 'Employee', entityId: emp.id, field: 'department', fromValue: [emp.department, emp.team].filter(Boolean).join(' · ') || null, toValue: [dept, team].filter(Boolean).join(' · '), reason: `Walk-in result · ${app.requirement ? app.requirement.title : ''}` });
+      }
+      if (emp) empMsg = ` HRMS employee ${emp.employeeCode || ''} is in ${dept}${team ? ` · ${team}` : ''}.`;
+    }
+    await logAudit({ userId: req.user.id, action: 'Internal hire joined', entity: 'Application', entityId: app.id, toValue: [dept, team].filter(Boolean).join(' · '), reason: `Joining ${day}` });
+    return res.json({ ok: true, message: `${who}: joined ${dept}${team ? ` · ${team}` : ''} on ${day.split('-').reverse().join('/')}.${empMsg}` });
+  } catch (e) {
+    if (e && e.status) return res.status(e.status).json({ error: e.message });
+    throw e;
+  }
+}));
+
 // ---- public ------------------------------------------------------------------------------------
 const pub = express.Router();
 const hits = new Map();
