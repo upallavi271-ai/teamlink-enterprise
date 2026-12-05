@@ -19,7 +19,7 @@ const STEPS = [
   ['name', null, 'May I know your full name, please?', 'Mee full name cheppagalara?'],
   ['location', null, 'Which city are you in now, and which area?', 'Ippudu ee city lo, ee area lo untunnaru?'],
   ['teaching', null, 'How many years of teaching experience do you have? (Fresher is also fine)', 'Mee teaching experience entha? (Fresher ayina parledu)'],
-  ['salary', null, 'May I know your current and expected salary?', 'Mee current salary, expected salary entha?'],
+  ['salary', null, 'May I know your current and expected salary? Please mention if it is per month or per year.', 'Mee current salary, expected salary entha? Monthly aa, yearly aa kooda cheppandi.'],
   ['qualification', null, 'May I know your highest qualification and specialization?', 'Mee highest qualification, specialization enti?'],
   ['phd', hasPhd, 'Is your Ph.D. completed or ongoing, and from which university?', 'Mee Ph.D. complete ayinda, ongoing aa? Ee university?'],
   ['research', hasPhd, 'How many research publications (SCI / Scopus / UGC-CARE) do you have, and have you guided any Ph.D. scholars?', 'Mee research publications (SCI / Scopus / UGC-CARE) enni? Ph.D. scholars ki guide chesara?'],
@@ -182,6 +182,18 @@ ${ask(key, te, s)}`, state: { ...s, key, field: false, askedAgain: true } };
     s.answers[asked] = 'told earlier';
     s.key = nextKey(s.answers);
     return { reply: `${say(te, 'Sorry about that, noted.', 'Sorry andi, note chesamu.')} ${owed()}`, state: s };
+  }
+  // a figure with no period: monthly or yearly is asked once, and kept with the figure
+  if (asked === 'salary') {
+    if (s.unitAsked) s.answers.salary = `${s.answers.salary || ''} ${t}`.trim().slice(0, 300);
+    else if (/\d/.test(t) && !/month|annum|annual|year|\byrs?\b|lpa|lakh|lac|\bp\.?\s?[ma]\b|\bctc\b|nela|samvatsar/i.test(t)) {
+      s.answers.salary = t.slice(0, 300);
+      return { reply: say(te, 'Is that per month or per year?', 'Adi monthly aa, yearly aa?'), state: { ...s, unitAsked: true } };
+    }
+    if (s.unitAsked) {
+      s.key = nextKey(s.answers);
+      return { reply: owed(), state: s };
+    }
   }
   // a mail id that cannot be one is asked once more
   if (asked === 'email') {
