@@ -70,6 +70,13 @@ const E = require('../src/omniwa/education');
   const J = require('../src/omniwa/educationJobs');
   assert.deepEqual(J.departmentOf('nonit'), ['Manufacturing']); assert.deepEqual(J.departmentOf('assistant professor cse'), ['Education']); assert.deepEqual(J.departmentOf('java developer'), ['IT']);
   assert.equal(J.rank([{ title: '2D ECHO Technicians' }, { title: 'Faculty - CSE', location: 'Hyderabad' }], J.wordsOf('M.Tech CSE')).rows[0].title, 'Faculty - CSE');
+  // all that is available is listed, the match first, then fresher openings
+  assert.deepEqual(J.rank([{ title: 'Faculty - ECE', experience: '2-6 yrs' }, { title: 'Faculty - CSE', experience: '2-6 yrs' }, { title: 'Lab Assistant', experience: '0-1 yrs' }], ['cse']).rows.map((x) => x.title), ['Faculty - CSE', 'Lab Assistant', 'Faculty - ECE']);
+  const full = Array.from({ length: 8 }, (x, i) => ({ title: `CSE Faculty ${i}`, experience: '2-6 yrs' })).concat({ title: 'Teacher' }, { title: 'Assistant professor', experience: '0-2 yrs' });
+  const six = J.rank(full, ['cse']).rows.map((x) => x.title);
+  assert.equal(six.length, 6); assert.ok(six.includes('Assistant professor'), six.join(','));
+  const many = await E.reply({}, 'any openings?', { model: async () => ({ reply: '' }), history: [], job: {}, openJobs: async () => ({ list: Array.from({ length: 20 }, (x, i) => `${i + 1}. Assistant Professor Computer Science - Hyderabad - 2-6 yrs`).join('\n') }), save: async () => {} });
+  assert.ok(many.reply.length <= 700 && /full name/.test(many.reply));
   const openJobs = async () => ({ list: '1. Faculty - CSE - Hyderabad' });
   const a = await E.reply({}, 'any openings?', { model, history: [], job, openJobs });
   assert.match(a.reply, /Faculty - CSE/); assert.match(a.reply, /full name/);

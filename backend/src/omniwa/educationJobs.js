@@ -86,14 +86,20 @@ function nearbyOf(place) {
   return [...(own === place.name ? [] : [own]), ...(NEAR[own] || [])].map(placeOf).filter(Boolean);
 }
 
-/** Rows scored by the words: title and specialisation count most, then the place. With no word that fits, the newest of the department. */
-function rank(rows, words, limit = 3) {
+// open to a fresher: the ATS says so or the experience starts at 0
+const forFresher = (r) => /fresher|^\s*0(?!\d)/i.test(String(r.experience || ''));
+/** Rows scored by the words (title and specialisation count most, then the place), then every other opening, fresher ones first: all that is available is told, not only the closest (founder 2026-12-05). */
+function rank(rows, words, limit = 6) {
   const has = (v, w) => new RegExp(`(^|[^a-z0-9])${w.replace(/\+/g, '\\+')}`, 'i').test(String(v || ''));
   const scored = rows.map((r) => ({ r, n: words.reduce((n, w) => n + (has(r.title, w) ? 3 : 0) + (has(r.specialisation, w) ? 3 : 0) + (has(r.qualifications, w) ? 2 : 0) + (has(r.location, w) ? 2 : 0), 0) }));
   const hits = scored.filter((s) => s.n > 0).sort((a, b) => b.n - a.n);
   const seen = new Set();
   const out = [];
-  for (const { r } of (hits.length ? hits : scored)) {
+  const rest = scored.filter((s) => s.n === 0).sort((a, b) => Number(forFresher(b.r)) - Number(forFresher(a.r)));
+  // two places are kept for fresher openings, however many others match (founder 2026-12-05: only experienced ones were shown)
+  const fresh = scored.filter((s) => forFresher(s.r)).sort((a, b) => b.n - a.n);
+  const keep = Math.min(2, fresh.filter((s) => !hits.slice(0, limit - 2).includes(s)).length);
+  for (const { r } of [...hits.slice(0, limit - keep), ...fresh, ...hits.slice(limit - keep), ...rest]) {
     const key = `${r.title}|${r.location}`.toLowerCase();
     if (!seen.has(key)) { seen.add(key); out.push(r); }
     if (out.length >= limit) break;
@@ -101,7 +107,7 @@ function rank(rows, words, limit = 3) {
   return { rows: out, matched: hits.length > 0 };
 }
 
-const line = (r, i) => `${i + 1}. ${r.title}${r.location ? ` - ${r.location}` : ''}${r.experience ? ` - ${r.experience}` : ''}`;
+const line = (r, i) => `${i + 1}. ${r.title}${r.location ? ` - ${r.location}` : ''}${r.experience ? ` - ${r.experience}` : ''}${forFresher(r) ? ' (freshers can apply)' : ''}`;
 
 /** { list: '1. …', matched, department } or null when nothing of that department is open. */
 async function openJobs(text, extra = '', place = null) {

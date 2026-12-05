@@ -138,8 +138,20 @@ function unrepeated(out, history) {
   return result;
 }
 
+// a message is cut at 700 characters on the way out (guard.js): a long list loses its last openings, never the question under it
+function fit(text) {
+  const lines = String(text || '').split('\n');
+  while (lines.join('\n').length > 700) {
+    const last = lines.map((l) => /^\d+\. /.test(l)).lastIndexOf(true);
+    if (last < 0) break;
+    lines.splice(last, 1);
+  }
+  return lines.join('\n');
+}
+
 async function reply(conv, input, deps) {
-  return unrepeated(await answer(conv, input, deps), deps.history);
+  const out = unrepeated(await answer(conv, input, deps), deps.history);
+  return out.reply ? { ...out, reply: fit(out.reply) } : out;
 }
 
 // nothing in their place: the open requirements of the nearest places that have any (at most two places), or null
@@ -291,7 +303,7 @@ async function answer(conv, typed, deps) {
 `) : '';
     const offer = found ? `
 
-${none}${state.te ? 'Mee profile ki ippudu unna openings:' : 'Openings you can be considered for:'}
+${none}${state.te ? 'Mee profile ki ippudu unna openings:' : 'Openings available now:'}
 ${found.list}${Flow.again(state)}` : '';
     return { ctx, calls, written: true, trusted: [step.link], reply: `${step.reply}${offer}` };
   }
