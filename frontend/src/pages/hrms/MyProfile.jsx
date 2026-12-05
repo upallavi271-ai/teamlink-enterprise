@@ -9,6 +9,7 @@ import EmployeeProfileForm, { SELF_FIELDS, formFromEmployee } from '../../compon
 import EmployeeDocuments from '../../components/EmployeeDocuments.jsx';
 import EmailVerify from '../../components/EmailVerify.jsx';
 import PhoneVerify from '../../components/PhoneVerify.jsx';
+import AadhaarVerify from '../../components/AadhaarVerify.jsx';
 import { useFieldLayout } from '../../utils/employeeFieldLayout';
 import { ALL_COLS as ADDRESS_COLS, addressProblems, addressMessage } from '../../employeeAddress.js';
 import EmployeePhoto from '../../components/EmployeePhoto.jsx';
@@ -28,8 +29,9 @@ import ReferPanel from '../../components/referrals/ReferPanel.jsx'; // ATS-100 B
 //
 // NO aadhaarNumber among SELF_FIELDS. The full number is never typed into a
 // field that gets saved — Section 29 of the Aadhaar Act forbids retaining it.
-// It is entered in the verification panel below, used, and dropped; only the
-// last four digits are kept. See backend/src/utils/employeeVerification.js.
+// It is entered in the Aadhaar box of the form, which has its own OTP check
+// (components/AadhaarVerify.jsx), used, and dropped; only the last four digits
+// are kept. See backend/src/utils/employeeVerification.js.
 //
 // SUBMIT LOCKS IT. PUT /me parks the submission as pendingChanges and the
 // profile becomes Pending Review, so the server refuses the next self-edit
@@ -52,13 +54,9 @@ export default function MyProfile() {
   // The Documents section inside the profile form; Submit uploads its files.
   const docsRef = useRef(null);
   const [team, setTeam] = useState([]);
-  // Identity verification. `vf` is the form, `vr` the server's answer to the
-  // last start/confirm — kept apart so a stale message never sits under a
-  // fresh form.
-  const [vf, setVf] = useState({ kind: 'MOBILE', mobile: '', aadhaar: '', otp: '' });
-  const [vr, setVr] = useState(null);
-  const [vbusy, setVbusy] = useState('');
-  const [verr, setVerr] = useState('');
+  // The Phone and Aadhaar OTP boxes share one outstanding code: when one sends, the other re-reads its state.
+  const [phoneCodes, setPhoneCodes] = useState(0);
+  const [aadhaarCodes, setAadhaarCodes] = useState(0);
   // "Your offer letter": the PDF, from the employee's own login (the server checks: profile 100% + joining date reached)
   const [olBusy, setOlBusy] = useState(false);
   const [olError, setOlError] = useState('');
@@ -155,34 +153,10 @@ export default function MyProfile() {
   }
   useEffect(load, []);
 
-  async function startVerify(e) {
-    e.preventDefault();
-    setVbusy('start'); setVerr(''); setVr(null);
-    try {
-      const res = await api.post('/employees/me/verify/start', {
-        kind: vf.kind, mobile: vf.mobile, aadhaar: vf.aadhaar,
-      });
-      setVr(res.data);
-      // The Aadhaar number has done its job. It is not kept in the form, in
-      // component state, or anywhere else on this machine.
-      setVf((f) => ({ ...f, aadhaar: '', otp: '' }));
-    } catch (err) {
-      const d = err.response?.data;
-      setVerr(d?.error ? `${d.error}${d.ref ? ` (ref ${d.ref})` : ''}` : 'Could not start the verification.');
-    } finally { setVbusy(''); }
-  }
-
-  async function confirmVerify(e) {
-    e.preventDefault();
-    setVbusy('confirm'); setVerr('');
-    try {
-      const res = await api.post('/employees/me/verify/confirm', { otp: vf.otp });
-      setVr({ ...res.data, done: true });
-      setVf((f) => ({ ...f, otp: '' }));
-      load();
-    } catch (err) {
-      setVerr(err.response?.data?.error || 'Could not verify that code.');
-    } finally { setVbusy(''); }
+  // A code was confirmed beside the Phone or the Aadhaar box: the proved number is the number on file now.
+  function proved({ verification, phone }) {
+    if (phone) setForm((f) => ({ ...f, phone }));
+    if (verification) setEmployee((emp) => ({ ...emp, phone: phone || emp.phone, verification }));
   }
 
   async function submit(e) {
@@ -452,20 +426,30 @@ export default function MyProfile() {
         {/* The photo leads the form; uploading it is a document, so it works
             whenever documents can be added. */}
         <EmployeePhoto employeeId={employee.id} name={employee.name} />
-        {/* The OTP checks sit RIGHT UNDER the Phone and Email boxes they prove (founder 2026-12-02). Verifying is still allowed
-            while the form is locked: HR does not approve whether somebody owns a phone or an inbox. */}
+        {/* The OTP checks sit RIGHT UNDER the Phone, Email and Aadhaar boxes they prove (founder 2026-12-02, Aadhaar 2026-12-05).
+            There is no separate Identity verification card any more. Verifying is still allowed while the form is locked: HR
+            does not approve whether somebody owns a phone or an inbox. */}
         <EmployeeProfileForm
           mode="self" form={form} setForm={setForm} employee={employee} readOnly={!editable}
           phoneSlot={(
             <PhoneVerify
               phone={form.phone}
-              onVerified={({ verification, phone }) => {
-                if (phone) setForm((f) => ({ ...f, phone }));
-                if (verification) setEmployee((emp) => ({ ...emp, phone: phone || emp.phone, verification }));
-              }}
+              locked={!editable}
+              refreshKey={aadhaarCodes}
+              onSent={() => setPhoneCodes((n) => n + 1)}
+              onVerified={proved}
             />
           )}
           emailSlot={<EmailVerify compact email={form.email} disabled={false} />}
+          aadhaarSlot={employee.verification && (
+            <AadhaarVerify
+              phone={form.phone}
+              info={employee.verification.aadhaar}
+              refreshKey={phoneCodes}
+              onSent={() => setAadhaarCodes((n) => n + 1)}
+              onVerified={(done) => { proved(done); setAadhaarCodes((n) => n + 1); }}
+            />
+          )}
         />
 
         {/* DOCUMENTS — a section OF this form (user, 2026-09-29), not a
@@ -495,142 +479,6 @@ export default function MyProfile() {
           </div>
         )}
       </form>
-
-      {/* -------------------------------------------------------------------
-          IDENTITY VERIFICATION — the employee proving their own mobile and
-          Aadhaar.
-
-          Deliberately OUTSIDE the submit-for-review cycle: HR does not approve
-          whether somebody owns a phone, and a profile lock must not stop
-          somebody verifying a new number.
-
-          It is also deliberately blunt about what it cannot do today. A tick
-          that does not mean "UIDAI said yes" must not look like one, so there
-          are three states here and not two: Verified, Checked only, and Not
-          verified.
-          ------------------------------------------------------------------- */}
-      {employee.verification && (
-        <div className="card section">
-          <h3>Identity verification</h3>
-          <div className="small-muted" style={{ marginBottom: 12 }}>
-            Your Aadhaar number is used for the check and then discarded — only the last four
-            digits are kept. It is never stored in full, and never shown to HR.
-          </div>
-
-          <div className="grid-2" style={{ marginBottom: 4 }}>
-            <div className="kv">
-              <span className="k">Mobile</span>
-              <span>
-                {employee.verification.mobile.verified
-                  ? <span className="status approved">Verified · {employee.verification.mobile.number}</span>
-                  : <span className="status pending">Not verified</span>}
-              </span>
-            </div>
-            <div className="kv">
-              <span className="k">Aadhaar</span>
-              <span>
-                {employee.verification.aadhaar.verified && (
-                  <span className="status approved">Verified · ••••{employee.verification.aadhaar.last4}</span>
-                )}
-                {!employee.verification.aadhaar.verified && employee.verification.aadhaar.last4 && (
-                  <span className="status hold">Checked only · ••••{employee.verification.aadhaar.last4}</span>
-                )}
-                {!employee.verification.aadhaar.verified && !employee.verification.aadhaar.last4 && (
-                  <span className="status pending">Not verified</span>
-                )}
-              </span>
-            </div>
-          </div>
-          {employee.verification.aadhaar.note && (
-            <div className="small-muted" style={{ marginBottom: 12 }}>{employee.verification.aadhaar.note}</div>
-          )}
-
-          {/* The channel is stated BEFORE the button, so nobody presses Send
-              and then waits for a code that was never going to arrive. */}
-          {employee.channels && !employee.channels.sms.deliverable && (
-            <div className="notice amber" style={{ marginBottom: 12 }}>
-              {employee.channels.sms.reason}
-              {' '}
-              A code cannot reach your phone until that is connected. Emailing it instead would
-              prove your mailbox, not your number, so this screen does not do that.
-            </div>
-          )}
-
-          {verr && <div className="error-text" style={{ marginBottom: 10 }}>{verr}</div>}
-
-          {(!vr || vr.done) ? (
-            <form onSubmit={startVerify}>
-              {vr && vr.done && (
-                <div className="notice" style={{ marginBottom: 10 }}>
-                  {vr.kind === 'MOBILE' ? 'Mobile verified.' : (vr.note || 'Done.')}
-                </div>
-              )}
-              <div className="grid-2">
-                <label className="field">
-                  <span>What do you want to verify?</span>
-                  <Combo value={vf.kind} onChange={(e) => setVf({ ...vf, kind: e.target.value })}>
-                    <option value="MOBILE">Mobile number</option>
-                    <option value="AADHAAR">Aadhaar</option>
-                  </Combo>
-                </label>
-                <label className="field">
-                  <span>Mobile number</span>
-                  <input
-                    inputMode="numeric"
-                    maxLength={13}
-                    placeholder="10 digits"
-                    value={vf.mobile}
-                    onChange={(e) => setVf({ ...vf, mobile: e.target.value })}
-                  />
-                </label>
-              </div>
-              {vf.kind === 'AADHAAR' && (
-                <label className="field">
-                  <span>Aadhaar number</span>
-                  <input
-                    inputMode="numeric"
-                    maxLength={14}
-                    placeholder="12 digits"
-                    value={vf.aadhaar}
-                    onChange={(e) => setVf({ ...vf, aadhaar: e.target.value })}
-                  />
-                </label>
-              )}
-              <button className="btn btn-primary" type="submit" disabled={vbusy === 'start'}>
-                {vbusy === 'start' ? 'Sending…' : 'Send the code'}
-              </button>
-            </form>
-          ) : (
-            <form onSubmit={confirmVerify}>
-              <div className="small-muted" style={{ marginBottom: 8 }}>
-                {vr.delivered
-                  ? `A ${vr.ttlMinutes}-minute code was ${vr.delivery}.`
-                  : `A ${vr.ttlMinutes}-minute code was generated for ${vr.mobile}, but could not be sent.`}
-              </div>
-              {vr.note && <div className="notice amber" style={{ marginBottom: 10 }}>{vr.note}</div>}
-              {vr.esignNote && <div className="notice amber" style={{ marginBottom: 10 }}>{vr.esignNote}</div>}
-              <label className="field">
-                <span>Verification code</span>
-                <input
-                  inputMode="numeric"
-                  maxLength={6}
-                  placeholder="6 digits"
-                  value={vf.otp}
-                  onChange={(e) => setVf({ ...vf, otp: e.target.value })}
-                />
-              </label>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button className="btn btn-primary" type="submit" disabled={vf.otp.length < 6 || vbusy === 'confirm'}>
-                  {vbusy === 'confirm' ? 'Verifying…' : 'Verify'}
-                </button>
-                <button className="btn" type="button" onClick={() => { setVr(null); setVerr(''); }}>
-                  Start again
-                </button>
-              </div>
-            </form>
-          )}
-        </div>
-      )}
 
       {/* ATS-100 B6.1: every employee can refer people and share a personal link. */}
       <ReferPanel />

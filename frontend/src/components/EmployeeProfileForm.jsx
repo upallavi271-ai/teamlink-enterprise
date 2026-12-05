@@ -36,8 +36,9 @@ const EMP_STATUSES = ['Active', 'On Probation', 'Notice Period', 'Exit Process',
 
 // The fields the employee may submit for review — mirrors SELF_SERVICE_FIELDS,
 // minus aadhaarNumber: the full number is never typed into a saved field on
-// the employee's side (Section 29 of the Aadhaar Act). It goes through the
-// identity-verification panel instead, and only the last four digits are kept.
+// the employee's side (Section 29 of the Aadhaar Act). It goes through the OTP
+// check beside the Aadhaar box instead (components/AadhaarVerify.jsx), and only
+// the last four digits are kept.
 export const SELF_FIELDS = [
   'phone', 'email', 'dateOfBirth', 'gender', 'bloodGroup',
   // The current address, then the permanent one. (The old one-address "Address Type" box is gone: there are two addresses now.)
@@ -96,6 +97,8 @@ export default function EmployeeProfileForm({
   canEditCode = false, documents = null,
   // OTP checks drawn right under the Phone and the Email boxes (self mode only; the page passes them in).
   phoneSlot = null, emailSlot = null,
+  // The employee's own Aadhaar box with its OTP (self mode only). It is the whole field, not a box under one.
+  aadhaarSlot = null,
 }) {
   const full = mode === 'hr' && !readOnly && !!hrOptions;
   // "Permanent address is the same as the current one": null = not touched (ticked only when the two already match).
@@ -279,22 +282,18 @@ export default function EmployeeProfileForm({
     })];
   });
 
-  // Aadhaar: HR keeps the field it always had; the employee sees only what
-  // verification kept — never the full number, and never an input for it.
+  // Aadhaar: HR keeps the field it always had. The employee's own form passes in the box with its OTP check
+  // (components/AadhaarVerify.jsx); without one it is read-only, last four digits only — never the full number.
+  const aadhaarLast4 = employee?.verification?.aadhaar?.last4 || employee?.aadhaarLast4;
   const aadhaar = mode === 'hr'
     ? text('aadhaarNumber', 'Aadhaar (only the last 4 digits are kept)', 'hr', {
       placeholder: employee?.aadhaarLast4 ? `On file: XXXX XXXX ${employee.aadhaarLast4}` : '12 digits',
       inputMode: 'numeric',
     })
-    : (
+    : aadhaarSlot ? <div className="field-verify" key="aadhaar">{aadhaarSlot}</div> : (
       <label className="field" key="aadhaar">
         <span>Aadhaar</span>
-        <input
-          disabled
-          value={employee?.verification?.aadhaar?.last4
-            ? `••••${employee.verification.aadhaar.last4}${employee.verification.aadhaar.verified ? ' (verified)' : ' (checked only)'}`
-            : 'Not verified — use Identity verification below'}
-        />
+        <input disabled value={aadhaarLast4 ? `XXXX XXXX ${aadhaarLast4}` : 'Not on file'} />
       </label>
     );
 

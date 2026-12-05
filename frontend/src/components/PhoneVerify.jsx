@@ -13,9 +13,15 @@ import api from '../api';
 // prove a mailbox, not a phone — so when no SMS gateway is ready the box says so up front instead of letting a code go nowhere.
 // It lives inside the profile <form>, so every button is type="button". Same endpoints and the same one-code-a-minute /
 // five-tries / ten-minutes rules as before (utils/employeeVerification.js); only the place on the screen has moved.
+//
+// `locked` = the form is read-only, so the Phone box cannot be typed in. A new number can still be verified (the removed
+// Identity verification card allowed it): "Verify a different number" opens a small box of its own.
+// `refreshKey` changes when the Aadhaar box sends or confirms a code (one code is outstanding at a time).
 // ---------------------------------------------------------------------------
-export default function PhoneVerify({ phone, onVerified }) {
-  const typed = String(phone || '').trim();
+export default function PhoneVerify({ phone, locked = false, refreshKey = 0, onSent, onVerified }) {
+  // null = checking the number in the Phone box
+  const [other, setOther] = useState(null);
+  const typed = String((locked && other !== null ? other : phone) || '').trim();
   const [state, setState] = useState(null);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState('');
@@ -36,6 +42,14 @@ export default function PhoneVerify({ phone, onVerified }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typed]);
 
+  // The Aadhaar box sent or confirmed a code: ours may be gone, and the one-a-minute wait applies here too.
+  useEffect(() => {
+    if (!refreshKey || !typed) return;
+    setError(''); setNote(''); setCode('');
+    read();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshKey]);
+
   // The "send again" countdown.
   useEffect(() => {
     if (wait <= 0) return undefined;
@@ -50,6 +64,7 @@ export default function PhoneVerify({ phone, onVerified }) {
       setNote(`Code sent by SMS to ${r.data.mobile}. It expires in ${r.data.ttlMinutes} minutes.`);
       await read();
       setWait(60);
+      if (onSent) onSent();
     } catch (e) {
       const d = e.response?.data;
       setError(d?.error ? `${d.error}${d.ref ? ` (ref ${d.ref})` : ''}` : 'Could not send the code.');
@@ -60,10 +75,11 @@ export default function PhoneVerify({ phone, onVerified }) {
   async function verify() {
     setBusy('verify'); setError(''); setNote('');
     try {
-      const r = await api.post('/employees/me/verify/confirm', { otp: code });
+      const r = await api.post('/employees/me/verify/confirm', { otp: code, kind: 'MOBILE' });
       setCode('');
       setNote('Mobile number verified.');
       await read();
+      setOther(null);
       if (onVerified) onVerified({ verification: r.data.verification, phone: r.data.phone });
     } catch (e) {
       setError(e.response?.data?.error || 'Could not verify that code.');
@@ -71,8 +87,32 @@ export default function PhoneVerify({ phone, onVerified }) {
     } finally { setBusy(''); }
   }
 
+  // keyed, and drawn last in both returns, so the box being typed in is not rebuilt (and does not lose the cursor)
+  const different = locked ? (
+    other === null ? (
+      <div className="verify-inline-row" key="other-number">
+        <button type="button" className="btn btn-sm" onClick={() => setOther('')} data-testid="phone-other">Verify a different number</button>
+      </div>
+    ) : (
+      <div className="verify-inline-row" key="other-number">
+        <input
+          inputMode="numeric" maxLength={13} placeholder="New 10-digit mobile" value={other} data-testid="phone-other-number"
+          onChange={(e) => setOther(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
+          style={{ width: 170 }}
+        />
+        <button type="button" className="btn btn-sm" onClick={() => setOther(null)}>Cancel</button>
+      </div>
+    )
+  ) : null;
+
   if (!typed) {
-    return <div className="verify-inline"><span className="small-muted">Enter your mobile number, then verify it with a code.</span></div>;
+    return (
+      <div className="verify-inline">
+        <span className="small-muted">Enter your mobile number, then verify it with a code.</span>
+        {different}
+      </div>
+    );
   }
   const valid = !state || state.valid;
   const verified = !!(state && state.verified);
@@ -111,6 +151,7 @@ export default function PhoneVerify({ phone, onVerified }) {
       {state && valid && !verified && !pending && !error && !channelDown && (
         <div className="small-muted" style={{ fontSize: 11.5 }}>Press Send OTP and enter the 6-digit code that arrives by SMS on this number.</div>
       )}
+      {different}
     </div>
   );
 }

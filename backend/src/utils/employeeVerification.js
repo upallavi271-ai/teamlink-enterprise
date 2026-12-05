@@ -15,12 +15,15 @@
 //             module says so rather than proving something else and calling
 //             it a mobile.
 //
-//   AADHAAR   only a licensed ASP/ESP may perform Aadhaar eSign — eMudhra,
-//             NSDL, Digio, SignDesk, Leegality. With one configured the number
-//             goes to them and a transaction id comes back. With none
-//             configured the number can still be CHECKED offline (12 digits,
-//             never leading 0 or 1, Verhoeff checksum) and the last four kept,
-//             but that is a format check and is recorded as exactly that.
+//   AADHAAR   only UIDAI, through a licensed provider, can verify an Aadhaar
+//             number, and NOTHING HERE CALLS ONE (eMudhra is connected for
+//             SIGNING documents, utils/emudhra.js — not for this check). What
+//             happens here: the number is CHECKED offline (12 digits, never
+//             leading 0 or 1, Verhoeff checksum), TeamLink's own SMS code goes
+//             to the employee's phone, and the last four digits are kept. It is
+//             recorded as exactly that, never as "verified" (2026-12-05: a saved
+//             eSign token used to be enough to write "Verified through eMudhra"
+//             although nothing had been sent to eMudhra).
 //
 // THE FULL AADHAAR NUMBER IS NEVER STORED. Section 29 of the Aadhaar Act and
 // the UIDAI circulars forbid an unauthenticated entity retaining it. It is
@@ -35,7 +38,6 @@
 
 const crypto = require('crypto');
 const prisma = require('../db');
-const { readConfig } = require('./integrationStore');
 const { maskMobile } = require('./messagingCore');
 
 // 2026-10-28: aadhaarShape / esignProvider / maskMobile used to come from
@@ -68,17 +70,16 @@ function aadhaarShape(raw) {
   if (!verhoeff(d)) return { ok: false, error: 'That Aadhaar number fails its checksum — please re-enter it.' };
   return { ok: true, last4: d.slice(-4) };
 }
-// The licensed eSign provider (Administration → Integrations → eMudhra eSign), or null.
-async function esignProvider() {
-  try {
-    const cfg = await readConfig('esign');
-    if (!cfg || !cfg.enabled || !cfg.connected) return null;
-    const token = String((cfg.values || {})['Auth token'] || '').trim();
-    return token ? { name: 'eMudhra', configured: true } : null;
-  } catch {
-    return null;
-  }
+// What the Aadhaar box shows as filled: the last four digits on record. An old record that still holds a full number in the
+// retired column (the pre-October form) is shown the same way — its last four only, never the number.
+function aadhaarOnFile(employee) {
+  if (employee.aadhaarLast4) return employee.aadhaarLast4;
+  const digits = String(employee.aadhaarNumber || '').replace(/\D/g, '');
+  return digits.length >= 4 ? digits.slice(-4) : null;
 }
+
+const AADHAAR_CHECK_NOTE = 'Checked only — the number has a valid 12-digit Aadhaar format and your mobile was confirmed by a '
+  + 'one-time code from TeamLink. This is NOT a UIDAI (Aadhaar) verification: no Aadhaar verification provider is connected.';
 
 // 5 minutes (founder 2026-12-05): the approved DLT OTP text says "valid for 5 minutes", so the code must expire when it says.
 const OTP_TTL_MINUTES = 5;
@@ -196,7 +197,7 @@ function verificationState(employee) {
     },
     aadhaar: {
       verified: !!employee.aadhaarVerifiedAt,
-      last4: employee.aadhaarLast4 || null,
+      last4: aadhaarOnFile(employee),
       at: employee.aadhaarVerifiedAt || null,
       reference: employee.aadhaarVerifyRef || null,
       note: employee.aadhaarVerifyNote || null,
@@ -229,9 +230,8 @@ async function startVerification(employee, { kind, mobile, aadhaar }) {
     // writes it, and it is not returned.
   }
 
-  // Both paths need a phone. Aadhaar eSign sends its own OTP to the number
-  // registered against the Aadhaar; the mobile path sends one to the number
-  // being claimed.
+  // Both paths need a phone: the code is TeamLink's own SMS to it. (It is not
+  // the OTP UIDAI would send to the Aadhaar-linked number.)
   const shape = mobileShape(mobile || employee.phone);
   if (!shape.ok) return { error: shape.error };
 
@@ -249,7 +249,6 @@ async function startVerification(employee, { kind, mobile, aadhaar }) {
   });
 
   const sms = await smsChannel();
-  const esign = kind === 'AADHAAR' ? await esignProvider() : null;
   return {
     otp, // for the route to deliver — never for the browser
     kind,
@@ -257,7 +256,6 @@ async function startVerification(employee, { kind, mobile, aadhaar }) {
     masked: maskMobile(shape.digits),
     ttlMinutes: OTP_TTL_MINUTES,
     sms,
-    esign,
   };
 }
 
@@ -312,25 +310,18 @@ async function confirmVerification(employee, { otp }) {
     return { employee: updated, kind: 'MOBILE', verified: true, note: null };
   }
 
-  // AADHAAR. AN UNVERIFIED IDENTITY IS NEVER RECORDED AS VERIFIED. With no
-  // licensed provider connected, what actually happened is a checksum test
-  // plus a mobile OTP — so that is what is written down, and
-  // aadhaarVerifiedAt stays null.
-  const esign = await esignProvider();
-  const note = esign
-    ? `Verified through ${esign.name} Aadhaar eSign.`
-    : 'Checked offline only — the number passed its 12-digit Verhoeff checksum and the mobile was '
-      + 'confirmed by one-time code. This is NOT a UIDAI-authenticated verification, because no '
-      + 'Aadhaar eSign provider is connected. Connect one under Administration → Integrations.';
+  // AADHAAR. AN UNVERIFIED IDENTITY IS NEVER RECORDED AS VERIFIED. What
+  // actually happened is a checksum test plus a mobile OTP — so that is what is
+  // written down. A record already marked verified for the same last four
+  // digits is left as it is; a different number never inherits that mark.
+  const sameAsVerified = !!employee.aadhaarVerifiedAt && employee.aadhaarLast4 === employee.verifyLast4;
 
   const updated = await prisma.employee.update({
     where: { id: employee.id },
     data: {
       ...clear,
       aadhaarLast4: employee.verifyLast4,
-      aadhaarVerifiedAt: esign ? new Date() : null,
-      aadhaarVerifyRef: null,
-      aadhaarVerifyNote: note,
+      ...(sameAsVerified ? {} : { aadhaarVerifiedAt: null, aadhaarVerifyRef: null, aadhaarVerifyNote: AADHAAR_CHECK_NOTE }),
       // The mobile WAS genuinely proved on the way through, so record that.
       mobileVerified: maskMobile(employee.verifyTarget),
       mobileVerifiedAt: new Date(),
@@ -339,7 +330,7 @@ async function confirmVerification(employee, { otp }) {
     },
   });
   return {
-    employee: updated, kind: 'AADHAAR', verified: !!esign, esign: !!esign, note,
+    employee: updated, kind: 'AADHAAR', verified: sameAsVerified, note: updated.aadhaarVerifyNote,
   };
 }
 
@@ -365,6 +356,7 @@ module.exports = {
   clearPending,
   OTP_RESEND_COOLDOWN_S,
   aadhaarShape,
+  aadhaarOnFile,
   OTP_TTL_MINUTES,
   OTP_MAX_ATTEMPTS,
   KINDS,

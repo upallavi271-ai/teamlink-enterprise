@@ -403,7 +403,7 @@ router.get('/me', async (req, res) => {
   const shown = {};
   (employee.pendingChanges ? JSON.parse(employee.pendingChanges) : (sentBack || [])).forEach((c) => { shown[c.field] = c.to; });
   const fillSummary = Object.entries(SELF_SERVICE_FIELDS)
-    // Aadhaar goes through the verification panel, never the form; the old one-address "Address Type" box is not on the form any more
+    // Aadhaar goes through its own OTP check beside the field, never the saved form; the old one-address "Address Type" box is not on the form any more
     .filter(([field]) => field !== 'aadhaarNumber' && field !== 'addressType' && !pausedNow.has(field))
     .map(([field, label]) => {
       const v = Object.prototype.hasOwnProperty.call(shown, field) ? shown[field] : employee[field];
@@ -538,9 +538,8 @@ router.post('/me/verify/start', async (req, res, next) => {
       ref,
       // accepted by the provider is not yet delivered to the phone
       note: 'The SMS provider accepted the message. It usually arrives within a minute.',
-      esign: started.esign ? started.esign.name : null,
-      esignNote: started.kind === "AADHAAR" && !started.esign
-        ? 'No Aadhaar eSign provider is connected, so this can only check the number offline — it will not be a UIDAI-authenticated verification.'
+      esignNote: started.kind === "AADHAAR"
+        ? 'No Aadhaar verification provider is connected, so this only checks the number — it is not a UIDAI-authenticated verification.'
         : null,
     });
   } catch (err) { return next(err); }
@@ -551,12 +550,23 @@ router.post('/me/verify/confirm', async (req, res, next) => {
     const employee = await prisma.employee.findUnique({ where: { userId: req.user.id } });
     if (!employee) return res.status(404).json({ error: 'No employee record linked to this account' });
 
+    // Phone and Aadhaar each have their own code box. There is one code outstanding at a time, so a box says which check it is
+    // for, and the other check's code is not taken (nor is an attempt spent on it).
+    const wanted = String(req.body.kind || '');
+    if (wanted && employee.verifyKind && wanted !== employee.verifyKind) {
+      return res.status(400).json({
+        error: employee.verifyKind === 'AADHAAR'
+          ? 'The last code was sent for the Aadhaar check. Enter it beside the Aadhaar number, or send a new code here.'
+          : 'The last code was sent for your mobile number. Enter it beside the Phone box, or send a new code here.',
+      });
+    }
+
     const done = await empVerify.confirmVerification(employee, { otp: req.body.otp });
     if (done.error) return res.status(400).json({ error: done.error });
 
     await logAudit({
       userId: req.user.id,
-      action: `${done.kind} verified${done.kind === "AADHAAR" && !done.esign ? " (offline check only)" : ""}`,
+      action: `${done.kind} verified${done.kind === "AADHAAR" && !done.verified ? " (offline check only)" : ""}`,
       entity: 'Employee', entityId: employee.id,
     });
 
@@ -580,7 +590,7 @@ router.get('/me/verify/mobile-state', async (req, res, next) => {
     const typed = req.query.phone !== undefined ? req.query.phone : employee.phone;
     const shape = empVerify.mobileShape(typed);
     const state = empVerify.verificationState(employee);
-    const outstanding = shape.ok && employee.verifyKind && employee.verifyTarget === shape.digits
+    const outstanding = shape.ok && employee.verifyKind === 'MOBILE' && employee.verifyTarget === shape.digits
       && employee.verifyOtpExpiresAt && employee.verifyOtpExpiresAt > new Date();
     return res.json({
       valid: shape.ok,
@@ -588,6 +598,24 @@ router.get('/me/verify/mobile-state', async (req, res, next) => {
       verified: shape.ok && empVerify.mobileVerifiedFor(employee, typed),
       verifiedAt: shape.ok && empVerify.mobileVerifiedFor(employee, typed) ? employee.mobileVerifiedAt : null,
       pending: outstanding ? state.pending : null,
+      resendWait: empVerify.resendWait(employee),
+      channel: await empVerify.smsChannel(),
+    });
+  } catch (err) { return next(err); }
+});
+
+// AADHAAR, ASKED BESIDE THE AADHAAR FIELD (founder 2026-12-05, the same way as phone and email). The number itself is never sent
+// here — a GET's query string lands in server logs. The answer: the last four digits on file (what the box shows as filled),
+// whether a code is out for this check, and whether an SMS can go at all.
+router.get('/me/verify/aadhaar-state', async (req, res, next) => {
+  try {
+    const employee = await prisma.employee.findUnique({ where: { userId: req.user.id } });
+    if (!employee) return res.status(404).json({ error: 'No employee record linked to this account' });
+    const state = empVerify.verificationState(employee);
+    const outstanding = state.pending && employee.verifyKind === 'AADHAAR';
+    return res.json({
+      ...state.aadhaar,
+      pending: outstanding ? { ...state.pending, last4: employee.verifyLast4 } : null,
       resendWait: empVerify.resendWait(employee),
       channel: await empVerify.smsChannel(),
     });
