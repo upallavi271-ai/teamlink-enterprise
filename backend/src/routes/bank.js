@@ -500,7 +500,7 @@ function readCreditLine(txn, ctx) {
   //     else, the invoice itself (by number, or by the candidate billed).
   const named = txn.clientName
     ? clientByName(ctx.clients, txn.clientName)
-    : (readClient(txn.description, ctx.clients, ctx.df) || ruleClient(txn, ctx));
+    : (payerClient(txn, ctx) || readClient(txn.description, ctx.clients, ctx.df) || ruleClient(txn, ctx));
   const byInvoice = readInvoiceNamed(txn, ctx, named);
   if (byInvoice) return byInvoice;
   const open = ctx.invoices.filter(isOpenInvoice);
@@ -1503,7 +1503,8 @@ async function postAllNamed(accountId, firstId, req, { clearOnly = false } = {})
     // client's oldest.
     const theirs = read.kind === 'sure' && read.invoiceId
       ? ctx.invoices.filter((i) => i.id === read.invoiceId && isOpenInvoice(i))
-      : ctx.invoices.filter((i) => i.clientId === read.clientId && isOpenInvoice(i));
+      : ctx.invoices.filter((i) => i.clientId === read.clientId && isOpenInvoice(i)
+        && (!i.joiningDate || !txn.date || String(i.joiningDate).slice(0, 10) <= String(txn.date))); // joined by the day the money came
     const out = await postAcrossInvoices(txn, theirs, req);
     if (out.error) continue;
     await prisma.bankTransaction.update({
@@ -2806,6 +2807,13 @@ function payeePattern(txn) {
   return word || null;
 }
 
+// The client whose saved "Paid from" name this narration carries (only when exactly one client's does).
+function payerClient(txn, ctx) {
+  const mine = (ctx.rules || []).filter((r) => r.kind === 'client' && r.source === 'payer' && ruleHit(txn, [r]));
+  const names = [...new Set(mine.map((r) => r.category))];
+  return names.length === 1 ? clientByName(ctx.clients, names[0]) : null;
+}
+
 // A learnt client rule names the client for a credit whose narration does not.
 function ruleClient(txn, ctx) {
   const rule = ruleHit(txn, (ctx.rules || []).filter((r) => r.kind === 'client'));
@@ -3833,6 +3841,30 @@ router.delete('/rules/:id', async (req, res) => {
   await prisma.bankRule.delete({ where: { id: rule.id } });
   await logAudit({ userId: req.user.id, action: 'Rule deleted', entity: 'BankRule', entityId: rule.id, fromValue: rule.match, toValue: '—' });
   res.json({ deleted: rule.id });
+});
+
+// "Paid from" names (founder 2026-12-05): the name a client's money arrives under on the statement. Saved as a client
+// rule (source 'payer'); new statement lines carrying it are matched to that client.
+router.get('/payer-names', async (req, res) => {
+  const client = await prisma.client.findUnique({ where: { id: String(req.query.clientId || '') }, select: { name: true } });
+  if (!client) return res.status(404).json({ error: 'Client not found' });
+  const rows = await prisma.bankRule.findMany({ where: { kind: 'client', source: 'payer', category: client.name }, orderBy: { createdAt: 'asc' } });
+  res.json({ names: rows.map((r) => ({ id: r.id, name: r.match })) });
+});
+
+router.post('/payer-names', async (req, res) => {
+  const client = await prisma.client.findUnique({ where: { id: String(req.body?.clientId || '') }, select: { name: true } });
+  if (!client) return res.status(404).json({ error: 'Client not found' });
+  const name = String(req.body?.name || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  if (normName(name).replace(/ /g, '').length < 5) return res.status(400).json({ error: 'Type at least five letters of the name as the bank prints it.' });
+  const old = (await prisma.bankRule.findMany()).find((r) => normName(r.match) === normName(name));
+  if (old && (old.kind !== 'client' || (old.source === 'payer' && old.category !== client.name))) {
+    return res.status(400).json({ error: `"${name}" is already saved for ${old.category}. Remove it there first.` });
+  }
+  const data = { match: name, kind: 'client', category: client.name, source: 'payer', createdById: req.user.id, createdByName: actor(req) };
+  const rule = old ? await prisma.bankRule.update({ where: { id: old.id }, data }) : await prisma.bankRule.create({ data });
+  await logAudit({ userId: req.user.id, action: 'Paid-from name saved', entity: 'BankRule', entityId: rule.id, toValue: `${name} → ${client.name}` });
+  res.json({ id: rule.id, name: rule.match });
 });
 
 // ---------------------------------------------------------------------------

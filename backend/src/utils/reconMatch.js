@@ -207,9 +207,23 @@ function looseClient(narrNorm, narrRaw, ctx) {
   return { ambiguous: [...cut.keys()] }; // the start fits more than one client - a person decides
 }
 
+function payerClients(narrNorm, ctx) {
+  const out = new Map();
+  (ctx.rules || []).filter((r) => r.kind === 'client' && r.source === 'payer').forEach((r) => {
+    const key = norm(r.match);
+    const c = (ctx.clients || []).find((x) => String(x.name || '').trim().toLowerCase() === String(r.category || '').trim().toLowerCase());
+    if (c && key.length >= 5 && hasPhrase(narrNorm, key)) out.set(c.id, { clientId: c.id, key });
+  });
+  return [...out.values()];
+}
+
 // The ONE client named in the narration, or { ambiguous: [...] }, or null.
 // narrRaw (optional): the narration as printed, so a name the bank cut short at its field limit can be recognised.
 function clientNamed(narrNorm, ctx, narrRaw) {
+  // A "Paid from" name a person saved on a client (Invoices page, founder 2026-12-05) beats any other reading.
+  const saved = payerClients(narrNorm, ctx);
+  if (saved.length === 1) return { clientId: saved[0].clientId, key: saved[0].key, via: 'the "Paid from" name saved on the client' };
+  if (saved.length > 1) return { ambiguous: saved.map((x) => x.clientId) };
   const hits = new Map();
   clientKeys(ctx).forEach((k) => {
     // a mapping key is matched against the plain narration; a name key against the narration with suffix words removed too
@@ -251,6 +265,7 @@ function vendorsNamed(narrNorm, ctx) {
 const invoiceTotalP = (i) => toPaise(i.amount) + toPaise(i.gst) - toPaise(i.tds);
 const outstandingP = (i) => invoiceTotalP(i) - toPaise(i.receivedAmount) - toPaise(i.creditedAmount) - toPaise(i.adjustedAmount) + toPaise(i.debitedAmount);
 const isOpen = (i) => i.status !== 'Cancelled' && outstandingP(i) > 50; // 50 paise = the app's "settled" tolerance
+const joinedBy = (i, date) => !i.joiningDate || !date || String(i.joiningDate).slice(0, 10) <= String(date).slice(0, 10);
 // GROSS - TDS is what leaves the bank for a bill (OfficeExpense.monthlyAmount is gross).
 const expenseNetP = (e) => toPaise(e.monthlyAmount) - toPaise(e.tdsAmount);
 
@@ -402,7 +417,9 @@ function decideCredit(txn, ctx) {
     return R.review('The narration could be more than one client', { rule: 3, kind: 'client', candidates: { clientIds: named.ambiguous } });
   }
   if (namedId) {
-    const theirs = ctx.invoices.filter((i) => i.clientId === namedId && isOpen(i));
+    // Money pays only candidates who had joined by the day it came (founder 2026-12-05: "24 July kii mundhuu candidates").
+    const owing = ctx.invoices.filter((i) => i.clientId === namedId && isOpen(i));
+    const theirs = owing.filter((i) => joinedBy(i, txn.date));
     const client = ctx.clients.find((c) => c.id === namedId);
     const equal = theirs.filter((i) => outstandingP(i) === amountP);
     // 2026-10-28 (founder: "client name match ayina statement match avvali"): with the client named, the line also
@@ -467,6 +484,9 @@ function decideCredit(txn, ctx) {
     if (!theirs.length && waiting.length) {
       const sum = waiting.reduce((s, i) => s + missingEvidenceP(i, ctx), 0);
       return R.review(`${client.name} is named; ${waiting.map((i) => i.invoiceNumber).slice(0, 6).join(', ')}${waiting.length > 6 ? '…' : ''} show ${sum / 100} received with no payment record, but no invoice (or one combination) is exactly ${amountP / 100} - pick which this line is`, { rule: 3, kind: 'client', clientId: namedId, client: client.name, candidates: { invoiceIds: waiting.map((i) => i.id) } });
+    }
+    if (!theirs.length && owing.length) {
+      return R.review(`${client.name} is named, but every unpaid invoice is for a candidate who joined after this money came - pick which this pays`, { rule: 3, kind: 'client', clientId: namedId, client: client.name, candidates: { invoiceIds: owing.map((i) => i.id) } });
     }
     if (!theirs.length) {
       return R.review(`${client.name} is named but has nothing outstanding - this would be an extra receipt`, { rule: 3, kind: 'client', clientId: namedId, client: client.name });

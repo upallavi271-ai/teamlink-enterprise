@@ -41,6 +41,7 @@ import { saveBlob } from './office/officeUtil';
 import { invoiceDocumentHtml, esc } from './invoices/invoiceDoc';
 import PendingSummary from './invoices/PendingSummary.jsx';
 import CardList from './invoices/CardList.jsx';
+import PaidFromNames from './invoices/PaidFromNames.jsx';
 import { INVOICE_LOGO } from './invoices/invoiceLogo.js';
 import { sendInvoice } from './invoices/invoiceShare.js';
 import {
@@ -1407,6 +1408,9 @@ export default function Invoices() {
         <div {...openCard('overdue')} className={`inv-stat${st.overdueCount ? ' bad' : ''}`} title="Invoices that still owe money and whose due date is before today"><div className="inv-stat-l">Overdue invoices</div><div className="inv-stat-v">{st.overdueCount}</div><div className="small-muted">{st.overdueCount ? `${money(st.overdueAmount)} past due` : 'nothing past due'}</div></div>
       </section>
 
+      {canBankView && (filters.clients || []).length > 0 && new Set(paidRows.map((r) => r.clientId)).size === 1 && (
+        <PaidFromNames clientId={paidRows[0].clientId} client={paidRows[0].client} canEdit={can(user, 'accounts', 'accounts', 'Bank & Reconciliation', 'edit')} />
+      )}
       <GstStrip rows={rows} period={period} periodOn={periodOn(period)} clientsOn={(filters.clients || []).length > 0} openCard={openCard} />
       {cardOpen && <CardList card={cardOpen} rows={rows} period={periodOn(period) ? period : null} onClose={() => setCardOpen('')} />}
 
