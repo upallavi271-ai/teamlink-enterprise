@@ -530,7 +530,7 @@ async function previewMerge(args) {
 // ONE transaction: every reference repointed, blanks filled, aliases stored,
 // history written, donors deleted, audit row — or nothing at all.
 async function mergeClients({ primaryId, donorIds, name, splitOut, note, user, extras, _failForTest }) {
-  return prisma.$transaction(async (tx) => {
+  const out = await prisma.$transaction(async (tx) => {
     const plan = await planMerge(tx, { primaryId, donorIds, name, extras });
     const { ids } = plan;
     const inDonors = { in: ids };
@@ -562,7 +562,9 @@ async function mergeClients({ primaryId, donorIds, name, splitOut, note, user, e
     // clientId only — the clientName on a stage event is a snapshot of what it said at the time.
     moved.stageEvents = (await tx.applicationStageEvent.updateMany({ where: { clientId: inDonors }, data: { clientId: primaryId } })).count;
     moved.feedback = (await tx.interviewFeedback.updateMany({ where: { clientId: inDonors }, data: { clientId: primaryId } })).count;
-    moved.auditRows = (await tx.auditLog.updateMany({ where: { entity: 'Client', entityId: inDonors }, data: { entityId: primaryId } })).count;
+    // the donors' audit rows are repointed AFTER the transaction (2026-12-05): the audit seal hook (utils/auditSealNotes.js) looks the rows up
+    // on the main client, which waits for this transaction's one SQLite connection - inside, every merge hung until its 2-minute timeout
+    moved.auditRows = 0;
     moved.aliases = (await tx.clientAlias.updateMany({ where: { clientId: inDonors }, data: { clientId: primaryId } })).count;
     moved.scopeUsers = 0;
     // eslint-disable-next-line no-restricted-syntax
@@ -637,8 +639,15 @@ async function mergeClients({ primaryId, donorIds, name, splitOut, note, user, e
       moved,
       filled: plan.filled,
       aliases: aliasesCreated,
+      donorIds: ids,
     };
   }, { maxWait: 15000, timeout: 120000 });
+  // the donors' audit history follows them to the client they became (outside the transaction, see above); never fails the merge
+  try {
+    out.moved.auditRows = (await prisma.auditLog.updateMany({ where: { entity: 'Client', entityId: { in: (out.donorIds || []).filter((x) => x !== primaryId) } }, data: { entityId: primaryId } })).count;
+  } catch (e) { console.error('[client-merge] audit rows not repointed:', e.message); } // eslint-disable-line no-console
+  delete out.donorIds;
+  return out;
 }
 
 // Every SAFE group (or the ones named), each in its own transaction, with the
