@@ -119,8 +119,14 @@ const check = (name, ok, detail) => {
     const q = sent ? new URL(sent.url, 'http://x').searchParams : new URLSearchParams();
     const code = (/OTP is (\d{6})\./.exec(q.get('text') || '') || [])[1];
     check('B5 the code reaches the provider: 200 delivered, ref returned', r.status === 200 && r.body.delivered === true && /^V/.test(r.body.ref || '') && GOT.length === 2, r);
-    check('B6 it goes with the OTP DLT template, sender, PE id and the approved text', q.get('template_id') === OTP_TPL && q.get('from') === 'TMLINK' && q.get('pe_id') === '1201160000000000001' && !!code && q.get('text') === `Your TeamLink OTP is ${code}. Valid for 10 minutes.`, sent && shown(sent.url));
+    check('B6 it goes with the OTP DLT template, sender, PE id and the approved text', q.get('template_id') === OTP_TPL && q.get('from') === 'TMLINK' && q.get('pe_id') === '1201160000000000001' && !!code && q.get('text') === `Your TeamLink OTP is ${code}. Valid for 5 minutes.`, sent && shown(sent.url));
     check('B7 the code is never in the answer to the browser', !JSON.stringify(r.body).includes(code), r.body);
+    const left = ((await prisma.employee.findUnique({ where: { id: emp.id } })).verifyOtpExpiresAt - Date.now()) / 1000;
+    check('B7a the code expires after 5 minutes, and the screen is told 5', r.body.ttlMinutes === 5 && left > 280 && left <= 300, { ttl: r.body.ttlMinutes, left });
+    // the DLT portal's own wording, pasted as it is: the one {#num#} is the code
+    check('B7b DLT text pasted with {#num#}: the place gets the code', sms.otpText({ otpText: 'Your TeamLink verification OTP is {#num#}. Valid for 5 minutes.' }, '482913', 5, 'x') === 'Your TeamLink verification OTP is 482913. Valid for 5 minutes.');
+    check('B7c two {#num#} places are left alone (not guessed)', sms.otpText({ otpText: 'OTP {#num#}, valid {#num#} minutes' }, '482913', 5, 'fallback') === 'fallback');
+    check('B7d a text with {code} is filled as before', sms.otpText({ otpText: 'OTP {code} for {minutes} min' }, '482913', 5, 'fallback') === 'OTP 482913 for 5 min');
     r = await call('POST', '/me/verify/start', { kind: 'MOBILE', mobile: MOBILE });
     check('B8 a second press within a minute: 429, no second SMS', r.status === 429 && GOT.length === 2, r);
     r = await call('POST', '/me/verify/confirm', { otp: code });

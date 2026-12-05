@@ -80,7 +80,8 @@ async function esignProvider() {
   }
 }
 
-const OTP_TTL_MINUTES = 10;
+// 5 minutes (founder 2026-12-05): the approved DLT OTP text says "valid for 5 minutes", so the code must expire when it says.
+const OTP_TTL_MINUTES = 5;
 const OTP_MAX_ATTEMPTS = 5;
 const KINDS = ['MOBILE', 'AADHAAR'];
 

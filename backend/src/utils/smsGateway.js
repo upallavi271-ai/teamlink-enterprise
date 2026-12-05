@@ -455,8 +455,11 @@ async function validateSms() { return (await smsConfig({ ignoreSwitch: true })).
 
 // The OTP SMS text (2026-10-28). SMS Push Platform sends the text word for word, so when the approved DLT OTP text is saved it is used,
 // with {code} / {minutes} filled in; otherwise the caller's own sentence.
+// 2026-12-05 (founder: "it shows the same {#num#}"): the text is often pasted straight from the DLT portal, which writes the variable as
+// {#num#}. When there is no {code} and exactly ONE {#num#}, that place is the code. Two or more are left alone: we cannot know which is which.
 function otpText(cfg, code, minutes, fallback) {
-  const t = cfg && cfg.otpText;
+  let t = cfg && cfg.otpText;
+  if (t && !/\{code\}/i.test(t) && (t.match(/\{#num#\}/gi) || []).length === 1) t = t.replace(/\{#num#\}/i, '{code}');
   if (t && /\{code\}/i.test(t)) return t.replace(/\{code\}/gi, code).replace(/\{minutes\}/gi, String(minutes));
   return fallback;
 }

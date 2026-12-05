@@ -4,11 +4,11 @@
 // a short-lived signed proof that this employee proved this number, and the claim is saved with that number only when the proof
 // matches. The code goes out through the app's one SMS door (utils/employeeVerification.js sendCode -> utils/messaging.js): only
 // the provider accepting it counts as sent; nothing is ever faked, and the code is never returned to the screen.
-// Pending codes live in memory (a restart only means asking for a new code); 10 minutes, 5 tries, one code a minute.
+// Pending codes live in memory (a restart only means asking for a new code); 5 minutes, 5 tries, one code a minute.
 // ---------------------------------------------------------------------------
 const crypto = require('crypto');
 
-const TTL_MIN = 10;
+const TTL_MIN = 5; // same as the employee verification code: both go out in the same approved SMS text, which says 5 minutes
 const MAX_TRIES = 5;
 const RESEND_S = 60;
 const PROOF_HOURS = 24;
