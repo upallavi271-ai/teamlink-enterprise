@@ -186,6 +186,9 @@ app.use('/api/public/mkt/boards', express.raw({ type: () => true, limit: '2mb' }
 app.use('/api/crm-public/razorpay', express.raw({ type: () => true, limit: '1mb' })); // the Razorpay webhook is checked against its raw bytes (crm/payLink.js)
 app.use('/api/public/vendorsz', express.raw({ type: () => true, limit: '1mb' })); // ATS wave 2 Z: a BGV / assessment vendor's result call is checked against its raw bytes (utils/atsPlus/vendorsZ.js)
 app.use(express.json());
+// BANK AND ID NUMBERS (utils/employeeRedact.js numbersGuard): another person's account / PAN / UAN / PF / ESI / Aadhaar numbers leave the
+// server in full only to Super Admin, Admin, HR and the payroll desk, whichever list or screen asked. Before every router, on purpose.
+app.use('/api', require('./utils/employeeRedact').numbersGuard);
 app.use('/api', require('./utils/mktb/gov').requestContext); // market wave B: an AI call knows who asked and from where (the AI governance log)
 // ATS plus webhooks / Slack / Teams (utils/atsPlus/integrations.js): after a 2xx answer of a watched route the event is sent - OFF until an Admin switches it on.
 app.use(require('./utils/atsPlus/integrations').eventMiddleware);

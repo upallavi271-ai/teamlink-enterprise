@@ -155,4 +155,127 @@ function redactMiddleware(req, res, next) {
   next();
 }
 
-module.exports = { FULL, PAYROLL, MASKED, HIDDEN, levelFor, redactRow, redactDeep, redactMiddleware, isOwn, lastN, dayMonth, SENSITIVE_FIELD_NAMES };
+// ---------------------------------------------------------------------------
+// BANK AND ID NUMBERS IN EVERY ANSWER (2026-12-05).
+//
+// Many lists - attendance, punches, corrections, leave, resignations, help desk, projects, the Employee Services records ... - carry the
+// person's whole record beside each row. The hiding above is switched on for the employee screens only, so a Team Lead, STL or Manager
+// received their people's full account and ID numbers in those lists.
+//
+// numbersGuard (index.js, every /api answer) closes that. It touches ONLY the bank and ID numbers (and the same numbers inside a change
+// that is waiting for HR) on ANOTHER person's record, by the same levels as above; names, addresses, dates of birth and every other field
+// of those lists stay as they were. Own record and Super Admin / Admin / HR: untouched. A route that is added tomorrow is covered too.
+// ---------------------------------------------------------------------------
+const NUMBER_KEYS = [...BANK_KEYS, ...ID_KEYS, ...AADHAAR_KEYS];
+const CHECK_KEYS = ['verifyOtpHash', 'verifyTarget', 'verifyLast4', 'aadhaarVerifyRef']; // what an OTP check in progress holds
+const GUARDED = [...NUMBER_KEYS, ...CHECK_KEYS, 'bankName', 'pendingChanges'];
+
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const carriesNumbers = (o) => has(o, 'employeeCode') && GUARDED.some((k) => has(o, k));
+
+// What happens to one field at this level: 'keep' | 'last4' | 'hide'
+function ruleFor(field, level) {
+  if (level === PAYROLL) return AADHAAR_KEYS.includes(field) ? 'last4' : 'keep'; // the payroll desk pays into these accounts
+  if (level === MASKED) return NUMBER_KEYS.includes(field) ? 'last4' : 'keep';
+  return NUMBER_KEYS.includes(field) || field === 'bankName' ? 'hide' : 'keep';
+}
+
+// A waiting change ([{field, from, to}], or the same as the JSON text stored on the record)
+function guardWaiting(value, level) {
+  let list = value;
+  if (typeof value === 'string') { try { list = JSON.parse(value); } catch { return '[]'; } }
+  if (!Array.isArray(list)) return value;
+  let changed = false;
+  const out = list.map((c) => {
+    const rule = c && typeof c.field === 'string' ? ruleFor(c.field, level) : 'keep';
+    if (rule === 'keep') return c;
+    const f = (v) => (v == null || v === '' ? v : (rule === 'last4' ? lastN(v) : '(hidden)'));
+    const next = { ...c, from: f(c.from), to: f(c.to) };
+    if (next.from !== c.from || next.to !== c.to) changed = true;
+    return next;
+  });
+  if (!changed) return value;
+  return typeof value === 'string' ? JSON.stringify(out) : out;
+}
+
+function guardRow(row, level) {
+  let out = row;
+  const set = (k, v) => { if (out === row) out = { ...row }; out[k] = v; };
+  CHECK_KEYS.forEach((k) => { if (has(row, k) && row[k] != null) set(k, null); });
+  [...NUMBER_KEYS, 'bankName'].forEach((k) => {
+    if (!has(row, k) || !row[k]) return;
+    const rule = ruleFor(k, level);
+    if (rule === 'hide') set(k, null);
+    else if (rule === 'last4' && lastN(row[k]) !== row[k]) set(k, lastN(row[k]));
+  });
+  if (row.pendingChanges) { const next = guardWaiting(row.pendingChanges, level); if (next !== row.pendingChanges) set('pendingChanges', next); }
+  return out;
+}
+
+// Copies only what it changes, so a long list costs one walk and no second copy of itself.
+function guardNumbers(value, viewer, level = levelFor(viewer), depth = 0) {
+  if (level === FULL || value == null || typeof value !== 'object' || depth > 20) return value;
+  if (Array.isArray(value)) {
+    let out = value;
+    for (let i = 0; i < value.length; i += 1) {
+      const v = value[i];
+      if (v === null || typeof v !== 'object') continue; // eslint-disable-line no-continue
+      const next = guardNumbers(v, viewer, level, depth + 1);
+      if (next !== v) { if (out === value) out = value.slice(); out[i] = next; }
+    }
+    return out;
+  }
+  if (typeof value.toJSON === 'function' || Buffer.isBuffer(value)) return value; // dates, decimals
+  let out = carriesNumbers(value) && !isOwn(value, viewer) ? guardRow(value, level) : value;
+  for (const k in out) { // eslint-disable-line guard-for-in, no-restricted-syntax -- plain answer objects; this runs on every list
+    const v = out[k];
+    if (v === null || typeof v !== 'object') continue; // eslint-disable-line no-continue
+    const next = guardNumbers(v, viewer, level, depth + 1);
+    if (next !== v) { if (out === value) out = { ...value }; out[k] = next; }
+  }
+  return out;
+}
+
+// Mounted before every router, so it is the LAST to see an answer; req.user is read when the answer is sent (sign-in has run by then).
+function numbersGuard(req, res, next) {
+  const json = res.json.bind(res);
+  res.json = (body) => {
+    let safe = body;
+    try {
+      if (req.user) safe = guardNumbers(body, req.user);
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.error('[employeeRedact] failed, answering with nothing sensitive:', e && e.message);
+      safe = { error: 'Could not prepare this answer.' };
+    }
+    return json(safe);
+  };
+  next();
+}
+
+// ---------------------------------------------------------------------------
+// WHAT AN EDIT MAY WRITE (2026-12-05, routes/employees.js PUT /:id).
+// ---------------------------------------------------------------------------
+const BANK_EDIT_KEYS = ['bankName', 'bankAccountNumber', 'ifscCode'];
+const BANK_EDIT_REFUSAL = 'Only HR, an Admin or the Super Admin can change bank details. The employee can change them from My Employee Profile, for HR to approve.';
+// Bank details of an employee record are changed by the HR desk only.
+const mayChangeBank = (user) => !!user && (require('./exitDate').isHrDesk(user) || !!user.hrSuper); // eslint-disable-line global-require
+
+// Cleans `data` (what the edit form sent) against the record, for THIS editor. -> a refusal in words, or null.
+//   * The form sends back every field it showed. A number this editor saw masked ("XXXX1234"), or a field they saw empty because it is
+//     hidden from them, is never written over the real value; something new that they typed is.
+//   * Bank details: only the HR desk may change them. Sending back what was shown is not a change.
+function screenEdit(data, existing, user) {
+  const level = levelFor(user);
+  const shown = redactRow(existing, level, { own: isOwn(existing, user) });
+  const text = (v) => String(v == null ? '' : v).trim();
+  const asShown = (k) => text(data[k]) === text(shown[k]);
+  if (!mayChangeBank(user)) {
+    if (BANK_EDIT_KEYS.some((k) => data[k] !== undefined && !asShown(k) && text(data[k]) !== text(existing[k]))) return BANK_EDIT_REFUSAL;
+    BANK_EDIT_KEYS.forEach((k) => { delete data[k]; });
+  }
+  if (level !== FULL) Object.keys(data).forEach((k) => { if (has(existing, k) && shown[k] !== existing[k] && asShown(k)) delete data[k]; });
+  return null;
+}
+
+module.exports = { FULL, PAYROLL, MASKED, HIDDEN, levelFor, redactRow, redactDeep, redactMiddleware, guardNumbers, numbersGuard, screenEdit, mayChangeBank, isOwn, lastN, dayMonth, SENSITIVE_FIELD_NAMES };

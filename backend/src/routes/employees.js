@@ -2901,6 +2901,8 @@ router.get('/:id', async (req, res) => {
     ...withComputed(employee),
     // was the emergency number on the record proved by a code sent to it? (worked out here: the hash itself never leaves the server)
     emergencyContactVerified: empVerify.emergencyVerifiedFor(employee, employee.emergencyContactPhone),
+    // the edit form draws the bank boxes read-only for anyone but the HR desk (PUT /:id refuses them too)
+    canChangeBank: require('../utils/employeeRedact').mayChangeBank(req.user), // eslint-disable-line global-require
     notice: noticeMap.get(employee.id) || null,
     position: heldNow ? heldNow.position.code : '',
     positionSince: heldNow ? heldNow.fromDate : null,
@@ -3027,6 +3029,11 @@ router.put('/:id', requirePerm(null, 'hrms', 'Employee Management', 'edit'), asy
   await fieldDefs.refresh();
   const pausedNow = fieldDefs.pausedCols();
   Object.keys(data).forEach((f) => { if (pausedNow.has(f)) delete data[f]; });
+  // Bank details are the HR desk's to change, and a masked or hidden value the form sends back is never saved (utils/employeeRedact.js).
+  {
+    const refused = require('../utils/employeeRedact').screenEdit(data, existingForScope, req.user); // eslint-disable-line global-require
+    if (refused) return res.status(403).json({ error: refused });
+  }
   for (const f of fieldDefs.requiredCols()) {
     if (data[f] !== undefined && !String(data[f] ?? '').trim()) {
       const st = fieldDefs.stateOf(f);
@@ -3695,8 +3702,14 @@ async function documentAccess(req, employee) {
   // delete (the POST / DELETE handlers below require `allowed` / `hr`).
   const viewer = !self && !hr && inScope && isViewOnlyAdmin(req.user)
     && await can(req.user, 'hrms', 'hrms', 'Employee Management', 'view');
-  return { self, hr, viewer, allowed: self || hr, desk: require('../utils/exitDate').isHrDesk(req.user) }; // eslint-disable-line global-require
+  const desk = require('../utils/exitDate').isHrDesk(req.user); // eslint-disable-line global-require
+  return { self, hr, viewer, allowed: self || hr, desk, bankDesk: desk || !!req.user.hrSuper };
 }
+
+// A BANK PROOF (cancelled cheque, passbook page, statement) is for the person it belongs to and the HR desk only (2026-12-05). An STL,
+// Manager or Assistant Manager may open the person's other documents as before, but neither sees, opens, adds nor removes this one.
+const BANK_PROOF_TYPES = new Set(['Bank Document']);
+const bankProofHidden = (access, docType) => BANK_PROOF_TYPES.has(docType) && !access.self && !access.bankDesk;
 
 // The audit wording for a document: its type, and for "Other" the name typed
 // for it with any long digit run masked. Never the file name.
@@ -3712,7 +3725,7 @@ function offerLetterHider(access, employee, userId) {
   const pct = completionPct(employee);
   const HL = require('../utils/hrLetters'); // eslint-disable-line global-require
   // (also: an appointment or appraisal letter shows pay, so its filed copy is only for the person and the HR desk)
-  return (doc) => HL.payLetterHidden(access, doc) || OL.offerLetterHiddenFromSelf({ isSelf: access.self, isHr: access.hr, userId, doc, employee, completionPct: pct });
+  return (doc) => bankProofHidden(access, doc.docType) || HL.payLetterHidden(access, doc) || OL.offerLetterHiddenFromSelf({ isSelf: access.self, isHr: access.hr, userId, doc, employee, completionPct: pct });
 }
 
 async function loadForDocuments(req, res, { read = false } = {}) {
@@ -3752,7 +3765,7 @@ router.get('/:id/documents', async (req, res) => {
   const selfOpen = !employee.isLocked && !employee.pendingChanges
     && !(employee.unlockExpiresAt && new Date(employee.unlockExpiresAt) < new Date());
   res.json({
-    docTypes: DOC_TYPES,
+    docTypes: DOC_TYPES.filter((d) => !bankProofHidden(access, d)),
     requiredTypes: REQUIRED_DOC_TYPES,
     maxBytes: attachments.MAX_BYTES,
     allowedTypes: Object.keys(attachments.ALLOWED),
@@ -3885,6 +3898,9 @@ router.post('/:id/documents', async (req, res) => {
   if (!DOC_TYPES.includes(docType)) {
     return res.status(400).json({ error: `Choose a document type: ${DOC_TYPES.join(', ')}.` });
   }
+  if (bankProofHidden(ctx.access, docType)) {
+    return res.status(403).json({ error: "Only HR, an Admin or the Super Admin can add a bank proof to another person's record." });
+  }
   if (docType === OTHER_DOC_TYPE && !docName) {
     return res.status(400).json({ error: 'Give the document a name when the type is Other Documents.' });
   }
@@ -3967,7 +3983,7 @@ router.delete('/:id/documents/:docId', async (req, res) => {
   if (!ctx) return;
   const { employee, access } = ctx;
   const doc = await prisma.employeeDocument.findUnique({ where: { id: req.params.docId } });
-  if (!doc || doc.employeeId !== employee.id) return res.status(404).json({ error: 'Document not found' });
+  if (!doc || doc.employeeId !== employee.id || bankProofHidden(access, doc.docType)) return res.status(404).json({ error: 'Document not found' });
   if (!access.hr) {
     // The employee's own door: their own upload, while the form is theirs.
     if (doc.uploadedBy !== req.user.id) {

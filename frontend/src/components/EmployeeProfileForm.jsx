@@ -110,6 +110,9 @@ export default function EmployeeProfileForm({
   const star = (k) => null;
   const help = (k) => (FL.help(k) ? <small className="cell-muted">{FL.help(k)}</small> : null);
   const writable = (who) => !readOnly && (who === 'both' || (who === 'hr' && mode === 'hr'));
+  // Bank boxes on someone else's record are the HR desk's: the server says whether this login is (GET /employees/:id canChangeBank).
+  const bankLocked = mode === 'hr' && !!employee && employee.canChangeBank === false;
+  const bankWho = bankLocked ? 'nobody' : 'both';
   const inForm = (k) => Object.prototype.hasOwnProperty.call(form, k);
   const value = (k) => (inForm(k) ? (form[k] ?? '') : display(employee, k));
   // The form holds "YYYY-MM-DD"; read as a LOCAL date so it never shows the
@@ -467,15 +470,15 @@ export default function EmployeeProfileForm({
       ])}
 
       {section('Bank & Statutory Details', [
-        ['bankName', text('bankName', 'Bank name')],
-        ['bankAccountNumber', text('bankAccountNumber', 'Account number')],
-        ['ifscCode', text('ifscCode', 'IFSC code')],
+        ['bankName', text('bankName', 'Bank name', bankWho)],
+        ['bankAccountNumber', text('bankAccountNumber', 'Account number', bankWho)],
+        ['ifscCode', text('ifscCode', 'IFSC code', bankWho)],
         ['panNumber', text('panNumber', 'PAN number')],
         ['aadhaarNumber', aadhaar],
         ['uanNumber', text('uanNumber', 'UAN number')],
         ['pfNumber', text('pfNumber', 'PF number')],
         ['esiNumber', text('esiNumber', 'ESI number')],
-      ], { note: <div className="small-muted" style={{ marginBottom: 8 }}>Restricted — shown on payslips.</div> })}
+      ], { note: <div className="small-muted" style={{ marginBottom: 8 }}>Restricted — shown on payslips.{bankLocked && !readOnly ? ' Only HR can change the bank name, account number and IFSC.' : ''}</div> })}
 
       {documents}
     </>
