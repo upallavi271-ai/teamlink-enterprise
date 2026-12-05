@@ -53,6 +53,38 @@ function placeOf(text) {
 }
 const inPlace = (location, place) => place.words.some((w) => has1(String(location || ''), w));
 
+// each state's neighbours, nearest first
+const NEAR = {
+  'Andhra Pradesh': ['Telangana', 'Tamil Nadu', 'Karnataka', 'Odisha'],
+  Telangana: ['Andhra Pradesh', 'Karnataka', 'Maharashtra'],
+  'Tamil Nadu': ['Andhra Pradesh', 'Karnataka', 'Kerala'],
+  Karnataka: ['Telangana', 'Andhra Pradesh', 'Tamil Nadu', 'Maharashtra', 'Goa'],
+  Kerala: ['Tamil Nadu', 'Karnataka'],
+  Maharashtra: ['Telangana', 'Karnataka', 'Goa', 'Gujarat', 'Madhya Pradesh'],
+  'Uttar Pradesh': ['Delhi', 'Uttarakhand', 'Haryana', 'Madhya Pradesh', 'Bihar'],
+  'Madhya Pradesh': ['Chhattisgarh', 'Maharashtra', 'Uttar Pradesh', 'Rajasthan', 'Gujarat'],
+  Gujarat: ['Rajasthan', 'Maharashtra', 'Madhya Pradesh'],
+  Rajasthan: ['Haryana', 'Delhi', 'Gujarat', 'Madhya Pradesh'],
+  Punjab: ['Haryana', 'Himachal Pradesh', 'Delhi'],
+  Haryana: ['Delhi', 'Punjab', 'Uttar Pradesh', 'Rajasthan'],
+  Delhi: ['Haryana', 'Uttar Pradesh', 'Punjab', 'Rajasthan'],
+  'West Bengal': ['Odisha', 'Jharkhand', 'Bihar', 'Assam'],
+  Odisha: ['Andhra Pradesh', 'West Bengal', 'Chhattisgarh', 'Jharkhand'],
+  Bihar: ['Jharkhand', 'West Bengal', 'Uttar Pradesh'],
+  Jharkhand: ['Bihar', 'West Bengal', 'Odisha', 'Chhattisgarh'],
+  Chhattisgarh: ['Odisha', 'Madhya Pradesh', 'Maharashtra', 'Telangana'],
+  Assam: ['West Bengal'],
+  Uttarakhand: ['Uttar Pradesh', 'Delhi', 'Himachal Pradesh'],
+  'Himachal Pradesh': ['Punjab', 'Haryana', 'Uttarakhand'],
+  Goa: ['Karnataka', 'Maharashtra'],
+};
+/** The places to look when the named one has nothing: a city's own state first, then the neighbouring states. */
+function nearbyOf(place) {
+  const own = STATES[place.name] ? place.name : Object.keys(STATES).find((s) => STATES[s].split(' ').includes(place.words[0]));
+  if (!own) return [];
+  return [...(own === place.name ? [] : [own]), ...(NEAR[own] || [])].map(placeOf).filter(Boolean);
+}
+
 /** Rows scored by the words: title and specialisation count most, then the place. With no word that fits, the newest of the department. */
 function rank(rows, words, limit = 3) {
   const has = (v, w) => new RegExp(`(^|[^a-z0-9])${w.replace(/\+/g, '\\+')}`, 'i').test(String(v || ''));
@@ -83,4 +115,4 @@ async function openJobs(text, extra = '', place = null) {
 }
 
 const ASKS_OPENINGS = /\b(openings?|vacanc\w*|requirements?|any jobs?|which jobs?|jobs? (available|unnaya|emaina|open)|available (jobs?|positions?|posts?))\b/i;
-module.exports = { placeOf, inPlace, departmentOf, wordsOf, rank, openJobs, ASKS_OPENINGS };
+module.exports = { nearbyOf, placeOf, inPlace, departmentOf, wordsOf, rank, openJobs, ASKS_OPENINGS };

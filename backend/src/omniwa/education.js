@@ -120,19 +120,33 @@ function jobText(job) {
  * Returns the same shape askModel returns.
  */
 // a question we have already put to them is never put again (founder 2026-12-04: "adigindhi malli malli adagavaddhu")
+// no "thank you" in any reply (founder 2026-12-05: it was said again and again): the whole sentence goes
+const noThanks = (text) => String(text || '').replace(/[^.!?\n]*\b(thank ?you|thanks|thank u)\b[^.!?\n]*[.!]*[ \t]*/gi, '').replace(/\n{3,}/g, '\n\n').trim();
+
 function unrepeated(out, history) {
   const said = (history || []).filter((m) => m.role === 'assistant').map((m) => m.content).join('\n');
   const asked = Flow.STEPS.flatMap((s) => [s[2], s[3]]).filter((q) => said.includes(q));
   const strip = (text) => asked.reduce((t, q) => t.split(q).join(''), String(text || '')).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-  const reply = strip(out.reply);
+  const reply = noThanks(strip(out.reply));
   // never an empty answer: a message that was only the question gets a short thank you
-  const result = { ...out, reply: out.reply && !reply ? 'Thank you.' : reply };
+  const result = { ...out, reply: out.reply && !reply ? 'Okay.' : reply };
   if (out.again && !strip(out.again)) delete result.again;
   return result;
 }
 
 async function reply(conv, input, deps) {
   return unrepeated(await answer(conv, input, deps), deps.history);
+}
+
+// nothing in their place: the open requirements of the nearest places that have any (at most two places), or null
+async function nearbyJobs(findJobs, text, extra, place) {
+  const out = [];
+  for (const p of Jobs.nearbyOf(place)) {
+    const found = await findJobs(text, extra, p).catch(() => null);
+    if (found) out.push(`${p.name}:\n${found.list}`);
+    if (out.length >= 2) break;
+  }
+  return out.length ? out.join('\n') : null;
 }
 
 async function answer(conv, typed, deps) {
@@ -168,13 +182,15 @@ async function answer(conv, typed, deps) {
     const state = old.key || old.done ? { ...old, answers: { ...(old.answers || {}) } } : { campaignId: conv.campaignId || null, key: 'name', answers: {}, te };
     state.answers = { ...state.answers, preferred: place.name };
     const there = await findJobs(said0, mine(old), place).catch(() => null);
-    const other = there ? null : await findJobs(said0, mine(old)).catch(() => null);
+    const near = there ? null : await nearbyJobs(findJobs, said0, mine(old), place);
+    const other = there || near ? null : await findJobs(said0, mine(old)).catch(() => null);
     if (deps.save) await deps.save(state);
     if (!there) ctx.handoff = `An education candidate wants ${place.name}, with nothing open there now`;
     let reply;
     if (there) reply = [te ? `${place.name} lo ippudu unna openings:` : `These are open now in ${place.name}:`, there.list].join('\n');
     else {
       reply = te ? `Nijam cheppalante ${place.name} lo ippudu maa daggara openings levu andi. Mee preferred location note chesamu.` : `To be honest, we have no openings in ${place.name} right now. We have noted it as your preferred location.`;
+      if (near) reply = [reply, '', te ? 'Daggarlo ippudu ivi open ga unnayi. Veetilo emaina meeku okay na?' : 'Nearby, these are open now. Would any of them work for you?', near].join('\n');
       if (other) reply = [reply, '', te ? 'Vere chotla ippudu ivi unnayi. Veetilo emaina meeku okay na?' : 'These are open in other places. Would any of them work for you?', other.list].join('\n');
     }
     return { ctx, calls, written: true, reply: `${reply}${Flow.again(state)}` };
@@ -220,6 +236,17 @@ async function answer(conv, typed, deps) {
 ${none}${state.te ? 'Mee profile ki ippudu unna openings:' : 'Openings you can be considered for:'}
 ${found.list}${Flow.again(state)}` : '';
     return { ctx, calls, written: true, trusted: [step.link], reply: `${step.reply}${offer}` };
+  }
+  const wish = step && deps.state && deps.state.key === 'preferred' && step.state.key !== 'preferred' && Jobs.placeOf(input);
+  if (wish) {
+    const words = mine(deps.state);
+    const there = await findJobs(words, '', wish).catch(() => null);
+    const near = there ? null : await nearbyJobs(findJobs, words, '', wish);
+    if (there || near) {
+      if (deps.save) await deps.save(step.state);
+      const head = there ? (te ? `${wish.name} lo ippudu unna openings:` : `These are open now in ${wish.name}:`) : (te ? `${wish.name} lo ippudu openings levu andi. Daggarlo ivi unnayi:` : `Nothing is open in ${wish.name} right now. Nearby, these are open:`);
+      return { ctx, calls, written: true, reply: `${head}\n${there ? there.list : near}\n\n${step.reply}` };
+    }
   }
   if (step) {
     if (deps.save) await deps.save(step.state);

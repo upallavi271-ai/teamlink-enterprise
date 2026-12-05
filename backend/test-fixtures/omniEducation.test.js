@@ -157,6 +157,18 @@ ${q}` }];
   assert.equal(F.nextKey({ ...told, qualification: 'mtech cse', passing: '2022' }), 'ug');
   const al = F.turn('yes i already told you', ug.state, 'u');
   assert.match(al.reply, /Sorry about that/); assert.equal(al.state.key, 'preferred');
+  // nothing in their place: the open ones nearby are named
+  assert.deepEqual(J.nearbyOf(J.placeOf('Vijayawada')).slice(0, 2).map((x) => x.name), ['Andhra Pradesh', 'Telangana']);
+  const byPlace = async (t, x, place) => (!place ? { list: '1. Faculty - Delhi' } : place.name === 'Telangana' ? { list: '1. Faculty - CSE - Hyderabad' } : null);
+  const nb = await E.reply({}, 'any jobs in Vijayawada?', { model, history: [], job, openJobs: byPlace, save: async () => {} });
+  assert.match(nb.reply, /no openings in Vijayawada[\s\S]*Nearby[\s\S]*Telangana:\n1\. Faculty - CSE - Hyderabad/); assert.doesNotMatch(nb.reply, /Delhi/);
+  const pr = await E.reply({}, 'Vijayawada', { model, history: [], job, openJobs: byPlace, state: { campaignId: null, key: 'preferred', answers: { name: 'A' } }, save: async () => {} });
+  assert.match(pr.reply, /Nearby, these are open:\nTelangana/);
+  // no reply says thank you
+  for (const w of ['ok', 'yes iam interested', 'Ravi', 'thank you', 'not interested']) {
+    const x = await E.reply({}, w, { model, history: [], job, openJobs: async () => null, state: w === 'ok' || w === 'thank you' ? undefined : { campaignId: null, key: 'name', answers: {} }, save: async () => {} });
+    assert.ok(x.reply && !/thank/i.test(x.reply), `${w}: ${x.reply}`);
+  }
   console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
