@@ -160,33 +160,46 @@ async function savePref(user, body = {}) {
 
 // ---- who is concerned -------------------------------------------------------------------------------------------------
 // -> Map userId -> roles[]
-async function recipientsFor({ type, clientId, requirementId, applicationId }) {
+async function recipientsFor({ type, clientId, requirementId, applicationId, ownerAppId }) {
   const want = new Map();
   const add = (id, role) => { if (!id) return; const a = want.get(id) || []; if (!a.includes(role)) a.push(role); want.set(id, a); };
   const BD = require('./clientBdes'); // eslint-disable-line global-require
   let app = null; let reqRow = null;
   if (applicationId) {
-    app = await prisma.application.findUnique({ where: { id: applicationId }, select: { id: true, requirementId: true, candidateId: true, ownerRecruiterId: true } }).catch(() => null);
+    app = await prisma.application.findUnique({ where: { id: applicationId }, select: { id: true, requirementId: true, candidateId: true, ownerRecruiterId: true, createdAt: true } }).catch(() => null);
   }
+  // A CANDIDATE'S UPDATE GOES TO THAT CANDIDATE'S PEOPLE (founder 2026-12-05: "recruiters ki ithey - valla candidates vi related ey display avvali.
+  // tl ki, valla team lo, recruiters yokka candidates & ... recruiter name & position kuda vundali"): the candidate's own recruiter (not every
+  // recruiter on the job) and that recruiter's team lead; the words carry the recruiter's name and seat. ownerAppId: a group of the same
+  // recruiter's candidates (utils/teamPopups.js) - its first application stands for the group.
+  const ownerApp = app || (ownerAppId ? await prisma.application.findUnique({ where: { id: ownerAppId }, select: { id: true, requirementId: true, candidateId: true, ownerRecruiterId: true, createdAt: true } }).catch(() => null) : null);
   const rid = requirementId || (app && app.requirementId);
   if (rid) reqRow = await prisma.requirement.findUnique({ where: { id: rid }, include: { client: { select: { id: true, bdeOwner: true, secondaryBde: true } } } }).catch(() => null);
   const cid = clientId || (reqRow && reqRow.clientId);
   const agreement = type === 'client_agreement';
+  let owner = null;
+  if (ownerApp && reqRow && !agreement) {
+    try {
+      const t = await require('./teamLeadChange').teamLeadOfApplication({ ...ownerApp, requirement: reqRow }); // eslint-disable-line global-require
+      owner = { userId: (t.owner && t.owner.userId) || null, name: (t.owner && t.owner.name) || null, seatCode: t.seatCode || (t.owner && t.owner.seatCode) || null, tlUserId: t.tlUserId || null, tlName: t.tlName || null };
+    } catch { owner = null; }
+  }
+  const byOwner = !!(owner && owner.userId);
   if (reqRow && !agreement) {
-    [reqRow.recruiterId, ...split(reqRow.recruiterIds)].forEach((id) => add(id, 'Recruiter'));
+    // a candidate with a recruiter: that recruiter only; a requirement-level update (or a candidate nobody holds yet): the job's recruiters
+    if (!byOwner) [reqRow.recruiterId, ...split(reqRow.recruiterIds)].forEach((id) => add(id, 'Recruiter'));
     try { await require('./reqTeamLeads').ensure(); } catch { /* the extras index loads on the next request */ } // eslint-disable-line global-require
     require('./reqTeamLeads').tlsOf(reqRow).forEach((id) => add(id, 'Team lead')); // eslint-disable-line global-require
     if (!reqRow.tlId && reqRow.stlId) add(reqRow.stlId, 'Team lead');
-    const rr = await require('./responseRecipients').get(reqRow.id).catch(() => null); // eslint-disable-line global-require
-    ((rr && rr.ids) || []).forEach((id) => add(id, 'Response recipient'));
+    if (!byOwner) { const rr = await require('./responseRecipients').get(reqRow.id).catch(() => null); ((rr && rr.ids) || []).forEach((id) => add(id, 'Response recipient')); } // eslint-disable-line global-require
   }
-  if (app && app.ownerRecruiterId && !agreement) add(app.ownerRecruiterId, 'Candidate owner');
+  if (byOwner) { add(owner.userId, 'Candidate owner'); if (owner.tlUserId) add(owner.tlUserId, 'Team lead'); } else if (app && app.ownerRecruiterId && !agreement) add(app.ownerRecruiterId, 'Candidate owner');
   const bdes = reqRow ? await BD.ownerBdeIds(reqRow).catch(() => []) : (cid ? await BD.ownerBdeIds({ clientId: cid }).catch(() => []) : []);
   bdes.forEach((id) => add(id, 'Client BDE'));
   (await BD.bdeTlIds().catch(() => [])).forEach((id) => add(id, 'BDE TL'));
   const admins = await prisma.user.findMany({ where: { status: 'Active', OR: [{ role: { in: ADMIN_ROLES } }, { atsRole: { in: ADMIN_ROLES } }] }, select: { id: true } }).catch(() => []);
   admins.forEach((u) => add(u.id, 'Admin'));
-  return { want, app, reqRow, clientId: cid };
+  return { want, app, reqRow, clientId: cid, owner };
 }
 
 // May this person see the record the event is about? (their OWN scope)
@@ -222,7 +235,7 @@ async function publish(ev) {
     const now = ev.now ? new Date(ev.now) : now0();
     const st = await settings();
     const conf = st.types[ev.type];
-    const { want, app } = await recipientsFor(ev);
+    const { want, app, owner } = await recipientsFor(ev);
     if (ev.actor && ev.actor.id) want.delete(ev.actor.id);
     if (!want.size) return { id: null, recipients: [] };
     const users = await prisma.user.findMany({
@@ -230,7 +243,9 @@ async function publish(ev) {
       select: { id: true, name: true, email: true, role: true, atsRole: true, atsDepartment: true, atsScopeDepartments: true, clientId: true },
     });
     const id = newId();
-    const summary = maskContact(clip(ev.summary, 600));
+    // the candidate's recruiter and seat, on every candidate update (2026-12-05)
+    const whoLine = owner && owner.name ? `Recruiter: ${owner.name}${owner.seatCode ? ` (${owner.seatCode})` : ''}` : '';
+    const summary = maskContact(clip([ev.summary, whoLine].filter(Boolean).join(' · '), 600));
     const title = maskContact(clip(ev.title, 200));
     const open = typeof ev.open === 'string' && /^\/(?!\/)\S*$/.test(ev.open) ? ev.open : null;
     const candidateId = ev.candidateId || (app && app.candidateId) || null;

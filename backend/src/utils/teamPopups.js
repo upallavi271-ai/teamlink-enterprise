@@ -118,6 +118,18 @@ async function flush(g) {
     apps = apps.filter((a) => !skip.has(a.id));
   }
   if (!apps.length) return null;
+  // ONE POP-UP PER RECRUITER (founder 2026-12-05): a batch holding several recruiters' candidates is told to each recruiter (and their TL)
+  // apart, so a recruiter only hears about their own candidates (utils/atsUpdates.js recipientsFor)
+  if (apps.length > 1) {
+    const owners = await prisma.application.findMany({ where: { id: { in: apps.map((a) => a.id) } }, select: { id: true, ownerRecruiterId: true } });
+    const ownerOf = new Map(owners.map((o) => [o.id, o.ownerRecruiterId || '']));
+    const keys = [...new Set(apps.map((a) => ownerOf.get(a.id) || ''))];
+    if (keys.length > 1) {
+      const out = [];
+      for (const k of keys) out.push(await flush({ ...g, apps: apps.filter((a) => (ownerOf.get(a.id) || '') === k).map((a) => a.id) })); // eslint-disable-line no-await-in-loop
+      return out;
+    }
+  }
   const one = apps.length === 1 ? apps[0] : null;
   const name = one ? ((one.candidate && one.candidate.name) || 'A candidate') : '';
   const n = apps.length;
@@ -134,6 +146,7 @@ async function flush(g) {
   return U.publish({
     type: g.type, title: T[0], summary: T[1], actor, requirementId: req.id, clientId: req.client && req.client.id,
     applicationId: one ? one.id : null, candidateId: one ? one.candidateId : null, open: one && one.candidateId ? `/candidates/${one.candidateId}` : `/requirements/${req.id}`,
+    ownerAppId: one ? null : (apps[0] && apps[0].id) || null,
   });
 }
 /** Tests: send what is gathered now, without waiting. */
