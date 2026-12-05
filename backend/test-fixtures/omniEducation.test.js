@@ -169,6 +169,12 @@ ${q}` }];
     const x = await E.reply({}, w, { model, history: [], job, openJobs: async () => null, state: w === 'ok' || w === 'thank you' ? undefined : { campaignId: null, key: 'name', answers: {} }, save: async () => {} });
     assert.ok(x.reply && !/thank/i.test(x.reply), `${w}: ${x.reply}`);
   }
+  // not interested: why, any issue with this role, and any other role
+  const no0 = F.turn('not interested', undefined, 'r1');
+  assert.match(no0.reply, /why you are not interested[\s\S]*issue with this job role[\s\S]*another job role/);
+  const why = F.turn('I am already working', no0.state, 'r1');
+  assert.match(why.reply, /another job role/); assert.ok(!why.search);
+  assert.equal(F.turn('school teaching', why.state, 'r1').search, 'school teaching');
   console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

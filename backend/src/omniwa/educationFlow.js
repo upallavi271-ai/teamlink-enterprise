@@ -55,6 +55,7 @@ const OBJECTIONS = [
   [/\b(busy|later|tarvata|taruvata|not now|ippudu kaadu|time ledu)\b/i, 'No problem. You can reply whenever you are free; it takes only a few short questions.', 'Parledu andi. Meeku time unnappudu reply cheyyandi; konni chinna questions matrame.'],
 ];
 
+const ROLE_WORDS = /guest|school|\bit\b|non|teach|faculty|\bhr\b|account|pharm|medical|nurs|lab|admin|professor|lecturer|manufactur|production|software|developer|market|sales|engineer/i;
 const isQuestion = (t) => QUESTION.test(String(t || ''));
 const say = (te, en, tel) => (te ? tel : en);
 const stepOf = (key) => STEPS.find((s) => s[0] === key) || null;
@@ -97,6 +98,9 @@ function turn(input, state, campaignId) {
     s.field = false; s.key = 'name';
     return { reply: say(te, 'Thank you for telling me. Share your expectation and we will look for a college that fits it; you decide only after seeing the offer. May I know your full name, please?', 'Cheppinanduku thanks andi. Mee expectation cheppandi, daaniki taggattu college chustamu; offer chusaake meeru decide cheyyavachu. Mee full name cheppagalara?'), state: s };
   }
+  if (s.field && !NOT_INTERESTED.test(t) && !s.askedRole && !ROLE_WORDS.test(t)) {
+    return { reply: say(te, 'Noted. Is there another job role you would be interested in? Tell me the role and I will check what is open.', 'Note chesamu andi. Vere ee job role meeda interest undha? Role cheppandi, open ga unnavi chusi cheptamu.'), state: { ...s, askedRole: true, answers: { ...s.answers, reason: t.slice(0, 200) } } };
+  }
   if (s.field && !NOT_INTERESTED.test(t)) { // they told us which other field they want: show what is open there (the caller reads the ATS) and carry on
     return { reply: '', search: t, state: { ...s, field: false, declined: true, key: 'name', answers: { ...s.answers, field: t.slice(0, 200) } } };
   }
@@ -110,7 +114,7 @@ function turn(input, state, campaignId) {
 ${ask(key, te)}`, state: { ...s, key, field: false, askedAgain: true } };
     }
     if (s.declined) return { reply: say(te, 'No problem. Thank you for your time.', 'Parledu andi, mee time ki thanks.'), state: { ...s, key: null, done: true }, notInterested: true };
-    return { reply: say(te, 'I understand. Before you decide: we do not charge candidates, and there is no harm in attending one interview and comparing the offer.\nMay I know why you are not interested: salary, location, timing, or are you looking for another role or field? (Guest Faculty, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)', 'Ardham ayindi andi. Decide chese mundu: memu charge cheyyamu, oka interview attend ayyi offer compare cheskovadam lo nashtam ledu.\nEnduku interest ledo cheppagalara: salary, location, timing, leda vere role / field chusthunnara? (Guest Faculty, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)'), state: { ...s, key: null, declined: true, field: true }, showOpen: true };
+    return { reply: say(te, 'I understand. Before you decide: we do not charge candidates, and there is no harm in attending one interview and comparing the offer.\nMay I know why you are not interested? Is there any issue with this job role, such as salary, location or timing?\nOr are you interested in another job role? (Guest Faculty, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)', 'Ardham ayindi andi. Decide chese mundu: memu charge cheyyamu, oka interview attend ayyi offer compare cheskovadam lo nashtam ledu.\nEnduku interest ledo cheppagalara? Ee job role lo emaina issue unda: salary, location, timing?\nLeda vere job role meeda interest undha? (Guest Faculty, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)'), state: { ...s, key: null, declined: true, field: true }, showOpen: true };
   }
   const objection = !isQuestion(t) && OBJECTIONS.find(([re]) => re.test(t));
   if (objection) return { reply: `${say(te, objection[1], objection[2])}${owed() ? `\n\n${owed()}` : ''}`, state: s };
