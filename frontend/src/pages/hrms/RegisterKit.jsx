@@ -47,14 +47,14 @@ export const Kpis = ({ items }) => <div className="drg-kpis">{items.map(([value,
 export const Heading = ({ children }) => <h3 className="drg-h3">{children}</h3>;
 
 // A register: the list, "Add", "Change" and "Remove", all against one address.
-export function Register({ url, fields, rows, head, cells, canWrite, onChanged, addWords = 'Add', removable = true, empty }) {
+export function Register({ url, fields, rows, head, cells, canWrite, onChanged, addWords = 'Add', removable = true, empty, defaults }) {
   const [form, setForm] = useState(null);
   const { act, notes } = useAct();
   return (
     <>
       {notes}
       {canWrite && !form && <div className="drg-filters"><span className="drg-grow" /><button type="button" className="btn btn-sm btn-primary" onClick={() => setForm({})}>{addWords}</button></div>}
-      {form && <FieldsForm key={form.id || 'new'} title={form.id ? 'Change' : addWords} fields={fields} initial={form.id ? form : undefined} onCancel={() => setForm(null)}
+      {form && <FieldsForm key={form.id || 'new'} title={form.id ? 'Change' : addWords} fields={fields} initial={form.id ? form : defaults} onCancel={() => setForm(null)}
         onSubmit={(v) => (form.id ? api.put(`${url}/${form.id}`, v) : api.post(url, v))} onDone={() => { setForm(null); onChanged(); }} />}
       <Table empty={empty} head={[...head, ...(canWrite ? [''] : [])]} rows={rows.map((r) => (
         <tr key={r.id}>
@@ -65,6 +65,29 @@ export function Register({ url, fields, rows, head, cells, canWrite, onChanged, 
           </td>}
         </tr>
       ))} />
+    </>
+  );
+}
+
+// The existing screen as before, with several sections beside it. sections: [{ key, label, element }]; none = just the screen.
+export function Besides({ label, first, sections, tab, children }) {
+  const [params, setParams] = useSearchParams();
+  const wanted = params.get('section') || '';
+  const [on, setOn] = useState(wanted);
+  useEffect(() => { if (wanted) setOn(wanted); }, [wanted]);
+  const pick = (k) => {
+    setOn(k);
+    const next = new URLSearchParams(params);
+    if (tab) next.set('tab', tab);
+    if (k) next.set('section', k); else next.delete('section');
+    setParams(next, { replace: true });
+  };
+  const at = sections.find((x) => x.key === on);
+  // The shape stays the same with or without the chips, so the screen underneath is not rebuilt (and reloaded) when they appear.
+  return (
+    <>
+      {sections.length ? <div className="drg"><Tabs label={label} tabs={[['', first], ...sections.map((x) => [x.key, x.label])]} value={at ? at.key : ''} onChange={pick} /></div> : null}
+      {at ? <div className="drg">{at.element}</div> : children}
     </>
   );
 }

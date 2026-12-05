@@ -5,6 +5,8 @@
 //   /api/mobility            utils/mobility.js          (Announcements, Help Desk, HR audit checks)
 //   /api/contract-workforce  utils/contractWorkforce.js (HR audit checks)
 //   /api/remote-work         utils/remoteWork.js        (Attendance & Time)
+//   /api/pay-benefits        utils/payBenefits.js       (Payroll & Compensation; areas 12-13, 2026-12-05)
+//   /api/exit-follow-up      utils/exitFollowUp.js      (Employee Services > Resignation)
 // ---------------------------------------------------------------------------
 const express = require('express');
 const { requireAuth } = require('../middleware/auth');
@@ -15,6 +17,9 @@ const B = require('../utils/hrBudget');
 const M = require('../utils/mobility');
 const C = require('../utils/contractWorkforce');
 const R = require('../utils/remoteWork');
+const P = require('../utils/payBenefits');
+const X = require('../utils/exitFollowUp');
+const { can, requirePerm } = require('../middleware/auth');
 
 const run = (fn) => async (req, res, next) => {
   try {
@@ -89,4 +94,57 @@ remote.post('/requests/:id/visits', run((req) => R.visit(req.user, req.params.id
 remote.get('/reports', run((req) => R.reports(req.user)));
 remote.get('/export', run(async (req, res) => sendTable(req, res, 'RemoteRequest', await R.table(req.user, String(req.query.what || 'register')))));
 
-module.exports = { budget, mobility, contract, remote };
+// Pay and benefits: managing it takes the same permission as editing salary structures. /mine is the person's own record only.
+const payBenefits = router();
+const managesPay = requirePerm(null, 'hrms', 'Payroll & Compensation', 'edit');
+const hrOnly = (req, res, next) => (hrmsGlobal(req.user) ? next() : res.status(403).json({ error: 'Maternity records are for HR and Admin.' }));
+payBenefits.get('/context', run(async (req) => P.context(req.user, { manage: await can(req.user, null, 'hrms', 'Payroll & Compensation', 'edit') })));
+payBenefits.put('/settings', run((req) => P.saveSettings(req.user, req.body)));
+payBenefits.get('/mine', run((req) => P.mine(req.user)));
+payBenefits.post('/mine/benefits/:id/ask', run((req) => P.askToJoin(req.user, req.params.id, req.body)));
+payBenefits.post('/mine/nominees', run((req) => P.saveMine(req.user, req.body)));
+payBenefits.use(managesPay); // everything below is for whoever runs payroll
+payBenefits.get('/benefits', run(() => P.benefits()));
+payBenefits.post('/benefits', run((req) => P.saveBenefit(req.user, null, req.body || {})));
+payBenefits.put('/benefits/:id', run((req) => P.saveBenefit(req.user, req.params.id, req.body || {})));
+payBenefits.delete('/benefits/:id', run((req) => P.removeBenefit(req.user, req.params.id)));
+payBenefits.post('/members', run((req) => P.saveMember(req.user, null, req.body || {})));
+payBenefits.put('/members/:id', run((req) => P.saveMember(req.user, req.params.id, req.body || {})));
+payBenefits.delete('/members/:id', run((req) => P.removeMember(req.user, req.params.id)));
+payBenefits.post('/uses', run((req) => P.saveUse(req.user, null, req.body || {})));
+payBenefits.put('/uses/:id', run((req) => P.saveUse(req.user, req.params.id, req.body || {})));
+payBenefits.delete('/uses/:id', run((req) => P.removeUse(req.user, req.params.id)));
+payBenefits.get('/nominations', run(() => P.nominations()));
+payBenefits.post('/nominations/:employeeId', run((req) => P.saveNomineesFor(req.user, req.params.employeeId, req.body)));
+payBenefits.get('/matrix', run(() => P.matrix()));
+payBenefits.post('/bands', run((req) => P.saveBand(req.user, null, req.body || {})));
+payBenefits.put('/bands/:id', run((req) => P.saveBand(req.user, req.params.id, req.body || {})));
+payBenefits.delete('/bands/:id', run((req) => P.removeBand(req.user, req.params.id)));
+payBenefits.get('/rounds', run(() => P.rounds()));
+payBenefits.post('/rounds', run((req) => P.createRound(req.user, req.body)));
+payBenefits.get('/rounds/:id', run((req) => P.round(req.params.id)));
+payBenefits.delete('/rounds/:id', run((req) => P.removeRound(req.user, req.params.id)));
+payBenefits.put('/rounds/:id/lines', run((req) => P.setLine(req.user, req.params.id, req.body)));
+payBenefits.post('/rounds/:id/add-many', run((req) => P.addMany(req.user, req.params.id, req.body)));
+payBenefits.delete('/rounds/:id/lines/:lineId', run((req) => P.removeLine(req.user, req.params.id, req.params.lineId)));
+payBenefits.post('/rounds/:id/send', run((req) => P.sendRound(req.user, req.params.id)));
+payBenefits.post('/rounds/:id/decide', run((req) => P.decideRound(req.user, req.params.id, req.body)));
+payBenefits.get('/special', run(() => P.special()));
+payBenefits.post('/special', run((req) => P.askSpecial(req.user, req.body)));
+payBenefits.post('/special/:id/decide', run((req) => P.decideSpecial(req.user, req.params.id, req.body)));
+payBenefits.post('/special/:id/entered', run((req) => P.markEntered(req.user, req.params.id)));
+payBenefits.delete('/special/:id', run((req) => P.removeSpecial(req.user, req.params.id)));
+payBenefits.get('/checks', run((req) => P.checks(req.user)));
+payBenefits.post('/checks', run((req) => P.check(req.user, req.body)));
+payBenefits.get('/maternity', hrOnly, run(() => P.maternity()));
+payBenefits.post('/maternity', hrOnly, run((req) => P.saveMaternity(req.user, null, req.body || {})));
+payBenefits.put('/maternity/:id', hrOnly, run((req) => P.saveMaternity(req.user, req.params.id, req.body || {})));
+payBenefits.delete('/maternity/:id', hrOnly, run((req) => P.removeMaternity(req.user, req.params.id)));
+payBenefits.get('/export', run(async (req, res) => sendTable(req, res, 'PayBenefits', await P.table(String(req.query.what || ''), { roundId: req.query.roundId }))));
+
+const exitFollowUp = router();
+exitFollowUp.get('/overview', run((req) => X.overview(req.user, { months: req.query.months })));
+exitFollowUp.put('/:employeeId', run((req) => X.save(req.user, req.params.employeeId, req.body)));
+exitFollowUp.get('/export', run(async (req, res) => sendTable(req, res, 'ExitFollowUp', await X.table(req.user, { months: req.query.months, what: req.query.what }))));
+
+module.exports = { budget, mobility, contract, remote, payBenefits, exitFollowUp };

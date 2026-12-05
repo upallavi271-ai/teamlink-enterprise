@@ -6596,3 +6596,167 @@ model RemoteVisit {
   at                 DateTime @default(now())
   @@index([requestId])
 }
+
+// ---------------------------------------------------------------------------
+// PAY, BENEFITS AND EXIT FOLLOW-UP (HR gap areas 12-13, 2026-12-05). HR's own records: nothing here changes a salary, a payroll
+// record or a settlement. utils/payBenefits.js and utils/exitFollowUp.js.
+// ---------------------------------------------------------------------------
+model HrBenefit {
+  id          String   @id @default(cuid())
+  name        String
+  kind        String
+  provider    String?
+  whoCanJoin  String?
+  details     String?
+  howToClaim  String?
+  renewalDate String?
+  yearlyCost  Float?
+  canAsk      Boolean  @default(false)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+}
+
+model HrBenefitMember {
+  id            String    @id @default(cuid())
+  benefitId     String
+  employeeId    String
+  status        String    @default("Asked")
+  dependants    String?
+  fromDate      String?
+  endDate       String?
+  note          String?
+  decidedByName String?
+  decidedAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([benefitId])
+  @@index([employeeId])
+}
+
+model HrBenefitUse {
+  id            String   @id @default(cuid())
+  benefitId     String
+  employeeId    String
+  usedOn        String
+  amount        Float    @default(0)
+  note          String?
+  createdByName String?
+  createdAt     DateTime @default(now())
+
+  @@index([benefitId])
+}
+
+model HrNomination {
+  id           String    @id @default(cuid())
+  employeeId   String
+  scheme       String
+  name         String
+  relationship String
+  sharePct     Int
+  dateOfBirth  String?
+  guardian     String?
+  savedByName  String?
+  createdAt    DateTime  @default(now())
+  replacedAt   DateTime?
+
+  @@index([employeeId, scheme])
+}
+
+model HrPayBand {
+  id            String   @id @default(cuid())
+  designation   String   @unique
+  minMonthly    Float
+  maxMonthly    Float
+  marketMonthly Float?
+  source        String?
+  asOn          String?
+  createdAt     DateTime @default(now())
+}
+
+model HrRevisionRound {
+  id             String    @id @default(cuid())
+  name           String
+  effectiveMonth String
+  note           String?
+  status         String    @default("Draft")
+  createdById    String?
+  createdByName  String?
+  decidedByName  String?
+  decidedAt      DateTime?
+  decisionNote   String?
+  createdAt      DateTime  @default(now())
+}
+
+model HrRevisionLine {
+  id              String   @id @default(cuid())
+  roundId         String
+  employeeId      String
+  currentMonthly  Float
+  proposedMonthly Float
+  reason          String?
+  createdAt       DateTime @default(now())
+
+  @@unique([roundId, employeeId])
+}
+
+model HrSpecialPay {
+  id            String    @id @default(cuid())
+  employeeId    String
+  kind          String
+  amount        Float
+  payMonth      String
+  reason        String
+  status        String    @default("Waiting")
+  askedById     String?
+  askedByName   String?
+  decidedById   String?
+  decidedByName String?
+  decidedAt     DateTime?
+  decisionNote  String?
+  createdAt     DateTime  @default(now())
+}
+
+model HrPayCheck {
+  id            String   @id @default(cuid())
+  source        String
+  sourceId      String
+  amount        Float
+  checkedById   String?
+  checkedByName String?
+  note          String?
+  createdAt     DateTime @default(now())
+
+  @@unique([source, sourceId])
+}
+
+model HrMaternityCase {
+  id                 String   @id @default(cuid())
+  employeeId         String
+  expectedOn         String
+  noticeOn           String?
+  leaveFrom          String?
+  leaveTo            String?
+  medicalBonusOn     String?
+  medicalBonusAmount Float?
+  crecheNote         String?
+  nursingBreaksFrom  String?
+  note               String?
+  createdAt          DateTime @default(now())
+}
+
+model HrExitFollowUp {
+  id               String   @id @default(cuid())
+  employeeId       String   @unique
+  exitKind         String?
+  regrettable      String?
+  dutiesRemindedOn String?
+  dutiesNote       String?
+  recoveryFor      String?
+  recoveryAmount   Float?
+  recoveredAmount  Float?
+  recoveryStatus   String?
+  note             String?
+  updatedByName    String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}

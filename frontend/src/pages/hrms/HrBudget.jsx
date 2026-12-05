@@ -2,10 +2,12 @@
 import { useState } from 'react';
 import api from '../../api';
 import { useData, useAct, Wait, Tabs, getFile } from './Complaints.jsx';
-import { Beside, FieldsForm, Table, Kpis, Heading, Register, rs } from './RegisterKit.jsx';
-import { useAuth } from '../../context/AuthContext.jsx';
+import { FieldsForm, Table, Kpis, Heading, Register, rs } from './RegisterKit.jsx';
 
-function Section() {
+// who has this section (the server decides again)
+export const seesBudget = (user) => [user.role, user.hrmsRole, user.accountsRole].some((r) => ['SUPER_ADMIN', 'ADMIN', 'HR', 'ACCOUNTANT'].includes(r));
+
+export function BudgetSection() {
   const [year, setYear] = useState('');
   const [view, setView] = useState('against');
   const { data, error, load } = useData(`/hr-budget/overview?year=${year}`);
@@ -66,10 +68,4 @@ function Claims() {
   const { data, error } = useData('/hr-budget/large-claims');
   if (!data) return <Wait error={error} />;
   return (<><div className="small-muted drg-note">Claims of {rs(data.limit)} or more in the last year, to review.</div><Table head={['Name', 'Department', 'Claim', 'Amount', 'Date', 'Status']} rows={data.rows.map((r) => <tr key={r.id}><td>{r.name}</td><td>{r.department}</td><td>{r.title}</td><td>{rs(r.amount)}</td><td>{r.date}</td><td>{r.status}</td></tr>)} /></>);
-}
-
-export default function PayrollWithBudget({ children }) {
-  const { user } = useAuth();
-  const show = [user.role, user.hrmsRole, user.accountsRole].some((r) => ['SUPER_ADMIN', 'ADMIN', 'HR', 'ACCOUNTANT'].includes(r));
-  return <Beside show={show} label="Payroll sections" first="Payroll" secondLabel="HR budget & cost" sectionKey="budget" second={<Section />}>{children}</Beside>;
 }

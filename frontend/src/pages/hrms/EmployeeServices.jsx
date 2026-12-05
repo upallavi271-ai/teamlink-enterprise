@@ -9,6 +9,7 @@ import Stationery from './Stationery.jsx';
 import Announcements from './Announcements.jsx';
 import Surveys from './Surveys.jsx';
 import Resignation from './Resignation.jsx';
+import ResignationSections from './ExitFollowUp.jsx'; // Exit follow-up beside Resignation (HR)
 import Documents from './Documents.jsx';
 import ShiftRoster from './ShiftRoster.jsx';
 import Timesheet from './Timesheet.jsx';
@@ -85,7 +86,7 @@ export default function EmployeeServices() {
   else if (tab === 'assets') body = kind === 'stationery' ? <Stationery /> : <Assets view={view} onOpen={open} onBack={back} />;
   else if (tab === 'announcements') body = <AnnouncementSections><Announcements view={view} onOpen={open} onBack={back} /></AnnouncementSections>;
   else if (tab === 'survey') body = <Surveys view={view} onOpen={open} onBack={back} />;
-  else if (tab === 'resignation') body = <Resignation />;
+  else if (tab === 'resignation') body = <ResignationSections><Resignation /></ResignationSections>;
   else if (extra) { const C = extra[4]; body = <C />; }
 
   return (
