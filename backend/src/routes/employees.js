@@ -3047,6 +3047,16 @@ router.put('/:id', requirePerm(null, 'hrms', 'Employee Management', 'edit'), asy
   await fieldDefs.refresh();
   const pausedNow = fieldDefs.pausedCols();
   Object.keys(data).forEach((f) => { if (pausedNow.has(f)) delete data[f]; });
+  // A box the form sends back unchanged is not written, and a change made over a newer value is refused (utils/employeeEditGuard.js):
+  // an Edit form opened before an approval and saved after it wiped the approved bank details (5 Dec 2026).
+  {
+    const guard = require('../utils/employeeEditGuard'); // eslint-disable-line global-require
+    const stale = guard.staleCheck(data, req.body._loaded, existingForScope, req.user);
+    if (stale.length) {
+      const labelOf = (k) => { const st = fieldDefs.stateOf(k); return (st && st.label) || SELF_SERVICE_FIELDS[k] || k.replace(/([A-Z])/g, ' $1').toLowerCase(); };
+      return res.status(409).json({ error: guard.clashMessage(stale, labelOf), staleFields: stale });
+    }
+  }
   // Bank details are the HR desk's to change, and a masked or hidden value the form sends back is never saved (utils/employeeRedact.js).
   {
     const refused = require('../utils/employeeRedact').screenEdit(data, existingForScope, req.user); // eslint-disable-line global-require

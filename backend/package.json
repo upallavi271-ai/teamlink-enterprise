@@ -27,6 +27,7 @@
     "pay-benefits-exit-test": "node scripts/pay-benefits-exit-test.js",
     "cutoff-summary-test": "node scripts/cutoff-summary-test.js",
     "bank-privacy-test": "node scripts/bank-privacy-test.js",
+    "edit-form-stale-test": "node scripts/edit-form-stale-test.js",
     "everyday-controls-test": "node scripts/everyday-controls-test.js",
     "complaints-posh-test": "node scripts/complaints-posh-test.js",
     "doc-extras-test": "node scripts/doc-extras-test.js",

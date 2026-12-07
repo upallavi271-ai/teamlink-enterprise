@@ -50,6 +50,17 @@ const birthDate = (v) => {
   const s = String(v || '');
   return /^\d{4}-\d{2}-\d{2}/.test(s) ? new Date(`${s.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC' }) : s;
 };
+// The Edit form's boxes, read off the record.
+function boxesOf(employee) {
+  const f = {};
+  EDIT_FIELDS.forEach((k) => { f[k] = employee[k] || ''; });
+  if (f.dateOfBirth) f.dateOfBirth = String(f.dateOfBirth).slice(0, 10);
+  if (f.dateOfJoining) f.dateOfJoining = String(f.dateOfJoining).slice(0, 10);
+  // Aadhaar: only the last four are on file; the box stays empty (= unchanged).
+  f.aadhaarNumber = '';
+  return f;
+}
+const sameBox = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
 // Only the last four digits of Aadhaar are ever shown (and only those are kept).
 const aadhaarText = (e) => {
   const v = String(e.aadhaarLast4 || e.aadhaarNumber || '');
@@ -113,13 +124,14 @@ export default function EmployeeDetail() {
 
   const formTeams = depts.find((d) => d.name === form.department)?.teams || [];
 
+  // What each box showed when Edit was opened (or last refreshed from the record). Save sends only the boxes that differ from it, each
+  // with this value beside it (`_loaded`), so a box nobody touched can never write an old value over a newer one (5 Dec 2026: an Edit
+  // form opened before an approval and saved after it wiped the approved bank details). The server refuses a real clash.
+  const loadedRef = useRef({});
+
   function startEdit() {
-    const f = {};
-    EDIT_FIELDS.forEach((k) => { f[k] = employee[k] || ''; });
-    if (f.dateOfBirth) f.dateOfBirth = String(f.dateOfBirth).slice(0, 10);
-    if (f.dateOfJoining) f.dateOfJoining = String(f.dateOfJoining).slice(0, 10);
-    // Aadhaar: only the last four are on file; the box stays empty (= unchanged).
-    f.aadhaarNumber = '';
+    const f = boxesOf(employee);
+    loadedRef.current = { ...f };
     f.roleCode = '';
     if (canEditCode) f.employeeCode = employee.employeeCode || '';
     setForm(f);
@@ -140,6 +152,24 @@ export default function EmployeeDetail() {
       hasLogin: !!employee.userId,
     }));
   }
+
+  // THE RECORD CHANGED WHILE THE FORM IS OPEN (an approval on this page, a reload after a save): the boxes not touched since they were
+  // loaded take the new values, so the form shows what is on file; a box being typed in keeps what was typed.
+  useEffect(() => {
+    if (!editing || !employee) return;
+    const fresh = boxesOf(employee);
+    const loaded = loadedRef.current;
+    // changed on the record, and not typed in here (a box being typed in keeps what was typed; Save will say if it clashes)
+    const refreshed = EDIT_FIELDS.filter((k) => !sameBox(fresh[k], loaded[k]) && sameBox(form[k], loaded[k]));
+    if (!refreshed.length) return;
+    const next = { ...form };
+    refreshed.forEach((k) => { next[k] = fresh[k]; });
+    loadedRef.current = { ...loaded, ...Object.fromEntries(refreshed.map((k) => [k, fresh[k]])) };
+    setForm(next);
+    const said = `The record changed while the form was open; ${refreshed.length === 1 ? 'one box now shows' : `${refreshed.length} boxes now show`} the new value.`;
+    setNotice((n) => (n ? `${n} ${said}` : said)); // after an approval, both messages
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [employee]);
 
   // ?edit=1 (the Edit button on Employee Management) opens the full form at once.
   useEffect(() => {
@@ -162,7 +192,19 @@ export default function EmployeeDetail() {
     if (missingAll.length) { setError(`Please add: ${missingAll.map((k) => FL.label(k, k)).join(', ')}.`); return; }
     setSaving(true);
     try {
-      const { roleCode, employeeCode, ...body } = form;
+      const { roleCode, employeeCode, ...all } = form;
+      // Only what was changed goes, each with the value it was changed from (see loadedRef above).
+      const loaded = loadedRef.current;
+      const body = {};
+      const from = {};
+      Object.keys(all).forEach((k) => {
+        if (EDIT_FIELDS.includes(k)) {
+          if (sameBox(all[k], loaded[k])) return;
+          from[k] = loaded[k] ?? '';
+        }
+        body[k] = all[k];
+      });
+      body._loaded = from;
       if (!body.aadhaarNumber) delete body.aadhaarNumber;
       // Employee ID first, through the checked endpoint (unique, audited); if it
       // is refused (e.g. already taken) nothing else is saved.
@@ -171,6 +213,8 @@ export default function EmployeeDetail() {
         await api.put(`/employees/management/${id}/code`, { employeeCode: newCode, reason: 'Changed from the full Edit form' });
       }
       const res = await api.put(`/employees/${id}`, body);
+      // saved: these boxes now match the record (a Retry for a failed document does not send them again)
+      loadedRef.current = { ...loaded, ...Object.fromEntries(Object.keys(from).map((k) => [k, all[k]])) };
       if (roleCode) await api.put(`/employees/management/${id}/roles`, { roleCode });
       // DOCUMENTS ARE PART OF THIS FORM: files picked in its Documents section
       // go up once the fields have saved. A failed file keeps the form open
@@ -187,6 +231,7 @@ export default function EmployeeDetail() {
       load();
     } catch (err) {
       setError(err.response?.data?.error || (!err.response && err.message) || 'The changes could not be saved.');
+      if (err.response?.status === 409) load(); // the boxes nobody touched pick up the new values
     } finally { setSaving(false); }
   }
 
@@ -666,6 +711,8 @@ export default function EmployeeDetail() {
             {pendingDocs > 0 && (
               <span className="small-muted">{pendingDocs} document{pendingDocs === 1 ? '' : 's'} will upload when you save.</span>
             )}
+            {/* the page's message sits at the top, far above this button on a long form: a refused save says so here too */}
+            {error && <span className="error-text">{error}</span>}
           </div>
         </form>
       ) : (
