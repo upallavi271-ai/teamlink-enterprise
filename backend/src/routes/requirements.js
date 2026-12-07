@@ -876,7 +876,9 @@ function roleViewDefs(user, q = {}) {
   const role = atsViewRole(user);
   const me = user.id;
   const live = (r) => requirementIsLive(r.status);
-  const team = teamRequirementWhere(user);
+  // My Team = her team's jobs + every job of the shared Medical clients (both Medical desks handle them, founder 2026-12-07)
+  const sharedArm = require('../utils/scope').sharedReqArm(user); // eslint-disable-line global-require
+  const team = sharedArm ? { OR: [teamRequirementWhere(user), sharedArm] } : teamRequirementWhere(user);
   const V = {
     all: { key: 'all', label: 'All', hint: 'Every requirement in your scope', where: null, test: () => true },
     open: { key: 'open', label: 'Open', hint: 'Requirements that are open', where: OPEN_WHERE, test: (r) => r.status !== 'CLOSED' },

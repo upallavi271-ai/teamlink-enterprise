@@ -462,7 +462,8 @@ async function clientWorkload(user, clients, { allClients = false } = {}) {
   const [reqRows, liveApps, submittedRows, interviewRows, selectedRows, invoices, activityRows, allAppRows, jobsEverRows] = await Promise.all([
     prisma.requirement.findMany({
       // AND, not a spread: requirementWhere() may itself carry clientId.
-      where: { AND: [bdeTl ? {} : teamRequirementWhere(user), clientIn ? { clientId: clientIn } : {}] },
+      // a team lead's own team's jobs + every job of the shared Medical clients (both desks handle them, founder 2026-12-07)
+      where: { AND: [bdeTl ? {} : withShared(user, teamRequirementWhere(user)), clientIn ? { clientId: clientIn } : {}] },
       select: {
         id: true, reqCode: true, clientId: true, status: true, recruiterId: true, recruiterIds: true, title: true, specialisation: true, specialisationId: true, qualificationId: true,
         bde: { select: { name: true } }, recruiter: { select: { name: true } },
@@ -779,6 +780,11 @@ async function clientWorkload(user, clients, { allClients = false } = {}) {
   return { rows: out, canSeeInvoices };
 }
 
+// the shared Medical clients' jobs beside a team lead's own (utils/scope.js sharedReqArm)
+function withShared(user, where) {
+  const arm = require('../utils/scope').sharedReqArm(user); // eslint-disable-line global-require
+  return arm ? { OR: [where, arm] } : where;
+}
 // TeamLink's own internal-hiring record (clientType 'Internal') is not a client
 const NOT_INTERNAL = { OR: [{ clientType: null }, { clientType: { not: 'Internal' } }] };
 router.get('/', require('../utils/responseMemo').memoRoute('clients'), async (req, res) => {
@@ -1464,7 +1470,7 @@ router.get('/:id/overview', async (req, res) => {
   // Accounts the ones it bills.
   // The BDE TL reads every client, so its jobs and people too (user, 2026-10-09).
   const bdeTl = isBdeTl(req.user);
-  const reqScope = bdeTl ? {} : (role === 'tl' ? teamRequirementWhere(req.user) : requirementWhere(req.user));
+  const reqScope = bdeTl ? {} : (role === 'tl' ? withShared(req.user, teamRequirementWhere(req.user)) : requirementWhere(req.user));
   const requirements = show('requirements') || show('candidates')
     ? await prisma.requirement.findMany({
       where: { AND: [{ clientId: id }, reqScope] },

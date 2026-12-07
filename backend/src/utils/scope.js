@@ -344,9 +344,14 @@ function sharedClientIds(depts) {
 function sharedMedArm(depts) {
   const ids = sharedClientIds(depts);
   if (!ids.length) return null;
-  const d = new Set((depts || []).map((x) => String(x).toLowerCase()));
-  const medicalDesk = d.has('medical') && !d.has('non it medical');
-  return medicalDesk ? { AND: [{ clientId: { in: ids } }, { OR: [{ department: null }, { department: { notIn: ['Non IT Medical'] } }] }] } : { clientId: { in: ids } };
+  // BOTH DESKS, EVERY REQUIREMENT OF THESE CLIENTS (founder 2026-12-07: "nenu ichina 13 clients & andhuloni reqs iddharu handle chestharu")
+  return { clientId: { in: ids } };
+}
+// The same arm for a team lead's OWN views (Clients page, My Team): her team's work plus every requirement of the shared clients. null = none.
+function sharedReqArm(user) {
+  const s = atsScopeOf(user);
+  if (s.global || s.atsRole !== 'TL' || isBdeTl(user)) return null;
+  return sharedMedArm(s.departments);
 }
 // THE MEDICAL DESK A LOGIN SEES (founder 2026-12-04: "medical - keerthana, non it medical - bhavana, mfg - bhavana"): for the Manufacturing /
 // Non IT desk, a Medical requirement it reaches (one of the shared Medical clients above) is shown and filtered as "Non IT Medical"; the
@@ -1361,6 +1366,7 @@ module.exports = {
   atsScopeOf,
   medicalShownAs,
   sharedDeskTl,
+  sharedReqArm,
   requirementWhere,
   teamRequirementWhere,
   UNASSIGNED_WHERE,
