@@ -799,7 +799,7 @@ let timer = null;
 function start() {
   if (timer || process.env.NODE_ENV === 'test' || require('../utils/sandbox').isSandbox()) return; // eslint-disable-line global-require
   setTimeout(() => { recoverInterrupted().catch((e) => console.error('[omni-wa] recover:', e && e.message)); }, 3000).unref(); // eslint-disable-line no-console
-  timer = setInterval(() => { tick().catch((e) => console.error('[omni-wa] tick:', e && e.message)); }, 1000); // eslint-disable-line no-console
+  timer = setInterval(() => { tick().catch((e) => console.error('[omni-wa] tick:', e && e.message)); }, 250); // eslint-disable-line no-console -- every quarter second (founder 2026-12-07: replies felt slow)
   if (timer.unref) timer.unref();
 }
 
