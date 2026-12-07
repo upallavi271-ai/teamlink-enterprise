@@ -417,6 +417,7 @@ export function ContactsView({ q }) {
   const { data, err, reload } = useGet('/crm/staffing/contacts');
   const [show, setShow] = useState('');
   const [edit, setEdit] = useState(null);
+  const [allOf, setAllOf] = useState(null); // founder 2026-12-07: "plus more ani click chesthey, em raavateldhu" - every contact of one client
   const [msg, setMsg] = useState(null);
   const needle = String(q || '').trim().toLowerCase();
   if (err) return <div className="notice" role="alert">{err}</div>;
@@ -445,13 +446,31 @@ export function ContactsView({ q }) {
           <thead><tr><th>Client</th>{data.slots.map((s) => <th key={s.slot}>{s.role}</th>)}<th /></tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.clientId}>
-              <td><HLink to={clientHx(r.clientId)}><b>{r.client}</b></HLink><div className="small-muted" style={{ fontSize: 11.5 }}>{[deptLabel(r.department) || r.department, r.bde].filter(Boolean).join(' · ')}</div>{r.people.some((p) => p.extra) && <div className="small-muted" style={{ fontSize: 11.5 }} title={r.people.filter((p) => p.extra).map((p) => `${p.name || ''} ${p.phone || ''} ${p.email || ''}`.trim()).join(', ')}>{`+${r.people.filter((p) => p.extra).length} more contact(s)`}</div>}</td>
+              <td><HLink to={clientHx(r.clientId)}><b>{r.client}</b></HLink><div className="small-muted" style={{ fontSize: 11.5 }}>{[deptLabel(r.department) || r.department, r.bde].filter(Boolean).join(' · ')}</div>{r.people.some((p) => p.extra) && <button type="button" className="link-btn" style={{ fontSize: 11.5, padding: 0 }} onClick={() => setAllOf(r)}>{`+${r.people.filter((p) => p.extra).length} more contact(s)`}</button>}</td>
               {data.slots.map((s) => <td key={s.slot}>{cell(r, s.slot)}</td>)}
               <td><button type="button" className="btn btn-sm" onClick={() => setEdit(r)}>Add / change</button></td>
             </tr>
           ))}</tbody>
         </table>
       </div>
+      {allOf && (
+        <Modal title={`Contacts — ${allOf.client}`} size="wide" onClose={() => setAllOf(null)}
+          footer={<button type="button" className="btn" onClick={() => { const r = allOf; setAllOf(null); setEdit(r); }}>Add / change</button>}>
+          <div style={{ maxHeight: '60vh', overflow: 'auto' }}>
+            <table className="table" style={{ width: '100%' }}>
+              <thead><tr><th>Role</th><th>Name</th><th>Phone</th><th>E-mail</th></tr></thead>
+              <tbody>{allOf.people.filter((p) => p.name || p.phone || p.email).map((p) => (
+                <tr key={p.slot}>
+                  <td className="cell-muted">{p.role || 'Contact'}</td>
+                  <td><b>{p.name || '—'}</b>{p.designation ? <div className="small-muted" style={{ fontSize: 11.5 }}>{p.designation}</div> : null}</td>
+                  <td>{p.phone ? <a href={`tel:${p.phone}`}>{p.phone}</a> : <span className="cell-muted">—</span>}</td>
+                  <td style={{ wordBreak: 'break-all' }}>{p.email ? <a href={`mailto:${p.email}`}>{p.email}</a> : <span className="cell-muted">—</span>}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </Modal>
+      )}
       {edit && <ContactModal r={edit} slots={data.slots} onClose={() => setEdit(null)} onSaved={(text) => { setMsg({ text }); setEdit(null); reload(); }} />}
     </Panel>
   );
