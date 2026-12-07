@@ -1783,6 +1783,11 @@ async function buildHome(user, req) {
     addSet(b, 'people-added', { kind: 'app', title: `Added ${c.word}`, ids: ids(addedList), extra: extraOf(addedList.filter((x) => x.na)) });
     addSet(b, 'selected-in', { kind: 'app', title: `Selected ${c.word}`, ids: ids(selectedList), extra: extraOf(selectedList.filter((x) => x.na)) });
   }
+  // REJECTED (founder 2026-12-07: "rejected card kuda vundali ... dashboard lo kuda vundali"): applications rejected in the dates picked - the
+  // day of the move to Rejected (rejectedAt), a bulk import's old rejected rows left out - the same people as "Rejections — whose decision".
+  const rejBulk = NA.snapshot().bulkDays || new Set();
+  const rejectedList = sel.filter((x) => { if (x.pre || x.a.stage !== 'REJECTED') return false; const at = rejectedAt(x); return inPeriod(at, c.period) && !rejBulk.has(NA.istDay(at)); });
+  addSet(b, 'rejected-in', { kind: 'app', title: `Rejected ${c.word}`, ids: ids(rejectedList) });
   const T = {
     ...(ranged ? {
       openJobs: (label = `Requirements added ${c.word}`) => tile('open-jobs', label, newJobList.length, 'range', { drill: 'open-jobs-new', sub: `${fmtN(openJobs.length)} open right now (all dates)`, zero: `No new requirements ${c.word}` }),
@@ -1793,6 +1798,7 @@ async function buildHome(user, req) {
     people0: (label = 'In process') => tile('people', label, people.length, 'now', { drill: 'people', sub: added(c.period) ? `${fmtN(added(c.period))} added ${c.word}` : null, zero: 'Nobody in process' }),
     interviews: (label = `Interviews ${c.word}`) => tile('interviews', label, interviews.length, 'range', { drill: 'interviews', delta: delta(c, interviews.length, interviewsIn(c.prev).length), zero: everTracked ? 'No interviews scheduled' : 'Not tracked yet' }),
     selected0: (label = 'Selected, not joined') => tile('selected', label, selected.length, 'now', { drill: 'selected', sub: selectedIn(c.period) ? `${fmtN(selectedIn(c.period))} selected ${c.word}` : null, zero: 'Nobody waiting to join' }),
+    rejected: (label = `Rejected ${c.word}`) => tile('rejected', label, rejectedList.length, 'range', { drill: 'rejected-in', goodWhen: 'down', zero: `Nobody rejected ${c.word}` }),
     joined: (label = `Joined ${c.word}`) => tile('joined', label, joined.length, 'range', {
       drill: 'joined', delta: delta(c, joined.length, joinedPrev),
       ...(leftOfJoined.length ? { stillWorking: joined.length, left: { n: leftOfJoined.length, drill: 'joined-left', text: `${fmtN(leftOfJoined.length)} left after joining (shown under Dropped)` } } : {}),
@@ -2020,6 +2026,7 @@ function deptStagesWidget(c, b, k) {
 }
 const TILE_HELP = {
   'open-jobs': 'Requirements open now that still need people.',
+  rejected: 'Applications moved to Rejected in the dates you picked (the day of the move). Old rows brought in by a bulk import are left out.',
   people: 'Applications still moving: not rejected, on hold or joined. The same as "Active" on Candidates & Pipeline (a person on two requirements counts twice).',
   interviews: 'Client interviews in the dates you picked.',
   selected: 'People selected or given an offer who have not joined yet.',
@@ -2123,7 +2130,7 @@ function clientWaitTile(c, b, clientDecision) {
 // ---- Super Admin / Admin ---------------------------------------------------------------
 async function companyHome(c, b, k) {
   const { T, clientDecision, overdueRows } = k;
-  b.top = [T.openJobs(), T.people(), T.interviews(), clientWaitTile(c, b, clientDecision), T.selected(), T.joined()];
+  b.top = [T.openJobs(), T.people(), T.interviews(), clientWaitTile(c, b, clientDecision), T.selected(), T.joined(), T.rejected()];
   b.greeting = greetingOf([
     { id: 'late', label: 'late', value: overdueRows.length, drill: 'overdue', tone: 'red' },
     { id: 'client-feedback', label: 'waiting for a client reply', value: clientDecision.length, drill: 'client-feedback', tone: 'amber' },
@@ -2426,7 +2433,7 @@ async function v3Home(c, b, k) {
   const tone = (t, tn) => ({ ...t, tone: tn });
   b.top = [
     tone(T.openJobs(), 'blue'), tone(T.people(), 'blue'), tone(T.interviews(), 'blue'),
-    tone(T.selected(), 'yellow'), tone(T.joined(), 'green'), lateTile,
+    tone(T.selected(), 'yellow'), tone(T.joined(), 'green'), tone(T.rejected(), 'red'), lateTile,
   ];
   b.top.forEach((t) => { if (!t.goodWhen) t.goodWhen = 'up'; });
 
@@ -2491,7 +2498,7 @@ async function leadHome(c, b, k) {
   b.top = [
     T.openJobs(), T.people(),
     tile('my-review', L === 'tl' ? 'Waiting for my check' : 'Waiting for a review', review.length, 'now', { drill: 'my-review', zero: 'Nothing to check' }),
-    T.interviews(), T.selected(),
+    T.interviews(), T.selected(), T.rejected(),
   ];
   // THE TEAM'S JOININGS THIS MONTH (TL / STL): utils/recruiterJoinings.js creditedJoinings - the joinings credited to the
   // recruiters under this lead (and their own), the same rows as their Recruiter joinings screen and their team reports.

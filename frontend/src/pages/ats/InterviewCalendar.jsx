@@ -900,7 +900,7 @@ export default function InterviewCalendar() {
     const me = new Date(now.getFullYear(), now.getMonth() + 1, 1);
     const ps = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const [wa, wb] = thisWeek();
-    const out = { upWeek: 0, doneM: 0, doneP: 0, cxl: 0, moved: 0, selM: 0, joinM: 0, dropM: 0, dropLeft: 0, dropNo: 0 };
+    const out = { upWeek: 0, doneM: 0, doneP: 0, cxl: 0, moved: 0, selM: 0, joinM: 0, dropM: 0, dropLeft: 0, dropNo: 0, rejM: 0 };
     filtered.forEach((r) => {
       const ld = localDay(r.interviewAt);
       if (clientInView('upcoming', r) && ld && ld >= wa && ld <= wb) out.upWeek += 1;
@@ -914,6 +914,8 @@ export default function InterviewCalendar() {
       if (r.selectedOn) { const t = new Date(r.selectedOn); if (t >= ms && t < me) out.selM += 1; }
       if (r.joinedOn && JOINED_ON_STAGES.includes(r.stage)) { const t = new Date(`${r.joinedOn}T12:00:00+05:30`); if (t >= ms && t < me) out.joinM += 1; }
       if (r.droppedOn) { const t = new Date(`${r.droppedOn}T12:00:00+05:30`); if (t >= ms && t < me) { out.dropM += 1; if (r.dropKind === 'left') out.dropLeft += 1; else out.dropNo += 1; } }
+      // REJECTED (founder 2026-12-07: "rejected card kuda vundali"): at Rejected, the day of the rejection this month
+      if (r.stage === 'REJECTED' && r.rejectedOn) { const t = new Date(r.rejectedOn); if (t >= ms && t < me) out.rejM += 1; }
       if (['CANCELLED', 'NO_SHOW'].includes(r.status)) out.cxl += 1;
       if (r.status === 'RESCHEDULED') out.moved += 1;
     });
@@ -1086,6 +1088,12 @@ export default function InterviewCalendar() {
           sub={`${kpi.dropLeft.toLocaleString('en-IN')} joined, then left · ${kpi.dropNo.toLocaleString('en-IN')} did not join`}
           title="People who joined and then left this month (the day they left), and people selected who did not join (the day it was closed) - the dashboard's Drops box counts the same"
           onClick={() => openList('all', { label: 'Dropped this month', test: (r) => !!r.droppedOn && inMonthOf(`${r.droppedOn}T12:00:00+05:30`) })}
+        />
+        <KpiTile
+          icon="x" tone="red" label="Rejected (this month)" value={kpi.rejM} loading={!loaded}
+          sub="Rejected after the interview, this month"
+          title="People at Rejected whose rejection was made this month (who rejected and why shows on each row)"
+          onClick={() => openList('all', { label: 'Rejected this month', test: (r) => r.stage === 'REJECTED' && !!r.rejectedOn && inMonthOf(r.rejectedOn) })}
         />
         <KpiTile
           icon="x" tone="red" label="Moved / did not attend" value={kpi.cxl + kpi.moved} loading={!loaded}

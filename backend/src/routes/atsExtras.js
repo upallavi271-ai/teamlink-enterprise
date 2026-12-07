@@ -374,7 +374,7 @@ router.get('/calendar', async (req, res) => {
   // rejection record (utils/rejections.js) - on the rejected rows, as the dashboard lists show it
   if (recruitment.some((r) => r.stage === 'REJECTED')) {
     const ix = await require('../utils/rejections').index().catch(() => null); // eslint-disable-line global-require
-    if (ix && ix.byApplication) recruitment.forEach((r) => { if (r.stage !== 'REJECTED') return; const rec = ix.byApplication.get(r.id); if (rec) r.rejectWhy = { by: rec.byLabel || null, reason: rec.reason || null, detail: rec.detail || null, clientSaid: rec.clientSaid || null }; });
+    if (ix && ix.byApplication) recruitment.forEach((r) => { if (r.stage !== 'REJECTED') return; const rec = ix.byApplication.get(r.id); if (rec) { r.rejectWhy = { by: rec.byLabel || null, reason: rec.reason || null, detail: rec.detail || null, clientSaid: rec.clientSaid || null }; if (rec.at) r.rejectedOn = new Date(rec.at).toISOString(); } });
   }
   // THE SAME SELECTED / JOINED DAYS AS THE DASHBOARD (founder 2026-12-03: "ikkada 2 ey vunnaru ee month lo selected, mari dashboard lo endhuku
   // antha mandhi"): selectedOn = the day the selection was decided (utils/selectedOn.js); joinedOn = the typed joining date, else the

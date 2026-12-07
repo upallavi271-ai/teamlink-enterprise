@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNav } from '../inPlace.jsx';
+import { Link } from 'react-router-dom';
 import api from '../../../api';
 import {
   KpiRow, KpiTile, Panel, AttentionList, QuickActions, Avatar, Icon, Pill, fmtNum,
@@ -50,6 +51,7 @@ const LOOK = {
   selected: ['user', 'teal'],
   joined: ['check', 'green'],
   overdue: ['alert', 'red'],
+  rejected: ['x', 'red'],
   'my-review': ['clock', 'amber'],
   clients: ['building', 'blue'],
   submitted: ['send', 'violet'],
@@ -174,7 +176,7 @@ function attentionOf(data, ws, onDrill) {
 
 // ---- Top requirements needing attention (the open jobs, most late first) ----------------
 function LateJobs({ params, reload, total, drill, onDrill, mayOpen }) {
-  const navigate = useNavigate();
+  const navigate = useNav(); // opens over the dashboard (inPlace.jsx)
   const [st, setSt] = useState({ loading: true });
   const key = JSON.stringify(params);
   useEffect(() => {
