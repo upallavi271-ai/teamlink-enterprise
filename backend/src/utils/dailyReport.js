@@ -63,6 +63,7 @@ const METRICS = [
   { key: 'mails', label: 'Mails', col: true, hint: 'Mails sent to one candidate (bulk mails not counted)' },
   { key: 'whatsapp', label: 'WhatsApp', col: false, hint: 'WhatsApp opened with the message ready' },
   { key: 'followUps', label: 'Follow-ups', col: true, hint: 'Follow-ups closed' },
+  { key: 'fuEntered', label: 'Follow-ups entered', col: false, hint: 'Follow-ups a person wrote in (automatic ones left out), with what they wrote' },
   { key: 'missed', label: 'Missed follow-ups', col: false, hint: 'Follow-ups due that day and not done by the end of it' },
   { key: 'reviewed', label: 'Resumes checked', col: false, hint: 'Moved on from "Check by recruiter"' },
   { key: 'verified', label: 'Profiles verified', col: false, hint: 'Checked by the recruiter and sent on ("Approved by recruiter" or "Check by team lead")' },
@@ -92,6 +93,7 @@ const WHAT = {
   mails: 'Mailed',
   whatsapp: 'WhatsApp',
   followUps: 'Follow-up done',
+  fuEntered: 'Follow-up entered',
   missed: 'Follow-up missed',
   reviewed: 'Checked the resume',
   verified: 'Verified the profile',
@@ -273,7 +275,7 @@ async function eventsIn(user, world, from, to, { joinedTo = null } = {}) {
     prisma.applicationFollowUp.findMany({
       where: { completedAt: { gte, lt } },
       select: {
-        applicationId: true, completedAt: true, completedById: true, ownerUserId: true, ownerName: true, purpose: true, nextAction: true, outcome: true, contactMode: true, completedNote: true,
+        applicationId: true, completedAt: true, completedById: true, ownerUserId: true, ownerName: true, purpose: true, nextAction: true, outcome: true, contactMode: true, completedNote: true, notes: true,
       },
     }),
     prisma.applicationFollowUp.findMany({
@@ -332,7 +334,7 @@ async function eventsIn(user, world, from, to, { joinedTo = null } = {}) {
     if (!person && (f.ownerUserId || f.ownerName)) person = dir.person(f.ownerUserId, f.ownerName);
     if (!person) person = info.recruiter;
     push({
-      day: istDay(f.completedAt), at: f.completedAt, metric: 'followUps', person, imported: !f.completedById, detail: [f.purpose || f.nextAction, f.outcome].filter(Boolean).join(' — ') || null, ...appRef(info),
+      day: istDay(f.completedAt), at: f.completedAt, metric: 'followUps', person, imported: !f.completedById, detail: [f.contactMode, f.purpose || f.nextAction, f.outcome, f.completedNote, f.notes].filter(Boolean).join(' — ').slice(0, 400) || null, ...appRef(info),
     });
   });
   // Follow-ups missed (only once the day is over).
@@ -416,13 +418,31 @@ async function eventsIn(user, world, from, to, { joinedTo = null } = {}) {
     });
   }
 
+  // FOLLOW-UPS ENTERED (founder 2026-12-07: "akkada vallu enter chesina followups kuda reports lo visible avvali"): every follow-up a person wrote in,
+  // on the day they wrote it, with what they wrote (the automatic ones TeamLink opens by itself are left out)
+  try {
+    const entered = await prisma.applicationFollowUp.findMany({
+      where: { createdAt: { gte, lt }, autoCreated: false },
+      select: { applicationId: true, createdAt: true, createdById: true, createdByName: true, ownerUserId: true, ownerName: true, purpose: true, nextAction: true, notes: true, contactMode: true, dueDate: true, outcome: true },
+    });
+    entered.forEach((f) => {
+      const info = byApp.get(f.applicationId);
+      if (!info) return;
+      // written in TeamLink: who wrote it; brought in from a sheet (no login on it): the follow-up's own person, else the candidate's recruiter
+      const person = (f.createdById ? dir.person(f.createdById, f.createdByName) : null) || ((f.ownerUserId || f.ownerName) ? dir.person(f.ownerUserId, f.ownerName) : null) || info.recruiter;
+      const what = [f.contactMode, f.purpose, f.nextAction, f.notes, f.outcome, f.dueDate ? `next on ${f.dueDate}` : null].filter(Boolean).join(' — ').slice(0, 400);
+      push({ day: istDay(f.createdAt), at: f.createdAt, metric: 'fuEntered', person, imported: !f.createdById, detail: what || null, ...appRef(info) });
+    });
+  } catch (err) { console.error('[dailyReport] follow-ups entered failed:', err.message); } // eslint-disable-line no-console
   // DROPPED / REPLACEMENTS GIVEN / MESSAGES SCHEDULED (founder 2026-12-07). Each one only when its application is in this login's scope.
   try {
     const S = require('../joindrop/schema'); // eslint-disable-line global-require
     if (await S.ensure()) {
       // a drop counts on the day they left (a drop with no day recorded is in no date range)
-      const drops = await S.rows('SELECT "applicationId", "recruiterUserId", "recruiterName", "droppedOn", "dropReason", "dropReasonDetail" FROM "JoiningRecord" WHERE "status" = \'Dropped\' AND "droppedOn" >= ? AND "droppedOn" <= ?', from, to);
+      const drops = await S.rows('SELECT "applicationId", "recruiterUserId", "recruiterName", "droppedOn", "dropReason", "dropReasonDetail", "backfilled", "dropReportedAt" FROM "JoiningRecord" WHERE "status" = \'Dropped\' AND "droppedOn" >= ? AND "droppedOn" <= ?', from, to);
       drops.forEach((r) => {
+        // an old sheet joining marked Dropped with the day it was marked is "day not recorded" (the dashboard's own rule, atsHome droppedRecords)
+        if (Number(r.backfilled) && r.dropReportedAt && String(r.droppedOn).slice(0, 10) === istDay(new Date(r.dropReportedAt))) return;
         const info = byApp.get(r.applicationId);
         if (!info) return;
         const person = (r.recruiterUserId || r.recruiterName) ? dir.person(r.recruiterUserId, r.recruiterName) : info.recruiter;

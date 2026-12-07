@@ -64,13 +64,13 @@ const rupees = (v) => Math.round(Number(v) || 0);
 
 // The daily numbers, in the Daily report's own order (plain words).
 const METRICS = [
-  ['added', 'New profiles'], ['calls', 'Calls'], ['mails', 'Mails'], ['whatsapp', 'WhatsApp'], ['followUps', 'Follow-ups done'],
+  ['added', 'New profiles'], ['calls', 'Calls'], ['mails', 'Mails'], ['whatsapp', 'WhatsApp'], ['fuEntered', 'Follow-ups entered'], ['followUps', 'Follow-ups done'],
   ['missed', 'Follow-ups missed'], ['reviewed', 'Resumes checked'], ['sentTl', 'Sent to team lead'], ['sentClient', 'Sent to client'],
   ['interviews', 'Interviews fixed'], ['attended', 'Interviews done'], ['feedback', 'Feedback saved'], ['offers', 'Offers'], ['joined', 'Joined'],
   ['dropped', 'Dropped'], ['replaced', 'Replacements given'], ['scheduled', 'Messages scheduled'],
 ];
 const METRIC_LABEL = Object.fromEntries(METRICS);
-const METRIC_REPORTS = ['calls', 'mails', 'followUps', 'sentTl', 'sentClient', 'interviews', 'attended', 'offers', 'joined', 'dropped', 'replaced', 'scheduled', 'added'];
+const METRIC_REPORTS = ['calls', 'mails', 'fuEntered', 'followUps', 'sentTl', 'sentClient', 'interviews', 'attended', 'offers', 'joined', 'dropped', 'replaced', 'scheduled', 'added'];
 
 const REPORTS = [
   { id: 'summary', label: 'All numbers', family: 'activity', help: 'Every daily number side by side.' },
