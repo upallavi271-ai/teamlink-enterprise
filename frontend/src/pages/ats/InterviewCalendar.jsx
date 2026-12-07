@@ -1671,7 +1671,9 @@ function Actions({
     return (
       <>
         {/* The decision is taken on the Feedback tab of this same screen. */}
-        {decide && canFeedback && <><Link className="btn btn-sm btn-primary" to="/ats/interview-feedback">Decide</Link>{' '}</>}
+        {/* DECIDE RIGHT HERE (founder 2026-12-07: "rejected ani mention chesi done click chesthey update avvali, malli verey tabs loki vellakudadhu"):
+            the feedback window opens on this row with the decision - a rejection asks whose decision and why - and Done moves the step */}
+        {decide && canFeedback && <><button type="button" className="btn btn-sm btn-primary" onClick={() => setDialog({ kind: 'feedback', row })}>Decide</button>{' '}</>}
         {decide && onNextRound && canBook && <><button type="button" className="btn btn-sm" onClick={() => onNextRound(row)}>{`Book round ${(Number(row.round) || 1) + 1}`}</button>{' '}</>}
         {canFeedback && st === 'FEEDBACK_SUBMITTED' && onSend && (
           <><button type="button" className={'btn btn-sm' + (decide || sentOf(row) ? '' : ' btn-primary')} title="Send the feedback to the BDE TL, the team lead, the recruiter and the candidate" onClick={() => onSend(row)}>{sentOf(row) ? 'Send again' : 'Send'}</button>{' '}</>
@@ -1846,7 +1848,7 @@ function DetailPanel({
   // a rejection needs its reason, so it opens the Feedback screen's own Decide window.
   async function decideSuggested(decision, why) {
     setDecideMsg('');
-    if (decision === 'Rejected') { window.location.assign('/ats/interview-feedback'); return; }
+    if (decision === 'Rejected') { setDialog({ kind: 'feedback', row }); return; } // the reject asks whose decision and why, in the window on this page
     try { await api.post(`/ats/interviews/${row.id}/decision`, { decision, comment: why, reasonDetail: why }); if (onChanged) onChanged({}); setDecideMsg(''); } catch (e) { setDecideMsg(e.response?.data?.error || 'The decision was not saved.'); }
   }
   const [editPanel, setEditPanel] = useState(null);
