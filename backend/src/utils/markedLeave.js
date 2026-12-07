@@ -65,12 +65,27 @@ async function raiseFromMark({ employee, date, toDate = null, user, leaveType = 
     if (!type) return { skipped: 'no active leave type' };
     const by = (user && (user.name || user.email)) || 'HR';
     const own = user && employee.userId && employee.userId === user.id;
-    const leave = await prisma.leaveRequest.create({
-      data: {
-        employeeId: employee.id, type: type.name, fromDate: date, toDate: until, days: counted,
-        reason: leaveText.compose({ reason: own ? 'Marked as Leave in attendance' : `Marked as Leave in attendance by ${by} - waiting for approval` }),
-      },
+    // the last check and the save one person at a time (2026-12-07, utils/leaveApplyLock.js): a mark pressed twice saves one leave
+    const made = await require('./leaveApplyLock').oneAtATime(employee.id, async () => { // eslint-disable-line global-require
+      const again = await prisma.leaveRequest.findFirst({
+        where: { employeeId: employee.id, status: { in: LIVE }, fromDate: { lte: until }, toDate: { gte: date } },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (again) return { again };
+      return {
+        leave: await prisma.leaveRequest.create({
+          data: {
+            employeeId: employee.id, type: type.name, fromDate: date, toDate: until, days: counted,
+            reason: leaveText.compose({ reason: own ? 'Marked as Leave in attendance' : `Marked as Leave in attendance by ${by} - waiting for approval` }),
+          },
+        }),
+      };
     });
+    if (made.again) {
+      const steps = made.again.status === 'Pending' ? await workflow.loadSteps('leave', made.again.id) : [];
+      return { leave: made.again, created: false, waitingFor: waitingForOf(steps) };
+    }
+    const { leave } = made;
     await logAudit({ userId: user ? user.id : null, actorName: by, action: 'Leave requested (marked as Leave in attendance)', entity: 'LeaveRequest', entityId: leave.id, toValue: 'Pending' });
     let steps = [];
     try {

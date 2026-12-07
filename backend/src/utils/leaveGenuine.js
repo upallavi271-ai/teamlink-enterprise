@@ -111,4 +111,31 @@ async function genuinePendingIds(opts = {}) {
   return new Set(b.genuine.map((r) => r.id));
 }
 
-module.exports = { LEFT_STATUSES, REASON_TEXT, getStaleDays, setStaleDays, classify, pendingBuckets, genuinePendingIds, addDays, todayIso };
+// REPEATED REQUESTS (founder 2026-12-07: "on the dashboard the duplicates are visible ... no duplicates are visible on this"):
+// the ids of PENDING requests that repeat another live request of the same person (same type, overlapping dates - the
+// 'duplicate' of classify above). Pressing Submit two or more times used to save the same leave two or more times.
+// where = an extra filter on the pending rows (a scope, a date range). Never throws: a failure hides nothing.
+async function repeatIds(where = {}) {
+  try {
+    const rows = await prisma.leaveRequest.findMany({
+      where: { AND: [{ status: 'Pending' }, where || {}] },
+      select: { id: true, employeeId: true, type: true, fromDate: true, toDate: true, status: true, createdAt: true, reason: true },
+    });
+    const kinds = await classify(rows);
+    return new Set([...kinds].filter(([, k]) => k === 'duplicate').map(([id]) => id));
+  } catch (err) {
+    console.error('[leaveGenuine] repeat check failed', err.message);
+    return new Set();
+  }
+}
+
+// The request a repeat repeats (the one to keep): same person, same type, overlapping dates, Approved before Pending, oldest first.
+async function keptTwinOf(row) {
+  const all = await prisma.leaveRequest.findMany({
+    where: { employeeId: row.employeeId, type: row.type, id: { not: row.id }, status: { in: ['Pending', 'Approved', 'Cancellation Requested'] }, fromDate: { lte: iso(row.toDate) }, toDate: { gte: iso(row.fromDate) } },
+    orderBy: { createdAt: 'asc' },
+  });
+  return all.sort((a, b) => (RANK[b.status] || 0) - (RANK[a.status] || 0))[0] || null;
+}
+
+module.exports = { LEFT_STATUSES, REASON_TEXT, getStaleDays, setStaleDays, classify, pendingBuckets, genuinePendingIds, repeatIds, keptTwinOf, addDays, todayIso };

@@ -21,6 +21,13 @@ const { withoutSystemAccounts } = require('./systemAccounts');
 const { INTEGRATION_CATALOG } = require('./adminCatalog');
 const PV = require('./pipelineView');
 const ON = require('./onNotice'); // a submitted resignation counts as on notice, not as Active
+const leaveGenuine = require('./leaveGenuine');
+
+// Pending leave that REPEATS another request of the same person (Submit pressed twice, founder 2026-12-07) is left out of the counts.
+async function notRepeatWhere() {
+  const rep = await leaveGenuine.repeatIds();
+  return rep.size ? { id: { notIn: [...rep] } } : {};
+}
 
 const DAY = 86400000;
 const ROUND = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -84,13 +91,14 @@ async function filtered(base, f) {
 
   if (rw) {
     const open = { AND: [{ stage: { notIn: TERMINAL } }, aw] };
+    const notRepeat = await notRepeatWhere(); // a leave saved twice by pressing Submit twice is one request (2026-12-07)
     const [live, all, apps, people, stages, leave] = await Promise.all([
       prisma.requirement.count({ where: { AND: [{ status: { in: REQUIREMENT_LIVE_STATUSES } }, rw] } }),
       prisma.requirement.count({ where: rw }),
       prisma.application.count({ where: open }),
       prisma.application.findMany({ where: open, select: { candidateId: true }, distinct: ['candidateId'] }),
       prisma.application.groupBy({ by: ['stage'], where: aw, _count: { _all: true } }),
-      prisma.leaveRequest.count({ where: { AND: [{ status: 'Pending' }, TF.leaveWhere(f) || {}] } }),
+      prisma.leaveRequest.count({ where: { AND: [{ status: 'Pending' }, TF.leaveWhere(f) || {}, notRepeat] } }),
     ]);
     const by = Object.fromEntries(stages.map((g) => [g.stage, g._count._all]));
     const pendingAts = PENDING_STAGES.reduce((s, st) => s + num(by[st]), 0);
@@ -144,6 +152,7 @@ async function buildAll() {
   const since30 = new Date(now.getTime() - 30 * DAY);
   const sixMonthsAgo = (() => { const d = new Date(now.getTime() + 5.5 * 3600000); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 5); return d.toISOString().slice(0, 10); })();
   const todayStart = new Date(`${today}T00:00:00+05:30`);
+  const notRepeat = await notRepeatWhere(); // a leave saved twice by pressing Submit twice is one request (2026-12-07)
 
   const [empActive, empGroups, signedToday, usersByStatus, reqLive, reqAll, activeAgg, stageGroups, candidatesAll, leavePending, invoiceRows, payRows, bankGroups,
     integrations, syncFailed, portalFailed, audit, vendorBills, noContact, empNoMail] = await Promise.all([
@@ -156,7 +165,7 @@ async function buildAll() {
     prisma.$queryRawUnsafe(`SELECT COUNT(*) AS apps, COUNT(DISTINCT candidateId) AS cands FROM Application WHERE stage NOT IN (${TERMINAL.map((s) => `'${s}'`).join(',')})`),
     prisma.application.groupBy({ by: ['stage'], _count: { _all: true } }),
     prisma.candidate.count(),
-    prisma.leaveRequest.count({ where: { status: 'Pending' } }),
+    prisma.leaveRequest.count({ where: { status: 'Pending', ...notRepeat } }),
     prisma.invoice.findMany({ include: { client: { select: { name: true } } } }),
     prisma.invoicePayment.findMany({ where: { date: { gte: sixMonthsAgo } }, select: { date: true, amount: true } }),
     prisma.bankTransaction.groupBy({ by: ['reconStatus'], _count: { _all: true } }),
@@ -179,7 +188,7 @@ async function buildAll() {
   const recentCut = new Date(Date.now() - 30 * 86400000);
   const feedbackRecent = await prisma.application.count({ where: { stage: 'INTERVIEW_COMPLETED', OR: [{ interviewAt: { gte: recentCut } }, { interviewAt: null, updatedAt: { gte: recentCut } }] } }).catch(() => null);
   const todayIso = new Date().toISOString().slice(0, 10);
-  const leaveDatesOver = await prisma.leaveRequest.count({ where: { status: 'Pending', toDate: { lt: todayIso } } }).catch(() => 0);
+  const leaveDatesOver = await prisma.leaveRequest.count({ where: { status: 'Pending', toDate: { lt: todayIso }, ...notRepeat } }).catch(() => 0);
 
   // ---- people ----
   const empBy = Object.fromEntries(empGroups.map((g) => [g.employmentStatus, g._count._all]));

@@ -342,7 +342,7 @@ function ProductDashboard({ user }) {
   const myToday = attendance[0] ? attendance[0].status : 'Not marked';
   const oneDay = period.days === 1;
   const inP = (label) => `${label} — ${period.name}`;
-  const leavePending = leave.filter((l) => l.status === 'Pending').length;
+  const leavePending = leave.filter((l) => l.status === 'Pending' && l.pendingState !== 'duplicate').length; // a repeat is not counted twice (2026-12-07)
   const ticketsOpen = tickets.filter((t) => !['Resolved', 'Closed'].includes(t.status)).length;
 
   // --- ATS: Selected and Joined, from /api/dashboard's scoped counts ------

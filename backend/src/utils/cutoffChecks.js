@@ -73,7 +73,10 @@ async function checksFor(p, settings) {
     prisma.attendanceRegularization.findMany({ where: { status: 'Pending', date: { gte: p.from, lte: p.to } }, orderBy: { date: 'asc' } }),
     prisma.latePermission.findMany({ where: { status: 'Pending', date: { gte: p.from, lte: p.to } }, orderBy: { date: 'asc' }, select: { employeeId: true, date: true, kind: true } }),
   ]);
-  const [leaves, regs, lates] = [allLeaves, allRegs, allLates].map((rows) => rows.filter((r) => mine.has(r.employeeId)));
+  // a leave saved twice by pressing Submit twice is listed once (2026-12-07)
+  const pendIds = allLeaves.filter((l) => l.status === 'Pending').map((l) => l.id);
+  const rep = pendIds.length ? await require('./leaveGenuine').repeatIds({ id: { in: pendIds } }) : new Set(); // eslint-disable-line global-require
+  const [leaves, regs, lates] = [allLeaves.filter((l) => !rep.has(l.id)), allRegs, allLates].map((rows) => rows.filter((r) => mine.has(r.employeeId)));
   out.push(check('leavePending', 'Leave waiting for a decision', 'fix', ['Employee', 'Type', 'From', 'To', 'Status'], leaves.map((l) => [who(l.employeeId), l.type, dmy(l.fromDate), dmy(l.toDate), l.status]), 'Decide these before calculating: a waiting leave can change loss of pay.'));
   out.push(check('correctionPending', 'Attendance corrections waiting', 'fix', ['Employee', 'Date', 'Check in', 'Check out'], regs.map((r) => [who(r.employeeId), dmy(r.date), r.requestedCheckIn || '', r.requestedCheckOut || ''])));
   out.push(check('latePending', 'Late coming requests waiting', 'fix', ['Employee', 'Date', 'Kind'], lates.map((r) => [who(r.employeeId), dmy(r.date), r.kind || ''])));

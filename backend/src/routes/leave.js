@@ -23,6 +23,7 @@ const markedLeave = require('../utils/markedLeave');
 const leaveSplit = require('../utils/leaveSplit'); // pay-month rule: first days Team Lead then HR, the rest Super Admin (2026-11-27)
 const PC = require('../utils/payrollCycle');
 const sickFirst = require('../utils/sickFirst'); // the first leave of every pay month counts as Sick Leave (2026-12-04)
+const applyLock = require('../utils/leaveApplyLock'); // the last duplicate check and the save, one person at a time (2026-12-07)
 
 const router = express.Router();
 router.use(requireAuth);
@@ -43,6 +44,17 @@ async function duplicateOf({ employeeId, fromDate, toDate, halfDay = null, ignor
     const h = leaveText.halfOf(r);
     return !(halfDay && h && h.toLowerCase() !== String(halfDay).toLowerCase());
   }) || null;
+}
+// The "already applied" answer, the same for the first check and the last one (made one person at a time, utils/leaveApplyLock.js).
+function duplicateReply(res, clash) {
+  const ex = require('../utils/exitDate'); // eslint-disable-line global-require
+  const when = clash.fromDate === clash.toDate ? ex.dmy(clash.fromDate) : `${ex.dmy(clash.fromDate)} to ${ex.dmy(clash.toDate)}`;
+  const half = leaveText.halfOf(clash);
+  return res.status(409).json({
+    error: `Duplicate leave: you already applied for ${/leave$/i.test(clash.type) ? clash.type : `${clash.type} leave`}${half ? ` (${half})` : ''} on ${when} (${clash.status === 'Cancellation Requested' ? 'Approved' : clash.status}). You cannot apply again for the same day.`,
+    code: 'DUPLICATE_LEAVE',
+    duplicateOf: clash.id,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -138,7 +150,16 @@ async function ensureBalances(employeeIds) {
       if (!have.has(`${employeeId}|${t.name}`)) missing.push({ employeeId, type: t.name, total: annualEntitlement(t), taken: 0 });
     });
   });
-  if (missing.length) await prisma.leaveBalance.createMany({ data: missing });
+  if (!missing.length) return;
+  try {
+    await prisma.leaveBalance.createMany({ data: missing });
+  } catch (err) {
+    // two requests at the same moment (2026-12-07): the other one made some of these rows first - make the rest one by one
+    if (err.code !== 'P2002') throw err;
+    for (const row of missing) { // eslint-disable-line no-restricted-syntax
+      await prisma.leaveBalance.create({ data: row }).catch((e) => { if (e.code !== 'P2002') throw e; }); // eslint-disable-line no-await-in-loop
+    }
+  }
 }
 
 // DEPARTMENT-SCOPED. employeeRecordWhere() already resolves the three tiers —
@@ -540,16 +561,7 @@ router.post('/', async (req, res, next) => {
     // NO DUPLICATES (HRMS item 8): the same person cannot apply again for a day that already has a leave (any type) waiting or approved.
     {
       const clash = await duplicateOf({ employeeId, fromDate, toDate, halfDay });
-      if (clash) {
-        const ex = require('../utils/exitDate'); // eslint-disable-line global-require
-        const when = clash.fromDate === clash.toDate ? ex.dmy(clash.fromDate) : `${ex.dmy(clash.fromDate)} to ${ex.dmy(clash.toDate)}`;
-        const half = leaveText.halfOf(clash);
-        return res.status(409).json({
-          error: `Duplicate leave: you already applied for ${/leave$/i.test(clash.type) ? clash.type : `${clash.type} leave`}${half ? ` (${half})` : ''} on ${when} (${clash.status === 'Cancellation Requested' ? 'Approved' : clash.status}). You cannot apply again for the same day.`,
-          code: 'DUPLICATE_LEAVE',
-          duplicateOf: clash.id,
-        });
-      }
+      if (clash) return duplicateReply(res, clash);
     }
     // A REMINDER, NOT A BLOCK (founder 2026-10-26: "employee apply cheyochu, leave apply avali, valla department lo leave lo unna kuda"):
     // the employee may apply even when colleagues are away; the cap is only said back with the saved request.
@@ -610,7 +622,15 @@ router.post('/', async (req, res, next) => {
     }
   }
   const storedReason = leaveText.compose({ reason, comments: req.body.comments, details: [['Half day', halfDay]] });
-  const leave = await prisma.leaveRequest.create({ data: { employeeId, type, fromDate, toDate, days, reason: storedReason } });
+  // THE LAST CHECK AND THE SAVE, ONE PERSON AT A TIME (founder 2026-12-07, utils/leaveApplyLock.js): Submit pressed twice used to
+  // save the same leave twice, because both presses passed the check above before either was saved.
+  const saving = await applyLock.oneAtATime(employeeId, async () => {
+    const clash = await duplicateOf({ employeeId, fromDate, toDate, halfDay });
+    if (clash) return { clash };
+    return { leave: await prisma.leaveRequest.create({ data: { employeeId, type, fromDate, toDate, days, reason: storedReason } }) };
+  });
+  if (saving.clash) return duplicateReply(res, saving.clash);
+  const { leave } = saving;
   await logAudit({ userId: req.user.id, action: 'Leave requested', entity: 'LeaveRequest', entityId: leave.id });
   if (req.leaveTeamLimitOverride) {
     await logAudit({ userId: req.user.id, action: 'Leave applied beyond the team limit', entity: 'LeaveRequest', entityId: leave.id, toValue: `${req.leaveTeamLimitOverride.teamName}: limit ${req.leaveTeamLimitOverride.limit}, full on ${req.leaveTeamLimitOverride.fullDates.join(', ')}` });
@@ -714,6 +734,20 @@ router.patch('/:id/decision', requirePerm(null, 'hrms', 'Leave & Holidays', 'app
   // THE PAYROLL LOCK (utils/payrollFreeze.js): while a pay period is locked, only the Super Admin decides leave for its days.
   const locked = await require('../utils/payrollFreeze').refusal(req.user, existing.fromDate, existing.toDate);
   if (locked) return res.status(409).json({ error: locked, code: 'PAYROLL_LOCKED' });
+
+  // A REPEATED REQUEST IS NOT APPROVED (2026-12-07): the same leave saved twice by pressing Submit twice. Approving the copy
+  // would take the days from the balance a second time. Cancel the copy (a REJECTED day can cost loss of pay in payroll);
+  // the first request is decided as usual.
+  if (status === 'Approved' && existing.status === 'Pending' && (await genuine.classify([existing])).get(existing.id) === 'duplicate') {
+    const twin = await genuine.keptTwinOf(existing);
+    const ex = require('../utils/exitDate'); // eslint-disable-line global-require
+    const when = twin ? (twin.fromDate === twin.toDate ? ex.dmy(twin.fromDate) : `${ex.dmy(twin.fromDate)} to ${ex.dmy(twin.toDate)}`) : '';
+    return res.status(409).json({
+      error: `This is a repeat of ${existing.employee ? `${existing.employee.name}'s` : 'the'} other ${existing.type} request${twin ? ` for ${when} (${twin.status === 'Cancellation Requested' ? 'Approved' : twin.status})` : ''}. It cannot be approved as well: cancel this copy (Leave & Holidays → Leave Requests → Cancel copy), and decide the other one.`,
+      code: 'DUPLICATE_LEAVE',
+      duplicateOf: twin ? twin.id : null,
+    });
+  }
 
   const cfg = await getConfig();
   const days = existing.days != null ? existing.days : daySpan(existing.fromDate, existing.toDate);

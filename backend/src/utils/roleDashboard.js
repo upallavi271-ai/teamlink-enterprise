@@ -955,7 +955,8 @@ async function adminBoard(c) {
     prisma.requirement.count({ where: { portalSyncStatus: 'Pending' } }),
     prisma.employee.findMany({ where: { pendingChanges: { not: null } }, select: { id: true, name: true, department: true, updatedAt: true }, orderBy: { updatedAt: 'asc' }, take: 20 }),
     prisma.employee.findMany({ where: { unlockRequestStatus: 'Pending' }, select: { id: true, name: true, department: true, unlockRequestReason: true, updatedAt: true }, orderBy: { updatedAt: 'asc' }, take: 20 }),
-    prisma.leaveRequest.count({ where: { status: 'Pending' } }),
+    // a leave saved twice by pressing Submit twice is one request (2026-12-07, utils/leaveGenuine.js repeatIds)
+    require('./leaveGenuine').repeatIds().then((rep) => prisma.leaveRequest.count({ where: { status: 'Pending', ...(rep.size ? { id: { notIn: [...rep] } } : {}) } })), // eslint-disable-line global-require
   ]);
   const totalUsers = users.reduce((s, g) => s + g._count._all, 0);
   const activeUsers = (users.find((g) => g.status === 'Active') || { _count: { _all: 0 } })._count._all;

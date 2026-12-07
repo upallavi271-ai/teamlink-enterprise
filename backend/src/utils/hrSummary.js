@@ -70,7 +70,8 @@ const absencePct = (map, ids) => {
 async function waitingApprovals(staffIds) {
   const since = new Date(Date.now() - WAIT_DAYS * 86400000);
   const found = await Promise.all([
-    prisma.leaveRequest.findMany({ where: { status: 'Pending', createdAt: { lt: since } }, select: { id: true, employeeId: true, createdAt: true } }),
+    // a leave saved twice by pressing Submit twice is one request (2026-12-07)
+    require('./leaveGenuine').repeatIds({ createdAt: { lt: since } }).then((rep) => prisma.leaveRequest.findMany({ where: { status: 'Pending', createdAt: { lt: since }, ...(rep.size ? { id: { notIn: [...rep] } } : {}) }, select: { id: true, employeeId: true, createdAt: true } })), // eslint-disable-line global-require
     prisma.attendanceRegularization.findMany({ where: { status: 'Pending', createdAt: { lt: since } }, select: { id: true, employeeId: true, createdAt: true } }),
     prisma.latePermission.findMany({ where: { status: 'Pending', requestedAt: { lt: since } }, select: { id: true, employeeId: true, requestedAt: true } }),
   ]);

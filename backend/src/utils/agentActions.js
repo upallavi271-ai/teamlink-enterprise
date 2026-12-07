@@ -329,7 +329,10 @@ async function buildContext(user, auth, { message = '', history = [], ids = {} }
   }
   if (ctx.perms.approveLeave) {
     jobs.push((async () => {
-      const rows = await decidable('leave', 'leaveRequest', ids.leaveRequestId);
+      const allRows = await decidable('leave', 'leaveRequest', ids.leaveRequestId);
+      // a leave saved twice by pressing Submit twice is offered once (2026-12-07)
+      const rep = allRows.length ? await require('./leaveGenuine').repeatIds({ id: { in: allRows.map((r) => r.id) } }) : new Set(); // eslint-disable-line global-require
+      const rows = allRows.filter((r) => !rep.has(r.id));
       // Does approving need one of the configured approval reasons? Only on
       // the step that actually grants the leave — the route's own rule.
       const [cfg, reasons, allSteps] = await Promise.all([

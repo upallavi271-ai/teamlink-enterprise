@@ -133,11 +133,14 @@ module.exports = function registerPayrollCycle(router, { payrollEmployeeWhere })
     const employees = await prisma.employee.findMany({ where, orderBy: { name: 'asc' }, select: { id: true, name: true, employeeCode: true, department: true } });
     const ids = employees.map((e) => e.id);
     const nameOf = new Map(employees.map((e) => [e.id, e]));
-    const pend = await prisma.leaveRequest.findMany({
+    const pendAll = await prisma.leaveRequest.findMany({
       where: { employeeId: { in: ids }, status: 'Pending', fromDate: { lte: cycle.to }, toDate: { gte: cycle.from } },
       orderBy: { fromDate: 'asc' },
       select: { id: true, employeeId: true, type: true, fromDate: true, toDate: true, days: true, reason: true },
     });
+    // a leave saved twice by pressing Submit twice is listed once (2026-12-07)
+    const rep = pendAll.length ? await require('../utils/leaveGenuine').repeatIds({ id: { in: pendAll.map((l) => l.id) } }) : new Set(); // eslint-disable-line global-require
+    const pend = pendAll.filter((l) => !rep.has(l.id));
     const pendingLeaves = pend.map((l) => {
       const from = String(l.fromDate).slice(0, 10) < cycle.from ? cycle.from : String(l.fromDate).slice(0, 10);
       const to = String(l.toDate).slice(0, 10) > cycle.to ? cycle.to : String(l.toDate).slice(0, 10);

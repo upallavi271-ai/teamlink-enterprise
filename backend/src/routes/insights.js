@@ -408,7 +408,11 @@ async function leaveRequests(req, reach, period) {
   // matched here, on the server, over the full scoped set.
   const hr = str(req.query.empStatus);
   const role = str(req.query.role);
-  return list.filter((l) => (!hr || employeeStatusMatches(hr, l.employee?.employmentStatus, l.employee?.user?.status))
+  // a REPEAT (the same leave saved twice by pressing Submit twice) is not a request of its own (founder 2026-12-07)
+  const pend = list.filter((l) => l.status === 'Pending').map((l) => l.id);
+  const rep = pend.length ? await require('../utils/leaveGenuine').repeatIds({ id: { in: pend } }) : new Set(); // eslint-disable-line global-require
+  return list.filter((l) => !rep.has(l.id)
+    && (!hr || employeeStatusMatches(hr, l.employee?.employmentStatus, l.employee?.user?.status))
     && (!role || l.employee?.designation === role));
 }
 

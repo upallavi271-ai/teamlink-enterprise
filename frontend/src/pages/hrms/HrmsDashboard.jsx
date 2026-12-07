@@ -374,7 +374,7 @@ function MyDashboard() {
       <SectionLabel>My Day</SectionLabel>
       <StatRow columns={3} cells={[
         { value: todayRecord?.status || 'Not marked', label: "Today's Attendance", to: '/attendance' },
-        { value: leave.filter((l) => l.status === 'Pending').length, label: 'Leave Pending', to: '/leave' },
+        { value: leave.filter((l) => l.status === 'Pending' && l.pendingState !== 'duplicate').length, label: 'Leave Pending', to: '/leave' },
         { value: leave.filter((l) => l.status === 'Approved').length, label: 'Leave Approved', to: '/leave' },
       ]} />
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../api';
 import useClientFilters from '../components/ats/useClientFilters.jsx';
@@ -264,7 +264,12 @@ function ApplyLeaveModal({ types, employees, isHR, canOverride, onClose, onSaved
   // the day counted as Sick Leave needs none of this type's balance
   const over = !!(a && a.limited && days - (asSick ? asSick.days : 0) > a.available);
 
+  // ONE PRESS, ONE LEAVE (founder 2026-12-07): Submit pressed again while the first press was still saving sent the same leave
+  // again, and the same leave showed twice on the dashboard. While it saves the button is greyed and a second press does nothing.
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   async function submit() {
+    if (savingRef.current) return;
     setError('');
     if (!form.fromDate || (!half && !form.toDate)) { setError(half ? 'Choose the date.' : 'From and To dates are required.'); return; }
     if (!half && form.toDate < form.fromDate) { setError('To date cannot be before From date.'); return; }
@@ -272,6 +277,8 @@ function ApplyLeaveModal({ types, employees, isHR, canOverride, onClose, onSaved
     if (!half && (days <= 0 || (span && days > span))) { setError(`Days must be between 0.5 and ${span || 1}.`); return; }
     if (over && !(canOverride && override)) { setError(`Not enough ${form.type} balance: ${a.available} day(s) available, ${days} requested.`); return; }
     if (teamFull) { setError(teamLimit.message); return; }
+    savingRef.current = true;
+    setSaving(true);
     try {
       const made = await api.post('/leave', {
         handoverToIds: form.handoverToIds.length ? form.handoverToIds : undefined,
@@ -298,6 +305,8 @@ function ApplyLeaveModal({ types, employees, isHR, canOverride, onClose, onSaved
       onSaved();
     } catch (err) {
       setError(err.response?.data?.error || 'Could not submit the request');
+      savingRef.current = false;
+      setSaving(false);
     }
   }
 
@@ -305,7 +314,7 @@ function ApplyLeaveModal({ types, employees, isHR, canOverride, onClose, onSaved
     <Modal
       title="Apply Leave"
       onClose={onClose}
-      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={teamFull} title={teamFull ? 'Your team is full on these dates' : undefined} onClick={submit}>Submit</button></>}
+      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={teamFull || saving} title={teamFull ? 'Your team is full on these dates' : undefined} onClick={submit}>{saving ? 'Submitting…' : 'Submit'}</button></>}
     >
       {isHR && (
         <div className="field">
@@ -932,10 +941,13 @@ function RequestsTab({ isHR, canApprove, reloadKey, onReload }) {
         <LeaveRequestsTable
           requests={scoped}
           onOpen={setOpenId}
-          decidable={(r) => canApprove && r.status === 'Pending'}
+          decidable={(r) => canApprove && r.status === 'Pending' && r.pendingState !== 'duplicate'}
           renderActions={(r) => (
             <>
               {canApprove && r.status === 'Cancellation Requested' && <button className="btn btn-sm" onClick={() => confirmCancel(r)}>Confirm Cancel</button>}
+              {/* the same leave saved twice by pressing Submit twice (2026-12-07): the copy is cancelled, not approved or rejected -
+                  a rejected day can cost loss of pay, and the first request is decided as usual */}
+              {canApprove && r.status === 'Pending' && r.pendingState === 'duplicate' && <button className="btn btn-sm" title="This is a repeat of another request for the same day. Cancelling it changes nothing else." onClick={() => confirmCancel(r)}>Cancel copy</button>}
               <OwnCancelButton r={r} onDone={onReload} onError={setError} />
               {!r.mine && !isHR && r.status === 'Approved' && <button className="btn btn-sm" onClick={() => requestCancel(r.id)}>Request Cancellation</button>}
             </>

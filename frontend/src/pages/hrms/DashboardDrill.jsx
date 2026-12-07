@@ -261,6 +261,8 @@ export function DrillPanel({ drill, expected, params, onClose, onSwitch, switche
                       <td data-label="Action" style={{ whiteSpace: 'nowrap' }}>
                         {doneIds[r.reqId]
                           ? <span className={`status ${doneIds[r.reqId] === 'Approved' ? 'priority-low' : doneIds[r.reqId] === 'Rejected' ? 'priority-high' : 'priority-medium'}`}>{doneIds[r.reqId]}</span>
+                          : r.decidable === false
+                            ? null /* already decided (a leave list mixes Approved and Pending, 2026-12-07): nothing to approve */
                           : r.myTurn === false
                             ? <span className="small-muted" title="The approval goes step by step: it is another approver's turn now.">Waiting for {r.waitingFor || 'the next approver'}</span>
                             : <>

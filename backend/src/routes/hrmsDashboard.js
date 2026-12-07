@@ -437,7 +437,9 @@ async function buildDashboard(req, period) {
     // hrms-24 §9 — the charts, built from exactly the figures in the tiles.
     charts: [...(computed ? computed.charts : []), ...leaveBuilt.charts],
     leaveOverview: {
-      total: leaveRequests.length,
+      // a REPEAT (the same leave saved twice by pressing Submit twice, utils/leaveGenuine.js repeatIds) is not a request of its own:
+      // not counted and not listed (founder 2026-12-07: "no duplicates are visible on this")
+      total: leaveRequests.filter((l) => !(l.status === 'Pending' && pendingSplit.reasonOf.get(l.id) === 'duplicate')).length,
       pending: leaveRequests.filter((l) => l.status === 'Pending' && !pendingSplit.reasonOf.has(l.id)).length,
       approved: leaveRequests.filter((l) => l.status === 'Approved').length,
       rejected: leaveRequests.filter((l) => l.status === 'Rejected').length,
@@ -689,6 +691,8 @@ const LEAVE_COLS = [
   C('from', 'From', 'date'), C('to', 'To', 'date'), C('days', 'Days', 'num'), C('leaveStatus', 'Leave status'),
   C('applied', 'Applied on', 'date'), C('status', 'Employee status'),
 ];
+// the leave lists with Approve / Reject on the row also say who approves (founder 2026-12-07)
+const LEAVE_COLS_WHO = [...LEAVE_COLS.slice(0, 8), C('approver', 'Who approves'), ...LEAVE_COLS.slice(8)];
 
 const dstr = (v) => (v ? new Date(v).toISOString().slice(0, 10) : '');
 const personOf = (e) => ({ id: e.id, name: e.name, employeeCode: e.employeeCode, department: e.department || '', designation: e.designation || '' });
@@ -776,19 +780,40 @@ async function buildList(req, tile, part) {
   const LEVEL_WORD = { TL: 'TL', STL: 'STL', HR: 'HR', ASSISTANT_MANAGER: 'Asst Manager', MANAGER: 'Manager', SUPER_ADMIN: 'Super Admin' };
   const withChain = async (workflow, rows) => {
     const recIds = rows.map((r) => r.reqId).filter(Boolean);
-    const steps = recIds.length ? await prisma.approvalStep.findMany({ where: { workflow, recordId: { in: recIds }, level: { not: 'EMPLOYEE' } }, orderBy: { seq: 'asc' } }).catch(() => []) : [];
+    const steps = recIds.length ? await prisma.approvalStep.findMany({ where: { workflow, recordId: { in: recIds } }, orderBy: { seq: 'asc' } }).catch(() => []) : [];
     const byRec = new Map();
     steps.forEach((s) => { if (!byRec.has(s.recordId)) byRec.set(s.recordId, []); byRec.get(s.recordId).push(s); });
+    const AW = require('../utils/approvalWorkflow'); // eslint-disable-line global-require
     return rows.map((r) => {
-      const list = byRec.get(r.reqId) || [];
+      const every = byRec.get(r.reqId) || [];
+      const list = every.filter((s) => s.level !== 'EMPLOYEE');
       const now = list.filter((s) => s.status === 'Pending');
+      // the Super Admin (and an Internal HR login allowed to) may decide a LEAVE at any step - "Direct Super Admin Approval", the
+      // same right the chain popup gives - so the dashboard list offers Approve / Reject on every pending leave (founder 2026-12-07)
+      const direct = workflow === 'leave' && now.length > 0 && AW.hasDirectPower(req.user, workflow, every);
       return {
         ...r,
         chain: list.length ? list.map((s) => `${LEVEL_WORD[s.level] || s.level} ${s.approverName || ''}: ${STEP_WORD[s.status] || s.status}`.replace(/\s+/g, ' ')).join(' → ') : 'No chain yet (the first decision builds it)',
         waitingFor: now.map((s) => `${LEVEL_WORD[s.level] || s.level} ${s.approverName || ''}`.trim()).join(' / ') || null,
         // a request with no chain yet: the server builds it on the first decision and decides whether this login may act
         // a step waiting for the Super Admin (e.g. a TL's leave, utils/leadLeave.js) is any real Super Admin's turn
-        myTurn: list.length ? now.some((s) => s.approverUserId === req.user.id || (s.level === 'SUPER_ADMIN' && require('../utils/leadLeave').isRealSuperAdmin(req.user))) : true, // eslint-disable-line global-require
+        myTurn: list.length ? (direct || now.some((s) => s.approverUserId === req.user.id || (s.level === 'SUPER_ADMIN' && require('../utils/leadLeave').isRealSuperAdmin(req.user)))) : true, // eslint-disable-line global-require
+      };
+    });
+  };
+  // WHO APPROVES, AND APPROVE / REJECT RIGHT ON THE ROW (founder 2026-12-07: "pending requests untey approve/reject cheyadaniki andi
+  // evaru approve cheru ani akkade chudali"): a Pending row says whom it waits for and can be decided there (the same buttons, rules
+  // and chain as Leave Approvals below); a decided row says who decided it.
+  const withApprover = async (leaves) => {
+    const byReq = new Map(leaves.map((l) => [l.id, l]));
+    const rows = await withChain('leave', leaves.map(leaveRow)); // eslint-disable-line no-use-before-define
+    return rows.map((r) => {
+      const l = byReq.get(r.reqId) || {};
+      const pending = l.status === 'Pending';
+      return {
+        ...r,
+        decidable: pending,
+        approver: pending ? `Waiting for ${r.waitingFor || 'the first approver (the chain starts on the first decision)'}` : (l.decidedBy ? `${l.status} by ${l.decidedBy}` : ''),
       };
     });
   };
@@ -911,19 +936,27 @@ async function buildList(req, tile, part) {
       : { employeeId: { in: ids }, fromDate: { lt: dayStr.lt }, toDate: { gte: period.from }, ...(LEAVE_TILE_STATUS[tile] ? { status: LEAVE_TILE_STATUS[tile] } : {}) };
     let leaves = await prisma.leaveRequest.findMany({ where, orderBy: { fromDate: 'desc' } });
     if (tile === 'leavePending') { const g = await leaveGenuine.genuinePendingIds({ employeeIds: ids }); leaves = leaves.filter((l) => g.has(l.id)); }
+    // A REPEAT (the same leave saved twice by pressing Submit twice) is not listed: one row per leave (founder 2026-12-07).
+    let repeatsHidden = 0;
+    if (leaves.some((l) => l.status === 'Pending')) {
+      const rep = await leaveGenuine.repeatIds({ id: { in: leaves.filter((l) => l.status === 'Pending').map((l) => l.id) } });
+      repeatsHidden = leaves.filter((l) => rep.has(l.id)).length;
+      if (repeatsHidden) leaves = leaves.filter((l) => !rep.has(l.id));
+    }
     // Approved: ?part=full|half (the split the Leave overview shows next to the Approved tile).
     if (tile === 'leaveApproved' && (part === 'full' || part === 'half')) leaves = leaves.filter((l) => (part === 'half') === !!halfOf(l));
-    const note = tile === 'leaveUpcoming' ? 'Approved leave that starts after today.' : `Leave requests that overlap ${spanText(period)}.${tile === 'leaveApproved' ? ' One row per REQUEST: a person with two requests shows twice.' : ''}`;
-    return out({ note, columns: LEAVE_COLS, rows: leaves.map(leaveRow) });
+    const note = (tile === 'leaveUpcoming' ? 'Approved leave that starts after today.' : `Leave requests that overlap ${spanText(period)}.${tile === 'leaveApproved' ? ' One row per REQUEST: a person with two requests shows twice.' : ''}`)
+      + (repeatsHidden ? ` ${repeatsHidden} repeated ${repeatsHidden === 1 ? 'copy is' : 'copies are'} not shown (the same leave saved again by pressing Submit twice).` : '');
+    return out({ note, columns: LEAVE_COLS_WHO, rows: await withApprover(leaves), ...(leaves.some((l) => l.status === 'Pending') ? { decide: 'leave' } : {}) });
   }
 
   // ---- pending tasks (the state of things now) ----
   if (tile === 'taskLeave') {
     const gset = await leaveGenuine.genuinePendingIds({ employeeIds: ids });
     const leaves = (await prisma.leaveRequest.findMany({ where: { employeeId: { in: ids }, status: 'Pending' }, orderBy: { fromDate: 'desc' } })).filter((l) => gset.has(l.id));
-    const rows = await withChain('leave', leaves.map(leaveRow));
+    const rows = await withApprover(leaves);
     const gone = rows.filter((r) => LEFT_STATUSES.includes(r.status)).length;
-    return out({ note: 'Genuinely pending leave: the person still works here, it is not a duplicate and the dates are not long past. Others are under Leave > Pulse sync > Old pending.', columns: LEAVE_COLS, rows, decide: 'leave' });
+    return out({ note: 'Genuinely pending leave: the person still works here, it is not a duplicate and the dates are not long past. Others are under Leave > Pulse sync > Old pending.', columns: LEAVE_COLS_WHO, rows, decide: 'leave' });
   }
   if (tile === 'taskRegularization') {
     const regs = await prisma.attendanceRegularization.findMany({ where: { employeeId: { in: ids }, status: 'Pending' }, orderBy: { date: 'desc' } });
