@@ -175,7 +175,10 @@ prisma.$use(async (params, next) => {
   const result = await next(params);
   if (params.model === 'Employee' && /^(create|createMany|update|updateMany|upsert)$/.test(params.action)) {
     try { require('./utils/webmailAccess').afterWrite(params); } catch { /* the 5-minute run catches up */ } // eslint-disable-line global-require
-    // assets_: a person who left hands their assets back a few seconds later (assetsOnExit in utils, founder 2026-12-07); same 5-minute run.
+    // assets_: a person who left hands their assets on to their seat a few seconds later (assetsOnExit in utils, founder 2026-12-07); same 5-minute run.
+    try { require('./utils/assetsOnExit').afterWrite(params); } catch { /* the 5-minute run catches up */ } // eslint-disable-line global-require
+  } else if (params.model === 'PositionAssignment' && /^(create|createMany|update|updateMany|upsert)$/.test(params.action)) {
+    // assets_: somebody put in a seat gets the assets kept for that seat, a few seconds later
     try { require('./utils/assetsOnExit').afterWrite(params); } catch { /* the 5-minute run catches up */ } // eslint-disable-line global-require
   }
   return result;

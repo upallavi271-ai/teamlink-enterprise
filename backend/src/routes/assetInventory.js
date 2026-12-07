@@ -10,6 +10,8 @@ const { toCsv, toXlsx, toPdf } = require('../utils/tabularExport');
 const { notifyDataIo } = require('../utils/dataIoNotify');
 // Accounts spec S2: assets + repairs -> Journal & Ledgers (Accounts only reads).
 const AP = require('../utils/assetPosting');
+// An asset of somebody who left, waiting for the next person in their seat (founder 2026-12-07).
+const { keptSeatOf } = require('../utils/assetsOnExit');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -66,6 +68,8 @@ function present(a) {
     // the seat's own department — the filter and the screen use these.
     department: holder ? holder.department || null : deptOfSeat(a.location),
     seatDepartment: deptOfSeat(a.location),
+    // "Kept for seat EDU TL": it goes to the next person put in that seat (only while nobody holds it)
+    keptForSeat: !a.assignedToId ? ((keptSeatOf(a.history) || {}).seat || null) : null,
   };
 }
 

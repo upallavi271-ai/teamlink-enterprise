@@ -373,7 +373,7 @@ export default function Assets({ view, onOpen, onBack }) {
               <td className="cell-muted">{a.assignedTo ? <>{a.assignedToName}<EmployeeStatusTag employee={a.assignedTo} />{a.assignedTo.employeeCode ? <div className="small-muted">{a.assignedTo.employeeCode}</div> : null}</> : 'In stock'}</td>
               <td className="cell-muted">{a.seatDepartment ? <b>{a.location}</b> : '—'}</td>
               <td className="cell-muted">{a.department || '—'}{a.assignedTo && a.seatDepartment && a.seatDepartment !== a.assignedTo.department ? <div className="small-muted">seat is {a.seatDepartment}</div> : null}</td>
-              <td><span className={`status ${a.status === 'Available' ? 'active' : OUT_OF_USE.includes(a.status) ? 'rejected' : 'pending'}`}>{a.status}</span></td>
+              <td><span className={`status ${a.status === 'Available' ? 'active' : OUT_OF_USE.includes(a.status) ? 'rejected' : 'pending'}`}>{a.status}</span>{a.keptForSeat ? <div className="small-muted" title="It goes to the next person put in this seat">Kept for seat {a.keptForSeat}</div> : null}</td>
               <td>
                 <div className="asrep-row-actions">
                   {isHR && !OUT_OF_USE.includes(a.status) && <button className="btn btn-sm" onClick={() => assign(a)}>{a.assignedToId ? 'Transfer' : 'Assign'}</button>}
@@ -409,7 +409,7 @@ export default function Assets({ view, onOpen, onBack }) {
   }
   if (view === 'return') {
     return (
-      <FeatureScreen title="Asset Return" sub="Return an asset to the pool when an employee hands it back. When somebody leaves (Exited / Relieved), their assets go back to Available by themselves." onBack={onBack}>
+      <FeatureScreen title="Asset Return" sub="Return an asset to the pool when an employee hands it back. When somebody leaves (Exited / Relieved), their assets go by themselves to the person now in their seat (only kinds of item that person does not have yet); with nobody in the seat they are Available, kept for that seat, and go to the next person put in it." onBack={onBack}>
         {assetBar(null, assigned)}
         <FeatureTable
           heads={['Code', 'Asset', 'Held By', '']}
@@ -638,7 +638,7 @@ export default function Assets({ view, onOpen, onBack }) {
               <span>
                 <b>{a.name}</b> <span className="cell-muted">{a.assetCode}</span><br />
                 <span className="cell-muted" style={{ fontSize: 11.5 }}>
-                  {a.category || '—'}{a.assignedToName ? ` · with ${a.assignedToName}${a.assignedTo?.employeeCode ? ` (${a.assignedTo.employeeCode})` : ''}${a.assignedTo?.department ? ` · ${a.assignedTo.department}` : ''}` : ` · in stock${a.department ? ` · ${a.department}` : ''}`}{a.seatDepartment ? ` · seat ${a.location}` : ''}
+                  {a.category || '—'}{a.assignedToName ? ` · with ${a.assignedToName}${a.assignedTo?.employeeCode ? ` (${a.assignedTo.employeeCode})` : ''}${a.assignedTo?.department ? ` · ${a.assignedTo.department}` : ''}` : ` · in stock${a.department ? ` · ${a.department}` : ''}`}{a.seatDepartment ? ` · seat ${a.location}` : ''}{a.keptForSeat ? ` · kept for seat ${a.keptForSeat}` : ''}
                 </span>
               </span>
               <span className="asrep-row-actions" style={{ alignItems: 'center' }}>

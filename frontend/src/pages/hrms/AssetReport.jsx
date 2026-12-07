@@ -215,7 +215,7 @@ export default function AssetReport() {
                   <td><b>{a.assetCode}</b></td>
                   <td>{a.name}</td>
                   <td className="cell-muted">{a.category || '—'}{a.assetType ? ` · ${a.assetType}` : ''}</td>
-                  <td><span className={`status ${a.status === 'Available' ? 'active' : a.status === 'Retired' ? 'rejected' : 'pending'}`}>{a.status}</span></td>
+                  <td><span className={`status ${a.status === 'Available' ? 'active' : a.status === 'Retired' ? 'rejected' : 'pending'}`}>{a.status}</span>{a.keptForSeat ? <div className="small-muted">Kept for seat {a.keptForSeat}</div> : null}</td>
                   <td className="cell-muted">{a.allocation}</td>
                   <td>{a.assignedTo ? <>{a.assignedTo.name}<div className="small-muted">{a.assignedTo.employeeCode}</div></> : <span className="cell-muted">—</span>}</td>
                   <td className="cell-muted">{a.department || '—'}</td>
