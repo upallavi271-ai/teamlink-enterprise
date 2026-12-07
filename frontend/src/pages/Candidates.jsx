@@ -243,7 +243,7 @@ const MAIN_VIEWS = [
 ];
 const PIPE_SUBS = [
   { id: 'all', label: 'All', hint: 'Every application, any status', say: 'Every application you can see, whatever its status.' },
-  { id: 'active', label: 'Active', hint: 'Still in progress', say: 'Applications still moving through the steps. Move them to the next step here.' },
+  { id: 'active', label: 'Active', hint: 'Still in progress, before Selected (All = Active + On hold + Selected + Joined + Rejected)', say: 'Applications still moving through the steps before Selected. Move them to the next step here.' },
   { id: 'hold', label: 'On hold', hint: 'Applications on hold', say: 'Applications paused for now. Open one to start it again.' },
   { id: 'selected', label: 'Selected', hint: 'Selected, offer made or offer accepted', say: 'Selected, offer made or offer accepted — waiting to join.' },
   { id: 'joined', label: 'Joined', hint: 'Joined / hired', say: 'People who joined, with the joining date.' },
@@ -2422,7 +2422,7 @@ export default function Candidates() {
                   className="cv4-strip"
                   icon="trend"
                   title="Candidate pipeline"
-                  sub={ov ? `Active: ${nIn(subN('active'))} (the first six steps) · every application moves left to right — click a number to see exactly those applications` : 'Every application moves left to right — click a number to see those applications'}
+                  sub={ov ? `Active: ${nIn(subN('active'))} (the steps before Selected) · every application moves left to right — click a number to see exactly those applications` : 'Every application moves left to right — click a number to see those applications'}
                   extra={<button type="button" className="ak-panel-link cv4-hide" title="Hide (you can show it again)" onClick={() => hideStrip(true)}>Hide ×</button>}
                 >
                   <StageStrip
@@ -2449,8 +2449,7 @@ export default function Candidates() {
                   </div>
                   {tl && (
                     <p className="cv4-eq" role="note">
-                      <b>{`Active ${nIn(tl.active)}`}</b>
-                      {` + Joined ${nIn(tl.joined)} + On hold ${nIn(tl.hold)} + Rejected ${nIn(tl.rejected)} = `}
+                      {(() => { const sel = ((tl.steps || []).find((s) => s.id === 'offer') || {}).count || 0; return <><b>{`Active ${nIn(tl.active - sel)}`}</b>{` + Selected ${nIn(sel)} + Joined ${nIn(tl.joined)} + On hold ${nIn(tl.hold)} + Rejected ${nIn(tl.rejected)} = `}</>; })()}
                       <b>{`All applications ${nIn(tl.applications)}`}</b>
                       {` (${nIn(tl.people)} people — one person can have several applications)`}
                       {tallyFilters > 0 && <span className="cv4-eq-note">{' · Your filters are on, so only the matching applications are counted.'}</span>}

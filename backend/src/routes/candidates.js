@@ -612,7 +612,9 @@ function inPipelineSub(sub, r) {
     case 'rejected': return r.pipelineStatus === 'Rejected';
     case 'joined': return r.pipelineStatus === 'Joined';
     case 'selected': return ['SELECTED', 'OFFER', 'OFFER_ACCEPTED'].includes(r.currentStage);
-    default: return r.pipelineStatus === 'Active';
+    // ACTIVE = STILL IN PROGRESS, BEFORE SELECTED (founder 2026-12-07: "count tally avvatledhu" - Active 4,489 held the 478 Selected too, so the
+    // tabs added up to more than All). All = Active + On hold + Selected + Joined + Rejected.
+    default: return r.pipelineStatus === 'Active' && !['SELECTED', 'OFFER', 'OFFER_ACCEPTED'].includes(r.currentStage);
   }
 }
 
