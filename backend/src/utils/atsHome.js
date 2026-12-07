@@ -3607,9 +3607,43 @@ async function homeList(user, b, setId, q = {}) {
       }
     }
   }
+  // THE INVOICE BESIDE A JOINING (founder 2026-12-07: "joined daggara ... respective client dhi invoice pakkana display avvali, vallu pay chesara
+  // ledha ani kuda kanipinchali"): the joined rows of this page carry their invoice (number, date, due by the client's payment terms, amount,
+  // received, paid or not), or "no invoice yet" with the client's terms - only for the logins that see client money (clientRedact full / billing)
+  let invoiceCol = false;
+  if (set.kind === 'app') {
+    const pageJoined = rows.slice((page - 1) * size, page * size).filter((r) => ['JOINED', 'HIRED'].includes(r.stage));
+    const level = (() => { try { return require('./clientRedact').clientLevelFor(user); } catch { return 'min'; } })(); // eslint-disable-line global-require
+    if (pageJoined.length && ['full', 'billing'].includes(level)) {
+      invoiceCol = true;
+      const prisma = require('../db'); // eslint-disable-line global-require
+      const cands = [...new Set(pageJoined.map((r) => r.candidateId).filter(Boolean))];
+      const clientIds = [...new Set(pageJoined.map((r) => r.clientKey).filter((v) => v && v !== '__internal__'))];
+      const [invs, cls] = await Promise.all([
+        prisma.invoice.findMany({ where: { candidateId: { in: cands }, status: { not: 'Cancelled' } }, select: { id: true, candidateId: true, requirementId: true, clientId: true, invoiceNumber: true, invoiceDate: true, dueDate: true, amount: true, gst: true, tds: true, receivedAmount: true, status: true, paidDate: true, createdAt: true } }).catch(() => []),
+        prisma.client.findMany({ where: { id: { in: clientIds } }, select: { id: true, paymentDue: true } }).catch(() => []),
+      ]);
+      const dueOf = new Map(cls.map((c) => [c.id, c.paymentDue || null]));
+      const today = dateRange.istDayOf(new Date());
+      pageJoined.forEach((r) => {
+        if (r.clientKey === '__internal__') return;
+        const mine = invs.filter((v) => v.candidateId === r.candidateId && (!v.requirementId || v.requirementId === r.requirementId) && (!r.clientKey || v.clientId === r.clientKey))
+          .sort((x, y) => String(y.invoiceDate || '').localeCompare(String(x.invoiceDate || '')) || (y.createdAt - x.createdAt));
+        const terms = dueOf.get(r.clientKey) || null;
+        const v = mine[0];
+        if (!v) { r.invoice = { none: true, terms }; return; }
+        const total = Math.round(((Number(v.amount) || 0) + (Number(v.gst) || 0)) * 100) / 100;
+        const net = Math.max(0, total - (Number(v.tds) || 0));
+        const got = Number(v.receivedAmount) || 0;
+        const paid = v.status === 'Paid' || (net > 0 && got >= net - 1);
+        const state = paid ? 'Paid' : got > 0 ? 'Part paid' : (v.dueDate && String(v.dueDate).slice(0, 10) < today ? 'Overdue' : 'Not paid');
+        r.invoice = { id: v.id, number: v.invoiceNumber || null, date: v.invoiceDate || null, due: v.dueDate || null, total, received: got, state, paidDate: v.paidDate || null, terms, more: mine.length - 1 };
+      });
+    }
+  }
   return {
     id: setId, title: set.title, kind: set.kind === 'event' ? 'event' : set.kind,
-    total: all.length, filtered: rows.length, page, pageSize: size,
+    total: all.length, filtered: rows.length, page, pageSize: size, invoiceCol,
     rows: rows.slice((page - 1) * size, page * size).map(({ clientKey, recKey, tlKey, bdeKey, ...r }) => (bdeTeam ? r : (({ bde, ...rest }) => rest)(r))), // eslint-disable-line no-unused-vars
     facets, picked, search: term, searchable: !!SEARCH_OF[set.kind],
     dateField: dateDef ? dateDef[0] : null, dateFrom: dFrom || null, dateTo: dTo || null,

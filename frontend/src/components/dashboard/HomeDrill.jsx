@@ -206,6 +206,21 @@ function RollCell({ r, onRoll, busy }) {
   );
 }
 
+// THE CLIENT'S INVOICE FOR A JOINING (founder 2026-12-07): number and date, due day (the client's payment terms), amount, paid or not
+const INV_TONE = { Paid: 'green', 'Part paid': 'amber', 'Not paid': 'grey', Overdue: 'red' };
+const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+function InvoiceCell({ v }) {
+  if (!v) return <span className="hd-sub">—</span>;
+  if (v.none) return <><span className="hd-sub" style={{ color: '#b45309', fontWeight: 600 }}>No invoice yet</span>{v.terms && <div className="hd-sub">{`Pay: ${v.terms}`}</div>}</>;
+  return (
+    <>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}><b>{v.number || 'Invoice'}</b><StatusChip tone={INV_TONE[v.state] || 'grey'} status={v.state} /></div>
+      <div className="hd-sub">{`${inr(v.total)}${v.state === 'Part paid' ? ` · got ${inr(v.received)}` : ''}${v.date ? ` · ${shortDate(v.date)}` : ''}`}</div>
+      <div className="hd-sub">{v.state === 'Paid' ? (v.paidDate ? `Paid ${shortDate(v.paidDate)}` : 'Paid') : (v.due ? `Due ${shortDate(v.due)}` : (v.terms ? `Pay: ${v.terms}` : ''))}{v.more > 0 ? ` · +${v.more} more` : ''}</div>
+    </>
+  );
+}
+
 function Rows({ data, onClose, onRoll, rollBusy }) {
   const rows = data.rows || [];
   const k = data.kind;
@@ -214,14 +229,16 @@ function Rows({ data, onClose, onRoll, rollBusy }) {
     const joinList = rows.some((r) => r.joinHow);
     const bdeView = rows.some((r) => 'bde' in r);
     const ivCol = rows.some((r) => r.interviewAt);
+    const invCol = !!data.invoiceCol || rows.some((r) => r.invoice);
     return (
       <table className="hd-tbl">
-        <thead><tr><th>Candidate</th><th>Requirement</th><th>Client</th><th>Step</th>{ivCol && <th>Interview</th>}<th>{joinList ? 'Joining date' : 'Due'}</th>{joinList && <th>Roll status</th>}<th>Updated</th><th aria-label="Open" /></tr></thead>
+        <thead><tr><th>Candidate</th><th>Requirement</th><th>Client</th>{invCol && <th>Invoice</th>}<th>Step</th>{ivCol && <th>Interview</th>}<th>{joinList ? 'Joining date' : 'Due'}</th>{joinList && <th>Roll status</th>}<th>Updated</th><th aria-label="Open" /></tr></thead>
         <tbody>{rows.map((r) => (
           <tr key={r.id}>
             <td><b className="hd-name">{r.candidate}</b>{(r.recruiter || (bdeView && r.bde)) && <div className="hd-sub">{r.recruiter ? `${r.recruiter}${r.recruiterSeat ? ` · ${r.recruiterSeat}` : ''}` : r.bde}</div>}<ReplacementTags row={r} onlyFor /></td>
             <td>{r.requirement}{r.reqCode && <div className="hd-sub">{r.reqCode}</div>}</td>
             <td>{r.client || '—'}</td>
+            {invCol && <td style={{ minWidth: 170 }}><InvoiceCell v={r.invoice} /></td>}
             <td><StatusChip status={r.step} tone={r.left ? 'red' : undefined} />{r.left && r.dropNote && <div className="hd-sub">{r.dropNote}</div>}<RejectWhy w={r.rejectWhy} /><ReplacementTags row={r} onlyBy /></td>
             {ivCol && <td><InterviewCell r={r} /></td>}
             <td>{joinList ? <JoinCell r={r} /> : <DueCell r={r} />}</td>
