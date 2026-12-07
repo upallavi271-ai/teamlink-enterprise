@@ -47,6 +47,7 @@ import '../../components/interviews/Interviews.css';
 import { Modal } from '../../components/proto.jsx';
 // B4 (2026-10-06): the interview panel, each person's feedback, meeting links.
 import PanelView from '../../components/interviews/PanelView.jsx';
+import ClientMeetLinks from '../../components/interviews/ClientMeetLinks.jsx'; // one standing meeting link per client (founder 2026-12-07)
 import PanelPicker from '../../components/interviews/PanelPicker.jsx';
 import MeetingLinkButton from '../../components/interviews/MeetingLinkButton.jsx';
 import InterviewTools from '../../components/interviews/InterviewTools.jsx'; // market wave 2026-11-21: scorecard, briefing, recordings, AI notes, voice feedback, summary, scheduling
@@ -955,11 +956,20 @@ export default function InterviewCalendar() {
 
   const sectionTabs = (
     <div className="iv4-seg" role="tablist" aria-label="Calendar section" style={{ margin: '0 0 12px' }}>
-      {[['interviews', 'Interviews'], ['all', 'All my calendar']].map(([id, label]) => (
+      {[['interviews', 'Interviews'], ['meet', 'Client Meet links'], ['all', 'All my calendar']].map(([id, label]) => (
         <button key={id} type="button" role="tab" aria-selected={section === id} className={section === id ? 'is-on' : ''} onClick={() => setSection(id)}>{label}</button>
       ))}
     </div>
   );
+  if (section === 'meet') {
+    return (
+      <div className="ivcal-page iv4">
+        <div className="ak-page-head iv4-head"><div><h1>{tr('Interview Calendar')}</h1><p>One meeting link for each client: copy it while booking an interview.</p></div></div>
+        {sectionTabs}
+        <ClientMeetLinks />
+      </div>
+    );
+  }
   if (section === 'all') {
     return (
       <div className="ivcal-page iv4">

@@ -250,5 +250,7 @@ prisma.$use(require('./utils/responseMemo').prismaHook());
 require('./utils/joinedElsewhere').hook(prisma);
 // one fact, every screen: interview done -> the step; the step moved on -> the calendar; Joined -> the joining fields (utils/stepSync.js, 2026-11-28)
 require('./utils/stepSync').hook(prisma);
+// one meeting link per client: the first link stays the client's, an online interview without a link gets it (utils/clientMeet.js, 2026-12-07)
+require('./utils/clientMeet').hook(prisma);
 
 module.exports = prisma;

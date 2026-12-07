@@ -676,6 +676,55 @@ router.post('/interviews/:id/panel/:pid/feedback', async (req, res) => {
   return respondWith(res, app.id, { message: `Saved. ${member.name}: ${card.data.recommendation}.` });
 });
 
+// CLIENT MEET LINKS (founder 2026-12-07, utils/clientMeet.js): one standing interview link per client, listed on the Interview Calendar's
+// "Client Meet links" tab for the BDE to copy. The list = the clients this login sees; whoever may book interviews sets or changes a link.
+router.get('/client-meet-links', async (req, res) => {
+  try {
+    const CM = require('../utils/clientMeet'); // eslint-disable-line global-require
+    const [clients, links, mayEdit] = await Promise.all([
+      prisma.client.findMany({
+        where: { AND: [clientWhere(req.user), { OR: [{ clientType: null }, { clientType: { not: 'Internal' } }] }, { OR: [{ status: null }, { status: { notIn: ['Archived'] } }] }] },
+        select: { id: true, name: true, ownerDepartment: true, status: true },
+        orderBy: { name: 'asc' },
+      }),
+      CM.all(),
+      can(req.user, 'ats', 'interviews', 'Schedule Interview', 'edit'),
+    ]);
+    // the link the client's interviews used last, offered as "Keep this link" where no standing link is saved yet (nothing is written by itself)
+    const lastUsed = new Map();
+    const noLink = clients.filter((c) => !links.has(c.id)).map((c) => c.id);
+    for (let i = 0; i < noLink.length; i += 400) {
+      // eslint-disable-next-line no-await-in-loop
+      const got = await prisma.application.findMany({
+        where: { interviewMeetingLink: { startsWith: 'https://' }, requirement: { clientId: { in: noLink.slice(i, i + 400) }, internal: false } },
+        select: { interviewMeetingLink: true, interviewAt: true, requirement: { select: { clientId: true } } },
+        orderBy: { interviewAt: 'desc' },
+      });
+      got.forEach((a) => { const k = a.requirement.clientId; if (!lastUsed.has(k)) lastUsed.set(k, { url: a.interviewMeetingLink, at: a.interviewAt }); });
+    }
+    const rows = clients.map((c) => { const l = links.get(c.id); const lu = lastUsed.get(c.id); return { clientId: c.id, client: c.name, department: c.ownerDepartment || null, inactive: c.status === 'Inactive', url: l ? l.url : null, byName: l ? l.byName : null, at: l ? l.at : null, how: l ? l.how : null, lastUsed: lu ? lu.url : null, lastUsedAt: lu ? lu.at : null }; });
+    res.json({ rows, mayEdit, withLink: rows.filter((r) => r.url).length });
+  } catch (e) { res.status(500).json({ error: 'Could not load the client links.' }); }
+});
+router.put('/client-meet-links/:clientId', async (req, res) => {
+  if (!(await can(req.user, 'ats', 'interviews', 'Schedule Interview', 'edit'))) return res.status(403).json({ error: SCHEDULE_BY_BDE, code: 'BDE_BOOKS' });
+  const client = await prisma.client.findFirst({ where: { AND: [{ id: String(req.params.clientId || '') }, clientWhere(req.user)] }, select: { id: true, name: true } });
+  if (!client) return res.status(404).json({ error: 'Client not found.' });
+  const CM = require('../utils/clientMeet'); // eslint-disable-line global-require
+  const raw = String((req.body && req.body.url) || '').trim();
+  const before = await CM.get(client.id);
+  if (!raw) {
+    await CM.set(client.id, '', req.user);
+    await logAudit({ userId: req.user.id, action: 'Client meeting link removed', entity: 'Client', entityId: client.id, fromValue: before ? before.url : '—', toValue: '—' });
+    return res.json({ ok: true, url: null, message: `${client.name} has no standing link now.` });
+  }
+  const chk = require('../utils/interviewMeet').checkLink(raw); // eslint-disable-line global-require
+  if (!chk.ok) return res.status(400).json({ error: chk.error });
+  const v = await CM.set(client.id, chk.url, req.user);
+  await logAudit({ userId: req.user.id, action: 'Client meeting link set', entity: 'Client', entityId: client.id, fromValue: before ? before.url : '—', toValue: chk.url });
+  return res.json({ ok: true, url: v.url, warning: chk.warning || null, message: `Saved. Every online interview of ${client.name} uses this link.` });
+});
+
 router.get('/interviews/meeting-link/setup', async (req, res) => {
   // eslint-disable-next-line global-require
   res.json(await require('../utils/meetingLinks').setupReport());
@@ -686,9 +735,19 @@ router.post('/interviews/:id/meeting-link', async (req, res) => {
   if (!app) return undefined;
   if (!app.interviewAt) return res.status(409).json({ error: 'Book the date and time first.' });
   if (String(app.interviewMode || '').toLowerCase().includes('person')) return res.status(409).json({ error: 'This interview is in person, so it needs no meeting link.' });
+  const r = app.requirement || {};
+  // THE CLIENT'S OWN LINK FIRST (founder 2026-12-07): no new meeting each time - the client's standing link is put on the interview
+  if (!r.internal && r.clientId) {
+    const cl = await require('../utils/clientMeet').get(r.clientId); // eslint-disable-line global-require
+    if (cl) {
+      await prisma.application.update({ where: { id: app.id }, data: { interviewMeetingLink: cl.url } });
+      await logAudit({ userId: req.user.id, action: "Meeting link set — the client's standing link", entity: 'Application', entityId: app.id, fromValue: app.interviewMeetingLink || '—', toValue: cl.url });
+      await require('../utils/interviewMeet').sendInvites(app.id, 'rescheduled', { actor: req.user, reason: 'The meeting link is added' }).catch(() => null); // eslint-disable-line global-require
+      return respondWith(res, app.id, { message: `${(r.client && r.client.name) || 'The client'}'s meeting link is on the interview and sent to the candidate.`, meetingLink: cl.url });
+    }
+  }
   // eslint-disable-next-line global-require
   const ML = require('../utils/meetingLinks');
-  const r = app.requirement || {};
   const company = r.internal ? 'TeamLink' : (r.client && r.client.name) || '';
   const made = await ML.createMeeting({
     title: `Interview: ${app.candidate.name} — ${r.title || 'Requirement'}${company ? ` (${company})` : ''}`,
