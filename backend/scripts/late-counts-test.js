@@ -146,6 +146,12 @@ async function api() {
     const bym = await get(SA, `?month=${sep}`);
     ok(bym.status === 200 && of(bym, other) && of(bym, other).lop !== null && of(bym, other).lop === LC.lopFor(of(bym, other).late, PC.lateRuleFor(sep, st.late), bym.body.freeLateArrivals), 'for a pay month the loss of pay follows the payroll rule', bym.body && of(bym, other));
 
+    // the Attendance Dashboard's Late coming filter (founder 2026-12-07): a picked day is counted in its pay month
+    const byDay = await get(SA, `?ofDate=${DAYS[7]}`);
+    ok(byDay.status === 200 && byDay.body.month === sep && of(byDay, other) && of(byDay, other).late === of(bym, other).late && of(byDay, five).late === of(bym, five).late, 'a picked day (ofDate) is counted in the pay month it falls in', byDay.body && { month: byDay.body.month, sep });
+    const one = await get(SA, `${q}&format=csv&min=1&employeeId=${two.e.id}`);
+    ok(one.status === 200 && one.text.includes(two.e.employeeCode) && !one.text.includes(five.e.employeeCode), 'the file follows the employee picked', one.text.slice(0, 600));
+
     const csv = await get(SA, `${q}&format=csv&min=3&q=zzlc`);
     ok(csv.status === 200 && csv.text.includes(five.e.employeeCode) && csv.text.includes(other.e.employeeCode) && !csv.text.includes(two.e.employeeCode), 'the file follows "3 or more"', csv.text.slice(0, 600));
     const exact = await get(SA, `${q}&format=csv&min=3&exact=1&q=zzlc`);

@@ -536,7 +536,7 @@ module.exports = function registerSelfAttendance(router, { getConfig, methodsOf,
   });
 
   // WHO CAME LATE, HOW MANY TIMES (founder 2026-12-01; utils/lateCounts.js). ?month=YYYY-MM (a pay month; default the running one)
-  // or ?from&to. ?format=csv|xlsx gives the file, narrowed by ?min=N&exact=1&department=&q= like the screen. Anybody who approves or
+  // or ?from&to, or ?ofDate=YYYY-MM-DD (the pay month of that day). ?format=csv|xlsx gives the file, narrowed by ?min=N&exact=1&department=&q= like the screen. Anybody who approves or
   // exports attendance sees the people in their own scope; the file needs the export right.
   router.get('/late-counts', async (req, res, next) => {
     try {
@@ -561,7 +561,9 @@ module.exports = function registerSelfAttendance(router, { getConfig, methodsOf,
         if (D.eachDay(from, to).length > 93) return res.status(400).json({ error: 'Pick at most three months of dates.' });
         label = `${from} to ${to}`;
       } else {
-        month = req.query.month ? String(req.query.month) : current;
+        // ?ofDate=YYYY-MM-DD: the pay month that day falls in (the Attendance Dashboard's Late coming filter, founder 2026-12-07)
+        const ofDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.ofDate || '')) ? String(req.query.ofDate) : '';
+        month = req.query.month ? String(req.query.month) : ofDate ? PC.monthOfDate(ofDate, settings.cycle).month : current;
         if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return res.status(400).json({ error: 'month must be YYYY-MM.' });
         const c = PC.cycleOf(month, settings.cycle);
         ({ from, to } = c);
@@ -591,6 +593,7 @@ module.exports = function registerSelfAttendance(router, { getConfig, methodsOf,
         const q = String(req.query.q || '').trim().toLowerCase();
         const picked = rows.filter((r) => LC.matches(r.late, req.query.min, req.query.exact === '1')
           && (!req.query.department || r.department === req.query.department)
+          && (!req.query.employeeId || r.employeeId === String(req.query.employeeId))
           && (!q || `${r.employeeCode} ${r.name}`.toLowerCase().includes(q)));
         await logAudit({ userId: req.user.id, action: `Late coming counts exported (${req.query.format.toUpperCase()})`, entity: 'Attendance', toValue: `${label} · ${picked.length} employee(s)` });
         const headers = ['Period', 'Code', 'Name', 'Department', 'Team', 'Team Lead', 'Late comings', 'Of which approved', 'Of which waiting for approval', ...(month ? ['Loss of pay days for late coming'] : []), 'Late days (date and check-in)'];

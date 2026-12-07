@@ -107,6 +107,12 @@ const NOTE_NAME = { ...Object.fromEntries(NOTES.map((c) => [c.key, c.label])), n
 const SUMMED = CARDS.map((c) => c.key);
 const hintOf = (k, r) => (r && k.hintOf ? k.hintOf(r) : k.hint);
 const t12 = (t) => (t ? clock12(String(t).slice(0, 5)) : '—');
+// LATE COMING FILTER (founder 2026-12-07: "daily attendance dashboard lo kuda late coming count kanipinchali, filter late coming ani
+// pedithe dantlo employee ravali, dantlo enni sarlu late coming ani ravali"): the same count as Attendance > Late coming and payroll
+// (GET /attendance/late-counts) - approved, waiting and unexplained late arrivals all count.
+const nth = (n) => { const sfx = ['th', 'st', 'nd', 'rd']; const v = n % 100; return `${n}${sfx[(v - 20) % 10] || sfx[v] || sfx[0]}`; };
+const LATE_STATE = { approved: ['Approved', 'green'], pending: ['Waiting', 'orange'], rejected: ['Rejected', 'red'], none: ['Not explained', 'red'] };
+const LATE_MINS = [1, 2, 3, 4, 5];
 
 // `preset` = { from, to, q, tile, n }: the Monthly summary opened this period / person / count here (n changes each time).
 // `onOpenSummary` draws the calendar button that opens the Monthly summary.
@@ -124,6 +130,8 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
   const [src, setSrc] = useState(''); // Source filter: '' | web | biometric | pulse | hr
   const [openRow, setOpenRow] = useState(null);
   const [q, setQ] = useState('');
+  const [lateMin, setLateMin] = useState(''); // '' | '1'..'5': only the people late at least that many times
+  const [late, setLate] = useState(null); // the late counts of the period below
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -151,6 +159,19 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
       .catch((e) => { if (mine === seq.current) setError(e.response?.data?.error || 'Could not load the attendance report. Please try again.'); });
   }, [from, to, dept, emp, how, src]);
 
+  // THE LATE COUNT'S PERIOD: a day or a week is counted in its PAY MONTH (where every 3 late = 1 loss of pay day); a month or From - To
+  // is counted in exactly those dates (up to three months; longer -> the pay month of the last day).
+  const spanDays = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000) + 1;
+  const lateBy = mode === 'day' || mode === 'week' || spanDays > 93 ? { ofDate: to } : { from, to };
+  const lateSeq = useRef(0);
+  useEffect(() => {
+    if (!hasReport) return;
+    const mine = ++lateSeq.current;
+    api.get('/attendance/late-counts', { params: lateBy })
+      .then((res) => { if (mine === lateSeq.current) setLate(res.data); })
+      .catch(() => { if (mine === lateSeq.current) setLate(null); });
+  }, [from, to, mode, hasReport]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // The page around the report (daily marking, regularizations) follows its period.
   useEffect(() => { if (onRangeChange) onRangeChange(from, to); }, [from, to]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -172,12 +193,20 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
   };
   const s = q.trim().toLowerCase();
   const list = rowsAll.filter((x) => match(x) && (!s || `${x.name} ${x.employeeCode} ${x.department} ${x.designation || ''}`.toLowerCase().includes(s)));
+  const lateAll = ((late && late.rows) || []).filter((x) => (!dept || x.department === dept) && (!emp || x.employeeId === emp));
+  const lateOf = new Map(lateAll.map((x) => [x.employeeId, x]));
+  const lateOptions = LATE_MINS.map((n) => ({ value: String(n), label: n === 1 ? 'Late at least once' : `Late ${n} or more times`, count: lateAll.filter((x) => x.late >= n).length }));
+  const lateList = lateMin ? lateAll.filter((x) => x.late >= Number(lateMin) && (!s || `${x.name} ${x.employeeCode} ${x.department} ${x.teamLead || ''}`.toLowerCase().includes(s))) : [];
+  const lateIn = late ? (late.month ? 'this pay month' : 'these dates') : '';
   const punchTotal = list.reduce((n, x) => n + (x.punchCount || 0), 0);
   const page = usePaged(list, 50);
 
   // Typing a From or To date opens exactly that period (the From – To choice), whatever Day / Week / Month was on.
   const pickDates = (f, t) => { setCustom({ from: f, to: t < f ? f : t }); setMode('range'); setPick(noPick); };
-  const choose = (kpi, part = '', note = '', leave = '') => setPick((cur) => (cur.kpi === kpi && cur.part === part && cur.note === note && cur.leave === leave ? noPick : { kpi, part, note, leave }));
+  const choose = (kpi, part = '', note = '', leave = '') => {
+    setLateMin(''); // a tile shows its days again
+    setPick((cur) => (cur.kpi === kpi && cur.part === part && cur.note === note && cur.leave === leave ? noPick : { kpi, part, note, leave }));
+  };
   const noPick = { kpi: '', part: '', note: '', leave: '' };
 
   async function exportExcel() {
@@ -201,6 +230,7 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
   // The date-wise report finds a person by name / code, so hand it the code of the employee picked above.
   const empCode = () => { const o = (data?.facets?.employeeId || []).find((x) => x.value === emp); const m = o && /\(([^()]+)\)\s*$/.exec(o.label); return m ? m[1] : ''; };
   const dateWise = (format) => exportFile('/attendance/biometric', { ...(from === to ? { date: from } : { from, to }), ...(dept ? { department: dept } : {}), ...(emp ? { q: empCode() } : {}), ...(src ? { punchSource: src } : {}), format }, `first-check-in-last-check-out-${span}.${format}`);
+  const lateFile = (format) => exportFile('/attendance/late-counts', { ...lateBy, min: lateMin || 1, ...(dept ? { department: dept } : {}), ...(emp ? { employeeId: emp } : {}), ...(q.trim() ? { q: q.trim() } : {}), format }, `late-coming-${lateMin ? `${lateMin}-or-more-` : ''}${late && late.month ? late.month : span}.${format}`);
   const punchLog = (format) => exportFile('/attendance/punch-log', { from, to, ...base, format }, `punch-log-${span}.${format}`);
   const exportItems = [
     { heading: 'Attendance report' },
@@ -211,6 +241,9 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
     { heading: 'Punch log' },
     { key: 'p1', label: 'Excel (.xlsx)', run: () => punchLog('xlsx') },
     { key: 'p2', label: 'CSV (.csv)', run: () => punchLog('csv') },
+    { heading: `Late coming count${lateMin ? ` (${lateMin}+ times)` : ''}` },
+    { key: 'l1', label: 'Excel (.xlsx)', run: () => lateFile('xlsx') },
+    { key: 'l2', label: 'CSV (.csv)', run: () => lateFile('csv') },
   ];
 
   const c = data ? data.cards : {};
@@ -273,7 +306,11 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
         <FacetSelect label="Department" allLabel="All departments" value={dept} onChange={(v) => { setDept(v); setPick(noPick); }} options={data?.facets?.department || []} loading={!data} />
         <FacetSelect label="Employee" allLabel="Everyone" value={emp} onChange={(v) => { setEmp(v); setPick(noPick); }} options={data?.facets?.employeeId || []} loading={!data} />
         <FacetSelect label="Check-in method" allLabel="Any method" value={how} onChange={(v) => { setHow(v); setPick(noPick); }} options={data?.facets?.how || []} loading={!data} />
-        {(dept || emp || how || src) && <button type="button" className="btn btn-sm att-kr-clear" onClick={() => { setDept(''); setEmp(''); setHow(''); setSrc(''); }}>Clear filters</button>}
+        {hasReport && (
+          <FacetSelect label="Late coming" allLabel="Everyone" total={data ? data.people : lateAll.length} value={lateMin} onChange={(v) => { setLateMin(v); setPick(noPick); if (v) setTimeout(() => { const el = document.getElementById('att-kr-late'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80); }} options={lateOptions} loading={!late}
+            title={late ? `How many times each person came late, counted in ${late.label}. Approved, waiting and unexplained late comings all count.` : 'Late coming'} />
+        )}
+        {(dept || emp || how || src || lateMin) && <button type="button" className="btn btn-sm att-kr-clear" onClick={() => { setDept(''); setEmp(''); setHow(''); setSrc(''); setLateMin(''); }}>Clear filters</button>}
       </div>
 
       <SourceFilter value={src} onChange={(v) => { setSrc(v); setPick(noPick); }} totals={data?.facets?.punchSource} />
@@ -298,7 +335,7 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
 
           <div className="att-kr-cards">
             <div className={`att-kr-card tone-navy head${!pick.kpi ? ' on' : ''}`}>
-              <button type="button" className="att-kr-main" onClick={() => setPick(noPick)} title="Everyone on the rolls in this period, with each person's status. Click to list them all.">
+              <button type="button" className="att-kr-main" onClick={() => { setPick(noPick); setLateMin(''); }} title="Everyone on the rolls in this period, with each person's status. Click to list them all.">
                 <span className="v">{data.headcount}</span>
                 <span className="l">Headcount</span>
                 <span className="h">{data.single ? `${data.people} on the rolls — click to list all` : `${data.people} people × days — click to list all`}</span>
@@ -361,7 +398,40 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
             {data.workedOnOff ? <> <b>{data.workedOnOff}</b> worked on a week off / holiday (counted in Present etc., tagged in the list).</> : null}
           </div>
 
-          <div className="att-kr-list" id="att-kr-days">
+          {lateMin && (
+            <div className="att-kr-list" id="att-kr-late" style={{ scrollMarginTop: 96 }}>
+              <div className="att-kr-list-head">
+                <b>Late coming — {Number(lateMin) === 1 ? 'late at least once' : `${lateMin} or more times`}</b>
+                {' '}<span className="small-muted">— {lateList.length} {lateList.length === 1 ? 'person' : 'people'} · counted in {late ? late.label : '…'}{late && late.rule ? ` · every ${late.rule.every} late = ${late.rule.days} loss of pay day${late.rule.days === 1 ? '' : 's'}` : ''}</span>
+                <button type="button" className="btn btn-sm" onClick={() => setLateMin('')}>Show all days</button>
+                <input type="search" placeholder="Search name, ID, department, team lead" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
+              </div>
+              <ScrollTable maxHeight="60vh">
+                <table>
+                  <thead>
+                    <tr><th>Name</th><th>Employee ID</th><th>Department</th><th>Team lead</th><th title="Every late arrival counts: approved, waiting and not explained">Times late</th><th>Approved</th><th>Waiting</th>{late && late.month ? <th title="Payroll's rule for late coming in this pay month">Loss of pay for late</th> : null}<th>Late days (came at)</th></tr>
+                  </thead>
+                  <tbody>
+                    {lateList.map((x) => (
+                      <tr key={x.employeeId}>
+                        <td><b>{x.name}</b>{x.left ? <div className="small-muted">Left</div> : null}</td>
+                        <td>{x.employeeCode}</td>
+                        <td className="cell-muted">{x.department || '—'}</td>
+                        <td className="cell-muted">{x.teamLead || '—'}</td>
+                        <td><span className={`att-kr-pill tone-${x.late >= 3 ? 'red' : 'orange'}`}><b>{x.late}</b> {x.late === 1 ? 'time' : 'times'}</span></td>
+                        <td>{x.approved || 0}</td>
+                        <td>{x.waiting || 0}</td>
+                        {late && late.month ? <td>{x.lop ? `${x.lop} day${x.lop === 1 ? '' : 's'}` : '—'}</td> : null}
+                        <td>{(x.days || []).map((d) => <span key={d.date} className={`att-kr-pill tone-${(LATE_STATE[d.state] || LATE_STATE.none)[1]}`} title={(LATE_STATE[d.state] || LATE_STATE.none)[0]}>{fmtDay(d.date)}{d.checkIn ? ` · ${t12(d.checkIn)}` : ''}</span>)}</td>
+                      </tr>
+                    ))}
+                    {lateList.length === 0 && <tr><td colSpan="9" className="att-kr-empty">{late ? `Nobody was late ${Number(lateMin) === 1 ? 'even once' : `${lateMin} or more times`} in ${late.label}.` : 'Loading…'}</td></tr>}
+                  </tbody>
+                </table>
+              </ScrollTable>
+            </div>
+          )}
+          {!lateMin && <div className="att-kr-list" id="att-kr-days">
             <div className="att-kr-list-head">
               <b>{listTitle}</b> <span className="small-muted">— {list.length} {list.length === 1 ? 'day' : 'days'} · {punchTotal.toLocaleString()} {punchTotal === 1 ? 'punch' : 'punches'}</span>
               {pick.kpi && <button type="button" className="btn btn-sm" onClick={() => setPick(noPick)}>Show all days</button>}
@@ -390,7 +460,12 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
                       </td>
                       <td style={{ whiteSpace: 'nowrap' }}><Intervals intervals={x.intervals} total={x.intervalMinutes} hrSet={x.hrSetTimes} hasPunches={(x.punchTimes || []).length > 0} /></td>
                       <td className="cell-muted">{x.howText || x.how || '—'}{x.workLocation ? <div className="small-muted">{x.workLocation}</div> : null}</td>
-                      <td><span className={`att-kr-pill tone-${CARDS.find((k) => k.key === x.tile)?.tone || 'grey'}`}>{NAME[x.tile] || x.kpiLabel}{x.session ? ` · ${x.session === 'First half' ? '1st half' : '2nd half'}` : ''}</span>{(x.notes || []).map((nk) => <span key={nk} className="att-kr-pill tone-orange">{NOTE_NAME[nk]}</span>)}{x.halfLeave ? <HalfLeaveChip state={x.halfLeave} half={x.halfLeaveHalf} by={x.halfLeaveBy} /> : null}{x.latePermissionText ? <span className={`att-kr-pill tone-${x.lateExcused ? 'green' : 'orange'}`}>{x.latePermissionText}</span> : null}{x.awlText ? <span className="att-kr-pill tone-red" title="No leave applied: payroll counts extra loss of pay">{x.awlText}</span> : null}{x.workedOnOff ? <span className="att-kr-pill tone-blue" title={`Came in on a ${x.workedOnOff}`}>Worked on {x.workedOnOff.startsWith('holiday') ? 'holiday' : 'week off'}</span> : null}</td>
+                      <td><span className={`att-kr-pill tone-${CARDS.find((k) => k.key === x.tile)?.tone || 'grey'}`}>{NAME[x.tile] || x.kpiLabel}{x.session ? ` · ${x.session === 'First half' ? '1st half' : '2nd half'}` : ''}</span>{(x.notes || []).map((nk) => <span key={nk} className="att-kr-pill tone-orange">{NOTE_NAME[nk]}</span>)}{(() => {
+                        // which late arrival this is in the late count's period ("3rd late this pay month")
+                        const lc = (x.notes || []).includes('late') && lateOf.get(x.employeeId);
+                        const at = lc ? (lc.days || []).findIndex((d) => d.date === x.date) : -1;
+                        return at >= 0 ? <span className={`att-kr-pill tone-${at + 1 >= 3 ? 'red' : 'orange'}`} title={`Late arrival ${at + 1} of ${lc.late} in ${late.label}`}>{nth(at + 1)} late {lateIn}</span> : null;
+                      })()}{x.halfLeave ? <HalfLeaveChip state={x.halfLeave} half={x.halfLeaveHalf} by={x.halfLeaveBy} /> : null}{x.latePermissionText ? <span className={`att-kr-pill tone-${x.lateExcused ? 'green' : 'orange'}`}>{x.latePermissionText}</span> : null}{x.awlText ? <span className="att-kr-pill tone-red" title="No leave applied: payroll counts extra loss of pay">{x.awlText}</span> : null}{x.workedOnOff ? <span className="att-kr-pill tone-blue" title={`Came in on a ${x.workedOnOff}`}>Worked on {x.workedOnOff.startsWith('holiday') ? 'holiday' : 'week off'}</span> : null}</td>
                       <td className="att-kr-why">{x.reason}</td>
                     </tr>
                   ), openRow === `${x.employeeId}|${x.date}` && <tr key={`${x.employeeId}|${x.date}|d`}><td colSpan="12"><PunchDetails list={x.allPunches || x.punchList} /></td></tr>])}
@@ -401,7 +476,7 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
               </table>
             </ScrollTable>
             {page.total > 0 && <Pager page={page} noun="days" />}
-          </div>
+          </div>}
         </>
       )}
 
