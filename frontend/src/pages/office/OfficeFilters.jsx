@@ -16,6 +16,8 @@ import MultiPick from '../../components/MultiPick.jsx';
 import { money, currentMonthSel } from './officeUtil';
 import './officefilters.css';
 
+const VIEW_KEY = 'oe-month-view';
+
 export const OFFICE_BLANK = {
   q: '', category: '', vendor: '', gst: '', status: '', mode: '', source: '', repeats: '',
 };
@@ -84,13 +86,17 @@ export function OfficeFilterBar({
     if (v && !oneMonth) setPv({ from: mFrom, to: mTo, preset: 'custom' });
     if (!v) setPv(ALL_TIME);
     set({ repeats: v === 'average' ? 'NotYearly' : '' });
+    // founder 2026-12-07: the reading picked here is kept when another month is picked
+    try { localStorage.setItem(VIEW_KEY, v || ''); } catch { /* private mode */ }
   };
   // Picking ONE month shows each yearly bill's share of that month at once (founder 2026-12-05); "This month" above still
   // shows what was actually paid. All time cannot be split, so the split view is dropped there.
   const pickPeriod = (v) => {
     setPv(v);
     if (isAllTime(v)) { if (f.repeats === 'NotYearly') set({ repeats: '' }); return; }
-    if (!f.repeats && String(v.from).slice(0, 7) === String(v.to).slice(0, 7)) set({ repeats: 'NotYearly' });
+    let kept = '';
+    try { kept = localStorage.getItem(VIEW_KEY) || ''; } catch { kept = ''; }
+    if (!f.repeats && kept !== 'actual' && String(v.from).slice(0, 7) === String(v.to).slice(0, 7)) set({ repeats: 'NotYearly' });
   };
   const clearAll = () => { setF(OFFICE_BLANK); setPv(ALL_TIME); };
   return (

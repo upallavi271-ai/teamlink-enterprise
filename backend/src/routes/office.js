@@ -1970,7 +1970,9 @@ router.get('/overview', async (req, res) => {
     },
     filtered: lf.active,
     ...facts,
-    kpi: ledgerTotals(scope.inPeriod),
+    // founder 2026-12-07: in the split view the cards carry each yearly bill's share of the months, as the table does
+    kpi: ledgerTotals(String(req.query.repeats || '') === 'NotYearly' && range.from && range.to && !range.all
+      ? scope.inPeriod.concat(yearlyShares(scope.all, lf.tests, range.from, range.to)) : scope.inPeriod),
     statutory: CAL_DUE,
   });
 });
