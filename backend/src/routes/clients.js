@@ -125,9 +125,11 @@ router.param('id', async (req, res, next, id) => {
     select: { id: true },
   });
   if (!inScope) return res.status(403).json(OUT_OF_SCOPE);
-  // A recruiting TL sees client names only (2026-10-29): no client page, nothing on it. Not the BDE TL (a BDE reader).
-  if (scopeOf(req.user).atsRole === 'TL' && !(await can(req.user, 'ats', 'clients', 'Client Detail', 'view'))) {
-    return res.status(403).json({ error: 'Client details are for the BDE team. Your requirements show the client name.', code: 'names_only' });
+  // A recruiting TL (not the BDE TL) READS the client page of a client in her scope (founder 2026-12-07, "Show details to TL"), cut to her
+  // level by shapeClient (clientRedact 'min': no fee, no money) with the tabs of tabsFor('tl') (no agreement, invoices, payments, contacts).
+  // She still changes nothing on it (2026-10-29 rule kept for every write).
+  if (req.method !== 'GET' && scopeOf(req.user).atsRole === 'TL' && !(await can(req.user, 'ats', 'clients', 'Client Detail', 'view'))) {
+    return res.status(403).json({ error: 'Only the BDE team changes client details. You can read them here.', code: 'names_only' });
   }
   req.client = client;
   return next();
