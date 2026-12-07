@@ -231,6 +231,10 @@ async function prepare({ employee, actor, input = {}, today = positions.today() 
   if (deptChanged && !tl && !stl) warnings.push(`team lead / senior team lead to be assigned (the old ones belonged to ${employee.department || 'the old department'}).`);
   if (!seat) warnings.push('seat to be assigned (none was chosen).');
   if (!designation) warnings.push('designation is empty.');
+  { // what HR recorded when they left (Exit follow-up): said, never blocking
+    const f = await prisma.hrExitFollowUp.findUnique({ where: { employeeId: employee.id } }).catch(() => null);
+    if (f && f.rehire && f.rehire !== 'Yes') warnings.push(`taking this person back was marked "${f.rehire}"${f.rehireReason ? `: ${f.rehireReason}` : ''}.`);
+  }
   return {
     plan: {
       employee, user, date, department, deptChanged, designation, next, seat, formerHolder, tl, stl, roleCode, location, remarks, employeeType,

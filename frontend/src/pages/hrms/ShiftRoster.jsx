@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ShiftRequestsFold } from './EverydayControls.jsx';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext.jsx';
 import SimpleRecordPage from '../../components/SimpleRecordPage.jsx';
@@ -98,6 +99,7 @@ export default function ShiftRoster() {
         statuses={['Scheduled', 'Completed']}
         decisions={['Completed']}
       />
+      <ShiftRequestsFold />
     </div>
   );
 }

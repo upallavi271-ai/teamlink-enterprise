@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { RemoteFold } from './hrms/RemoteWork.jsx';
+import { OldDatesFold } from './hrms/EverydayControls.jsx';
 import api from '../api';
 import { useAuth } from '../context/AuthContext.jsx';
 import TabsPage from '../components/TabsPage.jsx';
@@ -1063,7 +1064,7 @@ export default function Attendance() {
     ...(isHR && !user?.systemAccount ? [{ key: 'mine', label: 'My Attendance', element: <MyAttendance /> }] : []),
     // PUNCH LOG FOR EVERYONE BUT HR (founder 2026-10-29): an employee sees their own punches, a TL their team (server scope).
     ...(!isHR ? [{ key: 'punchlog', label: 'Punch log', element: <PunchLogTab isHR={false} /> }] : []),
-    { key: 'regularization', label: 'Regularization', element: <><RegularizationTab isHR={isHR} canDecide={canDecide} /><RemoteFold /></> },
+    { key: 'regularization', label: 'Regularization', element: <><RegularizationTab isHR={isHR} canDecide={canDecide} /><RemoteFold /><OldDatesFold /></> },
     // LATE COMING: everyone with an employee record can tell why they were late; approvers see the requests waiting on them.
     { key: 'late', label: 'Late coming', element: <LateComing isHR={isHR} canDecide={canDecide} /> },
     { key: 'methods', label: 'Check-in Methods', element: <MethodsTab canEdit={canEditPolicy} canAssign={canAssignMethods} canAlerts={canImportHistory} /> },

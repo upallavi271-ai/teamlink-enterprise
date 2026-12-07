@@ -466,6 +466,7 @@ router.post('/regularizations', async (req, res) => {
   if (!own) return res.status(404).json({ error: 'No employee record linked to this account' });
   { const sys = await systemRequesterError(own, 'attendance regularization'); if (sys) return res.status(403).json({ error: sys }); }
   if (!date) return res.status(400).json({ error: 'date is required' });
+  { const old = await require('../utils/everydayControls').oldDateRefusal(req.user, 'correction', date, reason); if (old) return res.status(400).json({ error: old, code: 'OLD_DATE' }); } // no limit until set
   const regularization = await prisma.attendanceRegularization.create({ data: { employeeId: own.id, date, requestedCheckIn, requestedCheckOut, reason } });
   await logAudit({ userId: req.user.id, action: 'Attendance regularization requested', entity: 'AttendanceRegularization', entityId: regularization.id });
   // The chain goes down with the request. If the ladder has no rung above

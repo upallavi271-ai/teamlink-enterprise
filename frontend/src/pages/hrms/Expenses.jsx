@@ -1,12 +1,15 @@
 import { useState } from 'react';
+import { useClaimRules, ClaimRulesLine, ClaimRulesFold } from './EverydayControls.jsx';
 import SimpleRecordPage from '../../components/SimpleRecordPage.jsx';
 import DataIoBar from '../../components/dataio/DataIoBar.jsx';
 
 export default function Expenses() {
   // Bumped after an import so the list below reloads.
   const [reloadKey, setReloadKey] = useState(0);
+  const claim = useClaimRules(); // the company's categories and limits (empty = as before)
   return (
     <div>
+      <ClaimRulesLine data={claim.data} />
       {/* Export all (everyone in scope; own claims without the export right) ·
           Export one employee · Import historical claims with the compulsory
           sample — no bills, no approval steps, no notifications
@@ -25,7 +28,7 @@ export default function Expenses() {
         detailLabel="Notes"
         showCategory
         categoryLabel="Category"
-        categoryOptions={['Food', 'Travel', 'Accommodation', 'Other']}
+        categoryOptions={claim.data?.categories || ['Food', 'Travel', 'Accommodation', 'Other']}
         showLocation
         showDate
         dateLabel="Date"
@@ -41,6 +44,7 @@ export default function Expenses() {
         statuses={['Pending', 'Approved', 'Reimbursed', 'Rejected']}
         decisions={['Approved', 'Reimbursed', 'Rejected']}
       />
+      <ClaimRulesFold data={claim.data} onSaved={claim.load} />
     </div>
   );
 }

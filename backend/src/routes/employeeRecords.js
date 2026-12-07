@@ -301,6 +301,12 @@ function employeeRecordRouter(type, { createRoles = null, attachments: withFiles
       }
     }
 
+    // The company's claim rules (utils/everydayControls.js): a limit per category and, when switched on, no repeat claim.
+    if (type === 'EXPENSE') {
+      const stop = await require('../utils/everydayControls').claimRefusal(employeeId, req.body); // eslint-disable-line global-require
+      if (stop) return res.status(400).json({ error: stop });
+    }
+
     // EXPENSE: how the employee wants to be paid (founder 2026-10-30: QR, phone number, bank details)
     let pay = {};
     if (type === 'EXPENSE' && req.body.payMethod) {
@@ -321,6 +327,11 @@ function employeeRecordRouter(type, { createRoles = null, attachments: withFiles
     const reach = await reachable(req, req.params.id);
     if (reach.error === 404) return res.status(404).json({ error: 'Record not found' });
     if (reach.error) return res.status(403).json(OUT_OF_SCOPE);
+    // a category whose claims need a bill is not approved or paid without one
+    if (type === 'EXPENSE') {
+      const stop = await require('../utils/everydayControls').claimApprovalRefusal(reach.record, status); // eslint-disable-line global-require
+      if (stop) return res.status(409).json({ error: stop });
+    }
     // ASSET COMPLAINTS (2026-10-19, utils/assetComplaints.js): a "Report a problem" ticket can be Approved / Rejected / set back to Open and nobody
     // decides their own; an approved REPAIR complaint becomes a repair job for the assets vendor. A plain asset REQUEST is untouched.
     if (type === 'ASSET') {

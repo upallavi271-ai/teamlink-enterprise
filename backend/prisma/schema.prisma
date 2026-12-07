@@ -6761,6 +6761,9 @@ model HrExitFollowUp {
   recoveryAmount   Float?
   recoveredAmount  Float?
   recoveryStatus   String?
+  // may this person be taken back (2026-12-05): Yes / No / Only with approval, and why
+  rehire           String?
+  rehireReason     String?
   note             String?
   updatedByName    String?
   createdAt        DateTime @default(now())
@@ -6796,4 +6799,45 @@ model HrCutoffSignoff {
   createdAt DateTime @default(now())
 
   @@unique([month, checkKey])
+}
+
+// ---------------------------------------------------------------------------
+// EVERYDAY HR CONTROLS (HR gap area 16, 2026-12-05): promotion records and shift change requests. utils/promotions.js and
+// utils/shiftRequests.js.
+// ---------------------------------------------------------------------------
+model HrPromotion {
+  id              String    @id @default(cuid())
+  employeeId      String
+  fromDesignation String?
+  toDesignation   String
+  effectiveDate   String
+  reason          String
+  status          String    @default("Proposed")
+  proposedById    String?
+  proposedByName  String?
+  decidedByName   String?
+  decidedAt       DateTime?
+  decisionNote    String?
+  createdAt       DateTime  @default(now())
+
+  @@index([employeeId])
+}
+
+model HrShiftRequest {
+  id            String    @id @default(cuid())
+  employeeId    String
+  fromShift     String?
+  toShift       String
+  fromDate      String
+  reason        String
+  status        String    @default("Waiting")
+  decidedById   String?
+  decidedByName String?
+  decidedAt     DateTime?
+  decisionNote  String?
+  appliedAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([employeeId])
+  @@index([status])
 }

@@ -452,6 +452,8 @@ app.use('/api/pay-benefits', hrAreas.payBenefits);
 app.use('/api/exit-follow-up', hrAreas.exitFollowUp);
 app.use('/api/payroll-cutoff', hrAreas.payrollCutoff);
 app.use('/api/hr-summary', hrAreas.hrSummary);
+app.use('/api/hr-controls', hrAreas.hrControls);
+setInterval(() => { try { if (!require('./utils/sandbox').isSandbox()) require('./utils/shiftRequests').applyDue().catch(() => {}); } catch { /* not ready */ } }, 30 * 60000).unref(); // a shift approved for a later date
 // Confidential complaints + POSH, and the fair disciplinary process (HR gap area 7; both switched off until the Super Admin turns them on).
 app.use('/api/complaints', require('./routes/complaints').complaints);
 app.use('/api/discipline-process', require('./routes/complaints').process);

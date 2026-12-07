@@ -18,6 +18,7 @@ const LEAVING = ['Notice Period', 'Exit Process'];
 const KINDS = ['Resigned by choice', 'Asked to leave', 'Agreed by both', 'Contract or internship ended', 'Stopped coming', 'Retired', 'Other'];
 const REGRET = ['Yes', 'No', 'Not sure'];
 const RECOVERY = ['Nothing to recover', 'To recover', 'Recovered', 'Let off'];
+const REHIRE = ['Yes', 'No', 'Only with approval'];
 const SETTLE_DAYS = 30; // the same 30 days the HR audit check uses
 
 const FIELDS = [
@@ -30,6 +31,8 @@ const FIELDS = [
   { key: 'recoveryAmount', type: 'money', label: 'Amount to recover (Rs)' },
   { key: 'recoveredAmount', type: 'money', label: 'Amount recovered (Rs)' },
   { key: 'note', type: 'long', label: 'Note' },
+  { key: 'rehire', type: 'select', options: REHIRE, label: 'May be taken back' },
+  { key: 'rehireReason', type: 'text', label: 'Why', max: 500 },
 ];
 
 const monthsOf = (v) => Math.min(36, Math.max(3, Number.parseInt(v, 10) || 12));
@@ -106,7 +109,7 @@ async function overview(user, query = {}) {
   const money = (rowsOf, pick) => K.money(rowsOf.reduce((a, x) => a + (pick(x.follow) || 0), 0));
   const toRecover = list.filter((x) => x.follow && x.follow.recoveryStatus === 'To recover');
   return {
-    months: monthsOf(query.months), kinds: KINDS, regret: REGRET, recovery: RECOVERY, settleLimit: SETTLE_DAYS,
+    months: monthsOf(query.months), kinds: KINDS, regret: REGRET, recovery: RECOVERY, rehire: REHIRE, settleLimit: SETTLE_DAYS,
     rows: list,
     summary: {
       left: left.length, leaving: list.length - left.length, undated,
@@ -140,6 +143,7 @@ async function save(user, employeeId, body) {
   if (c.data.recoveryStatus === 'To recover' && !c.data.recoveryFor) return K.bad('Write what is to be recovered.');
   if (c.data.recoveredAmount && c.data.recoveryAmount != null && c.data.recoveredAmount > c.data.recoveryAmount) return K.bad('More is shown as recovered than is to be recovered.');
   if (c.data.dutiesRemindedOn && c.data.dutiesRemindedOn > K.istToday()) return K.bad('The reminder date is in the future.');
+  if (c.data.rehire && c.data.rehire !== 'Yes' && !c.data.rehireReason) return K.bad('Write why this person may not simply be taken back.');
   const data = { ...c.data, updatedByName: user.name || null };
   await prisma.hrExitFollowUp.upsert({ where: { employeeId: person.id }, create: { employeeId: person.id, ...data }, update: data });
   await K.audit(user, 'Exit follow-up saved', 'HrExitFollowUp', person.id, `${person.employeeCode || ''} ${data.exitKind || ''}`.trim());
@@ -158,8 +162,8 @@ async function table(user, query = {}) {
   }
   return {
     name: 'Exit follow-up',
-    headers: ['Employee code', 'Name', 'Department', 'Joined', 'Last working day', 'Reason', 'Kind of exit', 'A loss we mind', 'Early leaver', 'Notice days', 'Served', 'Short by', 'Assets still held', 'Paid after leaving', 'Recovery', 'To recover', 'Recovered', 'Duties reminded on'],
-    rows: o.rows.map((x) => [x.code, x.name, x.department, x.joined, x.lwd, x.reason, f(x).exitKind, f(x).regrettable, x.early, x.noticeDays, x.servedDays, x.shortfallDays || '', x.assets.join('; '), x.paidAfterAmount || '', f(x).recoveryStatus, f(x).recoveryAmount, f(x).recoveredAmount, f(x).dutiesRemindedOn]),
+    headers: ['Employee code', 'Name', 'Department', 'Joined', 'Last working day', 'Reason', 'Kind of exit', 'A loss we mind', 'Early leaver', 'Notice days', 'Served', 'Short by', 'Assets still held', 'Paid after leaving', 'Recovery', 'To recover', 'Recovered', 'Duties reminded on', 'May be taken back', 'Why'],
+    rows: o.rows.map((x) => [x.code, x.name, x.department, x.joined, x.lwd, x.reason, f(x).exitKind, f(x).regrettable, x.early, x.noticeDays, x.servedDays, x.shortfallDays || '', x.assets.join('; '), x.paidAfterAmount || '', f(x).recoveryStatus, f(x).recoveryAmount, f(x).recoveredAmount, f(x).dutiesRemindedOn, f(x).rehire, f(x).rehireReason]),
   };
 }
 

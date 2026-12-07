@@ -19,6 +19,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { isHR as hasHrmsAdmin, isSuperAdmin } from '../../permissions';
 import './performance-merged.css';
 import Fold from '../../components/Fold.jsx';
+import { PromotionsFold } from './EverydayControls.jsx';
 
 // Who the Recruiter joinings tab is for: Super Admin, the HR / Admin desk,
 // TLs (their team) and recruiters (their own). The server scopes the rows.
@@ -83,7 +84,10 @@ export default function PerformanceDevelopment() {
       label: 'Reports',
       element: (
         <GoalSections tab="reports" firstLabel="Review scores" keys={['cycles', 'objections', 'talks', 'plans', 'lists']}>
-          <Performance />
+          <>
+            <Performance />
+            <PromotionsFold />
+          </>
         </GoalSections>
       ),
     },

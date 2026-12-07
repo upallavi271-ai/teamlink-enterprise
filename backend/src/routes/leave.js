@@ -534,6 +534,9 @@ router.post('/', async (req, res, next) => {
     // Super Admin is a system account: never a requester on the chain.
     const sys = await systemRequesterError(employee, 'leave');
     if (sys) return res.status(403).json({ error: sys });
+    // how far back leave may be asked (utils/everydayControls.js; no limit until the Super Admin sets one)
+    const old = await require('../utils/everydayControls').oldDateRefusal(req.user, 'leave', fromDate, reason); // eslint-disable-line global-require
+    if (old) return res.status(400).json({ error: old, code: 'OLD_DATE' });
     // NO DUPLICATES (HRMS item 8): the same person cannot apply again for a day that already has a leave (any type) waiting or approved.
     {
       const clash = await duplicateOf({ employeeId, fromDate, toDate, halfDay });

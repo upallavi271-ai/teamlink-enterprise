@@ -20,6 +20,7 @@ function Section() {
     { key: 'dutiesRemindedOn', label: 'Confidentiality duties reminded on', type: 'date' }, { key: 'dutiesNote', label: 'How they were reminded' },
     { key: 'recoveryStatus', label: 'Recovery', type: 'select', options: data.recovery }, { key: 'recoveryFor', label: 'What is to be recovered' },
     { key: 'recoveryAmount', label: 'Amount to recover (Rs)', type: 'number' }, { key: 'recoveredAmount', label: 'Amount recovered (Rs)', type: 'number' }, { key: 'note', label: 'Note', type: 'long' },
+    { key: 'rehire', label: 'May be taken back', type: 'select', options: data.rehire }, { key: 'rehireReason', label: 'Why (needed unless Yes)' },
   ];
   const initial = editing ? Object.fromEntries(fields.map((f) => [f.key, editing.follow?.[f.key] ?? ''])) : null;
   const follow = (x) => x.follow || {};
@@ -36,9 +37,9 @@ function Section() {
       {s.undated > 0 && <div className="drg-off">{s.undated} people are marked as left with no last working day, so they are not listed here.</div>}
       <Tabs label="Exit follow-up views" value={view} onChange={(v) => { setView(v); setEditing(null); }} tabs={[['people', 'People'], ['settle', 'Settlements'], ['money', 'Assets and money'], ['patterns', 'Early leavers and kinds']]} />
       {editing && <FieldsForm key={editing.employeeId} title={`${editing.name}${editing.lwd ? `, last day ${fmt(editing.lwd)}` : ''}`} fields={fields} initial={initial} onSubmit={(v) => api.put(`${BASE}/${editing.employeeId}`, v)} onDone={() => { setEditing(null); load(); }} onCancel={() => setEditing(null)} />}
-      {view === 'people' && <Table empty="Nobody has left or resigned in this time." head={['Employee', 'Last day', 'Kind of exit', 'A loss we mind', 'Notice', 'Duties reminded', '']} rows={data.rows.map((x) => (
+      {view === 'people' && <Table empty="Nobody has left or resigned in this time." head={['Employee', 'Last day', 'Kind of exit', 'A loss we mind', 'Notice', 'Duties reminded', 'Take back', '']} rows={data.rows.map((x) => (
         <tr key={x.employeeId}><td><b>{x.name}</b><div className="small-muted">{x.department}{x.reason ? ` · ${x.reason}` : ''}</div></td><td>{fmt(x.lwd)}{!x.left && <div className="small-muted">serving notice</div>}</td><td>{follow(x).exitKind || '—'}</td><td>{follow(x).regrettable || '—'}</td>
-          <td>{x.hrStarted ? 'Entered by HR' : x.noticeDays === null || x.servedDays === null ? '—' : x.shortfallDays ? <span className="drg-late">{x.shortfallDays} days short</span> : 'Served'}</td><td>{fmt(follow(x).dutiesRemindedOn)}</td>
+          <td>{x.hrStarted ? 'Entered by HR' : x.noticeDays === null || x.servedDays === null ? '—' : x.shortfallDays ? <span className="drg-late">{x.shortfallDays} days short</span> : 'Served'}</td><td>{fmt(follow(x).dutiesRemindedOn)}</td><td title={follow(x).rehireReason || ''}>{follow(x).rehire || '—'}</td>
           <td className="drg-row-actions"><button type="button" className="btn btn-sm" onClick={() => setEditing(x)}>Record</button></td></tr>))} />}
       {view === 'settle' && <Table empty="Nobody left in this time." head={['Employee', 'Last day', 'Settlement', 'Settled on', 'Days taken', 'Days waiting']} rows={data.rows.filter((x) => x.left).map((x) => (
         <tr key={x.employeeId} className={(x.settleDays ?? x.waitingDays) > data.settleLimit ? 'drg-row-warn' : ''}><td>{x.name}</td><td>{fmt(x.lwd)}</td><td>{x.settlement}</td><td>{fmt(x.settledOn)}</td><td>{x.settleDays ?? '—'}</td><td>{x.waitingDays ?? '—'}</td></tr>))} />}

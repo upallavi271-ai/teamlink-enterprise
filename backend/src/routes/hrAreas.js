@@ -9,6 +9,7 @@
 //   /api/exit-follow-up      utils/exitFollowUp.js      (Employee Services > Resignation)
 //   /api/payroll-cutoff      utils/cutoffChecks.js      (Payroll & Compensation; areas 14-15)
 //   /api/hr-summary          utils/hrSummary.js         (HRMS Dashboard)
+//   /api/hr-controls         utils/everydayControls.js, promotions.js, shiftRequests.js (inside existing screens; area 16)
 // ---------------------------------------------------------------------------
 const express = require('express');
 const { requireAuth } = require('../middleware/auth');
@@ -23,6 +24,9 @@ const P = require('../utils/payBenefits');
 const X = require('../utils/exitFollowUp');
 const Q = require('../utils/cutoffChecks');
 const S = require('../utils/hrSummary');
+const E = require('../utils/everydayControls');
+const PR = require('../utils/promotions');
+const SH = require('../utils/shiftRequests');
 const { can, requirePerm } = require('../middleware/auth');
 
 const run = (fn) => async (req, res, next) => {
@@ -168,4 +172,27 @@ hrSummary.put('/targets', run((req) => S.saveTargets(req.user, req.body)));
 hrSummary.put('/note', run((req) => S.saveNote(req.user, req.body)));
 hrSummary.get('/export', run(async (req, res) => sendTable(req, res, 'HrSummary', await S.table(req.user, { month: req.query.month, what: req.query.what }))));
 
-module.exports = { budget, mobility, contract, remote, payBenefits, exitFollowUp, payrollCutoff, hrSummary };
+// Everyday controls: who may do what is decided in the utils files.
+const hrControls = router();
+hrControls.get('/claim-rules', run(() => E.claimRules()));
+hrControls.put('/claim-rules', run((req) => E.saveClaimRules(req.user, req.body)));
+hrControls.get('/old-date-rules', run(async (req) => ({ ...(await E.oldRules()), canSet: req.user.role === 'SUPER_ADMIN' })));
+hrControls.put('/old-date-rules', run((req) => E.saveOldRules(req.user, req.body)));
+hrControls.get('/approval-pattern', run((req) => E.approvalPattern(req.user, { days: req.query.days })));
+hrControls.get('/approval-pattern/export', run(async (req, res) => sendTable(req, res, 'ApprovalPattern', await E.patternTable(req.user, { days: req.query.days }))));
+hrControls.get('/promotions', run((req) => PR.overview(req.user)));
+hrControls.put('/promotions/rule', run((req) => PR.saveRule(req.user, req.body)));
+hrControls.post('/promotions', run((req) => PR.propose(req.user, req.body)));
+hrControls.post('/promotions/:id/decide', run((req) => PR.decide(req.user, req.params.id, req.body)));
+hrControls.delete('/promotions/:id', run((req) => PR.remove(req.user, req.params.id)));
+hrControls.get('/promotions/export', run(async (req, res) => sendTable(req, res, 'Promotion', await PR.table(req.user, { what: req.query.what }))));
+hrControls.get('/shift/context', run((req) => SH.context(req.user)));
+hrControls.put('/shift/settings', run((req) => SH.saveSettings(req.user, req.body)));
+hrControls.get('/shift/requests', run((req) => SH.list(req.user)));
+hrControls.post('/shift/requests', run((req) => SH.ask(req.user, req.body)));
+hrControls.post('/shift/requests/:id/cancel', run((req) => SH.cancel(req.user, req.params.id)));
+hrControls.post('/shift/requests/:id/decide', run((req) => SH.decide(req.user, req.params.id, req.body)));
+hrControls.get('/shift/history/:employeeId', run((req) => SH.history(req.user, req.params.employeeId)));
+hrControls.get('/shift/export', run(async (req, res) => sendTable(req, res, 'ShiftRequest', await SH.table(req.user))));
+
+module.exports = { budget, mobility, contract, remote, payBenefits, exitFollowUp, payrollCutoff, hrSummary, hrControls };
