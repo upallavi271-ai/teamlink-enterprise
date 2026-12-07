@@ -875,8 +875,10 @@ const REPORTS = {
   } },
 };
 
+// Goals are hidden from Monthly Targets (founder 2026-12-07), so their two follow-up lists are not offered either.
+const HIDDEN_REPORTS = ['no-goal', 'goal-follow-up'];
 function reportList(a) {
-  return Object.entries(REPORTS).filter(([, r]) => !r.payOnly || a.pay).map(([key, r]) => ({ key, title: r.title, questions: r.questions }));
+  return Object.entries(REPORTS).filter(([key, r]) => !HIDDEN_REPORTS.includes(key) && (!r.payOnly || a.pay)).map(([key, r]) => ({ key, title: r.title, questions: r.questions }));
 }
 async function report(a, key) {
   if (!a.hr) return HR_ONLY();

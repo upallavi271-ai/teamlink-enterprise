@@ -53,8 +53,8 @@ async function leftPeople(ctx) {
 const NEW_CHECKS = [
   // ---- Goals and reviews ----
   {
-    key: 'no-target-or-goal', group: 'People records', title: 'People with no target or goal of their own', severity: 'Low', questions: [217, 477],
-    why: 'Work without a written target or goal cannot be reviewed fairly. Only people here 90 days or more are listed.',
+    key: 'no-target-or-goal', group: 'People records', title: 'People with no target of their own', severity: 'Low', questions: [217, 477],
+    why: 'Work without a written target cannot be reviewed fairly. Only people here 90 days or more are listed.',
     async run(ctx) {
       const since = monthsBack(ctx.today, 3);
       const [working, joining, records, goals] = await Promise.all([
@@ -67,7 +67,7 @@ const NEW_CHECKS = [
       const dept = new Set(joining.filter((t) => t.scope === 'DEPARTMENT').map((t) => String(t.scopeKey).toLowerCase()));
       const cutoff = shiftDay(ctx.today, -90);
       return working.filter((e) => !has.has(e.id) && dayOf(e.dateOfJoining) && dayOf(e.dateOfJoining) <= cutoff).map((e) => ({
-        ...who(e), detail: `No monthly target, joining target or goal is set for this person${dept.has(String(e.department || '').toLowerCase()) ? ' (the department has a joining target)' : ''}.`,
+        ...who(e), detail: `No monthly target or joining target is set for this person${dept.has(String(e.department || '').toLowerCase()) ? ' (the department has a joining target)' : ''}.`,
       }));
     },
   },

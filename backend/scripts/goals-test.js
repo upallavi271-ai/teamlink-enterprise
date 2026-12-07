@@ -103,7 +103,9 @@ const refused = async (status, ...args) => { const r = await call(...args); asse
 
     await t('who is asking: HR sees everybody, a Team Lead only the own team, an employee nobody', async () => {
       const hr = await good('hr', 'GET', '/goals/context');
-      assert.ok(hr.hr && hr.reports.length >= 9, 'HR gets the reports');
+      assert.ok(hr.hr && hr.reports.length >= 7, 'HR gets the reports');
+      // Goals are hidden from Monthly Targets (founder 2026-12-07): their two follow-up lists are not offered
+      assert.ok(!hr.reports.some((r) => ['no-goal', 'goal-follow-up'].includes(r.key)), 'the goal follow-up lists are not offered');
       assert.ok(hr.people.some((x) => x.id === A) && hr.people.some((x) => x.id === B));
       assert.ok(!hr.people.some((x) => x.id === P.hr.e.id), 'HR does not write about themselves');
       const tl = await good('tl', 'GET', '/goals/context');

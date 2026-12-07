@@ -45,8 +45,9 @@ export default function PerformanceDevelopment() {
     {
       key: 'targets',
       label: 'Monthly Targets',
+      // The Goals and KPI list sections are hidden (founder 2026-12-07: targets and tasks already do this job; none was ever set).
+      // Their data and server routes stay, so they can come back by passing keys={['goals', 'kpis']} through GoalSections again.
       element: (
-        <GoalSections tab="targets" firstLabel="Targets & joinings" keys={['goals', 'kpis']}>
         <div className="pd-merged">
           {!joinings && (
             <section className="pd-section" id="pd-targets">
@@ -61,7 +62,6 @@ export default function PerformanceDevelopment() {
             </section>
           )}
         </div>
-        </GoalSections>
       ),
     },
     // Reward & Recognition and Projects have their own tabs again (founder 2026-12-07); from 5 Dec they sat folded inside Monthly Targets.
