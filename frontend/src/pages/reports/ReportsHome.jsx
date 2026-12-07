@@ -68,6 +68,7 @@ export const REPORT_GROUPS = [
       { id: 'qoh', icon: '⭐', title: 'Quality of hire', answers: 'How do clients rate the people we placed, 30, 60 and 90 days after joining?', views: [['qoh', 'Quality of hire']] },
       { id: 'ops', icon: '⏱️', title: 'Late & waiting', answers: 'What is late: steps past their time, follow-ups not done?', views: [['sla', 'Late steps'], ['followups', 'Follow-ups']] },
       { id: 'rejections', icon: '✋', title: 'Rejections', answers: 'Who rejects people, and why?', views: [['rejections', 'Rejection reasons']] },
+      { id: 'profilequality', icon: '🧹', title: 'Profile quality', answers: 'Which profiles miss details, look duplicated or did not come to interviews?', views: [['profilequality', 'Profile quality']] },
       { id: 'overrides', icon: '⚠️', title: 'Added by override', answers: 'Who was added although they did not fit the requirement, and why?', views: [['overrides', 'Added by override']] },
       { id: 'experience', icon: '💬', title: 'Candidate experience', answers: 'How do candidates rate us after interview, offer and joining - complaints, and who leaves the Apply form half-way?', views: [['experience', 'Candidate experience']] },
     ],

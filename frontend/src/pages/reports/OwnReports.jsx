@@ -27,6 +27,8 @@ const TABS = [
   ['results', 'My results', 'What I did: calls, mails, follow-ups, sent to team lead and client, interviews, offers, joined.'],
   ['progress', 'My progress', 'Where my candidates are now, and how far they got.'],
   ['followups', 'My follow-ups', 'Which of my follow-ups are done, due today or late.'],
+  ['targets', 'My targets', 'What I did this month against my Monthly Target: profiles verified, sent to client, interviews, selected, joined.'],
+  ['quality', 'My quality', 'My candidates\' profiles: missing details, wrong values, possible duplicates, no-shows and why candidates were rejected.'],
   ['day', 'My daily report', 'What I did on one day.'],
   ['insights', 'My ratios & coaching', 'My sent : interview : offer : joining ratios against the team, what to work on, my recorded calls and what the AI did for me.'],
   ['complaints', 'Candidate complaints', 'Complaints about my candidates: log one, move it to In progress or Resolved. Due in 48 hours, then it goes to my team lead.'],
@@ -71,6 +73,8 @@ export default function OwnReports() {
           </div>
         </>
       )}
+      {tab === 'targets' && <AtsReports fixedTab="targets" />}
+      {tab === 'quality' && <AtsReports fixedTab="profilequality" />}
       {tab === 'day' && <DailyReport />}
       {tab === 'insights' && <RecruiterInsights />}
       {tab === 'complaints' && <ComplaintsPanel side="candidate" compact />}

@@ -1892,6 +1892,94 @@ function buildSla(ctx) {
 // actorSide). Date range = the day of the rejection.
 // ===========================================================================
 const REJ_SIDES = [['Client', 'Client'], ['Internal', 'TeamLink'], ['Candidate', 'Candidate'], ['', 'Not recorded']];
+// ===========================================================================
+// PROFILE QUALITY (founder Reports & Team note 2026-12-05, the recruiter's "Quality" block: duplicates, missing fields, no-show rate,
+// rejection reasons) - over the candidates of this view, so a recruiter sees their own, a TL their team, an Admin everyone. Completeness and
+// wrong values use the Data quality page's own rule (utils/dataQuality.js); a duplicate = an open duplicate flag nobody has decided yet.
+// ===========================================================================
+async function prepareProfileQuality(ctx) {
+  if (ctx.pqPrep) return;
+  const DQ = require('../utils/dataQuality'); // eslint-disable-line global-require
+  const ids = [...new Set(ctx.apps.map((x) => x.a.candidateId).filter(Boolean))];
+  const cands = new Map();
+  const dup = new Set();
+  for (let i = 0; i < ids.length; i += 500) {
+    const part = ids.slice(i, i + 500);
+    const inPart = new Set(part);
+    // eslint-disable-next-line no-await-in-loop
+    const [rows, flags] = await Promise.all([
+      prisma.candidate.findMany({ where: { id: { in: part } }, select: DQ.SELECT }),
+      prisma.candidateDupFlag.findMany({ where: { status: { in: ['OPEN', 'MERGE_REQUESTED'] }, OR: [{ candidateId: { in: part } }, { matchCandidateId: { in: part } }] }, select: { candidateId: true, matchCandidateId: true } }).catch(() => []),
+    ]);
+    rows.forEach((c) => cands.set(c.id, c));
+    flags.forEach((fl) => { if (inPart.has(fl.candidateId)) dup.add(fl.candidateId); if (inPart.has(fl.matchCandidateId)) dup.add(fl.matchCandidateId); });
+  }
+  ctx.pqPrep = { cands, dup };
+}
+function buildProfileQuality(ctx) {
+  const DQ = require('../utils/dataQuality'); // eslint-disable-line global-require
+  const { cands, dup } = ctx.pqPrep || { cands: new Map(), dup: new Set() };
+  const t = tileSet();
+  const people = t.add('people', 'Candidates', 'cand', 'in this view');
+  const incomplete = t.add('incomplete', 'Profiles below 80% complete', 'cand', 'details a recruiter needs are missing');
+  const wrong = t.add('wrong', 'Wrong details', 'cand', 'phone, e-mail, date of birth or experience that cannot be right');
+  const dups = t.add('dups', 'Possible duplicates', 'cand', 'a duplicate flag nobody has decided yet');
+  const ivs = t.add('interviews', 'Interviews', 'app', 'with an interview date or status');
+  const noShow = t.add('noshow', 'No-shows', 'app', 'did not come to the interview');
+  const missingSec = section('missing', 'Missing details', [
+    { key: 'item', label: 'Detail' },
+    { key: 'count', label: 'Profiles missing it', drill: 'cand' },
+    { key: 'share', label: '% of profiles', type: 'pct' },
+  ], { sub: 'The details a recruiter needs on each profile - the same rule as the Data quality page.', sort: (a, b) => b.cells.count.n - a.cells.count.n });
+  DQ.ITEMS.forEach(([k, l]) => { missingSec.row(k).cells.item = l; });
+  let sum = 0;
+  let scored = 0;
+  const seen = new Set();
+  ctx.apps.forEach((x) => {
+    const cid = x.a.candidateId;
+    if (cid && !seen.has(cid)) {
+      seen.add(cid);
+      people.add(cid);
+      const c = cands.get(cid);
+      if (c) {
+        const { score, missing } = DQ.completeness(c);
+        sum += score; scored += 1;
+        if (score < 80) incomplete.add(cid);
+        DQ.ITEMS.forEach(([k, l]) => { if (missing.includes(l)) missingSec.row(k).cells.count.add(cid); });
+        if (DQ.validity(c).length) wrong.add(cid);
+      }
+      if (dup.has(cid)) dups.add(cid);
+    }
+    if (x.a.interviewAt || x.a.interviewStatus) {
+      ivs.add(x.id);
+      if (x.a.interviewStatus === 'NO_SHOW') noShow.add(x.id);
+    }
+  });
+  missingSec.rows.forEach((r) => { r.cells.share = pct(r.cells.count.n, people.n); });
+  t.value('avg', 'Average profile completeness', scored ? Math.round(sum / scored) : 0, 'of the details a recruiter needs', 'pct');
+  t.value('noshowRate', 'No-show rate', pct(noShow.n, ivs.n), 'No-shows ÷ interviews', 'pct');
+
+  const rej = ctx.apps.filter((x) => x.stage === 'REJECTED');
+  const reasons = section('reasons', 'Why candidates were rejected', [
+    { key: 'reason', label: 'Reason' },
+    { key: 'count', label: 'Rejections', drill: 'app' },
+    { key: 'share', label: '% of rejections', type: 'pct' },
+    { key: 'client', label: 'By the client', drill: 'app' },
+    { key: 'internal', label: 'By our team', drill: 'app' },
+  ], { sub: 'Candidates in this view who are rejected now, by the reason written when they were rejected.', sort: (a, b) => b.cells.count.n - a.cells.count.n });
+  rej.forEach((x) => {
+    const reason = rejReasonOf(x.lastReject);
+    const r = reasons.row(reason);
+    r.cells.reason = reason;
+    r.cells.count.add(x.id);
+    const side = x.lastReject && x.lastReject.actorSide;
+    if (side === 'Client') r.cells.client.add(x.id);
+    else if (side === 'Internal') r.cells.internal.add(x.id);
+  });
+  reasons.rows.forEach((r) => { r.cells.share = pct(r.cells.count.n, rej.length); });
+  return { tiles: t.tiles, sections: [missingSec, reasons] };
+}
+
 const rejReasonOf = (e) => {
   if (!e) return 'Not recorded';
   if (e.reasonCategory) return clean(e.reasonCategory);
@@ -2206,6 +2294,7 @@ const REPORTS = {
   joining: { title: 'Joining Report', build: buildJoining },
   sla: { title: 'SLA & Aging', build: buildSla },
   rejections: { title: 'Rejection Reasons', build: buildRejections, appDate: null },
+  profilequality: { title: 'Profile quality', build: buildProfileQuality, prepare: prepareProfileQuality },
   // spec D: demand (open jobs) vs supply (candidates) by specialization.
   specialisations: { title: 'Specialization Report', build: buildSpecialisations, prepare: prepareSpecialisations },
   // Section 17 (utils/reportsPlus.js).
@@ -2230,6 +2319,7 @@ const DATE_BASIS = {
   quality: 'Date range: the day the person was added to the requirement.',
   campaigns: 'Date range: the day the person applied (was added to the requirement).',
   rejections: 'Date range: the day the candidate was rejected.',
+  profilequality: 'Date range: candidates by the day they were added to the requirement.',
   overrides: 'Date range: the day the person was added by override.',
   interviews: 'Date range: the interview date.',
   followups: 'Date range: the day the follow-up was raised.',
@@ -2278,7 +2368,7 @@ async function build(req, reportId, { fresh = false } = {}) {
   const f = parseFilters(await PLUSX.expandQuery(req.query));
   let ctx = await contextFor(req.user, f, spec.appDate === undefined ? 'createdAt' : spec.appDate, fresh);
   // A recruiter's follow-up report lists THEIR follow-ups, not a colleague's on the same candidate.
-  if (OWN.isOwnOnly(req.user)) ctx = ownFollowUps(ctx, req.user);
+  if (OWN.isOwnOnly(req.user)) ctx = { ...ownFollowUps(ctx, req.user), ownOnlyKey: `u:${req.user.id}` };
   if (spec.prepare) await spec.prepare(ctx, req.user);
   const out = spec.build(ctx);
   out.sections.forEach((s) => {
@@ -2690,7 +2780,7 @@ const isBdeTeam = (user) => { const fl = require('../utils/clientRedact').privac
 const BDE_TL_REPORTS = [...BDE_REPORTS, 'recruiters', 'sla'];
 const bdeTlOf = (user) => require('../utils/scope').isBdeTl(user); // eslint-disable-line global-require
 // HR runs TeamLink's own hiring (every number is cut to internal openings above): the reports that mean something there.
-const HR_REPORTS = ['funnel', 'candidates', 'recruitment', 'departments', 'interviews', 'joining', 'joindrop', 'timetofill', 'sla', 'followups', 'rejections', 'sources', 'came', 'daily', 'workflow', 'requirements', 'ai'];
+const HR_REPORTS = ['funnel', 'candidates', 'recruitment', 'departments', 'interviews', 'joining', 'joindrop', 'timetofill', 'sla', 'followups', 'rejections', 'profilequality', 'sources', 'came', 'daily', 'workflow', 'requirements', 'ai'];
 router.param('report', (req, res, next, id) => {
   if (!isBdeTeam(req.user)) return next();
   if (bdeTlOf(req.user)) {

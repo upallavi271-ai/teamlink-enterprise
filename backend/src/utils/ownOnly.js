@@ -24,7 +24,9 @@ const OWN_ONLY_PLAIN = 'Team, client-wise, source-wise and money reports are for
 //   interviews  my interviews
 //   followups   my follow-ups
 //   joining     my joinings
-const OWN_REPORTS = ['funnel', 'candidates', 'interviews', 'followups', 'joining'];
+//   targets         my results against my Monthly Target (founder Reports & Team note 2026-12-05) - only my own row
+//   profilequality  my candidates' profiles: missing details, wrong values, duplicates, no-shows, rejection reasons
+const OWN_REPORTS = ['funnel', 'candidates', 'interviews', 'followups', 'joining', 'targets', 'profilequality'];
 
 // Query keys that name a person, a team or a seat: a recruiter's own request never carries them.
 const PEOPLE_KEYS = ['recruiter', 'recruiterId', 'tl', 'tlId', 'stl', 'stlId', 'bde', 'bdeId', 'team', 'person', 'owner', 'ownerId',

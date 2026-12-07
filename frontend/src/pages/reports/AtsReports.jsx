@@ -126,6 +126,8 @@ export const ATS_REPORT_TABS = [
   ['sla', 'Late & waiting'],
   // Why people are rejected: by reason, side, client, department, recruiter (spec 2026-10-03 §A3).
   ['rejections', 'Rejection reasons'],
+  // missing details, wrong values, duplicates, no-shows and rejection reasons of the candidates in view (founder note 2026-12-05)
+  ['profilequality', 'Profile quality'],
   // B8: people added to a job although they did not meet its rules (utils/fitReports.js).
   ['overrides', 'Added by override'],
   // Section 17 (2026-10-03, utils/reportsPlus.js).

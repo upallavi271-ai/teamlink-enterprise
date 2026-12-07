@@ -468,6 +468,8 @@ module.exports = function reportsPlus(H) {
       METRICS.forEach(([k]) => { r.cells[`t_${k}`] = tg[k] || null; });
       if (!r.cells.tl) r.cells.tl = '—';
     });
+    // a recruiter's own report (utils/ownOnly.js): only their own row - never a colleague credited with a joining or holding a target
+    if (ctx.ownOnlyKey) [...sec.rows.keys()].forEach((k) => { if (k !== ctx.ownOnlyKey) sec.rows.delete(k); });
     sec.sort = (a, b) => b.cells.joined.n - a.cells.joined.n || b.cells.submitted.n - a.cells.submitted.n;
     // The total row has no "of" bar: a target belongs to a person, and the
     // total also counts people with no target. The tiles compare like with
@@ -488,7 +490,7 @@ module.exports = function reportsPlus(H) {
     if (!prep.targets.size) notes.push('No Monthly Targets are set for this period. Set them in HRMS → Performance → Monthly Targets (goal "Profiles verified", "Submissions", "Interviews", "Selections" or "Joinings").');
     else {
       const ahead = [...sec.rows.values()].filter((r) => r.cells.t_joined && r.cells.joined.n >= r.cells.t_joined).map((r) => r.cells.recruiter);
-      if (ahead.length) notes.push(`Reached the joining target: ${ahead.slice(0, 5).join(', ')}${ahead.length > 5 ? ` and ${ahead.length - 5} more` : ''}.`);
+      if (ahead.length && !ctx.ownOnlyKey) notes.push(`Reached the joining target: ${ahead.slice(0, 5).join(', ')}${ahead.length > 5 ? ` and ${ahead.length - 5} more` : ''}.`);
     }
     return {
       tiles: t.tiles, sections: [sec], notes, plain: true,

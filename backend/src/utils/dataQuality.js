@@ -148,4 +148,4 @@ async function report() {
   };
 }
 
-module.exports = { completeness, report, ITEMS, validity, ISSUES };
+module.exports = { completeness, report, ITEMS, validity, ISSUES, SELECT };
