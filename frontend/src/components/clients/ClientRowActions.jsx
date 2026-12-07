@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../api';
 import Modal from '../Modal.jsx';
 import { ViewAgreementButton } from '../agreements/SignedAgreementFiles.jsx'; // the one shared "View agreement" (hidden for TL / STL / Recruiter / HR)
+import { useRecruiterBench, benchPeople } from '../jobs/assignPeople.jsx';
 import './clientsrole.css';
 
 // ---------------------------------------------------------------------------
@@ -69,8 +70,50 @@ export function NoteModal({ client, onClose, onSaved }) {
 // All, one line each (Req ID, requirement, status, openings); a line opens the requirement; "Open the full list" goes to Requirements.
 const REQ_CLOSED_RE = /CLOSED|FILLED|CANCEL|COMPLETED|LOST|STOPPED/i;
 const stWord = (st) => String(st || '').toLowerCase().replace(/_/g, ' ').replace(/^./, (m) => m.toUpperCase());
-function ClientReqsModal({ c, onClose }) {
+// ASSIGN RIGHT HERE (founder 2026-12-07: "assign recruiter option ikkadey raavali"): this login's own recruiters (the same list and the same
+// server rule as Requirements -> Assign recruiter), ticked, saved on this one requirement
+function AssignHere({ reqId, onDone, onCancel }) {
+  const bench = useRecruiterBench(null, true, '');
+  const people = benchPeople(bench);
+  const [picks, setPicks] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const toggle = (id) => setPicks((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  async function save() {
+    if (!picks.length) { setErr('Tick at least one recruiter.'); return; }
+    setBusy(true); setErr('');
+    try {
+      const r = await api.post('/requirements/bulk', { action: 'assign-recruiter', ids: [reqId], userId: picks[0], ...(picks.length > 1 ? { userIds: picks } : {}) });
+      const res = (r.data && r.data.results && r.data.results[0]) || {};
+      if (res.ok) onDone(res.to || 'the recruiter');
+      else setErr(res.error || 'Not changed.');
+    } catch (e) { setErr(e.response?.data?.error || 'Could not assign. Please try again.'); } finally { setBusy(false); }
+  }
+  return (
+    <div style={{ padding: '6px 0' }}>
+      {!bench && <div className="small-muted">Loading your recruiters…</div>}
+      {bench && !people.length && <div className="small-muted">No recruiter to give it to.</div>}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+        {people.map((p) => (
+          <label key={p.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <input type="checkbox" checked={picks.includes(p.id)} onChange={() => toggle(p.id)} />
+            {p.name}{p.openJobs ? <span className="small-muted">{` · ${p.openJobs} open`}</span> : null}
+          </label>
+        ))}
+      </div>
+      {err && <div className="error-text">{err}</div>}
+      <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+        <button type="button" className="btn btn-sm btn-primary" disabled={busy || !picks.length} onClick={save}>{busy ? 'Saving…' : 'Assign'}</button>
+        <button type="button" className="btn btn-sm" onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
+function ClientReqsModal({ c, onClose, canAssign = false }) {
   const navigate = useNavigate();
+  const [assignFor, setAssignFor] = useState(null);
+  const [given, setGiven] = useState({}); // reqId -> who it was given to (this window)
   const rows = [...new Map((c.reqPairs || []).filter((x) => x.id).map((x) => [x.id, x])).values()]
     .map((x) => ({ id: x.id, code: x.c, title: x.t || 'Requirement', st: x.st || '', closed: REQ_CLOSED_RE.test(x.st || '') }))
     .sort((a, b) => String(b.code || '').localeCompare(String(a.code || ''), 'en', { numeric: true }));
@@ -91,14 +134,28 @@ function ClientReqsModal({ c, onClose }) {
       {!list.length ? <div className="small-muted">{tab === 'open' ? 'No open requirement.' : tab === 'closed' ? 'No closed requirement.' : 'No requirement for this client yet.'}</div> : (
         <div className="tbl-wrap" style={{ maxHeight: '60vh', overflow: 'auto' }}>
           <table>
-            <thead><tr><th>Req ID</th><th>Requirement</th><th>Status</th></tr></thead>
+            <thead><tr><th>Req ID</th><th>Requirement</th><th>Status</th>{canAssign && <th aria-label="Assign" />}</tr></thead>
             <tbody>
               {list.map((r) => (
-                <tr key={r.id} className="clickable" onClick={() => navigate(`/requirements/${r.id}`)} title="Open this requirement">
-                  <td><b>{r.code || '—'}</b></td>
-                  <td>{r.title}</td>
-                  <td><span className={`chip${r.closed ? '' : ' green'}`}>{stWord(r.st)}</span></td>
-                </tr>
+                <Fragment key={r.id}>
+                  <tr className="clickable" onClick={() => navigate(`/requirements/${r.id}`)} title="Open this requirement">
+                    <td><b>{r.code || '—'}</b></td>
+                    <td>{r.title}{given[r.id] ? <div className="small-muted" style={{ color: '#1f7a4d' }}>{`Given to ${given[r.id]}`}</div> : null}</td>
+                    <td><span className={`chip${r.closed ? '' : ' green'}`}>{stWord(r.st)}</span></td>
+                    {canAssign && (
+                      <td onClick={(e) => e.stopPropagation()}>
+                        {!r.closed && <button type="button" className="btn btn-sm" onClick={() => setAssignFor(assignFor === r.id ? null : r.id)}>Assign recruiter</button>}
+                      </td>
+                    )}
+                  </tr>
+                  {assignFor === r.id && (
+                    <tr key={`${r.id}-assign`}>
+                      <td colSpan={4}>
+                        <AssignHere reqId={r.id} onCancel={() => setAssignFor(null)} onDone={(who) => { setGiven((g) => ({ ...g, [r.id]: who })); setAssignFor(null); }} />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               ))}
             </tbody>
           </table>
@@ -149,7 +206,7 @@ export default function ClientRowActions({ c, meta, onEdit, onNote, onFollowUps 
     <div className="clrole-actions" onClick={stop}>
       {main}
       <ViewAgreementButton clientId={c.id} />
-      {reqsOpen && <ClientReqsModal c={c} onClose={() => setReqsOpen(false)} />}
+      {reqsOpen && <ClientReqsModal c={c} canAssign={role === 'tl'} onClose={() => setReqsOpen(false)} />}
       {showQuickReq && (
         <button type="button" className="clrole-quick" title="New requirement for this client" onClick={() => navigate(reqNew(c))}>+ Requirement</button>
       )}
