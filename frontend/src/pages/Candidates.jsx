@@ -2611,16 +2611,16 @@ function Cell({
             <div className="cpl-s-top">
               <span className="avatarsm" data-tone={avatarTone(c.name)}>{initials(c.name)}</span>
               <span className="cpl-cand-name" title={c.name}>{c.name}</span>
-              <RejectedBadge row={c} minTimes={ctx.rejectedTab ? 2 : 1} />
-              <EduTeamChip team={c.eduTeam} />
             </div>
             <div className="small-muted cpl-s-line" title={job}>{job}{c.applicationsCount > 1 ? ` · ${c.applicationsCount} applications` : ''}</div>
-            {(c.dup || c.screening) && (
-              <div className="cpl-s-line cpl-s-tags">
-                {c.dup && <DupChip dup={c.dup} candidateId={c.candidateId || c.id} onChanged={ctx.reload} />}
-                <ScreenChip s={c.screening} />
-              </div>
-            )}
+            {/* THE NAME FIRST (founder 2026-12-07: "names kanipinchatledhu"): the Rejected 1× / Team A chips sat beside the name and cut it to
+                "k B..."; they now sit on their own line under the job, and the name gets the whole width (two lines when long) */}
+            <div className="cpl-s-line cpl-s-tags">
+              <RejectedBadge row={c} minTimes={ctx.rejectedTab ? 2 : 1} />
+              <EduTeamChip team={c.eduTeam} />
+              {c.dup && <DupChip dup={c.dup} candidateId={c.candidateId || c.id} onChanged={ctx.reload} />}
+              <ScreenChip s={c.screening} />
+            </div>
           </td>
         );
       }

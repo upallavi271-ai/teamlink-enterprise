@@ -324,3 +324,8 @@
   .cpl.cv4 .cv4-strip .ak-stage + .ak-stage{margin-left:-2px}
   .cpl.cv4 .cv4-fold-body{padding:12px 10px 14px}
 }
+
+/* The name gets the whole width (founder 2026-12-07: "names kanipinchatledhu"): up to two lines, then "…"; the chips sit on their own line under the job */
+.cpl.cv4 .cpl-table.is-simple .cpl-s-top .cpl-cand-name{white-space:normal;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25;overflow-wrap:anywhere}
+.cpl-s-tags{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:2px}
+.cpl-s-tags:empty{display:none}
