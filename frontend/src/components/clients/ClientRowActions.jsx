@@ -115,7 +115,7 @@ function ClientReqsModal({ c, onClose, canAssign = false }) {
   const [assignFor, setAssignFor] = useState(null);
   const [given, setGiven] = useState({}); // reqId -> who it was given to (this window)
   const rows = [...new Map((c.reqPairs || []).filter((x) => x.id).map((x) => [x.id, x])).values()]
-    .map((x) => ({ id: x.id, code: x.c, title: x.t || 'Requirement', st: x.st || '', closed: REQ_CLOSED_RE.test(x.st || '') }))
+    .map((x) => ({ id: x.id, code: x.c, title: x.t || 'Requirement', st: x.st || '', closed: REQ_CLOSED_RE.test(x.st || ''), who: (x.nm && x.nm.length ? x.nm : (x.r || [])) }))
     .sort((a, b) => String(b.code || '').localeCompare(String(a.code || ''), 'en', { numeric: true }));
   const open = rows.filter((r) => !r.closed);
   const closed = rows.filter((r) => r.closed);
@@ -134,14 +134,16 @@ function ClientReqsModal({ c, onClose, canAssign = false }) {
       {!list.length ? <div className="small-muted">{tab === 'open' ? 'No open requirement.' : tab === 'closed' ? 'No closed requirement.' : 'No requirement for this client yet.'}</div> : (
         <div style={{ maxHeight: '60vh', overflowY: 'auto', overflowX: 'hidden', border: '1px solid var(--line, #e3e7ee)', borderRadius: 8 }}>
           <table className="table" style={{ width: '100%', tableLayout: 'fixed', margin: 0 }}>
-            <colgroup><col style={{ width: 110 }} /><col /><col style={{ width: 150 }} />{canAssign && <col style={{ width: 150 }} />}</colgroup>
-            <thead><tr><th>Req ID</th><th>Requirement</th><th>Status</th>{canAssign && <th aria-label="Assign" />}</tr></thead>
+            <colgroup><col style={{ width: 100 }} /><col /><col style={{ width: 200 }} /><col style={{ width: 150 }} />{canAssign && <col style={{ width: 150 }} />}</colgroup>
+            <thead><tr><th>Req ID</th><th>Requirement</th><th>Recruiters</th><th>Status</th>{canAssign && <th aria-label="Assign" />}</tr></thead>
             <tbody>
               {list.map((r) => (
                 <Fragment key={r.id}>
                   <tr className="clickable" onClick={() => navigate(`/requirements/${r.id}`)} title="Open this requirement">
                     <td><b>{r.code || '—'}</b></td>
                     <td style={{ whiteSpace: 'normal', wordBreak: 'break-word' }}>{r.title}{given[r.id] ? <div className="small-muted" style={{ color: '#1f7a4d' }}>{`Given to ${given[r.id]}`}</div> : null}</td>
+                    {/* founder 2026-12-07: "assigned ani vundhi, evariki assign ayyindho kuda name kaavali" - who has this requirement */}
+                    <td style={{ whiteSpace: 'normal', wordBreak: 'break-word' }}>{((w) => (w.length ? w.join(', ') : <span className="small-muted">Not assigned</span>))([...new Set([...r.who, ...(given[r.id] ? [given[r.id]] : [])])])}</td>
                     <td><span className={`chip${r.closed ? '' : ' green'}`}>{stWord(r.st)}</span></td>
                     {canAssign && (
                       <td onClick={(e) => e.stopPropagation()}>
@@ -151,7 +153,7 @@ function ClientReqsModal({ c, onClose, canAssign = false }) {
                   </tr>
                   {assignFor === r.id && (
                     <tr key={`${r.id}-assign`}>
-                      <td colSpan={canAssign ? 4 : 3} style={{ whiteSpace: 'normal', background: 'var(--bg-soft, #f7f9fc)' }}>
+                      <td colSpan={canAssign ? 5 : 4} style={{ whiteSpace: 'normal', background: 'var(--bg-soft, #f7f9fc)' }}>
                         <AssignHere reqId={r.id} onCancel={() => setAssignFor(null)} onDone={(who) => { setGiven((g) => ({ ...g, [r.id]: who })); setAssignFor(null); }} />
                       </td>
                     </tr>
