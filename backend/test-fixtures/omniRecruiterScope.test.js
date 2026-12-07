@@ -34,6 +34,7 @@ for (const p of ['/gs/templates/x', '/gs/studio/list', '/gs/crm/customers', '/gs
 no('outreach', 'POST', '/contacts'); no('outreach', 'DELETE', '/contacts/1'); no('outreach', 'POST', '/segments'); no('outreach', 'PUT', '/settings'); no('outreach', 'POST', '/templates'); no('outreach', 'POST', '/import/save');
 no('outreach', 'GET', '/consent-log'); no('outreach', 'GET', '/roles'); no('outreach', 'GET', '/scheduled'); no('outreach', 'GET', '/automations'); no('outreach', 'PUT', '/credits/settings'); no('outreach', 'GET', '/config/permissions'); no('outreach', 'POST', '/communication/send');
 no('omni', 'PUT', '/library/settings'); no('omni', 'PUT', '/library/templates/x/scopes');
+ok('omniwa', 'GET', '/faq'); ok('omniwa', 'PUT', '/faq/weq_1'); no('omniwa', 'DELETE', '/faq/weq_1');
 no('omniwa', 'GET', '/settings'); no('omniwa', 'PUT', '/settings'); no('omniwa', 'POST', '/knowledge'); no('omniwa', 'GET', '/profiles'); no('omniwa', 'POST', '/unblock');
 no('outreach', 'GET', '/unknown-new-route');
 

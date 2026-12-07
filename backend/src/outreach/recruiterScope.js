@@ -30,6 +30,7 @@ const ALLOW = {
   ],
   omniwa: [
     [GET, /^\/(promo-jobs|promotions|stream|connection)$/], [ANY, /^\/conversations(\/|$)/], [['POST'], /^\/already-contacted$/],
+    [['GET', 'PUT'], /^\/faq(\/[^/]+)?$/], // Q&A: recruiters answer the questions the AI could not (founder 2026-12-07); only leads and admins remove one
   ],
 };
 // the path under the mount point, query cut off, trailing slash cut off

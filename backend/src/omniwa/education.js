@@ -12,6 +12,9 @@ const Topics = require('./educationTopics');
 const Jobs = require('./educationJobs');
 const Kb = require('./educationKb');
 const { concernReply } = require('./educationConcerns');
+const { DOC_WORDS } = require('./educationDocFaq');
+// a worry about documents in the middle of our questions ("IT job vaste certificates tirigi istara"): answered first, never kept as their answer
+const DOC_WORRY = /\?|\b(what if|if i|vaste|vasthe|istara|isthara|ivvara|tirigi|safe|trust|guarantee|afraid|bhayam|do ?n'?t want|won'?t|will not|only after|why|how|can i|should i|will (they|the college|i get))\b/i;
 const { fixSpelling } = require('./educationSpell');
 const Time = require('./educationTime');
 
@@ -497,7 +500,8 @@ async function answer(conv, typed, deps) {
     if (role) return { ctx, calls, written: true, reply: `${te ? `Nijam cheppalante ippudu ${role} opening ledu andi. Mee interest note chesamu.` : `To be honest, we have no ${role} opening right now. We have noted your interest.`}${owed}` };
   }
   const record = deps.record ? await deps.record().catch(() => null) : null;
-  const step = Flow.turn(input, deps.state, conv.campaignId, record);
+  const worry = deps.state && deps.state.key && !/^docs/.test(deps.state.key) && DOC_WORDS.test(String(input || '')) && DOC_WORRY.test(String(input || ''));
+  const step = worry ? null : Flow.turn(input, deps.state, conv.campaignId, record);
   // they lean to IT: what the ATS really has open in IT is shown; only when there is none do we say so and talk about teaching
   if (step && step.itLean) {
     const it = await findJobs('it software', '').catch(() => null);
@@ -602,12 +606,18 @@ ${te ? 'Final salary interview tarvata college decide chesthundi andi.' : 'The c
   if (promo) ctx.facts.push(promo);
   const open = await findJobs(`${input} ${before}`, mine(deps.state)).catch(() => null);
   if (open) ctx.facts.push(open.list);
-  const system = `${RULES}\n${detail ? LONG : SHORT}${about}\n\nOUR MESSAGE TO THIS CANDIDATE:\n${promo || 'Not on record.'}\n\nTHE JOB DESCRIPTION:\n${job}\n\nOPEN NOW (from our system):\n${open ? open.list : 'Not available.'}\n\nAPPROVED ANSWERS:\n${approved}\n\nKNOWLEDGE BASE:\n${known || 'Nothing on this.'}`;
+  // what our recruiters and team leads answered in Omni-Channel > WhatsApp > Q&A (founder 2026-12-07)
+  const team = deps.asked ? await deps.asked.search(`${input} ${detail ? before : ''}`).catch(() => '') : '';
+  if (team) ctx.facts.push(team);
+  const system = `${RULES}\n${detail ? LONG : SHORT}${about}\n\nOUR MESSAGE TO THIS CANDIDATE:\n${promo || 'Not on record.'}\n\nTHE JOB DESCRIPTION:\n${job}\n\nOPEN NOW (from our system):\n${open ? open.list : 'Not available.'}\n\nAPPROVED ANSWERS:\n${approved}\n\nANSWERS FROM OUR TEAM (approved; when one fits, use it first, in the candidate's language and in fewer words; never guess a college policy that is not here):\n${team || 'None for this question.'}\n\nKNOWLEDGE BASE:\n${known || 'Nothing on this.'}`;
   const out = await deps.model(system, history, {});
-  if (out.handoff === true) ctx.handoff = 'An education candidate asked something the script and the job description do not answer';
+  // no answer for it: the question waits in Q&A for the team, and their answer is used from then on
+  const unknown = () => { if (deps.asked) deps.asked.note(input); };
+  if (out.handoff === true) { ctx.handoff = 'An education candidate asked something the script and the job description do not answer'; unknown(); }
   let said = typeof out.reply === 'string' ? out.reply.trim() : '';
   // a bare "recruiter will confirm" helps nobody: say we will get it, and move the talk forward
   if (/recruiter\b.{0,30}\bconfirm/i.test(said) && said.length < 90) {
+    if (out.handoff !== true) unknown();
     said = te ? 'Aa exact detail college team nunchi teesukoni cheptanu andi.' : 'I will get that exact detail from the college team for you.';
     if (open) said += `\n${te ? 'Ippudu unna openings:' : 'Meanwhile, these are open now:'}\n${open.list}`;
     if (!owed) {

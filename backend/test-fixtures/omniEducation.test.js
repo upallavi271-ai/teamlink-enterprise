@@ -378,6 +378,30 @@ ${q}` }];
   }
   assert.ok(!(await E.reply({}, 'what is the job location', { model, history: [], job, openJobs: async () => null })).reply.includes(E.ADDRESS));
   for (const q of ['for which college', 'college name?', 'which is the college', 'ee college andi']) assert.match((await E.reply({}, q, { model, history: [], job, openJobs: async () => null })).reply, /nearby colleges|daggaralo unna colleges/, q);
+  // founder 2026-12-07: a question the AI cannot answer waits in Q&A; the team's answers reach the AI
+  {
+    const noted = [];
+    let sys = '';
+    const asked = { search: async () => 'Q: Can I get my certificates back?\nA: TEAM-ANSWER-1', note: (q) => noted.push(q) };
+    const o = await E.reply({}, 'Is there a hostel for staff?', { model: async (s) => { sys = s; return { reply: 'We will check and tell you.', handoff: true }; }, history: [], job: {}, openJobs: async () => null, asked });
+    assert.ok(sys.includes('ANSWERS FROM OUR TEAM') && sys.includes('TEAM-ANSWER-1'));
+    assert.deepEqual(noted, ['Is there a hostel for staff?']);
+    assert.ok(o.ctx.handoff);
+    noted.length = 0;
+    await E.reply({}, 'Is there a hostel for staff?', { model: async () => ({ reply: 'Yes, staff quarters are there.' }), history: [], job: {}, openJobs: async () => null, asked });
+    assert.equal(noted.length, 0, 'answered: nothing waits');
+    // a worry about documents in the middle of our questions is answered, not kept as their answer
+    let saved = null;
+    const state = { campaignId: null, key: 'teaching', answers: { name: 'Ravi', location: 'Hyderabad' } };
+    const w = await E.reply({}, 'Future lo IT job vaste certificates tirigi istara', { model: async () => ({ reply: 'College official procedure follow ayi certificates adagochu andi.' }), history: [], job: {}, openJobs: async () => null, asked, state, save: async (s) => { saved = s; } });
+    assert.match(w.reply, /official procedure/);
+    assert.ok(!saved || !(saved.answers || {}).teaching, 'not kept as the teaching answer');
+    const Ask = require('../src/omniwa/educationAsk');
+    assert.ok(Ask.close('What if I get an IT job after joining the college?', 'if i get it job after joining college what happens') >= 0.85);
+    const { DOC_WORDS, DOC_FAQ } = require('../src/omniwa/educationDocFaq');
+    assert.equal(DOC_FAQ.length, 35);
+    assert.ok(DOC_WORDS.test('Receipt istara documents submit chesinappudu') && !DOC_WORDS.test('what is the salary'));
+  }
   console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

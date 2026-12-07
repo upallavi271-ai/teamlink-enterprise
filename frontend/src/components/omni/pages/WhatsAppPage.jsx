@@ -377,6 +377,81 @@ function Promotions() {
   );
 }
 
+// Q&A (founder 2026-12-07): questions candidates asked that the Education AI could not answer. A recruiter or team lead writes the answer once;
+// the AI gives that answer from then on. The founder's document answers are here too, and can be changed the same way.
+function Faq({ canRemove }) {
+  const [d, setD] = useState(null);
+  const [text, setText] = useState({});
+  const [editing, setEditing] = useState({});
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const [q, setQ] = useState('');
+  const load = useCallback(() => api.get(`${BASE}/faq`).then((r) => { setD(r.data); setErr(''); }).catch((e) => setErr(errOf(e, 'The questions could not be loaded.'))), []);
+  useEffect(() => { load(); }, [load]);
+  useLive(load);
+  const save = async (r) => {
+    setBusy(r.id); setErr('');
+    try {
+      await api.put(`${BASE}/faq/${r.id}`, { answer: text[r.id] });
+      setText((t) => { const n = { ...t }; delete n[r.id]; return n; });
+      setEditing((t) => ({ ...t, [r.id]: false }));
+      await load();
+    } catch (e) { setErr(errOf(e, 'The answer was not saved. Try again.')); } finally { setBusy(''); }
+  };
+  const remove = async (r) => {
+    if (!window.confirm(`Remove this question?\n\n${r.question}\n\nThe AI will no longer use its answer.`)) return;
+    setBusy(r.id); setErr('');
+    try { await api.delete(`${BASE}/faq/${r.id}`); await load(); } catch (e) { setErr(errOf(e, 'It was not removed. Try again.')); } finally { setBusy(''); }
+  };
+  const match = (r) => !q || `${r.question} ${r.answer} ${r.category || ''}`.toLowerCase().includes(q.toLowerCase());
+  const box = (r) => (
+    <div style={{ display: 'grid', gap: 6 }}>
+      <textarea className="input" rows={3} aria-label={`Answer for: ${r.question}`} placeholder="Write the answer the AI should give to this question" value={text[r.id] === undefined ? r.answer : text[r.id]} onChange={(e) => setText((t) => ({ ...t, [r.id]: e.target.value }))} />
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        <Btn small primary disabled={busy === r.id || String(text[r.id] ?? r.answer).trim().length < 2} onClick={() => save(r)}>{busy === r.id ? 'Saving…' : 'Save answer'}</Btn>
+        {r.answer && <Btn small ghost disabled={busy === r.id} onClick={() => { setEditing((t) => ({ ...t, [r.id]: false })); setText((t) => { const n = { ...t }; delete n[r.id]; return n; }); }}>Cancel</Btn>}
+        {canRemove && <Btn small danger disabled={busy === r.id} onClick={() => remove(r)}>Remove</Btn>}
+      </div>
+    </div>
+  );
+  const card = (r) => (
+    <div key={r.id} style={{ display: 'grid', gap: 6, borderTop: '1px solid var(--line, #e5e7eb)', paddingTop: 8 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+        <b>{r.question}</b>
+        {r.category && <Pill tone="draft">{r.category}</Pill>}
+        {r.asked > 0 && <span className="small-muted">Asked {r.asked} {r.asked === 1 ? 'time' : 'times'} · last {fmtDateTime(r.askedAt)}</span>}
+      </div>
+      {r.answer && !editing[r.id] ? (
+        <>
+          <div style={{ whiteSpace: 'pre-wrap' }}>{r.answer}</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            <span className="small-muted">Answered by {r.answeredByName || 'the team'}{r.answeredAt ? ` · ${fmtDateTime(r.answeredAt)}` : ''}</span>
+            <Btn small ghost onClick={() => setEditing((t) => ({ ...t, [r.id]: true }))}>Change</Btn>
+          </div>
+        </>
+      ) : box(r)}
+    </div>
+  );
+  if (!d) return err ? <Banner tone="warn">{err}</Banner> : <p className="small-muted">Loading…</p>;
+  const open = d.open.filter(match);
+  const answered = d.answered.filter(match);
+  return (
+    <div style={{ display: 'grid', gap: 12 }}>
+      <p className="small-muted">Questions candidates asked the AI on the Education numbers that it could not answer. Write the answer once: the AI gives it, in the candidate's language, whenever the same question comes again. Candidates' names and numbers are not kept here.</p>
+      {err && <Banner tone="warn">{err}</Banner>}
+      <input className="input" type="search" placeholder="Search a question or answer" aria-label="Search questions" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 360 }} />
+      <section style={{ border: '1px solid var(--line, #e5e7eb)', borderRadius: 8, padding: 10, display: 'grid', gap: 10 }} aria-label="Waiting for an answer">
+        <b>Waiting for an answer ({open.length})</b>
+        {open.length ? open.map(card) : <span className="small-muted">Nothing waiting. When the AI cannot answer a question, it appears here.</span>}
+      </section>
+      <section style={{ border: '1px solid var(--line, #e5e7eb)', borderRadius: 8, padding: 10, display: 'grid', gap: 10 }} aria-label="Answered">
+        <b>Answered, the AI uses these ({answered.length})</b>
+        {answered.length ? answered.map(card) : <span className="small-muted">No answers yet.</span>}
+      </section>
+    </div>
+  );
+}
+
 export default function WhatsAppPage() {
   const { acc } = useOmni();
   const [tab, setTab] = useState('chats');
@@ -388,12 +463,13 @@ export default function WhatsAppPage() {
   return (
     <>
       <PageHead title="WhatsApp" lead="Chats with the AI assistant and your recruiters, and every promotion you sent." />
-      <Tabs tabs={[['chats', 'Chats'], ...(showLeads ? [['leads', 'AI leads']] : []), ...(showCampaigns ? [['campaigns', 'Campaigns']] : []), ...(showAnalytics ? [['analytics', 'Analytics']] : []), ['promotions', 'Promotions']]} value={tab} onChange={setTab} />
+      <Tabs tabs={[['chats', 'Chats'], ...(showLeads ? [['leads', 'AI leads']] : []), ...(showCampaigns ? [['campaigns', 'Campaigns']] : []), ...(showAnalytics ? [['analytics', 'Analytics']] : []), ['promotions', 'Promotions'], ['faq', 'Q&A']]} value={tab} onChange={setTab} />
       {tab === 'chats' && <Chats openKey={openKey} onOpened={done} />}
       {tab === 'leads' && <Leads onOpen={(k) => { setOpenKey(k); setTab('chats'); }} />}
       {tab === 'campaigns' && <WaMktCampaigns />}
       {tab === 'analytics' && <WaAnalytics />}
       {tab === 'promotions' && <Promotions />}
+      {tab === 'faq' && <Faq canRemove={!acc || acc.kind !== 'recruiter'} />}
     </>
   );
 }

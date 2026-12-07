@@ -11,6 +11,7 @@
 //   GET  /leads                                  the marketing assistant's leads (band, details); GET /assignees , POST /conversations/:key/assign { userId }
 //   GET  /promotions                             the promotion log
 //   POST /already-contacted { ids }              who else reached these candidates in the last 7 days
+//   GET  /faq , PUT /faq/:id { answer } , DELETE /faq/:id (not recruiters)   Q&A: questions the Education AI could not answer, and the team's answers
 //   GET  /stream                                 Server-Sent Events: "something changed", no names and no words
 //   Admin: GET|PUT /settings , GET /connection , GET|POST|PUT|DELETE /knowledge , GET /runs
 //   Admin, AI WhatsApp Marketing Assistant: GET|PUT /assistant , PUT /assistant/numbers/:numberId , POST /assistant/ask (what a customer would get; nothing is sent) , POST /knowledge/import
@@ -136,6 +137,19 @@ router.post('/already-contacted', wrap(async (req, res) => {
 }));
 
 // Server-Sent Events. The screen reads this with fetch (it sends the login header); nginx must not hold it back.
+// Q&A (founder 2026-12-07): the questions the Education AI could not answer, answered here by recruiters and team leads; the AI uses the answers
+const Ask = () => require('../omniwa/educationAsk'); // eslint-disable-line global-require
+router.get('/faq', wrap(async (req, res) => res.json(await Ask().list())));
+router.put('/faq/:id', wrap(async (req, res) => {
+  const out = await Ask().answer(req.user, req.params.id, (req.body || {}).answer);
+  if (!out.error) await logAudit({ userId: req.user.id, action: 'WhatsApp Q&A answered', entity: 'OmniWaEduQuestion', entityId: req.params.id }).catch(() => {});
+  return send(res, out);
+}));
+router.delete('/faq/:id', wrap(async (req, res) => {
+  const out = await Ask().remove(req.params.id);
+  await logAudit({ userId: req.user.id, action: 'WhatsApp Q&A question removed', entity: 'OmniWaEduQuestion', entityId: req.params.id }).catch(() => {});
+  return send(res, out);
+}));
 router.get('/stream', (req, res) => {
   res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   res.flushHeaders();

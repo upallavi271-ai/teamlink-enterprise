@@ -414,7 +414,7 @@ async function askModel(conv, cfg, input) {
       conv.collected = JSON.stringify({ ...JSON.parse(conv.collected || '{}'), edu: state });
       await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
     };
-    return Edu.reply(conv, input, { formLink: () => require('./candidateForm').linkFor(conv), record: () => require('./educationConfirm').record(conv), state: JSON.parse(conv.collected || '{}').edu, save, sent: await T.sentBodies(conv).catch(() => []), model: (sys, hist, o) => modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: MODEL_TIMEOUT_MS, ...o }), history: await memory(conv, cfg.memoryCount), job: await T.jobFacts(conv.requirementId).catch(() => ({ available: false })) });
+    return Edu.reply(conv, input, { formLink: () => require('./candidateForm').linkFor(conv), record: () => require('./educationConfirm').record(conv), state: JSON.parse(conv.collected || '{}').edu, save, sent: await T.sentBodies(conv).catch(() => []), model: (sys, hist, o) => modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: MODEL_TIMEOUT_MS, ...o }), history: await memory(conv, cfg.memoryCount), asked: require('./educationAsk'), job: await T.jobFacts(conv.requirementId).catch(() => ({ available: false })) });
   }
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
   const calls = [];
