@@ -71,7 +71,17 @@ const adapters = {
     id: 'sms.gateway', channel: 'SMS',
     async config() {
       const c = await require('../utils/smsGateway').smsConfig(); // eslint-disable-line global-require
-      return { configured: !!c.configured, reason: c.reason || '', detail: `${c.providerLabel || ''}${c.testMode ? ' (test server)' : ''}`.trim(), provider: c.providerLabel || null, raw: c };
+      // HELD, SAID SO (audit 2026-12-07): SMS Push Platform sends nothing automatic until a delivery report has come back (utils/smsGateway.js
+      // sendSms). It stays "configured" (the employee's own OTP code may go), but every screen says it is held, not "Connected".
+      let held = null;
+      if (c.configured && c.provider === 'SMSGW') {
+        const G = require('../utils/smsGateway'); // eslint-disable-line global-require
+        const accepted = await G.pushLastAccepted().catch(() => null);
+        const dlr = accepted ? await require('../utils/smsPushDlrReport').dlrSeen().catch(() => null) : null; // eslint-disable-line global-require
+        if (!accepted) held = 'Saved, not proven yet: send one Test SMS from Integrations > SMS Gateway. No automatic SMS goes out until then.';
+        else if (!dlr) held = 'Saved, waiting for the first delivery report from the SMS company. No automatic SMS goes out until one comes back.';
+      }
+      return { configured: !!c.configured, held, reason: c.reason || '', detail: `${c.providerLabel || ''}${c.testMode ? ' (test server)' : ''}`.trim(), provider: c.providerLabel || null, raw: c };
     },
     async send(m) {
       const r = await require('../utils/smsGateway').sendSms({ to: m.to, kind: m.kind, text: m.text, vars: m.vars, templateId: m.templateId, senderId: m.senderId, proving: !!m.proving }); // eslint-disable-line global-require
@@ -92,7 +102,7 @@ async function providers(channel) {
   for (const id of ids) {
     // eslint-disable-next-line no-await-in-loop
     const c = await adapters[id].config().catch((e) => ({ configured: false, reason: String(e.message) }));
-    out.push({ id, label: settings.LABELS[id], short: settings.SHORT[id], ready: !!c.configured, reason: c.reason || '', detail: c.detail || '', provider: c.provider || null, raw: c.raw });
+    out.push({ id, label: settings.LABELS[id], short: settings.SHORT[id], ready: !!c.configured, held: c.held || null, reason: c.reason || '', detail: c.detail || '', provider: c.provider || null, raw: c.raw });
   }
   return out;
 }
@@ -103,7 +113,7 @@ async function status(channel) {
   const first = list.find((p) => p.ready) || null;
   return {
     channel, ordered: list.map(({ raw, ...p }) => p), ready: list.filter((p) => p.ready).map((p) => p.id),
-    configured: !!first, provider: first ? first.id : null, via: first ? first.label : null,
+    configured: !!first, held: first ? first.held || null : null, provider: first ? first.id : null, via: first ? first.label : null,
     detail: first ? first.detail : null, providerLabel: first && first.provider ? first.provider : null,
     reason: first ? null : ((list[0] && list[0].reason) || 'Not set up'), reasons: list.map((p) => `${p.short}: ${p.reason || 'ready'}`),
     list,

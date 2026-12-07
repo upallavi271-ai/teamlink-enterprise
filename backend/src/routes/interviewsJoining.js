@@ -281,6 +281,7 @@ router.post('/interviews/:id/client-feedback', requirePerm('ats', 'interviews', 
   if (s.role === 'CLIENT' && app.requirement.clientId !== s.clientId) {
     return res.status(403).json(OUT_OF_SCOPE);
   }
+  if (!app.interviewStatus && app.interviewAt) app.interviewStatus = new Date(app.interviewAt).getTime() > Date.now() ? 'SCHEDULED' : 'COMPLETED'; // a date with no status acts as an interview (2026-12-07)
   if (!app.interviewStatus) return res.status(400).json({ error: 'No interview on this application' });
   // The short form (rating · strengths · concerns · decision), folded into
   // the same record — utils/shortFeedback.js.
@@ -1264,8 +1265,17 @@ router.post('/joining/:id/not-joined', requirePerm('ats', 'interviews', 'Joining
   if (app.joiningStatus === 'Dropped') return res.status(409).json({ error: 'Already marked as did not join.' });
   const reason = String(req.body.reason || '').trim();
   if (!reason) return res.status(400).json({ error: 'Say why they did not join.' });
+  // THE DAY THEY DROPPED (audit 2026-12-07: "did not join" had no day, so the counts fell back to the day it was typed in): the day picked,
+  // not in the future; it dates the history row every report reads
+  const day = String(req.body.droppedOn || '').trim();
+  let at = null;
+  if (day) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(`${day}T12:00:00+05:30`))) return res.status(400).json({ error: 'Pick the day they dropped.' });
+    at = new Date(`${day}T12:00:00+05:30`);
+    if (at.getTime() > Date.now() + 12 * 3600e3) return res.status(400).json({ error: 'The drop day cannot be a day that has not come yet.' });
+  }
   await prisma.application.update({ where: { id: app.id }, data: { joiningStatus: 'Dropped' } });
-  await guaranteeEvent(req.user, app, 'Did not join', reason);
+  await guaranteeEvent(req.user, app, 'Did not join', day ? `${reason} (dropped on ${day})` : reason, at);
   // Accounts: an unpaid invoice raised for this placement is cancelled at once (utils/dropCancel.js).
   await require('../utils/dropCancel').onDrop({ applicationId: app.id, userId: req.user.id, why: reason }); // eslint-disable-line global-require
   // B7: a partner-sourced "did not join" cancels any payout draft and tells the partner.
@@ -1291,7 +1301,7 @@ router.post('/joining/:id/not-joined', requirePerm('ats', 'interviews', 'Joining
 // ---------------------------------------------------------------------------
 // A Pipeline History row that records a guarantee event without a stage move
 // (utils/stageEvents recordWorkflowMove only writes on a stage CHANGE).
-async function guaranteeEvent(user, app, action, comment) {
+async function guaranteeEvent(user, app, action, comment, at = null) {
   const r = app.requirement || {};
   await prisma.applicationStageEvent.create({
     data: {
@@ -1309,6 +1319,7 @@ async function guaranteeEvent(user, app, action, comment) {
       requirementTitle: r.title || null,
       clientId: r.clientId || null,
       clientName: r.internal ? 'TeamLink Internal' : (r.client && r.client.name) || null,
+      ...(at ? { createdAt: at } : {}),
     },
   });
 }

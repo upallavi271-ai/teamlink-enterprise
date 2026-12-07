@@ -110,7 +110,7 @@ const OWN_SWITCH = {
   mybusiness: 'myBusiness', jobportal: 'jobPortal', revenue: 'revenue', 'recruiter-revenue': 'recruiterRevenue', experience: 'experience', clienthealth: 'clientHealth',
   // the insight tabs (routes/atsInsights.js): the catalog's flags
   ttfjob: 'insights', openings: 'insights', readiness: 'insights', forecast: 'insights', bottlenecks: 'insights', builder: 'insights', askchart: 'insights',
-  schedules: 'insights', coaching: 'insights', // Recruiter insights: ratios, coaching, recorded calls, AI activity (components/atsPlus/RecruiterInsights.jsx)
+  schedules: 'insights', coaching: 'coaching', // Recruiter insights: ratios, coaching, recorded calls, AI activity (components/atsPlus/RecruiterInsights.jsx)
   backdoor: 'insightsBackdoor', qoh: 'insights', compliance: 'compliance', bifeed: 'biFeed',
 };
 export function mayOpen(cat, id) {

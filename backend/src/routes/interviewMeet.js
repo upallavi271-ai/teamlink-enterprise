@@ -29,6 +29,7 @@ async function panelIds(app) {
 // The interview, if this login may work with it: inside its area, OR named on the panel.
 async function load(req, res) {
   const app = await prisma.application.findUnique({ where: { id: req.params.id }, include: FULL });
+  if (app && !app.interviewStatus && app.interviewAt) app.interviewStatus = new Date(app.interviewAt).getTime() > Date.now() ? 'SCHEDULED' : 'COMPLETED'; // a date with no status acts as an interview (2026-12-07)
   if (!app || !app.interviewStatus) { res.status(404).json({ error: 'No interview on this application.' }); return null; }
   const inScope = await prisma.application.findFirst({ where: { id: app.id, ...applicationWhere(req.user) }, select: { id: true } });
   const ids = await panelIds(app);

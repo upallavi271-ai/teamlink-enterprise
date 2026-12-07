@@ -73,7 +73,7 @@ async function channels() {
   const settings = (await S.ready()) ? await S.settings() : { emailTestMode: true };
   return row('channels', 'Email, WhatsApp and SMS', on.length === 3 ? 'green' : (on.length ? 'yellow' : 'red'),
     on.length ? `Connected: ${on.join(', ')}.` : 'No channel is connected yet.',
-    ['Email: ' + (st.Email.configured ? 'connected' : 'not connected'), 'WhatsApp: ' + (st.WhatsApp.configured ? 'connected' : 'not connected'), 'SMS: ' + (st.SMS.configured ? 'connected' : 'not connected'), settings.emailTestMode ? 'Test mode is ON: campaign emails are only rehearsed, nothing is sent to real people.' : 'Test mode is OFF: campaign emails are real.'], []);
+    ['Email: ' + (st.Email.configured ? 'connected' : 'not connected'), 'WhatsApp: ' + (st.WhatsApp.configured ? 'connected' : 'not connected'), 'SMS: ' + (st.SMS.configured ? (st.SMS.held ? 'saved, waiting for the first delivery report (no automatic SMS yet)' : 'connected') : 'not connected'), settings.emailTestMode ? 'Test mode is ON: campaign emails are only rehearsed, nothing is sent to real people.' : 'Test mode is OFF: campaign emails are real.'], []);
 }
 async function status() {
   const rows = [];

@@ -2666,11 +2666,11 @@ router.get('/catalog', guarded(async (req, res) => {
     ...(await (async () => {
       const ia = await require('../utils/insights/core').access(req.user); // eslint-disable-line global-require
       const hr = [req.user.role, req.user.atsRole, req.user.hrmsRole].includes('HR');
-      return { insights: ia.ok && ia.view, insightsBackdoor: ia.ok && ia.view && !ia.hr, compliance: ia.ok && (ia.admin || hr), biFeed: ia.admin };
+      return { insights: ia.ok && ia.view, coaching: ia.ok && ia.view && !ia.bde, insightsBackdoor: ia.ok && ia.view && !ia.hr, compliance: ia.ok && (ia.admin || hr), biFeed: ia.admin }; // coaching = recruiter by recruiter: never the BDE side (2026-12-07)
     })()),
     scope: view ? scopeLabel(req.user, 'ats') : null,
     ownOnly,
-    ...(ownOnly ? { view: false, export: false, revenue: false, recruiterRevenue: false, jobPortal: false, accounts: false, myBusiness: false, experience: false, clientHealth: false, insights: false, insightsBackdoor: false, compliance: false, biFeed: false, ownReports: OWN.OWN_REPORTS, scope: 'Your own numbers' } : {}),
+    ...(ownOnly ? { view: false, export: false, revenue: false, recruiterRevenue: false, jobPortal: false, accounts: false, myBusiness: false, experience: false, clientHealth: false, insights: false, coaching: false, insightsBackdoor: false, compliance: false, biFeed: false, ownReports: OWN.OWN_REPORTS, scope: 'Your own numbers' } : {}),
   });
 }));
 

@@ -194,6 +194,20 @@ const MAX_ROWS = 2000;
 const MAX_GROUPS = 50;
 
 // The whitelist as the screen needs it.
+// THE BDE SIDE NEVER GROUPS BY RECRUITER OR TEAM LEAD (audit 2026-12-07; the same rule as routes/atsReports.js BDE_PEOPLE_FILTERS): a BDE / BDE TL
+// login gets client-wise fields only - no Recruiter / Team lead column, filter or grouping, whatever a saved or typed report asks
+const BDE_HIDDEN = ['recruiter', 'tl', 'stl'];
+const bdeSide = (user) => { try { const fl = require('../clientRedact').privacyFlagsFor(user); return !!(fl && fl.bde); } catch { return false; } }; // eslint-disable-line global-require
+function forUser(user, spec) {
+  if (!user || !bdeSide(user) || !spec) return spec;
+  const columns = (spec.columns || []).filter((k) => !BDE_HIDDEN.includes(k));
+  return { ...spec, columns: columns.length ? columns : ['client'], filters: (spec.filters || []).filter((f) => !BDE_HIDDEN.includes(f.field)), groupBy: BDE_HIDDEN.includes(spec.groupBy) ? null : spec.groupBy };
+}
+function schemaFor(user) {
+  const sc = schema();
+  if (!user || !bdeSide(user)) return sc;
+  return { ...sc, entities: (sc.entities || []).map((e) => ({ ...e, fields: (e.fields || []).filter((f) => !BDE_HIDDEN.includes(f.id)) })) };
+}
 function schema() {
   return {
     entities: Object.entries(ENTITIES).map(([id, e]) => ({
@@ -286,7 +300,8 @@ const matchOne = (v, f) => {
 };
 
 // Run a CLEAN spec over this login's scoped rows.
-async function run(user, spec) {
+async function run(user, spec0) {
+  const spec = forUser(user, spec0);
   const E = ENTITIES[spec.entity];
   await loadTeamDept();
   const ctx = await C.ctxFor(user, {});
@@ -663,4 +678,4 @@ async function specFromQuestionRaw(question) {
   return { raw: local, viaAi, note: note || 'Built from the words of the question' };
 }
 
-module.exports = { ENTITIES, schema, clean, run, describe, parseQuestion, specFromQuestion, maskPii, rangeWindow, enforce, deptOf, looksLikeAtsNumbers, answerOf };
+module.exports = { ENTITIES, schema, schemaFor, forUser, clean, run, describe, parseQuestion, specFromQuestion, maskPii, rangeWindow, enforce, deptOf, looksLikeAtsNumbers, answerOf };

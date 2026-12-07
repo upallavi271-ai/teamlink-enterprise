@@ -32,7 +32,8 @@ const parse = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d
 const put = (key, v) => prisma.appSetting.upsert({ where: { key }, create: { key, value: JSON.stringify(v) }, update: { value: JSON.stringify(v) } }).catch(() => {});
 async function lastOf(key) { const r = await prisma.appSetting.findUnique({ where: { key } }).catch(() => null); return parse(r && r.value, null); }
 const enabled = () => String(process.env.GREENSTART_ENABLED || 'true').toLowerCase() !== 'false';
-const dltOf = (v) => String(v || '').trim();
+// a DLT template id is 19 digits (TRAI DLT); anything else ("dnP66HisHV") is not copied as one (audit 2026-12-07)
+const dltOf = (v) => { const d = String(v || '').trim(); return /^\d{19}$/.test(d) ? d : ''; };
 const isAscii = (s) => /^[\x00-\x7F]*$/.test(String(s || '')); // eslint-disable-line no-control-regex
 const isFromOmni = (row) => row && row.purpose === OMNI_PURPOSE;
 

@@ -39,6 +39,12 @@ router.get('/usable', async (req, res, next) => {
     // The Accountant may use the payment reminder templates only (utils/contactAccess.js).
     const rule = await require('../utils/contactAccess').ruleFor(req.user, 'clients').catch(() => null); // eslint-disable-line global-require
     if (rule && rule.allowed && rule.purposes) rows = rows.filter((t) => rule.purposes.includes(t.purpose));
+    // ONLY SMS TEMPLATES THAT CAN GO (audit 2026-12-07): with a DLT provider (SMS Push Platform, MSG91) an SMS goes only on a DLT-approved
+    // template, so one without a valid 19-digit DLT id is not offered (42 were, and could never be sent)
+    try {
+      const g = await require('../utils/smsGateway').smsConfig(); // eslint-disable-line global-require
+      if (['SMSGW', 'MSG91'].includes(g.provider)) rows = rows.filter((t) => t.channel !== 'SMS' || /^\d{19}$/.test(String(t.dltTemplateId || '').trim()));
+    } catch { /* the list as it is */ }
     return res.json({
       setup: true,
       templates: rows.map((t) => ({

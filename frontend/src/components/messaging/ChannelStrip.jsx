@@ -38,13 +38,14 @@ export default function ChannelStrip({ channels, showHelp = true }) {
       <div className="cv-strip" aria-label="Ways to reach people">
         {['Email', 'WhatsApp', 'SMS', 'Call'].map((c) => {
           const x = ch[c];
-          const ok = c === 'Call' ? true : x.configured;
+          const ok = c === 'Call' ? true : (x.configured && !x.held);
+          // SMS saved but held until the SMS company's first delivery report: said so, never "Connected" (2026-12-07)
           const word = c === 'Call'
             ? (x.configured ? 'Call through TeamLink' : 'Phone link')
-            : (x.configured ? 'Connected' : 'Not connected');
+            : (x.configured ? (x.held ? 'Waiting for delivery report' : 'Connected') : 'Not connected');
           const extra = c === 'Email' && x.configured ? (x.repliesConnected ? ' · replies on' : ' · Connect an inbox to see replies') : '';
           return (
-            <span key={c} className={`cv-strip-item ${ok ? 'ok' : 'no'}`} title={x.detail || x.reason || ''}>
+            <span key={c} className={`cv-strip-item ${ok ? 'ok' : 'no'}`} title={x.held || x.detail || x.reason || ''}>
               <span className="cv-dot" aria-hidden="true" />
               <span>{ICON[c]} <b>{NAME[c]}</b> {word}{extra}</span>
             </span>

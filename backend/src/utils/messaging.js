@@ -27,7 +27,7 @@ async function channelStatus() {
   ]);
   // SMS / WhatsApp: "configured" = at least one provider of the channel is ready (channels/index.js). provider / via say which one goes first.
   const shapeMsg = (st, detail) => ({
-    configured: !!st.configured, reason: st.configured ? null : (st.reason || 'Not configured'), detail: st.configured ? detail : null,
+    configured: !!st.configured, held: st.held || null, reason: st.configured ? null : (st.reason || 'Not configured'), detail: st.configured ? detail : null,
     providerId: st.provider || null, via: st.via || null, providers: st.ordered || [], ready: st.ready || [],
   });
   return {

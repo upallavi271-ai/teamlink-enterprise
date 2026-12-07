@@ -40,7 +40,7 @@ const publicItem = (it, today) => ({
   id: it.id, clientId: it.clientId, kind: it.kind, kindLabel: (KINDS[it.kind] || {}).label || it.kind,
   title: it.title || null, note: it.note || null, dueDate: it.dueDate || null, dueTime: it.dueTime || null, meetingLink: it.meetingLink || null,
   status: it.status, ownerName: it.ownerName || null, createdBy: it.createdByName || null, createdAt: it.createdAt,
-  doneAt: it.doneAt || null, doneNote: it.doneNote || null,
+  doneAt: it.doneAt || null, doneNote: it.doneNote || null, fromLog: !!it.fromLog,
   late: it.status === 'Open' && !!it.dueDate && it.dueDate < today,
   dueToday: it.status === 'Open' && it.dueDate === today,
 });
@@ -48,7 +48,26 @@ const publicItem = (it, today) => ({
 async function itemsOfClients(clientIds, { kinds = null } = {}) {
   if (!clientIds.length) return [];
   const rows = await prisma.appSetting.findMany({ where: { OR: clientIds.map((id) => ({ key: { startsWith: `${PREFIX}${id}.` } })) } });
-  return rows.map(parse).filter((x) => x && (!kinds || kinds.includes(x.kind)));
+  const own = rows.map(parse).filter((x) => x && (!kinds || kinds.includes(x.kind)));
+  // ONE FOLLOW-UP STORE (audit 2026-12-07: this box and the BDE workspace read only their own rows - 0 - while the team writes its
+  // follow-ups in the client's Follow-ups log with a call-back day, utils/followUpReminders.js): those call-backs are follow-ups here too
+  if (kinds && !kinds.includes('followup')) return own;
+  const cb = await callBacksOf(clientIds).catch(() => []);
+  return [...own, ...cb];
+}
+// the client call-backs written in the Follow-ups log (FollowUpReminder rows), as follow-up items (read-only here: done on the log)
+async function callBacksOf(clientIds) {
+  const out = [];
+  for (let i = 0; i < clientIds.length; i += 400) {
+    const part = clientIds.slice(i, i + 400);
+    // eslint-disable-next-line no-await-in-loop
+    const rows = await prisma.$queryRawUnsafe(`SELECT * FROM "FollowUpReminder" WHERE "clientId" IN (${part.map(() => '?').join(',')}) ORDER BY "remindOn"`, ...part).catch(() => []);
+    rows.forEach((r) => out.push({
+      id: `fr_${r.id}`, clientId: r.clientId, kind: 'followup', title: 'Call back', note: r.note || null, dueDate: r.remindOn, status: r.status === 'OPEN' ? 'Open' : 'Done',
+      ownerId: r.userId, ownerName: r.byName || null, createdByName: r.byName || null, createdAt: r.createdAt, doneAt: r.doneAt || null, fromLog: true, remind: false,
+    }));
+  }
+  return out;
 }
 
 // ---- write ------------------------------------------------------------------------------------------
@@ -90,6 +109,11 @@ async function addItem(user, client, body) {
 }
 
 async function markDone(user, fid, note) {
+  // a call-back from the Follow-ups log: done there (only the person it belongs to, as on the bell)
+  if (String(fid || '').startsWith('fr_')) {
+    const ok = await require('./followUpReminders').act(user, String(fid).slice(3), 'done'); // eslint-disable-line global-require
+    return ok ? { status: 200, body: { ok: true, message: 'Done.' } } : { status: 403, body: { error: 'Only the person this call-back belongs to can mark it done.' } };
+  }
   const row = await prisma.appSetting.findFirst({ where: { key: { startsWith: PREFIX, endsWith: `.${String(fid).replace(/[^a-f0-9]/gi, '')}` } } });
   const it = row ? parse(row) : null;
   if (!it) return { status: 404, body: { error: 'Follow-up not found.' } };

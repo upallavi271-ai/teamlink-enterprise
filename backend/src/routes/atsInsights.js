@@ -158,7 +158,7 @@ router.get('/bottlenecks', wrap(async (req, res) => {
 router.post('/plan', wrap(async (req, res) => res.json(await P.plan(req.user, { ai: (req.body || {}).ai !== false }))));
 
 // --- builder / ask ----------------------------------------------------------------------------------------
-router.get('/builder/schema', wrap(async (req, res) => res.json(B.schema())));
+router.get('/builder/schema', wrap(async (req, res) => res.json(B.schemaFor(req.user)))); // a BDE login gets no Recruiter / Team lead fields (2026-12-07)
 router.post('/builder/run', wrap(async (req, res) => {
   const { spec, dropped } = B.clean((req.body || {}).spec);
   res.json({ spec, dropped, result: await B.run(req.user, spec) });

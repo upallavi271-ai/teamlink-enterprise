@@ -175,7 +175,14 @@ async function report(user, q = {}) {
   // WHO REPLACED WHOM: the Replacement table (dropped person -> replacement, dates, days to replace) and the counts replaced / pending / expired
   const links = await RP.enrich(user, rt, rows.filter((r) => r.status === 'Dropped'));
   const replacements = { ...RP.tally(rows, links), table: RP.table(rows, links, { client: rt.kind === 'client' }) };
-  const dropsInPeriod = all.filter((r) => r.status === 'Dropped' && (q.from || q.to ? inRange(r.droppedOn, q.from, q.to) : true) && MP.multiHas(MP.parseMulti(q.department).map(lc).join(',') || undefined, lc(r.department)) && MP.multiHas(q.clientId || undefined, r.clientId)).length;
+  // THE REAL DROP DAY, AS THE DASHBOARD READS IT (utils/atsHome.js droppedRecords; audit 2026-12-07: November read 15 here, 3 there): an
+  // old sheet drop whose "drop day" is only the day it was typed in has no known day, so it falls in no period
+  const realDropDay = (r) => {
+    if (!r.droppedOn) return null;
+    const typed = r.dropReportedAt ? new Date(Date.parse(r.dropReportedAt) + 330 * 60000).toISOString().slice(0, 10) : null;
+    return Number(r.backfilled) === 1 && typed && String(r.droppedOn).slice(0, 10) === typed ? null : r.droppedOn;
+  };
+  const dropsInPeriod = all.filter((r) => r.status === 'Dropped' && (q.from || q.to ? inRange(realDropDay(r), q.from, q.to) : true) && MP.multiHas(MP.parseMulti(q.department).map(lc).join(',') || undefined, lc(r.department)) && MP.multiHas(q.clientId || undefined, r.clientId)).length;
   return {
     period: { from: q.from || null, to: q.to || null },
     groupBy: groupKey,

@@ -413,6 +413,7 @@ function Checklist({ r, canDocs, act, onClose, onJoined }) {
   const [note, setNote] = useState('');
   const [drop, setDrop] = useState(false);
   const [dropReason, setDropReason] = useState('');
+  const [dropDay, setDropDay] = useState(new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)); // the day they dropped (2026-12-07)
   const [busy, setBusy] = useState(false);
   // The day and the place they joined (the job's place is the default); both are kept in the joining record.
   const [joinedOn, setJoinedOn] = useState(r.joiningDate || todayIso());
@@ -452,7 +453,7 @@ function Checklist({ r, canDocs, act, onClose, onJoined }) {
       title={`Joining — ${r.candidate.name}`}
       onClose={onClose}
       footer={drop ? (
-        <button type="button" className="btn btn-primary" disabled={busy || !dropReason.trim()} onClick={async () => { const ok = await step(() => api.post(`/ats/joining/${r.id}/not-joined`, { reason: dropReason.trim() }), `Saved. ${first(r.candidate.name)} did not join.`); if (ok) onClose(); }}>Save — did not join</button>
+        <button type="button" className="btn btn-primary" disabled={busy || !dropReason.trim()} onClick={async () => { const ok = await step(() => api.post(`/ats/joining/${r.id}/not-joined`, { reason: dropReason.trim(), droppedOn: dropDay || undefined }), `Saved. ${first(r.candidate.name)} did not join.`); if (ok) onClose(); }}>Save — did not join</button>
       ) : (
         <>
           <button type="button" className="btn btn-ghost" onClick={() => setDrop(true)}>Did not join</button>
@@ -470,6 +471,7 @@ function Checklist({ r, canDocs, act, onClose, onJoined }) {
           <div className="ivx-sec">
             <b>Why did they not join?</b>
             <textarea rows="3" maxLength={1000} placeholder="e.g. Took another job, family reasons" value={dropReason} onChange={(e) => setDropReason(e.target.value)} />
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}><b>Dropped on</b><input type="date" value={dropDay} max={new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)} onChange={(e) => setDropDay(e.target.value)} /></label>
             <button type="button" className="btn btn-sm btn-ghost" style={{ marginTop: 6 }} onClick={() => setDrop(false)}>Back to the checklist</button>
           </div>
         ) : (

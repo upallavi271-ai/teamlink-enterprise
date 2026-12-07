@@ -557,6 +557,9 @@ async function loadInterview(req, res, need = 'schedule') {
     include: { candidate: true, requirement: { include: { client: true } } },
   });
   if (!app) { await notFoundOrOutOfScope(req, res); return null; }
+  // A DATE WITH NO STATUS (old imports, about 1,020 rows; audit 2026-12-07): the Calendar shows them as interviews, so they act as one - booked
+  // while the date is ahead, done once it has passed - instead of "No interview on this application"
+  if (!app.interviewStatus && app.interviewAt) app.interviewStatus = new Date(app.interviewAt).getTime() > Date.now() ? 'SCHEDULED' : 'COMPLETED';
   if (!app.interviewStatus) { res.status(400).json({ error: 'No interview on this application' }); return null; }
   return app;
 }
@@ -651,6 +654,7 @@ router.post('/interviews/:id/panel/:pid/feedback', async (req, res) => {
   let app;
   if (own) {
     app = await prisma.application.findUnique({ where: { id: member.applicationId }, include: { candidate: true, requirement: { include: { client: true } } } });
+    if (app && !app.interviewStatus && app.interviewAt) app.interviewStatus = new Date(app.interviewAt).getTime() > Date.now() ? 'SCHEDULED' : 'COMPLETED'; // a date with no status acts as an interview (2026-12-07)
     if (!app || !app.interviewStatus) return res.status(400).json({ error: 'No interview on this application' });
   } else {
     app = await loadInterview(req, res, 'feedback');

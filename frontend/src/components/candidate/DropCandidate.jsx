@@ -28,6 +28,7 @@ export default function DropCandidate({
   const kind = dropKind(app);
   const [reason, setReason] = useState(kind === 'offer' ? 'Did Not Join' : '');
   const [note, setNote] = useState('');
+  const [dropDay, setDropDay] = useState(new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)); // the day they dropped (2026-12-07)
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [joined, setJoined] = useState(null);
@@ -70,7 +71,7 @@ export default function DropCandidate({
     setErr('');
     try {
       if (kind === 'offer') {
-        await api.post(`/ats/joining/${app.id}/not-joined`, { reason: `${reason} — ${note.trim()}` });
+        await api.post(`/ats/joining/${app.id}/not-joined`, { reason: `${reason} — ${note.trim()}`, droppedOn: dropDay || undefined });
         onDone('Saved. Marked as dropped (did not join).');
       } else {
         await move('REJECTED', {
@@ -99,6 +100,7 @@ export default function DropCandidate({
         value={note}
         onChange={(e) => setNote(e.target.value)}
       />
+      {kind === 'offer' && <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}><span className="cdw-label" style={{ margin: 0 }}>Dropped on</span><input type="date" value={dropDay} max={new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)} onChange={(e) => setDropDay(e.target.value)} /></label>}
       {err && <div className="form-error">{err}</div>}
       <div className="cdw-row" style={{ marginTop: 8 }}>
         <button type="button" className="btn btn-sm" onClick={onClose}>Cancel</button>
