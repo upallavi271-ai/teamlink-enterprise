@@ -242,12 +242,10 @@ export const PIPELINE_STEPS = [
   { id: 'offer_accepted', label: 'Offer accepted', stages: ['OFFER_ACCEPTED'], groups: ['joining'] },
   { id: 'joined', label: 'Joining', stages: ['JOINED', 'HIRED'], groups: ['joined'] },
 ];
+// INTERNAL HIRING FROM SELECTED (founder 2026-12-07: "selected daggara nunchi vundali, internal hiring lo"): a walk-in is interviewed on the day
+// and HR records the Result, so the steps before Selected are one "Walk-in" step; the progress runs Selected -> Offer -> Joining -> Employee.
 export const INTERNAL_PIPELINE_STEPS = [
-  SCREENING_STEP,
-  // HR does it all, start to end - no team lead / dept head step (founder 2026-11-03: "tls dhi evaridhi em vundadhu ... hr ey chustharu")
-  { id: 'recruiter_review', label: 'Check by HR', stages: ['RECRUITER_REVIEW', 'RECRUITER_APPROVED', 'TL_REVIEW'] },
-  { id: 'interview', label: 'Interview', stages: ['INTERVIEW_SCHEDULED'], groups: ['interview'] },
-  { id: 'feedback', label: 'Feedback', stages: ['INTERVIEW_COMPLETED'], groups: ['interview'] },
+  { id: 'walkin', label: 'Walk-in · result pending', stages: ['NEW', 'AI_INTERVIEW_REQUIRED', 'AI_INTERVIEW_SCHEDULED', 'AI_INTERVIEW_COMPLETED', 'RECRUITER_REVIEW', 'RECRUITER_APPROVED', 'TL_REVIEW', 'INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED'], groups: ['new', 'ai_interview', 'interview'] },
   { id: 'selected', label: 'Selected', stages: ['SELECTED'] },
   { id: 'offer', label: 'Offer', stages: ['OFFER', 'OFFER_ACCEPTED'], groups: ['offer', 'joining'] },
   { id: 'joined', label: 'Joining', stages: ['JOINED'], groups: ['joined'] },
