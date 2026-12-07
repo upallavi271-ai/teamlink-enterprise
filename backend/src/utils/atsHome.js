@@ -833,7 +833,9 @@ async function droppedRecords() {
 }
 // the day a "did not join" was closed: the last move to a closed step, else the last change
 const closedDayOf = (x) => { const e = [...x.evs].reverse().find((v) => v.to === 'REJECTED'); return istDayOf(e ? e.at : x.a.updatedAt); };
-const replacedDayOf = (w, r) => { const x = r.replacementApplicationId && w.byId.get(r.replacementApplicationId); return (x && joinFacts(x).day) || String(r.updatedAt || '').slice(0, 10); };
+// a replacement given with no new candidate linked on an old sheet joining (founder 2026-12-07: the dropped & replaced sheet) has no day:
+// it counts under "so far" only, never in the month it was typed in
+const replacedDayOf = (w, r) => { const x = r.replacementApplicationId && w.byId.get(r.replacementApplicationId); if (x) return joinFacts(x).day || null; if (Number(r.backfilled) && !r.replacementApplicationId) return null; return String(r.updatedAt || '').slice(0, 10); };
 function dropExtra(r) {
   const [repl, replTone] = replacementWord(r);
   const reason = r.dropReason && /^other/i.test(r.dropReason) && r.dropReasonDetail ? r.dropReasonDetail : (r.dropReason && !/^not recorded$/i.test(r.dropReason) ? r.dropReason : null);
@@ -871,7 +873,7 @@ async function dropsWidget(c, b, k, rows = k.sel, w = b.world, recsIn = null, sc
   const noJoin = noJoinOf(rows, recs).filter((o) => inP(o.day));
   const toGive = left.filter((r) => (r.replacementDecision === 'NEEDED' || r.replacementStatus === 'Requested' || r.replacementStatus === 'New candidate added') && !['Closed', 'Not needed'].includes(r.replacementStatus));
   const toDecide = leftP.filter((r) => !r.replacementDecision && !r.replacementStatus && r.dropWithinGuarantee !== 0 && !Number(r.backfilled));
-  const replaced = left.filter((r) => r.replacementStatus === 'Closed' && inP(replacedDayOf(w, r)));
+  const replaced = left.filter((r) => { if (r.replacementStatus !== 'Closed') return false; const d = replacedDayOf(w, r); return d ? inP(d) : p.key === 'all'; });
   const sfx = scopeWord ? ` · ${scopeWord}` : '';
   recSetOf(b, w, 'drop-left', `Left after joining ${c.word}${sfx}`, leftP);
   recSetOf(b, w, 'repl-todo', `Replacement to give${sfx}`, toGive);
