@@ -266,7 +266,32 @@ async function noDoubts(input, deps, te) {
   };
 }
 
+// A question is asked ONCE in a talk (founder 2026-12-05). Remembered in the chat's state, so it holds however long the talk gets.
+const piecesOf = (line) => line.match(/[^.?!]*[.?!]+|[^.?!]+/g) || [];
+const isAsk = (p) => p.trim().endsWith('?') && p.trim().length > 12;
+const keyOf = (p) => p.trim().toLowerCase();
 async function reply(conv, input, deps) {
+  let latest = deps.state;
+  const save = deps.save ? async (x) => { latest = x; await deps.save(x); } : undefined;
+  const out = await replyOnce(conv, input, { ...deps, save });
+  if (!out.reply) return out;
+  const before = new Set((deps.state && deps.state.askedQ) || []);
+  const now = [];
+  let cut = false;
+  const lines = String(out.reply).split(String.fromCharCode(10)).map((line) => {
+    const kept = piecesOf(line).filter((p) => { if (!isAsk(p)) return true; if (before.has(keyOf(p))) { cut = true; return false; } now.push(keyOf(p)); return true; });
+    return kept.join('').trim();
+  });
+  if (save && latest && (now.length || (before.size && !latest.askedQ))) await save({ ...latest, askedQ: [...new Set([...before, ...now])].slice(-40) });
+  if (!cut) return out;
+  const text = lines.join(String.fromCharCode(10)).split(String.fromCharCode(10, 10, 10)).join(String.fromCharCode(10, 10)).trim();
+  const bare = !text || /^(please (tell|ask) us( here| the role)?.?)$/i.test(text);
+  const result = { ...out, reply: bare ? 'Noted, our team will check this.' : text };
+  delete result.again;
+  return result;
+}
+
+async function replyOnce(conv, input, deps) {
   const url = deps.formLink ? await deps.formLink().catch(() => null) : null;
   const taken = await takeDetails(conv, input, deps, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
   if (taken) return taken;

@@ -152,7 +152,7 @@ const E = require('../src/omniwa/education');
   const say2 = (t) => Ed.reply({ campaignId: 'c1' }, t, { state: savedChat, save: async (x) => { savedChat = x; }, formLink: async () => 'https://x/f', history: [], sent: [] });
   for (const t of ['what details I have already filled the form above', 'What should I do now']) {
     const r = await say2(t);
-    assert.ok(/Kolkata/.test(r.reply) && /change anything/.test(r.reply) && !r.reply.includes('https://x/f'), r.reply);
+    assert.ok(/Kolkata/.test(r.reply) && /Send the correct/.test(r.reply) && !r.reply.includes('https://x/f'), r.reply);
   }
   assert.ok(/noted your change/.test((await say2('Location: Guntur')).reply) && savedChat.answers.location === 'Guntur');
   assert.ok(/no changes/.test((await say2('no')).reply));
@@ -175,6 +175,11 @@ const E = require('../src/omniwa/education');
   assert.ok(/why you are not interested/.test(n2.reply), n2.reply);
   const nd = await Ed.reply({ campaignId: 'c1' }, 'no', { state: { key: null, done: true, answers: { name: 'Ravi' } }, history: [{ role: 'assistant', content: 'Okay. Do you have any other doubts? Please ask us here.' }], sent: [] });
   assert.ok(nd.reply.includes('once your interview is scheduled'), nd.reply);
+  let talk = { campaignId: 'c1', key: null, done: true, answers: { name: 'Ravi', consent: 'yes', confirm: 'checked' } };
+  const tell = () => Ed.reply({ campaignId: 'c1' }, 'okay', { state: talk, save: async (x) => { talk = x; }, history: [], sent: [] });
+  assert.ok((await tell()).reply.includes('other doubts?'));
+  const twice = (await tell()).reply;
+  assert.ok(twice && !twice.includes('?'), twice);
   const R = require('../src/omniwa/educationRemind');
   const H = 3600000; const t0 = 100 * H;
   const c = { e164: '911', mode: 'ai', state: 'active', lastInboundAt: t0, lastAiAt: t0 + 1000, collected: JSON.stringify({ edu: { key: 'salary', answers: {} } }) };
@@ -237,7 +242,7 @@ ${q}` }];
   // the founder's certificate / data / interview answers; each fits one WhatsApp reply
   const C = require('../src/omniwa/educationConcerns');
   for (const [w, want] of [['I am not ready to submit my certificates', /remain with you/], ['it is illegal to collect certificates', /surrender/], ['why should I share all my data? I already shared my CV', /valid question/], ['when will the interview and process happen?', /shortlists your profile/], ['certificates ivvanu', /deposit cheyyalsina/]]) {
-    const x = await E.reply({}, w, { model, history: [], job, openJobs, state: { key: 'docs10', answers: {} }, save: async (st) => { assert.ok(st.key !== 'docs10' && !Object.values(st.answers).includes(w), 'stored as an answer'); } });
+    const x = await E.reply({}, w, { model, history: [], job, openJobs, state: { key: 'docs10', answers: {} }, save: async (st) => { assert.ok((st.askedQ || st.key !== 'docs10') && !Object.values(st.answers).includes(w), 'stored as an answer'); } });
     assert.match(x.reply, want, w);
   }
   for (const w of ['Yes I have all certificates', "I don't have my OD yet", 'I will submit my documents', 'M.Tech CSE']) assert.equal(C.concernReply(w), null, w);
