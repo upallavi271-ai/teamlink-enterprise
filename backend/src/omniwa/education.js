@@ -374,6 +374,18 @@ async function answer(conv, typed, deps) {
       return { ctx, calls, written: true, reply: said + owed };
     }
   }
+  // GUEST FACULTY (founder 2026-12-07): open now only for B.Tech CSE + M.Tech CSE + Ph.D. CSE, paid 30,000-35,000, documents go to the college. Without a Ph.D. there is none now: register, we update them.
+  if (/\bguest\s*(faculty|lecturer|lecture|teacher)\b/i.test(String(input || ''))) {
+    const sp = TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te);
+    const q = `${(deps.state && deps.state.answers && deps.state.answers.qualification) || ''} ${input}`;
+    const phd = /\bph\.?\s?d\b/i.test(q) && !/\b(no|not|without|ledu)\b[^.]{0,15}\bph\.?\s?d/i.test(q);
+    const link = Flow.REGISTER_LINK;
+    const facts = sp ? 'Ippudu maa guest faculty openings B.Tech CSE, M.Tech CSE, Ph.D. CSE unnavaariki matrame. Salary nelaki ₹30,000 - ₹35,000. Documents college ki submit cheyyali.'
+      : 'Our guest faculty openings right now are only for candidates with B.Tech CSE, M.Tech CSE and Ph.D. CSE. The pay is ₹30,000 - ₹35,000 per month, and the documents are submitted to the college.';
+    ctx.handoff = 'An education candidate asked about guest faculty';
+    if (phd) return { ctx, calls, written: true, reply: `${facts}\n${sp ? 'Mee profile ki ivi set avutayi. Munduku veldama?' : 'Your profile fits these openings. Shall we go ahead?'}${owed}` };
+    return { ctx, calls, written: true, trusted: [link], reply: `${facts}\n${sp ? 'M.Tech CSE (Ph.D. lekunda) vaariki ippudu guest faculty opening ledu andi. Mee profile register cheskondi; opening raagane update chestamu:' : 'For M.Tech CSE without a Ph.D., there is no guest faculty opening at present. Please register your profile, and we will update you when one opens:'}\n${link}${owed}` };
+  }
   const college = collegeReply(input, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
   if (college) return { ctx, calls, reply: `${college}${owed}`, written: true };
   if (AM_I_ELIGIBLE.test(String(input || ''))) {
