@@ -194,6 +194,8 @@ function profileStatusOf(e) {
   if (e.pendingChanges) return PROFILE_STATUS.PENDING;
   if (e.isLocked) return PROFILE_STATUS.LOCKED;
   if (e.unlockExpiresAt && new Date(e.unlockExpiresAt) > new Date()) return PROFILE_STATUS.EDIT_GRANTED;
+  // the edit access HR gave has run out: the next save re-locks it (enforceEditWindow), so it already reads Locked
+  if (e.unlockExpiresAt) return PROFILE_STATUS.LOCKED;
   if (e.reviewDecision === 'Rejected') return PROFILE_STATUS.CHANGE_REQUESTED;
   if (e.reviewDecision === 'Approved') return PROFILE_STATUS.APPROVED;
   return PROFILE_STATUS.INCOMPLETE;
@@ -372,6 +374,15 @@ async function myOfferLetter(employee) {
 router.get('/me', async (req, res) => {
   const employee = await prisma.employee.findUnique({ where: { userId: req.user.id }, include: { reportingManager: true } });
   if (!employee) return res.status(404).json({ error: 'No employee record linked to this account' });
+  // EDIT ACCESS THAT HAS RUN OUT IS CLOSED WHEN THE FORM IS OPENED (founder 2026-12-07, TL511: access given 30 Oct ended after 48 hours,
+  // but the form still looked open on 6 Dec; she filled it all in, pressed Submit, and the save was refused). The same re-lock a save
+  // does (enforceEditWindow), done now, so the page says "locked - request edit access" before anything is typed.
+  let editAccessEnded = null;
+  if (!employee.isLocked && employee.unlockExpiresAt && new Date(employee.unlockExpiresAt) < new Date()) {
+    editAccessEnded = employee.unlockExpiresAt;
+    await enforceEditWindow(employee);
+    Object.assign(employee, { isLocked: true, profileStage: PROFILE_STATUS.LOCKED, unlockExpiresAt: null });
+  }
   // What is proved, what is outstanding, and whether a code can actually be
   // delivered — so the screen never offers a button that cannot work.
   // The seat, read-only on this screen. An employee may see which desk they
@@ -413,6 +424,7 @@ router.get('/me', async (req, res) => {
     });
   res.json({
     ...withComputed(employee),
+    editAccessEnded,
     sentBack,
     fillSummary,
     position: seat ? seat.position.code : '',

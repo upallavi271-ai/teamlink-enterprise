@@ -42,6 +42,7 @@
     "openai-calling-test": "node scripts/openai-calling-test.js",
     "employee-hello-test": "node scripts/employee-hello-test.js",
     "employee-filter-counts-test": "node scripts/employee-filter-counts-test.js",
+    "profile-edit-window-test": "node scripts/profile-edit-window-test.js",
     "employee-address-test": "node scripts/employee-address-test.js",
     "portal-session": "node scripts/portal-session.js",
     "portal-calibrate": "node scripts/portal-calibrate.js",

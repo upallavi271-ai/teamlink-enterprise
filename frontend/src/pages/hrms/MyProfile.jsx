@@ -173,6 +173,14 @@ export default function MyProfile() {
       // DOCUMENTS ARE PART OF THIS FORM: the files picked in its Documents
       // section go first, while the form is still open. If one fails, nothing
       // is submitted — the form stays open with the reason and a Retry.
+      // STILL OPEN? Asked again right now, before any file is sent: edit access can run out while the page sits open
+      // (founder 2026-12-07, TL511 - the documents went up, then the form itself was refused).
+      const now = (await api.get('/employees/me')).data;
+      if (now.isLocked || now.pendingChanges) {
+        setEmployee(now);
+        setMessage('Your form is locked, so nothing was sent. Request edit access below; what you typed stays on this screen until you leave the page.');
+        return;
+      }
       if (docsRef.current) {
         const bad = docsRef.current.validate();
         if (bad) { setMessage(bad); return; }
@@ -187,6 +195,8 @@ export default function MyProfile() {
       load();
     } catch (err) {
       setMessage(err.response?.data?.error || 'Could not submit.');
+      // refused because the form is locked: show the locked page (with Request edit access), keep what was typed
+      if (err.response?.status === 403) api.get('/employees/me').then((r) => setEmployee(r.data)).catch(() => {});
     }
   }
 
@@ -385,7 +395,9 @@ export default function MyProfile() {
         <div className="card section">
           <h3>Profile locked</h3>
           <div className="small-muted" style={{ marginBottom: 10 }}>
-            Your employee profile has been approved and locked. To make further changes, request edit access below.
+            {employee.reviewDecision === 'Approved'
+              ? 'Your employee profile has been approved and locked. To make further changes, request edit access below.'
+              : `Your form is locked${employee.unlockedAt ? ` — the edit access HR gave you on ${new Date(employee.unlockedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} has ended` : ''}. To fill in or change your details, request edit access below.`}
             {' '}({requestsLeft} of {config.unlockRequestLimit} requests remaining.) If HR agrees you get
             {' '}{config.unlockWindowHours || 48} hours to edit and re-submit — the profile locks again on approval.
           </div>
