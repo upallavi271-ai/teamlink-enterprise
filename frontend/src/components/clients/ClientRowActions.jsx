@@ -65,12 +65,56 @@ export function NoteModal({ client, onClose, onSaved }) {
   );
 }
 
+// THE CLIENT'S REQUIREMENTS RIGHT HERE (founder 2026-12-07: "reqs tab meedha click chesthey, akkadey drill down open avvali"): Open / Closed /
+// All, one line each (Req ID, requirement, status, openings); a line opens the requirement; "Open the full list" goes to Requirements.
+const REQ_CLOSED_RE = /CLOSED|FILLED|CANCEL|COMPLETED|LOST|STOPPED/i;
+const stWord = (st) => String(st || '').toLowerCase().replace(/_/g, ' ').replace(/^./, (m) => m.toUpperCase());
+function ClientReqsModal({ c, onClose }) {
+  const navigate = useNavigate();
+  const rows = [...new Map((c.reqPairs || []).filter((x) => x.id).map((x) => [x.id, x])).values()]
+    .map((x) => ({ id: x.id, code: x.c, title: x.t || 'Requirement', st: x.st || '', closed: REQ_CLOSED_RE.test(x.st || '') }))
+    .sort((a, b) => String(b.code || '').localeCompare(String(a.code || ''), 'en', { numeric: true }));
+  const open = rows.filter((r) => !r.closed);
+  const closed = rows.filter((r) => r.closed);
+  const [tab, setTab] = useState(open.length ? 'open' : 'all');
+  const list = tab === 'open' ? open : tab === 'closed' ? closed : rows;
+  return (
+    <Modal
+      title={`Requirements — ${c.name}`}
+      size="wide"
+      onClose={onClose}
+      footer={<button type="button" className="btn" onClick={() => navigate(reqList(c))}>Open the full list on Requirements</button>}
+    >
+      <div className="iv4-seg" role="tablist" aria-label="Which requirements" style={{ marginBottom: 8 }}>
+        {[['open', `Open (${open.length})`], ['closed', `Closed (${closed.length})`], ['all', `All (${rows.length})`]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+      </div>
+      {!list.length ? <div className="small-muted">{tab === 'open' ? 'No open requirement.' : tab === 'closed' ? 'No closed requirement.' : 'No requirement for this client yet.'}</div> : (
+        <div className="tbl-wrap" style={{ maxHeight: '60vh', overflow: 'auto' }}>
+          <table>
+            <thead><tr><th>Req ID</th><th>Requirement</th><th>Status</th></tr></thead>
+            <tbody>
+              {list.map((r) => (
+                <tr key={r.id} className="clickable" onClick={() => navigate(`/requirements/${r.id}`)} title="Open this requirement">
+                  <td><b>{r.code || '—'}</b></td>
+                  <td>{r.title}</td>
+                  <td><span className={`chip${r.closed ? '' : ' green'}`}>{stWord(r.st)}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 // Simplicity checklist #11 — no "⋯" menu. Change client manager is in Edit
 // (the Client manager (BDE) field); Pause / Reactivate / Ask to pause /
 // Archive / Restore / Delete are buttons in the Client 360 header (the row
 // opens Client 360).
 export default function ClientRowActions({ c, meta, onEdit, onNote, onFollowUps }) {
   const navigate = useNavigate();
+  const [reqsOpen, setReqsOpen] = useState(false);
   if (!meta) return null;
   const a = meta.actions || {};
   const role = meta.role;
@@ -80,7 +124,7 @@ export default function ClientRowActions({ c, meta, onEdit, onNote, onFollowUps 
   if (role === 'bde' && a.newRequirement && !(c.lifecycle === 'Paused' || c.lifecycle === 'Archived')) {
     main = <button type="button" className="btn btn-sm btn-primary" onClick={() => navigate(reqNew(c))}>+ New requirement</button>;
   } else if (role === 'tl') {
-    main = <button type="button" className="btn btn-sm" onClick={() => navigate(reqList(c))}>Requirements</button>;
+    main = <button type="button" className="btn btn-sm" onClick={() => (c.reqPairs ? setReqsOpen(true) : navigate(reqList(c)))}>Requirements</button>;
   } else if (role === 'accounts') {
     main = (
       <>
@@ -105,6 +149,7 @@ export default function ClientRowActions({ c, meta, onEdit, onNote, onFollowUps 
     <div className="clrole-actions" onClick={stop}>
       {main}
       <ViewAgreementButton clientId={c.id} />
+      {reqsOpen && <ClientReqsModal c={c} onClose={() => setReqsOpen(false)} />}
       {showQuickReq && (
         <button type="button" className="clrole-quick" title="New requirement for this client" onClick={() => navigate(reqNew(c))}>+ Requirement</button>
       )}
