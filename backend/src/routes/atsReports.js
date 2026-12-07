@@ -2648,7 +2648,9 @@ router.get('/catalog', guarded(async (req, res) => {
   //   BDE TL     the BDE side (BDE_TL_REPORTS)              HR   internal hiring: no client, money or partner reports
   let reports = null;
   if (ownOnly) reports = OWN.OWN_REPORTS;
-  else if (isBdeTeam(req.user)) reports = bdeTlOf(req.user) ? BDE_TL_REPORTS : BDE_REPORTS;
+  // + Team & person numbers and Joinings and drops (founder 2026-12-07 "reports kanipinchali kadha bde ki"): both are their own routes
+  // (routes/atsReportPack.js, routes/joinDrop.js) that already cut a BDE to their own clients, so they are offered here only.
+  else if (isBdeTeam(req.user)) reports = [...(bdeTlOf(req.user) ? BDE_TL_REPORTS : BDE_REPORTS), 'teamwise', 'joindrop'];
   else if (scopeOf(req.user).atsRole === 'HR' && !scopeOf(req.user).global) reports = HR_REPORTS;
   res.json({
     reports,
