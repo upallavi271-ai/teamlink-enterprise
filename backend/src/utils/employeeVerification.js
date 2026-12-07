@@ -203,6 +203,25 @@ function isOwnNumber(employee, rawPhone) {
 }
 const OWN_NUMBER = 'This is your own number. An emergency contact needs somebody else’s number.';
 
+// THE AADHAAR CHECK AS HR AND THE SUPER ADMIN SEE IT (founder 2026-12-07: "super admin ki and hr ki kanipinchadamledhu ... verified kadha ani
+// teliyadam ledhu"). Worked out from the record; no number and no secret in it.
+//   verified   marked verified (aadhaarVerifiedAt): nothing in TeamLink sets this any more, so the mark is from an older version
+//   checked    the employee's OTP check: a valid 12-digit format + a code to their phone (AADHAAR_CHECK_NOTE); at = when, from the audit
+//   unchecked  last four digits on file, no check done for them (HR typed them, or they came before the check)
+//   none       nothing on file
+// waiting: a code for the Aadhaar box is out right now.
+function aadhaarCheckOf(employee, { checkedAt = null, now = new Date() } = {}) {
+  const last4 = aadhaarOnFile(employee);
+  let state = 'none';
+  if (last4 && employee.aadhaarVerifiedAt) state = 'verified';
+  else if (last4 && employee.aadhaarVerifyNote) state = 'checked';
+  else if (last4) state = 'unchecked';
+  const waiting = employee.verifyKind === 'AADHAAR' && !!employee.verifyOtpExpiresAt && new Date(employee.verifyOtpExpiresAt) > now;
+  return { state, at: state === 'verified' ? employee.aadhaarVerifiedAt : (state === 'checked' ? checkedAt : null), waiting };
+}
+// the audit line a finished OTP check writes (routes/employees.js /me/verify/confirm)
+const AADHAAR_CHECKED_ACTION = 'AADHAAR verified (offline check only)';
+
 // What the screen needs to render the panel. No secrets in it.
 function verificationState(employee) {
   const pending = !!(employee.verifyKind && employee.verifyOtpExpiresAt
@@ -391,6 +410,8 @@ module.exports = {
   OTP_RESEND_COOLDOWN_S,
   aadhaarShape,
   aadhaarOnFile,
+  aadhaarCheckOf,
+  AADHAAR_CHECKED_ACTION,
   OTP_TTL_MINUTES,
   OTP_MAX_ATTEMPTS,
   KINDS,

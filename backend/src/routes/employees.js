@@ -2901,6 +2901,12 @@ router.get('/:id', async (req, res) => {
     ...withComputed(employee),
     // was the emergency number on the record proved by a code sent to it? (worked out here: the hash itself never leaves the server)
     emergencyContactVerified: empVerify.emergencyVerifiedFor(employee, employee.emergencyContactPhone),
+    // is the Aadhaar on file checked? (founder 2026-12-07) Not for a login that may not see the number at all.
+    aadhaarCheck: require('../utils/employeeRedact').levelFor(req.user) === 'HIDDEN' ? null : empVerify.aadhaarCheckOf(employee, { // eslint-disable-line global-require
+      checkedAt: employee.aadhaarVerifyNote ? ((await prisma.auditLog.findFirst({
+        where: { entity: 'Employee', entityId: employee.id, action: empVerify.AADHAAR_CHECKED_ACTION }, orderBy: { createdAt: 'desc' }, select: { createdAt: true },
+      }).catch(() => null)) || {}).createdAt || null : null,
+    }),
     // the edit form draws the bank boxes read-only for anyone but the HR desk (PUT /:id refuses them too)
     canChangeBank: require('../utils/employeeRedact').mayChangeBank(req.user), // eslint-disable-line global-require
     notice: noticeMap.get(employee.id) || null,
@@ -3062,6 +3068,8 @@ router.put('/:id', requirePerm(null, 'hrms', 'Employee Management', 'edit'), asy
       return res.status(400).json({ error: 'Aadhaar must be 12 digits (only the last four are kept) or the last four digits.' });
     }
     data.aadhaarLast4 = digits.slice(-4);
+    // a different number is not the one that was checked: its check marks go, and the employee checks the new one from My Profile
+    if (data.aadhaarLast4 !== empVerify.aadhaarOnFile(existingForScope)) Object.assign(data, { aadhaarVerifiedAt: null, aadhaarVerifyRef: null, aadhaarVerifyNote: null });
   }
   // Reporting manager: somebody in the caller's scope, never the employee.
   if (data.reportingManagerId !== undefined) {

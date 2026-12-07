@@ -8,6 +8,7 @@ import { useMasters, withCurrent } from '../utils/masters';
 // built-in fields — set in Employee Management -> Manage Fields.
 import { useFieldLayout } from '../utils/employeeFieldLayout';
 import useDocCheck from './useDocCheck';
+import AadhaarCheck from './AadhaarCheck.jsx';
 // THE TWO ADDRESSES (founder 2026-12-02): current + permanent, both mandatory on the employee's own form.
 import {
   KEYS as ADDR_KEYS, CURRENT as ADDR_CUR, PERMANENT as ADDR_PERM, REQUIRED as ADDR_REQUIRED, PERMANENT_COLS, postalFault, sameAsCurrent,
@@ -124,6 +125,8 @@ export default function EmployeeProfileForm({
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   // DOCUMENT CHECK (founder 2026-12-05): a saved detail that an uploaded Aadhaar / PAN / bank document does not agree with gets a red
   // note under its box. Warn only. The note is about the SAVED value, so it goes while that box is being changed.
+  // HR's Aadhaar box shows the number on file (XXXX XXXX 1234) until it is clicked to type a new one (founder 2026-12-07)
+  const [aadhaarTyping, setAadhaarTyping] = useState(false);
   const docCheck = useDocCheck(employee?.id, ['name', 'dateOfBirth', 'panNumber', 'aadhaarLast4', 'bankAccountNumber', 'ifscCode'].map((k) => employee?.[k] ?? '').join('|'));
   const savedInput = (k) => (k === 'dateOfBirth' ? String(employee?.dateOfBirth || '').slice(0, 10) : String(employee?.[k] ?? ''));
   const beingChanged = (k) => inForm(k) && (k === 'aadhaarNumber' ? !!String(form[k] || '').trim() : String(form[k] ?? '').slice(0, k === 'dateOfBirth' ? 10 : undefined) !== savedInput(k));
@@ -300,11 +303,27 @@ export default function EmployeeProfileForm({
   // Aadhaar: HR keeps the field it always had. The employee's own form passes in the box with its OTP check
   // (components/AadhaarVerify.jsx); without one it is read-only, last four digits only — never the full number.
   const aadhaarLast4 = employee?.verification?.aadhaar?.last4 || employee?.aadhaarLast4;
+  // HR: the number on file is shown IN the box, like on the employee's own form, with whether it is checked under it.
+  // What HR types replaces it on Save (12 digits, only the last four kept); the masked text itself is never sent.
+  const hrOnFile = String(employee?.aadhaarLast4 || String(employee?.aadhaarNumber || '').replace(/D/g, '')).slice(-4) || null;
+  const hrTyped = String(value('aadhaarNumber') || '');
+  const hrTypedDigits = hrTyped.replace(/D/g, '');
   const aadhaar = mode === 'hr'
     ? text('aadhaarNumber', 'Aadhaar (only the last 4 digits are kept)', 'hr', {
-      placeholder: employee?.aadhaarLast4 ? `On file: XXXX XXXX ${employee.aadhaarLast4}` : '12 digits',
+      value: !aadhaarTyping && !hrTyped && hrOnFile ? `XXXX XXXX ${hrOnFile}` : hrTyped,
+      onFocus: () => setAadhaarTyping(true),
+      onBlur: () => setAadhaarTyping(false),
+      placeholder: hrOnFile ? `All 12 digits to replace XXXX XXXX ${hrOnFile}` : '12 digits',
       inputMode: 'numeric',
-      hint: docNote('aadhaarNumber', 'aadhaar'),
+      'data-testid': 'hr-aadhaar',
+      hint: (
+        <>
+          {hrTyped
+            ? <small className="cell-muted">{hrOnFile && hrTypedDigits.length === 12 && hrTypedDigits.slice(-4) !== hrOnFile ? `Saving replaces XXXX XXXX ${hrOnFile}. The new number is "Not checked" until the employee does the OTP check in My Profile.` : 'Saving keeps only the last 4 digits.'}</small>
+            : <AadhaarCheck check={employee?.aadhaarCheck} />}
+          {docNote('aadhaarNumber', 'aadhaar')}
+        </>
+      ),
     })
     : aadhaarSlot ? <div className="field-verify" key="aadhaar">{aadhaarSlot}{docNote('aadhaarNumber', 'aadhaar')}</div> : (
       <label className="field" key="aadhaar">

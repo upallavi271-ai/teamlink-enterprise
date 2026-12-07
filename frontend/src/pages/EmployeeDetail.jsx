@@ -17,6 +17,7 @@ import OfferLetterCard from '../components/employees/OfferLetterCard.jsx';
 import ExportMenu from '../components/ExportMenu.jsx';
 import NoticeDays from '../components/employees/NoticeDays.jsx';
 import CompanyEmailCard from '../components/employees/CompanyEmailCard.jsx'; // the personal email stays, the company email becomes the login (2026-11-06)
+import AadhaarCheck, { aadhaarCheckWords } from '../components/AadhaarCheck.jsx';
 // Manage Fields: HR's labels, order and Pause for the built-in fields.
 import { useFieldLayout } from '../utils/employeeFieldLayout';
 
@@ -716,7 +717,9 @@ export default function EmployeeDetail() {
             <h3 style={{ fontSize: 13, margin: '14px 0 8px' }}>Bank & Statutory <span className="small-muted">(restricted)</span></h3>
             {!FL.paused('bankName') && <div className="kv"><span className="k">{FL.label('bankName', 'Bank')}</span><span>{[employee.bankName, employee.bankAccountNumber].filter(Boolean).join(' · ') || '—'}</span></div>}
             {!FL.paused('ifscCode') && <div className="kv"><span className="k">{FL.label('ifscCode', 'IFSC Code')}</span><span>{employee.ifscCode || '—'}</span></div>}
-            {!FL.paused('aadhaarNumber') && <div className="kv"><span className="k">{FL.label('aadhaarNumber', 'Aadhaar')}</span><span>{aadhaarText(employee) || '—'}</span></div>}
+            {!FL.paused('aadhaarNumber') && <div className="kv"><span className="k">{FL.label('aadhaarNumber', 'Aadhaar')}</span><span>{aadhaarText(employee) || '—'}<AadhaarCheck check={employee.aadhaarCheck} inline /></span></div>}
+            {/* is it checked? said in words, not only on the chip (founder 2026-12-07) */}
+            {!FL.paused('aadhaarNumber') && employee.aadhaarCheck && <div className="small-muted" style={{ fontSize: 11.5, margin: '2px 0 6px' }} data-testid="aadhaar-check-line">{aadhaarCheckWords(employee.aadhaarCheck).line}</div>}
             {!FL.paused('panNumber') && <div className="kv"><span className="k">{FL.label('panNumber', 'PAN')}</span><span>{employee.panNumber || '—'}</span></div>}
             {!FL.paused('uanNumber') && <div className="kv"><span className="k">UAN / PF / ESI</span><span>{employee.uanNumber || '—'} / {employee.pfNumber || '—'} / {employee.esiNumber || '—'}</span></div>}
 
