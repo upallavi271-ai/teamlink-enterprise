@@ -570,27 +570,39 @@ async function setMedia(rowId, patch) {
   const keys = Object.keys(patch);
   await run(`UPDATE "WaChatMedia" SET ${keys.map((k) => `"${k}" = ?`).join(', ')} WHERE "id" = ?`, ...keys.map((k) => patch[k]), rowId);
 }
+// THE BYTES OF ONE META MEDIA ID (also used by omniwa/candidateFlow.js for the resume of a WhatsApp Flow): GET /{media-id} with the number's token gives a
+// download address that Meta keeps for 5 minutes only, so this is called right after the webhook. Only Meta's own hosts are fetched, with the same token.
+// -> { ok: true, bytes, mime } | { ok: false, note, transient }   (transient = worth trying again a little later)
+async function downloadMetaMedia(mediaId, { numberId = null, maxBytes = MAX_MEDIA, mime: mime0 = '' } = {}) {
+  let mime = String(mime0 || '').split(';')[0].trim().toLowerCase();
+  const mb = Math.round(maxBytes / (1024 * 1024));
+  const wa = require('./whatsappCloud'); // eslint-disable-line global-require
+  const cfg = await wa.whatsappConfig(numberId ? { numberId } : undefined).catch(() => null);
+  if (!cfg || !cfg.configured) return { ok: false, note: 'WhatsApp is not connected, so the file could not be fetched.' };
+  if (wa.simulated(cfg)) return { ok: false, note: 'Test server: the file was not fetched.' };
+  const head = await core.httpJson(`${cfg.base}/${wa.VERSION}/${encodeURIComponent(mediaId)}`, { headers: { authorization: `Bearer ${cfg.token}` } });
+  if (!head.ok || !head.json || !head.json.url) return { ok: false, transient: true, note: 'WhatsApp did not give the file. Ask them to send it again.' };
+  if (!hostOk(head.json.url, cfg.base)) return { ok: false, note: 'The file address was not trusted, so it was not fetched.' };
+  if (head.json.mime_type) mime = String(head.json.mime_type).split(';')[0].trim().toLowerCase();
+  if (Number(head.json.file_size) > maxBytes) return { ok: false, note: `The file is bigger than ${mb} MB.` };
+  const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 30000);
+  try {
+    const res = await fetch(head.json.url, { headers: { authorization: `Bearer ${cfg.token}` }, signal: ctrl.signal });
+    if (!res.ok) return { ok: false, transient: true, note: 'WhatsApp could not give the file. Ask them to send it again.' };
+    const bytes = Buffer.from(await res.arrayBuffer());
+    if (!bytes.length || bytes.length > maxBytes) return { ok: false, note: `The file is empty or bigger than ${mb} MB.` };
+    return { ok: true, bytes, mime };
+  } catch { return { ok: false, transient: true, note: 'The file could not be downloaded in time.' }; } finally { clearTimeout(timer); }
+}
+
 async function fetchInboundMedia(rowId, meta, who) {
   let bytes = null; let mime = String(meta.mime || '').split(';')[0].trim().toLowerCase();
   if (meta._testBytes && String(who.providerRef || '').startsWith(TEST_PREFIX) && (await testState()).testMode) {
     bytes = Buffer.from(meta._testBytes, 'base64');
   } else {
-    const wa = require('./whatsappCloud'); // eslint-disable-line global-require
-    const cfg = await wa.whatsappConfig(who.numberId ? { numberId: who.numberId } : undefined).catch(() => null);
-    if (!cfg || !cfg.configured) { await setMedia(rowId, { status: 'failed', note: 'WhatsApp is not connected, so the file could not be fetched.' }); return; }
-    if (wa.simulated(cfg)) { await setMedia(rowId, { status: 'failed', note: 'Test server: the file was not fetched.' }); return; }
-    const head = await core.httpJson(`${cfg.base}/${wa.VERSION}/${encodeURIComponent(meta.id)}`, { headers: { authorization: `Bearer ${cfg.token}` } });
-    if (!head.ok || !head.json || !head.json.url) { await setMedia(rowId, { status: 'failed', note: 'WhatsApp did not give the file. Ask them to send it again.' }); return; }
-    if (!hostOk(head.json.url, cfg.base)) { await setMedia(rowId, { status: 'failed', note: 'The file address was not trusted, so it was not fetched.' }); return; }
-    if (head.json.mime_type) mime = String(head.json.mime_type).split(';')[0].trim().toLowerCase();
-    if (Number(head.json.file_size) > MAX_MEDIA) { await setMedia(rowId, { status: 'failed', note: 'The file is bigger than 16 MB.' }); return; }
-    const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 30000);
-    try {
-      const res = await fetch(head.json.url, { headers: { authorization: `Bearer ${cfg.token}` }, signal: ctrl.signal });
-      if (!res.ok) { await setMedia(rowId, { status: 'failed', note: 'WhatsApp could not give the file. Ask them to send it again.' }); return; }
-      const ab = await res.arrayBuffer();
-      bytes = Buffer.from(ab);
-    } catch { await setMedia(rowId, { status: 'failed', note: 'The file could not be downloaded in time.' }); return; } finally { clearTimeout(timer); }
+    const got = await downloadMetaMedia(meta.id, { numberId: who.numberId || null, mime });
+    if (!got.ok) { await setMedia(rowId, { status: 'failed', note: got.note }); return; }
+    ({ bytes, mime } = got);
   }
   if (!bytes || bytes.length > MAX_MEDIA) { await setMedia(rowId, { status: 'failed', note: 'The file is empty or bigger than 16 MB.' }); return; }
   const ext = MIME_OK[mime];
@@ -786,5 +798,5 @@ async function restorePerson(type, id) {
 module.exports = {
   ensure, featureSince, WORDS, plainFailure, isAdminLike, isLead, testState, TEST_PREFIX, PLACEHOLDER, INTENTS, MIME_OK, BELL_GAP,
   chatMessages, tickUpdates, unreadMap, unreadCount, markRead, listChats, sendingState, personFacts, e164Of,
-  inboundMedia, mediaWords, mediaRow, mediaPath, notifyReply, flagFollowUps, afterReply, setIntent, simulateReply, removeTestMessages,
+  inboundMedia, downloadMetaMedia, mediaWords, mediaRow, mediaPath, notifyReply, flagFollowUps, afterReply, setIntent, simulateReply, removeTestMessages,
 };

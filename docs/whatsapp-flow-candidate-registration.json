@@ -1,0 +1,167 @@
+{
+  "version": "6.0",
+  "screens": [
+    {
+      "id": "PERSONAL",
+      "title": "Personal details",
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          { "type": "TextHeading", "text": "TeamLink Candidate Registration" },
+          { "type": "TextBody", "text": "Takes about 3 minutes. Keep your resume (PDF or Word) ready." },
+          { "type": "TextInput", "name": "full_name", "label": "Full name", "input-type": "text", "required": true },
+          { "type": "DatePicker", "name": "dob", "label": "Date of birth", "required": false },
+          { "type": "Dropdown", "name": "gender", "label": "Gender", "required": false, "data-source": [
+            { "id": "Male", "title": "Male" }, { "id": "Female", "title": "Female" }, { "id": "Other", "title": "Other" } ] },
+          { "type": "Dropdown", "name": "marital_status", "label": "Marital status", "required": false, "data-source": [
+            { "id": "Single", "title": "Single" }, { "id": "Married", "title": "Married" }, { "id": "Other", "title": "Other" } ] },
+          { "type": "TextInput", "name": "languages", "label": "Languages known", "input-type": "text", "required": false, "helper-text": "For example Telugu, English, Hindi" },
+          { "type": "TextInput", "name": "native_place", "label": "Native place", "input-type": "text", "required": false },
+          { "type": "TextArea", "name": "address", "label": "Address", "required": false },
+          { "type": "Footer", "label": "Next", "on-click-action": { "name": "navigate", "next": { "type": "screen", "name": "EDUCATION" }, "payload": {} } }
+        ]
+      }
+    },
+    {
+      "id": "EDUCATION",
+      "title": "Contact and education",
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          { "type": "TextInput", "name": "email", "label": "Email", "input-type": "email", "required": true },
+          { "type": "TextInput", "name": "mobile", "label": "Other mobile number", "input-type": "phone", "required": false, "helper-text": "Only if different from this WhatsApp number" },
+          { "type": "Dropdown", "name": "qualification", "label": "Qualification", "required": true, "data-source": [
+            { "id": "B.Tech / B.E", "title": "B.Tech / B.E" }, { "id": "M.Tech / M.E", "title": "M.Tech / M.E" }, { "id": "Ph.D", "title": "Ph.D" },
+            { "id": "B.Sc", "title": "B.Sc" }, { "id": "M.Sc", "title": "M.Sc" }, { "id": "BCA", "title": "BCA" }, { "id": "MCA", "title": "MCA" },
+            { "id": "B.Com", "title": "B.Com" }, { "id": "M.Com", "title": "M.Com" }, { "id": "BBA", "title": "BBA" }, { "id": "MBA", "title": "MBA" },
+            { "id": "B.A", "title": "B.A" }, { "id": "M.A", "title": "M.A" }, { "id": "B.Ed", "title": "B.Ed" }, { "id": "M.Ed", "title": "M.Ed" },
+            { "id": "B.Pharm", "title": "B.Pharm" }, { "id": "M.Pharm", "title": "M.Pharm" }, { "id": "Pharm.D", "title": "Pharm.D" },
+            { "id": "MBBS", "title": "MBBS" }, { "id": "MD / MS", "title": "MD / MS" }, { "id": "DM / MCh", "title": "DM / MCh" }, { "id": "BDS", "title": "BDS" },
+            { "id": "B.Sc Nursing", "title": "B.Sc Nursing" }, { "id": "GNM / ANM", "title": "GNM / ANM" }, { "id": "Diploma", "title": "Diploma" },
+            { "id": "ITI", "title": "ITI" }, { "id": "Intermediate / 12th", "title": "Intermediate / 12th" }, { "id": "Other", "title": "Other" } ] },
+          { "type": "TextInput", "name": "qualification_other", "label": "Other qualification", "input-type": "text", "required": false, "helper-text": "Only if you picked Other" },
+          { "type": "TextInput", "name": "specialization", "label": "Specialisation", "input-type": "text", "required": false, "helper-text": "Branch or subject, e.g. CSE, Chemistry, Cardiology" },
+          { "type": "TextInput", "name": "institute", "label": "College / institute", "input-type": "text", "required": false },
+          { "type": "TextInput", "name": "passing_year", "label": "Year of passing", "input-type": "number", "required": false },
+          { "type": "TextInput", "name": "eligibility_tests", "label": "Eligibility tests", "input-type": "text", "required": false, "helper-text": "NET, SET, GATE, NEET-PG, Ph.D ... if any" },
+          { "type": "TextInput", "name": "council_registration", "label": "Council registration", "input-type": "text", "required": false, "helper-text": "Medical, nursing or pharmacy: council and number" },
+          { "type": "Footer", "label": "Next", "on-click-action": { "name": "navigate", "next": { "type": "screen", "name": "WORK" }, "payload": {} } }
+        ]
+      }
+    },
+    {
+      "id": "WORK",
+      "title": "Experience and salary",
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          { "type": "TextInput", "name": "total_experience", "label": "Total experience", "input-type": "number", "required": true, "helper-text": "Years, e.g. 3.5 (0 if fresher)" },
+          { "type": "TextInput", "name": "relevant_experience", "label": "Relevant experience", "input-type": "number", "required": false, "helper-text": "Years" },
+          { "type": "TextInput", "name": "current_company", "label": "Current company", "input-type": "text", "required": false },
+          { "type": "TextInput", "name": "current_designation", "label": "Current designation", "input-type": "text", "required": false },
+          { "type": "TextArea", "name": "skills", "label": "Key skills", "required": false, "helper-text": "Separate with commas" },
+          { "type": "TextInput", "name": "current_salary", "label": "Current salary", "input-type": "text", "required": true, "helper-text": "0 if none" },
+          { "type": "TextInput", "name": "expected_salary", "label": "Expected salary", "input-type": "text", "required": true },
+          { "type": "RadioButtonsGroup", "name": "salary_per", "label": "Salary is", "required": true, "data-source": [
+            { "id": "month", "title": "Per month" }, { "id": "year", "title": "Per year" } ] },
+          { "type": "Footer", "label": "Next", "on-click-action": { "name": "navigate", "next": { "type": "screen", "name": "LOCATION" }, "payload": {} } }
+        ]
+      }
+    },
+    {
+      "id": "LOCATION",
+      "title": "Location and notice",
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          { "type": "TextInput", "name": "current_location", "label": "Current location", "input-type": "text", "required": true, "helper-text": "Town or city" },
+          { "type": "TextInput", "name": "preferred_locations", "label": "Preferred locations", "input-type": "text", "required": false, "helper-text": "Separate with commas" },
+          { "type": "RadioButtonsGroup", "name": "relocate", "label": "Willing to relocate", "required": false, "data-source": [
+            { "id": "Yes", "title": "Yes" }, { "id": "No", "title": "No" } ] },
+          { "type": "Dropdown", "name": "notice_period", "label": "Notice period", "required": true, "data-source": [
+            { "id": "Immediate", "title": "Immediate" }, { "id": "15 Days", "title": "15 days" }, { "id": "30 Days", "title": "30 days" },
+            { "id": "60 Days", "title": "60 days" }, { "id": "90 Days", "title": "90 days" }, { "id": "End of academic year", "title": "End of the academic year" } ] },
+          { "type": "DatePicker", "name": "available_from", "label": "Available from", "required": false },
+          { "type": "Dropdown", "name": "employment_type", "label": "Employment type", "required": false, "data-source": [
+            { "id": "Full Time", "title": "Full time" }, { "id": "Part Time", "title": "Part time" }, { "id": "Contract", "title": "Contract" } ] },
+          { "type": "Dropdown", "name": "work_mode", "label": "Work mode", "required": false, "data-source": [
+            { "id": "Office", "title": "Office" }, { "id": "Hybrid", "title": "Hybrid" }, { "id": "Remote", "title": "Remote" } ] },
+          { "type": "Footer", "label": "Next", "on-click-action": { "name": "navigate", "next": { "type": "screen", "name": "MORE" }, "payload": {} } }
+        ]
+      }
+    },
+    {
+      "id": "MORE",
+      "title": "Referral and more",
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          { "type": "TextInput", "name": "referred_by_employee_id", "label": "Referrer employee ID", "input-type": "text", "required": false, "helper-text": "If a TeamLink employee referred you, e.g. TL123" },
+          { "type": "TextInput", "name": "referred_by_name", "label": "Referred by (name)", "input-type": "text", "required": false },
+          { "type": "TextInput", "name": "referrer_phone", "label": "Referrer phone", "input-type": "phone", "required": false },
+          { "type": "CheckboxGroup", "name": "documents_available", "label": "Documents you have", "required": false, "data-source": [
+            { "id": "Aadhaar", "title": "Aadhaar" }, { "id": "PAN", "title": "PAN" }, { "id": "Degree certificates", "title": "Degree certificates" },
+            { "id": "Experience letters", "title": "Experience letters" }, { "id": "Payslips", "title": "Payslips" }, { "id": "Council registration", "title": "Council registration" } ] },
+          { "type": "TextArea", "name": "other_info", "label": "Anything else", "required": false },
+          { "type": "Footer", "label": "Next", "on-click-action": { "name": "navigate", "next": { "type": "screen", "name": "FINISH" }, "payload": {} } }
+        ]
+      }
+    },
+    {
+      "id": "FINISH",
+      "title": "Resume",
+      "terminal": true,
+      "success": true,
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          { "type": "DocumentPicker", "name": "resume", "label": "Resume", "description": "PDF or Word, up to 10 MB",
+            "min-uploaded-documents": 1, "max-uploaded-documents": 1, "max-file-size-kb": 10240,
+            "allowed-mime-types": ["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"] },
+          { "type": "OptIn", "name": "consent", "label": "TeamLink may keep my details and contact me about jobs", "required": true },
+          { "type": "Footer", "label": "Submit", "on-click-action": { "name": "complete", "payload": {
+            "form": "tl_candidate_reg_v1",
+            "full_name": "${screen.PERSONAL.form.full_name}",
+            "dob": "${screen.PERSONAL.form.dob}",
+            "gender": "${screen.PERSONAL.form.gender}",
+            "marital_status": "${screen.PERSONAL.form.marital_status}",
+            "languages": "${screen.PERSONAL.form.languages}",
+            "native_place": "${screen.PERSONAL.form.native_place}",
+            "address": "${screen.PERSONAL.form.address}",
+            "email": "${screen.EDUCATION.form.email}",
+            "mobile": "${screen.EDUCATION.form.mobile}",
+            "qualification": "${screen.EDUCATION.form.qualification}",
+            "qualification_other": "${screen.EDUCATION.form.qualification_other}",
+            "specialization": "${screen.EDUCATION.form.specialization}",
+            "institute": "${screen.EDUCATION.form.institute}",
+            "passing_year": "${screen.EDUCATION.form.passing_year}",
+            "eligibility_tests": "${screen.EDUCATION.form.eligibility_tests}",
+            "council_registration": "${screen.EDUCATION.form.council_registration}",
+            "total_experience": "${screen.WORK.form.total_experience}",
+            "relevant_experience": "${screen.WORK.form.relevant_experience}",
+            "current_company": "${screen.WORK.form.current_company}",
+            "current_designation": "${screen.WORK.form.current_designation}",
+            "skills": "${screen.WORK.form.skills}",
+            "current_salary": "${screen.WORK.form.current_salary}",
+            "expected_salary": "${screen.WORK.form.expected_salary}",
+            "salary_per": "${screen.WORK.form.salary_per}",
+            "current_location": "${screen.LOCATION.form.current_location}",
+            "preferred_locations": "${screen.LOCATION.form.preferred_locations}",
+            "relocate": "${screen.LOCATION.form.relocate}",
+            "notice_period": "${screen.LOCATION.form.notice_period}",
+            "available_from": "${screen.LOCATION.form.available_from}",
+            "employment_type": "${screen.LOCATION.form.employment_type}",
+            "work_mode": "${screen.LOCATION.form.work_mode}",
+            "referred_by_employee_id": "${screen.MORE.form.referred_by_employee_id}",
+            "referred_by_name": "${screen.MORE.form.referred_by_name}",
+            "referrer_phone": "${screen.MORE.form.referrer_phone}",
+            "documents_available": "${screen.MORE.form.documents_available}",
+            "other_info": "${screen.MORE.form.other_info}",
+            "resume": "${form.resume}",
+            "consent": "${form.consent}"
+          } } }
+        ]
+      }
+    }
+  ]
+}

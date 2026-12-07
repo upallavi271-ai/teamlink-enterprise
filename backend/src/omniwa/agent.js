@@ -142,11 +142,12 @@ async function onInbound(info, result) {
       conv.requirementId = link.requirementId || null;
       await S.run('UPDATE "OmniWaConv" SET requirementId = ?, collected = ?, aiTurns = 0, state = CASE WHEN state = \'stopped\' THEN state ELSE \'active\' END WHERE id = ?', conv.requirementId, conv.collected, conv.id);
     }
+    // a submitted WhatsApp Flow (info.flow, omniwa/candidateFlow.js) is not a question: no AI answer is queued for it and no "typing..." shows (a reply already waiting stays)
     await S.run(`UPDATE "OmniWaConv" SET name = ?, numberId = COALESCE(?, numberId), requirementId = COALESCE(?, requirementId), campaignId = COALESCE(?, campaignId), campaignName = COALESCE(?, campaignName),
       ownerUserId = COALESCE(?, ownerUserId), ownerName = COALESCE(?, ownerName), promoAt = COALESCE(?, promoAt), lastInboundAt = ?, lastText = ?, unread = unread + 1, pendingAt = ?, updatedAt = ? WHERE id = ?`,
-    conv.name, info.numberId || null, link.requirementId || null, link.campaignId || null, link.campaignName || null, link.ownerUserId || null, link.ownerName || null, link.promoAt || null, at, clip(info.text, 200), now, now, conv.id);
+    conv.name, info.numberId || null, link.requirementId || null, link.campaignId || null, link.campaignName || null, link.ownerUserId || null, link.ownerName || null, link.promoAt || null, at, clip(info.text, 200), info.flow ? (conv.pendingAt == null ? null : Number(conv.pendingAt)) : now, now, conv.id);
     if (result.stop || G.isStop(info.text)) await optOut({ ...conv, candidateId: candidateId || conv.candidateId }, info.text, now);
-    require('./typing').show({ ...conv, numberId: info.numberId || conv.numberId }, cfg, provider); // eslint-disable-line global-require -- not waited for: "typing..." shows while the answer is prepared
+    if (!info.flow) require('./typing').show({ ...conv, numberId: info.numberId || conv.numberId }, cfg, provider); // eslint-disable-line global-require -- not waited for: "typing..." shows while the answer is prepared
     await require('./followup').onInbound(conv); // eslint-disable-line global-require -- the customer wrote: follow-ups waiting for them are dropped, the count starts again
     Live.changed();
     return { conv: conv.id };

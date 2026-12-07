@@ -292,4 +292,73 @@ async function testConnection(opts) {
   return { ok: false, result: `Failed — ${failure(res).error}` };
 }
 
-module.exports = { whatsappConfig, legacyConfig, sendWhatsApp, testConnection, failure, simulated, route, blockedResult, templateAccountProblem, templateAccountCheck, tplName, noBlankCarrier, GRAPH, VERSION };
+// ---- A WHATSAPP FLOW (founder 2026-12-07: "TeamLink Candidate Registration", answers saved by omniwa/candidateFlow.js) ---------------------------
+// Inside the 24 hours after the person last wrote: an interactive "flow" message (a button that opens the Flow). Outside them Meta takes only an
+// APPROVED template with a FLOW button (opts.template = { name, language }); without one nothing is sent and the answer says why.
+//   opts: to, numberId / user / automatic (which number, as sendWhatsApp), flowId or flowName, cta (button words, max 30), body, header?, footer?,
+//         token (omniwa/candidateFlow.makeToken), screen? (first screen id, default Meta's first), data? (pre-filled values for that screen), draft?
+// The Flow must live in the SAME WhatsApp Business Account as the sending number.
+async function sendFlow(opts = {}) {
+  const { to, flowId, flowName, cta, body, header, footer, token, screen, data, draft, template } = opts;
+  if (!flowId && !flowName) return { ok: false, invalid: true, transient: false, error: 'No Flow named (flowId or flowName).' };
+  const r = await route({ ...opts, purpose: opts.purpose || 'flow' });
+  if (!r.legacy && !r.ok) return blockedResult(r);
+  const cfg = r.legacy ? await legacyConfig() : r.cfg;
+  const number = r.legacy ? null : r.number;
+  if (!cfg.configured) return { ok: false, notConfigured: true, transient: false, error: cfg.reason };
+  const mobile = core.normalizeMobile(to);
+  if (!mobile.ok) return { ok: false, invalid: true, transient: false, error: mobile.reason };
+  if (await require('./messageDelivery').optedOut('WhatsApp', to)) { // eslint-disable-line global-require
+    return { ok: false, invalid: true, transient: false, error: 'They replied STOP on WhatsApp, so nothing more is sent to them there.' };
+  }
+  const flowToken = String(token || 'unused').slice(0, 1000);
+  const filled = data && typeof data === 'object' && Object.keys(data).length ? data : null;
+  const open = number ? await require('./waNumbers').windowOpenFor(number, to).catch(() => false) : await require('./messageDelivery').windowOpen(to).catch(() => false); // eslint-disable-line global-require
+  let content;
+  if (open) {
+    content = {
+      type: 'interactive',
+      interactive: {
+        type: 'flow',
+        ...(header ? { header: { type: 'text', text: String(header).slice(0, 60) } } : {}),
+        body: { text: String(body || 'Please fill in your details.').slice(0, 1024) },
+        ...(footer ? { footer: { text: String(footer).slice(0, 60) } } : {}),
+        action: {
+          name: 'flow',
+          parameters: {
+            flow_message_version: '3', flow_token: flowToken, ...(flowId ? { flow_id: String(flowId) } : { flow_name: String(flowName) }), flow_cta: String(cta || 'Fill in details').slice(0, 30),
+            flow_action: 'navigate', ...(screen || filled ? { flow_action_payload: { ...(screen ? { screen: String(screen) } : {}), ...(filled ? { data: filled } : {}) } } : {}), ...(draft ? { mode: 'draft' } : {}),
+          },
+        },
+      },
+    };
+  } else if (template && tplName(template.name)) {
+    content = {
+      type: 'template',
+      template: {
+        name: tplName(template.name), language: { code: template.language || cfg.language },
+        components: [{ type: 'button', sub_type: 'flow', index: '0', parameters: [{ type: 'action', action: { flow_token: flowToken, ...(filled ? { flow_action_data: filled } : {}) } }] }],
+      },
+    };
+  } else {
+    return { ok: false, invalid: true, transient: false, code: 'OUTSIDE_24H', error: 'They have not written in the last 24 hours, so WhatsApp only allows an approved template with a Flow button. Make one in WhatsApp Manager and give its name.' };
+  }
+  const through = number ? { numberId: number.id, numberLabel: number.label, fromNumber: number.displayNumber } : {};
+  if (simulated(cfg)) return { ok: true, provider: 'SANDBOX', providerRef: `sandbox-flow-${Date.now().toString(36)}`, mode: content.type, sandbox: true, ...through };
+  await core.acquire('WhatsApp');
+  const res = await core.httpJson(`${cfg.base}/${VERSION}/${encodeURIComponent(cfg.phoneId)}/messages`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${cfg.token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to: mobile.e164, ...content }),
+  });
+  if (res.ok && res.json && Array.isArray(res.json.messages) && res.json.messages[0]) {
+    const ref = res.json.messages[0].id || null;
+    if (number) await require('./waNumbers').noteMessage({ numberId: number.id, to: mobile.e164, providerRef: ref, dir: 'OUT' }); // eslint-disable-line global-require
+    return { ok: true, provider: 'WHATSAPP', providerRef: ref, mode: content.type, ...through };
+  }
+  const f = failure(res);
+  if (number) await require('./waNumbers').noteSendFailure(number.id, f).catch(() => {}); // eslint-disable-line global-require
+  return { ...f, ...through };
+}
+
+module.exports = { whatsappConfig, legacyConfig, sendWhatsApp, sendFlow, testConnection, failure, simulated, route, blockedResult, templateAccountProblem, templateAccountCheck, tplName, noBlankCarrier, GRAPH, VERSION };

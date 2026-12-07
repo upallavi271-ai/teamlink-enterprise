@@ -99,6 +99,9 @@ async function handleWhatsApp(body, ctx) {
         else if (m.type === 'button') text = m.button && (m.button.text || m.button.payload);
         else if (m.type === 'interactive') text = m.interactive && ((m.interactive.button_reply && m.interactive.button_reply.title) || (m.interactive.list_reply && m.interactive.list_reply.title));
         else text = `[${m.type || 'message'}]`;
+        // a submitted WhatsApp Flow (interactive / nfm_reply): the chat shows "[Registration form submitted]"; the answers go to omniwa/candidateFlow.js below
+        const flow = m.type === 'interactive' && m.interactive && m.interactive.type === 'nfm_reply' && m.interactive.nfm_reply ? m.interactive.nfm_reply : null;
+        if (flow) text = require('../omniwa/candidateFlow').chatWords(flow); // eslint-disable-line global-require
         // a picture / file / voice note (utils/waChats.js keeps the bytes): the words are the caption, or [Photo] / [Document: name] / [Voice note]
         let media = null;
         if (['image', 'document', 'audio', 'video', 'sticker'].includes(m.type) && m[m.type] && m[m.type].id) {
@@ -106,9 +109,16 @@ async function handleWhatsApp(body, ctx) {
           media = { id: String(mm.id), type: m.type, mime: mm.mime_type, filename: mm.filename, caption: mm.caption, voice: !!mm.voice, _testBytes: mm._testBytes };
           text = require('../utils/waChats').mediaWords(media); // eslint-disable-line global-require
         }
+        const at = m.timestamp ? new Date(Number(m.timestamp) * 1000) : new Date();
         // eslint-disable-next-line no-await-in-loop
-        await delivery.applyInbound({ channel: 'WhatsApp', from: m.from, text: text || '', id: m.id, at: m.timestamp ? new Date(Number(m.timestamp) * 1000) : new Date(), name: names[m.from], ...(media ? { media } : {}), ...(numberId ? { numberId } : {}) });
+        const inOut = await delivery.applyInbound({ channel: 'WhatsApp', from: m.from, text: text || '', id: m.id, at, name: names[m.from], ...(media ? { media } : {}), ...(numberId ? { numberId } : {}), ...(flow ? { flow: true } : {}) });
         replies += 1;
+        if (flow) {
+          try {
+            // eslint-disable-next-line no-await-in-loop, global-require
+            await require('../omniwa/candidateFlow').onSubmission({ from: m.from, id: m.id, at, name: names[m.from], nfm: flow, numberId, phoneNumberId: v.metadata && v.metadata.phone_number_id ? String(v.metadata.phone_number_id) : null, out: inOut });
+          } catch (e) { console.error('[webhook] whatsapp flow:', e && e.message); } // eslint-disable-line no-console
+        }
         // AI Marketing (2026-11-21): the client's Approve / Reject tap, the reason that follows it, or the reply that releases a held video (after the inbound is stored, so the 24 hours are open)
         try {
           const buttonId = m.type === 'interactive' ? (m.interactive && m.interactive.button_reply && m.interactive.button_reply.id) : (m.type === 'button' ? (m.button && m.button.payload) : '');

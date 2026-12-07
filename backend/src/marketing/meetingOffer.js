@@ -46,6 +46,7 @@ async function onInbound(info, out, now = Date.now()) {
   let key = '';
   try {
     if (!info || (info.channel && info.channel !== 'WhatsApp')) return null;
+    if (info.flow) return null; // a submitted WhatsApp Flow (a job registration) is never offered the plans demo
     const offer = (await M.readAll()).offer;
     if (!offer.on || !info.numberId || !offer.numberIds.includes(String(info.numberId))) return null;
     const e164 = digits(info.from);

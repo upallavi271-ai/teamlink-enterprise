@@ -64,18 +64,31 @@ async function jobPlaces() {
   } catch { return []; }
 }
 
-// the ATS candidate of this WhatsApp number: the one the chat is linked to, else the one with this phone, else a new one
-async function saveCandidate(conv, d) {
+// THE ATS CANDIDATE OF THIS WHATSAPP NUMBER (shared by this web form and the WhatsApp Flow, omniwa/candidateFlow.js): the one the chat is linked to,
+// else the one with this phone, else a new one. Never found by what was TYPED (an email or mobile typed into a form may be somebody else's).
+//   mode 'replace' (this form's rule): the newest answers win; 'fill': only empty columns are filled.  An existing phone is never changed.
+//   -> { candidate, created, before } (before = the row as it was, null when created)
+async function saveForWhatsApp({ candidateId = null, e164, fields, source, mode = 'replace', extraCreate = {} }) {
   const prisma = require('../db'); // eslint-disable-line global-require
-  let c = conv.candidateId ? await prisma.candidate.findUnique({ where: { id: conv.candidateId } }) : null;
-  if (!c) c = await require('../utils/jobPortalBridge').findCandidateByContact({ email: null, phone: String(conv.e164).slice(-10) }); // eslint-disable-line global-require
-  const fields = F.toCandidate(d);
+  let c = candidateId ? await prisma.candidate.findUnique({ where: { id: candidateId } }) : null;
+  if (!c) c = await require('../utils/jobPortalBridge').findCandidateByContact({ email: null, phone: String(e164 || '').slice(-10) }); // eslint-disable-line global-require
+  let created = false; let before = null;
   if (c) {
+    before = c;
     const { phone, ...rest } = fields;
-    c = await prisma.candidate.update({ where: { id: c.id }, data: { ...rest, ...(c.phone ? {} : { phone }) } });
-  } else c = await prisma.candidate.create({ data: { ...fields, source: 'WhatsApp form', firstSource: 'WhatsApp form' } });
+    const empty = (v) => v === null || v === undefined || String(v).trim() === '';
+    const data = mode === 'fill' ? Object.fromEntries(Object.entries(rest).filter(([k]) => empty(c[k]))) : rest;
+    if (!c.phone && phone) data.phone = phone;
+    c = Object.keys(data).length ? await prisma.candidate.update({ where: { id: c.id }, data }) : c;
+  } else {
+    c = await prisma.candidate.create({ data: { ...fields, ...extraCreate, source, firstSource: source } });
+    created = true;
+  }
   try { require('../utils/candidateListCache').markCandidateDirty(c.id); } catch { /* optional */ } // eslint-disable-line global-require
-  return c;
+  return { candidate: c, created, before };
+}
+async function saveCandidate(conv, d) {
+  return (await saveForWhatsApp({ candidateId: conv.candidateId, e164: conv.e164, fields: F.toCandidate(d), source: 'WhatsApp form' })).candidate;
 }
 
 const refuse = (status, error) => ({ status, error });
@@ -153,4 +166,4 @@ router.post('/:token', wrap(async (req, res) => {
   return res.status(out.status).json(out);
 }));
 
-module.exports = { router, linkFor, load, submit, prefill, MAX_SUBMITS };
+module.exports = { router, linkFor, load, submit, prefill, saveForWhatsApp, MAX_SUBMITS };
