@@ -391,7 +391,8 @@ function Prospects({ clients, q, setQ }) {
 // "Signed or not" reads the same as there (245 = 203 + 42).
 const FILTERS = [
   ['status', 'Status', 'Any status', (c) => lifeOf(c), (v) => STATUS_LABEL[v] || v],
-  ['signed', 'Agreement', 'Signed or not', (c) => (agreementIsSigned(c.agreementStatus) ? 'Signed' : 'Unsigned'), (v) => v],
+  // Unsigned = working clients (41, the same as the Clients page and the Agreements page); an inactive client's unsigned agreement is its own option
+  ['signed', 'Agreement', 'Signed or not', (c) => (agreementIsSigned(c.agreementStatus) ? 'Signed' : (lifeOf(c) === 'Inactive' ? 'Unsigned (inactive client)' : 'Unsigned')), (v) => v],
   ['dept', 'Department', 'All departments', (c) => deptLabel(c.ownerDepartment) || c.ownerDepartment || 'No department', (v) => v],
   ['bde', 'Client manager (BDE)', 'Everyone', (c) => c.bdeLabel || c.bdeName || 'No BDE yet', (v) => v],
   ['desk', 'Work status', 'Any work status', (c) => c.deskStatus || 'Not set', (v) => v],

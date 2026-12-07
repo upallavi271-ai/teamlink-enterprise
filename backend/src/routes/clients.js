@@ -409,6 +409,8 @@ const toDate = (v) => {
   return Number.isNaN(d.getTime()) ? null : d;
 };
 
+// (data corrections by the Developer Team - "Requirement BDE set from the client's BDE", "Client location filled from the signed agreement" -
+// are not the client's activity: founder 2026-12-07, Client CRM "Last activity")
 // Latest activity per (client, requirement): stage events on the client's
 // applications, audit rows on the client, audit rows on its requirements.
 // SQLite returns the bare columns of the MAX(at) row of each group.
@@ -421,11 +423,11 @@ async function lastActivityRows(ids) {
       UNION ALL
       SELECT l.entityId, NULL, l.createdAt, COALESCE(l.actorName, u.name), l.action
         FROM AuditLog l LEFT JOIN User u ON u.id = l.userId
-        WHERE l.entity = 'Client' AND l.entityId IS NOT NULL ${filter ? `AND l.entityId IN (${filter})` : ''}
+        WHERE l.entity = 'Client' AND l.entityId IS NOT NULL AND COALESCE(l.actorName, '') <> 'Developer Team' ${filter ? `AND l.entityId IN (${filter})` : ''}
       UNION ALL
       SELECT r.clientId, r.id, l.createdAt, COALESCE(l.actorName, u.name), l.action
         FROM AuditLog l JOIN Requirement r ON r.id = l.entityId LEFT JOIN User u ON u.id = l.userId
-        WHERE l.entity = 'Requirement' ${filter ? `AND r.clientId IN (${filter})` : ''}
+        WHERE l.entity = 'Requirement' AND COALESCE(l.actorName, '') <> 'Developer Team' ${filter ? `AND r.clientId IN (${filter})` : ''}
     ) GROUP BY cid, rid`;
   const params = ids ? [...ids, ...ids, ...ids] : [];
   try {
