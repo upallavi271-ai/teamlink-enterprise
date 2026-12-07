@@ -868,7 +868,7 @@ export default function Clients() {
         <FacetSelect multi label="Designation" value={filters.reqTitle || ''} onChange={(v) => setFilter({ reqTitle: v })} options={facets.reqTitle} allLabel="All designations" title="Clients with a requirement for this role" />
         {/* OPEN AND CLOSED COUNTED (founder 2026-12-07: "open req & closed req count teliyali"): open ones first, the split on top and on the button */}
         {(facets.reqId || []).length > 0 && (() => {
-          const isClosed = (o) => / (closed)$/.test(String(o.label || ''));
+          const isClosed = (o) => String(o.label || '').endsWith(' (closed)');
           const opts = [...facets.reqId].sort((a, b) => Number(isClosed(a)) - Number(isClosed(b)));
           const closedN = opts.filter(isClosed).length;
           const openN = opts.length - closedN;
