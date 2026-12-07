@@ -1389,6 +1389,8 @@ export default function InterviewCalendar() {
                         </td>
                         <td>
                           <StatusChip status={r.statusLabel} tone={{ RESCHEDULED: 'yellow', FEEDBACK_SUBMITTED: 'green', NO_SHOW: 'red', CANCELLED: 'grey' }[r.status]} />
+                          {/* WHAT CAME OF IT (founder 2026-12-07: "vallu joined ani kanipinchali"): a person who joined says Joined and the day, next to the interview's own status */}
+                          {JOINED_ON_STAGES.includes(r.stage) && <> <StatusChip status={`Joined${r.joinedOn ? ` · ${new Date(`${r.joinedOn}T12:00:00+05:30`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}`} tone="green" /></>}
                           {isLateFeedback(r) ? <> <StatusChip status="Feedback late" tone="red" /></> : slotOverdue(r) && <> <StatusChip status="Waiting for feedback" tone="yellow" /></>}
                           {r.cancelReason && <div className="ivv3-sub2" title={r.cancelReason}>{r.cancelReason}</div>}
                           <RowFeedback r={r} />
