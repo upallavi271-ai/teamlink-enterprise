@@ -262,7 +262,7 @@ async function noDoubts(input, deps, te) {
   if (deps.save && st.reviewing) await deps.save({ ...st, reviewing: false });
   return {
     ctx: { links: [], handoff: 'An interested education candidate has no more doubts: schedule the interview', notInterested: false, facts: [] }, calls: [], written: true,
-    reply: te ? 'Sare andi. Mee interview schedule chesaaka meeku cheptamu. Thank you.' : 'Okay. We will let you know once your interview is scheduled. Thank you.',
+    reply: te ? 'Sare andi. Maa team 24 gantallo mee profile ni match ayye colleges ki pamputundi; interview schedule chesaaka ikkade cheptamu. Thank you.' : 'Okay. Our team will share your profile with matching colleges within 24 hours, and we will tell you here once your interview is scheduled. Thank you.',
   };
 }
 
@@ -525,6 +525,16 @@ async function answer(conv, typed, deps) {
 ${none}${state.te ? 'Mee profile ki ippudu unna openings:' : 'Openings available now:'}
 ${found.list}${Flow.again(state)}` : '';
     return { ctx, calls, written: true, trusted: [step.link], reply: `${step.reply}${offer}` };
+  }
+  // their qualification is in (founder 2026-12-07): the openings that match it, from the ATS, before the next question; nothing is shown when none matches
+  if (step && deps.state && deps.state.key === 'qualification' && step.state.key !== 'qualification' && step.state.answers.qualification && !step.search && !step.showOpen) {
+    const fit = await findJobs(step.state.answers.qualification, '').catch(() => null);
+    if (fit && fit.matched) {
+      if (deps.save) await deps.save(step.state);
+      const top = fit.list.split('\n').slice(0, 3).join('\n');
+      const sp = te || step.state.te;
+      return { ctx, calls, written: true, reply: (sp ? 'Mee profile ki match ayye openings ippudu unnayi:\n' : 'Good news, these openings match your profile now:\n') + top + '\n\n' + step.reply };
+    }
   }
   const wish = step && deps.state && deps.state.key === 'preferred' && step.state.key !== 'preferred' && Jobs.placeOf(input);
   if (wish) {

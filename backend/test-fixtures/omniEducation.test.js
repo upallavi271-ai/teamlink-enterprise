@@ -193,6 +193,8 @@ const E = require('../src/omniwa/education');
   assert.ok(/no Data Analyst opening/.test(da.reply), da.reply);
   const at = await Ed.reply({ campaignId: 'c1' }, 'I Will attend the interview', { state: { key: null, done: true, answers: { name: 'R' } }, history: [], sent: [] });
   assert.ok(/once the college schedules/.test(at.reply), at.reply);
+  const qf = await Ed.reply({ campaignId: 'c1' }, 'M.Tech CSE', { state: { campaignId: 'c1', key: 'qualification', answers: { name: 'R', location: 'Guntur', teaching: '2 years', salary: '30000 per month, expected 40000 per month' } }, save: async () => {}, openJobs: async () => ({ list: '1. Faculty – CSE - Hyderabad\n2. B\n3. C\n4. D', matched: true }), history: [], sent: [] });
+  assert.ok(/match your profile/.test(qf.reply) && /Faculty – CSE/.test(qf.reply) && !/4\. D/.test(qf.reply) && /\?/.test(qf.reply), qf.reply);
   const R = require('../src/omniwa/educationRemind');
   const H = 3600000; const t0 = 100 * H;
   const c = { e164: '911', mode: 'ai', state: 'active', lastInboundAt: t0, lastAiAt: t0 + 1000, collected: JSON.stringify({ edu: { key: 'salary', answers: {} } }) };
