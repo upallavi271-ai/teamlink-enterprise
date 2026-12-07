@@ -506,7 +506,9 @@ async function smsProven() {
     if (sandboxOn() || cfg.provider !== 'SMSGW') return { ok: true };
     const accepted = await gw.pushLastAccepted();
     const dlr = accepted ? await require('./smsPushDlrReport').dlrSeen() : null; // eslint-disable-line global-require
-    return accepted && dlr ? { ok: true } : { ok: false, why: 'SMS is not verified on the gateway yet (SMS Gateway settings: send one Test SMS).' };
+    // the true state in plain words (2026-12-07): a test SMS may well have been accepted; what is missing is the SMS company's first delivery report
+    if (!accepted) return { ok: false, why: 'SMS is not verified yet: send one Test SMS from Integrations > SMS Gateway.' };
+    return dlr ? { ok: true } : { ok: false, why: 'SMS is on hold: the SMS company accepted the test SMS but has not sent back a delivery report yet.' };
   } catch (e) { return { ok: false, why: 'SMS is not ready.' }; }
 }
 // which ways reach THIS candidate: [{ channel, allowed, ready, hasContact, offered, reason }] (never the number itself)
