@@ -180,6 +180,12 @@ async function autoPost(requirementId, ctx = {}) {
       const wait = await require('./atsWork/allocation').postingBlock(r).catch(() => null); // eslint-disable-line global-require
       if (wait) return { ok: false, skipped: wait, blocked: 'needs-recruiter' };
     }
+    // THE TL TICKS WHO GETS THE RESPONSES FIRST (founder's flow; audit 2026-12-07: REQ-0920 / 0922 / 0930 were auto-posted with nobody ticked):
+    // a new job is not posted until a response recipient is set - saving the recipients posts it (utils/responseRecipients.js save)
+    if (!r.portalPublished && requirementIsLive(r.status)) {
+      const stop = await require('./responseRecipients').postingRefusal(r).catch(() => null); // eslint-disable-line global-require
+      if (stop) return { ok: false, skipped: stop.error, blocked: 'needs-recipients' };
+    }
     // A job whose ticks name no public site is kept off every public channel.
     const live = requirementIsLive(r.status) && wantsPublic(r);
     // A status move between two live statuses is not a reopen.

@@ -151,6 +151,10 @@ async function save(job, ids, { by = null, reason = null, kind = null } = {}) {
     field: 'responseRecipients', fieldLabel: 'Responses go to',
     fromValue: from.length ? joinNames(from, names) : 'Not set', toValue: to.length ? joinNames(to, names) : 'Not set', reason: reason ? String(reason).slice(0, 300) : null,
   }).catch(() => {});
+  // the first recipients of a live job that waited for them: post it now (utils/jobPosting.js autoPost waits for this)
+  if (!from.length && to.length) {
+    setImmediate(() => { require('./jobPosting').autoPost(job.id, { actorId: by ? by.id : null, actorName: by ? by.name : 'TeamLink', trigger: 'retry', background: true }).catch(() => null); }); // eslint-disable-line global-require
+  }
   return { from, to, names, kind: k };
 }
 
