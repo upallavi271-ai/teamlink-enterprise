@@ -34,6 +34,8 @@ const guarded = (fn) => async (req, res, next) => {
 router.get('/meta', guarded(async (req, res) => res.json(await RP.meta(req.user))));
 
 router.get('/report', guarded(async (req, res) => res.json(await RP.screenReport(req.user, req.query || {}))));
+// the records behind one number of the table (which candidate, which follow-up)
+router.get('/facts', guarded(async (req, res) => res.json(await RP.factsReport(req.user, req.query || {}))));
 
 // BUSINESS BY MONTH (founder 2026-11-30): department x month - agreements, requirements open / closed, selected, joined, dropped -
 // January 2025 on, with department / TL / recruiter / month filters (utils/businessMonthly.js). The company view: Super Admin, Admin,

@@ -67,9 +67,10 @@ const METRICS = [
   ['added', 'New profiles'], ['calls', 'Calls'], ['mails', 'Mails'], ['whatsapp', 'WhatsApp'], ['followUps', 'Follow-ups done'],
   ['missed', 'Follow-ups missed'], ['reviewed', 'Resumes checked'], ['sentTl', 'Sent to team lead'], ['sentClient', 'Sent to client'],
   ['interviews', 'Interviews fixed'], ['attended', 'Interviews done'], ['feedback', 'Feedback saved'], ['offers', 'Offers'], ['joined', 'Joined'],
+  ['dropped', 'Dropped'], ['replaced', 'Replacements given'], ['scheduled', 'Messages scheduled'],
 ];
 const METRIC_LABEL = Object.fromEntries(METRICS);
-const METRIC_REPORTS = ['calls', 'mails', 'followUps', 'sentTl', 'sentClient', 'interviews', 'attended', 'offers', 'joined', 'added'];
+const METRIC_REPORTS = ['calls', 'mails', 'followUps', 'sentTl', 'sentClient', 'interviews', 'attended', 'offers', 'joined', 'dropped', 'replaced', 'scheduled', 'added'];
 
 const REPORTS = [
   { id: 'summary', label: 'All numbers', family: 'activity', help: 'Every daily number side by side.' },
@@ -389,6 +390,8 @@ class Run {
     const events = P.from > today ? [] : await DR.eventsIn(this.user, world, P.from, lastDay, { joinedTo: P.to });
     const facts = events.filter((e) => allowed.has(e.person.key)).map((e) => ({
       pk: e.person.key, day: e.day, metric: e.metric, info: info(e.person.key),
+      // the record itself, for the list behind a number (factsReport)
+      at: e.at || null, candidate: e.candidate || null, candidateId: e.candidateId || null, applicationId: e.applicationId || null, job: e.job || null, client: e.client || null, detail: e.detail || null, imported: !!e.imported,
     }));
     // Quiet people: a team lead must see who did nothing, too (current logins on the team only).
     const quiet = [...allowed].filter((k) => {
@@ -505,12 +508,12 @@ async function activityTable(run, rep, { view, group, f, P }) {
     const total = ['Total', ...Array(nLead - 1).fill(null), ...sumCols(rows, metricKeys.length, nLead)];
     if (view !== 'individual') total[1] = rows.reduce((s, r) => s + r.c[1], 0);
     return {
-      columns: [...lead, ...METRICS.map(([k, l]) => numCol(k, l))], rows, total, facets, groupLabel: '', effectiveGroup: 'total', rowsAre: 'units',
+      columns: [...lead, ...METRICS.map(([k, l]) => numCol(k, l, { metric: k }))], rows, total, facets, groupLabel: '', effectiveGroup: 'total', rowsAre: 'units',
       notes: ['Pending work is known for today only, so it is not here. New profiles counts profiles created in the app, not imported sheets.'],
     };
   }
   // One number, by columns.
-  const cols = [...lead, ...buckets.map((b) => numCol(`b${b.key}`, b.label, { short: b.short })), numCol('total', group === 'total' ? METRIC_LABEL[metric] : 'Total')];
+  const cols = [...lead, ...buckets.map((b) => numCol(`b${b.key}`, b.label, { short: b.short })), numCol('total', group === 'total' ? METRIC_LABEL[metric] : 'Total', { metric })];
   const rows = sortRows(list.map((r) => ({
     key: r.key, label: r.label, last: r.last, c: [...leadCells(r), ...buckets.map((b, i) => r.by.get(i) || 0), r.counts[metric]],
   })), (r) => r.c[r.c.length - 1]);
@@ -739,6 +742,35 @@ async function buildTable(run, query) {
   };
 }
 
+// THE RECORDS BEHIND ONE NUMBER (founder 2026-12-07: "em followups chesaru, ey candidate tho, ey followup chesaru"): ?unit=<row key>&metric=<column>
+// (unit "__total__" = every row), with the same period and filters as the table. Never a phone, e-mail or salary.
+async function factsReport(user, query) {
+  const run = await runOf(user);
+  const parsed = parseQuery(query);
+  const { P, f } = parsed;
+  let { view } = parsed;
+  if (run.access.bde || run.access.view === 'accounts') throw new HttpError(403, 'This list is not part of your role.');
+  if (run.access.selfOnly) view = 'individual';
+  const ff = run.access.selfOnly ? { department: [], team: [], person: [], people: [] } : f;
+  const metric = String(query.metric || '');
+  if (!METRICS.some(([k]) => k === metric)) throw new HttpError(400, 'Unknown number.');
+  const unit = String(query.unit || '__total__');
+  const A = await run.activity(P);
+  const unitKey = (i) => (view === 'department' ? i.deptKey : view === 'team' ? i.teamKey : i.key);
+  const list = A.facts.filter((x) => x.metric === metric && passes(x.info, ff) && (unit === '__total__' || unitKey(x.info) === unit))
+    .sort((a, b) => String(b.at || b.day).localeCompare(String(a.at || a.day)));
+  const when = (x) => { const d = new Date(x.at || `${x.day}T12:00:00+05:30`); return Number.isNaN(d.getTime()) ? x.day : d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', ...(x.at ? { hour: 'numeric', minute: '2-digit' } : {}) }); };
+  return {
+    metric, label: METRIC_LABEL[metric], total: list.length, period: { label: P.label, from: P.from, to: P.to },
+    rows: list.slice(0, 1000).map((x) => ({
+      when: when(x), person: x.info ? x.info.label : null, team: x.info ? x.info.teamLabel : null,
+      candidate: x.candidate || null, candidateId: x.candidateId || null, applicationId: x.applicationId || null,
+      job: x.job || null, client: x.client || null, detail: x.detail || null, imported: !!x.imported,
+    })),
+    capped: list.length > 1000,
+  };
+}
+
 // The JSON the screen draws.
 async function screenReport(user, query) {
   const run = await runOf(user);
@@ -934,7 +966,7 @@ async function meta(user) {
 }
 
 module.exports = {
-  HttpError, REPORTS, METRICS, PERIODS, GROUPS, accessOf, parseQuery, bucketsOf, screenReport, exportReport, exportAll, exportPeople, meta, runOf, buildTable, teamDirectory,
+  HttpError, REPORTS, METRICS, PERIODS, GROUPS, accessOf, parseQuery, bucketsOf, screenReport, factsReport, exportReport, exportAll, exportPeople, meta, runOf, buildTable, teamDirectory,
   forget: () => { TD_CACHE = null; },
   PIPE_SKIP,
 };

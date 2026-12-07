@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import api from '../../api';
 import EmptyState from '../../components/ui/EmptyState.jsx';
+import Modal from '../../components/Modal.jsx';
 import './TeamReports.css';
 import MultiSelect from '../../components/ats/MultiSelect.jsx'; // checkboxes: several departments / teams / people at once (founder 2026-11-20)
 
@@ -19,6 +20,44 @@ import MultiSelect from '../../components/ats/MultiSelect.jsx'; // checkboxes: s
 // whether it may download (GET /api/ats-report-pack/*). Hidden here != allowed;
 // the server refuses the rest.
 // ---------------------------------------------------------------------------
+// THE LIST BEHIND A NUMBER (founder 2026-12-07: "ey candidate tho, ey followup chesaru"): who, which candidate, which job, what was done
+function FactsModal({ q, onClose }) {
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    let live = true;
+    api.get('/ats-report-pack/facts', { params: q.params }).then((r) => { if (live) setD(r.data); }).catch((e) => { if (live) setErr(e.response?.data?.error || 'Could not load the list.'); });
+    return () => { live = false; };
+  }, [q]);
+  return (
+    <Modal title={`${q.title}${d ? ` · ${d.total.toLocaleString('en-IN')}` : ''}`} size="xwide" onClose={onClose}>
+        {d && <div className="small-muted" style={{ margin: '2px 0 8px' }}>{d.period.label}{d.capped ? ' · the latest 1,000 are shown' : ''}</div>}
+        {err && <div className="notice red">{err}</div>}
+        {!d && !err && <div className="small-muted">Loading…</div>}
+        {d && (
+          <div className="tbl-wrap" style={{ maxHeight: '65vh', overflow: 'auto' }}>
+            <table>
+              <thead><tr><th>When</th><th>Who</th><th>Candidate</th><th>Requirement · Client</th><th>What</th></tr></thead>
+              <tbody>
+                {d.rows.map((r, i) => (
+                  // eslint-disable-next-line react/no-array-index-key
+                  <tr key={i}>
+                    <td style={{ whiteSpace: 'nowrap' }}>{r.when}</td>
+                    <td>{r.person || '—'}{r.team ? <div className="small-muted">{r.team}</div> : null}</td>
+                    <td>{r.candidateId ? <a href={`/candidates/${r.candidateId}`} target="_blank" rel="noreferrer">{r.candidate || 'Open'}</a> : (r.candidate || '—')}</td>
+                    <td>{[r.job, r.client].filter(Boolean).join(' · ') || '—'}</td>
+                    <td>{r.detail || '—'}{r.imported ? <span className="small-muted"> (imported)</span> : null}</td>
+                  </tr>
+                ))}
+                {!d.rows.length && <tr><td colSpan={5} className="small-muted">Nothing here.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        )}
+    </Modal>
+  );
+}
+
 const FAMILIES = [
   ['activity', 'Daily numbers'], ['apps', 'Progress & sources'], ['money', 'Cash'],
 ];
@@ -64,6 +103,7 @@ export default function TeamReports({ fixedReport = '', embedded = false }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
   const [said, setSaid] = useState('');
+  const [facts, setFacts] = useState(null); // the list behind a number
   const [trail, setTrail] = useState(null); // where "Back" returns after opening a person's own numbers
   const seq = useRef(0);
 
@@ -252,7 +292,9 @@ export default function TeamReports({ fixedReport = '', embedded = false }) {
                       <td key={c.key} className={c.type !== 'text' ? 'num' : undefined}>
                         {i === 0 && data.canDrill
                           ? <button type="button" className="link-btn" onClick={() => open(r)} title="Open the day-by-day numbers">{r.c[0]}</button>
-                          : fmt(r.c[i], c.type)}
+                          : (c.metric && Number(r.c[i]) > 0
+                            ? <button type="button" className="link-btn" title="See which candidates" onClick={() => setFacts({ title: `${r.c[0]} · ${c.label}`, params: { ...params, unit: r.key, metric: c.metric } })}>{fmt(r.c[i], c.type)}</button>
+                            : fmt(r.c[i], c.type))}
                       </td>
                     ))}
                   </tr>
@@ -270,7 +312,7 @@ export default function TeamReports({ fixedReport = '', embedded = false }) {
               {data.total && data.rows.length > 0 && (
                 <tfoot>
                   <tr className="report-total">
-                    {data.columns.map((c, i) => <td key={c.key} className={c.type !== 'text' ? 'num' : undefined}><b>{i === 0 ? 'Total' : fmt(data.total[i], c.type)}</b></td>)}
+                    {data.columns.map((c, i) => <td key={c.key} className={c.type !== 'text' ? 'num' : undefined}><b>{i === 0 ? 'Total' : (c.metric && Number(data.total[i]) > 0 ? <button type="button" className="link-btn" title="See which candidates" onClick={() => setFacts({ title: `Total · ${c.label}`, params: { ...params, unit: '__total__', metric: c.metric } })}>{fmt(data.total[i], c.type)}</button> : fmt(data.total[i], c.type))}</b></td>)}
                   </tr>
                 </tfoot>
               )}
@@ -281,6 +323,7 @@ export default function TeamReports({ fixedReport = '', embedded = false }) {
         </div>
       )}
       {!data && !error && <div className="small-muted">Loading the report…</div>}
+      {facts && <FactsModal q={facts} onClose={() => setFacts(null)} />}
     </div>
   );
 }

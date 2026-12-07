@@ -73,6 +73,10 @@ const METRICS = [
   { key: 'feedback', label: 'Feedback recorded', col: false, hint: 'Interview feedback saved' },
   { key: 'offers', label: 'Offers', col: false, hint: 'Moved to "Offer"' },
   { key: 'joined', label: 'Joined', col: true, hint: 'Joined on that date' },
+  // founder 2026-12-07 ("team wise & dept wise ... entha mandhi dropped ayyaru, enni replacements icharu ... enni schedule msgs chesaru")
+  { key: 'dropped', label: 'Dropped', col: false, hint: 'Joined and then left, by the day they left (the Joining & Drop record)' },
+  { key: 'replaced', label: 'Replacements given', col: false, hint: 'A replacement joined for a person who left' },
+  { key: 'scheduled', label: 'Messages scheduled', col: false, hint: 'Messages a person scheduled (one schedule = one count, automatic ones left out)' },
   { key: 'pending', label: 'Pending', col: true, hint: 'Next actions waiting on this person — known for today only' },
 ];
 const METRIC_KEYS = METRICS.map((m) => m.key);
@@ -98,6 +102,9 @@ const WHAT = {
   feedback: 'Feedback recorded',
   offers: 'Offer',
   joined: 'Joined',
+  dropped: 'Dropped',
+  replaced: 'Replacement given',
+  scheduled: 'Message scheduled',
 };
 
 // Monthly targets (HRMS → Targets, EmployeeRecord type TARGET, the same rows
@@ -408,6 +415,44 @@ async function eventsIn(user, world, from, to, { joinedTo = null } = {}) {
       });
     });
   }
+
+  // DROPPED / REPLACEMENTS GIVEN / MESSAGES SCHEDULED (founder 2026-12-07). Each one only when its application is in this login's scope.
+  try {
+    const S = require('../joindrop/schema'); // eslint-disable-line global-require
+    if (await S.ensure()) {
+      // a drop counts on the day they left (a drop with no day recorded is in no date range)
+      const drops = await S.rows('SELECT "applicationId", "recruiterUserId", "recruiterName", "droppedOn", "dropReason", "dropReasonDetail" FROM "JoiningRecord" WHERE "status" = \'Dropped\' AND "droppedOn" >= ? AND "droppedOn" <= ?', from, to);
+      drops.forEach((r) => {
+        const info = byApp.get(r.applicationId);
+        if (!info) return;
+        const person = (r.recruiterUserId || r.recruiterName) ? dir.person(r.recruiterUserId, r.recruiterName) : info.recruiter;
+        const why = r.dropReason && /^other/i.test(r.dropReason) && r.dropReasonDetail ? r.dropReasonDetail : r.dropReason;
+        push({ day: String(r.droppedOn).slice(0, 10), at: istStart(String(r.droppedOn).slice(0, 10)), metric: 'dropped', person, detail: why || null, ...appRef(info) });
+      });
+      // a replacement given = the replacement joined (or it was closed by hand) - one count on the dropped person's record; the ones typed
+      // in from the old dropped-and-replaced sheet carry no day of their own and are left out of every date range
+      const repl = await S.rows('SELECT e."at", e."summary", e."byId", e."byName", e."fromWhere", r."applicationId", r."replacementApplicationId", r."recruiterUserId", r."recruiterName" FROM "JoiningEvent" e JOIN "JoiningRecord" r ON r."id" = e."recordId" WHERE e."kind" = \'REPLACEMENT_CLOSED\' AND r."status" = \'Dropped\' AND e."at" >= ? AND e."at" < ?', gte.toISOString(), lt.toISOString());
+      repl.forEach((x) => {
+        if (x.fromWhere === 'Sheet') return;
+        const info = byApp.get(x.applicationId);
+        if (!info) return;
+        const newApp = x.replacementApplicationId ? byApp.get(x.replacementApplicationId) : null;
+        const person = (newApp && newApp.recruiter) || ((x.recruiterUserId || x.recruiterName) ? dir.person(x.recruiterUserId, x.recruiterName) : info.recruiter);
+        push({ day: istDay(new Date(x.at)), at: new Date(x.at), metric: 'replaced', person, detail: x.summary || null, ...appRef(info) });
+      });
+    }
+  } catch (err) { console.error('[dailyReport] drops / replacements failed:', err.message); } // eslint-disable-line no-console
+  try {
+    const sched = await prisma.$queryRawUnsafe('SELECT "candidateId", "applicationId", "channel", "kind", "totalCount", "createdById", "createdBy", "createdAt" FROM "MessageSchedule" WHERE "trigger" IS NULL AND "createdAt" >= ? AND "createdAt" < ?', gte.toISOString(), lt.toISOString());
+    sched.forEach((m) => {
+      const person = dir.person(m.createdById, m.createdBy);
+      if (!person) return;
+      const info = m.applicationId ? byApp.get(m.applicationId) : null;
+      if (!world.s.global && !info && !world.candIds.has(m.candidateId) && person.userId !== user.id) return;
+      const n = Number(m.totalCount) || null;
+      push({ day: istDay(new Date(m.createdAt)), at: new Date(m.createdAt), metric: 'scheduled', person, detail: `${m.channel}${m.kind === 'one-time' ? ' · one message' : n ? ` · ${n} messages` : ' · repeating'}`, ...(info ? appRef(info) : { candidateId: m.candidateId }) });
+    });
+  } catch (err) { if (!/no such table/i.test(String(err.message))) console.error('[dailyReport] scheduled messages failed:', err.message); } // eslint-disable-line no-console
 
   // Candidate names for rows that only carry the id.
   const missing = [...new Set(out.filter((e) => e.candidateId && !e.candidate).map((e) => e.candidateId))];
