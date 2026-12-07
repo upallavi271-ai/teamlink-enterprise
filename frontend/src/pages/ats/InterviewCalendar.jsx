@@ -722,8 +722,15 @@ export default function InterviewCalendar() {
   // fields ride along for Rejected); the server checks the permission again.
   async function saveFeedback(row, body, rej) {
     setError(''); setNotice('');
+    // the reject fields go WITH the feedback: the save itself moves the step to Rejected / Selected (utils/feedbackSelect.js), so the
+    // reason, whose decision and "Do not use" typed here are kept (audit 2026-12-07: they were lost when /decision found the step moved)
+    const rejFields = body.result === 'Rejected' && rej ? {
+      rejectedBy: rej.rejectedBy, rejectKind: rej.rejectKind, reasonCategory: rej.reasonCategory, reasonDetail: rej.reasonDetail,
+      ...(rej.rejectedBy === 'Client' && String(rej.clientSaid || '').trim() ? { comment: rej.clientSaid.trim() } : {}),
+    } : null;
+    let after = null;
     try {
-      await api.post(`/ats/interviews/${row.id}/feedback`, body);
+      after = (await api.post(`/ats/interviews/${row.id}/feedback`, rejFields ? { ...body, reject: rejFields } : body)).data;
     } catch (err) {
       setError(err.response?.data?.error || 'That could not be saved. Please try again.');
       return false;
@@ -736,6 +743,8 @@ export default function InterviewCalendar() {
       // Only the BDE books the next round: the others are told who does.
       if (canAct) setScheduling({ preset: { id: row.id, candidate: row.candidate, job: row.requirement.title, client: row.requirement.client?.name || 'TeamLink', round: next } });
       else msg = `Saved. ${first} goes to round ${next}. The client manager (BDE) books it: press "Ask the client manager to book" on the candidate.`;
+    } else if (after && ((body.result === 'Rejected' && after.stage === 'REJECTED') || (body.result === 'Selected' && after.stage === 'SELECTED'))) {
+      msg = body.result === 'Selected' ? `Saved. ${first} is selected. Next: the offer.` : `Saved. ${first} is rejected for this requirement.`;
     } else if (canDecide && (body.result !== 'Rejected' || rej)) {
       const dec = body.result === 'Rejected'
         ? {

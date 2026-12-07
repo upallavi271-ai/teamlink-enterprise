@@ -112,7 +112,7 @@ export default function ContactDialog({
   // hang-up as a candidate call. Shown when this login may use browser calling; the other ways below stay.
   const BC = useBrowserCall();
   const officeLine = (BC.lines || []).find((l) => BC.line && l.id === BC.line.id && !l.vicidial && !l.phone) || (BC.lines || []).find((l) => !l.vicidial && !l.phone && l.ready !== false);
-  const browserCall = audience === 'clients' && BC.available && !!officeLine;
+  const browserCall = audience === 'clients' && BC.availableClients && !!officeLine;
   const bcBusy = ['starting', 'calling', 'ringing', 'connected'].includes(BC.state && BC.state.phase);
   const gw = CL.gw;
   const [gwNote, setGwNote] = useState(null); // { ok, text }

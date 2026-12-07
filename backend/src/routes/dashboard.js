@@ -862,7 +862,8 @@ router.get(
     // ACTIVE applications are read (narrowly), and full records only for the
     // rows the Pending Actions table shows.
     const liveInterview = { OR: [{ interviewStatus: null }, { interviewStatus: { notIn: ['CANCELLED', 'NO_SHOW'] } }] };
-    const cWhere = clientWhere(req.user);
+    // the Internal Hiring record (TeamLink itself, clientType 'Internal') is not a client: the tile matches the Clients page (audit 2026-12-07)
+    const cWhere = { AND: [clientWhere(req.user), { OR: [{ clientType: null }, { clientType: { not: 'Internal' } }] }] };
     const teamView = TEAM_ACTIVITY_ROLES.includes(s.atsRole) && !external;
     const layout = dashboardLayout(s, external);
     const startOfToday = new Date(today());

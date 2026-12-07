@@ -550,7 +550,8 @@ export default function Clients() {
 
   const filtered = useMemo(() => {
     const sortFn = (SORTS[currentSort] || SORTS.name)[1];
-    let out = listRows.filter(matchAll).sort(sortFn);
+    // Unsigned = working clients only (founder 2026-12-07: the card says 41, the list must say 41 too - not the 3 Inactive ones)
+    let out = listRows.filter(matchAll).filter((c) => !(filters.signed === 'no' && !filters.status && statusOf(c) === 'Inactive')).sort(sortFn);
     if (sortRev) out = out.reverse();
     // NEW CLIENTS (added in the last 7 days) come first, newest first, whatever the sort; the New button shows only them.
     const fresh = out.filter(isNewClient).sort((x, y) => new Date(y.createdAt) - new Date(x.createdAt));

@@ -834,7 +834,7 @@ router.get('/', require('../utils/responseMemo').memoRoute('clients'), async (re
         // eslint-disable-next-line no-await-in-loop
         const got = await prisma.requirement.groupBy({ by: ['clientId', 'location'], where: { clientId: { in: ids.slice(i, i + 500) }, location: { not: null } } });
         got.forEach((g) => {
-          const place = String(g.location || '').replace(/s*,s*/g, ', ').replace(/s+/g, ' ').trim();
+          const place = String(g.location || '').replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ').trim();
           if (!place) return;
           const m = byClient.get(g.clientId) || new Map();
           if (!m.has(place.toLowerCase())) m.set(place.toLowerCase(), place);
@@ -843,7 +843,7 @@ router.get('/', require('../utils/responseMemo').memoRoute('clients'), async (re
       }
       rowsOut.forEach((r) => {
         const m = byClient.get(r.id) || new Map();
-        const own = String(r.location || '').replace(/s+/g, ' ').trim();
+        const own = String(r.location || '').replace(/\s+/g, ' ').trim();
         if (own && !m.has(own.toLowerCase())) m.set(own.toLowerCase(), own);
         r.locations = [...m.values()].sort((x, y) => x.localeCompare(y));
       });

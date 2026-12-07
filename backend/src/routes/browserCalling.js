@@ -30,21 +30,34 @@ const fail = (res, code, error, extra = {}) => res.status(code).json({ error, ..
 const LIVE = "('initiated','calling','ringing','connected')";
 const TEST_CALL = 'test-call'; // candidateId of an Admin's "Test call" on a line (no candidate)
 
-async function who(user) {
+// audience 'clients' (audit 2026-12-07): a client call checks the CLIENT contact rule (BDE / BDE TL / Manager / Admin see client numbers),
+// not the candidate one - a BDE never sees candidate numbers but does call clients. The office-line role list (Browser calling settings)
+// still decides who may use the line at all.
+async function who(user, audience = 'candidates') {
   const s = await CFG.load();
   if (s.mode === 'Off') return { ok: false, code: 403, reason: 'Browser calling is switched Off. An Admin can switch it to Test or Live in Omni-Channel > AI Voice > Browser calling.', s };
   if (!(user.products || {}).ats) return { ok: false, code: 403, reason: 'Your login does not include the recruitment (ATS) area.', s };
   if (!isAdmin(user) && !s.kinds.includes(kindOf(user))) return { ok: false, code: 403, reason: 'Your role is not allowed to call from the browser.', s };
   const CA = require('../utils/contactAccess'); // eslint-disable-line global-require
-  const rule = await CA.ruleFor(user, 'candidates');
-  if (!rule.allowed) return { ok: false, code: 403, reason: rule.reason || 'Your role does not contact candidates.', s };
-  if (rule.mode !== 'direct') return { ok: false, code: 403, reason: 'Your role does not see candidate phone numbers, so it cannot call them.', s };
+  const rule = await CA.ruleFor(user, audience === 'clients' ? 'clients' : 'candidates');
+  const whom = audience === 'clients' ? 'clients' : 'candidates';
+  if (!rule.allowed) return { ok: false, code: 403, reason: rule.reason || `Your role does not contact ${whom}.`, s };
+  if (rule.mode !== 'direct') return { ok: false, code: 403, reason: `Your role does not see ${whom === 'clients' ? "a client's" : 'candidate'} phone numbers, so it cannot call them.`, s };
   return { ok: true, s };
+}
+// either kind of call: the phone session and the line list are the same for both
+async function whoAny(user) {
+  const w = await who(user);
+  if (w.ok) return w;
+  const c = await who(user, 'clients');
+  return c.ok ? c : w;
 }
 
 router.get('/status', async (req, res) => {
   try {
-    const w = await who(req.user);
+    const wc = await who(req.user);
+    const wcl = await who(req.user, 'clients');
+    const w = wc.ok ? wc : (wcl.ok ? wcl : wc);
     const st = events.getStatus();
     // the lines this login may call on ("Call using" in the call bar); the built-in office Synway first
     const lines = w.ok ? (await L.usableBy(req.user)).map((l) => ({ id: l.id, name: l.name, type: l.type, typeLabel: l.typeLabel, builtIn: !!l.builtIn, ready: true })) : [];
@@ -55,14 +68,14 @@ router.get('/status', async (req, res) => {
     const sim = w.ok && SIMS.SIM_KINDS.includes(kindOf(req.user)) ? await SIMS.mineFor(req.user).catch(() => null) : null;
     // INCOMING (option A): everyone who may take a call back keeps the browser phone registered while TeamLink is open
     const inbound = w.ok && SIMS.SIM_KINDS.includes(kindOf(req.user)) ? !!(await SIMS.settings().catch(() => ({}))).inboundLast : false;
-    res.json({ canCall: w.ok, reason: w.ok ? null : w.reason, mode: w.s.mode, testMode: w.s.mode === 'Test', pbx: { eventsConnected: st.connected, error: isAdmin(req.user) ? st.error : undefined }, wssConfigured: !!CFG.ENV.wssUrl, isAdmin: isAdmin(req.user), lines, defaultLine: lines.length ? lines[0].id : null, sim, inbound });
+    res.json({ canCall: wc.ok, canCallClients: wcl.ok, reason: wc.ok ? null : wc.reason, mode: w.s.mode, testMode: w.s.mode === 'Test', pbx: { eventsConnected: st.connected, error: isAdmin(req.user) ? st.error : undefined }, wssConfigured: !!CFG.ENV.wssUrl, isAdmin: isAdmin(req.user), lines, defaultLine: lines.length ? lines[0].id : null, sim, inbound });
   } catch (e) { fail(res, 500, 'Could not read the browser calling status.'); }
 });
 
 // start a softphone session: the caller's own extension + a fresh one-session password. Never cached, never logged.
 router.post('/session', async (req, res) => {
   try {
-    const w = await who(req.user);
+    const w = await whoAny(req.user);
     if (!w.ok) return fail(res, w.code, w.reason);
     if (!CFG.ENV.wssUrl) return fail(res, 503, 'The phone system address (BROWSER_CALL_WSS_URL) is not set up yet.');
     const s = await prov.startSession(req.user.id);
@@ -90,11 +103,11 @@ router.get('/lookup', async (req, res) => {
 
 router.post('/calls', async (req, res) => {
   try {
-    const w = await who(req.user);
-    if (!w.ok) return fail(res, w.code, w.reason);
     const candidateId = clip(req.body && req.body.candidateId, 60);
     const taskId = clip(req.body && req.body.outreachTaskId, 60);
     const clientId = taskId ? '' : clip(req.body && req.body.clientId, 60);
+    const w = await who(req.user, clientId ? 'clients' : 'candidates');
+    if (!w.ok) return fail(res, w.code, w.reason);
     let cand = null;
     if (taskId) { // a person of an Omni-Channel call campaign (no ATS candidate): the row is kept as omni:<contact id>
       const t = await require('../outreach/campaigns').callTarget(req.user, taskId); // eslint-disable-line global-require

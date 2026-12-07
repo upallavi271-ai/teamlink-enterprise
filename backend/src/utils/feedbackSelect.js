@@ -18,7 +18,21 @@ const AT_INTERVIEW = ['INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED'];
 // reject as Decide -> Rejected (routes/applications.js applyStageMove: the rejection record, the history row, the audit line), whoever saved
 // the feedback. Whose decision: the client's on a client job (the BDE writes what the client said), TeamLink's on an internal one; the
 // reason is the feedback's own words.
-async function rejectFromFeedback(user, applicationId, { kind = 'Internal' } = {}) {
+// THE PERSON'S OWN REJECT FIELDS (audit 2026-12-07): the Interview Calendar's feedback dialog asks whose decision, the reason, the detail and
+// "Do not use"; they ride along (opts.reject) and are used instead of the defaults, so nothing typed there is lost.
+const REJ_KINDS = ['not_suitable', 'do_not_use'];
+function rejectFields(r, side, why) {
+  const x = r && typeof r === 'object' ? r : {};
+  const txt = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+  return {
+    rejectedBy: ['Client', 'Internal', 'Candidate'].includes(x.rejectedBy) ? x.rejectedBy : side,
+    rejectKind: REJ_KINDS.includes(x.rejectKind) ? x.rejectKind : 'not_suitable',
+    reasonCategory: txt(x.reasonCategory, 200) || 'Rejected in the interview',
+    reasonDetail: txt(x.reasonDetail, 1000) || why.slice(0, 1000),
+    ...(txt(x.comment, 1000) ? { comment: txt(x.comment, 1000) } : {}),
+  };
+}
+async function rejectFromFeedback(user, applicationId, { kind = 'Internal', reject = null } = {}) {
   try {
     const app = await prisma.application.findUnique({ where: { id: applicationId }, include: { requirement: true } });
     if (!app || !AT_INTERVIEW.includes(app.stage)) return null;
@@ -27,8 +41,9 @@ async function rejectFromFeedback(user, applicationId, { kind = 'Internal' } = {
     const side = isInternalHire(app, app.requirement) ? 'Internal' : 'Client';
     const { applyStageMove } = require('../routes/applications'); // eslint-disable-line global-require
     const out = await applyStageMove(user, applicationId, {
-      stage: 'REJECTED', rejectedBy: side, rejectKind: 'not_suitable', reasonCategory: 'Rejected in the interview', reasonDetail: why.slice(0, 1000),
+      stage: 'REJECTED',
       comment: `The ${kind === 'Client' ? "client's" : 'interview'} feedback says Rejected, so the step moved to Rejected.`,
+      ...rejectFields(reject, side, why),
     }, { fromFeedback: true });
     if (out && out.status !== 200) { console.error('[feedback-reject]', out.body && out.body.error); return null; } // eslint-disable-line no-console
     return { moved: true, from: app.stage };
@@ -37,9 +52,9 @@ async function rejectFromFeedback(user, applicationId, { kind = 'Internal' } = {
     return null;
   }
 }
-async function selectFromFeedback(user, applicationId, { kind = 'Internal', recommendation = null } = {}) {
+async function selectFromFeedback(user, applicationId, { kind = 'Internal', recommendation = null, reject = null } = {}) {
   try {
-    if (normalizeRecommendation(recommendation) === 'Rejected') return rejectFromFeedback(user, applicationId, { kind });
+    if (normalizeRecommendation(recommendation) === 'Rejected') return rejectFromFeedback(user, applicationId, { kind, reject });
     if (normalizeRecommendation(recommendation) !== 'Selected') return null;
     const app = await prisma.application.findUnique({ where: { id: applicationId }, include: { requirement: true } });
     if (!app || !AT_INTERVIEW.includes(app.stage)) return null;

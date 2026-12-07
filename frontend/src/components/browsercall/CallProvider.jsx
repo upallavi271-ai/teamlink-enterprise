@@ -356,6 +356,6 @@ export default function BrowserCallProvider({ children }) {
     return () => { alive = false; bye(); clearInterval(beat); window.removeEventListener('pagehide', bye); leader.current = false; try { if (bc) bc.close(); } catch { /* closed */ } };
   }, [wantPhone, ensureUa]);
 
-  const value = useMemo(() => ({ available: !!(info && info.canCall), info, state, seconds, lines, line: curLine, mySim, phoneState, chooseLine, call, callCrm, pickAndCall, testCall, refresh, hangup, toggleMute, toggleHold, dismiss, viciOutcome, answer, decline, phoneHangup, phoneNotes, phoneLink }), [refresh, info, state, seconds, lines, curLine, mySim, phoneState, chooseLine, call, callCrm, pickAndCall, testCall, hangup, toggleMute, toggleHold, dismiss, viciOutcome, answer, decline, phoneHangup, phoneNotes, phoneLink]);
+  const value = useMemo(() => ({ available: !!(info && info.canCall), availableClients: !!(info && (info.canCall || info.canCallClients)), info, state, seconds, lines, line: curLine, mySim, phoneState, chooseLine, call, callCrm, pickAndCall, testCall, refresh, hangup, toggleMute, toggleHold, dismiss, viciOutcome, answer, decline, phoneHangup, phoneNotes, phoneLink }), [refresh, info, state, seconds, lines, curLine, mySim, phoneState, chooseLine, call, callCrm, pickAndCall, testCall, hangup, toggleMute, toggleHold, dismiss, viciOutcome, answer, decline, phoneHangup, phoneNotes, phoneLink]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

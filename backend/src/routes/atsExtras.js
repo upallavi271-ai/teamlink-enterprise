@@ -1032,7 +1032,7 @@ router.post('/interviews/:id/feedback', async (req, res) => {
   // every round and every edit kept (utils/feedbackHistory.js)
   await require('../utils/feedbackHistory').record(app.id, 'Internal', app.interviewRound || 1, data, req.user).catch(() => {}); // eslint-disable-line global-require
   if (req.body.nextRound === true) await require('../utils/feedbackSelect').nextRoundFromFeedback(req.user, app.id, { kind: 'Internal' }); // eslint-disable-line global-require
-  else await require('../utils/feedbackSelect').selectFromFeedback(req.user, app.id, { kind: 'Internal', recommendation: data.recommendation }); // eslint-disable-line global-require
+  else await require('../utils/feedbackSelect').selectFromFeedback(req.user, app.id, { kind: 'Internal', recommendation: data.recommendation, reject: req.body.reject || null }); // eslint-disable-line global-require
   // ... and as that round's own feedback row (per round, typed): passing this round reads Selected there.
   try {
     let fbType = roundFb && roundFb.roundType;
@@ -1045,10 +1045,15 @@ router.post('/interviews/:id/feedback', async (req, res) => {
   await recordEvent(app.id, 'FEEDBACK_SUBMITTED', { reason: `Round ${app.interviewRound || 1} feedback — ${req.body.nextRound === true ? 'Next round' : result}`, by: req.user.name });
   // §32 — Interview Scheduled -> Interview Completed is a stage move: history,
   // follow-ups and the next person's notification (utils/stageEvents.js).
+  // Only when nothing else moved the step: the feedback write itself (utils/stepSync.js) and the select / reject above already write the
+  // history row, so a second "Interview done" row after Selected / Rejected is not added (audit 2026-12-07).
   if (app.stage === 'INTERVIEW_SCHEDULED') {
-    await recordWorkflowMove({
-      user: req.user, existing: app, toStage: 'INTERVIEW_COMPLETED', action: 'Interview feedback recorded',
-    });
+    const now = await prisma.application.findUnique({ where: { id: app.id }, select: { stage: true } });
+    if (now && now.stage === 'INTERVIEW_SCHEDULED') {
+      await recordWorkflowMove({
+        user: req.user, existing: app, toStage: 'INTERVIEW_COMPLETED', action: 'Interview feedback recorded',
+      });
+    }
   }
   await logAudit({
     userId: req.user.id, action: `Interview feedback recorded — ${result}`, entity: 'Application',

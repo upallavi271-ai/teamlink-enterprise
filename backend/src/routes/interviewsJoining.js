@@ -1152,7 +1152,14 @@ router.post('/joining/:id/joined', requirePerm('ats', 'interviews', 'Joining', '
   }
   const application = await prisma.application.update({
     where: { id: app.id },
-    data: { stage: 'JOINED', joinedAt: new Date(), ...(finalCtc ? { offeredCtc: finalCtc } : {}) },
+    // ONE JOINED DAY (audit 2026-12-07): the day typed in the Joined popup is the joining day everywhere - joiningDate and joinedAt too, not
+    // today's date (T. Manjula: joined 24 Oct, typed in on 3 Dec, counted in December). Midday IST keeps the same calendar day in every zone.
+    data: {
+      stage: 'JOINED',
+      joinedAt: joinInfo.joinedOn ? new Date(`${joinInfo.joinedOn}T12:00:00+05:30`) : new Date(),
+      ...(joinInfo.joinedOn ? { joiningDate: joinInfo.joinedOn } : {}),
+      ...(finalCtc ? { offeredCtc: finalCtc } : {}),
+    },
   });
   // ONE joining path, shared with the pipeline's own stage move: it forks on
   // hiring type and raises an invoice for a client placement only.

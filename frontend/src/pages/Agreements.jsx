@@ -141,6 +141,8 @@ function SignedReport({ clients, pick, onPick }) {
   );
 }
 
+const UNSIGNED_STEPS = ['DRAFT', 'SENT', 'VIEWED'];
+
 export default function Agreements() {
   const clientLabel = useClientLabel();
   const navigate = useNavigate();
@@ -266,6 +268,7 @@ export default function Agreements() {
     }
     if (statusFilter === 'SIGNED_ALL') { if (!isSignedByClient(c)) return false; }
     else if (statusFilter && agreementStepOf(c.agreementStatus) !== statusFilter) return false;
+    if (statusFilter && UNSIGNED_STEPS.includes(statusFilter) && c.status === 'Inactive') return false;
     if (search) {
       // Works for "AGR0003", "agr 3", "0003" — spaces and dashes are ignored.
       const flat = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -293,7 +296,8 @@ export default function Agreements() {
   // Spec 6 + simplicity checklist: the step is a choice with counts (zero
   // steps hidden), not a strip of eight boxes; 8 columns; plain words.
   const stepCounts = {};
-  clients.forEach((c) => { const k = agreementStepOf(c.agreementStatus); stepCounts[k] = (stepCounts[k] || 0) + 1; });
+  // an Inactive client's unsigned agreement is not counted as waiting (founder 2026-12-07: 41 unsigned in every login, not 44)
+  clients.forEach((c) => { const k = agreementStepOf(c.agreementStatus); if (UNSIGNED_STEPS.includes(k) && c.status === 'Inactive') return; stepCounts[k] = (stepCounts[k] || 0) + 1; });
   const signedCount = clients.filter(isSignedByClient).length;
   const stepOptions = [...AGREEMENT_STEPS.map(([k]) => k), 'REJECTED'].filter((k) => stepCounts[k]);
   const canSettings = can(user, 'ats', 'clients', 'Agreement Lifecycle', 'edit');
