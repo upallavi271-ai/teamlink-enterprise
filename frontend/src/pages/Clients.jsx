@@ -96,7 +96,7 @@ const COL_TIPS = {
 // Every column the list can draw; /clients/meta decides which a role gets.
 const COL_LABELS = {
   code: 'Client ID', industry: 'Industry', location: 'Location', legal: 'Legal name', tax: 'GSTIN / PAN',
-  contact: 'Contact', bde: 'Client manager (BDE)', activeReqs: 'Open requirements', candidates: 'Candidates',
+  contact: 'Contact', bde: 'Client manager (BDE)', recruiters: 'Recruiters', activeReqs: 'Open requirements', candidates: 'Candidates',
   submitted: 'People sent', interviews: 'Interviews', selected: 'Selected', joined: 'Joined',
   pending: 'Waiting for client', agreement: 'Agreement', desk: 'Work status', status: 'Status', health: 'Health', department: 'Department',
   fee: 'Fee %', terms: 'Payment terms', guarantee: 'Guarantee', invoiced: 'Invoiced', received: 'Received',
@@ -170,7 +170,7 @@ const SIGNED_LABEL = { yes: 'Signed', no: 'Unsigned' };
 const NO_DEPT = '__none__';
 const EMPTY_FILTERS = {
   search: '', industry: '', status: '', owner: '', expiring: '', unassigned: '', department: '', location: '', state: '', district: '',
-  agreement: '', hasOpen: '', outstanding: '', overdue: '', signed: '', signedYear: '', renewMonth: '', reqId: '', waiting: '', desk: '', contactCheck: '', gstPct: '', tdsPct: '', feeTerm: '', replTerm: '', payTerm: '',
+  agreement: '', hasOpen: '', outstanding: '', overdue: '', signed: '', signedYear: '', renewMonth: '', reqId: '', waiting: '', desk: '', contactCheck: '', area: '', gstPct: '', tdsPct: '', feeTerm: '', replTerm: '', payTerm: '',
   reqSpec: '', reqQual: '', reqTitle: '', // what the client's requirements ask for (2026-11-17)
   bdeSeat: '', // BDE EDU 1 / BDE EDU 2 (2026-12-03)
 };
@@ -259,6 +259,14 @@ function townOfText(text, fallback = '') {
   return placeName(parts[parts.length - 1] || fallback || '');
 }
 const townOfAddress = (c) => townOfText(c.street, c.area);
+// THE STREET / AREA (founder 2026-12-07: "street address kuda ikkada kanipinchali, agreements lo vunnadhi"): the address part just before its
+// town ("4-202, Pragathi Colony, Balapur, Meerpet, Telangana" -> Balapur), else the Area field
+function areaOfAddress(c) {
+  const parts = String(c.street || '').replace(/^address\s*:\s*/i, '').split(/[,\n()]+/)
+    .map((x) => x.replace(/\b\d{3}\s?\d{3}\b/g, '').replace(STATE_WORDS, '').replace(/^[\s\-–.]+|[\s\-–.]+$/g, '').trim())
+    .filter((x) => x && !/^\d+[\w/#&-]*$/.test(x) && !/^(dist|district|mandal|post|po|pin)\b/i.test(x) && !/\bdist(rict)?\.?$/i.test(x));
+  return placeName(parts.length >= 2 ? parts[parts.length - 2] : (c.area || '')) || null;
+}
 // A LOCATION TYPED AS A WHOLE ADDRESS (founder 2026-12-03, a client's Locations box: "3rd Cross, Yellur Rd, ..., Belagavi, Karnataka"): its town
 // is read like the address (the last part, state and pincode out) - the first part ("3rd Cross") is a street, not a place. 20 of 250 clients.
 const placeOfLocation = (v) => (String(v || '').split(',').length >= 3 ? townOfText(v) : placeName(v));
@@ -504,6 +512,7 @@ export default function Clients() {
       { key: 'location', get: (c) => placesOf(c) },
       { key: 'state', get: (c) => stateOf(c) || 'Not given' },
       { key: 'district', get: (c) => districtOf(c) || 'Not given' },
+      { key: 'area', get: (c) => areaOfAddress(c) || 'Not given' },
       { key: 'bdeSeat', get: bdeSeatOf, label: bdeSeatLabel },
       // Agreement steps (2026-10-13): the clients whose agreement waits for THIS login (BDE: sent back; Purna Sir; BDE TL).
       { key: 'waiting', get: (c) => (c.agreementWaiting ? '1' : null), label: () => 'Waiting for me' },
@@ -541,7 +550,7 @@ export default function Clients() {
     return clients.filter((c) => inRange(c)
       // c.aliases = the client's OLD names (matching only: the row below still shows c.name, the official name)
       // every typed word must appear: "palnadu narasaraopet" finds Palnadu Hospital at Narasaraopet (name + location)
-      && (!q || matchesText(`${c.name || ''} ${c.location || ''} ${(c.locations || []).join(' ')} ${c.legalName || ''} ${c.clientCode || ''} ${c.displayCode || ''} ${c.contactName || ''} ${c.gst || ''} ${(c.aliases || []).join(' ')}`, q)));
+      && (!q || matchesText(`${c.name || ''} ${c.location || ''} ${(c.locations || []).join(' ')} ${c.legalName || ''} ${c.clientCode || ''} ${c.displayCode || ''} ${c.contactName || ''} ${c.gst || ''} ${c.street || ''} ${c.area || ''} ${c.pincode || ''} ${(c.aliases || []).join(' ')}`, q))); // the street address too (founder 2026-12-07)
   }, [clients, filters.search, pfDates.from, pfDates.to]);
   // The view (§1) — the scope itself is already the server's.
   // Picking a Status (Inactive, say) reaches past the view: the All Active
@@ -644,7 +653,7 @@ export default function Clients() {
       case 'industry': return <td key={key} className="cell-muted">{c.industry || '—'}</td>;
       // THE ADDRESS'S TOWN WHEN NO LOCATION IS TYPED (founder 2026-12-07: "159 have a street address, these also should display"): the same
       // town the City filter reads from the street address (townOfAddress); the full address on hover
-      case 'location': { const place = c.location || townOfAddress(c); return <td key={key} className="cell-muted clrel-wrap" title={!c.location && c.street ? c.street : undefined}>{place || '—'}{c.state && c.state !== place ? <span className="clrel-sub">{c.state}</span> : null}</td>; }
+      case 'location': { const place = c.location || townOfAddress(c); const sub = [areaOfAddress(c), c.state && c.state !== place ? c.state : null].filter((x) => x && x !== place).join(' · '); return <td key={key} className="cell-muted clrel-wrap" title={c.street || undefined}>{place || '—'}{sub ? <span className="clrel-sub">{sub}</span> : null}</td>; }
       case 'legal': return <td key={key} className="cell-muted">{c.legalName || '—'}</td>;
       case 'department': return <td key={key} className="cell-muted">{deptLabel(deptOfClient(c, myDepts)) || '—'}</td>;
       case 'tax': return <td key={key} className="cell-muted">{c.gst || '—'}<span className="clrel-sub">{c.pan ? `PAN ${c.pan}` : ''}</span></td>;
@@ -688,6 +697,9 @@ export default function Clients() {
           </td>
         );
       }
+      // WHO WORKS ON THE CLIENT (founder 2026-12-07: "ey recruiters ki assign ayyi vundho adhi kuda display avvali"): the recruiters on its
+      // requirements and those whose candidates are on it - a team lead sees only her own team (GET /clients recruiters)
+      case 'recruiters': { const rs = c.recruiters || []; return <td key={key} className="cell-muted clrel-wrap" title={rs.join(', ')}>{rs.length ? <>{rs.slice(0, 3).join(', ')}{rs.length > 3 && <span className="clrel-sub">{`+${rs.length - 3} more`}</span>}</> : '—'}</td>; }
       case 'desk': return <td key={key}>{c.deskStatus ? <StatusChip status={c.deskStatus} tone={DESK_TONE[c.deskStatus]} /> : <span className="cell-muted">Not set</span>}</td>;
       case 'status': return <td key={key}><StatusChip status={statusWord(statusOf(c))} tone={statusOf(c) === 'Active' ? 'green' : statusOf(c) === 'Prospect' ? 'blue' : 'amber'} title={statusOf(c) === 'Prospect' ? NEW_HELP : (c.workStatus || c.status || '')} /></td>;
       case 'health':
@@ -907,6 +919,7 @@ export default function Clients() {
         {showPlaces && <FacetSelect multi label="State" value={filters.state} onChange={(v) => setFilter({ state: v })} options={facets.state} allLabel="All states" />}
         {showPlaces && <FacetSelect multi label="District" value={filters.district} onChange={(v) => setFilter({ district: v })} options={facets.district} allLabel="All districts" title="Where the agreement's address names the district" />}
         {showPlaces && <FacetSelect multi label="City / town" value={filters.location} onChange={(v) => setFilter({ location: v })} options={facets.location} allLabel="All cities / towns" />}
+        {showPlaces && (facets.area || []).some((o) => o.value !== 'Not given') && <FacetSelect multi label="Street / area" value={filters.area || ''} onChange={(v) => setFilter({ area: v })} options={facets.area} allLabel="All streets / areas" title="The area in the client's address (from the agreement), the part just before the town" />}
       </FilterCard>
 
       {/* THE RECRUITER'S REQUIREMENTS (founder 2026-12-04: "open & closed & ahh reqs akkada kanipinchali, clients yela kanipistharo alaaga reqs kuda

@@ -271,10 +271,10 @@ const LIST_COLUMNS = {
   // Joined · Agreement (Signed / Unsigned) by default; the rest one tick away.
   bde: {
     defaults: ['department', 'bde', 'desk', 'activeReqs', 'joined', 'agreement'],
-    extra: ['submitted', 'selected', 'status', 'code', 'industry', 'contact', 'location', 'candidates', 'interviews', 'lastActivity', 'health', 'fee', 'terms', 'guarantee', 'invoiceStatus', 'next'],
+    extra: ['recruiters', 'submitted', 'selected', 'status', 'code', 'industry', 'contact', 'location', 'candidates', 'interviews', 'lastActivity', 'health', 'fee', 'terms', 'guarantee', 'invoiceStatus', 'next'],
   },
   tl: {
-    defaults: ['department', 'bde', 'desk', 'activeReqs', 'joined', 'status'],
+    defaults: ['department', 'bde', 'recruiters', 'desk', 'activeReqs', 'joined', 'status'], // recruiters: who works on each client (founder 2026-12-07)
     extra: ['submitted', 'interviews', 'selected', 'code', 'industry', 'location', 'candidates', 'lastActivity', 'health', 'next'],
   },
   accounts: {
@@ -283,7 +283,7 @@ const LIST_COLUMNS = {
   },
   admin: {
     defaults: ['department', 'bde', 'desk', 'activeReqs', 'joined', 'agreement'],
-    extra: ['submitted', 'selected', 'status', 'code', 'industry', 'revenue', 'health', 'legal', 'location', 'tax', 'contact', 'terms', 'fee', 'candidates', 'interviews', 'pending',
+    extra: ['recruiters', 'submitted', 'selected', 'status', 'code', 'industry', 'revenue', 'health', 'legal', 'location', 'tax', 'contact', 'terms', 'fee', 'candidates', 'interviews', 'pending',
       'invoiced', 'received', 'outstanding', 'overdueDays', 'guarantee', 'lastActivity', 'owner', 'next'],
   },
 };
