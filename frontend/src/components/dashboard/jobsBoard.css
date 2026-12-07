@@ -253,6 +253,17 @@
   .jb-step+.jb-step::before{top:50%;transform:translateY(-50%)}
   .jb-compact .jb-head{padding:6px 16px;min-height:0}
   .jb-compact .jb-step{padding:4px 2px}
+  /* Aligned columns (founder 2026-12-07: "align it properly"): every column name sits on the same bottom line (the two-line step names
+     no longer float above "Requirement" / "Recruiter" / "Status"), the step boxes get room for the › between them instead of the arrow
+     cutting into the box, and the header and the boxes use the same gap so each name is centred over its own number. */
+  .jb-colhead > span{align-self:end}
+  .jb-colsteps{align-items:end;gap:10px}
+  .jb-colsteps > span{display:block;text-align:center;line-height:1.2;text-wrap:balance}
+  .jb-strip{gap:10px}
+  .jb-step+.jb-step::before{left:-8px;font-size:15px}
+  .jb-head .jb-state{align-self:center}
+  .jb-head .jb-who{align-self:center}
+  .jb-caret{align-self:center;text-align:center}
 }
 @media (max-width:640px){
   .jb-legend{margin-left:12px;margin-right:12px}

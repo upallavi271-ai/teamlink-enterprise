@@ -701,7 +701,15 @@ function personSets(world, person) {
     // TL / STL — the team and its review work.
     const team = world.people.filter((p) => p.roleGroup === 'RECRUITER' && p.tlUserId === id && p.status === 'Active');
     const teamIds = new Set(team.map((p) => p.id));
-    const reqs = world.reqs.filter((r) => r.open && ((r.tl && r.tl.id === id) || (r.extraTlIds || []).includes(id) || r.recruiters.some((x) => teamIds.has(x.id))));
+    // AN EXTRA TL FROM ANOTHER DEPARTMENT (founder 2026-12-07: "bhavana dhaanlo medical endhuku vachindhi"): on the shared Medical clients
+    // Bhavana (Manufacturing / Non IT Medical) is saved as an extra TL once she assigns there; the job is hers only while one of HER recruiters
+    // is on it. A same-department pair (Education Usha + Sirisha, utils/tlPartners.js) still shares every job.
+    const crossOk = (r) => {
+      if (!(r.extraTlIds || []).includes(id)) return false;
+      if (!person.department || !r.department || r.department === person.department) return true;
+      return r.recruiters.some((x) => teamIds.has(x.id));
+    };
+    const reqs = world.reqs.filter((r) => r.open && ((r.tl && r.tl.id === id) || crossOk(r) || r.recruiters.some((x) => teamIds.has(x.id))));
     const apps = world.apps.filter((a) => a.tlUserId === id || (a.recruiterUserId && teamIds.has(a.recruiterUserId)));
     sets.recruiters = { kind: 'people', ids: team.map((p) => p.id) };
     sets.requirements = { kind: 'requirements', ids: reqs.map((r) => r.id) };
