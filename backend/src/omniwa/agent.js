@@ -604,10 +604,12 @@ async function askModel(conv, cfg, input) {
 async function runTurn(row, defaults, now = Date.now()) {
   const conv = row;
   const cfg = await Cfg.forNumber(defaults, conv.numberId);
-  const waiting = await S.q('SELECT id, body FROM "OmniWaMessage" WHERE convId = ? AND direction = \'IN\' AND consumedAt IS NULL ORDER BY at ASC', conv.id);
+  const waiting = await S.q('SELECT id, body, providerMessageId FROM "OmniWaMessage" WHERE convId = ? AND direction = \'IN\' AND consumedAt IS NULL ORDER BY at ASC', conv.id);
   if (!waiting.length) return { skipped: 'nothing_waiting' };
   await S.run(`UPDATE "OmniWaMessage" SET consumedAt = ? WHERE id IN (${waiting.map(() => '?').join(',')})`, now, ...waiting.map((m) => m.id));
   const input = waiting.map((m) => m.body).filter(Boolean).join('\n');
+  // "typing..." again as the answer is prepared (founder 2026-12-07: it was not seen): the one sent when the message came may have run out
+  require('./typing').show(conv, cfg, waiting.map((m) => m.providerMessageId).filter(Boolean).pop()); // eslint-disable-line global-require -- not waited for
   const stamp = (outcome, extra = {}) => log(conv, { input, outcome, ...extra });
 
   // a turn that stops here used to leave no trace at all: it is written to the AI log now (outcome skipped_<why>)
