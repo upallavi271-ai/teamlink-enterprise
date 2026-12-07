@@ -13,6 +13,20 @@ import './gs.css';
 // component draws the open one at /omni-channel/<page>. What a login may open comes from GET /api/outreach/me (`pages`); the server checks every
 // route again. Old five-hub addresses and /omni?mode=..&tab=.. are rewritten to their new page (legacyPage).
 // ---------------------------------------------------------------------------
+// Omni-Channel = Green Start, its own page in a new tab, the same way the Job Portal opens (Shell.jsx: "Omni-Channel ↗" -> /green-start).
+function OpensOwnPage() {
+  return (
+    <div className="gsx">
+      <div className="content">
+        <div className="card panel" role="status" data-testid="omni-opens-own-page">
+          <b>Omni-Channel opens as its own page</b>
+          <p style={{ margin: '6px 0 12px' }}>Like the Job Portal, Omni-Channel (Green Start) opens in a new tab, already signed in.</p>
+          <a className="btn primary" href="/green-start" target="_blank" rel="noopener noreferrer">Open Omni-Channel ↗</a>
+        </div>
+      </div>
+    </div>
+  );
+}
 // `embedded` (2026-11-16): the bare AI Marketing page that Green Start shows inside its own "AI Marketing" (address /embed/ai-marketing/<screen>): no TeamLink sidebar around it, no tab bar (Green Start draws
 // the tabs), the sub-tab pills stay, every link stays inside the frame, and the open screen is told to the page around it (postMessage) so its tab lights up.
 export default function OmniApp({ embedded = false } = {}) {
@@ -77,6 +91,9 @@ export default function OmniApp({ embedded = false } = {}) {
   const viewing = !!viewAsToken() && !actAsMode(); // View as = read-only
   // BARE (the Job Portal's WhatsApp window, ?bare=1 in a frame): only the WhatsApp chats, no tab bar and no sub-tab pills (Shell.jsx hides the sidebar / top bar)
   const bare = (() => { try { return window.self !== window.top && /(^|[?&])bare=1(&|$)/.test(search); } catch { return false; } })();
+  // 2026-12-07 (founder: "job portal laga vere page laga open avali"): an employee whose Omni-Channel is Green Start never gets the native Overview
+  // (Command center). An old tab or a typed /omni-channel-native address shows the way to Green Start instead. Admin / Super Admin keep it.
+  if (!embedded && !bare && acc.greenStart && acc.kind !== 'admin' && route.section === 'overview') return <OpensOwnPage />;
   return (
     <OmniCtx.Provider value={ctx}>
       <div className="gsx" data-page={page} data-embedded={embedded ? '1' : undefined}>

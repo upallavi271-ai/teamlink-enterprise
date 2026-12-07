@@ -296,10 +296,36 @@ async function ensureAdminLogin(email, name, externalUserId) {
 }
 
 /** A staff member's own Omni-Channel account: Team Leader in ONLY their department's workspace(s). Throws when Green Start will not have it. */
-const staffChecked = new Map(); // email -> when
+// CONFIRMED STAFF LOGINS (2026-12-07): Green Start allows 10 sign-ins a minute from this server (its AUTH_RATE_LIMIT_MAX) and every check below uses two,
+// so after a restart (the in-memory list was empty) people were refused with "Too Many Requests". Each login Green Start accepted is now also kept in
+// AppSetting omni.gs.staffLogins { "<email>|<role>": { ws: "<workspace ids>", at } }: a restart does not repeat a fresh check, and while Green Start is busy
+// or restarting a person it already accepted with the SAME workspaces and role opens exactly as before (loginFor). A new person still needs the full check.
+const STAFF_KEY = 'omni.gs.staffLogins';
+const staffChecked = new Map(); // "<email>|<role>" -> { ws, at }
+const wsKey = (ids) => [...new Set((ids || []).filter(Boolean).map(String))].sort().join(',');
+async function confirmedStaff(email, role, wsIds) {
+  const k = `${email}|${role}`;
+  const ws = wsKey(wsIds);
+  const mem = staffChecked.get(k);
+  if (mem && mem.ws === ws) return mem;
+  const row = (await getSetting(STAFF_KEY, {}))[k];
+  if (row && row.ws === ws && Number(row.at)) { staffChecked.set(k, row); return row; }
+  return null;
+}
+async function rememberStaff(email, role, wsIds) {
+  const k = `${email}|${role}`;
+  const rec = { ws: wsKey(wsIds), at: Date.now() };
+  staffChecked.set(k, rec);
+  await putSetting(STAFF_KEY, { ...(await getSetting(STAFF_KEY, {})), [k]: rec }).catch(() => {}); // only a shortcut: losing it costs one more check
+}
+// Green Start is busy or restarting (not a refusal of this person): too many requests, a server error, not running
+const gsBusy = (err) => {
+  const st = Number(err && err.status) || 0;
+  return st === 429 || st >= 500 || !!(err && err.down) || /too many requests|throttl|not running/i.test(String((err && err.message) || ''));
+};
 async function ensureStaffLogin(email, name, externalUserId, wsIds, role = ROLE) {
-  const at = staffChecked.get(`${email}|${role}`);
-  if (at && Date.now() - at < ADMIN_CHECK_MS) return;
+  const done = await confirmedStaff(email, role, wsIds);
+  if (done && Date.now() - done.at < ADMIN_CHECK_MS) return;
   const GI = require('./greenStartIntegrations'); // eslint-disable-line global-require
   const SSO = require('./greenStartSso'); // eslint-disable-line global-require
   const { token } = await GI.signIn();
@@ -312,7 +338,7 @@ async function ensureStaffLogin(email, name, externalUserId, wsIds, role = ROLE)
   await removeElsewhere(token, wss.filter((x) => !ids.includes(x.id)), email); // a person who changed department leaves the old workspace
   // Green Start can refuse an address (waiting for approval, suspended): find out here, so the person is told why
   await GI.call('POST', '/auth/teamlink', { body: { ticket: SSO.greenStartTicket({ email, name, externalUserId }) } });
-  staffChecked.set(`${email}|${role}`, Date.now());
+  await rememberStaff(email, role, ids);
 }
 
 /**
@@ -352,6 +378,8 @@ async function loginFor(reqUser) {
   try { kind = A.kind(reqUser); } catch { /* keep none */ }
   const staffRole = staffRoleFor(kind);
   let wsIds = []; let deptName = ''; let wsName = '';
+  let busy = false; // Green Start was busy or restarting (not a "no" for this person): say so, never "no workspace yet"
+  const BUSY_WORDS = 'Omni-Channel is busy just now (many people are opening it at once). Try again in a minute.';
   const anyRow = Object.entries(logins).find(([k, row]) => mine.has(k) && Array.isArray(row.workspaceIds) && row.workspaceIds.length);
   if (anyRow) { wsIds = anyRow[1].workspaceIds; deptName = anyRow[1].dept; wsName = anyRow[1].workspace; } else if (SSO.EMAIL_RE.test(own)) {
     try {
@@ -363,7 +391,7 @@ async function loginFor(reqUser) {
         for (let i = 1; i <= 10; i += 1) { const w = findWorkspace(wss, k, i); if (!w) break; found.push(w); }
         if (found.length) { wsIds = found.map((w) => w.id); deptName = title(k); wsName = found.map((w) => w.name).join(', '); break; }
       }
-    } catch (err) { console.error('[omni] workspace lookup:', err && err.message); } // eslint-disable-line no-console
+    } catch (err) { console.error('[omni] workspace lookup:', err && err.message); if (gsBusy(err)) busy = true; } // eslint-disable-line no-console
   }
   if (wsIds.length && SSO.EMAIL_RE.test(own) && (!hit || own !== String(hit[1].email).toLowerCase())) {
     try {
@@ -372,11 +400,18 @@ async function loginFor(reqUser) {
     } catch (err) {
       console.error('[omni] own staff login:', err && err.message); // eslint-disable-line no-console
       if (/approval/i.test(String(err && err.message))) return { blocked: true, reason: 'Get approval from the Super Admin: your Omni-Channel account is waiting for approval.' };
+      if (gsBusy(err)) {
+        // Green Start said "Too Many Requests" (or is restarting): a login it already accepted with these same workspaces and role opens as before
+        const done = await confirmedStaff(own, staffRole, wsIds).catch(() => null);
+        if (done) return { email: own, own: true, dept: deptName, workspace: wsName, role: staffRole, remembered: true };
+        busy = true;
+      }
     }
   }
   // a Recruiter NEVER falls back to the shared department login (it is a Team Leader: it would show them more than their role allows)
-  if ((hit || wsIds.length) && staffRole === RECRUITER_ROLE) return { blocked: true, reason: 'Your own Omni-Channel login could not be made just now. Try again in a minute, or ask an Admin.' };
+  if ((hit || wsIds.length) && staffRole === RECRUITER_ROLE) return { blocked: true, retry: true, reason: busy ? BUSY_WORDS : 'Your own Omni-Channel login could not be made just now. Try again in a minute, or ask an Admin.' };
   if (hit) return { email: hit[1].email, dept: hit[1].dept, workspace: hit[1].workspace };
+  if (busy) return { blocked: true, retry: true, reason: BUSY_WORDS };
   const names = [...mine].map(title).join(', ');
   return {
     blocked: true,
@@ -403,4 +438,4 @@ function schedule(why = 'number saved') {
 }
 const last = async () => getSetting(KEY, {});
 
-module.exports = { staffRoleFor, run, ensureLogin, ensureAdminLogin, removeElsewhere, loginFor, start, schedule, last, emailFor, findWorkspace, belongs, title, KEY };
+module.exports = { staffRoleFor, run, ensureLogin, ensureAdminLogin, removeElsewhere, loginFor, start, schedule, last, emailFor, findWorkspace, belongs, title, KEY, STAFF_KEY };

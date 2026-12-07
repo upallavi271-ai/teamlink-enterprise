@@ -19,11 +19,11 @@ router.use(wrap(async (req, res, next) => { await A.warm(); next(); }));
 router.get('/me', wrap(async (req, res) => {
   const base = A.me(req.user);
   if (base.level === 'none') return res.status(403).json({ error: 'Omni-Channel is for the recruitment team, HR, Accounts (credits) and Admins.' });
-  // Green Start opens by department (utils/omniDeptLogins.js): a person whose department has no login yet keeps the native Omni-Channel in the sidebar, never a dead end
-  if (base.greenStart && !A.isAdmin(req.user)) {
-    const who = await require('../utils/omniDeptLogins').loginFor(req.user).catch(() => null); // eslint-disable-line global-require
-    if (!who || who.blocked) base.greenStart = false;
-  }
+  // GREEN START FOR EVERY EMPLOYEE (founder 2026-12-07: "job portal laga vere page laga open avali", never the module-by-module native pages):
+  // greenStart here is the ROLE rule only (access.js mayGreenStart). It used to be switched off when the person's own Green Start login could not be
+  // made at that moment (utils/omniDeptLogins.js loginFor), and that check ran on every page load: Green Start allows 10 sign-ins a minute from this
+  // server, so after each restart people were refused ("Too Many Requests") and got the native Omni-Channel pages instead. The per-person check
+  // (department workspace, approval) now runs only when the person opens Green Start (routes/greenStartEmbed.js /sso-ticket), which shows the reason.
   const month = Cr.thisMonth();
   let credits = null;
   try {

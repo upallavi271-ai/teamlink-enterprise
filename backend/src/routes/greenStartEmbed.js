@@ -78,7 +78,7 @@ router.post('/sso-ticket', async (req, res) => {
   const company = await ssoEmail();
   if (!EMAIL_RE.test(company)) return res.json({ ticket: null, reason: 'An Admin has not picked the company Green Start account yet (Omni-Channel → Manage).' });
   const who = await require('../utils/omniDeptLogins').loginFor(req.user); // eslint-disable-line global-require
-  if (who.blocked) return res.json({ ticket: null, blocked: true, reason: who.reason });
+  if (who.blocked) return res.json({ ticket: null, blocked: true, reason: who.reason, retry: !!who.retry }); // retry: Green Start was only busy, the page offers Try again
   const email = who.email;
   await logAudit({ userId: req.user.id, actorName: req.user.name, action: who.own ? `Opened Omni-Channel (Green Start) as ${who.email}` : who.all ? `Opened Omni-Channel (Green Start) with the company account${who.ownFailed ? ` (own email refused: ${who.ownFailed})` : ''}` : `Opened Omni-Channel (Green Start) as ${who.dept}`, entity: 'GreenStart', toValue: email }).catch(() => {});
   return res.json({ ticket: greenStartTicket({ email, name: who.own ? (req.user.name || 'TeamLink') : who.all ? 'TeamLink' : `TeamLink ${who.dept}`, externalUserId: req.user.id }), next: '/app', ...(who.all ? {} : { department: who.dept, workspace: who.workspace }) });
@@ -152,7 +152,8 @@ router.get('/access/check', adminOnly, async (req, res) => {
   if (A.isAdmin(ident)) return res.json({ ...out, opens: 'green-start', why: 'Super Admin / Admin always open Green Start with every department.' });
   if (!A.mayGreenStart(ident)) return res.json({ ...out, opens: 'native', why: `${out.kindWords} is not switched on for Green Start above, so this person sees the native Omni-Channel pages. Tick it to change that.` });
   const who = await require('../utils/omniDeptLogins').loginFor(ident).catch(() => null); // eslint-disable-line global-require
-  if (!who || who.blocked) return res.json({ ...out, opens: 'native', why: `${out.kindWords} is switched on, but ${who && who.reason ? who.reason : 'this person has no Omni-Channel login yet'} Until then this person sees the native Omni-Channel pages.` });
+  // 2026-12-07: such a person no longer gets the native pages: "Omni-Channel ↗" opens the Green Start page, which shows this reason (and Try again when Green Start was only busy)
+  if (!who || who.blocked) return res.json({ ...out, opens: 'blocked', why: `${out.kindWords} is switched on, so Omni-Channel opens the Green Start page, but it cannot sign this person in yet and shows: "${who && who.reason ? who.reason : 'this person has no Omni-Channel login yet.'}"` });
   return res.json({ ...out, opens: 'green-start', department: who.dept || '', why: `Opens Green Start in its own tab as the ${who.dept || 'department'} login: only that department's workspace, with the "Team Leader" role (no integrations, billing or workspace settings).` });
 });
 

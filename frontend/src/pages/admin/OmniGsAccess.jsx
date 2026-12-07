@@ -69,7 +69,7 @@ export default function OmniGsAccess({ canConfigure }) {
           <div className="small-muted" style={{ marginTop: 10, lineHeight: 1.6 }} role="status">
             {res.loading ? `Checking ${res.name}…` : res.error ? res.error : (
               <>
-                <b style={{ color: 'inherit' }}>{res.name}</b> · {res.kindWords} {res.opens === 'green-start' ? <Chip tone="live">Opens Green Start</Chip> : (res.opens === 'native' ? <Chip>Sees the native pages</Chip> : <Chip tone="red">No Omni-Channel</Chip>)}
+                <b style={{ color: 'inherit' }}>{res.name}</b> · {res.kindWords} {res.opens === 'green-start' ? <Chip tone="live">Opens Green Start</Chip> : (res.opens === 'native' ? <Chip>Sees the native pages</Chip> : (res.opens === 'blocked' ? <Chip tone="red">Green Start shows a message</Chip> : <Chip tone="red">No Omni-Channel</Chip>))}
                 <div style={{ marginTop: 4 }}>{res.why}</div>
               </>
             )}

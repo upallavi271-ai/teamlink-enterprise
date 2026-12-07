@@ -363,17 +363,30 @@ export default function GreenStart({ full = false }) {
   // the company account (a single-use 60 s ticket from POST /api/omni-gs/sso-ticket). Not set up = Green Start's own login, as before.
   const [sso, setSso] = useState(undefined); // undefined = asking, null = not set up, string = the signed-in link
   const [blocked, setBlocked] = useState(''); // Omni-Channel by department: this person's department has no login yet (the reason)
+  const [ask, setAsk] = useState(0); // "Try again" asks for a new ticket
   useEffect(() => {
-    if (!full || !ready || sso !== undefined) return; // /omni-channel asks for its own ticket when the button is clicked
-    api.post('/omni-gs/sso-ticket').then((r) => {
+    if (!full || !ready) return undefined; // /omni-channel asks for its own ticket when the button is clicked
+    let on = true;
+    let timer = null;
+    const get = (attempt) => api.post('/omni-gs/sso-ticket').then((r) => {
+      if (!on) return;
       if (r.data && r.data.blocked) { setBlocked(r.data.reason || 'Omni-Channel is not open for your department yet.'); setSso(null); return; }
       const t = r.data && r.data.ticket;
       // a Green Start page can send someone here for a fresh sign-in (/green-start?next=/app/recruiters-tokens) and get them back to that page
       const back = new URLSearchParams(window.location.search).get('next');
       const next = /^\/app\/[\w/-]*$/.test(back || '') ? back : (r.data.next || '/app');
       setSso(t ? `${gsOrigin(st && st.port)}/auth/teamlink#ticket=${encodeURIComponent(t)}&next=${encodeURIComponent(next)}` : null);
-    }).catch(() => setSso(null));
-  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
+    }).catch((e) => {
+      if (!on) return;
+      // 2026-12-07: TeamLink restarting for an update (no answer, 502 / 503 / 504): ask again quietly. It used to fall back to Green Start's own login page.
+      const code = e && e.response && e.response.status;
+      if ((!code || code >= 500) && attempt < 20) { timer = setTimeout(() => get(attempt + 1), 3000); return; }
+      setBlocked((e && e.response && e.response.data && e.response.data.error) || 'Omni-Channel could not be opened just now.'); setSso(null);
+    });
+    get(0);
+    return () => { on = false; clearTimeout(timer); };
+  }, [ready, ask]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tryAgain = () => { setBlocked(''); setSso(undefined); setAsk((n) => n + 1); };
   const loginUrl = `${gsOrigin(st && st.port)}/login`; // the product signs you in here (and goes on to its dashboard if you already are)
   const src = sso || loginUrl;
   useEffect(() => {
@@ -386,7 +399,14 @@ export default function GreenStart({ full = false }) {
   const goTop = full && ready && sso !== undefined && !blocked;
   useEffect(() => { if (goTop) window.location.replace(src); }, [goTop, src]);
   if (goTop) return <div className="gs-wrap"><div className="oc-note" role="status">Opening Green Start…</div></div>;
-  if (full && blocked) return <div className="gs-wrap"><div className="oc-note" role="alert">{blocked}</div></div>;
+  if (full && blocked) {
+    return (
+      <div className="gs-wrap">
+        <div className="oc-note" role="alert">{blocked}</div>
+        <button type="button" className="gs-btn" onClick={tryAgain}>Try again</button>
+      </div>
+    );
+  }
   const frameSlot = ready ? <OpenGreenStart port={st && st.port} onNote={setNote} /> : null;
 
   return <GreenStartView st={st} err={err} busy={busy} ready={ready} onCheck={check} onAction={act} onLog={showLog} log={log} logPart={logPart} note={note} frameSlot={frameSlot} srcUrl={loginUrl} />;
