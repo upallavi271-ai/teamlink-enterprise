@@ -127,12 +127,10 @@ export function nextActionsFor(user, stage, app = null) {
   }
   // INTERNAL HIRING: HR Review → Dept Head / TL → Interview (no BDE / client).
   if (app && isInternalApp(app)) {
-    if (RECRUITER_STEP.includes(stage) || ['RECRUITER_REVIEW', 'RECRUITER_APPROVED'].includes(stage)) {
-      // HR runs internal hiring start to end (2026-11-03): HR books the interview straight from its own check (no Dept head / TL step).
-      if (is('hr') && can(user, 'ats', 'interviews', 'Schedule Interview', 'create')) out.push({ id: 'book_interview', label: 'Book interview', kind: 'schedule' });
-    } else if (stage === 'TL_REVIEW') {
-      // an older candidate still waiting at the old Dept head / TL step: HR (or that TL) books the interview
-      if (is('hr', 'tl') && (can(user, 'ats', 'interviews', 'Schedule Interview', 'create') || can(user, 'ats', 'candidates', 'Pipeline Stages', 'edit'))) out.push({ id: 'approve_interview', label: 'Book interview', kind: 'schedule' });
+    // NO "BOOK INTERVIEW" ON INTERNAL HIRING (founder 2026-12-07: "internal hiring lo, book interview option vundoddhu"): the walk-in is
+    // interviewed in person on the day and HR records the outcome with the Result button (Selected / Rejected / Joined) on the candidate row.
+    if (RECRUITER_STEP.includes(stage) || ['RECRUITER_REVIEW', 'RECRUITER_APPROVED', 'TL_REVIEW'].includes(stage)) {
+      // nothing to book here
     } else if (stage === 'SELECTED') {
       // THE NEXT STEP AFTER SELECTED (founder 2026-11-05: "select ayyaka, step move cheyyadaniki raavteldhu"): "Move step" cannot skip the
       // offer, so the offer is made here. HR makes it, then approves and sends it on the Offers screen (internal hiring has no TL step).
