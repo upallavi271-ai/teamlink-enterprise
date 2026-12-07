@@ -249,6 +249,7 @@ async function windowOpen(conv) {
 async function sendText(conv, text, { user = null, ai: byAi = true } = {}) {
   const body = String(text || '').trim();
   if (!body) return { ok: false, error: 'Nothing to send.' };
+  if (byAi && !user && conv.id) await require('./typing').hold(conv.id); // eslint-disable-line global-require -- "typing..." is seen before the answer (founder 2026-12-07)
   if (await isBlocked(conv.e164)) return { ok: false, code: 'OPTED_OUT', error: 'This person asked us to stop. Nothing can be sent.' };
   if (!(await windowOpen(conv))) return { ok: false, code: 'OUTSIDE_24H', error: 'More than 24 hours since their last message: only an approved template can go now.' };
   const actor = user ? user.id : conv.ownerUserId || null;

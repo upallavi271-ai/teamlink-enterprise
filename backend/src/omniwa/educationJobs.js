@@ -128,9 +128,11 @@ const HR_TITLE = /\bhr\b|human resource|recruit|talent acquisition/i;
 async function hrJobs() {
   const prisma = require('../db'); // eslint-disable-line global-require
   const { REQUIREMENT_LIVE_STATUSES } = require('../utils/atsVocab'); // eslint-disable-line global-require
-  const rows = await prisma.requirement.findMany({ where: { status: { in: REQUIREMENT_LIVE_STATUSES } }, orderBy: { createdAt: 'desc' }, select: { title: true, location: true, experience: true } });
+  const rows = await prisma.requirement.findMany({ where: { status: { in: REQUIREMENT_LIVE_STATUSES } }, orderBy: { createdAt: 'desc' }, select: { title: true, location: true, experience: true, salary: true, salaryType: true } });
   const hr = rows.filter((r) => HR_TITLE.test(r.title)).slice(0, 6);
-  return hr.length ? { list: hr.map(line).join('\n') } : null;
+  // the salary only as the ATS has it (founder 2026-12-07: "salary for HR recruiter?" got the list again, three times)
+  const pay = hr.filter((r) => r.salary).map((r) => `${r.title}${r.location ? ` - ${r.location}` : ''}: ${r.salary}${r.salaryType ? ` (${r.salaryType})` : ''}`).join('\n');
+  return hr.length ? { list: hr.map(line).join('\n'), pay } : null;
 }
 
 // "I am MD/MS OBGY" (founder 2026-12-05: CSE faculty openings came back): a medical speciality is looked up by its own words

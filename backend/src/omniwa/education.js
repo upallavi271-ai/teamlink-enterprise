@@ -367,11 +367,23 @@ async function answer(conv, typed, deps) {
       return { ctx, calls, written: true, reply: said + Flow.again(state) };
     }
   }
+  let hrOpen = '';
   if (Jobs.ASKS_HR.test(String(input || ''))) {
     const speaks = TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te);
     const hr = await (deps.hrJobs || Jobs.hrJobs)().catch(() => undefined);
-    if (hr !== undefined) {
+    const seen = !!(deps.state && deps.state.hrShown);
+    // the list once; after that their question about it (salary, timings, work) is answered, never the list again (founder 2026-12-07)
+    if (hr && PAY_Q.test(String(input || ''))) {
+      ctx.handoff = 'An education candidate asked the salary of an HR / recruiter position';
+      if (deps.save && deps.state) await deps.save({ ...deps.state, hrShown: true });
+      if (hr.pay) return { ctx, calls, written: true, reply: (speaks ? 'Maa system lo unna salary:\n' : 'The salary as per our system:\n') + hr.pay + (speaks ? '\nFinal salary interview tarvata decide avtundi andi.' : '\nThe final salary is decided after the interview.') + owed };
+      if (deps.asked) deps.asked.note(input);
+      return { ctx, calls, written: true, reply: (speaks ? 'Ee role ki salary mee experience batti interview lo decide avtundi andi. Exact range teesukoni ikkade cheptamu.' : 'The salary for this role depends on your experience and is decided at the interview. We will get the exact range and tell you here.') + owed };
+    }
+    if (hr && seen && Flow.isQuestion(input)) hrOpen = hr.list;
+    else if (hr !== undefined) {
       ctx.handoff = 'An education candidate asked about an HR / recruiter position';
+      if (hr && deps.save && deps.state) await deps.save({ ...deps.state, hrShown: true });
       const said = hr ? (speaks ? 'Avunu andi, ee opening undi:\n' : 'Yes, we have this opening:\n') + hr.list + (speaks ? '\nDeeniki interview attend avutara?' : '\nWould you like to attend an interview for it?')
         : (speaks ? 'Nijam cheppalante ippudu HR openings levu andi. Mee interest note chesamu.' : 'To be honest, we have no HR openings right now. We have noted your interest.');
       return { ctx, calls, written: true, reply: said + owed };
@@ -604,7 +616,9 @@ ${te ? 'Final salary interview tarvata college decide chesthundi andi.' : 'The c
   const about = JOB_Q.test(String(input || '')) && deps.job && deps.job.available ? '\nThis question is about the job: use THE JOB DESCRIPTION.' : '';
   const promo = (deps.sent || []).slice(0, 2).map((b) => String(b).slice(0, 900)).join('\n---\n');
   if (promo) ctx.facts.push(promo);
-  const open = await findJobs(`${input} ${before}`, mine(deps.state)).catch(() => null);
+  const found = hrOpen ? null : await findJobs(`${input} ${before}`, mine(deps.state)).catch(() => null);
+  // a question about the HR opening they already saw is answered about that opening
+  const open = hrOpen ? { list: hrOpen } : found;
   if (open) ctx.facts.push(open.list);
   // what our recruiters and team leads answered in Omni-Channel > WhatsApp > Q&A (founder 2026-12-07)
   const team = deps.asked ? await deps.asked.search(`${input} ${detail ? before : ''}`).catch(() => '') : '';

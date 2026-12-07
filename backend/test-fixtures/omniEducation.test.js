@@ -402,6 +402,31 @@ ${q}` }];
     assert.equal(DOC_FAQ.length, 35);
     assert.ok(DOC_WORDS.test('Receipt istara documents submit chesinappudu') && !DOC_WORDS.test('what is the salary'));
   }
+  // founder 2026-12-07: "salary for HR recruiter?" got the HR list three times; the salary is answered (from the ATS, or honestly not known)
+  {
+    const st = { campaignId: 'c1', key: 'email', answers: { name: 'Ravi' } };
+    let kept = null;
+    const save = async (s) => { kept = s; };
+    const withPay = await E.reply({ campaignId: 'c1' }, 'May I know the salary for HR recruiter?', { hrJobs: async () => ({ list: '1. HR Recruiter - Hyderabad', pay: 'HR Recruiter - Hyderabad: Rs 2.4L (Annual CTC)' }), history: [], sent: [], state: st, save });
+    assert.match(withPay.reply, /Rs 2\.4L/); assert.ok(!/we have this opening/.test(withPay.reply)); assert.ok(kept.hrShown);
+    const noted = [];
+    const noPay = await E.reply({ campaignId: 'c1' }, 'I want to know the salary for the HR recruiter position?', { hrJobs: async () => ({ list: '1. HR Recruiter - Hyderabad', pay: '' }), history: [], sent: [], state: st, save, asked: { note: (q) => noted.push(q), search: async () => '' } });
+    assert.match(noPay.reply, /decided at the interview/); assert.ok(!/we have this opening/.test(noPay.reply)); assert.equal(noted.length, 1);
+    // seen once: a further question about it goes to the model with that opening, not the list again
+    let sys = '';
+    const more = await E.reply({ campaignId: 'c1' }, 'what are the working hours for the HR recruiter job', { hrJobs: async () => ({ list: '1. HR Recruiter - Hyderabad', pay: '' }), history: [], sent: [], state: { ...st, hrShown: true }, save, model: async (s) => { sys = s; return { reply: 'We will check the timings.' }; } });
+    assert.ok(sys.includes('1. HR Recruiter - Hyderabad') && !/we have this opening/.test(more.reply));
+    // "share me ..." at the email question is their question, not their email
+    const F2 = require('../src/omniwa/educationFlow');
+    for (const t of ['share me the position and college details of professor in hyderabad', 'first share this']) assert.equal(F2.isQuestion(t), true, t);
+    assert.equal(F2.turn('share me the position and college details of professor in hyderabad', { campaignId: 'c1', key: 'email', answers: { name: 'Ravi' }, mailAsked: true }, 'c1'), null);
+    // typing: nothing shown, nothing waited for
+    const T = require('../src/omniwa/typing');
+    const t0 = Date.now();
+    await T.show({ id: 'cv1' }, { enabled: false, testNumbers: [] }, 'wamid.x');
+    await T.hold('cv1');
+    assert.ok(Date.now() - t0 < 500);
+  }
   console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

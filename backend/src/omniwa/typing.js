@@ -1,6 +1,10 @@
 // "typing..." (founder 2026-12-05): shown on their phone while the AI's answer is being prepared. WhatsApp removes it when the answer arrives (or after 25 seconds).
 // Only a chat the AI is going to answer: Education number, AI on, a test number (when a list is set), nobody has taken the chat over. WhatsApp marks their message read with it.
-async function show(conv, cfg, messageId) {
+// Founder 2026-12-07: it was still not seen, because the answer came in about 2 seconds. The AI's answer now waits until "typing..." has shown for SHOW_MS.
+const SHOW_MS = 2500;
+const shown = new Map(); // conv id -> { at, done: Promise<boolean> } of the last "typing..." sent
+
+async function send(conv, cfg, messageId) {
   /* eslint-disable global-require */
   try {
     if (!cfg.enabled || !messageId || !String(messageId).startsWith('wamid')) return false;
@@ -21,4 +25,21 @@ async function show(conv, cfg, messageId) {
     return !!res.ok;
   } catch { return false; }
 }
-module.exports = { show };
+function show(conv, cfg, messageId) {
+  const done = send(conv, cfg, messageId);
+  const had = conv && conv.id && shown.get(conv.id);
+  // the first "typing..." of a wait counts: a second one while the answer is prepared does not start the wait again
+  if (conv && conv.id) shown.set(conv.id, { at: had && Date.now() - had.at < SHOW_MS ? had.at : Date.now(), done });
+  if (shown.size > 500) shown.delete(shown.keys().next().value);
+  return done;
+}
+/** Before the AI's answer goes: wait until "typing..." has been on their screen for SHOW_MS (no wait when none was shown). */
+async function hold(convId, ms = SHOW_MS) {
+  const e = shown.get(convId);
+  if (!e) return;
+  shown.delete(convId);
+  if (!(await e.done.catch(() => false))) return;
+  const left = ms - (Date.now() - e.at);
+  if (left > 0) await new Promise((r) => { setTimeout(r, Math.min(left, ms)); });
+}
+module.exports = { show, hold, SHOW_MS };
