@@ -265,7 +265,12 @@ function areaOfAddress(c) {
   const parts = String(c.street || '').replace(/^address\s*:\s*/i, '').split(/[,\n()]+/)
     .map((x) => x.replace(/\b\d{3}\s?\d{3}\b/g, '').replace(STATE_WORDS, '').replace(/^[\s\-–.]+|[\s\-–.]+$/g, '').trim())
     .filter((x) => x && !/^\d+[\w/#&-]*$/.test(x) && !/^(dist|district|mandal|post|po|pin)\b/i.test(x) && !/\bdist(rict)?\.?$/i.test(x));
-  return placeName(parts.length >= 2 ? parts[parts.length - 2] : (c.area || '')) || null;
+  // the nearest part before the town that reads as a place: 3+ letters, not a lone initial / street word ("V", "T.S", "Road", "Opp")
+  const placey = (x) => (x.match(/[a-z]/gi) || []).length >= 3 && !/^(road|rd|street|st|lane|near|opp|opposite|beside|behind|main|cross|colony|nagar|post|village|mandal|dist|district|h\.?\s?no|plot|flat)\.?$/i.test(x.trim());
+  // one spelling per area: leading "/" or "-" gone, each word capitalised ("Banjara hills" = "Banjara Hills")
+  const tidy = (x) => String(placeName(x) || '').replace(/^[\s/\\-–.]+/, '').replace(/\b([a-z])([a-z]*)/g, (m, a, b) => a.toUpperCase() + b).trim() || null;
+  for (let i = parts.length - 2; i >= 0; i -= 1) if (placey(parts[i])) return tidy(parts[i]);
+  return c.area && placey(String(c.area)) ? tidy(c.area) : null;
 }
 // A LOCATION TYPED AS A WHOLE ADDRESS (founder 2026-12-03, a client's Locations box: "3rd Cross, Yellur Rd, ..., Belagavi, Karnataka"): its town
 // is read like the address (the last part, state and pincode out) - the first part ("3rd Cross") is a street, not a place. 20 of 250 clients.
