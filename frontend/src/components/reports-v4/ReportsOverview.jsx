@@ -9,6 +9,47 @@ import { TrendLines, FunnelShape } from './charts.jsx';
 import './reportsV4.css';
 import Modal from '../Modal.jsx';
 
+// EVERY CLIENT FOLLOW-UP LINE behind the count (GET /client-followlog/overview?list=1): day, client, requirement, who, what was written
+function ClientLinesModal({ params, title, onClose }) {
+  const [st, setSt] = useState({ data: null, error: '' });
+  useEffect(() => {
+    let live = true;
+    api.get('/client-followlog/overview', { params: { ...params, list: '1' } })
+      .then((r) => { if (live) setSt({ data: r.data, error: '' }); })
+      .catch((e) => { if (live) setSt({ data: null, error: e.response?.data?.error || 'Could not load the list.' }); });
+    return () => { live = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const d = st.data;
+  return (
+    <Modal title={title} size="lg" onClose={onClose}>
+      {st.error && <div className="notice red">{st.error}</div>}
+      {!d && !st.error && <div className="small-muted">Loading…</div>}
+      {d && (
+        <>
+          <div className="small-muted" style={{ marginBottom: 8 }}>{`${fmtNum(d.total)} lines on ${fmtNum(d.clientsWithLines)} clients · ${fmtNum(d.fromSheets)} from the BDE sheets, ${fmtNum(d.written)} written in TeamLink${d.capped ? ' · the newest 1,000 shown' : ''}`}</div>
+          <div style={{ overflow: 'auto', maxHeight: '65vh' }}>
+            <table className="ak-table rv4-table rv4-fu-table">
+              <thead><tr><th>Day</th><th>Client</th><th>Requirement</th><th>Who</th><th>What was written</th></tr></thead>
+              <tbody>
+                {d.rows.map((r, i) => (
+                  // eslint-disable-next-line react/no-array-index-key
+                  <tr key={i}>
+                    <td style={{ whiteSpace: 'nowrap' }}>{r.when}</td>
+                    <td><a href={`/clients/${r.clientId}?tab=followups`} target="_blank" rel="noreferrer">{r.client}</a></td>
+                    <td>{r.requirement || '—'}</td>
+                    <td>{r.byName || (r.fromSheet ? 'From the sheet' : '—')}</td>
+                    <td className="rv4-fu-text">{r.note}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </Modal>
+  );
+}
+
 // THE RECORDS BEHIND A FOLLOW-UP NUMBER (founder 2026-12-07: "where is the followups text & followups?"): GET /ats-report-pack/facts -
 // who, which candidate, which requirement, what was written, when. Same period and filters as the panel.
 function FactsModal({ params, metric, title, onClose }) {
@@ -282,20 +323,19 @@ export default function ReportsOverview({
   const loc = useGet(`/ats-reports/recruitment?${qLoc}`, null, full);
   const recs = useGet(`/ats-reports/recruiters?${qPlain}`, null, full);
   const fun = useGet(`/ats-reports/funnel?${qPlain}`, null, allowed && can('funnel'));
-  const tParams = useMemo(() => trendParams(pf), [pf]);
-  const { anyTime, ...insightParams } = tParams;
-  const trend = useGet('/insights/ats', insightParams, full);
+  const anyTime = !pf.range;
   const dailyParams = pf.department ? { department: pf.department } : {};
   const today = useGet('/ats-daily/day', dailyParams, full);
 
-  // Interviews scheduled per day (Daily report, month view) — only when the
-  // trend is drawn day by day (a range of up to a month: one or two months).
-  const trChart = trend.data && Array.isArray(trend.data.charts)
-    ? (trend.data.charts.find((c) => c.id === 'ats-trend') || trend.data.charts.find((c) => c.kind === 'trend')) : null;
-  const tr = trChart && Array.isArray(trChart.rows) ? { ...trChart, period: trend.data.period } : null;
-  const dayMonths = tr && tr.bucket === 'day' ? [...new Set(tr.rows.map((r) => String(r.key).slice(0, 7)))].slice(0, 2) : [];
-  const m1 = useGet('/ats-daily/month', { month: dayMonths[0], ...dailyParams }, full && dayMonths.length > 0);
-  const m2 = useGet('/ats-daily/month', { month: dayMonths[1], ...dailyParams }, full && dayMonths.length > 1);
+  // THE TREND READS EVERY FILTER (founder 2026-12-07): GET /ats-reports/apptrend - applications added and interviews per day / week / month,
+  // counted over the same rows as the cards (department, client, BDE, recruiter, team lead, location, source)
+  const trend = useGet(`/ats-reports/apptrend?${qPlain}`, null, full);
+  const trSec = sectionOf(trend.data, 'trend');
+  const trBucket = trSec ? ((/by (day|week|month)/i.exec(String(trSec.title || '')) || [])[1] || 'month').toLowerCase() : 'month';
+  const tr = trSec ? {
+    bucket: trBucket, period: trend.data.period,
+    rows: trSec.rows.map((r) => ({ key: r.key, label: String(r.c[0]), values: [num(trSec.get(r, 'applications')), num(trSec.get(r, 'interviews'))] })),
+  } : null;
 
   const drill = (tab, query, section, row, col, title) => onDrill({ tab, query, section, row, col, title });
 
@@ -309,11 +349,12 @@ export default function ReportsOverview({
     const p = { report: 'summary', view: 'department', range: 'custom', from: packDates.from || back.toISOString().slice(0, 10), to: packDates.to || t };
     const dep = String(pf.department || '').split(',').filter((v) => v && v !== '__none__');
     if (dep.length) p.department = dep.join(',');
-    const per = String(pf.recruiterId || '').split(',').filter(Boolean).map((v) => (/^(u|n|id|name):/.test(v) ? v : `u:${v}`));
+    // the person picked on the bar: a recruiter or a BDE (founder 2026-12-07: "bde dhi filter pedithey - thanaki related ayina info mottham")
+    const per = [...String(pf.recruiterId || '').split(','), ...String(pf.bdeId || '').split(',')].filter(Boolean).map((v) => (/^(u|n|id|name):/.test(v) ? v : `u:${v}`));
     if (per.length) p.person = per.join(',');
     if (tick) p._r = String(tick);
     return p;
-  }, [packDates.from, packDates.to, pf.department, pf.recruiterId, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [packDates.from, packDates.to, pf.department, pf.recruiterId, pf.bdeId, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const pack = useGet('/ats-report-pack/report', packParams, full);
   const fuLatest = useGet('/ats-report-pack/facts', { ...packParams, unit: '__total__', metric: 'fuEntered' }, full);
   const packCol = pack.data && Array.isArray(pack.data.columns) ? Object.fromEntries(pack.data.columns.map((c, i) => [c.key, i])) : {};
@@ -321,7 +362,18 @@ export default function ReportsOverview({
   const packLabel = (k) => (pack.data && packCol[k] !== undefined ? pack.data.columns[packCol[k]].label : k);
   const [facts, setFacts] = useState(null); // { metric, title }
   const packWhen = packAllTime ? 'last 13 months' : (pack.data && pack.data.period ? pack.data.period.label : '');
-  const packNotApplied = !!(pf.clientId || pf.bdeId || moreFilters);
+  const packNotApplied = !!(pf.clientId || moreFilters);
+  // THE BDE'S CLIENT FOLLOW-UPS (founder 2026-12-07): every line on the clients in view - the BDE sheets' lines and the written ones
+  const clParams = useMemo(() => {
+    const p = { from: packParams.from, to: packParams.to };
+    if (pf.bdeId) p.bde = pf.bdeId;
+    if (pf.department) p.department = pf.department;
+    if (pf.clientId) p.clientId = pf.clientId;
+    if (tick) p._r = String(tick);
+    return p;
+  }, [packParams.from, packParams.to, pf.bdeId, pf.department, pf.clientId, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const clLog = useGet('/client-followlog/overview', clParams, full);
+  const [clList, setClList] = useState(false);
 
   // --- KPI tiles --------------------------------------------------------------
   const d = dept.data;
@@ -377,12 +429,10 @@ export default function ReportsOverview({
   ];
 
   // --- trend series ------------------------------------------------------------------
-  const ivByDay = new Map();
-  [m1.data, m2.data].forEach((m) => (m && Array.isArray(m.days) ? m.days : []).forEach((x) => ivByDay.set(x.date, num(x.interviews))));
   const trendLabels = tr ? tr.rows.map((r) => r.label) : [];
   const trendSeries = tr ? [
     { name: 'Applications', tone: 'blue', values: tr.rows.map((r) => num(r.values && r.values[0])) },
-    ...(dayMonths.length && (m1.data || m2.data) ? [{ name: 'Interviews scheduled', tone: 'violet', values: tr.rows.map((r) => ivByDay.get(r.key) || 0) }] : []),
+    { name: 'Interviews', tone: 'violet', values: tr.rows.map((r) => num(r.values && r.values[1])) },
   ] : [];
   const trendEmpty = tr && trendSeries.every((s) => s.values.every((v) => !v));
   // the last point is still running (this month / week / today so far): dashed, "so far" (founder 2026-12-07)
@@ -396,12 +446,7 @@ export default function ReportsOverview({
   const pickTrend = (i) => {
     const r = tr && tr.rows[i];
     if (!r || !num(r.values && r.values[0])) return;
-    const k = String(r.key);
-    const day = (d) => d.toISOString().slice(0, 10);
-    let from = k; let to = k;
-    if (tr.bucket === 'month') { from = `${k}-01`; const e = new Date(`${k}-01T00:00:00Z`); e.setUTCMonth(e.getUTCMonth() + 1); e.setUTCDate(0); to = day(e); }
-    else if (tr.bucket === 'week') { const e = new Date(`${k}T00:00:00Z`); e.setUTCDate(e.getUTCDate() + 6); to = day(e); }
-    drill('recruitment', queryFor({ range: 'custom', from, to, compare: '' }), 'tiles', '', 'applications', `Applications · ${r.label}`);
+    drill('apptrend', qPlain, 'trend', r.key, 'applications', `Applications · ${r.label}`);
   };
 
   // --- recent activity (today's recorded work) ----------------------------------------
@@ -517,7 +562,7 @@ export default function ReportsOverview({
           <div className="rv4-row rv4-two rv4-fix">
             <Panel
               title="Application trend"
-              sub={tr ? `${anyTime ? 'Last 12 months' : (tr.period && tr.period.label) || ''} · by ${tr.bucket}${otherFilters ? ' · client / person filters not applied' : ''}` : undefined}
+              sub={tr ? `${anyTime ? 'Last 12 months' : (tr.period && tr.period.label) || ''} · by ${tr.bucket} · every filter applied` : undefined}
               extra={trendSeries.length > 0 && (
                 <span className="rv4-legend">
                   {trendSeries.map((s) => <span key={s.name}><i className={`rv4-dot rv4-dot-${s.tone}`} />{s.name}</span>)}
@@ -673,9 +718,42 @@ export default function ReportsOverview({
                   </div>
                 </div>
               )}
+              {/* CLIENT FOLLOW-UPS (the BDE desk's log, the sheets' lines included): they follow the BDE, department and client picked */}
+              {!(clLog.error && /role/i.test(clLog.error)) && (
+                <div className="rv4-fu rv4-fu-client">
+                  <div className="rv4-fu-counts">
+                    <button type="button" className="rv4-fu-count" disabled={!(clLog.data && clLog.data.total)} onClick={() => setClList(true)} title="Open the list">
+                      <b>{clLog.data ? fmtNum(clLog.data.total) : (clLog.loading ? '…' : '—')}</b>
+                      <span>Client follow-ups</span>
+                      <em>{clLog.data ? `${fmtNum(clLog.data.clientsWithLines)} of ${fmtNum(clLog.data.clients)} clients · ${fmtNum(clLog.data.fromSheets)} from the BDE sheets` : 'BDE follow-ups with clients'}</em>
+                    </button>
+                  </div>
+                  <div className="rv4-fu-latest">
+                    <div className="rv4-fu-h">{`Latest client follow-ups${pf.bdeId ? ' · this BDE\'s clients' : ''}`}</div>
+                    {clLog.error ? <div className="small-muted">{clLog.error}</div> : (clLog.data && clLog.data.rows.length ? (
+                      <ul>
+                        {clLog.data.rows.map((r, i) => (
+                          // eslint-disable-next-line react/no-array-index-key
+                          <li key={i}>
+                            <div className="rv4-fu-top">
+                              <b><a href={`/clients/${r.clientId}?tab=followups`} target="_blank" rel="noreferrer">{r.client}</a></b>
+                              {r.requirement && <span className="small-muted">{` · ${r.requirement}`}</span>}
+                              <span className="small-muted">{` · ${r.byName || (r.fromSheet ? 'from the sheet' : '')}`}</span>
+                              <span className="rv4-fu-when">{r.when}</span>
+                            </div>
+                            <div className="rv4-fu-text" title={r.note}>{r.note}</div>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (clLog.loading ? <div className="small-muted">Loading…</div> : <div className="rv4-act-none">No client follow-up in these dates.</div>))}
+                    {clLog.data && clLog.data.total > clLog.data.rows.length && <button type="button" className="link-btn" onClick={() => setClList(true)}>{`See all ${fmtNum(clLog.data.total)} →`}</button>}
+                  </div>
+                </div>
+              )}
             </Panel>
           </div>
           {facts && <FactsModal params={packParams} metric={facts.metric} title={facts.title} onClose={() => setFacts(null)} />}
+          {clList && <ClientLinesModal params={clParams} title={`Client follow-ups · ${packWhen}`} onClose={() => setClList(false)} />}
 
           <div className="rv4-row rv4-two rv4-fix rv4-fix-s">
             <Panel title="Location-wise performance" sub="Applications by requirement location" action={{ label: 'View all', onClick: () => onOpen('recruitment', { card: 'people' }, 'location') }}>

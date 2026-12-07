@@ -1998,6 +1998,45 @@ function buildProfileQuality(ctx) {
   return { tiles: t.tiles, sections: [missingSec, reasons] };
 }
 
+// ===========================================================================
+// APPLICATION TREND (founder 2026-12-07: "client / person filters not applied" must never show): applications added and interviews held,
+// day / week / month, over the SAME rows as every other number here - so the department, client, BDE, recruiter, team lead, location and
+// source filters all apply. All time = the last 12 months. Each point opens its applications.
+// ===========================================================================
+function buildAppTrend(ctx) {
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const today = istDayOf(new Date());
+  const P = ctx.f.period;
+  const addD = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+  let from; let to;
+  if (P && P.from) { from = P.from; to = P.to || today; } else { const [y, m] = today.split('-').map(Number); from = new Date(Date.UTC(y, m - 12, 1)).toISOString().slice(0, 10); to = today; }
+  const days = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000) + 1;
+  const bucket = days <= 62 ? 'day' : days <= 190 ? 'week' : 'month';
+  const keyOf = (d) => {
+    if (bucket === 'day') return d;
+    if (bucket === 'month') return d.slice(0, 7);
+    const dt = new Date(`${d}T00:00:00Z`); return addD(d, -((dt.getUTCDay() + 6) % 7)); // Monday of the week
+  };
+  const labelOf = (k) => {
+    if (bucket === 'month') return `${MONTHS[Number(k.slice(5, 7)) - 1]} ${k.slice(2, 4)}`;
+    return `${Number(k.slice(8, 10))} ${MONTHS[Number(k.slice(5, 7)) - 1]}`;
+  };
+  const sec = section('trend', `Applications and interviews by ${bucket}`, [
+    { key: 'when', label: bucket === 'day' ? 'Day' : bucket === 'week' ? 'Week from' : 'Month' },
+    { key: 'applications', label: 'Applications added', drill: 'app' },
+    { key: 'interviews', label: 'Interviews', drill: 'app' },
+  ], { bucket, from, to });
+  // every bucket of the period, empty ones too, oldest first
+  for (let d = from; d <= to; d = addD(d, 1)) { const k = keyOf(d); if (!sec.rows.has(k)) sec.row(k).cells.when = labelOf(k); }
+  ctx.apps.forEach((x) => {
+    const c = istDayOf(x.a.createdAt);
+    if (c && c >= from && c <= to) sec.row(keyOf(c)).cells.applications.add(x.id);
+    const iv = x.a.interviewAt ? istDayOf(x.a.interviewAt) : null;
+    if (iv && iv >= from && iv <= to && !['CANCELLED'].includes(x.a.interviewStatus)) sec.row(keyOf(iv)).cells.interviews.add(x.id);
+  });
+  return { tiles: [], sections: [sec], meta: { bucket, from, to } };
+}
+
 const rejReasonOf = (e) => {
   if (!e) return 'Not recorded';
   if (e.reasonCategory) return clean(e.reasonCategory);
@@ -2313,6 +2352,7 @@ const REPORTS = {
   sla: { title: 'SLA & Aging', build: buildSla },
   rejections: { title: 'Rejection Reasons', build: buildRejections, appDate: null },
   profilequality: { title: 'Profile quality', build: buildProfileQuality, prepare: prepareProfileQuality },
+  apptrend: { title: 'Application trend', build: buildAppTrend, appDate: null },
   // spec D: demand (open jobs) vs supply (candidates) by specialization.
   specialisations: { title: 'Specialization Report', build: buildSpecialisations, prepare: prepareSpecialisations },
   // Section 17 (utils/reportsPlus.js).

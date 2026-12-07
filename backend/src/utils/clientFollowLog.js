@@ -866,5 +866,66 @@ async function teamExportRows(user, q) {
   };
 }
 
-module.exports = { workStatusFromFacts, requirementFacts,
+// THE CLIENT FOLLOW-UPS OF THE REPORTS OVERVIEW (founder 2026-12-07: "education bde dhi filter pedithey - thanaki related ayina info mottham raavali
+// ... thanu clients tho followups ayinavi vuntai avi kuda raavali"): every dated line on the clients in view - written ones and the BDE sheets'
+// lines - with the count and the newest first. q: bde (csv of user ids, "u:<id>" / "id:<id>" accepted), department (csv), clientId (csv), from, to,
+// list=1 for up to 1,000 lines. A BDE's clients = the clients they own + the clients of the jobs named to them; on a split Education desk the
+// other seat's sheet lines are left out. A BDE / recruiter sees only their own clients.
+async function overviewLines(user, q = {}) {
+  const role = roleOf(user);
+  if (!['admin', 'mgmt', 'bdetl', 'tl', 'stl', 'bde'].includes(role.key)) return { status: 403, body: { error: 'Client follow-ups are for the BDE desk and the team leads.' } };
+  const csv = (v) => String(v || '').split(',').map((x) => decodeURIComponent(x.trim())).filter(Boolean);
+  const today = istToday();
+  const to = YMD.test(String(q.to || '')) ? String(q.to) : today;
+  const from = YMD.test(String(q.from || '')) ? String(q.from) : new Date(Date.parse(`${to}T00:00:00Z`) - 395 * 86400000).toISOString().slice(0, 10);
+  let bdeIds = csv(q.bde).map((v) => v.replace(/^(u|id):/, '')).filter((v) => !v.startsWith('n:') && !v.startsWith('name:'));
+  if (role.key === 'bde') bdeIds = [user.id];
+  const where = { AND: [S.clientWhere(user)] };
+  const depts = csv(q.department).filter((d) => d !== '__none__');
+  const { canonicalDepartment } = require('./bdeDesk'); // eslint-disable-line global-require
+  const clientIds = csv(q.clientId);
+  if (clientIds.length) where.AND.push({ id: { in: clientIds } });
+  let clients = await prisma.client.findMany({ where, select: { id: true, name: true, ownerDepartment: true, bdeOwner: true } });
+  if (depts.length) { const want = new Set(depts.map((d) => canonicalDepartment(d) || d)); clients = clients.filter((c) => want.has(canonicalDepartment(c.ownerDepartment) || c.ownerDepartment)); }
+  let otherSeat = null;
+  if (bdeIds.length) {
+    const reqClients = await prisma.requirement.findMany({ where: { bdeId: { in: bdeIds } }, select: { clientId: true }, distinct: ['clientId'] });
+    const mine = new Set(reqClients.map((r) => r.clientId).filter(Boolean));
+    // an Education seat holder also has the Education clients of their own sheet (both seats see every client; the lines are split)
+    const seats = await prisma.positionAssignment.findMany({ where: { toDate: null, employee: { userId: { in: bdeIds } } }, select: { position: { select: { code: true } } } }).catch(() => []);
+    const split = await require('./bdeSplit').viewOf(seats.map((s) => s.position && s.position.code).filter(Boolean)).catch(() => null); // eslint-disable-line global-require
+    if (split) { otherSeat = split.other; split.clientIds.forEach((id) => mine.add(id)); }
+    clients = clients.filter((c) => mine.has(c.id) || bdeIds.includes(String(c.bdeOwner || '')));
+  }
+  const byId = new Map(clients.map((c) => [c.id, c]));
+  const { deskOfSheet } = require('./bdeSplit'); // eslint-disable-line global-require
+  const rows = byId.size ? await prisma.appSetting.findMany({ where: { key: { startsWith: PREFIX } }, select: { key: true, value: true } }) : [];
+  const lines = [];
+  rows.forEach((r) => {
+    const cid = r.key.slice(PREFIX.length, r.key.indexOf('.', PREFIX.length));
+    if (!byId.has(cid)) return;
+    const e = parse(r);
+    if (!e || !e.onDate || e.onDate < from || e.onDate > to) return;
+    if (otherSeat && e.source === 'sheet' && deskOfSheet(e.sheet) === otherSeat) return;
+    lines.push({ ...e, clientId: cid });
+  });
+  lines.sort(newestFirst);
+  const reqIds = [...new Set(lines.slice(0, q.list ? 1000 : 6).map((e) => e.requirementId).filter(Boolean))];
+  const reqs = reqIds.length ? await prisma.requirement.findMany({ where: { id: { in: reqIds } }, select: { id: true, title: true, reqCode: true } }) : [];
+  const reqNames = Object.fromEntries(reqs.map((x) => [x.id, [x.reqCode, x.title].filter(Boolean).join(' · ')]));
+  const shape = (e) => ({
+    onDate: e.onDate, when: dmyShort(e.onDate), client: byId.get(e.clientId).name, clientId: e.clientId, note: e.note || '', byName: e.byName || null,
+    fromSheet: e.source === 'sheet', requirement: e.requirementId ? (reqNames[e.requirementId] || null) : null,
+  });
+  return {
+    status: 200,
+    body: {
+      from, to, clients: byId.size, clientsWithLines: new Set(lines.map((e) => e.clientId)).size, total: lines.length,
+      fromSheets: lines.filter((e) => e.source === 'sheet').length, written: lines.filter((e) => e.source !== 'sheet').length,
+      rows: lines.slice(0, q.list ? 1000 : 6).map(shape), capped: !!q.list && lines.length > 1000,
+    },
+  };
+}
+
+module.exports = { overviewLines, workStatusFromFacts, requirementFacts,
   update, remove, setStatus, WORK_STATUSES, teamExportRows, exportRows, simplePreview, simpleCommit, parseSimpleSheet, candidateList, candidateAdd, teamHistory, list, add, importPreview, importCommit, parseSheet, leadingDate, matcher, mayWrite, mayImport, PREFIX };

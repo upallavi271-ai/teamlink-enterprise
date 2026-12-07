@@ -58,6 +58,10 @@ router.get('/team/export', async (req, res, next) => {
     });
   } catch (e) { return next(e); }
 });
+// the Reports overview's client follow-ups (count + newest lines, or ?list=1 for the list) - 2026-12-07
+router.get('/overview', async (req, res, next) => {
+  try { return send(res, await FL.overviewLines(req.user, req.query || {})); } catch (e) { return next(e); }
+});
 router.get('/team', async (req, res, next) => {
   try { return send(res, await FL.teamHistory(req.user, req.query || {})); } catch (e) { return next(e); }
 });
