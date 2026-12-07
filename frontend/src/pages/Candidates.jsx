@@ -1329,7 +1329,9 @@ export default function Candidates() {
   const tl = ov && ov.tally;
   const subN = (k) => {
     if (!ov) return null;
-    const t = tl && ({ all: tl.applications, active: tl.active, joined: tl.joined, hold: tl.hold, rejected: tl.rejected })[k];
+    // Active = before Selected, as on the status tabs (founder 2026-12-07: the card said 4,500 = Active 4,022 + Selected 478)
+    const selN = tl ? (((tl.steps || []).find((x) => x.id === 'offer') || {}).count || 0) : 0;
+    const t = tl && ({ all: tl.applications, active: tl.active - selN, joined: tl.joined, hold: tl.hold, rejected: tl.rejected, selected: selN })[k];
     return Number(t ?? ov.subs[k] ?? 0);
   };
   const nIn = (n) => Number(n || 0).toLocaleString('en-IN');
