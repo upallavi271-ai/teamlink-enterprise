@@ -724,9 +724,14 @@ function applicationWhere(user, opts = {}) {
   // lo ee profiles display avvali, evari profiles vallakey display avvali"; worked from two seats: "Latest seat only"): every profile
   // whose latest recruiter follow-up is on their seat - the previous holder's work too - and no profile whose latest seat is another
   // one. A profile with no seat on any recruiter follow-up keeps the rule above (assigned jobs, own work).
+  // A RECRUITER ALWAYS SEES WHO THEY ADDED (founder 2026-12-07: N Saikumar searched "k. Mercy Priyanka" - 0 results - while Add candidate said
+  // "already with N Saikumar"; he had added her on a job of another seat): an application they own, that no seat has worked since (no recruiter
+  // follow-up on any seat), is in their view; one worked on another seat stays with that seat.
+  // (added by hand: not a Job Portal response or a walk-in routed to them, and never TeamLink's own internal hiring)
+  const mineUnseated = !s0.global && s0.atsRole === 'RECRUITER' && s0.userId ? { AND: [{ ownerRecruiterId: s0.userId }, { OR: [{ source: null }, { source: { notIn: ['TeamLink Job Portal', 'Walk-in QR'] } }] }, { requirement: { internal: false } }] } : null;
   if (!s0.global && s0.atsRole === 'RECRUITER' && s0.positions && Array.isArray(s0.positions.seatApplicationIds)) {
-    where = { OR: [s0.positions.seatWhere || { id: '__none__' }, { AND: [where, SEAT.UNSEATED_WHERE] }] };
-  }
+    where = { OR: [s0.positions.seatWhere || { id: '__none__' }, { AND: [mineUnseated ? { OR: [where, mineUnseated] } : where, SEAT.UNSEATED_WHERE] }] };
+  } else if (mineUnseated) where = { OR: [where, { AND: [mineUnseated, SEAT.UNSEATED_WHERE] }] };
   // A TEAM LEAD'S OWN CANDIDATES ARE ALWAYS IN THEIR VIEW (founder 2026-11-28: TLs bring joinings too - a TL owns the people they add,
   // utils/applicationOwner.js): a TL / STL sees the applications they own even on a requirement with no TL yet, another team's seat or
   // the other side of the Medical / Non IT split. Nothing else widens.
