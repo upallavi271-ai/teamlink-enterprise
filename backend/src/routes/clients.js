@@ -731,13 +731,14 @@ async function clientWorkload(user, clients, { allClients = false } = {}) {
       nextActionOverdue: overdue.length > 0,
       openRequirements: reqs.length,
       // the Specialization / Qualification / Designation filters (2026-11-17): what this client's requirements ask for
-      reqSpecs: [...new Set(allReqs.map((x) => SPC.canon((specLab && x.specialisationId && specLab.spec(x.specialisationId)) || CF.tidy(x.specialisation))).filter(Boolean))],
+      // a remark typed into the sheet's specialization column ("2-9-25 Client said no requirements ...", founder 2026-12-07) is not a specialization
+      reqSpecs: [...new Set(allReqs.map((x) => SPC.canon((specLab && x.specialisationId && specLab.spec(x.specialisationId)) || CF.tidy(x.specialisation))).filter((v) => v && !CF.isNoteTitle(v)))],
       // each requirement's own specialization / qualification / designation together (founder 2026-12-03: "bio chemistry click cheyyaganey,
       // dhaani related dhey designation lo display avvali") - the page links the three drop-downs through these
       // r: the recruiters on that requirement (founder 2026-12-03: "recruiter name filter pedithey, ahh recruiter ki vunna specialization,
       // designation etc... thanaki related vi anni update avvali") - picking a recruiter leaves only their requirements' values
       // id / c: the requirement itself (founder 2026-12-04: "reqs filter kuda raavali" - a Requirement filter on the Clients page that follows the recruiter)
-      reqPairs: allReqs.map((x) => ({ id: x.id, c: x.reqCode || null, st: x.status, nm: [...new Set([x.recruiter && x.recruiter.name, ...String(x.recruiterIds || '').split(',').map((v) => coName.get(v.trim()))].filter(Boolean))], s: SPC.canon((specLab && x.specialisationId && specLab.spec(x.specialisationId)) || CF.tidy(x.specialisation)) || null, q: (specLab && x.qualificationId && specLab.qual(x.qualificationId)) || null, t: SPC.tidy(x.title) && !CF.isNoteTitle(CF.tidy(x.title)) ? SPC.tidy(x.title) : null, r: [...new Set([x.recruiter && x.recruiter.name, ...String(x.recruiterIds || '').split(',').map((v) => coName.get(v.trim())), ...[...(ownersByReq.get(x.id) || [])].map((v) => coName.get(v))].filter(Boolean))] })),
+      reqPairs: allReqs.map((x) => ({ id: x.id, c: x.reqCode || null, st: x.status, nm: [...new Set([x.recruiter && x.recruiter.name, ...String(x.recruiterIds || '').split(',').map((v) => coName.get(v.trim()))].filter(Boolean))], s: ((v) => (v && !CF.isNoteTitle(v) ? v : null))(SPC.canon((specLab && x.specialisationId && specLab.spec(x.specialisationId)) || CF.tidy(x.specialisation))), q: (specLab && x.qualificationId && specLab.qual(x.qualificationId)) || null, t: SPC.tidy(x.title) && !CF.isNoteTitle(CF.tidy(x.title)) ? SPC.tidy(x.title) : null, r: [...new Set([x.recruiter && x.recruiter.name, ...String(x.recruiterIds || '').split(',').map((v) => coName.get(v.trim())), ...[...(ownersByReq.get(x.id) || [])].map((v) => coName.get(v))].filter(Boolean))] })),
       reqQuals: [...new Set(allReqs.map((x) => specLab && x.qualificationId && specLab.qual(x.qualificationId)).filter(Boolean))],
       reqTitles: [...new Set(allReqs.map((x) => CF.tidy(x.title)).filter((t) => t && !CF.isNoteTitle(t)).map((t) => SPC.tidy(t)))],
       awaitingDecision: awaitingDecision.length,

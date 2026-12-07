@@ -864,7 +864,14 @@ export default function Clients() {
         <FacetSelect multi label="Specialization" value={filters.reqSpec || ''} onChange={(v) => setFilter({ reqSpec: v })} options={facets.reqSpec} allLabel="All specializations" title="Clients whose requirements ask for this specialization" />
         <FacetSelect multi label="Qualification" value={filters.reqQual || ''} onChange={(v) => setFilter({ reqQual: v })} options={facets.reqQual} allLabel="All qualifications" title="Clients whose requirements ask for this qualification" />
         <FacetSelect multi label="Designation" value={filters.reqTitle || ''} onChange={(v) => setFilter({ reqTitle: v })} options={facets.reqTitle} allLabel="All designations" title="Clients with a requirement for this role" />
-        {(facets.reqId || []).length > 0 && <FacetSelect multi label="Requirement" value={filters.reqId || ''} onChange={(v) => setFilter({ reqId: v })} options={facets.reqId} allLabel="All requirements" title="The requirements of the clients shown - pick a recruiter to see only theirs" />}
+        {/* OPEN AND CLOSED COUNTED (founder 2026-12-07: "open req & closed req count teliyali"): open ones first, the split on top and on the button */}
+        {(facets.reqId || []).length > 0 && (() => {
+          const isClosed = (o) => / (closed)$/.test(String(o.label || ''));
+          const opts = [...facets.reqId].sort((a, b) => Number(isClosed(a)) - Number(isClosed(b)));
+          const closedN = opts.filter(isClosed).length;
+          const openN = opts.length - closedN;
+          return <FacetSelect multi label={`Requirement (${openN} open · ${closedN} closed)`} value={filters.reqId || ''} onChange={(v) => setFilter({ reqId: v })} options={opts} allLabel="All requirements" totalLine={`${opts.length} requirements · ${openN} open · ${closedN} closed`} title="The requirements of the clients shown - pick a recruiter to see only theirs" />;
+        })()}
         {showPlaces && <FacetSelect multi label="State" value={filters.state} onChange={(v) => setFilter({ state: v })} options={facets.state} allLabel="All states" />}
         {showPlaces && <FacetSelect multi label="District" value={filters.district} onChange={(v) => setFilter({ district: v })} options={facets.district} allLabel="All districts" title="Where the agreement's address names the district" />}
         {showPlaces && <FacetSelect multi label="City / town" value={filters.location} onChange={(v) => setFilter({ location: v })} options={facets.location} allLabel="All cities / towns" />}

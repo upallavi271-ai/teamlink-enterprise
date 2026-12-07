@@ -31,6 +31,7 @@ export function summaryOf(chosenLabels) {
 
 export default function MultiSelect({
   label, value, onChange, options, allLabel, plural = '', loading = false, title, hideZero = true, openToken = 0, className = '', noLabel = false, delay = 300, stacked = false,
+  totalLine = '', // the list's own overall line (e.g. "24 requirements · 3 open · 21 closed") in place of the counted one
 }) {
   const [open, setOpen] = useState(false);
   const [flip, setFlip] = useState(false);
@@ -129,7 +130,8 @@ export default function MultiSelect({
           </div>
           {/* THE OVERALL COUNT (founder 2026-12-02: "overall specializations count vuntey better"): how many choices there are and how many
               records they hold, "Not given" counted apart */}
-          {base.length > 1 && (() => {
+          {totalLine && <div className="msel-total small-muted">{totalLine}</div>}
+          {!totalLine && base.length > 1 && (() => {
             const real = base.filter((o) => String(o.value) !== 'none');
             const counted = base.some((o) => o.count !== undefined && o.count !== null);
             const sum = (rows) => rows.reduce((n, o) => n + (Number(o.count) || 0), 0);
