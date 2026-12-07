@@ -54,7 +54,9 @@ const DAY = 86400000;
 const TEST_RE = /zztest|example\.test/i;
 const isTest = (s) => TEST_RE.test(String(s || ''));
 const CLOSED = ['REJECTED', 'JOINED', 'HIRED'];
-const NOT_ACTIVE = ['REJECTED', 'HOLD', 'JOINED', 'HIRED'];
+// IN PROCESS = BEFORE SELECTED (founder 2026-12-07 "count tally"): the Selected / offer people are their own card ("Selected, not joined"), as on
+// Candidates & Pipeline, so In process + Selected + Joined + On hold + Rejected add up
+const NOT_ACTIVE = ['REJECTED', 'HOLD', 'JOINED', 'HIRED', 'SELECTED', 'OFFER', 'OFFER_ACCEPTED'];
 const JOINED = ['JOINED', 'HIRED'];
 // utils/joinedRule.js: a person whose Joining & Drop record says Dropped is not a Joined person for any count or list here (switch
 // "Count people who left after joining as Joined", OFF by default). The step stays Joined (history); worldOf() loads the rule first.
@@ -1050,9 +1052,9 @@ async function moneyPanel(c, b) {
   return {
     id: 'money', type: 'money', size: 'narrow', title: 'Money',
     rows: [
-      { id: 'invoiced', label: `Invoiced ${c.word}`, value: inv, money: true, drill: 'money-invoiced', delta: moneyDelta(inv, sum(prevInv, (i) => CNU.billedOf(i))), zero: tracked ? `No invoices ${c.word}` : 'Not tracked yet' },
+      { id: 'invoiced', label: `Invoiced ${c.word} (before GST)`, value: inv, money: true, drill: 'money-invoiced', delta: moneyDelta(inv, sum(prevInv, (i) => CNU.billedOf(i))), zero: tracked ? `No invoices ${c.word}` : 'Not tracked yet' },
       { id: 'received', label: `Received ${c.word}`, value: rec, money: true, drill: 'money-received', delta: moneyDelta(rec, sum(prevPaid, (p) => p.amount)), zero: tracked ? `Nothing received ${c.word}` : 'Not tracked yet', sub: markedPaid ? `Includes ${plural(markedPaid, 'invoice', 'invoices')} marked paid without a payment entry` : null },
-      { id: 'pending', label: 'Pending', value: pend, money: true, drill: 'money-pending', sub: late.length ? `${plural(late.length, 'invoice', 'invoices')} past due` : null, tone: late.length ? 'red' : null, zero: tracked ? 'Nothing pending' : 'Not tracked yet' },
+      { id: 'pending', label: 'Pending (all dates, with GST, less TDS)', value: pend, money: true, drill: 'money-pending', sub: late.length ? `${plural(late.length, 'invoice', 'invoices')} past due` : null, tone: late.length ? 'red' : null, zero: tracked ? 'Nothing pending' : 'Not tracked yet' },
     ],
   };
 }
@@ -1393,7 +1395,8 @@ function opsWidgets(c, b, k) {
     let prev = null;
     const rows = FUNNEL_V3.map(([label, , def], i) => {
       const reached = apps.filter((x) => lv.get(x.a.id) >= i);
-      const now = apps.filter((x) => (!CLOSED.includes(x.a.stage) || JOINED.includes(x.a.stage)) && NOW_LEVEL_STEP(x) === i);
+      // "now at Joined" = still joined (a person who left after joining is not), the Joined card's own rule
+      const now = apps.filter((x) => (!CLOSED.includes(x.a.stage) || isJoined(x)) && NOW_LEVEL_STEP(x) === i);
       const late = now.filter((x) => x.na && x.na.dueStatus === 'overdue');
       const drill = addSet(b, `hf-${i}`, { kind: 'app', title: `${label}: reached, of people added ${c.word}`, ids: ids(reached), extra: extraOf(reached.filter((x) => x.na)) });
       const nowDrill = now.length ? addSet(b, `hf-${i}-now`, { kind: 'app', title: `At ${label} now, of people added ${c.word}`, ids: ids(now), extra: extraOf(now.filter((x) => x.na)) }) : null;

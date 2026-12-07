@@ -32,7 +32,7 @@ const prisma = require('../db');
 
 const KNOWN = ['Required', 'Scheduled', 'Started', 'Completed', 'Manual Review Requested', 'Expired'];
 const AI_OPEN_STAGES = ['NEW', 'AI_INTERVIEW_REQUIRED', 'AI_INTERVIEW_SCHEDULED'];
-const VIEWS = ['upcoming', 'today', 'feedback', 'completed', 'cancelled', 'all'];
+const VIEWS = ['upcoming', 'today', 'feedback', 'completed', 'cancelled', 'gone', 'all'];
 const MAX_PAGE_SIZE = 200;
 const DEFAULT_PAGE_SIZE = 50;
 
@@ -77,6 +77,8 @@ function fragments(now = new Date()) {
       case 'feedback': return { OR: [{ AND: [COMPLETED, { stage: 'AI_INTERVIEW_COMPLETED' }] }, MRR] };
       case 'completed': return COMPLETED;
       case 'cancelled': return EXPIRED;
+      // NO LONGER NEEDED (founder 2026-12-07 tally): still "Required / Scheduled / Started" but the candidate already moved past the AI step
+      case 'gone': return { AND: [{ stage: { notIn: AI_OPEN_STAGES } }, { OR: ['Required', 'Scheduled', 'Started'].map(plain) }] };
       default: return {};
     }
   };

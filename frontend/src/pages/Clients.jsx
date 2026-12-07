@@ -556,9 +556,11 @@ export default function Clients() {
   const newCount = useMemo(() => listRows.filter(isNewClient).length, [listRows]);
   // The work status cards count what the other filters leave (founder 2026-11-05: "filter pettinappudu, running avi kuda vaati related ey raavali"):
   // the same rule as the filter counts, so pressing Running does not empty the other cards.
+  // THE SAME CLIENTS AS TOTAL (founder 2026-12-07: "count tally avvatledhu" - the view hid the 5 Inactive clients, so Running + On hold +
+  // Stopped + No requirement + Not set was 245 against Total 250): every client but the archived, whatever the view or Status picked
   const deskRows = useMemo(
-    () => listRows.filter((c) => (!onlyNew || isNewClient(c)) && fields.every((f) => f.key === 'desk' || !ef[f.key] || hitField(f, c, ef[f.key]))),
-    [listRows, ef, fields, onlyNew],
+    () => searched.filter((c) => statusOf(c) !== 'Archived' && (!onlyNew || isNewClient(c)) && fields.every((f) => f.key === 'desk' || f.key === 'status' || !ef[f.key] || hitField(f, c, ef[f.key]))),
+    [searched, ef, fields, onlyNew], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const paged = usePaged(filtered);
 

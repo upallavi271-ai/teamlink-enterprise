@@ -95,7 +95,7 @@ import '../../components/interviews-v4/iv4.css';
 // v4: the left column's quick filters — the list's own views, counted.
 const QUICK = [
   ['upcoming', 'Upcoming', 'blue'], ['today', 'Today', 'teal'], ['feedback', 'Interview done, no feedback', 'amber'],
-  ['moved', 'Rescheduled / did not attend', 'violet'], ['completed', 'Feedback in', 'green'], ['cancelled', 'Cancelled / no-show', 'red'],
+  ['moved', 'Rescheduled', 'violet'], ['completed', 'Done & decided', 'green'], ['cancelled', 'Cancelled / no-show', 'red'],
 ];
 // "Completed" for the KPI tile: the interview happened (done, feedback owed or in).
 const DONE_STATUSES = ['COMPLETED', 'PENDING_FEEDBACK', 'FEEDBACK_SUBMITTED'];
@@ -141,16 +141,16 @@ const EMPTY_FILTERS = {
 // kinds are never pooled into one list or one number.
 // v3: + This week and Moved / did not attend (the cards).
 const VIEW_IDS = ['upcoming', 'today', 'week', 'feedback', 'moved', 'completed', 'cancelled', 'all'];
-const AI_VIEW_IDS = ['upcoming', 'today', 'feedback', 'completed', 'cancelled', 'all'];
+const AI_VIEW_IDS = ['upcoming', 'today', 'feedback', 'completed', 'cancelled', 'gone', 'all'];
 const CLIENT_VIEW_LABELS = {
   upcoming: 'Upcoming', today: 'Today', week: 'This week', feedback: 'Interview done, no feedback',
-  moved: 'Rescheduled / did not attend', completed: 'Feedback in', cancelled: 'Cancelled / no-show', all: 'All',
+  moved: 'Rescheduled', completed: 'Done & decided', cancelled: 'Cancelled / no-show', all: 'All',
 };
 // The AI interview's equivalents: it has a deadline, not a slot, and it is
 // "reviewed" by a recruiter rather than given feedback.
 const AI_VIEW_LABELS = {
   upcoming: 'Upcoming', today: 'Due today', feedback: 'Waiting for recruiter check',
-  completed: 'Done', cancelled: 'Expired', all: 'All',
+  completed: 'Done', cancelled: 'Expired', gone: 'No longer needed', all: 'All',
 };
 // Four daily chips (checklist §5). Cancelled / no-show is a Step in Filters;
 // clicking the chip that is on shows All. ?view=cancelled|all still works.
@@ -250,9 +250,11 @@ function clientInView(view, r) {
     case 'upcoming': return open && LIVE_SLOT.includes(r.status) && (!d || new Date(r.interviewAt).getTime() >= Date.now());
     case 'today': return d === todayIso() && !['CANCELLED', 'NO_SHOW'].includes(r.status);
     case 'week': { const [a, b] = thisWeek(); const ld = localDay(r.interviewAt); return !!ld && ld >= a && ld <= b && !['CANCELLED', 'NO_SHOW'].includes(r.status); }
-    case 'moved': return open && ['RESCHEDULED', 'NO_SHOW'].includes(r.status);
+    case 'moved': return open && r.status === 'RESCHEDULED'; // a no-show is under Cancelled / no-show only (it was counted in both)
     case 'feedback': return open && AT_INTERVIEW_STEP.includes(r.stage) && !r.clientFeedback && (['PENDING_FEEDBACK', 'COMPLETED'].includes(r.status) || slotOverdue(r));
-    case 'completed': return r.status === 'FEEDBACK_SUBMITTED';
+    // DONE AND DECIDED (founder 2026-12-07 tally): feedback saved, or the interview done and the person already moved on (selected, joined,
+    // rejected, on hold) - 2,472 such interviews sat in no chip
+    case 'completed': return r.status === 'FEEDBACK_SUBMITTED' || (['COMPLETED', 'PENDING_FEEDBACK'].includes(r.status) && (DECIDED_STAGES.includes(r.stage) || r.stage === 'HOLD'));
     case 'cancelled': return ['CANCELLED', 'NO_SHOW'].includes(r.status);
     default: return true;
   }
@@ -271,6 +273,7 @@ function aiInView(view, r) {
     case 'feedback': return (r.status === 'Completed' && r.stage === 'AI_INTERVIEW_COMPLETED') || r.status === 'Manual Review Requested';
     case 'completed': return r.status === 'Completed';
     case 'cancelled': return r.status === 'Expired';
+    case 'gone': return !AI_OPEN_STAGES.includes(r.stage) && ['Required', 'Scheduled', 'Started'].includes(r.status); // moved past the AI step without it
     default: return true;
   }
 }
@@ -1423,7 +1426,7 @@ export default function InterviewCalendar() {
             </>
           ) : (
             <>
-              <ViewBar view={views.ai} setView={setView} counts={aiCounts} labels={AI_VIEW_LABELS} hideZero={!isAdmin} also={['cancelled']} />
+              <ViewBar view={views.ai} setView={setView} counts={aiCounts} labels={AI_VIEW_LABELS} hideZero={!isAdmin} also={['cancelled', 'gone']} />
               <ListToolbar
                 search={aiQ}
                 onSearch={setAiQ}
