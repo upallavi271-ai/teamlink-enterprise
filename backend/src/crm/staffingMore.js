@@ -48,14 +48,47 @@ async function contacts(user) {
   SLOTS.forEach(([, , f]) => Object.values(f).forEach((k) => { select[k] = true; }));
   const list = await clientsInView(user, select);
   const more = await settingsLike('clientcontacts.');
-  const rows = list.map((c) => ({
-    clientId: c.id, client: c.name, department: c.ownerDepartment, bde: c.bdeOwner, landline: c.landline || null, companyEmail: c.companyEmail || null,
-    people: [
-      ...SLOTS.map(([slot, role, f]) => ({ slot, role, fields: f, name: c[f.name] || null, designation: c[f.designation] || null, phone: c[f.phone] || null, email: c[f.email] || null, whatsapp: f.whatsapp ? c[f.whatsapp] || null : null }))
-        .filter((p) => p.name || p.phone || p.email),
-      ...(((more.get(c.id) || {}).list) || []).map((p) => ({ ...p, slot: `more:${p.id}`, role: p.role || 'Contact', extra: true })),
-    ],
-  }));
+  // ONE CONTACT LIST (founder 2026-12-07: "inka evarivi contact details leva?" - 295 people saved on the clients' Contacts were missing here):
+  // the client's Contacts (utils/clientDepth.js ClientContact, what the ATS client page and the Client 360 show) is the list. A client whose
+  // old four fields were never moved there still shows those fields. Each person lands in the column of their role.
+  const cc = await prisma.$queryRawUnsafe('SELECT * FROM "ClientContact" ORDER BY "sortOrder", "at"').catch(() => []);
+  const migrated = new Set((await prisma.$queryRawUnsafe('SELECT "clientId" FROM "ClientContactMigrated"').catch(() => [])).map((r) => r.clientId));
+  const ccBy = new Map();
+  cc.forEach((r) => { if (!ccBy.has(r.clientId)) ccBy.set(r.clientId, []); ccBy.get(r.clientId).push(r); });
+  const ROLE_OF = Object.fromEntries(SLOTS.map(([slot, role]) => [slot, role]));
+  const FIELDS_OF = Object.fromEntries(SLOTS.map(([slot, , f]) => [slot, f]));
+  const fromList = (rowsOfClient) => {
+    const taken = {};
+    const out = [];
+    const put = (slot, r) => { taken[slot] = true; out.push({ slot, role: ROLE_OF[slot], fields: FIELDS_OF[slot], contactId: r.id, contactRole: r.role, name: r.name || null, designation: r.designation || null, phone: r.phone || null, email: r.email || null, whatsapp: r.whatsapp || null }); };
+    const rest = [];
+    rowsOfClient.forEach((r) => { const m = /^slot:(primary|secondary|recruitment|billing)$/.exec(String(r.source || '')); if (m && !taken[m[1]]) put(m[1], r); else rest.push(r); });
+    const left = [];
+    rest.forEach((r) => {
+      const want = r.role === 'Finance' ? 'billing' : r.role === 'HR' ? 'recruitment' : ['Principal', 'Director', 'Dean'].includes(r.role) ? 'primary' : null;
+      if (want && !taken[want]) put(want, r); else left.push(r);
+    });
+    left.forEach((r) => {
+      const slot = ['primary', 'secondary'].find((x) => !taken[x]);
+      if (slot) put(slot, r);
+      else out.push({ slot: `cc:${r.id}`, role: r.role || 'Contact', contactId: r.id, contactRole: r.role, name: r.name || null, designation: r.designation || null, phone: r.phone || null, email: r.email || null, whatsapp: r.whatsapp || null, extra: true });
+    });
+    return out;
+  };
+  const rows = list.map((c) => {
+    const own = ccBy.get(c.id) || [];
+    const useList = migrated.has(c.id) || own.length > 0;
+    const fieldPeople = SLOTS.map(([slot, role, f]) => ({ slot, role, fields: f, name: c[f.name] || null, designation: c[f.designation] || null, phone: c[f.phone] || null, email: c[f.email] || null, whatsapp: f.whatsapp ? c[f.whatsapp] || null : null }))
+      .filter((p) => p.name || p.phone || p.email);
+    return {
+      clientId: c.id, client: c.name, department: c.ownerDepartment, bde: c.bdeOwner, landline: c.landline || null, companyEmail: c.companyEmail || null,
+      store: useList ? 'contacts' : 'fields',
+      people: [
+        ...(useList ? fromList(own) : fieldPeople),
+        ...(((more.get(c.id) || {}).list) || []).map((p) => ({ ...p, slot: `more:${p.id}`, role: p.role || 'Contact', extra: true })),
+      ],
+    };
+  });
   return { rows, slots: SLOTS.map(([slot, role, f]) => ({ slot, role, fields: f })), canEdit: mayWorkClients(user) };
 }
 

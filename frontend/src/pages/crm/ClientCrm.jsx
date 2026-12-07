@@ -25,6 +25,10 @@ import { agreementIsSigned, deptLabel } from '../../atsVocab';
 import { AGREEMENT_STEPS, agreementStepOf, agreementStepLabel } from '../../components/clients/AgreementStep.jsx';
 import '../../components/clientsreq-v4/crq4.css'; // the Clients page's four-panel row (crq4-row4)
 import { Client360Provider, useClient360 } from './Client360.jsx'; // a client pressed anywhere opens its 360 profile over the page (2026-12-02)
+import AtsReports from '../reports/AtsReports.jsx'; // Analytics & Settings: the reports open in place
+import Integrations from '../admin/Integrations.jsx';
+import RoleCatalog from '../admin/RoleCatalog.jsx';
+import ClientMeetLinks from '../../components/interviews/ClientMeetLinks.jsx';
 import { MoneyTargets, ProspectBoard, ContactsView, TermsView, useClientContacts, SendFollowUp, CsatDueTable, WriteFollowUp } from './ClientCrmMore.jsx'; // the six add-ons (2026-12-01)
 
 export const SIDE_KEY = 'tl.crm.side';
@@ -110,34 +114,53 @@ export default function ClientCrm({ page }) {
   );
 }
 
-// ---- Analytics & Settings: the client reports and settings that already exist, in one place (nothing is copied) ----------------------
+// ---- Analytics & Settings: the client reports and settings that already exist, opened HERE (founder 2026-12-07: "veeti meedha ekkada
+// click chesina, akkadey display avvali, drill down laaga"): a card opens its report or setting right under the cards, nothing is copied
 function StaffAnalytics() {
+  const [open, setOpen] = useState(null); // { key, title }
   const items = [
     ['Reports', [
-      ['/reports/ats?tab=clients', 'Client-wise requirements', 'Which clients get their requirements filled, and which are stuck'],
-      ['/reports/ats?tab=clienthealth', 'Client health', 'Client NPS, escalations, retention and lost clients'],
-      ['/reports/ats?tab=teamwise', 'Team & person numbers', 'Every number for each BDE, team and person'],
-      ['/reports/ats?tab=joindrop', 'Joinings and drops', 'Who joined, who dropped, replacements, client-wise'],
-      ['/reports/ats?tab=sla', 'Late steps & client promises', 'Feedback days, first-profile days, what is late'],
+      ['r:clients', 'Client-wise requirements', 'Which clients get their requirements filled, and which are stuck'],
+      ['r:clienthealth', 'Client health', 'Client NPS, escalations, retention and lost clients'],
+      ['r:teamwise', 'Team & person numbers', 'Every number for each BDE, team and person'],
+      ['r:joindrop', 'Joinings and drops', 'Who joined, who dropped, replacements, client-wise'],
+      ['r:sla', 'Late steps & client promises', 'Feedback days, first-profile days, what is late'],
     ]],
     ['Settings', [
-      ['/admin/integrations', 'Integrations', 'Mail, WhatsApp, SMS, calendar and calling connections'],
-      ['/admin/roles', 'Role Catalog', 'Who sees and does what'],
-      ['/ats/calendar', 'Client Meet links', 'One interview meeting link per client (Interview Calendar)'],
+      ['s:integrations', 'Integrations', 'Mail, WhatsApp, SMS, calendar and calling connections'],
+      ['s:roles', 'Role Catalog', 'Who sees and does what'],
+      ['s:meet', 'Client Meet links', 'One interview meeting link per client'],
     ]],
   ];
+  const body = (key) => {
+    if (key.startsWith('r:')) return <AtsReports inPlace={{ tab: key.slice(2), onClose: () => setOpen(null) }} />;
+    if (key === 's:integrations') return <Integrations />;
+    if (key === 's:roles') return <RoleCatalog />;
+    if (key === 's:meet') return <ClientMeetLinks />;
+    return null;
+  };
   return (
     <div style={{ display: 'grid', gap: 14 }}>
       {items.map(([head, list]) => (
         <Panel key={head} title={head}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(260px,1fr))', gap: 10 }}>
-            {list.map(([to, name, sub]) => (
-              <Link key={to} to={to} className="card" style={{ display: 'block', padding: '12px 14px', border: '1px solid var(--line,#dde3e1)', borderRadius: 10, textDecoration: 'none', color: 'inherit' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(240px,1fr))', gap: 10 }}>
+            {list.map(([key, name, sub]) => (
+              <button key={key} type="button" aria-pressed={!!open && open.key === key} onClick={() => setOpen(open && open.key === key ? null : { key, title: name })}
+                style={{ textAlign: 'left', padding: '12px 14px', border: `1px solid ${open && open.key === key ? 'var(--brand,#4A6F64)' : 'var(--line,#dde3e1)'}`, borderRadius: 10, background: open && open.key === key ? 'var(--brand-tint,#e6efeb)' : 'var(--paper-raised,#fff)', cursor: 'pointer', font: 'inherit', color: 'inherit' }}>
                 <b>{name}</b>
                 <div className="small-muted" style={{ marginTop: 3 }}>{sub}</div>
-              </Link>
+              </button>
             ))}
           </div>
+          {open && list.some(([key]) => key === open.key) && (
+            <div style={{ marginTop: 14, borderTop: '1px solid var(--line,#dde3e1)', paddingTop: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <b style={{ fontSize: 16 }}>{open.title}</b>
+                <button type="button" className="btn btn-sm" onClick={() => setOpen(null)}>Close</button>
+              </div>
+              {body(open.key)}
+            </div>
+          )}
         </Panel>
       ))}
     </div>

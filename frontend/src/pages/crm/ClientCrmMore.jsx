@@ -445,7 +445,7 @@ export function ContactsView({ q }) {
           <thead><tr><th>Client</th>{data.slots.map((s) => <th key={s.slot}>{s.role}</th>)}<th /></tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.clientId}>
-              <td><HLink to={clientHx(r.clientId)}><b>{r.client}</b></HLink><div className="small-muted" style={{ fontSize: 11.5 }}>{[deptLabel(r.department) || r.department, r.bde].filter(Boolean).join(' · ')}</div></td>
+              <td><HLink to={clientHx(r.clientId)}><b>{r.client}</b></HLink><div className="small-muted" style={{ fontSize: 11.5 }}>{[deptLabel(r.department) || r.department, r.bde].filter(Boolean).join(' · ')}</div>{r.people.some((p) => p.extra) && <div className="small-muted" style={{ fontSize: 11.5 }} title={r.people.filter((p) => p.extra).map((p) => `${p.name || ''} ${p.phone || ''} ${p.email || ''}`.trim()).join(', ')}>{`+${r.people.filter((p) => p.extra).length} more contact(s)`}</div>}</td>
               {data.slots.map((s) => <td key={s.slot}>{cell(r, s.slot)}</td>)}
               <td><button type="button" className="btn btn-sm" onClick={() => setEdit(r)}>Add / change</button></td>
             </tr>
@@ -462,12 +462,31 @@ function ContactModal({ r, slots, onClose, onSaved }) {
   const [v, setV] = useState(start);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
-  const save = () => {
+  // ONE CONTACT LIST (2026-12-07): a client on the Contacts list saves there (the ATS client page and the Client 360 show the same people);
+  // a client still on the old four fields saves those fields, as before
+  const ROLE_FOR = { primary: 'Principal', secondary: 'Other', recruitment: 'HR', billing: 'Finance' };
+  const save = async () => {
     const body = {};
     Object.keys(v).forEach((k) => { if (String(v[k] || '').trim() !== String(start[k] || '').trim()) body[k] = String(v[k] || '').trim() || null; });
     if (!Object.keys(body).length) { onClose(); return; }
     setBusy(true);
-    api.put(`/clients/${r.clientId}`, body).then(() => onSaved(`${r.client}: contacts saved.`)).catch((e) => { setBusy(false); setMsg({ bad: true, text: errOf(e, 'The contacts did not save.') }); });
+    try {
+      if (r.store === 'contacts') {
+        for (const s of slots) { // eslint-disable-line no-restricted-syntax
+          const cols = Object.entries(s.fields);
+          if (!cols.some(([, col]) => col in body)) continue; // eslint-disable-line no-continue
+          const val = Object.fromEntries(cols.map(([k, col]) => [k, String(v[col] || '').trim()]));
+          const p = r.people.find((x) => x.slot === s.slot);
+          // eslint-disable-next-line no-await-in-loop
+          if (p && p.contactId) await api.put(`/ats-clients/contacts/${p.contactId}`, val);
+          // eslint-disable-next-line no-await-in-loop
+          else if (val.name || val.phone || val.email) await api.post(`/ats-clients/clients/${r.clientId}/contacts`, { role: ROLE_FOR[s.slot] || 'Other', ...val });
+        }
+      } else {
+        await api.put(`/clients/${r.clientId}`, body);
+      }
+      onSaved(`${r.client}: contacts saved.`);
+    } catch (e) { setBusy(false); setMsg({ bad: true, text: errOf(e, 'The contacts did not save.') }); }
   };
   const LABEL = { name: 'Name', designation: 'Designation', phone: 'Phone', email: 'Email', whatsapp: 'WhatsApp' };
   return (
@@ -481,7 +500,7 @@ function ContactModal({ r, slots, onClose, onSaved }) {
           </div>
         </fieldset>
       ))}
-      <div className="small-muted">Saved on the client itself, the same fields as the ATS client page.</div>
+      <div className="small-muted">Saved on the client's Contacts: the same people the ATS client page and the client's profile show.</div>
     </Modal>
   );
 }
