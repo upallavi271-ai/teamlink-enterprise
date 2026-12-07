@@ -287,7 +287,10 @@ function districtOf(c) {
   return name.length >= 3 ? placeName(name) : '';
 }
 
+// AGREEMENT DATES ON THE LIST (founder 2026-12-07: "agreement ipoina dates kuda visible avvali kadha?"): signed on, and the day the current
+// 12-month term ends (the written end date, else 12 months from the start, rolling on) - shown on every card list for a login that sees agreements
 function CardClientList({ title, rows: all, deptOf, seeAgreement, onOpen, extra, onClose }) {
+  const todayYmd = istYmd(new Date().toISOString());
   // FILTERS IN EVERY CARD (founder 2026-12-01: "keep the filters in every card as i mentioned earlier"): a search and a drop-down for
   // Department, BDE, Work status and Agreement - each option counts what the other drop-downs leave - and a total line at the bottom.
   // kept for this browser tab, per card (utils/keepPlace.js): back from a client, the card's search and drop-downs are as you left them
@@ -332,7 +335,7 @@ function CardClientList({ title, rows: all, deptOf, seeAgreement, onOpen, extra,
       {rows.length ? (
         <div className="ccr-cardlist-body">
           <table className="table">
-            <thead><tr><th>Client</th><th>Location</th><th>Department</th><th>Client manager (BDE)</th><th>Work status</th><th style={{ textAlign: 'right' }}>Open requirements</th>{seeAgreement ? <th>Agreement</th> : null}<th /></tr></thead>
+            <thead><tr><th>Client</th><th>Location</th><th>Department</th><th>Client manager (BDE)</th><th>Work status</th><th style={{ textAlign: 'right' }}>Open requirements</th>{seeAgreement ? <><th>Agreement</th><th>Signed on</th><th>Renews / ends</th></> : null}<th /></tr></thead>
             <tbody>
               {rows.map((c) => (
                 <tr key={c.id}>
@@ -342,12 +345,21 @@ function CardClientList({ title, rows: all, deptOf, seeAgreement, onOpen, extra,
                   <td className="cell-muted">{c.accountManager || c.bdeLabel || '—'}</td>
                   <td>{c.deskStatus ? <StatusChip status={c.deskStatus} tone={DESK_TONE[c.deskStatus]} /> : <span className="cell-muted">Not set</span>}</td>
                   <td style={{ textAlign: 'right' }}>{Number(c.activeRequirements) || '—'}</td>
-                  {seeAgreement ? <td className="cell-muted">{agreementIsSigned(c.agreementStatus) ? 'Signed' : 'Unsigned'}</td> : null}
+                  {seeAgreement ? (() => {
+                    const ad = agreementDates(c, todayYmd);
+                    return (
+                      <>
+                        <td className="cell-muted">{agreementIsSigned(c.agreementStatus) ? 'Signed' : 'Unsigned'}</td>
+                        <td className="cell-muted">{ad && ad.signed ? dayWords(ad.signed) : '—'}</td>
+                        <td className="cell-muted" title={ad && ad.renews && !ad.explicit ? '12 months from the start (no end date written on the agreement)' : undefined}>{ad && ad.renews ? <>{dayWords(ad.renews)}{!ad.explicit && <span className="clrel-sub">from the start date</span>}</> : '—'}</td>
+                      </>
+                    );
+                  })() : null}
                   <td><button type="button" className="btn btn-sm" onClick={() => onOpen(c)}>Open</button></td>
                 </tr>
               ))}
             </tbody>
-            <tfoot><tr className="ccr-cardlist-total"><td colSpan={5}>{`Total - ${rows.length} ${rows.length === 1 ? 'client' : 'clients'}`}</td><td style={{ textAlign: 'right' }}>{rows.reduce((n, c) => n + (Number(c.activeRequirements) || 0), 0)}</td>{seeAgreement ? <td className="cell-muted">{`${rows.filter((c) => agreementIsSigned(c.agreementStatus)).length} signed`}</td> : null}<td /></tr></tfoot>
+            <tfoot><tr className="ccr-cardlist-total"><td colSpan={5}>{`Total - ${rows.length} ${rows.length === 1 ? 'client' : 'clients'}`}</td><td style={{ textAlign: 'right' }}>{rows.reduce((n, c) => n + (Number(c.activeRequirements) || 0), 0)}</td>{seeAgreement ? <><td className="cell-muted">{`${rows.filter((c) => agreementIsSigned(c.agreementStatus)).length} signed`}</td><td /><td /></> : null}<td /></tr></tfoot>
           </table>
         </div>
       ) : <div className="small-muted" style={{ padding: 12 }}>{anyFilter ? 'No client matches these filters.' : 'No clients here.'}</div>}
