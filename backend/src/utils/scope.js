@@ -991,6 +991,31 @@ const CLIENT_SHARED_STAGES = [
 
 // A candidate record is reachable when the user can reach one of its
 // applications. Candidates themselves see only their own record.
+// PEOPLE ON NO REQUIREMENT YET (founder 2026-12-07: the bulk-imported people sat with Super Admin only): a TL, STL or recruiter sees them too,
+// so they can be put on a job - a person from the Medical Team Interviews sheet only on the Medical desk, one from the BDE PROFILES
+// (Manufacturing) sheet only on the Manufacturing / Non IT desk, everyone else on every desk. BDE, HR, Accounts: unchanged.
+const MED_SHEET = 'medical team interviews';
+const MFG_SHEET = 'bde profiles sheet (manufacturing';
+function unattachedDesk(user) {
+  const s = atsScopeOf(user);
+  if (s.global || !['TL', 'STL', 'RECRUITER'].includes(s.atsRole) || isBdeTl(user)) return null;
+  const d = new Set((s.departments || []).map((x) => String(x).toLowerCase()));
+  return { med: d.has('medical') && !d.has('non it medical'), mfg: d.has('manufacturing') || d.has('non it medical') || d.has('non it mfg') };
+}
+function unattachedPersonOk(user, source) {
+  const desk = unattachedDesk(user);
+  if (!desk) return false;
+  const src = String(source || '').toLowerCase();
+  if (src.includes(MED_SHEET)) return desk.med;
+  if (src.includes(MFG_SHEET)) return desk.mfg;
+  return true;
+}
+function unattachedWhere(user) {
+  const desk = unattachedDesk(user);
+  if (!desk) return null;
+  const notSrc = (x) => ({ OR: [{ source: null }, { source: { not: { contains: x } } }] });
+  return { AND: [{ applications: { none: {} } }, ...(desk.med ? [] : [notSrc('Medical Team Interviews')]), ...(desk.mfg ? [] : [notSrc('BDE PROFILES sheet (Manufacturing')])] };
+}
 function candidateWhere(user) {
   const s = atsScopeOf(user);
   if (s.global) return {};
@@ -998,7 +1023,8 @@ function candidateWhere(user) {
   if (s.atsRole === 'CANDIDATE') return { id: s.candidateId || '__none__' };
   if (s.atsRole === 'MANAGER') return {};
   if (sharedCandidatePool(user)) return {}; // NISH: every profile, also the ones on no requirement yet
-  return { applications: { some: applicationWhere(user) } };
+  const loose = unattachedWhere(user);
+  return loose ? { OR: [{ applications: { some: applicationWhere(user) } }, loose] } : { applications: { some: applicationWhere(user) } };
 }
 
 // --- Invoices --------------------------------------------------------------
@@ -1372,6 +1398,7 @@ module.exports = {
   medicalShownAs,
   sharedDeskTl,
   sharedReqArm,
+  unattachedPersonOk,
   requirementWhere,
   teamRequirementWhere,
   UNASSIGNED_WHERE,

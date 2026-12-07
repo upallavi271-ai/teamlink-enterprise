@@ -6,7 +6,7 @@ const joinDayShared = require('../utils/joinDayShared');
 const JL = require('../utils/joinDayList'); // the joining day in the lists (feeds joinDayShared from the rows already loaded)
 const { requireAuth, requirePerm, requireProduct } = require('../middleware/auth');
 const {
-  requirementWhere, matches, atsScopeOf: scopeOf, atsScopeCached, OUT_OF_SCOPE, CLIENT_SHARED_STAGES, applicationInScope,
+  requirementWhere, matches, atsScopeOf: scopeOf, atsScopeCached, OUT_OF_SCOPE, CLIENT_SHARED_STAGES, applicationInScope, unattachedPersonOk,
 } = require('../utils/scope');
 const { logAudit } = require('../utils/audit');
 const { computeMatch } = require('../utils/matching');
@@ -442,7 +442,8 @@ async function scopedCandidates(user, onlyIds = null) {
     return { candidates: all.filter((c) => c.id === s.candidateId), sharedIds };
   }
   return {
-    candidates: all.filter((c) => visibleApplications(user, c.applications, sharedIds).length > 0),
+    // + the people on no requirement yet that this desk sees (utils/scope.js unattachedPersonOk)
+    candidates: all.filter((c) => visibleApplications(user, c.applications, sharedIds).length > 0 || (!(c.applications || []).length && unattachedPersonOk(user, c.source))),
     sharedIds,
   };
 }
@@ -456,7 +457,7 @@ async function scopedFromState(user, st, onlyIds = null) {
   const s = scopeOf(user);
   if (s.global || SC_POOL(user)) return { candidates: all, sharedIds };
   if (s.role === 'CANDIDATE') return { candidates: all.filter((c) => c.id === s.candidateId), sharedIds };
-  return { candidates: all.filter((c) => visibleApplications(user, c.applications, sharedIds).length > 0), sharedIds };
+  return { candidates: all.filter((c) => visibleApplications(user, c.applications, sharedIds).length > 0 || (!(c.applications || []).length && unattachedPersonOk(user, c.source))), sharedIds };
 }
 
 // WHY WAS THIS CANDIDATE REJECTED, AND BY WHOM.
@@ -845,7 +846,8 @@ async function buildPagedRows(user, st, s, shared = false) {
     // People this login typed in / uploaded and has not yet put on a requirement stay visible to them (utils/candidateAddedBy.js).
     const mine = await ADDED.idsOf(user.id);
     const inScope = (c) => c.applications.some((a) => a.requirement && applicationInScope(user, a));
-    const addedOnly = candidates.filter((c) => mine.has(c.id) && !inScope(c));
+    // + people on no requirement yet that this desk sees (utils/scope.js unattachedPersonOk, founder 2026-12-07)
+    const addedOnly = candidates.filter((c) => !inScope(c) && (mine.has(c.id) || (!(c.applications || []).length && unattachedPersonOk(user, c.source))));
     candidates = candidates.filter(inScope);
     sharedIds = await clientSharedApplicationIds(user, candidates);
     if (sharedIds) candidates = candidates.filter((c) => visibleApplications(user, c.applications, sharedIds).length > 0);

@@ -52,6 +52,12 @@ async function afterApplicationWrite(params, result) {
     if (!result || params.model !== 'Application') return;
     if (params.action !== 'create' && params.action !== 'update') return;
     const data = (params.args && params.args.data) || {};
+    // EVERY NEW APPLICATION GETS ITS FIT (founder 2026-12-07: imports, walk-ins and hand-added people had none): one made without a score is
+    // scored right after, with the same fit logic (informational only - nothing is ever rejected by it)
+    if (params.action === 'create' && (data.matchScore === undefined || data.matchScore === null) && result.id && process.env.TEST_NO_RESCORE !== '1') {
+      setImmediate(() => { scoreUnscored({ id: result.id }).catch(() => {}); });
+      return;
+    }
     if (data.matchScore === undefined || data.matchScore === null || typeof data.matchScore === 'object') return;
     const p = pending.get(result.id);
     if (p) pending.delete(result.id);
@@ -110,6 +116,41 @@ async function rescoreApplications(where, reason, user = null) {
   }
   return changed;
 }
+// THE APPLICATIONS WITH NO FIT YET (any step: a joining or a rejection brought in from a sheet has no score to protect): scored with the
+// same numbers as every other (resumeMatch.threeNumbers). Called for a new application, and every 10 minutes for any a bulk insert left out.
+async function scoreUnscored(where = {}, limit = 400) {
+  const apps = await prisma.application.findMany({ where: { ...where, matchScore: null }, select: { id: true, candidateId: true, requirementId: true }, take: limit });
+  if (!apps.length) return 0;
+  const R = rm();
+  await R.loadFitSettings().catch(() => null);
+  const candIds = [...new Set(apps.map((a) => a.candidateId))];
+  const reqIds = [...new Set(apps.map((a) => a.requirementId))];
+  const [cands, reqs, evidence] = await Promise.all([
+    prisma.candidate.findMany({ where: { id: { in: candIds } } }),
+    prisma.requirement.findMany({ where: { id: { in: reqIds } } }),
+    R.currentResumeEvidence(candIds),
+  ]);
+  const cMap = new Map(cands.map((c) => [c.id, c])); const rMap = new Map(reqs.map((r) => [r.id, r]));
+  let made = 0;
+  for (const a of apps) {
+    const c = cMap.get(a.candidateId); const r = rMap.get(a.requirementId);
+    if (!c || !r) continue; // eslint-disable-line no-continue
+    let score;
+    try { score = R.threeNumbers(c, r, evidence.get(c.id)).overall; } catch { continue; } // eslint-disable-line no-continue
+    if (score == null) continue; // eslint-disable-line no-continue
+    pending.set(a.id, { reason: REASONS.added, byName: null });
+    const data = { matchScore: Math.round(score) };
+    try { if (R.versionFields && R.versionFields()) data.matchVersion = R.versionCode(); } catch { /* the score alone */ }
+    // eslint-disable-next-line no-await-in-loop
+    await prisma.application.updateMany({ where: { id: a.id, matchScore: null }, data });
+    made += 1;
+  }
+  return made;
+}
+if (process.env.TEST_NO_RESCORE !== '1' && process.env.FIT_SWEEP_MS !== '0') {
+  const t = setInterval(() => { scoreUnscored().catch(() => {}); }, Number(process.env.FIT_SWEEP_MS) || 10 * 60 * 1000);
+  if (t.unref) t.unref();
+}
 const rescoreCandidate = (candidateId, reason = REASONS.resume, user = null) => rescoreApplications({ candidateId }, reason, user);
 const rescoreRequirement = (requirementId, reason = REASONS.requirement, user = null) => rescoreApplications({ requirementId }, reason, user);
 
@@ -132,5 +173,6 @@ function afterRequirementWrite(params, result) {
 }
 
 module.exports = {
+  scoreUnscored,
   ensure, record, afterApplicationWrite, afterRequirementWrite, historyOf, rescoreCandidate, rescoreRequirement, rescoreRequirementSoon, REASONS, pending,
 };
