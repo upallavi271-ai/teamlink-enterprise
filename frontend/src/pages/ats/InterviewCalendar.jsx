@@ -969,21 +969,23 @@ export default function InterviewCalendar() {
           <p>Every interview: who, when, and what is left to do after it.</p>
         </div>
         <div className="ak-page-tools">
-          {pr.from || pr.to ? (
-            <span className="iv4-range" title="The dates picked in the filter (the list shows these); the calendar opens at the first one">
-              <Icon name="calendar" size={16} />
-              <span>{pr.from ? fmtDay(new Date(`${pr.from}T00:00:00`), true) : 'Any day'}</span>
-              <span aria-hidden="true">→</span>
-              <span>{pr.to ? fmtDay(new Date(`${pr.to}T00:00:00`), true) : 'Any day'}</span>
-            </span>
-          ) : (
-            <span className="iv4-range" title="The days the calendar shows">
-              <Icon name="calendar" size={16} />
-              <span>{fmtDay(range.from, true)}</span>
-              <span aria-hidden="true">→</span>
-              <span>{fmtDay(range.to, true)}</span>
-            </span>
-          )}
+          {/* THE DATES, PICKABLE (founder 2026-12-07: "this was not working" - it was only a label): From and To filter the list and move the
+              calendar; empty = the days the calendar shows */}
+          {(() => {
+            const ymdOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            const from = pr.from || ymdOf(range.from);
+            const to = pr.to || ymdOf(range.to);
+            const pick = (patch) => { const next = { from, to, ...patch }; if (next.to < next.from) next.to = next.from; setPf({ ...pf, range: 'custom', from: next.from, to: next.to }); setDrill(null); };
+            return (
+              <span className="iv4-range" title="Pick the dates: the list and the calendar show these">
+                <Icon name="calendar" size={16} />
+                <input type="date" aria-label="From date" value={from} onChange={(e) => e.target.value && pick({ from: e.target.value })} style={{ border: 0, background: 'transparent', font: 'inherit', width: 132 }} />
+                <span aria-hidden="true">→</span>
+                <input type="date" aria-label="To date" value={to} min={from} onChange={(e) => e.target.value && pick({ to: e.target.value })} style={{ border: 0, background: 'transparent', font: 'inherit', width: 132 }} />
+                {(pr.from || pr.to) && <button type="button" className="link-btn" title="Back to the calendar's own days" onClick={() => { setPf({ ...pf, range: '', from: '', to: '' }); setDrill(null); }}>×</button>}
+              </span>
+            );
+          })()}
           <div className="iv4-seg" role="tablist" aria-label="Calendar size">
             {[['day', 'Day'], ['week', 'Week'], ['month', 'Month']].map(([id, label]) => (
               <button key={id} type="button" role="tab" aria-selected={calMode === id} className={calMode === id ? 'is-on' : ''} onClick={() => setCalMode(id)}>{label}</button>
