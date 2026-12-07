@@ -439,7 +439,8 @@ export default function Clients() {
   // The rest stay one tick away under ⚙ Columns.
   const defaultCols = (meta?.defaultColumns || []).slice(0, 6);
   // v4 key: ATS layout v3 defaults (Department · BDE · Open jobs · Joined · Agreement).
-  const [cols, setCols] = useColumns(`tl.clientcols4.${user?.id || 'anon'}.${role || 'x'}`, allowedCols, defaultCols);
+  // team leads read a fresh column choice once (2026-12-07): the Recruiters column is new in their defaults and a saved choice would hide it
+  const [cols, setCols] = useColumns(`tl.clientcols${role === 'tl' ? 5 : 4}.${user?.id || 'anon'}.${role || 'x'}`, allowedCols, defaultCols);
   const visibleCols = allowedCols.filter((k) => cols.includes(k));
 
   const views = VIEWS[role] || [['all', 'All Clients']];
