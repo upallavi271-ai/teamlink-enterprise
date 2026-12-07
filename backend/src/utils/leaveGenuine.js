@@ -4,8 +4,8 @@
 // "Display only genuinely pending requests in the Pending Approvals section."
 // A leave request that has status Pending is GENUINE only when
 //   * the employee is still working here (not Exited / Relieved / Terminated / Inactive),
-//   * it is not a DUPLICATE of another request (same person, same leave type,
-//     overlapping dates) that is Approved, or Pending and further along,
+//   * it is not a DUPLICATE of another request (same person, overlapping dates, ANY leave type - founder 2026-12-07: "same dates
+//     tho untey same employee ithey adhi duplicate") that is Approved, or Pending and further along,
 //   * its dates are not absurdly old (setting leave.pending.staleDays, default 60:
 //     older ones go to HR's "Old pending: decide or close" list instead).
 // Everything else is still Pending in the table (nothing is deleted or changed here)
@@ -49,6 +49,9 @@ const addDays = (s, n) => { const d = new Date(`${s}T00:00:00Z`); d.setUTCDate(d
 const todayIso = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 const overlaps = (a, b) => iso(a.fromDate) <= iso(b.toDate) && iso(b.fromDate) <= iso(a.toDate);
 const RANK = { Approved: 3, 'Cancellation Requested': 3, Pending: 1 };
+// the First Half and the Second Half of one day are two different requests, never a duplicate of each other
+const halfIn = (r) => (/First Half|Second Half/.exec(String((r && r.reason) || '')) || [''])[0];
+const otherHalf = (a, b) => { const ha = halfIn(a); const hb = halfIn(b); return !!(ha && hb && ha !== hb); };
 
 // Who of two overlapping same-type requests is the one to KEEP: decided beats
 // pending; among pendings the one with more steps already acted; then the older.
@@ -80,7 +83,7 @@ async function classify(pendingRows, { now = new Date(), staleDays = null, unive
   for (const r of pendingRows) {
     const e = r.employee || {};
     if (LEFT_STATUSES.includes(e.employmentStatus)) { out.set(r.id, 'leaver'); continue; }
-    const mine = (byEmp.get(r.employeeId) || []).filter((x) => x.id !== r.id && x.type === r.type && overlaps(x, r));
+    const mine = (byEmp.get(r.employeeId) || []).filter((x) => x.id !== r.id && overlaps(x, r)); // any leave type (2026-12-07)
     // half-day requests on the same date but opposite halves are not duplicates of each other
     const clash = mine.filter((x) => {
       const hx = /First Half|Second Half/.exec(String(x.reason || '')); const hr = /First Half|Second Half/.exec(String(r.reason || ''));
@@ -129,13 +132,35 @@ async function repeatIds(where = {}) {
   }
 }
 
-// The request a repeat repeats (the one to keep): same person, same type, overlapping dates, Approved before Pending, oldest first.
+// The request a repeat repeats (the one to keep): same person, overlapping dates (any type, not the other half of the day),
+// Approved before Pending, oldest first.
 async function keptTwinOf(row) {
   const all = await prisma.leaveRequest.findMany({
-    where: { employeeId: row.employeeId, type: row.type, id: { not: row.id }, status: { in: ['Pending', 'Approved', 'Cancellation Requested'] }, fromDate: { lte: iso(row.toDate) }, toDate: { gte: iso(row.fromDate) } },
+    where: { employeeId: row.employeeId, id: { not: row.id }, status: { in: ['Pending', 'Approved', 'Cancellation Requested'] }, fromDate: { lte: iso(row.toDate) }, toDate: { gte: iso(row.fromDate) } },
     orderBy: { createdAt: 'asc' },
   });
-  return all.sort((a, b) => (RANK[b.status] || 0) - (RANK[a.status] || 0))[0] || null;
+  return all.filter((x) => !otherHalf(x, row)).sort((a, b) => (RANK[b.status] || 0) - (RANK[a.status] || 0))[0] || null;
 }
 
-module.exports = { LEFT_STATUSES, REASON_TEXT, getStaleDays, setStaleDays, classify, pendingBuckets, genuinePendingIds, repeatIds, keptTwinOf, addDays, todayIso };
+// ONE REQUEST PER PERSON FOR THE SAME DAYS (founder 2026-12-07: "ahh roju okey employee anni sarlu echina okey request kindhane
+// count chesukovali"). For the dashboards: of a person's requests whose dates overlap, only ONE is counted and listed, whatever its
+// status or leave type - the one that matters most (Approved, then Pending, then Rejected, then Cancelled; the older one when
+// equal). So a leave applied twice, or applied, cancelled and applied again, is one request. The first half and the second half
+// of one day are two different halves, so both stay. Pure: rows need id, employeeId, fromDate, toDate, status, createdAt, reason.
+// Returns { rows: the ones to show, hidden: how many were left out }.
+const SHOW_RANK = { Approved: 4, 'Cancellation Requested': 4, Pending: 3, Rejected: 2, Cancelled: 1 };
+function beats(a, b) {
+  const ra = SHOW_RANK[a.status] || 0; const rb = SHOW_RANK[b.status] || 0;
+  if (ra !== rb) return ra > rb;
+  const ta = new Date(a.createdAt).getTime() || 0; const tb = new Date(b.createdAt).getTime() || 0;
+  if (ta !== tb) return ta < tb;
+  return String(a.id) < String(b.id);
+}
+function oneRequestEach(rows) {
+  const byEmp = new Map();
+  (rows || []).forEach((r) => { if (!byEmp.has(r.employeeId)) byEmp.set(r.employeeId, []); byEmp.get(r.employeeId).push(r); });
+  const out = (rows || []).filter((r) => !(byEmp.get(r.employeeId) || []).some((x) => x.id !== r.id && overlaps(x, r) && !otherHalf(x, r) && beats(x, r)));
+  return { rows: out, hidden: (rows || []).length - out.length };
+}
+
+module.exports = { LEFT_STATUSES, REASON_TEXT, getStaleDays, setStaleDays, classify, pendingBuckets, genuinePendingIds, repeatIds, keptTwinOf, oneRequestEach, addDays, todayIso };

@@ -743,7 +743,7 @@ router.patch('/:id/decision', requirePerm(null, 'hrms', 'Leave & Holidays', 'app
     const ex = require('../utils/exitDate'); // eslint-disable-line global-require
     const when = twin ? (twin.fromDate === twin.toDate ? ex.dmy(twin.fromDate) : `${ex.dmy(twin.fromDate)} to ${ex.dmy(twin.toDate)}`) : '';
     return res.status(409).json({
-      error: `This is a repeat of ${existing.employee ? `${existing.employee.name}'s` : 'the'} other ${existing.type} request${twin ? ` for ${when} (${twin.status === 'Cancellation Requested' ? 'Approved' : twin.status})` : ''}. It cannot be approved as well: cancel this copy (Leave & Holidays → Leave Requests → Cancel copy), and decide the other one.`,
+      error: `This is a repeat of ${existing.employee ? `${existing.employee.name}'s` : 'the'} other request for the same days${twin ? ` (${twin.type}, ${when}, ${twin.status === 'Cancellation Requested' ? 'Approved' : twin.status})` : ''}. One person has one leave request for a day, so it cannot be approved as well: cancel this copy (Leave & Holidays → Leave Requests → Cancel copy), and decide the other one.`,
       code: 'DUPLICATE_LEAVE',
       duplicateOf: twin ? twin.id : null,
     });

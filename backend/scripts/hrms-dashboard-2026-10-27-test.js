@@ -59,7 +59,10 @@ const Z = require('./lib/zzfix')('HDB');
     const asTl = (await Z.call('GET', '/api/hrms/dashboard/list?tile=taskLeave', await Z.mint(tlu))).body;
     const tlRow = (asTl.rows || []).find((r) => r.reqId === lv3.id);
     Z.check('D9 the row knows whose turn it is (TL) - the chain opens with Open chain, no column', !!asSa && /TL/.test(asSa.waitingFor || '') && !(tlAll.body.columns || []).some((c) => c.key === 'chain'), asSa);
-    Z.check('D10 chain-wise: not the Super Admin\'s turn -> no buttons for them; the TL whose turn it is gets them', asSa && asSa.myTurn === false && (!tlRow || tlRow.myTurn === true), [asSa && asSa.myTurn, tlRow ? tlRow.myTurn : 'TL cannot see the list']);
+    // founder 2026-12-07 ("pending requests untey approve/reject cheyadaniki ... akkade chudali"): the Super Admin may decide a leave
+    // at any step (Direct Super Admin Approval, as in the chain popup), so the row offers them the buttons while it waits for the TL;
+    // whose turn it is stays in "Who approves" (waitingFor). The TL whose turn it is gets them too.
+    Z.check('D10 waiting for the TL: the Super Admin still gets Approve / Reject (direct), the TL whose turn it is gets them too', asSa && asSa.myTurn === true && /TL/.test(asSa.waitingFor || '') && (!tlRow || tlRow.myTurn === true), [asSa && asSa.myTurn, asSa && asSa.waitingFor, tlRow ? tlRow.myTurn : 'TL cannot see the list']);
     Z.check('D8 a Reject from the list goes through the leave decision route (with the reason)', ap.status === 200 && lv2.status === 'Rejected', [ap.status, ap.body && ap.body.error, lv2.status]);
 
     // ---- pause ----

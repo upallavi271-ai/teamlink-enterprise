@@ -163,14 +163,15 @@ async function buildDashboard(req, period) {
   // a role's scope widens both.
   const { allEmployees, employees, ids } = await loadBase(req);
 
-  const [attendance, punches, leaveRequests, leavePending, leaveUpcoming, regularizations, holidays, announcements, assets, courseAssignments, targets, tickets] = await Promise.all([
+  const [attendance, punches, leaveRequestsAll, leavePending, leaveUpcoming, regularizations, holidays, announcements, assets, courseAssignments, targets, tickets] = await Promise.all([
     prisma.attendance.findMany({ where: { date: inDays, employeeId: { in: ids } } }),
     prisma.attendancePunch.findMany({ where: { date: inDays, employeeId: { in: ids } }, select: { employeeId: true, date: true, direction: true } }),
     // Overlapping the range: starts before it ends, ends on or after it starts.
     prisma.leaveRequest.findMany({ where: { employeeId: { in: ids }, fromDate: { lt: inDays.lt }, toDate: { gte: period.from } } }),
     // The approval queue and what is booked ahead are NOW, whatever the range.
     prisma.leaveRequest.count({ where: { employeeId: { in: ids }, status: 'Pending' } }),
-    prisma.leaveRequest.count({ where: { employeeId: { in: ids }, status: 'Approved', fromDate: { gt: today } } }),
+    prisma.leaveRequest.findMany({ where: { employeeId: { in: ids }, status: 'Approved', fromDate: { gt: today } }, select: { id: true, employeeId: true, fromDate: true, toDate: true, status: true, createdAt: true, reason: true } })
+      .then((rows) => leaveGenuine.oneRequestEach(rows).rows.length),
     prisma.attendanceRegularization.findMany({ where: { employeeId: { in: ids }, status: 'Pending' } }),
     prisma.holiday.findMany({ orderBy: { date: 'asc' } }),
     // a PAUSED announcement (utils/announcementPause.js) is not on the dashboard
@@ -183,6 +184,10 @@ async function buildDashboard(req, period) {
     prisma.employeeRecord.count({ where: { type: 'TARGET', status: 'In Progress', employeeId: { in: ids } } }),
     prisma.employeeRecord.count({ where: { type: 'HELPDESK', status: { notIn: ['Resolved', 'Closed'] }, employeeId: { in: ids } } }),
   ]);
+  // ONE REQUEST PER PERSON FOR THE SAME DAYS (founder 2026-12-07: "same dates tho untey same employee ithey adhi duplicate ... okey
+  // request kindhane count chesukovali"): a leave applied twice, or applied, cancelled and applied again, is ONE request in every
+  // leave figure and list below (utils/leaveGenuine.js oneRequestEach).
+  const leaveRequests = leaveGenuine.oneRequestEach(leaveRequestsAll).rows;
   // Late coming requests waiting for an approver (the same "waiting" idea as the attendance corrections tile). Never throws.
   const lateComingPending = prisma.latePermission ? await prisma.latePermission.count({ where: { employeeId: { in: ids }, status: 'Pending' } }).catch(() => 0) : 0;
 
@@ -439,7 +444,7 @@ async function buildDashboard(req, period) {
     leaveOverview: {
       // a REPEAT (the same leave saved twice by pressing Submit twice, utils/leaveGenuine.js repeatIds) is not a request of its own:
       // not counted and not listed (founder 2026-12-07: "no duplicates are visible on this")
-      total: leaveRequests.filter((l) => !(l.status === 'Pending' && pendingSplit.reasonOf.get(l.id) === 'duplicate')).length,
+      total: leaveRequests.length, // already one request per person for the same days (oneRequestEach above), as the list under it
       pending: leaveRequests.filter((l) => l.status === 'Pending' && !pendingSplit.reasonOf.has(l.id)).length,
       approved: leaveRequests.filter((l) => l.status === 'Approved').length,
       rejected: leaveRequests.filter((l) => l.status === 'Rejected').length,
@@ -964,22 +969,23 @@ async function buildList(req, tile, part) {
   // ---- leave tiles ----
   if (tile.startsWith('leave')) {
     const dayStr = dateRange.dayStringIn(period);
+    // ONE REQUEST PER PERSON FOR THE SAME DAYS (founder 2026-12-07: "ahh roju okey employee anni sarlu echina okey request kindhane
+    // count chesukovali"): a person's requests on the same days are grouped over EVERY status and leave type first (a cancelled or
+    // rejected copy of a waiting leave is not a request of its own), then the tile's status is picked - so the list matches the tile.
     const where = tile === 'leaveUpcoming'
       ? { employeeId: { in: ids }, status: 'Approved', fromDate: { gt: today } }
-      : { employeeId: { in: ids }, fromDate: { lt: dayStr.lt }, toDate: { gte: period.from }, ...(LEAVE_TILE_STATUS[tile] ? { status: LEAVE_TILE_STATUS[tile] } : {}) };
-    let leaves = await prisma.leaveRequest.findMany({ where, orderBy: { fromDate: 'desc' } });
+      : { employeeId: { in: ids }, fromDate: { lt: dayStr.lt }, toDate: { gte: period.from } };
+    const raw = await prisma.leaveRequest.findMany({ where, orderBy: { fromDate: 'desc' } });
+    const one = leaveGenuine.oneRequestEach(raw);
+    const want = LEAVE_TILE_STATUS[tile];
+    let leaves = want ? one.rows.filter((l) => l.status === want) : one.rows;
+    const shownIds = new Set(one.rows.map((l) => l.id));
+    const repeatsHidden = raw.filter((l) => (!want || l.status === want) && !shownIds.has(l.id)).length;
     if (tile === 'leavePending') { const g = await leaveGenuine.genuinePendingIds({ employeeIds: ids }); leaves = leaves.filter((l) => g.has(l.id)); }
-    // A REPEAT (the same leave saved twice by pressing Submit twice) is not listed: one row per leave (founder 2026-12-07).
-    let repeatsHidden = 0;
-    if (leaves.some((l) => l.status === 'Pending')) {
-      const rep = await leaveGenuine.repeatIds({ id: { in: leaves.filter((l) => l.status === 'Pending').map((l) => l.id) } });
-      repeatsHidden = leaves.filter((l) => rep.has(l.id)).length;
-      if (repeatsHidden) leaves = leaves.filter((l) => !rep.has(l.id));
-    }
     // Approved: ?part=full|half (the split the Leave overview shows next to the Approved tile).
     if (tile === 'leaveApproved' && (part === 'full' || part === 'half')) leaves = leaves.filter((l) => (part === 'half') === !!halfOf(l));
-    const note = (tile === 'leaveUpcoming' ? 'Approved leave that starts after today.' : `Leave requests that overlap ${spanText(period)}.${tile === 'leaveApproved' ? ' One row per REQUEST: a person with two requests shows twice.' : ''}`)
-      + (repeatsHidden ? ` ${repeatsHidden} repeated ${repeatsHidden === 1 ? 'copy is' : 'copies are'} not shown (the same leave saved again by pressing Submit twice).` : '');
+    const note = (tile === 'leaveUpcoming' ? 'Approved leave that starts after today.' : `Leave requests that overlap ${spanText(period)}.${tile === 'leaveApproved' ? ' A person with leave on two different days shows twice.' : ''}`)
+      + (repeatsHidden ? ` One request per person for the same days: ${repeatsHidden} more ${repeatsHidden === 1 ? 'request' : 'requests'} by the same ${repeatsHidden === 1 ? 'person for the same days is' : 'people for the same days are'} not shown (applied again, or a cancelled / rejected copy).` : '');
     return out({ note, columns: LEAVE_COLS_WHO, rows: await withApprover(leaves), ...(leaves.some((l) => l.status === 'Pending') ? { decide: 'leave' } : {}) });
   }
 

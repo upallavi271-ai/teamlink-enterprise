@@ -18,6 +18,8 @@
 //   F  the shared helper (repeatIds) finds exactly the repeat
 //   G  the On leave list in today's attendance row ("leave today on the dashboard") says who approves each leave and offers
 //      Approve / Reject on the waiting one only; the "waiting for approval" chip lists only that one; deciding it there works
+//   H  one request per person for the same days, whatever the status or leave type: a cancelled copy is not listed or counted,
+//      another leave type on the same day cannot be approved, the first + second half of a day stay two, a different day is its own
 // ---------------------------------------------------------------------------
 const fs = require('fs');
 const os = require('os');
@@ -125,7 +127,7 @@ let server = null;
     const list = await call('GET', `/api/hrms/dashboard/list?tile=leaveTotal&${q}`, null, sa.t);
     const cRows = (list.body?.rows || []).filter((r) => r.employeeCode === c.e.employeeCode);
     check('C2 the list under it shows the person ONCE', list.status === 200 && cRows.length === 1 && cRows[0].reqId === first.id, [list.status, cRows.map((r) => r.reqId), first.id, repeat.id]);
-    check('C3 the list says a repeated copy is not shown', /1 repeated copy is not shown/.test(list.body?.note || ''), list.body?.note);
+    check('C3 the list says one more request by the same person for the same days is not shown', /One request per person for the same days: 1 more request/.test(list.body?.note || ''), list.body?.note);
     check('C4 the list count matches the tile', (list.body?.rows || []).length === dash.body?.leaveOverview?.total, [(list.body?.rows || []).length, dash.body?.leaveOverview?.total]);
 
     // ---- E: who approves + Approve / Reject on the Pending rows ----
@@ -182,6 +184,35 @@ let server = null;
       const dRow2 = (ol2.body?.rows || []).find((r) => r.employeeCode === dd.e.employeeCode);
       check('G6 after deciding, the row says who approved it and has no buttons', dRow2 && dRow2.decidable === false && /^Approved by /.test(dRow2.approver || ''), dRow2);
     }
+
+    // ---- H: ONE REQUEST PER PERSON FOR THE SAME DAYS, whatever the status or leave type (founder 2026-12-07) ----
+    const T2 = types.find((t) => t !== T1) || T1;
+    const dash2 = await call('GET', `/api/hrms/dashboard?${q}`, null, sa.t);
+    const tot2 = await call('GET', `/api/hrms/dashboard/list?tile=leaveTotal&${q}`, null, sa.t);
+    const cAll = (tot2.body?.rows || []).filter((r) => r.employeeCode === c.e.employeeCode);
+    check('H1 the cancelled copy does not bring the person back: shown once, as Approved', cAll.length === 1 && cAll[0].leaveStatus === 'Approved', cAll.map((r) => [r.leaveStatus, r.reqId]));
+    const canc = await call('GET', `/api/hrms/dashboard/list?tile=leaveCancelled&${q}`, null, sa.t);
+    check('H2 the cancelled copy is not counted under Cancelled either', dash2.body?.leaveOverview?.cancelled === 0 && !(canc.body?.rows || []).some((r) => r.employeeCode === c.e.employeeCode), [dash2.body?.leaveOverview?.cancelled, (canc.body?.rows || []).length]);
+    check('H3 the tile and the list still agree', (tot2.body?.rows || []).length === dash2.body?.leaveOverview?.total, [(tot2.body?.rows || []).length, dash2.body?.leaveOverview?.total]);
+    const other = await prisma.leaveRequest.create({ data: { employeeId: c.e.id, type: T2, fromDate: D3, toDate: D3, days: 1, reason: 'zz other type same day', status: 'Pending' } });
+    const apOther = await call('PATCH', `/api/leave/${other.id}/decision`, { status: 'Approved', comment: 'zz' }, sa.t);
+    check(`H4 ANOTHER leave type on the same day (${T2}) is a duplicate too: it cannot be approved`, apOther.status === 409 && apOther.body?.code === 'DUPLICATE_LEAVE' && apOther.body?.duplicateOf === first.id, [apOther.status, apOther.text.slice(0, 300)]);
+    const tot3 = await call('GET', `/api/hrms/dashboard/list?tile=leaveTotal&${q}`, null, sa.t);
+    check('H5 ... and the person is still listed once', (tot3.body?.rows || []).filter((r) => r.employeeCode === c.e.employeeCode).length === 1, (tot3.body?.rows || []).filter((r) => r.employeeCode === c.e.employeeCode).map((r) => r.leaveType));
+    const h = await mk('h', 'EMPLOYEE');
+    await prisma.leaveRequest.create({ data: { employeeId: h.e.id, type: T1, fromDate: D2, toDate: D2, days: 0.5, reason: 'zz am\n—— Details ——\nHalf day: First Half', status: 'Pending' } });
+    await prisma.leaveRequest.create({ data: { employeeId: h.e.id, type: T1, fromDate: D2, toDate: D2, days: 0.5, reason: 'zz pm\n—— Details ——\nHalf day: Second Half', status: 'Pending' } });
+    await prisma.leaveRequest.create({ data: { employeeId: h.e.id, type: T1, fromDate: D1, toDate: D1, days: 1, reason: 'zz another day', status: 'Pending' } });
+    const tot4 = await call('GET', `/api/hrms/dashboard/list?tile=leaveTotal&${q}`, null, sa.t);
+    const dRows = (tot4.body?.rows || []).filter((r) => r.employeeCode === h.e.employeeCode);
+    check('H6 the first half and the second half of one day stay two, and a different day is its own request (3 rows)', dRows.length === 3, dRows.map((r) => [r.from, r.leaveStatus]));
+    const G2 = require(path.join(BACK, 'src/utils/leaveGenuine'));
+    const ph = G2.oneRequestEach([
+      { id: 'x1', employeeId: 'e', fromDate: D1, toDate: D1, status: 'Rejected', createdAt: new Date(1), reason: '' },
+      { id: 'x2', employeeId: 'e', fromDate: D1, toDate: D1, status: 'Pending', createdAt: new Date(2), reason: '' },
+      { id: 'x3', employeeId: 'e', fromDate: D1, toDate: D1, status: 'Pending', createdAt: new Date(3), reason: '' },
+    ]);
+    check('H7 rejected + applied again twice for one day = ONE request (the older waiting one)', ph.rows.length === 1 && ph.rows[0].id === 'x2' && ph.hidden === 2, ph);
   } catch (err) {
     fail += 1;
     console.error('ERROR', err);
