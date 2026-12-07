@@ -1046,6 +1046,21 @@ async function enrichRows(found, user, { activity = false } = {}) {
     prisma.position.findMany({ select: { code: true, team: true, department: true } }),
   ]);
   const seatByCode = new Map(seats.map((p) => [p.code, p]));
+  // THE SHARED MEDICAL CLIENTS, EACH TL'S OWN PEOPLE ONLY (founder 2026-12-07: "bhavana login lo medical recruiters endhuku kanipisthunnaru? ...
+  // bhavana team vallu bhavana ke kanipinchali, keerthana ki kanipinchakudadhu"): on a requirement of utils/nonItClients.js, a team lead sees the
+  // recruiters of HER OWN team on it; the other desk's recruiters are left out, and a job with none of hers says "Assign a recruiter".
+  let ownDesk = null;
+  if (sc.atsRole === 'TL' && !sc.global) {
+    const sharedIds = require('../utils/nonItClients').idsSync(); // eslint-disable-line global-require
+    if (found.some((r) => r.clientId && sharedIds.has(r.clientId))) {
+      const team = await teamOfTl(user.id).catch(() => null);
+      const ids = new Set([user.id, ...((team && team.ids) || [])]);
+      const deps = (team && !team.ids.length) ? team.departments : null;
+      const members = await prisma.user.findMany({ where: deps ? { OR: [{ id: { in: [...ids] } }, { atsRole: 'RECRUITER', status: 'Active', atsDepartment: { in: deps } }] } : { id: { in: [...ids] } }, select: { id: true, name: true } });
+      members.forEach((m) => ids.add(m.id));
+      ownDesk = { sharedIds, ids, names: new Set(members.map((m) => String(m.name || '').trim().toLowerCase())) };
+    }
+  }
   const workOf = new Map();
   lastWork.forEach((f) => { if (!workOf.has(f.application.requirementId)) workOf.set(f.application.requirementId, f); });
 
@@ -1183,6 +1198,25 @@ async function enrichRows(found, user, { activity = false } = {}) {
       row.mayDelete = !!policy.sections.delete;
       row.mayClose = row.mayApprove;
       row.primaryAction = primaryActionOf(row, policy);
+    }
+    if (ownDesk && r.clientId && ownDesk.sharedIds.has(r.clientId)) {
+      const mineId = (id) => !!id && ownDesk.ids.has(id);
+      const mineName = (n) => !!n && ownDesk.names.has(String(n).trim().toLowerCase());
+      const mainMine = r.recruiterId ? mineId(r.recruiterId) : mineName(row.workedBy);
+      const coMine = csv(r.recruiterIds).filter(mineId).map((id) => people.get(id)).filter(Boolean);
+      if (!mainMine) {
+        row.workedBy = coMine[0] || null;
+        row.workedByPosition = null;
+        row.coRecruiterNames = coMine.slice(1);
+        row.assignedTo = coMine[0] || null;
+        if (r.status !== 'CLOSED' && !coMine.length) {
+          row.needs = 'recruiter';
+          // she gives it to her own recruiters (the bulk rule's shared-desk path, crossDesk)
+          if (row.mayAssign !== undefined) row.mayAssign = true;
+          if (row.primaryAction !== undefined) row.primaryAction = primaryActionOf(row, policy);
+        }
+      } else row.coRecruiterNames = coMine;
+      row.otherDeskOnIt = !mainMine && !coMine.length && !!(r.recruiterId || r.recruiterIds); // the other Medical desk works it too
     }
     return forClient ? shapeForClient(row) : row;
   });
