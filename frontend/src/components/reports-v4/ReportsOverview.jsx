@@ -79,10 +79,11 @@ function trendParams(pf) {
 // THE CARDS ADD UP (founder Reports review 2026-12-07: "Cards kalipithe total match avvatledu"): the first row splits Applications into
 // where each one is now, with nothing left over - Applications = In process + On hold + Joined + Dropped + Rejected (a person who joined
 // and then left is Dropped). Each card's (i) gives its rule and the sum. The second row: steps inside In process, and other numbers.
-const FORMULA = 'Applications = In process + On hold + Joined + Dropped + Rejected.';
+const FORMULA = 'Applications = In process + Selected + On hold + Joined + Dropped + Rejected.';
 const KPIS = [
   { key: 'applications', label: 'Applications', word: 'added in the dates', def: `Every application added in the dates picked (TeamLink ATS and Job Portal responses). ${FORMULA}`, icon: 'file', tone: 'blue' },
-  { key: 'pipeline', label: 'In process', word: 'moving now', def: `Applications still moving: not on hold, not rejected, not joined, not dropped. ${FORMULA}`, icon: 'users', tone: 'green' },
+  { key: 'pipeline', label: 'In process', word: 'before a selection', def: `Applications still moving before a selection (the same as Active on Candidates and In process on the Dashboard). ${FORMULA}`, icon: 'users', tone: 'green' },
+  { key: 'selectedNow', label: 'Selected', word: 'offer stage, not joined', def: `Selected, Offer or Offer accepted now - not joined yet. ${FORMULA}`, icon: 'check', tone: 'teal' },
   { key: 'hold', label: 'On hold', word: 'now', def: `Applications on hold now. ${FORMULA}`, icon: 'pause', tone: 'slate', bad: true },
   { key: 'joined', label: 'Joined', word: 'still working', def: `Applications that joined and have not left. ${FORMULA}`, icon: 'handshake', tone: 'green' },
   { key: 'dropped', label: 'Dropped', word: 'joined, then left', def: `Joined and then left (or did not continue). ${FORMULA}`, icon: 'x', tone: 'amber', bad: true },
@@ -90,7 +91,6 @@ const KPIS = [
 ];
 const KPIS2 = [
   { key: 'interview', label: 'At interview', word: 'step now', def: 'Inside In process: at an interview step now. The funnel counts everyone who ever reached an interview.', icon: 'calendar', tone: 'violet' },
-  { key: 'selected', label: 'Selected', word: 'not joined yet', def: 'Inside In process: at Selected now, not joined yet.', icon: 'check', tone: 'teal' },
   { key: 'req_open', label: 'Open requirements', word: 'live now', def: 'Requirements open now in your area.', icon: 'briefcase', tone: 'blue' },
   { key: 'conversion', label: 'Conversion', word: 'joined ÷ applications', def: 'Joined (still working) ÷ Applications.', icon: 'star', tone: 'teal', pct: true },
 ];
@@ -207,6 +207,7 @@ function ExportMenu({ busy, onExport }) {
 
 export default function ReportsOverview({
   pf, setPf, queryFor, cat, canExport, busy, onExport, onDrill, onOpen, children,
+  filterBar = null, moreShowing = [], moreFilters = false, onClearMore = null,
 }) {
   const allowed = !!(cat && cat.view);
   // THE PANELS ARE THE LEADS' (founder 2026-11-04: "ey role vallaki reports lo em vundalo, clear ga chusi modify cheyyu"): they read
@@ -350,11 +351,12 @@ export default function ReportsOverview({
     pf.department ? `Department ${pf.department}` : 'All departments',
     pf.clientId ? 'one client' : '',
     (pf.recruiterId || pf.bdeId) ? 'one person' : '',
+    ...moreShowing,
   ].filter(Boolean).join(' · ');
   const gen = d && d.generatedAt ? new Date(d.generatedAt) : null;
   const anyLoading = [dept, tl, loc, recs, fun].some((s) => s.loading);
   // the first row must add up; if it ever does not, say so instead of hiding it
-  const parts = ['pipeline', 'hold', 'joined', 'dropped', 'rejected'].map((k) => (tileOf(k) ? num(tileOf(k).value) : null));
+  const parts = ['pipeline', 'selectedNow', 'hold', 'joined', 'dropped', 'rejected'].map((k) => (tileOf(k) ? num(tileOf(k).value) : null));
   const appsN = tileOf('applications') ? num(tileOf('applications').value) : null;
   const sumN = parts.every((v) => v !== null) ? parts.reduce((a, b) => a + b, 0) : null;
   const sumOff = appsN !== null && sumN !== null && sumN !== appsN;
@@ -378,9 +380,12 @@ export default function ReportsOverview({
         </div>
       </div>
 
+      {/* ALL THE FILTERS HERE (founder 2026-12-07: "filters pettu ikkada, i need all the filters here"): Department, Client, Recruiter / BDE,
+          Team lead, Location, Source - every card, chart and table below reads them */}
+      {filterBar && <div className="rv4-filterbar">{filterBar}</div>}
       <div className="rv4-showing">
         <span><b>Showing:</b> {showing}{cmp && cmp.prev ? <span className="rv4-showing-cmp"> · ▲▼ vs {cmp.prev.label}</span> : null}</span>
-        {(pf.department || otherFilters) && <button type="button" className="ak-btn-sm" onClick={() => setPf({ ...pf, department: '', clientId: '', recruiterId: '', bdeId: '' })}>Clear filters</button>}
+        {(pf.department || otherFilters || moreFilters) && <button type="button" className="ak-btn-sm" onClick={() => { setPf({ ...pf, department: '', clientId: '', recruiterId: '', bdeId: '' }); if (onClearMore) onClearMore(); }}>Clear filters</button>}
         <span className="rv4-updated">
           {anyLoading ? 'Updating…' : gen ? `Last updated ${gen.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}` : ''}
           <button type="button" className="rv4-refresh" onClick={() => setTick((n) => n + 1)} title="Load the numbers again" aria-label="Refresh" disabled={anyLoading}>↻</button>

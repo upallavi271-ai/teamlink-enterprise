@@ -754,6 +754,7 @@ const RECRUITMENT_GROUPS = {
   stage: { label: 'Stage', of: (x) => x.pipe.label, order: PIPE.map((g) => g.label) },
 };
 
+const SELECTED_NOW = ['SELECTED', 'OFFER', 'OFFER_ACCEPTED'];
 function buildRecruitment(ctx) {
   const t = tileSet();
   const reqs = t.add('requirements', 'Requirements', 'req');
@@ -761,7 +762,10 @@ function buildRecruitment(ctx) {
   ctx.reqs.forEach((r) => { reqs.add(r.id); if (r.live) open.add(r.id); });
   const people = t.add('candidates', 'Candidates', 'cand', 'unique people');
   const apps = t.add('applications', 'Applications', 'app');
-  const pipeline = t.add('pipeline', 'In Pipeline', 'app', 'not rejected or joined');
+  // IN PROCESS = BEFORE A SELECTION (2026-12-07, the same rule as Candidates "Active" and the ATS Dashboard): Selected, Offer and Offer
+  // accepted are their own card, so Applications = In process + Selected + On hold + Joined + Dropped + Rejected
+  const pipeline = t.add('pipeline', 'In Pipeline', 'app', 'moving, before a selection');
+  const selectedNow = t.add('selectedNow', 'Selected (not joined yet)', 'app', 'Selected, Offer, Offer accepted');
   const byPipe = {};
   // THE CARDS ADD UP (founder Reports review 2026-12-07): Applications = In process + On hold + Joined + Dropped + Rejected - a person
   // who joined and then left is Dropped, not Joined and not In process, so Dropped has its own card
@@ -771,7 +775,8 @@ function buildRecruitment(ctx) {
   ctx.apps.forEach((x) => {
     people.add(x.a.candidateId);
     apps.add(x.id);
-    if (x.inPipeline) pipeline.add(x.id);
+    if (x.inPipeline && !SELECTED_NOW.includes(x.stage)) pipeline.add(x.id);
+    if (SELECTED_NOW.includes(x.stage)) selectedNow.add(x.id);
     if (byPipe[x.pipe.id]) byPipe[x.pipe.id].add(x.id);
   });
   t.value('conversion', 'Conversion', pct(byPipe.joined.n, apps.n), 'Joined ÷ Applications', 'pct');
@@ -791,7 +796,7 @@ function buildRecruitment(ctx) {
     { key: 'everIv', label: 'Ever at interview', drill: 'app' },
     { key: 'everJoined', label: 'Ever joined', drill: 'app' },
   ], {
-    sub: 'Where each application is now, in the Candidates screen\'s stages. In Pipeline is everything not rejected, joined or on hold. Conversion is Joined ÷ Applications. The three "Ever" columns count everyone who ever reached that step (a later step counts in every earlier one; a person who joined and then left counts as ever joined).',
+    sub: 'Where each application is now, in the Candidates screen\'s stages. In Pipeline is everything still moving before a selection (not Selected / Offer, not on hold, not rejected, not joined). Conversion is Joined ÷ Applications. The three "Ever" columns count everyone who ever reached that step (a later step counts in every earlier one; a person who joined and then left counts as ever joined).',
     groupBy,
     groupings: Object.entries(RECRUITMENT_GROUPS).map(([id, x]) => ({ id, label: x.label })),
     paged: true,
@@ -802,7 +807,7 @@ function buildRecruitment(ctx) {
     const row = sec.row(key);
     row.cells.group = key;
     row.cells.applications.add(x.id);
-    if (x.inPipeline) row.cells.pipeline.add(x.id);
+    if (x.inPipeline && !SELECTED_NOW.includes(x.stage)) row.cells.pipeline.add(x.id);
     row.cells[x.pipe.id].add(x.id);
     const everJ = JOINED_STAGES.includes(x.stage);
     const everI = everJ || x.reached('interview') || x.reached('selected');

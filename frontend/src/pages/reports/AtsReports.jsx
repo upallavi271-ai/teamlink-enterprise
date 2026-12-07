@@ -691,10 +691,10 @@ function AtsReportsFull({ fixedTab = '', inPlace = null } = {}) {
 
   // Filter options with counts, for what the panel shows now.
   const facetParams = useMemo(
-    () => Object.fromEntries(new URLSearchParams(queryOf({ ...draft, ...barFilters(pf) }, { report: tab, compare }))),
+    () => Object.fromEntries(new URLSearchParams(queryOf({ ...draft, ...barFilters(pf) }, { report: tab || 'recruitment', compare }))),
     [draft, tab, compare, pf],
   );
-  const fac = useFacets('reports', facetParams, { enabled: !!tab && !NO_FILTER_TABS.includes(tab) });
+  const fac = useFacets('reports', facetParams, { enabled: !tab || !NO_FILTER_TABS.includes(tab) }); // the landing page too (its filter bar, 2026-12-07)
   useEffect(() => {
     Object.entries(fac.facets || {}).forEach(([k, list]) => (list || []).forEach((o) => {
       if (o.count > 0 || !labels.current[`${k}:${o.value}`]) labels.current[`${k}:${o.value}`] = o.label;
@@ -738,7 +738,37 @@ function AtsReportsFull({ fixedTab = '', inPlace = null } = {}) {
   // then the same list of report cards as before ("All reports").
   // No Settings tab (user, 2026-10-03): settings live in Administration.
   if (!tab) {
-    const landingQuery = (extra) => queryOf({ ...EMPTY, ...bar }, extra);
+    // the landing's own filters (founder 2026-12-07: "i need all the filters here"): the page bar + Team lead, Location, Source,
+    // applied at once (no Apply button) and read by every panel of the overview
+    const LANDING_KEYS = ['tl', 'location', 'source'];
+    const lf = Object.fromEntries(LANDING_KEYS.map((k) => [k, filters[k] || '']));
+    const landingQuery = (extra) => queryOf({ ...EMPTY, ...lf, ...bar }, extra);
+    const setLanding = (patch) => {
+      const next = { ...filters, ...patch };
+      Object.entries(CLEARS).forEach(([k, inside]) => { if (k in patch && patch[k] !== filters[k]) inside.forEach((x) => { if (!(x in patch)) next[x] = ''; }); });
+      setDraft(next); setFilters(next);
+    };
+    const ffL = fac.facets || {};
+    const landingBarOptions = {
+      department: ffL.department || [],
+      clientId: ffL.clientId || [],
+      people: [
+        ...(ffL.recruiter || []).filter((x) => x.value !== '—').map((x) => ({ ...x, value: `rec:${x.value}`, group: 'Recruiters' })),
+        ...(ffL.bde || []).filter((x) => x.value !== '—').map((x) => ({ ...x, value: `bde:${x.value}`, group: 'Client managers (BDE)' })),
+      ],
+    };
+    const nameOf = (k, v) => String(v || '').split(',').filter(Boolean).map((x) => labels.current[`${k}:${x}`] || ((ffL[k] || []).find((o) => String(o.value) === x) || {}).label || x).join(', ');
+    const landingFilterBar = (
+      <>
+        <PageFilterBar value={pf} onChange={setPf} options={landingBarOptions} multiDept multiClient multiPeople show={{ dateRange: false, people: !own, jobType: true }} />
+        {!own && [['tl', 'Team lead', 'All team leads'], ['location', 'Location', 'All locations'], ['source', 'Source', 'All sources']].map(([k, label, allLabel]) => (
+          ((ffL[k] || []).length > 1 || filters[k])
+            ? <FacetSelect multi key={k} label={label} value={filters[k] || ''} onChange={(v) => setLanding({ [k]: v })} options={ffL[k] || []} allLabel={allLabel} loading={fac.loading} />
+            : null
+        ))}
+      </>
+    );
+    const moreShowing = [['tl', 'Team lead'], ['location', 'Location'], ['source', 'Source']].filter(([k]) => filters[k]).map(([k, l]) => `${l} ${nameOf(k, filters[k])}`);
     const openFromOverview = (id, extra = {}, gb = '') => {
       if (gb) setGroupBy((m) => ({ ...m, [id]: gb }));
       const { card: cardId } = extra;
@@ -765,6 +795,10 @@ function AtsReportsFull({ fixedTab = '', inPlace = null } = {}) {
           onExport={exportOverview}
           onDrill={(d) => setDrill(d)}
           onOpen={openFromOverview}
+          filterBar={landingFilterBar}
+          moreShowing={moreShowing}
+          moreFilters={LANDING_KEYS.some((k) => filters[k])}
+          onClearMore={() => setLanding({ tl: '', location: '', source: '' })}
         >
           <ReportsHome embedded tabs={ATS_REPORT_TABS} onOpen={(id, cardId) => setPlaced({ tab: id, card: cardId || '' })} onOpenPage={(c) => setPlaced({ page: c.link, title: c.title })} />
         </ReportsOverview>

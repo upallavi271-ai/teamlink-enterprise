@@ -32,7 +32,10 @@
 
 /* --- KPI row: seven across on a laptop ------------------------------------ */
 .rv4 .rv4-kpis{grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
-.rv4 .rv4-kpis-2{grid-template-columns:repeat(7,minmax(0,1fr))}
+.rv4 .rv4-kpis-1,.rv4 .rv4-kpis-2{grid-template-columns:repeat(7,minmax(0,1fr))}
+.rv4 .rv4-kpis-2{grid-template-columns:repeat(6,minmax(0,1fr))}
+.rv4 .rv4-filterbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}
+.rv4 .rv4-filterbar .lph-facet,.rv4 .rv4-filterbar .msel{margin:0}
 .rv4 .rv4-kpis .ak-kpi{padding:14px 12px;gap:11px}
 .rv4 .rv4-kpis .ak-kpi-value{font-size:23px}
 .rv4 .rv4-kpis .ak-kpi-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
