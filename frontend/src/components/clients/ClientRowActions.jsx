@@ -93,9 +93,9 @@ function AssignHere({ reqId, onDone, onCancel }) {
     <div style={{ padding: '6px 0' }}>
       {!bench && <div className="small-muted">Loading your recruiters…</div>}
       {bench && !people.length && <div className="small-muted">No recruiter to give it to.</div>}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: '6px 14px' }}>
         {people.map((p) => (
-          <label key={p.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <label key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'normal', minWidth: 0 }}>
             <input type="checkbox" checked={picks.includes(p.id)} onChange={() => toggle(p.id)} />
             {p.name}{p.openJobs ? <span className="small-muted">{` · ${p.openJobs} open`}</span> : null}
           </label>
@@ -132,15 +132,16 @@ function ClientReqsModal({ c, onClose, canAssign = false }) {
         {[['open', `Open (${open.length})`], ['closed', `Closed (${closed.length})`], ['all', `All (${rows.length})`]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>{l}</button>)}
       </div>
       {!list.length ? <div className="small-muted">{tab === 'open' ? 'No open requirement.' : tab === 'closed' ? 'No closed requirement.' : 'No requirement for this client yet.'}</div> : (
-        <div className="tbl-wrap" style={{ maxHeight: '60vh', overflow: 'auto' }}>
-          <table>
+        <div style={{ maxHeight: '60vh', overflowY: 'auto', overflowX: 'hidden', border: '1px solid var(--line, #e3e7ee)', borderRadius: 8 }}>
+          <table className="table" style={{ width: '100%', tableLayout: 'fixed', margin: 0 }}>
+            <colgroup><col style={{ width: 110 }} /><col /><col style={{ width: 150 }} />{canAssign && <col style={{ width: 150 }} />}</colgroup>
             <thead><tr><th>Req ID</th><th>Requirement</th><th>Status</th>{canAssign && <th aria-label="Assign" />}</tr></thead>
             <tbody>
               {list.map((r) => (
                 <Fragment key={r.id}>
                   <tr className="clickable" onClick={() => navigate(`/requirements/${r.id}`)} title="Open this requirement">
                     <td><b>{r.code || '—'}</b></td>
-                    <td>{r.title}{given[r.id] ? <div className="small-muted" style={{ color: '#1f7a4d' }}>{`Given to ${given[r.id]}`}</div> : null}</td>
+                    <td style={{ whiteSpace: 'normal', wordBreak: 'break-word' }}>{r.title}{given[r.id] ? <div className="small-muted" style={{ color: '#1f7a4d' }}>{`Given to ${given[r.id]}`}</div> : null}</td>
                     <td><span className={`chip${r.closed ? '' : ' green'}`}>{stWord(r.st)}</span></td>
                     {canAssign && (
                       <td onClick={(e) => e.stopPropagation()}>
@@ -150,7 +151,7 @@ function ClientReqsModal({ c, onClose, canAssign = false }) {
                   </tr>
                   {assignFor === r.id && (
                     <tr key={`${r.id}-assign`}>
-                      <td colSpan={4}>
+                      <td colSpan={canAssign ? 4 : 3} style={{ whiteSpace: 'normal', background: 'var(--bg-soft, #f7f9fc)' }}>
                         <AssignHere reqId={r.id} onCancel={() => setAssignFor(null)} onDone={(who) => { setGiven((g) => ({ ...g, [r.id]: who })); setAssignFor(null); }} />
                       </td>
                     </tr>
