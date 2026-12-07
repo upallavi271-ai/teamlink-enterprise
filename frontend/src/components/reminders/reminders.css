@@ -92,3 +92,13 @@
 .sm-wrap .sm-subject { border: 1px solid var(--line, #e2e8f0); border-radius: 8px; padding: 8px 10px; }
 .sm-wrap .rem-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 @media (max-width: 640px) { .sm-wrap .sm-ways { grid-template-columns: 1fr; } }
+
+/* Scheduled Messages list (founder 2026-12-07): By message / By candidate, drafts, the message-type chips */
+.smp-viewbar { display: flex; gap: 6px; margin: 8px 0; }
+.smp-drafts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 10px; }
+.smp-type { display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; background: #eef1f0; color: #56666e; }
+.smp-type.t-reminder { background: #e7f1fb; color: #2f5fb3; }
+.smp-type.t-followup { background: #efedff; color: #5b4bb7; }
+.smp-type.t-notification { background: #e5f4e4; color: #2e7d55; }
+.smp-type.t-marketing { background: #f9ece7; color: #a8501f; }
+.smp-type.t-survey { background: #f9eeda; color: #a8640a; }

@@ -58,7 +58,10 @@ function OccActions({ o, onDone }) {
   if (['failed', 'skipped'].includes(o.status)) {
     return (
       <div>
-        <button type="button" className="btn btn-sm" disabled={busy} onClick={() => go('retry')}>Retry</button>
+        {/* THE REASON FIRST (founder 2026-12-07): Retry shows why it failed or was skipped before it is sent again */}
+        <button type="button" className="btn btn-sm" disabled={busy} onClick={() => { if (window.confirm(`${o.status === 'skipped' ? 'Skipped' : 'Failed'}: ${o.failureReason || 'no reason was given'}.
+
+Send it again now? Fix the reason first (a missing number, a channel not connected) or it will fail again.`)) go('retry'); }}>Retry</button>
         {err && <div className="rem-bad" style={{ fontSize: 11.5 }}>{err}</div>}
       </div>
     );
@@ -84,7 +87,7 @@ export function OccurrenceTable({ id, refreshKey = 0 }) {
       {d.schedule.stopReason && <div className="rem-hist" style={{ marginBottom: 4 }}>{`Stopped: ${d.schedule.stopReason}`}</div>}
       {said && <div className="notice green" style={{ margin: '4px 0' }}>{said}</div>}
       <table className="rem-table">
-        <thead><tr><th>#</th><th>Scheduled</th><th>Sent</th><th>Delivered</th><th>Status</th>{full && <th>Provider id</th>}<th>Reason</th><th>Tries</th>{full && <th aria-label="Actions" />}</tr></thead>
+        <thead><tr><th>#</th><th>Scheduled</th><th>Sent</th><th>Delivered</th><th>Status</th>{full && <th>Message id</th>}<th>Provider response</th><th>Failure reason</th><th>Tries</th>{full && <th aria-label="Actions" />}</tr></thead>
         <tbody>
           {d.occurrences.map((o) => (
             <tr key={o.id}>
@@ -94,12 +97,13 @@ export function OccurrenceTable({ id, refreshKey = 0 }) {
               <td>{o.deliveredAt ? when(o.deliveredAt) : '—'}</td>
               <td><StatusChip tone={STATUS_TONE[o.status] || 'blue'}>{OCC_WORD[o.status] || o.status}</StatusChip></td>
               {full && <td className="small-muted" style={{ fontSize: 11, overflowWrap: 'anywhere' }}>{o.providerMessageId || '—'}</td>}
+              <td className="small-muted" style={{ fontSize: 11.5 }}>{o.deliveryStatus || (o.sentAt ? 'Accepted' : '—')}</td>
               <td className="small-muted" style={{ fontSize: 11.5 }}>{o.failureReason || ''}</td>
               <td>{o.attempts || 0}</td>
               {full && <td><OccActions o={o} onDone={(m) => { setSaid(m || 'Done.'); setMine((n) => n + 1); }} /></td>}
             </tr>
           ))}
-          {!d.occurrences.length && <tr><td colSpan={9} className="small-muted">No messages planned right now.</td></tr>}
+          {!d.occurrences.length && <tr><td colSpan={10} className="small-muted">No messages planned right now.</td></tr>}
         </tbody>
       </table>
       {d.schedule.kind === 'recurring' && d.schedule.endMode !== 'manual' && d.schedule.totalPlanned > d.occurrences.length && (

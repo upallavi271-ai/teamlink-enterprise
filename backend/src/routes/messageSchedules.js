@@ -49,6 +49,14 @@ router.get('/export', wrap(async (req, res) => {
 }));
 router.get('/options', wrap(async (req, res) => reply(res, await MS.options(req.user))));
 router.post('/preview', wrap(async (req, res) => reply(res, await MS.preview(req.user, req.body || {}))));
+// the create screen (2026-12-07): who gets it, a test to yourself, drafts
+router.get('/find-candidates', wrap(async (req, res) => reply(res, await MS.findCandidates(req.user, req.query.q))));
+router.get('/pickers', wrap(async (req, res) => reply(res, await MS.pickers(req.user))));
+router.post('/recipients', wrap(async (req, res) => reply(res, await MS.recipients(req.user, req.body || {}))));
+router.post('/test', wrap(async (req, res) => reply(res, await MS.sendTest(req.user, req.body || {}))));
+router.get('/drafts', wrap(async (req, res) => reply(res, await MS.listDrafts(req.user))));
+router.post('/drafts', wrap(async (req, res) => reply(res, await MS.saveDraft(req.user, req.body || {}))));
+router.delete('/drafts/:id', wrap(async (req, res) => reply(res, await MS.deleteDraft(req.user, req.params.id))));
 router.post('/', wrap(async (req, res) => reply(res, await MS.create(req.user, req.body || {}))));
 router.get('/candidate/:id', wrap(async (req, res) => reply(res, await MS.forCandidate(req.user, req.params.id))));
 router.get('/triggers', wrap(async (req, res) => {

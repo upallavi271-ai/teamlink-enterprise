@@ -47,6 +47,7 @@ const {
 } = SR.internals;
 
 const CHANNELS = ['WhatsApp', 'SMS', 'Email'];
+const MESSAGE_TYPES = ['Reminder', 'Follow-up', 'Notification', 'Marketing', 'Survey'];
 const KINDS = ['one-time', 'recurring', 'dates']; // dates = MULTIPLE DATES x MULTIPLE TIMES (founder 2026-12-05)
 const MANY = (k) => k === 'recurring' || k === 'dates'; // a schedule of more than one message
 const FREQS = ['daily', 'weekly', 'monthly', 'custom'];
@@ -62,7 +63,7 @@ const WINDOW_DAYS = 14; // the rolling window
 const WINDOW_MAX = 20;
 const MIN_AHEAD_MIN = 5;
 const MAX_AHEAD_DAYS = 365;
-const MAX_BULK = 200;
+const MAX_BULK = 500; // a requirement's whole list at once (the create screen, 2026-12-07)
 const TIMEZONES = [
   ['Asia/Kolkata', 'India (IST)'], ['Asia/Dubai', 'UAE (Dubai)'], ['Asia/Riyadh', 'Saudi Arabia (Riyadh)'], ['Asia/Qatar', 'Qatar (Doha)'],
   ['Asia/Kuwait', 'Kuwait'], ['Asia/Muscat', 'Oman (Muscat)'], ['Asia/Singapore', 'Singapore'], ['Europe/London', 'United Kingdom (London)'], ['America/New_York', 'USA East (New York)'],
@@ -373,6 +374,12 @@ function ensure() {
         "createdById" TEXT, "createdBy" TEXT, "editedById" TEXT, "editedBy" TEXT, "createdAt" TEXT NOT NULL, "updatedAt" TEXT NOT NULL,
         "idemKey" TEXT, "history" TEXT, "sourceRowId" TEXT)`);
       await x('ALTER TABLE "MessageSchedule" ADD COLUMN "slots" TEXT').catch((e) => { if (!/duplicate column/i.test(String(e && e.message))) throw e; }); // kind dates: {dates, times}
+      // the create screen (founder 2026-12-07): a schedule name, its message type, the batch it was made in (one create = one batch, its
+      // recipients each a schedule of their own) and an internal note
+      for (const col of ['name', 'messageType', 'batchId', 'note']) {
+        // eslint-disable-next-line no-await-in-loop
+        await x(`ALTER TABLE "MessageSchedule" ADD COLUMN "${col}" TEXT`).catch((e) => { if (!/duplicate column/i.test(String(e && e.message))) throw e; });
+      }
       await x('CREATE UNIQUE INDEX IF NOT EXISTS "MessageSchedule_idem" ON "MessageSchedule" ("idemKey") WHERE "idemKey" IS NOT NULL');
       await x('CREATE INDEX IF NOT EXISTS "MessageSchedule_cand" ON "MessageSchedule" ("candidateId","status")');
       await x('CREATE INDEX IF NOT EXISTS "MessageSchedule_app" ON "MessageSchedule" ("applicationId","trigger")');
@@ -677,9 +684,10 @@ async function create(user, b = {}, { now = new Date() } = {}) {
   const skipped = [];
   const newCount = v.summary.manual ? WINDOW_MAX : v.summary.total;
   const key = txt(b.idempotencyKey, 80);
+  const batchId = `bt_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
   for (const cid of ids) {
     // eslint-disable-next-line no-await-in-loop
-    const one = await createOne(user, cid, { b, spec, summary: v.summary, settings, channel, SM, newCount, key, now });
+    const one = await createOne(user, cid, { b, spec, summary: v.summary, settings, channel, SM, newCount, key, now, batchId });
     if (one.created) created.push(one.created);
     else if (one.refused) refused.push(one.refused);
     else if (one.skipped) skipped.push(one.skipped);
@@ -743,6 +751,8 @@ async function createOne(user, cid, ctx) {
     spec.kind === 'recurring' ? (spec.endMode === 'count' ? spec.totalCount : null) : (spec.kind === 'dates' ? spec.slots.length : 1), spec.kind === 'recurring' && spec.endMode === 'until' ? spec.endDate : null,
     spec.timezone, spec.windowStart, spec.windowEnd, user.id, who(user), t, t, idem, hist);
     if (spec.kind === 'dates') await x('UPDATE "MessageSchedule" SET "slots" = ? WHERE "id" = ?', JSON.stringify({ dates: spec.dates, times: spec.times }), sid);
+    await x('UPDATE "MessageSchedule" SET "name" = ?, "messageType" = ?, "batchId" = ?, "note" = ? WHERE "id" = ?',
+      txt(b.name, 100) || null, MESSAGE_TYPES.includes(b.messageType) ? b.messageType : null, ctx.batchId || null, txt(b.note, 500) || null, sid);
   } catch (e) {
     if (/UNIQUE/i.test(String(e.message)) && idem) { const had = (await q('SELECT * FROM "MessageSchedule" WHERE "idemKey" = ?', idem))[0]; if (had) return { created: { candidateId: cid, name: cand.name, scheduleId: had.id, repeated: true } }; }
     throw e;
@@ -876,6 +886,22 @@ async function edit(user, id, b = {}, { now = new Date() } = {}) {
   return getOne(user, s.id);
 }
 
+// THE SCHEDULE'S NAME, TYPE AND BATCH (the Scheduled Messages table, founder 2026-12-07): the name typed on the create screen, else the
+// automatic trigger's label, else the first words; the type typed, else read from the trigger; one create = one batch (its recipients),
+// older schedules grouped by who made them, the words, the way and the first minute
+const TRIGGER_TYPE = { interview_reminder: 'Reminder', joining_reminder: 'Reminder', interview_confirmation: 'Reminder', application_followup: 'Follow-up', response_followup: 'Follow-up', interview_followup: 'Follow-up', client_feedback: 'Follow-up', document_request: 'Notification', selection: 'Notification', application_received: 'Notification' };
+function typeOf(s) { return s.messageType || (s.trigger ? (TRIGGER_TYPE[s.trigger] || 'Notification') : 'Custom'); }
+function titleOf(s) {
+  const trig = s.trigger ? ((TRIGGERS.find((t) => t.key === s.trigger) || {}).label || s.trigger) : null;
+  const words = String(s.body || '').replace(/\s+/g, ' ').trim();
+  return {
+    title: s.name || trig || (words.length > 60 ? `${words.slice(0, 57)}…` : words) || 'Message',
+    messageType: typeOf(s),
+    batchId: s.trigger ? s.id : (s.batchId || `old:${s.createdById || ''}|${s.channel}|${String(s.startAt).slice(0, 16)}|${words.slice(0, 120)}`),
+    note: s.note || null,
+  };
+}
+
 // ------------------------------------------------------------------ the page: list, counts, filters, export
 const csvList = (v) => String(v || '').split(',').map((s) => decodeURIComponent(s.trim())).filter(Boolean);
 function rangeOf(qs, now = new Date()) {
@@ -913,6 +939,8 @@ async function listAll(user, qs = {}, { exportAll = false, now = new Date() } = 
   const fCh = csvList(qs.channel);
   const fSt = csvList(qs.status);
   const fKind = csvList(qs.kind);
+  const fBy = csvList(qs.createdBy);
+  const fType = csvList(qs.messageType);
   const qText = String(qs.candidate || qs.q || '').trim().toLowerCase();
   const range = rangeOf(qs, now);
   const inRange = (s) => {
@@ -926,10 +954,26 @@ async function listAll(user, qs = {}, { exportAll = false, now = new Date() } = 
     && (!fReq.length || fReq.includes(s.requirementId || ''))
     && (!fCh.length || fCh.includes(s.channel))
     && (!fKind.length || fKind.includes(s.trigger ? 'automatic' : s.kind))
-    && (!qText || (ok.get(s.candidateId).name || '').toLowerCase().includes(qText) || (acc.level === 'full' && qText.replace(/\D/g, '').length >= 4 && String(ok.get(s.candidateId).phone || '').replace(/\D/g, '').includes(qText.replace(/\D/g, '')))) // a phone match needs 4+ digits typed ("Sa c2" is a name, not a number)
+    && (!fBy.length || fBy.includes(s.createdById || 'system'))
+    && (!fType.length || fType.includes(typeOf(s)))
+    && (!qText || (ok.get(s.candidateId).name || '').toLowerCase().includes(qText) || `${s.name || ''} ${s.body || ''} ${s.trigger ? (TRIGGERS.find((t) => t.key === s.trigger) || {}).label || '' : ''}`.toLowerCase().includes(qText) || (acc.level === 'full' && qText.replace(/\D/g, '').length >= 4 && String(ok.get(s.candidateId).phone || '').replace(/\D/g, '').includes(qText.replace(/\D/g, '')))) // a phone match needs 4+ digits typed ("Sa c2" is a name, not a number)
     && inRange(s));
   const counts = { total: base.length };
   STATUSES.forEach((st) => { counts[st] = base.filter((s) => s.status === st).length; });
+  // THE MESSAGES THEMSELVES (the cards, founder 2026-12-07): upcoming in the next 7 days, sent today, failed, pending (waiting to go), skipped
+  {
+    const today = istDay(now);
+    const in7 = now.getTime() + 7 * DAY;
+    const occ = base.flatMap((sc) => occOfS(sc));
+    counts.msg = {
+      upcoming7: occ.filter((o) => o.status === 'planned' && Date.parse(o.sendAt) >= now.getTime() && Date.parse(o.sendAt) < in7).length,
+      sentToday: occ.filter((o) => ['sent', 'delivered'].includes(o.status) && o.sentAt && istDay(o.sentAt) === today).length,
+      failed: occ.filter((o) => o.status === 'failed').length,
+      pending: occ.filter((o) => ['planned', 'sending'].includes(o.status)).length,
+      skipped: occ.filter((o) => o.status === 'skipped').length,
+      total: occ.length,
+    };
+  }
   const tab = STATUSES.includes(qs.tab) ? qs.tab : 'all';
   mine = base.filter((s) => (tab === 'all' || s.status === tab) && (!fSt.length || fSt.includes(s.status)));
   const facets = {
@@ -938,14 +982,19 @@ async function listAll(user, qs = {}, { exportAll = false, now = new Date() } = 
     channel: CHANNELS.map((c) => ({ value: c, label: c, count: base.filter((s) => s.channel === c).length })),
     status: STATUSES.map((st) => ({ value: st, label: st[0].toUpperCase() + st.slice(1), count: base.filter((s) => s.status === st).length })),
     kind: [['one-time', 'One-time'], ['recurring', 'Recurring'], ['automatic', 'Automatic (ATS trigger)']].map(([value, label]) => ({ value, label, count: base.filter((s) => (s.trigger ? 'automatic' : s.kind) === value).length })),
+    createdBy: [...new Set(base.map((s) => s.createdById || 'system'))].map((id) => ({ value: id, label: id === 'system' ? 'TeamLink (automatic)' : (base.find((s) => s.createdById === id) || {}).createdBy || users.get(id) || 'Unknown', count: base.filter((s) => (s.createdById || 'system') === id).length })),
+    messageType: [...MESSAGE_TYPES, 'Custom'].map((t) => ({ value: t, label: t, count: base.filter((s) => typeOf(s) === t).length })).filter((o) => o.count),
   };
   if (acc.level === 'count') return { status: 200, access: 'count', countOnly: true, counts, note: 'Your team sees only the numbers. The recruiter and the team lead see the messages.' };
   const limit = exportAll ? 20000 : Math.min(500, Math.max(1, intOr(qs.limit, 200)));
   const rows = mine.slice(0, limit).map((s) => {
     const c = ok.get(s.candidateId);
-    return shapeSchedule(s, occOfS(s), {
-      candidate: { id: c.id, name: c.name, phone: c.phone || null, email: c.email || null }, requirement: s.requirementId && reqs.get(s.requirementId) ? reqs.get(s.requirementId).title : null, recruiter: users.get(s.recruiterId) || null,
-    }, true);
+    return {
+      ...shapeSchedule(s, occOfS(s), {
+        candidate: { id: c.id, name: c.name, phone: c.phone || null, email: c.email || null }, requirement: s.requirementId && reqs.get(s.requirementId) ? reqs.get(s.requirementId).title : null, recruiter: users.get(s.recruiterId) || null,
+      }, true),
+      ...titleOf(s),
+    };
   });
   return { status: 200, access: 'full', countOnly: false, scope: acc.scope, counts, rows, total: mine.length, facets, tab, canCreate: acc.canCreate };
 }
@@ -1474,7 +1523,158 @@ async function occAction(user, occId, action, b = {}, { now = new Date() } = {})
   return { ...(await getOne(user, s.id)), message: `${note}.` };
 }
 
+// ------------------------------------------------------------------ the create screen (founder 2026-12-07)
+// WHO GETS IT: All candidates / By requirement / By recruiter / By team / Custom (picked people), narrowed by step, client, place and the
+// day they were added. Only applications this login may see (utils/scope.js applicationWhere); one line per person (their latest
+// application in the set). Each person is checked as the send will check them (scheduledMessages.checkMessage: number / email for the
+// way, do not contact, consent withdrawn, replied STOP, channel connected) -> eligible, or excluded WITH the reason. A person who already
+// has a message of this schedule planned within an hour of the first time is flagged (a clash).
+async function recipients(user, b = {}, { now = new Date() } = {}) {
+  await ensure();
+  const acc = await scopeOf(user);
+  if (acc.error) return acc;
+  if (!acc.canCreate) return { status: 403, error: 'Your team sees only the number of scheduled messages.' };
+  const { applicationWhere } = require('./scope'); // eslint-disable-line global-require
+  const SM = require('./scheduledMessages'); // eslint-disable-line global-require
+  const mode = ['all', 'requirement', 'recruiter', 'team', 'custom'].includes(b.mode) ? b.mode : 'requirement';
+  const list = (v) => (Array.isArray(v) ? v : String(v || '').split(',')).map((x) => String(x).trim()).filter(Boolean);
+  const and = [applicationWhere(user)];
+  if (mode === 'requirement') { const ids = list(b.requirementIds); if (!ids.length) return { status: 200, eligible: [], excluded: [], total: 0, note: 'Pick a requirement.' }; and.push({ requirementId: { in: ids } }); }
+  if (mode === 'recruiter') { const ids = list(b.recruiterIds); if (!ids.length) return { status: 200, eligible: [], excluded: [], total: 0, note: 'Pick a recruiter.' }; and.push({ ownerRecruiterId: { in: ids } }); }
+  if (mode === 'team') {
+    const tl = String(b.teamTlId || '').trim();
+    if (!tl) return { status: 200, eligible: [], excluded: [], total: 0, note: 'Pick a team.' };
+    const team = await require('./atsHistoryPeople').teamOf(tl).catch(() => null); // eslint-disable-line global-require
+    const ids = [tl, ...((team && team.ids) || [])];
+    and.push({ OR: [{ ownerRecruiterId: { in: ids } }, { requirement: { tlId: tl } }] });
+  }
+  if (mode === 'custom') { const ids = list(b.candidateIds); if (!ids.length) return { status: 200, eligible: [], excluded: [], total: 0, note: 'Add the candidates.' }; and.push({ candidateId: { in: ids } }); }
+  const stages = list(b.stages);
+  if (stages.length) and.push({ stage: { in: stages } });
+  else and.push({ stage: { notIn: ['REJECTED', 'JOINED', 'HIRED'] } }); // by default the people still in process
+  if (b.clientId) and.push({ requirement: { clientId: String(b.clientId) } });
+  if (b.location) and.push({ requirement: { location: { contains: String(b.location).trim() } } });
+  if (validDay(b.addedFrom)) and.push({ createdAt: { gte: new Date(`${b.addedFrom}T00:00:00+05:30`) } });
+  if (validDay(b.addedTo)) and.push({ createdAt: { lt: new Date(Date.parse(`${b.addedTo}T00:00:00+05:30`) + DAY) } });
+  const apps = await prisma.application.findMany({
+    where: { AND: and }, orderBy: { updatedAt: 'desc' }, take: 5000,
+    select: { id: true, stage: true, candidateId: true, requirement: { select: { title: true, client: { select: { name: true } } } }, candidate: { select: { id: true, name: true, phone: true, email: true, doNotContact: true, consentStatus: true } } },
+  });
+  const seen = new Set();
+  const people = apps.filter((a) => a.candidate && !seen.has(a.candidateId) && seen.add(a.candidateId));
+  const channel = CHANNELS.includes(b.channel) ? b.channel : 'WhatsApp';
+  const settings = await SR.loadSettings();
+  const body = String(b.body || 'Hi {name}').slice(0, SM.MAX_BODY);
+  const firstMs = b.startAt ? Date.parse(b.startAt) : NaN;
+  const eligible = []; const excluded = [];
+  for (const a of people.slice(0, MAX_BULK + 200)) { // eslint-disable-line no-restricted-syntax
+    const c = a.candidate;
+    const row = { candidateId: c.id, applicationId: a.id, name: c.name, phone: c.phone || null, email: c.email || null, requirement: a.requirement ? a.requirement.title : null, client: a.requirement && a.requirement.client ? a.requirement.client.name : null, stage: a.stage };
+    // eslint-disable-next-line no-await-in-loop
+    const m = await SM.checkMessage(c, { channel, subject: b.subject, body }, settings);
+    if (m.error && m.status !== 400) { excluded.push({ ...row, reason: m.error }); continue; } // eslint-disable-line no-continue
+    if (!Number.isNaN(firstMs)) {
+      // eslint-disable-next-line no-await-in-loop
+      const near = await q('SELECT COUNT(*) AS n FROM "ScheduledReminder" WHERE "candidateId" = ? AND "status" = \'planned\' AND ABS((julianday("sendAt") - julianday(?)) * 1440) <= 60', c.id, new Date(firstMs).toISOString());
+      if (Number(near[0].n) > 0) row.clash = 'Another message is already planned for this candidate within an hour of this time.';
+    }
+    eligible.push(row);
+  }
+  const over = Math.max(0, eligible.length - MAX_BULK);
+  return { status: 200, mode, channel, total: people.length, eligible: eligible.slice(0, MAX_BULK), excluded, over, max: MAX_BULK };
+}
+// A TEST before the real send: to the number or email typed in the test box at that moment, never one read from a staff record
+// (founder 2026-12-07: "employees & recruiters yokka personal numbers ni dheyniki use cheyyoddhu"); the words filled with a sample candidate
+async function sendTest(user, b = {}) {
+  const acc = await scopeOf(user);
+  if (acc.error) return acc;
+  const channel = CHANNELS.includes(b.channel) ? b.channel : 'WhatsApp';
+  const core = require('./messagingCore'); // eslint-disable-line global-require
+  const raw = String(b.to || '').trim();
+  let to = '';
+  if (channel === 'Email') { if (!core.validEmail(raw)) return { status: 400, error: 'Type the email address the test should go to.' }; to = raw; } else {
+    const m = core.normalizeMobile(raw);
+    if (!m.ok) return { status: 400, error: 'Type the mobile number the test should go to (10 digits).' };
+    to = m.e164;
+  }
+  const SM = require('./scheduledMessages'); // eslint-disable-line global-require
+  const sample = { name: 'Ravi', recruiter: user.name || 'Recruiter', company: 'TeamLink', requirement: b.requirement || 'Assistant Professor', client: b.client || 'the client' };
+  const text = `[TEST] ${SM.fill(String(b.body || ''), sample)}`.slice(0, 1500);
+  const r = await require('./messaging').send(channel, { to, subject: `[TEST] ${b.subject || 'A message from TeamLink'}`, text, meta: { audience: 'test' } }); // eslint-disable-line global-require
+  await logAudit({ userId: user.id, actorName: who(user), action: 'Scheduled message test sent', entity: 'User', entityId: user.id, toValue: `${channel} to a typed address: ${r.ok ? 'sent' : r.error || 'not sent'}` }).catch(() => {});
+  return r.ok ? { status: 200, ok: true, message: `Test sent on ${channel}.${channel === 'WhatsApp' ? ' (WhatsApp delivers a plain message only to a number that wrote to the company number in the last 24 hours.)' : ''}` } : { status: 502, error: `The test was not sent: ${r.error || 'the provider refused it'}.` };
+}
+// THE PICKERS of the create screen: the requirements, recruiters, teams and clients of the people this login may see, with counts
+async function pickers(user) {
+  const acc = await scopeOf(user);
+  if (acc.error) return acc;
+  const { applicationWhere } = require('./scope'); // eslint-disable-line global-require
+  const apps = await prisma.application.findMany({
+    where: { AND: [applicationWhere(user), { stage: { notIn: ['REJECTED', 'JOINED', 'HIRED'] } }] },
+    select: { candidateId: true, ownerRecruiterId: true, requirementId: true, stage: true, requirement: { select: { title: true, reqCode: true, status: true, tlId: true, clientId: true, client: { select: { name: true } } } } },
+    take: 20000,
+  });
+  const reqs = new Map(); const recs = new Map(); const tls = new Map(); const clients = new Map(); const stages = new Map();
+  apps.forEach((a) => {
+    const r = a.requirement;
+    if (r) {
+      const k = reqs.get(a.requirementId) || { id: a.requirementId, title: r.title, code: r.reqCode || null, client: r.client ? r.client.name : null, open: !['CLOSED', 'Closed', 'CANCELLED'].includes(r.status), people: new Set() };
+      k.people.add(a.candidateId); reqs.set(a.requirementId, k);
+      if (r.tlId) { const t = tls.get(r.tlId) || { id: r.tlId, people: new Set() }; t.people.add(a.candidateId); tls.set(r.tlId, t); }
+      if (r.clientId) { const c = clients.get(r.clientId) || { id: r.clientId, name: r.client ? r.client.name : 'Client', people: new Set() }; c.people.add(a.candidateId); clients.set(r.clientId, c); }
+    }
+    if (a.ownerRecruiterId) { const k = recs.get(a.ownerRecruiterId) || { id: a.ownerRecruiterId, people: new Set() }; k.people.add(a.candidateId); recs.set(a.ownerRecruiterId, k); }
+    stages.set(a.stage, (stages.get(a.stage) || 0) + 1);
+  });
+  const ids = [...new Set([...recs.keys(), ...tls.keys()])];
+  const us = ids.length ? await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }) : [];
+  const nm = new Map(us.map((u) => [u.id, u.name]));
+  const out = (m, extra = () => ({})) => [...m.values()].map((v) => ({ ...v, ...extra(v), people: v.people.size })).sort((p, r) => r.people - p.people);
+  return {
+    status: 200,
+    requirements: out(reqs).filter((r) => r.open),
+    recruiters: out(recs, (v) => ({ name: nm.get(v.id) || 'Recruiter' })),
+    teams: out(tls, (v) => ({ name: nm.get(v.id) || 'Team lead' })),
+    clients: out(clients),
+    stages: [...stages.entries()].map(([code, n]) => ({ code, people: n })).sort((p, r) => r.people - p.people),
+    messageTypes: MESSAGE_TYPES,
+  };
+}
+
+// CUSTOM SEGMENT: find candidates in this login's area by name or mobile (10 at a time)
+async function findCandidates(user, qtext) {
+  const acc = await scopeOf(user);
+  if (acc.error) return acc;
+  const t = String(qtext || '').trim();
+  if (t.length < 2) return { status: 200, rows: [] };
+  const { candidateWhere } = require('./scope'); // eslint-disable-line global-require
+  const digits = t.replace(/\D/g, '');
+  const rows = await prisma.candidate.findMany({
+    where: { AND: [candidateWhere(user), digits.length >= 4 ? { phone: { contains: digits } } : { name: { contains: t } }] },
+    select: { id: true, name: true, phone: true }, take: 10, orderBy: { createdAt: 'desc' },
+  });
+  return { status: 200, rows: rows.map((r) => ({ id: r.id, name: r.name, phone: r.phone ? `…${String(r.phone).replace(/\D/g, '').slice(-4)}` : '' })) };
+}
+
+// DRAFTS: the create screen saved as it is, for this login only (AppSetting msgdraft.<userId>.<id>); nothing is scheduled
+const DRAFT = (u, id) => `msgdraft.${u}.${id}`;
+async function saveDraft(user, b = {}) {
+  const id = /^[a-z0-9]{6,20}$/i.test(String(b.id || '')) ? b.id : Math.random().toString(36).slice(2, 12);
+  const v = JSON.stringify({ id, form: b.form || {}, name: txt((b.form || {}).name, 100) || 'Untitled draft', at: nowIso() });
+  await prisma.appSetting.upsert({ where: { key: DRAFT(user.id, id) }, create: { key: DRAFT(user.id, id), value: v }, update: { value: v } });
+  return { status: 200, ok: true, id, message: 'Draft saved. Nothing is scheduled until you press Schedule message.' };
+}
+async function listDrafts(user) {
+  const rows = await prisma.appSetting.findMany({ where: { key: { startsWith: `msgdraft.${user.id}.` } }, select: { value: true } });
+  return { status: 200, drafts: rows.map((r) => { try { return JSON.parse(r.value); } catch { return null; } }).filter(Boolean).sort((p, r) => String(r.at).localeCompare(String(p.at))) };
+}
+async function deleteDraft(user, id) {
+  await prisma.appSetting.deleteMany({ where: { key: DRAFT(user.id, String(id || '')) } });
+  return { status: 200, ok: true };
+}
+
 module.exports = {
+  recipients, sendTest, saveDraft, listDrafts, deleteDraft, pickers, findCandidates, MESSAGE_TYPES,
   stopIds,
   CHANNELS, TIMEZONES, TRIGGERS, TRIGGER_KEY, STATUSES, OCC_STATUSES, MAX_OCCURRENCES, MAX_PLANNED_CANDIDATE, WINDOW_DAYS, WINDOW_MAX, EXPORT_HEADERS, NO_RESPONSE,
   ensure, migrateExisting, adoptRow, timesOf, planTimes, summaryOf, cleanSpec, validateSpec, frequencyLabel,
