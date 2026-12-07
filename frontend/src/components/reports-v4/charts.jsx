@@ -24,7 +24,8 @@ const short = (n) => (n >= 100000 ? `${Math.round(n / 1000)}K` : n >= 1000 ? `${
 
 //   labels: ['06 Oct', …]; series: [{ name, tone, values: [..] }]
 // onPick(i): a click on the chart opens the point nearest the pointer (founder 2026-11-26: "veeti meedha click chesthey, avi open avvali")
-export function TrendLines({ labels = [], series = [], height = 280, onPick = null }) {
+// partialLast (founder 2026-12-07): the last point is a period still running (this month so far) - its segment is dashed, its label says so
+export function TrendLines({ labels = [], series = [], height = 280, onPick = null, partialLast = false }) {
   const box = useRef(null);
   const [w, setW] = useState(460);
   const [hover, setHover] = useState(-1);
@@ -86,10 +87,13 @@ export function TrendLines({ labels = [], series = [], height = 280, onPick = nu
           const c = COLORS[s.tone] || COLORS.blue;
           const line = s.values.map((v, i) => `${i ? 'L' : 'M'}${x(i)},${y(v)}`).join('');
           const area = `${line}L${x(n - 1)},${y(0)}L${x(0)},${y(0)}Z`;
+          const dash = partialLast && n > 1;
+          const solid = dash ? s.values.slice(0, n - 1).map((v, i) => `${i ? 'L' : 'M'}${x(i)},${y(v)}`).join('') : line;
           return (
             <g key={s.name}>
               {si === 0 && <path d={area} fill={c} opacity="0.08" />}
-              <path d={line} fill="none" stroke={c} strokeWidth="2" strokeLinejoin="round" />
+              <path d={solid} fill="none" stroke={c} strokeWidth="2" strokeLinejoin="round" />
+              {dash && <path d={`M${x(n - 2)},${y(s.values[n - 2])}L${x(n - 1)},${y(s.values[n - 1])}`} fill="none" stroke={c} strokeWidth="2" strokeDasharray="5 4" />}
               {n <= 40 && s.values.map((v, i) => (
                 // eslint-disable-next-line react/no-array-index-key
                 <circle key={i} cx={x(i)} cy={y(v)} r={hover === i ? 4.5 : 3.2} fill={c} stroke="#fff" strokeWidth="1.5" />
@@ -101,7 +105,7 @@ export function TrendLines({ labels = [], series = [], height = 280, onPick = nu
       </svg>
       {hover >= 0 && (
         <div className="rv4-tip" style={{ left: Math.min(Math.max(x(hover) - 70, 0), w - 150) }}>
-          <b>{labels[hover]}</b>{onPick && <em style={{ fontStyle: 'normal', opacity: 0.7 }}> · click to open</em>}
+          <b>{labels[hover]}{partialLast && hover === n - 1 ? ' (so far)' : ''}</b>{onPick &&<em style={{ fontStyle: 'normal', opacity: 0.7 }}> · click to open</em>}
           {series.map((s) => (
             <span key={s.name}><i style={{ background: COLORS[s.tone] || COLORS.blue }} />{s.name}: {fmtNum(Number(s.values[hover]) || 0)}</span>
           ))}
@@ -119,7 +123,8 @@ export function FunnelShape({ steps = [] }) {
   const W = 120;
   // Each band's width follows its share of the first step, with a floor so
   // a small step is still visible.
-  const widthOf = (v) => W * (first > 0 ? Math.max(0.22, Math.min(1, (Number(v) || 0) / first)) : 0.22);
+  // (founder 2026-12-07: "shape numbers ki proportional kadu") the floor is only a sliver now, so the shape follows the numbers
+  const widthOf = (v) => W * (first > 0 ? Math.max(0.06, Math.min(1, (Number(v) || 0) / first)) : 0.06);
   return (
     <div className="rv4-funnel">
       <svg className="rv4-funnel-svg" width={W} height={steps.length * (H + 3)} viewBox={`0 0 ${W} ${steps.length * (H + 3)}`} aria-hidden="true">
@@ -139,7 +144,9 @@ export function FunnelShape({ steps = [] }) {
             {s.onClick && Number(s.value) > 0
               ? <button type="button" className="rv4-num-btn" onClick={s.onClick} title="Show who is behind this number">{fmtNum(Number(s.value))}</button>
               : <span className="rv4-fl-val">{fmtNum(Number(s.value) || 0)}</span>}
-            <span className="rv4-fl-pct">{s.pct === null || s.pct === undefined ? '' : `${s.pct}%`}</span>
+            <span className="rv4-fl-pct" title="Share of all applications">{s.pct === null || s.pct === undefined ? '' : `${s.pct}%`}</span>
+            {/* step to step (2026-12-07): how many of the step above got here */}
+            <span className="rv4-fl-step" title={i ? `${s.step}% of ${steps[i - 1].label} reached ${s.label}` : ''}>{i && s.step !== null && s.step !== undefined ? `→ ${s.step}%` : ''}</span>
           </li>
         ))}
       </ul>

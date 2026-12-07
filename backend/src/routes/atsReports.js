@@ -763,7 +763,9 @@ function buildRecruitment(ctx) {
   const apps = t.add('applications', 'Applications', 'app');
   const pipeline = t.add('pipeline', 'In Pipeline', 'app', 'not rejected or joined');
   const byPipe = {};
-  ['interview', 'selected', 'offer', 'joined', 'rejected', 'hold'].forEach((id) => {
+  // THE CARDS ADD UP (founder Reports review 2026-12-07): Applications = In process + On hold + Joined + Dropped + Rejected - a person
+  // who joined and then left is Dropped, not Joined and not In process, so Dropped has its own card
+  ['interview', 'selected', 'offer', 'joined', 'rejected', 'hold', 'dropped'].forEach((id) => {
     byPipe[id] = t.add(id, PIPE.find((g) => g.id === id).label, 'app', 'current stage');
   });
   ctx.apps.forEach((x) => {
@@ -783,8 +785,13 @@ function buildRecruitment(ctx) {
     { key: 'pipeline', label: 'In Pipeline', drill: 'app' },
     ...PIPE.map((p) => ({ key: p.id, label: p.label, drill: 'app' })),
     { key: 'conv', label: 'Conversion', type: 'pct' },
+    // EVER REACHED (founder 2026-12-07: "Interview current step, Joined ever reached - rendu same definition lo pettu"): a person who
+    // reached a later step counts in every earlier one, so Ever joined <= Ever at interview <= Ever shortlisted on every row
+    { key: 'everShort', label: 'Ever shortlisted', drill: 'app' },
+    { key: 'everIv', label: 'Ever at interview', drill: 'app' },
+    { key: 'everJoined', label: 'Ever joined', drill: 'app' },
   ], {
-    sub: 'Where each application is now, in the Candidates screen\'s stages. In Pipeline is everything not rejected or joined (Hold included). Conversion is Joined ÷ Applications.',
+    sub: 'Where each application is now, in the Candidates screen\'s stages. In Pipeline is everything not rejected, joined or on hold. Conversion is Joined ÷ Applications. The three "Ever" columns count everyone who ever reached that step (a later step counts in every earlier one; a person who joined and then left counts as ever joined).',
     groupBy,
     groupings: Object.entries(RECRUITMENT_GROUPS).map(([id, x]) => ({ id, label: x.label })),
     paged: true,
@@ -797,6 +804,11 @@ function buildRecruitment(ctx) {
     row.cells.applications.add(x.id);
     if (x.inPipeline) row.cells.pipeline.add(x.id);
     row.cells[x.pipe.id].add(x.id);
+    const everJ = JOINED_STAGES.includes(x.stage);
+    const everI = everJ || x.reached('interview') || x.reached('selected');
+    if (everI || x.reached('shortlisted') || x.reached('shared')) row.cells.everShort.add(x.id);
+    if (everI) row.cells.everIv.add(x.id);
+    if (everJ) row.cells.everJoined.add(x.id);
   });
   sec.rows.forEach((r) => derive(r.cells));
   if (!g.order) sec.sort = (a, b) => b.cells.applications.n - a.cells.applications.n;
@@ -1000,8 +1012,9 @@ function buildRequirements(ctx) {
     if (!inReport.has(x.req.id)) return;
     const c = sec.row(x.req.id).cells;
     c.candidates.add(x.id);
-    if (x.reached('interview')) c.interviews.add(x.id);
-    if (x.reached('selected')) c.selected.add(x.id);
+    // ever reached (2026-12-07): a person who was selected or joined counts as interviewed too, so Joined <= Interviews on every row
+    if (x.reached('interview') || x.reached('selected') || x.joined) c.interviews.add(x.id);
+    if (x.reached('selected') || x.joined) c.selected.add(x.id);
     if (x.joined) c.joined.add(x.id);
     if (!x.req.recruiter && x.recruiter.key !== '—') {
       if (!recruiterSeen.has(x.req.id)) recruiterSeen.set(x.req.id, new Set());
@@ -2302,7 +2315,7 @@ const REPORTS = {
   quality: { title: 'Source quality', build: PLUS.buildSourceQuality },
   targets: { title: 'Results vs target', build: PLUS.buildTargets, appDate: null, prepare: PLUS.prepareTargets },
   // B8: people added to a job although they did not meet its rules.
-  overrides: { title: 'Added by override', build: FITR.buildOverrides, appDate: null, prepare: FITR.prepareOverrides },
+  overrides: { title: 'Added without requirement match', build: FITR.buildOverrides, appDate: null, prepare: FITR.prepareOverrides },
   // ATS-100 B6.3: campaign / campus drive / referral -> joined, with cost (utils/campaignReport.js).
   campaigns: { title: 'Campaign performance', build: CAMP.build, prepare: CAMP.prepare },
   // ATS-100 B9.3 (utils/costPerHire.js): the period's counted joinings and what they cost.

@@ -129,7 +129,7 @@ export const ATS_REPORT_TABS = [
   // missing details, wrong values, duplicates, no-shows and rejection reasons of the candidates in view (founder note 2026-12-05)
   ['profilequality', 'Profile quality'],
   // B8: people added to a job although they did not meet its rules (utils/fitReports.js).
-  ['overrides', 'Added by override'],
+  ['overrides', 'Added without requirement match'],
   // Section 17 (2026-10-03, utils/reportsPlus.js).
   ['timetofill', 'Time to fill'],
   ['quality', 'Source quality'],

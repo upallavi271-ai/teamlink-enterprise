@@ -31,10 +31,12 @@
 .rv4 .rv4-filtered{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--ink-soft);margin:-6px 0 12px}
 
 /* --- KPI row: seven across on a laptop ------------------------------------ */
-.rv4 .rv4-kpis{grid-template-columns:repeat(7,minmax(0,1fr));gap:12px}
+.rv4 .rv4-kpis{grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.rv4 .rv4-kpis-2{grid-template-columns:repeat(7,minmax(0,1fr))}
 .rv4 .rv4-kpis .ak-kpi{padding:14px 12px;gap:11px}
 .rv4 .rv4-kpis .ak-kpi-value{font-size:23px}
-.rv4 .rv4-kpis .ak-kpi-label{white-space:normal;line-height:1.2}
+.rv4 .rv4-kpis .ak-kpi-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
+.rv4 .rv4-kpis .ak-kpi{min-height:84px;height:100%}
 /* compact: the shell caps the content column, so always */
 .rv4 .rv4-kpis{gap:10px}
 .rv4 .rv4-kpis .ak-kpi{padding:12px 10px;gap:9px}
@@ -46,7 +48,7 @@
 @media (max-width:700px){.rv4 .rv4-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* --- rows of three panels, in the reference's proportions ------------------- */
-.rv4 .rv4-row{display:grid;gap:14px;margin-bottom:14px;align-items:stretch}
+.rv4 .rv4-row{display:grid;gap:14px;margin-bottom:14px;align-items:start}
 .rv4 .rv4-r2{grid-template-columns:minmax(0,1.3fr) minmax(0,1.15fr) minmax(0,.95fr)}
 .rv4 .rv4-r3{grid-template-columns:minmax(0,1.25fr) minmax(0,1.25fr) minmax(0,.85fr)}
 .rv4 .rv4-r4{grid-template-columns:minmax(0,1.1fr) minmax(0,1.05fr) minmax(0,1.15fr)}
@@ -162,9 +164,9 @@
    above "All reports" filled in one by one and grew (a "Loading..." line, then a chart or a table), pushing the report cards down by up to ~470 px while
    the person was about to click one - so the click landed on another card. Every overview panel now has its full height from the first moment, and a
    long table scrolls inside its panel. */
-.rv4 .rv4-fix .ak-panel{height:360px}
+.rv4 .rv4-fix .ak-panel{height:auto;max-height:400px}
 .rv4 .rv4-fix .ak-panel-body{overflow:auto;min-height:0}
-.rv4 .rv4-fix-s .ak-panel{height:300px}
+.rv4 .rv4-fix-s .ak-panel{height:auto;max-height:340px}
 
 /* ---- Names fit (2026-10-17): recruiter / TL / department names wrap instead of "..." ---- */
 .rv4 .rv4-trunc{max-width:260px;overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere;line-height:1.3}
@@ -175,3 +177,41 @@
 .rv4 .rv4-three{grid-template-columns:repeat(3,minmax(0,1fr))}
 .rv4 .rv4-one{grid-template-columns:minmax(0,1fr)}
 @media (max-width:760px){.rv4 .rv4-two,.rv4 .rv4-three{grid-template-columns:minmax(0,1fr)}}
+
+/* --- founder Reports review 2026-12-07 ----------------------------------------- */
+/* one date control, dd/mm/yyyy */
+.rv4 .rv4-drp{position:relative;display:inline-flex}
+.rv4 .rv4-drp-btn{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.rv4 .rv4-drp-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:40;display:flex;gap:14px;padding:12px;background:var(--paper-raised,#fff);border:1px solid var(--line,#d9dee7);border-radius:10px;box-shadow:0 10px 30px rgba(15,23,42,.14);min-width:420px}
+.rv4 .rv4-drp-presets{display:flex;flex-direction:column;gap:2px;min-width:130px;border-right:1px solid var(--line-soft,#eef1f5);padding-right:10px}
+.rv4 .rv4-drp-p{text-align:left;border:0;background:transparent;padding:7px 10px;border-radius:6px;font:inherit;font-size:13px;color:var(--ink);cursor:pointer}
+.rv4 .rv4-drp-p:hover{background:var(--paper-sunk,#f3f5f9)}
+.rv4 .rv4-drp-p.on{background:#E8F0FE;color:#1F5BD8;font-weight:600}
+.rv4 .rv4-drp-custom{display:flex;flex-direction:column;gap:8px;flex:1}
+.rv4 .rv4-drp-custom label{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--ink-soft)}
+.rv4 .rv4-drp-custom input{font:inherit;font-size:13px;padding:7px 9px;border:1px solid var(--line,#d9dee7);border-radius:6px}
+.rv4 .rv4-drp-err{font-size:11.5px;color:#B42318}
+.rv4 .rv4-btn-primary{background:#1F3B73;color:#fff;border-color:#1F3B73}
+@media (max-width:700px){.rv4 .rv4-drp-pop{flex-direction:column;min-width:260px;right:auto;left:0}.rv4 .rv4-drp-presets{border-right:0;padding-right:0;flex-direction:row;flex-wrap:wrap}}
+/* Showing: ... · Last updated · refresh */
+.rv4 .rv4-showing{display:flex;align-items:center;flex-wrap:wrap;gap:10px;font-size:12.5px;color:var(--ink-soft);margin:-4px 0 12px}
+.rv4 .rv4-showing b{color:var(--ink)}
+.rv4 .rv4-showing-cmp{color:var(--ink-faint)}
+.rv4 .rv4-updated{margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:var(--ink-faint)}
+.rv4 .rv4-refresh{border:1px solid var(--line,#d9dee7);background:var(--paper-raised,#fff);border-radius:6px;width:28px;height:28px;cursor:pointer;font-size:15px;line-height:1;color:var(--ink-soft)}
+.rv4 .rv4-refresh:disabled{opacity:.5;cursor:default}
+/* notes under a chart */
+.rv4 .rv4-note{font-size:11.5px;color:var(--ink-faint);padding:6px 2px 0}
+.rv4 .rv4-note-warn{color:#B54708}
+/* team table: wide, no wrapping, sticky head, a Total row */
+.rv4 .rv4-scroll{overflow:auto;max-height:420px}
+.rv4 .rv4-tl-table th,.rv4 .rv4-tl-table td{white-space:nowrap}
+.rv4 .rv4-tl-table thead th{position:sticky;top:0;background:var(--paper-raised,#fff);z-index:1}
+.rv4 .rv4-row-muted td{color:var(--ink-soft)}
+.rv4 .rv4-row-muted .rv4-tl{color:var(--ink-soft);font-style:italic}
+.rv4 .rv4-total td{font-weight:700;border-top:2px solid var(--line,#d9dee7);background:var(--paper-sunk,#f7f8fb)}
+/* empty recent activity: one line, not a big card */
+.rv4 .rv4-act-none{font-size:12.5px;color:var(--ink-faint);padding:6px 0}
+/* funnel: step to step % */
+.rv4 .rv4-funnel-list li{grid-template-columns:10px minmax(0,1fr) auto 40px 52px}
+.rv4 .rv4-fl-step{font-size:11px;color:#1F7A4D;text-align:right;font-variant-numeric:tabular-nums}

@@ -69,7 +69,7 @@ export const REPORT_GROUPS = [
       { id: 'ops', icon: '⏱️', title: 'Late & waiting', answers: 'What is late: steps past their time, follow-ups not done?', views: [['sla', 'Late steps'], ['followups', 'Follow-ups']] },
       { id: 'rejections', icon: '✋', title: 'Rejections', answers: 'Who rejects people, and why?', views: [['rejections', 'Rejection reasons']] },
       { id: 'profilequality', icon: '🧹', title: 'Profile quality', answers: 'Which profiles miss details, look duplicated or did not come to interviews?', views: [['profilequality', 'Profile quality']] },
-      { id: 'overrides', icon: '⚠️', title: 'Added by override', answers: 'Who was added although they did not fit the requirement, and why?', views: [['overrides', 'Added by override']] },
+      { id: 'overrides', icon: '⚠️', title: 'Added without requirement match', answers: 'Who was added although they did not fit the requirement, and why?', views: [['overrides', 'Added without requirement match']] },
       { id: 'experience', icon: '💬', title: 'Candidate experience', answers: 'How do candidates rate us after interview, offer and joining - complaints, and who leaves the Apply form half-way?', views: [['experience', 'Candidate experience']] },
     ],
   },

@@ -76,15 +76,93 @@ function trendParams(pf) {
 // ONE MEANING PER NUMBER (founder 2026-12-04, the Reports review: "Top Selected 386, Funnel Selected 1,764 ... add a clear metric definition: current
 // stage / total historical / unique / date-period"): the cards are WHERE EACH APPLICATION IS NOW (the Candidates screen's steps); the funnel
 // is how many EVER REACHED each step, so it is always bigger. Each card says which, and its tooltip gives the rule.
+// THE CARDS ADD UP (founder Reports review 2026-12-07: "Cards kalipithe total match avvatledu"): the first row splits Applications into
+// where each one is now, with nothing left over - Applications = In process + On hold + Joined + Dropped + Rejected (a person who joined
+// and then left is Dropped). Each card's (i) gives its rule and the sum. The second row: steps inside In process, and other numbers.
+const FORMULA = 'Applications = In process + On hold + Joined + Dropped + Rejected.';
 const KPIS = [
-  { key: 'applications', label: 'Applications', word: 'added in the dates', def: 'Every application added in the dates picked (TeamLink ATS and Job Portal responses).', icon: 'file', tone: 'blue' },
-  { key: 'pipeline', label: 'In process', word: 'now', def: 'Applications not rejected and not joined, where they stand now (Hold included).', icon: 'users', tone: 'green' },
-  { key: 'interview', label: 'At interview', word: 'step now', def: 'Applications at an interview step now. The funnel below counts everyone who ever reached an interview.', icon: 'calendar', tone: 'violet' },
-  { key: 'selected', label: 'Selected', word: 'step now, not joined', def: 'Applications at Selected now (not joined yet). The funnel below counts everyone ever selected, joined included.', icon: 'check', tone: 'teal' },
-  { key: 'joined', label: 'Joined', word: 'all who joined', def: 'Applications that joined (a person who left after joining is shown apart as Dropped).', icon: 'handshake', tone: 'green' },
-  { key: 'rejected', label: 'Rejected', word: 'now', def: 'Applications rejected, where they stand now.', icon: 'x', tone: 'red', bad: true },
-  { key: 'hold', label: 'On hold', word: 'now', def: 'Applications on hold now.', icon: 'pause', tone: 'slate', bad: true },
+  { key: 'applications', label: 'Applications', word: 'added in the dates', def: `Every application added in the dates picked (TeamLink ATS and Job Portal responses). ${FORMULA}`, icon: 'file', tone: 'blue' },
+  { key: 'pipeline', label: 'In process', word: 'moving now', def: `Applications still moving: not on hold, not rejected, not joined, not dropped. ${FORMULA}`, icon: 'users', tone: 'green' },
+  { key: 'hold', label: 'On hold', word: 'now', def: `Applications on hold now. ${FORMULA}`, icon: 'pause', tone: 'slate', bad: true },
+  { key: 'joined', label: 'Joined', word: 'still working', def: `Applications that joined and have not left. ${FORMULA}`, icon: 'handshake', tone: 'green' },
+  { key: 'dropped', label: 'Dropped', word: 'joined, then left', def: `Joined and then left (or did not continue). ${FORMULA}`, icon: 'x', tone: 'amber', bad: true },
+  { key: 'rejected', label: 'Rejected', word: 'now', def: `Applications rejected, where they stand now. ${FORMULA}`, icon: 'x', tone: 'red', bad: true },
 ];
+const KPIS2 = [
+  { key: 'interview', label: 'At interview', word: 'step now', def: 'Inside In process: at an interview step now. The funnel counts everyone who ever reached an interview.', icon: 'calendar', tone: 'violet' },
+  { key: 'selected', label: 'Selected', word: 'not joined yet', def: 'Inside In process: at Selected now, not joined yet.', icon: 'check', tone: 'teal' },
+  { key: 'req_open', label: 'Open requirements', word: 'live now', def: 'Requirements open now in your area.', icon: 'briefcase', tone: 'blue' },
+  { key: 'conversion', label: 'Conversion', word: 'joined ÷ applications', def: 'Joined (still working) ÷ Applications.', icon: 'star', tone: 'teal', pct: true },
+];
+
+// ONE DATE CONTROL, DAYS AS dd/mm/yyyy (founder 2026-12-07: "mm/dd/yyyy US format ... single range picker ... Any time dropdown theeseyyi")
+const dmy = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : '');
+function parseDmy(t) {
+  const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(String(t || '').trim());
+  if (!m) return null;
+  const v = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  const d = new Date(`${v}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v ? null : v;
+}
+const istTodayYmd = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+const fyStart = () => { const t = istTodayYmd(); const y = Number(t.slice(0, 4)); return Number(t.slice(5, 7)) >= 4 ? `${y}-04-01` : `${y - 1}-04-01`; };
+const PICKS = [['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'This week'], ['month', 'This month'], ['last_month', 'Last month'], ['this_quarter', 'This quarter'], ['fy', 'This FY'], ['', 'All time']];
+function pickLabel(pf) {
+  if (pf.range === 'custom') return pf.from === fyStart() && pf.to === istTodayYmd() ? 'This FY' : 'Custom';
+  return (PICKS.find(([k]) => k === (pf.range || '')) || [null, 'Custom'])[1];
+}
+function DateRangePicker({ pf, setPf }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  const d = rangeDates(pf.range, pf.from, pf.to);
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [err, setErr] = useState('');
+  useEffect(() => { if (open) { setFrom(dmy(d.from)); setTo(dmy(d.to)); setErr(''); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!open) return undefined;
+    const off = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', off); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', off); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  const pick = (k) => {
+    if (k === 'fy') setPf({ ...pf, range: 'custom', from: fyStart(), to: istTodayYmd() });
+    else setPf({ ...pf, range: k, from: '', to: '' });
+    setOpen(false);
+  };
+  const apply = () => {
+    const f = parseDmy(from); const t = parseDmy(to);
+    if (!f || !t) { setErr('Write both days as dd/mm/yyyy, for example 01/12/2026.'); return; }
+    if (f > t) { setErr('The From day is after the To day.'); return; }
+    setPf({ ...pf, range: 'custom', from: f, to: t }); setOpen(false);
+  };
+  const label = pickLabel(pf);
+  return (
+    <span className="rv4-drp" ref={ref}>
+      <button type="button" className="rv4-btn rv4-drp-btn" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)} title="Pick the dates">
+        <Icon name="calendar" size={16} />
+        <span>{label}{d.from ? ` · ${dmy(d.from)} – ${dmy(d.to || d.from)}` : ''}</span>
+        <span aria-hidden="true">▾</span>
+      </button>
+      {open && (
+        <span className="rv4-drp-pop" role="dialog" aria-label="Dates">
+          <span className="rv4-drp-presets">
+            {PICKS.map(([k, l]) => <button key={k || 'all'} type="button" className={`rv4-drp-p${label === l ? ' on' : ''}`} onClick={() => pick(k)}>{l}</button>)}
+          </span>
+          <span className="rv4-drp-custom">
+            <b>Custom</b>
+            <label>From<input type="text" inputMode="numeric" placeholder="dd/mm/yyyy" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+            <label>To<input type="text" inputMode="numeric" placeholder="dd/mm/yyyy" value={to} onChange={(e) => setTo(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') apply(); }} /></label>
+            {err && <span className="rv4-drp-err">{err}</span>}
+            <button type="button" className="rv4-btn rv4-btn-primary" onClick={apply}>Apply</button>
+          </span>
+        </span>
+      )}
+    </span>
+  );
+}
+const NOT_RECORDED = (key, label) => key === NOT_SET || key === 'n:earlier recruiter' || /not recorded|unassigned/i.test(String(label || ''));
 
 const ACT_ICON = {
   added: 'plus', calls: 'chat', mails: 'send', followUps: 'refresh', reviewed: 'file', sentTl: 'team', sentClient: 'send',
@@ -138,14 +216,22 @@ export default function ReportsOverview({
   const full = allowed && can('recruitment');
   const [error, setError] = useState('');
   const doExport = async (format) => { setError(''); const msg = await onExport(format); if (msg) setError(msg); };
-  const isMonth = pf.range === 'month';
+  const hasDates = !!pf.range;
   const otherFilters = !!(pf.clientId || pf.recruiterId || pf.bdeId);
+  // Refresh (2026-12-07: "Last updated + refresh"): a press reloads every panel
+  const [tick, setTick] = useState(0);
+  const rq = (q) => (tick ? `${q}${q ? '&' : ''}_r=${tick}` : q);
 
   // --- data (every call an existing endpoint; the server scopes it) --------
-  const qDept = queryFor(isMonth ? { compare: 'month' } : {});
-  const qTl = queryFor({ groupBy: 'tl' });
-  const qLoc = queryFor({ groupBy: 'location' });
-  const qPlain = queryFor({});
+  // ▲▼ against the period just before (compare=prev) whenever dates are picked; over all time there is nothing before
+  const qDept = rq(queryFor(hasDates ? { compare: 'prev' } : {}));
+  const qTl = rq(queryFor({ groupBy: 'tl' }));
+  const qLoc = rq(queryFor({ groupBy: 'location' }));
+  const qPlain = rq(queryFor({}));
+  const ttf = useGet(`/ats-reports/timetofill?${qPlain}`, null, allowed && can('timetofill'));
+  const ivs = useGet(`/ats-reports/interviews?${qPlain}`, null, allowed && can('interviews'));
+  const qToday = (() => { const p = new URLSearchParams(qPlain); p.set('range', 'today'); p.delete('from'); p.delete('to'); return p.toString(); })();
+  const ivToday = useGet(`/ats-reports/interviews?${qToday}`, null, allowed && can('interviews'));
   const dept = useGet(`/ats-reports/recruitment?${qDept}`, null, full);
   const tl = useGet(`/ats-reports/recruitment?${qTl}`, null, full);
   const loc = useGet(`/ats-reports/recruitment?${qLoc}`, null, full);
@@ -179,9 +265,16 @@ export default function ReportsOverview({
   const deptSec = sectionOf(d, 'recruitment');
   const deptRows = deptSec ? [...deptSec.rows].sort((a, b) => num(deptSec.get(b, 'applications')) - num(deptSec.get(a, 'applications'))) : [];
   const recSec = sectionOf(recs.data, 'recruiters');
-  const recRows = recSec ? recSec.rows.filter((r) => r.key !== NOT_SET && num(recSec.get(r, 'candidates')) > 0) : [];
-  const topRecs = [...recRows].sort((a, b) => (num(recSec.get(b, 'joined')) - num(recSec.get(a, 'joined')))
-    || (num(recSec.get(b, 'interviews')) - num(recSec.get(a, 'interviews')))
+  const recAll = recSec ? recSec.rows.filter((r) => num(recSec.get(r, 'candidates')) > 0) : [];
+  // RANKING (founder 2026-12-07): people only - "Earlier recruiter (not recorded)" / Unassigned are a line of their own, never #1;
+  // sorted by Joined, then Conversion, among recruiters with at least MIN_APPS applications
+  const MIN_APPS = 20;
+  const recRows = recAll.filter((r) => !NOT_RECORDED(r.key, r.c[0]));
+  const notRec = recAll.filter((r) => NOT_RECORDED(r.key, r.c[0]));
+  const notRecApps = notRec.reduce((n, r) => n + num(recSec.get(r, 'candidates')), 0);
+  const notRecJoined = notRec.reduce((n, r) => n + num(recSec.get(r, 'joined')), 0);
+  const topRecs = recRows.filter((r) => num(recSec.get(r, 'candidates')) >= MIN_APPS).sort((a, b) => (num(recSec.get(b, 'joined')) - num(recSec.get(a, 'joined')))
+    || (num(recSec.get(b, 'conv')) - num(recSec.get(a, 'conv')))
     || (num(recSec.get(b, 'candidates')) - num(recSec.get(a, 'candidates')))).slice(0, 5);
   const recsPerTl = useMemo(() => {
     const m = new Map();
@@ -189,13 +282,30 @@ export default function ReportsOverview({
     return m;
   }, [recs.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const tlSec = sectionOf(tl.data, 'recruitment');
-  const tlRows = tlSec ? tlSec.rows.filter((r) => r.key !== NOT_SET).sort((a, b) => num(tlSec.get(b, 'applications')) - num(tlSec.get(a, 'applications'))).slice(0, 5) : [];
+  // EVERY team lead + "Unassigned / No team lead" + Total, so the table adds up to Applications (founder 2026-12-07); Interview and
+  // Joined both "ever reached" (everIv / everJoined), so Joined never passes Interview
+  const tlRows = tlSec ? tlSec.rows.filter((r) => num(tlSec.get(r, 'applications')) > 0)
+    .sort((a, b) => (a.key === NOT_SET) - (b.key === NOT_SET) || num(tlSec.get(b, 'applications')) - num(tlSec.get(a, 'applications'))) : [];
+  const tlIv = tlSec && tlSec.has('everIv') ? 'everIv' : 'interview';
+  const tlJoined = tlSec && tlSec.has('everJoined') ? 'everJoined' : 'joined';
+  const tlTotal = tlSec && Array.isArray(tlSec.total) ? { key: '__total__', c: tlSec.total } : null;
+  const convOf = (j, a) => (num(a) ? `${Math.round((num(j) / num(a)) * 1000) / 10}%` : '—');
   const locSec = sectionOf(loc.data, 'recruitment');
   const locAll = locSec ? locSec.rows.filter((r) => num(locSec.get(r, 'applications')) > 0).sort((a, b) => num(locSec.get(b, 'applications')) - num(locSec.get(a, 'applications'))) : [];
   const locTotal = locAll.reduce((n, r) => n + num(locSec.get(r, 'applications')), 0);
   const locTop = locAll.slice(0, locAll.length > 5 ? 4 : 5);
   const locRest = locAll.slice(locTop.length).reduce((n, r) => n + num(locSec.get(r, 'applications')), 0);
+  // "Location not set" over 10% is a data gap: a Fix data link opens those applications (founder 2026-12-07)
+  const locNone = locAll.find((r) => r.key === NOT_SET);
+  const locNonePct = locNone && locTotal ? Math.round((num(locSec.get(locNone, 'applications')) / locTotal) * 100) : 0;
   const funSec = sectionOf(fun.data, 'funnel');
+  // the extra cards (2026-12-07): pending feedback, today's interviews, average days to fill
+  const tOf = (st, k) => (st.data && Array.isArray(st.data.tiles) ? st.data.tiles.find((t) => t.key === k) : null);
+  const extra = [
+    { key: 'feedback', label: 'Pending feedback', word: 'interviews waiting', tile: tOf(ivs, 'feedback'), st: ivs, tab: 'interviews', q: qPlain, icon: 'chat', tone: 'amber', bad: true, def: 'Interviews marked "waiting for feedback" in the dates picked.' },
+    { key: 'total', label: "Today's interviews", word: 'today', tile: tOf(ivToday, 'total'), st: ivToday, tab: 'interviews', q: qToday, icon: 'calendar', tone: 'violet', def: 'Interviews on today\'s date in your area.' },
+    { key: 'avg', label: 'Avg time to hire', word: 'days, added → joined', tile: tOf(ttf, 'avg'), st: ttf, icon: 'clock', tone: 'teal', def: 'Average days from the requirement being added to the person joining, for people who joined in the dates picked.' },
+  ];
 
   // --- trend series ------------------------------------------------------------------
   const ivByDay = new Map();
@@ -206,6 +316,13 @@ export default function ReportsOverview({
     ...(dayMonths.length && (m1.data || m2.data) ? [{ name: 'Interviews scheduled', tone: 'violet', values: tr.rows.map((r) => ivByDay.get(r.key) || 0) }] : []),
   ] : [];
   const trendEmpty = tr && trendSeries.every((s) => s.values.every((v) => !v));
+  // the last point is still running (this month / week / today so far): dashed, "so far" (founder 2026-12-07)
+  const lastKey = tr && tr.rows.length ? String(tr.rows[tr.rows.length - 1].key) : '';
+  const todayKey = istTodayYmd();
+  const trendPartial = !!lastKey && (tr.bucket === 'month' ? lastKey === todayKey.slice(0, 7) : tr.bucket === 'day' ? lastKey === todayKey : lastKey <= todayKey && todayKey < (() => { const e = new Date(`${lastKey}T00:00:00Z`); e.setUTCDate(e.getUTCDate() + 7); return e.toISOString().slice(0, 10); })());
+  // the data starts later than the chart: say from when
+  const firstIdx = tr ? tr.rows.findIndex((r) => num(r.values && r.values[0]) > 0) : -1;
+  const dataFrom = firstIdx > 0 ? tr.rows[firstIdx].label : '';
   // A point on the trend opens the applications of that day / week / month (the same list as the Total applications card)
   const pickTrend = (i) => {
     const r = tr && tr.rows[i];
@@ -227,10 +344,20 @@ export default function ReportsOverview({
 
   // --- header controls ------------------------------------------------------------------
   const dates = rangeDates(pf.range, pf.from, pf.to);
-  const setDates = (patch) => {
-    const next = { from: dates.from || '', to: dates.to || '', ...patch };
-    setPf({ ...pf, range: 'custom', from: next.from, to: next.to });
-  };
+  // "Showing: 01/12/2026 – 07/12/2026 · All departments" (founder 2026-12-07)
+  const showing = [
+    dates.from ? `${dmy(dates.from)} – ${dmy(dates.to || dates.from)}` : 'All time',
+    pf.department ? `Department ${pf.department}` : 'All departments',
+    pf.clientId ? 'one client' : '',
+    (pf.recruiterId || pf.bdeId) ? 'one person' : '',
+  ].filter(Boolean).join(' · ');
+  const gen = d && d.generatedAt ? new Date(d.generatedAt) : null;
+  const anyLoading = [dept, tl, loc, recs, fun].some((s) => s.loading);
+  // the first row must add up; if it ever does not, say so instead of hiding it
+  const parts = ['pipeline', 'hold', 'joined', 'dropped', 'rejected'].map((k) => (tileOf(k) ? num(tileOf(k).value) : null));
+  const appsN = tileOf('applications') ? num(tileOf('applications').value) : null;
+  const sumN = parts.every((v) => v !== null) ? parts.reduce((a, b) => a + b, 0) : null;
+  const sumOff = appsN !== null && sumN !== null && sumN !== appsN;
   const allRef = useRef(null);
   const loadingTxt = <div className="ak-empty">Loading…</div>;
   const errTxt = (st) => (st.error ? <div className="ak-empty">{st.error}</div> : null);
@@ -243,58 +370,69 @@ export default function ReportsOverview({
           <p>
             Track hiring performance, open any report and export it
             {cat && cat.scope ? <> — your area: <b>{cat.scope}</b></> : null}
-            {periodLabel ? <> · {periodLabel}</> : null}
           </p>
         </div>
         <div className="ak-page-tools">
-          <span className="rv4-dates" title="Pick any dates (a custom period)">
-            <Icon name="calendar" size={17} />
-            <input type="date" aria-label="From date" value={dates.from || ''} max={dates.to || undefined} onChange={(e) => setDates({ from: e.target.value })} />
-            <span aria-hidden="true">→</span>
-            <input type="date" aria-label="To date" value={dates.to || ''} min={dates.from || undefined} onChange={(e) => setDates({ to: e.target.value })} />
-          </span>
-          <Combo className="rv4-select" aria-label="Period" value={pf.range || ''}
-            onChange={(e) => setPf({ ...pf, range: e.target.value, ...(e.target.value === 'custom' ? {} : { from: '', to: '' }) })}>
-            {DATE_RANGES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-          </Combo>
+          <DateRangePicker pf={pf} setPf={setPf} />
           {canExport && full && <ExportMenu busy={busy} onExport={doExport} />}
         </div>
       </div>
 
-      {(pf.department || otherFilters) && (
-        <div className="rv4-filtered">
-          Showing only: {[pf.department && `Department ${pf.department}`, pf.clientId && 'one client', (pf.recruiterId || pf.bdeId) && 'one person'].filter(Boolean).join(' · ')}
-          <button type="button" className="ak-btn-sm" onClick={() => setPf({ ...pf, department: '', clientId: '', recruiterId: '', bdeId: '' })}>Clear</button>
-        </div>
-      )}
+      <div className="rv4-showing">
+        <span><b>Showing:</b> {showing}{cmp && cmp.prev ? <span className="rv4-showing-cmp"> · ▲▼ vs {cmp.prev.label}</span> : null}</span>
+        {(pf.department || otherFilters) && <button type="button" className="ak-btn-sm" onClick={() => setPf({ ...pf, department: '', clientId: '', recruiterId: '', bdeId: '' })}>Clear filters</button>}
+        <span className="rv4-updated">
+          {anyLoading ? 'Updating…' : gen ? `Last updated ${gen.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}` : ''}
+          <button type="button" className="rv4-refresh" onClick={() => setTick((n) => n + 1)} title="Load the numbers again" aria-label="Refresh" disabled={anyLoading}>↻</button>
+        </span>
+      </div>
       {error && <div className="notice red" style={{ marginBottom: 10 }}>{error}</div>}
 
       {full && (
         <>
-          <KpiRow className="rv4-kpis">
-            {KPIS.map((k) => {
-              const t = tileOf(k.key);
-              const v = t ? t.value : null;
-              const delta = cmp && t ? pctChange(t.value, t.prev) : null;
-              return (
-                <KpiTile
-                  key={k.key}
-                  icon={k.icon}
-                  tone={k.tone}
-                  label={`${k.label} · ${k.word}`}
-                  value={dept.error ? null : v}
-                  loading={dept.loading && !d}
-                  delta={delta}
-                  deltaLabel="vs last month"
-                  upIsGood={!k.bad}
-                  sub={t && t.sub ? plainWords(t.sub) : tileSub}
-                  onClick={t && t.drill && num(v) > 0 ? () => drill('recruitment', qDept, 'tiles', '', t.key, plainWords(t.label)) : undefined}
-                  title={`${k.def}${t && t.drill && num(v) > 0 ? ' Press to see who is behind this number.' : ''}`}
-                />
-              );
-            })}
-          </KpiRow>
-          <div className="small-muted" style={{ margin: '-4px 0 10px' }}>Cards: where each application is <b>now</b>. Hiring funnel: how many <b>ever reached</b> each step (a person who reached a later step counts in every earlier one), so its numbers are bigger. Hover a card for its rule.</div>
+          {[KPIS, KPIS2].map((row, ri) => (
+            <KpiRow key={ri} className={`rv4-kpis rv4-kpis-${ri + 1}`}>
+              {row.map((k) => {
+                const t = tileOf(k.key);
+                const v = t ? t.value : null;
+                const delta = cmp && t && !k.pct ? pctChange(t.value, t.prev) : null;
+                return (
+                  <KpiTile
+                    key={k.key}
+                    icon={k.icon}
+                    tone={k.tone}
+                    label={k.label}
+                    value={dept.error ? null : (k.pct && v !== null && v !== undefined ? `${v}%` : v)}
+                    loading={dept.loading && !d}
+                    delta={delta}
+                    deltaLabel={cmp && cmp.prev ? `vs ${cmp.prev.label}` : 'vs previous period'}
+                    upIsGood={!k.bad}
+                    sub={k.word}
+                    onClick={t && t.drill && num(v) > 0 ? () => drill('recruitment', qDept, 'tiles', '', t.key, plainWords(t.label)) : undefined}
+                    title={`${k.def}${t && t.drill && num(v) > 0 ? ' Press to see who is behind this number.' : ''}`}
+                  />
+                );
+              })}
+              {ri === 1 && extra.map((k) => {
+                const v = k.tile ? k.tile.value : null;
+                return (
+                  <KpiTile
+                    key={`x-${k.key}`}
+                    icon={k.icon}
+                    tone={k.tone}
+                    label={k.label}
+                    value={k.st.error ? null : v}
+                    loading={k.st.loading && !k.st.data}
+                    upIsGood={!k.bad}
+                    sub={k.word}
+                    onClick={k.tab && k.tile && k.tile.drill && num(v) > 0 ? () => drill(k.tab, k.q, 'tiles', '', k.key, k.label) : undefined}
+                    title={k.def}
+                  />
+                );
+              })}
+            </KpiRow>
+          ))}
+          {sumOff && <div className="notice red" style={{ margin: '0 0 10px' }}>{`The cards do not add up: ${fmtNum(sumN)} vs ${fmtNum(appsN)} applications. Please tell the team.`}</div>}
 
           <div className="rv4-row rv4-two rv4-fix">
             <Panel
@@ -307,11 +445,17 @@ export default function ReportsOverview({
               )}
             >
               {trend.loading && !tr ? loadingTxt : errTxt(trend) || (tr && !trendEmpty
-                ? <TrendLines labels={trendLabels} series={trendSeries} onPick={pickTrend} />
+                ? <TrendLines labels={trendLabels} series={trendSeries} onPick={pickTrend} partialLast={trendPartial} />
                 : <div className="ak-empty">No applications in this period.</div>)}
+              {tr && !trendEmpty && (trendPartial || dataFrom) && (
+                <div className="rv4-note">
+                  {dataFrom ? `Data in TeamLink from ${dataFrom}. ` : ''}
+                  {trendPartial ? `The last point (dashed) is ${tr.bucket === 'month' ? 'this month' : tr.bucket === 'week' ? 'this week' : 'today'} so far.` : ''}
+                </div>
+              )}
             </Panel>
 
-            <Panel title="Hiring funnel" sub="Ever reached each step" action={{ label: 'View details', onClick: () => onOpen('funnel', { card: 'funnel' }) }}>
+            <Panel title="Hiring funnel" sub="Ever reached each step · → % of the step above" action={{ label: 'View details', onClick: () => onOpen('funnel', { card: 'funnel' }) }}>
               {fun.loading && !fun.data ? loadingTxt : errTxt(fun) || (funSec && funSec.rows.length && num(funSec.get(funSec.rows[0], 'count')) > 0 ? (
                 <FunnelShape
                   steps={funSec.rows.map((r) => ({
@@ -320,6 +464,7 @@ export default function ReportsOverview({
                     title: plainWords(String(r.c[0])),
                     value: funSec.get(r, 'count'),
                     pct: funSec.get(r, 'ofAll'),
+                    step: funSec.get(r, 'ofPrev'),
                     onClick: () => drill('funnel', qPlain, 'funnel', r.key, 'count', String(r.c[0])),
                   }))}
                 />
@@ -328,7 +473,7 @@ export default function ReportsOverview({
 
           </div>
 
-          <div className="rv4-row rv4-three rv4-fix">
+          <div className="rv4-row rv4-two rv4-fix">
             <Panel title="Department-wise performance" action={{ label: 'View details', onClick: () => onOpen('departments', { card: 'funnel' }) }} flush>
               {dept.loading && !d ? loadingTxt : errTxt(dept) || (deptRows.length ? (
                 <table className="ak-table rv4-table">
@@ -348,7 +493,7 @@ export default function ReportsOverview({
               {deptRows.length > 5 && <div className="rv4-more">Top 5 of {fmtNum(deptRows.length)} by applications</div>}
             </Panel>
 
-            <Panel title="Top performing recruiters" action={{ label: 'View all', onClick: () => onOpen('recruiters', { card: 'team' }) }} flush>
+            <Panel title="Top recruiters" sub={`Sorted by Joined · ${MIN_APPS}+ applications`} action={{ label: 'View all', onClick: () => onOpen('recruiters', { card: 'team' }) }} flush>
               {recs.loading && !recs.data ? loadingTxt : errTxt(recs) || (topRecs.length ? (
                 <table className="ak-table rv4-table">
                   <thead><tr><th>#</th><th>Recruiter</th><th className="num">Applications</th><th className="num">Interviews</th><th className="num">Joined</th><th className="num">Conv. %</th></tr></thead>
@@ -365,26 +510,45 @@ export default function ReportsOverview({
                     ))}
                   </tbody>
                 </table>
-              ) : <div className="ak-empty">No recruiter work in this period.</div>)}
+              ) : <div className="ak-empty">{`No recruiter with ${MIN_APPS}+ applications in this period.`}</div>)}
+              {notRecApps > 0 && (
+                <div className="rv4-more" title="Older applications whose recruiter was never written down (sheets, the old system). They are not ranked.">
+                  {`Not recorded (no recruiter written): ${fmtNum(notRecApps)} applications · ${fmtNum(notRecJoined)} joined`}
+                </div>
+              )}
             </Panel>
+          </div>
 
-            <Panel title="Team performance" sub="By team lead (TL)" action={{ label: 'View all', onClick: () => onOpen('recruitment', { card: 'people' }, 'tl') }} flush>
+          <div className="rv4-row rv4-one">
+            <Panel title="Team performance" sub="By team lead (TL) · Interview and Joined = ever reached · adds up to all applications" action={{ label: 'View all', onClick: () => onOpen('recruitment', { card: 'people' }, 'tl') }} flush>
               {tl.loading && !tl.data ? loadingTxt : errTxt(tl) || (tlRows.length ? (
-                <table className="ak-table rv4-table">
-                  <thead><tr><th>Team lead</th><th className="num">Recruiters</th><th className="num">Applications</th><th className="num">Interview</th><th className="num">Joined</th><th className="num">Conv. %</th></tr></thead>
+                <div className="rv4-scroll">
+                <table className="ak-table rv4-table rv4-tl-table">
+                  <thead><tr><th>Team lead</th><th className="num">Recruiters</th><th className="num">Applications</th><th className="num">Interview</th><th className="num">Joined</th><th className="num">Conv.&nbsp;%</th></tr></thead>
                   <tbody>
                     {tlRows.map((r) => (
-                      <tr key={r.key}>
-                        <td className="rv4-trunc rv4-tl" title={String(r.c[0])}>{r.c[0]}</td>
-                        <td className="num">{recs.data ? fmtNum(recsPerTl.get(String(r.c[0])) || 0) : '—'}</td>
+                      <tr key={r.key} className={r.key === NOT_SET ? 'rv4-row-muted' : ''}>
+                        <td className="rv4-tl" title={String(r.c[0])}>{r.key === NOT_SET ? 'Unassigned / No team lead' : r.c[0]}</td>
+                        <td className="num">{r.key === NOT_SET ? '—' : (recs.data ? fmtNum(recsPerTl.get(String(r.c[0])) || 0) : '—')}</td>
                         <td className="num"><NumBtn value={tlSec.get(r, 'applications')} onClick={() => drill('recruitment', qTl, 'recruitment', r.key, 'applications', `${r.c[0]} · Applications`)} /></td>
-                        <td className="num"><NumBtn value={tlSec.get(r, 'interview')} onClick={() => drill('recruitment', qTl, 'recruitment', r.key, 'interview', `${r.c[0]} · Interview`)} /></td>
-                        <td className="num"><NumBtn value={tlSec.get(r, 'joined')} onClick={() => drill('recruitment', qTl, 'recruitment', r.key, 'joined', `${r.c[0]} · Joined`)} /></td>
-                        <td className="num">{pctTxt(tlSec.get(r, 'conv'))}</td>
+                        <td className="num"><NumBtn value={tlSec.get(r, tlIv)} onClick={() => drill('recruitment', qTl, 'recruitment', r.key, tlIv, `${r.c[0]} · Ever at interview`)} /></td>
+                        <td className="num"><NumBtn value={tlSec.get(r, tlJoined)} onClick={() => drill('recruitment', qTl, 'recruitment', r.key, tlJoined, `${r.c[0]} · Ever joined`)} /></td>
+                        <td className="num">{convOf(tlSec.get(r, tlJoined), tlSec.get(r, 'applications'))}</td>
                       </tr>
                     ))}
+                    {tlTotal && (
+                      <tr className="rv4-total">
+                        <td>Total</td>
+                        <td className="num">{recs.data ? fmtNum(recRows.length) : '—'}</td>
+                        <td className="num">{fmtNum(num(tlSec.get(tlTotal, 'applications')))}</td>
+                        <td className="num">{fmtNum(num(tlSec.get(tlTotal, tlIv)))}</td>
+                        <td className="num">{fmtNum(num(tlSec.get(tlTotal, tlJoined)))}</td>
+                        <td className="num">{convOf(tlSec.get(tlTotal, tlJoined), tlSec.get(tlTotal, 'applications'))}</td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
+                </div>
               ) : <div className="ak-empty">No team lead work in this period.</div>)}
             </Panel>
 
@@ -408,6 +572,12 @@ export default function ReportsOverview({
                   ))}
                 </ul>
               ) : <div className="ak-empty">No data available</div>)}
+              {locNonePct > 10 && (
+                <div className="rv4-note rv4-note-warn">
+                  {`${locNonePct}% of applications are on requirements with no location. `}
+                  <button type="button" className="link-btn" onClick={() => drill('recruitment', qLoc, 'recruitment', NOT_SET, 'applications', 'Location not set · Applications')}>Fix data →</button>
+                </div>
+              )}
             </Panel>
 
             <Panel title="Recent activity" sub={td ? `Today${td.selfOnly ? ' · your own work' : ''}` : undefined} action={{ label: 'View all', onClick: () => onOpen('daily', { card: 'daily' }) }}>
@@ -426,7 +596,7 @@ export default function ReportsOverview({
                         </li>
                       ))}
                     </ul>
-                  ) : <div className="ak-empty">No work recorded in TeamLink today yet.</div>}
+                  ) : <div className="rv4-act-none">No work recorded in TeamLink today yet.</div>}
                   {td && td.totals && td.totals.pending !== null && td.totals.pending !== undefined && (
                     <div className="rv4-act-foot"><Icon name="clock" size={14} /> {fmtNum(num(td.totals.pending))} next actions waiting now</div>
                   )}
@@ -447,6 +617,7 @@ export default function ReportsOverview({
                   title: plainWords(String(r.c[0])),
                   value: funSec.get(r, 'count'),
                   pct: funSec.get(r, 'ofAll'),
+                  step: funSec.get(r, 'ofPrev'),
                   onClick: () => drill('funnel', qPlain, 'funnel', r.key, 'count', String(r.c[0])),
                 }))}
               />

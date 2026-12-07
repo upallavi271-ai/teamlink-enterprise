@@ -1262,7 +1262,7 @@ h3,h4{font-family:var(--font-ui);font-weight:700;letter-spacing:0;color:var(--in
 .topbar-title{font-weight:700}
 .gsearch input{border-radius:9px;background:#fff}
 .rolechip{background:var(--navy-tint);color:var(--navy);font-weight:600}
-.breadcrumb{font-family:var(--font-mono);font-size:11.5px;color:var(--ink-faint);background:transparent;border-bottom:0;padding:16px 28px 0}
+.breadcrumb{font-family:var(--font-ui, inherit);font-size:11.5px;color:var(--ink-faint);background:transparent;border-bottom:0;padding:16px 28px 0}
 .breadcrumb .bc-link{color:var(--ink-soft)}
 .breadcrumb .bc-current{color:var(--ink-soft);font-weight:500}
 main{padding:14px 28px 70px}
