@@ -779,7 +779,8 @@ function AtsReportsFull({ fixedTab = '', inPlace = null } = {}) {
     const exportOverview = async (format) => {
       setBusy(format);
       const q = landingQuery({});
-      const msg = await download(`/ats-reports/recruitment/export?${q}${q ? '&' : ''}format=${format}`, `report.${format}`);
+      // overview=1: the file also carries the Joined list, the follow-ups and the client follow-ups for the same filters (2026-12-07)
+      const msg = await download(`/ats-reports/recruitment/export?${q}${q ? '&' : ''}overview=1&format=${format}`, `report.${format}`);
       setBusy('');
       return msg;
     };

@@ -3372,11 +3372,68 @@ ${payload.notes.map((n) => `<div class="note">${esc(n)}</div>`).join('')}
 </body></html>`;
 }
 
+// THE OVERVIEW'S DOWNLOAD (founder 2026-12-07: "followups kuda raavali kadha, export chesthey?" + "how was 18 counted"): with ?overview=1 the
+// Reports & Analytics export also carries, for the same filters and dates, the people behind the Joined card, the candidate follow-ups
+// entered and done (who, candidate, requirement, what was written) and the client follow-ups of the BDE desk (the sheets' lines included).
+const sheetOf = (id, title, sub, heads, rows) => ({
+  id, title, sub, paged: false, columns: heads.map((h, i) => ({ key: `c${i}`, label: h, type: 'text' })), rows: rows.map((c, i) => ({ key: String(i), c })), total: null,
+});
+async function overviewSheets(req, built) {
+  const out = [];
+  const q = req.query || {};
+  const ctx = built.ctx;
+  const P = built.f.period;
+  const today = istDayOf(new Date());
+  const from = P && P.from ? P.from : new Date(Date.parse(`${today}T00:00:00Z`) - 395 * 86400000).toISOString().slice(0, 10);
+  const to = P && P.to ? P.to : today;
+  const span = P && P.from ? `${P.from} to ${P.to}` : `all time (follow-ups: the last 13 months, ${from} to ${to})`;
+  // 1. JOINED - the people behind the Joined card (joined and still working)
+  try {
+    const joined = ctx.apps.filter((x) => x.pipe && x.pipe.id === 'joined');
+    const cand = joined.length ? new Map((await prisma.candidate.findMany({ where: { id: { in: [...new Set(joined.map((x) => x.a.candidateId))] } }, select: { id: true, name: true } })).map((c) => [c.id, c.name])) : new Map();
+    const rows = joined.map((x) => [cand.get(x.a.candidateId) || 'Candidate', [x.req.reqCode, x.req.title].filter(Boolean).join(' · ') || '—', x.req.clientName || '—', x.req.department || '—',
+      (x.recruiter && x.recruiter.label) || '—', (x.bde && x.bde.label) || '—', String(x.a.joiningDate || '').slice(0, 10) || istDayOf(x.a.joinedAt) || '—'])
+      .sort((a, b) => String(b[6]).localeCompare(String(a[6])));
+    out.push(sheetOf('xJoined', `Joined (${rows.length})`, 'The people behind the Joined card: joined and still working (a person who left is Dropped).',
+      ['Candidate', 'Requirement', 'Client', 'Department', 'Recruiter', 'BDE', 'Joining date'], rows));
+  } catch (e) { console.error('[reports] export joined:', e.message); } // eslint-disable-line no-console
+  // 2. FOLLOW-UPS - candidate follow-ups entered and done (the Team & person numbers' own lists)
+  try {
+    const RP = require('../utils/reportPack'); // eslint-disable-line global-require
+    // a BDE, client, team lead, location or source picked: the follow-ups ON THE CANDIDATES IN VIEW (whoever wrote them), not the BDE's own
+    const onApps = !!(q.bde || q.clientId || q.tl || q.location || q.source);
+    const inView = onApps ? new Set(ctx.apps.map((x) => x.id)) : null;
+    const person = String(q.recruiter || '').split(',').map((v) => decodeURIComponent(v.trim())).filter(Boolean)
+      .map((v) => (/^(u|n|id|name):/.test(v) ? v : `u:${v}`)).join(',');
+    const base = { report: 'summary', view: 'department', range: 'custom', from, to, ...(q.department ? { department: q.department } : {}), ...(person ? { person } : {}) };
+    const rows = [];
+    for (const [metric, word] of [['fuEntered', 'Entered'], ['followUps', 'Done']]) {
+      // eslint-disable-next-line no-await-in-loop
+      const r = await RP.factsReport(req.user, { ...base, unit: '__total__', metric });
+      (r.rows || []).filter((x) => !inView || (x.applicationId && inView.has(x.applicationId))).forEach((x) => rows.push([word, x.when, x.person || '—', x.team || '', x.candidate || '—', [x.job, x.client].filter(Boolean).join(' · ') || '—', x.detail || '', x.imported ? 'From a sheet' : '']));
+    }
+    out.push(sheetOf('xFollowUps', `Follow-ups (${rows.length})`, `Candidate follow-ups entered and done, ${span}${onApps ? ' - on the candidates of the filters picked (whoever wrote them)' : ''}.`,
+      ['Entered / done', 'When', 'Who', 'Team', 'Candidate', 'Requirement · client', 'What was written', 'Source'], rows));
+  } catch (e) { if (e.status !== 403) console.error('[reports] export follow-ups:', e.message); } // eslint-disable-line no-console
+  // 3. CLIENT FOLLOW-UPS - the BDE desk's log on the clients in view
+  try {
+    const FL = require('../utils/clientFollowLog'); // eslint-disable-line global-require
+    const r = await FL.overviewLines(req.user, { bde: q.bde || '', department: q.department || '', clientId: q.clientId || '', from, to, list: '1' });
+    if (r.status === 200) {
+      const rows = r.body.rows.map((x) => [x.when, x.client, x.requirement || '', x.byName || (x.fromSheet ? 'From the sheet' : ''), x.note || '']);
+      out.push(sheetOf('xClientFollowUps', `Client follow-ups (${r.body.total})`, `The BDE desk's follow-ups with clients (the sheets' lines included), ${span}${r.body.capped ? ' - the newest 1,000' : ''}.`,
+        ['Day', 'Client', 'Requirement', 'Who', 'What was written'], rows));
+    }
+  } catch (e) { console.error('[reports] export client follow-ups:', e.message); } // eslint-disable-line no-console
+  return out;
+}
+
 router.get('/:report/export', EXPORT, guarded(async (req, res) => {
   const reportId = req.params.report;
   const built = await build(req, reportId);
   if (!built) return res.status(404).json({ error: 'No such report' });
   const payload = serialize(reportId, built, req.user);
+  if (reportId === 'recruitment' && req.query.overview === '1' && !req.query.section) payload.sections.push(...await overviewSheets(req, built));
   // Review #3 §12 — export ONE table: ?section=<id> keeps just that table
   // (and leaves the summary tiles out).
   const only = typeof req.query.section === 'string' ? req.query.section : '';
