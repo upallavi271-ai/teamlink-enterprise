@@ -392,6 +392,29 @@ router.get('/calendar', async (req, res) => {
         : null;
       r.joinedOn = joinedDay;
     });
+    // DROPPED (founder 2026-12-07: "ikkada dropped kuda display avvali"): joined and then left (the Joining & Drop record's drop day; an old sheet
+    // joining marked Dropped with the day it was marked has no day, as on the dashboard) or selected and did not join (the day the step closed)
+    try {
+      const ids = recruitment.map((r) => r.id);
+      const S = require('../joindrop/schema'); // eslint-disable-line global-require
+      const ist = (v) => new Date(new Date(v).getTime() + 330 * 60000).toISOString().slice(0, 10);
+      const recs = ids.length && await S.ensure() ? (await S.rows('SELECT "applicationId", "droppedOn", "backfilled", "dropReportedAt", "dropReason" FROM "JoiningRecord" WHERE "status" = \'Dropped\'')).filter((x) => byId.has(x.applicationId)) : [];
+      const recBy = new Map(recs.map((x) => [x.applicationId, x]));
+      const inRows = new Set(ids);
+      const noJoin = (ids.length ? await prisma.application.findMany({ where: { joiningStatus: 'Dropped', stage: { notIn: ['JOINED', 'HIRED'] } }, select: { id: true, updatedAt: true, stageEvents: { where: { toStage: 'REJECTED' }, orderBy: { createdAt: 'desc' }, take: 1, select: { createdAt: true } } } }) : []).filter((a) => inRows.has(a.id) && !recBy.has(a.id));
+      const njBy = new Map(noJoin.map((a) => [a.id, a]));
+      recruitment.forEach((r) => {
+        const x = recBy.get(r.id);
+        if (x) {
+          let d = x.droppedOn ? String(x.droppedOn).slice(0, 10) : null;
+          if (d && Number(x.backfilled) && x.dropReportedAt && d === ist(x.dropReportedAt)) d = null;
+          r.dropKind = 'left'; r.droppedOn = d; r.dropReason = x.dropReason || null;
+        } else if (njBy.has(r.id)) {
+          const a = njBy.get(r.id);
+          r.dropKind = 'nojoin'; r.droppedOn = ist(a.stageEvents[0] ? a.stageEvents[0].createdAt : a.updatedAt);
+        }
+      });
+    } catch (e) { console.error('[calendar] drops:', e && (e.stack || e)); } // eslint-disable-line no-console
   }
   // The BDE filter reads "Name · BDE MED" (the position), like the Add Client form.
   if (recruitment.some((r) => r.requirement.bde)) {
