@@ -16,6 +16,8 @@
 //      the first request is approved as usual
 //   E  the dashboard leave list has a "Who approves" column and Approve / Reject on the Pending rows only
 //   F  the shared helper (repeatIds) finds exactly the repeat
+//   G  the On leave list in today's attendance row ("leave today on the dashboard") says who approves each leave and offers
+//      Approve / Reject on the waiting one only; the "waiting for approval" chip lists only that one; deciding it there works
 // ---------------------------------------------------------------------------
 const fs = require('fs');
 const os = require('os');
@@ -153,6 +155,33 @@ let server = null;
 
     const rj = await call('PATCH', `/api/leave/${repeat.id}/decision`, { status: 'Cancelled' }, sa.t);
     check('D5 the repeat copy can be cancelled (Cancel copy), the first stays Approved', rj.status === 200 && (await prisma.leaveRequest.findUnique({ where: { id: repeat.id } })).status === 'Cancelled' && (await prisma.leaveRequest.findUnique({ where: { id: first.id } })).status === 'Approved', [rj.status, rj.text.slice(0, 300)]);
+
+    // ---- G: the On leave list of today's attendance row ----
+    const TODAY = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+    const dd = await mk('d', 'EMPLOYEE');
+    const ee = await mk('e', 'EMPLOYEE');
+    const pend = await call('POST', '/api/leave', { employeeId: dd.e.id, type: T1, fromDate: TODAY, toDate: TODAY, reason: 'zz today waiting', overrideBalance: true }, hr.t);
+    const appr = await call('POST', '/api/leave', { employeeId: ee.e.id, type: T1, fromDate: TODAY, toDate: TODAY, reason: 'zz today approved', overrideBalance: true }, hr.t);
+    const apToday = appr.body?.id ? await call('PATCH', `/api/leave/${appr.body.id}/decision`, { status: 'Approved', comment: 'zz ok', approvalReason: 'zz' }, sa.t) : null;
+    check('G0 two leaves for today saved, one approved', pend.status === 201 && appr.status === 201 && apToday && apToday.status === 200, [pend.status, appr.status, apToday && apToday.status, pend.text.slice(0, 200), appr.text.slice(0, 200)]);
+    const ol = await call('GET', `/api/hrms/dashboard/list?tile=attOnLeave&from=${TODAY}&to=${TODAY}`, null, sa.t);
+    const offDay = ol.status === 200 && !(ol.body?.rows || []).some((r) => r.employeeCode === dd.e.employeeCode || r.employeeCode === ee.e.employeeCode);
+    if (offDay) console.log(`   today (${TODAY}) is not a working day here: the On leave list has neither person, G1-G6 skipped`);
+    else {
+      const dRow = (ol.body?.rows || []).find((r) => r.employeeCode === dd.e.employeeCode);
+      const eRow = (ol.body?.rows || []).find((r) => r.employeeCode === ee.e.employeeCode);
+      check('G1 the On leave list has a "Who approves" column and offers Approve / Reject', ol.status === 200 && ol.body?.decide === 'leave' && (ol.body?.columns || []).some((col) => col.key === 'approver' && col.label === 'Who approves'), [ol.status, ol.body?.decide, (ol.body?.columns || []).map((col) => col.label)]);
+      check('G2 the waiting leave says whom it waits for and can be decided on the row', dRow && dRow.reqId === pend.body?.id && dRow.decidable === true && /^Waiting for /.test(dRow.approver || ''), dRow);
+      check('G3 the approved leave says who approved it and has no buttons', eRow && eRow.reqId === appr.body?.id && eRow.decidable === false && /^Approved by /.test(eRow.approver || ''), eRow);
+      const olp = await call('GET', `/api/hrms/dashboard/list?tile=attOnLeave&part=pending&from=${TODAY}&to=${TODAY}`, null, sa.t);
+      const pCodes = (olp.body?.rows || []).map((r) => r.employeeCode);
+      check('G4 the "waiting for approval" chip lists the waiting one, not the approved one', olp.status === 200 && pCodes.includes(dd.e.employeeCode) && !pCodes.includes(ee.e.employeeCode) && olp.body?.decide === 'leave', [olp.status, olp.body?.decide, pCodes.filter((c2) => /ZZLDS/.test(c2))]);
+      const decideIt = await call('PATCH', `/api/leave/${dRow?.reqId}/decision`, { status: 'Approved', comment: 'zz from the dashboard', approvalReason: 'zz' }, sa.t);
+      check('G5 Approve on that row approves the leave', decideIt.status === 200 && (await prisma.leaveRequest.findUnique({ where: { id: pend.body.id } })).status === 'Approved', [decideIt.status, decideIt.text.slice(0, 300)]);
+      const ol2 = await call('GET', `/api/hrms/dashboard/list?tile=attOnLeave&from=${TODAY}&to=${TODAY}`, null, sa.t);
+      const dRow2 = (ol2.body?.rows || []).find((r) => r.employeeCode === dd.e.employeeCode);
+      check('G6 after deciding, the row says who approved it and has no buttons', dRow2 && dRow2.decidable === false && /^Approved by /.test(dRow2.approver || ''), dRow2);
+    }
   } catch (err) {
     fail += 1;
     console.error('ERROR', err);

@@ -681,6 +681,8 @@ const ATT_COLS = [
   C('name', 'Name'), C('employeeCode', 'Employee ID'), C('department', 'Department'), C('designation', 'Designation'),
   C('checkIn', 'In', 'time'), C('checkOut', 'Out', 'time'), C('result', 'Result'), C('late', 'Late'), C('lateComing', 'Late coming'), C('note', 'Note'), C('why', 'Why'),
 ];
+// The On leave list also says who approves the leave (founder 2026-12-07).
+const ATT_COLS_LEAVE = [...ATT_COLS.slice(0, 7), C('approver', 'Who approves'), ...ATT_COLS.slice(7)];
 // The Half day list also says where the leave for the other half stands.
 const ATT_COLS_HALF = [
   C('name', 'Name'), C('employeeCode', 'Employee ID'), C('department', 'Department'), C('designation', 'Designation'),
@@ -914,9 +916,40 @@ async function buildList(req, tile, part) {
         note: notes.map((k) => D.NOTE_LABEL[k]).join(' · '),
         halfLeave: hl ? hl.text.replace('Half day leave: ', '') : '', halfLeaveHalf: hl ? hl.half : '', halfLeaveBy: hl ? hl.by : '',
         why: day.reason || day.note || '',
+        // On leave: the leave request behind the row, so the list can say who approves and offer Approve / Reject (founder 2026-12-07)
+        ...(tile === 'attOnLeave' ? { reqId: day.pendingLeaveId || day.leaveId || null, leaveKind: D.leaveKindOf(day) || '' } : {}),
       });
     });
     rows.sort((a, b) => a.name.localeCompare(b.name));
+    if (tile === 'attOnLeave') {
+      // LEAVE TODAY ON THE DASHBOARD (founder 2026-12-07: "leave today on the dashboard akkaddey ravali pending requests untey
+      // approve/reject cheyadaniki andi evaru approve cheru ani akadey chudali"): the On leave list says who approves each leave and a
+      // waiting one can be decided on the row - the same buttons, rules and chain as the Leave tiles. A repeated copy points at the kept leave.
+      const reqIds = [...new Set(rows.map((r) => r.reqId).filter(Boolean))];
+      if (reqIds.length) {
+        const rep = await leaveGenuine.repeatIds({ id: { in: reqIds } });
+        for (const r of rows.filter((x) => x.reqId && rep.has(x.reqId))) { // eslint-disable-line no-restricted-syntax
+          const copy = await prisma.leaveRequest.findUnique({ where: { id: r.reqId } }); // eslint-disable-line no-await-in-loop
+          const kept = copy ? await leaveGenuine.keptTwinOf(copy) : null; // eslint-disable-line no-await-in-loop
+          if (kept) r.reqId = kept.id;
+        }
+      }
+      const ids = [...new Set(rows.map((r) => r.reqId).filter(Boolean))];
+      const leaves = ids.length ? await prisma.leaveRequest.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, decidedBy: true } }) : [];
+      const byReq = new Map(leaves.map((l) => [l.id, l]));
+      const chained = await withChain('leave', rows);
+      const withWho = chained.map((r) => {
+        const l = r.reqId ? byReq.get(r.reqId) : null;
+        const pending = !!l && l.status === 'Pending';
+        const approver = pending ? `Waiting for ${r.waitingFor || 'the first approver (the chain starts on the first decision)'}`
+          : l ? (l.decidedBy ? `${l.status} by ${l.decidedBy}` : l.status)
+            : r.leaveKind === 'pending' ? 'Marked as leave in Attendance - no leave request to approve' : '';
+        return { ...r, decidable: pending, approver };
+      });
+      const note = wantNote ? `These people are On leave. ${D.NOTE_LABEL[wantNote]} is only a note on them - they are counted once, under On leave.`
+        : 'Approved leave on a working day, leave waiting for approval, and people who asked for an attendance correction (informed). "Who approves" says whom a waiting leave waits for (Approve / Reject on the row when it is your turn) or who approved it. People on approved leave on a week-off or holiday are shown under Week-off / Holiday, and people on half-day leave under Half day, not here. "Punch on a leave day" and a missing check-in / check-out stay visible for HR.';
+      return out({ title: `${title}${wantNote ? ` - ${D.NOTE_LABEL[wantNote]}` : ''} on ${asOf}`, asOf, note, columns: ATT_COLS_LEAVE, rows: withWho, ...(withWho.some((r) => r.decidable) ? { decide: 'leave' } : {}) });
+    }
     const tileWord = { present: 'Present', halfDay: 'Half day', attOnLeave: 'On leave' }[tile] || '';
     const note = (wantNote && tile !== 'late') ? `These people are ${tileWord}. ${D.NOTE_LABEL[wantNote]} is only a note on them - they are counted once, under ${tileWord}.`
       : tile === 'halfDay' ? 'Half day = worked one half, or has a half-day leave (approved, pending or rejected) and did not work the other half. A half-day leave with no punch at all shows "No punches": half on leave, half absent until HR fixes it.'

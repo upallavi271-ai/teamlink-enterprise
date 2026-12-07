@@ -269,7 +269,7 @@ export function DrillPanel({ drill, expected, params, onClose, onSwitch, switche
                             <button type="button" className="btn btn-sm btn-primary" disabled={!!acting} onClick={() => decide(r, 'Approved')}>{acting === r.reqId ? '…' : 'Approve'}</button>{' '}
                             <button type="button" className="btn btn-sm" disabled={!!acting} onClick={() => decide(r, 'Rejected')}>Reject</button>
                           </>}
-                        {' '}<button type="button" className="btn btn-sm btn-ghost" onClick={() => openChain(r)}>Open chain</button>
+                        {r.reqId && <>{' '}<button type="button" className="btn btn-sm btn-ghost" onClick={() => openChain(r)}>Open chain</button></>}
                       </td>
                     )}
                   </tr>
