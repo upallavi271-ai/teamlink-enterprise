@@ -128,34 +128,49 @@ function StaffAnalytics() {
     ]],
   ];
   const body = (key) => {
-    if (key.startsWith('r:')) return <AtsReports inPlace={{ tab: key.slice(2), onClose: () => setOpen(null) }} />;
+    if (key.startsWith('r:')) return <AtsReports inPlace={{ tab: key.slice(2), onClose: () => go(null) }} />;
     if (key === 's:integrations') return <Integrations />;
     if (key === 's:roles') return <RoleCatalog />;
     if (key === 's:meet') return <ClientMeetLinks />;
     return null;
   };
+  // DRILL DOWN (founder 2026-12-07: "kindha open avvadam kaadhu, drill down laaga kaavali"): a card replaces the page with its report or
+  // setting, with a path line and Back on top - it no longer opens under the cards.
+  const go = (o) => { setOpen(o); try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch { /* old browser */ } };
+  if (open) {
+    const group = (items.find(([, list]) => list.some(([key]) => key === open.key)) || ['Analytics'])[0];
+    return (
+      <div style={{ display: 'grid', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 14px', border: '1px solid var(--line,#dde3e1)', borderRadius: 10, background: 'var(--paper-raised,#fff)' }}>
+          <button type="button" className="btn btn-sm" onClick={() => go(null)}>← Back</button>
+          <nav aria-label="Where you are" className="small-muted" style={{ fontSize: 13 }}>
+            <button type="button" className="link-btn" onClick={() => go(null)}>Analytics &amp; Settings</button>
+            {` › ${group} › `}<b style={{ color: 'var(--ink,#1f2937)' }}>{open.title}</b>
+          </nav>
+          <span style={{ flex: 1 }} />
+          <select className="input" style={{ width: 'auto', minWidth: 220 }} value={open.key} aria-label="Open another report or setting"
+            onChange={(e) => { const hit = items.flatMap(([, list]) => list).find(([key]) => key === e.target.value); if (hit) go({ key: hit[0], title: hit[1] }); }}>
+            {items.map(([head, list]) => <optgroup key={head} label={head}>{list.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</optgroup>)}
+          </select>
+        </div>
+        <div key={open.key}>{body(open.key)}</div>
+      </div>
+    );
+  }
   return (
     <div style={{ display: 'grid', gap: 14 }}>
       {items.map(([head, list]) => (
         <Panel key={head} title={head}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(240px,1fr))', gap: 10 }}>
             {list.map(([key, name, sub]) => (
-              <button key={key} type="button" aria-pressed={!!open && open.key === key} onClick={() => setOpen(open && open.key === key ? null : { key, title: name })}
-                style={{ textAlign: 'left', padding: '12px 14px', border: `1px solid ${open && open.key === key ? 'var(--brand,#4A6F64)' : 'var(--line,#dde3e1)'}`, borderRadius: 10, background: open && open.key === key ? 'var(--brand-tint,#e6efeb)' : 'var(--paper-raised,#fff)', cursor: 'pointer', font: 'inherit', color: 'inherit' }}>
+              <button key={key} type="button" onClick={() => go({ key, title: name })}
+                style={{ textAlign: 'left', padding: '12px 14px', border: '1px solid var(--line,#dde3e1)', borderRadius: 10, background: 'var(--paper-raised,#fff)', cursor: 'pointer', font: 'inherit', color: 'inherit' }}>
                 <b>{name}</b>
                 <div className="small-muted" style={{ marginTop: 3 }}>{sub}</div>
+                <div style={{ marginTop: 8, fontSize: 12, fontWeight: 600, color: 'var(--brand,#4A6F64)' }}>Open →</div>
               </button>
             ))}
           </div>
-          {open && list.some(([key]) => key === open.key) && (
-            <div style={{ marginTop: 14, borderTop: '1px solid var(--line,#dde3e1)', paddingTop: 12 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <b style={{ fontSize: 16 }}>{open.title}</b>
-                <button type="button" className="btn btn-sm" onClick={() => setOpen(null)}>Close</button>
-              </div>
-              {body(open.key)}
-            </div>
-          )}
         </Panel>
       ))}
     </div>
@@ -606,7 +621,11 @@ function Pipeline({ clients }) {
     return { k, label, list, open: list.reduce((n, c) => n + (Number(c.openRequirements) || 0), 0) };
   });
   const total = fx.list.length || 1;
-  const shown = cols.filter((c) => (focus ? c.k === focus : true));
+  // founder 2026-12-07 ("this page was not looking good"): an empty step is not a column on the board (thin empty boxes made it jagged);
+  // the step strip above still shows it with 0, and one line names the empty steps.
+  const filled = cols.filter((c) => c.list.length);
+  const shown = focus ? cols.filter((c) => c.k === focus) : (filled.length ? filled : cols);
+  const empties = focus ? [] : cols.filter((c) => !c.list.length).map((c) => c.label);
   return (
     <>
       <div className="card section ccrm-bar">{fx.bar}</div>
@@ -622,6 +641,7 @@ function Pipeline({ clients }) {
         ))}
       </div>
       {focus && <div className="small-muted" style={{ margin: '-4px 0 10px' }}>{`Showing only ${(cols.find((c) => c.k === focus) || {}).label}. `}<button type="button" className="link-btn" onClick={() => setFocus('')}>Show every step</button></div>}
+      {!focus && empties.length > 0 && filled.length > 0 && <div className="small-muted" style={{ margin: '-4px 0 10px' }}>{`No client at ${empties.join(', ')} right now.`}</div>}
       <div className={`ccrm-board${focus ? ' is-one' : ''}`}>
         {shown.map((col) => {
           const limit = all[col.k] ? col.list.length : 40;
