@@ -232,3 +232,23 @@
 .rv4 .rphome-chips{display:inline-flex;flex-wrap:wrap;gap:6px}
 .rv4 .rphome-chip{border:1px solid var(--line,#d9dee7);background:var(--paper-raised,#fff);border-radius:999px;padding:4px 11px;font:inherit;font-size:12px;color:var(--ink-soft);cursor:pointer}
 .rv4 .rphome-chip.on{background:#1F3B73;border-color:#1F3B73;color:#fff}
+/* Follow-ups on the overview (founder 2026-12-07) */
+.rv4 .rv4-fu{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:16px}
+@media (max-width:860px){.rv4 .rv4-fu{grid-template-columns:minmax(0,1fr)}}
+.rv4 .rv4-fu-counts{display:flex;flex-direction:column;gap:8px}
+.rv4 .rv4-fu-count{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:12px;align-items:center;text-align:left;border:1px solid var(--line,#d9dee7);border-radius:10px;background:var(--paper-raised,#fff);padding:10px 12px;font:inherit;cursor:pointer}
+.rv4 .rv4-fu-count:disabled{cursor:default;opacity:.7}
+.rv4 .rv4-fu-count:not(:disabled):hover{border-color:#B9C8E0;box-shadow:0 4px 12px rgba(31,56,100,.08)}
+.rv4 .rv4-fu-count b{grid-row:1/3;font-size:22px;font-variant-numeric:tabular-nums;color:#1F3B73;min-width:52px}
+.rv4 .rv4-fu-count.bad b{color:#B42318}
+.rv4 .rv4-fu-count span{font-size:13px;font-weight:600;color:var(--ink)}
+.rv4 .rv4-fu-count em{font-style:normal;font-size:11.5px;color:var(--ink-faint)}
+.rv4 .rv4-fu-h{font-size:12px;font-weight:600;color:var(--ink-soft);margin-bottom:6px}
+.rv4 .rv4-fu-latest ul{list-style:none;margin:0 0 6px;padding:0}
+.rv4 .rv4-fu-latest li{padding:8px 0;border-bottom:1px dashed var(--line-soft,#eef1f5)}
+.rv4 .rv4-fu-latest li:last-child{border-bottom:0}
+.rv4 .rv4-fu-top{display:flex;flex-wrap:wrap;gap:2px;align-items:baseline;font-size:12.5px}
+.rv4 .rv4-fu-when{margin-left:auto;font-size:11.5px;color:var(--ink-faint);white-space:nowrap}
+.rv4 .rv4-fu-text{font-size:12.5px;color:var(--ink-soft);margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rv4-fu-table td{vertical-align:top}
+.rv4-fu-table .rv4-fu-text{white-space:pre-wrap;min-width:260px}

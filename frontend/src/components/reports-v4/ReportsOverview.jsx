@@ -7,7 +7,51 @@ import { DATE_RANGES, rangeDates } from '../ui/PageFilterBar.jsx';
 import { plainWords } from '../ui/Guide.jsx';
 import { TrendLines, FunnelShape } from './charts.jsx';
 import './reportsV4.css';
-import Combo from '../Combo.jsx';
+import Modal from '../Modal.jsx';
+
+// THE RECORDS BEHIND A FOLLOW-UP NUMBER (founder 2026-12-07: "where is the followups text & followups?"): GET /ats-report-pack/facts -
+// who, which candidate, which requirement, what was written, when. Same period and filters as the panel.
+function FactsModal({ params, metric, title, onClose }) {
+  const [st, setSt] = useState({ data: null, error: '' });
+  useEffect(() => {
+    let live = true;
+    api.get('/ats-report-pack/facts', { params: { ...params, unit: '__total__', metric } })
+      .then((r) => { if (live) setSt({ data: r.data, error: '' }); })
+      .catch((e) => { if (live) setSt({ data: null, error: e.response?.data?.error || 'Could not load the list.' }); });
+    return () => { live = false; };
+  }, [metric]); // eslint-disable-line react-hooks/exhaustive-deps
+  const d = st.data;
+  return (
+    <Modal title={title} size="lg" onClose={onClose}>
+      {st.error && <div className="notice red">{st.error}</div>}
+      {!d && !st.error && <div className="small-muted">Loading…</div>}
+      {d && (
+        <>
+          <div className="small-muted" style={{ marginBottom: 8 }}>{`${fmtNum(d.total)} · ${d.period ? d.period.label : ''}${d.capped ? ' · the first 1,000 shown' : ''}`}</div>
+          {d.rows.length ? (
+            <div style={{ overflow: 'auto', maxHeight: '65vh' }}>
+              <table className="ak-table rv4-table rv4-fu-table">
+                <thead><tr><th>When</th><th>Who</th><th>Candidate</th><th>Requirement</th><th>What was written</th></tr></thead>
+                <tbody>
+                  {d.rows.map((r, i) => (
+                    // eslint-disable-next-line react/no-array-index-key
+                    <tr key={i}>
+                      <td style={{ whiteSpace: 'nowrap' }}>{r.when}</td>
+                      <td>{r.person || '—'}{r.team ? <div className="small-muted">{r.team}</div> : null}</td>
+                      <td>{r.candidateId ? <a href={`/candidates/${r.candidateId}`} target="_blank" rel="noreferrer">{r.candidate || 'Open'}</a> : (r.candidate || '—')}</td>
+                      <td>{[r.job, r.client].filter(Boolean).join(' · ') || '—'}</td>
+                      <td className="rv4-fu-text">{r.detail || '—'}{r.imported ? <span className="small-muted"> (from a sheet)</span> : null}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <div className="ak-empty">Nothing in this period.</div>}
+        </>
+      )}
+    </Modal>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // REPORTS & ANALYTICS — the overview on top of Reports -> ATS Reports
@@ -255,6 +299,30 @@ export default function ReportsOverview({
 
   const drill = (tab, query, section, row, col, title) => onDrill({ tab, query, section, row, col, title });
 
+  // --- FOLLOW-UPS and the period's activity (founder 2026-12-07): the Team & person numbers (GET /ats-report-pack/report, summary) over the
+  // page's dates, department and person. That report holds up to 13 months, so "All time" reads the last 13 months.
+  const packDates = rangeDates(pf.range, pf.from, pf.to);
+  const packAllTime = !packDates.from;
+  const packParams = useMemo(() => {
+    const t = istTodayYmd();
+    const back = new Date(`${t}T00:00:00Z`); back.setUTCDate(back.getUTCDate() - 395);
+    const p = { report: 'summary', view: 'department', range: 'custom', from: packDates.from || back.toISOString().slice(0, 10), to: packDates.to || t };
+    const dep = String(pf.department || '').split(',').filter((v) => v && v !== '__none__');
+    if (dep.length) p.department = dep.join(',');
+    const per = String(pf.recruiterId || '').split(',').filter(Boolean).map((v) => (/^(u|n|id|name):/.test(v) ? v : `u:${v}`));
+    if (per.length) p.person = per.join(',');
+    if (tick) p._r = String(tick);
+    return p;
+  }, [packDates.from, packDates.to, pf.department, pf.recruiterId, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pack = useGet('/ats-report-pack/report', packParams, full);
+  const fuLatest = useGet('/ats-report-pack/facts', { ...packParams, unit: '__total__', metric: 'fuEntered' }, full);
+  const packCol = pack.data && Array.isArray(pack.data.columns) ? Object.fromEntries(pack.data.columns.map((c, i) => [c.key, i])) : {};
+  const packN = (k) => (pack.data && Array.isArray(pack.data.total) && packCol[k] !== undefined ? num(pack.data.total[packCol[k]]) : null);
+  const packLabel = (k) => (pack.data && packCol[k] !== undefined ? pack.data.columns[packCol[k]].label : k);
+  const [facts, setFacts] = useState(null); // { metric, title }
+  const packWhen = packAllTime ? 'last 13 months' : (pack.data && pack.data.period ? pack.data.period.label : '');
+  const packNotApplied = !!(pf.clientId || pf.bdeId || moreFilters);
+
   // --- KPI tiles --------------------------------------------------------------
   const d = dept.data;
   const cmp = d && d.compare;
@@ -338,10 +406,17 @@ export default function ReportsOverview({
 
   // --- recent activity (today's recorded work) ----------------------------------------
   const td = today.data;
-  const actRows = td && Array.isArray(td.metrics) && td.totals
-    ? td.metrics.filter((m) => !['pending', 'missed', 'whatsapp'].includes(m.key) && num(td.totals[m.key]) > 0)
-      .map((m) => ({ ...m, value: num(td.totals[m.key]) })).sort((a, b) => b.value - a.value).slice(0, 5)
-    : [];
+  // Today -> today's recorded work (the Daily report); any other dates -> the work done in those dates (Team & person numbers)
+  const actToday = pf.range === 'today';
+  const ACT_KEYS = ['calls', 'mails', 'whatsapp', 'fuEntered', 'followUps', 'reviewed', 'sentTl', 'sentClient', 'interviews', 'attended', 'feedback', 'offers', 'joined', 'added'];
+  const actRows = actToday
+    ? (td && Array.isArray(td.metrics) && td.totals
+      ? td.metrics.filter((m) => !['pending', 'missed', 'whatsapp'].includes(m.key) && num(td.totals[m.key]) > 0)
+        .map((m) => ({ ...m, value: num(td.totals[m.key]) })).sort((a, b) => b.value - a.value).slice(0, 6)
+      : [])
+    : ACT_KEYS.map((k) => ({ key: k, label: packLabel(k), value: packN(k) || 0 })).filter((m) => m.value > 0).sort((a, b) => b.value - a.value).slice(0, 6);
+  const actLoading = actToday ? (today.loading && !td) : (pack.loading && !pack.data);
+  const actErr = actToday ? today : pack;
 
   // --- header controls ------------------------------------------------------------------
   const dates = rangeDates(pf.range, pf.from, pf.to);
@@ -559,6 +634,49 @@ export default function ReportsOverview({
 
           </div>
 
+          {/* FOLLOW-UPS ON THE OVERVIEW (founder 2026-12-07: "where is the followups text & followups?") */}
+          <div className="rv4-row rv4-one">
+            <Panel title="Follow-ups" sub={`What the team wrote and did · ${packWhen}${packNotApplied ? ' · client / BDE / team lead / location / source filters do not apply here' : ''}`} action={{ label: 'View all', onClick: () => onOpen('teamwise', { card: 'people' }) }}>
+              {pack.loading && !pack.data ? loadingTxt : errTxt(pack) || (
+                <div className="rv4-fu">
+                  <div className="rv4-fu-counts">
+                    {[['fuEntered', 'Follow-ups entered', 'what was written'], ['followUps', 'Follow-ups done', 'called / met / messaged'], ['missed', 'Follow-ups missed', 'due and not done']].map(([k, l, s]) => {
+                      const v = packN(k);
+                      return (
+                        <button key={k} type="button" className={`rv4-fu-count${k === 'missed' ? ' bad' : ''}`} disabled={!v} onClick={() => setFacts({ metric: k, title: `${l} · ${packWhen}` })} title={v ? 'Open the list' : ''}>
+                          <b>{v === null ? '—' : fmtNum(v)}</b>
+                          <span>{l}</span>
+                          <em>{s}</em>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="rv4-fu-latest">
+                    <div className="rv4-fu-h">Latest follow-ups</div>
+                    {fuLatest.loading && !fuLatest.data ? <div className="small-muted">Loading…</div> : (fuLatest.data && fuLatest.data.rows && fuLatest.data.rows.length ? (
+                      <ul>
+                        {fuLatest.data.rows.slice(0, 6).map((r, i) => (
+                          // eslint-disable-next-line react/no-array-index-key
+                          <li key={i}>
+                            <div className="rv4-fu-top">
+                              <b>{r.person || '—'}</b>
+                              <span>{' · '}{r.candidateId ? <a href={`/candidates/${r.candidateId}`} target="_blank" rel="noreferrer">{r.candidate || 'candidate'}</a> : (r.candidate || 'candidate')}</span>
+                              {(r.job || r.client) && <span className="small-muted">{` · ${[r.job, r.client].filter(Boolean).join(' · ')}`}</span>}
+                              <span className="rv4-fu-when">{r.when}</span>
+                            </div>
+                            {r.detail && <div className="rv4-fu-text" title={r.detail}>{r.detail}</div>}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : <div className="rv4-act-none">No follow-up written in these dates.</div>)}
+                    {fuLatest.data && fuLatest.data.total > 6 && <button type="button" className="link-btn" onClick={() => setFacts({ metric: 'fuEntered', title: `Follow-ups entered · ${packWhen}` })}>{`See all ${fmtNum(fuLatest.data.total)} →`}</button>}
+                  </div>
+                </div>
+              )}
+            </Panel>
+          </div>
+          {facts && <FactsModal params={packParams} metric={facts.metric} title={facts.title} onClose={() => setFacts(null)} />}
+
           <div className="rv4-row rv4-two rv4-fix rv4-fix-s">
             <Panel title="Location-wise performance" sub="Applications by requirement location" action={{ label: 'View all', onClick: () => onOpen('recruitment', { card: 'people' }, 'location') }}>
               {loc.loading && !loc.data ? loadingTxt : errTxt(loc) || (locTop.length ? (
@@ -585,8 +703,8 @@ export default function ReportsOverview({
               )}
             </Panel>
 
-            <Panel title="Recent activity" sub={td ? `Today${td.selfOnly ? ' · your own work' : ''}` : undefined} action={{ label: 'View all', onClick: () => onOpen('daily', { card: 'daily' }) }}>
-              {today.loading && !td ? loadingTxt : errTxt(today) || (
+            <Panel title={actToday ? 'Recent activity' : 'Work done'} sub={actToday ? (td ? `Today${td.selfOnly ? ' · your own work' : ''}` : undefined) : packWhen} action={{ label: 'View all', onClick: () => onOpen(actToday ? 'daily' : 'teamwise', { card: actToday ? 'daily' : 'people' }) }}>
+              {actLoading ? loadingTxt : errTxt(actErr) || (
                 <>
                   {actRows.length ? (
                     <ul className="rv4-activity">
@@ -601,7 +719,7 @@ export default function ReportsOverview({
                         </li>
                       ))}
                     </ul>
-                  ) : <div className="rv4-act-none">No work recorded in TeamLink today yet.</div>}
+                  ) : <div className="rv4-act-none">{actToday ? 'No work recorded in TeamLink today yet.' : 'No work recorded in these dates.'}</div>}
                   {td && td.totals && td.totals.pending !== null && td.totals.pending !== undefined && (
                     <div className="rv4-act-foot"><Icon name="clock" size={14} /> {fmtNum(num(td.totals.pending))} next actions waiting now</div>
                   )}
