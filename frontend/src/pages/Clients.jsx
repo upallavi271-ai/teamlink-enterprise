@@ -745,8 +745,11 @@ export default function Clients() {
   // archived, with the other filters on, whatever the view or the Status picked.
   const totalRows = searched.filter((c) => statusOf(c) !== 'Archived' && fields.every((f) => f.key === 'status' || !ef[f.key] || hitField(f, c, ef[f.key])));
   const waitingN = clients.filter((c) => c.agreementWaiting).length;
-  const unsignedN = filtered.filter((c) => !agreementIsSigned(c.agreementStatus)).length;
-  const noOpenN = filtered.filter((c) => !(c.openRequirements > 0)).length;
+  // THE SAME CLIENTS AS TOTAL, IN EVERY LOGIN (founder 2026-12-07: "developer login lo 41 unsigned, BDE logins lo 44"): the admin view
+  // "All Active" hid the 3 Inactive clients that a BDE's "Clients in my area" shows, so the cards are counted over every client but the
+  // archived, with the other filters on (totalRows), and pressing one shows them all
+  const unsignedN = totalRows.filter((c) => !agreementIsSigned(c.agreementStatus)).length;
+  const noOpenN = totalRows.filter((c) => !(c.openRequirements > 0)).length;
   const openJobsN = role === 'accounts' ? null : filtered.reduce((n, c) => n + (Number(c.activeRequirements) || 0), 0);
   // RENEWALS IN 30 DAYS (founder 2026-12-01: "keep this in ats also" - the Client CRM card): the agreement term ends within 30 days (or a
   // written end date has passed); GET /clients/renewals, the same rule as the CRM. Only for a login that sees agreements.
@@ -762,7 +765,11 @@ export default function Clients() {
   // AND brings it into view, so the click visibly does something.
   // THE LIST OPENS RIGHT THERE (founder 2026-12-01: "ee card meedha click chesthey list mottham akkadey open avvali"): the card
   // still filters the big list, and its clients open in a panel just under the cards; pressing the card again closes it.
-  const pickCard = (patch, key) => { setFilter(patch); setCardOpen(Object.values(patch).some(Boolean) ? key : null); };
+  const pickCard = (patch, key) => {
+    setFilter(patch); setCardOpen(Object.values(patch).some(Boolean) ? key : null);
+    // a card counted over every client (Unsigned, No open requirement): the list shows every client too, not only the active ones
+    if (['unsigned', 'noOpen'].includes(key) && Object.values(patch).some(Boolean) && currentView === 'active' && views.some(([k]) => k === 'all')) setView('all');
+  };
   const toggleCard = (key) => setCardOpen((k) => (k === key ? null : key));
   // CLIENTS BY DEPARTMENT COUNTS EVERY CLIENT, active and inactive (founder 2026-12-01: "ikkada kuda, clients yokka total count raavali
   // kadha" - it read 119 + 96 + 30 = 245, the All Active view): every client but the archived, with the other filters on, the same set
