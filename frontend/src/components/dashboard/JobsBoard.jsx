@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNav } from './inPlace.jsx';
 import api from '../../api';
 import Modal from '../Modal.jsx';
 import { Help } from '../ui/Guide.jsx';
@@ -193,7 +193,7 @@ function AssignModal({ job, assign, onClose, onDone }) {
 
 // ---- one job opened: three cards ---------------------------------------------------------------------
 function JobPanel({ row, params, onCand, canAssign, onAssign, hidden }) {
-  const navigate = useNavigate();
+  const navigate = useNav(); // opens over the dashboard (inPlace.jsx)
   const [st, setSt] = useState({ loading: true, data: null, error: '' });
   const [people, setPeople] = useState(false);
   useEffect(() => {

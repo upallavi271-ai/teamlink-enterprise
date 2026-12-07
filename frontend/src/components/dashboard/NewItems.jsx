@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNav } from './inPlace.jsx';
 import api from '../../api';
 import Modal from '../Modal.jsx';
 import CandidateDrawer from '../CandidateDrawer.jsx';
@@ -36,7 +36,7 @@ function ago(at) {
 // `module` ('hrms' | 'ats' | 'accounts') keeps only that product's news (founder 2026-10-24): the HRMS dashboard's New button lists HRMS lines
 // only, the ATS dashboard's lists ATS lines only. Nothing else about the button changes. No module = everything (the home Dashboard).
 export default function NewItems({ module = null }) {
-  const navigate = useNavigate();
+  const navigate = useNav(); // opens over the dashboard (inPlace.jsx)
   const { user } = useAuth();
   const [data, setData] = useState(null);
   // a candidate / interview opens in the side panel on this page; closing it brings the list back (founder 2026-11-11:

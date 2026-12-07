@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNav } from './inPlace.jsx';
+import { useSearchParams } from 'react-router-dom';
 import api from '../../api';
 import Modal from '../Modal.jsx';
 import { ago } from '../../utils/noteTarget.js';
@@ -65,7 +66,7 @@ function useFeed(params, enabled) {
 
 export default function UpdatesCentre() {
   const { user } = useAuth();
-  const navigate = useNavigate();
+  const navigate = useNav(); // opens over the dashboard (inPlace.jsx)
   const [sp, setSp] = useSearchParams();
   const on = hasAtsWork(user);
   const [today, setToday] = useState(null);

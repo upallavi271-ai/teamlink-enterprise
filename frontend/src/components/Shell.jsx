@@ -217,6 +217,9 @@ export default function Shell() {
   // Only inside a frame, and only for the Omni-Channel pages, and only when asked (?bare=1).
   let bare = false;
   try { bare = window.self !== window.top && /(^|[?&])bare=1(&|$)/.test(search) && pathname.startsWith('/omni-channel-native') && mayRenderSection(user, pathname); } catch { bare = false; }
+  // A page opened over the ATS dashboard (components/dashboard/inPlace.jsx, founder 2026-12-07): its inner frame is named "tl-bare" - the page alone,
+  // for every page this login may open, and it stays bare as the person moves inside the window.
+  try { if (!bare && window.self !== window.top && window.name === 'tl-bare' && mayRenderSection(user, pathname)) bare = true; } catch { /* not framed */ }
   if (bare) return <div className="app-shell" style={{ display: 'block' }}><main style={{ padding: 8 }}><Outlet /></main></div>;
 
   return (

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useNav } from './inPlace.jsx';
+import { useLocation } from 'react-router-dom';
 import api from '../../api';
 import './dashboard.css';
 
@@ -18,7 +19,7 @@ const timeOf = (v) => {
 // and ATS tasks - on a CRM page it made "Today 5" with nothing in Follow-ups; founder 2026-11-14). Clicking it opens the CRM Follow-ups.
 function CrmToday() {
   const [c, setC] = useState(null);
-  const navigate = useNavigate();
+  const navigate = useNav(); // opens over the dashboard (inPlace.jsx)
   const { pathname } = useLocation();
   const load = () => api.get('/crm/tasks/counts').then((r) => setC(r.data.counts)).catch(() => setC(null));
   useEffect(() => { load(); }, [pathname]);
@@ -43,7 +44,7 @@ function RecruitmentToday() {
   const [data, setData] = useState(null);
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
-  const navigate = useNavigate();
+  const navigate = useNav(); // opens over the dashboard (inPlace.jsx)
   const { pathname } = useLocation();
 
   const load = () => api.get('/dashboard/today').then((r) => setData(r.data)).catch(() => setData(null));
