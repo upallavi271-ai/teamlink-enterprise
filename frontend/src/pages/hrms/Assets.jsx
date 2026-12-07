@@ -409,7 +409,7 @@ export default function Assets({ view, onOpen, onBack }) {
   }
   if (view === 'return') {
     return (
-      <FeatureScreen title="Asset Return" sub="Return an asset to the pool when an employee hands it back." onBack={onBack}>
+      <FeatureScreen title="Asset Return" sub="Return an asset to the pool when an employee hands it back. When somebody leaves (Exited / Relieved), their assets go back to Available by themselves." onBack={onBack}>
         {assetBar(null, assigned)}
         <FeatureTable
           heads={['Code', 'Asset', 'Held By', '']}

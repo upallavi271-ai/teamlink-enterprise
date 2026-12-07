@@ -749,6 +749,7 @@ const server = app.listen(PORT, () => {
   require('./utils/billingDepth').startSweep();
   require('./utils/payrollExit').start(); // somebody marked exited with no day attended comes off the Draft payroll (founder 2026-12-04)
   require('./utils/webmailAccess').start(); // a person who has left cannot sign in to webmail; on rejoin they can again (founder 2026-12-05; does nothing without cPanel)
+  require('./utils/assetsOnExit').start(); // a person who has left hands their assets back: Assigned -> Available (founder 2026-12-07)
   require('./utils/joining').startInvoiceSweep(); // every client joining from Nov 2026 gets its invoice, however it was recorded
   // Morning / afternoon / evening reminders + "complete this course" (bell, email, popup) - utils/dayNudges.js (2026-11-04)
   require('./utils/dayNudges').start();
