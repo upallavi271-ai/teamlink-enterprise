@@ -1981,6 +1981,9 @@ function deptStagesWidget(c, b, k) {
     } else if (!anyTime && !inPeriod(reachedAt(x), c.period)) return;
     row(dep)[step].push(x.a.id);
   });
+  // EVERY DEPARTMENT IS A ROW (founder 2026-12-07: "where is non it medical ???"): a department with requirements in this view shows even when
+  // none of its people moved in the dates picked - its row reads 0, it does not vanish.
+  (k.reqs || []).forEach((r) => { if (r.department && !isTest(r.department)) row(r.department); });
   const kept = [...t.values()].sort((x, y) => (!x.department) - (!y.department) || String(x.department).localeCompare(String(y.department)));
   if (!kept.length) return null;
   const rows = kept.map((r, i) => {
