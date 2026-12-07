@@ -94,23 +94,46 @@ router.post('/calls', async (req, res) => {
     if (!w.ok) return fail(res, w.code, w.reason);
     const candidateId = clip(req.body && req.body.candidateId, 60);
     const taskId = clip(req.body && req.body.outreachTaskId, 60);
+    const clientId = taskId ? '' : clip(req.body && req.body.clientId, 60);
     let cand = null;
     if (taskId) { // a person of an Omni-Channel call campaign (no ATS candidate): the row is kept as omni:<contact id>
       const t = await require('../outreach/campaigns').callTarget(req.user, taskId); // eslint-disable-line global-require
       if (t.error) return fail(res, t.status || 400, t.error);
       cand = { id: `omni:${t.contactId}`, name: t.name, phone: t.phone };
+    } else if (clientId) { // A CLIENT, like a candidate (founder 2026-12-07: "candidates & pipeline lo em ithey connect ayyayo, same veetiki kuda"): the row is kept as client:<id>
+      const t = await clientTarget(req.user, clientId, req.body && req.body.to);
+      if (t.error) return fail(res, t.status || 400, t.error);
+      cand = t;
     } else cand = candidateId ? await prisma.candidate.findFirst({ where: { id: candidateId, ...scope.candidateWhere(req.user) }, select: { id: true, name: true, phone: true } }) : null;
-    if (!cand) return fail(res, 404, 'Candidate not found.');
+    if (!cand) return fail(res, 404, clientId ? 'Client not found.' : 'Candidate not found.');
     const n = core.normalizeMobile(cand.phone);
     if (!n.ok) return fail(res, 400, n.reason);
     if (n.cc !== '91') return fail(res, 400, 'Only Indian mobile numbers can be called from here.');
     if (w.s.mode === 'Test' && !w.s.testNumbers.includes(n.national)) return fail(res, 403, "Test mode: only the Admin's test phone numbers can be called.", { code: 'TEST_MODE' });
     const placed = await place(req.user, w, { candidateId: cand.id, applicationId: clip(req.body && req.body.applicationId, 60) || null, number: n.national, lineId: req.body && req.body.lineId });
     if (placed.error) return fail(res, placed.code, placed.error, placed.extra || {});
-    await logAudit({ userId: req.user.id, action: 'Browser call started', entity: 'Candidate', entityId: cand.id, toValue: `ext ${placed.extension} -> ${core.maskMobile(n.national)} on ${placed.line.name}` });
+    await logAudit({ userId: req.user.id, action: 'Browser call started', entity: clientId ? 'Client' : 'Candidate', entityId: clientId || cand.id, toValue: `ext ${placed.extension} -> ${core.maskMobile(n.national)} on ${placed.line.name}` });
     res.json({ callId: placed.id, token: placed.token, number: n.national, candidate: { id: cand.id, name: cand.name }, line: { id: placed.line.id, name: placed.line.name, header: placed.line.header } });
   } catch (e) { console.error('[browser-call] place:', e.message); fail(res, 500, 'Could not start the call.'); }
 });
+
+// THE CLIENT'S NUMBER for a browser call: a client this login may see (utils/scope.js clientWhere), and the number asked for only when it is
+// one of that client's own numbers (primary / secondary / billing / recruitment / alternate / WhatsApp, or a person on its Contacts) - else
+// the first working one. A typed number that is not the client's is never dialled from here.
+async function clientTarget(user, clientId, to) {
+  const c = await prisma.client.findFirst({
+    where: { id: clientId, ...scope.clientWhere(user) },
+    select: { id: true, name: true, contactPhone: true, secondaryContactPhone: true, recruitmentContactPhone: true, billingContactPhone: true, contactAltPhone: true, contactWhatsApp: true },
+  });
+  if (!c) return { status: 404, error: 'Client not found.' };
+  const people = await S.all('SELECT "phone" FROM "ClientContact" WHERE "clientId"=? ORDER BY "sortOrder", "at"', c.id).catch(() => []);
+  const nums = [c.contactPhone, c.recruitmentContactPhone, c.secondaryContactPhone, c.billingContactPhone, c.contactAltPhone, c.contactWhatsApp, ...people.map((x) => x.phone)]
+    .map((x) => core.normalizeMobile(x)).filter((n) => n.ok);
+  if (!nums.length) return { status: 400, error: 'This client has no mobile number to call. Add one on the client first.' };
+  const want = core.normalizeMobile(to);
+  const pick = (want.ok && nums.find((n) => n.national === want.national)) || nums[0];
+  return { id: `client:${c.id}`, name: c.name, phone: pick.national };
+}
 
 // the row of a call that is about to leave the browser. The SERVER decides the line (exists, switched on, this role may use it, not full)
 // and hands back the X-TL-Line header value; the dialplan only trusts a value that exists in [tl-line-route].
@@ -161,7 +184,7 @@ async function listenable(req) {
   const r = await S.one('SELECT * FROM "BrowserCall" WHERE "id"=?', clip(req.params.id, 60));
   if (!r) return { code: 404, error: 'Call not found.' };
   if (r.candidateId === TEST_CALL) { if (!isAdmin(req.user)) return { code: 404, error: 'Call not found.' }; return { r }; }
-  if (String(r.candidateId).startsWith('omni:')) { if (!isAdmin(req.user) && r.userId !== req.user.id) return { code: 404, error: 'Call not found.' }; return { r }; } // an Omni call-campaign person: the caller or an Admin
+  if (/^(omni|client):/.test(String(r.candidateId))) { if (!isAdmin(req.user) && r.userId !== req.user.id) return { code: 404, error: 'Call not found.' }; return { r }; } // an Omni call-campaign person: the caller or an Admin
   const cand = await prisma.candidate.findFirst({ where: { id: r.candidateId, ...scope.candidateWhere(req.user) }, select: { id: true } });
   if (!cand) return { code: 404, error: 'Call not found.' };
   return { r };
@@ -234,6 +257,8 @@ router.get('/report', async (req, res) => {
     const nm = new Map(names.map((c) => [c.id, c.name]));
     const omniIds = ids.filter((x) => String(x).startsWith('omni:')).map((x) => x.slice(5));
     if (omniIds.length) { const ph = omniIds.map(() => '?').join(','); (await S.all(`SELECT "id","name" FROM "OutreachContact" WHERE "id" IN (${ph})`, ...omniIds)).forEach((c) => nm.set(`omni:${c.id}`, c.name)); }
+    const clientIds = ids.filter((x) => String(x).startsWith('client:')).map((x) => x.slice(7));
+    if (clientIds.length) (await prisma.client.findMany({ where: { id: { in: clientIds } }, select: { id: true, name: true } })).forEach((c) => nm.set(`client:${c.id}`, `${c.name} (client)`));
     const byLine = await S.all(`SELECT COALESCE("lineName", 'Office Synway (SIM)') AS "lineName", COUNT(*) AS total, SUM("answerAt" IS NOT NULL) AS connected, COALESCE(SUM("talkSec"),0) AS "talkSec" FROM "BrowserCall" WHERE ${where} GROUP BY 1 ORDER BY total DESC`, ...p);
     let teamIds = null;
     if (isAdmin(req.user)) teamIds = uid ? [uid] : null;

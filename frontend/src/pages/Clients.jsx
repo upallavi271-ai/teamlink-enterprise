@@ -52,6 +52,8 @@ import { CrqHead, MiniPager, FilterCard } from '../components/clientsreq-v4/List
 import { agreementIsSigned, deptLabel } from '../atsVocab';
 // The Manufacturing (Non IT) desk reaches some Medical clients only through its "Non IT Medical" jobs: in that desk's
 // view those clients sit under "Non IT Medical" (2026-10-29). Everyone else sees the client's own department.
+const CONTACT_CHECK_LABEL = { both: 'Phone & e-mail', phone: 'Phone only (no e-mail)', email: 'E-mail only (no phone)', none: 'No phone, no e-mail' };
+const CONTACT_CHECK_ORDER = ['both', 'phone', 'email', 'none'];
 const deptOfClient = (c, mine) => (c.ownerDepartment === 'Medical' && mine && mine.includes('Non IT Medical') && !mine.includes('Medical') ? 'Non IT Medical' : c.ownerDepartment);
 import '../components/clients/ccr.css';
 import { rowClickProps } from '../utils/rowClick.js';
@@ -168,7 +170,7 @@ const SIGNED_LABEL = { yes: 'Signed', no: 'Unsigned' };
 const NO_DEPT = '__none__';
 const EMPTY_FILTERS = {
   search: '', industry: '', status: '', owner: '', expiring: '', unassigned: '', department: '', location: '', state: '', district: '',
-  agreement: '', hasOpen: '', outstanding: '', overdue: '', signed: '', signedYear: '', renewMonth: '', reqId: '', waiting: '', desk: '', gstPct: '', tdsPct: '', feeTerm: '', replTerm: '', payTerm: '',
+  agreement: '', hasOpen: '', outstanding: '', overdue: '', signed: '', signedYear: '', renewMonth: '', reqId: '', waiting: '', desk: '', contactCheck: '', gstPct: '', tdsPct: '', feeTerm: '', replTerm: '', payTerm: '',
   reqSpec: '', reqQual: '', reqTitle: '', // what the client's requirements ask for (2026-11-17)
   bdeSeat: '', // BDE EDU 1 / BDE EDU 2 (2026-12-03)
 };
@@ -479,6 +481,8 @@ export default function Clients() {
       { key: 'tdsPct', get: (c) => (c.tdsPercent === undefined ? null : c.tdsPercent === null ? 'Not set' : String(Number(c.tdsPercent))), label: (v) => (v === 'Not set' ? 'TDS not set' : `${v}% TDS`) }, // the recruiters named on the client's requirements (founder 2026-12-02)
       { key: 'owner', get: (c) => c.bdeOwner || c.bdeName, label: (v) => (v ? (clients.find((c) => (c.bdeOwner || c.bdeName) === v)?.bdeLabel || v) : v) },
       { key: 'unassigned', get: (c) => (String(c.bdeOwner || '').trim() ? null : '1') },
+      // phone and e-mail on the client (GET /clients contactCheck; founder 2026-12-07: "entha mandhiki contact details & mail ids proper ga vunnai")
+      { key: 'contactCheck', get: (c) => c.contactCheck || null, label: (v) => CONTACT_CHECK_LABEL[v] || v },
       { key: 'department', get: (c) => deptOfClient(c, myDepts) || NO_DEPT, label: (v) => (v === NO_DEPT ? 'No department' : deptLabel(v)) },
       { key: 'clientId', get: (c) => c.id, label: (v, c) => clientLabel(c) },
       { key: 'signed', get: (c) => (agreementIsSigned(c.agreementStatus) ? 'yes' : 'no'), label: (v) => SIGNED_LABEL[v] || v },
@@ -591,6 +595,7 @@ export default function Clients() {
     { key: 'unassigned', label: 'Client manager', value: filters.unassigned ? 'Nobody yet' : '', onRemove: () => setFilter({ unassigned: '' }) },
     { key: 'expiring', label: 'Agreement ends', value: filters.expiring ? (EXPIRY_LABEL[filters.expiring] || filters.expiring) : '', onRemove: () => setFilter({ expiring: '' }) },
     { key: 'signed', label: 'Agreement', value: SIGNED_LABEL[filters.signed] || '', onRemove: () => setFilter({ signed: '' }) },
+    { key: 'contactCheck', label: 'Contact details', value: CONTACT_CHECK_LABEL[filters.contactCheck] || '', onRemove: () => setFilter({ contactCheck: '' }) },
     { key: 'reqId', label: 'Requirement', value: filters.reqId ? String(filters.reqId).split(',').map((v) => reqLabelOf.get(v) || v).join(', ') : '', onRemove: () => setFilter({ reqId: '' }) },
     { key: 'signedYear', label: 'Signed in', value: filters.signedYear || '', onRemove: () => setFilter({ signedYear: '' }) },
     { key: 'renewMonth', label: 'Renews', value: filters.renewMonth ? String(filters.renewMonth).split(',').map(monthWords).join(', ') : '', onRemove: () => setFilter({ renewMonth: '' }) },
@@ -863,6 +868,7 @@ export default function Clients() {
         <PageFilterBar value={pf} onChange={setPf} options={barOptions} show={{ department: true, dateRange: true, client: true, people: role !== 'accounts' }} /> {/* team leads too (founder 2026-12-03: "recruiter/bde dropdown tls logins lo kuda kanipinchali") */}
         {allowedCols.includes('desk') && <FacetSelect label="Work status" value={filters.desk} onChange={(v) => setFilter({ desk: v })} options={facets.desk} allLabel="Any work status" />}
         {has('status') && <FacetSelect label="Status" value={filters.status} onChange={(v) => setFilter({ status: v })} options={statusFacets.status} allLabel="Any status" />}
+        {(facets.contactCheck || []).length > 0 && <FacetSelect label="Contact details" value={filters.contactCheck || ''} onChange={(v) => setFilter({ contactCheck: v })} options={[...facets.contactCheck].sort((x, y) => CONTACT_CHECK_ORDER.indexOf(x.value) - CONTACT_CHECK_ORDER.indexOf(y.value))} allLabel="Any contact details" title="Does the client have a working phone number and a proper e-mail id (primary, secondary, billing, recruitment or a person on its Contacts)? Pick a Department too for that department's count." />}
         {(has('agreement') || seeAgreement) && <FacetSelect label="Signed?" value={filters.signed} onChange={(v) => setFilter({ signed: v })} options={facets.signed} allLabel="Signed or not" />}
         {(has('agreement') || seeAgreement) && (facets.signedYear || []).length > 0 && <FacetSelect multi label="Agreement signed in" value={filters.signedYear} onChange={(v) => setFilter({ signedYear: v })} options={[...(facets.signedYear || [])].sort((a, b) => String(b.value).localeCompare(String(a.value)))} allLabel="Any year" title="The year the client signed the agreement" />}
         {(has('agreement') || seeAgreement) && (facets.renewMonth || []).length > 0 && <FacetSelect multi label="Renews / ends" value={filters.renewMonth} onChange={(v) => setFilter({ renewMonth: v })} options={[...(facets.renewMonth || [])].sort((a, b) => String(a.value).localeCompare(String(b.value)))} allLabel="Any month" title="When the agreement's current term ends: the written end date, else 12 months from its start" />}

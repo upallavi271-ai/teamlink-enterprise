@@ -220,8 +220,14 @@ export default function BrowserCallProvider({ children }) {
   }, [refresh]);
 
   // a candidate call on the chosen line (or the one given)
-  const call = useCallback(({ candidateId, applicationId, name, lineId, outreachTaskId }) => {
+  const call = useCallback(({ candidateId, applicationId, name, lineId, outreachTaskId, to }) => {
     const ln = lineId || (curLine && curLine.id) || undefined;
+    // a CLIENT (ContactDialog on Clients / Agreements; founder 2026-12-07): the office line from this browser, the row kept as client:<id>.
+    // ViciDial and the Android phone are candidate-only, so with one of them picked the call uses the first office line.
+    if (String(candidateId || '').startsWith('client:')) {
+      const office = lines.find((l) => l.id === ln && !l.vicidial && !l.phone && l.ready !== false) || lines.find((l) => !l.vicidial && !l.phone && l.ready !== false);
+      return run({ candidateId, name }, async () => (await api.post('/browser-calling/calls', { clientId: candidateId.slice(7), to: to || undefined, lineId: office ? office.id : undefined })).data);
+    }
     if (ln === 'vicidial' && !outreachTaskId) return viciCall({ candidateId, applicationId, name });
     const pl = lines.find((l) => l.id === ln && l.phone);
     if (pl && pl.bridge && !outreachTaskId) return run({ candidateId, name }, async () => (await api.post('/browser-calling/phone/bridge-calls', { candidateId, applicationId, lineId: pl.id })).data);

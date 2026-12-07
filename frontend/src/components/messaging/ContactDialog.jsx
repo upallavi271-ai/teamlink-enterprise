@@ -5,6 +5,7 @@ import { Modal } from '../proto.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import ChannelStrip from './ChannelStrip.jsx';
 import CallLinePicker, { useCallLines } from './CallLinePicker.jsx';
+import { useBrowserCall } from '../browsercall/CallProvider.jsx';
 import { openBlank, sendTo, closeBlank, openFromClick, popupHost } from '../browsercall/vicidialPopup.js';
 import { useContactRule } from './useMayMessage.js';
 import {
@@ -106,6 +107,13 @@ export default function ContactDialog({
   const [dialed, setDialed] = useState(false);
   // Call through TeamLink (Exotel click-to-call): your own phone rings first, then the person.
   const CL = useCallLines(); // the line this call goes out on: API / Dinstar / SIP (the dropdown)
+  // A CLIENT IS CALLED LIKE A CANDIDATE (founder 2026-12-07: "candidates & pipeline lo em ithey connect ayyayo, same veetiki kuda avey connect
+  // ayyelaaga pettu"): straight from this browser on the office SIM line (components/browsercall/CallProvider.jsx), the same call bar, mute and
+  // hang-up as a candidate call. Shown when this login may use browser calling; the other ways below stay.
+  const BC = useBrowserCall();
+  const officeLine = (BC.lines || []).find((l) => BC.line && l.id === BC.line.id && !l.vicidial && !l.phone) || (BC.lines || []).find((l) => !l.vicidial && !l.phone && l.ready !== false);
+  const browserCall = audience === 'clients' && BC.available && !!officeLine;
+  const bcBusy = ['starting', 'calling', 'ringing', 'connected'].includes(BC.state && BC.state.phase);
   const gw = CL.gw;
   const [gwNote, setGwNote] = useState(null); // { ok, text }
   const [gwBusy, setGwBusy] = useState(false);
@@ -359,10 +367,16 @@ export default function ContactDialog({
               ) : num ? (
                 <>
                   <div style={{ fontSize: 26, fontWeight: 700, letterSpacing: .5 }}>{num}</div>
+                  {browserCall && (
+                    <div style={{ margin: '8px 0 10px' }}>
+                      <button type="button" className="btn btn-primary" style={{ fontSize: 15 }} disabled={bcBusy} onClick={() => { setDialed(true); BC.call({ candidateId: `client:${personId}`, name, to: num }); }}>{bcBusy ? 'On a call…' : `☎ Call from TeamLink on ${officeLine.name}`}</button>
+                      <div className="small-muted" style={{ marginTop: 4 }}>The same call as on Candidates &amp; Pipeline: straight from this browser on the office line, no phone needed. Talk with your headset, hang up from the call bar, then save how it went below.</div>
+                    </div>
+                  )}
                   <CallLinePicker CL={CL} />
                   {gw && gw.configured && (
                     <>
-                      <button type="button" className="btn btn-primary" style={{ marginTop: 6, fontSize: 15 }} disabled={gwBusy} onClick={callThrough}>{gwBusy ? 'Starting…' : (isVici ? '📞 Call on ViciDial' : '📞 Call through TeamLink')}</button>
+                      <button type="button" className={browserCall ? 'btn' : 'btn btn-primary'} style={{ marginTop: 6, fontSize: browserCall ? 13 : 15 }} disabled={gwBusy} onClick={callThrough}>{gwBusy ? 'Starting…' : (isVici ? '📞 Call on ViciDial' : (browserCall ? 'Or ring my own phone first (Call through TeamLink)' : '📞 Call through TeamLink'))}</button>
                       <div className="small-muted" style={{ marginTop: 4 }}>{isVici ? `ViciDial dials ${name} on your ViciDial agent screen (be logged in there). Recorded in ViciDial.` : <>Your own phone rings first. Pick up, and TeamLink connects {name}. The result is saved on the history.{gw.recording ? ' This call is recorded: tell them.' : ''}</>}</div>
                       {vici && vici.dialUrl && (
                         <div className="msg-box orange" style={{ marginTop: 6, textAlign: 'left' }} data-testid="vici-blocked">

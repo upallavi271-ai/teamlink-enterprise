@@ -873,6 +873,21 @@ router.get('/', require('../utils/responseMemo').memoRoute('clients'), async (re
         got.forEach((x) => { if (!byClient.has(x.clientId)) byClient.set(x.clientId, []); byClient.get(x.clientId).push({ role: x.role, name: x.name, phone: x.phone, email: x.email }); });
       }
       rowsOut.forEach((r) => { const l = byClient.get(r.id); if (l && l.length) { r.contactList = l.slice(0, 4); r.contactListCount = l.length; } });
+      // CONTACT DETAILS CHECK (founder 2026-12-07: "entha mandhiki contact details & mail ids proper ga vunnai, ey dept nunchi enni vunnai,
+      // evariki levu, yela telusthadhi"): a working phone (10+ digits, not 0000000000) and a proper e-mail anywhere on the client - primary,
+      // secondary, billing, recruitment, company / invoice mail, landline, or a person on its Contacts. Feeds the Clients screen's
+      // "Contact details" filter: both / phone only / e-mail only / none.
+      const rawById = new Map(clients.map((c) => [c.id, c]));
+      const okPhone = (v) => { const d = String(v || '').replace(/\D/g, ''); return d.length >= 10 && !/^(\d)+$/.test(d.slice(-10)); };
+      const okMail = (v) => /^[^\s@,;]+@[^\s@,;]+\.[a-z]{2,}$/i.test(String(v || '').trim());
+      rowsOut.forEach((r) => {
+        if (r.contactPhone === undefined) return;
+        const c = rawById.get(r.id) || {};
+        const l = byClient.get(r.id) || [];
+        const ph = [c.contactPhone, c.secondaryContactPhone, c.billingContactPhone, c.recruitmentContactPhone, c.contactAltPhone, c.landline, c.contactWhatsApp].some(okPhone) || l.some((x) => okPhone(x.phone));
+        const em = [c.contactEmail, c.secondaryContactEmail, c.billingContactEmail, c.recruitmentContactEmail, c.companyEmail, c.billingEmail, c.invoiceEmail].some(okMail) || l.some((x) => okMail(x.email));
+        r.contactCheck = ph && em ? 'both' : ph ? 'phone' : em ? 'email' : 'none';
+      });
     } catch (e) { console.error('[clients] contact list:', e.message); } // eslint-disable-line no-console
     // the client's State / District NAMES for the filters (utils/clientPlaces.js) - a team lead's rows carry no address, only these two
     // words (founder 2026-12-03: "ee filters anni TL logins lo ... vundali")
