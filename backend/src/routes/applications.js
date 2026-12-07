@@ -578,7 +578,8 @@ async function applyStageMove(user, applicationId, body = {}, opts = {}) {
     }
     refusal = await canMoveToStage(user, stage, ctx);
   }
-  if (refusal) return refusal;
+  // a reject that follows saved interview feedback (utils/feedbackSelect.js rejectFromFeedback) is the feedback-giver's to make, as Selected is
+  if (refusal && !(opts.fromFeedback && stage === 'REJECTED')) return refusal;
 
   const existing = await prisma.application.findUnique({
     where: { id: applicationId },

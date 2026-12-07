@@ -14,8 +14,32 @@ const { hiringTypeOf, isInternalHire } = require('./joining');
 
 const AT_INTERVIEW = ['INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED'];
 
+// FEEDBACK SAYS REJECTED -> THE STEP IS REJECTED (founder 2026-12-07: "already rejected ani pettaru kadha, malli decide enti?"): the same
+// reject as Decide -> Rejected (routes/applications.js applyStageMove: the rejection record, the history row, the audit line), whoever saved
+// the feedback. Whose decision: the client's on a client job (the BDE writes what the client said), TeamLink's on an internal one; the
+// reason is the feedback's own words.
+async function rejectFromFeedback(user, applicationId, { kind = 'Internal' } = {}) {
+  try {
+    const app = await prisma.application.findUnique({ where: { id: applicationId }, include: { requirement: true } });
+    if (!app || !AT_INTERVIEW.includes(app.stage)) return null;
+    const fb = await prisma.interviewFeedback.findFirst({ where: { applicationId, kind }, select: { overall: true } });
+    const why = String((fb && fb.overall) || app.interviewFeedback || '').trim() || 'Rejected in the interview';
+    const side = isInternalHire(app, app.requirement) ? 'Internal' : 'Client';
+    const { applyStageMove } = require('../routes/applications'); // eslint-disable-line global-require
+    const out = await applyStageMove(user, applicationId, {
+      stage: 'REJECTED', rejectedBy: side, rejectKind: 'not_suitable', reasonCategory: 'Rejected in the interview', reasonDetail: why.slice(0, 1000),
+      comment: `The ${kind === 'Client' ? "client's" : 'interview'} feedback says Rejected, so the step moved to Rejected.`,
+    }, { fromFeedback: true });
+    if (out && out.status !== 200) { console.error('[feedback-reject]', out.body && out.body.error); return null; } // eslint-disable-line no-console
+    return { moved: true, from: app.stage };
+  } catch (e) {
+    console.error('[feedback-reject]', e && e.message); // eslint-disable-line no-console
+    return null;
+  }
+}
 async function selectFromFeedback(user, applicationId, { kind = 'Internal', recommendation = null } = {}) {
   try {
+    if (normalizeRecommendation(recommendation) === 'Rejected') return rejectFromFeedback(user, applicationId, { kind });
     if (normalizeRecommendation(recommendation) !== 'Selected') return null;
     const app = await prisma.application.findUnique({ where: { id: applicationId }, include: { requirement: true } });
     if (!app || !AT_INTERVIEW.includes(app.stage)) return null;
@@ -68,4 +92,4 @@ async function nextRoundFromFeedback(user, applicationId, { kind = 'Internal' } 
   }
 }
 
-module.exports = { selectFromFeedback, nextRoundFromFeedback, NEXT_ROUND, AT_INTERVIEW };
+module.exports = { selectFromFeedback, rejectFromFeedback, nextRoundFromFeedback, NEXT_ROUND, AT_INTERVIEW };
