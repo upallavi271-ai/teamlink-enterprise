@@ -634,6 +634,19 @@ async function clientWorkload(user, clients, { allClients = false } = {}) {
   ownerRows.forEach((g) => { if (!ownersByReq.has(g.requirementId)) ownersByReq.set(g.requirementId, new Set()); ownersByReq.get(g.requirementId).add(g.ownerRecruiterId); });
   const coIdsAll = [...new Set([...reqRows.flatMap((r) => String(r.recruiterIds || '').split(',').map((x) => x.trim()).filter(Boolean)), ...ownerRows.map((g) => g.ownerRecruiterId)])];
   const coName = new Map(coIdsAll.length ? (await prisma.user.findMany({ where: { id: { in: coIdsAll } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]) : []);
+  // A TEAM LEAD'S RECRUITER LIST IS HER OWN TEAM (founder 2026-12-07: "bhavana ki remaining recruiters endhuku kanipisthunnaru, only valla dept
+  // recruiters ey kanipinchali"): on the shared Medical clients Keerthana's recruiters are named on the requirements too; the Recruiter filter,
+  // the requirement chips and the specialization links of a TL list only her team (herself + her recruiters). Admin / BDE TL / managers: everyone.
+  let teamNames = null;
+  {
+    const sc = scopeOf(user) || {};
+    if (!sc.global && ['TL', 'STL'].includes(sc.atsRole) && !isBdeTl(user)) {
+      const t = await require('../utils/atsHistoryPeople').teamOf(user.id).catch(() => null); // eslint-disable-line global-require
+      const ids = [user.id, ...((t && t.ids) || [])];
+      teamNames = new Set((await prisma.user.findMany({ where: { id: { in: ids } }, select: { name: true } }).catch(() => [])).map((u) => u.name).filter(Boolean));
+    }
+  }
+  const mineOnly = (list) => (teamNames ? list.filter((n) => teamNames.has(n)) : list);
   const out = new Map();
   clients.forEach((c) => {
     const mine = appsByClient.get(c.id) || [];
@@ -741,7 +754,7 @@ async function clientWorkload(user, clients, { allClients = false } = {}) {
       // r: the recruiters on that requirement (founder 2026-12-03: "recruiter name filter pedithey, ahh recruiter ki vunna specialization,
       // designation etc... thanaki related vi anni update avvali") - picking a recruiter leaves only their requirements' values
       // id / c: the requirement itself (founder 2026-12-04: "reqs filter kuda raavali" - a Requirement filter on the Clients page that follows the recruiter)
-      reqPairs: allReqs.map((x) => ({ id: x.id, c: x.reqCode || null, st: x.status, nm: [...new Set([x.recruiter && x.recruiter.name, ...String(x.recruiterIds || '').split(',').map((v) => coName.get(v.trim()))].filter(Boolean))], s: ((v) => (v && !CF.isNoteTitle(v) ? v : null))(SPC.canon((specLab && x.specialisationId && specLab.spec(x.specialisationId)) || CF.tidy(x.specialisation))), q: (specLab && x.qualificationId && specLab.qual(x.qualificationId)) || null, t: SPC.tidy(x.title) && !CF.isNoteTitle(CF.tidy(x.title)) ? SPC.tidy(x.title) : null, r: [...new Set([x.recruiter && x.recruiter.name, ...String(x.recruiterIds || '').split(',').map((v) => coName.get(v.trim())), ...[...(ownersByReq.get(x.id) || [])].map((v) => coName.get(v))].filter(Boolean))] })),
+      reqPairs: allReqs.map((x) => ({ id: x.id, c: x.reqCode || null, st: x.status, nm: mineOnly([...new Set([x.recruiter && x.recruiter.name, ...String(x.recruiterIds || '').split(',').map((v) => coName.get(v.trim()))].filter(Boolean))]), s: ((v) => (v && !CF.isNoteTitle(v) ? v : null))(SPC.canon((specLab && x.specialisationId && specLab.spec(x.specialisationId)) || CF.tidy(x.specialisation))), q: (specLab && x.qualificationId && specLab.qual(x.qualificationId)) || null, t: SPC.tidy(x.title) && !CF.isNoteTitle(CF.tidy(x.title)) ? SPC.tidy(x.title) : null, r: mineOnly([...new Set([x.recruiter && x.recruiter.name, ...String(x.recruiterIds || '').split(',').map((v) => coName.get(v.trim())), ...[...(ownersByReq.get(x.id) || [])].map((v) => coName.get(v))].filter(Boolean))]) })),
       reqQuals: [...new Set(allReqs.map((x) => specLab && x.qualificationId && specLab.qual(x.qualificationId)).filter(Boolean))],
       reqTitles: [...new Set(allReqs.map((x) => CF.tidy(x.title)).filter((t) => t && !CF.isNoteTitle(t)).map((t) => SPC.tidy(t)))],
       awaitingDecision: awaitingDecision.length,
@@ -767,7 +780,7 @@ async function clientWorkload(user, clients, { allClients = false } = {}) {
       bdePosition: bdeName ? bdeDir.positionFor(bdeName) : null,
       bdeLabel: bdeName ? bdeDir.labelFor(bdeName) : null,
       recruiterName: recruiterName || null,
-      recruiters: [...new Set(allReqs.flatMap((r) => [r.recruiter && r.recruiter.name, ...String(r.recruiterIds || '').split(',').map((x) => coName.get(x.trim())), ...[...(ownersByReq.get(r.id) || [])].map((x) => coName.get(x))]).filter(Boolean))].sort(),
+      recruiters: mineOnly([...new Set(allReqs.flatMap((r) => [r.recruiter && r.recruiter.name, ...String(r.recruiterIds || '').split(',').map((x) => coName.get(x.trim())), ...[...(ownersByReq.get(r.id) || [])].map((x) => coName.get(x))]).filter(Boolean))].sort()),
       accountOwner: c.accountManager || bdeName || null,
       // §8.1 — Client Health badge.
       ...healthOf(last ? last.at : null, reqs.length),
