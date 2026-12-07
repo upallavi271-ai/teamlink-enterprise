@@ -726,12 +726,12 @@ export default function AtsV4({
       label: 'Numbers',
       cards: [card('kpis', 'Numbers', (kpi || tiles.length > 0) ? (
         <>
-          <KpiRow className={`av4-kpis av4-kpis-${Math.min(6, tiles.length)}`}>
-            {tiles.slice(0, 6).map((t) => <Tile key={t.id} t={t} onDrill={onDrill} prevWord={prevWord} />)}
+          <KpiRow className={`av4-kpis av4-kpis-${Math.min(7, tiles.length)}`}>
+            {tiles.slice(0, 7).map((t) => <Tile key={t.id} t={t} onDrill={onDrill} prevWord={prevWord} />)}
           </KpiRow>
-          {tiles.length > 6 && (
+          {tiles.length > 7 && (
             <KpiRow className="av4-kpis av4-kpis-6">
-              {tiles.slice(6).map((t) => <Tile key={t.id} t={t} onDrill={onDrill} prevWord={prevWord} />)}
+              {tiles.slice(7).map((t) => <Tile key={t.id} t={t} onDrill={onDrill} prevWord={prevWord} />)}
             </KpiRow>
           )}
         </>

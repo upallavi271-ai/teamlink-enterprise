@@ -26,6 +26,7 @@
 
 /* ---- KPI row: six tiles ---------------------------------------------------------- */
 .av4 .av4-kpis{gap:12px;margin-bottom:14px}
+.av4 .av4-kpis-7{grid-template-columns:repeat(7,minmax(0,1fr))}
 .av4 .av4-kpis-6{grid-template-columns:repeat(6,minmax(0,1fr))}
 .av4 .av4-kpis-5{grid-template-columns:repeat(5,minmax(0,1fr))}
 .av4 .av4-kpis-4{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -168,11 +169,12 @@
 }
 /* ---- laptop / tablet ------------------------------------------------------------------ */
 @media (max-width:1200px){
+  .av4 .av4-kpis-7{grid-template-columns:repeat(4,minmax(0,1fr))}
   .av4 .av4-kpis-6{grid-template-columns:repeat(3,minmax(0,1fr))}
   .av4 .av4-kpis-5{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media (max-width:640px){
-  .av4 .av4-kpis-6,.av4 .av4-kpis-5,.av4 .av4-kpis-4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .av4 .av4-kpis-7,.av4 .av4-kpis-6,.av4 .av4-kpis-5,.av4 .av4-kpis-4{grid-template-columns:repeat(2,minmax(0,1fr))}
   .av4-page .av4-tools{justify-content:flex-start}
   .av4-page .av4-tools .lph-facet,.av4-page .av4-dept-f{width:100% !important}
   .av4 .av4-row > *{flex-basis:100% !important}

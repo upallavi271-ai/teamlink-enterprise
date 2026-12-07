@@ -1786,7 +1786,15 @@ async function buildHome(user, req) {
   // REJECTED (founder 2026-12-07: "rejected card kuda vundali ... dashboard lo kuda vundali"): applications rejected in the dates picked - the
   // day of the move to Rejected (rejectedAt), a bulk import's old rejected rows left out - the same people as "Rejections — whose decision".
   const rejBulk = NA.snapshot().bulkDays || new Set();
-  const rejectedList = sel.filter((x) => { if (x.pre || x.a.stage !== 'REJECTED') return false; const at = rejectedAt(x); return inPeriod(at, c.period) && !rejBulk.has(NA.istDay(at)); });
+  // a person's move to Rejected counts on its day even on a busy day (a day of many record changes is not an import); only an IMPORT's
+  // rejected rows, or a row with no move at all on a bulk day, are left out - the same people as Candidates by department and step
+  const rejectedList = sel.filter((x) => {
+    if (x.pre || x.a.stage !== 'REJECTED') return false;
+    const e = [...(x.evs || [])].reverse().find((v) => v.to === 'REJECTED');
+    if (e) return !e.imp && inPeriod(e.at, c.period);
+    const at = msOf(x.a.updatedAt);
+    return inPeriod(at, c.period) && !rejBulk.has(NA.istDay(at));
+  });
   addSet(b, 'rejected-in', { kind: 'app', title: `Rejected ${c.word}`, ids: ids(rejectedList) });
   const T = {
     ...(ranged ? {
