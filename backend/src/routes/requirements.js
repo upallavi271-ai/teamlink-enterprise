@@ -2108,7 +2108,7 @@ router.post('/bulk', async (req, res, next) => {
       // OTHER desk's team lead (Bhavana on Keerthana's job, or the other way round) gives the job to THEIR OWN recruiters - added beside the
       // recruiter already on it (never in place of them), the team lead named on the job as an extra team lead, and no candidate changes hands.
       let crossDesk = false;
-      if (action === 'assign-recruiter' && r.clientId && s.atsRole === 'TL' && (viaShared || (r.tlId && r.tlId !== user.id && require('../utils/nonItClients').idsSync().has(r.clientId)))) { // eslint-disable-line global-require
+      if (action === 'assign-recruiter' && r.clientId && s.atsRole === 'TL' && (viaShared || (r.tlId !== user.id && require('../utils/nonItClients').idsSync().has(r.clientId)))) { // eslint-disable-line global-require
         // eslint-disable-next-line no-await-in-loop
         const mine = await tlTeam(user.id);
         crossDesk = (targets || [target]).every((t) => inTeam(mine, t));
@@ -2141,7 +2141,10 @@ router.post('/bulk', async (req, res, next) => {
         if (seat) { data.positionId = seat.id; data.positionCode = seat.code; }
         if (r.status === 'OPEN') data.status = 'RECRUITER_ASSIGNED';
         // The department's one default TL is written onto the job with its recruiter.
-        if (!r.tlId && eff) { data.tlId = eff.id; data.tl = eff.name; }
+        // a shared Medical client's job with no team lead yet: the team lead giving it to her recruiters becomes its team lead (founder 2026-12-07:
+        // Bhavana was told "not in its team lead's team" on such a job)
+        const lead = crossDesk && !r.tlId ? { id: user.id, name: user.name } : eff;
+        if (!r.tlId && lead) { data.tlId = lead.id; data.tl = lead.name; }
       }
       // eslint-disable-next-line no-await-in-loop
       const updated = await prisma.requirement.update({ where: { id: r.id }, data });
