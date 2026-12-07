@@ -151,5 +151,17 @@ async function specJobs(spec, text = '') {
   return hits.length ? { list: hits.map(line).join('\n') } : null;
 }
 
+// the role they named ("looking for Data Analyst position", "vacancy for school"), so we can say honestly when it is not open
+function roleAsked(text) {
+  const t = String(text || '');
+  const m = t.match(/\blooking for (?:an? |the )?([a-z][a-z .&/-]{2,30}?)\s+(?:position|post|role|job|opening|vacancy)\b/i)
+    || t.match(/\b(?:vacanc\w*|openings?|posts?|positions?)\s+(?:for|in|as)\s+(?:an? |the )?([a-z][a-z .&/-]{2,30}?)\s*[?.!]*$/i);
+  const role = m ? m[1].trim() : null;
+  // "openings in Hyderabad" is a place, "job in detail" is no role
+  return role && !/^(details?|you|me|this|that|it|now|today)$/i.test(role) && !placeOf(role) ? role : null;
+}
+const SAME = { school: 'teacher school', schools: 'teacher school', teaching: 'teacher professor faculty', software: 'software it' };
+const covers = (list, role) => String(SAME[role.toLowerCase()] || role).toLowerCase().split(/[\s/&-]+/).some((w) => w.length > 2 && String(list).toLowerCase().includes(w));
+
 const ASKS_OPENINGS = /\b(openings?|vacanc\w*|requirements?|any jobs?|which jobs?|jobs? (available|unnaya|emaina|open)|available (jobs?|positions?|posts?))\b/i;
-module.exports = { STATE_CITIES: STATES, nearbyOf, placeOf, inPlace, departmentOf, wordsOf, rank, openJobs, ASKS_OPENINGS, ASKS_HR, hrJobs, specialityOf, specJobs };
+module.exports = { STATE_CITIES: STATES, nearbyOf, placeOf, inPlace, departmentOf, wordsOf, rank, openJobs, ASKS_OPENINGS, ASKS_HR, hrJobs, specialityOf, specJobs, roleAsked, covers };

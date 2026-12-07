@@ -295,6 +295,12 @@ async function replyOnce(conv, input, deps) {
   const url = deps.formLink ? await deps.formLink().catch(() => null) : null;
   const taken = await takeDetails(conv, input, deps, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
   if (taken) return taken;
+  // "I will attend the interview" (2026-12-05: it got "Sorry for repeating"): thanked, and the team is told to arrange it
+  if (deps.state && !deps.state.key && /\b(i will|i'?ll|will|ready to) attend\b|\battend (avutanu|avuthanu|avtanu|chestanu)\b/i.test(String(input || '')) && !Flow.isQuestion(input)) {
+    const sp = !!deps.state.te || TENGLISH.test(String(input || ''));
+    return { ctx: { links: [], handoff: ('An education candidate will attend the interview: ' + String(input)).slice(0, 200), notInterested: false, facts: [] }, calls: [], written: true,
+      reply: sp ? 'Thanks andi. College tho interview schedule chesaaka date, time meeku cheptamu.' : 'Thank you. We will tell you the date and time once the college schedules your interview.' };
+  }
   const clear = await noDoubts(input, deps, !!(deps.state && deps.state.te));
   if (clear) return clear;
   const reviewed = await review(input, deps, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
@@ -462,13 +468,21 @@ async function answer(conv, typed, deps) {
     return { ctx, calls, written: true, reply: `${reply}${Flow.again(state)}` };
   }
   // "any openings?": the real ones from the ATS, then on with the chat
-  if (Jobs.ASKS_OPENINGS.test(String(input || ''))) {
+  if (Jobs.ASKS_OPENINGS.test(String(input || '')) || Jobs.roleAsked(input)) {
     const found = await findJobs(input, mine(deps.state)).catch(() => null);
     if (found) {
       const state = deps.state && deps.state.key ? deps.state : { campaignId: conv.campaignId || null, key: 'name', answers: {}, te };
       if (deps.save) await deps.save(state);
+      // the role they named is not open: said honestly, then what is open
+      const role = Jobs.roleAsked(input);
+      if (role && !Jobs.covers(found.list, role)) {
+        ctx.handoff = `An education candidate asked for a role we do not have open: ${role}`.slice(0, 200);
+        return { ctx, calls, written: true, reply: `${te ? `Nijam cheppalante ippudu ${role} opening ledu andi. Ippudu unnavi ivi:` : `To be honest, we have no ${role} opening right now. These are open now:`}\n${found.list}${Flow.again(state)}` };
+      }
       return { ctx, calls, written: true, reply: `${te ? 'Ippudu ee openings unnayi:' : 'These are open now:'}\n${found.list}${Flow.again(state)}` };
     }
+    const role = Jobs.roleAsked(input);
+    if (role) return { ctx, calls, written: true, reply: `${te ? `Nijam cheppalante ippudu ${role} opening ledu andi. Mee interest note chesamu.` : `To be honest, we have no ${role} opening right now. We have noted your interest.`}${owed}` };
   }
   const record = deps.record ? await deps.record().catch(() => null) : null;
   const step = Flow.turn(input, deps.state, conv.campaignId, record);

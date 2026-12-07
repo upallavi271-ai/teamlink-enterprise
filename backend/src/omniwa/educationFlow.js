@@ -70,7 +70,9 @@ const OBJECTIONS = [
 const ROLE_WORDS = /guest|school|\bit\b|non|teach|faculty|\bhr\b|account|pharm|medical|nurs|lab|admin|professor|lecturer|manufactur|production|software|developer|market|sales|engineer/i;
 // an answer to "which one, which day and time?": a number of the list, a role, a day, a time, or a plain yes
 const NAMES_A_SLOT = /^\s*[1-6](?![\d%])|\d{1,2}([:.]\d{2})?\s*(a\.?m|p\.?m|ki\b|o'?\s?clock)|\d{1,2}[:.]\d{2}|\b(today|tomorrow|repu|ivala|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend|morning|afternoon|evening|night|udayam|sayantram|any ?(day|time)|first|second|third|faculty|professor|teacher|lecturer|cse|ece|m\.?tech|yes|ok|okay|all|both|avunu|sare)\b/i;
-const isQuestion = (t) => QUESTION.test(String(t || ''));
+// a question without a question mark (2026-12-05: "First let me know what job opportunities you have" was taken as their name): answered first, then our question
+const ASKING = /\b(let me know|may i know|can i know|could you (tell|share|explain)|tell me|(i )?want to know|please (share|explain|tell)|explain)\b|\b(what|which|where|when|why|how)\b(?!\s+(is|i|we)\b)/i;
+const isQuestion = (t) => QUESTION.test(String(t || '')) || ASKING.test(String(t || ''));
 const say = (te, en, tel) => (te ? tel : en);
 const stepOf = (key) => STEPS.find((s) => s[0] === key) || null;
 const nextKey = (answers) => { const s = STEPS.find(([key, when]) => answers[key] === undefined && (!when || when(answers))); return s ? s[0] : null; };
