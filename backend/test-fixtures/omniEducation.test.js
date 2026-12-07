@@ -269,7 +269,8 @@ ${q}` }];
   // the knowledge base reaches the model with the closest lines; unconfirmed practice is left out
   const Kb = require('../src/omniwa/educationKb');
   assert.match(Kb.search('Is NET required for engineering faculty?'), /SET applies to science/);
-  assert.ok(!Kb.SECTIONS.some((x) => /NPTEL/.test(x.lines.join(' '))));
+  // NPTEL comes in only as the founder's 7 Dec documents put it: it never makes anyone eligible
+  for (const line of Kb.SECTIONS.flatMap((x) => x.lines).filter((l) => /NPTEL/.test(l) && !/\?$/.test(l))) assert.match(line, /not|never|no rule/, line);
   await E.reply({}, 'can I become associate professor without phd', { model, history: [], job, openJobs: async () => null });
   assert.match(seen, /KNOWLEDGE BASE:\s*\[/);
   // what they already gave is not asked again
@@ -420,6 +421,26 @@ ${q}` }];
     const F2 = require('../src/omniwa/educationFlow');
     for (const t of ['share me the position and college details of professor in hyderabad', 'first share this']) assert.equal(F2.isQuestion(t), true, t);
     assert.equal(F2.turn('share me the position and college details of professor in hyderabad', { campaignId: 'c1', key: 'email', answers: { name: 'Ravi' }, mailAsked: true }, 'c1'), null);
+    // founder's 360 agent documents (7 Dec): the AI's own promises are stopped; the knowledge reaches it
+    {
+      const noted2 = [];
+      let sys2 = '';
+      const asked2 = { note: (q) => noted2.push(q), search: async () => '' };
+      const bad = await E.reply({}, 'tell me about growth in this college', { model: async (s) => { sys2 = s; return { reply: 'You will surely get selected and the salary is guaranteed.' }; }, history: [], job: {}, openJobs: async () => null, asked: asked2 });
+      assert.match(bad.reply, /cannot guarantee/); assert.ok(bad.ctx.handoff); assert.equal(noted2.length, 1);
+      assert.ok(sys2.includes('Industry experience is never counted as teaching experience') && sys2.includes('never tell a candidate "you are eligible"'));
+      const okay = await E.reply({}, 'tell me about growth in this college', { model: async () => ({ reply: 'We cannot guarantee selection; the college decides after the interview.' }), history: [], job: {}, openJobs: async () => null, asked: asked2 });
+      assert.match(okay.reply, /college decides/);
+      const tel = await E.reply({}, 'growth ela untundi', { model: async () => ({ reply: 'Meeku pakka job vastundi andi.' }), history: [], job: {}, openJobs: async () => null, asked: asked2 });
+      assert.match(tel.reply, /guarantee ivvalemu/);
+      const Kb = require('../src/omniwa/educationKb');
+      assert.match(Kb.search('I did B.Tech CSE and M.Tech ECE. Am I eligible for CSE Assistant Professor?'), /verification|verify/i);
+      assert.match(Kb.search('I have 5 NPTEL certificates, will they make me eligible'), /do not replace/);
+      assert.match(Kb.search('first confirm my salary then only I will attend the interview'), /cannot guarantee a salary/);
+      assert.match(Kb.search('Do you have Lab Faculty vacancies?'), /no confirmed Lab Faculty opening/);
+      const guest = await E.reply({}, 'any guest faculty openings?', { model: async () => ({ reply: 'x' }), history: [], job: {}, openJobs: async () => null });
+      assert.match(guest.reply, /Kurnool/);
+    }
     // typing: nothing shown, nothing waited for
     const T = require('../src/omniwa/typing');
     const t0 = Date.now();

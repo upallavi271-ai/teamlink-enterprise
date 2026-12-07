@@ -20,8 +20,8 @@ function search(input, limit = 10) {
   const weight = new Map(ws.map((w) => [w, 1 / Math.sqrt(1 + LINES.filter((l) => l.words.has(w)).length)]));
   const hits = LINES.map((l) => ({ l, n: ws.reduce((n, w) => n + (l.words.has(w) ? weight.get(w) : 0), 0) }))
     .filter((h) => h.n > 0.15).sort((a, b) => b.n - a.n).slice(0, limit);
-  // a FAQ question is followed by its answer
-  const out = [...new Set(hits.map((h) => `[${h.l.title}] ${h.l.line}${/\?$/.test(h.l.line) ? ` ${h.l.next}` : ''}`))];
+  // a FAQ question is followed by its answer ("Q: " marks a candidate's statement that has one, as "I want only Hyderabad.")
+  const out = [...new Set(hits.map((h) => `[${h.l.title}] ${h.l.line}${/\?$/.test(h.l.line) || /^Q: /.test(h.l.line) ? ` ${h.l.next}` : ''}`))];
   return out.join('\n').slice(0, 2500);
 }
 
