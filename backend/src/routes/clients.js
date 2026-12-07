@@ -779,6 +779,8 @@ async function clientWorkload(user, clients, { allClients = false } = {}) {
   return { rows: out, canSeeInvoices };
 }
 
+// TeamLink's own internal-hiring record (clientType 'Internal') is not a client
+const NOT_INTERNAL = { OR: [{ clientType: null }, { clientType: { not: 'Internal' } }] };
 router.get('/', require('../utils/responseMemo').memoRoute('clients'), async (req, res) => {
   // Scoped by utils/scope.js: a client sees their own company, a BDE and a
   // recruiter their assigned clients, a TL / Manager the directory.
@@ -789,6 +791,9 @@ router.get('/', require('../utils/responseMemo').memoRoute('clients'), async (re
     || String(req.query.status || '').toLowerCase() === 'archived';
   const scopeW = clientWhere(req.user);
   let where = withArchived ? scopeW : { AND: [scopeW, { OR: [{ status: null }, { status: { not: 'Archived' } }] }] };
+  // NOT A CLIENT (founder 2026-12-07: "this not comes under client"): the record that stands for TeamLink itself on internal hiring
+  // (clientType 'Internal', routes/requirements.js internalClientId) is never in the Clients list, its cards or counts
+  where = { AND: [where, NOT_INTERNAL] };
   // priority, agreement status, industry, requirement count, has joinings (utils/atsListFilters.js)
   const extraTerms = await require('../utils/atsListFilters').clientTerms(req.query, req.user); // eslint-disable-line global-require
   if (extraTerms.length) where = { AND: [where, ...extraTerms] };
@@ -904,6 +909,7 @@ router.get('/picker', async (req, res, next) => {
     if (!withArchived) and.push({ OR: [{ status: null }, { status: { not: 'Archived' } }] });
     const ids = String(req.query.ids || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 1000);
     if (req.query.ids !== undefined) and.push({ id: { in: ids.length ? ids : ['__none__'] } });
+    else and.push(NOT_INTERNAL); // picking a client: TeamLink's own internal-hiring record is not one (a known id still resolves to its name)
     const s = String(req.query.q || '').trim();
     // The official name OR an old name (ClientAlias, utils/clientSearch.js): typing 'vcare' finds 'Prabs VCare Health Clinic'.
     // Legal name / client code only for a login that may read them (the same level that sees them in the list).
