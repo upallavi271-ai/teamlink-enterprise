@@ -185,6 +185,7 @@ export default function ReportsHome({ tabs = [], onOpen, onOpenPage, embedded = 
   const justMoved = useCardJumps();
   const [moved, setMoved] = useState('');
   const [q, setQ] = useState('');
+  const [grp, setGrp] = useState(''); // a group chip beside the search (founder 2026-12-07); '' = every group
   const [fav, setFav] = useState(() => readLs(LS.fav));
   const [recent, setRecent] = useState(() => readLs(LS.recent));
   const [closed, setClosed] = useState(() => readLs(LS.closed));
@@ -209,7 +210,7 @@ export default function ReportsHome({ tabs = [], onOpen, onOpenPage, embedded = 
   const allCards = groups.flatMap((g) => g.cards);
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const hit = (c) => !words.length || words.every((w) => `${c.title} ${c.answers || ''} ${(c.views || []).map(([, l]) => l).join(' ')}`.toLowerCase().includes(w));
-  const shownGroups = [
+  const shownGroups = grp ? groups.filter((g) => g.id === grp).map((g) => ({ ...g, cards: g.cards.filter(hit) })).filter((g) => g.cards.length) : [
     ...(!words.length && fav.length ? [{ id: '__fav', title: 'Your favourites', cards: fav.map((id) => allCards.find((c) => c.id === id)).filter(Boolean) }] : []),
     ...(!words.length && recent.length ? [{ id: '__recent', title: 'Recently opened', cards: recent.map((id) => allCards.find((c) => c.id === id)).filter(Boolean) }] : []),
     ...groups.map((g) => ({ ...g, cards: g.cards.filter(hit) })),
@@ -224,6 +225,10 @@ export default function ReportsHome({ tabs = [], onOpen, onOpenPage, embedded = 
       {cat && groups.length > 0 && (
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', margin: '4px 0 10px' }}>
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search reports by name, number or question…" aria-label="Search reports" style={{ flex: '1 1 260px', maxWidth: 460, padding: '7px 10px', font: 'inherit' }} />
+          <span className="rphome-chips" role="group" aria-label="Report groups">
+            <button type="button" className={`rphome-chip${grp ? '' : ' on'}`} aria-pressed={!grp} onClick={() => setGrp('')}>All</button>
+            {groups.map((g) => <button key={g.id} type="button" className={`rphome-chip${grp === g.id ? ' on' : ''}`} aria-pressed={grp === g.id} onClick={() => setGrp(grp === g.id ? '' : g.id)}>{String(g.title).split(/ [&·] /)[0]}</button>)}
+          </span>
           <span className="small-muted">{`${allCards.length} reports in ${groups.length} groups${words.length ? ` · ${shownGroups.reduce((n, g) => n + g.cards.length, 0)} match` : ''}`}</span>
         </div>
       )}
@@ -242,11 +247,12 @@ export default function ReportsHome({ tabs = [], onOpen, onOpenPage, embedded = 
               const body = (
                 <>
                   <span className="rphome-ic" aria-hidden="true">{c.icon}</span>
+                  {['revenue', 'recruiter-revenue'].includes(c.id) && <span className="rphome-lockic" title="Only Super Admin, Admin and Accounts see this" aria-label="Restricted: Super Admin, Admin and Accounts only">🔒</span>}
                   <span>
                     <span className="rphome-t">{c.title}</span>
                     {c.answers && <span className="rphome-a">{c.answers}</span>}
-                    {c.id === 'revenue' && <span className="rphome-lock">Only Super Admin, Admin and Accounts see this</span>}
-                    {c.views && c.views.length > 1 && <span className="rphome-views">{c.views.map(([, l]) => l).join(' · ')}</span>}
+                    {/* at most two tags, the rest as +N (founder 2026-12-07) */}
+                    {c.views && c.views.length > 1 && <span className="rphome-views" title={c.views.map(([, l]) => l).join(' · ')}>{c.views.slice(0, 2).map(([, l]) => l).join(' · ')}{c.views.length > 2 ? ` · +${c.views.length - 2}` : ''}</span>}
                     {moved === c.id && <span className="rphome-lock" role="status">The page moved as you clicked - click {c.title} again.</span>}
                   </span>
                   <span role="button" tabIndex={0} className="rphome-star" title={fav.includes(c.id) ? 'Remove from your favourites' : 'Add to your favourites'} aria-label={fav.includes(c.id) ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={fav.includes(c.id)}
