@@ -11,7 +11,7 @@
 // a Manager everything read-only.
 // ---------------------------------------------------------------------------
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import api from '../../api';
 import { CrmCtx, errOf, AskAi, RecordPanel } from './crmShared.jsx';
 import CrmDashboard from './CrmDashboard.jsx';
@@ -20,11 +20,55 @@ import CrmDeals from './CrmDeals.jsx';
 import CrmAccounts from './CrmAccounts.jsx';
 import CrmFollowups from './CrmFollowups.jsx';
 import ClientCrm, { CrmSideSwitch, readSide } from './ClientCrm.jsx'; // the staffing (client) CRM, read from the ATS (2026-12-01)
+import { ProductCatalog } from './CrmProducts.jsx';
+import { TicketList } from './CrmSupport.jsx';
+import { ContractsView } from './CrmPlus.jsx';
+import CrmInvoices from './CrmInvoices.jsx';
+import { CRM_SALES_PATHS } from '../../nav.js';
 import { OfflineBar } from './CrmPlusE.jsx'; // eslint-disable-line import/no-cycle
 import { setOfflineAllowed } from './crmOffline.js';
 import './crm.css';
 
-const PAGES = { dashboard: CrmDashboard, leads: CrmLeads, followups: CrmFollowups, deals: CrmDeals, accounts: CrmAccounts };
+// SIX MODULES (founder 2026-12-07): Dashboard · Products & Plans · Leads & Sales · Subscriptions & Renewals · Support & Lifecycle · Analytics &
+// Settings. Leads & Sales keeps its four screens (Leads, Deals, Follow-ups, Customers) as tabs, each on its own address.
+function ModuleHead({ title, sub }) {
+  return <div className="page-head"><div><h1>{title}</h1>{sub && <div className="small-muted">{sub}</div>}</div></div>;
+}
+function CrmProductsPage() {
+  return <div className="page"><ModuleHead title="Products & Plans" sub="The products we sell: features, plans and prices, videos and the demo each lead sees." /><ProductCatalog /></div>;
+}
+function CrmSubscriptionsPage() {
+  const [sp, setSp] = useSearchParams();
+  const tab = sp.get('tab') === 'invoices' ? 'invoices' : 'contracts';
+  const pick = (k) => { const n = new URLSearchParams(sp); n.set('tab', k); setSp(n, { replace: true }); };
+  return (
+    <div className="page">
+      <ModuleHead title="Subscriptions & Renewals" sub="What each customer has bought, when it renews, and the invoices and payments for it." />
+      <div className="tabs" role="tablist">
+        {[['contracts', 'Contracts & renewals'], ['invoices', 'Invoices & payments']].map(([k, l]) => <div key={k} role="tab" tabIndex={0} aria-selected={tab === k} className={`tab${tab === k ? ' active' : ''}`} onClick={() => pick(k)} onKeyDown={(e) => { if (e.key === 'Enter') pick(k); }}>{l}</div>)}
+      </div>
+      {tab === 'contracts' ? <ContractsView /> : <CrmInvoices embedded />}
+    </div>
+  );
+}
+function CrmSupportPage() {
+  return <div className="page"><ModuleHead title="Support & Lifecycle" sub="Customer tickets: what is open, late and solved." /><TicketList /></div>;
+}
+function CrmAnalyticsPage() {
+  return <CrmDashboard initialTab="reports" title="Analytics & Settings" />;
+}
+const PAGES = {
+  dashboard: CrmDashboard, products: CrmProductsPage, leads: CrmLeads, followups: CrmFollowups, deals: CrmDeals, accounts: CrmAccounts,
+  subscriptions: CrmSubscriptionsPage, support: CrmSupportPage, analytics: CrmAnalyticsPage,
+};
+const SALES_TABS = [['/crm/leads', 'Leads'], ['/crm/deals', 'Deals'], ['/crm/followups', 'Follow-ups'], ['/crm/accounts', 'Customers']];
+function SalesTabs({ pathname }) {
+  return (
+    <div className="crm-side crm-side-sub" role="tablist" aria-label="Leads & Sales">
+      {SALES_TABS.map(([to, l]) => <Link key={to} to={to} role="tab" aria-selected={pathname === to} className={`btn btn-sm${pathname === to ? ' btn-primary' : ''}`}>{l}</Link>)}
+    </div>
+  );
+}
 
 export default function CrmPage() {
   const { page, spage } = useParams(); // spage: the Client CRM's own page (/crm/staffing/:spage)
@@ -80,6 +124,7 @@ export default function CrmPage() {
       <div className="crm-page">
         <OfflineBar />
         <CrmSideSwitch side={side} />
+        {side !== 'client' && CRM_SALES_PATHS.includes(pathname) && <SalesTabs pathname={pathname} />}
         {side === 'client' ? <ClientCrm page={spage} /> : <Page />}
         {stack.map((r) => <RecordPanel key={`${r.kind}:${r.id}`} kind={r.kind} id={r.id} onClose={() => setStack((s) => s.filter((x) => x !== r))} onChanged={changed} />)}
         <AskAi />

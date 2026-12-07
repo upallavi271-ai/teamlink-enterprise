@@ -1237,6 +1237,8 @@ async function triggerState(s) {
       return { stop: false };
     case 'interview_followup':
       if (stage === 'REJECTED') return { stop: true, status: 'cancelled', reason: 'The candidate was rejected.' };
+      // "how did the interview go?" is pointless once the decision is in (audit 2026-12-07: it was planned for a candidate already Selected)
+      if (['SELECTED', 'OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED', 'HOLD'].includes(stage)) return { stop: true, status: 'completed', reason: 'The interview decision is in (the candidate moved on).' };
       return { stop: false };
     case 'application_received':
     case 'application_followup':
@@ -1272,6 +1274,18 @@ async function stopWhere(where, status, reason, actor = null) {
     if (await withLock(s.id, () => stopOne(s, status, reason, actor ? who(actor) : 'System', actor ? actor.id : null))) n += 1;
   }
   if (n) await logAudit({ userId: actor && actor.id, actorName: actor ? who(actor) : 'System', action: 'Message schedules stopped', entity: where.applicationId ? 'Application' : 'Candidate', entityId: where.applicationId || where.candidateId, toValue: `${n} schedule(s): ${reason}`.slice(0, 300) }).catch(() => {});
+  return n;
+}
+
+// the automatic schedules of one application whose reason has gone (triggerState) are stopped now -> how many
+async function stopStale(applicationId, actor = null) {
+  const rows = await q(`SELECT * FROM "MessageSchedule" WHERE "applicationId" = ? AND "trigger" IS NOT NULL AND "status" IN ('upcoming','active','paused')`, String(applicationId));
+  let n = 0;
+  for (const s of rows) {
+    const st = await triggerState(s); // eslint-disable-line no-await-in-loop
+    // eslint-disable-next-line no-await-in-loop
+    if (st && st.stop && await withLock(s.id, () => stopOne(s, st.status || 'completed', st.reason || 'Its reason has gone.', actor ? who(actor) : 'System', actor ? actor.id : null))) n += 1;
+  }
   return n;
 }
 
@@ -1325,6 +1339,9 @@ async function onStageMove({ application, toStage, fromStage, user }) {
       return;
     }
     if (['JOINED', 'HIRED'].includes(toStage)) { await stopWhere({ applicationId: application.id, triggers: ['joining_reminder'] }, 'completed', 'The candidate joined.', user); return; }
+    // EVERY OTHER MOVE: each automatic schedule of this candidate is checked against its own stop rule now, not only when its next message
+    // is due (audit 2026-12-07: "client feedback pending" stayed planned for candidates already Selected, so the going-out list overstated)
+    await stopStale(application.id, user).catch((e) => console.error('[messageSchedules] stop check:', e.message)); // eslint-disable-line no-console
     const { triggers } = await loadTriggers();
     const keys = TRIGGERS.filter((t) => t.stage === toStage && triggers[t.key].enabled).map((t) => t.key);
     if (!keys.length) return;

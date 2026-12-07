@@ -271,7 +271,10 @@ async function sendMail({
   const addr = addressesFor(cfg, { senderEmail, senderName }, { useEmployeeFrom, fromName });
   if (!(await hourlySlot(waitForSlot, canWait))) {
     SD.release(dupKey);
-    return { ok: false, error: `Not sent: the mail server allows ${hourlyCap()} TeamLink mails an hour and that many went in the last hour. Send it again a little later.`, transient: false, hourlyLimit: true };
+    // HELD, NOT LOST (audit 2026-12-07: 1,816 notification mails and 26 interview mails to candidates were marked failed and never sent):
+    // the hourly limit is a temporary refusal, so every queue that retries a temporary failure (candidate messages, notifications,
+    // campaigns) sends it again once the hour frees up; interview invites have their own re-send (utils/interviewMeet.js).
+    return { ok: false, error: `Waiting: the mail server allows ${hourlyCap()} TeamLink mails an hour and that many went in the last hour. It is sent again automatically.`, transient: true, hourlyLimit: true };
   }
   try {
     const info = await buildTransport(cfg).sendMail({

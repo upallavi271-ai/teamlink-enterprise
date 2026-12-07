@@ -73,3 +73,22 @@
 .smp-time { white-space: nowrap; }
 .sm-adv .rem-actions input[type="date"], .sm-adv .rem-actions input[type="time"], .sm-adv .rem-actions select, .sm-adv .sm-end input[type="date"] { width: auto !important; max-width: 220px; flex: 0 0 auto; }
 .sm-adv .rem-actions input[type="number"], .sm-adv .sm-end input[type="number"] { flex: 0 0 auto; }
+
+/* NEAT & CLEAR (founder 2026-12-07: "align this properly... schedule message interface should be neat & clear"):
+   each question is its own section with a thin line above it, the three ways are three equal cards (the reason a way is off sits inside its
+   card, not hanging under the button), the ready messages and placeholders are labelled pill rows, and the buttons line up. */
+.sm-wrap .card.section > .sm-label { font-size: 13px; font-weight: 700; color: var(--ink, #22333b); margin: 14px 0 8px; padding-top: 12px; border-top: 1px solid var(--line, #e2e8f0); }
+.sm-wrap .sm-ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
+.sm-wrap .sm-way { max-width: none; display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line, #e2e8f0); border-radius: 10px; background: var(--paper-raised, #fff); }
+.sm-wrap .sm-way > .btn { width: 100%; justify-content: center; }
+.sm-wrap .sm-way .rem-need { font-size: 11.5px; line-height: 1.35; }
+.sm-wrap .rem-quick { gap: 6px; align-items: center; }
+.sm-wrap .rem-quick > .btn { min-height: 32px; }
+.sm-wrap .sm-chiprow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sm-wrap .sm-chiplabel { font-size: 12px; font-weight: 600; color: var(--muted, #64748b); margin-right: 2px; }
+.sm-wrap .sm-chip { border-radius: 999px; padding: 3px 12px; background: var(--paper-raised, #fff); }
+.sm-wrap .sm-chip:hover { background: var(--brand-tint, #e6efeb); }
+.sm-wrap .sm-area { min-height: 120px; padding: 10px 12px; }
+.sm-wrap .sm-subject { border: 1px solid var(--line, #e2e8f0); border-radius: 8px; padding: 8px 10px; }
+.sm-wrap .rem-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+@media (max-width: 640px) { .sm-wrap .sm-ways { grid-template-columns: 1fr; } }

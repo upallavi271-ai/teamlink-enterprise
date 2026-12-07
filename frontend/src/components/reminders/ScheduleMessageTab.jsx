@@ -317,12 +317,14 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
         )}
 
         <div className="sm-label">Message</div>
-        <div className="rem-quick" aria-label="Ready messages">
+        <div className="rem-quick sm-chiprow" aria-label="Ready messages">
+          <span className="sm-chiplabel">Ready messages:</span>
           {d.templates.map((t) => <button type="button" key={t.key} className="btn btn-sm btn-ghost sm-chip" onClick={() => applyTemplate(t)}>{t.label}</button>)}
         </div>
         <textarea ref={area} className="sm-area" aria-label="Message" rows={5} value={body} placeholder="Write your message here, or pick a ready message above and change it." onChange={(e) => setBody(e.target.value)} />
         <div className="sm-count">
-          <span className="rem-quick">
+          <span className="rem-quick sm-chiprow">
+            <span className="sm-chiplabel">Insert:</span>
             {d.placeholders.map((p) => <button type="button" key={p.key} className="btn btn-sm btn-ghost sm-chip" title={p.label} onClick={() => insert(`{${p.key}}`)}>{`{${p.key}}`}</button>)}
           </span>
           <span className={over ? 'rem-bad' : 'small-muted'}>{`${body.length} / ${d.maxLength}`}</span>

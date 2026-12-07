@@ -401,14 +401,14 @@ function Activities({ mine }) {
   );
 }
 
-export default function CrmDashboard() {
+export default function CrmDashboard({ initialTab = '', title = '' }) {
   const { me, reloadMe, toast, openRecord } = useCrm();
   const [sp] = useSearchParams();
   const [adding, setAdding] = useState(null); // 'lead' | 'deal' - the form opens here
   const [mine, setMine] = useState(!me.seesAll);
   const [period, setPeriod] = useState('month');
   const [owner, setOwner] = useState(''); // one salesperson, for the charts and the reports
-  const [tab, setTab] = useState(sp.get('tab') || 'overview'); // overview | activities | team | forecast
+  const [tab, setTab] = useState(sp.get('tab') || initialTab || 'overview'); // overview | activities | team | forecast (Analytics & Settings opens on Reports)
   const [settings, setSettings] = useState(false);
   // a salesperson named as an approver in a rule sees an Approvals tab while something waits for them (managers have it inside Automation)
   const [myApprovals, setMyApprovals] = useState(0);
@@ -418,7 +418,7 @@ export default function CrmDashboard() {
     <div className="page crm-page">
       <div className="page-head">
         <div>
-          <h1>{t('Sales Dashboard')}</h1>
+          <h1>{title || t('Dashboard')}</h1>
           <div className="page-sub">Welcome back, {String(me.name || '').split(' ')[0] || 'there'} · {mine ? 'my sales' : 'whole sales team'} · {dateOf(istToday())}</div>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>

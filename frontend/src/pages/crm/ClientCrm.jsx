@@ -30,7 +30,8 @@ import { MoneyTargets, ProspectBoard, ContactsView, TermsView, useClientContacts
 export const SIDE_KEY = 'tl.crm.side';
 // OWN ADDRESSES (founder 2026-12-01: "there is no proper navigation in crm (for staffing) - prospect meedha click chesthey leads lo ki
 // velthundhi"): the Client CRM lives at /crm/staffing/<page>; /crm/<page> is always the Product CRM.
-export const STAFF_TABS = [['overview', 'Overview'], ['prospects', 'Prospects'], ['followups', 'Follow-ups'], ['pipeline', 'Pipeline'], ['clients', 'Clients']];
+// SIX MODULES (founder 2026-12-07: "these only should be the names of crm"); the addresses stay as they were
+export const STAFF_TABS = [['overview', 'Dashboard'], ['prospects', 'Leads & Prospects'], ['clients', 'Clients & Contacts'], ['pipeline', 'Sales & Requirements'], ['followups', 'Communication & Support'], ['analytics', 'Analytics & Settings']];
 export const staffPath = (k) => `/crm/staffing/${k}`;
 export function readSide(pathname) { return String(pathname || '').startsWith('/crm/staffing') ? 'client' : 'product'; }
 
@@ -103,8 +104,43 @@ export default function ClientCrm({ page }) {
       {rows && tab === 'followups' && <FollowUps clients={clients} />}
       {rows && tab === 'pipeline' && <Pipeline clients={clients} />}
       {rows && tab === 'clients' && <ClientList clients={clients} q={q} setQ={setQ} />}
+      {tab === 'analytics' && <StaffAnalytics />}
     </div>
     </Client360Provider>
+  );
+}
+
+// ---- Analytics & Settings: the client reports and settings that already exist, in one place (nothing is copied) ----------------------
+function StaffAnalytics() {
+  const items = [
+    ['Reports', [
+      ['/reports/ats?tab=clients', 'Client-wise requirements', 'Which clients get their requirements filled, and which are stuck'],
+      ['/reports/ats?tab=clienthealth', 'Client health', 'Client NPS, escalations, retention and lost clients'],
+      ['/reports/ats?tab=teamwise', 'Team & person numbers', 'Every number for each BDE, team and person'],
+      ['/reports/ats?tab=joindrop', 'Joinings and drops', 'Who joined, who dropped, replacements, client-wise'],
+      ['/reports/ats?tab=sla', 'Late steps & client promises', 'Feedback days, first-profile days, what is late'],
+    ]],
+    ['Settings', [
+      ['/admin/integrations', 'Integrations', 'Mail, WhatsApp, SMS, calendar and calling connections'],
+      ['/admin/roles', 'Role Catalog', 'Who sees and does what'],
+      ['/ats/calendar', 'Client Meet links', 'One interview meeting link per client (Interview Calendar)'],
+    ]],
+  ];
+  return (
+    <div style={{ display: 'grid', gap: 14 }}>
+      {items.map(([head, list]) => (
+        <Panel key={head} title={head}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(260px,1fr))', gap: 10 }}>
+            {list.map(([to, name, sub]) => (
+              <Link key={to} to={to} className="card" style={{ display: 'block', padding: '12px 14px', border: '1px solid var(--line,#dde3e1)', borderRadius: 10, textDecoration: 'none', color: 'inherit' }}>
+                <b>{name}</b>
+                <div className="small-muted" style={{ marginTop: 3 }}>{sub}</div>
+              </Link>
+            ))}
+          </div>
+        </Panel>
+      ))}
+    </div>
   );
 }
 

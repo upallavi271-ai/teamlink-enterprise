@@ -383,6 +383,7 @@ async function sendInvites(appId, event, opts = {}) {
           attachments: [{ filename: 'interview.ics', content: ics, contentType: `text/calendar; charset=utf-8; method=${WORDS[event].cancel ? 'CANCEL' : 'REQUEST'}` }, ...logo], // the invite first (mail apps read the first calendar part)
         }).catch((err) => ({ ok: false, error: err.message }));
         if (r && r.ok) row = { ...base, status: 'sent', detail: 'Email sent with a calendar invite' };
+        else if (r && r.hourlyLimit) row = { ...base, status: 'not_sent', detail: 'Waiting: the hourly mail limit was reached. TeamLink sends it again automatically, with the calendar invite.', held: true };
         else row = { ...base, status: 'not_sent', detail: plainReason(r || {}), notConfigured: !!(r && r.notConfigured) };
         if (rc.kind === 'candidate') {
           // eslint-disable-next-line no-await-in-loop
@@ -395,6 +396,9 @@ async function sendInvites(appId, event, opts = {}) {
     const merged = new Map((opts.only || opts.resend ? prev.rows : []).map((x) => [x.key, x]));
     rows.forEach((x) => merged.set(x.key, x));
     await writeRecord(appId, { sequence, event, at: new Date().toISOString(), by: actor ? actor.name : 'TeamLink', rows: [...merged.values()] }, actor);
+    // mails held by the hourly limit: sent again later, the same event and invite (holdForRetry / retryHeld below)
+    const held = rows.filter((x) => x.held).map((x) => x.key);
+    await holdForRetry(appId, event, sequence, held, opts.retryTry || 0).catch(() => null);
     out.rows = rows;
     out.sent = rows.filter((x) => x.status === 'sent').length;
     out.failed = rows.filter((x) => x.status === 'not_sent').length;
@@ -414,6 +418,42 @@ async function sendInvites(appId, event, opts = {}) {
   }
   return out;
 }
+
+// ---- re-send of invites held by the hourly mail limit (audit 2026-12-07) ----------------------------------------------
+// AppSetting "interview-mail-retry:<applicationId>" = { event, sequence, keys, due, tries }. Every 5 minutes the due ones are sent again
+// (same event, same recipients, the calendar invite included) - unless the interview was changed since (its sequence moved on: that
+// change sent its own mails). Up to 6 tries, 15 / 30 / 60 minutes apart.
+const RETRY_PREFIX = 'interview-mail-retry:';
+const RETRY_GAP_MIN = [15, 30, 60, 60, 60, 60];
+async function holdForRetry(appId, event, sequence, keys, tries) {
+  const key = `${RETRY_PREFIX}${appId}`;
+  if (!keys.length || tries >= RETRY_GAP_MIN.length) { await prisma.appSetting.deleteMany({ where: { key } }); return; }
+  const v = JSON.stringify({ event, sequence, keys, tries, due: Date.now() + RETRY_GAP_MIN[tries] * 60000 });
+  await prisma.appSetting.upsert({ where: { key }, create: { key, value: v }, update: { value: v } });
+}
+async function retryHeld() {
+  const rows = await prisma.appSetting.findMany({ where: { key: { startsWith: RETRY_PREFIX } }, select: { key: true, value: true } }).catch(() => []);
+  let sent = 0;
+  for (const r of rows) {
+    let v; try { v = JSON.parse(r.value); } catch { v = null; }
+    const appId = r.key.slice(RETRY_PREFIX.length);
+    if (!v || !v.keys || !v.keys.length) { await prisma.appSetting.deleteMany({ where: { key: r.key } }); continue; } // eslint-disable-line no-continue, no-await-in-loop
+    if (Date.now() < v.due) continue; // eslint-disable-line no-continue
+    const rec = await readRecord(appId); // eslint-disable-line no-await-in-loop
+    if (rec.sequence !== v.sequence) { await prisma.appSetting.deleteMany({ where: { key: r.key } }); continue; } // eslint-disable-line no-continue, no-await-in-loop
+    // eslint-disable-next-line no-await-in-loop
+    const out = await sendInvites(appId, v.event, { only: v.keys, resend: true, retryTry: (v.tries || 0) + 1, reason: 'Sent again: the hourly mail limit had held it' });
+    sent += out.sent || 0;
+  }
+  return { sent };
+}
+let retryTimer = null;
+function startRetryWorker() {
+  if (retryTimer || process.env.NODE_ENV === 'test' || process.env.TEST_NO_RESCORE) return;
+  retryTimer = setInterval(() => { retryHeld().catch((e) => console.error('[interview-mail-retry]', e && e.message)); }, 5 * 60000); // eslint-disable-line no-console
+  if (retryTimer.unref) retryTimer.unref();
+}
+startRetryWorker();
 
 function summaryLine(rows, out) {
   if (!rows.length) return 'No email was needed.';
@@ -494,6 +534,6 @@ async function fallbackLink(app) {
 const PASTE_LINK = 'This is an online interview: paste the meeting link (Google Meet, Zoom or Teams) in "Meeting link". TeamLink no longer makes Jitsi rooms - they wait for a host to sign in.';
 
 module.exports = {
-  fallbackLink, PASTE_LINK, KEY, MAIL_PREFIX, DEFAULTS, loadSettings, saveSettings, checkLink, maskEmail, buildIcs, icsUid, candidateMail, staffMail, sendInvites, mailStatus, removeRecord,
+  fallbackLink, retryHeld, holdForRetry, PASTE_LINK, KEY, MAIL_PREFIX, DEFAULTS, loadSettings, saveSettings, checkLink, maskEmail, buildIcs, icsUid, candidateMail, staffMail, sendInvites, mailStatus, removeRecord,
   setMailer, startCtx, startState, mayStart, isNamedInterviewer, readRecord, plainReason, isAdminUser, STARTABLE, isOnline,
 };

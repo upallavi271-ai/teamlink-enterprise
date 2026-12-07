@@ -332,13 +332,18 @@ const crmOpen = (u) => {
   return ['SUPER_ADMIN', 'ADMIN'].includes(u.role);
 };
 const crmLeaf = (icon, to, label) => ({ ...leaf(icon, to, label, null), when: crmOpen });
+// SIX MODULES PER CRM (founder 2026-12-07: "going to 6 ... these only should be the names of crm"). The Product CRM's six; the Client CRM's
+// six (pages/crm/ClientCrm.jsx STAFF_TABS) take their places in the sidebar on the client side (components/Shell.jsx). Never a seventh:
+// new screens go inside these as tabs (Leads & Sales = Leads · Deals · Follow-ups · Customers).
 export const CRM_ITEMS = [
   crmLeaf('📊', '/crm/dashboard', 'Dashboard'),
-  crmLeaf('🎯', '/crm/leads', 'Leads'),
-  crmLeaf('⏰', '/crm/followups', 'Follow-ups'),
-  crmLeaf('💼', '/crm/deals', 'Deals'),
-  crmLeaf('🏢', '/crm/accounts', 'Accounts & Contacts'),
+  crmLeaf('📦', '/crm/products', 'Products & Plans'),
+  crmLeaf('🎯', '/crm/leads', 'Leads & Sales'),
+  crmLeaf('🔁', '/crm/subscriptions', 'Subscriptions & Renewals'),
+  crmLeaf('🎧', '/crm/support', 'Support & Lifecycle'),
+  crmLeaf('📈', '/crm/analytics', 'Analytics & Settings'),
 ];
+export const CRM_SALES_PATHS = ['/crm/leads', '/crm/deals', '/crm/followups', '/crm/accounts'];
 
 export const ADMIN_ITEMS = [
   leaf('🏢', '/admin/company', 'Company Setup', [['administration', 'Company Setup', 'view']]),
@@ -673,6 +678,8 @@ export function scoreMatch(to, pathname, search) {
   if (toPath === '/ats/calendar' && INTERVIEW_PATHS.some((p) => pathname === p)) return 950;
   // A v3 module entry (Clients & Requirements, Reports & Team) stays lit on
   // every one of its tabs and on their detail pages.
+  // Leads & Sales stays lit on its Deals / Follow-ups / Customers tabs
+  if (toPath === '/crm/leads' && CRM_SALES_PATHS.includes(pathname)) return 950;
   const mod = moduleOfPath(pathname);
   if (mod && moduleOfPath(toPath) === mod) return 950;
   if (toQuery) {

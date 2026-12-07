@@ -630,7 +630,9 @@ export default function Clients() {
     switch (key) {
       case 'code': return <td key={key}><span className="clrel-code">{c.displayCode || '—'}</span></td>;
       case 'industry': return <td key={key} className="cell-muted">{c.industry || '—'}</td>;
-      case 'location': return <td key={key} className="cell-muted clrel-wrap">{c.location || '—'}{c.state && c.state !== c.location ? <span className="clrel-sub">{c.state}</span> : null}</td>;
+      // THE ADDRESS'S TOWN WHEN NO LOCATION IS TYPED (founder 2026-12-07: "159 have a street address, these also should display"): the same
+      // town the City filter reads from the street address (townOfAddress); the full address on hover
+      case 'location': { const place = c.location || townOfAddress(c); return <td key={key} className="cell-muted clrel-wrap" title={!c.location && c.street ? c.street : undefined}>{place || '—'}{c.state && c.state !== place ? <span className="clrel-sub">{c.state}</span> : null}</td>; }
       case 'legal': return <td key={key} className="cell-muted">{c.legalName || '—'}</td>;
       case 'department': return <td key={key} className="cell-muted">{deptLabel(deptOfClient(c, myDepts)) || '—'}</td>;
       case 'tax': return <td key={key} className="cell-muted">{c.gst || '—'}<span className="clrel-sub">{c.pan ? `PAN ${c.pan}` : ''}</span></td>;

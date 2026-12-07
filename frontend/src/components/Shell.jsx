@@ -138,8 +138,14 @@ export default function Shell() {
   }, [pathname]);
   const groups = useMemo(() => {
     if (crmSide !== 'client') return groupsAll;
-    const CLIENT = { '/crm/dashboard': ['/crm/staffing/overview', 'Overview'], '/crm/leads': ['/crm/staffing/prospects', 'Prospects'], '/crm/followups': ['/crm/staffing/followups', 'Follow-ups'], '/crm/deals': ['/crm/staffing/pipeline', 'Pipeline'], '/crm/accounts': ['/crm/staffing/clients', 'Clients'] };
-    return groupsAll.map((g) => (g[0] !== 'crm' ? g : [g[0], g[1], g[2].map((it) => (CLIENT[it.to] ? { ...it, to: CLIENT[it.to][0], label: CLIENT[it.to][1] } : it)), g[3]]));
+    // the Client CRM's six, in the same six places (founder 2026-12-07: six modules per CRM, these names only)
+    const CLIENT = {
+      '/crm/dashboard': ['/crm/staffing/overview', 'Dashboard'], '/crm/products': ['/crm/staffing/prospects', 'Leads & Prospects'],
+      '/crm/leads': ['/crm/staffing/clients', 'Clients & Contacts'], '/crm/subscriptions': ['/crm/staffing/pipeline', 'Sales & Requirements'],
+      '/crm/support': ['/crm/staffing/followups', 'Communication & Support'], '/crm/analytics': ['/crm/staffing/analytics', 'Analytics & Settings'],
+    };
+    const ICON = { '/crm/products': '🎯', '/crm/leads': '🏢', '/crm/subscriptions': '💼', '/crm/support': '💬' };
+    return groupsAll.map((g) => (g[0] !== 'crm' ? g : [g[0], g[1], g[2].map((it) => (CLIENT[it.to] ? { ...it, to: CLIENT[it.to][0], label: CLIENT[it.to][1], icon: ICON[it.to] || it.icon } : it)), g[3]]));
   }, [groupsAll, crmSide]);
   const section = sectionOf(pathname, user);
   // The 🔔 count and its dropdown live in ./NotificationBell.jsx (§33).

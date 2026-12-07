@@ -252,5 +252,7 @@ require('./utils/joinedElsewhere').hook(prisma);
 require('./utils/stepSync').hook(prisma);
 // one meeting link per client: the first link stays the client's, an online interview without a link gets it (utils/clientMeet.js, 2026-12-07)
 require('./utils/clientMeet').hook(prisma);
+// an automatic follow-up ends with its step: moving on closes the other steps' automatic follow-ups (utils/followUpAutoClose.js, 2026-12-07)
+require('./utils/followUpAutoClose').hook(prisma);
 
 module.exports = prisma;
