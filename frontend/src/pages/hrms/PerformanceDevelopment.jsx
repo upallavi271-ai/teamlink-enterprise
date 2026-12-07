@@ -68,7 +68,7 @@ export default function PerformanceDevelopment() {
         </GoalSections>
       ),
     },
-    { key: 'kt', label: 'Knowledge Transfer', element: <KT /> },
+    { key: 'kt', label: 'IdeaHub', element: <KT /> }, // was "Knowledge Transfer" (founder 2026-12-07); the ?tab=kt address is unchanged
     { key: 'disciplinary', label: 'Disciplinary Actions', element: <DisciplinarySections><Disciplinary /></DisciplinarySections> },
     {
       key: 'lms',
@@ -109,7 +109,7 @@ export default function PerformanceDevelopment() {
   return (
     <TabsPage
       title="Performance & Development"
-      subtitle="Targets and recognition, knowledge transfer, discipline and learning"
+      subtitle="Targets and recognition, IdeaHub, discipline and learning"
       value={active}
       onChange={setActive}
       tabs={tabs}

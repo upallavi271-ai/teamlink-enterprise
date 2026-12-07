@@ -467,7 +467,7 @@ export default function KT() {
           screen only ever renders inside Performance & Development's tabs. */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 14, flexWrap: 'wrap', marginBottom: 14 }}>
         <div>
-          <h2 style={{ fontSize: 18, margin: 0 }}>Knowledge Transfer — AI Weekly Idea Contribution</h2>
+          <h2 style={{ fontSize: 18, margin: 0 }}>IdeaHub — AI Weekly Idea Contribution</h2>
           <div className="page-sub" style={{ marginTop: 3, maxWidth: 760 }}>{SUBTITLE}</div>
         </div>
         <QaRow style={{ margin: 0 }}>

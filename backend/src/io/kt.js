@@ -21,7 +21,7 @@ const STATUSES = ['Open', 'Completed'];
 module.exports = kit.recordSpec({
   key: 'kt',
   label: 'KT sessions',
-  module: 'Knowledge Transfer',
+  module: 'IdeaHub', // the name in export / import notices (was Knowledge Transfer)
   what: 'KT sessions',
   sheet: 'KT Sessions',
   type: 'KT',

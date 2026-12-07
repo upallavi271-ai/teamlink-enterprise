@@ -320,7 +320,7 @@ export default function RoleCatalog() {
                   return (
                     <tr key={f}>
                       <td>
-                        <b>{f}</b>
+                        <b>{(info && info.label) || f}</b>
                         {info && !info.api && <> <span className="rc-badge">Screen visibility</span></>}
                         {info && <div className="cell-muted" style={{ fontSize: 11.5, maxWidth: 340, whiteSpace: 'normal' }}>{info.hint}</div>}
                       </td>

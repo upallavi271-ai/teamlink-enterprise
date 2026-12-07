@@ -112,8 +112,9 @@ const SPLIT_MODULES = [
       feat('Monthly Targets', 'Monthly targets (Create / Edit / Approve / Export).', { src: 'Employee Services' }),
       feat('Reward & Recognition', 'Recognition records (Create / Edit / Approve / Export).', { src: 'Employee Services' }),
       feat('Nominations', 'Recognition nominations: nominate (Create), review (Approve).'),
-      feat('Knowledge Transfer', 'KT records (Create / Edit / Approve / Export).', { src: 'Employee Services' }),
-      feat('KT Weekly Ideas', 'Weekly ideas board (View).'),
+      // shown as IdeaHub (founder 2026-12-07); the name stays the key every saved role grant uses
+      feat('Knowledge Transfer', 'IdeaHub: KT session records (Create / Edit / Approve / Export).', { src: 'Employee Services', label: 'IdeaHub' }),
+      feat('KT Weekly Ideas', 'IdeaHub weekly ideas board (View).', { label: 'IdeaHub weekly ideas' }),
       feat('Disciplinary Actions', 'Disciplinary records (Create / Edit / Approve / Export).', { src: 'Employee Services' }),
       feat('LMS', 'Courses: view (View), author (Create / Edit), approve (Approve), assign (Assign).'),
       feat('Projects', 'Projects: add (Create), assign people (Edit).'),
@@ -278,7 +279,7 @@ function featureInfoOf(moduleId) {
   const m = SPLIT_MODULES.find((x) => x.id === moduleId);
   if (!m) return null;
   const out = {};
-  m.features.forEach((x) => { out[x.name] = { hint: x.hint, api: x.api !== false, inherits: x.src || m.legacy }; });
+  m.features.forEach((x) => { out[x.name] = { hint: x.hint, api: x.api !== false, inherits: x.src || m.legacy, ...(x.label ? { label: x.label } : {}) }; });
   return out;
 }
 
