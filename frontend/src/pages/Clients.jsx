@@ -748,8 +748,10 @@ export default function Clients() {
   // THE SAME CLIENTS AS TOTAL, IN EVERY LOGIN (founder 2026-12-07: "developer login lo 41 unsigned, BDE logins lo 44"): the admin view
   // "All Active" hid the 3 Inactive clients that a BDE's "Clients in my area" shows, so the cards are counted over every client but the
   // archived, with the other filters on (totalRows), and pressing one shows them all
-  const unsignedN = totalRows.filter((c) => !agreementIsSigned(c.agreementStatus)).length;
-  const noOpenN = totalRows.filter((c) => !(c.openRequirements > 0)).length;
+  // ...the clients we work with only (founder 2026-12-07: 44 had the 3 Inactive clients in it - nobody chases their signature): 41 everywhere
+  const workingRows = totalRows.filter((c) => statusOf(c) !== 'Inactive');
+  const unsignedN = workingRows.filter((c) => !agreementIsSigned(c.agreementStatus)).length;
+  const noOpenN = workingRows.filter((c) => !(c.openRequirements > 0)).length;
   const openJobsN = role === 'accounts' ? null : filtered.reduce((n, c) => n + (Number(c.activeRequirements) || 0), 0);
   // RENEWALS IN 30 DAYS (founder 2026-12-01: "keep this in ats also" - the Client CRM card): the agreement term ends within 30 days (or a
   // written end date has passed); GET /clients/renewals, the same rule as the CRM. Only for a login that sees agreements.
@@ -768,7 +770,7 @@ export default function Clients() {
   const pickCard = (patch, key) => {
     setFilter(patch); setCardOpen(Object.values(patch).some(Boolean) ? key : null);
     // a card counted over every client (Unsigned, No open requirement): the list shows every client too, not only the active ones
-    if (['unsigned', 'noOpen'].includes(key) && Object.values(patch).some(Boolean) && currentView === 'active' && views.some(([k]) => k === 'all')) setView('all');
+    // (the cards count the active clients: the admin's "All Active" list shows the same rows; a BDE's "my area" list also shows the inactive ones)
   };
   const toggleCard = (key) => setCardOpen((k) => (k === key ? null : key));
   // CLIENTS BY DEPARTMENT COUNTS EVERY CLIENT, active and inactive (founder 2026-12-01: "ikkada kuda, clients yokka total count raavali
