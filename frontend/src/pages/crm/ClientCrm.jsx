@@ -77,7 +77,6 @@ const clientHx = (id, focus) => `/clients/${id}?tab=history${focus ? `&focus=${f
 function ClientLink({ c, children }) { const open = useClient360(); return <button type="button" className="link-btn" title="Open this client's profile" onClick={(e) => { e.stopPropagation(); open(c); }}>{children || <b>{c.name}</b>}</button>; }
 
 export default function ClientCrm({ page }) {
-  const navigate = useNavigate();
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState('');
   const [q, setQ] = useState('');
@@ -96,11 +95,7 @@ export default function ClientCrm({ page }) {
           <div className="small-muted">The clients we hire for: agreements, requirements, BDEs and follow-ups, straight from the ATS.</div>
         </div>
       </div>
-      <div className="crm-side crm-side-sub" role="tablist" aria-label="Client CRM">
-        {STAFF_TABS.map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} className={`btn btn-sm${tab === k ? ' btn-primary' : ''}`} onClick={() => navigate(staffPath(k))}>{label}</button>
-        ))}
-      </div>
+      {/* the six modules are the sidebar's (founder 2026-12-07: "remove from here" - no second row of the same six on the page) */}
       {err && <div className="notice" role="alert">{err}</div>}
       {!rows && !err && <div className="small-muted">Loading the clients…</div>}
       {rows && tab === 'overview' && <Overview clients={clients} />}
