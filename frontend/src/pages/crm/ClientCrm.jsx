@@ -134,29 +134,9 @@ function StaffAnalytics() {
     if (key === 's:meet') return <ClientMeetLinks />;
     return null;
   };
-  // DRILL DOWN (founder 2026-12-07: "kindha open avvadam kaadhu, drill down laaga kaavali"): a card replaces the page with its report or
-  // setting, with a path line and Back on top - it no longer opens under the cards.
-  const go = (o) => { setOpen(o); try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch { /* old browser */ } };
-  if (open) {
-    const group = (items.find(([, list]) => list.some(([key]) => key === open.key)) || ['Analytics'])[0];
-    return (
-      <div style={{ display: 'grid', gap: 12 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 14px', border: '1px solid var(--line,#dde3e1)', borderRadius: 10, background: 'var(--paper-raised,#fff)' }}>
-          <button type="button" className="btn btn-sm" onClick={() => go(null)}>← Back</button>
-          <nav aria-label="Where you are" className="small-muted" style={{ fontSize: 13 }}>
-            <button type="button" className="link-btn" onClick={() => go(null)}>Analytics &amp; Settings</button>
-            {` › ${group} › `}<b style={{ color: 'var(--ink,#1f2937)' }}>{open.title}</b>
-          </nav>
-          <span style={{ flex: 1 }} />
-          <select className="input" style={{ width: 'auto', minWidth: 220 }} value={open.key} aria-label="Open another report or setting"
-            onChange={(e) => { const hit = items.flatMap(([, list]) => list).find(([key]) => key === e.target.value); if (hit) go({ key: hit[0], title: hit[1] }); }}>
-            {items.map(([head, list]) => <optgroup key={head} label={head}>{list.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</optgroup>)}
-          </select>
-        </div>
-        <div key={open.key}>{body(open.key)}</div>
-      </div>
-    );
-  }
+  // OPEN ON THE CARD (founder 2026-12-07: "ee cards meedha click chesthey ney open avvali, separate sub tabs or sub pages raakudadhu"): a card
+  // opens its report or setting in a large window over this page (as the Reports page does); closing it leaves the cards as they were.
+  const go = (o) => setOpen(o);
   return (
     <div style={{ display: 'grid', gap: 14 }}>
       {items.map(([head, list]) => (
@@ -173,6 +153,11 @@ function StaffAnalytics() {
           </div>
         </Panel>
       ))}
+      {open && (
+        <Modal title={open.title} size="rp-inplace" onClose={() => go(null)}>
+          <div key={open.key}>{body(open.key)}</div>
+        </Modal>
+      )}
     </div>
   );
 }
