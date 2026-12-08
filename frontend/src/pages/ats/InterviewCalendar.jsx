@@ -1013,7 +1013,12 @@ export default function InterviewCalendar() {
           })()}
           <div className="iv4-seg" role="tablist" aria-label="Calendar size">
             {[['day', 'Day'], ['week', 'Week'], ['month', 'Month']].map(([id, label]) => (
-              <button key={id} type="button" role="tab" aria-selected={calMode === id} className={calMode === id ? 'is-on' : ''} onClick={() => setCalMode(id)}>{label}</button>
+              <button key={id} type="button" role="tab" aria-selected={calMode === id} className={calMode === id ? 'is-on' : ''} onClick={() => {
+                // DAY / WEEK / MONTH WIN OVER PICKED DATES (founder 2026-12-08: "this wasnt working" - with From - to picked, only the grid changed
+                // and the dates, list and cards stayed on the picked days): the picked dates are let go, so everything follows the size chosen
+                setCalMode(id);
+                if (pr.from || pr.to) { setPf({ ...pf, range: '', from: '', to: '' }); setDrill(null); }
+              }}>{label}</button>
             ))}
           </div>
           {/* The page's primary action ("Book interview") is only shown to a
