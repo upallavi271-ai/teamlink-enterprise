@@ -3,7 +3,7 @@
 // Done asks what came of it (an outcome), what happened, and the next follow-up with its date, time, type and priority - the outcome and note go on the
 // record's timeline. Follow-ups are added from a lead, a deal or an account (crmShared.jsx TaskList); the reminders are crm/sales.js runDue(), the
 // overdue alert to the managers is crm/sales.js escalateOverdue().
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import api from '../../api';
 import { ListFilterStrip, useListXf } from '../../components/ats/ListFilters.jsx';
 import Modal from '../../components/Modal.jsx';
@@ -13,9 +13,48 @@ import FollowupCalendar from './CrmCalendar.jsx'; // eslint-disable-line import/
 import { VisitsTab, CalendarSyncCard, InstallAppCard, RepeatLine, VideoButton } from './CrmPlusE.jsx'; // eslint-disable-line import/no-cycle
 import CrmInbox from './b/CrmInbox.jsx'; // CRM wave B: every conversation in one inbox, website chat, the team mailbox
 import CrmDialer from './b/CrmDialer.jsx'; // CRM wave B: the power dialer
+import { CrmSummary, Tiles, ChartRow, PieCard, BarsCard, countBy, fmtN } from './crmViz.jsx'; // the summary band on top (2026-12-08)
 
 const TABS = [['action', 'Needs action'], ['upcoming', 'Upcoming'], ['done', 'Completed'], ['calendar', 'Calendar'], ['inbox', 'Inbox'], ['dialer', 'Dialer'], ['visits', 'Visits']];
 const NOT_LIST = ['calendar', 'inbox', 'dialer', 'visits']; // tabs that are not the follow-up list
+
+// THE SUMMARY ON TOP OF FOLLOW-UPS (founder 2026-12-08: "ikkada ee page chudataniki entha neat ga vundho same alaagey complete both crms ilaagey
+// neat ga vundali. pie charts & bar graphs th ilaagey" / "not only dashboard, entire crm"): due today, late, the next 7 days and done in the last
+// 7 days; the open ones split late / today / later, by type and by owner. `open` is every open follow-up under the page's filters, `done` the
+// completed ones (the last 30 days unless a filter is set); with no filter but the owner, late and today are the exact counts of the tabs.
+function FollowupSummary({ open, done, counts, plain, me, today, setTab, setType, setOwner }) {
+  const week = new Date(Date.parse(`${today}T00:00:00Z`) + 7 * 86400000).toISOString().slice(0, 10);
+  const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString();
+  const late = plain && counts ? counts.overdue : open.filter((t) => t.dueDate < today).length;
+  const dueToday = plain && counts ? counts.today : open.filter((t) => t.dueDate === today).length;
+  const later = plain && counts ? counts.upcoming : open.filter((t) => t.dueDate > today).length;
+  const nextWeek = open.filter((t) => t.dueDate > today && t.dueDate <= week).length;
+  const doneWeek = done.filter((t) => (t.doneAt || '') >= weekAgo).length;
+  const names = new Map(me.owners.map((o) => [o.id, o.name]));
+  open.forEach((t) => { if (t.ownerId && t.ownerName && !names.has(t.ownerId)) names.set(t.ownerId, t.ownerName); });
+  const when = [
+    { key: 'late', label: 'Late', value: late, tone: 'red', onClick: () => setTab('action') },
+    { key: 'today', label: 'Due today', value: dueToday, tone: 'yellow', onClick: () => setTab('action') },
+    { key: 'later', label: 'Upcoming', value: later, tone: 'blue', onClick: () => setTab('upcoming') },
+  ];
+  return (
+    <CrmSummary label="Follow-ups summary">
+      <Tiles items={[
+        { label: 'Due today', value: dueToday, sub: 'still open', tone: dueToday ? 'warn' : undefined, onClick: () => setTab('action'), title: 'Show what needs action' },
+        { label: 'Late', value: late, sub: late ? 'past their day' : 'nothing late', tone: late ? 'bad' : 'good', onClick: () => setTab('action'), title: 'Show what needs action' },
+        { label: 'Next 7 days', value: nextWeek, sub: 'after today, up to a week', onClick: () => setTab('upcoming'), title: 'Show the upcoming follow-ups' },
+        { label: 'Done in 7 days', value: doneWeek, sub: 'marked done this past week', tone: doneWeek ? 'good' : undefined, onClick: () => setTab('done'), title: 'Show the completed follow-ups' },
+      ]}
+      />
+      <ChartRow>
+        <PieCard title="Open follow-ups" sub="late, today, later" empty="No open follow-ups" data={when} />
+        <PieCard title="By type" sub="open ones" empty="No open follow-ups" data={countBy(open, (t) => t.type || 'Call', { order: me.lists.taskTypes, onPick: setType })} />
+        {me.seesAll && <BarsCard horizontal title="Open follow-ups by owner" sub="the top 10" empty="No open follow-ups" data={countBy(open, (t) => t.ownerId, { labelOf: (k) => names.get(k) || 'Former staff', onPick: (k) => { if (k !== '—') setOwner(k); }, top: 10 }).map((x) => (x.key === '—' ? { ...x, onClick: undefined } : x))} />}
+      </ChartRow>
+      {open.length >= 300 && <div className="small-muted" style={{ fontSize: 12 }}>Type and owner are counted from the first {fmtN(open.length)} open follow-ups (the earliest due).</div>}
+    </CrmSummary>
+  );
+}
 export const REMIND_WORDS = { 0: 'At the time', 15: '15 minutes before', 60: '1 hour before', 1440: '1 day before' };
 
 // "Done": what came of it, what happened, and optionally the next follow-up (used here and in TaskList)
@@ -199,7 +238,18 @@ export default function CrmFollowups() {
   const load = () => fetchRows();
   useEffect(() => { loadCounts(); }, [owner, version]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (NOT_LIST.includes(tab)) return undefined; let alive = true; setRows(null); fetchRows(() => alive); return () => { alive = false; }; }, [tab, from, to, owner, priority, type, xf.key, version]); // eslint-disable-line react-hooks/exhaustive-deps
-  const refresh = () => { load(); loadCounts(); };
+  // the summary band (2026-12-08): every open follow-up and the completed ones under the same filters, whichever tab is open
+  const [sum, setSum] = useState(null); // { open, done }
+  const sumSeq = useRef(0);
+  const loadSum = () => {
+    sumSeq.current += 1; const mine = sumSeq.current;
+    const params = { all: 1, from: from || undefined, to: to || undefined, owner: owner || undefined, priority: priority || undefined, type: type || undefined, ...xf.params };
+    return Promise.all([api.get('/crm/tasks', { params: { ...params, when: 'open' } }), api.get('/crm/tasks', { params: { ...params, when: 'done' } })])
+      .then(([o, d]) => { if (mine === sumSeq.current) setSum({ open: o.data.tasks || [], done: d.data.tasks || [] }); }).catch(() => { if (mine === sumSeq.current) setSum(null); });
+  };
+  useEffect(() => { loadSum(); }, [from, to, owner, priority, type, xf.key, version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const plain = !(from || to || priority || type || Object.keys(xf.values).length); // only the owner filter: the tab counts are exact
+  const refresh = () => { load(); loadCounts(); loadSum(); };
   async function cancel(t) {
     try { await api.post(`/crm/tasks/${t.id}/cancel`); toast('Cancelled.'); refresh(); } catch (e) { toast(errOf(e, 'This could not be cancelled.')); }
   }
@@ -244,6 +294,7 @@ export default function CrmFollowups() {
       {tab === 'calendar' && <FollowupCalendar owner={owner} type={type} priority={priority} />}
       {tab === 'inbox' && <CrmInbox />}
       {tab === 'dialer' && <CrmDialer />}
+      {!NOT_LIST.includes(tab) && sum && <FollowupSummary open={sum.open} done={sum.done} counts={counts} plain={plain} me={me} today={today} setTab={setTab} setType={setType} setOwner={setOwner} />}
       {!NOT_LIST.includes(tab) && err && <div className="notice" role="alert">{err}</div>}
       {!NOT_LIST.includes(tab) && <div className="tbl-wrap">
         <table>

@@ -7,11 +7,15 @@ import api from '../../api';
 import Modal from '../../components/Modal.jsx';
 import { useCrm, errOf, dateTimeOf } from './crmShared.jsx';
 import { SlaHoursButton } from './CrmMoneyMore.jsx'; // eslint-disable-line import/no-cycle -- the SLA hours a Sales manager sets (2026-11-26)
+import { CrmSummary, Tiles, ChartRow, PieCard, BarsCard, countBy, byMonth, thisMonth, fmtN } from './crmViz.jsx'; // the CRM look (founder 2026-12-08)
 
 const PRIO_CLASS = { Urgent: 'rejected', High: 'overdue', Medium: 'pending', Low: 'new' };
 const STATUS_CLASS = { Open: 'new', 'In progress': 'pending', 'Waiting on customer': 'review', Resolved: 'joined', Closed: 'joined' };
 export const Prio = ({ v }) => <span className={`status ${PRIO_CLASS[v] || 'review'}`}>{v}</span>;
 const TStatus = ({ v }) => <span className={`status ${STATUS_CLASS[v] || 'review'}`}>{v}</span>;
+const STATUS_TONE = { Open: 'blue', 'In progress': 'yellow', 'Waiting on customer': 'grey', Resolved: 'green', Closed: 'green' };
+const PRIO_TONE = { Urgent: 'red', High: 'yellow', Medium: 'blue', Low: 'grey' };
+const hoursText = (h) => (h == null ? '—' : h >= 48 ? `${Math.round(h / 24)} days` : `${h} h`);
 const dueText = (t) => {
   if (!t.dueAt || ['Resolved', 'Closed'].includes(t.status)) return '';
   const h = Math.round((Date.parse(t.dueAt) - Date.now()) / 3600000);
@@ -125,20 +129,40 @@ export function TicketList({ accountId, compact }) {
   const [d, setD] = useState(null);
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState(null);
-  const load = () => api.get('/crm/tickets', { params: { status, priority: priority || undefined, owner: owner || undefined, late: late ? 1 : undefined, q: q || undefined, accountId: accountId || undefined } }).then((r) => setD(r.data)).catch(() => setD({ rows: [], stats: {} }));
-  useEffect(() => { const t = setTimeout(load, q ? 300 : 0); return () => clearTimeout(t); }, [status, priority, owner, late, q, accountId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the charts on top count every ticket you can see (status "all"), like the numbers on the cards do, not only this filter
+  const charts = !compact && !accountId;
+  const [every, setEvery] = useState(null);
+  const loadEvery = () => { if (charts) api.get('/crm/tickets', { params: { status: 'all' } }).then((r) => setEvery(r.data.rows || [])).catch(() => setEvery([])); };
+  const fetchList = () => api.get('/crm/tickets', { params: { status, priority: priority || undefined, owner: owner || undefined, late: late ? 1 : undefined, q: q || undefined, accountId: accountId || undefined } }).then((r) => setD(r.data)).catch(() => setD({ rows: [], stats: {} }));
+  const load = () => { loadEvery(); return fetchList(); }; // after a new ticket or a change: the list and the charts
+  useEffect(() => { const t = setTimeout(fetchList, q ? 300 : 0); return () => clearTimeout(t); }, [status, priority, owner, late, q, accountId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { loadEvery(); }, [charts]); // eslint-disable-line react-hooks/exhaustive-deps
   const s = (d && d.stats) || {};
+  const all = every || [];
+  const OPEN = ['Open', 'In progress', 'Waiting on customer'];
+  const solvedThisMonth = thisMonth(all.filter((t) => t.resolvedAt), (t) => t.resolvedAt).length;
   return (
     <div>
+      {/* THE CRM LOOK (founder 2026-12-08: "ikkada ee page chudataniki entha neat ga vundho same alaagey ... pie charts & bar graphs th ilaagey"):
+          the same numbers as the old strip (GET /crm/tickets stats, every ticket you can see) as cards; on the Support page also the charts */}
       {!compact && d && (
-        <div className="statbar">
-          <div className="statitem"><div className="n">{s.open ?? 0}</div><div className="l">Open tickets</div></div>
-          <div className="statitem"><div className="n" style={{ color: s.late ? 'var(--red)' : undefined }}>{s.late ?? 0}</div><div className="l">Reply late (SLA)</div></div>
-          <div className="statitem"><div className="n">{s.urgent ?? 0}</div><div className="l">Urgent open</div></div>
-          <div className="statitem"><div className="n">{s.resolved30 ?? 0}</div><div className="l">Resolved, 30 days</div></div>
-          <div className="statitem"><div className="n">{s.avgResolveHours != null ? (s.avgResolveHours >= 48 ? `${Math.round(s.avgResolveHours / 24)} d` : `${s.avgResolveHours} h`) : '—'}</div><div className="l">Average time to resolve</div></div>
-          <div className="statitem"><div className="n">{s.slaMet30 != null ? `${s.slaMet30}%` : '—'}</div><div className="l">Replied within SLA</div></div>
-        </div>
+        <CrmSummary label="Support summary">
+          <Tiles items={[
+            { key: 'open', label: 'Open tickets', value: s.open ?? 0, sub: s.urgent ? `${fmtN(s.urgent)} urgent` : 'none urgent', tone: s.urgent ? 'bad' : undefined, onClick: () => { setStatus('open'); setLate(false); setPriority(''); }, title: 'Show the open tickets' },
+            { key: 'late', label: 'Reply late (past SLA)', value: s.late ?? 0, sub: s.late ? 'reply due time has passed' : 'all replies on time', tone: s.late ? 'bad' : 'good', onClick: () => { setStatus('open'); setLate(true); }, title: 'Show the late tickets' },
+            { key: 'solved', label: charts ? 'Solved this month' : 'Resolved, 30 days', value: charts ? (every ? solvedThisMonth : '…') : (s.resolved30 ?? 0), sub: charts ? `${fmtN(s.resolved30 ?? 0)} in the last 30 days` : 'resolved or closed' },
+            { key: 'avg', label: 'Average time to solve', value: hoursText(s.avgResolveHours), sub: 'tickets solved in the last 30 days' },
+            { key: 'sla', label: 'Replied within SLA', value: s.slaMet30 != null ? `${s.slaMet30}%` : '—', sub: 'tickets solved in the last 30 days', tone: s.slaMet30 == null ? undefined : s.slaMet30 >= 90 ? 'good' : s.slaMet30 < 70 ? 'bad' : 'warn' },
+          ]}
+          />
+          {charts && (
+            <ChartRow>
+              <PieCard title="Tickets by status" sub="every ticket · click to show" data={countBy(all, (t) => t.status, { order: me.lists.ticketStatuses, tones: STATUS_TONE, onPick: (k) => { setStatus(k); setLate(false); } })} center="Tickets" empty={every ? 'No tickets yet' : 'Loading…'} />
+              <PieCard title="Open tickets by priority" sub="click to show" data={countBy(all.filter((t) => OPEN.includes(t.status)), (t) => t.priority, { order: me.lists.ticketPriorities, tones: PRIO_TONE, onPick: (k) => { setStatus('open'); setPriority(k); } })} center="Open" empty={every ? 'No open tickets' : 'Loading…'} />
+              <BarsCard title="Tickets opened by month" sub="last 6 months" data={byMonth(all, (t) => t.createdAt)} empty={every ? 'No tickets yet' : 'Loading…'} />
+            </ChartRow>
+          )}
+        </CrmSummary>
       )}
       <div className="filter-row">
         <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status"><option value="open">Open tickets</option>{me.lists.ticketStatuses.map((x) => <option key={x} value={x}>{x}</option>)}</select>

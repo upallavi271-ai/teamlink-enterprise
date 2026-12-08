@@ -1,0 +1,28 @@
+/* ---- THE CRM LOOK (crmViz.jsx, founder 2026-12-08): the Client CRM dashboard's cards and charts on every CRM page ---- */
+.cv { display: grid; gap: 12px; margin: 4px 0 16px; }
+.cv-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.cv-tiles.cv-n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cv-tiles.cv-n5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.cv-tiles.cv-n6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.cv-tile { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 14px 16px; border: 1px solid var(--line, #dde5e2); border-radius: 12px;
+  background: var(--paper-raised, #fff); font: inherit; color: inherit; min-width: 0; }
+.cv-click { cursor: pointer; }
+.cv-click:hover, .cv-click:focus-visible { border-color: var(--brand, #4A6F64); box-shadow: 0 1px 6px rgba(0, 0, 0, .06); outline: none; }
+.cv-tile-label { font-size: 13px; color: var(--ink-soft, #56666E); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cv-tile-value { font-size: 24px; font-weight: 700; color: var(--ink, #22333B); line-height: 1.15; font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cv-tile-sub { font-size: 12px; color: var(--ink-faint, #64767D); }
+.cv-tile-sub.good { color: var(--green, #0F6B4F); font-weight: 600; }
+.cv-tile-sub.bad { color: var(--red, #B02318); font-weight: 600; }
+.cv-tile-sub.warn { color: var(--amber-ink, #8a5a00); font-weight: 600; }
+.cv-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.cv-panel { padding: 14px 16px; min-width: 0; margin: 0; }
+.cv-panel.cv-wide { grid-column: span 2; }
+.cv-panel h3 { margin: 0 0 10px; font-size: 15px; }
+.cv-panel h3 small { font-weight: 400; color: var(--ink-faint, #64767D); font-size: 12px; margin-left: 6px; }
+/* bars in the picture's green; pie slices keep the chart kit's fixed colours */
+.cv-bars, .cv-bars .tlk { --tlk-s1: #0F6B4F; }
+.cv-pie .tlk-donut { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.cv-pie .tlk-dlegend { flex: 1 1 160px; min-width: 0; }
+@media (max-width: 1180px) { .cv-tiles.cv-n5, .cv-tiles.cv-n6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .cv-panel.cv-wide { grid-column: auto; } }
+@media (max-width: 900px) { .cv-tiles, .cv-tiles.cv-n3, .cv-tiles.cv-n5, .cv-tiles.cv-n6 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react';
 import api from '../../api';
 import { useCrm, errOf, money, dateTimeOf, download, istToday, DateField } from './crmShared.jsx';
+import { CrmSummary, ChartRow, PieCard, BarsCard, fmtN } from './crmViz.jsx';
 
 const MONEY_COLS = new Set(['wonValue', 'dealValue']);
 const PCT_COLS = new Set(['completion', 'fromPrevious', 'ofAdded', 'conversion']);
@@ -33,6 +34,23 @@ function ExportLog({ bump }) {
         </table>
       </div>
     </div>
+  );
+}
+
+// THE REPORTS IN CHARTS (founder 2026-12-08: "pie charts & bar graphs th ilaagey ... entire crm"): the same rows as the tables below, for the
+// same period - the lead funnel as bars, leads by source and lost reasons as pies, and how long the open leads have been open
+function ReportCharts({ tables }) {
+  const t = (k) => (tables.find((x) => x.key === k) || { rows: [] }).rows;
+  const rows = (k, labelK, valueK) => t(k).filter((r) => Number(r[valueK]) > 0).map((r) => ({ label: String(r[labelK] || 'Not set'), value: Number(r[valueK]) }));
+  return (
+    <CrmSummary label="Reports in charts">
+      <ChartRow>
+        <BarsCard title="Lead funnel" sub="leads added in the period, step by step" data={t('funnel').map((r) => ({ label: r.step, value: Number(r.count) || 0 }))} valueFormat={fmtN} empty="No leads in this period" />
+        <PieCard title="Leads by source" sub="added in the period" data={rows('sources', 'source', 'leads')} center="Leads" empty="No leads in this period" />
+        <PieCard title="Lost reasons" sub="deals lost in the period" data={rows('lost', 'reason', 'deals')} center="Lost" empty="Nothing lost in this period" />
+        <BarsCard horizontal title="Open leads, by how long" sub="still open today" data={t('aging').map((r) => ({ label: r.bucket, value: Number(r.leads) || 0 }))} valueFormat={fmtN} empty="No open leads" />
+      </ChartRow>
+    </CrmSummary>
   );
 }
 
@@ -69,6 +87,7 @@ export default function ReportTables({ mine, period, owner }) {
       </div>
       {err && <div className="notice" role="alert">{err}</div>}
       {!d && !err && <div className="small-muted">Loading…</div>}
+      {d && <ReportCharts tables={d.tables} />}
       {d && d.tables.map((t) => (
         <div key={t.key} className="crm-report">
           <div className="crm-report-head">

@@ -16,6 +16,9 @@ import Modal from '../../components/Modal.jsx';
 import { HLink, useHistoryOpener } from '../../components/search/historyOpen.jsx';
 import { deptLabel } from '../../atsVocab';
 import { useClient360 } from './Client360.jsx'; // a prospect card opens the client's 360 profile
+// THE CRM LOOK (founder 2026-12-08: "ikkada ee page chudataniki entha neat ga vundho same alaagey complete both crms ilaagey neat ga vundali"):
+// the summary cards and charts on top of the prospect board, the contacts and the fee terms
+import { CrmSummary, Tiles, ChartRow, PieCard, BarsCard, countBy, byMonth, thisMonth } from './crmViz.jsx';
 
 const clientHx = (id) => `/clients/${id}?tab=history`;
 const inr = (n) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
@@ -32,6 +35,7 @@ function useGet(url, deps = []) {
   const [tick, setTick] = useState(0);
   useEffect(() => {
     let live = true;
+    if (!url) return () => { live = false; }; // no address: the caller already has the data (the prospect board gets it from the page)
     setErr('');
     api.get(url).then((r) => { if (live) setData(r.data); }).catch((e) => { if (live) { setErr(errOf(e, 'Could not load this.')); setData(null); } });
     return () => { live = false; };
@@ -212,6 +216,7 @@ function TargetsModal({ month, rows, onClose, onSaved }) {
 // ---- Overview: renewals + satisfaction ------------------------------------------------------------------------------------------------
 const RENEW_TONE = { Expired: 'red', 'Renews in 30 days': 'red', 'Renews in 60 days': 'amber', Running: 'green', 'Not signed': 'slate', 'No dates': 'slate' };
 const RENEW_ORDER = ['Expired', 'Renews in 30 days', 'Renews in 60 days', 'Running', 'No dates', 'Not signed'];
+const RENEW_CHART_TONE = { Expired: 'red', 'Renews in 30 days': 'yellow', 'Renews in 60 days': 'blue', Running: 'green', 'Not signed': 'grey' }; // the pie's colours
 export function RenewalsPanel() {
   const { data, err } = useGet('/crm/staffing/terms');
   const [pick, setPick] = useState(null);
@@ -256,13 +261,33 @@ export function TermsView({ q }) {
   const all = (data && data.rows.filter((r) => !r.inactive)) || [];
   const rows = all.filter((r) => (!state || r.renewal.state === state) && (!needle || `${r.client} ${r.bde || ''} ${r.department || ''}`.toLowerCase().includes(needle)))
     .sort((a, b) => RENEW_ORDER.indexOf(a.renewal.state) - RENEW_ORDER.indexOf(b.renewal.state) || (a.renewal.days ?? 99999) - (b.renewal.days ?? 99999));
+  // THE SUMMARY ON TOP (founder 2026-12-08, "not only dashboard, entire crm"): every working client's renewal, the same states as the
+  // drop-down below; a card or a slice picks that state in the drop-down
+  const nOf = (s) => all.filter((r) => r.renewal.state === s).length;
+  const pick = (s) => () => setState((x) => (x === s ? '' : s));
   return (
+    <>
+    {data && (
+      <CrmSummary label="Fee terms summary">
+        <Tiles items={[
+          { label: 'Expired', value: nOf('Expired'), sub: 'The term is over - renew it', tone: nOf('Expired') ? 'bad' : '', onClick: pick('Expired'), title: 'Show only these' },
+          { label: 'Renews in 30 days', value: nOf('Renews in 30 days'), sub: 'Last chance to change the fee', tone: nOf('Renews in 30 days') ? 'warn' : '', onClick: pick('Renews in 30 days'), title: 'Show only these' },
+          { label: 'Renews in 31-60 days', value: nOf('Renews in 60 days'), sub: 'Plan the fee talk', onClick: pick('Renews in 60 days'), title: 'Show only these' },
+          { label: 'Running', value: nOf('Running'), sub: `of ${all.length} working clients`, tone: 'good', onClick: pick('Running'), title: 'Show only these' },
+        ]} />
+        <ChartRow>
+          <PieCard title="Agreements by renewal" sub="press a slice to show only those" data={countBy(all, (r) => r.renewal.state, { order: RENEW_ORDER, tones: RENEW_CHART_TONE, onPick: (s) => setState((x) => (x === s ? '' : s)) })} />
+          <BarsCard title="Terms ending each month" sub="the next 6 months, by the end day" data={byMonth(all, (r) => r.renewal.end, { forward: true })} />
+        </ChartRow>
+      </CrmSummary>
+    )}
     <Panel title={`Fee terms & renewals (${rows.length})`} sub="Each client's fee, payment days, guarantee and when the agreement term ends - soonest first" flush
       extra={<select className="input" style={{ width: 'auto' }} aria-label="Renewal" value={state} onChange={(e) => setState(e.target.value)}><option value="">{`Any renewal (${all.length})`}</option>{RENEW_ORDER.map((s) => <option key={s} value={s}>{`${s} (${all.filter((r) => r.renewal.state === s).length})`}</option>)}</select>}>
       {err && <div className="notice" role="alert">{err}</div>}
       {!data && !err && <div className="small-muted" style={{ padding: 12 }}>Loading…</div>}
       {data && <TermsTable rows={rows} />}
     </Panel>
+    </>
   );
 }
 
@@ -346,18 +371,56 @@ function CsatModal({ r, onClose, onSaved }) {
 
 // ---- Prospects: the stage board ---------------------------------------------------------------------------------------------------
 const STAGE_TONE = { 'Not contacted': 'slate', Contacted: 'blue', Meeting: 'violet', 'Proposal sent': 'amber', Won: 'green', Lost: 'red' };
-export function ProspectBoard({ clients, lifeOf, q }) {
+// the stages, loaded once by the Prospects page and shared by the summary on top and the board (a move on the board reloads both)
+export function useStages() { return useGet('/crm/staffing/stages'); }
+// ONE RULE FOR THE BOARD AND ITS SUMMARY (founder 2026-11-28, "one fact, every screen"): who is on the board and in which column
+export function prospectView(clients, lifeOf, data) {
+  const stageOf = (c) => { const s = data.rows[c.id]; if (s && s.stage === 'Lost') return 'Lost'; if (lifeOf(c) !== 'New') return 'Won'; return (s && s.stage) || 'Not contacted'; };
+  // the board: every new client (no requirement yet), and anyone who was moved on the board (a Won one stays visible 60 days)
+  const list = clients.filter((c) => lifeOf(c) === 'New' || (data.rows[c.id] && (data.rows[c.id].stage === 'Lost' || (Date.now() - new Date(data.rows[c.id].at).getTime()) < 60 * 86400000)));
+  return { stageOf, list };
+}
+const STAGE_CHART_TONE = { 'Not contacted': 'grey', Contacted: 'blue', 'Proposal sent': 'yellow', Won: 'green', Lost: 'red' }; // the pie's colours
+// THE SUMMARY ON TOP OF THE PROSPECTS (founder 2026-12-08: "pie charts & bar graphs th ilaagey ... not only dashboard, entire crm"): the
+// cards count the board's own columns (before any search), the pie is those columns, a BDE bar searches the board for that BDE
+export function ProspectSummary({ clients, lifeOf, stages, onBde }) {
+  const data = stages && stages.data;
+  if (!data) return null;
+  const { stageOf, list } = prospectView(clients, lifeOf, data);
+  const n = (st) => list.filter((c) => stageOf(c) === st).length;
+  const fresh = clients.filter((c) => lifeOf(c) === 'New');
+  const added = thisMonth(fresh, (c) => c.createdAt).length;
+  const lost = list.filter((c) => stageOf(c) === 'Lost');
+  const why = countBy(lost, (c) => data.rows[c.id] && data.rows[c.id].lostReason).filter((r) => r.key !== '—');
+  const bdeOf = (c) => c.bdeLabel || c.bdeName || 'No BDE yet';
+  return (
+    <CrmSummary label="Prospects summary">
+      <Tiles items={[
+        { label: 'New clients (no requirement yet)', value: fresh.length, sub: `${n('Not contacted')} not contacted yet · ${added} added this month` },
+        { label: 'Contacted', value: n('Contacted'), sub: 'Spoken to, no meeting yet' },
+        { label: 'Meeting / proposal sent', value: n('Meeting') + n('Proposal sent'), sub: `${n('Meeting')} meeting · ${n('Proposal sent')} proposal sent` },
+        { label: 'Won', value: n('Won'), sub: 'First requirement came (on the board 60 days)', tone: n('Won') ? 'good' : '' },
+        { label: 'Lost', value: lost.length, sub: why.length ? `Most often: ${why[0].label}` : 'No prospect lost', tone: lost.length ? 'bad' : '' },
+      ]} />
+      <ChartRow>
+        <PieCard title="Prospects by stage" sub="the board's columns" data={countBy(list, stageOf, { order: data.stages, tones: STAGE_CHART_TONE })} />
+        <BarsCard title="New clients added each month" sub="every client, by the day it was added" data={byMonth(clients, (c) => c.createdAt)} />
+        <BarsCard horizontal title="Prospects by BDE" sub={onBde ? 'on the board · press one to show only theirs' : 'on the board'} data={countBy(list, bdeOf, { top: 8, onPick: onBde ? (k) => { if (k !== 'No BDE yet') onBde(k); } : undefined })} />
+      </ChartRow>
+    </CrmSummary>
+  );
+}
+export function ProspectBoard({ clients, lifeOf, q, stages }) {
   const open360 = useClient360();
-  const { data, err, reload } = useGet('/crm/staffing/stages');
+  const own = useGet(stages ? null : '/crm/staffing/stages'); // the page passes its stages; alone, the board loads them itself
+  const { data, err, reload } = stages || own;
   const [lose, setLose] = useState(null);
   const [msg, setMsg] = useState(null);
   const needle = String(q || '').trim().toLowerCase();
   if (err) return <div className="notice" role="alert">{err}</div>;
   if (!data) return <div className="small-muted">Loading the prospect stages…</div>;
-  const stageOf = (c) => { const s = data.rows[c.id]; if (s && s.stage === 'Lost') return 'Lost'; if (lifeOf(c) !== 'New') return 'Won'; return (s && s.stage) || 'Not contacted'; };
-  // the board: every new client (no requirement yet), and anyone who was moved on the board (a Won one stays visible 60 days)
-  const list = clients.filter((c) => lifeOf(c) === 'New' || (data.rows[c.id] && (data.rows[c.id].stage === 'Lost' || (Date.now() - new Date(data.rows[c.id].at).getTime()) < 60 * 86400000)))
-    .filter((c) => !needle || `${c.name} ${c.bdeLabel || c.bdeName || ''} ${c.ownerDepartment || ''}`.toLowerCase().includes(needle));
+  const { stageOf, list: onBoard } = prospectView(clients, lifeOf, data);
+  const list = onBoard.filter((c) => !needle || `${c.name} ${c.bdeLabel || c.bdeName || ''} ${c.ownerDepartment || ''}`.toLowerCase().includes(needle));
   const move = (c, stage, extra = {}) => api.put('/crm/staffing/stage', { clientId: c.id, stage, ...extra })
     .then((r) => { setMsg({ text: r.data.message }); reload(); }).catch((e) => setMsg({ bad: true, text: errOf(e, 'It did not move.') }));
   const lost = list.filter((c) => stageOf(c) === 'Lost');
@@ -432,7 +495,20 @@ export function ContactsView({ q }) {
     return <>{p.name ? <b>{p.name}</b> : null}{p.designation ? <span className="small-muted">{` · ${p.designation}`}</span> : null}
       {p.phone ? <div><a href={`tel:${p.phone}`}>{p.phone}</a></div> : null}{p.email ? <div><a href={`mailto:${p.email}`}>{p.email}</a></div> : null}</>;
   };
+  // THE CARDS ON TOP (founder 2026-12-08, "entire crm" neat): the same four counts as the drop-down, a card picks it
+  const nNone = data.rows.filter((r) => !r.people.length).length;
+  const nNoPhone = data.rows.filter((r) => !hasPhone(r)).length;
+  const pickShow = (v) => () => setShow((x) => (x === v ? '' : v));
   return (
+    <>
+    <CrmSummary label="Contacts summary">
+      <Tiles items={[
+        { label: 'Clients', value: data.rows.length, sub: 'All clients on this list', onClick: pickShow(''), title: 'Show every client' },
+        { label: 'With contacts', value: data.rows.length - nNone, sub: 'At least one person saved', tone: 'good', onClick: pickShow('some'), title: 'Show only these' },
+        { label: 'No contact saved', value: nNone, sub: 'Add the client\'s people', tone: nNone ? 'bad' : '', onClick: pickShow('none'), title: 'Show only these' },
+        { label: 'No phone number', value: nNoPhone, sub: 'Nobody to call or WhatsApp', tone: nNoPhone ? 'warn' : '', onClick: pickShow('nophone'), title: 'Show only these' },
+      ]} />
+    </CrmSummary>
     <Panel title={`Contacts (${rows.length})`} sub="The people at each client and their role - press Add / change to fill them in" flush
       extra={<select className="input" style={{ width: 'auto' }} aria-label="Which clients" value={show} onChange={(e) => setShow(e.target.value)}>
         <option value="">{`All clients (${data.rows.length})`}</option>
@@ -473,6 +549,7 @@ export function ContactsView({ q }) {
       )}
       {edit && <ContactModal r={edit} slots={data.slots} onClose={() => setEdit(null)} onSaved={(text) => { setMsg({ text }); setEdit(null); reload(); }} />}
     </Panel>
+    </>
   );
 }
 function ContactModal({ r, slots, onClose, onSaved }) {

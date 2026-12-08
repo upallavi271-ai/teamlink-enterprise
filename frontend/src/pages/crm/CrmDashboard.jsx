@@ -21,6 +21,7 @@ import DashboardCharts from './CrmCharts.jsx';
 import ReportTables from './CrmReportTables.jsx';
 import { ReportBuilder, MyDashboard, Leaderboard, Trends } from './CrmInsightsA.jsx'; // wave A: build reports, own dashboard, leaderboard, trends
 import CrmAutomation, { Approvals } from './CrmAutomationA.jsx'; // wave A: rules, approvals, webhooks, Slack / Teams, API & AI, apps, switches
+import { CrmSummary, Tiles, ChartRow, PieCard, BarsCard, byMonth, fmtN } from './crmViz.jsx'; // the CRM look (founder 2026-12-08)
 
 // EVERYTHING OPENS HERE (founder 2026-11-02: "ey buttons meedha click chesina, cards meedha click chesina, akkade display
 // avvali, vere modules loki vellakudadhu"): a card, a flow step or "View all" opens its list in a window on this page, and a
@@ -76,35 +77,13 @@ function ListWindow({ what, onClose }) {
   );
 }
 
-// small line icons for the cards and lists (currentColor)
-const I = {
-  users: <path d="M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8m13 9v-1a4 4 0 0 0-3-3.9M16 2.1a4 4 0 0 1 0 7.8" />,
-  hand: <path d="M2 11l4-4 4 2 3-3 4 1 5 5-4 4-3-1-3 3-4-1zM9 9l4 4M12 16l-2-2" />,
-  rupee: <path d="M6 3h12M6 8h12M14 21L6 13h3a5 5 0 0 0 0-10" />,
-  target: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.5" /></>,
-  check: <><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M9 3v3h6V3M8 13l3 3 5-6" /></>,
-};
-const Icon = ({ name, size = 26 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{I[name]}</svg>;
 const KIND_COLOR = { call: 'var(--crm-green)', meeting: 'var(--crm-blue)', email: 'var(--crm-violet)', whatsapp: 'var(--crm-teal)', note: 'var(--crm-orange)', task: 'var(--crm-orange)' };
 const STAGE_TONE = { Won: 'joined', Lost: 'rejected', Negotiation: 'interview', 'Proposal sent': 'offer' };
 
-function Delta({ v }) {
-  if (v == null) return <span className="crm-delta">new</span>;
-  return <span className={`crm-delta${v < 0 ? ' down' : ''}`}>{v >= 0 ? '↑' : '↓'} {Math.abs(v)}%</span>;
-}
-
-function Kpi({ icon, color, label, value, children, onOpen }) {
-  return (
-    <div className="crm-kpi" role={onOpen ? 'button' : undefined} tabIndex={onOpen ? 0 : undefined} onClick={onOpen} onKeyDown={onOpen ? (e) => { if (e.key === 'Enter') onOpen(); } : undefined}>
-      <div className="ic" style={{ background: color }}><Icon name={icon} /></div>
-      <div style={{ minWidth: 0, flex: 1 }}>
-        <div className="l">{label}</div>
-        <div className="v">{value}</div>
-        {children}
-      </div>
-    </div>
-  );
-}
+// the change against the period before, in words, for the quiet line under a card (the old ↑ / ↓ pill, founder 2026-12-08 "neat ga")
+const vsBefore = (v) => (v == null ? 'none in the period before' : v === 0 ? 'same as the period before' : `${v > 0 ? 'up' : 'down'} ${Math.abs(v)}% on the period before`);
+const toneOf = (v) => (v == null || v === 0 ? undefined : v < 0 ? 'bad' : 'good');
+const plural = (n, w) => `${fmtN(n)} ${w}${n === 1 ? '' : 's'}`;
 
 function Bars({ rows, value, label = (r) => r.name, right }) {
   const max = Math.max(1, ...rows.map(value));
@@ -168,6 +147,7 @@ function Overview({ mine, period, owner, onTab }) {
   if (err) return <div className="notice" role="alert">{err}</div>;
   if (!o) return <div className="small-muted">Loading…</div>;
   const c = o.cards;
+  const pl = o.periodLabel.toLowerCase();
   const maxTrend = Math.max(1, ...o.trend.map((t) => t.value));
   const top = Math.max(1, o.funnel[0].count);
   const total = sample && sample.counts ? Object.values(sample.counts).reduce((a, n) => a + n, 0) : 0;
@@ -183,39 +163,37 @@ function Overview({ mine, period, owner, onTab }) {
           <button type="button" className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={removeSample}>Remove sample data</button>
         </div>
       )}
-      <div className="crm-kpis">
-        <Kpi icon="users" color="var(--crm-blue)" label={`New leads · ${o.periodLabel.toLowerCase()}`} value={c.leads.value.toLocaleString('en-IN')} onOpen={() => setWin(W.leads)}><Delta v={c.leads.delta} /> <span className="crm-sub">{c.leads.open} open in all</span></Kpi>
-        <Kpi icon="hand" color="var(--crm-green)" label="Total customers" value={c.customers.value.toLocaleString('en-IN')} onOpen={() => setWin(W.customers)}><span className="crm-sub">+{c.customers.newInPeriod} won {o.periodLabel.toLowerCase()}</span></Kpi>
-        <Kpi icon="rupee" color="var(--crm-violet)" label={`Won value · ${o.periodLabel.toLowerCase()}`} value={moneyShort(c.revenue.value)} onOpen={() => setWin(W.won)}><Delta v={c.revenue.delta} /> <span className="crm-sub">{c.revenue.deals} deal{c.revenue.deals === 1 ? '' : 's'}</span></Kpi>
-        <Kpi icon="target" color="var(--crm-orange)" label="Sales target" value={c.target.value ? moneyShort(c.target.value) : 'Not set'} onOpen={() => onTab('team')}>
-          {c.target.value ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
-              <div className="crm-progress"><span style={{ width: `${Math.min(100, c.target.pct || 0)}%` }} /></div>
-              <b style={{ fontSize: 12.5 }}>{c.target.pct}%</b>
-            </div>
-          ) : <span className="crm-sub">{me.canAssign ? 'Set it in Team & targets' : 'Your sales manager sets it'}</span>}
-        </Kpi>
-        <Kpi icon="check" color="var(--crm-teal)" label="Follow-ups due" value={c.followUps.today + c.followUps.late} onOpen={() => setWin(W.tasks)}>
-          {c.followUps.late ? <span className="crm-delta down">{c.followUps.late} late</span> : <span className="crm-sub">all on time</span>}
-        </Kpi>
-      </div>
-      {o.cash && (
-        <>
-          <div className="small-muted" style={{ fontSize: 12, margin: '10px 2px 4px' }}><b>Money · {o.periodLabel.toLowerCase()}</b>: booked is deals won, invoiced is invoices sent out (with tax), collected is money that actually came in.</div>
-          <div className="crm-kpis">
-            <Kpi icon="rupee" color="var(--crm-violet)" label="Booked (deals won)" value={moneyShort(o.cash.booked.value)} onOpen={() => setWin(W.won)}><Delta v={o.cash.booked.delta} /> <span className="crm-sub">{o.cash.booked.deals} deal{o.cash.booked.deals === 1 ? '' : 's'}</span></Kpi>
-            <Kpi icon="check" color="var(--crm-blue)" label="Invoiced (sent, with tax)" value={moneyShort(o.cash.invoiced.value)} onOpen={() => navigate('/crm/deals?view=invoices')}>
-              <span className="crm-sub">{o.cash.invoiced.invoices} invoice{o.cash.invoiced.invoices === 1 ? '' : 's'}{o.cash.drafts.invoices ? ` · ${moneyShort(o.cash.drafts.value)} in ${o.cash.drafts.invoices} draft${o.cash.drafts.invoices === 1 ? '' : 's'} not sent` : ''}</span>
-            </Kpi>
-            <Kpi icon="rupee" color="var(--crm-green)" label="Collected (money received)" value={moneyShort(o.cash.collected.value)} onOpen={() => navigate('/crm/deals?view=invoices')}><Delta v={o.cash.collected.delta} /> <span className="crm-sub">{o.cash.collected.payments} payment{o.cash.collected.payments === 1 ? '' : 's'}</span>{o.cash.tds && o.cash.tds.value > 0 && <div className="crm-sub" title="TDS the customers deducted: it settles their invoices but is not cash received">TDS deducted {moneyShort(o.cash.tds.value)} (not cash)</div>}</Kpi>
-            <Kpi icon="target" color="var(--crm-orange)" label="Still to collect (all invoices)" value={moneyShort(o.cash.toCollect.value)} onOpen={() => navigate('/crm/deals?view=invoices')}>
-              {o.cash.toCollect.overdueInvoices ? <span className="crm-delta down">{moneyShort(o.cash.toCollect.overdueValue)} overdue · {o.cash.toCollect.overdueInvoices} invoice{o.cash.toCollect.overdueInvoices === 1 ? '' : 's'}</span> : <span className="crm-sub">nothing overdue</span>}
-            </Kpi>
-            {o.cash.wonNoInvoice > 0 && <Kpi icon="hand" color="var(--crm-teal)" label="Won, no invoice yet" value={o.cash.wonNoInvoice} onOpen={() => navigate('/crm/deals?view=invoices')}><span className="crm-sub">open Invoices, then Create missing invoices</span></Kpi>}
-          </div>
-        </>
-      )}
-
+      {/* THE CRM LOOK (founder 2026-12-08: "ikkada ee page chudataniki entha neat ga vundho same alaagey ... pie charts & bar graphs th ilaagey"):
+          the same numbers and the same clicks as the old colour cards, now plain white cards with a quiet line under the number; then won
+          value by month (/crm/overview trend), where leads come from and deals by stage (/crm/dashboard). Nothing new is fetched. */}
+      <CrmSummary label="Sales summary">
+        <Tiles items={[
+          { key: 'leads', label: `New leads · ${pl}`, value: c.leads.value, sub: `${vsBefore(c.leads.delta)} · ${fmtN(c.leads.open)} open in all`, tone: toneOf(c.leads.delta), onClick: () => setWin(W.leads) },
+          { key: 'customers', label: 'Total customers', value: c.customers.value, sub: `+${fmtN(c.customers.newInPeriod)} won ${pl}`, tone: c.customers.newInPeriod ? 'good' : undefined, onClick: () => setWin(W.customers) },
+          { key: 'won', label: `Won value · ${pl}`, value: moneyShort(c.revenue.value), title: money(c.revenue.value), sub: `${vsBefore(c.revenue.delta)} · ${plural(c.revenue.deals, 'deal')}`, tone: toneOf(c.revenue.delta), onClick: () => setWin(W.won) },
+          { key: 'target', label: 'Sales target', value: c.target.value ? moneyShort(c.target.value) : 'Not set', sub: c.target.value ? `${c.target.pct || 0}% reached` : (me.canAssign ? 'Set it in Team & targets' : 'Your sales manager sets it'), tone: c.target.value && (c.target.pct || 0) >= 100 ? 'good' : undefined, onClick: () => onTab('team'), title: 'Open Team & targets' },
+          { key: 'tasks', label: 'Follow-ups due', value: c.followUps.today + c.followUps.late, sub: c.followUps.late ? `${fmtN(c.followUps.late)} late` : 'all on time', tone: c.followUps.late ? 'bad' : undefined, onClick: () => setWin(W.tasks) },
+        ]}
+        />
+        {o.cash && (
+          <>
+            <div className="small-muted" style={{ fontSize: 12, margin: '2px 2px -4px' }}><b>Money · {pl}</b>: booked is deals won, invoiced is invoices sent out (with tax), collected is money that actually came in.</div>
+            <Tiles items={[
+              { key: 'booked', label: 'Booked (deals won)', value: moneyShort(o.cash.booked.value), title: money(o.cash.booked.value), sub: `${vsBefore(o.cash.booked.delta)} · ${plural(o.cash.booked.deals, 'deal')}`, tone: toneOf(o.cash.booked.delta), onClick: () => setWin(W.won) },
+              { key: 'invoiced', label: 'Invoiced (sent, with tax)', value: moneyShort(o.cash.invoiced.value), title: money(o.cash.invoiced.value), sub: `${plural(o.cash.invoiced.invoices, 'invoice')}${o.cash.drafts.invoices ? ` · ${moneyShort(o.cash.drafts.value)} in ${plural(o.cash.drafts.invoices, 'draft')} not sent` : ''}`, onClick: () => navigate('/crm/deals?view=invoices') },
+              { key: 'collected', label: 'Collected (money received)', value: moneyShort(o.cash.collected.value), title: o.cash.tds && o.cash.tds.value > 0 ? `TDS the customers deducted (${money(o.cash.tds.value)}) settles their invoices but is not cash received` : money(o.cash.collected.value), sub: `${vsBefore(o.cash.collected.delta)} · ${plural(o.cash.collected.payments, 'payment')}${o.cash.tds && o.cash.tds.value > 0 ? ` · TDS deducted ${moneyShort(o.cash.tds.value)} (not cash)` : ''}`, tone: toneOf(o.cash.collected.delta), onClick: () => navigate('/crm/deals?view=invoices') },
+              { key: 'tocollect', label: 'Still to collect (all invoices)', value: moneyShort(o.cash.toCollect.value), title: money(o.cash.toCollect.value), sub: o.cash.toCollect.overdueInvoices ? `${moneyShort(o.cash.toCollect.overdueValue)} overdue · ${plural(o.cash.toCollect.overdueInvoices, 'invoice')}` : 'nothing overdue', tone: o.cash.toCollect.overdueInvoices ? 'bad' : undefined, onClick: () => navigate('/crm/deals?view=invoices') },
+              o.cash.wonNoInvoice > 0 && { key: 'noinv', label: 'Won, no invoice yet', value: o.cash.wonNoInvoice, sub: 'open Invoices, then Create missing invoices', tone: 'warn', onClick: () => navigate('/crm/deals?view=invoices') },
+            ]}
+            />
+          </>
+        )}
+        <ChartRow>
+          <BarsCard title="Won value by month" sub="last 6 months" data={byMonth(o.trend, (x) => `${x.month}-15`, { valueOf: (x) => x.value, onPick: () => setWin(W.won) })} valueFormat={moneyShort} empty="No deal won in the last 6 months" />
+          <PieCard title="Where leads come from" sub="all leads" data={d ? d.leads.bySource.map((r) => ({ label: r.name, value: r.count, onClick: () => setWin(W.sources) })) : []} center="Leads" empty={d ? 'No leads yet' : 'Loading…'} />
+          <PieCard title="Deals by stage" sub="open, and won / lost this month" data={d ? d.byStage.map((r) => ({ label: ['Won', 'Lost'].includes(r.stage) ? `${r.stage} (this month)` : r.stage, value: r.count, tone: r.stage === 'Won' ? 'green' : r.stage === 'Lost' ? 'red' : undefined, onClick: () => setWin(r.stage === 'Won' ? W.won : W.open) })) : []} center="Deals" empty={d ? 'No deals yet' : 'Loading…'} />
+        </ChartRow>
+      </CrmSummary>
       <div className="crm-grid3">
         <div className="crm-card">
           <Head title={`Lead funnel · leads added ${o.periodLabel.toLowerCase()}`} onClick={() => setWin(W.leads)} link="View leads" />

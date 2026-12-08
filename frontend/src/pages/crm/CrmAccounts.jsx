@@ -16,6 +16,59 @@ import { plusOf } from './CrmPlus.jsx'; // territories (wave D)
 import { MoreRecords, CustomerHealth, DataCare } from './CrmDataCare.jsx'; // eslint-disable-line import/no-cycle
 import { ContactMore } from './CrmRecordMore.jsx'; // eslint-disable-line import/no-cycle
 import { t, useLang } from '../../i18n.jsx';
+import { CrmSummary, Tiles, ChartRow, PieCard, BarsCard, countBy, byMonth, thisMonth, fmtInr, fmtInrShort } from './crmViz.jsx'; // the summary band on top (2026-12-08)
+
+// THE SUMMARY ON TOP OF CUSTOMERS (founder 2026-12-08: "ikkada ee page chudataniki entha neat ga vundho same alaagey complete both crms ilaagey
+// neat ga vundali. pie charts & bar graphs th ilaagey" / "not only dashboard, entire crm"): worked out from the accounts (or contacts) the list
+// below already shows, under the same filters. A click on a Customers / Prospects tile or slice sets the Type filter.
+function AccountSummary({ rows, setKind }) {
+  const clients = rows.filter((a) => a.kind === 'Client').length;
+  const prospects = rows.filter((a) => a.kind !== 'Client').length;
+  const contacts = rows.reduce((n, a) => n + (Number(a.contacts) || 0), 0);
+  const openDeals = rows.reduce((n, a) => n + (Number(a.openDeals) || 0), 0);
+  const openValue = rows.reduce((n, a) => n + (Number(a.openValue) || 0), 0);
+  return (
+    <CrmSummary label="Accounts summary">
+      <Tiles items={[
+        { label: 'Accounts', value: rows.length, sub: rows.length >= 1000 ? 'the first 1,000 by name' : 'in this list' },
+        { label: 'Customers', value: clients, sub: 'with a won deal', tone: clients ? 'good' : undefined, onClick: clients ? () => setKind('Client') : undefined, title: 'Show the customers' },
+        { label: 'Prospects', value: prospects, sub: 'not bought yet', onClick: prospects ? () => setKind('Prospect') : undefined, title: 'Show the prospects' },
+        { label: 'Contacts', value: contacts, sub: 'people at these accounts' },
+        { label: 'Open deals', value: openDeals, sub: openDeals ? `${fmtInrShort(openValue)} in play` : 'none open', title: openDeals ? `${fmtInr(openValue)} in open deals` : undefined },
+        { label: 'Added this month', value: thisMonth(rows, (a) => a.createdAt).length, sub: 'new accounts since the 1st' },
+      ]}
+      />
+      <ChartRow>
+        <PieCard title="Customers and prospects" sub="by type" empty="No accounts yet" data={countBy(rows, (a) => (a.kind === 'Client' ? 'Client' : 'Prospect'), { order: ['Client', 'Prospect'], labelOf: (k) => (k === 'Client' ? 'Customers' : 'Prospects'), tones: { Client: 'green', Prospect: 'blue' }, onPick: setKind })} />
+        <PieCard title="By industry" sub="the biggest six" empty="No accounts yet" data={countBy(rows, (a) => a.industry)} />
+        <BarsCard title="Accounts added by month" sub="last 6 months" empty="No accounts added in the last 6 months" data={byMonth(rows, (a) => a.createdAt, { months: 6 })} />
+        <BarsCard horizontal title="By city" sub="the top 8" empty="No accounts yet" data={countBy(rows, (a) => a.city, { top: 8 })} />
+      </ChartRow>
+    </CrmSummary>
+  );
+}
+
+// the Contacts tab's band: how many, how many we can call or write to, where they work, added by month
+function ContactSummary({ rows }) {
+  const phone = rows.filter((c) => c.phone).length;
+  const email = rows.filter((c) => c.email).length;
+  return (
+    <CrmSummary label="Contacts summary">
+      <Tiles items={[
+        { label: 'Contacts', value: rows.length, sub: rows.length >= 1000 ? 'the first 1,000 by name' : 'in this list' },
+        { label: 'With a phone', value: phone, sub: rows.length ? `${Math.round((phone / rows.length) * 100)}% can be called` : 'none yet' },
+        { label: 'With an email', value: email, sub: rows.length ? `${Math.round((email / rows.length) * 100)}% can be written to` : 'none yet' },
+        { label: 'Added this month', value: thisMonth(rows, (c) => c.createdAt).length, sub: 'new contacts since the 1st' },
+      ]}
+      />
+      <ChartRow>
+        <PieCard title="By role" sub="the part they play" empty="No contacts yet" data={countBy(rows, (c) => c.role)} />
+        <BarsCard horizontal title="Contacts by company" sub="the top 8" empty="No contacts yet" data={countBy(rows, (c) => c.accountName, { top: 8 })} />
+        <BarsCard title="Contacts added by month" sub="last 6 months" empty="No contacts added in the last 6 months" data={byMonth(rows, (c) => c.createdAt, { months: 6 })} />
+      </ChartRow>
+    </CrmSummary>
+  );
+}
 
 
 export default function CrmAccounts() {
@@ -96,6 +149,8 @@ export default function CrmAccounts() {
         </div>
       )}
       {err && <div className="notice" role="alert">{err}</div>}
+      {rows && tab === 'accounts' && <AccountSummary rows={rows.filter((a) => !territory || (territory === 'none' ? !a.territoryId : a.territoryId === territory))} setKind={setKind} />}
+      {rows && tab === 'contacts' && <ContactSummary rows={rows} />}
       <div className="tbl-wrap">
         {tab === 'accounts' ? (
           <table>

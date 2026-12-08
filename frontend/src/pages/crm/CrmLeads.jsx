@@ -16,6 +16,48 @@ import CrmLeadBoard from './CrmLeadBoard.jsx';
 import { ProductCatalog } from './CrmProducts.jsx';
 import { AddLeadFromText } from './CrmPlusE.jsx'; // eslint-disable-line import/no-cycle
 import { SequencesView } from './CrmMoneyMore.jsx'; // eslint-disable-line import/no-cycle -- Leads > Sequences (2026-11-26)
+import { CrmSummary, Tiles, ChartRow, PieCard, BarsCard, countBy, byMonth, thisMonth, fmtN } from './crmViz.jsx'; // the summary band on top (2026-12-08)
+
+// a slice / bar for "Not set" has nothing to filter on, so it is not clickable
+const noBlank = (data) => data.map((d) => (d.key === '—' ? { ...d, onClick: undefined } : d));
+
+// THE SUMMARY ON TOP OF LEADS (founder 2026-12-08: "ikkada ee page chudataniki entha neat ga vundho same alaagey complete both crms ilaagey
+// neat ga vundali. pie charts & bar graphs th ilaagey" / "not only dashboard, entire crm"): tiles, where the leads stand, where they came from,
+// leads added by month and leads by owner. `all` is every lead under the page's filters (every status, no paging); a click on a tile, slice or
+// bar sets the page's own filter.
+function LeadSummary({ all, me, capped, setStatus, setStage, setSource, setRating, setOwner }) {
+  const stageNames = me.lists.leadStages.map((s) => s.name);
+  const names = new Map(me.owners.map((o) => [o.id, o.name]));
+  all.forEach((l) => { if (l.ownerId && l.ownerName && !names.has(l.ownerId)) names.set(l.ownerId, l.ownerName); });
+  const open = all.filter((l) => !['Converted', 'Junk'].includes(l.status)).length;
+  const hot = all.filter((l) => l.rating === 'Hot').length;
+  const qualified = all.filter((l) => l.status === 'Qualified').length;
+  const converted = all.filter((l) => l.status === 'Converted').length;
+  const lost = all.filter((l) => l.stage === 'Lost').length;
+  const fresh = thisMonth(all, (l) => l.createdAt).length;
+  // a stage pick ticks every status too: the list shows open leads only by default, and a Won / Lost lead is Converted or Junk
+  const pickStage = (k) => { if (!stageNames.includes(k)) return; setStatus(me.lists.leadStatuses.join(',')); setStage(k); };
+  return (
+    <CrmSummary label="Leads summary">
+      <Tiles items={[
+        { label: 'All leads', value: all.length, sub: capped ? `the latest ${fmtN(all.length)} · ${fmtN(open)} open` : `${fmtN(open)} still open` },
+        { label: 'New this month', value: fresh, sub: 'added since the 1st' },
+        { label: 'Qualified', value: qualified, sub: `${fmtN(hot)} rated Hot`, onClick: qualified ? () => setStatus('Qualified') : undefined, title: 'Show the qualified leads' },
+        { label: 'Converted', value: converted, sub: 'became a deal', tone: converted ? 'good' : undefined, onClick: converted ? () => setStatus('Converted') : undefined, title: 'Show the converted leads' },
+        { label: 'Lost', value: lost, sub: 'junk, or the deal was lost', tone: lost ? 'bad' : undefined, onClick: lost && stageNames.includes('Lost') ? () => pickStage('Lost') : undefined, title: 'Show the lost leads' },
+      ]}
+      />
+      <ChartRow>
+        <PieCard title="By stage" sub="where each lead stands" empty="No leads yet" data={countBy(all, (l) => l.stage, { order: stageNames, onPick: pickStage })} />
+        <PieCard title="By source" sub="where they came from" empty="No leads yet" data={noBlank(countBy(all, (l) => l.source, { onPick: setSource }))} />
+        <BarsCard title="Leads added by month" sub="last 6 months" empty="No leads added in the last 6 months" data={byMonth(all, (l) => l.createdAt, { months: 6 })} />
+        {me.seesAll
+          ? <BarsCard horizontal title="Leads by owner" sub="the top 10" empty="No leads yet" data={noBlank(countBy(all, (l) => l.ownerId, { labelOf: (k) => names.get(k) || 'Former staff', onPick: setOwner, top: 10 }))} />
+          : <PieCard title="By rating" sub="hot, warm, cold" empty="No leads yet" data={noBlank(countBy(all, (l) => l.rating, { order: me.lists.ratings, tones: { Hot: 'red', Warm: 'yellow', Cold: 'blue' }, onPick: setRating }))} />}
+      </ChartRow>
+    </CrmSummary>
+  );
+}
 
 function ImportLeads({ onClose, onDone }) {
   const { me, toast } = useCrm();
@@ -129,15 +171,31 @@ export default function CrmLeads() {
   const [paging, setPaging] = useState(null); // { total, page, pages }
   const xf = useListXf('crmleads'); // added-on date range, city, industry (components/ats/ListFilters.jsx)
   const seq = useRef(0);
-  const load = () => { seq.current += 1; const mine = seq.current; return api.get('/crm/leads', { params: { q: q || undefined, status: (layout === 'board' ? 'all' : status) || undefined, stage: stage || undefined, from: from || undefined, to: to || undefined, source: source || undefined, rating: rating || undefined, owner: owner || undefined, tag: tag || undefined, ...xf.params, ...(layout === 'table' ? { page, pageSize: 50, sort, dir } : {}) } })
+  const loadTable = () => { seq.current += 1; const mine = seq.current; return api.get('/crm/leads', { params: { q: q || undefined, status: (layout === 'board' ? 'all' : status) || undefined, stage: stage || undefined, from: from || undefined, to: to || undefined, source: source || undefined, rating: rating || undefined, owner: owner || undefined, tag: tag || undefined, ...xf.params, ...(layout === 'table' ? { page, pageSize: 50, sort, dir } : {}) } })
     .then((r) => { if (mine !== seq.current) return; setRows(r.data.rows); setPaging(layout === 'table' && r.data.total != null ? { total: r.data.total, page: r.data.page, pages: r.data.pages } : null); setErr(''); setPicked(new Set()); }).catch((e) => { if (mine === seq.current) setErr(errOf(e, 'The leads could not be read.')); }); };
   // a changed filter or sort goes back to page 1 first (and loads from there)
   const fkey = JSON.stringify([q, status, stage, from, to, layout, source, rating, owner, tag, sort, dir, xf.key]);
   const lastKey = useRef(fkey);
   useEffect(() => {
     if (lastKey.current !== fkey) { lastKey.current = fkey; if (page !== 1) { setPage(1); return undefined; } }
-    const t = setTimeout(load, q ? 300 : 0); return () => clearTimeout(t);
+    const t = setTimeout(loadTable, q ? 300 : 0); return () => clearTimeout(t);
   }, [fkey, version, page]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the summary band (2026-12-08): the table holds one page of 50, so the tiles and charts read every lead under the same filters once more
+  // (the board's own read: every status unless a status is picked, no paging). A change made here (+ Lead, bulk, import, a log) reads both again.
+  const [all, setAll] = useState(null);
+  const [sumTick, setSumTick] = useState(0);
+  const sumSeq = useRef(0);
+  const sumKey = JSON.stringify([q, status, stage, from, to, source, rating, owner, tag, xf.key]);
+  useEffect(() => {
+    if (view !== 'leads') return undefined;
+    sumSeq.current += 1; const mine = sumSeq.current;
+    const tm = setTimeout(() => api.get('/crm/leads', { params: { q: q || undefined, status: status || 'all', stage: stage || undefined, from: from || undefined, to: to || undefined, source: source || undefined, rating: rating || undefined, owner: owner || undefined, tag: tag || undefined, ...xf.params } })
+      .then((r) => { if (mine === sumSeq.current) setAll(r.data.rows || []); }).catch(() => { if (mine === sumSeq.current) setAll(null); }), q ? 300 : 0);
+    return () => clearTimeout(tm);
+  }, [sumKey, version, view, sumTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the server reads at most 1,000 leads when no filter is set (crm/listFilters.js cap): the tile then says "the latest"
+  const capped = !!all && all.length >= 1000 && !(q || stage || from || to || source || rating || owner || tag || Object.keys(xf.values).length);
+  const load = () => { setSumTick((n) => n + 1); return loadTable(); };
   const sortBy = (k) => { if (sort === k) setDir(dir === 'asc' ? 'desc' : 'asc'); else { setSort(k); setDir(['company', 'owner', 'stage', 'next'].includes(k) ? 'asc' : 'desc'); } };
   const Th = ({ k, children }) => <th aria-sort={sort === k ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}><button type="button" className="crm-sort" onClick={() => sortBy(k)} title="Sort">{children}{sort === k ? (dir === 'asc' ? ' ▲' : ' ▼') : ''}</button></th>;
   useEffect(() => { if (sp.get('add') === '1') { const n = new URLSearchParams(sp); n.delete('add'); setSp(n, { replace: true }); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -197,6 +255,7 @@ export default function CrmLeads() {
         <input type="text" placeholder="Tag" value={tag} onChange={(e) => setTag(e.target.value)} style={{ width: 110 }} aria-label="Tag filter" title="Leads with this tag (several: comma-separated)" />
       </div>
       {err && <div className="notice" role="alert">{err}</div>}
+      {all && <LeadSummary all={all} me={me} capped={capped} setStatus={setStatus} setStage={setStage} setSource={setSource} setRating={setRating} setOwner={setOwner} />}
       {rows && (
         <div className="results-bar">
           <span>{paging ? `${paging.total.toLocaleString('en-IN')} lead${paging.total === 1 ? '' : 's'}${paging.pages > 1 ? ` · page ${paging.page} of ${paging.pages}` : ''}` : `${rows.length} lead${rows.length === 1 ? '' : 's'}`}</span>

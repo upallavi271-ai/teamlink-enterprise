@@ -1,0 +1,6 @@
+/* ---- CLIENT CRM: the report / setting cards in the dashboard's card look (founder 2026-12-08, "entire crm" as neat as the dashboard) ---- */
+.ccv-open-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.ccv-open { min-height: 118px; }
+.ccv-open-name { font-size: 16px; font-weight: 700; color: var(--ink, #22333B); line-height: 1.25; }
+.ccv-open .cv-tile-sub { line-height: 1.35; }
+.ccv-open-go { margin-top: auto; padding-top: 6px; font-size: 12px; font-weight: 600; color: var(--brand, #4A6F64); }

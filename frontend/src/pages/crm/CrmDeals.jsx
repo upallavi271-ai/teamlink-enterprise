@@ -13,7 +13,42 @@ import { ListFilterStrip, useListXf } from '../../components/ats/ListFilters.jsx
 // wave D (2026-11-24): several pipelines, days in stage, bulk edit, and the Approvals / Analysis / Contracts views (CrmPlus.jsx)
 import { plusOf, daysSince, BulkDealBar, ApprovalsView, AnalysisView, ContractsView } from './CrmPlus.jsx';
 import { CommissionView } from './CrmMoneyMore.jsx'; // Deals > Commission (2026-11-26)
+import { CrmSummary, Tiles, ChartRow, PieCard, BarsCard, countBy, byMonth, thisMonth, fmtN, fmtInr, fmtInrShort } from './crmViz.jsx'; // the summary band on top (2026-12-08)
 const VIEWS = ['board', 'list', 'invoices', 'approvals', 'analysis', 'contracts', 'commission'];
+const SUM_DAYS = 190; // the summary reads closed deals this far back, so "won by month" has its 6 months (the board itself keeps 30 days)
+const wonValue = (d) => Number(d.finalValue != null ? d.finalValue : d.value) || 0; // won money = after the discount (as the dashboard)
+
+// THE SUMMARY ON TOP OF DEALS (founder 2026-12-08: "ikkada ee page chudataniki entha neat ga vundho same alaagey complete both crms ilaagey
+// neat ga vundali. pie charts & bar graphs th ilaagey" / "not only dashboard, entire crm"): open deals, the pipeline value, won and lost this
+// month; the open deals by stage, the won value by month and the open deals by owner. `all` is every deal under the page's search / owner /
+// filter strip, every pipeline, with closed deals of the last SUM_DAYS days.
+function DealSummary({ all, me, stages, multiPipe, setOwner }) {
+  const open = all.filter((d) => !['Won', 'Lost'].includes(d.stage));
+  const value = open.reduce((a, d) => a + (Number(d.value) || 0), 0);
+  const weighted = open.reduce((a, d) => a + ((Number(d.value) || 0) * (Number(d.probability) || 0)) / 100, 0);
+  const won = all.filter((d) => d.stage === 'Won');
+  const wonM = thisMonth(won, (d) => d.wonAt);
+  const lostM = thisMonth(all.filter((d) => d.stage === 'Lost'), (d) => d.lostAt);
+  const names = new Map(me.owners.map((o) => [o.id, o.name]));
+  all.forEach((d) => { if (d.ownerId && d.ownerName && !names.has(d.ownerId)) names.set(d.ownerId, d.ownerName); });
+  return (
+    <CrmSummary label="Deals summary">
+      <Tiles items={[
+        { label: 'Open deals', value: open.length, sub: multiPipe ? 'every pipeline' : 'not yet won or lost' },
+        { label: 'Pipeline value', value: fmtInrShort(value), sub: `${fmtInrShort(weighted)} by the stage chances`, title: `${fmtInr(value)} open; ${fmtInr(weighted)} weighted by each deal's probability` },
+        { label: 'Won this month', value: wonM.length, sub: fmtInr(wonM.reduce((a, d) => a + wonValue(d), 0)), tone: wonM.length ? 'good' : undefined },
+        { label: 'Lost this month', value: lostM.length, sub: `${fmtInr(lostM.reduce((a, d) => a + (Number(d.value) || 0), 0))} not won`, tone: lostM.length ? 'bad' : undefined },
+      ]}
+      />
+      <ChartRow>
+        <PieCard title="Open deals by stage" sub="how many in each" empty="No open deals yet" data={countBy(open, (d) => d.stage, { order: stages })} />
+        <BarsCard title="Won value by month" sub="last 6 months, after the discount" empty="No deals won in the last 6 months" valueFormat={fmtInrShort} data={byMonth(won, (d) => d.wonAt, { months: 6, valueOf: wonValue })} />
+        {me.seesAll && <BarsCard horizontal title="Open deals by owner" sub="the top 10" empty="No open deals yet" data={countBy(open, (d) => d.ownerId, { labelOf: (k) => names.get(k) || 'Former staff', onPick: (k) => { if (k !== '—') setOwner(k); }, top: 10 }).map((x) => (x.key === '—' ? { ...x, onClick: undefined } : x))} />}
+      </ChartRow>
+      {all.length >= 1000 && <div className="small-muted" style={{ fontSize: 12 }}>Counted from the latest {fmtN(all.length)} deals.</div>}
+    </CrmSummary>
+  );
+}
 
 export default function CrmDeals() {
   const { me, toast, openRecord, version } = useCrm();
@@ -36,8 +71,12 @@ export default function CrmDeals() {
   const [dragId, setDragId] = useState(null);
   const [over, setOver] = useState(null);
   const xf = useListXf('crmdeals'); // value, stage, expected close, added-on (components/ats/ListFilters.jsx)
-  const load = () => api.get('/crm/deals', { params: { q: q || undefined, owner: owner || undefined, ...xf.params } })
-    .then((r) => { setRows(r.data.rows); setErr(''); }).catch((e) => setErr(errOf(e, 'The deals could not be read.')));
+  const [all, setAll] = useState(null); // the summary band's deals (closed ones of the last SUM_DAYS days too)
+  const load = () => {
+    api.get('/crm/deals', { params: { q: q || undefined, owner: owner || undefined, ...xf.params, closedDays: SUM_DAYS } }).then((r) => setAll(r.data.rows || [])).catch(() => setAll(null));
+    return api.get('/crm/deals', { params: { q: q || undefined, owner: owner || undefined, ...xf.params } })
+      .then((r) => { setRows(r.data.rows); setErr(''); }).catch((e) => setErr(errOf(e, 'The deals could not be read.')));
+  };
   useEffect(() => { const t = setTimeout(load, q ? 300 : 0); return () => clearTimeout(t); }, [q, owner, version, xf.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (sp.get('add') === '1') { const n = new URLSearchParams(sp); n.delete('add'); setSp(n, { replace: true }); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const { move, dialog } = useMoveDeal(() => load());
@@ -125,6 +164,7 @@ export default function CrmDeals() {
       {view === 'contracts' && <ContractsView />}
       {view === 'commission' && <CommissionView />}
       {err && dealsView && <div className="notice" role="alert">{err}</div>}
+      {dealsView && all && <DealSummary all={all} me={me} stages={[...new Set([...me.lists.stages, ...pipelines.flatMap((p) => p.allStages || [])])]} multiPipe={pipelines.length > 1} setOwner={setOwner} />}
       {rows == null && !err && dealsView && <div className="small-muted">Loading…</div>}
       {rows && view === 'board' && (
         <>

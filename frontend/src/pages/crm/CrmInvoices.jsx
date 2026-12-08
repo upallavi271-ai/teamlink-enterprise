@@ -8,6 +8,9 @@ import { ListFilterStrip, useListXf } from '../../components/ats/ListFilters.jsx
 import { useCrm, errOf, money, dateOf, Pill, invoicePill, InvoiceStatusSelect, openInvoicePdf, shareInvoiceWhatsApp, InvoiceEmailDialog, InvoiceEditDialog, INVOICE_STATUSES, balanceOf, download } from './crmShared.jsx';
 import { InvoiceWindow } from './CrmMoneyMore.jsx'; // an invoice without a deal (a repeat) opens in its own window
 import MultiSelect, { csvToList } from '../../components/ats/MultiSelect.jsx'; // checkboxes: several values per filter (founder 2026-11-20)
+import { CrmSummary, Tiles, ChartRow, PieCard, BarsCard, countBy, byMonth, fmtN, fmtInrShort } from './crmViz.jsx'; // the CRM look (founder 2026-12-08)
+
+const INV_TONE = { Overdue: 'red', Draft: 'grey', Sent: 'blue', 'Partly paid': 'yellow', Paid: 'green', Cancelled: 'grey' };
 
 export default function CrmInvoices({ embedded = false }) {
   const { me, toast, openRecord, version } = useCrm();
@@ -33,6 +36,9 @@ export default function CrmInvoices({ embedded = false }) {
   const overdue = live.filter((x) => x.overdue);
   const received = sum(live, (x) => x.paidAmount);
   const tds = sum(live, (x) => x.tdsAmount);
+  const sent = live.filter((x) => x.status !== 'Draft'); // invoiced = sent out (a Draft is not sent yet)
+  const drafts = live.filter((x) => x.status === 'Draft');
+  const unpaid = live.filter((x) => x.status !== 'Paid' && balanceOf(x) > 0);
   const shown = useMemo(() => (rows || []).filter((x) => (!status || csvToList(status).some((s) => (s === 'Overdue' ? x.overdue : x.status === s)))
     && (!q || `${x.code} ${x.accountName} ${x.title}`.toLowerCase().includes(q.toLowerCase()))), [rows, q, status]);
   const replace = (inv) => setRows((list) => (list || []).map((x) => (x.id === inv.id ? inv : x)));
@@ -55,12 +61,23 @@ export default function CrmInvoices({ embedded = false }) {
           <button type="button" className="btn btn-sm btn-primary" style={{ marginLeft: 'auto' }} disabled={busy} onClick={backfill}>{busy ? 'Making…' : 'Create missing invoices'}</button>
         </div>
       )}
+      {/* THE CRM LOOK (founder 2026-12-08: "ikkada ee page chudataniki entha neat ga vundho same alaagey ... pie charts & bar graphs th ilaagey"):
+          the old three cards plus Invoiced, then charts, all from the invoices already loaded (GET /crm/invoices, the date filters below) */}
       {rows && (
-        <div className="crm-kpis" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10, marginBottom: 12 }}>
-          <div className="card" style={{ padding: 12 }}><div className="small-muted">Yet to be received</div><div style={{ fontSize: 20, fontWeight: 700 }}>{money(owed)}</div></div>
-          <div className="card" style={{ padding: 12 }}><div className="small-muted">Overdue</div><div style={{ fontSize: 20, fontWeight: 700, color: overdue.length ? 'var(--red)' : undefined }}>{overdue.length} · {money(sum(overdue, balanceOf))}</div></div>
-          <div className="card" style={{ padding: 12 }}><div className="small-muted">Received (cash)</div><div style={{ fontSize: 20, fontWeight: 700 }}>{money(received)}</div>{tds > 0 && <div className="small-muted" style={{ fontSize: 12 }}>+ {money(tds)} TDS deducted by customers</div>}</div>
-        </div>
+        <CrmSummary label="Invoices summary">
+          <Tiles items={[
+            { key: 'invoiced', label: 'Invoiced (sent, with tax)', value: money(sum(sent, (x) => x.total)), sub: `${fmtN(sent.length)} invoice${sent.length === 1 ? '' : 's'}${drafts.length ? ` · ${fmtN(drafts.length)} draft${drafts.length === 1 ? '' : 's'} not sent` : ''}` },
+            { key: 'received', label: 'Received (cash)', value: money(received), sub: tds > 0 ? `+ ${money(tds)} TDS deducted by customers` : 'money that came in', tone: received > 0 ? 'good' : undefined },
+            { key: 'owed', label: 'Yet to be received', value: money(owed), sub: `on ${fmtN(unpaid.length)} invoice${unpaid.length === 1 ? '' : 's'}, drafts included` },
+            { key: 'overdue', label: 'Overdue', value: money(sum(overdue, balanceOf)), sub: overdue.length ? `${fmtN(overdue.length)} invoice${overdue.length === 1 ? '' : 's'} past the due date` : 'nothing overdue', tone: overdue.length ? 'bad' : 'good', onClick: overdue.length ? () => setStatus('Overdue') : undefined, title: 'Show the overdue invoices' },
+          ]}
+          />
+          <ChartRow>
+            <BarsCard title="Invoiced by month" sub="sent invoices, with tax, last 6 months" data={byMonth(sent, (x) => x.issueDate && `${String(x.issueDate).slice(0, 10)}T12:00:00Z`, { valueOf: (x) => x.total })} valueFormat={fmtInrShort} empty="No invoice sent in the last 6 months" />
+            <PieCard title="Invoices by status" sub="click to show" data={countBy(rows, invoicePill, { order: ['Overdue', ...INVOICE_STATUSES], tones: INV_TONE, onPick: (k) => setStatus(k) })} center="Invoices" empty="No invoices yet" />
+            <BarsCard horizontal title="Still to receive by customer" sub="the top 6" data={countBy(unpaid, (x) => x.accountName, { valueOf: balanceOf, top: 6 })} valueFormat={fmtInrShort} empty="Nothing left to receive" />
+          </ChartRow>
+        </CrmSummary>
       )}
       <ListFilterStrip list="crminvoices" xf={xf} total={rows ? rows.length : null} noun="invoices" allTime={Object.keys(xf.values).length > 0 || !!q} />
       <div className="filter-row">

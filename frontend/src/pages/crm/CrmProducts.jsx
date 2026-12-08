@@ -10,6 +10,7 @@ import api from '../../api';
 import Modal from '../../components/Modal.jsx';
 import { useCrm, errOf, dateTimeOf } from './crmShared.jsx'; // eslint-disable-line import/no-cycle
 import { VideoStudio, SingleUpload, VideosSection } from './CrmProductVideo.jsx'; // eslint-disable-line import/no-cycle
+import { CrmSummary, Tiles, ChartRow, PieCard, BarsCard, countBy, fmtN } from './crmViz.jsx'; // the CRM look (founder 2026-12-08)
 
 const copy = async (text, toast, words) => {
   try { await navigator.clipboard.writeText(text); toast(words || 'Copied.'); } catch { window.prompt('Copy this:', text); } // eslint-disable-line no-alert
@@ -234,11 +235,16 @@ function SalesSettings() {
     </div>
   );
 }
-function SalesFunnel() {
+const FUNNEL_COLS = [['demosSent', 'Demos sent'], ['opened', 'Opened'], ['interested', 'Interested'], ['meetings', 'AI meetings'], ['goAhead', 'Go ahead'], ['quotes', 'Quotes'], ['accepted', 'Accepted'], ['won', 'Won']];
+// onData({ days, rows }): the summary on top of the page reads the same numbers (one read, the period picked here)
+function SalesFunnel({ onData }) {
   const [days, setDays] = useState(90);
   const [f, setF] = useState(null);
-  useEffect(() => { setF(null); api.get('/crm/products-funnel', { params: { days } }).then((r) => setF(r.data.rows || [])).catch(() => setF([])); }, [days]);
-  const cols = [['demosSent', 'Demos sent'], ['opened', 'Opened'], ['interested', 'Interested'], ['meetings', 'AI meetings'], ['goAhead', 'Go ahead'], ['quotes', 'Quotes'], ['accepted', 'Accepted'], ['won', 'Won']];
+  useEffect(() => {
+    setF(null);
+    api.get('/crm/products-funnel', { params: { days } }).then((r) => r.data.rows || []).catch(() => []).then((rows) => { setF(rows); if (onData) onData({ days, rows }); });
+  }, [days]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cols = FUNNEL_COLS;
   return (
     <div className="card" style={{ padding: 14, marginTop: 14 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -267,6 +273,7 @@ export function ProductCatalog() {
   const [vidKey, setVidKey] = useState(0); // a product's own upload refreshes the uploads list
   const [pq, setPq] = useState(''); // search the products (founder 2026-11-20: a search on every list)
   const [shownAs, setShownAs] = useState(''); // '' all | 'on' on sale | 'off' not on sale
+  const [funnel, setFunnel] = useState(null); // { days, rows } from How leads move below, for the summary on top
   const canEdit = me && ['admin', 'tl'].includes(me.role);
   const play = (p) => api.get(`/crm/products/${p.key}/watch`).then((r) => setWatch(r.data)).catch((e) => toast(errOf(e, 'The video could not be opened.')));
   const load = () => api.get('/crm/products', { params: { all: 1 } }).then((r) => setRows(r.data.products || [])).catch((e) => { setRows([]); toast(errOf(e, 'The products could not be read.')); });
@@ -288,8 +295,31 @@ export function ProductCatalog() {
   }
   const setPlan = (i, k, v) => setEdit((e) => ({ ...e, plans: e.plans.map((p, j) => (j === i ? { ...p, [k]: v } : p)) }));
   if (!rows) return <div className="small-muted">Loading…</div>;
+  // THE CRM LOOK (founder 2026-12-08: "ikkada ee page chudataniki entha neat ga vundho same alaagey ... pie charts & bar graphs th ilaagey"):
+  // cards and charts from the products already loaded (GET /crm/products?all=1) and the How leads move numbers (GET /crm/products-funnel)
+  const onSale = rows.filter((p) => p.active);
+  const plans = rows.flatMap((p) => (p.plans || []).filter((x) => x && x.name).map((x) => ({ ...x, product: p.name })));
+  const priced = plans.filter((x) => String(x.price || '').trim()).length;
+  const withVideo = rows.filter((p) => p.hasVideo).length;
+  const fr = (funnel && funnel.rows) || [];
+  const total = (k) => fr.reduce((n, r) => n + (Number(r[k]) || 0), 0);
+  const pickProduct = (name) => { setShownAs(''); setPq(name); };
   return (
     <div>
+      <CrmSummary label="Products summary">
+        <Tiles items={[
+          { key: 'products', label: 'Products on sale', value: onSale.length, sub: rows.length > onSale.length ? `${fmtN(rows.length - onSale.length)} more not on sale` : 'every product is on sale' },
+          { key: 'plans', label: 'Plans', value: plans.length, sub: plans.length ? `${fmtN(priced)} with a price · ${fmtN(plans.length - priced)} price on request` : 'no plan written yet', tone: plans.length ? undefined : 'warn' },
+          { key: 'videos', label: 'With a demo video', value: `${fmtN(withVideo)} of ${fmtN(rows.length)}`, sub: withVideo < rows.length ? `${fmtN(rows.length - withVideo)} still need a video` : 'every product has one', tone: withVideo < rows.length ? 'warn' : 'good' },
+          { key: 'interested', label: 'Leads interested', value: funnel ? total('interested') : '…', sub: funnel ? `last ${funnel.days} days · ${fmtN(total('demosSent'))} demos sent · once per product` : 'reading…' },
+        ]}
+        />
+        <ChartRow>
+          <PieCard title="Plans by product" sub="click a product to show only it" data={countBy(plans, (x) => x.product, { onPick: pickProduct })} center="Plans" empty="No plans written yet" />
+          <BarsCard horizontal title="Leads interested by product" sub={funnel ? `last ${funnel.days} days` : ''} data={fr.map((r) => ({ label: r.name, value: Number(r.interested) || 0, onClick: () => pickProduct(r.name) }))} empty={funnel ? 'No lead has pressed I am interested yet' : 'Loading…'} />
+          <BarsCard horizontal title="How leads move" sub={funnel ? `all products added up, last ${funnel.days} days` : ''} data={FUNNEL_COLS.map(([k, l]) => ({ label: l, value: total(k) }))} empty={funnel ? 'No demo sent yet' : 'Loading…'} />
+        </ChartRow>
+      </CrmSummary>
       {canEdit && <VideoStudio refreshKey={vidKey} onSaved={() => { load(); setVidKey((n) => n + 1); }} products={rows} />}
       {canEdit && (
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
@@ -320,7 +350,7 @@ export function ProductCatalog() {
         ))}
       </div>
       <VideosSection canEdit={canEdit} onWatch={setWatch} refreshKey={vidKey} />
-      <SalesFunnel />
+      <SalesFunnel onData={setFunnel} />
       {canEdit && <SalesSettings />}
       {watch && (
         <Modal title={`${watch.name} - demo video`} size="xwide" onClose={() => setWatch(null)}>

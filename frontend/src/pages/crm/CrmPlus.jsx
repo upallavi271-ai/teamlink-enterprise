@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import api from '../../api';
 import Modal from '../../components/Modal.jsx';
 import { useCrm, errOf, money, moneyShort, dateOf, dateTimeOf, istToday, Pill, RecLink, download } from './crmShared.jsx'; // eslint-disable-line import/no-cycle
+import { CrmSummary, Tiles, ChartRow, PieCard, BarsCard, countBy, byMonth, fmtN } from './crmViz.jsx'; // the CRM look on Contracts & renewals (founder 2026-12-08)
 
 // ---- what the pages read from /crm/plus/config ------------------------------------------------------------------------
 export const plusOf = (me) => (me && me.plus) || { pipelines: [{ id: 'default', name: 'Sales pipeline', stages: (me ? me.lists.stages : []).filter((s) => !['Won', 'Lost'].includes(s)).map((name) => ({ name, checklist: [], required: [] })), allStages: me ? me.lists.stages : [] }], fieldRules: {}, territories: [], teams: [], forecastCategories: ['Pipeline', 'Best case', 'Commit', 'Omitted'], billings: ['One-time', 'Monthly', 'Quarterly', 'Yearly'], payments: { enabled: false }, privacy: { purposes: [], channels: [] }, contractKinds: ['Sales order', 'Contract'], contractStatuses: ['Draft', 'Active', 'Expired', 'Renewed', 'Cancelled'] };
@@ -365,8 +366,30 @@ export function ContractsView() {
   useEffect(() => { load(); }, [status, version]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!d) return <div className="small-muted">Loading…</div>;
   const active = d.contracts.filter((c) => c.shownStatus === 'Active');
+  // THE CRM LOOK (founder 2026-12-08: "ikkada ee page chudataniki entha neat ga vundho same alaagey ... pie charts & bar graphs th ilaagey"):
+  // cards and charts from the contracts already loaded (GET /crm/plus/contracts, this status filter); renewal date, else the end date
+  const today = istToday();
+  const in30 = new Date(Date.parse(`${today}T00:00:00Z`) + 30 * 86400000).toISOString().slice(0, 10);
+  const renewOf = (c) => c.renewalDate || c.endDate || '';
+  const renew30 = active.filter((c) => renewOf(c) >= today && renewOf(c) <= in30);
+  const expired = d.contracts.filter((c) => c.shownStatus === 'Expired');
+  const activeValue = active.reduce((n, c) => n + (c.value || 0), 0);
   return (
     <div>
+      <CrmSummary label="Contracts summary">
+        <Tiles items={[
+          { key: 'active', label: 'Active contracts', value: active.length, sub: `${fmtN(d.contracts.length)} in this list` },
+          { key: 'value', label: 'Value of active contracts', value: moneyShort(activeValue), title: money(activeValue), sub: active.length ? `${moneyShort(Math.round(activeValue / active.length))} on average` : 'no active contract' },
+          { key: 'renew', label: 'Renewing in 30 days', value: renew30.length, sub: renew30.length ? `${moneyShort(renew30.reduce((n, c) => n + (c.value || 0), 0))} up for renewal` : 'nothing due soon', tone: renew30.length ? 'warn' : undefined },
+          { key: 'expired', label: 'Expired', value: expired.length, sub: expired.length ? 'past the end date, not renewed' : 'none expired', tone: expired.length ? 'bad' : undefined },
+        ]}
+        />
+        <ChartRow>
+          <PieCard title="Contracts by status" sub={status ? `status: ${status}` : 'every contract'} data={countBy(d.contracts, (c) => c.shownStatus, { order: ['Active', 'Draft', 'Renewed', 'Expired', 'Cancelled'], tones: { Active: 'green', Draft: 'grey', Renewed: 'blue', Expired: 'red', Cancelled: 'yellow' } })} center="Contracts" empty="No contracts yet" />
+          <BarsCard title="Renewals due by month" sub="active contracts, next 6 months" data={byMonth(active, (c) => (renewOf(c) ? `${renewOf(c)}T12:00:00Z` : null), { forward: true })} empty="No renewal due in the next 6 months" />
+          <BarsCard horizontal title="Active value by customer" sub="the top 6" data={countBy(active, (c) => c.accountName, { valueOf: (c) => c.value, top: 6 })} valueFormat={moneyShort} empty="No active contract yet" />
+        </ChartRow>
+      </CrmSummary>
       <div className="filter-row">
         <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ width: 'auto' }} aria-label="Status"><option value="">Every status</option>{(d.statuses || []).map((s) => <option key={s}>{s}</option>)}</select>
         <span className="small-muted">{active.length} active · {money(active.reduce((n, c) => n + (c.value || 0), 0))} · {d.contracts.filter((c) => c.renewalSoon).length} renew within 45 days</span>

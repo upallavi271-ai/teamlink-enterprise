@@ -30,7 +30,12 @@ import Integrations from '../admin/Integrations.jsx';
 import RoleCatalog from '../admin/RoleCatalog.jsx';
 import ClientMeetLinks from '../../components/interviews/ClientMeetLinks.jsx';
 import StaffExec from './StaffExec.jsx'; // the dashboard's top: results in a period, the ATS dashboard's own numbers (founder 2026-12-08 picture)
-import { MoneyTargets, ProspectBoard, ContactsView, TermsView, useClientContacts, SendFollowUp, CsatDueTable, WriteFollowUp } from './ClientCrmMore.jsx'; // the six add-ons (2026-12-01)
+import { MoneyTargets, ProspectBoard, ProspectSummary, useStages, ContactsView, TermsView, useClientContacts, SendFollowUp, CsatDueTable, WriteFollowUp } from './ClientCrmMore.jsx'; // the six add-ons (2026-12-01)
+// THE CRM LOOK ON EVERY PAGE (founder 2026-12-08: "ikkada ee page chudataniki entha neat ga vundho same alaagey complete both crms ilaagey
+// neat ga vundali. pie charts & bar graphs th ilaagey ... not only dashboard, entire crm"): each page opens with cards and charts worked out
+// from the client rows it already has (nothing new is fetched), then its own list or board as before
+import { CrmSummary, Tiles, ChartRow, PieCard, BarsCard, countBy, byMonth } from './crmViz.jsx';
+import './clientCrmViz.css';
 
 export const SIDE_KEY = 'tl.crm.side';
 // OWN ADDRESSES (founder 2026-12-01: "there is no proper navigation in crm (for staffing) - prospect meedha click chesthey leads lo ki
@@ -104,7 +109,7 @@ export default function ClientCrm({ page }) {
       {rows && tab === 'followups' && <FollowUps clients={clients} />}
       {rows && tab === 'pipeline' && <Pipeline clients={clients} />}
       {rows && tab === 'clients' && <ClientList clients={clients} q={q} setQ={setQ} />}
-      {tab === 'analytics' && <StaffAnalytics />}
+      {tab === 'analytics' && <StaffAnalytics clients={rows ? clients : null} />}
     </div>
     </Client360Provider>
   );
@@ -112,7 +117,7 @@ export default function ClientCrm({ page }) {
 
 // ---- Analytics & Settings: the client reports and settings that already exist, opened HERE (founder 2026-12-07: "veeti meedha ekkada
 // click chesina, akkadey display avvali, drill down laaga"): a card opens its report or setting right under the cards, nothing is copied
-function StaffAnalytics() {
+function StaffAnalytics({ clients }) {
   const [open, setOpen] = useState(null); // { key, title }
   const items = [
     ['Reports', [
@@ -138,21 +143,33 @@ function StaffAnalytics() {
   // OPEN ON THE CARD (founder 2026-12-07: "ee cards meedha click chesthey ney open avvali, separate sub tabs or sub pages raakudadhu"): a card
   // opens its report or setting in a large window over this page (as the Reports page does); closing it leaves the cards as they were.
   const go = (o) => setOpen(o);
+  // THE SAME CARD LOOK (founder 2026-12-08: "complete both crms ilaagey neat ga vundali"): a report / setting is a white card like the
+  // dashboard's, and a small summary of every client sits on top (the same client rows as the other pages)
   return (
     <div style={{ display: 'grid', gap: 14 }}>
+      {clients && clients.length > 0 && (
+        <CrmSummary label="Clients in charts">
+          <ChartRow>
+            <PieCard title="Clients by department" sub={`all ${clients.length} clients`} data={countBy(clients, filterValue('dept'))} />
+            <PieCard title="Clients by work status" sub="as set on each client" data={countBy(clients, filterValue('desk'))} />
+            <BarsCard title="Clients added each month" sub="by the day the client was added" data={byMonth(clients, (c) => c.createdAt)} />
+          </ChartRow>
+        </CrmSummary>
+      )}
       {items.map(([head, list]) => (
-        <Panel key={head} title={head}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(240px,1fr))', gap: 10 }}>
+        <section key={head} aria-label={head}>
+          <h2 className="sx-part">{head} <small>{head === 'Reports' ? 'press a card to open the report here' : 'press a card to open the setting here'}</small></h2>
+          <div className="ccv-open-grid">
             {list.map(([key, name, sub]) => (
-              <button key={key} type="button" onClick={() => go({ key, title: name })}
-                style={{ textAlign: 'left', padding: '12px 14px', border: '1px solid var(--line,#dde3e1)', borderRadius: 10, background: 'var(--paper-raised,#fff)', cursor: 'pointer', font: 'inherit', color: 'inherit' }}>
-                <b>{name}</b>
-                <div className="small-muted" style={{ marginTop: 3 }}>{sub}</div>
-                <div style={{ marginTop: 8, fontSize: 12, fontWeight: 600, color: 'var(--brand,#4A6F64)' }}>Open →</div>
+              <button key={key} type="button" className="cv-tile cv-click ccv-open" onClick={() => go({ key, title: name })} title={`Open ${name}`}>
+                <span className="cv-tile-label">{head === 'Reports' ? 'Report' : 'Setting'}</span>
+                <span className="ccv-open-name">{name}</span>
+                <span className="cv-tile-sub">{sub}</span>
+                <span className="ccv-open-go">Open →</span>
               </button>
             ))}
           </div>
-        </Panel>
+        </section>
       ))}
       {open && (
         <Modal title={open.title} size="rp-inplace" onClose={() => go(null)}>
@@ -271,6 +288,18 @@ function Overview({ clients: allClients }) {
             : drill.kind ? <DrillRows kind={drill.kind} ids={drill.ids} open={drill.open} bucket={drill.bucket} /> : <ClientTable list={drill.list} extra={drill.extra} />}
         </Modal>
       )}
+      {/* PIE AND BARS (founder 2026-12-08: "pie charts & bar graphs th ilaagey"): health as a pie, the open requirements split by department
+          and by BDE - the bars add up to the Open requirements card; a slice or a bar opens its own list */}
+      <CrmSummary label="Clients in charts">
+        <ChartRow>
+          <PieCard title="Client health" sub="press a slice to list them"
+            data={countBy(clients, (c) => healthOf(c).level, { order: HEALTH_ORDER, tones: HEALTH_CHART_TONE, onPick: (k) => { const list = clients.filter((c) => healthOf(c).level === k); show(`health:${k}`, `${k} (${list.length})`, list); } })} />
+          <BarsCard horizontal title="Open requirements by department" sub={`${openReqs} open · press one for the list`}
+            data={countBy(withOpen, filterValue('dept'), { valueOf: (c) => Number(c.openRequirements) || 0, onPick: (k) => { const list = withOpen.filter((c) => filterValue('dept')(c) === k); showRows(`oreqd:${k}`, `Open requirements: ${k} (${list.reduce((n, c) => n + Number(c.openRequirements), 0)})`, 'requirements', list, true); } })} />
+          <BarsCard horizontal title="Open requirements by BDE" sub="the 8 with the most · press one for the list"
+            data={countBy(withOpen, filterValue('bde'), { top: 8, valueOf: (c) => Number(c.openRequirements) || 0, onPick: (k) => { const list = withOpen.filter((c) => filterValue('bde')(c) === k); showRows(`oreqb:${k}`, `Open requirements: ${k} (${list.reduce((n, c) => n + Number(c.openRequirements), 0)})`, 'requirements', list, true); } })} />
+        </ChartRow>
+      </CrmSummary>
       <div className="ccrm-row2">
         <Panel title="Today's work" sub="What needs doing now, most urgent first · press See" icon="alert" iconTone="red">
           <AttentionList empty="Nothing waiting - well done." items={[
@@ -389,15 +418,17 @@ function Prospects({ clients, q, setQ }) {
   const byNew = (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
   const fresh = clients.filter((c) => lifeOf(c) === 'New');
   const unsigned = clients.filter((c) => !['Inactive', 'New'].includes(lifeOf(c)) && !agreementIsSigned(c.agreementStatus) && hit(c, q)).sort(byNew);
+  const stages = useStages(); // one load for the summary and the board (2026-12-08)
   return (
     <>
+      <ProspectSummary clients={clients} lifeOf={lifeOf} stages={stages} onBde={(k) => { setQ(k); setView('board'); }} />
       <div className="ccrm-toolbar">
         <Views label="Prospects view" value={view} onChange={setView} options={[['board', `Prospect board (${fresh.length})`], ['sign', `Agreement still to sign (${unsigned.length})`]]} />
         <Search q={q} setQ={setQ} bare />
       </div>
       {view === 'board' ? (
         <Panel title="Prospect board" sub="New clients (no requirement yet) by stage · Move to… on a card · Won comes by itself with the first requirement">
-          <ProspectBoard clients={clients} lifeOf={lifeOf} q={q} />
+          <ProspectBoard clients={clients} lifeOf={lifeOf} q={q} stages={stages} />
         </Panel>
       ) : (
         <Panel title={`Agreement still to sign (${unsigned.length})`} sub={`Clients we already work for whose agreement is not signed - newest first. The Overview's "Agreements to sign" also counts the ${fresh.filter((c) => !agreementIsSigned(c.agreementStatus)).length} new clients on the Prospect board.`} flush>
@@ -453,8 +484,10 @@ function useClientFilters(clients, { hideInactive = true, q = '', setQ = null } 
       {any && <button type="button" className="btn btn-sm" onClick={() => { setF({}); if (setQ) setQ(''); }}>Clear filters</button>}
     </div>
   );
-  return { list, bar, f };
+  return { list, bar, f, setF }; // setF: a chart slice / bar sets the same drop-down (2026-12-08)
 }
+// the drop-downs' own wording, so a slice and the drop-down it sets always match
+const filterValue = (k) => FILTERS.find(([x]) => x === k)[3];
 
 // THREE VIEWS OF THE CLIENTS (2026-12-01 add-ons): the list, the contacts with their role, the fee terms with the agreement renewal
 const CLIENT_VIEWS = [['list', 'Clients'], ['contacts', 'Contacts'], ['terms', 'Fee terms & renewals']];
@@ -464,6 +497,7 @@ function ClientList({ clients, q, setQ }) {
   const fx = useClientFilters(clients, { hideInactive: !withInactive, q, setQ });
   const inactiveN = clients.filter((c) => lifeOf(c) === 'Inactive').length;
   const list = [...fx.list].sort((a, b) => (Number(b.openRequirements) || 0) - (Number(a.openRequirements) || 0) || a.name.localeCompare(b.name));
+  const open360 = useClient360();
   const views = <Views label="Clients view" value={view} onChange={setView} options={CLIENT_VIEWS} />;
   if (view !== 'list') {
     return (
@@ -477,12 +511,41 @@ function ClientList({ clients, q, setQ }) {
     <>
     <div className="ccrm-toolbar">{views}</div>
     <div className="card section ccrm-bar">{fx.bar}</div>
+    <ClientListSummary list={list} fx={fx} open360={open360} />
     <Panel title={`Clients (${list.length})`} flush
       sub={fx.f.status || withInactive ? 'Most open requirements first · press a row for its profile' : `${list.length} working + ${inactiveN} inactive = ${clients.length} clients in all (the Overview and Pipeline count all ${clients.length}) · most open requirements first · press a row for its profile`}
       extra={!fx.f.status && inactiveN ? <button type="button" className="btn btn-sm" onClick={() => setWithInactive((x) => !x)}>{withInactive ? `Hide the ${inactiveN} inactive` : `Show the ${inactiveN} inactive too`}</button> : null}>
       <ClientTable list={list} filters={false} />
     </Panel>
     </>
+  );
+}
+
+// THE CARDS AND CHARTS ON TOP OF THE CLIENT LIST (founder 2026-12-08, "entire crm" as neat as the dashboard): the clients the list below
+// shows (the filters apply), so "Clients" here is the list's own count; a card or a slice sets that drop-down, a bar opens the client
+function ClientListSummary({ list, fx, open360 }) {
+  const set = (k, v) => () => fx.setF((x) => ({ ...x, [k]: x[k] === v ? '' : v }));
+  const pickIn = (k) => (v) => fx.setF((x) => ({ ...x, [k]: x[k] === v ? '' : v }));
+  const signed = list.filter((c) => agreementIsSigned(c.agreementStatus)).length;
+  const risk = list.filter((c) => healthOf(c).level === 'At risk').length;
+  const withOpen = list.filter((c) => (Number(c.openRequirements) || 0) > 0); // the list is already most open requirements first
+  const openReqs = withOpen.reduce((n, c) => n + Number(c.openRequirements), 0);
+  return (
+    <CrmSummary label="Clients summary">
+      <Tiles items={[
+        { label: 'Clients', value: list.length, sub: 'In the list below (the filters apply)' },
+        { label: 'Active', value: list.filter((c) => lifeOf(c) === 'Active').length, sub: `${list.filter((c) => lifeOf(c) === 'New').length} new (no requirement yet)`, onClick: set('status', 'Active'), title: 'Show only active clients' },
+        { label: 'Agreement signed', value: signed, sub: `${list.length - signed} not signed`, tone: list.length - signed ? 'warn' : 'good', onClick: set('signed', 'Signed'), title: 'Show only signed clients' },
+        { label: 'At risk', value: risk, sub: 'Work stuck, money late or no agreement', tone: risk ? 'bad' : '', onClick: set('health', 'At risk'), title: 'Show only clients at risk' },
+        { label: 'Open requirements', value: openReqs, sub: `At ${withOpen.length} clients` },
+      ]} />
+      <ChartRow>
+        <PieCard title="Clients by department" sub="press a slice to show only that one" data={countBy(list, filterValue('dept'), { onPick: pickIn('dept') })} />
+        <PieCard title="Agreement" sub="signed or not · press a slice" data={countBy(list, filterValue('signed'), { order: ['Signed', 'Unsigned', 'Unsigned (inactive client)'], tones: { Signed: 'green', Unsigned: 'yellow', 'Unsigned (inactive client)': 'grey' }, onPick: pickIn('signed') })} />
+        <BarsCard horizontal title="Most open requirements" sub="the top 8 clients · press one for its profile"
+          data={withOpen.slice(0, 8).map((c) => ({ key: c.id, label: c.name, value: Number(c.openRequirements), onClick: () => open360(c) }))} />
+      </ChartRow>
+    </CrmSummary>
   );
 }
 
@@ -507,6 +570,7 @@ const DRILL_FACETS = {
 };
 const HEALTH_ORDER = ['At risk', 'Watch', 'Healthy', 'Dormant'];
 const HEALTH_TONE = { 'At risk': 'red', Watch: 'amber', Healthy: 'green', Dormant: 'slate' };
+const HEALTH_CHART_TONE = { 'At risk': 'red', Watch: 'yellow', Healthy: 'green', Dormant: 'grey' }; // the pie's colours (2026-12-08)
 const HEALTH_RULE = 'At risk: open requirements with nothing done in 30 days, an invoice more than 60 days late, or open requirements on an unsigned agreement. Watch: nothing done in 15 days, any late invoice, a next step overdue, or profiles waiting for the client\'s answer. Dormant: inactive, or no open requirement and nothing done in 60 days. Healthy: the rest.';
 function healthOf(c) {
   const open = Number(c.openRequirements) || 0;
@@ -625,6 +689,7 @@ function DrillRows({ kind, ids, open, bucket }) {
 // health as its colour edge, department and BDE, and chips for open requirements / joined / last activity. A card opens the client's details.
 const STEP_TONE = { DRAFT: '#64748b', SENT: '#2563eb', VIEWED: '#7c3aed', SIGNED: '#d97706', ACTIVE: '#16a34a', EXPIRED: '#dc2626' };
 const STEP_HINT = { DRAFT: 'Agreement made, not sent', SENT: 'Sent, waiting to sign', VIEWED: 'Opened, not signed', SIGNED: 'Signed, not active yet', ACTIVE: 'Signed and running', EXPIRED: 'Term over' };
+const STEP_CHART_TONE = { DRAFT: 'grey', SENT: 'blue', SIGNED: 'yellow', ACTIVE: 'green', EXPIRED: 'red' }; // the pie's colours (Viewed keeps the kit's own)
 const HEALTH_EDGE = { 'At risk': '#dc2626', Watch: '#d97706', Healthy: '#16a34a', Dormant: '#94a3b8' };
 function Pipeline({ clients }) {
   const open360 = useClient360();
@@ -646,9 +711,22 @@ function Pipeline({ clients }) {
   const filled = cols.filter((c) => c.list.length);
   const shown = focus ? cols.filter((c) => c.k === focus) : (filled.length ? filled : cols);
   const empties = focus ? [] : cols.filter((c) => !c.list.length).map((c) => c.label);
+  // PIE AND BARS ON TOP (founder 2026-12-08: "pie charts & bar graphs th ilaagey ... entire crm"): the step strip's counts as a pie (a slice
+  // shows only that step, as the strip does), agreements signed by month (the signed day on the agreement) and the unsigned by BDE
+  const signedRows = fx.list.filter((c) => termOf.get(c.id) && termOf.get(c.id).signedAt);
+  const unsignedRows = fx.list.filter((c) => !agreementIsSigned(c.agreementStatus));
   return (
     <>
       <div className="card section ccrm-bar">{fx.bar}</div>
+      <CrmSummary label="Agreements in charts">
+        <ChartRow>
+          <PieCard title="Clients by agreement step" sub="press a slice to show only that step"
+            data={cols.map((c) => ({ key: c.k, label: c.label, value: c.list.length, tone: STEP_CHART_TONE[c.k], onClick: () => setFocus((f) => (f === c.k ? '' : c.k)) }))} />
+          <BarsCard title="Agreements signed each month" sub="by the signed day on the agreement" data={byMonth(signedRows, (c) => termOf.get(c.id).signedAt)} />
+          <BarsCard horizontal title="Not signed yet, by BDE" sub={`${unsignedRows.length} clients · press one to show only theirs`}
+            data={countBy(unsignedRows, filterValue('bde'), { top: 8, onPick: (k) => fx.setF((x) => ({ ...x, bde: x.bde === k ? '' : k })) })} />
+        </ChartRow>
+      </CrmSummary>
       <div className="ccrm-flow" role="tablist" aria-label="Agreement steps">
         {cols.map((c, n) => (
           <button key={c.k} type="button" role="tab" aria-selected={focus === c.k} className={`ccrm-flow-step${focus === c.k ? ' is-on' : ''}${c.list.length ? '' : ' is-empty'}`} style={{ '--tone': STEP_TONE[c.k] }}
@@ -718,9 +796,32 @@ function FollowUps({ clients }) {
   }, []);
   useEffect(() => { api.get('/crm/staffing/csat').then((r) => setCsat(r.data)).catch(() => setCsat({ due: [], canEdit: false })); }, [tick]);
   const due = clients.filter((c) => c.nextAction && c.nextActionDue).sort((a, b) => String(a.nextActionDue).localeCompare(String(b.nextActionDue)));
-  const late = due.filter((c) => c.nextActionOverdue).length;
+  // THE CARDS AND CHARTS ON TOP (founder 2026-12-08: "not only dashboard, entire crm"): LATE = THE DUE DAY HAS PASSED, counted the way the
+  // table's How late column counts it (a row reading "1 yr 6 mo late" is never "due today" in a card); a card opens its list below
+  const daysPast = (c) => Math.floor((Date.now() - new Date(`${String(c.nextActionDue).slice(0, 10)}T00:00:00`).getTime()) / 86400000);
+  const isLate = (c) => !!c.nextActionOverdue || daysPast(c) > 0;
+  const late = due.filter(isLate).length;
+  const whenOf = (c) => (isLate(c) ? 'Late (past the due day)' : daysPast(c) === 0 ? 'Due today' : 'Coming up');
+  const todayN = due.filter((c) => whenOf(c) === 'Due today').length;
+  const weekN = due.filter((c) => !isLate(c) && daysPast(c) > -7).length;
+  const late30 = due.filter((c) => isLate(c) && daysPast(c) > 30).length;
   return (
     <>
+      <CrmSummary label="Follow-ups summary">
+        <Tiles items={[
+          { label: 'Next steps due', value: due.length, sub: 'Clients with a next step and a day', onClick: () => setView('due') },
+          { label: 'Late (past the due day)', value: late, sub: `${late30} more than 30 days late`, tone: late ? 'bad' : '', onClick: () => setView('due') },
+          { label: 'Due in the next 7 days', value: weekN, sub: `${todayN} of them today`, tone: weekN ? 'warn' : '', onClick: () => setView('due') },
+          { label: 'Satisfaction calls due', value: csat ? csat.due.length : '…', sub: 'Joined 30+ days ago, not asked', onClick: () => setView('csat') },
+          { label: 'Written - last 30 days', value: log ? log.length : '…', sub: log ? `On ${new Set(log.map((x) => x.name)).size} clients` : 'Loading', onClick: () => setView('log') },
+        ]} />
+        <ChartRow>
+          <PieCard title="Next steps by when" sub="late, today or coming up"
+            data={countBy(due, whenOf, { order: ['Late (past the due day)', 'Due today', 'Coming up'], tones: { 'Late (past the due day)': 'red', 'Due today': 'yellow', 'Coming up': 'blue' } })} />
+          <BarsCard horizontal title="Next steps by person" sub="who has to do them · the 8 with the most" data={countBy(due, (c) => c.nextActionOwner || c.bdeLabel || c.bdeName, { top: 8 })} />
+          <BarsCard horizontal title="Follow-ups written, by person" sub="last 30 days · the 8 with the most" data={countBy(log || [], (x) => x.byName, { top: 8 })} empty={log ? 'Nothing written in 30 days' : 'Loading…'} />
+        </ChartRow>
+      </CrmSummary>
       <div className="ccrm-toolbar">
         <Views label="Follow-ups view" value={view} onChange={setView} options={[
           ['due', `Next steps due (${due.length}${late ? `, ${late} late` : ''})`],
