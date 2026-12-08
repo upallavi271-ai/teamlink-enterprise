@@ -9,6 +9,7 @@
 //   node scripts/waflow-registration-switch.js --numbers=            nothing is saved (the default)
 //   node scripts/waflow-registration-switch.js --confirm=on|off      the "Thank you, your details are saved" message (real people: founder's yes)
 //   node scripts/waflow-registration-switch.js --update=replace|fill person already on file: newest answers win | only empty columns
+//   node scripts/waflow-registration-switch.js --flows=123,456      more Meta Flow ids shaped like the founder's details Flow (1689283552788383 is built in)
 //
 // Every change is written to the audit log. Prints only the setting itself (no names, no numbers but the ids given).
 // ---------------------------------------------------------------------------
@@ -26,8 +27,9 @@ const arg = (name) => { const a = process.argv.find((x) => x.startsWith(`--${nam
   const row = await prisma.appSetting.findUnique({ where: { key: CF.KEY } });
   let cur = {}; try { cur = row ? JSON.parse(row.value) || {} : {}; } catch { cur = {}; }
   const next = { ...cur };
-  const numbers = arg('numbers'); const confirm = arg('confirm'); const update = arg('update');
+  const numbers = arg('numbers'); const confirm = arg('confirm'); const update = arg('update'); const flows = arg('flows');
   if (numbers !== undefined) next.numbers = numbers.split(',').map((x) => x.trim()).filter((x) => x === '*' || /^\d{6,25}$/.test(x));
+  if (flows !== undefined) next.flowIds = flows.split(',').map((x) => x.trim()).filter((x) => /^d{1,32}$/.test(x));
   if (confirm !== undefined) {
     if (!['on', 'off'].includes(confirm)) { console.error('--confirm must be on or off'); process.exit(2); }
     next.confirm = confirm === 'on';
@@ -43,7 +45,7 @@ const arg = (name) => { const a = process.argv.find((x) => x.startsWith(`--${nam
     console.log('Saved.');
   }
   const st = await CF.settings();
-  console.log(JSON.stringify({ numbers: st.numbers, update: st.update, confirm: st.confirm, confirmText: st.confirmText }, null, 2));
+  console.log(JSON.stringify({ numbers: st.numbers, update: st.update, confirm: st.confirm, confirmText: st.confirmText, flowIds: st.flowIds }, null, 2));
   console.log(st.numbers.length ? 'Answers ARE saved for the numbers listed.' : 'Switched OFF: no Flow answer is saved.');
   await prisma.$disconnect();
 })().catch(async (e) => { console.error(e.message); await prisma.$disconnect().catch(() => {}); process.exit(1); });

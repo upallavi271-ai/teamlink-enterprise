@@ -41,6 +41,7 @@ async function settings() {
     update: v.update === 'fill' ? 'fill' : 'replace',
     confirm: v.confirm === true,
     confirmText: typeof v.confirmText === 'string' && v.confirmText.trim() ? v.confirmText.trim().slice(0, 600) : DEFAULT_CONFIRM,
+    flowIds: (Array.isArray(v.flowIds) ? v.flowIds : []).map((x) => String(x).trim()).filter((x) => /^\d{1,32}$/.test(x)), // more Flows like the founder's (built in: 1689283552788383)
   };
 }
 const allowed = (st, phoneNumberId) => st.numbers.includes('*') || (!!phoneNumberId && st.numbers.includes(String(phoneNumberId)));
@@ -178,22 +179,41 @@ async function finish({ candidate, d, e164, numberId, st }) {
 async function onSubmission(msg) {
   const parsed = FF.parseReply(msg && msg.nfm);
   if (!parsed.ok) return { handled: false, reason: parsed.why };
-  if (!FF.isRegistration(parsed.data)) return { handled: false, reason: 'another Flow' };
   if (msg.out && msg.out.duplicate) return { handled: false, reason: 'already received' };
+  const st = await settings();
+  const kind = FF.isRegistration(parsed.data) ? 'tl' : (FF.isDetailsFlow(parsed.data, st.flowIds) ? 'details' : null);
+  if (!kind) return { handled: false, reason: 'another Flow' };
   const e164 = digits(msg.from);
   if (!e164) return { handled: false, reason: 'no sender' };
-  const st = await settings();
   if (!allowed(st, msg.phoneNumberId)) { log(`registration from ${tail4(e164)} on number ${tail4(msg.phoneNumberId)} not saved: the switch is off for that number`); return { handled: false, reason: 'switched off' }; }
   if (tooSoon(e164)) { log(`second registration from ${tail4(e164)} within a minute: not saved`); return { handled: false, reason: 'too soon' }; }
-  return serial(e164, () => save(msg, parsed.data, e164, st));
+  return serial(e164, () => save(msg, parsed.data, e164, st, kind));
 }
 
-async function save(msg, data, e164, st) {
+// What each kind of Flow gives: the candidate columns, the note text, what the chat now knows, the resume, the typed contact details.
+//   'tl'       TeamLink's own Flow JSON (docs/whatsapp-flow-candidate-registration.json): consent tick, referral by employee ID
+//   'details'  the founder's Flow (8 Dec, Meta 1689283552788383): the web details form's questions -> that form's own toCandidate / summary;
+//              it has no consent tick, so consent stays "Not recorded" (never set as given)
+async function prepare(kind, msg, data, e164) {
+  if (kind === 'details') {
+    const F = require('./candidateFormFields'); // eslint-disable-line global-require
+    const df = F.clean(FF.fromDetailsFlow(data));
+    if (!df.name && !String(msg.name || '').trim()) return { blocked: 'full name' };
+    const wa10 = FF.digits10(e164);
+    const raw = F.toCandidate(df);
+    const typed = String(raw.phone || '');
+    const fields = Object.fromEntries(Object.entries({
+      ...raw,
+      name: df.name || String(msg.name || '').trim().slice(0, 120),
+      phone: /^\d{10}$/.test(wa10) ? wa10 : e164,
+      alternatePhone: typed && typed !== wa10 ? typed : (raw.alternatePhone || null),
+      experienceYears: df.teachingYears || df.industryYears ? raw.experienceYears : null, // nothing typed = not "0 years"
+    }).filter(([, v]) => v !== null && v !== undefined && v !== ''));
+    return { fields, summary: (extra) => [F.summary(df), ...Object.entries(extra).map(([k, v]) => `${k}: ${v}`)].join('\n'), answers: F.toAnswers(df), resume: FF.resumeOf(data), email: df.email, mobile: typed && typed !== wa10 ? typed : '' };
+  }
   const d = FF.clean(data);
   const missing = FF.blockers(d, msg.name);
-  if (missing.length) { log(`registration from ${tail4(e164)} not saved: no ${missing.join(', ')}`); return { handled: true, saved: false, reason: `missing ${missing.join(', ')}` }; }
-  const tok = readToken(data.flow_token);
-  const conv = await convOf(e164);
+  if (missing.length) return { blocked: missing.join(', ') };
   const at = msg.at ? new Date(msg.at) : new Date();
   const fields = {
     ...FF.toCandidate(d, { e164, profileName: msg.name }),
@@ -201,6 +221,15 @@ async function save(msg, data, e164, st) {
     consentStatus: 'GIVEN', consentPurposes: 'Recruitment, Messages', consentAt: at, consentSource: 'whatsapp-flow', consentProof: `WhatsApp Flow, message ${String(msg.id || '').slice(-24)}`,
   };
   fields.consentByName = fields.name;
+  return { fields, summary: (extra) => FF.summary(d, extra), answers: FF.toAnswers(d), resume: d.resume, email: d.email, mobile: d.mobile };
+}
+
+async function save(msg, data, e164, st, kind = 'tl') {
+  const p = await prepare(kind, msg, data, e164);
+  if (p.blocked) { log(`registration from ${tail4(e164)} not saved: no ${p.blocked}`); return { handled: true, saved: false, reason: `missing ${p.blocked}` }; }
+  const { fields } = p;
+  const tok = readToken(data.flow_token);
+  const conv = await convOf(e164);
   const { saveForWhatsApp } = require('./candidateForm'); // eslint-disable-line global-require
   const { candidate, created, before } = await saveForWhatsApp({
     candidateId: (conv && conv.candidateId) || (msg.out && msg.out.candidateId) || null, e164, fields, source: SOURCE, mode: st.update,
@@ -209,13 +238,14 @@ async function save(msg, data, e164, st) {
   // typed contact details that belong to ANOTHER candidate: never merged, only pointed out (Candidates > Duplicates)
   const J = require('../utils/jobPortalBridge'); // eslint-disable-line global-require
   const elsewhere = [];
-  if (d.email) { const o = await J.findCandidateByContact({ email: d.email, phone: null }).catch(() => null); if (o && o.id !== candidate.id) elsewhere.push('email'); }
-  if (d.mobile) { const o = await J.findCandidateByContact({ email: null, phone: d.mobile }).catch(() => null); if (o && o.id !== candidate.id) elsewhere.push('mobile'); }
+  if (p.email) { const o = await J.findCandidateByContact({ email: p.email, phone: null }).catch(() => null); if (o && o.id !== candidate.id) elsewhere.push('email'); }
+  if (p.mobile) { const o = await J.findCandidateByContact({ email: null, phone: p.mobile }).catch(() => null); if (o && o.id !== candidate.id) elsewhere.push('mobile'); }
   const extra = {};
   if (tok.valid && tok.requirementId) extra['Sent for job'] = tok.requirementId;
   if (elsewhere.length) extra['Check'] = `the typed ${elsewhere.join(' and ')} also belong${elsewhere.length > 1 ? '' : 's'} to another candidate (Candidates > Duplicates)`;
+  if (kind === 'details') extra['Consent'] = 'not asked in this Flow (left as Not recorded)';
   const changed = st.update === 'replace' ? changedLines(before, candidate) : [];
-  await note(candidate.id, `${created ? 'Registered' : 'Details updated'} through the WhatsApp Flow "TeamLink Candidate Registration" from WhatsApp ${tail4(e164)}:\n${FF.summary(d, extra)}${changed.length ? `\n\nReplaced by these answers:\n${changed.join('\n')}` : ''}`);
+  await note(candidate.id, `${created ? 'Registered' : 'Details updated'} through the WhatsApp Flow "TeamLink Candidate Registration" from WhatsApp ${tail4(e164)}:\n${p.summary(extra)}${changed.length ? `\n\nReplaced by these answers:\n${changed.join('\n')}` : ''}`);
   // who sent the Flow keeps seeing the person; the chat owner and the sender are told
   let sender = null;
   if (tok.valid && tok.userId) sender = await prisma.user.findUnique({ where: { id: tok.userId }, select: { id: true, name: true } }).catch(() => null);
@@ -231,12 +261,12 @@ async function save(msg, data, e164, st) {
       let mem = {}; try { mem = JSON.parse(conv.collected || '{}') || {}; } catch { mem = {}; }
       const edu = mem.edu || { campaignId: conv.campaignId || null };
       const { awaitTime, callAt, field, nearOffer, ...rest } = edu;
-      mem.edu = { ...rest, key: null, done: true, formDone: true, answers: { ...(edu.answers || {}), ...FF.toAnswers(d) } };
+      mem.edu = { ...rest, key: null, done: true, formDone: true, answers: { ...(edu.answers || {}), ...p.answers } };
       await S.run('UPDATE "OmniWaConv" SET collected = ?, candidateId = COALESCE(candidateId, ?), updatedAt = ? WHERE id = ?', JSON.stringify(mem), candidate.id, Date.now(), conv.id);
     } catch (e) { log(`chat not marked done: ${e.message}`); }
   }
   log(`registration from ${tail4(e164)} saved (${created ? 'new' : 'existing'} candidate)`);
-  const finished = finish({ candidate, d, e164, numberId: msg.numberId || null, st }).catch((e) => { log(`after-save step: ${e.message}`); return null; });
+  const finished = finish({ candidate, d: { resume: p.resume }, e164, numberId: msg.numberId || null, st }).catch((e) => { log(`after-save step: ${e.message}`); return null; });
   if (process.env.TL_WA_MEDIA_WAIT === '1') await finished;
   return { handled: true, saved: true, candidateId: candidate.id, created, finished };
 }
@@ -244,7 +274,7 @@ async function save(msg, data, e164, st) {
 /** The chat line for a Flow answer: "[Registration form submitted]" for ours, "[Form submitted]" for any other Flow. */
 function chatWords(nfm) {
   const p = FF.parseReply(nfm);
-  return p.ok && FF.isRegistration(p.data) ? '[Registration form submitted]' : '[Form submitted]';
+  return p.ok && (FF.isRegistration(p.data) || FF.isDetailsFlow(p.data)) ? '[Registration form submitted]' : '[Form submitted]';
 }
 
 module.exports = { onSubmission, chatWords, settings, makeToken, readToken, KEY, SOURCE, DEFAULT_CONFIRM, _test: { shaMatches, changedLines, allowed } };

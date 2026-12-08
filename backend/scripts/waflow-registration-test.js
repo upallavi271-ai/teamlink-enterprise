@@ -179,6 +179,7 @@ async function finish(code) {
     const r1 = CF.readToken(t); const forged = CF.readToken(`${t.slice(0, -2)}xx`); const old = CF.readToken(CF.makeToken({ userId: 'u1', now: Date.now() - 31 * 86400000 }));
     check('U4 flow_token: round trip, a changed signature and a 31-day-old token are refused', r1.valid && r1.userId === 'u1' && r1.requirementId === 'r1' && !forged.valid && !old.valid && old.expired === true && !CF.readToken('unused').valid, { r1, forged, old });
     check('U5 sha256 check: hex and base64 accepted, a wrong hash refused, an unknown form not judged', CF._test.shaMatches(shaHex, PDF) && CF._test.shaMatches(shaB64, PDF) && !CF._test.shaMatches('0'.repeat(64), PDF) && CF._test.shaMatches('abc', PDF));
+    check('U7 the details Flow (the founder one) is known by its Green Start token or by its questions, never mistaken for ours', FF.isDetailsFlow({ flow_token: `gsft_1689283552788383_${'0'.repeat(32)}` }) && FF.isDetailsFlow({ full_name: 'a', contact_number: '1', available_documents: [] }) && !FF.isDetailsFlow({ form: FF.MARKER, full_name: 'a', contact_number: '1', salary_period: 'x' }) && !FF.isDetailsFlow({ full_name: 'a' }) && FF.flowIdOfToken('gsft_12_' + 'f'.repeat(32)) === '12');
     check('U6 chat words: ours vs another Flow', CF.chatWords({ response_json: JSON.stringify({ form: FF.MARKER }) }) === '[Registration form submitted]' && CF.chatWords({ response_json: '{"x":1}' }) === '[Form submitted]');
   }
 
@@ -345,6 +346,41 @@ async function finish(code) {
     await send(`91${pK}`, answers({ full_name: `${TAG} OtherNumber ${RUN}`, email: '', resume: [] }));
     await sleep(400);
     check('K2 the switch names another number: answers on this number are not saved', candByPhone(pK).length === 0);
+
+    // ---- P: the founder's own Flow (8 Dec: Meta Flow 1689283552788383, the web details form's questions, codes for choices, no consent tick) ----
+    await setSwitch({ numbers: [P0] });
+    await sleep(1600);
+    const details = (over = {}) => ({
+      flow_token: `gsft_1689283552788383_${'ab'.repeat(16)}`, full_name: `${TAG} Details ${RUN}`, contact_number: '9123456780', whatsapp_number: '', alternate_number: '',
+      email: `zz-wfl-det-${RUN}@zz-wfl.in`, qualification: ['BTECH', 'MBA'], teaching_experience: '2', industry_experience: '3', experience_field: 'IT',
+      current_salary: '30000', expected_salary: '40000', salary_period: 'MONTHLY', current_location: 'ZZ Town', preferred_locations: ['HYDERABAD', 'KHAMMAM'],
+      state: 'ANDHRA_PRADESH', other_location: 'Vizag', available_documents: ['10TH', 'EXPERIENCE'], notice_period: '30_DAYS',
+      resume: [{ file_name: 'cv.pdf', mime_type: 'application/pdf', sha256: shaHex, id: `zzres${RUN}a` }],
+      friend1_name: 'ZZ Friend', friend1_mobile: '9000000001', friend1_qualification: 'MSC', friend2_name: '', friend2_mobile: '', friend2_qualification: '',
+      additional_information: 'ZZ weekend', ...over,
+    });
+    const pD = nextPhone(); const eD = `91${pD}`;
+    const rD = await send(eD, details());
+    const cD = await until(() => candByPhone(pD)[0]);
+    check('P1 the founder\'s Flow (sent by Green Start): ONE new candidate, source "WhatsApp Flow", phone = the WhatsApp number, the typed contact number kept as the other number',
+      rD.status === 200 && cD && cD.source === 'WhatsApp Flow' && cD.phone === pD && cD.alternatePhone === '9123456780' && cD.email === `zz-wfl-det-${RUN}@zz-wfl.in` && cD.name === `${TAG} Details ${RUN}`, cD);
+    if (cD) {
+      check('P2 the Flow\'s codes are turned into words: qualification, salary per month, preferred places + state, notice period; experience summed',
+        cD.education === 'B.Tech / B.E, MBA' && cD.currentSalary === '30000 per month' && cD.expectedSalary === '40000 per month' && cD.preferredLocation === 'Hyderabad, Khammam, Vizag, Andhra Pradesh'
+        && cD.noticePeriod === '30 Days' && cD.experienceYears === 5 && cD.location === 'ZZ Town', cD);
+      check('P3 no consent tick in this Flow: consent stays "Not recorded" (never set as given)', cD.consentStatus == null && cD.consentAt == null, cD.consentStatus);
+      const nD = notesOf(cD.id).join('\n');
+      check('P4 the note keeps every answer: documents, the friends (references), anything else, and says consent was not asked',
+        /Documents available: 10th Memo, Experience Letters/.test(nD) && /References: ZZ Friend \/ 9000000001 \/ MSC/.test(nD) && /Anything else: ZZ weekend/.test(nD) && /Consent: not asked in this Flow/.test(nD) && /Other experience: 3 years in IT/.test(nD), nD.slice(0, 500));
+      check('P5 the resume of the founder\'s Flow is fetched and saved as the original', all('SELECT id FROM "CandidateResume" WHERE candidateId = ?', cD.id).length === 1);
+      const convD = (() => { try { return one('SELECT lastText, pendingAt FROM "OmniWaConv" WHERE e164 = ?', eD); } catch { return null; } })();
+      check('P6 the chat shows "[Registration form submitted]" and no AI answer is queued', convD && convD.lastText === '[Registration form submitted]' && convD.pendingAt == null, convD);
+    }
+    const pD2 = nextPhone();
+    await send(`91${pD2}`, details({ flow_token: 'unused', full_name: `${TAG} Details Meta ${RUN}`, email: '', contact_number: '', qualification: ['PHD', 'NEW_COURSE'], resume: [], teaching_experience: '', industry_experience: '' }));
+    const cD2 = await until(() => candByPhone(pD2)[0]);
+    check('P7 the same Flow sent straight from Meta (no Green Start token) is known by its questions; an unknown code is written in words; nothing typed = no experience, no email',
+      cD2 && cD2.education === 'Ph.D, New Course' && cD2.experienceYears == null && cD2.email == null && cD2.alternatePhone == null, cD2);
 
     // ---- L: sending the Flow (in this process, to the fake) --------------------------------------------------------------
     const WA = require(path.join(BACK, 'src/utils/whatsappCloud'));

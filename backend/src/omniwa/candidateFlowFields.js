@@ -28,6 +28,50 @@ function parseReply(nfm) {
 }
 const isRegistration = (data) => !!data && data.form === MARKER;
 
+// ---- THE FOUNDER'S OWN FLOW (8 Dec 2026: "TeamLink Candidate Registration", Meta Flow 1689283552788383, one screen CANDIDATE_REGISTRATION) ----
+// The same questions as the web details form of 5 Dec (omniwa/candidateFormFields.js), so its answers are turned into THAT form's shape and the
+// form's own toCandidate / summary are used. It has no consent tick and no "form" marker: it is known by its fields (or by its Flow id, which a
+// Green Start send carries in its flow_token "gsft_<flowId>_<hex>"). Its choices arrive as codes (BTECH, MONTHLY, 30_DAYS): the labels below are
+// the ones the Flow shows; a code not listed here is written in words (UNDER_SCORES -> "Under Scores").
+const DETAILS_FLOW_IDS = ['1689283552788383'];
+const LABELS = {
+  qualification: { BTECH: 'B.Tech / B.E', MTECH: 'M.Tech / M.E', PHD: 'Ph.D', BSC: 'B.Sc', MSC: 'M.Sc', MCA: 'MCA', MBA: 'MBA', MA: 'M.A', MCOM: 'M.Com', BED: 'B.Ed', MED: 'M.Ed', BPHARM: 'B.Pharm', MPHARM: 'M.Pharm', MBBS: 'MBBS', MD_MS: 'MD / MS', OTHER: 'Other' },
+  salary_period: { MONTHLY: 'month', YEARLY: 'year', MONTH: 'month', YEAR: 'year' },
+  preferred_locations: { CHITTOOR: 'Chittoor', HYDERABAD: 'Hyderabad', KHAMMAM: 'Khammam' },
+  state: { ANDHRA_PRADESH: 'Andhra Pradesh', TELANGANA: 'Telangana', KARNATAKA: 'Karnataka', TAMIL_NADU: 'Tamil Nadu', KERALA: 'Kerala', MAHARASHTRA: 'Maharashtra', OTHER: '' },
+  available_documents: { '10TH': '10th Memo', INTERMEDIATE: 'Intermediate Memo', EXPERIENCE: 'Experience Letters', NONE: 'None available now' },
+  notice_period: { IMMEDIATE: 'Immediate', '15_DAYS': '15 Days', '30_DAYS': '30 Days', '45_DAYS': '45 Days', '60_DAYS': '60 Days', '90_DAYS': '90 Days', OTHER: 'Other' },
+};
+const words = (code) => String(code).toLowerCase().split('_').filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
+const labelOf = (key, v) => { const c = clip(v, 80); if (!c) return ''; const m = LABELS[key] || {}; const k = c.toUpperCase(); return Object.prototype.hasOwnProperty.call(m, k) ? m[k] : (/^[A-Z0-9_]+$/.test(c) ? words(c) : c); };
+const labelsOf = (key, v) => list(v).map((x) => labelOf(key, x)).filter(Boolean);
+/** "gsft_<flowId>_<hex>" (a Green Start template send) -> the Flow id, else null */
+const flowIdOfToken = (token) => { const m = /^gsft_(\d{1,32})_[0-9a-f]{32}$/.exec(String(token || '')); return m ? m[1] : null; };
+/** Is this the founder's details Flow? (its Flow id in the token or in the switch's flowIds, or its own fields) */
+function isDetailsFlow(data, extraFlowIds = []) {
+  if (!data || typeof data !== 'object' || isRegistration(data)) return false;
+  const fid = flowIdOfToken(data.flow_token);
+  if (fid && (DETAILS_FLOW_IDS.includes(fid) || extraFlowIds.includes(fid))) return true;
+  return 'full_name' in data && 'contact_number' in data && ('available_documents' in data || 'friend1_name' in data || 'salary_period' in data);
+}
+/** The details Flow's answers in the web form's shape (omniwa/candidateFormFields.js clean() takes it from here). */
+function fromDetailsFlow(data) {
+  const d = data && typeof data === 'object' ? data : {};
+  const state = labelOf('state', d.state);
+  const other = clip(d.other_location, 120);
+  return {
+    name: d.full_name, contact: d.contact_number, whatsapp: d.whatsapp_number, personal: d.alternate_number, email: d.email,
+    qualifications: labelsOf('qualification', d.qualification),
+    teachingYears: d.teaching_experience, industryYears: d.industry_experience, industryField: d.experience_field,
+    currentSalary: d.current_salary, expectedSalary: d.expected_salary, salaryPer: labelOf('salary_period', d.salary_period),
+    currentLocation: d.current_location, preferred: labelsOf('preferred_locations', d.preferred_locations),
+    preferredOther: [other, state].filter(Boolean).join(', '),
+    documents: labelsOf('available_documents', d.available_documents), notice: labelOf('notice_period', d.notice_period),
+    references: [1, 2].map((n) => ({ name: d[`friend${n}_name`], phone: d[`friend${n}_mobile`], role: d[`friend${n}_qualification`] })),
+    note: d.additional_information,
+  };
+}
+
 // Meta gives an uploaded document as [{ file_name, mime_type, sha256, id }] (media_upload reference). Only the first file is the resume.
 function resumeOf(data) {
   const arr = Array.isArray(data && data.resume) ? data.resume : [];
@@ -140,4 +184,4 @@ function toAnswers(d) {
   };
 }
 
-module.exports = { MARKER, parseReply, isRegistration, resumeOf, clean, blockers, toCandidate, summary, toAnswers, digits10 };
+module.exports = { MARKER, DETAILS_FLOW_IDS, parseReply, isRegistration, isDetailsFlow, fromDetailsFlow, flowIdOfToken, resumeOf, clean, blockers, toCandidate, summary, toAnswers, digits10 };

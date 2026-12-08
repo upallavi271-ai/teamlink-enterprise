@@ -25,6 +25,18 @@ The field mapping is in `backend/src/omniwa/candidateFlowFields.js`.
 
 Sending it outside the 24-hour window needs a Meta-approved template with a FLOW button. Inside the window TeamLink can send it as an interactive message: `utils/whatsappCloud.js sendFlow()`.
 
+## The founder's own Flow (8 Dec 2026)
+
+The founder built their own Flow, "TeamLink Candidate Registration" (Meta Flow 1689283552788383, one screen `CANDIDATE_REGISTRATION`), and attached it to the template `edu7_data_2_nov_26` as a "View flow" button. It asks the same questions as the 5 Dec WhatsApp details form.
+
+- TeamLink recognises it in two ways: by the Flow id carried in Green Start's `flow_token` (`gsft_<flowId>_<hex>`), or by its own questions when it is sent straight from Meta. Other Flows shaped the same way can be added with `--flows=`.
+- Its choices arrive as codes (`BTECH`, `MONTHLY`, `30_DAYS`) and are turned back into the words the Flow shows. A code TeamLink does not know is written out in words.
+- The answers are saved through the 5 Dec form's own `toCandidate` / `summary` (`omniwa/candidateFormFields.js`):
+  - The WhatsApp number becomes the phone; a different typed contact number becomes the other number.
+  - The two friends go into the note as references.
+- It has no consent tick, so consent stays "Not recorded" and the note says so.
+- Sending it from Green Start needs the Green Start fix in which Sync takes Meta's buttons. Without it, Green Start sends the template without the Flow part and Meta refuses it (#131009).
+
 ## The switch (nothing is saved until it is set)
 
 Run on the server, from `backend/`:
