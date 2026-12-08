@@ -6,7 +6,7 @@
 // The numbers come from the dashboard call (backend/src/utils/atsHome.js sourcesWidget / ageingWidget / fillWidget); every number
 // opens its own list through the dashboard's drill (onDrill).
 // ---------------------------------------------------------------------------
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Panel } from '../../atskit/AtsKit.jsx';
 
@@ -233,8 +233,10 @@ export function RecWorkPanel({ w, onDrill }) {
 // AGREEMENTS — ENDING AND RENEWING (founder 2026-12-04, the note: "ey agreements expire avuthunnai, renewal date etc - dashboard lo kanipinchali")
 const dmy = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
 export function RenewalsPanel({ w }) {
-  const [band, setBand] = useState('in30');
   const c = w.counts || {};
+  const firstBand = c.in30 ? 'in30' : c.ended ? 'ended' : c.in90 ? 'in90' : 'in30';
+  const [band, setBand] = useState(firstBand);
+  useEffect(() => { setBand(firstBand); }, [firstBand]);
   const rows = (w.rows || []).filter((r) => (band === 'ended' ? r.days < 0 : band === 'in30' ? r.days >= 0 && r.days <= 30 : r.days > 30 && r.days <= 90));
   const bands = [['ended', `Ended (${fmt(c.ended)})`], ['in30', `Next 30 days (${fmt(c.in30)})`], ['in90', `31–90 days (${fmt(c.in90)})`]];
   return (

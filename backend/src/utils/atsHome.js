@@ -706,6 +706,46 @@ const inPeriod = (ms, p) => {
   return ms >= bd[0] && ms < bd[1];
 };
 const liveInterview = (a) => !DEAD_INTERVIEW.includes(a.interviewStatus);
+// THE PICKED DATES, IN EVERY BOX (founder 2026-12-08: "dashboard lo vunna data mottham ee month dhey ayyi vundali ... paina filter petti select
+// chesukunte, appudu aa respective dhaaniki related dhi raavali ... pin to pin"): with a date range picked, every box counts only what falls in
+// it; All time shows everything, as before. wholeOf = the same dates to the END of the week / month / quarter / year, for what falls DUE (work
+// due, agreements ending): "this month" then means the whole month, not only up to today.
+const rangedOf = (c) => !!(c && c.period && c.period.key !== 'all');
+const dayIn = (d, p) => { const v = d ? String(d).slice(0, 10) : ''; return !!v && v >= p.from && v <= p.to; };
+function wholeOf(p) {
+  if (!p || p.key === 'all') return p;
+  const [y, m] = p.from.split('-').map(Number);
+  const end = (yy, mm) => new Date(Date.UTC(yy, mm, 0)).toISOString().slice(0, 10);
+  if (p.key === 'this_month') return { ...p, to: end(y, m) };
+  if (p.key === 'this_quarter') return { ...p, to: end(y, m + 2) };
+  if (p.key === 'this_year') return { ...p, to: `${y}-12-31` };
+  if (p.key === 'this_week') return { ...p, to: addDays(p.from, 6) };
+  return p;
+}
+// A BULK IMPORT IS NOT "THIS MONTH" (the rule of Candidates by department and step, 46b8bc72): the day a person reached the step they are at
+// now - the latest move into it, else the day they were added - is 0 (no day) when a sheet import wrote that step or the row came in with an
+// import (created on an import day, no history). Late work, the team's work due and Ageing leave such rows out when a date range is picked.
+function reachedStepAt(x) {
+  const snap = NA.snapshot();
+  let last = null;
+  (x.evs || []).forEach((e) => { if (e.to === x.a.stage && (!last || e.at > last.at)) last = e; });
+  if (last) return last.imp ? 0 : (x.a.stage === 'REJECTED' ? require('./rejections').actualRejectDay(last.at, x.a.interviewAt) : last.at); // eslint-disable-line global-require
+  if (x.a.stage === 'REJECTED') { const at = msOf(x.a.updatedAt); return (snap.bulkDays || new Set()).has(NA.istDay(at)) ? 0 : at; }
+  const at = msOf(x.a.createdAt);
+  return (snap.importDays || new Set()).has(NA.istDay(at)) ? 0 : at;
+}
+const notImported = (x) => reachedStepAt(x) !== 0;
+// The calendar months the picked dates touch (up to today), oldest first, each cut to the dates; at most `max` (the newest).
+function monthsOfPeriod(p, today, max = 24) {
+  const to = p.to < today ? p.to : today;
+  const out = [];
+  for (let m = to.slice(0, 7); out.length < max && m >= p.from.slice(0, 7); m = prevMonthOf(m)) {
+    const first = `${m}-01`;
+    const last = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).toISOString().slice(0, 10);
+    out.unshift({ key: m, from: first < p.from ? p.from : first, to: last > to ? to : last });
+  }
+  return out;
+}
 // THE JOIN DAY — one rule for the whole product (2026-10-06 reconciliation):
 // the same as utils/reportsPlus.js joinDayOf (ATS Reports: Joining, Time to
 // fill, Targets; Recruiter joinings): the joining date (a year outside
@@ -918,13 +958,16 @@ function monthsWidget(c, b, rows, w, recs, scopeWord = '') {
     const mo = String(d || '').slice(0, 7);
     if (/^\d{4}-\d{2}$/.test(mo) && mo < first) first = mo;
   });
-  const months = [];
+  let months = [];
   for (let m = c.today.slice(0, 7), i = 0; i < 24; i += 1, m = prevMonthOf(m)) { months.push(m); if (i >= 5 && m <= first) break; }
+  // a date range picked: only the months in the dates (newest first), each counting only the days inside the dates
+  const cutOf = new Map();
+  if (rangedOf(c)) { const mp = monthsOfPeriod(c.period, c.today).reverse(); months = mp.map((o) => o.key); mp.forEach((o) => cutOf.set(o.key, o)); }
   const asked = (r) => r.replacementDecision === 'NEEDED' || ['Requested', 'New candidate added', 'Closed'].includes(r.replacementStatus);
   const sfx = scopeWord ? ` · ${scopeWord}` : '';
   const out = months.map((m) => {
     const label = `${MONTH_NAMES[+m.slice(5) - 1]} ${m.slice(0, 4)}`;
-    const inM = (d) => !!d && String(d).slice(0, 7) === m;
+    const inM = (d) => !!d && String(d).slice(0, 7) === m && (!cutOf.has(m) || dayIn(d, cutOf.get(m)));
     const S = selected.filter((o) => inM(o.day)).map((o) => o.x);
     const J = joined.filter((o) => inM(o.day)).map((o) => o.x);
     const L = left.filter((r) => inM(r.droppedOn));
@@ -1201,8 +1244,11 @@ function perPersonLoad(rows, keyOf, b = null, prefix = 'load') {
 }
 // Top 5 + "View all N recruiters →" (the full table lives in Recruiter & BDE).
 function teamSnapshot(c, b, k, { title = 'Team snapshot', who = 'Recruiter', keyOf = (x) => x.who.recruiter } = {}) {
-  const rows = perPersonLoad(k.live, keyOf, b, 'team');
-  return { id: 'team', type: 'people', size: 'full', title, who, rows: rows.slice(0, 5), total: rows.length, to: '/ats/team', toLabel: `View all ${fmtN(rows.length)} →` };
+  // a date range picked: only the work DUE in the dates (this month = the whole month)
+  const ranged = rangedOf(c);
+  const due = wholeOf(c.period);
+  const rows = perPersonLoad(ranged ? k.live.filter((x) => dayIn(x.na.dueAt, due) && notImported(x)) : k.live, keyOf, b, 'team');
+  return { id: 'team', type: 'people', size: 'full', title, who, rows: rows.slice(0, 5), total: rows.length, to: '/ats/team', toLabel: `View all ${fmtN(rows.length)} →`, ...(ranged ? { sub: `Work due ${due.from} to ${due.to}` } : {}) };
 }
 
 // "Activity not logged" — ONE banner (review #2), not a row per recruiter.
@@ -1294,8 +1340,10 @@ const AGE_JOBS = [['0-7 days', 0, 7], ['8-15 days', 8, 15], ['16-30 days', 16, 3
 function ageingWidget(c, b, k) {
   const now = Date.now();
   const atStepSince = (x) => { let t = 0; (x.evs || []).forEach((e) => { if (e.to === x.a.stage && e.at > t) t = e.at; }); return t || msOf(x.a.createdAt); };
-  const people = k.people.map((x) => ({ x, d: Math.floor((now - atStepSince(x)) / 86400000) }));
-  const jobs = k.openJobs.map((r) => ({ r, d: Math.floor((now - msOf(r.createdAt)) / 86400000) }));
+  // a date range picked: the candidates who REACHED their step in the dates, the open requirements RAISED in them
+  const ranged = rangedOf(c);
+  const people = (ranged ? k.people.filter((x) => notImported(x) && inPeriod(atStepSince(x), c.period)) : k.people).map((x) => ({ x, d: Math.floor((now - atStepSince(x)) / 86400000) }));
+  const jobs = (ranged ? k.openJobs.filter((r) => inPeriod(msOf(r.createdAt), c.period)) : k.openJobs).map((r) => ({ r, d: Math.floor((now - msOf(r.createdAt)) / 86400000) }));
   const band = (list, bands, kind, pre) => bands.map(([label, lo, hi], i) => {
     const l = list.filter((y) => y.d >= lo && y.d <= hi);
     return { label, value: l.length, tone: i >= 4 ? 'red' : i === 3 ? 'amber' : null, drill: l.length ? addSet(b, `${pre}-${i}`, { kind, title: `${kind === 'req' ? 'Open requirements open' : 'Candidates waiting at their step'} ${label.toLowerCase()}`, ids: l.map((y) => (y.x ? y.x.a.id : y.r.id)) }) : null };
@@ -1304,8 +1352,8 @@ function ageingWidget(c, b, k) {
     id: 'ageing', type: 'ageing', size: 'half', title: 'Ageing',
     people: band(people, AGE_PEOPLE, 'app', 'age-p'), jobs: band(jobs, AGE_JOBS, 'req', 'age-j'),
     peopleTotal: people.length, jobsTotal: jobs.length,
-    peopleNote: 'Candidates in process (not rejected, on hold or joined), by days since they reached their current step',
-    jobsNote: 'Open requirements, by days since they were raised',
+    peopleNote: `Candidates in process (not rejected, on hold or joined)${ranged ? ` who reached their current step ${c.word}` : ''}, by days since they reached it`,
+    jobsNote: `Open requirements${ranged ? ` raised ${c.word}` : ''}, by days since they were raised`,
   };
 }
 
@@ -1313,7 +1361,8 @@ async function fillWidget(c, b, k) {
   // OPEN requirements only (founder 2026-12-02: "mfg lo 127 reqs ekkada vunnai, only 29 ey kadha, medical lo 134 ey kadha?" - "raised in the
   // last 6 months" took in every old requirement the October imports added, closed ones too): the open jobs, their openings, and how many
   // of those are filled by a joining that was not dropped
-  const reqs = k.reqs.filter(isLiveReq);
+  // a date range picked: the open requirements ADDED in the dates
+  const reqs = k.reqs.filter((r) => isLiveReq(r) && (!rangedOf(c) || inPeriod(msOf(r.createdAt), c.period)));
   const joinedBy = new Map();
   k.sel.forEach((x) => { if (JOINED.includes(x.a.stage) && !JRULE.excluded(x.a.id)) { const id = x.a.requirementId; if (!joinedBy.has(id)) joinedBy.set(id, []); joinedBy.get(id).push(x); } });
   const fold = (keyOf, labelOf) => {
@@ -1343,20 +1392,23 @@ async function fillWidget(c, b, k) {
   const recruiters = fold(byRec, (r) => recName.get(firstRec(r)) || (r.recruiter && r.recruiter.name) || 'No recruiter').slice(0, 12);
   const positions = departments.reduce((n, d) => n + d.positions, 0);
   const filled = departments.reduce((n, d) => n + d.filled, 0);
-  return { id: 'fill', type: 'fill', size: 'half', title: 'Fill rate', note: 'Open requirements: their positions (openings), and how many are already filled by a joining that was not dropped', departments, recruiters, positions, filled, rate: positions ? Math.round((filled / positions) * 100) : null };
+  return { id: 'fill', type: 'fill', size: 'half', title: 'Fill rate', note: `Open requirements${rangedOf(c) ? ` added ${c.word}` : ''}: their positions (openings), and how many are already filled by a joining that was not dropped`, departments, recruiters, positions, filled, rate: positions ? Math.round((filled / positions) * 100) : null };
 }
 
 // Joinings — last 6 months (a line).
 function joinTrend(c, b, sel) {
   const [y, m] = c.today.split('-').map(Number);
-  const months = Array.from({ length: 6 }, (_, i) => {
+  const ranged = rangedOf(c);
+  // a date range picked: the months in the dates, each cut to them; All time: the last 6 months
+  const monthLabel = (key) => new Date(`${key}-01T00:00:00Z`).toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' });
+  const months = ranged ? monthsOfPeriod(c.period, c.today).map((mo) => ({ from: mo.from, to: mo.to, label: monthLabel(mo.key) })) : Array.from({ length: 6 }, (_, i) => {
     const d0 = new Date(Date.UTC(y, m - 6 + i, 1));
     const from = d0.toISOString().slice(0, 10);
     const to = new Date(Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
     return { from, to, label: d0.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' }) };
   });
   return {
-    id: 'joinTrend', type: 'line', size: 'half', title: 'Joinings — last 6 months',
+    id: 'joinTrend', type: 'line', size: 'half', title: ranged ? `Joinings by month — ${c.word}` : 'Joinings — last 6 months', zero: ranged ? `No joinings ${c.word}` : null,
     points: months.map((mo, i) => {
       const list = sel.filter((x) => joinedSince(x, mo.from, mo.to));
       return { label: mo.label, value: list.length, drill: addSet(b, `joins-${i}`, { kind: 'app', title: `Joined in ${mo.label}`, ids: ids(list), extra: joinExtraOf(list) }) };
@@ -1429,7 +1481,11 @@ function opsWidgets(c, b, k) {
     // ---- 3. Offer to joining --------------------------------------------------
     const tracks = NA.snapshot().tracks || new Map();
     const offerOf = (x) => { const t = tracks.get(x.a.id); return t && t.offer ? String(t.offer.state || '').toUpperCase() : ''; };
-    const pool = k.sel.filter((x) => !x.pre && ['SELECTED', 'OFFER', 'OFFER_ACCEPTED'].includes(x.a.stage));
+    // a date range picked: the people SELECTED in the dates (the day the selection was decided, utils/selectedOn.js)
+    const SOj = require('./selectedOn').peek(); // eslint-disable-line global-require
+    const ranged = rangedOf(c);
+    const selIn = (x) => { if (!ranged) return true; const t = SOj.get(x.a.id); return t != null && inPeriod(t, c.period); };
+    const pool = k.sel.filter((x) => !x.pre && ['SELECTED', 'OFFER', 'OFFER_ACCEPTED'].includes(x.a.stage) && selIn(x));
     const accepted = (x) => x.a.stage === 'OFFER_ACCEPTED' || x.a.offerStatus === 'Offer Accepted' || ['ACCEPTED', 'ACKNOWLEDGED'].includes(offerOf(x));
     const withCand = (x) => !accepted(x) && (x.a.stage === 'OFFER' || ['RELEASED', 'SHARED'].includes(offerOf(x)));
     const declined = (x) => x.a.offerStatus === 'Offer Declined' || offerOf(x) === 'DECLINED';
@@ -1440,12 +1496,12 @@ function opsWidgets(c, b, k) {
       ['waiting', 'Waiting for the offer', pool.filter((x) => !accepted(x) && !withCand(x) && !declined(x)), 'Selected; the offer letter is not out yet'],
       ['with', 'Offer with the candidate', pool.filter(withCand), 'The offer is released or shared; the answer is pending'],
       ['accepted', 'Accepted, not joined yet', pool.filter(accepted), 'Accepted the offer; waiting for the joining day'],
-      ['declined', 'Declined the offer', k.sel.filter((x) => !x.pre && x.a.stage !== 'JOINED' && declined(x)), 'Said no to the offer (all dates)'],
+      ['declined', 'Declined the offer', k.sel.filter((x) => !x.pre && x.a.stage !== 'JOINED' && declined(x) && selIn(x)), ranged ? `Selected ${c.word}, then said no to the offer` : 'Said no to the offer (all dates)'],
       ['jweek', 'Joining this week', pool.filter((x) => { const d = jd(x); return d && d >= wkFrom && d <= wkTo; }), 'Joining date this week (Mon to Sun), not joined yet'],
       ['jmonth', 'Joining this month', pool.filter((x) => { const d = jd(x); return d && d >= moFrom && d <= moTo; }), 'Joining date this month, not joined yet'],
       ['jlate', 'Joining date passed', pool.filter((x) => { const d = jd(x); return d && d < today; }), 'The joining date has gone and the person is not marked Joined'],
     ].map(([id, label, list, def]) => ({ id, label, def, value: list.length, drill: list.length ? addSet(b, `oj-${id}`, { kind: 'app', title: label, ids: ids(list), extra: id.startsWith('j') ? joinExtraOf(list) : extraOf(list.filter((x) => x.na)) }) : null, tone: id === 'jlate' && list.length ? 'red' : (id === 'declined' && list.length ? 'amber' : null) }));
-    out.push({ id: 'offerjoin', type: 'offerjoin', size: 'third', title: 'Offer to joining', rows: ojRows, to: '/ats/offers' });
+    out.push({ id: 'offerjoin', type: 'offerjoin', size: 'third', title: 'Offer to joining', rows: ojRows, to: '/ats/offers', ...(ranged ? { note: `People selected ${c.word}` } : {}) });
   } catch (err) { console.error('[atsHome] ops widgets:', err.message); } // eslint-disable-line no-console
   return out;
 }
@@ -1476,12 +1532,16 @@ function dropDayOf(x, recById) {
 async function ivMonthsWidget(c, b, k) {
   const sel = k.sel;
   const [y, m] = c.today.split('-').map(Number);
-  const months = Array.from({ length: 6 }, (_, i) => {
-    const d0 = new Date(Date.UTC(y, m - 6 + i, 1));
-    return { key: d0.toISOString().slice(0, 7), label: d0.toLocaleString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' }) };
-  });
+  // a date range picked: the months in the dates, counting only the days inside them; All time: the last 6 months
+  const ranged = rangedOf(c);
+  const months = ranged
+    ? monthsOfPeriod(c.period, c.today).map((mo) => ({ key: mo.key, label: new Date(`${mo.key}-01T00:00:00Z`).toLocaleString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' }) }))
+    : Array.from({ length: 6 }, (_, i) => {
+      const d0 = new Date(Date.UTC(y, m - 6 + i, 1));
+      return { key: d0.toISOString().slice(0, 7), label: d0.toLocaleString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' }) };
+    });
   const mIdx = new Map(months.map((mo, i) => [mo.key, i]));
-  const monthOf = (day) => (day && day <= c.today ? mIdx.get(String(day).slice(0, 7)) : undefined);
+  const monthOf = (day) => (day && day <= c.today && (!ranged || dayIn(day, c.period)) ? mIdx.get(String(day).slice(0, 7)) : undefined);
   const SO = require('./selectedOn').peek(); // eslint-disable-line global-require
   const recs = await droppedRecords();
   const recById = new Map(recs.map((r) => [r.applicationId, r]));
@@ -1625,10 +1685,14 @@ async function renewalsWidget(c, b, k) {
     const f = c.f || {};
     const narrowed = ['department', 'clientId', 'recruiter', 'bde', 'tl', 'requirementId', 'eduTeam', 'jobType', 'priority', 'source'].some((key) => f[key]);
     const keep = narrowed && k ? new Set([...k.reqs.map((r) => r.clientId), ...k.sel.map((x) => x.a.requirement && x.a.requirement.clientId)].filter(Boolean)) : null;
+    // a date range picked: the agreements that END or RENEW in the dates (this month = the whole month)
+    const ranged = rangedOf(c);
+    const span = wholeOf(c.period);
+    const refD = ranged ? new Date(`${span.from}T00:00:00Z`) : todayD;
     const rows = clients.filter((x) => !isTest(x.name) && x.status !== 'Archived' && (!keep || keep.has(x.id))).map((x) => {
       const signed = x.agreementSignedAt ? istDayOf(x.agreementSignedAt) : null;
-      const e = AL.endOf({ agreementEnd: x.agreementEnd, agreementStart: x.agreementStart || signed }, todayD);
-      if (!e) return null;
+      const e = AL.endOf({ agreementEnd: x.agreementEnd, agreementStart: x.agreementStart || signed }, refD);
+      if (!e || (ranged && !dayIn(e.end, span))) return null;
       const days = Math.round((new Date(`${e.end}T00:00:00Z`) - todayD) / DAY);
       return { id: x.id, name: x.name, department: x.ownerDepartment || null, bde: x.bdeOwner || null, signed, ends: e.end, explicit: !!e.explicit, days, inactive: x.status === 'Inactive' };
     }).filter(Boolean).sort((a, z) => a.ends.localeCompare(z.ends));
@@ -1640,7 +1704,7 @@ async function renewalsWidget(c, b, k) {
       id: 'renewals', type: 'renewals', size: 'full', title: 'Agreements — ending and renewing', today: c.today, rows: rows.filter((r) => r.days <= 90).slice(0, 60),
       counts: { ended: ended.length, in30: in30.length, in90: in90.length, later: later.length, all: rows.length },
       upto: plus(90),
-      note: 'Ends = the end date written on the agreement; renews = 12 months from its start (or the day it was signed), repeated until today. A renewing agreement goes on by itself unless notice is given.',
+      note: `${ranged ? `Ending or renewing ${span.from} to ${span.to}. ` : ''}Ends = the end date written on the agreement; renews = 12 months from its start (or the day it was signed), repeated until today. A renewing agreement goes on by itself unless notice is given.`,
     };
   } catch (err) { console.error('[atsHome] renewals:', err.message); return null; } // eslint-disable-line no-console
 }
@@ -1745,6 +1809,9 @@ async function buildHome(user, req) {
   const everTracked = sel.some((x) => x.a.interviewAt);
   addSet(b, 'interviews', { kind: 'app', title: `Interviews ${c.word}`, ids: ids(interviews) });
   addSet(b, 'open-jobs', { kind: 'req', title: 'Open requirements', ids: openJobs.map((r) => r.id) });
+  // the Open requirements box with a date range picked: the open ones ADDED in the dates
+  const openIn = c.period.key !== 'all' ? openJobs.filter((r) => inPeriod(msOf(r.createdAt), c.period)) : openJobs;
+  if (openIn !== openJobs) addSet(b, 'open-jobs-in', { kind: 'req', title: `Open requirements added ${c.word}`, ids: openIn.map((r) => r.id) });
   addSet(b, 'people', { kind: 'app', title: 'Applications in process', ids: ids(people), extra: extraOf(people.filter((x) => x.na)) });
   addSet(b, 'selected', { kind: 'app', title: 'Selected — not joined yet', ids: ids(selected), extra: extraOf(selected) });
   // Joined in the period and left since (their record says Dropped): not in the Joined number, listed under Dropped; the card says how many and opens them.
@@ -1832,7 +1899,7 @@ async function buildHome(user, req) {
   // (not a bulk import's own rows) — the v3 Department overview "Submitted".
   const submittedIn = (x, p) => !x.pre && x.evs.some((e) => CLIENT_CHAIN.includes(e.to) && !(e.from && CLIENT_CHAIN.includes(e.from)) && inPeriod(e.at, p) && realEv(e));
   const k = {
-    P, w, all, sel, base, rows, live, reqs, openJobs, people, interviews, selected, inAts, T,
+    P, w, all, sel, base, rows, live, reqs, openJobs, openIn, people, interviews, selected, inAts, T,
     jobsNoRecruiter, newUnassigned, clientDecision, overdueRows, reviewWaiting, submittedIn,
   };
   // Team leads / Open jobs / one job read this request's filters + rows (never sent).
@@ -1984,17 +2051,8 @@ async function deptStagesWidget(c, b, k) {
   // A BULK IMPORT IS NOT "THIS MONTH" (founder 2026-12-08: "this month ani drop down pettinappudu this month dhey raavali" - HR showed 2,487
   // New and Education 696 With recruiter for this month): a step a sheet import wrote (its history says Imported), or a row with no history
   // created on an import day, has no "reached" day (0), so it counts under "Any time" only - the same rule as the "Added" and "Rejected" cards.
-  const importDays = NA.snapshot().importDays || new Set();
-  const bulkDays = NA.snapshot().bulkDays || new Set();
-  const reachedAt = (x) => {
-    let last = null;
-    (x.evs || []).forEach((e) => { if (e.to === x.a.stage && (!last || e.at > last.at)) last = e; });
-    if (last) return last.imp ? 0 : (x.a.stage === 'REJECTED' ? require('./rejections').actualRejectDay(last.at, x.a.interviewAt) : last.at); // eslint-disable-line global-require
-    // Rejected with no history: the day it was last changed, as the Rejected card reads it
-    if (x.a.stage === 'REJECTED') { const at = msOf(x.a.updatedAt); return bulkDays.has(NA.istDay(at)) ? 0 : at; }
-    const at = msOf(x.a.createdAt);
-    return importDays.has(NA.istDay(at)) ? 0 : at;
-  };
+  // Rejected with no history: the day it was last changed, as the Rejected card reads it (reachedStepAt)
+  const reachedAt = reachedStepAt;
   const t = new Map();
   const row = (d) => {
     const key = d || '';
@@ -2080,7 +2138,11 @@ function sectionsOf(c, b, k, dep, { today = true } = {}) {
     today ? todayWidget(c, b, k) : null,
     dep,
     { id: 'tls', type: 'tls', size: 'full', title: c.layout === 'tl' ? 'My team' : (b.department ? `Team leads in ${b.department}` : 'Team leads'), word: c.word },
-    { id: 'openjobs', type: 'openjobs', size: 'full', title: b.department ? `Open requirements in ${b.department}` : 'Open requirements', total: k.openJobs.length, drill: 'open-jobs', steps: STEP5 },
+    (() => {
+      const inP = k.openIn && k.openIn !== k.openJobs ? k.openIn : null;
+      const title = `${b.department ? `Open requirements in ${b.department}` : 'Open requirements'}${inP ? ` added ${c.word}` : ''}`;
+      return { id: 'openjobs', type: 'openjobs', size: 'full', title, total: (inP || k.openJobs).length, drill: inP ? 'open-jobs-in' : 'open-jobs', allTotal: k.openJobs.length, steps: STEP5 };
+    })(),
   ].filter(Boolean);
 }
 // The greeting's numbers ("12 late, 30 client feedback pending"), each opening its list.
@@ -2112,11 +2174,27 @@ function deptChoices(c, k) {
 
 // Needs attention (top 5) — Super Admin / Admin / Manager / Asst Manager / STL.
 async function attentionWidget(c, b, k, { unsigned: withUnsigned = true } = {}) {
-  const { live, openJobs, newUnassigned, clientDecision, overdueRows } = k;
+  const { live } = k;
+  // A DATE RANGE PICKED: only what falls in it - late work that fell DUE in the dates, late feedback for interviews held in them, joinings
+  // dated in them, client replies awaited for profiles SENT in them, requirements added and agreements signed in them. All time: everything.
+  const ranged = rangedOf(c);
+  const P = c.period;
+  const sentAt = (x) => { const e = [...(x.evs || [])].reverse().find((v) => CLIENT_DECISION.includes(v.to)); return e ? e.at : msOf(x.a.createdAt); };
+  const createdIn = (r) => inPeriod(msOf(r.createdAt), P);
+  const overdueRows = ranged ? k.overdueRows.filter((x) => dayIn(x.na.dueAt, P) && notImported(x)) : k.overdueRows;
+  const clientDecision = ranged ? k.clientDecision.filter((x) => inPeriod(sentAt(x), P)) : k.clientDecision;
+  const newUnassigned = ranged ? k.newUnassigned.filter(createdIn) : k.newUnassigned;
+  const openJobs = ranged ? k.openJobs.filter(createdIn) : k.openJobs;
+  if (ranged) {
+    addSet(b, 'overdue-in', { kind: 'app', title: `Late - fell due ${c.word}`, ids: ids(overdueRows), extra: extraOf(overdueRows) });
+    addSet(b, 'client-feedback-in', { kind: 'app', title: `Sent to the client ${c.word}, no reply yet`, ids: ids(clientDecision), extra: extraOf(clientDecision) });
+    addSet(b, 'new-unassigned-in', { kind: 'req', title: `Requirements added ${c.word} without a recruiter`, ids: newUnassigned.map((r) => r.id) });
+  }
+  b.attIn = { ranged, overdue: overdueRows.length, decision: clientDecision.length };
   const fb7 = live.filter(({ a, na, internal }) => (NA.isClientFeedbackPending(a) || (internal && a.stage === 'INTERVIEW_COMPLETED'))
-    && (NA.feedbackWait(a, na, c.today).daysWaiting || 0) > 7);
+    && (NA.feedbackWait(a, na, c.today).daysWaiting || 0) > 7 && (!ranged || (a.interviewAt && inPeriod(msOf(a.interviewAt), P))));
   addSet(b, 'feedback-7', { kind: 'app', title: 'Interview feedback late (7+ days)', ids: ids(fb7), extra: new Map(fb7.map((x) => [x.a.id, { note: `Waiting ${NA.feedbackWait(x.a, x.na, c.today).daysWaiting} days`, tone: 'red', dueKey: x.na.dueStatus }])) });
-  const joinStuck = live.filter(({ a, na }) => SELECTED_NOT_JOINED.includes(a.stage) && na.dueStatus === 'overdue');
+  const joinStuck = live.filter(({ a, na }) => SELECTED_NOT_JOINED.includes(a.stage) && na.dueStatus === 'overdue' && (!ranged || dayIn(typedDay(a.joiningDate) || na.dueAt, P)));
   addSet(b, 'joining-stuck', { kind: 'app', title: 'Waiting to join — past the date', ids: ids(joinStuck), extra: extraOf(joinStuck) });
   let unsigned = [];
   if (withUnsigned) {
@@ -2129,16 +2207,16 @@ async function attentionWidget(c, b, k, { unsigned: withUnsigned = true } = {}) 
     // 2026-10-05 (user): the client signed — TeamLink still has to sign & stamp
     // and make it Active.
     const waitingActive = (await prisma.client.findMany({ where: and(clientWhere(c.user), { agreementStatus: 'SIGNED' }), select: { id: true, name: true, agreementStatus: true, bdeOwner: true, status: true, agreementSignedAt: true } }))
-      .filter((x) => !isTest(x.name) && (x.status || 'Active') !== 'Archived');
+      .filter((x) => !isTest(x.name) && (x.status || 'Active') !== 'Archived' && (!ranged || (x.agreementSignedAt && inPeriod(msOf(x.agreementSignedAt), P))));
     b.signedWaiting = waitingActive.length;
     addSet(b, 'signed-waiting', { kind: 'client', title: 'Signed agreements waiting to be made Active', rows: waitingActive.map((x) => ({ id: x.id, name: x.name, agreement: `Signed ${x.agreementSignedAt ? new Date(x.agreementSignedAt).toISOString().slice(0, 10) : ''} — waiting`, owner: x.bdeOwner, openJobs: jobsPer.get(x.id) || 0 })) });
   }
   const lines = topLines([
-    line('overdue', 'Late', overdueRows.length, { sub: 'past the due date', button: 'Open', drill: 'overdue', tone: 'red' }),
+    line('overdue', 'Late', overdueRows.length, { sub: ranged ? `fell due ${c.word}` : 'past the due date', button: 'Open', drill: ranged ? 'overdue-in' : 'overdue', tone: 'red' }),
     line('feedback-7', 'Feedback late (7+ days)', fb7.length, { button: 'Chase', drill: 'feedback-7', tone: 'blue' }),
     line('joining-stuck', 'Waiting to join — past the date', joinStuck.length, { button: 'Confirm', drill: 'joining-stuck', tone: 'blue' }),
-    line('client-feedback', 'Client has not replied', clientDecision.length, { button: 'Chase', drill: 'client-feedback', tone: 'blue' }),
-    line('new-unassigned', 'New requirements without a recruiter', newUnassigned.length, { sub: 'opened in the last 30 days', button: 'Assign', drill: 'new-unassigned', tone: 'blue' }),
+    line('client-feedback', 'Client has not replied', clientDecision.length, { ...(ranged ? { sub: `sent ${c.word}` } : {}), button: 'Chase', drill: ranged ? 'client-feedback-in' : 'client-feedback', tone: 'blue' }),
+    line('new-unassigned', 'New requirements without a recruiter', newUnassigned.length, { sub: ranged ? `added ${c.word}` : 'opened in the last 30 days', button: 'Assign', drill: ranged ? 'new-unassigned-in' : 'new-unassigned', tone: 'blue' }),
     withUnsigned ? line('unsigned', 'Clients with unsigned agreement', unsigned.length, { button: 'Review', drill: 'unsigned', tone: 'blue' }) : null,
     withUnsigned ? line('signed-waiting', 'Signed agreements waiting to be made Active', b.signedWaiting || 0, { button: 'Make active', drill: 'signed-waiting', tone: 'red' }) : null,
   ].filter(Boolean));
@@ -2165,6 +2243,12 @@ async function companyHome(c, b, k) {
   ]);
   b.moreExtras = true;
   const att = await attentionWidget(c, b, k);
+  if (b.attIn && b.attIn.ranged) {
+    b.greeting = greetingOf([
+      { id: 'late', label: `late (fell due ${c.word})`, value: b.attIn.overdue, drill: 'overdue-in', tone: 'red' },
+      { id: 'client-feedback', label: `waiting for a client reply (sent ${c.word})`, value: b.attIn.decision, drill: 'client-feedback-in', tone: 'amber' },
+    ]);
+  }
   const team = { ...teamSnapshot(c, b, k), size: 'half' };
   const dep = deptsWidget(c, b, k);
   const happening = sectionsOf(c, b, k, dep);
@@ -2968,6 +3052,7 @@ const userName = (id) => (id ? (NA.snapshot().activeUsers || new Map()).get(id) 
 
 // TODAY: what happened today (always today, whatever the date filter), each opening its list.
 function todayWidget(c, b, k) {
+  if (rangedOf(c) && !(c.period.from <= c.today && c.today <= c.period.to)) return null; // dates that do not include today: no "Today" box
   const day = { from: c.today, to: c.today };
   const bulk = NA.snapshot().bulkDays || new Set();
   const sel = k.sel.filter((x) => !x.pre);
@@ -3091,6 +3176,13 @@ async function jobsList(user, b, q) {
     rows = rows.filter((r) => (set ? set.has(r.id) : (r.tlId === tlId || (r.extraTlIds || []).includes(tlId))));
     const who = t.rows.find((r) => r.id === tlId);
     title = `Open requirements — ${who ? who.name : 'team lead'}`;
+  }
+  // the dashboard's Open requirements box with a date range picked: the open ones added in the dates (the team lead lists and the board keep every one)
+  const kOpen = b.kx && b.kx.k;
+  if (!tlId && s(q.d_view) !== 'board' && kOpen && kOpen.openIn && kOpen.openIn !== kOpen.openJobs) {
+    const keep = new Set(kOpen.openIn.map((r) => r.id));
+    rows = rows.filter((r) => keep.has(r.id));
+    title = `Open requirements added ${b.kx.c.word}`;
   }
   const scoped = rows.length;
   const term = s(q.d_q).toLowerCase();

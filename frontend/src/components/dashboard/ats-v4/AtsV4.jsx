@@ -505,7 +505,7 @@ function Joinings({ w, onDrill }) {
   const points = arr(w.points).map((p) => ({ label: p.label, value: p.value, onClick: p.value ? () => onDrill(p.drill) : undefined }));
   return (
     <Panel title={w.title} sub={w.sub} icon="chart" className="av4-chart">
-      <LineChart points={points} height={178} empty="No joinings in the last 6 months" title={w.title} />
+      <LineChart points={points} height={178} empty={w.zero || 'No joinings in the last 6 months'} title={w.title} />
       {w.note && (
         <div className="av4-note">
           {w.note}{' '}
