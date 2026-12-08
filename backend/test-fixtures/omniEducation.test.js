@@ -304,7 +304,7 @@ ${q}` }];
   {
     const C = require('../src/omniwa/educationConfirm');
     const record = { name: 'Old Name', email: 'ravi@example.com', location: 'Nellore' };
-    const answers = { name: 'Ravi', location: 'Guntur', teaching: '2 years', salary: '30k, 40k', qualification: 'Ph.D CSE', phd: 'done', research: '3', netset: 'no', passing: '2020', ug: 'B.Tech CSE 2015', preferred: 'Hyderabad', working: 'not working', joining: 'now', docs10: 'yes', docsug: 'yes', docspg: 'yes' };
+    const answers = { name: 'Ravi', location: 'Guntur', teaching: '2 years', salary: '30k, 40k', qualification: 'Ph.D CSE', phd: 'done', research: '3', netset: 'no', passing: '2020', ug: 'B.Tech CSE 2015', preferred: 'Hyderabad', working: 'not working', joining: 'now', docs10: 'yes', docsug: 'yes', docspg: 'yes', resume: 'later' };
     let st = { campaignId: 'k', key: 'docsexp', answers };
     let o = F.turn('yes', st, 'k', record);
     assert.equal(o.state.key, 'confirm');
@@ -610,6 +610,19 @@ ${q}` }];
     assert.ok(/healthcare/.test(hc.reply) && /Staff Nurse/.test(hc.reply) && !/Assistant Professor/.test(hc.reply), hc.reply);
     const hn = await Ex.reply({ campaignId: 'c1' }, 'Do you have any recruitment in healthcare', { state: { campaignId: 'c1', key: null, done: true, answers: { name: 'R' } }, save: async () => {}, openJobs: async () => null, history: [], sent: [] });
     assert.ok(/no healthcare . medical opening right now/.test(hn.reply) && hn.ctx.handoff, hn.reply);
+  }
+  {
+    // founder 2026-12-08: the resume is asked for after the email ID; a file is taken, 'later' is fine, a photo is asked once as a file
+    const Fr = require('../src/omniwa/educationFlow');
+    const a = { name: 'R', location: 'x', teaching: '1', salary: '1 lpa', qualification: 'M.Tech CSE', passing: '2020', ug: 'B.Tech', preferred: 'x', working: 'no', joining: 'now', docs10: 'yes', docsug: 'yes', docspg: 'yes', docsexp: 'yes' };
+    const m = Fr.turn('ravi@gmail.com', { campaignId: 'k', key: 'email', answers: a }, 'k');
+    assert.equal(m.state.key, 'resume'); assert.match(m.reply, /send your resume here as a PDF or Word file/);
+    const f1 = Fr.turn('[Document: Ravi_CV.pdf]', m.state, 'k');
+    assert.equal(f1.state.key, 'confirm'); assert.match(f1.reply, /Received your resume/); assert.match(f1.handoff, /Ravi_CV.pdf/); assert.match(f1.state.answers.resume, /^sent:/);
+    const p1 = Fr.turn('[Photo]', m.state, 'k'); assert.equal(p1.state.key, 'resume'); assert.match(p1.reply, /not a photo/);
+    const l1 = Fr.turn('later', m.state, 'k'); assert.equal(l1.state.key, 'confirm'); assert.equal(l1.state.answers.resume, 'later');
+    const late = Fr.turn('[Document: cv.docx]', { campaignId: 'k', key: null, done: true, answers: { ...a, resume: 'later' } }, 'k');
+    assert.match(late.reply, /received your resume/); assert.ok(late.handoff); assert.equal(late.state.answers.resume.slice(0, 5), 'sent:');
   }
   console.log('omniEducation: all passed');
   process.exit(0);

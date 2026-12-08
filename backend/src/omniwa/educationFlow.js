@@ -40,6 +40,8 @@ const STEPS = [
   ['docspg', postGrad, 'Do you have your M.Tech / PG marks memos, PC, CMM and OD (and Ph.D. certificate, if any)?', 'Mee M.Tech / PG memos, PC, CMM, OD (Ph.D. certificate unte adi kooda) unnaya?'],
   ['docsexp', (a) => !noTeaching(a), 'Do you have your previous experience certificates and relieving letters?', 'Mee experience certificates, relieving letters unnaya?'],
   ['email', null, 'May I have your email ID, please?', 'Mee email ID cheppandi?'],
+  // founder 2026-12-08: "resume pampinchandi ani adagadam ledu"
+  ['resume', null, 'Please send your resume here as a PDF or Word file. (If it is not ready now, you can send it later.)', 'Mee resume ikkade PDF / Word file ga pampandi. (Ippudu ready lekapothe tarvata pampavachu.)'],
   // what we hold is shown above this question (founder 2026-12-05)
   ['confirm', null, 'Are these details correct? Reply Yes, or send the correct one (example: Location: Guntur).', 'Ee details anni correct ga unnaya? Correct ayite Yes anandi, tappu unte correct detail pampandi (example: Location: Guntur).'],
   ['consent', null, 'May we save your details in our candidate database to contact you for suitable openings? (Yes / No)', 'Suitable openings kosam mee details maa database lo save cheyyochaa? (Yes / No)'],
@@ -84,6 +86,9 @@ const NAMES_A_SLOT = /^\s*[1-6](?![\d%])|\d{1,2}([:.]\d{2})?\s*(a\.?m|p\.?m|ki\b
 const ASKING = /\b(let me know|may i know|can i know|could you (tell|share|explain)|tell me|(i )?want to know|please (share|explain|tell)|explain|(first |pls |please )?(share|send|give) (me|us|the|those|these|this|that|details|position|job|list)\b)\b|\b(what|which|where|when|why|how)\b(?!\s+(is|i|we)\b)/i;
 // "this job is fine": an answer to our "this job role, or another role / industry?"
 const STAY = /^\s*(ok|okay|okk+|k|yes|ya|yeah|sure|fine|sare|sari|avunu|avnu|interested|i am interested|i'?m interested|this (one|job|role)|same( (job|role))?|ee (job|role)( (chalu|ok|kavali))?|idhe|ide|this job is (fine|ok|okay))(\s+(sir|madam|mam|andi|only|chalu))?\s*[.!👍🙏]*\s*$/i;
+// a file sent on WhatsApp reaches us as "[Document: name.pdf]" (routes/webhooks.js, utils/waChats.mediaWords)
+const FILE = /^\s*\[Documents?: [^\]]*\]\s*$|\.(pdf|docx?)\b/i;
+const RESUME_SENT = /^sent:/;
 const isQuestion = (t) => QUESTION.test(String(t || '')) || ASKING.test(String(t || ''));
 const say = (te, en, tel) => (te ? tel : en);
 const stepOf = (key) => STEPS.find((s) => s[0] === key) || null;
@@ -218,9 +223,14 @@ function turn(input, state, campaignId, record) {
     const noted = rest.length ? `${say(te, 'Noted your correction:', 'Mee correction note chesamu:')} ${rest.join('; ').slice(0, 120)}\n\n` : '';
     return { reply: `${noted}${ask('confirm', te, s)}`, state: s };
   }
-  const objection = !isQuestion(t) && OBJECTIONS.find(([re]) => re.test(t));
+  const objection = s.key !== 'resume' && !isQuestion(t) && OBJECTIONS.find(([re]) => re.test(t));
   if (objection) return { reply: `${say(te, objection[1], objection[2])}${owed() ? `\n\n${owed()}` : ''}`, state: s };
 
+  // a resume file sent when nothing was asked: kept, and the team adds it to the profile
+  if (!s.key && FILE.test(t) && !RESUME_SENT.test(String(s.answers.resume || ''))) {
+    s.answers.resume = `sent: ${t.slice(0, 120)}`;
+    return { reply: say(te, 'We have received your resume, and our team will add it to your profile.', 'Mee resume andindi andi, maa team mee profile ki add chestundi.'), state: s, handoff: `An education candidate sent the resume on WhatsApp: ${t}`.slice(0, 200) };
+  }
   if (!s.key) {
     // finished earlier without a mail id or a check of the details (founder 2026-12-05): asked now
     if (starts(t) && s.answers.consent !== undefined && s.answers.confirm === undefined) {
@@ -286,6 +296,16 @@ function turn(input, state, campaignId, record) {
       s.key = nextKey(s.answers);
       return { reply: owed(), state: s };
     }
+  }
+  // the resume: a PDF / Word file, or "later"; a photo is asked once more as a file
+  if (asked === 'resume') {
+    const later = /\b(later|tarvata|taruvata|not (ready|now|available)|don'?t have|no resume|ledu|leadu|repu|tomorrow)\b|^\s*(no|nope)\s*[.!]*\s*$/i.test(t);
+    if (!FILE.test(t) && !later && s.retried !== asked) return { reply: say(te, 'Please send the resume as a PDF or Word file (not a photo). If it is not ready now, reply "later".', 'Resume ni PDF / Word file ga pampandi (photo kaadu). Ippudu ready lekapothe "later" ani pampandi.'), state: { ...s, retried: asked } };
+    s.answers.resume = FILE.test(t) ? `sent: ${t.slice(0, 120)}` : 'later';
+    s.key = nextKey(s.answers);
+    if (s.key === 'consent' && s.answers.consent !== undefined) s.key = null;
+    const got = FILE.test(t) ? say(te, 'Received your resume.', 'Mee resume andindi andi.') : say(te, 'Okay, please send it here when it is ready.', 'Sare andi, ready ayyaka ikkade pampandi.');
+    return { reply: `${got} ${owed()}`.trim(), state: s, ...(FILE.test(t) ? { handoff: `An education candidate sent the resume on WhatsApp: ${t}`.slice(0, 200) } : {}) };
   }
   // a mail id that cannot be one is asked once more
   if (asked === 'email') {
