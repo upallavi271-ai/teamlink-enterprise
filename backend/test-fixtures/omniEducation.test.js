@@ -421,6 +421,20 @@ ${q}` }];
     assert.equal(F.turn('enduku salary adugutunnaru', { campaignId: 'c', key: 'salary', answers: { name: 'Sai' } }, 'c'), null, 'a Telugu question is answered, not taken as the salary');
     assert.ok(F.turn('experience em ledu', { campaignId: 'c', key: 'teaching', answers: { name: 'Sai', location: 'Guntur' } }, 'c').state.answers.teaching, '"em ledu" is an answer');
   }
+  // founder 2026-12-08: "IT sector - software developer role" as the other role got only "Nothing is open"; then "Ragini" got "Okay. Please ask us here."
+  {
+    let state;
+    const history = [{ role: 'assistant', content: 'Greetings from TeamLink Consultants OPC Pvt Ltd!\nMay I know your full name, please?' }, { role: 'assistant', content: 'Which city are you in now, and which area?' }];
+    const say = async (q) => { const o = await E.reply({ campaignId: 'c' }, q, { model, history: [...history], job, openJobs: async (t) => (/it software/.test(t) ? null : { list: '1. Assistant Professor - Hyderabad', matched: true }), state, save: async (s) => { state = s; }, sent: ['promo'] }); history.push({ role: 'user', content: q }, { role: 'assistant', content: o.reply }); return o.reply; };
+    await say('Currently I am not interested in Teaching');
+    await say('Okay');
+    const it = await say('IT sector - software developer role');
+    assert.match(it, /layoffs/); assert.match(it, /steadier career/); assert.match(it, /no IT opening/);
+    assert.doesNotMatch(it, /guarantee|Nothing is open/i);
+    const next = await say('Ragini');
+    assert.match(next, /which city/i);
+    assert.doesNotMatch(next, /ask us here/);
+  }
   // founder 2026-12-08: the promotion's buttons each start their own talk; the answer is searched in the ATS and the screening follows
   {
     const btnJobs = async (t) => (/ece|school/i.test(t) ? { list: `1. Opening for ${t}`, matched: true } : null);

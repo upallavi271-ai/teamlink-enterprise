@@ -222,8 +222,11 @@ function unrepeated(out, history) {
   const asked = Flow.STEPS.filter((s) => s[0] !== 'confirm').flatMap((s) => [s[2], s[3]]).filter((q) => said.includes(q));
   const strip = (text) => asked.reduce((t, q) => t.split(q).join(''), String(text || '')).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   const reply = asUs(noThanks(strip(out.reply)));
-  // never an empty answer: a message that was only the question gets a short thank you
-  const result = { ...out, reply: out.reply && !reply ? 'Okay. Do you have any other doubts? Please ask us here.' : reply };
+  // never an empty answer. Our own question of the screening is asked only while its answer is missing, so it goes again in other words (founder 2026-12-08:
+  // "Ragini" got "Okay. Please ask us here." and the chat stopped); a model reply that was only a question gets a short line
+  const own = out.written ? asUs(noThanks(out.reply)) : '';
+  const again = own ? `${/\b(andi|cheppandi|cheppagalara|entha|enti)\b/i.test(own) ? 'Sare andi, munduku veldam:' : 'Okay, let us continue:'} ${own.charAt(0).toLowerCase()}${own.slice(1)}` : '';
+  const result = { ...out, reply: out.reply && !reply ? (again || 'Okay. Do you have any other doubts? Please ask us here.') : reply };
   if (out.again && !strip(out.again)) delete result.again;
   return result;
 }
@@ -564,6 +567,11 @@ async function answer(conv, typed, deps) {
       if (deps.save) await deps.save(step.state);
       return { ctx, calls, written: true, reply: `${te ? 'Ippudu ee IT openings unnayi. Veetilo emaina meeku set avutunda?' : 'These IT openings are open now. Does any of them suit you?'}\n${it.list}` };
     }
+    // no IT opening: the honest talk, then the teaching openings when they fit in one message (a heading with its list cut away is never sent)
+    const found = await findJobs((deps.sent || [])[0] || '', mine(step.state)).catch(() => null);
+    if (deps.save) await deps.save(step.state);
+    const withList = found ? `${te ? 'Decide chese mundu, ippudu unna openings:' : 'Before you decide, these are open now:'}\n${found.list}\n\n${step.reply}` : '';
+    return { ctx, calls, written: true, reply: withList && withList.length <= 700 ? withList : step.reply };
   }
   if (step && (step.search || step.showOpen)) {
     const found = await findJobs(step.search || (deps.sent || [])[0] || '', mine(step.state)).catch(() => null);
