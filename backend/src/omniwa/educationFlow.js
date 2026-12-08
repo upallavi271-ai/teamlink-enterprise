@@ -105,7 +105,9 @@ function turn(input, state, campaignId, record) {
   const t = String(input || '').trim();
   // A new promotion in the MIDDLE of the questions keeps the place (2026-12-04: the same question came again and again); a fresh "yes" to it, or a finished chat, starts over.
   const same = state && (state.campaignId === (campaignId || null) || ((state.key || state.field) && !starts(t)));
-  const s = same ? { ...state, campaignId: campaignId || null, answers: { ...(state.answers || {}) } } : { campaignId: campaignId || null, key: null, answers: { ...((state && state.answers) || {}) } };
+  // a "yes" to a NEW promotion is a fresh application for THIS job (founder 2026-12-08: "candidate kothaga vachina vallu ani anukoni chat cheyyu"): every detail is asked again, once
+  const fresh = !same && starts(t);
+  const s = same ? { ...state, campaignId: campaignId || null, answers: { ...(state.answers || {}) } } : { campaignId: campaignId || null, key: null, answers: fresh ? {} : { ...((state && state.answers) || {}) } };
   const te = TENGLISH.test(t) || !!s.te;
   s.te = te;
   if (record) s.record = record;
@@ -221,7 +223,8 @@ function turn(input, state, campaignId, record) {
     return { reply: say(te, 'Thank you, I have noted that and we will arrange it. The interview date is final only after the college confirms it.', 'Thanks andi, note chesamu, memu arrange chestamu. College confirm chesaake interview date final avutundi.'), state: { ...s, key: null, done: true }, handoff: `Arrange an interview: ${t.slice(0, 120)}` };
   }
   // "yes iam interested" again is not a name (or any other answer): thank them and ask the owed question once more
-  if (asked !== 'consent' && starts(t) && (asked === 'name' || /int[a-z]*sted/i.test(t))) return { reply: `${say(te, 'Thank you for your interest.', 'Mee interest ki thanks andi.')} ${owed()}`, state: s };
+  // (founder 2026-12-08: a second "yes" just goes on with the questions; worded anew, so it is not taken for a repeat and dropped)
+  if (asked !== 'consent' && starts(t) && (asked === 'name' || /int[a-z]*sted/i.test(t))) { const q = owed(); return { reply: `${say(te, 'Sure, let us continue:', 'Sare andi, munduku veldam:')} ${q.charAt(0).toLowerCase()}${q.slice(1)}`, state: s }; }
   // "i already told you": say sorry and move on, never the same detail again
   if (asked !== 'consent' && Answers.COMPLAINT.test(t)) {
     s.answers[asked] = 'told earlier';

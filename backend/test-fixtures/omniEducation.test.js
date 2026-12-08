@@ -54,8 +54,9 @@ const E = require('../src/omniwa/education');
   const end = F.turn('yes', s, 'c1');
   assert.ok(end.reply.includes(F.REGISTER_LINK) && end.handoff && end.state.done);
   assert.equal(F.turn('yes', end.state, 'c1'), null, 'finished: not asked again');
+  // a "yes" to a new promotion is a fresh application for that job (founder 2026-12-08): asked again from the name
   const re2 = F.turn('yes', end.state, 'c2');
-  assert.ok(re2.state.key === null && re2.handoff && /already have your details/.test(re2.reply), 'a new promotion does not ask everything again');
+  assert.ok(re2.state.key === 'name' && /full name/.test(re2.reply) && !Object.keys(re2.state.answers).length, 'a new promotion starts afresh');
   for (const w of ['YES IAM INTERESTED', "i'm intrested sir", 'I am looking for associate professor position']) assert.equal(F.turn(w, undefined, 'c4').state.key, 'name', w);
   assert.equal(F.turn('are you looking for me?', undefined, 'c4'), null);
   const ap = F.turn('HOW TO APLLY FOR THIS POSITION', undefined, 'c5');
@@ -254,8 +255,9 @@ const E = require('../src/omniwa/education');
 ${q}` }];
   const rq = await E.reply({}, 'any fees?', { model, history: was, job, openJobs, state: { key: 'name', answers: {} } });
   assert.match(rq.reply, /do not charge/); assert.ok(!rq.reply.includes(q));
+  // a new promotion's "Interested" is a fresh application (founder 2026-12-08, was: nothing asked again)
   const again2 = F.turn('Interested', { campaignId: 'a', key: null, done: true, answers: { name: 'Ravi', location: 'Guntur' } }, 'b');
-  assert.equal(again2.state.key, 'teaching');
+  assert.equal(again2.state.key, 'name');
   const vol = F.turn('Ravi, M.Tech CSE, fresher, expecting 4 LPA', F.turn('Interested', undefined, 'v').state, 'v').state;
   assert.equal(vol.key, 'location'); assert.ok(vol.answers.salary && vol.answers.teaching && vol.answers.qualification);
   // the founder's certificate / data / interview answers; each fits one WhatsApp reply
@@ -385,6 +387,28 @@ ${q}` }];
     assert.doesNotMatch(o.reply, /2 years|you are eligible|meeru eligible/i, q);
   }
   for (const q of ['I did MCA and M.Tech CSE, can I apply?', 'B.Tech, M.E CSE and MCA, eligible?']) assert.doesNotMatch((await E.reply({}, q, { model, history: [], job, openJobs: async () => null })).reply, /also complete an M\.Tech/, q);
+  // founder 2026-12-08: "YES" to a NEW promotion got "Sorry for repeating" and nothing was asked. It is a fresh application for THIS job: every detail is asked
+  // again, once, even when the old chat asked them all; a second "yes" goes on with the questions
+  {
+    const held = { campaignId: 'old', key: null, answers: { name: 'Kota Maneesha', location: 'Kolkata', teaching: '8 years', salary: '1 lpm', email: 'a@b.com', qualification: 'M.Tech (CSE)', preferred: 'Hyderabad', notice: '15 days', confirm: 'checked', consent: 'yes' }, done: true };
+    const history = [...F.STEPS.slice(0, 5).map((st) => ({ role: 'assistant', content: st[2] })), { role: 'assistant', content: 'Okay, we have your details.\nDo you have any other doubts? Please ask us here.' }];
+    let state = held;
+    const say = async (q) => { const o = await E.reply({ campaignId: 'new' }, q, { model, history: [...history], job, openJobs: async () => null, state, save: async (s) => { state = s; }, sent: [] }); history.push({ role: 'user', content: q }, { role: 'assistant', content: o.reply }); return o.reply; }; // eslint-disable-line no-await-in-loop
+    let said = await say('YES');
+    assert.doesNotMatch(said, /Sorry for repeating|other doubts|have your details/);
+    assert.match(said, /full name/);
+    said = await say('yes');
+    assert.match(said, /full name/);
+    assert.doesNotMatch(said, /Sorry for repeating|doubts/);
+    assert.match(await say('Kota Maneesha'), /Which city/);
+    assert.match(await say('Hyderabad, Kukatpally'), /teaching experience/);
+    assert.match(await say('8 years'), /expected salary/);
+    assert.match(await say('6 LPA'), /qualification/);
+    // the same promotion: "YES" after "any doubts?" is not "Sorry for repeating"
+    const o3 = await E.reply({ campaignId: 'old' }, 'YES', { model, history: [{ role: 'assistant', content: 'Okay, we have your details.\nDo you have any other doubts? Please ask us here.' }], job, openJobs: async () => null, state: held, save: async () => {}, sent: [] });
+    assert.doesNotMatch(o3.reply, /Sorry for repeating/);
+    assert.match(o3.reply, /update you here/);
+  }
   // founder 2026-12-08: the promotion's buttons each start their own talk; the answer is searched in the ATS and the screening follows
   {
     const btnJobs = async (t) => (/ece|school/i.test(t) ? { list: `1. Opening for ${t}`, matched: true } : null);

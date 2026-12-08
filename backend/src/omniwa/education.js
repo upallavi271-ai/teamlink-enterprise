@@ -202,6 +202,7 @@ function jobText(job) {
 const asUs = (text) => String(text || '').replace(/\b(our|the|a|maa)\s+(senior\s+)?(recruiter|recruitment team)\s+will\b/gi, 'we will').replace(/\b(our|the|a|maa)\s+(senior\s+)?(recruiter|recruitment team)\b/gi, 'our team').replace(/(?<!\bhr )\brecruiters?\b/gi, 'team').replace(/(^|[.!?]\s+)we will/g, (m, a) => `${a}We will`);
 const noThanks = (text) => String(text || '').replace(/[^.!?\n]*\b(thank ?you|thanks|thank u)\b[^.!?\n]*[.!]*[ \t]*/gi, '').replace(/\n{3,}/g, '\n\n').trim();
 
+const GREETING = /Greetings from TeamLink Consultants OPC|TeamLink Consultants OPC Pvt Ltd nunchi namaskaram/i;
 function unrepeated(out, history) {
   // the very same message is never sent twice in a row
   const last = (history || []).filter((m) => m.role === 'assistant').slice(-1)[0];
@@ -213,7 +214,11 @@ function unrepeated(out, history) {
   if (list.split('\n').length > 2 && (history || []).some((m) => m.role === 'assistant' && String(m.content).includes(list))) {
     return { ...out, reply: 'These are all the openings we have for this right now (listed above). Which one would you like? If you are looking for a different role, please tell us the role.' };
   }
-  const said = (history || []).filter((m) => m.role === 'assistant').map((m) => m.content).join('\n');
+  // only what was asked since our last greeting counts: a new promotion's chat starts with one and asks everything again (founder 2026-12-08)
+  const ours = (history || []).filter((m) => m.role === 'assistant').map((m) => String(m.content));
+  const greeted = (m) => GREETING.test(m);
+  const from = ours.map(greeted).lastIndexOf(true);
+  const said = greeted(String(out.reply || '')) ? '' : ours.slice(Math.max(from, 0)).join('\n');
   const asked = Flow.STEPS.filter((s) => s[0] !== 'confirm').flatMap((s) => [s[2], s[3]]).filter((q) => said.includes(q));
   const strip = (text) => asked.reduce((t, q) => t.split(q).join(''), String(text || '')).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   const reply = asUs(noThanks(strip(out.reply)));
@@ -375,8 +380,16 @@ async function answer(conv, typed, deps) {
   const fixed = trustReply(input);
   // the question about this job that is still owed follows every other answer
   const owed = Flow.again(deps.state);
-  if (deps.state && deps.state.done && !deps.state.key && !deps.state.field && !deps.state.awaitTime && !deps.state.nearOffer && onlyOkay(input)) {
-    return { ctx, calls, written: true, reply: anyDoubts(TENGLISH.test(String(input || '')) || !!deps.state.te) };
+  // a "YES" to a NEW promotion is not this "okay": the chat starts again for it (founder 2026-12-08)
+  const newPromo = !!(conv && conv.campaignId && deps.state && (deps.state.campaignId || null) !== conv.campaignId && YES.test(String(input || '')));
+  if (deps.state && deps.state.done && !deps.state.key && !deps.state.field && !deps.state.awaitTime && !deps.state.nearOffer && onlyOkay(input) && !newPromo) {
+    const sp = TENGLISH.test(String(input || '')) || !!deps.state.te;
+    // "any doubts?" was our last message: their "yes / ok" is not met by "Sorry for repeating" (founder 2026-12-08)
+    const lastSaid = (deps.history || []).filter((m) => m.role === 'assistant').slice(-1)[0];
+    if (lastSaid && /other doubts|doubts unnaya/i.test(String(lastSaid.content))) {
+      return { ctx, calls, written: true, reply: sp ? 'Sare andi, note chesamu. Next step gurinchi maa team ikkade update chestundi. Emaina question unte eppudaina adagandi.' : 'Okay, noted. Our team will update you here about the next step. You can ask any question here anytime.' };
+    }
+    return { ctx, calls, written: true, reply: anyDoubts(sp) };
   }
   const named = Jobs.specialityOf(input);
   const spec = named || (/special[iz]|\bwhich (branch|department)\b/i.test(String(input || '')) && deps.state && Jobs.specialityOf(deps.state.speciality));
