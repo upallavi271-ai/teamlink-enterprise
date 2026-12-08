@@ -18,6 +18,7 @@ const prisma = require('../db');
 const D = require('./attendanceDays');
 const PC = require('./payrollCycle');
 const LM = require('./leaveMonths');
+const LR = require('./payrollLeaveRule');
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const pad = (n) => String(n).padStart(2, '0');
@@ -86,4 +87,38 @@ async function carryIn(employees, month, policy, settings) {
   return res;
 }
 
-module.exports = { carryIn };
+// THIS MONTH SO FAR (founder 2026-12-08: "ee month nov16 to dec 15 leaves mention cheyaledha"): the running leave month's leave up to
+// now, read fresh each time - the free day, the saved days it uses and anything beyond them, by the allocation salary uses
+// (utils/payrollLeaveRule.js: earliest first; a leave still waiting can take the free day but never a saved day), with sandwich days left out
+// in the months the saved days leave them out. `carry` = carryIn(...) for the same month (the days saved going into it).
+// -> Map(employeeId -> { month, label, rangeText, used, waiting, sandwich, free, fromSaved, beyond, savedAfter } | { ..., away: true })
+async function thisMonth(employees, month, policy, settings, carry) {
+  const freeDays = Number(policy.paidLeaveDaysPerMonth || 0);
+  const lm = await LM.load(settings);
+  const c = PC.cycleOf(month, lm.cycle);
+  const skip = !!(lm.noSandwichUntil && month <= lm.noSandwichUntil);
+  const un = PC.unapprovedRuleFor(month, settings.unapproved);
+  const gaps = await D.rejoinGapsFor(prisma, employees.map((e) => e.id));
+  const { days } = await D.loadDays(prisma, { employees, from: c.from, to: c.to, cfg: policy });
+  const out = new Map();
+  employees.forEach((e) => {
+    const joined = e.dateOfJoining ? new Date(e.dateOfJoining).toISOString().slice(0, 10) : null;
+    if (joined && joined > c.to) return;
+    const base = { month, label: c.label, rangeText: c.rangeText, from: c.from, to: c.to };
+    if ((gaps.get(e.id) || []).some((g) => g.from <= c.to && g.to >= c.from)) { out.set(e.id, { ...base, away: true }); return; }
+    const all = days(e);
+    const rows = skip ? all.filter((r) => !r.sandwich) : all;
+    const sandwich = r2(all.filter((r) => skip && r.sandwich && r.counted).reduce((n, r) => n + (Number(r.leave) || 0), 0));
+    const saved = (carry && carry.get(e.id) ? carry.get(e.id).saved : 0) || 0;
+    const a = LR.allocate(rows, { paidLeave: freeDays, days: un.active ? un.days : null, carry: saved });
+    const used = r2(rows.filter((r) => r.counted).reduce((n, r) => n + (Number(r.leave) || 0), 0));
+    const waiting = r2(rows.filter((r) => r.counted && LR.isLeavePending(r)).reduce((n, r) => n + (Number(r.pending) || 0), 0));
+    const free = r2([...a.byDate.values()].reduce((n, p) => n + p.free, 0));
+    // what the saved days will be after this month if nothing changes (the same arithmetic carryIn uses once the month is over)
+    const savedAfter = used <= freeDays ? r2(saved + freeDays - used) : r2(saved - Math.min(saved, r2(used - freeDays)));
+    out.set(e.id, { ...base, used, waiting, sandwich, free, fromSaved: a.carryUsed, beyond: a.leaveCost, savedAfter });
+  });
+  return out;
+}
+
+module.exports = { carryIn, thisMonth };

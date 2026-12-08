@@ -1284,14 +1284,17 @@ async function monthlyData(employees, year) {
 // CARRY-FORWARD LEAVE, TO BE SEEN (founder 2026-12-04: "where do I see that this employee has carry forward leaves"): the days saved from
 // the earlier pay months of this year, exactly as salary and the approval rule work them out (utils/payrollLeaveCarry.js). Map(id -> {
 // saved, months }) for the running pay month, or null while the carry-forward rule is off.
-async function carryNow(employees) {
+async function carryNow(employees, withCurrent = false) {
   const settings = await PC.getSettings();
   const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
   const month = PC.monthOfDate(today, settings.cycle).month;
   if (!PC.carryRuleFor(month, settings.carry).active) return null;
   const policyCfg = (await prisma.hrConfig.findFirst()) || {};
-  const of = await require('../utils/payrollLeaveCarry').carryIn(employees, month, policyCfg, settings); // eslint-disable-line global-require
-  return { month, label: PC.cycleOf(month, settings.cycle).label, of };
+  const LC = require('../utils/payrollLeaveCarry'); // eslint-disable-line global-require
+  const of = await LC.carryIn(employees, month, policyCfg, settings);
+  // this month so far: only when ONE person is asked for (the Month-wise carry box), not for whole lists
+  const now = withCurrent && employees.length === 1 ? await LC.thisMonth(employees, month, policyCfg, settings, of) : null;
+  return { month, label: PC.cycleOf(month, settings.cycle).label, of, now };
 }
 
 router.get('/carry-forward', async (req, res, next) => {
@@ -1301,12 +1304,12 @@ router.get('/carry-forward', async (req, res, next) => {
     const one = String(req.query.employeeId || '');
     // one person: within the same scope, never instead of it
     const employees = await prisma.employee.findMany({ where: one ? { AND: [scope, { id: one }] } : scope });
-    const c = await carryNow(employees);
+    const c = await carryNow(employees, !!one);
     if (!c) return res.json({ active: false, rows: {} });
     const rows = {};
     employees.forEach((e) => {
       const v = c.of.get(e.id);
-      if (v) rows[e.id] = { saved: v.saved, months: v.months.filter((m) => m.saved > 0 || m.covered > 0 || m.away || m.sandwich > 0).map((m) => ({ month: m.month, label: m.label, used: m.used, saved: m.saved, covered: m.covered, away: !!m.away, ended: m.ended || 0, sandwich: m.sandwich || 0 })) };
+      if (v) rows[e.id] = { saved: v.saved, months: v.months.filter((m) => m.saved > 0 || m.covered > 0 || m.away || m.sandwich > 0).map((m) => ({ month: m.month, label: m.label, used: m.used, saved: m.saved, covered: m.covered, away: !!m.away, ended: m.ended || 0, sandwich: m.sandwich || 0 })), ...(c.now && c.now.get(e.id) ? { current: c.now.get(e.id) } : {}) };
     });
     return res.json({ active: true, month: c.month, label: c.label, rows });
   } catch (err) { return next(err); }

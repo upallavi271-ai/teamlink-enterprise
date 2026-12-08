@@ -111,6 +111,28 @@ function useCarry(params, on, again) {
   return carry;
 }
 
+// The running leave month so far (founder 2026-12-08): the free day, the saved days it uses, anything beyond, and what is still waiting.
+const dd = (n) => `${n} day${n === 1 ? '' : 's'}`;
+function ThisMonthLine({ m }) {
+  if (m.away) return <div data-testid="carry-this-month"><b>This month ({m.rangeText}):</b> away (left / rejoined) - no free day.</div>;
+  const parts = [];
+  if (m.used > 0) {
+    parts.push(`${dd(m.used)} of leave so far`);
+    if (m.free > 0) parts.push(`${m.free} free day`);
+    if (m.fromSaved > 0) parts.push(`${m.fromSaved} from saved`);
+    if (m.beyond > 0) parts.push(`${m.beyond} beyond the saved days (LOP)`);
+  } else {
+    parts.push('no approved leave yet - the free day is not used');
+  }
+  if (m.waiting > 0) parts.push(`${dd(m.waiting)} waiting for approval (not counted until approved)`);
+  if (m.sandwich > 0) parts.push(`${m.sandwich} sandwich day${m.sandwich === 1 ? '' : 's'} not counted`);
+  return (
+    <div data-testid="carry-this-month">
+      <b>This month ({m.rangeText}) so far:</b> {parts.join(' · ')}. Saved after this month if nothing changes: <b>{m.savedAfter}</b>.
+    </div>
+  );
+}
+
 // One person's saved days, with the months they came from.
 function CarryBox({ employeeId }) {
   const carry = useCarry({ employeeId, includeRelieved: 1 }, !!employeeId, 0);
@@ -120,6 +142,7 @@ function CarryBox({ employeeId }) {
     <div className="lvx-split" data-testid="carry-box" style={{ margin: '0 18px 10px' }}>
       <div><b>Carry-forward leave: {mine.saved} day{mine.saved === 1 ? '' : 's'} saved</b> (as of the pay month {carry.label}).</div>
       <div className="lvx-muted">Each pay month has 1 free leave day. The unused ones are saved until 31 Dec, and extra approved leave uses them.</div>
+      {mine.current && <ThisMonthLine m={mine.current} />}
       {mine.months.length > 0 && (
         <div className="lvx-muted">{mine.months.map((m) => `${m.label}: ${m.away ? `away${m.ended > 0 ? ` (${m.ended} saved before leaving ended)` : ''}` : ''}${m.saved > 0 ? `+${m.saved} saved` : ''}${m.covered > 0 ? `${m.covered} used` : ''}${m.sandwich > 0 ? ` (${m.sandwich} sandwich day${m.sandwich === 1 ? '' : 's'} not counted)` : ''}`).join(' · ')}</div>
       )}

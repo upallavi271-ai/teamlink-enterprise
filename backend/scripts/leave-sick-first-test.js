@@ -260,6 +260,25 @@ async function mk(tag, role) {
     ok((await LM.getSettings()).noSandwichUntil === null, 'a second company running this code counts sandwich days (nothing set)');
     if (companyWas === undefined) delete process.env.COMPANY_KEY; else process.env.COMPANY_KEY = companyWas;
     ok((await LM.getSettings()).noSandwichUntil === (lmWas ? lmCur.noSandwichUntil : '2026-12'), 'TeamLink: not counted for all of 2026');
+    // this month so far (founder 2026-12-08: "ee month nov16 to dec 15 leaves mention cheyaledha"), for one person
+    const cur = await mk('CUR', 'EMPLOYEE');
+    r = await call(hr.t, 'GET', `/leave/carry-forward?employeeId=${cur.e.id}`);
+    let cm = r.body.rows[cur.e.id] && r.body.rows[cur.e.id].current;
+    const savedIn = r.body.rows[cur.e.id] ? r.body.rows[cur.e.id].saved : null;
+    ok(cm && cm.used === 0 && cm.waiting === 0 && cm.savedAfter === savedIn + 1 && cm.rangeText, `this month (${cm && cm.rangeText}) so far: no leave yet, the free day is still there (${savedIn} -> ${savedIn + 1} after the month)`, [savedIn, cm]);
+    const [c1, c2, c3] = await runOf(nowMonth, 0, 3);
+    for (const d of [c1, c2]) { const x = await apply(cur, d); await approve(x.body.id); }
+    x = await apply(cur, c3);
+    ok(x.status === 201, 'a third leave is applied and left waiting', [x.status, x.text.slice(0, 200)]);
+    r = await call(hr.t, 'GET', `/leave/carry-forward?employeeId=${cur.e.id}`);
+    cm = r.body.rows[cur.e.id] && r.body.rows[cur.e.id].current;
+    ok(cm && cm.used === 2 && cm.free === 1 && cm.fromSaved === 1 && cm.beyond === 0 && cm.waiting === 1 && cm.savedAfter === savedIn - 1, `${c1} + ${c2} approved, ${c3} waiting: 1 free day, 1 from saved, 1 waiting, ${savedIn - 1} saved after the month`, cm);
+    await approve(x.body.id);
+    r = await call(hr.t, 'GET', `/leave/carry-forward?employeeId=${cur.e.id}`);
+    cm = r.body.rows[cur.e.id] && r.body.rows[cur.e.id].current;
+    ok(cm && cm.used === 3 && cm.fromSaved === 2 && cm.waiting === 0 && cm.savedAfter === savedIn - 2, 'approved: 2 from saved', cm);
+    r = await call(hr.t, 'GET', '/leave/carry-forward');
+    ok(r.body.rows[cur.e.id] && !r.body.rows[cur.e.id].current, 'the whole list does not work it out (one person only)', r.body.rows[cur.e.id]);
     await prisma.appSetting.deleteMany({ where: { key: PC.CARRY_KEY } });
     await wait(3500);
     r = await call(hr.t, 'GET', '/leave/carry-forward');
