@@ -444,8 +444,11 @@ ${q}` }];
     // only the B.Tech openings, nothing about other qualifications (founder 2026-12-08)
     assert.match(o.reply, /open now for B\.Tech:\n1\. Teacher\n2\. Lab Assistant/);
     assert.doesNotMatch(o.reply, /AICTE|M\.E\b|Faculty –|Assistant professor -|Professor -|M\.Tech - CSE/);
+    // and asked to tell us when they finish an M.Tech (founder 2026-12-08)
+    assert.match(o.reply, /If you complete an M\.Tech in the future, please let us know here/);
     o = await ask('any openings?', { qualification: 'B.Tech' }, '1. Faculty – CSE\n2. Professor - Hyderabad');
-    assert.match(o.reply, /no opening for B\.Tech/); assert.doesNotMatch(o.reply, /M\.Tech|AICTE/); assert.ok(o.ctx.handoff);
+    assert.match(o.reply, /no opening for B\.Tech/); assert.match(o.reply, /complete an M\.Tech in the future/); assert.doesNotMatch(o.reply, /AICTE/); assert.ok(o.ctx.handoff);
+    assert.doesNotMatch((await ask('any openings?', { qualification: 'M.Tech CSE' })).reply, /in the future/);
     o = await ask('nenu btech matrame chesanu, openings unnaya?', {});
     assert.match(o.reply, /B\.Tech ki ippudu unna openings/);
     o = await ask('any openings?', { qualification: 'M.Tech CSE' });

@@ -587,9 +587,11 @@ async function answer(conv, typed, deps) {
       // only what the ATS has open for their qualification; nothing about other qualifications (founder 2026-12-08: "btech lo openings unte ave cheppali, not about
       // other qualifications"; "ATS lo check cheyali, lekapothe matrame cheppali")
       const q = profile.label;
-      if (found) return { ctx, calls, written: true, reply: `${te ? `${q} ki ippudu unna openings ivi andi:` : `These openings are open now for ${q}:`}\n${found.list}${Flow.again(state)}` };
+      // a B.Tech is asked to tell us when they finish an M.Tech (founder 2026-12-08: "future lo M.Tech chesthe naaku inform cheyyandi ani cheppali")
+      const later = profile.ugOnly ? `\n${te ? 'Future lo M.Tech complete chesthe ikkade maaku cheppandi; mee profile update chesi, aa openings kuda cheptamu.' : 'If you complete an M.Tech in the future, please let us know here; we will update your profile and share those openings too.'}` : '';
+      if (found) return { ctx, calls, written: true, reply: `${te ? `${q} ki ippudu unna openings ivi andi:` : `These openings are open now for ${q}:`}\n${found.list}${later}${Flow.again(state)}` };
       ctx.handoff = `An education candidate (${q}) asked for openings, and none is open for ${q}`;
-      return { ctx, calls, written: true, reply: `${te ? `Ippudu ${q} ki opening maa daggara ledu andi. Mee profile note chesamu; opening raagane ikkade cheptamu.` : `Right now we have no opening for ${q}. We have noted your profile and will tell you here as soon as one opens.`}${Flow.again(state)}` };
+      return { ctx, calls, written: true, reply: `${te ? `Ippudu ${q} ki opening maa daggara ledu andi. Mee profile note chesamu; opening raagane ikkade cheptamu.` : `Right now we have no opening for ${q}. We have noted your profile and will tell you here as soon as one opens.`}${later}${Flow.again(state)}` };
     }
     if (found) {
       const state = deps.state && deps.state.key ? deps.state : { campaignId: conv.campaignId || null, key: 'name', answers: {}, te };
