@@ -35,6 +35,8 @@ export function officeParams(f, pv) {
     mode: v(f.mode),
     source: v(f.source),
     repeats: v(f.repeats),
+    // founder 2026-12-08: one month with no split = "This month": counted by the day it was paid
+    dateBy: !isAllTime(pv) && !v(f.repeats) && String(pv.from).slice(0, 7) === String(pv.to).slice(0, 7) ? 'paid' : undefined,
     from: isAllTime(pv) ? undefined : pv.from,
     to: isAllTime(pv) ? undefined : pv.to,
   };

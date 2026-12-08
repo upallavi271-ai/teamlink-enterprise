@@ -96,7 +96,7 @@ export default function Office() {
 
   // The KPI chips and the GST position: the same filters as the table.
   const factsKey = JSON.stringify({
-    period, repeats: params.repeats, from: params.from, to: params.to, q: qDeb.trim() || undefined, category: params.category, vendor: params.vendor, gst: params.gst, status: params.status, mode: params.mode,
+    period, repeats: params.repeats, dateBy: params.dateBy, from: params.from, to: params.to, q: qDeb.trim() || undefined, category: params.category, vendor: params.vendor, gst: params.gst, status: params.status, mode: params.mode,
   });
   useEffect(() => {
     if (!allowed) return undefined;

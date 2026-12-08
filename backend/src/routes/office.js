@@ -1304,7 +1304,8 @@ function ledgerFilter(q) {
   const gstKey = gstKeyOf(q.gst);
   const term = String(q.q || '').trim().toLowerCase();
   const tests = {
-    date: from || to ? (r) => !!r.expenseDate && (!from || r.expenseDate >= from) && (!to || r.expenseDate <= to) : null,
+    // founder 2026-12-08: "This month" goes by the day the money went out (payDay, stamped by stampPayDays), the bill date when unpaid
+    date: from || to ? (r) => { const d = q.dateBy === 'paid' ? (r.payDay || r.expenseDate) : r.expenseDate; return !!d && (!from || d >= from) && (!to || d <= to); } : null,
     category: cats.length ? (r) => cats.includes(r.category) : null,
     vendor: vens.length ? (r) => vens.includes(vendorLabel(r)) : null,
     mode: modes.length ? (r) => modes.includes(r.paymentMode || '') : null,
@@ -1343,6 +1344,7 @@ async function ledgerData(q) {
   const CP = require('../utils/cardPayment'); // eslint-disable-line global-require
   const askedCard = listParam(q.category).some((c) => CP.isCardPayment({ category: c }));
   const decorated = expenses.map((e) => decorate(e, vendorMap)).filter((r) => r.entryKind !== 'hand' && (askedCard || !CP.isCardPayment(r)));
+  if (q.dateBy === 'paid') await stampPayDays(decorated);
   const lf = ledgerFilter(q);
   const books = decorated.filter((r) => r.approvalStatus !== 'REJECTED');
   // "Other (old status)" may list an old REJECTED row; every other view is the books.
@@ -1440,6 +1442,11 @@ function paymentDateFacts(r, txnDates) {
   if (r.bankTxnId) return { date: null, source: null }; // linked line gone: show no date rather than the sync time
   const marked = r.approvalStatus === 'REIMBURSED' ? isoDateOf(r.reimbursedAt || r.paidAt) : isoDateOf(r.paidAt);
   return { date: marked, source: marked ? 'marked' : null };
+}
+async function stampPayDays(rows) {
+  const dates = await txnDatesFor(rows);
+  rows.forEach((r) => { r.payDay = paymentDateFacts(r, dates).date || null; });
+  return rows;
 }
 async function txnDatesFor(rows) {
   const ids = [...new Set(rows.map((r) => r.bankTxnId).filter(Boolean))];
@@ -1961,6 +1968,13 @@ router.get('/overview', async (req, res) => {
   const scope = await officeScope(req.query);
   const lf = ledgerFilter({ ...req.query, from: undefined, to: undefined });
   if (lf.active) scope.inPeriod = lf.run(scope.inPeriod);
+  // "This month": the cards count the bills PAID in the period (the GST position stays on the bill date)
+  let kpiRows = scope.inPeriod;
+  if (req.query.dateBy === 'paid' && !scope.range.all) {
+    await stampPayDays(scope.all);
+    const inR = (r) => { const d = r.payDay || r.expenseDate; return !!d && d >= scope.range.from && d <= scope.range.to; };
+    kpiRows = lf.run(scope.all.filter(inR));
+  }
   const company = (await prisma.company.findFirst()) || {};
   const facts = officeFacts(scope, company);
   const { range } = scope;
@@ -1972,7 +1986,7 @@ router.get('/overview', async (req, res) => {
     ...facts,
     // founder 2026-12-07: in the split view the cards carry each yearly bill's share of the months, as the table does
     kpi: ledgerTotals(String(req.query.repeats || '') === 'NotYearly' && range.from && range.to && !range.all
-      ? scope.inPeriod.concat(yearlyShares(scope.all, lf.tests, range.from, range.to)) : scope.inPeriod),
+      ? scope.inPeriod.concat(yearlyShares(scope.all, lf.tests, range.from, range.to)) : kpiRows),
     statutory: CAL_DUE,
   });
 });
