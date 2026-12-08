@@ -230,6 +230,8 @@ const NO_PDF = { pdf: false };
 // PAN / Aadhaar / bank: HR, Admin, Super Admin only. Revenue / fee: Admin only.
 const SENSITIVE = { pdf: false, sensitive: true };
 const REVENUE = { pdf: false, revenue: true };
+// an agreement's terms: never for a TL / STL / Recruiter / HR login (utils/agreementPrivacy.js blindTo)
+const AGREEMENT = { pdf: false, agreement: true };
 
 const reqTitle = (r) => (r.requirement && (r.requirement.title || r.requirement.name)) || '';
 // The shared columns of the four Interviews & Joining workspaces.
@@ -320,19 +322,45 @@ const EXPORTS = {
       ['Status', (c) => c.status || ''],
       ['Priority', (c) => c.priority || '', NO_PDF],
       ['Owning Department', (c) => c.ownerDepartment || ''],
+      // THE ADDRESS, EVERY CONTACT AND THE AGREEMENT'S TERMS (founder 2026-12-08: "address, agreement lo terms & conditions etc...
+      // contact numbers ivi anni export cheyyali kadha?"): the client form's fields that the file left out
+      ['Address', (c) => [c.houseNumber, c.street, c.landmark, c.area].map((x) => String(x || '').trim()).filter(Boolean).join(', '), NO_PDF],
       ['City', (c) => c.location || '', NO_PDF],
       ['State', (c) => c.state || '', NO_PDF],
+      ['Pincode', (c) => c.pincode || '', NO_PDF],
+      ['Country', (c) => c.country || '', NO_PDF],
+      ['Website', (c) => c.website || '', NO_PDF],
+      ['Landline', (c) => c.landline || '', NO_PDF],
       ['Primary Contact', (c) => c.contactName || ''],
+      ['Contact Designation', (c) => c.contactDesignation || '', NO_PDF],
       ['Contact Phone', (c) => c.contactPhone || ''],
+      ['Contact WhatsApp', (c) => c.contactWhatsApp || '', NO_PDF],
       ['Contact Email', (c) => c.contactEmail || '', NO_PDF],
       ['Secondary Contact', (c) => c.secondaryContactName || '', NO_PDF],
       ['Secondary Phone', (c) => c.secondaryContactPhone || '', NO_PDF],
+      ['Secondary Email', (c) => c.secondaryContactEmail || '', NO_PDF],
+      ['Billing Contact', (c) => c.billingContactName || '', NO_PDF],
+      ['Billing Phone', (c) => c.billingContactPhone || '', NO_PDF],
+      ['Billing Email', (c) => c.billingContactEmail || '', NO_PDF],
+      ['Recruitment Contact', (c) => c.recruitmentContactName || '', NO_PDF],
+      ['Recruitment Phone', (c) => c.recruitmentContactPhone || '', NO_PDF],
+      ['Recruitment Email', (c) => c.recruitmentContactEmail || '', NO_PDF],
       ['GST Number', (c) => c.gst || '', NO_PDF],
       ['PAN', (c) => c.pan || '', SENSITIVE],
       ['TAN', (c) => c.tan || '', SENSITIVE],
       ['Agreement Status', (c) => agreementStatusLabel(c.agreementStatus) || c.agreementStatus || ''],
+      ['Agreement ID', (c) => c.agreementId || '', AGREEMENT],
+      ['Agreement Start', (c) => c.agreementStart || ymd(c.agreementActivatedAt), AGREEMENT],
       ['Agreement Expiry', (c) => c.agreementEnd || '', NO_PDF],
+      ['Signed By', (c) => [c.agreementSignedBy, c.agreementSignedByTitle].filter(Boolean).join(', '), AGREEMENT],
       ['Fee %', (c) => c.agreementFeePercent ?? '', REVENUE],
+      ['Payment Terms', (c) => c.paymentTerms || '', AGREEMENT],
+      ['Payment Due', (c) => c.paymentDue || '', AGREEMENT],
+      ['Invoice Trigger', (c) => c.invoiceTrigger || '', AGREEMENT],
+      ['Replacement Guarantee', (c) => c.guaranteePeriod || '', AGREEMENT],
+      ['GST %', (c) => c.gstPercent ?? '', AGREEMENT],
+      ['TDS %', (c) => c.tdsPercent ?? '', AGREEMENT],
+      ['Commercial Notes', (c) => c.commercialNotes || '', REVENUE],
       ['Revenue invoiced (₹)', (c) => c.revenue ?? '', REVENUE],
       ['BDE Owner', (c) => c.bdeOwner || '', NO_PDF],
       ['Account Manager', (c) => c.accountManager || '', NO_PDF],
@@ -776,6 +804,7 @@ async function runExport(req, res) {
   let columns = typeof def.columns === 'function' ? def.columns(state) : def.columns;
   // PAN / Aadhaar / bank only for HR / Admin / Super Admin; revenue only Admin.
   columns = columns.filter((c) => !(c[2] && c[2].sensitive && !access.sensitive) && !(c[2] && c[2].revenue && !access.revenue));
+  if (require('../utils/agreementPrivacy').blindTo(req.user)) columns = columns.filter((c) => !(c[2] && c[2].agreement)); // eslint-disable-line global-require
   // CANDIDATE CONTACT AND SALARY (Role Catalog switch, user 2026-10-09) and the
   // BDE team's cut: the columns go, not only the values. (The rows come from the
   // screens' own endpoints, which already left the fields out.)

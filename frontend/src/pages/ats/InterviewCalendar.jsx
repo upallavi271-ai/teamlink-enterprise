@@ -1954,6 +1954,22 @@ function HistoryPanel({ dialog, setDialog }) {
   const { row } = dialog;
   return (
     <Panel title={`History — ${row.interviewCode}`} subtitle={row.candidate.name} onClose={() => setDialog(null)}>
+      {/* THE FEEDBACK IN FULL (founder 2026-12-08: "feedback ento clear ga chudataniki ravataledhu"): the row cuts it short and the
+          history line only said "Round 1 feedback — Selected", so the words themselves show here, the panel's and the client's. */}
+      {[['Interview feedback', row.internalFeedback], ['Client feedback', row.clientFeedback]].filter(([, f]) => f && (f.overall || f.recommendation)).map(([label, f]) => (
+        <div key={label} className="timeline-item" style={{ background: 'var(--surface-2, #f6f7fb)', borderRadius: 8, padding: '8px 10px', marginBottom: 8 }}>
+          <b>{label}{f.recommendation ? ` — ${f.recommendation}` : ''}</b>
+          {f.submittedBy && <span className="small-muted"> · {f.submittedBy}</span>}
+          {f.overall && <div style={{ whiteSpace: 'pre-wrap', marginTop: 4 }}>{f.overall}</div>}
+          {(f.updatedAt || f.createdAt) && <div className="timeline-date">{new Date(f.updatedAt || f.createdAt).toLocaleString()}</div>}
+        </div>
+      ))}
+      {!row.internalFeedback && !row.clientFeedback && row.feedback && (
+        <div className="timeline-item" style={{ background: 'var(--surface-2, #f6f7fb)', borderRadius: 8, padding: '8px 10px', marginBottom: 8 }}>
+          <b>Feedback{row.result ? ` — ${row.result}` : ''}</b>
+          <div style={{ whiteSpace: 'pre-wrap', marginTop: 4 }}>{row.feedback}</div>
+        </div>
+      )}
       {(row.history || []).length === 0 && <div className="small-muted">Nothing recorded yet.</div>}
       {(row.history || []).map((h) => (
         <div className="timeline-item" key={h.id}>

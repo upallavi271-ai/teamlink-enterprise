@@ -6,7 +6,7 @@
 // selectedOn = the day the selection was DECIDED, the earliest of:
 //   - a feedback (client or internal) whose recommendation is Selected, saved by a person in TeamLink,
 //   - the first move into Selected or a later step (Offer, Waiting to join, Joined) that a person made,
-//   - a move or a feedback a sheet import wrote (its history says Imported / the feedback has no TeamLink user - 587 such feedback rows
+//   - a move or a feedback a sheet import wrote (or a feedback typed in from a sheet: it starts "From the interview sheet") (its history says Imported / the feedback has no TeamLink user - 587 such feedback rows
 //     came in on 28 Nov - 1 Dec for interviews held in Aug - Nov): the interview day it carries, since the import's own date is not a
 //     selection date; with no interview day it gives no date,
 // and never later than the joining day for someone who joined with a typed joining date (a joining entered late, all steps clicked that day).
@@ -22,6 +22,7 @@ const JOINED = ['JOINED', 'HIRED'];
 // the steps before a selection: an application back at one of these is not counted as selected
 const BEFORE_SELECTED = ['NEW', 'SOURCED', 'SCREENING', 'RECRUITER_REVIEW', 'RECRUITER_APPROVED', 'TL_REVIEW', 'WITH_BDE', 'BDE_APPROVED', 'SHARED_WITH_CLIENT',
   'CLIENT_SHORTLISTED', 'INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED', 'AI_INTERVIEW', 'AI_INTERVIEW_COMPLETED'];
+const SHEET_COPY = /^\s*from the interview sheet/i; // a feedback copied from an interview sheet starts with these words
 const TTL_MS = 60 * 1000;
 let CACHE = { at: 0, map: new Map(), p: null };
 
@@ -31,7 +32,7 @@ const typedJoinDay = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v
 async function build() {
   const [evs, fbs] = await Promise.all([
     prisma.applicationStageEvent.findMany({ where: { toStage: { in: SELECTED_ON } }, select: { applicationId: true, fromStage: true, action: true, createdAt: true } }),
-    prisma.interviewFeedback.findMany({ select: { applicationId: true, recommendation: true, createdAt: true, submittedById: true } }).catch(() => []),
+    prisma.interviewFeedback.findMany({ select: { applicationId: true, recommendation: true, createdAt: true, submittedById: true, overall: true } }).catch(() => []),
   ]);
   const ids = new Set(evs.map((e) => e.applicationId));
   const apps = new Map();
@@ -55,7 +56,10 @@ async function build() {
   evs.forEach((e) => { if (JOINED.includes(e.toStage)) joinedSeen.add(e.applicationId); });
   fbs.forEach((f) => {
     if (normalizeRecommendation(f.recommendation) !== 'Selected') return;
-    offer(f.applicationId, f.submittedById ? ms(f.createdAt) : ivDay(f.applicationId, ms(f.createdAt)));
+    // copied in from an interview sheet by a person (founder 2026-12-08: Riyaz, interviewed 5 Oct, typed in from Bhavana's sheet on 7 Dec,
+    // showed as Selected this month): the interview day it carries, the same as a sheet import
+    const fromSheet = SHEET_COPY.test(String(f.overall || ''));
+    offer(f.applicationId, f.submittedById && !fromSheet ? ms(f.createdAt) : ivDay(f.applicationId, ms(f.createdAt)));
   });
   // back before Selected now, or REJECTED now (founder 2026-12-03: "selected lo rejected endhuku vacharu?" - a clean-up that marked a rejected
   // person Joined for a few minutes, or a selection that ended in a reject): not selected
