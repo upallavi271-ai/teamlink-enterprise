@@ -5,7 +5,7 @@ import './clientPosts.css';
 
 // THE "SOCIAL POSTS" CLIENT LOGIN, ON THE PHONE (2026-11-25). A client signs in with their own login and sees the posts TeamLink made for THEIR company:
 //   "Posts to approve"      each one opens full screen: the picture / video / words, the accounts and exact words it will be posted with, and two big buttons: Approve, or Reject (a reason is needed).
-//   "Approved & posted"     what they already answered and where it stands (approved, posted with the link, or "you said no, we are working on it").
+//   "Answered"              what they already answered and where it stands (approved, posted with the link, or "you said no, we are working on it"; and, when it went out all the same, where and when).
 // Server: routes/portalPosts.js -> marketing/clientPhone.js -> marketing/clientReview.js (the same approval the private link and the WhatsApp buttons use). The name on an answer is the login's own.
 const errOf = (e, d) => (e && e.response && e.response.data && e.response.data.error) || d;
 const when = (iso) => { try { return iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : ''; } catch { return ''; } };
@@ -31,6 +31,9 @@ function Card({ p, onOpen }) {
         <h3 className="cpx-title">{p.title}</h3>
         {p.preview ? <p className="cpx-preview">{p.preview}{p.preview.length >= 180 ? '…' : ''}</p> : null}
         {p.status === 'changes' && p.comment ? <div className="cpx-note">Your reason: “{p.comment}”</div> : null}
+        {p.wentOut && p.wentOut.length ? (
+          <div className="cpx-meta" style={{ marginTop: 6 }}>Posted {when(p.wentOut[0].at)} on {p.wentOut.map((x, i) => <span key={`${x.name}-${i}`}>{i ? ', ' : ''}{x.url ? <a href={x.url} target="_blank" rel="noopener noreferrer">{x.name} ({x.platformWord})</a> : `${x.name} (${x.platformWord})`}</span>)}</div>
+        ) : null}
         {p.status === 'posted' && p.postedOn.length ? (
           <div className="cpx-meta" style={{ marginTop: 6 }}>Posted on {p.postedOn.map((x, i) => <span key={`${x.name}-${i}`}>{i ? ', ' : ''}{x.url ? <a href={x.url} target="_blank" rel="noopener noreferrer">{x.name} ({x.platformWord})</a> : `${x.name} (${x.platformWord})`}</span>)}</div>
         ) : null}
@@ -173,14 +176,14 @@ export default function ClientPosts() {
       <div className="cpx-sub">The social media posts TeamLink makes for you. Look at each one, then approve it or tell us what to change.</div>
       <div className="cpx-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'approve'} className={`cpx-tab${tab === 'approve' ? ' on' : ''}`} onClick={() => go({ tab: '' })}>To approve ({d.counts.waiting})</button>
-        <button type="button" role="tab" aria-selected={tab === 'done'} className={`cpx-tab${tab === 'done' ? ' on' : ''}`} onClick={() => go({ tab: 'done' })}>Approved &amp; posted ({d.done.length})</button>
+        <button type="button" role="tab" aria-selected={tab === 'done'} className={`cpx-tab${tab === 'done' ? ' on' : ''}`} onClick={() => go({ tab: 'done' })}>Answered ({d.done.length})</button>
       </div>
       {err ? <div className="cpx-msg err">{err}</div> : null}
       {items.length === 0 ? (
         <div className="cpx-card"><div className="cpx-body" style={{ textAlign: 'center', padding: '28px 14px' }}>
           <div style={{ fontSize: 34 }} aria-hidden="true">{tab === 'done' ? '🗂️' : '🎉'}</div>
           <h3 className="cpx-title">{tab === 'done' ? 'Nothing here yet' : 'Nothing is waiting for you'}</h3>
-          <div className="cpx-meta">{tab === 'done' ? 'Posts you approve will show here, and then where they were posted.' : 'When TeamLink has a new post for you, it shows here and you get an alert.'}</div>
+          <div className="cpx-meta">{tab === 'done' ? 'Posts you answer show here, with where each one stands.' : 'When TeamLink has a new post for you, it shows here and you get an alert.'}</div>
         </div></div>
       ) : <div className="cpx-list">{items.map((p) => <Card key={p.id} p={p} onOpen={(id) => go({ post: id })} />)}</div>}
     </div>

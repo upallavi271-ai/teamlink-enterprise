@@ -141,7 +141,7 @@ export const SECTION_ICON = {
 export const POSTS_ITEMS = [
   { ...leaf('📊', '/client-home', 'Dashboard', null), when: (u) => isPostsOnlyClient(u) },
   { ...leaf('📝', '/client-posts', 'Posts to approve', null), when: (u) => isPostsOnlyClient(u) },
-  { ...leaf('✅', '/client-posts?tab=done', 'Approved & posted', null), when: (u) => isPostsOnlyClient(u) },
+  { ...leaf('✅', '/client-posts?tab=done', 'Answered', null), when: (u) => isPostsOnlyClient(u) },
   { ...leaf('📣', '/client-accounts', 'My social accounts', null), when: (u) => isPostsOnlyClient(u) },
   { ...leaf('📨', '/client-leads', 'My enquiries', null), when: (u) => isPostsOnlyClient(u) },
   { ...leaf('💳', '/client-plan', 'My plan', null), when: (u) => isPostsOnlyClient(u) }, // plans, the free week, paying online (2026-12-08)

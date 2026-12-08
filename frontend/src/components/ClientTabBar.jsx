@@ -2,7 +2,7 @@ import { Link, useLocation } from 'react-router-dom';
 import './clientTabBar.css';
 
 // THE CLIENT PHONE APP'S TAB BAR (2026-12-08). The "Social posts" client login (nav.js isPostsOnlyClient) gets four big buttons at the bottom of a PHONE screen, like an app:
-// Home, Approve, Enquiries, My plan. The menu (☰) keeps every screen (Approved & posted, My social accounts...). On a computer the bar is not shown (clientTabBar.css).
+// Home, Approve, Enquiries, My plan. The menu (☰) keeps every screen (Answered, My social accounts...). On a computer the bar is not shown (clientTabBar.css).
 // Mounted by components/Shell.jsx for that login only.
 const ICON = {
   home: <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" />,

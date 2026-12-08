@@ -1,0 +1,74 @@
+// The client's "Answered" list says where and when a picture went out, also when the client's own answer is not "Posted" (2026-12-08: a picture the client said no to was posted on
+// Facebook; the list said only "You said no" while "My social accounts" counted it as posted).
+//   node backend/test-fixtures/mkClientWentOut.test.js   (no database: the store, the company, the pictures and the posting plans are stubs)
+const assert = require('node:assert/strict');
+const path = require('path');
+
+const SRC = path.resolve(__dirname, '..', 'src');
+const stub = (rel, exports) => { const f = require.resolve(path.join(SRC, rel)); require.cache[f] = { id: f, filename: f, loaded: true, exports }; };
+
+const DAY = 864e5; const t0 = Date.parse('2026-11-25T03:55:00Z');
+const REVIEWS = [
+  { id: 'r1', kind: 'image', itemId: 'i1', status: 'changes', itemTitle: 'TeamLink Consultants · 1', comment: 'the link should be in one line', createdAt: t0, decidedAt: t0 + 3600e3, snapshot: 'snap' },
+  { id: 'r2', kind: 'image', itemId: 'i2', status: 'approved', itemTitle: 'Clinic offer', createdAt: t0, decidedAt: t0 + 3600e3, snapshot: 'snap' },
+  { id: 'r3', kind: 'image', itemId: 'i3', status: 'changes', itemTitle: 'Never posted', comment: 'other colours please', createdAt: t0, decidedAt: t0 + 3600e3, snapshot: 'snap' },
+  { id: 'r4', kind: 'content', itemId: 'w1', status: 'approved', itemTitle: 'A WhatsApp message', createdAt: t0, decidedAt: t0 + 3600e3, snapshot: 'snap' },
+];
+const POSTS = [ // OmniMkItemPost: what really went out
+  { itemId: 'i1', platform: 'facebook', accountName: 'TeamLink Nonit Consultancy', ok: 1, url: 'https://facebook.com/p/new', at: t0 + DAY + 3600e3 },
+  { itemId: 'i1', platform: 'facebook', accountName: 'TeamLink Nonit Consultancy', ok: 1, url: 'https://facebook.com/p/old', at: t0 + DAY },
+  { itemId: 'i1', platform: 'instagram', accountName: 'teamlink_ig', ok: 0, url: null, at: t0 + DAY },
+  { itemId: 'i2', platform: 'facebook', accountName: 'Clinic Page', ok: 1, url: 'https://facebook.com/p/clinic', at: t0 + DAY },
+];
+let postQueries = 0;
+const num = (v) => (v == null ? 0 : Number(v));
+stub('outreach/store.js', {
+  num, clip: (s, n) => String(s == null ? '' : s).trim().slice(0, n), iso: (v) => (num(v) ? new Date(num(v)).toISOString() : null),
+  q: async (sql, ...args) => {
+    if (sql.includes('OmniMkItemPost')) { postQueries += 1; return POSTS.filter((p) => p.ok === 1 && args.includes(p.itemId)).sort((a, b) => b.at - a.at); }
+    if (sql.includes('OmniMkClientReview')) return REVIEWS.slice();
+    return [];
+  },
+  run: async () => 0,
+});
+stub('marketing/settings.js', { getSettings: async () => ({}) });
+stub('utils/audit.js', { logAudit: async () => {} });
+stub('db.js', { client: { findUnique: async () => ({ id: 'c1', name: 'TeamLink Consultants' }) } });
+stub('marketing/clientReview.js', { ensure: async () => true, tokenOf: (id) => `tok-${id}`, snapshotOf: () => 'snap' });
+stub('marketing/images.js', { rawRow: async (id) => ({ id, mime: 'image/png', status: 'approved' }) });
+stub('marketing/content.js', { rawRow: async (id) => ({ id, texts: JSON.stringify({ whatsapp: 'Hello from TeamLink' }) }) });
+stub('marketing/itemPlan.js', {
+  summary: async (itemId) => (itemId === 'i2'
+    ? { state: 'posted', accounts: [{ accountId: 'fb9', name: 'Clinic Page', platform: 'facebook', platformWord: 'Facebook' }], results: [{ name: 'Clinic Page', platform: 'facebook', platformWord: 'Facebook', ok: true, url: 'https://facebook.com/p/clinic' }] }
+    : null),
+});
+
+const Phone = require('../src/marketing/clientPhone');
+const client = { id: 'u-client', role: 'CLIENT', clientId: 'c1', name: 'Client person' };
+
+(async () => {
+  const out = await Phone.list(client);
+  assert.equal(out.error, undefined, JSON.stringify(out));
+  const card = (id) => out.done.find((x) => x.id === id);
+
+  const no = card('r1');
+  assert.equal(no.status, 'changes'); assert.match(no.words, /You said no/);
+  assert.equal(no.wentOut.length, 1, JSON.stringify(no.wentOut));
+  assert.deepEqual(no.wentOut[0], { platform: 'facebook', name: 'TeamLink Nonit Consultancy', platformWord: 'Facebook', url: 'https://facebook.com/p/new', at: new Date(t0 + DAY + 3600e3).toISOString() });
+  console.log('PASS  a picture the client said no to, but which went out, says where and when (the newest post on each account, failed tries left out)');
+
+  assert.equal(card('r2').status, 'posted'); assert.deepEqual(card('r2').wentOut, []);
+  assert.equal(card('r2').postedOn.length, 1);
+  console.log('PASS  a real "Posted" keeps its own list of accounts and gets no second line');
+
+  assert.deepEqual(card('r3').wentOut, []);
+  console.log('PASS  a picture that never went out shows nothing more');
+
+  assert.equal(card('r4').kind, 'words'); assert.deepEqual(card('r4').wentOut, []);
+  assert.equal(postQueries, 1);
+  console.log('PASS  messages are not looked up, and the post history is read once for the whole list');
+
+  assert.deepEqual(out.counts, { waiting: 0, approved: 1, posted: 1, changes: 2 });
+  console.log('PASS  the counts are unchanged: a "no" stays a "no"');
+  process.exit(0);
+})().catch((e) => { console.error(e); process.exit(1); });

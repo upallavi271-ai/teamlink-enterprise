@@ -69,12 +69,25 @@ async function planOf(itemId, set) { try { return await require('./itemPlan').su
 
 const planWords = (plan) => (plan ? plan.accounts.map((a) => `${a.name} (${a.platformWord})`) : []);
 
+// what REALLY went out for these pictures / videos (the history every post writes: marketing/postItem.js), newest first, keyed by item. A post the team made from the Post window counts too,
+// so a card can say "it was posted" even when the client's own answer says something else (2026-12-08: a picture the client said no to was posted; the post list said "You said no" only).
+async function wentOutOf(itemIds) {
+  const ids = [...new Set(itemIds.filter(Boolean).map(String))].slice(0, 200);
+  const by = new Map(); if (!ids.length) return by;
+  try {
+    const rows = await S.q(`SELECT itemId, platform, accountName, url, at FROM "OmniMkItemPost" WHERE ok = 1 AND itemId IN (${ids.map(() => '?').join(',')}) ORDER BY at DESC`, ...ids);
+    rows.forEach((h) => { if (!by.has(h.itemId)) by.set(h.itemId, []); const l = by.get(h.itemId); if (l.some((y) => y.name === (h.accountName || '') && y.platform === h.platform)) return; l.push({ platform: h.platform || '', name: h.accountName || '', platformWord: PLATFORM_WORD[h.platform] || h.platform || '', url: h.url || '', at: S.iso(h.at) }); });
+  } catch { /* no post has ever been made */ }
+  return by;
+}
+
 // ---- the lists -----------------------------------------------------------------------------------------------------------------------------------------
 async function list(u) {
   const c = await companyOf(u); if (!c) return { error: 'Your company record was not found: contact TeamLink.', status: 404 };
   const R = require('./clientReview'); // eslint-disable-line global-require
   const rows = await myRows(c); const now = Date.now(); const set = await Cfg.getSettings();
   const waiting = []; const done = [];
+  const out = await wentOutOf(rows.filter((r) => r.kind !== 'content').map((r) => r.itemId));
   for (const r of rows) { // eslint-disable-line no-restricted-syntax
     const item = await itemOf(r.kind, r.itemId); // eslint-disable-line no-await-in-loop
     if (!item || item.deletedAt) continue; // eslint-disable-line no-continue -- removed by the team: nothing to show
@@ -87,6 +100,8 @@ async function list(u) {
       sentAt: S.iso(r.createdAt), decidedAt: S.iso(r.decidedAt), decidedByName: r.decidedByName || '', comment: r.comment || '',
       thumb: kind === 'words' ? '' : `/api/public/mk-review/${encodeURIComponent(R.tokenOf(r.id))}/file`, preview: kind === 'words' ? sample(item) : '',
       postOn: planWords(plan), postedOn: plan && plan.results ? plan.results.filter((x2) => x2.ok).map((x2) => ({ name: x2.name, platformWord: x2.platformWord, url: x2.url || '' })) : [],
+      // not "Posted" by the client's answer, but it did go out: say where and when (empty for a real "Posted", which already lists postedOn)
+      wentOut: p.status === 'posted' ? [] : (out.get(r.itemId) || []),
     };
     (p.status === 'waiting' ? waiting : done).push(x);
   }
