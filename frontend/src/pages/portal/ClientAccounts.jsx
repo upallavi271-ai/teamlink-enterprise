@@ -88,9 +88,9 @@ export default function ClientAccounts() {
         </div></div>
       ) : null}
       <div className="cpx-stats">
-        <div className="cpx-stat"><b>{d.counts.waiting}</b><span>waiting for you</span></div>
-        <div className="cpx-stat"><b>{d.counts.approved}</b><span>approved</span></div>
-        <div className="cpx-stat"><b>{d.counts.posted}</b><span>posted</span></div>
+        <div className="cpx-stat"><b>{d.counts.waiting}</b><span>Waiting for you</span></div>
+        <div className="cpx-stat"><b>{d.counts.approved}</b><span>Approved</span></div>
+        <div className="cpx-stat"><b>{d.counts.posted}</b><span>Posted</span></div>
       </div>
       {d.counts.waiting > 0 ? <Link className="cpx-btn" style={{ textDecoration: 'none', marginTop: 0, marginBottom: 14 }} to="/client-posts">Look at the {d.counts.waiting} post{d.counts.waiting === 1 ? '' : 's'} waiting for you</Link> : null}
       {d.accounts.length === 0 ? (
@@ -123,17 +123,17 @@ export default function ClientAccounts() {
           ))}
         </div>
       )}
-      {social && social.ready ? (
+      {social && social.ready && CONNECT.some(([k]) => social.ready[k]) ? ( // only what can be connected now (2026-12-08)
         <>
           <h2>Connect your accounts</h2>
           <div className="cpx-card" aria-label="Connect your accounts"><div className="cpx-body">
-            {CONNECT.map(([k, label]) => (
+            {CONNECT.filter(([k]) => social.ready[k]).map(([k, label]) => (
               <div key={k} style={{ padding: '8px 0', borderBottom: '1px solid #eef2f6' }}>
                 <div className="cpx-acct">
                   <div className="cpx-ico" aria-hidden="true">{ICON[k]}</div>
                   <div style={{ minWidth: 0, flex: 1 }}><b>{label}</b></div>
                   {social.ready[k]
-                    ? <button type="button" className="cpx-btn" style={{ width: 'auto', padding: '9px 16px', fontSize: 14 }} disabled={!!busy} onClick={() => connect(k)}>{busy === k ? 'Opening…' : 'Connect'}</button>
+                    ? <button type="button" className="cpx-btn" style={{ width: 'auto', padding: '9px 16px', fontSize: 14, marginTop: 0 }} disabled={!!busy} onClick={() => connect(k)}>{busy === k ? 'Opening…' : 'Connect'}</button>
                     : <span className="cpx-chip">Not switched on yet</span>}
                 </div>
                 {k === 'linkedin' && social.ready.linkedin ? (
@@ -143,7 +143,7 @@ export default function ClientAccounts() {
                 ) : null}
               </div>
             ))}
-            <div className="cpx-meta" style={{ marginTop: 10 }}>You sign in on Facebook, Google or LinkedIn itself. TeamLink never sees your password.</div>
+            <div className="cpx-meta" style={{ marginTop: 10 }}>You sign in on the platform itself. TeamLink never sees your password.</div>
             <div className="cpx-meta">Instagram: a Business or Creator account linked to your Facebook Page.</div>
           </div></div>
         </>

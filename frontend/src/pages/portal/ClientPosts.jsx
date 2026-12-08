@@ -83,7 +83,7 @@ function Detail({ id, onBack, onChanged }) {
     try { const r = await api.post(`/portal/client/posts/${encodeURIComponent(id)}/allow-posting`, { allowPosting: true, planKey: d.post.key }); setDone(r.data.ok || 'Thank you.'); setAllow(false); load(); if (onChanged) onChanged(); } catch (e) { setErr(errOf(e, 'It could not be saved. Please try again.')); } finally { setBusy(false); }
   };
 
-  if (!d) return (<div><button type="button" className="cpx-back" onClick={onBack}>← Back</button>{err ? <div className="cpx-msg err">{err}</div> : <div className="cpx-meta">Opening…</div>}</div>);
+  if (!d) return (<div><button type="button" className="cpx-back" onClick={onBack}>← Back</button>{err ? <div className="cpx-msg err">{err}</div> : <ClientLoading label="Opening the post…" />}</div>);
   const open = d.status === 'sent' && !d.outdated;
   const what = d.kind === 'video' ? 'video' : (d.kind === 'words' ? 'message' : 'picture');
   const post = d.post;

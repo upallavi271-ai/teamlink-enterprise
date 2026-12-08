@@ -9,6 +9,8 @@ const errOf = (e, d) => (e && e.response && e.response.data && e.response.data.e
 const when = (iso) => { try { return iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : ''; } catch { return ''; } };
 const TONE = { new: 'amber', contacted: 'blue', customer: 'green', lost: 'red' };
 const thisMonth = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 7);
+const monthWords = (m) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const stepMonth = (m, by) => { const [y, mo] = m.split('-').map(Number); const t = new Date(Date.UTC(y, mo - 1 + by, 1)); return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}`; };
 
 export default function ClientLeads() {
   const [month, setMonth] = useState(thisMonth());
@@ -33,13 +35,17 @@ export default function ClientLeads() {
         </div></div>
       ) : (
         <>
-          <input type="month" aria-label="Month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ marginBottom: 10 }} />
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
-            <span className="cpx-chip">{c.total} enquiries</span>
-            <span className="cpx-chip amber">{c.waiting} not contacted</span>
-            <span className="cpx-chip green">{c.customers} customers</span>
-            <span className="cpx-chip">{c.callPresses} call presses</span>
-            <span className="cpx-chip">{c.whatsappPresses} WhatsApp presses</span>
+          {/* the same ‹ month › steps as Home, and the numbers as boxes (2026-12-08; was a browser month box and small chips) */}
+          <div className="cpx-month" role="group" aria-label="Month">
+            <button type="button" className="cpx-step" aria-label="Previous month" disabled={month <= stepMonth(thisMonth(), -12)} onClick={() => setMonth(stepMonth(month, -1))}>‹</button>
+            <b aria-live="polite">{monthWords(month)}</b>
+            <button type="button" className="cpx-step" aria-label="Next month" disabled={month >= thisMonth()} onClick={() => setMonth(stepMonth(month, 1))}>›</button>
+            {month !== thisMonth() ? <button type="button" className="cpx-link" onClick={() => setMonth(thisMonth())}>This month</button> : null}
+          </div>
+          <div className="cpx-tiles" role="group" aria-label="This month">
+            {[[c.total, 'Enquiries'], [c.waiting, 'Not contacted'], [c.customers, 'Customers'], [c.callPresses, 'Call taps'], [c.whatsappPresses, 'WhatsApp taps']].map(([n, w]) => (
+              <div key={w} className="cpx-tile static"><b>{n}</b><span>{w}</span></div>
+            ))}
           </div>
           {!d.leads.length ? <div className="cpx-card"><div className="cpx-body cpx-meta">No enquiries in this month.</div></div> : (
             <div className="cpx-list">{d.leads.map((l) => (
@@ -49,9 +55,15 @@ export default function ClientLeads() {
                   <span className="cpx-meta">{when(l.at)} · {l.sourceWords}{l.how === 'hand' ? ' · added by TeamLink' : ''}{l.times > 1 ? ` · ${l.times} times` : ''}</span>
                 </div>
                 <h3 className="cpx-title">{l.name || 'Name not given'}</h3>
-                {l.phone ? <div><a href={`tel:+${l.phone}`}>+{l.phone}</a> · <a href={`https://wa.me/${l.phone}`} target="_blank" rel="noopener noreferrer">WhatsApp</a></div> : null}
-                {l.email ? <div><a href={`mailto:${l.email}`}>{l.email}</a></div> : null}
+                {l.phone || l.email ? <div className="cpx-meta">{[l.phone ? `+${l.phone}` : '', l.email || ''].filter(Boolean).join(' · ')}</div> : null}
                 {l.message ? <p className="cpx-preview" style={{ whiteSpace: 'pre-wrap' }}>{l.message}</p> : null}
+                {l.phone || l.email ? (
+                  <div className="cpx-acts">
+                    {l.phone ? <a className="cpx-act" href={`tel:+${l.phone}`}>Call</a> : null}
+                    {l.phone ? <a className="cpx-act" href={`https://wa.me/${l.phone}`} target="_blank" rel="noopener noreferrer">WhatsApp</a> : null}
+                    {l.email ? <a className="cpx-act" href={`mailto:${l.email}`}>Email</a> : null}
+                  </div>
+                ) : null}
               </div></div>
             ))}</div>
           )}

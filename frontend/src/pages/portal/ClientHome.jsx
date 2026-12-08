@@ -172,7 +172,7 @@ export default function ClientHome() {
         {!empty ? (<>
         <section className="cpx-card"><div className="cpx-body">
           <h2 className="cpx-h">Posts by day</h2>
-          <div className="cpx-meta" style={{ marginBottom: 8 }}>Each dot is one post, on the day it was last sent, answered or posted. Tap a day to see its posts.</div>
+          <div className="cpx-meta" style={{ marginBottom: 8 }}>Each dot is a post. Tap a day to see its posts.</div>
           <Calendar month={d.month} posts={d.posts.filter((p) => matches(p, status) && onPlatform(p, platform))} today={d.today} picked={day} onPick={setDay} />
         </div></section>
 

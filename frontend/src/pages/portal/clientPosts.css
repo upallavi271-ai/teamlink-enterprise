@@ -134,3 +134,7 @@
 .cpx .sk-card { height: 150px; }
 @keyframes cpx-sk { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) { .cpx .sk { animation: none; } }
+.cpx .cpx-tile.static { cursor: default; }
+.cpx .cpx-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.cpx .cpx-act { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 16px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: #0a74bd; font-size: 14px; font-weight: 700; text-decoration: none; }
+.cpx .cpx-act:hover { border-color: #0a74bd; }
