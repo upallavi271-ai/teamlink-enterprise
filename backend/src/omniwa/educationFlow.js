@@ -67,6 +67,11 @@ const OBJECTIONS = [
   [/\b(busy|later|tarvata|taruvata|not now|ippudu kaadu|time ledu)\b/i, 'No problem. You can reply whenever you are free; it takes only a few short questions.', 'Parledu andi. Meeku time unnappudu reply cheyyandi; konni chinna questions matrame.'],
 ];
 
+// the buttons of a promotion, as they arrive (25 characters at most, so "Interested in other dep") and as people type them
+const OTHER_DEPT = /\b(interest\w*|intrest\w*|intersted|looking)\b[^.?\n]{0,15}\b(other|another|different|vere|any)\s+(dep\w*|dept|branch|subject|stream)\b|^\s*(other|another|different)\s+(dep\w*|dept|branch)\s*[.!]*\s*$/i;
+const OTHER_JOB = /\b(interest\w*|intrest\w*|intersted|looking)\b[^.?\n]{0,15}\b(other|another|different|vere)\s+(jobs?|roles?|posts?|positions?|openings?|field)\b|^\s*(other|another|different)\s+(jobs?|roles?|posts?|openings?)\s*[.!]*\s*$/i;
+const CALL_ME = /\b(call me|call back|callback|please call|give (me )?a call|talk to (hr|someone|a person|you)|speak (to|with) (hr|someone|a person)|call cheyy?\w*)\b/i;
+
 const ROLE_WORDS = /guest|school|\bit\b|non|teach|faculty|\bhr\b|account|pharm|medical|nurs|lab|admin|professor|lecturer|manufactur|production|software|developer|market|sales|engineer/i;
 // an answer to "which one, which day and time?": a number of the list, a role, a day, a time, or a plain yes
 const NAMES_A_SLOT = /^\s*[1-6](?![\d%])|\d{1,2}([:.]\d{2})?\s*(a\.?m|p\.?m|ki\b|o'?\s?clock)|\d{1,2}[:.]\d{2}|\b(today|tomorrow|repu|ivala|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend|morning|afternoon|evening|night|udayam|sayantram|any ?(day|time)|first|second|third|faculty|professor|teacher|lecturer|cse|ece|m\.?tech|yes|ok|okay|all|both|avunu|sare)\b/i;
@@ -107,6 +112,21 @@ function turn(input, state, campaignId, record) {
   if (record && record.email && s.answers.email === undefined) s.answers.email = record.email;
   const owed = () => (s.key ? ask(s.key, te, s) : '');
 
+  // the promotion's buttons (founder 2026-12-08): "Interested in other dep(artment)" / "Interested in other job" each start their own talk; their next answer is searched
+  // in the ATS (the field branch below) and the screening follows. "Interested" and "Not interested" go on as before.
+  if (OTHER_DEPT.test(t)) {
+    return { reply: say(te, 'Sure. Which department are you interested in? (for example CSE, ECE, EEE, Mechanical, Civil, MBA, MCA, Maths / Physics / Chemistry / English, Pharmacy)\nTell me and I will check what is open there now.', 'Tappakunda andi. Ee department lo interest undi? (example: CSE, ECE, EEE, Mechanical, Civil, MBA, MCA, Maths / Physics / Chemistry / English, Pharmacy)\nCheppandi, akkada ippudu open ga unnavi chusi cheptamu.'), state: { ...s, key: null, done: false, field: true, askedRole: true, wants: 'department' } };
+  }
+  if (OTHER_JOB.test(t)) {
+    return { reply: say(te, 'Sure. Which job role are you looking for? (Guest Faculty, Assistant / Associate Professor, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)\nTell me and I will check what is open now.', 'Tappakunda andi. Ee job role kosam chustunnaru? (Guest Faculty, Assistant / Associate Professor, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)\nCheppandi, ippudu open ga unnavi chusi cheptamu.'), state: { ...s, key: null, done: false, field: true, askedRole: true, wants: 'role' } };
+  }
+  if (CALL_ME.test(t) && !s.callAsked) {
+    return { reply: say(te, 'Sure. Our HR team will call you on this number. What time suits you today or tomorrow?', 'Tappakunda andi. Maa HR team ee number ki call chestundi. Ivala leda repu ee time meeku veelu?'), state: { ...s, callAsked: true }, handoff: 'An education candidate asked for a call' };
+  }
+  if (s.callAsked === true && !s.key && !isQuestion(t) && NAMES_A_SLOT.test(t)) {
+    return { reply: `${say(te, 'Thank you, noted. Our HR team will call you then.', 'Thanks andi, note chesamu. Aa time ki maa HR team call chestundi.')}${owed() ? `\n\n${owed()}` : ''}`, state: { ...s, callAsked: 'done', answers: { ...s.answers, callTime: t.slice(0, 120) } }, handoff: `Call the education candidate: ${t.slice(0, 120)}` };
+  }
+
   // "how to apply?": the way in, and the first question
   if (APPLY.test(t) && !s.field) {
     if (!s.key && !s.done) s.key = 'name';
@@ -127,7 +147,8 @@ function turn(input, state, campaignId, record) {
     return { reply: say(te, 'Noted. Is there another job role you would be interested in? Tell me the role and I will check what is open.', 'Note chesamu andi. Vere ee job role meeda interest undha? Role cheppandi, open ga unnavi chusi cheptamu.'), state: { ...s, askedRole: true, answers: { ...s.answers, reason: t.slice(0, 200) } } };
   }
   if (s.field && !NOT_INTERESTED.test(t)) { // they told us which other field they want: show what is open there (the caller reads the ATS) and carry on
-    return { reply: '', search: t, state: { ...s, field: false, declined: true, key: 'name', answers: { ...s.answers, field: t.slice(0, 200) } } };
+    // a button's "which department / role?" is not a no: a later "not interested" gets the usual first answer (founder 2026-12-08)
+    return { reply: '', search: t, state: { ...s, field: false, declined: s.wants ? !!s.declined : true, key: 'name', answers: { ...s.answers, field: t.slice(0, 200) } } };
   }
   // asking for somebody else (2026-12-05: our questions went on being asked to them)
   if (/\b(for|kosam) (my |a |naa )?(friend|brother|sister|wife|husband|relative|cousin)\b|\b(friend|brother|sister|wife|husband) (kosam|gurinchi)\b|\bnot for me\b/i.test(t)) {

@@ -385,6 +385,34 @@ ${q}` }];
     assert.doesNotMatch(o.reply, /2 years|you are eligible|meeru eligible/i, q);
   }
   for (const q of ['I did MCA and M.Tech CSE, can I apply?', 'B.Tech, M.E CSE and MCA, eligible?']) assert.doesNotMatch((await E.reply({}, q, { model, history: [], job, openJobs: async () => null })).reply, /also complete an M\.Tech/, q);
+  // founder 2026-12-08: the promotion's buttons each start their own talk; the answer is searched in the ATS and the screening follows
+  {
+    const btnJobs = async (t) => (/ece|school/i.test(t) ? { list: `1. Opening for ${t}`, matched: true } : null);
+    const run = async (seq) => {
+      let state; const out = [];
+      for (const q of seq) {
+        const o = await E.reply({ campaignId: 'c1' }, q, { model, history: [], job, openJobs: btnJobs, state, save: async (s) => { state = s; }, sent: [] }); // eslint-disable-line no-await-in-loop
+        out.push(o);
+      }
+      return { out, state };
+    };
+    let r = await run(['Interested in other dep', 'ECE']);
+    assert.match(r.out[0].reply, /Which department/);
+    assert.match(r.out[1].reply, /Opening for ECE/);
+    assert.match(r.out[1].reply, /full name/);
+    assert.equal(r.state.key, 'name');
+    assert.ok(!r.state.declined, 'a button is not a no');
+    r = await run(['Interested in other job', 'School teaching']);
+    assert.match(r.out[0].reply, /Which job role/);
+    assert.match(r.out[1].reply, /Opening for School teaching/);
+    r = await run(['interested in other dep', 'Mechanical']);
+    assert.match(r.out[1].reply, /Nothing is open/);
+    r = await run(['Call me', 'tomorrow 11 am']);
+    assert.match(r.out[0].reply, /call you on this number/);
+    assert.ok(r.out[0].ctx.handoff && r.out[1].ctx.handoff.includes('tomorrow 11 am'));
+    assert.match((await run(['Interested'])).out[0].reply, /full name/);
+    assert.match((await run(['Not interested'])).out[0].reply, /why you are not interested/);
+  }
   for (const q of ['for which college', 'college name?', 'which is the college', 'ee college andi']) assert.match((await E.reply({}, q, { model, history: [], job, openJobs: async () => null })).reply, /nearby colleges|daggaralo unna colleges/, q);
   // founder 2026-12-07: a question the AI cannot answer waits in Q&A; the team's answers reach the AI
   {
