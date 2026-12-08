@@ -11,7 +11,9 @@ import ClientLoading from './ClientLoading.jsx'; // grey loading cards (2026-12-
 const errOf = (e, d) => (e && e.response && e.response.data && e.response.data.error) || d;
 const when = (iso) => { try { return iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : ''; } catch { return ''; } };
 const ICON = { facebook: 'f', instagram: '◎', x: '𝕏', threads: '@', linkedin: 'in', youtube: '▶' };
-const CONNECT = [['facebook', 'Facebook + Instagram'], ['youtube', 'YouTube'], ['linkedin', 'LinkedIn']];
+// YouTube is not offered to clients until Google verifies TeamLink's app (8 Dec 2026): until then Google's sign-in says "Google hasn't verified this app"
+// and "you shouldn't use it", which no client should see. Put ['youtube', 'YouTube'] back here after the verification (Google Cloud > OAuth consent screen).
+const CONNECT = [['facebook', 'Facebook + Instagram'], ['linkedin', 'LinkedIn']];
 const WORD = { facebook: 'Facebook', youtube: 'YouTube', linkedin: 'LinkedIn' };
 const listOf = (a) => a.join(', ');
 
