@@ -600,6 +600,25 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose }
             onDone={(said) => { setDropFor(null); setMsg({ ok: true, text: said || 'Saved. The drop is recorded.' }); setTick((t) => t + 1); }}
           />
         )}
+        {/* THE MONEY OF THE WHOLE LIST (founder 2026-12-08): every client joining after the search / filters, not only this page */}
+        {data && filtered > 0 && data.moneySum && (() => {
+          const m = data.moneySum;
+          const rs = (n) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
+          return (
+            <div className="hd-money" role="status" aria-label="Invoices of the people in this list">
+              <span className="hd-money-h">Invoices of these {fmt(m.joinings)} joinings</span>
+              <span className="hd-money-b ok"><b>{fmt(m.paid)}</b> paid</span>
+              {m.part > 0 && <span className="hd-money-b warn"><b>{fmt(m.part)}</b> part paid</span>}
+              <span className="hd-money-b bad"><b>{fmt(m.overdue)}</b> overdue</span>
+              <span className="hd-money-b"><b>{fmt(m.notDue)}</b> not due yet</span>
+              <span className="hd-money-b muted"><b>{fmt(m.noInvoice)}</b> no invoice yet</span>
+              <span className="hd-money-sep" aria-hidden="true" />
+              <span className="hd-money-b">Invoiced <b>{rs(m.invoiced)}</b> <small>(with GST)</small></span>
+              <span className="hd-money-b ok">Received <b>{rs(m.received)}</b></span>
+              <span className="hd-money-b bad">Still due <b>{rs(m.due)}</b>{m.overdueAmount > 0 && <small> · {rs(m.overdueAmount)} overdue</small>}</span>
+            </div>
+          );
+        })()}
         {data && filtered > 0 && (
           <div className="hd-foot">
             <span>Showing {fmt(from)}–{fmt(to)} of {fmt(filtered)}</span>

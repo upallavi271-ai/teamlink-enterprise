@@ -3701,9 +3701,47 @@ async function homeList(user, b, setId, q = {}) {
       }
     }
   }
+  // THE MONEY OF THE WHOLE LIST (founder 2026-12-08, on "Joined last month": "last lo enni paid, enni due, entha amount received, entha due
+  // ilaaga clear ga vundey laaga kuda pettu"): every client joining in the list after its search / filters (not only this page), each with
+  // its latest invoice as the Invoice column reads it - how many paid, part paid, overdue, not due yet, no invoice yet, and the amounts
+  // invoiced (with GST), received and still due. Only for the logins that see client money; nothing is written.
+  let moneySum = null;
+  if (set.kind === 'app') {
+    const allJ = rows.filter((r) => ['JOINED', 'HIRED'].includes(r.stage) && r.clientKey && r.clientKey !== '__internal__');
+    const level = (() => { try { return require('./clientRedact').clientLevelFor(user); } catch { return 'min'; } })(); // eslint-disable-line global-require
+    if (allJ.length && ['full', 'billing'].includes(level)) {
+      const prisma = require('../db'); // eslint-disable-line global-require
+      const cands = [...new Set(allJ.map((r) => r.candidateId).filter(Boolean))];
+      const invs = cands.length ? await chunked(cands, (part) => prisma.invoice.findMany({ where: { candidateId: { in: part }, status: { not: 'Cancelled' } }, select: { candidateId: true, requirementId: true, clientId: true, invoiceDate: true, dueDate: true, amount: true, gst: true, tds: true, receivedAmount: true, status: true, createdAt: true } })) : [];
+      const byCand = new Map();
+      invs.forEach((v) => { if (!byCand.has(v.candidateId)) byCand.set(v.candidateId, []); byCand.get(v.candidateId).push(v); });
+      const today = dateRange.istDayOf(new Date());
+      const S = { joinings: allJ.length, paid: 0, part: 0, overdue: 0, notDue: 0, noInvoice: 0, invoiced: 0, received: 0, due: 0, overdueAmount: 0 };
+      const r2 = (n) => Math.round(n * 100) / 100;
+      allJ.forEach((r) => {
+        const v = (byCand.get(r.candidateId) || []).filter((x) => (!x.requirementId || x.requirementId === r.requirementId) && x.clientId === r.clientKey)
+          .sort((x, y) => String(y.invoiceDate || '').localeCompare(String(x.invoiceDate || '')) || (y.createdAt - x.createdAt))[0];
+        if (!v) { S.noInvoice += 1; return; }
+        const total = r2((Number(v.amount) || 0) + (Number(v.gst) || 0));
+        const net = Math.max(0, total - (Number(v.tds) || 0));
+        const got = Number(v.receivedAmount) || 0;
+        const paid = v.status === 'Paid' || (net > 0 && got >= net - 1);
+        S.invoiced += total; S.received += got;
+        if (paid) { S.paid += 1; return; }
+        const left = Math.max(0, net - got);
+        S.due += left;
+        const late = v.dueDate && String(v.dueDate).slice(0, 10) < today;
+        // the same words as the Invoice column: part paid first, then overdue / not paid; any late money counts in the overdue amount
+        if (got > 0) S.part += 1; else if (late) S.overdue += 1; else S.notDue += 1;
+        if (late) S.overdueAmount += left;
+      });
+      ['invoiced', 'received', 'due', 'overdueAmount'].forEach((k) => { S[k] = r2(S[k]); });
+      moneySum = S;
+    }
+  }
   return {
     id: setId, title: set.title, kind: set.kind === 'event' ? 'event' : set.kind,
-    total: all.length, filtered: rows.length, page, pageSize: size, invoiceCol,
+    total: all.length, filtered: rows.length, page, pageSize: size, invoiceCol, moneySum,
     rows: rows.slice((page - 1) * size, page * size).map(({ clientKey, recKey, tlKey, bdeKey, ...r }) => (bdeTeam ? r : (({ bde, ...rest }) => rest)(r))), // eslint-disable-line no-unused-vars
     facets, picked, search: term, searchable: !!SEARCH_OF[set.kind],
     dateField: dateDef ? dateDef[0] : null, dateFrom: dFrom || null, dateTo: dTo || null,

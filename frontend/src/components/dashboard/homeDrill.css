@@ -44,3 +44,12 @@
 .hd-terms-h { font-weight: 600; color: #334155; }
 .hd-terms-h.hd-amber { color: #b45309; }
 .hd-notes { font-style: italic; overflow-wrap: anywhere; }
+/* the money of the whole list (founder 2026-12-08): paid / overdue / not due / no invoice, invoiced / received / still due */
+.hd-money { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 14px; border-top: 1px solid var(--line, #e5e9f2); background: var(--paper-sunk, #f7f9f8); font-size: 12.5px; color: var(--ink-soft, #5b6578); }
+.hd-money-h { font-weight: 700; color: var(--ink, #22333B); margin-right: 4px; }
+.hd-money-b b { color: var(--ink, #22333B); font-variant-numeric: tabular-nums; }
+.hd-money-b.ok b { color: var(--green, #0F6B4F); }
+.hd-money-b.bad b { color: var(--red, #B02318); }
+.hd-money-b.warn b { color: #9a6700; }
+.hd-money-b.muted { color: var(--ink-faint, #64767D); }
+.hd-money-sep { width: 1px; height: 16px; background: var(--line, #e5e9f2); margin: 0 2px; }
