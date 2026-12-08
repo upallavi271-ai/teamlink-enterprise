@@ -104,7 +104,9 @@ function rank(rows, words, limit = 6) {
     if (!seen.has(key)) { seen.add(key); out.push(r); }
     if (out.length >= limit) break;
   }
-  return { rows: out, matched: hits.length > 0 };
+  // shown with the fresher openings first and the experienced ones below them, each kept in its order (founder 2026-12-08)
+  const shown = [...out.filter(forFresher), ...out.filter((r) => !forFresher(r))];
+  return { rows: shown, matched: hits.length > 0 };
 }
 
 const specOf = (r) => (r.specialisation && !String(r.title).toLowerCase().includes(String(r.specialisation).toLowerCase()) ? ` (${r.specialisation})` : '');

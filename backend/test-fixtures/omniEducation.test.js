@@ -71,8 +71,9 @@ const E = require('../src/omniwa/education');
   const J = require('../src/omniwa/educationJobs');
   assert.deepEqual(J.departmentOf('nonit'), ['Manufacturing']); assert.deepEqual(J.departmentOf('assistant professor cse'), ['Education']); assert.deepEqual(J.departmentOf('java developer'), ['IT']);
   assert.equal(J.rank([{ title: '2D ECHO Technicians' }, { title: 'Faculty - CSE', location: 'Hyderabad' }], J.wordsOf('M.Tech CSE')).rows[0].title, 'Faculty - CSE');
-  // all that is available is listed, the match first, then fresher openings
-  assert.deepEqual(J.rank([{ title: 'Faculty - ECE', experience: '2-6 yrs' }, { title: 'Faculty - CSE', experience: '2-6 yrs' }, { title: 'Lab Assistant', experience: '0-1 yrs' }], ['cse']).rows.map((x) => x.title), ['Faculty - CSE', 'Lab Assistant', 'Faculty - ECE']);
+  // all that is available is listed: the fresher openings first, then the experienced ones, the match first within each (founder 2026-12-08)
+  assert.deepEqual(J.rank([{ title: 'Faculty - ECE', experience: '2-6 yrs' }, { title: 'Faculty - CSE', experience: '2-6 yrs' }, { title: 'Lab Assistant', experience: '0-1 yrs' }], ['cse']).rows.map((x) => x.title), ['Lab Assistant', 'Faculty - CSE', 'Faculty - ECE']);
+  assert.deepEqual(J.rank([{ title: 'Faculty – CSE', experience: '2-6 yrs' }, { title: 'Assistant professor', experience: '0-2 yrs (freshers can apply)' }, { title: 'Professor', experience: '6-8 yrs' }, { title: 'Associate and assistant professors', experience: 'freshers' }], ['cse']).rows.map((x) => x.title), ['Assistant professor', 'Associate and assistant professors', 'Faculty – CSE', 'Professor']);
   const full = Array.from({ length: 8 }, (x, i) => ({ title: `CSE Faculty ${i}`, experience: '2-6 yrs' })).concat({ title: 'Teacher' }, { title: 'Assistant professor', experience: '0-2 yrs' });
   const six = J.rank(full, ['cse']).rows.map((x) => x.title);
   assert.equal(six.length, 6); assert.ok(six.includes('Assistant professor'), six.join(','));
@@ -434,6 +435,21 @@ ${q}` }];
     const next = await say('Ragini');
     assert.match(next, /which city/i);
     assert.doesNotMatch(next, /ask us here/);
+  }
+  // founder 2026-12-08: "I have not pursued M.Tech" and Faculty / Professor / M.Tech openings were listed; those need an M.Tech under AICTE and are left out
+  {
+    const LIST = '1. Faculty – CSE\n2. Assistant professor - Khammam\n3. Professor - Hyderabad - 6-8 yrs\n4. Teacher\n5. M.Tech - CSE - Hyderabad\n6. Lab Assistant - Hyderabad';
+    const ask = (q, answers, list = LIST) => E.reply({ campaignId: 'c' }, q, { model, history: [], job, openJobs: async () => ({ list }), state: { campaignId: 'c', key: 'passing', answers }, save: async () => {}, sent: [] });
+    let o = await ask('I have not pursued M.Tech (CSE). Could you please let me know if there are any suitable openings?', { qualification: 'B.Tech CSE' });
+    // only the B.Tech openings, nothing about other qualifications (founder 2026-12-08)
+    assert.match(o.reply, /open now for B\.Tech:\n1\. Teacher\n2\. Lab Assistant/);
+    assert.doesNotMatch(o.reply, /AICTE|M\.E\b|Faculty –|Assistant professor -|Professor -|M\.Tech - CSE/);
+    o = await ask('any openings?', { qualification: 'B.Tech' }, '1. Faculty – CSE\n2. Professor - Hyderabad');
+    assert.match(o.reply, /no opening for B\.Tech/); assert.doesNotMatch(o.reply, /M\.Tech|AICTE/); assert.ok(o.ctx.handoff);
+    o = await ask('nenu btech matrame chesanu, openings unnaya?', {});
+    assert.match(o.reply, /B\.Tech ki ippudu unna openings/);
+    o = await ask('any openings?', { qualification: 'M.Tech CSE' });
+    assert.match(o.reply, /Faculty – CSE/);
   }
   // founder 2026-12-08: the promotion's buttons each start their own talk; the answer is searched in the ATS and the screening follows
   {
