@@ -450,6 +450,18 @@ ${q}` }];
     assert.match(o.reply, /B\.Tech ki ippudu unna openings/);
     o = await ask('any openings?', { qualification: 'M.Tech CSE' });
     assert.match(o.reply, /Faculty – CSE/);
+    // founder 2026-12-08: "candidate em chepithey qualification dhaani batti chupinchali": their degree and branch decide the list
+    const ALL = '1. Assistant professor - Khammam - 0-2 yrs (freshers can apply)\n2. Faculty – CSE\n3. Faculty - ECE - Hyderabad\n4. MBA Faculty - Guntur\n5. Lab Assistant - Hyderabad\n6. Professor - Hyderabad - 6-8 yrs';
+    o = await ask('any openings?', { qualification: 'M.Tech (ECE)' }, ALL);
+    assert.match(o.reply, /open now for M\.Tech ECE:\n1\. Assistant professor - Khammam.*\n2\. Faculty - ECE/);
+    assert.doesNotMatch(o.reply, /CSE|MBA|Professor - Hyderabad/);
+    o = await ask('any openings?', { qualification: 'MBA HR' }, ALL);
+    assert.match(o.reply, /open now for MBA:/); assert.match(o.reply, /MBA Faculty/); assert.doesNotMatch(o.reply, /CSE|ECE/);
+    o = await ask('any openings?', { qualification: 'Ph.D CSE' }, ALL);
+    assert.match(o.reply, /Professor - Hyderabad/); assert.doesNotMatch(o.reply, /ECE|MBA/);
+    o = await ask('any openings?', { qualification: 'M.Tech Civil' }, '1. Faculty – CSE\n2. Professor - Hyderabad');
+    assert.match(o.reply, /no opening for M\.Tech Civil/); assert.ok(o.ctx.handoff);
+    assert.match((await ask('any openings?', {}, ALL)).reply, /These are open now:[\s\S]*MBA Faculty[\s\S]*Faculty - ECE|These are open now:[\s\S]*Faculty - ECE[\s\S]*MBA Faculty/, 'no qualification yet: everything');
   }
   // founder 2026-12-08: the promotion's buttons each start their own talk; the answer is searched in the ATS and the screening follows
   {

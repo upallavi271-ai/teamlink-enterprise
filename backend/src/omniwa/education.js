@@ -53,6 +53,27 @@ const UG_DEGREE = /\b(b\.?\s?tech|b\.\s?e|b\.?\s?sc|degree)\b/i;
 const PG_DEGREE = /\b(m\.?\s?tech|m\.\s?e|me\s+(cse|ece|eee|mech|civil)|m\.?\s?sc|mca|mba|m\.?\s?pharm|ph\.?\s?d)\b/i;
 // a post that needs a postgraduate degree (AICTE: Assistant Professor and above in engineering colleges)
 const PG_POST = /faculty|professor|lecturer|\bm\.?\s?tech\b|\bm\.\s?e\b|ph\.?\s?d|\bhod\b|principal|\bdean\b/i;
+// their degree and branch, from the qualification they gave (or, before that, from what they wrote; "I have not pursued M.Tech" is not an M.Tech)
+const DEGREES = [['Ph.D', /\bph\.?\s?d\b|doctorate/i], ['M.Tech', /\bm\.?\s?tech\b|\bm\.\s?e\b/i], ['MBA', /\bmba\b/i], ['MCA', /\bmca\b/i], ['M.Pharm', /\bm\.?\s?pharm/i], ['M.Sc', /\bm\.?\s?sc\b/i], ['B.Pharm', /\bb\.?\s?pharm/i], ['B.Tech', /\bb\.?\s?tech\b|\bb\.\s?e\b/i], ['Degree', /\b(degree|b\.?\s?sc|b\.?\s?com)\b/i]];
+const BRANCHES = [['CSE', /\b(cse|computer science)\b/i], ['ECE', /\bece\b|electronics/i], ['EEE', /\beee\b|electrical/i], ['Mechanical', /\bmech\w*\b/i], ['Civil', /\bcivil\b/i], ['IT', /\bIT\b|information technology/], ['AI & ML', /\b(aiml|ai ?& ?ml|ai\/ml|artificial intelligence|data science)\b/i], ['MBA', /\bmba\b|\bmanagement\b/i], ['MCA', /\bmca\b/i], ['Pharmacy', /pharm/i], ['Maths', /\bmath\w*\b/i], ['Physics', /\bphysics\b/i], ['Chemistry', /\bchemistry\b/i], ['English', /\benglish\b/i]];
+const branchesOf = (text) => BRANCHES.filter(([, re]) => re.test(String(text || ''))).map(([b]) => b);
+function profileOf(qual, said, ugOnly) {
+  const own = String(qual || '').trim() || String(said || '').split('\n').filter((l) => DEGREES.some(([, re]) => re.test(l))).map((l) => l.replace(NO_PG, ' ')).join(' ');
+  const degree = ugOnly ? 'B.Tech' : (DEGREES.find(([, re]) => re.test(own)) || [])[0];
+  if (!degree) return null;
+  const branches = branchesOf(own.replace(NO_PG, ' '));
+  // the B.Tech line the founder asked for reads "no opening for B.Tech"; others carry their branch ("M.Tech CSE"), an MBA is just "MBA"
+  const branch = branches.find((b) => b !== degree);
+  return { degree, ugOnly, branches, label: ugOnly || !branch || branches.includes(degree) ? degree : `${degree} ${branch}` };
+}
+// an opening fits: not a post that needs a postgraduate degree for a B.Tech, and of their branch when the opening names one
+const fitsProfile = (line, p) => {
+  if (p.ugOnly && PG_POST.test(line)) return false;
+  // a Professor / Associate Professor, HOD, principal or dean post needs a Ph.D. (an "assistant professor" line does not)
+  if (p.degree !== 'Ph.D' && ((/\bprofessors?\b/i.test(line) && !/assistant/i.test(line)) || /\bph\.?\s?d\b|\bhod\b|principal|\bdean\b/i.test(line))) return false;
+  const named = branchesOf(line.replace(/^\s*\d+\.\s*/, ''));
+  return !p.branches.length || !named.length || named.some((b) => p.branches.includes(b));
+};
 const PLACE_ASK = /\b(interested|intrested|intersted|interest|looking|prefer\w*|openings?|vacanc\w*|jobs?|kavali|unda|undha|unnaya)\b/i;
 const JOB_Q = /\b(jd|job description|job role|role|salary|ctc|package|location|qualification|eligib\w*|experience|skills?|timings?|shift|openings?|vacanc\w*|joining|responsibilit\w*|work mode|specialisation|specialization|college|designation|position)\b|జీతం|అర్హత/i;
 
@@ -519,15 +540,16 @@ async function answer(conv, typed, deps) {
     deps = { ...deps, state: rest };
     if (SAYS_YES.test(String(input || ''))) return { ctx, calls, written: true, reply: `${nearOffer}${Flow.again(rest)}` };
   }
-  // a B.Tech without M.Tech (founder 2026-12-08: "I have not pursued M.Tech" and Faculty / Professor / M.Tech openings were listed twice): those posts need an
-  // M.Tech / M.E under AICTE norms, so they are left out of every list for them, and we say why
+  // the openings shown follow THEIR qualification (founder 2026-12-08: "candidate em chepithey qualification dhaani batti chupinchali"): a B.Tech without M.Tech never
+  // sees the posts that need an M.Tech, and a branch they named (CSE, ECE, MBA...) keeps only the openings of that branch or of no branch in particular
   const theySaid = [input, ...(deps.history || []).filter((m) => m.role === 'user').map((m) => m.content)].join('\n');
   const qual = String((deps.state && deps.state.answers && deps.state.answers.qualification) || '');
   const ugOnly = NO_PG.test(theySaid) || (UG_DEGREE.test(qual) && !PG_DEGREE.test(qual));
+  const profile = profileOf(qual, theySaid, ugOnly);
   const allJobs = deps.openJobs || Jobs.openJobs;
-  const findJobs = !ugOnly ? allJobs : async (...a) => {
+  const findJobs = !profile ? allJobs : async (...a) => {
     const f = await allJobs(...a);
-    const rows = f ? f.list.split('\n').filter((l) => l.trim() && !PG_POST.test(l)) : [];
+    const rows = f ? f.list.split('\n').filter((l) => l.trim() && fitsProfile(l, profile)) : [];
     return rows.length ? { ...f, list: rows.map((l, i) => l.replace(/^\s*\d+\.\s*/, `${i + 1}. `)).join('\n') } : null;
   };
   const te = TENGLISH.test(String(input || ''));
@@ -559,13 +581,15 @@ async function answer(conv, typed, deps) {
   // "any openings?": the real ones from the ATS, then on with the chat
   if (Jobs.ASKS_OPENINGS.test(String(input || '')) || Jobs.roleAsked(input) || (ugOnly && NO_PG.test(String(input || '')))) {
     const found = await findJobs(input, mine(deps.state)).catch(() => null);
-    if (ugOnly) {
+    if (profile && !Jobs.roleAsked(input)) {
       const state = deps.state && (deps.state.key || deps.state.done) ? deps.state : { campaignId: conv.campaignId || null, key: 'name', answers: {}, te };
       if (deps.save) await deps.save(state);
-      // only what is open for a B.Tech; nothing about other qualifications (founder 2026-12-08: "btech lo openings unte ave cheppali, not about other qualifications")
-      if (found) return { ctx, calls, written: true, reply: `${te ? 'B.Tech ki ippudu unna openings ivi andi:' : 'These openings are open now for B.Tech:'}\n${found.list}${Flow.again(state)}` };
-      ctx.handoff = 'An education candidate with B.Tech only asked for openings, and none is open for B.Tech';
-      return { ctx, calls, written: true, reply: `${te ? 'Ippudu B.Tech ki opening maa daggara ledu andi. Mee profile note chesamu; opening raagane ikkade cheptamu.' : 'Right now we have no opening for B.Tech. We have noted your profile and will tell you here as soon as one opens.'}${Flow.again(state)}` };
+      // only what the ATS has open for their qualification; nothing about other qualifications (founder 2026-12-08: "btech lo openings unte ave cheppali, not about
+      // other qualifications"; "ATS lo check cheyali, lekapothe matrame cheppali")
+      const q = profile.label;
+      if (found) return { ctx, calls, written: true, reply: `${te ? `${q} ki ippudu unna openings ivi andi:` : `These openings are open now for ${q}:`}\n${found.list}${Flow.again(state)}` };
+      ctx.handoff = `An education candidate (${q}) asked for openings, and none is open for ${q}`;
+      return { ctx, calls, written: true, reply: `${te ? `Ippudu ${q} ki opening maa daggara ledu andi. Mee profile note chesamu; opening raagane ikkade cheptamu.` : `Right now we have no opening for ${q}. We have noted your profile and will tell you here as soon as one opens.`}${Flow.again(state)}` };
     }
     if (found) {
       const state = deps.state && deps.state.key ? deps.state : { campaignId: conv.campaignId || null, key: 'name', answers: {}, te };
