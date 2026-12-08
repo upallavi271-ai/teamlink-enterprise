@@ -323,7 +323,7 @@ async function loadWorld(appWhere, reqWhere, today) {
       internal: NA.isInternal(a),
       na: live ? NA.nextActionFor(a, { today }) : null,
       cand: candName.get(a.candidateId) || '—',
-      evs: (evBy.get(a.id) || []).map((e) => ({ to: e.toStage, from: e.fromStage, at: msOf(e.createdAt), actor: e.actorUserId || null, actorName: e.actorName || null, side: e.actorSide || null, role: e.actorRole || null, imp: /import/i.test(e.action || '') })),
+      evs: (evBy.get(a.id) || []).map((e) => ({ to: e.toStage, from: e.fromStage, at: msOf(e.createdAt), actor: e.actorUserId || null, actorName: e.actorName || null, side: e.actorSide || null, role: e.actorRole || null, imp: /import/i.test(e.action || '') || /^imported from/i.test(e.actorName || '') })), // a sheet import: its action or its actor says so
     };
   });
   // THE RECRUITER'S SEAT beside their name (founder 2026-11-30: "recruiters names pakkaney valla positions kuda raavali - MED 4 ah, EDU 3
@@ -729,6 +729,10 @@ function reachedStepAt(x) {
   const snap = NA.snapshot();
   let last = null;
   (x.evs || []).forEach((e) => { if (e.to === x.a.stage && (!last || e.at > last.at)) last = e; });
+  // MOVED BY THE SYSTEM ON ARRIVAL (founder 2026-12-08: "ee board asalu tally avvatledhu, this month aney filter ki" - 779 Job Portal
+  // applicants who applied in November were moved New -> With recruiter by the 65% rule in one run on 1 Dec and counted as December): an
+  // automatic move out of New is not the day the person reached the step - the day they came in is.
+  if (last && last.role === 'SYSTEM' && (!last.from || last.from === 'NEW')) last = null;
   if (last) return last.imp ? 0 : (x.a.stage === 'REJECTED' ? require('./rejections').actualRejectDay(last.at, x.a.interviewAt) : last.at); // eslint-disable-line global-require
   if (x.a.stage === 'REJECTED') { const at = msOf(x.a.updatedAt); return (snap.bulkDays || new Set()).has(NA.istDay(at)) ? 0 : at; }
   const at = msOf(x.a.createdAt);
@@ -2053,6 +2057,7 @@ async function deptStagesWidget(c, b, k) {
   // created on an import day, has no "reached" day (0), so it counts under "Any time" only - the same rule as the "Added" and "Rejected" cards.
   // Rejected with no history: the day it was last changed, as the Rejected card reads it (reachedStepAt)
   const reachedAt = reachedStepAt;
+  const SO = require('./selectedOn').peek(); // eslint-disable-line global-require
   const t = new Map();
   const row = (d) => {
     const key = d || '';
@@ -2070,6 +2075,10 @@ async function deptStagesWidget(c, b, k) {
         step = 'dropped';
         if (!anyTime && !droppedIn(x)) return;
       } else if (!joinedSince(x, c.period.from, c.period.to, anyTime)) return;
+    } else if (step === 'sel') {
+      // SELECTED = THE DAY IT WAS DECIDED (utils/selectedOn.js), the day the "Selected" card counts: a Selected typed in weeks after the
+      // interview, or written by a sheet import, counts on the interview day
+      if (!anyTime) { const t = SO.get(x.a.id); if (t == null || !inPeriod(t, c.period)) return; }
     } else if (!anyTime && !inPeriod(reachedAt(x), c.period)) return;
     row(dep)[step].push(x.a.id);
   });
@@ -2105,7 +2114,7 @@ async function deptStagesWidget(c, b, k) {
   if (everyone.length) totalDrills.total = addSet(b, 'ds-all-total', { kind: 'app', title: 'All departments — every step', ids: everyone });
   return {
     id: 'dept-stages', type: 'deptStages', size: 'full', title: 'Candidates by department and step',
-    basis: anyTime ? 'where everyone is now' : `where people are now · reached that step ${c.word} (bulk imports left out)`,
+    basis: anyTime ? 'where everyone is now' : `where people are now · reached that step ${c.word} (bulk imports and automatic moves left out; Selected = the day it was decided, as on the Selected card; the interview columns hold only people still at that step, the Interviews card counts every interview held)`,
     word: c.word, anyTime,
     steps: DS_STEPS.map(([key, label]) => ({ key, label })), rows, totals, totalDrills,
   };
