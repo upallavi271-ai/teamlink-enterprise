@@ -386,6 +386,9 @@ function ReportPanel({ plan, month, toast, onClose }) {
   const save = async () => { setBusy(true); try { take(await omni.put(`/gs/marketing/services/plans/${plan.id}/report`, { month, metrics: m, notes })); toast('Report saved'); } catch (e) { toast(errOf(e, 'It could not be saved.')); } finally { setBusy(false); } };
   const print = () => { if (!d) return; const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups to print, or copy the text.'); return; } w.document.write(d.report.html); w.document.close(); w.focus(); setTimeout(() => w.print(), 300); };
   const copyText = () => { try { navigator.clipboard.writeText(d.report.text).then(() => toast('Report text copied'), () => toast('Select the text and copy it.')); } catch { toast('Select the text and copy it.'); } };
+  // (2026-12-08) the client login's Reports: a copy of the SAVED month (without the team's note); typed but unsaved numbers stay in the boxes
+  const share = async () => { setBusy(true); try { const r = await omni.post(`/gs/marketing/services/plans/${plan.id}/report/share`, { month }); setD((x) => ({ ...x, shared: r.shared })); toast('Shared with the client'); } catch (e) { toast(errOf(e, 'It could not be shared.')); } finally { setBusy(false); } };
+  const unshare = async () => { if (!window.confirm('Stop sharing this report with the client?')) return; setBusy(true); try { const r = await omni.del(`/gs/marketing/services/plans/${plan.id}/report/share`, { month }); setD((x) => ({ ...x, shared: r.shared })); toast('No longer shared'); } catch (e) { toast(errOf(e, 'It could not be changed.')); } finally { setBusy(false); } };
   if (!d) return <div className="card panel" style={{ marginBottom: 12 }}>Opening the report…</div>;
   return (
     <Panel title={`Monthly report: ${plan.clientName} · ${month}`} sub="Type only numbers you can see in the real source (Instagram, Facebook, Google Business Profile, the website). Leave a box empty if you do not have it: the report says Not provided." style={{ marginBottom: 12 }} right={<span style={{ display: 'flex', gap: 6 }}><Btn primary disabled={busy} onClick={save}>Save and make the report</Btn><TinyBtn onClick={onClose}>Close</TinyBtn></span>}>
@@ -411,8 +414,11 @@ function ReportPanel({ plan, month, toast, onClose }) {
         );
       })() : null}
       <iframe title="Monthly report preview" srcDoc={d.report.html} sandbox="" style={{ width: '100%', height: 520, border: '1px solid #e2e8f0', borderRadius: 8, marginTop: 8 }} />
-      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}><Btn onClick={print}>Print or save as PDF</Btn><Btn onClick={copyText}>Copy as text</Btn></div>
-      <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 4 }}>The preview shows what is saved: press "Save and make the report" after changing a number. The report is not sent anywhere.</div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }}><Btn onClick={print}>Print or save as PDF</Btn><Btn onClick={copyText}>Copy as text</Btn>
+        {d.saved && !d.shared ? <Btn primary disabled={busy} onClick={share}>Share with client</Btn> : null}
+        {d.shared ? <><Tag green>Shared {fmtDate(d.shared.at)}</Tag>{d.shared.changed ? <Tag>Changed since</Tag> : null}<Btn disabled={busy} onClick={share}>Share again</Btn><TinyBtn disabled={busy} onClick={unshare}>Stop sharing</TinyBtn></> : null}
+      </div>
+      <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 4 }}>The preview shows what is saved: press "Save and make the report" after changing a number. The client sees it only after "Share with client", without the team's note.</div>
     </Panel>
   );
 }

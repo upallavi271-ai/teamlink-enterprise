@@ -15,9 +15,13 @@ const Cmp = require('./monthCompare');
 const { logAudit } = require('../utils/audit');
 
 const T = 'OmniMkMonthlyMetrics';
+const TS = 'OmniMkSharedReport';
 const DDL = [
   `CREATE TABLE IF NOT EXISTS "${T}" ("id" TEXT NOT NULL PRIMARY KEY, "planId" TEXT NOT NULL, "month" TEXT NOT NULL, "metrics" TEXT, "notes" TEXT, "updatedById" TEXT, "updatedByName" TEXT, "updatedAt" DATETIME NOT NULL DEFAULT 0)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "${T}_one" ON "${T}"("planId", "month")`,
+  // (2026-12-08) the copy the team shared to the client login's Reports: one per plan and month, replaced by "Share again", deleted by "Stop sharing"
+  `CREATE TABLE IF NOT EXISTS "${TS}" ("id" TEXT NOT NULL PRIMARY KEY, "planId" TEXT NOT NULL, "month" TEXT NOT NULL, "html" TEXT NOT NULL, "sharedById" TEXT, "sharedByName" TEXT, "sharedAt" DATETIME NOT NULL DEFAULT 0)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "${TS}_one" ON "${TS}"("planId", "month")`,
 ];
 let okAt = 0;
 async function ensure() { if (okAt && Date.now() - okAt < 600000) return true; try { for (const sql of DDL) await S.run(sql); okAt = Date.now(); return true; } catch (e) { console.error('[omni-mk] monthly report schema:', e.message); return false; } } // eslint-disable-line no-await-in-loop, no-console
@@ -106,7 +110,7 @@ function sections({ plan, month, metrics, notes, audit, site, comp, cmp, leads, 
   }
   return { sections: sec, improve: improve.slice(0, 12), notes: S.clip(notes, 1500) };
 }
-function html(plan, month, parts) {
+function html(plan, month, parts, client = false) { // client: the copy shared to the client login (shareWithClient below): without the team's note and without the team's to-do words
   const css = 'body{font:14px/1.5 "Segoe UI",Roboto,Arial,sans-serif;color:#0f2a3d;margin:0;background:#fff}.wrap{max-width:820px;margin:0 auto;padding:28px}h1{font-size:24px;margin:0 0 4px}h2{font-size:16px;margin:22px 0 8px;border-bottom:2px solid #0f766e;padding-bottom:4px}table{border-collapse:collapse;width:100%}td,th{padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:left;font-size:13px}.np{color:#94a3b8}.bar{background:#e2e8f0;border-radius:6px;height:10px;overflow:hidden;min-width:120px}.bar i{display:block;height:100%;background:#0f766e}.big{font-size:34px;font-weight:800;color:#0f766e}.muted{color:#64748b;font-size:12px}ul{margin:6px 0 0;padding-left:20px}@media print{.wrap{padding:0}}';
   const out = [`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(plan.clientName)}: ${esc(monthWords(month))}</title><style>${css}</style></head><body><div class="wrap"><h1>${esc(plan.clientName)}</h1><div class="muted">Digital marketing report · ${esc(monthWords(month))} · ${esc(plan.planLabel)} plan · TeamLink Consultants</div>`];
   for (const s of parts.sections) {
@@ -124,8 +128,8 @@ function html(plan, month, parts) {
       out.push(`<ul>${s.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul><div class="muted">${esc(s.note)}</div>`);
     }
   }
-  out.push('<h2>What we will improve next</h2>'); out.push(parts.improve.length ? `<ul>${parts.improve.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="np">Nothing is listed yet. Run the profile audit and the website check to fill this.</p>');
-  if (parts.notes) out.push(`<h2>Note from the team</h2><p>${esc(parts.notes).replace(/\n/g, '<br>')}</p>`);
+  out.push('<h2>What we will improve next</h2>'); out.push(parts.improve.length ? `<ul>${parts.improve.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p class="np">${client ? 'Nothing is listed for this month.' : 'Nothing is listed yet. Run the profile audit and the website check to fill this.'}</p>`);
+  if (parts.notes && !client) out.push(`<h2>Note from the team</h2><p>${esc(parts.notes).replace(/\n/g, '<br>')}</p>`);
   out.push('<p class="muted" style="margin-top:26px">TeamLink reports measured results from the real sources, not guaranteed rankings or guaranteed leads. A figure marked "Not provided" was not available for this month. Content is delivered subject to client approval and the agreed scope.</p></div></body></html>');
   return out.join('');
 }
@@ -147,7 +151,8 @@ function text(plan, month, parts) {
 }
 
 async function rowFor(planId, month) { return (await S.q(`SELECT * FROM "${T}" WHERE planId = ? AND month = ?`, planId, month))[0] || null; }
-async function build(u, planId, month) {
+async function sharedRow(planId, month) { return (await S.q(`SELECT id, sharedAt FROM "${TS}" WHERE planId = ? AND month = ?`, planId, month))[0] || null; }
+async function build(u, planId, month, o = {}) {
   if (!(await ensure())) return { error: 'The report could not be opened.', status: 500 };
   const m = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(month || '')) ? month : CS.istMonth();
   const p = await CS.getPlan(u, planId, m); if (p.error) return p; const plan = p.plan;
@@ -161,7 +166,10 @@ async function build(u, planId, month) {
   const ai = await require('./aiAnswers').reportCounts(u, plan.clientName, m).catch(() => null); // eslint-disable-line global-require
   const listings = await require('./listings').reportCounts(u, plan.clientName).catch(() => null); // eslint-disable-line global-require
   const parts = sections({ plan, month: m, metrics, notes, audit, site, comp, cmp, leads, ai, listings });
-  return { month: m, plan: { id: plan.id, clientName: plan.clientName, planLabel: plan.planLabel }, metrics, notes, fields: FIELDS, comparison: cmp, report: { html: html(plan, m, parts), text: text(plan, m, parts), improve: parts.improve }, saved: !!row, updatedAt: row ? S.iso(row.updatedAt) : null };
+  const sh = await sharedRow(planId, m); // shared: when; changed = numbers or note saved again after the copy was shared ("Share again" sends the new one)
+  const out = { month: m, plan: { id: plan.id, clientName: plan.clientName, planLabel: plan.planLabel }, metrics, notes, fields: FIELDS, comparison: cmp, report: { html: html(plan, m, parts), text: text(plan, m, parts), improve: parts.improve }, saved: !!row, updatedAt: row ? S.iso(row.updatedAt) : null, shared: sh ? { at: S.iso(sh.sharedAt), changed: !!row && S.ms(row.updatedAt) > S.ms(sh.sharedAt) } : null };
+  if (o.client) out.clientHtml = html(plan, m, parts, true);
+  return out;
 }
 async function save(u, planId, b = {}) {
   if (!(await ensure())) return { error: 'The report could not be saved.', status: 500 };
@@ -173,4 +181,50 @@ async function save(u, planId, b = {}) {
   await logAudit({ userId: u.id, actorName: u.name, action: 'Omni-Channel AI Marketing: monthly report saved', entity: T, entityId: planId, toValue: `${p.plan.clientName}: ${m}` });
   return build(u, planId, m);
 }
-module.exports = { ensure, FIELDS, cleanMetrics, parseCsv, cell, parseSearchConsole, build, save, sections };
+
+// ---- shared with the client (2026-12-08) -----------------------------------------------------------------------------------------------------------------------------------
+// The team presses "Share with client" on a SAVED month: a copy of the report as it is at that moment is kept, and only copies show in the client login's Reports
+// (routes/portalPosts.js GET /reports). The copy has no team note and no staff name; the plan's price is never on the report. "Stop sharing" deletes the copy.
+// A company sees a copy only when the plan's company name belongs to exactly ONE company record (the "My enquiries" rule, clientLeads.forClientLogin): two companies with one name see nothing.
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const lower = (s) => String(s || '').trim().toLowerCase();
+async function onlyCompany(name) { const n = lower(name); if (!n) return null; const hit = await S.q('SELECT id, name FROM "Client" WHERE LOWER(TRIM(name)) = ? LIMIT 2', n); return hit.length === 1 ? hit[0] : null; }
+async function shareWithClient(u, planId, b = {}) {
+  if (!(await ensure())) return { error: 'The report could not be shared.', status: 500 };
+  const m = String(b.month || ''); if (!MONTH_RE.test(m)) return { error: 'Pick the month.', status: 400 };
+  const r = await build(u, planId, m, { client: true }); if (r.error) return r;
+  if (!r.saved) return { error: 'Save the report first.', status: 409 };
+  const now = Date.now(); const html = r.clientHtml; delete r.clientHtml;
+  if (await sharedRow(planId, m)) await S.run(`UPDATE "${TS}" SET html=?, sharedById=?, sharedByName=?, sharedAt=? WHERE planId=? AND month=?`, html, u.id, S.clip(u.name, 80), now, planId, m);
+  else await S.run(`INSERT INTO "${TS}" (id, planId, month, html, sharedById, sharedByName, sharedAt) VALUES (?,?,?,?,?,?,?)`, S.newId('msr'), planId, m, html, u.id, S.clip(u.name, 80), now);
+  await logAudit({ userId: u.id, actorName: u.name, action: 'Omni-Channel AI Marketing: monthly report shared with the client', entity: TS, entityId: planId, toValue: `${r.plan.clientName}: ${m}` });
+  const c = await onlyCompany(r.plan.clientName); // the client login's bell, only where the copy can be seen
+  if (c) await require('./clientPhone').announce(c.id, '', `${monthWords(m)} report`, 'Your monthly report is ready.', '/client-reports'); // eslint-disable-line global-require
+  r.shared = { at: S.iso(now), changed: false }; return r;
+}
+async function stopSharing(u, planId, q = {}) {
+  if (!(await ensure())) return { error: 'The report could not be changed.', status: 500 };
+  const m = String(q.month || ''); if (!MONTH_RE.test(m)) return { error: 'Pick the month.', status: 400 };
+  const p = await CS.getPlan(u, planId, m); if (p.error) return p;
+  const n = await S.run(`DELETE FROM "${TS}" WHERE planId = ? AND month = ?`, planId, m);
+  if (n) await logAudit({ userId: u.id, actorName: u.name, action: 'Omni-Channel AI Marketing: monthly report no longer shared', entity: TS, entityId: planId, toValue: `${p.plan.clientName}: ${m}` });
+  return build(u, planId, m);
+}
+async function companyPlanIds(company) {
+  const c = company && await onlyCompany(company.name); if (!c || c.id !== company.id) return [];
+  return (await S.q('SELECT id FROM "OmniMkClientPlan" WHERE LOWER(TRIM(clientName)) = ?', lower(company.name))).map((x) => x.id);
+}
+async function forClientLogin(company) {
+  if (!(await ensure())) return { error: 'Your reports could not be opened just now.', status: 500 };
+  const ids = await companyPlanIds(company); const none = { company: (company && company.name) || '', items: [] };
+  if (!ids.length) return none;
+  const rows = await S.q(`SELECT id, month, sharedAt FROM "${TS}" WHERE planId IN (${ids.map(() => '?').join(',')}) ORDER BY month DESC, sharedAt DESC LIMIT 60`, ...ids);
+  return { company: company.name, items: rows.map((r) => ({ id: r.id, month: r.month, monthWords: monthWords(r.month), sharedAt: S.iso(r.sharedAt) })) };
+}
+async function oneForClientLogin(company, id) {
+  if (!(await ensure())) return { error: 'The report could not be opened just now.', status: 500 };
+  const r = (await S.q(`SELECT id, planId, month, html, sharedAt FROM "${TS}" WHERE id = ?`, String(id || '').slice(0, 64)))[0];
+  if (!r || !(await companyPlanIds(company)).includes(r.planId)) return { error: 'That report was not found.', status: 404 };
+  return { id: r.id, month: r.month, monthWords: monthWords(r.month), sharedAt: S.iso(r.sharedAt), html: r.html };
+}
+module.exports = { ensure, FIELDS, cleanMetrics, parseCsv, cell, parseSearchConsole, build, save, sections, shareWithClient, stopSharing, forClientLogin, oneForClientLogin };

@@ -426,6 +426,9 @@ router.get('/services/plans/:id/leads.csv', mustWrite, wrap(async (req, res) => 
 router.get('/services/plans/:id/report', mustWrite, wrap(async (req, res) => send(res, await Mrep.build(req.user, req.params.id, req.query.month))));
 router.put('/services/plans/:id/report', mustWrite, wrap(async (req, res) => send(res, await Mrep.save(req.user, req.params.id, req.body || {}))));
 router.post('/services/plans/:id/report/csv', mustWrite, wrap(async (req, res) => send(res, Mrep.parseSearchConsole((req.body || {}).text))));
+// (2026-12-08) "Share with client": a copy of the saved month goes to the client login's Reports; "Stop sharing" takes it back
+router.post('/services/plans/:id/report/share', mustWrite, wrap(async (req, res) => send(res, await Mrep.shareWithClient(req.user, req.params.id, req.body || {}))));
+router.delete('/services/plans/:id/report/share', mustWrite, wrap(async (req, res) => send(res, await Mrep.stopSharing(req.user, req.params.id, req.query || {}))));
 
 // ---- SEO & visibility (2026-11-24: the services document): website check (SEO, AEO, GEO), schema and FAQ tools, industry packs, review reply drafts, the wording check with the medical reviewer's sign-off, free photos (Openverse). Writers only. Nothing is posted. ----
 const siteHits = new Map(); // a website check calls the client's site about a dozen times: 20 an hour per person

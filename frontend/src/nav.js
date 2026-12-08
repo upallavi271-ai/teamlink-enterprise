@@ -144,6 +144,7 @@ export const POSTS_ITEMS = [
   { ...leaf('✅', '/client-posts?tab=done', 'Answered', null), when: (u) => isPostsOnlyClient(u) },
   { ...leaf('📣', '/client-accounts', 'My social accounts', null), when: (u) => isPostsOnlyClient(u) },
   { ...leaf('📨', '/client-leads', 'My enquiries', null), when: (u) => isPostsOnlyClient(u) },
+  { ...leaf('📄', '/client-reports', 'Reports', null), when: (u) => isPostsOnlyClient(u) }, // the monthly reports the team shared (2026-12-08)
   { ...leaf('💳', '/client-plan', 'My plan', null), when: (u) => isPostsOnlyClient(u) }, // plans, the free week, paying online (2026-12-08)
 ];
 
