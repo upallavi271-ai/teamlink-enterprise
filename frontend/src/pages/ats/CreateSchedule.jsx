@@ -8,6 +8,7 @@ import { istDate, addDays, when } from '../../components/reminders/remUtil.js';
 import '../../components/reminders/reminders.css';
 import '../../components/reminders/compose.css';
 import PhonePreview from '../../components/reminders/PhonePreview.jsx';
+import { fillTemplate } from '../../components/reminders/MessageSide.jsx';
 import './CreateSchedule.css';
 
 // ---------------------------------------------------------------------------
@@ -27,6 +28,7 @@ import './CreateSchedule.css';
 const MODES = [['all', 'All candidates'], ['requirement', 'By requirement'], ['recruiter', 'By recruiter'], ['team', 'By team'], ['custom', 'Custom segment']];
 const REPEATS = [['once', 'Once'], ['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly']];
 const SAMPLE = { name: 'Ravi', recruiter: 'your name', company: 'TeamLink', requirement: 'the job', client: 'the client' };
+const tplKeyOf = (k) => (String(k || '').startsWith('mt:') ? k : null);
 const fill = (t, ctx) => String(t || '').replace(/\{([a-z_]+)\}/gi, (m, k) => (ctx[k.toLowerCase()] != null ? ctx[k.toLowerCase()] : m));
 
 export default function CreateSchedule() {
@@ -75,7 +77,7 @@ export default function CreateSchedule() {
     if (c) {
       api.get(`/ats/scheduled-messages/${c}`).then((r) => {
         const s = r.data.schedule || {};
-        set({ name: s.name ? `${s.name} (copy)` : '', channel: s.channel || 'WhatsApp', subject: s.subject || '', body: s.body || '', mode: 'custom' });
+        set({ name: s.name ? `${s.name} (copy)` : '', channel: s.channel || 'WhatsApp', template: s.templateKey || '', subject: s.subject || '', body: s.body || '', mode: 'custom' });
         if (s.candidate) setPicked([{ id: s.candidateId, name: s.candidate.name }]);
       }).catch(() => {});
     }
@@ -102,7 +104,7 @@ export default function CreateSchedule() {
   async function findPeople() {
     setWhoBusy(true); setMsg(null);
     try {
-      const r = await api.post('/ats/scheduled-messages/recipients', { ...f, body: f.body || 'Hi {name}', startAt: firstIso || undefined });
+      const r = await api.post('/ats/scheduled-messages/recipients', { ...f, templateKey: tplKeyOf(f.template), body: f.body || 'Hi {name}', startAt: firstIso || undefined });
       setWho(r.data);
       if (r.data.note) setMsg({ ok: false, text: r.data.note });
     } catch (e) { setMsg({ ok: false, text: e.response?.data?.error || 'Could not find the recipients.' }); } finally { setWhoBusy(false); }
@@ -114,10 +116,11 @@ export default function CreateSchedule() {
     } catch (e) { setMsg({ ok: false, text: e.response?.data?.error || 'The draft did not save.' }); }
   }
   async function sendTest() {
-    try { const r = await api.post('/ats/scheduled-messages/test', { channel: f.channel, to: testTo, subject: f.subject, body: f.body, requirement: sampleCtx.requirement, client: sampleCtx.client }); setMsg({ ok: true, text: r.data.message }); } catch (e) { setMsg({ ok: false, text: e.response?.data?.error || 'The test was not sent.' }); }
+    try { const r = await api.post('/ats/scheduled-messages/test', { channel: f.channel, templateKey: tplKeyOf(f.template), to: testTo, subject: f.subject, body: f.body, requirement: sampleCtx.requirement, client: sampleCtx.client }); setMsg({ ok: true, text: r.data.message }); } catch (e) { setMsg({ ok: false, text: e.response?.data?.error || 'The test was not sent.' }); }
   }
   const problems = [
     !f.name.trim() && 'Give the schedule a name.',
+    f.channel === 'SMS' && !tplKeyOf(f.template) && 'Pick an approved SMS template: an SMS goes only on a DLT-approved template.',
     !f.body.trim() && 'Write the message (or pick a template).',
     f.channel === 'Email' && !f.subject.trim() && 'Write the email subject.',
     !who && 'Press "Find recipients" to see who gets it.',
@@ -130,7 +133,7 @@ export default function CreateSchedule() {
       const ids = who.eligible.map((p) => p.candidateId);
       const appIds = Object.fromEntries(who.eligible.map((p) => [p.candidateId, p.applicationId]));
       const r = await api.post('/ats/scheduled-messages', {
-        ...payload, channel: f.channel, body: f.body, ...(f.channel === 'Email' ? { subject: f.subject } : {}), name: f.name, messageType: f.messageType, note: f.note,
+        ...payload, channel: f.channel, body: f.body, templateKey: tplKeyOf(f.template), ...(f.channel === 'Email' ? { subject: f.subject } : {}), name: f.name, messageType: f.messageType, note: f.note,
         candidateIds: ids, applicationIds: appIds, idempotencyKey: idem.current,
       });
       setResult(r.data); setConfirm(false);
@@ -143,7 +146,7 @@ export default function CreateSchedule() {
 
   const sampleCtx = useMemo(() => {
     const p = who && who.eligible[0];
-    return { ...SAMPLE, name: p ? String(p.name || '').split(/\s+/)[0] : SAMPLE.name, requirement: p && p.requirement ? p.requirement : SAMPLE.requirement, client: p && p.client ? p.client : SAMPLE.client };
+    return { ...SAMPLE, fullName: p ? String(p.name || '') : 'Ravi Kumar', name: p ? String(p.name || '').split(/\s+/)[0] : SAMPLE.name, requirement: p && p.requirement ? p.requirement : SAMPLE.requirement, client: p && p.client ? p.client : SAMPLE.client };
   }, [who]);
   if (loadErr) return <div className="page"><div className="error-text">{loadErr}</div></div>;
   if (!opt || !pk) return <div className="page"><div className="small-muted">Opening the scheduler…</div></div>;
@@ -160,7 +163,31 @@ export default function CreateSchedule() {
     setTimeout(() => { if (el) { el.focus(); el.setSelectionRange(at + tag.length, at + tag.length); } }, 0);
   };
   const back = () => navigate('/ats/scheduled-messages');
-  const filled = fill(f.body, sampleCtx);
+  const tpl = opt.templates.find((t) => t.key === f.template);
+  const isMt = !!tpl && String(tpl.key).startsWith('mt:');
+  const fits = (t, ch) => (t.channel ? t.channel === ch : ch !== 'SMS');
+  const locked = f.channel === 'SMS'; // an SMS: the words are the DLT-approved template's, word for word
+  const approvedHere = opt.templates.filter((t) => t.channel === f.channel);
+  const readyHere = f.channel === 'SMS' ? [] : opt.templates.filter((t) => !t.channel);
+  const tplOpt = (t) => <option key={t.key} value={t.key} disabled={t.usable === false} title={t.why || ''}>{`${t.label}${t.waApproved ? ' · Meta approved' : ''}${t.usable === false ? ' (cannot be used here)' : ''}`}</option>;
+  const pickTemplate = (key) => {
+    const t = opt.templates.find((x) => x.key === key);
+    if (t) set({ template: key, body: t.body, subject: t.subject || f.subject });
+    else set({ template: '', ...(locked || (tpl && tpl.locked) ? { body: '' } : {}) });
+  };
+  // a way change: a template of another way does not fit; an SMS starts empty (only a DLT-approved template can go)
+  const pickChannel = (ch) => {
+    if (ch === f.channel) return;
+    if (tpl && fits(tpl, ch)) set({ channel: ch });
+    else set({ channel: ch, template: '', ...(ch === 'SMS' || (tpl && tpl.locked) ? { body: '' } : {}) });
+  };
+  const tplNote = f.channel === 'SMS'
+    ? (tpl ? `DLT-approved template${tpl.dlt ? ` ${tpl.dlt}` : ''}: the words go exactly as approved, with the blanks filled for each person.` : 'An SMS reaches the phone only when it is word for word a DLT-approved template, so only those are listed.')
+    : f.channel === 'WhatsApp' && isMt
+      ? (tpl.waApproved ? 'Approved by Meta: to a candidate who has not written in the last 24 hours, this template goes. Inside the 24 hours the words below go.' : `Not approved by Meta (${tpl.waStatus || 'None'}): to a candidate who has not written in the last 24 hours, the general approved template goes instead.`)
+      : '';
+  const fillFor = isMt ? fillTemplate : fill;
+  const filled = fillFor(f.body, sampleCtx);
   const max = opt.maxLength || 1000;
 
   if (result) {
@@ -210,16 +237,19 @@ export default function CreateSchedule() {
                 <select value={f.messageType} onChange={(e) => set({ messageType: e.target.value })}>{types.map((t) => <option key={t}>{t}</option>)}</select>
               </label>
               <label className="csx-f"><span className="csx-lab"><span>Template</span></span>
-                <select value={f.template} onChange={(e) => { const t = opt.templates.find((x) => x.key === e.target.value); set({ template: e.target.value, ...(t ? { body: t.body, subject: t.subject || f.subject } : {}) }); }}>
-                  <option value="">Write my own</option>
-                  {opt.templates.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+                <select value={tpl ? f.template : ''} onChange={(e) => pickTemplate(e.target.value)} aria-label="Template">
+                  <option value="">{f.channel === 'SMS' ? 'Pick an approved SMS template' : 'Write my own'}</option>
+                  {approvedHere.length > 0 && <optgroup label={f.channel === 'SMS' ? 'Approved SMS templates (DLT)' : 'Approved templates'}>{approvedHere.map(tplOpt)}</optgroup>}
+                  {readyHere.length > 0 && <optgroup label="Ready wordings">{readyHere.map(tplOpt)}</optgroup>}
                 </select>
+                {tplNote && <small className={f.channel === 'WhatsApp' && isMt && !tpl.waApproved ? 'csx-warn' : ''}>{tplNote}</small>}
+                {f.channel === 'SMS' && !approvedHere.length && <small className="csx-err" data-testid="cs-no-sms-tpl">No approved SMS template with a DLT id yet: add one in Administration &gt; Message templates.</small>}
               </label>
             </div>
             <div className="csx-f"><span className="csx-lab"><span>Channel <i>*</i></span></span>
               <div className="csx-ways">
                 {opt.channels.map((c) => (
-                  <button key={c.channel} type="button" className={`csx-way ${c.channel.toLowerCase()}${f.channel === c.channel ? ' on' : ''}`} disabled={!c.ready} onClick={() => set({ channel: c.channel })} title={c.ready ? '' : c.reason}>
+                  <button key={c.channel} type="button" className={`csx-way ${c.channel.toLowerCase()}${f.channel === c.channel ? ' on' : ''}`} disabled={!c.ready} onClick={() => pickChannel(c.channel)} title={c.ready ? '' : c.reason}>
                     <span className="csx-way-ic" aria-hidden="true">{c.channel === 'WhatsApp' ? 'W' : c.channel === 'Email' ? '@' : 'S'}</span>
                     <span><b>{c.channel}</b><small className={c.ready ? 'csx-ok' : ''}>{c.ready ? 'Connected' : `Not connected${c.reason ? `: ${c.reason}` : ''}`}</small></span>
                   </button>
@@ -235,7 +265,7 @@ export default function CreateSchedule() {
             <div className="csx-f">
               <div className="csx-lab">
                 <span>Message body <i>*</i></span>
-                <span className="csx-varwrap">
+                {!locked && <span className="csx-varwrap">
                   <button type="button" className="csx-var" aria-expanded={varOpen} onClick={() => setVarOpen(!varOpen)}>+ Variable</button>
                   {varOpen && <span className="csx-varback" onClick={() => setVarOpen(false)} aria-hidden="true" />}
                   {varOpen && (
@@ -245,13 +275,14 @@ export default function CreateSchedule() {
                       ))}
                     </span>
                   )}
-                </span>
+                </span>}
               </div>
-              <div className={`csx-area${over ? ' bad' : ''}`}>
-                <textarea ref={bodyRef} rows={7} value={f.body} onChange={(e) => set({ body: e.target.value })} placeholder="Hi {name}, this is {recruiter} from {company}..." />
+              <div className={`csx-area${over ? ' bad' : ''}${locked ? ' locked' : ''}`}>
+                <textarea ref={bodyRef} rows={7} value={f.body} readOnly={locked} onChange={(e) => { if (!locked) set({ body: e.target.value }); }} placeholder={locked ? 'Pick an approved SMS template above: its words come here.' : 'Hi {name}, this is {recruiter} from {company}...'} />
                 <span className={`csx-areacount${over ? ' bad' : ''}`}>{`${f.body.length} / ${max}`}</span>
               </div>
-              {over ? <small className="csx-err">{`Too long: at most ${max} characters. Remove ${f.body.length - max}.`}</small>
+              {locked ? <small>These are the DLT-approved words: they cannot be changed here. The blanks are filled for each person when it goes.</small>
+                : over ? <small className="csx-err">{`Too long: at most ${max} characters. Remove ${f.body.length - max}.`}</small>
                 : <small>Variables like <code>{'{name}'}</code> are filled in for each person. Pick a template above to start from ready words.</small>}
             </div>
           </section>
@@ -368,7 +399,7 @@ export default function CreateSchedule() {
         <aside className="csx-side">
           <section className="csx-card" ref={previewRef}>
             <div className="csx-cardhead"><h2>Live preview</h2><p>{`As ${who && who.eligible[0] ? who.eligible[0].name : 'a sample candidate'} reads it on ${f.channel}.`}</p></div>
-            <PhonePreview channel={f.channel} words={filled} subject={fill(f.subject, sampleCtx)} time={f.startTime} to={sampleCtx.name} />
+            <PhonePreview channel={f.channel} words={filled} subject={fillFor(f.subject, sampleCtx)} time={f.startTime} to={sampleCtx.name} />
             <div className="csx-test">
               <input value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder={f.channel === 'Email' ? 'Email for a test' : 'Mobile for a test'} aria-label="Send a test to" />
               <button type="button" className="btn btn-sm" disabled={!testTo.trim() || !f.body.trim()} onClick={sendTest}>Send test</button>

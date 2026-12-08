@@ -393,7 +393,7 @@ function ensure() {
       await x('ALTER TABLE "MessageSchedule" ADD COLUMN "slots" TEXT').catch((e) => { if (!/duplicate column/i.test(String(e && e.message))) throw e; }); // kind dates: {dates, times}
       // the create screen (founder 2026-12-07): a schedule name, its message type, the batch it was made in (one create = one batch, its
       // recipients each a schedule of their own) and an internal note
-      for (const col of ['name', 'messageType', 'batchId', 'note']) {
+      for (const col of ['name', 'messageType', 'batchId', 'note', 'templateKey']) { // templateKey: an approved template "mt:<id>" (utils/schedTemplates.js)
         // eslint-disable-next-line no-await-in-loop
         await x(`ALTER TABLE "MessageSchedule" ADD COLUMN "${col}" TEXT`).catch((e) => { if (!/duplicate column/i.test(String(e && e.message))) throw e; });
       }
@@ -446,6 +446,8 @@ async function adoptRow(rowOrId, extra = {}) {
     VALUES (?,?,?,?,?,?,?,?,?,'one-time',?,'count',1,'Asia/Kolkata','07:00','20:00',?,1,?,?,?,?,?,?,?,?,?)`,
   sid, r.candidateId, r.applicationId || null, reqId, recruiterId || r.createdById || null, r.channel, r.subject || null, r.body || r.message || '', r.language || 'en', r.sendAt, status, r.sendAt,
   r.createdById || null, r.createdBy || null, r.createdAt || t, t, extra.idemKey || `row:${r.id}`, hist, r.id, status === 'cancelled' ? (r.reason || 'Cancelled') : null);
+  // the row's approved template ("mt:<id>", utils/schedTemplates.js) is the schedule's too
+  if (String(r.templateKey || '').startsWith('mt:')) await x('UPDATE "MessageSchedule" SET "templateKey" = ? WHERE "id" = ? AND "templateKey" IS NULL', r.templateKey, sid);
   const done = await x('UPDATE "ScheduledReminder" SET "scheduleId" = ?, "seq" = 1, "idemKey" = ? WHERE "id" = ? AND "scheduleId" IS NULL', sid, `${sid}#1`, r.id);
   return done ? sid : null;
 }
@@ -505,7 +507,7 @@ function shapeSchedule(s, occ, extra = {}, full = true) {
     totalPlanned, progress: { done, sent: c.sent, total: totalPlanned },
     counts: c, lastSentAt: sentRows.length ? sentRows[0].sentAt : null,
     createdBy: s.createdBy, createdById: s.createdById, createdAt: s.createdAt, editedBy: s.editedBy || null, updatedAt: s.updatedAt,
-    ...(full ? { subject: s.subject || '', body: s.body || '' } : {}),
+    ...(full ? { subject: s.subject || '', body: s.body || '', templateKey: s.templateKey || null } : {}),
   };
 }
 function shapeOcc(o, full = true) {
@@ -604,8 +606,8 @@ async function insertOcc(s, seq, atMs) {
   const notify = [...new Set([s.createdById, s.recruiterId].filter(Boolean))].join(',');
   const hist = JSON.stringify([{ at: t, by: 'System', text: `Planned: message ${seq}${MANY(s.kind) && s.endMode === 'count' ? ` of ${s.totalCount}` : ''} for ${stamp(iso)}` }]);
   const n = await x(`INSERT OR IGNORE INTO "ScheduledReminder" ("id","applicationId","candidateId","kind","eventAt","sendAt","channel","templateKey","language","status","stepKey","createdById","createdBy","createdAt","updatedAt","notifyIds","history","subject","body","scheduleId","seq","idemKey")
-    VALUES (?,?,?,'custom',?,?,?,'custom',?,'planned','MSG',?,?,?,?,?,?,?,?,?,?,?)`,
-  newOccId(), s.applicationId || '', s.candidateId, iso, iso, s.channel, s.language || 'en', s.createdById || null, s.createdBy || null, t, t, notify, hist,
+    VALUES (?,?,?,'custom',?,?,?,?,?,'planned','MSG',?,?,?,?,?,?,?,?,?,?,?)`,
+  newOccId(), s.applicationId || '', s.candidateId, iso, iso, s.channel, s.templateKey || 'custom', s.language || 'en', s.createdById || null, s.createdBy || null, t, t, notify, hist,
   s.channel === 'Email' ? (s.subject || require('./scheduledMessages').DEFAULT_SUBJECT) : null, s.body, s.id, seq, `${s.id}#${seq}`); // eslint-disable-line global-require
   return n > 0;
 }
@@ -726,7 +728,7 @@ async function createOne(user, cid, ctx) {
   if (acc.error) return { refused: { candidateId: cid, status: acc.status === 404 ? 403 : acc.status, reason: acc.status === 404 ? 'Not one of your candidates (outside your scope), so nothing was scheduled.' : acc.error } };
   if (!acc.canCreate) return { refused: { candidateId: cid, name: acc.cand.name, status: 403, reason: READ_ONLY_MSG } };
   const { cand } = acc;
-  const m = await SM.checkMessage(cand, { channel, subject: b.subject, body: b.body }, settings);
+  const m = await SM.checkMessage(cand, { channel, subject: b.subject, body: b.body, templateKey: b.templateKey }, settings);
   if (m.error) {
     const hard = m.status === 400;
     return hard ? { refused: { candidateId: cid, name: cand.name, status: 400, reason: m.error } } : { skipped: { candidateId: cid, name: cand.name, status: m.status, reason: m.error } };
@@ -773,8 +775,8 @@ async function createOne(user, cid, ctx) {
     spec.kind === 'recurring' ? (spec.endMode === 'count' ? spec.totalCount : null) : (spec.kind === 'dates' ? spec.slots.length : 1), spec.kind === 'recurring' && spec.endMode === 'until' ? spec.endDate : null,
     spec.timezone, spec.windowStart, spec.windowEnd, user.id, who(user), t, t, idem, hist);
     if (spec.kind === 'dates') await x('UPDATE "MessageSchedule" SET "slots" = ? WHERE "id" = ?', JSON.stringify({ dates: spec.dates, times: spec.times }), sid);
-    await x('UPDATE "MessageSchedule" SET "name" = ?, "messageType" = ?, "batchId" = ?, "note" = ? WHERE "id" = ?',
-      txt(b.name, 100) || null, MESSAGE_TYPES.includes(b.messageType) ? b.messageType : null, ctx.batchId || null, txt(b.note, 500) || null, sid);
+    await x('UPDATE "MessageSchedule" SET "name" = ?, "messageType" = ?, "batchId" = ?, "note" = ?, "templateKey" = ? WHERE "id" = ?',
+      txt(b.name, 100) || null, MESSAGE_TYPES.includes(b.messageType) ? b.messageType : null, ctx.batchId || null, txt(b.note, 500) || null, m.tplKey || null, sid);
   } catch (e) {
     if (/UNIQUE/i.test(String(e.message)) && idem) { const had = (await q('SELECT * FROM "MessageSchedule" WHERE "idemKey" = ?', idem))[0]; if (had) return { created: { candidateId: cid, name: cand.name, scheduleId: had.id, repeated: true } }; }
     throw e;
@@ -871,7 +873,7 @@ async function edit(user, id, b = {}, { now = new Date() } = {}) {
   const SM = require('./scheduledMessages'); // eslint-disable-line global-require
   const cand = await prisma.candidate.findUnique({ where: { id: s.candidateId }, select: { id: true, name: true, phone: true, email: true, doNotContact: true, consentStatus: true } });
   const channel = b.channel !== undefined ? b.channel : s.channel;
-  const m = await SM.checkMessage(cand, { channel, subject: b.subject !== undefined ? b.subject : s.subject, body: b.body !== undefined ? b.body : s.body }, settings);
+  const m = await SM.checkMessage(cand, { channel, subject: b.subject !== undefined ? b.subject : s.subject, body: b.body !== undefined ? b.body : s.body, templateKey: b.templateKey !== undefined ? b.templateKey : s.templateKey }, settings);
   if (m.error) return m;
   const base = { ...s, weekdays: String(s.weekdays || '').split(',').filter((v) => v !== '').map(Number), ...slotsOfRow(s) };
   const startGiven = b.startDate !== undefined || b.startTime !== undefined || b.startAt !== undefined;
@@ -886,6 +888,7 @@ async function edit(user, id, b = {}, { now = new Date() } = {}) {
   const notes = [];
   if (channel !== s.channel) notes.push(`Way changed to ${channel}`);
   if (m.text !== s.body) notes.push('Words changed');
+  if ((m.tplKey || null) !== (s.templateKey || null)) notes.push(m.tplKey ? 'Template changed' : 'Template removed');
   if (!startUnchanged) notes.push(`Start changed to ${stamp(new Date(spec.startMs))}`);
   const newLabel = frequencyLabel(spec);
   if (newLabel !== frequencyLabel(specOfRow(s))) notes.push(`Now ${newLabel}`);
@@ -900,7 +903,7 @@ async function edit(user, id, b = {}, { now = new Date() } = {}) {
     spec.kind === 'recurring' && spec.frequency === 'monthly' ? spec.monthDay : null, spec.kind === 'recurring' && spec.frequency === 'custom' ? spec.intervalValue : null, spec.kind === 'recurring' && spec.frequency === 'custom' ? spec.intervalUnit : null,
     new Date(spec.startMs).toISOString(), spec.kind === 'recurring' ? spec.endMode : 'count', spec.kind === 'recurring' ? (spec.endMode === 'count' ? spec.totalCount : null) : (spec.kind === 'dates' ? spec.slots.length : 1), spec.kind === 'recurring' && spec.endMode === 'until' ? spec.endDate : null,
     spec.timezone, spec.windowStart, spec.windowEnd, user.id, who(user), nowIso(), addHist(s, who(user), notes.join('; ')), s.id);
-    await x('UPDATE "MessageSchedule" SET "slots" = ? WHERE "id" = ?', spec.kind === 'dates' ? JSON.stringify({ dates: spec.dates, times: spec.times }) : null, s.id);
+    await x('UPDATE "MessageSchedule" SET "slots" = ?, "templateKey" = ? WHERE "id" = ?', spec.kind === 'dates' ? JSON.stringify({ dates: spec.dates, times: spec.times }) : null, m.tplKey || null, s.id);
   });
   const fresh = await getSched(s.id);
   if (fresh.status !== 'paused') await extend(s.id, { now });
@@ -1509,7 +1512,7 @@ async function options(user) {
   return {
     status: 200, access: acc.level, canCreate: acc.canCreate,
     channels: CHANNELS.map((c) => ({ channel: c, ready: !!(st[c] && st[c].configured), reason: st[c] && !st[c].configured ? (st[c].reason || 'Not connected') : '' })),
-    templates: SM.TEMPLATES, placeholders: SM.PLACEHOLDERS.map(([key, label]) => ({ key, label })), footer: SM.FOOTER, timezones: TIMEZONES.map(([value, label]) => ({ value, label })),
+    templates: await SM.templatesForScreens(), placeholders: SM.PLACEHOLDERS.map(([key, label]) => ({ key, label })), footer: SM.FOOTER, timezones: TIMEZONES.map(([value, label]) => ({ value, label })),
     hours: { earliest: settings.earliestHour, latest: settings.latestHour, windowStart: `${pad(settings.earliestHour)}:00`, windowEnd: `${pad(Math.min(23, settings.latestHour))}:${settings.latestHour >= 24 ? '59' : '00'}` },
     limits: { maxOccurrences: MAX_OCCURRENCES, maxPlannedPerCandidate: MAX_PLANNED_CANDIDATE, maxOneTime: SM.MAX_PLANNED, maxBulk: MAX_BULK, minAheadMinutes: MIN_AHEAD_MIN, windowDays: WINDOW_DAYS, windowMax: WINDOW_MAX },
     maxLength: SM.MAX_BODY,
@@ -1617,7 +1620,7 @@ async function recipients(user, b = {}, { now = new Date() } = {}) {
     const c = a.candidate;
     const row = { candidateId: c.id, applicationId: a.id, name: c.name, phone: c.phone || null, email: c.email || null, requirement: a.requirement ? a.requirement.title : null, client: a.requirement && a.requirement.client ? a.requirement.client.name : null, stage: a.stage };
     // eslint-disable-next-line no-await-in-loop
-    const m = await SM.checkMessage(c, { channel, subject: b.subject, body }, settings);
+    const m = await SM.checkMessage(c, { channel, subject: b.subject, body, templateKey: b.templateKey }, settings);
     if (m.error && m.status !== 400) { excluded.push({ ...row, reason: m.error }); continue; } // eslint-disable-line no-continue
     if (!Number.isNaN(firstMs)) {
       // eslint-disable-next-line no-await-in-loop
@@ -1646,8 +1649,17 @@ async function sendTest(user, b = {}) {
   }
   const SM = require('./scheduledMessages'); // eslint-disable-line global-require
   const sample = { name: 'Ravi', recruiter: user.name || 'Recruiter', company: 'TeamLink', requirement: b.requirement || 'Assistant Professor', client: b.client || 'the client' };
-  const text = `[TEST] ${SM.fill(String(b.body || ''), sample)}`.slice(0, 1500);
-  const r = await require('./messaging').send(channel, { to, subject: `[TEST] ${b.subject || 'A message from TeamLink'}`, text, meta: { audience: 'test' } }); // eslint-disable-line global-require
+  // an approved template (utils/schedTemplates.js): its blanks filled for a sample; an SMS goes word for word on its DLT id (no [TEST] mark: it would not match)
+  const TP = require('./schedTemplates'); // eslint-disable-line global-require
+  const pk = await TP.pick(b.templateKey, channel);
+  if (pk.error) return { status: 400, error: pk.error };
+  if (channel === 'SMS' && !pk.t) return { status: 400, error: 'Pick an approved SMS template first: an SMS goes only on a DLT-approved template.' };
+  const tk = pk.t ? TP.tokens(sample, { name: 'Ravi Kumar' }) : null;
+  const words = pk.t ? TP.render(channel === 'SMS' ? pk.t.body : String(b.body || ''), tk) : String(b.body || '');
+  const text = channel === 'SMS' ? words.trim().slice(0, 1500) : `[TEST] ${SM.fill(words, sample)}`.slice(0, 1500);
+  const extra = channel === 'SMS' ? (() => { const sp = TP.smsSpec(pk.t, tk); return { kind: 'bulk', templateId: sp.templateId, senderId: sp.senderId, vars: sp.vars }; })() : {};
+  const subj = pk.t ? TP.render(b.subject || 'A message from TeamLink', tk) : (b.subject || 'A message from TeamLink');
+  const r = await require('./messaging').send(channel, { to, subject: `[TEST] ${subj}`, text, ...extra, meta: { audience: 'test', ...(pk.t ? { template: pk.t.name } : {}) } }); // eslint-disable-line global-require
   await logAudit({ userId: user.id, actorName: who(user), action: 'Scheduled message test sent', entity: 'User', entityId: user.id, toValue: `${channel} to a typed address: ${r.ok ? 'sent' : r.error || 'not sent'}` }).catch(() => {});
   return r.ok ? { status: 200, ok: true, message: `Test sent on ${channel}.${channel === 'WhatsApp' ? ' (WhatsApp delivers a plain message only to a number that wrote to the company number in the last 24 hours.)' : ''}` } : { status: 502, error: `The test was not sent: ${r.error || 'the provider refused it'}.` };
 }

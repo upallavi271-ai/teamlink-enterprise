@@ -1115,7 +1115,7 @@ async function whatsappSend(row, to, text, purpose = 'Interview and joining remi
     }
   }
   return require('./messaging').send('WhatsApp', { // eslint-disable-line global-require
-    to: m.e164, text, kind: open ? 'session' : 'bulk', ...(open ? {} : useUtility ? { vars: utility.vars, template: { name: utility.name, language: 'en' } } : { vars: [text] }), automatic: true, actorUserId: creditActor(row) || undefined,
+    to: m.e164, text, kind: open ? 'session' : 'bulk', ...(open ? {} : useUtility ? { vars: utility.vars, template: { name: utility.name, language: utility.language || 'en' } } : { vars: [text] }), automatic: true, actorUserId: creditActor(row) || undefined,
     meta: { audience: 'candidates', personId: row.candidateId, senderUserId: creditActor(row) || undefined, purpose, template: useUtility ? utility.name : row.templateKey, module: 'ATS', ...(row.idemKey ? { idempotencyKey: row.idemKey } : {}) },
   });
 }

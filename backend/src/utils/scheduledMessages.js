@@ -48,6 +48,12 @@ const TEMPLATES = [
   { key: 'thanks', label: 'Thank you', subject: 'Thank you', body: 'Hi {name}, thank you for your time and for attending the interview for {requirement}. We will share the update as soon as we hear back from {client}. - {recruiter}, {company}' },
 ];
 
+// the list on the screens: the approved templates of Administration > Message templates (utils/schedTemplates.js), then these ready
+// wordings (WhatsApp and Email only - an SMS goes only on an approved DLT template)
+async function templatesForScreens() {
+  const approved = await require('./schedTemplates').list().catch(() => []); // eslint-disable-line global-require
+  return [...approved, ...TEMPLATES.map((t) => ({ ...t, channel: null, ready: true, usable: true }))];
+}
 const { q, x, nowIso, newId, istMinutes, istDay, atIst, addHistory, stamp, txt, MIN, DAY } = SR.internals;
 const txtML = (v, n) => String(v == null ? '' : v).replace(/\r/g, '').trim().slice(0, n);
 const who = (u) => (u && u.name) || 'System';
@@ -131,12 +137,20 @@ function checkTime(sendAtRaw, settings, now = new Date()) {
   return { t };
 }
 // the words / channel / contact / opt-out checks shared by create and edit. `cand` has phone, email, flags.
-async function checkMessage(cand, { channel, subject, body }, settings) {
+async function checkMessage(cand, { channel, subject, body, templateKey }, settings) {
   if (!CHANNELS.includes(channel)) return { status: 400, error: 'Pick WhatsApp, SMS or Email.' };
-  const text = txtML(body, MAX_BODY + 1);
+  // an approved template of Administration > Message templates (utils/schedTemplates.js); an SMS goes ONLY on one, word for word
+  const TP = require('./schedTemplates'); // eslint-disable-line global-require
+  const pk = await TP.pick(templateKey, channel);
+  if (pk.error) return { status: 400, error: pk.error };
+  const tpl = pk.t || null;
+  if (channel === 'SMS' && !tpl) return { status: 400, error: 'An SMS goes only on an approved DLT template (in India other words do not reach the phone): pick one in Template. They are kept in Administration > Message templates.' };
+  const text = txtML(channel === 'SMS' ? tpl.body : body, channel === 'SMS' ? 5000 : MAX_BODY + 1);
   if (!text) return { status: 400, error: 'Write the message first.' };
-  if (text.length > MAX_BODY) return { status: 400, error: `The message is too long: the most is ${MAX_BODY} characters.` };
-  const bad = unknownPlaceholders(text);
+  if (text.length > MAX_BODY && channel !== 'SMS') return { status: 400, error: `The message is too long: the most is ${MAX_BODY} characters.` };
+  // with a template, its own blanks ({{name}} {{role}} ...) are known too
+  const MT = require('./messageTemplates'); // eslint-disable-line global-require
+  const bad = unknownPlaceholders(text).filter((n) => !(tpl && TP.FILLABLE.includes(MT.canonOf(n))));
   if (bad.length) return { status: 400, error: `These placeholders are not known: ${bad.map((b) => `{${b}}`).join(', ')}. Use ${PLACEHOLDERS.map((p) => `{${p[0]}}`).join(' ')}.` };
   if (/\[write [^\]]*\]/i.test(text)) return { status: 400, error: 'Fill in the [write ...] parts of the message before you schedule it.' };
   const subj = txt(subject, MAX_SUBJECT + 1);
@@ -157,7 +171,7 @@ async function checkMessage(cand, { channel, subject, body }, settings) {
   const chs = await SR.channelsFor(cand, settings);
   const c = chs.find((o) => o.channel === channel);
   if (!c.ready) return { status: 409, error: `${channel} is not connected yet, so it cannot be used (${String(c.reason || '').replace(/^Not ready: /, '') || 'ask an Admin'}).` };
-  return { text, subj };
+  return { text, subj, tplKey: tpl ? TP.keyOf(tpl.id) : null };
 }
 async function whatsappWarning(cand, channel) {
   if (channel !== 'WhatsApp') return '';
@@ -178,7 +192,7 @@ function shape(r, full = true) {
   return {
     id: r.id, kind: 'custom', automatic: false, candidateId: r.candidateId, applicationId: r.applicationId || null, channel: r.channel, sendAt: r.sendAt,
     status: r.status === 'sending' ? 'planned' : r.status, reason: r.reason,
-    ...(full ? { subject: r.subject || '', body: r.body || '', text: r.message || null, history } : {}),
+    ...(full ? { subject: r.subject || '', body: r.body || '', text: r.message || null, history, templateKey: String(r.templateKey || '').startsWith('mt:') ? r.templateKey : null } : {}),
     createdBy: r.createdBy, editedBy: r.editedBy, createdAt: r.createdAt, updatedAt: r.updatedAt, sentAt: r.sentAt, deliveryStatus: r.deliveryStatus,
     attempts: Number(r.attempts) || 0, nextAttemptAt: r.nextAttemptAt,
     ...(full ? { providerRef: r.providerRef || null } : {}), // the provider's own reference, for the Delivery reports tab (2026-12-08)
@@ -241,8 +255,8 @@ async function list(user, candidateId, { applicationId = null } = {}) {
     advanced: opts && opts.status === 200 ? { timezones: opts.timezones, limits: opts.limits, window: { start: opts.hours.windowStart, end: opts.hours.windowEnd } } : null,
     // the Messages tab's recipient line (2026-12-08): which number / email the message goes to, masked (only the last digits / the domain show)
     candidate: { id: cand.id, name: cand.name, firstName: ctx.name, phoneHint: acc.hideContact ? null : maskPhone(cand.phone), emailHint: acc.hideContact ? null : maskEmail(cand.email) },
-    context: { name: ctx.name, recruiter: ctx.recruiter, company: ctx.company, requirement: ctx.requirement, client: ctx.client, applicationId: ctx.applicationId },
-    messages: rows.map((r) => shape(r)), automatic, counts, channels, templates: TEMPLATES, placeholders: PLACEHOLDERS.map(([key, label]) => ({ key, label })), footer: FOOTER,
+    context: { name: ctx.name, fullName: cand.name, recruiter: ctx.recruiter, company: ctx.company, requirement: ctx.requirement, client: ctx.client, applicationId: ctx.applicationId },
+    messages: rows.map((r) => shape(r)), automatic, counts, channels, templates: await templatesForScreens(), placeholders: PLACEHOLDERS.map(([key, label]) => ({ key, label })), footer: FOOTER,
     hours: { earliest: settings.earliestHour, latest: settings.latestHour }, max: MAX_PLANNED, maxLength: MAX_BODY, minAheadMinutes: MIN_AHEAD_MIN,
     autoSwitchOn: settings.enabled,
     note: 'A message you schedule here goes at its time even when the automatic interview / joining reminders are switched off.',
@@ -258,7 +272,7 @@ async function create(user, candidateId, b = {}) {
   const { cand } = acc;
   const settings = await SR.loadSettings();
   const channel = b.channel;
-  const m = await checkMessage(cand, { channel, subject: b.subject, body: b.body }, settings);
+  const m = await checkMessage(cand, { channel, subject: b.subject, body: b.body, templateKey: b.templateKey }, settings);
   if (m.error) return m;
   const tm = checkTime(b.sendAt, settings);
   if (tm.error) return tm;
@@ -281,8 +295,8 @@ async function create(user, candidateId, b = {}) {
   const t = nowIso();
   const history = JSON.stringify([{ at: t, by: who(user), text: `Scheduled for ${stamp(iso)} by ${channel}` }]);
   await x(`INSERT INTO "ScheduledReminder" ("id","applicationId","candidateId","kind","eventAt","sendAt","channel","templateKey","language","status","stepKey","createdById","createdBy","createdAt","updatedAt","notifyIds","history","subject","body")
-    VALUES (?,?,?,'custom',?,?,?,'custom',?,'planned','MSG',?,?,?,?,?,?,?,?)`,
-  id, applicationId, cand.id, iso, iso, channel, ['en', 'te'].includes(b.language) ? b.language : 'en', user.id, who(user), t, t, user.id, history, channel === 'Email' ? (m.subj || DEFAULT_SUBJECT) : null, m.text);
+    VALUES (?,?,?,'custom',?,?,?,?,?,'planned','MSG',?,?,?,?,?,?,?,?)`,
+  id, applicationId, cand.id, iso, iso, channel, m.tplKey || 'custom', ['en', 'te'].includes(b.language) ? b.language : 'en', user.id, who(user), t, t, user.id, history, channel === 'Email' ? (m.subj || DEFAULT_SUBJECT) : null, m.text);
   await logAudit({ userId: user.id, actorName: who(user), action: 'Message scheduled to candidate', entity: 'Candidate', entityId: cand.id, toValue: `${channel} on ${stamp(iso)}: ${m.text.slice(0, 120)}`.slice(0, 300) }).catch(() => {});
   // every message is an occurrence of a schedule (here: a one-time schedule around this one row)
   await MS().adoptRow(id, { note: `One-time message for ${stamp(iso)} by ${channel}`, idemKey: `row:${id}` }).catch((e) => console.error('[scheduledMessages] schedule:', e.message)); // eslint-disable-line no-console
@@ -315,8 +329,9 @@ async function edit(user, id, b = {}) {
     body: b.body !== undefined ? b.body : r.body,
     subject: b.subject !== undefined ? b.subject : r.subject,
     sendAt: b.sendAt !== undefined ? b.sendAt : r.sendAt,
+    templateKey: b.templateKey !== undefined ? b.templateKey : r.templateKey,
   };
-  if (b.body === undefined && b.channel === undefined && b.subject === undefined && b.sendAt === undefined) return { status: 400, error: 'Nothing to change.' };
+  if (b.body === undefined && b.channel === undefined && b.subject === undefined && b.sendAt === undefined && b.templateKey === undefined) return { status: 400, error: 'Nothing to change.' };
   const m = await checkMessage(cand, next, settings);
   if (m.error) return m;
   const timeChanged = b.sendAt !== undefined && (Number.isNaN(new Date(b.sendAt).getTime()) || new Date(b.sendAt).toISOString() !== r.sendAt);
@@ -332,10 +347,11 @@ async function edit(user, id, b = {}) {
   if (timeChanged) notes.push(`Time changed to ${stamp(iso)} (was ${stamp(r.sendAt)})`);
   if (next.channel !== r.channel) notes.push(`Way changed to ${next.channel}`);
   if (m.text !== (r.body || '')) notes.push('Words changed');
+  if ((m.tplKey || 'custom') !== (r.templateKey || 'custom')) notes.push(m.tplKey ? 'Template changed' : 'Template removed');
   if (next.channel === 'Email' && (m.subj || DEFAULT_SUBJECT) !== (r.subject || '')) notes.push('Subject changed');
   if (!notes.length) return { status: 400, error: 'Nothing to change.' };
-  const claimed = await x('UPDATE "ScheduledReminder" SET "sendAt" = ?, "eventAt" = ?, "channel" = ?, "body" = ?, "subject" = ?, "reason" = NULL, "attempts" = 0, "nextAttemptAt" = NULL, "editedById" = ?, "editedBy" = ?, "updatedAt" = ?, "history" = ? WHERE "id" = ? AND "status" = \'planned\'',
-    iso, iso, next.channel, m.text, next.channel === 'Email' ? (m.subj || DEFAULT_SUBJECT) : null, user.id, who(user), nowIso(), addHistory(r, who(user), notes.join('; ')), r.id);
+  const claimed = await x('UPDATE "ScheduledReminder" SET "sendAt" = ?, "eventAt" = ?, "channel" = ?, "templateKey" = ?, "body" = ?, "subject" = ?, "reason" = NULL, "attempts" = 0, "nextAttemptAt" = NULL, "editedById" = ?, "editedBy" = ?, "updatedAt" = ?, "history" = ? WHERE "id" = ? AND "status" = \'planned\'',
+    iso, iso, next.channel, m.tplKey || 'custom', m.text, next.channel === 'Email' ? (m.subj || DEFAULT_SUBJECT) : null, user.id, who(user), nowIso(), addHistory(r, who(user), notes.join('; ')), r.id);
   if (!claimed) return { status: 409, error: 'This message has just been handled and cannot be changed.' };
   await logAudit({ userId: user.id, actorName: who(user), action: 'Scheduled message changed', entity: 'Candidate', entityId: cand.id, toValue: notes.join('; ').slice(0, 300) }).catch(() => {});
   await MS().syncFromRow(r.id, user);
@@ -429,8 +445,12 @@ async function runRow(r, { now = new Date(), settings } = {}) {
     return { kind: 'failed', status: 'failed', reason: why };
   }
   const ctx = await contextFor(cand, r.applicationId, r.createdBy, st);
-  const text = finalText(r.channel, r.body, ctx);
-  const subject = fill(r.subject || DEFAULT_SUBJECT, ctx);
+  // an approved template (utils/schedTemplates.js): its blanks filled; an SMS goes word for word as the DLT approved it (no STOP line added)
+  const TP = require('./schedTemplates'); // eslint-disable-line global-require
+  const tpl = await TP.byKey(r.templateKey);
+  const tk = tpl ? TP.tokens(ctx, cand) : null;
+  const text = tpl && r.channel === 'SMS' ? TP.render(tpl.body, tk).trim() : finalText(r.channel, tpl ? TP.render(r.body, tk) : r.body, ctx);
+  const subject = fill(tpl ? TP.render(r.subject || DEFAULT_SUBJECT, tk) : (r.subject || DEFAULT_SUBJECT), ctx);
   const messaging = require('./messaging'); // eslint-disable-line global-require
   const core = require('./messagingCore'); // eslint-disable-line global-require
   const delivery = require('./messageDelivery'); // eslint-disable-line global-require
@@ -440,14 +460,20 @@ async function runRow(r, { now = new Date(), settings } = {}) {
   // the provider is about to be called: from here a crash means "it may have gone", and it is never sent again by itself
   await x('UPDATE "ScheduledReminder" SET "providerCallAt" = ? WHERE "id" = ?', nowIso(), r.id);
   try {
-    if (r.channel === 'WhatsApp') res = await I.whatsappSend(r, cand.phone, text, 'Scheduled message');
+    if (r.channel === 'WhatsApp') res = await I.whatsappSend(r, cand.phone, text, 'Scheduled message', tpl ? TP.waSpec(tpl, tk) : null);
     else if (r.channel === 'SMS') {
       const proven = await I.smsProven();
       const to = core.normalizeMobile(cand.phone);
       if (!proven.ok) res = { ok: false, notConfigured: true, error: proven.why };
       else if (!to.ok) res = { ok: false, invalid: true, error: `The mobile number does not look right: ${to.reason}` };
       else if (await delivery.optedOut('SMS', to.e164)) res = { ok: false, optout: true, error: 'They replied STOP to our SMS, so nothing more is sent to them there.' };
-      else res = await messaging.send('SMS', { to: to.e164, kind: 'bulk', text, vars: [text], actorUserId: actor, meta });
+      else if (!tpl) res = { ok: false, invalid: true, error: 'An SMS goes only on an approved DLT template, and this message has none (it was scheduled before templates were required, or its template was removed). Schedule it again with a template.' };
+      else if (!tpl.active || !String(tpl.dltTemplateId || '').trim()) res = { ok: false, invalid: true, error: `The template "${tpl.name}" is switched off or has no DLT Template ID any more, so the SMS was not sent.` };
+      else {
+        const blank = require('./smsGateway').dltBlankProblem(text); // eslint-disable-line global-require
+        const sp = TP.smsSpec(tpl, tk);
+        res = blank ? { ok: false, invalid: true, error: blank } : await messaging.send('SMS', { to: to.e164, kind: 'bulk', text, templateId: sp.templateId, senderId: sp.senderId, vars: sp.vars, actorUserId: actor, meta: { ...meta, template: tpl.name } });
+      }
     } else res = await messaging.send('Email', { to: String(cand.email || '').trim(), subject, text, fromName: 'TeamLink', actorUserId: actor, meta });
   } catch (e) { res = { ok: false, transient: true, error: `Internal error: ${e.message}` }; }
   const attempts = (Number(r.attempts) || 0) + 1;
@@ -480,6 +506,6 @@ function labelOf(r, g) {
 }
 
 module.exports = {
-  CHANNELS, MAX_PLANNED, MAX_BODY, PLACEHOLDERS, TEMPLATES, FOOTER, DEFAULT_SUBJECT,
+  CHANNELS, MAX_PLANNED, MAX_BODY, PLACEHOLDERS, TEMPLATES, FOOTER, DEFAULT_SUBJECT, templatesForScreens,
   accessOf, list, create, edit, cancel, runRow, failBell, fill, finalText, contextFor, checkTime, shape, checkMessage, unknownPlaceholders,
 };

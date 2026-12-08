@@ -13,6 +13,17 @@ import PhonePreview from './PhonePreview.jsx';
 // ---------------------------------------------------------------------------
 export const FILL_KEYS = ['name', 'recruiter', 'company', 'requirement', 'client'];
 export const fillWords = (text, ctx) => String(text || '').replace(/\{([a-z_]+)\}/gi, (m, n) => (ctx && ctx[n.toLowerCase()] != null && FILL_KEYS.includes(n.toLowerCase()) ? ctx[n.toLowerCase()] : m));
+// an approved template of Administration > Message templates (utils/schedTemplates.js): its own blanks {{name}} {{role}} ... the way the
+// server fills them ({name} there is the full name), then the scheduler's own {recruiter} / {requirement}
+export const T_KEYS = { name: 'fullName', candidatename: 'fullName', fullname: 'fullName', firstname: 'name', role: 'requirement', jobtitle: 'requirement', job: 'requirement', client: 'client', clientname: 'client', company: 'company', recruitername: 'recruiter', sender: 'recruiter' };
+export const fillTemplate = (text, ctx) => fillWords(String(text || '').replace(/\{\{\s*([A-Za-z_]\w*)\s*\}\}|\{([A-Za-z_]\w*)\}/g, (m, a, b) => {
+  const k = String(a || b).toLowerCase();
+  if (k === 'today') return new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  const src = T_KEYS[k];
+  if (!src || !ctx) return m;
+  const v = ctx[src] != null ? ctx[src] : (src === 'fullName' ? ctx.name : null);
+  return v == null || v === '' ? '-' : String(v);
+}), ctx);
 const ICON = { WhatsApp: '🟢', SMS: '💬', Email: '✉️' };
 export const isDelivered = (m) => m.status === 'delivered' || /deliver|read/i.test(String(m.deliveryStatus || ''));
 export const tone = (m) => (m.status === 'planned' || m.status === 'sending' ? 'wait' : ['failed', 'skipped'].includes(m.status) ? 'bad' : m.status === 'cancelled' ? 'off' : 'ok');
@@ -113,14 +124,16 @@ export function DeliveryTiles({ d }) {
 }
 
 // the right column of Compose: sticky on a wide screen, under the form on a narrow one
-export default function MessageSide({ d, channel, body, subject, summary, checks = [], who, previewRef, flash = false, time = '' }) {
-  const words = fillWords(body, d.context).trim();
+export default function MessageSide({ d, channel, body, subject, summary, checks = [], who, previewRef, flash = false, time = '', tpl = null }) {
+  const fillFn = tpl && tpl.key && String(tpl.key).startsWith('mt:') ? fillTemplate : fillWords;
+  const words = fillFn(body, d.context).trim();
   const ch = (d.channels || []).find((c) => c.channel === channel) || {};
   const hours = d.hours ? `${String(d.hours.earliest).padStart(2, '0')}:00 – ${String(d.hours.latest).padStart(2, '0')}:00` : '';
   // the phone shows the way it goes; the buttons above it show the same words in another way's look (2026-12-08)
   const [look, setLook] = useState(channel);
   useEffect(() => { setLook(channel); }, [channel]);
-  const foot = (d.footer || {})[look] || '';
+  // an SMS on a DLT template goes word for word: no STOP line is added to it
+  const foot = tpl && tpl.locked && look === 'SMS' ? '' : ((d.footer || {})[look] || '');
   const first = d.candidate.firstName || d.candidate.name;
   return (
     <aside className="smx-side" aria-label="Live preview and schedule summary" data-testid="sm-side">
@@ -134,7 +147,7 @@ export default function MessageSide({ d, channel, body, subject, summary, checks
         <PhonePreview
           channel={look}
           words={words ? [words, foot].filter(Boolean).join(look === 'SMS' ? '\n' : '\n\n') : ''}
-          subject={fillWords(subject || 'A message from TeamLink', d.context)}
+          subject={fillFn(subject || 'A message from TeamLink', d.context)}
           time={time}
           to={first}
           empty={`Write the message, or pick a template, to see how ${d.candidate.firstName || 'the candidate'} will read it.`}
