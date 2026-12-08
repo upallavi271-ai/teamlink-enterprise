@@ -156,7 +156,6 @@ export function buildClientInvoices(rows, index) {
       invoiceDate: lead.invoiceDate,
       clientId: lead.clientId,
       client: lead.client,
-      noAgreement: lead.noAgreement || null,
       candidates: members.filter((m) => !isDroppedRow(m)).length,
       droppedCount: members.filter(isDroppedRow).length,
       hiddenByFilters: Math.max(0, info.total - list.length),
