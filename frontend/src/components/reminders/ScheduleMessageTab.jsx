@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import api from '../../api';
 import StatusChip from '../ui/StatusChip.jsx';
 import {
@@ -8,43 +8,168 @@ import AdvancedScheduler, {
   defaultRecurring, specPayload, useSchedulePreview, ScheduleSummary, DatesTimesPicker, defaultDates, datesPayload,
 } from './AdvancedScheduler.jsx';
 import ScheduleList from './ScheduleList.jsx';
-import MessageSide from './MessageSide.jsx'; // Preview · Delivery status · History beside the form (2026-12-08)
+import MessageSide, { DeliveryTiles, fillWords, isDelivered } from './MessageSide.jsx';
 import './reminders.css';
 
 // ---------------------------------------------------------------------------
-// "Schedule a message" - a tab of the candidate profile (founder 2026-11-20: "there must be an option to schedule ANY kind of message").
-// A recruiter / team lead writes any message to this candidate and schedules it for a later date and time on WhatsApp, SMS or Email, then sees
-// every scheduled / sent / failed / cancelled message of the person; edits or cancels a waiting one; "Send again" on a failed one makes a new one.
-// The automatic interview / joining reminders of the person are listed below, read-only: one place to see everything scheduled.
-// BDE side: only the numbers. (backend: /api/ats/reminders/messages/*, utils/scheduledMessages.js)
+// "Messages" - a tab of the candidate profile (founder 2026-11-20: "there must be an option to schedule ANY kind of message").
+// A recruiter / team lead writes any message to this candidate and schedules it for a later date and time on WhatsApp, SMS or Email.
+// LAYOUT (founder 2026-12-08, second design: "keep every feature, reorganise the screen"):
+//   Compose           two columns: the form in folding steps on the left (Recipient, Channel, Template, Message, Schedule type,
+//                     Schedule settings - only the fields of the chosen type - and Review), the live preview, schedule summary,
+//                     delivery info and checks on the right (sticky; under the form on a narrow screen). Save draft / Preview /
+//                     Schedule message at the foot.
+//   Scheduled         the person's waiting one-time messages: Edit, Cancel
+//   Recurring         the repeating schedules (pause / resume / edit / cancel, each occurrence) and the automatic reminders
+//   History           sent, failed and cancelled messages as one table: Send again on a failed one, each message's own history
+//   Delivery reports  the counts, and per message the tries, the provider's reference, the failure reason; Download as CSV
+// Every rule is the server's, unchanged: the sending hours, the time zone, the end of a repeating schedule, no double schedule
+// (idempotency key), pause / resume / cancel, Sent is not Delivered, who may see and do what, the audit history.
+// BDE side: reads only (canCreate false); a count-only login sees only the numbers.
+// (backend: /api/ats/reminders/messages/*, utils/scheduledMessages.js; /api/ats/scheduled-messages, utils/messageSchedules.js)
 // ---------------------------------------------------------------------------
-const fillWords = (text, ctx) => String(text || '').replace(/\{([a-z_]+)\}/gi, (m, n) => (ctx && ctx[n.toLowerCase()] != null && ['name', 'recruiter', 'company', 'requirement', 'client'].includes(n.toLowerCase()) ? ctx[n.toLowerCase()] : m));
 const roundUp5 = (ms) => Math.ceil(ms / 300000) * 300000;
 const sectionOf = (m) => (m.status === 'planned' ? 'planned' : ['sent', 'delivered'].includes(m.status) ? 'sent' : ['failed', 'skipped'].includes(m.status) ? 'failed' : 'cancelled');
+const newKey = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+const HOW = { one: 'One-time', rec: 'Recurring', dates: 'Multiple dates' };
+const cut = (s, n) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+const csvCell = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 
-function Row({ m, onEdit, onCancel, onAgain, busy, readOnly = false }) {
+// a waiting message (Scheduled tab)
+function Row({ m, onEdit, onCancel, busy, readOnly = false, ctx }) {
   const [open, setOpen] = useState(false);
-  const section = sectionOf(m);
   return (
-    <div className="sm-row" data-testid={`sm-row-${section}`}>
+    <div className="sm-row" data-testid="sm-row-planned">
       <div className="sm-row-top">
         <b>{when(m.sendAt)}</b>
-        <span className="small-muted">{m.channel}</span>
-        <StatusChip tone={section === 'planned' ? 'blue' : STATUS_TONE[m.status] || 'grey'}>{section === 'planned' ? 'Waiting' : (STATUS_WORD[m.status] || m.status)}</StatusChip>
-        {m.deliveryStatus && section === 'sent' && m.deliveryStatus !== 'Sent' && <span className="small-muted">{m.deliveryStatus}</span>}
+        <span className="smx-chan">{m.channel}</span>
+        <StatusChip tone="blue">{m.attempts ? `Waiting · try ${m.attempts + 1}` : 'Waiting'}</StatusChip>
         <span className="small-muted sm-by">{m.createdBy ? `by ${m.createdBy}` : ''}</span>
       </div>
-      {m.channel === 'Email' && m.subject && <div className="small-muted" style={{ fontSize: 12 }}>{`Subject: ${m.subject}`}</div>}
-      <div className="sm-words">{(section === 'sent' && m.text) || m.body}</div>
-      {m.reason && section !== 'planned' && <div className={section === 'failed' ? 'rem-bad' : 'rem-hist'}>{m.reason}</div>}
-      {m.reason && section === 'planned' && <div className="rem-warn">{m.reason}</div>}
-      <div className="rem-actions" style={{ marginTop: 4 }}>
-        {!readOnly && section === 'planned' && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onEdit(m)}>Edit</button>}
-        {!readOnly && section === 'planned' && <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => onCancel(m)}>Cancel</button>}
-        {!readOnly && section === 'failed' && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => onAgain(m)}>Send again</button>}
+      {m.channel === 'Email' && m.subject && <div className="small-muted" style={{ fontSize: 12.5 }}>{`Subject: ${fillWords(m.subject, ctx)}`}</div>}
+      <div className="sm-words">{fillWords(m.body, ctx)}</div>
+      {m.reason && <div className="rem-warn">{m.reason}</div>}
+      <div className="rem-actions" style={{ marginTop: 6 }}>
+        {!readOnly && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onEdit(m)}>Edit</button>}
+        {!readOnly && <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => onCancel(m)}>Cancel</button>}
         {m.history && m.history.length > 1 && <button type="button" className="btn btn-sm btn-ghost" onClick={() => setOpen(!open)}>{open ? 'Hide history' : 'History'}</button>}
       </div>
       {open && <div className="rem-hist">{m.history.map((h) => `${when(h.at)} · ${h.by}: ${h.text}`).join('\n')}</div>}
+    </div>
+  );
+}
+
+// a folding step of the Compose form
+function Section({ n, title, summary, open, onToggle, children, testid }) {
+  return (
+    <section className={`smx-sec${open ? ' open' : ''}`} data-testid={testid}>
+      <button type="button" className="smx-sec-h" aria-expanded={open} onClick={onToggle}>
+        <span className="smx-n">{n}</span>
+        <span className="smx-sec-t">{title}</span>
+        {!open && summary && <span className="smx-sec-s">{summary}</span>}
+        <span className="smx-sec-c" aria-hidden="true">{open ? '▾' : '▸'}</span>
+      </button>
+      {open && <div className="smx-sec-b">{children}</div>}
+    </section>
+  );
+}
+
+// History tab: one line per sent / failed / cancelled message
+function HistoryTable({ rows, ctx, busy, readOnly, onAgain }) {
+  const [show, setShow] = useState('all');
+  const [open, setOpen] = useState(null);
+  const pick = rows.filter((m) => show === 'all' || sectionOf(m) === show);
+  const n = (k) => rows.filter((m) => sectionOf(m) === k).length;
+  return (
+    <div>
+      <div className="smx-chips" role="group" aria-label="Show">
+        {[['all', `All (${rows.length})`], ['sent', `Sent (${n('sent')})`], ['failed', `Failed or not sent (${n('failed')})`], ['cancelled', `Cancelled (${n('cancelled')})`]].map(([k, label]) => (
+          <button key={k} type="button" className={`smx-chip${show === k ? ' on' : ''}`} aria-pressed={show === k} onClick={() => setShow(k)}>{label}</button>
+        ))}
+      </div>
+      {!pick.length ? <div className="small-muted smx-empty">Nothing here yet.</div> : (
+        <div className="smx-tablewrap">
+          <table className="smd-table smx-table" data-testid="sm-history-table">
+            <thead><tr><th>When</th><th>Channel</th><th>Message</th><th>Status</th><th>By</th><th aria-label="Actions" /></tr></thead>
+            <tbody>
+              {pick.map((m) => {
+                const s = sectionOf(m);
+                const words = (s === 'sent' && m.text) || fillWords(m.body, ctx);
+                return [
+                  <tr key={m.id}>
+                    <td className="smd-time">{when(m.sentAt || m.sendAt)}</td>
+                    <td><span className="smx-chan">{m.channel}</span></td>
+                    <td className="smx-msgcell">
+                      {m.channel === 'Email' && m.subject && <div className="small-muted smd-sub">{`Subject: ${fillWords(m.subject, ctx)}`}</div>}
+                      {cut(words, 110)}
+                      {m.reason && s !== 'sent' && <div className={s === 'failed' ? 'rem-bad' : 'rem-hist'}>{m.reason}</div>}
+                    </td>
+                    <td>
+                      <StatusChip tone={s === 'sent' ? (isDelivered(m) ? 'green' : 'blue') : (STATUS_TONE[m.status] || 'grey')}>{s === 'sent' ? (isDelivered(m) ? 'Delivered' : 'Sent') : (STATUS_WORD[m.status] || m.status)}</StatusChip>
+                    </td>
+                    <td className="small-muted">{m.createdBy || ''}</td>
+                    <td className="smd-acts">
+                      {!readOnly && s === 'failed' && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => onAgain(m)}>Send again</button>}
+                      <button type="button" className="smd-link" aria-expanded={open === m.id} onClick={() => setOpen(open === m.id ? null : m.id)}>{open === m.id ? 'Close' : 'Details'}</button>
+                    </td>
+                  </tr>,
+                  open === m.id && (
+                    <tr key={`${m.id}-d`} className="smx-detail"><td colSpan={6}>
+                      <div className="smx-pre smx-detail-words">{words}</div>
+                      {m.history && m.history.length > 0 && <ol className="smx-hist">{m.history.map((h, i) => <li key={`${h.at}-${i}`}><b>{when(h.at)}</b>{` · ${h.by}: ${h.text}`}</li>)}</ol>}
+                    </td></tr>
+                  ),
+                ];
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Delivery reports tab: the counts and, per message, what the provider said
+function Reports({ d }) {
+  const rows = [...(d.messages || [])].sort((a, b) => String(b.sendAt).localeCompare(String(a.sendAt)));
+  const word = (m) => { const s = sectionOf(m); return s === 'planned' ? 'Waiting' : s === 'sent' ? (isDelivered(m) ? 'Delivered' : 'Sent') : (STATUS_WORD[m.status] || m.status); };
+  const download = () => {
+    const head = ['Due', 'Sent at', 'Channel', 'Status', 'Delivery report', 'Tries', 'Provider reference', 'Failure reason', 'Scheduled by', 'Message'];
+    const lines = rows.map((m) => [when(m.sendAt), m.sentAt ? when(m.sentAt) : '', m.channel, word(m), m.deliveryStatus || '', m.attempts || 0, m.providerRef || '', ['failed', 'skipped'].includes(m.status) ? (m.reason || '') : '', m.createdBy || '', m.text || fillWords(m.body, d.context)]);
+    const csv = [head, ...lines].map((r) => r.map(csvCell).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = `messages-${(d.candidate.name || 'candidate').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${istDate(new Date().toISOString())}.csv`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  return (
+    <div className="smx-reports">
+      <DeliveryTiles d={d} />
+      <div className="smx-rep-bar">
+        <span className="small-muted">“Sent” means the provider took the message; “Delivered” only when the provider reports it. Some SMS providers send no delivery report, so those stay “Sent”.</span>
+        <button type="button" className="btn btn-sm" disabled={!rows.length} onClick={download} data-testid="sm-report-csv">Download CSV</button>
+      </div>
+      {!rows.length ? <div className="small-muted smx-empty">No message to this person yet.</div> : (
+        <div className="smx-tablewrap">
+          <table className="smd-table smx-table" data-testid="sm-report-table">
+            <thead><tr><th>Due</th><th>Channel</th><th>Status</th><th>Delivery report</th><th>Tries</th><th>Provider reference</th><th>Failure reason</th></tr></thead>
+            <tbody>
+              {rows.map((m) => (
+                <tr key={m.id}>
+                  <td className="smd-time">{when(m.sendAt)}{m.sentAt && <div className="small-muted smd-sub">{`sent ${when(m.sentAt)}`}</div>}</td>
+                  <td><span className="smx-chan">{m.channel}</span></td>
+                  <td>{word(m)}</td>
+                  <td>{m.deliveryStatus || <span className="small-muted">—</span>}</td>
+                  <td>{m.attempts || 0}{m.nextAttemptAt && m.status === 'planned' && <div className="small-muted smd-sub">{`next ${when(m.nextAttemptAt)}`}</div>}</td>
+                  <td className="smx-ref">{m.providerRef || <span className="small-muted">—</span>}</td>
+                  <td>{['failed', 'skipped'].includes(m.status) || (m.status === 'planned' && m.attempts) ? <span className="rem-bad">{m.reason || 'No reason given'}</span> : <span className="small-muted">—</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {(d.schedules || []).length > 0 && <div className="small-muted" style={{ fontSize: 12.5, marginTop: 8 }}>The messages of a repeating schedule are in the Recurring tab: open a schedule to see each one.</div>}
     </div>
   );
 }
@@ -54,6 +179,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
   const [loadErr, setLoadErr] = useState('');
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick((n) => n + 1), []);
+  const [view, setView] = useState(null); // compose | scheduled | recurring | history | reports (2026-12-08)
   const [channel, setChannel] = useState('WhatsApp');
   const [pick, setPick] = useState('tomorrow'); // in1h | today5 | tomorrow | custom
   const [date, setDate] = useState('');
@@ -75,11 +201,15 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
   const [found, setFound] = useState([]);
   const [editSched, setEditSched] = useState(null); // a repeating schedule being changed
   const [result, setResult] = useState(null); // { created, skipped, refused } of a many-candidates schedule
-  const idem = useRef(`${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  const idem = useRef(newKey());
   const area = useRef(null);
   const formRef = useRef(null);
-  const listRef = useRef(null);
+  const previewRef = useRef(null);
   const [tplKey, setTplKey] = useState(''); // the ready message picked in Template (2026-12-08)
+  const [folded, setFolded] = useState({}); // the Compose steps folded shut by the person
+  const [flash, setFlash] = useState(false);
+  const [drafts, setDrafts] = useState([]); // this login's saved drafts for this candidate
+  const [draftId, setDraftId] = useState(null);
 
   useEffect(() => {
     if (!candidateId) return undefined;
@@ -89,6 +219,15 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
       .catch((e) => { if (live) { setD(null); setLoadErr(e.response?.data?.error || 'Could not load the scheduled messages.'); } });
     return () => { live = false; };
   }, [candidateId, applicationId, tick]);
+  // the first tab: Compose for one who may write, Scheduled for one who only reads
+  useEffect(() => { if (d && !view) setView(d.canCreate === false ? 'scheduled' : 'compose'); }, [d]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the drafts this login saved for this candidate (Save draft keeps the form as it is; nothing is scheduled)
+  const loadDrafts = useCallback(() => {
+    api.get('/ats/scheduled-messages/drafts')
+      .then((r) => setDrafts((r.data.drafts || []).filter((x) => x.form && x.form.source === 'profile' && x.form.candidateId === candidateId)))
+      .catch(() => setDrafts([]));
+  }, [candidateId]);
+  useEffect(() => { if (d && d.access === 'full' && d.canCreate !== false) loadDrafts(); }, [d && d.access, d && d.canCreate, loadDrafts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the quick buttons set the date and time (India time); "Pick date and time" lets the person type them
   const choose = (kind) => {
@@ -100,7 +239,6 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
   };
   useEffect(() => { if (!date) choose('tomorrow'); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
-  const chOf = (name) => (d && d.channels ? d.channels.find((c) => c.channel === name) : null);
   // when the chosen way cannot be used for this person, move to one that can
   useEffect(() => {
     if (!d || !d.channels) return;
@@ -109,17 +247,10 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
   }, [d]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sendAtIso = fromIst(date, time);
-  const preview = useMemo(() => {
-    if (!d || !d.context) return '';
-    const words = fillWords(body, d.context).trim();
-    const foot = (d.footer && d.footer[channel]) || '';
-    return [words, foot].filter(Boolean).join('\n\n');
-  }, [d, body, channel]);
-  const previewSubject = useMemo(() => (d && d.context ? fillWords(subject || 'A message from TeamLink', d.context) : ''), [d, subject]);
 
   const resetForm = () => {
     setEditing(null); setEditSched(null); setBody(''); setSubject(''); setErr(''); setSuggest(null); setTplKey(''); choose('tomorrow');
-    setOthers([]); setFind(''); setFound([]); idem.current = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    setOthers([]); setFind(''); setFound([]); setDraftId(null); idem.current = newKey();
   };
   // the window of the company (07:00-20:00) as the default of a new recurring schedule
   useEffect(() => { if (d && d.advanced && !editSched) setRec((r) => ({ ...r, windowStart: d.advanced.window.start, windowEnd: d.advanced.window.end })); }, [d && d.advanced]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -145,7 +276,13 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
     setBody(t.body); if (channel === 'Email') setSubject(t.subject);
     setTimeout(() => { try { area.current && area.current.focus(); } catch { /* none */ } }, 0);
   };
-  const toForm = () => { try { formRef.current && formRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch { /* none */ } };
+  // edits and "Send again" open Compose with the form filled
+  const toForm = () => { setView('compose'); setFolded({}); setTimeout(() => { try { formRef.current && formRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch { /* none */ } }, 0); };
+  const showPreview = () => {
+    try { previewRef.current && previewRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch { /* none */ }
+    setFlash(true); setTimeout(() => setFlash(false), 1200);
+  };
+  const dropDraft = (id) => api.delete(`/ats/scheduled-messages/drafts/${id}`).catch(() => null);
 
   const submit = async () => {
     setErr(''); setSuggest(null); setNote(''); setWarn(''); setResult(null);
@@ -153,6 +290,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
     if (howOften === 'one' && !sendAtIso) { setErr('Pick the date and time when the message should go.'); return; }
     // a recurring message, a repeating schedule being changed, or more than one candidate: the schedule engine (/api/ats/scheduled-messages)
     if (howOften === 'dates' && !(multi.dates.length && multi.times.length)) { setErr('Add at least one date and one time.'); return; }
+    const usedDraft = draftId;
     if (howOften === 'rec' || howOften === 'dates' || editSched || others.length) {
       setBusy(true);
       try {
@@ -170,6 +308,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
           setNote(`Scheduled: ${s.label}${s.first ? `, first ${when(s.first)}` : ''}${ids.length > 1 ? ` - ${r.data.message}` : ''}.`);
           if (ids.length > 1) setResult(r.data);
         }
+        if (usedDraft) { await dropDraft(usedDraft); loadDrafts(); }
         resetForm(); reload();
       } catch (e) {
         const b = e.response?.data || {};
@@ -184,11 +323,40 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
       const r = editing ? await api.patch(`/ats/reminders/messages/${editing.id}`, payload) : await api.post(`/ats/reminders/messages/candidate/${candidateId}`, payload);
       setNote(`${editing ? 'Changes saved.' : 'Scheduled.'} It goes ${when(r.data.message.sendAt)} by ${r.data.message.channel}.`);
       setWarn(r.data.warning || '');
+      if (usedDraft) { await dropDraft(usedDraft); loadDrafts(); }
       resetForm(); reload();
     } catch (e) {
       setErr(e.response?.data?.error || 'Could not schedule the message. Please try again.');
       setSuggest(e.response?.data?.suggestion || null);
     } finally { setBusy(false); }
+  };
+  // Save draft: the form as it is, for this login only; nothing is scheduled (the server's drafts, the same as ATS -> Schedule Messages)
+  const saveDraft = async () => {
+    setErr(''); setNote(''); setWarn('');
+    if (!body.trim()) { setErr('Write something first: an empty draft is not kept.'); return; }
+    setBusy(true);
+    try {
+      const form = {
+        source: 'profile', candidateId, applicationId, name: `${d.candidate.name} · ${channel} · ${cut(body, 40)}`,
+        channel, subject, body, tplKey, howOften, rec, multi, pick, date, time,
+      };
+      const r = await api.post('/ats/scheduled-messages/drafts', { ...(draftId ? { id: draftId } : {}), form });
+      setDraftId(r.data.id); setNote(r.data.message || 'Draft saved. Nothing is scheduled until you press Schedule message.'); loadDrafts();
+    } catch (e) { setErr(e.response?.data?.error || 'Could not save the draft.'); } finally { setBusy(false); }
+  };
+  const openDraft = (x) => {
+    const f = x.form || {};
+    setEditing(null); setEditSched(null); setOthers([]);
+    setChannel(f.channel || 'WhatsApp'); setSubject(f.subject || ''); setBody(f.body || ''); setTplKey(f.tplKey || '');
+    setHowOften(['one', 'rec', 'dates'].includes(f.howOften) ? f.howOften : 'one');
+    if (f.rec) setRec(f.rec); if (f.multi) setMulti(f.multi);
+    if (f.pick === 'custom' && f.date && f.time) { setPick('custom'); setDate(f.date); setTime(f.time); } else choose(f.pick || 'tomorrow');
+    setDraftId(x.id); setErr(''); setNote(`Draft opened (saved ${when(x.at)}).`); idem.current = newKey();
+    toForm();
+  };
+  const deleteDraft = async (x) => {
+    if (!window.confirm('Delete this draft? Nothing was scheduled from it.')) return;
+    await dropDraft(x.id); if (draftId === x.id) setDraftId(null); loadDrafts();
   };
   // a repeating schedule: its words and its timing come back into the form
   const editSchedule = (s) => {
@@ -213,12 +381,12 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
     try { await api.delete(`/ats/reminders/messages/${m.id}`); setNote('Cancelled.'); reload(); } catch (e) { setErr(e.response?.data?.error || 'Could not cancel it.'); } finally { setBusy(false); }
   };
   const again = (m) => {
-    setEditing(null); setChannel(m.channel); setBody(m.body || ''); setSubject(m.subject || ''); setErr(''); setSuggest(null);
+    setEditing(null); setEditSched(null); setHowOften('one'); setChannel(m.channel); setBody(m.body || ''); setSubject(m.subject || ''); setErr(''); setSuggest(null);
     choose('tomorrow'); setNote('The words are ready below. Pick a new time and press Schedule message.');
     toForm();
   };
 
-  if (!d) return <div className="card section"><b>Schedule a message</b><div className="small-muted" style={{ marginTop: 6 }}>{loadErr || 'Loading...'}</div></div>;
+  if (!d) return <div className="card section"><b>Messages</b><div className="small-muted" style={{ marginTop: 6 }}>{loadErr || 'Loading...'}</div></div>;
 
   if (d.access === 'count') {
     return (
@@ -235,26 +403,70 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
     );
   }
 
+  const readOnly = d.canCreate === false;
   const groups = { planned: [], sent: [], failed: [], cancelled: [] };
   d.messages.forEach((m) => groups[sectionOf(m)].push(m));
   groups.planned.sort((a, b) => a.sendAt.localeCompare(b.sendAt));
-  ['sent', 'failed', 'cancelled'].forEach((k) => groups[k].sort((a, b) => b.sendAt.localeCompare(a.sendAt)));
+  const past = [...groups.sent, ...groups.failed, ...groups.cancelled].sort((a, b) => String(b.sentAt || b.sendAt).localeCompare(String(a.sentAt || a.sendAt)));
   const over = body.length > d.maxLength;
+  const offered = d.channels.filter((c) => c.offered).length;
+  const curCh = d.channels.find((c) => c.channel === channel) || {};
   // the line beside the button: what is still missing, else "Ready to schedule" (2026-12-08)
   const readyWhy = d.blocked ? 'This candidate cannot be messaged.'
     : !body.trim() ? 'Write the message, or pick a template.'
       : over ? 'The message is too long.'
         : (channel === 'Email' && !subject.trim()) ? 'Add a subject for the email (or it goes as "A message from TeamLink").'
           : (!editing && preview2.error) ? 'Fix the date and time (see the Schedule summary).' : '';
-  const offered = d.channels.filter((c) => c.offered).length;
+  const unknown = [...new Set([...`${body} ${channel === 'Email' ? subject : ''}`.matchAll(/\{([a-z_]+)\}/gi)].map((m) => m[1].toLowerCase()))].filter((k) => !d.placeholders.some((p) => p.key === k));
+  const whenWords = howOften === 'one'
+    ? (sendAtIso ? `${when(sendAtIso)} (India time)` : 'Pick a date and time')
+    : (preview2.summary && preview2.summary.lines && preview2.summary.lines.length ? preview2.summary.lines.map(([k, v]) => `${k}: ${v}`).slice(0, 2).join(' · ') : (preview2.busy ? 'Working it out…' : 'Pick the start, how often and how many times'));
+  const checks = [
+    { ok: !d.blocked, text: d.blocked ? d.blocked : 'The candidate can be messaged' },
+    { ok: curCh.offered !== false, text: curCh.offered === false ? `${channel} cannot be used: ${curCh.reason || 'not available'}` : `${channel} is available` },
+    { ok: !!body.trim() && !over, text: !body.trim() ? 'Message is empty' : over ? `Message is too long (${body.length} / ${d.maxLength})` : `Message written (${body.length} / ${d.maxLength})` },
+    ...(unknown.length ? [{ ok: false, text: `Unknown placeholder${unknown.length > 1 ? 's' : ''}: ${unknown.map((k) => `{${k}}`).join(', ')}` }] : []),
+    ...(channel === 'Email' ? [{ ok: !!subject.trim(), soft: true, text: subject.trim() ? 'Email subject added' : 'No subject: it goes as "A message from TeamLink"' }] : []),
+    { ok: editing ? !!sendAtIso : !preview2.error && !!(howOften === 'one' ? sendAtIso : preview2.summary), soft: !editing && !preview2.error && !preview2.summary, text: (!editing && preview2.error) ? `Date and time: ${preview2.error}` : `Goes: ${whenWords}` },
+  ];
   const quickBtn = (id, label, extra = {}) => (
     <button type="button" key={id} className={`btn btn-sm${pick === id ? ' btn-primary' : ''}`} onClick={() => choose(id)} {...extra}>{label}</button>
   );
   const nowIst = istTime(new Date().toISOString());
   const todayPast = nowIst >= '17:00';
+  const isOpen = (k) => !folded[k];
+  const toggle = (k) => setFolded((f) => ({ ...f, [k]: !f[k] }));
+  const hint = channel === 'Email' ? (d.candidate.emailHint ? ` · ${d.candidate.emailHint}` : '') : (d.candidate.phoneHint ? ` · +91 ${d.candidate.phoneHint}` : '');
+  const who = `${d.candidate.name}${hint}${others.length ? ` + ${others.length} more` : ''}`;
+  const tpl = d.templates.find((t) => t.key === tplKey);
+  const autoCount = (d.automatic || []).length;
+  const schedCount = (d.schedules || []).length;
+  const tabs = [
+    ...(readOnly ? [] : [['compose', editing || editSched ? 'Compose (editing)' : 'Compose', null]]),
+    ['scheduled', 'Scheduled', groups.planned.length],
+    ['recurring', 'Recurring', schedCount + autoCount],
+    ['history', 'History', past.length],
+    ['reports', 'Delivery Reports', null],
+  ];
+  const summaryCard = editing ? (
+    <div className="sm-summary" data-testid="sm-summary">
+      <div className="sm-label" style={{ marginTop: 0 }}>Schedule summary</div>
+      <div className="sm-sum-line"><span className="small-muted">Goes</span><b>{sendAtIso ? when(sendAtIso) : 'Pick a date and time'}</b></div>
+      <div className="small-muted" style={{ fontSize: 12.5, marginTop: 4 }}>Changing a waiting message: only its words, way and time change.</div>
+    </div>
+  ) : (
+    <ScheduleSummary
+      summary={preview2.summary} error={preview2.error} busy={preview2.busy} earliest={preview2.earliest}
+      onUseEarliest={(e) => {
+        setErr('');
+        if (howOften === 'rec') setRec((r) => ({ ...r, startDate: e.date, startTime: e.time }));
+        else if (howOften === 'one') { setPick('custom'); setDate(e.date); setTime(e.time); }
+      }}
+    />
+  );
 
   return (
-    <div className="sm-wrap">
+    <div className="sm-wrap smx-v2">
       <div className="smx-title">
         <div>
           <b>Messages – Candidate Communication</b>
@@ -264,182 +476,227 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
           {d.channels.map((c) => <span key={c.channel} className={`smx-pill ${c.offered ? 'on' : 'off'}`} title={c.offered ? `${c.channel} can be used` : c.reason}>{c.offered ? '✓' : '✕'} {c.channel}</span>)}
         </div>
       </div>
-      <div className="smx-grid">
-      {d.canCreate === false ? (
-        <div className="card section smx-form" data-testid="sm-readonly"><b>Messages to this candidate</b><div className="small-muted" style={{ marginTop: 6 }}>Your team reads these messages. The recruiter or the team lead schedules, edits and cancels them.</div></div>
-      ) : (
-      <div className="card section smx-form" ref={formRef}>
-        <div className="rem-head"><b>{editing || editSched ? 'Change a scheduled message' : 'Schedule a message'}</b></div>
-        {d.blocked && <div className="rem-bad" style={{ margin: '6px 0' }}>{d.blocked}</div>}
-        {!d.blocked && offered === 0 && <div className="rem-warn" style={{ margin: '6px 0' }}>No way is available for this candidate right now. See the reasons below each way.</div>}
 
-
-        <div className="sm-label"><span className="smx-n">1</span>Recipient</div>
-        <div className="smx-recip">
-          <b>{d.candidate.name}</b>
-          {channel === 'Email' ? (d.candidate.emailHint && <span className="small-muted">{` · ${d.candidate.emailHint}`}</span>) : (d.candidate.phoneHint && <span className="small-muted">{` · +91 ${d.candidate.phoneHint}`}</span>)}
-        </div>
-        {!editing && !editSched && (
-          <>
-            {others.length > 0 && <div className="small-muted" style={{ fontSize: 12, marginTop: 4 }}>Also to:</div>}
-            <div className="rem-quick" aria-label="Recipients">
-              {others.map((o) => <span key={o.id} className="sm-recip">{o.name}<button type="button" className="link-btn" aria-label={`Remove ${o.name}`} onClick={() => setOthers(others.filter((x) => x.id !== o.id))}>×</button></span>)}
-            </div>
-            <input type="search" className="sm-subject" style={{ marginTop: 4 }} aria-label="Add more candidates" placeholder="Add more candidates: type a name or mobile" value={find} onChange={(e) => setFind(e.target.value)} />
-            {found.length > 0 && (
-              <div className="sm-found">
-                {found.map((c) => <button type="button" key={c.id} className="btn btn-sm btn-ghost" onClick={() => { setOthers([...others, { id: c.id, name: c.name }]); setFind(''); setFound([]); }}>{`+ ${c.name}`}</button>)}
-              </div>
-            )}
-            {others.length > 0 && <div className="small-muted" style={{ fontSize: 11.5 }}>Each candidate gets a schedule of their own (their own progress and stop rules). A candidate outside your area, or one who asked not to be contacted, is left out with the reason.</div>}
-          </>
-        )}
-
-
-        <div className="sm-label"><span className="smx-n">2</span>Message channel</div>
-        <div className="sm-ways" role="group" aria-label="Way">
-          {d.channels.map((c) => (
-            <div key={c.channel} className="sm-way">
-              <button type="button" className={`btn btn-sm${channel === c.channel ? ' btn-primary' : ''}`} disabled={!c.offered} aria-pressed={channel === c.channel} onClick={() => setChannel(c.channel)}>{c.channel}</button>
-              {!c.offered && c.reason && <div className="rem-need">{c.reason}</div>}
-            </div>
-          ))}
-        </div>
-
-        <div className="sm-label"><span className="smx-n">3</span>Template</div>
-        <div className="smx-row">
-          <select className="smx-select" aria-label="Template" value={tplKey} onChange={(e) => { const t = d.templates.find((x) => x.key === e.target.value); setTplKey(e.target.value); if (t) applyTemplate(t); }}>
-            <option value="">Write my own message</option>
-            {d.templates.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
-          </select>
-          <span className="small-muted" style={{ fontSize: 11.5 }}>A ready message fills the words below; change them as you like.</span>
-        </div>
-
-        <div className="sm-label"><span className="smx-n">4</span>Message</div>
-        {channel === 'Email' && (
-          <>
-            <div className="sm-label">Subject</div>
-            <input type="text" className="sm-subject" aria-label="Subject" maxLength={150} placeholder="A message from TeamLink" value={subject} onChange={(e) => setSubject(e.target.value)} />
-          </>
-        )}
-
-        <textarea ref={area} className="sm-area" aria-label="Message" rows={5} value={body} placeholder="Write your message here, or pick a template above and change it." onChange={(e) => setBody(e.target.value)} />
-        <div className="sm-count">
-          <span className="rem-quick sm-chiprow">
-            <span className="sm-chiplabel">Insert:</span>
-            {d.placeholders.map((p) => <button type="button" key={p.key} className="btn btn-sm btn-ghost sm-chip" title={p.label} onClick={() => insert(`{${p.key}}`)}>{`{${p.key}}`}</button>)}
-          </span>
-          <span className={over ? 'rem-bad' : 'small-muted'}>{`${body.length} / ${d.maxLength}`}</span>
-        </div>
-        <div className="small-muted" style={{ fontSize: 11.5 }}>Placeholders are filled when the message goes: {'{name}'} the candidate's first name, {'{recruiter}'} your name, {'{requirement}'} the job, {'{client}'} the client, {'{company}'} TeamLink.</div>
-
-
-        <div className="sm-label"><span className="smx-n">5</span>Schedule date &amp; time</div>
-        {!editing && (
-          <div className="rem-quick" role="group" aria-label="One-time or recurring" style={{ marginBottom: 6 }}>
-            <button type="button" className={`btn btn-sm${howOften === 'one' ? ' btn-primary' : ''}`} aria-pressed={howOften === 'one'} disabled={!!editSched} onClick={() => setHowOften('one')}>One-time message (send once)</button>
-            <button type="button" className={`btn btn-sm${howOften === 'rec' ? ' btn-primary' : ''}`} aria-pressed={howOften === 'rec'} onClick={() => setHowOften('rec')}>Recurring message (send multiple times)</button>
-            <button type="button" className={`btn btn-sm${howOften === 'dates' ? ' btn-primary' : ''}`} aria-pressed={howOften === 'dates'} onClick={() => setHowOften('dates')}>Multiple dates × multiple times</button>
-          </div>
-        )}
-        {howOften === 'dates' && <DatesTimesPicker value={multi} onChange={setMulti} timezones={(d.advanced && d.advanced.timezones) || []} hours={d.advanced ? d.advanced.window : undefined} />}
-        {howOften === 'rec' && <AdvancedScheduler value={rec} onChange={setRec} timezones={(d.advanced && d.advanced.timezones) || []} hours={d.advanced ? d.advanced.window : undefined} />}
-        {howOften === 'one' && (
-        <>
-        <div className="rem-quick">
-          {quickBtn('in1h', 'In 1 hour')}
-          {quickBtn('today5', 'Today 5 PM', todayPast ? { disabled: true, title: 'It is already past 5 PM today' } : {})}
-          {quickBtn('tomorrow', 'Tomorrow 10 AM')}
-          {quickBtn('custom', 'Pick date and time')}
-        </div>
-        {pick === 'custom' && (
-          <div className="rem-actions" style={{ marginTop: 6 }}>
-            <input type="date" aria-label="Date" value={date} min={istDate(new Date().toISOString())} onChange={(e) => setDate(e.target.value)} />
-            <input type="time" aria-label="Time" value={time} onChange={(e) => setTime(e.target.value)} />
-          </div>
-        )}
-        <div className="small-muted" style={{ marginTop: 4 }}>
-          {sendAtIso ? `It goes ${when(sendAtIst(date, time))} (India time).` : 'Pick a date and time.'}
-          {` Messages go between ${String(d.hours.earliest).padStart(2, '0')}:00 and ${String(d.hours.latest).padStart(2, '0')}:00, at least ${d.minAheadMinutes} minutes from now.`}
-        </div>
-        </>
-        )}
-
-        {channel === 'WhatsApp' && <div className="small-muted" style={{ fontSize: 11.5, marginTop: 4 }}>WhatsApp: if the candidate has not written to us in the last 24 hours, the message goes through the company's approved general template.</div>}
-        {!editing && (
-          <ScheduleSummary
-            summary={preview2.summary} error={preview2.error} busy={preview2.busy} earliest={preview2.earliest}
-            onUseEarliest={(e) => {
-              setErr('');
-              if (howOften === 'rec') setRec((r) => ({ ...r, startDate: e.date, startTime: e.time }));
-              else if (howOften === 'one') { setPick('custom'); setDate(e.date); setTime(e.time); }
-            }}
-          />
-        )}
-
-        {/* the same words as the Schedule summary just above are not said twice */}
-        {err && !(err === preview2.error && !editing) && <div className="rem-bad" role="alert" style={{ marginTop: 6 }}>{err}</div>}
-        {suggest && <div style={{ marginTop: 4 }}><button type="button" className="btn btn-sm" onClick={() => { setPick('custom'); setDate(istDate(suggest.sendAt)); setTime(istTime(suggest.sendAt)); setErr(''); setSuggest(null); }}>{`Use ${suggest.words}`}</button></div>}
-        {note && <div className="rem-warn" style={{ marginTop: 6, color: 'var(--green, #15803d)' }} role="status">{note}</div>}
-        {warn && <div className="rem-warn" style={{ marginTop: 4 }}>{warn}</div>}
-        {result && (result.skipped?.length > 0 || result.refused?.length > 0) && (
-          <div className="rem-warn" style={{ marginTop: 4 }} data-testid="sm-left-out">
-            {[...(result.skipped || []), ...(result.refused || [])].map((x) => <div key={x.candidateId}>{`${x.name || 'A candidate'}: ${x.reason}`}</div>)}
-          </div>
-        )}
-        <div className="rem-actions smx-foot" style={{ marginTop: 8 }}>
-          <span className={`smx-ready ${readyWhy ? 'no' : 'yes'}`} data-testid="sm-ready">{readyWhy || 'Ready to schedule'}</span>
-          <button type="button" className="btn btn-primary" disabled={busy || over || !!d.blocked || offered === 0} onClick={submit}>{busy ? 'Saving...' : (editing || editSched ? 'Save changes' : 'Schedule message')}</button>
-          {(editing || editSched) && <button type="button" className="btn btn-ghost" onClick={resetForm}>Stop editing</button>}
-        </div>
-        <div className="small-muted" style={{ fontSize: 11.5, marginTop: 6 }}>{d.note}</div>
-      </div>
-      )}
-      <MessageSide d={d} channel={channel} body={body} subject={subject} onSeeAll={() => { try { listRef.current && listRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch { /* none */ } }} />
-      </div>
-
-      <div className="card section" data-testid="sm-lists" ref={listRef}>
-        <div className="rem-head"><b>Scheduled messages</b><span className="small-muted">{`${d.counts.planned} waiting · ${d.counts.sent} sent${d.counts.failed ? ` · ${d.counts.failed} failed` : ''}${d.counts.cancelled ? ` · ${d.counts.cancelled} cancelled` : ''}`}</span></div>
-        {!d.messages.length && <div className="small-muted">Nothing scheduled for this candidate yet.</div>}
-        {[['planned', 'Scheduled'], ['sent', 'Sent'], ['failed', 'Failed or not sent'], ['cancelled', 'Cancelled']].map(([k, label]) => groups[k].length > 0 && (
-          <div key={k} className="sm-group">
-            <div className="sm-label">{`${label} (${groups[k].length})`}</div>
-            {groups[k].map((m) => <Row key={m.id} m={m} busy={busy} onEdit={edit} onCancel={cancel} onAgain={again} readOnly={d.canCreate === false} />)}
-          </div>
+      <div className="smx-maintabs" role="tablist" aria-label="Messages">
+        {tabs.map(([k, label, n]) => (
+          <button key={k} type="button" role="tab" aria-selected={view === k} className={`smx-maintab${view === k ? ' on' : ''}`} data-testid={`sm-tab-${k}`} onClick={() => { if (k !== view) { setNote(''); setErr(''); setWarn(''); } setView(k); }}>
+            {label}{n != null && <span className="smx-count">{n}</span>}
+          </button>
         ))}
       </div>
 
-      {d.schedules && d.schedules.length > 0 && (
-        <div className="card section" data-testid="sm-schedules">
-          <div className="rem-head"><b>Repeating and automatic schedules</b><span className="small-muted">Each line is one schedule: open it to see every message (scheduled, sent, delivered, failed).</span></div>
-          <ScheduleList rows={d.schedules} onChanged={reload} onEdit={editSchedule} compact readOnly={d.canCreate === false} />
+      {/* the outcome of the last action, seen on every tab */}
+      {view !== 'compose' && err && <div className="rem-bad" role="alert">{err}</div>}
+      {view !== 'compose' && note && <div className="smx-note" role="status">{note}</div>}
+
+      {view === 'compose' && !readOnly && (
+        <div className="smx-grid">
+          <div className="card section smx-form" ref={formRef}>
+            <div className="smx-form-h">
+              <b>{editing ? 'Change a waiting message' : editSched ? 'Change a repeating schedule' : 'Schedule a message'}</b>
+              {draftId && !editing && !editSched && <span className="smx-tag">Draft</span>}
+              {(editing || editSched) && <button type="button" className="btn btn-sm btn-ghost" onClick={resetForm}>Stop editing</button>}
+            </div>
+            {d.blocked && <div className="rem-bad" style={{ margin: '6px 0' }}>{d.blocked}</div>}
+            {!d.blocked && offered === 0 && <div className="rem-warn" style={{ margin: '6px 0' }}>No way is available for this candidate right now. See the reasons under Channel.</div>}
+            {drafts.length > 0 && !editing && !editSched && (
+              <details className="smx-drafts" data-testid="sm-drafts">
+                <summary>{`Your saved drafts for this candidate (${drafts.length})`}</summary>
+                {drafts.map((x) => (
+                  <div key={x.id} className="smx-draft">
+                    <span><b>{x.form.channel}</b>{` · ${cut(x.form.body, 60)}`}<span className="small-muted">{` · saved ${when(x.at)}`}</span></span>
+                    <span className="rem-actions">
+                      <button type="button" className="btn btn-sm" onClick={() => openDraft(x)}>Open</button>
+                      <button type="button" className="btn btn-sm btn-ghost" onClick={() => deleteDraft(x)}>Delete</button>
+                    </span>
+                  </div>
+                ))}
+              </details>
+            )}
+
+            <Section n={1} title="Recipient" summary={who} open={isOpen('recip')} onToggle={() => toggle('recip')} testid="sm-sec-recipient">
+              <div className="smx-recip">
+                <b>{d.candidate.name}</b>
+                {hint && <span className="small-muted">{hint}</span>}
+              </div>
+              {!editing && !editSched && (
+                <>
+                  {others.length > 0 && <div className="small-muted" style={{ fontSize: 12.5, marginTop: 6 }}>Also to:</div>}
+                  <div className="rem-quick" aria-label="Recipients">
+                    {others.map((o) => <span key={o.id} className="sm-recip">{o.name}<button type="button" className="link-btn" aria-label={`Remove ${o.name}`} onClick={() => setOthers(others.filter((x) => x.id !== o.id))}>×</button></span>)}
+                  </div>
+                  <input type="search" className="sm-subject" style={{ marginTop: 6 }} aria-label="Add more candidates" placeholder="Add more candidates: type a name or mobile" value={find} onChange={(e) => setFind(e.target.value)} />
+                  {found.length > 0 && (
+                    <div className="sm-found">
+                      {found.map((c) => <button type="button" key={c.id} className="btn btn-sm btn-ghost" onClick={() => { setOthers([...others, { id: c.id, name: c.name }]); setFind(''); setFound([]); }}>{`+ ${c.name}`}</button>)}
+                    </div>
+                  )}
+                  {others.length > 0 && <div className="smx-help">Each candidate gets a schedule of their own (their own progress and stop rules). A candidate outside your area, or one who asked not to be contacted, is left out with the reason.</div>}
+                </>
+              )}
+            </Section>
+
+            <Section n={2} title="Channel" summary={channel} open={isOpen('channel')} onToggle={() => toggle('channel')} testid="sm-sec-channel">
+              <div className="sm-ways" role="group" aria-label="Way">
+                {d.channels.map((c) => (
+                  <div key={c.channel} className="sm-way">
+                    <button type="button" className={`btn btn-sm${channel === c.channel ? ' btn-primary' : ''}`} disabled={!c.offered} aria-pressed={channel === c.channel} onClick={() => setChannel(c.channel)}>{c.channel}</button>
+                    {!c.offered && c.reason && <div className="rem-need">{c.reason}</div>}
+                  </div>
+                ))}
+              </div>
+            </Section>
+
+            <Section n={3} title="Template" summary={tpl ? tpl.label : 'My own message'} open={isOpen('tpl')} onToggle={() => toggle('tpl')} testid="sm-sec-template">
+              <div className="smx-row">
+                <select className="smx-select" aria-label="Template" value={tplKey} onChange={(e) => { const t = d.templates.find((x) => x.key === e.target.value); setTplKey(e.target.value); if (t) applyTemplate(t); }}>
+                  <option value="">Write my own message</option>
+                  {d.templates.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+                </select>
+                <span className="smx-help">A ready message fills the words below; change them as you like.</span>
+              </div>
+            </Section>
+
+            <Section n={4} title="Message" summary={body.trim() ? `${cut(body, 50)} (${body.length})` : 'Not written yet'} open={isOpen('msg')} onToggle={() => toggle('msg')} testid="sm-sec-message">
+              {channel === 'Email' && (
+                <label className="smx-field">
+                  <span>Subject</span>
+                  <input type="text" className="sm-subject" aria-label="Subject" maxLength={150} placeholder="A message from TeamLink" value={subject} onChange={(e) => setSubject(e.target.value)} />
+                </label>
+              )}
+              <textarea ref={area} className="sm-area" aria-label="Message" rows={6} value={body} placeholder="Write your message here, or pick a template above and change it." onChange={(e) => setBody(e.target.value)} />
+              <div className="sm-count">
+                <span className="rem-quick sm-chiprow">
+                  <span className="sm-chiplabel">Insert:</span>
+                  {d.placeholders.map((p) => <button type="button" key={p.key} className="btn btn-sm btn-ghost sm-chip" title={p.label} onClick={() => insert(`{${p.key}}`)}>{`{${p.key}}`}</button>)}
+                </span>
+                <span className={over ? 'rem-bad' : 'small-muted'}>{`${body.length} / ${d.maxLength}`}</span>
+              </div>
+              <div className="smx-help">Placeholders are filled when the message goes: {'{name}'} the candidate&apos;s first name, {'{recruiter}'} your name, {'{requirement}'} the job, {'{client}'} the client, {'{company}'} TeamLink. The live preview shows them filled in for this candidate.</div>
+            </Section>
+
+            <Section n={5} title="Schedule type" summary={editing ? 'One-time (a waiting message)' : HOW[howOften]} open={isOpen('type')} onToggle={() => toggle('type')} testid="sm-sec-type">
+              {editing ? <div className="smx-help" style={{ marginTop: 0 }}>A waiting one-time message stays one-time; change its date and time below.</div> : (
+                <div className="smx-types" role="group" aria-label="One-time or recurring">
+                  {[['one', 'One-time', 'Send once, at one date and time'], ['rec', 'Recurring', 'Daily, weekly, monthly or every few days, until an end'], ['dates', 'Multiple dates', 'Pick several dates, and one or more times on each']].map(([k, label, sub]) => (
+                    <button key={k} type="button" className={`smx-type${howOften === k ? ' on' : ''}`} aria-pressed={howOften === k} disabled={k === 'one' && !!editSched} onClick={() => setHowOften(k)}>
+                      <b>{label}</b><span>{sub}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </Section>
+
+            <Section n={6} title="Schedule settings" summary={whenWords} open={isOpen('when')} onToggle={() => toggle('when')} testid="sm-sec-settings">
+              {howOften === 'dates' && <DatesTimesPicker value={multi} onChange={setMulti} timezones={(d.advanced && d.advanced.timezones) || []} hours={d.advanced ? d.advanced.window : undefined} />}
+              {howOften === 'rec' && <AdvancedScheduler value={rec} onChange={setRec} timezones={(d.advanced && d.advanced.timezones) || []} hours={d.advanced ? d.advanced.window : undefined} />}
+              {howOften === 'one' && (
+                <>
+                  <div className="rem-quick">
+                    {quickBtn('in1h', 'In 1 hour')}
+                    {quickBtn('today5', 'Today 5 PM', todayPast ? { disabled: true, title: 'It is already past 5 PM today' } : {})}
+                    {quickBtn('tomorrow', 'Tomorrow 10 AM')}
+                    {quickBtn('custom', 'Pick date and time')}
+                  </div>
+                  {pick === 'custom' && (
+                    <div className="rem-actions" style={{ marginTop: 8 }}>
+                      <label className="smx-field smx-inline"><span>Date</span><input type="date" aria-label="Date" value={date} min={istDate(new Date().toISOString())} onChange={(e) => setDate(e.target.value)} /></label>
+                      <label className="smx-field smx-inline"><span>Time</span><input type="time" aria-label="Time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
+                    </div>
+                  )}
+                  <div className="smx-help">
+                    {sendAtIso ? `It goes ${when(sendAtIso)} (India time).` : 'Pick a date and time.'}
+                    {` Messages go between ${String(d.hours.earliest).padStart(2, '0')}:00 and ${String(d.hours.latest).padStart(2, '0')}:00, at least ${d.minAheadMinutes} minutes from now.`}
+                  </div>
+                </>
+              )}
+            </Section>
+
+            <Section n={7} title="Review" summary={readyWhy || 'Ready to schedule'} open={isOpen('review')} onToggle={() => toggle('review')} testid="sm-sec-review">
+              <dl className="smx-dl smx-review">
+                <dt>To</dt><dd>{who}</dd>
+                <dt>Channel</dt><dd>{channel}</dd>
+                {channel === 'Email' && <><dt>Subject</dt><dd>{fillWords(subject || 'A message from TeamLink', d.context)}</dd></>}
+                <dt>Message</dt><dd>{body.trim() ? cut(fillWords(body, d.context), 160) : <span className="small-muted">Not written yet</span>}</dd>
+                <dt>When</dt><dd>{`${editing ? 'One-time' : HOW[howOften]} · ${whenWords}`}</dd>
+              </dl>
+            </Section>
+
+            {/* the same words as the Schedule summary on the right are not said twice */}
+            {err && !(err === preview2.error && !editing) && <div className="rem-bad" role="alert" style={{ marginTop: 8 }}>{err}</div>}
+            {suggest && <div style={{ marginTop: 4 }}><button type="button" className="btn btn-sm" onClick={() => { setPick('custom'); setDate(istDate(suggest.sendAt)); setTime(istTime(suggest.sendAt)); setErr(''); setSuggest(null); }}>{`Use ${suggest.words}`}</button></div>}
+            {note && <div className="smx-note" role="status" style={{ marginTop: 8 }}>{note}{/^(Scheduled|Changes saved)/.test(note) && <button type="button" className="smd-link" onClick={() => setView(howOften === 'one' && !others.length ? 'scheduled' : 'recurring')}>See it</button>}</div>}
+            {warn && <div className="rem-warn" style={{ marginTop: 4 }}>{warn}</div>}
+            {result && (result.skipped?.length > 0 || result.refused?.length > 0) && (
+              <div className="rem-warn" style={{ marginTop: 4 }} data-testid="sm-left-out">
+                {[...(result.skipped || []), ...(result.refused || [])].map((x) => <div key={x.candidateId}>{`${x.name || 'A candidate'}: ${x.reason}`}</div>)}
+              </div>
+            )}
+            <div className="smx-foot">
+              <span className={`smx-ready ${readyWhy ? 'no' : 'yes'}`} data-testid="sm-ready">{readyWhy || 'Ready to schedule'}</span>
+              {!editing && !editSched && <button type="button" className="btn btn-ghost" disabled={busy} onClick={saveDraft} data-testid="sm-save-draft">Save draft</button>}
+              <button type="button" className="btn" onClick={showPreview} data-testid="sm-preview-btn">Preview</button>
+              <button type="button" className="btn btn-primary" disabled={busy || over || !!d.blocked || offered === 0} onClick={submit}>{busy ? 'Saving...' : (editing || editSched ? 'Save changes' : 'Schedule message')}</button>
+            </div>
+            <div className="smx-help">{d.note}</div>
+          </div>
+          <MessageSide d={d} channel={channel} body={body} subject={subject} summary={summaryCard} checks={checks} who={who} previewRef={previewRef} flash={flash} />
         </div>
       )}
 
-      {d.automatic.length > 0 && (
-        <div className="card section" data-testid="sm-auto">
-          <div className="rem-head"><b>Automatic reminders</b><span className="small-muted">Interview and joining reminders the system sends by itself. Change them on the interview or joining screen.</span></div>
-          {!d.autoSwitchOn && <div className="rem-warn" style={{ margin: '4px 0' }}>The automatic reminders are switched off for now (an Admin turns them on). Your own messages above are not affected.</div>}
-          <div style={{ overflowX: 'auto' }}>
-            <table className="rem-table">
-              <thead><tr><th>Goes</th><th>What</th><th>Way</th><th>Status</th></tr></thead>
-              <tbody>
-                {d.automatic.map((a) => (
-                  <tr key={a.id}>
-                    <td><b>{when(a.sendAt)}</b></td>
-                    <td>{a.label}{a.role && <div className="small-muted" style={{ fontSize: 11 }}>{a.role}</div>}</td>
-                    <td>{a.channel}</td>
-                    <td><StatusChip tone={STATUS_TONE[a.status] || 'grey'}>{STATUS_WORD[a.status] || a.status}</StatusChip>{a.reason && ['failed', 'skipped'].includes(a.status) && <div className="rem-hist">{a.reason}</div>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      {view === 'scheduled' && (
+        <div className="card section" data-testid="sm-lists">
+          <div className="rem-head"><b>Scheduled</b><span className="small-muted">{`${groups.planned.length} waiting one-time message${groups.planned.length === 1 ? '' : 's'}`}</span></div>
+          {readOnly && <div className="small-muted" style={{ marginBottom: 6 }}>Your team reads these messages. The recruiter or the team lead schedules, edits and cancels them.</div>}
+          {!groups.planned.length && <div className="small-muted smx-empty">{`Nothing waiting for this candidate.${schedCount ? ' Repeating schedules are in the Recurring tab.' : ''}`}</div>}
+          {groups.planned.map((m) => <Row key={m.id} m={m} busy={busy} onEdit={edit} onCancel={cancel} readOnly={readOnly} ctx={d.context} />)}
+        </div>
+      )}
+
+      {view === 'recurring' && (
+        <>
+          <div className="card section" data-testid="sm-schedules">
+            <div className="rem-head"><b>Repeating schedules</b><span className="small-muted">Each line is one schedule: open it to see every message (scheduled, sent, delivered, failed). Pause, resume, change or cancel it here.</span></div>
+            {schedCount ? <ScheduleList rows={d.schedules} onChanged={reload} onEdit={editSchedule} compact readOnly={readOnly} />
+              : <div className="small-muted smx-empty">{readOnly ? 'No repeating schedule for this candidate.' : 'No repeating schedule for this candidate. Make one in Compose: Schedule type → Recurring or Multiple dates.'}</div>}
           </div>
+          {autoCount > 0 && (
+            <div className="card section" data-testid="sm-auto">
+              <div className="rem-head"><b>Automatic reminders</b><span className="small-muted">Interview and joining reminders the system sends by itself. Change them on the interview or joining screen.</span></div>
+              {!d.autoSwitchOn && <div className="rem-warn" style={{ margin: '4px 0' }}>The automatic reminders are switched off for now (an Admin turns them on). Your own messages are not affected.</div>}
+              <div className="smx-tablewrap">
+                <table className="smd-table smx-table">
+                  <thead><tr><th>Goes</th><th>What</th><th>Channel</th><th>Status</th></tr></thead>
+                  <tbody>
+                    {d.automatic.map((a) => (
+                      <tr key={a.id}>
+                        <td className="smd-time"><b>{when(a.sendAt)}</b></td>
+                        <td>{a.label}{a.role && <div className="small-muted smd-sub">{a.role}</div>}</td>
+                        <td><span className="smx-chan">{a.channel}</span></td>
+                        <td><StatusChip tone={STATUS_TONE[a.status] || 'grey'}>{STATUS_WORD[a.status] || a.status}</StatusChip>{a.reason && ['failed', 'skipped'].includes(a.status) && <div className="rem-hist">{a.reason}</div>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {view === 'history' && (
+        <div className="card section" data-testid="sm-history">
+          <div className="rem-head"><b>History</b><span className="small-muted">Every one-time message that went, failed or was cancelled, newest first. Details shows the words that went and each change.</span></div>
+          <HistoryTable rows={past} ctx={d.context} busy={busy} readOnly={readOnly} onAgain={again} />
+        </div>
+      )}
+
+      {view === 'reports' && (
+        <div className="card section" data-testid="sm-reports">
+          <div className="rem-head"><b>Delivery reports</b><span className="small-muted">What happened to each message: the tries, the provider&apos;s reference and the reason when it failed.</span></div>
+          <Reports d={d} />
         </div>
       )}
     </div>
   );
 }
-
-// "Sat 21 Nov, 10:00 am" for a date and time typed in India time
-function sendAtIst(date, time) { return fromIst(date, time); }

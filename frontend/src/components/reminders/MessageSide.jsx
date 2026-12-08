@@ -1,35 +1,38 @@
 import { useEffect, useState } from 'react';
-import { when, STATUS_WORD } from './remUtil.js';
+import { STATUS_WORD } from './remUtil.js';
 
 // ---------------------------------------------------------------------------
-// THE SIDE PANEL OF THE MESSAGES TAB (founder 2026-12-08, the pasted design: "Preview · Delivery status · History"), beside the form:
-//   Preview          the message as the candidate reads it, in the look of the way it goes: a WhatsApp chat, an SMS bubble or an email
-//                    (placeholders filled with this person's own values; the stop line of each way under it, as it really goes)
-//   Delivery status  Total / Waiting / Delivered / Sent / Failed / Cancelled of this person's messages (the same records as
-//                    ATS -> Schedule Messages - one record per message, never a copy)
-//   History          the latest messages in date order, the failure reason under a failed one; "See every message" opens the list below
+// THE RIGHT-HAND PANEL OF THE MESSAGES TAB (founder 2026-12-08, second design: "two columns, the preview sticky on the right"):
+//   Live preview       the message as the candidate reads it, in the look of the way it goes (WhatsApp chat, SMS bubble, email), with
+//                      this person's own values filled in, and a list of what each placeholder became
+//   Schedule summary   passed in by the tab (the same ScheduleSummary the schedule engine answers)
+//   Delivery info      who it goes to, the way, the sending hours, and "Sent is not Delivered"
+//   Checks             what is ready and what is still missing before Schedule message
+// The delivery counts (DeliveryTiles) are shown in the Delivery Reports tab. ChannelPreview is also the preview of ATS -> Schedule Messages.
 // ---------------------------------------------------------------------------
-const FILL_KEYS = ['name', 'recruiter', 'company', 'requirement', 'client'];
-const fillWords = (text, ctx) => String(text || '').replace(/\{([a-z_]+)\}/gi, (m, n) => (ctx && ctx[n.toLowerCase()] != null && FILL_KEYS.includes(n.toLowerCase()) ? ctx[n.toLowerCase()] : m));
+export const FILL_KEYS = ['name', 'recruiter', 'company', 'requirement', 'client'];
+export const fillWords = (text, ctx) => String(text || '').replace(/\{([a-z_]+)\}/gi, (m, n) => (ctx && ctx[n.toLowerCase()] != null && FILL_KEYS.includes(n.toLowerCase()) ? ctx[n.toLowerCase()] : m));
 const ICON = { WhatsApp: '🟢', SMS: '💬', Email: '✉️' };
-const isDelivered = (m) => m.status === 'delivered' || /deliver|read/i.test(String(m.deliveryStatus || ''));
-const tone = (m) => (m.status === 'planned' || m.status === 'sending' ? 'wait' : ['failed', 'skipped'].includes(m.status) ? 'bad' : m.status === 'cancelled' ? 'off' : 'ok');
-const toneWord = (m) => {
+export const isDelivered = (m) => m.status === 'delivered' || /deliver|read/i.test(String(m.deliveryStatus || ''));
+export const tone = (m) => (m.status === 'planned' || m.status === 'sending' ? 'wait' : ['failed', 'skipped'].includes(m.status) ? 'bad' : m.status === 'cancelled' ? 'off' : 'ok');
+export const toneWord = (m) => {
   const t = tone(m);
   if (t === 'wait') return 'Waiting';
   if (t === 'ok') return isDelivered(m) ? 'Delivered' : 'Sent';
   return STATUS_WORD[m.status] || m.status;
 };
+// the general words the server puts in when this person has no value of their own (utils/scheduledMessages.js contextFor)
+const FALLBACK = { name: 'there', requirement: 'the role', client: 'our client' };
 
 // The message in the look of each way (a WhatsApp chat, an SMS bubble, an email) - also the Message preview of ATS -> Schedule Messages.
 // words / foot: the filled message and the stop line of each way ({ WhatsApp, SMS, Email }); goes: the way it really goes.
-export function ChannelPreview({ words, foot = {}, subject, goes, empty = 'Nothing to show yet.' }) {
+export function ChannelPreview({ words, foot = {}, subject, goes, empty = 'Nothing to show yet.', big = false }) {
   const [ch, setCh] = useState(goes || 'WhatsApp');
   useEffect(() => { if (goes) setCh(goes); }, [goes]);
   const f = foot[ch] || '';
   const nowHm = new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
   return (
-    <div>
+    <div className={big ? 'smx-prev-big' : ''}>
       <div className="smx-subtabs" role="tablist" aria-label="Preview as">
         {['WhatsApp', 'SMS', 'Email'].map((c) => (
           <button key={c} type="button" role="tab" aria-selected={ch === c} className={`smx-subtab${ch === c ? ' on' : ''}`} onClick={() => setCh(c)}>{`${ICON[c]} ${c}`}</button>
@@ -51,7 +54,7 @@ export function ChannelPreview({ words, foot = {}, subject, goes, empty = 'Nothi
         <div className="smx-sms" data-testid="sm-prev-sms">
           <div className="smx-sms-from">TeamLink · Text message</div>
           <div className="smx-sms-bubble smx-pre">{[words, f].filter(Boolean).join('\n')}</div>
-          <div className="small-muted" style={{ fontSize: 11 }}>{`${[words, f].filter(Boolean).join('\n').length} characters`}</div>
+          <div className="small-muted" style={{ fontSize: 12 }}>{`${[words, f].filter(Boolean).join('\n').length} characters`}</div>
         </div>
       )}
       {words && ch === 'Email' && (
@@ -61,24 +64,36 @@ export function ChannelPreview({ words, foot = {}, subject, goes, empty = 'Nothi
           <div className="smx-mail-body smx-pre">{[words, f].filter(Boolean).join('\n\n')}</div>
         </div>
       )}
-      {words && goes && ch !== goes && <div className="small-muted" style={{ fontSize: 11.5, marginTop: 6 }}>{`Only a look: this message goes by ${goes}.`}</div>}
+      {words && goes && ch !== goes && <div className="small-muted" style={{ fontSize: 12, marginTop: 6 }}>{`Only a look: this message goes by ${goes}.`}</div>}
     </div>
   );
 }
 
-function Preview({ d, channel, body, subject }) {
+// what each placeholder used in the words becomes for this person; a general word (no value of their own) is marked
+function FilledValues({ d, body, subject }) {
+  const used = [...new Set([...`${body || ''} ${subject || ''}`.matchAll(/\{([a-z_]+)\}/gi)].map((m) => m[1].toLowerCase()))];
+  if (!used.length) return null;
   return (
-    <ChannelPreview
-      words={fillWords(body, d.context).trim()}
-      foot={d.footer || {}}
-      subject={fillWords(subject || 'A message from TeamLink', d.context)}
-      goes={channel}
-      empty={`Write the message, or pick a template, to see how ${d.candidate.firstName || 'the candidate'} will read it.`}
-    />
+    <div className="smx-filled" data-testid="sm-filled">
+      <div className="smx-side-k">Filled in for this candidate</div>
+      {used.map((k) => {
+        const known = FILL_KEYS.includes(k);
+        const v = known && d.context ? d.context[k] : null;
+        const general = known && FALLBACK[k] && v === FALLBACK[k];
+        return (
+          <div key={k} className="smx-filled-row">
+            <code>{`{${k}}`}</code>
+            {known ? <b>{v}</b> : <span className="rem-bad">not a known placeholder: it will be refused</span>}
+            {general && <span className="rem-warn">{k === 'requirement' ? 'no job on record: a general word goes' : 'a general word goes'}</span>}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
-function Status({ d }) {
+// the delivery counts of this person's one-time messages (the same records as ATS -> Schedule Messages - one record per message)
+export function DeliveryTiles({ d }) {
   const all = d.messages || [];
   const n = {
     total: all.length,
@@ -89,53 +104,56 @@ function Status({ d }) {
     cancelled: all.filter((m) => tone(m) === 'off').length,
   };
   const tiles = [['total', 'Total messages', ''], ['waiting', 'Waiting', 'wait'], ['delivered', 'Delivered', 'ok'], ['sent', 'Sent (no delivery report)', 'ok'], ['failed', 'Failed or not sent', 'bad'], ['cancelled', 'Cancelled', 'off']];
-  const sched = (d.schedules || []).filter((s) => !s.automatic);
   return (
-    <div>
-      <div className="smx-tiles">
-        {tiles.map(([k, label, t]) => <div key={k} className={`smx-tile ${t}`}><span>{label}</span><b>{n[k]}</b></div>)}
-      </div>
-      {sched.length > 0 && <div className="small-muted" style={{ fontSize: 12, marginTop: 8 }}>{`${sched.length} repeating schedule${sched.length === 1 ? '' : 's'} of this person: see "Repeating and automatic schedules" below.`}</div>}
-      {(d.automatic || []).length > 0 && <div className="small-muted" style={{ fontSize: 12, marginTop: 4 }}>{`${d.automatic.length} automatic interview / joining reminder${d.automatic.length === 1 ? '' : 's'}${d.autoSwitchOn ? '' : ' (switched off for now)'}.`}</div>}
-      <div className="small-muted" style={{ fontSize: 11.5, marginTop: 8 }}>Some SMS providers send no delivery report: those messages stay "Sent".</div>
+    <div className="smx-tiles smx-tiles-6" data-testid="sm-tiles">
+      {tiles.map(([k, label, t]) => <div key={k} className={`smx-tile ${t}`}><span>{label}</span><b>{n[k]}</b></div>)}
     </div>
   );
 }
 
-function History({ d, onSeeAll }) {
-  const rows = [...(d.messages || []), ...(d.automatic || []).map((a) => ({ ...a, body: a.label }))]
-    .filter((m) => m.sendAt)
-    .sort((a, b) => String(b.sendAt).localeCompare(String(a.sendAt)))
-    .slice(0, 8);
-  if (!rows.length) return <div className="small-muted smx-empty">No message to this person yet.</div>;
+// the right column of Compose: sticky on a wide screen, under the form on a narrow one
+export default function MessageSide({ d, channel, body, subject, summary, checks = [], who, previewRef, flash = false }) {
+  const words = fillWords(body, d.context).trim();
+  const ch = (d.channels || []).find((c) => c.channel === channel) || {};
+  const hours = d.hours ? `${String(d.hours.earliest).padStart(2, '0')}:00 – ${String(d.hours.latest).padStart(2, '0')}:00` : '';
   return (
-    <div>
-      <ol className="smx-tl">
-        {rows.map((m) => (
-          <li key={`${m.automatic ? 'a' : 'm'}-${m.id}`} className={`smx-tl-i ${tone(m)}`}>
-            <div className="smx-tl-h"><b>{when(m.sendAt)}</b>{` – ${m.channel} ${toneWord(m)}`}</div>
-            <div className="small-muted smx-tl-w">{m.automatic ? m.body : fillWords(m.text || m.body || '', d.context).slice(0, 90)}</div>
-            {tone(m) === 'bad' && m.reason && <div className="rem-bad" style={{ fontSize: 12 }}>{m.reason}</div>}
-          </li>
-        ))}
-      </ol>
-      <button type="button" className="btn btn-sm" onClick={onSeeAll}>See every message</button>
-    </div>
-  );
-}
-
-export default function MessageSide({ d, channel, body, subject, onSeeAll }) {
-  const [tab, setTab] = useState('preview');
-  return (
-    <aside className="card section smx-side" aria-label="Preview, delivery status and history" data-testid="sm-side">
-      <div className="smx-tabs" role="tablist">
-        {[['preview', 'Preview'], ['status', 'Delivery status'], ['history', 'History']].map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} className={`smx-tab${tab === k ? ' on' : ''}`} onClick={() => setTab(k)}>{label}</button>
-        ))}
+    <aside className="smx-side" aria-label="Live preview and schedule summary" data-testid="sm-side">
+      <div className={`card section smx-side-card${flash ? ' smx-flash' : ''}`} ref={previewRef} data-testid="sm-preview">
+        <div className="smx-side-h"><b>Live preview</b><span className="small-muted">{`as ${d.candidate.firstName || d.candidate.name} reads it`}</span></div>
+        <ChannelPreview
+          big
+          words={words}
+          foot={d.footer || {}}
+          subject={fillWords(subject || 'A message from TeamLink', d.context)}
+          goes={channel}
+          empty={`Write the message, or pick a template, to see how ${d.candidate.firstName || 'the candidate'} will read it.`}
+        />
+        <FilledValues d={d} body={body} subject={channel === 'Email' ? subject : ''} />
       </div>
-      {tab === 'preview' && <Preview d={d} channel={channel} body={body} subject={subject} />}
-      {tab === 'status' && <Status d={d} />}
-      {tab === 'history' && <History d={d} onSeeAll={onSeeAll} />}
+
+      {summary && <div className="card section smx-side-card">{summary}</div>}
+
+      <div className="card section smx-side-card" data-testid="sm-delivery-info">
+        <div className="smx-side-h"><b>Delivery info</b></div>
+        <dl className="smx-dl">
+          <dt>To</dt><dd>{who}</dd>
+          <dt>Way</dt><dd>{ch.offered === false ? <span className="rem-bad">{`${channel}: ${ch.reason || 'not available'}`}</span> : channel}</dd>
+          {hours && <><dt>Sending hours</dt><dd>{`${hours} India time, at least ${d.minAheadMinutes} minutes from now`}</dd></>}
+          <dt>Tries</dt><dd>A failed send is tried again by itself (up to 3 tries) before it shows as failed.</dd>
+        </dl>
+        {channel === 'WhatsApp' && <div className="small-muted smx-side-note">WhatsApp: if the candidate has not written to us in the last 24 hours, the message goes through the company&apos;s approved general template.</div>}
+        {channel === 'SMS' && <div className="small-muted smx-side-note">SMS: only words that match an approved (DLT) template reach the phone; the stop line is added at the end.</div>}
+        <div className="small-muted smx-side-note">“Sent” means the provider took the message; it becomes “Delivered” only when the provider reports it.</div>
+      </div>
+
+      {checks.length > 0 && (
+        <div className="card section smx-side-card" data-testid="sm-checks">
+          <div className="smx-side-h"><b>Checks</b></div>
+          <ul className="smx-checks">
+            {checks.map((c) => <li key={c.text} className={c.ok ? 'ok' : (c.soft ? 'soft' : 'no')}>{c.text}</li>)}
+          </ul>
+        </div>
+      )}
     </aside>
   );
 }

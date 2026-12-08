@@ -181,6 +181,7 @@ function shape(r, full = true) {
     ...(full ? { subject: r.subject || '', body: r.body || '', text: r.message || null, history } : {}),
     createdBy: r.createdBy, editedBy: r.editedBy, createdAt: r.createdAt, updatedAt: r.updatedAt, sentAt: r.sentAt, deliveryStatus: r.deliveryStatus,
     attempts: Number(r.attempts) || 0, nextAttemptAt: r.nextAttemptAt,
+    ...(full ? { providerRef: r.providerRef || null } : {}), // the provider's own reference, for the Delivery reports tab (2026-12-08)
   };
 }
 // the person's own ONE-TIME messages (a repeating or automatic schedule is listed with its schedule: utils/messageSchedules.js)
