@@ -113,6 +113,9 @@ export default function ClientHome() {
   const filtered = !!(status || platform || day);
   const count = (k) => (k === '' ? d.counts.total : d.counts[k]);
   const plan = d.plan; const [pState, pTone] = plan ? planState(plan) : ['', ''];
+  // A month with no post (2026-12-08): one short card instead of five 0 boxes, an empty calendar, an empty platform box and "0 posts".
+  const empty = !d.counts.total;
+  const lastPost = d.accounts.map((a) => a.lastPostedAt).filter(Boolean).sort().pop();
 
   return (
     <div className="cpx cpx-home">
@@ -144,6 +147,13 @@ export default function ClientHome() {
         </div></div>
       ) : null}
 
+      {empty ? (
+        <section className="cpx-card" style={{ marginBottom: 14 }}><div className="cpx-body cpx-empty">
+          <b className="cpx-title">No posts in {monthWords(d.month)} yet</b>
+          <div className="cpx-meta">New posts show here, and you get an alert.{lastPost ? ` Last post: ${shortDay(lastPost)}.` : ''}</div>
+          {d.month > oldest ? <button type="button" className="cpx-link" style={{ marginTop: 8 }} disabled={busy} onClick={() => go(stepMonth(d.month, -1))}>See {monthWords(stepMonth(d.month, -1))} ›</button> : null}
+        </div></section>
+      ) : (
       <div className="cpx-tiles" role="group" aria-label="Posts this month, tap one to list only those">
         {TILES.map(([k, w]) => (
           <button type="button" key={k || 'all'} className={`cpx-tile${status === k ? ' on' : ''}`} aria-pressed={status === k} onClick={() => setStatus(status === k ? '' : k)}>
@@ -151,8 +161,10 @@ export default function ClientHome() {
           </button>
         ))}
       </div>
+      )}
 
       <div className="cpx-two">
+        {!empty ? (<>
         <section className="cpx-card"><div className="cpx-body">
           <h2 className="cpx-h">Posts by day</h2>
           <div className="cpx-meta" style={{ marginBottom: 8 }}>Each dot is one post, on the day it was last sent, answered or posted. Tap a day to see its posts.</div>
@@ -173,6 +185,7 @@ export default function ClientHome() {
             </div>
           )}
         </div></section>
+        </>) : null}
 
         <section className="cpx-card"><div className="cpx-body">
           <h2 className="cpx-h">Your plan</h2>
@@ -212,6 +225,7 @@ export default function ClientHome() {
         </div></section>
       </div>
 
+      {!empty ? (
       <section className="cpx-card" style={{ marginTop: 14 }}><div className="cpx-body">
         <div className="cpx-listhead">
           <h2 className="cpx-h" style={{ margin: 0 }}>{day ? dayWords(day) : `Your posts in ${monthWords(d.month)}`}</h2>
@@ -225,6 +239,7 @@ export default function ClientHome() {
           <div className="cpx-empty">{filtered ? 'No post matches what you picked.' : `No post in ${monthWords(d.month)} yet. When TeamLink has one for you, it shows here and you get an alert.`}</div>
         ) : <div className="cpx-rows">{shown.map((p) => <PostRow key={p.id} p={p} />)}</div>}
       </div></section>
+      ) : null}
 
       {d.recent.length > 0 ? (
         <section className="cpx-card" style={{ marginTop: 14 }}><div className="cpx-body">

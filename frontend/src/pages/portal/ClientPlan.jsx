@@ -72,7 +72,12 @@ export default function ClientPlan() {
   const picked = useRef(false);
   const take = useCallback((data) => {
     setD(data); setErr('');
-    if (!picked.current) { picked.current = true; const k = (data.current && data.current.key) || (data.trial && data.trial.plan); if (k && data.prices[k]) setPlan(k); }
+    if (!picked.current) {
+      picked.current = true; const k = (data.current && data.current.key) || (data.trial && data.trial.plan); if (k && data.prices[k]) setPlan(k);
+      // a running plan: renewing starts at the same length (2026-12-08; a 6-month client saw the 1-month price first)
+      const m = data.current && Number(data.current.months);
+      if (m && (data.offers || []).some((o) => o.months === m) && k && data.prices[k] && data.prices[k][m]) setMonths(m);
+    }
   }, []);
   const load = useCallback(() => api.get('/portal/client/plan').then((r) => take(r.data)).catch((e) => setErr(errOf(e, 'Your plan could not be opened just now. Please try again.'))), [take]);
   const checkNow = useCallback(async (fromRazorpay) => {

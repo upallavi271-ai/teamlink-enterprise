@@ -45,6 +45,14 @@ const keep = async (key, res) => {
 const fromCrm = async (event) => {
   try { const c = event.clientId ? await self.clients.get(event.clientId) : null; return !!c && new URL(c.url).pathname.startsWith('/crm'); } catch (e) { return false; }
 };
+// A page load always asks the server whether the page changed (2026-12-08). The server sends the page with no Cache-Control, so the
+// browser may reuse its own old copy for hours (10% of its age); after an update that old copy names script files that are gone, and
+// the app opened from the phone's icon showed a white screen with no way to refresh. 'no-cache' = ask first (an unchanged page is a
+// tiny "304 not modified", nothing is downloaded again). GET only: a form sent as a page load keeps its body untouched.
+const fresh = (req) => {
+  if (req.method !== 'GET') return req;
+  try { return new Request(req, { cache: 'no-cache' }); } catch (e) { return req; }
+};
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
@@ -53,11 +61,11 @@ self.addEventListener('fetch', (event) => {
   if (req.mode === 'navigate') {
     if (url.origin === self.location.origin && url.pathname.startsWith('/crm')) {
       // the CRM: the live page, kept for later; with no network at all, the kept page (then the offline page)
-      event.respondWith(fetch(req).then((res) => { if (res.ok) event.waitUntil(keep('/crm-shell', res.clone())); return res; })
+      event.respondWith(fetch(fresh(req)).then((res) => { if (res.ok) event.waitUntil(keep('/crm-shell', res.clone())); return res; })
         .catch(async () => (await caches.match('/crm-shell')) || (await caches.match(OFFLINE)) || Response.error()));
       return;
     }
-    event.respondWith(fetch(req).catch(async () => (await caches.match(OFFLINE)) || Response.error()));
+    event.respondWith(fetch(fresh(req)).catch(async () => (await caches.match(OFFLINE)) || Response.error()));
     return;
   }
   // the hashed script / style files a CRM page loads: always fetched fresh; kept only to open the CRM with no signal

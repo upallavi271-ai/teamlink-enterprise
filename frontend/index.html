@@ -12,6 +12,20 @@
       // The Job Portal (/jobs) links to its own screens as "/#/…" (e.g. after a
       // password reset). This app never uses a "#/" address, so send those on.
       if (location.pathname === '/' && /^#\//.test(location.hash)) location.replace('/jobs/' + location.search + location.hash);
+      // After an update (2026-12-08): an old copy of this page names script / style files the update removed, and the screen stays
+      // white. If one of them fails to load, load the page again once (a reload asks the server, so it gets the new page). At most
+      // once in 30 seconds, so a real outage never loops.
+      window.addEventListener('error', function (e) {
+        var el = e && e.target;
+        var src = el && (el.tagName === 'SCRIPT' ? el.src : (el.tagName === 'LINK' && el.rel === 'stylesheet' ? el.href : ''));
+        if (!src || src.indexOf('/assets/') < 0) return;
+        try {
+          var last = Number(sessionStorage.getItem('tl_reload_after_update') || 0);
+          if (Date.now() - last < 30000) return;
+          sessionStorage.setItem('tl_reload_after_update', String(Date.now()));
+        } catch (err) { return; }
+        location.reload();
+      }, true);
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

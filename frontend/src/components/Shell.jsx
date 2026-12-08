@@ -279,7 +279,8 @@ export default function Shell() {
               ))}
             </>
           )}
-          {!phoneShort && (
+          {/* not for the "Social posts" client login (2026-12-08): its Dashboard is the first entry under Social posts, so this was a second "Dashboard" */}
+          {!phoneShort && !isPostsOnlyClient(user) && (
           <div
             className={'sb-item' + (section === 'dashboard' ? ' top-active' : '')}
             {...press(() => navTo('/'), 'link')}
@@ -511,13 +512,14 @@ export default function Shell() {
           <AiCallOfferHost />
           {hasAtsWork(user) && <HistoryDrawerHost />}
           <KeepScroll />
-          {isPostsOnlyClient(user) && <ClientTabBar />}
           {mayRenderSection(user, pathname) ? <Outlet /> : (
             <div className="card">
               <h1>Not available</h1>
               <div className="page-sub">This area is not part of your access.</div>
             </div>
           )}
+          {/* after the page (2026-12-08): its spacer keeps the last line clear of the bottom buttons; above the page it left a gap at the top */}
+          {isPostsOnlyClient(user) && <ClientTabBar />}
         </main>
 
         {/* Review #2 §27 — small and unobtrusive: one faint line, no rule. */}

@@ -174,8 +174,8 @@ export default function ClientPosts() {
   const items = tab === 'done' ? d.done : d.waiting;
   return (
     <div className="cpx">
-      <h1>{d.company}</h1>
-      <div className="cpx-sub">The social media posts TeamLink makes for you. Look at each one, then approve it or tell us what to change.</div>
+      <h1>My posts</h1>{/* the page's name on top, the company under it, as on the other client screens (2026-12-08) */}
+      <div className="cpx-sub">{d.company}</div>
       <div className="cpx-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'approve'} className={`cpx-tab${tab === 'approve' ? ' on' : ''}`} onClick={() => go({ tab: '' })}>To approve ({d.counts.waiting})</button>
         <button type="button" role="tab" aria-selected={tab === 'done'} className={`cpx-tab${tab === 'done' ? ' on' : ''}`} onClick={() => go({ tab: 'done' })}>Answered ({d.done.length})</button>

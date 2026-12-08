@@ -645,7 +645,7 @@ const SECTION_OF_PATH = [
   [/^\/reports\/accounts(\/|$)/, 'accounts'],
   [/^\/reports/, 'reports'],
   [/^\/admin/, 'admin'],
-  [/^\/client-(home|posts|accounts|plan)(\/|$)/, 'posts'], // the "Social posts" client login's own screens (2026-11-25)
+  [/^\/client-(home|posts|accounts|plan|leads|reports)(\/|$)/, 'posts'], // the "Social posts" client login's own screens (2026-11-25; leads + reports 2026-12-08, they read "Dashboard" at the top)
 ];
 // THE EMPLOYEE LIST BELONGS TO WHICHEVER ENTRY THE USER ACTUALLY HAS.
 //
