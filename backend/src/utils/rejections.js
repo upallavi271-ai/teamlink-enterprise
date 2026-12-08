@@ -63,6 +63,17 @@ const roleWord = (r) => ROLE_WORD[r] || '';
 // (14,000+ imported rejections take a second to read cold); a reject made
 // through the pipeline drops it at once (invalidate()).
 // ---------------------------------------------------------------------------
+// THE DAY OF A REJECTION THAT WAS WRITTEN DOWN LATE (founder 2026-12-08: "vellu andharu reject ayina actual date pettu" - Nitu interviewed
+// 10 Jan, Pavan 30 Jul ... their rejections were typed in on 7 Dec and showed as Rejected this month): a rejection recorded more than 30
+// days after the interview is late paperwork, so it counts on the interview day; one written within 30 days keeps its own day.
+const LATE_MS = 30 * 86400000;
+function actualRejectDay(recordedAt, interviewAt) {
+  const r = recordedAt ? new Date(recordedAt).getTime() : null;
+  const iv = interviewAt ? new Date(interviewAt).getTime() : null;
+  if (r == null || Number.isNaN(r)) return recordedAt;
+  if (iv != null && !Number.isNaN(iv) && iv <= r && r - iv > LATE_MS) return iv;
+  return r;
+}
 const TTL_MS = 2 * 60 * 1000;
 let cache = null;
 let loading = null;
@@ -79,7 +90,7 @@ async function loadIndex() {
     prisma.application.findMany({
       where: { stage: 'REJECTED' },
       select: {
-        id: true, candidateId: true, requirementId: true, updatedAt: true, interviewFeedback: true,
+        id: true, candidateId: true, requirementId: true, updatedAt: true, interviewFeedback: true, interviewAt: true,
         requirement: { select: { title: true, reqCode: true, clientId: true, internal: true, salary: true, client: { select: { name: true } } } },
       },
     }),
@@ -127,7 +138,7 @@ async function loadIndex() {
       // What the client said, in their words (the reject dialog asks for it
       // when the side is Client; kept on the event's comment).
       clientSaid: e && e.actorSide === 'Client' && e.comment && e.comment !== (e.reasonDetail || '') ? e.comment : null,
-      at: e ? e.createdAt : a.updatedAt,
+      at: new Date(actualRejectDay(e ? e.createdAt : a.updatedAt, a.interviewAt)),
       kind: step ? 'do_not_use' : 'not_suitable',
       dnu: step ? {
         stepId: step.id, status: step.status, approverName: step.approverName || null,
@@ -413,6 +424,7 @@ async function canDecide(user, step) {
 }
 
 module.exports = {
+  actualRejectDay,
   DNU_WORKFLOW,
   DNU_STATUS,
   DNU_REASONS,

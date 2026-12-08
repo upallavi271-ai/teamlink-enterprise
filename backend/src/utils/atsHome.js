@@ -1791,7 +1791,7 @@ async function buildHome(user, req) {
   const rejectedList = sel.filter((x) => {
     if (x.pre || x.a.stage !== 'REJECTED') return false;
     const e = [...(x.evs || [])].reverse().find((v) => v.to === 'REJECTED');
-    if (e) return !e.imp && inPeriod(e.at, c.period);
+    if (e) return !e.imp && inPeriod(require('./rejections').actualRejectDay(e.at, x.a.interviewAt), c.period); // eslint-disable-line global-require
     const at = msOf(x.a.updatedAt);
     return inPeriod(at, c.period) && !rejBulk.has(NA.istDay(at));
   });
@@ -1978,7 +1978,7 @@ function deptStagesWidget(c, b, k) {
   const reachedAt = (x) => {
     let last = null;
     (x.evs || []).forEach((e) => { if (e.to === x.a.stage && (!last || e.at > last.at)) last = e; });
-    if (last) return last.imp ? 0 : last.at;
+    if (last) return last.imp ? 0 : (x.a.stage === 'REJECTED' ? require('./rejections').actualRejectDay(last.at, x.a.interviewAt) : last.at); // eslint-disable-line global-require
     // Rejected with no history: the day it was last changed, as the Rejected card reads it
     if (x.a.stage === 'REJECTED') { const at = msOf(x.a.updatedAt); return bulkDays.has(NA.istDay(at)) ? 0 : at; }
     const at = msOf(x.a.createdAt);
@@ -2252,7 +2252,7 @@ function rejectionSide(x) {
 }
 function rejectedAt(x) {
   const e = [...x.evs].reverse().find((v) => v.to === 'REJECTED');
-  return e ? e.at : msOf(x.a.updatedAt);
+  return require('./rejections').actualRejectDay(e ? e.at : msOf(x.a.updatedAt), x.a.interviewAt); // eslint-disable-line global-require
 }
 function rejectionDonut(c, b, sel) {
   // A bulk import's rejected rows are old history, not decisions made in the period.
