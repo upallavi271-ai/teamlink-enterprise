@@ -624,6 +624,27 @@ ${q}` }];
     const late = Fr.turn('[Document: cv.docx]', { campaignId: 'k', key: null, done: true, answers: { ...a, resume: 'later' } }, 'k');
     assert.match(late.reply, /received your resume/); assert.ok(late.handoff); assert.equal(late.state.answers.resume.slice(0, 5), 'sent:');
   }
+  {
+    // founder 2026-12-08: a resume file in the Education chat goes into the app: candidate + Resume tab + Job Portal application (source TeamLink Job Portal)
+    const R = require('../src/omniwa/educationResume');
+    const made = []; const notes = []; let saved = null; let fetched = null;
+    const prisma = {
+      requirement: { findUnique: async () => ({ id: 'req1', title: 'Assistant Professor CSE', recruiterId: 'u1', tlId: 'u2' }) },
+      application: { findUnique: async () => null, create: async ({ data }) => { made.push(data); return { id: 'app1' }; } },
+      candidateNote: { create: async ({ data }) => { notes.push(data); return data; } },
+    };
+    const deps = { prisma, isEducation: async () => true, saveCandidate: async (x) => { saved = x; return { candidate: { id: 'c9', name: x.fields.name }, created: true }; }, fetchResume: async (...a) => { fetched = a; return { ok: true }; }, notify: async () => true, store: { run: async () => 1 } };
+    const conv = { id: 'w1', e164: '919876543210', numberId: 'n1', requirementId: 'req1', campaignName: 'CSE drive', collected: JSON.stringify({ edu: { answers: { name: 'Ravi Kumar', email: 'ravi@gmail.com', location: 'Guntur', qualification: 'M.Tech CSE' } } }) };
+    const r = await R.onFile(conv, { id: 'm1', type: 'document', mime: 'application/pdf', filename: 'Ravi_CV.pdf' }, deps);
+    assert.ok(r.saved && r.applicationId === 'app1' && r.resume === 'saved', JSON.stringify(r));
+    assert.deepEqual(saved.fields, { name: 'Ravi Kumar', phone: '9876543210', email: 'ravi@gmail.com', location: 'Guntur', education: 'M.Tech CSE' }); assert.equal(saved.mode, 'fill');
+    assert.equal(made[0].source, 'TeamLink Job Portal'); assert.equal(made[0].stage, 'NEW'); assert.equal(made[0].requirementId, 'req1');
+    assert.equal(fetched[0], 'c9'); assert.equal(fetched[1].id, 'm1'); assert.match(notes[0].body, /Saved on the Resume tab/);
+    assert.equal((await R.onFile(conv, { id: 'm2', type: 'image', mime: 'image/jpeg' }, deps)).saved, false);
+    assert.equal((await R.onFile(conv, { id: 'm3', type: 'document', mime: 'application/pdf' }, { ...deps, isEducation: async () => false })).saved, false);
+    const noJob = await R.onFile({ ...conv, requirementId: null }, { id: 'm4', type: 'document', mime: 'application/pdf', filename: 'cv.pdf' }, deps);
+    assert.ok(noJob.saved && !noJob.applicationId);
+  }
   console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

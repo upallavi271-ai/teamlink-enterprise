@@ -117,7 +117,7 @@ async function note(candidateId, body) {
 // ---- the resume ----------------------------------------------------------------------------------------------------------------
 const RETRY_MS = () => (process.env.TEST_MODE === '1' && process.env.TL_WA_FLOW_RETRY_MS ? process.env.TL_WA_FLOW_RETRY_MS.split(',').map(Number) : [0, 20000, 60000]);
 const wait = (ms) => new Promise((r) => { const t = setTimeout(r, ms); if (t.unref) t.unref(); });
-async function fetchResume(candidateId, file, numberId) {
+async function fetchResume(candidateId, file, numberId, note = 'WhatsApp Flow') {
   if (file.mime && !RESUME_MIME.has(file.mime)) return { ok: false, note: 'The file was not a PDF or Word document.' };
   const W = require('../utils/waChats'); // eslint-disable-line global-require
   let got = null;
@@ -133,7 +133,7 @@ async function fetchResume(candidateId, file, numberId) {
   try {
     const { kind } = store.validateResumeFile(upload, { images: false });
     if (!['pdf', 'doc', 'docx'].includes(kind)) return { ok: false, note: 'The file was not a PDF or Word document.' };
-    await store.saveOriginalResume({ candidateId, file: upload, note: 'WhatsApp Flow' });
+    await store.saveOriginalResume({ candidateId, file: upload, note });
     return { ok: true };
   } catch (e) {
     return { ok: false, note: e && e.code === 'TOO_LARGE' ? 'The file is bigger than 10 MB.' : 'The file was not a readable PDF or Word document.' };
@@ -277,4 +277,4 @@ function chatWords(nfm) {
   return p.ok && (FF.isRegistration(p.data) || FF.isDetailsFlow(p.data)) ? '[Registration form submitted]' : '[Form submitted]';
 }
 
-module.exports = { onSubmission, chatWords, settings, makeToken, readToken, KEY, SOURCE, DEFAULT_CONFIRM, _test: { shaMatches, changedLines, allowed } };
+module.exports = { onSubmission, chatWords, fetchResume, settings, makeToken, readToken, KEY, SOURCE, DEFAULT_CONFIRM, _test: { shaMatches, changedLines, allowed } };

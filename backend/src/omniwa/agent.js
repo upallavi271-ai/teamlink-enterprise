@@ -148,6 +148,8 @@ async function onInbound(info, result) {
     conv.name, info.numberId || null, link.requirementId || null, link.campaignId || null, link.campaignName || null, link.ownerUserId || null, link.ownerName || null, link.promoAt || null, at, clip(info.text, 200), info.flow ? (conv.pendingAt == null ? null : Number(conv.pendingAt)) : now, now, conv.id);
     if (result.stop || G.isStop(info.text)) await optOut({ ...conv, candidateId: candidateId || conv.candidateId }, info.text, now);
     if (!info.flow) require('./typing').show({ ...conv, numberId: info.numberId || conv.numberId }, cfg, provider); // eslint-disable-line global-require -- not waited for: "typing..." shows while the answer is prepared
+    // a resume file in the Education chat goes into the app at once: candidate + Resume tab + Job Portal application (omniwa/educationResume.js; not waited for)
+    if (info.media && info.media.type === 'document') require('./educationResume').onFile({ ...conv, numberId: info.numberId || conv.numberId, requirementId: link.requirementId || conv.requirementId, campaignName: link.campaignName || conv.campaignName }, info.media).catch(() => null); // eslint-disable-line global-require
     await require('./followup').onInbound(conv); // eslint-disable-line global-require -- the customer wrote: follow-ups waiting for them are dropped, the count starts again
     Live.changed();
     return { conv: conv.id };
