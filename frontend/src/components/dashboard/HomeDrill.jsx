@@ -216,13 +216,15 @@ const pctTxt = (n) => `${Number(n).toLocaleString('en-IN', { maximumFractionDigi
 function feeLines(c) {
   if (!c) return null;
   if (c.waits) return null;
+  // the fee % always in words (founder 2026-12-08: "8.33 ahh entha aneydhi kuda clear ga visible avvali"); a monthly salary says so
+  const one = c.feePercent != null && Math.abs(Number(c.feePercent) - 8.33) < 0.01;
   return [
-    ['Salary (CTC)', c.ctc ? inr(c.ctc) : '—'],
-    [c.feePercent != null ? `Fee ${pctTxt(c.feePercent)}${c.ctc ? ' of CTC' : ''}` : `Fee${c.basis ? ` (${c.basis})` : ''}`, inr(c.fee)],
-    [`+ GST ${pctTxt(c.gstPercent || 0)}`, inr(c.gst)],
-    ['Invoice total', inr(c.gross), true],
-    [c.tdsPercent ? `– TDS ${pctTxt(c.tdsPercent)}` : '– TDS', c.tdsPercent ? `– ${inr(c.tds)}` : 'none'],
-    ['Client sends', inr(c.receive), true],
+    [c.monthlySalary ? `Yearly salary (${inr(c.monthlySalary)} a month × 12)` : 'Yearly salary (CTC)', c.ctc ? inr(c.ctc) : '—', false, c.ctc],
+    [c.feePercent != null ? `Fee ${pctTxt(c.feePercent)} of yearly salary${one ? ' (1 month)' : ''}` : `Fee${c.basis ? ` (${c.basis})` : ''}`, inr(c.fee), false, c.fee],
+    [`+ GST ${pctTxt(c.gstPercent || 0)}`, inr(c.gst), false, c.gst],
+    ['Invoice total', inr(c.gross), true, c.gross],
+    [c.tdsPercent ? `– TDS ${pctTxt(c.tdsPercent)}` : '– TDS', c.tdsPercent ? `– ${inr(c.tds)}` : 'none', false, c.tds],
+    ['Client sends', inr(c.receive), true, c.receive],
   ];
 }
 function FeeMath({ c, agree, agreement, title }) {
@@ -242,7 +244,7 @@ function FeeMath({ c, agree, agreement, title }) {
             <tr key={k} className={sum ? 'hd-feesum' : ''}>
               <td>{b && i > 0 && b[i] && b[i][0] !== k ? `${k} / ${b[i][0].replace(/^[–+] /, '')}` : k}</td>
               <td className="num">{v}</td>
-              {b && <td className={`num${b[i] && b[i][1] !== v ? ' hd-red' : ''}`}>{b[i] ? b[i][1] : ''}</td>}
+              {b && <td className={`num${b[i] && Math.abs(Number(b[i][3] || 0) - Number(a[i][3] || 0)) > Math.max(10, Math.abs(Number(a[i][3] || 0)) * 0.001) ? ' hd-red' : ''}`}>{b[i] ? b[i][1] : ''}</td>}
             </tr>
           ))}
         </tbody></table>
@@ -281,6 +283,7 @@ function InvoiceCell({ v }) {
       <>
         <span className="hd-sub" style={{ color: '#b45309', fontWeight: 600 }}>No invoice yet</span>
         {e && !e.waits && <div className="hd-sub" data-testid="inv-expected">{`By the agreement: ${inr(e.gross)} · client sends ${inr(e.receive)}`}</div>}
+        {e && !e.waits && e.feePercent != null && <div className="hd-sub">{`Fee ${pctTxt(e.feePercent)} of ${e.ctc ? inr(e.ctc) : 'the salary'}`}</div>}
         {e && e.waits && <div className="hd-sub hd-red">Fee waits for the salary (CTC)</div>}
         {!e && v.terms && <div className="hd-sub">{`Pay: ${v.terms}`}</div>}
         <Checks conflicts={conflicts} />
@@ -294,6 +297,7 @@ function InvoiceCell({ v }) {
     <>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}><b>{v.number || 'Invoice'}</b><StatusChip tone={INV_TONE[v.state] || 'grey'} status={v.state} /></div>
       <div className="hd-sub">{`${inr(v.total)}${v.state === 'Part paid' ? ` · got ${inr(v.received)}` : ''}${v.date ? ` · ${shortDate(v.date)}` : ''}`}</div>
+      {b && !b.waits && b.feePercent != null && <div className="hd-sub" data-testid="inv-fee">{`Fee ${pctTxt(b.feePercent)} of ${b.ctc ? inr(b.ctc) : 'the salary'}${b.monthlySalary ? ` (${inr(b.monthlySalary)}/month)` : ''}`}</div>}
       {b && !b.waits && b.tds > 0 && v.state !== 'Paid' && <div className="hd-sub" data-testid="inv-receive">{`Client sends ${inr(b.receive)} (after TDS)`}</div>}
       {b && b.waits && <div className="hd-sub hd-red">Fee waits for the salary (CTC)</div>}
       <div className="hd-sub">{v.state === 'Paid' ? (v.paidDate ? `Paid ${shortDate(v.paidDate)}` : 'Paid') : (v.due ? `Due ${shortDate(v.due)}` : (v.terms ? `Pay: ${v.terms}` : ''))}{v.more > 0 ? ` · +${v.more} more` : ''}</div>

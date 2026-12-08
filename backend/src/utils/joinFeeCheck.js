@@ -120,33 +120,52 @@ function expectedFor(client, ctc, slabs = null) {
   return { ctc: ctc || null, feePercent: f.feePercent, basis: f.basis, ...sums(f.amount, def.gstPercent, def.tdsPercent) };
 }
 
-// the invoice as raised (its own saved figures - an invoice is never re-priced)
-function billedOf(v) {
+// the invoice as raised (its own saved figures - an invoice is never re-priced). The fee % is ALWAYS given (founder 2026-12-08: "8.33 ahh entha
+// aneydhi kuda clear ga visible avvali"): the invoice's own %, else what its fee works out to of the yearly salary. Invoices brought in from the
+// old invoice sheet carry the MONTHLY salary in their CTC (₹55,000 with a fee of ₹46,200 = 7% of ₹6,60,000): a salary is read as monthly when
+// twelve times it is the ATS's yearly CTC, or when the fee would be over a quarter of it.
+const near = (a, b) => Math.abs(a - b) <= Math.max(2, Math.abs(b) * 0.01);
+function billedOf(v, ctcNow = null) {
   const amount = Number(v.amount) || 0;
   const waits = !(amount > 0) && /^FEE TO BE FILLED/.test(String(v.notes || ''));
   const gp = v.gstPercent != null ? Number(v.gstPercent) : (amount > 0 ? r2(((Number(v.gst) || 0) * 100) / amount) : 0);
   const tp = v.tdsPercent != null ? Number(v.tdsPercent) : (amount > 0 ? r2(((Number(v.tds) || 0) * 100) / amount) : 0);
   const gross = r2(amount + (Number(v.gst) || 0));
+  const raw = Number(v.offeredCtc) > 0 ? Number(v.offeredCtc) : null;
+  let monthly = false;
+  if (raw && amount > 0) {
+    if (ctcNow && near(raw * 12, ctcNow) && !near(raw, ctcNow)) monthly = true;
+    else if (amount / raw > 0.25) monthly = true;
+  }
+  const yearly = raw ? (monthly ? raw * 12 : raw) : null;
+  const stored = v.feePercent != null ? Number(v.feePercent) : null;
+  const eff = yearly && amount > 0 ? r2((amount * 100) / yearly) : null;
+  const fixedNote = String(v.notes || '').startsWith('Fee: ') ? String(v.notes).slice(5) : null;
   return {
-    ctc: Number(v.offeredCtc) > 0 ? Number(v.offeredCtc) : null,
-    feePercent: v.feePercent != null ? Number(v.feePercent) : null,
-    basis: v.feePercent != null ? `${Number(v.feePercent)}% of CTC` : (String(v.notes || '').startsWith('Fee: ') ? String(v.notes).slice(5) : null),
+    ctc: yearly, monthlySalary: monthly ? raw : null,
+    feePercent: stored != null ? stored : eff, feePercentSaved: stored != null,
+    basis: stored != null ? `${pct(stored)} of the yearly salary${Math.abs(stored - ONE_MONTH) < 0.005 ? " (one month's salary)" : ''}`
+      : (eff != null ? `works out to ${pct(eff)} of the yearly salary${Math.abs(eff - ONE_MONTH) < 0.01 ? " (one month's salary)" : ''}` : fixedNote),
     fee: r2(amount), gstPercent: gp, gst: r2(v.gst), gross, tdsPercent: tp, tds: r2(v.tds), receive: r2(Math.max(0, gross - (Number(v.tds) || 0))), waits,
   };
 }
 
 // where the raised invoice and its agreement differ today, each with what it does to the money; tone 'red' when the invoice total is off,
-// 'amber' when only the amount the client sends (TDS) is
+// 'amber' when only the amount the client sends (TDS) is. 8.33% taken exactly or as one twelfth (₹19,992 or ₹20,000 on ₹2,40,000) is the same fee.
 function checkInvoice(billed, expected, ctcNow) {
   const out = [];
   if (!billed || billed.waits || !expected) return out;
-  if (billed.feePercent != null && expected.feePercent != null && Math.abs(billed.feePercent - expected.feePercent) > 0.005) {
-    out.push({ tone: 'red', text: `Fee: the invoice took ${pct(billed.feePercent)}, the agreement says ${pct(expected.feePercent)}.` });
-  } else if (billed.feePercent == null && expected.feePercent == null && !expected.waits && Math.abs((expected.fee || 0) - billed.fee) > 1) {
+  const fixed = expected.feePercent == null;
+  if (!fixed && billed.feePercent != null) {
+    const tol = billed.feePercentSaved ? 0.005 : 0.05;
+    if (Math.abs(billed.feePercent - expected.feePercent) > tol) {
+      out.push({ tone: 'red', text: `Fee: the invoice took ${pct(billed.feePercent)} (${inr(billed.fee)}), the agreement says ${pct(expected.feePercent)}.` });
+    }
+  } else if (fixed && !expected.waits && Math.abs((expected.fee || 0) - billed.fee) > 1) {
     out.push({ tone: 'red', text: `Fee: the invoice took ${inr(billed.fee)}, the agreement says ${inr(expected.fee)}.` });
   }
-  if (billed.ctc && ctcNow && Math.abs(billed.ctc - ctcNow) > 1) {
-    out.push({ tone: 'red', text: `Salary: the invoice used ${inr(billed.ctc)}, the ATS now has ${inr(ctcNow)}.` });
+  if (billed.ctc && ctcNow && !near(billed.ctc, ctcNow)) {
+    out.push({ tone: 'red', text: `Salary: the invoice used ${inr(billed.ctc)} a year${billed.monthlySalary ? ` (${inr(billed.monthlySalary)} a month)` : ''}, the ATS now has ${inr(ctcNow)} a year.` });
   }
   if (Math.abs((billed.gstPercent || 0) - (expected.gstPercent || 0)) > 0.01) {
     out.push({ tone: 'red', text: `GST: the invoice has ${pct(billed.gstPercent || 0)}, the client's terms say ${pct(expected.gstPercent || 0)}.` });

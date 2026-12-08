@@ -3679,7 +3679,7 @@ async function homeList(user, b, setId, q = {}) {
         const state = paid ? 'Paid' : got > 0 ? 'Part paid' : (v.dueDate && String(v.dueDate).slice(0, 10) < today ? 'Overdue' : 'Not paid');
         // what THIS invoice says (its own saved figures - never re-priced), and line by line where it differs from its agreement today; the
         // agreement's sums use the invoice's salary when the ATS has none
-        const billed = JF.billedOf(v);
+        const billed = JF.billedOf(v, ctcNow);
         const expected = JF.expectedFor(c, ctcNow || billed.ctc, slabs);
         const checks = JF.checkInvoice(billed, expected, ctcNow);
         r.invoice = { id: v.id, number: v.invoiceNumber || null, date: v.invoiceDate || null, due: v.dueDate || null, total, received: got, state, paidDate: v.paidDate || null, terms, more: mine.length - 1, billed, expected: checks.length ? expected : null, checks, agreement };
