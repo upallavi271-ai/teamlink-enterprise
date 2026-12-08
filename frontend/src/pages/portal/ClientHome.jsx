@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import api from '../../api';
 import './clientPosts.css';
 import { PlanBanner } from './ClientPlan.jsx';
+import ClientAlerts from './ClientAlerts.jsx';
 
 // THE "SOCIAL POSTS" CLIENT LOGIN > DASHBOARD (2026-11-25). Founder: "the client's dashboard is too simple: it must show how many posts, on which platform, on which date, their social accounts and their
 // plan, everything, and interactive." One login for the web and the phone app: this page is the first page after sign-in on both (a phone gets one column, a computer two).
@@ -122,6 +123,7 @@ export default function ClientHome() {
       <h1>{d.hello ? `Hello ${d.hello}` : d.company}</h1>
       <div className="cpx-sub">{d.company}: your social media posts, your plan and your accounts, all in one place.</div>
       <PlanBanner />
+      <ClientAlerts />
 
       <div className="cpx-month" role="group" aria-label="Month">
         <button type="button" className="cpx-step" aria-label="Previous month" disabled={busy || d.month <= oldest} onClick={() => go(stepMonth(d.month, -1))}>‹</button>

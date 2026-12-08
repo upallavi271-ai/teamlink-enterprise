@@ -23,3 +23,12 @@
 .cpl-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #fef3c7; color: #78350f; border-radius: 12px; padding: 10px 12px; margin: 10px 0; font-size: 14px; line-height: 1.4; }
 .cpl-banner-go { flex: 0 0 auto; background: #0f172a; color: #fff; border-radius: 10px; padding: 10px 14px; font-weight: 700; font-size: 13.5px; text-decoration: none; }
 .cpl-banner-go:hover { color: #fff; opacity: .92; }
+/* the "alerts on this phone" card on the client's dashboard (ClientAlerts.jsx, 2026-12-08): the same line in blue, its buttons are <button>s */
+.cal-card { background: #e0f2fe; color: #0c4a6e; flex-wrap: wrap; }
+.cal-card .cal-note { display: block; font-size: 13px; margin-top: 2px; }
+.cal-card .cal-note.ok { color: #15803d; }
+.cal-card .cal-note.err { color: #8a1c13; }
+.cal-btns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+button.cpl-banner-go { border: 0; cursor: pointer; font-family: inherit; }
+button.cpl-banner-go:disabled { opacity: .6; cursor: default; }
+.cal-later { background: none; border: 0; color: inherit; font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; padding: 6px 4px; }

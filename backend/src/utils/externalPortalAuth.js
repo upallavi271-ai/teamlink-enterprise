@@ -71,6 +71,10 @@ const ALLOW = {
     ...COMMON,
     // Everything the client portal shows and does (routes/portal.js).
     [ANY, /^\/api\/portal\/client(\/.*)?$/],
+    // Phone alerts for THIS login's own phone (2026-12-08, the client app's "Turn on alerts"): routes/push.js only ever reads / adds / removes
+    // req.user.id's own phones; the test push stays staff-only. The pushes themselves are the login's own bell lines (utils/webPush.js).
+    [['GET'], /^\/api\/push\/config$/],
+    [['POST'], /^\/api\/push\/(subscribe|unsubscribe)$/],
     // Decide on a candidate (pages/ats/ClientJobPortal.jsx + portal/ClientPortal.jsx).
     [['GET'], /^\/api\/job-portal\/client$/],
     [['POST'], new RegExp(`^/api/job-portal/client/applications/${id}/decision$`)],
