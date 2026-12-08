@@ -409,6 +409,18 @@ ${q}` }];
     assert.doesNotMatch(o3.reply, /Sorry for repeating/);
     assert.match(o3.reply, /update you here/);
   }
+  // founder 2026-12-08: "naa details mii database lo em undhi" was taken as their city; it is answered with what we hold, then the owed question
+  {
+    const st = { campaignId: 'c', key: 'location', answers: { name: 'Sai' }, retried: 'location' };
+    const r = F.turn('naa details mii database lo em undhi', st, 'c');
+    assert.match(r.reply, /Name: Sai/);
+    assert.match(r.reply, /city/);
+    assert.equal(r.state.key, 'location');
+    assert.equal(r.state.answers.location, undefined);
+    assert.match(F.turn('what details do you have about me', { campaignId: 'c', key: 'name', answers: {} }, 'c').reply, /do not have any of your details/);
+    assert.equal(F.turn('enduku salary adugutunnaru', { campaignId: 'c', key: 'salary', answers: { name: 'Sai' } }, 'c'), null, 'a Telugu question is answered, not taken as the salary');
+    assert.ok(F.turn('experience em ledu', { campaignId: 'c', key: 'teaching', answers: { name: 'Sai', location: 'Guntur' } }, 'c').state.answers.teaching, '"em ledu" is an answer');
+  }
   // founder 2026-12-08: the promotion's buttons each start their own talk; the answer is searched in the ATS and the screening follows
   {
     const btnJobs = async (t) => (/ece|school/i.test(t) ? { list: `1. Opening for ${t}`, matched: true } : null);

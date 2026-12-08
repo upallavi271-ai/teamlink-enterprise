@@ -57,8 +57,10 @@ const APPLY = /\bhow\b[^.]{0,25}\b(apply|aply|aplly|register)\b|\b(apply|aply|ap
 // they lean to IT ("IT lo interest", "teaching and IT both"): not the branch "M.Tech IT", which has none of these words
 const LEANS_IT = /\b(interest\w*|intrest\w*|prefer\w*|looking|want|chestaa?nu|kavali)\b[^.]{0,30}\b(it (field|job|jobs|industry|sector|side|company)|software|in it\b)|\b(it (field|job|jobs|industry|sector|side)|software( job| field| side)?|\bit lo)\b[^.]{0,30}\b(interest\w*|intrest\w*|prefer\w*|undi|kavali|chestaa?nu)|\bboth\b[^.]{0,30}\b(it|teaching)\b|\bteaching\b[^.]{0,20}\b(and|or)\s+it\b|\bit lo+\b[^.]{0,30}\w*(ntere?st|undi|kavali)|^\s*it\s+(interest|intrest)/i;
 const NOT_INTERESTED = /\bnot looking (for )?(a |any )?(job|change)\b(?!\s+(in|at|as)\b)|\b(not\s*interested|no\s*thanks|don'?t\s*want|do not want|interest\s*ledu|interested\s*(ga\s*)?(le|ledu)|vaddu|vaddandi|nahi chahiye)\b|^\s*(2|no)\s*[.!]*\s*$|ఆసక్తి లేదు|వద్దు/i;
-const QUESTION = /\?\s*$|^\s*(what|where|when|how|which|why|who|can|could|do|does|is|are|will|would|shall|any|tell me|send)\b|\b(enti|entha|enta|ekkada|elaa?|eppudu|evaru|unda|undha|cheppandi|chepandi|cheppu|kavali)\b|ఎంత|ఎక్కడ|ఏంటి/i;
-const TENGLISH = /\b(meeru|miru|mee|andi|ledu|chestara|cheppandi|ekkada|unda|undi|naku|naaku|kavali|ela|enti|entha|avunu|vaddu|chesthunnanu|ayyanu|sare)\b|[ఀ-౿]/i;
+const QUESTION = /\?\s*$|^\s*(what|where|when|how|which|why|who|can|could|do|does|is|are|will|would|shall|any|tell me|send)\b|\b(enti|entha|enta|ekkada|elaa?|eppudu|evaru|unda|undha|cheppandi|chepandi|cheppu|kavali)\b|\b(em|emi|emiti)\s+(undi|undhi|unnayi|unnai|untundi|chestaru|chestunnaru|kavali|ivvali|cheyyali|adugutunnaru)\b|\b(enduku|emundi|emundhi|emiti)\b|ఎంత|ఎక్కడ|ఏంటి|ఏమి/i;
+const TENGLISH = /\b(meeru|miru|mee|mii|andi|ledu|chestara|cheppandi|ekkada|unda|undi|undhi|naku|naaku|kavali|ela|enti|entha|avunu|vaddu|chesthunnanu|ayyanu|sare)\b|[ఀ-౿]/i;
+// "naa details mii database lo em undhi" (founder 2026-12-08: it was taken as their city and the next question came): what we hold is shown, then the owed question
+const MY_DETAILS = /\b(naa|na|my|mana)\b[^?\n]{0,15}\b(details|data|info\w*|profile)\b[^?\n]{0,40}\b(em|emi|enti|emundi|emundhi|unnay\w*|undhi|undi|what|have|show|chupinch\w*|cheppandi)\b|\bwhat (details|data|information) (do|did) you (have|keep|save)\b/i;
 
 // a doubt we can answer honestly: one reason, no pressure, nothing promised
 const OBJECTIONS = [
@@ -121,6 +123,13 @@ function turn(input, state, campaignId, record) {
   }
   if (OTHER_JOB.test(t)) {
     return { reply: say(te, 'Sure. Which job role are you looking for? (Guest Faculty, Assistant / Associate Professor, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)\nTell me and I will check what is open now.', 'Tappakunda andi. Ee job role kosam chustunnaru? (Guest Faculty, Assistant / Associate Professor, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)\nCheppandi, ippudu open ga unnavi chusi cheptamu.'), state: { ...s, key: null, done: false, field: true, askedRole: true, wants: 'role' } };
+  }
+  if (MY_DETAILS.test(t)) {
+    const held = Confirm.summary(s.answers, s.record);
+    const head = held
+      ? `${say(te, 'These are the details you have given us in this chat:', 'Ee chat lo meeru ichina details ivi andi:')}\n${held}\n${say(te, 'We use them only to find suitable openings for you, and we share them with a college only with your consent.', 'Veetini meeku suitable openings chudadaniki matrame vaadutamu; mee consent tho matrame college ki pamputamu.')}`
+      : say(te, 'We do not have any of your details from this chat yet. We use them only to find suitable openings for you.', 'Ee chat lo mee details inka emi maa daggara levu andi. Veetini meeku suitable openings chudadaniki matrame vaadutamu.');
+    return { reply: `${head}${owed() ? `\n\n${owed()}` : ''}`, state: s };
   }
   if (CALL_ME.test(t) && !s.callAsked) {
     return { reply: say(te, 'Sure. Our HR team will call you on this number. What time suits you today or tomorrow?', 'Tappakunda andi. Maa HR team ee number ki call chestundi. Ivala leda repu ee time meeku veelu?'), state: { ...s, callAsked: true }, handoff: 'An education candidate asked for a call' };
