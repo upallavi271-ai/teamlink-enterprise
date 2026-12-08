@@ -185,11 +185,11 @@ async function save(u, planId, b = {}) {
 // ---- shared with the client (2026-12-08) -----------------------------------------------------------------------------------------------------------------------------------
 // The team presses "Share with client" on a SAVED month: a copy of the report as it is at that moment is kept, and only copies show in the client login's Reports
 // (routes/portalPosts.js GET /reports). The copy has no team note and no staff name; the plan's price is never on the report. "Stop sharing" deletes the copy.
-// A company sees a copy only when the plan's company name points at ITS record (clientPhone.companyForName: the AI Marketing-only record the client login was given on, beside an ATS client
-// of the same name; else the one record with the name): two plain companies with one name see nothing. The same rule as "My enquiries" (clientLeads.forClientLogin).
+// A company sees a copy only when the plan's company name AND department point at ITS record (clientPhone.recordForPlan / planIdsForLogin: the AI Marketing-only record the client login was
+// given on, of the plan's department, beside an ATS client or another department's record of the same name; else the one record with the name): two plain companies with one name see
+// nothing. The same rule as "My enquiries" (clientLeads.forClientLogin).
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
-const lower = (s) => String(s || '').trim().toLowerCase();
-const onlyCompany = (name) => require('./clientPhone').companyForName(name); // eslint-disable-line global-require
+const Phone = () => require('./clientPhone'); // eslint-disable-line global-require
 async function shareWithClient(u, planId, b = {}) {
   if (!(await ensure())) return { error: 'The report could not be shared.', status: 500 };
   const m = String(b.month || ''); if (!MONTH_RE.test(m)) return { error: 'Pick the month.', status: 400 };
@@ -199,8 +199,9 @@ async function shareWithClient(u, planId, b = {}) {
   if (await sharedRow(planId, m)) await S.run(`UPDATE "${TS}" SET html=?, sharedById=?, sharedByName=?, sharedAt=? WHERE planId=? AND month=?`, html, u.id, S.clip(u.name, 80), now, planId, m);
   else await S.run(`INSERT INTO "${TS}" (id, planId, month, html, sharedById, sharedByName, sharedAt) VALUES (?,?,?,?,?,?,?)`, S.newId('msr'), planId, m, html, u.id, S.clip(u.name, 80), now);
   await logAudit({ userId: u.id, actorName: u.name, action: 'Omni-Channel AI Marketing: monthly report shared with the client', entity: TS, entityId: planId, toValue: `${r.plan.clientName}: ${m}` });
-  const c = await onlyCompany(r.plan.clientName); // the client login's bell, only where the copy can be seen
-  if (c) await require('./clientPhone').announce(c.id, '', `${monthWords(m)} report`, 'Your monthly report is ready.', '/client-reports'); // eslint-disable-line global-require
+  const dept = ((await S.q('SELECT department FROM "OmniMkClientPlan" WHERE id = ?', planId))[0] || {}).department; // build() gives no department
+  const cid = await Phone().recordForPlan(r.plan.clientName, dept); // the client login's bell, only where the copy can be seen
+  if (cid) await Phone().announce(cid, '', `${monthWords(m)} report`, 'Your monthly report is ready.', '/client-reports');
   r.shared = { at: S.iso(now), changed: false }; return r;
 }
 async function stopSharing(u, planId, q = {}) {
@@ -211,10 +212,7 @@ async function stopSharing(u, planId, q = {}) {
   if (n) await logAudit({ userId: u.id, actorName: u.name, action: 'Omni-Channel AI Marketing: monthly report no longer shared', entity: TS, entityId: planId, toValue: `${p.plan.clientName}: ${m}` });
   return build(u, planId, m);
 }
-async function companyPlanIds(company) {
-  const c = company && await onlyCompany(company.name); if (!c || c.id !== company.id) return [];
-  return (await S.q('SELECT id FROM "OmniMkClientPlan" WHERE LOWER(TRIM(clientName)) = ?', lower(company.name))).map((x) => x.id);
-}
+const companyPlanIds = (company) => (company && company.id ? Phone().planIdsForLogin(company) : []);
 async function forClientLogin(company) {
   if (!(await ensure())) return { error: 'Your reports could not be opened just now.', status: 500 };
   const ids = await companyPlanIds(company); const none = { company: (company && company.name) || '', items: [] };

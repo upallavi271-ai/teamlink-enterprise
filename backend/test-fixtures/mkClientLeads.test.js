@@ -163,7 +163,14 @@ let server;
   await prisma.$executeRawUnsafe('ALTER TABLE "Client" ADD COLUMN "marketingOnly" BOOLEAN NOT NULL DEFAULT false').catch(() => {}); // as migration 20261125160000 does on live (an older copy lacks it)
   const mkRec = await prisma.client.create({ data: { name: 'Lead <Test> Clinic' } }); await prisma.$executeRawUnsafe('UPDATE "Client" SET "marketingOnly" = 1 WHERE id = ?', mkRec.id); // raw: the shared test node_modules may hold an older Prisma client
   seen = await L.forClientLogin(mkRec, month); assert.ok(seen.shared && seen.leads.some((x) => x.name === 'Shared Person'), 'the login on the AI Marketing record sees its enquiries');
-  assert.equal((await L.forClientLogin(mineCo, month)).shared, false, 'the ATS client of the same name does not'); await prisma.client.delete({ where: { id: mkRec.id } });
+  assert.equal((await L.forClientLogin(mineCo, month)).shared, false, 'the ATS client of the same name does not');
+  // (2026-12-08, 2nd) one AI Marketing record a department: an older record of the same name in another department is not the plan's company
+  const planDept = ((await S.q('SELECT department FROM "OmniMkClientPlan" WHERE id = ?', id))[0] || {}).department || null;
+  const otherDept = await prisma.client.create({ data: { name: 'Lead <Test> Clinic' } }); await prisma.$executeRawUnsafe('UPDATE "Client" SET "marketingOnly" = 1, "ownerDepartment" = ?, "createdAt" = ? WHERE id = ?', `Other ${planDept || ''}x`, 0, otherDept.id); // older, another department
+  if (planDept) await prisma.$executeRawUnsafe('UPDATE "Client" SET "ownerDepartment" = ? WHERE id = ?', planDept, mkRec.id);
+  assert.ok((await L.forClientLogin(mkRec, month)).shared, 'the plan\'s department\'s record still sees them beside an older record of another department');
+  assert.equal((await L.forClientLogin(otherDept, month)).shared, false, 'the other department\'s record does not');
+  await prisma.client.delete({ where: { id: otherDept.id } }); await prisma.client.delete({ where: { id: mkRec.id } });
   console.log('PASS client view: off until ticked, own company only, nothing for a same-name company, the AI Marketing record beside an ATS client of one name, no team notes or names');
 
   // 10. the client's route: a signed-in client with the creative tick only

@@ -41,6 +41,32 @@ async function companyForName(name) {
   if (mk) return { id: mk.id, name: mk.name };
   return rows.length === 1 ? { id: rows[0].id, name: rows[0].name } : null;
 }
+// THE ONE COMPANY RECORD THAT SEES WHAT THE TEAM SHARES FROM A PLAN (Reports, My enquiries), by the plan's name AND DEPARTMENT (2026-12-08, seen on live): "Client login" makes the
+// AI Marketing-only record with the plan's department (ownerDepartment) and an Admin of one department never uses another department's record (clientOfPlan), so one name can have a
+// record in each department, and "the oldest record of the name" was another department's: the login saw nothing. Now: the oldest AI Marketing-only record of the name in the plan's
+// department; with none there, the oldest one with no department; with no AI Marketing-only record at all, the one plain record with the name (companyForName). Else nobody.
+const dkey = (s) => lower(s);
+async function mkRecords(name) {
+  try { return (await S.q('SELECT id, ownerDepartment FROM "Client" WHERE LOWER(TRIM(name)) = ? AND marketingOnly = 1 ORDER BY createdAt ASC LIMIT 50', lower(name))).map((r) => ({ id: r.id, dept: dkey(r.ownerDepartment) })); } catch { return []; } // a database from before the column
+}
+function pickRecord(mk, plainId, planDept) {
+  if (!mk.length) return plainId || null;
+  const r = mk.find((x) => x.dept === dkey(planDept)) || mk.find((x) => !x.dept);
+  return r ? r.id : null;
+}
+async function recordForPlan(name, planDept) {
+  if (!lower(name)) return null;
+  const mk = await mkRecords(name); const plain = mk.length ? null : await companyForName(name);
+  return pickRecord(mk, plain && plain.id, planDept);
+}
+// the plans (ids) whose shared things this client login's company sees
+async function planIdsForLogin(company) {
+  const n = lower(company && company.name); if (!n) return [];
+  let plans; try { plans = await S.q('SELECT id, department FROM "OmniMkClientPlan" WHERE LOWER(TRIM(clientName)) = ?', n); } catch { return []; }
+  if (!plans.length) return [];
+  const mk = await mkRecords(n); const plain = mk.length ? null : await companyForName(n);
+  return plans.filter((p) => pickRecord(mk, plain && plain.id, p.department) === company.id).map((p) => p.id);
+}
 const mineWhere = '(clientId = ? OR (clientId IS NULL AND LOWER(TRIM(clientName)) = ?))';
 
 async function itemOf(kind, itemId) {
@@ -351,4 +377,4 @@ async function announce(clientId, clientName, title, message, open = '/client-po
   } catch (e) { console.error('[omni-mk] client phone alert:', e.message); return 0; } // eslint-disable-line no-console
 }
 
-module.exports = { list, view, decide, allowPosting, accounts, dashboard, announce, companyOf, isClientUser, companyForName };
+module.exports = { list, view, decide, allowPosting, accounts, dashboard, announce, companyOf, isClientUser, companyForName, recordForPlan, planIdsForLogin };

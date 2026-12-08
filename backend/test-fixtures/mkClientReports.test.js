@@ -64,7 +64,7 @@ const admin = { id: 'u-admin', name: 'Reportstaff Admin', role: 'SUPER_ADMIN', a
   // 3b. the live case (8 Dec): an ATS client and the AI Marketing-only record (where the client login is given, routes/portalLogins.js) carry one name: the AI Marketing record's login sees it
   const twinName = `Report Twin ${stamp}`;
   const ats = await prisma.client.create({ data: { name: twinName.toLowerCase() } }); // the ATS client, made first
-  const mkOnly = async (name) => { const c = await prisma.client.create({ data: { name } }); await prisma.$executeRawUnsafe('UPDATE "Client" SET "marketingOnly" = 1 WHERE id = ?', c.id); return c; }; // raw: the shared test node_modules may hold an older Prisma client
+  const mkOnly = async (name, dept = null) => { const c = await prisma.client.create({ data: { name } }); await prisma.$executeRawUnsafe('UPDATE "Client" SET "marketingOnly" = 1, "ownerDepartment" = ? WHERE id = ?', dept, c.id); return c; }; // raw: the shared test node_modules may hold an older Prisma client
   const mkt = await mkOnly(twinName); const later = await mkOnly(` ${twinName} `);
   const cliM = await mk('m', { role: 'CLIENT', atsRole: 'CLIENT', clientId: mkt.id, portalPerms: 'CREATIVE', portalType: 'MARKETING' });
   const cliAts = await mk('t', { role: 'CLIENT', atsRole: 'CLIENT', clientId: ats.id, portalPerms: 'CREATIVE', portalType: 'MARKETING' });
@@ -79,6 +79,28 @@ const admin = { id: 'u-admin', name: 'Reportstaff Admin', role: 'SUPER_ADMIN', a
   const Phone = require('../src/marketing/clientPhone');
   assert.deepEqual([(await Phone.companyForName(`  ${twinName.toUpperCase()} `)).id, await Phone.companyForName(''), await Phone.companyForName(`Nobody ${stamp}`)], [mkt.id, null, null]);
   console.log('PASS one name on an ATS client and the AI Marketing record: the AI Marketing record\'s login sees it and gets the bell; the ATS client and a newer record do not');
+
+  // 3c. the live case (8 Dec, 2nd): "Client login" makes one AI Marketing record a department (ownerDepartment = the plan's), so an older record of the same name can be another department's
+  const deptName = `Report Dept ${stamp}`;
+  const eduRec = await mkOnly(deptName, 'Education'); const medRec = await mkOnly(deptName, 'Medical'); // Education's is the older one
+  const cliMed = await mk('med', { role: 'CLIENT', atsRole: 'CLIENT', clientId: medRec.id, portalPerms: 'CREATIVE', portalType: 'MARKETING' });
+  const cliEdu = await mk('edu', { role: 'CLIENT', atsRole: 'CLIENT', clientId: eduRec.id, portalPerms: 'CREATIVE', portalType: 'MARKETING' });
+  const planMed = (await CS.createPlan(admin, { clientName: deptName, plan: 'growth', months: 6, startDate: '2026-11-01', department: 'Medical' })).plan; assert.equal(planMed.department, 'Medical');
+  await R.save(admin, planMed.id, { month, metrics: { gbp: { calls: '73' } } }); let b0 = bells.length;
+  r = await R.shareWithClient(admin, planMed.id, { month }); assert.ok(r.shared);
+  assert.deepEqual(bells.slice(b0).map((b) => b.ids), [[cliMed.id]], 'the bell goes to the Medical record\'s login, not the older Education one');
+  const med = await R.forClientLogin(medRec); assert.equal(med.items.length, 1, 'the Medical login sees the Medical plan\'s report'); assert.ok((await R.oneForClientLogin(medRec, med.items[0].id)).html.includes('73'));
+  assert.deepEqual((await R.forClientLogin(eduRec)).items, [], 'the Education record of the same name does not'); assert.equal((await R.oneForClientLogin(eduRec, med.items[0].id)).status, 404);
+  const planEdu = (await CS.createPlan(admin, { clientName: deptName, plan: 'basic', months: 1, startDate: '2026-11-01', department: 'Education' })).plan;
+  await R.save(admin, planEdu.id, { month, metrics: {} }); b0 = bells.length; await R.shareWithClient(admin, planEdu.id, { month });
+  assert.deepEqual(bells.slice(b0).map((b) => b.ids), [[cliEdu.id]]);
+  assert.deepEqual([(await R.forClientLogin(eduRec)).items.length, (await R.forClientLogin(medRec)).items.length], [1, 1], 'each department\'s login sees its own plan\'s report only');
+  const noDeptName = `Report NoDept ${stamp}`; const noDept = await mkOnly(noDeptName); // a record with no department and a plan of a department with no record of its own
+  const planIt = (await CS.createPlan(admin, { clientName: noDeptName, plan: 'basic', months: 1, startDate: '2026-11-01', department: 'IT' })).plan;
+  await R.save(admin, planIt.id, { month, metrics: {} }); await R.shareWithClient(admin, planIt.id, { month }); assert.equal((await R.forClientLogin(noDept)).items.length, 1, 'no record in the plan\'s department: the one with no department');
+  const Ph = require('../src/marketing/clientPhone');
+  assert.deepEqual([await Ph.recordForPlan(deptName, 'medical '), await Ph.recordForPlan(deptName, 'Education'), await Ph.recordForPlan(deptName, 'IT'), await Ph.recordForPlan('', 'Medical')], [medRec.id, eduRec.id, null, null], 'a department with no record and no record without a department: nobody');
+  console.log('PASS one name in two departments: each department\'s login sees its own plan\'s report and gets the bell; a record with no department stands in for a department without one');
 
   // 4. saved again -> "changed since"; Share again replaces the copy
   await R.save(admin, plan.id, { month, metrics: { social: { reach: '5555' } }, notes: NOTE });
