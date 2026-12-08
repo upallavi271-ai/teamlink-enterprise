@@ -685,6 +685,21 @@ ${q}` }];
     assert.equal(relevant({ title: 'Faculty requirement' }, 'M.Tech ECE', { reasons: ['Has the subject the job asks for: ECE'] }), true);
     assert.equal(relevant({ title: 'Faculty requirement' }, 'M.Tech ECE', { reasons: [] }), false);
   }
+  {
+    // founder 2026-12-08: the name given earlier in the chat is never asked again
+    const F2 = require('../src/omniwa/educationFlow');
+    const known = { campaignId: 'k1', key: null, field: true, answers: { name: 'Keerthana', location: 'Guntur' }, te: false };
+    const step = F2.turn('No, actually I am not looking for engineering college', known, 'k1');
+    assert.ok(step && step.state.key !== 'name', 'the other-field path keeps the place, not the name question');
+    const list = { list: ['1. Software Engineering', '2. Teacher'].join('\n') };
+    const said = await E.reply({ campaignId: 'k1' }, 'No, actually I am not looking for engineering college', { model: async () => ({ reply: 'ok' }), history: [], job, openJobs: async () => list, state: known, save: async () => {} });
+    assert.ok(!/full name/i.test(said.reply), said.reply);
+    // a reply that starts our questions again keeps the answers already given
+    let kept = null;
+    const again = await E.reply({ campaignId: 'k1' }, 'Am I eligible for this job?', { model: async () => ({ reply: 'ok' }), history: [], job, openJobs: async () => null, state: { campaignId: 'k1', key: null, answers: { name: 'Keerthana' }, te: false }, save: async (st) => { kept = st; } });
+    assert.ok(!/full name/i.test(again.reply), again.reply);
+    if (kept) assert.equal(kept.answers.name, 'Keerthana');
+  }
   console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

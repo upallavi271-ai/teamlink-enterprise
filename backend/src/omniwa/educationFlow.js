@@ -151,7 +151,7 @@ function turn(input, state, campaignId, record) {
 
   // "how to apply?": the way in, and the first question
   if (APPLY.test(t) && !s.field) {
-    if (!s.key && !s.done) s.key = 'name';
+    if (!s.key && !s.done) s.key = nextKey(s.answers || {});
     return { reply: `${say(te, 'You can apply here: answer a few short questions in this chat, or register on our TeamLink Job Portal:', 'Ila apply cheyyavachu: ikkada konni chinna questions ki answer ivvandi, leda maa TeamLink Job Portal lo register avvandi:')}\n${REGISTER_LINK}${owed() ? `\n\n${owed()}` : ''}`, state: s, link: REGISTER_LINK };
   }
   // honest comparison, once: nothing is claimed that we cannot stand behind (no "no one is ever removed", no IT opening we do not have)
@@ -160,7 +160,7 @@ function turn(input, state, campaignId, record) {
   if ((LEANS_IT.test(t) || (s.field && IT_ROLE.test(t))) && !s.itTalked) {
     s.itTalked = true;
     s.field = false;
-    if (!s.key && !s.done) s.key = 'name';
+    if (!s.key && !s.done) s.key = nextKey(s.answers || {});
     return { reply: say(te, 'I understand your interest in IT. To be honest about IT right now: many companies have had layoffs, AI tools are reducing entry-level coding work, freshers often wait months for a job, and jobs go up and down with projects.\nCollege teaching is a much steadier career: fixed academic hours, a regular salary (around 3.5-5 LPA for M.Tech freshers as Assistant Professor, growing with experience), your own technical subject, and your career keeps growing with experience, research and a Ph.D.\nWe have no IT opening right now, and the final terms of a teaching job depend on the college.\nWould you attend one teaching interview and then compare?', 'IT meeda mee interest ardham ayindi andi. Ippudu IT situation nijam ga cheppalante: chala companies lo layoffs jarugutunnayi, AI tools valla entry-level coding jobs taggutunnayi, freshers ki job raavadaniki nelalu padutundi, projects batti jobs perugutayi, taggutayi.\nCollege teaching chala stable career: fixed academic timings, regular salary (M.Tech freshers ki Assistant Professor ga sumaru 3.5-5 LPA, experience tho perugutundi), mee technical subject, experience, research, Ph.D. tho career perugutundi.\nIppudu maa daggara IT openings levu; teaching job final terms college batti untayi.\nOka teaching interview attend ayyi compare chestara?'), state: s, showOpen: true, itLean: true };
   }
   // our "this job role, or another role / industry?" after their "okay" (founder 2026-12-08): staying with this job ends the talk; another role is searched in the ATS
@@ -170,10 +170,10 @@ function turn(input, state, campaignId, record) {
     if (isQuestion(t)) return null;
     if (!NOT_INTERESTED.test(t)) return { reply: '', search: t, checked: true, state: { ...back, answers: { ...s.answers, field: t.slice(0, 200) } } };
   }
-  if (s.field && OBJECTIONS.some(([re]) => re.test(t))) { s.field = false; s.key = 'name'; } // they gave a reason, not a field
+  if (s.field && OBJECTIONS.some(([re]) => re.test(t))) { s.field = false; s.key = nextKey(s.answers || {}); } // they gave a reason, not a field
   if (s.field && /^\s*(salary|location|timing|timings)\s*[.!]*\s*$/i.test(t)) {
-    s.field = false; s.key = 'name';
-    return { reply: say(te, 'Thank you for telling me. Share your expectation and we will look for a college that fits it; you decide only after seeing the offer. May I know your full name, please?', 'Cheppinanduku thanks andi. Mee expectation cheppandi, daaniki taggattu college chustamu; offer chusaake meeru decide cheyyavachu. Mee full name cheppagalara?'), state: s };
+    s.field = false; s.key = nextKey(s.answers || {});
+    return { reply: `${say(te, 'Thank you for telling me. Share your expectation and we will look for a college that fits it; you decide only after seeing the offer.', 'Cheppinanduku thanks andi. Mee expectation cheppandi, daaniki taggattu college chustamu; offer chusaake meeru decide cheyyavachu.')}${s.key ? ` ${ask(s.key, te, s)}` : ''}`, state: s };
   }
   // "No, actually I am not looking for engineering college" (founder 2026-12-08: engineering openings came back): what they do NOT want is not searched;
   // we ask which other role or industry they want, and those words are kept out of every list we show them
@@ -188,7 +188,7 @@ function turn(input, state, campaignId, record) {
   }
   if (s.field && !NOT_INTERESTED.test(t)) { // they told us which other field they want: show what is open there (the caller reads the ATS) and carry on
     // a button's "which department / role?" is not a no: a later "not interested" gets the usual first answer (founder 2026-12-08)
-    return { reply: '', search: t, state: { ...s, field: false, declined: s.wants ? !!s.declined : true, key: 'name', answers: { ...s.answers, field: t.slice(0, 200) } } };
+    return { reply: '', search: t, state: { ...s, field: false, declined: s.wants ? !!s.declined : true, key: nextKey({ ...s.answers, field: t.slice(0, 200) }), answers: { ...s.answers, field: t.slice(0, 200) } } };
   }
   // asking for somebody else (2026-12-05: our questions went on being asked to them)
   if (/\b(for|kosam) (my |a |naa )?(friend|brother|sister|wife|husband|relative|cousin)\b|\b(friend|brother|sister|wife|husband) (kosam|gurinchi)\b|\bnot for me\b/i.test(t)) {

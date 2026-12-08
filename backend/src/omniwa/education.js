@@ -8,6 +8,9 @@
 // ---------------------------------------------------------------------------
 const FAQ = require('./educationFaq.json');
 const Flow = require('./educationFlow');
+// A new run of our questions keeps what the candidate already told us in this chat: the name (and every other answer)
+// is never asked twice (founder 2026-12-08: the full name was asked again after it was given the same day).
+const freshState = (conv, deps, te) => { const answers = { ...((deps.state && deps.state.answers) || {}) }; return { campaignId: conv.campaignId || null, key: Flow.nextKey(answers), answers, te }; };
 const Topics = require('./educationTopics');
 const Jobs = require('./educationJobs');
 const Kb = require('./educationKb');
@@ -459,7 +462,7 @@ async function answer(conv, typed, deps) {
     const speaks = TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te);
     const found = await (deps.specJobs || Jobs.specJobs)(spec, String(input || '')).catch(() => undefined);
     if (found !== undefined) {
-      const old = deps.state || { campaignId: conv.campaignId || null, key: 'name', answers: {}, te: speaks };
+      const old = deps.state || freshState(conv, deps, speaks);
       const state = { ...old, speciality: spec.name, answers: { ...(old.answers || {}) } };
       if (named && state.key === 'qualification') { state.answers.qualification = String(input).trim().slice(0, 300); state.key = Flow.nextKey(state.answers) || null; }
       if (deps.save) await deps.save(state);
@@ -513,7 +516,7 @@ async function answer(conv, typed, deps) {
     const link = deps.formLink ? await deps.formLink().catch(() => null) : null;
     let next = owed;
     if (!next && !(deps.state && deps.state.done)) {
-      const state = { campaignId: conv.campaignId || null, key: 'name', answers: {}, te: speaks };
+      const state = freshState(conv, deps, speaks);
       if (deps.save) await deps.save(state);
       next = Flow.again(state);
     }
@@ -593,7 +596,7 @@ async function answer(conv, typed, deps) {
   const place = PLACE_ASK.test(said0) && !/\b(not|no|vaddu|ledu)\b/i.test(said0) && !['location', 'preferred', 'confirm'].includes(deps.state && deps.state.key) && Jobs.placeOf(said0);
   if (place) {
     const old = deps.state || {};
-    const state = old.key || old.done ? { ...old, answers: { ...(old.answers || {}) } } : { campaignId: conv.campaignId || null, key: 'name', answers: {}, te };
+    const state = old.key || old.done ? { ...old, answers: { ...(old.answers || {}) } } : freshState(conv, deps, te);
     state.answers = { ...state.answers, preferred: place.name };
     const there = await findJobs(said0, mine(old), place).catch(() => null);
     const near = there ? null : await nearbyJobs(findJobs, said0, mine(old), place);
@@ -624,7 +627,7 @@ async function answer(conv, typed, deps) {
       return { ctx, calls, written: true, reply: `${te ? `Nijam cheppalante ippudu ${name} lo maa daggara openings levu andi. Note chesamu; open avvagane ikkade cheptamu.` : `To be honest, we have no ${name} opening right now. We have noted your interest and will tell you here as soon as one opens.`}${owed}` };
     }
     if (profile && !Jobs.roleAsked(input)) {
-      const state = deps.state && (deps.state.key || deps.state.done) ? deps.state : { campaignId: conv.campaignId || null, key: 'name', answers: {}, te };
+      const state = deps.state && (deps.state.key || deps.state.done) ? deps.state : freshState(conv, deps, te);
       if (deps.save) await deps.save(state);
       // only what the ATS has open for their qualification; nothing about other qualifications (founder 2026-12-08: "btech lo openings unte ave cheppali, not about
       // other qualifications"; "ATS lo check cheyali, lekapothe matrame cheppali")
@@ -636,7 +639,7 @@ async function answer(conv, typed, deps) {
       return { ctx, calls, written: true, reply: `${te ? `Ippudu ${q} ki opening maa daggara ledu andi. Mee profile note chesamu; opening raagane ikkade cheptamu.` : `Right now we have no opening for ${q}. We have noted your profile and will tell you here as soon as one opens.`}${later}${Flow.again(state)}` };
     }
     if (found) {
-      const state = deps.state && deps.state.key ? deps.state : { campaignId: conv.campaignId || null, key: 'name', answers: {}, te };
+      const state = deps.state && deps.state.key ? deps.state : freshState(conv, deps, te);
       if (deps.save) await deps.save(state);
       // the role they named is not open: said honestly, then what is open
       const role = Jobs.roleAsked(input);
@@ -674,7 +677,7 @@ async function answer(conv, typed, deps) {
     if (deps.save) await deps.save(step.state);
     if (step.search) {
       // a candidate whose details we hold already (our "another role or industry?") is not asked for the name again
-      const known = !!(step.checked && step.state.answers && step.state.answers.name);
+      const known = !!(step.state.answers && step.state.answers.name);
       if (known && !found) {
         ctx.handoff = ('An education candidate wants another role / industry with nothing open now: ' + String(input)).slice(0, 200);
         return { ctx, calls, written: true, reply: te ? 'Aa role / industry lo ippudu maa daggara openings levu andi. Note chesamu; open avvagane ikkade cheptamu.' : 'We have nothing open for that role / industry right now. We have noted it and will tell you here as soon as one opens.' };
@@ -682,7 +685,7 @@ async function answer(conv, typed, deps) {
       const pick = known ? (te ? 'Veetilo edi kavalo cheppandi, maa team mundhuku teesukeltundi.' : 'Tell us which one you would like, and our team will take it forward.') : (te ? 'Veetilo emaina nacchithe mee full name cheppandi.' : 'If any of these suits you, may I know your full name?');
       const reply = found
         ? `${te ? 'Mee kosam ippudu unna openings:' : 'These openings are open now:'}\n${found.list}\n\n${pick}`
-        : (te ? 'Aa field lo ippudu openings levu andi. Mee full name cheppandi, requirement raagane maa team contact chestundi.' : 'Nothing is open in that field right now. May I know your full name, so we can contact you when it opens?');
+        : (te ? 'Aa field lo ippudu openings levu andi. Mee full name cheppandi, requirement raagane maa team contact chestundi.' : 'Nothing is open in that field right now. May I know your full name, so we can contact you when it opens?'); // never reached with the name known (returned above)
       if (!found) ctx.handoff = 'An education candidate wants a field with nothing open now';
       return { ctx, calls, written: true, reply };
     }
@@ -797,7 +800,7 @@ ${te ? 'Final salary interview tarvata college decide chesthundi andi.' : 'The c
     said = te ? 'Aa exact detail college team nunchi teesukoni cheptanu andi.' : 'I will get that exact detail from the college team for you.';
     if (open) said += `\n${te ? 'Ippudu unna openings:' : 'Meanwhile, these are open now:'}\n${open.list}`;
     if (!owed) {
-      const state = { campaignId: conv.campaignId || null, key: 'name', answers: {}, te };
+      const state = freshState(conv, deps, te);
       if (deps.save && !(deps.state && deps.state.done)) { await deps.save(state); said += Flow.again(state); }
     }
     return { ctx, calls, reply: `${said}${owed}`, written: true };
@@ -813,7 +816,7 @@ ${te ? 'Final salary interview tarvata college decide chesthundi andi.' : 'The c
   if (PROMISES_INTERVIEW.test(said)) {
     let next = owed;
     if (!next && !(deps.state && deps.state.done)) {
-      const state = { campaignId: conv.campaignId || null, key: 'name', answers: {}, te };
+      const state = freshState(conv, deps, te);
       if (deps.save) await deps.save(state);
       next = Flow.again(state);
     }
