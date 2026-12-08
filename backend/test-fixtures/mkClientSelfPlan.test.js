@@ -26,6 +26,7 @@ const addDays = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x
   const staff = { id: 'u-staff', name: 'Staff', role: 'STAFF', atsRole: 'RECRUITER' };
   const admin = { id: 'u-admin', name: 'Test Admin', role: 'SUPER_ADMIN', atsRole: 'SUPER_ADMIN' };
   const real = await prisma.user.findFirst({ select: { id: true } }); if (real) { admin.id = real.id; userA.id = real.id; userB.id = real.id; userC.id = real.id; } // real ids keep the audit log quiet
+  const base = await P.summary(admin); assert.ok(!base.error, base.error); // the count box before this test adds anything (the copy may hold other rows)
 
   // 1. prices: the document's plan price for the months, then GST 18% on top; only the document's month choices
   let p = P.priceOf('growth', 3); assert.deepEqual([p.total, p.gst, p.grand, p.saved, p.offPercent], [22797, 4103, 26900, 1200, 5]);
@@ -112,6 +113,20 @@ const addDays = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x
   // 8. company B sees nothing of company A
   st = await P.status(userB); assert.ok(!st.pending && st.payments.length === 0 && !st.current && !st.trial);
   console.log('PASS companies apart: B sees no payment, plan or free week of A');
+
+  // 10. the count box on Client plans (staff): free week now, free week over without a plan, paid online this month; a company that paid is never counted on the free week
+  const coD = await prisma.client.create({ data: { name: `Selfplan Trying ${stamp}` } });
+  const userD = { id: admin.id, name: 'Lata', role: 'CLIENT', clientId: coD.id, portalCaps: ['CREATIVE'] };
+  assert.ok(!(await P.startTrial(userD, { plan: 'basic' })).error);
+  let sm = await P.summary(admin); assert.ok(!sm.error, sm.error);
+  assert.equal(sm.onPlan - base.onPlan, 2, 'A (paid online, starts after its free week) and C (added by the team)');
+  assert.ok(sm.freeWeek.items.some((i) => i.name === coD.name && i.daysLeft === 7) && !sm.freeWeek.items.some((i) => i.name === coA.name), 'D is on its free week; A paid, so it is counted on a plan only');
+  assert.deepEqual([sm.paidOnline.count - base.paidOnline.count, sm.paidOnline.total - base.paidOnline.total], [1, 26900], 'one online payment this month, Rs 26,900 incl. GST');
+  P.hooks.now = () => day0 + 8 * DAY; sm = await P.summary(admin); P.hooks.now = null;
+  assert.ok(sm.freeOver.items.some((i) => i.name === coD.name) && !sm.freeWeek.items.some((i) => i.name === coD.name) && !sm.freeOver.items.some((i) => i.name === coA.name), 'a week later D is over, not paid; A never shows there');
+  const gs = fs.readFileSync(path.join(BACK, 'src', 'routes', 'omniGsMarketing.js'), 'utf8');
+  assert.ok(/router\.get\('\/services\/app-summary', mustWrite, /.test(gs), 'the box is for the AI Marketing team only');
+  console.log('PASS count box: on a plan +2, D on its free week then over and not paid, paid online +1 (Rs 26,900), team only');
 
   // 9. the wiring: the route is mounted ahead of routes/portal.js, behind login and the client tick; the reminder job starts with the server
   const idx = fs.readFileSync(path.join(BACK, 'src', 'index.js'), 'utf8');

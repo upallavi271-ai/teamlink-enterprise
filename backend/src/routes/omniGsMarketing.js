@@ -401,6 +401,7 @@ router.post('/services/gbp/audits', mustWrite, wrap(async (req, res) => send(res
 router.get('/services/gbp/audits/:id', mustWrite, wrap(async (req, res) => send(res, await CS.getAudit(req.user, req.params.id))));
 // what needs a person today: plans ending in 30 days or already ended, monthly reports still empty near month end (marketing/planReminders.js; the same facts are sent once as bells)
 router.get('/services/attention', mustWrite, wrap(async (req, res) => res.json({ items: await PlanRem.due(req.user) })));
+router.get('/services/app-summary', mustWrite, wrap(async (req, res) => send(res, await require('../marketing/clientSelfPlan').summary(req.user)))); // eslint-disable-line global-require -- the count box: on a plan, free week, paid online, client logins (2026-12-08)
 router.get('/services/plans', mustWrite,wrap(async (req, res) => send(res, await CS.listPlans(req.user, { month: req.query.month, status: req.query.status ? String(req.query.status) : '' }))));
 router.post('/services/plans', mustWrite, wrap(async (req, res) => send(res, await CS.createPlan(req.user, req.body || {}))));
 router.get('/services/plans/:id', mustWrite, wrap(async (req, res) => send(res, await CS.getPlan(req.user, req.params.id, req.query.month))));

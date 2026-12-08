@@ -3,7 +3,7 @@ import api from '../../../api';
 import omni, { errOf } from '../omniApi.js';
 import { useOmni } from '../omniContext.js';
 import ClientLeadsPanel from '../marketing/ClientLeadsPanel.jsx';
-import { PageHead, Btn, TinyBtn, Panel, Pill, Tag, Banner, Field, Tabs, Empty, fmtNum, fmtDate } from '../ui.jsx';
+import { PageHead, Btn, TinyBtn, Panel, Pill, Tag, Banner, Field, Tabs, Empty, Kpi, Kpis, fmtNum, fmtDate } from '../ui.jsx';
 
 // AI MARKETING > CLIENT PLANS (2026-11-24): the services document made usable. 1 the three plans and the offers with a price calculator, 2 the clients on a plan with what has been
 // delivered each month against the plan, 3 the Google profile quality audit (a score out of 100, the findings and what to do first). The audit is TeamLink's own score from what the
@@ -26,6 +26,7 @@ export default function MkServicesPage() {
   return (
     <div>
       <PageHead eyebrow="AI Marketing" title="Client plans" lead="The Basic, Growth and Premium plans, what has been delivered for each client this month, and the Google profile quality audit." />
+      <AppCounts />
       <Attention onOpen={() => setTab('clients')} />
       <Tabs value={tab} onChange={setTab} tabs={[['plans', 'Plans and offers'], ['clients', 'Clients on a plan'], ['audit', 'Google profile audit']]} />
       <div style={{ marginTop: 14 }}>
@@ -96,6 +97,25 @@ function Attention({ onOpen }) {
         );
       })}
     </Panel>
+  );
+}
+
+// the count box (2026-12-08): the client app's free week and online payments (marketing/clientSelfPlan.js summary()); plans and logins are in the Client logins box
+function AppCounts() {
+  const [d, setD] = useState(null);
+  useEffect(() => { let live = true; omni.get('/gs/marketing/services/app-summary').then((x) => { if (live) setD(x); }).catch(() => { if (live) setD(null); }); return () => { live = false; }; }, []);
+  if (!d || !d.freeWeek) return null;
+  const line = { fontSize: 12.5, marginTop: 6 };
+  return (
+    <div style={{ marginBottom: 14 }} aria-label="Client counts">
+      <Kpis>
+        <Kpi label="Free week now" icon="✦" value={d.freeWeek.count} />
+        <Kpi label="Free week over, not paid" icon="◷" value={d.freeOver.count} />
+        <Kpi label="Paid online this month" icon="₹" value={d.paidOnline.count} meta={d.paidOnline.count ? `${rs(d.paidOnline.total)} incl. GST` : ''} />
+      </Kpis>
+      {d.freeWeek.items.length ? <div style={line}><b>Free week now:</b> {d.freeWeek.items.map((i) => `${i.name} (${i.daysLeft} ${i.daysLeft === 1 ? 'day' : 'days'} left)`).join(', ')}</div> : null}
+      {d.freeOver.items.length ? <div style={line}><b>Free week over, not paid:</b> {d.freeOver.items.map((i) => i.name).join(', ')}</div> : null}
+    </div>
   );
 }
 

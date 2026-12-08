@@ -256,4 +256,27 @@ function start() {
   timer = setInterval(() => { sweep().catch(() => {}); }, 6 * 3600 * 1000); if (timer.unref) timer.unref();
 }
 
-module.exports = { ensure, status, startTrial, pay, check, markPaid, sweep, start, priceOf, trialView, trialReminderOf, hooks, TRIAL_DAYS, GST_RATE, MONTHS };
+// ---- the count box on AI Marketing > Client plans (staff, 2026-12-08) --------------------------------------------------------------------------------------------------------
+// Companies on the free week now, past the free week without a plan, and the online payments of this month (onPlan: companies with a Client plans row not ended, so a
+// company that paid is never counted on the free week too). Plans and logins are counted by the Client logins box (routes/portalLogins.js).
+async function summary(u) {
+  if (!(await ensure())) return { error: 'The counts could not be read just now.', status: 500 };
+  const today = CS.istDay(nowMs()); const month = today.slice(0, 7);
+  const plans = (await CS.activePlans()).filter((p) => CS.mayDept(u, p.raw.department) && p.view.endDate >= today);
+  const onPlan = new Set(plans.map((p) => lower(p.view.clientName)));
+  const subs = await S.q(`SELECT * FROM "${T}" ORDER BY createdAt DESC LIMIT 2000`);
+  const freeNow = []; const freeOver = [];
+  subs.filter((r) => r.kind === 'trial' && !onPlan.has(lower(r.clientName))).forEach((r) => {
+    const v = trialView(r, today);
+    if (v.active) freeNow.push({ name: r.clientName, daysLeft: v.daysLeft }); else freeOver.push({ name: r.clientName, endDate: r.endDate });
+  });
+  const paid = subs.filter((r) => r.kind === 'payment' && r.status === 'paid' && r.paidAt && CS.istMonth(Date.parse(S.iso(r.paidAt))) === month);
+  return {
+    month, onPlan: onPlan.size,
+    freeWeek: { count: freeNow.length, items: freeNow.sort((a, b) => a.daysLeft - b.daysLeft).slice(0, 20) },
+    freeOver: { count: freeOver.length, items: freeOver.sort((a, b) => String(b.endDate).localeCompare(String(a.endDate))).slice(0, 20) },
+    paidOnline: { count: paid.length, total: paid.reduce((n, r) => n + S.num(r.total), 0) },
+  };
+}
+
+module.exports = { ensure, status, startTrial, pay, check, markPaid, sweep, start, summary, priceOf, trialView, trialReminderOf, hooks, TRIAL_DAYS, GST_RATE, MONTHS };
