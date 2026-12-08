@@ -130,6 +130,18 @@ const labReply = (input, te) => {
     : 'We suggest you attend the interview first, and ask the sir / madam who interviews you about a lab post; if there is a vacancy, they will tell you. We cannot promise one. Shall we go ahead with the interview?';
 };
 
+// "I completed MCA / M.Sc, can I apply?" (founder 2026-12-08, KB "I completed M.Sc / MCA"): first ask whether they also have an M.Tech; no rule or promise from us
+const PG_ONLY = /\b(mca|m\.? ?sc)\b/i;
+const HAS_MTECH = /\bm\.? ?tech\b|\bm\.\s?e\b|\bme\s+(cse|ece|eee|mech\w*|civil|it|cs)\b/i; // "me" alone is the word, not M.E.
+const CAN_APPLY = /\b(can|could|may|shall)\s+i\b|\b(apply|eligib\w*|considered|suitable|chance|avvocha|ravacha|cheyyocha)\b|\?/i;
+const pgOnlyReply = (input, te) => {
+  const s = String(input || '');
+  if (!PG_ONLY.test(s) || HAS_MTECH.test(s) || !CAN_APPLY.test(s)) return null;
+  return te
+    ? 'Meeru M.Tech kuda chesara, leda M.Sc / MCA matrame na andi? M.Tech kuda unte, rendinti specialisation, admission year, passing year, university, regular aa distance aa cheppandi. Konni engineering posts ki B.Tech + M.Tech kavali; mee profile ki ye posts saripothayo college tho check chesi cheptamu.'
+    : 'Did you also complete an M.Tech, or only M.Sc / MCA? If you have both, please share each one\'s specialisation, admission year, passing year, university, and whether it was regular or distance. Some engineering posts need a B.Tech + M.Tech, so we check with the college which posts fit your profile and tell you.';
+};
+
 // "for which college?" (founder 2026-12-05): no name is given out; the profile goes to nearby colleges
 const COLLEGE = /\b(which|what)\s+(is\s+(the\s+)?)?(college|institution|institute)\b|\bcollege(\s+(name|peru)\b|\s+(edi|enti|ekkada)\b)|\bname\s+of\s+(the\s+)?(college|institution|institute)\b|\b(ee|ye|e)\s+college\b|ఏ కాలేజ్/i;
 const collegeReply = (input, te) => {
@@ -419,6 +431,8 @@ async function answer(conv, typed, deps) {
   }
   const college = collegeReply(input, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
   if (college) return { ctx, calls, reply: `${college}${owed}`, written: true };
+  const pgOnly = pgOnlyReply(input, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
+  if (pgOnly) return { ctx, calls, reply: `${pgOnly}${owed}`, written: true };
   if (AM_I_ELIGIBLE.test(String(input || ''))) {
     const speaks = TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te);
     const link = deps.formLink ? await deps.formLink().catch(() => null) : null;

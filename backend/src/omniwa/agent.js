@@ -210,10 +210,12 @@ async function unblock(e164, user, reason) {
 // The local model on this CPU takes a minute or more for one reply. utils/fastAi.js (Groq / Gemini / OpenRouter, the "Fast AI" card of Administration > Integrations, already used by the CRM
 // agents) answers in a second or two, so a chat goes there first; on a missing key, a limit, an error, a reply that is not one JSON object, or more than 9 seconds, the local model answers
 // as before. WA_AI_FAST=0 in backend/.env keeps everything on the local model (the chat texts then never leave this server).
+// A free-plan limit (Groq 429 when several chats come at once) asks for a few seconds' wait: up to 20 s for the fast AI is still far quicker than the local model's ~45 s (founder 2026-12-08)
+const FAST_DEADLINE_MS = 20000;
 async function modelJson(system, history, opts = {}) {
   if (String(process.env.WA_AI_FAST || '1') !== '0') {
     try {
-      const r = await require('../utils/fastAi').chat(system, history, { json: true, maxTokens: 500, timeoutMs: 8000, deadlineMs: 9000, fallbackToApp: false }); // eslint-disable-line global-require
+      const r = await require('../utils/fastAi').chat(system, history, { json: true, maxTokens: 500, timeoutMs: 8000, deadlineMs: FAST_DEADLINE_MS, fallbackToApp: false }); // eslint-disable-line global-require
       const parsed = ai.parseJsonLoose(r.text);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
     } catch { /* the local model answers */ }

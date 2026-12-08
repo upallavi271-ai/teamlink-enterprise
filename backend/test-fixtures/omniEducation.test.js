@@ -378,6 +378,13 @@ ${q}` }];
     assert.ok(o.reply.includes(E.ADDRESS) && o.reply.includes(E.WEBSITE) && o.trusted.includes(E.WEBSITE), q);
   }
   assert.ok(!(await E.reply({}, 'what is the job location', { model, history: [], job, openJobs: async () => null })).reply.includes(E.ADDRESS));
+  // founder 2026-12-08: "MCA only, can I apply?" first asks about an M.Tech; never a 2-year rule or a yes
+  for (const q of ['I completed MCA only, can I apply for assistant professor', 'I did M.Sc Physics, am I eligible?', 'MCA chesanu, apply cheyyocha?', 'I have MCA, can you help me?']) {
+    const o = await E.reply({}, q, { model, history: [], job, openJobs: async () => null });
+    assert.match(o.reply, /M\.Tech kuda|also complete an M\.Tech/, q);
+    assert.doesNotMatch(o.reply, /2 years|you are eligible|meeru eligible/i, q);
+  }
+  for (const q of ['I did MCA and M.Tech CSE, can I apply?', 'B.Tech, M.E CSE and MCA, eligible?']) assert.doesNotMatch((await E.reply({}, q, { model, history: [], job, openJobs: async () => null })).reply, /also complete an M\.Tech/, q);
   for (const q of ['for which college', 'college name?', 'which is the college', 'ee college andi']) assert.match((await E.reply({}, q, { model, history: [], job, openJobs: async () => null })).reply, /nearby colleges|daggaralo unna colleges/, q);
   // founder 2026-12-07: a question the AI cannot answer waits in Q&A; the team's answers reach the AI
   {
