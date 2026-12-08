@@ -9,15 +9,16 @@ import '../../components/reminders/reminders.css';
 import './CreateSchedule.css';
 
 // ---------------------------------------------------------------------------
-// CREATE NEW SCHEDULE (founder 2026-12-07, the pasted design): one clean page, five numbered sections and a live preview -
-//   1 Basic details     name, message type, channel, template + the words (placeholders {name} {recruiter} {company} {requirement} {client})
+// CREATE NEW SCHEDULE (founder 2026-12-07, the pasted design; restyled 2026-12-08 like a WhatsApp template page): a back arrow,
+// ONE configuration card with four parts, and a phone-style Live preview on the right -
+//   1 Message details   name, message type, template, channel + the words ("+ Variable" puts {name} {recruiter} {company} {requirement} {client})
 //   2 Recipients        All / By requirement / By recruiter / By team / Custom, narrowed by step, client, place, day added; the eligible
 //                       people AND the excluded ones with the reason (no number / email, do not contact, consent withdrawn, replied STOP,
 //                       channel not connected), a clash flag where another message is planned within an hour
 //   3 Schedule          start date + time, time zone, repeat Once / Daily / Weekly / Monthly, end (after N or on a date), sending window -
 //                       checked by the engine against the Admin's sending hours (the summary is the server's own computation)
-//   4 Preview           the message as a sample candidate reads it
-//   5 Advanced          internal note; delivery tracking, retry of failed messages and duplicate prevention are always on
+//   4 Advanced          internal note; delivery tracking, retry of failed messages and duplicate prevention are always on
+// Right: Live preview - the message inside a phone (WhatsApp chat / SMS thread / email) as a sample candidate reads it.
 // Bottom: Save draft (nothing scheduled), Preview, Send a test (to a number / email typed here - never a staff member's own number),
 // Schedule message -> a confirmation with the summary, then each recipient gets a schedule of their own (one batch).
 // ---------------------------------------------------------------------------
@@ -53,6 +54,8 @@ export default function CreateSchedule() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const previewRef = useRef(null);
+  const bodyRef = useRef(null);
+  const [varOpen, setVarOpen] = useState(false); // the "+ Variable" list
   const idem = useRef(`${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
 
   useEffect(() => {
@@ -145,108 +148,164 @@ export default function CreateSchedule() {
   const types = (pk && pk.messageTypes) || [];
   const multi = (key, value) => { const cur = f[key]; set({ [key]: cur.includes(value) ? cur.filter((x) => x !== value) : [...cur, value] }); };
   const over = f.body.length > (opt.maxLength || 1000);
+  const insertVar = (key) => {
+    const el = bodyRef.current;
+    const tag = `{${key}}`;
+    const at = el && typeof el.selectionStart === 'number' ? el.selectionStart : f.body.length;
+    const end = el && typeof el.selectionEnd === 'number' ? el.selectionEnd : at;
+    set({ body: `${f.body.slice(0, at)}${tag}${f.body.slice(end)}` });
+    setVarOpen(false);
+    setTimeout(() => { if (el) { el.focus(); el.setSelectionRange(at + tag.length, at + tag.length); } }, 0);
+  };
+  const back = () => navigate('/ats/scheduled-messages');
+  const ch = f.channel.toLowerCase();
+  const filled = fill(f.body, sampleCtx);
+  const max = opt.maxLength || 1000;
 
   if (result) {
     return (
       <div className="page csx">
-        <div className="csx-head"><div><h1>Scheduled</h1><p className="small-muted">{f.name}</p></div><button type="button" className="btn" onClick={() => navigate('/ats/scheduled-messages')}>Back to the list</button></div>
+        <div className="csx-top">
+          <button type="button" className="csx-back" aria-label="Back to the list" onClick={back}>←</button>
+          <div><h1>Scheduled</h1><p>{f.name}</p></div>
+        </div>
         <div className={`notice${(result.refused || []).length + (result.skipped || []).length ? ' amber' : ' green'}`}>
           <b>{(result.created || []).length}</b>{` of ${who ? who.eligible.length : 0} recipients scheduled${result.summary ? ` (${result.summary.label}, first ${when(result.summary.first)})` : ''}.`}
         </div>
         {[...(result.refused || []), ...(result.skipped || [])].map((x) => <div key={x.candidateId} className="rem-warn">{`${x.name || 'A candidate'}: ${x.reason}`}</div>)}
+        <button type="button" className="btn" style={{ marginTop: 12 }} onClick={back}>Back to the list</button>
       </div>
     );
   }
 
   return (
     <div className="page csx">
-      <div className="csx-head">
-        <div><h1>Create new schedule</h1><p className="small-muted">Set up a message to candidates: who gets it, what it says and when it goes.</p></div>
-        <button type="button" className="btn" onClick={() => navigate('/ats/scheduled-messages')}>← Back to the list</button>
+      <div className="csx-top">
+        <button type="button" className="csx-back" aria-label="Back to the list" title="Back to the list" onClick={back}>←</button>
+        <div>
+          <h1>Create schedule message</h1>
+          <p>Set up a message to candidates: what it says, who gets it and when it goes.</p>
+        </div>
       </div>
-      {msg && <div className={`notice ${msg.ok ? 'green' : 'amber'}`} role="status" style={{ marginBottom: 10 }}>{msg.text}</div>}
+      {msg && <div className={`notice ${msg.ok ? 'green' : 'amber'}`} role="status" style={{ marginBottom: 12 }}>{msg.text}</div>}
+
       <div className="csx-grid">
-        <div className="csx-main">
-          {/* 1 BASIC DETAILS */}
-          <section className="csx-card">
-            <h2><span className="csx-n">1</span>Basic details</h2>
-            <div className="csx-row2">
-              <label className="csx-f"><span>Schedule name *</span><input value={f.name} maxLength={100} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. Interview reminder - Assistant Professor" /><small>{`${f.name.length}/100`}</small></label>
-              <label className="csx-f"><span>Message type *</span><select value={f.messageType} onChange={(e) => set({ messageType: e.target.value })}>{types.map((t) => <option key={t}>{t}</option>)}</select></label>
-            </div>
-            <div className="csx-f"><span>Channel *</span>
-              <div className="csx-ways">
-                {opt.channels.map((c) => (
-                  <button key={c.channel} type="button" className={`csx-way${f.channel === c.channel ? ' on' : ''}`} disabled={!c.ready} onClick={() => set({ channel: c.channel })} title={c.ready ? '' : c.reason}>
-                    <b>{c.channel}</b><small>{c.ready ? 'Connected' : `Not connected${c.reason ? `: ${c.reason}` : ''}`}</small>
-                  </button>
-                ))}
-              </div>
+        <div className="csx-card csx-config">
+          <div className="csx-cardhead">
+            <h2>Schedule configuration</h2>
+            <p>Fill in the details below. The preview on the right changes as you type.</p>
+          </div>
+
+          {/* 1 MESSAGE */}
+          <section className="csx-sec">
+            <h3><span className="csx-n">1</span>Message details</h3>
+            <div className="csx-f">
+              <div className="csx-lab"><span>Schedule name <i>*</i></span><small className="csx-count">{`${f.name.length}/100`}</small></div>
+              <input value={f.name} maxLength={100} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. Interview reminder - Assistant Professor" />
+              <small>Only your team sees the name. It helps you find the schedule in the list.</small>
             </div>
             <div className="csx-row2">
-              <label className="csx-f"><span>Template</span>
+              <label className="csx-f"><span className="csx-lab"><span>Message type <i>*</i></span></span>
+                <select value={f.messageType} onChange={(e) => set({ messageType: e.target.value })}>{types.map((t) => <option key={t}>{t}</option>)}</select>
+              </label>
+              <label className="csx-f"><span className="csx-lab"><span>Template</span></span>
                 <select value={f.template} onChange={(e) => { const t = opt.templates.find((x) => x.key === e.target.value); set({ template: e.target.value, ...(t ? { body: t.body, subject: t.subject || f.subject } : {}) }); }}>
                   <option value="">Write my own</option>
                   {opt.templates.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
                 </select>
               </label>
-              {f.channel === 'Email' && <label className="csx-f"><span>Email subject *</span><input value={f.subject} maxLength={150} onChange={(e) => set({ subject: e.target.value })} /></label>}
             </div>
-            <label className="csx-f"><span>Message *</span><textarea rows={6} value={f.body} onChange={(e) => set({ body: e.target.value })} placeholder="Write the message, or pick a template above and change it." /></label>
-            <div className="csx-ph"><span>Insert:</span>{opt.placeholders.map((p) => <button key={p.key} type="button" className="sm-chip btn btn-sm btn-ghost" title={p.label} onClick={() => set({ body: `${f.body}{${p.key}}` })}>{`{${p.key}}`}</button>)}<span className={over ? 'rem-bad' : 'small-muted'} style={{ marginLeft: 'auto' }}>{`${f.body.length} / ${opt.maxLength || 1000}`}</span></div>
+            <div className="csx-f"><span className="csx-lab"><span>Channel <i>*</i></span></span>
+              <div className="csx-ways">
+                {opt.channels.map((c) => (
+                  <button key={c.channel} type="button" className={`csx-way ${c.channel.toLowerCase()}${f.channel === c.channel ? ' on' : ''}`} disabled={!c.ready} onClick={() => set({ channel: c.channel })} title={c.ready ? '' : c.reason}>
+                    <span className="csx-way-ic" aria-hidden="true">{c.channel === 'WhatsApp' ? 'W' : c.channel === 'Email' ? '@' : 'S'}</span>
+                    <span><b>{c.channel}</b><small className={c.ready ? 'csx-ok' : ''}>{c.ready ? 'Connected' : `Not connected${c.reason ? `: ${c.reason}` : ''}`}</small></span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            {f.channel === 'Email' && (
+              <div className="csx-f">
+                <div className="csx-lab"><span>Email subject <i>*</i></span><small className="csx-count">{`${f.subject.length}/150`}</small></div>
+                <input value={f.subject} maxLength={150} onChange={(e) => set({ subject: e.target.value })} placeholder="e.g. Your interview tomorrow" />
+              </div>
+            )}
+            <div className="csx-f">
+              <div className="csx-lab">
+                <span>Message body <i>*</i></span>
+                <span className="csx-varwrap">
+                  <button type="button" className="csx-var" aria-expanded={varOpen} onClick={() => setVarOpen(!varOpen)}>+ Variable</button>
+                  {varOpen && <span className="csx-varback" onClick={() => setVarOpen(false)} aria-hidden="true" />}
+                  {varOpen && (
+                    <span className="csx-varmenu" role="menu">
+                      {opt.placeholders.map((p) => (
+                        <button key={p.key} type="button" role="menuitem" onClick={() => insertVar(p.key)}><code>{`{${p.key}}`}</code><small>{p.label}</small></button>
+                      ))}
+                    </span>
+                  )}
+                </span>
+              </div>
+              <div className={`csx-area${over ? ' bad' : ''}`}>
+                <textarea ref={bodyRef} rows={7} value={f.body} onChange={(e) => set({ body: e.target.value })} placeholder="Hi {name}, this is {recruiter} from {company}..." />
+                <span className={`csx-areacount${over ? ' bad' : ''}`}>{`${f.body.length} / ${max}`}</span>
+              </div>
+              {over ? <small className="csx-err">{`Too long: at most ${max} characters. Remove ${f.body.length - max}.`}</small>
+                : <small>Variables like <code>{'{name}'}</code> are filled in for each person. Pick a template above to start from ready words.</small>}
+            </div>
           </section>
 
           {/* 2 RECIPIENTS */}
-          <section className="csx-card">
-            <h2><span className="csx-n">2</span>Select recipients</h2>
-            <div className="csx-tabs" role="tablist">{MODES.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={f.mode === k} className={f.mode === k ? 'on' : ''} onClick={() => set({ mode: k })}>{l}</button>)}</div>
+          <section className="csx-sec">
+            <h3><span className="csx-n">2</span>Recipients</h3>
+            <div className="csx-seg" role="tablist">{MODES.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={f.mode === k} className={f.mode === k ? 'on' : ''} onClick={() => set({ mode: k })}>{l}</button>)}</div>
             {f.mode === 'requirement' && (
-              <label className="csx-f"><span>Requirements *</span>
+              <label className="csx-f"><span className="csx-lab"><span>Requirements <i>*</i></span></span>
                 <select multiple size={Math.min(6, Math.max(3, pk.requirements.length))} value={f.requirementIds} onChange={(e) => set({ requirementIds: [...e.target.selectedOptions].map((o) => o.value) })}>
                   {pk.requirements.map((r) => <option key={r.id} value={r.id}>{`${r.code ? `${r.code} · ` : ''}${r.title}${r.client ? ` · ${r.client}` : ''} (${r.people})`}</option>)}
                 </select><small>Hold Ctrl to pick more than one.</small>
               </label>
             )}
             {f.mode === 'recruiter' && (
-              <label className="csx-f"><span>Recruiters *</span>
+              <label className="csx-f"><span className="csx-lab"><span>Recruiters <i>*</i></span></span>
                 <select multiple size={Math.min(6, Math.max(3, pk.recruiters.length))} value={f.recruiterIds} onChange={(e) => set({ recruiterIds: [...e.target.selectedOptions].map((o) => o.value) })}>
                   {pk.recruiters.map((r) => <option key={r.id} value={r.id}>{`${r.name} (${r.people})`}</option>)}
-                </select><small>The candidates assigned to them.</small>
+                </select><small>The candidates assigned to them. Hold Ctrl to pick more than one.</small>
               </label>
             )}
             {f.mode === 'team' && (
-              <label className="csx-f"><span>Team *</span>
+              <label className="csx-f"><span className="csx-lab"><span>Team <i>*</i></span></span>
                 <select value={f.teamTlId} onChange={(e) => set({ teamTlId: e.target.value })}><option value="">Pick a team lead</option>{pk.teams.map((t) => <option key={t.id} value={t.id}>{`${t.name}'s team (${t.people})`}</option>)}</select>
               </label>
             )}
             {f.mode === 'custom' && (
-              <div className="csx-f"><span>Candidates *</span>
-                <div className="rem-quick">{picked.map((p) => <span key={p.id} className="sm-recip">{p.name}<button type="button" className="link-btn" aria-label={`Remove ${p.name}`} onClick={() => setPicked(picked.filter((x) => x.id !== p.id))}>×</button></span>)}</div>
+              <div className="csx-f"><span className="csx-lab"><span>Candidates <i>*</i></span></span>
+                {picked.length > 0 && <div className="rem-quick">{picked.map((p) => <span key={p.id} className="sm-recip">{p.name}<button type="button" className="link-btn" aria-label={`Remove ${p.name}`} onClick={() => setPicked(picked.filter((x) => x.id !== p.id))}>×</button></span>)}</div>}
                 <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Type a name or mobile to add" />
                 {found.length > 0 && <div className="rem-quick" style={{ marginTop: 4 }}>{found.filter((x) => !picked.some((p) => p.id === x.id)).map((x) => <button key={x.id} type="button" className="btn btn-sm btn-ghost" onClick={() => { setPicked([...picked, { id: x.id, name: x.name }]); setFind(''); }}>{`+ ${x.name}`}</button>)}</div>}
               </div>
             )}
-            {f.mode === 'all' && <div className="small-muted" style={{ margin: '6px 0' }}>Every candidate in your area who is still in process (narrow it with the filters below).</div>}
+            {f.mode === 'all' && <p className="csx-help">Every candidate in your area who is still in process (narrow it with the filters below).</p>}
             <details className="csx-more"><summary>Filters (optional): step, client, place, day added</summary>
-              <div className="csx-f"><span>Candidate step</span><div className="rem-quick">{pk.stages.map((s) => <button key={s.code} type="button" className={`btn btn-sm${f.stages.includes(s.code) ? ' btn-primary' : ' btn-ghost sm-chip'}`} onClick={() => multi('stages', s.code)}>{`${stageLabel(s.code)} (${s.people})`}</button>)}</div><small>None picked = everyone still in process.</small></div>
+              <div className="csx-f"><span className="csx-lab"><span>Candidate step</span></span><div className="rem-quick">{pk.stages.map((s) => <button key={s.code} type="button" className={`btn btn-sm${f.stages.includes(s.code) ? ' btn-primary' : ' btn-ghost sm-chip'}`} onClick={() => multi('stages', s.code)}>{`${stageLabel(s.code)} (${s.people})`}</button>)}</div><small>None picked = everyone still in process.</small></div>
               <div className="csx-row2">
-                <label className="csx-f"><span>Client</span><select value={f.clientId} onChange={(e) => set({ clientId: e.target.value })}><option value="">Any client</option>{pk.clients.map((c) => <option key={c.id} value={c.id}>{`${c.name} (${c.people})`}</option>)}</select></label>
-                <label className="csx-f"><span>Job location contains</span><input value={f.location} onChange={(e) => set({ location: e.target.value })} placeholder="e.g. Hyderabad" /></label>
+                <label className="csx-f"><span className="csx-lab"><span>Client</span></span><select value={f.clientId} onChange={(e) => set({ clientId: e.target.value })}><option value="">Any client</option>{pk.clients.map((c) => <option key={c.id} value={c.id}>{`${c.name} (${c.people})`}</option>)}</select></label>
+                <label className="csx-f"><span className="csx-lab"><span>Job location contains</span></span><input value={f.location} onChange={(e) => set({ location: e.target.value })} placeholder="e.g. Hyderabad" /></label>
               </div>
               <div className="csx-row2">
-                <label className="csx-f"><span>Added from</span><input type="date" value={f.addedFrom} onChange={(e) => set({ addedFrom: e.target.value })} /></label>
-                <label className="csx-f"><span>Added to</span><input type="date" value={f.addedTo} onChange={(e) => set({ addedTo: e.target.value })} /></label>
+                <label className="csx-f"><span className="csx-lab"><span>Added from</span></span><input type="date" value={f.addedFrom} onChange={(e) => set({ addedFrom: e.target.value })} /></label>
+                <label className="csx-f"><span className="csx-lab"><span>Added to</span></span><input type="date" value={f.addedTo} onChange={(e) => set({ addedTo: e.target.value })} /></label>
               </div>
             </details>
             <div className="csx-who">
               <button type="button" className="btn btn-primary" disabled={whoBusy} onClick={findPeople}>{whoBusy ? 'Finding…' : 'Find recipients'}</button>
-              {who && (
+              {who ? (
                 <div className="csx-est">
-                  <button type="button" className="csx-pill ok" onClick={() => setShowList(showList === 'in' ? '' : 'in')}><b>{who.eligible.length}</b> will get it</button>
-                  <button type="button" className="csx-pill no" onClick={() => setShowList(showList === 'out' ? '' : 'out')}><b>{who.excluded.length}</b> left out</button>
+                  <button type="button" className={`csx-pill ok${showList === 'in' ? ' sel' : ''}`} onClick={() => setShowList(showList === 'in' ? '' : 'in')}><b>{who.eligible.length}</b> will get it</button>
+                  <button type="button" className={`csx-pill no${showList === 'out' ? ' sel' : ''}`} onClick={() => setShowList(showList === 'out' ? '' : 'out')}><b>{who.excluded.length}</b> left out</button>
                   {who.eligible.some((p) => p.clash) && <span className="csx-pill warn"><b>{who.eligible.filter((p) => p.clash).length}</b> clash</span>}
                 </div>
-              )}
+              ) : <small className="csx-help">Press it to see who gets the message and who is left out (and why).</small>}
             </div>
             {who && who.over > 0 && <div className="rem-warn">{`${who.over} more match: at most ${who.max} at a time. Narrow the filters or schedule in parts.`}</div>}
             {who && showList && (
@@ -263,64 +322,91 @@ export default function CreateSchedule() {
             )}
           </section>
 
-          {/* 3 SCHEDULE SETTINGS */}
-          <section className="csx-card">
-            <h2><span className="csx-n">3</span>Schedule settings</h2>
+          {/* 3 SCHEDULE */}
+          <section className="csx-sec">
+            <h3><span className="csx-n">3</span>When to send</h3>
             <div className="csx-row3">
-              <label className="csx-f"><span>Start date *</span><input type="date" value={f.startDate} min={istDate(new Date().toISOString())} onChange={(e) => set({ startDate: e.target.value })} /></label>
-              <label className="csx-f"><span>Time *</span><input type="time" value={f.startTime} onChange={(e) => set({ startTime: e.target.value })} /></label>
-              <label className="csx-f"><span>Repeat</span><select value={f.repeat} onChange={(e) => set({ repeat: e.target.value })}>{REPEATS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+              <label className="csx-f"><span className="csx-lab"><span>Start date <i>*</i></span></span><input type="date" value={f.startDate} min={istDate(new Date().toISOString())} onChange={(e) => set({ startDate: e.target.value })} /></label>
+              <label className="csx-f"><span className="csx-lab"><span>Time <i>*</i></span></span><input type="time" value={f.startTime} onChange={(e) => set({ startTime: e.target.value })} /></label>
+              <label className="csx-f"><span className="csx-lab"><span>Repeat</span></span><select value={f.repeat} onChange={(e) => set({ repeat: e.target.value })}>{REPEATS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
             </div>
-            {f.repeat === 'weekly' && <div className="csx-f"><span>On</span><div className="rem-quick">{WEEKDAYS.map(([n, l]) => <button key={n} type="button" className={`btn btn-sm${f.weekdays.includes(n) ? ' btn-primary' : ' btn-ghost sm-chip'}`} onClick={() => multi('weekdays', n)}>{l}</button>)}</div></div>}
-            {f.repeat === 'monthly' && <label className="csx-f" style={{ maxWidth: 220 }}><span>Day of the month</span><input type="number" min={1} max={31} value={f.monthDay} onChange={(e) => set({ monthDay: e.target.value })} /></label>}
+            {f.repeat === 'weekly' && <div className="csx-f"><span className="csx-lab"><span>On</span></span><div className="rem-quick">{WEEKDAYS.map(([n, l]) => <button key={n} type="button" className={`btn btn-sm${f.weekdays.includes(n) ? ' btn-primary' : ' btn-ghost sm-chip'}`} onClick={() => multi('weekdays', n)}>{l}</button>)}</div></div>}
+            {f.repeat === 'monthly' && <label className="csx-f" style={{ maxWidth: 220 }}><span className="csx-lab"><span>Day of the month</span></span><input type="number" min={1} max={31} value={f.monthDay} onChange={(e) => set({ monthDay: e.target.value })} /></label>}
             {f.repeat !== 'once' && (
-              <div className="csx-row3">
-                <label className="csx-f"><span>Ends</span><select value={f.endMode} onChange={(e) => set({ endMode: e.target.value })}><option value="count">After a number of messages</option><option value="until">On a date</option></select></label>
-                {f.endMode === 'count' ? <label className="csx-f"><span>Messages (max per person)</span><input type="number" min={1} max={30} value={f.totalCount} onChange={(e) => set({ totalCount: e.target.value })} /></label>
-                  : <label className="csx-f"><span>End date</span><input type="date" value={f.endDate} min={f.startDate} onChange={(e) => set({ endDate: e.target.value })} /></label>}
+              <div className="csx-row2">
+                <label className="csx-f"><span className="csx-lab"><span>Ends</span></span><select value={f.endMode} onChange={(e) => set({ endMode: e.target.value })}><option value="count">After a number of messages</option><option value="until">On a date</option></select></label>
+                {f.endMode === 'count' ? <label className="csx-f"><span className="csx-lab"><span>Messages (max per person)</span></span><input type="number" min={1} max={30} value={f.totalCount} onChange={(e) => set({ totalCount: e.target.value })} /></label>
+                  : <label className="csx-f"><span className="csx-lab"><span>End date</span></span><input type="date" value={f.endDate} min={f.startDate} onChange={(e) => set({ endDate: e.target.value })} /></label>}
               </div>
             )}
             <div className="csx-row3">
-              <label className="csx-f"><span>Time zone</span><select value={f.timezone} onChange={(e) => set({ timezone: e.target.value })}>{opt.timezones.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select></label>
-              <label className="csx-f"><span>Sending window from</span><input type="time" value={f.windowStart} onChange={(e) => set({ windowStart: e.target.value })} /></label>
-              <label className="csx-f"><span>to</span><input type="time" value={f.windowEnd} onChange={(e) => set({ windowEnd: e.target.value })} /></label>
+              <label className="csx-f"><span className="csx-lab"><span>Time zone</span></span><select value={f.timezone} onChange={(e) => set({ timezone: e.target.value })}>{opt.timezones.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select></label>
+              <label className="csx-f"><span className="csx-lab"><span>Sending window from</span></span><input type="time" value={f.windowStart} onChange={(e) => set({ windowStart: e.target.value })} /></label>
+              <label className="csx-f"><span className="csx-lab"><span>to</span></span><input type="time" value={f.windowEnd} onChange={(e) => set({ windowEnd: e.target.value })} /></label>
             </div>
-            <small className="small-muted">{`The Admin's sending hours are ${opt.hours.windowStart}-${opt.hours.windowEnd}; a time outside them is refused before anything is saved.`}</small>
-            {pv.error && <div className="rem-bad" style={{ marginTop: 6 }}>{pv.error}</div>}
+            <p className="csx-help">{`The Admin's sending hours are ${opt.hours.windowStart}-${opt.hours.windowEnd}; a time outside them is refused before anything is saved.`}</p>
+            {pv.error && <div className="csx-err" style={{ marginTop: 6 }}>{pv.error}</div>}
             {pv.error && <EarliestButton earliest={pv.earliest} onUse={(e) => set({ startDate: e.date, startTime: e.time })} />}
           </section>
 
-          {/* 5 ADVANCED */}
-          <section className="csx-card">
-            <h2><span className="csx-n">5</span>Advanced options</h2>
+          {/* 4 ADVANCED */}
+          <section className="csx-sec">
+            <h3><span className="csx-n">4</span>Advanced options</h3>
             <ul className="csx-checks">
-              <li>✓ Track delivery status: every message shows sent, delivered or failed with the reason.</li>
-              <li>✓ Retry failed messages: a failed or skipped message can be sent again from the list, after reading why.</li>
-              <li>✓ Duplicate prevention: the same words to the same person at the same time are refused.</li>
-              <li>{`✓ Frequency cap: at most ${opt.limits.maxPlannedPerCandidate} planned messages per candidate.`}</li>
-              <li>✓ Opt-out respected: do-not-contact, withdrawn consent and STOP replies are left out.</li>
+              <li>Track delivery status: every message shows sent, delivered or failed with the reason.</li>
+              <li>Retry failed messages: a failed or skipped message can be sent again from the list, after reading why.</li>
+              <li>Duplicate prevention: the same words to the same person at the same time are refused.</li>
+              <li>{`Frequency cap: at most ${opt.limits.maxPlannedPerCandidate} planned messages per candidate.`}</li>
+              <li>Opt-out respected: do-not-contact, withdrawn consent and STOP replies are left out.</li>
             </ul>
-            <label className="csx-f"><span>Internal note (optional)</span><textarea rows={2} maxLength={500} value={f.note} onChange={(e) => set({ note: e.target.value })} placeholder="Only your team sees this." /></label>
+            <label className="csx-f"><span className="csx-lab"><span>Internal note (optional)</span><small className="csx-count">{`${f.note.length}/500`}</small></span><textarea rows={2} maxLength={500} value={f.note} onChange={(e) => set({ note: e.target.value })} placeholder="Only your team sees this." /></label>
           </section>
         </div>
 
-        {/* 4 PREVIEW + SUMMARY */}
+        {/* LIVE PREVIEW + SUMMARY */}
         <aside className="csx-side">
           <section className="csx-card" ref={previewRef}>
-            <h2><span className="csx-n">4</span>Preview message</h2>
-            <div className={`csx-bubble ${f.channel.toLowerCase()}`}>
-              <div className="csx-bubble-h"><b>TeamLink</b><span>{f.channel}</span></div>
-              {f.channel === 'Email' && <div className="csx-subj">{fill(f.subject, sampleCtx) || '(subject)'}</div>}
-              <div className="csx-text">{fill(f.body, sampleCtx) || 'Your message shows here.'}</div>
+            <div className="csx-cardhead"><h2>Live preview</h2><p>{`As ${who && who.eligible[0] ? who.eligible[0].name : 'a sample candidate'} reads it on ${f.channel}.`}</p></div>
+            <div className={`csx-phone ${ch}`}>
+              <div className="csx-notch" />
+              <div className="csx-screen">
+                {f.channel === 'Email' ? (
+                  <>
+                    <div className="csx-ph-top mail"><span className="csx-ph-back">‹</span><b>Inbox</b></div>
+                    <div className="csx-mail">
+                      <div className="csx-mail-subj">{fill(f.subject, sampleCtx) || '(subject)'}</div>
+                      <div className="csx-mail-from"><span className="csx-av">T</span><div><b>TeamLink</b><small>{`to ${sampleCtx.name} · ${f.startTime}`}</small></div></div>
+                      <div className="csx-mail-body">{filled || 'Your message shows here.'}</div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className={`csx-ph-top ${ch}`}>
+                      <span className="csx-ph-back">‹</span><span className="csx-av">T</span>
+                      <div><b>TeamLink</b><small>{f.channel === 'WhatsApp' ? 'Business account' : 'Text message'}</small></div>
+                    </div>
+                    <div className={`csx-chat ${ch}`}>
+                      <div className="csx-day">Today</div>
+                      <div className="csx-msg">
+                        {filled ? <span className="csx-msgtext">{filled}</span> : <span className="csx-msgtext csx-empty">Your message shows here.</span>}
+                        <span className="csx-time">{`${f.startTime}${f.channel === 'WhatsApp' ? ' ✓✓' : ''}`}</span>
+                      </div>
+                    </div>
+                    <div className="csx-ph-input">
+                      <span>{f.channel === 'WhatsApp' ? 'Message' : 'Text message'}</span>
+                      <span className="csx-send" aria-hidden="true">➤</span>
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
-            <small className="small-muted">{`Placeholders are filled for each person: here with ${who && who.eligible[0] ? who.eligible[0].name : 'a sample candidate'}.`}</small>
             <div className="csx-test">
               <input value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder={f.channel === 'Email' ? 'Email for a test' : 'Mobile for a test'} aria-label="Send a test to" />
               <button type="button" className="btn btn-sm" disabled={!testTo.trim() || !f.body.trim()} onClick={sendTest}>Send test</button>
             </div>
           </section>
           <section className="csx-card">
-            <h2>Schedule summary</h2>
+            <div className="csx-cardhead"><h2>Schedule summary</h2></div>
             <dl className="csx-sum">
               <dt>Recipients</dt><dd>{who ? `${who.eligible.length} candidates${who.excluded.length ? ` (${who.excluded.length} left out)` : ''}` : 'Not found yet'}</dd>
               <dt>Channel</dt><dd>{f.channel}</dd>
@@ -334,7 +420,8 @@ export default function CreateSchedule() {
       </div>
 
       <div className="csx-bar">
-        {problems.length > 0 && <span className="small-muted csx-why">{problems[0]}</span>}
+        {problems.length > 0 && <span className="csx-why">{problems[0]}</span>}
+        <button type="button" className="btn" onClick={back}>Cancel</button>
         <button type="button" className="btn" onClick={saveDraft}>Save draft</button>
         <button type="button" className="btn" onClick={() => previewRef.current && previewRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Preview</button>
         <button type="button" className="btn btn-primary" disabled={problems.length > 0 || over} onClick={() => setConfirm(true)}>Schedule message</button>
@@ -350,7 +437,7 @@ export default function CreateSchedule() {
             <dt>Repeat</dt><dd>{pv.summary ? pv.summary.label : ''}</dd>
           </dl>
           {who.eligible.some((p) => p.clash) && <div className="rem-warn">{`${who.eligible.filter((p) => p.clash).length} of them already have a message planned within an hour of this time.`}</div>}
-          <div className="sm-words" style={{ marginTop: 8 }}>{fill(f.body, sampleCtx)}</div>
+          <div className="sm-words" style={{ marginTop: 8 }}>{filled}</div>
         </Modal>
       )}
     </div>
