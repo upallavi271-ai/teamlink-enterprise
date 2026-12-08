@@ -50,6 +50,7 @@ const clean = (m) => { const w = words(m); for (const bad of [/undefined/, /NaN/
   const leaver = await person('L1', { name: 'Sneha Varma', designation: 'Recruiter', department: 'Recruitment', dateOfJoining: new Date('2024-02-05T00:00:00Z'), employmentStatus: 'Relieved', personalEmail: 'sneha@home.example' });
   const rec = await prisma.employeeRecord.create({ data: { employeeId: leaver.id, type: 'RESIGNATION', title: 'Resignation', status: 'Relieved' } });
   await prisma.resignationDetail.create({ data: { recordId: rec.id, employeeId: leaver.id, resignationDate: '2026-09-30', approvedLastWorkingDate: '2026-10-30', reason: 'Other' } });
+  const quietIntern = await person('I2', { name: 'Sita Devi', designation: 'HR Intern', employeeType: 'Intern', dateOfJoining: new Date('2026-01-01T00:00:00Z') });
   const bare = await person('E2', { name: 'Imran Ali', designation: 'Recruiter', dateOfJoining: new Date('2026-11-23T00:00:00Z') });
   const zz = await person('Z1', { name: 'ZZ Test Person', designation: 'Recruiter', dateOfJoining: new Date('2026-11-02T00:00:00Z'), personalEmail: 'zz@home.example' });
   await version(zz.id, '2026-11-01', 240000, 10000);
@@ -67,7 +68,7 @@ const clean = (m) => { const w = words(m); for (const bad of [/undefined/, /NaN/
 
   // 2. appointment
   let out = await make(anu, 'appointment', { acceptBy: '2025-04-10' }); let w = words(out.model);
-  for (const t of ['Anusha Reddy', 'Appointment as HR-Recruiter', '7 April 2025', 'Ravi Kumar, Senior Team Leader', '3 months from the date of joining', '15 days during probation / 1 month after confirmation', 'Rs. 3,00,000', '10 April 2025']) assert.ok(w.includes(t), `appointment: ${t}`);
+  for (const t of ['Anusha Reddy', 'Appointment as HR-Recruiter', '7 April 2025', 'Ravi Kumar, Senior Team Leader', '3 months from the date of joining', '7 days during probation / 1 month after confirmation', 'Rs. 3,00,000', '10 April 2025']) assert.ok(w.includes(t), `appointment: ${t}`);
   assert.ok(out.model.annexure.table.length >= 6 && out.model.accept === 'Anusha Reddy');
   assert.ok(/salary is not set/i.test((await HL.pdfFor(bare.id, 'appointment')).error));
   assert.ok(/intern/i.test((await HL.pdfFor(intern.id, 'appointment')).error));
@@ -112,7 +113,8 @@ const clean = (m) => { const w = words(m); for (const bad of [/undefined/, /NaN/
   assert.equal(await prisma.employeeDocument.count({ where: { employeeId: anu.id, docType: 'Appointment Letter' } }), 1, 'a newer copy replaces the older one');
   assert.ok(audits.every((a) => !/Rs\.|300000/.test(String(a.toValue))), 'the audit log never carries pay');
   assert.ok(/valid email/.test((await HL.send(anu.id, 'appointment', {}, hr, { to: 'a@b.example, c@d.example' })).message));
-  assert.ok(/no email address/.test((await HL.send(bare.id, 'internshipCertificate', { role: 'x', startDate: '2026-01-01', endDate: '2026-02-01' }, hr)).message));
+  assert.ok(/Only for interns/.test((await HL.pdfFor(bare.id, 'internshipCertificate', { role: 'x', startDate: '2026-01-01', endDate: '2026-02-01' })).error), 'no internship certificate for a full-time employee');
+  assert.ok(/no email address/.test((await HL.send(quietIntern.id, 'internshipCertificate', { role: 'x', startDate: '2026-01-01', endDate: '2026-02-01' }, hr)).message));
   assert.ok(/test person/i.test((await HL.send(zz.id, 'appointment', {}, hr)).message));
   const before = sent.length; assert.equal((await HL.send(leaver.id, 'relieving', {}, hr)).state, 'SENT'); assert.equal(sent.length, before + 1);
   assert.equal(await prisma.employeeDocument.count({ where: { employeeId: leaver.id, docType: 'Relieving Letter' } }), 1);
