@@ -121,7 +121,7 @@ function CarryBox({ employeeId }) {
       <div><b>Carry-forward leave: {mine.saved} day{mine.saved === 1 ? '' : 's'} saved</b> (as of the pay month {carry.label}).</div>
       <div className="lvx-muted">Each pay month has 1 free leave day. The unused ones are saved until 31 Dec, and extra approved leave uses them.</div>
       {mine.months.length > 0 && (
-        <div className="lvx-muted">{mine.months.map((m) => `${m.label}: ${m.away ? `away${m.ended > 0 ? ` (${m.ended} saved before leaving ended)` : ''}` : ''}${m.saved > 0 ? `+${m.saved} saved` : ''}${m.covered > 0 ? `${m.covered} used` : ''}`).join(' · ')}</div>
+        <div className="lvx-muted">{mine.months.map((m) => `${m.label}: ${m.away ? `away${m.ended > 0 ? ` (${m.ended} saved before leaving ended)` : ''}` : ''}${m.saved > 0 ? `+${m.saved} saved` : ''}${m.covered > 0 ? `${m.covered} used` : ''}${m.sandwich > 0 ? ` (${m.sandwich} sandwich day${m.sandwich === 1 ? '' : 's'} not counted)` : ''}`).join(' · ')}</div>
       )}
     </div>
   );

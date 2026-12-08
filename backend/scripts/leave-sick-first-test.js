@@ -29,6 +29,7 @@ const prisma = require('../src/db');
 const jwt = require('jsonwebtoken');
 const { resolveIdentity, tokenPayload } = require('../src/utils/identity');
 const SF = require('../src/utils/sickFirst');
+const LM = require('../src/utils/leaveMonths');
 const leaveDays = require('../src/utils/leaveDays');
 const PC = require('../src/utils/payrollCycle');
 
@@ -227,6 +228,38 @@ async function mk(tag, role) {
     const expectBack = Math.max(0, nowMonth - 11);
     ok(bk && bk.saved === expectBack && bk.months.some((q) => q.away && q.ended > 0) && bk.months.filter((q) => q.away).length === 3, `left in August, back late in October: saved days before leaving end, Aug-Oct give nothing, ${expectBack} saved since`, bk);
     await prisma.employeeRecord.deleteMany({ where: { employeeId: back.e.id } });
+    // sandwich days (founder 2026-12-08: "in this year not mention the sandwich method to carry forward leaves"): a Sunday between two
+    // leave days is leave for pay, but in the months up to leave.months.noSandwichUntil it is not counted for the saved days
+    const sw = await mk('SWCH', 'EMPLOYEE');
+    const satMon = await (async () => {
+      const c = PC.cycleOf(`${Y}-05`, cycle);
+      for (let d = c.from; PC.addDays(d, 2) <= c.to; d = PC.addDays(d, 1)) {
+        if (new Date(`${d}T00:00:00Z`).getUTCDay() !== 6) continue; // eslint-disable-line no-continue
+        const [a, b, c2] = [d, PC.addDays(d, 1), PC.addDays(d, 2)];
+        if ((await leaveDays.countFor(a, a)).countedDays === 1 && (await leaveDays.countFor(b, b)).countedDays === 0 && (await leaveDays.countFor(c2, c2)).countedDays === 1) return [a, c2];
+      }
+      return null;
+    })();
+    if (!satMon) throw new Error('no Saturday - Sunday - Monday inside the May pay month');
+    for (const d of satMon) { const x = await apply(sw, d); await approve(x.body.id); }
+    const lmWas = await prisma.appSetting.findUnique({ where: { key: LM.KEY } });
+    const lmCur = await LM.getSettings();
+    const setLm = (v) => prisma.appSetting.upsert({ where: { key: LM.KEY }, update: { value: JSON.stringify(v) }, create: { key: LM.KEY, value: JSON.stringify(v) } });
+    await setLm({ ...lmCur, noSandwichUntil: `${Y}-12` });
+    r = await call(hr.t, 'GET', '/leave/carry-forward');
+    const idleSaved = r.body.rows[idle.e.id].saved;
+    let swr = r.body.rows[sw.e.id];
+    const mayOf = (row) => row && row.months.find((q) => q.month === `${Y}-05`);
+    ok(swr && swr.saved === idleSaved - 2 && mayOf(swr) && mayOf(swr).used === 2 && mayOf(swr).sandwich === 1, `leave ${satMon[0]} and ${satMon[1]}: the Sunday between is not counted for the saved days (2 leave days, 1 sandwich day left out)`, [idleSaved, swr]);
+    await setLm({ ...lmCur, noSandwichUntil: null });
+    r = await call(hr.t, 'GET', '/leave/carry-forward');
+    swr = r.body.rows[sw.e.id];
+    ok(swr && swr.saved === idleSaved - 3 && mayOf(swr) && mayOf(swr).used === 3 && !mayOf(swr).sandwich, 'with no such month set, the Sunday counts (3 leave days)', swr);
+    if (lmWas) await prisma.appSetting.update({ where: { key: LM.KEY }, data: { value: lmWas.value } }); else await prisma.appSetting.deleteMany({ where: { key: LM.KEY } });
+    process.env.COMPANY_KEY = 'zzco';
+    ok((await LM.getSettings()).noSandwichUntil === null, 'a second company running this code counts sandwich days (nothing set)');
+    if (companyWas === undefined) delete process.env.COMPANY_KEY; else process.env.COMPANY_KEY = companyWas;
+    ok((await LM.getSettings()).noSandwichUntil === (lmWas ? lmCur.noSandwichUntil : '2026-12'), 'TeamLink: not counted for all of 2026');
     await prisma.appSetting.deleteMany({ where: { key: PC.CARRY_KEY } });
     await wait(3500);
     r = await call(hr.t, 'GET', '/leave/carry-forward');
