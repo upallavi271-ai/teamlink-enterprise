@@ -138,3 +138,7 @@
 .cpx .cpx-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .cpx .cpx-act { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 16px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: #0a74bd; font-size: 14px; font-weight: 700; text-decoration: none; }
 .cpx .cpx-act:hover { border-color: #0a74bd; }
+/* Ask for a post (2026-12-08): the one-line boxes, the focus ring, 40px pills */
+.cpx .cpx-in { display: block; width: 100%; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 10px; padding: 11px 12px; font: inherit; font-size: 15px; margin-top: 6px; background: #fff; color: inherit; }
+.cpx .cpx-in:focus, .cpx textarea:focus { outline: 2px solid #0a74bd; outline-offset: 1px; border-color: #0a74bd; }
+.cpx .cpx-pill[aria-pressed] { min-height: 40px; padding: 8px 14px; font-size: 14px; }

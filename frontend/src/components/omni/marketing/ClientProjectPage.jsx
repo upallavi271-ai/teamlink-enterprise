@@ -238,7 +238,7 @@ export default function ClientProjectPage({ token: tokenProp = '', embedded = fa
         ) : null}
       </div>
       <AccessBox access={d.access} platforms={r.status === 'invited' ? f.platforms : r.platforms} brand={brand} status={r.status} box={box} card={card} />
-      <div style={{ padding: '24px 16px 0' }}><OurWork P={P} title="Our recent work" /></div>
+      {embedded ? null : <div style={{ padding: '24px 16px 0' }}><OurWork P={P} title="Our recent work" /></div>} {/* a signed-in client (embedded) is not shown our showcase (2026-12-08) */}
     </div>
   );
 }

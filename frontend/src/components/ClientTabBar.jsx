@@ -23,6 +23,7 @@ export const CLIENT_NAV_ICON = {
   '/client-leads': ICON.leads,
   '/client-reports': ICON.reports,
   '/client-plan': ICON.plan,
+  '/client-ask': <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M12 8v8M8 12h8" /></>,
 };
 const TABS = [
   { to: '/client-home', label: 'Home', icon: 'home' },

@@ -64,6 +64,18 @@ function Calendar({ month, posts, today, picked, onPick }) {
   );
 }
 
+// "Ask for a post" (2026-12-08): the button, and a line when a request waits for the client's choice (pages/portal/ClientAsk.jsx)
+function AskPost() {
+  const [n, setN] = useState(0);
+  useEffect(() => { api.get('/portal/client/creative').then((r) => setN(((r.data && r.data.projects) || []).filter((p) => p.needsYou).length)).catch(() => {}); }, []);
+  return (
+    <>
+      {n ? <Link className="cpx-msg info" style={{ display: 'block', textDecoration: 'none', margin: '0 0 10px' }} to="/client-ask"><b>{n} request{n === 1 ? '' : 's'} waiting for your choice</b> ›</Link> : null}
+      <Link className="cpx-btn plain" style={{ textDecoration: 'none', margin: '0 0 14px' }} to="/client-ask?new=1">+ Ask for a post</Link>
+    </>
+  );
+}
+
 function PostRow({ p }) {
   const [bad, setBad] = useState(false);
   const [tone, words] = STATUS[p.status] || ['', p.words];
@@ -127,6 +139,7 @@ export default function ClientHome() {
       <h1>{d.company}</h1>
       <PlanBanner />
       <ClientAlerts />
+      <AskPost />
 
       <div className="cpx-month" role="group" aria-label="Month">
         <button type="button" className="cpx-step" aria-label="Previous month" disabled={busy || d.month <= oldest} onClick={() => go(stepMonth(d.month, -1))}>‹</button>
