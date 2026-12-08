@@ -438,6 +438,13 @@ ${q}` }];
       assert.match(Kb.search('I have 5 NPTEL certificates, will they make me eligible'), /do not replace/);
       assert.match(Kb.search('first confirm my salary then only I will attend the interview'), /cannot guarantee a salary/);
       assert.match(Kb.search('Do you have Lab Faculty vacancies?'), /no confirmed Lab Faculty opening/);
+      // 2026-12-08 dry run: a condition is not a yes, and "can qualify you for" is a promise
+      const cond = await E.reply({}, 'Sir first confirm my salary, then only I will attend the interview', { model: async () => ({ reply: 'We cannot guarantee a salary before the interview; the college fixes it.' }), history: [], job: {}, sent: [], state: { done: true, answers: {} }, save: async () => {} });
+      assert.ok(!/schedules your interview/.test(cond.reply) && /cannot guarantee/.test(cond.reply), cond.reply);
+      const yes = await E.reply({}, 'I will attend the interview', { model: async () => ({ reply: 'x' }), history: [], job: {}, sent: [], state: { done: true, answers: {} }, save: async () => {} });
+      assert.match(yes.reply, /schedules your interview/);
+      const qual = await E.reply({}, 'Nenu IT lo 3 years Java developer, teaching ki ravacha?', { model: async () => ({ reply: 'Yes, 3 years Java experience can qualify you for Associate Professor roles.' }), history: [], job: {}, sent: [], state: { done: true, answers: {} }, save: async () => {}, asked: asked2 });
+      assert.match(qual.reply, /guarantee/);
       const guest = await E.reply({}, 'any guest faculty openings?', { model: async () => ({ reply: 'x' }), history: [], job: {}, openJobs: async () => null });
       assert.match(guest.reply, /Kurnool/);
     }

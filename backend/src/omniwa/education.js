@@ -23,7 +23,7 @@ const WEBSITE = 'https://tmlink.in';
 const ADDRESS = '606, 6th Floor, Manjeera Trinity Corporate, KPHB, Hyderabad - 500072'; // as on tmlink.in
 
 // promises only the college can make (founder's documents, 7 Dec 2026: "no false salary, selection or eligibility promises"). Read per sentence: "we cannot guarantee" is fine.
-const PROMISE = /\b(100 ?%|guarantee[ds]?|guaranteed|(surely|definitely|for sure) (get|be selected|be placed|join|selected)|confirm(ed)? (job|selection|placement)|you (are|will be) (eligible|selected|placed)|you will (get|be given) (the |this |a )?(job|selection|salary|post|offer|appointment|increment|accommodation|pf)|(job|post|position) is permanent|permanent (job|post|position)|pakka (ga )?(job|select\w*|salary|vastundi)|kh?achit\w* ?ga (job|select\w*|vastundi))\b/i;
+const PROMISE = /\b(100 ?%|guarantee[ds]?|guaranteed|(surely|definitely|for sure) (get|be selected|be placed|join|selected)|confirm(ed)? (job|selection|placement)|you (are|will be) (eligible|selected|placed)|you will (get|be given) (the |this |a )?(job|selection|salary|post|offer|appointment|increment|accommodation|pf)|(job|post|position) is permanent|permanent (job|post|position)|(can|will|does) (qualify|make) you( eligible)?|qualif(y|ies) you for|makes? you eligible|pakka (ga )?(job|select\w*|salary|vastundi)|kh?achit\w* ?ga (job|select\w*|vastundi))\b/i;
 const NOT = /\b(not|no|never|cannot|can'?t|don'?t|won'?t|unable|without|only (the )?college|depends?|ivvalemu|cheppalemu|ledu|kaadu)\b/i;
 const falsePromise = (text) => String(text || '').split(/(?<=[.!?\n])\s*/).some((s) => !/\?\s*$/.test(s) && PROMISE.test(s) && !NOT.test(s));
 
@@ -309,7 +309,9 @@ async function replyOnce(conv, input, deps) {
   const taken = await takeDetails(conv, input, deps, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
   if (taken) return taken;
   // "I will attend the interview" (2026-12-05: it got "Sorry for repeating"): thanked, and the team is told to arrange it
-  if (deps.state && !deps.state.key && /\b(i will|i'?ll|will|ready to) attend\b|\battend (avutanu|avuthanu|avtanu|chestanu)\b/i.test(String(input || '')) && !Flow.isQuestion(input)) {
+  // "first confirm my salary, then only I will attend" is a condition, not a yes (founder 2026-12-08): it goes to the answers below
+  const onCondition = /\bthen only\b|\bonly (if|after|when)\b|\bfirst\b.*\bthen\b|\b(if|unless)\b|\bafter (you|the|my)\b.*\bconfirm|\bconfirm\w*\b.*\b(first|before)\b/i.test(String(input || '')) || PAY_Q.test(String(input || ''));
+  if (deps.state && !deps.state.key && !onCondition && /\b(i will|i'?ll|will|ready to) attend\b|\battend (avutanu|avuthanu|avtanu|chestanu)\b/i.test(String(input || '')) && !Flow.isQuestion(input)) {
     const sp = !!deps.state.te || TENGLISH.test(String(input || ''));
     return { ctx: { links: [], handoff: ('An education candidate will attend the interview: ' + String(input)).slice(0, 200), notInterested: false, facts: [] }, calls: [], written: true,
       reply: sp ? 'Thanks andi. College tho interview schedule chesaaka date, time meeku cheptamu.' : 'Thank you. We will tell you the date and time once the college schedules your interview.' };
