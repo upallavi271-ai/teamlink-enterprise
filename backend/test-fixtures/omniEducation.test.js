@@ -633,7 +633,7 @@ ${q}` }];
       application: { findUnique: async () => null, create: async ({ data }) => { made.push(data); return { id: 'app1' }; } },
       candidateNote: { create: async ({ data }) => { notes.push(data); return data; } },
     };
-    const deps = { prisma, isEducation: async () => true, saveCandidate: async (x) => { saved = x; return { candidate: { id: 'c9', name: x.fields.name }, created: true }; }, fetchResume: async (...a) => { fetched = a; return { ok: true }; }, notify: async () => true, store: { run: async () => 1 } };
+    const deps = { prisma, isEducation: async () => true, saveCandidate: async (x) => { saved = x; return { candidate: { id: 'c9', name: x.fields.name }, created: true }; }, fetchResume: async (...a) => { fetched = a; return { ok: true }; }, notify: async () => true, store: { run: async () => 1 }, noSend: true };
     const conv = { id: 'w1', e164: '919876543210', numberId: 'n1', requirementId: 'req1', campaignName: 'CSE drive', collected: JSON.stringify({ edu: { answers: { name: 'Ravi Kumar', email: 'ravi@gmail.com', location: 'Guntur', qualification: 'M.Tech CSE' } } }) };
     const r = await R.onFile(conv, { id: 'm1', type: 'document', mime: 'application/pdf', filename: 'Ravi_CV.pdf' }, deps);
     assert.ok(r.saved && r.applicationId === 'app1' && r.resume === 'saved', JSON.stringify(r));
@@ -655,6 +655,23 @@ ${q}` }];
     assert.ok(/not engineering college/.test(r1.reply) && /Which job role or industry/.test(r1.reply) && !/Software Engineering/.test(r1.reply), r1.reply);
     const r2 = await go('School teaching');
     assert.ok(/1\. Computers/.test(r2.reply) && /2\. Teacher/.test(r2.reply) && !/Engineering/.test(r2.reply), r2.reply);
+  }
+  {
+    // founder 2026-12-08: the resume is read and matched with EVERY open ATS job (not only teaching); asked "suitable jobs for my resume" gets the same
+    const Rz = require('../src/omniwa/educationResume');
+    const reqs = [{ title: 'HR Recruiter', location: 'Hyderabad', experience: '0-2 years' }, { title: 'Assistant Professor CSE', location: 'Guntur' }, { title: 'Payroll Executive', location: 'Hyderabad' }, { title: 'HR Recruiter', location: 'Hyderabad' }];
+    const fits = { 'HR Recruiter': 70, 'Assistant Professor CSE': 40, 'Payroll Executive': 85 };
+    const prisma = { candidate: { findUnique: async () => ({ id: 'c1', name: 'K' }) }, candidateResume: { findFirst: async () => ({ text: 'MBA HR, recruitment, payroll', parsed: null }) }, requirement: { findMany: async () => reqs } };
+    const j = await Rz.suitableJobs('c1', { prisma, match: (c, q) => ({ overall: fits[q.title] }) });
+    assert.equal(j.list, '1. Payroll Executive - Hyderabad\n2. HR Recruiter - Hyderabad - 0-2 years');
+    assert.match(Rz.jobsText(j, false), /We have read your resume\. These open jobs match your profile:\n1\. Payroll Executive/);
+    assert.match(Rz.jobsText({ rows: [], list: '' }, false), /no opening that matches your profile/);
+    assert.equal(await Rz.suitableJobs('c1', { prisma: { ...prisma, candidateResume: { findFirst: async () => null } } }), null);
+    const Ey = require('../src/omniwa/education');
+    const ask = (jobs) => Ey.reply({ campaignId: 'c1', candidateId: 'c1' }, 'Okay check my resume and give me the job\'s suitable for my profile', { state: { campaignId: 'c1', key: null, done: true, answers: { name: 'K' } }, save: async () => {}, resumeJobs: async () => jobs, history: [], sent: [] });
+    const a1 = await ask(j);
+    assert.ok(/Payroll Executive/.test(a1.reply) && /HR Recruiter/.test(a1.reply) && !/Teacher/.test(a1.reply), a1.reply);
+    assert.match((await ask(null)).reply, /send your resume here as a PDF or Word file/);
   }
   console.log('omniEducation: all passed');
   process.exit(0);

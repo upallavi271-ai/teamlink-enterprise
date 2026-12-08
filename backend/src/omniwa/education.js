@@ -90,6 +90,7 @@ const roleCheck = (te) => (te ? 'Sare andi, mee details maa daggara unnayi.\nEe 
 const noted = (te) => (te ? 'Sare andi, note chesamu. Next step gurinchi maa team ikkade update chestundi. Emaina question unte eppudaina adagandi.' : 'Okay, noted. Our team will update you here about the next step. You can ask any question here anytime.');
 // "thank you" (founder 2026-12-08): what is open goes with it, for their friends who look for a job
 const THANKS = /^\s*((ok|okay|okk+|sare|sari)[\s,.!]*)?(thank\s*you|thanks|thank\s*u|thanku|tq|ty|dhanyavadalu)(\s+(so much|very much|sir|madam|mam|andi))*\s*[.!👍🙏]*\s*$/i;
+const RESUME_JOBS = /\b(resume|cv|profile)\b[^?\n]{0,60}\b(suit\w*|match\w*|jobs?|openings?|positions?|vacanc\w*)\b|\b(suitable|matching|relevant)\s+(jobs?|openings?|positions?|roles?)\b/i;
 const anyDoubts = (te) => (te ? 'Sare andi, mee details maa daggara unnayi.\nInka emaina doubts unnaya? Unte ikkada adagandi.' : 'Okay, we have your details.\nDo you have any other doubts? Please ask us here.');
 
 function ackReply(input) {
@@ -443,6 +444,14 @@ async function answer(conv, typed, deps) {
         : `You are welcome. If any of your friends are looking for a job, please share these openings with them:\n${open.list}\nThey can message us here.` };
     }
     return { ctx, calls, written: true, reply: noted(sp) };
+  }
+  // "check my resume and give me the jobs suitable for my profile" (founder 2026-12-08): the resume on file is matched with every open ATS job, any field
+  if (RESUME_JOBS.test(String(input || '')) && conv && conv.candidateId) {
+    const R = require('./educationResume'); // eslint-disable-line global-require
+    const sp = TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te);
+    const jobs = await (deps.resumeJobs || R.suitableJobs)(conv.candidateId).catch(() => undefined);
+    if (jobs) return { ctx, calls, written: true, reply: `${R.jobsText(jobs, sp)}${owed}` };
+    if (jobs === null) return { ctx, calls, written: true, reply: `${sp ? 'Mee resume ikkada PDF / Word file ga pampandi; maa openings tho match chesi cheptamu.' : 'Please send your resume here as a PDF or Word file, and we will match it with our open jobs.'}${owed}` };
   }
   const named = Jobs.specialityOf(input);
   const spec = named || (/special[iz]|\bwhich (branch|department)\b/i.test(String(input || '')) && deps.state && Jobs.specialityOf(deps.state.speciality));

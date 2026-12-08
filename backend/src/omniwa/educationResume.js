@@ -75,6 +75,25 @@ async function onFile(conv, media, deps = {}) {
       await notify([...new Set(tell)], { title: `Resume on WhatsApp: ${candidate.name}`, message: requirement ? `Job Portal application: ${requirement.title}` : 'Saved on the candidate', open: `/candidates/${candidate.id}` }).catch(() => null);
     }
     log(`${tail4(conv.e164)}: ${created ? 'new' : 'existing'} candidate, resume ${got.ok ? 'saved' : `not saved (${got.note})`}${applicationId ? ', Job Portal application' : ', no job on the chat'}`);
+    // the resume is read and matched with EVERY open job in the ATS, any field (founder 2026-12-08: "resume base chesukoni jobs ivvali, not only teaching"):
+    // sent in the chat a little after our "Received your resume", only where the AI answers this chat
+    if (got.ok && !deps.noSend) {
+      const send = async () => {
+        await new Promise((r) => { const t = setTimeout(r, deps.sendDelayMs != null ? deps.sendDelayMs : 20000); if (t.unref) t.unref(); });
+        const A = require('./agent'); // eslint-disable-line global-require
+        const now = await A.convOf(conv.e164);
+        if (!now || now.mode !== 'ai' || now.state !== 'active') return;
+        const C = require('./config'); // eslint-disable-line global-require
+        const cfg = await C.forNumber(await C.read(), now.numberId);
+        if (!cfg.enabled || cfg.numberOff || (cfg.testNumbers.length && !cfg.testNumbers.includes(now.e164))) return;
+        const te = !!(mem.edu && mem.edu.te);
+        const jobs = await suitableJobs(candidate.id, deps);
+        if (!jobs) return;
+        await A.sendText({ ...now, candidateId: now.candidateId || candidate.id }, jobsText(jobs, te));
+        log(`${tail4(conv.e164)}: ${jobs.rows.length} matching openings sent`);
+      };
+      send().catch((e) => log(`matches not sent: ${e.message}`));
+    }
     return { saved: true, candidateId: candidate.id, created, applicationId, resume: got.ok ? 'saved' : 'failed' };
   } catch (e) {
     log(`not saved: ${e.message}`);
@@ -82,4 +101,39 @@ async function onFile(conv, media, deps = {}) {
   }
 }
 
-module.exports = { onFile, isResume, fieldsOf, PORTAL_SOURCE };
+/**
+ * The open ATS jobs (any department, never TeamLink's own internal ones) that fit this candidate's CURRENT resume, best first: the same Fit % the
+ * Job Portal's match screen uses (utils/matching.js computeMatch, read from the resume text). Never the client's name or a salary in a line.
+ * -> { rows: [{ title, location, experience, fit }], list: '1. ...' } | { rows: [], list: '' } | null (no readable resume on file)
+ */
+async function suitableJobs(candidateId, deps = {}) {
+  const prisma = deps.prisma || require('../db'); // eslint-disable-line global-require
+  const match = deps.match || require('../utils/matching').computeMatch; // eslint-disable-line global-require
+  const c = await prisma.candidate.findUnique({ where: { id: candidateId } });
+  const r = await prisma.candidateResume.findFirst({ where: { candidateId, kind: 'ORIGINAL' }, orderBy: { createdAt: 'desc' }, select: { text: true, parsed: true } });
+  if (!c || !r || !String(r.text || '').trim()) return null;
+  let parsed = null; try { parsed = r.parsed ? JSON.parse(r.parsed) : null; } catch { parsed = null; }
+  const { REQUIREMENT_LIVE_STATUSES } = require('../utils/atsVocab'); // eslint-disable-line global-require
+  const reqs = await prisma.requirement.findMany({ where: { status: { in: REQUIREMENT_LIVE_STATUSES }, internal: false }, include: { client: { select: { location: true } } }, orderBy: { createdAt: 'desc' }, take: 400 });
+  const seen = new Set();
+  const rows = reqs.map((q) => { let fit = 0; try { fit = Number(match(c, q, { resume: { text: r.text, parsed } }).overall) || 0; } catch { fit = 0; } return { q, fit }; })
+    .filter((x) => x.fit >= (deps.minFit || 58))
+    .sort((a, b) => b.fit - a.fit)
+    .filter(({ q }) => { const k = `${q.title}|${q.location || ''}`.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; })
+    .slice(0, deps.limit || 6)
+    .map(({ q, fit }) => ({ title: q.title, specialisation: q.specialisation || null, location: q.location || null, experience: q.experience || null, fit }));
+  const spec = (x) => (x.specialisation && !String(x.title).toLowerCase().includes(String(x.specialisation).toLowerCase()) ? ` (${x.specialisation})` : '');
+  return { rows, list: rows.map((x, i) => `${i + 1}. ${x.title}${spec(x)}${x.location ? ` - ${x.location}` : ''}${x.experience ? ` - ${x.experience}` : ''}`).join('\n') };
+}
+
+/** The chat message for the matches (English / Tenglish). */
+function jobsText(jobs, te) {
+  if (!jobs.rows.length) {
+    return te ? 'Mee resume chadivamu andi. Ippudu mee profile ki match ayye opening maa daggara ledu; note chesamu, open avvagane ikkade cheptamu.'
+      : 'We have read your resume. Right now we have no opening that matches your profile; we have noted it and will tell you here as soon as one opens.';
+  }
+  return te ? `Mee resume chadivamu andi. Mee profile ki match ayye ippati openings ivi:\n${jobs.list}\nVeetilo edi kavalo cheppandi, maa team mundhuku teesukeltundi.`
+    : `We have read your resume. These open jobs match your profile:\n${jobs.list}\nTell us which one you would like, and our team will take it forward.`;
+}
+
+module.exports = { onFile, isResume, fieldsOf, suitableJobs, jobsText, PORTAL_SOURCE };
