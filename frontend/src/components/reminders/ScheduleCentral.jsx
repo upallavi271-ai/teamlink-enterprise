@@ -44,7 +44,7 @@ function deliveryOf(s) {
   return { main: Number(c.delivered || 0) ? 'Delivered' : 'Sent', sub: s.lastSentAt ? when(s.lastSentAt) : null };
 }
 
-function RowMenu({ s, onPick, busy }) {
+function RowMenu({ s, onPick, busy, readOnly = false }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -53,12 +53,13 @@ function RowMenu({ s, onPick, busy }) {
     document.addEventListener('mousedown', off);
     return () => document.removeEventListener('mousedown', off);
   }, [open]);
+  // a read-only login (the BDE side, 2026-12-08) sees the history and the candidate, never a write
   const items = [
-    !s.automatic && LIVE.includes(s.status) && ['edit', 'Edit'],
-    ['upcoming', 'active'].includes(s.status) && ['pause', 'Pause'],
-    s.status === 'paused' && ['resume', 'Resume'],
-    LIVE.includes(s.status) && ['cancel', 'Cancel'],
-    !s.automatic && ['duplicate', 'Duplicate'],
+    !readOnly && !s.automatic && LIVE.includes(s.status) && ['edit', 'Edit'],
+    !readOnly && ['upcoming', 'active'].includes(s.status) && ['pause', 'Pause'],
+    !readOnly && s.status === 'paused' && ['resume', 'Resume'],
+    !readOnly && LIVE.includes(s.status) && ['cancel', 'Cancel'],
+    !readOnly && !s.automatic && ['duplicate', 'Duplicate'],
     ['history', 'Delivery history'],
     ['profile', 'Open the candidate'],
   ].filter(Boolean);
@@ -74,7 +75,7 @@ function RowMenu({ s, onPick, busy }) {
   );
 }
 
-export function DesignTable({ rows, loading, onView, onAct, busy, onBulk }) {
+export function DesignTable({ rows, loading, onView, onAct, busy, onBulk, readOnly = false }) {
   const [page, setPage] = useState(0);
   const [ticked, setTicked] = useState([]);
   useEffect(() => { setPage(0); setTicked([]); }, [rows]);
@@ -90,7 +91,7 @@ export function DesignTable({ rows, loading, onView, onAct, busy, onBulk }) {
   }, [pages, page]);
   return (
     <div className="smd-card">
-      {ticked.length > 0 && (
+      {!readOnly && ticked.length > 0 && (
         <div className="smd-bulk" role="region" aria-label="Ticked rows">
           <b>{`${ticked.length} ticked`}</b>
           <button type="button" className="btn btn-sm" disabled={!liveTicked.some((s) => ['upcoming', 'active'].includes(s.status))} onClick={() => onBulk('pause', liveTicked.filter((s) => ['upcoming', 'active'].includes(s.status)))}>Pause</button>
@@ -102,7 +103,7 @@ export function DesignTable({ rows, loading, onView, onAct, busy, onBulk }) {
         <table className="smd-table" data-testid="smd-table">
           <thead>
             <tr>
-              <th className="smd-ck"><input type="checkbox" aria-label="Tick every row on this page" checked={allOn} onChange={() => setTicked(allOn ? ticked.filter((id) => !shown.some((s) => s.id === id)) : [...new Set([...ticked, ...shown.map((s) => s.id)])])} /></th>
+              <th className="smd-ck">{!readOnly && <input type="checkbox" aria-label="Tick every row on this page" checked={allOn} onChange={() => setTicked(allOn ? ticked.filter((id) => !shown.some((s) => s.id === id)) : [...new Set([...ticked, ...shown.map((s) => s.id)])])} />}</th>
               <th>#</th><th>Candidate</th><th>Channel</th><th>Message type</th><th>Template</th><th>Scheduled on</th><th>Status</th><th>Delivery</th><th>Actions</th>
             </tr>
           </thead>
@@ -113,7 +114,7 @@ export function DesignTable({ rows, loading, onView, onAct, busy, onBulk }) {
               const canRetry = g === 'failed' || g === 'partial';
               return (
                 <tr key={s.id} className={ticked.includes(s.id) ? 'on' : ''}>
-                  <td className="smd-ck"><input type="checkbox" aria-label={`Tick ${s.candidate.name}`} checked={ticked.includes(s.id)} onChange={() => tick(s.id)} /></td>
+                  <td className="smd-ck">{!readOnly && <input type="checkbox" aria-label={`Tick ${s.candidate.name}`} checked={ticked.includes(s.id)} onChange={() => tick(s.id)} />}</td>
                   <td className="cell-muted">{page * PAGE + i + 1}</td>
                   <td>
                     <Link to={`/candidates/${s.candidateId}?tab=scheduled`}><b>{s.candidate.name}</b></Link>
@@ -127,10 +128,10 @@ export function DesignTable({ rows, loading, onView, onAct, busy, onBulk }) {
                   <td className={dl.bad ? 'smd-bad' : ''}>{dl.main}{dl.sub && <div className="small-muted smd-sub">{dl.sub}</div>}</td>
                   <td>
                     <span className="smd-acts">
-                      {canRetry
+                      {canRetry && !readOnly
                         ? <button type="button" className="smd-link" onClick={() => onView(s, 'history')}>↻ Retry</button>
                         : <button type="button" className="smd-link" onClick={() => onView(s, 'preview')}>👁 View</button>}
-                      <RowMenu s={s} busy={busy === s.id} onPick={(k) => (k === 'history' ? onView(s, 'history') : onAct(s, k))} />
+                      <RowMenu s={s} readOnly={readOnly} busy={busy === s.id} onPick={(k) => (k === 'history' ? onView(s, 'history') : onAct(s, k))} />
                     </span>
                   </td>
                 </tr>
@@ -170,7 +171,7 @@ function downloadReport(s, occ) {
 const occTone = (o) => (['sent', 'delivered'].includes(o.status) ? 'ok' : ['failed', 'skipped'].includes(o.status) ? 'bad' : ['planned', 'sending'].includes(o.status) ? 'wait' : 'off');
 const occWord = (o) => ({ planned: 'Scheduled', sending: 'Sending', sent: o.deliveredAt ? 'Delivered' : 'Sent', delivered: 'Delivered', failed: 'Failed', skipped: 'Not sent', cancelled: 'Cancelled' }[o.status] || o.status);
 
-export function SchedDrawer({ s, tab: tab0 = 'preview', onClose, onChanged }) {
+export function SchedDrawer({ s, tab: tab0 = 'preview', onClose, onChanged, readOnly = false }) {
   const [tab, setTab] = useState(tab0);
   const [sub, setSub] = useState('timeline');
   const [d, setD] = useState(null);
@@ -237,7 +238,7 @@ export function SchedDrawer({ s, tab: tab0 = 'preview', onClose, onChanged }) {
                     <li key={o.id} className={`smx-tl-i ${occTone(o)}`}>
                       <div className="smx-tl-h"><b>{when(o.sentAt || o.scheduledAt)}</b>{` – ${o.channel || s.channel} ${occWord(o)}`}</div>
                       <div className="small-muted smx-tl-w">{o.failureReason || (o.deliveryStatus && o.deliveryStatus !== 'Sent' ? o.deliveryStatus : (s.title || ''))}</div>
-                      {d.access === 'full' && ['failed', 'skipped', 'planned'].includes(o.status) && <OccActions o={o} onDone={(m) => { setSaid(m || 'Done.'); setMine((x) => x + 1); if (onChanged) onChanged(); }} />}
+                      {d.access === 'full' && !readOnly && ['failed', 'skipped', 'planned'].includes(o.status) && <OccActions o={o} onDone={(m) => { setSaid(m || 'Done.'); setMine((x) => x + 1); if (onChanged) onChanged(); }} />}
                     </li>
                   ))}
                 </ol>

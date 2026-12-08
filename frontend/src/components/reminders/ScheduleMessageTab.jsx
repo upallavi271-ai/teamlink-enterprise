@@ -22,7 +22,7 @@ const fillWords = (text, ctx) => String(text || '').replace(/\{([a-z_]+)\}/gi, (
 const roundUp5 = (ms) => Math.ceil(ms / 300000) * 300000;
 const sectionOf = (m) => (m.status === 'planned' ? 'planned' : ['sent', 'delivered'].includes(m.status) ? 'sent' : ['failed', 'skipped'].includes(m.status) ? 'failed' : 'cancelled');
 
-function Row({ m, onEdit, onCancel, onAgain, busy }) {
+function Row({ m, onEdit, onCancel, onAgain, busy, readOnly = false }) {
   const [open, setOpen] = useState(false);
   const section = sectionOf(m);
   return (
@@ -39,9 +39,9 @@ function Row({ m, onEdit, onCancel, onAgain, busy }) {
       {m.reason && section !== 'planned' && <div className={section === 'failed' ? 'rem-bad' : 'rem-hist'}>{m.reason}</div>}
       {m.reason && section === 'planned' && <div className="rem-warn">{m.reason}</div>}
       <div className="rem-actions" style={{ marginTop: 4 }}>
-        {section === 'planned' && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onEdit(m)}>Edit</button>}
-        {section === 'planned' && <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => onCancel(m)}>Cancel</button>}
-        {section === 'failed' && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => onAgain(m)}>Send again</button>}
+        {!readOnly && section === 'planned' && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onEdit(m)}>Edit</button>}
+        {!readOnly && section === 'planned' && <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => onCancel(m)}>Cancel</button>}
+        {!readOnly && section === 'failed' && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => onAgain(m)}>Send again</button>}
         {m.history && m.history.length > 1 && <button type="button" className="btn btn-sm btn-ghost" onClick={() => setOpen(!open)}>{open ? 'Hide history' : 'History'}</button>}
       </div>
       {open && <div className="rem-hist">{m.history.map((h) => `${when(h.at)} · ${h.by}: ${h.text}`).join('\n')}</div>}
@@ -265,6 +265,9 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
         </div>
       </div>
       <div className="smx-grid">
+      {d.canCreate === false ? (
+        <div className="card section smx-form" data-testid="sm-readonly"><b>Messages to this candidate</b><div className="small-muted" style={{ marginTop: 6 }}>Your team reads these messages. The recruiter or the team lead schedules, edits and cancels them.</div></div>
+      ) : (
       <div className="card section smx-form" ref={formRef}>
         <div className="rem-head"><b>{editing || editSched ? 'Change a scheduled message' : 'Schedule a message'}</b></div>
         {d.blocked && <div className="rem-bad" style={{ margin: '6px 0' }}>{d.blocked}</div>}
@@ -391,6 +394,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
         </div>
         <div className="small-muted" style={{ fontSize: 11.5, marginTop: 6 }}>{d.note}</div>
       </div>
+      )}
       <MessageSide d={d} channel={channel} body={body} subject={subject} onSeeAll={() => { try { listRef.current && listRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch { /* none */ } }} />
       </div>
 
@@ -400,7 +404,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
         {[['planned', 'Scheduled'], ['sent', 'Sent'], ['failed', 'Failed or not sent'], ['cancelled', 'Cancelled']].map(([k, label]) => groups[k].length > 0 && (
           <div key={k} className="sm-group">
             <div className="sm-label">{`${label} (${groups[k].length})`}</div>
-            {groups[k].map((m) => <Row key={m.id} m={m} busy={busy} onEdit={edit} onCancel={cancel} onAgain={again} />)}
+            {groups[k].map((m) => <Row key={m.id} m={m} busy={busy} onEdit={edit} onCancel={cancel} onAgain={again} readOnly={d.canCreate === false} />)}
           </div>
         ))}
       </div>
@@ -408,7 +412,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
       {d.schedules && d.schedules.length > 0 && (
         <div className="card section" data-testid="sm-schedules">
           <div className="rem-head"><b>Repeating and automatic schedules</b><span className="small-muted">Each line is one schedule: open it to see every message (scheduled, sent, delivered, failed).</span></div>
-          <ScheduleList rows={d.schedules} onChanged={reload} onEdit={editSchedule} compact />
+          <ScheduleList rows={d.schedules} onChanged={reload} onEdit={editSchedule} compact readOnly={d.canCreate === false} />
         </div>
       )}
 

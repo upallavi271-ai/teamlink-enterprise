@@ -216,14 +216,14 @@ export default function ScheduledMessages() {
                         <td><b>{g.rows.length}</b></td>
                         <td><StatusChip tone={SCHED_TONE[g.status] || 'grey'}>{SCHED_WORD[g.status] || g.status}</StatusChip><div className="small-muted" style={{ fontSize: 11 }}>{`${g.counts.sent} sent · ${g.counts.delivered} delivered${g.counts.failed ? ` · ${g.counts.failed} failed` : ''}${g.counts.skipped ? ` · ${g.counts.skipped} skipped` : ''}`}</div></td>
                         <td onClick={(e) => e.stopPropagation()}>
-                          {g.counts.failed + g.counts.skipped > 0 ? <button type="button" className="btn btn-sm" onClick={() => setOpenG(g.key)} title="Open it: each failed message shows why, with Retry">{`Retry (${g.counts.failed + g.counts.skipped})`}</button>
-                            : g.live && !g.automatic && g.rows.length === 1 ? <button type="button" className="btn btn-sm btn-ghost" onClick={() => setEditing(g.rows[0])}>Edit</button> : <span className="cell-muted">—</span>}
+                          {d.canCreate && g.counts.failed + g.counts.skipped > 0 ? <button type="button" className="btn btn-sm" onClick={() => setOpenG(g.key)} title="Open it: each failed message shows why, with Retry">{`Retry (${g.counts.failed + g.counts.skipped})`}</button>
+                            : d.canCreate && g.live && !g.automatic && g.rows.length === 1 ? <button type="button" className="btn btn-sm btn-ghost" onClick={() => setEditing(g.rows[0])}>Edit</button> : <span className="cell-muted">—</span>}
                         </td>
                         <td onClick={(e) => e.stopPropagation()}>
                           <div className="rem-actions">
                             <button type="button" className="btn btn-sm btn-ghost" onClick={() => setOpenG(openG === g.key ? null : g.key)}>{openG === g.key ? 'Hide' : 'View'}</button>
-                            {!g.automatic && <button type="button" className="btn btn-sm btn-ghost" onClick={() => navigate(`/ats/scheduled-messages/new?copy=${g.rows[0].id}`)}>Duplicate</button>}
-                            {g.live > 0 && <button type="button" className="btn btn-sm btn-ghost" disabled={busy === g.key} onClick={() => cancelGroup(g)}>Cancel</button>}
+                            {d.canCreate && !g.automatic && <button type="button" className="btn btn-sm btn-ghost" onClick={() => navigate(`/ats/scheduled-messages/new?copy=${g.rows[0].id}`)}>Duplicate</button>}
+                            {d.canCreate && g.live > 0 && <button type="button" className="btn btn-sm btn-ghost" disabled={busy === g.key} onClick={() => cancelGroup(g)}>Cancel</button>}
                           </div>
                         </td>
                       </tr>
@@ -272,12 +272,13 @@ export default function ScheduledMessages() {
                 else act(row, k);
               }}
               onBulk={bulkAct}
+              readOnly={!d || !d.canCreate}
             />
           )}
           {d && d.total > d.rows.length && <div className="small-muted" style={{ marginTop: 4 }}>{`Showing ${d.rows.length} of ${d.total}. Narrow the filters, or download Excel for all.`}</div>}
         </>
       )}
-      {drawer && <SchedDrawer s={drawer.s} tab={drawer.tab} onClose={() => setDrawer(null)} onChanged={reload} />}
+      {drawer && <SchedDrawer s={drawer.s} tab={drawer.tab} onClose={() => setDrawer(null)} onChanged={reload} readOnly={!d || !d.canCreate} />}
       {editing && <ScheduleBulkModal schedule={editing} onClose={() => setEditing(null)} onDone={() => { setNote(`${editing.candidate.name}: the schedule is changed.`); reload(); }} />}
     </div>
   );

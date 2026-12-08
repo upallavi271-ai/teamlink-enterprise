@@ -91,6 +91,7 @@ async function contextFor(cand, applicationId, creatorName, settings) {
 const finalText = (channel, body, ctx) => [fill(body, ctx).trim(), FOOTER[channel] || ''].filter(Boolean).join('\n\n');
 
 // ------------------------------------------------------------------ who may do what
+const READ_ONLY_MSG = 'Your team reads these messages. The recruiter or the team lead schedules, edits and cancels them.';
 async function accessOf(user, candidateId) {
   const P = require('./permissions'); // eslint-disable-line global-require
   if (!user || P.isExternalLogin(user)) return { status: 403, error: 'Not available to this login.' };
@@ -101,7 +102,7 @@ async function accessOf(user, candidateId) {
   });
   if (!cand) return { status: 404, error: 'Candidate not found.' };
   const admin = SR.internals.isAdminLogin(user);
-  if (!admin && SR.internals.bdeSide(user)) return { cand, level: 'count', canCreate: false };
+  if (!admin && SR.internals.bdeSide(user)) return { cand, level: 'full', canCreate: false, hideContact: true }; // reads its own candidates' messages (2026-12-08); never writes
   const role = P.stageRoleOf(user);
   if (admin || ['TL', 'STL', 'RECRUITER', 'MANAGER'].includes(role)) return { cand, level: 'full', canCreate: true };
   return { status: 403, error: 'Scheduled messages are for recruiters and team leads.' };
@@ -234,11 +235,11 @@ async function list(user, candidateId, { applicationId = null } = {}) {
   const adv = await MS().forCandidate(user, cand.id).catch(() => null);
   const opts = await MS().options(user).catch(() => null);
   return {
-    status: 200, access: 'full', canCreate: true, blocked,
+    status: 200, access: 'full', canCreate: acc.canCreate !== false, blocked,
     schedules: adv && adv.schedules ? adv.schedules.filter((s) => s.kind === 'recurring' || s.automatic) : [],
     advanced: opts && opts.status === 200 ? { timezones: opts.timezones, limits: opts.limits, window: { start: opts.hours.windowStart, end: opts.hours.windowEnd } } : null,
     // the Messages tab's recipient line (2026-12-08): which number / email the message goes to, masked (only the last digits / the domain show)
-    candidate: { id: cand.id, name: cand.name, firstName: ctx.name, phoneHint: maskPhone(cand.phone), emailHint: maskEmail(cand.email) },
+    candidate: { id: cand.id, name: cand.name, firstName: ctx.name, phoneHint: acc.hideContact ? null : maskPhone(cand.phone), emailHint: acc.hideContact ? null : maskEmail(cand.email) },
     context: { name: ctx.name, recruiter: ctx.recruiter, company: ctx.company, requirement: ctx.requirement, client: ctx.client, applicationId: ctx.applicationId },
     messages: rows.map((r) => shape(r)), automatic, counts, channels, templates: TEMPLATES, placeholders: PLACEHOLDERS.map(([key, label]) => ({ key, label })), footer: FOOTER,
     hours: { earliest: settings.earliestHour, latest: settings.latestHour }, max: MAX_PLANNED, maxLength: MAX_BODY, minAheadMinutes: MIN_AHEAD_MIN,
@@ -252,7 +253,7 @@ async function create(user, candidateId, b = {}) {
   await SR.ensure();
   const acc = await accessOf(user, candidateId);
   if (acc.error) return acc;
-  if (!acc.canCreate) return { status: 403, error: 'Your team sees only the number of scheduled messages. The recruiter or the team lead schedules them.' };
+  if (!acc.canCreate) return { status: 403, error: READ_ONLY_MSG };
   const { cand } = acc;
   const settings = await SR.loadSettings();
   const channel = b.channel;
@@ -294,7 +295,7 @@ async function loadRow(user, id) {
   if (!r) return { status: 404, error: 'That message is not there.' };
   const acc = await accessOf(user, r.candidateId);
   if (acc.error) return { status: acc.status === 404 ? 404 : acc.status, error: acc.status === 404 ? 'That message is not there.' : acc.error };
-  if (!acc.canCreate) return { status: 403, error: 'Your team sees only the number of scheduled messages.' };
+  if (!acc.canCreate) return { status: 403, error: READ_ONLY_MSG };
   return { r, cand: acc.cand };
 }
 

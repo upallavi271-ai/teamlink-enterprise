@@ -82,7 +82,8 @@ export function OccurrenceTable({ id, refreshKey = 0 }) {
   }, [id, refreshKey, mine]);
   if (err) return <div className="rem-bad">{err}</div>;
   if (!d) return <div className="small-muted">Loading…</div>;
-  const full = d.access === 'full';
+  const full = d.access === 'full' && !d.hideContact; // the provider id carries the number: not for the BDE side (2026-12-08)
+  const canAct = full && d.canCreate !== false;
   return (
     <div style={{ overflowX: 'auto' }} data-testid="sm-occurrences">
       {d.schedule.stopReason && <div className="rem-hist" style={{ marginBottom: 4 }}>{`Stopped: ${d.schedule.stopReason}`}</div>}
@@ -101,7 +102,7 @@ export function OccurrenceTable({ id, refreshKey = 0 }) {
               <td className="small-muted" style={{ fontSize: 11.5 }}>{o.deliveryStatus || (o.sentAt ? 'Accepted' : '—')}</td>
               <td className="small-muted" style={{ fontSize: 11.5 }}>{o.failureReason || ''}</td>
               <td>{o.attempts || 0}</td>
-              {full && <td><OccActions o={o} onDone={(m) => { setSaid(m || 'Done.'); setMine((n) => n + 1); }} /></td>}
+              {full && <td>{canAct && <OccActions o={o} onDone={(m) => { setSaid(m || 'Done.'); setMine((n) => n + 1); }} />}</td>}
             </tr>
           ))}
           {!d.occurrences.length && <tr><td colSpan={10} className="small-muted">No messages planned right now.</td></tr>}
@@ -114,7 +115,7 @@ export function OccurrenceTable({ id, refreshKey = 0 }) {
   );
 }
 
-export default function ScheduleList({ rows, onChanged, onEdit, compact = false }) {
+export default function ScheduleList({ rows, onChanged, onEdit, compact = false, readOnly = false }) {
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
@@ -139,10 +140,10 @@ export default function ScheduleList({ rows, onChanged, onEdit, compact = false 
           {s.body && <div className="sm-words">{s.body}</div>}
           {s.stopReason && <div className="rem-hist">{s.stopReason}</div>}
           <div className="rem-actions" style={{ marginTop: 4 }}>
-            {['upcoming', 'active'].includes(s.status) && <button type="button" className="btn btn-sm" disabled={busy === s.id} onClick={() => act(s, 'pause')}>Pause</button>}
-            {s.status === 'paused' && <button type="button" className="btn btn-sm btn-primary" disabled={busy === s.id} onClick={() => act(s, 'resume')}>Resume</button>}
-            {onEdit && !s.automatic && ['upcoming', 'active', 'paused'].includes(s.status) && <button type="button" className="btn btn-sm" disabled={busy === s.id} onClick={() => onEdit(s)}>Edit</button>}
-            {['upcoming', 'active', 'paused'].includes(s.status) && <button type="button" className="btn btn-sm btn-ghost" disabled={busy === s.id} onClick={() => act(s, 'cancel')}>Cancel</button>}
+            {!readOnly && ['upcoming', 'active'].includes(s.status) && <button type="button" className="btn btn-sm" disabled={busy === s.id} onClick={() => act(s, 'pause')}>Pause</button>}
+            {!readOnly && s.status === 'paused' && <button type="button" className="btn btn-sm btn-primary" disabled={busy === s.id} onClick={() => act(s, 'resume')}>Resume</button>}
+            {!readOnly && onEdit && !s.automatic && ['upcoming', 'active', 'paused'].includes(s.status) && <button type="button" className="btn btn-sm" disabled={busy === s.id} onClick={() => onEdit(s)}>Edit</button>}
+            {!readOnly && ['upcoming', 'active', 'paused'].includes(s.status) && <button type="button" className="btn btn-sm btn-ghost" disabled={busy === s.id} onClick={() => act(s, 'cancel')}>Cancel</button>}
             <button type="button" className="btn btn-sm btn-ghost" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}>{open === s.id ? 'Hide messages' : 'Messages'}</button>
           </div>
           {open === s.id && <OccurrenceTable id={s.id} refreshKey={tick} />}

@@ -641,11 +641,16 @@ async function stopOne(s, status, reason, by = 'System', byId = null) {
 }
 
 // ------------------------------------------------------------------ who may
+// the BDE side reads the messages of its candidates and never writes them (2026-12-08)
+const READ_ONLY_MSG = 'Your team reads these messages. The recruiter or the team lead schedules, edits and cancels them.';
 async function scopeOf(user) {
   const P = require('./permissions'); // eslint-disable-line global-require
   if (!user || P.isExternalLogin(user)) return { status: 403, error: 'Not available to this login.' };
   const admin = isAdminLogin(user);
-  if (!admin && bdeSide(user)) return { level: 'count', canCreate: false };
+  // THE BDE SIDE READS THE MESSAGES OF ITS OWN CANDIDATES (founder 2026-12-08: "bde ki, education dept candidates, bde tl ki, andharivi
+  // kanipinchali"): which candidates is the app-wide candidate scope (utils/scope.js candidateWhere - a BDE's own desk departments, a BDE TL
+  // every client requirement), the same as for recruiters (own seat) and TLs (the team). They read; they do not schedule, edit or cancel.
+  if (!admin && bdeSide(user)) return { level: 'full', canCreate: false, hideContact: true, scope: require('./scope').isBdeTl(user) ? 'all' : 'department' }; // eslint-disable-line global-require
   const role = P.stageRoleOf(user);
   if (admin || ['TL', 'STL', 'RECRUITER', 'MANAGER'].includes(role)) return { level: 'full', canCreate: true, scope: admin || role === 'MANAGER' ? 'all' : (['TL', 'STL'].includes(role) ? 'team' : 'own') };
   return { status: 403, error: 'Scheduled messages are for recruiters and team leads.' };
@@ -685,7 +690,7 @@ async function create(user, b = {}, { now = new Date() } = {}) {
   await ensure();
   const acc = await scopeOf(user);
   if (acc.error) return acc;
-  if (!acc.canCreate) return { status: 403, error: 'Your team sees only the number of scheduled messages. The recruiter or the team lead schedules them.' };
+  if (!acc.canCreate) return { status: 403, error: READ_ONLY_MSG };
   const ids = [...new Set((Array.isArray(b.candidateIds) ? b.candidateIds : [b.candidateId]).map((v) => String(v || '').trim()).filter(Boolean))];
   if (!ids.length) return { status: 400, error: 'Pick at least one candidate.' };
   if (ids.length > MAX_BULK) return { status: 400, error: `At most ${MAX_BULK} candidates at a time.` };
@@ -719,7 +724,7 @@ async function createOne(user, cid, ctx) {
   const { b, spec, summary, settings, channel, SM, newCount, key } = ctx;
   const acc = await SM.accessOf(user, cid);
   if (acc.error) return { refused: { candidateId: cid, status: acc.status === 404 ? 403 : acc.status, reason: acc.status === 404 ? 'Not one of your candidates (outside your scope), so nothing was scheduled.' : acc.error } };
-  if (!acc.canCreate) return { refused: { candidateId: cid, name: acc.cand.name, status: 403, reason: 'Your team sees only the number of scheduled messages.' } };
+  if (!acc.canCreate) return { refused: { candidateId: cid, name: acc.cand.name, status: 403, reason: READ_ONLY_MSG } };
   const { cand } = acc;
   const m = await SM.checkMessage(cand, { channel, subject: b.subject, body: b.body }, settings);
   if (m.error) {
@@ -788,7 +793,7 @@ async function loadFor(user, id, { needEdit = true } = {}) {
   if (!s) return { status: 404, error: 'That schedule is not there.' };
   const ok = await visibleCandidates(user, [s.candidateId]);
   if (!ok.has(s.candidateId)) return { status: 404, error: 'That schedule is not there.' };
-  if (needEdit && !acc.canCreate) return { status: 403, error: 'Your team sees only the number of scheduled messages.' };
+  if (needEdit && !acc.canCreate) return { status: 403, error: READ_ONLY_MSG };
   return { s, acc, cand: ok.get(s.candidateId) };
 }
 async function names(rows) {
@@ -808,9 +813,9 @@ async function getOne(user, id) {
   let history = [];
   try { history = JSON.parse(s.history || '[]'); } catch { history = []; }
   return {
-    status: 200, access: acc.level,
+    status: 200, access: acc.level, canCreate: acc.canCreate !== false, hideContact: !!acc.hideContact,
     schedule: shapeSchedule(s, occ, {
-      candidate: full ? { id: cand.id, name: cand.name, phone: cand.phone || null, email: cand.email || null } : { id: cand.id, name: cand.name },
+      candidate: full && !acc.hideContact ? { id: cand.id, name: cand.name, phone: cand.phone || null, email: cand.email || null } : { id: cand.id, name: cand.name }, // the BDE side never sees a candidate's number or email
       requirement: s.requirementId && reqs.get(s.requirementId) ? reqs.get(s.requirementId).title : null, recruiter: users.get(s.recruiterId) || null,
     }, full),
     occurrences: occ.map((o) => shapeOcc(o, full)), history: full ? history : [], summary: full ? summaryOf(specOfRow(s)) : null,
@@ -991,7 +996,7 @@ async function listAll(user, qs = {}, { exportAll = false, now = new Date() } = 
     && (!fBy.length || fBy.includes(s.createdById || 'system'))
     && (!fType.length || fType.includes(typeOf(s)))
     && (!fDep.length || fDep.includes(depOf(s) || 'none'))
-    && (!qText || (ok.get(s.candidateId).name || '').toLowerCase().includes(qText) || `${s.name || ''} ${s.body || ''} ${s.trigger ? (TRIGGERS.find((t) => t.key === s.trigger) || {}).label || '' : ''}`.toLowerCase().includes(qText) || (acc.level === 'full' && qText.replace(/\D/g, '').length >= 4 && String(ok.get(s.candidateId).phone || '').replace(/\D/g, '').includes(qText.replace(/\D/g, '')))) // a phone match needs 4+ digits typed ("Sa c2" is a name, not a number)
+    && (!qText || (ok.get(s.candidateId).name || '').toLowerCase().includes(qText) || `${s.name || ''} ${s.body || ''} ${s.trigger ? (TRIGGERS.find((t) => t.key === s.trigger) || {}).label || '' : ''}`.toLowerCase().includes(qText) || (acc.level === 'full' && !acc.hideContact && qText.replace(/\D/g, '').length >= 4 && String(ok.get(s.candidateId).phone || '').replace(/\D/g, '').includes(qText.replace(/\D/g, '')))) // a phone match needs 4+ digits typed ("Sa c2" is a name, not a number)
     && inRange(s));
   const counts = { total: base.length };
   STATUSES.forEach((st) => { counts[st] = base.filter((s) => s.status === st).length; });
@@ -1031,7 +1036,7 @@ async function listAll(user, qs = {}, { exportAll = false, now = new Date() } = 
     const c = ok.get(s.candidateId);
     return {
       ...shapeSchedule(s, occOfS(s), {
-        candidate: { id: c.id, name: c.name, phone: c.phone || null, email: c.email || null }, requirement: s.requirementId && reqs.get(s.requirementId) ? reqs.get(s.requirementId).title : null, recruiter: users.get(s.recruiterId) || null,
+        candidate: acc.hideContact ? { id: c.id, name: c.name } : { id: c.id, name: c.name, phone: c.phone || null, email: c.email || null }, requirement: s.requirementId && reqs.get(s.requirementId) ? reqs.get(s.requirementId).title : null, recruiter: users.get(s.recruiterId) || null,
       }, true),
       ...titleOf(s),
       group: groupOf(s), department: depOf(s) || null,
@@ -1574,7 +1579,7 @@ async function recipients(user, b = {}, { now = new Date() } = {}) {
   await ensure();
   const acc = await scopeOf(user);
   if (acc.error) return acc;
-  if (!acc.canCreate) return { status: 403, error: 'Your team sees only the number of scheduled messages.' };
+  if (!acc.canCreate) return { status: 403, error: READ_ONLY_MSG };
   const { applicationWhere } = require('./scope'); // eslint-disable-line global-require
   const SM = require('./scheduledMessages'); // eslint-disable-line global-require
   const mode = ['all', 'requirement', 'recruiter', 'team', 'custom'].includes(b.mode) ? b.mode : 'requirement';
@@ -1629,6 +1634,7 @@ async function recipients(user, b = {}, { now = new Date() } = {}) {
 async function sendTest(user, b = {}) {
   const acc = await scopeOf(user);
   if (acc.error) return acc;
+  if (!acc.canCreate) return { status: 403, error: READ_ONLY_MSG };
   const channel = CHANNELS.includes(b.channel) ? b.channel : 'WhatsApp';
   const core = require('./messagingCore'); // eslint-disable-line global-require
   const raw = String(b.to || '').trim();
@@ -1700,6 +1706,9 @@ async function findCandidates(user, qtext) {
 // DRAFTS: the create screen saved as it is, for this login only (AppSetting msgdraft.<userId>.<id>); nothing is scheduled
 const DRAFT = (u, id) => `msgdraft.${u}.${id}`;
 async function saveDraft(user, b = {}) {
+  const acc = await scopeOf(user);
+  if (acc.error) return acc;
+  if (!acc.canCreate) return { status: 403, error: READ_ONLY_MSG };
   const id = /^[a-z0-9]{6,20}$/i.test(String(b.id || '')) ? b.id : Math.random().toString(36).slice(2, 12);
   const v = JSON.stringify({ id, form: b.form || {}, name: txt((b.form || {}).name, 100) || 'Untitled draft', at: nowIso() });
   await prisma.appSetting.upsert({ where: { key: DRAFT(user.id, id) }, create: { key: DRAFT(user.id, id), value: v }, update: { value: v } });
@@ -1715,6 +1724,7 @@ async function deleteDraft(user, id) {
 }
 
 module.exports = {
+  READ_ONLY_MSG,
   recipients, sendTest, saveDraft, listDrafts, deleteDraft, pickers, findCandidates, MESSAGE_TYPES,
   stopIds,
   CHANNELS, TIMEZONES, TRIGGERS, TRIGGER_KEY, STATUSES, OCC_STATUSES, MAX_OCCURRENCES, MAX_PLANNED_CANDIDATE, WINDOW_DAYS, WINDOW_MAX, EXPORT_HEADERS, NO_RESPONSE,
