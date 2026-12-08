@@ -1,15 +1,15 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api from '../../api';
-import ListPageHeader, { StatusTabs, ListToolbar } from '../../components/ui/ListPageHeader.jsx';
 import MultiSelect, { csvToList } from '../../components/ats/MultiSelect.jsx';
 import StatusChip from '../../components/ui/StatusChip.jsx';
 import { PRESETS, presetDates, istToday, dateProblem } from '../../utils/dateRanges.js';
 import { when } from '../../components/reminders/remUtil.js';
 import {
-  OccurrenceTable, SCHED_WORD, SCHED_TONE, progressOf, scheduleAction,
+  OccurrenceTable, SCHED_WORD, SCHED_TONE, scheduleAction,
 } from '../../components/reminders/ScheduleList.jsx';
 import ScheduleBulkModal from '../../components/reminders/ScheduleBulkModal.jsx';
+import { GroupTabs, DesignTable, SchedDrawer } from '../../components/reminders/ScheduleCentral.jsx'; // the 2026-12-08 design
 import '../../components/reminders/reminders.css';
 
 // ---------------------------------------------------------------------------
@@ -22,31 +22,13 @@ import '../../components/reminders/reminders.css';
 //   Excel     the same rows, with the filters
 // Who: recruiter own candidates, TL / STL the team, Manager / Admin everyone, the BDE side the numbers only (backend: routes/messageSchedules.js).
 // ---------------------------------------------------------------------------
-const TABS = [['all', 'All'], ['upcoming', 'Upcoming'], ['active', 'Active'], ['completed', 'Completed'], ['paused', 'Paused'], ['failed', 'Failed'], ['cancelled', 'Cancelled']];
-const SCHED_TAB_HINT = {
-  all: 'Every message schedule you may see.',
-  upcoming: 'Schedules whose first message has not gone yet.',
-  active: 'Recurring schedules that are sending now.',
-  completed: 'Schedules that sent every message they were meant to.',
-  paused: 'Schedules someone paused; they can be resumed.',
-  failed: 'Schedules whose last message could not be sent.',
-  cancelled: 'Schedules that were stopped for good.',
-};
+// the old tabs (Upcoming / Active / Completed / Paused) still work as ?tab=; the page shows the design's six (components/reminders/ScheduleCentral.jsx)
 const RANGES = [['', 'Any date'], ['next_7', 'Next 7 days'], ['next_30', 'Next 30 days'], ...PRESETS.filter(([k]) => k && k !== 'custom'), ['custom', 'Custom']];
 const addDay = (s, n) => new Date(Date.parse(`${s}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 function rangeDates(range, from, to) {
   if (range === 'next_7') return { from: istToday(), to: addDay(istToday(), 6) };
   if (range === 'next_30') return { from: istToday(), to: addDay(istToday(), 29) };
   return presetDates(range, from, to);
-}
-
-function Card({ label, value, tone, onClick, active }) {
-  return (
-    <button type="button" className={`smp-card${active ? ' on' : ''}`} onClick={onClick} data-testid={`smp-card-${label.toLowerCase()}`}>
-      <span className="small-muted">{label}</span>
-      <b className={tone ? `smp-${tone}` : ''}>{Number(value || 0).toLocaleString('en-IN')}</b>
-    </button>
-  );
 }
 
 // ONE ROW PER MESSAGE (founder 2026-12-07, the Scheduled Messages design): the schedules made together (one create = one batch, one
@@ -73,11 +55,14 @@ function groupRows(rows) {
 export default function ScheduledMessages() {
   const navigate = useNavigate();
   const [tab, setTab] = useState('all');
-  const [view, setView] = useState(() => { try { return localStorage.getItem('smp.view') === 'candidate' ? 'candidate' : 'message'; } catch { return 'message'; } });
-  const pickView = (v) => { setView(v); try { localStorage.setItem('smp.view', v); } catch { /* this visit only */ } };
+  // THE DESIGN (founder 2026-12-08): one row per candidate first; "By message" keeps the batches together (2026-12-07)
+  const [view, setView] = useState(() => { try { return localStorage.getItem('smp.view2') === 'message' ? 'message' : 'candidate'; } catch { return 'candidate'; } });
+  const pickView = (v) => { setView(v); try { localStorage.setItem('smp.view2', v); } catch { /* this visit only */ } };
+  const [drawer, setDrawer] = useState(null); // { s, tab } - Message preview / Delivery history of one row
+  const [moreF, setMoreF] = useState(false);
   const [drafts, setDrafts] = useState([]);
   useEffect(() => { api.get('/ats/scheduled-messages/drafts').then((r) => setDrafts(r.data.drafts || [])).catch(() => setDrafts([])); }, []);
-  const [f, setF] = useState({ recruiter: '', requirement: '', channel: '', status: '', kind: '', messageType: '', createdBy: '', candidate: '', range: '', from: '', to: '' });
+  const [f, setF] = useState({ department: '', recruiter: '', requirement: '', channel: '', status: '', kind: '', messageType: '', createdBy: '', candidate: '', range: '', from: '', to: '' });
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
   const [open, setOpen] = useState(null);
@@ -89,9 +74,9 @@ export default function ScheduledMessages() {
   const dates = rangeDates(f.range, f.from, f.to);
   const dateErr = f.range === 'custom' ? dateProblem(f.from, f.to) : '';
   const params = useMemo(() => ({
-    tab, recruiter: f.recruiter || undefined, requirement: f.requirement || undefined, channel: f.channel || undefined, status: f.status || undefined, kind: f.kind || undefined,
+    tab, department: f.department || undefined, recruiter: f.recruiter || undefined, requirement: f.requirement || undefined, channel: f.channel || undefined, status: f.status || undefined, kind: f.kind || undefined,
     messageType: f.messageType || undefined, createdBy: f.createdBy || undefined,
-    candidate: f.candidate.trim() || undefined, from: dates.from || undefined, to: dates.to || undefined, limit: view === 'message' ? 500 : undefined,
+    candidate: f.candidate.trim() || undefined, from: dates.from || undefined, to: dates.to || undefined, limit: 500,
   }), [tab, f, dates.from, dates.to, view]);
   useEffect(() => {
     if (dateErr) return undefined;
@@ -106,6 +91,15 @@ export default function ScheduledMessages() {
     setBusy(s.id); setNote('');
     try { const r = await scheduleAction(s, kind); if (r) { setNote(`${s.candidate.name}: ${kind === 'pause' ? 'paused' : kind === 'resume' ? 'resumed' : 'cancelled'}.`); reload(); } } catch (e) { setNote(e.response?.data?.error || 'Could not do that.'); } finally { setBusy(''); }
   };
+  // the ticked rows of the table: Pause or Cancel together (each one checked by the server as if pressed alone)
+  const bulkAct = async (kind, list) => {
+    if (!list.length) return;
+    if (kind === 'cancel' && !window.confirm(`Cancel ${list.length} schedule(s)? Messages already sent stay sent.`)) return;
+    setNote('');
+    let n = 0;
+    for (const r of list) { try { await scheduleAction(r, kind, { quiet: true }); n += 1; } catch { /* the rest still go */ } } // eslint-disable-line no-await-in-loop, no-restricted-syntax
+    setNote(`${n} of ${list.length} ${kind === 'pause' ? 'paused' : 'cancelled'}.`); reload();
+  };
   async function download() {
     try {
       const r = await api.get('/ats/scheduled-messages/export', { params: { ...params, format: 'xlsx' }, responseType: 'blob' });
@@ -115,7 +109,6 @@ export default function ScheduledMessages() {
     } catch { setNote('The Excel file could not be made. Try again.'); }
   }
   const c = (d && d.counts) || {};
-  const mc = c.msg || {};
   const groups = useMemo(() => (d && d.rows ? groupRows(d.rows) : []), [d]);
   const [openG, setOpenG] = useState(null);
   const cancelGroup = async (g) => {
@@ -139,72 +132,74 @@ export default function ScheduledMessages() {
   const countOnly = d && d.countOnly;
   return (
     <div className="page smp-page">
-      <ListPageHeader
-        title="Scheduled Messages"
-        question="Communication: which message goes to which candidate, when, and did it arrive?"
-        data={!countOnly && (
-          <span style={{ display: 'inline-flex', gap: 8 }}>
-            <button type="button" className="btn btn-sm" onClick={download}>Download Excel</button>
-            {d && d.canCreate && <button type="button" className="btn btn-sm btn-primary" onClick={() => navigate('/ats/scheduled-messages/new')}>+ Schedule message</button>}
-          </span>
-        )}
-      />
+      {/* THE DESIGN (founder 2026-12-08): breadcrumb, icon, title and the six status tabs on the right */}
+      <div className="smd-crumb small-muted"><Link to="/ats">ATS</Link>{' › '}<Link to="/reports/ats">Reports &amp; Team</Link>{' › '}<b>Schedule Messages</b></div>
+      <div className="smd-head">
+        <div className="smd-title">
+          <span className="smd-ico" aria-hidden="true">✉️</span>
+          <div>
+            <h1>Schedule Messages</h1>
+            <div className="small-muted">Manage all scheduled, sent and delivery reports of your messages.</div>
+          </div>
+        </div>
+        <GroupTabs value={tab} onChange={setTab} counts={c.groups || {}} />
+      </div>
       {drafts.length > 0 && (
         <div className="smp-drafts">
           <span className="small-muted">Drafts:</span>
           {drafts.map((x) => <button key={x.id} type="button" className="btn btn-sm btn-ghost sm-chip" onClick={() => navigate(`/ats/scheduled-messages/new?draft=${x.id}`)}>{x.name}</button>)}
         </div>
       )}
-      {/* THE SIX CARDS (founder 2026-12-07): schedules in all, and the messages themselves - next 7 days, sent today, failed, pending, skipped */}
-      <div className="smp-cards" aria-label="Counts">
-        <Card label="Total scheduled" value={c.total} onClick={() => setTab('all')} active={tab === 'all'} />
-        <Card label="Upcoming (next 7 days)" value={mc.upcoming7} tone="blue" onClick={() => { setTab('all'); set({ range: 'next_7' }); }} active={f.range === 'next_7'} />
-        <Card label="Sent today" value={mc.sentToday} tone="green" onClick={() => { setTab('all'); set({ range: 'today' }); }} active={f.range === 'today'} />
-        <Card label="Failed" value={mc.failed} tone="red" onClick={() => setTab('failed')} active={tab === 'failed'} />
-        <Card label="Pending" value={mc.pending} tone="amber" onClick={() => setTab('upcoming')} active={tab === 'upcoming'} />
-        <Card label="Skipped" value={mc.skipped} tone="amber" onClick={() => setTab('failed')} />
-      </div>
-      {/* at most five on screen (the founder's tab rule, 2026-11-20): Paused, Failed and Cancelled under More; a tooltip and a line under the strip */}
-      <StatusTabs label="Schedule status" tabs={TABS.map(([key, label]) => ({ key, label, count: key === 'all' ? c.total : c[key], hint: SCHED_TAB_HINT[key], more: ['paused', 'failed', 'cancelled'].includes(key) }))} value={tab} onChange={setTab} note="Message schedules by status: waiting, sending, finished or stopped." />
       {countOnly ? (
         <div className="notice" style={{ marginTop: 8 }}>{d.note}</div>
       ) : (
         <>
-          <ListToolbar
-            search={f.candidate}
-            onSearch={(v) => set({ candidate: v })}
-            placeholder="Candidate, message or template"
-            filterCount={filterCount}
-            chips={chips}
-            onClearAll={() => setF({ recruiter: '', requirement: '', channel: '', status: '', kind: '', messageType: '', createdBy: '', candidate: f.candidate, range: '', from: '', to: '' })}
-            panel={(
-              <>
-                <MultiSelect label="Recruiter" value={f.recruiter} onChange={(v) => set({ recruiter: v })} options={facets.recruiter || []} />
-                <MultiSelect label="Requirement" value={f.requirement} onChange={(v) => set({ requirement: v })} options={facets.requirement || []} />
-                <MultiSelect label="Channel" value={f.channel} onChange={(v) => set({ channel: v })} options={facets.channel || []} />
-                <MultiSelect label="Status" value={f.status} onChange={(v) => set({ status: v })} options={facets.status || []} />
-                <MultiSelect label="Kind" value={f.kind} onChange={(v) => set({ kind: v })} options={facets.kind || []} />
-                <MultiSelect label="Message type" value={f.messageType} onChange={(v) => set({ messageType: v })} options={facets.messageType || []} />
-                <MultiSelect label="Created by" value={f.createdBy} onChange={(v) => set({ createdBy: v })} options={facets.createdBy || []} />
-                <label className="smp-range">
-                  <span className="small-muted">Date (any message of the schedule)</span>
-                  <select aria-label="Date range" value={f.range} onChange={(e) => set({ range: e.target.value })}>{RANGES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-                  {f.range === 'custom' && (
-                    <span className="rem-actions">
-                      <input type="date" aria-label="From" value={f.from} onChange={(e) => set({ from: e.target.value })} />
-                      <input type="date" aria-label="To" value={f.to} onChange={(e) => set({ to: e.target.value })} />
-                    </span>
-                  )}
-                  {dateErr && <span className="rem-bad">{dateErr}</span>}
-                </label>
-              </>
+          <div className="smd-filters">
+            <label className="smd-search">
+              <span aria-hidden="true">🔍</span>
+              <input type="search" aria-label="Search" placeholder="Search by candidate, message, or recruiter..." value={f.candidate} onChange={(e) => set({ candidate: e.target.value })} />
+            </label>
+            <select aria-label="Department" value={f.department} onChange={(e) => set({ department: e.target.value })}>
+              <option value="">All Departments</option>
+              {(facets.department || []).map((o) => <option key={o.value} value={o.value}>{`${o.label} (${o.count})`}</option>)}
+            </select>
+            <select aria-label="Recruiter" value={f.recruiter} onChange={(e) => set({ recruiter: e.target.value })}>
+              <option value="">All Recruiters</option>
+              {(facets.recruiter || []).map((o) => <option key={o.value} value={o.value}>{`${o.label} (${o.count})`}</option>)}
+            </select>
+            <select aria-label="Channel" value={f.channel} onChange={(e) => set({ channel: e.target.value })}>
+              <option value="">All Channels</option>
+              {(facets.channel || []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+            <select aria-label="Date range" value={f.range} onChange={(e) => set({ range: e.target.value })}>
+              {RANGES.map(([k, l]) => <option key={k} value={k}>{`Date range: ${l}`}</option>)}
+            </select>
+            {f.range === 'custom' && (
+              <span className="rem-actions">
+                <input type="date" aria-label="From" value={f.from} onChange={(e) => set({ from: e.target.value })} />
+                <input type="date" aria-label="To" value={f.to} onChange={(e) => set({ to: e.target.value })} />
+              </span>
             )}
-          />
+            <button type="button" className={`btn btn-sm${moreF || filterCount > 0 ? ' btn-primary' : ''}`} aria-expanded={moreF} onClick={() => setMoreF(!moreF)}>{`More filters${filterCount ? ` (${filterCount})` : ''}`}</button>
+            <button type="button" className="btn btn-sm btn-primary smd-export" onClick={download}>⬇ Export</button>
+            {d && d.canCreate && <button type="button" className="btn btn-sm btn-primary" onClick={() => navigate('/ats/scheduled-messages/new')}>+ Schedule message</button>}
+          </div>
+          {dateErr && <div className="rem-bad">{dateErr}</div>}
+          {moreF && (
+            <div className="smd-more">
+              <MultiSelect label="Requirement" value={f.requirement} onChange={(v) => set({ requirement: v })} options={facets.requirement || []} />
+              <MultiSelect label="Status" value={f.status} onChange={(v) => set({ status: v })} options={facets.status || []} />
+              <MultiSelect label="Kind" value={f.kind} onChange={(v) => set({ kind: v })} options={facets.kind || []} />
+              <MultiSelect label="Message type" value={f.messageType} onChange={(v) => set({ messageType: v })} options={facets.messageType || []} />
+              <MultiSelect label="Created by" value={f.createdBy} onChange={(v) => set({ createdBy: v })} options={facets.createdBy || []} />
+              {chips.length > 0 && <button type="button" className="btn btn-sm btn-ghost" onClick={() => setF({ department: '', recruiter: '', requirement: '', channel: '', status: '', kind: '', messageType: '', createdBy: '', candidate: f.candidate, range: '', from: '', to: '' })}>Clear all filters</button>}
+            </div>
+          )}
           {note && <div className="notice" role="status" style={{ margin: '6px 0' }}>{note}</div>}
           {err && <div className="error-text">{err}</div>}
           <div className="smp-viewbar" role="tablist" aria-label="Show">
-            <button type="button" role="tab" aria-selected={view === 'message'} className={`btn btn-sm${view === 'message' ? ' btn-primary' : ''}`} onClick={() => pickView('message')}>By message</button>
             <button type="button" role="tab" aria-selected={view === 'candidate'} className={`btn btn-sm${view === 'candidate' ? ' btn-primary' : ''}`} onClick={() => pickView('candidate')}>By candidate</button>
+            <button type="button" role="tab" aria-selected={view === 'message'} className={`btn btn-sm${view === 'message' ? ' btn-primary' : ''}`} onClick={() => pickView('message')}>By message (sent together)</button>
           </div>
           {view === 'message' && (
             <div className="tbl-wrap smp-table-wrap">
@@ -265,62 +260,24 @@ export default function ScheduledMessages() {
             </div>
           )}
           {view === 'candidate' && (
-          <div className="tbl-wrap smp-table-wrap">
-            <table className="smp-table" data-testid="smp-table">
-              <thead>
-                <tr>
-                  <th>Candidate</th><th>Requirement</th><th>Recruiter</th><th>Channel</th><th>Frequency</th><th>Progress</th><th>Status</th>
-                  <th>First scheduled</th><th>Next</th><th>Total</th><th>Sent</th><th>Delivered</th><th>Failed</th><th>Last sent</th><th>Created by</th><th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d && d.rows.map((s) => (
-                  <Fragment key={s.id}>
-                    <tr className={`smp-row${open === s.id ? ' open' : ''}`} onClick={() => setOpen(open === s.id ? null : s.id)} data-testid="smp-row">
-                      <td>
-                        <Link to={`/candidates/${s.candidateId}?tab=scheduled`} onClick={(e) => e.stopPropagation()}><b>{s.candidate.name}</b></Link>
-                        <div className="small-muted" style={{ fontSize: 11 }}>{[s.candidate.phone, s.candidate.email].filter(Boolean).join(' · ')}</div>
-                      </td>
-                      <td>{s.requirement || '—'}</td>
-                      <td>{s.recruiter || '—'}</td>
-                      <td>{s.channel}</td>
-                      <td>{s.automatic ? <><span>{s.triggerLabel}</span><div className="small-muted" style={{ fontSize: 11 }}>{`Automatic · ${s.frequencyLabel}`}</div></> : s.frequencyLabel}</td>
-                      <td><b>{progressOf(s)}</b></td>
-                      <td><StatusChip tone={SCHED_TONE[s.status] || 'grey'}>{SCHED_WORD[s.status] || s.status}</StatusChip>{s.stopReason && <div className="small-muted" style={{ fontSize: 11 }}>{s.stopReason}</div>}</td>
-                      <td className="cell-muted smp-time">{when(s.firstAt)}</td>
-                      <td className="cell-muted smp-time">{s.nextAt ? when(s.nextAt) : '—'}</td>
-                      <td>{s.totalPlanned == null ? 'Until stopped' : s.totalPlanned}</td>
-                      <td>{s.counts.sent}</td>
-                      <td>{s.counts.delivered}</td>
-                      <td className={s.counts.failed ? 'rem-bad' : ''}>{s.counts.failed}</td>
-                      <td className="cell-muted smp-time">{s.lastSentAt ? when(s.lastSentAt) : '—'}</td>
-                      <td className="cell-muted">{s.createdBy || '—'}</td>
-                      <td onClick={(e) => e.stopPropagation()}>
-                        <div className="rem-actions">
-                          {['upcoming', 'active'].includes(s.status) && <button type="button" className="btn btn-sm" disabled={busy === s.id} onClick={() => act(s, 'pause')}>Pause</button>}
-                          {s.status === 'paused' && <button type="button" className="btn btn-sm btn-primary" disabled={busy === s.id} onClick={() => act(s, 'resume')}>Resume</button>}
-                          {!s.automatic && ['upcoming', 'active', 'paused'].includes(s.status) && <button type="button" className="btn btn-sm" disabled={busy === s.id} onClick={() => setEditing(s)}>Edit</button>}
-                          {['upcoming', 'active', 'paused'].includes(s.status) && <button type="button" className="btn btn-sm btn-ghost" disabled={busy === s.id} onClick={() => act(s, 'cancel')}>Cancel</button>}
-                        </div>
-                      </td>
-                    </tr>
-                    {open === s.id && (
-                      <tr className="smp-detail"><td colSpan={16}>
-                        {s.body && <div className="sm-words" style={{ marginBottom: 6 }}>{s.channel === 'Email' && s.subject ? `Subject: ${s.subject}\n` : ''}{s.body}</div>}
-                        <OccurrenceTable id={s.id} refreshKey={tick} />
-                      </td></tr>
-                    )}
-                  </Fragment>
-                ))}
-                {d && !d.rows.length && <tr><td colSpan={16} className="small-muted">No scheduled messages here. Schedule one from a candidate&apos;s profile (Schedule a message) or tick candidates on Candidates &amp; Pipeline.</td></tr>}
-                {!d && !err && <tr><td colSpan={16} className="small-muted">Loading…</td></tr>}
-              </tbody>
-            </table>
-          </div>
+            <DesignTable
+              rows={(d && d.rows) || []}
+              loading={!d && !err}
+              busy={busy}
+              onView={(row, t) => setDrawer({ s: row, tab: t })}
+              onAct={(row, k) => {
+                if (k === 'edit') setEditing(row);
+                else if (k === 'duplicate') navigate(`/ats/scheduled-messages/new?copy=${row.id}`);
+                else if (k === 'profile') navigate(`/candidates/${row.candidateId}?tab=scheduled`);
+                else act(row, k);
+              }}
+              onBulk={bulkAct}
+            />
           )}
           {d && d.total > d.rows.length && <div className="small-muted" style={{ marginTop: 4 }}>{`Showing ${d.rows.length} of ${d.total}. Narrow the filters, or download Excel for all.`}</div>}
         </>
       )}
+      {drawer && <SchedDrawer s={drawer.s} tab={drawer.tab} onClose={() => setDrawer(null)} onChanged={reload} />}
       {editing && <ScheduleBulkModal schedule={editing} onClose={() => setEditing(null)} onDone={() => { setNote(`${editing.candidate.name}: the schedule is changed.`); reload(); }} />}
     </div>
   );

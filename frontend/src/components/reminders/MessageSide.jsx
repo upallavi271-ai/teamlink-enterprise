@@ -21,12 +21,12 @@ const toneWord = (m) => {
   return STATUS_WORD[m.status] || m.status;
 };
 
-function Preview({ d, channel, body, subject }) {
-  const [ch, setCh] = useState(channel);
-  useEffect(() => { setCh(channel); }, [channel]);
-  const words = fillWords(body, d.context).trim();
-  const foot = (d.footer && d.footer[ch]) || '';
-  const subj = fillWords(subject || 'A message from TeamLink', d.context);
+// The message in the look of each way (a WhatsApp chat, an SMS bubble, an email) - also the Message preview of ATS -> Schedule Messages.
+// words / foot: the filled message and the stop line of each way ({ WhatsApp, SMS, Email }); goes: the way it really goes.
+export function ChannelPreview({ words, foot = {}, subject, goes, empty = 'Nothing to show yet.' }) {
+  const [ch, setCh] = useState(goes || 'WhatsApp');
+  useEffect(() => { if (goes) setCh(goes); }, [goes]);
+  const f = foot[ch] || '';
   const nowHm = new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
   return (
     <div>
@@ -35,13 +35,13 @@ function Preview({ d, channel, body, subject }) {
           <button key={c} type="button" role="tab" aria-selected={ch === c} className={`smx-subtab${ch === c ? ' on' : ''}`} onClick={() => setCh(c)}>{`${ICON[c]} ${c}`}</button>
         ))}
       </div>
-      {!words && <div className="small-muted smx-empty">Write the message, or pick a template, to see how {d.candidate.firstName || 'the candidate'} will read it.</div>}
+      {!words && <div className="small-muted smx-empty">{empty}</div>}
       {words && ch === 'WhatsApp' && (
         <div className="smx-wa" data-testid="sm-prev-wa">
           <div className="smx-wa-top"><span className="smx-wa-dp">T</span><div><b>TeamLink</b><div className="smx-wa-on">online</div></div></div>
           <div className="smx-wa-body">
             <div className="smx-wa-bubble">
-              <div className="smx-pre">{[words, foot].filter(Boolean).join('\n\n')}</div>
+              <div className="smx-pre">{[words, f].filter(Boolean).join('\n\n')}</div>
               <div className="smx-wa-time">{`${nowHm} ✓✓`}</div>
             </div>
           </div>
@@ -50,19 +50,31 @@ function Preview({ d, channel, body, subject }) {
       {words && ch === 'SMS' && (
         <div className="smx-sms" data-testid="sm-prev-sms">
           <div className="smx-sms-from">TeamLink · Text message</div>
-          <div className="smx-sms-bubble smx-pre">{[words, foot].filter(Boolean).join('\n')}</div>
-          <div className="small-muted" style={{ fontSize: 11 }}>{`${[words, foot].filter(Boolean).join('\n').length} characters`}</div>
+          <div className="smx-sms-bubble smx-pre">{[words, f].filter(Boolean).join('\n')}</div>
+          <div className="small-muted" style={{ fontSize: 11 }}>{`${[words, f].filter(Boolean).join('\n').length} characters`}</div>
         </div>
       )}
       {words && ch === 'Email' && (
         <div className="smx-mail" data-testid="sm-prev-mail">
           <div className="smx-mail-brand">TeamLink</div>
-          <div className="smx-mail-subj"><span className="small-muted">Subject</span><b>{subj}</b></div>
-          <div className="smx-mail-body smx-pre">{[words, foot].filter(Boolean).join('\n\n')}</div>
+          <div className="smx-mail-subj"><span className="small-muted">Subject</span><b>{subject || 'A message from TeamLink'}</b></div>
+          <div className="smx-mail-body smx-pre">{[words, f].filter(Boolean).join('\n\n')}</div>
         </div>
       )}
-      {words && ch !== channel && <div className="small-muted" style={{ fontSize: 11.5, marginTop: 6 }}>{`Only a look: this message goes by ${channel}.`}</div>}
+      {words && goes && ch !== goes && <div className="small-muted" style={{ fontSize: 11.5, marginTop: 6 }}>{`Only a look: this message goes by ${goes}.`}</div>}
     </div>
+  );
+}
+
+function Preview({ d, channel, body, subject }) {
+  return (
+    <ChannelPreview
+      words={fillWords(body, d.context).trim()}
+      foot={d.footer || {}}
+      subject={fillWords(subject || 'A message from TeamLink', d.context)}
+      goes={channel}
+      empty={`Write the message, or pick a template, to see how ${d.candidate.firstName || 'the candidate'} will read it.`}
+    />
   );
 }
 

@@ -794,7 +794,7 @@ async function loadFor(user, id, { needEdit = true } = {}) {
 async function names(rows) {
   const reqIds = [...new Set(rows.map((r) => r.requirementId).filter(Boolean))];
   const userIds = [...new Set(rows.map((r) => r.recruiterId).filter(Boolean))];
-  const reqs = new Map((reqIds.length ? await prisma.requirement.findMany({ where: { id: { in: reqIds } }, select: { id: true, title: true, reqCode: true } }) : []).map((r) => [r.id, r]));
+  const reqs = new Map((reqIds.length ? await prisma.requirement.findMany({ where: { id: { in: reqIds } }, select: { id: true, title: true, reqCode: true, department: true } }) : []).map((r) => [r.id, r]));
   const users = new Map((userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } }) : []).map((u) => [u.id, u.name]));
   return { reqs, users };
 }
@@ -934,6 +934,21 @@ function rangeOf(qs, now = new Date()) {
   const to = validDay(qs.to) ? qs.to : null;
   return from || to ? { from, to } : null;
 }
+// What happened to a schedule's messages, for the list's tabs (2026-12-08). One group each:
+//   cancelled  stopped for good          partial    some messages went, some failed / were not sent
+//   failed     nothing went, one failed  sent       finished, every message went
+//   scheduled  still to go (upcoming / active / paused), nothing failed yet
+const GROUPS = ['scheduled', 'sent', 'failed', 'partial', 'cancelled'];
+function groupOfSchedule(s, occ = []) {
+  const went = occ.filter((o) => ['sent', 'delivered'].includes(o.status)).length;
+  const bad = occ.filter((o) => ['failed', 'skipped'].includes(o.status)).length;
+  if (s.status === 'cancelled' && !bad) return 'cancelled';
+  if (went && bad) return 'partial';
+  if (bad || s.status === 'failed') return 'failed';
+  if (['upcoming', 'active', 'paused'].includes(s.status)) return 'scheduled';
+  if (s.status === 'cancelled') return 'cancelled';
+  return 'sent';
+}
 async function listAll(user, qs = {}, { exportAll = false, now = new Date() } = {}) {
   await ensure();
   const acc = await scopeOf(user);
@@ -958,6 +973,8 @@ async function listAll(user, qs = {}, { exportAll = false, now = new Date() } = 
   const fKind = csvList(qs.kind);
   const fBy = csvList(qs.createdBy);
   const fType = csvList(qs.messageType);
+  const fDep = csvList(qs.department); // 2026-12-08: the requirement's department
+  const depOf = (s) => (s.requirementId && reqs.get(s.requirementId) && reqs.get(s.requirementId).department) || '';
   const qText = String(qs.candidate || qs.q || '').trim().toLowerCase();
   const range = rangeOf(qs, now);
   const inRange = (s) => {
@@ -973,6 +990,7 @@ async function listAll(user, qs = {}, { exportAll = false, now = new Date() } = 
     && (!fKind.length || fKind.includes(s.trigger ? 'automatic' : s.kind))
     && (!fBy.length || fBy.includes(s.createdById || 'system'))
     && (!fType.length || fType.includes(typeOf(s)))
+    && (!fDep.length || fDep.includes(depOf(s) || 'none'))
     && (!qText || (ok.get(s.candidateId).name || '').toLowerCase().includes(qText) || `${s.name || ''} ${s.body || ''} ${s.trigger ? (TRIGGERS.find((t) => t.key === s.trigger) || {}).label || '' : ''}`.toLowerCase().includes(qText) || (acc.level === 'full' && qText.replace(/\D/g, '').length >= 4 && String(ok.get(s.candidateId).phone || '').replace(/\D/g, '').includes(qText.replace(/\D/g, '')))) // a phone match needs 4+ digits typed ("Sa c2" is a name, not a number)
     && inRange(s));
   const counts = { total: base.length };
@@ -991,8 +1009,12 @@ async function listAll(user, qs = {}, { exportAll = false, now = new Date() } = 
       total: occ.length,
     };
   }
-  const tab = STATUSES.includes(qs.tab) ? qs.tab : 'all';
-  mine = base.filter((s) => (tab === 'all' || s.status === tab) && (!fSt.length || fSt.includes(s.status)));
+  // THE DESIGN'S TABS (founder 2026-12-08: All · Scheduled · Sent · Failed · Partially sent · Cancelled), by what happened to the messages
+  const groupOf = (s) => groupOfSchedule(s, occOfS(s));
+  counts.groups = { all: base.length };
+  GROUPS.forEach((g) => { counts.groups[g] = base.filter((s) => groupOf(s) === g).length; });
+  const tab = STATUSES.includes(qs.tab) || GROUPS.includes(qs.tab) ? qs.tab : 'all';
+  mine = base.filter((s) => (tab === 'all' || (GROUPS.includes(tab) ? groupOf(s) === tab : s.status === tab)) && (!fSt.length || fSt.includes(s.status)));
   const facets = {
     recruiter: [...new Set(base.map((s) => s.recruiterId).filter(Boolean))].map((id) => ({ value: id, label: users.get(id) || 'Unknown', count: base.filter((s) => s.recruiterId === id).length })),
     requirement: [...new Set(base.map((s) => s.requirementId).filter(Boolean))].map((id) => ({ value: id, label: (reqs.get(id) || {}).title || 'Unknown', count: base.filter((s) => s.requirementId === id).length })),
@@ -1001,6 +1023,7 @@ async function listAll(user, qs = {}, { exportAll = false, now = new Date() } = 
     kind: [['one-time', 'One-time'], ['recurring', 'Recurring'], ['automatic', 'Automatic (ATS trigger)']].map(([value, label]) => ({ value, label, count: base.filter((s) => (s.trigger ? 'automatic' : s.kind) === value).length })),
     createdBy: [...new Set(base.map((s) => s.createdById || 'system'))].map((id) => ({ value: id, label: id === 'system' ? 'TeamLink (automatic)' : (base.find((s) => s.createdById === id) || {}).createdBy || users.get(id) || 'Unknown', count: base.filter((s) => (s.createdById || 'system') === id).length })),
     messageType: [...MESSAGE_TYPES, 'Custom'].map((t) => ({ value: t, label: t, count: base.filter((s) => typeOf(s) === t).length })).filter((o) => o.count),
+    department: [...new Set(base.map((s) => depOf(s) || 'none'))].map((v) => ({ value: v, label: v === 'none' ? 'No department' : v, count: base.filter((s) => (depOf(s) || 'none') === v).length })).sort((a, b) => a.label.localeCompare(b.label)),
   };
   if (acc.level === 'count') return { status: 200, access: 'count', countOnly: true, counts, note: 'Your team sees only the numbers. The recruiter and the team lead see the messages.' };
   const limit = exportAll ? 20000 : Math.min(500, Math.max(1, intOr(qs.limit, 200)));
@@ -1011,6 +1034,7 @@ async function listAll(user, qs = {}, { exportAll = false, now = new Date() } = 
         candidate: { id: c.id, name: c.name, phone: c.phone || null, email: c.email || null }, requirement: s.requirementId && reqs.get(s.requirementId) ? reqs.get(s.requirementId).title : null, recruiter: users.get(s.recruiterId) || null,
       }, true),
       ...titleOf(s),
+      group: groupOf(s), department: depOf(s) || null,
     };
   });
   return { status: 200, access: 'full', countOnly: false, scope: acc.scope, counts, rows, total: mine.length, facets, tab, canCreate: acc.canCreate };
@@ -1696,7 +1720,7 @@ module.exports = {
   CHANNELS, TIMEZONES, TRIGGERS, TRIGGER_KEY, STATUSES, OCC_STATUSES, MAX_OCCURRENCES, MAX_PLANNED_CANDIDATE, WINDOW_DAYS, WINDOW_MAX, EXPORT_HEADERS, NO_RESPONSE,
   ensure, migrateExisting, adoptRow, timesOf, planTimes, summaryOf, cleanSpec, validateSpec, frequencyLabel,
   create, getOne, pause, resume, cancel, edit, occAction, listAll, exportRows, forCandidate, options, preview,
-  extend, extendDue, refresh, gate, after, syncFromRow, stopWhere,
+  extend, extendDue, refresh, groupOfSchedule, GROUPS, gate, after, syncFromRow, stopWhere,
   loadTriggers, saveTriggers, fire, triggerState, onCandidateReply, onApplicationCreated, onStageMove, onAtsEvent, eventMiddleware,
   internals: { zoned, partsOf, localDay, localMin, clampForward, clampSameDay, getSched, occOf, plannedFor },
 };

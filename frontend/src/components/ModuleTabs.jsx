@@ -24,6 +24,7 @@ const SAY = {
   '/ats/handover': 'Hand a leaving or moving recruiter\'s candidates and requirements to someone else.',
   '/ats/call-lists': 'Sheets of contacts split among recruiters, who call their own block.',
   '/ats/data-quality': 'Profiles that need fixing: missing details, duplicates and old profiles.',
+  '/ats/scheduled-messages': 'Every scheduled, sent and failed message to candidates, with its preview and delivery history.',
 };
 // Under "More" (rarely opened).
 const MORE = ['/ats/handover', '/ats/data-quality'];
@@ -32,7 +33,7 @@ const BARS = [
   {
     label: 'Reports & Team',
     tabs: REPORTS_TEAM_TABS,
-    on: ['/reports/ats', '/reports/my-results', '/reports/job-portal', '/ats/team', '/ats/followups', '/ats/settings', '/ats/handover', '/ats/call-lists', '/ats/data-quality'],
+    on: ['/reports/ats', '/reports/my-results', '/reports/job-portal', '/ats/team', '/ats/followups', '/ats/settings', '/ats/handover', '/ats/call-lists', '/ats/data-quality', '/ats/scheduled-messages'],
     // Follow-ups is a view of the Team tab; Job Portal Reports a tab of ATS Reports.
     alias: { '/ats/followups': '/ats/team', '/reports/job-portal': '/reports/ats' },
   },

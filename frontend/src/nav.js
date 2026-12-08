@@ -216,7 +216,8 @@ export const REPORTS_TEAM_TABS = [
   { ...leaf('📞', '/ats/call-lists', 'Call lists', null, 'ats'), when: (u) => !!u && !u.clientId && !u.candidateId },
   // SCHEDULED MESSAGES (founder 2026-11-20): every message schedule to candidates (one-time, recurring, automatic) with its tracking. A tab here,
   // never a sidebar item ("no extra sidebar in ATS"). The server decides what each login sees (BDE: numbers only; client / candidate: nothing).
-  leaf('🕒', '/ats/scheduled-messages', 'Scheduled messages', [['candidates', 'Candidate List', 'view']]),
+  // 2026-12-08 (founder's design): named "Schedule Messages" - the central page of every message (list, preview, delivery history)
+  leaf('🕒', '/ats/scheduled-messages', 'Schedule Messages', [['candidates', 'Candidate List', 'view']]),
   // DATA QUALITY (2026-11-17, audit AR1): profile completeness, duplicates, stale profiles (pages/ats/DataQuality.jsx). TL and above.
   { ...leaf('🧹', '/ats/data-quality', 'Data quality', null, 'ats'), when: (u) => !!u && [u.role, u.atsRole, u.hrmsRole].some((r) => ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'ASSISTANT_MANAGER', 'STL', 'TL'].includes(r)) },
   // AI Calling is a tab on the candidate profile now (founder 2026-11-04), not a tab here or a sidebar entry.

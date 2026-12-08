@@ -13,9 +13,10 @@ export const SCHED_TONE = { upcoming: 'blue', active: 'green', paused: 'yellow',
 const OCC_WORD = { ...STATUS_WORD, planned: 'Scheduled', sending: 'Sending' };
 export const progressOf = (s) => `${s.progress.done}/${s.totalPlanned == null ? '∞' : s.totalPlanned}`;
 
-export async function scheduleAction(s, kind) {
+export async function scheduleAction(s, kind, { quiet = false } = {}) {
   if (kind === 'cancel') {
-    const reason = window.prompt('Cancel this schedule? No more messages will go. Why (optional):', '');
+    // quiet: many ticked rows cancelled together (the list asked once already)
+    const reason = quiet ? 'Cancelled with other ticked rows on Schedule Messages' : window.prompt('Cancel this schedule? No more messages will go. Why (optional):', '');
     if (reason === null) return null;
     return api.post(`/ats/scheduled-messages/${s.id}/cancel`, { reason });
   }
@@ -24,7 +25,7 @@ export async function scheduleAction(s, kind) {
 }
 
 // ONE message of a schedule (2026-12-05): change its time, cancel it, or try a failed one again - the others are not touched
-function OccActions({ o, onDone }) {
+export function OccActions({ o, onDone }) {
   const [moving, setMoving] = useState(false);
   const [day, setDay] = useState(istDate(o.scheduledAt));
   const [hm, setHm] = useState(istTime(o.scheduledAt));
