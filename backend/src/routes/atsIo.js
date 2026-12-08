@@ -764,12 +764,41 @@ function exportState(req) {
     // Lets a test (or a deliberate user) send a smaller export to the
     // background; it can only LOWER the threshold, never raise it.
     threshold: Number(b.backgroundThreshold) > 0 ? Number(b.backgroundThreshold) : null,
+    // PICK THE COLUMNS (founder 2026-12-08: "ey screen lo ayina, naaku kaavalsina fields tho ney export cheskovali"): the column names
+    // UNticked in the Export box ("hide"); missing = every column this login may see. It only narrows: a name that is not there is ignored.
+    hide: Array.isArray(b.hide) ? b.hide.map(String).filter(Boolean) : null,
   };
 }
 
 // The roles whose export right the spec's table gives (utils/ioAccess.js);
 // any other role also needs the Role Catalog's `export` on the feature.
 const SPEC_EXPORT_ROLES = ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'ASSISTANT_MANAGER', 'STL', 'TL', 'RECRUITER', 'BDE', 'HR'];
+
+// The columns this login may export from this screen (before the PDF cut and the Export box's own picks): the same list the
+// export and the "Which columns?" step of the Export box read.
+function allowedColumns(req, moduleId, def, state, access) {
+  const AP = require('../utils/agreementPrivacy'); // eslint-disable-line global-require
+  let columns = typeof def.columns === 'function' ? def.columns(state) : def.columns;
+  // PAN / Aadhaar / bank only for HR / Admin / Super Admin; revenue only Admin.
+  columns = columns.filter((c) => !(c[2] && c[2].sensitive && !access.sensitive) && !(c[2] && c[2].revenue && !access.revenue));
+  if (require('../utils/agreementPrivacy').blindTo(req.user)) columns = columns.filter((c) => !(c[2] && c[2].agreement)); // eslint-disable-line global-require
+  // CANDIDATE CONTACT AND SALARY (Role Catalog switch, user 2026-10-09) and the
+  // BDE team's cut: the columns go, not only the values. (The rows come from the
+  // screens' own endpoints, which already left the fields out.)
+  {
+    // eslint-disable-next-line global-require
+    const flags = require('../utils/clientRedact').privacyFlagsFor(req.user);
+    const CANDIDATE_SHEETS = ['candidates', 'interviews', 'feedback', 'offers', 'joining', 'internal-hiring', 'followups', 'portal', 'dashboard'];
+    if (flags && CANDIDATE_SHEETS.includes(moduleId)) {
+      if (flags.contact) columns = columns.filter((c) => !/^(candidate )?(e-?mail|phone|mobile)$/i.test(c[0]) && !/salary|^(current|expected) ctc/i.test(c[0]));
+      if (flags.bde) columns = columns.filter((c) => !/^(internal feedback|score|ai.*|feedback)$/i.test(c[0]) || (moduleId === 'candidates'));
+    }
+  }
+  // AGREEMENTS ARE NOT FOR TLs / STLs / RECRUITERS / HR (2026-10-12): no agreement column, and no agreement word in a cell.
+  const apBlind = AP.blindTo(req.user);
+  if (apBlind) columns = columns.filter((c) => !AP.AGREEMENT_COLUMN.test(c[0]));
+  return { columns, apBlind, AP };
+}
 
 async function runExport(req, res) {
   const moduleId = req.params.module;
@@ -801,26 +830,15 @@ async function runExport(req, res) {
     const byId = new Map(rows.map((r) => [String(idOf(r)), r]));
     rows = state.ids.map((id) => byId.get(id)).filter(Boolean);
   }
-  let columns = typeof def.columns === 'function' ? def.columns(state) : def.columns;
-  // PAN / Aadhaar / bank only for HR / Admin / Super Admin; revenue only Admin.
-  columns = columns.filter((c) => !(c[2] && c[2].sensitive && !access.sensitive) && !(c[2] && c[2].revenue && !access.revenue));
-  if (require('../utils/agreementPrivacy').blindTo(req.user)) columns = columns.filter((c) => !(c[2] && c[2].agreement)); // eslint-disable-line global-require
-  // CANDIDATE CONTACT AND SALARY (Role Catalog switch, user 2026-10-09) and the
-  // BDE team's cut: the columns go, not only the values. (The rows come from the
-  // screens' own endpoints, which already left the fields out.)
-  {
-    // eslint-disable-next-line global-require
-    const flags = require('../utils/clientRedact').privacyFlagsFor(req.user);
-    const CANDIDATE_SHEETS = ['candidates', 'interviews', 'feedback', 'offers', 'joining', 'internal-hiring', 'followups', 'portal', 'dashboard'];
-    if (flags && CANDIDATE_SHEETS.includes(moduleId)) {
-      if (flags.contact) columns = columns.filter((c) => !/^(candidate )?(e-?mail|phone|mobile)$/i.test(c[0]) && !/salary|^(current|expected) ctc/i.test(c[0]));
-      if (flags.bde) columns = columns.filter((c) => !/^(internal feedback|score|ai.*|feedback)$/i.test(c[0]) || (moduleId === 'candidates'));
-    }
+  const allowed = allowedColumns(req, moduleId, def, state, access);
+  let { columns } = allowed;
+  const { apBlind, AP } = allowed;
+  // the columns unticked in the Export box go; nothing left = every column, never an empty file
+  if (state.hide && state.hide.length) {
+    const drop = new Set(state.hide.map((h) => h.toLowerCase()));
+    const kept = columns.filter((c) => !drop.has(String(c[0]).toLowerCase()));
+    if (kept.length) columns = kept;
   }
-  // AGREEMENTS ARE NOT FOR TLs / STLs / RECRUITERS / HR (2026-10-12): no agreement column, and no agreement word in a cell.
-  const AP = require('../utils/agreementPrivacy'); // eslint-disable-line global-require
-  const apBlind = AP.blindTo(req.user);
-  if (apBlind) columns = columns.filter((c) => !AP.AGREEMENT_COLUMN.test(c[0]));
   if (format === 'pdf') {
     if (rows.length > PDF_ROW_CAP) {
       throw new HttpError(400, { error: `${rows.length} rows is too many for a readable PDF (the limit is ${PDF_ROW_CAP}). Use Excel or CSV, or narrow the filters.` });
@@ -861,6 +879,19 @@ async function runExport(req, res) {
   return sendTable(req, res, table);
 }
 
+// THE COLUMNS OF AN EXPORT (2026-12-08): the names this login may export from this screen, for the Export box's "Which columns?"
+// step. POST with the same body the export gets (some screens' columns depend on the tab or view).
+async function exportColumns(req, res) {
+  const moduleId = req.params.module;
+  const def = EXPORTS[moduleId];
+  if (!def) throw new HttpError(404, { error: 'Unknown export' });
+  const access = await ioAccessFor(req.user, moduleId);
+  const permitted = await can(req.user, 'ats', def.perm[0], def.perm[1], 'export');
+  if (!access.export || (!permitted && !SPEC_EXPORT_ROLES.includes(access.role))) throw DENIED('Export on this screen');
+  const { columns } = allowedColumns(req, moduleId, def, exportState(req), access);
+  res.json({ columns: columns.map((c) => ({ name: c[0], pdf: !(c[2] && c[2].pdf === false) })) });
+}
+router.post('/export-columns/:module', express.text({ type: () => true, limit: '30mb' }), guarded(exportColumns));
 router.get('/export/:module', guarded(runExport));
 router.post('/export/:module', express.text({ type: () => true, limit: '30mb' }), guarded(runExport));
 
