@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api';
 import './clientPosts.css';
+import ClientLoading from './ClientLoading.jsx'; // grey loading cards (2026-12-08)
 
 // THE "SOCIAL POSTS" CLIENT LOGIN > MY SOCIAL ACCOUNTS (2026-11-25): the Facebook Pages / Instagram / X accounts TeamLink manages for the signed-in company, whether each is connected,
 // and how many posts wait for approval / are about to go out / went out on it. Server: GET /api/portal/client/posts/accounts (marketing/clientPhone.js accounts()).
@@ -68,7 +69,7 @@ export default function ClientAccounts() {
   };
   const togglePage = (id) => setPick((p) => { const on = new Set(p.on); if (on.has(id)) on.delete(id); else on.add(id); return { ...p, on }; });
   if (err && !d) return <div className="cpx"><div className="cpx-msg err">{err} <button type="button" className="cpx-back" onClick={load}>Try again</button></div></div>;
-  if (!d) return <div className="cpx"><div className="cpx-meta">Loading your accounts…</div></div>;
+  if (!d) return <ClientLoading label="Loading your accounts…" />;
   return (
     <div className="cpx">
       <h1>My social accounts</h1>

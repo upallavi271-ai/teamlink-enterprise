@@ -4,6 +4,7 @@ import api from '../../api';
 import './clientPosts.css';
 import { PlanBanner } from './ClientPlan.jsx';
 import ClientAlerts from './ClientAlerts.jsx';
+import ClientLoading from './ClientLoading.jsx'; // grey loading cards (2026-12-08)
 
 // THE "SOCIAL POSTS" CLIENT LOGIN > DASHBOARD (2026-11-25). Founder: "the client's dashboard is too simple: it must show how many posts, on which platform, on which date, their social accounts and their
 // plan, everything, and interactive." One login for the web and the phone app: this page is the first page after sign-in on both (a phone gets one column, a computer two).
@@ -21,6 +22,7 @@ const ICON = { facebook: 'f', instagram: '◎', x: '𝕏', threads: '@', linkedi
 const STATUS = { waiting: ['amber', 'Waiting for you'], approved: ['blue', 'Approved'], posted: ['green', 'Posted'], changes: ['red', 'Changes asked'], updating: ['blue', 'Being updated'], expired: ['red', 'Expired'] };
 const DOT = { waiting: '#e0a100', approved: '#2563eb', posted: '#15803d', changes: '#d9534f', updating: '#2563eb', expired: '#94a3b8' };
 const TILES = [['', 'Posts'], ['waiting', 'Waiting for you'], ['approved', 'Approved'], ['posted', 'Posted'], ['changes', 'Changes asked']];
+const greeting = () => { const h = Number(new Date().toLocaleString('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Asia/Kolkata' })); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 const monthWords = (m) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const dayWords = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 const shortDay = (iso) => { try { return iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : ''; } catch { return ''; } };
@@ -106,7 +108,7 @@ export default function ClientHome() {
   const shown = useMemo(() => (d ? d.posts.filter((p) => matches(p, status) && onPlatform(p, platform) && (!day || p.day === day)) : []), [d, status, platform, day]);
 
   if (err && !d) return <div className="cpx cpx-home"><div className="cpx-msg err">{err} <button type="button" className="cpx-back" onClick={() => load('')}>Try again</button></div></div>;
-  if (!d) return <div className="cpx cpx-home"><div className="cpx-meta">Loading your dashboard…</div></div>;
+  if (!d) return <ClientLoading home label="Loading your dashboard…" />;
 
   const isNow = d.month === d.today.slice(0, 7);
   const oldest = d.months[d.months.length - 1];
@@ -120,8 +122,9 @@ export default function ClientHome() {
 
   return (
     <div className="cpx cpx-home">
-      <h1>{d.hello ? `Hello ${d.hello}` : d.company}</h1>
-      <div className="cpx-sub">{d.company}: your social media posts, your plan and your accounts, all in one place.</div>
+      {/* the greeting and the company name (2026-12-08); a login name such as "teamlink-medical" is not used as a person's name */}
+      <div className="cpx-greet">{greeting()}{d.hello && /^[A-Z][^\d_@-]*$/.test(d.hello) ? `, ${d.hello}` : ''}</div>
+      <h1>{d.company}</h1>
       <PlanBanner />
       <ClientAlerts />
 

@@ -7,3 +7,22 @@
   .ctb-item.on { color: #0a74bd; font-weight: 700; }
   .ctb-item:hover { color: #0a74bd; }
 }
+/* The client phone app's top bar (2026-12-08, components/Shell.jsx adds .client-app for the "Social posts" client login only):
+   like an app: the menu icon, the TeamLink logo, the bell. The Menu word, language, Sign out, role and initials are in the menu;
+   the page path line and the faint footer line are not shown. Staff screens never carry .client-app, so nothing changes for them. */
+.ctb-brand { display: none; }
+@media (max-width: 900px) {
+  .app-shell.client-app .topbar { height: 56px; gap: 10px; padding: 0 12px; box-shadow: 0 1px 3px rgba(15, 23, 42, .06); }
+  .app-shell.client-app .topbar .hamburger { width: 44px; min-width: 44px; padding: 0; margin-left: -2px; justify-content: center; border-color: transparent; background: transparent; }
+  .app-shell.client-app .topbar .hamburger .hb-label,
+  .app-shell.client-app .topbar .tb-role,
+  .app-shell.client-app .topbar .topbar-right > .avatar,
+  .app-shell.client-app .topbar .tb-lang,
+  .app-shell.client-app .topbar .tb-signout,
+  .app-shell.client-app .breadcrumb,
+  .app-shell.client-app .content-col > footer { display: none; }
+  .app-shell.client-app .ctb-brand { display: inline-flex; align-items: center; min-height: 44px; }
+  .app-shell.client-app .ctb-brand img { height: 26px; width: auto; display: block; }
+  .app-shell.client-app .topbar .nbell-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; height: 44px; padding: 0 10px; border-radius: 22px; border: 0; background: #f1f5f9; box-shadow: none; }
+  .app-shell.client-app main { padding-top: 16px; }
+}

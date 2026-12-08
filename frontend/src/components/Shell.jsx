@@ -9,7 +9,7 @@ import {
   SECTION_ICON, SETUP_TABS, INTERVIEW_TABS, moduleTabLabel, isExternalUser, isPostsOnlyClient,
 } from '../nav';
 import ModuleTabs from './ModuleTabs.jsx';
-import Logo from './Logo.jsx';
+import Logo, { TeamLinkMark } from './Logo.jsx';
 import { BRAND } from '../brand.js'; // a separate company's copy shows its own name (frontend/src/brand.js); TeamLink's build is unchanged
 import AiAssistant, { AiStatusDot } from './AiAssistant.jsx';
 import BdeAgent from './BdeAgent.jsx';
@@ -224,7 +224,8 @@ export default function Shell() {
   if (bare) return <div className="app-shell" style={{ display: 'block' }}><main style={{ padding: 8 }}><Outlet /></main></div>;
 
   return (
-    <div className="app-shell">
+    // client-app: the client phone app's own top bar (clientTabBar.css, 2026-12-08): the logo, the bell, no Menu word, language or Sign out (they are in the menu)
+    <div className={`app-shell${isPostsOnlyClient(user) ? ' client-app' : ''}`}>
       <aside
         className={'sidebar' + (open ? ' open' : '')}
         id="sidebar"
@@ -406,6 +407,7 @@ export default function Shell() {
             <span className="hb-ico" aria-hidden="true">☰</span>
             <span className="hb-label">Menu</span>
           </button>
+          {isPostsOnlyClient(user) && <Link to="/client-home" className="ctb-brand" aria-label="Home"><TeamLinkMark width={120} /></Link>}
           <div className="topbar-title">{sectionLabel(section, user)}</div>
           {/* The top bar no longer carries a search box (founder 2026-11-20): the ATS dashboard has its own search bar. */}
           <div className="topbar-right">

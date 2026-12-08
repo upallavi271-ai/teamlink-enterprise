@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../../api';
 import './clientPosts.css';
+import ClientLoading from './ClientLoading.jsx'; // grey loading cards (2026-12-08)
 
 // THE CLIENT LOGIN'S "REPORTS" (2026-12-08): the monthly reports TeamLink shared with THEIR company, read only. Only a copy the team shared with "Share with client"
 // (AI Marketing > Client plans > Monthly report) shows here. Server: routes/portalPosts.js GET /reports, /reports/:rid -> marketing/monthlyReport.js.
@@ -19,7 +20,7 @@ export default function ClientReports() {
   const print = () => { try { const w = frame.current.contentWindow; w.focus(); w.print(); } catch { setErr('Printing is not available here.'); } };
 
   if (err && !d) return <div className="cpx"><div className="cpx-msg err">{err} <button type="button" className="cpx-back" onClick={load}>Try again</button></div></div>;
-  if (!d) return <div className="cpx"><div className="cpx-meta">Loading your reports…</div></div>;
+  if (!d) return <ClientLoading label="Loading your reports…" />;
   if (open) {
     return (
       <div className="cpx">

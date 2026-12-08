@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../../api';
 import './clientPosts.css';
+import ClientLoading from './ClientLoading.jsx'; // grey loading cards (2026-12-08)
 
 // THE "SOCIAL POSTS" CLIENT LOGIN, ON THE PHONE (2026-11-25). A client signs in with their own login and sees the posts TeamLink made for THEIR company:
 //   "Posts to approve"      each one opens full screen: the picture / video / words, the accounts and exact words it will be posted with, and two big buttons: Approve, or Reject (a reason is needed).
@@ -170,7 +171,7 @@ export default function ClientPosts() {
 
   if (openId) return <div className="cpx"><Detail id={openId} onBack={() => { go({ post: '' }); load(); }} onChanged={load} /></div>;
   if (err && !d) return <div className="cpx"><div className="cpx-msg err">{err} <button type="button" className="cpx-back" onClick={load}>Try again</button></div></div>;
-  if (!d) return <div className="cpx"><div className="cpx-meta">Loading your posts…</div></div>;
+  if (!d) return <ClientLoading label="Loading your posts…" />;
   const items = tab === 'done' ? d.done : d.waiting;
   return (
     <div className="cpx">

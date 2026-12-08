@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import api from '../../api';
 import './clientPosts.css';
 import './clientPlan.css';
+import ClientLoading from './ClientLoading.jsx'; // grey loading cards (2026-12-08)
 
 // "MY PLAN" FOR THE "SOCIAL POSTS" CLIENT LOGIN (the phone app, 2026-12-08). The client chooses Basic, Growth or Premium and how many months (with the document's offers), sees the price
 // with GST, starts its ONE free week (no card, nothing charged by itself), or pays once through Razorpay and comes back here (?check=1), where the server asks Razorpay whether it is paid.
@@ -105,7 +106,7 @@ export default function ClientPlan() {
   };
 
   if (err && !d) return <div className="cpx"><div className="cpx-msg err">{err} <button type="button" className="cpx-link" onClick={load}>Try again</button></div></div>;
-  if (!d) return <div className="cpx"><div className="cpx-meta">{busy === 'check' ? 'Checking your payment…' : 'Loading your plan…'}</div></div>;
+  if (!d) return busy === 'check' ? <div className="cpx"><div className="cpx-meta">Checking your payment…</div></div> : <ClientLoading label="Loading your plan…" />;
   const P = d.plans.find((x) => x.key === plan) || d.plans[0];
   const price = d.prices[P.key][months];
   const startsOn = d.current && d.current.endDate ? day(d.current.endDate) : d.trial && d.trial.active ? day(nextDay(d.trial.endDate)) : '';

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import api from '../../api';
 import './clientPosts.css';
+import ClientLoading from './ClientLoading.jsx'; // grey loading cards (2026-12-08)
 
 // THE CLIENT LOGIN'S "MY ENQUIRIES" (2026-11-27): the enquiries TeamLink recorded for THEIR company, read only, and only where the team switched that on.
 // Server: routes/portalPosts.js GET /leads -> marketing/clientLeads.js forClientLogin().
@@ -17,7 +18,7 @@ export default function ClientLeads() {
   useEffect(() => { load(); }, [load]);
 
   if (err && !d) return <div className="cpx"><div className="cpx-msg err">{err} <button type="button" className="cpx-back" onClick={load}>Try again</button></div></div>;
-  if (!d) return <div className="cpx"><div className="cpx-meta">Loading your enquiries…</div></div>;
+  if (!d) return <ClientLoading label="Loading your enquiries…" />;
   const c = d.counts;
   return (
     <div className="cpx">
