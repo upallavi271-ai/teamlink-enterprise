@@ -1966,9 +1966,20 @@ const DS_STEPS = [
   ['hold', 'Hold', ['HOLD']],
 ];
 const DS_OF = new Map(DS_STEPS.flatMap(([key, , codes]) => codes.map((code) => [code, key])));
-function deptStagesWidget(c, b, k) {
+async function deptStagesWidget(c, b, k) {
   const { sel } = k;
   const anyTime = c.period.key === 'all';
+  // DROPPED = THE DAY THEY LEFT (founder 2026-12-08: "ee month lo endhuku chupisthundhi" - Dr. Praneeth left 15 Apr and Dr. Sandip 3 Oct, both
+  // recorded as dropped on 4 Dec and counted in December): the drop day on the Joining & Drop record, the same day the Drops cards use. A drop
+  // with no day recorded counts under "Any time" only. Someone with no Joining & Drop record keeps the day the step changed.
+  const dropRecs = anyTime ? new Map() : new Map((await droppedRecords()).map((r) => [r.applicationId, r]));
+  const p = c.period;
+  const droppedIn = (x) => {
+    const r = dropRecs.get(x.a.id);
+    if (!r) return inPeriod(reachedAt(x), p);
+    const d = r.droppedOn ? String(r.droppedOn).slice(0, 10) : null;
+    return !!d && d >= p.from && d <= p.to;
+  };
   // The day a person reached the step they are at now: the latest move into it, else (no history) the day they were added.
   // A BULK IMPORT IS NOT "THIS MONTH" (founder 2026-12-08: "this month ani drop down pettinappudu this month dhey raavali" - HR showed 2,487
   // New and Education 696 With recruiter for this month): a step a sheet import wrote (its history says Imported), or a row with no history
@@ -1999,7 +2010,7 @@ function deptStagesWidget(c, b, k) {
     if (step === 'joined') {
       if (V.leftAfterJoining(x.a)) {
         step = 'dropped';
-        if (!anyTime && !inPeriod(reachedAt(x), c.period)) return;
+        if (!anyTime && !droppedIn(x)) return;
       } else if (!joinedSince(x, c.period.from, c.period.to, anyTime)) return;
     } else if (!anyTime && !inPeriod(reachedAt(x), c.period)) return;
     row(dep)[step].push(x.a.id);
@@ -2160,7 +2171,7 @@ async function companyHome(c, b, k) {
   if (c.layout === 'superadmin' || isBdeTl(c.user)) {
     const money = await memoPanel('money', c, b, moneyPanel);
     b.widgets = [
-      kpis(b.top), att, team, ...happening, deptStagesWidget(c, b, k), ...opsWidgets(c, b, k),
+      kpis(b.top), att, team, ...happening, await deptStagesWidget(c, b, k), ...opsWidgets(c, b, k),
       ...moreOf([money && { ...money, size: 'half' }, funnel(c, b, k.sel), joinTrend(c, b, k.sel), activityBanner(c, k)]),
       sourcesWidget(c, b, k.sel), ageingWidget(c, b, k), await fillWidget(c, b, k), await ivMonthsWidget(c, b, k), await recruiterWorkWidget(c, b, k), await renewalsWidget(c, b, k),
     ].filter(Boolean);
@@ -2169,7 +2180,7 @@ async function companyHome(c, b, k) {
     const h = c.systemAlerts ? await healthRows() : null;
     if (h) addSet(b, 'health', { kind: 'integ', title: 'System problems', rows: h.rows });
     b.widgets = [
-      kpis(b.top), att, team, ...happening, deptStagesWidget(c, b, k), ...opsWidgets(c, b, k),
+      kpis(b.top), att, team, ...happening, await deptStagesWidget(c, b, k), ...opsWidgets(c, b, k),
       ...moreOf([{ id: 'cleanup', type: 'cleanup', size: 'half', title: 'Data cleanup', stale: b.cleanup.stale, oldUnassigned: b.cleanup.oldUnassigned, days: b.cleanup.days, joinedNoDate: b.cleanup.joinedNoDate, joinedWrongDate: b.cleanup.joinedWrongDate, to: b.cleanup.to, health: h ? { problems: h.problems, drill: h.problems ? 'health' : null } : null }]),
       sourcesWidget(c, b, k.sel), ageingWidget(c, b, k), await fillWidget(c, b, k), await ivMonthsWidget(c, b, k), await recruiterWorkWidget(c, b, k), await renewalsWidget(c, b, k),
     ].filter(Boolean);
