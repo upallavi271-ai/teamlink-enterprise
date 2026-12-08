@@ -373,6 +373,7 @@ app.use('/api/portal/client', require('./routes/clientDepth').portalRouter); // 
 app.use('/api/portal/client/contract', require('./routes/staffingXPortal').clientRouter); // contract staffing: the client approves its contractors' timesheets (ATS wave 2 X) - ahead of routes/portal.js
 app.use('/api/portal/candidate/contract', require('./routes/staffingXPortal').candidateRouter); // contract staffing: a placed contractor sends their own timesheets - ahead of routes/portal.js
 app.use('/api/portal/client/company-documents', require('./routes/companyDocuments').portal); // our GST / PAN papers shared with this client (2026-12-04) - ahead of routes/portal.js
+app.use('/api/portal/client/plan', require('./routes/portalPlan')); // AI Marketing client login: My plan, the free week, paying online (2026-12-08) - ahead of routes/portal.js
 app.use('/api/portal', require('./routes/portal'));
 // JOINING & DROP (2026-10-17): the joining record, the drop, the client's replacement decision, the journey, the client history (routes/joinDrop.js).
 app.use('/api/join-drop', require('./routes/joinDrop'));
@@ -760,6 +761,7 @@ const server = app.listen(PORT, () => {
   require('./marketing/leadgen').start(); // scores new CRM leads Hot / Warm / Cold and gives them an owner (only when a Sales manager switched it on; never in the sandbox)
   require('./marketing/remind').start(); // ONE reminder 24 hours after a client was sent a link, if they have not answered (needs the saved "reminder" template; 9:00-20:00 India time; never in the sandbox)
   require('./marketing/planReminders').start(); // bells for client plans: ends in 30 / 14 / 7 days, ended, monthly report still empty at month end; each once, to whoever started the plan (never in the sandbox)
+  require('./marketing/clientSelfPlan').start(); // the client's free week: reminders on day 5, day 7 and when it is over, each once, to the company's client logins
   require('./marketing/agent').start(); // the AI Agent: after a restart queued steps carry on and a step that was running is marked "interrupted: press Retry"; a bell when a "post it" step is due (never in the sandbox)
   require('./marketing/seoSchedule').start(); // SEO assistant: audits by itself the client websites set to every week / every month (3 per sweep, every 6 hours) and rings a bell for a score drop, a serious new problem or a website that cannot be reached (never in the sandbox)
   // AI clips: finish every Veo clip Google already accepted before the last restart (marketing/aiclips.js); one that never reached Google is closed

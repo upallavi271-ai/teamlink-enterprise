@@ -144,6 +144,7 @@ export const POSTS_ITEMS = [
   { ...leaf('✅', '/client-posts?tab=done', 'Approved & posted', null), when: (u) => isPostsOnlyClient(u) },
   { ...leaf('📣', '/client-accounts', 'My social accounts', null), when: (u) => isPostsOnlyClient(u) },
   { ...leaf('📨', '/client-leads', 'My enquiries', null), when: (u) => isPostsOnlyClient(u) },
+  { ...leaf('💳', '/client-plan', 'My plan', null), when: (u) => isPostsOnlyClient(u) }, // plans, the free week, paying online (2026-12-08)
 ];
 
 export const HRMS_ITEMS = [
@@ -643,7 +644,7 @@ const SECTION_OF_PATH = [
   [/^\/reports\/accounts(\/|$)/, 'accounts'],
   [/^\/reports/, 'reports'],
   [/^\/admin/, 'admin'],
-  [/^\/client-(home|posts|accounts)(\/|$)/, 'posts'], // the "Social posts" client login's own screens (2026-11-25)
+  [/^\/client-(home|posts|accounts|plan)(\/|$)/, 'posts'], // the "Social posts" client login's own screens (2026-11-25)
 ];
 // THE EMPLOYEE LIST BELONGS TO WHICHEVER ENTRY THE USER ACTUALLY HAS.
 //

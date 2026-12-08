@@ -293,7 +293,7 @@ async function dashboard(u, monthIn) {
 }
 
 // a bell (and, where the person switched phone alerts on, a phone alert) for the company's client logins when the team sends something for approval
-async function announce(clientId, clientName, title, message) {
+async function announce(clientId, clientName, title, message, open = '/client-posts') { // open: the page the alert opens (My plan uses '/client-plan')
   try {
     const prisma = require('../db'); // eslint-disable-line global-require
     const CT = require('../utils/clientPortalTypes'); // eslint-disable-line global-require
@@ -304,7 +304,7 @@ async function announce(clientId, clientName, title, message) {
     const users = await prisma.user.findMany({ where: { clientId: { in: cids }, status: 'Active', OR: [{ role: 'CLIENT' }, { atsRole: 'CLIENT' }] } });
     const ids = users.filter((x) => CT.hasCap(x, 'CREATIVE')).map((x) => x.id);
     if (!ids.length) return 0;
-    await require('../utils/notify').notifyUsers(ids, { title, message, open: '/client-posts' }); // eslint-disable-line global-require
+    await require('../utils/notify').notifyUsers(ids, { title, message, open }); // eslint-disable-line global-require
     return ids.length;
   } catch (e) { console.error('[omni-mk] client phone alert:', e.message); return 0; } // eslint-disable-line no-console
 }

@@ -1,0 +1,25 @@
+/* "My plan" for the "Social posts" client login (pages/portal/ClientPlan.jsx, 2026-12-08) and its line on the dashboard (PlanBanner). Scoped under .cpl / .cpl-banner; phone first. */
+.cpl .cpl-trial { background: #fef3c7; color: #78350f; border-radius: 12px; padding: 12px 14px; font-size: 14px; line-height: 1.5; }
+.cpl .cpl-plans { display: grid; gap: 10px; }
+.cpl .cpl-plan { display: flex; flex-direction: column; gap: 4px; text-align: left; width: 100%; box-sizing: border-box; background: #fff; border: 1px solid var(--line, #e2e8f0); border-radius: 12px; padding: 12px 14px; font: inherit; color: inherit; cursor: pointer; }
+.cpl .cpl-plan.on { border: 2px solid #0a74bd; padding: 11px 13px; box-shadow: 0 0 0 3px #e8f2fb; }
+.cpl .cpl-plan-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 15px; }
+.cpl .cpl-months { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+.cpl .cpl-month { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 52px; justify-content: center; border: 1px solid var(--line, #cbd5e1); background: #fff; border-radius: 10px; font: inherit; color: #334155; cursor: pointer; padding: 4px 2px; }
+.cpl .cpl-month b { font-size: 14px; }
+.cpl .cpl-month span { font-size: 11px; font-weight: 600; }
+.cpl .cpl-month.on { border: 2px solid #0a74bd; background: #e8f2fb; color: #075a93; }
+.cpl .cpl-sum { background: #fff; border: 1px solid var(--line, #e2e8f0); border-radius: 12px; padding: 12px 14px; margin: 14px 0; display: grid; gap: 6px; font-size: 14px; }
+.cpl .cpl-sum > div { display: flex; justify-content: space-between; gap: 8px; }
+.cpl .cpl-sum > div > span:first-child { color: var(--muted, #64748b); }
+.cpl .cpl-save { color: #15803d; font-weight: 700; }
+.cpl .cpl-total { border-top: 1px solid var(--line, #e2e8f0); padding-top: 8px; font-size: 17px; font-weight: 700; }
+.cpl .cpl-total > span:first-child { color: inherit !important; }
+.cpl .cpl-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.cpl .cpl-two .cpx-btn { text-align: center; text-decoration: none; font-size: 14px; padding: 12px 8px; }
+.cpl .cpl-input { width: 100%; box-sizing: border-box; height: 46px; border: 1px solid var(--line, #cbd5e1); border-radius: 10px; padding: 0 12px; font: inherit; font-size: 15px; margin: 6px 0 10px; text-transform: uppercase; }
+.cpl .cpx-btn + .cpx-btn { margin-top: 10px; }
+.cpl > .cpx-btn { margin-top: 4px; }
+.cpl-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #fef3c7; color: #78350f; border-radius: 12px; padding: 10px 12px; margin: 10px 0; font-size: 14px; line-height: 1.4; }
+.cpl-banner-go { flex: 0 0 auto; background: #0f172a; color: #fff; border-radius: 10px; padding: 10px 14px; font-weight: 700; font-size: 13.5px; text-decoration: none; }
+.cpl-banner-go:hover { color: #fff; opacity: .92; }

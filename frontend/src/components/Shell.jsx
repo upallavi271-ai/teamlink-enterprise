@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import ClientTabBar from './ClientTabBar.jsx'; // the client phone app's bottom buttons (2026-12-08)
 import { useAuth } from '../context/AuthContext.jsx';
 import { KeepScroll } from '../utils/keepPlace.jsx'; // Back / Forward return to where the page was scrolled (2026-12-03)
 import { workRoleLabel } from '../permissions';
@@ -510,6 +511,7 @@ export default function Shell() {
           <AiCallOfferHost />
           {hasAtsWork(user) && <HistoryDrawerHost />}
           <KeepScroll />
+          {isPostsOnlyClient(user) && <ClientTabBar />}
           {mayRenderSection(user, pathname) ? <Outlet /> : (
             <div className="card">
               <h1>Not available</h1>
