@@ -15,8 +15,11 @@ import { useAuth } from '../context/AuthContext.jsx';
 // Returns null for a login with no ATS role (the bell then shows only its
 // ordinary notifications, the AI button no count).
 // ---------------------------------------------------------------------------
+// A client or candidate login (a portal: role / atsRole CLIENT or CANDIDATE) never has ATS work: the staff pop-ups, alerts and health checks this turns on are
+// refused for it by the server's client wall (backend utils/externalPortalAuth.js), so asking only made 403s on every page (2026-12-08).
+const EXTERNAL = ['CLIENT', 'CANDIDATE'];
 export function hasAtsWork(user) {
-  return !!(user && user.products && user.products.ats && user.atsRole && user.atsRole !== 'NONE');
+  return !!(user && user.products && user.products.ats && user.atsRole && user.atsRole !== 'NONE' && !EXTERNAL.includes(user.atsRole) && !EXTERNAL.includes(user.role));
 }
 
 export default function useAtsAlerts() {

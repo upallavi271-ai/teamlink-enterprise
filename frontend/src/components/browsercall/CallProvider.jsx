@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { UserAgent, Registerer, Inviter, SessionState, Web } from 'sip.js';
 import api from '../../api';
+import { useAuth } from '../../context/AuthContext.jsx';
 import { openBlank, sendTo, closeBlank } from './vicidialPopup.js';
 
 // MANUAL BROWSER CALLING (SIP.js over WSS -> Asterisk -> Synway SIM). One softphone for the whole app.
@@ -60,7 +61,10 @@ export default function BrowserCallProvider({ children }) {
     } catch { /* no audio context */ }
   };
 
-  const refresh = useCallback(() => api.get('/browser-calling/status').then((r) => setInfo(r.data)).catch(() => setInfo({ canCall: false })), []);
+  // a client or candidate login never calls from the browser, and the client wall refuses /browser-calling for it: no status asked (2026-12-08)
+  const who = (useAuth() || {}).user;
+  const external = !!(who && ['CLIENT', 'CANDIDATE'].some((k) => who.role === k || who.atsRole === k));
+  const refresh = useCallback(() => (external ? Promise.resolve(setInfo({ canCall: false })) : api.get('/browser-calling/status').then((r) => setInfo(r.data)).catch(() => setInfo({ canCall: false }))), [external]);
   useEffect(() => { refresh(); }, [refresh]);
   useEffect(() => () => { try { if (ua.current) ua.current.stop(); } catch { /* closing */ } clearInterval(poll.current); clearInterval(tick.current); }, []);
 
