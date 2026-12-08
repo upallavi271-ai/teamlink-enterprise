@@ -34,28 +34,40 @@ export function specPayload(r) {
 
 // the live summary: asks the engine 350 ms after the last change
 export function useSchedulePreview(payload, enabled = true) {
-  const [state, setState] = useState({ summary: null, error: '', busy: false });
+  const [state, setState] = useState({ summary: null, error: '', earliest: null, busy: false });
   const key = JSON.stringify(payload || {});
   const seq = useRef(0);
   useEffect(() => {
-    if (!enabled || !payload) { setState({ summary: null, error: '', busy: false }); return undefined; }
+    if (!enabled || !payload) { setState({ summary: null, error: '', earliest: null, busy: false }); return undefined; }
     const my = ++seq.current; // eslint-disable-line no-plusplus
     setState((s) => ({ ...s, busy: true }));
     const t = setTimeout(() => {
       api.post('/ats/scheduled-messages/preview', payload)
-        .then((r) => { if (my === seq.current) setState({ summary: r.data.ok ? r.data.summary : null, error: r.data.ok ? '' : r.data.error, busy: false }); })
-        .catch((e) => { if (my === seq.current) setState({ summary: null, error: e.response?.data?.error || 'The summary could not be worked out.', busy: false }); });
+        .then((r) => { if (my === seq.current) setState({ summary: r.data.ok ? r.data.summary : null, error: r.data.ok ? '' : r.data.error, earliest: (!r.data.ok && r.data.earliest) || null, busy: false }); })
+        .catch((e) => { if (my === seq.current) setState({ summary: null, error: e.response?.data?.error || 'The summary could not be worked out.', earliest: null, busy: false }); });
     }, 350);
     return () => clearTimeout(t);
   }, [key, enabled]); // eslint-disable-line react-hooks/exhaustive-deps
   return state;
 }
 
-export function ScheduleSummary({ summary, error, busy, title = 'Schedule summary' }) {
+// The earliest-start button (founder 2026-12-08: a start less than 5 minutes away was refused with no way forward): one click puts the
+// earliest time the engine takes into the form. earliest = { date, time, time12, words, today } from the server.
+export function EarliestButton({ earliest, onUse }) {
+  if (!earliest || !onUse) return null;
+  return (
+    <button type="button" className="btn btn-sm btn-primary" style={{ marginTop: 6 }} data-testid="sm-earliest" onClick={() => onUse(earliest)}>
+      {`Start at ${earliest.today ? `${earliest.time12} today` : earliest.words}`}
+    </button>
+  );
+}
+
+export function ScheduleSummary({ summary, error, busy, earliest = null, onUseEarliest = null, title = 'Schedule summary' }) {
   return (
     <div className="rem-text sm-summary" aria-label="Schedule summary" data-testid="sm-summary">
       <div className="sm-label" style={{ marginTop: 0 }}>{title}</div>
       {error && <div className="rem-bad">{error}</div>}
+      {error && <EarliestButton earliest={earliest} onUse={onUseEarliest} />}
       {!error && !summary && <div className="small-muted">{busy ? 'Working it out…' : 'Pick the start, how often and how many times.'}</div>}
       {!error && summary && (
         <>

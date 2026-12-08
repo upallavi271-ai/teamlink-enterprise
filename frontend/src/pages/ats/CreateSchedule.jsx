@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../../api';
 import Modal from '../../components/Modal.jsx';
 import { stageLabel } from '../../atsVocab';
-import { specPayload, useSchedulePreview, WEEKDAYS } from '../../components/reminders/AdvancedScheduler.jsx';
+import { specPayload, useSchedulePreview, WEEKDAYS, EarliestButton } from '../../components/reminders/AdvancedScheduler.jsx';
 import { istDate, addDays, when } from '../../components/reminders/remUtil.js';
 import '../../components/reminders/reminders.css';
 import './CreateSchedule.css';
@@ -287,6 +287,7 @@ export default function CreateSchedule() {
             </div>
             <small className="small-muted">{`The Admin's sending hours are ${opt.hours.windowStart}-${opt.hours.windowEnd}; a time outside them is refused before anything is saved.`}</small>
             {pv.error && <div className="rem-bad" style={{ marginTop: 6 }}>{pv.error}</div>}
+            {pv.error && <EarliestButton earliest={pv.earliest} onUse={(e) => set({ startDate: e.date, startTime: e.time })} />}
           </section>
 
           {/* 5 ADVANCED */}

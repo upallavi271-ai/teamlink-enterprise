@@ -163,8 +163,15 @@ export default function ScheduleBulkModal({ candidates = [], schedule = null, on
               <div className="rem-text sm-preview"><div className="small-muted" style={{ marginBottom: 4 }}>{`Preview for ${candidates[0].name}`}</div>{[fill(body, { name: String(candidates[0].name || '').split(' ')[0], company: 'TeamLink' }), (opt.footer || {})[channel] || ''].filter(Boolean).join('\n\n')}</div>
             )}
           </div>
-          <ScheduleSummary summary={pv.summary} error={pv.error} busy={pv.busy} />
-          {err && <div className="rem-bad" role="alert">{err}</div>}
+          <ScheduleSummary
+            summary={pv.summary} error={pv.error} busy={pv.busy} earliest={pv.earliest}
+            onUseEarliest={(e) => {
+              setErr('');
+              if (howOften === 'rec') setRec((r) => ({ ...r, startDate: e.date, startTime: e.time }));
+              else if (howOften === 'one') { setDate(e.date); setTime(e.time); }
+            }}
+          />
+          {err && err !== pv.error && <div className="rem-bad" role="alert">{err}</div>}
         </div>
       )}
     </Modal>

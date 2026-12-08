@@ -339,9 +339,19 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
           </div>
         )}
         {channel === 'WhatsApp' && <div className="small-muted" style={{ fontSize: 11.5, marginTop: 4 }}>WhatsApp: if the candidate has not written to us in the last 24 hours, the message goes through the company's approved general template.</div>}
-        {!editing && <ScheduleSummary summary={preview2.summary} error={preview2.error} busy={preview2.busy} />}
+        {!editing && (
+          <ScheduleSummary
+            summary={preview2.summary} error={preview2.error} busy={preview2.busy} earliest={preview2.earliest}
+            onUseEarliest={(e) => {
+              setErr('');
+              if (howOften === 'rec') setRec((r) => ({ ...r, startDate: e.date, startTime: e.time }));
+              else if (howOften === 'one') { setPick('custom'); setDate(e.date); setTime(e.time); }
+            }}
+          />
+        )}
 
-        {err && <div className="rem-bad" role="alert" style={{ marginTop: 6 }}>{err}</div>}
+        {/* the same words as the Schedule summary just above are not said twice */}
+        {err && !(err === preview2.error && !editing) && <div className="rem-bad" role="alert" style={{ marginTop: 6 }}>{err}</div>}
         {suggest && <div style={{ marginTop: 4 }}><button type="button" className="btn btn-sm" onClick={() => { setPick('custom'); setDate(istDate(suggest.sendAt)); setTime(istTime(suggest.sendAt)); setErr(''); setSuggest(null); }}>{`Use ${suggest.words}`}</button></div>}
         {note && <div className="rem-warn" style={{ marginTop: 6, color: 'var(--green, #15803d)' }} role="status">{note}</div>}
         {warn && <div className="rem-warn" style={{ marginTop: 4 }}>{warn}</div>}

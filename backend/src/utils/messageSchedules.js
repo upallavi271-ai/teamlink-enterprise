@@ -304,6 +304,19 @@ function cleanSpec(b = {}, settings, base = null) {
   };
 }
 
+// The earliest start to offer: MIN_AHEAD_MIN (+1 spare) minutes from now, rounded UP to the next 5-minute mark (a few minutes to press the button),
+// moved into the sending window (before it opens: its opening today; after it closes: its opening tomorrow).
+function earliestStart(spec, now = new Date()) {
+  const tz = spec.timezone || 'Asia/Kolkata';
+  const step = 5 * MIN;
+  let t = Math.ceil((now.getTime() + (MIN_AHEAD_MIN + 1) * MIN) / step) * step; // one spare minute to press Schedule
+  const lo = hmMin(spec.windowStart); const hi = hmMin(spec.windowEnd);
+  const m = localMin(t, tz);
+  if (m < lo) t = zoned(localDay(t, tz), spec.windowStart, tz);
+  else if (m > hi) t = zoned(dayAdd(localDay(t, tz), 1), spec.windowStart, tz);
+  return { at: new Date(t).toISOString(), date: localDay(t, tz), time: localHm(t, tz), time12: timeWords(t, tz), words: whenWords(t, tz), today: localDay(t, tz) === localDay(now.getTime(), tz) };
+}
+
 // -> { spec, summary } or { status, error }
 function validateSpec(spec, { now = new Date(), used = 0, startUnchanged = false } = {}) {
   const bad = (error) => ({ status: 400, error });
@@ -327,7 +340,11 @@ function validateSpec(spec, { now = new Date(), used = 0, startUnchanged = false
   }
   if (spec.startMs === null || Number.isNaN(spec.startMs)) return bad('Pick the start date and time.');
   if (!startUnchanged) {
-    if (spec.startMs < now.getTime() + MIN_AHEAD_MIN * MIN) return bad(`The start must be at least ${MIN_AHEAD_MIN} minutes from now (no past dates).`);
+    if (spec.startMs < now.getTime() + MIN_AHEAD_MIN * MIN) {
+      // SAY THE EARLIEST TIME (founder 2026-12-08: "ee roju cheyyadaniki pedthuntey avvatledu" - 10:04 picked at 10:00): the screen offers it as a button
+      const e = earliestStart(spec, now);
+      return { ...bad(`The start must be at least ${MIN_AHEAD_MIN} minutes from now. It is ${timeWords(now.getTime(), spec.timezone)} now: the earliest start is ${e.today ? e.time12 : e.words}.`), earliest: e };
+    }
     if (spec.startMs > now.getTime() + MAX_AHEAD_DAYS * DAY) return bad('Pick a start within the next year.');
   }
   const sm = localMin(spec.startMs, spec.timezone);
@@ -1475,7 +1492,7 @@ async function preview(user, b = {}, { now = new Date() } = {}) {
   if (acc.error) return acc;
   const settings = await SR.loadSettings();
   const v = validateSpec(cleanSpec(b, settings), { now });
-  if (v.error) return { status: 200, ok: false, error: v.error };
+  if (v.error) return { status: 200, ok: false, error: v.error, ...(v.earliest ? { earliest: v.earliest } : {}) };
   return { status: 200, ok: true, summary: v.summary };
 }
 
