@@ -37,13 +37,28 @@ async function itemOf(u, id) {
   return { it, Img };
 }
 
+// THE CLIENT SAID NO (2026-12-08): a picture the team approved and then sent to the client to confirm stays "approved" when the client says no (only the request records the answer), so it
+// could still be posted; one was, on 26 Nov. Now, while the client's latest answer on the item is "no", nothing posts it (the Post window, the AI Marketing agent, the automatic post after an
+// approval): the team changes it and sends it again, and posts it once the client approves (as Sprout Social, Agorapulse and Metricool do with a rejected post). -> the request row, or null
+async function clientSaidNo(itemId) {
+  try {
+    const r = (await S.q(`SELECT status, comment, decidedAt, clientName FROM "OmniMkClientReview" WHERE kind = 'image' AND itemId = ? AND deletedAt IS NULL AND status != 'revoked' ORDER BY createdAt DESC LIMIT 1`, String(itemId || '')))[0];
+    return r && r.status === 'changes' ? r : null;
+  } catch { return null; } // no request was ever sent to a client
+}
+const noWords = (no, video) => {
+  let day = ''; try { day = S.num(no.decidedAt) ? ` on ${new Date(S.num(no.decidedAt)).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}` : ''; } catch { day = ''; }
+  return `${S.clip(no.clientName, 60) || 'The client'} said no to this ${video ? 'video' : 'picture'}${day}${no.comment ? ` ("${S.clip(no.comment, 120)}")` : ''}. Change it and send it to the client again; post it once they approve.`;
+};
+
 // what was already posted from this item, newest first
 async function posts(u, id) {
   await ensure();
   const g = await itemOf(u, id); if (g.error) return g;
   const rows = await S.q(`SELECT * FROM "${T}" WHERE itemId = ? ORDER BY at DESC LIMIT 50`, g.it.id);
   const gone = await require('./postGone').goneUrls([g.it.id]).catch(() => new Set()); // eslint-disable-line global-require -- taken down on Facebook since (it still counts as posted, so it is never posted again by itself)
-  return { posts: rows.map((r) => ({ id: r.id, accountId: r.accountId || '', platform: r.platform || '', accountName: r.accountName || '', ok: S.num(r.ok) === 1, url: r.url || '', gone: !!r.url && gone.has(r.url), error: r.error || '', caption: r.caption || '', byName: r.byName || '', at: S.iso(r.at) })) };
+  const no = await clientSaidNo(g.it.id); // said at once when the window opens, not only after the team has picked the accounts
+  return { clientNo: no ? noWords(no, g.Img.isVideoRow(g.it)) : '', posts: rows.map((r) => ({ id: r.id, accountId: r.accountId || '', platform: r.platform || '', accountName: r.accountName || '', ok: S.num(r.ok) === 1, url: r.url || '', gone: !!r.url && gone.has(r.url), error: r.error || '', caption: r.caption || '', byName: r.byName || '', at: S.iso(r.at) })) };
 }
 
 // the part that really posts, shared by the click (postItem) and the automatic post after the client approved (marketing/itemPlan.js): the public links Meta fetches, the local file X uploads, the publisher,
@@ -70,6 +85,8 @@ async function postItem(u, id, b = {}, base = '') {
   const { it, Img } = g;
   if (it.status !== 'approved') return { error: 'Only an approved picture or video can be posted. Get it approved first (your team, or the client on a private link).', status: 409 };
   if (it.style === 'clip') return { error: 'A clip is raw footage: make a video from it first, then post the video.', status: 400 };
+  const no = await clientSaidNo(it.id);
+  if (no) return { error: noWords(no, Img.isVideoRow(it)), status: 409, code: 'client_no' };
   if (b.confirm !== true) return { error: 'Confirm that you want to post it now: it goes public on the accounts you picked.', status: 400, code: 'confirm' };
   const set = await Cfg.getSettings();
   if (!set.autoPostAllowed) return { error: 'An Admin has to allow posting from TeamLink first (AI Marketing > AI usage > Posting to client accounts).', status: 409, code: 'auto_off' };
@@ -100,4 +117,4 @@ async function postItem(u, id, b = {}, base = '') {
   } finally { running.delete(it.id); }
 }
 
-module.exports = { ensure, posts, postItem, publishItem, PLATFORMS, WORD };
+module.exports = { ensure, posts, postItem, publishItem, clientSaidNo, PLATFORMS, WORD };

@@ -20,7 +20,7 @@ export default function PostItemModal({ item, isVideo, onClose, onChanged, toast
   const word = isVideo ? 'video' : 'picture';
   const load = () => {
     omni.get('/gs/marketing/projects/accounts').then(setAcc).catch((e) => setErr(errOf(e, 'The connected accounts could not be read.')));
-    omni.get(`/gs/marketing/images/${item.id}/posts`).then((d) => setBefore(d.posts || [])).catch(() => setBefore([]));
+    omni.get(`/gs/marketing/images/${item.id}/posts`).then((d) => { setBefore(d.posts || []); if (d.clientNo) setErr(d.clientNo); }).catch(() => setBefore([]));
   };
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const accounts = useMemo(() => ((acc && acc.accounts) || []).filter((a) => a.status !== 'Removed' && (isVideo || a.platform !== 'youtube') && (!asStory || a.platform === 'facebook' || a.platform === 'instagram')).sort((a, b) => ORDER.indexOf(a.platform) - ORDER.indexOf(b.platform) || String(a.name).localeCompare(String(b.name))), [acc, asStory]);

@@ -224,6 +224,7 @@ async function run(itemId, opts = {}) {
     if (!(await Cfg.getSettings()).autoPostAllowed) return await stop('blocked', 'An Admin switched off posting from TeamLink (AI usage), so nothing was posted.');
     const open = (await S.q(`SELECT id FROM "OmniMkClientReview" WHERE kind = 'image' AND itemId = ? AND status = 'sent' AND deletedAt IS NULL LIMIT 1`, itemId))[0];
     if (open) return await stop('blocked', 'A newer request to the client is still open, so it was not posted.');
+    if (await Post.clientSaidNo(itemId)) return await stop('blocked', 'The client said no to this picture since, so it was not posted. Change it and send it to the client again.'); // 2026-12-08 (postItem.js clientSaidNo)
     const targets = parse(p.accounts, []); const consented = parse(p.consentIds, []);
     if (!targets.length || !targets.every((t) => consented.includes(t.accountId)) || !p.consentCaption || p.caption !== p.consentCaption) return await stop('blocked', 'The client\'s permission does not cover these accounts and these words, so nothing was posted.');
     const rv = (await S.q(`SELECT site FROM "OmniMkClientReview" WHERE kind = 'image' AND itemId = ? ORDER BY createdAt DESC LIMIT 1`, itemId))[0];
