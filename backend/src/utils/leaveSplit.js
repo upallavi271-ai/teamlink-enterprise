@@ -146,7 +146,7 @@ async function carriedInto(employee, monthKey, { cycle, settings, excludeId = nu
   const earlier = info.months.map((m) => m.month);
   const between = [];
   for (let k = from; k < monthKey; k = PC.addMonths(k, 1)) between.push(k);
-  const waiting = await usedInMonths(employee.id, earlier, cycle, excludeId, ['Pending']);
+  const waiting = await usedInMonths(employee.id, earlier, (await require('./leaveMonths').load(settings)).cycle, excludeId, ['Pending']); // eslint-disable-line global-require
   const applied = await usedInMonths(employee.id, between, cycle, excludeId);
   let claimed = 0;
   info.months.forEach((m) => { claimed += Math.max(0, (waiting.get(m.month) || 0) - Math.max(0, free - m.used)); });

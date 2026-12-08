@@ -57,10 +57,12 @@ async function context() {
   const sick = types.find((t) => SICK.test(t.name));
   const movable = types.filter((t) => MOVABLE.test(t.name)).map((t) => t.name);
   if (!sick || !movable.length) return null;
-  const { cycle } = await PC.getSettings();
+  // the months are leave months, 16th to 15th, counted from 16 Feb 2026 (utils/leaveMonths.js, founder 2026-12-08)
+  const lm = await require('./leaveMonths').load(); // eslint-disable-line global-require
+  const from = lm.countFromDate && lm.countFromDate > s.from ? lm.countFromDate : s.from;
   const year = Number(todayIst().slice(0, 4));
-  const calendar = await leaveDays.load(`${Number(s.from.slice(0, 4)) - 1}-12-01`, `${year + 2}-12-31`);
-  return { sick: sick.name, movable, from: s.from, cycle, calendar };
+  const calendar = await leaveDays.load(`${Number(from.slice(0, 4)) - 1}-12-01`, `${year + 2}-12-31`);
+  return { sick: sick.name, movable, from, cycle: lm.cycle, calendar };
 }
 
 const monthKeyOf = (date, ctx) => PC.monthOfDate(date, ctx.cycle).month;

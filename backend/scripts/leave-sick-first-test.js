@@ -209,7 +209,9 @@ async function mk(tag, role) {
     const nowMonth = Number(PC.monthOfDate(new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10), cycle).month.slice(5));
     const idle = await mk('IDLE', 'EMPLOYEE');
     r = await call(hr.t, 'GET', '/leave/carry-forward');
-    ok(r.body.active === true && r.body.rows[idle.e.id] && r.body.rows[idle.e.id].saved === nowMonth - 1, `no leave this year: ${nowMonth - 1} days saved`, [r.body.active, r.body.rows[idle.e.id]]);
+    const countFrom = Y === 2026 ? 3 : 1; // leave months count from 16 Feb - 15 Mar 2026 (utils/leaveMonths.js)
+    ok(r.body.active === true && r.body.rows[idle.e.id] && r.body.rows[idle.e.id].saved === nowMonth - countFrom, `no leave this year: ${nowMonth - countFrom} days saved (counted from the ${countFrom === 3 ? '16 Feb - 15 Mar' : 'first'} month)`, [r.body.active, r.body.rows[idle.e.id]]);
+    ok(r.body.rows[idle.e.id] && r.body.rows[idle.e.id].months.every((q) => q.month >= `${Y}-${String(countFrom).padStart(2, '0')}`), 'no month before the start month is counted', r.body.rows[idle.e.id] && r.body.rows[idle.e.id].months.map((q) => q.month));
     ok(r.body.rows[e1.e.id] && r.body.rows[e1.e.id].saved === Math.max(0, nowMonth - 5), 'extra leave in March used the saved days; the months after April are saved again', r.body.rows[e1.e.id]);
     r = await call(idle.t, 'GET', '/leave/carry-forward');
     ok(r.status === 200 && Object.keys(r.body.rows).join() === idle.e.id, 'an employee sees only their own', [r.status, Object.keys(r.body.rows || {}).length]);

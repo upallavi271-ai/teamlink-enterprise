@@ -2,6 +2,7 @@
 // CARRY-FORWARD LEAVE (founder 2026-11-25): "an employee who took no leave for 2 months has 2 leaves saved to take next month". Chosen with him:
 //   * the saved leaves are the UNUSED monthly free leave day (HrConfig.paidLeaveDaysPerMonth, 1) of the earlier pay periods;
 //   * they stay until 31 Dec and start again from zero in January (payroll month keys of one calendar year: Jan payroll resets);
+//   * the months are LEAVE months (utils/leaveMonths.js, founder 2026-12-08): 16th to 15th for every month, counted from 16 Feb 2026;
 //   * an approved leave beyond this period's free day is paid from the saved days first, and only then cut as LOP (payrollLeaveRule.js).
 // Worked out, never stored: for each earlier pay period of the year (cycle-aware: utils/payrollCycle.js) the approved leave days the person took
 // (utils/attendanceDays.js rows, the same ones payroll reads), starting with the period the person had joined by:
@@ -11,6 +12,7 @@
 const prisma = require('../db');
 const D = require('./attendanceDays');
 const PC = require('./payrollCycle');
+const LM = require('./leaveMonths');
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const pad = (n) => String(n).padStart(2, '0');
@@ -46,10 +48,13 @@ async function carryIn(employees, month, policy, settings) {
   const free = Number(policy.paidLeaveDaysPerMonth || 0);
   const [y, m] = String(month).split('-').map(Number);
   const res = new Map(employees.map((e) => [e.id, { saved: 0, months: [] }]));
+  const lm = await LM.load(settings);
+  const leaveSettings = { ...settings, cycle: lm.cycle };
   for (let i = 1; i < m; i += 1) {
     const q = `${y}-${pad(i)}`;
+    if (lm.countFrom && q < lm.countFrom) continue; // eslint-disable-line no-continue
     // eslint-disable-next-line no-await-in-loop
-    const used = await usedIn(employees, q, policy, settings);
+    const used = await usedIn(employees, q, policy, leaveSettings);
     employees.forEach((e) => {
       const u = used.get(e.id);
       const st = res.get(e.id);
@@ -59,7 +64,7 @@ async function carryIn(employees, month, policy, settings) {
       if (u.used <= free) saved = r2(free - u.used);
       else covered = Math.min(st.saved, r2(u.used - free));
       st.saved = r2(st.saved + saved - covered);
-      st.months.push({ month: q, label: PC.cycleOf(q, settings.cycle).label, from: u.from, to: u.to, used: u.used, saved, covered });
+      st.months.push({ month: q, label: PC.cycleOf(q, lm.cycle).label, from: u.from, to: u.to, used: u.used, saved, covered });
     });
   }
   return res;

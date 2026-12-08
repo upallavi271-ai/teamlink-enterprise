@@ -373,6 +373,14 @@ async function fixtures() {
   // and covers approved leave left over after this period's free day, before any LOP is cut. A leave still waiting never uses a saved day.
   made.carryTouched = true;
   made.restoreCarry = await prisma.appSetting.findUnique({ where: { key: PCs.CARRY_KEY } });
+  // These cases use January - March 2026: they test the arithmetic, so the leave months count from January here. TeamLink's own start
+  // month (16 Feb - 15 Mar 2026, utils/leaveMonths.js) is checked at the end of this part.
+  made.restoreLeaveMonths = await prisma.appSetting.findUnique({ where: { key: 'leave.months' } });
+  const setLeaveMonths = async (value) => {
+    await prisma.appSetting.deleteMany({ where: { key: 'leave.months' } });
+    if (value) await prisma.appSetting.create({ data: { key: 'leave.months', value: JSON.stringify(value) } });
+  };
+  await setLeaveMonths({ countFrom: null });
   const setCarry = async (value) => {
     await prisma.appSetting.deleteMany({ where: { key: PCs.CARRY_KEY } });
     if (value) await prisma.appSetting.create({ data: { key: PCs.CARRY_KEY, value: JSON.stringify(value) } });
@@ -424,6 +432,9 @@ async function fixtures() {
   const emp1 = await prisma.employee.findUnique({ where: { id: c1.id } });
   const sv = async (m) => (await LCarry.carryIn([emp1], m, pol, st)).get(emp1.id).saved;
   ok(near(await sv('2026-01'), 0) && near(await sv('2026-02'), 1) && near(await sv('2026-03'), 2), 'saved days start again each January (Jan 0, Feb 1, Mar 2)');
+  await setLeaveMonths({ countFrom: '2026-03' });
+  ok(near(await sv('2026-03'), 0) && near(await sv('2026-04'), 0), 'leave months counted from March 2026: January and February are not saved');
+  await setLeaveMonths(made.restoreLeaveMonths ? JSON.parse(made.restoreLeaveMonths.value) : null);
   await setCarry({ effectiveFrom: '2026-04' });
   r = await breakdownOf(c1);
   ok(near(r.auto.daysLop, 2) && r.b.policy.leaveCarry === false, 'carry-forward starting April: March keeps the old arithmetic (3 days = 2 LOP)');
@@ -592,6 +603,8 @@ async function cleanup() {
   if (made.carryTouched) { // the carry-forward rule was being tested when something failed: back to what it was
     await prisma.appSetting.deleteMany({ where: { key: 'payroll.leaveCarry' } });
     if (made.restoreCarry) await prisma.appSetting.create({ data: { key: made.restoreCarry.key, value: made.restoreCarry.value } });
+    await prisma.appSetting.deleteMany({ where: { key: 'leave.months' } });
+    if (made.restoreLeaveMonths) await prisma.appSetting.create({ data: { key: made.restoreLeaveMonths.key, value: made.restoreLeaveMonths.value } });
     require('../src/utils/payrollCycle').clearCache();
   }
   if (made.unTouched) { // the leave-not-approved rule was being tested when something failed: back to what it was
