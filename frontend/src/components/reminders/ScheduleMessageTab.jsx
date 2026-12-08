@@ -283,7 +283,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
   const pickTemplate = (key) => {
     const old = d.templates.find((x) => x.key === tplKey);
     const t = d.templates.find((x) => x.key === key);
-    setTplKey(key);
+    setTplKey(key); setErr('');
     if (t) applyTemplate(t); else if (channel === 'SMS' || (old && old.locked)) setBody('');
   };
   // a way change: a template of another way does not fit; an SMS starts empty (only a DLT-approved template can go)
@@ -292,7 +292,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
     const cur = d.templates.find((t) => t.key === tplKey);
     const fits = !!cur && (cur.channel ? cur.channel === ch : ch !== 'SMS');
     if (!fits) { setTplKey(''); if (ch === 'SMS' || (cur && cur.locked)) setBody(''); }
-    setChannel(ch);
+    setChannel(ch); setErr('');
   };
   // edits and "Send again" open Compose with the form filled
   const toForm = () => { setView('compose'); setFolded({}); setTimeout(() => { try { formRef.current && formRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch { /* none */ } }, 0); };
