@@ -3,6 +3,8 @@
 //   * the saved leaves are the UNUSED monthly free leave day (HrConfig.paidLeaveDaysPerMonth, 1) of the earlier pay periods;
 //   * they stay until 31 Dec and start again from zero in January (payroll month keys of one calendar year: Jan payroll resets);
 //   * the months are LEAVE months (utils/leaveMonths.js, founder 2026-12-08): 16th to 15th for every month, counted from 16 Feb 2026;
+//   * LEFT AND REJOINED (founder 2026-12-08, Luhitha): a month that touches the time away (utils/rejoin.js gap) gives no free day, and
+//     what was saved before leaving ends there - after rejoining the person saves again from the first whole month back;
 //   * an approved leave beyond this period's free day is paid from the saved days first, and only then cut as LOP (payrollLeaveRule.js).
 // Worked out, never stored: for each earlier pay period of the year (cycle-aware: utils/payrollCycle.js) the approved leave days the person took
 // (utils/attendanceDays.js rows, the same ones payroll reads), starting with the period the person had joined by:
@@ -50,6 +52,7 @@ async function carryIn(employees, month, policy, settings) {
   const res = new Map(employees.map((e) => [e.id, { saved: 0, months: [] }]));
   const lm = await LM.load(settings);
   const leaveSettings = { ...settings, cycle: lm.cycle };
+  const gaps = await D.rejoinGapsFor(prisma, employees.map((e) => e.id));
   for (let i = 1; i < m; i += 1) {
     const q = `${y}-${pad(i)}`;
     if (lm.countFrom && q < lm.countFrom) continue; // eslint-disable-line no-continue
@@ -59,6 +62,12 @@ async function carryIn(employees, month, policy, settings) {
       const u = used.get(e.id);
       const st = res.get(e.id);
       if (!u || !u.onRoll) return; // not yet with the company: no free day that month
+      // away (left, then rejoined) at any time in this month: no free day, and the days saved before leaving end
+      if ((gaps.get(e.id) || []).some((g) => g.from <= u.to && g.to >= u.from)) {
+        if (st.saved > 0 || u.used > 0 || st.months.length) st.months.push({ month: q, label: PC.cycleOf(q, lm.cycle).label, from: u.from, to: u.to, used: u.used, saved: 0, covered: 0, away: true, ended: st.saved });
+        st.saved = 0;
+        return;
+      }
       let saved = 0;
       let covered = 0;
       if (u.used <= free) saved = r2(free - u.used);

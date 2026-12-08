@@ -1306,7 +1306,7 @@ router.get('/carry-forward', async (req, res, next) => {
     const rows = {};
     employees.forEach((e) => {
       const v = c.of.get(e.id);
-      if (v) rows[e.id] = { saved: v.saved, months: v.months.filter((m) => m.saved > 0 || m.covered > 0).map((m) => ({ month: m.month, label: m.label, used: m.used, saved: m.saved, covered: m.covered })) };
+      if (v) rows[e.id] = { saved: v.saved, months: v.months.filter((m) => m.saved > 0 || m.covered > 0 || m.away).map((m) => ({ month: m.month, label: m.label, used: m.used, saved: m.saved, covered: m.covered, away: !!m.away, ended: m.ended || 0 })) };
     });
     return res.json({ active: true, month: c.month, label: c.label, rows });
   } catch (err) { return next(err); }
