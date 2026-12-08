@@ -2878,14 +2878,25 @@ function Cell({
       // ONE short cell: "Naukri · 12 Oct (1 day ago)"; unknown reads "Not recorded", an import day reads "Imported 23 Sep".
       const sc = sourceCame(c);
       const k = c.sourceKey || c.source;
+      // ADDED IN THE LAST 2 DAYS SAYS SO (founder 2026-12-08: "kothaga add ayina profiles anni paina ney vundali"): the list puts a row added in the
+      // last 48 hours on top, but a person who came long ago and was put on a new requirement today read "1 Oct (2 months ago)" and looked old
+      const addedMs = c.requirementId && c.createdAt ? new Date(c.createdAt).getTime() : 0;
+      const fresh = addedMs && Date.now() - addedMs < 48 * 3600e3 && addedMs <= Date.now() + 60e3;
+      const addedWord = fresh ? (() => {
+        const day = (t) => new Date(t + 330 * 60000).toISOString().slice(0, 10);
+        const d = day(addedMs);
+        const when = d === day(Date.now()) ? 'today' : (d === day(Date.now() - 86400000) ? 'yesterday' : shortDmy(d));
+        return `Added ${when}, ${new Date(addedMs).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })}`;
+      })() : null;
       return (
-        <td className={`cell-source${k === IMPORTED_SOURCE ? ' is-unknown' : ''}`} title={sc.title}>
+        <td className={`cell-source${k === IMPORTED_SOURCE ? ' is-unknown' : ''}`} title={addedWord ? `${addedWord} to this requirement. ${sc.title || ''}` : sc.title}>
+          {addedWord && <div className="cpl-added" style={{ color: 'var(--green, #067647)', fontWeight: 600, fontSize: 12, whiteSpace: 'nowrap' }}>{addedWord}</div>}
           {k ? (
             <>
               <span className="cpl-chip">{sc.src}</span>
-              {sc.when && <div className={`small-muted cpl-came${sc.imported ? ' is-imported' : ''}`}>{sc.when}</div>}
+              {sc.when && <div className={`small-muted cpl-came${sc.imported ? ' is-imported' : ''}`}>{addedWord ? `came first ${sc.when}` : sc.when}</div>}
             </>
-          ) : dash}
+          ) : (addedWord ? null : dash)}
         </td>
       );
     }
