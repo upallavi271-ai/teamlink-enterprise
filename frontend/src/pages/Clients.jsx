@@ -170,7 +170,7 @@ const SIGNED_LABEL = { yes: 'Signed', no: 'Unsigned' };
 const NO_DEPT = '__none__';
 const EMPTY_FILTERS = {
   search: '', industry: '', status: '', owner: '', expiring: '', unassigned: '', department: '', location: '', state: '', district: '',
-  agreement: '', hasOpen: '', outstanding: '', overdue: '', signed: '', signedYear: '', renewMonth: '', reqId: '', waiting: '', desk: '', contactCheck: '', area: '', gstPct: '', tdsPct: '', feeTerm: '', replTerm: '', payTerm: '',
+  agreement: '', hasOpen: '', outstanding: '', overdue: '', signed: '', signedYear: '', renewMonth: '', reqId: '', waiting: '', desk: '', contactCheck: '', area: '', gstPct: '', gstNo: '', tdsPct: '', feeTerm: '', replTerm: '', payTerm: '',
   reqSpec: '', reqQual: '', reqTitle: '', // what the client's requirements ask for (2026-11-17)
   bdeSeat: '', // BDE EDU 1 / BDE EDU 2 (2026-12-03)
 };
@@ -499,6 +499,9 @@ export default function Clients() {
       // GST % / TDS % (founder 2026-12-02: "ey percent gst evarevariki vunnadhi, tds ey percent evarevariki vunnadhi ani kuda filter"):
       // only for a login that sees the commercial terms (the server leaves the numbers out for everyone else)
       { key: 'gstPct', get: (c) => (c.gstPercent === undefined ? null : c.gstPercent === null ? 'Not set' : String(Number(c.gstPercent))), label: (v) => (v === 'Not set' ? 'GST not set' : `${v}% GST`) },
+      // GST NUMBER (founder 2026-12-08: "ikkada gst number drop down kuda vundali"): each GSTIN with its client, and "No GST number"; only for a
+      // login that sees the commercial terms (the server leaves gst out for everyone else)
+      { key: 'gstNo', get: (c) => (c.gst === undefined ? null : (String(c.gst || '').trim().toUpperCase() || 'none')), label: (v, c) => (v === 'none' ? 'No GST number' : `${v}${c && c.name ? ` · ${c.name}` : ''}`) },
       // COMMISSION, REPLACEMENT, PAYMENT DUE (founder 2026-12-02: "8.33% of annual CTC ivi kuda telyali, entha mandhiki ey kinda of vundho adhi
       // kuda filters vundali"): the client's agreed terms, as the client page shows them
       { key: 'feeTerm', get: (c) => { if (c.agreementFeePercent === undefined && c.feeType === undefined) return null; if (c.feeType === 'FIXED' || c.feeType === 'PER_CANDIDATE') return `₹${Math.round(Number(c.feeAmount) || 0).toLocaleString('en-IN')} ${c.feeType === 'FIXED' ? 'fixed' : 'per person'}`; if (c.feeType === 'SLAB') return 'Fee slabs'; return c.agreementFeePercent == null ? 'Not set' : `${Number(c.agreementFeePercent)}% of annual CTC`; } },
@@ -631,6 +634,7 @@ export default function Clients() {
     { key: 'replTerm', label: 'Replacement', value: filters.replTerm ? csvToList(filters.replTerm).join(', ') : '', onRemove: () => setFilter({ replTerm: '' }) },
     { key: 'payTerm', label: 'Payment due', value: filters.payTerm ? csvToList(filters.payTerm).join(', ') : '', onRemove: () => setFilter({ payTerm: '' }) },
     { key: 'gstPct', label: 'GST', value: filters.gstPct ? csvToList(filters.gstPct).map((g) => `${g}${g === 'Not set' ? '' : '%'}`).join(', ') : '', onRemove: () => setFilter({ gstPct: '' }) },
+    { key: 'gstNo', label: 'GST number', value: filters.gstNo ? csvToList(filters.gstNo).map((g) => (g === 'none' ? 'No GST number' : g)).join(', ') : '', onRemove: () => setFilter({ gstNo: '' }) },
     { key: 'tdsPct', label: 'TDS', value: filters.tdsPct ? csvToList(filters.tdsPct).map((g) => `${g}${g === 'Not set' ? '' : '%'}`).join(', ') : '', onRemove: () => setFilter({ tdsPct: '' }) },
     { key: 'waiting', label: 'Agreements', value: filters.waiting ? 'Waiting for me' : '', onRemove: () => setFilter({ waiting: '' }) },
     { key: 'location', label: 'City / town', value: filters.location ? csvToList(filters.location).join(', ') : '', onRemove: () => setFilter({ location: '' }) },
@@ -909,6 +913,7 @@ export default function Clients() {
         {(facets.replTerm || []).length > 0 && <FacetSelect multi label="Replacement" value={filters.replTerm} onChange={(v) => setFilter({ replTerm: v })} options={facets.replTerm} allLabel="Any replacement period" title="The agreed replacement / guarantee period" />}
         {(facets.payTerm || []).length > 0 && <FacetSelect multi label="Payment due" value={filters.payTerm} onChange={(v) => setFilter({ payTerm: v })} options={facets.payTerm} allLabel="Any payment terms" title="When the invoice must be paid" />}
         {(facets.gstPct || []).length > 0 && <FacetSelect multi label="GST %" value={filters.gstPct} onChange={(v) => setFilter({ gstPct: v })} options={facets.gstPct} allLabel="Any GST %" title="Which GST % each client is billed at" />}
+        {(facets.gstNo || []).length > 0 && <FacetSelect multi label="GST number" value={filters.gstNo} onChange={(v) => setFilter({ gstNo: v })} options={facets.gstNo} allLabel="Any GST number" title="The client's GSTIN, or clients with no GST number saved" />}
         {(facets.tdsPct || []).length > 0 && <FacetSelect multi label="TDS %" value={filters.tdsPct} onChange={(v) => setFilter({ tdsPct: v })} options={facets.tdsPct} allLabel="Any TDS %" title="Which TDS % each client deducts" />}
         {(facets.bdeSeat || []).length > 0 && <FacetSelect multi label="BDE seat" value={filters.bdeSeat || ''} onChange={(v) => setFilter({ bdeSeat: v })} options={facets.bdeSeat} allLabel="Both BDE seats" title="Education clients of BDE EDU 1 or BDE EDU 2 (from their sheets); both seats still see every client" />}
         <FacetSelect multi label="Specialization" value={filters.reqSpec || ''} onChange={(v) => setFilter({ reqSpec: v })} options={facets.reqSpec} allLabel="All specializations" title="Clients whose requirements ask for this specialization" />
