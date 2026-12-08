@@ -2120,7 +2120,15 @@ router.patch('/:id', requirePerm('accounts', 'accounts', 'Invoices', 'edit'), as
     return res.json({ ...decorate(updated), ...taxPayload(updated, company), changed: Object.keys(data), movedMoney: moved });
   }
   const changed = Object.keys(data).filter((k) => data[k] !== undefined && String(data[k] ?? '') !== String(invoice[k] ?? ''));
-  if (!changed.length) {
+  // The invoice now owes more than it has received: the leftover on its own bank lines (left there when it was
+  // lowered before) comes back to it first (utils/bankLeftoverBack.js). A save with no change also does this.
+  const room = ROUND(taxIn.calc.net - received);
+  const back = room > 0.005
+    ? await prisma.$transaction((tx) => require('../utils/bankLeftoverBack').takeBackLeftover(tx, invoice, room, req.user.name || req.user.email), { timeout: 30000, maxWait: 15000 }) // eslint-disable-line global-require
+    : [];
+  const backTotal = ROUND(back.reduce((s, x) => s + x.amount, 0));
+  if (backTotal > 0) data.receivedAmount = ROUND(received + backTotal);
+  if (!changed.length && !backTotal) {
     return res.json({ ...decorate(invoice), ...taxPayload(invoice, company), unchanged: true });
   }
   const status = deriveInvoiceStatus({ ...invoice, ...data });
@@ -2137,9 +2145,9 @@ router.patch('/:id', requirePerm('accounts', 'accounts', 'Invoices', 'edit'), as
   const updated = await prisma.invoice.update({ where: { id: invoice.id }, data, include: { client: true } });
   await logAudit({
     userId: req.user.id, action: 'Invoice GST / TDS edited', entity: 'Invoice', entityId: invoice.id,
-    fromValue: taxLine(invoice), toValue: taxLine(updated),
+    fromValue: taxLine(invoice), toValue: `${taxLine(updated)}${backTotal ? ` · ₹${backTotal} came back from the leftover on its bank line` : ''}`,
   });
-  return res.json({ ...decorate(updated), ...taxPayload(updated, company), changed });
+  return res.json({ ...decorate(updated), ...taxPayload(updated, company), changed, cameBack: back });
 });
 
 // Record a receipt. Several of these can land on one invoice, which is how an
