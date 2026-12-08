@@ -209,54 +209,87 @@ function RollCell({ r, onRoll, busy }) {
 // THE CLIENT'S INVOICE FOR A JOINING (founder 2026-12-07): number and date, due day (the client's payment terms), amount, paid or not
 const INV_TONE = { Paid: 'green', 'Part paid': 'amber', 'Not paid': 'grey', Overdue: 'red' };
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
-// how the amount is worked out (founder 2026-12-08): salary x the agreement's fee, + GST, - TDS = what the client sends; the payment terms and
-// the free-replacement window of the agreement. c = { ctc, feePercent, basis, fee, gstPercent, gst, gross, tdsPercent, tds, receive, waits }
+// how the amount is worked out, BY THIS CLIENT'S OWN AGREEMENT (founder 2026-12-08: "andharki same vundavu ... agreements ni base cheskoni"):
+// salary x the agreement's fee, + GST, - TDS = what the client sends; beside a raised invoice, the agreement's own sums whenever the two differ.
+// c = { ctc, feePercent, basis, fee, gstPercent, gst, gross, tdsPercent, tds, receive, waits }; agreement = utils/joinFeeCheck.js termsOf
 const pctTxt = (n) => `${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}%`;
-function FeeMath({ c, agreement, title }) {
+function feeLines(c) {
+  if (!c) return null;
+  if (c.waits) return null;
+  return [
+    ['Salary (CTC)', c.ctc ? inr(c.ctc) : '—'],
+    [c.feePercent != null ? `Fee ${pctTxt(c.feePercent)}${c.ctc ? ' of CTC' : ''}` : `Fee${c.basis ? ` (${c.basis})` : ''}`, inr(c.fee)],
+    [`+ GST ${pctTxt(c.gstPercent || 0)}`, inr(c.gst)],
+    ['Invoice total', inr(c.gross), true],
+    [c.tdsPercent ? `– TDS ${pctTxt(c.tdsPercent)}` : '– TDS', c.tdsPercent ? `– ${inr(c.tds)}` : 'none'],
+    ['Client sends', inr(c.receive), true],
+  ];
+}
+function FeeMath({ c, agree, agreement, title }) {
   if (!c && !agreement) return null;
   const rep = agreement && agreement.replacement;
+  const a = feeLines(c);
+  const b = agree ? feeLines(agree) : null;
   return (
     <details className="hd-feemath" data-testid="fee-math">
       <summary>{title}</summary>
-      {c && (
+      {c && !c.ctc && <div className="hd-red" style={{ marginTop: 4 }}>No salary (CTC) in the ATS yet</div>}
+      {c && c.waits && <div className="hd-sub">{`Fee: ${c.basis || 'waits for the salary'} – fills in once the CTC is entered`}</div>}
+      {a && (
         <table className="hd-feetbl"><tbody>
-          {c.ctc ? <tr><td>Salary (CTC)</td><td className="num">{inr(c.ctc)}</td></tr> : <tr><td colSpan={2} className="hd-red">No salary (CTC) in the ATS yet</td></tr>}
-          {c.waits ? <tr><td colSpan={2} className="hd-sub">{`Fee: ${c.basis || 'waits for the salary'} – fills in once the CTC is entered`}</td></tr> : (
-            <>
-              <tr><td>{c.feePercent != null && c.ctc ? `Fee ${pctTxt(c.feePercent)} of CTC` : `Fee${c.basis ? ` (${c.basis})` : ''}`}</td><td className="num">{inr(c.fee)}</td></tr>
-              <tr><td>{`+ GST ${pctTxt(c.gstPercent || 0)}`}</td><td className="num">{inr(c.gst)}</td></tr>
-              <tr className="hd-feesum"><td>Invoice total</td><td className="num">{inr(c.gross)}</td></tr>
-              <tr><td>{c.tdsPercent ? `– TDS ${pctTxt(c.tdsPercent)} (client keeps)` : 'TDS'}</td><td className="num">{c.tdsPercent ? `– ${inr(c.tds)}` : 'none'}</td></tr>
-              <tr className="hd-feesum"><td>Client sends</td><td className="num">{inr(c.receive)}</td></tr>
-            </>
-          )}
+          {b && <tr className="hd-feehead"><td /><td className="num">Invoice</td><td className="num">Agreement</td></tr>}
+          {a.map(([k, v, sum], i) => (
+            <tr key={k} className={sum ? 'hd-feesum' : ''}>
+              <td>{b && i > 0 && b[i] && b[i][0] !== k ? `${k} / ${b[i][0].replace(/^[–+] /, '')}` : k}</td>
+              <td className="num">{v}</td>
+              {b && <td className={`num${b[i] && b[i][1] !== v ? ' hd-red' : ''}`}>{b[i] ? b[i][1] : ''}</td>}
+            </tr>
+          ))}
         </tbody></table>
       )}
       {agreement && (
-        <div className="hd-sub" style={{ marginTop: 4 }}>
+        <div className="hd-sub hd-terms">
+          <div className="hd-terms-h">This client&apos;s agreement</div>
+          {c && c.basis && <div>{`Fee: ${(agree || c).basis}`}</div>}
+          {agreement.gst && <div>{agreement.gst}</div>}
+          {agreement.tds && <div>{agreement.tds}</div>}
           {agreement.trigger && <div>{`Invoice on: ${agreement.trigger}`}</div>}
           {agreement.payment && <div>{`Payment: ${agreement.payment}`}</div>}
-          {rep && <div className={rep.over ? '' : 'hd-ok'}>{rep.until ? `Free replacement ${rep.period}: ${rep.over ? 'ended' : 'till'} ${shortDate(rep.until)}` : `Free replacement: ${rep.period}`}</div>}
+          {rep && <div className={rep.over || rep.none ? '' : 'hd-ok'}>{rep.none ? `Replacement: ${rep.period}` : rep.until ? `Free replacement ${rep.period}: ${rep.over ? 'ended' : 'till'} ${shortDate(rep.until)}` : `Free replacement: ${rep.period}`}</div>}
+          {agreement.notes && <div className="hd-notes">{`Written terms: ${agreement.notes}`}</div>}
         </div>
       )}
     </details>
   );
 }
+// the lines that need somebody's eyes: the invoice and its agreement differ, or the agreement's written terms and its fields differ
+function Checks({ list = [], conflicts = [] }) {
+  if (!list.length && !conflicts.length) return null;
+  return (
+    <div className="hd-checks" data-testid="inv-checks">
+      {list.map((x) => <div key={x.text} className={x.tone === 'red' ? 'hd-red' : 'hd-amber'}>{`⚠ ${x.text}`}</div>)}
+      {conflicts.map((t) => <div key={t} className="hd-amber">{`⚠ ${t}`}</div>)}
+    </div>
+  );
+}
 function InvoiceCell({ v }) {
   if (!v) return <span className="hd-sub">—</span>;
+  const conflicts = (v.agreement && v.agreement.conflicts) || [];
   if (v.none) {
     const e = v.expected;
     return (
       <>
         <span className="hd-sub" style={{ color: '#b45309', fontWeight: 600 }}>No invoice yet</span>
-        {e && !e.waits && <div className="hd-sub" data-testid="inv-expected">{`Expected ${inr(e.gross)} · client sends ${inr(e.receive)}`}</div>}
+        {e && !e.waits && <div className="hd-sub" data-testid="inv-expected">{`By the agreement: ${inr(e.gross)} · client sends ${inr(e.receive)}`}</div>}
         {e && e.waits && <div className="hd-sub hd-red">Fee waits for the salary (CTC)</div>}
         {!e && v.terms && <div className="hd-sub">{`Pay: ${v.terms}`}</div>}
-        <FeeMath c={e} agreement={v.agreement} title="How much, from the agreement" />
+        <Checks conflicts={conflicts} />
+        <FeeMath c={e} agreement={v.agreement} title="How much, by the agreement" />
       </>
     );
   }
   const b = v.billed;
+  const checks = v.checks || [];
   return (
     <>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}><b>{v.number || 'Invoice'}</b><StatusChip tone={INV_TONE[v.state] || 'grey'} status={v.state} /></div>
@@ -264,8 +297,8 @@ function InvoiceCell({ v }) {
       {b && !b.waits && b.tds > 0 && v.state !== 'Paid' && <div className="hd-sub" data-testid="inv-receive">{`Client sends ${inr(b.receive)} (after TDS)`}</div>}
       {b && b.waits && <div className="hd-sub hd-red">Fee waits for the salary (CTC)</div>}
       <div className="hd-sub">{v.state === 'Paid' ? (v.paidDate ? `Paid ${shortDate(v.paidDate)}` : 'Paid') : (v.due ? `Due ${shortDate(v.due)}` : (v.terms ? `Pay: ${v.terms}` : ''))}{v.more > 0 ? ` · +${v.more} more` : ''}</div>
-      {v.differs && <div className="hd-sub hd-red" data-testid="inv-differs">{`Salary × terms now give ${inr(v.differs.gross)} – check the invoice`}</div>}
-      <FeeMath c={b} agreement={v.agreement} title="How it is worked out" />
+      <Checks list={checks} conflicts={conflicts} />
+      <FeeMath c={b} agree={v.expected} agreement={v.agreement} title={checks.length ? 'Invoice and agreement, side by side' : 'How it is worked out'} />
     </>
   );
 }
@@ -287,7 +320,7 @@ function Rows({ data, onClose, onRoll, rollBusy }) {
             <td><b className="hd-name">{r.candidate}</b>{(r.recruiter || (bdeView && r.bde)) && <div className="hd-sub">{r.recruiter ? `${r.recruiter}${r.recruiterSeat ? ` · ${r.recruiterSeat}` : ''}` : r.bde}</div>}<ReplacementTags row={r} onlyFor /></td>
             <td>{r.requirement}{r.reqCode && <div className="hd-sub">{r.reqCode}</div>}</td>
             <td>{r.client || '—'}</td>
-            {invCol && <td style={{ minWidth: 200 }}><InvoiceCell v={r.invoice} /></td>}
+            {invCol && <td style={{ minWidth: 220, maxWidth: 320 }}><InvoiceCell v={r.invoice} /></td>}
             <td><StatusChip status={r.step} tone={r.left ? 'red' : undefined} />{r.left && r.dropNote && <div className="hd-sub">{r.dropNote}</div>}<RejectWhy w={r.rejectWhy} /><ReplacementTags row={r} onlyBy /></td>
             {ivCol && <td><InterviewCell r={r} /></td>}
             <td>{joinList ? <JoinCell r={r} /> : <DueCell r={r} />}</td>
