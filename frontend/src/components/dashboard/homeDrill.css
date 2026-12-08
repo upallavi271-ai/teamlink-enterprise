@@ -42,4 +42,5 @@
 .hd-feetbl tr.hd-feehead td { font-weight: 600; color: #64748b; font-size: 11px; }
 .hd-terms { margin-top: 6px; display: grid; gap: 1px; white-space: normal; }
 .hd-terms-h { font-weight: 600; color: #334155; }
+.hd-terms-h.hd-amber { color: #b45309; }
 .hd-notes { font-style: italic; overflow-wrap: anywhere; }

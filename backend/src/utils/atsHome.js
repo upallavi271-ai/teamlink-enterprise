@@ -3630,7 +3630,7 @@ async function homeList(user, b, setId, q = {}) {
       const clientIds = [...new Set(pageJoined.map((r) => r.clientKey).filter((v) => v && v !== '__internal__'))];
       const [invs, cls, apps] = await Promise.all([
         prisma.invoice.findMany({ where: { candidateId: { in: cands }, status: { not: 'Cancelled' } }, select: { id: true, candidateId: true, requirementId: true, clientId: true, invoiceNumber: true, invoiceDate: true, dueDate: true, amount: true, gst: true, tds: true, gstPercent: true, tdsPercent: true, feePercent: true, offeredCtc: true, notes: true, receivedAmount: true, status: true, paidDate: true, createdAt: true } }).catch(() => []),
-        prisma.client.findMany({ where: { id: { in: clientIds } }, select: { id: true, paymentDue: true, paymentTerms: true, invoiceTrigger: true, guaranteePeriod: true, agreementFeePercent: true, feeType: true, feeAmount: true, gstApplicable: true, gstPercent: true, tdsApplicable: true, tdsPercent: true, commercialNotes: true, replacementTerms: true, specialTerms: true } }).catch(() => []),
+        prisma.client.findMany({ where: { id: { in: clientIds } }, select: { id: true, paymentDue: true, paymentTerms: true, invoiceTrigger: true, guaranteePeriod: true, agreementFeePercent: true, feeType: true, feeAmount: true, gstApplicable: true, gstPercent: true, tdsApplicable: true, tdsPercent: true, commercialNotes: true, replacementTerms: true, specialTerms: true, agreementStatus: true } }).catch(() => []),
         prisma.application.findMany({ where: { id: { in: pageJoined.map((r) => r.id) } }, select: { id: true, offeredCtc: true, joiningDate: true } }).catch(() => []),
       ]);
       const dueOf = new Map(cls.map((c) => [c.id, c.paymentDue || null]));
@@ -3658,6 +3658,10 @@ async function homeList(user, b, setId, q = {}) {
         if (!slabCache.has(c.id)) slabCache.set(c.id, await FC.slabsOf(c.id).catch(() => null));
         return slabCache.get(c.id);
       };
+      // each client's agreement step (Draft / With HR / With BDE TL / Sent / Signed / Active): only Signed or Active is a signed agreement
+      const AW = require('./agreementWorkflow'); // eslint-disable-line global-require
+      const wfOf = await AW.loadRows(clientIds).catch(() => new Map());
+      const stageInfo = (c) => { const st = AW.stageOf(c, wfOf.get(c.id) || null); return { stage: st, label: AW.labelOf(st, null) }; };
       const today = dateRange.istDayOf(new Date());
       for (const r of pageJoined) { // eslint-disable-line no-restricted-syntax
         if (r.clientKey === '__internal__') continue; // eslint-disable-line no-continue
@@ -3666,7 +3670,7 @@ async function homeList(user, b, setId, q = {}) {
         const ctcNow = Number(a.offeredCtc) > 0 ? Number(a.offeredCtc) : null;
         // eslint-disable-next-line no-await-in-loop
         const slabs = await slabsFor(c);
-        const agreement = c ? { ...JF.termsOf(c, creditOf.has(c.id) ? creditOf.get(c.id) : null), replacement: JF.replacementOf(c, a.joiningDate || r.joiningDate, today) } : null;
+        const agreement = c ? { ...JF.termsOf(c, creditOf.has(c.id) ? creditOf.get(c.id) : null, stageInfo(c)), replacement: JF.replacementOf(c, a.joiningDate || r.joiningDate, today) } : null;
         const mine = invs.filter((v) => v.candidateId === r.candidateId && (!v.requirementId || v.requirementId === r.requirementId) && (!r.clientKey || v.clientId === r.clientKey))
           .sort((x, y) => String(y.invoiceDate || '').localeCompare(String(x.invoiceDate || '')) || (y.createdAt - x.createdAt));
         const terms = dueOf.get(r.clientKey) || null;
@@ -3681,7 +3685,7 @@ async function homeList(user, b, setId, q = {}) {
         // agreement's sums use the invoice's salary when the ATS has none
         const billed = JF.billedOf(v, ctcNow);
         const expected = JF.expectedFor(c, ctcNow || billed.ctc, slabs);
-        const checks = JF.checkInvoice(billed, expected, ctcNow);
+        const checks = JF.checkInvoice(billed, expected, ctcNow, !agreement || agreement.signed !== false);
         r.invoice = { id: v.id, number: v.invoiceNumber || null, date: v.invoiceDate || null, due: v.dueDate || null, total, received: got, state, paidDate: v.paidDate || null, terms, more: mine.length - 1, billed, expected: checks.length ? expected : null, checks, agreement };
       }
     }

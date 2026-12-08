@@ -2,7 +2,8 @@
 // WHAT A CLIENT OWES FOR A JOINING, BY ITS OWN AGREEMENT (founder 2026-12-08: "andharki same vundavu, agreement lo terms & conditions.
 // agreements ni base cheskoni calculate avvali. be careful"). Read only: nothing here writes.
 //
-//   termsOf(client, creditDays)      the agreement's own terms as the client record holds them: fee rule, GST, TDS, payment, replacement,
+//   termsOf(client, creditDays, stage)  the agreement's own terms as the client record holds them: fee rule, GST, TDS, payment, replacement,
+//                                    and signed: true only for a Signed / Active agreement (a Draft's terms are only typed on the record),
 //                                    and the agreement's written notes (commercial notes / replacement terms / special terms)
 //   noteConflicts(client)            where the written notes say something else than the fields the sums use (a fee %, "20 days of
 //                                    salary", "Replacement: 2 Months" / "No") - shown so somebody checks; the sums never guess from words
@@ -96,8 +97,12 @@ function noteConflicts(client) {
   return out;
 }
 
-function termsOf(client, creditDays = null) {
+// stage = the agreement's step (agreementWorkflow.stageOf / labelOf): only Signed or Active is a signed agreement (founder 2026-12-08, Nova:
+// "nova ki asalu agreement ey ledhu kadha?" - a Draft still with the BDE is NOT an agreement; its terms are only typed on the client record)
+const SIGNED = ['SIGNED', 'ACTIVE'];
+function termsOf(client, creditDays = null, stage = null) {
   if (!client) return null;
+  const st = (stage && stage.stage) || String(client.agreementStatus || 'DRAFT').toUpperCase();
   const def = TAX.defaultsFor(client, {}, { gst: 0, tds: 0 });
   const payment = creditDays != null ? `${creditDays} days after invoice (credit period)` : (client.paymentDue || client.paymentTerms || null);
   const notes = [client.commercialNotes, client.replacementTerms && `Replacement: ${client.replacementTerms}`, client.specialTerms && `Special terms: ${client.specialTerms}`]
@@ -109,6 +114,9 @@ function termsOf(client, creditDays = null) {
     payment,
     notes: notes ? notes.slice(0, 400) : null,
     conflicts: noteConflicts(client),
+    signed: SIGNED.includes(st),
+    stage: st,
+    stageLabel: (stage && stage.label) || null,
   };
 }
 
@@ -152,17 +160,18 @@ function billedOf(v, ctcNow = null) {
 
 // where the raised invoice and its agreement differ today, each with what it does to the money; tone 'red' when the invoice total is off,
 // 'amber' when only the amount the client sends (TDS) is. 8.33% taken exactly or as one twelfth (₹19,992 or ₹20,000 on ₹2,40,000) is the same fee.
-function checkInvoice(billed, expected, ctcNow) {
+function checkInvoice(billed, expected, ctcNow, signed = true) {
   const out = [];
+  const says = signed ? 'the agreement says' : 'the client record says (no signed agreement)';
   if (!billed || billed.waits || !expected) return out;
   const fixed = expected.feePercent == null;
   if (!fixed && billed.feePercent != null) {
     const tol = billed.feePercentSaved ? 0.005 : 0.05;
     if (Math.abs(billed.feePercent - expected.feePercent) > tol) {
-      out.push({ tone: 'red', text: `Fee: the invoice took ${pct(billed.feePercent)} (${inr(billed.fee)}), the agreement says ${pct(expected.feePercent)}.` });
+      out.push({ tone: 'red', text: `Fee: the invoice took ${pct(billed.feePercent)} (${inr(billed.fee)}), ${says} ${pct(expected.feePercent)}.` });
     }
   } else if (fixed && !expected.waits && Math.abs((expected.fee || 0) - billed.fee) > 1) {
-    out.push({ tone: 'red', text: `Fee: the invoice took ${inr(billed.fee)}, the agreement says ${inr(expected.fee)}.` });
+    out.push({ tone: 'red', text: `Fee: the invoice took ${inr(billed.fee)}, ${says} ${inr(expected.fee)}.` });
   }
   if (billed.ctc && ctcNow && !near(billed.ctc, ctcNow)) {
     out.push({ tone: 'red', text: `Salary: the invoice used ${inr(billed.ctc)} a year${billed.monthlySalary ? ` (${inr(billed.monthlySalary)} a month)` : ''}, the ATS now has ${inr(ctcNow)} a year.` });

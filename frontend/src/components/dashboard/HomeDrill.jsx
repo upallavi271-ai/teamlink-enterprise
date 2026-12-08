@@ -239,7 +239,7 @@ function FeeMath({ c, agree, agreement, title }) {
       {c && c.waits && <div className="hd-sub">{`Fee: ${c.basis || 'waits for the salary'} – fills in once the CTC is entered`}</div>}
       {a && (
         <table className="hd-feetbl"><tbody>
-          {b && <tr className="hd-feehead"><td /><td className="num">Invoice</td><td className="num">Agreement</td></tr>}
+          {b && <tr className="hd-feehead"><td /><td className="num">Invoice</td><td className="num">{agreement && agreement.signed === false ? 'Client record' : 'Agreement'}</td></tr>}
           {a.map(([k, v, sum], i) => (
             <tr key={k} className={sum ? 'hd-feesum' : ''}>
               <td>{b && i > 0 && b[i] && b[i][0] !== k ? `${k} / ${b[i][0].replace(/^[–+] /, '')}` : k}</td>
@@ -251,7 +251,12 @@ function FeeMath({ c, agree, agreement, title }) {
       )}
       {agreement && (
         <div className="hd-sub hd-terms">
-          <div className="hd-terms-h">This client&apos;s agreement</div>
+          {agreement.signed === false ? (
+            <>
+              <div className="hd-terms-h hd-amber">{`No signed agreement${agreement.stageLabel ? ` (${agreement.stageLabel})` : ''}`}</div>
+              <div className="hd-amber">These are only the terms typed on the client record.</div>
+            </>
+          ) : <div className="hd-terms-h">This client&apos;s agreement</div>}
           {c && c.basis && <div>{`Fee: ${(agree || c).basis}`}</div>}
           {agreement.gst && <div>{agreement.gst}</div>}
           {agreement.tds && <div>{agreement.tds}</div>}
@@ -274,20 +279,28 @@ function Checks({ list = [], conflicts = [] }) {
     </div>
   );
 }
+// no signed agreement (a Draft / with HR / with the BDE TL / sent, not signed): said in the cell, not only inside "How it is worked out" (2026-12-08)
+function Unsigned({ a }) {
+  if (!a || a.signed !== false) return null;
+  return <div className="hd-sub hd-amber" data-testid="inv-unsigned">{`⚠ No signed agreement${a.stageLabel ? ` (${a.stageLabel})` : ''}`}</div>;
+}
 function InvoiceCell({ v }) {
   if (!v) return <span className="hd-sub">—</span>;
   const conflicts = (v.agreement && v.agreement.conflicts) || [];
+  const unsigned = !!(v.agreement && v.agreement.signed === false);
+  const by = unsigned ? 'By the client record' : 'By the agreement';
   if (v.none) {
     const e = v.expected;
     return (
       <>
         <span className="hd-sub" style={{ color: '#b45309', fontWeight: 600 }}>No invoice yet</span>
-        {e && !e.waits && <div className="hd-sub" data-testid="inv-expected">{`By the agreement: ${inr(e.gross)} · client sends ${inr(e.receive)}`}</div>}
+        {e && !e.waits && <div className="hd-sub" data-testid="inv-expected">{`${by}: ${inr(e.gross)} · client sends ${inr(e.receive)}`}</div>}
         {e && !e.waits && e.feePercent != null && <div className="hd-sub">{`Fee ${pctTxt(e.feePercent)} of ${e.ctc ? inr(e.ctc) : 'the salary'}`}</div>}
         {e && e.waits && <div className="hd-sub hd-red">Fee waits for the salary (CTC)</div>}
         {!e && v.terms && <div className="hd-sub">{`Pay: ${v.terms}`}</div>}
+        <Unsigned a={v.agreement} />
         <Checks conflicts={conflicts} />
-        <FeeMath c={e} agreement={v.agreement} title="How much, by the agreement" />
+        <FeeMath c={e} agreement={v.agreement} title={unsigned ? 'How much, by the client record' : 'How much, by the agreement'} />
       </>
     );
   }
@@ -301,8 +314,9 @@ function InvoiceCell({ v }) {
       {b && !b.waits && b.tds > 0 && v.state !== 'Paid' && <div className="hd-sub" data-testid="inv-receive">{`Client sends ${inr(b.receive)} (after TDS)`}</div>}
       {b && b.waits && <div className="hd-sub hd-red">Fee waits for the salary (CTC)</div>}
       <div className="hd-sub">{v.state === 'Paid' ? (v.paidDate ? `Paid ${shortDate(v.paidDate)}` : 'Paid') : (v.due ? `Due ${shortDate(v.due)}` : (v.terms ? `Pay: ${v.terms}` : ''))}{v.more > 0 ? ` · +${v.more} more` : ''}</div>
+      <Unsigned a={v.agreement} />
       <Checks list={checks} conflicts={conflicts} />
-      <FeeMath c={b} agree={v.expected} agreement={v.agreement} title={checks.length ? 'Invoice and agreement, side by side' : 'How it is worked out'} />
+      <FeeMath c={b} agree={v.expected} agreement={v.agreement} title={checks.length ? (unsigned ? 'Invoice and client record, side by side' : 'Invoice and agreement, side by side') : 'How it is worked out'} />
     </>
   );
 }
