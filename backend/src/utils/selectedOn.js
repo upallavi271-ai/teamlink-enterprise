@@ -10,6 +10,10 @@
 //     came in on 28 Nov - 1 Dec for interviews held in Aug - Nov): the interview day it carries, since the import's own date is not a
 //     selection date; with no interview day it gives no date,
 // and never later than the joining day for someone who joined with a typed joining date (a joining entered late, all steps clicked that day).
+// ENTERED LATE (founder 2026-12-08: "vaallu yeppudo select ithey ee month lo endhuku chupisthundhi" - Karthik interviewed 30 Jul, Ramesh 12 Mar,
+// both marked Selected by hand on 7 Dec and counted as December): a Selected that a person records (a feedback or a step move) more than
+// LATE_DAYS after the interview counts on the INTERVIEW day, like a sheet import - the click is catching up, not the decision. Recorded within
+// LATE_DAYS of the interview it counts on the day it was recorded (the client's decision usually comes a few days after the interview).
 // Only for an application that reached Selected or further (a step move, or its stage now) and is not back BEFORE Selected now: someone
 // moved back to an interview step (founder 2026-12-03: "selected for 2nd round", not a final selection) was not selected. Someone selected
 // and later rejected, put on hold or dropped still counts on the day they were selected. Read-only; cached for a minute.
@@ -24,6 +28,7 @@ const BEFORE_SELECTED = ['NEW', 'SOURCED', 'SCREENING', 'RECRUITER_REVIEW', 'REC
   'CLIENT_SHORTLISTED', 'INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED', 'AI_INTERVIEW', 'AI_INTERVIEW_COMPLETED'];
 const SHEET_COPY = /^\s*from the interview sheet/i; // a feedback copied from an interview sheet starts with these words
 const TTL_MS = 60 * 1000;
+const LATE_DAYS = 7; // a Selected recorded more than this many days after the interview counts on the interview day
 let CACHE = { at: 0, map: new Map(), p: null };
 
 const ms = (v) => { if (!v) return null; const t = new Date(v).getTime(); return Number.isNaN(t) ? null : t; };
@@ -46,12 +51,14 @@ async function build() {
   }
   const best = new Map();
   const ivDay = (id, at) => { const a = apps.get(id); const iv = a ? ms(a.interviewAt) : null; return iv != null && at != null && iv <= at ? iv : null; };
+  // a person's Selected: the day it was recorded, or the interview day when it was recorded more than LATE_DAYS after the interview
+  const personDay = (id, at) => { const iv = ivDay(id, at); return iv != null && at - iv > LATE_DAYS * 86400000 ? iv : at; };
   const offer = (id, t) => { if (t == null || !apps.has(id)) return; const cur = best.get(id); if (cur == null || t < cur) best.set(id, t); };
   const joinedSeen = new Set();
   evs.forEach((e) => {
     if (e.fromStage && SELECTED_ON.includes(e.fromStage)) return; // a move between two selected steps is not the selection
     if (/import/i.test(e.action || '')) { offer(e.applicationId, ivDay(e.applicationId, ms(e.createdAt))); return; }
-    offer(e.applicationId, ms(e.createdAt));
+    offer(e.applicationId, personDay(e.applicationId, ms(e.createdAt)));
   });
   evs.forEach((e) => { if (JOINED.includes(e.toStage)) joinedSeen.add(e.applicationId); });
   fbs.forEach((f) => {
@@ -59,7 +66,7 @@ async function build() {
     // copied in from an interview sheet by a person (founder 2026-12-08: Riyaz, interviewed 5 Oct, typed in from Bhavana's sheet on 7 Dec,
     // showed as Selected this month): the interview day it carries, the same as a sheet import
     const fromSheet = SHEET_COPY.test(String(f.overall || ''));
-    offer(f.applicationId, f.submittedById && !fromSheet ? ms(f.createdAt) : ivDay(f.applicationId, ms(f.createdAt)));
+    offer(f.applicationId, f.submittedById && !fromSheet ? personDay(f.applicationId, ms(f.createdAt)) : ivDay(f.applicationId, ms(f.createdAt)));
   });
   // back before Selected now, or REJECTED now (founder 2026-12-03: "selected lo rejected endhuku vacharu?" - a clean-up that marked a rejected
   // person Joined for a few minutes, or a selection that ended in a reject): not selected
@@ -89,4 +96,4 @@ async function map({ fresh = false } = {}) {
 const peek = () => CACHE.map;
 const istDay = (t) => (t == null ? null : new Date(t + 330 * 60000).toISOString().slice(0, 10));
 
-module.exports = { map, peek, istDay, SELECTED_ON };
+module.exports = { map, peek, istDay, SELECTED_ON, LATE_DAYS };
