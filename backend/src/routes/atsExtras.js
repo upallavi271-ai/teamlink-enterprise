@@ -908,6 +908,8 @@ router.post('/interviews/:id/no-show', async (req, res) => {
 // edit"): one window changes the day and time, type, mode, interviewer, round, place and meeting link. A new day / time is a reschedule
 // (history kept, count + 1, everyone told, invite re-sent); a time between 9 PM and 7 AM asks once more (2:45 AM was saved for a
 // 2:45 PM interview); saving the same thing twice changes nothing.
+// an interview already held: a time given now is the time it was held, and nobody is sent a new invite for it
+const DONE_NO_TIME = ['COMPLETED', 'PENDING_FEEDBACK', 'FEEDBACK_SUBMITTED'];
 router.put('/interviews/:id/details', async (req, res) => {
   const app = await loadInterview(req, res);
   if (!app) return;
@@ -937,13 +939,19 @@ router.put('/interviews/:id/details', async (req, res) => {
     if (r !== (app.interviewRound || 1)) { data.interviewRound = r; changes.push(['Round', String(app.interviewRound || 1), String(r)]); }
   }
   let when = null;
+  let pastTime = false;
   if (b.date || b.time) {
     const date = str(b.date, 10); const time = str(b.time, 5);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return res.status(400).json({ error: 'Pick the date and the time.' });
     when = new Date(`${date}T${time}:00+05:30`); // India time, written out
     if (Number.isNaN(when.getTime())) return res.status(400).json({ error: 'That date or time is not valid.' });
     if (app.interviewAt && Math.abs(new Date(app.interviewAt).getTime() - when.getTime()) < 60000) when = null; // the same time: not a move
-    else {
+    else if (when.getTime() < Date.now() - 5 * 60000 && DONE_NO_TIME.includes(app.interviewStatus)) {
+      // AN INTERVIEW THAT IS ALREADY DONE GETS THE TIME IT WAS HELD (founder 2026-12-08: Divya's round 1 conference call was held on
+      // 7 Dec 4 PM, but she was moved to Interview done with no time, so no month counted her): the past day is recorded as it was -
+      // not a reschedule, the status stays, nobody is told and no invite goes.
+      pastTime = true;
+    } else {
       if (when.getTime() < Date.now() - 5 * 60000) return res.status(400).json({ error: 'That time has already passed - pick a later time.' });
       const hh = Number(time.slice(0, 2));
       if ((hh >= 21 || hh < 7) && !b.nightOk) {
@@ -954,11 +962,16 @@ router.put('/interviews/:id/details', async (req, res) => {
   }
   if (!when && !changes.length) return res.status(200).json({ ok: true, unchanged: true, message: 'Nothing changed.' });
   const reason = str(b.reason, 300) || 'Interview details edited';
-  if (when) {
+  if (when && pastTime) data.interviewAt = when;
+  else if (when) {
     data.interviewAt = when; data.interviewStatus = 'RESCHEDULED'; data.interviewRescheduleCount = (app.interviewRescheduleCount || 0) + 1; data.interviewCancelReason = null;
   }
   await prisma.application.update({ where: { id: app.id }, data });
-  if (when) {
+  if (when && pastTime) {
+    const fromSlot = app.interviewAt ? app.interviewAt.toISOString() : '—';
+    await recordEvent(app.id, app.interviewStatus, { reason: `Interview time recorded (it was held then) — ${reason}`, by: req.user.name, fromSlot: app.interviewAt ? fromSlot : null, toSlot: when.toISOString() });
+    await logAudit({ userId: req.user.id, action: `Interview time recorded — ${reason}`, entity: 'Application', entityId: app.id, fromValue: fromSlot, toValue: when.toISOString() });
+  } else if (when) {
     const fromSlot = app.interviewAt ? app.interviewAt.toISOString() : '—';
     await recordEvent(app.id, 'RESCHEDULED', { reason, by: req.user.name, fromSlot, toSlot: when.toISOString() });
     await logAudit({ userId: req.user.id, action: `Interview rescheduled — ${reason}`, entity: 'Application', entityId: app.id, fromValue: fromSlot, toValue: when.toISOString() });
@@ -967,7 +980,7 @@ router.put('/interviews/:id/details', async (req, res) => {
     await logAudit({ userId: req.user.id, action: `Interview ${label.toLowerCase()} changed`, entity: 'Application', entityId: app.id, fromValue: String(from), toValue: String(to), reason }); // eslint-disable-line no-await-in-loop
   }
   // the new time / place reaches everyone, and the calendar invite is sent again (never blocks the save)
-  if (when || changes.some(([l]) => ['Mode', 'Location', 'Meeting link'].includes(l))) {
+  if (!pastTime && !DONE_NO_TIME.includes(app.interviewStatus) && (when || changes.some(([l]) => ['Mode', 'Location', 'Meeting link'].includes(l)))) {
     await require('../utils/interviewNotices').announceInterview(app.id, 'rescheduled', { actor: req.user, fromSlot: app.interviewAt, reason, candidateEmail: false }).catch(() => {}); // eslint-disable-line global-require
     await require('../utils/interviewMeet').sendInvites(app.id, 'rescheduled', { actor: req.user, fromSlot: app.interviewAt, reason }).catch(() => {}); // eslint-disable-line global-require
   }

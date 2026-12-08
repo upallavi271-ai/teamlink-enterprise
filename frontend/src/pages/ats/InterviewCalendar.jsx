@@ -916,8 +916,12 @@ export default function InterviewCalendar() {
       if (r.droppedOn) { const t = new Date(`${r.droppedOn}T12:00:00+05:30`); if (t >= ms && t < me) { out.dropM += 1; if (r.dropKind === 'left') out.dropLeft += 1; else out.dropNo += 1; } }
       // REJECTED (founder 2026-12-07: "rejected card kuda vundali"): at Rejected, the day of the rejection this month
       if (r.stage === 'REJECTED' && r.rejectedOn) { const t = new Date(r.rejectedOn); if (t >= ms && t < me) out.rejM += 1; }
-      if (['CANCELLED', 'NO_SHOW'].includes(r.status)) out.cxl += 1;
-      if (r.status === 'RESCHEDULED') out.moved += 1;
+      // MOVED / DID NOT ATTEND (THIS MONTH) (founder 2026-12-08: "idhi kuda ee month lo ney anipisthundhi?" - a 20 Nov 2024 no-show showed):
+      // only the interviews whose day is in this month, like the other "(this month)" cards
+      const ivT = r.interviewAt ? new Date(r.interviewAt) : null;
+      const ivThisMonth = !!ivT && ivT >= ms && ivT < me;
+      if (ivThisMonth && ['CANCELLED', 'NO_SHOW'].includes(r.status)) out.cxl += 1;
+      if (ivThisMonth && r.status === 'RESCHEDULED') out.moved += 1;
     });
     return out;
   }, [filtered]);
@@ -1096,10 +1100,10 @@ export default function InterviewCalendar() {
           onClick={() => openList('all', { label: 'Rejected this month', test: (r) => r.stage === 'REJECTED' && !!r.rejectedOn && inMonthOf(r.rejectedOn) })}
         />
         <KpiTile
-          icon="x" tone="red" label="Moved / did not attend" value={kpi.cxl + kpi.moved} loading={!loaded}
+          icon="x" tone="red" label="Moved / did not attend (this month)" value={kpi.cxl + kpi.moved} loading={!loaded}
           sub={`${kpi.cxl.toLocaleString('en-IN')} cancelled / no-show · ${kpi.moved.toLocaleString('en-IN')} moved`}
           title="Cancelled, did not attend, or moved to a new time — none of them rejects the candidate"
-          onClick={() => openList('all', { label: 'Cancelled / rescheduled', test: (r) => ['CANCELLED', 'NO_SHOW', 'RESCHEDULED'].includes(r.status) })}
+          onClick={() => openList('all', { label: 'Cancelled / rescheduled this month', test: (r) => ['CANCELLED', 'NO_SHOW', 'RESCHEDULED'].includes(r.status) && inThisMonth(r) })}
         />
         <KpiTile
           icon="chat" tone="violet" label="Interview done, no feedback" value={cards.feedback} loading={!loaded}
