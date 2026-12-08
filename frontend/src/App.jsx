@@ -160,6 +160,7 @@ import Partners from './pages/admin/Partners.jsx'; // Admin → Company Setup �
 import MessageTemplates from './pages/admin/MessageTemplates.jsx'; // Admin → Company Setup → Message templates
 import { usePartnerRedirect } from './pages/partner/partnerGate.js';
 import { useAuth } from './context/AuthContext.jsx';
+import ClientOnly from './pages/portal/ClientOnly.jsx'; // the client screens: a staff login goes to its own home (2026-12-08)
 // SOMEONE WHO HAS LEFT (Exited / Relieved): one limited page, nothing else (founder 2026-11-14) - their own attendance, leave records, offer and joining letter.
 import FormerShell from './pages/FormerShell.jsx';
 
@@ -351,12 +352,12 @@ export default function App() {
             client can never land on the internal workspace above. */}
         <Route path="client-portal" element={<ClientJobPortal />} />
         {/* The "Social posts" client login (the phone app's client login, 2026-11-25): posts to approve / approved and posted / their social accounts. */}
-        <Route path="client-home" element={<ClientHome />} />
-        <Route path="client-posts" element={<ClientPosts />} />
-        <Route path="client-accounts" element={<ClientAccounts />} />
-        <Route path="client-leads" element={<ClientLeads />} />
-        <Route path="client-plan" element={<ClientPlan />} />
-        <Route path="client-reports" element={<ClientReports />} />
+        <Route path="client-home" element={<ClientOnly><ClientHome /></ClientOnly>} />
+        <Route path="client-posts" element={<ClientOnly><ClientPosts /></ClientOnly>} />
+        <Route path="client-accounts" element={<ClientOnly><ClientAccounts /></ClientOnly>} />
+        <Route path="client-leads" element={<ClientOnly><ClientLeads /></ClientOnly>} />
+        <Route path="client-plan" element={<ClientOnly><ClientPlan /></ClientOnly>} />
+        <Route path="client-reports" element={<ClientOnly><ClientReports /></ClientOnly>} />
         {/* Clients · Requirements · Agreements · Job Portal are one module;
             each tab keeps its own route so it stays bookmarkable. Job Portal
             is another agent's screen — see components/ClientModuleTabs.jsx. */}

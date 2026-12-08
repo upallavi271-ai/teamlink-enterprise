@@ -144,7 +144,7 @@ const admin = { id: 'u-admin', name: 'Reportstaff Admin', role: 'SUPER_ADMIN', a
 
   // 7. the screens are wired
   const F = path.join(BACK, '..', 'frontend', 'src'); const rd = (p) => fs.readFileSync(path.join(F, p), 'utf8');
-  assert.ok(/path="client-reports" element={<ClientReports \/>}/.test(rd('App.jsx')) && /'\/client-reports', 'Reports'/.test(rd('nav.js')) && /to: '\/client-reports', label: 'Reports'/.test(rd('components/ClientTabBar.jsx')));
+  assert.ok(/path="client-reports" element={<ClientOnly><ClientReports \/><\/ClientOnly>}/.test(rd('App.jsx')) && /'\/client-reports', 'Reports'/.test(rd('nav.js')) && /to: '\/client-reports', label: 'Reports'/.test(rd('components/ClientTabBar.jsx')));
   assert.ok(/repeat\(5,/.test(rd('components/clientTabBar.css')) && /Share with client/.test(rd('components/omni/pages/MkServicesPage.jsx')) && /report\/share/.test(rd('components/omni/pages/MkServicesPage.jsx')));
   console.log('PASS wiring: route, menu, phone tab, staff button');
   console.log('client reports tests: all passed');
