@@ -7,6 +7,7 @@
 //   GET  /dashboard?month=YYYY-MM   the dashboard: numbers, posts by platform and by day, the plan and what is delivered, the accounts, what waits for the client
 //   GET  /leads?month=YYYY-MM   the company's own enquiries, only where the team switched that on (marketing/clientLeads.js)
 //   GET  /reports, /reports/:rid   the monthly reports the team shared with the company (marketing/monthlyReport.js), read only
+//   GET  /brand, PUT /brand   the company's brand kit: logo + two colours, used by every new request (marketing/clientBrandKit.js, 2026-12-08)
 //   GET  /:id         one post: the picture / video / words, the accounts and exact words it will be posted with
 //   POST /:id/decision  { decision: 'approve' | 'reject', comment, allowPosting, planKey }   a rejection needs a reason; the name is the login's own
 // Behind login (requireAuth) + the client wall (utils/externalPortalAuth.js allows /api/portal/client/*) + the "Approve our creative work" tick, and ONLY the login's own company's rows.
@@ -39,6 +40,9 @@ router.get('/leads', wrap(async (req, res) => {
 const company = async (req, res) => { const c = await Phone.companyOf(req.user); if (!c) res.status(404).json({ error: 'Your company record was not found: contact TeamLink.' }); return c; };
 router.get('/reports', wrap(async (req, res) => { const c = await company(req, res); return c && send(res, await require('../marketing/monthlyReport').forClientLogin(c)); })); // eslint-disable-line global-require
 router.get('/reports/:rid', wrap(async (req, res) => { const c = await company(req, res); return c && send(res, await require('../marketing/monthlyReport').oneForClientLogin(c, req.params.rid)); })); // eslint-disable-line global-require
+// (2026-12-08) the brand kit: the company comes from the login, never the address. Ahead of /:id.
+router.get('/brand', wrap(async (req, res) => { const c = await company(req, res); return c && send(res, await require('../marketing/clientBrandKit').forClientLogin(c)); })); // eslint-disable-line global-require
+router.put('/brand', wrap(async (req, res) => { const c = await company(req, res); return c && send(res, await require('../marketing/clientBrandKit').save(req.user, c, req.body || {})); })); // eslint-disable-line global-require
 router.get('/:id',wrap(async (req, res) => send(res, await Phone.view(req.user, req.params.id))));
 router.post('/:id/decision', wrap(async (req, res) => send(res, await Phone.decide(req.user, req.params.id, req.body || {}))));
 router.post('/:id/allow-posting', wrap(async (req, res) => send(res, await Phone.allowPosting(req.user, req.params.id, req.body || {}))));

@@ -18,6 +18,7 @@ import ClientPosts from './pages/portal/ClientPosts.jsx'; // the "Social posts" 
 import ClientAccounts from './pages/portal/ClientAccounts.jsx';
 import ClientPlan from './pages/portal/ClientPlan.jsx'; // the same client login: My plan, the free week, paying online (2026-12-08)
 import ClientReports from './pages/portal/ClientReports.jsx'; // the same client login: the monthly reports the team shared (2026-12-08)
+import ClientBrand from './pages/portal/ClientBrand.jsx'; // the same client login: Brand kit, its logo + colours for every new request (2026-12-08)
 import ClientAsk from './pages/portal/ClientAsk.jsx'; // the same client login: Ask for a post, into AI Marketing > Client projects (2026-12-08)
 import ClientHome from './pages/portal/ClientHome.jsx'; // the "Social posts" client login's dashboard (2026-11-25)
 import Clients from './pages/Clients.jsx';
@@ -360,6 +361,7 @@ export default function App() {
         <Route path="client-plan" element={<ClientOnly><ClientPlan /></ClientOnly>} />
         <Route path="client-reports" element={<ClientOnly><ClientReports /></ClientOnly>} />
         <Route path="client-ask" element={<ClientOnly><ClientAsk /></ClientOnly>} />
+        <Route path="client-brand" element={<ClientOnly><ClientBrand /></ClientOnly>} />
         {/* Clients · Requirements · Agreements · Job Portal are one module;
             each tab keeps its own route so it stays bookmarkable. Job Portal
             is another agent's screen — see components/ClientModuleTabs.jsx. */}

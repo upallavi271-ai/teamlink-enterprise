@@ -23,6 +23,7 @@ export const CLIENT_NAV_ICON = {
   '/client-leads': ICON.leads,
   '/client-reports': ICON.reports,
   '/client-plan': ICON.plan,
+  '/client-brand': <><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.9 1.2-1.8l-.4-.9c-.5-1 .3-2.3 1.4-2.3H17a4 4 0 0 0 4-4c0-5-4-9-9-9z" /><circle cx="7.5" cy="11" r="1" /><circle cx="10" cy="7.5" r="1" /><circle cx="14.5" cy="7.5" r="1" /></>,
   '/client-ask': <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M12 8v8M8 12h8" /></>,
 };
 const TABS = [

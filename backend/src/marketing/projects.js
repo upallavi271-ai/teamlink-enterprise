@@ -265,6 +265,9 @@ async function create(u, b = {}) {
   if (v.brief.length < 10) return { error: 'Write the brief the client gave, in a sentence or two.', status: 400 };
   const dept = S.clip(b.department, 60) || (A.departmentsOf(u).length === 1 ? A.departmentsOf(u)[0] : S.clip(u.department, 60));
   if (dept && !A.mayDepartment(u, dept)) return { error: 'That department is not yours.', status: 403 };
+  const kit = b.clientId ? await brandKitOf(S.clip(b.clientId, 40)) : null; // 2026-12-08: the client's brand kit fills the logo / colours the team did not give
+  if (kit && !v.logoData && kit.logoData) v.logoData = kit.logoData;
+  if (kit && !v.colors && kit.colors) v.colors = kit.colors;
   const id = S.newId('prj'); const now = Date.now(); const accept = b.accept === true;
   await S.run(`INSERT INTO "${T}" (id, title, clientId, clientName, contactName, contactEmail, contactPhone, source, occasion, brief, deliverable, platforms, handles, caption, dueDate, status, logoData, colors, department, ownerId, ownerName, createdById, createdByName, acceptedAt, acceptedByName, createdAt, updatedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     id, S.clip(b.title, 120) || `${v.clientName}: ${v.occasion}`, S.clip(b.clientId, 40) || null, v.clientName, v.contactName || null, v.contactEmail || null, v.contactPhone || null, v.source, v.occasion, v.brief, v.deliverable,
@@ -287,8 +290,9 @@ async function invite(u, b = {}) {
   if (email && !/^\S+@\S+\.\S+$/.test(email)) return { error: 'That email address does not look right.', status: 400 };
   const dept = S.clip(b.department, 60) || (A.departmentsOf(u).length === 1 ? A.departmentsOf(u)[0] : S.clip(u.department, 60));
   const id = S.newId('prj'); const now = Date.now();
-  await S.run(`INSERT INTO "${T}" (id, title, clientId, clientName, contactName, contactEmail, contactPhone, source, status, department, ownerId, ownerName, createdById, createdByName, createdAt, updatedAt) VALUES (?,?,?,?,?,?,?,'link','invited',?,?,?,?,?,?,?)`,
-    id, `${clientName}: new request`, S.clip(b.clientId, 40) || null, clientName, S.clip(b.contactName, 120) || null, email || null, S.clip(b.contactPhone, 30) || null, dept || null, u.id, S.clip(u.name, 80), u.id, S.clip(u.name, 80), now, now);
+  const kit = b.clientId ? await brandKitOf(S.clip(b.clientId, 40)) : null; // 2026-12-08: the client's brand kit, so the request form starts with it
+  await S.run(`INSERT INTO "${T}" (id, title, clientId, clientName, contactName, contactEmail, contactPhone, source, status, logoData, colors, department, ownerId, ownerName, createdById, createdByName, createdAt, updatedAt) VALUES (?,?,?,?,?,?,?,'link','invited',?,?,?,?,?,?,?,?,?)`,
+    id, `${clientName}: new request`, S.clip(b.clientId, 40) || null, clientName, S.clip(b.contactName, 120) || null, email || null, S.clip(b.contactPhone, 30) || null, (kit && kit.logoData) || null, kit && kit.colors ? JSON.stringify(kit.colors) : null, dept || null, u.id, S.clip(u.name, 80), u.id, S.clip(u.name, 80), now, now);
   await event(id, 'invited', u.name, `Request link made for ${clientName}`);
   await logAudit({ userId: u.id, actorName: u.name, action: 'Omni-Channel AI Marketing: client request link made', entity: T, entityId: id, toValue: clientName });
   return { project: (await shortRow(id)) };
@@ -1095,7 +1099,7 @@ async function publicSubmitRequest(token, b = {}) {
   if (!v.platforms.length) return { error: 'Pick where it will be posted.', status: 400 };
   const now = Date.now();
   await S.run(`UPDATE "${T}" SET title = ?, contactName = ?, contactEmail = ?, contactPhone = ?, occasion = ?, brief = ?, deliverable = ?, platforms = ?, handles = ?, dueDate = ?, logoData = ?, colors = ?, source = ?, status = 'request', createdAt = ?, updatedAt = ? WHERE id = ? AND status = 'invited'`,
-    `${r.clientName}: ${v.occasion}`, v.contactName, v.contactEmail || null, v.contactPhone || null, v.occasion, v.brief, v.deliverable, JSON.stringify(v.platforms), v.handles || null, v.dueDate || null, v.logoData, v.colors ? JSON.stringify(v.colors) : null, via, now, now, r.id);
+    `${r.clientName}: ${v.occasion}`, v.contactName, v.contactEmail || null, v.contactPhone || null, v.occasion, v.brief, v.deliverable, JSON.stringify(v.platforms), v.handles || null, v.dueDate || null, v.logoData, v.colors ? JSON.stringify(v.colors) : (r.colors || null), via, now, now, r.id); // no colours picked: the request keeps its own (the brand kit, 2026-12-08)
   await event(r.id, 'request', `${v.contactName} (client: ${r.clientName})`, `Request sent by the client: ${v.occasion}`);
   await makeDraft(r.id, 'TeamLink');
   await tellTeam(r, `New client request: ${S.clip(r.clientName, 60)}`, `${v.contactName} asked for "${S.clip(v.occasion, 80)}". Open Omni-Channel > AI Marketing > Client projects to accept it.`);
@@ -1168,6 +1172,8 @@ async function publicChanges(token, b = {}, ip = '') {
 // starts a new one from their own account: it opens the same request form as the private link, then waits for the team to accept it. The private link of each project is handed out
 // here only, to a login that belongs to that company (a project matches by the client record, or by the company name when it was made before a record was picked). The page the
 // client works in is the same one the private link opens (ClientProjectPage), so choosing the option you like IS the approval, signed by the person's own login name.
+// the company's brand kit for a new request (marketing/clientBrandKit.js): { logoData, colors } or null; never stops a request
+async function brandKitOf(clientId) { if (!clientId) return null; try { return await require('./clientBrandKit').forProject(clientId); } catch { return null; } } // eslint-disable-line global-require
 const STATUS_WORDS = { invited: 'Tell us what you need', request: 'We have your request', working: 'We are working on it', awaiting_client: 'Waiting for your choice', approved: 'You chose: we will post it', posted: 'Posted', declined: 'Not taken up' };
 async function clientRecordOf(u) {
   if (!u || !u.clientId) return null;
@@ -1203,10 +1209,14 @@ async function portalStart(u) {
   const c = await clientRecordOf(u);
   if (!c) return { error: 'Your company record was not found: contact TeamLink.', status: 404 };
   const open = (await S.q(`SELECT * FROM "${T}" WHERE deletedAt IS NULL AND status = 'invited' AND source = 'portal' AND clientId = ? ORDER BY createdAt DESC LIMIT 1`, c.id))[0];
-  if (open) return { token: tokenOf(open.id), id: open.id, reused: true };
+  const kit = await brandKitOf(c.id); // 2026-12-08: the company's brand kit (logo + colours) goes with every new request
+  if (open) {
+    if (kit) await S.run(`UPDATE "${T}" SET logoData = COALESCE(?, logoData), colors = COALESCE(?, colors) WHERE id = ? AND status = 'invited'`, kit.logoData, kit.colors ? JSON.stringify(kit.colors) : null, open.id);
+    return { token: tokenOf(open.id), id: open.id, reused: true };
+  }
   const id = S.newId('prj'); const now = Date.now();
-  await S.run(`INSERT INTO "${T}" (id, title, clientId, clientName, contactName, contactEmail, source, status, createdByName, createdAt, updatedAt) VALUES (?,?,?,?,?,?, 'portal', 'invited', ?, ?, ?)`,
-    id, `${c.name}: new request`, c.id, c.name, S.clip(u.name, 120) || null, S.clip(u.email, 160) || null, `${S.clip(u.name, 70)} (client login)`, now, now);
+  await S.run(`INSERT INTO "${T}" (id, title, clientId, clientName, contactName, contactEmail, source, status, logoData, colors, createdByName, createdAt, updatedAt) VALUES (?,?,?,?,?,?, 'portal', 'invited', ?, ?, ?, ?, ?)`,
+    id, `${c.name}: new request`, c.id, c.name, S.clip(u.name, 120) || null, S.clip(u.email, 160) || null, (kit && kit.logoData) || null, kit && kit.colors ? JSON.stringify(kit.colors) : null, `${S.clip(u.name, 70)} (client login)`, now, now);
   await event(id, 'invited', `${S.clip(u.name, 60)} (client: ${c.name})`, 'Request started from the client\'s own account');
   await logAudit({ userId: u.id, actorName: `${S.clip(u.name, 60)} (client: ${c.name})`, action: 'Omni-Channel AI Marketing: client started a request from their login', entity: T, entityId: id, toValue: c.name });
   return { token: tokenOf(id), id, reused: false };

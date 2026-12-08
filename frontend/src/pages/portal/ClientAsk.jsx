@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext.jsx';
 import './clientPosts.css';
@@ -30,11 +30,13 @@ export default function ClientAsk() {
   const [f, setF] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState('');
+  const [kit, setKit] = useState(null); // the company's brand kit, shown on the form (2026-12-08)
   const open = sp.get('r') || '';
   const form = sp.get('new') === '1';
   const load = useCallback(() => api.get('/portal/client/creative').then((r) => { setD(r.data); setErr(''); }).catch((e) => setErr(errOf(e, 'Your requests could not be opened just now. Please try again.'))), []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { window.scrollTo(0, 0); }, [open, form]);
+  useEffect(() => { if (form) api.get('/portal/client/posts/brand').then((r) => setKit(r.data || null)).catch(() => setKit(null)); }, [form]);
   const go = (q) => { setErr(''); setSp(q); };
   const toggle = (k) => setF((x) => ({ ...x, platforms: x.platforms.includes(k) ? x.platforms.filter((p) => p !== k) : [...x.platforms, k] }));
 
@@ -90,6 +92,14 @@ export default function ClientAsk() {
           </div>
           <label className="cpx-label" htmlFor="ca-due">Needed by (optional)</label>
           <input id="ca-due" className="cpx-in" type="date" min={todayIst()} value={f.dueDate} onChange={(e) => setF({ ...f, dueDate: e.target.value })} />
+          {kit ? (() => { const kc = kit.colors || {}; const has = !!(kit.logo || kc.primary || kc.secondary); return (
+            <Link className="cpx-kit" to="/client-brand">
+              {kit.logo ? <img src={kit.logo} alt="" /> : null}
+              {['primary', 'secondary'].map((k) => (kc[k] ? <span key={k} className="cpx-dot" style={{ background: kc[k] }} /> : null))}
+              <span className="cpx-kit-main">{has ? 'Your brand kit is used' : 'Add your logo and colours'}</span>
+              <span className="cpx-row-go" aria-hidden="true">›</span>
+            </Link>
+          ); })() : null}
           {err ? <div className="cpx-msg err" role="alert">{err}</div> : null}
           <button type="button" className="cpx-btn ok" disabled={busy} onClick={send}>{busy ? 'Sending…' : 'Send request'}</button>
         </div></div>

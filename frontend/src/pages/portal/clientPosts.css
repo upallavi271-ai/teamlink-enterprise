@@ -142,3 +142,14 @@
 .cpx .cpx-in { display: block; width: 100%; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 10px; padding: 11px 12px; font: inherit; font-size: 15px; margin-top: 6px; background: #fff; color: inherit; }
 .cpx .cpx-in:focus, .cpx textarea:focus { outline: 2px solid #0a74bd; outline-offset: 1px; border-color: #0a74bd; }
 .cpx .cpx-pill[aria-pressed] { min-height: 40px; padding: 8px 14px; font-size: 14px; }
+/* Brand kit (2026-12-08): the logo box, the two colour cards, the line on the Ask for a post form */
+.cpx .cpx-logo { height: 104px; border: 1px dashed #cbd5e1; border-radius: 12px; background: #f8fafc; display: flex; align-items: center; justify-content: center; margin-top: 6px; color: #64748b; font-size: 14px; }
+.cpx .cpx-logo img { max-height: 84px; max-width: 80%; object-fit: contain; display: block; }
+.cpx .cpx-colors { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
+.cpx .cpx-color { display: flex; align-items: center; gap: 10px; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px; min-width: 0; }
+.cpx .cpx-color input[type=color] { width: 44px; height: 44px; border: 1px solid #e2e8f0; border-radius: 10px; padding: 2px; background: #fff; cursor: pointer; flex: 0 0 auto; }
+.cpx .cpx-color-main { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; cursor: pointer; }
+.cpx .cpx-kit { display: flex; align-items: center; gap: 8px; margin-top: 16px; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 12px; text-decoration: none; color: inherit; background: #f8fafc; font-size: 14px; }
+.cpx .cpx-kit img { height: 28px; max-width: 64px; object-fit: contain; display: block; }
+.cpx .cpx-kit-main { flex: 1 1 auto; font-weight: 600; }
+.cpx .cpx-dot { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(0,0,0,.12); display: inline-block; flex: 0 0 auto; }

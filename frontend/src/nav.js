@@ -142,7 +142,8 @@ export const POSTS_ITEMS = [
   { ...leaf('📊', '/client-home', 'Dashboard', null), when: (u) => isPostsOnlyClient(u) },
   { ...leaf('📝', '/client-posts', 'Posts to approve', null), when: (u) => isPostsOnlyClient(u) },
   { ...leaf('✅', '/client-posts?tab=done', 'Answered', null), when: (u) => isPostsOnlyClient(u) },
-  { ...leaf('✏️', '/client-ask', 'Ask for a post', null), when: (u) => isPostsOnlyClient(u) }, // the client asks for a new post: it lands in AI Marketing > Client projects (2026-12-08)
+  { ...leaf('✏️', '/client-ask', 'Ask for a post', null), when: (u) => isPostsOnlyClient(u) },
+  { ...leaf('🎨', '/client-brand', 'Brand kit', null), when: (u) => isPostsOnlyClient(u) }, // the client's logo + colours, used by every new request (2026-12-08) // the client asks for a new post: it lands in AI Marketing > Client projects (2026-12-08)
   { ...leaf('📣', '/client-accounts', 'My social accounts', null), when: (u) => isPostsOnlyClient(u) },
   { ...leaf('📨', '/client-leads', 'My enquiries', null), when: (u) => isPostsOnlyClient(u) },
   { ...leaf('📄', '/client-reports', 'Reports', null), when: (u) => isPostsOnlyClient(u) }, // the monthly reports the team shared (2026-12-08)
@@ -646,7 +647,7 @@ const SECTION_OF_PATH = [
   [/^\/reports\/accounts(\/|$)/, 'accounts'],
   [/^\/reports/, 'reports'],
   [/^\/admin/, 'admin'],
-  [/^\/client-(home|posts|accounts|plan|leads|reports|ask)(\/|$)/, 'posts'], // the "Social posts" client login's own screens (2026-11-25; leads + reports 2026-12-08, they read "Dashboard" at the top)
+  [/^\/client-(home|posts|accounts|plan|leads|reports|ask|brand)(\/|$)/, 'posts'], // the "Social posts" client login's own screens (2026-11-25; leads + reports 2026-12-08, they read "Dashboard" at the top)
 ];
 // THE EMPLOYEE LIST BELONGS TO WHICHEVER ENTRY THE USER ACTUALLY HAS.
 //
