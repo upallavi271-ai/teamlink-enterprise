@@ -445,6 +445,13 @@ ${q}` }];
       assert.match(yes.reply, /schedules your interview/);
       const qual = await E.reply({}, 'Nenu IT lo 3 years Java developer, teaching ki ravacha?', { model: async () => ({ reply: 'Yes, 3 years Java experience can qualify you for Associate Professor roles.' }), history: [], job: {}, sent: [], state: { done: true, answers: {} }, save: async () => {}, asked: asked2 });
       assert.match(qual.reply, /guarantee/);
+      // 2026-12-08 dry run: a place nobody gave it is never sent; Tenglish loses its accent marks
+      const stray = await E.reply({}, 'I want only Hyderabad', { model: async () => ({ reply: 'We will check Hyderabad. If none, we can share other Maharashtra locations.' }), history: [], job: {}, sent: [], state: { done: true, answers: {} }, save: async () => {}, openJobs: async () => null });
+      assert.ok(!/Maharashtra/.test(stray.reply) && /noted your location/.test(stray.reply), stray.reply);
+      const here = await E.reply({}, 'what about the work timings', { model: async () => ({ reply: 'We will check the timings for the Hyderabad opening.' }), history: [{ role: 'assistant', content: 'Assistant Professor - Hyderabad' }, { role: 'user', content: 'what about the work timings' }], job: {}, sent: [], state: { done: true, answers: {} }, save: async () => {}, openJobs: async () => null });
+      assert.match(here.reply, /Hyderabad opening/);
+      const marks = await E.reply({}, 'nenu teaching ki ravacha', { model: async () => ({ reply: 'Mī degree details cheppandi, college prakāram check chestundi.' }), history: [], job: {}, sent: [], state: { done: true, answers: {} }, save: async () => {}, openJobs: async () => null });
+      assert.equal(marks.reply, 'Mi degree details cheppandi, college prakaram check chestundi.');
       const guest = await E.reply({}, 'any guest faculty openings?', { model: async () => ({ reply: 'x' }), history: [], job: {}, openJobs: async () => null });
       assert.match(guest.reply, /Kurnool/);
     }

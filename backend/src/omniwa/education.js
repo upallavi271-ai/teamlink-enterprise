@@ -26,6 +26,9 @@ const ADDRESS = '606, 6th Floor, Manjeera Trinity Corporate, KPHB, Hyderabad - 5
 const PROMISE = /\b(100 ?%|guarantee[ds]?|guaranteed|(surely|definitely|for sure) (get|be selected|be placed|join|selected)|confirm(ed)? (job|selection|placement)|you (are|will be) (eligible|selected|placed)|you will (get|be given) (the |this |a )?(job|selection|salary|post|offer|appointment|increment|accommodation|pf)|(job|post|position) is permanent|permanent (job|post|position)|(can|will|does) (qualify|make) you( eligible)?|qualif(y|ies) you for|makes? you eligible|pakka (ga )?(job|select\w*|salary|vastundi)|kh?achit\w* ?ga (job|select\w*|vastundi))\b/i;
 const NOT = /\b(not|no|never|cannot|can'?t|don'?t|won'?t|unable|without|only (the )?college|depends?|ivvalemu|cheppalemu|ledu|kaadu)\b/i;
 const falsePromise = (text) => String(text || '').split(/(?<=[.!?\n])\s*/).some((s) => !/\?\s*$/.test(s) && PROMISE.test(s) && !NOT.test(s));
+// every state and city we know; one in the AI's reply must be in its facts or in the candidate's words
+const PLACE_NAMES = Object.entries(Jobs.STATE_CITIES).flatMap(([state, cities]) => [state, ...cities.split(' ').filter((c) => c.length > 3)]);
+const strayPlace = (said, heard) => PLACE_NAMES.some((p) => new RegExp(`\\b${p}\\b`, 'i').test(said) && !new RegExp(`\\b${p}\\b`, 'i').test(heard));
 
 const PROMISES_INTERVIEW =/\b(we(\s+wi|['’])ll|we\s+(will|shall|are going to))\s+(send|share|schedule|arrange|fix|book)\b[^.?]*\binterview\b|\byour interview\b[^.?]*\b(is|has been)\s+(scheduled|confirmed|fixed|booked)\b/i;
 
@@ -154,7 +157,7 @@ const RULES = `You are TeamLink Consultants' WhatsApp assistant for faculty / ed
 - Use only OUR MESSAGE, THE JOB DESCRIPTION, OPEN NOW, APPROVED ANSWERS and KNOWLEDGE BASE below for facts. The job description wins over the knowledge base. Say eligibility as per AICTE / UGC / NMC norms, and that the college takes the final decision. Never ask for Aadhaar, PAN, bank details, passwords or OTPs.
 - Never say a recruiter will contact, call or confirm anything: speak as "we".
 - Where our company, office or consultancy is: our office is at ${ADDRESS}; give the full address, never only the city.
-- Never say an interview is fixed or scheduled, or give its date, time, mode, link or venue, unless it is in the facts below. Asked which college: say we share their profile with nearby colleges, based on their details; name no college.\n- Never call yourself a recruitment assistant, and do not introduce yourself unless they ask who you are.
+- Never say an interview is fixed or scheduled, or give its date, time, mode, link or venue, unless it is in the facts below. Asked which college: say we share their profile with nearby colleges, based on their details; name no college.\n- Never name a city or state that is not in the facts below or in their own messages. If they want only one place, note it and do not suggest other places.\n- Write Telugu in plain English letters (Tenglish) with no accent marks such as ā or ī.\n- Never call yourself a recruitment assistant, and do not introduce yourself unless they ask who you are.
 - If they want a role or condition we have not listed, do not just say it is not there: suggest attending the interview for the closest open role and asking the interviewer about it, give one honest reason, and ask if they will attend. Never promise that the role or the condition exists.
 - NEVER answer only "our recruiter will confirm it". Say what you DO know that helps; if one exact detail is missing, say you will get that detail, and give one honest reason to go ahead.
 - A question about the job (role, salary, location, qualification, experience, timings, openings) is answered from THE JOB DESCRIPTION only.
@@ -641,7 +644,15 @@ ${te ? 'Final salary interview tarvata college decide chesthundi andi.' : 'The c
   // no answer for it: the question waits in Q&A for the team, and their answer is used from then on
   const unknown = () => { if (deps.asked) deps.asked.note(input); };
   if (out.handoff === true) { ctx.handoff = 'An education candidate asked something the script and the job description do not answer'; unknown(); }
-  let said = typeof out.reply === 'string' ? out.reply.trim() : '';
+  // Tenglish without accent marks ("Mī ... prakāram" came in a dry run, 2026-12-08); Telugu script is not touched
+  let said = typeof out.reply === 'string' ? out.reply.trim().normalize('NFD').replace(/[̀-ͯ]/g, '').normalize('NFC') : '';
+  // a place nobody gave it ("other Maharashtra locations" for "I want only Hyderabad", 2026-12-08): never sent
+  // what it may name: our openings, the job, our message, the team's answers and the candidate's own words (not the general knowledge base)
+  const heard = `${open ? open.list : ''} ${job} ${promo} ${team} ${input} ${history.map((m) => m.content).join(' ')}`;
+  if (strayPlace(said, heard)) {
+    ctx.handoff = 'The AI named a place that is not in our openings';
+    return { ctx, calls, written: true, reply: (te ? 'Mee location preference note chesamu andi. Akkada matching opening vachinappudu ikkade cheptamu.' : 'We have noted your location preference. When a matching opening comes there, we will tell you here.') + owed };
+  }
   // a bare "recruiter will confirm" helps nobody: say we will get it, and move the talk forward
   if (/recruiter\b.{0,30}\bconfirm/i.test(said) && said.length < 90) {
     if (out.handoff !== true) unknown();
