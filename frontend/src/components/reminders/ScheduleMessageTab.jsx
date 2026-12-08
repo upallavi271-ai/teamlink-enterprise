@@ -8,7 +8,7 @@ import AdvancedScheduler, {
   defaultRecurring, specPayload, useSchedulePreview, ScheduleSummary, DatesTimesPicker, defaultDates, datesPayload,
 } from './AdvancedScheduler.jsx';
 import ScheduleList from './ScheduleList.jsx';
-import MessageSide, { DeliveryTiles, fillWords, fillTemplate, T_KEYS, isDelivered } from './MessageSide.jsx';
+import MessageSide, { DeliveryTiles, fillWords, fillTemplate, T_KEYS, isDelivered, DltBlanks, dltBlanks, dltLeft } from './MessageSide.jsx';
 import './reminders.css';
 import './compose.css';
 
@@ -306,6 +306,8 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
     setErr(''); setSuggest(null); setNote(''); setWarn(''); setResult(null);
     const templateKey = String(tplKey || '').startsWith('mt:') ? tplKey : null;
     if (channel === 'SMS' && !templateKey) { setErr('Pick an approved SMS template in Template: an SMS goes only on a DLT-approved template.'); return; }
+    const smsTpl = channel === 'SMS' ? d.templates.find((t) => t.key === templateKey) : null;
+    if (smsTpl && dltLeft(smsTpl.body, body)) { setErr('Fill every blank of the SMS template first (under the message).'); return; }
     if (!body.trim()) { setErr('Write the message first.'); return; }
     if (howOften === 'one' && !sendAtIso) { setErr('Pick the date and time when the message should go.'); return; }
     // a recurring message, a repeating schedule being changed, or more than one candidate: the schedule engine (/api/ats/scheduled-messages)
@@ -435,6 +437,8 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
   const isMt = !!tpl && String(tpl.key).startsWith('mt:');
   const locked = channel === 'SMS'; // an SMS: the words are the DLT-approved template's, word for word
   const fillFor = isMt ? fillTemplate : fillWords;
+  const smsBlanks = locked && tpl ? dltBlanks(tpl.body).length : 0; // the DLT blanks the person fills
+  const blanksLeft = smsBlanks ? dltLeft(tpl.body, body) : 0;
   const approvedHere = d.templates.filter((t) => t.channel === channel);
   const readyHere = channel === 'SMS' ? [] : d.templates.filter((t) => !t.channel);
   const tplOpt = (t) => <option key={t.key} value={t.key} disabled={t.usable === false} title={t.why || ''}>{`${t.label}${t.waApproved ? ' · Meta approved' : ''}${t.usable === false ? ' (cannot be used here)' : ''}`}</option>;
@@ -446,6 +450,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
   // the line beside the button: what is still missing, else "Ready to schedule" (2026-12-08)
   const readyWhy = d.blocked ? 'This candidate cannot be messaged.'
     : (channel === 'SMS' && !isMt) ? 'Pick an approved SMS template.'
+    : blanksLeft ? `Fill the ${blanksLeft} blank${blanksLeft > 1 ? 's' : ''} of the SMS template.`
     : !body.trim() ? 'Write the message, or pick a template.'
       : over ? 'The message is too long.'
         : (channel === 'Email' && !subject.trim()) ? 'Add a subject for the email (or it goes as "A message from TeamLink").'
@@ -459,6 +464,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
     { ok: curCh.offered !== false, text: curCh.offered === false ? `${channel} cannot be used: ${curCh.reason || 'not available'}` : `${channel} is available` },
     { ok: !!body.trim() && !over, text: !body.trim() ? 'Message is empty' : over ? `Message is too long (${body.length} / ${d.maxLength})` : `Message written (${body.length} / ${d.maxLength})` },
     ...(channel === 'SMS' ? [{ ok: isMt, text: isMt ? `Approved DLT template: ${tpl.label}` : 'No approved SMS template picked' }] : []),
+    ...(smsBlanks ? [{ ok: !blanksLeft, text: blanksLeft ? `${blanksLeft} of ${smsBlanks} blank${smsBlanks > 1 ? 's' : ''} still empty` : `All ${smsBlanks} blank${smsBlanks > 1 ? 's' : ''} filled` }] : []),
     ...(channel === 'WhatsApp' ? [{ ok: true, soft: !(tpl && tpl.waApproved), text: tpl && tpl.waApproved ? 'Meta-approved template: it goes even outside 24 hours' : 'Outside 24 hours of the candidate\'s last message, the general approved template goes' }] : []),
     ...(unknown.length ? [{ ok: false, text: `Unknown placeholder${unknown.length > 1 ? 's' : ''}: ${unknown.map((k) => `{${k}}`).join(', ')}` }] : []),
     ...(channel === 'Email' ? [{ ok: !!subject.trim(), soft: true, text: subject.trim() ? 'Email subject added' : 'No subject: it goes as "A message from TeamLink"' }] : []),
@@ -625,7 +631,8 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
                   <textarea ref={area} aria-label="Message" rows={7} value={body} readOnly={locked} placeholder={locked ? 'Pick an approved SMS template in Template: its words come here.' : 'Hi {name}, this is {recruiter} from {company}...'} onChange={(e) => { if (!locked) setBody(e.target.value); }} />
                   <span className={`csx-areacount${over ? ' bad' : ''}`}>{`${body.length} / ${d.maxLength}`}</span>
                 </div>
-                {locked ? <small>These are the DLT-approved words: they cannot be changed here. The blanks are filled for each candidate when it goes.</small>
+                {locked && smsBlanks ? <DltBlanks tplBody={tpl.body} words={body} onChange={(w) => { setBody(w); setErr(''); }} many={others.length > 0} />
+                  : locked ? <small>These are the DLT-approved words: they cannot be changed here. The blanks are filled for each candidate when it goes.</small>
                   : over ? <small className="csx-err">{`Too long: at most ${d.maxLength} characters. Remove ${body.length - d.maxLength}.`}</small>
                   : <small>Variables are filled when the message goes: <code>{'{name}'}</code> the candidate&apos;s first name, <code>{'{recruiter}'}</code> your name, <code>{'{requirement}'}</code> the job, <code>{'{client}'}</code> the client, <code>{'{company}'}</code> TeamLink. The live preview shows them filled in for this candidate.</small>}
               </div>

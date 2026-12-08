@@ -8,7 +8,7 @@ import { istDate, addDays, when } from '../../components/reminders/remUtil.js';
 import '../../components/reminders/reminders.css';
 import '../../components/reminders/compose.css';
 import PhonePreview from '../../components/reminders/PhonePreview.jsx';
-import { fillTemplate } from '../../components/reminders/MessageSide.jsx';
+import { fillTemplate, DltBlanks, dltLeft } from '../../components/reminders/MessageSide.jsx';
 import './CreateSchedule.css';
 
 // ---------------------------------------------------------------------------
@@ -121,6 +121,7 @@ export default function CreateSchedule() {
   const problems = [
     !f.name.trim() && 'Give the schedule a name.',
     f.channel === 'SMS' && !tplKeyOf(f.template) && 'Pick an approved SMS template: an SMS goes only on a DLT-approved template.',
+    f.channel === 'SMS' && opt && (() => { const t = opt.templates.find((x) => x.key === f.template); const n = t ? dltLeft(t.body, f.body) : 0; return n ? `Fill the ${n} blank${n > 1 ? 's' : ''} of the SMS template.` : false; })(),
     !f.body.trim() && 'Write the message (or pick a template).',
     f.channel === 'Email' && !f.subject.trim() && 'Write the email subject.',
     !who && 'Press "Find recipients" to see who gets it.',
@@ -281,7 +282,8 @@ export default function CreateSchedule() {
                 <textarea ref={bodyRef} rows={7} value={f.body} readOnly={locked} onChange={(e) => { if (!locked) set({ body: e.target.value }); }} placeholder={locked ? 'Pick an approved SMS template above: its words come here.' : 'Hi {name}, this is {recruiter} from {company}...'} />
                 <span className={`csx-areacount${over ? ' bad' : ''}`}>{`${f.body.length} / ${max}`}</span>
               </div>
-              {locked ? <small>These are the DLT-approved words: they cannot be changed here. The blanks are filled for each person when it goes.</small>
+              {locked && tpl && tpl.blanks ? <DltBlanks tplBody={tpl.body} words={f.body} onChange={(w) => set({ body: w })} many />
+                : locked ? <small>These are the DLT-approved words: they cannot be changed here. The blanks are filled for each person when it goes.</small>
                 : over ? <small className="csx-err">{`Too long: at most ${max} characters. Remove ${f.body.length - max}.`}</small>
                 : <small>Variables like <code>{'{name}'}</code> are filled in for each person. Pick a template above to start from ready words.</small>}
             </div>

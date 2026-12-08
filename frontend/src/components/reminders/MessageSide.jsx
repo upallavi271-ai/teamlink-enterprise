@@ -25,6 +25,51 @@ export const fillTemplate = (text, ctx) => fillWords(String(text || '').replace(
   return v == null || v === '' ? '-' : String(v);
 }), ctx);
 const ICON = { WhatsApp: '🟢', SMS: '💬', Email: '✉️' };
+// THE DLT BLANKS of an SMS template ({#var#} ...; founder 2026-12-08): the fixed words stay as DLT approved them, the person types a value
+// (at most 30 characters) for each blank. The words in the box are the template with the values in place; the server checks the same.
+const DLT_G = /\{#[^{}#\n]{0,30}#\}/g;
+const DLT_ONE = /^\{#[^{}#\n]{0,30}#\}$/;
+const dltClean = (s) => String(s || '').replace(/\r/g, '').trim();
+const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export const dltBlanks = (tplBody) => dltClean(tplBody).match(DLT_G) || [];
+// the values now in the blanks ('' for one still empty), read back from the words in the box
+export function dltValues(tplBody, words) {
+  const parts = dltClean(tplBody).split(DLT_G);
+  if (parts.length < 2) return [];
+  const m = new RegExp(`^${parts.map(reEsc).join('([^\\n]{1,40}?)')}$`).exec(dltClean(words));
+  if (!m) return parts.slice(1).map(() => '');
+  return m.slice(1).map((v) => (DLT_ONE.test(v) ? '' : v));
+}
+// the template with the values in place (an empty value keeps its blank)
+export function dltFill(tplBody, vals) {
+  let i = 0;
+  return dltClean(tplBody).replace(DLT_G, (b) => { const v = String(vals[i++] || ''); return v.trim() ? v : b; });
+}
+// a short label for each blank: the last words before it ("Your Login ID is")
+export const dltLabels = (tplBody) => dltClean(tplBody).split(DLT_G).slice(0, -1).map((p) => p.split(/\s+/).filter(Boolean).slice(-4).join(' '));
+export const dltLeft = (tplBody, words) => dltValues(tplBody, words).filter((v) => !String(v).trim()).length;
+// the boxes under the message, one per blank
+export function DltBlanks({ tplBody, words, onChange, many = false }) {
+  const blanks = dltBlanks(tplBody);
+  if (!blanks.length) return null;
+  const vals = dltValues(tplBody, words);
+  const labels = dltLabels(tplBody);
+  const set = (i, v) => { const next = [...vals]; next[i] = v; onChange(dltFill(tplBody, next)); };
+  return (
+    <div className="csx-blanks" data-testid="dlt-blanks">
+      <div className="csx-lab"><span>Fill the blanks <i>*</i></span><small>{`${blanks.length} blank${blanks.length > 1 ? 's' : ''} · at most 30 characters each`}</small></div>
+      {blanks.map((b, i) => (
+        <label key={`${b}-${i}`} className="csx-blank">
+          <span>{labels[i] ? `…${labels[i]}` : `Blank ${i + 1}`}</span>
+          <input type="text" maxLength={30} value={vals[i] || ''} placeholder={`Blank ${i + 1}`} aria-label={`Blank ${i + 1}${labels[i] ? `: ${labels[i]}` : ''}`}
+            onChange={(e) => set(i, e.target.value.replace(/[{}#\n]/g, ''))} />
+        </label>
+      ))}
+      <small>{`What you type goes in place of ${blanks[0]}; the other words stay exactly as DLT approved them.${many ? ' The same values go to every candidate.' : ''}`}</small>
+    </div>
+  );
+}
+
 export const isDelivered = (m) => m.status === 'delivered' || /deliver|read/i.test(String(m.deliveryStatus || ''));
 export const tone = (m) => (m.status === 'planned' || m.status === 'sending' ? 'wait' : ['failed', 'skipped'].includes(m.status) ? 'bad' : m.status === 'cancelled' ? 'off' : 'ok');
 export const toneWord = (m) => {

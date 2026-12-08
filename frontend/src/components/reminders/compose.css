@@ -51,3 +51,10 @@
 .csx-areacount { position: absolute; right: 10px; bottom: 8px; font-size: 11.5px; color: var(--muted, #94a3b8); background: rgba(255, 255, 255, .85); padding: 0 2px; pointer-events: none; }
 .csx-areacount.bad { color: #dc2626; font-weight: 600; }
 @media (max-width: 640px) { .csx-row2, .csx-row3, .csx-ways { grid-template-columns: 1fr; } .csx-card { padding: 16px; } }
+
+/* the DLT blanks of an SMS template (founder 2026-12-08) */
+.csx-blanks { margin-top: 12px; padding: 12px 14px; border: 1px dashed #86c5a4; border-radius: 10px; background: #f6fbf8; display: grid; gap: 8px; }
+.csx-blank { display: grid; grid-template-columns: minmax(140px, 220px) 1fr; gap: 10px; align-items: center; }
+.csx-blank > span { font-size: 12.5px; color: #475569; }
+.csx-blank input { width: 100%; box-sizing: border-box; }
+@media (max-width: 640px) { .csx-blank { grid-template-columns: 1fr; gap: 4px; } }

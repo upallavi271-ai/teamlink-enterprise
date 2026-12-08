@@ -57,6 +57,7 @@ async function list() {
         waApproved: t.channel === 'WhatsApp' && t.waStatus === 'Approved' && !!t.waTemplateName,
         waStatus: t.channel === 'WhatsApp' ? (t.waStatus || 'None') : null,
         dlt: t.channel === 'SMS' ? String(t.dltTemplateId || '') : null,
+        blanks: t.channel === 'SMS' ? blanksOf(t.body) : 0, // DLT blanks the person fills
         usable: !needs.length,
         why: needs.length ? `Needs ${needs.map(labelOfToken).join(', ')}: not known when scheduling, so it cannot be used here.` : null,
       };
@@ -83,6 +84,23 @@ async function byKey(key) {
   return parsed(await prisma.messageTemplate.findUnique({ where: { id } }).catch(() => null));
 }
 
+// THE DLT BLANKS of an SMS template ({#var#}, {#url#}, {#num#} ...; founder 2026-12-08: "ee rendu templates use cheskoni edits em ayina
+// cheskoni send cheyyali"). The fixed words stay exactly as DLT approved them; the person types a value for each blank (at most 30
+// characters, the DLT rule). The filled words are kept on the row; they are accepted only when the fixed words are untouched.
+const BLANK_G = /\{#[^{}#\n]{0,30}#\}/g;
+const clean = (s) => String(s || '').replace(/\r/g, '').trim();
+const reEsc = (s) => s.replace(/[.*+?^$\{}()|[\]\\]/g, '\\$&');
+function blanksOf(body) { return (clean(body).match(BLANK_G) || []).length; }
+// the values typed in the blanks, read back from the filled words; null when a blank is empty or a fixed word was changed
+function blankValues(tplBody, filled) {
+  const parts = clean(tplBody).split(BLANK_G);
+  if (parts.length < 2) return clean(filled) === clean(tplBody) ? [] : null;
+  const m = new RegExp('^' + parts.map(reEsc).join('([^\n]{1,30}?)') + '$').exec(clean(filled));
+  if (!m) return null;
+  const vals = m.slice(1);
+  return vals.every((v) => v.trim() && !/\{#|#\}/.test(v)) ? vals : null;
+}
+
 // the values for its blanks, from the scheduler's own context (scheduledMessages.contextFor) and the candidate
 function tokens(ctx, cand) {
   const full = String((cand && cand.name) || '').trim();
@@ -95,11 +113,12 @@ const val = (v) => (v === undefined || v === null || String(v).trim() === '' ? '
 // the words with the template's blanks filled ({{name}} {name} ...); what the scheduler's own {recruiter} / {requirement} fill comes after
 function render(text, tk) { return T().render(text, tk, { blank: '-' }).text; }
 // how it is sent: SMS { templateId, senderId, vars }; WhatsApp (Meta approved) { name, language, vars }
-function smsSpec(t, tk) { return { templateId: String(t.dltTemplateId).trim(), senderId: t.senderId || undefined, vars: T().waVarList(t).map((k) => val(tk[k])) }; }
+// vals: what was typed in its DLT blanks (blankValues), in order; else the template's own {{token}} values
+function smsSpec(t, tk, vals = null) { return { templateId: String(t.dltTemplateId).trim(), senderId: t.senderId || undefined, vars: vals && vals.length ? vals.map((v) => render(v, tk)) : T().waVarList(t).map((k) => val(tk[k])) }; }
 function waSpec(t, tk) {
   if (!(t.waStatus === 'Approved' && t.waTemplateName)) return null;
   const keys = Array.isArray(t.waVars) ? t.waVars.map(T().canonOf).filter(Boolean) : [];
   return { name: t.waTemplateName, language: t.waLanguageCode || 'en', vars: keys.map((k) => val(tk[k])) };
 }
 
-module.exports = { KEY, FILLABLE, keyOf, idOf, list, pick, byKey, tokens, render, smsSpec, waSpec, needsOf };
+module.exports = { KEY, FILLABLE, keyOf, idOf, list, pick, byKey, tokens, render, smsSpec, waSpec, needsOf, blanksOf, blankValues };

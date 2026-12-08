@@ -145,7 +145,15 @@ async function checkMessage(cand, { channel, subject, body, templateKey }, setti
   if (pk.error) return { status: 400, error: pk.error };
   const tpl = pk.t || null;
   if (channel === 'SMS' && !tpl) return { status: 400, error: 'An SMS goes only on an approved DLT template (in India other words do not reach the phone): pick one in Template. They are kept in Administration > Message templates.' };
-  const text = txtML(channel === 'SMS' ? tpl.body : body, channel === 'SMS' ? 5000 : MAX_BODY + 1);
+  // an SMS template with DLT blanks ({#var#}): the words come filled from the screen; the fixed words must be untouched (said at the end,
+  // after the candidate's own checks, so the recipients preview still leaves out who cannot get it)
+  let smsWords = channel === 'SMS' ? tpl.body : null;
+  let blankErr = null;
+  if (channel === 'SMS' && TP.blanksOf(tpl.body)) {
+    if (TP.blankValues(tpl.body, body)) smsWords = body;
+    else blankErr = `Fill every blank of the SMS template "${tpl.name}" (at most 30 characters each) and keep its other words exactly as they are: an SMS that is not word for word the DLT template does not reach the phone.`;
+  }
+  const text = txtML(channel === 'SMS' ? smsWords : body, channel === 'SMS' ? 5000 : MAX_BODY + 1);
   if (!text) return { status: 400, error: 'Write the message first.' };
   if (text.length > MAX_BODY && channel !== 'SMS') return { status: 400, error: `The message is too long: the most is ${MAX_BODY} characters.` };
   // with a template, its own blanks ({{name}} {{role}} ...) are known too
@@ -171,6 +179,7 @@ async function checkMessage(cand, { channel, subject, body, templateKey }, setti
   const chs = await SR.channelsFor(cand, settings);
   const c = chs.find((o) => o.channel === channel);
   if (!c.ready) return { status: 409, error: `${channel} is not connected yet, so it cannot be used (${String(c.reason || '').replace(/^Not ready: /, '') || 'ask an Admin'}).` };
+  if (blankErr) return { status: 400, error: blankErr };
   return { text, subj, tplKey: tpl ? TP.keyOf(tpl.id) : null };
 }
 async function whatsappWarning(cand, channel) {
@@ -449,7 +458,9 @@ async function runRow(r, { now = new Date(), settings } = {}) {
   const TP = require('./schedTemplates'); // eslint-disable-line global-require
   const tpl = await TP.byKey(r.templateKey);
   const tk = tpl ? TP.tokens(ctx, cand) : null;
-  const text = tpl && r.channel === 'SMS' ? TP.render(tpl.body, tk).trim() : finalText(r.channel, tpl ? TP.render(r.body, tk) : r.body, ctx);
+  // an SMS with DLT blanks goes with the values typed when it was scheduled (r.body), only while the template's fixed words are the same
+  const blankVals = tpl && r.channel === 'SMS' && TP.blanksOf(tpl.body) ? TP.blankValues(tpl.body, r.body) : null;
+  const text = tpl && r.channel === 'SMS' ? TP.render(blankVals ? r.body : tpl.body, tk).trim() : finalText(r.channel, tpl ? TP.render(r.body, tk) : r.body, ctx);
   const subject = fill(tpl ? TP.render(r.subject || DEFAULT_SUBJECT, tk) : (r.subject || DEFAULT_SUBJECT), ctx);
   const messaging = require('./messaging'); // eslint-disable-line global-require
   const core = require('./messagingCore'); // eslint-disable-line global-require
@@ -469,9 +480,10 @@ async function runRow(r, { now = new Date(), settings } = {}) {
       else if (await delivery.optedOut('SMS', to.e164)) res = { ok: false, optout: true, error: 'They replied STOP to our SMS, so nothing more is sent to them there.' };
       else if (!tpl) res = { ok: false, invalid: true, error: 'An SMS goes only on an approved DLT template, and this message has none (it was scheduled before templates were required, or its template was removed). Schedule it again with a template.' };
       else if (!tpl.active || !String(tpl.dltTemplateId || '').trim()) res = { ok: false, invalid: true, error: `The template "${tpl.name}" is switched off or has no DLT Template ID any more, so the SMS was not sent.` };
+      else if (TP.blanksOf(tpl.body) && !blankVals) res = { ok: false, invalid: true, error: `The template "${tpl.name}" was changed after this SMS was scheduled, so the values typed in its blanks no longer fit. Schedule it again.` };
       else {
         const blank = require('./smsGateway').dltBlankProblem(text); // eslint-disable-line global-require
-        const sp = TP.smsSpec(tpl, tk);
+        const sp = TP.smsSpec(tpl, tk, blankVals);
         res = blank ? { ok: false, invalid: true, error: blank } : await messaging.send('SMS', { to: to.e164, kind: 'bulk', text, templateId: sp.templateId, senderId: sp.senderId, vars: sp.vars, actorUserId: actor, meta: { ...meta, template: tpl.name } });
       }
     } else res = await messaging.send('Email', { to: String(cand.email || '').trim(), subject, text, fromName: 'TeamLink', actorUserId: actor, meta });

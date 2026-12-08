@@ -1655,9 +1655,11 @@ async function sendTest(user, b = {}) {
   if (pk.error) return { status: 400, error: pk.error };
   if (channel === 'SMS' && !pk.t) return { status: 400, error: 'Pick an approved SMS template first: an SMS goes only on a DLT-approved template.' };
   const tk = pk.t ? TP.tokens(sample, { name: 'Ravi Kumar' }) : null;
-  const words = pk.t ? TP.render(channel === 'SMS' ? pk.t.body : String(b.body || ''), tk) : String(b.body || '');
+  const blankVals = channel === 'SMS' && pk.t && TP.blanksOf(pk.t.body) ? TP.blankValues(pk.t.body, b.body) : null;
+  if (channel === 'SMS' && pk.t && TP.blanksOf(pk.t.body) && !blankVals) return { status: 400, error: `Fill every blank of the SMS template "${pk.t.name}" first (at most 30 characters each).` };
+  const words = pk.t ? TP.render(channel === 'SMS' ? (blankVals ? String(b.body) : pk.t.body) : String(b.body || ''), tk) : String(b.body || '');
   const text = channel === 'SMS' ? words.trim().slice(0, 1500) : `[TEST] ${SM.fill(words, sample)}`.slice(0, 1500);
-  const extra = channel === 'SMS' ? (() => { const sp = TP.smsSpec(pk.t, tk); return { kind: 'bulk', templateId: sp.templateId, senderId: sp.senderId, vars: sp.vars }; })() : {};
+  const extra = channel === 'SMS' ? (() => { const sp = TP.smsSpec(pk.t, tk, blankVals); return { kind: 'bulk', templateId: sp.templateId, senderId: sp.senderId, vars: sp.vars }; })() : {};
   const subj = pk.t ? TP.render(b.subject || 'A message from TeamLink', tk) : (b.subject || 'A message from TeamLink');
   const r = await require('./messaging').send(channel, { to, subject: `[TEST] ${subj}`, text, ...extra, meta: { audience: 'test', ...(pk.t ? { template: pk.t.name } : {}) } }); // eslint-disable-line global-require
   await logAudit({ userId: user.id, actorName: who(user), action: 'Scheduled message test sent', entity: 'User', entityId: user.id, toValue: `${channel} to a typed address: ${r.ok ? 'sent' : r.error || 'not sent'}` }).catch(() => {});
