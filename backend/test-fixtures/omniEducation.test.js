@@ -673,6 +673,18 @@ ${q}` }];
     assert.ok(/Payroll Executive/.test(a1.reply) && /HR Recruiter/.test(a1.reply) && !/Teacher/.test(a1.reply), a1.reply);
     assert.match((await ask(null)).reply, /send your resume here as a PDF or Word file/);
   }
+  {
+    // founder 2026-12-08: a CSE / HR resume was offered "Machine Operator" and medical posts: the job's own subject must be in the resume, a teaching post needs a PG
+    const { relevant } = require('../src/omniwa/educationFit');
+    const cases = [
+      ['Machine Operator', 'B.Tech CSE, machine learning projects', false], ['Faculty – CSE', 'B.Tech CSE, MS Office, scrum master', false], ['Faculty – CSE', 'M.Tech CSE 2020', true],
+      ['Assistant Professor — Anatomy', 'MD Anatomy', true], ['Assistant Professor — General Medicine', 'MBA HR, recruitment', false], ['HR Recruiter', 'MBA Human Resources, recruitment', true],
+      ['Business Development / Marketing Executive', 'software development, java', false], ['Professor — General Surgery', 'MBBS, MS (General Surgery)', true],
+    ];
+    for (const [title, text, want] of cases) assert.equal(relevant({ title }, text, null), want, `${title} | ${text}`);
+    assert.equal(relevant({ title: 'Faculty requirement' }, 'M.Tech ECE', { reasons: ['Has the subject the job asks for: ECE'] }), true);
+    assert.equal(relevant({ title: 'Faculty requirement' }, 'M.Tech ECE', { reasons: [] }), false);
+  }
   console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

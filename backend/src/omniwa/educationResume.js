@@ -116,8 +116,10 @@ async function suitableJobs(candidateId, deps = {}) {
   const { REQUIREMENT_LIVE_STATUSES } = require('../utils/atsVocab'); // eslint-disable-line global-require
   const reqs = await prisma.requirement.findMany({ where: { status: { in: REQUIREMENT_LIVE_STATUSES }, internal: false }, include: { client: { select: { location: true } } }, orderBy: { createdAt: 'desc' }, take: 400 });
   const seen = new Set();
-  const rows = reqs.map((q) => { let fit = 0; try { fit = Number(match(c, q, { resume: { text: r.text, parsed } }).overall) || 0; } catch { fit = 0; } return { q, fit }; })
-    .filter((x) => x.fit >= (deps.minFit || 58))
+  // the Fit % alone is high for almost every job with no skills typed: the job's own subject must be in the resume too (omniwa/educationFit.js)
+  const { relevant } = require('./educationFit'); // eslint-disable-line global-require
+  const rows = reqs.map((q) => { let m = null; try { m = match(c, q, { resume: { text: r.text, parsed } }); } catch { m = null; } return { q, fit: Number(m && m.overall) || 0, ok: relevant(q, r.text, m) }; })
+    .filter((x) => x.ok && x.fit >= (deps.minFit || 58))
     .sort((a, b) => b.fit - a.fit)
     .filter(({ q }) => { const k = `${q.title}|${q.location || ''}`.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; })
     .slice(0, deps.limit || 6)
