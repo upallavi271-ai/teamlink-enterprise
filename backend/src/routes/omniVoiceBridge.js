@@ -49,6 +49,21 @@ router.get('/credit-use', async (req, res) => {
   }
 });
 
+// The seat (EDU-1, MED-2) each TeamLink person sits in today, for Green Start's Dashboard "My team" (founder 2026-12-08: positions, not names). Fast and read only:
+// only the ids asked for (at most 200) come back, nothing else about anybody.
+router.get('/seats', async (req, res) => {
+  try {
+    const ids = String(req.query.ids || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 200);
+    const all = await require('../outreach/creditUseBridge').seatHolders(); // eslint-disable-line global-require
+    const seats = {};
+    ids.forEach((id) => { const h = all.get(id); if (h) seats[id] = { seat: h.seat, department: h.department }; });
+    return res.set('Cache-Control', 'no-store').json({ ok: true, seats });
+  } catch (err) {
+    console.error('[omni-seats]', err && err.message); // eslint-disable-line no-console
+    return res.json({ ok: false, error: 'TeamLink could not read the seats just now.', seats: {} }); // 200, never 502/503
+  }
+});
+
 // AI Marketing in Omni-Channel: who can be ticked, and whether the person asking is the Super Admin (outreach/creditUseBridge.js). Read only.
 router.get('/marketing-people', async (req, res) => {
   try {
