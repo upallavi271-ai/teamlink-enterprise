@@ -209,14 +209,63 @@ function RollCell({ r, onRoll, busy }) {
 // THE CLIENT'S INVOICE FOR A JOINING (founder 2026-12-07): number and date, due day (the client's payment terms), amount, paid or not
 const INV_TONE = { Paid: 'green', 'Part paid': 'amber', 'Not paid': 'grey', Overdue: 'red' };
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+// how the amount is worked out (founder 2026-12-08): salary x the agreement's fee, + GST, - TDS = what the client sends; the payment terms and
+// the free-replacement window of the agreement. c = { ctc, feePercent, basis, fee, gstPercent, gst, gross, tdsPercent, tds, receive, waits }
+const pctTxt = (n) => `${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}%`;
+function FeeMath({ c, agreement, title }) {
+  if (!c && !agreement) return null;
+  const rep = agreement && agreement.replacement;
+  return (
+    <details className="hd-feemath" data-testid="fee-math">
+      <summary>{title}</summary>
+      {c && (
+        <table className="hd-feetbl"><tbody>
+          {c.ctc ? <tr><td>Salary (CTC)</td><td className="num">{inr(c.ctc)}</td></tr> : <tr><td colSpan={2} className="hd-red">No salary (CTC) in the ATS yet</td></tr>}
+          {c.waits ? <tr><td colSpan={2} className="hd-sub">{`Fee: ${c.basis || 'waits for the salary'} – fills in once the CTC is entered`}</td></tr> : (
+            <>
+              <tr><td>{c.feePercent != null && c.ctc ? `Fee ${pctTxt(c.feePercent)} of CTC` : `Fee${c.basis ? ` (${c.basis})` : ''}`}</td><td className="num">{inr(c.fee)}</td></tr>
+              <tr><td>{`+ GST ${pctTxt(c.gstPercent || 0)}`}</td><td className="num">{inr(c.gst)}</td></tr>
+              <tr className="hd-feesum"><td>Invoice total</td><td className="num">{inr(c.gross)}</td></tr>
+              <tr><td>{c.tdsPercent ? `– TDS ${pctTxt(c.tdsPercent)} (client keeps)` : 'TDS'}</td><td className="num">{c.tdsPercent ? `– ${inr(c.tds)}` : 'none'}</td></tr>
+              <tr className="hd-feesum"><td>Client sends</td><td className="num">{inr(c.receive)}</td></tr>
+            </>
+          )}
+        </tbody></table>
+      )}
+      {agreement && (
+        <div className="hd-sub" style={{ marginTop: 4 }}>
+          {agreement.trigger && <div>{`Invoice on: ${agreement.trigger}`}</div>}
+          {agreement.payment && <div>{`Payment: ${agreement.payment}`}</div>}
+          {rep && <div className={rep.over ? '' : 'hd-ok'}>{rep.until ? `Free replacement ${rep.period}: ${rep.over ? 'ended' : 'till'} ${shortDate(rep.until)}` : `Free replacement: ${rep.period}`}</div>}
+        </div>
+      )}
+    </details>
+  );
+}
 function InvoiceCell({ v }) {
   if (!v) return <span className="hd-sub">—</span>;
-  if (v.none) return <><span className="hd-sub" style={{ color: '#b45309', fontWeight: 600 }}>No invoice yet</span>{v.terms && <div className="hd-sub">{`Pay: ${v.terms}`}</div>}</>;
+  if (v.none) {
+    const e = v.expected;
+    return (
+      <>
+        <span className="hd-sub" style={{ color: '#b45309', fontWeight: 600 }}>No invoice yet</span>
+        {e && !e.waits && <div className="hd-sub" data-testid="inv-expected">{`Expected ${inr(e.gross)} · client sends ${inr(e.receive)}`}</div>}
+        {e && e.waits && <div className="hd-sub hd-red">Fee waits for the salary (CTC)</div>}
+        {!e && v.terms && <div className="hd-sub">{`Pay: ${v.terms}`}</div>}
+        <FeeMath c={e} agreement={v.agreement} title="How much, from the agreement" />
+      </>
+    );
+  }
+  const b = v.billed;
   return (
     <>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}><b>{v.number || 'Invoice'}</b><StatusChip tone={INV_TONE[v.state] || 'grey'} status={v.state} /></div>
       <div className="hd-sub">{`${inr(v.total)}${v.state === 'Part paid' ? ` · got ${inr(v.received)}` : ''}${v.date ? ` · ${shortDate(v.date)}` : ''}`}</div>
+      {b && !b.waits && b.tds > 0 && v.state !== 'Paid' && <div className="hd-sub" data-testid="inv-receive">{`Client sends ${inr(b.receive)} (after TDS)`}</div>}
+      {b && b.waits && <div className="hd-sub hd-red">Fee waits for the salary (CTC)</div>}
       <div className="hd-sub">{v.state === 'Paid' ? (v.paidDate ? `Paid ${shortDate(v.paidDate)}` : 'Paid') : (v.due ? `Due ${shortDate(v.due)}` : (v.terms ? `Pay: ${v.terms}` : ''))}{v.more > 0 ? ` · +${v.more} more` : ''}</div>
+      {v.differs && <div className="hd-sub hd-red" data-testid="inv-differs">{`Salary × terms now give ${inr(v.differs.gross)} – check the invoice`}</div>}
+      <FeeMath c={b} agreement={v.agreement} title="How it is worked out" />
     </>
   );
 }
@@ -238,7 +287,7 @@ function Rows({ data, onClose, onRoll, rollBusy }) {
             <td><b className="hd-name">{r.candidate}</b>{(r.recruiter || (bdeView && r.bde)) && <div className="hd-sub">{r.recruiter ? `${r.recruiter}${r.recruiterSeat ? ` · ${r.recruiterSeat}` : ''}` : r.bde}</div>}<ReplacementTags row={r} onlyFor /></td>
             <td>{r.requirement}{r.reqCode && <div className="hd-sub">{r.reqCode}</div>}</td>
             <td>{r.client || '—'}</td>
-            {invCol && <td style={{ minWidth: 170 }}><InvoiceCell v={r.invoice} /></td>}
+            {invCol && <td style={{ minWidth: 200 }}><InvoiceCell v={r.invoice} /></td>}
             <td><StatusChip status={r.step} tone={r.left ? 'red' : undefined} />{r.left && r.dropNote && <div className="hd-sub">{r.dropNote}</div>}<RejectWhy w={r.rejectWhy} /><ReplacementTags row={r} onlyBy /></td>
             {ivCol && <td><InterviewCell r={r} /></td>}
             <td>{joinList ? <JoinCell r={r} /> : <DueCell r={r} />}</td>

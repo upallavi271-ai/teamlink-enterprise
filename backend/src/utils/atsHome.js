@@ -3628,26 +3628,84 @@ async function homeList(user, b, setId, q = {}) {
       const prisma = require('../db'); // eslint-disable-line global-require
       const cands = [...new Set(pageJoined.map((r) => r.candidateId).filter(Boolean))];
       const clientIds = [...new Set(pageJoined.map((r) => r.clientKey).filter((v) => v && v !== '__internal__'))];
-      const [invs, cls] = await Promise.all([
-        prisma.invoice.findMany({ where: { candidateId: { in: cands }, status: { not: 'Cancelled' } }, select: { id: true, candidateId: true, requirementId: true, clientId: true, invoiceNumber: true, invoiceDate: true, dueDate: true, amount: true, gst: true, tds: true, receivedAmount: true, status: true, paidDate: true, createdAt: true } }).catch(() => []),
-        prisma.client.findMany({ where: { id: { in: clientIds } }, select: { id: true, paymentDue: true } }).catch(() => []),
+      const [invs, cls, apps] = await Promise.all([
+        prisma.invoice.findMany({ where: { candidateId: { in: cands }, status: { not: 'Cancelled' } }, select: { id: true, candidateId: true, requirementId: true, clientId: true, invoiceNumber: true, invoiceDate: true, dueDate: true, amount: true, gst: true, tds: true, gstPercent: true, tdsPercent: true, feePercent: true, offeredCtc: true, notes: true, receivedAmount: true, status: true, paidDate: true, createdAt: true } }).catch(() => []),
+        prisma.client.findMany({ where: { id: { in: clientIds } }, select: { id: true, paymentDue: true, paymentTerms: true, invoiceTrigger: true, guaranteePeriod: true, agreementFeePercent: true, feeType: true, feeAmount: true, gstApplicable: true, gstPercent: true, tdsApplicable: true, tdsPercent: true } }).catch(() => []),
+        prisma.application.findMany({ where: { id: { in: pageJoined.map((r) => r.id) } }, select: { id: true, offeredCtc: true, joiningDate: true } }).catch(() => []),
       ]);
       const dueOf = new Map(cls.map((c) => [c.id, c.paymentDue || null]));
+      // WHAT THE CLIENT OWES FOR THIS JOINING (founder 2026-12-08: "client GST, TDS terms, invoice raise, replacement ... agreement related vi anni
+      // calculate cheskoni, entha amount ravaalo akkada chupinchali, thana salary base cheskoni"): salary (CTC) x the agreement's fee (%, fixed or
+      // slab - atsFlowConfig.feeFor, the same rule that raises the invoice), + GST, - TDS (invoiceTax, the same sums), and the replacement window
+      // from the agreement's guarantee period. Only read here; nothing is written.
+      const FC = require('./atsFlowConfig'); // eslint-disable-line global-require
+      const TAX = require('./invoiceTax'); // eslint-disable-line global-require
+      const clientOf = new Map(cls.map((c) => [c.id, c]));
+      const appOf = new Map(apps.map((a) => [a.id, a]));
+      const slabCache = new Map();
+      const slabsFor = async (c) => {
+        if (!c || c.feeType !== 'SLAB') return null;
+        if (!slabCache.has(c.id)) slabCache.set(c.id, await FC.slabsOf(c.id).catch(() => null));
+        return slabCache.get(c.id);
+      };
+      const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+      const sums = (fee, gstPercent, tdsPercent) => {
+        const t = TAX.calcTax({ base: fee, gstType: Number(gstPercent) > 0 ? 'CGST_SGST' : 'NONE', gstPercent, tdsPercent, tdsBase: 'base' });
+        return { fee: t.base, gstPercent: t.gstPercent, gst: t.gst, gross: r2(t.base + t.gst), tdsPercent: Number(tdsPercent) || 0, tds: t.tds, receive: r2(t.base + t.gst - t.tds) };
+      };
+      // "30 Days", "3 months", "90" -> the last day of free replacement after the joining day
+      const replacementOf = (c, joinDay) => {
+        const txt = c && c.guaranteePeriod ? String(c.guaranteePeriod).trim() : '';
+        const m = txt.match(/(\d+(?:\.\d+)?)\s*(day|week|month|year)?/i);
+        if (!m || !joinDay) return txt ? { period: txt } : null;
+        const n = Number(m[1]); const unit = (m[2] || 'day').toLowerCase();
+        const d = new Date(`${String(joinDay).slice(0, 10)}T00:00:00Z`);
+        if (Number.isNaN(d.getTime())) return { period: txt };
+        if (unit === 'month') d.setUTCMonth(d.getUTCMonth() + n); else if (unit === 'year') d.setUTCFullYear(d.getUTCFullYear() + n); else d.setUTCDate(d.getUTCDate() + n * (unit === 'week' ? 7 : 1));
+        const until = d.toISOString().slice(0, 10);
+        return { period: txt, until, over: until < dateRange.istDayOf(new Date()) };
+      };
+      const expectedFor = async (c, ctc) => {
+        if (!c) return null;
+        const f = FC.feeFor(c, ctc, { slabs: await slabsFor(c) });
+        const def = TAX.defaultsFor(c, {}, { gst: 0, tds: 0 });
+        if (f.amount == null) return { ctc: ctc || null, feePercent: f.feePercent, basis: f.basis, waits: true, gstPercent: def.gstPercent, tdsPercent: def.tdsPercent };
+        return { ctc: ctc || null, feePercent: f.feePercent, basis: f.basis, ...sums(f.amount, def.gstPercent, def.tdsPercent) };
+      };
       const today = dateRange.istDayOf(new Date());
-      pageJoined.forEach((r) => {
-        if (r.clientKey === '__internal__') return;
+      for (const r of pageJoined) { // eslint-disable-line no-restricted-syntax
+        if (r.clientKey === '__internal__') continue; // eslint-disable-line no-continue
+        const c = clientOf.get(r.clientKey) || null;
+        const a = appOf.get(r.id) || {};
+        const ctcNow = Number(a.offeredCtc) > 0 ? Number(a.offeredCtc) : null;
+        // eslint-disable-next-line no-await-in-loop
+        const expected = await expectedFor(c, ctcNow);
+        const agreement = c ? { trigger: c.invoiceTrigger || null, payment: c.paymentDue || c.paymentTerms || null, replacement: replacementOf(c, a.joiningDate || r.joiningDate) } : null;
         const mine = invs.filter((v) => v.candidateId === r.candidateId && (!v.requirementId || v.requirementId === r.requirementId) && (!r.clientKey || v.clientId === r.clientKey))
           .sort((x, y) => String(y.invoiceDate || '').localeCompare(String(x.invoiceDate || '')) || (y.createdAt - x.createdAt));
         const terms = dueOf.get(r.clientKey) || null;
         const v = mine[0];
-        if (!v) { r.invoice = { none: true, terms }; return; }
+        if (!v) { r.invoice = { none: true, terms, expected, agreement }; continue; } // eslint-disable-line no-continue
         const total = Math.round(((Number(v.amount) || 0) + (Number(v.gst) || 0)) * 100) / 100;
         const net = Math.max(0, total - (Number(v.tds) || 0));
         const got = Number(v.receivedAmount) || 0;
         const paid = v.status === 'Paid' || (net > 0 && got >= net - 1);
         const state = paid ? 'Paid' : got > 0 ? 'Part paid' : (v.dueDate && String(v.dueDate).slice(0, 10) < today ? 'Overdue' : 'Not paid');
-        r.invoice = { id: v.id, number: v.invoiceNumber || null, date: v.invoiceDate || null, due: v.dueDate || null, total, received: got, state, paidDate: v.paidDate || null, terms, more: mine.length - 1 };
-      });
+        // what THIS invoice says, from its own saved rates (an invoice is never re-priced); a fee still waiting for the salary says so
+        const waits = !(Number(v.amount) > 0) && /^FEE TO BE FILLED/.test(String(v.notes || ''));
+        const gp = v.gstPercent != null ? Number(v.gstPercent) : (Number(v.amount) > 0 ? r2((Number(v.gst) || 0) * 100 / Number(v.amount)) : 0);
+        const tp = v.tdsPercent != null ? Number(v.tdsPercent) : (Number(v.amount) > 0 ? r2((Number(v.tds) || 0) * 100 / Number(v.amount)) : 0);
+        const billed = {
+          ctc: Number(v.offeredCtc) > 0 ? Number(v.offeredCtc) : null, feePercent: v.feePercent != null ? Number(v.feePercent) : null,
+          basis: v.feePercent != null ? `${Number(v.feePercent)}% of CTC` : (String(v.notes || '').startsWith('Fee: ') ? String(v.notes).slice(5) : null),
+          fee: r2(v.amount), gstPercent: gp, gst: r2(v.gst), gross: total, tdsPercent: tp, tds: r2(v.tds), receive: net, waits,
+        };
+        // the salary or the terms changed after the invoice was made: the sum the agreement gives now, to check against the invoice
+        // (a commission % set at joining on purpose is not a mismatch: only the same fee rule on a changed salary or changed GST / TDS is)
+        const sameRule = (billed.feePercent == null ? null : Number(billed.feePercent)) === (expected && expected.feePercent != null ? Number(expected.feePercent) : null);
+        const differs = !waits && sameRule && expected && !expected.waits && Math.abs((expected.gross || 0) - total) > 1 ? expected : null;
+        r.invoice = { id: v.id, number: v.invoiceNumber || null, date: v.invoiceDate || null, due: v.dueDate || null, total, received: got, state, paidDate: v.paidDate || null, terms, more: mine.length - 1, billed, differs, agreement };
+      }
     }
   }
   return {
