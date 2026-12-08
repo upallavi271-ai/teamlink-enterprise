@@ -116,7 +116,7 @@ async function factsFor(employeeId) {
     joiningProbationMonths: (employee.joiningDesignation && employee.joiningDesignation !== employee.designation
       ? require('./probationLength').isLead({ designation: employee.joiningDesignation }) : lead) ? probation.leadMonths : probation.months, // eslint-disable-line global-require
     department: require('./joiningDesignationRule').letterDepartment(clean(employee.department)), // eslint-disable-line global-require
-    place: clean(employee.branch || employee.location || employee.city),
+    place: clean(employee.branch || employee.location || employee.city) || company.office || '', // else the company's own city
     manager: manager ? clean(`${manager.name}${manager.designation ? `, ${manager.designation}` : ''}`) : '',
     joined: istDay(employee.dateOfJoining),
     left: LEFT.includes(employee.employmentStatus),

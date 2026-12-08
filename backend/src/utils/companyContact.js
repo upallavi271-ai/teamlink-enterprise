@@ -38,7 +38,8 @@ function legalNameOf(c) {
   return clean(process.env.COMPANY_LEGAL_NAME) || short;
 }
 
-// -> { name, tagline, website, address, phone, email } for a letter's header and footer; a demo phone or email is null (and so is not printed)
+// -> { name, tagline, website, address, phone, email, office } for a letter's header and footer; a demo phone or email is null (and so is not printed).
+// office: the city and state of the company (Company Setup), the place of work a letter prints when the person's own record has none.
 function forLetter(c) {
   const name = legalNameOf(c);
   const own = name === REFERENCE_LEGAL_NAME;
@@ -49,6 +50,7 @@ function forLetter(c) {
     address: clean(c && c.address) || clean(c && c.hq) || '',
     phone: realPhone(c && c.phone) || '',
     email: realEmail(c && c.email) || '',
+    office: [clean(c && c.city), clean(c && c.state)].filter(Boolean).join(', '),
   };
 }
 

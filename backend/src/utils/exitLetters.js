@@ -86,7 +86,10 @@ async function factsFor(record) {
     settings,
     name: employee.name || (detail && detail.employeeName) || '',
     employeeCode: employee.employeeCode || (detail && detail.employeeCode) || '',
-    designation: (detail && detail.designation) || employee.designation || '',
+    // "Employee" is the placeholder many records carry, not a job title: the letter then names the designation they joined as
+    // (founder 2026-12-08), else the plain word as before
+    designation: require('./joiningDesignationRule').letterTitle([detail && detail.designation, employee.designation, employee.joiningDesignation] // eslint-disable-line global-require
+      .map((v) => String(v || '').trim()).find((v) => v && !/^employee$/i.test(v)) || (detail && detail.designation) || employee.designation || ''),
     place: [employee.branch || employee.location || employee.city, employee.state].filter(Boolean).join(', '),
     joined: dayOf(employee.dateOfJoining),
     resigned: dayOf(detail && detail.resignationDate),

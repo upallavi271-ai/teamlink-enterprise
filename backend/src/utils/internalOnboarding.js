@@ -63,7 +63,7 @@ async function letterValues({ employee, application }) {
     designation: require('./joiningDesignationRule').letterTitle(employee.designation) || '-', // eslint-disable-line global-require
     department: require('./joiningDesignationRule').letterDepartment(employee.department) || '-', // eslint-disable-line global-require
     joiningDate: longDate(employee.dateOfJoining || new Date()),
-    location: employee.location || employee.branch || '-',
+    location: employee.location || employee.branch || require('./companyContact').forLetter(await prisma.company.findFirst().catch(() => null)).office || '-', // eslint-disable-line global-require
     employmentType: employee.employeeType || 'Full-time',
     manager: mgr ? `${mgr.name}${mgr.designation ? `, ${mgr.designation}` : ''}` : 'Will be introduced on your first day',
     ctc: inr(application && application.offeredCtc),

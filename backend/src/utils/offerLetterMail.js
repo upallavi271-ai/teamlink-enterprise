@@ -298,7 +298,8 @@ async function valuesFor(app, tpl) {
     firstName: String(c.name || '').trim().split(/\s+/)[0] || '',
     designation: o.designation || require('./joiningDesignationRule').letterTitle(r.title || ''), // eslint-disable-line global-require
     department: o.department || require('./joiningDesignationRule').letterDepartment(r.department || ''), // eslint-disable-line global-require
-    location: o.location || r.location || c.location || '',
+    // no place on the job or the record: the company's own city (founder 2026-12-08: the letter read "Corporate Office in .")
+    location: o.location || r.location || c.location || company.office || '',
     joiningDate: shortDay(app.joiningDate),
     joiningDay: longDay(app.joiningDate, { day: undefined, month: undefined, year: undefined, weekday: 'long' }),
     ctc: tpl.showCtc === false ? '' : inr(app.offeredCtc),
@@ -323,7 +324,8 @@ function fill(text, vals) {
     if (v == null || String(v).trim() === '') { missing.push(k); return ''; }
     return String(v);
   });
-  return { text: out.replace(/(?<!\.)\.\.(?!\.)/g, '.'), missing };
+  // a place left empty never leaves "in ." behind
+  return { text: out.replace(/ in (?=[.,])/g, '').replace(/(?<!\.)\.\.(?!\.)/g, '.'), missing };
 }
 // For a table row or a numbered term: kept only when EVERY detail it uses has a value.
 function fillLine(text, vals) {
