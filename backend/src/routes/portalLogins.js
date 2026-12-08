@@ -411,6 +411,50 @@ router.post('/marketing-plan/:planId/login', wrap(async (req, res) => {
   });
 }));
 
+// ---- AI Marketing > Client plans > "Client logins" box (2026-12-08) ------------------------------------------------------------------------------------------------------
+//   GET  /marketing-plans/logins          every client on a plan in this login's area: its plan state, the logins of its AI Marketing-only company record (state, last sign-in) and the counts
+// Why: the logins could be seen only one client at a time (the Client login button); with many clients the team needs "how many are using it" in one place. Read only: nothing is sent
+// or changed. The same people as the Client login button. A renewal is a new plan of the same name and shares the one company record, so a client and its logins are counted once.
+const PLAN_RANK = { running: 0, soon: 1, overdue: 2, ended: 3 };
+router.get('/marketing-plans/logins', wrap(async (req, res) => {
+  const u = req.user;
+  await A.warm();
+  if (!A.has('mayAiMarketing')(u)) return res.status(403).json({ error: 'Your login can look at AI Marketing but not use it to write.' });
+  const base = await baseRights(u);
+  if (!base.approve) return res.status(403).json({ error: 'Only the Admin can see the client logins.' });
+  const list = await CS.listPlans(u);
+  if (list.error) return res.status(list.status || 500).json({ error: list.error });
+  const byName = new Map(); // one row a client name (any letter case / spaces round it), in the order of the plans list (newest first)
+  for (const p of list.items) {
+    const key = String(p.clientName || '').trim().toLowerCase();
+    if (!byName.has(key)) byName.set(key, []);
+    byName.get(key).push(p);
+  }
+  const rows = [];
+  for (const plans of byName.values()) {
+    const shown = plans.reduce((a, p) => ((PLAN_RANK[p.renewal] ?? 3) < (PLAN_RANK[a.renewal] ?? 3) ? p : a), plans[0]); // the most current of its plans
+    const { client, hidden } = await clientOfPlan(u, shown);
+    const gate = L.agreementGate(client || { agreementStatus: 'DRAFT' });
+    const logins = client ? (await L.clientLogins(client.id)).map((x) => shapeLogin(x, gate)).map((x) => ({ id: x.id, name: x.name, email: x.email, state: x.state, off: x.off, lastLoginAt: x.lastLoginAt })) : [];
+    const last = logins.reduce((a, x) => (x.lastLoginAt && (!a || new Date(x.lastLoginAt) > new Date(a)) ? x.lastLoginAt : a), null);
+    rows.push({ planId: shown.id, clientName: shown.clientName, planLabel: shown.planLabel, renewal: shown.renewal, hidden, logins, lastLoginAt: last });
+  }
+  const all = rows.flatMap((r) => r.logins);
+  const on = all.filter((x) => !x.off);
+  return res.json({
+    counts: {
+      clients: rows.length,
+      running: rows.filter((r) => r.renewal === 'running' || r.renewal === 'soon').length,
+      withLogin: rows.filter((r) => r.logins.some((x) => !x.off)).length,
+      signedIn: on.filter((x) => x.lastLoginAt).length,
+      waiting: on.filter((x) => !x.lastLoginAt && x.state.key !== 'expired').length,
+      expired: on.filter((x) => x.state.key === 'expired').length,
+      off: all.length - on.length,
+    },
+    rows,
+  });
+}));
+
 async function loadRequest(req, res) {
   const r = await prisma.portalRequest.findUnique({ where: { id: req.params.id } });
   if (!r || !REQUEST_KINDS.includes(r.kind)) { res.status(404).json({ error: 'Request not found.' }); return null; }

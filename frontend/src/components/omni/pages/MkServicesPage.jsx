@@ -10,7 +10,7 @@ import { PageHead, Btn, TinyBtn, Panel, Pill, Tag, Banner, Field, Tabs, Empty, f
 // team ticks; nothing is read from Google and nothing is invented. Nothing here sends or posts anything.
 const rs = (n) => `₹${fmtNum(n)}`;
 const today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
-const RENEW = { running: ['live', 'Running'], soon: ['warn', 'Renews within 30 days'], overdue: ['error', 'Past its end date'], ended: ['draft', 'Ended'] };
+const RENEW = { running: ['live', 'Running'], soon: ['warn', 'Renews within 30 days'], overdue: ['red', 'Past its end date'], ended: ['draft', 'Ended'] };
 const ANSWERS = [['yes', 'Yes'], ['partly', 'Partly'], ['no', 'No']];
 const blank = () => ({ clientName: '', plan: 'growth', months: 6, startDate: today(), industry: '', contactName: '', contactPhone: '', notes: '' });
 
@@ -102,19 +102,21 @@ function Attention({ onOpen }) {
 function ClientsTab({ cat, toast, onAudit }) {
   const [month, setMonth] = useState(new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 7));
   const [rows, setRows] = useState(null); const [err, setErr] = useState(''); const [form, setForm] = useState(null); const [busy, setBusy] = useState(false); const [rep, setRep] = useState(null); const [onb, setOnb] = useState(null); const [phone, setPhone] = useState(null);
-  const [leadsOf, setLeadsOf] = useState(null);
+  const [leadsOf, setLeadsOf] = useState(null); const [loginsKey, setLoginsKey] = useState(0); // loginsKey: the Client logins box reads again when it changes
+  const again = () => setLoginsKey((k) => k + 1);
   const load = useCallback(() => omni.get('/gs/marketing/services/plans', { month }).then((d) => { setRows(d.items); setErr(''); }).catch((e) => setErr(errOf(e, 'The clients could not be read.'))), [month]);
   useEffect(() => { load(); }, [load]);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
-  const add = async () => { setBusy(true); try { await omni.post('/gs/marketing/services/plans', { ...form, months: Number(form.months) }); setForm(null); toast('Client added'); await load(); } catch (e) { toast(errOf(e, 'It could not be saved.')); } finally { setBusy(false); } };
+  const add = async () => { setBusy(true); try { await omni.post('/gs/marketing/services/plans', { ...form, months: Number(form.months) }); setForm(null); toast('Client added'); await load(); again(); } catch (e) { toast(errOf(e, 'It could not be saved.')); } finally { setBusy(false); } };
   const count = async (r, item, delta) => { try { await omni.post(`/gs/marketing/services/plans/${r.id}/delivery`, { month, item, delta }); await load(); } catch (e) { toast(errOf(e, 'It could not be counted.')); } };
-  const setStatus = async (r, status) => { try { await omni.put(`/gs/marketing/services/plans/${r.id}`, { status }); await load(); } catch (e) { toast(errOf(e, 'It could not be changed.')); } };
+  const setStatus = async (r, status) => { try { await omni.put(`/gs/marketing/services/plans/${r.id}`, { status }); await load(); again(); } catch (e) { toast(errOf(e, 'It could not be changed.')); } };
   return (
     <div>
       <div style={{ display: 'flex', gap: 12, alignItems: 'end', flexWrap: 'wrap', marginBottom: 12 }}>
         <Field label="MONTH SHOWN"><input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></Field>
         <Btn primary onClick={() => setForm(blank())}>＋ Add a client on a plan</Btn>
       </div>
+      <LoginsBox reload={loginsKey} onOpen={(p) => setPhone(p)} />
       {form ? (
         <Panel title="A client on a plan" style={{ marginBottom: 12 }} right={<Btn primary disabled={busy || !form.clientName.trim()} onClick={add}>Save</Btn>}>
           <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 10 }}>
@@ -131,7 +133,7 @@ function ClientsTab({ cat, toast, onAudit }) {
         </Panel>
       ) : null}
       {onb ? <OnboardingPanel key={onb.id} plan={onb} toast={toast} onClose={() => setOnb(null)} /> : null}
-      {phone ? <PhoneLoginPanel key={phone.id} plan={phone} toast={toast} onClose={() => setPhone(null)} /> : null}
+      {phone ? <PhoneLoginPanel key={phone.id} plan={phone} toast={toast} onClose={() => { setPhone(null); again(); }} /> : null}
       {leadsOf ? <ClientLeadsPanel key={leadsOf.id} plan={leadsOf} month={month} toast={toast} onClose={() => setLeadsOf(null)} /> : null}
       {rep ? <ReportPanel plan={rep} month={month} toast={toast} onClose={() => setRep(null)} /> : null}
       {err ? <Banner tone="error">{err}</Banner> : null}
@@ -248,6 +250,50 @@ function OnboardingPanel({ plan, toast, onClose }) {
           ))}
         </div>
       ))}
+    </Panel>
+  );
+}
+
+// CLIENT LOGINS of every client on a plan (routes/portalLogins.js, /portal/logins/marketing-plans/logins, 2026-12-08): read only. How many clients have a login and use it, one row per client;
+// Open shows the Client login panel of that client. Only the Admin sees it (anyone else gets 403 and the box is not shown).
+const LOGIN_TONE = { active: 'live', invited: 'warn', expired: 'red' };
+const TH = { textAlign: 'left', fontSize: 11, color: 'var(--muted)', padding: '6px 8px', borderBottom: '1px solid #e2e8f0' }; const TD = { padding: '7px 8px', borderBottom: '1px solid #f1f5f9', verticalAlign: 'top' }; // own styles: the shared table style is not always loaded on this page
+function LoginsBox({ reload, onOpen }) {
+  const [d, setD] = useState(null); const [err, setErr] = useState(''); const [hide, setHide] = useState(false);
+  useEffect(() => {
+    api.get('/portal/logins/marketing-plans/logins').then((r) => { setD(r.data); setErr(''); })
+      .catch((e) => { if (e && e.response && e.response.status === 403) setHide(true); else setErr(errOf(e, 'The client logins could not be read.')); });
+  }, [reload]);
+  if (hide) return null;
+  if (err) return <Banner tone="error">{err}</Banner>;
+  if (!d || !d.counts || !(d.rows || []).length) return null;
+  const c = d.counts;
+  const tiles = [['Clients on a plan', c.clients], ['Running', c.running], ['With a login', c.withLogin], ['Signed in', c.signedIn], ['Waiting', c.waiting], ['Link expired', c.expired], ['Switched off', c.off]];
+  return (
+    <Panel title="Client logins" style={{ marginBottom: 12 }}>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+        {tiles.map(([label, n]) => <div key={label} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: '6px 12px', minWidth: 96 }}><div style={{ fontSize: 20, fontWeight: 800, color: '#0f766e', lineHeight: 1.1 }}>{fmtNum(n)}</div><div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{label}</div></div>)}
+      </div>
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+        <thead><tr><th style={TH}>Client</th><th style={TH}>Plan</th><th style={TH}>Logins</th><th style={TH}>Last sign-in</th><th style={TH} /></tr></thead>
+        <tbody>
+          {d.rows.map((r) => {
+            const [tone, words] = RENEW[r.renewal] || RENEW.running;
+            return (
+              <tr key={r.planId}>
+                <td style={TD}><b>{r.clientName}</b> <span style={{ fontSize: 12, color: 'var(--muted)' }}>{r.planLabel}</span></td>
+                <td style={TD}><Pill tone={tone} dot>{words}</Pill></td>
+                <td style={{ ...TD, fontSize: 12.5 }}>
+                  {r.hidden ? <Tag>In another area</Tag> : !r.logins.length ? <span style={{ color: 'var(--muted)' }}>No login</span>
+                    : r.logins.map((l) => <div key={l.id} style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', margin: '2px 0' }}>{l.name} <Pill tone={l.off ? 'draft' : LOGIN_TONE[l.state.key] || 'draft'} dot>{l.state.label}</Pill></div>)}
+                </td>
+                <td style={{ ...TD, fontSize: 12.5 }}>{r.lastLoginAt ? fmtDate(r.lastLoginAt) : '—'}</td>
+                <td style={TD}>{r.hidden ? null : <TinyBtn onClick={() => onOpen({ id: r.planId, clientName: r.clientName })}>Open</TinyBtn>}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </Panel>
   );
 }
