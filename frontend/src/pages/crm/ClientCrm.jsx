@@ -486,6 +486,13 @@ function ClientList({ clients, q, setQ }) {
 // collections by age (days past the due date)
 const BUCKETS = [['due', 'Not due yet', 0, 0], ['b30', '1-30 days late', 1, 30], ['b60', '31-60 days late', 31, 60], ['b90', '61-90 days late', 61, 90], ['b90p', 'More than 90 days late', 91, 100000]];
 const inBucket = (r, b) => { const x = BUCKETS.find(([k]) => k === b); return !x || (r.daysLate >= x[2] && r.daysLate <= x[3]); };
+// COLLECTION AGEING (founder 2026-12-08, "Gap 1"): the unpaid invoices of the window by how many days past the due date, each bucket with its
+// invoice count and amount still to collect; pressing a bucket shows only its invoices. The days late and the amount are the drill's own
+// (crm/staffingDrill.js: today in India minus the due date; total minus received) - nothing is worked out again here. Invoices not due yet
+// are their own box so the boxes add up to the list's total; that box also says how many of them have no due date at all (the drill gives
+// those 0 days late), so they are not mistaken for invoices that are simply not due yet.
+const AGEING = [['a30', '0–30 days late', 1, 30], ['a60', '31–60 days late', 31, 60], ['a90', '61–90 days late', 61, 90], ['a90p', '90+ days late', 91, Infinity]];
+const ageOf = (r) => (Number(r.daysLate) > 0 ? (AGEING.find(([, , lo, hi]) => r.daysLate >= lo && r.daysLate <= hi) || AGEING[3])[0] : 'notdue');
 // the drop-downs inside a drill window: [key, label, value of a row]
 const deptOf = (r) => deptLabel(r.department) || r.department || 'No department';
 const monthOf = (d) => (d ? String(d).slice(0, 7) : 'No date');
@@ -521,8 +528,9 @@ function DrillRows({ kind, ids, open, bucket }) {
   const [err, setErr] = useState('');
   const [q, setQ] = useState('');
   const [ff, setFf] = useState({});
+  const [age, setAge] = useState(''); // the ageing box pressed (money only)
   useEffect(() => {
-    setRows(null); setErr(''); setFf({});
+    setRows(null); setErr(''); setFf({}); setAge('');
     api.post('/crm/staffing/drill', { kind, clientIds: ids, open: !!open })
       .then((r) => setRows(r.data.hidden ? [] : (r.data.rows || []).filter((x) => kind !== 'money' || !bucket || inBucket(x, bucket))))
       .catch((e) => setErr((e.response && e.response.data && e.response.data.error) || 'Could not load these rows.'));
@@ -533,6 +541,7 @@ function DrillRows({ kind, ids, open, bucket }) {
   // FILTERS IN THE WINDOW (founder 2026-12-01: "ikkada kuda filters vundali"): each option counts the rows the other filters leave
   const facets = DRILL_FACETS[kind] || [];
   const passes = (r, skip) => facets.every(([k, , get]) => k === skip || !ff[k] || get(r) === ff[k])
+    && (skip === 'age' || !age || ageOf(r) === age)
     && (!needle || Object.values(r).some((v) => String(v || '').toLowerCase().includes(needle)));
   const shown = rows.filter((r) => passes(r));
   if (!rows.length) return <div className="empty"><h3>Nothing here</h3>No rows for these clients.</div>;
@@ -555,9 +564,31 @@ function DrillRows({ kind, ids, open, bucket }) {
             </select>
           );
         })}
-        {(Object.values(ff).some(Boolean) || q) && <button type="button" className="btn btn-sm" onClick={() => { setFf({}); setQ(''); }}>Clear</button>}
+        {(Object.values(ff).some(Boolean) || q || age) && <button type="button" className="btn btn-sm" onClick={() => { setFf({}); setQ(''); setAge(''); }}>Clear</button>}
         <span className="small-muted">{`${shown.length} of ${rows.length}${sum !== null ? ` · ${inr(sum)} to collect` : ''}`}</span>
       </div>
+      {kind === 'money' && (() => {
+        const base = rows.filter((r) => passes(r, 'age')); // the other filters and the search still apply
+        const box = (k, label, tone, note) => {
+          const list = base.filter((r) => ageOf(r) === k);
+          const amt = list.reduce((n, r) => n + (Number(r.outstanding) || 0), 0);
+          return (
+            <button key={k} type="button" className={`ccrm-age ${tone}${age === k ? ' on' : ''}`} aria-pressed={age === k} disabled={!list.length && age !== k}
+              title={age === k ? 'Show every invoice again' : `Show only the invoices ${label.toLowerCase()}`} onClick={() => setAge(age === k ? '' : k)} data-testid={`crm-age-${k}`}>
+              <span>{label}</span><b>{inr(amt)}</b><small>{`${list.length} invoice${list.length === 1 ? '' : 's'}${note ? note(list) : ''}`}</small>
+            </button>
+          );
+        };
+        return (
+          <div className="ccrm-ageing" data-testid="crm-ageing">
+            <div className="ccrm-ageing-h"><b>Collection ageing</b><span className="small-muted">days past the due date · press a box to see its invoices</span></div>
+            <div className="ccrm-ageing-row">
+              {AGEING.map(([k, label], i) => box(k, label, ['t1', 't2', 't3', 't4'][i]))}
+              {box('notdue', 'Not overdue', 't0', (l) => { const n = l.filter((r) => !r.dueDate).length; return n ? ` · ${n} with no due date` : ''; })}
+            </div>
+          </div>
+        );
+      })()}
       <div className="tbl-wrap" style={{ maxHeight: 520, overflow: 'auto' }}>
         {kind === 'requirements' && (
           <table className="table">

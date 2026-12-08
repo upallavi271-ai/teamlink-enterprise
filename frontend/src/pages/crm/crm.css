@@ -366,3 +366,21 @@ main:has(> .crm-page){max-width:1680px;margin:0}
 button.ccrm-card { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .ccrm-card-agr { font-size: 11px; color: var(--muted, #64748b); border-top: 1px dashed var(--border, #e2e8f0); padding-top: 4px; margin-top: 2px; }
 .ccrm-row-late td { background: color-mix(in srgb, #fee2e2 45%, transparent); }
+
+/* Collection ageing on the Unpaid invoices list (founder 2026-12-08, Gap 1) */
+.ccrm-ageing { padding: 4px 12px 12px; }
+.ccrm-ageing-h { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; font-size: 13px; }
+.ccrm-ageing-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.ccrm-age { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid #e2e8f0; border-left-width: 4px; border-radius: 10px; background: #fff; cursor: pointer; font: inherit; }
+.ccrm-age span { font-size: 12px; color: #475569; }
+.ccrm-age b { font-size: 16px; color: #0f172a; }
+.ccrm-age small { font-size: 11.5px; color: #64748b; }
+.ccrm-age:hover:not(:disabled) { background: #f8fafc; }
+.ccrm-age:disabled { opacity: .55; cursor: default; }
+.ccrm-age.on { box-shadow: 0 0 0 2px #1e3a5f inset; background: #f1f5f9; }
+.ccrm-age.t0 { border-left-color: #94a3b8; }
+.ccrm-age.t1 { border-left-color: #eab308; }
+.ccrm-age.t2 { border-left-color: #f97316; }
+.ccrm-age.t3 { border-left-color: #dc2626; }
+.ccrm-age.t4 { border-left-color: #7f1d1d; }
+@media (max-width: 760px) { .ccrm-ageing-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
