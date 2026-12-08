@@ -183,6 +183,8 @@ async function accounts(u) {
   // the accounts remembered for this company when the client was made (marketing/projects.js setClientAccounts)
   const remembered = await Cfg.getClientAccounts().catch(() => ({}));
   [`c:${c.id}`, `n:${lower(c.name)}`].forEach((k) => { const x = remembered[k]; if (x && Array.isArray(x.accountIds)) x.accountIds.forEach((a) => ids.add(String(a))); });
+  // the accounts the company connected itself in the app (marketing/clientSocial.js, 2026-12-08): listed, and marked so the client can remove them
+  const own = new Set(await require('./clientSocial').idsOf(c).catch(() => [])); own.forEach((a) => ids.add(a)); // eslint-disable-line global-require
   const recent = [];
   for (const r of rows) { // eslint-disable-line no-restricted-syntax
     if (r.kind !== 'image') continue; // eslint-disable-line no-continue
@@ -219,6 +221,7 @@ async function accounts(u) {
     const s = stat.get(a.id) || { waiting: 0, soon: 0, posted: 0, lastPostedAt: '', lastPostUrl: '' };
     const connected = a.status === 'Connected';
     return {
+      id: own.has(a.id) ? a.id : undefined, mine: own.has(a.id), // only the client's own accounts carry their id (for Remove)
       platform: a.platform, platformWord: PLATFORM_WORD[a.platform] || a.platform, name: a.name, username: a.username || '', pageName: a.parentName || '',
       connected, statusWords: connected ? 'Connected' : 'Needs to be reconnected: our team is on it', waiting: s.waiting, soon: s.soon, posted: s.posted, lastPostedAt: s.lastPostedAt, lastPostUrl: s.lastPostUrl,
     };

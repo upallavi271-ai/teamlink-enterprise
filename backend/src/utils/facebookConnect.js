@@ -129,12 +129,13 @@ async function readJson(url, init) {
 }
 
 // ---- 1. the login address -----------------------------------------------------------------------------------------------
-async function start(user, req, { another = false } = {}) {
+// forClient (2026-12-08, marketing/clientSocial.js): a client login connects its own Pages; the browser comes back to /client-accounts, not to Integrations
+async function start(user, req, { another = false, forClient = false } = {}) {
   const a = await appCreds();
   if (a.missingKey) return { error: 'The secret key of this server is missing, so nothing can be stored encrypted.', status: 400 };
   if (!a.id) return { error: 'Type the Meta App ID on this card first (Meta for Developers, your app, Settings, Basic), then press Connect with Facebook.', status: 400 };
   if (!a.secret) return { error: 'Type the Meta App secret on this card first (the same page as the App ID), then press Connect with Facebook.', status: 400 };
-  const state = jwt.sign({ k: 'fbconnect', u: user.id, b: siteBase(req), n: crypto.randomBytes(8).toString('hex') }, jwtSecret(), { expiresIn: '15m' });
+  const state = jwt.sign({ k: 'fbconnect', u: user.id, b: siteBase(req), n: crypto.randomBytes(8).toString('hex'), ...(forClient ? { w: 'c' } : {}) }, jwtSecret(), { expiresIn: '15m' });
   const q = new URLSearchParams(a.configId
     ? { client_id: a.id, redirect_uri: redirectUri(req), state, config_id: a.configId, response_type: 'code', override_default_response_type: 'true' }
     : { client_id: a.id, redirect_uri: redirectUri(req), state, scope: SCOPES, response_type: 'code' });
@@ -245,11 +246,11 @@ router.get('/callback', async (req, res) => {
   if (!st || st.k !== 'fbconnect') return res.status(400).type('text/plain').send('Not a valid Facebook sign-in link.');
   const base = baseOk(st.b) ? String(st.b).replace(/\/+$/, '') : siteBase(req);
   // back to Administration > Integrations > Facebook (the step-by-step tab), where the Page is picked
-  const back = (qs) => res.redirect(302, `${base}/admin/integrations?tab=facebook&${qs}`);
+  const back = (qs) => res.redirect(302, st.w === 'c' ? `${base}/client-accounts?${qs}` : `${base}/admin/integrations?tab=facebook&${qs}`); // a client login goes back to My social accounts
   if (req.query.error) return back('facebook=denied');
   try {
     const user = await prisma.user.findUnique({ where: { id: st.u } });
-    if (!user) return back(`facebook=failed&why=${encodeURIComponent('The Admin who started this is no longer in TeamLink.')}`);
+    if (!user) return back(`facebook=failed&why=${encodeURIComponent(st.w === 'c' ? 'This login is no longer in TeamLink.' : 'The Admin who started this is no longer in TeamLink.')}`);
     const pages = await exchange(req, String(req.query.code || ''), base);
     if (!pages.length) return back('facebook=nopages');
     sweepPending().catch(() => {});

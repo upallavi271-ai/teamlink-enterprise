@@ -3,23 +3,89 @@ import { Link } from 'react-router-dom';
 import api from '../../api';
 import './clientPosts.css';
 
-// THE "SOCIAL POSTS" CLIENT LOGIN > MY SOCIAL ACCOUNTS (2026-11-25). Read only: the Facebook Pages / Instagram / X accounts TeamLink manages for the signed-in company, whether each is connected,
-// and how many posts wait for approval / are about to go out / went out on it. Server: GET /api/portal/client/posts/accounts (marketing/clientPhone.js accounts()). Nothing can be changed here.
+// THE "SOCIAL POSTS" CLIENT LOGIN > MY SOCIAL ACCOUNTS (2026-11-25): the Facebook Pages / Instagram / X accounts TeamLink manages for the signed-in company, whether each is connected,
+// and how many posts wait for approval / are about to go out / went out on it. Server: GET /api/portal/client/posts/accounts (marketing/clientPhone.js accounts()).
+// + CONNECT YOUR ACCOUNTS (2026-12-08, marketing/clientSocial.js, /api/portal/client/social): the client signs in on Facebook's / Google's / LinkedIn's own page (never a password here),
+// comes back to /client-accounts?facebook=pick&k=.. (ticks its Pages) or ?youtube=connected, and can remove the accounts it connected itself. X is not offered (paid per post).
 const errOf = (e, d) => (e && e.response && e.response.data && e.response.data.error) || d;
 const when = (iso) => { try { return iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : ''; } catch { return ''; } };
 const ICON = { facebook: 'f', instagram: '◎', x: '𝕏', threads: '@', linkedin: 'in', youtube: '▶' };
+const CONNECT = [['facebook', 'Facebook + Instagram'], ['youtube', 'YouTube'], ['linkedin', 'LinkedIn']];
+const WORD = { facebook: 'Facebook', youtube: 'YouTube', linkedin: 'LinkedIn' };
+const listOf = (a) => a.join(', ');
+
+// what the sign-in page sent back in the address (?facebook=pick&k=.., ?youtube=connected, ?linkedin=failed&why=..)
+function backFrom(search) {
+  const q = new URLSearchParams(search || '');
+  const p = CONNECT.map(([k]) => k).find((k) => q.get(k)); if (!p) return null;
+  const s = q.get(p); const why = q.get('why') || '';
+  if (p === 'facebook' && s === 'pick' && /^[a-f0-9]{24}$/.test(q.get('k') || '')) return { pick: q.get('k') };
+  if (s === 'connected') return { tone: 'ok', text: `${WORD[p]} is connected.` };
+  if (s === 'denied') return { tone: 'info', text: `You cancelled the ${WORD[p]} sign-in. Nothing was connected.` };
+  if (s === 'nopages') return { tone: 'err', text: 'Facebook showed no Page. Sign in with the Facebook account that manages your Page.' };
+  return { tone: 'err', text: `${WORD[p]} was not connected${why ? `: ${why}` : '.'}` };
+}
 
 export default function ClientAccounts() {
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
+  const [social, setSocial] = useState(null); // { ready: { facebook, youtube, linkedin } }
+  const [note, setNote] = useState(null); // { tone, text }
+  const [pick, setPick] = useState(null); // { k, pages: [{ id, name }], on: Set }
+  const [busy, setBusy] = useState('');
+  const [liPage, setLiPage] = useState('');
   const load = useCallback(() => api.get('/portal/client/posts/accounts').then((r) => { setD(r.data); setErr(''); }).catch((e) => setErr(errOf(e, 'Your accounts could not be opened just now. Please try again.'))), []);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { api.get('/portal/client/social').then((r) => setSocial(r.data)).catch(() => setSocial(null)); }, []);
+  useEffect(() => { // back from a sign-in page: read the address once, then clean it
+    const b = backFrom(window.location.search); if (!b) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    if (!b.pick) { setNote(b); return; }
+    api.get('/portal/client/social/facebook/pages', { params: { k: b.pick } })
+      .then((r) => setPick({ k: b.pick, pages: r.data.pages || [], on: new Set((r.data.pages || []).map((p) => p.id)) }))
+      .catch((e) => setNote({ tone: 'err', text: errOf(e, 'The list of your Pages could not be opened. Press Connect again.') }));
+  }, []);
+  const connect = async (platform) => {
+    setBusy(platform); setNote(null);
+    try { const r = await api.post('/portal/client/social/connect', { platform, pageId: platform === 'linkedin' && liPage.trim() ? liPage.trim() : undefined }); window.location.assign(r.data.url); } catch (e) { setNote({ tone: 'err', text: errOf(e, 'It could not be started just now. Please try again.') }); setBusy(''); }
+  };
+  const savePages = async () => {
+    setBusy('pages');
+    try {
+      const r = await api.post('/portal/client/social/facebook/pages', { k: pick.k, ids: [...pick.on] });
+      const x = r.data; const parts = [`Connected: ${listOf(x.added.map((a) => a.name))}.`];
+      if (x.noInstagram.length) parts.push(`No Instagram account is linked to ${listOf(x.noInstagram)}.`);
+      if (x.refused.length) parts.push(`Already connected for another company: ${listOf(x.refused)}.`);
+      setNote({ tone: x.added.length ? 'ok' : 'err', text: parts.join(' ') }); setPick(null); await load();
+    } catch (e) { setNote({ tone: 'err', text: errOf(e, 'Your Pages could not be connected. Press Connect again.') }); }
+    setBusy('');
+  };
+  const remove = async (a) => {
+    if (!window.confirm(`Remove ${a.name}? Posts will not go out on it any more.`)) return;
+    setBusy(a.id);
+    try { await api.delete(`/portal/client/social/${a.id}`); setNote({ tone: 'ok', text: `${a.name} is removed.` }); await load(); } catch (e) { setNote({ tone: 'err', text: errOf(e, 'It could not be removed just now.') }); }
+    setBusy('');
+  };
+  const togglePage = (id) => setPick((p) => { const on = new Set(p.on); if (on.has(id)) on.delete(id); else on.add(id); return { ...p, on }; });
   if (err && !d) return <div className="cpx"><div className="cpx-msg err">{err} <button type="button" className="cpx-back" onClick={load}>Try again</button></div></div>;
   if (!d) return <div className="cpx"><div className="cpx-meta">Loading your accounts…</div></div>;
   return (
     <div className="cpx">
       <h1>My social accounts</h1>
-      <div className="cpx-sub">The accounts TeamLink looks after for {d.company}. You can see them here; to add or change one, ask your TeamLink contact.</div>
+      <div className="cpx-sub">The accounts TeamLink posts on for {d.company}.</div>
+      {note ? <div className={`cpx-msg ${note.tone}`} role="status" style={{ marginBottom: 12 }}>{note.text}</div> : null}
+      {pick ? (
+        <div className="cpx-card" aria-label="Pick your Pages"><div className="cpx-body">
+          <h3 className="cpx-title">Pick your Pages</h3>
+          {!pick.pages.length ? <div className="cpx-meta">Facebook showed no Page.</div> : pick.pages.map((p) => (
+            <label key={p.id} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 0', fontSize: 15 }}>
+              <input type="checkbox" checked={pick.on.has(p.id)} onChange={() => togglePage(p.id)} /> {p.name}
+            </label>
+          ))}
+          <button type="button" className="cpx-btn ok" disabled={busy === 'pages' || !pick.on.size} onClick={savePages}>{busy === 'pages' ? 'Connecting…' : `Connect ${pick.on.size} Page${pick.on.size === 1 ? '' : 's'}`}</button>
+          <button type="button" className="cpx-btn plain" style={{ marginTop: 8 }} onClick={() => setPick(null)}>Cancel</button>
+        </div></div>
+      ) : null}
       <div className="cpx-stats">
         <div className="cpx-stat"><b>{d.counts.waiting}</b><span>waiting for you</span></div>
         <div className="cpx-stat"><b>{d.counts.approved}</b><span>approved</span></div>
@@ -29,8 +95,8 @@ export default function ClientAccounts() {
       {d.accounts.length === 0 ? (
         <div className="cpx-card"><div className="cpx-body" style={{ textAlign: 'center', padding: '24px 14px' }}>
           <div style={{ fontSize: 34 }} aria-hidden="true">📣</div>
-          <h3 className="cpx-title">No account is linked yet</h3>
-          <div className="cpx-meta">Our team has not linked your Facebook, Instagram or X account yet. Ask your TeamLink contact if you want your posts to go out on them.</div>
+          <h3 className="cpx-title">No account is connected yet</h3>
+          <div className="cpx-meta">Connect yours below, or ask your TeamLink contact.</div>
         </div></div>
       ) : (
         <div className="cpx-list">
@@ -51,10 +117,36 @@ export default function ClientAccounts() {
                 <span>Posted so far</span><span>{a.posted}</span>
                 <span>Last post</span><span>{a.lastPostedAt ? (a.lastPostUrl ? <a href={a.lastPostUrl} target="_blank" rel="noopener noreferrer">{when(a.lastPostedAt)}</a> : when(a.lastPostedAt)) : '—'}</span>
               </div>
+              {a.mine && a.id ? <button type="button" className="cpx-btn no" style={{ marginTop: 10, padding: '10px 14px', fontSize: 14 }} disabled={busy === a.id} onClick={() => remove(a)}>{busy === a.id ? 'Removing…' : 'Remove'}</button> : null}
             </div></div>
           ))}
         </div>
       )}
+      {social && social.ready ? (
+        <>
+          <h2>Connect your accounts</h2>
+          <div className="cpx-card" aria-label="Connect your accounts"><div className="cpx-body">
+            {CONNECT.map(([k, label]) => (
+              <div key={k} style={{ padding: '8px 0', borderBottom: '1px solid #eef2f6' }}>
+                <div className="cpx-acct">
+                  <div className="cpx-ico" aria-hidden="true">{ICON[k]}</div>
+                  <div style={{ minWidth: 0, flex: 1 }}><b>{label}</b></div>
+                  {social.ready[k]
+                    ? <button type="button" className="cpx-btn" style={{ width: 'auto', padding: '9px 16px', fontSize: 14 }} disabled={!!busy} onClick={() => connect(k)}>{busy === k ? 'Opening…' : 'Connect'}</button>
+                    : <span className="cpx-chip">Not switched on yet</span>}
+                </div>
+                {k === 'linkedin' && social.ready.linkedin ? (
+                  <label className="cpx-meta" style={{ display: 'block', marginTop: 6 }}>Company page number (optional)
+                    <input value={liPage} inputMode="numeric" maxLength={15} onChange={(e) => setLiPage(e.target.value.replace(/\D/g, ''))} style={{ display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 4, padding: '8px 10px', borderRadius: 8, border: '1px solid #cbd5e1', font: 'inherit' }} />
+                  </label>
+                ) : null}
+              </div>
+            ))}
+            <div className="cpx-meta" style={{ marginTop: 10 }}>You sign in on Facebook, Google or LinkedIn itself. TeamLink never sees your password.</div>
+            <div className="cpx-meta">Instagram: a Business or Creator account linked to your Facebook Page.</div>
+          </div></div>
+        </>
+      ) : null}
       {d.told.length > 0 ? (
         <>
           <h2>Pages you told us about</h2>

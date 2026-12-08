@@ -65,11 +65,12 @@ async function saveApp(user, { clientId, clientSecret }) {
   return { ok: true };
 }
 
-async function start(user, req) {
+// forClient (2026-12-08, marketing/clientSocial.js): a client login connects its own channel; kept for its company, back to /client-accounts
+async function start(user, req, { forClient = false } = {}) {
   const a = await readApp();
   if (a.missingKey) return { error: 'The secret key of this server is missing, so nothing can be stored encrypted.', status: 400 };
   if (!a.id || !a.secret) return { error: 'Type the Google Client ID and Client secret first (the one-time setup below), then press Connect YouTube.', status: 400 };
-  const state = jwt.sign({ k: 'ytconnect', u: user.id, b: FBC.siteBase(req), n: crypto.randomBytes(8).toString('hex') }, jwtSecret(), { expiresIn: '15m' });
+  const state = jwt.sign({ k: 'ytconnect', u: user.id, b: FBC.siteBase(req), n: crypto.randomBytes(8).toString('hex'), ...(forClient ? { w: 'c' } : {}) }, jwtSecret(), { expiresIn: '15m' });
   const q = new URLSearchParams({
     client_id: a.id, redirect_uri: redirectUri(req), response_type: 'code', scope: SCOPES, state,
     access_type: 'offline', include_granted_scopes: 'true', prompt: 'select_account consent',
@@ -99,8 +100,8 @@ async function finish(req, code, base, st) {
   const channels = (ch.items || []).filter((c) => c && c.id);
   if (!channels.length) throw new Error('This Google account has no YouTube channel. Pick the account (or Brand Account) that owns the channel.');
   const user = await prisma.user.findUnique({ where: { id: st.u } });
-  if (!user) throw new Error('The Admin who started this is no longer in TeamLink.');
-  const SA = require('./socialAccounts'); // eslint-disable-line global-require
+  if (!user) throw new Error(st.w === 'c' ? 'This login is no longer in TeamLink.' : 'The Admin who started this is no longer in TeamLink.');
+  const SA = st.w === 'c' ? require('../marketing/clientSocial') : require('./socialAccounts'); // eslint-disable-line global-require
   return SA.addYoutube(user, channels.map((c) => ({
     id: String(c.id), title: (c.snippet && c.snippet.title) || String(c.id), handle: (c.snippet && c.snippet.customUrl) || null,
   })), { refreshToken: tok.refresh_token || null, accessToken: tok.access_token, expiresIn: tok.expires_in || null });
@@ -112,7 +113,7 @@ router.get('/callback', async (req, res) => {
   try { st = jwt.verify(String(req.query.state || ''), jwtSecret()); } catch { return res.status(400).type('text/plain').send('This YouTube sign-in link has expired or is not valid. Close this page and press Connect YouTube again in TeamLink.'); }
   if (!st || st.k !== 'ytconnect') return res.status(400).type('text/plain').send('Not a valid YouTube sign-in link.');
   const base = FBC.baseOk(st.b) ? String(st.b).replace(/\/+$/, '') : FBC.siteBase(req);
-  const back = (qs) => res.redirect(302, `${base}/admin/integrations?tab=facebook&sub=youtube&${qs}`);
+  const back = (qs) => res.redirect(302, st.w === 'c' ? `${base}/client-accounts?${qs}` : `${base}/admin/integrations?tab=facebook&sub=youtube&${qs}`); // a client login goes back to My social accounts
   if (req.query.error) return back(`youtube=denied&why=${encodeURIComponent(String(req.query.error).slice(0, 200))}`);
   try {
     const r = await finish(req, String(req.query.code || ''), base, st);

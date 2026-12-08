@@ -374,6 +374,7 @@ app.use('/api/portal/client/contract', require('./routes/staffingXPortal').clien
 app.use('/api/portal/candidate/contract', require('./routes/staffingXPortal').candidateRouter); // contract staffing: a placed contractor sends their own timesheets - ahead of routes/portal.js
 app.use('/api/portal/client/company-documents', require('./routes/companyDocuments').portal); // our GST / PAN papers shared with this client (2026-12-04) - ahead of routes/portal.js
 app.use('/api/portal/client/plan', require('./routes/portalPlan')); // AI Marketing client login: My plan, the free week, paying online (2026-12-08) - ahead of routes/portal.js
+app.use('/api/portal/client/social', require('./routes/portalSocial')); // AI Marketing client login: connect its own Facebook / Instagram / YouTube / LinkedIn (2026-12-08) - ahead of routes/portal.js
 app.use('/api/portal', require('./routes/portal'));
 // JOINING & DROP (2026-10-17): the joining record, the drop, the client's replacement decision, the journey, the client history (routes/joinDrop.js).
 app.use('/api/join-drop', require('./routes/joinDrop'));

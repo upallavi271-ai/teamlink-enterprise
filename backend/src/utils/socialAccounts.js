@@ -359,4 +359,5 @@ async function setNumbers(user, id, { numberIds, withInstagram = true } = {}) {
   return { ok: true, account: shape(acc), numberIds: picked, labels, changed: changed.map((t) => ({ id: t.id, platform: t.platform, name: t.name })), alsoInstagram: targets.length - 1 };
 }
 
-module.exports = { addX, defaultXKeys, defaultLinkedin, defaultYoutube, edit, list, addFacebookPages, refreshInstagram, addThreads, addLinkedin, addYoutube, tokenOf, setDefault, remove, writeThreadsChannel, readAll, withToken, setDepartments, setNumbers, PLATFORMS };
+module.exports = { addX, defaultXKeys, defaultLinkedin, defaultYoutube, edit, list, addFacebookPages, refreshInstagram, addThreads, addLinkedin, addYoutube, tokenOf, setDefault, remove, writeThreadsChannel, readAll, withToken, setDepartments, setNumbers, PLATFORMS,
+  writeAll, instagramOf }; // + the client's own accounts (marketing/clientSocial.js, 2026-12-08)

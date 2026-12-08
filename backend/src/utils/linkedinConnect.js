@@ -68,13 +68,14 @@ async function saveApp(user, { clientId, clientSecret }) {
 }
 
 // ---- 1. the login address ------------------------------------------------------------------------------------------------
-async function start(user, req, { pageId = null } = {}) {
+// forClient (2026-12-08, marketing/clientSocial.js): a client login connects its own profile / Company Page; kept for its company, back to /client-accounts
+async function start(user, req, { pageId = null, forClient = false } = {}) {
   const a = await readApp();
   if (a.missingKey) return { error: 'The secret key of this server is missing, so nothing can be stored encrypted.', status: 400 };
   if (!a.id || !a.secret) return { error: 'Type the LinkedIn Client ID and Client secret first (the one-time setup below), then press Connect LinkedIn.', status: 400 };
   const org = String(pageId || '').trim();
   if (org && !/^\d{3,15}$/.test(org)) return { error: 'The Company Page number is only digits (the number in the Page\'s admin web address, linkedin.com/company/12345678/admin).', status: 400 };
-  const state = jwt.sign({ k: 'liconnect', u: user.id, b: FBC.siteBase(req), n: crypto.randomBytes(8).toString('hex'), o: org || null }, jwtSecret(), { expiresIn: '15m' });
+  const state = jwt.sign({ k: 'liconnect', u: user.id, b: FBC.siteBase(req), n: crypto.randomBytes(8).toString('hex'), o: org || null, ...(forClient ? { w: 'c' } : {}) }, jwtSecret(), { expiresIn: '15m' });
   const scope = `openid profile w_member_social${org ? ' w_organization_social' : ''}`;
   const q = new URLSearchParams({ response_type: 'code', client_id: a.id, redirect_uri: redirectUri(req), state, scope });
   return { ok: true, url: `${authBase()}/oauth/v2/authorization?${q.toString()}`, redirectUri: redirectUri(req) };
@@ -103,8 +104,10 @@ async function finish(req, code, base, st) {
   if (!me.sub) throw new Error('LinkedIn did not say who signed in.');
   const SA = require('./socialAccounts'); // eslint-disable-line global-require
   const user = await prisma.user.findUnique({ where: { id: st.u } });
-  if (!user) throw new Error('The Admin who started this is no longer in TeamLink.');
+  if (!user) throw new Error(st.w === 'c' ? 'This login is no longer in TeamLink.' : 'The Admin who started this is no longer in TeamLink.');
   const expiresAt = tok.expires_in ? new Date(Date.now() + Number(tok.expires_in) * 1000).toISOString() : null;
+  // a client login: kept for its company, never the default, nothing copied to job posts or Omni-Channel (marketing/clientSocial.js)
+  if (st.w === 'c') return require('../marketing/clientSocial').addLinkedin(user, { sub: String(me.sub), name: me.name || [me.given_name, me.family_name].filter(Boolean).join(' ') || null, token: tok.access_token, expiresAt, orgId: st.o || null }); // eslint-disable-line global-require
   const out = await SA.addLinkedin(user, { sub: String(me.sub), name: me.name || [me.given_name, me.family_name].filter(Boolean).join(' ') || null, token: tok.access_token, expiresAt, orgId: st.o || null });
   try { await require('./socialPosting').mirror(user); } catch { /* the Social Media screen shows the state */ } // eslint-disable-line global-require
   try { require('./greenStartIntegrations').schedule('linkedin connected'); } catch { /* the hourly run sends it */ } // eslint-disable-line global-require
@@ -117,7 +120,7 @@ router.get('/callback', async (req, res) => {
   try { st = jwt.verify(String(req.query.state || ''), jwtSecret()); } catch { return res.status(400).type('text/plain').send('This LinkedIn sign-in link has expired or is not valid. Close this page and press Connect LinkedIn again in TeamLink.'); }
   if (!st || st.k !== 'liconnect') return res.status(400).type('text/plain').send('Not a valid LinkedIn sign-in link.');
   const base = FBC.baseOk(st.b) ? String(st.b).replace(/\/+$/, '') : FBC.siteBase(req);
-  const back = (qs) => res.redirect(302, `${base}/admin/integrations?tab=facebook&sub=linkedin&${qs}`);
+  const back = (qs) => res.redirect(302, st.w === 'c' ? `${base}/client-accounts?${qs}` : `${base}/admin/integrations?tab=facebook&sub=linkedin&${qs}`); // a client login goes back to My social accounts
   if (req.query.error) return back(`linkedin=denied&why=${encodeURIComponent(String(req.query.error_description || req.query.error).slice(0, 200))}`);
   try {
     await finish(req, String(req.query.code || ''), base, st);
