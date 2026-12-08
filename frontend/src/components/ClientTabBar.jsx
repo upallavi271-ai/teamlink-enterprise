@@ -9,7 +9,20 @@ const ICON = {
   approve: <path d="M20 6L9 17l-5-5" />,
   leads: <path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.4L3 21l2.1-5.6A8.4 8.4 0 1 1 21 11.5z" />,
   plan: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M7 15h4" /></>,
+  posts: <><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z" /><path d="M15.5 9a4 4 0 0 1 0 6M18.5 6a8 8 0 0 1 0 12" /></>,
   reports: <><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z" /><path d="M14 3v5h5M9 17v-3M12 17v-6M15 17v-2" /></>,
+};
+// The same line icons in the client's side menu (components/Shell.jsx Ico), keyed by the menu entry's address; 'group:posts' (computer) and 'group:phone-posts' (phone) are the "Social posts" heading.
+export const CLIENT_NAV_ICON = {
+  'group:posts': ICON.posts,
+  'group:phone-posts': ICON.posts,
+  '/client-home': ICON.home,
+  '/client-posts': ICON.approve,
+  '/client-posts?tab=done': <><circle cx="12" cy="12" r="9" /><path d="M8 12.5l2.7 2.7L16 9.8" /></>,
+  '/client-accounts': <><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" /></>,
+  '/client-leads': ICON.leads,
+  '/client-reports': ICON.reports,
+  '/client-plan': ICON.plan,
 };
 const TABS = [
   { to: '/client-home', label: 'Home', icon: 'home' },

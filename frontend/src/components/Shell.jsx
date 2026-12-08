@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import ClientTabBar from './ClientTabBar.jsx'; // the client phone app's bottom buttons (2026-12-08)
+import ClientTabBar, { CLIENT_NAV_ICON } from './ClientTabBar.jsx'; // the client phone app's bottom buttons and its menu's line icons (2026-12-08)
 import { useAuth } from '../context/AuthContext.jsx';
 import { KeepScroll } from '../utils/keepPlace.jsx'; // Back / Forward return to where the page was scrolled (2026-12-03)
 import { workRoleLabel } from '../permissions';
@@ -60,7 +60,10 @@ import useMobileDrawer, { useMediaQuery, PHONE_MQ } from './useMobileDrawer.js';
 // fixed-width column, aria-hidden, so the labels still line up and a screen
 // reader reads the label alone.
 
-function Ico({ char }) {
+function Ico({ char, to }) {
+  // the "Social posts" client login's menu: line icons like its bottom buttons (2026-12-08); every other menu keeps its emoji
+  const svg = to && CLIENT_NAV_ICON[to];
+  if (svg) return <span className="sb-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>{svg}</svg></span>;
   return <span className="sb-ico" aria-hidden="true">{char || ''}</span>;
 }
 
@@ -86,8 +89,13 @@ function initials(name) {
 
 export default function Shell() {
   const { user, logout } = useAuth();
-  useLang(); // the whole frame re-draws in the chosen language
-  useEffect(() => { if (user && user.id) syncFromServer(api); }, [user && user.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // THE "SOCIAL POSTS" CLIENT LOGIN (2026-12-08): its screens are in English only, so it gets no language switch and stays in English (a Telugu menu over
+  // English screens looked broken), and the frame does not ask the server for staff things it may not open (language, client names, stage names,
+  // today's tasks, the AI assistant): each of those was refused by the client wall on every page.
+  const postsClient = isPostsOnlyClient(user);
+  const [lang, setLangTo] = useLang(); // the whole frame re-draws in the chosen language
+  useEffect(() => { if (postsClient && lang !== 'en') setLangTo('en', { save: false }); }, [postsClient, lang]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (user && user.id && !postsClient) syncFromServer(api); }, [user && user.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   // The TeamLink Job Portal is its own application; its URL is JOB_PORTAL_URL
@@ -107,7 +115,7 @@ export default function Shell() {
   // Old client names (ClientAlias) for every type-to-search box: loaded once per sign-in, refreshed when the tab comes back.
   // They are for matching only; boxes keep showing the official name.
   useEffect(() => {
-    if (!user) { forgetClientAliases(); return undefined; }
+    if (!user || postsClient) { forgetClientAliases(); return undefined; }
     loadClientAliases({ force: true });
     const again = () => { if (document.visibilityState === 'visible') loadClientAliases(); };
     document.addEventListener('visibilitychange', again);
@@ -116,7 +124,7 @@ export default function Shell() {
   // THE STAGE NAMES an Admin set (GET /api/ats/stage-labels): written into atsVocab's STAGE_LABELS, then the page redraws once.
   const [, setStageWords] = useState(0);
   useEffect(() => {
-    if (!user) { forgetStageLabels(); return; }
+    if (!user || postsClient) { forgetStageLabels(); return; }
     loadStageLabels({ fresh: true }).then(() => setStageWords((n) => n + 1));
   }, [user && user.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [manual, setManual] = useState({});          // prototype's sidebarManualToggle
@@ -241,7 +249,7 @@ export default function Shell() {
       >
         <div className="sidebar-brand">
           <Link to="/" onClick={closeSidebar} aria-label={`${BRAND.name} — home`}>
-            <Logo />
+            {postsClient ? <TeamLinkMark width={150} /> : <Logo />}
           </Link>
           <button type="button" className="sidebar-close" ref={drawer.closeRef} onClick={closeSidebar} aria-label="Close menu">✕</button>
         </div>
@@ -262,7 +270,7 @@ export default function Shell() {
               {phoneGroups.map(([gid, glabel, gitems, gicon]) => (
                 <div className="sb-group open" key={gid}>
                   <div className="sb-group-head" style={{ cursor: 'default' }}>
-                    <span className="sb-group-label"><Ico char={gicon} />{t(glabel)}</span>
+                    <span className="sb-group-label"><Ico char={gicon} to={postsClient ? `group:${gid}` : undefined} />{t(glabel)}</span>
                   </div>
                   <div className="sb-sub">
                     {gitems.map((item) => (
@@ -272,7 +280,7 @@ export default function Shell() {
                         {...press(() => navTo(item.to), 'link')}
                         aria-current={phoneCurrentTo === item.to ? 'page' : undefined}
                       >
-                        <Ico char={item.icon} />{t(item.label)}
+                        <Ico char={item.icon} to={postsClient ? item.to : undefined} />{t(item.label)}
                       </div>
                     ))}
                   </div>
@@ -293,7 +301,7 @@ export default function Shell() {
           {(phoneShort ? [] : groups).map(([s, label, items, icon]) => (
             <div className={'sb-group' + (isGroupOpen(s) ? ' open' : '')} key={s}>
               <div className="sb-group-head" {...press(() => toggleGroup(s, items))} aria-expanded={isGroupOpen(s)}>
-                <span className="sb-group-label"><Ico char={icon} />{t(label)}</span>
+                <span className="sb-group-label"><Ico char={icon} to={postsClient ? `group:${s}` : undefined} />{t(label)}</span>
                 <span className="chev" aria-hidden="true">▸</span>
               </div>
               <div className="sb-sub">
@@ -323,7 +331,7 @@ export default function Shell() {
                     {...press(() => navTo(item.to), 'link')}
                     aria-current={isActive(item.to) ? 'page' : undefined}
                   >
-                    <Ico char={item.icon} />{t(item.label)}{item.badge ? <span className="count" style={{ marginLeft: 'auto', background: '#1d9b5a', color: '#fff', borderRadius: 999, fontSize: 10, padding: '1px 7px' }}>{item.badge}</span> : null}
+                    <Ico char={item.icon} to={postsClient ? item.to : undefined} />{t(item.label)}{item.badge ? <span className="count" style={{ marginLeft: 'auto', background: '#1d9b5a', color: '#fff', borderRadius: 999, fontSize: 10, padding: '1px 7px' }}>{item.badge}</span> : null}
                   </div>
                 )))}
               </div>
@@ -387,7 +395,7 @@ export default function Shell() {
             <b>{user?.name}</b>
             <span>{workRoleLabel(user, ['hrms', 'ats', 'accounts'].includes(section) ? section : undefined)}</span>
           </div>
-          <LanguagePicker compact />
+          {!postsClient && <LanguagePicker compact />}
           <button type="button" className="btn btn-sm" onClick={logout}>{t('Sign out')}</button>
         </div>
       </aside>
@@ -418,11 +426,11 @@ export default function Shell() {
             <CompanySwitcher />
             {/* Always-on AI status: green = model ready, amber = model not
                 pulled, grey = offline. Opens the AI panel. */}
-            <AiStatusDot />
+            {!postsClient && <AiStatusDot />}
             {/* The BDE Agent: only while ATS is open (not in HRMS / CRM / Accounts ...), and only for BDE, BDE TL, Super Admin and Developer logins (it renders nothing for anyone else; the server checks again). */}
             {section === 'ats' && <BdeAgent />}
             {/* Today's tasks (dashboard spec 2026-09-29): follow-ups, interviews and actions due today. */}
-            <TodayTasks />
+            {!postsClient && <TodayTasks />}
             {section === 'omni' && pathname.startsWith('/omni-channel-native') && <OmniTopChips />}
             <NotificationBell />
             {/* The login popup: 'You have 6 tasks, 2 are late' (spec §14). */}
@@ -444,7 +452,7 @@ export default function Shell() {
             {/* Admin health dot: system problems only (dashboard review #2). */}
             {hasAtsWork(user) && <HealthDot />}
             <div className="avatar">{initials(user?.name)}</div>
-            <span className="tb-lang"><LanguagePicker compact /></span>
+            {!postsClient && <span className="tb-lang"><LanguagePicker compact /></span>}
             <button className="btn btn-ghost btn-sm tb-signout" onClick={logout}>{t('Sign out')}</button>
           </div>
         </div>
@@ -534,7 +542,7 @@ export default function Shell() {
       </div>
 
       {/* Floating, role-aware assistant (bottom right). */}
-      <AiAssistant />
+      {!postsClient && <AiAssistant />}
       {/* morning / afternoon / evening reminders and "complete this course" (staff only; utils/dayNudges.js) */}
       {user && !['CLIENT', 'CANDIDATE'].includes(user.role) && <NudgePopup />}
       {user && !['CLIENT', 'CANDIDATE'].includes(user.role) && <AnnouncementPopup />}
