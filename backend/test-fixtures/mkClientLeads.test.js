@@ -159,7 +159,12 @@ let server;
   const twin = await prisma.client.create({ data: { name: '  lead <test> clinic ' } });
   seen = await L.forClientLogin(mineCo, month); assert.deepEqual([seen.shared, seen.leads], [false, undefined], 'two companies with one name: nothing is shown to either');
   assert.equal((await L.forClientLogin(twin, month)).shared, false); await prisma.client.delete({ where: { id: twin.id } });
-  console.log('PASS client view: off until ticked, own company only, nothing for a same-name company, no team notes or names');
+  // (2026-12-08, seen on live) an ATS client and the AI Marketing-only record the client login is given on (routes/portalLogins.js) carry one name: the AI Marketing record's login sees them
+  await prisma.$executeRawUnsafe('ALTER TABLE "Client" ADD COLUMN "marketingOnly" BOOLEAN NOT NULL DEFAULT false').catch(() => {}); // as migration 20261125160000 does on live (an older copy lacks it)
+  const mkRec = await prisma.client.create({ data: { name: 'Lead <Test> Clinic' } }); await prisma.$executeRawUnsafe('UPDATE "Client" SET "marketingOnly" = 1 WHERE id = ?', mkRec.id); // raw: the shared test node_modules may hold an older Prisma client
+  seen = await L.forClientLogin(mkRec, month); assert.ok(seen.shared && seen.leads.some((x) => x.name === 'Shared Person'), 'the login on the AI Marketing record sees its enquiries');
+  assert.equal((await L.forClientLogin(mineCo, month)).shared, false, 'the ATS client of the same name does not'); await prisma.client.delete({ where: { id: mkRec.id } });
+  console.log('PASS client view: off until ticked, own company only, nothing for a same-name company, the AI Marketing record beside an ATS client of one name, no team notes or names');
 
   // 10. the client's route: a signed-in client with the creative tick only
   const auth = require('../src/middleware/auth'); let who = null; auth.requireAuth = (req, _res, next) => { req.user = who; next(); };

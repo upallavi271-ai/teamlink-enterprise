@@ -185,10 +185,11 @@ async function save(u, planId, b = {}) {
 // ---- shared with the client (2026-12-08) -----------------------------------------------------------------------------------------------------------------------------------
 // The team presses "Share with client" on a SAVED month: a copy of the report as it is at that moment is kept, and only copies show in the client login's Reports
 // (routes/portalPosts.js GET /reports). The copy has no team note and no staff name; the plan's price is never on the report. "Stop sharing" deletes the copy.
-// A company sees a copy only when the plan's company name belongs to exactly ONE company record (the "My enquiries" rule, clientLeads.forClientLogin): two companies with one name see nothing.
+// A company sees a copy only when the plan's company name points at ITS record (clientPhone.companyForName: the AI Marketing-only record the client login was given on, beside an ATS client
+// of the same name; else the one record with the name): two plain companies with one name see nothing. The same rule as "My enquiries" (clientLeads.forClientLogin).
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const lower = (s) => String(s || '').trim().toLowerCase();
-async function onlyCompany(name) { const n = lower(name); if (!n) return null; const hit = await S.q('SELECT id, name FROM "Client" WHERE LOWER(TRIM(name)) = ? LIMIT 2', n); return hit.length === 1 ? hit[0] : null; }
+const onlyCompany = (name) => require('./clientPhone').companyForName(name); // eslint-disable-line global-require
 async function shareWithClient(u, planId, b = {}) {
   if (!(await ensure())) return { error: 'The report could not be shared.', status: 500 };
   const m = String(b.month || ''); if (!MONTH_RE.test(m)) return { error: 'Pick the month.', status: 400 };

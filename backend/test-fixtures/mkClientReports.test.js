@@ -19,6 +19,7 @@ const admin = { id: 'u-admin', name: 'Reportstaff Admin', role: 'SUPER_ADMIN', a
 
 (async () => {
   const real = await prisma.user.findFirst({ select: { id: true } }); if (real) admin.id = real.id; // a real id keeps the audit log quiet
+  await prisma.$executeRawUnsafe('ALTER TABLE "Client" ADD COLUMN "marketingOnly" BOOLEAN NOT NULL DEFAULT false').catch(() => {}); // as migration 20261125160000 does on live (an older copy lacks it)
   const stamp = Date.now().toString(36); const month = '2026-11';
   const coA = await prisma.client.create({ data: { name: `Report Clinic ${stamp}` } });
   const coB = await prisma.client.create({ data: { name: `Report Other ${stamp}` } });
@@ -59,6 +60,25 @@ const admin = { id: 'u-admin', name: 'Reportstaff Admin', role: 'SUPER_ADMIN', a
   assert.deepEqual([(await R.forClientLogin(coA)).items, (await R.forClientLogin(twin)).items, (await R.oneForClientLogin(coA, one.id)).status], [[], [], 404], 'two companies with one name: nothing for either');
   await prisma.client.delete({ where: { id: twin.id } }); assert.equal((await R.forClientLogin(coA)).items.length, 1);
   console.log('PASS own company: another company and a same-name company see nothing');
+
+  // 3b. the live case (8 Dec): an ATS client and the AI Marketing-only record (where the client login is given, routes/portalLogins.js) carry one name: the AI Marketing record's login sees it
+  const twinName = `Report Twin ${stamp}`;
+  const ats = await prisma.client.create({ data: { name: twinName.toLowerCase() } }); // the ATS client, made first
+  const mkOnly = async (name) => { const c = await prisma.client.create({ data: { name } }); await prisma.$executeRawUnsafe('UPDATE "Client" SET "marketingOnly" = 1 WHERE id = ?', c.id); return c; }; // raw: the shared test node_modules may hold an older Prisma client
+  const mkt = await mkOnly(twinName); const later = await mkOnly(` ${twinName} `);
+  const cliM = await mk('m', { role: 'CLIENT', atsRole: 'CLIENT', clientId: mkt.id, portalPerms: 'CREATIVE', portalType: 'MARKETING' });
+  const cliAts = await mk('t', { role: 'CLIENT', atsRole: 'CLIENT', clientId: ats.id, portalPerms: 'CREATIVE', portalType: 'MARKETING' });
+  const planT = (await CS.createPlan(admin, { clientName: twinName, plan: 'growth', months: 6, startDate: '2026-11-01' })).plan;
+  await R.save(admin, planT.id, { month, metrics: { gbp: { calls: '42' } } }); const before = bells.length;
+  r = await R.shareWithClient(admin, planT.id, { month }); assert.ok(r.shared);
+  assert.deepEqual(bells.slice(before).map((b) => b.ids), [[cliM.id]], 'the bell goes to the AI Marketing record\'s login only, not the ATS client\'s');
+  const tl = await R.forClientLogin(mkt); assert.equal(tl.items.length, 1, 'the login on the AI Marketing record sees it');
+  assert.ok((await R.oneForClientLogin(mkt, tl.items[0].id)).html.includes('42'));
+  assert.deepEqual([(await R.forClientLogin(ats)).items, (await R.forClientLogin(later)).items], [[], []], 'the ATS client and a newer AI Marketing record of the same name see nothing');
+  assert.equal((await R.oneForClientLogin(ats, tl.items[0].id)).status, 404); assert.ok(cliAts.id);
+  const Phone = require('../src/marketing/clientPhone');
+  assert.deepEqual([(await Phone.companyForName(`  ${twinName.toUpperCase()} `)).id, await Phone.companyForName(''), await Phone.companyForName(`Nobody ${stamp}`)], [mkt.id, null, null]);
+  console.log('PASS one name on an ATS client and the AI Marketing record: the AI Marketing record\'s login sees it and gets the bell; the ATS client and a newer record do not');
 
   // 4. saved again -> "changed since"; Share again replaces the copy
   await R.save(admin, plan.id, { month, metrics: { social: { reach: '5555' } }, notes: NOTE });

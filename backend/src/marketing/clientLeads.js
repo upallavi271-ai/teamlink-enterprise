@@ -213,15 +213,16 @@ async function press(page, source, button) {
 }
 
 // ---- the client's own view (their signed-in login: routes/portalPosts.js GET /leads) ------------------------------------------------------------------------------------
-// ONLY plans where the team switched "Show these leads in the client's login" on, and only when this company's name belongs to exactly one company record (two companies with one name: nothing is
-// shown, so one can never see the other's enquiries). No team names and no team notes.
+// ONLY plans where the team switched "Show these leads in the client's login" on, and only when the plan's company name points at THIS login's company record (clientPhone.companyForName:
+// the AI Marketing-only record the login was given on, beside an ATS client of the same name; else the one record with the name; two plain companies with one name: nothing is shown, so one
+// can never see the other's enquiries). No team names and no team notes.
 async function forClientLogin(company, month) {
   if (!(await ensure())) return { error: 'The enquiries could not be opened just now.', status: 500 };
   const name = String((company && company.name) || '').trim().toLowerCase(); const m = monthOf(month);
   const none = { shared: false, company: (company && company.name) || '', month: m };
   if (!name) return none;
-  const same = S.num((await S.q('SELECT COUNT(*) AS n FROM "Client" WHERE LOWER(TRIM(name)) = ?', name))[0].n);
-  if (same !== 1) return none;
+  const owner = await require('./clientPhone').companyForName(name); // eslint-disable-line global-require
+  if (!owner || owner.id !== company.id) return none;
   const plans = await S.q(`SELECT p.id FROM "OmniMkClientPlan" p JOIN "${TPG}" g ON g.planId = p.id WHERE LOWER(TRIM(p.clientName)) = ? AND g.clientSees = 1`, name);
   if (!plans.length) return none;
   const all = { leads: [], presses: [] };

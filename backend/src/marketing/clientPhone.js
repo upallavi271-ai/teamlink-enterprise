@@ -27,6 +27,20 @@ async function companyOf(u) {
   const prisma = require('../db'); // eslint-disable-line global-require
   return prisma.client.findUnique({ where: { id: u.clientId }, select: { id: true, name: true } }).catch(() => null);
 }
+// THE COMPANY RECORD AN AI MARKETING PLAN BELONGS TO, by the plan's company name (2026-12-08), for what the team shares with a client login (Reports, My enquiries). A client login is given on
+// the AI Marketing-only record that carries the plan's name (routes/portalLogins.js clientOfPlan, the oldest one), and an ATS client with the same name is kept apart BY DESIGN, so a plain
+// "the name must belong to one record" rule hid everything from that login. Now: the oldest AI Marketing-only record with the name; with none, the one record that carries the name;
+// several plain records with one name and no AI Marketing-only one: nobody (one company can never see another's).
+async function companyForName(name) {
+  const n = lower(name); if (!n) return null;
+  let rows;
+  try { rows = await S.q('SELECT id, name, marketingOnly FROM "Client" WHERE LOWER(TRIM(name)) = ? ORDER BY createdAt ASC LIMIT 20', n); } catch { // a database from before the column (migration 20261125160000)
+    rows = await S.q('SELECT id, name FROM "Client" WHERE LOWER(TRIM(name)) = ? ORDER BY createdAt ASC LIMIT 20', n);
+  }
+  const mk = rows.find((r) => Number(r.marketingOnly) === 1);
+  if (mk) return { id: mk.id, name: mk.name };
+  return rows.length === 1 ? { id: rows[0].id, name: rows[0].name } : null;
+}
 const mineWhere = '(clientId = ? OR (clientId IS NULL AND LOWER(TRIM(clientName)) = ?))';
 
 async function itemOf(kind, itemId) {
@@ -337,4 +351,4 @@ async function announce(clientId, clientName, title, message, open = '/client-po
   } catch (e) { console.error('[omni-mk] client phone alert:', e.message); return 0; } // eslint-disable-line no-console
 }
 
-module.exports = { list, view, decide, allowPosting, accounts, dashboard, announce, companyOf, isClientUser };
+module.exports = { list, view, decide, allowPosting, accounts, dashboard, announce, companyOf, isClientUser, companyForName };
