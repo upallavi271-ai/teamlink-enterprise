@@ -29,6 +29,7 @@ export function buildClientGroups(rows, sortKey, index) {
     const k = r.clientId || `name:${r.client}`;
     if (!map.has(k)) map.set(k, { key: k, clientId: r.clientId || null, client: r.client, list: [] });
     map.get(k).list.push(r);
+    if (r.noAgreement) map.get(k).noAgreement = r.noAgreement;
   });
   const groups = [...map.values()];
   const dup = new Set(groups.map((g) => g.client).filter((n, i, a) => a.indexOf(n) !== i));
@@ -99,6 +100,7 @@ export default function ClientGroups({
                     <button type="button" className="cg-name" aria-expanded={shownOpen(g.key)} onClick={() => toggle(g.key)}>
                       <span aria-hidden="true" className="cg-caret">{shownOpen(g.key) ? '▾' : '▸'}</span> {g.label}
                     </button>
+                    {g.noAgreement && <div className="inv-noagr" title={`This client has no signed agreement (${g.noAgreement}). The fee, GST and TDS on its invoices come from what is typed on the client record.`}>{`⚠ No signed agreement (${g.noAgreement})`}</div>}
                   </td>
                   <td className="num">{g.invoices}</td>
                   <td className="num">{g.candidates}</td>

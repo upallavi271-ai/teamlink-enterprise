@@ -327,6 +327,7 @@ export function ClientInvoiceRow({
         <td title={fromOf(g) ? `${g.client}
 Payment from: ${fromOf(g)}` : g.client}>
           <div className="inv-cell-ellip ci-client">{g.client}</div>
+          {g.noAgreement && <div className="inv-noagr" title={`This client has no signed agreement (${g.noAgreement}). The fee, GST and TDS on this invoice come from what is typed on the client record.`}>{`⚠ No signed agreement (${g.noAgreement})`}</div>}
           {fromOf(g) && <div className="inv-cell-ellip ci-client small-muted">Payment from: {fromOf(g)}</div>}
         </td>
         <td title={g.billingTypes.join('\n') || undefined}><div className="inv-cell-ellip inv-ell-bt">{g.billingType}</div></td>

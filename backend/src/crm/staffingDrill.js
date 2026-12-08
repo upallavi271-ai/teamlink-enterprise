@@ -57,15 +57,24 @@ async function drill(user, { kind, clientIds, open } = {}) {
     const { invoiceOutstanding, invoiceTotal } = require('../utils/accounts'); // eslint-disable-line global-require
     const inv = await prisma.invoice.findMany({
       where: { AND: [SC.invoiceWhere(user), { clientId: { in: ids } }, { status: { not: 'Cancelled' } }] }, // a cancelled invoice is owed by nobody
-      select: { id: true, invoiceNumber: true, status: true, invoiceDate: true, dueDate: true, amount: true, gst: true, tds: true, receivedAmount: true, clientId: true, client: { select: { name: true } }, candidate: { select: { name: true } } },
+      select: { id: true, invoiceNumber: true, status: true, invoiceDate: true, dueDate: true, amount: true, gst: true, tds: true, receivedAmount: true, clientId: true, client: { select: { name: true, agreementStatus: true } }, candidate: { select: { name: true } } },
       take: 5000,
     });
+    // founder 2026-12-08 ("agreement leni vaallaki ... invoice ki"): an invoice of a client with no signed agreement says so (only on this
+    // screen, never on the invoice the client gets); the step is the agreement workflow's (utils/agreementWorkflow.js)
+    const AW = require('../utils/agreementWorkflow'); // eslint-disable-line global-require
+    const wfOf = await AW.loadRows([...new Set(inv.map((i) => i.clientId).filter(Boolean))]).catch(() => new Map());
+    const unsignedOf = (i) => {
+      if (!i.client) return null;
+      const st = AW.stageOf(i.client, wfOf.get(i.clientId) || null);
+      return ['SIGNED', 'ACTIVE'].includes(st) ? null : AW.labelOf(st, null);
+    };
     const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
     const rows = inv.map((i) => {
       const owed = Math.max(0, invoiceOutstanding(i));
       const due = i.dueDate ? String(i.dueDate).slice(0, 10) : null;
       const late = owed > 0.5 && due && due < today ? Math.floor((Date.parse(today) - Date.parse(due)) / 86400000) : 0;
-      return { id: i.id, number: i.invoiceNumber, client: i.client ? i.client.name : '', clientId: i.clientId, candidate: i.candidate ? i.candidate.name : null, invoiceDate: i.invoiceDate ? String(i.invoiceDate).slice(0, 10) : null, dueDate: due, total: Math.round(invoiceTotal(i)), received: Math.round(Number(i.receivedAmount || 0)), outstanding: Math.round(owed), daysLate: late, status: i.status };
+      return { id: i.id, number: i.invoiceNumber, client: i.client ? i.client.name : '', clientId: i.clientId, candidate: i.candidate ? i.candidate.name : null, invoiceDate: i.invoiceDate ? String(i.invoiceDate).slice(0, 10) : null, dueDate: due, total: Math.round(invoiceTotal(i)), received: Math.round(Number(i.receivedAmount || 0)), outstanding: Math.round(owed), daysLate: late, status: i.status, noAgreement: unsignedOf(i) };
     }).filter((r) => r.outstanding > 0.5).sort((a, b) => b.daysLate - a.daysLate || b.outstanding - a.outstanding);
     return { rows };
   }

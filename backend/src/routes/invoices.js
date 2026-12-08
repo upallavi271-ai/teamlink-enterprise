@@ -665,6 +665,15 @@ async function buildRegister(user, query) {
   const txnById = new Map(txnRows.map((t) => [t.id, t]));
   // bank credits matched to an invoice but not yet posted as a receipt (state Matched): the invoice says so instead of a bare Pending
   const matchedOf = await matchedCreditsOf(invoices.map((x) => x.id));
+  // founder 2026-12-08 ("agreement leni vaallaki ... invoice ki"): a client with no signed agreement is flagged on this screen only
+  // (never on the invoice the client gets); its step comes from the agreement workflow (utils/agreementWorkflow.js)
+  const AW = require('../utils/agreementWorkflow'); // eslint-disable-line global-require
+  const wfOf = await AW.loadRows([...new Set(invoices.map((x) => x.clientId).filter(Boolean))]).catch(() => new Map());
+  const unsignedOf = (i) => {
+    if (!i.client) return null;
+    const st = AW.stageOf(i.client, wfOf.get(i.clientId) || null);
+    return ['SIGNED', 'ACTIVE'].includes(st) ? null : AW.labelOf(st, null);
+  };
 
   const row = (i) => {
     const status = deriveInvoiceStatus(i);
@@ -722,6 +731,7 @@ async function buildRegister(user, query) {
       joiningDate: fx.joiningDate || null,
       offeredCtc: fx.offeredCtc ?? null,
       feePercent: i.client?.agreementFeePercent ?? i.feePercent ?? null,
+      noAgreement: unsignedOf(i), // the agreement step when it is not signed, else null
       notes: i.notes || null,
       bde: i.requirement?.bde?.name || null,
       candidates: i.candidateId ? 1 : 0,
