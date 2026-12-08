@@ -8,6 +8,7 @@ import AdvancedScheduler, {
   defaultRecurring, specPayload, useSchedulePreview, ScheduleSummary, DatesTimesPicker, defaultDates, datesPayload,
 } from './AdvancedScheduler.jsx';
 import ScheduleList from './ScheduleList.jsx';
+import MessageSide from './MessageSide.jsx'; // Preview · Delivery status · History beside the form (2026-12-08)
 import './reminders.css';
 
 // ---------------------------------------------------------------------------
@@ -77,6 +78,8 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
   const idem = useRef(`${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
   const area = useRef(null);
   const formRef = useRef(null);
+  const listRef = useRef(null);
+  const [tplKey, setTplKey] = useState(''); // the ready message picked in Template (2026-12-08)
 
   useEffect(() => {
     if (!candidateId) return undefined;
@@ -115,7 +118,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
   const previewSubject = useMemo(() => (d && d.context ? fillWords(subject || 'A message from TeamLink', d.context) : ''), [d, subject]);
 
   const resetForm = () => {
-    setEditing(null); setEditSched(null); setBody(''); setSubject(''); setErr(''); setSuggest(null); choose('tomorrow');
+    setEditing(null); setEditSched(null); setBody(''); setSubject(''); setErr(''); setSuggest(null); setTplKey(''); choose('tomorrow');
     setOthers([]); setFind(''); setFound([]); idem.current = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   };
   // the window of the company (07:00-20:00) as the default of a new recurring schedule
@@ -237,6 +240,12 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
   groups.planned.sort((a, b) => a.sendAt.localeCompare(b.sendAt));
   ['sent', 'failed', 'cancelled'].forEach((k) => groups[k].sort((a, b) => b.sendAt.localeCompare(a.sendAt)));
   const over = body.length > d.maxLength;
+  // the line beside the button: what is still missing, else "Ready to schedule" (2026-12-08)
+  const readyWhy = d.blocked ? 'This candidate cannot be messaged.'
+    : !body.trim() ? 'Write the message, or pick a template.'
+      : over ? 'The message is too long.'
+        : (channel === 'Email' && !subject.trim()) ? 'Add a subject for the email (or it goes as "A message from TeamLink").'
+          : (!editing && preview2.error) ? 'Fix the date and time (see the Schedule summary).' : '';
   const offered = d.channels.filter((c) => c.offered).length;
   const quickBtn = (id, label, extra = {}) => (
     <button type="button" key={id} className={`btn btn-sm${pick === id ? ' btn-primary' : ''}`} onClick={() => choose(id)} {...extra}>{label}</button>
@@ -246,12 +255,45 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
 
   return (
     <div className="sm-wrap">
-      <div className="card section" ref={formRef}>
-        <div className="rem-head"><b>{editing || editSched ? 'Change a scheduled message' : 'Schedule a message'}</b><span className="small-muted">{`to ${d.candidate.name}: any message, sent later on WhatsApp, SMS or Email`}</span></div>
+      <div className="smx-title">
+        <div>
+          <b>Messages – Candidate Communication</b>
+          <span className="small-muted">{`Write to ${d.candidate.name} on WhatsApp, SMS or Email, see how it will look, and follow every message sent.`}</span>
+        </div>
+        <div className="smx-avail" aria-label="Ways available">
+          {d.channels.map((c) => <span key={c.channel} className={`smx-pill ${c.offered ? 'on' : 'off'}`} title={c.offered ? `${c.channel} can be used` : c.reason}>{c.offered ? '✓' : '✕'} {c.channel}</span>)}
+        </div>
+      </div>
+      <div className="smx-grid">
+      <div className="card section smx-form" ref={formRef}>
+        <div className="rem-head"><b>{editing || editSched ? 'Change a scheduled message' : 'Schedule a message'}</b></div>
         {d.blocked && <div className="rem-bad" style={{ margin: '6px 0' }}>{d.blocked}</div>}
         {!d.blocked && offered === 0 && <div className="rem-warn" style={{ margin: '6px 0' }}>No way is available for this candidate right now. See the reasons below each way.</div>}
 
-        <div className="sm-label">How should it go?</div>
+
+        <div className="sm-label"><span className="smx-n">1</span>Recipient</div>
+        <div className="smx-recip">
+          <b>{d.candidate.name}</b>
+          {channel === 'Email' ? (d.candidate.emailHint && <span className="small-muted">{` · ${d.candidate.emailHint}`}</span>) : (d.candidate.phoneHint && <span className="small-muted">{` · +91 ${d.candidate.phoneHint}`}</span>)}
+        </div>
+        {!editing && !editSched && (
+          <>
+            {others.length > 0 && <div className="small-muted" style={{ fontSize: 12, marginTop: 4 }}>Also to:</div>}
+            <div className="rem-quick" aria-label="Recipients">
+              {others.map((o) => <span key={o.id} className="sm-recip">{o.name}<button type="button" className="link-btn" aria-label={`Remove ${o.name}`} onClick={() => setOthers(others.filter((x) => x.id !== o.id))}>×</button></span>)}
+            </div>
+            <input type="search" className="sm-subject" style={{ marginTop: 4 }} aria-label="Add more candidates" placeholder="Add more candidates: type a name or mobile" value={find} onChange={(e) => setFind(e.target.value)} />
+            {found.length > 0 && (
+              <div className="sm-found">
+                {found.map((c) => <button type="button" key={c.id} className="btn btn-sm btn-ghost" onClick={() => { setOthers([...others, { id: c.id, name: c.name }]); setFind(''); setFound([]); }}>{`+ ${c.name}`}</button>)}
+              </div>
+            )}
+            {others.length > 0 && <div className="small-muted" style={{ fontSize: 11.5 }}>Each candidate gets a schedule of their own (their own progress and stop rules). A candidate outside your area, or one who asked not to be contacted, is left out with the reason.</div>}
+          </>
+        )}
+
+
+        <div className="sm-label"><span className="smx-n">2</span>Message channel</div>
         <div className="sm-ways" role="group" aria-label="Way">
           {d.channels.map((c) => (
             <div key={c.channel} className="sm-way">
@@ -261,7 +303,35 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
           ))}
         </div>
 
-        <div className="sm-label">When should it go?</div>
+        <div className="sm-label"><span className="smx-n">3</span>Template</div>
+        <div className="smx-row">
+          <select className="smx-select" aria-label="Template" value={tplKey} onChange={(e) => { const t = d.templates.find((x) => x.key === e.target.value); setTplKey(e.target.value); if (t) applyTemplate(t); }}>
+            <option value="">Write my own message</option>
+            {d.templates.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+          </select>
+          <span className="small-muted" style={{ fontSize: 11.5 }}>A ready message fills the words below; change them as you like.</span>
+        </div>
+
+        <div className="sm-label"><span className="smx-n">4</span>Message</div>
+        {channel === 'Email' && (
+          <>
+            <div className="sm-label">Subject</div>
+            <input type="text" className="sm-subject" aria-label="Subject" maxLength={150} placeholder="A message from TeamLink" value={subject} onChange={(e) => setSubject(e.target.value)} />
+          </>
+        )}
+
+        <textarea ref={area} className="sm-area" aria-label="Message" rows={5} value={body} placeholder="Write your message here, or pick a template above and change it." onChange={(e) => setBody(e.target.value)} />
+        <div className="sm-count">
+          <span className="rem-quick sm-chiprow">
+            <span className="sm-chiplabel">Insert:</span>
+            {d.placeholders.map((p) => <button type="button" key={p.key} className="btn btn-sm btn-ghost sm-chip" title={p.label} onClick={() => insert(`{${p.key}}`)}>{`{${p.key}}`}</button>)}
+          </span>
+          <span className={over ? 'rem-bad' : 'small-muted'}>{`${body.length} / ${d.maxLength}`}</span>
+        </div>
+        <div className="small-muted" style={{ fontSize: 11.5 }}>Placeholders are filled when the message goes: {'{name}'} the candidate's first name, {'{recruiter}'} your name, {'{requirement}'} the job, {'{client}'} the client, {'{company}'} TeamLink.</div>
+
+
+        <div className="sm-label"><span className="smx-n">5</span>Schedule date &amp; time</div>
         {!editing && (
           <div className="rem-quick" role="group" aria-label="One-time or recurring" style={{ marginBottom: 6 }}>
             <button type="button" className={`btn btn-sm${howOften === 'one' ? ' btn-primary' : ''}`} aria-pressed={howOften === 'one'} disabled={!!editSched} onClick={() => setHowOften('one')}>One-time message (send once)</button>
@@ -292,52 +362,6 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
         </>
         )}
 
-        {!editing && !editSched && (
-          <>
-            <div className="sm-label">Recipient candidates</div>
-            <div className="rem-quick" aria-label="Recipients">
-              <span className="sm-recip">{d.candidate.name}</span>
-              {others.map((o) => <span key={o.id} className="sm-recip">{o.name}<button type="button" className="link-btn" aria-label={`Remove ${o.name}`} onClick={() => setOthers(others.filter((x) => x.id !== o.id))}>×</button></span>)}
-            </div>
-            <input type="search" className="sm-subject" style={{ marginTop: 4 }} aria-label="Add more candidates" placeholder="Add more candidates: type a name or mobile" value={find} onChange={(e) => setFind(e.target.value)} />
-            {found.length > 0 && (
-              <div className="sm-found">
-                {found.map((c) => <button type="button" key={c.id} className="btn btn-sm btn-ghost" onClick={() => { setOthers([...others, { id: c.id, name: c.name }]); setFind(''); setFound([]); }}>{`+ ${c.name}`}</button>)}
-              </div>
-            )}
-            {others.length > 0 && <div className="small-muted" style={{ fontSize: 11.5 }}>Each candidate gets a schedule of their own (their own progress and stop rules). A candidate outside your area, or one who asked not to be contacted, is left out with the reason.</div>}
-          </>
-        )}
-
-        {channel === 'Email' && (
-          <>
-            <div className="sm-label">Subject</div>
-            <input type="text" className="sm-subject" aria-label="Subject" maxLength={150} placeholder="A message from TeamLink" value={subject} onChange={(e) => setSubject(e.target.value)} />
-          </>
-        )}
-
-        <div className="sm-label">Message</div>
-        <div className="rem-quick sm-chiprow" aria-label="Ready messages">
-          <span className="sm-chiplabel">Ready messages:</span>
-          {d.templates.map((t) => <button type="button" key={t.key} className="btn btn-sm btn-ghost sm-chip" onClick={() => applyTemplate(t)}>{t.label}</button>)}
-        </div>
-        <textarea ref={area} className="sm-area" aria-label="Message" rows={5} value={body} placeholder="Write your message here, or pick a ready message above and change it." onChange={(e) => setBody(e.target.value)} />
-        <div className="sm-count">
-          <span className="rem-quick sm-chiprow">
-            <span className="sm-chiplabel">Insert:</span>
-            {d.placeholders.map((p) => <button type="button" key={p.key} className="btn btn-sm btn-ghost sm-chip" title={p.label} onClick={() => insert(`{${p.key}}`)}>{`{${p.key}}`}</button>)}
-          </span>
-          <span className={over ? 'rem-bad' : 'small-muted'}>{`${body.length} / ${d.maxLength}`}</span>
-        </div>
-        <div className="small-muted" style={{ fontSize: 11.5 }}>Placeholders are filled when the message goes: {'{name}'} the candidate's first name, {'{recruiter}'} your name, {'{requirement}'} the job, {'{client}'} the client, {'{company}'} TeamLink.</div>
-
-        {body.trim() && (
-          <div className="rem-text sm-preview" aria-label="Preview">
-            <div className="small-muted" style={{ marginBottom: 4 }}>{`Preview: what ${d.candidate.firstName || 'the candidate'} will read`}</div>
-            {channel === 'Email' && <div><b>{`Subject: ${previewSubject}`}</b></div>}
-            {preview}
-          </div>
-        )}
         {channel === 'WhatsApp' && <div className="small-muted" style={{ fontSize: 11.5, marginTop: 4 }}>WhatsApp: if the candidate has not written to us in the last 24 hours, the message goes through the company's approved general template.</div>}
         {!editing && (
           <ScheduleSummary
@@ -360,14 +384,17 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
             {[...(result.skipped || []), ...(result.refused || [])].map((x) => <div key={x.candidateId}>{`${x.name || 'A candidate'}: ${x.reason}`}</div>)}
           </div>
         )}
-        <div className="rem-actions" style={{ marginTop: 8 }}>
+        <div className="rem-actions smx-foot" style={{ marginTop: 8 }}>
+          <span className={`smx-ready ${readyWhy ? 'no' : 'yes'}`} data-testid="sm-ready">{readyWhy || 'Ready to schedule'}</span>
           <button type="button" className="btn btn-primary" disabled={busy || over || !!d.blocked || offered === 0} onClick={submit}>{busy ? 'Saving...' : (editing || editSched ? 'Save changes' : 'Schedule message')}</button>
           {(editing || editSched) && <button type="button" className="btn btn-ghost" onClick={resetForm}>Stop editing</button>}
         </div>
         <div className="small-muted" style={{ fontSize: 11.5, marginTop: 6 }}>{d.note}</div>
       </div>
+      <MessageSide d={d} channel={channel} body={body} subject={subject} onSeeAll={() => { try { listRef.current && listRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch { /* none */ } }} />
+      </div>
 
-      <div className="card section" data-testid="sm-lists">
+      <div className="card section" data-testid="sm-lists" ref={listRef}>
         <div className="rem-head"><b>Scheduled messages</b><span className="small-muted">{`${d.counts.planned} waiting · ${d.counts.sent} sent${d.counts.failed ? ` · ${d.counts.failed} failed` : ''}${d.counts.cancelled ? ` · ${d.counts.cancelled} cancelled` : ''}`}</span></div>
         {!d.messages.length && <div className="small-muted">Nothing scheduled for this candidate yet.</div>}
         {[['planned', 'Scheduled'], ['sent', 'Sent'], ['failed', 'Failed or not sent'], ['cancelled', 'Cancelled']].map(([k, label]) => groups[k].length > 0 && (

@@ -63,13 +63,14 @@ export const C360_TABS = [
   ['career', 'Career'],
   // Notes + the dated follow-up log (internal logins only). Key stays 'followups'; ?tab=notes lands here.
   ['followups', 'Follow-ups & notes'],
+  // MESSAGES IS A MAIN TAB (founder 2026-12-08: "More dropdown lo daachakunda, separate Messages tab"): write, schedule, preview and the
+  // delivery history of every message to this person - the same records as ATS -> Schedule Messages (one record, never a copy).
+  // Key stays 'scheduled' so every old ?tab=scheduled link still opens it.
+  ['scheduled', 'Messages'],
   ['documents', 'Documents'],
   ['history', 'History'], // steps, interviews, offers, messages and calls, and every change — in date order (?tab=timeline lands here)
   // Under More: omnichannel Call · Mail · WhatsApp · SMS in one timeline, with a reply box (needs the right to contact the person)
   ['conversation', 'Conversation'],
-  // 2026-11-20 (founder: "schedule ANY kind of message ... on the candidate's profile"): write a message and send it later on WhatsApp / SMS / Email;
-  // every scheduled, sent, failed and cancelled message of this person, plus their automatic interview / joining reminders (internal logins only; under More)
-  ['scheduled', 'Schedule a message'],
   // 2026-11-04: this candidate's AI calls and the Call button (needs the right to contact the person)
   ['aicalling', 'AI Calling'],
   // market wave B (2026-11-21): client resume PDF, submission notes + packet, update link, enrichment, pools, checks (internal; under More)
@@ -86,7 +87,7 @@ export const C360_SAY = {
   documents: 'Documents on file for this person: ID, certificates, offer and joining papers.',
   history: 'Everything that happened, in date order: steps, interviews, offers, messages, calls and changes.',
   conversation: 'Call, mail, WhatsApp or SMS this person from one place, and read every reply.',
-  scheduled: 'Write a WhatsApp, SMS or email now and send it later; every scheduled, sent and cancelled message of this person.',
+  scheduled: 'Write a WhatsApp, SMS or email, send it now or later, see how it will look, and every scheduled, sent, failed and cancelled message of this person.',
   aicalling: 'Calls the AI made to this person, and a button to start another.',
   tools: 'The client resume PDF, submission notes and packets, the profile-update link, gaps filled from the resume, talent pools and checks.',
   outreach: 'Draft a message with AI, run a sequence, pull facts from a call, check their email, send a test.',

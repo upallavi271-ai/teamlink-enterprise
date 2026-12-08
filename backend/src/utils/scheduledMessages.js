@@ -193,6 +193,8 @@ const ONE_TIME_WAITING = `SELECT COUNT(*) AS n FROM "ScheduledReminder" r LEFT J
   WHERE r."kind" = 'custom' AND r."candidateId" = ? AND r."status" IN ('planned','sending') AND (s."id" IS NULL OR s."kind" = 'one-time')`;
 
 // ------------------------------------------------------------------ reading
+const maskPhone = (p) => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 6 ? `${'•'.repeat(Math.max(0, d.slice(-10).length - 4))}${d.slice(-4)}` : null; };
+const maskEmail = (e) => { const m = /^([^@\s])[^@\s]*@([^@\s]+)$/.exec(String(e || '').trim()); return m ? `${m[1]}•••@${m[2]}` : null; };
 async function list(user, candidateId, { applicationId = null } = {}) {
   await SR.ensure();
   const acc = await accessOf(user, candidateId);
@@ -235,7 +237,8 @@ async function list(user, candidateId, { applicationId = null } = {}) {
     status: 200, access: 'full', canCreate: true, blocked,
     schedules: adv && adv.schedules ? adv.schedules.filter((s) => s.kind === 'recurring' || s.automatic) : [],
     advanced: opts && opts.status === 200 ? { timezones: opts.timezones, limits: opts.limits, window: { start: opts.hours.windowStart, end: opts.hours.windowEnd } } : null,
-    candidate: { id: cand.id, name: cand.name, firstName: ctx.name },
+    // the Messages tab's recipient line (2026-12-08): which number / email the message goes to, masked (only the last digits / the domain show)
+    candidate: { id: cand.id, name: cand.name, firstName: ctx.name, phoneHint: maskPhone(cand.phone), emailHint: maskEmail(cand.email) },
     context: { name: ctx.name, recruiter: ctx.recruiter, company: ctx.company, requirement: ctx.requirement, client: ctx.client, applicationId: ctx.applicationId },
     messages: rows.map((r) => shape(r)), automatic, counts, channels, templates: TEMPLATES, placeholders: PLACEHOLDERS.map(([key, label]) => ({ key, label })), footer: FOOTER,
     hours: { earliest: settings.earliestHour, latest: settings.latestHour }, max: MAX_PLANNED, maxLength: MAX_BODY, minAheadMinutes: MIN_AHEAD_MIN,

@@ -69,6 +69,7 @@ export function defaultListTab(tier) {
 // ---- Candidate page / drawer ----------------------------------------------
 // Old tab keys -> the tab that holds the content now.
 export const C360_TAB_ALIAS = {
+  messages: 'scheduled', // the Messages tab (2026-12-08)
   overview: 'applications',
   fit: 'applications',
   ai: 'applications',
@@ -91,7 +92,7 @@ export const C360_TAB_ALIAS = {
   tests: 'outreach',
 };
 // Career is under More so that five tabs are on screen (it is opened less than the follow-ups and documents).
-export const C360_MORE = ['career', 'conversation', 'scheduled', 'aicalling', 'tools', 'outreach'];
+export const C360_MORE = ['career', 'conversation', 'aicalling', 'tools', 'outreach']; // 'scheduled' (Messages) is a main tab since 2026-12-08
 // Tabs only a TeamLink login sees (a client / candidate login never does).
 export const C360_INTERNAL_ONLY = ['career', 'followups', 'conversation', 'scheduled', 'aicalling', 'tools', 'outreach'];
 // Tabs that need the right to contact the person (the server decides who:
