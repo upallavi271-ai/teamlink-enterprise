@@ -264,10 +264,11 @@ function PaidInMonth({ rows, period }) {
   rows.forEach((r) => {
     const real = (r.payments || []).filter((p) => Number(p.amount) > 0 && p.date);
     // an older import has no receipt rows, only the day it was marked paid
-    const list = real.length ? real : (Number(r.received) > 0.005 && r.paidDate ? [{ date: r.paidDate, amount: r.received }] : []);
+    const list = real.length ? real : (Number(r.received) > 0.005 && r.paidDate ? [{ date: r.paidDate, amount: r.received, noReceipt: true }] : []);
     list.filter((p) => String(p.date).slice(0, 7) === month).forEach((p) => {
-      const c = byClient.get(r.clientId) || { id: r.clientId, name: r.client, amount: 0, n: 0 };
+      const c = byClient.get(r.clientId) || { id: r.clientId, name: r.client, amount: 0, n: 0, lines: [] };
       c.amount += Number(p.amount); c.n += 1; count += 1;
+      c.lines.push({ ...p, invoice: r });
       byClient.set(r.clientId, c);
     });
   });
@@ -276,14 +277,16 @@ function PaidInMonth({ rows, period }) {
   rows.forEach((r) => (r.bankLines || []).forEach((b) => {
     if (seenLine.has(b.txnId) || !(b.extra > 1) || String(b.date).slice(0, 7) !== month) return;
     seenLine.add(b.txnId);
-    const c = byClient.get(r.clientId) || { id: r.clientId, name: r.client, amount: 0, n: 0 };
+    const c = byClient.get(r.clientId) || { id: r.clientId, name: r.client, amount: 0, n: 0, lines: [] };
     c.amount += Number(b.extra); c.over = (c.over || 0) + Number(b.extra);
+    c.lines.push({ date: b.date, amount: Number(b.extra), kind: 'extra' });
     byClient.set(r.clientId, c);
   }));
   advances.filter((a) => String(a.date).slice(0, 7) === month && Number(a.amount) > 0).forEach((a) => {
     const id = a.clientId || a.client;
-    const c = byClient.get(id) || { id, name: a.client, amount: 0, n: 0 };
+    const c = byClient.get(id) || { id, name: a.client, amount: 0, n: 0, lines: [] };
     c.amount += Number(a.amount); c.n += 1; count += 1;
+    c.lines.push({ date: a.date, amount: Number(a.amount), kind: 'advance' });
     c.advance = (c.advance || 0) + Number(a.amount);
     byClient.set(id, c);
   });
@@ -294,7 +297,23 @@ function PaidInMonth({ rows, period }) {
       <span>Clients who paid (all clients; the filters do not apply) in <input type="month" aria-label="Month" value={month} onChange={(e) => setPicked(e.target.value)} /></span>
       <strong>{clients.length} client{clients.length === 1 ? '' : 's'} · {money2(total)}</strong>
       <em className="inv-tdssplit">{count} payment{count === 1 ? '' : 's'} received in the month{clients.length > 0 && <> · <button type="button" className="link-btn" onClick={() => setOpen((o) => !o)}>{open ? 'Hide the list' : 'Who paid how much'}</button></>}</em>
-      {open && clients.map((c) => <em key={c.id} className="inv-tdssplit">{c.name} — <b>{money2(c.amount)}</b>{c.n > 1 ? ` (${c.n} payments)` : ''}{c.advance ? <span> · {money2(c.advance)} is advance, on no invoice yet</span> : null}{c.over ? <span> · {money2(c.over)} of it is extra, on no invoice</span> : null}</em>)}
+      {open && clients.map((c) => (
+        <div key={c.id} className="inv-paidclient">
+          <em className="inv-tdssplit">{c.name} — <b>{money2(c.amount)}</b>{c.n > 1 ? ` (${c.n} payments)` : ''}{c.advance ? <span> · {money2(c.advance)} is advance, on no invoice yet</span> : null}{c.over ? <span> · {money2(c.over)} of it is extra, on no invoice</span> : null}</em>
+          {/* each receipt and the invoice it is recorded on (founder 2026-12-04) — read only */}
+          <ul>
+            {c.lines.sort((a, b) => String(a.date).localeCompare(String(b.date))).map((p, i) => (
+              <li key={p.id || i} className="inv-tdssplit">
+                {fmtD(p.date)} · <b>{money2(p.amount)}</b>{' '}
+                {/* eslint-disable-next-line no-nested-ternary */}
+                {p.invoice ? <>→ Invoice <b>{p.invoice.invoiceNumber}</b> dated {fmtD(p.invoice.invoiceDate)} · amount {money2(p.invoice.invoiceValue)}{p.invoice.candidateName ? ` · ${p.invoice.candidateName}` : ''}</>
+                  : <span className="inv-paidwarn">→ Not matched to any invoice ({p.kind === 'advance' ? 'advance' : 'extra on the bank line beyond its invoices'})</span>}
+                {p.noReceipt && <span className="inv-paidwarn"> · No payment entry: only marked paid on the invoice</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
     </div>
   );
 }
