@@ -1970,10 +1970,19 @@ function deptStagesWidget(c, b, k) {
   const { sel } = k;
   const anyTime = c.period.key === 'all';
   // The day a person reached the step they are at now: the latest move into it, else (no history) the day they were added.
+  // A BULK IMPORT IS NOT "THIS MONTH" (founder 2026-12-08: "this month ani drop down pettinappudu this month dhey raavali" - HR showed 2,487
+  // New and Education 696 With recruiter for this month): a step a sheet import wrote (its history says Imported), or a row with no history
+  // created on an import day, has no "reached" day (0), so it counts under "Any time" only - the same rule as the "Added" and "Rejected" cards.
+  const importDays = NA.snapshot().importDays || new Set();
+  const bulkDays = NA.snapshot().bulkDays || new Set();
   const reachedAt = (x) => {
-    let t = 0;
-    (x.evs || []).forEach((e) => { if (e.to === x.a.stage && e.at > t) t = e.at; });
-    return t || msOf(x.a.createdAt);
+    let last = null;
+    (x.evs || []).forEach((e) => { if (e.to === x.a.stage && (!last || e.at > last.at)) last = e; });
+    if (last) return last.imp ? 0 : last.at;
+    // Rejected with no history: the day it was last changed, as the Rejected card reads it
+    if (x.a.stage === 'REJECTED') { const at = msOf(x.a.updatedAt); return bulkDays.has(NA.istDay(at)) ? 0 : at; }
+    const at = msOf(x.a.createdAt);
+    return importDays.has(NA.istDay(at)) ? 0 : at;
   };
   const t = new Map();
   const row = (d) => {
@@ -2027,7 +2036,7 @@ function deptStagesWidget(c, b, k) {
   if (everyone.length) totalDrills.total = addSet(b, 'ds-all-total', { kind: 'app', title: 'All departments — every step', ids: everyone });
   return {
     id: 'dept-stages', type: 'deptStages', size: 'full', title: 'Candidates by department and step',
-    basis: anyTime ? 'where everyone is now' : `where people are now · reached that step ${c.word}`,
+    basis: anyTime ? 'where everyone is now' : `where people are now · reached that step ${c.word} (bulk imports left out)`,
     word: c.word, anyTime,
     steps: DS_STEPS.map(([key, label]) => ({ key, label })), rows, totals, totalDrills,
   };
