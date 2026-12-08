@@ -89,6 +89,8 @@ const STAY = /^\s*(ok|okay|okk+|k|yes|ya|yeah|sure|fine|sare|sari|avunu|avnu|int
 // a file sent on WhatsApp reaches us as "[Document: name.pdf]" (routes/webhooks.js, utils/waChats.mediaWords)
 const FILE = /^\s*\[Documents?: [^\]]*\]\s*$|\.(pdf|docx?)\b/i;
 const RESUME_SENT = /^sent:/;
+// "not looking for engineering college", "I don't want teaching": the field they turn down (never a field to search)
+const NOT_THIS = /\b(?:not|no|dont|don'?t|do not|never)\b(?:\s+\w+){0,2}?\s+(?:looking|interested|want(?:ed)?|need|prefer|like)\s+(?:for|in|to do|to work in|a|an|the)?\s*([a-z][a-z .&/-]{2,40}?)\s*[.!]*$/i;
 const isQuestion = (t) => QUESTION.test(String(t || '')) || ASKING.test(String(t || ''));
 const say = (te, en, tel) => (te ? tel : en);
 const stepOf = (key) => STEPS.find((s) => s[0] === key) || null;
@@ -172,6 +174,14 @@ function turn(input, state, campaignId, record) {
   if (s.field && /^\s*(salary|location|timing|timings)\s*[.!]*\s*$/i.test(t)) {
     s.field = false; s.key = 'name';
     return { reply: say(te, 'Thank you for telling me. Share your expectation and we will look for a college that fits it; you decide only after seeing the offer. May I know your full name, please?', 'Cheppinanduku thanks andi. Mee expectation cheppandi, daaniki taggattu college chustamu; offer chusaake meeru decide cheyyavachu. Mee full name cheppagalara?'), state: s };
+  }
+  // "No, actually I am not looking for engineering college" (founder 2026-12-08: engineering openings came back): what they do NOT want is not searched;
+  // we ask which other role or industry they want, and those words are kept out of every list we show them
+  const notThis = s.field && t.match(NOT_THIS);
+  if (notThis && !/^(a |any |this |the )?(jobs?|work|change|anything|it|this|that|now)\b/i.test(notThis[1])) {
+    const what = notThis[1].replace(/\s+(jobs?|roles?|side|field|posts?|openings?)$/i, '').trim();
+    const avoid = [...new Set([...(s.avoid || []), ...what.toLowerCase().split(/[\s/&,-]+/).filter((w) => w.length > 3 && !/^(college|colleges|jobs?|role|field|side|work)$/.test(w))])].slice(0, 8);
+    return { reply: say(te, `Understood, not ${what}. Which job role or industry would you like instead? (for example School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)\nTell us, and we will check what we have and let you know.`, `Ardham ayindi andi, ${what} vaddu. Mari ee job role / ee industry lo job kavali? (example: School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)\nCheppandi, maa daggara unnayo chusi cheptamu.`), state: { ...s, askedRole: true, wants: s.wants || 'role', avoid } };
   }
   if (s.field && !NOT_INTERESTED.test(t) && !s.askedRole && !ROLE_WORDS.test(t)) {
     return { reply: say(te, 'Noted. Is there another job role you would be interested in? Tell me the role and I will check what is open.', 'Note chesamu andi. Vere ee job role meeda interest undha? Role cheppandi, open ga unnavi chusi cheptamu.'), state: { ...s, askedRole: true, answers: { ...s.answers, reason: t.slice(0, 200) } } };

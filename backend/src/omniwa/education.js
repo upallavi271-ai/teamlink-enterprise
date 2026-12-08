@@ -657,7 +657,11 @@ async function answer(conv, typed, deps) {
     return { ctx, calls, written: true, reply: withList && withList.length <= 700 ? withList : step.reply };
   }
   if (step && (step.search || step.showOpen)) {
-    const found = await findJobs(step.search || (deps.sent || [])[0] || '', mine(step.state)).catch(() => null);
+    const found0 = await findJobs(step.search || (deps.sent || [])[0] || '', mine(step.state)).catch(() => null);
+    // what they turned down ("not engineering college") is never in the list shown to them
+    const avoid = (step.state && step.state.avoid) || [];
+    const kept = found0 ? found0.list.split('\n').filter((l) => l.trim() && !avoid.some((w) => l.toLowerCase().includes(w))) : [];
+    const found = kept.length ? { ...found0, list: kept.map((l, i) => l.replace(/^\s*\d+\.\s*/, `${i + 1}. `)).join('\n') } : null;
     if (deps.save) await deps.save(step.state);
     if (step.search) {
       // a candidate whose details we hold already (our "another role or industry?") is not asked for the name again

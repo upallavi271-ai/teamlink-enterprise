@@ -645,6 +645,17 @@ ${q}` }];
     const noJob = await R.onFile({ ...conv, requirementId: null }, { id: 'm4', type: 'document', mime: 'application/pdf', filename: 'cv.pdf' }, deps);
     assert.ok(noJob.saved && !noJob.applicationId);
   }
+  {
+    // founder 2026-12-08: "not looking for engineering college" is not a search for engineering: we ask which other role / industry, and engineering stays out of the list
+    const Ez = require('../src/omniwa/education');
+    let st = { campaignId: 'c1', key: null, declined: true, field: true, answers: {} };
+    const open = async () => ({ list: '1. Software Engineering\n2. Computers\n3. Teacher' });
+    const go = (t) => Ez.reply({ campaignId: 'c1' }, t, { state: st, save: async (x) => { st = x; }, openJobs: open, history: [], sent: [] });
+    const r1 = await go('No , actually i am not looking for engineering college');
+    assert.ok(/not engineering college/.test(r1.reply) && /Which job role or industry/.test(r1.reply) && !/Software Engineering/.test(r1.reply), r1.reply);
+    const r2 = await go('School teaching');
+    assert.ok(/1\. Computers/.test(r2.reply) && /2\. Teacher/.test(r2.reply) && !/Engineering/.test(r2.reply), r2.reply);
+  }
   console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
