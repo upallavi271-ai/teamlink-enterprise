@@ -244,12 +244,16 @@ const AT_INTERVIEW_STEP = ['INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED'];
 // Once the candidate is Selected / Rejected (or past it) a still-open slot is
 // history, not something to attend or give feedback on.
 const DECIDED_STAGES = ['SELECTED', 'OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED', 'REJECTED'];
+const movedToday = (r) => dayOf(r.interviewAt) === todayIso() && r.status === 'RESCHEDULED';
 function clientInView(view, r) {
   const d = dayOf(r.interviewAt);
   const open = !DECIDED_STAGES.includes(r.stage);
   switch (view) {
     case 'upcoming': return open && LIVE_SLOT.includes(r.status) && (!d || new Date(r.interviewAt).getTime() >= Date.now());
-    case 'today': return d === todayIso() && !['CANCELLED', 'NO_SHOW'].includes(r.status);
+    // MOVED TO TODAY IS COUNTED APART (founder 2026-12-08: "ee roju interviews 12 ey, remaining 4 reschedule vi - avi kuda today interviews lo
+    // endhuku vunnai"): a rescheduled interview whose new time is today is not one of today's interviews; the card and the list say how many
+    // were moved to today and open them on their own (movedToday)
+    case 'today': return d === todayIso() && !['CANCELLED', 'NO_SHOW', 'RESCHEDULED'].includes(r.status);
     case 'week': { const [a, b] = thisWeek(); const ld = localDay(r.interviewAt); return !!ld && ld >= a && ld <= b && !['CANCELLED', 'NO_SHOW'].includes(r.status); }
     case 'moved': return open && r.status === 'RESCHEDULED'; // a no-show is under Cancelled / no-show only (it was counted in both)
     case 'feedback': return open && AT_INTERVIEW_STEP.includes(r.stage) && !r.clientFeedback && (['PENDING_FEEDBACK', 'COMPLETED'].includes(r.status) || slotOverdue(r));
@@ -938,6 +942,8 @@ export default function InterviewCalendar() {
     () => filtered.filter((r) => clientInView('today', r)).sort((a, b) => new Date(a.interviewAt) - new Date(b.interviewAt)),
     [filtered],
   );
+  const movedTodayN = useMemo(() => filtered.filter(movedToday).length, [filtered]);
+  const openMovedToday = () => openList('all', { label: 'Rescheduled to today', test: movedToday });
   const nextRows = useMemo(
     () => filtered
       .filter((r) => clientInView('upcoming', r) && r.interviewAt && new Date(r.interviewAt).getTime() >= Date.now())
@@ -1063,7 +1069,7 @@ export default function InterviewCalendar() {
       <KpiRow className="iv4-kpis">
         <KpiTile
           icon="calendar" tone="blue" label="Today's interviews" value={cards.today} loading={!loaded}
-          sub={(() => { const off = (data.recruitment || []).filter((r) => dayOf(r.interviewAt) === todayIso() && ['CANCELLED', 'NO_SHOW'].includes(r.status)).length; const base = cards.today > 0 ? 'Click to see the list' : (cards.week > 0 ? 'None today — see this week' : 'None today'); return off ? `${base} · ${off} more did not attend / cancelled` : base; })()}
+          sub={(() => { const off = (data.recruitment || []).filter((r) => dayOf(r.interviewAt) === todayIso() && ['CANCELLED', 'NO_SHOW'].includes(r.status)).length; const base = cards.today > 0 ? 'Click to see the list' : (cards.week > 0 ? 'None today — see this week' : 'None today'); const moved = movedTodayN ? ` · ${movedTodayN} rescheduled to today, counted apart` : ''; return `${off ? `${base} · ${off} more did not attend / cancelled` : base}${moved}`; })()}
           title="Interviews booked for today"
           onClick={() => openList(cards.today > 0 || !(cards.week > 0) ? 'today' : 'week')}
         />
@@ -1226,6 +1232,12 @@ export default function InterviewCalendar() {
                 ))}
               </tbody>
             </table>
+          )}
+          {movedTodayN > 0 && (
+            <div className="small-muted" style={{ padding: '8px 12px' }}>
+              + {movedTodayN.toLocaleString('en-IN')} rescheduled to today, not counted above.{' '}
+              <button type="button" className="link-btn" onClick={openMovedToday}>See them</button>
+            </div>
           )}
         </AkPanel>
         <AkPanel title="Quick actions" className="iv4-quick">
