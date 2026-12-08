@@ -83,6 +83,13 @@ const ACK = /^\s*(ok|okay|ok\s*(sir|madam|andi|thank you|thanks)|sure|sare|sari|
 // the questions are over (often through the form) and they say "okay" (2026-12-05: a bare "Okay." came back three times): we ask whether they have doubts
 const OKAY_LINE = /^\s*(ok|okay|okk+|k|sure|fine|done|yes|ya|yeah|sare|sari|avunu|avnu|thanks?|thank you|interested|i am interested|i'?m interested)(\s+(sir|madam|mam|andi))?\s*[.!👍🙏]*\s*$/i;
 const onlyOkay = (input) => { const lines = String(input || '').split(/\n+/).filter((l) => l.trim()); return !!lines.length && lines.every((l) => OKAY_LINE.test(l)); };
+// their "okay" after the questions (founder 2026-12-08: "Okay. Please ask us here." came again and again): we ask ONCE whether this job role is what they want,
+// or another role / industry, and check the ATS for it
+const roleCheck = (te) => (te ? 'Sare andi, mee details maa daggara unnayi.\nEe job role meeda meeku interest unda, leka vere job role / vere industry lo job kavala? Cheppandi, maa daggara unnayo chusi cheptamu.'
+  : 'Okay, we have your details.\nAre you interested in this job role, or would you like a different job role or another industry? Tell us, and we will check what we have and let you know.');
+const noted = (te) => (te ? 'Sare andi, note chesamu. Next step gurinchi maa team ikkade update chestundi. Emaina question unte eppudaina adagandi.' : 'Okay, noted. Our team will update you here about the next step. You can ask any question here anytime.');
+// "thank you" (founder 2026-12-08): what is open goes with it, for their friends who look for a job
+const THANKS = /^\s*((ok|okay|okk+|sare|sari)[\s,.!]*)?(thank\s*you|thanks|thank\s*u|thanku|tq|ty|dhanyavadalu)(\s+(so much|very much|sir|madam|mam|andi))*\s*[.!👍🙏]*\s*$/i;
 const anyDoubts = (te) => (te ? 'Sare andi, mee details maa daggara unnayi.\nInka emaina doubts unnaya? Unte ikkada adagandi.' : 'Okay, we have your details.\nDo you have any other doubts? Please ask us here.');
 
 function ackReply(input) {
@@ -287,9 +294,13 @@ async function review(input, deps, te) {
   const base = { ctx: { links: [], handoff: null, notInterested: false, facts: [] }, calls: [], written: true };
   const text = String(input || '');
   if (st.reviewing) {
-    if (/^\s*(no|no changes?|nothing|ledu|em ledu|vaddu)(\s+(sir|madam|andi|thanks))?\s*[.!]*\s*$/i.test(text)) {
-      if (deps.save) await deps.save({ ...st, reviewing: false });
-      return { ...base, reply: te ? 'Sare andi, marpulu levu. Inka emaina doubts unnaya?' : 'Okay, no changes. Do you have any other doubts? Please ask us here.' };
+    if (/^\s*(no|no changes?( (needed|required))?|nothing( to change)?|ledu|em ledu|vaddu|all (are )?(correct|fine|ok))(\s+(sir|madam|andi|thanks))?\s*[.!]*\s*$/i.test(text)) {
+      if (st.roleChecked) {
+        if (deps.save) await deps.save({ ...st, reviewing: false });
+        return { ...base, reply: noted(te) };
+      }
+      if (deps.save) await deps.save({ ...st, reviewing: false, roleChecked: true, field: true, askedRole: true, wants: 'check' });
+      return { ...base, reply: (te ? 'Sare andi, marpulu levu.\n' : 'Okay, no changes.\n') + roleCheck(te).split('\n')[1] };
     }
     const { changes } = Confirm.corrections(text);
     const lines = Confirm.FIELDS.filter(([k]) => changes[k]).map(([k, label]) => label + ': ' + changes[k]);
@@ -348,8 +359,11 @@ async function reply(conv, input, deps) {
   if (save && latest && (now.length || (before.size && !latest.askedQ))) await save({ ...latest, askedQ: [...new Set([...before, ...now])].slice(-40) });
   if (!cut) return out;
   const text = lines.join(String.fromCharCode(10)).split(String.fromCharCode(10, 10, 10)).join(String.fromCharCode(10, 10)).trim();
-  const bare = !text || /^(please (tell|ask) us( here| the role)?.?)$/i.test(text);
-  const result = { ...out, reply: bare ? 'Noted, our team will check this.' : text };
+  // "Please ask us here" with its question cut away is never sent alone (founder 2026-12-08: "Okay. Please ask us here." again and again)
+  const left = text.replace(/[ \t]*(Please ask us here|Unte ikkada adagandi)\.?/gi, '').trim();
+  const bare = !left || (left.length < 45 && !left.includes('?'));
+  const te = !!(latest && latest.te) || TENGLISH.test(String(input || ''));
+  const result = { ...out, reply: bare ? noted(te) : left };
   delete result.again;
   return result;
 }
@@ -416,10 +430,19 @@ async function answer(conv, typed, deps) {
     const sp = TENGLISH.test(String(input || '')) || !!deps.state.te;
     // "any doubts?" was our last message: their "yes / ok" is not met by "Sorry for repeating" (founder 2026-12-08)
     const lastSaid = (deps.history || []).filter((m) => m.role === 'assistant').slice(-1)[0];
-    if (lastSaid && /other doubts|doubts unnaya/i.test(String(lastSaid.content))) {
-      return { ctx, calls, written: true, reply: sp ? 'Sare andi, note chesamu. Next step gurinchi maa team ikkade update chestundi. Emaina question unte eppudaina adagandi.' : 'Okay, noted. Our team will update you here about the next step. You can ask any question here anytime.' };
+    if (deps.state.roleChecked || (lastSaid && /other doubts|doubts unnaya/i.test(String(lastSaid.content)))) return { ctx, calls, written: true, reply: noted(sp) };
+    if (deps.save) await deps.save({ ...deps.state, roleChecked: true, field: true, askedRole: true, wants: 'check' });
+    return { ctx, calls, written: true, reply: roleCheck(sp) };
+  }
+  if (THANKS.test(String(input || '')) && !newPromo && !(deps.state && deps.state.key)) {
+    const sp = TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te);
+    const open = deps.state && deps.state.sharedOpen ? null : await (deps.openJobs || Jobs.openJobs)((deps.sent || [])[0] || '', '').catch(() => null);
+    if (open) {
+      if (deps.save) await deps.save({ ...(deps.state || { campaignId: conv.campaignId || null, key: null, answers: {}, te: sp }), sharedOpen: true });
+      return { ctx, calls, written: true, reply: sp ? `Welcome andi. Mee friends evaraina job kosam chustunte, ippudu maa daggara unna ee openings vaallaki share cheyyandi:\n${open.list}\nVaallu ikkade maaku message cheyyavachu.`
+        : `You are welcome. If any of your friends are looking for a job, please share these openings with them:\n${open.list}\nThey can message us here.` };
     }
-    return { ctx, calls, written: true, reply: anyDoubts(sp) };
+    return { ctx, calls, written: true, reply: noted(sp) };
   }
   const named = Jobs.specialityOf(input);
   const spec = named || (/special[iz]|\bwhich (branch|department)\b/i.test(String(input || '')) && deps.state && Jobs.specialityOf(deps.state.speciality));
@@ -547,8 +570,10 @@ async function answer(conv, typed, deps) {
   const ugOnly = NO_PG.test(theySaid) || (UG_DEGREE.test(qual) && !PG_DEGREE.test(qual));
   const profile = profileOf(qual, theySaid, ugOnly);
   const allJobs = deps.openJobs || Jobs.openJobs;
+  // another industry (healthcare, IT, manufacturing) is not narrowed to their teaching qualification
   const findJobs = !profile ? allJobs : async (...a) => {
     const f = await allJobs(...a);
+    if (Jobs.departmentOf(a[0])[0] !== 'Education') return f;
     const rows = f ? f.list.split('\n').filter((l) => l.trim() && fitsProfile(l, profile)) : [];
     return rows.length ? { ...f, list: rows.map((l, i) => l.replace(/^\s*\d+\.\s*/, `${i + 1}. `)).join('\n') } : null;
   };
@@ -581,6 +606,14 @@ async function answer(conv, typed, deps) {
   // "any openings?": the real ones from the ATS, then on with the chat
   if (Jobs.ASKS_OPENINGS.test(String(input || '')) || Jobs.roleAsked(input) || (ugOnly && NO_PG.test(String(input || '')))) {
     const found = await findJobs(input, mine(deps.state)).catch(() => null);
+    // another industry named ("any recruitment in healthcare?", founder 2026-12-08: it said "we will check and update you soon" without looking): the ATS answers now
+    const industry = Jobs.departmentOf(input)[0];
+    if (industry !== 'Education') {
+      const name = { Medical: te ? 'healthcare / medical' : 'healthcare / medical', Manufacturing: 'manufacturing / non-IT', IT: 'IT' }[industry] || industry;
+      if (found) return { ctx, calls, written: true, reply: `${te ? `${name} lo ippudu unna openings ivi andi:` : `These ${name} openings are open now:`}\n${found.list}\n${te ? 'Veetilo edi nacchindo cheppandi.' : 'Tell us which one suits you.'}${owed}` };
+      ctx.handoff = `An education candidate asked for ${name} openings, and none is open`;
+      return { ctx, calls, written: true, reply: `${te ? `Nijam cheppalante ippudu ${name} lo maa daggara openings levu andi. Note chesamu; open avvagane ikkade cheptamu.` : `To be honest, we have no ${name} opening right now. We have noted your interest and will tell you here as soon as one opens.`}${owed}` };
+    }
     if (profile && !Jobs.roleAsked(input)) {
       const state = deps.state && (deps.state.key || deps.state.done) ? deps.state : { campaignId: conv.campaignId || null, key: 'name', answers: {}, te };
       if (deps.save) await deps.save(state);
@@ -627,8 +660,15 @@ async function answer(conv, typed, deps) {
     const found = await findJobs(step.search || (deps.sent || [])[0] || '', mine(step.state)).catch(() => null);
     if (deps.save) await deps.save(step.state);
     if (step.search) {
+      // a candidate whose details we hold already (our "another role or industry?") is not asked for the name again
+      const known = !!(step.checked && step.state.answers && step.state.answers.name);
+      if (known && !found) {
+        ctx.handoff = ('An education candidate wants another role / industry with nothing open now: ' + String(input)).slice(0, 200);
+        return { ctx, calls, written: true, reply: te ? 'Aa role / industry lo ippudu maa daggara openings levu andi. Note chesamu; open avvagane ikkade cheptamu.' : 'We have nothing open for that role / industry right now. We have noted it and will tell you here as soon as one opens.' };
+      }
+      const pick = known ? (te ? 'Veetilo edi kavalo cheppandi, maa team mundhuku teesukeltundi.' : 'Tell us which one you would like, and our team will take it forward.') : (te ? 'Veetilo emaina nacchithe mee full name cheppandi.' : 'If any of these suits you, may I know your full name?');
       const reply = found
-        ? `${te ? 'Mee kosam ippudu unna openings:' : 'These openings are open now:'}\n${found.list}\n\n${te ? 'Veetilo emaina nacchithe mee full name cheppandi.' : 'If any of these suits you, may I know your full name?'}`
+        ? `${te ? 'Mee kosam ippudu unna openings:' : 'These openings are open now:'}\n${found.list}\n\n${pick}`
         : (te ? 'Aa field lo ippudu openings levu andi. Mee full name cheppandi, requirement raagane maa team contact chestundi.' : 'Nothing is open in that field right now. May I know your full name, so we can contact you when it opens?');
       if (!found) ctx.handoff = 'An education candidate wants a field with nothing open now';
       return { ctx, calls, written: true, reply };

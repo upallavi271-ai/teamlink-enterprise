@@ -8,7 +8,7 @@ const wordsOf = (t) => [...new Set(String(t || '').toLowerCase().replace(/[^a-z0
 /** The ATS department the words are about. IT is looked up too: whatever is open there is shown, nothing is assumed. */
 function departmentOf(text) {
   const t = String(text || '').toLowerCase();
-  if (/medical|pharma|nurs|doctor|hospital|mbbs|physio/.test(t)) return ['Medical', 'Non IT Medical'];
+  if (/medical|pharma|nurs|doctor|hospital|mbbs|physio|health|clinic/.test(t)) return ['Medical', 'Non IT Medical'];
   if (/non[\s-]*it\b|nonit|manufactur|production|industry job/.test(t)) return ['Manufacturing'];
   if (/\bit\b|software|java|python|developer|testing/.test(t) && !/faculty|professor|teaching|lecturer/.test(t)) return ['IT'];
   return ['Education'];
@@ -167,5 +167,5 @@ function roleAsked(text) {
 const SAME = { school: 'teacher school', schools: 'teacher school', teaching: 'teacher professor faculty', software: 'software it' };
 const covers = (list, role) => String(SAME[role.toLowerCase()] || role).toLowerCase().split(/[\s/&-]+/).some((w) => w.length > 2 && String(list).toLowerCase().includes(w));
 
-const ASKS_OPENINGS = /\b(openings?|vacanc\w*|requirements?|any jobs?|which jobs?|jobs? (available|unnaya|emaina|open)|available (jobs?|positions?|posts?))\b/i;
+const ASKS_OPENINGS = /\b(openings?|vacanc\w*|requirements?|recruitments?|hiring|any jobs?|jobs? in|which jobs?|jobs? (available|unnaya|emaina|open)|available (jobs?|positions?|posts?))\b/i;
 module.exports = { STATE_CITIES: STATES, nearbyOf, placeOf, inPlace, departmentOf, wordsOf, rank, openJobs, ASKS_OPENINGS, ASKS_HR, hrJobs, specialityOf, specJobs, roleAsked, covers };

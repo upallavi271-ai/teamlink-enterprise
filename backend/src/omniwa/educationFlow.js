@@ -82,6 +82,8 @@ const NAMES_A_SLOT = /^\s*[1-6](?![\d%])|\d{1,2}([:.]\d{2})?\s*(a\.?m|p\.?m|ki\b
 // a question without a question mark (2026-12-05: "First let me know what job opportunities you have" was taken as their name): answered first, then our question
 // "share me the position and college details", "first share this" (founder 2026-12-07: taken as their email answer) are asks too
 const ASKING = /\b(let me know|may i know|can i know|could you (tell|share|explain)|tell me|(i )?want to know|please (share|explain|tell)|explain|(first |pls |please )?(share|send|give) (me|us|the|those|these|this|that|details|position|job|list)\b)\b|\b(what|which|where|when|why|how)\b(?!\s+(is|i|we)\b)/i;
+// "this job is fine": an answer to our "this job role, or another role / industry?"
+const STAY = /^\s*(ok|okay|okk+|k|yes|ya|yeah|sure|fine|sare|sari|avunu|avnu|interested|i am interested|i'?m interested|this (one|job|role)|same( (job|role))?|ee (job|role)( (chalu|ok|kavali))?|idhe|ide|this job is (fine|ok|okay))(\s+(sir|madam|mam|andi|only|chalu))?\s*[.!👍🙏]*\s*$/i;
 const isQuestion = (t) => QUESTION.test(String(t || '')) || ASKING.test(String(t || ''));
 const say = (te, en, tel) => (te ? tel : en);
 const stepOf = (key) => STEPS.find((s) => s[0] === key) || null;
@@ -153,6 +155,13 @@ function turn(input, state, campaignId, record) {
     s.field = false;
     if (!s.key && !s.done) s.key = 'name';
     return { reply: say(te, 'I understand your interest in IT. To be honest about IT right now: many companies have had layoffs, AI tools are reducing entry-level coding work, freshers often wait months for a job, and jobs go up and down with projects.\nCollege teaching is a much steadier career: fixed academic hours, a regular salary (around 3.5-5 LPA for M.Tech freshers as Assistant Professor, growing with experience), your own technical subject, and your career keeps growing with experience, research and a Ph.D.\nWe have no IT opening right now, and the final terms of a teaching job depend on the college.\nWould you attend one teaching interview and then compare?', 'IT meeda mee interest ardham ayindi andi. Ippudu IT situation nijam ga cheppalante: chala companies lo layoffs jarugutunnayi, AI tools valla entry-level coding jobs taggutunnayi, freshers ki job raavadaniki nelalu padutundi, projects batti jobs perugutayi, taggutayi.\nCollege teaching chala stable career: fixed academic timings, regular salary (M.Tech freshers ki Assistant Professor ga sumaru 3.5-5 LPA, experience tho perugutundi), mee technical subject, experience, research, Ph.D. tho career perugutundi.\nIppudu maa daggara IT openings levu; teaching job final terms college batti untayi.\nOka teaching interview attend ayyi compare chestara?'), state: s, showOpen: true, itLean: true };
+  }
+  // our "this job role, or another role / industry?" after their "okay" (founder 2026-12-08): staying with this job ends the talk; another role is searched in the ATS
+  if (s.field && s.wants === 'check') {
+    const back = { ...s, field: false, askedRole: false, wants: null };
+    if (STAY.test(t)) return { reply: say(te, 'Okay, noted. Our team will update you here about the next step for this job. You can ask any question here anytime.', 'Sare andi, note chesamu. Ee job next step gurinchi maa team ikkade update chestundi. Emaina question unte eppudaina adagandi.'), state: back };
+    if (isQuestion(t)) return null;
+    if (!NOT_INTERESTED.test(t)) return { reply: '', search: t, checked: true, state: { ...back, answers: { ...s.answers, field: t.slice(0, 200) } } };
   }
   if (s.field && OBJECTIONS.some(([re]) => re.test(t))) { s.field = false; s.key = 'name'; } // they gave a reason, not a field
   if (s.field && /^\s*(salary|location|timing|timings)\s*[.!]*\s*$/i.test(t)) {
