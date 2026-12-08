@@ -314,3 +314,20 @@
   .smx-v2 .smx-foot { justify-content: stretch; }
   .smx-v2 .smx-foot .btn { flex: 1 1 auto; }
 }
+
+/* Compose in the look of + Schedule message (2026-12-08): one white card, numbered parts with green numbers, channel cards, the phone preview */
+.smx-v2 .smx-form-h.csx-cardhead { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+.smx-v2 .smx-form-h.csx-cardhead > div { margin-right: auto; }
+.smx-v2 .smx-fold { padding: 14px 0 2px; }
+.smx-v2 .smx-fold > .smx-sec-h { gap: 8px; padding: 0 0 12px; }
+.smx-v2 .smx-fold:not(.open) > .smx-sec-h { padding-bottom: 10px; }
+.smx-v2 .smx-fold .smx-sec-t { font-size: 14.5px; }
+.smx-v2 .smx-fold > .smx-sec-b { padding: 0 0 8px; }
+.smx-v2 .smx-recip { padding: 10px 12px; border-radius: 9px; border-color: #d7dce3; }
+.smx-v2 .smx-type { border: 1px solid #d7dce3; }
+.smx-v2 .smx-type.on { border-color: #25a55f; background: #f3fbf6; box-shadow: 0 0 0 3px rgba(37, 165, 95, .14); }
+.smx-v2 .csx-way small.rem-need { color: #b45309; line-height: 1.3; }
+.smx-v2 .smx-side-card { border-radius: 14px; }
+.smx-v2 .smx-subtabs { justify-content: center; margin-bottom: 14px; }
+.smx-v2 .smx-subtab.on { border-color: #25a55f; background: #f3fbf6; color: #128c4b; }
+.smx-v2 .smx-filled { margin-top: 14px; }

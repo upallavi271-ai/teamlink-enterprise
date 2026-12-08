@@ -6,6 +6,8 @@ import { stageLabel } from '../../atsVocab';
 import { specPayload, useSchedulePreview, WEEKDAYS, EarliestButton } from '../../components/reminders/AdvancedScheduler.jsx';
 import { istDate, addDays, when } from '../../components/reminders/remUtil.js';
 import '../../components/reminders/reminders.css';
+import '../../components/reminders/compose.css';
+import PhonePreview from '../../components/reminders/PhonePreview.jsx';
 import './CreateSchedule.css';
 
 // ---------------------------------------------------------------------------
@@ -158,7 +160,6 @@ export default function CreateSchedule() {
     setTimeout(() => { if (el) { el.focus(); el.setSelectionRange(at + tag.length, at + tag.length); } }, 0);
   };
   const back = () => navigate('/ats/scheduled-messages');
-  const ch = f.channel.toLowerCase();
   const filled = fill(f.body, sampleCtx);
   const max = opt.maxLength || 1000;
 
@@ -367,39 +368,7 @@ export default function CreateSchedule() {
         <aside className="csx-side">
           <section className="csx-card" ref={previewRef}>
             <div className="csx-cardhead"><h2>Live preview</h2><p>{`As ${who && who.eligible[0] ? who.eligible[0].name : 'a sample candidate'} reads it on ${f.channel}.`}</p></div>
-            <div className={`csx-phone ${ch}`}>
-              <div className="csx-notch" />
-              <div className="csx-screen">
-                {f.channel === 'Email' ? (
-                  <>
-                    <div className="csx-ph-top mail"><span className="csx-ph-back">‹</span><b>Inbox</b></div>
-                    <div className="csx-mail">
-                      <div className="csx-mail-subj">{fill(f.subject, sampleCtx) || '(subject)'}</div>
-                      <div className="csx-mail-from"><span className="csx-av">T</span><div><b>TeamLink</b><small>{`to ${sampleCtx.name} · ${f.startTime}`}</small></div></div>
-                      <div className="csx-mail-body">{filled || 'Your message shows here.'}</div>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className={`csx-ph-top ${ch}`}>
-                      <span className="csx-ph-back">‹</span><span className="csx-av">T</span>
-                      <div><b>TeamLink</b><small>{f.channel === 'WhatsApp' ? 'Business account' : 'Text message'}</small></div>
-                    </div>
-                    <div className={`csx-chat ${ch}`}>
-                      <div className="csx-day">Today</div>
-                      <div className="csx-msg">
-                        {filled ? <span className="csx-msgtext">{filled}</span> : <span className="csx-msgtext csx-empty">Your message shows here.</span>}
-                        <span className="csx-time">{`${f.startTime}${f.channel === 'WhatsApp' ? ' ✓✓' : ''}`}</span>
-                      </div>
-                    </div>
-                    <div className="csx-ph-input">
-                      <span>{f.channel === 'WhatsApp' ? 'Message' : 'Text message'}</span>
-                      <span className="csx-send" aria-hidden="true">➤</span>
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
+            <PhonePreview channel={f.channel} words={filled} subject={fill(f.subject, sampleCtx)} time={f.startTime} to={sampleCtx.name} />
             <div className="csx-test">
               <input value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder={f.channel === 'Email' ? 'Email for a test' : 'Mobile for a test'} aria-label="Send a test to" />
               <button type="button" className="btn btn-sm" disabled={!testTo.trim() || !f.body.trim()} onClick={sendTest}>Send test</button>

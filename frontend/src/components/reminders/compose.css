@@ -1,0 +1,51 @@
+/* The form look shared by ATS -> Schedule Messages -> + Schedule message and the candidate profile's Messages tab (Compose):
+   white card, numbered parts, labelled fields with helper lines and counters, channel cards, "+ Variable", the counter inside the box */
+.csx-card { background: #fff; border: 1px solid var(--line, #e5e7eb); border-radius: 14px; padding: 20px 22px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); min-width: 0; }
+.csx-cardhead { margin-bottom: 14px; }
+.csx-cardhead h2 { margin: 0 0 2px; font-size: 16.5px; font-weight: 700; color: var(--ink, #1f2a37); }
+.csx-cardhead p { margin: 0; font-size: 12.5px; color: var(--muted, #64748b); }
+.csx-sec { padding: 18px 0 6px; border-top: 1px solid var(--line, #eef0f3); }
+.csx-sec h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 14.5px; font-weight: 700; color: var(--ink, #1f2a37); }
+.csx-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #e8f5ee; color: #128c4b; font-size: 12px; font-weight: 700; }
+.csx-f { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; min-width: 0; }
+.csx-lab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.csx-lab > span:first-child { font-size: 13px; font-weight: 600; color: var(--ink, #1f2a37); }
+.csx-lab i { color: #dc2626; font-style: normal; }
+.csx-count { font-size: 11.5px; color: var(--muted, #94a3b8); }
+.csx-f > small, .csx-help { font-size: 12px; color: var(--muted, #64748b); margin: 0; }
+.csx-f code, .csx-help code { background: #f1f5f9; border-radius: 4px; padding: 0 4px; font-size: 11.5px; }
+.csx-f input, .csx-f select, .csx-f textarea, .csx-test input { font: inherit; font-size: 14px; padding: 9px 12px; border: 1px solid #d7dce3; border-radius: 9px; background: #fff; min-width: 0; color: var(--ink, #1f2a37); }
+.csx-f input:focus, .csx-f select:focus, .csx-f textarea:focus, .csx-test input:focus { outline: none; border-color: #25a55f; box-shadow: 0 0 0 3px rgba(37, 165, 95, .14); }
+.csx-f textarea { resize: vertical; line-height: 1.5; }
+.csx-err { font-size: 12px; color: #dc2626; }
+.csx-row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.csx-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+/* channel cards */
+.csx-ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.csx-way { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid #d7dce3; border-radius: 10px; background: #fff; cursor: pointer; font: inherit; text-align: left; }
+.csx-way > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.csx-way b { font-size: 13.5px; }
+.csx-way small { font-size: 11px; color: var(--muted, #64748b); }
+.csx-way small.csx-ok { color: #128c4b; }
+.csx-way-ic { flex: none; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; font-weight: 700; font-size: 14px; color: #fff; background: #94a3b8; }
+.csx-way.whatsapp .csx-way-ic { background: #25d366; }
+.csx-way.sms .csx-way-ic { background: #3b82f6; }
+.csx-way.email .csx-way-ic { background: #f59e0b; }
+.csx-way.on { border-color: #25a55f; box-shadow: 0 0 0 3px rgba(37, 165, 95, .14); background: #f3fbf6; }
+.csx-way:disabled { opacity: .55; cursor: not-allowed; }
+/* message body with + Variable and the counter inside */
+.csx-varwrap { position: relative; }
+.csx-varback { position: fixed; inset: 0; z-index: 20; }
+.csx-varmenu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 21; min-width: 240px; background: #fff; border: 1px solid var(--line, #e5e7eb); border-radius: 10px; box-shadow: 0 10px 30px rgba(15, 23, 42, .14); padding: 6px; display: flex; flex-direction: column; }
+.csx-varmenu button { display: flex; justify-content: space-between; gap: 12px; align-items: center; border: 0; background: none; font: inherit; text-align: left; padding: 7px 9px; border-radius: 7px; cursor: pointer; }
+.csx-varmenu button:hover { background: #f3fbf6; }
+.csx-varmenu code { color: #128c4b; font-size: 12.5px; }
+.csx-varmenu small { color: var(--muted, #64748b); font-size: 11.5px; }
+.csx-var { border: 1px solid #b7e2c8; background: #effaf3; color: #128c4b; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.csx-var:hover { background: #e2f6ea; }
+.csx-area { position: relative; }
+.csx-area textarea { width: 100%; box-sizing: border-box; padding-bottom: 26px; }
+.csx-area.bad textarea { border-color: #dc2626; }
+.csx-areacount { position: absolute; right: 10px; bottom: 8px; font-size: 11.5px; color: var(--muted, #94a3b8); background: rgba(255, 255, 255, .85); padding: 0 2px; pointer-events: none; }
+.csx-areacount.bad { color: #dc2626; font-weight: 600; }
+@media (max-width: 640px) { .csx-row2, .csx-row3, .csx-ways { grid-template-columns: 1fr; } .csx-card { padding: 16px; } }

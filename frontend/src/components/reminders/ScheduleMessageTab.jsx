@@ -10,13 +10,15 @@ import AdvancedScheduler, {
 import ScheduleList from './ScheduleList.jsx';
 import MessageSide, { DeliveryTiles, fillWords, isDelivered } from './MessageSide.jsx';
 import './reminders.css';
+import './compose.css';
 
 // ---------------------------------------------------------------------------
 // "Messages" - a tab of the candidate profile (founder 2026-11-20: "there must be an option to schedule ANY kind of message").
 // A recruiter / team lead writes any message to this candidate and schedules it for a later date and time on WhatsApp, SMS or Email.
 // LAYOUT (founder 2026-12-08, second design: "keep every feature, reorganise the screen"):
 //   Compose           two columns: the form in folding steps on the left (Recipient, Channel, Template, Message, Schedule type,
-//                     Schedule settings - only the fields of the chosen type - and Review), the live preview, schedule summary,
+//                     Schedule settings - only the fields of the chosen type - and Review) as numbered parts of ONE white card in the look of
+//                     + Schedule message (2026-12-08: channel cards, "+ Variable", the counter inside the box), the live preview in a phone, schedule summary,
 //                     delivery info and checks on the right (sticky; under the form on a narrow screen). Save draft / Preview /
 //                     Schedule message at the foot.
 //   Scheduled         the person's waiting one-time messages: Edit, Cancel
@@ -59,12 +61,12 @@ function Row({ m, onEdit, onCancel, busy, readOnly = false, ctx }) {
   );
 }
 
-// a folding step of the Compose form
+// a folding step of the Compose form (2026-12-08: in the look of + Schedule message - a numbered part of one white card)
 function Section({ n, title, summary, open, onToggle, children, testid }) {
   return (
-    <section className={`smx-sec${open ? ' open' : ''}`} data-testid={testid}>
+    <section className={`smx-sec csx-sec smx-fold${open ? ' open' : ''}`} data-testid={testid}>
       <button type="button" className="smx-sec-h" aria-expanded={open} onClick={onToggle}>
-        <span className="smx-n">{n}</span>
+        <span className="csx-n">{n}</span>
         <span className="smx-sec-t">{title}</span>
         {!open && summary && <span className="smx-sec-s">{summary}</span>}
         <span className="smx-sec-c" aria-hidden="true">{open ? '▾' : '▸'}</span>
@@ -210,6 +212,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
   const [flash, setFlash] = useState(false);
   const [drafts, setDrafts] = useState([]); // this login's saved drafts for this candidate
   const [draftId, setDraftId] = useState(null);
+  const [varOpen, setVarOpen] = useState(false); // the "+ Variable" list (2026-12-08)
 
   useEffect(() => {
     if (!candidateId) return undefined;
@@ -491,9 +494,12 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
 
       {view === 'compose' && !readOnly && (
         <div className="smx-grid">
-          <div className="card section smx-form" ref={formRef}>
-            <div className="smx-form-h">
-              <b>{editing ? 'Change a waiting message' : editSched ? 'Change a repeating schedule' : 'Schedule a message'}</b>
+          <div className="csx-card smx-form" ref={formRef}>
+            <div className="smx-form-h csx-cardhead">
+              <div>
+                <h2>{editing ? 'Change a waiting message' : editSched ? 'Change a repeating schedule' : 'Schedule configuration'}</h2>
+                <p>{`Fill in the details below. The preview on the right changes as you type.`}</p>
+              </div>
               {draftId && !editing && !editSched && <span className="smx-tag">Draft</span>}
               {(editing || editSched) && <button type="button" className="btn btn-sm btn-ghost" onClick={resetForm}>Stop editing</button>}
             </div>
@@ -525,7 +531,10 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
                   <div className="rem-quick" aria-label="Recipients">
                     {others.map((o) => <span key={o.id} className="sm-recip">{o.name}<button type="button" className="link-btn" aria-label={`Remove ${o.name}`} onClick={() => setOthers(others.filter((x) => x.id !== o.id))}>×</button></span>)}
                   </div>
-                  <input type="search" className="sm-subject" style={{ marginTop: 6 }} aria-label="Add more candidates" placeholder="Add more candidates: type a name or mobile" value={find} onChange={(e) => setFind(e.target.value)} />
+                  <div className="csx-f" style={{ marginTop: 10, marginBottom: 0 }}>
+                    <span className="csx-lab"><span>Add more candidates (optional)</span></span>
+                    <input type="search" aria-label="Add more candidates" placeholder="Type a name or mobile" value={find} onChange={(e) => setFind(e.target.value)} />
+                  </div>
                   {found.length > 0 && (
                     <div className="sm-found">
                       {found.map((c) => <button type="button" key={c.id} className="btn btn-sm btn-ghost" onClick={() => { setOthers([...others, { id: c.id, name: c.name }]); setFind(''); setFound([]); }}>{`+ ${c.name}`}</button>)}
@@ -537,42 +546,55 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
             </Section>
 
             <Section n={2} title="Channel" summary={channel} open={isOpen('channel')} onToggle={() => toggle('channel')} testid="sm-sec-channel">
-              <div className="sm-ways" role="group" aria-label="Way">
+              <div className="csx-ways" role="group" aria-label="Way">
                 {d.channels.map((c) => (
-                  <div key={c.channel} className="sm-way">
-                    <button type="button" className={`btn btn-sm${channel === c.channel ? ' btn-primary' : ''}`} disabled={!c.offered} aria-pressed={channel === c.channel} onClick={() => setChannel(c.channel)}>{c.channel}</button>
-                    {!c.offered && c.reason && <div className="rem-need">{c.reason}</div>}
-                  </div>
+                  <button key={c.channel} type="button" className={`csx-way ${c.channel.toLowerCase()}${channel === c.channel ? ' on' : ''}`} disabled={!c.offered} aria-pressed={channel === c.channel} title={c.offered ? '' : (c.reason || '')} onClick={() => setChannel(c.channel)}>
+                    <span className="csx-way-ic" aria-hidden="true">{c.channel === 'WhatsApp' ? 'W' : c.channel === 'Email' ? '@' : 'S'}</span>
+                    <span><b>{c.channel}</b><small className={c.offered ? 'csx-ok' : 'rem-need'}>{c.offered ? 'Can be used' : (c.reason || 'Cannot be used')}</small></span>
+                  </button>
                 ))}
               </div>
             </Section>
 
             <Section n={3} title="Template" summary={tpl ? tpl.label : 'My own message'} open={isOpen('tpl')} onToggle={() => toggle('tpl')} testid="sm-sec-template">
-              <div className="smx-row">
-                <select className="smx-select" aria-label="Template" value={tplKey} onChange={(e) => { const t = d.templates.find((x) => x.key === e.target.value); setTplKey(e.target.value); if (t) applyTemplate(t); }}>
+              <label className="csx-f">
+                <select aria-label="Template" value={tplKey} onChange={(e) => { const t = d.templates.find((x) => x.key === e.target.value); setTplKey(e.target.value); if (t) applyTemplate(t); }}>
                   <option value="">Write my own message</option>
                   {d.templates.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
                 </select>
-                <span className="smx-help">A ready message fills the words below; change them as you like.</span>
-              </div>
+                <small>A ready message fills the words below; change them as you like.</small>
+              </label>
             </Section>
 
             <Section n={4} title="Message" summary={body.trim() ? `${cut(body, 50)} (${body.length})` : 'Not written yet'} open={isOpen('msg')} onToggle={() => toggle('msg')} testid="sm-sec-message">
               {channel === 'Email' && (
-                <label className="smx-field">
-                  <span>Subject</span>
-                  <input type="text" className="sm-subject" aria-label="Subject" maxLength={150} placeholder="A message from TeamLink" value={subject} onChange={(e) => setSubject(e.target.value)} />
-                </label>
+                <div className="csx-f">
+                  <div className="csx-lab"><span>Email subject</span><small className="csx-count">{`${subject.length}/150`}</small></div>
+                  <input type="text" aria-label="Subject" maxLength={150} placeholder="A message from TeamLink" value={subject} onChange={(e) => setSubject(e.target.value)} />
+                </div>
               )}
-              <textarea ref={area} className="sm-area" aria-label="Message" rows={6} value={body} placeholder="Write your message here, or pick a template above and change it." onChange={(e) => setBody(e.target.value)} />
-              <div className="sm-count">
-                <span className="rem-quick sm-chiprow">
-                  <span className="sm-chiplabel">Insert:</span>
-                  {d.placeholders.map((p) => <button type="button" key={p.key} className="btn btn-sm btn-ghost sm-chip" title={p.label} onClick={() => insert(`{${p.key}}`)}>{`{${p.key}}`}</button>)}
-                </span>
-                <span className={over ? 'rem-bad' : 'small-muted'}>{`${body.length} / ${d.maxLength}`}</span>
+              <div className="csx-f">
+                <div className="csx-lab">
+                  <span>Message body <i>*</i></span>
+                  <span className="csx-varwrap">
+                    <button type="button" className="csx-var" aria-expanded={varOpen} onClick={() => setVarOpen(!varOpen)}>+ Variable</button>
+                    {varOpen && <span className="csx-varback" onClick={() => setVarOpen(false)} aria-hidden="true" />}
+                    {varOpen && (
+                      <span className="csx-varmenu" role="menu">
+                        {d.placeholders.map((p) => (
+                          <button key={p.key} type="button" role="menuitem" onClick={() => { insert(`{${p.key}}`); setVarOpen(false); }}><code>{`{${p.key}}`}</code><small>{p.label}</small></button>
+                        ))}
+                      </span>
+                    )}
+                  </span>
+                </div>
+                <div className={`csx-area${over ? ' bad' : ''}`}>
+                  <textarea ref={area} aria-label="Message" rows={7} value={body} placeholder="Hi {name}, this is {recruiter} from {company}..." onChange={(e) => setBody(e.target.value)} />
+                  <span className={`csx-areacount${over ? ' bad' : ''}`}>{`${body.length} / ${d.maxLength}`}</span>
+                </div>
+                {over ? <small className="csx-err">{`Too long: at most ${d.maxLength} characters. Remove ${body.length - d.maxLength}.`}</small>
+                  : <small>Variables are filled when the message goes: <code>{'{name}'}</code> the candidate&apos;s first name, <code>{'{recruiter}'}</code> your name, <code>{'{requirement}'}</code> the job, <code>{'{client}'}</code> the client, <code>{'{company}'}</code> TeamLink. The live preview shows them filled in for this candidate.</small>}
               </div>
-              <div className="smx-help">Placeholders are filled when the message goes: {'{name}'} the candidate&apos;s first name, {'{recruiter}'} your name, {'{requirement}'} the job, {'{client}'} the client, {'{company}'} TeamLink. The live preview shows them filled in for this candidate.</div>
             </Section>
 
             <Section n={5} title="Schedule type" summary={editing ? 'One-time (a waiting message)' : HOW[howOften]} open={isOpen('type')} onToggle={() => toggle('type')} testid="sm-sec-type">
@@ -599,9 +621,9 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
                     {quickBtn('custom', 'Pick date and time')}
                   </div>
                   {pick === 'custom' && (
-                    <div className="rem-actions" style={{ marginTop: 8 }}>
-                      <label className="smx-field smx-inline"><span>Date</span><input type="date" aria-label="Date" value={date} min={istDate(new Date().toISOString())} onChange={(e) => setDate(e.target.value)} /></label>
-                      <label className="smx-field smx-inline"><span>Time</span><input type="time" aria-label="Time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
+                    <div className="csx-row2" style={{ marginTop: 12 }}>
+                      <label className="csx-f"><span className="csx-lab"><span>Date <i>*</i></span></span><input type="date" aria-label="Date" value={date} min={istDate(new Date().toISOString())} onChange={(e) => setDate(e.target.value)} /></label>
+                      <label className="csx-f"><span className="csx-lab"><span>Time <i>*</i></span></span><input type="time" aria-label="Time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
                     </div>
                   )}
                   <div className="smx-help">
@@ -640,7 +662,8 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
             </div>
             <div className="smx-help">{d.note}</div>
           </div>
-          <MessageSide d={d} channel={channel} body={body} subject={subject} summary={summaryCard} checks={checks} who={who} previewRef={previewRef} flash={flash} />
+          <MessageSide d={d} channel={channel} body={body} subject={subject} summary={summaryCard} checks={checks} who={who} previewRef={previewRef} flash={flash}
+            time={howOften === 'rec' && !editing ? rec.startTime : howOften === 'dates' && !editing ? (multi.times[0] || '') : time} />
         </div>
       )}
 

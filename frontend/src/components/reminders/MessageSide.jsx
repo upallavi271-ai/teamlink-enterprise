@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { STATUS_WORD } from './remUtil.js';
+import PhonePreview from './PhonePreview.jsx';
 
 // ---------------------------------------------------------------------------
 // THE RIGHT-HAND PANEL OF THE MESSAGES TAB (founder 2026-12-08, second design: "two columns, the preview sticky on the right"):
-//   Live preview       the message as the candidate reads it, in the look of the way it goes (WhatsApp chat, SMS bubble, email), with
+//   Live preview       the message as the candidate reads it inside a phone (PhonePreview: WhatsApp chat, SMS thread, email), with
 //                      this person's own values filled in, and a list of what each placeholder became
 //   Schedule summary   passed in by the tab (the same ScheduleSummary the schedule engine answers)
 //   Delivery info      who it goes to, the way, the sending hours, and "Sent is not Delivered"
@@ -112,22 +113,34 @@ export function DeliveryTiles({ d }) {
 }
 
 // the right column of Compose: sticky on a wide screen, under the form on a narrow one
-export default function MessageSide({ d, channel, body, subject, summary, checks = [], who, previewRef, flash = false }) {
+export default function MessageSide({ d, channel, body, subject, summary, checks = [], who, previewRef, flash = false, time = '' }) {
   const words = fillWords(body, d.context).trim();
   const ch = (d.channels || []).find((c) => c.channel === channel) || {};
   const hours = d.hours ? `${String(d.hours.earliest).padStart(2, '0')}:00 – ${String(d.hours.latest).padStart(2, '0')}:00` : '';
+  // the phone shows the way it goes; the buttons above it show the same words in another way's look (2026-12-08)
+  const [look, setLook] = useState(channel);
+  useEffect(() => { setLook(channel); }, [channel]);
+  const foot = (d.footer || {})[look] || '';
+  const first = d.candidate.firstName || d.candidate.name;
   return (
     <aside className="smx-side" aria-label="Live preview and schedule summary" data-testid="sm-side">
       <div className={`card section smx-side-card${flash ? ' smx-flash' : ''}`} ref={previewRef} data-testid="sm-preview">
-        <div className="smx-side-h"><b>Live preview</b><span className="small-muted">{`as ${d.candidate.firstName || d.candidate.name} reads it`}</span></div>
-        <ChannelPreview
-          big
-          words={words}
-          foot={d.footer || {}}
+        <div className="smx-side-h"><b>Live preview</b><span className="small-muted">{`as ${first} reads it`}</span></div>
+        <div className="smx-subtabs" role="tablist" aria-label="Preview as">
+          {['WhatsApp', 'SMS', 'Email'].map((c) => (
+            <button key={c} type="button" role="tab" aria-selected={look === c} className={`smx-subtab${look === c ? ' on' : ''}`} onClick={() => setLook(c)}>{`${ICON[c]} ${c}`}</button>
+          ))}
+        </div>
+        <PhonePreview
+          channel={look}
+          words={words ? [words, foot].filter(Boolean).join(look === 'SMS' ? '\n' : '\n\n') : ''}
           subject={fillWords(subject || 'A message from TeamLink', d.context)}
-          goes={channel}
+          time={time}
+          to={first}
           empty={`Write the message, or pick a template, to see how ${d.candidate.firstName || 'the candidate'} will read it.`}
         />
+        {words && look !== channel && <div className="small-muted" style={{ fontSize: 12, marginTop: 8, textAlign: 'center' }}>{`Only a look: this message goes by ${channel}.`}</div>}
+        {words && look === 'SMS' && <div className="small-muted" style={{ fontSize: 12, marginTop: 6, textAlign: 'center' }}>{`${[words, foot].filter(Boolean).join('\n').length} characters`}</div>}
         <FilledValues d={d} body={body} subject={channel === 'Email' ? subject : ''} />
       </div>
 

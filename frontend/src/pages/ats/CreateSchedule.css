@@ -9,59 +9,11 @@
 
 .csx-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(330px, 1fr); gap: 20px; align-items: start; }
 .csx-side { display: grid; gap: 16px; position: sticky; top: 12px; }
-.csx-card { background: #fff; border: 1px solid var(--line, #e5e7eb); border-radius: 14px; padding: 20px 22px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); min-width: 0; }
-.csx-cardhead { margin-bottom: 14px; }
-.csx-cardhead h2 { margin: 0 0 2px; font-size: 16.5px; font-weight: 700; color: var(--ink, #1f2a37); }
-.csx-cardhead p { margin: 0; font-size: 12.5px; color: var(--muted, #64748b); }
 
-.csx-sec { padding: 18px 0 6px; border-top: 1px solid var(--line, #eef0f3); }
 .csx-config .csx-cardhead + .csx-sec { border-top: 0; padding-top: 4px; }
-.csx-sec h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 14.5px; font-weight: 700; color: var(--ink, #1f2a37); }
-.csx-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #e8f5ee; color: #128c4b; font-size: 12px; font-weight: 700; }
 
-.csx-f { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; min-width: 0; }
-.csx-lab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.csx-lab > span:first-child { font-size: 13px; font-weight: 600; color: var(--ink, #1f2a37); }
-.csx-lab i { color: #dc2626; font-style: normal; }
-.csx-count { font-size: 11.5px; color: var(--muted, #94a3b8); }
-.csx-f > small, .csx-help { font-size: 12px; color: var(--muted, #64748b); margin: 0; }
-.csx-f code, .csx-help code { background: #f1f5f9; border-radius: 4px; padding: 0 4px; font-size: 11.5px; }
-.csx-f input, .csx-f select, .csx-f textarea, .csx-test input { font: inherit; font-size: 14px; padding: 9px 12px; border: 1px solid #d7dce3; border-radius: 9px; background: #fff; min-width: 0; color: var(--ink, #1f2a37); }
-.csx-f input:focus, .csx-f select:focus, .csx-f textarea:focus, .csx-test input:focus { outline: none; border-color: #25a55f; box-shadow: 0 0 0 3px rgba(37, 165, 95, .14); }
-.csx-f textarea { resize: vertical; line-height: 1.5; }
-.csx-err { font-size: 12px; color: #dc2626; }
-.csx-row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.csx-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 
-/* channel cards */
-.csx-ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.csx-way { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid #d7dce3; border-radius: 10px; background: #fff; cursor: pointer; font: inherit; text-align: left; }
-.csx-way > span:last-child { display: flex; flex-direction: column; min-width: 0; }
-.csx-way b { font-size: 13.5px; }
-.csx-way small { font-size: 11px; color: var(--muted, #64748b); }
-.csx-way small.csx-ok { color: #128c4b; }
-.csx-way-ic { flex: none; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; font-weight: 700; font-size: 14px; color: #fff; background: #94a3b8; }
-.csx-way.whatsapp .csx-way-ic { background: #25d366; }
-.csx-way.sms .csx-way-ic { background: #3b82f6; }
-.csx-way.email .csx-way-ic { background: #f59e0b; }
-.csx-way.on { border-color: #25a55f; box-shadow: 0 0 0 3px rgba(37, 165, 95, .14); background: #f3fbf6; }
-.csx-way:disabled { opacity: .55; cursor: not-allowed; }
 
-/* message body with + Variable and the counter inside */
-.csx-varwrap { position: relative; }
-.csx-var { border: 1px solid #b7e2c8; background: #effaf3; color: #128c4b; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
-.csx-var:hover { background: #e2f6ea; }
-.csx-varback { position: fixed; inset: 0; z-index: 20; }
-.csx-varmenu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 21; min-width: 240px; background: #fff; border: 1px solid var(--line, #e5e7eb); border-radius: 10px; box-shadow: 0 10px 30px rgba(15, 23, 42, .14); padding: 6px; display: flex; flex-direction: column; }
-.csx-varmenu button { display: flex; justify-content: space-between; gap: 12px; align-items: center; border: 0; background: none; font: inherit; text-align: left; padding: 7px 9px; border-radius: 7px; cursor: pointer; }
-.csx-varmenu button:hover { background: #f3fbf6; }
-.csx-varmenu code { color: #128c4b; font-size: 12.5px; }
-.csx-varmenu small { color: var(--muted, #64748b); font-size: 11.5px; }
-.csx-area { position: relative; }
-.csx-area textarea { width: 100%; box-sizing: border-box; padding-bottom: 26px; }
-.csx-area.bad textarea { border-color: #dc2626; }
-.csx-areacount { position: absolute; right: 10px; bottom: 8px; font-size: 11.5px; color: var(--muted, #94a3b8); background: rgba(255, 255, 255, .85); padding: 0 2px; pointer-events: none; }
-.csx-areacount.bad { color: #dc2626; font-weight: 600; }
 
 /* recipients */
 .csx-seg { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: #f1f5f9; border-radius: 10px; margin-bottom: 14px; }
@@ -81,40 +33,6 @@
 .csx-checks li { position: relative; padding-left: 22px; }
 .csx-checks li::before { content: '✓'; position: absolute; left: 0; top: 0; width: 16px; height: 16px; border-radius: 50%; background: #e8f5ee; color: #128c4b; font-size: 10.5px; font-weight: 700; display: grid; place-items: center; }
 
-/* live preview: a phone */
-.csx-phone { width: 290px; max-width: 100%; margin: 0 auto; background: #111827; border-radius: 38px; padding: 12px; box-shadow: 0 14px 34px rgba(15, 23, 42, .22); position: relative; }
-.csx-notch { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 92px; height: 18px; background: #111827; border-radius: 0 0 12px 12px; z-index: 2; }
-.csx-screen { border-radius: 28px; overflow: hidden; background: #fff; height: 500px; display: flex; flex-direction: column; }
-.csx-ph-top { display: flex; align-items: center; gap: 8px; padding: 26px 12px 10px; color: #fff; background: #075e54; }
-.csx-ph-top.sms { background: #f1f5f9; color: #1f2a37; border-bottom: 1px solid #e2e8f0; }
-.csx-ph-top.mail { background: #fff; color: #1f2a37; border-bottom: 1px solid #e2e8f0; }
-.csx-ph-top b { font-size: 14px; display: block; }
-.csx-ph-top small { font-size: 11px; opacity: .85; }
-.csx-ph-back { font-size: 22px; line-height: 1; }
-.csx-av { flex: none; width: 32px; height: 32px; border-radius: 50%; background: #25d366; color: #fff; font-weight: 700; display: grid; place-items: center; font-size: 14px; }
-.csx-ph-top.sms .csx-av { background: #3b82f6; }
-.csx-chat { flex: 1; overflow: auto; padding: 12px 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
-  background-color: #efe7dd; background-image: radial-gradient(rgba(0, 0, 0, .035) 1px, transparent 1px); background-size: 14px 14px; }
-.csx-chat.sms { background: #fff; }
-.csx-day { align-self: center; font-size: 10.5px; color: #54656f; background: #e1f2fb; border-radius: 6px; padding: 2px 8px; }
-.csx-chat.sms .csx-day { background: none; color: #94a3b8; }
-.csx-msg { max-width: 88%; background: #fff; border-radius: 0 10px 10px 10px; padding: 7px 9px 5px; box-shadow: 0 1px 1px rgba(0, 0, 0, .1); font-size: 13px; line-height: 1.42; color: #111b21; position: relative; }
-.csx-chat.sms .csx-msg { background: #e9e9eb; border-radius: 16px 16px 16px 4px; box-shadow: none; }
-.csx-msgtext { white-space: pre-wrap; word-break: break-word; display: block; }
-.csx-empty { color: #94a3b8; font-style: italic; }
-.csx-time { display: block; text-align: right; font-size: 10px; color: #667781; margin-top: 2px; }
-.csx-ph-input { display: flex; align-items: center; gap: 8px; padding: 8px 10px 14px; background: #f0f2f5; }
-.csx-chat.sms + .csx-ph-input { background: #fff; border-top: 1px solid #e2e8f0; }
-.csx-ph-input > span:first-child { flex: 1; background: #fff; border-radius: 999px; padding: 8px 12px; font-size: 12.5px; color: #94a3b8; border: 1px solid #e5e7eb; }
-.csx-send { flex: none; width: 34px; height: 34px; border-radius: 50%; background: #25a55f; color: #fff; display: grid; place-items: center; font-size: 13px; }
-.csx-phone.sms .csx-send { background: #3b82f6; }
-.csx-mail { flex: 1; overflow: auto; padding: 14px 14px 18px; }
-.csx-mail-subj { font-size: 16px; font-weight: 700; color: #1f2a37; margin-bottom: 12px; word-break: break-word; }
-.csx-mail-from { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
-.csx-mail-from .csx-av { background: #f59e0b; }
-.csx-mail-from b { font-size: 13px; display: block; }
-.csx-mail-from small { font-size: 11px; color: #64748b; }
-.csx-mail-body { white-space: pre-wrap; word-break: break-word; font-size: 13px; line-height: 1.5; color: #1f2a37; }
 
 .csx-test { display: flex; gap: 8px; margin-top: 16px; }
 .csx-test input { flex: 1; font-size: 13px; padding: 7px 10px; }
@@ -125,4 +43,3 @@
 .csx-bar { position: sticky; bottom: 0; display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 12px 16px; margin-top: 18px; background: #fff; border: 1px solid var(--line, #e5e7eb); border-radius: 12px; box-shadow: 0 -4px 14px rgba(15, 23, 42, .06); }
 .csx-why { margin-right: auto; font-size: 12.5px; color: var(--muted, #64748b); }
 @media (max-width: 1080px) { .csx-grid { grid-template-columns: 1fr; } .csx-side { position: static; } }
-@media (max-width: 640px) { .csx-row2, .csx-row3, .csx-ways { grid-template-columns: 1fr; } .csx-card { padding: 16px; } }
