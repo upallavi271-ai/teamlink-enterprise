@@ -11,6 +11,8 @@ const errOf = (e, d) => (e && e.response && e.response.data && e.response.data.e
 const when = (iso) => { try { return iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : ''; } catch { return ''; } };
 const KIND = { picture: 'Picture', video: 'Video', words: 'Message' };
 const TONE = { waiting: 'amber', approved: 'blue', posted: 'green', changes: 'red', updating: 'blue', expired: 'red' };
+// "Page (Facebook)" with the link to the post, or "Page (Facebook, taken down)" with none when the post was deleted on Facebook since (server: marketing/postGone.js)
+const onList = (list) => list.map((x, i) => <span key={`${x.name}-${i}`}>{i ? ', ' : ''}{x.gone ? `${x.name} (${x.platformWord}, taken down)` : (x.url ? <a href={x.url} target="_blank" rel="noopener noreferrer">{x.name} ({x.platformWord})</a> : `${x.name} (${x.platformWord})`)}</span>);
 
 function Thumb({ p }) {
   const [bad, setBad] = useState(false);
@@ -32,10 +34,10 @@ function Card({ p, onOpen }) {
         {p.preview ? <p className="cpx-preview">{p.preview}{p.preview.length >= 180 ? '…' : ''}</p> : null}
         {p.status === 'changes' && p.comment ? <div className="cpx-note">Your reason: “{p.comment}”</div> : null}
         {p.wentOut && p.wentOut.length ? (
-          <div className="cpx-meta" style={{ marginTop: 6 }}>Posted {when(p.wentOut[0].at)} on {p.wentOut.map((x, i) => <span key={`${x.name}-${i}`}>{i ? ', ' : ''}{x.url ? <a href={x.url} target="_blank" rel="noopener noreferrer">{x.name} ({x.platformWord})</a> : `${x.name} (${x.platformWord})`}</span>)}</div>
+          <div className="cpx-meta" style={{ marginTop: 6 }}>Posted {when(p.wentOut[0].at)} on {onList(p.wentOut)}</div>
         ) : null}
         {p.status === 'posted' && p.postedOn.length ? (
-          <div className="cpx-meta" style={{ marginTop: 6 }}>Posted on {p.postedOn.map((x, i) => <span key={`${x.name}-${i}`}>{i ? ', ' : ''}{x.url ? <a href={x.url} target="_blank" rel="noopener noreferrer">{x.name} ({x.platformWord})</a> : `${x.name} (${x.platformWord})`}</span>)}</div>
+          <div className="cpx-meta" style={{ marginTop: 6 }}>Posted on {onList(p.postedOn)}</div>
         ) : null}
         {p.status === 'approved' && p.decidedAt ? <div className="cpx-meta" style={{ marginTop: 6 }}>You approved it {when(p.decidedAt)}.{p.postOn.length ? ` To be posted on ${p.postOn.join(', ')}.` : ''}</div> : null}
         {['waiting', 'approved', 'posted'].includes(p.status) || p.status === 'changes' ? (

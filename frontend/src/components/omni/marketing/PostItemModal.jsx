@@ -48,7 +48,7 @@ export default function PostItemModal({ item, isVideo, onClose, onChanged, toast
       {before && before.length ? (
         <div style={{ background: '#f4f7f5', borderRadius: 10, padding: '8px 12px', marginBottom: 10, fontSize: 11.5 }}>
           <b>Already posted from this {word}:</b>
-          {before.slice(0, 6).map((p) => <div key={p.id} style={{ marginTop: 3 }}>{p.ok ? '✓' : '✗'} {p.accountName} ({WORD[p.platform] || p.platform}) · {fmtDateTime(p.at)} · {p.byName}{p.ok && p.url ? <> · <a href={p.url} target="_blank" rel="noopener noreferrer">open the post</a></> : null}{!p.ok && p.error ? ` · ${p.error}` : ''}</div>)}
+          {before.slice(0, 6).map((p) => <div key={p.id} style={{ marginTop: 3 }}>{p.ok ? '✓' : '✗'} {p.accountName} ({WORD[p.platform] || p.platform}) · {fmtDateTime(p.at)} · {p.byName}{p.gone ? ' · taken down on Facebook' : null}{p.ok && p.url && !p.gone ? <> · <a href={p.url} target="_blank" rel="noopener noreferrer">open the post</a></> : null}{!p.ok && p.error ? ` · ${p.error}` : ''}</div>)}
         </div>
       ) : null}
       {step === 'pick' ? (

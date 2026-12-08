@@ -42,7 +42,8 @@ async function posts(u, id) {
   await ensure();
   const g = await itemOf(u, id); if (g.error) return g;
   const rows = await S.q(`SELECT * FROM "${T}" WHERE itemId = ? ORDER BY at DESC LIMIT 50`, g.it.id);
-  return { posts: rows.map((r) => ({ id: r.id, accountId: r.accountId || '', platform: r.platform || '', accountName: r.accountName || '', ok: S.num(r.ok) === 1, url: r.url || '', error: r.error || '', caption: r.caption || '', byName: r.byName || '', at: S.iso(r.at) })) };
+  const gone = await require('./postGone').goneUrls([g.it.id]).catch(() => new Set()); // eslint-disable-line global-require -- taken down on Facebook since (it still counts as posted, so it is never posted again by itself)
+  return { posts: rows.map((r) => ({ id: r.id, accountId: r.accountId || '', platform: r.platform || '', accountName: r.accountName || '', ok: S.num(r.ok) === 1, url: r.url || '', gone: !!r.url && gone.has(r.url), error: r.error || '', caption: r.caption || '', byName: r.byName || '', at: S.iso(r.at) })) };
 }
 
 // the part that really posts, shared by the click (postItem) and the automatic post after the client approved (marketing/itemPlan.js): the public links Meta fetches, the local file X uploads, the publisher,

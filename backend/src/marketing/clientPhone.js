@@ -71,15 +71,20 @@ const planWords = (plan) => (plan ? plan.accounts.map((a) => `${a.name} (${a.pla
 
 // what REALLY went out for these pictures / videos (the history every post writes: marketing/postItem.js), newest first, keyed by item. A post the team made from the Post window counts too,
 // so a card can say "it was posted" even when the client's own answer says something else (2026-12-08: a picture the client said no to was posted; the post list said "You said no" only).
-async function wentOutOf(itemIds) {
+// gone: the addresses of posts taken down on Facebook (marketing/postGone.js). An account shows its newest post that is still up; one taken down shows (no link) only when none is left.
+async function wentOutOf(itemIds, gone = new Set()) {
   const ids = [...new Set(itemIds.filter(Boolean).map(String))].slice(0, 200);
   const by = new Map(); if (!ids.length) return by;
   try {
     const rows = await S.q(`SELECT itemId, platform, accountName, url, at FROM "OmniMkItemPost" WHERE ok = 1 AND itemId IN (${ids.map(() => '?').join(',')}) ORDER BY at DESC`, ...ids);
-    rows.forEach((h) => { if (!by.has(h.itemId)) by.set(h.itemId, []); const l = by.get(h.itemId); if (l.some((y) => y.name === (h.accountName || '') && y.platform === h.platform)) return; l.push({ platform: h.platform || '', name: h.accountName || '', platformWord: PLATFORM_WORD[h.platform] || h.platform || '', url: h.url || '', at: S.iso(h.at) }); });
+    const isGone = (h) => !!h.url && gone.has(h.url);
+    [...rows.filter((h) => !isGone(h)), ...rows.filter(isGone)].forEach((h) => { if (!by.has(h.itemId)) by.set(h.itemId, []); const l = by.get(h.itemId); if (l.some((y) => y.name === (h.accountName || '') && y.platform === h.platform)) return; l.push({ platform: h.platform || '', name: h.accountName || '', platformWord: PLATFORM_WORD[h.platform] || h.platform || '', url: isGone(h) ? '' : (h.url || ''), at: S.iso(h.at), gone: isGone(h) }); });
+    by.forEach((l) => l.sort((a, b) => String(b.at || '').localeCompare(String(a.at || ''))));
   } catch { /* no post has ever been made */ }
   return by;
 }
+const goneOf = (itemIds) => require('./postGone').goneUrls(itemIds).catch(() => new Set()); // eslint-disable-line global-require
+const onWord = (y) => `${y.name} (${y.platformWord}${y.gone ? ', taken down' : ''})`;
 
 // ---- the lists -----------------------------------------------------------------------------------------------------------------------------------------
 async function list(u) {
@@ -87,7 +92,9 @@ async function list(u) {
   const R = require('./clientReview'); // eslint-disable-line global-require
   const rows = await myRows(c); const now = Date.now(); const set = await Cfg.getSettings();
   const waiting = []; const done = [];
-  const out = await wentOutOf(rows.filter((r) => r.kind !== 'content').map((r) => r.itemId));
+  const pics = rows.filter((r) => r.kind !== 'content').map((r) => r.itemId);
+  const gone = await goneOf(pics);
+  const out = await wentOutOf(pics, gone);
   for (const r of rows) { // eslint-disable-line no-restricted-syntax
     const item = await itemOf(r.kind, r.itemId); // eslint-disable-line no-await-in-loop
     if (!item || item.deletedAt) continue; // eslint-disable-line no-continue -- removed by the team: nothing to show
@@ -99,7 +106,7 @@ async function list(u) {
       id: r.id, title: r.itemTitle || 'For your approval', kind, status: p.status, words: p.words, needsYou: p.status === 'waiting', note: r.message || '',
       sentAt: S.iso(r.createdAt), decidedAt: S.iso(r.decidedAt), decidedByName: r.decidedByName || '', comment: r.comment || '',
       thumb: kind === 'words' ? '' : `/api/public/mk-review/${encodeURIComponent(R.tokenOf(r.id))}/file`, preview: kind === 'words' ? sample(item) : '',
-      postOn: planWords(plan), postedOn: plan && plan.results ? plan.results.filter((x2) => x2.ok).map((x2) => ({ name: x2.name, platformWord: x2.platformWord, url: x2.url || '' })) : [],
+      postOn: planWords(plan), postedOn: plan && plan.results ? plan.results.filter((x2) => x2.ok).map((x2) => { const g = !!x2.url && gone.has(x2.url); return { name: x2.name, platformWord: x2.platformWord, url: g ? '' : (x2.url || ''), gone: g }; }) : [],
       // not "Posted" by the client's answer, but it did go out: say where and when (empty for a real "Posted", which already lists postedOn)
       wentOut: p.status === 'posted' ? [] : (out.get(r.itemId) || []),
     };
@@ -170,6 +177,7 @@ async function accounts(u) {
   const c = await companyOf(u); if (!c) return { error: 'Your company record was not found: contact TeamLink.', status: 404 };
   const rows = await myRows(c); const now = Date.now(); const set = await Cfg.getSettings();
   const itemIds = rows.filter((r) => r.kind === 'image').map((r) => r.itemId);
+  const gone = await goneOf(itemIds); const isGone = (x) => !!x.url && gone.has(x.url); // a post taken down on Facebook is not counted, nor shown as the last post (marketing/postGone.js)
   const stat = new Map(); const touch = (id) => { if (!stat.has(id)) stat.set(id, { waiting: 0, soon: 0, posted: 0, lastPostedAt: '', lastPostUrl: '' }); return stat.get(id); };
   const ids = new Set();
   // the accounts remembered for this company when the client was made (marketing/projects.js setClientAccounts)
@@ -190,17 +198,18 @@ async function accounts(u) {
       if (p && p.status === 'waiting') s.waiting += 1;
       else if (['consented', 'posting'].includes(plan.state)) s.soon += 1;
     });
-    (plan.results || []).filter((x) => x.ok).forEach((x) => {
+    const okRes = (plan.results || []).filter((x) => x.ok);
+    okRes.filter((x) => !isGone(x)).forEach((x) => {
       const a = (plan.accounts || []).find((t) => t.name === x.name && t.platform === x.platform);
       if (a && a.accountId) { const s = touch(String(a.accountId)); s.posted += 1; if (x.url) s.lastPostUrl = s.lastPostUrl || x.url; }
     });
-    if (plan.state === 'posted') recent.push({ title: r.itemTitle || '', at: S.iso(plan.postedAt) || S.iso(r.decidedAt) || '', on: (plan.results || []).filter((x) => x.ok).map((x) => `${x.name} (${x.platformWord})`) });
+    if (plan.state === 'posted' && !(okRes.length && okRes.every(isGone))) recent.push({ title: r.itemTitle || '', at: S.iso(plan.postedAt) || S.iso(r.decidedAt) || '', on: okRes.map((x) => onWord({ ...x, gone: isGone(x) })) });
   }
   // what really went out (the history of each account), for the date of the last post
   if (itemIds.length) {
     try {
       const hist = await S.q(`SELECT accountId, ok, url, at FROM "OmniMkItemPost" WHERE ok = 1 AND itemId IN (${itemIds.slice(0, 200).map(() => '?').join(',')}) ORDER BY at DESC`, ...itemIds.slice(0, 200));
-      hist.forEach((h) => { if (!h.accountId) return; ids.add(String(h.accountId)); const s = touch(String(h.accountId)); if (!s.lastPostedAt) { s.lastPostedAt = S.iso(h.at); if (h.url) s.lastPostUrl = h.url; } });
+      hist.forEach((h) => { if (!h.accountId) return; ids.add(String(h.accountId)); const s = touch(String(h.accountId)); if (isGone(h)) return; if (!s.lastPostedAt) { s.lastPostedAt = S.iso(h.at); if (h.url) s.lastPostUrl = h.url; } });
     } catch { /* no posts have ever been made */ }
   }
   const SA = require('../utils/socialAccounts'); // eslint-disable-line global-require
@@ -254,6 +263,7 @@ async function gather(c, limit = 300) {
   await R.ensure();
   const rows = await S.q(`SELECT * FROM "${TABLE}" WHERE deletedAt IS NULL AND status != 'revoked' AND ${mineWhere} ORDER BY createdAt DESC LIMIT ${Math.max(1, Math.min(500, limit))}`, c.id, lower(c.name));
   const now = Date.now(); const set = await Cfg.getSettings(); const out = [];
+  const gone = await goneOf(rows.filter((r) => r.kind === 'image').map((r) => r.itemId));
   for (const r of rows) { // eslint-disable-line no-restricted-syntax
     const item = await itemOf(r.kind, r.itemId); // eslint-disable-line no-await-in-loop
     if (!item || item.deletedAt) continue; // eslint-disable-line no-continue
@@ -272,7 +282,7 @@ async function gather(c, limit = 300) {
       id: r.id, title: r.itemTitle || 'For your approval', kind, status: p.status, words: p.words, platforms,
       sentAt: S.iso(sentMs), decidedAt: S.iso(decidedMs), postedAt: postedMs ? new Date(postedMs).toISOString() : '', at: new Date(atMs).toISOString(), day: istDay(atMs), comment: p.status === 'changes' ? (r.comment || '') : '',
       thumb: kind === 'picture' ? `/api/public/mk-review/${encodeURIComponent(R.tokenOf(r.id))}/file` : '',
-      postedOn: plan && plan.results ? plan.results.filter((x) => x.ok).map((x) => ({ name: x.name, platformWord: x.platformWord, url: x.url || '' })) : [],
+      postedOn: plan && plan.results ? plan.results.filter((x) => x.ok).map((x) => { const g = !!x.url && gone.has(x.url); return { name: x.name, platformWord: x.platformWord, url: g ? '' : (x.url || ''), gone: g }; }) : [],
     });
   }
   return out;
@@ -301,7 +311,7 @@ async function dashboard(u, monthIn) {
     platforms: [...by.values()].sort((a, b) => b.total - a.total || String(a.word).localeCompare(String(b.word))),
     posts: inMonth.map((x) => ({ id: x.id, title: x.title, kind: x.kind, status: x.status, words: x.words, platforms: x.platforms, day: x.day, at: x.at, sentAt: x.sentAt, decidedAt: x.decidedAt, postedAt: x.postedAt, thumb: x.thumb, postedOn: x.postedOn, comment: x.comment })),
     waiting: waiting.slice(0, 5).map((x) => ({ id: x.id, title: x.title, kind: x.kind, thumb: x.thumb, sentAt: x.sentAt, platforms: x.platforms })),
-    recent: all.filter((x) => x.status === 'posted').slice(0, 5).map((x) => ({ id: x.id, title: x.title, postedAt: x.postedAt || x.at, on: x.postedOn.map((y) => `${y.name} (${y.platformWord})`) })),
+    recent: all.filter((x) => x.status === 'posted').slice(0, 5).map((x) => ({ id: x.id, title: x.title, postedAt: x.postedAt || x.at, on: x.postedOn.map(onWord) })),
     plan,
     accounts: acc.accounts, postingOn: !!acc.postingOn,
   };
