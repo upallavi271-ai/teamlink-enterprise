@@ -384,3 +384,40 @@ button.ccrm-card { width: 100%; text-align: left; font: inherit; color: inherit;
 .ccrm-age.t3 { border-left-color: #dc2626; }
 .ccrm-age.t4 { border-left-color: #7f1d1d; }
 @media (max-width: 760px) { .ccrm-ageing-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---- Client CRM dashboard: results in a period (StaffExec.jsx, founder 2026-12-08 picture) ---- */
+.sx { display: grid; gap: 12px; margin-bottom: 18px; }
+.sx-filters { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; padding: 12px 14px; }
+.sx-f { display: flex; flex-direction: column; gap: 4px; min-width: 150px; font-size: 12px; font-weight: 600; color: var(--ink-soft, #56666E); }
+.sx-f select.input { min-width: 150px; }
+.sx-reset { margin-left: auto; }
+.sx-top { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 12px; align-items: stretch; }
+.sx-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.sx-card { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 14px 16px; border: 1px solid var(--line, #dde5e2); border-radius: 12px;
+  background: var(--paper-raised, #fff); font: inherit; color: inherit; min-width: 0; }
+.sx-click { cursor: pointer; }
+.sx-click:hover, .sx-click:focus-visible { border-color: var(--brand, #4A6F64); box-shadow: 0 1px 6px rgba(0, 0, 0, .06); outline: none; }
+.sx-card-label { font-size: 13px; color: var(--ink-soft, #56666E); }
+.sx-card-value { font-size: 24px; font-weight: 700; color: var(--ink, #22333B); line-height: 1.15; font-variant-numeric: tabular-nums; }
+.sx-card-delta { font-size: 12px; font-weight: 600; }
+.sx-card-delta.good { color: var(--green, #0F6B4F); }
+.sx-card-delta.bad { color: var(--red, #B02318); }
+.sx-card-delta.flat { color: var(--ink-faint, #64767D); }
+.sx-card-was { font-weight: 400; color: var(--ink-faint, #64767D); }
+.sx-panel { padding: 14px 16px; min-width: 0; }
+.sx-panel h3 { margin: 0 0 10px; font-size: 15px; }
+.sx-panel h3 small { font-weight: 400; color: var(--ink-faint, #64767D); font-size: 12px; margin-left: 4px; }
+.sx-trend svg { width: 100%; height: auto; display: block; }
+.sx-grid { stroke: var(--line-soft, #e9efec); stroke-width: 1; }
+.sx-axis { font-size: 9.5px; fill: var(--ink-faint, #64767D); }
+.sx-val { font-size: 10px; font-weight: 700; fill: var(--ink, #22333B); }
+.sx-bar { fill: var(--teal, #0F6B5C); }
+.sx-col { cursor: pointer; outline: none; }
+.sx-col.on .sx-bar, .sx-col:focus-visible .sx-bar { fill: var(--brand, #4A6F64); }
+.sx-trend-note { font-size: 11.5px; margin-top: 4px; min-height: 16px; }
+.sx-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.sx-foot { font-size: 11.5px; }
+.sx-part { font-size: 16px; margin: 6px 2px 8px; }
+.sx-part small { font-weight: 400; font-size: 12px; color: var(--ink-faint, #64767D); margin-left: 6px; }
+@media (max-width: 1180px) { .sx-top { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .sx-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sx-row { grid-template-columns: 1fr; } }

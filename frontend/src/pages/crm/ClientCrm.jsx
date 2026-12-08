@@ -29,6 +29,7 @@ import AtsReports from '../reports/AtsReports.jsx'; // Analytics & Settings: the
 import Integrations from '../admin/Integrations.jsx';
 import RoleCatalog from '../admin/RoleCatalog.jsx';
 import ClientMeetLinks from '../../components/interviews/ClientMeetLinks.jsx';
+import StaffExec from './StaffExec.jsx'; // the dashboard's top: results in a period, the ATS dashboard's own numbers (founder 2026-12-08 picture)
 import { MoneyTargets, ProspectBoard, ContactsView, TermsView, useClientContacts, SendFollowUp, CsatDueTable, WriteFollowUp } from './ClientCrmMore.jsx'; // the six add-ons (2026-12-01)
 
 export const SIDE_KEY = 'tl.crm.side';
@@ -252,6 +253,9 @@ function Overview({ clients: allClients }) {
 
   return (
     <>
+      {/* RESULTS IN A PERIOD (founder 2026-12-08, the staffing executive-dashboard picture): its own Period / Recruiter / BDE / Client filters */}
+      <StaffExec />
+      <h2 className="sx-part">Clients right now <small>all dates · these filters change the part below</small></h2>
       <div className="card section ccrm-bar">{fx.bar}</div>
       <KpiRow>
         <KpiTile icon="building" tone="blue" label="Clients" value={clients.length} sub={`${active.length} active · ${noReq.length} new · ${inactive.length} inactive`} active={on('all')} onClick={() => show('all', `All clients (${clients.length})`, clients)} />
