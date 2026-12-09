@@ -4,6 +4,7 @@ import { HLink } from '../search/historyOpen.jsx'; // a history link opens in th
 import { Link } from 'react-router-dom';
 import api from '../../api';
 import ExportMenu from '../ExportMenu.jsx';
+import OpenCloseList from './OpenCloseList.jsx'; // opened / closed / reopened (founder 2026-12-09)
 import MultiSelect from './MultiSelect.jsx';
 import { mayOpenRecruiter, useHistoryAccess } from './HistorySeries.jsx';
 import {
@@ -66,9 +67,17 @@ export default function HistoryTab({ requirementId }) {
         {head('Created', fmtDay(r.createdDay) + (r.createdBy ? ` by ${r.createdBy}` : ''))}
         {head('Posted', r.posted.length ? r.posted.map((p) => `${p.where} ${fmtDay(p.day)}`).join(', ') : 'Not posted anywhere yet')}
         {head('Assigned', r.assigned.length ? r.assigned.map((a) => `${a.name} (${a.role}, ${fmtDay(a.day)}${a.est ? ' est.' : ''})`).join('; ') : 'Not assigned yet')}
-        {head(r.closedDay ? 'Closed' : 'Still open', r.closedDay ? `${fmtDay(r.closedDay)}${r.closedEstimated ? ' (estimated)' : ''}` : 'Yes')}
+        {head(r.closedDay ? 'Closed' : 'Still open', r.closedDay ? (r.closedEstimated ? `Day not recorded (last change ${fmtDay(r.closedDay)})` : fmtDay(r.closedDay)) : 'Yes')}
         {head('Days open', r.daysOpen)}
+        {r.reopenCount > 0 && head('Reopened', `${r.reopenCount} time${r.reopenCount === 1 ? '' : 's'} · last ${fmtDay(r.lastReopened)}`)}
       </div>
+      {/* OPEN / CLOSE HISTORY (founder 2026-12-09): when it was opened, every close (why, by whom) and every reopen */}
+      {(r.openClose || []).length > 0 && (
+        <div className="hx-sec">
+          <h3>Opened and closed</h3>
+          <OpenCloseList events={r.openClose} />
+        </div>
+      )}
 
       <Filters f={f} setF={setF} recruiters={d.recruiters} />
       <FunnelTiles tiles={d.funnel} active={step} onPick={(k) => { setStep(k); setStatus(''); }} />

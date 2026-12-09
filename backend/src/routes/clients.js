@@ -1815,6 +1815,13 @@ router.get('/:id/overview', async (req, res) => {
       };
     });
   }
+  // OPEN / CLOSE HISTORY of each requirement (founder 2026-12-09): opened, days open, closed (why, by whom), every reopen - utils/reqOpenClose.js
+  if (!forClient && out.requirements && out.requirements.length) {
+    try {
+      const oc = await require('../utils/reqOpenClose').historyOf(requirements); // eslint-disable-line global-require
+      out.requirements.forEach((row) => { row.openClose = oc.get(row.id) || null; });
+    } catch (err) { console.error('[clients] open/close history failed:', err.message); } // eslint-disable-line no-console
+  }
   if (!forClient && pipelineVisible) {
     out.rejections = { total: seenRej.size, reasons: tally(rejectionTally.reasons), sides: tally(rejectionTally.sides) };
   }

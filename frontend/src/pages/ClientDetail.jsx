@@ -1,7 +1,8 @@
 import { MoreDetails } from '../components/atsPlus/MoreDetails.jsx'; // Admin-added client fields (market wave 13.02)
 import { ClientAiSummary } from '../components/atsPlus/BusinessDev.jsx'; // AI client summary / pitch (market wave 2026-11-21)
 import { ClientContacts, ClientCredit, PortalUsage } from '../components/clients/ClientDepth.jsx'; // unlimited contacts with roles, credit terms, portal usage (audit 133 / 134 / 142 / 711)
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import OpenCloseList from '../components/ats/OpenCloseList.jsx'; // a requirement's opened / closed / reopened (founder 2026-12-09)
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { BackLink } from '../utils/keepPlace.jsx'; // Back goes to the page you came from (2026-12-03)
 import { useAuth } from '../context/AuthContext.jsx';
@@ -59,6 +60,7 @@ import ContactDialog from '../components/messaging/ContactDialog.jsx';// Message
 import useMayMessage from '../components/messaging/useMayMessage.js'; // the server says who may message clients
 import { rowClickProps } from '../utils/rowClick.js';
 import '../components/clients/ccr.css';
+const fmtOcDay = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
 
 // ---------------------------------------------------------------------------
 // Client Detail.
@@ -312,6 +314,7 @@ export default function ClientDetail() {
   const kinds = assignKinds(user);
   const mayTick = !data.redacted && kinds.length > 0;
   const [ticked, setTicked] = useState(() => new Set());
+  const [ocOpen, setOcOpen] = useState(null); // the requirement whose open / close history is shown under its row
   const [assignKind, setAssignKind] = useState(null);
   const tick = (id) => setTicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const shownIds = reqPage.slice.map((r) => r.id);
@@ -877,12 +880,15 @@ export default function ClientDetail() {
                 {mayTick && <th style={{ width: 32 }}><input type="checkbox" aria-label="Tick every requirement on this page" checked={allShownTicked} onChange={tickAllShown} /></th>}
                 <th>Requirement ID</th><th>Requirement</th><th>Location</th><th>Openings</th>
                 {!data.redacted && <><th>Filled</th><th>Recruiters</th></>}
-                <th>Due date</th><th>Status</th>
+                <th>Due date</th>
+                {!data.redacted && <><th>Opened</th><th>Closed</th><th title="Days it was open, every open spell added up. Click the number for the whole open / close history.">Days open</th></>}
+                <th>Status</th>
               </tr>
             </thead>
             <tbody>
               {reqPage.slice.map((r) => (
-                <tr key={r.id} {...rowClickProps(() => navigate(`/requirements/${r.id}`), { href: `/requirements/${r.id}` })}>
+                <Fragment key={r.id}>
+                <tr {...rowClickProps(() => navigate(`/requirements/${r.id}`), { href: `/requirements/${r.id}` })}>
                   {mayTick && (
                     <td onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                       <input type="checkbox" aria-label={`Tick ${r.reqCode || r.title}`} checked={ticked.has(r.id)} onChange={() => tick(r.id)} />
@@ -903,11 +909,33 @@ export default function ClientDetail() {
                     </>
                   )}
                   <td className="cell-muted">{r.targetDate || r.closingDate || '—'}</td>
+                  {!data.redacted && (() => {
+                    const oc = r.openClose;
+                    if (!oc) return <><td className="cell-muted">—</td><td className="cell-muted">—</td><td className="cell-muted">—</td></>;
+                    return (
+                      <>
+                        <td className="cell-muted">{fmtOcDay(oc.opened)}</td>
+                        <td className="cell-muted">
+                          {oc.closed ? <>{oc.closedEstimated ? <span title={`The day it closed was not recorded (last change ${fmtOcDay(oc.closed)})`}>Day not recorded</span> : fmtOcDay(oc.closed)}{oc.closedWhy ? <span className="clrel-sub">{oc.closedWhy}</span> : null}</> : 'Still open'}
+                          {oc.reopenCount > 0 && <span className="clrel-sub">{`Reopened ${oc.reopenCount}× · last ${fmtOcDay(oc.lastReopened)}`}</span>}
+                        </td>
+                        <td onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                          <button type="button" className="link-btn" aria-expanded={ocOpen === r.id} title="See when it was opened, closed and reopened" onClick={() => setOcOpen(ocOpen === r.id ? null : r.id)}>
+                            {oc.daysOpen === null ? 'Not recorded' : `${oc.daysOpen}${oc.daysOpenPartial ? '+' : ''} day${oc.daysOpen === 1 && !oc.daysOpenPartial ? '' : 's'}`} {ocOpen === r.id ? '▴' : '▾'}
+                          </button>
+                        </td>
+                      </>
+                    );
+                  })()}
                   <td>{r.displayStatus ? <JobStatusChip status={r.displayStatus} /> : <span className={`status ${requirementBadgeClass(r.status)}`}>{requirementStatusLabel(r.status)}</span>}</td>
                 </tr>
+                {ocOpen === r.id && r.openClose && (
+                  <tr className="cl-oc-row"><td colSpan={(mayTick ? 9 : 8) + (data.redacted ? 0 : 3)}><OpenCloseList events={r.openClose.events} /></td></tr>
+                )}
+                </Fragment>
               ))}
-              {!data.requirements.length && <Empty cols={mayTick ? 9 : 8}>{canNewJob ? 'No requirements yet. Press + New Requirement to add one.' : 'No requirements yet.'}</Empty>}
-              {data.requirements.length > 0 && !reqLf.rows.length && <tr><td colSpan={mayTick ? 9 : 8} style={{ padding: 0 }}><ListEmpty lf={reqLf} noun="requirements" /></td></tr>}
+              {!data.requirements.length && <Empty cols={(mayTick ? 9 : 8) + (data.redacted ? 0 : 3)}>{canNewJob ? 'No requirements yet. Press + New Requirement to add one.' : 'No requirements yet.'}</Empty>}
+              {data.requirements.length > 0 && !reqLf.rows.length && <tr><td colSpan={(mayTick ? 9 : 8) + (data.redacted ? 0 : 3)} style={{ padding: 0 }}><ListEmpty lf={reqLf} noun="requirements" /></td></tr>}
             </tbody>
           </table>
         </div>

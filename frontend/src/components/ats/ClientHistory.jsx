@@ -116,12 +116,12 @@ export default function ClientHistory({ clientId }) {
         {d.requirementRows.length === 0 ? <div className="small-muted">No requirements in this period.</div> : (
           <div className="hx-scroll">
             <table className="hx-table" style={{ minWidth: 900 }}>
-              <thead><tr><th>Requirement</th><th>Status</th><th>Openings</th><th>Created</th><th>Days open</th><th>Sourced</th><th>Sent</th><th>Shortlisted</th><th>Interviews</th><th>Selected</th><th>Offers</th><th>Joined</th><th>Dropped</th><th>In process</th></tr></thead>
+              <thead><tr><th>Requirement</th><th>Status</th><th>Openings</th><th>Created</th><th>Closed</th><th>Reopened</th><th>Days open</th><th>Sourced</th><th>Sent</th><th>Shortlisted</th><th>Interviews</th><th>Selected</th><th>Offers</th><th>Joined</th><th>Dropped</th><th>In process</th></tr></thead>
               <tbody>
                 {d.requirementRows.map((x) => (
                   <tr key={x.id}>
                     <td><HLink to={`/requirements/${x.id}?tab=history`}>{x.reqCode ? `${x.reqCode} · ` : ''}{x.title}</HLink></td>
-                    <td>{x.statusLabel}</td><td>{x.openings}</td><td><Day v={x.createdDay} est={false} /></td><td>{x.daysOpen === null ? '—' : x.daysOpen}</td>
+                    <td>{x.statusLabel}</td><td>{x.openings}</td><td><Day v={x.createdDay} est={false} /></td><td>{x.closedDay ? <Day v={x.closedDay} est={!!x.closedEstimated} /> : 'Open'}</td><td>{x.reopenCount ? `${x.reopenCount}×` : '—'}</td><td>{x.daysOpen === null ? '—' : x.daysOpen}</td>
                     <td>{x.sourced}</td><td>{x.shared}</td><td>{x.shortlisted}</td><td>{x.interviews}</td><td>{x.selected}</td><td>{x.offers}</td><td><b>{x.joined}</b></td><td>{x.dropped}</td><td>{x.inProcess}</td>
                   </tr>
                 ))}

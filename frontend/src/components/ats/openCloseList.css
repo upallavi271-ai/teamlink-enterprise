@@ -1,0 +1,7 @@
+/* OpenCloseList.jsx: the open / close history of one requirement */
+.ocl{list-style:none;margin:4px 0;padding:0 0 0 14px;border-left:2px solid var(--line,#dde3ec)}
+.ocl li{position:relative;margin:0 0 6px;padding-left:6px;font-size:13px}
+.ocl li::before{content:'';position:absolute;left:-21px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--green,#2f7d4f)}
+.ocl li.ocl-closed::before{background:var(--ink-soft,#53637a)}
+.ocl li.ocl-reopened::before{background:var(--navy,#1f3864)}
+.ocl-spell{margin-left:8px;padding:1px 8px;border-radius:999px;background:var(--card2,#eef1f5);font-size:12px}

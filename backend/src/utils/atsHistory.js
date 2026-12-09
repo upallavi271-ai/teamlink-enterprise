@@ -492,16 +492,12 @@ async function requirementFor(user, id) {
   return prisma.requirement.findFirst({ where: { AND: [{ id }, SC.requirementWhere(user)] }, select: REQ_SELECT });
 }
 
+// THE OPEN / CLOSE HISTORY (founder 2026-12-09, utils/reqOpenClose.js): every close (Requirement closed with its reason, a pause,
+// a status change to Closed, the Education register) and every reopen - the old reader saw only "Requirement status ..." rows.
 async function closedInfo(reqs) {
-  const closed = reqs.filter((r) => r.status === 'CLOSED');
+  const oc = await require('./reqOpenClose').historyOf(reqs); // eslint-disable-line global-require
   const out = new Map();
-  if (!closed.length) return out;
-  const rows = await prisma.auditLog.findMany({
-    where: { entity: 'Requirement', entityId: { in: closed.map((r) => r.id) }, action: { startsWith: 'Requirement status' }, toValue: 'CLOSED' },
-    select: { entityId: true, createdAt: true }, orderBy: { createdAt: 'asc' },
-  });
-  rows.forEach((a) => { out.set(a.entityId, { day: istDay(a.createdAt), est: false }); });
-  closed.forEach((r) => { if (!out.has(r.id)) out.set(r.id, { day: istDay(r.updatedAt), est: true }); });
+  reqs.forEach((r) => { const h = oc.get(r.id); if (h && h.closed) out.set(r.id, { day: h.closed, est: h.closedEstimated, oc: h }); else if (h) out.set(r.id, { day: null, est: false, oc: h }); });
   return out;
 }
 
@@ -529,7 +525,9 @@ async function requirementHeader(r) {
   add('Team lead', r.tlId);
   add('Recruiter', r.recruiterId);
   extra.forEach((u) => add('Recruiter', u));
-  const closedAt = r.status === 'CLOSED' ? closed.get(r.id) : null;
+  const ocInfo = closed.get(r.id) || null;
+  const oc = ocInfo ? ocInfo.oc : null;
+  const closedAt = r.status === 'CLOSED' && ocInfo && ocInfo.day ? ocInfo : null;
   const end = closedAt ? closedAt.day : todayIst();
   const posted = postings.filter((p) => p.postedAt).map((p) => ({ where: p.source, status: p.status, day: istDay(p.postedAt), removed: p.removedAt ? istDay(p.removedAt) : null }));
   if (r.portalPublishedAt) posted.push({ where: 'Job portal', status: 'Published', day: istDay(r.portalPublishedAt), removed: r.portalUnpublishedAt ? istDay(r.portalUnpublishedAt) : null });
@@ -539,7 +537,9 @@ async function requirementHeader(r) {
     client: { id: r.client ? r.client.id : null, name: clientNameOf(r) }, department: r.department || null,
     createdDay: istDay(r.createdAt), createdBy: (created && created.actorName) || null, posted,
     assigned, closedDay: closedAt ? closedAt.day : null, closedEstimated: closedAt ? closedAt.est : false,
-    daysOpen: daysBetween(istDay(r.createdAt), end),
+    daysOpen: oc ? (oc.daysOpen === null ? 'Not recorded' : `${oc.daysOpen}${oc.daysOpenPartial ? '+ (an earlier open spell was not recorded)' : ''}`) : daysBetween(istDay(r.createdAt), end),
+    reopenCount: oc ? oc.reopenCount : 0, lastReopened: oc ? oc.lastReopened : null,
+    openClose: oc ? oc.events.map((e) => ({ kind: e.kind, day: e.day, by: e.by, why: e.why, estimated: !!e.estimated, dayUnknown: !!e.dayUnknown })) : [],
     _audits: audits, _nm: nm,
   };
 }
@@ -548,12 +548,16 @@ async function timelineOf(header, recs, limit = 400) {
   const ev = [];
   const push = (day, at, kind, text, extra = {}) => { if (day) ev.push({ day, at, kind, text, ...extra }); };
   push(header.createdDay, null, 'requirement', `Requirement created${header.createdBy ? ` by ${header.createdBy}` : ''}`);
+  (header.openClose || []).forEach((e) => {
+    if (e.kind === 'closed') push(e.day, null, 'status', `Requirement closed${e.why ? ` — ${e.why}` : ''}${e.by ? ` (by ${e.by})` : ''}${e.dayUnknown ? ' (the day was not recorded)' : (e.estimated ? ' (day not recorded: last change)' : '')}`);
+    if (e.kind === 'reopened') push(e.day, null, 'status', `Requirement reopened${e.why ? ` — ${e.why}` : ''}${e.by ? ` (by ${e.by})` : ''}${e.estimated ? ' (day not recorded)' : ''}`);
+  });
   header.posted.forEach((p) => push(p.day, null, 'posting', `Posted on ${p.where}${p.status ? ` (${p.status})` : ''}`));
   header._audits.forEach((a) => {
     if (a.action === 'Requirement assignment changed') {
       const names = String(a.toValue || '').split(' / ').map((x) => header._nm.get(x)).filter(Boolean);
       push(istDay(a.createdAt), a.createdAt, 'assignment', `Assigned: ${names.join(', ') || 'changed'}${a.actorName ? ` (by ${a.actorName})` : ''}`);
-    } else if (a.action.startsWith('Requirement status') || a.action === 'Requirement activated') {
+    } else if ((a.action.startsWith('Requirement status') || a.action === 'Requirement activated') && a.fromValue !== 'CLOSED' && a.toValue !== 'CLOSED') {
       push(istDay(a.createdAt), a.createdAt, 'status', `Status ${a.fromValue ? `${V.requirementStatusLabel(a.fromValue)} to ` : 'set to '}${V.requirementStatusLabel(a.toValue)}${a.actorName ? ` (by ${a.actorName})` : ''}`);
     }
   });
@@ -620,11 +624,13 @@ async function clientHistory(user, id, q = {}) {
   const reqRows = reqs.map((r) => {
     const mine = byReq.get(r.id) || [];
     const ff = funnelOf(mine, period);
-    const cl = r.status === 'CLOSED' ? closed.get(r.id) : null;
+    const ci = closed.get(r.id) || null;
+    const cl = r.status === 'CLOSED' && ci && ci.day ? ci : null;
     const count = (k) => (ff.tiles.find((t) => t.key === k) || {}).count || 0;
     return {
       id: r.id, reqCode: r.reqCode, title: r.title, status: r.status, statusLabel: V.requirementStatusLabel(r.status), openings: r.openings,
-      createdDay: istDay(r.createdAt), closedDay: cl ? cl.day : null, daysOpen: daysBetween(istDay(r.createdAt), cl ? cl.day : today),
+      createdDay: istDay(r.createdAt), closedDay: cl ? cl.day : null, closedEstimated: cl ? cl.est : false,
+      daysOpen: ci && ci.oc ? (ci.oc.daysOpen === null ? null : `${ci.oc.daysOpen}${ci.oc.daysOpenPartial ? '+' : ''}`) : daysBetween(istDay(r.createdAt), cl ? cl.day : today), reopenCount: ci && ci.oc ? ci.oc.reopenCount : 0,
       sourced: count('sourced'), shared: count('shared'), shortlisted: count('shortlisted'), interviews: count('interviewScheduled'), selected: count('selected'),
       offers: count('offerReleased'), joined: count('joined'), dropped: count('dropped'), inProcess: count('inprocess'),
     };
