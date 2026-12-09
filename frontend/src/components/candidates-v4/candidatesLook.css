@@ -220,9 +220,9 @@
 .cpl.cv4 .cpl-cardwrap .rch-card-foot + .rch-card-foot{border-top:0;padding-top:0}
 
 /* ---------------------------------------------------------------- the Progress board */
-.cpl.cv4 .cboard-col{border-radius:12px;background:var(--cl-soft);border-color:var(--line-soft,#EDF1F6)}
-.cpl.cv4 .cboard-card{border-radius:10px;border-color:var(--line);box-shadow:0 1px 2px rgba(22,32,43,.05);transition:box-shadow .12s,transform .12s}
-.cpl.cv4 .cboard-card:hover{box-shadow:0 4px 12px rgba(22,32,43,.10)}
+.cpl.cv4 .cboard-col{border-radius:22px;background:#EEF0F7;border-color:transparent}
+.cpl.cv4 .cboard-card{border-radius:18px;border-color:var(--line);box-shadow:none;transition:box-shadow .12s,transform .12s}
+.cpl.cv4 .cboard-card:hover{box-shadow:0 6px 16px rgba(43,78,224,.14)}
 .cpl.cv4 .cboard-card .avatarsm{width:26px;height:26px;font-size:10.5px;margin-right:6px}
 .cpl.cv4 .cboard-n{border-radius:999px;font-weight:700}
 
@@ -236,7 +236,7 @@
 .cpl.cv4 .cv4-fold-body{padding:14px 16px 16px;gap:14px;background:linear-gradient(180deg,var(--cl-soft),var(--cl-card) 260px);border-radius:0 0 var(--cl-radius) var(--cl-radius)}
 .cpl.cv4 .cv4-fold-body .cv4-kpis{margin:0}
 /* KPI tiles: icon chip, big number, small line under it */
-.cpl.cv4 .cv4-kpis .ak-kpi{border-radius:12px;border-color:var(--line);box-shadow:0 1px 2px rgba(22,32,43,.05);padding:12px;align-items:flex-start;background:var(--cl-card)}
+.cpl.cv4 .cv4-kpis .ak-kpi{border-radius:22px;box-shadow:none;padding:14px 16px;align-items:flex-start}
 .cpl.cv4 .cv4-kpis .ak-kpi.ak-click:hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(22,32,43,.08)}
 .cpl.cv4 .cv4-kpis .ak-kpi.ak-active{border-color:var(--navy);box-shadow:0 0 0 2px var(--brand-ring)}
 .cpl.cv4 .cv4-kpis .ak-kpi-ic{border-radius:10px}

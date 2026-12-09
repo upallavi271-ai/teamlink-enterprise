@@ -143,3 +143,37 @@ tbody tr:nth-child(even) td{background:transparent}
 
 /* ---- pills ---- */
 .status{font-weight:700;padding:3px 11px}
+
+/* ---- sign-in: a blue brand panel beside the card (Login.jsx only; the other sign-in pages keep the centred card) ---- */
+.login-shell{background:var(--navy)}
+.login-card{border-radius:26px;box-shadow:0 24px 60px rgba(21,27,51,.22)}
+.login-split{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:stretch;justify-items:center;background:var(--paper)}
+.login-split .login-card{align-self:center;margin:32px;box-shadow:none;border:1px solid var(--line);max-width:420px;padding:36px 32px}
+.login-brand{width:100%;box-sizing:border-box;background:var(--navy);color:#fff;padding:56px;display:flex;flex-direction:column;justify-content:space-between;gap:40px}
+.lb-top{display:flex;align-items:center;gap:12px}
+.lb-mark{width:44px;height:44px;border-radius:14px;background:#fff;color:var(--navy);display:grid;place-items:center;font-weight:800;font-size:17px}
+.lb-name{font-weight:800;font-size:20px;letter-spacing:-.01em}
+.lb-title{font-weight:800;font-size:48px;line-height:1.1;letter-spacing:-.03em;max-width:520px}
+.lb-foot{font-size:13px;opacity:.88}
+@media (max-width:900px){
+  .login-split{display:flex;flex-direction:column;justify-content:flex-start}
+  .login-brand{padding:24px;gap:18px}
+  .lb-title{font-size:26px}
+  .lb-foot{display:none}
+  .login-split .login-card{margin:20px 16px 32px;width:auto;max-width:420px;align-self:center}
+}
+
+/* ---- who is signed in: a profile card at the bottom of the left menu (computer screens; the phone drawer already had its own) ----
+   The initials circle, language and Sign out moved here from the top bar, so each is still on screen exactly once. */
+@media (min-width:901px){
+  .app-shell:not(.client-app) .sidebar-user{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:auto 14px 14px;position:sticky;bottom:14px;
+    background:#fff;border:1px solid var(--line);border-radius:18px;padding:10px 12px;z-index:2}
+  .app-shell:not(.client-app) .sidebar-user .su-who{flex:1 1 110px;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+  .app-shell:not(.client-app) .sidebar-user .su-who b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .app-shell:not(.client-app) .sidebar-user .su-who span{font-size:12px;color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .app-shell:not(.client-app) .sidebar-user select{width:auto;min-height:34px;max-width:120px;font-size:12.5px}
+  .app-shell:not(.client-app) .sidebar-user .btn{flex:1 1 auto;justify-content:center}
+  .app-shell:not(.client-app) .topbar-right>.avatar,
+  .app-shell:not(.client-app) .topbar-right>.tb-lang,
+  .app-shell:not(.client-app) .topbar-right>.tb-signout{display:none}
+}
