@@ -117,7 +117,7 @@ const MAIL_WORDS = {
   FEEDBACK: 'give feedback after an interview', REQUEST: 'ask for a new requirement', AGREEMENT: 'see your agreement', INVOICES: 'see your invoices',
   CREATIVE: 'check the social media posts we make for you and approve them or ask for changes, and see your social media accounts',
 };
-function inviteMail({ name, company, link, expiresAt, caps }) {
+function inviteMail({ name, company, link, expiresAt, caps, signInUrl }) {
   const when = expiresAt.toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
   const parts = (caps || []).map((k) => MAIL_WORDS[k]).filter(Boolean);
   const what = parts.length
@@ -139,6 +139,7 @@ function inviteMail({ name, company, link, expiresAt, caps }) {
     link,
     '',
     first,
+    ...(signInUrl ? ['', `Next time, sign in at ${signInUrl}`] : []),
     '',
     'We never send passwords by email, WhatsApp or chat. If you did not expect this, ignore this message.',
     '',
@@ -160,7 +161,7 @@ async function sendInvite(user, req) {
   const r = await sendMail({
     to: user.email,
     subject: `${company} — your client portal login`,
-    text: inviteMail({ name: user.name, company, link, expiresAt, caps: T.capsOf(user) }),
+    text: inviteMail({ name: user.name, company, link, expiresAt, caps: T.capsOf(user), signInUrl: `${appBaseUrl(req)}/login` }),
     useEmployeeFrom: false,
     fromName: '',
   }).catch((e) => ({ ok: false, error: e.message }));

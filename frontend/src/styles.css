@@ -1412,3 +1412,13 @@ tbody tr:nth-child(even) td{background:#FAFBFD}
 
 /* an invoice of a client with no signed agreement (Invoices, CRM Unpaid invoices; founder 2026-12-08) */
 .inv-noagr { color: #b45309; font-size: 11.5px; font-weight: 600; margin-top: 2px; white-space: normal; line-height: 1.3; }
+
+/* Sign-in, forgot-password and set-password on a phone (2026-12-09): a little room each side of the card, and boxes, buttons and links at least 48 px high and the small grey labels a little darker (Google's own app check). Phones only. */
+@media (max-width: 640px) {
+  .login-shell { padding: 16px; box-sizing: border-box; }
+  .login-card { padding: 28px 22px; }
+  .login-card .btn, .login-card input:not([type=checkbox]):not([type=radio]) { min-height: 48px; }
+  .login-card .link-btn { min-height: 48px; min-width: 48px; display: inline-flex; align-items: center; justify-content: center; }
+  .login-card a:not(.btn) { display: inline-block; padding: 14px 10px; margin: -14px -10px; }
+  .login-card .field label, .login-card .field .small-muted { color: #576377; }
+}

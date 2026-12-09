@@ -48,7 +48,7 @@ export default function SetPassword() {
       setDone(true);
       setTimeout(() => navigate('/login'), 4000);
     } catch (err) {
-      setError(err.response?.data?.error || 'That did not work. Ask HR to send a new link.');
+      setError(err.response?.data?.error || (state.role === 'Client' ? 'That did not work. Ask your TeamLink contact to send a new link.' : 'That did not work. Ask HR to send a new link.'));
     } finally {
       setSaving(false);
     }
@@ -66,7 +66,7 @@ export default function SetPassword() {
           <>
             <div className="error-text">{state.invalid}</div>
             <div className="small-muted" style={{ marginTop: 10 }}>
-              Sign-in links are single-use and expire. Ask HR to send you a new one.
+              Sign-in links work once and expire. Ask the person who invited you to send a new one.
             </div>
             <Link className="btn" style={{ marginTop: 14 }} to="/login">Back to sign in</Link>
           </>

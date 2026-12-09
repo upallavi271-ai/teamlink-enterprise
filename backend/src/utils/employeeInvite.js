@@ -89,6 +89,9 @@ function appBaseUrl(req) {
   return host ? `http://${host}` : 'http://localhost:5183';
 }
 
+// Who to ask for a new link: a client login has no HR (2026-12-09), so a client is pointed at their TeamLink contact; everyone else is told as before.
+const askForNewLink = (user) => (user && user.role === 'CLIENT' ? 'Ask your TeamLink contact to send a new one.' : 'Ask HR to send a new one.');
+
 // The redeemer for the public route. Returns { ok } or { ok: false, reason }.
 // It never says whether a token merely expired vs never existed to an
 // unauthenticated caller beyond the one word the screen needs.
@@ -105,7 +108,7 @@ async function redeemSetPasswordToken(token, password) {
   if (!user) return { ok: false, code: 'invalid', reason: 'This link is not valid — it may already have been used.' };
   if (user.setPasswordUsedAt) return { ok: false, code: 'used', reason: 'This link has already been used.' };
   if (!user.setPasswordExpiresAt || user.setPasswordExpiresAt < new Date()) {
-    return { ok: false, code: 'expired', reason: 'This link has expired. Ask HR to send a new one.' };
+    return { ok: false, code: 'expired', reason: `This link has expired. ${askForNewLink(user)}` };
   }
   await prisma.user.update({
     where: { id: user.id },
@@ -131,7 +134,7 @@ async function inspectSetPasswordToken(token) {
   if (!user) return { ok: false, reason: 'This link is not valid — it may already have been used.' };
   if (user.setPasswordUsedAt) return { ok: false, reason: 'This link has already been used.' };
   if (!user.setPasswordExpiresAt || user.setPasswordExpiresAt < new Date()) {
-    return { ok: false, reason: 'This link has expired. Ask HR to send a new one.' };
+    return { ok: false, reason: `This link has expired. ${askForNewLink(user)}` };
   }
   // Which login this link is for (role + department), shown to the person holding the link: a person with several logins on one email
   // must see which one they are setting a password for.
