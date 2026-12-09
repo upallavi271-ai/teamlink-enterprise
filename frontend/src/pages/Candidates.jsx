@@ -1537,7 +1537,7 @@ export default function Candidates() {
           value={pfValue}
           onChange={setPageFilters}
           options={pfOptions}
-          show={{ department: true, dateRange: false, client: false, people: show.recruiter || show.bde, jobType: true, yearsRange: false /* the top row's Experience (yrs) Min-Max is the From-To here */ }}
+          show={{ department: true, dateRange: false, client: false, people: show.recruiter || show.bde, jobType: true, yearsRange: false /* the top row's Experience (yrs) Min-Max is the From-To here */, personLoc: false /* its own Current / Preferred location are in the person filters */ }}
         />
         <HierarchyFilter multi value={hier} onChange={setHier} show={{ department: false, tl: false, recruiter: false }} />
         {!masterView && (

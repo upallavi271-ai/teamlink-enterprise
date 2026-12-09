@@ -258,6 +258,7 @@ const EMPTY_FILTERS = {
   jobType: '',
   city: '', positions: '', exp: '', immediate: '', // more filters of the shared bar (founder 2026-12-09)
   expYears: '', expFrom: '', expTo: '', // years of experience of the people on the job (founder 2026-12-09)
+  locCur: '', locPref: '', // current / preferred location of the people on the job (founder 2026-12-09)
 };
 
 // Only Open or Closed is ever shown (2026-10-13).
@@ -550,6 +551,8 @@ export default function Requirements() {
     { key: 'city', label: 'Location', value: filters.city, onRemove: () => removeFilter({ city: '' }) },
     { key: 'expYears', label: 'Years of experience', value: String(filters.expYears || '').split(',').filter(Boolean).map((k) => (k === 'none' ? 'Not recorded' : `${k} yrs`)).join(', '), onRemove: () => removeFilter({ expYears: '' }) },
     { key: 'expFromTo', label: 'Experience', value: yearsRangeText(filters.expFrom, filters.expTo), onRemove: () => removeFilter({ expFrom: '', expTo: '' }) },
+    { key: 'locCur', label: 'Current location', value: String(filters.locCur || '').split(',').filter(Boolean).join(', '), onRemove: () => removeFilter({ locCur: '' }) },
+    { key: 'locPref', label: 'Preferred location', value: String(filters.locPref || '').split(',').filter(Boolean).join(', '), onRemove: () => removeFilter({ locPref: '' }) },
     { key: 'clientState', label: 'State', value: filters.clientState, onRemove: () => removeFilter({ clientState: '' }) },
     { key: 'clientDistrict', label: 'District', value: filters.clientDistrict, onRemove: () => removeFilter({ clientDistrict: '' }) },
     { key: 'workStatus', label: 'Work status', value: filters.workStatus, onRemove: () => removeFilter({ workStatus: '' }) },
@@ -1028,6 +1031,7 @@ export default function Requirements() {
     jobType: filters.jobType || '',
     city: filters.city || '', positions: filters.positions || '', exp: filters.exp || '', immediate: filters.immediate || '',
     expYears: filters.expYears || '', expFrom: filters.expFrom || '', expTo: filters.expTo || '',
+    locCur: filters.locCur || '', locPref: filters.locPref || '',
   };
   const setBar = (v) => {
     const range = v.range || '';
@@ -1041,6 +1045,7 @@ export default function Requirements() {
       clientId: v.clientId || '', bde: toIds(v.bdeId), from: d.from || '', to: d.to || '', jobType: v.jobType || '',
       city: v.city || '', positions: v.positions || '', exp: v.exp || '', immediate: v.immediate || '',
       expYears: v.expYears || '', expFrom: v.expFrom || '', expTo: v.expTo || '',
+      locCur: v.locCur || '', locPref: v.locPref || '',
     }, nextH);
   };
   const panel = (

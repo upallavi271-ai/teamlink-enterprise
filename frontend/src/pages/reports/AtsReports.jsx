@@ -566,7 +566,7 @@ function tileTone(label) {
 // ATS layout v3 §5 — the SAME filter bar as every page (PageFilterBar:
 // Department · Date range · Client · Recruiter / BDE), kept in the URL. These
 // four live there; the panel keeps the rest (Team, TL, Job, Source …).
-const BAR_KEYS = ['department', 'clientId', 'recruiter', 'bde', 'jobType', 'city', 'positions', 'exp', 'immediate', 'expYears', 'expFrom', 'expTo'];
+const BAR_KEYS = ['department', 'clientId', 'recruiter', 'bde', 'jobType', 'city', 'positions', 'exp', 'immediate', 'expYears', 'expFrom', 'expTo', 'locCur', 'locPref'];
 const PANEL_FACETS = FACETS.filter(([k]) => !BAR_KEYS.includes(k));
 const BAR_URL_KEYS = ['department', 'range', 'from', 'to', 'clientId', 'recruiterId', 'bdeId', 'jobType'];
 const PF_RANGE = { today: 'today', week: 'this_week', month: 'this_month' };
@@ -581,6 +581,7 @@ function barFilters(pf) {
     jobType: pf.jobType || '',
     city: pf.city || '', positions: pf.positions || '', exp: pf.exp || '', immediate: pf.immediate || '', // more filters (2026-12-09)
     expYears: pf.expYears || '', expFrom: pf.expFrom || '', expTo: pf.expTo || '', // years of experience (2026-12-09)
+    locCur: pf.locCur || '', locPref: pf.locPref || '', // current / preferred location of the person (2026-12-09)
     range: 'all', from: '', to: '',
   };
   if (PF_RANGE[pf.range]) out.range = PF_RANGE[pf.range];

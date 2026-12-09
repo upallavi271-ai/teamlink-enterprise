@@ -501,7 +501,7 @@ setTimeout(warmCompanyWorld, 500).unref?.();
 // attribution (utils/workers.js), so they match the names on the rows.
 // jobType (NISH, IT staffing: Contract / Full Time / Contract to Hire = the requirement's employmentType) is only ever sent by a screen built
 // with VITE_ATS_PROFILE=it-staffing; TeamLink's never sends it.
-const MORE_KEYS = ['city', 'positions', 'exp', 'immediate', 'expYears', 'expFrom', 'expTo'];
+const MORE_KEYS = ['city', 'positions', 'exp', 'immediate', 'expYears', 'expFrom', 'expTo', 'locCur', 'locPref'];
 const FILTER_KEYS = ['department', 'clientId', 'tl', 'recruiter', 'bde', 'requirementId', 'hiring', 'priority', 'source', 'jobType', 'eduTeam', ...MORE_KEYS];
 const AP = require('./atsProfile');
 // MORE FILTERS (founder 2026-12-09, utils/atsMoreFilters.js): Location (where the person lives OR where the job is), Positions,
@@ -672,7 +672,7 @@ async function context(user, req) {
   const today = NA.todayIst();
   const filterLayout = isBdeTl(user) ? 'bdetl' : layout;
   const f = readFilters(filterLayout, q);
-  { const mf = MF.parse(q); if (MF.any(mf)) Object.defineProperty(f, '__more', { value: { mf, ix: await MF.index() }, enumerable: false }); }
+  { const mf = MF.parse(q, user); if (MF.any(mf)) Object.defineProperty(f, '__more', { value: { mf, ix: await MF.index() }, enumerable: false }); }
   // The v3 filter bar's ranges: week / month / 30d / custom / all ("Any time"). ONE alias table: utils/dateRange.js.
   const qRange = dateRange.canonKey(q.range);
   const known = PERIODS.includes(qRange) || MORE_PERIODS.includes(qRange) || ['last_30', 'all', 'custom'].includes(qRange);

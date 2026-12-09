@@ -2286,12 +2286,12 @@ router.get('/export-files/:id', guarded(async (req, res) => {
 // the choices of the more filters (utils/atsMoreFilters.js, founder 2026-12-09): cities with how many people / jobs / clients are
 // there, number-of-positions bands, freshers / experienced, immediate joiners, employment types
 router.get('/more-filters', guarded(async (req, res) => {
-  res.json(await require('../utils/atsMoreFilters').options()); // eslint-disable-line global-require
+  res.json(await require('../utils/atsMoreFilters').options(req.user)); // eslint-disable-line global-require
 }));
 // which clients / requirements / candidates match the more filters (a screen that filters in the browser, e.g. Clients)
 router.get('/more-filters/ids', guarded(async (req, res) => {
   const MF = require('../utils/atsMoreFilters'); // eslint-disable-line global-require
-  const mf = MF.parse(req.query || {});
+  const mf = MF.parse(req.query || {}, req.user);
   const kind = ['client', 'requirement', 'candidate', 'application'].includes(String(req.query.kind)) ? String(req.query.kind) : 'client';
   if (!MF.any(mf)) return res.json({ all: true, ids: [] });
   return res.json({ all: false, ids: await MF.idsWhere(mf, kind) });

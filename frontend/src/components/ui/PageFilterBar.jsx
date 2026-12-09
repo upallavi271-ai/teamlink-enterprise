@@ -48,10 +48,12 @@ export const DATE_RANGES = PRESETS;
 // MORE FILTERS (founder 2026-12-09): Location (where the person lives OR where the job / client is), Employment type (jobType),
 // Number of positions, Freshers / Experienced, Immediate joiners, Years of experience (bands 0-1 ... 10+ / Not recorded, and your own
 // From-To years: expYears, expFrom, expTo) - the server rules are in backend utils/atsMoreFilters.js
-const KEYS = ['department', 'range', 'from', 'to', 'clientId', 'recruiterId', 'bdeId', 'jobType', 'city', 'positions', 'exp', 'immediate', 'expYears', 'expFrom', 'expTo'];
+const KEYS = ['department', 'range', 'from', 'to', 'clientId', 'recruiterId', 'bdeId', 'jobType', 'city', 'positions', 'exp', 'immediate', 'expYears', 'expFrom', 'expTo', 'locCur', 'locPref'];
 export const EMPTY_FILTERS = Object.freeze({
   department: '', range: '', from: '', to: '', clientId: '', recruiterId: '', bdeId: '', jobType: '', city: '', positions: '', exp: '', immediate: '',
   expYears: '', expFrom: '', expTo: '',
+  // Current / Preferred location of the person (the Candidates page's own two filters, founder 2026-12-09)
+  locCur: '', locPref: '',
 });
 
 // The dates a range stands for, in IST days. {} for "any time".
@@ -64,7 +66,7 @@ export function rangeDates(range, from, to, now = new Date()) {
 export function filterParams(value) {
   const v = value || {};
   const out = {};
-  ['department', 'clientId', 'recruiterId', 'bdeId', 'jobType', 'city', 'positions', 'exp', 'immediate', 'expYears', 'expFrom', 'expTo'].forEach((k) => { if (v[k] !== undefined && v[k] !== null && v[k] !== '') out[k] = v[k]; });
+  ['department', 'clientId', 'recruiterId', 'bdeId', 'jobType', 'city', 'positions', 'exp', 'immediate', 'expYears', 'expFrom', 'expTo', 'locCur', 'locPref'].forEach((k) => { if (v[k] !== undefined && v[k] !== null && v[k] !== '') out[k] = v[k]; });
   if (v.range) {
     // an unfinished or backwards custom range is not sent (the bar says why); the list stays as it was
     if (v.range === 'custom' && dateProblem(v.from, v.to)) return out;
@@ -235,13 +237,15 @@ export default function PageFilterBar({
   };
   // Years of experience sits with Freshers / Experienced unless a page says otherwise
   if (!(show && Object.prototype.hasOwnProperty.call(show, 'years'))) want.years = want.exp;
+  // Current / Preferred location sit with Location unless a page says otherwise (the server sends them only to a login that may use them)
+  if (!(show && Object.prototype.hasOwnProperty.call(show, 'personLoc'))) want.personLoc = want.location;
   if (isRecruiter) want.people = false;
   // NISH: Hiring type in place of Department (only where the page's server takes it)
   const wantHiring = BRAND.itStaffing && !!(show && show.jobType);
   if (BRAND.itStaffing) want.department = false;
   // TeamLink: Employment type (Full Time / Part Time ...) is the same jobType the NISH Hiring type uses
   const wantEmployment = !wantHiring && !BRAND.itStaffing && want.employment;
-  const wantMore = want.location || wantEmployment || want.positions || want.exp || want.immediate || want.years;
+  const wantMore = want.location || want.personLoc || wantEmployment || want.positions || want.exp || want.immediate || want.years;
   const more = useMoreFilterOptions(wantMore);
 
   const params = useMemo(() => {
@@ -272,7 +276,7 @@ export default function PageFilterBar({
     const [kind, id] = [v.slice(0, 3), v.slice(4)];
     return set(kind === 'rec' ? { recruiterId: id, bdeId: '' } : { bdeId: id, recruiterId: '' });
   };
-  const anySet = !!(value.department || value.range || value.clientId || value.recruiterId || value.bdeId || value.jobType || value.city || value.positions || value.exp || value.immediate || value.expYears || value.expFrom || value.expTo || extraSet);
+  const anySet = !!(value.department || value.range || value.clientId || value.recruiterId || value.bdeId || value.jobType || value.city || value.positions || value.exp || value.immediate || value.expYears || value.expFrom || value.expTo || value.locCur || value.locPref || extraSet);
   const peopleList = peopleOpts.filter((o) => Number(o.count) > 0 || o.value === personValue);
   const groups = [...new Set(peopleList.map((o) => o.group || ''))];
 
@@ -337,8 +341,16 @@ export default function PageFilterBar({
         </label>
       )}
       {want.location && (
-        <MultiSelect stacked={stacked} label="Location" allLabel="All locations" value={value.city || ''} onChange={(v) => set({ city: v })}
+        <MultiSelect stacked={stacked} label="Location (person or job)" plural="locations" allLabel="All locations" value={value.city || ''} onChange={(v) => set({ city: v })}
           options={(more && more.locations) || []} loading={!more} title="Where the candidate lives, or where the job / client is" />
+      )}
+      {want.personLoc && more && more.curLocations && (
+        <MultiSelect stacked={stacked} label="Current location" plural="locations" allLabel="Any location" value={value.locCur || ''} onChange={(v) => set({ locCur: v })}
+          options={more.curLocations} title="Where the person lives now (the same list as Candidates & Pipeline), with how many people in each place" />
+      )}
+      {want.personLoc && more && more.prefLocations && (
+        <MultiSelect stacked={stacked} label="Preferred location" plural="locations" allLabel="Any" value={value.locPref || ''} onChange={(v) => set({ locPref: v })}
+          options={more.prefLocations} title="Places the person is willing to work in (the same list as Candidates & Pipeline)" />
       )}
       {wantEmployment && (
         <MultiSelect stacked={stacked} label="Employment type" title="The requirement's employment type (Full Time, Part Time ...)" allLabel="All types" hideZero={false} value={value.jobType || ''} onChange={(v) => set({ jobType: v })}

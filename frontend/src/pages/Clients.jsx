@@ -468,12 +468,12 @@ export default function Clients() {
   const pfDates = rangeDates(pf.range, pf.from, pf.to);
   // MORE FILTERS (founder 2026-12-09): Location (the client's city, or one of its requirements is there), Employment type, Positions, Freshers /
   // Experienced, Immediate joiners (a requirement with such a person on it) - the server says which clients match
-  const moreKey = [pf.city, pf.positions, pf.exp, pf.immediate, pf.jobType, pf.expYears, pf.expFrom, pf.expTo].join('|');
+  const moreKey = [pf.city, pf.positions, pf.exp, pf.immediate, pf.jobType, pf.expYears, pf.expFrom, pf.expTo, pf.locCur, pf.locPref].join('|');
   const [moreIds, setMoreIds] = useState(null);
   useEffect(() => {
-    if (!pf.city && !pf.positions && !pf.exp && !pf.immediate && !pf.jobType && !pf.expYears && !pf.expFrom && !pf.expTo) { setMoreIds(null); return undefined; }
+    if (!pf.city && !pf.positions && !pf.exp && !pf.immediate && !pf.jobType && !pf.expYears && !pf.expFrom && !pf.expTo && !pf.locCur && !pf.locPref) { setMoreIds(null); return undefined; }
     let live = true;
-    api.get('/ats-io/more-filters/ids', { params: { kind: 'client', city: pf.city || undefined, positions: pf.positions || undefined, exp: pf.exp || undefined, immediate: pf.immediate || undefined, jobType: pf.jobType || undefined, expYears: pf.expYears || undefined, expFrom: pf.expFrom || undefined, expTo: pf.expTo || undefined } })
+    api.get('/ats-io/more-filters/ids', { params: { kind: 'client', city: pf.city || undefined, positions: pf.positions || undefined, exp: pf.exp || undefined, immediate: pf.immediate || undefined, jobType: pf.jobType || undefined, expYears: pf.expYears || undefined, expFrom: pf.expFrom || undefined, expTo: pf.expTo || undefined, locCur: pf.locCur || undefined, locPref: pf.locPref || undefined } })
       .then((r) => { if (live) setMoreIds(r.data && !r.data.all ? new Set(r.data.ids) : null); })
       .catch(() => { if (live) setMoreIds(null); });
     return () => { live = false; };
