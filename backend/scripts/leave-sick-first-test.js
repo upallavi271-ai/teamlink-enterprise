@@ -286,6 +286,10 @@ async function mk(tag, role) {
     for (const d of [k1, k2]) { const y = await apply(cutP, d); await approve(y.body.id); }
     // approved IN TIME (inside its pay month, 10 May) - the other person below is approved only now, long after the month closed
     await prisma.leaveRequest.updateMany({ where: { employeeId: cutP.e.id }, data: { decidedAt: new Date(`${Y}-05-10T06:00:00Z`) } });
+    // Keerthana 16 Oct - 15 Nov: 17 approved in time (free), Sunday 18, 19 approved after the month closed -> the Sunday is paid from a saved day, 19 carries the LOP
+    const mixP = await mk('MIXP', 'EMPLOYEE');
+    for (const d of satMon) { const y = await apply(mixP, d); await approve(y.body.id); }
+    await prisma.leaveRequest.updateMany({ where: { employeeId: mixP.e.id, fromDate: satMon[0] }, data: { decidedAt: new Date(`${PC.cycleOf(`${Y}-05`, cycle).to}T00:00:00Z`) } });
     const cutL = await mk('CUTL', 'EMPLOYEE');
     for (const d of [k1, k2]) { const y = await apply(cutL, d); await approve(y.body.id); }
     const carryFrom = (v) => prisma.appSetting.upsert({ where: { key: PC.CARRY_KEY }, update: { value: JSON.stringify({ effectiveFrom: v }) }, create: { key: PC.CARRY_KEY, value: JSON.stringify({ effectiveFrom: v }) } });
@@ -304,6 +308,8 @@ async function mk(tag, role) {
     // closed is not approved for that month - LOP, never a saved day, even though that month has no payslip
     const cl = r.body.rows[cutL.e.id];
     ok(cl && cl.saved === idleS - 1 && monthOf(cl) && monthOf(cl).cut === 1 && monthOf(cl).late === 1 && !monthOf(cl).covered, 'approved after the month closed: the extra day is LOP, no saved day used', [idleS, cl]);
+    const mx = r.body.rows[mixP.e.id];
+    ok(mx && mx.saved === idleS - 2 && monthOf(mx) && monthOf(mx).used === 3 && monthOf(mx).late === 1 && monthOf(mx).cut === 1 && monthOf(mx).covered === 1 && !monthOf(mx).sandwich, 'Sunday between an approved leave and a not-approved one: the Sunday uses a saved day, the not-approved day is LOP (no saved day)', [idleS, mx]);
     await prisma.payslip.deleteMany({ where: { employeeId: cutP.e.id } });
     await carryFrom(`${Y}-01`);
     await wait(3500);

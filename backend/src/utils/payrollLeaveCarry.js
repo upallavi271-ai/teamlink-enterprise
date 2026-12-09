@@ -15,6 +15,9 @@
 //       2. Keerthana 19 Oct: "the 19th leave is not approved, that case is 2 LOP for only the 19th" - a leave approved AFTER its pay period
 //          closed (the 15th) counts as not approved for that month: LOP, never a saved day;
 //       3. what is left (approved in time, not cut by the payslip) is paid from the saved days, as before.
+//     A not-approved day is priced at the unapproved rule's days (2 LOP: settings.unapproved.days) when the payslip LOP is shared out, and a Sunday /
+//     holiday that sits between an approved-in-time leave and a not-approved one IS counted (founder 2026-12-09, Keerthana: "17 free, 18 saved leave,
+//     19 not approved = 2 LOP for only the 19th", saved days 1.5): it is paid from a saved day, the not-approved day carries the 2 LOP.
 //     The month shows `cut` (days that used no saved day) and `late` (how many of them were approved after the month closed);
 //   * an approved leave beyond this period's free day is paid from the saved days first, and only then cut as LOP (payrollLeaveRule.js).
 // Worked out, never stored: for each earlier pay period of the year (cycle-aware: utils/payrollCycle.js) the approved leave days the person took
@@ -51,11 +54,19 @@ async function usedIn(employees, q, policy, settings, skipSandwich = false) {
     const lateOn = (employeeId, date) => reqs.some((r) => r.employeeId === employeeId && r.fromDate <= date && r.toDate >= date && r.decidedAt && new Date(r.decidedAt.getTime() + 330 * 60000).toISOString().slice(0, 10) > cycle.to);
     todo.forEach((e) => {
       const rows = days(e);
-      const counted = rows.filter((r) => r.counted && (Number(r.leave) || 0) > 0);
-      const left = skipSandwich ? counted.filter((r) => r.sandwich) : [];
+      const counted = rows.filter((r) => r.counted && (Number(r.leave) || 0) > 0).sort((a, b) => (a.date < b.date ? -1 : (a.date > b.date ? 1 : 0)));
+      const real = counted.filter((r) => !r.sandwich);
+      const lateRow = (r) => lateOn(e.id, r.date);
+      // a sandwich day between an approved-in-time leave and a not-approved one is counted (paid from a saved day); between two of the same kind it is left out
+      const mixed = (r) => {
+        const before = [...real].reverse().find((x) => x.date < r.date);
+        const after = real.find((x) => x.date > r.date);
+        return !!before && !!after && lateRow(before) !== lateRow(after);
+      };
+      const left = skipSandwich ? counted.filter((r) => r.sandwich && !mixed(r)) : [];
       const kept = counted.filter((r) => !left.includes(r));
       const used = r2(kept.reduce((n, r) => n + (Number(r.leave) || 0), 0));
-      const late = r2(kept.filter((r) => lateOn(e.id, r.date)).reduce((n, r) => n + (Number(r.leave) || 0), 0));
+      const late = r2(kept.filter((r) => !r.sandwich && lateRow(r)).reduce((n, r) => n + (Number(r.leave) || 0), 0));
       const sandwich = r2(left.reduce((n, r) => n + (Number(r.leave) || 0), 0));
       const joined = e.dateOfJoining ? new Date(e.dateOfJoining).toISOString().slice(0, 10) : null;
       const v = { used, sandwich, late, onRoll: !joined || joined <= cycle.to, from: cycle.from, to: cycle.to };
@@ -79,6 +90,7 @@ async function carryIn(employees, month, policy, settings) {
   const leaveSettings = { ...settings, cycle: lm.cycle };
   const gaps = await D.rejoinGapsFor(prisma, employees.map((e) => e.id));
   const drawFrom = settings.carry && settings.carry.effectiveFrom ? String(settings.carry.effectiveFrom) : null; // saved days are used from this payroll month
+  const unDays = Number(settings.unapproved && settings.unapproved.days) > 0 ? Number(settings.unapproved.days) : 2; // LOP a not-approved leave day costs
   for (let i = 1; i < m; i += 1) {
     const q = `${y}-${pad(i)}`;
     if (lm.countFrom && q < lm.countFrom) continue; // eslint-disable-line no-continue
@@ -105,7 +117,8 @@ async function carryIn(employees, month, policy, settings) {
         if (drawFrom && q < drawFrom) { // no saved days in pay yet: leave approved after the month closed is not approved (LOP), and the payslip's LOP already paid for the rest
           late = Math.min(extra, u.late || 0);
           rest = r2(extra - late);
-          cut = r2(late + (u.issued ? Math.min(rest, u.slipLop || 0) : 0));
+          const slipLeft = u.issued ? Math.max(0, r2((u.slipLop || 0) - late * unDays)) : 0; // the payslip LOP not already explained by the not-approved days (priced at 2 each)
+          cut = r2(late + Math.min(rest, slipLeft));
           rest = r2(extra - cut);
         }
         covered = Math.min(st.saved, rest);
