@@ -8,6 +8,10 @@
 //   * SANDWICH DAYS (founder 2026-12-08: "in this year not mention the sandwich method to carry forward leaves"): in the leave months up
 //     to leave.months.noSandwichUntil (TeamLink: all of 2026) a Sunday / holiday that is leave only because it sits between two leave
 //     days is not counted in the month's leave for the saved days (the month shows how many were left out). Pay is not changed by it;
+//   * CUT AS LOP ALREADY (founder 2026-12-09, G Keerthi 21 Oct: "lop cut to that day so its not saved leave consider"): when the person's
+//     payslip for a month before the carry rule starts in payroll (settings.carry.effectiveFrom, Dec 2026) was issued, salary has cut the
+//     leave beyond the free day as LOP, so no saved day is used for it as well: that month only ADDS saved days. A month whose payslip is
+//     not issued yet (Oct 2026) still lets saved days cover the extra leave. The month shows how many days were cut (`cut`);
 //   * an approved leave beyond this period's free day is paid from the saved days first, and only then cut as LOP (payrollLeaveRule.js).
 // Worked out, never stored: for each earlier pay period of the year (cycle-aware: utils/payrollCycle.js) the approved leave days the person took
 // (utils/attendanceDays.js rows, the same ones payroll reads), starting with the period the person had joined by:
@@ -25,7 +29,7 @@ const pad = (n) => String(n).padStart(2, '0');
 const cache = new Map();
 const TTL_MS = 5 * 60 * 1000;
 
-// Map(employeeId -> { used, sandwich, onRoll, from, to }) for ONE earlier payroll month. skipSandwich: sandwich days are not counted in
+// Map(employeeId -> { used, sandwich, issued, onRoll, from, to }) for ONE earlier payroll month (`issued`: that month's payslip exists). skipSandwich: sandwich days are not counted in
 // `used` (`sandwich` = how many were left out).
 async function usedIn(employees, q, policy, settings, skipSandwich = false) {
   const cycle = PC.cycleOf(q, settings.cycle);
@@ -50,6 +54,10 @@ async function usedIn(employees, q, policy, settings, skipSandwich = false) {
       out.set(e.id, v);
     });
   }
+  // whether the month's payslip was issued is read fresh every time (it is not kept in the 5-minute cache above)
+  const slips = await prisma.payslip.findMany({ where: { month: q, employeeId: { in: employees.map((e) => e.id) } }, select: { employeeId: true } }).catch(() => []);
+  const issued = new Set(slips.map((x) => x.employeeId));
+  employees.forEach((e) => { const v = out.get(e.id); if (v) out.set(e.id, { ...v, issued: issued.has(e.id) }); });
   return out;
 }
 
@@ -61,6 +69,7 @@ async function carryIn(employees, month, policy, settings) {
   const lm = await LM.load(settings);
   const leaveSettings = { ...settings, cycle: lm.cycle };
   const gaps = await D.rejoinGapsFor(prisma, employees.map((e) => e.id));
+  const drawFrom = settings.carry && settings.carry.effectiveFrom ? String(settings.carry.effectiveFrom) : null; // saved days are used from this payroll month
   for (let i = 1; i < m; i += 1) {
     const q = `${y}-${pad(i)}`;
     if (lm.countFrom && q < lm.countFrom) continue; // eslint-disable-line no-continue
@@ -78,10 +87,12 @@ async function carryIn(employees, month, policy, settings) {
       }
       let saved = 0;
       let covered = 0;
+      let cut = 0;
       if (u.used <= free) saved = r2(free - u.used);
+      else if (drawFrom && q < drawFrom && u.issued) cut = r2(u.used - free); // that month's salary was issued: it cut this as LOP already, no saved day for it too
       else covered = Math.min(st.saved, r2(u.used - free));
       st.saved = r2(st.saved + saved - covered);
-      st.months.push({ month: q, label: PC.cycleOf(q, lm.cycle).label, from: u.from, to: u.to, used: u.used, sandwich: u.sandwich, saved, covered });
+      st.months.push({ month: q, label: PC.cycleOf(q, lm.cycle).label, from: u.from, to: u.to, used: u.used, sandwich: u.sandwich, saved, covered, cut });
     });
   }
   return res;

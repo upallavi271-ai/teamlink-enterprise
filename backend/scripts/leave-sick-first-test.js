@@ -279,6 +279,26 @@ async function mk(tag, role) {
     ok(cm && cm.used === 3 && cm.fromSaved === 2 && cm.waiting === 0 && cm.savedAfter === savedIn - 2, 'approved: 2 from saved', cm);
     r = await call(hr.t, 'GET', '/leave/carry-forward');
     ok(r.body.rows[cur.e.id] && !r.body.rows[cur.e.id].current, 'the whole list does not work it out (one person only)', r.body.rows[cur.e.id]);
+    // cut as LOP already (founder 2026-12-09, G Keerthi 21 Oct): a month whose payslip was issued before the carry rule starts in payroll
+    // cut the extra leave as LOP, so no saved day is used for it as well; a month with no payslip yet still lets saved days cover it
+    const cutP = await mk('CUTP', 'EMPLOYEE');
+    const [k1, k2] = await runOf(5, 0, 2); // two leave days in pay month 5: 1 beyond the free day
+    for (const d of [k1, k2]) { const y = await apply(cutP, d); await approve(y.body.id); }
+    const carryFrom = (v) => prisma.appSetting.upsert({ where: { key: PC.CARRY_KEY }, update: { value: JSON.stringify({ effectiveFrom: v }) }, create: { key: PC.CARRY_KEY, value: JSON.stringify({ effectiveFrom: v }) } });
+    await carryFrom(`${Y}-${String(nowMonth).padStart(2, '0')}`); // the carry rule starts this month: the months before it are "before the carry rule"
+    await wait(3500);
+    r = await call(hr.t, 'GET', '/leave/carry-forward');
+    const idleS = r.body.rows[idle.e.id].saved;
+    let cp = r.body.rows[cutP.e.id];
+    const monthOf = (row) => row && row.months.find((q) => q.month === `${Y}-05`);
+    ok(cp && cp.saved === idleS - 2 && monthOf(cp) && monthOf(cp).covered === 1 && !monthOf(cp).cut, 'no payslip for that month yet: the extra day is covered by a saved day (1 free + 1 saved used)', [idleS, cp]);
+    await prisma.payslip.create({ data: { employeeId: cutP.e.id, month: `${Y}-05`, basic: 0, hra: 0, allowances: 0, deductions: 0, netPay: 0, lopDays: 1 } });
+    r = await call(hr.t, 'GET', '/leave/carry-forward');
+    cp = r.body.rows[cutP.e.id];
+    ok(cp && cp.saved === idleS - 1 && monthOf(cp) && monthOf(cp).cut === 1 && !monthOf(cp).covered, 'payslip issued for it: the extra day was cut as LOP, so no saved day is used (only the free day is lost)', [idleS, cp]);
+    await prisma.payslip.deleteMany({ where: { employeeId: cutP.e.id } });
+    await carryFrom(`${Y}-01`);
+    await wait(3500);
     await prisma.appSetting.deleteMany({ where: { key: PC.CARRY_KEY } });
     await wait(3500);
     r = await call(hr.t, 'GET', '/leave/carry-forward');
