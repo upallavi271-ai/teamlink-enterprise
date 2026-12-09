@@ -3852,7 +3852,7 @@ function appRowOf(x, extra, clientDesk) {
     createdAt: x.a.createdAt,
     ...(x.na ? dueExtra(x.na) : { dueKey: 'closed' }),
     // rejected on two or more requirements, anywhere in the company (founder 2026-12-09: "enni times reject ayyaaru ani teliyali")
-    ...(RT.peek(x.a.candidateId) ? { rejectedTimes: RT.peek(x.a.candidateId).n, rejectedClients: RT.peek(x.a.candidateId).clients, rejectedOn: RT.peek(x.a.candidateId).list.slice(0, 10) } : {}),
+    ...(RT.peek(x.a.candidateId) ? { rejectedTimes: RT.peek(x.a.candidateId).n, rejectedClients: RT.peek(x.a.candidateId).clients, rejectedClientNames: (RT.peek(x.a.candidateId).clientNames || []).slice(0, 10), rejectedOn: RT.peek(x.a.candidateId).list.slice(0, 10) } : {}),
     ...(extra || {}),
   };
 }

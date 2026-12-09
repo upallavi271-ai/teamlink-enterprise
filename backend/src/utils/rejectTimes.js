@@ -35,7 +35,7 @@ async function read() {
     by.set(x.cid, e);
   });
   const out = new Map();
-  by.forEach((e, cid) => { if (e.ids.size >= 2) out.set(cid, { n: e.ids.size, clients: e.clients.size, list: e.list }); });
+  by.forEach((e, cid) => { if (e.ids.size >= 2) out.set(cid, { n: e.ids.size, clients: e.clients.size, clientNames: [...e.clients], list: e.list }); });
   return out;
 }
 
