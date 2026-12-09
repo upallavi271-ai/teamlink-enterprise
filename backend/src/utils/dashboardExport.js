@@ -152,6 +152,8 @@ async function atsHomeBook(user, b) {
     if (w.type === 'money') arr(w.rows).forEach((r) => S.add(w.title || 'Money', r.label, num(r.value), [r.value ? r.sub : r.zero, r.delta && r.delta.dir !== 'same' ? r.delta.text : ''].filter(Boolean).join(' - ')));
     if (w.type === 'funnel') arr(w.rows).forEach((r) => S.add(`${w.title || 'Hiring progress'} (people added ${w.period || ''})`.replace(/\s+\)/, ')'), r.label, num(r.value), r.pct != null ? `${r.pct}% of people added` : ''));
     if (w.type === 'line') arr(w.points).forEach((pt) => S.add(w.title || 'Joinings', pt.label, num(pt.value), ''));
+    // the complete ATS picture (atsHome.js pictureWidget, 2026-12-09): every count and every bar, one block per card
+    if (w.type === 'picture') arr(w.groups).forEach((g) => [...arr(g.cards), ...arr(g.bars)].forEach((r) => S.add(g.title, r.label, num(r.value), g.sub || '')));
     if (w.type === 'today') arr(w.items).forEach((i) => S.add(w.title || 'Today', i.label, num(i.value), i.hint || ''));
     if (w.type === 'target') S.add(w.title || 'Target', 'Done', num(w.value), w.target ? `Target ${w.target}` : (w.noTarget || ''));
     if (w.type === 'cleanup') {

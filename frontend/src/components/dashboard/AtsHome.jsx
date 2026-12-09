@@ -30,6 +30,7 @@ import MissedItemsBox from '../MissedItemsBox.jsx';
 import { BdeWorkspace } from '../clients/ClientBusiness.jsx';
 import DashboardOfPicker from './DashboardOfPicker.jsx'; // Super Admin: see another login's dashboard (2026-11-10)
 import RemindersGoingOutCard from '../reminders/RemindersGoingOutCard.jsx'; // "Reminders going out": the scheduled messages to candidates, today and tomorrow (2026-11-20)
+import DashGlance, { CandidatePick } from './DashGlance.jsx'; // one candidate / one client: the whole picture at the top (founder 2026-12-09)
 import './atsHome.css';
 
 // ---------------------------------------------------------------------------
@@ -512,6 +513,8 @@ export default function AtsHome() {
   // Team leads load on their own (a second request) so the page shows fast.
   const [tls, setTls] = useState(null);
   const [cand, setCand] = useState(null);
+  // ONE CANDIDATE (the Candidate box) / ONE CLIENT (exactly one in the Client filter): the whole picture of that one above the cards
+  const [oneCand, setOneCand] = useState(null);
   const wantTls = !!(data && (data.widgets || []).some((w) => w.type === 'tls'));
   useEffect(() => {
     if (!wantTls) { setTls(null); return undefined; }
@@ -640,12 +643,20 @@ export default function AtsHome() {
             <PageFilterBar multiClient multiPeople className="av4-pfb" value={f} onChange={setF} show={{ ...show, department: false, jobType: true }} options={barOptions} ranges={RANGES} extraSet={Object.keys(extra).length > 0} onClear={clearAll}>
               {tlOptions}
             </PageFilterBar>
+            <CandidatePick value={oneCand} onPick={setOneCand} />
             {data && data.mayExport && <DashboardExport url="/dashboard/ats/home/export" params={params} />}
             <button type="button" className="btn btn-primary av4-refresh" onClick={() => setReload((n) => n + 1)} disabled={loading} title="Load the numbers again">
               <Icon name="refresh" size={15} /> {loading && data ? 'Refreshing…' : 'Refresh'}
             </button>
           </div>
         </header>
+        <DashGlance
+          cand={oneCand}
+          clientId={f.clientId && !String(f.clientId).includes(',') ? String(f.clientId) : null}
+          onCloseCand={() => setOneCand(null)}
+          onCloseClient={() => setF({ ...f, clientId: '' })}
+          onOpenProfile={(id) => setCand({ candidateId: id })}
+        />
         <NewItems module="ats" />
         {/* the "Updates & reports" panel is gone from here (founder 2026-11-27): every update pops up on screen instead (UpdatesPopupStack), the bell keeps them */}
         {data && !asUser && ownWork && <HomeWorkCards />}

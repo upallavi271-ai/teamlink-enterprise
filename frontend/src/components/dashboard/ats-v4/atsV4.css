@@ -287,3 +287,20 @@
 .av4-fillbar { display: inline-block; width: 60px; height: 6px; border-radius: 4px; background: var(--surface-2, #f1f5f9); overflow: hidden; vertical-align: middle; }
 .av4-fillbar span { display: block; height: 100%; background: #16a34a; }
 .av4-conv { font-size: 11.5px; color: var(--muted, #64748b); margin-left: 8px; white-space: nowrap; }
+
+/* THE COMPLETE ATS PICTURE (PicturePanels.jsx, 2026-12-09): the same panels and bars as the rest of the page */
+.av4 .av4-sec-title{font-size:16px;font-weight:700;margin:6px 0 10px}
+.av4 .av4-pic-row > *{flex:1 1 320px}
+.av4 .av4-pic-row > .is-pic-wide{flex:1 1 100%}
+.av4 .av4-pic-counts{display:flex;flex-wrap:wrap;gap:8px;padding:2px 16px 14px}
+.av4 .av4-pic-n{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:130px;flex:1 1 130px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper-raised);font:inherit;color:inherit;text-align:left;cursor:pointer}
+.av4 .av4-pic-n:disabled{cursor:default}
+.av4 .av4-pic-n:not(:disabled):hover{border-color:var(--navy,#1f3864)}
+.av4 .av4-pic-n b{font-size:20px;line-height:1.15}
+.av4 .av4-pic-n span{font-size:12px;color:var(--ink-soft)}
+.av4 .av4-pic-n.is-green b{color:var(--green,#2f7d4f)}
+.av4 .av4-pic-n.is-red b{color:var(--red,#b02318)}
+.av4 .av4-pic-n.is-yellow b{color:var(--amber,#9a6700)}
+.av4 .av4-pic-n.is-grey b{color:var(--ink-soft)}
+.av4 .av4-pic-n.is-zero{opacity:.55}
+.av4 .av4-pic .ak-bars{padding-bottom:6px}

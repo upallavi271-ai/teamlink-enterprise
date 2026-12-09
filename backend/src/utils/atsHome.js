@@ -938,6 +938,177 @@ async function dropsWidget(c, b, k, rows = k.sel, w = b.world, recsIn = null, sc
   return { id: 'drops', type: 'alerts', size: 'full', title: `Drops & replacements${scopeWord ? ` — ${scopeWord}` : ''}`, cards };
 }
 
+// THE COMPLETE ATS PICTURE (founder 2026-12-09: "candidates report, joinings report, rejected report, interviews report, positions,
+// reqs, clients, droppeds, replacement, candidates openings, qualifications, specializations, designations etc... mottham complete ats
+// related anni dashboard lo kanipinchali"). The pieces the other boxes do not already show: requirements by status, positions (openings)
+// filled and still open, clients, rejections by reason, and the people by qualification / specialization / designation / experience.
+// Over the same rows and filters as Drops & replacements; every number opens its list.
+const PIC_JUNK = /^(none|null|nil|na|n\/a|0|-|—|\.|other|others|nan|undefined)$/i;
+const picClean = (v) => String(v || '').split(',').map((t) => t.trim()).filter((t) => t && !PIC_JUNK.test(t)).join(', ');
+const PIC_ALIAS = { btechbe: 'btech', be: 'btech', mtechme: 'mtech', me: 'mtech', computerscienceandengineering: 'cse', computerscienceengineering: 'cse', computerscienceandengineeringcse: 'cse' };
+const picKey = (v) => { const k = picClean(v).toLowerCase().replace(/[^a-z0-9]/g, ''); return PIC_ALIAS[k] || k; };
+// a job-portal education line is "Degree, Specialization, College[, City]": the degree is the first part, the subject the second
+const picPart = (v, i) => { const t = String(v || '').split(',').map((x) => x.trim())[i] || ''; return PIC_JUNK.test(t) ? '' : t; };
+const picDegree = (v) => { const t = String(v || '').split(',')[0].trim(); if (/^others?$/i.test(t)) return 'Other degree'; return PIC_JUNK.test(t) ? '' : t; };
+// one bar per value, the same spelling counted once (B.Tech / BTECH / B tech), the most used spelling shown; the rest under "Other"
+function picBars(b, w, prefix, title, people, valueOf, top = 10) {
+  const groups = new Map();
+  const none = [];
+  people.forEach((p) => {
+    const raw = valueOf(p);
+    const key = picKey(raw);
+    if (!key) { none.push(p); return; }
+    if (!groups.has(key)) groups.set(key, { spell: new Map(), list: [] });
+    const g = groups.get(key);
+    const sp = picClean(raw);
+    g.spell.set(sp, (g.spell.get(sp) || 0) + 1);
+    g.list.push(p);
+  });
+  const all = [...groups.entries()].map(([key, g]) => ({ key, label: [...g.spell.entries()].sort((x, y) => y[1] - x[1])[0][0], list: g.list }))
+    .sort((x, y) => y.list.length - x.list.length);
+  const shown = all.slice(0, top);
+  const rest = all.slice(top).flatMap((g) => g.list);
+  const set = (id, label, list) => addSet(b, `${prefix}-${id}`.slice(0, 120), { kind: 'app', world: w, title: `${title}: ${label}`, ids: list.map((p) => p.appId) });
+  const rows = shown.map((g) => ({ key: g.key, label: g.label, value: g.list.length, drill: set(g.key, g.label, g.list) }));
+  if (rest.length) rows.push({ key: '__other', label: `Other (${all.length - top} more)`, value: rest.length, drill: set('__other', 'Other', rest) });
+  if (none.length) rows.push({ key: '__none', label: 'Not recorded', value: none.length, tone: 'grey', drill: set('__none', 'Not recorded', none) });
+  return { rows, kinds: all.length, total: people.length };
+}
+
+async function pictureWidget(c, b, k, rows, w, scopeWord = '') {
+  const p = c.period;
+  const ranged = p.key !== 'all';
+  const sfx = scopeWord ? ` · ${scopeWord}` : '';
+  const real = rows.filter((x) => !isTest(x.cand));
+  // ---- the people: one row per person (their latest application), added in the period ----
+  const latest = new Map();
+  real.forEach((x) => {
+    if (ranged && !inPeriod(msOf(x.a.createdAt), p)) return;
+    const have = latest.get(x.a.candidateId);
+    if (!have || msOf(x.a.updatedAt) > msOf(have.a.updatedAt)) latest.set(x.a.candidateId, x);
+  });
+  const candIds = [...latest.keys()];
+  const CAND_COLS = ['id', 'education', 'specialization', 'currentDesignation', 'experienceYears', 'currentCompany', 'noticePeriod', 'location', 'preferredLocation'];
+  const candRows = candIds.length > 4000
+    ? await rawAll('Candidate', CAND_COLS, [])
+    : (candIds.length ? await chunked(candIds, (part) => prisma.candidate.findMany({ where: { id: { in: part } }, select: Object.fromEntries(CAND_COLS.map((x) => [x, true])) })) : []);
+  const candById = new Map(candRows.map((x) => [x.id, x]));
+  const people = candIds.map((id) => ({ ...(candById.get(id) || { id }), appId: latest.get(id).a.id }));
+  const yrs = (pp) => (pp.experienceYears === null || pp.experienceYears === undefined || pp.experienceYears === '' ? null : Number(pp.experienceYears));
+  const fresher = people.filter((pp) => yrs(pp) === 0 || (yrs(pp) === null && /fresher/i.test(`${pp.currentDesignation || ''} ${pp.currentCompany || ''}`)));
+  const freshIds = new Set(fresher.map((pp) => pp.id));
+  const expd = people.filter((pp) => !freshIds.has(pp.id) && yrs(pp) > 0);
+  const expNone = people.filter((pp) => !freshIds.has(pp.id) && !(yrs(pp) > 0));
+  const immediate = people.filter((pp) => /^(immediate|0\b|0 days|serving)/i.test(String(pp.noticePeriod || '').trim()));
+  const band = (pp) => { const y = yrs(pp); if (freshIds.has(pp.id)) return 'Fresher'; if (!(y > 0)) return ''; if (y < 2) return 'Under 2 years'; if (y < 5) return '2 to 5 years'; if (y < 10) return '5 to 10 years'; return '10+ years'; };
+  const pSet = (id, title, list) => addSet(b, `pic-${id}`, { kind: 'app', world: w, title: `${title}${sfx}`, ids: list.map((pp) => pp.appId) });
+  const added = ranged ? ` added ${c.word}` : '';
+  const peopleCards = [
+    { key: 'all', label: `Candidates${added}`, value: people.length, drill: pSet('people', `Candidates${added}`, people) },
+    { key: 'fresh', label: 'Freshers', value: fresher.length, drill: pSet('fresh', `Freshers${added}`, fresher) },
+    { key: 'exp', label: 'Experienced', value: expd.length, drill: pSet('exp', `Experienced${added}`, expd) },
+    { key: 'expnone', label: 'Experience not recorded', value: expNone.length, tone: 'grey', drill: pSet('expnone', `Experience not recorded${added}`, expNone) },
+    { key: 'imm', label: 'Immediate joiners', value: immediate.length, drill: pSet('imm', `Immediate joiners${added}`, immediate) },
+  ];
+  const ORDER = ['Fresher', 'Under 2 years', '2 to 5 years', '5 to 10 years', '10+ years'];
+  const expBars = picBars(b, w, 'pic-band', `Experience${added}`, people, band, 6);
+  expBars.rows.sort((x, y) => (ORDER.indexOf(x.label) + 1 || 99) - (ORDER.indexOf(y.label) + 1 || 99));
+  const qual = picBars(b, w, 'pic-q', `Qualification${added}`, people, (pp) => picDegree(pp.education));
+  const spec = picBars(b, w, 'pic-s', `Specialization${added}`, people, (pp) => picPart(pp.specialization, 0) || picPart(pp.education, 1));
+  const desig = picBars(b, w, 'pic-d', `Designation${added}`, people, (pp) => pp.currentDesignation);
+  const loc = picBars(b, w, 'pic-l', `Current location${added}`, people, (pp) => pp.location);
+  const ploc = picBars(b, w, 'pic-pl', `Preferred location${added}`, people, (pp) => String(pp.preferredLocation || '').split(',')[0]);
+
+  // ---- requirements and positions: the jobs under the filters (status is today's, not the period's) ----
+  const reqs = (k.reqs || []).filter((r) => !isTest(r.title));
+  const live = reqs.filter(isLiveReq);
+  // people see only Open or Closed (atsVocab requirementStatusUser, user 2026-10-13)
+  const byStatus = new Map([['Open', []], ['Closed', []]]);
+  reqs.forEach((r) => byStatus.get(V.requirementStatusUser(r.status)).push(r));
+  const rSet = (id, title, list) => addSet(b, `pic-r-${id}`, { kind: 'req', title: `${title}${sfx}`, ids: list.map((r) => r.id) });
+  const reqBars = [...byStatus.entries()].sort((x, y) => y[1].length - x[1].length)
+    .map(([st, list]) => ({ key: st, label: st, value: list.length, tone: st === 'Closed' ? 'grey' : 'green', drill: rSet(st, `${st} requirements`, list) }));
+  const joinedOf = new Map();
+  real.forEach((x) => { if (JOINED.includes(x.a.stage) && x.a.joiningStatus !== 'Dropped') joinedOf.set(x.a.requirementId, (joinedOf.get(x.a.requirementId) || 0) + 1); });
+  const posOf = (r) => Math.max(1, Number(r.openings) || 1);
+  const livePos = live.reduce((n, r) => n + posOf(r), 0);
+  const liveFilled = live.reduce((n, r) => n + Math.min(posOf(r), joinedOf.get(r.id) || 0), 0);
+  const withRemaining = live.filter((r) => posOf(r) > (joinedOf.get(r.id) || 0));
+  const reqWithCand = new Set(real.map((x) => x.a.requirementId));
+  const noCand = live.filter((r) => !reqWithCand.has(r.id));
+  const posCards = [
+    { key: 'open-req', label: 'Open requirements', value: live.length, drill: rSet('open', 'Open requirements', live) },
+    { key: 'open-pos', label: 'Positions on open requirements', value: livePos, drill: rSet('open-pos', 'Open requirements (positions)', live) },
+    { key: 'filled', label: 'Positions filled', value: liveFilled, tone: 'green', drill: rSet('filled', 'Open requirements with joinings', live.filter((r) => joinedOf.get(r.id))) },
+    { key: 'remaining', label: 'Positions still to fill', value: Math.max(0, livePos - liveFilled), tone: 'yellow', drill: rSet('remaining', 'Open requirements with positions still to fill', withRemaining) },
+    { key: 'nocand', label: 'Open, no candidate yet', value: noCand.length, tone: 'red', drill: rSet('nocand', 'Open requirements with no candidate yet', noCand) },
+    { key: 'all-req', label: 'All requirements', value: reqs.length, drill: rSet('all', 'All requirements', reqs) },
+  ];
+
+  // ---- clients: the clients on these jobs, plus every client the login may see when no client / department filter is on ----
+  let clientCards = [];
+  try {
+    const narrowed = !!(c.f.clientId || c.f.department || c.f.recruiter || c.f.tl || c.f.bde || c.f.eduTeam || c.f.jobType);
+    const onJobs = [...new Set(reqs.filter((r) => !r.internal && r.clientId).map((r) => r.clientId))];
+    const SEL = { id: true, name: true, status: true, agreementStatus: true, bdeOwner: true, createdAt: true, marketingOnly: true };
+    const cls = (narrowed
+      ? (onJobs.length ? await chunked(onJobs, (part) => prisma.client.findMany({ where: and(clientWhere(c.user), { id: { in: part } }), select: SEL })) : [])
+      : await prisma.client.findMany({ where: clientWhere(c.user), select: SEL })).filter((x) => !isTest(x.name) && !x.marketingOnly);
+    const openPer = new Map();
+    live.forEach((r) => { if (r.clientId) openPer.set(r.clientId, (openPer.get(r.clientId) || 0) + 1); });
+    const cSet = (id, title, list) => addSet(b, `pic-c-${id}`, { kind: 'client', title: `${title}${sfx}`, rows: list.map((x) => ({ id: x.id, name: x.name, agreement: V.agreementStatusLabel(x.agreementStatus), owner: x.bdeOwner, openJobs: openPer.get(x.id) || 0 })).sort((x, y) => y.openJobs - x.openJobs) });
+    const act = cls.filter((x) => (x.status || 'Active') === 'Active');
+    const inact = cls.filter((x) => (x.status || 'Active') !== 'Active');
+    const withOpen = cls.filter((x) => openPer.get(x.id));
+    const noReq = act.filter((x) => !openPer.get(x.id));
+    const unsigned = withOpen.filter((x) => !V.agreementIsSigned(x.agreementStatus));
+    const newIn = ranged ? cls.filter((x) => x.createdAt && inPeriod(msOf(x.createdAt), p)) : [];
+    clientCards = [
+      { key: 'all', label: 'Clients', value: cls.length, drill: cSet('all', 'Clients', cls) },
+      { key: 'active', label: 'Active', value: act.length, tone: 'green', drill: cSet('active', 'Active clients', act) },
+      { key: 'inactive', label: 'Not active', value: inact.length, tone: 'grey', drill: cSet('inactive', 'Clients not active', inact) },
+      { key: 'open', label: 'With open requirements', value: withOpen.length, drill: cSet('open', 'Clients with open requirements', withOpen) },
+      { key: 'noreq', label: 'Active, no open requirement', value: noReq.length, tone: 'yellow', drill: cSet('noreq', 'Active clients with no open requirement', noReq) },
+      { key: 'unsigned', label: 'Open requirements, agreement not signed', value: unsigned.length, tone: 'red', drill: cSet('unsigned', 'Clients with open requirements and no signed agreement', unsigned) },
+      ...(ranged ? [{ key: 'new', label: `New ${c.word}`, value: newIn.length, drill: cSet('new', `New clients ${c.word}`, newIn) }] : []),
+    ];
+  } catch (err) { console.error('[atsHome] picture clients failed:', err.message); } // eslint-disable-line no-console
+
+  // ---- rejections by reason and by who decided, in the period (a bulk import's old rejections left out, as in the donut) ----
+  const bulk = NA.snapshot().bulkDays || new Set();
+  const rej = real.filter((x) => { if (x.pre || x.a.stage !== 'REJECTED') return false; const at = rejectedAt(x); return inPeriod(at, p) && !bulk.has(NA.istDay(at)); });
+  let reasonOf = () => '';
+  try {
+    const ix = await require('./rejections').index(); // eslint-disable-line global-require
+    if (ix && ix.byApplication) reasonOf = (x) => { const rec = ix.byApplication.get(x.a.id); return (rec && rec.reason) || ''; };
+  } catch { /* the reasons stay "Not recorded" */ }
+  const rejPeople = rej.map((x) => ({ appId: x.a.id, reason: reasonOf(x), side: rejectionSide(x) }));
+  const rejReason = picBars(b, w, 'pic-rr', `Rejected ${c.word} · reason`, rejPeople, (pp) => pp.reason, 8);
+  const SIDE_WORD = { TL: 'Team lead', BDE: 'Client manager (BDE)' };
+  const rejSide = picBars(b, w, 'pic-rs', `Rejected ${c.word} · decided by`, rejPeople, (pp) => (pp.side === 'Not recorded' ? '' : (SIDE_WORD[pp.side] || pp.side)), 8);
+  const timesOf = new Map();
+  rej.forEach((x) => timesOf.set(x.a.candidateId, (timesOf.get(x.a.candidateId) || 0) + 1));
+  const twice = rej.filter((x) => timesOf.get(x.a.candidateId) > 1);
+
+  const groups = [
+    { id: 'people', title: `Candidates${added}`, sub: 'One person once, however many requirements', cards: peopleCards },
+    { id: 'experience', title: 'Experience', sub: `${fmtN(expBars.total)} candidates`, bars: expBars.rows, showShare: true },
+    { id: 'positions', title: 'Requirements & positions', sub: 'Today, under the filters', cards: posCards },
+    { id: 'req-status', title: 'Requirements by status', sub: `${fmtN(reqs.length)} requirements`, bars: reqBars },
+    ...(clientCards.length ? [{ id: 'clients', title: 'Clients', sub: 'Today, under the filters', cards: clientCards }] : []),
+    { id: 'rej-reason', title: `Rejected ${c.word} — reason`, sub: `${fmtN(rej.length)} rejections${twice.length ? ` · ${fmtN(new Set(twice.map((x) => x.a.candidateId)).size)} people rejected more than once` : ''}`, bars: rejReason.rows, more: twice.length ? { label: 'Rejected more than once', drill: addSet(b, 'pic-rej-twice', { kind: 'app', world: w, title: `Rejected more than once ${c.word}${sfx}`, ids: twice.map((x) => x.a.id) }) } : null },
+    { id: 'rej-side', title: `Rejected ${c.word} — decided by`, sub: `${fmtN(rej.length)} rejections`, bars: rejSide.rows },
+    { id: 'qualification', title: 'Qualification', sub: `${fmtN(qual.total)} candidates · ${fmtN(qual.kinds)} qualifications`, bars: qual.rows },
+    { id: 'specialization', title: 'Specialization', sub: `${fmtN(spec.total)} candidates · ${fmtN(spec.kinds)} specializations`, bars: spec.rows },
+    { id: 'designation', title: 'Designation', sub: `${fmtN(desig.total)} candidates · ${fmtN(desig.kinds)} designations`, bars: desig.rows },
+    { id: 'location', title: 'Current location', sub: `${fmtN(loc.total)} candidates`, bars: loc.rows },
+    { id: 'pref-location', title: 'Preferred location', sub: `${fmtN(ploc.total)} candidates · the first place they named`, bars: ploc.rows },
+  ];
+  // the number cards first (each a full row), then the bar charts three to a row
+  groups.sort((x, y) => (x.cards ? 0 : 1) - (y.cards ? 0 : 1));
+  return { id: 'picture', type: 'picture', size: 'full', title: `Complete ATS picture${scopeWord ? ` — ${scopeWord}` : ''}`, period: c.word, groups };
+}
+
 // MONTH BY MONTH (founder 2026-11-10: "department joiings ahh dep tl ki kanipinchali, monthly wise etc... joiings, drops, replcements
 // respective dep tls ki, evarivi vallakey; overall bde tl ki"): the last six months - Joined, Left after joining, Did not join,
 // Replacement asked, Replaced - over the same rows as the Drops & replacements box. Every number opens its list.
@@ -1934,7 +2105,10 @@ async function buildHome(user, req) {
       const recs = await droppedRecords();
       const dw = await dropsWidget(c, b, k, rs.rows, w, recs, rs.word);
       const mw = monthsWidget(c, b, rs.rows, w, recs, rs.word);
+      let pw = null;
+      try { pw = await pictureWidget(c, b, k, rs.rows, w, rs.word); } catch (err) { console.error('[atsHome] picture widget failed:', err.message); } // eslint-disable-line no-console
       const add = [dw, mw].filter(Boolean);
+      if (pw) b.widgets.push(pw);
       if (add.length) {
         const at = b.widgets.findIndex((x) => x && (x.id === 'attention' || x.type === 'missed'));
         const kp = b.widgets.findIndex((x) => x && x.type === 'kpis');

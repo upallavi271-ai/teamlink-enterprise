@@ -1,0 +1,31 @@
+/* One candidate / one client on the ATS dashboard (DashGlance.jsx). Uses the app's own colour tokens, no new look. */
+.dg-wrap{display:flex;flex-direction:column;gap:14px;margin:0 0 16px}
+.dg-card{background:var(--paper-raised,#fff);border:1px solid var(--line,#dde3ec);border-radius:12px;padding:14px 16px;box-shadow:0 1px 2px rgba(22,32,43,.04)}
+.dg-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px}
+.dg-head h3{margin:0 0 2px;font-size:18px}
+.dg-head-r{display:flex;gap:8px;flex-wrap:wrap}
+.dg-facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px 16px;margin:0 0 12px}
+.dg-fact{min-width:0}
+.dg-fact dt{font-size:11.5px;color:var(--ink-soft,#53637a);margin:0}
+.dg-fact dd{margin:1px 0 0;font-weight:600;overflow-wrap:anywhere}
+.dg-counts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.dg-count{display:inline-flex;flex-direction:column;align-items:flex-start;min-width:96px;padding:7px 12px;border:1px solid var(--line,#dde3ec);border-radius:10px;background:var(--paper-raised,#fff);font:inherit;color:inherit;text-align:left}
+button.dg-count{cursor:pointer}
+button.dg-count:disabled{cursor:default}
+.dg-count.on{border-color:var(--navy,#1f3864);box-shadow:0 0 0 2px var(--brand-ring,rgba(31,56,100,.18))}
+.dg-count.zero{opacity:.55}
+.dg-count-n{font-size:20px;font-weight:700;line-height:1.1}
+.dg-count-l{font-size:12px;color:var(--ink-soft,#53637a)}
+.dg-tbl{margin:0 0 12px}
+.dg-rej{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 12px}
+.dg-chip{display:inline-block;padding:2px 9px;border-radius:999px;background:var(--red-tint,#fde8e6);color:var(--red,#b02318);font-size:12px}
+.dg-chip-soft{background:var(--card2,#eef1f5);color:var(--ink,#16202b)}
+.dg-more summary{cursor:pointer;font-weight:600;margin:4px 0 8px}
+.dg-pick{position:relative;display:inline-flex;align-items:center;gap:6px}
+.dg-pick input{min-width:220px}
+.dg-pick-on{border:1px solid var(--line,#dde3ec);border-radius:8px;padding:5px 10px;background:var(--paper-raised,#fff)}
+.dg-pick-l{font-size:12px;color:var(--ink-soft,#53637a)}
+.dg-pick-list{position:absolute;top:100%;left:0;z-index:40;display:flex;flex-direction:column;min-width:300px;max-height:320px;overflow:auto;background:var(--paper-raised,#fff);border:1px solid var(--line,#dde3ec);border-radius:8px;box-shadow:0 6px 18px rgba(31,56,100,.12);margin-top:4px}
+.dg-pick-row{display:block;text-align:left;padding:7px 10px;border:0;background:none;font:inherit;cursor:pointer}
+.dg-pick-row:hover{background:var(--card2,#eef1f5)}
+.dg-pick-empty{padding:8px 10px;color:var(--ink-soft,#53637a)}

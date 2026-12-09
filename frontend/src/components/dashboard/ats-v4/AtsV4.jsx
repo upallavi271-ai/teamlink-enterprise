@@ -10,6 +10,7 @@ import { can, canRaiseRequirement, canStartJob } from '../../../permissions';
 import './atsV4.css';
 import { TeamJoinTile } from './TeamJoinTile.jsx'; // one joinings card per team (2026-11-20)
 import { SourcesPanel, AgeingPanel, FillPanel, IvMonthsPanel, FunnelPanel, IvOpsPanel, OfferJoinPanel, RecWorkPanel, RenewalsPanel } from './AnalyticsPanels.jsx'; // source effectiveness, ageing, fill rate (ATS gap report 2026-12-02)
+import { PictureGroup } from './PicturePanels.jsx'; // the complete ATS picture (founder 2026-12-09)
 import { useInsightCards } from './InsightCards.jsx'; // time to fill, closest to fill, forecast, plan my day, leaderboard, ask for a chart, my charts (2026-11-21)
 import {
   arrange, moveOnto, moveBy, cardKey, LayoutBox, LayoutBar,
@@ -662,6 +663,7 @@ export default function AtsV4({
   const offerJoinW = take((w) => w.type === 'offerjoin');
   const today = take((w) => w.type === 'today');
   const banner = take((w) => w.type === 'banner');
+  const picture = take((w) => w.type === 'picture'); // the complete ATS picture (utils/atsHome.js pictureWidget, 2026-12-09)
   const fill = [];
   const FILL = ['list', 'target', 'clients', 'jobs', 'cleanup'];
   while ([line, money, funnel].filter(Boolean).length + fill.length < 3) {
@@ -837,6 +839,13 @@ export default function AtsV4({
     },
     ...insightSections,
     {
+      id: 'picture',
+      label: wLabel(picture, 'Complete ATS picture'),
+      row: 'av4-row av4-pic-row',
+      title: picture ? `${picture.title}${picture.period ? ` · ${picture.period}` : ''}` : '',
+      cards: picture ? picture.groups.map((g) => card(`pic:${g.id}`, g.title, <PictureGroup g={g} onDrill={onDrill} />, g.cards ? 'pic-wide' : null)) : [],
+    },
+    {
       id: 'below',
       label: 'More on your dashboard',
       below: true,
@@ -917,13 +926,14 @@ export default function AtsV4({
     let inner;
     if (single) inner = s.shown[0].node;
     else if (s.row) {
-      inner = (
+      const rowEl = (
         <div className={s.row}>
           {s.shown.map((c, i, list) => (
             <LayoutBox key={c.id} {...boxProps(c, i, list)} className={`av4-card${c.flex ? ` is-${c.flex}` : ''}`}>{c.node}</LayoutBox>
           ))}
         </div>
       );
+      inner = s.title ? <><h2 className="av4-sec-title">{s.title}</h2>{rowEl}</> : rowEl;
     } else {
       inner = (
         <div className="av4-below">
