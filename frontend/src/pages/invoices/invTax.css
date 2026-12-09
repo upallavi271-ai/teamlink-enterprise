@@ -9,6 +9,7 @@
 .inv-badge .inv-tdssplit { font-style: normal; font-size: 11.5px; color: var(--ink-soft); line-height: 1.35; }
 .inv-paidclient ul { margin: 2px 0 6px; padding-left: 18px; }
 .inv-paidclient .inv-paidwarn { color: #b42318; font-weight: 600; }
+.inv-paidclient .inv-paidok { color: #067647; font-weight: 600; }
 
 /* The invoice summary (InvoiceDetail) — one calculation, line by line. */
 .invx-sum { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }

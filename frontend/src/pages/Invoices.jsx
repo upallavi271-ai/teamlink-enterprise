@@ -262,9 +262,9 @@ function PaidInMonth({ rows, period }) {
   const byClient = new Map();
   let count = 0;
   rows.forEach((r) => {
-    const real = (r.payments || []).filter((p) => Number(p.amount) > 0 && p.date);
-    // an older import has no receipt rows, only the day it was marked paid
-    const list = real.length ? real : (Number(r.received) > 0.005 && r.paidDate ? [{ date: r.paidDate, amount: r.received, noReceipt: true }] : []);
+    // Only a payment really recorded counts (founder 2026-12-09: "no marked ani teseyu, aa amount kuda teseyu"): an invoice only
+    // marked paid, with no payment entry behind it, is neither listed nor added to the client's amount.
+    const list = (r.payments || []).filter((p) => Number(p.amount) > 0 && p.date);
     list.filter((p) => String(p.date).slice(0, 7) === month).forEach((p) => {
       const c = byClient.get(r.clientId) || { id: r.clientId, name: r.client, amount: 0, n: 0, lines: [] };
       c.amount += Number(p.amount); c.n += 1; count += 1;
@@ -306,9 +306,8 @@ function PaidInMonth({ rows, period }) {
               <li key={p.id || i} className="inv-tdssplit">
                 {fmtD(p.date)} · <b>{money2(p.amount)}</b>{' '}
                 {/* eslint-disable-next-line no-nested-ternary */}
-                {p.invoice ? <>→ Invoice <b>{p.invoice.invoiceNumber}</b> dated {fmtD(p.invoice.invoiceDate)} · amount {money2(p.invoice.invoiceValue)}{p.invoice.candidateName ? ` · ${p.invoice.candidateName}` : ''}</>
+                {p.invoice ? <>→ Invoice <b>{p.invoice.invoiceNumber}</b> dated {fmtD(p.invoice.invoiceDate)} · amount {money2(p.invoice.invoiceValue)}{p.invoice.candidateName ? ` · ${p.invoice.candidateName}` : ''} · <span className="inv-paidok">matched</span></>
                   : <span className="inv-paidwarn">→ Not matched to any invoice ({p.kind === 'advance' ? 'advance' : 'extra on the bank line beyond its invoices'})</span>}
-                {p.noReceipt && <span className="inv-paidwarn"> · No payment entry: only marked paid on the invoice</span>}
               </li>
             ))}
           </ul>
