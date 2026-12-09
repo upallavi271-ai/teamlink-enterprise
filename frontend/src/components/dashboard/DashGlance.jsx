@@ -128,6 +128,13 @@ function CandidateGlance({ cand, onClose, onOpenProfile }) {
   const exp = !c ? '' : (yrs > 0 ? `Experienced · ${yrs} year${yrs === 1 ? '' : 's'}` : (yrs === 0 ? 'Fresher' : 'Not recorded'));
   const notice = c && has(c.noticePeriod) ? (/^(immediate|0\b|0 days)/i.test(String(c.noticePeriod)) ? `${c.noticePeriod} (immediate joiner)` : c.noticePeriod) : '';
   const counts = STEP_GROUPS.map(([key, label, fn]) => ({ key, label, value: apps.filter(fn).length }));
+  const byKey = (k) => apps.filter(STEP_GROUPS.find((g) => g[0] === k)[2]);
+  const clientOf = (a) => (a.requirement && a.requirement.client && a.requirement.client.name) || (a.requirement && a.requirement.internal ? 'Internal hiring' : 'a client');
+  const clientsOf = (list) => { const names = [...new Set(list.map(clientOf))]; return names.slice(0, 6).join(', ') + (names.length > 6 ? ` +${names.length - 6} more` : ''); };
+  const inProcess = byKey('process'); const selected = byKey('selected'); const joined = byKey('joined'); const rejected = byKey('rejected');
+  const left = byKey('left'); const hold = byKey('hold');
+  // an interview counts when it was held: a date in the past and not cancelled / no-show
+  const interviewed = apps.filter((a) => a.interviewAt && new Date(a.interviewAt).getTime() <= Date.now() && !['CANCELLED', 'NO_SHOW'].includes(String(a.interviewStatus || '').toUpperCase()));
   const group = STEP_GROUPS.find(([k]) => k === pick);
   const listed = group ? apps.filter(group[2]) : apps;
   return (
@@ -159,12 +166,22 @@ function CandidateGlance({ cand, onClose, onOpenProfile }) {
               ['Source', c.source],
               ['Qualification', c.education], ['Specialization', [c.specialization, c.superSpecialization].filter(has).join(' · ')],
               ['Designation', c.currentDesignation],
+              // ...and the rest in the same box (founder 2026-12-09: "ee particular candidate yokka experience, notice period, reqs, rejected,
+              // joinings etc.. anni kaavali")
+              ['Notice period', notice],
+              ['In process now', inProcess.length ? `${inProcess.length} · ${clientsOf(inProcess)}` : 'None'],
+              ['Interviews attended', interviewed.length ? `${interviewed.length} · ${clientsOf(interviewed)}` : 'None'],
+              ['Selected', selected.length ? `${selected.length} · ${clientsOf(selected)}` : 'None'],
+              ['Joined', joined.length ? joined.map((a) => `${clientOf(a)}${a.joiningDate ? ` (${day(a.joiningDate)})` : ''}`).join(' · ') : 'Not joined'],
+              ['Rejected', rejected.length ? `${rejected.length} time${rejected.length === 1 ? '' : 's'} · ${clientsOf(rejected)}` : 'Never'],
+              ['Dropped / left', left.length ? `${left.length} · ${clientsOf(left)}` : 'None'],
+              ['On hold', hold.length ? `${hold.length} · ${clientsOf(hold)}` : 'None'],
             ]}
           />
           <Facts rows={[
             ['Phone', c.phone], ['Email', c.email],
             ['Current company', c.currentCompany], ['Institute', [c.institute, c.passingYear].filter(has).join(' · ')],
-            ['Current salary', c.currentSalary], ['Expected salary', c.expectedSalary], ['Notice period', notice],
+            ['Current salary', c.currentSalary], ['Expected salary', c.expectedSalary],
             ['Employment type wanted', c.preferredEmploymentType], ['Work mode wanted', c.preferredWorkMode],
             ['Skills', c.skills],
           ]}
