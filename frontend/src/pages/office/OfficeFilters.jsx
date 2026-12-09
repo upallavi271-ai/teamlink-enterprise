@@ -214,7 +214,9 @@ export function OfficeCards({
   const o = recon.outward; const p = recon.position;
   // Founder 2026-11-30: GST to pay is on the INVOICES RAISED (due even before the client pays), less ALL the GST on vendor
   // bills as soon as it is entered ("automatic ga"). The part with no vendor GSTIN is said on the card.
-  const payNow = o.charged - recon.inward.gstPaid;
+  // Founder 2026-12-09: the card takes off the SAME vendor GST the "GST paid to vendors" card shows (kpi.gst), so 1,58,085 - 1,13,189 = 44,895
+  // and not a smaller figure that left out the yearly bills paid in the month.
+  const payNow = o.charged - kpi.gst;
   const noGstin = Math.max(0, recon.inward.gstPaid - recon.inward.claimable);
   const credit = payNow < 0;
   const items = [
@@ -237,7 +239,7 @@ export function OfficeCards({
     {
       // Founder 2026-11-30: one figure - what we have to pay Government (clients' GST less vendors' GST), never below zero.
       k: 'payable', l: 'GST to pay to government', v: money(Math.max(0, payNow)), tone: credit ? 'green' : 'red',
-      s: `GST on invoices ${money(o.charged)} − paid to vendors ${money(recon.inward.gstPaid)}${credit ? ` · nothing to pay, ${money(-payNow)} credit left over` : ''}${noGstin > 0.5 ? ` · ${money(noGstin)} of it has no vendor GSTIN: without it you would pay ${money(Math.max(0, p.payable))}` : ''}`,
+      s: `GST on invoices ${money(o.charged)} − paid to vendors ${money(kpi.gst)}${credit ? ` · nothing to pay, ${money(-payNow)} credit left over` : ''}${noGstin > 0.5 ? ` · ${money(noGstin)} of it has no vendor GSTIN: without it you would pay ${money(Math.max(0, payNow + noGstin))}` : ''}`,
       t: 'GST on every invoice raised in this period, whether or not the client has paid yet, less the GST on vendor bills. The government gives credit only for bills with the vendor GSTIN; check the final figure on the GST portal.',
       x: recon.ourGstin ? `Our GSTIN ${recon.ourGstin}${recon.ourState ? ` · ${recon.ourState}` : ''}` : 'Our GSTIN: not set — add it in Business details',
       xBad: !recon.ourGstin,
