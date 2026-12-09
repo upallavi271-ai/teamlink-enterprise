@@ -38,7 +38,19 @@ const flagOn = (v) => /^(1|true|yes|on)$/i.test(String(v || '').trim());
 // OFF until it is set in backend/.env: it changes their Green Start role at the next sign-in, and they lose the other Team Leader screens there too (Templates, Automation ...),
 // so the owner approves it first. HR keeps its role (its staff list is not a customer list). An Admin is never changed.
 const CUSTOMERS_TL_ONLY_KINDS = ['view', 'bde', 'marketing'];
-const staffRoleFor = (kind) => (((kind === 'recruiter' && flagOn(process.env.OMNI_ROLE_BY_KIND)) || (CUSTOMERS_TL_ONLY_KINDS.includes(kind) && flagOn(process.env.OMNI_CUSTOMERS_TL_ONLY))) ? RECRUITER_ROLE : ROLE);
+// REPLIES ONLY TO THE PERSON WHO SENT THE PROMOTION, BDE ACCOUNT (founder 2026-12-09: "BDE account lo recruiters campaign response aa recruiters matrame kanipinchali, account andaru use chesthe response andhariki kanipinchakudadhu";
+// answered: BDE people yes, BDE TL + Admins see all, replies with no campaign go to the BDE TL + Admins only, the latest sender keeps a chat). Green Start already gives every chat to the person who sent
+// the latest campaign to that customer (and a reply to the same person), but its "Team Leader" role holds conversations.view_all, so the 8 BDE people who open the shared BDE workspace as Team Leader
+// saw every chat. Its "Recruiter" role sees only the chats assigned to them and only their own campaigns. With OMNI_BDE_OWN_REPLIES=1 a login of the BDE kind opens the BDE workspace as "Recruiter"
+// (the BDE TL stays Team Leader and sees all, Admins stay Organization Admin). OFF until it is set in backend/.env: it changes their Green Start role at the next sign-in, so the founder approves
+// it first (with the names). Only when the workspace opened is the BDE department's (depts is the set loginFor works out; a BDE-kind login of another department is not touched).
+const BDE_OWN_REPLIES_KIND = 'bde';
+const staffRoleFor = (kind, depts) => {
+  if (kind === 'recruiter' && flagOn(process.env.OMNI_ROLE_BY_KIND)) return RECRUITER_ROLE;
+  if (CUSTOMERS_TL_ONLY_KINDS.includes(kind) && flagOn(process.env.OMNI_CUSTOMERS_TL_ONLY)) return RECRUITER_ROLE;
+  if (kind === BDE_OWN_REPLIES_KIND && flagOn(process.env.OMNI_BDE_OWN_REPLIES) && (!depts || (typeof depts.has === 'function' && depts.has('bde')))) return RECRUITER_ROLE;
+  return ROLE;
+};
 // Super Admin / Admin / developer open Omni-Channel with THEIR OWN email (founder 2026-11-06: "when i open the developer page so omnichannel also open same email"):
 // that account is an Organization Admin of every workspace, so it sees everything the company account sees. The company account stays for TeamLink's background sync only.
 const ADMIN_ROLE = 'organization_admin';
@@ -316,7 +328,14 @@ async function rememberStaff(email, role, wsIds) {
   const k = `${email}|${role}`;
   const rec = { ws: wsKey(wsIds), at: Date.now() };
   staffChecked.set(k, rec);
-  await putSetting(STAFF_KEY, { ...(await getSetting(STAFF_KEY, {})), [k]: rec }).catch(() => {}); // only a shortcut: losing it costs one more check
+  // a person confirmed with THIS role is no longer "confirmed" with another one: when a role switch is turned on or off, the next sign-in must set the role again, never trust a record of the old role
+  const kept = { ...(await getSetting(STAFF_KEY, {})), [k]: rec };
+  for (const other of [ROLE, RECRUITER_ROLE, ADMIN_ROLE]) {
+    if (other === role) continue; // eslint-disable-line no-continue
+    delete kept[`${email}|${other}`];
+    staffChecked.delete(`${email}|${other}`);
+  }
+  await putSetting(STAFF_KEY, kept).catch(() => {}); // only a shortcut: losing it costs one more check
 }
 // Green Start is busy or restarting (not a refusal of this person): too many requests, a server error, not running
 const gsBusy = (err) => {
@@ -376,7 +395,7 @@ async function loginFor(reqUser) {
   const own = String(u.email || '').trim().toLowerCase();
   let kind = 'none';
   try { kind = A.kind(reqUser); } catch { /* keep none */ }
-  const staffRole = staffRoleFor(kind);
+  const staffRole = staffRoleFor(kind, mine);
   let wsIds = []; let deptName = ''; let wsName = '';
   let busy = false; // Green Start was busy or restarting (not a "no" for this person): say so, never "no workspace yet"
   const BUSY_WORDS = 'Omni-Channel is busy just now (many people are opening it at once). Try again in a minute.';
