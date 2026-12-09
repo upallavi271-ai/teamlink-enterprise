@@ -707,6 +707,14 @@ export default function RequirementDetail() {
   // --- tab bodies ------------------------------------------------------------
   const overview = (
     <>
+      {/* JOB DESCRIPTION, ITS OWN CARD (founder 2026-11-30: "ilaa ravali job description" - as on NISH): the title and one button that opens (founder 2026-12-09: "keep this at top" - the first card of the page)
+          the description; "Where it is posted" and Share stay in the card below. */}
+      {!BRAND.itStaffing && (
+        <div className="card section" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div style={{ flex: '1 1 420px' }}><b style={{ fontSize: 13 }}>Job description</b></div>
+          <button className="btn btn-sm" onClick={() => setDialog('jd')}>Job description</button>
+        </div>
+      )}
       {/* The status is the chip in the header (no lifecycle strip, 2026-10-03). */}
       <div className="card section">
         {/* Pause (reason + date) / Resume / Close (filled or cancelled) /
@@ -838,14 +846,6 @@ export default function RequirementDetail() {
       {!BRAND.itStaffing && <JobPostingCard jobId={r.id} title={r.title} canPost={can(user, 'ats', 'requirements', 'Job Posting', 'edit')} onChanged={load} onPost={() => setPostStepOpen(true)} />}
       {!BRAND.itStaffing && postStepOpen && <PostStepDialog job={{ id: r.id, title: r.title, reqCode: r.reqCode, tlId: r.tlId, recruiterId: r.recruiterId, recruiter: r.recruiter, department: r.department }} sources={String(r.postingSources || '').split(',').map((x) => x.trim()).filter(Boolean)} canAssign={!!p.assign} onClose={() => setPostStepOpen(false)} onChanged={load} />}
 
-      {/* JOB DESCRIPTION, ITS OWN CARD (founder 2026-11-30: "ilaa ravali job description" - as on NISH): the title and one button that opens
-          the description; "Where it is posted" and Share stay in the card below. */}
-      {!BRAND.itStaffing && (
-        <div className="card section" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-          <div style={{ flex: '1 1 420px' }}><b style={{ fontSize: 13 }}>Job description</b></div>
-          <button className="btn btn-sm" onClick={() => setDialog('jd')}>Job description</button>
-        </div>
-      )}
       <div className="card section" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         {BRAND.itStaffing ? <div style={{ flex: '1 1 420px' }}><b style={{ fontSize: 13 }}>Job description</b></div> : (
         <div style={{ flex: '1 1 420px' }}>

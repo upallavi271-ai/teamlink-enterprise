@@ -29,3 +29,5 @@ button.dg-count:disabled{cursor:default}
 .dg-pick-row{display:block;text-align:left;padding:7px 10px;border:0;background:none;font:inherit;cursor:pointer}
 .dg-pick-row:hover{background:var(--card2,#eef1f5)}
 .dg-pick-empty{padding:8px 10px;color:var(--ink-soft,#53637a)}
+/* the key answers about one candidate (founder 2026-12-09) */
+.dg-key{background:var(--paper-sunk,#f6f8fb);border:1px solid var(--line,#dde3ec);border-radius:10px;padding:10px 12px}

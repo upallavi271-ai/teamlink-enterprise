@@ -227,3 +227,6 @@
 .ah-reqf .lph-facet:first-child{flex:1 1 240px}
 .ah-reqf input[type="search"]{width:100%}
 @media(max-width:560px){.ah-reqf .lph-facet{flex:1 1 100%}}
+/* the Candidates page's filters on the dashboard (CandFilterRow.jsx, founder 2026-12-09) */
+.ah-candf{background:var(--paper-raised,#fff);border:1px solid var(--line,#dde3ec);border-radius:12px;padding:10px 14px 4px;margin:0 0 14px}
+.ah-candf-t{font-size:12px;font-weight:700;color:var(--ink-soft,#53637a);margin:0 0 6px}

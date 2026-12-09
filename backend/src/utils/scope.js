@@ -817,7 +817,11 @@ function bdeDeskShareWhere(user, s) {
   if (s.atsRole !== 'BDE' || isBdeTl(user)) return null;
   const depts = s.bdeDeskRequirementDepartments || [];
   if (!depts.length) return null;
-  return user.atsBdeSplit ? { requirement: { department: { in: depts } }, stage: { in: SPLIT_SHARED_STAGES } } : { requirement: { department: { in: depts } } };
+  // ...and one REJECTED after an interview (founder 2026-12-09, "This record is outside your access scope" on Send feedback): the seat that
+  // saved the client's Rejected feedback must still send it, see it in the calendar and in its history
+  return user.atsBdeSplit
+    ? { requirement: { department: { in: depts } }, OR: [{ stage: { in: SPLIT_SHARED_STAGES } }, { stage: 'REJECTED', interviewAt: { not: null } }] }
+    : { requirement: { department: { in: depts } } };
 }
 function bdeStageWhere() {
   return {

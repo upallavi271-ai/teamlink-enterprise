@@ -32,6 +32,7 @@ import DashboardOfPicker from './DashboardOfPicker.jsx'; // Super Admin: see ano
 import RemindersGoingOutCard from '../reminders/RemindersGoingOutCard.jsx'; // "Reminders going out": the scheduled messages to candidates, today and tomorrow (2026-11-20)
 import DashGlance, { CandidatePick } from './DashGlance.jsx'; // one candidate / one client: the whole picture at the top (founder 2026-12-09)
 import ReqFilterRow, { REQ_FILTER_KEYS } from './ReqFilterRow.jsx'; // the Requirements page's filters (founder 2026-12-09)
+import CandFilterRow, { CAND_KEYS, CAND_PREFIX } from './CandFilterRow.jsx'; // the Candidates page's filters (founder 2026-12-09)
 import './atsHome.css';
 
 // ---------------------------------------------------------------------------
@@ -390,9 +391,11 @@ const EXTRA_FILTERS = [
   ['eduTeam', 'Education team'],
   // the Requirements page's filters (ReqFilterRow.jsx, backend utils/atsReqFilters.js; founder 2026-12-09)
   ...REQ_FILTER_KEYS,
+  // the Candidates page's filters (CandFilterRow.jsx, backend utils/atsCandFilters.js; founder 2026-12-09)
+  ...CAND_KEYS.map((k) => [CAND_PREFIX + k, k]),
 ];
 // drawn as dropdowns on the filter row, so no extra chip for them
-const ROW_KEYS = new Set(['hiring', 'priority', ...REQ_FILTER_KEYS.map(([k]) => k)]);
+const ROW_KEYS = new Set(['hiring', 'priority', ...REQ_FILTER_KEYS.map(([k]) => k), ...CAND_KEYS.map((k) => CAND_PREFIX + k)]);
 // The Date range choices of THIS dashboard (the server also reads last_month and
 // this_quarter; every number, the lists and the Export follow the one picked).
 const RANGES = PRESETS; // the shared list (utils/dateRanges.js): same words on every screen
@@ -471,7 +474,9 @@ export default function AtsHome() {
   // "Clear filters": every filter on the bar AND the Team lead / old-link ones, back to This month.
   const clearAll = () => setSp((prev) => {
     const p = new URLSearchParams(prev);
-    ['department', 'range', 'from', 'to', 'clientId', 'recruiterId', 'bdeId', ...EXTRA_FILTERS.map(([k]) => k)].forEach((k) => p.delete(k));
+    // (2026-12-09 "clear filters chesthunte povatledhu": the bar's Location / Experience / Positions / Joining filters stayed on)
+    ['department', 'range', 'from', 'to', 'clientId', 'recruiterId', 'bdeId', 'jobType', 'city', 'positions', 'exp', 'immediate', 'expYears', 'expFrom', 'expTo', 'locCur', 'locPref',
+      ...EXTRA_FILTERS.map(([k]) => k)].forEach((k) => p.delete(k));
     return p;
   }, { replace: true });
   const opts = (data && data.filterOptions) || {};
@@ -663,6 +668,7 @@ export default function AtsHome() {
           showHiring={!(data && (data.filtersHidden || []).includes('hiring'))}
           showAgreement={!!(data && data.agreementFilter)}
         />
+        <CandFilterRow sp={sp} setSp={setSp} department={f.department} clientId={f.clientId} />
         <DashGlance
           cand={oneCand}
           clientId={f.clientId && !String(f.clientId).includes(',') ? String(f.clientId) : null}

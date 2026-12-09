@@ -17,11 +17,12 @@ import './dashGlance.css';
 const day = (v) => { if (!v) return ''; const s = String(v); if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return new Date(`${s}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }); const d = new Date(v); return Number.isNaN(d.getTime()) ? s : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }); };
 const has = (v) => v !== null && v !== undefined && String(v).trim() !== '';
 
-function Facts({ rows }) {
-  const shown = rows.filter(([, v]) => has(v));
+function Facts({ rows, all = false, className = '' }) {
+  // all: every row, "Not recorded" for a missing one (the founder's key questions about a candidate always answered)
+  const shown = all ? rows.map(([k, v]) => [k, has(v) ? v : 'Not recorded']) : rows.filter(([, v]) => has(v));
   if (!shown.length) return null;
   return (
-    <dl className="dg-facts">
+    <dl className={`dg-facts${className ? ` ${className}` : ''}`}>
       {shown.map(([k, v]) => (
         <div key={k} className="dg-fact"><dt>{k}</dt><dd>{v}</dd></div>
       ))}
@@ -145,14 +146,27 @@ function CandidateGlance({ cand, onClose, onOpenProfile }) {
       {!c && !err && <div className="small-muted">Loading…</div>}
       {c && (
         <>
+          {/* THE KEY ANSWERS FIRST (founder 2026-12-09: how many requirements, fresher or experienced, current / preferred location, which year
+              the profile came to us, from which source, qualification, specialization, designation) - always shown, "Not recorded" when missing */}
+          <Facts
+            all
+            className="dg-key"
+            rows={[
+              ['Requirements', `${apps.length} requirement${apps.length === 1 ? '' : 's'}${apps.length ? ` · ${new Set(apps.map((a) => a.requirement && a.requirement.client && a.requirement.client.name).filter(Boolean)).size} client(s)` : ''}`],
+              ['Fresher / experienced', exp === 'Not recorded' ? '' : exp],
+              ['Current location', c.location], ['Preferred location', c.preferredLocation],
+              ['Profile came to us', c.createdAt ? `${new Date(c.createdAt).getFullYear()} · ${day(c.createdAt)}` : ''],
+              ['Source', c.source],
+              ['Qualification', c.education], ['Specialization', [c.specialization, c.superSpecialization].filter(has).join(' · ')],
+              ['Designation', c.currentDesignation],
+            ]}
+          />
           <Facts rows={[
             ['Phone', c.phone], ['Email', c.email],
-            ['Current location', c.location], ['Preferred location', c.preferredLocation],
-            ['Experience', exp], ['Current company', c.currentCompany], ['Designation', c.currentDesignation],
-            ['Qualification', c.education], ['Specialization', [c.specialization, c.superSpecialization].filter(has).join(' · ')], ['Institute', [c.institute, c.passingYear].filter(has).join(' · ')],
+            ['Current company', c.currentCompany], ['Institute', [c.institute, c.passingYear].filter(has).join(' · ')],
             ['Current salary', c.currentSalary], ['Expected salary', c.expectedSalary], ['Notice period', notice],
             ['Employment type wanted', c.preferredEmploymentType], ['Work mode wanted', c.preferredWorkMode],
-            ['Skills', c.skills], ['Source', c.source], ['Added on', day(c.createdAt)],
+            ['Skills', c.skills],
           ]}
           />
           <Counts items={counts} picked={pick} onPick={setPick} />
