@@ -855,13 +855,21 @@ export default function InterviewCalendar() {
     }
   }
 
-  const advance = (row, to) => act(
+  const advance = (row, to, then = null) => act(
     () => api.patch(`/ats/interviews/${row.id}/advance`, { to }),
     to === 'CONFIRMED' ? 'Saved. Interview confirmed.'
       : to === 'STARTED' ? 'Saved. Interview started.'
         : to === 'COMPLETED' ? `Saved. ${row.candidate.name}'s interview is done — add feedback.`
           : `Saved. Interview ${interviewStatusLabel(to).toLowerCase()}.`,
+    then,
   );
+  // RESCHEDULED: DONE OR NOT DONE (founder 2026-12-09: "reschedule ayina candidates ... valla names pakkana interview done / not done ani raavali,
+  // done antey add feedback raavali (done lo vundali), not done antey malli reschedule cheyyali anukuntey cheseylaaga vundali"):
+  // Done marks the interview done (it moves to Completed) and opens the feedback window straight away; Not done opens the
+  // "did not happen" window, where a new time can be booked.
+  const doneThenFeedback = (row) => advance(row, 'COMPLETED', canFeedback ? () => setDialog({ kind: 'feedback', row: { ...row, status: 'PENDING_FEEDBACK' } }) : null);
+  const movedRows = useMemo(() => filtered.filter((r) => clientInView('moved', r))
+    .sort((a, b) => String(a.interviewAt || '').localeCompare(String(b.interviewAt || ''))), [filtered]);
 
   // --- v4 LAYOUT (2026-10-08, the reference): header → 5 KPI tiles → filter
   // bar → mini month + quick filters | Day / Week / Month grid | interview
@@ -1124,6 +1132,38 @@ export default function InterviewCalendar() {
         />
       </KpiRow>
 
+      {/* RESCHEDULED (founder 2026-12-09): every rescheduled interview still open, its new time, and Interview done / not done beside the name */}
+      {loaded && movedRows.length > 0 && (
+        <AkPanel
+          className="iv4-moved"
+          title={`Rescheduled — ${movedRows.length.toLocaleString('en-IN')}`}
+          sub="Interview done opens the feedback and moves it to Completed. Interview not done: say why, and book a new time if you want."
+          action={movedRows.length > 8 ? { label: 'Open the full list', onClick: () => openList('moved') } : undefined}
+        >
+          <div className="tbl-wrap iv4-moved-tbl">
+            <table>
+              <thead><tr><th>Candidate</th><th>Client</th><th>New time</th><th>Actions</th></tr></thead>
+              <tbody>
+                {movedRows.map((r) => (
+                  <tr key={r.id}>
+                    <td className="row-link">
+                      <a href={`/candidates/${r.candidate.id}`} onClick={(e) => { e.preventDefault(); showCand(r); }}>{r.candidate.name}</a>
+                      <div className="ivv3-sub2" title={r.requirement.title}>{r.requirement.title}{r.requirement.reqCode ? ` · ${r.requirement.reqCode}` : ''}</div>
+                    </td>
+                    <td>{r.requirement.client?.name || 'TeamLink (internal)'}{r.requirement.department && <div className="ivv3-sub2">{r.requirement.department}</div>}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      {r.interviewAt ? <><b>{fmtTime(r.interviewAt)}</b><div className="ivv3-sub2">{fmtDate(r.interviewAt)}</div></> : 'No time yet'}
+                      {r.rescheduleCount > 0 && <div className="ivv3-sub2" title="Times rescheduled">{`Moved ${r.rescheduleCount}×`}</div>}
+                    </td>
+                    <td>{canRun ? <Actions row={r} advance={advance} onDone={doneThenFeedback} setDialog={setDialog} canFeedback={canFeedback} canBook={canAct} onStarted={load} /> : <span className="small-muted">—</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </AkPanel>
+      )}
+
       <StepApprovals step={step} onDone={stepDone} startOpen={searchParams.get('approvals') === '1'} />
 
       {/* FILTER BAR — Department · Client · Job · Interview type · Status ·
@@ -1202,7 +1242,7 @@ export default function InterviewCalendar() {
           onClear={() => setSelId(null)}
           onOpenCandidate={showCand}
           onFull={(r) => setDialog({ kind: 'detail', row: r })}
-          actions={shownRow && canRun ? <div className="iv4-det-acts"><Actions row={shownRow} advance={advance} setDialog={setDialog} onNextRound={bookNext} canFeedback={canFeedback} canBook={canAct} onStarted={load} onSend={canFeedback ? setSendFor : null} /></div> : null}
+          actions={shownRow && canRun ? <div className="iv4-det-acts"><Actions row={shownRow} advance={advance} onDone={doneThenFeedback} setDialog={setDialog} onNextRound={bookNext} canFeedback={canFeedback} canBook={canAct} onStarted={load} onSend={canFeedback ? setSendFor : null} /></div> : null}
         />
       </div>
 
@@ -1457,7 +1497,7 @@ export default function InterviewCalendar() {
                           <StepMove row={r} step={step} selected={decisionOf(r) === 'Selected'} onDone={stepDone} />
                         </td>
                         <td style={{ whiteSpace: 'nowrap' }}>
-                          {!canRun ? <span className="small-muted">—</span> : <Actions row={r} advance={advance} setDialog={setDialog} onNextRound={bookNext} canFeedback={canFeedback} canBook={canAct} onStarted={load} onSend={canFeedback ? setSendFor : null} />}
+                          {!canRun ? <span className="small-muted">—</span> : <Actions row={r} advance={advance} onDone={doneThenFeedback} setDialog={setDialog} onNextRound={bookNext} canFeedback={canFeedback} canBook={canAct} onStarted={load} onSend={canFeedback ? setSendFor : null} />}
                         </td>
                       </tr>
                     ))}
@@ -1675,9 +1715,16 @@ function RowFeedback({ r }) {
 }
 
 function Actions({
-  row, advance, setDialog, onNextRound = null, canFeedback = true, canBook = true, onStarted = null, onSend = null,
+  row, advance, setDialog, onNextRound = null, canFeedback = true, canBook = true, onStarted = null, onSend = null, onDone = null,
 }) {
   const st = row.status;
+  // a rescheduled interview: Interview done (then the feedback) / Interview not done (book again if wanted) - founder 2026-12-09
+  const movedBtns = st === 'RESCHEDULED' && !DECIDED_STAGES.includes(row.stage) && (canBook || canFeedback) ? (
+    <>
+      <button type="button" className="btn btn-sm btn-primary" onClick={() => (onDone ? onDone(row) : advance(row, 'COMPLETED'))}>Interview done</button>{' '}
+      <button type="button" className="btn btn-sm" title="The interview did not happen: say why, and book a new time if you want" onClick={() => setDialog({ kind: 'feedback', row, notDone: true })}>Interview not done</button>{' '}
+    </>
+  ) : null;
   const next = INTERVIEW_NEXT[st];
   const nextLabel = next === 'CONFIRMED' ? 'Confirm' : next === 'STARTED' ? 'Start' : 'Interview done';
   // ONE CLICK TO DONE (founder 2026-11-30: "bde interview book chesthey adhi ipovali"): a booked interview can be marked done straight
@@ -1692,7 +1739,8 @@ function Actions({
   if (passed) {
     return (
       <>
-        {canFeedback && <><button className="btn btn-sm btn-primary" onClick={() => setDialog({ kind: 'feedback', row })}>Add feedback</button>{' '}</>}
+        {movedBtns}
+        {canFeedback && !movedBtns && <><button className="btn btn-sm btn-primary" onClick={() => setDialog({ kind: 'feedback', row })}>Add feedback</button>{' '}</>}
         {/* the slot has passed: mark it done in one click (2026-12-01), the feedback can follow */}
         {doneNow && (canBook || canFeedback) && <><button type="button" className="btn btn-sm" onClick={() => advance(row, 'COMPLETED')}>Interview done</button>{' '}</>}
         {doneNow && (canBook || canFeedback) && <><button type="button" className="btn btn-sm" title="The interview did not happen: say why, and book a new time if you want" onClick={() => setDialog({ kind: 'feedback', row, notDone: true })}>Interview not done</button>{' '}</>}
@@ -1706,7 +1754,8 @@ function Actions({
   if (['CANCELLED', 'NO_SHOW', 'RESCHEDULED'].includes(st)) {
     return (
       <>
-        {canBook && <><button className="btn btn-sm btn-primary" onClick={() => setDialog({ kind: 'reschedule', row })}>Reschedule</button>{' '}<button className="btn btn-sm" onClick={() => setDialog({ kind: 'edit', row })}>Edit</button>{' '}</>}
+        {movedBtns}
+        {canBook && <><button className={`btn btn-sm${movedBtns ? '' : ' btn-primary'}`} onClick={() => setDialog({ kind: 'reschedule', row })}>Reschedule</button>{' '}<button className="btn btn-sm" onClick={() => setDialog({ kind: 'edit', row })}>Edit</button>{' '}</>}
         {st === 'RESCHEDULED' && <><button className={'btn btn-sm' + (canBook ? '' : ' btn-primary')} onClick={() => advance(row, 'CONFIRMED')}>Confirm</button>{' '}</>}
         <button className="btn btn-sm btn-ghost" onClick={() => setDialog({ kind: 'tell', row })}>Tell them</button>{' '}
         <button className="btn btn-sm btn-ghost" onClick={() => setDialog({ kind: 'history', row })}>History</button>
