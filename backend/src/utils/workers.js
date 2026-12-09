@@ -162,6 +162,9 @@ const CONFIRMED_NAMES = new Map([
   //   name her "B.Sneha" (seat EDU-1, Bapanapalli); the short form did not reach her login, so 14 joinings sat under a name of their own.
   //   (G. Sneha of 2025 is another person and stays as she is.)
   ['b.sneha', 'sneha bharghavi bapanapalli'],
+  //   2026-12-09 "koushik oka joining icharu, swetha koushika - but ikkada chupinchtlehdu": the joinings sheet wrote "Koushik" (MED-5);
+  //   the only Koushik login is B Koushik, and his own application holds Dr. Swetha Koshika (Nova, joined 9 Nov 2026).
+  ['koushik', 'b koushik'],
 ]);
 
 // EDUCATION'S TWO TEAMS GO BY THE SEAT (founder 2026-11-10: "edu1 to edu5 usha team - edu team a, edu6 to edu10 sirisha team -
