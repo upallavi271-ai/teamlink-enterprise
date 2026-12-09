@@ -1006,6 +1006,12 @@ function boolHayOf(c, bde = false) {
     .filter(Boolean).join(' ').toLowerCase();
 }
 // The search part of the list's filters: { search, bool, resumeHits, searchMode, searchError }. Plain words: unchanged.
+// MORE FILTERS (founder 2026-12-09, utils/atsMoreFilters.js): ?city= (lives there OR is on a job there), ?positions=, ?exp=, ?immediate=
+async function moreOf(q) {
+  const MF = require('../utils/atsMoreFilters'); // eslint-disable-line global-require
+  const mf = MF.parse(q || {});
+  return MF.any(mf) ? { mf, ix: await MF.index(), MF } : null;
+}
 async function searchCtxOf(user, raw, personIds) {
   const text = String(raw || '').trim();
   const ctx = { search: text.toLowerCase(), personIds, searchMode: text ? 'plain' : null };
@@ -1040,6 +1046,7 @@ function searchHit(r, ctx) {
 const HIRING_OK = (csv, employmentType) => { const AP = require('../utils/atsProfile'); const want = String(csv || '').split(',').map(AP.hiringTypeOf).filter(Boolean); return !want.length || want.includes(AP.hiringTypeOf(employmentType)); }; // eslint-disable-line global-require
 function rowMatches(r, q, ctx, { skipStage = false } = {}) {
   if (ctx.search && !searchHit(r, ctx)) return false;
+  if (ctx.more && !ctx.more.MF.candOk(ctx.more.ix, ctx.more.mf, r.id)) return false;
   if (q.location && !MP.multiHas(q.location, r.location)) return false;
   if (q.new === '1' && !isNewRow(r)) return false;
   if (q.source && !sourceSetOf(q.source).has(r.sourceKey)) return false;
@@ -1359,6 +1366,7 @@ function pipelineStageMatches(r, q) {
 }
 function pipelineRowMatches(r, q, ctx, { skipStage = false } = {}) {
   if (ctx.search && !searchHit(r, ctx)) return false;
+  if (ctx.more && !ctx.more.MF.appOk(ctx.more.ix, ctx.more.mf, r.candidateId, r.requirementId)) return false;
   if (q.location && !MP.multiHas(q.location, r.location)) return false;
   if (q.new === '1' && !isNewRow(r)) return false;
   if (q.source && !sourceSetOf(q.source).has(r.sourceKey)) return false;
@@ -1574,6 +1582,7 @@ async function pipelineCore(req, sub, built) {
   const quick = QUEUES[q.quick] ? q.quick : null;
   const att = hasPersonQuery(q) ? await attributedApplications(req.user, q) : null;
   const ctx = await searchCtxOf(req.user, q.search, att ? att.ids : null);
+  ctx.more = await moreOf(q);
   // cand7_: archived people are not part of any pipeline count.
   const all0 = q.archived === '1' ? built.rows : built.rows.filter((r) => !r.archived);
   // AUTO-SCREEN RESULT (utils/autoScreen.js, 2026-11-23): ?screening=pass,review,notsuitable,none (r.id is the application)
@@ -1741,6 +1750,7 @@ async function masterCore(req, sub, snap, all) {
   if (q.eduTeam) await SEAT.seatMap(); // the seats behind Team A / B
   const att = hasPersonQuery(q) ? await attributedApplications(req.user, q) : null;
   const ctx = await searchCtxOf(req.user, q.search, att ? att.ids : null);
+  ctx.more = await moreOf(q);
   if (q.contactedFrom || q.contactedTo) ctx.fxContact = await contactDayMap(req.user); // last-contacted day per person (the People rows carry none)
   const days = inactiveDaysOf(q);
   const cutoff = Date.now() - days * 86400000;
@@ -1894,6 +1904,7 @@ async function masterSourceFacet(user, q) {
   const sub = MASTER_SUBS.includes(String(q.sub || '').toLowerCase()) ? String(q.sub).toLowerCase() : 'all';
   const att = hasPersonQuery(q) ? await attributedApplications(user, q) : null;
   const ctx = await searchCtxOf(user, q.search, att ? att.ids : null);
+  ctx.more = await moreOf(q);
   const all = await pagedRowsFor(user);
   const qq = { ...q, stage: '', followUp: '', source: '' };
   const days = inactiveDaysOf(q);
@@ -1931,6 +1942,7 @@ async function peopleFor(user, q, skip = [], personCache = new Map()) {
     ids = await personCache.get(key);
   }
   const ctx = await searchCtxOf(user, qq.search, ids);
+  ctx.more = await moreOf(qq);
   const all = await pagedRowsFor(user);
   return { all, rows: all.filter((r) => r.profileStatus !== 'Archived' && rowMatches(r, qq, ctx)) };
 }

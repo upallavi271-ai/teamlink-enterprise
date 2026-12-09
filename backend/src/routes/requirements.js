@@ -670,6 +670,9 @@ async function listWhere(req) {
   }
   // NISH (IT staffing, utils/atsProfile.js): ?jobType=Contract,Full Time - the requirement's employment type
   { const hw = require('../utils/atsProfile').requirementHiringWhere(q.jobType); if (hw) and.push(hw); } // eslint-disable-line global-require
+  // MORE FILTERS (founder 2026-12-09, utils/atsMoreFilters.js): ?city= (the job's place, else its client's), ?positions=, ?exp= / ?immediate=
+  // (a requirement with such a person on it)
+  { const MF = require('../utils/atsMoreFilters'); const mf = MF.parse(q); if (MF.any(mf)) and.push({ id: { in: await MF.idsWhere(mf, 'requirement') } }); } // eslint-disable-line global-require
   // spec D: Qualification / Specialization filters (master ids).
   // MANY VALUES per filter (founder 2026-11-20): OR inside one filter, AND across filters (utils/multiParam.js)
   const MP = require('../utils/multiParam'); // eslint-disable-line global-require

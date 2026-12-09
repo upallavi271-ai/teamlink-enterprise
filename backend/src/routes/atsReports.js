@@ -283,6 +283,8 @@ const FILTER_KEYS = [
   'people',
   // NISH (IT staffing): Contract / Full Time / Contract to Hire = the requirement's employmentType (only an it-staffing screen sends it)
   'jobType',
+  // MORE FILTERS (founder 2026-12-09, utils/atsMoreFilters.js): city (where the person lives OR where the job is), positions, exp, immediate
+  'city', 'positions', 'exp', 'immediate',
 ];
 // The person filters take the ATS-wide values ("id:<userId>" / "name:<name>",
 // utils/workers.js) as well as this report's own keys ("u:…" / "n:…").
@@ -488,6 +490,15 @@ async function loadContext(user, f, { appDate = 'createdAt' } = {}) {
   const now = new Date();
   const today = now.toISOString().slice(0, 10);
   await resolveReportPeople(f);
+  if (f.moreAppIds === undefined) { // the more filters: the applications and requirements that match them (once per filter set)
+    const MF = require('../utils/atsMoreFilters'); // eslint-disable-line global-require
+    const mf = MF.parse({ city: f.city, positions: f.positions, exp: f.exp, immediate: f.immediate });
+    f.moreAppIds = null; f.moreReqIds = null;
+    if (MF.any(mf)) {
+      [f.moreAppIds, f.moreReqIds] = await Promise.all([MF.idsWhere(mf, 'application'), MF.idsWhere(mf, 'requirement')]);
+      f.narrow.push({ id: { in: f.moreAppIds } });
+    }
+  }
   await JRULE.refresh(); // utils/joinedRule.js: a person whose record says Dropped is not a Joined person in any report
   const appWhere = applicationsWhere(user, f, appDate);
   // The company-wide rows are shared (utils/reportAggregates.js); the scope is
@@ -684,6 +695,9 @@ async function loadContext(user, f, { appDate = 'createdAt' } = {}) {
   // requirements.
   const reqsWithApps = new Set(list.map((x) => x.req.id));
   let reqs = [...reqMap.values()];
+  // the more filters (Location / Positions / Freshers / Immediate): the requirements the Requirements page lists for them. Not applied
+  // to reqMap itself: a Hyderabad candidate on a Bengaluru job is still a Hyderabad application (Location = lives there OR job there).
+  if (f.moreReqIds) { const keep = new Set(f.moreReqIds); reqs = reqs.filter((r) => keep.has(r.id)); }
   if (f.period) {
     const within = dateRange.dateTimeIn(f.period);
     reqs = reqs.filter((r) => r.createdAt >= within.gte && r.createdAt < within.lt);

@@ -256,6 +256,7 @@ const EMPTY_FILTERS = {
   dstatus: '',
   // NISH (IT staffing): Contract / Full Time / Contract to Hire (the bar's Hiring type; never set on TeamLink)
   jobType: '',
+  city: '', positions: '', exp: '', immediate: '', // more filters of the shared bar (founder 2026-12-09)
 };
 
 // Only Open or Closed is ever shown (2026-10-13).
@@ -544,7 +545,8 @@ export default function Requirements() {
     { key: 'search', label: 'Search', value: filters.search, onRemove: () => removeFilter({ search: '' }) },
     { key: 'client', label: 'Client', value: filters.clientId ? clientName(filters.clientId) : '', onRemove: () => removeFilter({ clientId: '' }) },
     { key: 'bde', label: 'Client manager (BDE)', value: filters.bde ? (workers.bdes?.find?.((w) => w.value === filters.bde)?.name || splitPersonValue(filters.bde).name || 'Selected person') : '', onRemove: () => removeFilter({ bde: '' }) },
-    { key: 'location', label: 'Location', value: filters.location, onRemove: () => removeFilter({ location: '' }) },
+    { key: 'location', label: "Job's own location", value: filters.location, onRemove: () => removeFilter({ location: '' }) },
+    { key: 'city', label: 'Location', value: filters.city, onRemove: () => removeFilter({ city: '' }) },
     { key: 'clientState', label: 'State', value: filters.clientState, onRemove: () => removeFilter({ clientState: '' }) },
     { key: 'clientDistrict', label: 'District', value: filters.clientDistrict, onRemove: () => removeFilter({ clientDistrict: '' }) },
     { key: 'workStatus', label: 'Work status', value: filters.workStatus, onRemove: () => removeFilter({ workStatus: '' }) },
@@ -1021,6 +1023,7 @@ export default function Requirements() {
     recruiterId: idOf(h.recruiter),
     bdeId: idOf(filters.bde),
     jobType: filters.jobType || '',
+    city: filters.city || '', positions: filters.positions || '', exp: filters.exp || '', immediate: filters.immediate || '',
   };
   const setBar = (v) => {
     const range = v.range || '';
@@ -1032,6 +1035,7 @@ export default function Requirements() {
       : { ...h, recruiter: toIds(v.recruiterId) };
     removeFilter({
       clientId: v.clientId || '', bde: toIds(v.bdeId), from: d.from || '', to: d.to || '', jobType: v.jobType || '',
+      city: v.city || '', positions: v.positions || '', exp: v.exp || '', immediate: v.immediate || '',
     }, nextH);
   };
   const panel = (
@@ -1059,7 +1063,7 @@ export default function Requirements() {
       {canFilter.hiring && <FacetSelect multi stacked label="Client / Internal" allLabel="Client and internal" value={filters.type} options={fo('type')} onChange={(v) => setDraftFilter({ type: v })} />}
       {role !== 'accounts' && <FacetSelect multi stacked label="Status" allLabel="All status" value={filters.status} options={fo('status')} onChange={(v) => setDraftFilter({ status: v })} />}
       <FacetSelect multi stacked label="Priority" allLabel="All priority" value={filters.priority} options={priorityOptions} onChange={(v) => setDraftFilter({ priority: v })} />
-      {role !== 'accounts' && <FacetSelect multi stacked label="Location" allLabel="All locations" value={filters.location} options={fo('location')} onChange={(v) => setDraftFilter({ location: v })} />}
+      {role !== 'accounts' && <FacetSelect multi stacked label="Job's own location" allLabel="All, as typed on the job" value={filters.location} options={fo('location')} onChange={(v) => setDraftFilter({ location: v })} />}
       {/* the client's State / District / Work status, as on the Clients page (founder 2026-12-03: "ee filters anni ... requirements lo kuda vundali") */}
       {role !== 'accounts' && <FacetSelect multi stacked label="State" allLabel="All states" value={filters.clientState} options={fo('clientState')} onChange={(v) => setDraftFilter({ clientState: v })} />}
       {role !== 'accounts' && <FacetSelect multi stacked label="District" allLabel="All districts" value={filters.clientDistrict} options={fo('clientDistrict')} onChange={(v) => setDraftFilter({ clientDistrict: v })} />}

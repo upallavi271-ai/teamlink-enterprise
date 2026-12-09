@@ -204,6 +204,7 @@ function calPred(r, k, v) {
     case 'hiringType': return valueIn(v, r.hiringType);
     case 'eduTeam': return !/^education$/i.test(r.requirement.department || '') || valueIn(v, r.requirement.eduTeam ? r.requirement.eduTeam.slice(-1) : null); // Education rows only
     case 'spec': case 'qual': case 'desig': case 'expBand': return !!r.person && valueIn(v, r.person[k]);
+    case 'more': return !v || !v.has || v.has(r.id); // the shared bar's Location / Positions / Experience / Immediate joiners (2026-12-09)
     default: return true;
   }
 }
@@ -498,7 +499,21 @@ export default function InterviewCalendar() {
   // list whole). The non-option filters (search, date range, lifecycle step)
   // come first; calPred() is the ONE match rule for the option filters, used
   // both for the table and for the counts.
+  // MORE FILTERS (founder 2026-12-09, backend utils/atsMoreFilters.js): the server says which applications match the bar's Location
+  // (where the person lives OR where the job is), Employment type, Positions, Freshers / Experienced, Immediate joiners
+  const moreKey = [pf.city, pf.positions, pf.exp, pf.immediate, pf.jobType].join('|');
+  const [moreApps, setMoreApps] = useState(null);
+  useEffect(() => {
+    if (!pf.city && !pf.positions && !pf.exp && !pf.immediate && !pf.jobType) { setMoreApps(null); return undefined; }
+    let live = true;
+    const want = { kind: 'application', city: pf.city || undefined, positions: pf.positions || undefined, exp: pf.exp || undefined, immediate: pf.immediate || undefined, jobType: pf.jobType || undefined };
+    api.get('/ats-io/more-filters/ids', { params: want })
+      .then((r) => { if (live) setMoreApps(r.data && !r.data.all ? new Set(r.data.ids) : null); })
+      .catch(() => { if (live) setMoreApps(null); });
+    return () => { live = false; };
+  }, [moreKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const facetValues = useMemo(() => ({
+    more: moreApps,
     type: filters.type,
     status: filters.status,
     department: pf.department,
@@ -510,7 +525,7 @@ export default function InterviewCalendar() {
     hiringType: filters.hiringType,
     eduTeam: filters.eduTeam,
     spec: filters.spec, qual: filters.qual, desig: filters.desig, expBand: filters.expBand,
-  }), [filters, deptFilter]);
+  }), [filters, deptFilter, moreApps]);
   const pr = calRange(pf);
   // THE CALENDAR FOLLOWS THE DATES PICKED (founder 2026-11-28: "From – to" seemed not to work - the list changed, but the top box
   // and the grid stayed on this month): picking a range moves the calendar to its first day, at a size that fits it.
@@ -575,6 +590,7 @@ export default function InterviewCalendar() {
     const q = filters.q.trim().toLowerCase();
     return (data.shortlisted || []).filter((r) => {
       if (pf.clientId && !valueIn(pf.clientId, r.requirement.client?.id)) return false;
+      if (moreApps && !moreApps.has(r.id)) return false;
       if (deptFilter && !valueIn(deptFilter, r.requirement.department)) return false;
       if (filters.requirement && !valueIn(filters.requirement, r.requirement.title)) return false;
       if (filters.candidate && !valueIn(filters.candidate, r.candidate.name)) return false;
@@ -582,7 +598,7 @@ export default function InterviewCalendar() {
       if (q && !`${r.candidate.name} ${r.requirement.title}`.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [data.shortlisted, filters, deptFilter, pf.clientId]);
+  }, [data.shortlisted, filters, deptFilter, pf.clientId, moreApps]);
   const phaseCounts = useMemo(() => {
     const out = { SHORTLISTED: shortlisted.length };
     (data.recruitment || []).forEach((r) => {
@@ -1184,7 +1200,7 @@ export default function InterviewCalendar() {
           value={pf}
           onChange={(v) => { setPf(v); setDrill(null); }}
           options={pfOptions}
-          show={{ department: false, dateRange: true, client: false, people: true }}
+          show={{ department: false, dateRange: true, client: false, people: true, location: false, employment: false, positions: false, exp: false, immediate: false }}
         />
         <label className="iv4-search">
           <Icon name="search" size={16} />

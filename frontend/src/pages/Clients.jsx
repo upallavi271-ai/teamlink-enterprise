@@ -466,6 +466,18 @@ export default function Clients() {
   const [pf, setPf] = usePageFilters();
   const clearFilters = () => { setFilters(EMPTY_FILTERS); setPf({}); };
   const pfDates = rangeDates(pf.range, pf.from, pf.to);
+  // MORE FILTERS (founder 2026-12-09): Location (the client's city, or one of its requirements is there), Employment type, Positions, Freshers /
+  // Experienced, Immediate joiners (a requirement with such a person on it) - the server says which clients match
+  const moreKey = [pf.city, pf.positions, pf.exp, pf.immediate, pf.jobType].join('|');
+  const [moreIds, setMoreIds] = useState(null);
+  useEffect(() => {
+    if (!pf.city && !pf.positions && !pf.exp && !pf.immediate && !pf.jobType) { setMoreIds(null); return undefined; }
+    let live = true;
+    api.get('/ats-io/more-filters/ids', { params: { kind: 'client', city: pf.city || undefined, positions: pf.positions || undefined, exp: pf.exp || undefined, immediate: pf.immediate || undefined, jobType: pf.jobType || undefined } })
+      .then((r) => { if (live) setMoreIds(r.data && !r.data.all ? new Set(r.data.ids) : null); })
+      .catch(() => { if (live) setMoreIds(null); });
+    return () => { live = false; };
+  }, [moreKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // The effective filter set: the panel's + the bar's.
   const ef = useMemo(() => ({
     ...filters, department: pf.department || '', owner: pf.bdeId || '', recruiter: pf.recruiterId || '', clientId: pf.clientId || '',
@@ -556,11 +568,11 @@ export default function Clients() {
       const d = istDayOf(c.activeDate || c.createdAt); // the IST day, not the UTC day
       return !!d && (!pfDates.from || d >= pfDates.from) && (!pfDates.to || d <= pfDates.to);
     };
-    return clients.filter((c) => inRange(c)
+    return clients.filter((c) => inRange(c) && (!moreIds || moreIds.has(c.id))
       // c.aliases = the client's OLD names (matching only: the row below still shows c.name, the official name)
       // every typed word must appear: "palnadu narasaraopet" finds Palnadu Hospital at Narasaraopet (name + location)
       && (!q || matchesText(`${c.name || ''} ${c.location || ''} ${(c.locations || []).join(' ')} ${c.legalName || ''} ${c.clientCode || ''} ${c.displayCode || ''} ${c.contactName || ''} ${c.gst || ''} ${c.street || ''} ${c.area || ''} ${c.pincode || ''} ${(c.aliases || []).join(' ')}`, q))); // the street address too (founder 2026-12-07)
-  }, [clients, filters.search, pfDates.from, pfDates.to]);
+  }, [clients, filters.search, pfDates.from, pfDates.to, moreIds]);
   // The view (§1) — the scope itself is already the server's.
   // Picking a Status (Inactive, say) reaches past the view: the All Active
   // view must not swallow the very clients the filter asks for.

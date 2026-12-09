@@ -2283,6 +2283,19 @@ router.get('/export-files/:id', guarded(async (req, res) => {
 }));
 
 // ---- FILTER OPTIONS WITH COUNTS ------------------------------------------------------
+// the choices of the more filters (utils/atsMoreFilters.js, founder 2026-12-09): cities with how many people / jobs / clients are
+// there, number-of-positions bands, freshers / experienced, immediate joiners, employment types
+router.get('/more-filters', guarded(async (req, res) => {
+  res.json(await require('../utils/atsMoreFilters').options()); // eslint-disable-line global-require
+}));
+// which clients / requirements / candidates match the more filters (a screen that filters in the browser, e.g. Clients)
+router.get('/more-filters/ids', guarded(async (req, res) => {
+  const MF = require('../utils/atsMoreFilters'); // eslint-disable-line global-require
+  const mf = MF.parse(req.query || {});
+  const kind = ['client', 'requirement', 'candidate', 'application'].includes(String(req.query.kind)) ? String(req.query.kind) : 'client';
+  if (!MF.any(mf)) return res.json({ all: true, ids: [] });
+  return res.json({ all: false, ids: await MF.idsWhere(mf, kind) });
+}));
 router.get('/facets/:module', guarded(async (req, res) => {
   const out = await facetsFor(req.params.module, req.user, req.query || {});
   if (!out) throw new HttpError(404, { error: 'No server-side filter counts for this screen.' });

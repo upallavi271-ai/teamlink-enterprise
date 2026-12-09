@@ -181,6 +181,8 @@ const EMPTY_FILTERS = {
   eduTeam: '',
   // NISH (IT staffing): Contract / Full Time / Contract to Hire, the bar's Hiring type (never set on TeamLink)
   jobType: '',
+  // more filters of the shared bar (founder 2026-12-09): city (lives there OR on a job there), positions, freshers / experienced, immediate joiners
+  city: '', positions: '', exp: '', immediate: '',
   // The New button: only people / applications added in the last 7 days ('1').
   new: '',
   // Came on (the day the person came to us) and how far to trust that day (sheet / imported / applied / entered).
@@ -494,6 +496,7 @@ function fromUrl(sp, portalAllowed, dupAllowed = true) {
       cameFrom: sp.get('cameFrom') || '', cameTo: sp.get('cameTo') || '', cameKind: sp.get('cameKind') || '',
       joinedFrom: sp.get('joinedFrom') || '', joinedTo: sp.get('joinedTo') || '',
       requirementId: sp.get('requirementId') || '', clientId: sp.get('clientId') || '', eduTeam: sp.get('eduTeam') || '',
+      city: sp.get('city') || '', positions: sp.get('positions') || '', exp: sp.get('exp') || '', immediate: sp.get('immediate') || '', // the shared bar's more filters (2026-12-09)
       hiring: ['client', 'internal'].includes(sp.get('hiring') || sp.get('type')) ? (sp.get('hiring') || sp.get('type')) : '',
     },
     hier: {
@@ -852,6 +855,7 @@ export default function Candidates() {
     from: dateRange.from,
     to: dateRange.to,
     jobType: filters.jobType || '',
+    city: filters.city || '', positions: filters.positions || '', exp: filters.exp || '', immediate: filters.immediate || '',
   };
   function setPageFilters(v) {
     const n0 = v || {};
@@ -868,6 +872,7 @@ export default function Candidates() {
       appliedFrom: d.from || '',
       appliedTo: d.to || '',
       jobType: n.jobType || '',
+      city: n.city || '', positions: n.positions || '', exp: n.exp || '', immediate: n.immediate || '',
       eduTeam: dt.eduTeam,
     }));
   }
@@ -1168,6 +1173,11 @@ export default function Candidates() {
     { key: 'stage', label: 'Step', value: main === 'pipeline' ? stageChipLabel : '', onRemove: () => setFilter({ stage: '' }) },
     { key: 'status', label: 'Status', value: main === 'pipeline' ? filters.status : '', onRemove: () => setFilter({ status: '' }) },
     { key: 'location', label: 'Location', value: filters.location, onRemove: () => setFilter({ location: '' }) },
+    // the shared bar's more filters (founder 2026-12-09)
+    { key: 'city', label: 'Location (lives or job)', value: csvList(filters.city).join(', '), onRemove: () => setFilter({ city: '' }) },
+    { key: 'positions', label: 'Positions', value: csvList(filters.positions).join(', '), onRemove: () => setFilter({ positions: '' }) },
+    { key: 'exp', label: 'Experience', value: filters.exp === 'fresher' ? 'Freshers' : filters.exp === 'experienced' ? 'Experienced' : '', onRemove: () => setFilter({ exp: '' }) },
+    { key: 'immediate', label: 'Joining', value: filters.immediate ? 'Immediate joiners' : '', onRemove: () => setFilter({ immediate: '' }) },
     { key: 'source', label: 'Source', value: csvList(filters.source).map(sourceLabel).join(', '), onRemove: () => setFilter({ source: '' }) },
     { key: 'came', label: 'Came on', value: filters.cameFrom || filters.cameTo ? `${filters.cameFrom || '…'} to ${filters.cameTo || '…'}` : (filters.cameKind === 'imported' ? 'Only an import date' : filters.cameKind ? 'Real arrival date' : ''), onRemove: () => setFilter({ cameFrom: '', cameTo: '', cameKind: '' }) },
     { key: 'joined', label: 'Joined between', value: filters.joinedFrom || filters.joinedTo ? `${filters.joinedFrom || '…'} to ${filters.joinedTo || '…'}` : '', onRemove: () => setFilter({ joinedFrom: '', joinedTo: '' }) },

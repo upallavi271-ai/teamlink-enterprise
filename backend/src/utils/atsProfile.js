@@ -30,7 +30,13 @@ function hiringTypeOf(v) {
 function requirementHiringWhere(csv) {
   const want = String(csv || '').split(',').map(hiringTypeOf).filter(Boolean);
   if (!want.length) return null;
-  return { employmentType: { in: want } };
+  // the spellings hiringTypeOf() folds into the same type, so "Full-time" (one internal job, 2,490 applications) is not left out (2026-12-09)
+  const SPELL = {
+    'Full Time': ['Full Time', 'Full-time', 'Full-Time', 'Full time', 'full time', 'Fulltime', 'FullTime', 'Permanent', 'FTE'],
+    Contract: ['Contract', 'contract', 'Contractual', 'Contract Based', 'C2C'],
+    'Contract to Hire': ['Contract to Hire', 'Contract-to-Hire', 'C2H', 'Contract Hire'],
+  };
+  return { employmentType: { in: [...new Set(want.flatMap((w) => SPELL[w] || [w]))] } };
 }
 
 module.exports = { profile, itStaffing, IT, HIRING_TYPES, hiringTypeOf, requirementHiringWhere };

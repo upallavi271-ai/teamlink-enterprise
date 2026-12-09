@@ -501,8 +501,13 @@ setTimeout(warmCompanyWorld, 500).unref?.();
 // attribution (utils/workers.js), so they match the names on the rows.
 // jobType (NISH, IT staffing: Contract / Full Time / Contract to Hire = the requirement's employmentType) is only ever sent by a screen built
 // with VITE_ATS_PROFILE=it-staffing; TeamLink's never sends it.
-const FILTER_KEYS = ['department', 'clientId', 'tl', 'recruiter', 'bde', 'requirementId', 'hiring', 'priority', 'source', 'jobType', 'eduTeam'];
+const MORE_KEYS = ['city', 'positions', 'exp', 'immediate'];
+const FILTER_KEYS = ['department', 'clientId', 'tl', 'recruiter', 'bde', 'requirementId', 'hiring', 'priority', 'source', 'jobType', 'eduTeam', ...MORE_KEYS];
 const AP = require('./atsProfile');
+// MORE FILTERS (founder 2026-12-09, utils/atsMoreFilters.js): Location (where the person lives OR where the job is), Positions,
+// Freshers / Experienced, Immediate joiners. context() reads their index once and keeps it on the filters (not enumerable).
+const MF = require('./atsMoreFilters');
+const moreOn = (f) => !!(f && f.__more);
 const hiringTypeHit = (csv, employmentType) => MPH.parseMulti(csv).map(AP.hiringTypeOf).includes(AP.hiringTypeOf(employmentType) || '__none__');
 // Filters a role does not get: a recruiter never picks (or sees) other people.
 const HIDDEN_FILTERS = {
@@ -546,6 +551,7 @@ function rowMatches(x, f, except = []) {
   if (on('priority') && !MPH.multiHas(f.priority, r.priority)) return false;
   if (on('source') && !MPH.multiHas(f.source, a.source)) return false;
   for (const k of ['recruiter', 'tl', 'bde']) if (on(k) && !(x.who && x.who[k] && MPH.multiHas(f[k], x.who[k].key))) return false;
+  if (moreOn(f) && !except.includes('more') && !MF.appOk(f.__more.ix, f.__more.mf, a.candidateId, a.requirementId)) return false;
   // Education Team A / B (2026-12-04): narrows the EDUCATION rows only (Medical + "Education · Team A" keeps all of Medical)
   if (on('eduTeam') && x.isEdu && !MPH.multiHas(f.eduTeam, x.eduTeam || '__none__')) return false;
   return true;
@@ -562,6 +568,7 @@ function reqMatches(w, r, f, except = []) {
   if (on('hiring') && (!!r.internal || r.hiringType === INTERNAL_HIRE) !== (f.hiring === 'internal')) return false;
   if (on('priority') && !MPH.multiHas(f.priority, r.priority)) return false;
   if (on('source') && !hasAnyOf(f.source, [...(w.reqSources.get(r.id) || new Set())])) return false;
+  if (moreOn(f) && !except.includes('more') && !MF.reqOk(f.__more.ix, f.__more.mf, r.id)) return false;
   for (const k of ['recruiter', 'tl', 'bde']) {
     if (!on(k)) continue;
     const worked = (w.reqPeople.get(r.id) || {})[k];
@@ -665,6 +672,7 @@ async function context(user, req) {
   const today = NA.todayIst();
   const filterLayout = isBdeTl(user) ? 'bdetl' : layout;
   const f = readFilters(filterLayout, q);
+  { const mf = MF.parse(q); if (MF.any(mf)) Object.defineProperty(f, '__more', { value: { mf, ix: await MF.index() }, enumerable: false }); }
   // The v3 filter bar's ranges: week / month / 30d / custom / all ("Any time"). ONE alias table: utils/dateRange.js.
   const qRange = dateRange.canonKey(q.range);
   const known = PERIODS.includes(qRange) || MORE_PERIODS.includes(qRange) || ['last_30', 'all', 'custom'].includes(qRange);
@@ -1858,7 +1866,7 @@ async function renewalsWidget(c, b, k) {
     // THE FILTERS AT THE TOP APPLY (founder 2026-12-04): a picked department, client, recruiter / BDE or team lead keeps only the clients of the
     // requirements and candidates the dashboard shows for it
     const f = c.f || {};
-    const narrowed = ['department', 'clientId', 'recruiter', 'bde', 'tl', 'requirementId', 'eduTeam', 'jobType', 'priority', 'source'].some((key) => f[key]);
+    const narrowed = ['department', 'clientId', 'recruiter', 'bde', 'tl', 'requirementId', 'eduTeam', 'jobType', 'priority', 'source', ...MORE_KEYS].some((key) => f[key]);
     const keep = narrowed && k ? new Set([...k.reqs.map((r) => r.clientId), ...k.sel.map((x) => x.a.requirement && x.a.requirement.clientId)].filter(Boolean)) : null;
     // a date range picked: the agreements that END or RENEW in the dates (this month = the whole month)
     const ranged = rangedOf(c);

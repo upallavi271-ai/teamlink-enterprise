@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { atsRoleOf } from '../../nav';
@@ -9,6 +9,7 @@ import Combo from '../Combo.jsx';
 import MultiSelect, { csvToList, listToCsv } from '../ats/MultiSelect.jsx';
 import { PRESETS, presetDates, dateProblem } from '../../utils/dateRanges.js';
 import BRAND, { HIRING_TYPES } from '../../brand.js';
+import api from '../../api';
 
 // ---------------------------------------------------------------------------
 // THE SAME FILTERS ON EVERY PAGE (ATS layout v3, 2026-10-03):
@@ -44,9 +45,11 @@ import BRAND, { HIRING_TYPES } from '../../brand.js';
 
 // The presets are the shared list (utils/dateRanges.js): the same words, in the same order, on every screen.
 export const DATE_RANGES = PRESETS;
-const KEYS = ['department', 'range', 'from', 'to', 'clientId', 'recruiterId', 'bdeId', 'jobType'];
+// MORE FILTERS (founder 2026-12-09): Location (where the person lives OR where the job / client is), Employment type (jobType),
+// Number of positions, Freshers / Experienced, Immediate joiners - the server rules are in backend utils/atsMoreFilters.js
+const KEYS = ['department', 'range', 'from', 'to', 'clientId', 'recruiterId', 'bdeId', 'jobType', 'city', 'positions', 'exp', 'immediate'];
 export const EMPTY_FILTERS = Object.freeze({
-  department: '', range: '', from: '', to: '', clientId: '', recruiterId: '', bdeId: '', jobType: '',
+  department: '', range: '', from: '', to: '', clientId: '', recruiterId: '', bdeId: '', jobType: '', city: '', positions: '', exp: '', immediate: '',
 });
 
 // The dates a range stands for, in IST days. {} for "any time".
@@ -59,7 +62,7 @@ export function rangeDates(range, from, to, now = new Date()) {
 export function filterParams(value) {
   const v = value || {};
   const out = {};
-  ['department', 'clientId', 'recruiterId', 'bdeId', 'jobType'].forEach((k) => { if (v[k]) out[k] = v[k]; });
+  ['department', 'clientId', 'recruiterId', 'bdeId', 'jobType', 'city', 'positions', 'exp', 'immediate'].forEach((k) => { if (v[k]) out[k] = v[k]; });
   if (v.range) {
     // an unfinished or backwards custom range is not sent (the bar says why); the list stays as it was
     if (v.range === 'custom' && dateProblem(v.from, v.to)) return out;
@@ -157,6 +160,25 @@ export function usePageFilters(defaults, opts) {
   return [value, setValue];
 }
 
+// The choices of the more filters: read once per page load (GET /api/ats-io/more-filters), shared by every bar.
+let moreCache = null;
+export function useMoreFilterOptions(enabled = true) {
+  const [opts, setOpts] = useState(() => (moreCache && moreCache.value) || null);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let live = true;
+    if (!moreCache) {
+      moreCache = { promise: api.get('/ats-io/more-filters').then((r) => { moreCache.value = r.data; return r.data; }) };
+      moreCache.promise.catch(() => { moreCache = null; });
+    }
+    moreCache.promise.then((v) => { if (live) setOpts(v); }).catch(() => {});
+    return () => { live = false; };
+  }, [enabled]);
+  return opts;
+}
+export const EXP_CHOICES = [['', 'Freshers and experienced'], ['fresher', 'Freshers'], ['experienced', 'Experienced']];
+export const IMMEDIATE_CHOICES = [['', 'Any notice period'], ['1', 'Immediate joiners']];
+
 // Optional extras (the ATS dashboard, 2026-10-09): ranges = a different Date
 // range list ([[value, label], …]); children = more filters drawn inside the bar
 // (e.g. Team lead) before "Clear filters"; extraSet = true when one of those is
@@ -172,12 +194,17 @@ export default function PageFilterBar({
   const onChange = onChangeProp || setUrlValue;
   const isRecruiter = atsRoleOf(user) === 'RECRUITER';
   const want = {
-    department: true, dateRange: true, client: true, people: true, ...(show || {}),
+    department: true, dateRange: true, client: true, people: true,
+    location: true, employment: true, positions: true, exp: true, immediate: true, ...(show || {}),
   };
   if (isRecruiter) want.people = false;
   // NISH: Hiring type in place of Department (only where the page's server takes it)
   const wantHiring = BRAND.itStaffing && !!(show && show.jobType);
   if (BRAND.itStaffing) want.department = false;
+  // TeamLink: Employment type (Full Time / Part Time ...) is the same jobType the NISH Hiring type uses
+  const wantEmployment = !wantHiring && !BRAND.itStaffing && want.employment;
+  const wantMore = want.location || wantEmployment || want.positions || want.exp || want.immediate;
+  const more = useMoreFilterOptions(wantMore);
 
   const params = useMemo(() => {
     const p = { ...(facetParams || {}) };
@@ -207,7 +234,7 @@ export default function PageFilterBar({
     const [kind, id] = [v.slice(0, 3), v.slice(4)];
     return set(kind === 'rec' ? { recruiterId: id, bdeId: '' } : { bdeId: id, recruiterId: '' });
   };
-  const anySet = !!(value.department || value.range || value.clientId || value.recruiterId || value.bdeId || value.jobType || extraSet);
+  const anySet = !!(value.department || value.range || value.clientId || value.recruiterId || value.bdeId || value.jobType || value.city || value.positions || value.exp || value.immediate || extraSet);
   const peopleList = peopleOpts.filter((o) => Number(o.count) > 0 || o.value === personValue);
   const groups = [...new Set(peopleList.map((o) => o.group || ''))];
 
@@ -268,6 +295,34 @@ export default function PageFilterBar({
               ));
               return g ? <optgroup key={g} label={g}>{opts}</optgroup> : opts;
             })}
+          </Combo>
+        </label>
+      )}
+      {want.location && (
+        <MultiSelect stacked={stacked} label="Location" allLabel="All locations" value={value.city || ''} onChange={(v) => set({ city: v })}
+          options={(more && more.locations) || []} loading={!more} title="Where the candidate lives, or where the job / client is" />
+      )}
+      {wantEmployment && (
+        <MultiSelect stacked={stacked} label="Employment type" title="The requirement's employment type (Full Time, Part Time ...)" allLabel="All types" hideZero={false} value={value.jobType || ''} onChange={(v) => set({ jobType: v })}
+          options={((more && more.employmentTypes) || ['Full Time', 'Part Time', 'Contract', 'Temporary', 'Internship']).map((t) => (typeof t === 'string' ? { value: t, label: t } : t))} />
+      )}
+      {want.positions && (
+        <MultiSelect stacked={stacked} label="Positions" allLabel="Any number" hideZero={false} value={value.positions || ''} onChange={(v) => set({ positions: v })}
+          options={(more && more.positions) || []} loading={!more} title="How many openings the requirement has" />
+      )}
+      {want.exp && (
+        <label className="lph-facet">
+          <span className="lph-facet-lbl">Experience</span>
+          <Combo value={value.exp || ''} onChange={(e) => set({ exp: e.target.value })}>
+            {EXP_CHOICES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </Combo>
+        </label>
+      )}
+      {want.immediate && (
+        <label className="lph-facet">
+          <span className="lph-facet-lbl">Joining</span>
+          <Combo value={value.immediate || ''} onChange={(e) => set({ immediate: e.target.value })}>
+            {IMMEDIATE_CHOICES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </Combo>
         </label>
       )}
