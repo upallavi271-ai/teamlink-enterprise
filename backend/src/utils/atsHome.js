@@ -1760,6 +1760,8 @@ function opsWidgets(c, b, k) {
       ['waiting', 'Waiting for the offer', pool.filter((x) => !accepted(x) && !withCand(x) && !declined(x)), 'Selected; the offer letter is not out yet'],
       ['with', 'Offer with the candidate', pool.filter(withCand), 'The offer is released or shared; the answer is pending'],
       ['accepted', 'Accepted, not joined yet', pool.filter(accepted), 'Accepted the offer; waiting for the joining day'],
+      // founder's note 2026-12-09: "will joinings lo vundey count, dates kooda confirm cheyyaru but join avuthaaru"
+      ['nodate', 'Will join, date not confirmed', pool.filter((x) => accepted(x) && !jd(x)), 'Accepted the offer; no joining date entered yet'],
       ['declined', 'Declined the offer', k.sel.filter((x) => !x.pre && x.a.stage !== 'JOINED' && declined(x) && selIn(x)), ranged ? `Selected ${c.word}, then said no to the offer` : 'Said no to the offer (all dates)'],
       ['jweek', 'Joining this week', pool.filter((x) => { const d = jd(x); return d && d >= wkFrom && d <= wkTo; }), 'Joining date this week (Mon to Sun), not joined yet'],
       ['jmonth', 'Joining this month', pool.filter((x) => { const d = jd(x); return d && d >= moFrom && d <= moTo; }), 'Joining date this month, not joined yet'],
@@ -1870,7 +1872,7 @@ async function recruiterWorkWidget(c, b, k) {
     const recById = new Map(recs.map((r) => [r.applicationId, r]));
     const rows = new Map();
     const rowOf = (key, label, seat) => {
-      if (!rows.has(key)) rows.set(key, { key, label, seat: seat || null, reqAll: [], reqOpen: [], reqClosed: [], sh: [], iv: [], sel: [], jn: [], dr: [] });
+      if (!rows.has(key)) rows.set(key, { key, label, seat: seat || null, reqAll: [], reqOpen: [], reqClosed: [], pf: new Map(), sh: [], iv: [], sel: [], jn: [], dr: [] });
       const r = rows.get(key);
       if (!r.label && label) r.label = label;
       if (!r.seat && seat) r.seat = seat;
@@ -1882,6 +1884,9 @@ async function recruiterWorkWidget(c, b, k) {
       // (founder 2026-12-04: "count proper ga tally avvali")
       const rec = x.who && x.who.recruiter && x.who.recruiter.key ? x.who.recruiter : { key: '__none__', label: 'No recruiter recorded', seat: null };
       const R = rowOf(rec.key, rec.label, rec.seat);
+      // PROFILES: different people the recruiter added in the dates, each person once (founder's note 2026-12-09: "oka recruiter oka month lo
+      // enni unique profiles theechaaru, enni interviews conduct chesaaru")
+      if (x.a.candidateId && inPeriod(msOf(x.a.createdAt), p) && !R.pf.has(x.a.candidateId)) R.pf.set(x.a.candidateId, x.a.id);
       if (k.submittedIn(x, p)) R.sh.push(x.a.id);
       if (inP(ivHeldDay(x, c.today))) R.iv.push(x.a.id);
       const so = SO.get(x.a.id);
@@ -1912,15 +1917,16 @@ async function recruiterWorkWidget(c, b, k) {
     const teamOk = (r) => {
       if (!pickedTeams.length) return true;
       const t = teamOf.get(String(r.key).replace(/^u:/, ''));
-      return t ? pickedTeams.includes(t) : (r.sh.length + r.iv.length + r.sel.length + r.jn.length + r.dr.length) > 0;
+      return t ? pickedTeams.includes(t) : (r.pf.size + r.sh.length + r.iv.length + r.sel.length + r.jn.length + r.dr.length) > 0;
     };
     const out = [...rows.values()].filter((r) => r.label && !isTest(r.label) && (!pickedRec.length || pickedRec.includes(r.key)) && teamOk(r)).map((r) => ({
       none: r.key === '__none__',
       name: r.label, seat: r.seat,
       reqAll: cell('req', `${r.label}: requirements assigned`, r.reqAll), reqOpen: cell('req', `${r.label}: open requirements`, r.reqOpen), reqClosed: cell('req', `${r.label}: closed requirements`, r.reqClosed),
+      pf: cell('app', `${r.label}: different people added ${c.word}`, [...r.pf.values()]),
       sh: cell('app', `${r.label}: sent to the client ${c.word}`, r.sh), iv: cell('app', `${r.label}: interviews held ${c.word}`, r.iv),
       sel: cell('app', `${r.label}: selected ${c.word}`, r.sel), jn: cell('app', `${r.label}: joined ${c.word}`, r.jn), dr: cell('app', `${r.label}: dropped ${c.word}`, r.dr),
-    })).filter((r) => r.reqAll.v || r.sh.v || r.iv.v || r.sel.v || r.jn.v || r.dr.v)
+    })).filter((r) => r.reqAll.v || r.pf.v || r.sh.v || r.iv.v || r.sel.v || r.jn.v || r.dr.v)
       .sort((a, z) => (a.none - z.none) || z.jn.v - a.jn.v || z.sel.v - a.sel.v || z.iv.v - a.iv.v || z.reqOpen.v - a.reqOpen.v || String(a.name).localeCompare(String(z.name)));
     if (!out.length) return null;
     return {

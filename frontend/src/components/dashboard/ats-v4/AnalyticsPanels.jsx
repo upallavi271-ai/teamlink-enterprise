@@ -200,7 +200,7 @@ export function IvMonthsPanel({ w, onDrill }) {
 // RECRUITERS — REQUIREMENTS AND RESULTS (founder 2026-12-04, the note): one row per recruiter; the requirements as they stand now, the rest in the
 // dashboard's date range (the Date range at the top: a day, a month, a year, From - To). Every number opens its list.
 const RW_COLS = [['reqAll', 'Assigned', 'Requirements naming them'], ['reqOpen', 'Open', 'Requirements still open'], ['reqClosed', 'Closed', 'Filled, closed or stopped'],
-  ['sh', 'Sent to client', 'Profiles sent to the client'], ['iv', 'Interviews', 'Interviews held'], ['sel', 'Selected', 'Selected (the day it was decided)'], ['jn', 'Joined', 'Joined, still working'], ['dr', 'Dropped', 'Left after joining or did not join']];
+  ['pf', 'Profiles', 'Different people they added in the dates (each person once)'], ['sh', 'Sent to client', 'Profiles sent to the client'], ['iv', 'Interviews', 'Interviews held'], ['sel', 'Selected', 'Selected (the day it was decided)'], ['jn', 'Joined', 'Joined, still working'], ['dr', 'Dropped', 'Left after joining or did not join']];
 export function RecWorkPanel({ w, onDrill }) {
   const [q, setQ] = useState('');
   const rows = (w.rows || []).filter((r) => !q || `${r.name} ${r.seat || ''}`.toLowerCase().includes(q.toLowerCase()));
