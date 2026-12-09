@@ -158,6 +158,10 @@ const CONFIRMED_NAMES = new Map([
   ['p.tejasri', 'teja sri palavalasa'],
   //   2026-11-17 "gundala chandra keerthana, keerthana iddharu same" (the TL list showed both; the only Keerthana login is TL460)
   ['keerthana', 'gundala chandra keerthana'],
+  //   2026-12-09 "sneha approximate ga 10 to 20 madhyalo ichindhi joinings but ikkada only 5 ey chupisthunnai": the joining sheets
+  //   name her "B.Sneha" (seat EDU-1, Bapanapalli); the short form did not reach her login, so 14 joinings sat under a name of their own.
+  //   (G. Sneha of 2025 is another person and stays as she is.)
+  ['b.sneha', 'sneha bharghavi bapanapalli'],
 ]);
 
 // EDUCATION'S TWO TEAMS GO BY THE SEAT (founder 2026-11-10: "edu1 to edu5 usha team - edu team a, edu6 to edu10 sirisha team -
