@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import api from '../../api';
 import './clientPosts.css';
 import ClientLoading from './ClientLoading.jsx'; // grey loading cards (2026-12-08)
+import useReloadOnReturn from './useReloadOnReturn.js'; // read again when the app comes back after a while (2026-12-09)
 
 // THE "SOCIAL POSTS" CLIENT LOGIN, ON THE PHONE (2026-11-25). A client signs in with their own login and sees the posts TeamLink made for THEIR company:
 //   "Posts to approve"      each one opens full screen: the picture / video / words, the accounts and exact words it will be posted with, and two big buttons: Approve, or Reject (a reason is needed).
@@ -167,6 +168,7 @@ export default function ClientPosts() {
   const [err, setErr] = useState('');
   const load = useCallback(() => api.get('/portal/client/posts').then((r) => { setD(r.data); setErr(''); }).catch((e) => setErr(errOf(e, 'Your posts could not be opened just now. Please try again.'))), []);
   useEffect(() => { load(); }, [load]);
+  useReloadOnReturn(load);
   const go = (next) => { const n = new URLSearchParams(sp); Object.keys(next).forEach((k) => { if (next[k]) n.set(k, next[k]); else n.delete(k); }); setSp(n); };
 
   if (openId) return <div className="cpx"><Detail id={openId} onBack={() => { go({ post: '' }); load(); }} onChanged={load} /></div>;

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../../api';
 import './clientPosts.css';
 import ClientLoading from './ClientLoading.jsx'; // grey loading cards (2026-12-08)
+import useReloadOnReturn from './useReloadOnReturn.js'; // read again when the app comes back after a while (2026-12-09)
 
 // THE CLIENT LOGIN'S "REPORTS" (2026-12-08): the monthly reports TeamLink shared with THEIR company, read only. Only a copy the team shared with "Share with client"
 // (AI Marketing > Client plans > Monthly report) shows here. Server: routes/portalPosts.js GET /reports, /reports/:rid -> marketing/monthlyReport.js.
@@ -16,6 +17,7 @@ export default function ClientReports() {
   const frame = useRef(null);
   const load = useCallback(() => api.get('/portal/client/posts/reports').then((r) => { setD(r.data); setErr(''); }).catch((e) => setErr(errOf(e, 'Your reports could not be opened just now. Please try again.'))), []);
   useEffect(() => { load(); }, [load]);
+  useReloadOnReturn(load);
   const show = async (id) => { setBusy(id); try { const r = await api.get(`/portal/client/posts/reports/${encodeURIComponent(id)}`); setOpen(r.data); setErr(''); window.scrollTo(0, 0); } catch (e) { setErr(errOf(e, 'That report could not be opened.')); } finally { setBusy(''); } };
   const print = () => { try { const w = frame.current.contentWindow; w.focus(); w.print(); } catch { setErr('Printing is not available here.'); } };
 

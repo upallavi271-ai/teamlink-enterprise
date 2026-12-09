@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import api from '../../api';
 import './clientPosts.css';
 import ClientLoading from './ClientLoading.jsx'; // grey loading cards (2026-12-08)
+import useReloadOnReturn from './useReloadOnReturn.js'; // read again when the app comes back after a while (2026-12-09)
 
 // THE "SOCIAL POSTS" CLIENT LOGIN > MY SOCIAL ACCOUNTS (2026-11-25): the Facebook Pages / Instagram / X accounts TeamLink manages for the signed-in company, whether each is connected,
 // and how many posts wait for approval / are about to go out / went out on it. Server: GET /api/portal/client/posts/accounts (marketing/clientPhone.js accounts()).
@@ -39,6 +40,7 @@ export default function ClientAccounts() {
   const [liPage, setLiPage] = useState('');
   const load = useCallback(() => api.get('/portal/client/posts/accounts').then((r) => { setD(r.data); setErr(''); }).catch((e) => setErr(errOf(e, 'Your accounts could not be opened just now. Please try again.'))), []);
   useEffect(() => { load(); }, [load]);
+  useReloadOnReturn(load);
   useEffect(() => { api.get('/portal/client/social').then((r) => setSocial(r.data)).catch(() => setSocial(null)); }, []);
   useEffect(() => { // back from a sign-in page: read the address once, then clean it
     const b = backFrom(window.location.search); if (!b) return;

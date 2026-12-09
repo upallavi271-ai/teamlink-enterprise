@@ -369,6 +369,7 @@ app.use('/api/job-portal', jobPortalRoutes);
 // The AI calling voice for the Job Portal's AI video interview: this machine only, with the shared portal secret (routes/voiceService.js).
 app.use('/api/voice-service', require('./routes/voiceService'));
 // Client portal + candidate portal (outside logins) and 'Invite to portal'.
+app.use('/api/portal/client/app-error', require('./routes/clientAppError')); // the client app tells TeamLink a screen crashed (2026-12-09) - ahead of the client routers below
 app.use('/api/portal/client/concerns', require('./routes/atsExperience').portalRouter); // a client login raises / follows its concerns (escalation matrix); ahead of routes/portal.js
 app.use('/api/portal/client', require('./routes/clientDepth').portalRouter); // the client confirms a requirement (optional step) - ahead of routes/portal.js
 app.use('/api/portal/client/contract', require('./routes/staffingXPortal').clientRouter); // contract staffing: the client approves its contractors' timesheets (ATS wave 2 X) - ahead of routes/portal.js

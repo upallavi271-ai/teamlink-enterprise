@@ -5,6 +5,7 @@ import './clientPosts.css';
 import './clientPlan.css';
 import ClientLoading from './ClientLoading.jsx'; // grey loading cards (2026-12-08)
 import { isPlayApp } from '../../pwa/pwa.js'; // inside the Google Play app nothing is sold here (pwa.js isPlayApp, 2026-12-08)
+import useReloadOnReturn from './useReloadOnReturn.js'; // read again when the app comes back after a while (2026-12-09)
 
 // "MY PLAN" FOR THE "SOCIAL POSTS" CLIENT LOGIN (the phone app, 2026-12-08). The client chooses Basic, Growth or Premium and how many months (with the document's offers), sees the price
 // with GST, starts its ONE free week (no card, nothing charged by itself), or pays once through Razorpay and comes back here (?check=1), where the server asks Razorpay whether it is paid.
@@ -115,6 +116,7 @@ export default function ClientPlan() {
   useEffect(() => {
     if (sp.get('check')) { checkNow(true); setSp({}, { replace: true }); } else load();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useReloadOnReturn(() => { if (!busy) load(); }); // not while a payment check or a start is running
 
   const startTrial = async () => {
     setBusy('trial'); setErr(''); setMsg('');

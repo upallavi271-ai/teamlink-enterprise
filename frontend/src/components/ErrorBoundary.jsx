@@ -1,4 +1,5 @@
 import { Component } from 'react';
+import reportScreenError from '../utils/reportScreenError.js'; // a crash on a client's phone reaches TeamLink (2026-12-09)
 
 // A screen that throws must never turn the whole page white. Shows a plain
 // message with Try again (re-renders the screen) and Reload page.
@@ -17,6 +18,7 @@ export default class ErrorBoundary extends Component {
       const last = Number(sessionStorage.getItem('tl.staleReload') || 0);
       if (stale && Date.now() - last > 60000) { sessionStorage.setItem('tl.staleReload', String(Date.now())); window.location.reload(); return; }
     } catch (e) { /* no storage: the buttons below still work */ }
+    reportScreenError(error, info);
     if (this.props.onError) this.props.onError(error);
   }
 

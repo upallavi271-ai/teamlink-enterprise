@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import api from '../../api';
 import './clientPosts.css';
 import ClientLoading from './ClientLoading.jsx'; // grey loading cards (2026-12-08)
+import useReloadOnReturn from './useReloadOnReturn.js'; // read again when the app comes back after a while (2026-12-09)
 
 // THE CLIENT LOGIN'S "MY ENQUIRIES" (2026-11-27): the enquiries TeamLink recorded for THEIR company, read only, and only where the team switched that on.
 // Server: routes/portalPosts.js GET /leads -> marketing/clientLeads.js forClientLogin().
@@ -18,6 +19,7 @@ export default function ClientLeads() {
   const [err, setErr] = useState('');
   const load = useCallback(() => api.get('/portal/client/posts/leads', { params: { month } }).then((r) => { setD(r.data); setErr(''); }).catch((e) => setErr(errOf(e, 'Your enquiries could not be opened just now. Please try again.'))), [month]);
   useEffect(() => { load(); }, [load]);
+  useReloadOnReturn(load);
 
   if (err && !d) return <div className="cpx"><div className="cpx-msg err">{err} <button type="button" className="cpx-back" onClick={load}>Try again</button></div></div>;
   if (!d) return <ClientLoading label="Loading your enquiries…" />;
