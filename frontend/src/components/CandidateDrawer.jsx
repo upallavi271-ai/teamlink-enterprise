@@ -28,6 +28,7 @@ import {
 } from './candidate/ProfileSlots.jsx';
 import CandidateTools from './mktb/CandidateTools.jsx'; // market wave B: Hiring tools tab
 import DocExpiry from './mktb/DocExpiry.jsx'; // market wave B: document expiry dates
+import AskUpdate from './interviews/AskUpdate.jsx'; // a Recruiter / TL asks the BDE for an update on this candidate (2026-12-09)
 
 // ---------------------------------------------------------------------------
 // CANDIDATE PROFILE — the BIG centred window (user, 2026-09-29) that opens from
@@ -154,6 +155,7 @@ export default function CandidateDrawer({
                   </div>
                 )}
                 <CandidateActions c={c} app={app} user={user} onChanged={changed} onFlash={setFlash} compact />
+                {app && <AskUpdate applicationId={app.id} />}
                 {/* The result per client: Job · Client · Step · Fit · Status. */}
                 <ApplicationsMini c={c} app={app} onSelect={pickApp} />
                 <section className="cdw-card">

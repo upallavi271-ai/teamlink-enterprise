@@ -53,4 +53,35 @@ router.post('/interviews/:id/ask-book', async (req, res, next) => {
   } catch (err) { return next(err); }
 });
 
+// ASK THE BDE FOR AN UPDATE on one candidate (utils/profileUpdateAsk.js; founder 2026-12-09). :id = the application, inside the caller's area.
+//   GET  /update-ask/:id                  { canAsk, canAnswer, asks: [{ id, by, at, note, answer: { by, at, text } | null }] }
+//   POST /update-ask/:id                  { note }          a Recruiter / TL asks the job's client manager (BDE)
+//   POST /update-ask/:id/answer           { askId, text }   the BDE answers; the asker gets a bell
+const PU = require('../utils/profileUpdateAsk');
+const mayView = (user) => can(user, 'ats', 'candidates', 'Applications', 'view');
+router.get('/update-ask/:id', async (req, res, next) => {
+  try {
+    if (!(await mayView(req.user))) return res.status(403).json({ error: "This action isn't included in your role's permissions" });
+    const app = await loadScoped(req, res); if (!app) return undefined;
+    const out = await PU.state(req.user, app.id);
+    return res.status(out.status).json(out.body);
+  } catch (err) { return next(err); }
+});
+router.post('/update-ask/:id', async (req, res, next) => {
+  try {
+    if (!(await mayView(req.user))) return res.status(403).json({ error: "This action isn't included in your role's permissions" });
+    const app = await loadScoped(req, res); if (!app) return undefined;
+    const out = await PU.ask(req.user, app.id, (req.body || {}).note);
+    return res.status(out.status).json(out.body);
+  } catch (err) { return next(err); }
+});
+router.post('/update-ask/:id/answer', async (req, res, next) => {
+  try {
+    if (!(await mayView(req.user))) return res.status(403).json({ error: "This action isn't included in your role's permissions" });
+    const app = await loadScoped(req, res); if (!app) return undefined;
+    const out = await PU.answer(req.user, app.id, String((req.body || {}).askId || ''), (req.body || {}).text);
+    return res.status(out.status).json(out.body);
+  } catch (err) { return next(err); }
+});
+
 module.exports = router;

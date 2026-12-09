@@ -54,6 +54,7 @@ import {
 } from '../components/candidate/ProfileSlots.jsx';
 import CandidateTools from '../components/mktb/CandidateTools.jsx'; // market wave B: Hiring tools tab
 import DocExpiry from '../components/mktb/DocExpiry.jsx'; // market wave B: document expiry dates
+import AskUpdate from '../components/interviews/AskUpdate.jsx'; // a Recruiter / TL asks the BDE for an update on this candidate (2026-12-09)
 
 // The candidate record, in nine tabs:
 //   Overview · Application · AI Match · Pipeline History · Interviews ·
@@ -554,6 +555,7 @@ export default function CandidateDetail() {
             </div>
           )}
           <CandidateActions c={c} app={primary} user={user} onChanged={load} onFlash={setFlash} />
+          {primary && <AskUpdate applicationId={primary.id} />}
           {flash && <div className="notice c360-flash">{flash}</div>}
           {/* Review #3 §7 — AI Interview and Client Feedback, two separate
               sections (a client login never gets the AI one). */}
