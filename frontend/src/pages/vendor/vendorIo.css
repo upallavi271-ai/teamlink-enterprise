@@ -15,7 +15,7 @@
 .vio-card b { font-size: 20px; line-height: 1.2; }
 .vio-card span { font-size: 12.5px; color: var(--ink-soft, #56666E); }
 .vio-card.green { border-left-color: var(--st-green, #1f9d55); }
-.vio-card.blue { border-left-color: var(--st-blue, #0A74BD); }
+.vio-card.blue { border-left-color: var(--st-blue, #2a78d6); }
 .vio-card.red { border-left-color: var(--st-red, #d03b3b); }
 .vio-chk { font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
 .vio-table { max-height: 320px; overflow: auto; }

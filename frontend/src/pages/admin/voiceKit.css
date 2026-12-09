@@ -5,7 +5,7 @@
 .vk-bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin:0 0 12px}
 .vk-langs{display:flex;gap:8px;flex-wrap:wrap}
 .vk-lang{display:flex;flex-direction:column;gap:4px;align-items:flex-start;min-width:190px;padding:10px 12px;border:1px solid var(--line,#e4e7ec);border-radius:10px;background:var(--card,#fff);cursor:pointer;font:inherit;text-align:left}
-.vk-lang.on{border-color:#0A74BD;box-shadow:0 0 0 2px rgba(37,99,235,.15)}
+.vk-lang.on{border-color:#2563eb;box-shadow:0 0 0 2px rgba(37,99,235,.15)}
 .vk-prog{display:block;width:100%;height:6px;border-radius:3px;background:#eef1f5;overflow:hidden}
 .vk-prog i{display:block;height:100%;background:#22a06b}
 .vk-gender{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13.5px}

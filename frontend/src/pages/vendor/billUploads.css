@@ -31,7 +31,7 @@
 .bu-new { background: #d6402b; color: #fff; border-radius: 999px; padding: 0 7px; font-size: 11px; margin-left: 6px; font-weight: 700; }
 .bu-tabs { display: flex; gap: 6px; margin: 0 0 12px; flex-wrap: wrap; }
 .bu-tabs button { border: 1px solid var(--line, #dde5e2); background: var(--paper-raised, #fff); padding: 7px 14px; border-radius: 999px; cursor: pointer; font-weight: 600; font-size: 13px; }
-.bu-tabs button.on { background: var(--blue, #07548A); color: #fff; border-color: var(--blue, #07548A); }
+.bu-tabs button.on { background: var(--blue, #1B58C0); color: #fff; border-color: var(--blue, #1B58C0); }
 .bu-name-wrap { overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .bu-thumb { width: 96px; }
@@ -50,7 +50,7 @@
 .bur-ack { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; margin: 4px 0; }
 .bur-ack input { margin-top: 3px; }
 .bur-conf { font-size: 10.5px; color: var(--ink-soft, #56666E); margin-left: 6px; font-weight: 400; }
-.bur-edited { font-size: 10.5px; color: #07548A; margin-left: 6px; font-weight: 600; }
+.bur-edited { font-size: 10.5px; color: #1B58C0; margin-left: 6px; font-weight: 600; }
 @media (max-width: 900px) {
   .bur-split { grid-template-columns: minmax(0, 1fr); }
   .bur-viewer { position: static; }

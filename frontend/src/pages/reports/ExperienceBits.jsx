@@ -117,7 +117,7 @@ export function Picker({ kind, value, onPick }) {
   );
 }
 
-const STATUS_TONE = { Open: '#b45309', 'In progress': '#07548A', Resolved: '#15803d' };
+const STATUS_TONE = { Open: '#b45309', 'In progress': '#1d4ed8', Resolved: '#15803d' };
 // The complaints (side = candidate) or client escalations (side = client) list: filters, a new one, status changes, history.
 export function ComplaintsPanel({ side, compact = false }) {
   const [f, setF] = useState('');

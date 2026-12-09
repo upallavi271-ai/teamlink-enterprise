@@ -27,7 +27,7 @@
 .jdup-why{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
 .jdup-why span{font-size:12px;background:var(--navy-tint,#eef3fb);color:var(--navy,#0b3a6e);border-radius:999px;padding:3px 10px}
 .jdup-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
-.jdup-col{border:1px solid var(--line,#e3e8f0);border-radius:8px;padding:10px 12px;background:var(--paper,#F4F8FC);min-width:0}
+.jdup-col{border:1px solid var(--line,#e3e8f0);border-radius:8px;padding:10px 12px;background:var(--paper,#f5f7fa);min-width:0}
 .jdup-col.is-keep{border-color:var(--teal,#127a5a);background:#fff;box-shadow:0 0 0 1px var(--teal,#127a5a) inset}
 .jdup-col label.jdup-keeplabel{display:flex;gap:8px;align-items:flex-start;cursor:pointer;font-weight:700;margin-bottom:6px;font-size:13px}
 .jdup-col label.jdup-keeplabel input{width:auto;height:auto;margin-top:3px}

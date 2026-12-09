@@ -1,5 +1,5 @@
 /* THE PLANS MEETING (the client's page, PlansMeetingPage.jsx): the look. Brand colours come in as --pm-p and --pm-s (Brand voice settings); everything else is here. Mobile first. */
-.pm { --pm-ink: #10201a; --pm-mute: #5b7066; --pm-line: #e1e9e5; --pm-bg: #f2f6f4; --pm-card: #fff; --pm-ok: #15803d; --pm-gold: #c58b12; --pm-blue: #0A74BD;
+.pm { --pm-ink: #10201a; --pm-mute: #5b7066; --pm-line: #e1e9e5; --pm-bg: #f2f6f4; --pm-card: #fff; --pm-ok: #15803d; --pm-gold: #c58b12; --pm-blue: #2f6fe4;
   min-height: 100vh; background: radial-gradient(1200px 500px at 50% -120px, color-mix(in srgb, var(--pm-p) 18%, transparent), transparent 70%), var(--pm-bg); color: var(--pm-ink);
   font-family: "Segoe UI", "Nirmala UI", "Noto Sans Telugu", "Noto Sans Devanagari", Roboto, system-ui, Helvetica, Arial, sans-serif; padding-bottom: 168px; -webkit-font-smoothing: antialiased; }
 .pm *, .pm *::before, .pm *::after { box-sizing: border-box; }

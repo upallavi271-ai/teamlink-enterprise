@@ -10,7 +10,7 @@
 .cg-name:hover { text-decoration: underline; }
 .cg-caret { display: inline-block; width: 1em; }
 .cg-sum .status { margin-right: 4px; }
-.cg-detail > td { padding: 0 0 10px 18px; background: var(--card-alt, #f7f9fc); border-left: 4px solid #0A74BD; }
+.cg-detail > td { padding: 0 0 10px 18px; background: var(--card-alt, #f7f9fc); border-left: 4px solid #2563eb; }
 .cg-inner thead th { font-size: 12px; color: var(--muted, #6b7685); border-bottom: 1px solid var(--border, #d9e0ea); }
 .cg-cand td { background: #eef3fb; border-top: 1px solid var(--border, #d9e0ea); }
 .cg-inv td { border-top: 1px solid var(--border, #eef1f5); }

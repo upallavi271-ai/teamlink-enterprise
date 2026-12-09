@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import navLineIcon from './navIcons.jsx'; // the new look: line drawings for the modules in the left menu (an emoji with no drawing is shown as before)
 import ClientTabBar, { CLIENT_NAV_ICON } from './ClientTabBar.jsx'; // the client phone app's bottom buttons and its menu's line icons (2026-12-08)
 import { useAuth } from '../context/AuthContext.jsx';
 import { KeepScroll } from '../utils/keepPlace.jsx'; // Back / Forward return to where the page was scrolled (2026-12-03)
@@ -65,8 +64,6 @@ function Ico({ char, to }) {
   // the "Social posts" client login's menu: line icons like its bottom buttons (2026-12-08); every other menu keeps its emoji
   const svg = to && CLIENT_NAV_ICON[to];
   if (svg) return <span className="sb-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>{svg}</svg></span>;
-  const line = navLineIcon(char);
-  if (line) return <span className="sb-ico sb-ico-line" aria-hidden="true">{line}</span>;
   return <span className="sb-ico" aria-hidden="true">{char || ''}</span>;
 }
 

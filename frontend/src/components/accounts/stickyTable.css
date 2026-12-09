@@ -23,7 +23,7 @@
 .tl-sticky-table thead th {
   position: sticky; top: 0; z-index: 5;
   background: var(--card2, #f1f4f9);
-  border-bottom: 1px solid var(--line, #DCE6F0);
+  border-bottom: 1px solid var(--line, #dde3ec);
   box-shadow: none;
 }
 
@@ -44,10 +44,10 @@
 /* TOTAL row: stays at the bottom while the rows scroll, first two cells frozen left too */
 .tl-sticky-table tbody tr.tl-stick-total td {
   position: sticky; bottom: 0; z-index: 3;
-  background: var(--paper, #F4F8FC);
-  border-top: 1px solid var(--line, #DCE6F0);
+  background: var(--paper, #f5f7fa);
+  border-top: 1px solid var(--line, #dde3ec);
   border-bottom: 0;
   font-weight: 700;
 }
-.tl-sticky-table tbody tr.tl-stick-total:hover td { background: var(--paper, #F4F8FC); }
-.tl-sticky-table tbody tr.tl-stick-total td.tl-stick-id, .tl-sticky-table tbody tr.tl-stick-total td.tl-stick-name { z-index: 4; background: var(--paper, #F4F8FC); }
+.tl-sticky-table tbody tr.tl-stick-total:hover td { background: var(--paper, #f5f7fa); }
+.tl-sticky-table tbody tr.tl-stick-total td.tl-stick-id, .tl-sticky-table tbody tr.tl-stick-total td.tl-stick-name { z-index: 4; background: var(--paper, #f5f7fa); }

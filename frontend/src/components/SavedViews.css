@@ -8,12 +8,12 @@
 }
 .savedviews-head { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-soft); padding: 6px 8px 3px; }
 .savedviews-row { display: flex; align-items: center; border-radius: 8px; }
-.savedviews-row:hover, .savedviews-row.on { background: var(--navy-tint, #E3F2FD); }
+.savedviews-row:hover, .savedviews-row.on { background: var(--navy-tint, #e7edf7); }
 .savedviews-item {
   display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; text-align: left;
   background: none; border: 0; padding: 7px 8px; border-radius: 8px; cursor: pointer; font-size: 12.5px; color: var(--ink);
 }
-.savedviews-menu > .savedviews-item:hover, .savedviews-menu > .savedviews-item.on { background: var(--navy-tint, #E3F2FD); }
+.savedviews-menu > .savedviews-item:hover, .savedviews-menu > .savedviews-item.on { background: var(--navy-tint, #e7edf7); }
 .savedviews-check { width: 12px; color: var(--navy); font-weight: 700; flex: none; }
 .savedviews-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .savedviews-icon { background: none; border: 0; cursor: pointer; color: var(--ink-soft); padding: 4px 6px; border-radius: 6px; font-size: 13px; }
@@ -29,5 +29,5 @@
 
 /* Sharing (ATS audit 2026-11-17): the "shared" tag and the share choices under a row. */
 .savedviews-row { flex-wrap: wrap; }
-.savedviews-tag { margin-left: auto; flex: none; font-size: 10.5px; color: var(--ink-soft); background: var(--navy-tint, #E3F2FD); border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
+.savedviews-tag { margin-left: auto; flex: none; font-size: 10.5px; color: var(--ink-soft); background: var(--navy-tint, #e7edf7); border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
 .savedviews-share { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 8px 8px 26px; }

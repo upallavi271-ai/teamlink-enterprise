@@ -5,7 +5,7 @@
 .sfit-green{background:var(--st-green-tint,#e5f0ea);color:var(--st-green-ink,#0F6B4F);border-color:#bcd9c9}
 .sfit-amber{background:var(--st-yellow-tint,#fdf3d6);color:var(--st-yellow-ink,#7a5600);border-color:#ecd9a0}
 .sfit-red{background:var(--st-red-tint,#fbebea);color:var(--st-red-ink,#B02318);border-color:#efc0bc}
-.sfit-blue{background:var(--st-blue-tint,#e8effb);color:var(--st-blue-ink,#07548A);border-color:#c4d6f3}
+.sfit-blue{background:var(--st-blue-tint,#e8effb);color:var(--st-blue-ink,#1B58C0);border-color:#c4d6f3}
 .sfit-grey{background:var(--st-grey-tint,#eef1f0);color:var(--st-grey-ink,#56666E);border-color:#d7dedb}
 .sfit-btn{cursor:pointer;font:inherit;font-size:12px;font-weight:700}
 .sfit-btn:hover{background:#fff;border-color:var(--brand,#4A6F64);color:var(--brand-ink,#2A4139)}

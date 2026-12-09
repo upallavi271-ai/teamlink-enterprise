@@ -14,7 +14,7 @@
 .jtp-who { margin-top: -2px; }
 .jtp-tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--line, #e2e8f0); padding-bottom: 6px; }
 .jtp-tab { border: 1px solid var(--line, #e2e8f0); background: #fff; border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer; }
-.jtp-tab.on { background: var(--blue, #07548A); color: #fff; border-color: transparent; }
+.jtp-tab.on { background: var(--blue, #1d4ed8); color: #fff; border-color: transparent; }
 .jtp-box { display: grid; gap: 4px; }
 .jtp-box-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .jtp-box-h b { flex: 1; min-width: 140px; }
@@ -37,7 +37,7 @@
 .jtp-note { padding: 8px 12px; border: 1px solid #bfdbfe; background: #eff6ff; color: #1e3a8a; border-radius: 10px; }
 .jtp-box.is-edited .jtp-text { border-color: #93c5fd; background: #fff; }
 .jtp-box-f { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; min-height: 4px; }
-.jtp-unsaved { font-size: 12px; color: #07548A; font-weight: 600; }
+.jtp-unsaved { font-size: 12px; color: #1d4ed8; font-weight: 600; }
 .jtp-stale { padding: 6px 10px; border-radius: 8px; background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; font-size: 12.5px; }
 .jtp-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .jtp-chip { border: 1px solid var(--line, #cbd5e1); background: #fff; border-radius: 999px; padding: 3px 10px; font: inherit; font-size: 12px; cursor: pointer; }

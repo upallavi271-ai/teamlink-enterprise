@@ -687,7 +687,7 @@ function DrillRows({ kind, ids, open, bucket }) {
 // THE PIPELINE, CLEAR AND GOOD-LOOKING (founder 2026-12-01: "keep the pipeline to look more attractive"; the page ran thousands of pixels
 // long): a step strip on top (press a step to see only it), then the board - each column scrolls by itself, a card shows the client's
 // health as its colour edge, department and BDE, and chips for open requirements / joined / last activity. A card opens the client's details.
-const STEP_TONE = { DRAFT: '#64748b', SENT: '#0A74BD', VIEWED: '#7c3aed', SIGNED: '#d97706', ACTIVE: '#16a34a', EXPIRED: '#dc2626' };
+const STEP_TONE = { DRAFT: '#64748b', SENT: '#2563eb', VIEWED: '#7c3aed', SIGNED: '#d97706', ACTIVE: '#16a34a', EXPIRED: '#dc2626' };
 const STEP_HINT = { DRAFT: 'Agreement made, not sent', SENT: 'Sent, waiting to sign', VIEWED: 'Opened, not signed', SIGNED: 'Signed, not active yet', ACTIVE: 'Signed and running', EXPIRED: 'Term over' };
 const STEP_CHART_TONE = { DRAFT: 'grey', SENT: 'blue', SIGNED: 'yellow', ACTIVE: 'green', EXPIRED: 'red' }; // the pie's colours (Viewed keeps the kit's own)
 const HEALTH_EDGE = { 'At risk': '#dc2626', Watch: '#d97706', Healthy: '#16a34a', Dormant: '#94a3b8' };

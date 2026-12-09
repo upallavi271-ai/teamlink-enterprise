@@ -22,7 +22,7 @@
 .app-shell .sidebar [role="link"]:focus-visible,
 .app-shell .sidebar a:focus-visible,
 .app-shell .sidebar .sidebar-close:focus-visible,
-.app-shell .hamburger:focus-visible{outline:2px solid var(--navy, #0A74BD);outline-offset:-2px;border-radius:8px}
+.app-shell .hamburger:focus-visible{outline:2px solid var(--navy, #1f3864);outline-offset:-2px;border-radius:8px}
 
 /* Desktop: the phone-only pieces stay out of the way. */
 .app-shell .sidebar-user,
@@ -35,11 +35,11 @@
     display:inline-flex;align-items:center;gap:7px;flex:none;
     width:auto;height:44px;min-width:44px;padding:0 12px 0 11px;margin-left:-4px;
     background:#fff;border:1px solid var(--line);border-radius:10px;
-    color:var(--navy, #0A74BD);font:inherit;cursor:pointer;
+    color:var(--navy, #1f3864);font:inherit;cursor:pointer;
     -webkit-tap-highlight-color:transparent;
   }
   .app-shell .topbar .hamburger .hb-ico{font-size:20px;line-height:1}
-  .app-shell .topbar .hamburger[aria-expanded="true"]{background:var(--navy-tint, #eef3fb);border-color:var(--navy, #0A74BD)}
+  .app-shell .topbar .hamburger[aria-expanded="true"]{background:var(--navy-tint, #eef3fb);border-color:var(--navy, #1f3864)}
   .app-shell .topbar-right{gap:8px;min-width:0}
 
   /* --- The drawer --- */

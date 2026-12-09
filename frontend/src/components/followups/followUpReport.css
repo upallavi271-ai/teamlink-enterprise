@@ -24,7 +24,7 @@
 .fur-tag { margin-left: 6px; background: var(--amber-tint); color: var(--ink-soft); border-radius: 4px; padding: 0 6px; font-size: 11px; }
 .fur-note { padding: 6px 2px; }
 .fur-trend { display: inline-flex; align-items: flex-end; gap: 1px; height: 22px; min-width: 40px; }
-.fur-trend i { display: block; width: 4px; background: var(--brand, #0A74BD); border-radius: 1px 1px 0 0; }
+.fur-trend i { display: block; width: 4px; background: var(--brand, #1f5bd8); border-radius: 1px 1px 0 0; }
 .fur-trend i.z { background: var(--line); }
 .fur-cell { min-width: 38px; }
 .fur-matrix th.fur-num { min-width: 52px; }

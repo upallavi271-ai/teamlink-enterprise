@@ -7,7 +7,7 @@ import api from '../../api';
 import { useCrm, errOf, dateOf, istToday, addDays } from './crmShared.jsx';
 import { usePlusSetup } from './crmPlusC.jsx'; // the company holidays (CRM settings > Customise > Year & brand)
 
-export const TYPE_COLOR = { Call: '#1baf7a', Meeting: '#0A74BD', WhatsApp: '#008300', Visit: '#eb6834', Email: '#6250d6', Other: '#52514e' };
+export const TYPE_COLOR = { Call: '#1baf7a', Meeting: '#2a78d6', WhatsApp: '#008300', Visit: '#eb6834', Email: '#6250d6', Other: '#52514e' };
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const HOURS = Array.from({ length: 13 }, (_, i) => i + 8); // 08:00 .. 20:00
 const dowOf = (ymd) => (new Date(`${ymd}T00:00:00Z`).getUTCDay() + 6) % 7; // Monday = 0

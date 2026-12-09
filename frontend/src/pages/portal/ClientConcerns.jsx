@@ -7,7 +7,7 @@ import api from '../../api';
 // No staff names are shown here.
 // ---------------------------------------------------------------------------
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
-const TONE = { Open: '#b45309', 'In progress': '#07548A', Resolved: '#15803d' };
+const TONE = { Open: '#b45309', 'In progress': '#1d4ed8', Resolved: '#15803d' };
 
 export default function ClientConcerns() {
   const [rows, setRows] = useState(null);

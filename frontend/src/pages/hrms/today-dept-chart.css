@@ -1,7 +1,7 @@
 /* The HRMS dashboard's one chart (TodayDeptChart.jsx). Attendance status colours, validated in stack order (see the component):
    green = present, amber = half day, blue = on leave, red = absent. Dark steps apply the same way charts.css does it. */
 .hd-tdc{
-  --tdc-p:#15803d; --tdc-h:#e0a100; --tdc-l:#0A74BD; --tdc-a:#d03b3b;
+  --tdc-p:#15803d; --tdc-h:#e0a100; --tdc-l:#2a78d6; --tdc-a:#d03b3b;
   --tdc-p-ink:#ffffff; --tdc-h-ink:#1a1a19; --tdc-l-ink:#ffffff; --tdc-a-ink:#ffffff;
   margin:6px 0 18px;
 }

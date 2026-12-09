@@ -31,7 +31,7 @@ function Runner({ id, onBack }) {
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, flexWrap: 'wrap' }}>
         <button type="button" className="btn btn-sm" onClick={onBack}>← Lists</button>
         <b>{data.list.name}</b><span className="small-muted">{data.list.done} of {data.list.total} done</span>
-        <div style={{ flex: 1, minWidth: 120, height: 6, borderRadius: 3, background: 'var(--line-soft, #e8ebf0)' }}><div style={{ width: `${Math.round((data.list.done / Math.max(1, data.list.total)) * 100)}%`, height: 6, borderRadius: 3, background: 'var(--brand, #0A74BD)' }} /></div>
+        <div style={{ flex: 1, minWidth: 120, height: 6, borderRadius: 3, background: 'var(--line-soft, #e8ebf0)' }}><div style={{ width: `${Math.round((data.list.done / Math.max(1, data.list.total)) * 100)}%`, height: 6, borderRadius: 3, background: 'var(--brand, #2563eb)' }} /></div>
       </div>
       {!cur && <Empty title="All done">Everybody on this list has been called. Well done.</Empty>}
       {cur && (

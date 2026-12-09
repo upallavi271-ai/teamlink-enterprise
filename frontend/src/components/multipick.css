@@ -46,4 +46,4 @@
 .mpk-other-box { border-top: 0; margin-top: 0; padding: 4px 6px 6px; }
 .mpk-other-l { flex: 1 1 100%; font-size: 12.5px; font-weight: 700; color: var(--ink-soft); }
 
-.mpk-opt.act { background: var(--line-soft); outline: 1px solid var(--blue, #0A74BD); outline-offset: -1px; }
+.mpk-opt.act { background: var(--line-soft); outline: 1px solid var(--blue, #2563eb); outline-offset: -1px; }

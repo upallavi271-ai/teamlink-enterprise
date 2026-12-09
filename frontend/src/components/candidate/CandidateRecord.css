@@ -10,8 +10,8 @@
 .crx-grid .crx-span, .crx-grid .crx-flash { grid-column: 1 / -1; }
 .crx-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .crx-choice { display: flex; gap: 6px; flex-wrap: wrap; }
-.crx-pill { border: 1px solid #c9d6ee; background: #fff; color: #07548A; border-radius: 999px; padding: 5px 12px; font-size: 12.5px; cursor: pointer; min-height: 32px; }
-.crx-pill.on { background: #07548A; color: #fff; border-color: #07548A; }
+.crx-pill { border: 1px solid #c9d6ee; background: #fff; color: #1d4ed8; border-radius: 999px; padding: 5px 12px; font-size: 12.5px; cursor: pointer; min-height: 32px; }
+.crx-pill.on { background: #1d4ed8; color: #fff; border-color: #1d4ed8; }
 .crx-checks { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .crx-checks label, .crx-inline { display: flex; gap: 6px; align-items: center; font-size: 13px; }
 .crx-input { width: 100%; box-sizing: border-box; min-height: 34px; padding: 6px 9px; border: 1px solid #d0d5dd; border-radius: 8px; font-size: 13px; }
@@ -20,7 +20,7 @@
 .crx-picker { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .crx-options { display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow: auto; }
 .crx-option { display: flex; flex-direction: column; align-items: flex-start; text-align: left; border: 1px solid #eaecf0; background: #fff; border-radius: 8px; padding: 6px 9px; cursor: pointer; }
-.crx-option:hover { border-color: #07548A; }
+.crx-option:hover { border-color: #1d4ed8; }
 .crx-option span { font-size: 11.5px; color: #667085; }
 .crx-docs { display: flex; flex-direction: column; gap: 12px; }
 .crx-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }

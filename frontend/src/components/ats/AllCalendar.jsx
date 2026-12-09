@@ -7,7 +7,7 @@ import api from '../../api';
 // week grid. Colour by type; a click opens the thing. Backend: GET /api/ats/all-calendar (routes/atsCalendarAll.js).
 // ---------------------------------------------------------------------------
 const TYPES = [
-  ['interview', 'Interviews', '#0A74BD'],
+  ['interview', 'Interviews', '#2563eb'],
   ['joining', 'Joinings', '#16a34a'],
   ['followup', 'Follow-ups', '#d97706'],
   ['task', 'Tasks', '#7c3aed'],
@@ -85,7 +85,7 @@ export default function AllCalendar() {
           const dim = mode === 'month' && d.getMonth() !== anchor.getMonth();
           const cap = mode === 'week' ? 40 : 3;
           return (
-            <div key={key} style={{ minHeight: mode === 'week' ? 200 : 96, border: `1px solid ${key === today ? '#0A74BD' : 'var(--line, #ddd)'}`, borderRadius: 6, padding: 4, opacity: dim ? 0.5 : 1, background: key === today ? 'rgba(37,99,235,.06)' : undefined }}>
+            <div key={key} style={{ minHeight: mode === 'week' ? 200 : 96, border: `1px solid ${key === today ? '#2563eb' : 'var(--line, #ddd)'}`, borderRadius: 6, padding: 4, opacity: dim ? 0.5 : 1, background: key === today ? 'rgba(37,99,235,.06)' : undefined }}>
               <div className="small-muted" style={{ fontSize: 11 }}>{d.getDate()}</div>
               {list.slice(0, cap).map((e) => (
                 <button key={e.id} type="button" title={`${e.time ? `${e.time} · ` : ''}${e.title}${e.sub ? ` — ${e.sub}` : ''}`} onClick={() => nav(e.path)}

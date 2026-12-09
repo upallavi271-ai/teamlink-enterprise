@@ -193,7 +193,7 @@ export function Comments({ kind, id, live = false, title }) {
     try { await api.delete(`/crm/plus/comments/${c.id}`); setD((x) => ({ ...x, comments: x.comments.filter((y) => y.id !== c.id) })); } catch (e) { toast(errOf(e, 'The comment could not be deleted.')); }
   }
   if (!d) return <div className="small-muted">Loading…</div>;
-  const highlight = (body) => String(body).split(/(@[A-Z][^\s@,.:;!?]*(?: [A-Z][^\s@,.:;!?]*){0,4})/).map((part, i) => (part.startsWith('@') ? <b key={i} style={{ color: 'var(--accent, #0A74BD)' }}>{part}</b> : part)); // eslint-disable-line react/no-array-index-key
+  const highlight = (body) => String(body).split(/(@[A-Z][^\s@,.:;!?]*(?: [A-Z][^\s@,.:;!?]*){0,4})/).map((part, i) => (part.startsWith('@') ? <b key={i} style={{ color: 'var(--accent, #2563eb)' }}>{part}</b> : part)); // eslint-disable-line react/no-array-index-key
   return (
     <div>
       {title && <div className="section-label" style={{ marginTop: 0 }}>{title}</div>}

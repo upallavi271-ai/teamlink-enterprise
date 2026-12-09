@@ -36,7 +36,7 @@
 .cldup-reason { font-size: 11px; padding: 1px 7px; border-radius: 10px; background: var(--line-soft); }
 .cldup-reason.exact { background: #fde8e8; color: #a61b1b; }
 .cldup-reason.strong { background: #fff0d6; color: #8a5300; }
-.cldup-reason.possible { background: #eef3fb; color: #0A74BD; }
+.cldup-reason.possible { background: #eef3fb; color: #2b4f86; }
 .cldup-actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
 .cldup-ack { margin-top: 8px; font-size: 12px; }
 .cldup-ack textarea { width: 100%; margin-top: 4px; font-size: 12px; }

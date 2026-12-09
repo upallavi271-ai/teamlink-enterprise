@@ -1,7 +1,7 @@
 /* PostByHand.jsx — the "Post by hand" helper. Scoped under .pbh. */
 .pbh { display: grid; gap: 10px; font-size: 13.5px; }
 .pbh-step { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 14px; }
-.pbh-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--blue, #07548A); color: #fff; font-size: 12px; font-weight: 700; }
+.pbh-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--blue, #1d4ed8); color: #fff; font-size: 12px; font-weight: 700; }
 .pbh-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .pbh-text { width: 100%; font: inherit; font-size: 12.5px; padding: 8px 10px; border: 1px solid var(--line, #e2e8f0); border-radius: 8px; background: var(--surface-2, #f8fafc); resize: vertical; }
 .pbh-fields { display: grid; gap: 6px; max-height: 280px; overflow: auto; }
@@ -16,7 +16,7 @@
 /* Auto / By hand / Not connected tag on a posting-source row (JobPostingSites.jsx, PostingStatusPanel.jsx) */
 .jps-mode { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line, #e2e8f0); color: var(--ink-soft, #64748b); white-space: nowrap; }
 .jps-mode.is-auto { color: #166534; border-color: #bbf7d0; background: #f0fdf4; }
-.jps-mode.is-hand { color: #07548A; border-color: #bfdbfe; background: #eff6ff; }
+.jps-mode.is-hand { color: #1d4ed8; border-color: #bfdbfe; background: #eff6ff; }
 .jps-mode.is-none { color: #9a3412; border-color: #fed7aa; background: #fff7ed; }
 .jps-late { color: #9a3412; font-weight: 600; }
 

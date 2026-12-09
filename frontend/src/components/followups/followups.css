@@ -21,7 +21,7 @@
   border: 1px solid var(--border, #d1d5db); background: #fff; border-radius: 999px;
   padding: 8px 14px; font-size: 13px; cursor: pointer; min-height: 38px;
 }
-.fux-outcome.is-on { background: var(--blue, #07548A); border-color: var(--blue, #07548A); color: #fff; font-weight: 600; }
+.fux-outcome.is-on { background: var(--blue, #1d4ed8); border-color: var(--blue, #1d4ed8); color: #fff; font-weight: 600; }
 .fux-saved { margin-top: 10px; font-size: 13px; color: var(--green, #15803d); font-weight: 600; }
 .fux-err { margin-top: 8px; font-size: 13px; color: var(--red); }
 .fux-mail-status { margin-top: 10px; font-size: 14px; font-weight: 600; }
@@ -67,13 +67,13 @@
 .fux-dr-bar label { font-size: 12px; color: var(--muted, #6b7280); display: block; margin-bottom: 3px; }
 .fux-seg { display: inline-flex; border: 1px solid var(--border, #d1d5db); border-radius: 8px; overflow: hidden; }
 .fux-seg button { border: 0; background: #fff; padding: 8px 16px; font-size: 13px; cursor: pointer; min-height: 38px; }
-.fux-seg button.is-on { background: var(--blue, #07548A); color: #fff; font-weight: 600; }
+.fux-seg button.is-on { background: var(--blue, #1d4ed8); color: #fff; font-weight: 600; }
 .fux-dr-scope { font-size: 12.5px; color: var(--muted, #6b7280); margin-bottom: 10px; }
 .fux-targets { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-bottom: 14px; }
 .fux-target { border: 1px solid var(--border-soft, #e5e7eb); border-radius: 10px; padding: 10px 12px; background: #fff; }
 .fux-target-top { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
 .fux-bar { height: 10px; background: #eef0f3; border-radius: 999px; overflow: hidden; }
-.fux-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--blue, #07548A); }
+.fux-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--blue, #1d4ed8); }
 .fux-bar.is-done > span { background: var(--green, #15803d); }
 .fux-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin-bottom: 14px; }
 .fux-card { border: 1px solid var(--border-soft, #e5e7eb); border-radius: 10px; padding: 10px; background: #fff; }
@@ -85,7 +85,7 @@
 
 /* --- Departments & teams admin ------------------------------------------ */
 .fux-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.fux-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--blue-tint, #eef4ff); color: var(--blue, #07548A); border-radius: 999px; padding: 3px 10px; font-size: 12px; }
+.fux-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--blue-tint, #eef4ff); color: var(--blue, #1d4ed8); border-radius: 999px; padding: 3px 10px; font-size: 12px; }
 .fux-chip button { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 14px; line-height: 1; padding: 0 0 0 2px; }
 .fux-inline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 

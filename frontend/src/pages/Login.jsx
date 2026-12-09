@@ -8,17 +8,6 @@ import api from '../api';
 import { RecoveryCodes, SetupBox } from '../components/TwoStepCard.jsx';
 import { SsoButtons } from '../components/atsPlus/SsoLogin.jsx'; // "Sign in with ..." when an Admin switched single sign-on on (market wave 15.01)
 
-// The blue panel beside the sign-in card (the new look, Option C). Decoration only: it says nothing the card does not, and uses no product vocabulary.
-function LoginBrand() {
-  return (
-    <aside className="login-brand" aria-hidden="true">
-      <div className="lb-top"><span className="lb-mark">{String(BRAND.separate ? BRAND.name : 'TL').slice(0, 2).toUpperCase()}</span><span className="lb-name">{BRAND.separate ? BRAND.name : BRAND.product}</span></div>
-      <div className="lb-title">Hiring, people and accounts in one place.</div>
-      <div className="lb-foot">Your access follows your login.</div>
-    </aside>
-  );
-}
-
 // Email and password. Nothing else.
 //
 // The prototype's login was a role picker — twelve clickable role tiles, a
@@ -149,8 +138,7 @@ export default function Login() {
   if (mfa) {
     const done = mfa.done;
     return (
-      <div className="login-shell login-split">
-        <LoginBrand />
+      <div className="login-shell">
         <form className="login-card" onSubmit={done ? (e) => { e.preventDefault(); done.commit(); navigate(done.user?.landingPath || '/', { replace: true }); } : onMfa} style={mfa.mode === 'enrol' && !done ? { maxWidth: 560 } : undefined}>
           <div className="logo-lockup"><TeamLinkMark width={168} /><div className="small-muted" style={{ marginTop: 6 }}>TeamLink.Enterprise</div></div>
           {done ? (
@@ -199,8 +187,7 @@ export default function Login() {
 
   if (choice) {
     return (
-      <div className="login-shell login-split">
-        <LoginBrand />
+      <div className="login-shell">
         <form className="login-card" onSubmit={onChoose} data-testid="choose-account">
           <div className="logo-lockup">
             <TeamLinkMark width={168} />
@@ -217,7 +204,7 @@ export default function Login() {
                 key={a.choice}
                 style={{
                   display: 'flex', gap: 10, alignItems: 'center', padding: '10px 12px', borderRadius: 8, cursor: 'pointer',
-                  border: picked === a.choice ? '2px solid var(--primary, #07548A)' : '1px solid var(--border, #d1d5db)',
+                  border: picked === a.choice ? '2px solid var(--primary, #1d4ed8)' : '1px solid var(--border, #d1d5db)',
                 }}
               >
                 <input type="radio" name="account" value={a.choice} checked={picked === a.choice} onChange={() => setPicked(a.choice)} style={{ width: 'auto' }} />
@@ -241,8 +228,7 @@ export default function Login() {
   }
 
   return (
-    <div className="login-shell login-split">
-        <LoginBrand />
+    <div className="login-shell">
       <form className="login-card" onSubmit={onSubmit}>
         <div className="logo-lockup">
           {/* The real artwork. The card is white, so it needs no plate and

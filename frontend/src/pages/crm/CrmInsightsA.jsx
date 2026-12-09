@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import api from '../../api';
 import { useCrm, errOf, moneyShort, dateOf, dateTimeOf, download } from './crmShared.jsx';
 
-const SERIES = ['#0A74BD', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'];
+const SERIES = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'];
 const fmt = (v, isMoney) => (isMoney ? moneyShort(v) : (typeof v === 'number' ? v.toLocaleString('en-IN') : (v == null || v === '' ? '—' : String(v))));
 const looksMoney = (label) => /value|total|amount|paid|balance|tax|weighted/i.test(String(label || ''));
 

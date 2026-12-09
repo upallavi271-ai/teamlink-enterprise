@@ -48,7 +48,7 @@
 .ivcal-life-group{display:inline-flex;flex-wrap:wrap;gap:4px;padding:2px 4px;border:1px dashed var(--line);border-radius:14px}
 .ivcal-life-arrow{color:var(--ink-faint, #9aa3b2);font-size:12px}
 .ivcal-life-b{border:1px solid transparent;border-radius:14px;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer;display:inline-flex;gap:5px;align-items:center}
-.ivcal-life-b.tone-new{background:var(--blue-tint, #e6eefc);color:var(--blue, #07548A)}
+.ivcal-life-b.tone-new{background:var(--blue-tint, #e6eefc);color:var(--blue, #1d4ed8)}
 .ivcal-life-b.tone-active,.ivcal-life-b.tone-selected{background:var(--teal-tint, #e3f5ef);color:var(--teal, #0f766e)}
 .ivcal-life-b.tone-pending,.ivcal-life-b.tone-hold{background:var(--amber-tint, #fef3dc);color:var(--amber, #92400e)}
 .ivcal-life-b.tone-rejected{background:var(--red-tint, #fde8e8);color:var(--red, #b42318)}

@@ -26,8 +26,10 @@
 
 /* ---- KPI row: six tiles ---------------------------------------------------------- */
 .av4 .av4-kpis{gap:12px;margin-bottom:14px}
-/* the tiles follow the room they have (a side panel narrows the page without changing the screen width) */
-.av4 .av4-kpis-7,.av4 .av4-kpis-6,.av4 .av4-kpis-5,.av4 .av4-kpis-4{grid-template-columns:repeat(auto-fit,minmax(168px,1fr))}
+.av4 .av4-kpis-7{grid-template-columns:repeat(7,minmax(0,1fr))}
+.av4 .av4-kpis-6{grid-template-columns:repeat(6,minmax(0,1fr))}
+.av4 .av4-kpis-5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.av4 .av4-kpis-4{grid-template-columns:repeat(4,minmax(0,1fr))}
 .av4 .ak-kpi{padding:13px 12px;min-height:84px;gap:11px}
 .av4 .ak-kpi-ic{width:42px;height:42px}
 .av4 .ak-kpi-value{font-size:23px}
@@ -90,17 +92,17 @@
 .av4 .av4-ellip{max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .av4 .av4-strong{font-weight:600;color:var(--ink)}
 .av4 .av4-link{text-decoration:none}
-.av4 .av4-link:hover{color:#0A74BD;text-decoration:underline}
+.av4 .av4-link:hover{color:#1F5BD8;text-decoration:underline}
 .av4 .av4-sub{display:block;font-size:11px;color:var(--ink-faint);overflow:hidden;text-overflow:ellipsis}
 .av4 .av4-muted{color:var(--ink-faint)}
 .av4 .av4-dash{color:var(--ink-faint)}
 .av4 .av4-n{font:inherit;font-weight:600;color:var(--ink);background:none;border:0;padding:0;cursor:pointer;font-variant-numeric:tabular-nums}
-.av4 .av4-n:hover{color:#0A74BD;text-decoration:underline}
+.av4 .av4-n:hover{color:#1F5BD8;text-decoration:underline}
 .av4 .av4-n.is-red{color:#C2362B;font-weight:700}
 .av4 .av4-n.is-green{color:#14804A}
 .av4 .av4-picked td{background:var(--brand-tint)}
 .av4 .av4-dept-pick{font:inherit;font-weight:600;color:var(--ink);background:none;border:0;padding:0;cursor:pointer;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
-.av4 .av4-dept-pick:hover{color:#0A74BD;text-decoration:underline}
+.av4 .av4-dept-pick:hover{color:#1F5BD8;text-decoration:underline}
 .av4 .av4-dot{width:9px;height:9px;border-radius:50%;flex:none}
 
 /* team snapshot tabs (in the panel head) */
@@ -117,7 +119,7 @@
 .av4 .av4-mtxt{flex:1;min-width:0;display:flex;flex-direction:column}
 .av4 .av4-mlabel{font-size:11.5px;color:var(--ink-faint)}
 .av4 .av4-mval{font:inherit;font-size:15px;font-weight:700;color:var(--ink);background:none;border:0;padding:0;cursor:pointer;text-align:left;font-variant-numeric:tabular-nums}
-.av4 button.av4-mval:hover{color:#0A74BD;text-decoration:underline}
+.av4 button.av4-mval:hover{color:#1F5BD8;text-decoration:underline}
 .av4 .av4-mval.is-none{font-size:12.5px;font-weight:600;color:var(--ink-faint);cursor:default}
 .av4 .av4-money-list li.is-red .av4-mval{color:#C2362B}
 .av4 .av4-msub{font-size:11px;color:var(--ink-faint)}
@@ -145,11 +147,11 @@
 .av4 .av4-below-h{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-faint);margin:6px 2px 8px}
 .av4 .av4-fold{background:var(--paper-raised);border:1px solid var(--line);border-radius:12px;margin-bottom:8px;box-shadow:0 1px 2px rgba(22,32,43,.04);scroll-margin-top:70px}
 .av4 .av4-fold-h{width:100%;display:flex;align-items:center;gap:10px;padding:10px 16px;font:inherit;background:none;border:0;cursor:pointer;text-align:left;color:var(--ink)}
-.av4 .av4-fold-h:hover .av4-fold-t{color:#0A74BD}
+.av4 .av4-fold-h:hover .av4-fold-t{color:#1F5BD8}
 .av4 .av4-fold-c{width:14px;color:var(--ink-faint);font-size:12px}
 .av4 .av4-fold-t{font-size:14px;font-weight:700}
 .av4 .av4-fold-n{font-size:11.5px;font-weight:700;color:var(--navy);background:var(--brand-tint);border-radius:999px;padding:1px 8px}
-.av4 .av4-fold-x{margin-left:auto;font-size:12px;font-weight:600;color:#0A74BD}
+.av4 .av4-fold-x{margin-left:auto;font-size:12px;font-weight:600;color:#1F5BD8}
 .av4 .av4-fold-b{padding:0 0 4px;border-top:1px solid var(--line-soft)}
 /* inside a fold the section header carries the title: the widget's own h3 is hidden, its tools stay */
 .av4 .av4-fold-b > .ah-panel,.av4 .av4-fold-b > .hs-box,.av4 .av4-fold-b > .ahv3-box,.av4 .av4-fold-b > .ah-banner{border:0 !important;box-shadow:none;border-radius:0 0 12px 12px}
@@ -167,8 +169,12 @@
 }
 /* ---- laptop / tablet ------------------------------------------------------------------ */
 @media (max-width:1200px){
+  .av4 .av4-kpis-7{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .av4 .av4-kpis-6{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .av4 .av4-kpis-5{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media (max-width:640px){
+  .av4 .av4-kpis-7,.av4 .av4-kpis-6,.av4 .av4-kpis-5,.av4 .av4-kpis-4{grid-template-columns:repeat(2,minmax(0,1fr))}
   .av4-page .av4-tools{justify-content:flex-start}
   .av4-page .av4-tools .lph-facet,.av4-page .av4-dept-f{width:100% !important}
   .av4 .av4-row > *{flex-basis:100% !important}
@@ -235,7 +241,7 @@
 .av4-lay-hidden{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .av4.is-arranging .av4-sec{outline:2px dashed var(--line);outline-offset:4px;border-radius:12px;margin-bottom:20px}
 .av4.is-arranging .av4-card,.av4.is-arranging .av4-card-fold{outline:1px dashed var(--line);outline-offset:2px;border-radius:12px}
-.av4 .av4-sec.is-target,.av4 .av4-card.is-target,.av4 .av4-card-fold.is-target{outline:2px solid #0A74BD}
+.av4 .av4-sec.is-target,.av4 .av4-card.is-target,.av4 .av4-card-fold.is-target{outline:2px solid #1F5BD8}
 .av4 .is-dragging{opacity:.55}
 .av4-lay-bar{display:flex;align-items:center;gap:8px;padding:4px 8px;margin-bottom:6px;background:var(--paper-raised);border:1px solid var(--line);border-radius:8px;cursor:grab;font-size:12.5px;user-select:none;color:var(--ink)}
 .av4-lay-bar:active{cursor:grabbing}
@@ -269,12 +275,12 @@
 .av4-antbl th.num, .av4-antbl td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .av4-seg { display: inline-flex; border: 1px solid var(--border, #e2e8f0); border-radius: 999px; overflow: hidden; }
 .av4-seg button { border: 0; background: none; padding: 3px 10px; font: inherit; font-size: 12px; cursor: pointer; color: var(--muted, #64748b); }
-.av4-seg button.is-on { background: var(--primary, #0A74BD); color: #fff; }
+.av4-seg button.is-on { background: var(--primary, #2563eb); color: #fff; }
 .av4-agebars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .av4-agebars li { display: grid; grid-template-columns: 120px 1fr auto 44px; gap: 10px; align-items: center; }
 .av4-agelabel { font-size: 13px; color: var(--muted, #475569); }
 .av4-agebar { height: 10px; border-radius: 6px; background: var(--surface-2, #f1f5f9); overflow: hidden; }
-.av4-agebar span { display: block; height: 100%; background: var(--primary, #0A74BD); border-radius: 6px; }
+.av4-agebar span { display: block; height: 100%; background: var(--primary, #2563eb); border-radius: 6px; }
 .av4-agebar span.is-amber { background: #d97706; }
 .av4-agebar span.is-red { background: #dc2626; }
 .av4-agepct { font-size: 12px; color: var(--muted, #64748b); text-align: right; font-variant-numeric: tabular-nums; }

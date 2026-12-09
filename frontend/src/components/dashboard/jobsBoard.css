@@ -1,6 +1,6 @@
 /* The jobs board (My Team / dashboard "Open jobs"), 2026-10-12. Scoped under .jb.
    Calm on purpose: body text 14px+, strong contrast, one status chip per job. */
-.jb{--jb-red:#B02318;--jb-red-t:#fbebea;--jb-or:#8A4B00;--jb-or-t:#FDEBCB;--jb-or-b:#D98300;--jb-blue:#07548A;--jb-blue-t:#e8effb;--jb-green:#0F6B4F;--jb-green-t:#e5f0ea;--jb-grey:#47565d;--jb-grey-t:#eef1f0;
+.jb{--jb-red:#B02318;--jb-red-t:#fbebea;--jb-or:#8A4B00;--jb-or-t:#FDEBCB;--jb-or-b:#D98300;--jb-blue:#1B58C0;--jb-blue-t:#e8effb;--jb-green:#0F6B4F;--jb-green-t:#e5f0ea;--jb-grey:#47565d;--jb-grey-t:#eef1f0;
   font-size:14px;color:var(--ink,#22333B);margin:0;min-width:0}
 .jb-inner{padding:2px 0 0}
 .jb button{font:inherit}

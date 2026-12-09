@@ -137,7 +137,7 @@ export function TopRequirements({ rows, onPick, activeId }) {
 // Categorical slots in a fixed order (validated: scripts/validate_palette.js —
 // "On hold" is a deliberate neutral). Every slice is also named in the legend
 // with its count and share, so identity never rests on colour alone.
-export const DONUT_COLORS = ['#0A74BD', '#1BA3A1', '#8B5CF6', '#E59A1A', '#22A06B', '#5B6B80', '#D9483B'];
+export const DONUT_COLORS = ['#2F6FE4', '#1BA3A1', '#8B5CF6', '#E59A1A', '#22A06B', '#5B6B80', '#D9483B'];
 
 export function StageDonut({
   slices, centerLabel = 'Total', active,

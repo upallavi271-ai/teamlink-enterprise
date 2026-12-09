@@ -20,7 +20,7 @@ import ClientLoading from './ClientLoading.jsx'; // grey loading cards (2026-12-
 const errOf = (e, d) => (e && e.response && e.response.data && e.response.data.error) || d;
 const ICON = { facebook: 'f', instagram: '◎', x: '𝕏', threads: '@', linkedin: 'in', youtube: '▶', whatsapp: '✆', email: '✉', sms: '✉', rcs: '✉', none: '–' };
 const STATUS = { waiting: ['amber', 'Waiting for you'], approved: ['blue', 'Approved'], posted: ['green', 'Posted'], changes: ['red', 'Changes asked'], updating: ['blue', 'Being updated'], expired: ['red', 'Expired'] };
-const DOT = { waiting: '#e0a100', approved: '#0A74BD', posted: '#15803d', changes: '#d9534f', updating: '#0A74BD', expired: '#94a3b8' };
+const DOT = { waiting: '#e0a100', approved: '#2563eb', posted: '#15803d', changes: '#d9534f', updating: '#2563eb', expired: '#94a3b8' };
 const TILES = [['', 'Posts'], ['waiting', 'Waiting for you'], ['approved', 'Approved'], ['posted', 'Posted'], ['changes', 'Changes asked']];
 const greeting = () => { const h = Number(new Date().toLocaleString('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Asia/Kolkata' })); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 const monthWords = (m) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });

@@ -11,7 +11,7 @@ import { Modal } from '../proto.jsx';
 const errOf = (e, d) => (e && e.response && e.response.data && e.response.data.error) || d;
 const dmy = (d) => (d ? String(d).split('-').reverse().join('/') : '');
 const todayIst = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
-const TONE = { JOINED: '#047857', DROPPED: '#b91c1c', LEFT: '#b45309', REPLACED: '#07548A' };
+const TONE = { JOINED: '#047857', DROPPED: '#b91c1c', LEFT: '#b45309', REPLACED: '#1d4ed8' };
 
 export function useStepRequests(ids) {
   const key = (ids || []).join(',');

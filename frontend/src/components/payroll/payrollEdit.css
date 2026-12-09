@@ -9,8 +9,8 @@
 .pe-line label small { display: block; color: var(--ink-soft); font-size: 11.5px; }
 .pe-line input[type="number"], .pe-line input[type="text"] { width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
 .pe-line input[type="text"].pe-name { text-align: left; }
-.pe-line.changed input { border-color: var(--blue, #0A74BD); background: #eef4ff; }
-.pe-line.changed label::after { content: ' · changed'; color: var(--blue, #0A74BD); font-size: 11px; font-weight: 600; }
+.pe-line.changed input { border-color: var(--blue, #2563eb); background: #eef4ff; }
+.pe-line.changed label::after { content: ' · changed'; color: var(--blue, #2563eb); font-size: 11px; font-weight: 600; }
 .pe-line input:disabled { background: var(--line-soft, #f1f1ee); color: var(--ink); }
 .pe-pencil { border: 1px solid var(--line); background: #fff; border-radius: 6px; width: 28px; height: 28px; cursor: pointer; font-size: 14px; line-height: 1; padding: 0; }
 .pe-pencil.on { background: #fff4d6; border-color: #e0a100; }
@@ -18,7 +18,7 @@
 .pe-row-add input { width: 100%; }
 .pe-row-add input[type="number"] { text-align: right; }
 .pe-x { border: 0; background: transparent; color: var(--red, #c0392b); cursor: pointer; font-size: 17px; }
-.pe-adj { font-size: 11px; background: #eef4ff; color: #07548A; border-radius: 8px; padding: 1px 7px; margin-left: 6px; }
+.pe-adj { font-size: 11px; background: #eef4ff; color: #1d4ed8; border-radius: 8px; padding: 1px 7px; margin-left: 6px; }
 .pe-sum { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; position: sticky; top: 0; }
 .pe-sum table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .pe-sum th, .pe-sum td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--line-soft); font-variant-numeric: tabular-nums; }
@@ -35,7 +35,7 @@
 .pe-perday { font-size: 12.5px; color: var(--ink-soft); margin: 4px 0 8px; }
 .pe-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .pe-quick button { border: 1px solid var(--line); background: #fff; border-radius: 14px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
-.pe-quick button.on { background: #e8f0ff; border-color: #0A74BD; }
+.pe-quick button.on { background: #e8f0ff; border-color: #2563eb; }
 .pe-lock { background: #fff7e6; border: 1px solid #f1c76a; border-radius: 8px; padding: 10px 12px; font-size: 13.5px; margin-bottom: 12px; line-height: 1.5; }
 .pe-problem { background: #fdecec; border: 1px solid #f2b8b5; color: #8f1d17; border-radius: 8px; padding: 8px 10px; font-size: 13px; margin: 8px 0; }
 .pe-ok { background: #e9f7ee; border: 1px solid #a8dbb9; color: #14532d; border-radius: 8px; padding: 8px 10px; font-size: 13px; margin: 8px 0; }
@@ -52,7 +52,7 @@
 .pe-drawer-body { padding: 14px 16px; overflow-y: auto; flex: 1; }
 .pe-tl { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--line); }
 .pe-tl > li { position: relative; margin: 0 0 14px 14px; padding-left: 4px; }
-.pe-tl > li::before { content: ''; position: absolute; left: -22px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: #0A74BD; }
+.pe-tl > li::before { content: ''; position: absolute; left: -22px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: #2563eb; }
 .pe-tl > li.base::before { background: #94a3b8; }
 .pe-tl > li.recalc::before { background: #15803d; }
 .pe-tl .who { font-size: 13px; font-weight: 600; }

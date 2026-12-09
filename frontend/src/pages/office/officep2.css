@@ -9,7 +9,7 @@
 /* The "i" tooltip */
 .ofp-i{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;width:17px;height:17px;border-radius:50%;
   border:1.5px solid var(--ink-faint,#8a96a3);color:var(--ink-soft,#5b6b7a);font:italic 700 11px/1 Georgia,'Times New Roman',serif;cursor:help;vertical-align:middle}
-.ofp-i:hover,.ofp-i:focus{border-color:var(--navy,#0A74BD);color:var(--navy,#0A74BD);outline:none}
+.ofp-i:hover,.ofp-i:focus{border-color:var(--navy,#1f3864);color:var(--navy,#1f3864);outline:none}
 .ofp-i::after{content:attr(data-tip);position:absolute;left:-8px;top:calc(100% + 8px);z-index:40;display:none;width:max-content;max-width:min(320px,calc(100vw - 48px));
   padding:8px 10px;border-radius:8px;background:#1f2a37;color:#fff;font:400 12px/1.45 var(--font-sans,inherit);font-style:normal;white-space:normal;text-align:left;
   box-shadow:0 6px 18px rgba(22,32,43,.18)}
@@ -58,14 +58,14 @@
 .ofp-due.amber{border-top-color:#d97706;background:#fff8ec}
 .ofp-due.amber .ofp-due-w{color:#b45309}
 
-.ofp-portal{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid var(--line);border-top:3px solid var(--navy,#0A74BD);border-radius:10px;background:#fff;min-width:0}
+.ofp-portal{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid var(--line);border-top:3px solid var(--navy,#1f3864);border-radius:10px;background:#fff;min-width:0}
 .ofp-portal-t{display:flex;align-items:center;gap:8px}
 .ofp-portal-t b{flex:1 1 auto;font-size:13.5px}
 .ofp-portal-id{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--ink-soft)}
 .ofp-portal-id b{color:var(--ink);font-size:13px;overflow-wrap:anywhere}
 .ofp-open{align-self:flex-start;text-decoration:none}
 .ofp-gear{flex:none;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink-soft);cursor:pointer}
-.ofp-gear:hover,.ofp-gear:focus-visible{border-color:var(--navy,#0A74BD);color:var(--navy,#0A74BD)}
+.ofp-gear:hover,.ofp-gear:focus-visible{border-color:var(--navy,#1f3864);color:var(--navy,#1f3864)}
 
 .ofp-btx2.oe-btx{grid-template-columns:repeat(2,minmax(0,1fr))}
 

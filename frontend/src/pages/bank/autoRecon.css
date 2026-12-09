@@ -5,7 +5,7 @@
 .ar-tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--border, #d9e0ea); margin-bottom: 6px; }
 .ar-pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #eef1f6; color: #3b4658; white-space: nowrap; }
 .ar-pill.green { background: #dcfce7; color: #166534; }
-.ar-pill.blue { background: #dbeafe; color: #07548A; }
+.ar-pill.blue { background: #dbeafe; color: #1d4ed8; }
 .ar-pill.orange { background: #ffedd5; color: #9a3412; }
 .ar-pill.red { background: #fee2e2; color: #b91c1c; }
 .ar-flag { display: inline-block; margin: 2px 0 0 4px; padding: 1px 7px; border-radius: 4px; font-size: 11px; background: #fff7ed; color: #9a3412; border: 1px solid #fed7aa; white-space: nowrap; }
@@ -19,7 +19,7 @@
 div.ar-card { cursor: default; }
 .ar-card b { font-size: 20px; line-height: 1.2; }
 .ar-card span { font-size: 12px; color: var(--muted, #6b7685); }
-.ar-card.green { border-left-color: #16a34a; } .ar-card.blue { border-left-color: #0A74BD; } .ar-card.orange { border-left-color: #ea580c; } .ar-card.red { border-left-color: #dc2626; }
+.ar-card.green { border-left-color: #16a34a; } .ar-card.blue { border-left-color: #2563eb; } .ar-card.orange { border-left-color: #ea580c; } .ar-card.red { border-left-color: #dc2626; }
 .ar-card.wide { grid-column: span 2; }
 button.ar-card:hover { box-shadow: 0 1px 6px rgba(37, 99, 235, .25); }
 .ar-sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin: 10px 0; }
@@ -47,7 +47,7 @@ button.ar-card:hover { box-shadow: 0 1px 6px rgba(37, 99, 235, .25); }
 .ar-kv b { display: block; font-weight: 600; word-break: break-word; }
 .ar-kv .ar-wide { grid-column: 1 / -1; }
 .ar-box { border: 1px solid var(--border, #d6dde8); border-left: 4px solid #9aa6b8; border-radius: 6px; padding: 10px 14px; margin: 10px 0; background: var(--card-alt, #f7f9fc); }
-.ar-box.high { border-left-color: #16a34a; } .ar-box.medium { border-left-color: #0A74BD; } .ar-box.low { border-left-color: #ea580c; }
+.ar-box.high { border-left-color: #16a34a; } .ar-box.medium { border-left-color: #2563eb; } .ar-box.low { border-left-color: #ea580c; }
 .ar-box-h { margin-bottom: 4px; }
 .ar-nums { display: flex; gap: 8px 22px; flex-wrap: wrap; margin: 6px 0; }
 .ar-why { margin: 6px 0 6px 18px; padding: 0; font-size: 13px; }
@@ -62,7 +62,7 @@ button.ar-card:hover { box-shadow: 0 1px 6px rgba(37, 99, 235, .25); }
 .ar-run { border: 1px solid var(--border, #d9e0ea); border-radius: 8px; padding: 10px 14px; margin: 10px 0; background: var(--card, #fff); }
 .ar-run-h { margin-bottom: 6px; }
 .ar-bar { height: 8px; background: #e5eaf2; border-radius: 4px; overflow: hidden; margin: 6px 0; }
-.ar-bar div { height: 100%; background: #0A74BD; transition: width .4s; }
+.ar-bar div { height: 100%; background: #2563eb; transition: width .4s; }
 .ar-res { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 8px 0; font-size: 13px; }
 .ar-rules { display: grid; gap: 10px; max-width: 760px; margin: 10px 0; }
 .ar-rule { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 8px 12px; border: 1px solid var(--border, #d9e0ea); border-radius: 8px; background: var(--card, #fff); }

@@ -11,7 +11,7 @@
 .atsrep .rch-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px}
 .atsrep .rch-head h3{font-size:14px;margin:0}
 .atsrep .rch-tip{grid-column:1/-1;color:#64748b;font-size:12px;margin-top:-4px}
-.atsrep .rpv-more-tiles{background:none;border:none;color:#0A74BD;cursor:pointer;font:inherit;font-size:13px;padding:0;margin:-4px 0 12px}
+.atsrep .rpv-more-tiles{background:none;border:none;color:#2563eb;cursor:pointer;font:inherit;font-size:13px;padding:0;margin:-4px 0 12px}
 .atsrep .rpv-tiles-extra{margin-bottom:12px}
 @media (max-width:900px){.atsrep .rch-grid{grid-template-columns:minmax(0,1fr)}}
 

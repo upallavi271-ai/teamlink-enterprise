@@ -125,7 +125,7 @@ export function ProductSellBox({ lead, canEdit, onChanged }) {
             {open === m.id && (
               <div style={{ marginTop: 8, maxHeight: 320, overflow: 'auto', borderTop: '1px solid var(--line-soft)', paddingTop: 8 }}>
                 {(m.transcript || []).map((x, i) => (
-                  <div key={i} style={{ fontSize: 13, margin: '4px 0' }}><b style={{ color: x.who === 'ai' ? 'var(--brand, #0A74BD)' : undefined }}>{x.who === 'ai' ? 'AI' : 'Lead'}:</b> {x.text}</div>
+                  <div key={i} style={{ fontSize: 13, margin: '4px 0' }}><b style={{ color: x.who === 'ai' ? 'var(--brand, #2563eb)' : undefined }}>{x.who === 'ai' ? 'AI' : 'Lead'}:</b> {x.text}</div>
                 ))}
               </div>
             )}

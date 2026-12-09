@@ -82,7 +82,7 @@
   --green:#0F6B4F; --green-tint:#e5f0ea;
   --amber:#8A5206; --amber-tint:#fbf0de;      /* pending · review · hold      5.66:1 */
   --red:#B02318; --red-tint:#fbebea;          /* rejected · overdue · failed  5.86:1 */
-  --blue:#07548A; --blue-tint:#e8effb;        /* new · applied · interview    5.67:1 */
+  --blue:#1B58C0; --blue-tint:#e8effb;        /* new · applied · interview    5.67:1 */
   --violet:#6941c6; --violet-tint:#f1ecfb;    /*                              5.72:1 */
 
   /* THE FIVE STATUS COLOURS (user, ATS layout v3, 2026-10-03):
@@ -93,7 +93,7 @@
   --st-green:#1f9d55;  --st-green-ink:#0F6B4F;  --st-green-tint:#e5f0ea;
   --st-yellow:#e0a100; --st-yellow-ink:#7a5600; --st-yellow-tint:#fdf3d6;
   --st-red:#d03b3b;    --st-red-ink:#B02318;    --st-red-tint:#fbebea;
-  --st-blue:#0A74BD;   --st-blue-ink:#07548A;   --st-blue-tint:#e8effb;
+  --st-blue:#2a78d6;   --st-blue-ink:#1B58C0;   --st-blue-tint:#e8effb;
   --st-grey:#9aa5ad;   --st-grey-ink:#56666E;   --st-grey-tint:#eef1f0;
 
   --radius:10px;

@@ -54,8 +54,8 @@ main:has(> .crq4){max-width:1640px}
 .crq4-jobs .jobsws-table.jl-neat tbody tr:nth-child(even) td{background:#FAFBFD}
 .crq4-jobs .jobsws-table.jl-neat tbody tr.row-link:hover td{background:#F0F5FD}
 .crq4-jobs .jobsws-table.jl-neat tbody tr.crq4-current td{background:#EAF1FC}
-.crq4-jobs .jobsws-table.jl-neat tbody tr.is-selected td{background:var(--navy-tint,#E3F2FD)}
-.crq4-jobs .jobsws-table.jl-neat tbody tr.crq4-current td:first-child{box-shadow:inset 3px 0 0 #0A74BD}
+.crq4-jobs .jobsws-table.jl-neat tbody tr.is-selected td{background:var(--navy-tint,#e7edf7)}
+.crq4-jobs .jobsws-table.jl-neat tbody tr.crq4-current td:first-child{box-shadow:inset 3px 0 0 #1F5BD8}
 /* the first column is not pinned any more: the table fits, nothing slides under it */
 .crq4-jobs .jobsws-table.jl-neat th.sticky-col,
 .crq4-jobs .jobsws-table.jl-neat td.sticky-col{position:static;max-width:none;min-width:0}
@@ -100,7 +100,7 @@ main:has(> .crq4){max-width:1640px}
 .jl-main{white-space:normal;line-height:1.2;min-height:30px;text-align:center}
 .jl-sec{display:flex;gap:12px;margin-top:3px;min-height:16px;visibility:hidden}
 .jobsws-table tr:hover .jl-sec,.jobsws-table tr:focus-within .jl-sec,.jobsws-table tr.crq4-current .jl-sec{visibility:visible}
-.jl-link{border:0;background:none;padding:0;font:inherit;font-size:12px;color:#0A74BD;cursor:pointer}
+.jl-link{border:0;background:none;padding:0;font:inherit;font-size:12px;color:#1F5BD8;cursor:pointer}
 .jl-link:hover{text-decoration:underline}
 
 /* A little tighter on 1100-1280 windows so the table still fits without sideways scrolling. */
@@ -123,7 +123,7 @@ main:has(> .crq4){max-width:1640px}
   .crq4-jobs .jobsws-table table,.crq4-jobs .jobsws-table tbody,.crq4-jobs .jobsws-table tr,.crq4-jobs .jobsws-table td{display:block;width:100%}
   .crq4-jobs .jobsws-table thead{display:none}
   .crq4-jobs .jobsws-table tbody tr{margin:0 0 10px;padding:10px 12px 12px;border:1px solid var(--line);border-radius:12px;background:#fff}
-  .crq4-jobs .jobsws-table tbody tr.crq4-current{box-shadow:inset 3px 0 0 #0A74BD}
+  .crq4-jobs .jobsws-table tbody tr.crq4-current{box-shadow:inset 3px 0 0 #1F5BD8}
   .crq4-jobs .jobsws-table tbody td,
   .crq4-jobs .jobsws-table.jl-neat tbody td{height:auto;position:relative;display:block;padding:5px 0 5px 96px;min-height:24px;border:0;background:none !important;box-shadow:none !important}
   .crq4-jobs .jobsws-table td.sticky-col{position:static}

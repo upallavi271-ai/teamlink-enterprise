@@ -234,8 +234,8 @@ function HeroVisual() {
       <svg className="home-orbit-svg" viewBox="0 0 520 480" focusable="false">
         <defs>
           <radialGradient id="hv-glow" cx="50%" cy="50%" r="50%">
-            <stop offset="0" stopColor="#B84E08" stopOpacity=".28" />
-            <stop offset="1" stopColor="#B84E08" stopOpacity="0" />
+            <stop offset="0" stopColor="#BF8F00" stopOpacity=".28" />
+            <stop offset="1" stopColor="#BF8F00" stopOpacity="0" />
           </radialGradient>
         </defs>
         <circle cx="260" cy="232" r="96" fill="url(#hv-glow)" className="hv-pulse" />

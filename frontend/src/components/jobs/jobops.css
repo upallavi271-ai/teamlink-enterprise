@@ -11,7 +11,7 @@
   padding: 12px; display: grid; gap: 4px; cursor: pointer; font: inherit;
 }
 .jobops-pick span { color: var(--ink-soft, #64748b); font-size: 12px; }
-.jobops-pick.is-on { border-color: var(--blue, #07548A); box-shadow: 0 0 0 2px rgba(29, 78, 216, .15); }
+.jobops-pick.is-on { border-color: var(--blue, #1d4ed8); box-shadow: 0 0 0 2px rgba(29, 78, 216, .15); }
 
 .jobops-sites { display: grid; gap: 6px; }
 .jobops-sites-head { display: flex; gap: 10px; align-items: baseline; margin-bottom: 4px; }

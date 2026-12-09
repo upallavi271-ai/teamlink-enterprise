@@ -76,8 +76,8 @@ export function LineChart({ labels = [], series = [], height = 210, empty, onPic
         style={onPick ? { cursor: 'pointer' } : undefined}>
         <defs>
           <linearGradient id="tv4-area" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor={first ? first.color : '#0A74BD'} stopOpacity="0.16" />
-            <stop offset="100%" stopColor={first ? first.color : '#0A74BD'} stopOpacity="0" />
+            <stop offset="0%" stopColor={first ? first.color : '#2F6FE4'} stopOpacity="0.16" />
+            <stop offset="100%" stopColor={first ? first.color : '#2F6FE4'} stopOpacity="0" />
           </linearGradient>
         </defs>
         {ticks.map((t) => (

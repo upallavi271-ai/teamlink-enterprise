@@ -5,7 +5,7 @@
 // "x of y present" is at the end, hovering a part shows it, and Table view carries every figure. Week off / holiday people
 // are not a status of work, so they are a note beside the bar, not a coloured part.
 //
-// Colours (today-dept-chart.css), run through the dataviz validator in this stack order: light #15803d #e0a100 #0A74BD #d03b3b
+// Colours (today-dept-chart.css), run through the dataviz validator in this stack order: light #15803d #e0a100 #2a78d6 #d03b3b
 // on #ffffff, dark #1f7f45 #c98500 #3d8fd6 #d03b3b on #1a1a19 - every check passes (light amber is under 3:1, so the numbers
 // are printed on the bars and the table view exists).
 import { useEffect, useRef, useState } from 'react';
