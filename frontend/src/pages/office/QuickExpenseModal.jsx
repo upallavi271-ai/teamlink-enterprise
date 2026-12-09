@@ -173,7 +173,7 @@ export default function QuickExpenseModal({
     if (tdsTouched || (moneyTouched && tdsPct > 0)) body.tdsRatePct = String(tdsPct);
     // One-time or every month. A monthly one is remembered for the bank statement (the server keeps its Paid To name).
     if (f.howOften !== 'other' && (!editing || f.howOften !== fromRow(row).howOften)) {
-      body.frequency = f.howOften === 'monthly' ? 'Monthly' : (f.howOften === 'yearly' ? 'Yearly' : 'One-Time');
+      body.frequency = f.howOften === 'monthly' ? 'Monthly' : (f.howOften === 'yearly' ? 'Yearly' : 'One-Time'); // 'thismonth' is a one-time payment counted in this month
       body.recurring = f.howOften === 'monthly';
     }
     if (!editing) {
@@ -281,11 +281,16 @@ export default function QuickExpenseModal({
         <FormSection id="oe-qx-s-expense" title="Expense" className="oe-qx-full" />
         <div className="field oe-qx-full"><span>How often is this paid?</span>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} role="radiogroup" aria-label="How often is this paid">
-            {[['once', 'One-time payment'], ['monthly', 'Every month'], ['yearly', 'Yearly (split monthly)'], ...(f.howOften === 'other' ? [['other', row?.frequency || 'Other']] : [])].map(([v, l]) => (
-              <button key={v} type="button" role="radio" aria-checked={f.howOften === v} className={`btn btn-sm${f.howOften === v ? ' btn-primary' : ''}`} onClick={() => setF((c) => ({ ...c, howOften: v }))}>{l}</button>
+            {[['once', 'One-time payment'], ['monthly', 'Every month'], ['thismonth', 'This month'], ['yearly', 'Yearly (split monthly)'], ...(f.howOften === 'other' ? [['other', row?.frequency || 'Other']] : [])].map(([v, l]) => (
+              <button key={v} type="button" role="radio" aria-checked={f.howOften === v} className={`btn btn-sm${f.howOften === v ? ' btn-primary' : ''}`} onClick={() => setF((c) => {
+                // This month: paid once, counted in the current month - the date moves into this month if it is elsewhere.
+                const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+                return { ...c, howOften: v, ...(v === 'thismonth' && String(c.expenseDate || '').slice(0, 7) !== today.slice(0, 7) ? { expenseDate: today } : {}) };
+              })}>{l}</button>
             ))}
           </div>
           {f.howOften === 'yearly' && <em className="oe-qx-hint">Enter the full year's amount. Profit &amp; Loss counts 1/12 of it in each of 12 months, starting from the Expense Date's month.</em>}
+          {f.howOften === 'thismonth' && <em className="oe-qx-hint">Paid once and counted in this month only - it shows under this month's payments.</em>}
           {f.howOften === 'monthly' && <em className="oe-qx-hint">When a bank statement is imported, next months' payments to the same Paid To name are filed by themselves (the name needs 4 letters or more).</em>}
         </div>
         <label className={`field${bad('expenseDate') ? ' oe-qx-bad' : ''}`} data-invalid={inv('expenseDate')} onBlur={touch('expenseDate')}><span>Expense Date</span>
