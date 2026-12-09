@@ -2205,6 +2205,30 @@ router.post('/:id/link-payment', async (req, res) => {
   if (state === 'Reconciled') return res.status(400).json({ error: 'This line is already posted — undo it first' });
   if (state === 'Ignored') return res.status(400).json({ error: 'This line is ignored — restore it first' });
   if (txn.type !== 'Credit') return res.status(400).json({ error: 'Only money received can prove a receipt' });
+  // Several receipts behind ONE line (a client paying a batch in one transfer): paymentIds links them all at once, only when
+  // together they come to the line (never more than it), and none is backed by another line. No money moves.
+  if (Array.isArray(req.body?.paymentIds) && req.body.paymentIds.length > 1) {
+    const ids = [...new Set(req.body.paymentIds.map(String))];
+    const pays = await prisma.invoicePayment.findMany({ where: { id: { in: ids } }, include: { invoice: { include: { client: true } } } });
+    if (pays.length !== ids.length) return res.status(400).json({ error: 'One of those receipts no longer exists.' });
+    if (pays.some((p) => p.bankTxnId && p.bankTxnId !== txn.id)) return res.status(400).json({ error: 'One of those receipts is already backed by another bank line.' });
+    const total = ROUND(pays.reduce((n, p) => n + Number(p.amount || 0), 0));
+    if (total > ROUND(Number(txn.amount || 0)) + BANK_TOL) return res.status(400).json({ error: 'Those receipts come to more than this bank line.' });
+    await prisma.$transaction(async (tx) => {
+      for (const p of pays) { // eslint-disable-line no-restricted-syntax
+        // eslint-disable-next-line no-await-in-loop
+        await tx.invoicePayment.update({ where: { id: p.id }, data: { bankTxnId: txn.id, bankLinked: true } });
+      }
+      const extra = ROUND(Number(txn.amount || 0) - total);
+      await tx.bankTransaction.update({
+        where: { id: txn.id },
+        data: { matched: true, matchedInvoiceId: pays[0].invoiceId, reconStatus: 'Reconciled', matchedBy: actor(req), matchedDate: toIsoDate(new Date()), clientName: pays[0].invoice?.client?.name || null, excess: extra > 0.5 ? extra : null },
+      });
+    }, { timeout: 60000, maxWait: 15000 });
+    await logAudit({ userId: req.user.id, action: 'Bank line linked as proof', entity: 'BankTransaction', entityId: txn.id, toValue: `${pays.length} receipts totalling ${fmtMoney(total)}` });
+    const fresh = await loadTxn(txn.id);
+    return res.json({ ...fresh, state: 'Reconciled' });
+  }
   const out = await linkPayment(txn, String(req.body?.paymentId || ''), req);
   if (out.error) return res.status(400).json({ error: out.error });
   return res.json({ ...out.txn, state: 'Reconciled' });
