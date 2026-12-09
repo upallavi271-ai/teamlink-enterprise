@@ -32,7 +32,7 @@
 /* the invoice beside a joining: how the amount is worked out from the agreement (2026-12-08) */
 .hd-ok { color: #15803d; }
 .hd-feemath { margin-top: 4px; font-size: 12px; }
-.hd-feemath > summary { cursor: pointer; color: #2563eb; font-weight: 600; font-size: 12px; list-style: revert; }
+.hd-feemath > summary { cursor: pointer; color: #0A74BD; font-weight: 600; font-size: 12px; list-style: revert; }
 .hd-feetbl { border-collapse: collapse; margin-top: 4px; min-width: 210px; font-size: 12px; }
 .hd-feetbl td { padding: 2px 6px 2px 0; border: 0; white-space: nowrap; }
 .hd-feetbl td.num { text-align: right; font-variant-numeric: tabular-nums; }

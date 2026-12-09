@@ -11,11 +11,11 @@
 }
 /* Four colours: blue going on, green done, orange waiting, red problem. */
 .cfiles .cfiles-item.is-waiting { border-left-color: #f59e0b; }
-.cfiles .cfiles-item.is-uploading { border-left-color: #2563eb; }
+.cfiles .cfiles-item.is-uploading { border-left-color: #0A74BD; }
 .cfiles .cfiles-item.is-done { border-left-color: #16a34a; }
 .cfiles .cfiles-item.is-failed { border-left-color: #dc2626; }
 .cfiles .is-waiting .cfiles-state { color: #b45309; }
-.cfiles .is-uploading .cfiles-state { color: #1d4ed8; }
+.cfiles .is-uploading .cfiles-state { color: #07548A; }
 .cfiles .is-done .cfiles-state { color: #15803d; }
 .cfiles .is-failed .cfiles-state,
 .cfiles .is-failed .cfiles-meta { color: #b91c1c; }
@@ -24,7 +24,7 @@
 .cfiles .cfiles-file { font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; }
 .cfiles .cfiles-meta { font-size: 12px; color: var(--muted, #6b7280); }
 .cfiles .cfiles-bar { display: block; height: 6px; border-radius: 3px; background: #dbeafe; overflow: hidden; margin-top: 3px; }
-.cfiles .cfiles-bar > span { display: block; height: 100%; background: #2563eb; transition: width 0.2s; }
+.cfiles .cfiles-bar > span { display: block; height: 100%; background: #0A74BD; transition: width 0.2s; }
 .cfiles .cfiles-x {
   flex: none; width: 32px; height: 32px; border-radius: 50%;
   border: 1px solid var(--line, #e5e7eb); background: #fff; cursor: pointer;

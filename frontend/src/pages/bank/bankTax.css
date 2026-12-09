@@ -6,7 +6,7 @@
 .bkp-bd td { padding: 3px 4px; border: 0 !important; }
 .bkp-bd td.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .bkp-bd tr.k td { font-weight: 700; }
-.bkp-bd tr.sep td { border-top: 1px solid var(--line, #E6E9F2) !important; }
+.bkp-bd tr.sep td { border-top: 1px solid var(--line, #DCE6F0) !important; }
 .bkp-bd .bkp-ok { color: var(--teal); font-weight: 700; }
 .bkp-bd .bkp-off { color: var(--amber); font-weight: 700; }
 .bkp-why { font-size: 13px; }
@@ -15,8 +15,8 @@
 .bkp-why li { margin: 2px 0; }
 .bkp-bdbtn { margin-left: 6px; }
 .bkp-pick { display: flex; flex-direction: column; gap: 6px; }
-.bkp-pick label { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line, #E6E9F2); border-radius: 9px; cursor: pointer; font-size: 13px; }
-.bkp-pick label.on { border-color: var(--navy, #2B4EE0); background: var(--brand-tint, #E9EDFE); }
+.bkp-pick label { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line, #DCE6F0); border-radius: 9px; cursor: pointer; font-size: 13px; }
+.bkp-pick label.on { border-color: var(--navy, #0A74BD); background: var(--brand-tint, #E3F2FD); }
 .bkp-pick input { margin-top: 3px; }
 .bkp-pick .bkp-pick-main { flex: 1; min-width: 0; }
 .bkp-pick .bkp-pick-amt { text-align: right; white-space: nowrap; }

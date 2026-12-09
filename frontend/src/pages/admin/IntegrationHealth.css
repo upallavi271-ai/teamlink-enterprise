@@ -9,7 +9,7 @@
 .ihealth-card.is-green { border-left-color: var(--green, #16a34a); }
 .ihealth-card.is-orange { border-left-color: var(--amber, #f59e0b); }
 .ihealth-card.is-red { border-left-color: var(--red, #dc2626); }
-.ihealth-card.is-blue { border-left-color: var(--blue, #2563eb); }
+.ihealth-card.is-blue { border-left-color: var(--blue, #0A74BD); }
 .ihealth-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
 .ihealth-head h3 { margin: 0; font-size: 14px; }
 .ihealth-msg { margin: 0; }

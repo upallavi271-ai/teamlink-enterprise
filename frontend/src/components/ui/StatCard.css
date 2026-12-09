@@ -8,7 +8,7 @@
 .sc-green{background:var(--st-green-tint);border-color:transparent} .sc-yellow{background:var(--st-yellow-tint);border-color:transparent}
 .sc-red{background:var(--st-red-tint);border-color:transparent} .sc-blue{background:var(--st-blue-tint);border-color:transparent} .sc-grey{background:var(--st-grey-tint);border-color:transparent}
 .sc-click{cursor:pointer;transition:border-color .12s,box-shadow .12s}
-.sc-click:hover{border-color:var(--brand-tint-2,#C9D3F8);box-shadow:0 6px 18px rgba(43,78,224,.14)}
+.sc-click:hover{border-color:var(--brand-tint-2,#BBDDF6);box-shadow:0 6px 18px rgba(10,116,189,.14)}
 .sc-click:focus-visible{outline:2px solid var(--brand-ring,rgba(94,139,126,.34));outline-offset:2px}
 .sc-label{font-size:12.5px;color:var(--ink-soft);font-weight:500;line-height:1.3}
 /* The number is big; proportional figures at display size. */

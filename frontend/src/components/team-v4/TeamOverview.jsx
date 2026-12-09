@@ -32,7 +32,7 @@ import './teamv4.css';
 // A value that is not available is drawn as "—"; nothing is made up.
 // ---------------------------------------------------------------------------
 
-const C = { blue: '#2F6FE4', violet: '#8B5CF6', green: '#22A06B', amber: '#E59A1A', slate: '#8A97A8', teal: '#1BA3A1' };
+const C = { blue: '#0A74BD', violet: '#8B5CF6', green: '#22A06B', amber: '#E59A1A', slate: '#8A97A8', teal: '#1BA3A1' };
 const isFormer = (r) => !!r.former || r.status === 'Left';
 const TOP = 6;
 

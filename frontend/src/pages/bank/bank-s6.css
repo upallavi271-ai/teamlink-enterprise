@@ -16,7 +16,7 @@
   --s6-amber-tint: #fdf4e1;
   --s6-page: #f3f6fa;
   --s6-panel: #eef2f8;
-  --s6-line: #E6E9F2;
+  --s6-line: #DCE6F0;
   --s6-line-soft: #edf1f6;
   --s6-ink: #16202b;
   --s6-ink-soft: #5a6a80;
@@ -87,7 +87,7 @@
 .s6-pill.green { background: var(--s6-green-tint); color: var(--s6-green); }
 .s6-pill.red { background: var(--s6-red-tint); color: var(--s6-red); }
 .s6-pill.amber { background: var(--s6-amber-tint); color: var(--s6-amber); }
-.s6-pill.navy { background: #E9EDFE; color: var(--s6-navy); }
+.s6-pill.navy { background: #E3F2FD; color: var(--s6-navy); }
 
 /* ---- cards ---- */
 .s6-card { background: #fff; border: 1px solid var(--s6-line); border-radius: 12px; box-shadow: var(--s6-shadow); padding: 16px; margin-bottom: 16px; min-width: 0; }

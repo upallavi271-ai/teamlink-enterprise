@@ -124,7 +124,7 @@ export function VideoStudio({ onSaved, refreshKey, products }) {
       {up && (
         <div style={{ margin: '8px 0' }}>
           <div className="small-muted">Uploading {up.name}: {Math.round(up.pct * 100)}% - keep this page open</div>
-          <div style={{ height: 8, background: 'var(--line-soft, #e5e7eb)', borderRadius: 4, overflow: 'hidden' }}><div style={{ width: `${Math.round(up.pct * 100)}%`, height: '100%', background: 'var(--brand, #2563eb)' }} /></div>
+          <div style={{ height: 8, background: 'var(--line-soft, #e5e7eb)', borderRadius: 4, overflow: 'hidden' }}><div style={{ width: `${Math.round(up.pct * 100)}%`, height: '100%', background: 'var(--brand, #0A74BD)' }} /></div>
         </div>
       )}
       {(jobs || []).length > 0 && (

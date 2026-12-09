@@ -24,7 +24,7 @@
   --inv-stripe: #FAFBFD;
   --inv-hover: var(--line-soft, #EDF1F6);
   --inv-head: var(--card2, #F0F3F8);
-  --inv-total: var(--brand-tint, #E9EDFE);
+  --inv-total: var(--brand-tint, #E3F2FD);
   border-collapse: separate;
   border-spacing: 0;
   width: max-content;
@@ -153,7 +153,7 @@
    e. one continuous, sticky TOTAL band;
    g. money right-aligned, monospace, Indian grouping (money2). */
 .inv-grid-wrap { max-height: max(320px, calc(100vh - 54px - 24px)); scroll-margin-top: 62px; }
-.inv-grid { min-width: 0; --inv-head: var(--navy-deep, #2B4EE0); }
+.inv-grid { min-width: 0; --inv-head: var(--navy-deep, #0A74BD); }
 .inv-grid thead th {
   background: var(--inv-head);
   color: #fff;

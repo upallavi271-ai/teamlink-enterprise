@@ -14,7 +14,7 @@
 .sc-card.sc-green .sc-num { color: var(--green, #0f6b4f); }
 .sc-card.sc-red .sc-num { color: var(--red, #b02318); }
 .sc-card.sc-amber .sc-num { color: var(--amber, #8a5206); }
-.sc-card.sc-blue .sc-num { color: var(--blue, #1b58c0); }
+.sc-card.sc-blue .sc-num { color: var(--blue, #07548A); }
 .sc-card.sc-grey .sc-num, .sc-card.sc-quiet .sc-num { color: var(--ink-soft, #56666e); }
 .sc-listhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0; }
 .sc-list { border: 1px solid var(--line, #dde5e2); border-radius: 10px; background: var(--paper-raised, #fff); max-height: 340px; overflow-y: auto; }

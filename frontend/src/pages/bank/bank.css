@@ -24,7 +24,7 @@
 .bkp-narr { font-size: 13px; color: var(--ink); margin-top: 4px; word-break: break-word; max-width: 80ch; }
 .bkp-tabs { display: flex; gap: 8px; margin: 12px 0 0; padding-bottom: 12px; flex-wrap: wrap; }
 .bkp-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
-.bkp-foot { flex: none; display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; padding: 12px 20px; border-top: 1px solid var(--line); background: var(--paper, #F6F7FB); }
+.bkp-foot { flex: none; display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; padding: 12px 20px; border-top: 1px solid var(--line); background: var(--paper, #F4F8FC); }
 
 .bkp-read { font-size: 13px; color: var(--ink-soft); }
 .bkp-card { border: 1px solid var(--line); border-radius: 10px; background: var(--paper-raised, #fff); }

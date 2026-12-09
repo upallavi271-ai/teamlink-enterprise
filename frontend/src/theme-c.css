@@ -1,5 +1,5 @@
 /* ===========================================================================
-   THEME: OPTION C "BRIGHT", WITH THE MENU ON THE LEFT
+   THEME: OPTION C "BRIGHT", WITH THE MENU ON THE LEFT, IN THE LOGO'S COLOURS
    (founder chose it on 2026-12-09 from the design page: bright blue, tinted
    cards, pill buttons, Plus Jakarta Sans, a white left menu).
 
@@ -10,14 +10,17 @@
    Nothing here changes what a screen shows or does, only how it looks.
    =========================================================================== */
 :root{
-  --paper:#F6F7FB; --paper-raised:#FFFFFF; --card2:#EEF0F7;
-  --line:#E6E9F2; --line-soft:#EEF0F7; --line-input:#D5DAEA;
-  --ink:#151B33; --ink-soft:#4F5878; --ink-faint:#646D8B;
+  /* The logo's own colours, read from the picture: azure #0494FC (the "Link" and the rings) and a deep navy #041C5C-#04245C (the "Team").
+     Azure itself is too light for white button text (3.96:1), so buttons and the current menu page use the same hue one step deeper, #0A74BD (white on it 4.95:1). */
+  --logo-navy:#06235F; --logo-azure:#0095FE;
+  --paper:#F4F8FC; --paper-raised:#FFFFFF; --card2:#E9F0F7;
+  --line:#DCE6F0; --line-soft:#E9F0F7; --line-input:#C9D6E4;
+  --ink:#06235F; --ink-soft:#44587F; --ink-faint:#596B92;
 
-  --navy:#2B4EE0; --navy-deep:#1F3BB8; --navy-3:#4A68E8; --navy-tint:#E9EDFE;
-  --brand:#2B4EE0; --brand-bright:#4A68E8; --brand-strong:#1F3BB8; --brand-deep:#182F94;
-  --brand-ink:#1F3BB8; --brand-tint:#E9EDFE; --brand-tint-2:#C9D3F8; --brand-ring:rgba(43,78,224,.22);
-  --sb-active:#2B4EE0;
+  --navy:#0A74BD; --navy-deep:#07548A; --navy-3:#2B8FD6; --navy-tint:#E3F2FD;
+  --brand:#0A74BD; --brand-bright:#0095FE; --brand-strong:#07548A; --brand-deep:#064B7C;
+  --brand-ink:#07548A; --brand-tint:#E3F2FD; --brand-tint-2:#BBDDF6; --brand-ring:rgba(10,116,189,.22);
+  --sb-active:#0A74BD;
 
   --gold:#B84E08; --gold-strong:#A33A08; --gold-tint:#FFEBDD;
   --accent:#B84E08; --accent-strong:#A33A08; --accent-tint:#FFEBDD;
@@ -25,19 +28,19 @@
   --teal:#0E6B43; --teal-tint:#E3F6EC; --green:#0E6B43; --green-tint:#E3F6EC;
   --amber:#8A5206; --amber-tint:#FFF1D6;
   --red:#B02318; --red-tint:#FDE4E4;
-  --blue:#1F3BB8; --blue-tint:#E9EDFE;
+  --blue:#07548A; --blue-tint:#E3F2FD;
   --violet:#5B2BB8; --violet-tint:#F0E9FE;
 
   --st-green:#22A06B;  --st-green-ink:#0E6B43;  --st-green-tint:#E3F6EC;
   --st-yellow:#F0A020; --st-yellow-ink:#8A5206; --st-yellow-tint:#FFF1D6;
   --st-red:#E5484D;    --st-red-ink:#B02318;    --st-red-tint:#FDE4E4;
-  --st-blue:#2B4EE0;   --st-blue-ink:#1F3BB8;   --st-blue-tint:#E9EDFE;
-  --st-grey:#9AA3C0;   --st-grey-ink:#3A4466;   --st-grey-tint:#EEF0F7;
+  --st-blue:#0A74BD;   --st-blue-ink:#07548A;   --st-blue-tint:#E3F2FD;
+  --st-grey:#9AA3C0;   --st-grey-ink:#354A73;   --st-grey-tint:#E9F0F7;
 
   --radius:18px;
-  --shadow-sm:0 1px 2px rgba(21,27,51,.04);
-  --shadow:0 1px 2px rgba(21,27,51,.03), 0 6px 20px rgba(21,27,51,.04);
-  --shadow-md:0 8px 16px rgba(21,27,51,.06), 0 20px 48px rgba(21,27,51,.10);
+  --shadow-sm:0 1px 2px rgba(6,35,95,.04);
+  --shadow:0 1px 2px rgba(6,35,95,.03), 0 6px 20px rgba(6,35,95,.04);
+  --shadow-md:0 8px 16px rgba(6,35,95,.06), 0 20px 48px rgba(6,35,95,.10);
 
   --font-ui:"Plus Jakarta Sans","Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
   --font-serif:var(--font-ui);
@@ -68,7 +71,7 @@ h3,h4{font-family:var(--font-ui);font-weight:700}
 .sidebar-nav>:nth-child(5n+2) .sb-ico{background:#FFEBDD}
 .sidebar-nav>:nth-child(5n+3) .sb-ico{background:#E3F6EC}
 .sidebar-nav>:nth-child(5n+4) .sb-ico{background:#F0E9FE}
-.sidebar-nav>:nth-child(5n+5) .sb-ico{background:#EEF0F7}
+.sidebar-nav>:nth-child(5n+5) .sb-ico{background:#E9F0F7}
 .sb-item.top-active{background:var(--sb-active);color:#fff;box-shadow:none}
 .sb-item.top-active .sb-ico{background:rgba(255,255,255,.2)}
 /* the pages inside an open module: a thin guide line, the current page a solid blue pill */
@@ -131,7 +134,7 @@ tbody tr:nth-child(even) td{background:transparent}
 .tab-btn.active,.tabs .tab.active{background:var(--navy);border-color:var(--navy);color:#fff}
 
 /* ---- figures: soft coloured tiles, number in the page font ---- */
-.statitem,.stat-cell{border:0;border-radius:22px;box-shadow:none;padding:18px 20px;background:#E9EDFE}
+.statitem,.stat-cell{border:0;border-radius:22px;box-shadow:none;padding:18px 20px;background:#E3F2FD}
 .statitem:nth-child(4n+2),.stat-cell:nth-child(4n+2){background:#FFEBDD}
 .statitem:nth-child(4n+3),.stat-cell:nth-child(4n+3){background:#E3F6EC}
 .statitem:nth-child(4n+4),.stat-cell:nth-child(4n+4){background:#F0E9FE}
@@ -139,19 +142,19 @@ tbody tr:nth-child(even) td{background:transparent}
 .statitem .n,.stat-cell .v{font-family:var(--font-ui);font-size:28px;font-weight:800;letter-spacing:-.02em;color:var(--ink)}
 .statitem.acct-good .n{color:var(--teal)}
 .statitem.acct-bad .n{color:var(--red)}
-.stat-cell[data-goto]:hover,.statitem[data-goto]:hover{border:0;box-shadow:0 4px 18px rgba(43,78,224,.14)}
+.stat-cell[data-goto]:hover,.statitem[data-goto]:hover{border:0;box-shadow:0 4px 18px rgba(10,116,189,.14)}
 
 /* ---- pills ---- */
 .status{font-weight:700;padding:3px 11px}
 
 /* ---- sign-in: a blue brand panel beside the card (Login.jsx only; the other sign-in pages keep the centred card) ---- */
-.login-shell{background:var(--navy)}
-.login-card{border-radius:26px;box-shadow:0 24px 60px rgba(21,27,51,.22)}
+.login-shell{background:var(--logo-navy)}
+.login-card{border-radius:26px;box-shadow:0 24px 60px rgba(6,35,95,.22)}
 .login-split{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:stretch;justify-items:center;background:var(--paper)}
 .login-split .login-card{align-self:center;margin:32px;box-shadow:none;border:1px solid var(--line);max-width:420px;padding:36px 32px}
-.login-brand{width:100%;box-sizing:border-box;background:var(--navy);color:#fff;padding:56px;display:flex;flex-direction:column;justify-content:space-between;gap:40px}
+.login-brand{width:100%;box-sizing:border-box;background:linear-gradient(155deg,var(--logo-navy) 0%,var(--logo-navy) 55%,#0A4C94 100%);color:#fff;padding:56px;display:flex;flex-direction:column;justify-content:space-between;gap:40px}
 .lb-top{display:flex;align-items:center;gap:12px}
-.lb-mark{width:44px;height:44px;border-radius:14px;background:#fff;color:var(--navy);display:grid;place-items:center;font-weight:800;font-size:17px}
+.lb-mark{width:44px;height:44px;border-radius:14px;background:#fff;color:var(--logo-navy);display:grid;place-items:center;font-weight:800;font-size:17px}
 .lb-name{font-weight:800;font-size:20px;letter-spacing:-.01em}
 .lb-title{font-weight:800;font-size:48px;line-height:1.1;letter-spacing:-.03em;max-width:520px}
 .lb-foot{font-size:13px;opacity:.88}

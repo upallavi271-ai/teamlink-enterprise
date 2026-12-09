@@ -19,6 +19,6 @@
 .sp-h4 { font-size: 13px; margin: 14px 0 6px; }
 .sp-bar { display: grid; grid-template-columns: 110px 1fr 40px; gap: 8px; align-items: center; margin: 4px 0; font-size: 13px; }
 .sp-bar div { background: #eef1f5; border-radius: 6px; height: 12px; overflow: hidden; }
-.sp-bar i { display: block; height: 100%; background: #2563eb; border-radius: 6px; }
+.sp-bar i { display: block; height: 100%; background: #0A74BD; border-radius: 6px; }
 .cm-pill.unknown { background: #fff4e5; color: #7a4100; }
 @media (max-width: 640px) { .sp-bar { grid-template-columns: 80px 1fr 32px; } }

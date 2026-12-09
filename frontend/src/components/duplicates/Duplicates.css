@@ -24,9 +24,9 @@
 .dupx-why span{font-size:12px;background:var(--navy-tint,#eef3fb);color:var(--navy,#0b3a6e);border-radius:999px;padding:3px 10px}
 .dupx-why span i{font-style:normal;font-weight:700}
 .dupx-sides{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.dupx-box{border:1px solid var(--line,#e3e8f0);border-radius:8px;padding:10px 12px;background:var(--paper,#F6F7FB);min-width:0}
+.dupx-box{border:1px solid var(--line,#e3e8f0);border-radius:8px;padding:10px 12px;background:var(--paper,#F4F8FC);min-width:0}
 .dupx-box.is-new{border-color:var(--red,#b3261e);background:#fff}
-.dupx-box.is-other{background:var(--paper,#F6F7FB)}
+.dupx-box.is-other{background:var(--paper,#F4F8FC)}
 .dupx-box-tag{font-size:10.5px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--ink-soft,#5b6478);margin-bottom:3px}
 .dupx-box.is-new .dupx-box-tag{color:var(--red,#b3261e)}
 .dupx-box-name{font-size:15px;font-weight:700;margin-bottom:6px;word-break:break-word}

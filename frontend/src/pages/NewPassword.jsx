@@ -30,7 +30,7 @@ function rate(pw) {
 const LEVELS = [
   { text: '', color: '#e5e7eb' },
   { text: 'Weak', color: '#dc2626' },
-  { text: 'Good', color: '#2563eb' },
+  { text: 'Good', color: '#0A74BD' },
   { text: 'Strong', color: '#16a34a' },
 ];
 

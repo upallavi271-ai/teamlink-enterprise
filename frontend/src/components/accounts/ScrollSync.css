@@ -11,7 +11,7 @@
 .tlss-bar::-webkit-scrollbar{height:14px}
 .tlss-bar::-webkit-scrollbar-track{background:#e4eaf4;border-radius:7px}
 .tlss-bar::-webkit-scrollbar-thumb{background:#8ea0bd;border-radius:7px;border:3px solid #e4eaf4}
-.tlss-bar::-webkit-scrollbar-thumb:hover{background:#2B4EE0}
+.tlss-bar::-webkit-scrollbar-thumb:hover{background:#0A74BD}
 @-moz-document url-prefix(){.tlss-bar{scrollbar-width:auto;scrollbar-color:#8ea0bd #e4eaf4}}
 /* The lifted header / TOTAL rows paint over the rows they pass. */
 .tlss-body thead th{position:relative;z-index:3;will-change:transform}

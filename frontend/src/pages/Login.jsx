@@ -217,7 +217,7 @@ export default function Login() {
                 key={a.choice}
                 style={{
                   display: 'flex', gap: 10, alignItems: 'center', padding: '10px 12px', borderRadius: 8, cursor: 'pointer',
-                  border: picked === a.choice ? '2px solid var(--primary, #1d4ed8)' : '1px solid var(--border, #d1d5db)',
+                  border: picked === a.choice ? '2px solid var(--primary, #07548A)' : '1px solid var(--border, #d1d5db)',
                 }}
               >
                 <input type="radio" name="account" value={a.choice} checked={picked === a.choice} onChange={() => setPicked(a.choice)} style={{ width: 'auto' }} />

@@ -147,7 +147,7 @@ export default function JoinDropList({ onOpen }) {
           <tbody>
             {rows.map((r) => (
               <tr key={r.id}>
-                <td className="jd-cell-wrap"><button type="button" className="btn-link" onClick={() => onOpen && onOpen({ id: r.applicationId, candidate: { id: r.candidateId, name: r.candidateName } })} style={{ background: 'none', border: 0, color: 'var(--blue, #1d4ed8)', cursor: 'pointer', padding: 0, textAlign: 'left' }}>{r.candidateName}</button><ReplacementTags row={r} onlyFor /></td>
+                <td className="jd-cell-wrap"><button type="button" className="btn-link" onClick={() => onOpen && onOpen({ id: r.applicationId, candidate: { id: r.candidateId, name: r.candidateName } })} style={{ background: 'none', border: 0, color: 'var(--blue, #07548A)', cursor: 'pointer', padding: 0, textAlign: 'left' }}>{r.candidateName}</button><ReplacementTags row={r} onlyFor /></td>
                 <td className="jd-cell-wrap">{r.clientName}<div className="small-muted">{r.jobTitle}</div></td>
                 <td className="jd-cell-wrap">{r.joinedOn ? dmy(r.joinedOn) : <i style={{ color: '#b45309' }}>Not recorded</i>}</td>
                 <td className="jd-cell-wrap">{r.location || <i style={{ color: '#b45309' }}>Not recorded</i>}</td>

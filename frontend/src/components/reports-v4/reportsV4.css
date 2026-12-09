@@ -71,10 +71,10 @@
 .rv4 .rv4-table th:first-child,.rv4 .rv4-table td:first-child{padding-left:16px}
 .rv4 .rv4-table th:last-child,.rv4 .rv4-table td:last-child{padding-right:16px}
 .rv4 .rv4-trunc{max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rv4 .rv4-tl{color:#1F5BD8;font-weight:600}
+.rv4 .rv4-tl{color:#0A74BD;font-weight:600}
 .rv4 .rv4-rank{color:var(--ink-faint);width:18px}
 .rv4 .rv4-more{font-size:11.5px;color:var(--ink-faint);padding:8px 16px 4px}
-.rv4 .rv4-num-btn{border:0;background:none;padding:0;font:inherit;font-variant-numeric:tabular-nums;color:#1F5BD8;cursor:pointer}
+.rv4 .rv4-num-btn{border:0;background:none;padding:0;font:inherit;font-variant-numeric:tabular-nums;color:#0A74BD;cursor:pointer}
 .rv4 .rv4-num-btn:hover{text-decoration:underline}
 /* compact: the shell caps the content column, so always */
 .rv4 .rv4-table td,.rv4 .rv4-table th{padding-left:7px;padding-right:7px}
@@ -95,7 +95,7 @@
 .rv4 .rv4-legend{display:flex;gap:14px;font-size:11.5px;color:var(--ink-soft);white-space:nowrap}
 .rv4 .rv4-legend span{display:inline-flex;align-items:center;gap:6px}
 .rv4 .rv4-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
-.rv4 .rv4-dot-blue{background:#2F6FE4}.rv4 .rv4-dot-violet{background:#8B5CF6}
+.rv4 .rv4-dot-blue{background:#0A74BD}.rv4 .rv4-dot-violet{background:#8B5CF6}
 
 /* quick reports: bordered rows like the reference */
 .rv4 .rv4-quick .ak-quick{display:flex;flex-direction:column;gap:7px}
@@ -134,7 +134,7 @@
 .rv4 .rv4-pin{color:#4A5A70}
 .rv4 .rv4-loc-label{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rv4 .rv4-loc-track{height:7px;border-radius:7px;background:#EEF2F7;overflow:hidden}
-.rv4 .rv4-loc-track span{display:block;height:100%;border-radius:7px;background:#2F6FE4}
+.rv4 .rv4-loc-track span{display:block;height:100%;border-radius:7px;background:#0A74BD}
 .rv4 .rv4-loc-val{font-size:12.5px;font-weight:700;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .rv4 .rv4-loc-pct{font-weight:500;font-size:11px;color:var(--ink-faint);margin-left:4px}
 
@@ -189,7 +189,7 @@
 .rv4 .rv4-drp-presets{display:flex;flex-direction:column;gap:2px;min-width:130px;border-right:1px solid var(--line-soft,#eef1f5);padding-right:10px}
 .rv4 .rv4-drp-p{text-align:left;border:0;background:transparent;padding:7px 10px;border-radius:6px;font:inherit;font-size:13px;color:var(--ink);cursor:pointer}
 .rv4 .rv4-drp-p:hover{background:var(--paper-sunk,#f3f5f9)}
-.rv4 .rv4-drp-p.on{background:#E8F0FE;color:#1F5BD8;font-weight:600}
+.rv4 .rv4-drp-p.on{background:#E8F0FE;color:#0A74BD;font-weight:600}
 .rv4 .rv4-drp-custom{display:flex;flex-direction:column;gap:8px;flex:1}
 .rv4 .rv4-drp-custom label{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--ink-soft)}
 .rv4 .rv4-drp-custom input{font:inherit;font-size:13px;padding:7px 9px;border:1px solid var(--line,#d9dee7);border-radius:6px}

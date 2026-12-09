@@ -1,5 +1,5 @@
 /* The 360° Control Tower (Super Admin / Admin home). Uses the app's own colour tokens with safe fallbacks. */
-.ct { --ct-card: var(--paper-raised, #fff); --ct-line: var(--line, #e6e8ee); --ct-ink: var(--ink, #1c2430); --ct-soft: var(--ink-soft, #6b7280); --ct-green: var(--green, #1f9d55); --ct-red: var(--red, #c62828); --ct-amber: var(--amber, #d97706); --ct-blue: #2563eb; margin: 0 0 22px; position: relative; }
+.ct { --ct-card: var(--paper-raised, #fff); --ct-line: var(--line, #e6e8ee); --ct-ink: var(--ink, #1c2430); --ct-soft: var(--ink-soft, #6b7280); --ct-green: var(--green, #1f9d55); --ct-red: var(--red, #c62828); --ct-amber: var(--amber, #d97706); --ct-blue: #0A74BD; margin: 0 0 22px; position: relative; }
 .ct-loading { padding: 18px; color: var(--ct-soft, #6b7280); }
 .ct-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin: 0 0 14px; }
 .ct-head h1 { margin: 0; font-size: 26px; line-height: 1.15; }
@@ -15,7 +15,7 @@ button.ct-meta { cursor: pointer; }
 .ct-kpi { position: relative; display: flex; gap: 12px; align-items: flex-start; text-align: left; background: var(--ct-card); border: 1px solid var(--ct-line); border-radius: 12px; padding: 14px; cursor: pointer; font: inherit; color: inherit; min-width: 0; }
 .ct-kpi:hover { border-color: #b9c2d6; box-shadow: 0 2px 10px rgba(20, 30, 60, .07); }
 .ct-kpi-ic { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; flex: none; }
-.ct-violet .ct-kpi-ic { background: #ece9fb; color: #6d56d6; } .ct-green .ct-kpi-ic { background: #dff5ea; color: #1f9d55; } .ct-blue .ct-kpi-ic { background: #dfeafd; color: #2563eb; }
+.ct-violet .ct-kpi-ic { background: #ece9fb; color: #6d56d6; } .ct-green .ct-kpi-ic { background: #dff5ea; color: #1f9d55; } .ct-blue .ct-kpi-ic { background: #dfeafd; color: #0A74BD; }
 .ct-amber .ct-kpi-ic { background: #fdeccf; color: #d97706; } .ct-purple .ct-kpi-ic { background: #efe3fb; color: #8b3fd0; }
 .ct-kpi-body { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
 .ct-kpi-label { font-size: 13px; font-weight: 600; }
@@ -112,7 +112,7 @@ main:has(.ct){max-width:1680px}
 .ct-jd-filter{display:flex;gap:12px;align-items:center;margin:0 0 10px}
 .ct-jd-filter label{display:flex;gap:6px;align-items:center;font-size:13.5px;color:var(--ink-soft,#5b6577)}
 .ct-jd-filter select{padding:7px 10px;border:1px solid var(--line,#e4e7ec);border-radius:8px;background:var(--card,#fff);font-size:13.5px}
-.ct-jd-clear{border:0;background:none;color:#2563eb;cursor:pointer;font-size:13px;padding:0}
+.ct-jd-clear{border:0;background:none;color:#0A74BD;cursor:pointer;font-size:13px;padding:0}
 
 /* the filters at the top (founder 2026-12-05) */
 .ct-filters { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--line, #e5e7eb); border-radius: 12px; background: var(--card, #fff); }

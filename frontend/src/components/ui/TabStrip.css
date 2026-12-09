@@ -5,7 +5,7 @@
 .tabstrip button.tab,.tabstrip .tabstrip-more{font:inherit;font-size:13px;font-weight:600;line-height:1.3;padding:7px 13px;margin:0;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);cursor:pointer;white-space:nowrap;box-shadow:0 1px 2px rgba(22,32,43,.04);display:inline-flex;align-items:center}
 .tabstrip button.tab:hover,.tabstrip .tabstrip-more:hover{border-color:var(--navy-3,#7d93b8)}
 .tabstrip button.tab.active,.tabstrip .tabstrip-more.active{background:var(--navy);border-color:var(--navy);color:#fff}
-.tabstrip button.tab:focus-visible,.tabstrip .tabstrip-more:focus-visible,.tabstrip-menu button:focus-visible{outline:2px solid var(--brand,#2563eb);outline-offset:2px}
+.tabstrip button.tab:focus-visible,.tabstrip .tabstrip-more:focus-visible,.tabstrip-menu button:focus-visible{outline:2px solid var(--brand,#0A74BD);outline-offset:2px}
 .tabstrip .n{display:inline-block;margin-left:7px;padding:0 7px;border-radius:999px;font-size:12px;line-height:18px;font-weight:600;background:rgba(15,23,42,.08);color:inherit}
 .tabstrip .active .n{background:rgba(255,255,255,.22)}
 .tabstrip .n.has-badge{background:var(--red,#b3261e);color:#fff}
@@ -21,7 +21,7 @@
 /* the small strip (status tabs, People views) */
 .tabstrip-sm{margin:2px 0 8px}
 .tabstrip-sm button.tab,.tabstrip-sm .tabstrip-more{font-size:12.5px;padding:5px 11px;border-radius:7px;color:var(--ink-soft)}
-.tabstrip-sm button.tab.active,.tabstrip-sm .tabstrip-more.active{background:#1F5BD8;border-color:#1F5BD8;color:#fff}
+.tabstrip-sm button.tab.active,.tabstrip-sm .tabstrip-more.active{background:#0A74BD;border-color:#0A74BD;color:#fff}
 .tabstrip-sm .n{margin-left:5px;padding:0;font-size:11px;background:transparent;opacity:.85}
 .tabstrip-sm .n::before{content:"("}
 .tabstrip-sm .n::after{content:")"}

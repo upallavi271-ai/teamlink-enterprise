@@ -11,12 +11,12 @@
 .pc-name { font-size: 14px; font-weight: 600; }
 .pc-mode { font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line, #e2e8f0); white-space: nowrap; justify-self: start; }
 .pc-mode.is-auto { color: #166534; border-color: #bbf7d0; background: #f0fdf4; }
-.pc-mode.is-feed { color: #1d4ed8; border-color: #bfdbfe; background: #eff6ff; }
+.pc-mode.is-feed { color: #07548A; border-color: #bfdbfe; background: #eff6ff; }
 .pc-mode.is-hand { color: #9a3412; border-color: #fed7aa; background: #fff7ed; }
 .pc-mode.is-off { color: var(--ink-soft, #64748b); }
 .pc-line { grid-column: 2 / -1; font-size: 12.5px; color: var(--ink-soft, #64748b); white-space: pre-line; }
 .pc-why { margin-top: 8px; font-size: 12.5px; }
-.pc-why summary { cursor: pointer; color: var(--blue, #1d4ed8); font-weight: 600; }
+.pc-why summary { cursor: pointer; color: var(--blue, #07548A); font-weight: 600; }
 .pc-why-b { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: var(--surface-2, #f8fafc); display: grid; gap: 3px; line-height: 1.45; }
 .pc-usual { margin-top: 8px; }
 @media (max-width: 640px) {
@@ -39,7 +39,7 @@
 .pc-row-name { font-weight: 600; font-size: 14px; }
 .pc-row-st { font-weight: 600; text-align: right; font-size: 12.5px; }
 .pc-row.is-green .pc-row-st { color: var(--green, #15803d); }
-.pc-row.is-blue .pc-row-st { color: var(--blue, #1d4ed8); }
+.pc-row.is-blue .pc-row-st { color: var(--blue, #07548A); }
 .pc-row.is-orange .pc-row-st { color: var(--amber, #b45309); }
 .pc-row.is-red .pc-row-st { color: var(--red, #b91c1c); }
 .pc-row.is-grey .pc-row-st { color: var(--ink-soft, #64748b); }
@@ -49,13 +49,13 @@
 .pc-link { grid-column: 1 / -1; display: grid; gap: 6px; padding: 8px; border-radius: 8px; background: var(--surface-2, #f8fafc); }
 .pc-link input { width: 100%; }
 .pc-foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 2px; }
-.pc-why-panel summary { cursor: pointer; color: var(--blue, #1d4ed8); font-weight: 600; font-size: 12.5px; }
+.pc-why-panel summary { cursor: pointer; color: var(--blue, #07548A); font-weight: 600; font-size: 12.5px; }
 .pc-why-panel .pc-why-b { font-size: 12.5px; }
 
 /* THE ONE-BY-ONE SCREEN (PostWalkthrough.jsx) */
 .pw { display: grid; gap: 10px; font-size: 14px; }
 .pw-bar { height: 8px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
-.pw-bar > i { display: block; height: 100%; background: var(--blue, #1d4ed8); }
+.pw-bar > i { display: block; height: 100%; background: var(--blue, #07548A); }
 .pw-card { padding: 12px; border: 1px solid var(--line, #e2e8f0); border-radius: 10px; display: grid; gap: 8px; }
 .pw-title { font-size: 16px; font-weight: 700; }
 .pw-btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }

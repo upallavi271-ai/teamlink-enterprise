@@ -396,23 +396,23 @@ function LorLetter({ r, companyName, submittingTo }) {
 // Print just the letter, in its own window (falls back to the page's print).
 const PRINT_CSS = `
   body{font-family:"Public Sans",system-ui,"Segoe UI",sans-serif;color:#16202B;margin:24px}
-  .rsg-lor-card{border:1px solid #E6E9F2;border-radius:10px;padding:22px 26px;max-width:820px;margin:0 auto}
-  .rsg-lor-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;border-bottom:2px solid #2B4EE0;padding-bottom:8px;margin-bottom:14px}
-  .rsg-lor-title{color:#2B4EE0;font-size:20px;margin:0}
+  .rsg-lor-card{border:1px solid #DCE6F0;border-radius:10px;padding:22px 26px;max-width:820px;margin:0 auto}
+  .rsg-lor-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;border-bottom:2px solid #0A74BD;padding-bottom:8px;margin-bottom:14px}
+  .rsg-lor-title{color:#0A74BD;font-size:20px;margin:0}
   .rsg-lor-today{font-size:13px}
   .rsg-lor-grid,.rsg-lor-two{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 16px}
   .rsg-lor-two{grid-template-columns:1fr 1fr;margin-top:6px}
   .rsg-lor-ro{display:flex;flex-direction:column;gap:3px;margin-bottom:6px}
   .rsg-lor-ro label{font-size:11px;color:#53637A}
-  .rsg-lor-ro-val,.rsg-lor-text{border:1px solid #E6E9F2;border-radius:6px;padding:6px 8px;font-size:13px;background:#F6F7FB;font-family:inherit;color:inherit}
+  .rsg-lor-ro-val,.rsg-lor-text{border:1px solid #DCE6F0;border-radius:6px;padding:6px 8px;font-size:13px;background:#F4F8FC;font-family:inherit;color:inherit}
   .rsg-lor-text{white-space:pre-wrap;min-height:40px}
-  .rsg-lor-sec{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#2B4EE0;margin:18px 0 4px}
+  .rsg-lor-sec{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#0A74BD;margin:18px 0 4px}
   .rsg-lor-line{margin:4px 0;font-size:14px}
-  .rsg-lor-date{color:#2B4EE0}
+  .rsg-lor-date{color:#0A74BD}
   .rsg-lor-note{font-size:12px;color:#53637A}
   .rsg-lor-foot{display:flex;justify-content:flex-end;margin-top:26px}
   .rsg-lor-sign{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
-  .rsg-lor-script{font-family:"Segoe Script","Brush Script MT","Lucida Handwriting",cursive;font-size:24px;color:#2B4EE0;border-bottom:1px solid #8695A9;padding:0 6px 2px}
+  .rsg-lor-script{font-family:"Segoe Script","Brush Script MT","Lucida Handwriting",cursive;font-size:24px;color:#0A74BD;border-bottom:1px solid #8695A9;padding:0 6px 2px}
   .rsg-lor-sign-date{font-size:12px;color:#53637A}
 `;
 function printLetter(node, title) {

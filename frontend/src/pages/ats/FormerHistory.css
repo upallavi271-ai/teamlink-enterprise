@@ -33,7 +33,7 @@
 .pw-page .fh-seg { display: inline-flex; border: 1px solid var(--line, #e3e8f0); border-radius: 8px; overflow: hidden; background: var(--paper-raised, #fff); }
 .pw-page .fh-seg button { border: 0; background: transparent; padding: 5px 12px; font-size: 12.5px; font-weight: 600; color: var(--ink-soft, #5b6478); cursor: pointer; }
 .pw-page .fh-seg button + button { border-left: 1px solid var(--line, #e3e8f0); }
-.pw-page .fh-seg button.on { background: var(--brand, #1d4ed8); color: #fff; }
+.pw-page .fh-seg button.on { background: var(--brand, #07548A); color: #fff; }
 .pw-page .fh-seg .n { margin-left: 5px; font-weight: 500; opacity: .85; }
 .pw-page .fh-leftline { display: inline-block; margin-top: 2px; padding: 0 7px; border-radius: 999px; background: var(--st-grey-tint, #f1f5f9); color: var(--st-grey-ink, #475569); font-size: 11px; font-weight: 600; line-height: 18px; }
 .pw-page .fh-stint { display: block; white-space: nowrap; }

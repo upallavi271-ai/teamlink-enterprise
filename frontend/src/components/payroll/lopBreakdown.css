@@ -1,7 +1,7 @@
 /* LOP days drawer (components/payroll/LopBreakdown.jsx) and the link-styled LOP number. */
-.lop-link { background: none; border: 0; padding: 0; margin: 0; font: inherit; font-weight: 700; color: var(--blue, #1d4ed8); text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; cursor: pointer; }
+.lop-link { background: none; border: 0; padding: 0; margin: 0; font: inherit; font-weight: 700; color: var(--blue, #07548A); text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; cursor: pointer; }
 .lop-link:hover { text-decoration-style: solid; }
-.lop-link:focus-visible { outline: 2px solid var(--blue, #1d4ed8); outline-offset: 2px; border-radius: 3px; }
+.lop-link:focus-visible { outline: 2px solid var(--blue, #07548A); outline-offset: 2px; border-radius: 3px; }
 .lop-link.zero { font-weight: 500; opacity: .85; }
 .ps-sheet .lop-link, .pssheet .lop-link { color: inherit; }
 
@@ -42,7 +42,7 @@
 .lop-att.att-red { background: var(--red-tint, #fdecea); color: var(--red, #b42318); }
 .lop-att.att-orange { background: var(--amber-tint, #fbf0de); color: var(--amber, #8a5206); }
 .lop-att.att-green { background: var(--teal-tint, #e4f0ed); color: var(--teal, #0f6b5c); }
-.lop-att.att-blue { background: var(--blue-tint, #e8f0fd); color: var(--blue, #1d4ed8); }
+.lop-att.att-blue { background: var(--blue-tint, #e8f0fd); color: var(--blue, #07548A); }
 .lop-line { display: grid; grid-template-columns: 110px 1fr; gap: 4px 12px; font-size: 13px; padding: 3px 0; border-top: 1px dashed var(--line-soft, #eef1f3); }
 .lop-line:first-of-type { border-top: 0; }
 .lop-line > span { color: var(--ink-soft); font-size: 12px; padding-top: 1px; }

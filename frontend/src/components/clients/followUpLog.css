@@ -9,7 +9,7 @@
 .flog-filters select { width: auto; flex: 0 1 260px; min-width: 0; }
 .flog-filters input[type="search"] { flex: 1 1 200px; min-width: 0; width: auto; }
 .flog-found { font-size: 13px; font-weight: 700; color: var(--navy); white-space: nowrap; }
-.flog-found-go { margin-left: 8px; border: 0; background: none; padding: 0; font: inherit; color: #1d4ed8; text-decoration: underline; cursor: pointer; }
+.flog-found-go { margin-left: 8px; border: 0; background: none; padding: 0; font: inherit; color: #07548A; text-decoration: underline; cursor: pointer; }
 .flog-list { display: flex; flex-direction: column; gap: 10px; }
 .flog-day { border-left: 3px solid var(--brand-tint-2, var(--line)); padding-left: 10px; }
 .flog-dayhead { font-size: 12px; font-weight: 700; color: var(--ink-soft); margin-bottom: 4px; }
@@ -48,7 +48,7 @@ div.flog-check { white-space: normal; }
 .flog-add-client .flog-note { grid-column: 1 / -1; order: 10; }
 .flog-add-client > .btn { grid-column: 1 / -1; order: 11; justify-self: end; white-space: nowrap; }
 .flog-filters .combo { width: 280px; flex: 0 1 280px; }
-.flog-act { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--brand, #1f5bd8); cursor: pointer; }
+.flog-act { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--brand, #0A74BD); cursor: pointer; }
 .flog-act.danger { color: var(--red); }
 .flog-edit textarea { width: 100%; box-sizing: border-box; }
 .flog-edit-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 6px; }

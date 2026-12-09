@@ -33,7 +33,7 @@
 /* Insights, closed by default */
 .cv4 .cv4-fold{margin:14px 0 6px;border:1px solid var(--line);border-radius:12px;background:#fff}
 .cv4 .cv4-fold-head{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;padding:11px 14px;font:inherit;font-size:14px;cursor:pointer;text-align:left;flex-wrap:wrap}
-.cv4 .cv4-fold-head:focus-visible{outline:2px solid var(--brand,#2563eb);outline-offset:-2px;border-radius:12px}
+.cv4 .cv4-fold-head:focus-visible{outline:2px solid var(--brand,#0A74BD);outline-offset:-2px;border-radius:12px}
 .cv4 .cv4-fold-caret{width:14px}
 .cv4 .cv4-fold-body{padding:4px 12px 14px;display:flex;flex-direction:column;gap:12px;border-top:1px solid var(--line)}
 .cv4 .cv4-fold-body .cv4-kpis{margin-top:10px}

@@ -3,7 +3,7 @@
    ---------------------------------------------------------------------------
    Every rule is scoped under .home so nothing here reaches the app. It reads
    the app's own tokens (styles.css, "THE TEAMLINK ACCOUNTS LOOK"): navy
-   #2B4EE0, gold #B84E08, paper #F6F7FB, Source Serif 4 / Public Sans /
+   #0A74BD, gold #B84E08, paper #F4F8FC, Source Serif 4 / Public Sans /
    JetBrains Mono. Gold is used as a FILL on light surfaces (2.9:1 on white is
    too weak for text); text that must read gold uses --gold-strong on light and
    --h-gold-lite on navy.
@@ -11,21 +11,21 @@
    =========================================================================== */
 
 .home{
-  --h-navy:var(--navy,#2B4EE0);
-  --h-navy-deep:var(--navy-deep,#1F3BB8);
-  --h-navy-3:var(--navy-3,#2B4EE0);
-  --h-navy-tint:var(--navy-tint,#E9EDFE);
+  --h-navy:var(--navy,#0A74BD);
+  --h-navy-deep:var(--navy-deep,#07548A);
+  --h-navy-3:var(--navy-3,#0A74BD);
+  --h-navy-tint:var(--navy-tint,#E3F2FD);
   --h-gold:var(--gold,#B84E08);
   --h-gold-strong:var(--gold-strong,#8A6300);
   --h-gold-tint:var(--gold-tint,#FBF3DE);
-  --h-gold-lite:#E9C35A;            /* gold that reads on navy — 6.9:1 on #2B4EE0 */
+  --h-gold-lite:#E9C35A;            /* gold that reads on navy — 6.9:1 on #0A74BD */
   --h-teal:var(--teal,#17734A);
   --h-teal-tint:var(--teal-tint,#E4F4EC);
   --h-ink:var(--ink,#16202B);
   --h-ink-soft:var(--ink-soft,#53637A);
-  --h-line:var(--line,#E6E9F2);
+  --h-line:var(--line,#DCE6F0);
   --h-line-soft:var(--line-soft,#EDF1F6);
-  --h-paper:var(--paper,#F6F7FB);
+  --h-paper:var(--paper,#F4F8FC);
   --h-on-dark:#E9EEF7;
   --h-on-dark-soft:#B9C6DB;          /* 6.6:1 on navy */
   --h-serif:var(--font-serif,"Source Serif 4",Georgia,serif);

@@ -171,7 +171,7 @@ function rollTone(v) {
   if (s.includes('part')) return 'blue';
   return 'green'; // On Roll, Full time
 }
-const ROLL_HEX = { red: '#b42318', yellow: '#b45309', blue: '#1d4ed8', green: '#1a7f37' };
+const ROLL_HEX = { red: '#b42318', yellow: '#b45309', blue: '#07548A', green: '#1a7f37' };
 function RollCell({ r, onRoll, busy }) {
   // "Dropped" set earlier as a bare label (before it opened the drop window) has no drop record: say so and offer the real thing.
   const [unrecorded, setUnrecorded] = useState(false);

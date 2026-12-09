@@ -7,7 +7,7 @@ import api from '../../api';
 import { useCrm, errOf, money, moneyShort } from './crmShared.jsx';
 
 // categorical slots in a fixed order (the validated reference palette); a 9th+ slice folds into "Other"
-const SERIES = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'];
+const SERIES = ['#0A74BD', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'];
 const MONEY3 = { booked: SERIES[0], invoiced: SERIES[1], collected: SERIES[2] };
 
 function Card({ title, sub, children, table }) {

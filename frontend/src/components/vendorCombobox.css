@@ -13,8 +13,8 @@
 .vcb-cat { flex: none; font-size: 11.5px; color: var(--ink-soft, #56666E); text-align: right; }
 .vcb-note { padding: 10px 10px 8px; color: var(--ink-soft, #56666E); font-size: 13px; }
 .vcb-retry { color: var(--red, #B02318); }
-.vcb-retry b { color: var(--blue, #1B58C0); text-decoration: underline; }
+.vcb-retry b { color: var(--blue, #07548A); text-decoration: underline; }
 /* "+ Add Vendor": always the last row, pinned to the bottom of the list so it never scrolls out of sight. */
-.vcb-add { position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--line-soft, #e9efec); border-radius: 0 0 6px 6px; margin-top: 2px; font-weight: 700; color: var(--blue, #1B58C0); }
+.vcb-add { position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--line-soft, #e9efec); border-radius: 0 0 6px 6px; margin-top: 2px; font-weight: 700; color: var(--blue, #07548A); }
 .vcb-add.active { background: var(--navy-tint, #e3eae8); }
 .vcb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

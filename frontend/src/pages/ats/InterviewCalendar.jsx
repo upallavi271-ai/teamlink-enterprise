@@ -1978,7 +1978,7 @@ function HistoryPanel({ dialog, setDialog }) {
       {/* THE FEEDBACK IN FULL (founder 2026-12-08: "feedback ento clear ga chudataniki ravataledhu"): the row cuts it short and the
           history line only said "Round 1 feedback — Selected", so the words themselves show here, the panel's and the client's. */}
       {[['Interview feedback', row.internalFeedback], ['Client feedback', row.clientFeedback]].filter(([, f]) => f && (f.overall || f.recommendation)).map(([label, f]) => (
-        <div key={label} className="timeline-item" style={{ background: 'var(--surface-2, #f6f7fb)', borderRadius: 8, padding: '8px 10px', marginBottom: 8 }}>
+        <div key={label} className="timeline-item" style={{ background: 'var(--surface-2, #F4F8FC)', borderRadius: 8, padding: '8px 10px', marginBottom: 8 }}>
           <b>{label}{f.recommendation ? ` — ${f.recommendation}` : ''}</b>
           {f.submittedBy && <span className="small-muted"> · {f.submittedBy}</span>}
           {f.overall && <div style={{ whiteSpace: 'pre-wrap', marginTop: 4 }}>{f.overall}</div>}
@@ -1986,7 +1986,7 @@ function HistoryPanel({ dialog, setDialog }) {
         </div>
       ))}
       {!row.internalFeedback && !row.clientFeedback && row.feedback && (
-        <div className="timeline-item" style={{ background: 'var(--surface-2, #f6f7fb)', borderRadius: 8, padding: '8px 10px', marginBottom: 8 }}>
+        <div className="timeline-item" style={{ background: 'var(--surface-2, #F4F8FC)', borderRadius: 8, padding: '8px 10px', marginBottom: 8 }}>
           <b>Feedback{row.result ? ` — ${row.result}` : ''}</b>
           <div style={{ whiteSpace: 'pre-wrap', marginTop: 4 }}>{row.feedback}</div>
         </div>

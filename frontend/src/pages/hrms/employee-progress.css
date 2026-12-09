@@ -1,7 +1,7 @@
 ﻿/* Employee progress on the HRMS dashboard (EmployeeProgress.jsx): one donut and one list. Slot colours are the validated categorical palette; the dark
    steps are the same hues selected for the dark surface. Every slice has its name and figures in the list, so colour never works alone. */
 .hd-epg{
-  --s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--s4:#eda100;--s5:#e87ba4;--s6:#008300;--s7:#6250d6;--s8:#e34948;--sn:#9aa5ad;
+  --s1:#0A74BD;--s2:#eb6834;--s3:#1baf7a;--s4:#eda100;--s5:#e87ba4;--s6:#008300;--s7:#6250d6;--s8:#e34948;--sn:#9aa5ad;
   margin:6px 0 18px;
 }
 :root[data-theme="dark"] .hd-epg{--s1:#3987e5;--s2:#d95926;--s3:#199e70;--s4:#c98500;--s5:#d55181;--s6:#008300;--s7:#9085e9;--s8:#e66767;--sn:#6f7a82}

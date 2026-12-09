@@ -10,7 +10,7 @@ import { fmtNum } from '../atskit/AtsKit.jsx';
 //   <FunnelShape steps />          the hiring funnel: stacked segments + table
 // ---------------------------------------------------------------------------
 
-const COLORS = { blue: '#2F6FE4', violet: '#8B5CF6', teal: '#1BA3A1', amber: '#E59A1A', pink: '#D9488F', green: '#22A06B' };
+const COLORS = { blue: '#0A74BD', violet: '#8B5CF6', teal: '#1BA3A1', amber: '#E59A1A', pink: '#D9488F', green: '#22A06B' };
 
 // A top value that splits into four whole, round steps.
 function niceMax(v) {

@@ -18,12 +18,12 @@
 .invx-sum td.op { width: 18px; color: var(--ink-soft); text-align: center; }
 .invx-sum tr.sub td { font-size: 12.5px; color: var(--ink-soft); padding-top: 2px; padding-bottom: 5px; }
 .invx-sum tr.sub td:first-child + td { padding-left: 16px; }
-.invx-sum tr.tot td { font-weight: 700; border-top: 1.5px solid var(--line, #E6E9F2); }
-.invx-sum tr.net td { font-weight: 700; color: var(--navy, #2B4EE0); background: var(--brand-tint, #E9EDFE); }
+.invx-sum tr.tot td { font-weight: 700; border-top: 1.5px solid var(--line, #DCE6F0); }
+.invx-sum tr.net td { font-weight: 700; color: var(--navy, #0A74BD); background: var(--brand-tint, #E3F2FD); }
 .invx-sum tr.bal td { font-weight: 700; }
 .invx-sum tr.bal.due td.n { color: var(--red); }
 .invx-sum tr.bal.ok td.n { color: var(--teal); }
-.invx-line { margin-top: 10px; font-size: 13px; padding: 8px 10px; border-radius: 9px; background: var(--paper-raised, #f8fafc); border: 1px dashed var(--line, #E6E9F2); overflow-wrap: anywhere; }
+.invx-line { margin-top: 10px; font-size: 13px; padding: 8px 10px; border-radius: 9px; background: var(--paper-raised, #f8fafc); border: 1px dashed var(--line, #DCE6F0); overflow-wrap: anywhere; }
 .invx-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 12px; font-size: 13.5px; margin-top: 10px; }
 .invx-kv > span:nth-child(odd) { color: var(--ink-soft); }
 .invx-kv > span:nth-child(even) { text-align: right; }
@@ -37,7 +37,7 @@
 .invx-seg { display: inline-flex; border: 1px solid var(--line, #d5dce8); border-radius: 9px; overflow: hidden; }
 .invx-seg button { border: 0; background: #fff; padding: 7px 12px; font: inherit; font-size: 13px; cursor: pointer; color: var(--ink); }
 .invx-seg button + button { border-left: 1px solid var(--line, #d5dce8); }
-.invx-seg button[aria-pressed="true"] { background: var(--navy, #2B4EE0); color: #fff; }
+.invx-seg button[aria-pressed="true"] { background: var(--navy, #0A74BD); color: #fff; }
 .invx-help { font-size: 11.5px; color: var(--ink-soft); margin-top: 3px; line-height: 1.35; }
 
 @media (max-width: 720px) {

@@ -12,10 +12,10 @@
 @media (max-width:420px){.ofb-grid{grid-template-columns:1fr}}
 
 .ofk{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:10px}
-.ofk-i{display:flex;flex-direction:column;gap:3px;padding:10px 12px;background:#fff;border:1px solid var(--line);border-top:3px solid var(--navy,#2B4EE0);
+.ofk-i{display:flex;flex-direction:column;gap:3px;padding:10px 12px;background:#fff;border:1px solid var(--line);border-top:3px solid var(--navy,#0A74BD);
   border-radius:12px;text-align:left;font:inherit;color:inherit;min-width:0}
 .ofk-go{cursor:pointer}
-.ofk-go:hover{border-color:var(--navy,#2B4EE0);box-shadow:var(--shadow-sm)}
+.ofk-go:hover{border-color:var(--navy,#0A74BD);box-shadow:var(--shadow-sm)}
 .ofk-i.gold{border-top-color:var(--gold,#B84E08)}
 .ofk-i.green{border-top-color:var(--green,#17734a)}
 .ofk-i.orange{border-top-color:#d97706}
@@ -27,13 +27,13 @@
 
 /* The money table: navy header, right-aligned monospace money, the TOTAL row. */
 .oe-lg2 table{width:100%;min-width:1500px;border-collapse:separate;border-spacing:0}
-.oe-lg2.oe-lg-tbl table thead th{background:var(--navy,#2B4EE0);color:#fff;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:700;
+.oe-lg2.oe-lg-tbl table thead th{background:var(--navy,#0A74BD);color:#fff;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:700;
   padding:9px 6px;white-space:nowrap;vertical-align:bottom;border-bottom:0}
 .oe-lg2 thead th.oe-sortable:hover{color:#dfe7f5}
 .oe-lg2 thead th .oe-arrow{color:#ffd56b}
 .oe-lg2 td.num,.oe-lg2 th.num{text-align:right}
 .oe-lg2 td.num,.oe-lg2 tfoot td.num{font-family:var(--font-mono,ui-monospace,Menlo,Consolas,monospace);font-size:12px;white-space:nowrap}
-.oe-lg2 tfoot td{background:#E9EDFE;color:var(--navy,#2B4EE0);font-weight:700;padding:9px 6px;border-top:2px solid var(--navy,#2B4EE0)}
+.oe-lg2 tfoot td{background:#E3F2FD;color:var(--navy,#0A74BD);font-weight:700;padding:9px 6px;border-top:2px solid var(--navy,#0A74BD)}
 .oe-lg2 tfoot td.oe-tot-l{font-size:11px;letter-spacing:.06em;text-transform:uppercase}
 .oe-lg2 td.oe-paid{color:var(--green,#17734a)}
 .oe-lg2 td.oe-pend{color:#b45309}

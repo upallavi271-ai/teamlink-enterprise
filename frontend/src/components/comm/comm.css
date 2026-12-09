@@ -30,7 +30,7 @@
 .cm-btnrow { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 2px; }
 .cm-choice { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
 .cm-choice button { border: 1.5px solid #cfd8e6; background: #fff; border-radius: 10px; padding: 8px 14px; font-size: 13.5px; cursor: pointer; text-align: left; }
-.cm-choice button.on { border-color: #2563eb; background: #eaf2fe; font-weight: 600; }
+.cm-choice button.on { border-color: #0A74BD; background: #eaf2fe; font-weight: 600; }
 .cm-choice button small { display: block; font-weight: 400; color: #667085; font-size: 12px; }
 .cm-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px 14px; }
 .cm-form label { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 3px; }
@@ -43,7 +43,7 @@
 .cm-steps { padding-left: 20px; margin: 6px 0; font-size: 13.5px; line-height: 1.6; }
 .cm-tabs { display: flex; gap: 6px; margin: 0 0 14px; flex-wrap: wrap; }
 .cm-tabs button { border: 0; background: #eef1f5; border-radius: 18px; padding: 7px 16px; cursor: pointer; font-size: 13.5px; }
-.cm-tabs button.on { background: #2563eb; color: #fff; font-weight: 600; }
+.cm-tabs button.on { background: #0A74BD; color: #fff; font-weight: 600; }
 .cm-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .cm-table th { text-align: left; background: #f6f8fb; padding: 7px 8px; font-size: 12px; white-space: nowrap; }
 .cm-table td { padding: 7px 8px; border-top: 1px solid #edf0f5; vertical-align: top; }
