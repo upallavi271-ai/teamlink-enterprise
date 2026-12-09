@@ -195,3 +195,11 @@
 .cpx .cpx-welcome .cpx-row { background: #fff; padding: 8px 10px; }
 .cpx .cpx-welcome .cpx-row-thumb { width: 42px; height: 42px; }
 .cpx .cpx-welcome .cpx-btn { margin-top: 10px; min-height: 44px; }
+/* Touch targets and text colour (2026-12-09): on a phone every button and link on the client screens is at least 48 px high and wide (Google's own app check flags anything smaller); looks and spacing stay as they were. */
+.cpx .cpx-pill, .cpx .cpx-pill[aria-pressed] { min-height: 48px; min-width: 48px; }
+.cpx .cpx-act, .cpx .cpx-step { min-height: 48px; }
+.cpx .cpx-step { min-width: 48px; }
+.cpx .cpx-back, .cpx .cpx-link { min-height: 48px; min-width: 48px; display: inline-flex; align-items: center; justify-content: center; padding-top: 0; padding-bottom: 0; }
+.cal-card .cal-later { min-height: 48px; padding: 0 12px; }
+.cpx .cpx-kv a { display: inline-block; padding: 16px 0 16px 12px; margin: -16px 0; }
+.cpx .cpx-meta { color: #576377; }
