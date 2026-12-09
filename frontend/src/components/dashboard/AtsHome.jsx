@@ -31,6 +31,7 @@ import { BdeWorkspace } from '../clients/ClientBusiness.jsx';
 import DashboardOfPicker from './DashboardOfPicker.jsx'; // Super Admin: see another login's dashboard (2026-11-10)
 import RemindersGoingOutCard from '../reminders/RemindersGoingOutCard.jsx'; // "Reminders going out": the scheduled messages to candidates, today and tomorrow (2026-11-20)
 import DashGlance, { CandidatePick } from './DashGlance.jsx'; // one candidate / one client: the whole picture at the top (founder 2026-12-09)
+import ReqFilterRow, { REQ_FILTER_KEYS } from './ReqFilterRow.jsx'; // the Requirements page's filters (founder 2026-12-09)
 import './atsHome.css';
 
 // ---------------------------------------------------------------------------
@@ -387,7 +388,11 @@ const EXTRA_FILTERS = [
   ['priority', 'Priority'],
   ['source', 'Source'],
   ['eduTeam', 'Education team'],
+  // the Requirements page's filters (ReqFilterRow.jsx, backend utils/atsReqFilters.js; founder 2026-12-09)
+  ...REQ_FILTER_KEYS,
 ];
+// drawn as dropdowns on the filter row, so no extra chip for them
+const ROW_KEYS = new Set(['hiring', 'priority', ...REQ_FILTER_KEYS.map(([k]) => k)]);
 // The Date range choices of THIS dashboard (the server also reads last_month and
 // this_quarter; every number, the lists and the Export follow the one picked).
 const RANGES = PRESETS; // the shared list (utils/dateRanges.js): same words on every screen
@@ -603,7 +608,7 @@ export default function AtsHome() {
       )}
     </div>
   );
-  const extraChips = EXTRA_FILTERS.filter(([k]) => extra[k] && !(k === 'tl' && tlOptions) && !(k === 'eduTeam' && showDept)).map(([k, l]) => (
+  const extraChips = EXTRA_FILTERS.filter(([k]) => extra[k] && !ROW_KEYS.has(k) && !(k === 'tl' && tlOptions) && !(k === 'eduTeam' && showDept)).map(([k, l]) => (
     <StatusChip key={k} tone="blue">
       {l}: {labelOf(k, extra[k])}{' '}
       <button type="button" className="link-btn" aria-label={`Remove ${l}`} onClick={() => dropExtra(k)}>✕</button>
@@ -650,6 +655,14 @@ export default function AtsHome() {
             </button>
           </div>
         </header>
+        <ReqFilterRow
+          sp={sp}
+          setSp={setSp}
+          department={f.department}
+          clientId={f.clientId}
+          showHiring={!(data && (data.filtersHidden || []).includes('hiring'))}
+          showAgreement={!!(data && data.agreementFilter)}
+        />
         <DashGlance
           cand={oneCand}
           clientId={f.clientId && !String(f.clientId).includes(',') ? String(f.clientId) : null}

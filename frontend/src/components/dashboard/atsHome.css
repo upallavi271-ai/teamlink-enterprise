@@ -220,3 +220,10 @@
 .dof-row{margin-bottom:8px}
 .dof-banner{align-items:center;justify-content:space-between;flex-wrap:wrap}
 .dof-banner-t{flex:1 1 280px;min-width:0}
+
+/* THE REQUIREMENTS PAGE'S FILTERS (ReqFilterRow.jsx, founder 2026-12-09): one card of dropdowns under the header, as on Requirements */
+.ah-reqf{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:flex-end;background:var(--paper-raised,#fff);border:1px solid var(--line,#dde3ec);border-radius:12px;padding:12px 14px;margin:0 0 14px}
+.ah-reqf .lph-facet{flex:0 1 180px;min-width:140px}
+.ah-reqf .lph-facet:first-child{flex:1 1 240px}
+.ah-reqf input[type="search"]{width:100%}
+@media(max-width:560px){.ah-reqf .lph-facet{flex:1 1 100%}}

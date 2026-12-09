@@ -503,6 +503,10 @@ setTimeout(warmCompanyWorld, 500).unref?.();
 // with VITE_ATS_PROFILE=it-staffing; TeamLink's never sends it.
 const MORE_KEYS = ['city', 'positions', 'exp', 'immediate', 'expYears', 'expFrom', 'expTo', 'locCur', 'locPref'];
 const FILTER_KEYS = ['department', 'clientId', 'tl', 'recruiter', 'bde', 'requirementId', 'hiring', 'priority', 'source', 'jobType', 'eduTeam', ...MORE_KEYS];
+// THE REQUIREMENTS PAGE'S FILTERS (founder 2026-12-09, utils/atsReqFilters.js): Search, Specialization, Qualification, Designation, Status,
+// State, District, Work status, Agreement - the ids of the matching requirements, kept on the filters (not enumerable) by context()
+const RQF = require('./atsReqFilters');
+const reqOn = (f, except) => !!(f && f.__req) && !except.includes('req');
 const AP = require('./atsProfile');
 // MORE FILTERS (founder 2026-12-09, utils/atsMoreFilters.js): Location (where the person lives OR where the job is), Positions,
 // Freshers / Experienced, Immediate joiners. context() reads their index once and keeps it on the filters (not enumerable).
@@ -552,6 +556,7 @@ function rowMatches(x, f, except = []) {
   if (on('source') && !MPH.multiHas(f.source, a.source)) return false;
   for (const k of ['recruiter', 'tl', 'bde']) if (on(k) && !(x.who && x.who[k] && MPH.multiHas(f[k], x.who[k].key))) return false;
   if (moreOn(f) && !except.includes('more') && !MF.appOk(f.__more.ix, f.__more.mf, a.candidateId, a.requirementId)) return false;
+  if (reqOn(f, except) && !f.__req.ids.has(a.requirementId)) return false;
   // Education Team A / B (2026-12-04): narrows the EDUCATION rows only (Medical + "Education · Team A" keeps all of Medical)
   if (on('eduTeam') && x.isEdu && !MPH.multiHas(f.eduTeam, x.eduTeam || '__none__')) return false;
   return true;
@@ -569,6 +574,7 @@ function reqMatches(w, r, f, except = []) {
   if (on('priority') && !MPH.multiHas(f.priority, r.priority)) return false;
   if (on('source') && !hasAnyOf(f.source, [...(w.reqSources.get(r.id) || new Set())])) return false;
   if (moreOn(f) && !except.includes('more') && !MF.reqOk(f.__more.ix, f.__more.mf, r.id)) return false;
+  if (reqOn(f, except) && !f.__req.ids.has(r.id)) return false;
   for (const k of ['recruiter', 'tl', 'bde']) {
     if (!on(k)) continue;
     const worked = (w.reqPeople.get(r.id) || {})[k];
@@ -673,6 +679,7 @@ async function context(user, req) {
   const filterLayout = isBdeTl(user) ? 'bdetl' : layout;
   const f = readFilters(filterLayout, q);
   { const mf = MF.parse(q, user); if (MF.any(mf)) Object.defineProperty(f, '__more', { value: { mf, ix: await MF.index() }, enumerable: false }); }
+  { const rq = RQF.parse(q); if (RQF.any(rq)) Object.defineProperty(f, '__req', { value: { rq, ids: await RQF.idSet(user, rq) }, enumerable: false }); }
   // The v3 filter bar's ranges: week / month / 30d / custom / all ("Any time"). ONE alias table: utils/dateRange.js.
   const qRange = dateRange.canonKey(q.range);
   const known = PERIODS.includes(qRange) || MORE_PERIODS.includes(qRange) || ['last_30', 'all', 'custom'].includes(qRange);
@@ -1056,7 +1063,7 @@ async function pictureWidget(c, b, k, rows, w, scopeWord = '') {
   // ---- clients: the clients on these jobs, plus every client the login may see when no client / department filter is on ----
   let clientCards = [];
   try {
-    const narrowed = !!(c.f.clientId || c.f.department || c.f.recruiter || c.f.tl || c.f.bde || c.f.eduTeam || c.f.jobType);
+    const narrowed = !!(c.f.__req || c.f.clientId || c.f.department || c.f.recruiter || c.f.tl || c.f.bde || c.f.eduTeam || c.f.jobType);
     const onJobs = [...new Set(reqs.filter((r) => !r.internal && r.clientId).map((r) => r.clientId))];
     const SEL = { id: true, name: true, status: true, agreementStatus: true, bdeOwner: true, createdAt: true, marketingOnly: true };
     const cls = (narrowed
@@ -1231,11 +1238,23 @@ function cleanupSets(c, b, k) {
 }
 
 // ---- money (Super Admin) --------------------------------------------------------------
+// The Requirements page's filters (utils/atsReqFilters.js) on money: the invoices of the matching requirements; an invoice with no
+// requirement on it counts only when every picked filter is about the client (State / District / Work status) and its client has one.
+async function reqMoneyWhere(c) {
+  const R = c.f && c.f.__req;
+  if (!R) return null;
+  const ids = [...R.ids];
+  const clientOnly = Object.keys(R.rq).every((key) => ['clientState', 'clientDistrict', 'workStatus'].includes(key));
+  if (!clientOnly) return { requirementId: { in: ids.length ? ids : ['__none__'] } };
+  const cl = ids.length ? (await chunked(ids, (part) => prisma.requirement.findMany({ where: { id: { in: part } }, select: { clientId: true } }))).map((r) => r.clientId).filter(Boolean) : [];
+  return { OR: [{ requirementId: { in: ids.length ? ids : ['__none__'] } }, { requirementId: null, clientId: { in: cl.length ? [...new Set(cl)] : ['__none__'] } }] };
+}
 async function moneyPanel(c, b) {
   if (!c.mayMoney) return null;
   // The Client / Department filters apply to money too (the client's owning department).
   const invWhere = and(invoiceWhere(c.user), c.f.clientId ? { clientId: { in: MPH.parseMulti(c.f.clientId) } } : null,
-    MPH.parseMulti(c.f.department).filter((d) => d !== '__none__').length ? { client: { is: { ownerDepartment: { in: MPH.parseMulti(c.f.department).filter((d) => d !== '__none__') } } } } : null);
+    MPH.parseMulti(c.f.department).filter((d) => d !== '__none__').length ? { client: { is: { ownerDepartment: { in: MPH.parseMulti(c.f.department).filter((d) => d !== '__none__') } } } } : null,
+    await reqMoneyWhere(c));
   // RECEIVED = utils/moneyFacts.js (the same rule as Reports): payment rows,
   // else receivedAmount of a Paid / Partially paid invoice (old imports), on its paid date.
   const MF = require('./moneyFacts'); // eslint-disable-line global-require
@@ -1866,7 +1885,7 @@ async function renewalsWidget(c, b, k) {
     // THE FILTERS AT THE TOP APPLY (founder 2026-12-04): a picked department, client, recruiter / BDE or team lead keeps only the clients of the
     // requirements and candidates the dashboard shows for it
     const f = c.f || {};
-    const narrowed = ['department', 'clientId', 'recruiter', 'bde', 'tl', 'requirementId', 'eduTeam', 'jobType', 'priority', 'source', ...MORE_KEYS].some((key) => f[key]);
+    const narrowed = ['department', 'clientId', 'recruiter', 'bde', 'tl', 'requirementId', 'eduTeam', 'jobType', 'priority', 'source', ...MORE_KEYS].some((key) => f[key]) || !!f.__req;
     const keep = narrowed && k ? new Set([...k.reqs.map((r) => r.clientId), ...k.sel.map((x) => x.a.requirement && x.a.requirement.clientId)].filter(Boolean)) : null;
     // a date range picked: the agreements that END or RENEW in the dates (this month = the whole month)
     const ranged = rangedOf(c);
@@ -1980,6 +1999,8 @@ async function buildHome(user, req) {
   b.filterOptions = filterOptions(c, base);
   await require('./bdeSeats').labelBdeOptions(b.filterOptions.bde); // "Name · BDE MED"; the value stays as it is
   b.filtersHidden = HIDDEN_FILTERS[c.filterLayout || c.layout] || [];
+  // the Agreement filter (utils/atsReqFilters.js) only for a login that may hear about agreements (utils/agreementPrivacy.js)
+  b.agreementFilter = !require('./agreementPrivacy').blindTo(user); // eslint-disable-line global-require
   const reqs = w.reqs.filter((r) => reqMatches(w, r, c.f));
   const openJobs = reqs.filter(isLiveReq);
   const people = sel.filter((x) => !x.pre && !NOT_ACTIVE.includes(x.a.stage));
@@ -3044,6 +3065,7 @@ async function bdeHome(c, b, k) {
   const deptClients = wantDepts === null ? null : new Set(k.w.reqs.filter((r) => wantDepts.has(r.department || '')).map((r) => r.clientId));
   const myClients = (await prisma.client.findMany({ where: clientWhere(c.user), select: { id: true, name: true, agreementStatus: true, status: true, createdAt: true, ownerDepartment: true } })).filter((x) => !isTest(x.name))
     .filter((x) => !c.f.clientId || MPH.multiHas(c.f.clientId, x.id))
+    .filter((x) => !c.f.__req || k.w.reqs.some((r) => r.clientId === x.id && c.f.__req.ids.has(r.id)))
     .filter((x) => !deptClients || wantDepts.has(x.ownerDepartment || '') || deptClients.has(x.id));
   const submitted = rows.filter((x) => CLIENT_CHAIN.includes(x.a.stage) && !x.internal);
   addSet(b, 'submitted', { kind: 'app', title: 'People sent to clients (in process)', ids: ids(submitted), extra: extraOf(submitted) });
@@ -3188,7 +3210,7 @@ async function hrHome(c, b, k) {
 // are kept with it, so the numbers still open them).
 const PANEL_MEMO = new Map();
 async function memoPanel(name, c, b, fn) {
-  const key = `${name}|${c.user.id}|${JSON.stringify(c.f)}|${c.period.from}|${c.period.to}`;
+  const key = `${name}|${c.user.id}|${JSON.stringify(c.f)}|${c.f.__req ? JSON.stringify(c.f.__req.rq) : ''}|${c.period.from}|${c.period.to}`;
   const hit = PANEL_MEMO.get(key);
   if (hit && Date.now() - hit.at < 60000) {
     hit.sets.forEach((v, kk) => b.sets.set(kk, v));
@@ -3499,7 +3521,7 @@ async function tlsList(user, b) {
   const tw = await TW.teamWorld(user, isBdeTl(user) ? { company: true } : {});
   const open = new Set(k.openJobs.map((r) => r.id));
   const work = k.sel.filter((x) => !x.pre);
-  const anyOther = ['clientId', 'tl', 'recruiter', 'bde', 'requirementId', 'hiring', 'priority', 'source'].some((key) => c.f[key]);
+  const anyOther = ['clientId', 'tl', 'recruiter', 'bde', 'requirementId', 'hiring', 'priority', 'source'].some((key) => c.f[key]) || !!c.f.__req;
   b._tlJobs = new Map();
   const counts = (prefix, name, test, reqIds) => {
     const mine = work.filter(test);
