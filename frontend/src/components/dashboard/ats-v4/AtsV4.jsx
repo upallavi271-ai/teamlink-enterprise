@@ -624,7 +624,7 @@ function Fold({ id, title, count, open, onToggle, children }) {
   );
 }
 const FOLD_NAMES = { banner: 'Activity not logged', cleanup: 'Data cleanup', tls: 'Team leads', openjobs: 'Open requirements', today: 'Today' };
-const foldCount = (w) => (w.type === 'openjobs' ? w.total : w.type === 'people' || w.type === 'list' || w.type === 'jobs' || w.type === 'clients' || w.type === 'review' ? w.total : undefined);
+const foldCount = (w) => (w.type === 'openjobs' || w.type === 'rejections' ? w.total : w.type === 'people' || w.type === 'list' || w.type === 'jobs' || w.type === 'clients' || w.type === 'review' ? w.total : undefined);
 
 // ---- The page ----------------------------------------------------------------------------
 export default function AtsV4({

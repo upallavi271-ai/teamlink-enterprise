@@ -2501,6 +2501,7 @@ async function companyHome(c, b, k) {
       kpis(b.top), att, team, ...happening, await deptStagesWidget(c, b, k), ...opsWidgets(c, b, k),
       ...moreOf([money && { ...money, size: 'half' }, funnel(c, b, k.sel), joinTrend(c, b, k.sel), activityBanner(c, k)]),
       sourcesWidget(c, b, k.sel), ageingWidget(c, b, k), await fillWidget(c, b, k), await ivMonthsWidget(c, b, k), await recruiterWorkWidget(c, b, k), await renewalsWidget(c, b, k),
+      rejectionsBox(c, b, k.sel),
     ].filter(Boolean);
   } else {
     // Admin / Ops — "is the system and data healthy?" (no revenue).
@@ -2510,6 +2511,7 @@ async function companyHome(c, b, k) {
       kpis(b.top), att, team, ...happening, await deptStagesWidget(c, b, k), ...opsWidgets(c, b, k),
       ...moreOf([{ id: 'cleanup', type: 'cleanup', size: 'half', title: 'Data cleanup', stale: b.cleanup.stale, oldUnassigned: b.cleanup.oldUnassigned, days: b.cleanup.days, joinedNoDate: b.cleanup.joinedNoDate, joinedWrongDate: b.cleanup.joinedWrongDate, to: b.cleanup.to, health: h ? { problems: h.problems, drill: h.problems ? 'health' : null } : null }]),
       sourcesWidget(c, b, k.sel), ageingWidget(c, b, k), await fillWidget(c, b, k), await ivMonthsWidget(c, b, k), await recruiterWorkWidget(c, b, k), await renewalsWidget(c, b, k),
+      rejectionsBox(c, b, k.sel),
     ].filter(Boolean);
   }
 }
@@ -2607,6 +2609,52 @@ function rejectionDonut(c, b, sel) {
       return { label: side === 'TL' ? 'Team lead' : side === 'BDE' ? 'Client manager (BDE)' : side, key: side, value: rowsOf.length, tone: side === 'Not recorded' ? 'grey' : null, drill: addSet(b, `rej-${side}`, { kind: 'app', title: `Rejected ${c.word} — ${side}`, ids: ids(rowsOf) }) };
     }).filter((s) => s.value > 0),
     zero: `Nobody rejected ${c.word}`,
+  };
+}
+
+// REJECTIONS, IN ONE PLACE (founder 2026-12-09: "ey application ki entha mandhi reject ayyaru, ey candidate enni clients ki reject ayyaru.
+// etc... mottham info raavali"): every rejection the filters reach, whatever its date (an old rejection still says something about the
+// person and the job). By requirement: how many people were rejected on it and whose decision it was. By person: how many times and by
+// how many different clients. Each number opens its rows. The people list keeps those rejected twice or more.
+const REJ_GROUP = { Client: 'Client', Candidate: 'Candidate', 'Not recorded': 'Not recorded' };
+function rejectionsBox(c, b, sel) {
+  const rej = sel.filter((x) => x.a.stage === 'REJECTED' || (x.evs || []).some((v) => v.to === 'REJECTED'));
+  const clientOf = (x) => (x.internal ? 'TeamLink Internal' : ((x.a.requirement || {}).client || {}).name || 'No client');
+  const byReq = new Map(); const byCand = new Map();
+  rej.forEach((x) => {
+    const rid = x.a.requirementId || '__none__';
+    if (!byReq.has(rid)) byReq.set(rid, []);
+    byReq.get(rid).push(x);
+    if (!byCand.has(x.a.candidateId)) byCand.set(x.a.candidateId, []);
+    byCand.get(x.a.candidateId).push(x);
+  });
+  const TOP = 40;
+  const reqs = [...byReq.entries()].sort((p, q) => q[1].length - p[1].length).slice(0, TOP).map(([rid, rows], i) => {
+    const r = rows[0].a.requirement || {};
+    const sides = { Client: 0, TeamLink: 0, Candidate: 0, 'Not recorded': 0 };
+    rows.forEach((x) => { const sd = rejectionSide(x); sides[REJ_GROUP[sd] || 'TeamLink'] += 1; });
+    return {
+      id: rid, code: r.reqCode || null, title: r.title || '—', client: clientOf(rows[0]), n: rows.length, sides,
+      drill: addSet(b, `rejbox-req-${i}`, { kind: 'app', title: `Rejected on ${r.reqCode || r.title || 'this requirement'} (${fmtN(rows.length)})`, ids: ids(rows) }),
+    };
+  });
+  const repeat = [...byCand.entries()].filter(([, rows]) => rows.length >= 2);
+  const people = repeat.map(([cid, rows]) => ({ cid, rows, clients: [...new Set(rows.map(clientOf))] }))
+    .sort((p, q) => (q.clients.length - p.clients.length) || (q.rows.length - p.rows.length) || String(p.rows[0].cand || '').localeCompare(String(q.rows[0].cand || '')))
+    .slice(0, TOP)
+    .map((p, i) => ({
+      id: p.cid, name: p.rows[0].cand || 'Candidate', n: p.rows.length, clientCount: p.clients.length, clients: p.clients.slice(0, 6),
+      drill: addSet(b, `rejbox-cand-${i}`, { kind: 'app', title: `${p.rows[0].cand || 'Candidate'}: rejected ${fmtN(p.rows.length)} times by ${fmtN(p.clients.length)} ${p.clients.length === 1 ? 'client' : 'clients'}`, ids: ids(p.rows) }),
+    }));
+  return {
+    id: 'rejections-all', type: 'rejections', size: 'full', title: 'Rejections — by requirement and by person',
+    basis: 'All dates · follows the filters above',
+    total: rej.length,
+    totalDrill: rej.length ? addSet(b, 'rejbox-all', { kind: 'app', title: `Everyone rejected (${fmtN(rej.length)})`, ids: ids(rej) }) : null,
+    reqCount: byReq.size, peopleCount: byCand.size, repeatCount: repeat.length,
+    repeatDrill: repeat.length ? addSet(b, 'rejbox-repeat', { kind: 'app', title: `Rejected more than once (${fmtN(repeat.length)} people)`, ids: ids(repeat.sort((p, q) => q[1].length - p[1].length).flatMap(([, rows]) => rows)) }) : null,
+    reqs, people,
+    zero: 'Nobody rejected',
   };
 }
 
@@ -2819,6 +2867,7 @@ async function v3Home(c, b, k) {
     todaysInterviews(c, b, k.sel), teamV3(c, b, k),
     ...(money ? [{ ...money, type: 'money3', size: 'full' }] : []),
     activityV3(c, b, k.sel),
+    rejectionsBox(c, b, k.sel),
   ];
   b.v3 = true;
 }
@@ -3761,7 +3810,7 @@ function appRowOf(x, extra, clientDesk) {
     createdAt: x.a.createdAt,
     ...(x.na ? dueExtra(x.na) : { dueKey: 'closed' }),
     // rejected on two or more requirements, anywhere in the company (founder 2026-12-09: "enni times reject ayyaaru ani teliyali")
-    ...(RT.peek(x.a.candidateId) ? { rejectedTimes: RT.peek(x.a.candidateId).n, rejectedOn: RT.peek(x.a.candidateId).list.slice(0, 10) } : {}),
+    ...(RT.peek(x.a.candidateId) ? { rejectedTimes: RT.peek(x.a.candidateId).n, rejectedClients: RT.peek(x.a.candidateId).clients, rejectedOn: RT.peek(x.a.candidateId).list.slice(0, 10) } : {}),
     ...(extra || {}),
   };
 }

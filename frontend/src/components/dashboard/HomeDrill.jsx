@@ -640,7 +640,7 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose }
 // dashboard lo teliyali"); hover lists the requirements.
 function RejTimes({ r }) {
   if (!r || !(r.rejectedTimes >= 2)) return null;
-  return <span className="hd-rej" title={['Rejected on:', ...(r.rejectedOn || [])].join('\n')}>Rejected {r.rejectedTimes} times</span>;
+  return <span className="hd-rej" title={['Rejected on:', ...(r.rejectedOn || [])].join('\n')}>Rejected {r.rejectedTimes} times{r.rejectedClients > 1 ? ` · ${r.rejectedClients} clients` : ''}</span>;
 }
 function RejectWhy({ w }) {
   if (!w) return null;

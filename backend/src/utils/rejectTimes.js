@@ -5,7 +5,7 @@
 // A person counts once per requirement they were rejected on: the application is at Rejected now, or was moved to Rejected at some
 // point (then opened again). The same requirement rejected twice is one. Only people rejected on two or more requirements are kept.
 //
-//   load({ fresh })   reads it (cached 2 minutes, one read at a time) -> Map candidateId -> { n, list: ['REQ-0059 · MGM Hospitals', ...] }
+//   load({ fresh })   reads it (cached 2 minutes, one read at a time) -> Map candidateId -> { n, clients (how many different), list: ['REQ-0059 · MGM Hospitals', ...] }
 //   peek(id)          the cached entry, or null (call load() first)
 // Read-only; the whole company (a person's rejections elsewhere count too - that is the point).
 // ---------------------------------------------------------------------------
@@ -27,14 +27,15 @@ async function read() {
   const by = new Map();
   rows.forEach((x) => {
     if (!x.cid) return;
-    const e = by.get(x.cid) || { ids: new Set(), list: [] };
+    const e = by.get(x.cid) || { ids: new Set(), clients: new Set(), list: [] };
     if (e.ids.has(x.aid)) return;
     e.ids.add(x.aid);
+    if (x.client) e.clients.add(x.client);
     e.list.push([x.code, x.client].filter(Boolean).join(' · ') || 'A requirement');
     by.set(x.cid, e);
   });
   const out = new Map();
-  by.forEach((e, cid) => { if (e.ids.size >= 2) out.set(cid, { n: e.ids.size, list: e.list }); });
+  by.forEach((e, cid) => { if (e.ids.size >= 2) out.set(cid, { n: e.ids.size, clients: e.clients.size, list: e.list }); });
   return out;
 }
 

@@ -26,6 +26,7 @@ import AtsV4 from './ats-v4/AtsV4.jsx';
 import NewItems from './NewItems.jsx'; // the New button (2026-10-13)
 import { Icon } from '../atskit/AtsKit.jsx';
 import PendingOnTeam from './PendingOnTeam.jsx';
+import RejectionsBox from './RejectionsBox.jsx'; // rejections by requirement and by person (2026-12-09)
 import MissedItemsBox from '../MissedItemsBox.jsx';
 import { BdeWorkspace } from '../clients/ClientBusiness.jsx';
 import DashboardOfPicker from './DashboardOfPicker.jsx'; // Super Admin: see another login's dashboard (2026-11-10)
@@ -374,6 +375,7 @@ const WIDGETS = {
   missed: MissedItemsBox, // a recruiter's "My missed items" (reads its own rows)
   workspace: BdeWorkspace,
   today: TodayStrip, tls: TeamLeads, openjobs: OpenJobs,
+  rejections: RejectionsBox,
 };
 
 // ---- the filters (ATS layout v3: Department · Date range · Client · Recruiter / BDE) -------
