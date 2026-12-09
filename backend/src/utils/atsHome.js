@@ -501,7 +501,7 @@ setTimeout(warmCompanyWorld, 500).unref?.();
 // attribution (utils/workers.js), so they match the names on the rows.
 // jobType (NISH, IT staffing: Contract / Full Time / Contract to Hire = the requirement's employmentType) is only ever sent by a screen built
 // with VITE_ATS_PROFILE=it-staffing; TeamLink's never sends it.
-const MORE_KEYS = ['city', 'positions', 'exp', 'immediate'];
+const MORE_KEYS = ['city', 'positions', 'exp', 'immediate', 'expYears', 'expFrom', 'expTo'];
 const FILTER_KEYS = ['department', 'clientId', 'tl', 'recruiter', 'bde', 'requirementId', 'hiring', 'priority', 'source', 'jobType', 'eduTeam', ...MORE_KEYS];
 const AP = require('./atsProfile');
 // MORE FILTERS (founder 2026-12-09, utils/atsMoreFilters.js): Location (where the person lives OR where the job is), Positions,

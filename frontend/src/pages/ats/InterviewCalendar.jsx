@@ -501,12 +501,12 @@ export default function InterviewCalendar() {
   // both for the table and for the counts.
   // MORE FILTERS (founder 2026-12-09, backend utils/atsMoreFilters.js): the server says which applications match the bar's Location
   // (where the person lives OR where the job is), Employment type, Positions, Freshers / Experienced, Immediate joiners
-  const moreKey = [pf.city, pf.positions, pf.exp, pf.immediate, pf.jobType].join('|');
+  const moreKey = [pf.city, pf.positions, pf.exp, pf.immediate, pf.jobType, pf.expYears, pf.expFrom, pf.expTo].join('|');
   const [moreApps, setMoreApps] = useState(null);
   useEffect(() => {
-    if (!pf.city && !pf.positions && !pf.exp && !pf.immediate && !pf.jobType) { setMoreApps(null); return undefined; }
+    if (!pf.city && !pf.positions && !pf.exp && !pf.immediate && !pf.jobType && !pf.expYears && !pf.expFrom && !pf.expTo) { setMoreApps(null); return undefined; }
     let live = true;
-    const want = { kind: 'application', city: pf.city || undefined, positions: pf.positions || undefined, exp: pf.exp || undefined, immediate: pf.immediate || undefined, jobType: pf.jobType || undefined };
+    const want = { kind: 'application', city: pf.city || undefined, positions: pf.positions || undefined, exp: pf.exp || undefined, immediate: pf.immediate || undefined, jobType: pf.jobType || undefined, expYears: pf.expYears || undefined, expFrom: pf.expFrom || undefined, expTo: pf.expTo || undefined };
     api.get('/ats-io/more-filters/ids', { params: want })
       .then((r) => { if (live) setMoreApps(r.data && !r.data.all ? new Set(r.data.ids) : null); })
       .catch(() => { if (live) setMoreApps(null); });
@@ -1200,7 +1200,7 @@ export default function InterviewCalendar() {
           value={pf}
           onChange={(v) => { setPf(v); setDrill(null); }}
           options={pfOptions}
-          show={{ department: false, dateRange: true, client: false, people: true, location: false, employment: false, positions: false, exp: false, immediate: false }}
+          show={{ department: false, dateRange: true, client: false, people: true, location: false, employment: false, positions: false, exp: false, years: false, immediate: false }}
         />
         <label className="iv4-search">
           <Icon name="search" size={16} />

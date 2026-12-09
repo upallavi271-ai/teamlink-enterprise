@@ -284,7 +284,7 @@ const FILTER_KEYS = [
   // NISH (IT staffing): Contract / Full Time / Contract to Hire = the requirement's employmentType (only an it-staffing screen sends it)
   'jobType',
   // MORE FILTERS (founder 2026-12-09, utils/atsMoreFilters.js): city (where the person lives OR where the job is), positions, exp, immediate
-  'city', 'positions', 'exp', 'immediate',
+  'city', 'positions', 'exp', 'immediate', 'expYears', 'expFrom', 'expTo',
 ];
 // The person filters take the ATS-wide values ("id:<userId>" / "name:<name>",
 // utils/workers.js) as well as this report's own keys ("u:…" / "n:…").
@@ -492,7 +492,7 @@ async function loadContext(user, f, { appDate = 'createdAt' } = {}) {
   await resolveReportPeople(f);
   if (f.moreAppIds === undefined) { // the more filters: the applications and requirements that match them (once per filter set)
     const MF = require('../utils/atsMoreFilters'); // eslint-disable-line global-require
-    const mf = MF.parse({ city: f.city, positions: f.positions, exp: f.exp, immediate: f.immediate });
+    const mf = MF.parse({ city: f.city, positions: f.positions, exp: f.exp, immediate: f.immediate, expYears: f.expYears, expFrom: f.expFrom, expTo: f.expTo });
     f.moreAppIds = null; f.moreReqIds = null;
     if (MF.any(mf)) {
       [f.moreAppIds, f.moreReqIds] = await Promise.all([MF.idsWhere(mf, 'application'), MF.idsWhere(mf, 'requirement')]);

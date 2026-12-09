@@ -52,7 +52,7 @@ import {
 import { deadlineInfo, DEADLINE_LABEL } from '../components/jobs/deadline.js';
 import { useSpecTree, specName, qualName } from '../utils/specMaster'; // spec D
 // ATS layout v3 — filters bar → cards (max 6) → charts (max 3) → table.
-import PageFilterBar, { rangeDates } from '../components/ui/PageFilterBar.jsx';
+import PageFilterBar, { rangeDates, yearsRangeText } from '../components/ui/PageFilterBar.jsx';
 import { matchPreset, presetDates } from '../utils/dateRanges.js';
 // Clients & Requirements v4 (2026-10-08) — the reference layout: KPI tiles,
 // stage flow, needs attention, by department, top clients, the list and the
@@ -257,6 +257,7 @@ const EMPTY_FILTERS = {
   // NISH (IT staffing): Contract / Full Time / Contract to Hire (the bar's Hiring type; never set on TeamLink)
   jobType: '',
   city: '', positions: '', exp: '', immediate: '', // more filters of the shared bar (founder 2026-12-09)
+  expYears: '', expFrom: '', expTo: '', // years of experience of the people on the job (founder 2026-12-09)
 };
 
 // Only Open or Closed is ever shown (2026-10-13).
@@ -547,6 +548,8 @@ export default function Requirements() {
     { key: 'bde', label: 'Client manager (BDE)', value: filters.bde ? (workers.bdes?.find?.((w) => w.value === filters.bde)?.name || splitPersonValue(filters.bde).name || 'Selected person') : '', onRemove: () => removeFilter({ bde: '' }) },
     { key: 'location', label: "Job's own location", value: filters.location, onRemove: () => removeFilter({ location: '' }) },
     { key: 'city', label: 'Location', value: filters.city, onRemove: () => removeFilter({ city: '' }) },
+    { key: 'expYears', label: 'Years of experience', value: String(filters.expYears || '').split(',').filter(Boolean).map((k) => (k === 'none' ? 'Not recorded' : `${k} yrs`)).join(', '), onRemove: () => removeFilter({ expYears: '' }) },
+    { key: 'expFromTo', label: 'Experience', value: yearsRangeText(filters.expFrom, filters.expTo), onRemove: () => removeFilter({ expFrom: '', expTo: '' }) },
     { key: 'clientState', label: 'State', value: filters.clientState, onRemove: () => removeFilter({ clientState: '' }) },
     { key: 'clientDistrict', label: 'District', value: filters.clientDistrict, onRemove: () => removeFilter({ clientDistrict: '' }) },
     { key: 'workStatus', label: 'Work status', value: filters.workStatus, onRemove: () => removeFilter({ workStatus: '' }) },
@@ -1024,6 +1027,7 @@ export default function Requirements() {
     bdeId: idOf(filters.bde),
     jobType: filters.jobType || '',
     city: filters.city || '', positions: filters.positions || '', exp: filters.exp || '', immediate: filters.immediate || '',
+    expYears: filters.expYears || '', expFrom: filters.expFrom || '', expTo: filters.expTo || '',
   };
   const setBar = (v) => {
     const range = v.range || '';
@@ -1036,6 +1040,7 @@ export default function Requirements() {
     removeFilter({
       clientId: v.clientId || '', bde: toIds(v.bdeId), from: d.from || '', to: d.to || '', jobType: v.jobType || '',
       city: v.city || '', positions: v.positions || '', exp: v.exp || '', immediate: v.immediate || '',
+      expYears: v.expYears || '', expFrom: v.expFrom || '', expTo: v.expTo || '',
     }, nextH);
   };
   const panel = (

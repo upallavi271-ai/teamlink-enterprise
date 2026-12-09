@@ -46,10 +46,12 @@ import api from '../../api';
 // The presets are the shared list (utils/dateRanges.js): the same words, in the same order, on every screen.
 export const DATE_RANGES = PRESETS;
 // MORE FILTERS (founder 2026-12-09): Location (where the person lives OR where the job / client is), Employment type (jobType),
-// Number of positions, Freshers / Experienced, Immediate joiners - the server rules are in backend utils/atsMoreFilters.js
-const KEYS = ['department', 'range', 'from', 'to', 'clientId', 'recruiterId', 'bdeId', 'jobType', 'city', 'positions', 'exp', 'immediate'];
+// Number of positions, Freshers / Experienced, Immediate joiners, Years of experience (bands 0-1 ... 10+ / Not recorded, and your own
+// From-To years: expYears, expFrom, expTo) - the server rules are in backend utils/atsMoreFilters.js
+const KEYS = ['department', 'range', 'from', 'to', 'clientId', 'recruiterId', 'bdeId', 'jobType', 'city', 'positions', 'exp', 'immediate', 'expYears', 'expFrom', 'expTo'];
 export const EMPTY_FILTERS = Object.freeze({
   department: '', range: '', from: '', to: '', clientId: '', recruiterId: '', bdeId: '', jobType: '', city: '', positions: '', exp: '', immediate: '',
+  expYears: '', expFrom: '', expTo: '',
 });
 
 // The dates a range stands for, in IST days. {} for "any time".
@@ -62,7 +64,7 @@ export function rangeDates(range, from, to, now = new Date()) {
 export function filterParams(value) {
   const v = value || {};
   const out = {};
-  ['department', 'clientId', 'recruiterId', 'bdeId', 'jobType', 'city', 'positions', 'exp', 'immediate'].forEach((k) => { if (v[k]) out[k] = v[k]; });
+  ['department', 'clientId', 'recruiterId', 'bdeId', 'jobType', 'city', 'positions', 'exp', 'immediate', 'expYears', 'expFrom', 'expTo'].forEach((k) => { if (v[k] !== undefined && v[k] !== null && v[k] !== '') out[k] = v[k]; });
   if (v.range) {
     // an unfinished or backwards custom range is not sent (the bar says why); the list stays as it was
     if (v.range === 'custom' && dateProblem(v.from, v.to)) return out;
@@ -178,6 +180,40 @@ export function useMoreFilterOptions(enabled = true) {
 }
 export const EXP_CHOICES = [['', 'Freshers and experienced'], ['fresher', 'Freshers'], ['experienced', 'Experienced']];
 export const IMMEDIATE_CHOICES = [['', 'Any notice period'], ['1', 'Immediate joiners']];
+// the ready ranges of Years of experience (the server sends them with counts; this is the list while it loads)
+export const YEAR_CHOICES = [['0-1', '0-1 years'], ['1-3', '1-3 years'], ['3-5', '3-5 years'], ['5-10', '5-10 years'], ['10+', '10+ years'], ['none', 'Not recorded']];
+// "3–5 yrs", "≥ 3 yrs", "≤ 5 yrs" for a chip
+export const yearsRangeText = (from, to) => {
+  const a = from === undefined || from === null ? '' : String(from).trim();
+  const b = to === undefined || to === null ? '' : String(to).trim();
+  if (a && b) return `${a}–${b} yrs`;
+  if (a) return `${a}+ yrs`;
+  if (b) return `up to ${b} yrs`;
+  return '';
+};
+// Your own From-To years: typed numbers are sent half a second after the last key (not on every key)
+function YearsRange({ from, to, onChange, stacked }) {
+  const [a, setA] = useState(from || '');
+  const [b, setB] = useState(to || '');
+  useEffect(() => { setA(from || ''); }, [from]);
+  useEffect(() => { setB(to || ''); }, [to]);
+  useEffect(() => {
+    if (String(a) === String(from || '') && String(b) === String(to || '')) return undefined;
+    const t = setTimeout(() => onChange({ expFrom: String(a).trim(), expTo: String(b).trim() }), 500);
+    return () => clearTimeout(t);
+  }, [a, b]); // eslint-disable-line react-hooks/exhaustive-deps
+  const wrong = a !== '' && b !== '' && Number(a) > Number(b);
+  return (
+    <span className={`lph-facet pfb-custom pfb-years${stacked ? ' is-stacked' : ''}`}>
+      <span className="lph-facet-lbl">Experience from – to (years)</span>
+      <span className="lph-pair">
+        <input type="number" min="0" max="60" step="0.5" inputMode="decimal" placeholder="From" aria-label="Experience from (years)" value={a} onChange={(e) => setA(e.target.value)} style={{ width: 72 }} />
+        <input type="number" min="0" max="60" step="0.5" inputMode="decimal" placeholder="To" aria-label="Experience to (years)" value={b} onChange={(e) => setB(e.target.value)} style={{ width: 72 }} />
+      </span>
+      {wrong && <span className="small-muted" role="alert" style={{ color: 'var(--danger, #b42318)' }}>From is more than To</span>}
+    </span>
+  );
+}
 
 // Optional extras (the ATS dashboard, 2026-10-09): ranges = a different Date
 // range list ([[value, label], …]); children = more filters drawn inside the bar
@@ -197,13 +233,15 @@ export default function PageFilterBar({
     department: true, dateRange: true, client: true, people: true,
     location: true, employment: true, positions: true, exp: true, immediate: true, ...(show || {}),
   };
+  // Years of experience sits with Freshers / Experienced unless a page says otherwise
+  if (!(show && Object.prototype.hasOwnProperty.call(show, 'years'))) want.years = want.exp;
   if (isRecruiter) want.people = false;
   // NISH: Hiring type in place of Department (only where the page's server takes it)
   const wantHiring = BRAND.itStaffing && !!(show && show.jobType);
   if (BRAND.itStaffing) want.department = false;
   // TeamLink: Employment type (Full Time / Part Time ...) is the same jobType the NISH Hiring type uses
   const wantEmployment = !wantHiring && !BRAND.itStaffing && want.employment;
-  const wantMore = want.location || wantEmployment || want.positions || want.exp || want.immediate;
+  const wantMore = want.location || wantEmployment || want.positions || want.exp || want.immediate || want.years;
   const more = useMoreFilterOptions(wantMore);
 
   const params = useMemo(() => {
@@ -234,7 +272,7 @@ export default function PageFilterBar({
     const [kind, id] = [v.slice(0, 3), v.slice(4)];
     return set(kind === 'rec' ? { recruiterId: id, bdeId: '' } : { bdeId: id, recruiterId: '' });
   };
-  const anySet = !!(value.department || value.range || value.clientId || value.recruiterId || value.bdeId || value.jobType || value.city || value.positions || value.exp || value.immediate || extraSet);
+  const anySet = !!(value.department || value.range || value.clientId || value.recruiterId || value.bdeId || value.jobType || value.city || value.positions || value.exp || value.immediate || value.expYears || value.expFrom || value.expTo || extraSet);
   const peopleList = peopleOpts.filter((o) => Number(o.count) > 0 || o.value === personValue);
   const groups = [...new Set(peopleList.map((o) => o.group || ''))];
 
@@ -318,6 +356,12 @@ export default function PageFilterBar({
           </Combo>
         </label>
       )}
+      {want.years && (
+        <MultiSelect stacked={stacked} label="Years of experience" plural="ranges" allLabel="Any years" hideZero={false} value={value.expYears || ''} onChange={(v) => set({ expYears: v })}
+          options={(more && more.expYears) || YEAR_CHOICES.map(([k, l]) => ({ value: k, label: l }))} title="The person's years of experience; Not recorded = no experience saved on the profile" />
+      )}
+      {/* a page that already has its own experience Min-Max box (Candidates) passes show.yearsRange = false */}
+      {want.years && !(show && show.yearsRange === false) && <YearsRange stacked={stacked} from={value.expFrom} to={value.expTo} onChange={(patch) => set(patch)} />}
       {want.immediate && (
         <label className="lph-facet">
           <span className="lph-facet-lbl">Joining</span>

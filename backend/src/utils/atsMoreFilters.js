@@ -8,6 +8,10 @@
 //   positions  csv of bands: 1 | 2-5 | 6-10 | 11+      - the requirement's number of openings
 //   exp        fresher | experienced                    - experienceYears 0 / more than 0 (not filled = neither)
 //   immediate  1                                         - notice period "Immediate ..." / "0 days", or "Available immediately"
+//   expYears   csv of bands: 0-1 | 1-3 | 3-5 | 5-10 | 10+ | none  - years of experience (founder 2026-12-09: "experience ithey enni
+//              experience etc... filters"); the same bands as the Candidates page's Experience band (0-1 = under 1 year, 1-3 = 1 to
+//              under 3 ...); none = not recorded
+//   expFrom / expTo  years, both ends included        - your own From-To years (a profile with no experience recorded is left out)
 //   jobType    (employment type) is the screens' own existing parameter (utils/atsProfile.js hiringTypeOf): Full Time, Part Time ...
 //
 // cityOf(text) reads ONE city out of what people type: "KPHB", "Kukatpally", "hydrabad", "Plot 99, Jubilee Hills, Hyderabad,
@@ -113,6 +117,19 @@ function bandOf(openings) {
 }
 const IMMEDIATE = /\b(imm?[ei]d[ia]+[dt]e?l?y?|imm?ediate|imidiate|immidiate|immediadte|immediatly|immediately|join(ing)? now|available now)\b|^\s*0+\s*(days?|d)?\s*$|^\s*(nil|none|no notice|not applicable)\s*$/i;
 const isImmediate = (notice, availability) => IMMEDIATE.test(String(notice || '')) || /immediate/i.test(String(availability || ''));
+// years of experience: the same bands as routes/candidates.js expBandOf
+const YEAR_BANDS = [['0-1', 0, 1], ['1-3', 1, 3], ['3-5', 3, 5], ['5-10', 5, 10], ['10+', 10, Infinity]];
+const YEAR_KEYS = [...YEAR_BANDS.map((b) => b[0]), 'none'];
+const yearsOf = (y) => {
+  if (y === null || y === undefined || y === '') return null;
+  const n = Number(y);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+};
+const yearBandOf = (n) => {
+  if (n === null || n === undefined) return 'none';
+  const b = YEAR_BANDS.find(([, lo, hi]) => n >= lo && n < hi);
+  return b ? b[0] : 'none';
+};
 const expOf = (years) => {
   if (years === null || years === undefined || years === '') return null;
   const n = Number(years);
@@ -131,12 +148,28 @@ function parse(q = {}) {
   const exp = csv(q.exp).map((x) => x.toLowerCase()).filter((x) => ['fresher', 'experienced'].includes(x));
   if (exp.length === 1) f.exp = exp[0];
   if (['1', 'yes', 'true'].includes(String(q.immediate || '').toLowerCase())) f.immediate = true;
+  const yb = csv(q.expYears).filter((b) => YEAR_KEYS.includes(b));
+  if (yb.length && yb.length < YEAR_KEYS.length) f.expYears = new Set(yb);
+  const num = (v) => (v === undefined || v === null || String(v).trim() === '' || !Number.isFinite(Number(v)) ? null : Math.max(0, Number(v)));
+  const from = num(q.expFrom); const to = num(q.expTo);
+  if (from !== null) f.expFrom = from;
+  if (to !== null) f.expTo = to;
   const jt = csv(q.jobType).map(hiringTypeOf).filter(Boolean);
   if (jt.length) f.jobType = new Set(jt);
   return f;
 }
-const any = (f) => !!(f && (f.location || f.positions || f.exp || f.immediate || f.jobType));
-const candidateOnly = (f) => !!(f && (f.exp || f.immediate));
+const yearsSet = (f) => !!(f && (f.expYears || f.expFrom !== undefined || f.expTo !== undefined));
+const any = (f) => !!(f && (f.location || f.positions || f.exp || f.immediate || f.jobType || yearsSet(f)));
+const candidateOnly = (f) => !!(f && (f.exp || f.immediate || yearsSet(f)));
+// the person's own facts: freshers / experienced, immediate joiner, years of experience (band and From-To)
+function personOk(f, c) {
+  if (f.exp && c.exp !== f.exp) return false;
+  if (f.immediate && !c.imm) return false;
+  if (f.expYears && !f.expYears.has(yearBandOf(c.yrs))) return false;
+  if ((f.expFrom !== undefined || f.expTo !== undefined) && (c.yrs === null || c.yrs === undefined
+    || (f.expFrom !== undefined && c.yrs < f.expFrom) || (f.expTo !== undefined && c.yrs > f.expTo))) return false;
+  return true;
+}
 
 // ---- the index -------------------------------------------------------------------------------------------------------
 const MAX_AGE = 3 * 60 * 1000;
@@ -150,7 +183,7 @@ async function build() {
   ]);
   const client = new Map(clients.map((c) => [c.id, { city: cityOf(c.location) || cityOf(c.billingAddress) }]));
   const req = new Map(reqs.map((r) => [r.id, { city: cityOf(r.location) || ((client.get(r.clientId) || {}).city) || null, clientId: r.clientId, band: bandOf(r.openings), type: hiringTypeOf(r.employmentType) || null }]));
-  const cand = new Map(cands.map((c) => [c.id, { city: cityOf(c.location), exp: expOf(c.experienceYears), imm: isImmediate(c.noticePeriod, c.availability) }]));
+  const cand = new Map(cands.map((c) => [c.id, { city: cityOf(c.location), exp: expOf(c.experienceYears), imm: isImmediate(c.noticePeriod, c.availability), yrs: yearsOf(c.experienceYears) }]));
   const reqsOfCand = new Map(); const candsOfReq = new Map();
   apps.forEach((a) => {
     if (!reqsOfCand.has(a.candidateId)) reqsOfCand.set(a.candidateId, []);
@@ -179,8 +212,7 @@ function appOk(ix, f, candidateId, requirementId) {
   if (!any(f)) return true;
   const c = ix.cand.get(candidateId) || {};
   const r = ix.req.get(requirementId) || {};
-  if (f.exp && c.exp !== f.exp) return false;
-  if (f.immediate && !c.imm) return false;
+  if (!personOk(f, c)) return false;
   if (f.positions && !f.positions.has(r.band)) return false;
   if (f.jobType && !f.jobType.has(r.type)) return false;
   if (f.location && !inLoc(f, c.city) && !inLoc(f, r.city)) return false;
@@ -191,13 +223,12 @@ function appOk(ix, f, candidateId, requirementId) {
 function candOk(ix, f, candidateId) {
   if (!any(f)) return true;
   const c = ix.cand.get(candidateId) || {};
-  if (f.exp && c.exp !== f.exp) return false;
-  if (f.immediate && !c.imm) return false;
+  if (!personOk(f, c)) return false;
   const reqs = ix.reqsOfCand.get(candidateId) || [];
   if (!f.positions && !f.jobType) return !f.location || inLoc(f, c.city) || reqs.some((id) => inLoc(f, (ix.req.get(id) || {}).city));
   return reqs.some((id) => appOk(ix, f, candidateId, id));
 }
-// A requirement: its own city (else its client's) and size; fresher / immediate = it has at least one such person on it.
+// A requirement: its own city (else its client's) and size; fresher / immediate / years = it has at least one such person on it.
 function reqOk(ix, f, requirementId) {
   if (!any(f)) return true;
   const r = ix.req.get(requirementId) || {};
@@ -206,7 +237,7 @@ function reqOk(ix, f, requirementId) {
   if (f.location && !inLoc(f, r.city)) return false;
   if (candidateOnly(f)) {
     const people = ix.candsOfReq.get(requirementId) || [];
-    if (!people.some((cid) => { const c = ix.cand.get(cid) || {}; return (!f.exp || c.exp === f.exp) && (!f.immediate || c.imm); })) return false;
+    if (!people.some((cid) => personOk(f, ix.cand.get(cid) || {}))) return false;
   }
   return true;
 }
@@ -215,7 +246,8 @@ function clientOk(ix, f, clientId) {
   if (!any(f)) return true;
   const reqs = ix.reqsOfClient.get(clientId) || [];
   const ownCity = f.location && inLoc(f, (ix.client.get(clientId) || {}).city);
-  const rest = { positions: f.positions, jobType: f.jobType, exp: f.exp, immediate: f.immediate };
+  const rest = { positions: f.positions, jobType: f.jobType, exp: f.exp, immediate: f.immediate, expYears: f.expYears, expFrom: f.expFrom, expTo: f.expTo };
+  Object.keys(rest).forEach((k) => { if (rest[k] === undefined) delete rest[k]; });
   if (!any(rest)) return !f.location || ownCity || reqs.some((id) => inLoc(f, (ix.req.get(id) || {}).city));
   // ONE of its requirements meets the other filters together (Freshers + 2-5 positions = a 2-5 job with a fresher on it),
   // and for Location: the client is in that city, or that same job is
@@ -241,17 +273,22 @@ async function options() {
   ix.client.forEach((c) => add(c.city));
   const locations = [...n.entries()].filter(([, c]) => c >= 2).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 300).map(([value, count]) => ({ value, label: value, count }));
   const bandN = new Map(); ix.req.forEach((r) => { if (r.band) bandN.set(r.band, (bandN.get(r.band) || 0) + 1); });
-  let fresher = 0; let experienced = 0; let immediate = 0;
-  ix.cand.forEach((c) => { if (c.exp === 'fresher') fresher += 1; else if (c.exp === 'experienced') experienced += 1; if (c.imm) immediate += 1; });
+  let fresher = 0; let experienced = 0; let immediate = 0; const yearN = new Map();
+  ix.cand.forEach((c) => {
+    if (c.exp === 'fresher') fresher += 1; else if (c.exp === 'experienced') experienced += 1;
+    if (c.imm) immediate += 1;
+    const yb = yearBandOf(c.yrs); yearN.set(yb, (yearN.get(yb) || 0) + 1);
+  });
   return {
     locations,
     positions: BANDS.map((b) => ({ value: b, label: b === '1' ? '1 position' : `${b} positions`, count: bandN.get(b) || 0 })),
     exp: [{ value: 'fresher', label: 'Freshers', count: fresher }, { value: 'experienced', label: 'Experienced', count: experienced }],
     immediate,
+    expYears: YEAR_KEYS.map((b) => ({ value: b, label: b === 'none' ? 'Not recorded' : `${b} years`, count: yearN.get(b) || 0 })),
     // with how many requirements carry each (today all 902 are Full Time, so Part Time reads 0 - honest, not broken)
     employmentTypes: (require('./atsVocab').EMPLOYMENT_TYPES || ['Full Time', 'Part Time', 'Contract', 'Temporary', 'Internship']) // eslint-disable-line global-require
       .map((t) => ({ value: t, label: t, count: [...ix.req.values()].filter((r) => r.type === hiringTypeOf(t)).length })),
   };
 }
 
-module.exports = { cityOf, bandOf, isImmediate, expOf, parse, any, candidateOnly, index, appOk, candOk, reqOk, clientOk, idsWhere, options, BANDS };
+module.exports = { cityOf, bandOf, isImmediate, expOf, yearBandOf, parse, any, candidateOnly, index, appOk, candOk, reqOk, clientOk, idsWhere, options, BANDS };

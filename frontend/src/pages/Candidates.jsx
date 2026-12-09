@@ -95,7 +95,7 @@ const LastContactCell = (Object.values(LC_MOD)[0] || {}).default || null;
 import { RejectedBadge, shortDate, sendWithSameClientCheck } from '../components/rejections/rejectionUi.jsx';
 import StillFits from '../components/rejections/StillFits.jsx';
 // ATS layout v3 (2026-10-03): the shared filter bar + cards, and the step popups.
-import PageFilterBar, { rangeDates } from '../components/ui/PageFilterBar.jsx';
+import PageFilterBar, { rangeDates, yearsRangeText } from '../components/ui/PageFilterBar.jsx';
 
 import StepPopup from '../components/candidate/StepPopups.jsx';
 // "A new person gets it in 20–30 s" (user, 2026-10-05): How it works · first-visit tips · ? tips.
@@ -183,6 +183,7 @@ const EMPTY_FILTERS = {
   jobType: '',
   // more filters of the shared bar (founder 2026-12-09): city (lives there OR on a job there), positions, freshers / experienced, immediate joiners
   city: '', positions: '', exp: '', immediate: '',
+  expYears: '', expFrom: '', expTo: '', // years of experience: ready ranges + your own From-To (founder 2026-12-09)
   // The New button: only people / applications added in the last 7 days ('1').
   new: '',
   // Came on (the day the person came to us) and how far to trust that day (sheet / imported / applied / entered).
@@ -497,6 +498,7 @@ function fromUrl(sp, portalAllowed, dupAllowed = true) {
       joinedFrom: sp.get('joinedFrom') || '', joinedTo: sp.get('joinedTo') || '',
       requirementId: sp.get('requirementId') || '', clientId: sp.get('clientId') || '', eduTeam: sp.get('eduTeam') || '',
       city: sp.get('city') || '', positions: sp.get('positions') || '', exp: sp.get('exp') || '', immediate: sp.get('immediate') || '', // the shared bar's more filters (2026-12-09)
+      expYears: sp.get('expYears') || '', expFrom: sp.get('expFrom') || '', expTo: sp.get('expTo') || '',
       hiring: ['client', 'internal'].includes(sp.get('hiring') || sp.get('type')) ? (sp.get('hiring') || sp.get('type')) : '',
     },
     hier: {
@@ -856,6 +858,7 @@ export default function Candidates() {
     to: dateRange.to,
     jobType: filters.jobType || '',
     city: filters.city || '', positions: filters.positions || '', exp: filters.exp || '', immediate: filters.immediate || '',
+    expYears: filters.expYears || '', expFrom: filters.expFrom || '', expTo: filters.expTo || '',
   };
   function setPageFilters(v) {
     const n0 = v || {};
@@ -873,6 +876,7 @@ export default function Candidates() {
       appliedTo: d.to || '',
       jobType: n.jobType || '',
       city: n.city || '', positions: n.positions || '', exp: n.exp || '', immediate: n.immediate || '',
+      expYears: n.expYears || '', expFrom: n.expFrom || '', expTo: n.expTo || '',
       eduTeam: dt.eduTeam,
     }));
   }
@@ -1178,6 +1182,8 @@ export default function Candidates() {
     { key: 'positions', label: 'Positions', value: csvList(filters.positions).join(', '), onRemove: () => setFilter({ positions: '' }) },
     { key: 'exp', label: 'Experience', value: filters.exp === 'fresher' ? 'Freshers' : filters.exp === 'experienced' ? 'Experienced' : '', onRemove: () => setFilter({ exp: '' }) },
     { key: 'immediate', label: 'Joining', value: filters.immediate ? 'Immediate joiners' : '', onRemove: () => setFilter({ immediate: '' }) },
+    { key: 'expYears', label: 'Years of experience', value: csvList(filters.expYears).map((k) => (k === 'none' ? 'Not recorded' : `${k} yrs`)).join(', '), onRemove: () => setFilter({ expYears: '' }) },
+    { key: 'expFromTo', label: 'Experience', value: yearsRangeText(filters.expFrom, filters.expTo), onRemove: () => setFilter({ expFrom: '', expTo: '' }) },
     { key: 'source', label: 'Source', value: csvList(filters.source).map(sourceLabel).join(', '), onRemove: () => setFilter({ source: '' }) },
     { key: 'came', label: 'Came on', value: filters.cameFrom || filters.cameTo ? `${filters.cameFrom || '…'} to ${filters.cameTo || '…'}` : (filters.cameKind === 'imported' ? 'Only an import date' : filters.cameKind ? 'Real arrival date' : ''), onRemove: () => setFilter({ cameFrom: '', cameTo: '', cameKind: '' }) },
     { key: 'joined', label: 'Joined between', value: filters.joinedFrom || filters.joinedTo ? `${filters.joinedFrom || '…'} to ${filters.joinedTo || '…'}` : '', onRemove: () => setFilter({ joinedFrom: '', joinedTo: '' }) },
@@ -1531,7 +1537,7 @@ export default function Candidates() {
           value={pfValue}
           onChange={setPageFilters}
           options={pfOptions}
-          show={{ department: true, dateRange: false, client: false, people: show.recruiter || show.bde, jobType: true }}
+          show={{ department: true, dateRange: false, client: false, people: show.recruiter || show.bde, jobType: true, yearsRange: false /* the top row's Experience (yrs) Min-Max is the From-To here */ }}
         />
         <HierarchyFilter multi value={hier} onChange={setHier} show={{ department: false, tl: false, recruiter: false }} />
         {!masterView && (
