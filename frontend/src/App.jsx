@@ -41,6 +41,7 @@ import CallLists from './pages/ats/CallLists.jsx'; // a sheet of contacts split 
 import InterviewCalendar from './pages/ats/InterviewCalendar.jsx';
 import ScheduledMessages from './pages/ats/ScheduledMessages.jsx';
 import CreateSchedule from './pages/ats/CreateSchedule.jsx'; // Scheduled Messages -> Create new schedule (2026-12-07) // Communication -> Scheduled Messages (2026-11-20)
+import InterviewDashboard from './pages/ats/InterviewDashboard.jsx'; // the premium Interview Dashboard (blue / navy), 2026-12-09
 import InterviewFeedback from './pages/ats/InterviewFeedback.jsx';
 import Offers from './pages/ats/Offers.jsx';
 import Joining from './pages/ats/Joining.jsx';
@@ -400,6 +401,7 @@ export default function App() {
         <Route path="ats/data-quality" element={<DataQuality />} />
         <Route path="ats/calendar" element={<InterviewCalendar />} />
         <Route path="ats/scheduled-messages/new" element={<CreateSchedule />} />
+        <Route path="ats/interview-dashboard" element={<InterviewDashboard />} />
         <Route path="ats/scheduled-messages" element={<ScheduledMessages />} />
         {/* Interviews & Joining: Interview Calendar (above) - Interview Feedback
             - Offers - Joining - Internal Hiring */}
