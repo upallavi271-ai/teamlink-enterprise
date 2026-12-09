@@ -101,8 +101,11 @@ function noticeBandOf(text) {
   const s = lc(text);
   if (!s || /^(na|n\/a|nil\?|not specified|not given|unknown|-+)$/.test(s)) return 'none';
   if (/serv|lwd|last working|resign/.test(s)) return 'serving';
-  if (/immediate|no notice|available now|^0\s*(day|days)?$|^nil$|^none$/.test(s)) return 'imm';
-  const m = /(\d+(?:\.\d+)?)\s*(month|mon|mo\b|week|wk|day|d\b)?/.exec(s);
+  // misspellings count as Immediate too ("Immediadte", "Immedidate", "Immediatly" ... founder 2026-12-09: "data correct ga vundali")
+  if (/immediate|\bimm?e+d|\bimid|\bimmid|no notice|available now|notice (period )?(completed|over|served)|completed (my )?notice|^0\s*(day|days)?$|^nil$|^none$/.test(s)) return 'imm';
+  const words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, fifteen: 15, thirty: 30, sixty: 60, ninety: 90 };
+  const sw = s.replace(/\b(one|two|three|four|five|six|fifteen|thirty|sixty|ninety)\b/g, (w) => String(words[w]));
+  const m = /(\d+(?:\.\d+)?)\s*(month|mon|mo\b|week|wk|day|d\b)?/.exec(sw);
   if (!m) return 'none';
   let days = Number(m[1]);
   const unit = m[2] || 'day';

@@ -608,17 +608,20 @@ const isLiveReq = (r) => V.REQUIREMENT_LIVE_STATUSES.includes(r.status);
 const recruiterOf = (r) => (r && (r.recruiterId || String(r.recruiterIds || '').split(',').filter(Boolean)[0])) || null;
 const ids = (list) => list.map((x) => (x.a ? x.a.id : x.id));
 
-function filterOptions(c, base) {
+function filterOptions(c, base, every = base) {
   const hidden = HIDDEN_FILTERS[c.filterLayout || c.layout] || [];
-  const facet = (key, valueOf, labelOf, { limit = 300 } = {}) => {
+  // rows: which rows to count (default: live, in the ATS); distinct: count each value once per requirement
+  const facet = (key, valueOf, labelOf, { limit = 300, rows = base, distinct = null } = {}) => {
     if (hidden.includes(key)) return null;
     const m = new Map();
-    base.forEach((x) => {
+    const seen = new Set();
+    rows.forEach((x) => {
       if (!rowMatches(x, c.f, [key])) return;
       const v = valueOf(x);
       if (!v) return;
       const label = labelOf(x);
       if (isTest(label)) return;
+      if (distinct) { const k = `${v}|${distinct(x)}`; if (seen.has(k)) return; seen.add(k); }
       const e = m.get(v) || { value: v, label, count: 0 };
       e.count += 1;
       m.set(v, e);
@@ -636,7 +639,9 @@ function filterOptions(c, base) {
     department: facet('department', (x) => r(x).department || '__none__', (x) => r(x).department || 'No department'),
     clientId: facet('clientId', (x) => (!x.internal && r(x).clientId) || null, (x) => (r(x).client ? r(x).client.name : '—')),
     // the candidates, most applications first (founder 2026-12-09: "ilaaga candidates list display avvali" - like the Client list)
-    candidateId: facet('candidateId', (x) => x.a.candidateId || null, (x) => x.cand || '—', { limit: 5000 }),
+    // the person's number = every requirement they are on, any step (the same number the candidate box shows; founder 2026-12-09:
+    // "data correct ga vundali, asalu mismatch avvakudadhu") - not only the ones open in the ATS today
+    candidateId: facet('candidateId', (x) => x.a.candidateId || null, (x) => x.cand || '—', { limit: 5000, rows: every, distinct: (x) => x.a.requirementId }),
     tl: facet('tl', person('tl'), personLabel('tl')),
     recruiter: facet('recruiter', person('recruiter'), personLabel('recruiter')),
     bde: facet('bde', person('bde'), personLabel('bde')),
@@ -2054,7 +2059,7 @@ async function buildHome(user, req) {
   const rows = base.filter((x) => rowMatches(x, c.f)); // filtered, live
   const live = rows.filter((x) => x.na.dueStatus !== 'stale');
   b.filters = c.f;
-  b.filterOptions = filterOptions(c, base);
+  b.filterOptions = filterOptions(c, base, all);
   await require('./bdeSeats').labelBdeOptions(b.filterOptions.bde); // "Name · BDE MED"; the value stays as it is
   b.filtersHidden = HIDDEN_FILTERS[c.filterLayout || c.layout] || [];
   // the Agreement filter (utils/atsReqFilters.js) only for a login that may hear about agreements (utils/agreementPrivacy.js)

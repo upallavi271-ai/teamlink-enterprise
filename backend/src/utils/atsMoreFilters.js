@@ -124,6 +124,8 @@ function bandOf(openings) {
 }
 const IMMEDIATE = /\b(imm?[ei]d[ia]+[dt]e?l?y?|imm?ediate|imidiate|immidiate|immediadte|immediatly|immediately|join(ing)? now|available now)\b|^\s*0+\s*(days?|d)?\s*$|^\s*(nil|none|no notice|not applicable)\s*$/i;
 const isImmediate = (notice, availability) => IMMEDIATE.test(String(notice || '')) || /immediate/i.test(String(availability || ''));
+// one rule for "Immediate joiners" and the Notice period's Immediate band, so the two counts always agree (2026-12-09)
+const immOf = (c) => isImmediate(c.noticePeriod, c.availability) || CF.noticeBandOf(c.noticePeriod) === 'imm';
 // years of experience: the same bands as routes/candidates.js expBandOf
 const YEAR_BANDS = [['0-1', 0, 1], ['1-3', 1, 3], ['3-5', 3, 5], ['5-10', 5, 10], ['10+', 10, Infinity]];
 const YEAR_KEYS = [...YEAR_BANDS.map((b) => b[0]), 'none'];
@@ -205,7 +207,7 @@ async function build() {
   ]);
   const client = new Map(clients.map((c) => [c.id, { city: cityOf(c.location) || cityOf(c.billingAddress) }]));
   const req = new Map(reqs.map((r) => [r.id, { city: cityOf(r.location) || ((client.get(r.clientId) || {}).city) || null, clientId: r.clientId, band: bandOf(r.openings), type: hiringTypeOf(r.employmentType) || null }]));
-  const cand = new Map(cands.map((c) => [c.id, { city: cityOf(c.location), exp: expOf(c.experienceYears), imm: isImmediate(c.noticePeriod, c.availability), nb: CF.noticeBandOf(c.noticePeriod), yrs: yearsOf(c.experienceYears), cur: CF.cityOf(c.location), pref: CF.citiesOf(c.preferredLocation) }]));
+  const cand = new Map(cands.map((c) => [c.id, { city: cityOf(c.location), exp: expOf(c.experienceYears), imm: immOf(c), nb: immOf(c) ? 'imm' : CF.noticeBandOf(c.noticePeriod), yrs: yearsOf(c.experienceYears), cur: CF.cityOf(c.location), pref: CF.citiesOf(c.preferredLocation) }]));
   const reqsOfCand = new Map(); const candsOfReq = new Map();
   apps.forEach((a) => {
     if (!reqsOfCand.has(a.candidateId)) reqsOfCand.set(a.candidateId, []);
