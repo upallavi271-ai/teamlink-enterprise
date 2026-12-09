@@ -26,3 +26,10 @@
   .app-shell.client-app .topbar .nbell-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; height: 44px; padding: 0 10px; border-radius: 22px; border: 0; background: #f1f5f9; box-shadow: none; }
   .app-shell.client-app main { padding-top: 16px; }
 }
+
+/* the Bright look (2026-12-09): the chosen tab has a soft blue pill behind its icon, and the bar has round top corners */
+@media (max-width: 640px) {
+  .ctb { border-radius: 20px 20px 0 0; border-top: 0; box-shadow: 0 -4px 18px rgba(6, 35, 95, .10); }
+  .ctb-item svg { width: 22px; height: 22px; padding: 3px 16px; box-sizing: content-box; border-radius: 999px; }
+  .ctb-item.on svg { background: #e3f2fd; }
+}

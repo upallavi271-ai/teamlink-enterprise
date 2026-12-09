@@ -153,3 +153,40 @@
 .cpx .cpx-kit img { height: 28px; max-width: 64px; object-fit: contain; display: block; }
 .cpx .cpx-kit-main { flex: 1 1 auto; font-weight: 600; }
 .cpx .cpx-dot { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(0,0,0,.12); display: inline-block; flex: 0 0 auto; }
+
+/* The company's Bright look on the client screens (2026-12-09): soft coloured number tiles, rounder cards, the thin gold border on the number tiles and the waiting card, pill buttons and tabs, like the rest of the app (theme-c.css).
+   Colours, corners and weights only: nothing here changes what a screen shows or does. Later than the rules above and scoped under .cpx, so no staff screen is touched. */
+.cpx { --cpx-gold: var(--card-gold, #D9A514); }
+.cpx h1 { font-size: 24px; font-weight: 800; letter-spacing: -.02em; }
+.cpx h2, .cpx .cpx-h { font-weight: 800; }
+.cpx .cpx-sub, .cpx .cpx-greet { color: var(--ink-soft, #44587f); }
+.cpx .cpx-card { border-color: var(--line, #dce6f0); border-radius: 22px; box-shadow: var(--shadow, none); } /* gold is kept for what needs the client: the tiles and the waiting card */
+.cpx .cpx-card.need { border: 1.5px solid var(--cpx-gold); background: #fffbf1; box-shadow: 0 0 0 4px #fdf1d3; }
+.cpx .cpx-row, .cpx .cpx-bar, .cpx .cpx-color, .cpx .cpx-kit, .cpx .cpx-logo { border-radius: 18px; }
+.cpx .cpx-row-thumb { border-radius: 14px; }
+.cpx .cpx-msg, .cpx .cpx-note, .cpx .cpx-words, .cpx .cpx-box, .cpx .cpx-mini-item, .cpx .cpx-media { border-radius: 16px; }
+.cpx textarea, .cpx .cpx-in { border-radius: 14px; border-color: var(--line-input, #c9d6e4); }
+.cpx .cpx-cal-day { border-radius: 12px; }
+/* number tiles: blue, orange, green, violet, grey (the same order as the staff figures); the chosen one stays solid blue */
+.cpx .cpx-tile, .cpx .cpx-stat { border: 1.5px solid var(--cpx-gold); border-radius: 18px; background: #e3f2fd; }
+.cpx .cpx-tiles > :nth-child(5n+2), .cpx .cpx-stats > :nth-child(5n+2) { background: #ffebdd; }
+.cpx .cpx-tiles > :nth-child(5n+3), .cpx .cpx-stats > :nth-child(5n+3) { background: #e3f6ec; }
+.cpx .cpx-tiles > :nth-child(5n+4), .cpx .cpx-stats > :nth-child(5n+4) { background: #f0e9fe; }
+.cpx .cpx-tiles > :nth-child(5n+5), .cpx .cpx-stats > :nth-child(5n+5) { background: #e9f0f7; }
+.cpx .cpx-tiles > .cpx-tile.on { background: #0a74bd; border-color: #0a74bd; }
+.cpx .cpx-tile b, .cpx .cpx-stat b { color: var(--ink, #06235f); font-weight: 800; }
+.cpx .cpx-tile span, .cpx .cpx-stat span { color: var(--ink-soft, #44587f); font-weight: 600; }
+/* pill buttons, tabs and choices */
+.cpx .cpx-btn { border-radius: 999px; min-height: 50px; }
+.cpx .cpx-btn.no { border-width: 1.5px; }
+.cpx .cpx-tab, .cpx .cpx-act { border-radius: 999px; border-color: var(--line-input, #c9d6e4); }
+.cpx .cpx-tab.on { border-color: #0a74bd; }
+.cpx .cpx-pill { border-color: var(--line-input, #c9d6e4); }
+.cpx .cpx-pill.on { border-color: #0a74bd; }
+.cpx .cpx-step { border-radius: 50%; border-color: var(--line-input, #c9d6e4); }
+/* My plan and the yellow / blue lines on Home */
+.cpx.cpl .cpl-plan, .cpx.cpl .cpl-sum { border-radius: 20px; }
+.cpx.cpl .cpl-trial { border-radius: 16px; }
+.cpx.cpl .cpl-month, .cpx.cpl .cpl-input { border-radius: 14px; }
+.cpx .cpl-banner { border-radius: 18px; }
+.cpx .cpl-banner-go { border-radius: 999px; }
