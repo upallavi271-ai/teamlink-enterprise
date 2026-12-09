@@ -19,3 +19,12 @@
 .rjb-flat:hover { text-decoration: none; }
 .rjb-clients { color: var(--ink-soft, #6b7486); font-size: 12.5px; }
 .rjb-more { padding: 8px; }
+.rjb-filters { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+.rjb-chip { border: 1px solid var(--line, #e6e9ef); background: #fff; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; cursor: pointer; }
+.rjb-chip.on { background: #c62828; border-color: #c62828; color: #fff; }
+.rjb-num { width: 78px; padding: 4px 8px; border: 1px solid var(--line, #e6e9ef); border-radius: 8px; font-size: 12.5px; }
+.rjb-name { width: 210px; padding: 4px 8px; border: 1px solid var(--line, #e6e9ef); border-radius: 8px; font-size: 12.5px; }
+.rjb-sep { width: 10px; }
+.rjb-count { margin: 2px 0 8px; }
+.rjb-filters input.rjb-num { width: 84px; flex: 0 0 84px; min-width: 0; }
+.rjb-filters input.rjb-name { width: 220px; flex: 0 1 220px; min-width: 140px; }

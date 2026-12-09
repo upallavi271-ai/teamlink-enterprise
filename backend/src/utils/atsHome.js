@@ -2638,14 +2638,18 @@ function rejectionsBox(c, b, sel) {
       drill: addSet(b, `rejbox-req-${i}`, { kind: 'app', title: `Rejected on ${r.reqCode || r.title || 'this requirement'} (${fmtN(rows.length)})`, ids: ids(rows) }),
     };
   });
+  // every rejected person, for their own list and the name search (homeList "rejbox-c:" / "rejbox-find:", made when asked); newest first
+  const newest = (x) => Math.max(msOf(x.a.updatedAt), ...(x.evs || []).filter((v) => v.to === 'REJECTED').map((v) => Number(v.at) || 0));
+  b.rejByCand = new Map([...byCand.entries()].map(([cid, rows]) => {
+    const sorted = [...rows].sort((p, q) => newest(q) - newest(p));
+    return [cid, { name: rows[0].cand || 'Candidate', n: rows.length, k: new Set(rows.map(clientOf)).size, ids: ids(sorted) }];
+  }));
   const repeat = [...byCand.entries()].filter(([, rows]) => rows.length >= 2);
+  // EVERYONE rejected twice or more (the box filters them: at least 2 / 3 / 5 / a number typed - founder 2026-12-09 "most rejected persons,
+  // count ani filter pedithey, count & vati details raavali"); each count opens that person's rejections
   const people = repeat.map(([cid, rows]) => ({ cid, rows, clients: [...new Set(rows.map(clientOf))] }))
-    .sort((p, q) => (q.clients.length - p.clients.length) || (q.rows.length - p.rows.length) || String(p.rows[0].cand || '').localeCompare(String(q.rows[0].cand || '')))
-    .slice(0, TOP)
-    .map((p, i) => ({
-      id: p.cid, name: p.rows[0].cand || 'Candidate', n: p.rows.length, clientCount: p.clients.length, clients: p.clients.slice(0, 6),
-      drill: addSet(b, `rejbox-cand-${i}`, { kind: 'app', title: `${p.rows[0].cand || 'Candidate'}: rejected ${fmtN(p.rows.length)} times by ${fmtN(p.clients.length)} ${p.clients.length === 1 ? 'client' : 'clients'}`, ids: ids(p.rows) }),
-    }));
+    .sort((p, q) => (q.rows.length - p.rows.length) || (q.clients.length - p.clients.length) || String(p.rows[0].cand || '').localeCompare(String(q.rows[0].cand || '')))
+    .map((p) => ({ id: p.cid, name: p.rows[0].cand || 'Candidate', n: p.rows.length, clientCount: p.clients.length, clients: p.clients.slice(0, 6), drill: `rejbox-c:${p.cid}` }));
   return {
     id: 'rejections-all', type: 'rejections', size: 'full', title: 'Rejections — by requirement and by person',
     basis: 'All dates · follows the filters above',
@@ -3926,6 +3930,20 @@ async function homeList(user, b, setId, q = {}) {
     const parts = setId.slice(2).split('~').filter((x) => x && !x.startsWith('u~')).slice(0, 400).map((x) => b.sets.get(x)).filter((x) => x && x.kind === 'app');
     if (!parts.length) return null;
     b.sets.set(setId, { id: setId, kind: 'app', title: parts[0].title, ids: [...new Set(parts.flatMap((x) => x.ids))] });
+  }
+  // the Rejections box (rejectionsBox): one person's rejections ("rejbox-c:<candidateId>"), or everyone rejected whose name has the
+  // words typed ("rejbox-find:<words>") - made when asked, from the board's own rejected rows
+  if (!b.sets.has(setId) && b.rejByCand && /^rejbox-(c|find):/.test(setId)) {
+    if (setId.startsWith('rejbox-c:')) {
+      const p = b.rejByCand.get(setId.slice(9));
+      if (!p) return null;
+      b.sets.set(setId, { id: setId, kind: 'app', title: `${p.name}: rejected ${fmtN(p.n)} ${p.n === 1 ? 'time' : 'times'} by ${fmtN(p.k)} ${p.k === 1 ? 'client' : 'clients'}`, ids: p.ids });
+    } else {
+      const term = setId.slice(12).trim().toLowerCase().slice(0, 60);
+      if (!term) return null;
+      const hits = [...b.rejByCand.values()].filter((p) => String(p.name || '').toLowerCase().includes(term)).sort((x, y) => y.n - x.n);
+      b.sets.set(setId, { id: setId, kind: 'app', title: `Rejections of people named "${term}" (${fmtN(hits.length)} ${hits.length === 1 ? 'person' : 'people'})`, ids: hits.flatMap((p) => p.ids) });
+    }
   }
   const set = b.sets.get(setId);
   if (!set) return null;
