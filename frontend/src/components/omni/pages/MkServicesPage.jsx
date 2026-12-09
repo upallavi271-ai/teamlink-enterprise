@@ -124,10 +124,11 @@ function ClientsTab({ cat, toast, onAudit }) {
   const [rows, setRows] = useState(null); const [err, setErr] = useState(''); const [form, setForm] = useState(null); const [busy, setBusy] = useState(false); const [rep, setRep] = useState(null); const [onb, setOnb] = useState(null); const [phone, setPhone] = useState(null);
   const [leadsOf, setLeadsOf] = useState(null); const [loginsKey, setLoginsKey] = useState(0); // loginsKey: the Client logins box reads again when it changes
   const again = () => setLoginsKey((k) => k + 1);
+  const [noLogin, setNoLogin] = useState(null); // clients on a plan with no login yet, from the Client logins box (null: this login is not the Admin, so no login is offered)
   const load = useCallback(() => omni.get('/gs/marketing/services/plans', { month }).then((d) => { setRows(d.items); setErr(''); }).catch((e) => setErr(errOf(e, 'The clients could not be read.'))), [month]);
   useEffect(() => { load(); }, [load]);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
-  const add = async () => { setBusy(true); try { await omni.post('/gs/marketing/services/plans', { ...form, months: Number(form.months) }); setForm(null); toast('Client added'); await load(); again(); } catch (e) { toast(errOf(e, 'It could not be saved.')); } finally { setBusy(false); } };
+  const add = async () => { setBusy(true); try { const made = await omni.post('/gs/marketing/services/plans', { ...form, months: Number(form.months) }); setForm(null); toast(noLogin !== null ? 'Client added: give them a login below' : 'Client added'); await load(); again(); if (noLogin !== null && made && made.plan && made.plan.id) setPhone({ id: made.plan.id, clientName: made.plan.clientName }); } catch (e) { toast(errOf(e, 'It could not be saved.')); } finally { setBusy(false); } };
   const count = async (r, item, delta) => { try { await omni.post(`/gs/marketing/services/plans/${r.id}/delivery`, { month, item, delta }); await load(); } catch (e) { toast(errOf(e, 'It could not be counted.')); } };
   const setStatus = async (r, status) => { try { await omni.put(`/gs/marketing/services/plans/${r.id}`, { status }); await load(); again(); } catch (e) { toast(errOf(e, 'It could not be changed.')); } };
   return (
@@ -136,7 +137,7 @@ function ClientsTab({ cat, toast, onAudit }) {
         <Field label="MONTH SHOWN"><input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></Field>
         <Btn primary onClick={() => setForm(blank())}>＋ Add a client on a plan</Btn>
       </div>
-      <LoginsBox reload={loginsKey} onOpen={(p) => setPhone(p)} />
+      <LoginsBox reload={loginsKey} onOpen={(p) => setPhone(p)} onList={setNoLogin} />
       {form ? (
         <Panel title="A client on a plan" style={{ marginBottom: 12 }} right={<Btn primary disabled={busy || !form.clientName.trim()} onClick={add}>Save</Btn>}>
           <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 10 }}>
@@ -153,7 +154,7 @@ function ClientsTab({ cat, toast, onAudit }) {
         </Panel>
       ) : null}
       {onb ? <OnboardingPanel key={onb.id} plan={onb} toast={toast} onClose={() => setOnb(null)} /> : null}
-      {phone ? <PhoneLoginPanel key={phone.id} plan={phone} toast={toast} onClose={() => { setPhone(null); again(); }} /> : null}
+      {phone ? <PhoneLoginPanel key={phone.id} plan={phone} toast={toast} next={(noLogin || []).find((x) => x.id !== phone.id) || null} onNext={(p) => setPhone(p)} onGiven={again} onClose={() => { setPhone(null); again(); }} /> : null}
       {leadsOf ? <ClientLeadsPanel key={leadsOf.id} plan={leadsOf} month={month} toast={toast} onClose={() => setLeadsOf(null)} /> : null}
       {rep ? <ReportPanel plan={rep} month={month} toast={toast} onClose={() => setRep(null)} /> : null}
       {err ? <Banner tone="error">{err}</Banner> : null}
@@ -278,26 +279,29 @@ function OnboardingPanel({ plan, toast, onClose }) {
 // Open shows the Client login panel of that client. Only the Admin sees it (anyone else gets 403 and the box is not shown).
 const LOGIN_TONE = { active: 'live', invited: 'warn', expired: 'red' };
 const TH = { textAlign: 'left', fontSize: 11, color: 'var(--muted)', padding: '6px 8px', borderBottom: '1px solid #e2e8f0' }; const TD = { padding: '7px 8px', borderBottom: '1px solid #f1f5f9', verticalAlign: 'top' }; // own styles: the shared table style is not always loaded on this page
-function LoginsBox({ reload, onOpen }) {
-  const [d, setD] = useState(null); const [err, setErr] = useState(''); const [hide, setHide] = useState(false);
+function LoginsBox({ reload, onOpen, onList }) {
+  const [d, setD] = useState(null); const [err, setErr] = useState(''); const [hide, setHide] = useState(false); const [only, setOnly] = useState(false);
   useEffect(() => {
-    api.get('/portal/logins/marketing-plans/logins').then((r) => { setD(r.data); setErr(''); })
-      .catch((e) => { if (e && e.response && e.response.status === 403) setHide(true); else setErr(errOf(e, 'The client logins could not be read.')); });
-  }, [reload]);
+    api.get('/portal/logins/marketing-plans/logins').then((r) => { setD(r.data); setErr(''); if (onList) onList((r.data.rows || []).filter((x) => !x.hidden && !x.logins.length).map((x) => ({ id: x.planId, clientName: x.clientName }))); })
+      .catch((e) => { if (e && e.response && e.response.status === 403) { setHide(true); if (onList) onList(null); } else setErr(errOf(e, 'The client logins could not be read.')); });
+  }, [reload]); // eslint-disable-line react-hooks/exhaustive-deps
   if (hide) return null;
   if (err) return <Banner tone="error">{err}</Banner>;
   if (!d || !d.counts || !(d.rows || []).length) return null;
   const c = d.counts;
-  const tiles = [['Clients on a plan', c.clients], ['Running', c.running], ['With a login', c.withLogin], ['Signed in', c.signedIn], ['Waiting', c.waiting], ['Link expired', c.expired], ['Switched off', c.off]];
+  const none = d.rows.filter((r) => !r.hidden && !r.logins.length).length; // no login at all yet (a switched-off one is the team's choice and is not counted here)
+  const shown = only && none ? d.rows.filter((r) => !r.hidden && !r.logins.length) : d.rows;
+  const tiles = [['Clients on a plan', c.clients], ['Running', c.running], ['With a login', c.withLogin], ['No login yet', none], ['Signed in', c.signedIn], ['Waiting', c.waiting], ['Link expired', c.expired], ['Switched off', c.off]];
   return (
     <Panel title="Client logins" style={{ marginBottom: 12 }}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
         {tiles.map(([label, n]) => <div key={label} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: '6px 12px', minWidth: 96 }}><div style={{ fontSize: 20, fontWeight: 800, color: '#0f766e', lineHeight: 1.1 }}>{fmtNum(n)}</div><div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{label}</div></div>)}
       </div>
+      {none ? <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 12.5, margin: '0 0 8px', cursor: 'pointer' }}><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> Only clients without a login</label> : null}
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
         <thead><tr><th style={TH}>Client</th><th style={TH}>Plan</th><th style={TH}>Logins</th><th style={TH}>Last sign-in</th><th style={TH} /></tr></thead>
         <tbody>
-          {d.rows.map((r) => {
+          {shown.map((r) => {
             const [tone, words] = RENEW[r.renewal] || RENEW.running;
             return (
               <tr key={r.planId}>
@@ -308,7 +312,7 @@ function LoginsBox({ reload, onOpen }) {
                     : r.logins.map((l) => <div key={l.id} style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', margin: '2px 0' }}>{l.name} <Pill tone={l.off ? 'draft' : LOGIN_TONE[l.state.key] || 'draft'} dot>{l.state.label}</Pill></div>)}
                 </td>
                 <td style={{ ...TD, fontSize: 12.5 }}>{r.lastLoginAt ? fmtDate(r.lastLoginAt) : '—'}</td>
-                <td style={TD}>{r.hidden ? null : <TinyBtn onClick={() => onOpen({ id: r.planId, clientName: r.clientName })}>Open</TinyBtn>}</td>
+                <td style={TD}>{r.hidden ? null : <TinyBtn onClick={() => onOpen({ id: r.planId, clientName: r.clientName })}>{r.logins.length ? 'Open' : 'Give login'}</TinyBtn>}</td>
               </tr>
             );
           })}
@@ -321,13 +325,13 @@ function LoginsBox({ reload, onOpen }) {
 // CLIENT LOGIN of one client (routes/portalLogins.js, /portal/logins/marketing-plan): a client that buys only digital marketing is kept here, not in ATS Clients, but a login needs a company record.
 // "Give client login" finds the company's AI Marketing-only record by its name (or makes one: flagged marketingOnly, hidden from every ATS list) and adds the "Social posts" login: one login for the web
 // and the phone app, to see the dashboard, approve or reject the posts and see their social accounts. The person gets a one-time set-your-password link by email; nobody ever sees or types a password.
-function PhoneLoginPanel({ plan, toast, onClose }) {
+function PhoneLoginPanel({ plan, toast, onClose, next, onNext, onGiven }) {
   const [d, setD] = useState(null); const [err, setErr] = useState(''); const [f, setF] = useState({ name: '', email: '' }); const [busy, setBusy] = useState(false); const [done, setDone] = useState(null);
   const load = useCallback(() => api.get(`/portal/logins/marketing-plan/${plan.id}`).then((r) => { setD(r.data); setErr(''); if (!r.data.logins.length) setF((x) => ({ name: x.name || r.data.suggestedName || '', email: x.email || r.data.suggestedEmail || '' })); /* the contact is offered only for the FIRST login; later ones are typed */ }).catch((e) => setErr(errOf(e, 'The logins could not be read.'))), [plan.id]);
   useEffect(() => { load(); }, [load]);
   const give = async () => {
     setBusy(true); setDone(null);
-    try { const r = await api.post(`/portal/logins/marketing-plan/${plan.id}/login`, { name: f.name, email: f.email }); setDone(r.data); setF({ name: '', email: '' }); toast('Client login added'); await load(); } catch (e) { setDone({ error: errOf(e, 'The login could not be added.') }); } finally { setBusy(false); }
+    try { const r = await api.post(`/portal/logins/marketing-plan/${plan.id}/login`, { name: f.name, email: f.email }); setDone(r.data); setF({ name: '', email: '' }); toast('Client login added'); await load(); if (onGiven) onGiven(); } catch (e) { setDone({ error: errOf(e, 'The login could not be added.') }); } finally { setBusy(false); }
   };
   // send a new link / switch a login off / switch it on again (the routes of Clients > Portal access: this company is not in Clients, so the buttons are here)
   const act = async (l, what) => {
@@ -366,6 +370,7 @@ function PhoneLoginPanel({ plan, toast, onClose }) {
         </div>
       ) : null}
       {done && done.error ? <Banner tone="error">{done.error}</Banner> : null}
+      {done && done.created && next && onNext ? <div style={{ margin: '8px 0' }}><Btn disabled={busy} onClick={() => onNext({ id: next.id, clientName: next.clientName })}>Next without a login: {next.clientName}</Btn></div> : null}
       {done && !done.error ? (
         <Banner tone="ok">
           {done.message}
