@@ -261,7 +261,6 @@ export const ATS_ITEMS = [
   moduleLeaf('clients-req', '💼', '/clients', 'Clients & Requirements', CLIENTS_REQ_TABS),
   { ...leaf('👥', '/candidates', 'Candidates & Pipeline', [['candidates', 'Candidate List', 'view']]), id: 'candidates' },
   { ...leaf('📅', '/ats/calendar', 'Interview Calendar', [['interviews', 'Calendar View', 'view']]), id: 'calendar' },
-  { ...leaf('📈', '/ats/interview-dashboard', 'Interview Dashboard', [['interviews', 'Calendar View', 'view']]), id: 'interview-dashboard' }, // the premium blue dashboard (2026-12-09), same permission as the calendar
   // AI CALLING is not a sidebar entry (founder 2026-11-04: "ai calling side bar lo vundakudadhu"): it is a tab on the candidate
   // profile (Candidate360Tabs.jsx), and that tab links to /ats/ai-calling for the company-wide lists (the route stays).
   moduleLeaf('reports-team', '🎯', '/reports/ats', 'Reports & Team', REPORTS_TEAM_TABS),
