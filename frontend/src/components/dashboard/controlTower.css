@@ -11,17 +11,17 @@ button.ct-meta { cursor: pointer; }
 .ct-dotc { width: 9px; height: 9px; border-radius: 50%; background: var(--ct-green); display: inline-block; }
 .ct-health.warn .ct-dotc { background: var(--ct-amber); }
 .ct-need.on { color: var(--ct-red); font-weight: 600; background: #fdeaea; padding: 5px 10px; border-radius: 8px; }
-.ct-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 0 0 14px; }
-.ct-kpi { position: relative; display: flex; gap: 12px; align-items: flex-start; text-align: left; background: var(--ct-card); border: 1px solid var(--ct-line); border-radius: 12px; padding: 14px; cursor: pointer; font: inherit; color: inherit; min-width: 0; }
+.ct-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 0 0 14px; }
+.ct-kpi { position: relative; display: flex; gap: 12px; align-items: flex-start; text-align: left; background: var(--ct-card); border: 1px solid var(--ct-line); border-radius: 12px; padding: 28px 14px 14px; cursor: pointer; font: inherit; color: inherit; min-width: 0; }
 .ct-kpi:hover { border-color: #b9c2d6; box-shadow: 0 2px 10px rgba(20, 30, 60, .07); }
 .ct-kpi-ic { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; flex: none; }
 .ct-violet .ct-kpi-ic { background: #ece9fb; color: #6d56d6; } .ct-green .ct-kpi-ic { background: #dff5ea; color: #1f9d55; } .ct-blue .ct-kpi-ic { background: #dfeafd; color: #0A74BD; }
 .ct-amber .ct-kpi-ic { background: #fdeccf; color: #d97706; } .ct-purple .ct-kpi-ic { background: #efe3fb; color: #8b3fd0; }
 .ct-kpi-body { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
-.ct-kpi-label { font-size: 13px; font-weight: 600; }
-.ct-kpi-value { font-size: 28px; font-weight: 700; line-height: 1.1; }
+.ct-kpi-label { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.ct-kpi-value { font-size: clamp(22px, 2.1vw, 28px); font-weight: 700; line-height: 1.1; overflow-wrap: anywhere; }
 .ct-kpi-sub { font-size: 12px; color: var(--ct-soft); overflow-wrap: anywhere; }
-.ct-scope { position: absolute; top: 8px; right: 10px; font-size: 10.5px; color: var(--ct-soft); background: #f1f3f8; border-radius: 999px; padding: 1px 8px; }
+.ct-scope { position: absolute; top: 6px; right: 10px; font-size: 10.5px; color: var(--ct-soft); background: #f1f3f8; border-radius: 999px; padding: 1px 8px; }
 .ct-grid2 { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; margin: 0 0 12px; align-items: start; }
 .ct-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .ct-two { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; }
@@ -66,9 +66,9 @@ button.ct-meta { cursor: pointer; }
 .ct-area { background: #eef1f8; border-radius: 6px; padding: 1px 8px; font-size: 12px; }
 .ct-pop { position: absolute; top: 56px; right: 0; z-index: 30; width: min(420px, 94vw); background: var(--ct-card); border: 1px solid var(--ct-line); border-radius: 10px; box-shadow: 0 10px 28px rgba(15, 25, 50, .18); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
 .ct-pop ul { list-style: none; margin: 0; padding: 0; font-size: 13px; display: flex; flex-direction: column; gap: 4px; } .ct-pop em { font-style: normal; color: var(--ct-soft); } .ct-pop .ok { color: var(--ct-green); } .ct-pop .bad { color: var(--ct-amber); }
-@media (max-width: 1200px) { .ct-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .ct-grid2 { grid-template-columns: 1fr; } }
-@media (max-width: 760px) { .ct-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ct-two { grid-template-columns: 1fr; } .ct-row { grid-template-columns: 1fr; } .ct-act { justify-self: start; } .ct-head h1 { font-size: 22px; } }
-@media (max-width: 480px) { .ct-kpis { grid-template-columns: 1fr; } }
+@media (max-width: 1200px) { .ct-grid2 { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .ct-two { grid-template-columns: 1fr; } .ct-row { grid-template-columns: 1fr; } .ct-act { justify-self: start; } .ct-head h1 { font-size: 22px; } }
+
 
 /* ---- the details drawer: opens on the dashboard itself, no route change ---- */
 .ct-kpi-hint { font-size: 11px; color: #5b6ee1; margin-top: 4px; opacity: .85; }
@@ -120,3 +120,7 @@ main:has(.ct){max-width:1680px}
 .ct-when { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 .ct-filters-row select, .ct-filters-row input[type="date"] { width: auto; min-width: 0; }
 .ct-filters-note { margin: 8px 0 0; font-size: 12.5px; color: var(--ct-soft, #6b7280); }
+
+/* gold border on the Control Tower cards (founder's ask) */
+.ct-kpi, .ct-card { border-color: #D9A514; }
+.ct-kpi:hover { border-color: #B8860B; }

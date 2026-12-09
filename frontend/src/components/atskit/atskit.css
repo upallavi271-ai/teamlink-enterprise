@@ -26,21 +26,21 @@
 .ak-kpi{display:flex;align-items:center;gap:12px;min-width:0;text-align:left;
   background:var(--paper-raised);border:1px solid var(--line);border-radius:22px;
   box-shadow:none;padding:16px 18px;font:inherit;color:inherit}
-.ak-kpi:has(.ak-t-blue){background:#E3F2FD;border-color:transparent}
-.ak-kpi:has(.ak-t-green){background:#E3F6EC;border-color:transparent}
-.ak-kpi:has(.ak-t-amber){background:#FFEBDD;border-color:transparent}
-.ak-kpi:has(.ak-t-violet){background:#F0E9FE;border-color:transparent}
-.ak-kpi:has(.ak-t-red){background:#FDE4E4;border-color:transparent}
-.ak-kpi:has(.ak-t-teal){background:#E0F4F4;border-color:transparent}
-.ak-kpi:has(.ak-t-pink){background:#FCE7F1;border-color:transparent}
-.ak-kpi:has(.ak-t-slate){background:#E9F0F7;border-color:transparent}
+.ak-kpi:has(.ak-t-blue){background:#E3F2FD;border-color:var(--card-gold,#D9A514)}
+.ak-kpi:has(.ak-t-green){background:#E3F6EC;border-color:var(--card-gold,#D9A514)}
+.ak-kpi:has(.ak-t-amber){background:#FFEBDD;border-color:var(--card-gold,#D9A514)}
+.ak-kpi:has(.ak-t-violet){background:#F0E9FE;border-color:var(--card-gold,#D9A514)}
+.ak-kpi:has(.ak-t-red){background:#FDE4E4;border-color:var(--card-gold,#D9A514)}
+.ak-kpi:has(.ak-t-teal){background:#E0F4F4;border-color:var(--card-gold,#D9A514)}
+.ak-kpi:has(.ak-t-pink){background:#FCE7F1;border-color:var(--card-gold,#D9A514)}
+.ak-kpi:has(.ak-t-slate){background:#E9F0F7;border-color:var(--card-gold,#D9A514)}
 .ak-kpi .ak-kpi-ic[class*="ak-t-"]{background:#fff}
 .ak-kpi.ak-click{cursor:pointer;transition:border-color .15s,box-shadow .15s,transform .15s}
 .ak-kpi.ak-click:hover{border-color:#BBDDF6;box-shadow:0 6px 18px rgba(10,116,189,.14)}
 .ak-kpi.ak-active{border-color:var(--navy);box-shadow:0 0 0 2px var(--brand-ring)}
 .ak-kpi-ic{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;flex:none}
 .ak-kpi-body{display:flex;flex-direction:column;min-width:0}
-.ak-kpi-label{font-size:12.5px;font-weight:600;color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ak-kpi-label{font-size:12.5px;font-weight:600;color:var(--ink-soft);white-space:normal;overflow-wrap:anywhere}
 .ak-kpi-value{font-size:26px;line-height:1.15;font-weight:800;letter-spacing:-.02em;color:var(--ink);font-variant-numeric:tabular-nums;margin-top:2px}
 .ak-kpi-sub{font-size:11.5px;color:var(--ink-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
 .ak-kpi-delta{font-size:11.5px;font-weight:700;margin-top:2px;white-space:nowrap}

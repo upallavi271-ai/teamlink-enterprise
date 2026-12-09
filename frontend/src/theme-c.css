@@ -197,3 +197,11 @@ tbody tr:nth-child(even) td{background:transparent}
   .statitem .n,.stat-cell .v{font-size:22px;overflow-wrap:anywhere}
   .statitem .l,.stat-cell .l{font-size:12px}
 }
+
+/* ---- cards and number tiles: a thin gold border (founder's ask, 9 Dec) ----
+   "body" in front lets these win over page stylesheets that load later. Status colours on a card's top or left edge stay. */
+:root{--card-gold:#D9A514}
+body .card,body .panel,body .ak-kpi,body .ak-panel,body .sc-card,body .statitem,body .stat-cell,body .cv-tile,body .crm-card,body .ss-card,body .tlc.tlc-card,body .ct-kpi,body .ct-card{border:1.5px solid var(--card-gold)}
+body .cboard-card,body .cpl.cv4 .cboard-card{border-top:1.5px solid var(--card-gold);border-right:1.5px solid var(--card-gold);border-bottom:1.5px solid var(--card-gold)}
+body .acd-card{border-right-color:var(--card-gold);border-bottom-color:var(--card-gold);border-left-color:var(--card-gold)}
+body .ak-kpi.ak-click:hover,body .stat-cell[data-goto]:hover,body .statitem[data-goto]:hover{border-color:#B8860B}
