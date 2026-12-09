@@ -556,11 +556,11 @@ function dateYearProblem(value, label = 'date') {
 // EVERY JOINING GETS ITS INVOICE (founder 2026-11-30: "candidates join ithey, automatic ga invoice vellali"). The Joined step already raises
 // it (onApplicationJoined). A joining that came in another way - an import, a sheet, a step fixed by hand - had none. This sweep raises the
 // missing ones the same way (raiseJoiningInvoice: the agreement's fee, GST/TDS, the client's number series, a 0 fee waiting for the CTC),
-// for client joinings from AUTO_INVOICE_FROM on. Older months are Accounts' own history and are left alone; a candidate who already has an
+// for client joinings from AUTO_INVOICE_FROM on. Since 2026-12-09 the sweep reaches back to 2026-01-01 (Accounts' history before that is left alone); a candidate who already has an
 // invoice with that client is left alone; an internal hire never gets one; the "joining proof before billing" switch still holds it.
 // Runs 1 minute after start and then every 30 minutes (AUTO_INVOICE_MS=0 turns it off), and when the invoice register opens.
 // ---------------------------------------------------------------------------
-const AUTO_INVOICE_FROM = '2026-11-01';
+const AUTO_INVOICE_FROM = '2026-01-01'; // founder 2026-12-09: every joining reaches Accounts, not only the new months
 let invoiceSweeping = null;
 async function raiseMissingJoiningInvoices() {
   if (invoiceSweeping) return invoiceSweeping;
@@ -576,6 +576,10 @@ async function raiseMissingJoiningInvoices() {
         // eslint-disable-next-line no-await-in-loop
         const has = await prisma.invoice.findFirst({ where: { candidateId: app.candidateId, OR: [{ requirementId: app.requirementId }, { clientId: app.requirement.clientId }] }, select: { id: true } });
         if (has) continue; // eslint-disable-line no-continue
+        // Accounts' older invoices were typed in by hand: the same person under the same client by NAME also counts as already invoiced.
+        // eslint-disable-next-line no-await-in-loop
+        const byName = app.candidate && app.candidate.name ? await prisma.invoice.findFirst({ where: { clientId: app.requirement.clientId, candidate: { name: { equals: app.candidate.name } } }, select: { id: true } }) : null;
+        if (byName) continue; // eslint-disable-line no-continue
         // eslint-disable-next-line no-await-in-loop, global-require
         if (await require('./atsWork/people').proofGate(app).catch(() => null)) continue; // eslint-disable-line no-continue
         // eslint-disable-next-line no-await-in-loop
