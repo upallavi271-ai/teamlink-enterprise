@@ -1120,8 +1120,46 @@ async function pictureWidget(c, b, k, rows, w, scopeWord = '') {
   rej.forEach((x) => timesOf.set(x.a.candidateId, (timesOf.get(x.a.candidateId) || 0) + 1));
   const twice = rej.filter((x) => timesOf.get(x.a.candidateId) > 1);
 
+  // ---- THE SAME PERSON MORE THAN ONCE (founder's note 2026-12-09: "multiple times rejected / select ayyi join avvani / interviews attend
+  // ayyi join avvani count, unique profiles count, okate profile multiple interviews ki attend ayina, select ayina, join ayina count"):
+  // every application under the filters, all dates; each number opens those people's applications ----
+  const nowMs = Date.now();
+  const ivAttended = (x) => (x.evs || []).some((e) => e.to === 'INTERVIEW_COMPLETED')
+    || (!!x.a.interviewAt && msOf(x.a.interviewAt) <= nowMs && !DEAD_INTERVIEW.includes(String(x.a.interviewStatus || '').toUpperCase()) && INTERVIEW_ON.concat(['REJECTED', 'HOLD']).includes(x.a.stage));
+  const selEver = (x) => SELECTED_ON.includes(x.a.stage) || (x.evs || []).some((e) => SELECTED_ON.includes(e.to));
+  const per = new Map();
+  real.forEach((x) => {
+    const id = x.a.candidateId;
+    if (!per.has(id)) per.set(id, { apps: [], iv: 0, sel: 0, join: 0, rej: 0 });
+    const o = per.get(id);
+    o.apps.push(x);
+    if (ivAttended(x)) o.iv += 1;
+    if (selEver(x)) o.sel += 1;
+    if (isJoined(x)) o.join += 1;
+    if (x.a.stage === 'REJECTED' && !x.pre) o.rej += 1;
+  });
+  const persons = [...per.values()];
+  const rpSet = (id, title, list) => addSet(b, `pic-rp-${id}`, { kind: 'app', world: w, title: `${title}${sfx}`, ids: list.flatMap((o) => o.apps.map((x) => x.a.id)) });
+  const rp = (key, label, list, tone) => ({ key, label, value: list.length, ...(tone ? { tone } : {}), drill: rpSet(key, label, list) });
+  const multiIv = persons.filter((o) => o.iv >= 2);
+  const repeatCards = [
+    { key: 'unique', label: 'Unique profiles (people)', value: persons.length, drill: rpSet('unique', 'Unique profiles', persons) },
+    { key: 'apps', label: 'Applications (a person on two requirements counts twice)', value: real.length, tone: 'grey', drill: rpSet('apps', 'Applications', persons) },
+    rp('multi-req', 'On 2+ requirements', persons.filter((o) => o.apps.length >= 2)),
+    rp('rej2', 'Rejected 2+ times', persons.filter((o) => o.rej >= 2), 'red'),
+    rp('iv2', 'Attended 2+ interviews', multiIv),
+    rp('iv2-sel', '2+ interviews, selected at least once', multiIv.filter((o) => o.sel >= 1), 'green'),
+    rp('iv2-join', '2+ interviews, joined', multiIv.filter((o) => o.join >= 1), 'green'),
+    rp('iv2-nojoin', '2+ interviews, never joined', multiIv.filter((o) => o.join === 0), 'yellow'),
+    rp('sel2', 'Selected 2+ times', persons.filter((o) => o.sel >= 2), 'green'),
+    rp('sel2-nojoin', 'Selected 2+ times, never joined', persons.filter((o) => o.sel >= 2 && o.join === 0), 'red'),
+    rp('sel-nojoin', 'Selected, never joined', persons.filter((o) => o.sel >= 1 && o.join === 0), 'yellow'),
+    rp('join2', 'Joined 2+ times', persons.filter((o) => o.join >= 2), 'green'),
+  ];
+
   const groups = [
     { id: 'people', title: `Candidates${added}`, sub: 'One person once, however many requirements', cards: peopleCards },
+    { id: 'repeat', title: 'The same person more than once', sub: 'Every application under the filters, all dates', cards: repeatCards },
     { id: 'experience', title: 'Experience', sub: `${fmtN(expBars.total)} candidates`, bars: expBars.rows, showShare: true },
     { id: 'positions', title: 'Requirements & positions', sub: 'Today, under the filters', cards: posCards },
     { id: 'req-status', title: 'Requirements by status', sub: `${fmtN(reqs.length)} requirements`, bars: reqBars },
