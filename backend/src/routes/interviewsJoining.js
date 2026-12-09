@@ -413,6 +413,7 @@ router.post('/interviews/:id/decision', decisionGate, async (req, res) => {
       stage: 'REJECTED',
       rejectedBy: rejectionSide,
       rejectKind: req.body.rejectKind === 'do_not_use' ? 'do_not_use' : 'not_suitable',
+      notForClient: req.body.notForClient === true, // "not for this client again" (utils/clientNo.js)
       reasonCategory: String(req.body.reasonCategory || '').trim(),
       reasonDetail: String(req.body.reasonDetail || '').trim(),
       comment: String(req.body.comment || '').trim() || undefined,

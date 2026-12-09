@@ -714,6 +714,8 @@ app.use((err, req, res, next) => {
   if (err && err.name === 'DateRangeError') return res.status(400).json({ error: err.message });
   // An exit that cannot be finished yet / a refused exit-date change: the reason, in plain words (utils/exitFlow.js, utils/exitDate.js).
   if (err && err.exitBlocked) return res.status(err.status || 403).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
+  // a refusal written for the person (e.g. "not for this client again", utils/clientNo.js): the reason, not "Something went wrong"
+  if (err && err.userFacing) return res.status(err.status || 409).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
   // A broken link to another record (Prisma P2003) is the caller's data, not a crash.
   if (err && err.code === 'P2003') {
     return res.status(400).json({ error: 'One of the linked records (client, person or position) no longer exists. Pick it again and retry.' });

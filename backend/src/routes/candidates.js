@@ -3093,13 +3093,15 @@ router.get('/:id', async (req, res) => {
       };
     });
     const rejectingClients = new Set(rejectedBy.map((x) => x.clientId).filter(Boolean));
+    const noClients = await require('../utils/clientNo').clientsBlockedFor(candidate.id); // eslint-disable-line global-require
     // Only the departments this candidate has actually been put forward in
     // (a Manufacturing candidate is not "eligible" for every Education
     // opening), and a real match — 60% or more.
     const depts = new Set(decorated.applications.map((a) => a.requirement && a.requirement.department).filter(Boolean));
     const byClient = new Map();
     matchingRequirements
-      .filter((r) => r.match.overall >= 60 && (!depts.size || depts.has(r.department)))
+      // not for this client again (utils/clientNo.js): that client's jobs are not offered
+      .filter((r) => r.match.overall >= 60 && (!depts.size || depts.has(r.department)) && (r.internal || !noClients.has(r.clientId)))
       .forEach((r) => {
       const key = r.internal ? 'internal' : r.clientId;
       if (!byClient.has(key)) {

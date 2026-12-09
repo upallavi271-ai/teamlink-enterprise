@@ -100,6 +100,9 @@ async function stillFits(user, candidateIds, perCandidate = 3) {
     if (d) { if (!depts.has(a.candidateId)) depts.set(a.candidateId, new Set()); depts.get(a.candidateId).add(d); }
   });
   const out = new Map();
+  // not for this client again (utils/clientNo.js): left out for that client
+  const CN = require('../utils/clientNo'); // eslint-disable-line global-require
+  const noClients = new Map(await Promise.all(cands.map(async (c) => [c.id, await CN.clientsBlockedFor(c.id)])));
   cands.forEach((c) => {
     const blocked = c.profileStatus === rj.DNU_STATUS;
     const recs = ix.byCandidate.get(c.id) || [];
@@ -112,6 +115,7 @@ async function stillFits(user, candidateIds, perCandidate = 3) {
     if (!blocked) {
       jobs.forEach((r) => {
         if (mine.has(r.id)) return;
+        if (!r.internal && r.clientId && (noClients.get(c.id) || new Map()).has(r.clientId)) return;
         if (myDepts && !myDepts.has(r.department)) return;
         const m = rm.threeNumbers(c, r, evidence.get(c.id));
         // ELIGIBLE only (change list §9): Fit at or above the job's minimum,
@@ -241,8 +245,10 @@ router.get('/requirement/:id/tabs', requirePerm('ats', 'requirements', 'Matching
     where: { requirementId: requirement.id }, select: { candidateId: true },
   })).map((a) => a.candidateId));
   const prevIds = [];
+  // not for this client again (utils/clientNo.js): left out for that client
+  const notHere = requirement.internal ? new Set() : await require('../utils/clientNo').candidatesBlockedFor(requirement.clientId); // eslint-disable-line global-require
   ix.byCandidate.forEach((list, cid) => {
-    if (linked.has(cid)) return;
+    if (linked.has(cid) || notHere.has(cid)) return;
     if (list.some((x) => x.requirementId !== requirement.id)) prevIds.push(cid);
   });
   const pool = [];
@@ -417,6 +423,28 @@ router.post('/do-not-use/candidate/:id/lift', async (req, res) => {
 });
 
 // --- The same-client rule: warn and ask (default) or block -------------------
+// --- "Not for this client again" (utils/clientNo.js, founder 2026-12-09) --------------------------------------------------------------
+//   GET  /not-for-client/candidate/:id   { canLift, rows: [{ id, clientName, reqCode, byName, at, reason, active, liftedByName, liftedAt }] }
+//   POST /not-for-client/:id/lift        { note }   a team lead, manager or Super Admin
+router.get('/not-for-client/candidate/:id', async (req, res) => {
+  const c = await prisma.candidate.findFirst({ where: { AND: [{ id: req.params.id }, candidateWhere(req.user)] }, select: { id: true } });
+  if (!c) return res.status(404).json({ error: 'Candidate not found' });
+  const CN = require('../utils/clientNo'); // eslint-disable-line global-require
+  const rows = (await CN.forCandidate(c.id)).map((r) => ({
+    id: r.id, clientName: r.clientName, reqCode: r.reqCode, byName: r.byName, at: r.at, reason: r.reason, active: r.active, liftedByName: r.liftedByName, liftedAt: r.liftedAt, liftNote: r.liftNote,
+  }));
+  return res.json({ canLift: CN.mayLift(req.user), rows });
+});
+router.post('/not-for-client/:id/lift', async (req, res) => {
+  // the person must be inside this login's own candidates
+  const [row] = await prisma.$queryRawUnsafe('SELECT "candidateId" FROM "CandidateClientNo" WHERE "id" = ?', String(req.params.id)).catch(() => []);
+  if (!row) return res.status(404).json({ error: 'Not found.' });
+  const c = await prisma.candidate.findFirst({ where: { AND: [{ id: row.candidateId }, candidateWhere(req.user)] }, select: { id: true } });
+  if (!c) return res.status(403).json(OUT_OF_SCOPE);
+  const out = await require('../utils/clientNo').lift(req.params.id, req.user, (req.body || {}).note); // eslint-disable-line global-require
+  return res.status(out.status).json(out.body);
+});
+
 router.get('/settings', async (req, res) => {
   res.json({ ...(await rj.rejectionRules()), canEdit: stageGlobal(req.user) });
 });

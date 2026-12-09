@@ -190,6 +190,12 @@ router.post('/', requirePerm('ats', 'candidates', 'Applications', 'create'), asy
   // ALREADY THERE -> say WHERE (after the scope check, so a login never learns of jobs it cannot see).
   const dupBody = await require('../utils/applicationDup').alreadyAppliedBody(req.user, candidate, requirement, null); // eslint-disable-line global-require
   if (dupBody) return res.status(409).json(dupBody);
+  // NOT FOR THIS CLIENT AGAIN (utils/clientNo.js): said before any other question (fit reason, same-client confirm)
+  if (!requirement.internal && requirement.clientId) {
+    const CN = require('../utils/clientNo'); // eslint-disable-line global-require
+    const no = await CN.blockFor(candidate.id, requirement.clientId);
+    if (no) return res.status(409).json({ error: CN.message(no, candidate.name), code: 'NOT_FOR_THIS_CLIENT' });
+  }
   // A job that is not live, paused or closed takes no new candidates, and
   // neither does a job of a paused / archived client (jobRefusalFor below).
   const jobNo = await jobRefusalFor(requirement);
@@ -340,6 +346,12 @@ async function fitAtAdd(user, candidate, requirement) {
 async function addApplication(user, {
   candidate, requirement, comment = null, from = null, fit = null, override = null, owner = undefined,
 }) {
+  // NOT FOR THIS CLIENT AGAIN (utils/clientNo.js): every button that adds a person to a requirement comes through here
+  if (requirement && !requirement.internal && requirement.clientId && candidate && candidate.id) {
+    const CN = require('../utils/clientNo'); // eslint-disable-line global-require
+    const no = await CN.blockFor(candidate.id, requirement.clientId);
+    if (no) { const e = new Error(CN.message(no, candidate.name)); e.userFacing = true; e.status = 409; e.code = 'NOT_FOR_THIS_CLIENT'; throw e; }
+  }
   // eslint-disable-next-line global-require
   const rm = require('../utils/resumeMatch');
   // B8: the stored number is the same profile reading as before (so no Fit
@@ -599,6 +611,12 @@ async function applyStageMove(user, applicationId, body = {}, opts = {}) {
   // ALREADY THERE → nothing to do (e2e gap 13). A move to the step the person
   // is already at used to write a second history row, audit row and notices.
   // (A Rejected person can still be raised to "Do not use".)
+  // NOT FOR THIS CLIENT AGAIN (utils/clientNo.js, founder 2026-12-09): a profile our recruiter closed for this client does not come back into its pipeline
+  if (existing.stage === 'REJECTED' && stage !== 'REJECTED' && existing.requirement && !existing.requirement.internal && existing.requirement.clientId) {
+    const CN = require('../utils/clientNo'); // eslint-disable-line global-require
+    const no = await CN.blockFor(existing.candidateId, existing.requirement.clientId);
+    if (no) return { status: 409, body: { error: CN.message(no, existing.candidate ? existing.candidate.name : undefined), code: 'NOT_FOR_THIS_CLIENT' } };
+  }
   if (existing.stage === stage && !(stage === 'REJECTED' && body.rejectKind === 'do_not_use')) {
     // eslint-disable-next-line no-unused-vars
     const { candidate: _c, requirement: _r, ...plain } = existing;
@@ -967,6 +985,14 @@ async function applyStageMove(user, applicationId, body = {}, opts = {}) {
       // eslint-disable-next-line global-require
       const rj = require('../utils/rejections');
       rj.invalidate();
+      // "Not for this client again" - only when OUR TEAM's reject ticks it (founder: "only recruiter ... inka ee profile vaddhu ani chepthey ney")
+      if (body.notForClient === true && rejectionSide === 'Internal' && existing.requirement && !existing.requirement.internal && existing.requirement.clientId) {
+        await require('../utils/clientNo').add({ // eslint-disable-line global-require
+          candidateId: existing.candidateId, clientId: existing.requirement.clientId, clientName: existing.requirement.client ? existing.requirement.client.name : null,
+          requirementId: existing.requirementId, reqCode: existing.requirement.reqCode || null, applicationId: existing.id, user,
+          reason: [body.reasonCategory, body.reasonDetail].filter(Boolean).join(': ') || null,
+        });
+      }
       if (body.rejectKind === 'do_not_use') {
         await rj.requestDoNotUse({ user, eventId: stageEvent.id, requirement: existing.requirement, candidate: existing.candidate });
       }
@@ -1309,6 +1335,7 @@ router.post('/bulk', async (req, res, next) => {
           reasonCategory: b.reasonCategory,
           reasonDetail: b.reasonDetail,
           rejectKind: b.rejectKind,
+          notForClient: b.notForClient === true, // "not for this client again" (utils/clientNo.js)
           reviewOn: b.reviewOn, // cand7_: Hold → "review again on"
           shareChecklist: b.shareChecklist, // the checklist before a profile goes to the client (utils/atsFlowConfig.js)
           interviewAt: b.interviewAt,

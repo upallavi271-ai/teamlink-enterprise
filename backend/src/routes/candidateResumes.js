@@ -212,7 +212,9 @@ router.get('/requirement/:reqId/matches', requirePerm('ats', 'requirements', 'Ma
   // [Previously rejected, but match] (GET /api/rejections/requirement/:id/tabs,
   // the same threeNumbers() scorer). A "Do not use" person is never addable.
   const rjIx = await require('../utils/rejections').index(); // eslint-disable-line global-require
-  const pool = candidates.filter((c) => !linkedIds.has(c.id) && !rjIx.byCandidate.has(c.id));
+  // not for this client again (utils/clientNo.js): left out for that client
+  const notHere = requirement.internal ? new Set() : await require('../utils/clientNo').candidatesBlockedFor(requirement.clientId); // eslint-disable-line global-require
+  const pool = candidates.filter((c) => !linkedIds.has(c.id) && !rjIx.byCandidate.has(c.id) && !notHere.has(c.id));
   const evidence = await rm.currentResumeEvidence(pool.map((c) => c.id));
   // AI score = the person's latest AI interview score on any job (shown
   // beside the Fit, NEVER inside it, never mixed with client feedback).
@@ -446,7 +448,8 @@ router.get('/requirement/:reqId/similar', requirePerm('ats', 'requirements', 'Ma
   ]);
   const linkedIds = new Set(linked.map((a) => a.candidateId));
   const rjm = require('../utils/rejections'); // eslint-disable-line global-require
-  const pool = candidates.filter((c) => !linkedIds.has(c.id) && c.profileStatus !== rjm.DNU_STATUS);
+  const notHere2 = requirement.internal ? new Set() : await require('../utils/clientNo').candidatesBlockedFor(requirement.clientId); // eslint-disable-line global-require
+  const pool = candidates.filter((c) => !linkedIds.has(c.id) && c.profileStatus !== rjm.DNU_STATUS && !notHere2.has(c.id));
   const evidence = await rm.currentResumeEvidence(pool.map((c) => c.id));
   const sims = await semantic.similarities(requirement, pool, evidence, { user: req.user, settings });
   const minSim = Math.max(0, Math.min(100, Number(req.query.minSimilar) || 40));

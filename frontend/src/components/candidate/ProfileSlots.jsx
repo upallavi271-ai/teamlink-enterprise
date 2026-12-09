@@ -26,6 +26,7 @@
 //   logContactClick       follow-ups agent    (kept as a no-op: QuickContact logs
 //                                             its own clicks)
 // ---------------------------------------------------------------------------
+import NotForClient from '../rejections/NotForClient.jsx';
 import { OwnershipPanel, TrailButton } from '../ats/AtsWork.jsx'; // who owns the candidate, dispute / claim, the workflow trail (round 3)
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -199,7 +200,7 @@ export function SpecialisationSlot({ c, internal, onChanged }) {
 
 export function RejectionHistorySlot({ c, internal, onChanged }) {
   if (!internal) return null;
-  return <RejectionHistory candidateId={c.id} onChanged={onChanged} />;
+  return <><NotForClient candidateId={c.id} /><RejectionHistory candidateId={c.id} onChanged={onChanged} /></>;
 }
 
 // --- AI Calling tab (2026-11-04): this candidate's AI calls + the Call button; the company-wide lists stay one click away ------

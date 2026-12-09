@@ -311,7 +311,7 @@ export default function CandidateBulkActions({ kind, items, user, onClose, onDon
       )}
 
       {kind === 'reject' && (
-        <RejectFields value={form} onChange={(v) => setForm(v)} allowDnu={items.length === 1} />
+        <RejectFields value={form} onChange={(v) => setForm(v)} allowDnu={items.length === 1} clientNo clientName={items.length === 1 ? '' : "each one's client"} />
       )}
 
       {kind === 'hold' && (

@@ -105,6 +105,8 @@ async function runMatch(requirementId, { force = false } = {}) {
     if (!r) return { error: 'Requirement not found' };
     const cands = await prisma.candidate.findMany({ select: { id: true, name: true, location: true, preferredLocation: true, experienceYears: true, relevantExperienceYears: true, skills: true, education: true, availability: true, currentSalary: true, expectedSalary: true, jobPreference: true, noticePeriod: true, preferredEmploymentType: true, preferredWorkMode: true, specialisationId: true } });
     const linked = new Set((await prisma.application.findMany({ where: { requirementId }, select: { candidateId: true } })).map((a) => a.candidateId));
+    // not for this client again (utils/clientNo.js): left out for that client
+    if (!r.internal && r.clientId) (await require('../clientNo').candidatesBlockedFor(r.clientId)).forEach((id) => linked.add(id)); // eslint-disable-line global-require
     const ranked = rankCandidates(cands, r, { excludeIds: linked });
     const good = ranked.filter((c) => c.match.overall >= MATCH_THRESHOLD);
     const top = ranked.slice(0, 10).map((c) => ({ id: c.id, name: c.name, fit: c.match.overall }));

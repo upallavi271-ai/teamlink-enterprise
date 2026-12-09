@@ -346,7 +346,7 @@ function RejectDialog({
         </>
       )}
     >
-      <RejectFields value={v} onChange={setV} />
+      <RejectFields value={v} onChange={setV} clientNo={!app.internal} clientName={typeof app.clientName === 'string' ? app.clientName : ''} />
       {error && <div className="error-text" style={{ marginTop: 6 }}>{error}</div>}
     </Modal>
   );

@@ -789,7 +789,7 @@ export function CandidateActions({
         <div className="cdw-card cdw-decision" style={{ marginTop: 8 }}>
           <div className="cdw-label">Reject — whose decision and why</div>
           {/* Rejections (spec 2026-10-03 §A1): kind · whose decision · reason · note · what the client said. */}
-          <RejectFields value={decision} onChange={(v) => setDecision({ ...v, stage: 'REJECTED' })} />
+          <RejectFields value={decision} onChange={(v) => setDecision({ ...v, stage: 'REJECTED' })} clientNo={!!app && !app.requirement?.internal} clientName={app?.requirement?.client?.name || ''} />
           <div className="cdw-row" style={{ marginTop: 8 }}>
             <button type="button" className="btn btn-sm" onClick={() => setDecision(null)}>Cancel</button>
             <button

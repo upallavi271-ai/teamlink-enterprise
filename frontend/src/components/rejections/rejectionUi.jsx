@@ -32,7 +32,7 @@ export function shortDate(v) {
   return `${d.getDate()} ${MONTHS[d.getMonth()]}${thisYear ? '' : ` ${d.getFullYear()}`}`;
 }
 
-export const EMPTY_REJECT = { rejectedBy: '', rejectKind: 'not_suitable', reasonCategory: '', reasonDetail: '', clientSaid: '' };
+export const EMPTY_REJECT = { rejectedBy: '', rejectKind: 'not_suitable', reasonCategory: '', reasonDetail: '', clientSaid: '', notForClient: false };
 
 export function rejectReady(v) {
   return !!(v && v.rejectedBy && String(v.reasonCategory || '').trim() && String(v.reasonDetail || '').trim());
@@ -46,11 +46,14 @@ export function rejectPayload(v) {
     reasonDetail: String(v.reasonDetail || '').trim(),
     // The client's own words ride on the event's comment.
     ...(v.rejectedBy === 'Client' && String(v.clientSaid || '').trim() ? { comment: String(v.clientSaid).trim() } : {}),
+    // "Not for this client again": only our team's own no (founder 2026-12-09, backend utils/clientNo.js)
+    ...(v.rejectedBy === 'Internal' && v.rejectKind !== 'do_not_use' && v.notForClient ? { notForClient: true } : {}),
   };
 }
 
 // allowDnu: false hides the "Do not use" card (e.g. a bulk reject of many).
-export function RejectFields({ value, onChange, allowDnu = true }) {
+// clientNo: show the "Not for this client again" tick (our team's reject on a client's requirement); clientName names the client.
+export function RejectFields({ value, onChange, allowDnu = true, clientNo = false, clientName = '' }) {
   const v = value || EMPTY_REJECT;
   const group = useId();
   const set = (patch) => onChange({ ...v, ...patch });
@@ -128,6 +131,16 @@ export function RejectFields({ value, onChange, allowDnu = true }) {
             value={v.clientSaid}
             onChange={(e) => set({ clientSaid: e.target.value })}
           />
+        </label>
+      )}
+
+      {clientNo && v.rejectedBy === 'Internal' && !dnu && (
+        <label className="rjx-field rjx-noclient">
+          <input type="checkbox" checked={!!v.notForClient} onChange={(e) => set({ notForClient: e.target.checked })} />
+          <span>
+            <b>Not for {clientName || 'this client'} again</b>
+            This profile will never show under {clientName || 'this client'} again (matching, suggestions, adding). Other clients still see it. A team lead can lift it.
+          </span>
         </label>
       )}
 
