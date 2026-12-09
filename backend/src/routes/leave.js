@@ -113,6 +113,26 @@ async function safeEnsureWorkflow(request) {
   try { await ensureWorkflow(request); } catch (err) { console.error('[leave] workflow materialise failed', err.message); }
 }
 
+// A LEAVE THAT NO LONGER USES DAYS OF THE PAY MONTH (rejected, cancelled or deleted; founder 2026-12-09): a waiting leave of the same
+// person that went to the Super Admin only because of it goes back to the Team Lead (utils/leaveSplit.js rebalance), who is told like for
+// any new request. Never lets a problem here break the screen that cancelled / rejected the leave.
+async function backToTeamLead(employeeId, user) {
+  try {
+    const moved = await leaveSplit.rebalance(employeeId, { by: user ? (user.name || user.email) : null, byUserId: user ? user.id : null });
+    moved.forEach((m) => {
+      if (!m.first || !m.first.approverUserId) return;
+      hrmsNotify.leaveRaised({
+        leave: m.leave, employee: m.employee, toUserId: m.first.approverUserId,
+        note: `An earlier leave of this pay month is no longer counted, so this leave is now within the first days: ${leaveSplit.noticeFor(m.split)}`,
+      }).catch((e) => console.error('[leave] telling the Team Lead failed', e.message));
+    });
+    return moved;
+  } catch (err) {
+    console.error('[leave] sending a waiting leave back to the Team Lead failed', err.message);
+    return [];
+  }
+}
+
 
 // Inclusive calendar-day span of a leave request, used when the client doesn't
 // send an explicit `days` (e.g. a half-day request that overrides it).
@@ -983,6 +1003,8 @@ router.patch('/:id/decision', requirePerm(null, 'hrms', 'Leave & Holidays', 'app
   await logAudit({ userId: req.user.id, action: 'Leave ' + status.toLowerCase(), entity: 'LeaveRequest', entityId: leave.id, fromValue: existing.status, toValue: status });
   // A leave HR marked in Daily marking that is rejected / cancelled: the day's "Leave" mark goes too (utils/markedLeave.js).
   if (status === 'Rejected' || status === 'Cancelled') await markedLeave.clearMarks(existing, req.user, status).catch((e) => console.error('[leave] clearing the leave mark failed', e.message));
+  // Its days are free again: a later waiting leave of this pay month that only the Super Admin could decide may now be the Team Lead's.
+  if ((status === 'Rejected' || status === 'Cancelled') && ['Pending', 'Approved', 'Cancellation Requested'].includes(existing.status)) await backToTeamLead(existing.employeeId, req.user);
   // Item 14: tell the employee (in-app, and email per the Admin setting).
   if (status === 'Approved') require('../utils/attendanceTasks').closeFixedFor(existing.employeeId); // an approved leave fixes the day: its attendance task closes
   if (status === 'Approved' || status === 'Rejected') hrmsNotify.leaveDecided({ leave, employee: existing.employee, by: req.user }).catch((e) => console.error('[leave] notify failed', e.message));
@@ -1644,6 +1666,7 @@ router.delete('/:id', async (req, res, next) => {
       userId: req.user.id, action: 'Leave request deleted', entity: 'LeaveRequest', entityId: existing.id,
       fromValue: `${existing.employee ? existing.employee.name : ''} · ${existing.type} · ${existing.fromDate} to ${existing.toDate} · ${existing.status}`,
     });
+    if (existing.status === 'Pending') await backToTeamLead(existing.employeeId, req.user); // a waiting leave used days of its pay month
     return res.json({ ok: true, message: `${existing.type} of ${existing.employee ? existing.employee.name : 'this employee'} (${existing.fromDate}) is deleted.` });
   } catch (err) {
     return next(err);
@@ -1693,6 +1716,7 @@ router.post('/:id/cancel', async (req, res, next) => {
     }
     await logAudit({ userId: req.user.id, action: 'Leave cancelled by the employee', entity: 'LeaveRequest', entityId: leave.id, fromValue: existing.status, toValue: reason ? `Cancelled - ${reason}` : 'Cancelled' });
     await markedLeave.clearMarks(existing, req.user, 'Cancelled').catch((e) => console.error('[leave] clearing the leave mark failed', e.message));
+    await backToTeamLead(existing.employeeId, req.user); // its days are free again for the employee's other waiting leave of the pay month
     return res.json({ ...leave, message: 'Your leave is cancelled.' });
   } catch (err) {
     return next(err);

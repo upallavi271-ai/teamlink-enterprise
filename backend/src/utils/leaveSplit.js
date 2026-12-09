@@ -22,6 +22,10 @@
 // a TL's / STL's own leave (utils/leadLeave.js: only the Super Admin, whole); somebody with no Team Lead and no HR above them on the chain
 // (a Manager's own leave); a leave HR marked in attendance or one that came from Pulse. Requests raised before keep the routing they were
 // raised with (no meta.split).
+// WHEN AN EARLIER LEAVE LEAVES THE MONTH (founder 2026-12-09, "Yes, build it"): the routing is fixed when a leave is applied, so a waiting leave that
+// went to the Super Admin only because an earlier leave of the same pay month was counted (a repeated copy, or one that is rejected or
+// cancelled afterwards) would stay there. rebalance() below moves it back to the Team Lead when - counting only the leaves applied before it -
+// all its days now fit the month's first days. Called after a leave is rejected, cancelled or deleted (routes/leave.js).
 // Setting: AppSetting `leave.splitApproval` { enabled } - ON for TeamLink unless somebody switched it off. A second company running this
 // code (COMPANY_KEY set, utils/companyGuard.js) starts OFF: its approvals do not change unless its own Super Admin switches it on.
 // ---------------------------------------------------------------------------
@@ -109,14 +113,15 @@ async function daysOnDates({ fromDate, toDate, days, halfDay = null }) {
 }
 
 // Leave days this employee has already applied (waiting or approved) in each of these pay months. -> Map(monthKey -> days)
-async function usedInMonths(employeeId, monthKeys, cycle, excludeId = null, statuses = USES_QUOTA) {
+// createdBefore: count only leaves saved before that moment (a waiting leave is judged by the leaves applied before it).
+async function usedInMonths(employeeId, monthKeys, cycle, excludeId = null, statuses = USES_QUOTA, createdBefore = null) {
   const used = new Map(monthKeys.map((k) => [k, 0]));
   if (!monthKeys.length) return used;
   const ranges = monthKeys.map((k) => PC.cycleOf(k, cycle));
   const from = ranges.map((r) => r.from).sort()[0];
   const to = ranges.map((r) => r.to).sort().pop();
   const rows = await prisma.leaveRequest.findMany({
-    where: { employeeId, status: { in: statuses }, fromDate: { lte: to }, toDate: { gte: from }, ...(excludeId ? { id: { not: excludeId } } : {}) },
+    where: { employeeId, status: { in: statuses }, fromDate: { lte: to }, toDate: { gte: from }, ...(excludeId ? { id: { not: excludeId } } : {}), ...(createdBefore ? { createdAt: { lt: createdBefore } } : {}) },
     select: { fromDate: true, toDate: true, days: true, reason: true },
   });
   for (const r of rows) { // eslint-disable-line no-restricted-syntax
@@ -134,7 +139,7 @@ async function usedInMonths(employeeId, monthKeys, cycle, excludeId = null, stat
 // twice: leave still WAITING in an earlier month beyond that month's free day, and any leave applied in a month between the running one
 // and the asked one. Nothing is earned ahead: a month after the running one gets what was saved up to the running month, a later year
 // starts from zero. `ahead` = days of the SAME application in earlier months, which use saved days too.
-async function carriedInto(employee, monthKey, { cycle, settings, excludeId = null, ahead = new Map() }) {
+async function carriedInto(employee, monthKey, { cycle, settings, excludeId = null, ahead = new Map(), createdBefore = null }) {
   if (!settings.carry || !settings.carry.effectiveFrom) return 0; // the carry-forward leave rule is not on
   const config = await require('./payrollEngine').getPolicy(); // eslint-disable-line global-require
   const free = Number(config.paidLeaveDaysPerMonth || 0);
@@ -146,8 +151,8 @@ async function carriedInto(employee, monthKey, { cycle, settings, excludeId = nu
   const earlier = info.months.map((m) => m.month);
   const between = [];
   for (let k = from; k < monthKey; k = PC.addMonths(k, 1)) between.push(k);
-  const waiting = await usedInMonths(employee.id, earlier, (await require('./leaveMonths').load(settings)).cycle, excludeId, ['Pending']); // eslint-disable-line global-require
-  const applied = await usedInMonths(employee.id, between, cycle, excludeId);
+  const waiting = await usedInMonths(employee.id, earlier, (await require('./leaveMonths').load(settings)).cycle, excludeId, ['Pending'], createdBefore); // eslint-disable-line global-require
+  const applied = await usedInMonths(employee.id, between, cycle, excludeId, USES_QUOTA, createdBefore);
   let claimed = 0;
   info.months.forEach((m) => { claimed += Math.max(0, (waiting.get(m.month) || 0) - Math.max(0, free - m.used)); });
   between.forEach((k) => { claimed += Math.max(0, (applied.get(k) || 0) - free); });
@@ -193,7 +198,7 @@ async function recentMonths(rows, today = todayIst()) {
 // How would this application be approved? -> null (not under this rule) or
 // { limit, totalDays, months: [{ key, label, rangeText, usedBefore, carried }], parts: [{ kind: 'tl'|'sa', fromDate, toDate, days, carried }] }
 // excludeId: the application itself when it is already saved, so it is not counted as used before.
-async function plan({ employee, fromDate, toDate, days, halfDay = null, excludeId = null }) {
+async function plan({ employee, fromDate, toDate, days, halfDay = null, excludeId = null, createdBefore = null }) {
   if (!employee || !(Number(days) > 0)) return null;
   const s = await status();
   if (!s.applies) return null;
@@ -204,10 +209,10 @@ async function plan({ employee, fromDate, toDate, days, halfDay = null, excludeI
   const { cycle } = settings;
   laid.forEach((x) => { x.month = PC.monthOfDate(x.date, cycle).month; });
   const keys = [...new Set(laid.map((x) => x.month))].sort();
-  const before = await usedInMonths(employee.id, keys, cycle, excludeId);
+  const before = await usedInMonths(employee.id, keys, cycle, excludeId, USES_QUOTA, createdBefore);
   const carried = new Map();
   const ahead = new Map(keys.map((k) => [k, { before: before.get(k) || 0, days: r2(laid.filter((x) => x.month === k).reduce((n, x) => n + x.amount, 0)) }]));
-  for (const k of keys) carried.set(k, await carriedInto(employee, k, { cycle, settings, excludeId, ahead })); // eslint-disable-line no-restricted-syntax, no-await-in-loop
+  for (const k of keys) carried.set(k, await carriedInto(employee, k, { cycle, settings, excludeId, ahead, createdBefore })); // eslint-disable-line no-restricted-syntax, no-await-in-loop
   const used = new Map(before);
   laid.forEach((x) => {
     const had = used.get(x.month) || 0;
@@ -300,7 +305,8 @@ function firstApprovers(steps) {
 
 // Team Lead, then HR; everybody else on the chain only sees it. With neither on the chain (a chain laid down later for somebody who has
 // no approver below the Super Admin) the Super Admin decides.
-async function toLeadThenHr(recordId, limit, carried) {
+// fresh: the leave is being brought BACK to them (rebalance) - the clock starts now and the old "not needed" note goes.
+async function toLeadThenHr(recordId, limit, carried, { fresh = false } = {}) {
   const steps = await prisma.approvalStep.findMany({ where: { workflow: 'leave', recordId }, orderBy: { seq: 'asc' } });
   const keep = firstApprovers(steps);
   if (!keep.length) return toSuperAdmin(recordId, limit, carried);
@@ -312,12 +318,57 @@ async function toLeadThenHr(recordId, limit, carried) {
   const now = new Date();
   for (let i = 0; i < keep.length; i += 1) {
     const s = keep[i];
+    const clean = fresh ? { note: null } : {};
     const data = i === 0
-      ? { status: 'Pending', mode: 'required', activatedAt: s.activatedAt || now, dueAt: s.dueAt || (s.slaHours ? new Date(now.getTime() + s.slaHours * 3600000) : null) }
-      : { status: 'Waiting', mode: 'required', activatedAt: null, dueAt: null };
+      ? {
+        status: 'Pending', mode: 'required', ...clean, activatedAt: fresh ? now : s.activatedAt || now,
+        dueAt: fresh ? (s.slaHours ? new Date(now.getTime() + s.slaHours * 3600000) : null) : s.dueAt || (s.slaHours ? new Date(now.getTime() + s.slaHours * 3600000) : null),
+      }
+      : { status: 'Waiting', mode: 'required', ...clean, activatedAt: null, dueAt: null };
     await prisma.approvalStep.update({ where: { id: s.id }, data }); // eslint-disable-line no-await-in-loop
   }
   return keep[0];
+}
+
+// THE LEAVES OF ONE EMPLOYEE THAT CAN COME BACK TO THE TEAM LEAD. Called after one of their leaves was rejected, cancelled or deleted (it no
+// longer uses days of the pay month). A waiting leave part that is with the Super Admin only is looked at again, oldest first, counting only
+// the leaves applied BEFORE it; when all its days now fit the month's first days it goes back to the Team Lead (then HR): the saved split,
+// the chain (a fresh clock) and an audit line. Left alone: one that somebody already decided a step of, a leave from Pulse / marked in
+// attendance / with days already counted on import, a part that would only half fit, a part of an application that was divided in two or
+// more (each part stands on its own: the Team Lead's no to the first days does not move the rest), and everything when the rule is off.
+// -> [{ leave, employee, first (the step now waiting), split }], so the caller can tell the approver.
+async function rebalance(employeeId, { by = null, byUserId = null } = {}) {
+  const s = await status();
+  if (!s.applies || !employeeId) return [];
+  const employee = await prisma.employee.findUnique({ where: { id: employeeId } });
+  if (!employee || await leadRule.isLeadEmployee(employee)) return [];
+  const waiting = await prisma.leaveRequest.findMany({ where: { employeeId, status: 'Pending' }, orderBy: { createdAt: 'asc' } });
+  const moved = [];
+  for (const leave of waiting) { // eslint-disable-line no-restricted-syntax
+    const meta = await leaveMeta.getMeta(leave.id); // eslint-disable-line no-await-in-loop
+    const split = meta && meta.split;
+    if (!split || split.kind !== 'sa' || split.of !== 1 || (meta.source && meta.source !== 'TeamLink')) continue; // eslint-disable-line no-continue
+    if (/Marked as Leave in attendance|Pulse HRM sync/i.test(String(leave.reason || ''))) continue; // eslint-disable-line no-continue
+    const steps = await prisma.approvalStep.findMany({ where: { workflow: 'leave', recordId: leave.id }, orderBy: { seq: 'asc' } }); // eslint-disable-line no-await-in-loop
+    if (steps.some((x) => x.mode !== 'applicant' && ['Approved', 'Rejected'].includes(x.status))) continue; // eslint-disable-line no-continue
+    if (!firstApprovers(steps).length) continue; // eslint-disable-line no-continue
+    if (await prisma.auditLog.count({ where: { entityId: leave.id, action: policy.PRECOUNTED } })) continue; // eslint-disable-line no-await-in-loop
+    const p = await plan({ // eslint-disable-line no-await-in-loop
+      employee, fromDate: leave.fromDate, toDate: leave.toDate, days: leave.days, halfDay: leaveText.halfOf(leave), excludeId: leave.id, createdBefore: leave.createdAt,
+    });
+    if (!p || !p.parts.length || p.parts.some((x) => x.kind !== 'tl')) continue; // eslint-disable-line no-continue
+    const carried = p.parts[0].carried || 0;
+    await leaveMeta.setMeta(leave.id, { split: { ...split, kinds: ['tl'], kind: 'tl', limit: p.limit, carried, months: p.months } }); // eslint-disable-line no-await-in-loop
+    const first = await toLeadThenHr(leave.id, p.limit, carried, { fresh: true }); // eslint-disable-line no-await-in-loop
+    const now = await of(leave.id); // eslint-disable-line no-await-in-loop
+    await require('./audit').logAudit({ // eslint-disable-line no-await-in-loop, global-require
+      userId: byUserId, actorName: by, action: 'Leave back to Team Lead', entity: 'LeaveRequest', entityId: leave.id,
+      fromValue: 'Super Admin only',
+      toValue: `Team Lead${first && first.approverName ? ` ${first.approverName}` : ''} decides: an earlier leave of the pay month is no longer counted, so these days are within the first ${quota(p.limit, carried)}`,
+    });
+    moved.push({ leave, employee, first, split: now });
+  }
+  return moved;
 }
 
 // Lay the approvers of one part on its chain (the chain has just been started).
@@ -371,5 +422,5 @@ function noticeFor(split) {
 }
 
 module.exports = {
-  KEY, getSettings, saveSettings, status, plan, countedDates, usedInMonths, recentMonths, carriedInto, divide, movable, of, firstApprovers, shapeChain, approvalsFor, parts, noticeFor, explain, refusal,
+  KEY, getSettings, saveSettings, status, plan, countedDates, usedInMonths, recentMonths, carriedInto, divide, movable, rebalance, of, firstApprovers, shapeChain, approvalsFor, parts, noticeFor, explain, refusal,
 };
