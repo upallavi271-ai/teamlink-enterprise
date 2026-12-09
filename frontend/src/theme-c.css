@@ -180,3 +180,20 @@ tbody tr:nth-child(even) td{background:transparent}
   .app-shell:not(.client-app) .topbar-right>.tb-lang,
   .app-shell:not(.client-app) .topbar-right>.tb-signout{display:none}
 }
+
+/* ---- menu icons: line drawings in the tile, coloured to match the tile ---- */
+.sb-ico-line svg{display:block}
+.sidebar-nav>:nth-child(5n+1) .sb-ico-line{color:#07548A}
+.sidebar-nav>:nth-child(5n+2) .sb-ico-line{color:#A33A08}
+.sidebar-nav>:nth-child(5n+3) .sb-ico-line{color:#0E6B43}
+.sidebar-nav>:nth-child(5n+4) .sb-ico-line{color:#5B2BB8}
+.sidebar-nav>:nth-child(5n+5) .sb-ico-line{color:#354A73}
+.sb-item.top-active .sb-ico-line{color:#fff}
+
+/* ---- phones: the number tiles must stay readable (some screens force 4 tiles in a row) ---- */
+@media (max-width:620px){
+  .stat-row{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .statitem,.stat-cell{padding:14px 14px;min-width:0}
+  .statitem .n,.stat-cell .v{font-size:22px;overflow-wrap:anywhere}
+  .statitem .l,.stat-cell .l{font-size:12px}
+}
