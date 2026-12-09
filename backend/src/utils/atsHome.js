@@ -363,7 +363,10 @@ async function loadWorld(appWhere, reqWhere, today) {
   // Per job: who worked on it and the sources on it (the person / source filters on jobs).
   const reqPeople = new Map();
   const reqSources = new Map();
+  const reqCands = new Map(); // per job: the people on it (the Candidate filter on jobs)
   rows.forEach((x) => {
+    if (!reqCands.has(x.a.requirementId)) reqCands.set(x.a.requirementId, new Set());
+    reqCands.get(x.a.requirementId).add(x.a.candidateId);
     const id = x.a.requirementId;
     if (!reqPeople.has(id)) reqPeople.set(id, { recruiter: new Set(), tl: new Set(), bde: new Set() });
     const p = reqPeople.get(id);
@@ -371,7 +374,7 @@ async function loadWorld(appWhere, reqWhere, today) {
     if (x.a.source) { if (!reqSources.has(id)) reqSources.set(id, new Set()); reqSources.get(id).add(x.a.source); }
   });
   return {
-    rows, byId: new Map(rows.map((x) => [x.a.id, x])), reqs, reqById, reqPeople, reqSources, eduTeamOfUser,
+    rows, byId: new Map(rows.map((x) => [x.a.id, x])), reqs, reqById, reqPeople, reqSources, reqCands, eduTeamOfUser,
     builtAt: Date.now(), buildMs: Date.now() - t0, today,
   };
 }
@@ -502,7 +505,7 @@ setTimeout(warmCompanyWorld, 500).unref?.();
 // jobType (NISH, IT staffing: Contract / Full Time / Contract to Hire = the requirement's employmentType) is only ever sent by a screen built
 // with VITE_ATS_PROFILE=it-staffing; TeamLink's never sends it.
 const MORE_KEYS = ['city', 'positions', 'exp', 'immediate', 'expYears', 'expFrom', 'expTo', 'locCur', 'locPref'];
-const FILTER_KEYS = ['department', 'clientId', 'tl', 'recruiter', 'bde', 'requirementId', 'hiring', 'priority', 'source', 'jobType', 'eduTeam', ...MORE_KEYS];
+const FILTER_KEYS = ['department', 'clientId', 'candidateId', 'tl', 'recruiter', 'bde', 'requirementId', 'hiring', 'priority', 'source', 'jobType', 'eduTeam', ...MORE_KEYS];
 // THE REQUIREMENTS PAGE'S FILTERS (founder 2026-12-09, utils/atsReqFilters.js): Search, Specialization, Qualification, Designation, Status,
 // State, District, Work status, Agreement - the ids of the matching requirements, kept on the filters (not enumerable) by context()
 const RQF = require('./atsReqFilters');
@@ -561,6 +564,8 @@ function rowMatches(x, f, except = []) {
   if (moreOn(f) && !except.includes('more') && !MF.appOk(f.__more.ix, f.__more.mf, a.candidateId, a.requirementId)) return false;
   if (reqOn(f, except) && !f.__req.ids.has(a.requirementId)) return false;
   if (candOn(f, except) && !f.__cand.ids.has(a.id)) return false;
+  // THE CANDIDATE TICK-LIST (founder 2026-12-09, like the Client list): only the picked people's applications
+  if (on('candidateId') && !MPH.multiHas(f.candidateId, a.candidateId)) return false;
   // Education Team A / B (2026-12-04): narrows the EDUCATION rows only (Medical + "Education · Team A" keeps all of Medical)
   if (on('eduTeam') && x.isEdu && !MPH.multiHas(f.eduTeam, x.eduTeam || '__none__')) return false;
   return true;
@@ -580,6 +585,7 @@ function reqMatches(w, r, f, except = []) {
   if (moreOn(f) && !except.includes('more') && !MF.reqOk(f.__more.ix, f.__more.mf, r.id)) return false;
   if (reqOn(f, except) && !f.__req.ids.has(r.id)) return false;
   if (candOn(f, except) && !f.__cand.reqIds.has(r.id)) return false;
+  if (on('candidateId') && !hasAnyOf(f.candidateId, [...((w.reqCands && w.reqCands.get(r.id)) || new Set())])) return false;
   for (const k of ['recruiter', 'tl', 'bde']) {
     if (!on(k)) continue;
     const worked = (w.reqPeople.get(r.id) || {})[k];
@@ -628,6 +634,8 @@ function filterOptions(c, base) {
   return {
     department: facet('department', (x) => r(x).department || '__none__', (x) => r(x).department || 'No department'),
     clientId: facet('clientId', (x) => (!x.internal && r(x).clientId) || null, (x) => (r(x).client ? r(x).client.name : '—')),
+    // the candidates, most applications first (founder 2026-12-09: "ilaaga candidates list display avvali" - like the Client list)
+    candidateId: facet('candidateId', (x) => x.a.candidateId || null, (x) => x.cand || '—', { limit: 5000 }),
     tl: facet('tl', person('tl'), personLabel('tl')),
     recruiter: facet('recruiter', person('recruiter'), personLabel('recruiter')),
     bde: facet('bde', person('bde'), personLabel('bde')),
@@ -1069,7 +1077,7 @@ async function pictureWidget(c, b, k, rows, w, scopeWord = '') {
   // ---- clients: the clients on these jobs, plus every client the login may see when no client / department filter is on ----
   let clientCards = [];
   try {
-    const narrowed = !!(c.f.__req || c.f.__cand || c.f.clientId || c.f.department || c.f.recruiter || c.f.tl || c.f.bde || c.f.eduTeam || c.f.jobType);
+    const narrowed = !!(c.f.__req || c.f.__cand || c.f.candidateId || c.f.clientId || c.f.department || c.f.recruiter || c.f.tl || c.f.bde || c.f.eduTeam || c.f.jobType);
     const onJobs = [...new Set(reqs.filter((r) => !r.internal && r.clientId).map((r) => r.clientId))];
     const SEL = { id: true, name: true, status: true, agreementStatus: true, bdeOwner: true, createdAt: true, marketingOnly: true };
     const cls = (narrowed
@@ -1262,6 +1270,7 @@ async function moneyPanel(c, b) {
   if (!c.mayMoney) return null;
   // The Client / Department filters apply to money too (the client's owning department).
   const invWhere = and(invoiceWhere(c.user), c.f.clientId ? { clientId: { in: MPH.parseMulti(c.f.clientId) } } : null,
+    c.f.candidateId ? { candidateId: { in: MPH.parseMulti(c.f.candidateId) } } : null, // the Candidate list: that person's invoices
     MPH.parseMulti(c.f.department).filter((d) => d !== '__none__').length ? { client: { is: { ownerDepartment: { in: MPH.parseMulti(c.f.department).filter((d) => d !== '__none__') } } } } : null,
     await reqMoneyWhere(c));
   // RECEIVED = utils/moneyFacts.js (the same rule as Reports): payment rows,
@@ -1894,7 +1903,7 @@ async function renewalsWidget(c, b, k) {
     // THE FILTERS AT THE TOP APPLY (founder 2026-12-04): a picked department, client, recruiter / BDE or team lead keeps only the clients of the
     // requirements and candidates the dashboard shows for it
     const f = c.f || {};
-    const narrowed = ['department', 'clientId', 'recruiter', 'bde', 'tl', 'requirementId', 'eduTeam', 'jobType', 'priority', 'source', ...MORE_KEYS].some((key) => f[key]) || !!f.__req || !!f.__cand;
+    const narrowed = ['department', 'clientId', 'candidateId', 'recruiter', 'bde', 'tl', 'requirementId', 'eduTeam', 'jobType', 'priority', 'source', ...MORE_KEYS].some((key) => f[key]) || !!f.__req || !!f.__cand;
     const keep = narrowed && k ? new Set([...k.reqs.map((r) => r.clientId), ...k.sel.map((x) => x.a.requirement && x.a.requirement.clientId)].filter(Boolean)) : null;
     // a date range picked: the agreements that END or RENEW in the dates (this month = the whole month)
     const ranged = rangedOf(c);
@@ -3076,6 +3085,7 @@ async function bdeHome(c, b, k) {
     .filter((x) => !c.f.clientId || MPH.multiHas(c.f.clientId, x.id))
     .filter((x) => !c.f.__req || k.w.reqs.some((r) => r.clientId === x.id && c.f.__req.ids.has(r.id)))
     .filter((x) => !c.f.__cand || k.w.reqs.some((r) => r.clientId === x.id && c.f.__cand.reqIds.has(r.id)))
+    .filter((x) => !c.f.candidateId || k.w.reqs.some((r) => r.clientId === x.id && MPH.parseMulti(c.f.candidateId).some((id) => ((k.w.reqCands && k.w.reqCands.get(r.id)) || new Set()).has(id))))
     .filter((x) => !deptClients || wantDepts.has(x.ownerDepartment || '') || deptClients.has(x.id));
   const submitted = rows.filter((x) => CLIENT_CHAIN.includes(x.a.stage) && !x.internal);
   addSet(b, 'submitted', { kind: 'app', title: 'People sent to clients (in process)', ids: ids(submitted), extra: extraOf(submitted) });
@@ -3531,7 +3541,7 @@ async function tlsList(user, b) {
   const tw = await TW.teamWorld(user, isBdeTl(user) ? { company: true } : {});
   const open = new Set(k.openJobs.map((r) => r.id));
   const work = k.sel.filter((x) => !x.pre);
-  const anyOther = ['clientId', 'tl', 'recruiter', 'bde', 'requirementId', 'hiring', 'priority', 'source'].some((key) => c.f[key]) || !!c.f.__req || !!c.f.__cand;
+  const anyOther = ['clientId', 'candidateId', 'tl', 'recruiter', 'bde', 'requirementId', 'hiring', 'priority', 'source'].some((key) => c.f[key]) || !!c.f.__req || !!c.f.__cand;
   b._tlJobs = new Map();
   const counts = (prefix, name, test, reqIds) => {
     const mine = work.filter(test);

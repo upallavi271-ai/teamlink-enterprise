@@ -385,6 +385,7 @@ const EXTRA_FILTERS = [
   ['recruiter', 'Recruiter'],
   ['bde', 'Client manager (BDE)'],
   ['requirementId', 'Requirement'],
+  ['candidateId', 'Candidate'],
   ['hiring', 'Hiring type'],
   ['priority', 'Priority'],
   ['source', 'Source'],
@@ -496,6 +497,11 @@ export default function AtsHome() {
   };
   // TEAM LEAD filter (cascading, with counts): only for logins that may pick a team
   // (a TL, a recruiter and HR never get it — the server leaves it out of their options).
+  // THE CANDIDATE LIST (founder 2026-12-09: "ilaaga candidates list display avvali" - ticks and counts, like the Client list): the people
+  // in this dashboard, most applications first; one ticked = the whole picture of that person below
+  const candOptions = (opts.candidateId && (opts.candidateId.length > 0 || extra.candidateId))
+    ? <FacetSelect multi label="Candidate" value={extra.candidateId || ''} onChange={(v) => { const p = new URLSearchParams(sp); if (v) p.set('candidateId', v); else p.delete('candidateId'); setSp(p, { replace: true }); }} options={opts.candidateId} allLabel="All candidates" />
+    : null;
   const tlOptions = (opts.tl && (opts.tl.length > 0 || extra.tl))
     ? <FacetSelect multi label="Team lead" value={extra.tl || ''} onChange={(v) => { const p = new URLSearchParams(sp); if (v) p.set('tl', v); else p.delete('tl'); setSp(p, { replace: true }); }} options={opts.tl} allLabel="All team leads" />
     : null;
@@ -652,6 +658,7 @@ export default function AtsHome() {
             )}
             <PageFilterBar multiClient multiPeople className="av4-pfb" value={f} onChange={setF} show={{ ...show, department: false, jobType: true }} options={barOptions} ranges={RANGES} extraSet={Object.keys(extra).length > 0} onClear={clearAll}>
               {tlOptions}
+              {candOptions}
             </PageFilterBar>
             <CandidatePick value={oneCand} onPick={setOneCand} />
             {data && data.mayExport && <DashboardExport url="/dashboard/ats/home/export" params={params} />}
@@ -670,9 +677,11 @@ export default function AtsHome() {
         />
         <CandFilterRow sp={sp} setSp={setSp} department={f.department} clientId={f.clientId} />
         <DashGlance
-          cand={oneCand}
+          cand={oneCand || (extra.candidateId && !String(extra.candidateId).includes(',')
+            ? { id: String(extra.candidateId), name: ((opts.candidateId || []).find((o) => o.value === extra.candidateId) || {}).label || 'Candidate' }
+            : null)}
           clientId={f.clientId && !String(f.clientId).includes(',') ? String(f.clientId) : null}
-          onCloseCand={() => setOneCand(null)}
+          onCloseCand={() => { setOneCand(null); if (extra.candidateId) dropExtra('candidateId'); }}
           onCloseClient={() => setF({ ...f, clientId: '' })}
           onOpenProfile={(id) => setCand({ candidateId: id })}
         />
