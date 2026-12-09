@@ -281,8 +281,19 @@ async function idsWhere(f, kind) {
 }
 
 // ---- the choices -----------------------------------------------------------------------------------------------------
-async function options(user = null) {
-  const ix = await index();
+async function options(user = null, { candidateIds = null } = {}) {
+  const ix0 = await index();
+  // ONE OR MORE CANDIDATES PICKED (founder 2026-12-09: "ee candidate ni select chesa, remaining filters anni ee candidate ki sambandhinchinavey
+  // raavali"): only those people, the requirements they are on and those requirements' clients
+  let ix = ix0;
+  if (candidateIds && candidateIds.length) {
+    const cand = new Map(candidateIds.filter((id) => ix0.cand.has(id)).map((id) => [id, ix0.cand.get(id)]));
+    const reqIds = new Set(candidateIds.flatMap((id) => ix0.reqsOfCand.get(id) || []));
+    const req = new Map([...reqIds].filter((id) => ix0.req.has(id)).map((id) => [id, ix0.req.get(id)]));
+    const clientIds = new Set([...req.values()].map((r) => r.clientId).filter(Boolean));
+    const client = new Map([...clientIds].filter((id) => ix0.client.has(id)).map((id) => [id, ix0.client.get(id)]));
+    ix = { ...ix0, cand, req, client };
+  }
   const priv = !user || (() => { try { return CF.rightsOf(user).priv; } catch { return false; } })();
   // Current / Preferred location: the Candidates page's cities, with how many people each (top 200, as there)
   const curN = new Map(); const prefN = new Map();
@@ -293,7 +304,7 @@ async function options(user = null) {
   ix.cand.forEach((c) => add(c.city));
   ix.req.forEach((r) => add(r.city));
   ix.client.forEach((c) => add(c.city));
-  const locations = [...n.entries()].filter(([, c]) => c >= 2).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 300).map(([value, count]) => ({ value, label: value, count }));
+  const locations = [...n.entries()].filter(([, c]) => c >= (ix === ix0 ? 2 : 1)).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 300).map(([value, count]) => ({ value, label: value, count }));
   const bandN = new Map(); ix.req.forEach((r) => { if (r.band) bandN.set(r.band, (bandN.get(r.band) || 0) + 1); });
   let fresher = 0; let experienced = 0; let immediate = 0; const yearN = new Map();
   ix.cand.forEach((c) => {

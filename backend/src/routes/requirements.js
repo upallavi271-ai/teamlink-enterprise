@@ -662,6 +662,11 @@ async function listWhere(req) {
   const where = { AND: [requirementWhere(req.user)] };
   const and = where.AND;
 
+  // ONE OR MORE CANDIDATES (the ATS Dashboard's Candidate list, founder 2026-12-09): the requirements they are on
+  if (q.candidateId) {
+    const cids = String(q.candidateId).split(',').map((x) => x.trim()).filter(Boolean).slice(0, 200);
+    if (cids.length) and.push({ applications: { some: { candidateId: { in: cids } } } });
+  }
   if (q.department) {
     // the Manufacturing / Non IT desk sees the shared Medical clients' jobs as "Non IT Medical" (founder 2026-12-04, scope.js medicalShownAs)
     let deps = String(q.department).split(',');

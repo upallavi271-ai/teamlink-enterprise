@@ -659,7 +659,7 @@ export default function AtsHome() {
             {showDept && (
               <MultiSelect label="Department" allLabel={deptAllText} value={joinDeptValue(f.department, extra.eduTeam)} onChange={pickDeptTeams} options={deptOptionsWithTeams(deptList.map((o) => ({ value: o.value, label: deptText(o) })), { show: hasEduTeams })} />
             )}
-            <PageFilterBar multiClient multiPeople className="av4-pfb" value={f} onChange={setF} show={{ ...show, department: false, jobType: true }} options={barOptions} ranges={RANGES} extraSet={Object.keys(extra).length > 0} onClear={clearAll}>
+            <PageFilterBar multiClient multiPeople moreCandidateId={extra.candidateId || ''} className="av4-pfb" value={f} onChange={setF} show={{ ...show, department: false, jobType: true }} options={barOptions} ranges={RANGES} extraSet={Object.keys(extra).length > 0} onClear={clearAll}>
               {tlOptions}
               {candOptions}
             </PageFilterBar>
@@ -677,8 +677,9 @@ export default function AtsHome() {
           clientId={f.clientId}
           showHiring={!(data && (data.filtersHidden || []).includes('hiring'))}
           showAgreement={!!(data && data.agreementFilter)}
+          candidateId={extra.candidateId}
         />
-        <CandFilterRow sp={sp} setSp={setSp} department={f.department} clientId={f.clientId} />
+        <CandFilterRow sp={sp} setSp={setSp} department={f.department} clientId={f.clientId} candidateId={extra.candidateId} />
         <DashGlance
           cand={oneCand || (extra.candidateId && !String(extra.candidateId).includes(',')
             ? { id: String(extra.candidateId), name: ((opts.candidateId || []).find((o) => o.value === extra.candidateId) || {}).label || 'Candidate' }

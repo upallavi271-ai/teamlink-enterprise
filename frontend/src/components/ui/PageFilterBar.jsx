@@ -165,19 +165,24 @@ export function usePageFilters(defaults, opts) {
 }
 
 // The choices of the more filters: read once per page load (GET /api/ats-io/more-filters), shared by every bar.
-let moreCache = null;
-export function useMoreFilterOptions(enabled = true) {
-  const [opts, setOpts] = useState(() => (moreCache && moreCache.value) || null);
+// one answer per candidate choice ('' = everyone): the ATS Dashboard's Candidate list narrows these options to the picked people (2026-12-09)
+const moreCaches = new Map();
+export function useMoreFilterOptions(enabled = true, candidateId = '') {
+  const key = String(candidateId || '');
+  const [opts, setOpts] = useState(() => ((moreCaches.get(key) || {}).value) || null);
   useEffect(() => {
     if (!enabled) return undefined;
     let live = true;
-    if (!moreCache) {
-      moreCache = { promise: api.get('/ats-io/more-filters').then((r) => { moreCache.value = r.data; return r.data; }) };
-      moreCache.promise.catch(() => { moreCache = null; });
+    if (!moreCaches.has(key)) {
+      const entry = {};
+      entry.promise = api.get('/ats-io/more-filters', { params: key ? { candidateId: key } : {} }).then((r) => { entry.value = r.data; return r.data; });
+      entry.promise.catch(() => { moreCaches.delete(key); });
+      moreCaches.set(key, entry);
+      if (moreCaches.size > 30) moreCaches.delete(moreCaches.keys().next().value);
     }
-    moreCache.promise.then((v) => { if (live) setOpts(v); }).catch(() => {});
+    moreCaches.get(key).promise.then((v) => { if (live) setOpts(v); }).catch(() => {});
     return () => { live = false; };
-  }, [enabled]);
+  }, [enabled, key]);
   return opts;
 }
 export const EXP_CHOICES = [['', 'Freshers and experienced'], ['fresher', 'Freshers'], ['experienced', 'Experienced']];
@@ -223,7 +228,7 @@ function YearsRange({ from, to, onChange, stacked }) {
 // set (so Clear shows); onClear = what Clear does when it must also reset them.
 export default function PageFilterBar({
   value: valueProp, onChange: onChangeProp, show, options, facetModule = 'requirements', facetParams, className = '',
-  ranges, children, extraSet = false, onClear, multiClient = false, multiDept = false, multiPeople = false,
+  ranges, children, extraSet = false, onClear, multiClient = false, multiDept = false, multiPeople = false, moreCandidateId = '',
   stacked = false, // the name above each box (the Clients page look), 2026-12-03
 }) {
   const { user } = useAuth() || {};
@@ -246,7 +251,7 @@ export default function PageFilterBar({
   // TeamLink: Employment type (Full Time / Part Time ...) is the same jobType the NISH Hiring type uses
   const wantEmployment = !wantHiring && !BRAND.itStaffing && want.employment;
   const wantMore = want.location || want.personLoc || wantEmployment || want.positions || want.exp || want.immediate || want.years;
-  const more = useMoreFilterOptions(wantMore);
+  const more = useMoreFilterOptions(wantMore, moreCandidateId);
 
   const params = useMemo(() => {
     const p = { ...(facetParams || {}) };

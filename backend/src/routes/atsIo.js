@@ -2286,7 +2286,8 @@ router.get('/export-files/:id', guarded(async (req, res) => {
 // the choices of the more filters (utils/atsMoreFilters.js, founder 2026-12-09): cities with how many people / jobs / clients are
 // there, number-of-positions bands, freshers / experienced, immediate joiners, employment types
 router.get('/more-filters', guarded(async (req, res) => {
-  res.json(await require('../utils/atsMoreFilters').options(req.user)); // eslint-disable-line global-require
+  const candidateIds = String(req.query.candidateId || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 200);
+  res.json(await require('../utils/atsMoreFilters').options(req.user, { candidateIds })); // eslint-disable-line global-require
 }));
 // which clients / requirements / candidates match the more filters (a screen that filters in the browser, e.g. Clients)
 router.get('/more-filters/ids', guarded(async (req, res) => {

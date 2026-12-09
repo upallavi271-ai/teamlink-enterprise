@@ -19,7 +19,7 @@ const TO_REQ = {
 };
 
 export default function ReqFilterRow({
-  sp, setSp, department, clientId, showHiring = true, showAgreement = false,
+  sp, setSp, department, clientId, candidateId = '', showHiring = true, showAgreement = false,
 }) {
   const val = (k) => sp.get(k) || '';
   const set = (k, v) => setSp((prev) => { const p = new URLSearchParams(prev); if (v) p.set(k, v); else p.delete(k); return p; }, { replace: true });
@@ -28,9 +28,10 @@ export default function ReqFilterRow({
     const out = {};
     if (department) out.department = department;
     if (clientId) out.clientId = clientId;
+    if (candidateId) out.candidateId = candidateId; // the picked candidates: only their requirements' options (2026-12-09)
     Object.entries(TO_REQ).forEach(([k, rk]) => { const v = sp.get(k); if (v) out[rk] = v; });
     return out;
-  }, [department, clientId, sp]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [department, clientId, candidateId, sp]); // eslint-disable-line react-hooks/exhaustive-deps
   const { facets, loading } = useFacets('requirements', facetParams);
   const fo = (k) => facets[k] || [];
   // Search: sent half a second after the last key (or on Enter), not on every key

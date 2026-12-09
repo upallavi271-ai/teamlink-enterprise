@@ -1389,6 +1389,7 @@ function pipelineRowMatches(r, q, ctx, { skipStage = false } = {}) {
   if (q.hiring && !hiringOk(q.hiring, !!r.internal)) return false;
   if (q.clientId && !MP.multiHas(q.clientId, r.clientId)) return false;
   if (q.requirementId && !MP.multiHas(q.requirementId, r.requirementId)) return false;
+  if (q.candidateId && !MP.multiHas(q.candidateId, r.candidateId)) return false; // the ATS Dashboard's Candidate list (2026-12-09)
   const day = r.appliedDate ? (istDayOfDate(r.appliedDate) || '') : '';
   if (q.appliedFrom && !(day && day >= q.appliedFrom)) return false;
   if (q.appliedTo && !(day && day <= q.appliedTo)) return false;
