@@ -67,3 +67,20 @@ The manifest's `id` is still `/mobile`: it is only the app's identity string (ch
 - One person: Notifications → **Turn off**.
 - Everyone's alerts: `DELETE FROM PushSubscription;` (people can switch back on).
 - The app worker itself: publish a `tl-app-sw.js` that calls `self.registration.unregister()`.
+
+## The client app on Google Play (2026-12-08)
+
+The "Social posts" client login has its own app, **TeamLink Social Posts** (`com.teamlink.socialposts`): this same website, wrapped for Google Play as a Trusted Web Activity.
+
+| What | Where |
+|---|---|
+| Name, blue icon and start page (/client-home) for a client who installs from the browser | `frontend/public/tl-client.webmanifest`, `tl-app-icons/client-*.png`; switched in while a client is signed in (`pwa.js` `setAppIdentity`, called by `Shell.jsx`) |
+| The Play app's settings | `android-client-app/twa-manifest.json` (it opens `/client-home?source=play`) |
+| Nothing is sold inside the Play app (Google Play's billing rule) | `pwa.js` `isPlayApp()`; then `ClientPlan.jsx` shows the plan and past payments only. The website keeps Pay and the free week. |
+| Privacy policy (for the Play listing, and "Privacy" in the client menu) | `/privacy/social-posts` (`pages/public/ClientPrivacy.jsx`); its wording waits for the company's approval |
+
+Building it (Node, JDK 17 and the Android SDK; Bubblewrap offers to install the last two):
+1. `npm i -g @bubblewrap/cli`, then in `android-client-app/`: `bubblewrap update --skipVersionUpgrade` and `bubblewrap build` → `app-release-bundle.aab`. The first time it makes `upload.keystore`: keep it and its password outside the repo; every update needs the same key. (If `update` refuses, `bubblewrap init --manifest=https://teamlink.teamlinks.in/tl-client.webmanifest` with the values in `twa-manifest.json`.)
+2. `app/build.gradle` must say `targetSdkVersion 36` (Google Play's rule for new apps from 31 Aug 2026); raise it if it does not.
+3. Play Console: upload the `.aab`. Copy the **app signing key** SHA-256 (Play Console → App integrity) into a second entry for `com.teamlink.socialposts` in `frontend/public/.well-known/assetlinks.json` (keep the existing entry). Without it the app shows a browser address bar.
+4. Play listing: privacy policy `https://teamlink.teamlinks.in/privacy/social-posts`; App access → a demo client login for Google's reviewers; the Data safety form follows the "What we keep" and "Who we share it with" parts of that page.

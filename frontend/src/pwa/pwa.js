@@ -180,3 +180,37 @@ export function isAppMode() {
   try { if (sessionStorage.getItem(APP_FLAG) === '1') return true; } catch { /* fall through */ }
   return isStandalone() && phoneLike();
 }
+
+// ---- the client app on Google Play (2026-12-08) ---------------------------------------------------------------------------------
+// The Play Store app "TeamLink Social Posts" (android-client-app/twa-manifest.json) opens /client-home?source=play. Google Play wants anything bought for
+// use inside an app to go through its own billing, so inside that app nothing is sold: "My plan" shows the plan and past payments, without Pay,
+// free-week or price buttons (the website keeps them). Remembered in localStorage, not sessionStorage: an alert tapped in the app opens a page without
+// ?source=play. Only this app's own referrer counts (a link opened from another app, such as Gmail, must not hide Pay in Chrome).
+export const PLAY_PACKAGE = 'com.teamlink.socialposts';
+const PLAY_FLAG = 'tl_play_app';
+try {
+  if (hasWindow && !BRAND.separate && (/[?&]source=play(&|$)/.test(window.location.search) || String(document.referrer || '').startsWith(`android-app://${PLAY_PACKAGE}`))) {
+    localStorage.setItem(PLAY_FLAG, '1');
+    sessionStorage.setItem(APP_FLAG, '1'); // and the short phone menu, as for ?source=app
+  }
+} catch { /* a blocked storage only means Pay is not hidden */ }
+export function isPlayApp() {
+  try { return hasWindow && localStorage.getItem(PLAY_FLAG) === '1'; } catch { return false; }
+}
+
+// ---- the client app's own name and icon (2026-12-08) ----------------------------------------------------------------------------
+// A "Social posts" client login installs "TeamLink Social Posts" (public/tl-client.webmanifest: its own id, name, blue icon and start page /client-home),
+// not the staff app "TeamLink Enterprise". The tags vite.config.js puts in the page are switched while a client is signed in, and back after.
+const IDENTITY = {
+  client: { manifest: '/tl-client.webmanifest', theme: '#0a74bd', title: 'Social Posts', icon: '/tl-app-icons/client-apple-touch-icon.png' },
+  staff: { manifest: '/tl-app.webmanifest', theme: '#22333B', title: 'TeamLink', icon: '/tl-app-icons/apple-touch-icon.png' },
+};
+export function setAppIdentity(isClient) {
+  if (!hasWindow || BRAND.separate) return;
+  const v = IDENTITY[isClient ? 'client' : 'staff'];
+  const set = (sel, attr, val) => { const el = document.head.querySelector(sel); if (el && el.getAttribute(attr) !== val) el.setAttribute(attr, val); };
+  set('link[rel="manifest"]', 'href', v.manifest);
+  set('meta[name="theme-color"]', 'content', v.theme);
+  set('meta[name="apple-mobile-web-app-title"]', 'content', v.title);
+  set('link[rel="apple-touch-icon"][sizes="180x180"]', 'href', v.icon);
+}

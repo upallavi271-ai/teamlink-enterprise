@@ -118,6 +118,7 @@ import WalkinForm from './pages/WalkinForm.jsx'; // the walk-in candidate's QR f
 import JoiningLink from './pages/JoiningLink.jsx'; // client hiring: the candidate's joining-letter link (public)
 import { SelfBookPage, TakeTestPage, CareersSitePage, SiteJobPage } from './pages/MktPublic.jsx'; // market wave 2026-11-21: self-booking, tests, the careers site (public)
 import { PreboardingPage, StatusPage, TrustPage, SlaPage, PrivacyNoticePage, VerifyPage } from './pages/public/PublicPages.jsx'; // market wave public pages (no login)
+import ClientPrivacy from './pages/public/ClientPrivacy.jsx'; // the client app's privacy policy, public (Google Play, 2026-12-08)
 import InterviewPrepPage from './pages/InterviewPrepPage.jsx'; // the candidate's How-to-prepare page (public, signed link)
 import PublicForm from './components/omni/crm/PublicForm.jsx'; // Omni-Channel Web Forms: the public capture form (no login)
 import ClientReviewPage from './components/omni/marketing/ClientReviewPage.jsx'; // AI Marketing: the client's approval page (private link, no login)
@@ -259,6 +260,7 @@ export default function App() {
       <Route path="/trust" element={<TrustPage />} />
       <Route path="/sla" element={<SlaPage />} />
       <Route path="/privacy-notice" element={<PrivacyNoticePage />} />
+      <Route path="/privacy/social-posts" element={<ClientPrivacy />} />
       <Route path="/talk/:token" element={<TalkLink />} />
       <Route path="/joining/:token" element={<JoiningLink />} />
       <Route path="/walkin/:code" element={<WalkinForm />} />

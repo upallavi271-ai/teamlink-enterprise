@@ -37,7 +37,7 @@ import { loadClientAliases, forgetClientAliases } from './clientAliases.js';
 import { loadStageLabels, forgetStageLabels } from '../utils/stageLabels'; // Admin-renamed stage names + sub-statuses (Company Setup -> Pipeline & checks)
 import { hasAtsWork } from '../utils/useAtsAlerts';
 import { usePhoneMenu } from '../pwa/appMenu.js'; // the short menu on a phone and in the phone app (2026-11-18)
-import { syncPush } from '../pwa/pwa.js'; // phone alerts: keep this phone known to the server after a sign-in (2026-11-17)
+import { syncPush, setAppIdentity } from '../pwa/pwa.js'; // phone alerts: keep this phone known to the server after a sign-in (2026-11-17)
 import { useJobPortalUrl } from '../pages/JobPortalRedirect.jsx';
 import { canOpenJobPortalStaff } from '../pages/JobPortalLaunch.jsx';
 import { useOmniEntry } from './outreach/useOmniChildren.js';
@@ -95,6 +95,7 @@ export default function Shell() {
   const postsClient = isPostsOnlyClient(user);
   const [lang, setLangTo] = useLang(); // the whole frame re-draws in the chosen language
   useEffect(() => { if (postsClient && lang !== 'en') setLangTo('en', { save: false }); }, [postsClient, lang]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setAppIdentity(postsClient); return () => setAppIdentity(false); }, [postsClient]); // the client installs "TeamLink Social Posts" (pwa.js)
   useEffect(() => { if (user && user.id && !postsClient) syncFromServer(api); }, [user && user.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const navigate = useNavigate();
   const { pathname, search } = useLocation();

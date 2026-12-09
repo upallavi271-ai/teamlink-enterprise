@@ -4,6 +4,7 @@ import api from '../../api';
 import './clientPosts.css';
 import './clientPlan.css';
 import ClientLoading from './ClientLoading.jsx'; // grey loading cards (2026-12-08)
+import { isPlayApp } from '../../pwa/pwa.js'; // inside the Google Play app nothing is sold here (pwa.js isPlayApp, 2026-12-08)
 
 // "MY PLAN" FOR THE "SOCIAL POSTS" CLIENT LOGIN (the phone app, 2026-12-08). The client chooses Basic, Growth or Premium and how many months (with the document's offers), sees the price
 // with GST, starts its ONE free week (no card, nothing charged by itself), or pays once through Razorpay and comes back here (?check=1), where the server asks Razorpay whether it is paid.
@@ -17,7 +18,7 @@ const quotaWords = (q) => Object.keys(SHORT).filter((k) => q && q[k] > 0).map((k
 const monthsWord = (m) => `${m} month${m === 1 ? '' : 's'}`;
 const offerNote = (o) => (o.freeMonths ? `${o.freeMonths} free` : o.offPercent ? `${o.offPercent}% off` : 'monthly');
 
-function StatusCard({ d }) {
+function StatusCard({ d, play }) {
   if (d.current) {
     const c = d.current;
     return (
@@ -35,11 +36,12 @@ function StatusCard({ d }) {
     return (
       <div className="cpl-trial" role="status">
         <b>Free week of {d.trial.label}: {d.trial.daysLeft} day{d.trial.daysLeft === 1 ? '' : 's'} left</b>
-        <div>Ends on {day(d.trial.endDate)}. Nothing is charged by itself: choose a plan below to go on.</div>
+        <div>Ends on {day(d.trial.endDate)}.{play ? '' : ' Nothing is charged by itself: choose a plan below to go on.'}</div>
       </div>
     );
   }
-  if (d.trial) return <div className="cpx-msg info" role="status">Your free week ended on {day(d.trial.endDate)}. Choose a plan below whenever you are ready. Nothing was charged.</div>;
+  if (d.trial) return <div className="cpx-msg info" role="status">Your free week ended on {day(d.trial.endDate)}.{play ? '' : ' Choose a plan below whenever you are ready. Nothing was charged.'}</div>;
+  if (play) return <div className="cpx-msg info" role="status">No plan yet.</div>;
   return <div className="cpl-trial" role="status"><b>Try any plan free for {d.trialDays} days.</b><div>No card needed. Nothing is charged by itself.</div></div>;
 }
 
@@ -48,6 +50,10 @@ export function PlanBanner() {
   const [d, setD] = useState(null);
   useEffect(() => { let alive = true; api.get('/portal/client/plan').then((r) => { if (alive) setD(r.data); }).catch(() => {}); return () => { alive = false; }; }, []);
   if (!d || d.current) return null;
+  if (isPlayApp()) { // the Google Play app: only the free week's days left, and no "Choose plan" / "Start free"
+    if (!(d.trial && d.trial.active)) return null;
+    return <div className="cpl-banner" role="status"><span><b>Free week: {d.trial.daysLeft} day{d.trial.daysLeft === 1 ? '' : 's'} left</b> (ends {day(d.trial.endDate)})</span><Link className="cpl-banner-go" to="/client-plan">My plan</Link></div>;
+  }
   let words;
   if (d.trial && d.trial.active) words = <><b>Free week: {d.trial.daysLeft} day{d.trial.daysLeft === 1 ? '' : 's'} left</b> (ends {day(d.trial.endDate)})</>;
   else if (d.trial) words = <b>Your free week is over</b>;
@@ -56,6 +62,22 @@ export function PlanBanner() {
     <div className="cpl-banner" role="status">
       <span>{words}</span>
       <Link className="cpl-banner-go" to="/client-plan">{d.trial && d.trial.active ? 'Choose plan' : d.trial ? 'Choose plan' : 'Start free'}</Link>
+    </div>
+  );
+}
+
+function Payments({ list }) {
+  return (
+    <div style={{ marginTop: 20 }}>
+      <h2 className="cpx-h">Payments</h2>
+      <div className="cpx-list">
+        {list.map((x) => (
+          <div key={x.id} className="cpx-card"><div className="cpx-body">
+            <div className="cpl-plan-top"><b>{x.label}, {monthsWord(x.months)}</b><b>{inr(x.total)}</b></div>
+            <div className="cpx-meta">Paid {x.paidAt ? new Date(x.paidAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : ''} · {day(x.startDate)} to {day(x.endDate)} · includes GST {inr(x.gst)}</div>
+          </div></div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -107,6 +129,19 @@ export default function ClientPlan() {
 
   if (err && !d) return <div className="cpx"><div className="cpx-msg err">{err} <button type="button" className="cpx-link" onClick={load}>Try again</button></div></div>;
   if (!d) return busy === 'check' ? <div className="cpx"><div className="cpx-meta">Checking your payment…</div></div> : <ClientLoading label="Loading your plan…" />;
+  if (isPlayApp()) { // the Google Play app: the plan and past payments only, nothing to buy (Google Play's billing rule; the website keeps all of it)
+    return (
+      <div className="cpx cpl">
+        <h1>My plan</h1>
+        <div className="cpx-sub">{d.company}</div>
+        {msg ? <div className="cpx-msg ok" role="status">{msg}</div> : null}
+        {err ? <div className="cpx-msg err" role="alert">{err}</div> : null}
+        <div style={{ marginTop: 12 }}><StatusCard d={d} play /></div>
+        <div className="cpx-note" style={{ marginTop: 12 }}>To start or change a plan, talk to your TeamLink team.</div>
+        {d.payments.length ? <Payments list={d.payments} /> : null}
+      </div>
+    );
+  }
   const P = d.plans.find((x) => x.key === plan) || d.plans[0];
   const price = d.prices[P.key][months];
   const startsOn = d.current && d.current.endDate ? day(d.current.endDate) : d.trial && d.trial.active ? day(nextDay(d.trial.endDate)) : '';
@@ -169,19 +204,7 @@ export default function ClientPlan() {
         </div>
       ) : <div className="cpx-note">Paying in the app is not switched on yet. Your TeamLink contact will tell you how to pay.</div>}
 
-      {d.payments.length ? (
-        <div style={{ marginTop: 20 }}>
-          <h2 className="cpx-h">Payments</h2>
-          <div className="cpx-list">
-            {d.payments.map((x) => (
-              <div key={x.id} className="cpx-card"><div className="cpx-body">
-                <div className="cpl-plan-top"><b>{x.label}, {monthsWord(x.months)}</b><b>{inr(x.total)}</b></div>
-                <div className="cpx-meta">Paid {x.paidAt ? new Date(x.paidAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : ''} · {day(x.startDate)} to {day(x.endDate)} · includes GST {inr(x.gst)}</div>
-              </div></div>
-            ))}
-          </div>
-        </div>
-      ) : null}
+      {d.payments.length ? <Payments list={d.payments} /> : null}
       <details className="cpx-det"><summary>Terms</summary><ul>{d.terms.map((t) => <li key={t}>{t}</li>)}</ul></details>
     </div>
   );

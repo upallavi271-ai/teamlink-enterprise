@@ -148,6 +148,7 @@ export const POSTS_ITEMS = [
   { ...leaf('📨', '/client-leads', 'My enquiries', null), when: (u) => isPostsOnlyClient(u) },
   { ...leaf('📄', '/client-reports', 'Reports', null), when: (u) => isPostsOnlyClient(u) }, // the monthly reports the team shared (2026-12-08)
   { ...leaf('💳', '/client-plan', 'My plan', null), when: (u) => isPostsOnlyClient(u) }, // plans, the free week, paying online (2026-12-08)
+  { ...leaf('🔒', '/privacy/social-posts', 'Privacy', null), when: (u) => isPostsOnlyClient(u) }, // the app's privacy policy, which Google Play wants inside the app too (2026-12-08)
 ];
 
 export const HRMS_ITEMS = [

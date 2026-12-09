@@ -1,0 +1,23 @@
+{
+  "id": "/client-app",
+  "name": "TeamLink Social Posts",
+  "short_name": "Social Posts",
+  "description": "See and approve your social media posts, ask for new ones, read your reports and get alerts from your TeamLink team.",
+  "lang": "en",
+  "start_url": "/client-home?source=app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#0a74bd",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "/tl-app-icons/client-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/tl-app-icons/client-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/tl-app-icons/client-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Posts to approve", "short_name": "Posts", "url": "/client-posts?source=app", "icons": [{ "src": "/tl-app-icons/client-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Ask for a post", "short_name": "Ask", "url": "/client-ask?new=1&source=app", "icons": [{ "src": "/tl-app-icons/client-192.png", "sizes": "192x192", "type": "image/png" }] }
+  ]
+}

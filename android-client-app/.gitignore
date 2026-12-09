@@ -1,0 +1,10 @@
+# the signing key and the built files never go into the repo (keep upload.keystore and its password safe: every update needs the same key)
+*.keystore
+*.jks
+*.apk
+*.aab
+*.idsig
+build/
+app/build/
+.gradle/
+local.properties
