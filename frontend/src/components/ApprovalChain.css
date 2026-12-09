@@ -15,7 +15,7 @@
 .apc-pill.is-current { background: var(--amber-tint); border-color: var(--amber); color: var(--amber); font-weight: 600; }
 .apc-pill.is-rejected { background: var(--red-tint); border-color: transparent; color: var(--red); }
 .apc-pill.is-skipped { opacity: .55; text-decoration: line-through; border-style: dashed; }
-.apc-pill.is-direct { box-shadow: 0 0 0 2px var(--accent, #BF8F00) inset; }
+.apc-pill.is-direct { box-shadow: 0 0 0 2px var(--accent, #B84E08) inset; }
 .apc-arrow { color: var(--ink-faint); padding: 0 2px; }
 
 /* The tracking facts */
@@ -37,7 +37,7 @@
 
 /* Actions */
 .apc-act { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
-.apc-act.apc-act-direct { border-color: var(--accent, #BF8F00); background: var(--accent-tint, #FBF3DE); }
+.apc-act.apc-act-direct { border-color: var(--accent, #B84E08); background: var(--accent-tint, #FBF3DE); }
 .apc-act-title { font-size: 13px; font-weight: 600; }
 .apc-act textarea, .apc-act select { width: 100%; box-sizing: border-box; }
 .apc-act-row { display: flex; gap: 8px; flex-wrap: wrap; }

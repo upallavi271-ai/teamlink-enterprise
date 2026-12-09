@@ -8,7 +8,7 @@
 .ci-toggle:focus-visible { outline: 2px solid var(--brand-ring, rgba(31, 56, 100, .45)); outline-offset: 2px; }
 .ci-caret { display: inline-block; width: 1em; text-align: center; color: var(--ink-soft, #5b6478); }
 /* Invoice No: bold, the page's link colour; underline only on hover. */
-.ci-numtxt { font-weight: 700; color: var(--navy, #1f3864); text-decoration: none; }
+.ci-numtxt { font-weight: 700; color: var(--navy, #2B4EE0); text-decoration: none; }
 .ci-toggle:hover .ci-numtxt { text-decoration: underline; }
 .inv-grid .ci-client { font-weight: 500; max-width: 340px; }
 .ci-act .inv-acts { display: flex; gap: 4px; flex-wrap: nowrap; }

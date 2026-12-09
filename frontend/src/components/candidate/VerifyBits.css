@@ -16,7 +16,7 @@
 .vb-state.wait { color: #8a5a00; }
 .vb-msg { margin: 4px 0; font-size: 13px; }
 .vb-side { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 6px 0; }
-.vb-side > div { background: var(--surface-2, #f5f7fa); border-radius: 6px; padding: 6px 8px; }
+.vb-side > div { background: var(--surface-2, #F6F7FB); border-radius: 6px; padding: 6px 8px; }
 .vb-k { font-size: 11px; color: var(--muted, #667); }
 .vb-v { font-size: 13px; font-weight: 600; word-break: break-word; }
 .vb-ev { font-size: 12px; margin: 4px 0; }

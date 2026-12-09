@@ -5,7 +5,7 @@
 .sv-head .sv-grow { flex: 1; }
 .sv-tabs { display: flex; gap: 6px; margin: 6px 0 10px; flex-wrap: wrap; }
 .sv-tabs button { border-radius: 999px; }
-.sv-tabs button.on { background: var(--navy, #1f3864); color: #fff; border-color: var(--navy, #1f3864); }
+.sv-tabs button.on { background: var(--navy, #2B4EE0); color: #fff; border-color: var(--navy, #2B4EE0); }
 .sv-mini { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 10px; }
 .sv-mini > div { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: #fff; }
 .sv-mini .v { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -32,7 +32,7 @@
 .sv-form .sv-full { grid-column: 1 / -1; }
 .sv-modes { display: flex; gap: 6px; flex-wrap: wrap; }
 .sv-modes button { border-radius: 999px; }
-.sv-modes button.on { background: var(--navy, #1f3864); color: #fff; border-color: var(--navy, #1f3864); }
+.sv-modes button.on { background: var(--navy, #2B4EE0); color: #fff; border-color: var(--navy, #2B4EE0); }
 .sv-pay-tbl input[type="number"], .sv-pay-tbl input[type="text"] { width: 100px; min-width: 0; }
 .sv-diff { font-weight: 700; margin: 8px 0; }
 .sv-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; padding: 4px 18px 10px; }

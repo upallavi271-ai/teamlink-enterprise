@@ -108,7 +108,7 @@
 .tv4-wday{display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 0 5px;border:1px solid var(--line-soft);border-radius:9px;
   background:#F8FAFD;font:inherit;color:var(--ink-soft);cursor:pointer;min-width:0}
 .tv4-wday:hover{border-color:#B9C8E0}
-.tv4-wday.on{background:#1F3864;border-color:#1F3864;color:#fff}
+.tv4-wday.on{background:#2B4EE0;border-color:#2B4EE0;color:#fff}
 .tv4-wd{font-size:10.5px;font-weight:600}
 .tv4-wn{font-size:15px;font-weight:700;color:inherit;line-height:1.2}
 .tv4-wday:not(.on) .tv4-wn{color:var(--ink)}

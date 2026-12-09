@@ -11,7 +11,7 @@
 .lvx-facts > div > span:first-child{font-size:11px;color:var(--muted, #8A94A6);text-transform:uppercase;letter-spacing:.02em}
 .lvx-facts .lvx-wide{grid-column:1 / -1}
 .lvx-pre{white-space:pre-wrap;font-weight:400}
-.lvx-decide{border:1px solid var(--line, #DDE3EC);border-radius:8px;padding:10px 12px;margin-top:12px;background:var(--card, #fff)}
+.lvx-decide{border:1px solid var(--line, #E6E9F2);border-radius:8px;padding:10px 12px;margin-top:12px;background:var(--card, #fff)}
 .lvx-decide.lvx-direct{border-color:var(--amber, #B7791F)}
 .lvx-decide textarea{width:100%}
 .lvx-decide-title{font-weight:600;font-size:13px;margin-bottom:6px}
@@ -24,7 +24,7 @@
 .lvx-mtable{font-size:12.5px}
 .lvx-mtable td,.lvx-mtable th{text-align:right}
 .lvx-mtable td:first-child,.lvx-mtable th:first-child{text-align:left}
-.lvx-mtable tfoot td{font-weight:600;border-top:2px solid var(--line, #DDE3EC)}
+.lvx-mtable tfoot td{font-weight:600;border-top:2px solid var(--line, #E6E9F2)}
 .lvx-quiet td{color:var(--muted, #8A94A6)}
 .lvx-neg{color:#C0392B}
 .lvx-halfday{display:flex;gap:14px;align-items:center;margin:2px 0 8px}
@@ -38,7 +38,7 @@
 .lvx-chip-warn{background:#FFEDD5;color:#C2410C}
 .lvx-chip-grey{background:#F1F5F9;color:#475569}
 .lvx-chip-blue{background:#DBEAFE;color:#1D4ED8}
-.lvx-early{border:1px solid var(--line, #DDE3EC);border-radius:8px;padding:8px 10px;background:var(--card2, #F1F4F9);font-size:12.5px}
+.lvx-early{border:1px solid var(--line, #E6E9F2);border-radius:8px;padding:8px 10px;background:var(--card2, #F1F4F9);font-size:12.5px}
 .lvx-early-bad{background:#FFEDD5;border-color:#FDBA74;color:#9A3412}
 .pls-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .pls-reason{flex:1;min-width:200px}
@@ -56,7 +56,7 @@
 
 /* Approve / Reject screen: the employee's other leaves, and the pay-month approval rule (2026-11-27) */
 .lvx-split{border:1px solid #93C5FD;background:var(--card2,#EFF6FF);border-radius:8px;padding:8px 10px;margin:6px 0 10px;font-size:12.5px}
-.lvx-part{border:1px solid var(--line,#DDE3EC);background:var(--card,#fff);border-radius:8px;padding:6px 8px;margin-top:6px}
+.lvx-part{border:1px solid var(--line,#E6E9F2);background:var(--card,#fff);border-radius:8px;padding:6px 8px;margin-top:6px}
 .lvx-part-now{border-color:#2563EB;box-shadow:inset 3px 0 0 #2563EB}
 .lvx-part-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:3px}
 .lvx-appr{font-size:11.5px;line-height:1.6}
@@ -69,12 +69,12 @@
 .lvx-total-ok{background:#DCFCE7;color:#15803D}.lvx-total-wait{background:#FFEDD5;color:#C2410C}.lvx-total-no{background:#FEE2E2;color:#B91C1C}.lvx-total-off{background:#F1F5F9;color:#475569}
 .lvx-bal{overflow-x:auto;margin-bottom:8px}
 .lvx-bal table,.lvx-hist table{font-size:12px}
-.lvx-months{overflow-x:auto;margin:6px 0 8px;border:1px solid var(--line,#DDE3EC);border-radius:8px}
+.lvx-months{overflow-x:auto;margin:6px 0 8px;border:1px solid var(--line,#E6E9F2);border-radius:8px}
 .lvx-months table{font-size:12px;width:100%}
 .lvx-months td{vertical-align:top}
 .lvx-m-ok b{color:#15803D}.lvx-m-wait b{color:#C2410C}.lvx-m-no b{color:#B91C1C}
 .lvx-older{margin:8px 0 6px}
-.lvx-hist{max-height:320px;overflow:auto;border:1px solid var(--line,#DDE3EC);border-radius:8px}
+.lvx-hist{max-height:320px;overflow:auto;border:1px solid var(--line,#E6E9F2);border-radius:8px}
 .lvx-hist td{vertical-align:top}
 .lvx-hist-all{max-height:none}
 .lvx-hist thead th{position:sticky;top:0;background:var(--paper-raised,#fff);z-index:1}

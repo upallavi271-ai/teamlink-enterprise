@@ -126,7 +126,7 @@
 }
 .cpx .cpx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .cpx .cpx-skel { display: grid; gap: 12px; }
-.cpx .sk { display: block; border-radius: 12px; background: linear-gradient(90deg, #e8edf3 0%, #f5f7fa 50%, #e8edf3 100%); background-size: 200% 100%; animation: cpx-sk 1.2s ease-in-out infinite; }
+.cpx .sk { display: block; border-radius: 12px; background: linear-gradient(90deg, #e8edf3 0%, #F6F7FB 50%, #e8edf3 100%); background-size: 200% 100%; animation: cpx-sk 1.2s ease-in-out infinite; }
 .cpx .sk-h { height: 24px; width: 55%; border-radius: 8px; }
 .cpx .sk-line { height: 14px; width: 35%; border-radius: 6px; margin-top: -4px; }
 .cpx .sk-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }

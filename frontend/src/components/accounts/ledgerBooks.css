@@ -30,7 +30,7 @@
 .lb-map .lb-side { font-size: 11px; font-weight: 700; color: var(--ink-soft); }
 .lb-sub { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 18px 0; }
 .lb-sub button { border-radius: 999px; }
-.lb-sub button.on { background: var(--navy, #1f3864); color: #fff; border-color: var(--navy, #1f3864); }
+.lb-sub button.on { background: var(--navy, #2B4EE0); color: #fff; border-color: var(--navy, #2B4EE0); }
 .lb-timeline { list-style: none; margin: 0; padding: 0 0 0 4px; }
 .lb-timeline li { border-left: 2px solid var(--line); padding: 4px 0 10px 14px; position: relative; font-size: 13px; }
 .lb-timeline li::before { content: ''; position: absolute; left: -6px; top: 8px; width: 10px; height: 10px; border-radius: 50%; background: var(--line); }

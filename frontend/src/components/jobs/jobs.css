@@ -11,7 +11,7 @@
 }
 .jobsws-menu-item { display: block; padding: 8px 10px; border-radius: 8px; text-decoration: none; color: var(--ink); }
 .jobsws-menu-item span { display: block; font-size: 11.5px; color: var(--ink-soft); margin-top: 2px; }
-.jobsws-menu-item:hover, .jobsws-menu-item.on { background: var(--navy-tint, #e7edf7); }
+.jobsws-menu-item:hover, .jobsws-menu-item.on { background: var(--navy-tint, #E9EDFE); }
 
 /* Sub-view pills: All | Open | Closed */
 .jobsws-views { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
@@ -131,7 +131,7 @@ th.jobsws-sort .arrow { font-size: 10px; margin-left: 3px; opacity: .8; }
   box-shadow: 0 8px 24px rgba(15, 30, 60, .14); padding: 4px; display: flex; flex-direction: column;
 }
 .rowmenu-item { text-align: left; border: 0; background: none; font: inherit; font-size: 12.5px; color: var(--ink); padding: 7px 10px; border-radius: 7px; cursor: pointer; }
-.rowmenu-item:hover, .rowmenu-item:focus-visible { background: var(--navy-tint, #e7edf7); outline: none; }
+.rowmenu-item:hover, .rowmenu-item:focus-visible { background: var(--navy-tint, #E9EDFE); outline: none; }
 .rowmenu-item.danger { color: var(--red); }
 
 .jobsws-rowact { display: flex; align-items: center; gap: 4px; }

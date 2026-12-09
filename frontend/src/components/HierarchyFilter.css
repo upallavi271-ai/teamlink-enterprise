@@ -24,7 +24,7 @@
   gap: 2px;
   padding: 3px 4px 3px 10px;
   border-radius: 999px;
-  background: var(--navy-tint, #e7edf7);
+  background: var(--navy-tint, #E9EDFE);
   border: 1px solid var(--line);
   color: var(--ink);
   max-width: 100%;

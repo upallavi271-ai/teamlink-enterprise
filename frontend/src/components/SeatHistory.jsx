@@ -26,7 +26,7 @@ function duration(days) {
   return d > 3 ? `${m} mo ${d} d` : `${m} month${m === 1 ? '' : 's'}`;
 }
 // Distinct, calm fills for the segments; the current holder is always navy.
-const FILLS = ['#CFDAEC', '#FBF3DE', '#E4F4EC', '#F0E3F5', '#FDE8E4', '#E3F2F7'];
+const FILLS = ['#C9D3F8', '#FBF3DE', '#E4F4EC', '#F0E3F5', '#FDE8E4', '#E3F2F7'];
 
 export default function SeatHistory({ defaultDepartment = '' }) {
   const [data, setData] = useState(null);

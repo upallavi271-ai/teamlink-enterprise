@@ -54,7 +54,7 @@ main:has(> .crq4){max-width:1640px}
 .crq4-jobs .jobsws-table.jl-neat tbody tr:nth-child(even) td{background:#FAFBFD}
 .crq4-jobs .jobsws-table.jl-neat tbody tr.row-link:hover td{background:#F0F5FD}
 .crq4-jobs .jobsws-table.jl-neat tbody tr.crq4-current td{background:#EAF1FC}
-.crq4-jobs .jobsws-table.jl-neat tbody tr.is-selected td{background:var(--navy-tint,#e7edf7)}
+.crq4-jobs .jobsws-table.jl-neat tbody tr.is-selected td{background:var(--navy-tint,#E9EDFE)}
 .crq4-jobs .jobsws-table.jl-neat tbody tr.crq4-current td:first-child{box-shadow:inset 3px 0 0 #1F5BD8}
 /* the first column is not pinned any more: the table fits, nothing slides under it */
 .crq4-jobs .jobsws-table.jl-neat th.sticky-col,

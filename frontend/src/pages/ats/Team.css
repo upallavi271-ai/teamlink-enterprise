@@ -12,7 +12,7 @@
 .pw-page .pw-view { background: none; border: none; border-bottom: 2px solid transparent; padding: 8px 10px; font-size: 13px; color: var(--ink-soft); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
 .pw-page .pw-view:hover { color: var(--ink); }
 .pw-page .pw-view.active { color: var(--navy); border-bottom-color: var(--navy); font-weight: 600; }
-.pw-page .pw-count { background: var(--navy-tint, #e7edf7); color: var(--navy); border-radius: 999px; padding: 0 7px; font-size: 11.5px; font-weight: 600; }
+.pw-page .pw-count { background: var(--navy-tint, #E9EDFE); color: var(--navy); border-radius: 999px; padding: 0 7px; font-size: 11.5px; font-weight: 600; }
 .pw-page .pw-seat-link { margin-left: auto; font-size: 12.5px; color: var(--navy); font-weight: 500; }
 .pw-page .pw-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 10px; }
 .pw-page .pw-filters > input { flex: 1 1 200px; min-width: 160px; max-width: 280px; }

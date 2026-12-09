@@ -15,7 +15,7 @@
 .idc-bell { position: relative; border: 1px solid var(--line); background: var(--paper); border-radius: 8px; padding: 5px 10px; cursor: pointer; font-weight: 600; }
 .idc-bell .idc-pop { position: absolute; right: 12px; top: 52px; width: min(380px, 94vw); max-height: 70vh; overflow: auto; background: var(--paper-raised); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-md); z-index: 70; padding: 8px; }
 .idc-pop li { list-style: none; padding: 8px; border-bottom: 1px solid var(--line-soft); font-size: 13px; }
-.idc-pop li.unread { background: var(--brand-tint, #E7EDF7); border-radius: 8px; }
+.idc-pop li.unread { background: var(--brand-tint, #E9EDFE); border-radius: 8px; }
 .idc-pop ul { margin: 0; padding: 0; }
 .idc-print { display: none; }
 .idc-sheet-row { display: flex; gap: 12px; align-items: center; border-bottom: 1px solid #999; padding: 8px 0; page-break-inside: avoid; }
