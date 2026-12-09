@@ -1309,7 +1309,7 @@ router.get('/carry-forward', async (req, res, next) => {
     const rows = {};
     employees.forEach((e) => {
       const v = c.of.get(e.id);
-      if (v) rows[e.id] = { saved: v.saved, months: v.months.filter((m) => m.saved > 0 || m.covered > 0 || m.away || m.sandwich > 0 || m.cut > 0).map((m) => ({ month: m.month, label: m.label, used: m.used, saved: m.saved, covered: m.covered, away: !!m.away, ended: m.ended || 0, sandwich: m.sandwich || 0, cut: m.cut || 0 })), ...(c.now && c.now.get(e.id) ? { current: c.now.get(e.id) } : {}) };
+      if (v) rows[e.id] = { saved: v.saved, months: v.months.filter((m) => m.saved > 0 || m.covered > 0 || m.away || m.sandwich > 0 || m.cut > 0).map((m) => ({ month: m.month, label: m.label, used: m.used, saved: m.saved, covered: m.covered, away: !!m.away, ended: m.ended || 0, sandwich: m.sandwich || 0, cut: m.cut || 0, late: m.late || 0 })), ...(c.now && c.now.get(e.id) ? { current: c.now.get(e.id) } : {}) };
     });
     return res.json({ active: true, month: c.month, label: c.label, rows });
   } catch (err) { return next(err); }

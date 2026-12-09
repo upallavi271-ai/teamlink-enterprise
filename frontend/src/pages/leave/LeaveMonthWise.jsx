@@ -144,7 +144,7 @@ function CarryBox({ employeeId }) {
       <div className="lvx-muted">Each pay month has 1 free leave day. The unused ones are saved until 31 Dec, and extra approved leave uses them.</div>
       {mine.current && <ThisMonthLine m={mine.current} />}
       {mine.months.length > 0 && (
-        <div className="lvx-muted">{mine.months.map((m) => `${m.label}: ${m.away ? `away${m.ended > 0 ? ` (${m.ended} saved before leaving ended)` : ''}` : ''}${m.saved > 0 ? `+${m.saved} saved` : ''}${m.covered > 0 ? `${m.covered} used` : ''}${m.sandwich > 0 ? ` (${m.sandwich} sandwich day${m.sandwich === 1 ? '' : 's'} not counted)` : ''}${m.cut > 0 ? `${m.sandwich > 0 ? ' ' : ''}${m.cut} cut as LOP in salary, no saved day used` : ''}`).join(' · ')}</div>
+        <div className="lvx-muted">{mine.months.map((m) => `${m.label}: ${m.away ? `away${m.ended > 0 ? ` (${m.ended} saved before leaving ended)` : ''}` : ''}${m.saved > 0 ? `+${m.saved} saved` : ''}${m.covered > 0 ? `${m.covered} used` : ''}${m.sandwich > 0 ? ` (${m.sandwich} sandwich day${m.sandwich === 1 ? '' : 's'} not counted)` : ''}${m.cut > 0 ? `${m.sandwich > 0 ? ' ' : ''}${m.cut} cut as LOP, no saved day used${m.late > 0 ? ` (${m.late} approved after the month closed)` : ''}` : ''}`).join(' · ')}</div>
       )}
     </div>
   );

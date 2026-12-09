@@ -284,6 +284,10 @@ async function mk(tag, role) {
     const cutP = await mk('CUTP', 'EMPLOYEE');
     const [k1, k2] = await runOf(5, 0, 2); // two leave days in pay month 5: 1 beyond the free day
     for (const d of [k1, k2]) { const y = await apply(cutP, d); await approve(y.body.id); }
+    // approved IN TIME (inside its pay month, 10 May) - the other person below is approved only now, long after the month closed
+    await prisma.leaveRequest.updateMany({ where: { employeeId: cutP.e.id }, data: { decidedAt: new Date(`${Y}-05-10T06:00:00Z`) } });
+    const cutL = await mk('CUTL', 'EMPLOYEE');
+    for (const d of [k1, k2]) { const y = await apply(cutL, d); await approve(y.body.id); }
     const carryFrom = (v) => prisma.appSetting.upsert({ where: { key: PC.CARRY_KEY }, update: { value: JSON.stringify({ effectiveFrom: v }) }, create: { key: PC.CARRY_KEY, value: JSON.stringify({ effectiveFrom: v }) } });
     await carryFrom(`${Y}-${String(nowMonth).padStart(2, '0')}`); // the carry rule starts this month: the months before it are "before the carry rule"
     await wait(3500);
@@ -296,6 +300,10 @@ async function mk(tag, role) {
     r = await call(hr.t, 'GET', '/leave/carry-forward');
     cp = r.body.rows[cutP.e.id];
     ok(cp && cp.saved === idleS - 1 && monthOf(cp) && monthOf(cp).cut === 1 && !monthOf(cp).covered, 'payslip issued for it: the extra day was cut as LOP, so no saved day is used (only the free day is lost)', [idleS, cp]);
+    // founder 2026-12-09, Keerthana 19 Oct: "the 19th leave is not approved, that is 2 LOP for only the 19th": a leave approved only after its pay month
+    // closed is not approved for that month - LOP, never a saved day, even though that month has no payslip
+    const cl = r.body.rows[cutL.e.id];
+    ok(cl && cl.saved === idleS - 1 && monthOf(cl) && monthOf(cl).cut === 1 && monthOf(cl).late === 1 && !monthOf(cl).covered, 'approved after the month closed: the extra day is LOP, no saved day used', [idleS, cl]);
     await prisma.payslip.deleteMany({ where: { employeeId: cutP.e.id } });
     await carryFrom(`${Y}-01`);
     await wait(3500);
