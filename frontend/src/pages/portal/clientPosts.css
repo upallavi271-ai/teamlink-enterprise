@@ -190,3 +190,8 @@
 .cpx.cpl .cpl-month, .cpx.cpl .cpl-input { border-radius: 14px; }
 .cpx .cpl-banner { border-radius: 18px; }
 .cpx .cpl-banner-go { border-radius: 999px; }
+/* the first-time card on Home (ClientWelcome.jsx, 2026-12-09) */
+.cpx .cpx-welcome { background: #f1f8ff; margin-bottom: 14px; }
+.cpx .cpx-welcome .cpx-row { background: #fff; padding: 8px 10px; }
+.cpx .cpx-welcome .cpx-row-thumb { width: 42px; height: 42px; }
+.cpx .cpx-welcome .cpx-btn { margin-top: 10px; min-height: 44px; }

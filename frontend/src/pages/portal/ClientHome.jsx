@@ -4,6 +4,7 @@ import api from '../../api';
 import './clientPosts.css';
 import { PlanBanner } from './ClientPlan.jsx';
 import ClientAlerts from './ClientAlerts.jsx';
+import ClientWelcome from './ClientWelcome.jsx'; // the first-time card (2026-12-09)
 import ClientLoading from './ClientLoading.jsx'; // grey loading cards (2026-12-08)
 
 // THE "SOCIAL POSTS" CLIENT LOGIN > DASHBOARD (2026-11-25). Founder: "the client's dashboard is too simple: it must show how many posts, on which platform, on which date, their social accounts and their
@@ -139,6 +140,7 @@ export default function ClientHome() {
       <h1>{d.company}</h1>
       <PlanBanner />
       <ClientAlerts />
+      <ClientWelcome />
       <AskPost />
 
       <div className="cpx-month" role="group" aria-label="Month">
