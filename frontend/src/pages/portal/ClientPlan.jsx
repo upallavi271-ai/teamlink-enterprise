@@ -15,9 +15,20 @@ const inr = (n) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
 const day = (d) => { try { return d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : ''; } catch { return d; } };
 const nextDay = (d) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
 const SHORT = { posts: 'posts', reels: 'Reels', stories: 'stories', gbpPosts: 'Google posts', blogs: 'SEO blogs' };
-const quotaWords = (q) => Object.keys(SHORT).filter((k) => q && q[k] > 0).map((k) => `${q[k]} ${SHORT[k]}`).join(', ');
+const quotaList = (q) => Object.keys(SHORT).filter((k) => q && q[k] > 0).map((k) => `${q[k]} ${SHORT[k]}`);
 const monthsWord = (m) => `${m} month${m === 1 ? '' : 's'}`;
 const offerNote = (o) => (o.freeMonths ? `${o.freeMonths} free` : o.offPercent ? `${o.offPercent}% off` : 'monthly');
+
+// WHAT A PLAN GIVES (2026-12-09): the monthly numbers as small tags, then every service of the plan with a tick. Shown open on each plan card and, in the Play app, under the running plan.
+function PlanServices({ p }) {
+  const q = quotaList(p.quotas); const inc = p.includes || [];
+  return (
+    <>
+      {q.length ? <><div className="cpl-lbl">Every month</div><ul className="cpl-quotas">{q.map((t) => <li key={t}>{t}</li>)}</ul></> : null}
+      {inc.length ? <><div className="cpl-lbl">Services included</div><ul className="cpl-incl">{inc.map((t) => <li key={t}><span className="cpl-tick" aria-hidden="true">✓</span><span>{t}</span></li>)}</ul></> : null}
+    </>
+  );
+}
 
 function StatusCard({ d, play }) {
   if (d.current) {
@@ -131,6 +142,8 @@ export default function ClientPlan() {
 
   if (err && !d) return <div className="cpx"><div className="cpx-msg err">{err} <button type="button" className="cpx-link" onClick={load}>Try again</button></div></div>;
   if (!d) return busy === 'check' ? <div className="cpx"><div className="cpx-meta">Checking your payment…</div></div> : <ClientLoading label="Loading your plan…" />;
+  const mineKey = d.current ? d.current.key : d.trial && d.trial.active ? d.trial.plan : '';
+  const mine = mineKey ? (d.plans || []).find((x) => x.key === mineKey) : null;
   if (isPlayApp()) { // the Google Play app: the plan and past payments only, nothing to buy (Google Play's billing rule; the website keeps all of it)
     return (
       <div className="cpx cpl">
@@ -139,6 +152,7 @@ export default function ClientPlan() {
         {msg ? <div className="cpx-msg ok" role="status">{msg}</div> : null}
         {err ? <div className="cpx-msg err" role="alert">{err}</div> : null}
         <div style={{ marginTop: 12 }}><StatusCard d={d} play /></div>
+        {mine ? <div className="cpx-card" style={{ marginTop: 12 }}><div className="cpx-body"><b className="cpx-title">What {mine.label} includes</b><PlanServices p={mine} /></div></div> : null}
         <div className="cpx-note" style={{ marginTop: 12 }}>To start or change a plan, talk to your TeamLink team.</div>
         {d.payments.length ? <Payments list={d.payments} /> : null}
       </div>
@@ -167,14 +181,21 @@ export default function ClientPlan() {
 
       <h2 className="cpx-h" style={{ marginTop: 18 }}>{d.current ? 'Renew or change your plan' : 'Choose your plan'}</h2>
       <div className="cpl-plans" role="radiogroup" aria-label="Plan">
-        {d.plans.map((x) => (
-          <button key={x.key} type="button" role="radio" aria-checked={x.key === P.key} className={`cpl-plan${x.key === P.key ? ' on' : ''}`} onClick={() => setPlan(x.key)}>
-            <span className="cpl-plan-top"><b>{x.label}</b><span><b>{inr(x.price)}</b><span className="cpx-meta"> /month</span></span></span>
-            <span className="cpx-meta">{quotaWords(x.quotas)}</span>
-          </button>
-        ))}
+        {d.plans.map((x) => {
+          const yours = mineKey === x.key;
+          return (
+            <div key={x.key} className={`cpl-plan${x.key === P.key ? ' on' : ''}`} onClick={() => setPlan(x.key)}>
+              <button type="button" role="radio" aria-checked={x.key === P.key} className="cpl-plan-head">
+                <span className="cpl-dot" aria-hidden="true" />
+                <span className="cpl-plan-name">{x.label}{yours ? <span className={`cpx-chip ${d.current ? 'green' : 'blue'}`}>{d.current ? (d.current.upcoming ? 'Next plan' : 'Your plan') : 'Free week'}</span> : null}</span>
+                <span className="cpl-plan-price">{inr(x.price)}<small> /month</small></span>
+              </button>
+              {x.suited ? <p className="cpl-suited">{x.suited}</p> : null}
+              <PlanServices p={x} />
+            </div>
+          );
+        })}
       </div>
-      {P.includes && P.includes.length ? <details className="cpx-det"><summary>What {P.label} includes</summary><ul>{P.includes.map((t) => <li key={t}>{t}</li>)}</ul></details> : null}
 
       <div className="cpx-label">How long</div>
       <div className="cpl-months" role="radiogroup" aria-label="How long">
