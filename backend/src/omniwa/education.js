@@ -94,6 +94,28 @@ const noted = (te) => (te ? 'Sare andi, note chesamu. Next step gurinchi maa tea
 // "thank you" (founder 2026-12-08): what is open goes with it, for their friends who look for a job
 const THANKS = /^\s*((ok|okay|okk+|sare|sari)[\s,.!]*)?(thank\s*you|thanks|thank\s*u|thanku|tq|ty|dhanyavadalu)(\s+(so much|very much|sir|madam|mam|andi))*\s*[.!👍🙏]*\s*$/i;
 const RESUME_JOBS = /\b(resume|cv|profile)\b[^?\n]{0,60}\b(suit\w*|match\w*|jobs?|openings?|positions?|vacanc\w*)\b|\b(suitable|matching|relevant)\s+(jobs?|openings?|positions?|roles?)\b/i;
+// ---- spec "360 AI Recruitment Agent" (2026-12-09), section 19: the candidate's own job intent leads ----------------------------------------------------------
+const DEPT_OF = { Medical: 'Medical', 'Non IT Medical': 'Medical', Manufacturing: 'Manufacturing', IT: 'IT' };
+const NO_TEACHING = /\b(no|not|don'?t|do not|never)\b[^.?!\n]{0,20}\b(teaching|faculty|professor|lecturer|teacher)\b|\bonly\s+(doctors?|it|medical|pharma\w*|non[- ]?it|software|manufacturing|production|nursing|banking|finance|sales|marketing)\b/i;
+const TEACH_WORDS = /professor|faculty|lecturer|teacher|\bhod\b/i;
+const NOT_NOW = /^\s*(no|nope|not interested|no thanks|vaddu|ledu|nahi)\b/i;
+const portalLine = (te) => `\n${te ? 'Optional: maa Job Portal lo register cheste kotha openings ki consider chestamu:' : 'Optional: you can also register on our Job Portal to be considered for new openings:'} ${Flow.REGISTER_LINK}`;
+const pickLine = (te) => (te ? 'Meeru cheyyalanukune role number leda peru cheppandi.' : 'Please reply with the option number or the role name you would like.');
+const titleOf = (line) => String(line).replace(/^\s*\d+\.\s*/, '').split(' - ')[0].trim();
+// a role picked from the list we showed: its number ("4", "4. Consultant ...") or its name
+function pickFrom(lines, text) {
+  const t = String(text || '').trim();
+  const num = t.match(/^(\d{1,2})\s*[.)-]?\s*$/) || t.match(/^(\d{1,2})\s*[.)-]\s*\S/);
+  if (num && Number(num[1]) >= 1 && Number(num[1]) <= lines.length) return lines[Number(num[1]) - 1];
+  const norm = (x) => String(x).toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const nt = norm(t.replace(/^\d{1,2}\s*[.)-]\s*/, ''));
+  if (nt.length < 4) return null;
+  const hits = lines.filter((l) => { const nl = norm(l); return nl === nt || nt.includes(nl) || (nt.length >= 6 && nl.includes(nt)); });
+  return hits.length === 1 ? hits[0] : null;
+}
+// the list shown is remembered (half an hour), so the next reply can pick from it
+const remember = (list, dept, state) => ({ ...state, shown: String(list).split('\n').filter((l) => l.trim()).map(titleOf).filter(Boolean).slice(0, 12), shownDept: dept, shownAt: Date.now() });
+const withoutTeaching = (list) => { const kept = String(list || '').split('\n').filter((l) => l.trim() && !TEACH_WORDS.test(l)); return kept.length ? kept.map((l, i) => l.replace(/^\s*\d+\.\s*/, `${i + 1}. `)).join('\n') : ''; };
 const anyDoubts = (te) => (te ? 'Sare andi, mee details maa daggara unnayi.\nInka emaina doubts unnaya? Unte ikkada adagandi.' : 'Okay, we have your details.\nDo you have any other doubts? Please ask us here.');
 
 function ackReply(input) {
@@ -245,6 +267,9 @@ function unrepeated(out, history) {
   // the very same message is never sent twice in a row
   const last = (history || []).filter((m) => m.role === 'assistant').slice(-1)[0];
   if (last && out.reply && String(last.content).trim() === String(out.reply).trim()) {
+    // the same reply twice in a row is a loop: a person takes over (spec 19.8, 2026-12-09)
+    const twice = (history || []).filter((m) => m.role === 'assistant').slice(-3).some((m) => /^Sorry for repeating/.test(String(m.content)) || /needs confirmation from our HR team/.test(String(m.content)));
+    if (twice) return { ...out, ctx: { ...(out.ctx || {}), handoff: 'The AI repeated itself in this chat: please take over' }, reply: 'Your question needs confirmation from our HR team. We have shared it with the concerned team and will update you after verification.' };
     return { ...out, reply: 'Sorry for repeating. We have noted your message, and our team will check it. Please tell us if you have any other doubt.' };
   }
   // the same list of openings is not sent twice
@@ -257,7 +282,7 @@ function unrepeated(out, history) {
   const greeted = (m) => GREETING.test(m);
   const from = ours.map(greeted).lastIndexOf(true);
   const said = greeted(String(out.reply || '')) ? '' : ours.slice(Math.max(from, 0)).join('\n');
-  const asked = Flow.STEPS.filter((s) => s[0] !== 'confirm').flatMap((s) => [s[2], s[3]]).filter((q) => said.includes(q));
+  const asked = Flow.ALL_STEPS.filter((s) => s[0] !== 'confirm').flatMap((s) => [s[2], s[3]]).filter((q) => said.includes(q));
   const strip = (text) => asked.reduce((t, q) => t.split(q).join(''), String(text || '')).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   const reply = asUs(noThanks(strip(out.reply)));
   // never an empty answer. Our own question of the screening is asked only while its answer is missing, so it goes again in other words (founder 2026-12-08:
@@ -456,6 +481,29 @@ async function answer(conv, typed, deps) {
     if (jobs) return { ctx, calls, written: true, reply: `${R.jobsText(jobs, sp)}${owed}` };
     if (jobs === null) return { ctx, calls, written: true, reply: `${sp ? 'Mee resume ikkada PDF / Word file ga pampandi; maa openings tho match chesi cheptamu.' : 'Please send your resume here as a PDF or Word file, and we will match it with our open jobs.'}${owed}` };
   }
+  // ---- spec section 19 (2026-12-09) ----------------------------------------------------------------------------------------------------------------------
+  const spNow = TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te);
+  const lastAsk = (deps.history || []).filter((m) => m.role === 'assistant').slice(-1)[0];
+  const saidNoToTeaching = NO_TEACHING.test(String(input || '')) || (lastAsk && /teaching interview and then compare|teaching interview attend ayyi compare/i.test(String(lastAsk.content)) && NOT_NOW.test(String(input || '')));
+  // "no teaching, only doctor jobs" is final: remembered, no teaching post is shown from then on, and the pitch is never made again
+  if (saidNoToTeaching && !(deps.state && deps.state.teachPref === 'NOT_INTERESTED')) {
+    deps = { ...deps, state: { ...(deps.state || freshState(conv, deps, spNow)), teachPref: 'NOT_INTERESTED' } };
+    if (deps.save) await deps.save(deps.state);
+  }
+  // a role picked from the list we showed becomes the active role, and its own screening goes on: the list is never sent again, no generic answer (spec 19.1, 19.4, 19.8)
+  const sh = deps.state;
+  if (sh && Array.isArray(sh.shown) && sh.shown.length && Date.now() - Number(sh.shownAt || 0) < 30 * 60 * 1000 && !Flow.isQuestion(input)) {
+    const picked = pickFrom(sh.shown, input);
+    if (picked) {
+      const answers = { ...(sh.answers || {}), dept: sh.shownDept || 'Other', role: picked.slice(0, 120) };
+      const { shown, shownDept, shownAt, ...rest } = sh;
+      const next = { ...rest, done: false, field: false, askedRole: false, wants: null, answers, key: Flow.nextKey(answers) };
+      if (deps.save) await deps.save(next);
+      ctx.handoff = `A candidate picked the role "${picked}" (${answers.dept})`.slice(0, 200);
+      const lead = spNow ? `Sare andi, meeru "${picked}" select chesaru. Ee role tho munduku veldam.` : `Thank you. You selected ${picked}. I will continue with this role.`;
+      return { ctx, calls, written: true, reply: next.key ? `${lead}${Flow.again(next)}` : `${lead} ${spNow ? 'Mee details anni maa daggara unnayi; maa team munduku teesukeltundi.' : 'We already have your details, and our team will take it forward.'}` };
+    }
+  }
   const named = Jobs.specialityOf(input);
   const spec = named || (/special[iz]|\bwhich (branch|department)\b/i.test(String(input || '')) && deps.state && Jobs.specialityOf(deps.state.speciality));
   if (spec) {
@@ -467,9 +515,15 @@ async function answer(conv, typed, deps) {
       if (named && state.key === 'qualification') { state.answers.qualification = String(input).trim().slice(0, 300); state.key = Flow.nextKey(state.answers) || null; }
       if (deps.save) await deps.save(state);
       ctx.handoff = 'A medical candidate (' + spec.name + ') asked about openings';
-      const said = found ? (speaks ? spec.name + ' ki ippudu unna openings:\n' : 'These are open now for ' + spec.name + ':\n') + found.list
+      const list = found ? (state.teachPref === 'NOT_INTERESTED' ? withoutTeaching(found.list) : found.list) : '';
+      const said = list ? (speaks ? spec.name + ' ki ippudu unna openings:\n' : 'These are open now for ' + spec.name + ':\n') + list
         : (speaks ? 'Nijam cheppalante ippudu ' + spec.name + ' openings levu andi. Mee specialization note chesamu.' : 'To be honest, we have no ' + spec.name + ' openings right now. We have noted your specialization.');
-      return { ctx, calls, written: true, reply: said + Flow.again(state) };
+      // the list is remembered so the role they pick from it is the one we go on with (spec 19.4); no question is put on top of it
+      if (list) {
+        if (deps.save) await deps.save(remember(list, 'Medical', state));
+        return { ctx, calls, written: true, reply: `${said}\n${pickLine(speaks)}` };
+      }
+      return { ctx, calls, written: true, reply: said + portalLine(speaks) + Flow.again(state) };
     }
   }
   let hrOpen = '';
@@ -616,15 +670,20 @@ async function answer(conv, typed, deps) {
     return { ctx, calls, written: true, reply: `${reply}${Flow.again(state)}` };
   }
   // "any openings?": the real ones from the ATS, then on with the chat
-  if (Jobs.ASKS_OPENINGS.test(String(input || '')) || Jobs.roleAsked(input) || (ugOnly && NO_PG.test(String(input || '')))) {
+  if (Jobs.ASKS_OPENINGS.test(String(input || '')) || Jobs.roleAsked(input) || (ugOnly && NO_PG.test(String(input || ''))) || (NO_TEACHING.test(String(input || '')) && Jobs.departmentOf(input)[0] !== 'Education')) {
     const found = await findJobs(input, mine(deps.state)).catch(() => null);
     // another industry named ("any recruitment in healthcare?", founder 2026-12-08: it said "we will check and update you soon" without looking): the ATS answers now
     const industry = Jobs.departmentOf(input)[0];
     if (industry !== 'Education') {
       const name = { Medical: te ? 'healthcare / medical' : 'healthcare / medical', Manufacturing: 'manufacturing / non-IT', IT: 'IT' }[industry] || industry;
-      if (found) return { ctx, calls, written: true, reply: `${te ? `${name} lo ippudu unna openings ivi andi:` : `These ${name} openings are open now:`}\n${found.list}\n${te ? 'Veetilo edi nacchindo cheppandi.' : 'Tell us which one suits you.'}${owed}` };
+      const shownList = found ? ((deps.state && deps.state.teachPref === 'NOT_INTERESTED') ? withoutTeaching(found.list) : found.list) : '';
+      if (shownList) {
+        // remembered: the role they pick from it is the one the screening goes on with (spec 19.4); no other question is put on top of the list
+        if (deps.save) await deps.save(remember(shownList, DEPT_OF[industry] || 'Other', deps.state || freshState(conv, deps, te)));
+        return { ctx, calls, written: true, reply: `${te ? `${name} lo ippudu unna openings ivi andi:` : `These ${name} openings are open now:`}\n${shownList}\n${pickLine(te)}` };
+      }
       ctx.handoff = `An education candidate asked for ${name} openings, and none is open`;
-      return { ctx, calls, written: true, reply: `${te ? `Nijam cheppalante ippudu ${name} lo maa daggara openings levu andi. Note chesamu; open avvagane ikkade cheptamu.` : `To be honest, we have no ${name} opening right now. We have noted your interest and will tell you here as soon as one opens.`}${owed}` };
+      return { ctx, calls, written: true, reply: `${te ? `Nijam cheppalante ippudu ${name} lo maa daggara openings levu andi. Note chesamu; open avvagane ikkade cheptamu.` : `To be honest, we have no ${name} opening right now. We have noted your interest and will tell you here as soon as one opens.`}${portalLine(te)}${owed}` };
     }
     if (profile && !Jobs.roleAsked(input)) {
       const state = deps.state && (deps.state.key || deps.state.done) ? deps.state : freshState(conv, deps, te);
@@ -663,8 +722,10 @@ async function answer(conv, typed, deps) {
       return { ctx, calls, written: true, reply: `${te ? 'Ippudu ee IT openings unnayi. Veetilo emaina meeku set avutunda?' : 'These IT openings are open now. Does any of them suit you?'}\n${it.list}` };
     }
     // no IT opening: the honest talk, then the teaching openings when they fit in one message (a heading with its list cut away is never sent)
-    const found = await findJobs((deps.sent || [])[0] || '', mine(step.state)).catch(() => null);
-    if (deps.save) await deps.save(step.state);
+    // the teaching list is shown ONCE and never after a "no teaching" (spec 19.2)
+    const skipList = !!((deps.state && (deps.state.teachPref || deps.state.teachPitch)) || step.state.teachPref);
+    const found = skipList ? null : await findJobs((deps.sent || [])[0] || '', mine(step.state)).catch(() => null);
+    if (deps.save) await deps.save({ ...step.state, teachPitch: 'SHOWN_ONCE' });
     const withList = found ? `${te ? 'Decide chese mundu, ippudu unna openings:' : 'Before you decide, these are open now:'}\n${found.list}\n\n${step.reply}` : '';
     return { ctx, calls, written: true, reply: withList && withList.length <= 700 ? withList : step.reply };
   }
@@ -672,15 +733,19 @@ async function answer(conv, typed, deps) {
     const found0 = await findJobs(step.search || (deps.sent || [])[0] || '', mine(step.state)).catch(() => null);
     // what they turned down ("not engineering college") is never in the list shown to them
     const avoid = (step.state && step.state.avoid) || [];
-    const kept = found0 ? found0.list.split('\n').filter((l) => l.trim() && !avoid.some((w) => l.toLowerCase().includes(w))) : [];
+    const noTeach = !!((step.state && step.state.teachPref) || (deps.state && deps.state.teachPref));
+    const kept = found0 ? found0.list.split('\n').filter((l) => l.trim() && !avoid.some((w) => l.toLowerCase().includes(w)) && !(noTeach && TEACH_WORDS.test(l))) : [];
     const found = kept.length ? { ...found0, list: kept.map((l, i) => l.replace(/^\s*\d+\.\s*/, `${i + 1}. `)).join('\n') } : null;
     if (deps.save) await deps.save(step.state);
     if (step.search) {
       // a candidate whose details we hold already (our "another role or industry?") is not asked for the name again
       const known = !!(step.state.answers && step.state.answers.name);
+      // another department's list is remembered, so the role they pick from it is the one we go on with (spec 19.4)
+      const sdept = DEPT_OF[Jobs.departmentOf(step.search)[0]];
+      if (found && sdept && deps.save) { await deps.save(remember(found.list, sdept, step.state)); return { ctx, calls, written: true, reply: `${te ? 'Mee kosam ippudu unna openings:' : 'These openings are open now:'}\n${found.list}\n${pickLine(te)}` }; }
       if (known && !found) {
         ctx.handoff = ('An education candidate wants another role / industry with nothing open now: ' + String(input)).slice(0, 200);
-        return { ctx, calls, written: true, reply: te ? 'Aa role / industry lo ippudu maa daggara openings levu andi. Note chesamu; open avvagane ikkade cheptamu.' : 'We have nothing open for that role / industry right now. We have noted it and will tell you here as soon as one opens.' };
+        return { ctx, calls, written: true, reply: (te ? 'Aa role / industry lo ippudu maa daggara openings levu andi. Note chesamu; open avvagane ikkade cheptamu.' : 'We have nothing open for that role / industry right now. We have noted it and will tell you here as soon as one opens.') + portalLine(te) };
       }
       const pick = known ? (te ? 'Veetilo edi kavalo cheppandi, maa team mundhuku teesukeltundi.' : 'Tell us which one you would like, and our team will take it forward.') : (te ? 'Veetilo emaina nacchithe mee full name cheppandi.' : 'If any of these suits you, may I know your full name?');
       const reply = found

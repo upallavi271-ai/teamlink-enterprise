@@ -591,7 +591,7 @@ ${q}` }];
     st = { campaignId: 'c1', key: null, done: true, answers: { name: 'Ravi', qualification: 'M.Tech CSE' } };
     await go('ok');
     const other = await go('pharmacy side', { openJobs: async (t) => (/pharm/.test(t) ? { list: '1. Pharmacist - Hyderabad' } : null) });
-    assert.ok(/Pharmacist/.test(other.reply) && !/full name/.test(other.reply) && /which one you would like/.test(other.reply), other.reply);
+    assert.ok(/Pharmacist/.test(other.reply) && !/full name/.test(other.reply) && /option number or the role name/.test(other.reply), other.reply);
     st = { campaignId: 'c1', key: null, done: true, answers: { name: 'Ravi' } };
     await go('ok');
     const none = await go('banking', { openJobs: async () => null });
@@ -700,6 +700,27 @@ ${q}` }];
     assert.ok(!/full name/i.test(again.reply), again.reply);
     if (kept) assert.equal(kept.answers.name, 'Keerthana');
   }
-  console.log('omniEducation: all passed');
+  
+// spec 360 AI Recruitment Agent (2026-12-09), section 19: a role picked from a list continues with its own screening; "no teaching" is final; the portal on no vacancy
+{
+  const Ex = require('../src/omniwa/education');
+  let st = { campaignId: 'c1', key: null, done: true, answers: { name: 'Ravi', qualification: 'MBBS' } };
+  const go = (t, extra = {}) => Ex.reply({ campaignId: 'c1' }, t, { state: st, save: async (x) => { st = x; }, history: [], sent: [], ...extra });
+  const meds = { openJobs: async (t) => (/doctor|medical|health/.test(t) ? { list: '1. Staff Nurse - Hyderabad\n2. Consultant Doctor - Dermatologist - Hyderabad' } : null) };
+  const shown = await go('only doctor jobs, no teaching', meds);
+  assert.match(shown.reply, /Consultant Doctor/); assert.match(shown.reply, /option number or the role name/);
+  assert.equal(st.teachPref, 'NOT_INTERESTED');
+  const picked = await go('2', meds);
+  assert.match(picked.reply, /Consultant Doctor/); assert.doesNotMatch(picked.reply, /Sorry for repeating|Staff Nurse/);
+  assert.equal(st.answers.dept, 'Medical'); assert.match(st.answers.role, /Consultant Doctor/);
+  const Flow = require('../src/omniwa/educationFlow');
+  assert.equal(Flow.nextKey({ name: 'a', location: 'b', qualification: 'c', passing: 'd', dept: 'Medical' }), 'registration');
+  assert.equal(Flow.nextKey({ name: 'a', location: 'b', qualification: 'c', passing: 'd', dept: 'Medical', registration: 'Yes', dexp: '3' }), 'salary');
+  // nothing open: honest, with the portal as an optional extra
+  st = { campaignId: 'c1', key: null, done: true, answers: { name: 'Ravi' } };
+  const none = await go('any recruitment in healthcare?', { openJobs: async () => null });
+  assert.match(none.reply, /Job Portal|teamlink.teamlinks.in/);
+}
+console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -21,6 +21,12 @@ const FIELDS = [
   ['phd', 'Ph.D.', 'ph\\.? ?d\\.?( status)?'],
   ['netset', 'NET / SET / GATE', 'net|set|slet|gate'],
   ['research', 'Publications', 'publications?|research'],
+  ['role', 'Role applied for', 'role applied for|applied role'],
+  ['registration', 'Registration / licence', 'registration|licen[cs]e'],
+  ['dexp', 'Relevant experience', 'relevant experience'],
+  ['stack', 'Skills / technologies', 'skills|technologies|stack'],
+  ['plant', 'Machines / processes', 'machines|processes'],
+  ['shift', 'Shift', 'shift'],
 ];
 
 const Answers = require('./educationAnswers');

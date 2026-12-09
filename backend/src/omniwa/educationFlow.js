@@ -93,10 +93,46 @@ const RESUME_SENT = /^sent:/;
 const NOT_THIS = /\b(?:not|no|dont|don'?t|do not|never)\b(?:\s+\w+){0,2}?\s+(?:looking|interested|want(?:ed)?|need|prefer|like)\s+(?:for|in|to do|to work in|a|an|the)?\s*([a-z][a-z .&/-]{2,40}?)\s*[.!]*$/i;
 const isQuestion = (t) => QUESTION.test(String(t || '')) || ASKING.test(String(t || ''));
 const say = (te, en, tel) => (te ? tel : en);
-const stepOf = (key) => STEPS.find((s) => s[0] === key) || null;
-const nextKey = (answers) => { const s = STEPS.find(([key, when]) => answers[key] === undefined && (!when || when(answers))); return s ? s[0] : null; };
+// THE OTHER DEPARTMENTS (spec "360 AI Recruitment Agent", 2026-12-09, sections 6.3-6.5 and 19.4): a candidate who picked a Doctor / Nurse / Pharmacy, IT, Manufacturing or
+// other-industry role is asked about THAT role, never about teaching, Ph.D., NET or college documents. answers.dept says which; answers.role is the role they picked.
+const DEPT_STEPS = {
+  Medical: [
+    ['registration', null, 'Do you hold the professional registration / licence this role needs (for example the State Medical, Nursing or Pharmacy Council)? (Yes / No / Renewal in progress)', 'Ee role ki kavalsina professional registration / licence (State Medical, Nursing, Pharmacy Council) mee daggara undaa? (Yes / No / Renewal lo undi)'],
+    ['dexp', null, 'How many years of relevant experience do you have in this role, and at which hospital or institution?', 'Ee role lo mee relevant experience entha, ee hospital / institution lo?'],
+  ],
+  IT: [
+    ['dexp', null, 'How many years of relevant IT experience do you have?', 'Mee relevant IT experience entha?'],
+    ['stack', null, 'Which technologies do you mainly work on, and what was your most recent project?', 'Meeru ekkuvaga ee technologies meeda panichestaru, mee latest project enti?'],
+  ],
+  Manufacturing: [
+    ['dexp', null, 'How many years of relevant experience do you have, and in which industry or plant?', 'Mee relevant experience entha, ee industry / plant lo?'],
+    ['plant', null, 'Which machines, processes or systems have you worked on?', 'Ee machines / processes / systems meeda panichesaru?'],
+    ['shift', null, 'Which shift can you work: day, night or rotational?', 'Ee shift cheyyagalaru: day, night, rotational?'],
+  ],
+  Other: [
+    ['dexp', null, 'How many years of relevant experience do you have in this role?', 'Ee role lo mee relevant experience entha?'],
+    ['stack', null, 'Which skills or tools do you use in this role?', 'Ee role lo ee skills / tools vadutaru?'],
+  ],
+};
+const DEPT_ORDER = ['name', 'location', 'qualification', 'passing', '@dept', 'salary', 'preferred', 'working', 'notice', 'joining', 'email', 'resume', 'confirm', 'consent'];
+const ALL_STEPS = [...STEPS, ...Object.values(DEPT_STEPS).flat()];
+const stepOf = (key, dept) => (dept && DEPT_STEPS[dept] && DEPT_STEPS[dept].find((s) => s[0] === key)) || STEPS.find((s) => s[0] === key) || null;
+const nextKey = (answers) => {
+  const dept = answers && answers.dept;
+  if (dept && DEPT_STEPS[dept]) {
+    for (const k of DEPT_ORDER) {
+      for (const key of k === '@dept' ? DEPT_STEPS[dept].map((x) => x[0]) : [k]) {
+        const st = stepOf(key, dept);
+        if (answers[key] === undefined && (!st[1] || st[1](answers))) return key;
+      }
+    }
+    return null;
+  }
+  const s = STEPS.find(([key, when]) => answers[key] === undefined && (!when || when(answers)));
+  return s ? s[0] : null;
+};
 const ask = (key, te, state) => {
-  const s = stepOf(key);
+  const s = stepOf(key, state && state.answers && state.answers.dept);
   if (!s) return '';
   const q = s[te ? 3 : 2];
   if (key !== 'confirm' || !state) return q;
@@ -114,7 +150,7 @@ const VOLUNTEERED = [
  * One turn. state: { campaignId, key, answers, declined, done } (or empty). null = the ordinary answering takes this message (a question, or a chat that has not
  * started). Otherwise { reply, state, handoff?, notInterested? }.
  */
-function turn(input, state, campaignId, record) {
+function turnOnce(input, state, campaignId, record) {
   const t = String(input || '').trim();
   // A new promotion in the MIDDLE of the questions keeps the place (2026-12-04: the same question came again and again); a fresh "yes" to it, or a finished chat, starts over.
   const same = state && (state.campaignId === (campaignId || null) || ((state.key || state.field) && !starts(t)));
@@ -348,4 +384,12 @@ function turn(input, state, campaignId, record) {
 /** The question still owed, to follow an ordinary answer. */
 const again = (state) => (state && state.key ? `\n\n${ask(state.key, state.te, state)}` : '');
 
-module.exports = { STEPS, REGISTER_LINK, turn, again, isQuestion, nextKey };
+// a candidate in another department reads "employers", not "colleges" (spec 6.3-6.5)
+function turn(input, state, campaignId, record) {
+  const r = turnOnce(input, state, campaignId, record);
+  const dept = r && r.state && r.state.answers && r.state.answers.dept;
+  if (dept && r.reply) r.reply = r.reply.replace(/matching colleges/g, 'matching employers').replace(/match ayye colleges/g, 'match ayye employers');
+  return r;
+}
+
+module.exports = { STEPS, ALL_STEPS, REGISTER_LINK, turn, again, isQuestion, nextKey };
