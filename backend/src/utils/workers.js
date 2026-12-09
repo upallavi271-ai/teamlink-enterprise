@@ -332,6 +332,19 @@ function attribute(req, fus, evs, person) {
     const lead = sourcedByLead(evs);
     if (lead) { recruiter = person(lead.actorUserId, lead.actorName); seat = clean(lead.actorPositionCode) || null; }
   }
+  // THE RECRUITER WHO ADDED IT (founder 2026-12-09: "divya - adhi medical maneesha profile. bhavna dhanalo endhuku vachinhi"): with no
+  // recruiter follow-up yet (only the BDE's automatic "chase the client" task), the recruiter who put the person on this requirement
+  // comes before the requirement's first recruiter - a requirement shared across teams no longer hands that recruiter's profile to
+  // the other team. Portal / import rows have no recruiter as their first step and keep the old order. Education is left out: its
+  // seats decide whose profile it is (founder 2026-11-28, edu-seats).
+  let byAdder = false;
+  if (!recruiter && !/^education/i.test(String(r.department || ''))) {
+    const first = (evs || [])[0];
+    if (first && !first.fromStage && first.actorUserId && realActor(first) && roleOfLabel(first.actorRole) === 'RECRUITER') {
+      const p = person(first.actorUserId, first.actorName);
+      if (p) { recruiter = p; seat = clean(first.actorPositionCode) || null; byAdder = true; }
+    }
+  }
   if (!recruiter && r.recruiterId) {
     recruiter = person(r.recruiterId);
     seat = r.positionCode || null;
@@ -347,6 +360,8 @@ function attribute(req, fus, evs, person) {
   let tl = tlFu ? person(tlFu.tlUserId, tlFu.tlName) : null;
   if (!tl && (r.tlId || r.tl)) tl = person(r.tlId, r.tl);
   if (!tl) { const e = evOf('TL'); if (e) tl = person(e.actorUserId, e.actorName); }
+  // ...and under that recruiter's own team lead, not the requirement's (or the BDE task's copy of it)
+  if (byAdder) { const own = teamLeadOf(person, recruiter, null); if (own) tl = own; }
   // An Education seat names its team's TL: the seat on the work, else the seat the recruiter sat in when they last worked it.
   // It replaces a blank TL, the manager, or the two team TLs written the wrong way round; any other TL on the work (a former
   // TL who led the team then) is kept - history stays as it was.

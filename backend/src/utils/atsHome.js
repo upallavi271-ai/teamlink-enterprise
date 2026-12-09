@@ -301,7 +301,7 @@ async function loadWorld(appWhere, reqWhere, today) {
     const r = reqById.get(a.requirementId) || null;
     a.requirement = r; // nextAction / isInternal read it
     const req = r || {};
-    const attrReq = { recruiterId: recruiterOfReq(r), tlId: req.tlId, tl: req.tl, bdeId: req.bdeId, positionCode: req.positionCode };
+    const attrReq = { recruiterId: recruiterOfReq(r), tlId: req.tlId, tl: req.tl, bdeId: req.bdeId, positionCode: req.positionCode, department: req.department };
     const who = W.attribute(attrReq, fuBy.get(a.id) || [], evBy.get(a.id) || [], dir.person);
     // THE JOINING'S CREDIT (founder 2026-11-10): a Joined row is shown and counted under who got them Selected, not under whoever has
     // the candidate now; live rows stay with who follows them up now (they are the one to act)
