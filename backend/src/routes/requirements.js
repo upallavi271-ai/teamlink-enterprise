@@ -4440,6 +4440,15 @@ router.post('/:id/portal-sync', require('../utils/postingGuard').requirePosting(
 // Templated job description built from the requirement + client — the
 // prototype's jobDescriptionHtml(). Saved onto description, which is what the
 // public Job Portal (routes/public.js) already shows candidates.
+// THE JD IN THE FOUNDER'S FORMAT (2026-12-09) for the requirement page's "Job description" window: every section, a missing fact blank
+// (the window shows it as "—"); the client's own name, as the page already shows it.
+router.get('/:id/jd', async (req, res) => {
+  const requirement = await prisma.requirement.findUnique({ where: { id: req.params.id }, include: { client: true } });
+  if (!requirement) return res.status(404).json({ error: 'Requirement not found' });
+  const base = `${req.protocol}://${req.get('host')}`;
+  return res.json(await require('../utils/jdFormat').jdOf(requirement, { base, internalView: true })); // eslint-disable-line global-require
+});
+
 router.post('/:id/generate-jd', require('../utils/postingGuard').requirePosting('ats', 'requirements', 'Job Posting', 'edit'), async (req, res) => {
   // OWNERSHIP, not only scope (review #3 access audit): seeing a requirement
   // is not being on its chain — the same rule as PUT /:id (requirementPermissions).
@@ -4449,53 +4458,10 @@ router.post('/:id/generate-jd', require('../utils/postingGuard').requirePosting(
   const requirement = await prisma.requirement.findUnique({ where: { id: req.params.id }, include: { client: true } });
   if (!requirement) return res.status(404).json({ error: 'Requirement not found' });
 
-  // The prototype's jobDescriptionHtml() (line 6398): the JD is assembled from
-  // the requirement's own recorded fields, in this section order, rather than
-  // from boilerplate. Rendered as plain text so it can be stored in SQLite and
-  // served by the public job portal.
-  const list = (v) => String(v || '').split(',').map((s) => s.trim()).filter(Boolean);
-  const skills = list(requirement.skills);
-  const goodToHave = list(requirement.goodToHaveSkills);
-  const row = (k, v) => (v ? `${k}: ${v}` : null);
-
-  const description = [
-    requirement.title,
-    `${requirement.internal ? 'Internal TeamLink hiring' : requirement.client ? requirement.client.name : '—'} · ` +
-      `${requirement.location || '—'} · ${requirement.workMode || '—'}`,
-    '',
-    'About the role',
-    requirement.jobDescription || requirement.description || 'No description recorded yet.',
-    ...(requirement.responsibilities ? ['', 'Responsibilities', requirement.responsibilities] : []),
-    ...(requirement.qualifications ? ['', 'Qualifications', requirement.qualifications] : []),
-    '',
-    'Skills',
-    `${skills.join(', ') || '—'} (mandatory)`,
-    `${goodToHave.join(', ') || '—'} (good to have)`,
-    '',
-    'Details',
-    ...[
-      row('Experience', requirement.experience),
-      row('Relevant experience', requirement.relevantExperience),
-      row('Education', requirement.education),
-      row('Location', requirement.location),
-      row('Preferred location', requirement.preferredLocation),
-      row('Work mode', requirement.workMode),
-      row('Employment type', requirement.employmentType),
-      row('Salary range', requirement.salary),
-      row('Notice period', requirement.noticePeriodMax),
-      row('Joining timeline', requirement.joiningTimeline),
-      row('Openings', requirement.openings),
-      row('Closing date', requirement.closingDate),
-      row('Target date', requirement.targetDate),
-    ].filter(Boolean),
-    ...(!requirement.internal && requirement.client
-      ? [
-        '',
-        'About the client',
-        [requirement.client.name, requirement.client.industry, requirement.client.location].filter(Boolean).join(' · '),
-      ]
-      : []),
-  ].join('\n');
+  // THE JD FORMAT (founder 2026-12-09, utils/jdFormat.js): the 20 sections + the industry's extra points, from the requirement's own
+  // fields; a line with no fact is left out and the client is "Confidential" (this text can go on the job portal / careers page).
+  const base = `${req.protocol}://${req.get('host')}`;
+  const { text: description } = await require('../utils/jdFormat').jdOf(requirement, { base, internalView: false }); // eslint-disable-line global-require
 
   const updated = await prisma.requirement.update({ where: { id: requirement.id }, data: { description } });
   await logAudit({ userId: req.user.id, action: 'Job description generated', entity: 'Requirement', entityId: requirement.id });

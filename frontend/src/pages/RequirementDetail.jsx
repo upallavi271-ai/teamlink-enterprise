@@ -62,6 +62,7 @@ import { JobStatusChip, jobNoteOf } from '../components/jobs/reqStatus.jsx';
 import EditTemplateButton from '../components/jobs/EditTemplateButton.jsx';
 import RequirementBulk from '../components/jobs/RequirementBulk.jsx';
 import '../components/clients/ccr.css';
+import './jdFormat.css'; // the JD format window (founder 2026-12-09)
 // resume_: matching candidates with the 3-number match — shown as the first
 // tab of RequirementMatchTabs (components/resume/MatchSplit.jsx inside).
 // Rejections (spec 2026-10-03 §A2): [Matching] [Previously rejected, but a good fit] [Rejected on this job].
@@ -116,7 +117,47 @@ const list = (value) => String(value || '').split(',').map((s) => s.trim()).filt
 // The prototype's jobDescriptionHtml() (line 6398): the same document, shown
 // internally with the closing date and the client blurb, and candidate-facing
 // without them.
-function JobDescription({ requirement: r, forCandidate }) {
+// THE JD FORMAT (founder 2026-12-09, backend utils/jdFormat.js): the 20 sections + the industry's extra points, from the requirement's
+// own fields; a fact not recorded shows "—". The older layout below stays only if the format cannot be loaded.
+function JdFormat({ requirement: r, fallback }) {
+  const [jd, setJd] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setJd(null); setFailed(false);
+    api.get(`/requirements/${r.id}/jd`).then((res) => { if (live) setJd(res.data); }).catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [r.id, r.updatedAt]);
+  if (failed) return fallback;
+  if (!jd) return <div className="small-muted">Loading the job description…</div>;
+  const dash = <span className="cell-muted">—</span>;
+  return (
+    <div className="jdf">
+      <h2 className="jdf-h">JOB DESCRIPTION (JD)</h2>
+      {jd.sections.map((s) => (
+        <section key={s.no} className="jdf-sec">
+          <div className="jdf-t">{`${s.no}. ${s.title}`}</div>
+          {s.kind === 'fields' && (
+            <ul className="jdf-list">
+              {s.items.map(([k, v]) => <li key={k}><b>{k}:</b> {v || dash}</li>)}
+            </ul>
+          )}
+          {s.kind === 'bullets' && (s.items.length ? <ul className="jdf-list">{s.items.map((t) => <li key={t}>{t}</li>)}</ul> : <div>{dash}</div>)}
+          {s.kind === 'steps' && <ol className="jdf-steps">{s.items.map((t) => <li key={t}>{t}</li>)}</ol>}
+          {s.kind === 'text' && (s.text ? <p className="jdf-p">{s.text}</p> : <div>{dash}</div>)}
+          {s.note && <div className="small-muted jdf-note">{s.note}</div>}
+        </section>
+      ))}
+      <div className="jdf-end">END OF JOB DESCRIPTION</div>
+    </div>
+  );
+}
+
+function JobDescription(props) {
+  return <JdFormat requirement={props.requirement} fallback={<JobDescriptionOld {...props} />} />;
+}
+
+function JobDescriptionOld({ requirement: r, forCandidate }) {
   const row = (k, v) => (v ? <div className="kv" key={k}><span className="k">{k}</span><span>{v}</span></div> : null);
   return (
     <div style={{ border: '1px solid var(--line)', borderRadius: 10, padding: 20, background: '#fff' }}>

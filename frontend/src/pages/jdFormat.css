@@ -1,0 +1,10 @@
+/* THE JD FORMAT (RequirementDetail.jsx JdFormat, founder 2026-12-09): plain document, the app's own colours */
+.jdf{border:1px solid var(--line,#dde3ec);border-radius:10px;padding:20px 22px;background:#fff;font-size:13px;line-height:1.6}
+.jdf-h{font-size:16px;margin:0 0 12px;letter-spacing:.3px}
+.jdf-sec{margin:0 0 12px}
+.jdf-t{font-weight:700;margin:0 0 4px;color:var(--navy,#1f3864)}
+.jdf-list,.jdf-steps{margin:0;padding-left:20px}
+.jdf-list li,.jdf-steps li{margin:1px 0}
+.jdf-p{margin:0;white-space:pre-line}
+.jdf-note{margin-top:2px;font-size:12px}
+.jdf-end{margin-top:14px;font-weight:700;font-size:12px;color:var(--ink-soft,#53637a)}
