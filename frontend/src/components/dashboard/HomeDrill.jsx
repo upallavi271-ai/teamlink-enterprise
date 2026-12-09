@@ -141,7 +141,7 @@ function DropRows({ rows, onClose }) {
       <thead><tr><th>Candidate</th><th>Requirement</th><th>Client</th><th>Joined</th><th>Dropped</th><th>Reason</th><th>Replacement</th><th aria-label="Open" /></tr></thead>
       <tbody>{rows.map((r) => (
         <tr key={r.id}>
-          <td><b className="hd-name">{r.candidate}</b>{r.recruiter && <div className="hd-sub">{r.recruiter}{r.recruiterSeat ? ` · ${r.recruiterSeat}` : ''}</div>}<ReplacementTags row={r} onlyFor /></td>
+          <td><b className="hd-name">{r.candidate}</b><RejTimes r={r} />{r.recruiter && <div className="hd-sub">{r.recruiter}{r.recruiterSeat ? ` · ${r.recruiterSeat}` : ''}</div>}<ReplacementTags row={r} onlyFor /></td>
           <td>{r.requirement}{r.reqCode && <div className="hd-sub">{r.reqCode}</div>}</td>
           <td>{r.client || '—'}</td>
           <td>{r.dropKind === 'nojoin' ? <span className="cell-muted">Did not join</span> : (r.joinedOn ? longDay(r.joinedOn) : <span className="cell-muted">—</span>)}</td>
@@ -335,7 +335,7 @@ function Rows({ data, onClose, onRoll, rollBusy }) {
         <thead><tr><th>Candidate</th><th>Requirement</th><th>Client</th>{invCol && <th>Invoice</th>}<th>Step</th>{ivCol && <th>Interview</th>}<th>{joinList ? 'Joining date' : 'Due'}</th>{joinList && <th>Roll status</th>}<th>Updated</th><th aria-label="Open" /></tr></thead>
         <tbody>{rows.map((r) => (
           <tr key={r.id}>
-            <td><b className="hd-name">{r.candidate}</b>{(r.recruiter || (bdeView && r.bde)) && <div className="hd-sub">{r.recruiter ? `${r.recruiter}${r.recruiterSeat ? ` · ${r.recruiterSeat}` : ''}` : r.bde}</div>}<ReplacementTags row={r} onlyFor /></td>
+            <td><b className="hd-name">{r.candidate}</b><RejTimes r={r} />{(r.recruiter || (bdeView && r.bde)) && <div className="hd-sub">{r.recruiter ? `${r.recruiter}${r.recruiterSeat ? ` · ${r.recruiterSeat}` : ''}` : r.bde}</div>}<ReplacementTags row={r} onlyFor /></td>
             <td>{r.requirement}{r.reqCode && <div className="hd-sub">{r.reqCode}</div>}</td>
             <td>{r.client || '—'}</td>
             {invCol && <td style={{ minWidth: 220, maxWidth: 320 }}><InvoiceCell v={r.invoice} /></td>}
@@ -357,7 +357,7 @@ function Rows({ data, onClose, onRoll, rollBusy }) {
         <thead><tr><th>Candidate</th><th>Requirement</th><th>Client</th><th>Recruiter</th><th>Joining date</th></tr></thead>
         <tbody>{rows.map((r) => (
           <tr key={r.id}>
-            <td><b className="hd-name">{r.candidate}</b></td>
+            <td><b className="hd-name">{r.candidate}</b><RejTimes r={r} /></td>
             <td>{r.requirement}{r.reqCode && <div className="hd-sub">{r.reqCode}</div>}</td>
             <td>{r.client || '—'}</td>
             <td>{r.recruiter ? `${r.recruiter}${r.recruiterSeat ? ` · ${r.recruiterSeat}` : ''}` : <span className="cell-muted">—</span>}</td>
@@ -424,7 +424,7 @@ function Rows({ data, onClose, onRoll, rollBusy }) {
   if (k === 'event') {
     return (
       <table className="hd-tbl"><thead><tr><th>Candidate</th><th>Requirement</th><th>Moved from</th><th>To</th><th>By</th><th>When</th><th aria-label="Open" /></tr></thead>
-        <tbody>{rows.map((r) => <tr key={r.id}><td><b className="hd-name">{r.candidate}</b></td><td>{r.requirement}</td><td>{r.from}</td><td><StatusChip status={r.to} /></td><td>{r.by || '—'}</td><td className="hd-sub">{dateTime(r.at)}</td><td><OpenLink to={`/candidates/${r.candidateId}`} onClose={onClose} /></td></tr>)}</tbody>
+        <tbody>{rows.map((r) => <tr key={r.id}><td><b className="hd-name">{r.candidate}</b><RejTimes r={r} /></td><td>{r.requirement}</td><td>{r.from}</td><td><StatusChip status={r.to} /></td><td>{r.by || '—'}</td><td className="hd-sub">{dateTime(r.at)}</td><td><OpenLink to={`/candidates/${r.candidateId}`} onClose={onClose} /></td></tr>)}</tbody>
       </table>
     );
   }
@@ -636,6 +636,12 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose }
 }
 
 // WHY REJECTED (founder 2026-12-04: "reject ithey, endhuku reject ani reason vundali kadha"): who said no, the reason, and the step it happened at
+// Rejected on two or more requirements, anywhere in the company (founder 2026-12-09: "ey candidate enni times reject ayyaaru ani
+// dashboard lo teliyali"); hover lists the requirements.
+function RejTimes({ r }) {
+  if (!r || !(r.rejectedTimes >= 2)) return null;
+  return <span className="hd-rej" title={['Rejected on:', ...(r.rejectedOn || [])].join('\n')}>Rejected {r.rejectedTimes} times</span>;
+}
 function RejectWhy({ w }) {
   if (!w) return null;
   const reason = w.reason || 'No reason recorded';

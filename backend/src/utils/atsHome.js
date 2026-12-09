@@ -43,6 +43,7 @@ const crypto = require('crypto');
 const prisma = require('../db');
 const V = require('./atsVocab');
 const NA = require('./nextAction');
+const RT = require('./rejectTimes'); // how many times a person was rejected (founder 2026-12-09)
 const AS = require('./atsAlertSettings');
 const {
   applicationWhere, requirementWhere, clientWhere, atsScopeOf: scopeOf, employeeWhere, invoiceWhere, isBdeTl,
@@ -1987,6 +1988,7 @@ const SCOPE_CHIP = { recruiter: 'Me', hr: 'Me', bde: 'My clients', tl: 'My team'
 
 async function buildHome(user, req) {
   const P = profiler();
+  await RT.load().catch(() => null); // how many times each person was rejected (utils/rejectTimes.js)
   const c = await context(user, req);
   P.mark('context');
   // ?fresh=1 right after a bulk action: read the rows again, now.
@@ -2085,6 +2087,8 @@ async function buildHome(user, req) {
     return inPeriod(at, c.period) && !rejBulk.has(NA.istDay(at));
   });
   addSet(b, 'rejected-in', { kind: 'app', title: `Rejected ${c.word}`, ids: ids(rejectedList) });
+  // the people among them rejected on two or more requirements (utils/rejectTimes.js) - the card says how many
+  const rejRepeat = new Set(rejectedList.filter((x) => RT.peek(x.a.candidateId)).map((x) => x.a.candidateId)).size;
   const T = {
     ...(ranged ? {
       openJobs: (label = `Requirements added ${c.word}`) => tile('open-jobs', label, newJobList.length, 'range', { drill: 'open-jobs-new', sub: `${fmtN(openJobs.length)} open right now (all dates)`, zero: `No new requirements ${c.word}` }),
@@ -2095,7 +2099,7 @@ async function buildHome(user, req) {
     people0: (label = 'In process') => tile('people', label, people.length, 'now', { drill: 'people', sub: added(c.period) ? `${fmtN(added(c.period))} added ${c.word}` : null, zero: 'Nobody in process' }),
     interviews: (label = `Interviews ${c.word}`) => tile('interviews', label, interviews.length, 'range', { drill: 'interviews', delta: delta(c, interviews.length, interviewsIn(c.prev).length), zero: everTracked ? 'No interviews scheduled' : 'Not tracked yet' }),
     selected0: (label = 'Selected, not joined') => tile('selected', label, selected.length, 'now', { drill: 'selected', sub: selectedIn(c.period) ? `${fmtN(selectedIn(c.period))} selected ${c.word}` : null, zero: 'Nobody waiting to join' }),
-    rejected: (label = `Rejected ${c.word}`) => tile('rejected', label, rejectedList.length, 'range', { drill: 'rejected-in', goodWhen: 'down', zero: `Nobody rejected ${c.word}` }),
+    rejected: (label = `Rejected ${c.word}`) => tile('rejected', label, rejectedList.length, 'range', { drill: 'rejected-in', goodWhen: 'down', zero: `Nobody rejected ${c.word}`, sub: rejRepeat ? `${fmtN(rejRepeat)} of them rejected more than once` : null }),
     joined: (label = `Joined ${c.word}`) => tile('joined', label, joined.length, 'range', {
       drill: 'joined', delta: delta(c, joined.length, joinedPrev),
       ...(leftOfJoined.length ? { stillWorking: joined.length, left: { n: leftOfJoined.length, drill: 'joined-left', text: `${fmtN(leftOfJoined.length)} left after joining (shown under Dropped)` } } : {}),
@@ -3747,6 +3751,8 @@ function appRowOf(x, extra, clientDesk) {
     updatedAt: new Date(Math.max(msOf(x.a.createdAt), ...(x.evs || []).map((e) => Number(e.at) || 0))),
     createdAt: x.a.createdAt,
     ...(x.na ? dueExtra(x.na) : { dueKey: 'closed' }),
+    // rejected on two or more requirements, anywhere in the company (founder 2026-12-09: "enni times reject ayyaaru ani teliyali")
+    ...(RT.peek(x.a.candidateId) ? { rejectedTimes: RT.peek(x.a.candidateId).n, rejectedOn: RT.peek(x.a.candidateId).list.slice(0, 10) } : {}),
     ...(extra || {}),
   };
 }
@@ -3850,6 +3856,7 @@ async function setRows(user, b, set) {
 }
 
 async function homeList(user, b, setId, q = {}) {
+  await RT.load().catch(() => null); // the "Rejected N times" chip on each person's row (utils/rejectTimes.js)
   // The sections that load on their own (Team leads · Open jobs · one job).
   if (setId === '__tls' && b.kx) return tlsList(user, b);
   if (setId === '__jobs' && b.kx) return jobsList(user, b, q);
