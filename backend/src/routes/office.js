@@ -2788,6 +2788,14 @@ router.post('/', async (req, res) => {
   if (wanted !== 'PENDING') Object.assign(data, { approvedById: req.user.id, approvedAt: now, approvedBy: actor });
   if (wanted === 'PAID') Object.assign(data, { paidById: req.user.id, paidAt: now });
   if (wanted === 'REIMBURSED') Object.assign(data, { reimbursedById: req.user.id, reimbursedAt: now });
+  // Founder 2026-12-09: an expense entered as already paid with the date 1 Sep showed the day it was typed (7 Dec, "marked") as its payment date.
+  // The date entered is when it was paid (a past or today date; never a future one).
+  if (wanted === 'PAID' || wanted === 'REIMBURSED') {
+    const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+    const given = String(req.body.paymentDate || '').slice(0, 10);
+    const day = isRealDay(given) ? given : expenseDate;
+    if (isRealDay(day) && day <= today) data.paymentDate = day;
+  }
   const expense = await createWithCode(data);
   if (quick && req.body.frequency === 'Monthly') await rememberMonthly(expense, req.user);
   // Spec 21: "Expense Created" with the Expense ID and what was recorded.
