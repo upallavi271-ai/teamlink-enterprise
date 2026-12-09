@@ -127,6 +127,7 @@ const isImmediate = (notice, availability) => IMMEDIATE.test(String(notice || ''
 // years of experience: the same bands as routes/candidates.js expBandOf
 const YEAR_BANDS = [['0-1', 0, 1], ['1-3', 1, 3], ['3-5', 3, 5], ['5-10', 5, 10], ['10+', 10, Infinity]];
 const YEAR_KEYS = [...YEAR_BANDS.map((b) => b[0]), 'none'];
+const NOTICE_KEYS = ['imm', 'd15', 'd30', 'd60', 'd90', 'gt90', 'serving', 'none'];
 const yearsOf = (y) => {
   if (y === null || y === undefined || y === '') return null;
   const n = Number(y);
@@ -163,6 +164,9 @@ function parse(q = {}, user = null) {
   const exp = csv(q.exp).map((x) => x.toLowerCase()).filter((x) => ['fresher', 'experienced'].includes(x));
   if (exp.length === 1) f.exp = exp[0];
   if (['1', 'yes', 'true'].includes(String(q.immediate || '').toLowerCase())) f.immediate = true;
+  // NOTICE PERIOD (founder 2026-12-09): the Candidates page's bands (utils/candidateFilters.js noticeBandOf)
+  const nb = csv(q.noticeIn).filter((b) => NOTICE_KEYS.includes(b));
+  if (nb.length && nb.length < NOTICE_KEYS.length) f.noticeIn = new Set(nb);
   const yb = csv(q.expYears).filter((b) => YEAR_KEYS.includes(b));
   if (yb.length && yb.length < YEAR_KEYS.length) f.expYears = new Set(yb);
   const num = (v) => (v === undefined || v === null || String(v).trim() === '' || !Number.isFinite(Number(v)) ? null : Math.max(0, Number(v)));
@@ -174,12 +178,13 @@ function parse(q = {}, user = null) {
   return f;
 }
 const yearsSet = (f) => !!(f && (f.expYears || f.expFrom !== undefined || f.expTo !== undefined));
-const any = (f) => !!(f && (f.location || f.positions || f.exp || f.immediate || f.jobType || f.locCur || f.locPref || yearsSet(f)));
-const candidateOnly = (f) => !!(f && (f.exp || f.immediate || f.locCur || f.locPref || yearsSet(f)));
+const any = (f) => !!(f && (f.location || f.positions || f.exp || f.immediate || f.noticeIn || f.jobType || f.locCur || f.locPref || yearsSet(f)));
+const candidateOnly = (f) => !!(f && (f.exp || f.immediate || f.noticeIn || f.locCur || f.locPref || yearsSet(f)));
 // the person's own facts: freshers / experienced, immediate joiner, years of experience (band and From-To)
 function personOk(f, c) {
   if (f.exp && c.exp !== f.exp) return false;
   if (f.immediate && !c.imm) return false;
+  if (f.noticeIn && !f.noticeIn.has(c.nb || 'none')) return false;
   if (f.locCur && !(c.cur && f.locCur.has(c.cur.toLowerCase()))) return false;
   if (f.locPref && !(c.pref || []).some((x) => f.locPref.has(x.toLowerCase()))) return false;
   if (f.expYears && !f.expYears.has(yearBandOf(c.yrs))) return false;
@@ -200,7 +205,7 @@ async function build() {
   ]);
   const client = new Map(clients.map((c) => [c.id, { city: cityOf(c.location) || cityOf(c.billingAddress) }]));
   const req = new Map(reqs.map((r) => [r.id, { city: cityOf(r.location) || ((client.get(r.clientId) || {}).city) || null, clientId: r.clientId, band: bandOf(r.openings), type: hiringTypeOf(r.employmentType) || null }]));
-  const cand = new Map(cands.map((c) => [c.id, { city: cityOf(c.location), exp: expOf(c.experienceYears), imm: isImmediate(c.noticePeriod, c.availability), yrs: yearsOf(c.experienceYears), cur: CF.cityOf(c.location), pref: CF.citiesOf(c.preferredLocation) }]));
+  const cand = new Map(cands.map((c) => [c.id, { city: cityOf(c.location), exp: expOf(c.experienceYears), imm: isImmediate(c.noticePeriod, c.availability), nb: CF.noticeBandOf(c.noticePeriod), yrs: yearsOf(c.experienceYears), cur: CF.cityOf(c.location), pref: CF.citiesOf(c.preferredLocation) }]));
   const reqsOfCand = new Map(); const candsOfReq = new Map();
   apps.forEach((a) => {
     if (!reqsOfCand.has(a.candidateId)) reqsOfCand.set(a.candidateId, []);
@@ -306,10 +311,11 @@ async function options(user = null, { candidateIds = null } = {}) {
   ix.client.forEach((c) => add(c.city));
   const locations = [...n.entries()].filter(([, c]) => c >= (ix === ix0 ? 2 : 1)).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 300).map(([value, count]) => ({ value, label: value, count }));
   const bandN = new Map(); ix.req.forEach((r) => { if (r.band) bandN.set(r.band, (bandN.get(r.band) || 0) + 1); });
-  let fresher = 0; let experienced = 0; let immediate = 0; const yearN = new Map();
+  let fresher = 0; let experienced = 0; let immediate = 0; const yearN = new Map(); const noticeN = new Map();
   ix.cand.forEach((c) => {
     if (c.exp === 'fresher') fresher += 1; else if (c.exp === 'experienced') experienced += 1;
     if (c.imm) immediate += 1;
+    noticeN.set(c.nb || 'none', (noticeN.get(c.nb || 'none') || 0) + 1);
     const yb = yearBandOf(c.yrs); yearN.set(yb, (yearN.get(yb) || 0) + 1);
   });
   return {
@@ -317,6 +323,7 @@ async function options(user = null, { candidateIds = null } = {}) {
     positions: BANDS.map((b) => ({ value: b, label: b === '1' ? '1 position' : `${b} positions`, count: bandN.get(b) || 0 })),
     exp: [{ value: 'fresher', label: 'Freshers', count: fresher }, { value: 'experienced', label: 'Experienced', count: experienced }],
     immediate,
+    notice: NOTICE_KEYS.map((k) => ({ value: k, label: CF.NOTICE_LABELS[k] || k, count: noticeN.get(k) || 0 })),
     ...(priv ? { curLocations: listOf(curN), prefLocations: listOf(prefN) } : {}),
     expYears: YEAR_KEYS.map((b) => ({ value: b, label: b === 'none' ? 'Not recorded' : `${b} years`, count: yearN.get(b) || 0 })),
     // with how many requirements carry each (today all 902 are Full Time, so Part Time reads 0 - honest, not broken)

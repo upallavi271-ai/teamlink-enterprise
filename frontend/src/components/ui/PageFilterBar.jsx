@@ -48,12 +48,13 @@ export const DATE_RANGES = PRESETS;
 // MORE FILTERS (founder 2026-12-09): Location (where the person lives OR where the job / client is), Employment type (jobType),
 // Number of positions, Freshers / Experienced, Immediate joiners, Years of experience (bands 0-1 ... 10+ / Not recorded, and your own
 // From-To years: expYears, expFrom, expTo) - the server rules are in backend utils/atsMoreFilters.js
-const KEYS = ['department', 'range', 'from', 'to', 'clientId', 'recruiterId', 'bdeId', 'jobType', 'city', 'positions', 'exp', 'immediate', 'expYears', 'expFrom', 'expTo', 'locCur', 'locPref'];
+const KEYS = ['department', 'range', 'from', 'to', 'clientId', 'recruiterId', 'bdeId', 'jobType', 'city', 'positions', 'exp', 'immediate', 'expYears', 'expFrom', 'expTo', 'locCur', 'locPref', 'noticeIn'];
 export const EMPTY_FILTERS = Object.freeze({
   department: '', range: '', from: '', to: '', clientId: '', recruiterId: '', bdeId: '', jobType: '', city: '', positions: '', exp: '', immediate: '',
   expYears: '', expFrom: '', expTo: '',
   // Current / Preferred location of the person (the Candidates page's own two filters, founder 2026-12-09)
   locCur: '', locPref: '',
+  noticeIn: '', // notice period bands (the ATS Dashboard, founder 2026-12-09)
 });
 
 // The dates a range stands for, in IST days. {} for "any time".
@@ -66,7 +67,7 @@ export function rangeDates(range, from, to, now = new Date()) {
 export function filterParams(value) {
   const v = value || {};
   const out = {};
-  ['department', 'clientId', 'recruiterId', 'bdeId', 'jobType', 'city', 'positions', 'exp', 'immediate', 'expYears', 'expFrom', 'expTo', 'locCur', 'locPref'].forEach((k) => { if (v[k] !== undefined && v[k] !== null && v[k] !== '') out[k] = v[k]; });
+  ['department', 'clientId', 'recruiterId', 'bdeId', 'jobType', 'city', 'positions', 'exp', 'immediate', 'expYears', 'expFrom', 'expTo', 'locCur', 'locPref', 'noticeIn'].forEach((k) => { if (v[k] !== undefined && v[k] !== null && v[k] !== '') out[k] = v[k]; });
   if (v.range) {
     // an unfinished or backwards custom range is not sent (the bar says why); the list stays as it was
     if (v.range === 'custom' && dateProblem(v.from, v.to)) return out;
@@ -228,7 +229,7 @@ function YearsRange({ from, to, onChange, stacked }) {
 // set (so Clear shows); onClear = what Clear does when it must also reset them.
 export default function PageFilterBar({
   value: valueProp, onChange: onChangeProp, show, options, facetModule = 'requirements', facetParams, className = '',
-  ranges, children, extraSet = false, onClear, multiClient = false, multiDept = false, multiPeople = false, moreCandidateId = '',
+  ranges, children, extraSet = false, onClear, multiClient = false, multiDept = false, multiPeople = false, moreCandidateId = '', noticeBands = false,
   stacked = false, // the name above each box (the Clients page look), 2026-12-03
 }) {
   const { user } = useAuth() || {};
@@ -281,7 +282,7 @@ export default function PageFilterBar({
     const [kind, id] = [v.slice(0, 3), v.slice(4)];
     return set(kind === 'rec' ? { recruiterId: id, bdeId: '' } : { bdeId: id, recruiterId: '' });
   };
-  const anySet = !!(value.department || value.range || value.clientId || value.recruiterId || value.bdeId || value.jobType || value.city || value.positions || value.exp || value.immediate || value.expYears || value.expFrom || value.expTo || value.locCur || value.locPref || extraSet);
+  const anySet = !!(value.department || value.range || value.clientId || value.recruiterId || value.bdeId || value.jobType || value.city || value.positions || value.exp || value.immediate || value.expYears || value.expFrom || value.expTo || value.locCur || value.locPref || value.noticeIn || extraSet);
   const peopleList = peopleOpts.filter((o) => Number(o.count) > 0 || o.value === personValue);
   const groups = [...new Set(peopleList.map((o) => o.group || ''))];
 
@@ -369,7 +370,11 @@ export default function PageFilterBar({
         <label className="lph-facet">
           <span className="lph-facet-lbl">Experience</span>
           <Combo value={value.exp || ''} onChange={(e) => set({ exp: e.target.value })}>
-            {EXP_CHOICES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            {/* with how many people each (founder 2026-12-09: "fresher ahh experienced ahh ... display avvali") */}
+            {EXP_CHOICES.map(([k, l]) => {
+              const n = k && more && Array.isArray(more.exp) ? (more.exp.find((o) => o.value === k) || {}).count : undefined;
+              return <option key={k} value={k}>{n !== undefined ? `${l} (${Number(n).toLocaleString('en-IN')})` : l}</option>;
+            })}
           </Combo>
         </label>
       )}
@@ -379,11 +384,16 @@ export default function PageFilterBar({
       )}
       {/* a page that already has its own experience Min-Max box (Candidates) passes show.yearsRange = false */}
       {want.years && !(show && show.yearsRange === false) && <YearsRange stacked={stacked} from={value.expFrom} to={value.expTo} onChange={(patch) => set(patch)} />}
-      {want.immediate && (
+      {/* NOTICE PERIOD in bands with counts, in place of Joining (the ATS Dashboard, founder 2026-12-09); Immediate is its first band */}
+      {want.immediate && noticeBands && (
+        <MultiSelect stacked={stacked} label="Notice period" plural="periods" allLabel="Any notice period" hideZero={false} value={value.noticeIn || ''} onChange={(v) => set({ noticeIn: v })}
+          options={(more && more.notice) || []} loading={!more} title="The person's notice period, as written on the profile" />
+      )}
+      {want.immediate && !noticeBands && (
         <label className="lph-facet">
           <span className="lph-facet-lbl">Joining</span>
           <Combo value={value.immediate || ''} onChange={(e) => set({ immediate: e.target.value })}>
-            {IMMEDIATE_CHOICES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            {IMMEDIATE_CHOICES.map(([k, l]) => <option key={k} value={k}>{k && more && more.immediate !== undefined ? `${l} (${Number(more.immediate).toLocaleString('en-IN')})` : l}</option>)}
           </Combo>
         </label>
       )}

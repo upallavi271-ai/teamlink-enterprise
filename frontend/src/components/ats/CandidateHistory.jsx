@@ -83,7 +83,7 @@ export default function CandidateHistory({ candidateId, embedded = false }) {
           <h4>Rejections: {d.rejectedBy.map((r) => `${r.by} (${r.count})`).join(', ')}</h4>
           {d.rejections.map((r, i) => (
             // eslint-disable-next-line react/no-array-index-key
-            <div className="hx-line" key={i}><span>{r.requirement}: <b>{r.by}</b>{r.stageLabel ? ` at “${r.stageLabel}”` : ''}{r.reason ? ` — ${r.reason}` : ''}</span><span>{fmtDay(r.day)}</span></div>
+            <div className="hx-line" key={i}><span>{r.requirement}{r.client ? ` · ${r.client}` : ''}: <b>{r.by}</b>{r.stageLabel ? ` at “${r.stageLabel}”` : ''}{r.reason ? ` — ${r.reason}` : ''}</span><span>{fmtDay(r.day)}</span></div>
           ))}
         </div>
       )}

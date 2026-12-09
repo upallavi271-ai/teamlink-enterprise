@@ -479,7 +479,7 @@ export default function AtsHome() {
   const clearAll = () => setSp((prev) => {
     const p = new URLSearchParams(prev);
     // (2026-12-09 "clear filters chesthunte povatledhu": the bar's Location / Experience / Positions / Joining filters stayed on)
-    ['department', 'range', 'from', 'to', 'clientId', 'recruiterId', 'bdeId', 'jobType', 'city', 'positions', 'exp', 'immediate', 'expYears', 'expFrom', 'expTo', 'locCur', 'locPref',
+    ['department', 'range', 'from', 'to', 'clientId', 'recruiterId', 'bdeId', 'jobType', 'city', 'positions', 'exp', 'immediate', 'expYears', 'expFrom', 'expTo', 'locCur', 'locPref', 'noticeIn',
       ...EXTRA_FILTERS.map(([k]) => k)].forEach((k) => p.delete(k));
     return p;
   }, { replace: true });
@@ -659,7 +659,7 @@ export default function AtsHome() {
             {showDept && (
               <MultiSelect label="Department" allLabel={deptAllText} value={joinDeptValue(f.department, extra.eduTeam)} onChange={pickDeptTeams} options={deptOptionsWithTeams(deptList.map((o) => ({ value: o.value, label: deptText(o) })), { show: hasEduTeams })} />
             )}
-            <PageFilterBar multiClient multiPeople moreCandidateId={extra.candidateId || ''} className="av4-pfb" value={f} onChange={setF} show={{ ...show, department: false, jobType: true }} options={barOptions} ranges={RANGES} extraSet={Object.keys(extra).length > 0} onClear={clearAll}>
+            <PageFilterBar multiClient multiPeople noticeBands moreCandidateId={extra.candidateId || ''} className="av4-pfb" value={f} onChange={setF} show={{ ...show, department: false, jobType: true }} options={barOptions} ranges={RANGES} extraSet={Object.keys(extra).length > 0} onClear={clearAll}>
               {tlOptions}
               {candOptions}
             </PageFilterBar>

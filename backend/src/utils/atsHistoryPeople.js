@@ -603,7 +603,7 @@ async function candidateHistory(viewerUser, candidateId) {
   };
   const rejectedBy = new Map();
   rejected.forEach((r) => rejectedBy.set(r.drop.typeLabel, (rejectedBy.get(r.drop.typeLabel) || 0) + 1));
-  const rejections = rejected.map((r) => ({ candidateApplicationId: r.applicationId, requirement: personRow(r, reqById).requirement, by: r.drop.typeLabel, byName: r.drop.byName, reason: r.drop.reason, stageLabel: r.drop.stageLabel, day: r.drop.day }));
+  const rejections = rejected.map((r) => ({ candidateApplicationId: r.applicationId, requirement: personRow(r, reqById).requirement, client: personRow(r, reqById).client || '', by: r.drop.typeLabel, byName: r.drop.byName, reason: r.drop.reason, stageLabel: r.drop.stageLabel, day: r.drop.day }));
 
   // ---- one time-ordered timeline
   const tl = [];
