@@ -304,3 +304,8 @@
 .av4 .av4-pic-n.is-grey b{color:var(--ink-soft)}
 .av4 .av4-pic-n.is-zero{opacity:.55}
 .av4 .av4-pic .ak-bars{padding-bottom:6px}
+/* a card with a line under it that opens its own list (Rejected: rejected more than once, 2026-12-09) */
+.v4-tilewrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.v4-tilewrap > .ak-kpi { flex: 1; }
+.v4-tilemore { align-self: flex-start; background: none; border: 0; padding: 0 4px; font-size: 12px; font-weight: 600; color: #c62828; cursor: pointer; text-align: left; }
+.v4-tilemore:hover { text-decoration: underline; }

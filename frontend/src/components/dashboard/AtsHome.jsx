@@ -101,6 +101,7 @@ function Kpis({ w, onDrill }) {
           <div className="ah-tile-l">{t.label}</div>
           <Num value={t.value} drill={t.drill} onDrill={onDrill} zero={t.zero} className="ah-tile-n" />
           {t.value > 0 && t.sub && <div className="ah-tile-s">{t.sub}</div>}
+          {t.more && <div className="ah-tile-s"><button type="button" className="link-btn" onClick={() => onDrill(t.more.drill)}>{t.more.text}</button></div>}
           {t.left && <div className="ah-tile-s">Still working: {fmt(t.stillWorking != null ? t.stillWorking : t.value)} · <button type="button" className="link-btn" onClick={() => onDrill(t.left.drill)}>{t.left.text}</button></div>}
           <Delta d={t.delta} />
         </div>

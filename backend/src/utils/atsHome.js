@@ -2088,7 +2088,16 @@ async function buildHome(user, req) {
   });
   addSet(b, 'rejected-in', { kind: 'app', title: `Rejected ${c.word}`, ids: ids(rejectedList) });
   // the people among them rejected on two or more requirements (utils/rejectTimes.js) - the card says how many
-  const rejRepeat = new Set(rejectedList.filter((x) => RT.peek(x.a.candidateId)).map((x) => x.a.candidateId)).size;
+  const rejRepeatIds = new Set(rejectedList.filter((x) => RT.peek(x.a.candidateId)).map((x) => x.a.candidateId));
+  const rejRepeat = rejRepeatIds.size;
+  // ...and their list (founder 2026-12-09: "multiple times reject ayia profiles"): every rejection of those people this login can see,
+  // whatever its date, the most-rejected person first, each person's rows together
+  if (rejRepeat) {
+    const everRejected = (x) => x.a.stage === 'REJECTED' || (x.evs || []).some((v) => v.to === 'REJECTED');
+    const rows = sel.filter((x) => rejRepeatIds.has(x.a.candidateId) && everRejected(x))
+      .sort((p, q) => (RT.peek(q.a.candidateId).n - RT.peek(p.a.candidateId).n) || String(p.cand || "").localeCompare(String(q.cand || "")) || String(p.a.candidateId).localeCompare(String(q.a.candidateId)));
+    addSet(b, 'rejected-repeat', { kind: 'app', title: `Rejected more than once (${fmtN(rejRepeat)} ${rejRepeat === 1 ? 'person' : 'people'})`, ids: ids(rows) });
+  }
   const T = {
     ...(ranged ? {
       openJobs: (label = `Requirements added ${c.word}`) => tile('open-jobs', label, newJobList.length, 'range', { drill: 'open-jobs-new', sub: `${fmtN(openJobs.length)} open right now (all dates)`, zero: `No new requirements ${c.word}` }),
@@ -2099,7 +2108,7 @@ async function buildHome(user, req) {
     people0: (label = 'In process') => tile('people', label, people.length, 'now', { drill: 'people', sub: added(c.period) ? `${fmtN(added(c.period))} added ${c.word}` : null, zero: 'Nobody in process' }),
     interviews: (label = `Interviews ${c.word}`) => tile('interviews', label, interviews.length, 'range', { drill: 'interviews', delta: delta(c, interviews.length, interviewsIn(c.prev).length), zero: everTracked ? 'No interviews scheduled' : 'Not tracked yet' }),
     selected0: (label = 'Selected, not joined') => tile('selected', label, selected.length, 'now', { drill: 'selected', sub: selectedIn(c.period) ? `${fmtN(selectedIn(c.period))} selected ${c.word}` : null, zero: 'Nobody waiting to join' }),
-    rejected: (label = `Rejected ${c.word}`) => tile('rejected', label, rejectedList.length, 'range', { drill: 'rejected-in', goodWhen: 'down', zero: `Nobody rejected ${c.word}`, sub: rejRepeat ? `${fmtN(rejRepeat)} of them rejected more than once` : null }),
+    rejected: (label = `Rejected ${c.word}`) => tile('rejected', label, rejectedList.length, 'range', { drill: 'rejected-in', goodWhen: 'down', zero: `Nobody rejected ${c.word}`, more: rejRepeat ? { drill: 'rejected-repeat', text: `${fmtN(rejRepeat)} of them rejected more than once →` } : null }),
     joined: (label = `Joined ${c.word}`) => tile('joined', label, joined.length, 'range', {
       drill: 'joined', delta: delta(c, joined.length, joinedPrev),
       ...(leftOfJoined.length ? { stillWorking: joined.length, left: { n: leftOfJoined.length, drill: 'joined-left', text: `${fmtN(leftOfJoined.length)} left after joining (shown under Dropped)` } } : {}),

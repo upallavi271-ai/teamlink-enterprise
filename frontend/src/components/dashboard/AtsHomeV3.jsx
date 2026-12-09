@@ -79,11 +79,13 @@ export function Cards({ w, onDrill, prevWord }) {
             onClick={t.drill && t.value ? () => onDrill(t.drill) : undefined}
           />
         );
-        if (!t.left) return card;
+        // a line under the card that opens its own list: t.left (Joined: left after joining), t.more (Rejected: rejected more than once)
+        const link = t.left || t.more;
+        if (!link) return card;
         return (
           <div key={t.id} className="ahv3-cardwrap">
             {card}
-            <button type="button" className="link-btn small-muted" style={{ fontSize: 12, marginTop: 2 }} onClick={() => onDrill(t.left.drill)}>{t.left.text}</button>
+            <button type="button" className="link-btn small-muted" style={{ fontSize: 12, marginTop: 2 }} onClick={() => onDrill(link.drill)}>{link.text}</button>
           </div>
         );
       })}

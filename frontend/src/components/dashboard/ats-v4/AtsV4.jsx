@@ -124,7 +124,7 @@ function Tile({ t, onDrill, prevWord }) {
   const pct = !quiet && d && typeof d.pct === 'number' && Number.isFinite(d.pct) ? d.pct : undefined;
   const sub = t.value ? (t.sub || (!quiet && d ? d.text : null)) : t.zero;
   const title = [t.help, t.value ? t.sub : null, d && !quiet ? d.text : null].filter(Boolean).join(' · ') || undefined;
-  return (
+  const tile = (
     <KpiTile
       icon={icon}
       tone={t.tone === 'red' && t.value ? 'red' : tone}
@@ -137,6 +137,14 @@ function Tile({ t, onDrill, prevWord }) {
       title={title}
       onClick={t.drill && t.value ? () => onDrill(t.drill) : undefined}
     />
+  );
+  // a line under the card that opens its own list (Rejected: "5 of them rejected more than once →", founder 2026-12-09)
+  if (!(t.more && t.more.drill && t.value)) return tile;
+  return (
+    <div className="v4-tilewrap">
+      {tile}
+      <button type="button" className="v4-tilemore" onClick={() => onDrill(t.more.drill)}>{t.more.text}</button>
+    </div>
   );
 }
 
