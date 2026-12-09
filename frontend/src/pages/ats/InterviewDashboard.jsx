@@ -29,7 +29,7 @@ const when = (iso) => {
   return `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
 };
 const initials = (name) => String(name || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
-const HUES = ['#2563EB', '#0E9AA7', '#8B5CF6', '#EC4899', '#F59E0B', '#1D4ED8'];
+const HUES = ['#0A74BD', '#0E9AA7', '#8B5CF6', '#EC4899', '#F59E0B', '#07548A'];
 const hueOf = (name) => HUES[[...String(name || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % HUES.length];
 
 const Icon = ({ d, size = 18 }) => (
@@ -75,13 +75,13 @@ function Kpi({ label, value, change, icon, color, soft, points }) {
 
 function Donut({ totals }) {
   const total = totals.total || 0;
-  const parts = [['completed', '#2563EB'], ['pending', '#F59E0B'], ['rescheduled', '#8B5CF6'], ['other', '#94A3B8']];
+  const parts = [['completed', '#0A74BD'], ['pending', '#F59E0B'], ['rescheduled', '#8B5CF6'], ['other', '#94A3B8']];
   let at = 0;
   const stops = parts.map(([k, c]) => { const from = at; at += total ? (totals[k] / total) * 100 : 0; return `${c} ${from}% ${at}%`; });
   const pct = (n) => (total ? `${Math.round((n / total) * 100)}%` : '–');
   return (
     <div className="idb-donut-wrap">
-      <div className="idb-donut" style={{ background: total ? `conic-gradient(${stops.join(',')})` : '#EDF1F8' }} role="img" aria-label="Interview status split">
+      <div className="idb-donut" style={{ background: total ? `conic-gradient(${stops.join(',')})` : '#E9F0F7' }} role="img" aria-label="Interview status split">
         <div><b>{total ? pct(totals.completed) : '–'}</b><span>completed</span></div>
       </div>
       <ul className="idb-legend">
@@ -92,7 +92,7 @@ function Donut({ totals }) {
 }
 
 function Trend({ series }) {
-  const lines = [['total', 'Scheduled', '#2563EB'], ['completed', 'Completed', '#0E9AA7'], ['rescheduled', 'Rescheduled', '#8B5CF6']];
+  const lines = [['total', 'Scheduled', '#0A74BD'], ['completed', 'Completed', '#0E9AA7'], ['rescheduled', 'Rescheduled', '#8B5CF6']];
   const max = Math.max(1, ...lines.flatMap(([k]) => series[k]));
   const n = series.labels.length;
   const x = (i) => 40 + (n > 1 ? (i * 540) / (n - 1) : 270);
@@ -101,7 +101,7 @@ function Trend({ series }) {
     <>
       <div className="idb-legend-row">{lines.map(([, t, c]) => <span key={t}><i style={{ background: c }} />{t}</span>)}</div>
       <svg viewBox="0 0 600 224" width="100%" role="img" aria-label="Interviews over time">
-        {[20, 76, 133, 190].map((gy) => <line key={gy} x1="40" x2="580" y1={gy} y2={gy} stroke="#E4E9F2" />)}
+        {[20, 76, 133, 190].map((gy) => <line key={gy} x1="40" x2="580" y1={gy} y2={gy} stroke="#DCE6F0" />)}
         {[0, 1, 2, 3].map((t) => <text key={t} x="32" y={190 - t * 56.7 + 4} fontSize="10" fill="#5B6B86" textAnchor="end">{Math.round((max * t) / 3)}</text>)}
         {series.labels.map((l, i) => (n <= 7 || i % 1 === 0) && <text key={l + i} x={x(i)} y="212" fontSize="10.5" fill="#5B6B86" textAnchor="middle">{l}</text>)}
         {lines.map(([k, , c]) => <polyline key={k} points={series[k].map((v, i) => `${x(i)},${y(v)}`).join(' ')} fill="none" stroke={c} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />)}
@@ -113,7 +113,7 @@ function Trend({ series }) {
 
 function Roles({ roles }) {
   const top = Math.max(1, ...roles.map((r) => r.n));
-  const colors = ['#2563EB', '#0E9AA7', '#8B5CF6', '#F59E0B', '#EC4899'];
+  const colors = ['#0A74BD', '#0E9AA7', '#8B5CF6', '#F59E0B', '#EC4899'];
   return (
     <div className="idb-roles">
       {roles.map((r, i) => (
@@ -139,8 +139,8 @@ function Insights({ s }) {
   const i = s.insights;
   const items = [];
   items.push(s.completionRate === null
-    ? { icon: 'check', color: '#1D4ED8', soft: '#E8EEFF', title: 'Completion rate', text: 'No interviews in this period yet.' }
-    : { icon: 'check', color: '#1D4ED8', soft: '#E8EEFF', title: `Completion rate ${s.completionRate}%`, text: `${nf(s.totals.completed)} of ${nf(s.totals.total)} interviews are done${s.change.completed !== null ? `, ${s.change.completed >= 0 ? 'up' : 'down'} ${Math.abs(s.change.completed)}% on the previous period` : ''}.` });
+    ? { icon: 'check', color: '#07548A', soft: '#E3F2FD', title: 'Completion rate', text: 'No interviews in this period yet.' }
+    : { icon: 'check', color: '#07548A', soft: '#E3F2FD', title: `Completion rate ${s.completionRate}%`, text: `${nf(s.totals.completed)} of ${nf(s.totals.total)} interviews are done${s.change.completed !== null ? `, ${s.change.completed >= 0 ? 'up' : 'down'} ${Math.abs(s.change.completed)}% on the previous period` : ''}.` });
   const alerts = [];
   if (i.soon) alerts.push(`${nf(i.soon)} start in the next 48 hours`);
   if (i.overdue) alerts.push(`${nf(i.overdue)} are past their time and not marked done`);
@@ -250,8 +250,8 @@ export default function InterviewDashboard() {
       {s && (
         <>
           <div className="idb-grid4">
-            <Kpi label="Total Interviews" value={s.totals.total} change={s.change.total} icon="cal" color="#2563EB" soft="#EAF1FF" points={s.series.total} />
-            <Kpi label="Completed" value={s.totals.completed} change={s.change.completed} icon="check" color="#1D4ED8" soft="#E8EEFF" points={s.series.completed} />
+            <Kpi label="Total Interviews" value={s.totals.total} change={s.change.total} icon="cal" color="#0A74BD" soft="#E3F2FD" points={s.series.total} />
+            <Kpi label="Completed" value={s.totals.completed} change={s.change.completed} icon="check" color="#07548A" soft="#E3F2FD" points={s.series.completed} />
             <Kpi label="Pending" value={s.totals.pending} change={s.change.pending} icon="clock" color="#F59E0B" soft="#FFF4DC" points={s.series.pending} />
             <Kpi label="Rescheduled" value={s.totals.rescheduled} change={s.change.rescheduled} icon="rep" color="#8B5CF6" soft="#F1EBFF" points={s.series.rescheduled} />
           </div>

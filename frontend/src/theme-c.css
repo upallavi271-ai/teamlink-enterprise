@@ -205,3 +205,4 @@ body .card,body .panel,body .ak-kpi,body .ak-panel,body .sc-card,body .statitem,
 body .cboard-card,body .cpl.cv4 .cboard-card{border-top:1.5px solid var(--card-gold);border-right:1.5px solid var(--card-gold);border-bottom:1.5px solid var(--card-gold)}
 body .acd-card{border-right-color:var(--card-gold);border-bottom-color:var(--card-gold);border-left-color:var(--card-gold)}
 body .ak-kpi.ak-click:hover,body .stat-cell[data-goto]:hover,body .statitem[data-goto]:hover{border-color:#B8860B}
+body .idb-card{border:1.5px solid var(--card-gold)}
