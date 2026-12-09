@@ -94,7 +94,10 @@ async function ruleFor(user, audience) {
 
   if (audience === 'clients') {
     if (r.global || atsRole === 'BDE' || r.bdeTl || atsRole === 'MANAGER') {
-      return { audience, allowed: true, mode: 'direct', kind: 'primary', purposes: null, reason: null };
+      // the number / address itself only for the Super Admin, Purna Sir and the BDE team (founder 2026-12-09); an Admin or a Manager still
+      // reaches the client, THROUGH TeamLink, without seeing it
+      const sees = require('./clientContactSeers').seesClientContacts(user); // eslint-disable-line global-require
+      return { audience, allowed: true, mode: sees ? 'direct' : 'masked', kind: 'primary', purposes: null, reason: null };
     }
     // The Assistant Manager does not see client phone numbers or e-mail addresses: contact goes THROUGH TeamLink.
     if (atsRole === 'ASSISTANT_MANAGER') return { audience, allowed: true, mode: 'masked', kind: 'primary', purposes: null, reason: null };

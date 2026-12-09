@@ -26,7 +26,8 @@ const DENIED = { error: "This action isn't included in your role's permissions" 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const isAdmin = (u) => ['SUPER_ADMIN', 'ADMIN'].includes(u.role);
 const isClientUser = (u) => [u.role, u.atsRole].includes('CLIENT') || [u.role, u.atsRole].includes('CANDIDATE');
-const levelOf = (u) => require('../utils/clientRedact').clientLevelFor(u); // eslint-disable-line global-require
+// 'fullnc' = everything but the phones / mail ids (utils/clientContactSeers.js): the Contacts list then shows names and roles only
+const levelOf = (u) => { const R = require('../utils/clientRedact'); return R.contactLevel(u, R.clientLevelFor(u)); }; // eslint-disable-line global-require
 
 router.use(requireAuth);
 router.use(requireProduct('ats'));

@@ -136,6 +136,12 @@ function redactClientRow(o, level) {
     return out;
   }
   if (level === 'full') return o;
+  // 'full' for a login that may not see the client's phones / mail ids (utils/clientContactSeers.js, founder 2026-12-09)
+  if (level === 'fullnc') {
+    const out = { ...o };
+    require('./clientContactSeers').CLIENT_REACH_FIELDS.forEach((k) => { delete out[k]; }); // eslint-disable-line global-require
+    return out;
+  }
   if (level === 'billing') {
     const out = { ...o };
     [...CLIENT_CONTACT_DETAIL_FIELDS, ...CLIENT_CONTACT_NAME_FIELDS].forEach((k) => { delete out[k]; });
@@ -247,10 +253,13 @@ function redactClients(value, depth = 0, level = 'min') {
   return out;
 }
 
+// 'full' without the phones / mail ids for a login outside utils/clientContactSeers.js
+const contactLevel = (user, level) => (level === 'full' && !require('./clientContactSeers').seesClientContacts(user) ? 'fullnc' : level); // eslint-disable-line global-require
+
 // For routes/clients.js: one client record (or a list of them) as this login
 // may see it.
 function redactClientFor(user, client) {
-  const level = isClientLogin(user) ? 'client' : clientLevelFor(user);
+  const level = contactLevel(user, isClientLogin(user) ? 'client' : clientLevelFor(user));
   if (Array.isArray(client)) return client.map((c) => redactClientRow(c, level));
   return redactClientRow(client, level);
 }
@@ -266,7 +275,7 @@ function clientFieldGuard(req, res, next) {
     const flags = privacyFlagsFor(user);
     const cut = flags ? sanitizeAts(body, flags) : body;
     if (level === 'full' && isClientLogin(user)) return json(redactClients(cut, 0, 'client'));
-    if (level === 'full') return json(cut);
+    if (level === 'full') return json(contactLevel(user, level) === 'fullnc' ? redactClients(cut, 0, 'fullnc') : cut);
     return json(redactClients(cut, 0, level));
   };
   next();
@@ -292,6 +301,7 @@ module.exports = {
   redactClientFor,
   redactClientRow,
   clientLevelFor,
+  contactLevel,
   stripInternalForBde,
   CLIENT_SAFE_FIELDS,
   CLIENT_OVERVIEW_FIELDS,

@@ -433,7 +433,8 @@ async function viewerPolicy(user) {
       // A Manager / Assistant Manager edits jobs in their own scope now
       // (per-role spec 2026-10-03) — no longer the view-only reading.
       jd: role === 'accounts' ? 'view' : 'full',
-      clientContact: role === 'accounts' ? null : (level === 'full' ? 'full' : level === 'names' ? 'names' : null),
+      // phones / mail ids only for the Super Admin, Purna Sir and the BDE team (utils/clientContactSeers.js, founder 2026-12-09)
+      clientContact: role === 'accounts' ? null : (level === 'full' ? (require('../utils/clientContactSeers').seesClientContacts(user) ? 'full' : 'names') : level === 'names' ? 'names' : null), // eslint-disable-line global-require
       pipeline: role === 'recruiter' ? 'own' : role === 'tl' ? 'team' : role === 'accounts' ? 'view' : 'all',
       commercial,
       assign,
