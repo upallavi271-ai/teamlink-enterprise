@@ -18,7 +18,7 @@
   "maskableIconUrl": "https://teamlink.teamlinks.in/tl-app-icons/client-maskable-512.png",
   "splashScreenFadeOutDuration": 300,
   "signingKey": { "path": "./upload.keystore", "alias": "upload" },
-  "appVersionName": "1.0.0",
+  "appVersion": "1.0.0",
   "appVersionCode": 1,
   "shortcuts": [
     { "name": "Posts to approve", "shortName": "Posts", "url": "https://teamlink.teamlinks.in/client-posts?source=play", "chosenIconUrl": "https://teamlink.teamlinks.in/tl-app-icons/client-192.png" },
@@ -33,5 +33,5 @@
   "isChromeOSOnly": false,
   "isMetaQuest": false,
   "fullScopeUrl": "https://teamlink.teamlinks.in/",
-  "minSdkVersion": 21
+  "minSdkVersion": 24
 }
