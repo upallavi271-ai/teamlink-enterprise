@@ -21,7 +21,7 @@ async function ensure() {
 }
 
 const mayWrite = (u) => A.has('mayAiMarketing')(u);
-const CONTACT = { companyName: 60, tagline: 60, phone: 24, location: 44, website: 40, email: 48, services: 220 };
+const CONTACT = { companyName: 60, tagline: 60, phone: 24, location: 80, website: 40, email: 48, services: 220 };
 const DEFAULT_BLUE = '#0b5ed7';
 const one = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
 const slug = (v) => one(v, 60).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');

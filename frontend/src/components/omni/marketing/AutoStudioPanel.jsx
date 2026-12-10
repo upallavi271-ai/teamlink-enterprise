@@ -28,7 +28,7 @@ const BASIC_SIZES = [{ key: '1:1', label: 'Square post 1080 x 1080', platforms: 
 const baseShape = (a) => { const [w, h] = String(a).split(':').map(Number); const r = w / h; return r < 0.7 ? '9:16' : r < 0.9 ? '4:5' : r < 1.2 ? '1:1' : '16:9'; };
 const START_SIZE = { banner: '1:1', poster: '4:5', insta: '4:5' };
 const LOGO_MAX = 300 * 1024;
-const CONTACT_FIELDS = [['companyName', 'NAME ON THE POSTER', 60, 'TeamLink Consultants'], ['tagline', 'LINE UNDER THE LOGO', 60, 'Your Recruitment Partner for a Better Tomorrow'], ['phone', 'PHONE', 24, '90000 00000'], ['location', 'PLACE', 44, 'Kukatpally, Hyderabad'], ['website', 'WEBSITE', 40, 'www.example.com'], ['email', 'E-MAIL', 48, 'hr@example.com']];
+const CONTACT_FIELDS = [['companyName', 'NAME ON THE POSTER', 60, 'TeamLink Consultants'], ['tagline', 'LINE UNDER THE LOGO', 60, 'Your Recruitment Partner for a Better Tomorrow'], ['phone', 'PHONE', 24, '90000 00000'], ['location', 'PLACE', 80, 'Kukatpally, Hyderabad'], ['website', 'WEBSITE', 40, 'www.example.com'], ['email', 'E-MAIL', 48, 'hr@example.com']];
 const shapeOf = (aspect) => { const [w, h] = aspect.split(':').map(Number); return h > w * 1.1 ? 'portrait' : w > h * 1.1 ? 'landscape' : 'square'; };
 const AI_REFUSED = /billing|quota|limit|not ready|not connected|permission|api key|exceeded|payment|credit/i;
 // one-press starting ideas for a post (they only fill the idea and the heading; the person can change both)
