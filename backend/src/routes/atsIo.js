@@ -2295,8 +2295,16 @@ router.get('/more-filters/ids', guarded(async (req, res) => {
   const MF = require('../utils/atsMoreFilters'); // eslint-disable-line global-require
   const mf = MF.parse(req.query || {}, req.user);
   const kind = ['client', 'requirement', 'candidate', 'application'].includes(String(req.query.kind)) ? String(req.query.kind) : 'client';
-  if (!MF.any(mf)) return res.json({ all: true, ids: [] });
-  return res.json({ all: false, ids: await MF.idsWhere(mf, kind) });
+  // ?onCandidate= (clients only, founder 2026-12-10 note 10): the clients this person was sent to or is being worked for
+  const onCand = kind === 'client' ? String(req.query.onCandidate || '').split(',').filter(Boolean).slice(0, 50) : [];
+  if (!MF.any(mf) && !onCand.length) return res.json({ all: true, ids: [] });
+  let ids = MF.any(mf) ? await MF.idsWhere(mf, kind) : null;
+  if (onCand.length) {
+    const apps = await prisma.application.findMany({ where: { candidateId: { in: onCand } }, select: { requirement: { select: { clientId: true } } } });
+    const their = [...new Set(apps.map((a) => a.requirement && a.requirement.clientId).filter(Boolean))];
+    ids = ids ? their.filter((id) => ids.includes(id)) : their;
+  }
+  return res.json({ all: false, ids });
 }));
 router.get('/facets/:module', guarded(async (req, res) => {
   const out = await facetsFor(req.params.module, req.user, req.query || {});

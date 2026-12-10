@@ -1673,6 +1673,16 @@ function homeKey(req) {
   const keys = Object.keys(q).filter((k) => !DRILL_PARAM(k)).sort();
   return `${req.user.id}|${req.viewAs ? 'va' : ''}|${JSON.stringify(keys.map((k) => [k, q[k]]))}`;
 }
+// the complete history box (founder 2026-12-10, utils/atsFeed.js): ?kind=&search=&show= + the dashboard's own filters and dates
+router.get('/ats/home/history', ...ATS_BOARD_GUARDS, async (req, res, next) => {
+  try {
+    return res.json(await asBoardSubject(req, (u) => atsHome.historyFeed(u, req.query)));
+  } catch (err) {
+    if (err.boardRefusal) return res.status(err.status).json({ error: err.message });
+    if (err.status === 400 || err.name === 'RangeError400') return res.status(400).json({ error: err.message });
+    return next(err);
+  }
+});
 router.get('/ats/home/list', ...ATS_BOARD_GUARDS, async (req, res, next) => {
   try {
     // The board the page just drew (same login, same filters) is reused for a

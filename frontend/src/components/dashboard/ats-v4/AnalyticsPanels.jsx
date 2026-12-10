@@ -68,17 +68,17 @@ export function FillPanel({ w, onDrill }) {
   const [by, setBy] = useState('departments');
   const rows = w[by] || [];
   return (
-    <Panel title="Fill rate" sub={`${w.rate === null ? '—' : `${w.rate}%`} filled · ${fmt(w.filled)} of ${fmt(w.positions)} positions · ${w.note}`} icon="check" className="av4-an" flush
+    <Panel title="Positions and vacancies" sub={`${w.rate === null ? '—' : `${w.rate}%`} filled · ${fmt(w.filled)} of ${fmt(w.positions)} positions · ${w.note}`} icon="check" className="av4-an" flush
       extra={(
-        <div className="av4-seg" role="tablist" aria-label="Fill rate by">
+        <div className="av4-seg" role="tablist" aria-label="Positions by">
           <button type="button" role="tab" aria-selected={by === 'departments'} className={by === 'departments' ? 'is-on' : ''} onClick={() => setBy('departments')}>Department</button>
           <button type="button" role="tab" aria-selected={by === 'recruiters'} className={by === 'recruiters' ? 'is-on' : ''} onClick={() => setBy('recruiters')}>Recruiter</button>
         </div>
       )}>
-      {!rows.length ? <div className="av4-note" style={{ padding: 12 }}>No requirement raised in the last 6 months.</div> : (
+      {!rows.length ? <div className="av4-note" style={{ padding: 12 }}>No open requirement.</div> : (
         <div className="av4-scroll">
           <table className="ak-table av4-tbl av4-antbl">
-            <thead><tr><th>{by === 'departments' ? 'Department' : 'Recruiter'}</th><th className="num">Open requirements</th><th className="num">Positions</th><th className="num">Filled</th><th>Fill %</th></tr></thead>
+            <thead><tr><th>{by === 'departments' ? 'Department' : 'Recruiter'}</th><th className="num">Open requirements</th><th className="num">Positions</th><th className="num">Filled</th><th className="num">Vacant</th>{w.freshWord ? <th className="num">{`New requirements ${w.freshWord}`}</th> : null}<th>Fill %</th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.label}>
@@ -86,9 +86,17 @@ export function FillPanel({ w, onDrill }) {
                   <td className="num"><N v={r.requirements} drill={r.drillReqs} onDrill={onDrill} /></td>
                   <td className="num">{fmt(r.positions)}</td>
                   <td className="num"><N v={r.filled} drill={r.drillFilled} onDrill={onDrill} /></td>
+                  <td className="num"><N v={r.vacant} drill={r.drillVacant} onDrill={onDrill} /></td>
+                  {w.freshWord ? <td className="num"><N v={r.fresh} drill={r.drillFresh} onDrill={onDrill} /></td> : null}
                   <td><span className="av4-fillbar"><span style={{ width: `${Math.min(100, r.rate || 0)}%` }} /></span> {r.rate === null ? '—' : `${r.rate}%`}</td>
                 </tr>
               ))}
+              {by === 'departments' && rows.length > 1 && (
+                <tr className="av4-total">
+                  <td><b>All departments</b></td><td className="num"><b>{fmt(w.requirements)}</b></td><td className="num"><b>{fmt(w.positions)}</b></td><td className="num"><b>{fmt(w.filled)}</b></td>
+                  <td className="num"><b>{fmt(w.positions - w.filled)}</b></td>{w.freshWord ? <td className="num"><b>{fmt(w.fresh)}</b></td> : null}<td><b>{w.rate === null ? '—' : `${w.rate}%`}</b></td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

@@ -362,8 +362,8 @@ export default function PageFilterBar({
           options={more.prefLocations} title="Places the person is willing to work in (the same list as Candidates & Pipeline)" />
       )}
       {wantEmployment && (
-        <MultiSelect stacked={stacked} label="Employment type" title="The requirement's employment type (Full Time, Part Time ...)" allLabel="All types" hideZero={false} value={value.jobType || ''} onChange={(v) => set({ jobType: v })}
-          options={related(((more && more.employmentTypes) || ['Full Time', 'Part Time', 'Contract', 'Temporary', 'Internship']).map((t) => (typeof t === 'string' ? { value: t, label: t } : t)), value.jobType)} />
+        <MultiSelect stacked={stacked} label="Employment type" title="The requirement's employment type, or what somebody joined it as (Full Time, Part Time, On Roll ...)" allLabel="All types" hideZero={false} value={value.jobType || ''} onChange={(v) => set({ jobType: v })}
+          options={related(((more && more.employmentTypes) || ['Full Time', 'Part Time', 'On Roll', 'Contract', 'Temporary', 'Internship']).map((t) => (typeof t === 'string' ? { value: t, label: t } : t)), value.jobType)} />
       )}
       {want.positions && (
         <MultiSelect stacked={stacked} label="Positions" allLabel="Any number" hideZero={false} value={value.positions || ''} onChange={(v) => set({ positions: v })}

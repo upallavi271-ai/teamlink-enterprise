@@ -308,4 +308,5 @@
 .v4-tilewrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .v4-tilewrap > .ak-kpi { flex: 1; }
 .v4-tilemore { align-self: flex-start; background: none; border: 0; padding: 0 4px; font-size: 12px; font-weight: 600; color: #c62828; cursor: pointer; text-align: left; }
+.v4-tilemore.is-blue { color: #1d4ed8; }
 .v4-tilemore:hover { text-decoration: underline; }

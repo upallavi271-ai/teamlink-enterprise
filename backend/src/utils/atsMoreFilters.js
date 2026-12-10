@@ -198,26 +198,52 @@ function personOk(f, c) {
 // ---- the index -------------------------------------------------------------------------------------------------------
 const MAX_AGE = 3 * 60 * 1000;
 let IDX = null; let IDX_AT = 0; let IDX_P = null;
+const ROLL_TYPE = { 'full time': 'Full Time', 'part time': 'Part Time', 'on roll': 'On Roll' };
+const rollTypeOf = (v) => ROLL_TYPE[String(v || '').trim().toLowerCase()] || null;
+// the type of one person on one requirement: what was marked when they joined (On Roll also keeps the requirement's own type), else the requirement's
+function appTypeOk(ix, f, candidateId, requirementId) {
+  const t = ix.typesOfApp.get(`${candidateId}|${requirementId}`);
+  if (t && f.jobType.has(t)) return true;
+  if (t && t !== 'On Roll') return false;
+  return f.jobType.has((ix.req.get(requirementId) || {}).type);
+}
+// a requirement's types: its own, and those somebody joined it as
+const reqTypeOk = (ix, f, requirementId) => f.jobType.has((ix.req.get(requirementId) || {}).type) || [...(ix.joinTypesOfReq.get(requirementId) || [])].some((t) => f.jobType.has(t));
+// marked on a joining now: the next answer reads it at once
+function touch() { IDX = null; IDX_AT = 0; }
 async function build() {
-  const [cands, reqs, clients, apps] = await Promise.all([
-    prisma.candidate.findMany({ select: { id: true, location: true, preferredLocation: true, experienceYears: true, noticePeriod: true, availability: true } }),
+  const [cands, reqs, clients, apps, recs] = await Promise.all([
+    prisma.candidate.findMany({ select: { id: true, location: true, preferredLocation: true, experienceYears: true, noticePeriod: true, availability: true, preferredEmploymentType: true } }),
     prisma.requirement.findMany({ select: { id: true, location: true, clientId: true, openings: true, employmentType: true } }),
     prisma.client.findMany({ select: { id: true, location: true, billingAddress: true } }),
-    prisma.application.findMany({ select: { id: true, candidateId: true, requirementId: true } }),
+    prisma.application.findMany({ select: { id: true, candidateId: true, requirementId: true, rollStatus: true } }),
+    // the Joining record's own Employment type (it starts as the requirement's, so only a different one says something)
+    prisma.$queryRawUnsafe('SELECT "applicationId", "employmentType" FROM "JoiningRecord" WHERE "employmentType" IS NOT NULL').catch(() => []),
   ]);
   const client = new Map(clients.map((c) => [c.id, { city: cityOf(c.location) || cityOf(c.billingAddress) }]));
   const req = new Map(reqs.map((r) => [r.id, { city: cityOf(r.location) || ((client.get(r.clientId) || {}).city) || null, clientId: r.clientId, band: bandOf(r.openings), type: hiringTypeOf(r.employmentType) || null }]));
-  const cand = new Map(cands.map((c) => [c.id, { city: cityOf(c.location), exp: expOf(c.experienceYears), imm: immOf(c), nb: immOf(c) ? 'imm' : CF.noticeBandOf(c.noticePeriod), yrs: yearsOf(c.experienceYears), cur: CF.cityOf(c.location), pref: CF.citiesOf(c.preferredLocation) }]));
+  const cand = new Map(cands.map((c) => [c.id, { city: cityOf(c.location), exp: expOf(c.experienceYears), imm: immOf(c), nb: immOf(c) ? 'imm' : CF.noticeBandOf(c.noticePeriod), yrs: yearsOf(c.experienceYears), cur: CF.cityOf(c.location), pref: CF.citiesOf(c.preferredLocation), type: hiringTypeOf(c.preferredEmploymentType) || null }]));
   const reqsOfCand = new Map(); const candsOfReq = new Map();
+  // JOINED AS FULL TIME / PART TIME / ON ROLL (founder 2026-12-10: "candidate full time ga join ayithe, dashboard dropdown automatic ga update
+  // avvaali"): what was marked on the joining counts as that application's type, beside the requirement's own
+  const typesOfApp = new Map(); const joinTypesOfReq = new Map();
+  const recType = new Map(recs.map((r) => [r.applicationId, hiringTypeOf(r.employmentType)]).filter(([, t]) => t && t !== 'Full Time'));
+  const key2 = (candidateId, requirementId) => `${candidateId}|${requirementId}`;
   apps.forEach((a) => {
     if (!reqsOfCand.has(a.candidateId)) reqsOfCand.set(a.candidateId, []);
     reqsOfCand.get(a.candidateId).push(a.requirementId);
+    const t = rollTypeOf(a.rollStatus) || recType.get(a.id) || null;
+    if (t) {
+      typesOfApp.set(key2(a.candidateId, a.requirementId), t);
+      if (!joinTypesOfReq.has(a.requirementId)) joinTypesOfReq.set(a.requirementId, new Set());
+      joinTypesOfReq.get(a.requirementId).add(t);
+    }
     if (!candsOfReq.has(a.requirementId)) candsOfReq.set(a.requirementId, []);
     candsOfReq.get(a.requirementId).push(a.candidateId);
   });
   const reqsOfClient = new Map();
   reqs.forEach((r) => { if (!reqsOfClient.has(r.clientId)) reqsOfClient.set(r.clientId, []); reqsOfClient.get(r.clientId).push(r.id); });
-  return { cand, req, client, reqsOfCand, candsOfReq, reqsOfClient, apps };
+  return { cand, req, client, reqsOfCand, candsOfReq, reqsOfClient, apps, typesOfApp, joinTypesOfReq };
 }
 async function index({ fresh = false } = {}) {
   if (!fresh && IDX && Date.now() - IDX_AT < MAX_AGE) return IDX;
@@ -238,7 +264,7 @@ function appOk(ix, f, candidateId, requirementId) {
   const r = ix.req.get(requirementId) || {};
   if (!personOk(f, c)) return false;
   if (f.positions && !f.positions.has(r.band)) return false;
-  if (f.jobType && !f.jobType.has(r.type)) return false;
+  if (f.jobType && !appTypeOk(ix, f, candidateId, requirementId)) return false;
   if (f.location && !inLoc(f, c.city) && !inLoc(f, r.city)) return false;
   return true;
 }
@@ -250,14 +276,17 @@ function candOk(ix, f, candidateId) {
   if (!personOk(f, c)) return false;
   const reqs = ix.reqsOfCand.get(candidateId) || [];
   if (!f.positions && !f.jobType) return !f.location || inLoc(f, c.city) || reqs.some((id) => inLoc(f, (ix.req.get(id) || {}).city));
-  return reqs.some((id) => appOk(ix, f, candidateId, id));
+  if (reqs.some((id) => appOk(ix, f, candidateId, id))) return true;
+  // the type the person asked for on their own record (Full Time is what every record starts with, so it says nothing by itself)
+  return !!(f.jobType && !f.positions && c.type && c.type !== 'Full Time' && f.jobType.has(c.type)
+    && (!f.location || inLoc(f, c.city)));
 }
 // A requirement: its own city (else its client's) and size; fresher / immediate / years = it has at least one such person on it.
 function reqOk(ix, f, requirementId) {
   if (!any(f)) return true;
   const r = ix.req.get(requirementId) || {};
   if (f.positions && !f.positions.has(r.band)) return false;
-  if (f.jobType && !f.jobType.has(r.type)) return false;
+  if (f.jobType && !reqTypeOk(ix, f, requirementId)) return false;
   if (f.location && !inLoc(f, r.city)) return false;
   if (candidateOnly(f)) {
     const people = ix.candsOfReq.get(requirementId) || [];
@@ -353,7 +382,7 @@ async function options(user = null, { candidateIds = null, dash = null } = {}) {
     noticeN.set(c.nb || 'none', (noticeN.get(c.nb || 'none') || 0) + 1);
   });
   of('years').cand.forEach((c) => { const yb = yearBandOf(c.yrs); yearN.set(yb, (yearN.get(yb) || 0) + 1); });
-  const typeReqs = [...of('type').req.values()];
+  const typeReqs = [...of('type').req.keys()];
   return {
     narrowed: few, // the screen then leaves out the choices with nothing behind them
     locations,
@@ -363,10 +392,10 @@ async function options(user = null, { candidateIds = null, dash = null } = {}) {
     notice: NOTICE_KEYS.map((k) => ({ value: k, label: CF.NOTICE_LABELS[k] || k, count: noticeN.get(k) || 0 })),
     ...(priv ? { curLocations: listOf(curN), prefLocations: listOf(prefN) } : {}),
     expYears: YEAR_KEYS.map((b) => ({ value: b, label: b === 'none' ? 'Not recorded' : `${b} years`, count: yearN.get(b) || 0 })),
-    // with how many requirements carry each (today all 902 are Full Time, so Part Time reads 0 - honest, not broken)
+    // with how many requirements carry each, or had somebody join as it (Part Time reads a small number today - honest, not broken)
     employmentTypes: (require('./atsVocab').EMPLOYMENT_TYPES || ['Full Time', 'Part Time', 'Contract', 'Temporary', 'Internship']) // eslint-disable-line global-require
-      .map((t) => ({ value: t, label: t, count: typeReqs.filter((r) => r.type === hiringTypeOf(t)).length })),
+      .map((t) => ({ value: t, label: t, count: typeReqs.filter((id) => reqTypeOk(ix0, { jobType: new Set([hiringTypeOf(t)]) }, id)).length })),
   };
 }
 
-module.exports = { cityOf, bandOf, isImmediate, expOf, yearBandOf, parse, any, candidateOnly, index, appOk, candOk, reqOk, clientOk, idsWhere, options, BANDS };
+module.exports = { touch, cityOf, bandOf, isImmediate, expOf, yearBandOf, parse, any, candidateOnly, index, appOk, candOk, reqOk, clientOk, idsWhere, options, BANDS };

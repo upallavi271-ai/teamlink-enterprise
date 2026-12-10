@@ -1,6 +1,6 @@
 import { HomeWorkCards } from '../ats/AtsWork.jsx'; // carried over, end of day, AI shortlist approval (round 3)
 import { deptOptionsWithTeams, joinDeptValue, splitDeptValue } from '../../utils/eduTeamDept.js'; // Education Team A / B in the Department list
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import DashSearchBar from '../search/DashSearchBar.jsx'; // the big search bar: the complete history of whatever is searched
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import sharedGet from '../../utils/sharedGet';
@@ -426,6 +426,7 @@ export default function AtsHome() {
   // Refresh (v4 header): the same read again, nothing cached in between.
   const [reload, setReload] = useState(0);
   const [loading, setLoading] = useState(false);
+  const fresh = useRef(false); // a Will join just saved: the next read counts it at once
 
   const extra = Object.fromEntries(EXTRA_FILTERS.map(([k]) => [k, sp.get(k) || '']).filter(([, v]) => v));
   const fp = filterParams(f);
@@ -459,7 +460,9 @@ export default function AtsHome() {
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    sharedGet('/dashboard/ats/home', params)
+    const read = fresh.current ? api.get('/dashboard/ats/home', { params: { ...params, fresh: 1 } }) : sharedGet('/dashboard/ats/home', params);
+    fresh.current = false;
+    read
       .then((r) => { if (alive) { setData(r.data); setError(''); } })
       .catch((e) => { if (alive) setError(e.response?.data?.error || 'Your dashboard could not be loaded. Check your connection and refresh the page.'); })
       .finally(() => { if (alive) setLoading(false); });
@@ -648,7 +651,7 @@ export default function AtsHome() {
   };
   const overlays = (
     <>
-      {drill && <HomeDrill listUrl={LIST_URL} params={params} setId={drill} onClose={() => setDrill(null)} />}
+      {drill && <HomeDrill listUrl={LIST_URL} params={params} setId={drill} onClose={() => setDrill(null)} onSaved={() => { fresh.current = true; setReload((n) => n + 1); }} />}
       {cand && <CandidateDrawer candidateId={cand.candidateId} applicationId={cand.applicationId} user={user} onClose={() => setCand(null)} onChanged={() => {}} />}
       {data && !asUser && <FirstTour user={user} layout={data.layout} />}
     </>
@@ -735,6 +738,7 @@ export default function AtsHome() {
             tls={tls}
             user={user}
             onDrill={setDrill}
+            onCand={setCand}
             onPickDept={pickDept}
             draw={drawOne}
             cleanupLink={cleanupLink}

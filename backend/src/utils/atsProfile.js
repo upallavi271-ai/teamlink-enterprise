@@ -23,6 +23,7 @@ function hiringTypeOf(v) {
   if (/^(c2h|contract to hire|contract hire)$/.test(k)) return 'Contract to Hire';
   if (/^(contract|contractual|contract based|c2c)$/.test(k)) return 'Contract';
   if (/^(full time|fulltime|permanent|fte)$/.test(k)) return 'Full Time';
+  if (/^on ?roll$/.test(k)) return 'On Roll';
   return s;
 }
 

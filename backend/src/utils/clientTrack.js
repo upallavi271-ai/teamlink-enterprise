@@ -784,6 +784,7 @@ async function runReminders({ now = new Date(), force = false, dryRun = false } 
   });
   for (const app of apps) {
     if (tracked.has(app.id)) continue; // eslint-disable-line no-continue
+    if (app.joiningStatus === require('./willJoin').WILL_JOIN) continue; // eslint-disable-line no-continue, global-require
     const jd = String(app.joiningDate || '').slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(jd)) continue; // eslint-disable-line no-continue
     const left = dayDiff(jd, day);

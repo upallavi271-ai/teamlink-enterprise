@@ -61,6 +61,7 @@ import PageFilterBar, { usePageFilters, rangeDates } from '../components/ui/Page
 import { istDayOf } from '../utils/dateRanges.js';
 import { Help } from '../components/ui/Guide.jsx';
 import { WORK_STATUS_HELP, WORK_STATUS_RULES } from '../components/clients/workStatusHelp.js';
+import { CandidatePick } from '../components/dashboard/DashGlance.jsx'; // one candidate -> their clients (founder 2026-12-10)
 import useClientLabel from '../components/clients/useClientLabel.js'; // "Name - Location" for same-name clients (2026-10-22)
 import { matchesText } from '../components/searchMatch.js';
 import { MoreNames } from '../components/ui/More.jsx';
@@ -465,12 +466,23 @@ export default function Clients() {
   // Client · Client manager), kept in the URL; counted here in the browser,
   // cascading with every other filter.
   const [pf, setPf] = usePageFilters();
-  const clearFilters = () => { setFilters(EMPTY_FILTERS); setPf({}); };
+  const clearFilters = () => { setFilters(EMPTY_FILTERS); setPf({}); setOnCand(null); };
   const pfDates = rangeDates(pf.range, pf.from, pf.to);
   // MORE FILTERS (founder 2026-12-09): Location (the client's city, or one of its requirements is there), Employment type, Positions, Freshers /
   // Experienced, Immediate joiners (a requirement with such a person on it) - the server says which clients match
   const moreKey = [pf.city, pf.positions, pf.exp, pf.immediate, pf.jobType, pf.expYears, pf.expFrom, pf.expTo, pf.locCur, pf.locPref].join('|');
   const [moreIds, setMoreIds] = useState(null);
+  // ONE CANDIDATE (founder 2026-12-10, note 10): only the clients this person is or was worked for
+  const [onCand, setOnCand] = useKeptState('onCand', null);
+  const [candIds, setCandIds] = useState(null);
+  useEffect(() => {
+    if (!onCand) { setCandIds(null); return undefined; }
+    let live = true;
+    api.get('/ats-io/more-filters/ids', { params: { kind: 'client', onCandidate: onCand.id } })
+      .then((r) => { if (live) setCandIds(new Set(r.data.ids)); })
+      .catch(() => { if (live) setCandIds(null); });
+    return () => { live = false; };
+  }, [onCand && onCand.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!pf.city && !pf.positions && !pf.exp && !pf.immediate && !pf.jobType && !pf.expYears && !pf.expFrom && !pf.expTo && !pf.locCur && !pf.locPref) { setMoreIds(null); return undefined; }
     let live = true;
@@ -569,11 +581,11 @@ export default function Clients() {
       const d = istDayOf(c.activeDate || c.createdAt); // the IST day, not the UTC day
       return !!d && (!pfDates.from || d >= pfDates.from) && (!pfDates.to || d <= pfDates.to);
     };
-    return clients.filter((c) => inRange(c) && (!moreIds || moreIds.has(c.id))
+    return clients.filter((c) => inRange(c) && (!moreIds || moreIds.has(c.id)) && (!candIds || candIds.has(c.id))
       // c.aliases = the client's OLD names (matching only: the row below still shows c.name, the official name)
       // every typed word must appear: "palnadu narasaraopet" finds Palnadu Hospital at Narasaraopet (name + location)
       && (!q || matchesText(`${c.name || ''} ${c.location || ''} ${(c.locations || []).join(' ')} ${c.legalName || ''} ${c.clientCode || ''} ${c.displayCode || ''} ${c.contactName || ''} ${c.gst || ''} ${c.street || ''} ${c.area || ''} ${c.pincode || ''} ${(c.aliases || []).join(' ')}`, q))); // the street address too (founder 2026-12-07)
-  }, [clients, filters.search, pfDates.from, pfDates.to, moreIds]);
+  }, [clients, filters.search, pfDates.from, pfDates.to, moreIds, candIds]);
   // The view (§1) — the scope itself is already the server's.
   // Picking a Status (Inactive, say) reaches past the view: the All Active
   // view must not swallow the very clients the filter asks for.
@@ -632,6 +644,7 @@ export default function Clients() {
   }
 
   const chips = [
+    { key: 'onCand', label: 'Candidate', value: onCand ? onCand.name : '', onRemove: () => setOnCand(null) },
     { key: 'search', label: 'Search', value: filters.search, onRemove: () => setFilter({ search: '' }) },
     { key: 'industry', label: 'Industry', value: filters.industry, onRemove: () => setFilter({ industry: '' }) },
     { key: 'status', label: 'Status', value: filters.status === 'Prospect' ? 'No requirement in TeamLink yet' : filters.status, onRemove: () => setFilter({ status: '' }) },
@@ -921,6 +934,7 @@ export default function Clients() {
         }}
       >
         <PageFilterBar stacked value={pf} onChange={setPf} options={barOptions} show={{ department: true, dateRange: true, client: true, people: role !== 'accounts' }} /> {/* team leads too (founder 2026-12-03: "recruiter/bde dropdown tls logins lo kuda kanipinchali") */}
+        {role !== 'accounts' && <div className="lph-facet"><span className="lph-facet-lbl">Candidate</span><CandidatePick value={onCand} onPick={setOnCand} /></div>}
         {allowedCols.includes('desk') && <FacetSelect label="Work status" value={filters.desk} onChange={(v) => setFilter({ desk: v })} options={facets.desk} allLabel="Any work status" />}
         {has('status') && <FacetSelect label="Status" value={filters.status} onChange={(v) => setFilter({ status: v })} options={statusFacets.status} allLabel="Any status" />}
         {(facets.contactCheck || []).length > 0 && <FacetSelect label="Contact details" value={filters.contactCheck || ''} onChange={(v) => setFilter({ contactCheck: v })} options={[...facets.contactCheck].sort((x, y) => CONTACT_CHECK_ORDER.indexOf(x.value) - CONTACT_CHECK_ORDER.indexOf(y.value))} allLabel="Any contact details" title="Does the client have a working phone number and a proper e-mail id (primary, secondary, billing, recruitment or a person on its Contacts)? Pick a Department too for that department's count." />}

@@ -423,7 +423,69 @@ async function canDecide(user, step) {
   return !!(req && req.tlId && req.tlId === user.id);
 }
 
+// EVERY REJECTION OF A PERSON, CLIENT BY CLIENT (founder 2026-12-10: "ey client ki ey dates na reject ayyaru, evaru reject chesaru, endhuku
+// reject chesaru ani, clear ga in detail ga vundali"): for the rejected lists of the dashboard - each client and requirement that rejected
+// the person, the day, whose decision, who entered it, the reason, what the client said, the interview and the step. A rejection whose
+// profile was opened again afterwards stays in the list (opened: the step it is at now). Newest first. Map(candidateId -> [...]).
+async function historyOf(candidateIds) {
+  const ids = [...new Set((candidateIds || []).filter(Boolean))];
+  const out = new Map();
+  const { rejectedOf } = require('./reqPeople'); // eslint-disable-line global-require
+  for (let i = 0; i < ids.length; i += 300) {
+    // eslint-disable-next-line no-await-in-loop
+    const apps = await prisma.application.findMany({
+      where: { candidateId: { in: ids.slice(i, i + 300) } },
+      select: {
+        id: true, candidateId: true, stage: true, updatedAt: true, interviewAt: true, interviewFeedback: true,
+        requirement: { select: { title: true, reqCode: true, internal: true, client: { select: { name: true } } } },
+      },
+    });
+    const latest = new Map();
+    for (let j = 0; j < apps.length; j += 400) {
+      // eslint-disable-next-line no-await-in-loop
+      const events = await prisma.applicationStageEvent.findMany({
+        where: { toStage: 'REJECTED', applicationId: { in: apps.slice(j, j + 400).map((a) => a.id) } },
+        orderBy: { createdAt: 'desc' },
+        select: { applicationId: true, actorSide: true, actorName: true, actorRole: true, reasonCategory: true, reasonDetail: true, comment: true, fromStage: true, createdAt: true },
+      });
+      events.forEach((e) => { if (!latest.has(e.applicationId)) latest.set(e.applicationId, e); });
+    }
+    apps.forEach((a) => {
+      const e = latest.get(a.id) || null;
+      if (a.stage !== 'REJECTED' && !e) return;
+      const r = a.requirement || {};
+      const x = rejectedOf({
+        at: new Date(actualRejectDay(e ? e.createdAt : a.updatedAt, a.interviewAt)), side: e ? e.actorSide || null : null, by: e ? e.actorName || null : null,
+      });
+      const reason = reasonOf(e);
+      const detail = detailOf(e) || (e && isPlaceholder(e) && a.interviewFeedback ? String(a.interviewFeedback) : null);
+      const said = e && e.actorSide === 'Client' && e.comment && e.comment !== (e.reasonDetail || '') && !/^(The interview feedback says|Moved on the Progress board|Rejected .sheet)/i.test(e.comment) ? e.comment : null;
+      if (!out.has(a.candidateId)) out.set(a.candidateId, []);
+      out.get(a.candidateId).push({
+        appId: a.id,
+        client: r.internal ? 'TeamLink Internal' : ((r.client && r.client.name) || null),
+        requirement: r.title || null,
+        reqCode: r.reqCode || null,
+        on: x.on,
+        side: x.side === 'Not recorded' ? null : x.side,
+        who: x.by,
+        role: e && x.by ? roleWord(e.actorRole) || null : null,
+        sheet: x.sheet,
+        reason,
+        detail: detail && detail !== reason ? String(detail).slice(0, 600) : null,
+        clientSaid: said && said !== reason && said !== detail ? String(said).slice(0, 600) : null,
+        at: e && e.fromStage ? stageLabel(e.fromStage) : null,
+        interviewAt: a.interviewAt || null,
+        opened: a.stage !== 'REJECTED' ? stageLabel(a.stage) : null,
+      });
+    });
+  }
+  out.forEach((list) => list.sort((p, q) => String(q.on || '').localeCompare(String(p.on || ''))));
+  return out;
+}
+
 module.exports = {
+  historyOf,
   actualRejectDay,
   DNU_WORKFLOW,
   DNU_STATUS,

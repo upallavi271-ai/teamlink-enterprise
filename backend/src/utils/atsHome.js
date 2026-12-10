@@ -45,6 +45,7 @@ const V = require('./atsVocab');
 const NA = require('./nextAction');
 const RT = require('./rejectTimes'); // how many times a person was rejected (founder 2026-12-09)
 const AS = require('./atsAlertSettings');
+const WJ = require('./willJoin'); // the day a selected person says they will join (founder 2026-12-10)
 const {
   applicationWhere, requirementWhere, clientWhere, atsScopeOf: scopeOf, employeeWhere, invoiceWhere, isBdeTl,
 } = require('./scope');
@@ -505,6 +506,7 @@ setTimeout(warmCompanyWorld, 500).unref?.();
 // attribution (utils/workers.js), so they match the names on the rows.
 // jobType (NISH, IT staffing: Contract / Full Time / Contract to Hire = the requirement's employmentType) is only ever sent by a screen built
 // with VITE_ATS_PROFILE=it-staffing; TeamLink's never sends it.
+// (the employment type is checked by atsMoreFilters appOk / reqOk below, with what each joining was marked as)
 const MORE_KEYS = ['city', 'positions', 'exp', 'immediate', 'expYears', 'expFrom', 'expTo', 'locCur', 'locPref', 'noticeIn'];
 const FILTER_KEYS = ['department', 'clientId', 'candidateId', 'tl', 'recruiter', 'bde', 'requirementId', 'hiring', 'priority', 'source', 'jobType', 'eduTeam', ...MORE_KEYS];
 // THE REQUIREMENTS PAGE'S FILTERS (founder 2026-12-09, utils/atsReqFilters.js): Search, Specialization, Qualification, Designation, Status,
@@ -514,12 +516,10 @@ const reqOn = (f, except) => !!(f && f.__req) && !except.includes('req');
 // THE CANDIDATES PAGE'S FILTERS (founder 2026-12-09, utils/atsCandFilters.js): the matching applications, kept on the filters by context()
 const CQF = require('./atsCandFilters');
 const candOn = (f, except) => !!(f && f.__cand) && !except.includes('cand');
-const AP = require('./atsProfile');
 // MORE FILTERS (founder 2026-12-09, utils/atsMoreFilters.js): Location (where the person lives OR where the job is), Positions,
 // Freshers / Experienced, Immediate joiners. context() reads their index once and keeps it on the filters (not enumerable).
 const MF = require('./atsMoreFilters');
 const moreOn = (f) => !!(f && f.__more);
-const hiringTypeHit = (csv, employmentType) => MPH.parseMulti(csv).map(AP.hiringTypeOf).includes(AP.hiringTypeOf(employmentType) || '__none__');
 // Filters a role does not get: a recruiter never picks (or sees) other people.
 const HIDDEN_FILTERS = {
   recruiter: ['recruiter', 'tl', 'bde'],
@@ -555,7 +555,6 @@ function rowMatches(x, f, except = []) {
   const r = a.requirement || {};
   const on = (k) => !!f[k] && !except.includes(k);
   if (on('department') && !MPH.multiHas(f.department, (x.wdept !== undefined ? x.wdept : r.department) || '__none__')) return false;
-  if (on('jobType') && !hiringTypeHit(f.jobType, r.employmentType)) return false;
   if (on('clientId') && !MPH.multiHas(f.clientId, r.clientId)) return false;
   if (on('requirementId') && !MPH.multiHas(f.requirementId, a.requirementId)) return false;
   if (on('hiring') && x.internal !== (f.hiring === 'internal')) return false;
@@ -577,7 +576,6 @@ const PERSON_FIELD = { recruiter: 'recruiterId', tl: 'tlId', bde: 'bdeId' };
 function reqMatches(w, r, f, except = []) {
   const on = (k) => !!f[k] && !except.includes(k);
   if (on('department') && !MPH.multiHas(f.department, r.department || '__none__')) return false;
-  if (on('jobType') && !hiringTypeHit(f.jobType, r.employmentType)) return false;
   if (on('clientId') && !MPH.multiHas(f.clientId, r.clientId)) return false;
   if (on('requirementId') && !MPH.multiHas(f.requirementId, r.id)) return false;
   if (on('hiring') && (!!r.internal || r.hiringType === INTERNAL_HIRE) !== (f.hiring === 'internal')) return false;
@@ -1013,6 +1011,123 @@ function picBars(b, w, prefix, title, people, valueOf, top = 10) {
   return { rows, kinds: all.length, total: people.length };
 }
 
+// A PROFILE REALLY ADDED (not brought in together from an old sheet): somebody added it in the app, or its day is not a sheet day. Sheet day =
+// 30 or more profiles with nobody's name on the adding, since the app started (Oct 2026); older dates are the sheets' own dates.
+let SHEET_DAYS = { at: 0, days: new Set() };
+async function sheetDays() {
+  if (Date.now() - SHEET_DAYS.at < 5 * 60000) return SHEET_DAYS.days;
+  try {
+    const rows = await prisma.$queryRawUnsafe('SELECT (a."createdAt" + 19800000) / 86400000 AS d, COUNT(*) AS n FROM "Application" a WHERE a."createdAt" >= 1790812800000 '
+      + 'AND NOT EXISTS (SELECT 1 FROM "ApplicationStageEvent" e WHERE e."applicationId" = a."id" AND e."fromStage" IS NULL AND e."actorUserId" IS NOT NULL) GROUP BY 1 HAVING n >= 30');
+    SHEET_DAYS = { at: Date.now(), days: new Set(rows.map((r) => Math.floor(Number(r.d)))) };
+  } catch (err) { console.error('[atsHome] sheet days:', err.message); } // eslint-disable-line no-console
+  return SHEET_DAYS.days;
+}
+const reallyAdded = (x, days) => (x.evs || []).some((e) => !e.from && e.actor && !e.imp) || !days.has(Math.floor((msOf(x.a.createdAt) + 19800000) / DAY));
+
+// UNIQUE, NEW AND REPEAT PROFILES, AND EACH RECRUITER'S (founder 2026-12-10: "existing profiles enni process avuthunnai", "repeat avuthunna
+// profiles, unique profiles count clear ga kanipinchali; ey recruiter enni repeated profiles use chesthunnaru, enni unique profiles
+// theeskocharu"): the profiles put on a requirement in the dates.
+//   times    every time a profile was put on a requirement      unique   different people
+//   new      their first time in TeamLink                       repeat   already in TeamLink before (an old profile used again); new + repeat = unique
+async function profilesWidget(c, b, rows, w, scopeWord = '') {
+  const ranged = rangedOf(c);
+  const sfx = scopeWord ? ` · ${scopeWord}` : '';
+  const days = ranged ? await sheetDays() : new Set();
+  // a recruiter's own page: their own profiles only, never another recruiter's
+  const mine = c.layout === 'recruiter' ? `u:${c.user.id}` : null;
+  const real = rows.filter((x) => x.a.candidateId && !isTest(x.cand) && (!mine || (x.who && x.who.recruiter && x.who.recruiter.key === mine)));
+  const used = real.filter((x) => !ranged || (inPeriod(msOf(x.a.createdAt), c.period) && reallyAdded(x, days)));
+  const inProc = new Map();
+  real.forEach((x) => { if (x.live && !x.pre) { if (!inProc.has(x.a.candidateId)) inProc.set(x.a.candidateId, []); inProc.get(x.a.candidateId).push(x.a.id); } });
+  const candIds = [...new Set(used.map((x) => x.a.candidateId))];
+  const bornFor = ranged ? [...new Set([...candIds, ...inProc.keys()])] : candIds;
+  const big = bornFor.length > 4000;
+  const [apps, born] = await Promise.all([
+    big ? rawAll('Application', ['id', 'candidateId', 'createdAt'], ['createdAt']) : chunked(candIds, (part) => prisma.application.findMany({ where: { candidateId: { in: part } }, select: { id: true, candidateId: true, createdAt: true } })),
+    big ? rawAll('Candidate', ['id', 'createdAt'], ['createdAt']) : chunked(bornFor, (part) => prisma.candidate.findMany({ where: { id: { in: part } }, select: { id: true, createdAt: true } })),
+  ]);
+  const first = new Map(); // candidateId -> their first time on any requirement, anybody's
+  const timesAll = new Map();
+  apps.forEach((a) => {
+    const at = msOf(a.createdAt); const f = first.get(a.candidateId);
+    timesAll.set(a.candidateId, (timesAll.get(a.candidateId) || 0) + 1);
+    if (!f || at < f.at || (at === f.at && a.id < f.id)) first.set(a.candidateId, { at, id: a.id });
+  });
+  const bornAt = new Map(born.map((x) => [x.id, msOf(x.createdAt)]));
+  const isRepeat = (x) => {
+    if (!ranged) return (timesAll.get(x.a.candidateId) || 0) >= 2; // all dates: used for 2 or more requirements
+    const f = first.get(x.a.candidateId);
+    if (f && f.id !== x.a.id) return true;
+    return bornAt.has(x.a.candidateId) && bornAt.get(x.a.candidateId) < msOf(x.a.createdAt) - DAY; // the profile was already with us
+  };
+  const extra = new Map(used.map((x) => [x.a.id, { note: `On ${timesAll.get(x.a.candidateId) || 1} requirement${(timesAll.get(x.a.candidateId) || 1) === 1 ? '' : 's'} in all`, tone: 'amber' }]));
+  let n = 0;
+  const cell = (title, list) => ({ v: 0, drill: null, ...(list.length ? { drill: addSet(b, `prf-${n++}`, { kind: 'app', world: w, title: `${title}${sfx}`, ids: ids(list), extra: new Map(list.filter((x) => extra.has(x.a.id)).map((x) => [x.a.id, extra.get(x.a.id)])) }) } : {}) });
+  // one person once: their first row of this list says new or repeat
+  const split = (list, who) => {
+    const per = new Map();
+    list.forEach((x) => { const k = x.a.candidateId; const o = per.get(k); if (!o) per.set(k, { at: msOf(x.a.createdAt), x, all: [x] }); else { o.all.push(x); if (msOf(x.a.createdAt) < o.at) { o.at = msOf(x.a.createdAt); o.x = x; } } });
+    const ppl = [...per.values()];
+    const rep = ppl.filter((o) => isRepeat(o.x)); const nw = ppl.filter((o) => !isRepeat(o.x));
+    const flat = (l) => l.flatMap((o) => o.all);
+    const word = who ? `${who}: ` : '';
+    return {
+      times: { ...cell(`${word}profiles put on requirements ${c.word}`, list), v: list.length },
+      unique: { ...cell(`${word}unique profiles ${c.word}`, flat(ppl)), v: ppl.length },
+      fresh: { ...cell(`${word}${ranged ? 'new profiles' : 'profiles used once'} ${c.word}`, flat(nw)), v: nw.length },
+      repeat: { ...cell(`${word}repeat profiles ${c.word}`, flat(rep)), v: rep.length },
+    };
+  };
+  const all = split(used, '');
+  const card = (key, label, o, tone) => ({ key, label, value: o.v, drill: o.drill, ...(tone ? { tone } : {}) });
+  const procIds = [...inProc.keys()];
+  const oldProc = ranged ? procIds.filter((id) => (bornAt.get(id) || 0) < istStart(c.period.from).getTime()) : [];
+  const procSet = (id, title, list) => addSet(b, `prf-${id}`, { kind: 'app', world: w, title: `${title}${sfx}`, ids: list.flatMap((cid) => inProc.get(cid)) });
+  const cards = [
+    card('unique', `Unique profiles ${c.word}`, all.unique),
+    card('fresh', ranged ? `New profiles ${c.word}` : 'Used once', all.fresh, 'green'),
+    card('repeat', ranged ? `Repeat profiles ${c.word} (already with us)` : 'Repeat profiles (used 2 or more times)', all.repeat, 'yellow'),
+    { key: 'proc', label: 'In process now (people)', value: procIds.length, drill: procSet('proc', 'In process now', procIds) },
+    ...(ranged ? [{ key: 'procold', label: 'In process now, existing profiles', value: oldProc.length, drill: procSet('procold', 'In process now, existing profiles', oldProc) }] : []),
+  ];
+  let people = [];
+  if (c.layout !== 'bde') {
+    const by = new Map();
+    const rowOf = (x) => {
+      const r = x.who && x.who.recruiter && x.who.recruiter.key ? x.who.recruiter : { key: '__none__', label: 'No recruiter recorded' };
+      if (isTest(r.label)) return null;
+      if (!by.has(r.key)) by.set(r.key, { name: r.label, seat: r.seat || null, none: r.key === '__none__', list: [], iv: [], sel: [], jn: [], rej: [] });
+      return by.get(r.key);
+    };
+    used.forEach((x) => { const R = rowOf(x); if (R) R.list.push(x); });
+    // WHAT CAME OF THEM (founder 2026-12-10: "recruiter name click cheyyagaaney entha mandhi select, join, reject ayyaru ani kanipinchali"): the same
+    // dates, counted as the Recruiters box counts them (interview held, selected, joined); rejected on the day of the decision, imports left out
+    const p = c.period;
+    const inP = (d) => !!d && d >= p.from && d <= p.to;
+    const SO = require('./selectedOn').peek(); // eslint-disable-line global-require
+    real.forEach((x) => {
+      if (x.pre) return;
+      const so = SO.get(x.a.id);
+      const on = {
+        iv: inP(ivHeldDay(x, c.today)), sel: so != null && inPeriod(so, p), jn: isJoined(x) && inP(joinDay(x)),
+        rej: rejectedIn(x, p),
+      };
+      if (!on.iv && !on.sel && !on.jn && !on.rej) return;
+      const R = rowOf(x); if (!R) return;
+      Object.keys(on).forEach((key) => { if (on[key]) R[key].push(x); });
+    });
+    const res = (word, title, list) => ({ ...cell(`${word}${title} ${c.word}`, list), v: list.length });
+    const results = (o, word) => ({ iv: res(word, 'interviews held', o.iv), sel: res(word, 'selected', o.sel), jn: res(word, 'joined', o.jn), rej: res(word, 'rejected', o.rej) });
+    const sum = { iv: [], sel: [], jn: [], rej: [] };
+    by.forEach((r) => Object.keys(sum).forEach((key) => sum[key].push(...r[key])));
+    Object.assign(all, results(sum, ''));
+    people = [...by.values()].map((r) => ({ name: r.name, seat: r.seat, none: r.none, ...split(r.list, r.name), ...results(r, `${r.name}: `) }))
+      .sort((x, y) => (x.none - y.none) || y.unique.v - x.unique.v || String(x.name).localeCompare(String(y.name)));
+  }
+  return { id: 'profiles', type: 'profiles', size: 'full', title: 'Profiles: unique and repeat', word: c.word, ranged, cards, rows: people, total: all };
+}
+
 async function pictureWidget(c, b, k, rows, w, scopeWord = '') {
   const p = c.period;
   const ranged = p.key !== 'all';
@@ -1095,26 +1210,29 @@ async function pictureWidget(c, b, k, rows, w, scopeWord = '') {
     const openPer = new Map();
     live.forEach((r) => { if (r.clientId) openPer.set(r.clientId, (openPer.get(r.clientId) || 0) + 1); });
     const cSet = (id, title, list) => addSet(b, `pic-c-${id}`, { kind: 'client', title: `${title}${sfx}`, rows: list.map((x) => ({ id: x.id, name: x.name, agreement: V.agreementStatusLabel(x.agreementStatus), owner: x.bdeOwner, openJobs: openPer.get(x.id) || 0 })).sort((x, y) => y.openJobs - x.openJobs) });
-    const act = cls.filter((x) => (x.status || 'Active') === 'Active');
-    const inact = cls.filter((x) => (x.status || 'Active') !== 'Active');
+    // ACTIVE OR NOT (founder 2026-12-10: "clients active, inactive proper ga ledu"): the Clients page's own word for each client (Running /
+    // On hold / Stopped / No requirement, utils/clientFollowLog.js) - "Active" used to be 246 of 251, most of them with nothing open
+    const desk = await require('./clientFollowLog').workStatuses(cls); // eslint-disable-line global-require
+    const deskIs = (word) => cls.filter((x) => (desk.get(x.id) || '') === word);
+    const act = deskIs('Running');
+    const inact = cls.filter((x) => desk.get(x.id) !== 'Running');
+    const INACT = [['hold', 'On hold', 'On hold'], ['stopped', 'Stopped', 'Stopped'], ['noreq', 'No requirement', 'No requirement'], ['notset', 'Status not set', '']];
     const withOpen = cls.filter((x) => openPer.get(x.id));
-    const noReq = act.filter((x) => !openPer.get(x.id));
     const unsigned = withOpen.filter((x) => !V.agreementIsSigned(x.agreementStatus));
     const newIn = ranged ? cls.filter((x) => x.createdAt && inPeriod(msOf(x.createdAt), p)) : [];
     clientCards = [
       { key: 'all', label: 'Clients', value: cls.length, drill: cSet('all', 'Clients', cls) },
-      { key: 'active', label: 'Active', value: act.length, tone: 'green', drill: cSet('active', 'Active clients', act) },
-      { key: 'inactive', label: 'Not active', value: inact.length, tone: 'grey', drill: cSet('inactive', 'Clients not active', inact) },
+      { key: 'active', label: 'Active (running)', value: act.length, tone: 'green', drill: cSet('active', 'Active clients', act) },
+      { key: 'inactive', label: 'Inactive', value: inact.length, tone: 'grey', drill: cSet('inactive', 'Inactive clients', inact) },
       { key: 'open', label: 'With open requirements', value: withOpen.length, drill: cSet('open', 'Clients with open requirements', withOpen) },
-      { key: 'noreq', label: 'Active, no open requirement', value: noReq.length, tone: 'yellow', drill: cSet('noreq', 'Active clients with no open requirement', noReq) },
+      ...INACT.map(([key, label, word]) => ({ key, label: `Inactive: ${label.toLowerCase()}`, value: deskIs(word).length, tone: 'yellow', drill: cSet(key, `Inactive clients: ${label.toLowerCase()}`, deskIs(word)) })),
       { key: 'unsigned', label: 'Open requirements, agreement not signed', value: unsigned.length, tone: 'red', drill: cSet('unsigned', 'Clients with open requirements and no signed agreement', unsigned) },
       ...(ranged ? [{ key: 'new', label: `New ${c.word}`, value: newIn.length, drill: cSet('new', `New clients ${c.word}`, newIn) }] : []),
     ];
   } catch (err) { console.error('[atsHome] picture clients failed:', err.message); } // eslint-disable-line no-console
 
   // ---- rejections by reason and by who decided, in the period (a bulk import's old rejections left out, as in the donut) ----
-  const bulk = NA.snapshot().bulkDays || new Set();
-  const rej = real.filter((x) => { if (x.pre || x.a.stage !== 'REJECTED') return false; const at = rejectedAt(x); return inPeriod(at, p) && !bulk.has(NA.istDay(at)); });
+  const rej = real.filter((x) => rejectedIn(x, p));
   let reasonOf = () => '';
   try {
     const ix = await require('./rejections').index(); // eslint-disable-line global-require
@@ -1431,7 +1549,7 @@ function departmentsTable(c, b, k) {
   w.reqs.forEach((r) => { if (r.department) row(r.department); });
   ndReqs.filter(isLiveReq).forEach((r) => { row(r.department).openJobs.push(r.id); });
   nd.forEach((x) => {
-    const dep = (x.a.requirement && x.a.requirement.department) || '';
+    const dep = deptOfRow(x);
     if (!x.pre && !NOT_ACTIVE.includes(x.a.stage)) row(dep).active.push(x.a.id);
     if (!x.pre && x.a.interviewAt && liveInterview(x.a) && inPeriod(msOf(x.a.interviewAt), c.period)) row(dep).interviews.push(x.a.id);
     if (x.live && inAts(x)) {
@@ -1628,24 +1746,31 @@ async function fillWidget(c, b, k) {
   // OPEN requirements only (founder 2026-12-02: "mfg lo 127 reqs ekkada vunnai, only 29 ey kadha, medical lo 134 ey kadha?" - "raised in the
   // last 6 months" took in every old requirement the October imports added, closed ones too): the open jobs, their openings, and how many
   // of those are filled by a joining that was not dropped
-  // a date range picked: the open requirements ADDED in the dates
-  const reqs = k.reqs.filter((r) => isLiveReq(r) && (!rangedOf(c) || inPeriod(msOf(r.createdAt), c.period)));
+  // POSITIONS AND VACANCIES AS THEY STAND TODAY (founder 2026-12-10: "oka department lo enni positions, enni vacant clear ga kanipinchali"): a vacancy
+  // is today's, whenever its requirement was added; with dates picked, the requirements added in them are their own column
+  const reqs = k.reqs.filter(isLiveReq);
+  const newIn = (r) => rangedOf(c) && inPeriod(msOf(r.createdAt), c.period);
   const joinedBy = new Map();
   k.sel.forEach((x) => { if (JOINED.includes(x.a.stage) && !JRULE.excluded(x.a.id)) { const id = x.a.requirementId; if (!joinedBy.has(id)) joinedBy.set(id, []); joinedBy.get(id).push(x); } });
   const fold = (keyOf, labelOf) => {
     const m = new Map();
     reqs.forEach((r) => {
       const key = keyOf(r) || '—';
-      const g = m.get(key) || { label: labelOf(r) || 'Not set', reqs: [], positions: 0, filled: 0, people: [] };
+      const g = m.get(key) || { label: labelOf(r) || 'Not set', reqs: [], positions: 0, filled: 0, people: [], vac: [], fresh: [] };
       const open = Math.max(1, Number(r.openings) || 1);
       const j = joinedBy.get(r.id) || [];
-      g.reqs.push(r.id); g.positions += open; g.filled += Math.min(open, j.length); g.people.push(...j.slice(0, open));
+      if (newIn(r)) g.fresh.push(r.id);
+      g.reqs.push(r.id); g.positions += open; g.filled += Math.min(open, j.length); if (j.length < open) g.vac.push(r.id); g.people.push(...j.slice(0, open));
       m.set(key, g);
     });
     return [...m.entries()].map(([key, g], n) => ({
       label: g.label, requirements: g.reqs.length, positions: g.positions, filled: g.filled,
       rate: g.positions ? Math.round((g.filled / g.positions) * 100) : null,
       drillReqs: addSet(b, `fill-${keyOf.name}-${n}-r`, { kind: 'req', title: `${g.label} — open requirements`, ids: g.reqs }),
+      vacant: g.positions - g.filled,
+      fresh: g.fresh.length,
+      drillFresh: g.fresh.length ? addSet(b, `fill-${keyOf.name}-${n}-n`, { kind: 'req', title: `${g.label} — requirements added ${c.word}`, ids: g.fresh }) : null,
+      drillVacant: g.vac.length ? addSet(b, `fill-${keyOf.name}-${n}-v`, { kind: 'req', title: `${g.label} — requirements with positions still to fill`, ids: g.vac }) : null,
       drillFilled: g.people.length ? addSet(b, `fill-${keyOf.name}-${n}-f`, { kind: 'app', title: `${g.label} — positions filled (joined)`, ids: ids(g.people) }) : null,
     })).sort((a, z) => z.positions - a.positions);
   };
@@ -1659,7 +1784,7 @@ async function fillWidget(c, b, k) {
   const recruiters = fold(byRec, (r) => recName.get(firstRec(r)) || (r.recruiter && r.recruiter.name) || 'No recruiter').slice(0, 12);
   const positions = departments.reduce((n, d) => n + d.positions, 0);
   const filled = departments.reduce((n, d) => n + d.filled, 0);
-  return { id: 'fill', type: 'fill', size: 'half', title: 'Fill rate', note: `Open requirements${rangedOf(c) ? ` added ${c.word}` : ''}: their positions (openings), and how many are already filled by a joining that was not dropped`, departments, recruiters, positions, filled, rate: positions ? Math.round((filled / positions) * 100) : null };
+  return { id: 'fill', type: 'fill', size: 'half', title: 'Positions and vacancies', requirements: reqs.length, fresh: reqs.filter(newIn).length, freshWord: rangedOf(c) ? c.word : null, note: 'open requirements as they stand today; filled = joined and not dropped', departments, recruiters, positions, filled, rate: positions ? Math.round((filled / positions) * 100) : null };
 }
 
 // Joinings — last 6 months (a line).
@@ -1871,6 +1996,7 @@ async function recruiterWorkWidget(c, b, k) {
     const p = c.period;
     const inP = (d) => !!d && d >= p.from && d <= p.to;
     const SO = require('./selectedOn').peek(); // eslint-disable-line global-require
+    const sheet = rangedOf(c) ? await sheetDays() : null; // the profiles of an old-sheet import are not this month's (the Profiles box's rule)
     const recs = await droppedRecords();
     const recById = new Map(recs.map((r) => [r.applicationId, r]));
     const rows = new Map();
@@ -1889,7 +2015,7 @@ async function recruiterWorkWidget(c, b, k) {
       const R = rowOf(rec.key, rec.label, rec.seat);
       // PROFILES: different people the recruiter added in the dates, each person once (founder's note 2026-12-09: "oka recruiter oka month lo
       // enni unique profiles theechaaru, enni interviews conduct chesaaru")
-      if (x.a.candidateId && inPeriod(msOf(x.a.createdAt), p) && !R.pf.has(x.a.candidateId)) R.pf.set(x.a.candidateId, x.a.id);
+      if (x.a.candidateId && inPeriod(msOf(x.a.createdAt), p) && (!sheet || reallyAdded(x, sheet)) && !R.pf.has(x.a.candidateId)) R.pf.set(x.a.candidateId, x.a.id);
       if (k.submittedIn(x, p)) R.sh.push(x.a.id);
       if (inP(ivHeldDay(x, c.today))) R.iv.push(x.a.id);
       const so = SO.get(x.a.id);
@@ -2089,7 +2215,18 @@ async function buildHome(user, req) {
   const openIn = c.period.key !== 'all' ? openJobs.filter((r) => inPeriod(msOf(r.createdAt), c.period)) : openJobs;
   if (openIn !== openJobs) addSet(b, 'open-jobs-in', { kind: 'req', title: `Open requirements added ${c.word}`, ids: openIn.map((r) => r.id) });
   addSet(b, 'people', { kind: 'app', title: 'Applications in process', ids: ids(people), extra: extraOf(people.filter((x) => x.na)) });
-  addSet(b, 'selected', { kind: 'app', title: 'Selected — not joined yet', ids: ids(selected), extra: extraOf(selected) });
+  // WILL JOIN (founder 2026-12-10: "dashboard lo, will joins card, adhi recruiter ledha tls enter chestharu"): the selected people who said
+  // they will join - the nearest day first, those with no day last. Entered on this list or the Selected list (utils/willJoin.js).
+  const wjExtra = (list, withDue = true) => new Map(list.map((x) => [x.a.id, { ...(withDue && x.na ? dueExtra(x.na) : {}), ...(WJ.canBe(x.a) ? { wj: true } : {}) }]));
+  const mayJoin = selected.filter((x) => WJ.canBe(x.a));
+  const wjDay = (x) => WJ.dayOf(x.a.joiningDate);
+  const willJoin = mayJoin.filter((x) => WJ.isWillJoin(x.a, c.today)).sort((x, y) => String(wjDay(x) || '9999').localeCompare(String(wjDay(y) || '9999')));
+  const wjSet = new Set(willJoin.map((x) => x.a.id));
+  const wjNone = mayJoin.filter((x) => !wjSet.has(x.a.id));
+  const wjLink = (drill, n, text) => (n ? { also: { drill, text } } : {});
+  addSet(b, 'will-join', { kind: 'app', title: 'Will join', ids: ids(willJoin), extra: wjExtra(willJoin), ...wjLink('will-join-none', wjNone.length, `${fmtN(wjNone.length)} selected, will join not entered →`) });
+  addSet(b, 'will-join-none', { kind: 'app', title: 'Selected — will join not entered', ids: ids(wjNone), extra: wjExtra(wjNone), ...wjLink('will-join', willJoin.length, `${fmtN(willJoin.length)} will join →`) });
+  addSet(b, 'selected', { kind: 'app', title: 'Selected — not joined yet', ids: ids(selected), extra: wjExtra(selected) });
   // Joined in the period and left since (their record says Dropped): not in the Joined number, listed under Dropped; the card says how many and opens them.
   const leftOfJoined = sel.filter((x) => leftSince(x, c.period.from, c.period.to, c.period.key === 'all'));
   addSet(b, 'joined', {
@@ -2124,20 +2261,11 @@ async function buildHome(user, req) {
   if (ranged) {
     addSet(b, 'open-jobs-new', { kind: 'req', title: `Requirements added ${c.word}`, ids: newJobList.map((r) => r.id) });
     addSet(b, 'people-added', { kind: 'app', title: `Added ${c.word}`, ids: ids(addedList), extra: extraOf(addedList.filter((x) => x.na)) });
-    addSet(b, 'selected-in', { kind: 'app', title: `Selected ${c.word}`, ids: ids(selectedList), extra: extraOf(selectedList.filter((x) => x.na)) });
+    addSet(b, 'selected-in', { kind: 'app', title: `Selected ${c.word}`, ids: ids(selectedList), extra: wjExtra(selectedList) });
   }
   // REJECTED (founder 2026-12-07: "rejected card kuda vundali ... dashboard lo kuda vundali"): applications rejected in the dates picked - the
   // day of the move to Rejected (rejectedAt), a bulk import's old rejected rows left out - the same people as "Rejections — whose decision".
-  const rejBulk = NA.snapshot().bulkDays || new Set();
-  // a person's move to Rejected counts on its day even on a busy day (a day of many record changes is not an import); only an IMPORT's
-  // rejected rows, or a row with no move at all on a bulk day, are left out - the same people as Candidates by department and step
-  const rejectedList = sel.filter((x) => {
-    if (x.pre || x.a.stage !== 'REJECTED') return false;
-    const e = [...(x.evs || [])].reverse().find((v) => v.to === 'REJECTED');
-    if (e) return !e.imp && inPeriod(require('./rejections').actualRejectDay(e.at, x.a.interviewAt), c.period); // eslint-disable-line global-require
-    const at = msOf(x.a.updatedAt);
-    return inPeriod(at, c.period) && !rejBulk.has(NA.istDay(at));
-  });
+  const rejectedList = sel.filter((x) => rejectedIn(x, c.period));
   addSet(b, 'rejected-in', { kind: 'app', title: `Rejected ${c.word}`, ids: ids(rejectedList) });
   // the people among them rejected on two or more requirements (utils/rejectTimes.js) - the card says how many
   const rejRepeatIds = new Set(rejectedList.filter((x) => RT.peek(x.a.candidateId)).map((x) => x.a.candidateId));
@@ -2159,6 +2287,16 @@ async function buildHome(user, req) {
     openJobs0: (label = 'Open requirements') => tile('open-jobs', label, openJobs.length, 'now', { drill: 'open-jobs', sub: newJobs(c.period) ? `${fmtN(newJobs(c.period))} new ${c.word}` : null, zero: 'No open requirements' }) /* stock tile: NO delta (a count of new jobs is not comparable to the stock) */,
     people0: (label = 'In process') => tile('people', label, people.length, 'now', { drill: 'people', sub: added(c.period) ? `${fmtN(added(c.period))} added ${c.word}` : null, zero: 'Nobody in process' }),
     interviews: (label = `Interviews ${c.word}`) => tile('interviews', label, interviews.length, 'range', { drill: 'interviews', delta: delta(c, interviews.length, interviewsIn(c.prev).length), zero: everTracked ? 'No interviews scheduled' : 'Not tracked yet' }),
+    willJoin: (label = 'Will join') => {
+      const week = willJoin.filter((x) => { const d = wjDay(x); return d && d >= c.today && d <= dayPlus(c.today, 6); }).length;
+      const passed = willJoin.filter((x) => { const d = wjDay(x); return d && d < c.today; }).length;
+      const open = willJoin.filter((x) => !wjDay(x)).length;
+      return tile('will-join', label, willJoin.length, 'now', {
+        drill: 'will-join', zero: 'Nobody entered yet',
+        sub: [week ? `${fmtN(week)} in 7 days` : null, passed ? `${fmtN(passed)} date passed` : null, open ? `${fmtN(open)} date not fixed` : null].filter(Boolean).join(' · ') || null,
+        more: wjNone.length ? { drill: 'will-join-none', text: `${fmtN(wjNone.length)} selected${c.layout === 'bde' ? ", not entered yet" : ": enter will join"} →`, always: true, tone: 'blue' } : null,
+      });
+    },
     selected0: (label = 'Selected, not joined') => tile('selected', label, selected.length, 'now', { drill: 'selected', sub: selectedIn(c.period) ? `${fmtN(selectedIn(c.period))} selected ${c.word}` : null, zero: 'Nobody waiting to join' }),
     rejected: (label = `Rejected ${c.word}`) => tile('rejected', label, rejectedList.length, 'range', { drill: 'rejected-in', goodWhen: 'down', zero: `Nobody rejected ${c.word}`, more: rejRepeat ? { drill: 'rejected-repeat', text: `${fmtN(rejRepeat)} of them rejected more than once →` } : null }),
     joined: (label = `Joined ${c.word}`) => tile('joined', label, joined.length, 'range', {
@@ -2220,6 +2358,7 @@ async function buildHome(user, req) {
       let pw = null;
       try { pw = await pictureWidget(c, b, k, rs.rows, w, rs.word); } catch (err) { console.error('[atsHome] picture widget failed:', err.message); } // eslint-disable-line no-console
       const add = [dw, mw].filter(Boolean);
+      try { b.widgets.push(await profilesWidget(c, b, rs.rows, w, rs.word)); } catch (err) { console.error('[atsHome] profiles widget failed:', err.message); } // eslint-disable-line no-console
       if (pw) b.widgets.push(pw);
       if (add.length) {
         const at = b.widgets.findIndex((x) => x && (x.id === 'attention' || x.type === 'missed'));
@@ -2323,6 +2462,9 @@ const DS_STEPS = [
   ['hold', 'Hold', ['HOLD']],
 ];
 const DS_OF = new Map(DS_STEPS.flatMap(([key, , codes]) => codes.map((code) => [code, key])));
+// whose work a candidate is (utils/workDept.js, founder 2026-12-03): a Medical job worked from an MFG seat is Non IT Medical - the same department
+// the Department filter and every list already show
+const deptOfRow = (x) => (x.wdept !== undefined && x.wdept !== null ? x.wdept : (x.a.requirement && x.a.requirement.department)) || '';
 async function deptStagesWidget(c, b, k) {
   const { sel } = k;
   const anyTime = c.period.key === 'all';
@@ -2352,7 +2494,7 @@ async function deptStagesWidget(c, b, k) {
   };
   sel.forEach((x) => {
     if (x.pre && !c.screening) return;
-    const dep = (x.a.requirement && x.a.requirement.department) || '';
+    const dep = deptOfRow(x);
     if (isTest(dep)) return;
     let step = DS_OF.get(x.a.stage);
     if (!step) return;
@@ -2411,6 +2553,7 @@ const TILE_HELP = {
   people: 'Applications still moving: not rejected, on hold or joined. The same as "Active" on Candidates & Pipeline (a person on two requirements counts twice).',
   interviews: 'Client interviews in the dates you picked.',
   selected: 'People selected or given an offer who have not joined yet.',
+  'will-join': 'Selected people who said they will join, with the day they said. The recruiter or the team lead enters it here.',
   joined: 'People whose joining date is in the dates you picked. The department table also shows everyone marked Joined, whatever the date.',
   'my-review': 'People waiting for a team lead check.',
   overdue: 'Work that is past its due date.',
@@ -2459,11 +2602,11 @@ function deptChoices(c, k) {
   };
   k.all.forEach((x) => {
     if (x.pre || NOT_ACTIVE.includes(x.a.stage) || !rowMatches(x, c.f, ['department'])) return;
-    add(x.a.requirement && x.a.requirement.department, 'count');
+    add(deptOfRow(x), 'count');
   });
   k.w.reqs.forEach((r) => { if (isLiveReq(r) && reqMatches(k.w, r, c.f, ['department'])) add(r.department, 'jobs'); });
   // a department with only finished work (rejected, joined, a closed requirement) is still listed (2026-12-10)
-  k.all.forEach((x) => { if (rowMatches(x, c.f, ['department'])) add(x.a.requirement && x.a.requirement.department, 'every'); });
+  k.all.forEach((x) => { if (rowMatches(x, c.f, ['department'])) add(deptOfRow(x), 'every'); });
   const out = [...m.values()].sort((x, y) => (x.value === '__none__') - (y.value === '__none__') || y.count - x.count || y.jobs - x.jobs || String(x.label).localeCompare(String(y.label)));
   MPH.parseMulti(c.dept || c.f.department).forEach((pd) => { if (!m.has(pd)) out.push({ value: pd, label: pd === '__none__' ? 'No department' : pd, count: 0, jobs: 0 }); });
   return out;
@@ -2533,7 +2676,7 @@ function clientWaitTile(c, b, clientDecision) {
 // ---- Super Admin / Admin ---------------------------------------------------------------
 async function companyHome(c, b, k) {
   const { T, clientDecision, overdueRows } = k;
-  b.top = [T.openJobs(), T.people(), T.interviews(), clientWaitTile(c, b, clientDecision), T.selected(), T.joined(), T.rejected()];
+  b.top = [T.openJobs(), T.people(), T.interviews(), clientWaitTile(c, b, clientDecision), T.selected(), T.willJoin(), T.joined(), T.rejected()];
   b.greeting = greetingOf([
     { id: 'late', label: 'late', value: overdueRows.length, drill: 'overdue', tone: 'red' },
     { id: 'client-feedback', label: 'waiting for a client reply', value: clientDecision.length, drill: 'client-feedback', tone: 'amber' },
@@ -2648,10 +2791,19 @@ function rejectedAt(x) {
   const e = [...x.evs].reverse().find((v) => v.to === 'REJECTED');
   return require('./rejections').actualRejectDay(e ? e.at : msOf(x.a.updatedAt), x.a.interviewAt); // eslint-disable-line global-require
 }
+// Rejected in the dates picked - one rule for the Rejected card, the recruiters' counts, the reasons and whose decision it was (they used to
+// differ: 22 on the card, 6 in the boxes). A person's move to Rejected counts on its day even on a busy day (a day of many record changes is
+// not an import); only an IMPORT's rejected rows, or a row with no move at all on a bulk day, are left out.
+function rejectedIn(x, p) {
+  if (x.pre || x.a.stage !== 'REJECTED') return false;
+  const e = [...(x.evs || [])].reverse().find((v) => v.to === 'REJECTED');
+  if (e) return !e.imp && inPeriod(require('./rejections').actualRejectDay(e.at, x.a.interviewAt), p); // eslint-disable-line global-require
+  const at = msOf(x.a.updatedAt);
+  return inPeriod(at, p) && !(NA.snapshot().bulkDays || new Set()).has(NA.istDay(at));
+}
 function rejectionDonut(c, b, sel) {
   // A bulk import's rejected rows are old history, not decisions made in the period.
-  const bulk = NA.snapshot().bulkDays || new Set();
-  const list = sel.filter((x) => { if (x.pre || x.a.stage !== 'REJECTED') return false; const at = rejectedAt(x); return inPeriod(at, c.period) && !bulk.has(NA.istDay(at)); });
+  const list = sel.filter((x) => rejectedIn(x, c.period));
   const by = new Map(REJ_SIDE_ORDER.map((s) => [s, []]));
   list.forEach((x) => by.get(rejectionSide(x)).push(x));
   return {
@@ -2743,7 +2895,7 @@ function departmentsV3(c, b, k) {
   w.reqs.forEach((r) => { if (r.department) row(r.department); });
   ndReqs.filter(isLiveReq).forEach((r) => { row(r.department).openJobs.push(r.id); });
   nd.forEach((x) => {
-    const dep = (x.a.requirement && x.a.requirement.department) || '';
+    const dep = deptOfRow(x);
     if (k.submittedIn(x, c.period)) row(dep).submitted.push(x.a.id);
     if (!x.pre && x.a.interviewAt && liveInterview(x.a) && inPeriod(msOf(x.a.interviewAt), c.period)) row(dep).interviews.push(x.a.id);
     if (x.live && inAts(x)) {
@@ -2903,7 +3055,7 @@ async function v3Home(c, b, k) {
   const tone = (t, tn) => ({ ...t, tone: tn });
   b.top = [
     tone(T.openJobs(), 'blue'), tone(T.people(), 'blue'), tone(T.interviews(), 'blue'),
-    tone(T.selected(), 'yellow'), tone(T.joined(), 'green'), tone(T.rejected(), 'red'), lateTile,
+    tone(T.selected(), 'yellow'), T.willJoin(), tone(T.joined(), 'green'), tone(T.rejected(), 'red'), lateTile,
   ];
   b.top.forEach((t) => { if (!t.goodWhen) t.goodWhen = 'up'; });
 
@@ -2969,7 +3121,7 @@ async function leadHome(c, b, k) {
   b.top = [
     T.openJobs(), T.people(),
     tile('my-review', L === 'tl' ? 'Waiting for my check' : 'Waiting for a review', review.length, 'now', { drill: 'my-review', zero: 'Nothing to check' }),
-    T.interviews(), T.selected(), T.rejected(),
+    T.interviews(), T.selected(), T.willJoin(), T.rejected(),
   ];
   // THE TEAM'S JOININGS THIS MONTH (TL / STL): utils/recruiterJoinings.js creditedJoinings - the joinings credited to the
   // recruiters under this lead (and their own), the same rows as their Recruiter joinings screen and their team reports.
@@ -3043,7 +3195,7 @@ async function leadHome(c, b, k) {
         };
       }
     } catch (err) { console.error('[atsHome] new requirements to post failed:', err.message); } // eslint-disable-line no-console
-    b.widgets = [kpis(b.top), ...(postW ? [postW] : []), ...(chainW ? [chainW] : []), second, workload, ...sectionsOf(c, b, k, null, { today: false }), ...moreOf([weekW, fun])];
+    b.widgets = [kpis(b.top), ...(postW ? [postW] : []), ...(chainW ? [chainW] : []), second, workload, ...sectionsOf(c, b, k, null, { today: false }), ...moreOf([weekW, fun]), await fillWidget(c, b, k)];
     return;
   }
   // Manager / Asst Manager / STL: the same short first screen as the Super Admin.
@@ -3054,7 +3206,7 @@ async function leadHome(c, b, k) {
   b.moreExtras = true;
   // Clients (agreements) are for Manager / Asst Manager only, not an STL.
   const att = await attentionWidget(c, b, k, { unsigned: L !== 'stl' });
-  b.widgets = [kpis(b.top), ...(chainW ? [chainW] : []), att, workload, ...sectionsOf(c, b, k, deptsWidget(c, b, k)), ...moreOf([weekW, fun])].filter(Boolean);
+  b.widgets = [kpis(b.top), ...(chainW ? [chainW] : []), att, workload, ...sectionsOf(c, b, k, deptsWidget(c, b, k)), ...moreOf([weekW, fun]), await fillWidget(c, b, k)].filter(Boolean);
   void rows;
 }
 
@@ -3138,6 +3290,7 @@ async function recruiterHome(c, b, k) {
     tile('added-range', `Added ${c.word}`, addedMine.length, 'range', { drill: 'added-range', zero: `Nobody added ${c.word}` }),
     tile('sent-range', `Sent to client ${c.word}`, sentMine.length, 'range', { drill: 'sent-range', zero: `Nothing sent ${c.word}` }),
     k.T.interviews(`My interviews ${c.word}`),
+    k.T.willJoin(),
     tile('my-joins', `My joinings ${c.word}`, myJoinIds.length, 'range', { drill: 'my-joins', zero: `No joinings ${c.word}`, ...(myLeft ? { stillWorking: myJoinIds.length, left: myLeft } : {}) }),
   ];
   // MY MISSED ITEMS (user, 2026-10-12): what I missed - follow-ups, tasks and to-dos, late steps, feedback not recorded, calls not made - with an Open button each.
@@ -3225,6 +3378,7 @@ async function bdeHome(c, b, k) {
     tile('submitted', 'Sent to client', submitted.length, 'now', { drill: 'submitted', zero: 'Nobody sent yet' }),
     tile('client-feedback', 'Client has not replied', clientDecision.length, 'now', { drill: 'client-feedback', zero: 'Every client has replied' }),
     T.selected('Selected'),
+    T.willJoin(),
     // the picked days (2026-11-20: every tile here was "now", so a BDE's date filter changed nothing in the number row)
     T.interviews(`Interviews ${c.word}`),
     T.joined(`Joined ${c.word}`),
@@ -3342,6 +3496,7 @@ async function hrHome(c, b, k) {
     tile('iv-internal', 'Interviews today', ivInt.length, 'now', { drill: 'iv-internal', zero: 'No interviews today' }),
     tile('offers', 'Offers pending', offers.length, 'now', { drill: 'offers', zero: 'No offers pending' }),
     tile('joining', 'Waiting to join', joining.length, 'now', { drill: 'joining', zero: 'Nobody waiting to join' }),
+    k.T.willJoin(),
     k.T.interviews(`Interviews ${c.word}`),
     k.T.joined(`Joined ${c.word}`),
   ];
@@ -4100,6 +4255,31 @@ async function homeList(user, b, setId, q = {}) {
       }
     }
   }
+  // A LIST OF REJECTED PEOPLE: every rejection of each person, client by client (rejections.js historyOf); the whole list for the Excel / CSV file
+  if (set.kind === 'app') {
+    const pageRows = q.format ? rows : rows.slice((page - 1) * size, page * size);
+    const isRej = (r) => r.stage === 'REJECTED' || /^rej(ected|box)/.test(setId);
+    if (pageRows.length && pageRows.every(isRej)) {
+      const hist = await require('./rejections').historyOf(pageRows.map((r) => r.candidateId)).catch((err) => { console.error('[atsHome] rejections:', err.message); return new Map(); }); // eslint-disable-line global-require, no-console
+      pageRows.forEach((r) => { r.rejections = hist.get(r.candidateId) || []; });
+    }
+  }
+  // WILL JOIN (utils/willJoin.js): the answers of this page read fresh, so a day just typed shows at once, and whether this login may type one
+  let willJoinMay = false;
+  if (set.kind === 'app') {
+    const pageWj = rows.slice((page - 1) * size, page * size).filter((r) => r.wj);
+    if (pageWj.length) {
+      willJoinMay = await WJ.mayEnter(user).catch(() => false);
+      const now = await prisma.application.findMany({ where: { id: { in: pageWj.map((r) => r.id) } }, select: { id: true, stage: true, rollStatus: true, joiningStatus: true, joiningDate: true } });
+      const nowOf = new Map(now.map((a) => [a.id, a]));
+      pageWj.forEach((r) => {
+        const a = nowOf.get(r.id);
+        if (!a) return;
+        r.joiningDate = a.joiningDate;
+        r.willJoin = { may: WJ.canBe(a), on: WJ.isWillJoin(a), date: WJ.isWillJoin(a) ? WJ.dayOf(a.joiningDate) : null, fixed: a.joiningStatus === 'Joining Scheduled' };
+      });
+    }
+  }
   // THE INVOICE BESIDE A JOINING (founder 2026-12-07: "joined daggara ... respective client dhi invoice pakkana display avvali, vallu pay chesara
   // ledha ani kuda kanipinchali"): the joined rows of this page carry their invoice (number, date, due by the client's payment terms, amount,
   // received, paid or not), or "no invoice yet" with the client's terms - only for the logins that see client money (clientRedact full / billing)
@@ -4214,7 +4394,7 @@ async function homeList(user, b, setId, q = {}) {
   }
   return {
     id: setId, title: set.title, kind: set.kind === 'event' ? 'event' : set.kind,
-    total: all.length, filtered: rows.length, page, pageSize: size, invoiceCol, moneySum,
+    total: all.length, filtered: rows.length, page, pageSize: size, invoiceCol, moneySum, willJoinMay, ...(set.also ? { also: set.also } : {}),
     rows: rows.slice((page - 1) * size, page * size).map(({ clientKey, recKey, tlKey, bdeKey, ...r }) => (bdeTeam ? r : (({ bde, ...rest }) => rest)(r))), // eslint-disable-line no-unused-vars
     facets, picked, search: term, searchable: !!SEARCH_OF[set.kind],
     dateField: dateDef ? dateDef[0] : null, dateFrom: dFrom || null, dateTo: dTo || null,
@@ -4258,6 +4438,16 @@ function exportTable(list) {
   // The lists behind the Joined numbers: the joining day used, and where it came from.
   if (list.kind === 'app' && (list._all || []).some((r) => r.joinHow)) {
     cols = [...cols.filter((c) => !['Due', 'Joining date'].includes(c[0])), ['Joining date as typed', (r) => (r.joiningDate ? String(r.joiningDate).slice(0, 10) : '')], ['Joining day used', (r) => r.joinDay || ''], ['Joining date note', joinNoteOfRow]];
+  }
+  // Rejected people: the day, whose decision, who entered it and why - and each of the person's rejections, client by client
+  if (list.kind === 'app' && (list._all || []).some((r) => r.rejections)) {
+    const own = (r) => (r.rejections || []).find((v) => v.appId === r.id) || {};
+    const by = (v) => (v.side === 'Candidate' ? 'Candidate said no' : v.side || 'Not recorded');
+    const entered = (v) => (v.who ? v.who : v.sheet ? 'Imported sheet' : '');
+    cols = [...cols.filter((c) => !['Due', 'Joining date', 'Roll status', 'Replaced by', 'Replacement for', 'Dropped (day and reason)'].includes(c[0])),
+      ['Rejected on', (r) => own(r).on || ''], ['Rejected by', (r) => (own(r).appId ? by(own(r)) : '')], ['Entered by', (r) => entered(own(r))], ['Reason', (r) => own(r).reason || ''],
+      ['Detail', (r) => own(r).detail || ''], ['Note', (r) => own(r).clientSaid || ''], ['Rejected at step', (r) => own(r).at || ''], ['Times rejected', (r) => (r.rejections || []).length || ''],
+      ['All rejections', (r) => (r.rejections || []).map((v) => [v.client, v.reqCode, v.on, by(v), v.reason].filter(Boolean).join(' - ')).join(' | ')]];
   }
   return { headers: cols.map((c) => c[0]), rows: (list._all || []).map((r) => cols.map((c) => { const v = c[1](r); return v === undefined || v === null ? '' : v; })) };
 }
@@ -4417,8 +4607,38 @@ async function narrowTo(user, query, { force = false } = {}) {
   };
 }
 
+// COMPLETE HISTORY (founder 2026-12-10): this dashboard's own rows, filters and dates, as one list newest first (utils/atsFeed.js).
+// the clients whose active / inactive changes the history shows: those of the filtered requirements, or every client of the login when no filter is on
+async function feedClients(user, c, w) {
+  const ids2 = [...new Set(w.reqs.filter((r) => !r.internal && r.clientId && reqMatches(w, r, c.f)).map((r) => r.clientId))];
+  const SEL = { id: true, name: true, marketingOnly: true };
+  const any = !!(c.f.__req || c.f.__cand || c.f.__more) || Object.keys(c.f).length > 0;
+  const list = any
+    ? await chunked(ids2, (part) => prisma.client.findMany({ where: { id: { in: part } }, select: SEL }))
+    : await prisma.client.findMany({ where: clientWhere(user), select: SEL });
+  return list.filter((x) => !x.marketingOnly);
+}
+async function historyFeed(user, query) {
+  const c = await context(user, { query: query || {} });
+  const w = await worldFor(user);
+  const testViewer = isTest(`${user.name || ''} ${user.email || ''}`);
+  const bulk = NA.snapshot().bulkDays || new Set();
+  const days = await sheetDays();
+  return require('./atsFeed').feed({ // eslint-disable-line global-require
+    rows: w.rows.filter((x) => (testViewer || !isTest(x.cand)) && rowMatches(x, c.f) && (c.screening || !x.pre)),
+    reqs: w.reqs.filter((r) => reqMatches(w, r, c.f)),
+    inDates: rangedOf(c) ? (ms) => inPeriod(ms, c.period) : () => true,
+    isTest: (s) => !testViewer && isTest(s),
+    clients: await feedClients(user, c, w),
+    stepWord,
+    bulk: (ms) => bulk.has(NA.istDay(ms)),
+    added: (x) => reallyAdded(x, days),
+    viewer: { bdeTeam: c.layout === 'bde', company: COMPANY.includes(c.layout), me: user.id },
+  }, query).then((out) => ({ ...out, word: c.word }));
+}
+
 module.exports = {
-  narrowTo,
+  narrowTo, historyFeed,
   pendingLoad, personGroups,
   forgetBoards, healthDot, buildHome, buildHomeCached, homeList, exportTable, publicHome, closeStale, layoutOf, worldFor, STALE_TARGETS, STEP_WORDS, stepWord, DUE_WORDS,
   warmCompanyWorld, // utils/candidateWarmup.js runs after it (the dashboard is the first page)

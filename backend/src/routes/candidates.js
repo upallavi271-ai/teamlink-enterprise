@@ -1042,8 +1042,6 @@ function searchHit(r, ctx) {
   return r.hay.includes(ctx.search) || phoneHit;
 }
 
-// NISH (IT staffing): does a requirement's employment type match ?jobType (a comma list of Contract / Full Time / Contract to Hire)?
-const HIRING_OK = (csv, employmentType) => { const AP = require('../utils/atsProfile'); const want = String(csv || '').split(',').map(AP.hiringTypeOf).filter(Boolean); return !want.length || want.includes(AP.hiringTypeOf(employmentType)); }; // eslint-disable-line global-require
 function rowMatches(r, q, ctx, { skipStage = false } = {}) {
   if (ctx.search && !searchHit(r, ctx)) return false;
   if (ctx.more && !ctx.more.MF.candOk(ctx.more.ix, ctx.more.mf, r.id)) return false;
@@ -1076,7 +1074,6 @@ function rowMatches(r, q, ctx, { skipStage = false } = {}) {
   const apps = r.applications || [];
   const any = (pred) => apps.length > 0 && apps.some(pred);
   if (q.department && !any((a) => a.requirement && MP.multiHas(q.department, WD.of(a.id, a.requirement.department, a.ownerRecruiterId)))) return false;
-  if (q.jobType && !any((a) => a.requirement && HIRING_OK(q.jobType, a.requirement.employmentType))) return false; // NISH (IT staffing)
   // EDUCATION TEAM A / TEAM B (founder 2026-12-04): an Education application on that team's seats (A = EDU-1..5, B = EDU-6..10)
   // (narrows the Education applications only: a person with another department's application stays when that department is picked)
   if (q.eduTeam && !any((a) => a.requirement && (!/^education$/i.test(a.requirement.department || '') ? (!q.department || MP.multiHas(q.department, WD.of(a.id, a.requirement.department, a.ownerRecruiterId))) : MP.multiHas(q.eduTeam, String(SEAT.eduTeamOfApp(a.id, a.ownerRecruiterId) || '').slice(-1) || '__none__')))) return false;
@@ -1383,7 +1380,6 @@ function pipelineRowMatches(r, q, ctx, { skipStage = false } = {}) {
   }
   if (!skipStage && !pipelineStageMatches(r, q)) return false;
   if (q.department && !MP.multiHas(q.department, r.requirementDepartment)) return false;
-  if (q.jobType && !HIRING_OK(q.jobType, r.requirementEmploymentType)) return false; // NISH (IT staffing)
   if (q.eduTeam && /^education$/i.test(r.requirementDepartment || '') && !MP.multiHas(q.eduTeam, String(r.eduTeam || '').slice(-1) || '__none__')) return false; // Education Team A / B, Education rows only (2026-12-04)
   if (q.pool === 'mine' && r.mine === false) return false; // NISH: the "My candidates" tab
   if (q.hiring && !hiringOk(q.hiring, !!r.internal)) return false;

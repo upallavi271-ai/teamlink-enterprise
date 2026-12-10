@@ -1484,6 +1484,22 @@ router.patch('/applications/:id/hiring-type', requirePerm('ats', 'interviews', '
 // Roll status on a joined candidate — set it straight from the joined list
 // (founder 2026-11-13): how the person sits (dropped, full time, part time, on
 // roll or a replacement). Shows in the joinings drill and exports.
+// WILL JOIN (founder 2026-12-10: "select ayina tharvatha will joins vuntaru ... appudu join avutham ippudu join avutham ani ... adhi recruiter
+// ledha tls enter chestharu"): the day a selected person says they will join, or "will join, date not fixed", typed on the dashboard's
+// Will join list by the recruiter or the team lead. A note of what the candidate said: no message goes to the candidate, it is not the
+// BDE TL's fixed joining ("Joining Scheduled") and it never marks anyone Joined.
+router.patch('/applications/:id/will-join', async (req, res, next) => {
+  try {
+    const WJ = require('../utils/willJoin'); // eslint-disable-line global-require
+    if (!(await WJ.mayEnter(req.user))) return res.status(403).json({ error: 'The recruiter or the team lead enters Will join.' });
+    const app = await loadScoped(req, res);
+    if (!app) return undefined;
+    const out = await WJ.save(app, req.body || {}, req.user);
+    if (out.error) return res.status(out.status || 400).json({ error: out.error });
+    return res.json({ ok: true, ...out });
+  } catch (err) { return next(err); }
+});
+
 const ROLL_STATUSES = ['Dropped', 'Full time', 'Part time', 'On Roll', 'Replacement'];
 // Both recruiters and team leads set this on their own candidates (founder 2026-11-13: "recruiters ki
 // vundali, tls ki vundali"), so it accepts EITHER the Applications-edit right recruiters hold OR the
@@ -1547,6 +1563,7 @@ router.patch('/applications/:id/roll-status', async (req, res) => {
     }
   }
   await prisma.application.update({ where: { id: app.id }, data: { rollStatus: rollStatus || null } });
+  require('../utils/atsMoreFilters').touch(); // eslint-disable-line global-require -- the dashboard's Employment type follows it
   await logAudit({
     userId: req.user.id, action: rollStatus ? `Marked ${rollStatus}` : 'Cleared on roll / off roll',
     entity: 'Application', entityId: app.id, fromValue: app.rollStatus || '', toValue: rollStatus || '',

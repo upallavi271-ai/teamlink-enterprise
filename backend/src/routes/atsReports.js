@@ -325,7 +325,6 @@ function parseFilters(q = {}) {
 function reqConditions(f) {
   const and = [];
   if (f.departmentL && f.departmentL.length) and.push({ department: { in: f.departmentL } });
-  { const hw = require('../utils/atsProfile').requirementHiringWhere(f.jobType); if (hw) and.push(hw); } // eslint-disable-line global-require
   if (f.clientL && f.clientL.length) {
     const ids = f.clientL.filter((c) => c !== INTERNAL_CLIENT);
     const arms = [];
@@ -492,7 +491,7 @@ async function loadContext(user, f, { appDate = 'createdAt' } = {}) {
   await resolveReportPeople(f);
   if (f.moreAppIds === undefined) { // the more filters: the applications and requirements that match them (once per filter set)
     const MF = require('../utils/atsMoreFilters'); // eslint-disable-line global-require
-    const mf = MF.parse({ city: f.city, positions: f.positions, exp: f.exp, immediate: f.immediate, expYears: f.expYears, expFrom: f.expFrom, expTo: f.expTo, locCur: f.locCur, locPref: f.locPref }, user);
+    const mf = MF.parse({ jobType: f.jobType, city: f.city, positions: f.positions, exp: f.exp, immediate: f.immediate, expYears: f.expYears, expFrom: f.expFrom, expTo: f.expTo, locCur: f.locCur, locPref: f.locPref }, user);
     f.moreAppIds = null; f.moreReqIds = null;
     if (MF.any(mf)) {
       [f.moreAppIds, f.moreReqIds] = await Promise.all([MF.idsWhere(mf, 'application'), MF.idsWhere(mf, 'requirement')]);

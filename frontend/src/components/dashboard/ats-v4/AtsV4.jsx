@@ -11,6 +11,8 @@ import './atsV4.css';
 import { TeamJoinTile } from './TeamJoinTile.jsx'; // one joinings card per team (2026-11-20)
 import { SourcesPanel, AgeingPanel, FillPanel, IvMonthsPanel, FunnelPanel, IvOpsPanel, OfferJoinPanel, RecWorkPanel, RenewalsPanel } from './AnalyticsPanels.jsx'; // source effectiveness, ageing, fill rate (ATS gap report 2026-12-02)
 import { PictureGroup } from './PicturePanels.jsx'; // the complete ATS picture (founder 2026-12-09)
+import ProfilesPanel from './ProfilesPanel.jsx'; // unique and repeat profiles, recruiter by recruiter (founder 2026-12-10)
+import HistoryFeed from './HistoryFeed.jsx'; // the complete history box (founder 2026-12-10)
 import { useInsightCards } from './InsightCards.jsx'; // time to fill, closest to fill, forecast, plan my day, leaderboard, ask for a chart, my charts (2026-11-21)
 import {
   arrange, moveOnto, moveBy, cardKey, LayoutBox, LayoutBar,
@@ -50,6 +52,7 @@ const LOOK = {
   interviews: ['calendar', 'amber'],
   'client-feedback': ['chat', 'violet'],
   selected: ['user', 'teal'],
+  'will-join': ['calendar', 'blue'],
   joined: ['check', 'green'],
   overdue: ['alert', 'red'],
   rejected: ['x', 'red'],
@@ -139,11 +142,11 @@ function Tile({ t, onDrill, prevWord }) {
     />
   );
   // a line under the card that opens its own list (Rejected: "5 of them rejected more than once →", founder 2026-12-09)
-  if (!(t.more && t.more.drill && t.value)) return tile;
+  if (!(t.more && t.more.drill && (t.value || t.more.always))) return tile;
   return (
     <div className="v4-tilewrap">
       {tile}
-      <button type="button" className="v4-tilemore" onClick={() => onDrill(t.more.drill)}>{t.more.text}</button>
+      <button type="button" className={`v4-tilemore${t.more.tone === 'blue' ? ' is-blue' : ''}`} onClick={() => onDrill(t.more.drill)}>{t.more.text}</button>
     </div>
   );
 }
@@ -628,7 +631,7 @@ const foldCount = (w) => (w.type === 'openjobs' || w.type === 'rejections' ? w.t
 
 // ---- The page ----------------------------------------------------------------------------
 export default function AtsV4({
-  data, params, reload, tls, user, onDrill, onPickDept, draw, cleanupLink, prevWord,
+  data, params, reload, tls, user, onDrill, onPickDept, draw, cleanupLink, prevWord, onCand,
 }) {
   const ws = arr(data.widgets);
   const used = new Set();
@@ -642,6 +645,7 @@ export default function AtsV4({
   const kpi = take((w) => w.type === 'kpis');
   const allTiles = buildTiles(data, ws);
   const tiles = allTiles.filter((t) => !t.teamJoin);
+  const perRow = tiles.length > 7 ? Math.min(7, Math.ceil(tiles.length / 2)) : tiles.length; // 8 cards: two even rows of 4
   const teamTiles = allTiles.filter((t) => t.teamJoin); // "Team A joinings", "Team B joinings": their own cards under the numbers
   const lines = take((w) => w.type === 'lines');
   // Drops & replacements (utils/atsHome.js dropsWidget, 2026-11-10): its own row under Needs attention, never folded away
@@ -664,6 +668,7 @@ export default function AtsV4({
   const ageingW = take((w) => w.type === 'ageing');
   const fillW = take((w) => w.type === 'fill');
   const ivMonthsW = take((w) => w.type === 'ivmonths');
+  const profilesW = take((w) => w.type === 'profiles'); // unique and repeat profiles
   const recWorkW = take((w) => w.type === 'recwork'); // recruiters: requirements and results (2026-12-04)
   const renewalsW = take((w) => w.type === 'renewals'); // agreements ending / renewing (2026-12-04)
   const hfunnelW = take((w) => w.type === 'hfunnel'); // the three operations widgets (2026-12-03)
@@ -736,12 +741,12 @@ export default function AtsV4({
       label: 'Numbers',
       cards: [card('kpis', 'Numbers', (kpi || tiles.length > 0) ? (
         <>
-          <KpiRow className={`av4-kpis av4-kpis-${Math.min(7, tiles.length)}`}>
-            {tiles.slice(0, 7).map((t) => <Tile key={t.id} t={t} onDrill={onDrill} prevWord={prevWord} />)}
+          <KpiRow className={`av4-kpis av4-kpis-${perRow}`}>
+            {tiles.slice(0, perRow).map((t) => <Tile key={t.id} t={t} onDrill={onDrill} prevWord={prevWord} />)}
           </KpiRow>
-          {tiles.length > 7 && (
-            <KpiRow className="av4-kpis av4-kpis-6">
-              {tiles.slice(7).map((t) => <Tile key={t.id} t={t} onDrill={onDrill} prevWord={prevWord} />)}
+          {tiles.length > perRow && (
+            <KpiRow className={`av4-kpis av4-kpis-${perRow}`}>
+              {tiles.slice(perRow).map((t) => <Tile key={t.id} t={t} onDrill={onDrill} prevWord={prevWord} />)}
             </KpiRow>
           )}
         </>
@@ -775,6 +780,12 @@ export default function AtsV4({
         ) : null, 'quick'),
       ],
     },
+    {
+      id: 'profiles',
+      label: 'Profiles: unique and repeat',
+      cards: [card('profiles', 'Profiles: unique and repeat', profilesW && <ProfilesPanel w={profilesW} onDrill={onDrill} />)],
+    },
+    { id: 'history', label: 'Complete history', cards: [card('history', 'Complete history', <HistoryFeed params={params} reload={reload} onCand={onCand} />)] },
     { id: 'dept-stages', label: 'Candidates by department and step', cards: [card('dept-stages', 'Candidates by department and step', deptStages && <DeptStages w={deptStages} onDrill={onDrill} />, 'dept')] },
     { id: 'drops', label: wLabel(drops, 'Drops and replacements'), cards: [card('drops', wLabel(drops, 'Drops and replacements'), drops && <div className="av4-drops">{draw(drops)}</div>)] },
     { id: 'drop-months', label: wLabel(dropMonths, 'Drops by month'), cards: [card('drop-months', wLabel(dropMonths, 'Drops by month'), dropMonths && <div className="av4-drops">{draw(dropMonths)}</div>)] },
@@ -818,7 +829,7 @@ export default function AtsV4({
       cards: [
         card('sources', 'Source effectiveness', sourcesW && <SourcesPanel w={sourcesW} onDrill={onDrill} />, 'chart'),
         card('ageing', 'Ageing', ageingW && <AgeingPanel w={ageingW} onDrill={onDrill} />, 'chart'),
-        card('fill', 'Fill rate', fillW && <FillPanel w={fillW} onDrill={onDrill} />, 'chart'),
+        card('fill', 'Positions and vacancies', fillW && <FillPanel w={fillW} onDrill={onDrill} />, 'chart'),
       ],
     },
     {

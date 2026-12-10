@@ -96,6 +96,32 @@ function InterviewCell({ r }) {
   return <>{dateTime(r.interviewAt)}<div className="hd-sub">{word}</div></>;
 }
 
+// WILL JOIN (founder 2026-12-10): the day a selected person said they will join, or "date not fixed", typed here by the recruiter or the team lead.
+const istToday = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+function WillJoinCell({ r, may, busy, onSave }) {
+  const w = r.willJoin || {};
+  const [day, setDay] = useState(w.date || '');
+  useEffect(() => { setDay(w.date || ''); }, [r.id, w.date]);
+  const passed = w.on && w.date && w.date < istToday();
+  const says = !w.on ? null : w.date
+    ? <StatusChip tone={passed ? 'red' : 'green'}>{passed ? `Date passed: ${longDay(w.date)}` : `Will join ${longDay(w.date)}`}</StatusChip>
+    : <StatusChip tone="amber">Will join, date not fixed</StatusChip>;
+  const edit = may && w.may && !(w.fixed && w.on);
+  if (!edit) return says || <span className="cell-muted">—</span>;
+  const dirty = day && day !== (w.date || '');
+  return (
+    <div className="hd-wj" data-testid="will-join-cell">
+      {says}
+      <span className="hd-wj-row">
+        <input type="date" value={day} min={istToday()} disabled={busy} aria-label={`Will join date of ${r.candidate}`} onChange={(e) => setDay(e.target.value)} />
+        {dirty && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => onSave(r.id, { date: day })}>{busy ? 'Saving…' : 'Save'}</button>}
+        {!dirty && !(w.on && !w.date) && <button type="button" className="btn btn-sm" disabled={busy} title="They will join, but the day is not decided yet" onClick={() => onSave(r.id, { notFixed: true })}>Date not fixed</button>}
+        {!dirty && w.on && <button type="button" className="link-btn hd-wj-x" disabled={busy} title="Take the Will join off" onClick={() => onSave(r.id, { clear: true })}>Remove</button>}
+      </span>
+    </div>
+  );
+}
+
 // The lists behind the Joined numbers: the joining day that was used, and where it came from.
 // Plain words: a date someone typed is just the date; the others say what is wrong or odd.
 const longDay = (v) => { const d = new Date(`${String(v).slice(0, 10)}T00:00:00`); return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }); };
@@ -321,21 +347,68 @@ function InvoiceCell({ v }) {
   );
 }
 
-function Rows({ data, onClose, onRoll, rollBusy }) {
+// REJECTED PEOPLE (founder 2026-12-10: "ey client ki ey dates na reject ayyaru, evaru reject chesaru, endhuku reject chesaru ani, clear ga in
+// detail ga vundali"): one line per client that rejected the person - the client, the day, who rejected and who entered it, the reason in full.
+function RejWho({ v }) {
+  const side = v.side === 'Candidate' ? 'Candidate said no' : v.side || 'Not recorded';
+  const who = v.who ? `${v.who}${v.role ? ` (${v.role})` : ''}` : null;
+  return (
+    <>
+      <StatusChip tone={v.side === 'Client' ? 'red' : v.side === 'TeamLink' ? 'amber' : 'grey'}>{side}</StatusChip>
+      {who ? <div className="hd-sub">{v.side === 'TeamLink' ? who : `Entered by ${who}`}</div> : v.sheet ? <div className="hd-sub">From the imported sheet</div> : null}
+    </>
+  );
+}
+function RejectRows({ rows, onClose }) {
+  const seen = new Set();
+  const people = rows.filter((r) => { if (seen.has(r.candidateId)) return false; seen.add(r.candidateId); return true; });
+  return (
+    <table className="hd-tbl hd-rejtbl" data-testid="rejected-detail">
+      <thead><tr><th>Candidate</th><th>Client</th><th>Rejected on</th><th>Who rejected</th><th>Why rejected</th><th>Interview</th><th aria-label="Open" /></tr></thead>
+      <tbody>{people.map((r) => r.rejections.map((v, i) => (
+        <tr key={v.appId} className={i ? 'hd-rejmore' : ''}>
+          {i === 0 && (
+            <td rowSpan={r.rejections.length}>
+              <b className="hd-name">{r.candidate}</b>
+              {r.rejections.length > 1 && <div><span className="hd-rej hd-rej-n">Rejected {r.rejections.length} times</span></div>}
+              {r.recruiter && <div className="hd-sub">{r.recruiter}{r.recruiterSeat ? ` · ${r.recruiterSeat}` : ''}</div>}
+            </td>
+          )}
+          <td><b>{v.client || '—'}</b><div className="hd-sub">{[v.requirement, v.reqCode].filter(Boolean).join(' · ')}</div>{v.opened && <div className="hd-sub">Opened again, now: {v.opened}</div>}</td>
+          <td className="hd-rejday">{v.on ? longDay(v.on) : <span className="cell-muted">Not recorded</span>}</td>
+          <td><RejWho v={v} /></td>
+          <td className="hd-rejwhy">
+            <b>{v.reason || 'No reason recorded'}</b>
+            {v.detail && <div>{v.detail}</div>}
+            {v.clientSaid && <div>Note: {v.clientSaid}</div>}
+            {v.at && <div className="hd-sub">Rejected at: {v.at}</div>}
+          </td>
+          <td>{v.interviewAt ? dateTime(v.interviewAt) : <span className="cell-muted">No interview</span>}</td>
+          {i === 0 && <td rowSpan={r.rejections.length}><OpenLink to={`/candidates/${r.candidateId}`} onClose={onClose} /></td>}
+        </tr>
+      )))}</tbody>
+    </table>
+  );
+}
+
+function Rows({ data, onClose, onRoll, rollBusy, wjMay, onWillJoin, wjBusy }) {
   const rows = data.rows || [];
   const k = data.kind;
   if (k === 'app' && rows.some((r) => r.dropKind)) return <DropRows rows={rows} onClose={onClose} />;
+  if (k === 'app' && rows.length && rows.every((r) => r.rejections && r.rejections.length)) return <RejectRows rows={rows} onClose={onClose} />;
   if (k === 'app') {
     const joinList = rows.some((r) => r.joinHow);
     const bdeView = rows.some((r) => 'bde' in r);
     const ivCol = rows.some((r) => r.interviewAt);
+    const wjCol = rows.some((r) => r.wj);
     const invCol = !!data.invoiceCol || rows.some((r) => r.invoice);
     return (
       <table className="hd-tbl">
-        <thead><tr><th>Candidate</th><th>Requirement</th><th>Client</th>{invCol && <th>Invoice</th>}<th>Step</th>{ivCol && <th>Interview</th>}<th>{joinList ? 'Joining date' : 'Due'}</th>{joinList && <th>Roll status</th>}<th>Updated</th><th aria-label="Open" /></tr></thead>
+        <thead><tr><th>Candidate</th>{wjCol && <th>Will join</th>}<th>Requirement</th><th>Client</th>{invCol && <th>Invoice</th>}<th>Step</th>{ivCol && <th>Interview</th>}<th>{joinList ? 'Joining date' : 'Due'}</th>{joinList && <th>Roll status</th>}<th>Updated</th><th aria-label="Open" /></tr></thead>
         <tbody>{rows.map((r) => (
           <tr key={r.id}>
             <td><b className="hd-name">{r.candidate}</b><RejTimes r={r} />{(r.recruiter || (bdeView && r.bde)) && <div className="hd-sub">{r.recruiter ? `${r.recruiter}${r.recruiterSeat ? ` · ${r.recruiterSeat}` : ''}` : r.bde}</div>}<ReplacementTags row={r} onlyFor /></td>
+            {wjCol && <td><WillJoinCell r={r} may={wjMay} busy={wjBusy === r.id} onSave={onWillJoin} /></td>}
             <td>{r.requirement}{r.reqCode && <div className="hd-sub">{r.reqCode}</div>}</td>
             <td>{r.client || '—'}</td>
             {invCol && <td style={{ minWidth: 220, maxWidth: 320 }}><InvoiceCell v={r.invoice} /></td>}
@@ -438,7 +511,7 @@ function Rows({ data, onClose, onRoll, rollBusy }) {
   return null;
 }
 
-export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose }) {
+export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, onSaved }) {
   // "N left after joining" under a Joined list opens the Dropped list in the same window
   const [over, setOver] = useState(null);
   const setId = over || setIdProp;
@@ -459,6 +532,21 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose }
   // Set On roll / Off roll on a joined candidate straight from the list (founder 2026-11-13).
   const [dropFor, setDropFor] = useState(null);
   const [replFor, setReplFor] = useState(null); // the "Who is this a replacement for?" window
+  const [wjBusy, setWjBusy] = useState('');
+  const [wjSaved, setWjSaved] = useState(false);
+  const close = () => { onClose(); if (wjSaved && onSaved) onSaved(); };
+  async function saveWillJoin(appId, body) {
+    setWjBusy(appId); setMsg(null);
+    try {
+      const res = await api.patch(`/ats/applications/${appId}/will-join`, body);
+      const on = !body.clear;
+      setData((d) => (d ? { ...d, rows: (d.rows || []).map((r) => (r.id === appId ? { ...r, joiningDate: res.data.joiningDate, willJoin: { ...r.willJoin, fixed: false, on, date: res.data.joiningDate || null } } : r)) } : d));
+      setWjSaved(true);
+      setMsg({ ok: true, text: body.clear ? 'Will join removed.' : body.notFixed ? 'Saved: will join, date not fixed.' : `Saved: will join on ${longDay(body.date)}.` });
+    } catch (e) {
+      setMsg({ ok: false, text: e.response?.data?.error || 'Could not save. Try again.' });
+    } finally { setWjBusy(''); }
+  }
   async function setRoll(appId, rollStatus) {
     if (rollStatus === '__linked__') { setTick((t) => t + 1); return; }
     if (rollStatus === 'Replacement') { // a replacement is somebody's replacement: ask whose first, never save the bare word
@@ -553,7 +641,7 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose }
   ) : null;
 
   return (
-    <Modal title={data ? data.title : 'Loading…'} note={note} size="xwide" onClose={onClose} bodyStyle={{ maxHeight: '74vh', overflow: 'auto', padding: 0 }}>
+    <Modal title={data ? data.title : 'Loading…'} note={note} size="xwide" onClose={close} bodyStyle={{ maxHeight: '74vh', overflow: 'auto', padding: 0 }}>
       <div className="hd">
         {data && data.total > 0 && (
           <div className="hd-bar">
@@ -578,13 +666,18 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose }
             <button type="button" className="link-btn" onClick={() => setOver(data.left.drill)}>{data.left.text}</button>
           </div>
         )}
+        {data && data.also && (
+          <div className="hd-left small-muted" style={{ padding: '6px 12px' }}>
+            <button type="button" className="link-btn" onClick={() => { setData(null); setOver(data.also.drill); }}>{data.also.text}</button>
+          </div>
+        )}
         {error && <div className="notice red" style={{ margin: 12 }}>{error} <button type="button" className="btn btn-sm" onClick={() => setTick((n) => n + 1)}>Try again</button></div>}
         {!data && !error && <div className="small-muted hd-pad">Loading…</div>}
         {data && data.total === 0 && <div className="hd-empty">Nothing here now. Close this and pick another number.</div>}
         {data && data.total > 0 && filtered === 0 && (
           <div className="hd-empty">Nothing matches your search or filters. <button type="button" className="link-btn" onClick={clearAll}>Clear all</button></div>
         )}
-        {data && rows.length > 0 && <div className="hd-wrap"><Rows data={data} onClose={onClose} onRoll={setRoll} rollBusy={rollBusy} /></div>}
+        {data && rows.length > 0 && <div className="hd-wrap"><Rows data={data} onClose={onClose} onRoll={setRoll} rollBusy={rollBusy} wjMay={!!data.willJoinMay && !(params && params.asUser)} onWillJoin={saveWillJoin} wjBusy={wjBusy} /></div>}
         {replFor && (
           <WhoReplacedDialog
             appId={replFor.id}

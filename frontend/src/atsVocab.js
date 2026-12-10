@@ -340,7 +340,7 @@ export const INTERNAL_HIRE = 'TeamLink Internal Hire';
 export const HIRING_TYPES = [CLIENT_PLACEMENT, INTERNAL_HIRE];
 export const OFFER_STATUSES = ['Not Issued', 'Offer Released', 'Offer Accepted', 'Offer Declined'];
 export const DOCUMENT_STATUSES = ['Pending', 'Submitted', 'Verified'];
-export const JOINING_STATUSES = ['Not Scheduled', 'Joining Scheduled', 'Joined', 'Dropped'];
+export const JOINING_STATUSES = ['Not Scheduled', 'Will Join', 'Joining Scheduled', 'Joined', 'Dropped'];
 
 export function resultClass(value) {
   if (value === 'Selected') return 'selected';
@@ -360,7 +360,7 @@ export function offerStatusClass(value) {
 // dropped red; scheduled (the current step) blue.
 export function joiningStatusClass(value) {
   if (value === 'Joined') return 'joined';
-  if (value === 'Joining Scheduled') return 'new';
+  if (value === 'Joining Scheduled' || value === 'Will Join') return 'new';
   if (value === 'Dropped') return 'rejected';
   return 'pending';
 }
@@ -389,7 +389,7 @@ export const REQUIREMENT_STATUSES = ['Open', 'On Hold', 'Closed'];
 export const EDUCATION_LEVELS = [
   'Any Degree', 'B.Tech', 'B.E', 'MCA', 'MBA', 'M.Tech', 'MBBS', 'B.Pharm', 'B.Sc', 'M.Sc', 'Diploma', 'Other',
 ];
-export const EMPLOYMENT_TYPES = ['Full Time', 'Part Time', 'Contract', 'Temporary', 'Internship'];
+export const EMPLOYMENT_TYPES = ['Full Time', 'Part Time', 'On Roll', 'Contract', 'Temporary', 'Internship'];
 export const WORK_MODES = ['Work From Office', 'Hybrid', 'Remote'];
 export const JOINING_TIMELINES = ['Immediate', 'Within 7 Days', 'Within 15 Days', 'Within 30 Days', '30–60 Days', '60+ Days'];
 export const NOTICE_PERIODS_MAX = ['Immediate', '7 Days', '15 Days', '30 Days', '60 Days', '90 Days'];

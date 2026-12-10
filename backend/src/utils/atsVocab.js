@@ -602,7 +602,7 @@ const isPortalSource = (value) => PORTAL_APPLICATION_SOURCES.includes(String(val
 const EDUCATION_LEVELS = [
   'Any Degree', 'B.Tech', 'B.E', 'MCA', 'MBA', 'M.Tech', 'MBBS', 'B.Pharm', 'B.Sc', 'M.Sc', 'Diploma', 'Other',
 ];
-const EMPLOYMENT_TYPES = ['Full Time', 'Part Time', 'Contract', 'Temporary', 'Internship'];
+const EMPLOYMENT_TYPES = ['Full Time', 'Part Time', 'On Roll', 'Contract', 'Temporary', 'Internship'];
 const WORK_MODES = ['Work From Office', 'Hybrid', 'Remote'];
 const JOINING_TIMELINES = ['Immediate', 'Within 7 Days', 'Within 15 Days', 'Within 30 Days', '30–60 Days', '60+ Days']; // default Within 15 Days
 const NOTICE_PERIODS_MAX = ['Immediate', '7 Days', '15 Days', '30 Days', '60 Days', '90 Days']; // default 30 Days

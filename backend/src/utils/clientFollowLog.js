@@ -92,6 +92,20 @@ async function requirementFacts(clientIds) {
   }
   return out;
 }
+// clientId -> its word (Running / On hold / Stopped / No requirement, '' = not set), for many clients [{ id, status }] - the Clients page's rule
+async function workStatuses(clients) {
+  const out = new Map();
+  if (!clients.length) return out;
+  const marks = await prisma.appSetting.findMany({ where: { key: { startsWith: STATUS_PREFIX } }, select: { key: true, value: true } });
+  const saved = new Map(marks.map((m) => { try { return [m.key.slice(STATUS_PREFIX.length), JSON.parse(m.value)]; } catch { return [m.key, null]; } }));
+  const facts = await requirementFacts(clients.map((x) => x.id));
+  const CL = require('./clientLifecycle'); // eslint-disable-line global-require
+  clients.forEach((x) => {
+    const m = saved.get(x.id) || {};
+    out.set(x.id, workStatusFromFacts(m.status || null, { ...(facts.get(x.id) || {}), storedAt: m.at ? new Date(m.at).getTime() : 0, lifecycle: CL.lifecycleOf(x.status) }) || '');
+  });
+  return out;
+}
 // the client's requirements, for the line's "which requirement"
 async function requirementsOf(user, clientId) {
   const rows = await prisma.requirement.findMany({ where: { AND: [{ clientId }, S.requirementWhere(user)] }, select: { id: true, title: true, reqCode: true, status: true }, orderBy: { createdAt: 'desc' }, take: 300 });
@@ -927,5 +941,5 @@ async function overviewLines(user, q = {}) {
   };
 }
 
-module.exports = { overviewLines, workStatusFromFacts, requirementFacts,
+module.exports = { overviewLines, workStatusFromFacts, workStatuses, requirementFacts,
   update, remove, setStatus, WORK_STATUSES, teamExportRows, exportRows, simplePreview, simpleCommit, parseSimpleSheet, candidateList, candidateAdd, teamHistory, list, add, importPreview, importCommit, parseSheet, leadingDate, matcher, mayWrite, mayImport, PREFIX };

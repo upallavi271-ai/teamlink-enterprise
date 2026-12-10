@@ -52,6 +52,7 @@ import {
 import { deadlineInfo, DEADLINE_LABEL } from '../components/jobs/deadline.js';
 import { useSpecTree, specName, qualName } from '../utils/specMaster'; // spec D
 // ATS layout v3 — filters bar → cards (max 6) → charts (max 3) → table.
+import { CandidatePick } from '../components/dashboard/DashGlance.jsx'; // one candidate -> their requirements (founder 2026-12-10)
 import PageFilterBar, { rangeDates, yearsRangeText } from '../components/ui/PageFilterBar.jsx';
 import { matchPreset, presetDates } from '../utils/dateRanges.js';
 // Clients & Requirements v4 (2026-10-08) — the reference layout: KPI tiles,
@@ -261,6 +262,7 @@ const EMPTY_FILTERS = {
   city: '', positions: '', exp: '', immediate: '', // more filters of the shared bar (founder 2026-12-09)
   expYears: '', expFrom: '', expTo: '', // years of experience of the people on the job (founder 2026-12-09)
   locCur: '', locPref: '', // current / preferred location of the people on the job (founder 2026-12-09)
+  candidateId: '', candidateName: '', // only the requirements one person is on (founder 2026-12-10)
 };
 
 // Only Open or Closed is ever shown (2026-10-13).
@@ -473,7 +475,7 @@ export default function Requirements() {
   const [workBranch] = useWorkingBranch(); // 05.11: only this branch's jobs (empty = all branches)
   const params = useMemo(() => {
     const p = { ...(canFilter.hierarchy ? toRequirementParams(h, tree.data) : {}) };
-    Object.entries(filters).forEach(([k, v]) => { if (v && k !== 'bde') p[k] = v; });
+    Object.entries(filters).forEach(([k, v]) => { if (v && k !== 'bde' && k !== 'candidateName') p[k] = v; });
     if (filters.bde) {
       const ids = hierList(filters.bde).filter((x) => x.startsWith('id:')).map((x) => x.slice(3));
       if (ids.length) p.bdeId = hierCsv(ids); else { const b = splitPersonValue(filters.bde); if (b.name) p.bdeName = b.name; }
@@ -551,6 +553,7 @@ export default function Requirements() {
     { key: 'client', label: 'Client', value: filters.clientId ? clientName(filters.clientId) : '', onRemove: () => removeFilter({ clientId: '' }) },
     { key: 'bde', label: 'Client manager (BDE)', value: filters.bde ? (workers.bdes?.find?.((w) => w.value === filters.bde)?.name || splitPersonValue(filters.bde).name || 'Selected person') : '', onRemove: () => removeFilter({ bde: '' }) },
     { key: 'location', label: "Job's own location", value: filters.location, onRemove: () => removeFilter({ location: '' }) },
+    { key: 'candidateId', label: 'Candidate', value: filters.candidateId ? (filters.candidateName || 'One candidate') : '', onRemove: () => removeFilter({ candidateId: '', candidateName: '' }) },
     { key: 'city', label: 'Location', value: filters.city, onRemove: () => removeFilter({ city: '' }) },
     { key: 'expYears', label: 'Years of experience', value: String(filters.expYears || '').split(',').filter(Boolean).map((k) => (k === 'none' ? 'Not recorded' : `${k} yrs`)).join(', '), onRemove: () => removeFilter({ expYears: '' }) },
     { key: 'expFromTo', label: 'Experience', value: yearsRangeText(filters.expFrom, filters.expTo), onRemove: () => removeFilter({ expFrom: '', expTo: '' }) },
@@ -1224,6 +1227,12 @@ export default function Requirements() {
               onChange={(v) => setDraftH({ ...h, tl: toIds(v) })} />
           )}
         </PageFilterBar>
+        {role !== 'accounts' && (
+          <div className="lph-facet">
+            <span className="lph-facet-lbl">Candidate</span>
+            <CandidatePick value={filters.candidateId ? { id: filters.candidateId, name: filters.candidateName || 'One candidate' } : null} onPick={(v) => setDraftFilter({ candidateId: v ? v.id : '', candidateName: v ? v.name : '' })} />
+          </div>
+        )}
         {topFilters}
       </FilterCard>
 

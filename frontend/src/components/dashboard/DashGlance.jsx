@@ -120,6 +120,41 @@ const STEP_GROUPS = [
   ['hold', 'On hold', (a) => a.stage === 'HOLD'],
 ];
 
+// WHICH RECRUITER SENT THIS PROFILE TO WHICH CLIENTS, HOW MANY TIMES (founder 2026-12-10, note 12): one row per recruiter
+function WhoSent({ apps, clientOf }) {
+  const by = new Map();
+  apps.forEach((a) => {
+    const k = a.recruiterName || 'Not recorded';
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(a);
+  });
+  const rows = [...by.entries()].sort((x, y) => y[1].length - x[1].length);
+  return (
+    <>
+      <h4 className="dg-h">Which recruiter, which clients, how many times</h4>
+      <div className="tbl-wrap dg-tbl">
+        <table>
+          <thead><tr><th>Recruiter</th><th>Times</th><th>Clients</th><th>Requirements</th></tr></thead>
+          <tbody>
+            {rows.map(([name, list]) => {
+              const cl = new Map();
+              list.forEach((a) => cl.set(clientOf(a), (cl.get(clientOf(a)) || 0) + 1));
+              return (
+                <tr key={name}>
+                  <td><b>{name}</b></td>
+                  <td>{list.length}</td>
+                  <td><MoreNames names={[...cl.entries()].map(([c, n]) => (n > 1 ? `${c} (${n} times)` : c))} /></td>
+                  <td><MoreNames names={list.map((a) => (a.requirement && a.requirement.title) || '—')} /></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
 function CandidateGlance({ cand, onClose, onOpenProfile }) {
   // a recruiter's own login: every row is theirs, so no Recruiter column (founder 2026-12-10)
   const own = atsRoleOf((useAuth() || {}).user) === 'RECRUITER';
@@ -201,6 +236,7 @@ function CandidateGlance({ cand, onClose, onOpenProfile }) {
               <Facts rows={[['Current salary', c.currentSalary], ['Expected salary', c.expectedSalary], ['Employment type wanted', c.preferredEmploymentType], ['Work mode wanted', c.preferredWorkMode]]} />
             </div>
           </div>
+          {!own && apps.length > 0 && <WhoSent apps={apps} clientOf={clientOf} />}
           <h4 className="dg-h">Requirements, clients and where each one stands</h4>
           <Counts items={counts} picked={pick} onPick={setPick} />
           {listed.length > 0 && (

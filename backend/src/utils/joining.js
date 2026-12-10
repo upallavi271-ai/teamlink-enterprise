@@ -35,7 +35,7 @@ const HIRING_TYPES = [CLIENT_PLACEMENT, INTERNAL_HIRE];
 
 const OFFER_STATUSES = ['Not Issued', 'Offer Released', 'Offer Accepted', 'Offer Declined'];
 const DOCUMENT_STATUSES = ['Pending', 'Submitted', 'Verified'];
-const JOINING_STATUSES = ['Not Scheduled', 'Joining Scheduled', 'Joined', 'Dropped'];
+const JOINING_STATUSES = ['Not Scheduled', 'Will Join', 'Joining Scheduled', 'Joined', 'Dropped'];
 const BILLING_STATUSES = ['Not Applicable', 'Billing Pending', 'Invoiced'];
 
 // The stored hiringType wins; a row written before the column existed falls
