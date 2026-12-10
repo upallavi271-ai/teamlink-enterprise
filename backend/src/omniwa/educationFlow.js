@@ -327,16 +327,21 @@ function turnOnce(input, state, campaignId, record) {
     return { reply: owed(), state: s.key ? s : { ...s, done: true } };
   };
   // the second half of the salary question ("monthly") is read with the figure already held
-  const value = asked === 'email' || asked === 'consent' || (asked === 'salary' && s.unitAsked) ? t : Answers.check(asked, t);
+  let value = asked === 'email' || asked === 'consent' || (asked === 'salary' && s.unitAsked) ? t : Answers.check(asked, t);
   if (value === null) return unclear(Answers.retryText(asked, te));
   // a figure with no period: monthly or yearly is asked once, and kept with the figure
   if (asked === 'salary') {
     if (s.unitAsked) {
       if (!Answers.isNoise(t) && /\d|month|annum|annual|year|\byrs?\b|lpa|lakh|lac|\bp\.?\s?[ma]\b|\bctc\b|nela|samvatsar/i.test(t)) s.answers.salary = `${s.answers.salary || ''} ${t}`.trim().slice(0, 300);
     }
-    else if (/\d/.test(t) && !/month|annum|annual|year|\byrs?\b|lpa|lakh|lac|\bp\.?\s?[ma]\b|\bctc\b|nela|samvatsar/i.test(t)) {
-      s.answers.salary = t.slice(0, 300);
-      return { reply: say(te, 'Is that per month or per year?', 'Adi monthly aa, yearly aa?'), state: { ...s, unitAsked: true } };
+    else if (/\d/.test(t) && !/month|annum|annual|year|\byrs?\b|lpa|\bp\.?\s?[ma]\b|\bctc\b|nela|samvatsar/i.test(t)) {
+      // founder 2026-12-10: "18k and 35k" or thousands is a monthly salary, lakhs is a yearly one; only a bare small figure is asked about
+      const period = /lakh|\blacs?\b|\d\s*l\b|\d,\d{2},\d{3}|\d{6,}/i.test(t) ? 'per year' : /\d\s*k\b|thousand|\bvelu\b|(?<![\d,.])\d{1,2},?\d{3}(?![\d,])/i.test(t) ? 'per month' : null;
+      if (!period) {
+        s.answers.salary = t.slice(0, 300);
+        return { reply: say(te, 'Is that per month or per year?', 'Adi monthly aa, yearly aa?'), state: { ...s, unitAsked: true } };
+      }
+      value = `${String(value).slice(0, 280)} (${period})`;
     }
     if (s.unitAsked) {
       s.key = nextKey(s.answers);

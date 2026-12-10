@@ -38,8 +38,8 @@ const E = require('../src/omniwa/education');
   r = F.turn('Guntur', r.state, 'c1'); assert.match(r.reply, /teaching experience/);
   r = F.turn('fresher', r.state, 'c1'); assert.match(r.reply, /expected salary/);
   assert.match(r.reply, /per month or per year/);
-  const bare = F.turn('30000, 40000', r.state, 'c1'); assert.equal(bare.state.key, 'salary'); assert.match(bare.reply, /per month or per year\?/);
-  const unit = F.turn('monthly', bare.state, 'c1'); assert.equal(unit.state.answers.salary, '30000, 40000 monthly'); assert.match(unit.reply, /qualification/);
+  const bare = F.turn('30, 40', r.state, 'c1'); assert.equal(bare.state.key, 'salary'); assert.match(bare.reply, /per month or per year\?/);
+  const unit = F.turn('monthly', bare.state, 'c1'); assert.equal(unit.state.answers.salary, '30, 40 monthly'); assert.match(unit.reply, /qualification/);
   r = F.turn('3 lpa', r.state, 'c1'); assert.match(r.reply, /qualification/);
   assert.equal(F.turn('what is the salary?', r.state, 'c1'), null);
   assert.match(F.again(r.state), /qualification/);
@@ -729,6 +729,15 @@ ${q}` }];
   const o = await Ex.reply({ campaignId: 'c1' }, 'Good Morning', { state: st, save: async (v) => { st = v; }, history: [], sent: [] });
   assert.match(o.reply, /^Good morning!/); assert.match(o.reply, /city/); assert.doesNotMatch(o.reply, /message you at/);
   assert.ok(!st.awaitTime && !st.answers.location);
+}
+// founder 2026-12-10: k / thousands are monthly, lakhs are yearly - not asked again
+{
+  const F = require('../src/omniwa/educationFlow');
+  const give = (v) => F.turn(v, { campaignId: 'c1', key: 'salary', answers: { name: 'Ravi', location: 'Guntur', teaching: 'fresher' } }, 'c1');
+  for (const [v, p] of [['Current salary 18k and expected salary 35k', 'per month'], ['current 30000, expected 40,000', 'per month'], ['20 thousand', 'per month'], ['3 lakhs current, 5 lakhs expected', 'per year'], ['360000', 'per year']]) {
+    const r = give(v); assert.doesNotMatch(r.reply, /per month or per year\?/, v); assert.ok(r.state.answers.salary.endsWith('(' + p + ')'), v + ' -> ' + r.state.answers.salary);
+  }
+  assert.match(give('18 and 35').reply, /per month or per year\?/);
 }
 console.log('omniEducation: all passed');
   process.exit(0);
