@@ -8,6 +8,7 @@ import CandidateHistory from '../ats/CandidateHistory.jsx';
 import ClientHistory from '../ats/ClientHistory.jsx';
 import { parseTarget } from '../search/historyOpen.jsx';
 import GlancePeople, { RejectedLine } from './GlancePeople.jsx'; // every candidate of a client / requirement, by step (founder 2026-12-10)
+import { MoreNames } from '../ui/More.jsx';
 import HistoryTab from '../ats/HistoryTab.jsx';
 import './dashGlance.css';
 
@@ -136,7 +137,7 @@ function CandidateGlance({ cand, onClose, onOpenProfile }) {
   const counts = STEP_GROUPS.map(([key, label, fn]) => ({ key, label, value: apps.filter(fn).length }));
   const byKey = (k) => apps.filter(STEP_GROUPS.find((g) => g[0] === k)[2]);
   const clientOf = (a) => (a.requirement && a.requirement.client && a.requirement.client.name) || (a.requirement && a.requirement.internal ? 'Internal hiring' : 'a client');
-  const clientsOf = (list) => { const names = [...new Set(list.map(clientOf))]; return names.slice(0, 6).join(', ') + (names.length > 6 ? ` +${names.length - 6} more` : ''); };
+  const clientsOf = (list) => { const names = [...new Set(list.map(clientOf))]; return <MoreNames names={names} />; };
   // when and by whom, for the rejected rows (founder 2026-12-10)
   const rejOf = new Map(((c && c.rejectedBy) || []).map((x) => [x.applicationId, x]));
   const inProcess = byKey('process'); const selected = byKey('selected'); const joined = byKey('joined'); const rejected = byKey('rejected');
@@ -172,13 +173,13 @@ function CandidateGlance({ cand, onClose, onOpenProfile }) {
                 all
                 rows={[
                   ['Requirements', `${apps.length} requirement${apps.length === 1 ? '' : 's'}${apps.length ? ` · ${new Set(apps.map((a) => a.requirement && a.requirement.client && a.requirement.client.name).filter(Boolean)).size} client(s)` : ''}`],
-                  ['In process now', inProcess.length ? `${inProcess.length} · ${clientsOf(inProcess)}` : 'None'],
-                  ['Interviews attended', interviewed.length ? `${interviewed.length} · ${clientsOf(interviewed)}` : 'None'],
-                  ['Selected', selected.length ? `${selected.length} · ${clientsOf(selected)}` : 'None'],
+                  ['In process now', inProcess.length ? <>{inProcess.length} · {clientsOf(inProcess)}</> : 'None'],
+                  ['Interviews attended', interviewed.length ? <>{interviewed.length} · {clientsOf(interviewed)}</> : 'None'],
+                  ['Selected', selected.length ? <>{selected.length} · {clientsOf(selected)}</> : 'None'],
                   ['Joined', joined.length ? joined.map((a) => `${clientOf(a)}${a.joiningDate ? ` (${day(a.joiningDate)})` : ''}`).join(' · ') : 'Not joined'],
-                  ['Rejected', rejected.length ? `${rejected.length} time${rejected.length === 1 ? '' : 's'} · ${clientsOf(rejected)}` : 'Never'],
-                  ['Dropped / left', left.length ? `${left.length} · ${clientsOf(left)}` : 'None'],
-                  ['On hold', hold.length ? `${hold.length} · ${clientsOf(hold)}` : 'None'],
+                  ['Rejected', rejected.length ? <>{rejected.length} time{rejected.length === 1 ? '' : 's'} · {clientsOf(rejected)}</> : 'Never'],
+                  ['Dropped / left', left.length ? <>{left.length} · {clientsOf(left)}</> : 'None'],
+                  ['On hold', hold.length ? <>{hold.length} · {clientsOf(hold)}</> : 'None'],
                 ]}
               />
             </div>

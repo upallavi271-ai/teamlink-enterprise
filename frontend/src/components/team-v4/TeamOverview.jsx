@@ -1,3 +1,4 @@
+import { MoreRows } from '../ui/More.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api from '../../api';
@@ -386,14 +387,13 @@ export default function TeamOverview({
               : !calSel.people.length ? <div className="ak-empty">{`No interviews on ${shortDay(calSel.date)}.`}</div>
                 : (
                   <ul className="tv4-cal-list">
-                    {calSel.people.slice(0, 5).map((g) => (
+                    <MoreRows key={String(calSel.date)} as="li" items={calSel.people} max={5} row={(g) => (
                       <li key={g.name}>
                         <Avatar name={g.name} size={24} />
                         <span className="tv4-cal-name">{g.name}</span>
                         <Pill tone="blue">{`${g.n} interview${g.n === 1 ? '' : 's'}`}</Pill>
                       </li>
-                    ))}
-                    {calSel.people.length > 5 && <li className="tv4-more">{`+${calSel.people.length - 5} more`}</li>}
+                    )} />
                   </ul>
                 )
           )}

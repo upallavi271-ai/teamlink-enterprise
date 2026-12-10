@@ -1,0 +1,7 @@
+.more-btn{border:0;background:none;padding:0;margin:0;font:inherit;font-weight:700;color:#1d4fb8;cursor:pointer;white-space:nowrap;text-decoration:underline;text-underline-offset:2px}
+.more-btn:hover{color:#12367f}
+.more-btn:focus-visible{outline:2px solid #1d4fb8;outline-offset:2px;border-radius:3px}
+.more-all{display:block}
+.more-all ol{margin:2px 0 4px;padding:0 0 0 22px;max-height:300px;overflow-y:auto}
+.more-all li{padding:2px 0;line-height:1.35}
+.more-row{list-style:none;font-size:12px;padding:3px 0}

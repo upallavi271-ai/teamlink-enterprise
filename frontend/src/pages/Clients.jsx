@@ -63,6 +63,7 @@ import { Help } from '../components/ui/Guide.jsx';
 import { WORK_STATUS_HELP, WORK_STATUS_RULES } from '../components/clients/workStatusHelp.js';
 import useClientLabel from '../components/clients/useClientLabel.js'; // "Name - Location" for same-name clients (2026-10-22)
 import { matchesText } from '../components/searchMatch.js';
+import { MoreNames } from '../components/ui/More.jsx';
 import { shortPlace } from '../utils/clientLocation.js';
 import SendManyDialog from '../components/messaging/SendMessage.jsx'; // message the ticked clients' contact people
 import useMayMessage from '../components/messaging/useMayMessage.js'; // the server says who may message clients
@@ -721,7 +722,7 @@ export default function Clients() {
       }
       // WHO WORKS ON THE CLIENT (founder 2026-12-07: "ey recruiters ki assign ayyi vundho adhi kuda display avvali"): the recruiters on its
       // requirements and those whose candidates are on it - a team lead sees only her own team (GET /clients recruiters)
-      case 'recruiters': { const rs = c.recruiters || []; return <td key={key} className="cell-muted clrel-wrap" title={rs.join(', ')}>{rs.length ? <>{rs.slice(0, 3).join(', ')}{rs.length > 3 && <span className="clrel-sub">{`+${rs.length - 3} more`}</span>}</> : '—'}</td>; }
+      case 'recruiters': { const rs = c.recruiters || []; return <td key={key} className="cell-muted clrel-wrap" title={rs.join(', ')}>{rs.length ? <MoreNames names={rs} max={3} /> : '—'}</td>; }
       case 'desk': return <td key={key}>{c.deskStatus ? <StatusChip status={c.deskStatus} tone={DESK_TONE[c.deskStatus]} /> : <span className="cell-muted">Not set</span>}</td>;
       case 'status': return <td key={key}><StatusChip status={statusWord(statusOf(c))} tone={statusOf(c) === 'Active' ? 'green' : statusOf(c) === 'Prospect' ? 'blue' : 'amber'} title={statusOf(c) === 'Prospect' ? NEW_HELP : (c.workStatus || c.status || '')} /></td>;
       case 'health':

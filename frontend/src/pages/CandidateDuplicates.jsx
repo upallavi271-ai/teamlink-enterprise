@@ -1,3 +1,4 @@
+import { MoreRows } from '../components/ui/More.jsx';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../api';
@@ -76,10 +77,9 @@ function GroupCard({ group, kind, onPreview, onKeepSeparate }) {
                 <td className="small-muted">{`${m.source || '—'} · ${fmt(m.createdAt)}`}</td>
                 <td className="cdd-apps">
                   {m.applications.length === 0 && <span className="small-muted">none</span>}
-                  {m.applications.slice(0, 4).map((a) => (
+                  <MoreRows items={m.applications} max={4} row={(a) => (
                     <div key={a.id}>{`${a.requirementTitle || '—'} · ${a.clientName || '—'}`} <span className="small-muted">{`— ${a.stageLabel}`}</span></div>
-                  ))}
-                  {m.applications.length > 4 && <div className="small-muted">{`+${m.applications.length - 4} more`}</div>}
+                  )} />
                 </td>
                 <td className="small-muted">{`${m.notes} · ${m.documents} · ${m.messages}`}</td>
               </tr>

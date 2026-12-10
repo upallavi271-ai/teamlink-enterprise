@@ -5,6 +5,7 @@
 // ---------------------------------------------------------------------------
 import { useState } from 'react';
 import { fmt } from './RoleBoard.jsx';
+import { MoreNames } from '../ui/More.jsx';
 import './rejectionsBox.css';
 
 // BY PERSON (founder 2026-12-09: "most rejected persons, count ani filter pedithey, count & vati details raavali" and "oka particular
@@ -41,7 +42,7 @@ function PeopleTab({ w, onDrill, n }) {
                 <td><b>{p.name}</b></td>
                 <td className="num">{n(p.n, p.drill, 'rjb-red')}</td>
                 <td className="num">{fmt(p.clientCount)}</td>
-                <td className="rjb-clients">{p.clients.join(', ')}{p.clientCount > p.clients.length ? ` +${p.clientCount - p.clients.length} more` : ''}</td>
+                <td className="rjb-clients"><MoreNames names={p.clients} /></td>
                 <td className="rjb-last"><Last l={p.last} /></td>
               </tr>
             ))}</tbody>

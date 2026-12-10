@@ -5,6 +5,7 @@ import api from '../../api';
 import {
   KpiRow, KpiTile, Panel, Icon, Avatar, fmtNum,
 } from '../atskit/AtsKit.jsx';
+import '../ui/more.css';
 import './crq4.css';
 
 // ---------------------------------------------------------------------------
@@ -191,12 +192,13 @@ export function jobsAttention(sum, { views = [], onView, onFilter, filters = {} 
 // Label + value + share on one line, the bar under it (the reference look).
 //   rows: [{ key, label, value, onClick, active }]
 export function ShareBars({ rows = [], max = 6, empty = 'No data available' }) {
+  const [all, setAll] = useState(false); // "+ 3 more" opens the rest (founder 2026-12-10)
   const list = rows.filter((r) => r && Number(r.value) > 0);
   if (!list.length) return <div className="ak-empty">{empty}</div>;
   const total = list.reduce((n, r) => n + Number(r.value), 0);
   const top = Math.max(...list.map((r) => Number(r.value)));
-  const shown = list.slice(0, max);
-  const rest = list.length - shown.length;
+  const shown = all ? list : list.slice(0, max);
+  const rest = list.length - max;
   const tones = ['blue', 'blue', 'blue', 'blue', 'blue', 'blue'];
   return (
     <>
@@ -218,7 +220,7 @@ export function ShareBars({ rows = [], max = 6, empty = 'No data available' }) {
           );
         })}
       </ul>
-      {rest > 0 && <div className="crq4-more">{`+ ${fmtNum(rest)} more`}</div>}
+      {rest > 0 && <div className="crq4-more"><button type="button" className="more-btn" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show less' : `+${fmtNum(rest)} more`}</button></div>}
     </>
   );
 }

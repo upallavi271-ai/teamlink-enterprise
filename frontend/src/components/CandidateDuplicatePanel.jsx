@@ -1,3 +1,4 @@
+import { MoreRows } from './ui/More.jsx';
 import { useRef, useState } from 'react';
 import api from '../api';
 import { JobPickerCombo } from './JobPicker.jsx';
@@ -76,13 +77,12 @@ export default function CandidateDuplicatePanel({
               {m.inScope ? (
                 <div className="cdup-exists-apps">
                   {m.applications.length === 0 && <div className="small-muted">No applications yet.</div>}
-                  {m.applications.slice(0, 5).map((a) => (
+                  <MoreRows items={m.applications} max={5} row={(a) => (
                     <div key={a.id} className="cdup-exists-app">
                       <span>{a.requirementTitle || '—'}<span className="small-muted">{` · ${a.clientName || '—'}`}</span></span>
                       <span className="small-muted">{`${a.stageLabel} · ${protoDate(a.createdAt)}`}</span>
                     </div>
-                  ))}
-                  {m.applications.length > 5 && <div className="small-muted">{`+${m.applications.length - 5} more`}</div>}
+                  )} />
                   {m.otherTeamApplications > 0 && <div className="small-muted">{`${m.otherTeamApplications} more application(s) with another team.`}</div>}
                 </div>
               ) : (

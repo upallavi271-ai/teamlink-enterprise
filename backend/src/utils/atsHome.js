@@ -2712,7 +2712,7 @@ function rejectionsBox(c, b, sel) {
   // count ani filter pedithey, count & vati details raavali"); each count opens that person's rejections
   const people = repeat.map(([cid, rows]) => ({ cid, rows, clients: [...new Set(rows.map(clientOf))] }))
     .sort((p, q) => (q.rows.length - p.rows.length) || (q.clients.length - p.clients.length) || String(p.rows[0].cand || '').localeCompare(String(q.rows[0].cand || '')))
-    .map((p) => ({ id: p.cid, name: p.rows[0].cand || 'Candidate', n: p.rows.length, clientCount: p.clients.length, clients: p.clients.slice(0, 6), last: lastRej(p.rows), drill: `rejbox-c:${p.cid}` }));
+    .map((p) => ({ id: p.cid, name: p.rows[0].cand || 'Candidate', n: p.rows.length, clientCount: p.clients.length, clients: p.clients, last: lastRej(p.rows), drill: `rejbox-c:${p.cid}` }));
   return {
     id: 'rejections-all', type: 'rejections', size: 'full', title: 'Rejections — by requirement and by person',
     basis: 'All dates · follows the filters above',
