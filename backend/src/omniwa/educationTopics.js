@@ -15,6 +15,10 @@ const TOPICS = [
   [/\b(guarantee\w*|confirm job|sure job|pakka job)\b/i,
     'We cannot guarantee a job: the college selects after the interview. We help you with the process and never charge you.',
     'Job guarantee ivvalemu andi: interview tarvata college select chesthundi. Process lo memu help chesthamu, meeku ye charge undadu.'],
+  // founder 2026-12-10: "Can I submit the documents to you" got only the list; the answer is yes, submit them
+  [/^(?![\s\S]*\b(what|which|list|em|emi|enti)\b)[\s\S]*(\b(submit|send|share|upload|give|pamp\w*|ivva\w*)\b[^.\n]{0,40}\b(documents?|docs|certificates?|memos?)\b|\b(documents?|docs|certificates?|memos?)\b[^.\n]{0,40}\b(submit|send|share|upload|pamp\w*|ivva\w*)\b)/i,
+    'Yes, please submit them. Send clear copies (PDF or photo) here in this chat, and keep the originals with you.',
+    'Avunu andi, submit cheyyandi. Clear copies (PDF / photo) ikkade chat lo pampandi; originals mee daggare unchukondi.'],
   [/\b(documents?|certificates? (needed|required|kavali|teesuk\w*))\b/i,
     'Keep these ready: 10th and Intermediate memos, B.Tech and M.Tech marks memos, PC, CMM and OD, PhD certificate if any, and experience / relieving letters.',
     'Ivi ready ga pettukondi: 10th, Inter memos, B.Tech, M.Tech marks memos, PC, CMM, OD, PhD certificate (unte), experience / relieving letters.'],

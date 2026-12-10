@@ -739,6 +739,15 @@ ${q}` }];
   }
   assert.match(give('18 and 35').reply, /per month or per year\?/);
 }
+// founder 2026-12-10: "Can I submit the documents to you" -> yes, submit them
+{
+  const Tp = require('../src/omniwa/educationTopics'), R = require('../src/omniwa/educationResume');
+  assert.match(Tp.topicReply('Can I Submit The Documents To You', false), /^Yes, please submit them/);
+  assert.match(Tp.topicReply('documents ikkada pampala', true), /submit cheyyandi/);
+  assert.match(Tp.topicReply('What documents should I submit?', false), /Keep these ready/);
+  const doc = (filename) => R.isResume({ type: 'document', id: '1', mime: 'application/pdf', filename });
+  assert.ok(doc('Ravi_Resume.pdf') && doc('ravi kumar.pdf')); assert.ok(!doc('10th_memo.pdf') && !doc('degree certificate.pdf'));
+}
 console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

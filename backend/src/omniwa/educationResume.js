@@ -27,7 +27,9 @@ function fieldsOf(conv, answers) {
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v));
 }
 
+const NOT_RESUME = /(^|[^a-z])(memos?|marks?|marksheet|certificates?|cert|ssc|inter|cmm|od|pc|tc|aadha?r|pan|relieving|payslips?|salary ?slips?|offer ?letter)([^a-z]|$)/i;
 const isResume = (media) => !!media && media.type === 'document' && !!media.id
+  && (/resume|\bcv\b|biodata/i.test(String(media.filename || '')) || !NOT_RESUME.test(String(media.filename || '')))
   && (RESUME_FILE.test(String(media.mime || '')) || /\.(pdf|docx?)$/i.test(String(media.filename || '')));
 
 /**
