@@ -244,23 +244,6 @@ export function OfficeCards({
       t: 'GST we charged clients on the invoices of this period (from Invoices; only the period filter applies)',
       split: true,
     },
-    {
-      k: 'billed', l: 'Charged to clients (total)', v: money(o.value), tone: 'navy',
-      s: `before GST ${money(o.taxable)} + GST ${money(o.charged)}`,
-      t: 'Everything billed on the invoices of this period, GST included',
-    },
-    {
-      k: 'ctds', l: 'TDS clients cut', v: money(o.clientTds || 0), tone: 'orange',
-      s: o.clientTdsCount ? `on ${n(o.clientTdsCount, 'invoice')}` : 'No TDS on these invoices',
-      x: `${money(o.clientTdsPaid || 0)} of it is on invoices already paid or part paid`,
-      t: 'TDS the clients keep back from our invoices and pay to the government in our name',
-    },
-    {
-      k: 'recd', l: 'Received from clients', v: money((o.bankReceived || 0) + (o.cashReceived || 0)), tone: 'green',
-      s: `Paid to vendors ${money(kpi.paid)}`,
-      x: `Received − paid to vendors: ${money((o.bankReceived || 0) + (o.cashReceived || 0) - kpi.paid)}`,
-      t: 'Money received on the invoices of this period, next to the vendor bills of this view that are paid',
-    },
     { k: 'gstout', l: 'GST paid to vendors', v: money(kpi.gst), s: `on ${n(kpi.withGstCount, 'bill')}`, tone: 'gold', go: kpi.withGstCount ? () => show({ gst: 'with' }) : null },
     {
       // Founder 2026-11-30: one figure - what we have to pay Government (clients' GST less vendors' GST), never below zero.
