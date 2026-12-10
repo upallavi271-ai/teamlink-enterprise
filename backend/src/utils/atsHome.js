@@ -4637,8 +4637,21 @@ async function historyFeed(user, query) {
   }, query).then((out) => ({ ...out, word: c.word }));
 }
 
+// THE ROWS THE DAILY REPORTS ARE COUNTED FROM (utils/dayReports.js): this login's own rows, with the dashboard's own rules for a day.
+async function reportBase(user, query) {
+  await context(user, { query });
+  const w = await worldFor(user);
+  await require('./selectedOn').map(); // eslint-disable-line global-require
+  const testViewer = isTest(`${user.name || ''} ${user.email || ''}`);
+  return {
+    reqs: w.reqs, recs: await droppedRecords(), SO: require('./selectedOn').peek(), // eslint-disable-line global-require
+    rows: w.rows.filter((x) => (testViewer || !isTest(x.cand)) && !x.internal),
+    H: { inPeriod, joinDay, isJoined, rejectedIn, rejectedAt, liveInterview, noJoinOf, istDayOf, msOf, stepWord, isTest },
+  };
+}
+
 module.exports = {
-  narrowTo, historyFeed,
+  narrowTo, historyFeed, reportBase,
   pendingLoad, personGroups,
   forgetBoards, healthDot, buildHome, buildHomeCached, homeList, exportTable, publicHome, closeStale, layoutOf, worldFor, STALE_TARGETS, STEP_WORDS, stepWord, DUE_WORDS,
   warmCompanyWorld, // utils/candidateWarmup.js runs after it (the dashboard is the first page)

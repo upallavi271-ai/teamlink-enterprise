@@ -13,6 +13,7 @@ import StatusChip from '../ui/StatusChip.jsx';
 import { fmt, rupees } from './RoleBoard.jsx';
 import HomeDrill from './HomeDrill.jsx';
 import TeamReportCard from './TeamReportCard.jsx'; // team lead: "Report of your team"; Super Admin: the Overall report button (founder 2026-11-20)
+import DayReport from './DayReport.jsx'; // a team lead's / the BDE team lead's daily report, first thing on the page (founder 2026-12-10)
 import FirstTour from './FirstTour.jsx';
 import { taskLine } from './TaskPopup.jsx';
 import { FunnelChart } from '../charts';
@@ -683,6 +684,7 @@ export default function AtsHome() {
             </button>
           </div>
         </header>
+        {(asUser || (user && user.atsRole === 'TL')) && <DayReport key={asUser || 'me'} asUser={asUser} />}
         {/* THE FILTERS IN THREE NEAT CARDS, one look: the name above each box, boxes in straight columns (founder 2026-12-10: "ekkada kuda
             clumsy ga, messy ga undakudadhu") */}
         <section className="ah-mainf">

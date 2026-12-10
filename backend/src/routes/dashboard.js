@@ -1673,6 +1673,25 @@ function homeKey(req) {
   const keys = Object.keys(q).filter((k) => !DRILL_PARAM(k)).sort();
   return `${req.user.id}|${req.viewAs ? 'va' : ''}|${JSON.stringify(keys.map((k) => [k, q[k]]))}`;
 }
+// THE DAILY REPORT CARD (founder 2026-12-10, utils/dayReports.js): a team lead's report of a day, the BDE team lead's over any dates
+//   GET /ats/home/day-report?from=&to=    PUT /ats/home/day-report { what: 'team' | 'bde' | 'agreement' | 'noprofile', ... } (their own only)
+const dayReports = require('../utils/dayReports');
+const dayReportFail = (err, res, next) => {
+  if (err.boardRefusal || err.dayReport) return res.status(err.status).json({ error: err.message });
+  if (err.status === 400 || err.name === 'RangeError400') return res.status(400).json({ error: err.message });
+  return next(err);
+};
+router.get('/ats/home/day-report', ...ATS_BOARD_GUARDS, async (req, res, next) => {
+  try {
+    if (req.query.part === 'campaigns') return res.json(await asBoardSubject(req, (u) => dayReports.campaignsFor(u, req.query)));
+    const out = await asBoardSubject(req, (u) => dayReports.report(u, req.query));
+    return res.json({ ...out, mayEdit: !req.viewAs && !(req.query.asUser && String(req.query.asUser) !== String(req.user.id)) });
+  } catch (err) { return dayReportFail(err, res, next); }
+});
+router.put('/ats/home/day-report', ...ATS_BOARD_GUARDS, async (req, res, next) => {
+  if (req.viewAs) return res.status(403).json({ error: 'You are only viewing this login.' });
+  try { return res.json(await dayReports.save(req.user, req.body || {})); } catch (err) { return dayReportFail(err, res, next); }
+});
 // the complete history box (founder 2026-12-10, utils/atsFeed.js): ?kind=&search=&show= + the dashboard's own filters and dates
 router.get('/ats/home/history', ...ATS_BOARD_GUARDS, async (req, res, next) => {
   try {
