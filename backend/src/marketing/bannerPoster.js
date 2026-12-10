@@ -33,7 +33,13 @@ const ICONS = {
   briefcase: '<path d="M12 11v4"/><path d="M14 13h-4"/><path d="M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><path d="M18 6v14"/><path d="M6 6v14"/><rect width="20" height="14" x="2" y="6" rx="2"/>',
   cap: '<path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.180a2 2 0 0 0-1.66 0L2.6 9.080a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.660 0z"/><path d="M22 10v6"/><path d="M6 12.500V16a6 3 0 0 0 12 0v-3.5"/>',
   building: '<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/>',
+  laptop: '<path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/>',
+  medical: '<path d="M11 2a2 2 0 0 0-2 2v5H4a2 2 0 0 0-2 2v2c0 1.1.9 2 2 2h5v5c0 1.1.9 2 2 2h2a2 2 0 0 0 2-2v-5h5a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2h-5V4a2 2 0 0 0-2-2h-2z"/>',
+  factory: '<path d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M17 18h1"/><path d="M12 18h1"/><path d="M7 18h1"/>',
 };
+// a service that is just the name of an industry ("IT", "Medical jobs") gets that industry's own icon
+const INDUSTRY_RULES = [['non[\\s-]?it', 'briefcase'], ['it|i\\.t\\.|software', 'laptop'], ['medical|health ?care|pharma', 'medical'], ['education|educational', 'cap'], ['manufacturing|industrial', 'factory']]
+  .map(([words, key]) => [new RegExp(`^(${words})(\\s+(services|jobs|sector|hiring|staffing|recruitment))?$`, 'i'), key]);
 const ROLE_RULES = [[/nurs/i, 'nurse'], [/doctor|physician|surgeon|consultant|dentist|medic/i, 'stethoscope'], [/teach|faculty|lectur|student|train|education/i, 'cap'], [/company|hospital|clinic|school|college|business|office/i, 'building'], [/team|staff|candidate|people/i, 'users']];
 const STEP_RULES = [[/requirement|understand|brief|need|consult|analys/i, 'userSearch'], [/sourc|search|find|database|reach|outreach/i, 'users'], [/screen|verif|check|assess|test|review|audit|plan/i, 'clipboard'], [/short.?list|select|match|hire|enrol/i, 'userCheck'], [/interview|coordinat|offer|join|onboard|deal|partner|support/i, 'handshake'], [/call|contact/i, 'phone'], [/train|course|class/i, 'cap']];
 // the logo ready to place: empty see-through borders taken off, sized to be clearly seen (at most twice its own size, so it stays sharp); `light` = a pale logo that needs a dark plate
@@ -50,7 +56,7 @@ async function logoReady(buf, maxW, maxH) {
   return { buf: img, w: info.width, h: info.height, light: !!solid && sum / solid > 0.8 && (first[3] === 0 || (info.width * info.height - solid) > solid * 0.15) };
 }
 const roleIcon = (t) => (ROLE_RULES.find(([re]) => re.test(t)) || [null, 'briefcase'])[1];
-const stepIcon = (t, i) => (STEP_RULES.find(([re]) => re.test(t)) || [null, ['userSearch', 'users', 'clipboard', 'userCheck', 'handshake'][i % 5]])[1];
+const stepIcon = (t, i) => (INDUSTRY_RULES.find(([re]) => re.test(t)) || STEP_RULES.find(([re]) => re.test(t)) || [null, ['userSearch', 'users', 'clipboard', 'userCheck', 'handshake'][i % 5]])[1];
 
 const iconPng = async (key, size, color, sw = 1.9) => sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(size)}" height="${Math.round(size)}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${ICONS[key]}</svg>`)).png().toBuffer();
 // the colours of a designed picture: the business's bright colour, a very dark shade of it for words and bars, and the accent
@@ -112,7 +118,7 @@ async function makePoster(spec, H) {
   const roles = (Array.isArray(spec.roles) ? spec.roles : []).map((x) => clean(x, 24)).filter(Boolean).slice(0, 3);
   const steps = (Array.isArray(spec.services) ? spec.services : []).map((x) => clean(x, 34)).filter(Boolean).slice(0, 6); // the business's services, shown clearly in every design
   const servicesTitle = steps.length ? clean(spec.servicesTitle, 30) : '';
-  const cards = steps.length > 3; // four to six: large cards in two columns
+  const cards = steps.length > 3 && !(steps.length <= 5 && steps.every((s) => s.length <= 13)); // four to six: large cards in two columns; four or five SHORT names stay in one row of icons
   const motto = insta ? '' : clean(spec.motto, 44); const motto2 = insta ? '' : clean(spec.motto2, 34);
   const cta = clean(spec.cta, 44); const phone = clean(spec.phone, 24); const place = clean(spec.location, 44); const closing = insta ? '' : clean(spec.closing, 60); const site = clean(spec.chip, 44); const email = clean(spec.email, 48);
 

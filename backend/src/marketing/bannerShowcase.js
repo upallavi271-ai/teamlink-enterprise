@@ -49,7 +49,9 @@ async function makeShowcase(spec, H) {
   const c = spec.colors || {};
   const primary = HEX.test(c.primary || '') ? c.primary : '#0f766e';
   const deep = mix(primary, '#02101f', 0.72); const mid = mix(primary, '#02101f', 0.45);
-  const accent = HEX.test(c.accent || '') ? c.accent : '#fbbf24';
+  // the second headline line and the website pill are drawn in the accent on a DARK page: an accent too dark to be read there (a near-black brand accent made "WITH TEAMLINK" invisible, 10 Dec) gives way to the gold
+  const light = (hex) => { const v = parseInt(hex.slice(1), 16); const f = (x) => { const s = x / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(v >> 16) + 0.7152 * f((v >> 8) & 255) + 0.0722 * f(v & 255); };
+  const accent = HEX.test(c.accent || '') && light(c.accent) >= 0.15 ? c.accent : '#fbbf24';
   const onAccent = readable(accent);
   const m = Math.round(w * 0.04);
   const u = w / 1920; // one design unit for sizes
