@@ -21,6 +21,7 @@ const SAY = {
   '/reports/ats': 'Numbers for hiring: requirements, candidates, interviews, joinings and money.',
   '/reports/my-results': 'Your own numbers: what you sent, interviews, selections and joinings.',
   '/ats/daily-reports': 'Every team lead\'s and the BDE team\'s report of the day, on one page.',
+  '/ats/green-start': 'Who wrote back to our Green Start promotions, the replies given, and who is interested.',
   '/ats/team': 'The team: who has how much work, assignments, tasks and follow-ups.',
   '/ats/handover': 'Hand a leaving or moving recruiter\'s candidates and requirements to someone else.',
   '/ats/call-lists': 'Sheets of contacts split among recruiters, who call their own block.',
@@ -34,7 +35,7 @@ const BARS = [
   {
     label: 'Reports & Team',
     tabs: REPORTS_TEAM_TABS,
-    on: ['/reports/ats', '/reports/my-results', '/reports/job-portal', '/ats/daily-reports', '/ats/team', '/ats/followups', '/ats/settings', '/ats/handover', '/ats/call-lists', '/ats/data-quality', '/ats/scheduled-messages'],
+    on: ['/reports/ats', '/reports/my-results', '/reports/job-portal', '/ats/daily-reports', '/ats/green-start', '/ats/team', '/ats/followups', '/ats/settings', '/ats/handover', '/ats/call-lists', '/ats/data-quality', '/ats/scheduled-messages'],
     // Follow-ups is a view of the Team tab; Job Portal Reports a tab of ATS Reports.
     alias: { '/ats/followups': '/ats/team', '/reports/job-portal': '/reports/ats' },
   },

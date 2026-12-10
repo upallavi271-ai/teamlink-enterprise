@@ -4135,22 +4135,33 @@ async function setRows(user, b, set) {
   return set.rows || [];
 }
 
-// UNIQUE AND REPEATED PROFILES (founder 2026-12-10, "Interviews this month" - 71 rows: "unique profiles, repeated profiles differentiate teliyali"):
-// a list of applications holds a person once for each requirement. Every row of somebody who is there more than once says which one it is and
-// where the others are; d_people=unique lists each person once, d_people=repeat only the people who are there more than once, side by side.
-function markRepeats(rows) {
+// UNIQUE AND REPEATED PROFILES (founder 2026-12-10: "unique okate profile ani, kothaga; repeated ante okate profile multiple clients"):
+//   unique     a profile that has gone to one client only
+//   repeated   the same profile with two or more clients, in any list and at any date (sent, interviewed, selected, joined or rejected there)
+// Every row says which one it is; d_people=unique | repeat lists only those, a person's rows side by side.
+const WENT = new Set(['WITH_BDE', 'BDE_APPROVED', 'SHARED_WITH_CLIENT', 'CLIENT_REVIEW', 'CLIENT_SHORTLISTED', 'INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED', 'SELECTED', 'OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED', 'REJECTED']);
+async function markRepeats(rows) {
   const by = new Map();
   rows.forEach((r) => { if (!by.has(r.candidateId)) by.set(r.candidateId, []); by.get(r.candidateId).push(r); });
-  const day = (r) => r.interviewAt || r.updatedAt || null;
-  const people = { rows: rows.length, unique: by.size, once: 0, repeat: 0, repeatRows: 0 };
-  by.forEach((list) => {
-    if (list.length < 2) { people.once += 1; return; }
+  const went = new Map([...by.keys()].map((id) => [id, new Map()])); // candidate -> client id -> its name
+  const ids = [...by.keys()].filter(Boolean);
+  for (let i = 0; i < ids.length; i += 2000) {
+    const apps = await prisma.application.findMany({ // eslint-disable-line no-await-in-loop
+      where: { candidateId: { in: ids.slice(i, i + 2000) } },
+      select: { candidateId: true, stage: true, interviewAt: true, requirement: { select: { internal: true, client: { select: { id: true, name: true } } } } },
+    });
+    apps.forEach((a) => {
+      const c = a.requirement && !a.requirement.internal && a.requirement.client;
+      if (c && !isTest(c.name) && (WENT.has(a.stage) || a.interviewAt)) went.get(a.candidateId).set(c.id, c.name);
+    });
+  }
+  const people = { rows: rows.length, unique: 0, repeat: 0, repeatRows: 0 };
+  by.forEach((list, id) => {
+    const names = new Set([...went.get(id).values(), ...list.map((r) => r.client).filter(Boolean)]);
+    if (names.size < 2) { people.unique += 1; list.forEach((r) => { r.same = { n: names.size }; }); return; }
     people.repeat += 1;
     people.repeatRows += list.length;
-    const order = [...list].sort((x, y) => (msOf(day(x)) || 0) - (msOf(day(y)) || 0));
-    order.forEach((r, i) => {
-      r.same = { no: i + 1, of: order.length, others: order.filter((o) => o !== r).map((o) => ({ client: o.client, reqCode: o.reqCode, requirement: o.requirement, at: o.interviewAt || null })) };
-    });
+    list.forEach((r) => { r.same = { n: names.size, others: [...names].filter((n) => n !== r.client) }; });
   });
   return { people, by };
 }
@@ -4219,10 +4230,11 @@ async function homeList(user, b, setId, q = {}) {
   let rows = searched.filter((r) => matches(r, null));
   let people = null;
   if (set.kind === 'app') {
-    const m = markRepeats(rows);
-    if (m.people.repeat || s(q.d_people)) people = { ...m.people, show: ['unique', 'repeat'].includes(s(q.d_people)) ? s(q.d_people) : '' };
-    if (people && people.show === 'unique') rows = [...m.by.values()].map((l) => l[0]);
-    if (people && people.show === 'repeat') rows = [...m.by.values()].filter((l) => l.length > 1).flatMap((l) => [...l].sort((x, y) => x.same.no - y.same.no));
+    const m = await markRepeats(rows);
+    const show = ['unique', 'repeat'].includes(s(q.d_people)) ? s(q.d_people) : '';
+    if (rows.length) people = { ...m.people, show };
+    if (show === 'unique') rows = rows.filter((r) => r.same.n < 2);
+    if (show === 'repeat') rows = [...m.by.values()].flat().filter((r) => r.same.n > 1);
   }
   // Cascading options with counts; none at zero (the picked one stays).
   const facets = {};
@@ -4461,7 +4473,7 @@ function exportTable(list) {
     cols = cols.filter((c) => !['Recruiter', 'Team lead'].includes(c[0]));
     cols = [...cols.slice(0, list.kind === 'app' ? 5 : 4), ['Client manager (BDE)', (r) => r.bde || ''], ...cols.slice(list.kind === 'app' ? 5 : 4)];
   }
-  if (list.kind === 'app' && (list._all || []).some((r) => r.same)) cols = [cols[0], ['Profile', (r) => (r.same ? `Repeated ${r.same.no} of ${r.same.of}` : 'Unique')], ...cols.slice(1)];
+  if (list.kind === 'app' && (list._all || []).some((r) => r.same)) cols = [cols[0], ['Profile', (r) => (r.same && r.same.n > 1 ? `Repeated, ${r.same.n} clients` : 'Unique')], ...cols.slice(1)];
   // The lists behind the Joined numbers: the joining day used, and where it came from.
   if (list.kind === 'app' && (list._all || []).some((r) => r.joinHow)) {
     cols = [...cols.filter((c) => !['Due', 'Joining date'].includes(c[0])), ['Joining date as typed', (r) => (r.joiningDate ? String(r.joiningDate).slice(0, 10) : '')], ['Joining day used', (r) => r.joinDay || ''], ['Joining date note', joinNoteOfRow]];

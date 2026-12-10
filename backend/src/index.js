@@ -748,6 +748,7 @@ const server = app.listen(PORT, () => {
   require('./utils/atsFlowConfig').refreshLabels().catch(() => null);
   if (sandbox.isSandbox()) { sandbox.banner(PORT); return; }
   require('./utils/atsFlowConfig').startLabelRefresh();
+  require('./utils/greenStartReport').start(); // Reports & Team > Green Start responses: who wrote back to each promotion, read every 10 minutes
   // ATS plus (market wave 2026-11-21): BD outreach mails (OFF until switched on), webhook / Slack / Teams deliveries, the status page's health samples,
   // the data retention sweep (OFF until switched on) - utils/atsPlus/boot.js. Nothing here runs in the sandbox.
   require('./utils/atsPlus/boot').start();

@@ -12,12 +12,12 @@ import './dayReport.css';
 export const URL = '/dashboard/ats/home/day-report';
 export const plus = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 export const istToday = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const dmy = (d) => (d ? `${d.slice(8, 10)}-${d.slice(5, 7)}-${d.slice(0, 4)}` : '');
-const nice = (d) => (d ? `${+d.slice(8, 10)} ${MONTHS[+d.slice(5, 7) - 1].slice(0, 3)}` : '');
-const days = (n) => `${n} ${n === 1 ? 'day' : 'days'}`;
-const groupBy = (list, f) => { const m = new Map(); list.forEach((x) => { const k = f(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return [...m.entries()]; };
-const fail = (e, fallback) => (e && e.response && e.response.data && e.response.data.error) || fallback;
+export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export const dmy = (d) => (d ? `${d.slice(8, 10)}-${d.slice(5, 7)}-${d.slice(0, 4)}` : '');
+export const nice = (d) => (d ? `${+d.slice(8, 10)} ${MONTHS[+d.slice(5, 7) - 1].slice(0, 3)}` : '');
+export const days = (n) => `${n} ${n === 1 ? 'day' : 'days'}`;
+export const groupBy = (list, f) => { const m = new Map(); list.forEach((x) => { const k = f(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return [...m.entries()]; };
+export const fail = (e, fallback) => (e && e.response && e.response.data && e.response.data.error) || fallback;
 export const tick = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 
 export function CopyBtn({ label, make }) {
@@ -37,18 +37,25 @@ const TILES = [
   ['interested', 'Interested'], ['shared', 'Profiles shared'], ['ivDone', 'Interviews done'], ['ivTom', 'Interviews tomorrow'], ['selected', 'Selected'],
   ['joined', 'Joining'], ['onRoll', 'On roll'], ['visiting', 'Visiting'],
 ];
-const typedLines = (t) => String(t || '').split('\n').map((x) => x.trim()).filter(Boolean);
+export const typedLines = (t) => String(t || '').split('\n').map((x) => x.trim()).filter(Boolean);
 // "M.Tech CSE - 3" counts 3, a line with no number counts 1
 const lineCount = (l) => { const m = /[-–:]\s*(\d{1,3})\s*$/.exec(l); return m ? +m[1] : 1; };
 export const typedCount = (t) => typedLines(t).reduce((n, l) => n + lineCount(l), 0);
 const short = (v) => String(v || '').replace(/\s+/g, ' ').trim();
-const subjectOf = (x) => [short(x.qual), short(x.spec)].filter(Boolean).join(' ') || short(x.job);
-const placeOf = (x) => [short(x.client), short(x.loc)].filter(Boolean).join(' - ');
+export const subjectOf = (x) => [short(x.qual), short(x.spec)].filter(Boolean).join(' ') || short(x.job);
+export const placeOf = (x) => [short(x.client), short(x.loc)].filter(Boolean).join(' - ');
 const IV_WORDS = [['Waiting for feedback', 'Waiting for Feedback'], ['Selected', 'Selected'], ['Joined', 'Joined'], ['Rejected', 'Rejected'], ['On hold', 'On hold'], ['Did not attend', 'Did not attend'], ['Not yet held', 'Not yet held']];
-const ivLines = (list, word = (x) => x.iv) => IV_WORDS.map(([k, l]) => [l, list.filter((x) => word(x) === k).length]).filter(([, n]) => n).map(([l, n]) => `${l} - ${n}`);
+export const ivLines = (list, word = (x) => x.iv) => IV_WORDS.map(([k, l]) => [l, list.filter((x) => word(x) === k).length]).filter(([, n]) => n).map(([l, n]) => `${l} - ${n}`);
 
-const teamName = (d) => `${d.team} Team${d.letter ? ` ${d.letter}` : ''}`;
+export const teamName = (d) => `${d.team} Team${d.letter ? ` ${d.letter}` : ''}`;
+// the day of a report, or its days
+export const dayWord = (d) => (d.from && d.from < d.day ? `${dmy(d.from)} to ${dmy(d.day)}` : dmy(d.day));
+export const medLine = (x) => [subjectOf(x), short(x.job) !== subjectOf(x) ? short(x.job) : '', placeOf(x)].filter(Boolean).join(', ');
 export function teamText(d, typed) {
+  const text = teamText1(d, typed);
+  return d.from && d.from < d.day ? text.replace(/Today /g, '') : text;
+}
+function teamText1(d, typed) {
   const n = (k) => (d.items[k] || []).length + typedCount(typed.lines[k]);
   const edu = /education/i.test(d.team);
   const monthWord = MONTHS[+d.day.slice(5, 7) - 1];
@@ -58,7 +65,7 @@ export function teamText(d, typed) {
   const extra = (k) => typedLines(typed.lines[k]);
   const join = by(d.month, (x) => `${x.client}${x.visiting ? ' (Visiting)' : ''}`);
   if (edu) {
-    add(`*${teamName(d)} ${+d.day.slice(8, 10)} ${monthWord} ${d.day.slice(2, 4)}*`, '');
+    add(d.from && d.from < d.day ? `*${teamName(d)} ${dayWord(d)}*` : `*${teamName(d)} ${+d.day.slice(8, 10)} ${monthWord} ${d.day.slice(2, 4)}*`, '');
     add(`Today Total Team Interested - ${n('interested')}`, ...by(d.items.interested, subjectOf), ...extra('interested'), '');
     add(`Today Total Interviews - ${n('ivDone')}`);
     groupBy(d.items.ivDone, (x) => x.client).forEach(([c, l]) => add('', `*${c}*`, `Completed - ${l.length}`, ...ivLines(l)));
@@ -67,9 +74,9 @@ export function teamText(d, typed) {
     add(`Till Now ${monthWord} Joinings : ${d.month.length}`, ...join);
     return out.join('\n');
   }
-  const line = (x) => [subjectOf(x), short(x.job) !== subjectOf(x) ? short(x.job) : '', placeOf(x)].filter(Boolean).join(', ');
+  const line = medLine;
   const sec = (k, l) => add(`*Today ${l} - ${n(k)}*`, ...by(d.items[k] || [], line), ...extra(k), '');
-  add(`*${d.team} Team Report (${dmy(d.day)})*`, '');
+  add(`*${d.team} Team Report (${dayWord(d)})*`, '');
   sec('white', 'Team White start Interested');
   // the Manufacturing desk works medical jobs too: its message says which is which
   const depts = groupBy(d.items.interested, (x) => (/medical/i.test(x.dept) ? 'Medical' : 'Manufacturing'));
@@ -84,11 +91,11 @@ export function teamText(d, typed) {
   add(`*Till now ${monthWord} Joining's - ${d.month.length}*`, ...join);
   return out.join('\n');
 }
-const facts = (x) => [
+export const facts = (x) => [
   x.here && `Current location: ${x.here}`, x.pref && `Preferred location: ${x.pref}`, x.cur && `Current CTC: ${x.cur}`, x.want && `Expected CTC: ${x.want}`, x.notice && `Notice period: ${x.notice}`,
 ].filter(Boolean);
-function candText(d, typed) {
-  const out = [`*${teamName(d)} Candidates Update (${dmy(d.day)})*`];
+export function candText(d, typed) {
+  const out = [`*${teamName(d)} Candidates Update (${dayWord(d)})*`];
   const one = (x, i) => [`${i + 1}. ${x.name} - ${x.client} - ${subjectOf(x)}`, `Status: ${x.step}${x.joinOn ? ` (joining ${dmy(x.joinOn)})` : ''}`, facts(x).join(' ; '), x.note ? `*Note: ${x.note}*` : ''].filter(Boolean).concat('');
   d.seats.forEach((s) => {
     const more = typedLines((typed.work[s.id] || {}).cands);
@@ -100,8 +107,8 @@ function candText(d, typed) {
   });
   return out.join('\n');
 }
-function workText(d, typed) {
-  const out = [`*${d.team} Team Work Today Report (${dmy(d.day)})*`];
+export function workText(d, typed) {
+  const out = [`*${d.team} Team Work Today Report (${dayWord(d)})*`];
   d.seats.forEach((s) => {
     const w = typed.work[s.id] || {};
     const part = (title, t, c) => { const l = typedLines(t); if (l.length || c) out.push('', `*${title}:*`, ...l.map((x) => (/^[-•]/.test(x) ? x : `- ${x}`)), ...(c ? [`*Total Count: ${c}*`] : [])); };
@@ -114,14 +121,14 @@ function workText(d, typed) {
   return out.join('\n');
 }
 
-const CALLS = [['calls', 'Total calls'], ['conn', 'Connected'], ['noconn', 'Not connected'], ['cInt', 'Interested'], ['cNot', 'Not interested']];
+export const CALLS = [['calls', 'Total calls'], ['conn', 'Connected'], ['noconn', 'Not connected'], ['cInt', 'Interested'], ['cNot', 'Not interested']];
 const ANSWERS = [['resp', 'Responses'], ['back', 'Call backs'], ['rInt', 'Interested'], ['rNot', 'Not interested']];
-const READY = [['done', 'Till now completed'], ['wjDate', 'Will join, date confirmed'], ['wjNoDate', 'Will join, date not confirmed'], ['salary', 'Salary discussion and joining'],
+export const READY = [['done', 'Till now completed'], ['wjDate', 'Will join, date confirmed'], ['wjNoDate', 'Will join, date not confirmed'], ['salary', 'Salary discussion and joining'],
   ['lf', 'Immediate: local fresher'], ['le', 'Immediate: local experienced'], ['nf', 'Immediate: non-local fresher'], ['ne', 'Immediate: non-local experienced']];
 const CAMP = [['data', 'Data count'], ['sent', 'Success'], ['delivered', 'Delivered'], ['read', 'Read'], ['failed', 'Fail'], ['replied', 'Replied']];
-const has = (v) => v !== undefined && v !== null && v !== '';
+export const has = (v) => v !== undefined && v !== null && v !== '';
 // the number typed, or TeamLink's own
-const readyOf = (d, typed, k) => (has((typed.ready || {})[k]) ? +typed.ready[k] : (d.ready || {})[k] || 0);
+export const readyOf = (d, typed, k) => (has((typed.ready || {})[k]) ? +typed.ready[k] : (d.ready || {})[k] || 0);
 // spaces keep the columns straight in a WhatsApp ``` block, so the table arrives as a table
 const table = (head, rows) => {
   const all = [head, ...rows].map((r) => r.map((c) => String(c)));
@@ -140,15 +147,15 @@ function answersText(d, typed, camps) {
   });
   return out.join('\n');
 }
-function callsText(d, typed) {
+export function callsText(d, typed) {
   const rows = d.seats.map((s) => [s.name.split(' ').sort((a, b) => b.length - a.length)[0], ...CALLS.map(([k]) => +((typed.work[s.id] || {})[k]) || 0)]);
   const sum = CALLS.map((_, i) => rows.reduce((n, r) => n + r[i + 1], 0));
-  return [`*${teamName(d)} Calls (${dmy(d.day)})*`, ...table(['Recruiter', 'Calls', 'Conn', 'Not', 'Int', 'NotInt'], [...rows, ['Total', ...sum]])].join('\n');
+  return [`*${teamName(d)} Calls (${dayWord(d)})*`, ...table(['Recruiter', 'Calls', 'Conn', 'Not', 'Int', 'NotInt'], [...rows, ['Total', ...sum]])].join('\n');
 }
-function readyText(d, typed) {
+export function readyText(d, typed) {
   const n = (k) => readyOf(d, typed, k);
   const imm = ['lf', 'le', 'nf', 'ne'].reduce((t, k) => t + n(k), 0);
-  return [`*${teamName(d)} Report (${dmy(d.day)})*`, '', `Till Now Completed - ${n('done')}`, `Will Joins Date Confirm - ${n('wjDate')}`, `Not confirm Exact Date Profiles - ${n('wjNoDate')}`, `Salary Discussion and Joining - ${n('salary')}`,
+  return [`*${teamName(d)} Report (${dayWord(d)})*`, '', `Till Now Completed - ${n('done')}`, `Will Joins Date Confirm - ${n('wjDate')}`, `Not confirm Exact Date Profiles - ${n('wjNoDate')}`, `Salary Discussion and Joining - ${n('salary')}`,
     '', `Immediate Profiles - ${imm}`, `Local - Fresher - Imm - ${n('lf')}`, `Local - Exp - Imm - ${n('le')}`, `Non-Local - Fresher - Imm - ${n('nf')}`, `Non-Local - Exp - Imm - ${n('ne')}`].join('\n');
 }
 // the same name with a letter or two different (Janthri / Janathri)
@@ -237,7 +244,7 @@ function useCampaigns(on, from, to, asUser, team = '') {
   return c;
 }
 
-function CandRows({ title, list }) {
+export function CandRows({ title, list }) {
   if (!list.length) return null;
   return (
     <>
@@ -262,8 +269,8 @@ function CandRows({ title, list }) {
   );
 }
 
-function TeamDay({ d, day, setDay, reload, mayEdit, asUser, setTeam, tile = '' }) {
-  const [open, setOpen] = useState(tile); // the number that is open
+function TeamDay({ d, day, setDay, reload, mayEdit, asUser, setTeam }) {
+  const [open, setOpen] = useState(''); // the number that is open
   const [tab, setTab] = useState('');
   const [seat, setSeat] = useState('');
   const [typed, setTyped] = useState(d.typed);
@@ -291,7 +298,7 @@ function TeamDay({ d, day, setDay, reload, mayEdit, asUser, setTeam, tile = '' }
       <div className="dr-head">
         <h3>{d.team}{d.letter ? ` Team ${d.letter}` : ' team'} report</h3>
         <div className="dr-bar">
-          {setTeam && d.teams.length > 1 && d.teams.map((t) => <button key={t} type="button" className={`btn btn-sm${d.letter === t ? ' btn-primary' : ''}`} aria-pressed={d.letter === t} onClick={() => { if (!dirty || window.confirm('What you typed is not saved. Leave it?')) { setSeat(''); setTeam(t); } }}>Team {t}</button>)}
+          {d.teams.length > 1 && d.teams.map((t) => <button key={t} type="button" className={`btn btn-sm${d.letter === t ? ' btn-primary' : ''}`} aria-pressed={d.letter === t} onClick={() => { if (!dirty || window.confirm('What you typed is not saved. Leave it?')) { setSeat(''); setTeam(t); } }}>Team {t}</button>)}
           <button type="button" className="btn btn-sm" onClick={() => go(plus(day, -1))} aria-label="The day before">‹</button>
           <input type="date" value={day} max={d.today} onChange={(e) => go(e.target.value)} aria-label="Day" />
           <button type="button" className="btn btn-sm" onClick={() => go(plus(day, 1))} disabled={day >= d.today} aria-label="The next day">›</button>
@@ -418,7 +425,7 @@ const COLS = [
 ];
 const DAYCOLS = COLS.filter(([k, , now]) => !now && k !== 'no');
 const CELL_WORD = Object.fromEntries(COLS.map(([k, l]) => [k, l]));
-const presets = (t) => {
+export const presets = (t) => {
   const mon = plus(t, -((new Date(`${t}T00:00:00Z`).getUTCDay() + 6) % 7));
   return [['Today', t, t], ['Yesterday', plus(t, -1), plus(t, -1)], ['This week', mon, t], ['This month', `${t.slice(0, 7)}-01`, t]];
 };
@@ -598,7 +605,7 @@ function Typed({ d, people, mayEdit, onSaved }) {
   );
 }
 
-function BdeDay({ d, range, setRange, reload, mayEdit, asUser }) {
+export function BdeDay({ d, range, setRange, reload, mayEdit, asUser, fixed = false }) {
   const [dept, setDept] = useState('');
   const [view, setView] = useState('bde');
   const [cell, setCell] = useState(null); // { m, b, day }: the number that was clicked
@@ -645,13 +652,13 @@ function BdeDay({ d, range, setRange, reload, mayEdit, asUser }) {
   return (
     <section className="dr">
       <div className="dr-head">
-        <h3>BDE team report</h3>
+        <h3>{fixed ? 'BDE wise' : 'BDE team report'}</h3>
         <div className="dr-bar">
-          {presets(istToday()).map(([l, f, t]) => <button key={l} type="button" className={`btn btn-sm${range.from === f && range.to === t ? ' btn-primary' : ''}`} onClick={() => setRange({ from: f, to: t })}>{l}</button>)}
-          <label className="dr-soft">From <input type="date" value={range.from} max={range.to} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} /></label>
-          <label className="dr-soft">To <input type="date" value={range.to} min={range.from} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} /></label>
+          {!fixed && presets(istToday()).map(([l, f, t]) => <button key={l} type="button" className={`btn btn-sm${range.from === f && range.to === t ? ' btn-primary' : ''}`} onClick={() => setRange({ from: f, to: t })}>{l}</button>)}
+          {!fixed && <><label className="dr-soft">From <input type="date" value={range.from} max={range.to} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} /></label>
+          <label className="dr-soft">To <input type="date" value={range.to} min={range.from} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} /></label></>}
           <MultiSelect label="Department" allLabel="All departments" value={dept} onChange={setDept} options={depts.map((x) => ({ value: x, label: x }))} />
-          <CopyBtn label="Copy for WhatsApp" make={() => bdeText(d, people)} />
+          {!fixed && <CopyBtn label="Copy for WhatsApp" make={() => bdeText(d, people)} />}
         </div>
       </div>
       <div className="dr-bar">
@@ -743,13 +750,12 @@ function BdeDay({ d, range, setRange, reload, mayEdit, asUser }) {
 }
 
 // the card itself: it asks the server which report this login has, and draws nothing when it has none.
-// day / team / tile: the Daily reports page (pages/ats/DailyReports.jsx) says which day and team, and which number opens first
-export default function DayReport({ asUser = '', day = '', team: fixedTeam, tile = '' }) {
-  const [range, setRange] = useState(() => ({ from: day || istToday(), to: day || istToday() }));
+export default function DayReport({ asUser = '' }) {
+  const [range, setRange] = useState(() => ({ from: istToday(), to: istToday() }));
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [n, setN] = useState(0);
-  const [team, setTeam] = useState(fixedTeam || '');
+  const [team, setTeam] = useState('');
   useEffect(() => {
     let alive = true;
     api.get(URL, { params: { from: range.from, to: range.to, ...(team ? { team } : {}), ...(asUser ? { asUser } : {}) } })
@@ -759,9 +765,9 @@ export default function DayReport({ asUser = '', day = '', team: fixedTeam, tile
   }, [range.from, range.to, asUser, team, n]);
   const reload = () => setN((x) => x + 1);
   if (error) return <div className="notice red">{error} <button type="button" className="link-btn" onClick={reload}>Try again</button></div>;
-  if (!data || !data.kind) return day && !data ? <div className="small-muted">Loading the report…</div> : null;
+  if (!data || !data.kind) return null;
   const mayEdit = !!data.mayEdit;
   return data.kind === 'bde'
     ? <BdeDay d={data} range={range} setRange={setRange} reload={reload} mayEdit={mayEdit} asUser={asUser} />
-    : <TeamDay d={data} day={range.from} setDay={(v) => setRange({ from: v, to: v })} reload={reload} mayEdit={mayEdit} asUser={asUser} setTeam={fixedTeam === undefined ? setTeam : null} tile={tile} />;
+    : <TeamDay d={data} day={range.from} setDay={(v) => setRange({ from: v, to: v })} reload={reload} mayEdit={mayEdit} asUser={asUser} setTeam={setTeam} />;
 }

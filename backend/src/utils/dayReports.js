@@ -139,10 +139,14 @@ async function lastNotes(appIds, candIds) {
 const dayKey = (user, day, t) => `dayrep.${user.id}.${day}${t.other ? `.${t.letter}` : ''}`;
 async function teamDay(user, q = {}) {
   const today = NA.todayIst();
-  const day = okDay(q.from) ? String(q.from) : today;
+  // one day, or several (the Daily reports page): "day" is the last of them
+  let from = okDay(q.from) ? String(q.from) : today;
+  let day = okDay(q.to) ? String(q.to) : from;
+  if (day < from) [from, day] = [day, from];
+  if (dayDiff(from, day) > 100) throw bad('Pick at most 100 days.');
   let next = addDays(day, 1);
   if (new Date(`${next}T00:00:00Z`).getUTCDay() === 0) next = addDays(next, 1); // Sunday: the next working day is Monday
-  const { H, rows: every, SO } = await require('./atsHome').reportBase(user, { range: 'custom', from: day, to: day }); // eslint-disable-line global-require
+  const { H, rows: every, SO } = await require('./atsHome').reportBase(user, { range: 'custom', from, to: day }); // eslint-disable-line global-require
   const t = await teamOf(user, q.team);
   const people = await teamMembers(user, t);
   if (!people.length || !/^(education|medical|manufacturing)$/i.test(t.dept)) return { kind: null }; // the recruiting desks only
@@ -150,7 +154,8 @@ async function teamDay(user, q = {}) {
   const desk = DESK[t.dept] || [];
   // Education: the profile's own team (A / B); the other desks: their department's work, and whatever their recruiters do
   const rows = every.filter((x) => (t.letter ? x.isEdu && (x.eduTeam ? x.eduTeam === t.letter : !!x.who.recruiter && t.leads.includes(x.who.recruiter.userId)) : (x.who.recruiter && ids.has(x.who.recruiter.userId)) || desk.includes(x.wdept)));
-  const on = (ms) => !!ms && H.istDayOf(ms) === day;
+  const in1 = (d) => !!d && d >= from && d <= day;
+  const on = (ms) => !!ms && in1(H.istDayOf(ms));
 
   const pick = {
     interested: rows.filter((x) => !x.pre && (x.evs || []).some((e) => !e.from && e.actor && !e.imp && on(e.at))),
@@ -158,7 +163,7 @@ async function teamDay(user, q = {}) {
     ivDone: rows.filter((x) => !x.pre && x.a.interviewAt && H.liveInterview(x.a) && on(x.a.interviewAt) && attended(interviewWord(x, today, H))),
     ivTom: rows.filter((x) => !x.pre && x.a.interviewAt && H.liveInterview(x.a) && H.istDayOf(x.a.interviewAt) === next),
     selected: rows.filter((x) => on(SO.get(x.a.id))),
-    joined: rows.filter((x) => H.isJoined(x) && H.joinDay(x) === day),
+    joined: rows.filter((x) => H.isJoined(x) && in1(H.joinDay(x))),
   };
   // a Part time joining is what the teams call Visiting
   const visiting = (x) => /^(part ?time|visiting)$/i.test(x.a.rollStatus || '');
@@ -179,7 +184,7 @@ async function teamDay(user, q = {}) {
     return {
       id: x.a.id, candidateId: x.a.candidateId, name: x.cand, job: r.title || '', client: (r.client && r.client.name) || '', loc: r.location || '',
       dept: x.wdept || r.department || '', qual: c.education || '', spec: c.specialization || '', step: H.stepWord(x.a.stage),
-      iv: x.a.interviewAt ? interviewWord(x, today, H) : '', at: x.a.interviewAt || null, visiting: visiting(x), by: (x.who.recruiter && x.who.recruiter.label) || '',
+      iv: x.a.interviewAt ? interviewWord(x, today, H) : '', at: x.a.interviewAt || null, visiting: visiting(x), rid: (x.who.recruiter && x.who.recruiter.userId) || null, by: (x.who.recruiter && x.who.recruiter.label) || '',
     };
   };
   const full = (x) => {
@@ -192,10 +197,10 @@ async function teamDay(user, q = {}) {
   };
 
   // the contacts each person made through TeamLink that day
-  const from = new Date(`${day}T00:00:00+05:30`);
+  const t0 = new Date(`${from}T00:00:00+05:30`);
   const msgs = await prisma.candidateMessage.groupBy({
     by: ['senderUserId', 'channel'], _count: { _all: true },
-    where: { trigger: 'Manual', senderUserId: { in: [...ids] }, createdAt: { gte: from, lt: new Date(from.getTime() + 86400000) } },
+    where: { trigger: 'Manual', senderUserId: { in: [...ids] }, createdAt: { gte: t0, lt: new Date(Date.parse(`${day}T00:00:00+05:30`) + 86400000) } },
   });
   const sent = (id, ch) => msgs.filter((m) => m.senderUserId === id && m.channel === ch).reduce((n, m) => n + m._count._all, 0);
   const of = (id) => (x) => !!x.who.recruiter && x.who.recruiter.userId === id;
@@ -227,8 +232,24 @@ async function teamDay(user, q = {}) {
     nf: imm.filter((x) => !near(x) && fresher(x)).length, ne: imm.filter((x) => !near(x) && !fresher(x)).length,
   };
   const typed = (await readKey(dayKey(user, day, t))) || {};
+  // several days: what the lead typed on each of them, put together (numbers added, lines one under the other)
+  if (from < day) {
+    const keys = []; for (let d = from; d < day; d = addDays(d, 1)) keys.push(dayKey(user, d, t));
+    const older = (await prisma.appSetting.findMany({ where: { key: { in: keys } } })).sort((a, b) => a.key.localeCompare(b.key)).map(parse).filter(Boolean);
+    const all1 = [...older, typed];
+    const put = (pickOf) => {
+      const out = {};
+      all1.forEach((v) => Object.entries(pickOf(v) || {}).forEach(([k, x]) => {
+        if (x === '' || x === null || x === undefined) return;
+        out[k] = COUNTS.includes(k) ? num(out[k]) + num(x) : [out[k], x].filter(Boolean).join('\n');
+      }));
+      return out;
+    };
+    typed.lines = put((v) => v.lines);
+    typed.work = Object.fromEntries([...new Set(all1.flatMap((v) => Object.keys(v.work || {})))].map((id) => [id, { ...put((v) => (v.work || {})[id]), next: ((typed.work || {})[id] || {}).next || '' }]));
+  }
   return {
-    kind: 'team', day, today, next, team: t.dept, letter: t.letter, teams: t.teams, lead: user.name || '',
+    kind: 'team', from, day, today, next, team: t.dept, letter: t.letter, teams: t.teams, lead: user.name || '',
     items: Object.fromEntries(Object.entries(pick).map(([k, l]) => [k, l.map(card)])),
     month: month.map(card), seats,
     ready, typed: { lines: typed.lines || {}, work: typed.work || {}, ready: typed.ready || {}, by: typed.by || null, at: typed.at || null },
@@ -283,6 +304,46 @@ function noProfileWhy(n, hasRecruiter) {
   return hasRecruiter ? 'The team has not added anybody yet' : 'No recruiter is on it yet';
 }
 
+const AGR_CLIENT = { id: true, name: true, bdeOwner: true, ownerDepartment: true, agreementStatus: true, agreementSignedAt: true, agreementSentAt: true, createdAt: true, status: true };
+// every agreement that is being talked about: the lines the BDEs and their team lead add, and the agreements sent from TeamLink
+async function agreementLines({ clients, H, today, nameId, clientDept, liveOf }) {
+  const clientById = new Map(clients.map((c) => [c.id, c]));
+  const isSigned = (id) => !!id && clientById.has(id) && signed(clientById.get(id));
+  const leads = (await readPrefix('agrlead.')).map((r) => r.v);
+  const withLead = new Set(leads.filter((l) => l.clientId).map((l) => l.clientId));
+  const namedLead = new Set(leads.map((l) => low(l.name)));
+  const signedName = new Set(clients.filter(signed).map((c) => low(c.name)));
+  const shape = (l, extra) => ({
+    id: l.id || null, clientId: l.clientId || null, name: l.name, b: l.bdeId || null, dept: l.dept || 'Other', status: l.status, via: l.via || '', since: l.since, expectedOn: l.expectedOn || '',
+    note: l.note || '', gs: l.gs || null, statusOn: l.statusOn || l.since, days: Math.max(0, dayDiff(l.since, ['Signed', 'Not interested'].includes(l.status) ? (l.statusOn || today) : today)),
+    left: l.expectedOn ? dayDiff(today, l.expectedOn) : null, ...extra,
+  });
+  // one typed earlier and since signed in TeamLink is done: it counts as signed, not as a line here
+  const agreements = leads.filter((l) => !isSigned(l.clientId) && !(l.status !== 'Signed' && signedName.has(low(l.name)))).map((l) => shape(l, { jobs: liveOf.get(l.clientId) || 0 }));
+  // ONLY WHAT THE BDE PUTS ON PROCESS (founder 2026-12-10: "respective bde client name add chesi, on process ani pedithe appudu adhi on process loki
+  // vellali"; a college of a signed group was shown as a new agreement only because its record had no signed agreement): a client whose record says
+  // nothing is listed apart, never counted. An agreement SENT from TeamLink is on process by itself.
+  const oldUnsigned = []; // clients working with us whose signed agreement is not in TeamLink
+  clients.filter((c) => !signed(c) && !withLead.has(c.id) && !namedLead.has(low(c.name)) && (c.status || 'Active') === 'Active').forEach((c) => {
+    const n = liveOf.get(c.id) || 0;
+    if (!['SENT', 'CONFIRMED'].includes(c.agreementStatus)) { oldUnsigned.push({ id: c.id, name: c.name, b: nameId(c.bdeOwner), dept: clientDept(c), jobs: n }); return; }
+    agreements.push(shape({ clientId: c.id, name: c.name, bdeId: nameId(c.bdeOwner), dept: clientDept(c), status: 'On process', since: H.istDayOf(c.agreementSentAt || c.createdAt) }, { jobs: n, auto: true }));
+  });
+  return { agreements, oldUnsigned };
+}
+// the agreements on process now, for the Green Start responses page: each with b = the BDE's login
+async function agreementsOnProcess() {
+  const team = await bdeRows();
+  const byName = new Map(team.map((m) => [low(m.name), m.id]));
+  const byId = new Map(team.map((m) => [m.id, m]));
+  const nameId = (n) => byName.get(low(n)) || null;
+  const H = { istDayOf: (v) => (v ? new Date(new Date(v).getTime() + 330 * 60000).toISOString().slice(0, 10) : null) };
+  const { isTest } = require('./atsHome'); // eslint-disable-line global-require
+  const clients = (await prisma.client.findMany({ where: { marketingOnly: false }, select: AGR_CLIENT })).filter((c) => !isTest(c.name) && c.ownerDepartment);
+  const { agreements } = await agreementLines({ clients, H, today: NA.todayIst(), nameId, clientDept: (c) => (byId.get(nameId(c.bdeOwner)) || {}).dept || c.ownerDepartment, liveOf: new Map() });
+  return agreements.filter((l) => ['Interested', 'On process'].includes(l.status));
+}
+
 async function bdeDay(user, q = {}) {
   const today = NA.todayIst();
   let from = okDay(q.from) ? String(q.from) : today;
@@ -333,38 +394,16 @@ async function bdeDay(user, q = {}) {
   // agreements
   const clients = (await prisma.client.findMany({
     where: { AND: [S.clientWhere(user), { marketingOnly: false }] },
-    select: { id: true, name: true, bdeOwner: true, ownerDepartment: true, agreementStatus: true, agreementSignedAt: true, agreementSentAt: true, createdAt: true, status: true },
+    select: AGR_CLIENT,
   })).filter((c) => !H.isTest(c.name) && c.ownerDepartment);
   const clientDept = (c) => { const b = byId.get(nameId(c.bdeOwner)); return b ? b.dept : c.ownerDepartment; };
-  const clientById = new Map(clients.map((c) => [c.id, c]));
-  const isSigned = (id) => !!id && clientById.has(id) && signed(clientById.get(id));
   clients.forEach((c) => {
     const d = signed(c) && c.agreementSignedAt ? H.istDayOf(c.agreementSignedAt) : null;
     if (inDays(d)) items.push({ m: 'agr', d, b: nameId(c.bdeOwner), dept: clientDept(c), t: c.name, s: '', c: '', n: 'Agreement signed', to: `/clients/${c.id}` });
   });
-  const leads = (await readPrefix('agrlead.')).map((r) => r.v);
-  const withLead = new Set(leads.filter((l) => l.clientId).map((l) => l.clientId));
-  const namedLead = new Set(leads.map((l) => low(l.name)));
-  const signedName = new Set(clients.filter(signed).map((c) => low(c.name)));
-  // the day the old client list was put into TeamLink: those clients were working with us already, they are not new agreements
-  const addedOn = new Map();
-  clients.forEach((c) => { const d = H.istDayOf(c.createdAt); addedOn.set(d, (addedOn.get(d) || 0) + 1); });
-  const isNew = (c) => addedOn.get(H.istDayOf(c.createdAt)) < 20;
   const liveOf = new Map();
   jobs.filter(isLive).forEach((r) => liveOf.set(r.clientId, (liveOf.get(r.clientId) || 0) + 1));
-  const shape = (l, extra) => ({
-    id: l.id || null, clientId: l.clientId || null, name: l.name, b: l.bdeId || null, dept: l.dept || 'Other', status: l.status, via: l.via || '', since: l.since, expectedOn: l.expectedOn || '',
-    note: l.note || '', statusOn: l.statusOn || l.since, days: Math.max(0, dayDiff(l.since, ['Signed', 'Not interested'].includes(l.status) ? (l.statusOn || today) : today)),
-    left: l.expectedOn ? dayDiff(today, l.expectedOn) : null, ...extra,
-  });
-  // one typed earlier and since signed in TeamLink is done: it counts as signed, not as a line here
-  const agreements = leads.filter((l) => !isSigned(l.clientId) && !(l.status !== 'Signed' && signedName.has(low(l.name)))).map((l) => shape(l, { jobs: liveOf.get(l.clientId) || 0 }));
-  const oldUnsigned = []; // old clients working with us whose signed agreement is not in TeamLink
-  clients.filter((c) => !signed(c) && !withLead.has(c.id) && !namedLead.has(low(c.name)) && (c.status || 'Active') === 'Active').forEach((c) => {
-    const n = liveOf.get(c.id) || 0;
-    if (!isNew(c) && !['SENT', 'CONFIRMED'].includes(c.agreementStatus)) { oldUnsigned.push({ id: c.id, name: c.name, b: nameId(c.bdeOwner), dept: clientDept(c), jobs: n }); return; }
-    agreements.push(shape({ clientId: c.id, name: c.name, bdeId: nameId(c.bdeOwner), dept: clientDept(c), status: 'On process', since: H.istDayOf(c.agreementSentAt || c.createdAt) }, { jobs: n, auto: true }));
-  });
+  const { agreements, oldUnsigned } = await agreementLines({ clients, H, today, nameId, clientDept, liveOf });
   agreements.filter((l) => l.status === 'Signed' && inDays(l.statusOn))
     .forEach((l) => items.push({ m: 'agr', d: l.statusOn, b: l.b, dept: l.dept, t: l.name, s: '', c: '', n: l.note || 'Agreement signed', to: l.clientId ? `/clients/${l.clientId}` : null }));
 
@@ -412,40 +451,47 @@ async function saveBdeDay(user, body = {}) {
   return { ok: true };
 }
 async function saveAgreement(user, body = {}) {
-  needBdeTl(user);
   const today = NA.todayIst();
   const team = await bdeRows();
+  // the BDE team lead keeps everybody's lines, a BDE their own (founder 2026-12-10)
+  const self = kindFor(user) === 'bde' ? null : team.find((m) => m.id === user.id);
+  if (kindFor(user) !== 'bde' && !self) throw bad('Only the BDE team keeps the agreements.', 403);
   const id = /^[a-f0-9]{12}$/.test(String(body.id || '')) ? String(body.id) : null;
   const cur = id ? await readKey(`agrlead.${id}`) : null;
   if (id && !cur) throw bad('That line is not there any more.', 404);
+  if (self && cur && cur.bdeId !== self.id) throw bad('That agreement is another BDE’s.', 403);
   if (cur && body.remove) {
     await prisma.appSetting.delete({ where: { key: `agrlead.${id}` } });
     await logAudit({ userId: user.id, action: `Agreement line removed: ${cur.name}`, entity: 'AgreementLead', entityId: id });
     return { ok: true };
   }
   if (!AGR_STATUS.includes(body.status)) throw bad('Pick Interested, On process, Not interested or Signed.');
-  const clientId = cur ? cur.clientId : (body.clientId ? String(body.clientId) : null);
   let name = text(body.name, 160).trim() || (cur && cur.name) || '';
+  const known = !cur && !body.clientId && name ? (await prisma.client.findMany({ where: { marketingOnly: false }, select: { id: true, name: true, agreementStatus: true } })).find((c) => low(c.name) === low(name)) : null;
+  if (known && signed(known)) throw bad(`${known.name} is already our client: the agreement is signed.`);
+  let clientId = cur ? cur.clientId : (body.clientId ? String(body.clientId) : (known && known.id) || null);
   let client = null;
   if (clientId) {
     client = await prisma.client.findFirst({ where: { AND: [{ id: clientId }, S.clientWhere(user)] }, select: { id: true, name: true, bdeOwner: true } });
-    if (!client) throw bad('That client was not found.', 404);
-    name = client.name;
+    if (!client && !known) throw bad('That client was not found.', 404);
+    if (client) name = client.name; else clientId = null; // another desk's client: kept by its name only
   }
   if (!name) throw bad('Type the company name.');
   if (body.expectedOn && !okDay(body.expectedOn)) throw bad('The expected date is not right.');
   if (body.since && (!okDay(body.since) || body.since > today)) throw bad('The date is not right.');
   const own = client && team.find((m) => low(m.name) === low(client.bdeOwner));
-  const bde = team.find((m) => m.id === body.bdeId) || (cur && team.find((m) => m.id === cur.bdeId)) || own;
+  const bde = self || team.find((m) => m.id === body.bdeId) || (cur && team.find((m) => m.id === cur.bdeId)) || own;
   if (!bde) throw bad('Pick the BDE.');
   // one line per client: adding the same client again changes its line
   const same = !id && clientId ? (await readPrefix('agrlead.')).map((r) => r.v).find((l) => l.clientId === clientId) : null;
   const old = cur || same || null;
+  if (self && old && old.bdeId !== self.id) throw bad(`${name} is already on ${(team.find((m) => m.id === old.bdeId) || {}).name || 'another BDE'}’s list.`);
   const key = (old && old.id) || crypto.randomBytes(6).toString('hex');
   const keep = (k) => (body[k] !== undefined ? body[k] : (old && old[k]) || '');
   const value = {
     id: key, clientId: clientId || null, name, bdeId: bde.id, dept: bde.dept, status: body.status, via: ['Mail', 'WhatsApp', 'Call', 'Meeting'].includes(keep('via')) ? keep('via') : '',
     since: body.since || (old && old.since) || today, expectedOn: okDay(keep('expectedOn')) ? keep('expectedOn') : '', note: text(keep('note'), 600).trim(),
+    gs: text(keep('gs'), 160), // the Green Start reply it came from
     statusOn: old && old.status === body.status ? (old.statusOn || today) : today, by: user.name || null, at: new Date().toISOString(),
   };
   await write(user, `agrlead.${key}`, value);
@@ -520,4 +566,4 @@ async function reportTeams() {
     return { key: p.code, kind: p.department === 'BDE' ? 'bde' : 'team', label: p.department === 'BDE' ? 'BDE team' : `${p.department}${L ? ` Team ${L}` : ''}`, dept: p.department, team: L, lead: who ? String(who.name).trim() : null, userId: who ? who.userId : null };
   }).sort((a, b) => RANK.indexOf(a.dept) - RANK.indexOf(b.dept) || a.team.localeCompare(b.team));
 }
-module.exports = { report, save, kindFor, campaignsFor, reportTeams };
+module.exports = { report, save, kindFor, campaignsFor, reportTeams, agreementsOnProcess };

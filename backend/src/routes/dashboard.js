@@ -1697,6 +1697,13 @@ router.put('/ats/home/day-report', ...ATS_BOARD_GUARDS, async (req, res, next) =
   if (req.viewAs) return res.status(403).json({ error: 'You are only viewing this login.' });
   try { return res.json(await dayReports.save(req.user, req.body || {})); } catch (err) { return dayReportFail(err, res, next); }
 });
+// GREEN START RESPONSES (founder 2026-12-10, utils/greenStartReport.js): promotions, responses, replies given, interested - each login's own department
+router.get('/ats/home/green-start', requireProduct('ats'), require('../utils/permissions').requireInternal, async (req, res, next) => {
+  try {
+    const out = await require('../utils/greenStartReport').report(req.user, req.query); // eslint-disable-line global-require
+    return res.json({ ...out, mayAgree: !!out.mayAgree && !req.viewAs });
+  } catch (err) { return dayReportFail(err, res, next); }
+});
 // the complete history box (founder 2026-12-10, utils/atsFeed.js): ?kind=&search=&show= + the dashboard's own filters and dates
 router.get('/ats/home/history', ...ATS_BOARD_GUARDS, async (req, res, next) => {
   try {

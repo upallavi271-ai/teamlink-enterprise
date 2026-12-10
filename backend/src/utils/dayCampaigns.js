@@ -10,10 +10,24 @@ const PAGES = 6; // 600 campaigns back is months
 const cache = new Map(); // dept|from -> { at, p }
 const istDay = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? new Date(t + 330 * 60000).toISOString().slice(0, 10) : ''; };
 
-async function read(dept, from) {
-  const { token } = await GI.signIn();
+// the Green Start workspaces of a department: their name says it ("... · Education dept")
+async function workspacesFor(token, dept) {
   const want = new RegExp(`·\\s*${dept}\\s+dept\\b`, 'i');
-  const wss = (await GI.workspacesOf(token)).filter((w) => want.test(w.name || ''));
+  return (await GI.workspacesOf(token)).filter((w) => want.test(w.name || ''));
+}
+// one sign-in to Green Start kept for 4 minutes: it allows only a few sign-ins a minute, and the staff open Omni-Channel through them too
+let signed = null; // { at, p }
+function tokenNow(fresh) {
+  if (fresh || !signed || Date.now() - signed.at > 4 * 60000) {
+    signed = { at: Date.now(), p: GI.signIn().then((x) => x.token) };
+    const mine = signed;
+    mine.p.catch(() => { if (signed === mine) signed = null; });
+  }
+  return signed.p;
+}
+async function read(dept, from) {
+  const token = await tokenNow();
+  const wss = await workspacesFor(token, dept);
   const out = [];
   for (const w of wss) {
     for (let page = 1; page <= PAGES; page += 1) {
@@ -48,4 +62,4 @@ async function campaigns(dept, from, to) {
     return { list: [], error: 'The campaigns could not be read from Omni-Channel just now.' };
   }
 }
-module.exports = { campaigns };
+module.exports = { campaigns, workspacesFor, tokenNow };

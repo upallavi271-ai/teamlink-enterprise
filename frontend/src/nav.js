@@ -216,6 +216,9 @@ export const REPORTS_TEAM_TABS = [
   leaf('📊', '/reports/my-results', 'My Results', [['reports', 'My Results', 'view']], 'ats', [['reports', 'ATS Reports', 'view']]),
   // DAILY REPORTS (founder 2026-12-10): every team lead's and the BDE team's report of the day on one page; Super Admin logins only
   { ...leaf('🗒️', '/ats/daily-reports', 'Daily reports', null, 'ats'), when: (u) => !!u && u.role === 'SUPER_ADMIN' && !u.hrSuper },
+  // GREEN START RESPONSES (founder 2026-12-10): who wrote back to the WhatsApp promotions, the replies given, who is interested - the Super Admin
+  // every department, a team lead their department, a recruiter / BDE their own (the server decides)
+  { ...leaf('💬', '/ats/green-start', 'Green Start responses', null, 'ats'), when: (u) => !!u && ((u.role === 'SUPER_ADMIN' && !u.hrSuper) || ['TL', 'ASSISTANT_MANAGER', 'RECRUITER', 'BDE'].includes(u.atsRole || u.role)) },
   leaf('👥', '/ats/team', 'Team', [['recruiterbde', 'Team View', 'view']]),
   // RECRUITER HANDOVER (founder 2026-11-10): hand a leaving / moving recruiter's candidates to another (pages/ats/RecruiterHandover.jsx)
   leaf('🔁', '/ats/handover', 'Handover', [['recruiterbde', 'Team View', 'assign']]),
@@ -272,7 +275,7 @@ export const ATS_ITEMS = [
 // the detail pages.
 export const MODULE_PATHS = {
   'clients-req': /^\/(clients|requirements|agreements|ats\/contract-staff)(\/|$)/,
-  'reports-team': /^\/(reports\/(ats|my-results|job-portal)|ats\/(team|settings|followups|daily-reports))(\/|$)/,
+  'reports-team': /^\/(reports\/(ats|my-results|job-portal)|ats\/(team|settings|followups|daily-reports|green-start))(\/|$)/,
 };
 export function moduleOfPath(pathname) {
   return Object.keys(MODULE_PATHS).find((k) => MODULE_PATHS[k].test(pathname)) || null;

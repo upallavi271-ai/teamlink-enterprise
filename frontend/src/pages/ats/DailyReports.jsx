@@ -1,103 +1,84 @@
 import { useEffect, useState } from 'react';
 import api from '../../api';
-import DayReport, { CopyBtn, URL, bdeText, istToday, plus, teamText, tick, typedCount } from '../../components/dashboard/DayReport.jsx';
+import { BdeDay, CopyBtn, URL, bdeText, fail, istToday, presets, teamText } from '../../components/dashboard/DayReport.jsx';
+import { BdeSheets, TeamFull, TeamSheet } from '../../components/dashboard/ReportSheet.jsx';
 
-// DAILY REPORTS (founder 2026-12-10: "ippudu ee reports anni super admin ki, developer login ki kanipinchali"): every team lead's report of a day and
-// the BDE team's, on one page - Reports & Team > Daily reports. Super Admin logins only (the server checks). Each report is the lead's own card,
-// read only (components/dashboard/DayReport.jsx with asUser).
-const COLS = [['interested', 'Interested'], ['shared', 'Profiles shared'], ['ivDone', 'Interviews done'], ['ivTom', 'Interviews tomorrow'], ['selected', 'Selected'], ['joined', 'Joining'],
-  ['onRoll', 'On roll'], ['visiting', 'Visiting'], ['month', 'Joinings this month']];
-const count = (d, k) => (k === 'month' ? d.month.length : (d.items[k] || []).length + typedCount(d.typed.lines[k]));
-
+// DAILY REPORTS (founder 2026-12-10: "ippudu ee reports anni super admin ki, developer login ki kanipinchali", and then "same format lo, clumsy ga
+// undakudadu"): every team's report as it is sent to sir, on one page - Reports & Team > Daily reports. Super Admin logins only (the server checks).
+// One set of dates for the whole page; a team's button opens everything of that team.
 export default function DailyReports() {
-  const [day, setDay] = useState(istToday);
+  const [range, setRange] = useState(() => ({ from: istToday(), to: istToday() }));
   const [teams, setTeams] = useState(null);
-  const [got, setGot] = useState({}); // team key -> its report of the day | { error }
+  const [got, setGot] = useState({}); // team key -> its report | { error }
+  const [gs, setGs] = useState(null); // the Green Start responses of the same days
   const [on, setOn] = useState(''); // '' = all teams | a team's key
-  const [tile, setTile] = useState('');
   const [error, setError] = useState('');
   const [n, setN] = useState(0);
   const today = istToday();
   useEffect(() => {
     let alive = true;
     api.get(URL, { params: { part: 'teams' } }).then((r) => { if (alive) { setTeams(r.data.list || []); setError(''); } })
-      .catch((e) => { if (alive) setError((e.response && e.response.data && e.response.data.error) || 'The daily reports could not be loaded.'); });
+      .catch((e) => { if (alive) setError(fail(e, 'The daily reports could not be loaded.')); });
     return () => { alive = false; };
-  }, [n]);
+  }, []);
   useEffect(() => {
     if (!teams) return undefined;
     let alive = true;
-    setGot({});
+    setGot({}); setGs(null);
     teams.filter((t) => t.userId).forEach((t) => {
-      const params = t.kind === 'bde' ? { asUser: t.userId, from: day, to: day } : { asUser: t.userId, from: day, to: day, ...(t.team ? { team: t.team } : {}) };
-      api.get(URL, { params }).then((r) => { if (alive) setGot((g) => ({ ...g, [t.key]: r.data && r.data.kind ? r.data : { error: 'No report' } })); })
-        .catch((e) => { if (alive) setGot((g) => ({ ...g, [t.key]: { error: (e.response && e.response.data && e.response.data.error) || 'Could not be loaded' } })); });
+      api.get(URL, { params: { asUser: t.userId, ...range, ...(t.team ? { team: t.team } : {}) } }).then((r) => { if (alive) setGot((g) => ({ ...g, [t.key]: r.data && r.data.kind ? r.data : { error: 'No report' } })); })
+        .catch((e) => { if (alive) setGot((g) => ({ ...g, [t.key]: { error: fail(e, 'Could not be loaded') } })); });
     });
+    api.get('/dashboard/ats/home/green-start', { params: range }).then((r) => { if (alive) setGs(r.data); }).catch(() => {});
     return () => { alive = false; };
-  }, [teams, day]);
+  }, [teams, range, n]);
 
-  const open = (key, k = '') => { setTile(k); setOn(key); };
-  const desks = (teams || []).filter((t) => t.kind === 'team');
-  const bde = (teams || []).find((t) => t.kind === 'bde' && t.userId);
-  const sel = (teams || []).find((t) => t.key === on);
+  const list = teams || [];
+  const sel = list.find((t) => t.key === on);
   const ok = (t) => !!got[t.key] && !got[t.key].error;
-  const all = () => (teams || []).filter(ok).map((t) => (t.kind === 'bde' ? bdeText(got[t.key], got[t.key].team) : teamText(got[t.key], got[t.key].typed))).join('\n\n──────────\n\n');
-  const ready = !!teams && teams.filter((t) => t.userId).every((t) => got[t.key]);
+  const ready = !!teams && list.filter((t) => t.userId).every((t) => got[t.key]);
+  const all = () => list.filter(ok).map((t) => (t.kind === 'bde' ? bdeText(got[t.key], got[t.key].team) : teamText(got[t.key], got[t.key].typed))).join('\n\n──────────\n\n');
+  const open = (key) => { setOn(key); window.scrollTo({ top: 0 }); };
+  const missing = (t) => <div key={t.key} className="rp rp-empty">{t.label}: {!t.userId ? 'no team lead now, so there is no report' : got[t.key] ? got[t.key].error : 'loading…'}</div>;
   return (
     <div>
       <div className="page-head">
-        <div>
-          <h1>Daily reports</h1>
-          <div className="page-sub">Every team&apos;s report of the day, as its team lead sends it.</div>
-        </div>
+        <div><h1>Daily reports</h1></div>
         <div className="dr-bar">
-          <button type="button" className="btn btn-sm" onClick={() => setDay(plus(day, -1))} aria-label="The day before">‹</button>
-          <input type="date" value={day} max={today} onChange={(e) => e.target.value && e.target.value <= today && setDay(e.target.value)} aria-label="Day" />
-          <button type="button" className="btn btn-sm" onClick={() => setDay(plus(day, 1))} disabled={day >= today} aria-label="The next day">›</button>
-          {day !== today && <button type="button" className="btn btn-sm" onClick={() => setDay(today)}>Today</button>}
-          {ready && <CopyBtn label="Copy all reports" make={all} />}
-          <button type="button" className="link-btn" onClick={() => setN(n + 1)}>Refresh</button>
+          {presets(today).map(([l, f, t]) => <button key={l} type="button" className={`btn btn-sm${range.from === f && range.to === t ? ' btn-primary' : ''}`} aria-pressed={range.from === f && range.to === t} onClick={() => setRange({ from: f, to: t })}>{l}</button>)}
+          <label className="dr-soft">From <input type="date" value={range.from} max={today} onChange={(e) => { const v = e.target.value; if (v && v <= today) setRange({ from: v, to: v > range.to ? v : range.to }); }} /></label>
+          <label className="dr-soft">To <input type="date" value={range.to} min={range.from} max={today} onChange={(e) => { const v = e.target.value; if (v && v >= range.from && v <= today) setRange({ ...range, to: v }); }} /></label>
         </div>
       </div>
       {error && <div className="notice red">{error}</div>}
       {!teams && !error && <div className="small-muted">Loading the reports…</div>}
       {teams && (
         <div className="dr-bar dr-teams">
-          {[{ key: '', label: 'All teams' }, ...teams].map((t) => (
+          {[{ key: '', label: 'All teams' }, ...list].map((t) => (
             <button key={t.key} type="button" className={`btn btn-sm${on === t.key ? ' btn-primary' : ''}`} aria-pressed={on === t.key} onClick={() => open(t.key)}>{t.label}</button>
           ))}
+          <span className="rp-right">
+            {ready && <CopyBtn label="Copy all reports" make={all} />}
+            <button type="button" className="link-btn" onClick={() => setN(n + 1)}>Refresh</button>
+          </span>
         </div>
       )}
-      {teams && !sel && (
-        <section className="dr">
-          <div className="dr-head"><h3>Recruiting teams</h3><span className="dr-soft">Click a number or a team to open its report.</span></div>
-          <div className="dr-scroll">
-            <table className="dr-t">
-              <thead><tr><th>Team</th><th>Team lead</th>{COLS.map(([k, l]) => <th key={k} className="dr-num">{l}</th>)}<th>Filled by the team lead</th></tr></thead>
-              <tbody>
-                {desks.map((t) => {
-                  const d = got[t.key];
-                  return (
-                    <tr key={t.key}>
-                      <td className="dr-nw"><button type="button" className="dr-cell dr-left" onClick={() => open(t.key)}>{t.label}</button></td>
-                      <td className="dr-nw">{t.lead || <span className="dr-soft">No team lead now</span>}</td>
-                      {ok(t) ? COLS.map(([k]) => {
-                        const v = count(d, k);
-                        return v ? <td key={k} className="dr-num"><button type="button" className="dr-cell" onClick={() => open(t.key, k)}>{v}</button></td> : <td key={k} className="dr-num dr-zero">–</td>;
-                      }) : <td colSpan={COLS.length} className="dr-soft">{!t.userId ? '' : d ? d.error : 'Loading…'}</td>}
-                      <td className="dr-nw">{ok(t) && (d.typed.at ? <span className="dr-ok">Yes, {tick(d.typed.at)}</span> : <span className="dr-soft">Not yet</span>)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-              <tfoot><tr><td colSpan={2}>Total</td>{COLS.map(([k]) => <td key={k} className="dr-num">{desks.filter(ok).reduce((s, t) => s + count(got[t.key], k), 0)}</td>)}<td /></tr></tfoot>
-            </table>
+      {teams && !sel && [['Recruiting teams', list.filter((t) => t.kind !== 'bde')], ['BDE team', list.filter((t) => t.kind === 'bde')]].filter(([, l]) => l.length).map(([title, l]) => (
+        <div key={title}>
+          <h2 className="rp-h">{title}</h2>
+          <div className="rp-grid">
+            {l.map((t) => (!ok(t) ? missing(t) : t.kind === 'bde' ? <BdeSheets key={t.key} d={got[t.key]} onOpen={() => open(t.key)} /> : <TeamSheet key={t.key} d={got[t.key]} lead={t.lead} onOpen={() => open(t.key)} />))}
           </div>
-        </section>
+        </div>
+      ))}
+      {sel && !ok(sel) && missing(sel)}
+      {sel && ok(sel) && sel.kind !== 'bde' && <TeamFull key={sel.key} d={got[sel.key]} lead={sel.lead} gs={gs} />}
+      {sel && ok(sel) && sel.kind === 'bde' && (
+        <div className="rp-page">
+          <div className="rp-grid"><BdeSheets d={got[sel.key]} /></div>
+          <BdeDay d={got[sel.key]} range={range} reload={() => setN(n + 1)} mayEdit={false} asUser={sel.userId} fixed />
+        </div>
       )}
-      {teams && !sel && bde && <DayReport key={`bde-${day}-${n}`} asUser={bde.userId} day={day} />}
-      {sel && !sel.userId && <div className="small-muted">{sel.label} has no team lead now, so there is no report.</div>}
-      {sel && sel.userId && <DayReport key={`${sel.key}-${day}-${n}-${tile}`} asUser={sel.userId} day={day} team={sel.team || ''} tile={tile} />}
     </div>
   );
 }

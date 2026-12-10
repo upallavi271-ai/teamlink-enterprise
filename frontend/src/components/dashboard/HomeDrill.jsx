@@ -662,7 +662,7 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
                 {[['', 'All', data.people.rows], ['unique', 'Unique profiles', data.people.unique], ['repeat', 'Repeated profiles', data.people.repeat]].map(([k, l, n]) => (
                   <button key={k} type="button" className={`btn btn-sm${people === k ? ' btn-primary' : ''}`} aria-pressed={people === k} onClick={() => { setPeople(k); setPage(1); }}>{l} ({fmt(n)})</button>
                 ))}
-                <span className="hd-sub">{fmt(data.people.once)} only once, {fmt(data.people.repeat)} more than once ({fmt(data.people.repeatRows)} rows)</span>
+                <span className="hd-sub">Unique: one client only. Repeated: the same profile with more than one client.</span>
               </div>
             )}
             {msg && <div className={`hd-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.text}</div>}
@@ -738,14 +738,17 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
 }
 
 // WHY REJECTED (founder 2026-12-04: "reject ithey, endhuku reject ani reason vundali kadha"): who said no, the reason, and the step it happened at
-// The same person more than once in this list (founder 2026-12-10): which one this is, and where the others are
+// UNIQUE = gone to one client only; REPEATED = the same profile with several clients (founder 2026-12-10). The clients that rejected it are named
+// under its Rejected badge already, so only the other ones are named here.
 function SameTimes({ r }) {
   if (!r || !r.same) return null;
-  const one = (o) => [o.client || o.requirement, o.reqCode, o.at ? shortDate(o.at) : ''].filter(Boolean).join(' · ');
+  if (r.same.n < 2) return <span className="hd-same hd-once">Unique</span>;
+  const said = r.rejectedTimes >= 2 ? r.rejectedClientNames || [] : [];
+  const others = r.same.others.filter((n) => !said.includes(n));
   return (
     <>
-      <span className="hd-same">Repeated {r.same.no} of {r.same.of}</span>
-      <span className="hd-same-o">Also: {r.same.others.map(one).join(', ')}</span>
+      <span className="hd-same">Repeated · {r.same.n} clients</span>
+      {others.length > 0 && <span className="hd-same-o">Also: {others.join(' · ')}</span>}
     </>
   );
 }
