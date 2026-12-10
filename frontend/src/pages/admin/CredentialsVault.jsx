@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../../api';
 import Modal from '../../components/Modal.jsx';
@@ -210,8 +210,40 @@ function SecretCell({ cred, field = 'password', withReauth, onMessage }) {
   );
 }
 
+// ---- DEPARTMENT WISE, POSITIONS IN ORDER (founder 2026-12-10) ------------------------------------------------------------
+// A login's position is what its label says (Edu 4, Edu TL-1, Non it 02, Bde Edu Client - 2); with no such label, the seat of the person it is for.
+const DEPT_ORDER = ['Education', 'Medical', 'Manufacturing', 'BDE', 'R&D', 'HR'];
+const DESK = { education: 'EDU', medical: 'MED', manufacturing: 'MFG', bde: 'BDE', 'r&d': 'R&D', hr: 'HR' };
+const numOf = (t) => { const m = /(\d+)/.exec(t); return m ? Number(m[1]) : null; };
+function positionOf(r) {
+  const at = (code, rank) => ({ code, rank });
+  const read = (text, isSeat) => {
+    const t = String(text || '').toLowerCase().replace(/[\s_-]+/g, ' ').trim();
+    if (!t) return null;
+    const n = numOf(t);
+    if (/^bde\b/.test(t)) {
+      if (/\b(tl|team ?lead)\b/.test(t)) return at('BDE-TL', 0);
+      if (/edu/.test(t)) return at(`BDE-EDU-${n || 1}`, 100 + (n || 1));
+      if (/med/.test(t)) return at('BDE-MED', 200);
+      if (/man|mfg/.test(t)) return at(n > 1 ? `BDE-MFG-${n}` : 'BDE-MFG', 300 + (n || 1));
+      return n ? at(`BDE-${n}`, 400 + n) : null;
+    }
+    const m = /^(edu|med|mfg|r ?& ?d|rnd|hr)\b ?(tl)?/.exec(t) || (/non ?it/.test(t) ? [null, 'mfg'] : null);
+    if (m) {
+      const desk = /^r/.test(m[1]) ? 'R&D' : m[1].toUpperCase();
+      // the two Education team lead seats: "EDU TL" is Team A's (TL-1), "EDU-TL" is Team B's (TL-2)
+      if (m[2]) { const k = desk !== 'EDU' ? null : (isSeat ? (/^EDU-TL$/i.test(text) ? 2 : 1) : n); return at(`${desk}-TL${k ? `-${k}` : ''}`, k || 0); }
+      return n ? at(`${desk}-${n}`, 10 + n) : null;
+    }
+    if (/^team ?lead$/.test(t) && DESK[String(r.department).toLowerCase()]) return at(`${DESK[String(r.department).toLowerCase()]}-TL`, 0);
+    return null;
+  };
+  return read(r.label, false) || read(r.seat, true) || at('', 9999);
+}
+const deptRank = (d) => (DEPT_ORDER.includes(d) ? DEPT_ORDER.indexOf(d) : d ? 50 : 99);
+
 // ---- the list ----------------------------------------------------------------------------------------------------------
-const SORTS = [['platform', 'Platform'], ['label', 'Label'], ['username', 'Username'], ['renewal', 'Renewal date'], ['updated', 'Last changed']];
+const SORTS = [['position', 'Department and position'], ['platform', 'Platform'], ['label', 'Label'], ['username', 'Username'], ['renewal', 'Renewal date'], ['updated', 'Last changed']];
 const STATUS_OPTS = [{ value: 'active', label: 'Active' }, { value: 'disabled', label: 'Disabled' }];
 
 function VaultList({ me, rights, expiringOnly, withReauth }) {
@@ -220,7 +252,7 @@ function VaultList({ me, rights, expiringOnly, withReauth }) {
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState(null);
   const [f, setF] = useState({ q: '', platform: [], department: [], employee: [], status: [], expiring: false });
-  const [sort, setSort] = useState('platform');
+  const [sort, setSort] = useState('position');
   const [picked, setPicked] = useState(new Set());
   const [edit, setEdit] = useState(null); // 'new' | row
   const [open, setOpen] = useState(null); // id
@@ -244,12 +276,18 @@ function VaultList({ me, rights, expiringOnly, withReauth }) {
       if (f.status.length && !f.status.includes(r.status)) return false;
       if (f.expiring && !(r.renewalState || r.rotateDue)) return false;
       if (text) {
-        const hay = [r.platform, r.label, r.username, r.loginUrl, r.department, r.notes, r.owner && r.owner.name, ...r.assigned.map((a) => `${a.name} ${a.code}`)].join(' ').toLowerCase();
+        const hay = [r.platform, r.label, r.username, r.loginUrl, r.department, positionOf(r).code, r.notes, r.owner && r.owner.name, ...r.assigned.map((a) => `${a.name} ${a.code}`)].join(' ').toLowerCase();
         if (!hay.includes(text)) return false;
       }
       return true;
     });
+    if (sort === 'position' && !expiringOnly) {
+      const P = new Map(list.map((r) => [r.id, positionOf(r)]));
+      return list.map((r) => ({ ...r, position: P.get(r.id) })).sort((a, b) => deptRank(a.department) - deptRank(b.department) || String(a.department || '').localeCompare(b.department || '')
+        || a.position.rank - b.position.rank || a.position.code.localeCompare(b.position.code) || a.platform.localeCompare(b.platform) || a.username.localeCompare(b.username, undefined, { numeric: true }));
+    }
     const key = {
+      position: (r) => `${r.platform}|${r.label || r.username}`.toLowerCase(),
       platform: (r) => `${r.platform}|${r.label || r.username}`.toLowerCase(), label: (r) => (r.label || r.username).toLowerCase(), username: (r) => r.username.toLowerCase(),
       renewal: (r) => r.renewalDate || '9999', updated: (r) => r.updatedAt || '',
     }[sort];
@@ -272,6 +310,10 @@ function VaultList({ me, rights, expiringOnly, withReauth }) {
   const allPicked = shown.length > 0 && shown.every((r) => picked.has(r.id));
   const pickAll = () => setPicked(allPicked ? new Set() : new Set(shown.map((r) => r.id)));
   const anyBulk = rights.assign || rights.edit || rights.delete;
+  // a heading per department, and one Position cell beside all the logins of that position
+  const grouped = sort === 'position' && !expiringOnly;
+  const sameDept = (a, b) => (a.department || '') === (b.department || '');
+  const samePos = (a, b) => sameDept(a, b) && a.position.code === b.position.code;
 
   const runBulk = async (action, extra = {}) => {
     try {
@@ -334,6 +376,7 @@ function VaultList({ me, rights, expiringOnly, withReauth }) {
             <thead>
               <tr>
                 {anyBulk && <th className="cv-c"><input type="checkbox" aria-label="Tick all" checked={allPicked} onChange={pickAll} /></th>}
+                <th>Position</th>
                 <th>Platform</th>
                 <th>Username / Email</th>
                 <th>Password</th>
@@ -345,10 +388,16 @@ function VaultList({ me, rights, expiringOnly, withReauth }) {
               </tr>
             </thead>
             <tbody>
-              {shown.length === 0 && <tr><td colSpan={9} className="small-muted">{rows.length ? 'No login matches the filters.' : (me.ownOnly ? 'No login is assigned to you yet.' : 'No logins yet. Add one, or import your Excel sheet.')}</td></tr>}
-              {shown.map((r) => (
-                <tr key={r.id} className={r.status === 'disabled' ? 'cv-off' : ''} data-testid="cv-row">
+              {shown.length === 0 && <tr><td colSpan={10} className="small-muted">{rows.length ? 'No login matches the filters.' : (me.ownOnly ? 'No login is assigned to you yet.' : 'No logins yet. Add one, or import your Excel sheet.')}</td></tr>}
+              {shown.map((r, i) => (
+                <Fragment key={r.id}>
+                {grouped && !me.ownOnly && (!i || !sameDept(shown[i - 1], r)) && (
+                  <tr className="cv-dept"><td colSpan={10}>{r.department || 'No department'} <span>{((n) => `${n} login${n === 1 ? '' : 's'}`)(shown.filter((y) => sameDept(y, r)).length)}</span></td></tr>
+                )}
+                <tr className={`${r.status === 'disabled' ? 'cv-off' : ''}${grouped && i && sameDept(shown[i - 1], r) && !samePos(shown[i - 1], r) ? ' cv-newpos' : ''}`} data-testid="cv-row">
                   {anyBulk && <td className="cv-c"><input type="checkbox" aria-label={`Tick ${r.platform} ${r.username}`} checked={picked.has(r.id)} onChange={() => togglePick(r.id)} /></td>}
+                  {!grouped && <td className="cv-pos">{positionOf(r).code}</td>}
+                  {grouped && (!i || !samePos(shown[i - 1], r)) && <td className="cv-pos" rowSpan={shown.filter((y) => samePos(y, r)).length}>{r.position.code || <span className="small-muted">No position</span>}</td>}
                   <td><b>{r.platform}</b>{r.label && <div className="small-muted">{r.label}</div>}{safeHref(r.loginUrl) && <div><a href={safeHref(r.loginUrl)} target="_blank" rel="noopener noreferrer" className="cv-link">Open login page</a></div>}</td>
                   <td className="cv-user">{r.username}</td>
                   <td><SecretCell cred={r} withReauth={withReauth} onMessage={setMsg} /></td>
@@ -358,6 +407,7 @@ function VaultList({ me, rights, expiringOnly, withReauth }) {
                   <td>{r.status === 'disabled' ? <span className="chip">Disabled</span> : <span className="chip cv-on">Active</span>}</td>
                   <td><button type="button" className="btn btn-sm" onClick={() => setOpen(r.id)}>Details</button></td>
                 </tr>
+                </Fragment>
               ))}
             </tbody>
           </table>

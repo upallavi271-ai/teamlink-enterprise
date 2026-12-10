@@ -305,10 +305,30 @@ function publicRow(row, emp) {
   };
 }
 
+// THE POSITION OF A LOGIN (founder 2026-12-10: "ivi anni dept wise, positions kanipinchali, order lo"): the seat (EDU-1, MED-TL ...) of the person it
+// is assigned to - the seat they hold, else the last one they held; a login nobody is assigned to: the person whose TeamLink e-mail it is.
+async function seatsOf(rows) {
+  const out = new Map(); // credential id -> seat code
+  try {
+    const mail = (r) => low(r.username).replace(/\.+$/, '');
+    const free = rows.filter((r) => !parseIds(r.assignedEmployeeIds).length && mail(r).includes('@'));
+    const users = free.length ? await prisma.user.findMany({ where: { email: { in: [...new Set(free.map(mail))] } }, select: { email: true, employee: { select: { id: true } } } }) : [];
+    const byMail = new Map(users.filter((u) => u.employee).map((u) => [low(u.email), u.employee.id]));
+    const empOf = (r) => parseIds(r.assignedEmployeeIds)[0] || byMail.get(mail(r)) || null;
+    const held = await prisma.positionAssignment.findMany({
+      where: { employeeId: { in: [...new Set(rows.map(empOf).filter(Boolean))] } }, select: { employeeId: true, fromDate: true, toDate: true, position: { select: { code: true } } },
+    });
+    held.sort((a, b) => String(a.toDate || '9999').localeCompare(String(b.toDate || '9999')) || String(a.fromDate).localeCompare(String(b.fromDate)));
+    const seat = new Map(held.filter((h) => h.position).map((h) => [h.employeeId, h.position.code])); // the latest one wins
+    rows.forEach((r) => { const code = seat.get(empOf(r)); if (code) out.set(r.id, code); });
+  } catch (err) { console.error('[vault] positions:', err && err.message); } // eslint-disable-line no-console
+  return out;
+}
+
 async function shape(rows) {
   const ids = rows.flatMap((r) => [...parseIds(r.assignedEmployeeIds), r.ownerEmployeeId]);
-  const emp = await employeesById(ids);
-  return rows.map((r) => publicRow(r, emp));
+  const [emp, seats] = await Promise.all([employeesById(ids), seatsOf(rows)]);
+  return rows.map((r) => ({ ...publicRow(r, emp), seat: seats.get(r.id) || '' }));
 }
 
 const isOwn = (user, row) => !!user.employeeId && num(row.employeeCanSee) === 1 && row.status === 'active' && parseIds(row.assignedEmployeeIds).includes(user.employeeId);
