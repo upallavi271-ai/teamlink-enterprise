@@ -559,6 +559,21 @@ router.get('/my', VIEW, async (req, res) => {
       where: { employee: employeeWhere(req.user) },
       _count: true,
     });
+    // THE DEPARTMENTS EACH COURSE IS FOR (user, 2026-12-10: "when I search BDE I should get all the BDE docs"): the departments of the
+    // people in scope who hold it, plus the departments it was assigned to (so a later joiner's department is listed before anyone opens it).
+    const holders = await prisma.courseAssignment.findMany({
+      where: { employee: employeeWhere(req.user) },
+      select: { courseId: true, employee: { select: { department: true, employmentStatus: true } } },
+    });
+    const given = await prisma.courseAssignmentBatch.findMany({ where: { mode: 'Departments' }, select: { courseId: true, departments: true } });
+    const deptsOf = new Map();
+    const addDept = (courseId, dept) => {
+      if (!dept) return;
+      if (!deptsOf.has(courseId)) deptsOf.set(courseId, new Set());
+      deptsOf.get(courseId).add(dept);
+    };
+    holders.forEach((h) => { if (!EXITED.includes(h.employee?.employmentStatus)) addDept(h.courseId, h.employee?.department); });
+    given.forEach((b) => audience.list(b.departments).forEach((d) => addDept(b.courseId, d)));
     catalog = [];
     for (const c of all) {
       // eslint-disable-next-line no-await-in-loop
@@ -571,6 +586,7 @@ router.get('/my', VIEW, async (req, res) => {
         id: c.id, title: c.title, category: c.category || null, duration: c.duration || null,
         mandatory: !!c.mandatory, passMark: c.passMark ?? 70, approvalStatus: c.approvalStatus,
         completed: done, total, pct: pct(done, total), canEdit,
+        departments: [...(deptsOf.get(c.id) || [])].sort((a, b) => a.localeCompare(b)),
       });
     }
   }

@@ -4,6 +4,7 @@ import api from '../../api';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { isHR as hasHrmsAdmin, canManageServices } from '../../permissions';
 import Combo from '../../components/Combo.jsx';
+import Modal from '../../components/Modal.jsx';
 import { ApprovalChainModal } from '../../components/ApprovalChain.jsx';
 import PeopleFilterBar, { peopleMatches, textMatches } from '../../components/PeopleFilterBar.jsx';
 import Pager, { usePaged } from '../../components/Pager.jsx';
@@ -35,6 +36,51 @@ const DOC_SORTS = [
   ['old', 'Oldest first', (a, b) => String(docDateOf(a)).localeCompare(String(docDateOf(b)))],
   ['title', 'Title A–Z', (a, b) => String(a.title || '').localeCompare(String(b.title || ''))],
 ];
+
+// WHO HAS ACKNOWLEDGED (user, 2026-12-10): the "5 of 40" count opens the names. Same list as Policy versions > one policy, so the
+// server's HR gate on /api/doc-register decides who may see it.
+function AckModal({ doc, onClose }) {
+  const [people, setPeople] = useState(null);
+  const [error, setError] = useState('');
+  const [done, setDone] = useState(true);
+  useEffect(() => {
+    api.get(`/doc-register/policies/${doc.id}`).then((r) => setPeople(r.data.people || []))
+      .catch((e) => setError(e.response?.data?.error || 'The list could not be loaded.'));
+  }, [doc.id]);
+  const acked = (people || []).filter((p) => p.acknowledgedOn);
+  const waiting = (people || []).filter((p) => !p.acknowledgedOn);
+  const shown = done ? acked : waiting;
+  const day = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '—');
+  return (
+    <Modal title={doc.title} note="Who has acknowledged it" size="wide" onClose={onClose}>
+      {error && <div className="error-text" role="alert">{error}</div>}
+      {!people && !error && <div className="small-muted">Opening…</div>}
+      {people && (
+        <div className="drg">
+          <div className="drg-filters">
+            <button type="button" className={`drg-tab${done ? ' on' : ''}`} onClick={() => setDone(true)}>Acknowledged ({acked.length})</button>
+            <button type="button" className={`drg-tab${done ? '' : ' on'}`} onClick={() => setDone(false)}>Not yet ({waiting.length})</button>
+          </div>
+          <div className="tbl-wrap" style={{ maxHeight: '55vh', overflow: 'auto' }}>
+            <table>
+              <thead><tr><th>Name</th><th>Department</th>{done && <th>Acknowledged on</th>}</tr></thead>
+              <tbody>
+                {shown.map((p) => (
+                  <tr key={p.employeeId}>
+                    <td><b>{p.name}</b><div className="small-muted">{p.employeeCode}</div></td>
+                    <td>{p.department || '—'}</td>
+                    {done && <td>{day(p.acknowledgedOn)}{p.state === 'Needs re-acknowledgement' && <div className="small-muted">An earlier version: needs to accept again</div>}</td>}
+                  </tr>
+                ))}
+                {!shown.length && <tr><td colSpan="3" className="small-muted">Nobody in this list.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
 
 // The reference compose layout (components/ComposeForm.jsx). SEND TO is the
 // shared AudiencePicker — everyone, one or MANY departments, or named
@@ -105,6 +151,7 @@ export default function Documents() {
   const [chainFor, setChainFor] = useState(null); // the document whose approval chain is open
   const [wordings, setWordings] = useState([]); // policies with wording to read
   const [reading, setReading] = useState(null);
+  const [ackFor, setAckFor] = useState(null);
   const [accepted, setAccepted] = useState(0); // so the waiting box is looked up again after Acknowledge
   // A team lead may SUBMIT a document; the server never publishes it without the approval chain.
   const isLead = ['TL', 'STL'].includes(user.hrmsRole) || ['TL', 'STL'].includes(user.role);
@@ -231,7 +278,9 @@ export default function Documents() {
                 <td>{d.target}</td>
                 <td>{d.uploadedBy || '—'}</td>
                 <td>{d.uploadedDate}</td>
-                <td>{d.acknowledgments.length} of {d.totalEmployees}</td>
+                <td>{canTrack
+                  ? <button type="button" className="btn btn-sm" title="See who has acknowledged" onClick={() => setAckFor(d)}>{d.acknowledgments.length} of {d.totalEmployees}</button>
+                  : <>{d.acknowledgments.length} of {d.totalEmployees}</>}</td>
                 <td>
                   {d.approvalStatus && d.approvalStatus !== 'Approved' && (
                     <>
@@ -262,6 +311,7 @@ export default function Documents() {
       </div>
       {shown.length > 0 && <Pager page={page} noun="documents" />}
       {reading && <WordingModal policyId={reading.id} title={reading.title} onClose={() => setReading(null)} />}
+      {ackFor && <AckModal doc={ackFor} onClose={() => setAckFor(null)} />}
       {chainFor && <ApprovalChainModal type="document" recordId={chainFor.id} onClose={() => setChainFor(null)} onChanged={load} />}
       </>
       )}

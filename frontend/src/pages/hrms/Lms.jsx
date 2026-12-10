@@ -85,7 +85,10 @@ const MY_SORTS = [
   { key: 'title', label: 'Title A–Z', cmp: byTitle },
 ];
 const CATALOG_FIELDS = [
-  ...COURSE_FIELDS,
+  // The search box also finds a course by the departments it is assigned to, and "Department" lists everything one department gets.
+  { key: 'q', type: 'search', placeholder: 'Search course, category or department…', get: (c) => `${c.title || ''} ${c.category || ''} ${(c.departments || []).join(' ')}` },
+  { key: 'department', label: 'Department', primary: true, allLabel: 'All departments', get: (c) => c.departments || [] },
+  ...COURSE_FIELDS.filter((f) => f.key !== 'q'),
   { key: 'approval', label: 'Approval', allLabel: 'Any approval status', get: (c) => c.approvalStatus },
 ];
 
