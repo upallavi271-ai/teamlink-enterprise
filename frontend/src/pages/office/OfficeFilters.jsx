@@ -216,9 +216,6 @@ export function OfficeCards({
   kpi, recon, balances, canManage, onSaveBalance, f, setF, onJump,
 }) {
   const [gstList, setGstList] = useState(null); // 'IGST' | 'CGST' | 'SGST'
-  // Founder 2026-12-10: what comes from clients (GST and the rest) sits in its own tab, apart from the office spending.
-  const [tab, setTab] = useState(() => localStorage.getItem('oe-money-tab') || 'office');
-  const pickTab = (t) => { localStorage.setItem('oe-money-tab', t); setTab(t); };
   if (!kpi || !recon) return <div className="small-muted"><span className="oe-spin oe-spin-sm" aria-hidden="true" /> Loading…</div>;
   const n = (c, w) => `${c} ${w}${c === 1 ? '' : 's'}`;
   const show = (patch) => { setF({ ...f, ...patch }); if (onJump) onJump(); };
@@ -286,17 +283,9 @@ export function OfficeCards({
   const half = (v) => Math.round((v / 2) * 100) / 100;
   const amountOf = (k, v) => (k === 'IGST' ? v : half(v));
   const picked = gstList ? side(gstList) : null;
-  const CLIENT = ['gstin', 'billed', 'ctds', 'recd', 'cash', 'gstout', 'payable'];
-  const shown = items.filter((x) => (tab === 'client' ? CLIENT.includes(x.k) : !CLIENT.includes(x.k) || x.k === 'gstout'));
   return (
-    <>
-    <div role="tablist" aria-label="Money summary" style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
-      {[['office', 'Office expenses'], ['client', 'GST & money from clients']].map(([k, l]) => (
-        <button key={k} type="button" role="tab" aria-selected={tab === k} className={`btn btn-sm${tab === k ? ' btn-primary' : ''}`} onClick={() => pickTab(k)}>{l}</button>
-      ))}
-    </div>
     <div className="ofk ofk-cards" role="list">
-      {shown.map((x) => {
+      {items.map((x) => {
         const body = (
           <>
             <span className="ofk-l">{x.l}</span>
@@ -325,8 +314,8 @@ export function OfficeCards({
           <div key={x.k} role="listitem" className={`ofk-i${x.tone ? ` ${x.tone}` : ''}`} title={x.t}>{body}</div>
         );
       })}
-      {tab === 'client' && <BalanceCard label="In the GST portal" value={balances?.gst ?? null} portalName="GST portal" canEdit={canManage} onSave={(v) => onSaveBalance({ gst: v })} />}
-      {tab === 'client' && <BalanceCard label="In TRACES" value={balances?.traces ?? null} portalName="TRACES portal" canEdit={canManage} onSave={(v) => onSaveBalance({ traces: v })} />}
+      <BalanceCard label="In the GST portal" value={balances?.gst ?? null} portalName="GST portal" canEdit={canManage} onSave={(v) => onSaveBalance({ gst: v })} />
+      <BalanceCard label="In TRACES" value={balances?.traces ?? null} portalName="TRACES portal" canEdit={canManage} onSave={(v) => onSaveBalance({ traces: v })} />
       {picked && (
         <Modal title={`${gstList}: ${n(picked.clients.length, 'client')}, ${money(amountOf(gstList, picked.gst))}`} onClose={() => setGstList(null)}>
           {!picked.clients.length ? <p className="small-muted">No client was charged {gstList} in this period.</p> : (
@@ -344,6 +333,5 @@ export function OfficeCards({
         </Modal>
       )}
     </div>
-    </>
   );
 }
