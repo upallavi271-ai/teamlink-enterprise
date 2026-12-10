@@ -2,13 +2,13 @@
 // CONFIDENTIAL COMPLAINTS AND POSH, a section inside Employee Services > Help Desk (HR gap area 7, founder 2026-12-04; switched off
 // until the Super Admin turns it on). Who sees what is decided by the server (utils/complaints.js); this only draws it.
 // The Help Desk tickets screen itself is unchanged: this file only adds the section beside it.
+// Summary and Accommodation requests were removed from the screen (founder 2026-12-10); their records and routes stay.
 // ---------------------------------------------------------------------------
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../../api';
 import Modal from '../../components/Modal.jsx';
 import Combo from '../../components/Combo.jsx';
-import { Accommodations } from './Mobility.jsx';
 import './DocRegister.css';
 
 const errOf = (e, fallback) => (e.response && e.response.data && e.response.data.error) || fallback;
@@ -241,13 +241,15 @@ function Cases() {
   const [open, setOpen] = useState(null);
   const { data, error, load } = useData(`/complaints/cases?status=${status}`);
   const rows = data ? data.rows : [];
+  // The filters and the download appear once there is a complaint to filter or download (founder 2026-12-10).
+  const any = !!data?.counts.all;
   return (
     <>
-      <Tabs label="Which complaints" value={status} onChange={setStatus} tabs={[['open', 'Open', data?.counts.open], ['late', 'Late', data?.counts.late], ['followUp', 'Follow-up due', data?.counts.followUp], ['posh', 'POSH', data?.counts.posh], ['closed', 'Closed', data?.counts.closed], ['all', 'All', data?.counts.all]]} />
-      <div className="drg-filters"><span className="small-muted">Only complaints your committee may see are listed. Opening one is recorded.</span><span className="drg-grow" />
-        <button type="button" className="btn btn-sm" onClick={() => getFile('/complaints/cases/export', { format: 'xlsx' }, 'Complaint register.xlsx')}>Download register</button></div>
+      {any && <Tabs label="Which complaints" value={status} onChange={setStatus} tabs={[['open', 'Open', data?.counts.open], ['late', 'Late', data?.counts.late], ['followUp', 'Follow-up due', data?.counts.followUp], ['posh', 'POSH', data?.counts.posh], ['closed', 'Closed', data?.counts.closed], ['all', 'All', data?.counts.all]]} />}
+      {any && <div className="drg-filters"><span className="small-muted">Only complaints your committee may see are listed. Opening one is recorded.</span><span className="drg-grow" />
+        <button type="button" className="btn btn-sm" onClick={() => getFile('/complaints/cases/export', { format: 'xlsx' }, 'Complaint register.xlsx')}>Download register</button></div>}
       {!data && <Wait error={error} />}
-      {data && !rows.length && <div className="small-muted drg-empty">Nothing here.</div>}
+      {data && !rows.length && <div className="small-muted drg-empty">{any ? 'Nothing here.' : 'No complaints yet.'}</div>}
       {!!rows.length && (
         <div className="tbl-wrap"><table><thead><tr><th>Complaint</th><th>About</th><th>Raised</th><th>Status</th><th>Due</th><th /></tr></thead>
           <tbody>{rows.map((c) => (
@@ -261,30 +263,6 @@ function Cases() {
           ))}</tbody></table></div>
       )}
       {open && <CaseWindow id={open} onClose={() => setOpen(null)} onChanged={load} />}
-    </>
-  );
-}
-
-function Counted({ title, rows, empty = 'None.' }) {
-  return (<><h3 className="drg-h3">{title}</h3>{!rows.length ? <div className="small-muted">{empty}</div> : <ul className="drg-timeline">{rows.map((r) => <li key={r.name}><b>{r.count}</b> · {r.name}</li>)}</ul>}</>);
-}
-function Summary({ hr }) {
-  const { data, error } = useData('/complaints/summary');
-  const tickets = useData(hr ? '/complaints/repeated-tickets' : null);
-  if (!data) return <Wait error={error} />;
-  return (
-    <>
-      <div className="drg-kpis">
-        <div className="drg-kpi"><b>{data.open}</b><span>Open of {data.total}</span></div>
-        <div className="drg-kpi"><b className={data.ackLate ? 'drg-late' : ''}>{data.ackLate}</b><span>Not acknowledged in time</span></div>
-        <div className="drg-kpi"><b className={data.closeLate ? 'drg-late' : ''}>{data.closeLate}</b><span>Past the closing date</span></div>
-        <div className="drg-kpi"><b>{data.averageDaysToClose ?? '—'}</b><span>Average days to close</span></div>
-      </div>
-      <Counted title="By kind" rows={data.byCategory} />
-      <Counted title="By status" rows={data.byStatus} />
-      <Counted title="Named more than once" rows={data.repeatedAgainst} />
-      <Counted title="Departments with three or more" rows={data.repeatedDepartment} />
-      {hr && tickets.data && <Counted title={`Help Desk: the same person, same kind, 3 or more tickets in ${tickets.data.days} days`} rows={tickets.data.rows.map((r) => ({ name: `${r.name} (${r.code}) · ${r.category}`, count: r.count }))} />}
     </>
   );
 }
@@ -406,25 +384,31 @@ function Setup({ ctx, onChanged }) {
   );
 }
 
+// Only the needed parts (founder 2026-12-10): no Summary; POSH records and the committee / switch open from two buttons.
 function Section({ ctx, reload }) {
   const tabs = [];
   if (ctx.enabled && ctx.hasRecord) tabs.push(['raise', 'Raise a complaint'], ['mine', 'My complaints'], ['track', 'Follow an anonymous one']);
-  if (ctx.canHandle) tabs.push(['cases', 'Complaints to handle'], ['summary', 'Summary']);
-  if (ctx.hr) tabs.push(['posh', 'POSH records'], ['setup', 'Committee & switch']);
+  if (ctx.canHandle) tabs.push(['cases', 'Complaints to handle']);
   const [tab, setTab] = useState(tabs.length ? tabs[0][0] : '');
-  if (!tabs.length) return <div className="small-muted drg-empty">Confidential complaints are not switched on yet.</div>;
-  const at = tabs.some(([k]) => k === tab) ? tab : tabs[0][0];
+  const [win, setWin] = useState('');
+  if (!tabs.length && !ctx.hr) return <div className="small-muted drg-empty">Confidential complaints are not switched on yet.</div>;
+  const at = tabs.some(([k]) => k === tab) ? tab : (tabs[0] || [''])[0];
   return (
     <>
-      {!ctx.enabled && ctx.hr && <div className="drg-off"><b>Switched off.</b> Employees see nothing new yet.</div>}
-      <Tabs label="Confidential complaints" tabs={tabs} value={at} onChange={setTab} />
+      {!ctx.enabled && ctx.hr && <div className="drg-off"><b>Switched off.</b> Employees see nothing new yet.{ctx.superAdmin ? ' Switch it on in Settings.' : ''}</div>}
+      {tabs.length > 1 && <Tabs label="Confidential complaints" tabs={tabs} value={at} onChange={setTab} />}
+      {ctx.hr && (
+        <div className="drg-filters"><span className="drg-grow" />
+          <button type="button" className="btn btn-sm" onClick={() => setWin('posh')}>POSH records</button>
+          <button type="button" className="btn btn-sm" onClick={() => setWin('setup')}>Settings</button>
+        </div>
+      )}
       {at === 'raise' && <Raise ctx={ctx} onSent={() => {}} />}
       {at === 'mine' && <Mine />}
       {at === 'track' && <Track />}
       {at === 'cases' && <Cases />}
-      {at === 'summary' && <Summary hr={ctx.hr} />}
-      {at === 'posh' && <PoshRecords />}
-      {at === 'setup' && <Setup ctx={ctx} onChanged={reload} />}
+      {win === 'posh' && <Modal title="POSH records" size="xwide" keepOpen onClose={() => setWin('')}><PoshRecords /></Modal>}
+      {win === 'setup' && <Modal title="Committee and settings" size="xwide" keepOpen onClose={() => setWin('')}><Setup ctx={ctx} onChanged={reload} /></Modal>}
     </>
   );
 }
@@ -435,18 +419,14 @@ export default function HelpdeskSections({ children }) {
   const [params, setParams] = useSearchParams();
   const wanted = params.get('section') === 'private';
   const [priv, setPriv] = useState(wanted);
-  const [acc, setAcc] = useState(false);
   useEffect(() => { if (wanted) setPriv(true); }, [wanted]);
-  const mob = useData('/mobility/context').data; // accommodation requests (HR gap area 9)
   const showPrivate = !!data && (data.enabled || data.hr || data.canHandle);
-  const showAcc = !!mob && (mob.enabled || mob.hr);
-  const pick = (k) => { setAcc(k === 'acc'); setPriv(k === 'private'); setParams(k === 'private' ? { tab: 'helpdesk', section: 'private' } : { tab: 'helpdesk' }, { replace: true }); };
-  const at = acc && showAcc ? 'acc' : priv && showPrivate ? 'private' : 'tickets';
+  const pick = (k) => { setPriv(k === 'private'); setParams(k === 'private' ? { tab: 'helpdesk', section: 'private' } : { tab: 'helpdesk' }, { replace: true }); };
+  const at = priv && showPrivate ? 'private' : 'tickets';
   return (
     <>
-      {showPrivate || showAcc ? <div className="drg"><Tabs label="Help Desk sections" tabs={[['tickets', 'Tickets'], ...(showPrivate ? [['private', 'Confidential complaints']] : []), ...(showAcc ? [['acc', 'Accommodation requests']] : [])]} value={at} onChange={pick} /></div> : null}
+      {showPrivate ? <div className="drg"><Tabs label="Help Desk sections" tabs={[['tickets', 'Tickets'], ['private', 'Confidential complaints']]} value={at} onChange={pick} /></div> : null}
       {at === 'private' && <div className="drg"><Section ctx={data} reload={load} /></div>}
-      {at === 'acc' && <div className="drg"><Accommodations ctx={mob} /></div>}
       {at === 'tickets' && children}
     </>
   );
