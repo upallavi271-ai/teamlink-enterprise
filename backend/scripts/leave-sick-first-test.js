@@ -273,13 +273,14 @@ async function mk(tag, role) {
     ok(x.status === 201, 'a third leave is applied and left waiting', [x.status, x.text.slice(0, 200)]);
     r = await call(hr.t, 'GET', `/leave/carry-forward?employeeId=${cur.e.id}`);
     cm = r.body.rows[cur.e.id] && r.body.rows[cur.e.id].current;
+    ok(r.body.rows[cur.e.id].left === savedIn - 1 && r.body.rows[cur.e.id].saved === savedIn, 'days left now: one less as soon as the leave is approved (a waiting one takes nothing)', r.body.rows[cur.e.id]);
     ok(cm && cm.used === 2 && cm.free === 1 && cm.fromSaved === 1 && cm.beyond === 0 && cm.waiting === 1 && cm.savedAfter === savedIn - 1, `${c1} + ${c2} approved, ${c3} waiting: 1 free day, 1 from saved, 1 waiting, ${savedIn - 1} saved after the month`, cm);
     await approve(x.body.id);
     r = await call(hr.t, 'GET', `/leave/carry-forward?employeeId=${cur.e.id}`);
     cm = r.body.rows[cur.e.id] && r.body.rows[cur.e.id].current;
     ok(cm && cm.used === 3 && cm.fromSaved === 2 && cm.waiting === 0 && cm.savedAfter === savedIn - 2, 'approved: 2 from saved', cm);
     r = await call(hr.t, 'GET', '/leave/carry-forward');
-    ok(r.body.rows[cur.e.id] && !r.body.rows[cur.e.id].current, 'the whole list does not work it out (one person only)', r.body.rows[cur.e.id]);
+    ok(r.body.rows[cur.e.id] && !r.body.rows[cur.e.id].current && r.body.rows[cur.e.id].left === savedIn - 2 && r.body.rows[cur.e.id].saved === savedIn, 'the whole list shows the same days left (the month detail is for one person only)', r.body.rows[cur.e.id]);
     // cut as LOP already (founder 2026-12-09, G Keerthi 21 Oct): a month whose payslip was issued before the carry rule starts in payroll
     // cut the extra leave as LOP, so no saved day is used for it as well; a month with no payslip yet still lets saved days cover it
     const cutP = await mk('CUTP', 'EMPLOYEE');

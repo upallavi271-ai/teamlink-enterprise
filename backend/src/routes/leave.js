@@ -1306,7 +1306,7 @@ async function monthlyData(employees, year) {
 // CARRY-FORWARD LEAVE, TO BE SEEN (founder 2026-12-04: "where do I see that this employee has carry forward leaves"): the days saved from
 // the earlier pay months of this year, exactly as salary and the approval rule work them out (utils/payrollLeaveCarry.js). Map(id -> {
 // saved, months }) for the running pay month, or null while the carry-forward rule is off.
-async function carryNow(employees, withCurrent = false) {
+async function carryNow(employees) {
   const settings = await PC.getSettings();
   const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
   const month = PC.monthOfDate(today, settings.cycle).month;
@@ -1314,9 +1314,15 @@ async function carryNow(employees, withCurrent = false) {
   const policyCfg = (await prisma.hrConfig.findFirst()) || {};
   const LC = require('../utils/payrollLeaveCarry'); // eslint-disable-line global-require
   const of = await LC.carryIn(employees, month, policyCfg, settings);
-  // this month so far: only when ONE person is asked for (the Month-wise carry box), not for whole lists
-  const now = withCurrent && employees.length === 1 ? await LC.thisMonth(employees, month, policyCfg, settings, of) : null;
-  return { month, label: PC.cycleOf(month, settings.cycle).label, of, now };
+  // DAYS LEFT NOW (founder 2026-12-10, Bhavana: approved leave must show at once): the days saved at the start of this month minus the ones
+  // this month's approved leave already uses. `saved` stays the start-of-month figure; someone away this month has none left.
+  const now = await LC.thisMonth(employees, month, policyCfg, settings, of);
+  const left = (id) => {
+    const t = now.get(id);
+    if (t && t.away) return 0;
+    return Math.round((((of.get(id) || {}).saved || 0) - ((t && t.fromSaved) || 0)) * 100) / 100;
+  };
+  return { month, label: PC.cycleOf(month, settings.cycle).label, of, now, left };
 }
 
 router.get('/carry-forward', async (req, res, next) => {
@@ -1326,12 +1332,13 @@ router.get('/carry-forward', async (req, res, next) => {
     const one = String(req.query.employeeId || '');
     // one person: within the same scope, never instead of it
     const employees = await prisma.employee.findMany({ where: one ? { AND: [scope, { id: one }] } : scope });
-    const c = await carryNow(employees, !!one);
+    const c = await carryNow(employees);
     if (!c) return res.json({ active: false, rows: {} });
     const rows = {};
     employees.forEach((e) => {
       const v = c.of.get(e.id);
-      if (v) rows[e.id] = { saved: v.saved, months: v.months.filter((m) => m.saved > 0 || m.covered > 0 || m.away || m.sandwich > 0 || m.cut > 0).map((m) => ({ month: m.month, label: m.label, used: m.used, saved: m.saved, covered: m.covered, away: !!m.away, ended: m.ended || 0, sandwich: m.sandwich || 0, cut: m.cut || 0, late: m.late || 0 })), ...(c.now && c.now.get(e.id) ? { current: c.now.get(e.id) } : {}) };
+      const t = c.now.get(e.id);
+      if (v) rows[e.id] = { saved: v.saved, left: c.left(e.id), ...(t && t.away ? { away: true } : {}), months: v.months.filter((m) => m.saved > 0 || m.covered > 0 || m.away || m.sandwich > 0 || m.cut > 0).map((m) => ({ month: m.month, label: m.label, used: m.used, saved: m.saved, covered: m.covered, away: !!m.away, ended: m.ended || 0, sandwich: m.sandwich || 0, cut: m.cut || 0, late: m.late || 0 })), ...(one && t ? { current: t } : {}) };
     });
     return res.json({ active: true, month: c.month, label: c.label, rows });
   } catch (err) { return next(err); }
@@ -1379,10 +1386,10 @@ router.get('/monthly-report', async (req, res, next) => {
       const monthKeys = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
       const carry = year === new Date().getFullYear() ? await carryNow(employees) : null; // saved days expire on 31 Dec
       const headers = ['Employee ID', 'Name', 'Department', 'Team', 'Designation', 'Leave type', 'Credited',
-        ...monthKeys.map((k) => `Taken ${policy.monthLabel(k)}`), 'Taken (year)', 'Pending', 'Closing', 'Balance on record', ...(carry ? ['Carry-forward saved'] : [])];
+        ...monthKeys.map((k) => `Taken ${policy.monthLabel(k)}`), 'Taken (year)', 'Pending', 'Closing', 'Balance on record', ...(carry ? ['Carry-forward left'] : [])];
       const body = rows.map((r) => [r.employeeCode, r.name, r.department || '', r.team || '', r.designation || '', r.type,
         r.creditKnown ? r.totals.credited : 'not on record', ...r.months.map((m) => m.taken), r.totals.taken, r.totals.pending,
-        r.creditKnown ? r.totals.closing : '', r.onRecord ? r.onRecord.remaining : '', ...(carry ? [(carry.of.get(r.id) || { saved: 0 }).saved] : [])]);
+        r.creditKnown ? r.totals.closing : '', r.onRecord ? r.onRecord.remaining : '', ...(carry ? [carry.left(r.id)] : [])]);
       await logAudit({ userId: req.user.id, actorName: req.user.name, action: 'Leave month-wise report exported (XLSX)', entity: 'LeaveBalance', toValue: `${year} · ${rows.length} rows` });
       await notifyDataIo(req, { kind: 'export', module: 'Leave', count: rows.length, what: 'rows of the leave month-wise report', format: 'xlsx', detail: `year ${year}` });
       res.setHeader('Content-Disposition', `attachment; filename="leave-monthly-${year}.xlsx"`);

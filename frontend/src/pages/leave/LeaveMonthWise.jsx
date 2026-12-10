@@ -98,7 +98,8 @@ function MonthNumber({ taken, pending, onClick, title }) {
   );
 }
 
-// CARRY-FORWARD LEAVE of the people on screen (GET /leave/carry-forward): { active, label, rows: { employeeId: { saved, months } } }.
+// CARRY-FORWARD LEAVE of the people on screen (GET /leave/carry-forward): { active, label, rows: { employeeId: { saved, left, months } } }.
+// `left` = the days left now (the main number); `saved` = the days there were when this pay month started.
 function useCarry(params, on, again) {
   const [carry, setCarry] = useState(null);
   const key = JSON.stringify(params);
@@ -133,6 +134,14 @@ function ThisMonthLine({ m }) {
   );
 }
 
+// Why the days left differ from the days saved when the month started ('' when they do not).
+function carryNote(row) {
+  const used = Math.round((row.saved - row.left) * 100) / 100;
+  if (used <= 0) return '';
+  if (row.away) return `${row.saved} saved before leaving ended`;
+  return `${row.saved} saved at the start of this month, ${used} used by this month's leave`;
+}
+
 // One person's saved days, with the months they came from.
 function CarryBox({ employeeId }) {
   const carry = useCarry({ employeeId, includeRelieved: 1 }, !!employeeId, 0);
@@ -140,7 +149,7 @@ function CarryBox({ employeeId }) {
   if (!mine) return null;
   return (
     <div className="lvx-split" data-testid="carry-box" style={{ margin: '0 18px 10px' }}>
-      <div><b>Carry-forward leave: {mine.saved} day{mine.saved === 1 ? '' : 's'} saved</b> (as of the pay month {carry.label}).</div>
+      <div><b>Carry-forward leave: {dd(mine.left)} left</b> ({carryNote(mine) || `as of the pay month ${carry.label}`}).</div>
       <div className="lvx-muted">Each pay month has 1 free leave day. The unused ones are saved until 31 Dec, and extra approved leave uses them.</div>
       {mine.current && <ThisMonthLine m={mine.current} />}
       {mine.months.length > 0 && (
@@ -379,7 +388,7 @@ export function MonthlyReport({ canExport, allowRelieved = false }) {
                   <th title={monthKey ? 'The whole year, not only this month' : undefined}>{monthKey ? 'Pending (year)' : 'Pending'}</th>
                   <th title={monthKey ? 'At the end of the year' : undefined}>Closing</th>
                   <th title="The balance on record today (this leave year)">Balance now</th>
-                  {carry && <th title="Free leave days saved from earlier pay months of this year (they expire on 31 Dec)">Carry forward</th>}
+                  {carry && <th title="Saved leave days left now: free days saved from earlier pay months of this year, less what this month's approved leave uses (they expire on 31 Dec)">Carry forward left</th>}
                 </tr>
               </thead>
               <tbody>
@@ -402,7 +411,7 @@ export function MonthlyReport({ canExport, allowRelieved = false }) {
                     </td>
                     {carry && (
                       <td data-testid="carry-cell">{carry.rows[r.id]
-                        ? <button type="button" className="link-btn" title="Click: the months these days were saved in" onClick={() => setWho({ employeeId: r.id, name: r.name })}><b>{carry.rows[r.id].saved}</b></button>
+                        ? <button type="button" className="link-btn" title={`${carryNote(carry.rows[r.id]) ? `${carryNote(carry.rows[r.id])}. ` : ''}Click: the months these days were saved in`} onClick={() => setWho({ employeeId: r.id, name: r.name })}><b>{carry.rows[r.id].left}</b>{carry.rows[r.id].left < carry.rows[r.id].saved && <span className="lvx-muted"> of {carry.rows[r.id].saved}</span>}</button>
                         : <span className="lvx-muted">—</span>}</td>
                     )}
                   </tr>
