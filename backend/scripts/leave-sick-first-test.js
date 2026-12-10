@@ -325,6 +325,13 @@ async function mk(tag, role) {
     ok(cl2 && cl2.saved === idleS - 1 && monthOf(cl2) && monthOf(cl2).cut === 1 && monthOf(cl2).late === 1 && !monthOf(cl2).covered, 'approved late and salary cut LOP: that day is the LOP, no saved day used', [idleS, cl2]);
     const mx = r.body.rows[mixP.e.id]; // with the payslip LOP of 2 added above
     ok(mx && mx.saved === idleS - 2 && monthOf(mx) && monthOf(mx).used === 3 && monthOf(mx).late === 1 && monthOf(mx).cut === 1 && monthOf(mx).covered === 1 && !monthOf(mx).sandwich, 'Sunday between an approved leave and a not-approved one: the Sunday uses a saved day, the not-approved day is LOP (no saved day)', [idleS, mx]);
+    // founder 2026-12-10, G Keerthi 20 Oct: that in-between day is said not to count - it uses no saved day
+    const between = PC.addDays(satMon[0], 1);
+    await prisma.appSetting.upsert({ where: { key: C.NOT_COUNTED_KEY }, update: { value: JSON.stringify([{ employeeId: mixP.e.id, date: between }]) }, create: { key: C.NOT_COUNTED_KEY, value: JSON.stringify([{ employeeId: mixP.e.id, date: between }]) } });
+    r = await call(hr.t, 'GET', '/leave/carry-forward');
+    const nc = r.body.rows[mixP.e.id];
+    ok(nc && nc.saved === idleS - 1 && monthOf(nc) && monthOf(nc).used === 2 && monthOf(nc).cut === 1 && !monthOf(nc).covered && monthOf(nc).sandwich === 1, 'that in-between day listed as not counted: no saved day is used for it', [idleS, nc]);
+    await prisma.appSetting.deleteMany({ where: { key: C.NOT_COUNTED_KEY } });
     // founder 2026-12-10, Priyanka P: the payslip's LOP was late coming, not leave - listed months count as nothing
     await prisma.appSetting.upsert({ where: { key: C.NOT_LEAVE_KEY }, update: { value: JSON.stringify([{ employeeId: cutP.e.id, month: `${Y}-05` }]) }, create: { key: C.NOT_LEAVE_KEY, value: JSON.stringify([{ employeeId: cutP.e.id, month: `${Y}-05` }]) } });
     r = await call(hr.t, 'GET', '/leave/carry-forward');

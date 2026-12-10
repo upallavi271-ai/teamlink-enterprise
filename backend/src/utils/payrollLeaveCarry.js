@@ -25,6 +25,8 @@
 //     The month shows `cut` (days that used no saved day) and `late` (how many of them were approved after the month closed).
 //     A payslip's LOP can be for late coming rather than leave (founder 2026-12-10, Priyanka P May): such months are listed in the app setting
 //     NOT_LEAVE_KEY ({ employeeId, month }) and their payslip LOP then counts as nothing here;
+//     A particular in-between Sunday / holiday can be said NOT to count even so (founder 2026-12-10, G Keerthi 20 Oct, Dussehra: not counted,
+//     1 carry forward leave stays): listed in the app setting NOT_COUNTED_KEY ({ employeeId, date });
 //   * an approved leave beyond this period's free day is paid from the saved days first, and only then cut as LOP (payrollLeaveRule.js).
 // Worked out, never stored: for each earlier pay period of the year (cycle-aware: utils/payrollCycle.js) the approved leave days the person took
 // (utils/attendanceDays.js rows, the same ones payroll reads), starting with the period the person had joined by:
@@ -42,6 +44,13 @@ const pad = (n) => String(n).padStart(2, '0');
 const cache = new Map();
 const TTL_MS = 5 * 60 * 1000;
 const NOT_LEAVE_KEY = 'leave.carry.lopNotForLeave';
+const NOT_COUNTED_KEY = 'leave.carry.sandwichNotCounted';
+
+// -> Set("employeeId|date"): in-between Sundays / holidays that never use a saved day
+async function daysNotCounted() {
+  const row = await prisma.appSetting.findUnique({ where: { key: NOT_COUNTED_KEY } }).catch(() => null);
+  try { return new Set(JSON.parse((row && row.value) || '[]').map((x) => `${x.employeeId}|${x.date}`)); } catch { return new Set(); }
+}
 
 // -> Set("employeeId|month"): payslip months whose LOP was not for leave
 async function notLeaveLop() {
@@ -49,7 +58,7 @@ async function notLeaveLop() {
   try { return new Set(JSON.parse((row && row.value) || '[]').map((x) => `${x.employeeId}|${x.month}`)); } catch { return new Set(); }
 }
 
-// Map(employeeId -> { used, sandwich, mix, late, issued, slipLop, onRoll, from, to }) for ONE earlier payroll month (`mix`: sandwich days between an in-time and a late leave; `late`: counted leave days whose approval came after the month closed;
+// Map(employeeId -> { used, sandwich, mixedDays, late, issued, slipLop, onRoll, from, to }) for ONE earlier payroll month (`mixedDays`: sandwich days between an in-time and a late leave; `late`: counted leave days whose approval came after the month closed;
 // `issued` / `slipLop`: that month's payslip and the LOP days on it). skipSandwich: sandwich days are not counted in `used` (`sandwich` = how many were left out).
 async function usedIn(employees, q, policy, settings, skipSandwich = false) {
   const cycle = PC.cycleOf(q, settings.cycle);
@@ -70,7 +79,7 @@ async function usedIn(employees, q, policy, settings, skipSandwich = false) {
       const counted = rows.filter((r) => r.counted && (Number(r.leave) || 0) > 0).sort((a, b) => (a.date < b.date ? -1 : (a.date > b.date ? 1 : 0)));
       const real = counted.filter((r) => !r.sandwich);
       const lateRow = (r) => lateOn(e.id, r.date);
-      // a sandwich day between an approved-in-time leave and a late one (`mix`) is counted only when salary cut LOP that month (see carryIn); others are left out
+      // a sandwich day between an approved-in-time leave and a late one (`mixedDays`) is counted only when salary cut LOP that month (see carryIn); others are left out
       const mixed = (r) => {
         const before = [...real].reverse().find((x) => x.date < r.date);
         const after = real.find((x) => x.date > r.date);
@@ -79,11 +88,11 @@ async function usedIn(employees, q, policy, settings, skipSandwich = false) {
       const left = skipSandwich ? counted.filter((r) => r.sandwich) : [];
       const kept = counted.filter((r) => !left.includes(r));
       const used = r2(kept.reduce((n, r) => n + (Number(r.leave) || 0), 0));
-      const mix = r2(left.filter(mixed).reduce((n, r) => n + (Number(r.leave) || 0), 0));
+      const mixedDays = left.filter(mixed).map((r) => ({ date: r.date, leave: Number(r.leave) || 0 }));
       const late = r2(kept.filter((r) => !r.sandwich && lateRow(r)).reduce((n, r) => n + (Number(r.leave) || 0), 0));
       const sandwich = r2(left.reduce((n, r) => n + (Number(r.leave) || 0), 0));
       const joined = e.dateOfJoining ? new Date(e.dateOfJoining).toISOString().slice(0, 10) : null;
-      const v = { used, sandwich, mix, late, onRoll: !joined || joined <= cycle.to, from: cycle.from, to: cycle.to };
+      const v = { used, sandwich, mixedDays, late, onRoll: !joined || joined <= cycle.to, from: cycle.from, to: cycle.to };
       cache.set(`${q}|${cycle.from}|${cycle.to}|${skipSandwich ? 's' : ''}|${e.id}`, { t: now, v });
       out.set(e.id, v);
     });
@@ -106,6 +115,7 @@ async function carryIn(employees, month, policy, settings) {
   const drawFrom = settings.carry && settings.carry.effectiveFrom ? String(settings.carry.effectiveFrom) : null; // saved days are used from this payroll month
   const unDays = Number(settings.unapproved && settings.unapproved.days) > 0 ? Number(settings.unapproved.days) : 2; // LOP a not-approved leave day costs
   const notLeave = await notLeaveLop();
+  const notCounted = await daysNotCounted();
   for (let i = 1; i < m; i += 1) {
     const q = `${y}-${pad(i)}`;
     if (lm.countFrom && q < lm.countFrom) continue; // eslint-disable-line no-continue
@@ -129,7 +139,7 @@ async function carryIn(employees, month, policy, settings) {
       let late = 0;
       const before = !!(drawFrom && q < drawFrom); // no saved days in pay yet: the payslip says what salary cut
       const lop = before && u.issued && !notLeave.has(`${e.id}|${q}`) ? u.slipLop || 0 : 0; // LOP salary cut that can be for leave
-      const mix = lop > 0 ? u.mix || 0 : 0;
+      const mix = lop > 0 ? r2((u.mixedDays || []).filter((x) => !notCounted.has(`${e.id}|${x.date}`)).reduce((n, x) => n + x.leave, 0)) : 0;
       const taken = r2(u.used + mix);
       if (taken <= free) saved = r2(free - taken);
       else {
@@ -193,4 +203,4 @@ async function endsOn(month, settings) {
   return PC.cycleOf(`${String(month).slice(0, 4)}-12`, lm.cycle).to;
 }
 
-module.exports = { carryIn, thisMonth, endsOn, NOT_LEAVE_KEY };
+module.exports = { carryIn, thisMonth, endsOn, NOT_LEAVE_KEY, NOT_COUNTED_KEY };
