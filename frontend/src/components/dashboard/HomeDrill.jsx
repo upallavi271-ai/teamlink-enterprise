@@ -407,7 +407,7 @@ function Rows({ data, onClose, onRoll, rollBusy, wjMay, onWillJoin, wjBusy }) {
         <thead><tr><th>Candidate</th>{wjCol && <th>Will join</th>}<th>Requirement</th><th>Client</th>{invCol && <th>Invoice</th>}<th>Step</th>{ivCol && <th>Interview</th>}<th>{joinList ? 'Joining date' : 'Due'}</th>{joinList && <th>Roll status</th>}<th>Updated</th><th aria-label="Open" /></tr></thead>
         <tbody>{rows.map((r) => (
           <tr key={r.id}>
-            <td><b className="hd-name">{r.candidate}</b><RejTimes r={r} />{(r.recruiter || (bdeView && r.bde)) && <div className="hd-sub">{r.recruiter ? `${r.recruiter}${r.recruiterSeat ? ` · ${r.recruiterSeat}` : ''}` : r.bde}</div>}<ReplacementTags row={r} onlyFor /></td>
+            <td><b className="hd-name">{r.candidate}</b><SameTimes r={r} /><RejTimes r={r} />{(r.recruiter || (bdeView && r.bde)) && <div className="hd-sub">{r.recruiter ? `${r.recruiter}${r.recruiterSeat ? ` · ${r.recruiterSeat}` : ''}` : r.bde}</div>}<ReplacementTags row={r} onlyFor /></td>
             {wjCol && <td><WillJoinCell r={r} may={wjMay} busy={wjBusy === r.id} onSave={onWillJoin} /></td>}
             <td>{r.requirement}{r.reqCode && <div className="hd-sub">{r.reqCode}</div>}</td>
             <td>{r.client || '—'}</td>
@@ -521,6 +521,7 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState({});
   const [days, setDays] = useState({ from: '', to: '' }); // the list's own From / To (d_from / d_to)
+  const [people, setPeople] = useState(''); // '' = every row | 'unique' = each person once | 'repeat' = only the people there more than once
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -570,14 +571,14 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
   }
 
   // A new number: start clean.
-  useEffect(() => { setSearch(''); setQ(''); setPicked({}); setDays({ from: '', to: '' }); setPage(1); setMsg(null); }, [setId]);
+  useEffect(() => { setSearch(''); setQ(''); setPicked({}); setDays({ from: '', to: '' }); setPeople(''); setPage(1); setMsg(null); }, [setId]);
   useEffect(() => {
     const t = setTimeout(() => { setQ(search.trim()); setPage(1); }, 300);
     return () => clearTimeout(t);
   }, [search]);
 
   const query = {
-    ...params, set: setId, ...(q ? { d_q: q } : {}), ...picked, ...(days.from ? { d_from: days.from } : {}), ...(days.to ? { d_to: days.to } : {}), ...(page > 1 ? { d_page: page } : {}),
+    ...params, set: setId, ...(q ? { d_q: q } : {}), ...picked, ...(days.from ? { d_from: days.from } : {}), ...(days.to ? { d_to: days.to } : {}), ...(people ? { d_people: people } : {}), ...(page > 1 ? { d_page: page } : {}),
   };
   const key = JSON.stringify(query);
   useEffect(() => {
@@ -598,7 +599,7 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
     ...Object.entries(picked).map(([k, v]) => ({ key: k, label: (facets[k] || {}).label || 'Filter', value: labelOf(k, v), onRemove: () => setFacet(k, '') })),
     ...(days.from || days.to ? [{ key: 'd_days', label: (data && data.dateField) || 'Date', value: `${days.from || '…'} to ${days.to || '…'}`, onRemove: () => setDay({ from: '', to: '' }) }] : []),
   ];
-  const clearAll = () => { setPicked({}); setDays({ from: '', to: '' }); setSearch(''); setQ(''); setPage(1); };
+  const clearAll = () => { setPicked({}); setDays({ from: '', to: '' }); setSearch(''); setQ(''); setPeople(''); setPage(1); };
   const panel = Object.keys(facets).length || (data && data.dateField) ? (
     <>
       {Object.entries(facets).map(([k, f]) => (
@@ -627,7 +628,7 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
   const filtered = data ? data.filtered : 0;
   const from = data && filtered ? (data.page - 1) * data.pageSize + 1 : 0;
   const to = data ? Math.min(filtered, data.page * data.pageSize) : 0;
-  const narrowed = !!(q || Object.keys(picked).length || days.from || days.to);
+  const narrowed = !!(q || people || Object.keys(picked).length || days.from || days.to);
   const note = data ? (narrowed ? `${fmt(filtered)} of ${fmt(data.total)}` : `${fmt(data.total)} in total`) : '';
   const exportBtns = mayExport && data && data.total > 0 ? (
     <span className="hd-export">
@@ -656,6 +657,14 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
               onClearAll={narrowed ? clearAll : undefined}
               right={exportBtns}
             />
+            {data.people && (
+              <div className="hd-people" role="group" aria-label="Unique and repeated profiles">
+                {[['', 'All', data.people.rows], ['unique', 'Unique profiles', data.people.unique], ['repeat', 'Repeated profiles', data.people.repeat]].map(([k, l, n]) => (
+                  <button key={k} type="button" className={`btn btn-sm${people === k ? ' btn-primary' : ''}`} aria-pressed={people === k} onClick={() => { setPeople(k); setPage(1); }}>{l} ({fmt(n)})</button>
+                ))}
+                <span className="hd-sub">{fmt(data.people.once)} only once, {fmt(data.people.repeat)} more than once ({fmt(data.people.repeatRows)} rows)</span>
+              </div>
+            )}
             {msg && <div className={`hd-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.text}</div>}
           </div>
         )}
@@ -729,6 +738,18 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
 }
 
 // WHY REJECTED (founder 2026-12-04: "reject ithey, endhuku reject ani reason vundali kadha"): who said no, the reason, and the step it happened at
+// The same person more than once in this list (founder 2026-12-10): which one this is, and where the others are
+function SameTimes({ r }) {
+  if (!r || !r.same) return null;
+  const one = (o) => [o.client || o.requirement, o.reqCode, o.at ? shortDate(o.at) : ''].filter(Boolean).join(' · ');
+  return (
+    <>
+      <span className="hd-same">Repeated {r.same.no} of {r.same.of}</span>
+      <span className="hd-same-o">Also: {r.same.others.map(one).join(', ')}</span>
+    </>
+  );
+}
+
 // Rejected on two or more requirements, anywhere in the company (founder 2026-12-09: "ey candidate enni times reject ayyaaru ani
 // dashboard lo teliyali"); hover lists the requirements.
 function RejTimes({ r }) {

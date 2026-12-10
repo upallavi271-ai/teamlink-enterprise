@@ -4135,6 +4135,25 @@ async function setRows(user, b, set) {
   return set.rows || [];
 }
 
+// UNIQUE AND REPEATED PROFILES (founder 2026-12-10, "Interviews this month" - 71 rows: "unique profiles, repeated profiles differentiate teliyali"):
+// a list of applications holds a person once for each requirement. Every row of somebody who is there more than once says which one it is and
+// where the others are; d_people=unique lists each person once, d_people=repeat only the people who are there more than once, side by side.
+function markRepeats(rows) {
+  const by = new Map();
+  rows.forEach((r) => { if (!by.has(r.candidateId)) by.set(r.candidateId, []); by.get(r.candidateId).push(r); });
+  const day = (r) => r.interviewAt || r.updatedAt || null;
+  const people = { rows: rows.length, unique: by.size, once: 0, repeat: 0, repeatRows: 0 };
+  by.forEach((list) => {
+    if (list.length < 2) { people.once += 1; return; }
+    people.repeat += 1;
+    people.repeatRows += list.length;
+    const order = [...list].sort((x, y) => (msOf(day(x)) || 0) - (msOf(day(y)) || 0));
+    order.forEach((r, i) => {
+      r.same = { no: i + 1, of: order.length, others: order.filter((o) => o !== r).map((o) => ({ client: o.client, reqCode: o.reqCode, requirement: o.requirement, at: o.interviewAt || null })) };
+    });
+  });
+  return { people, by };
+}
 async function homeList(user, b, setId, q = {}) {
   await RT.load().catch(() => null); // the "Rejected N times" chip on each person's row (utils/rejectTimes.js)
   // The sections that load on their own (Team leads · Open jobs · one job).
@@ -4197,7 +4216,14 @@ async function homeList(user, b, setId, q = {}) {
   // a link that picks the whole department ("Education") still opens both teams' rows ("Education:A", "Education:B")
   const hitPick = (k, v) => picked[k].includes(v) || (k === 'd_dept' && v.includes(':') && picked[k].includes(v.split(':')[0]));
   const matches = (r, except) => defs.every(([k, , val]) => k === except || !picked[k] || hitPick(k, String(val(r) ?? '')));
-  const rows = searched.filter((r) => matches(r, null));
+  let rows = searched.filter((r) => matches(r, null));
+  let people = null;
+  if (set.kind === 'app') {
+    const m = markRepeats(rows);
+    if (m.people.repeat || s(q.d_people)) people = { ...m.people, show: ['unique', 'repeat'].includes(s(q.d_people)) ? s(q.d_people) : '' };
+    if (people && people.show === 'unique') rows = [...m.by.values()].map((l) => l[0]);
+    if (people && people.show === 'repeat') rows = [...m.by.values()].filter((l) => l.length > 1).flatMap((l) => [...l].sort((x, y) => x.same.no - y.same.no));
+  }
   // Cascading options with counts; none at zero (the picked one stays).
   const facets = {};
   defs.forEach(([k, label, val, lab]) => {
@@ -4394,7 +4420,7 @@ async function homeList(user, b, setId, q = {}) {
   }
   return {
     id: setId, title: set.title, kind: set.kind === 'event' ? 'event' : set.kind,
-    total: all.length, filtered: rows.length, page, pageSize: size, invoiceCol, moneySum, willJoinMay, ...(set.also ? { also: set.also } : {}),
+    total: all.length, filtered: rows.length, people, page, pageSize: size, invoiceCol, moneySum, willJoinMay, ...(set.also ? { also: set.also } : {}),
     rows: rows.slice((page - 1) * size, page * size).map(({ clientKey, recKey, tlKey, bdeKey, ...r }) => (bdeTeam ? r : (({ bde, ...rest }) => rest)(r))), // eslint-disable-line no-unused-vars
     facets, picked, search: term, searchable: !!SEARCH_OF[set.kind],
     dateField: dateDef ? dateDef[0] : null, dateFrom: dFrom || null, dateTo: dTo || null,
@@ -4435,6 +4461,7 @@ function exportTable(list) {
     cols = cols.filter((c) => !['Recruiter', 'Team lead'].includes(c[0]));
     cols = [...cols.slice(0, list.kind === 'app' ? 5 : 4), ['Client manager (BDE)', (r) => r.bde || ''], ...cols.slice(list.kind === 'app' ? 5 : 4)];
   }
+  if (list.kind === 'app' && (list._all || []).some((r) => r.same)) cols = [cols[0], ['Profile', (r) => (r.same ? `Repeated ${r.same.no} of ${r.same.of}` : 'Unique')], ...cols.slice(1)];
   // The lists behind the Joined numbers: the joining day used, and where it came from.
   if (list.kind === 'app' && (list._all || []).some((r) => r.joinHow)) {
     cols = [...cols.filter((c) => !['Due', 'Joining date'].includes(c[0])), ['Joining date as typed', (r) => (r.joiningDate ? String(r.joiningDate).slice(0, 10) : '')], ['Joining day used', (r) => r.joinDay || ''], ['Joining date note', joinNoteOfRow]];
