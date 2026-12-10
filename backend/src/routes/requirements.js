@@ -847,7 +847,18 @@ async function listWhere(req) {
   // scoped where above, so it never reaches further than the list.
   if (q.search) {
     const s = String(q.search).trim();
+    // KEYWORDS OF THE JOB (founder 2026-12-10: "freshers, qualification, skills, experience"): "freshers", "M.Tech", "5+ years" are read for what
+    // they mean (utils/searchQualify.js); any other word also looks in the qualification and the job description
+    const SQ = require('../utils/searchQualify'); // eslint-disable-line global-require
+    const qr = SQ.read(s);
+    let asking = null;
+    if (qr.quals.length) {
+      const all = await prisma.requirement.findMany({ select: { id: true, title: true, education: true, experience: true, description: true } });
+      asking = { id: { in: all.filter((r) => SQ.asks(r, qr.quals, qr.any)).map((r) => r.id) } };
+      if (qr.rest) asking = { AND: [asking, ...qr.rest.split(' ').filter((w) => w.length > 1).map((w) => ({ OR: [{ title: { contains: w } }, { skills: { contains: w } }, { department: { contains: w } }, { location: { contains: w } }, { client: { name: { contains: w } } }] }))] };
+    }
     and.push({ OR: [
+      ...(asking ? [asking] : []), { education: { contains: s } }, ...(s.length >= 4 ? [{ description: { contains: s } }] : []),
       { title: { contains: s } }, { skills: { contains: s } }, { reqCode: { contains: s } }, await OLD_CODES.idTerm(s), // an old code (MED-2835) still finds it
       { department: { contains: s } }, { tl: { contains: s } }, { stl: { contains: s } }, { location: { contains: s } },
       await clientSearch.clientRelationTerm(s), // the client's official name OR an old name (ClientAlias)

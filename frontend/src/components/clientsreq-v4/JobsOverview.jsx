@@ -207,7 +207,7 @@ export function ShareBars({ rows = [], max = 6, empty = 'No data available' }) {
           const share = total ? Math.round((Number(r.value) / total) * 100) : 0;
           const body = (
             <>
-              <span className="crq4-share-lbl" title={r.label}>{r.label}</span>
+              <span className="crq4-share-lbl" title={r.label}>{r.label}{r.sub ? <small className="crq4-share-sub">{r.sub}</small> : null}</span>
               <span className="crq4-share-val">{fmtNum(Number(r.value))}</span>
               <span className="crq4-share-pct">{`${share}%`}</span>
               <span className="crq4-share-track"><span className={`crq4-share-fill ak-f-${tones[i % tones.length]}`} style={{ width: `${Math.max(3, (Number(r.value) / top) * 100)}%` }} /></span>

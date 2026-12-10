@@ -328,13 +328,27 @@ function healthOf(lastAt, liveReqs, now = Date.now()) {
   return { health: 'active', healthLabel: 'Active', healthDays: days };
 }
 
+// the recruitment team leads working now: id -> name, and by department (the BDE team's and R&D's leads are not a client's team lead)
+async function activeTls() {
+  const rows = await prisma.user.findMany({ where: { atsRole: 'TL', status: 'Active' }, select: { id: true, name: true, atsDepartment: true }, orderBy: { name: 'asc' } }).catch(() => []);
+  const names = new Map(); const byDept = {};
+  rows.filter((u) => u.name && u.atsDepartment && !['BDE', 'R&D'].includes(u.atsDepartment)).forEach((u) => { names.set(u.id, u.name); (byDept[u.atsDepartment] = byDept[u.atsDepartment] || []).push(u.name); });
+  return { names, byDept };
+}
+function teamLeadsOf(c, live, all, tls) {
+  const of = (list) => [...new Set(list.map((r) => tls.names.get(r.tlId)).filter(Boolean))].sort();
+  const now = of(live); if (now.length) return now;
+  const ever = of(all); if (ever.length) return ever;
+  return tls.byDept[c.ownerDepartment] || [];
+}
+
 // The relationship numbers a role may receive (§4 / §5 / §6). Accounts works
 // the billing side only — no submissions / interviews / pipeline status; a TL
 // never sees commercial terms (the guarantee period is one).
 const PIPELINE_WORK_FIELDS = [
   'workStatus', 'nextAction', 'nextActionKind', 'candidatesPending', 'nextActionOwner', 'nextActionDue',
   'nextActionOverdue', 'awaitingDecision', 'candidatesSubmitted', 'candidatesTotal', 'clientInterviews',
-  'selectedCount', 'pendingDecisions', 'awaitingFeedback', 'recruiterName', 'recruiters',
+  'selectedCount', 'pendingDecisions', 'awaitingFeedback', 'recruiterName', 'recruiters', 'teamLeads',
 ];
 const COMMERCIAL_WORK_FIELDS = ['guaranteeDays', 'inGuarantee', 'guaranteeEnds'];
 function workFor(role, row) {
@@ -469,7 +483,7 @@ async function clientWorkload(user, clients, { allClients = false } = {}) {
       // a team lead's own team's jobs + every job of the shared Medical clients (both desks handle them, founder 2026-12-07)
       where: { AND: [bdeTl ? {} : withShared(user, teamRequirementWhere(user)), clientIn ? { clientId: clientIn } : {}] },
       select: {
-        id: true, reqCode: true, clientId: true, status: true, recruiterId: true, recruiterIds: true, title: true, specialisation: true, specialisationId: true, qualificationId: true,
+        id: true, reqCode: true, clientId: true, status: true, recruiterId: true, recruiterIds: true, tlId: true, title: true, specialisation: true, specialisationId: true, qualificationId: true,
         bde: { select: { name: true } }, recruiter: { select: { name: true } },
       },
     }),
@@ -649,6 +663,7 @@ async function clientWorkload(user, clients, { allClients = false } = {}) {
     }
   }
   const mineOnly = (list) => (teamNames ? list.filter((n) => teamNames.has(n)) : list);
+  const tls = await activeTls();
   const out = new Map();
   clients.forEach((c) => {
     const mine = appsByClient.get(c.id) || [];
@@ -783,7 +798,9 @@ async function clientWorkload(user, clients, { allClients = false } = {}) {
       bdeLabel: bdeName ? bdeDir.labelFor(bdeName) : null,
       recruiterName: recruiterName || null,
       recruiters: mineOnly([...new Set(allReqs.flatMap((r) => [r.recruiter && r.recruiter.name, ...String(r.recruiterIds || '').split(',').map((x) => coName.get(x.trim())), ...[...(ownersByReq.get(r.id) || [])].map((x) => coName.get(x))]).filter(Boolean))].sort()),
-      accountOwner: c.accountManager || bdeName || null,
+      // THE TEAM LEAD OF A CLIENT (founder 2026-12-10: "TL name / team-wise"): the leads named on its open requirements, else on any of them,
+      // else (nothing with a lead still working here) the leads of its department
+      teamLeads: teamLeadsOf(c, reqs, allReqs, tls),
       // §8.1 — Client Health badge.
       ...healthOf(last ? last.at : null, reqs.length),
     };
@@ -1089,6 +1106,8 @@ router.get('/meta', async (req, res) => {
     .map((c) => String(c.companyType || '').trim()).filter(Boolean);
   res.json({
     companyTypes,
+    // { Education: ['D.Leela Usha Sri', 'Masabattula Sai Sirisha'], ... } for the "Clients by Department" box (founder 2026-12-10)
+    teamLeads: role === 'accounts' ? {} : (await activeTls()).byDept,
     role,
     level,
     defaultView: DEFAULT_VIEW[role] || 'all',

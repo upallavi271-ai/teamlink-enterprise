@@ -99,7 +99,7 @@ const COL_LABELS = {
   code: 'Client ID', industry: 'Industry', location: 'Location', legal: 'Legal name', tax: 'GSTIN / PAN',
   contact: 'Contact', bde: 'Client manager (BDE)', recruiters: 'Recruiters', activeReqs: 'Open requirements', candidates: 'Candidates',
   submitted: 'People sent', interviews: 'Interviews', selected: 'Selected', joined: 'Joined',
-  pending: 'Waiting for client', agreement: 'Agreement', desk: 'Work status', status: 'Status', health: 'Health', department: 'Department',
+  pending: 'Waiting for client', agreement: 'Agreement', desk: 'Work status', status: 'Status', health: 'Health', department: 'Department / Team lead',
   fee: 'Fee %', terms: 'Payment terms', guarantee: 'Guarantee', invoiced: 'Invoiced', received: 'Received',
   outstanding: 'Outstanding', overdueDays: 'Days late', revenue: 'Revenue', invoiceStatus: 'Invoice status',
   lastActivity: 'Last update', owner: 'Account manager', next: 'Next step',
@@ -678,7 +678,7 @@ export default function Clients() {
       // town the City filter reads from the street address (townOfAddress); the full address on hover
       case 'location': { const place = c.location || townOfAddress(c); const sub = [areaOfAddress(c), c.state && c.state !== place ? c.state : null].filter((x) => x && x !== place).join(' · '); return <td key={key} className="cell-muted clrel-wrap" title={c.street || undefined}>{place || '—'}{sub ? <span className="clrel-sub">{sub}</span> : null}</td>; }
       case 'legal': return <td key={key} className="cell-muted">{c.legalName || '—'}</td>;
-      case 'department': return <td key={key} className="cell-muted">{deptLabel(deptOfClient(c, myDepts)) || '—'}</td>;
+      case 'department': return <td key={key} className="cell-muted clrel-wrap cl-dept">{deptLabel(deptOfClient(c, myDepts)) || '—'}{(c.teamLeads || []).length > 0 && <span className="clrel-sub cl-tl">{`TL ${c.teamLeads.join(', ')}`}</span>}</td>;
       case 'tax': return <td key={key} className="cell-muted">{c.gst || '—'}<span className="clrel-sub">{c.pan ? `PAN ${c.pan}` : ''}</span></td>;
       case 'contact':
         return (
@@ -835,12 +835,13 @@ export default function Clients() {
   // CLIENTS BY DEPARTMENT COUNTS EVERY CLIENT, active and inactive (founder 2026-12-01: "ikkada kuda, clients yokka total count raavali
   // kadha" - it read 119 + 96 + 30 = 245, the All Active view): every client but the archived, with the other filters on, the same set
   // as the Total card; the panel says the total.
-  const deptCount = new Map();
+  const deptCount = new Map(); const deptActive = new Map(); // total and active, with the department's team leads (founder 2026-12-10)
   searched.filter((c) => statusOf(c) !== 'Archived' && fields.every((f) => f.key === 'status' || f.key === 'department' || !ef[f.key] || hitField(f, c, ef[f.key])))
-    .forEach((c) => { const k = deptOfClient(c, myDepts) || NO_DEPT; deptCount.set(k, (deptCount.get(k) || 0) + 1); });
+    .forEach((c) => { const k = deptOfClient(c, myDepts) || NO_DEPT; deptCount.set(k, (deptCount.get(k) || 0) + 1); if (statusOf(c) === 'Active') deptActive.set(k, (deptActive.get(k) || 0) + 1); });
   const deptTotal = [...deptCount.values()].reduce((n, v) => n + v, 0);
   const deptRows = [...deptCount.entries()].map(([value, count]) => ({
     key: value, label: value === NO_DEPT ? 'No department' : deptLabel(value), value: count, active: pf.department === value,
+    sub: [`${deptActive.get(value) || 0} active`, ((meta?.teamLeads || {})[value] || []).length ? `TL ${meta.teamLeads[value].join(', ')}` : ''].filter(Boolean).join(' · '),
     onClick: () => setPf({ ...pf, department: pf.department === value ? '' : value }),
   })).sort((x, y) => y.value - x.value);
   const agrRows = (facets.agreement || []).map((o) => ({
@@ -1000,7 +1001,7 @@ export default function Clients() {
           )}
 
           <div className={`crq4-row4${seeAgreement ? '' : ' crq4-three'}`}>
-            <Panel title="Clients by Department" sub={`${deptTotal} clients in all (active and inactive) · click a department to see its clients`}>
+            <Panel title="Clients by Department" sub={`${deptTotal} clients in all · press a department to see its clients`}>
               <ShareBars rows={deptRows} max={5} />
             </Panel>
             <Panel title="Needs Attention" icon="alert" iconTone="red">

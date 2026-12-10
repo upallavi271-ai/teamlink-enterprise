@@ -1203,7 +1203,7 @@ export default function Requirements() {
           value: draft.filters.search,
           onChange: (v) => setDraftFilter({ search: v }),
           onSubmit: applyDraft,
-          placeholder: isHrUser ? 'Search by requirement title, req ID…' : 'Search by requirement title, client, req ID…',
+          placeholder: isHrUser ? 'Title, req ID, skill, qualification…' : 'Title, client, req ID, skill, qualification, freshers…',
         }}
       >
         <PageFilterBar
