@@ -1236,7 +1236,13 @@ function yearlyShares(books, tests, from, to) {
   books.forEach((r) => {
     if (repeatsOf(r) !== 'Yearly' || !r.expenseDate) return;
     if (!Object.entries(tests).every(([k, t]) => !t || k === 'date' || k === 'repeats' || t(r))) return;
-    const n = Math.min(no(to), no(r.expenseDate) + 11) - Math.max(no(from), no(r.expenseDate)) + 1;
+    // Founder 2026-12-10: a month that already has its own entry for this share (same category, same amount) is not counted again.
+    let n = 0;
+    for (let m = Math.max(no(from), no(r.expenseDate)); m <= Math.min(no(to), no(r.expenseDate) + 11); m += 1) {
+      const own = books.some((x) => repeatsOf(x) !== 'Yearly' && x.expenseDate && no(x.expenseDate) === m
+        && x.category === r.category && Math.abs(Number(x.net || 0) - Number(r.net || 0) / 12) < 1);
+      if (!own) n += 1;
+    }
     if (n <= 0) return;
     const part = (v) => ROUND((Number(v || 0) * n) / 12);
     out.push({
