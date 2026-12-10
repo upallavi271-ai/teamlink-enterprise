@@ -1,7 +1,8 @@
 // ---------------------------------------------------------------------------
 // CARRY-FORWARD LEAVE (founder 2026-11-25): "an employee who took no leave for 2 months has 2 leaves saved to take next month". Chosen with him:
 //   * the saved leaves are the UNUSED monthly free leave day (HrConfig.paidLeaveDaysPerMonth, 1) of the earlier pay periods;
-//   * they stay until 31 Dec and start again from zero in January (payroll month keys of one calendar year: Jan payroll resets);
+//   * they stay until the December pay month of the year ends (TeamLink, 16th-15th: 15 Dec - founder 2026-12-10: "End on 15 Dec"; calendar
+//     months: 31 Dec) and start again from zero with the January pay month (payroll month keys of one calendar year); endsOn() says the date;
 //   * the months are LEAVE months (utils/leaveMonths.js, founder 2026-12-08): 16th to 15th for every month, counted from 16 Feb 2026;
 //   * LEFT AND REJOINED (founder 2026-12-08, Luhitha): a month that touches the time away (utils/rejoin.js gap) gives no free day, and
 //     what was saved before leaving ends there - after rejoining the person saves again from the first whole month back;
@@ -181,4 +182,10 @@ async function thisMonth(employees, month, policy, settings, carry) {
   return out;
 }
 
-module.exports = { carryIn, thisMonth, NOT_LEAVE_KEY };
+// -> the last date the days saved in `month`'s year can be used (YYYY-MM-DD), for the screens
+async function endsOn(month, settings) {
+  const lm = await LM.load(settings);
+  return PC.cycleOf(`${String(month).slice(0, 4)}-12`, lm.cycle).to;
+}
+
+module.exports = { carryIn, thisMonth, endsOn, NOT_LEAVE_KEY };

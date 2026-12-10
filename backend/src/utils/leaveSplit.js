@@ -36,7 +36,7 @@ const leaveText = require('./leaveText');
 const PC = require('./payrollCycle');
 const policy = require('./leavePolicy');
 const leadRule = require('./leadLeave');
-const LC = require('./payrollLeaveCarry'); // the unused monthly free leave day, saved until 31 Dec
+const LC = require('./payrollLeaveCarry'); // the unused monthly free leave day, saved until the leave year ends
 
 const KEY = 'leave.splitApproval';
 const defaults = () => ({ enabled: !String(process.env.COMPANY_KEY || '').trim() });

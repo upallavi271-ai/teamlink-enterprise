@@ -215,6 +215,7 @@ async function mk(tag, role) {
     ok(r.body.active === true && r.body.rows[idle.e.id] && r.body.rows[idle.e.id].saved === nowMonth - countFrom, `no leave this year: ${nowMonth - countFrom} days saved (counted from the ${countFrom === 3 ? '16 Feb - 15 Mar' : 'first'} month)`, [r.body.active, r.body.rows[idle.e.id]]);
     ok(r.body.rows[idle.e.id] && r.body.rows[idle.e.id].months.every((q) => q.month >= `${Y}-${String(countFrom).padStart(2, '0')}`), 'no month before the start month is counted', r.body.rows[idle.e.id] && r.body.rows[idle.e.id].months.map((q) => q.month));
     ok(r.body.rows[e1.e.id] && r.body.rows[e1.e.id].saved === Math.max(0, nowMonth - 5), 'extra leave in March used the saved days; the months after April are saved again', r.body.rows[e1.e.id]);
+    ok(r.body.until === `${Y}-12-15` && (await C.endsOn(`${Y}-03`, { cycle: { startDay: 1 } })) === `${Y}-12-31`, 'saved days end with the December pay month: 15 Dec for 16th-15th months, 31 Dec for calendar months', r.body.until);
     r = await call(idle.t, 'GET', '/leave/carry-forward');
     ok(r.status === 200 && Object.keys(r.body.rows).join() === idle.e.id, 'an employee sees only their own', [r.status, Object.keys(r.body.rows || {}).length]);
     r = await call(idle.t, 'GET', `/leave/carry-forward?employeeId=${e1.e.id}`);

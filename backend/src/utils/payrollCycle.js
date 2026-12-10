@@ -31,7 +31,7 @@
 //                       month is free whether approved or not; approved leave beyond it = 1 LOP (utils/payrollLeaveRule.js)
 //        effectiveFrom  first payroll month the rule applies to; nothing saved = the old arithmetic
 //   payroll.leaveCarry       { effectiveFrom }                  (founder 2026-11-25)
-//        the unused monthly free leave day is SAVED and covers approved leave before any LOP is cut, until 31 Dec
+//        the unused monthly free leave day is SAVED and covers approved leave before any LOP is cut, until the leave year ends
 //        (utils/payrollLeaveCarry.js); nothing saved = the free day is lost each month, as before
 //   payroll.absentNoLeave    { days, halfDayDays, effectiveFrom }
 //        days           LOP days for a working day ABSENT with NO leave applied (2)

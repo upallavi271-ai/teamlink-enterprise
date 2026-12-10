@@ -32,7 +32,7 @@ const PC = require('./payrollCycle');
 const ANL = require('./absentNoLeave');
 const PEdit = require('./payrollEdit');
 const LR = require('./payrollLeaveRule'); // leave that is not approved + carry-forward leave (founder 2026-11-25)
-const LC = require('./payrollLeaveCarry'); // the unused monthly free leave day, saved until 31 Dec
+const LC = require('./payrollLeaveCarry'); // the unused monthly free leave day, saved until the leave year ends
 const { monthLabel } = require('./attendanceMath');
 const JD = require('./payrollJoinDays'); // joined inside the pay period: days before joining apart from LOP
 
@@ -460,7 +460,7 @@ async function forEntry(entry, { desk = true } = {}) {
       : x.terms,
     // CARRY-FORWARD LEAVE: the unused free leave days of the earlier pay periods of this year, and how much pay used
     carry: {
-      applied: carryRule.active, saved: carryInfo.saved, months: carryInfo.months,
+      applied: carryRule.active, saved: carryInfo.saved, months: carryInfo.months, until: await LC.endsOn(month, settings),
       used: carryRule.active ? x.terms.carryCovered : 0, left: r2(carryInfo.saved - (carryRule.active ? x.terms.carryCovered : 0)),
     },
     capped: x.capped,

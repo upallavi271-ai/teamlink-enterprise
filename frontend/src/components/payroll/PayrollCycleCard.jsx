@@ -69,6 +69,8 @@ export default function PayrollCycleCard({ isAdmin }) {
   const lateOn = !!(s.late && s.late.every);
   const unOn = !!(s.unapproved && s.unapproved.days);
   const carryOn = !!(s.carry && s.carry.effectiveFrom);
+  // the day this year's saved leave ends (from the server: it follows the company's leave months)
+  const carryEnds = data.carryUntil ? new Date(`${data.carryUntil}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'the leave year ends';
 
   const upcoming = [];
   if (sd > 1) {
@@ -101,7 +103,7 @@ export default function PayrollCycleCard({ isAdmin }) {
     setBusy('carry'); setMsg((m) => ({ ...m, carry: '' }));
     try {
       await api.put('/payroll/cycle', { carry: off ? { off: true } : { effectiveFrom: carryFrom } });
-      setMsg((m) => ({ ...m, carry: off ? 'Switched off. The unused free leave day is lost every month again.' : `Saved. From the ${monthShort(carryFrom)} payroll, unused free leave days are saved until 31 Dec and cover approved leave before LOP.` }));
+      setMsg((m) => ({ ...m, carry: off ? 'Switched off. The unused free leave day is lost every month again.' : `Saved. From the ${monthShort(carryFrom)} payroll, unused free leave days are saved until ${carryEnds} and cover approved leave before LOP.` }));
       await reloadPayrollCycle();
     } catch (err) { setMsg((m) => ({ ...m, carry: errText(err, 'Could not save.') })); }
     setBusy('');
@@ -227,7 +229,7 @@ export default function PayrollCycleCard({ isAdmin }) {
 
         <div className="pc-sep" />
         <div className="pc-sentence">
-          <b>Carry-forward leave</b>: the free leave day of a month that is not used is saved for the next months, until 31 Dec.
+          <b>Carry-forward leave</b>: the free leave day of a month that is not used is saved for the next months, until {carryEnds}.
         </div>
         <div className="pc-row">
           <span>Starts with the</span>
@@ -239,7 +241,7 @@ export default function PayrollCycleCard({ isAdmin }) {
           The saved days of each employee are shown on the LOP days screen (click the LOP number) whether this is on or not.
         </div>
         {!carryOn && <div className="pc-note">Not on yet: the unused free leave day is lost every month, and approved leave beyond the free day is cut as LOP.</div>}
-        {carryOn && <div className="pc-ok">On: from the {monthShort(s.carry.effectiveFrom)} payroll unused free leave days are saved until 31 Dec and cover approved leave before LOP.</div>}
+        {carryOn && <div className="pc-ok">On: from the {monthShort(s.carry.effectiveFrom)} payroll unused free leave days are saved until {carryEnds} and cover approved leave before LOP.</div>}
         {canEdit && <button className="btn btn-primary btn-sm" disabled={busy === 'carry' || !carryFrom} onClick={() => saveCarry(false)}>Save carry-forward rule</button>}
         {canEdit && carryOn && <button className="btn btn-sm" style={{ marginLeft: 8 }} disabled={busy === 'carry'} onClick={() => saveCarry(true)}>Switch off</button>}
         {msg.carry && <div className="pc-ok">{msg.carry}</div>}

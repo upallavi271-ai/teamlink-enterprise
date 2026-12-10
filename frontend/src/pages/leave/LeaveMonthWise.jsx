@@ -134,6 +134,9 @@ function ThisMonthLine({ m }) {
   );
 }
 
+// the day this year's saved leave ends, e.g. "15 Dec" (from the server: it follows the company's leave months)
+const dayMonth = (iso) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'the leave year ends');
+
 // Why the days left differ from the days saved when the month started ('' when they do not).
 function carryNote(row) {
   const used = Math.round((row.saved - row.left) * 100) / 100;
@@ -150,7 +153,7 @@ function CarryBox({ employeeId }) {
   return (
     <div className="lvx-split" data-testid="carry-box" style={{ margin: '0 18px 10px' }}>
       <div><b>Carry-forward leave: {dd(mine.left)} left</b> ({carryNote(mine) || `as of the pay month ${carry.label}`}).</div>
-      <div className="lvx-muted">Each pay month has 1 free leave day. The unused ones are saved until 31 Dec, and extra approved leave uses them.</div>
+      <div className="lvx-muted">Each pay month has 1 free leave day. The unused ones are saved until {dayMonth(carry.until)}, and extra approved leave uses them.</div>
       {mine.current && <ThisMonthLine m={mine.current} />}
       {mine.months.length > 0 && (
         <div className="lvx-muted">{mine.months.map((m) => `${m.label}: ${m.away ? `away${m.ended > 0 ? ` (${m.ended} saved before leaving ended)` : ''}` : ''}${m.saved > 0 ? `+${m.saved} saved` : ''}${m.covered > 0 ? `${m.covered} used` : ''}${m.sandwich > 0 ? ` (${m.sandwich} sandwich day${m.sandwich === 1 ? '' : 's'} not counted)` : ''}${m.cut > 0 ? `${m.sandwich > 0 ? ' ' : ''}${m.cut} cut as LOP, no saved day used${m.late > 0 ? ` (${m.late} approved after the month closed)` : ''}` : ''}`).join(' · ')}</div>
@@ -302,7 +305,7 @@ export function MonthlyReport({ canExport, allowRelieved = false }) {
   }, [all, department, team]);
   const employeeNow = employees.some((e) => e.id === employee) ? employee : ''; // a pick that the year / type / department no longer has counts as "everyone"
   const monthKeys = data?.rows?.[0]?.months?.map((m) => m.month) || [];
-  // saved days expire on 31 Dec, so they are shown with this year only
+  // saved days end with the leave year, so they are shown with this year only
   const carry = useCarry({ includeRelieved: includeRelieved ? 1 : undefined }, year === new Date().getFullYear(), reload);
   const monthKey = month ? monthKeys.find((k) => k.endsWith(`-${month}`)) || '' : '';
   const monthName = (mm) => new Date(`2000-${mm}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long' });
@@ -388,7 +391,7 @@ export function MonthlyReport({ canExport, allowRelieved = false }) {
                   <th title={monthKey ? 'The whole year, not only this month' : undefined}>{monthKey ? 'Pending (year)' : 'Pending'}</th>
                   <th title={monthKey ? 'At the end of the year' : undefined}>Closing</th>
                   <th title="The balance on record today (this leave year)">Balance now</th>
-                  {carry && <th title="Saved leave days left now: free days saved from earlier pay months of this year, less what this month's approved leave uses (they expire on 31 Dec)">Carry forward left</th>}
+                  {carry && <th title={`Saved leave days left now: free days saved from earlier pay months of this year, less what this month's approved leave uses (they end on ${dayMonth(carry.until)})`}>Carry forward left</th>}
                 </tr>
               </thead>
               <tbody>

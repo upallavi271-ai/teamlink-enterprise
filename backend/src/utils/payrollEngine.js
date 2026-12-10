@@ -45,7 +45,7 @@ const PC = require('./payrollCycle');
 const ANL = require('./absentNoLeave');
 const REG = require('./payrollRegister');
 const LR = require('./payrollLeaveRule'); // leave that is not approved + carry-forward leave (founder 2026-11-25)
-const LC = require('./payrollLeaveCarry'); // the unused monthly free leave day, saved until 31 Dec
+const LC = require('./payrollLeaveCarry'); // the unused monthly free leave day, saved until the leave year ends
 
 const STATUSES = ['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'SYNCED_TO_ACCOUNTS', 'PAID'];
 const STATUS_LABEL = {

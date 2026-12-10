@@ -16,6 +16,7 @@ const E = require('../utils/payrollEngine');
 const PC = require('../utils/payrollCycle');
 const ANL = require('../utils/absentNoLeave');
 const D = require('../utils/attendanceDays');
+const LC = require('../utils/payrollLeaveCarry');
 const { toCsv, toXlsx } = require('../utils/tabularExport');
 
 const isAdmin = (u) => ['SUPER_ADMIN', 'ADMIN'].includes(u.role) || ['SUPER_ADMIN', 'ADMIN'].includes(u.hrmsRole);
@@ -56,7 +57,11 @@ module.exports = function registerPayrollCycle(router, { payrollEmployeeWhere })
   router.get('/cycle', async (req, res) => {
     const settings = await PC.getSettings({ fresh: true });
     const months = await monthRows(settings);
+    // the day this year's saved (carry-forward) leave ends: 15 Dec for 16th-15th months, 31 Dec for calendar months
+    const carryUntil = await LC.endsOn((months.find((m) => m.current) || {}).key || D.localDate(), settings);
+    const untilText = new Date(`${carryUntil}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
     res.json({
+      carryUntil,
       settings: { cycle: settings.cycle, absent: settings.absent, late: settings.late, unapproved: settings.unapproved, carry: settings.carry, saved: settings.saved },
       canEdit: isAdmin(req.user),
       months,
@@ -65,7 +70,7 @@ module.exports = function registerPayrollCycle(router, { payrollEmployeeWhere })
         cycle: 'A payroll month runs from the start day of the previous month to the day before it, and is named after the month it ends in.',
         absent: 'A working day absent with no leave applied counts as extra loss-of-pay days, valued from the monthly salary.',
         unapproved: 'A leave day that is applied but not approved counts as extra LOP days (2, like absent with no leave applied). One leave day a month is free, approved or not; an approved leave beyond it counts 1 LOP day.',
-        carry: 'Each pay period has 1 free leave day. The unused ones of the earlier pay periods of the same year are saved (carry forward) until 31 Dec and cover approved leave before any LOP is cut.',
+        carry: `Each pay period has 1 free leave day. The unused ones of the earlier pay periods of the same year are saved (carry forward) until ${untilText} and cover approved leave before any LOP is cut.`,
         late: 'Every N late arrivals in a payroll month count as LOP days (3 late = 1 LOP, 4 = 1, 5 = 1, 6 = 2). An approved late-coming request does not change the count.',
       },
     });
