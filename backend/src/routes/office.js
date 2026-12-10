@@ -1469,7 +1469,9 @@ function paymentDateFacts(r, txnDates) {
 }
 async function stampPayDays(rows) {
   const dates = await txnDatesFor(rows);
-  rows.forEach((r) => { r.payDay = paymentDateFacts(r, dates).date || null; });
+  // Founder 2026-12-10: the day "Mark paid" was clicked is not the day the money went out - old bills marked in December
+  // all showed under December. Only an entered date or the bank line counts; otherwise the bill date is used.
+  rows.forEach((r) => { const f = paymentDateFacts(r, dates); r.payDay = f.source === 'marked' ? null : (f.date || null); });
   return rows;
 }
 async function txnDatesFor(rows) {
