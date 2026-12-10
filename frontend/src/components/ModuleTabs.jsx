@@ -6,7 +6,7 @@ import TabStrip from './ui/TabStrip.jsx';
 // Tabs of the two ATS v3 modules (user, 2026-10-03 — five sidebar entries,
 // no more):
 //   Clients & Requirements   Clients | Requirements | Agreements   on /clients, /requirements, /agreements
-//   Reports & Team           Reports | Team | Call lists | More (Handover, Data quality)
+//   Reports & Team           Reports | Daily reports (Super Admin) | Team | Call lists | More (Handover, Data quality)
 //                            on /reports/ats (or /reports/my-results), /ats/team, /ats/followups ...
 // Drawn above the page by Shell.jsx; each tab follows its page's own view
 // permission (nav.js). One tab or none -> no bar.
@@ -20,6 +20,7 @@ const SAY = {
   '/ats/contract-staff': 'Placed contractors and temp staff: timesheets, shifts, pay and bill, billing files and the VMS of the client.',
   '/reports/ats': 'Numbers for hiring: requirements, candidates, interviews, joinings and money.',
   '/reports/my-results': 'Your own numbers: what you sent, interviews, selections and joinings.',
+  '/ats/daily-reports': 'Every team lead\'s and the BDE team\'s report of the day, on one page.',
   '/ats/team': 'The team: who has how much work, assignments, tasks and follow-ups.',
   '/ats/handover': 'Hand a leaving or moving recruiter\'s candidates and requirements to someone else.',
   '/ats/call-lists': 'Sheets of contacts split among recruiters, who call their own block.',
@@ -33,7 +34,7 @@ const BARS = [
   {
     label: 'Reports & Team',
     tabs: REPORTS_TEAM_TABS,
-    on: ['/reports/ats', '/reports/my-results', '/reports/job-portal', '/ats/team', '/ats/followups', '/ats/settings', '/ats/handover', '/ats/call-lists', '/ats/data-quality', '/ats/scheduled-messages'],
+    on: ['/reports/ats', '/reports/my-results', '/reports/job-portal', '/ats/daily-reports', '/ats/team', '/ats/followups', '/ats/settings', '/ats/handover', '/ats/call-lists', '/ats/data-quality', '/ats/scheduled-messages'],
     // Follow-ups is a view of the Team tab; Job Portal Reports a tab of ATS Reports.
     alias: { '/ats/followups': '/ats/team', '/reports/job-portal': '/reports/ats' },
   },

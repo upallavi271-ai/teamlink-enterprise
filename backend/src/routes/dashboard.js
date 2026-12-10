@@ -1683,6 +1683,11 @@ const dayReportFail = (err, res, next) => {
 };
 router.get('/ats/home/day-report', ...ATS_BOARD_GUARDS, async (req, res, next) => {
   try {
+    // the Daily reports page: which teams have a report (the Super Admin's own login only; each report is then asked for with asUser)
+    if (req.query.part === 'teams') {
+      if (req.viewAs || req.actingAs || req.user.role !== 'SUPER_ADMIN' || req.user.hrSuper) return res.status(403).json({ error: 'Only a Super Admin can open every team\u2019s report.' });
+      return res.json({ list: await dayReports.reportTeams() });
+    }
     if (req.query.part === 'campaigns') return res.json(await asBoardSubject(req, (u) => dayReports.campaignsFor(u, req.query)));
     const out = await asBoardSubject(req, (u) => dayReports.report(u, req.query));
     return res.json({ ...out, mayEdit: !req.viewAs && !(req.query.asUser && String(req.query.asUser) !== String(req.user.id)) });

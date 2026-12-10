@@ -9,18 +9,18 @@ import './dayReport.css';
 // open cheyagane ventane vallaki kavalsina data, sir vallani adige data akkade kanipinchali"). A department team lead sees their day (TeamDay), the
 // BDE team lead their BDEs over any dates (BdeDay). The numbers come from TeamLink (backend utils/dayReports.js); only what TeamLink cannot know is
 // typed. "Copy" gives the same WhatsApp message they send today.
-const URL = '/dashboard/ats/home/day-report';
-const plus = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
-const istToday = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+export const URL = '/dashboard/ats/home/day-report';
+export const plus = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+export const istToday = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const dmy = (d) => (d ? `${d.slice(8, 10)}-${d.slice(5, 7)}-${d.slice(0, 4)}` : '');
 const nice = (d) => (d ? `${+d.slice(8, 10)} ${MONTHS[+d.slice(5, 7) - 1].slice(0, 3)}` : '');
 const days = (n) => `${n} ${n === 1 ? 'day' : 'days'}`;
 const groupBy = (list, f) => { const m = new Map(); list.forEach((x) => { const k = f(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return [...m.entries()]; };
 const fail = (e, fallback) => (e && e.response && e.response.data && e.response.data.error) || fallback;
-const tick = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+export const tick = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 
-function CopyBtn({ label, make }) {
+export function CopyBtn({ label, make }) {
   const [said, setSaid] = useState('');
   const go = async () => {
     let ok = false;
@@ -40,7 +40,7 @@ const TILES = [
 const typedLines = (t) => String(t || '').split('\n').map((x) => x.trim()).filter(Boolean);
 // "M.Tech CSE - 3" counts 3, a line with no number counts 1
 const lineCount = (l) => { const m = /[-–:]\s*(\d{1,3})\s*$/.exec(l); return m ? +m[1] : 1; };
-const typedCount = (t) => typedLines(t).reduce((n, l) => n + lineCount(l), 0);
+export const typedCount = (t) => typedLines(t).reduce((n, l) => n + lineCount(l), 0);
 const short = (v) => String(v || '').replace(/\s+/g, ' ').trim();
 const subjectOf = (x) => [short(x.qual), short(x.spec)].filter(Boolean).join(' ') || short(x.job);
 const placeOf = (x) => [short(x.client), short(x.loc)].filter(Boolean).join(' - ');
@@ -48,7 +48,7 @@ const IV_WORDS = [['Waiting for feedback', 'Waiting for Feedback'], ['Selected',
 const ivLines = (list, word = (x) => x.iv) => IV_WORDS.map(([k, l]) => [l, list.filter((x) => word(x) === k).length]).filter(([, n]) => n).map(([l, n]) => `${l} - ${n}`);
 
 const teamName = (d) => `${d.team} Team${d.letter ? ` ${d.letter}` : ''}`;
-function teamText(d, typed) {
+export function teamText(d, typed) {
   const n = (k) => (d.items[k] || []).length + typedCount(typed.lines[k]);
   const edu = /education/i.test(d.team);
   const monthWord = MONTHS[+d.day.slice(5, 7) - 1];
@@ -262,8 +262,8 @@ function CandRows({ title, list }) {
   );
 }
 
-function TeamDay({ d, day, setDay, reload, mayEdit, asUser, setTeam }) {
-  const [open, setOpen] = useState('');
+function TeamDay({ d, day, setDay, reload, mayEdit, asUser, setTeam, tile = '' }) {
+  const [open, setOpen] = useState(tile); // the number that is open
   const [tab, setTab] = useState('');
   const [seat, setSeat] = useState('');
   const [typed, setTyped] = useState(d.typed);
@@ -291,7 +291,7 @@ function TeamDay({ d, day, setDay, reload, mayEdit, asUser, setTeam }) {
       <div className="dr-head">
         <h3>{d.team}{d.letter ? ` Team ${d.letter}` : ' team'} report</h3>
         <div className="dr-bar">
-          {d.teams.length > 1 && d.teams.map((t) => <button key={t} type="button" className={`btn btn-sm${d.letter === t ? ' btn-primary' : ''}`} aria-pressed={d.letter === t} onClick={() => { if (!dirty || window.confirm('What you typed is not saved. Leave it?')) { setSeat(''); setTeam(t); } }}>Team {t}</button>)}
+          {setTeam && d.teams.length > 1 && d.teams.map((t) => <button key={t} type="button" className={`btn btn-sm${d.letter === t ? ' btn-primary' : ''}`} aria-pressed={d.letter === t} onClick={() => { if (!dirty || window.confirm('What you typed is not saved. Leave it?')) { setSeat(''); setTeam(t); } }}>Team {t}</button>)}
           <button type="button" className="btn btn-sm" onClick={() => go(plus(day, -1))} aria-label="The day before">‹</button>
           <input type="date" value={day} max={d.today} onChange={(e) => go(e.target.value)} aria-label="Day" />
           <button type="button" className="btn btn-sm" onClick={() => go(plus(day, 1))} disabled={day >= d.today} aria-label="The next day">›</button>
@@ -423,7 +423,7 @@ const presets = (t) => {
   return [['Today', t, t], ['Yesterday', plus(t, -1), plus(t, -1)], ['This week', mon, t], ['This month', `${t.slice(0, 7)}-01`, t]];
 };
 
-function bdeText(d, people) {
+export function bdeText(d, people) {
   const one = d.from === d.to ? dmy(d.from) : `${dmy(d.from)} to ${dmy(d.to)}`;
   const word = d.from === d.to && d.from === d.today ? 'Today' : 'Total';
   return groupBy(people, (p) => p.dept).map(([dept, ps]) => {
@@ -463,6 +463,7 @@ function Agreements({ d, list, people, nameOf, mayEdit, onSaved }) {
     const c = d.clients.find((x) => x.name.trim().toLowerCase() === ed.name.trim().toLowerCase());
     put({ id: ed.id || undefined, clientId: ed.clientId || (c && c.id) || undefined, name: ed.name, bdeId: ed.bdeId, status: ed.status, via: ed.via, expectedOn: ed.expectedOn, note: ed.note });
   };
+  const old = (d.oldUnsigned || []).filter((c) => c.jobs && people.some((p) => p.id === c.b || p.dept === c.dept));
   const set = (k) => (e) => setEd({ ...ed, [k]: e.target.value });
   return (
     <div className="dr-box">
@@ -505,7 +506,13 @@ function Agreements({ d, list, people, nameOf, mayEdit, onSaved }) {
           </tbody>
         </table>
       </div>
-      {d.unsignedIdle > 0 && <div className="dr-soft">{d.unsignedIdle} more clients have no signed agreement and no open requirement, so they are not listed.</div>}
+      <div className="dr-soft">On process: from the day a new client says interested until the agreement is signed.</div>
+      {old.length > 0 && (
+        <details className="dr-soft">
+          <summary>{old.length} old {old.length === 1 ? 'client works' : 'clients work'} with us without a signed agreement in TeamLink (not counted above)</summary>
+          {old.map((c) => <div key={c.id}><Link to={`/clients/${c.id}`}>{c.name}</Link> · {nameOf(c.b)} · {c.jobs} open</div>)}
+        </details>
+      )}
     </div>
   );
 }
@@ -605,7 +612,7 @@ function BdeDay({ d, range, setRange, reload, mayEdit, asUser }) {
   const none = d.noProfile.filter(inDept);
   const inDays = (s) => s >= d.from && s <= d.to;
   const rowsOf = (m, has) => {
-    if (m === 'proc') return agr.filter((a) => a.status === 'On process' && has(a));
+    if (m === 'proc') return agr.filter((a) => ['Interested', 'On process'].includes(a.status) && has(a)); // until it is signed
     if (m === 'yes') return agr.filter((a) => a.status === 'Interested' && has(a));
     if (m === 'no') return agr.filter((a) => a.status === 'Not interested' && inDays(a.statusOn) && has(a));
     if (m === 'none') return none.filter(has);
@@ -735,13 +742,14 @@ function BdeDay({ d, range, setRange, reload, mayEdit, asUser }) {
   );
 }
 
-// the card itself: it asks the server which report this login has, and draws nothing when it has none
-export default function DayReport({ asUser = '' }) {
-  const [range, setRange] = useState(() => ({ from: istToday(), to: istToday() }));
+// the card itself: it asks the server which report this login has, and draws nothing when it has none.
+// day / team / tile: the Daily reports page (pages/ats/DailyReports.jsx) says which day and team, and which number opens first
+export default function DayReport({ asUser = '', day = '', team: fixedTeam, tile = '' }) {
+  const [range, setRange] = useState(() => ({ from: day || istToday(), to: day || istToday() }));
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [n, setN] = useState(0);
-  const [team, setTeam] = useState('');
+  const [team, setTeam] = useState(fixedTeam || '');
   useEffect(() => {
     let alive = true;
     api.get(URL, { params: { from: range.from, to: range.to, ...(team ? { team } : {}), ...(asUser ? { asUser } : {}) } })
@@ -751,9 +759,9 @@ export default function DayReport({ asUser = '' }) {
   }, [range.from, range.to, asUser, team, n]);
   const reload = () => setN((x) => x + 1);
   if (error) return <div className="notice red">{error} <button type="button" className="link-btn" onClick={reload}>Try again</button></div>;
-  if (!data || !data.kind) return null;
+  if (!data || !data.kind) return day && !data ? <div className="small-muted">Loading the report…</div> : null;
   const mayEdit = !!data.mayEdit;
   return data.kind === 'bde'
     ? <BdeDay d={data} range={range} setRange={setRange} reload={reload} mayEdit={mayEdit} asUser={asUser} />
-    : <TeamDay d={data} day={range.from} setDay={(v) => setRange({ from: v, to: v })} reload={reload} mayEdit={mayEdit} asUser={asUser} setTeam={setTeam} />;
+    : <TeamDay d={data} day={range.from} setDay={(v) => setRange({ from: v, to: v })} reload={reload} mayEdit={mayEdit} asUser={asUser} setTeam={fixedTeam === undefined ? setTeam : null} tile={tile} />;
 }

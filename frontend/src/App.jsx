@@ -63,6 +63,7 @@ const CandidateDuplicates = lazy(() => import('./pages/CandidateDuplicates.jsx')
 const CandidateHome = lazy(() => import('./pages/CandidateHome.jsx'));
 const AtsDashboard = lazy(() => import('./pages/ats/AtsDashboard.jsx'));
 const Team = lazy(() => import('./pages/ats/Team.jsx'));
+const DailyReports = lazy(() => import('./pages/ats/DailyReports.jsx')); // Reports & Team -> Daily reports: every team's report of the day (2026-12-10)
 const RecruiterHandover = lazy(() => import('./pages/ats/RecruiterHandover.jsx')); // Reports & Team -> Handover (2026-11-10)
 const AiCallingPage = lazy(() => import('./components/aicalling/AiCallingPage.jsx')); // Exotel AI Calling (a tab of Reports & Team)
 const FollowUpsRoute = lazy(() => import('./pages/ats/FollowUps.jsx').then((m) => ({ default: m.FollowUpsRoute })));
@@ -409,6 +410,7 @@ export default function App() {
             The route did not exist, so logging in as one hit a dead page. */}
         <Route path="my-applications" element={<CandidateHome />} />
         <Route path="ats/team" element={<Team />} />
+        <Route path="ats/daily-reports" element={<DailyReports />} />
         <Route path="ats/handover" element={<RecruiterHandover />} />
         <Route path="ats/ai-calling" element={<AiCallingPage />} />
         {/* ATS → Reports & Team → Settings: links to Administration only (layout v3). */}

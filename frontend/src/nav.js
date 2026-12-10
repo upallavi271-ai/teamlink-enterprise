@@ -214,6 +214,8 @@ export const REPORTS_TEAM_TABS = [
   // ATS Reports; a login without it (a recruiter) gets "My Results" instead.
   leaf('📊', '/reports/ats', 'Reports', [['reports', 'ATS Reports', 'view']], 'ats'),
   leaf('📊', '/reports/my-results', 'My Results', [['reports', 'My Results', 'view']], 'ats', [['reports', 'ATS Reports', 'view']]),
+  // DAILY REPORTS (founder 2026-12-10): every team lead's and the BDE team's report of the day on one page; Super Admin logins only
+  { ...leaf('🗒️', '/ats/daily-reports', 'Daily reports', null, 'ats'), when: (u) => !!u && u.role === 'SUPER_ADMIN' && !u.hrSuper },
   leaf('👥', '/ats/team', 'Team', [['recruiterbde', 'Team View', 'view']]),
   // RECRUITER HANDOVER (founder 2026-11-10): hand a leaving / moving recruiter's candidates to another (pages/ats/RecruiterHandover.jsx)
   leaf('🔁', '/ats/handover', 'Handover', [['recruiterbde', 'Team View', 'assign']]),
@@ -270,7 +272,7 @@ export const ATS_ITEMS = [
 // the detail pages.
 export const MODULE_PATHS = {
   'clients-req': /^\/(clients|requirements|agreements|ats\/contract-staff)(\/|$)/,
-  'reports-team': /^\/(reports\/(ats|my-results|job-portal)|ats\/(team|settings|followups))(\/|$)/,
+  'reports-team': /^\/(reports\/(ats|my-results|job-portal)|ats\/(team|settings|followups|daily-reports))(\/|$)/,
 };
 export function moduleOfPath(pathname) {
   return Object.keys(MODULE_PATHS).find((k) => MODULE_PATHS[k].test(pathname)) || null;
