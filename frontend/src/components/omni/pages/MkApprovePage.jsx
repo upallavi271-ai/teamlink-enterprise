@@ -178,7 +178,7 @@ export default function MkApprovePage() {
           <div className="mki-grid">
             {picsMine.map((p) => (
               <div key={p.id} className="card mki-card">
-                <MkImg id={p.id} alt={p.title} video={p.kind === 'video'} style={{ aspectRatio: p.aspect.replace(':', ' / '), ...(p.kind === 'video' ? { objectFit: 'contain', background: '#000' } : {}) }} />
+                <MkImg id={p.id} lazy alt={p.title} video={p.kind === 'video'} style={{ aspectRatio: p.aspect.replace(':', ' / '), ...(p.kind === 'video' ? { objectFit: 'contain', background: '#000' } : {}) }} />
                 <b style={{ fontSize: 11.5, marginTop: 6 }}>{p.title}</b>
                 <small style={{ color: 'var(--muted)', fontSize: 9.5 }}>By {p.createdByName}{p.headline ? ` · “${p.headline}”` : ''}{p.demo ? ' · sandbox sample' : ''}</small>
                 <small style={{ fontSize: 9.5 }}>Asked for: {p.prompt}</small>

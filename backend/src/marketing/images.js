@@ -976,6 +976,18 @@ async function file(u, id) {
   const p = path.join(dir(), path.basename(g.r.file));
   return fs.existsSync(p) ? { path: p, mime: g.r.mime, name: `${g.r.title || 'picture'}.${EXT[g.r.mime] || 'png'}` } : null;
 }
+// a small copy for the lists (about 50 KB instead of about 1 MB), kept in memory until the picture changes
+const smalls = new Map();
+async function smallCopy(f) {
+  const st = await fs.promises.stat(f.path); const key = `${f.path}|${st.mtimeMs}|${st.size}`;
+  let buf = smalls.get(key);
+  if (!buf) {
+    const sharp = require('sharp'); // eslint-disable-line global-require
+    buf = await sharp(f.path).rotate().resize({ width: 640, height: 640, fit: 'inside', withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
+    smalls.set(key, buf); if (smalls.size > 300) smalls.delete(smalls.keys().next().value);
+  }
+  return buf;
+}
 // the public link: approved pictures only, signature checked in constant time
 async function publicFile(id, sig, ext = '') {
   await ensure();
@@ -1082,7 +1094,7 @@ async function decide(u, id, approve, note) {
 async function setNote(id, note) { await ensure(); await S.run(`UPDATE "${TABLE}" SET note = ?, updatedAt = ? WHERE id = ?`, S.clip(note, 300) || null, Date.now(), id); }
 async function saveSpec(id, spec) { await ensure(); await S.run(`UPDATE "${TABLE}" SET spec = ?, updatedAt = ? WHERE id = ?`, JSON.stringify(spec), Date.now(), id); }
 
-module.exports = {
+module.exports = { smallCopy,
   setNote, saveSpec, heroPicture, isAiPicture,
   ensure, STYLES, ASPECTS, status, testConnection, meta, list, create, getJob, saveVideo, saveUpload, createBanner, reviseBanner, editPicture, changeLogo, logoWhy, finishPic, versionFile, versionOf, renderBanner, looksLikePrompt, bannerMeta, getRow, rawRow, rawFile, file, publicFile, update, remove, submit,
   cloudflareImage: { cfOne, fluxPrompt, DEFAULT_MODEL: CF_DEFAULT_MODEL, FALLBACK_MODEL: CF_FALLBACK_MODEL, resetKlein: () => { kleinFailedAt = 0; } }, // exported for the tests

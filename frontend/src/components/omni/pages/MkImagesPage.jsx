@@ -154,7 +154,7 @@ export default function MkImagesPage() {
           <div className="mki-grid">
             {shown.map((it) => (
               <div key={it.id} className="card mki-card">
-                <div style={{ aspectRatio: ratio(it.aspect), overflow: 'hidden', borderRadius: 10, cursor: 'zoom-in' }}><MkImg id={it.id} ver={it.version > 1 ? it.version : 0} alt={it.title} style={{ height: '100%' }} onClick={() => setView(it)} /></div>
+                <div style={{ aspectRatio: ratio(it.aspect), overflow: 'hidden', borderRadius: 10, cursor: 'zoom-in' }}><MkImg id={it.id} lazy ver={it.version > 1 ? it.version : 0} alt={it.title} style={{ height: '100%' }} onClick={() => setView(it)} /></div>
                 <b style={{ fontSize: 11.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 8 }} title={it.title}>{it.title}</b>
                 <div style={{ margin: '3px 0', display: 'flex', gap: 4, flexWrap: 'wrap' }}><MkStatus status={it.status} /><ClientChip cr={it.clientReview} /></div>
                 <small style={{ color: 'var(--muted)', fontSize: 9.5 }}>{STYLE_WORDS[it.style] || it.style} · {it.aspect}{it.withLogo ? ' · logo' : ''}{it.uses && it.uses.campaigns ? ` · in ${it.uses.campaigns} campaign${it.uses.campaigns === 1 ? '' : 's'}, sent to ${it.uses.recipients} people` : ''}{it.demo ? ' · sample' : ''} · {fmtDateTime(it.createdAt)}{!it.mine ? ` · ${it.createdByName}` : ''}</small>

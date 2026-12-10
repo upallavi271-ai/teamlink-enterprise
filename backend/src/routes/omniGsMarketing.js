@@ -200,8 +200,12 @@ router.get('/images/jobs/:id', mustWrite, wrap(async (req, res) => send(res, Img
 router.get('/images/:id/file', wrap(async (req, res) => {
   const f = await Img.file(req.user, req.params.id);
   if (!f) return res.status(404).json({ error: 'This picture was not found.' });
-  res.setHeader('Content-Type', f.mime);
   res.setHeader('Cache-Control', 'private, max-age=600');
+  if (req.query.size === 'small' && /^image\//.test(f.mime)) { // the lists ask for a small copy; if it cannot be made, the picture itself is sent
+    const buf = await Img.smallCopy(f).catch(() => null);
+    if (buf) { res.setHeader('Content-Type', 'image/webp'); return res.send(buf); }
+  }
+  res.setHeader('Content-Type', f.mime);
   if (req.query.download === '1') res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(f.name)}"`);
   return res.sendFile(f.path);
 }));
