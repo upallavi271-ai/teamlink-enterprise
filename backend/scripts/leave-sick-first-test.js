@@ -32,6 +32,7 @@ const SF = require('../src/utils/sickFirst');
 const LM = require('../src/utils/leaveMonths');
 const leaveDays = require('../src/utils/leaveDays');
 const PC = require('../src/utils/payrollCycle');
+const C = require('../src/utils/payrollLeaveCarry');
 
 let pass = 0; let fail = 0;
 const ok = (cond, name, extra = '') => { if (cond) { pass += 1; console.log(`  ok   ${name}`); } else { fail += 1; console.log(`  FAIL ${name} ${String(typeof extra === 'string' ? extra : JSON.stringify(extra)).slice(0, 700)}`); } };
@@ -307,10 +308,20 @@ async function mk(tag, role) {
     // founder 2026-12-09, Keerthana 19 Oct: "the 19th leave is not approved, that is 2 LOP for only the 19th": a leave approved only after its pay month
     // closed is not approved for that month - LOP, never a saved day, even though that month has no payslip
     const cl = r.body.rows[cutL.e.id];
-    ok(cl && cl.saved === idleS - 1 && monthOf(cl) && monthOf(cl).cut === 1 && monthOf(cl).late === 1 && !monthOf(cl).covered, 'approved after the month closed: the extra day is LOP, no saved day used', [idleS, cl]);
-    const mx = r.body.rows[mixP.e.id];
+    ok(cl && cl.saved === idleS - 2 && monthOf(cl) && !monthOf(cl).cut && monthOf(cl).covered === 1, 'approved late but no payslip LOP: it is an approval, the extra day uses a saved day', [idleS, cl]);
+    for (const x of [cutL, mixP]) await prisma.payslip.create({ data: { employeeId: x.e.id, month: `${Y}-05`, basic: 0, hra: 0, allowances: 0, deductions: 0, netPay: 0, lopDays: 2 } });
+    r = await call(hr.t, 'GET', '/leave/carry-forward');
+    const cl2 = r.body.rows[cutL.e.id];
+    ok(cl2 && cl2.saved === idleS - 1 && monthOf(cl2) && monthOf(cl2).cut === 1 && monthOf(cl2).late === 1 && !monthOf(cl2).covered, 'approved late and salary cut LOP: that day is the LOP, no saved day used', [idleS, cl2]);
+    const mx = r.body.rows[mixP.e.id]; // with the payslip LOP of 2 added above
     ok(mx && mx.saved === idleS - 2 && monthOf(mx) && monthOf(mx).used === 3 && monthOf(mx).late === 1 && monthOf(mx).cut === 1 && monthOf(mx).covered === 1 && !monthOf(mx).sandwich, 'Sunday between an approved leave and a not-approved one: the Sunday uses a saved day, the not-approved day is LOP (no saved day)', [idleS, mx]);
-    await prisma.payslip.deleteMany({ where: { employeeId: cutP.e.id } });
+    // founder 2026-12-10, Priyanka P: the payslip's LOP was late coming, not leave - listed months count as nothing
+    await prisma.appSetting.upsert({ where: { key: C.NOT_LEAVE_KEY }, update: { value: JSON.stringify([{ employeeId: cutP.e.id, month: `${Y}-05` }]) }, create: { key: C.NOT_LEAVE_KEY, value: JSON.stringify([{ employeeId: cutP.e.id, month: `${Y}-05` }]) } });
+    r = await call(hr.t, 'GET', '/leave/carry-forward');
+    const nl2 = r.body.rows[cutP.e.id];
+    ok(nl2 && nl2.saved === idleS - 2 && monthOf(nl2) && !monthOf(nl2).cut && monthOf(nl2).covered === 1, 'payslip LOP listed as not for leave (late coming): the extra day uses a saved day', [idleS, nl2]);
+    await prisma.appSetting.deleteMany({ where: { key: C.NOT_LEAVE_KEY } });
+    await prisma.payslip.deleteMany({ where: { employeeId: { in: [cutP.e.id, cutL.e.id, mixP.e.id] } } });
     await carryFrom(`${Y}-01`);
     await wait(3500);
     await prisma.appSetting.deleteMany({ where: { key: PC.CARRY_KEY } });

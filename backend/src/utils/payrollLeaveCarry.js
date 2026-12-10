@@ -13,12 +13,16 @@
 //       1. G Keerthi 21 Oct: "lop cut to that day so its not saved leave consider" - the LOP days on that month's payslip already paid for
 //          the extra leave, so they use no saved day (the payslip LOP is the cap; a month with no payslip yet cuts nothing);
 //       2. Keerthana 19 Oct: "the 19th leave is not approved, that case is 2 LOP for only the 19th" - a leave approved AFTER its pay period
-//          closed (the 15th) counts as not approved for that month: LOP, never a saved day;
+//          closed (the 15th) counts as not approved WHEN SALARY CUT LOP for that month: those days are the LOP and use no saved day.
+//          When the payslip has no LOP (or there is no payslip) a late approval is an approval (founder 2026-12-10, Priyanka P Oct: "the 4
+//          carry forward leaves are approved and no LOP");
 //       3. what is left (approved in time, not cut by the payslip) is paid from the saved days, as before.
 //     A not-approved day is priced at the unapproved rule's days (2 LOP: settings.unapproved.days) when the payslip LOP is shared out, and a Sunday /
 //     holiday that sits between an approved-in-time leave and a not-approved one IS counted (founder 2026-12-09, Keerthana: "17 free, 18 saved leave,
 //     19 not approved = 2 LOP for only the 19th", saved days 1.5): it is paid from a saved day, the not-approved day carries the 2 LOP.
-//     The month shows `cut` (days that used no saved day) and `late` (how many of them were approved after the month closed);
+//     The month shows `cut` (days that used no saved day) and `late` (how many of them were approved after the month closed).
+//     A payslip's LOP can be for late coming rather than leave (founder 2026-12-10, Priyanka P May): such months are listed in the app setting
+//     NOT_LEAVE_KEY ({ employeeId, month }) and their payslip LOP then counts as nothing here;
 //   * an approved leave beyond this period's free day is paid from the saved days first, and only then cut as LOP (payrollLeaveRule.js).
 // Worked out, never stored: for each earlier pay period of the year (cycle-aware: utils/payrollCycle.js) the approved leave days the person took
 // (utils/attendanceDays.js rows, the same ones payroll reads), starting with the period the person had joined by:
@@ -35,8 +39,15 @@ const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const pad = (n) => String(n).padStart(2, '0');
 const cache = new Map();
 const TTL_MS = 5 * 60 * 1000;
+const NOT_LEAVE_KEY = 'leave.carry.lopNotForLeave';
 
-// Map(employeeId -> { used, sandwich, late, issued, slipLop, onRoll, from, to }) for ONE earlier payroll month (`late`: counted leave days whose approval came after the month closed;
+// -> Set("employeeId|month"): payslip months whose LOP was not for leave
+async function notLeaveLop() {
+  const row = await prisma.appSetting.findUnique({ where: { key: NOT_LEAVE_KEY } }).catch(() => null);
+  try { return new Set(JSON.parse((row && row.value) || '[]').map((x) => `${x.employeeId}|${x.month}`)); } catch { return new Set(); }
+}
+
+// Map(employeeId -> { used, sandwich, mix, late, issued, slipLop, onRoll, from, to }) for ONE earlier payroll month (`mix`: sandwich days between an in-time and a late leave; `late`: counted leave days whose approval came after the month closed;
 // `issued` / `slipLop`: that month's payslip and the LOP days on it). skipSandwich: sandwich days are not counted in `used` (`sandwich` = how many were left out).
 async function usedIn(employees, q, policy, settings, skipSandwich = false) {
   const cycle = PC.cycleOf(q, settings.cycle);
@@ -57,19 +68,20 @@ async function usedIn(employees, q, policy, settings, skipSandwich = false) {
       const counted = rows.filter((r) => r.counted && (Number(r.leave) || 0) > 0).sort((a, b) => (a.date < b.date ? -1 : (a.date > b.date ? 1 : 0)));
       const real = counted.filter((r) => !r.sandwich);
       const lateRow = (r) => lateOn(e.id, r.date);
-      // a sandwich day between an approved-in-time leave and a not-approved one is counted (paid from a saved day); between two of the same kind it is left out
+      // a sandwich day between an approved-in-time leave and a late one (`mix`) is counted only when salary cut LOP that month (see carryIn); others are left out
       const mixed = (r) => {
         const before = [...real].reverse().find((x) => x.date < r.date);
         const after = real.find((x) => x.date > r.date);
         return !!before && !!after && lateRow(before) !== lateRow(after);
       };
-      const left = skipSandwich ? counted.filter((r) => r.sandwich && !mixed(r)) : [];
+      const left = skipSandwich ? counted.filter((r) => r.sandwich) : [];
       const kept = counted.filter((r) => !left.includes(r));
       const used = r2(kept.reduce((n, r) => n + (Number(r.leave) || 0), 0));
+      const mix = r2(left.filter(mixed).reduce((n, r) => n + (Number(r.leave) || 0), 0));
       const late = r2(kept.filter((r) => !r.sandwich && lateRow(r)).reduce((n, r) => n + (Number(r.leave) || 0), 0));
       const sandwich = r2(left.reduce((n, r) => n + (Number(r.leave) || 0), 0));
       const joined = e.dateOfJoining ? new Date(e.dateOfJoining).toISOString().slice(0, 10) : null;
-      const v = { used, sandwich, late, onRoll: !joined || joined <= cycle.to, from: cycle.from, to: cycle.to };
+      const v = { used, sandwich, mix, late, onRoll: !joined || joined <= cycle.to, from: cycle.from, to: cycle.to };
       cache.set(`${q}|${cycle.from}|${cycle.to}|${skipSandwich ? 's' : ''}|${e.id}`, { t: now, v });
       out.set(e.id, v);
     });
@@ -91,6 +103,7 @@ async function carryIn(employees, month, policy, settings) {
   const gaps = await D.rejoinGapsFor(prisma, employees.map((e) => e.id));
   const drawFrom = settings.carry && settings.carry.effectiveFrom ? String(settings.carry.effectiveFrom) : null; // saved days are used from this payroll month
   const unDays = Number(settings.unapproved && settings.unapproved.days) > 0 ? Number(settings.unapproved.days) : 2; // LOP a not-approved leave day costs
+  const notLeave = await notLeaveLop();
   for (let i = 1; i < m; i += 1) {
     const q = `${y}-${pad(i)}`;
     if (lm.countFrom && q < lm.countFrom) continue; // eslint-disable-line no-continue
@@ -110,21 +123,25 @@ async function carryIn(employees, month, policy, settings) {
       let covered = 0;
       let cut = 0;
       let late = 0;
-      if (u.used <= free) saved = r2(free - u.used);
+      const before = !!(drawFrom && q < drawFrom); // no saved days in pay yet: the payslip says what salary cut
+      const lop = before && u.issued && !notLeave.has(`${e.id}|${q}`) ? u.slipLop || 0 : 0; // LOP salary cut that can be for leave
+      const mix = lop > 0 ? u.mix || 0 : 0;
+      const taken = r2(u.used + mix);
+      if (taken <= free) saved = r2(free - taken);
       else {
-        const extra = r2(u.used - free);
+        const extra = r2(taken - free);
         let rest = extra;
-        if (drawFrom && q < drawFrom) { // no saved days in pay yet: leave approved after the month closed is not approved (LOP), and the payslip's LOP already paid for the rest
-          late = Math.min(extra, u.late || 0);
+        if (before) {
+          late = Math.min(extra, u.late || 0, lop); // approved after the month closed is "not approved" only as far as salary really cut LOP
           rest = r2(extra - late);
-          const slipLeft = u.issued ? Math.max(0, r2((u.slipLop || 0) - late * unDays)) : 0; // the payslip LOP not already explained by the not-approved days (priced at 2 each)
+          const slipLeft = Math.max(0, r2(lop - late * unDays)); // the payslip LOP not already explained by the not-approved days (priced at 2 each)
           cut = r2(late + Math.min(rest, slipLeft));
           rest = r2(extra - cut);
         }
         covered = Math.min(st.saved, rest);
       }
       st.saved = r2(st.saved + saved - covered);
-      st.months.push({ month: q, label: PC.cycleOf(q, lm.cycle).label, from: u.from, to: u.to, used: u.used, sandwich: u.sandwich, saved, covered, cut, late });
+      st.months.push({ month: q, label: PC.cycleOf(q, lm.cycle).label, from: u.from, to: u.to, used: taken, sandwich: r2(u.sandwich - mix), saved, covered, cut, late });
     });
   }
   return res;
@@ -164,4 +181,4 @@ async function thisMonth(employees, month, policy, settings, carry) {
   return out;
 }
 
-module.exports = { carryIn, thisMonth };
+module.exports = { carryIn, thisMonth, NOT_LEAVE_KEY };
