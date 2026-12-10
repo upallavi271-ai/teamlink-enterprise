@@ -1,6 +1,9 @@
 // ---------------------------------------------------------------------------
 // Knowledge Transfer — AI Weekly Idea Contribution.
 //
+// KT Sessions (the "Log KT Session" button and the list under the tabs) were removed from this screen (founder
+// 2026-12-10). The saved sessions and /api/kt are kept.
+//
 // Every employee submits 3 unique HRMS-improvement ideas per week. Submitting
 // runs the idea through the server-side AI (backend/src/utils/ideaAi.js),
 // which screens it for duplicates and scores the unique ones on five named
@@ -15,22 +18,16 @@
 
 import { useEffect, useState } from 'react';
 import api from '../../api';
-import { useAuth } from '../../context/AuthContext.jsx';
 import TabsPage from '../../components/TabsPage.jsx';
 import {
   Panel, PanelHead, QaRow, Modal, ScopeNote, Status,
 } from '../../components/proto.jsx';
-import { isHR as hasHrmsAdmin, canDecideServices, canManageServices } from '../../permissions';
-import AudiencePicker, { DeliverVia, audienceReady, useAudienceOptions } from '../../components/AudiencePicker.jsx';
-import {
-  ComposeModal, Field, Row, AiAssist, ResultNote, useSubmit,
-} from '../../components/ComposeForm.jsx';
+import { ComposeModal, Field } from '../../components/ComposeForm.jsx';
 import Combo from '../../components/Combo.jsx';
-import PeopleFilterBar, { OPENING_PEOPLE_FILTERS, peopleMatches, peopleOptions, statusOptions, textMatches } from '../../components/PeopleFilterBar.jsx';
+import PeopleFilterBar, { OPENING_PEOPLE_FILTERS, peopleMatches, peopleOptions, textMatches } from '../../components/PeopleFilterBar.jsx';
 import EmployeeStatusTag, { HiddenLeftNote } from '../../components/EmployeeStatusTag.jsx';
 import Pager, { usePaged } from '../../components/Pager.jsx';
 import { ListEmpty } from '../../components/ui/ListFilters.jsx';
-import DataIoBar from '../../components/dataio/DataIoBar.jsx';
 
 // The filter bars below offer the person filters (Employee name / ID,
 // Department, Role, Employee status) only when the list actually holds more
@@ -58,67 +55,6 @@ function EmployeeCell({ name, code, employee }) {
   return <>{name} <span className="cell-muted">({code})</span><EmployeeStatusTag employee={employee} /></>;
 }
 
-// --- Log KT Session (/api/kt) ------------------------------------------------
-// The reference compose layout. A lead who may create for others picks the
-// presenter and sends the session to one person, several people, one or MANY
-// departments, or everyone in scope — one KT row per recipient (From =
-// presenter, To = that recipient). Anyone else logs a session of their own.
-function LogKtModal({ canSend, me, onClose, onSaved }) {
-  const { opts } = useAudienceOptions();
-  const [form, setForm] = useState({ topic: '', detail: '', from: '', toName: '', date: new Date().toISOString().slice(0, 10) });
-  const [audience, setAudience] = useState({ mode: 'individuals', departments: [], employeeIds: [] });
-  const [channels, setChannels] = useState([]);
-  const { busy, error, setError, run } = useSubmit();
-  const people = opts?.employees || [];
-
-  async function submit() {
-    if (!form.topic.trim()) { setError('Enter the topic.'); return; }
-    const presenter = people.find((e) => e.id === form.from);
-    let body;
-    if (canSend) {
-      if (!audienceReady(audience)) { setError(audience.mode === 'departments' ? 'Pick at least one department.' : 'Pick at least one employee.'); return; }
-      body = {
-        title: form.topic.trim(), detail: form.detail || null, date: form.date,
-        fromName: presenter ? presenter.name : me, audience, channels,
-      };
-    } else {
-      body = { title: form.topic.trim(), detail: form.detail || null, date: form.date, fromName: me, toName: form.toName || null };
-    }
-    const res = await run(() => api.post('/kt', body), 'Could not log the session');
-    if (res) onSaved(res.data);
-  }
-
-  return (
-    <ComposeModal title="Log KT Session" onClose={onClose} onSubmit={submit} submitLabel="Log Session" busy={busy} error={error} wide={canSend}>
-      <Field label="Topic" required><input value={form.topic} onChange={(e) => setForm({ ...form, topic: e.target.value })} /></Field>
-      <AiAssist kind="kt" title={form.topic} text={form.detail} onText={(detail) => setForm((f) => ({ ...f, detail }))} />
-      <Field label="Notes"><textarea rows="3" value={form.detail} onChange={(e) => setForm({ ...form, detail: e.target.value })} placeholder="What was handed over" /></Field>
-      <Row>
-        {canSend ? (
-          <Field label="Presented by">
-            <Combo value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value })}>
-              <option value="">{me || 'Me'}</option>
-              {people.map((e) => <option key={e.id} value={e.id}>{e.name}{e.employeeCode ? ` · ${e.employeeCode}` : ''}</option>)}
-            </Combo>
-          </Field>
-        ) : (
-          <Field label="Handed over to"><input value={form.toName} onChange={(e) => setForm({ ...form, toName: e.target.value })} placeholder="Name" /></Field>
-        )}
-        <Field label="Date" required><input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></Field>
-      </Row>
-      {canSend && (
-        <>
-          <AudiencePicker value={audience} onChange={setAudience} label="Knowledge transfer to" required />
-          <DeliverVia value={channels} onChange={setChannels} />
-        </>
-      )}
-    </ComposeModal>
-  );
-}
-
-// --- Submit an idea ---------------------------------------------------------
-// The screening result is shown before the modal closes, so a duplicate is
-// visibly caught rather than silently filed.
 function SubmitIdeaModal({ ai, onClose, onSaved }) {
   const [form, setForm] = useState({ title: '', detail: '' });
   const [error, setError] = useState('');
@@ -390,48 +326,17 @@ function AllIdeas({ ideas: all }) {
 
 // --- The screen -------------------------------------------------------------
 export default function KT() {
-  const { user } = useAuth();
-  // isHR here DRAWS WRITE CONTROLS, so it asks the write permission and not
-  // only the read one. A Manager and an Assistant Manager are view-only (§3,
-  // §4) and still hold Employee Management/view, so isHR() alone would have
-  // gone on offering them every button on this screen. Both halves, because
-  // the screen is an administration screen AND these are writes.
-  const isHR = hasHrmsAdmin(user) && canDecideServices(user);
-  // May send a KT session to other people (Send-to picker). A view-only
-  // Manager / Assistant Manager reads the list but is not drawn the button;
-  // an employee without the HRMS admin view logs their own session.
-  const hrView = hasHrmsAdmin(user);
-  const canSendKt = hrView && (canManageServices(user) || canDecideServices(user));
-  const canLogKt = !hrView || canSendKt;
-  const [ktDone, setKtDone] = useState('');
   const [compliance, setCompliance] = useState(null);
   const [board, setBoard] = useState(null);
   const [ideas, setIdeas] = useState([]);
-  const [records, setRecords] = useState([]);
-  const [ktOpen, setKtOpen] = useState(false);
   const [ideaOpen, setIdeaOpen] = useState(false);
-  // KT sessions filter by the person handing over (the record's employee) and
-  // the session's own status.
-  const [kf, setKf] = useState({ q: '', ...OPENING_PEOPLE_FILTERS, from: '', to: '' });
 
   function load() {
     api.get('/weekly-ideas/compliance').then((res) => setCompliance(res.data)).catch(() => setCompliance(null));
     api.get('/weekly-ideas/leaderboard').then((res) => setBoard(res.data)).catch(() => setBoard(null));
     api.get('/weekly-ideas').then((res) => setIdeas(res.data)).catch(() => setIdeas([]));
-    api.get('/kt').then((res) => setRecords(res.data)).catch(() => setRecords([]));
   }
   useEffect(load, []);
-
-  async function complete(r) {
-    await api.patch(`/kt/${r.id}/status`, { status: 'Completed' });
-    load();
-  }
-
-  const ktMany = manyPeople(records, (r) => r.employeeId);
-  const sessions = records.filter((r) => textMatches(`${r.title} ${r.fromName || ''} ${r.toName || ''} ${r.detail || ''}`, kf.q) && peopleMatches(r, ktMany ? kf : { ...kf, empStatus: '' }));
-  const ktOpts = peopleOptions(records);
-  const openLeft = ktMany && kf.empStatus === 'Active' ? records.filter((r) => r.status !== 'Completed' && ['Exited', 'Relieved'].includes(r.employee?.employmentStatus)).length : 0;
-  const ktPage = usePaged(sessions);
 
   const ai = compliance ? compliance.ai : null;
   const stats = [
@@ -472,7 +377,6 @@ export default function KT() {
         </div>
         <QaRow style={{ margin: 0 }}>
           <button className="btn btn-primary btn-sm" onClick={() => setIdeaOpen(true)}>Submit Idea</button>
-          {canLogKt && <button className="btn btn-sm" onClick={() => setKtOpen(true)}>Log KT Session</button>}
         </QaRow>
       </div>
 
@@ -486,60 +390,6 @@ export default function KT() {
         ]}
       />
 
-      {/* KT sessions and handovers — the other half of Knowledge Transfer,
-          unchanged (/api/kt). */}
-      <Panel style={{ marginTop: 18 }}>
-        <PanelHead title="KT Sessions" />
-        {ktDone && <div style={{ padding: '0 18px' }}><ResultNote>{ktDone}</ResultNote></div>}
-        {/* Data I/O for KT SESSIONS: export all / one employee and import
-            with the compulsory sample (backend src/io/kt.js). The AI Weekly
-            Ideas are not importable — they are scored on submission. */}
-        <div style={{ padding: '0 18px 8px' }}>
-          <DataIoBar
-            ioKey="kt"
-            params={Object.fromEntries(['department', 'status', 'from', 'to'].filter((k) => kf[k]).map((k) => [k, kf[k]]))}
-            onImported={load}
-          />
-        </div>
-        <div style={{ padding: '0 18px' }}>
-          <PeopleFilterBar
-            filters={kf} setFilters={setKf} search="Topic, from or to" people={ktMany} activeFirst
-            departments={ktMany ? ktOpts.departments : undefined} roles={ktMany ? ktOpts.roles : undefined}
-            statuses={statusOptions(records, ['Open', 'Completed'])} shown={sessions.length} total={records.length}
-            dates="Date"
-          />
-        </div>
-        <div style={{ padding: '0 18px' }}><HiddenLeftNote filters={kf} rows={records} active={ktMany} noun="KT sessions" extra={openLeft ? ' (' + openLeft + ' still open, waiting to be marked completed)' : ''} /></div>
-        {sessions.length === 0 ? <ListEmpty lf={lfOf(kf, setKf)} noun="KT sessions" title="No KT sessions logged yet." /> : (
-          <div className="tbl-wrap">
-            <table>
-              <thead><tr><th>Topic</th><th>From</th><th>To</th><th>Date</th><th>Status</th>{isHR && <th></th>}</tr></thead>
-              <tbody>
-                {ktPage.slice.map((r) => (
-                  <tr key={r.id}>
-                    <td>{r.title}</td>
-                    <td className="cell-muted">{r.fromName || r.employee?.name || '—'}</td>
-                    <td className="cell-muted">{r.toName || '—'}</td>
-                    <td className="cell-muted">{r.date || '—'}</td>
-                    <td><span className={`status ${r.status === 'Completed' ? 'active' : 'review'}`}>{r.status}</span></td>
-                    {isHR && <td>{r.status !== 'Completed' && <button className="btn btn-sm" onClick={() => complete(r)}>Mark Completed</button>}</td>}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {ktPage.total > 0 && <Pager page={ktPage} noun="KT sessions" />}
-      </Panel>
-
-      {ktOpen && (
-        <LogKtModal
-          canSend={canSendKt}
-          me={user?.name}
-          onClose={() => setKtOpen(false)}
-          onSaved={(r) => { setKtOpen(false); setKtDone(r.created != null ? `KT session logged for ${r.label} — ${r.created} employee(s). ${r.deliveryText || ''}` : 'KT session logged.'); load(); }}
-        />
-      )}
       {ideaOpen && <SubmitIdeaModal ai={ai} onClose={() => { setIdeaOpen(false); load(); }} onSaved={load} />}
     </div>
   );
