@@ -1472,7 +1472,9 @@ async function stampPayDays(rows) {
   const dates = await txnDatesFor(rows);
   // Founder 2026-12-10: the day "Mark paid" was clicked is not the day the money went out - old bills marked in December
   // all showed under December. Only an entered date or the bank line counts; otherwise the bill date is used.
-  rows.forEach((r) => { const f = paymentDateFacts(r, dates); r.payDay = f.source === 'marked' ? null : (f.date || null); });
+  // Founder 2026-12-10: a bill dated 1 May and paid 30 April is May's payment - paid up to 7 days ahead, into the next month, counts in the bill's month.
+  const ahead = (paid, bill) => !!paid && !!bill && paid.slice(0, 7) < String(bill).slice(0, 7) && Date.parse(bill) - Date.parse(paid) <= 7 * 86400000;
+  rows.forEach((r) => { const f = paymentDateFacts(r, dates); r.payDay = f.source === 'marked' || ahead(f.date, r.expenseDate) ? null : (f.date || null); });
   return rows;
 }
 async function txnDatesFor(rows) {
