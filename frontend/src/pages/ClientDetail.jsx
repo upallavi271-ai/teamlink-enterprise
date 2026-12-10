@@ -308,6 +308,14 @@ export default function ClientDetail() {
     ],
   });
   const reqPage = usePaged(reqLf.rows);
+  // THE OPENINGS ALTOGETHER (founder 2026-12-10: "openings dhi overall count kuda vundali"): every requirement in the list (all its pages, with the
+  // filters on); a requirement that says no number counts as 1, as its Filled cell reads it
+  const opn = (() => {
+    const of = (list) => list.reduce((n, r) => n + (Number(r.openings) || 1), 0);
+    const shut = reqLf.rows.filter((r) => /^(CLOSED|CANCELLED)/.test(String(r.status || '')));
+    const total = of(reqLf.rows); const closed = of(shut);
+    return { total, closed, open: total - closed, filled: reqLf.rows.reduce((n, r) => n + (Number(r.filled) || 0), 0) };
+  })();
   // TICK AND ASSIGN (founder 2026-12-03: "ee requirements ni keerthana ki bhavana iddhariki okatey sari assign cheyyali, left side lo check boxes
   // ... yentha mandhi kaina assign chesey laaga"): tick any requirements, then Assign team leads / Assign recruiters - one or more people, all
   // ticked requirements at once (components/jobs/RequirementBulk.jsx; the server checks the permission again)
@@ -871,6 +879,12 @@ export default function ClientDetail() {
             onDone={() => { load(); }}
           />
         )}
+        {reqLf.rows.length > 0 && (
+          <p className="clients-tally">
+            <b>{`Total openings ${opn.total}`}</b> = <b className="g">{`In open requirements ${opn.open}`}</b> + <b>{`In closed requirements ${opn.closed}`}</b>
+            {!data.redacted && <span>{`${opn.filled} joined so far.`}</span>}
+          </p>
+        )}
         {/* 8 columns (simplicity checklist #12). Department, Priority and
             Recruiter are filters here and on the job's own page. */}
         <div className="tbl-wrap">
@@ -878,7 +892,7 @@ export default function ClientDetail() {
             <thead>
               <tr>
                 {mayTick && <th style={{ width: 32 }}><input type="checkbox" aria-label="Tick every requirement on this page" checked={allShownTicked} onChange={tickAllShown} /></th>}
-                <th>Requirement ID</th><th>Requirement</th><th>Location</th><th>Openings</th>
+                <th>Requirement ID</th><th>Requirement</th><th>Location</th><th>{`Openings (${opn.total})`}</th>
                 {!data.redacted && <><th>Filled</th><th>Recruiters</th></>}
                 <th>Due date</th>
                 {!data.redacted && <><th>Opened</th><th>Closed</th><th title="Days it was open, every open spell added up. Click the number for the whole open / close history.">Days open</th></>}

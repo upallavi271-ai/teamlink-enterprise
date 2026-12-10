@@ -1745,6 +1745,16 @@ router.get('/:id/overview', async (req, res) => {
   ]);
   const appsOfJob = new Map(jobApps.map((g) => [g.requirementId, g._count._all]));
   const joinedOfJob = new Map(jobJoined.map((g) => [g.requirementId, g._count._all]));
+  // FILLED = the people still counted as Joined (founder 2026-12-10: the box said Joined 14, the Filled column added up to 20): one whose joining
+  // record says Dropped is in Dropped only, the rule of every other Joined number (utils/joinedRule.js)
+  const filledOfJob = new Map(joinedOfJob);
+  if (!forClient && joinedOfJob.size) {
+    const gone = await require('../utils/joinedRule').excludedIds(); // eslint-disable-line global-require
+    if (gone.size) {
+      (await prisma.application.groupBy({ by: ['requirementId'], where: { requirementId: { in: [...joinedOfJob.keys()] }, stage: { in: JOINED_STAGES }, id: { in: [...gone] } }, _count: { _all: true } }))
+        .forEach((g) => filledOfJob.set(g.requirementId, Math.max(0, (filledOfJob.get(g.requirementId) || 0) - g._count._all)));
+    }
+  }
   const coIds = [...new Set(requirements.flatMap((r) => String(r.recruiterIds || '').split(',').map((s) => s.trim()).filter(Boolean)))];
   const coNames = (!forClient && coIds.length)
     ? new Map((await prisma.user.findMany({ where: { id: { in: coIds } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]))
@@ -1824,7 +1834,7 @@ router.get('/:id/overview', async (req, res) => {
         tlNames: forClient ? [] : RTL.tlsOf(r).map((id) => tlNames.get(id)).filter(Boolean),
         live: requirementIsLive(r.status),
         ...(forClient ? {} : {
-          filled: joinedOfJob.get(r.id) || 0,
+          filled: filledOfJob.get(r.id) || 0,
           // Recruiter + co-recruiters, names only.
           recruiters: [r.recruiter ? r.recruiter.name : null,
             ...String(r.recruiterIds || '').split(',').map((s) => coNames.get(s.trim())).filter(Boolean)]
