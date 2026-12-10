@@ -26,6 +26,9 @@ export default function TxnDetail({
   const [notes, setNotes] = useState([]);
   const [noteId, setNoteId] = useState('');
   const [busy, setBusy] = useState(false);
+  const [people, setPeople] = useState(null); // invoices a payment can be moved to
+  const [toId, setToId] = useState('');
+  const [otherOk, setOtherOk] = useState(false);
   const [stmt, setStmt] = useState(false); // the statement this line came from, line highlighted
 
   const load = () => api.get(`/bank/${txnId}/detail`).then((r) => { setD(r.data); setErr(''); if (onLoaded) onLoaded(r.data); })
@@ -39,11 +42,15 @@ export default function TxnDetail({
     }
   }, [form, notes.length]);
 
+  useEffect(() => {
+    if (form && form.move && !people) api.get('/invoices/register').then((r) => setPeople(r.data.rows || [])).catch(() => setPeople([]));
+  }, [form, people]);
+
   const run = async (path, body, msg) => {
     setBusy(true); setErr(''); setSaid('');
     try {
       await api.post(`/bank/${txnId}/${path}`, body);
-      setSaid(msg); setForm(null); setReason('');
+      setSaid(msg); setForm(null); setReason(''); setPeople(null);
       await load();
       if (onChanged) onChanged();
     } catch (e) {
@@ -110,9 +117,10 @@ export default function TxnDetail({
                   <tbody>
                     {d.allocations.map((a) => (
                       <tr key={a.paymentId} className={invoiceId && a.invoiceId === invoiceId ? 'td-here' : undefined}>
-                        <td>{a.invoiceNumber || '—'}{a.reversal ? ' (reversal)' : ''}{invoiceId && a.invoiceId === invoiceId && <span className="small-muted"> · the invoice you came from</span>}</td><td>{a.client || '—'}</td><td>{a.candidate || '—'}</td>
+                        <td>{a.invoiceNumber || '—'}{a.reversal ? ' (reversal)' : ''}{invoiceId && a.invoiceId === invoiceId && <span className="small-muted"> · the invoice you came from</span>}</td><td>{a.client || '—'}</td><td>{a.candidate || '—'}{a.note && <div className="small-muted">{a.note}</div>}</td>
                         <td>{fmtD(a.date)}</td><td className="num">{money2(a.amount)}</td>
-                        <td>{canManage && !a.reversal && d.state !== 'Reversed' && <button type="button" className="btn btn-sm" onClick={() => { setForm({ takeBack: a.paymentId }); setReason(''); }}>Take back</button>}</td>
+                        <td>{canManage && !a.reversal && d.state !== 'Reversed' && <button type="button" className="btn btn-sm" onClick={() => { setForm({ takeBack: a.paymentId }); setReason(''); }}>Take back</button>}
+                          {canManage && !a.reversal && d.state !== 'Reversed' && <button type="button" className="btn btn-sm" style={{ marginLeft: 6 }} onClick={() => { setForm({ move: a }); setReason(''); setToId(''); setOtherOk(false); }}>Move to another candidate</button>}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -139,6 +147,32 @@ export default function TxnDetail({
             </div>
           )}
 
+          {form && form.move && (() => {
+            const a = form.move;
+            // Same client first, then the rest; only invoices that still have this much to receive can take it.
+            const list = (people || []).filter((r) => r.id !== a.invoiceId && r.status !== 'Cancelled' && Number(r.pending || 0) + 0.5 >= Number(a.amount))
+              .sort((x, y) => (x.client === a.client ? 0 : 1) - (y.client === a.client ? 0 : 1) || String(x.candidateName).localeCompare(String(y.candidateName)));
+            const picked = list.find((r) => r.id === toId);
+            const other = picked && picked.client !== a.client;
+            return (
+              <div className="td-form">
+                <b>Move {money2(a.amount)} from {a.candidate || a.invoiceNumber} to another candidate</b>
+                <p className="small-muted">The money and its bank proof both move. {a.candidate || 'The first candidate'} will owe this amount again.</p>
+                <label className="field"><span>Move to</span>
+                  <Combo value={toId} onChange={(e) => { setToId(e.target.value); setOtherOk(false); }} placeholder={people ? 'Candidate or invoice number' : 'Loading…'}>
+                    <option value="">— choose —</option>
+                    {list.map((r) => <option key={r.id} value={r.id}>{r.candidateName || '—'} · {r.invoiceNumber} · {r.client} · pending {money2(r.pending)}</option>)}
+                  </Combo>
+                </label>
+                {other && <label style={{ display: 'block', marginBottom: 6 }}><input type="checkbox" checked={otherOk} onChange={(e) => setOtherOk(e.target.checked)} /> This is a different client ({picked.client}) - yes, move it</label>}
+                <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Note for the candidate (why it is moved)" style={{ width: '100%' }} />
+                <div className="qa-row">
+                  <button type="button" className="btn btn-primary btn-sm" disabled={busy || !picked || reason.trim().length < 3 || (other && !otherOk)} onClick={() => run('reallocate', { fromPaymentId: a.paymentId, toInvoiceId: toId, reason, confirmCrossClient: !!other }, 'Moved, with your note.')}>Move it</button>
+                  <button type="button" className="btn btn-sm" onClick={() => setForm(null)}>Cancel</button>
+                </div>
+              </div>
+            );
+          })()}
           {form && form.takeBack && (
             <div className="td-form">
               <b>Take this allocation back</b>

@@ -585,8 +585,25 @@ module.exports = function makeRecon(H) {
         const payerClient = before && before.clientName && !/ \+\d+$/.test(before.clientName) ? before.clientName : null;
         const amount = b.amount != null && b.amount !== '' ? Number(b.amount) : Number(old.amount);
         if (P(amount) !== P(old.amount)) throw new Http(400, 'Move the whole allocation (partial moves: take it back and allocate again).');
+        const toId = String(b.toInvoiceId || '');
+        if (toId === old.invoiceId) throw new Http(400, 'That is the same invoice. Choose the candidate this money really belongs to.');
         const back = await deallocateIn(tx, req.params.id, old.id, req);
-        const to = await allocateIn(tx, req.params.id, [{ invoiceId: String(b.toInvoiceId || ''), amount }], req, { confirmCrossClient: !!b.confirmCrossClient, payerClient });
+        // Moving = the money AND its proof leave the first candidate. Taking a proof-only row back leaves the money marked
+        // received there (deallocateIn); on a move it comes off, otherwise both candidates would show the same money.
+        if (old.dateSource === 'bank-evidence' || old.bankLinked) {
+          if (old.dateSource !== 'bank-evidence') await tx.invoicePayment.delete({ where: { id: old.id } });
+          const inv = await tx.invoice.findUnique({ where: { id: old.invoiceId } });
+          if (inv) {
+            const received = ROUND(Math.max(0, Number(inv.receivedAmount || 0) - Number(old.amount || 0)));
+            const status = deriveInvoiceStatus({ ...inv, receivedAmount: received });
+            await tx.invoice.update({ where: { id: inv.id }, data: { receivedAmount: received, status, paidDate: status === 'Paid' ? inv.paidDate : null, bankTxnId: inv.bankTxnId === req.params.id ? null : inv.bankTxnId } });
+          }
+        }
+        const to = await allocateIn(tx, req.params.id, [{ invoiceId: toId, amount }], req, { confirmCrossClient: !!b.confirmCrossClient, payerClient });
+        // The note stays on the moved receipt, so it is read with the candidate it now belongs to.
+        const row = await tx.invoicePayment.findFirst({ where: { bankTxnId: req.params.id, invoiceId: toId }, orderBy: { createdAt: 'desc' } });
+        const fromName = back.invoice ? back.invoice.invoiceNumber || back.invoice.id : 'another invoice';
+        if (row) await tx.invoicePayment.update({ where: { id: row.id }, data: { notes: `${row.notes || ''} - Moved from ${fromName}: ${reason.slice(0, 300)}` } });
         return { back, to };
       }, { timeout: 60000 });
       await logAudit({
@@ -684,6 +701,7 @@ module.exports = function makeRecon(H) {
       allocations: pays.map((p) => ({
         paymentId: p.id, invoiceId: p.invoiceId, invoiceNumber: p.invoice ? p.invoice.invoiceNumber : null, client: p.invoice && p.invoice.client ? p.invoice.client.name : null,
         candidate: p.invoice && p.invoice.candidate ? p.invoice.candidate.name : null, amount: p.amount, date: p.date, dateSource: p.dateSource || null, method: p.method, reversal: p.amount < 0,
+        note: / - Moved from [\s\S]*$/.test(p.notes || '') ? String(p.notes).slice(String(p.notes).lastIndexOf(' - Moved from ') + 3) : null,
       })),
       bills: bills.map((b) => ({ id: b.id, expenseCode: b.expenseCode, category: b.category, vendor: b.vendor, net: ROUND(Number(b.monthlyAmount || 0) - Number(b.tdsAmount || 0)), paymentDate: b.paymentDate || null, status: b.approvalStatus })),
       handLoan: loan ? { name: loan.loan.name, kind: loan.kind } : null,
