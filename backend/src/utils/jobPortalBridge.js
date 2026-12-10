@@ -91,6 +91,7 @@ const csv = (v) => String(v || '').split(',').map((s) => s.trim()).filter(Boolea
 const portalTicked = (r) => require('./jobPosting').siteTicked(r, 'jobportal');
 
 function jobPayload(r) {
+  const safe = require('./jobPostWriter').stripContacts; // eslint-disable-line global-require
   const open = !!r.portalPublished && requirementIsLive(r.status) && portalTicked(r);
   const exp = r.experience ? (/yr|year/i.test(r.experience) ? r.experience : `${r.experience} yrs`) : null;
   // The portal's job card prints location / experience / salary as given;
@@ -109,9 +110,10 @@ function jobPayload(r) {
     education: r.education || null,
     openings: r.openings || 1,
     skills: csv(r.skills),
-    desc: r.jobDescription || r.description || null,
-    responsibilities: lines(r.responsibilities),
-    requirements: lines(r.qualifications),
+    // the client's phone numbers, mail ids and call history never leave the ATS (utils/jobPostWriter.js)
+    desc: safe(r.jobDescription) || safe(r.description) || null,
+    responsibilities: lines(safe(r.responsibilities)),
+    requirements: lines(safe(r.qualifications)),
     status: open ? 'open' : 'closed',
   };
 }

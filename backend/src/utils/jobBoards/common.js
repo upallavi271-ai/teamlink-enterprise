@@ -27,7 +27,7 @@ async function boardSettings(integrationId, need, label) {
 const csv = (v) => String(v || '').split(',').map((s) => s.trim()).filter(Boolean);
 function jobText(r) {
   return [
-    r.jobDescription || r.description || '',
+    require('../jobPostWriter').stripContacts(r.jobDescription || r.description || ''), // eslint-disable-line global-require
     r.responsibilities ? `Responsibilities:\n${r.responsibilities}` : '',
     r.qualifications ? `Qualifications:\n${r.qualifications}` : '',
     csv(r.skills).length ? `Skills: ${csv(r.skills).join(', ')}` : '',

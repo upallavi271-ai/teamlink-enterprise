@@ -44,9 +44,30 @@ function isInternalLine(line) {
   return NOTE_LABEL.test(s) || NOTE_WORDS.test(s) || NOTE_DATE.test(s) || NOTE_HONORIFIC.test(s);
 }
 
+// THE CLIENT'S PHONE NUMBERS, MAIL IDS, CONTACT PEOPLE AND CALL HISTORY ARE NEVER PUBLIC (founder 2026-12-10: "client phone, mail ids ippudu
+// kanipinchakudadhu"). Imported requirements carry whole blocks of them ("Contact person: / <name>", "Mail id: / ...", "Status history: / ...");
+// the portal, the careers page and the feeds printed the text as it was. The rest of the text stays as it is.
+const CONTACT_LABEL = /^\W*(?:contact (?:person|persons|number|numbers|no|details?)|contacts?|phone(?: number| no)?|mobile(?: number| no)?|mail(?: ?ids?)?|e-?mail(?: ?ids?)?|agreement|remarks?|status(?: history)?|follow[- ]?ups?(?: history)?|internal notes?)\s*(?:[:\-–—]|$)/i;
+const CONTACT_PHONE = /(?<!\d)(?:\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?!\d)|(?<!\d)0\d{2,4}[\s-]\d{6,8}(?!\d)/;
+const CONTACT_MAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+|mailto:/i;
+function stripContacts(text) {
+  let hidden = ''; // '' | 'block' (till a blank line or the next heading) | 'all' (a call history: till the end)
+  let first = false;
+  return clean(text).split('\n').filter((line) => {
+    const t = line.trim();
+    if (/^\W*status history\b/i.test(t)) hidden = 'all';
+    if (hidden === 'all') return false;
+    if (!t) { if (!first) hidden = ''; return true; }
+    if (CONTACT_LABEL.test(t)) { hidden = /[:\-–—]\s*$/.test(t) || !/[:\-–—]/.test(t) ? 'block' : ''; first = !!hidden; return false; }
+    if (hidden === 'block' && !/^[A-Za-z][A-Za-z /&]{2,40}:/.test(t)) { first = false; return false; }
+    hidden = ''; first = false;
+    return !CONTACT_PHONE.test(t) && !CONTACT_MAIL.test(t);
+  }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 // -> { text, dropped: [line...] }
 function publishable(text) {
-  const src = clean(text);
+  const src = stripContacts(text);
   if (!src) return { text: '', dropped: [] };
   const keep = [];
   const dropped = [];
@@ -322,6 +343,6 @@ async function savedIndeedTexts() {
 
 module.exports = {
   PREFIX, TEXT_KEYS, BLANK, MAX_TEXT,
-  publishable, isInternalLine, extractFromText, formatSalary, checklistFor, lineDiff, stripBlanks, hashText,
+  publishable, stripContacts, isInternalLine, extractFromText, formatSalary, checklistFor, lineDiff, stripBlanks, hashText,
   loadSaved, saveTexts, savedBoardText, savedIndeedTexts,
 };

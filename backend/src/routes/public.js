@@ -14,6 +14,7 @@ const router = express.Router();
 
 // Public job listing — the TeamLink Job Portal candidates browse without logging in.
 const PUBLIC_COMPANY = 'TeamLink Consultants';
+const safeText = require('../utils/jobPostWriter').stripContacts; // never a client's phone, mail id or call history
 
 router.get('/jobs', async (req, res) => {
   // ONLY WHAT IS REALLY POSTED (security review 2026-10-09). This list used to
@@ -32,7 +33,7 @@ router.get('/jobs', async (req, res) => {
     jobs.map((j) => ({
       id: j.id,
       title: j.title,
-      description: j.description,
+      description: safeText(j.description) || null,
       department: j.department,
       // THE CLIENT STAYS CONFIDENTIAL on anything public — the same rule the
       // job feeds below follow. The company advertising is TeamLink.
@@ -74,9 +75,9 @@ async function feedJobs() {
 const listOf = (v) => String(v || '').split(',').map((s) => s.trim()).filter(Boolean);
 function feedDescription(j) {
   return [
-    j.jobDescription || j.description || '',
-    j.responsibilities ? `Responsibilities:\n${j.responsibilities}` : '',
-    j.qualifications ? `Qualifications:\n${j.qualifications}` : '',
+    safeText(j.jobDescription) || safeText(j.description) || '',
+    j.responsibilities ? `Responsibilities:\n${safeText(j.responsibilities)}` : '',
+    j.qualifications ? `Qualifications:\n${safeText(j.qualifications)}` : '',
     listOf(j.skills).length ? `Skills: ${listOf(j.skills).join(', ')}` : '',
     j.experience ? `Experience: ${j.experience}` : '',
   ].filter(Boolean).join('\n\n');
@@ -206,7 +207,7 @@ router.get('/jobs/:id', async (req, res) => {
   res.json({
     id: job.id,
     title: job.title,
-    description: job.description,
+    description: safeText(job.description) || null,
     department: job.department,
     client: PUBLIC_COMPANY,
     location: job.location || null,

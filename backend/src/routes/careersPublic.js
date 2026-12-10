@@ -120,8 +120,9 @@ const { slugOf, findByIdOrSlug, careersPath } = require('../utils/jobSlug');
 // Integrations → Bot protection is set up; nothing changes when it is not.
 const BOT = require('../utils/botProtection');
 
+const safeText = require('../utils/jobPostWriter').stripContacts; // never a client's phone, mail id or call history
 function cardOf(r) {
-  const desc = clean(r.jobDescription) || clean(r.description) || '';
+  const desc = clean(safeText(r.jobDescription)) || clean(safeText(r.description)) || '';
   return {
     id: r.id,
     slug: slugOf(r),
@@ -306,9 +307,9 @@ router.get('/jobs/:id', readLimit, async (req, res) => {
     // B9.5: null = no widget (honeypot + rate limit only); else { provider, siteKey, field }.
     botProtection: await BOT.publicConfig(),
     // A job with no description of its own shows the generated Master JD (utils/jobText.js; the client stays hidden).
-    description: clean(r.jobDescription) || clean(r.description) || (await require('../utils/jobText').masterForCareers(r)), // eslint-disable-line global-require
-    responsibilities: lines(r.responsibilities),
-    requirements: lines(r.qualifications),
+    description: clean(safeText(r.jobDescription)) || clean(safeText(r.description)) || (await require('../utils/jobText').masterForCareers(r)), // eslint-disable-line global-require
+    responsibilities: lines(safeText(r.responsibilities)),
+    requirements: lines(safeText(r.qualifications)),
     goodToHave: csv(r.goodToHaveSkills),
     education: clean(r.education),
     noticePeriodMax: clean(r.noticePeriodMax),
