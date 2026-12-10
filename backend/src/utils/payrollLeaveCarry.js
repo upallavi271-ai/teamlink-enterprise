@@ -4,8 +4,9 @@
 //   * they stay until the December pay month of the year ends (TeamLink, 16th-15th: 15 Dec - founder 2026-12-10: "End on 15 Dec"; calendar
 //     months: 31 Dec) and start again from zero with the January pay month (payroll month keys of one calendar year); endsOn() says the date;
 //   * the months are LEAVE months (utils/leaveMonths.js, founder 2026-12-08): 16th to 15th for every month, counted from 16 Feb 2026;
-//   * LEFT AND REJOINED (founder 2026-12-08, Luhitha): a month that touches the time away (utils/rejoin.js gap) gives no free day, and
-//     what was saved before leaving ends there - after rejoining the person saves again from the first whole month back;
+//   * LEFT AND REJOINED (founder 2026-12-08, Luhitha): the days saved before leaving end, and the months spent away give no free day. The
+//     month the person comes back DOES count, like a joining month (founder 2026-12-10, Luhitha back on 9 Nov: "Yes, give it"); a month
+//     that ends while they are still away gives nothing;
 //   * SANDWICH DAYS (founder 2026-12-08: "in this year not mention the sandwich method to carry forward leaves"): in the leave months up
 //     to leave.months.noSandwichUntil (TeamLink: all of 2026) a Sunday / holiday that is leave only because it sits between two leave
 //     days is not counted in the month's leave for the saved days (the month shows how many were left out). Pay is not changed by it;
@@ -114,10 +115,12 @@ async function carryIn(employees, month, policy, settings) {
       const u = used.get(e.id);
       const st = res.get(e.id);
       if (!u || !u.onRoll) return; // not yet with the company: no free day that month
-      // away (left, then rejoined) at any time in this month: no free day, and the days saved before leaving end
-      if ((gaps.get(e.id) || []).some((g) => g.from <= u.to && g.to >= u.from)) {
-        if (st.saved > 0 || u.used > 0 || st.months.length) st.months.push({ month: q, label: PC.cycleOf(q, lm.cycle).label, from: u.from, to: u.to, used: u.used, sandwich: u.sandwich, saved: 0, covered: 0, away: true, ended: st.saved });
-        st.saved = 0;
+      // left and rejoined: the days saved before leaving end; a month that ends while still away gives no free day, the month back counts
+      const away = (gaps.get(e.id) || []).filter((g) => g.from <= u.to && g.to >= u.from);
+      const ended = away.length ? st.saved : 0;
+      if (away.length) st.saved = 0;
+      if (away.some((g) => g.to >= u.to)) {
+        if (ended > 0 || u.used > 0 || st.months.length) st.months.push({ month: q, label: PC.cycleOf(q, lm.cycle).label, from: u.from, to: u.to, used: u.used, sandwich: u.sandwich, saved: 0, covered: 0, away: true, ended });
         return;
       }
       let saved = 0;
@@ -142,7 +145,7 @@ async function carryIn(employees, month, policy, settings) {
         covered = Math.min(st.saved, rest);
       }
       st.saved = r2(st.saved + saved - covered);
-      st.months.push({ month: q, label: PC.cycleOf(q, lm.cycle).label, from: u.from, to: u.to, used: taken, sandwich: r2(u.sandwich - mix), saved, covered, cut, late });
+      st.months.push({ month: q, label: PC.cycleOf(q, lm.cycle).label, from: u.from, to: u.to, used: taken, sandwich: r2(u.sandwich - mix), saved, covered, cut, late, ...(ended > 0 ? { ended } : {}) });
     });
   }
   return res;
@@ -166,18 +169,20 @@ async function thisMonth(employees, month, policy, settings, carry) {
     const joined = e.dateOfJoining ? new Date(e.dateOfJoining).toISOString().slice(0, 10) : null;
     if (joined && joined > c.to) return;
     const base = { month, label: c.label, rangeText: c.rangeText, from: c.from, to: c.to };
-    if ((gaps.get(e.id) || []).some((g) => g.from <= c.to && g.to >= c.from)) { out.set(e.id, { ...base, away: true }); return; }
+    const gone = (gaps.get(e.id) || []).filter((g) => g.from <= c.to && g.to >= c.from);
+    if (gone.some((g) => g.to >= c.to)) { out.set(e.id, { ...base, away: true }); return; }
+    const rejoined = gone.length > 0; // back this month: the free day is theirs, nothing saved from before is
     const all = days(e);
     const rows = skip ? all.filter((r) => !r.sandwich) : all;
     const sandwich = r2(all.filter((r) => skip && r.sandwich && r.counted).reduce((n, r) => n + (Number(r.leave) || 0), 0));
-    const saved = (carry && carry.get(e.id) ? carry.get(e.id).saved : 0) || 0;
+    const saved = (!rejoined && carry && carry.get(e.id) ? carry.get(e.id).saved : 0) || 0;
     const a = LR.allocate(rows, { paidLeave: freeDays, days: un.active ? un.days : null, carry: saved });
     const used = r2(rows.filter((r) => r.counted).reduce((n, r) => n + (Number(r.leave) || 0), 0));
     const waiting = r2(rows.filter((r) => r.counted && LR.isLeavePending(r)).reduce((n, r) => n + (Number(r.pending) || 0), 0));
     const free = r2([...a.byDate.values()].reduce((n, p) => n + p.free, 0));
     // what the saved days will be after this month if nothing changes (the same arithmetic carryIn uses once the month is over)
     const savedAfter = used <= freeDays ? r2(saved + freeDays - used) : r2(saved - Math.min(saved, r2(used - freeDays)));
-    out.set(e.id, { ...base, used, waiting, sandwich, free, fromSaved: a.carryUsed, beyond: a.leaveCost, savedAfter });
+    out.set(e.id, { ...base, used, waiting, sandwich, free, fromSaved: a.carryUsed, beyond: a.leaveCost, savedAfter, ...(rejoined ? { rejoined } : {}) });
   });
   return out;
 }

@@ -1319,7 +1319,7 @@ async function carryNow(employees) {
   const now = await LC.thisMonth(employees, month, policyCfg, settings, of);
   const left = (id) => {
     const t = now.get(id);
-    if (t && t.away) return 0;
+    if (t && (t.away || t.rejoined)) return 0;
     return Math.round((((of.get(id) || {}).saved || 0) - ((t && t.fromSaved) || 0)) * 100) / 100;
   };
   return { month, label: PC.cycleOf(month, settings.cycle).label, until: await LC.endsOn(month, settings), of, now, left };
@@ -1338,7 +1338,7 @@ router.get('/carry-forward', async (req, res, next) => {
     employees.forEach((e) => {
       const v = c.of.get(e.id);
       const t = c.now.get(e.id);
-      if (v) rows[e.id] = { saved: v.saved, left: c.left(e.id), ...(t && t.away ? { away: true } : {}), months: v.months.filter((m) => m.saved > 0 || m.covered > 0 || m.away || m.sandwich > 0 || m.cut > 0).map((m) => ({ month: m.month, label: m.label, used: m.used, saved: m.saved, covered: m.covered, away: !!m.away, ended: m.ended || 0, sandwich: m.sandwich || 0, cut: m.cut || 0, late: m.late || 0 })), ...(one && t ? { current: t } : {}) };
+      if (v) rows[e.id] = { saved: v.saved, left: c.left(e.id), ...(t && (t.away || (t.rejoined && v.saved > 0)) ? { away: true } : {}), months: v.months.filter((m) => m.saved > 0 || m.covered > 0 || m.away || m.ended > 0 || m.sandwich > 0 || m.cut > 0).map((m) => ({ month: m.month, label: m.label, used: m.used, saved: m.saved, covered: m.covered, away: !!m.away, ended: m.ended || 0, sandwich: m.sandwich || 0, cut: m.cut || 0, late: m.late || 0 })), ...(one && t ? { current: t } : {}) };
     });
     return res.json({ active: true, month: c.month, label: c.label, until: c.until, rows });
   } catch (err) { return next(err); }

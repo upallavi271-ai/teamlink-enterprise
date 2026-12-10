@@ -220,15 +220,23 @@ async function mk(tag, role) {
     ok(r.status === 200 && Object.keys(r.body.rows).join() === idle.e.id, 'an employee sees only their own', [r.status, Object.keys(r.body.rows || {}).length]);
     r = await call(idle.t, 'GET', `/leave/carry-forward?employeeId=${e1.e.id}`);
     ok(r.status === 200 && Object.keys(r.body.rows).length === 0, 'and nobody else\'s by asking for them', r.body.rows);
-    // left and rejoined (founder 2026-12-08, Luhitha): no saving while away or in the month back, saved days end on leaving
+    // left and rejoined (founder 2026-12-08 / 12-10, Luhitha): no saving while away, saved days end on leaving, the month back counts
     const back = await mk('BACK', 'EMPLOYEE');
     const awayFrom = PC.cycleOf(`${Y}-08`, cycle).to; // the last day of the August pay month is the first day away
     const backOn = PC.addDays(PC.cycleOf(`${Y}-10`, cycle).to, -5); // back 5 days before the October pay month ends
     await prisma.employeeRecord.create({ data: { employeeId: back.e.id, type: 'REJOINING', status: 'Done', title: 'zz rejoined', date: backOn, notes: JSON.stringify({ gap: { from: awayFrom, to: PC.addDays(backOn, -1) } }) } });
     r = await call(hr.t, 'GET', `/leave/carry-forward?employeeId=${back.e.id}`);
     const bk = r.body.rows[back.e.id];
-    const expectBack = Math.max(0, nowMonth - 11);
-    ok(bk && bk.saved === expectBack && bk.months.some((q) => q.away && q.ended > 0) && bk.months.filter((q) => q.away).length === 3, `left in August, back late in October: saved days before leaving end, Aug-Oct give nothing, ${expectBack} saved since`, bk);
+    const expectBack = Math.max(0, nowMonth - 10); // October (the month back) and the months after it
+    ok(bk && bk.saved === expectBack && bk.months.some((q) => q.away && q.ended > 0) && bk.months.filter((q) => q.away).length === 2 && bk.months.some((q) => q.month === `${Y}-10` && q.saved === 1 && !q.away), `left in August, back late in October: saved days before leaving end, Aug-Sep give nothing, the month back counts, ${expectBack} saved since`, bk);
+    await prisma.employeeRecord.deleteMany({ where: { employeeId: back.e.id } });
+    // back in the RUNNING month: nothing saved from before, but this month's free day is theirs
+    const nowKey = `${Y}-${String(nowMonth).padStart(2, '0')}`;
+    const backNow = PC.cycleOf(nowKey, cycle).from;
+    await prisma.employeeRecord.create({ data: { employeeId: back.e.id, type: 'REJOINING', status: 'Done', title: 'zz rejoined', date: PC.addDays(backNow, 2), notes: JSON.stringify({ gap: { from: PC.addDays(backNow, -40), to: PC.addDays(backNow, 1) } }) } });
+    r = await call(hr.t, 'GET', `/leave/carry-forward?employeeId=${back.e.id}`);
+    const bn = r.body.rows[back.e.id];
+    ok(bn && bn.left === 0 && bn.current && !bn.current.away && bn.current.savedAfter === 1, 'back this month: 0 saved days, and the free day of this month is there (1 saved after it if unused)', bn);
     await prisma.employeeRecord.deleteMany({ where: { employeeId: back.e.id } });
     // sandwich days (founder 2026-12-08: "in this year not mention the sandwich method to carry forward leaves"): a Sunday between two
     // leave days is leave for pay, but in the months up to leave.months.noSandwichUntil it is not counted for the saved days

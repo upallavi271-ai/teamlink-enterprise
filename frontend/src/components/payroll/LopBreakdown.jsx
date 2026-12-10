@@ -243,7 +243,7 @@ export default function LopBreakdown({ entryId = null, payslipId = null, onClose
                   {b.carry.months.length > 0 && (
                     <details style={{ marginTop: 4 }}>
                       <summary>Month by month</summary>
-                      <ul>{b.carry.months.map((m) => <li key={m.month}>{m.label}: {m.away ? `away (left / rejoined)${m.ended > 0 ? `, the ${num(m.ended)} day(s) saved before leaving ended` : ''}; ` : ''}{num(m.used)} leave day(s) taken{m.sandwich > 0 ? ` (${num(m.sandwich)} sandwich day(s) not counted)` : ''}{m.saved > 0 ? `, ${num(m.saved)} saved` : ''}{m.covered > 0 ? `, ${num(m.covered)} paid from saved leave` : ''}{m.cut > 0 ? `, ${num(m.cut)} cut as LOP (no saved day used)${m.late > 0 ? `, ${num(m.late)} of it approved after the month closed` : ''}` : ''}</li>)}</ul>
+                      <ul>{b.carry.months.map((m) => <li key={m.month}>{m.label}: {m.away ? `away (left / rejoined)${m.ended > 0 ? `, the ${num(m.ended)} day(s) saved before leaving ended` : ''}; ` : ''}{!m.away && m.ended > 0 ? `back after leaving, the ${num(m.ended)} day(s) saved before ended; ` : ''}{num(m.used)} leave day(s) taken{m.sandwich > 0 ? ` (${num(m.sandwich)} sandwich day(s) not counted)` : ''}{m.saved > 0 ? `, ${num(m.saved)} saved` : ''}{m.covered > 0 ? `, ${num(m.covered)} paid from saved leave` : ''}{m.cut > 0 ? `, ${num(m.cut)} cut as LOP (no saved day used)${m.late > 0 ? `, ${num(m.late)} of it approved after the month closed` : ''}` : ''}</li>)}</ul>
                     </details>
                   )}
                 </div>
