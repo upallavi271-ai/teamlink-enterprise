@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api';
 import './clientPosts.css';
-import { PlanBanner } from './ClientPlan.jsx';
+import { PlanBanner, ServicesList } from './ClientPlan.jsx';
 import ClientAlerts from './ClientAlerts.jsx';
 import ClientWelcome from './ClientWelcome.jsx'; // the first-time card (2026-12-09)
 import ClientLoading from './ClientLoading.jsx'; // grey loading cards (2026-12-08)
@@ -221,9 +221,7 @@ export default function ClientHome() {
                 </div>
               ))}
               <div className="cpx-meta" style={{ marginTop: 6 }}>These numbers are counted by TeamLink from the work approved for you.</div>
-              {plan.includes.length ? (
-                <details className="cpx-det"><summary>What your plan includes</summary><ul>{plan.includes.map((t) => <li key={t}>{t}</li>)}</ul></details>
-              ) : null}
+              <div className="cpl"><ServicesList items={plan.includes} /></div>
             </div>
           ) : <div className="cpx-meta">Your plan will show here once TeamLink has added it. Ask your TeamLink contact if you expected to see it already.</div>}
         </div></section>

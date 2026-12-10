@@ -19,13 +19,19 @@ const quotaList = (q) => Object.keys(SHORT).filter((k) => q && q[k] > 0).map((k)
 const monthsWord = (m) => `${m} month${m === 1 ? '' : 's'}`;
 const offerNote = (o) => (o.freeMonths ? `${o.freeMonths} free` : o.offPercent ? `${o.offPercent}% off` : 'monthly');
 
+// the services of a plan, each with a tick: on My plan's cards and on the dashboard's "Your plan" card (ClientHome.jsx)
+export function ServicesList({ items }) {
+  if (!items || !items.length) return null;
+  return <><div className="cpl-lbl">Services included</div><ul className="cpl-incl">{items.map((t) => <li key={t}><span className="cpl-tick" aria-hidden="true">✓</span><span>{t}</span></li>)}</ul></>;
+}
+
 // WHAT A PLAN GIVES (2026-12-09): the monthly numbers as small tags, then every service of the plan with a tick. Shown open on each plan card and, in the Play app, under the running plan.
 function PlanServices({ p }) {
   const q = quotaList(p.quotas); const inc = p.includes || [];
   return (
     <>
       {q.length ? <><div className="cpl-lbl">Every month</div><ul className="cpl-quotas">{q.map((t) => <li key={t}>{t}</li>)}</ul></> : null}
-      {inc.length ? <><div className="cpl-lbl">Services included</div><ul className="cpl-incl">{inc.map((t) => <li key={t}><span className="cpl-tick" aria-hidden="true">✓</span><span>{t}</span></li>)}</ul></> : null}
+      <ServicesList items={inc} />
     </>
   );
 }
