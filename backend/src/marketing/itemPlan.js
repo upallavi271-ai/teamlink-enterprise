@@ -71,6 +71,134 @@ async function suggestFor(u, itemId) {
   return suggest(g.r, await Cfg.getBrand());
 }
 
+// ---- THE CLIENT'S OWN ACCOUNTS, AND AN AI THAT WRITES THE POST (2026-12-10: "we should not select the social media account by hand: in their login the client connects theirs";
+//      "keep an AI assist there: from the content given by the client and the picture the AI writes the description") ---------------------------------------------------------------
+const low = (t) => String(t || '').trim().toLowerCase();
+const oneLine = (t, n) => S.clip(String(t || '').replace(/\s+/g, ' ').trim(), n);
+// whose picture it is: the request it was made for, else the client named in the send window, else the client it was last sent to
+async function clientOf(item, hint = {}) {
+  const first = async (sql, ...a) => { try { return (await S.q(sql, ...a))[0] || null; } catch { return null; } };
+  const project = item.projectId ? await first('SELECT clientId, clientName, platforms, occasion, brief, caption FROM "OmniMkProject" WHERE id = ? AND deletedAt IS NULL', item.projectId) : null;
+  if (project && (project.clientId || project.clientName)) return { id: project.clientId || '', name: project.clientName || '', project };
+  const named = oneLine(hint.clientName, 120);
+  if (named.length > 1) return { id: S.clip(hint.clientId, 60), name: named, project };
+  const sent = await first('SELECT clientId, clientName FROM "OmniMkClientReview" WHERE kind = \'image\' AND itemId = ? AND status <> \'revoked\' ORDER BY createdAt DESC LIMIT 1', item.id);
+  return { id: (sent && sent.clientId) || '', name: (sent && sent.clientName) || '', project };
+}
+// -> { allowed, client, accounts (each marked `mine` when it is this client's), pick (theirs and ready, on the platforms they asked for), missing }
+async function accountsFor(u, itemId, hint = {}) {
+  const Img = require('./images'); const SA = require('../utils/socialAccounts'); // eslint-disable-line global-require
+  const g = await Img.getRow(u, itemId); if (!g) return { error: 'This picture was not found.', status: 404 };
+  const shown = await SA.list(); const raw = await SA.readAll(); const c = await clientOf(g.r, hint); const kept = await Cfg.getClientAccounts();
+  const theirCompany = (a) => !!a.viaClient && ((!!c.id && a.clientId === c.id) || (!!c.name && low(a.clientName) === low(c.name)));
+  const theirs = new Set(raw.filter(theirCompany).map((a) => a.id));
+  [c.id ? `c:${c.id}` : '', c.name ? `n:${low(c.name)}` : ''].filter(Boolean).forEach((k) => ((kept[k] && kept[k].accountIds) || []).forEach((x) => theirs.add(String(x))));
+  const others = new Set(raw.filter((a) => a.viaClient && !theirs.has(a.id)).map((a) => a.id)); // an account another company connected in its own login is never offered for this one
+  const video = Img.isVideoRow(g.r);
+  const accounts = PLATFORMS.flatMap((p) => shown[p] || []).filter((a) => a.status !== 'Removed' && !others.has(a.id) && (video || a.platform !== 'youtube'))
+    .map((a) => ({ id: a.id, platform: a.platform, name: a.name, username: a.username || '', parentName: a.parentName || '', status: a.status, mine: theirs.has(a.id) }));
+  const ready = accounts.filter((a) => a.mine && a.status === 'Connected');
+  const wanted = (parse(c.project && c.project.platforms, []) || []).map(low).filter((p) => PLATFORMS.includes(p));
+  const asked = ready.filter((a) => wanted.includes(a.platform));
+  return {
+    allowed: (await Cfg.getSettings()).autoPostAllowed === true, client: c.name, accounts,
+    pick: (asked.length ? asked : ready).slice(0, 6).map((a) => a.id),
+    missing: ready.length ? wanted.filter((p) => !ready.some((a) => a.platform === p)).map((p) => PLATFORM_WORD[p] || p) : [],
+  };
+}
+// hashtags that bring readers: what the post is about, its field of work, the place and the business. Instagram takes 5 in a post (since December 2025), so 5 good ones; up to 10 without Instagram.
+const TOPIC_TAGS = [
+  [/\bhr\b|human resource/i, ['HRJobs', 'HumanResources']],
+  [/\bnurs/i, ['NursingJobs', 'Nurses']],
+  [/\bhir(?:e|ing)|recruit|\bjobs?\b|vacanc|career|fresher|walk.?in|staffing|placement/i, ['Hiring', 'JobOpening', 'Careers', 'JobSearch', 'Recruitment']],
+  [/\bskin/i, ['SkinCare', 'HealthySkin']],
+  [/dental|tooth|teeth/i, ['DentalCare', 'HealthySmile']],
+  [/hospital|clinic|health|doctor|medical|wellness/i, ['HealthCare', 'HealthTips', 'Wellness']],
+  [/school|college|admission|student|coaching|course|training|education/i, ['Education', 'Admissions', 'Students', 'Learning']],
+  [/food|restaurant|bakery|cafe|sweets|tiffin/i, ['FoodLovers', 'Foodie', 'FreshFood']],
+  [/digital marketing|social media|\bseo\b|branding/i, ['DigitalMarketing', 'SocialMediaMarketing', 'Branding']],
+  [/software|technology|developer|\bai\b|automation/i, ['Technology', 'Software', 'Innovation']],
+  [/real estate|\bflats?\b|\bplots?\b|villa|property/i, ['RealEstate', 'Property', 'DreamHome']],
+  [/fitness|\bgym\b|yoga/i, ['Fitness', 'Yoga', 'HealthyLiving']],
+  [/manufactur|factory|industrial/i, ['Manufacturing', 'Industry', 'MakeInIndia']],
+];
+const CITIES = ['Hyderabad', 'Secunderabad', 'Bengaluru', 'Bangalore', 'Chennai', 'Mumbai', 'Pune', 'Delhi', 'Noida', 'Gurugram', 'Kolkata', 'Ahmedabad', 'Kochi', 'Coimbatore', 'Vijayawada', 'Visakhapatnam', 'Vizag', 'Warangal', 'Guntur', 'Tirupati', 'Nellore', 'Karimnagar', 'Kukatpally', 'Miyapur', 'Gachibowli', 'Madhapur', 'Ameerpet', 'Kondapur'];
+function pickTags({ ai, about, given, business, plain, limit }) {
+  const PK = require('./posterKit'); // eslint-disable-line global-require
+  const out = []; const seen = new Set();
+  const add = (list, upTo) => {
+    for (const h of list) { // eslint-disable-line no-restricted-syntax
+      const w = String(h).replace(/^#+/, '').replace(/[^\p{L}\p{N}_]/gu, '');
+      if (out.length >= upTo) break;
+      if (w.length < 2 || w.length > 30 || /^\d+$/.test(w) || seen.has(w.toLowerCase()) || PK.invented(w.replace(/([a-z])([A-Z0-9])/g, '$1 $2'), given)) continue; // #BestClinic is read as "Best Clinic"
+      seen.add(w.toLowerCase()); out.push(`#${w}`);
+    }
+  };
+  const matched = TOPIC_TAGS.filter(([re]) => re.test(about)).map(([, tags]) => tags);
+  const topic = [0, 1, 2, 3, 4].flatMap((i) => matched.map((t) => t[i]).filter(Boolean)); // one from each subject first
+  const city = CITIES.find((c) => new RegExp(`\\b${c}\\b`, 'i').test(given));
+  const hiring = topic.includes('Hiring');
+  const place = city ? (hiring ? [`${city}Jobs`, city] : [city]) : [];
+  const name = String(business || '').replace(/\(.*?\)|\b(?:pvt|private|ltd|limited|llp)\b\.?/gi, ' ').split(/\s+/).filter((x) => x && x !== '.');
+  const own = name.length && business !== 'a business' ? [name.map(cap1).join('')] : [];
+  const kept = [...place.slice(0, 1), ...own]; // a seat each for the place and the business
+  const room = limit - kept.length;
+  add(ai.slice(0, 3), room); add(topic, room); add(ai.slice(3), room); add(plain, room);
+  add(kept, limit); add(place.slice(1), limit); add(ai, limit); add(topic, limit); add(plain, limit);
+  return out;
+}
+// -> { text, ai, note }: the post text written from what the client asked for and the words on the picture. A sentence with a number, price, link or promise nobody gave is left out;
+// when the AI cannot answer, the words come from the picture itself. b: { clientName, clientId, max (280 when X is chosen), instagram (false when it is not among the accounts) }
+async function writeFor(u, itemId, b = {}) {
+  const Img = require('./images'); const AI = require('./ai'); const PK = require('./posterKit'); const Rev = require('./revise'); // eslint-disable-line global-require
+  const g = await Img.getRow(u, itemId); if (!g) return { error: 'This picture was not found.', status: 404 };
+  const brand = await Cfg.getBrand(); const c = await clientOf(g.r, b); const spec = parse(g.r.spec, null) || {};
+  const ours = !c.name || low(c.name) === low(brand.brandName) || /^team ?link/.test(low(c.name)); // another business never gets our website, tagline or hashtags
+  const plain = suggest(g.r, ours ? brand : {});
+  const pj = c.project || {}; const max = Number(b.max) > 0 ? Math.max(120, Math.min(2200, Number(b.max))) : 2200;
+  const limit = b.instagram === false ? 10 : 5;
+  const asked = [pj.occasion ? `Occasion: ${oneLine(pj.occasion, 120)}` : '', pj.brief ? `What the client asked for: ${oneLine(pj.brief, 900)}` : '', pj.caption ? `Words already written for this post: ${oneLine(pj.caption, 900)}` : ''].filter(Boolean);
+  const onPicture = [spec.headline, spec.headline2, spec.sub, spec.motto, spec.motto2, spec.cta, spec.audience, ...(spec.roles || []), ...(spec.services || [])].filter(Boolean).map((x) => oneLine(x, 140)).filter((x) => !Rev.looksLikePrompt(x));
+  if (!onPicture.length) onPicture.push(oneLine(g.r.headline || g.r.title, 140));
+  const web = String(spec.chip || spec.website || (ours ? brand.website : '') || '').replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  const business = c.name || spec.companyName || brand.brandName || 'a business';
+  const system = [
+    'You write the text that goes with ONE picture a business in India posts on Facebook and Instagram.',
+    'Use what the client asked for and the words on the picture. Write as the business, to its readers: warm, simple, professional.',
+    'caption: 3 to 5 short sentences: what it is about, why it matters to the reader, and what to do next. Never repeat instructions meant for the designer (no "create a banner", no "post this").',
+    'hashtags: 8 to 10 that people really search for: the subject, the field of work, the city if one is given, who it is for. Single words or short joined words, never a sentence.',
+    'NEVER invent phone numbers, addresses, websites, e-mails, prices, discounts, offers, dates, counts, awards or promises such as guaranteed, free, best or No. 1: use only what is given.',
+    brand.language && brand.language !== 'English' && ours ? `Write in ${brand.language}.` : 'Write in English unless the client wrote in another language.',
+    ...(ours && brand.avoidWords && brand.avoidWords.length ? [`Never use these words: ${brand.avoidWords.join(', ')}.`] : []),
+    ...(max < 2200 ? [`The caption and the hashtags together are at most ${max} characters.`] : []),
+    'Answer with ONLY a JSON object: {"caption":"","hashtags":[]}',
+  ].join('\n');
+  const prompt = [`Business: ${business}`, ...asked, `Words on the picture: ${onPicture.join(' | ')}`, spec.heroPrompt || spec.heroSearch ? `The photograph shows: ${oneLine(spec.heroPrompt || spec.heroSearch, 200)}` : '', web ? `Website: ${web}` : ''].filter(Boolean).join('\n');
+  const fit = (lines, tags) => { // within the length: the hashtags give way first, then the last sentences
+    const t = tags.slice(); const l = lines.slice();
+    const text = () => [l.join('\n\n'), t.join(' ')].filter(Boolean).join('\n\n');
+    while (text().length > max && t.length) t.pop();
+    while (text().length > max && l.length > 1) l.pop();
+    return text().slice(0, max);
+  };
+  const given = [business, ...asked, ...onPicture, web, plain.caption].join(' \n ');
+  const tagsFor = (fromAi) => pickTags({ ai: fromAi, about: [...asked, ...onPicture].join(' '), given, business, plain: plain.hashtags, limit });
+  const fallback = (why) => ({ text: fit(plain.caption.split('\n\n').filter(Boolean), tagsFor([])), ai: false, note: why });
+  let ans = null; let demo = false;
+  try {
+    const r = await AI.generate({ user: u, module: 'studio', task: 'post-text', system, prompt, json: true, fast: { own: true, maxTokens: 500, ms: 15000 }, quickMs: 40000, demo: () => ({ caption: `SAMPLE (test mode, not written by AI). ${plain.caption.replace(/\n+/g, ' ')}`, hashtags: [] }) });
+    ans = r.result && typeof r.result === 'object' ? r.result : null; demo = !!r.demo;
+  } catch (e) {
+    return fallback(e.status === 403 || e.status === 429 ? `${e.message} These words are made from the picture.` : 'The AI writer is busy, so these words are made from the picture. Press again to retry.');
+  }
+  const lines = String((ans && ans.caption) || '').slice(0, 1600).split(/\n+/)
+    .map((ln) => ln.replace(/(^|\s)#[\p{L}\p{N}_]+/gu, '$1').split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter((x) => x && (demo || !PK.invented(x, given)) && !Rev.looksLikePrompt(x)).join(' ')).filter(Boolean);
+  if (lines.join(' ').length < 25) return fallback('The AI writer gave nothing usable, so these words are made from the picture. Press again to retry.');
+  if (web && !low(lines.join(' ')).includes(low(web))) lines.push(`Visit ${web}`);
+  const tags = tagsFor(Array.isArray(ans.hashtags) ? ans.hashtags : String(ans.hashtags || '').split(/[\s,]+/));
+  return { text: fit(lines, tags), ai: true, note: demo ? 'Test mode: a sample, not written by AI.' : '' };
+}
+
 // ---- the plan -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 async function checkTargets(ids) {
   const SA = require('../utils/socialAccounts'); const targets = []; // eslint-disable-line global-require
@@ -262,4 +390,4 @@ async function retry(u, item, base = '') {
   return { ...out, plan: await summary(item.id) };
 }
 
-module.exports = { ensure, suggest, suggestFor, arm, clear, summary, attach, forReview, clientNote, consentCheck, onReopen, onClientDecision, allowLater, kick, run, retry, LABELS, hashtagsFrom };
+module.exports = { ensure, suggest, suggestFor, accountsFor, writeFor, arm, clear, summary, attach, forReview, clientNote, consentCheck, onReopen, onClientDecision, allowLater, kick, run, retry, LABELS, hashtagsFrom };

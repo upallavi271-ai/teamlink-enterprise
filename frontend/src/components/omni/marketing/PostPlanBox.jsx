@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import omni, { errOf } from '../omniApi.js';
 import { Btn, GsModal, Banner, fmtDateTime } from '../ui.jsx';
 import { ORDER, WORD } from './socialPlatforms.js';
 
-// "POST AFTER THE CLIENT APPROVES" (AI Images): the team picks the connected accounts and checks the words (caption + hashtags, written from the banner's own words, never invented; the team can edit them).
+// "POST AFTER THE CLIENT APPROVES" (AI Images): the client's own connected accounts are picked by themselves (a person can change them), and an AI writes the caption + hashtags from the client's
+// request and the words on the picture (the team reads and edits them before saving). 2026-12-10.
 // The client sees the exact picture, accounts and words on their private page and ticks their own permission; only then, and only for the version they approved, does TeamLink post (server: marketing/itemPlan.js).
-// Nothing here asks for a username or password: the accounts are the ones an Admin connected (official sign-in) in Administration > Integrations > Social Media.
+// Nothing here asks for a username or password: the accounts are the ones the client (in their login) or an Admin connected with the official sign-in.
+const linkBtn = { background: 'none', border: 0, padding: 0, color: '#1d4fa8', textDecoration: 'underline', cursor: 'pointer', font: 'inherit' };
 
-export function PostPlanBox({ item, isVideo = false, toast, onChanged, onDirty, onSaved }) {
+export function PostPlanBox({ item, isVideo = false, toast, onChanged, onDirty, onSaved, clientName = '', clientId = '' }) {
   const [plan, setPlan] = useState(item.plan || null);
   const [acc, setAcc] = useState(null); // { allowed, accounts }
   const [on, setOn] = useState(!!item.plan);
@@ -15,26 +17,44 @@ export function PostPlanBox({ item, isVideo = false, toast, onChanged, onDirty, 
   const [caption, setCaption] = useState(item.plan ? item.plan.caption : '');
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
-  useEffect(() => { omni.get('/gs/marketing/projects/accounts').then(setAcc).catch((e) => setErr(errOf(e, 'The connected accounts could not be read.'))); }, []);
+  const [byHand, setByHand] = useState(false); // choosing the accounts by hand instead of the client's own
+  const [written, setWritten] = useState(null); // { ai, note } about the words just written
+  const touched = useRef(!!item.plan); // accounts a person chose (or saved) stay as they are
+  const words = useRef(caption); words.current = caption;
+  useEffect(() => {
+    let live = true;
+    const wait = setTimeout(() => { // the client's name may still be being typed
+      omni.get(`/gs/marketing/images/${item.id}/post-plan/accounts`, { clientName, clientId }).then((d) => { if (!live) return; setAcc(d); if (!touched.current) setPicked(d.pick || []); })
+        .catch((e) => { if (live) setErr(errOf(e, 'The connected accounts could not be read.')); });
+    }, 300);
+    return () => { live = false; clearTimeout(wait); };
+  }, [item.id, clientName, clientId]);
   const accounts = useMemo(() => ((acc && acc.accounts) || []).filter((a) => a.status !== 'Removed' && (isVideo || a.platform !== 'youtube')).sort((a, b) => ORDER.indexOf(a.platform) - ORDER.indexOf(b.platform) || String(a.name).localeCompare(String(b.name))), [acc]);
   const same = plan && JSON.stringify([...picked].sort()) === JSON.stringify((plan.accounts || []).map((a) => a.accountId).sort()) && caption === plan.caption;
   const dirty = on && !same;
   useEffect(() => { if (onDirty) onDirty(dirty); }, [dirty]); // eslint-disable-line react-hooks/exhaustive-deps
   const chosen = accounts.filter((a) => picked.includes(a.id));
   const hasX = chosen.some((a) => a.platform === 'x');
-  const toggle = (id) => setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
-  const suggest = async () => {
-    setBusy('suggest'); setErr('');
-    try { const d = await omni.get(`/gs/marketing/images/${item.id}/post-plan/suggest`); setCaption(d.text || ''); } catch (e) { setErr(errOf(e, 'The words could not be written.')); } finally { setBusy(''); }
+  const hasInsta = chosen.some((a) => a.platform === 'instagram');
+  const manyTags = hasInsta && (caption.match(/(^|\s)#[\p{L}\p{N}_]+/gu) || []).length > 5;
+  const toggle = (id) => { touched.current = true; setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id])); };
+  const write = async () => {
+    setBusy('write'); setErr(''); setWritten(null);
+    const before = words.current;
+    try {
+      const d = await omni.post(`/gs/marketing/images/${item.id}/post-plan/write`, { clientName, clientId, instagram: hasInsta || !chosen.length, ...(hasX ? { max: 280 } : {}) });
+      if (words.current === before) setCaption(d.text || ''); // words typed while the AI was writing are not lost
+      setWritten(d);
+    } catch (e) { setErr(errOf(e, 'The words could not be written.')); } finally { setBusy(''); }
   };
-  const turnOn = (v) => { setOn(v); setErr(''); if (v && !caption.trim() && !plan) suggest(); };
+  const turnOn = (v) => { setOn(v); setErr(''); if (v && !caption.trim() && !plan) write(); };
   const save = async () => {
     setBusy('save'); setErr('');
-    try { const r = await omni.put(`/gs/marketing/images/${item.id}/post-plan`, { accountIds: picked, caption: caption.trim() }); setPlan(r.plan); setCaption(r.plan.caption); toast && toast('Saved: it will be posted only after the client approves and allows it'); onChanged && onChanged(); onSaved && onSaved(); } catch (e) { setErr(errOf(e, 'It could not be saved.')); } finally { setBusy(''); }
+    try { const r = await omni.put(`/gs/marketing/images/${item.id}/post-plan`, { accountIds: picked, caption: caption.trim() }); touched.current = true; setPlan(r.plan); setCaption(r.plan.caption); toast && toast('Saved: it will be posted only after the client approves and allows it'); onChanged && onChanged(); onSaved && onSaved(); } catch (e) { setErr(errOf(e, 'It could not be saved.')); } finally { setBusy(''); }
   };
   const off = async () => {
     setBusy('off'); setErr('');
-    try { await omni.del(`/gs/marketing/images/${item.id}/post-plan`); setPlan(null); setOn(false); setPicked([]); setCaption(''); toast && toast('It will not be posted by itself'); onChanged && onChanged(); } catch (e) { setErr(errOf(e, 'It could not be switched off.')); } finally { setBusy(''); }
+    try { await omni.del(`/gs/marketing/images/${item.id}/post-plan`); touched.current = false; setPlan(null); setOn(false); setPicked((acc && acc.pick) || []); setCaption(''); toast && toast('It will not be posted by itself'); onChanged && onChanged(); } catch (e) { setErr(errOf(e, 'It could not be switched off.')); } finally { setBusy(''); }
   };
   const retry = async () => {
     setBusy('retry'); setErr('');
@@ -47,25 +67,40 @@ export function PostPlanBox({ item, isVideo = false, toast, onChanged, onDirty, 
         <input type="checkbox" checked={on} disabled={!!locked || !!busy} onChange={(e) => (e.target.checked ? turnOn(true) : (plan ? off() : turnOn(false)))} style={{ marginTop: 2 }} />
         <span>Post it on the client's accounts after the client approves it</span>
       </label>
-      <div style={{ fontSize: 11, color: 'var(--muted)', margin: '3px 0 0 24px' }}>The client sees the picture, the accounts and these exact words, and ticks their own permission. Nothing is posted without that tick, and only the version they approved is posted. TeamLink never asks for a username or password: it uses the accounts an Admin connected.</div>
+      <div style={{ fontSize: 11, color: 'var(--muted)', margin: '3px 0 0 24px' }}>The client sees the picture, the accounts and these exact words, and ticks their own permission. Nothing is posted without that tick, and only the version they approved is posted. TeamLink never asks for a username or password: it uses the accounts the client connected in their login, or an Admin connected.</div>
       {err ? <div style={{ marginTop: 8 }}><Banner tone="error">{err}</Banner></div> : null}
       {on && acc && !acc.allowed ? <div style={{ marginTop: 8 }}><Banner tone="warn">Posting from TeamLink is switched off. An Admin switches it on in AI Marketing &gt; AI usage &gt; Posting to client accounts.</Banner></div> : null}
-      {on && acc && acc.allowed && !accounts.length ? <div style={{ marginTop: 8 }}><Banner tone="warn">No social account is connected yet: connect the account first (Administration &gt; Integrations &gt; Social Media). Nothing posts until then.</Banner></div> : null}
       {on ? (
         <div style={{ marginTop: 8 }}>
-          <div style={{ fontSize: 10, fontWeight: 800, color: '#166534', margin: '4px 0 6px' }}>POST ON</div>
-          {accounts.map((a) => (
+          <div style={{ fontSize: 10, fontWeight: 800, color: '#166534', margin: '4px 0 6px' }}>POSTS ON</div>
+          {!byHand && chosen.length ? (
+            <div data-testid="auto-accounts">
+              {chosen.map((a) => <div key={a.id} style={{ fontSize: 12.5, margin: '4px 0' }}>✓ <b>{a.name}</b> · {WORD[a.platform] || a.platform}</div>)}
+              <div style={{ fontSize: 11, color: 'var(--muted)' }}>
+                {acc && chosen.every((a) => a.mine) ? `${acc.client}'s own accounts` : 'Chosen accounts'}{acc && acc.missing && acc.missing.length ? ` · ${acc.missing.join(', ')} not connected yet` : ''}
+                {locked ? null : <> · <button type="button" style={linkBtn} onClick={() => setByHand(true)}>Change</button></>}
+              </div>
+            </div>
+          ) : null}
+          {!byHand && !chosen.length && acc ? (
+            <Banner tone="warn">
+              {acc.client ? `${acc.client} has not connected an account yet. They connect it in their login, under Accounts.` : 'Write the client\'s name below and their accounts are picked by themselves.'}{' '}
+              <button type="button" style={linkBtn} onClick={() => setByHand(true)}>Choose by hand</button>
+            </Banner>
+          ) : null}
+          {byHand ? [...accounts].sort((a, b) => Number(b.mine) - Number(a.mine)).map((a) => (
             <label key={a.id} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12.5, margin: '4px 0', opacity: a.status === 'Connected' ? 1 : 0.55 }}>
               <input type="checkbox" checked={picked.includes(a.id)} disabled={a.status !== 'Connected' || !!locked} onChange={() => toggle(a.id)} />
               <span><b>{a.name}</b> · {WORD[a.platform] || a.platform}{a.parentName ? ` · on ${a.parentName}` : ''}{a.status !== 'Connected' ? ` · ${a.status}: connect the account first` : ''}</span>
             </label>
-          ))}
+          )) : null}
+          {byHand && !accounts.length ? <Banner tone="warn">No social account is connected yet.</Banner> : null}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '10px 0 4px' }}>
             <span style={{ fontSize: 10, fontWeight: 800, color: '#166534' }}>CAPTION AND HASHTAGS</span>
-            <Btn small disabled={!!busy || !!locked} onClick={suggest} title="Writes the words from the banner's own words (heading, services, who it is for, website). Nothing is invented.">{busy === 'suggest' ? 'Writing…' : 'Write the words from the banner'}</Btn>
+            <Btn small disabled={!!busy || !!locked} onClick={write} title="The AI writes the post from the client's request and the words on the picture.">{busy === 'write' ? 'AI is writing…' : '✨ AI Assist'}</Btn>
           </div>
           <textarea value={caption} maxLength={2200} disabled={!!locked} onChange={(e) => setCaption(e.target.value)} aria-label="The caption and hashtags to post" style={{ width: '100%', boxSizing: 'border-box', minHeight: 110, border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px', font: 'inherit', fontSize: 12.5 }} />
-          <div style={{ fontSize: 11, marginTop: 4, color: hasX && caption.trim().length > 280 ? '#b91c1c' : 'var(--muted)' }}>{caption.trim().length} characters{hasX ? ' · X allows 280' : ''} · written from the banner's own words: check them, you can change anything.</div>
+          <div style={{ fontSize: 11, marginTop: 4, color: (hasX && caption.trim().length > 280) || manyTags ? '#b91c1c' : 'var(--muted)' }}>{caption.trim().length} characters{hasX ? ' · X allows 280' : ''}{manyTags ? ' · Instagram allows only 5 hashtags' : ''} · {written && written.note ? written.note : (written && written.ai ? 'Written by AI: check it before you save.' : 'You can change anything.')}</div>
           {plan && plan.consent && dirty ? <div style={{ marginTop: 6 }}><Banner tone="warn">The client already allowed the earlier words. If you save a change, that permission is cancelled and the client has to allow the new words.</Banner></div> : null}
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
             <Btn small primary disabled={!!busy || !!locked || !dirty || !picked.length || !caption.trim() || (hasX && caption.trim().length > 280) || !(acc && acc.allowed)} onClick={save}>{busy === 'save' ? 'Saving…' : (plan ? 'Save the change' : 'Save: post after the client approves')}</Btn>

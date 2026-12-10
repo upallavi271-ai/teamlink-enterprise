@@ -217,6 +217,8 @@ router.get('/images/:id/versions/:n/file', wrap(async (req, res) => {
 const planItem = async (req) => { const g = await Img.getRow(req.user, req.params.id); return g ? g.r : null; };
 const NOT_FOUND = { error: 'This picture was not found.', status: 404 };
 router.get('/images/:id/post-plan/suggest', mustWrite, wrap(async (req, res) => send(res, await Plan.suggestFor(req.user, req.params.id))));
+router.get('/images/:id/post-plan/accounts', mustWrite, wrap(async (req, res) => send(res, await Plan.accountsFor(req.user, req.params.id, req.query || {})))); // the client's own accounts, picked by themselves
+router.post('/images/:id/post-plan/write', mustWrite, wrap(async (req, res) => send(res, await Plan.writeFor(req.user, req.params.id, req.body || {})))); // the AI writes the post text
 router.put('/images/:id/post-plan', mustWrite, wrap(async (req, res) => { const it = await planItem(req); send(res, it ? await Plan.arm(req.user, it, req.body || {}) : NOT_FOUND); }));
 router.delete('/images/:id/post-plan', mustWrite, wrap(async (req, res) => { const it = await planItem(req); send(res, it ? await Plan.clear(req.user, it) : NOT_FOUND); }));
 router.post('/images/:id/post-plan/retry', mustWrite, wrap(async (req, res) => { const it = await planItem(req); send(res, it ? await Plan.retry(req.user, it, siteOf(req)) : NOT_FOUND); }));
