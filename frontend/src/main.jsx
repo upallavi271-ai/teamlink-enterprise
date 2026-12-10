@@ -1,3 +1,4 @@
+import './utils/frameSignIn.js'; // first on purpose: a framed screen (Green Start) keeps the staff sign-in even when a client signs in in another tab
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
