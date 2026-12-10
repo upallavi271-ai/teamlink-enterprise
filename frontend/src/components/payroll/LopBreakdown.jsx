@@ -236,11 +236,10 @@ export default function LopBreakdown({ entryId = null, payslipId = null, onClose
 
               {b.carry && (b.carry.saved > 0 || b.carry.applied) && (
                 <div className="lop-carry" data-testid="lop-carry">
-                  <b>Carry-forward leaves: {num(b.carry.saved)} day{Number(b.carry.saved) === 1 ? '' : 's'} saved</b>{' '}
-                  from the earlier pay periods of this year (each pay period has 1 free leave day; the unused ones are saved until 31 Dec).{' '}
+                  {/* days LEFT first (founder 2026-12-10): the days saved before this pay period are not what the person still has */}
                   {b.carry.applied
-                    ? <>This pay period used <b>{num(b.carry.used)}</b>, <b>{num(b.carry.left)}</b> left to take later. They cover approved leave before any LOP is cut.</>
-                    : <>Pay does not use them yet: the Carry-forward leave rule on Payroll policy is off, so leave beyond the free day is cut as LOP.</>}
+                    ? <><b>Carry-forward leaves: {num(b.carry.left)} day{Number(b.carry.left) === 1 ? '' : 's'} left</b> ({num(b.carry.saved)} saved from the earlier pay periods of this year, {num(b.carry.used)} used in this one). Each pay period has 1 free leave day; the unused ones are saved until 31 Dec and cover approved leave before any LOP is cut.</>
+                    : <><b>Carry-forward leaves: {num(b.carry.saved)} day{Number(b.carry.saved) === 1 ? '' : 's'} saved</b> from the earlier pay periods of this year (each pay period has 1 free leave day; the unused ones are saved until 31 Dec). Pay does not use them yet: the Carry-forward leave rule on Payroll policy is off, so leave beyond the free day is cut as LOP.</>}
                   {b.carry.months.length > 0 && (
                     <details style={{ marginTop: 4 }}>
                       <summary>Month by month</summary>
