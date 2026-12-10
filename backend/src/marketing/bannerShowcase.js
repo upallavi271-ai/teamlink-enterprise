@@ -1,11 +1,13 @@
 // ---------------------------------------------------------------------------
-// AI MARKETING > BANNERS > "SHOWCASE" layout (2026-11-21). Founder: "it must not look simple: like the second picture" (an infographic banner: logo band, two-tone headline, a hero picture,
-// "Our services" icons, price cards, who it is for, website chip). Designed here, free, deterministic (sharp + SVG + Pango text), in the brand colours.
-//   spec: headline (white), headline2 (accent colour), sub, badge (the glowing chip beside the headline when there is no hero picture, e.g. "AI"), servicesTitle, services [text], plans [{ name, price, unit }],
-//         audienceTitle, audience, chip (website), logo (Buffer), photo (hero Buffer), tagline, colors { primary, secondary, accent }
-// Wide sizes (16:9) put the headline left and the hero right; tall / square sizes stack them. Sections that are empty are left out, and the rest share the height.
+// AI MARKETING > BANNERS > "SHOWCASE" layout, the "Banner" design (2026-11-21; redesigned 2026-12-10 with the Poster: "more professional, we are creating for organisations"). A clean header with the
+// logo (never in a box), the photograph edge to edge, and the words on a block in the business's colour: tall / square sizes put the block under the photograph with a curved, accent-edged top; wide
+// sizes put it beside the photograph with a slanted edge. Then, when given: services with icons, price cards, who it is for, the website. Designed here, free, deterministic (sharp + SVG + Pango text).
+//   spec: headline (white), headline2 (accent colour), sub, badge (shown when there is no photograph, e.g. "AI"), servicesTitle, services [text], plans [{ name, price, unit }], audienceTitle, audience,
+//         chip (website; chipPos 'under-headline' or at the bottom), logo (Buffer), companyName, tagline, photo (Buffer), colors { primary, secondary, accent }
+// Sections that are empty are left out; when there is much to say everything is drawn a little smaller so the photograph keeps its room.
 // ---------------------------------------------------------------------------
 const sharp = require('sharp');
+const { textPng, line, logoReady, iconPng, stepIcon, lightness, cutPhoto, clean } = require('./bannerPoster').tools;
 
 const ICONS = {
   search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/><path d="M8 12v-2M11 12V8M14 12v-3"/>',
@@ -41,202 +43,201 @@ const RULES = [[/brush|floss|clean|hygiene|wash|rinse/i, 'drop'], [/dentist|doct
 const iconFor = (t, i) => { const r = RULES.find(([re]) => re.test(t)); return r ? r[1] : ['star', 'bolt', 'check', 'briefcase'][i % 4]; };
 const iconSvg = (key, size, color, sw = 1.7) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${ICONS[key] || ICONS.star}</svg>`;
 
+const iconImg = (key, size, color, sw = 1.8) => sharp(Buffer.from(iconSvg(key, Math.round(size), color, sw))).png().toBuffer();
+// words wrapped into a box, made smaller until they fit it
+async function para(str, opts, maxW, maxH) {
+  let size = opts.size; let t = await textPng(str, { ...opts, size, width: maxW });
+  while ((t.h > maxH || t.w > maxW) && size > 11) { size = Math.max(11, Math.floor(size * 0.93)); t = await textPng(str, { ...opts, size, width: maxW }); } // eslint-disable-line no-await-in-loop
+  return t;
+}
+// a long second line is set on two, split where the halves are closest
+const halves = (text, from) => {
+  const words = text.split(' '); if (text.length <= from || words.length < 2) return [text];
+  let cut = 1; let best = Infinity;
+  for (let i = 1; i < words.length; i += 1) { const worst = Math.max(words.slice(0, i).join(' ').length, words.slice(i).join(' ').length); if (worst < best) { best = worst; cut = i; } }
+  return [words.slice(0, cut).join(' '), words.slice(cut).join(' ')];
+};
+
 async function makeShowcase(spec, H) {
-  const { SIZES, textPng, fit, svg, cover, roundCorners, mix, readable, HEX } = H;
-  const sz = SIZES[spec.size] || SIZES['16:9'];
-  const { w, h } = sz;
+  const { SIZES, svg, mix, readable, HEX } = H;
+  const { w, h } = SIZES[spec.size] || SIZES['16:9'];
   const wide = w > h * 1.3;
+  const u = wide ? h / 1080 : w / 1080; // one design unit
   const c = spec.colors || {};
   const primary = HEX.test(c.primary || '') ? c.primary : '#0f766e';
-  const deep = mix(primary, '#02101f', 0.72); const mid = mix(primary, '#02101f', 0.45);
-  // the second headline line and the website pill are drawn in the accent on a DARK page: an accent too dark to be read there (a near-black brand accent made "WITH TEAMLINK" invisible, 10 Dec) gives way to the gold
-  const light = (hex) => { const v = parseInt(hex.slice(1), 16); const f = (x) => { const s = x / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(v >> 16) + 0.7152 * f((v >> 8) & 255) + 0.0722 * f(v & 255); };
-  const accent = HEX.test(c.accent || '') && light(c.accent) >= 0.15 ? c.accent : '#fbbf24';
+  const deep = mix(primary, '#02101f', 0.55); const deeper = mix(primary, '#02101f', 0.8); const ink = mix(primary, '#02101f', 0.55);
+  const accent = HEX.test(c.accent || '') && lightness(c.accent) >= 0.12 ? c.accent : '#fbbf24'; // an accent too dark to be seen gives way to the gold
+  const glow = lightness(accent) >= 0.3 ? accent : '#fbbf24'; // the accent as words on the dark block
   const onAccent = readable(accent);
-  const m = Math.round(w * 0.04);
-  const u = w / 1920; // one design unit for sizes
+  const m = Math.round((wide ? 72 : 60) * u);
   const layers = [];
   const put = (input, left, top) => layers.push({ input, left: Math.max(0, Math.round(left)), top: Math.max(0, Math.round(top)) });
-  // the website chip is ALWAYS one line (2026-11-25: a client asked for the link "in one line"): the pill grows to the address, and the text only shrinks when even the widest pill is too small.
-  // spec.chipPos 'under-headline' puts it right under the headline lines; anything else leaves it in the "who it is for" strip at the bottom.
-  const chipText = String(spec.chip || '').trim(); const chipUnder = !!chipText && spec.chipPos === 'under-headline';
-  const chipMake = async (ch, maxPill) => {
-    let size = Math.round(ch * 0.42); let t = await textPng(chipText, { size, color: onAccent, bold: true, width: 6000 }); const room = maxPill - Math.round(ch * 1.5);
-    while (t.w > room && size > 14) { size = Math.max(14, Math.floor(size * 0.92)); t = await textPng(chipText, { size, color: onAccent, bold: true, width: 6000 }); } // eslint-disable-line no-await-in-loop
-    return { t, pill: Math.min(maxPill, t.w + Math.round(ch * 1.5)) };
-  };
-  const chipPut = async (c, ch, pill, cx, cy) => {
-    put(svg(pill, ch, `<rect width="${pill}" height="${ch}" rx="${ch / 2}" fill="${accent}"/>`), cx, cy);
-    put(await sharp(Buffer.from(iconSvg('globe', Math.round(ch * 0.5), onAccent, 1.8))).png().toBuffer(), cx + Math.round(ch * 0.4), cy + ch * 0.25);
-    put(c.t.buf, cx + Math.round(ch * 1.0), cy + (ch - c.t.h) / 2);
-  };
+  const shape = (inner, left, top, width, height) => put(svg(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)), inner), left, top);
 
-  // ---- background: deep gradient, glow, a faint circuit pattern ----
-  const rnd = (n) => { const x = Math.sin(n * 91.7) * 10000; return x - Math.floor(x); };
-  let circuit = '';
-  for (let i = 0; i < 26; i += 1) {
-    const x = rnd(i + 1) * w; const y = rnd(i + 40) * h * 0.55 + h * 0.08; const len = (60 + rnd(i + 80) * 160) * u * 1.4; const vert = rnd(i + 120) > 0.5;
-    circuit += `<path d="M${x} ${y} l${vert ? 0 : len} ${vert ? len : 0} l${len * 0.4} ${len * 0.4}" stroke="${accent}" stroke-opacity="0.10" stroke-width="${Math.max(1.5, 2 * u)}" fill="none"/><circle cx="${x}" cy="${y}" r="${Math.max(3, 4 * u)}" fill="${accent}" fill-opacity="0.18"/>`;
-  }
-  put(svg(w, h, `<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${mid}"/><stop offset="1" stop-color="${deep}"/></linearGradient>
-    <radialGradient id="gl" cx="${wide ? 0.72 : 0.5}" cy="${wide ? 0.25 : 0.3}" r="0.55"><stop offset="0" stop-color="#7dd3fc" stop-opacity="0.38"/><stop offset="1" stop-color="#7dd3fc" stop-opacity="0"/></radialGradient>
-    <linearGradient id="bot" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${accent}"/><stop offset="1" stop-color="${mix(accent, '#ffffff', 0.4)}"/></linearGradient></defs>
-    <rect width="${w}" height="${h}" fill="url(#bg)"/><rect width="${w}" height="${h}" fill="url(#gl)"/>${circuit}
-    <path d="M0 ${h - 70 * u} Q ${w * 0.3} ${h - 130 * u} ${w * 0.6} ${h - 80 * u} T ${w} ${h - 100 * u} V ${h} H0 Z" fill="#000000" fill-opacity="0.25"/>
-    <path d="M0 ${h - 22 * u} Q ${w * 0.35} ${h - 60 * u} ${w * 0.7} ${h - 28 * u} T ${w} ${h - 46 * u}" stroke="url(#bot)" stroke-width="${Math.max(3, 6 * u)}" fill="none"/>`), 0, 0);
-
-  // ---- the top band: light swoosh, logo, tagline ----
-  const bandH = Math.round((wide ? 175 : 150) * u * (wide ? 1 : 1.25));
-  put(svg(w, bandH + 40, `<defs><linearGradient id="tb" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffffff"/><stop offset="0.6" stop-color="#dbeafe"/><stop offset="1" stop-color="#93c5fd" stop-opacity="0.55"/></linearGradient></defs><path d="M0 0 H${w} V${bandH * 0.5} Q ${w * 0.7} ${bandH * 0.9} ${w * 0.4} ${bandH * 0.85} T 0 ${bandH + 10} Z" fill="url(#tb)"/>`), 0, 0);
-  let lx = m;
-  if (spec.logo) {
-    const lg = await sharp(spec.logo).resize({ width: Math.round(w * (wide ? 0.27 : 0.4)), height: Math.round(bandH * 0.62), fit: 'inside' }).png().toBuffer();
-    const lm = await sharp(lg).metadata();
-    put(lg, m, Math.round((bandH * 0.78 - lm.height) / 2)); lx = m + lm.width + Math.round(w * 0.02);
-  }
-  // the COMPANY NAME (typed on the banner screen; the brand name when empty): beside the logo, or in its place when there is no logo
-  const cname = String(spec.companyName || '').trim();
-  if (cname) {
-    const maxW = Math.round(w * (wide ? 0.3 : 0.5)) - (spec.logo ? 0 : 0);
-    const cn = await fit(cname, { max: Math.round(bandH * (spec.logo ? 0.3 : 0.42)), min: 16, width: maxW, maxH: Math.round(bandH * 0.62), color: '#0b2a5b', bold: true });
-    put(cn.buf, lx, Math.round((bandH * 0.78 - cn.h) / 2)); lx += cn.w + Math.round(w * 0.02);
-  }
-  if (spec.tagline) {
-    put(svg(4, Math.round(bandH * 0.5), '<rect width="4" height="100%" fill="#1e3a8a" fill-opacity="0.45"/>'), lx, Math.round(bandH * 0.12));
-    const tg = await fit(spec.tagline, { max: Math.round(bandH * 0.25), min: 16, width: Math.round(w * (wide ? 0.34 : 0.4)), maxH: Math.round(bandH * 0.55), color: '#1e3a8a', bold: false });
-    put(tg.buf, lx + Math.round(w * 0.015), Math.round(bandH * 0.12 + (bandH * 0.5 - tg.h) / 2));
-  }
-
-  // ---- how tall everything else is ----
+  const headline = clean(spec.headline, 90) || 'Your headline'; const head2 = clean(spec.headline2, 60); const sub = clean(spec.sub, 200);
   const services = (Array.isArray(spec.services) ? spec.services : []).map((t) => String(t || '').trim()).filter(Boolean).slice(0, 8);
   const plans = (Array.isArray(spec.plans) ? spec.plans : []).filter((p) => p && (p.name || p.price)).slice(0, 3);
-  const hasAud = !!(spec.audience || (chipText && !chipUnder));
-  const perRow = wide ? Math.min(services.length, 7) : Math.min(services.length, 4);
-  const svcRows = perRow ? Math.ceil(services.length / perRow) : 0;
-  const iconD = Math.round((wide ? 84 : 110) * u * (wide ? 1 : 1)); const labelH = Math.round(iconD * 0.62);
-  const svcH = svcRows ? (spec.servicesTitle ? Math.round(80 * u * (wide ? 1 : 1.2)) : 0) + svcRows * (iconD + labelH + Math.round(24 * u)) : 0;
-  const planH = plans.length ? Math.round((wide ? 150 : 190) * u) : 0;
-  const audH = hasAud ? Math.round((wide ? 150 : 170) * u) : 0;
-  const gap = Math.round(30 * u);
-  const usedBelow = svcH + planH + audH + gap * ([svcH, planH, audH].filter(Boolean).length + 1);
-  const topY = bandH + Math.round(10 * u);
-  // the head area (headline + hero): wide = its own height, tall = what is left
-  const headH = wide ? (svcRows || plans.length ? Math.min(h - topY - usedBelow, Math.round(400 * u)) : h - topY - usedBelow) : Math.max(Math.round(380 * u), h - topY - usedBelow);
-  const textW = wide ? Math.round(w * 0.52) : w - 2 * m;
+  const audience = clean(spec.audience, 200); const audTitle = audience ? clean(spec.audienceTitle, 40) : '';
+  const chip = clean(spec.chip, 60); const chipUnder = !!chip && spec.chipPos === 'under-headline'; const tagline = clean(spec.tagline, 80);
 
-  // ---- headline (white + accent) and sub-line ----
-  const headline = String(spec.headline || '').trim() || 'Your headline';
-  const head2 = String(spec.headline2 || '').trim();
-  let y = topY + Math.round(14 * u);
-  const subRoom = spec.sub ? Math.round(headH * 0.2) : 0;
-  const h1Room = Math.round((headH - subRoom) * (head2 ? 0.5 : 0.8));
-  // one line each: the biggest size at which the line fits the width AND its share of the height
-  const oneLine = async (text, color) => {
-    let size = Math.round((wide ? 128 : 112) * u * (wide ? 1 : 1.3)); let t = await H.textPng(text, { size, color, bold: true, width: 6000 });
-    while ((t.w > textW || t.h > h1Room) && size > 24) { size = Math.max(24, Math.floor(size * 0.92)); t = await H.textPng(text, { size, color, bold: true, width: 6000 }); } // eslint-disable-line no-await-in-loop
-    return t;
+  // ---- the header: the logo on a clean strip (or on its own colour); the name only when the logo is a mark without words ----
+  const headH = Math.round((wide ? 150 : 156) * u);
+  const logo = spec.logo ? await logoReady(spec.logo, Math.round(w * (wide ? 0.3 : 0.56)), Math.round(headH * 0.74)) : null;
+  const fill = (logo && logo.plate) || (logo && logo.light ? deeper : '#ffffff');
+  const headInk = lightness(fill) > 0.4 ? ink : '#ffffff';
+  const name = clean(spec.companyName, 60);
+  const header = [];
+  let hx = m;
+  if (logo) { header.push([logo.buf, hx, (headH - logo.h) / 2]); hx += logo.w + Math.round(24 * u); }
+  if (name && (!logo || logo.w / logo.h < 2.2)) { const t = await line(name, { font: 'heavy', size: Math.round(headH * (logo ? 0.27 : 0.34)), color: headInk }, w - hx - m); header.push([t.buf, hx, (headH - t.h) / 2]); hx += t.w + Math.round(24 * u); }
+  let taglineBelow = tagline;
+  if (tagline && w - m - hx > 300 * u) { const t = await para(tagline, { font: 'italic', size: Math.round(25 * u), color: headInk, align: 'right' }, Math.round(Math.min(w * 0.42, w - m - hx - 20 * u)), Math.round(headH * 0.7)); header.push([t.buf, w - m - t.w, (headH - t.h) / 2]); taglineBelow = ''; }
+
+  // ---- the parts of the words, each knowing its height; built again smaller when they do not fit ----
+  const colW = wide ? Math.round(w * 0.46) - m : w - m * 2;
+  const build = async (s) => {
+    const n = (v) => Math.round(v * u * s);
+    const words = [];
+    if (taglineBelow) { const t = await line(taglineBelow, { font: 'italic', size: n(25), color: '#ffffff' }, colW); words.push({ h: t.h, draw: (x, y) => put(t.buf, x, y) }); }
+    const lines = [await line(headline.toUpperCase(), { font: 'heavy', size: n(wide ? 94 : 80), color: '#ffffff' }, colW)];
+    for (const part of head2 ? halves(head2, wide ? 22 : 20) : []) lines.push(await line(part.toUpperCase(), { font: 'heavy', size: n(wide ? 100 : 88), color: glow }, colW)); // eslint-disable-line no-await-in-loop
+    words.push({ h: lines.reduce((a, t) => a + t.h + n(14), -n(14)), draw: (x, y) => { let ty = y; for (const t of lines) { put(t.buf, x, ty); ty += t.h + n(14); } } });
+    const pill = async (height, maxW) => {
+      const t = await line(chip, { font: 'bold', size: Math.round(height * 0.4), color: onAccent }, maxW - height * 1.6);
+      const pw = Math.round(t.w + height * 1.6);
+      const globe = await iconImg('globe', height * 0.5, onAccent);
+      return { w: pw, h: height, draw: (x, y) => { shape(`<rect width="${pw}" height="${height}" rx="${height / 2}" fill="${accent}"/>`, x, y, pw, height); put(globe, x + height * 0.42, y + height * 0.25); put(t.buf, x + height * 1.06, y + (height - t.h) / 2); } };
+    };
+    if (chipUnder) words.push(await pill(n(60), colW));
+    if (sub) {
+      const t = await para(sub, { font: 'medium', size: n(wide ? 36 : 32), color: '#ffffff' }, colW, n(170));
+      words.push({ h: t.h + n(26), draw: (x, y) => { shape(`<rect width="${n(96)}" height="${Math.max(2, n(7))}" rx="${n(3)}" fill="${accent}"/>`, x, y, n(96), Math.max(2, n(7))); put(t.buf, x, y + n(26)); } });
+    }
+    const rest = [];
+    if (services.length) {
+      const per = wide ? Math.min(services.length, 8) : (services.length <= 4 ? services.length : Math.ceil(services.length / 2));
+      const rows = Math.ceil(services.length / per); const col = (w - m * 2) / per; const d = n(wide ? 86 : 88); const labelH = n(62); const rowH = d + labelH + n(18);
+      const title = clean(spec.servicesTitle, 50) ? await line(clean(spec.servicesTitle, 50), { font: 'bold', size: n(28), color: glow }, w - m * 2 - n(220)) : null;
+      const titleH = title ? title.h + n(24) : 0;
+      const labels = []; const icons = [];
+      for (let i = 0; i < services.length; i += 1) {
+        labels.push(await para(services[i], { font: 'semi', size: n(23), color: '#ffffff', align: 'centre' }, Math.round(col - n(18)), labelH)); // eslint-disable-line no-await-in-loop
+        const known = RULES.some(([re]) => re.test(services[i])); // this design's own icons first, then the Poster's (sports, transport, music...), and a plain tick for the rest
+        icons.push(await (known ? iconImg(iconFor(services[i], i), d * 0.5, deep, 2) : iconPng(stepIcon(services[i]), Math.round(d * 0.5), deep, 2))); // eslint-disable-line no-await-in-loop
+      }
+      rest.push({ h: titleH + rows * rowH - n(18), draw: (x, y) => {
+        if (title) {
+          const tx = (w - title.w) / 2; const mid = y + title.h / 2;
+          shape(`<g stroke="#ffffff" stroke-opacity="0.35" stroke-width="2"><line x1="${m}" y1="2" x2="${tx - n(24)}" y2="2"/><line x1="${tx + title.w + n(24)}" y1="2" x2="${w - m}" y2="2"/></g>`, 0, mid - 2, w, 4);
+          put(title.buf, tx, y);
+        }
+        for (let i = 0; i < services.length; i += 1) {
+          const r = Math.floor(i / per); const k = i % per; const inRow = Math.min(per, services.length - r * per);
+          const left = m + (w - m * 2 - inRow * col) / 2 + k * col; const top = y + titleH + r * rowH;
+          shape(`<circle cx="${d / 2}" cy="${d / 2}" r="${d / 2 - 1}" fill="#ffffff"/><circle cx="${d / 2}" cy="${d / 2}" r="${d / 2 - n(5)}" fill="none" stroke="${accent}" stroke-width="${Math.max(2, n(4))}"/>`, left + (col - d) / 2, top, d, d);
+          put(icons[i], left + (col - d * 0.5) / 2, top + d * 0.25);
+          put(labels[i].buf, left + (col - labels[i].w) / 2, top + d + n(10));
+        }
+      } });
+    }
+    if (plans.length) {
+      const gap = n(24); const ph = n(wide ? 140 : 156); const top = Math.round(ph * 0.4); const rx = n(18);
+      const cw = Math.min(Math.round((w - m * 2 - gap * (plans.length - 1)) / plans.length), n(470));
+      const x0 = (w - plans.length * cw - gap * (plans.length - 1)) / 2;
+      const cards = [];
+      for (const p of plans) {
+        const nm = await line(String(p.name || ''), { font: 'bold', size: n(28), color: onAccent }, cw - n(30)); // eslint-disable-line no-await-in-loop
+        const unit = String(p.unit || '').trim() ? await line(String(p.unit).trim(), { font: 'medium', size: n(20), color: '#475569' }, cw * 0.36) : null; // eslint-disable-line no-await-in-loop
+        const price = await line(String(p.price || '').trim() || ' ', { font: 'heavy', size: n(44), color: ink }, cw - n(30) - (unit ? unit.w + n(8) : 0)); // eslint-disable-line no-await-in-loop
+        cards.push({ nm, unit, price });
+      }
+      rest.push({ h: ph, draw: (x, y) => cards.forEach((card, i) => {
+        const left = x0 + i * (cw + gap);
+        shape(`<rect width="${cw}" height="${ph}" rx="${rx}" fill="#ffffff"/><path d="M0 ${top} V${rx} Q0 0 ${rx} 0 H${cw - rx} Q${cw} 0 ${cw} ${rx} V${top} Z" fill="${accent}"/>`, left, y, cw, ph);
+        put(card.nm.buf, left + (cw - card.nm.w) / 2, y + (top - card.nm.h) / 2);
+        const total = card.price.w + (card.unit ? card.unit.w + n(8) : 0); const px = left + (cw - total) / 2; const py = y + top + (ph - top - card.price.h) / 2;
+        put(card.price.buf, px, py); if (card.unit) put(card.unit.buf, px + card.price.w + n(8), py + card.price.h - card.unit.h);
+      }) });
+    }
+    const bottomChip = chip && !chipUnder ? await pill(n(64), Math.round(w * (wide ? 0.36 : 0.8))) : null;
+    const beside = wide && !!bottomChip; // wide: the website sits at the right of "who it is for"
+    if (audience) {
+      const room = w - m * 2 - (beside ? bottomChip.w + n(40) : 0);
+      const t = audTitle ? await line(audTitle, { font: 'bold', size: n(27), color: glow }, room) : null;
+      const a = await para(audience, { font: 'medium', size: n(26), color: '#ffffff' }, room, n(86));
+      const th = (t ? t.h + n(10) : 0) + a.h;
+      rest.push({ h: Math.max(th, beside ? bottomChip.h : 0), draw: (x, y) => {
+        if (t) put(t.buf, m, y); put(a.buf, m, y + (t ? t.h + n(10) : 0));
+        if (beside) bottomChip.draw(w - m - bottomChip.w, y + (Math.max(th, bottomChip.h) - bottomChip.h) / 2);
+      } });
+    }
+    if (bottomChip && !(beside && audience)) rest.push({ h: bottomChip.h, draw: (x, y) => bottomChip.draw(wide ? w - m - bottomChip.w : (w - bottomChip.w) / 2, y) });
+    return { words, rest, gap: n(28), n };
   };
-  const h1 = await oneLine(headline.toUpperCase(), '#ffffff');
-  put(h1.buf, m, y); y += h1.h + Math.round(30 * u);
-  if (head2) {
-    const h2 = await oneLine(head2.toUpperCase(), accent);
-    put(h2.buf, m, y); y += h2.h + Math.round(24 * u);
-  }
-  if (chipUnder) { // the website link right under the headline, on one line
-    const ch = Math.round((wide ? 62 : 74) * u * (wide ? 1 : 1.2)); const cm = await chipMake(ch, textW);
-    await chipPut(cm, ch, cm.pill, m, y); y += ch + Math.round(22 * u);
-  }
-  if (spec.sub) {
-    const sb = await fit(String(spec.sub).trim(), { max: Math.round(46 * u * (wide ? 1 : 1.3)), min: 18, width: textW, maxH: Math.max(40, topY + headH - y), color: '#ffffff', bold: true });
-    put(sb.buf, m, y + Math.round(10 * u)); y += sb.h + Math.round(10 * u);
-    put(svg(Math.round(textW * 0.7), 3, `<rect width="100%" height="3" fill="${accent}" fill-opacity="0.55"/>`), m, y + Math.round(8 * u));
-  }
+  const tallOf = (list, gap) => list.reduce((a, p) => a + p.h, 0) + Math.max(0, list.length - 1) * gap;
 
-  // ---- hero picture (or a glowing chip) ----
-  const hx = wide ? Math.round(w * 0.6) : m; const hw = wide ? w - hx - m : w - 2 * m;
-  const hy = wide ? topY + Math.round(10 * u) : Math.min(y + Math.round(30 * u), topY + headH - Math.round(250 * u)); const hh = wide ? headH : Math.max(Math.round(250 * u), topY + headH - hy);
-  if (spec.photo) {
-    put(svg(hw + 40, hh + 40, `<rect x="20" y="20" width="${hw}" height="${hh}" rx="${Math.round(26 * u)}" fill="#7dd3fc" fill-opacity="0.35" filter="url(#b)"/><defs><filter id="b"><feGaussianBlur stdDeviation="${Math.round(18 * u)}"/></filter></defs>`), hx - 20, hy - 20);
-    put(await roundCorners(await cover(spec.photo, hw, hh), hw, hh, Math.round(26 * u)), hx, hy);
-    put(svg(hw, hh, `<rect x="1.5" y="1.5" width="${hw - 3}" height="${hh - 3}" rx="${Math.round(26 * u)}" fill="none" stroke="#bae6fd" stroke-opacity="0.7" stroke-width="3"/>`), hx, hy);
-  } else {
-    const d = Math.min(hw * 0.5, hh * 0.78); const cx = hx + hw / 2 - d / 2; const cy = hy + hh / 2 - d / 2;
-    put(svg(d + 80, d + 80, `<defs><filter id="g"><feGaussianBlur stdDeviation="${d * 0.07}"/></filter></defs><rect x="40" y="40" width="${d}" height="${d}" rx="${d * 0.2}" fill="#38bdf8" fill-opacity="0.6" filter="url(#g)"/>
-      <rect x="40" y="40" width="${d}" height="${d}" rx="${d * 0.2}" fill="#0b2a5b" stroke="#7dd3fc" stroke-width="4"/>${[0.25, 0.5, 0.75].map((f) => `<path d="M${40 + d * f} 40 v-${d * 0.12} M${40 + d * f} ${40 + d} v${d * 0.12} M40 ${40 + d * f} h-${d * 0.12} M${40 + d} ${40 + d * f} h${d * 0.12}" stroke="#7dd3fc" stroke-width="5"/>`).join('')}`), cx - 40, cy - 40);
-    const subject = [spec.headline, spec.headline2, spec.sub, ...services].join(' ');
-    const techWords = /\bai\b|artificial|software|digital|tech|data|automation|cyber|cloud|app\b/i.test(subject);
-    if (spec.badge || techWords) {
-      const bt = await fit(String(spec.badge || 'AI').toUpperCase(), { max: Math.round(d * 0.4), min: 20, width: Math.round(d * 0.8), maxH: Math.round(d * 0.6), color: '#ffffff', bold: true, align: 'center' });
-      put(bt.buf, cx + (d - bt.w) / 2, cy + (d - bt.h) / 2);
+  let parts = null; let photoH = 0; let blockTop = 0;
+  for (const s of [1, 0.9, 0.82, 0.74, 0.66, 0.58, 0.5]) {
+    parts = await build(s); // eslint-disable-line no-await-in-loop
+    if (wide) {
+      const below = parts.rest.length ? tallOf(parts.rest, parts.gap) + parts.n(76) : 0;
+      photoH = h - headH - below;
+      if (photoH >= Math.max(h * 0.38, tallOf(parts.words, parts.gap) + parts.n(80))) break;
     } else {
-      const isz = Math.round(d * 0.62); // the icon of what the post is about
-      const headWords = [spec.headline, spec.headline2].join(' '); // the icon follows the HEADLINE (a heart for a heart post); the other words only when the headline names nothing
-      const iconKey = RULES.some(([re]) => re.test(headWords)) ? iconFor(headWords, 0) : iconFor(subject, 0);
-      put(await sharp(Buffer.from(iconSvg(iconKey, isz, '#ffffff', 1.5))).png().toBuffer(), cx + (d - isz) / 2, cy + (d - isz) / 2);
+      const block = parts.n(86) + tallOf([...parts.words, ...parts.rest], parts.gap) + parts.n(44);
+      photoH = h - headH - block + parts.n(56); blockTop = h - block;
+      if (photoH >= h * 0.24) break;
     }
   }
-  y = topY + headH + gap;
+  const { n } = parts;
+  photoH = Math.max(1, Math.min(h - headH, photoH));
 
-  // ---- services: a title pill on a line, then icon columns ----
-  if (svcRows) {
-    if (spec.servicesTitle) {
-      const tt = await textPng(String(spec.servicesTitle).trim(), { size: Math.round(36 * u * (wide ? 1 : 1.25)), color: '#0b2a5b', bold: true, width: Math.round(w * 0.6), align: 'center' });
-      const pw = tt.w + Math.round(90 * u); const ph = tt.h + Math.round(22 * u);
-      put(svg(w - 2 * m, 4, `<rect y="1" width="100%" height="2" fill="#bae6fd" fill-opacity="0.55"/>`), m, y + ph / 2);
-      put(svg(pw, ph, `<rect width="${pw}" height="${ph}" rx="${ph / 2}" fill="#ffffff"/>`), (w - pw) / 2, y);
-      put(tt.buf, (w - tt.w) / 2, y + (ph - tt.h) / 2);
-      y += Math.round(80 * u * (wide ? 1 : 1.2));
+  // ---- the ground, the photograph (or, without one, a quiet picture of what the post is about) ----
+  shape(`<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${deep}"/><stop offset="1" stop-color="${deeper}"/></linearGradient></defs><rect width="${w}" height="${h}" fill="url(#bg)"/>`, 0, 0, w, h);
+  const px = wide ? Math.round(w * 0.46) : 0; const pw = w - px;
+  if (spec.photo) put(await cutPhoto(spec.photo, pw, photoH, photoH - (wide ? 0 : n(60))), px, headH);
+  else {
+    shape(`<defs><radialGradient id="g" cx="0.5" cy="0.45" r="0.6"><stop offset="0" stop-color="${mix(primary, '#ffffff', 0.35)}"/><stop offset="1" stop-color="${deep}"/></radialGradient></defs><rect width="${pw}" height="${photoH}" fill="url(#g)"/><circle cx="${pw * 0.82}" cy="${photoH * 0.2}" r="${n(170)}" fill="#ffffff" fill-opacity="0.07"/><circle cx="${pw * 0.16}" cy="${photoH * 0.78}" r="${n(120)}" fill="${accent}" fill-opacity="0.14"/>`, px, headH, pw, photoH);
+    const d = Math.min(pw * 0.42, photoH * 0.58); const cx = px + (pw - d) / 2; const cy = headH + (photoH - d) / 2;
+    shape(`<circle cx="${d / 2}" cy="${d / 2}" r="${d / 2 - 2}" fill="#ffffff" fill-opacity="0.12" stroke="#ffffff" stroke-opacity="0.55" stroke-width="3"/>`, cx, cy, d, d);
+    const subject = [spec.headline, spec.headline2, spec.sub, ...services].join(' ');
+    if (spec.badge || /\bai\b|artificial|software|digital|tech|data|automation|cyber|cloud|app\b/i.test(subject)) {
+      const t = await line(String(spec.badge || 'AI').toUpperCase().slice(0, 12), { font: 'heavy', size: Math.round(d * 0.32), color: '#ffffff' }, d * 0.78);
+      put(t.buf, cx + (d - t.w) / 2, cy + (d - t.h) / 2);
+    } else {
+      const said = [spec.headline, spec.headline2].join(' '); // the icon follows the HEADLINE (a heart for a heart post); the other words only when the headline names nothing
+      const key = RULES.some(([re]) => re.test(said)) ? iconFor(said, 0) : iconFor(subject, 0);
+      put(await iconImg(key, d * 0.56, '#ffffff', 1.4), cx + d * 0.22, cy + d * 0.22);
     }
-    const colW = (w - 2 * m) / perRow;
-    for (let i = 0; i < services.length; i += 1) {
-      const r = Math.floor(i / perRow); const k = i % perRow; const inRow = Math.min(perRow, services.length - r * perRow);
-      const rowW = inRow * colW; const x0 = m + (w - 2 * m - rowW) / 2 + k * colW; const yy = y + r * (iconD + labelH + Math.round(24 * u));
-      put(svg(iconD, iconD, `<circle cx="${iconD / 2}" cy="${iconD / 2}" r="${iconD / 2 - 3}" fill="#0b2a5b" fill-opacity="0.55" stroke="#7dd3fc" stroke-opacity="0.8" stroke-width="3"/>`), x0 + (colW - iconD) / 2, yy);
-      put(await sharp(Buffer.from(iconSvg(iconFor(services[i], i), Math.round(iconD * 0.52), '#bae6fd', 1.8))).png().toBuffer(), x0 + (colW - iconD * 0.52) / 2, yy + iconD * 0.24);
-      const lb = await fit(services[i], { max: Math.round(27 * u * (wide ? 1 : 1.3)), min: 14, width: Math.round(colW * 0.92), maxH: labelH, color: '#ffffff', bold: false, align: 'center' });
-      put(lb.buf, x0 + (colW - lb.w) / 2, yy + iconD + Math.round(8 * u));
-      if (k > 0) put(svg(3, iconD + labelH, '<rect width="3" height="100%" fill="#7dd3fc" fill-opacity="0.25"/>'), x0, yy);
-    }
-    y += svgRowsHeight(svcRows, iconD, labelH, u);
   }
 
-  // ---- price cards ----
-  if (plans.length) {
-    const cw = Math.min(Math.round((w - 2 * m - (plans.length - 1) * gap) / plans.length), Math.round(500 * u * (wide ? 1 : 1.5)));
-    const total = plans.length * cw + (plans.length - 1) * gap; const x0 = (w - total) / 2;
-    const topPart = Math.round(planH * 0.42);
-    for (let i = 0; i < plans.length; i += 1) {
-      const p = plans[i]; const x = x0 + i * (cw + gap);
-      put(svg(cw + 12, planH + 14, `<rect x="6" y="10" width="${cw}" height="${planH}" rx="${Math.round(24 * u)}" fill="#000000" fill-opacity="0.35"/><rect x="0" y="0" width="${cw}" height="${planH}" rx="${Math.round(24 * u)}" fill="#ffffff"/><path d="M0 ${topPart} V${Math.round(24 * u)} a${Math.round(24 * u)} ${Math.round(24 * u)} 0 0 1 ${Math.round(24 * u)} -${Math.round(24 * u)} H${cw - Math.round(24 * u)} a${Math.round(24 * u)} ${Math.round(24 * u)} 0 0 1 ${Math.round(24 * u)} ${Math.round(24 * u)} V${topPart} Z" fill="${accent}"/>`), x - 0, y);
-      const nm = await fit(String(p.name || ''), { max: Math.round(planH * 0.26), min: 14, width: Math.round(cw * 0.86), maxH: Math.round(topPart * 0.8), color: onAccent, bold: true, align: 'center' });
-      put(nm.buf, x + (cw - nm.w) / 2, y + (topPart - nm.h) / 2);
-      const price = String(p.price || '').trim(); const unit = String(p.unit || '').trim();
-      const pr = await fit(price, { max: Math.round(planH * 0.34), min: 16, width: Math.round(cw * (unit ? 0.62 : 0.86)), maxH: Math.round((planH - topPart) * 0.7), color: '#0b2a5b', bold: true, align: unit ? 'left' : 'center' });
-      let ux = 0; let un = null;
-      if (unit) { un = await textPng(unit, { size: Math.round(planH * 0.15), color: '#334155', bold: false, width: Math.round(cw * 0.3) }); }
-      const tw = pr.w + (un ? un.w + 8 : 0);
-      put(pr.buf, x + (cw - tw) / 2, y + topPart + ((planH - topPart) - pr.h) / 2); ux = x + (cw - tw) / 2 + pr.w + 8;
-      if (un) put(un.buf, ux, y + topPart + ((planH - topPart) - pr.h) / 2 + pr.h - un.h - 4);
+  if (wide) {
+    // ---- wide: the block beside the photograph, with a slanted edge ----
+    const edge = Math.round(w * 0.55);
+    shape(`<defs><linearGradient id="wb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${deeper}"/><stop offset="1" stop-color="${deep}"/></linearGradient></defs><polygon points="0,0 ${edge},0 ${edge - n(150)},${photoH} 0,${photoH}" fill="url(#wb)"/><polygon points="${edge},0 ${edge + n(20)},0 ${edge - n(130)},${photoH} ${edge - n(150)},${photoH}" fill="${accent}"/>`, 0, headH, edge + n(24), photoH);
+    let y = headH + Math.max(n(20), (photoH - tallOf(parts.words, parts.gap)) * 0.28); // a little above the middle
+    for (const part of parts.words) { part.draw(m, y); y += part.h + parts.gap; }
+    if (parts.rest.length) {
+      const rule = edge - n(130); // the gold line ends where the slant meets it
+      shape(`<rect width="${rule}" height="${Math.max(3, n(8))}" fill="${accent}"/>`, 0, headH + photoH, rule, Math.max(3, n(8)));
+      y = headH + photoH + Math.max(n(24), (h - headH - photoH - tallOf(parts.rest, parts.gap)) / 2);
+      for (const part of parts.rest) { part.draw(m, y); y += part.h + parts.gap; }
     }
-    y += planH + gap;
+  } else {
+    // ---- tall and square: the block under the photograph, with a curved top edged in the accent ----
+    const curve = `M0 ${n(62)} Q${w * 0.46} ${-n(22)} ${w} ${n(18)}`;
+    shape(`<defs><linearGradient id="tb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${deep}"/><stop offset="1" stop-color="${deeper}"/></linearGradient></defs><path d="${curve} V${h - blockTop} H0 Z" fill="url(#tb)"/><path d="${curve}" fill="none" stroke="${accent}" stroke-width="${Math.max(4, n(13))}"/><path d="M0 ${n(40)} Q${w * 0.46} ${-n(42)} ${w} ${-n(2)}" fill="none" stroke="#ffffff" stroke-opacity="0.85" stroke-width="${Math.max(2, n(4))}"/>`, 0, blockTop, w, h - blockTop);
+    const all = [...parts.words, ...parts.rest];
+    let y = blockTop + n(86);
+    for (const part of all) { part.draw(m, y); y += part.h + parts.gap; }
   }
 
-  // ---- who it is for + the website chip ----
-  if (hasAud) {
-    put(svg(w, h - y, `<rect x="0" y="0" width="${w}" height="${h - y}" fill="#02101f" fill-opacity="0.35"/><rect x="0" y="0" width="${w}" height="2" fill="#7dd3fc" fill-opacity="0.35"/>`), 0, y);
-    const chOne = Math.round(76 * u * (wide ? 1 : 1.2)); const chipBottom = chipText && !chipUnder ? await chipMake(chOne, Math.round(w * (wide ? 0.4 : 0.62))) : null;
-    const chipW = chipBottom ? Math.max(Math.round(w * (wide ? 0.2 : 0.36)), chipBottom.pill) : 0;
-    const textLeft = m + Math.round(110 * u * (wide ? 1 : 1.2));
-    put(await sharp(Buffer.from(iconSvg('users', Math.round(84 * u * (wide ? 1 : 1.2)), '#ffffff', 1.6))).png().toBuffer(), m, y + Math.round(30 * u));
-    const aw = w - textLeft - m - chipW - (chipW ? gap : 0);
-    let ay = y + Math.round(26 * u);
-    if (spec.audienceTitle) { const at = await fit(String(spec.audienceTitle).trim(), { max: Math.round(34 * u * (wide ? 1 : 1.3)), min: 14, width: aw, maxH: Math.round(48 * u * 1.3), color: accent, bold: true }); put(at.buf, textLeft, ay); ay += at.h + Math.round(26 * u * (wide ? 1 : 1.3)); }
-    if (spec.audience) { const ad = await fit(String(spec.audience).trim(), { max: Math.round(30 * u * (wide ? 1 : 1.3)), min: 13, width: aw, maxH: Math.max(30, h - ay - Math.round(34 * u)), color: '#ffffff', bold: false }); put(ad.buf, textLeft, ay); }
-    if (chipBottom) { const cx = w - m - chipW; const cy = y + Math.round(((h - y) - chOne) / 2) - Math.round(10 * u); await chipPut(chipBottom, chOne, chipW, cx, cy); }
-  }
+  // ---- the header over everything ----
+  shape(`<rect width="${w}" height="${headH}" fill="${fill}"/>${fill === '#ffffff' ? '' : `<rect y="${headH - n(7)}" width="${w}" height="${n(7)}" fill="${accent}"/>`}`, 0, 0, w, headH);
+  header.forEach(([buf, x, top]) => put(buf, x, top));
+
   const buf = await sharp({ create: { width: w, height: h, channels: 4, background: deep } }).composite(layers).png({ compressionLevel: 9 }).toBuffer();
   return { buf, w, h };
 }
-const svgRowsHeight = (rows, iconD, labelH, u) => rows * (iconD + labelH + Math.round(24 * u)) + Math.round(30 * u);
 
 module.exports = { makeShowcase, ICONS, iconFor };

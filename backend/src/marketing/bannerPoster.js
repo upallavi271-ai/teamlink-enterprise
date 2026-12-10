@@ -130,6 +130,15 @@ async function block(str, opts, maxW, maxH) {
   return t;
 }
 
+// a photograph cut to width x height: a taller one is cut around its busiest part (faces) within the `seen` height at the top, so whatever is laid over its foot does not cover them
+async function cutPhoto(buf, width, height, seen) {
+  const upright = await sharp(buf).rotate().png().toBuffer(); const m = await sharp(upright).metadata(); const tall = Math.round((width * m.height) / m.width);
+  if (tall <= height) return sharp(upright).resize({ width, height, fit: 'cover', position: 'top' }).png().toBuffer();
+  const wide = await sharp(upright).resize({ width, height: tall, fit: 'fill' }).png().toBuffer();
+  const { info } = await sharp(wide).resize({ width, height: Math.max(80, Math.min(height, Math.round(seen))), fit: 'cover', position: sharp.strategy.attention }).toBuffer({ resolveWithObject: true });
+  return sharp(wide).extract({ left: 0, top: Math.max(0, Math.min(tall - height, Math.abs(info.cropOffsetTop || 0))), width, height }).png().toBuffer();
+}
+
 async function makePoster(spec, H) {
   const { SIZES, svg, mix, HEX } = H;
   const sz = SIZES[spec.size] || SIZES['4:5'];
@@ -203,19 +212,7 @@ async function makePoster(spec, H) {
   const floor = stepsH ? stepsTop : (bandH ? bandTop : footerTop);
   const heroTop = headerBottom; const heroH = Math.max(n(200), Math.min(h - heroTop, floor + n(ribbon && !stepsH && !bandH ? 30 : 4) - heroTop));
   shape(`<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${soft}"/><stop offset="1" stop-color="${mix(bright, '#ffffff', 0.72)}"/></linearGradient></defs><rect width="${w}" height="${heroH}" fill="url(#bg)"/><circle cx="${w * 0.86}" cy="${heroH * 0.22}" r="${n(230)}" fill="${bright}" fill-opacity="0.10"/><circle cx="${w * 0.7}" cy="${heroH * 0.6}" r="${n(120)}" fill="${accent}" fill-opacity="0.16"/>`, heroTop, heroH);
-  if (spec.photo) {
-    // as wide as the poster; a taller photograph is cut around its busiest part (faces) within the room ABOVE the headline panel
-    const upright = await sharp(spec.photo).rotate().png().toBuffer(); const pm = await sharp(upright).metadata(); const tall = Math.round((w * pm.height) / pm.width);
-    let pic = null;
-    if (tall > heroH) {
-      const wide = await sharp(upright).resize({ width: w, height: tall, fit: 'fill' }).png().toBuffer();
-      const seen = Math.max(n(160), heroH - (title ? title.bh : 0));
-      const { info } = await sharp(wide).resize({ width: w, height: seen, fit: 'cover', position: sharp.strategy.attention }).toBuffer({ resolveWithObject: true });
-      const from = Math.max(0, Math.min(tall - heroH, Math.abs(info.cropOffsetTop || 0)));
-      pic = await sharp(wide).extract({ left: 0, top: from, width: w, height: heroH }).png().toBuffer();
-    } else pic = await sharp(upright).resize({ width: w, height: heroH, fit: 'cover', position: 'top' }).png().toBuffer();
-    put(pic, 0, heroTop);
-  }
+  if (spec.photo) put(await cutPhoto(spec.photo, w, heroH, Math.max(n(160), heroH - (title ? title.bh : 0))), 0, heroTop);
   if (headFill === '#ffffff') shape(`<defs><linearGradient id="hf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><rect width="${w}" height="${n(110)}" fill="url(#hf)"/>`, heroTop, n(110));
   shape(`<rect width="${w}" height="${heroTop}" fill="${headFill}"/>${headFill === '#ffffff' ? '' : `<rect y="${heroTop - n(7)}" width="${w}" height="${n(7)}" fill="${accent}"/>`}`, 0, heroTop);
   if (logoPlate) shape(`<rect x="${logoPlate.x}" y="${logoPlate.y}" width="${logoPlate.w}" height="${logoPlate.h}" rx="${n(18)}" fill="${dark}"/>`);
@@ -355,4 +352,4 @@ async function makePoster(spec, H) {
   return { buf, w, h };
 }
 
-module.exports = { makePoster, roleIcon, stepIcon, tools: { textPng, line, logoReady, iconPng, stepIcon, clean, palette } };
+module.exports = { makePoster, roleIcon, stepIcon, tools: { textPng, line, logoReady, iconPng, stepIcon, clean, palette, lightness, cutPhoto } };
