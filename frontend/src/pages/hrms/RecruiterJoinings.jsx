@@ -12,7 +12,7 @@ import api from '../../api';
 import { Modal } from '../../components/proto.jsx';
 import { FacetSelect, useLocalFacets } from '../../components/ui/ListPageHeader.jsx';
 import {
-  JoiningsTable, RuleBox, DeptRules, SummaryCards, errText, nowMonth, addMonths,
+  JoiningsTable, SummaryCards, errText, nowMonth, addMonths,
 } from '../../components/recruiterJoinings/RjParts.jsx';
 import '../../components/recruiterJoinings/rj.css';
 import Combo from '../../components/Combo.jsx';
@@ -225,9 +225,6 @@ export default function RecruiterJoinings() {
       {!board ? <div className="rj-empty">Loading…</div> : (
         <>
           <SummaryCards s={board.summary} decisions={v.decisions && board.ended} />
-          <DeptRules rules={board.rules} example={board.example} />
-          <RuleBox rule={board.rule} />
-          {board.current && <p className="rj-hint">{board.label} is still going — these are the joinings so far. Decisions open after the month ends.</p>}
           {sections.map(({ name, list }) => {
             const g = deptFigures(rows, name);
             const bde = isBdeName(name);
@@ -251,8 +248,11 @@ export default function RecruiterJoinings() {
                   </p>
                 )}
                 {/* Category targets (Medical: six categories, 15 a month): the same joinings, sorted into categories (founder 2026-11-14) */}
-                {med && <CategoryTargets month={month} department="Medical" filters={f} q={q} reloadKey={rk} onChanged={load} />}
-                <JoiningsTable board={board} rows={list} onChanged={load} />
+                {/* Medical has no second table under it (founder 2026-12-10: it showed everybody against 4 a month, while Medical is measured by category).
+                    A month with no category targets still gets the table, so the department is never empty. */}
+                {med
+                  ? <CategoryTargets month={month} department="Medical" filters={f} q={q} reloadKey={rk} onChanged={load} fallback={<JoiningsTable board={board} rows={list} onChanged={load} />} />
+                  : <JoiningsTable board={board} rows={list} onChanged={load} />}
               </section>
             );
           })}

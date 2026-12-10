@@ -180,7 +180,7 @@ function DeptPanel({
       ) : (
         <>
           <p className="rj-hint">
-            The team&apos;s joinings this month by category against its monthly target (targets from {monthLabel(dept.fromMonth)}). These are the same joinings as the table below, sorted into categories.
+            The team&apos;s joinings this month by category against its monthly target (targets from {monthLabel(dept.fromMonth)}). These are this month&apos;s counted joinings, sorted into categories.
             {partial ? ' You see the joinings of your own area, so the closing % of the whole team is not shown.' : ''}
           </p>
           <div className="rj-cards">
@@ -233,7 +233,7 @@ function DeptPanel({
               {dept.otherCount > 0 && <><b>{dept.otherCount}</b> joining(s) are in posts that have no target here (for example a Pharmacist, a Lab Technician, an MBBS doctor on Part Time), so they are in Recruiter joinings but not in a category. </>}
               {dept.assumedCount > 0 && <><b>{dept.assumedCount}</b> joining(s) are counted as MD/MS Faculty only because of the post: the candidate has no qualification recorded. </>}
               {dept.checkCount > 0 && <><b>{dept.checkCount}</b> joining(s) cannot be sorted because something is missing (for example no qualification on the candidate, or an unclear employment type): they are in no category until it is fixed. </>}
-              {viewer.details ? 'Open a recruiter below to see which category each joining went to and why.' : 'Open ATS to see which ones.'}
+              Open ATS to see which ones.
             </p>
           )}
           {dept.fullCoversPart && <p className="rj-hint">A Full Time doctor is enough: Full Time joinings above their own target also fill the Part Time target of the same group (MD/MS Doctors, MD/MS Faculty). A Part Time joining never fills a Full Time target.</p>}
@@ -314,7 +314,7 @@ function DeptPanel({
 
 // month: the month picked in Recruiter joinings. department: the filter there ('' = all). reloadKey changes after a decision elsewhere.
 export default function CategoryTargets({
-  month, department = '', reloadKey = 0, onChanged, filters = null, q = '',
+  month, department = '', reloadKey = 0, onChanged, filters = null, q = '', fallback = null,
 }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -325,15 +325,16 @@ export default function CategoryTargets({
   }, [month]);
   useEffect(() => { setData(null); }, [month]); // another month: start clean
   useEffect(() => { load(); }, [load, reloadKey]); // a reload keeps what is on screen (an open window stays open) until the new numbers arrive
-  if (error) return <div className="rj-error">{error}</div>;
+  if (error) return <><div className="rj-error">{error}</div>{fallback}</>;
   if (!data) return null;
   const depts = (data.departments || []).filter((d) => (!department || d.department === department) && (d.set || data.viewer.setTarget) && (d.recruiters.length || d.set || data.viewer.setTarget));
-  if (!depts.length) return null;
+  if (!depts.length) return fallback;
   // the parent reloads its table and bumps reloadKey, which reloads this too
   const changed = () => { if (onChanged) onChanged(); else load(); };
   return (
     <div>
       {depts.map((d) => <DeptPanel key={d.department} dept={d} month={month} viewer={data.viewer} ended={data.ended} onChanged={changed} filters={filters} q={q} />)}
+      {!depts.some((d) => d.set) && fallback}
     </div>
   );
 }
