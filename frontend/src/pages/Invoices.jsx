@@ -216,7 +216,7 @@ const howPaidAll = (list) => {
 function PnlBadge({ period }) {
   const from = periodOn(period) ? period.from : '';
   const to = periodOn(period) ? period.to : '';
-  const key = `tl_pnl_${from}_${to}`;
+  const key = `tl_pnl_cash_${from}_${to}`;
   const [state, setState] = useState({ p: null, failed: false });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -225,11 +225,16 @@ function PnlBadge({ period }) {
     let last = null;
     try { last = JSON.parse(localStorage.getItem(key)); } catch { /* none kept */ }
     setState({ p: last, failed: false, old: !!last });
-    api.get('/reports/accounts/pnl', { params: from ? { from, to } : {} })
+    // Founder 2026-12-10: received on these invoices less what was spent - the same two figures as the card on Office & Expenses.
+    const params = from ? { period: `C:${from}:${to}`, from, to, dateBy: String(from).slice(0, 7) === String(to).slice(0, 7) ? 'paid' : undefined } : { period: 'all' };
+    api.get('/office-expenses/overview', { params })
       .then((r) => {
         if (!alive) return;
-        setState({ p: r.data.summary || null, failed: !r.data.summary });
-        try { localStorage.setItem(key, JSON.stringify(r.data.summary)); } catch { /* not kept */ }
+        const o = r.data.recon.outward;
+        const got = (o.bankReceived || 0) + (o.cashReceived || 0);
+        const next = { got, costs: r.data.kpi.paid, result: got - r.data.kpi.paid };
+        setState({ p: next, failed: false });
+        try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* not kept */ }
       })
       .catch((e) => { if (alive) setState({ p: last, failed: e.response?.status !== 403, old: !!last, hide: e.response?.status === 403 }); });
     return () => { alive = false; };
@@ -239,9 +244,9 @@ function PnlBadge({ period }) {
   const loss = p && p.result < 0;
   return (
     <div className="inv-badge inv-badge-wide" data-testid="inv-pnl">
-      <span>{p ? (loss ? 'Loss' : 'Profit') : 'Profit / Loss'} · {from ? 'months of the period' : 'all closed months'} · whole company</span>
+      <span>{p ? (loss ? 'Loss' : 'Profit') : 'Profit / Loss'} · {from ? 'this period' : 'all time'} · whole company</span>
       <strong style={{ color: loss ? '#b42318' : '#067647' }}>{p ? money2(Math.abs(p.result)) : '…'}</strong>
-      {p && <em className="inv-tdssplit">Invoices amount excluding GST and TDS <b>{money2(p.final)}</b> − spent {money2(p.costs)}</em>}
+      {p && <em className="inv-tdssplit">Received on these invoices <b>{money2(p.got)}</b> − spent {money2(p.costs)}</em>}
       {!failed && (!p || old) && <em className="inv-tdssplit">{p ? 'Last figure — working out the new one…' : 'Working it out — can take up to a minute…'}</em>}
       {failed && <em className="inv-tdssplit">{p ? 'Last figure — the new one did not come. ' : 'The server did not answer. '}<button type="button" className="link-btn" onClick={() => setAttempt((n) => n + 1)}>Try again</button></em>}
     </div>
