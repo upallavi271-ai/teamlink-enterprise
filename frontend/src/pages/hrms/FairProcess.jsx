@@ -177,21 +177,25 @@ function CaseWindow({ id, ctx, onClose, onChanged }) {
   );
 }
 
-function HrList({ ctx }) {
+function HrList({ ctx, reload }) {
   const [status, setStatus] = useState('open');
   const [open, setOpen] = useState(null);
   const [adding, setAdding] = useState(false);
+  const [settings, setSettings] = useState(false);
   const { data, error, load } = useData(`/discipline-process/cases?status=${status}`);
   const rows = data ? data.rows : [];
+  // The filters and the download appear once there is a notice to filter or download (founder 2026-12-10).
+  const any = !!data?.counts.all;
   return (
     <>
-      <Tabs label="Which notices" value={status} onChange={setStatus} tabs={[['open', 'In progress', data?.counts.open], ['overdue', 'No reply, date passed', data?.counts.overdue], ['approval', 'Waiting approval', data?.counts.approval], ['appeals', 'Appeals', data?.counts.appeals], ['decided', 'Decided', data?.counts.decided], ['all', 'All', data?.counts.all]]} />
+      {any && <Tabs label="Which notices" value={status} onChange={setStatus} tabs={[['open', 'In progress', data?.counts.open], ['overdue', 'No reply, date passed', data?.counts.overdue], ['approval', 'Waiting approval', data?.counts.approval], ['appeals', 'Appeals', data?.counts.appeals], ['decided', 'Decided', data?.counts.decided], ['all', 'All', data?.counts.all]]} />}
       <div className="drg-filters"><span className="drg-grow" />
-        <button type="button" className="btn btn-sm" onClick={() => getFile('/discipline-process/cases/export', { format: 'xlsx' }, 'Show-cause and decisions.xlsx')}>Download with proof of receipt</button>
+        {any && <button type="button" className="btn btn-sm" onClick={() => getFile('/discipline-process/cases/export', { format: 'xlsx' }, 'Show-cause and decisions.xlsx')}>Download with proof of receipt</button>}
         {ctx.enabled && <button type="button" className="btn btn-sm btn-primary" onClick={() => setAdding(true)}>Send a show-cause notice</button>}
+        <button type="button" className="btn btn-sm" onClick={() => setSettings(true)}>Settings</button>
       </div>
       {!data && <Wait error={error} />}
-      {data && !rows.length && <div className="small-muted drg-empty">Nothing here.</div>}
+      {data && !rows.length && <div className="small-muted drg-empty">{any ? 'Nothing here.' : 'No show-cause notices yet.'}</div>}
       {!!rows.length && (
         <div className="tbl-wrap"><table><thead><tr><th>Employee</th><th>Violation</th><th>Received</th><th>Reply</th><th>Status</th><th /></tr></thead>
           <tbody>{rows.map((c) => (
@@ -206,6 +210,13 @@ function HrList({ ctx }) {
       )}
       {adding && <NewNotice ctx={ctx} onClose={() => setAdding(false)} onSent={() => { setAdding(false); load(); }} />}
       {open && <CaseWindow id={open} ctx={ctx} onClose={() => setOpen(null)} onChanged={load} />}
+      {settings && (
+        <Modal title="Show-cause settings" size="xwide" keepOpen onClose={() => setSettings(false)}>
+          <Switch ctx={ctx} onChanged={reload} />
+          <h3 className="drg-h3">Action table</h3>
+          <Table ctx={ctx} onChanged={reload} />
+        </Modal>
+      )}
     </>
   );
 }
@@ -253,20 +264,18 @@ function Switch({ ctx, onChanged }) {
 }
 
 function Section({ ctx, reload }) {
+  // "Notices for you" only for a person who has a notice. The Action table and the Switch are behind Settings (founder 2026-12-10).
   const tabs = [];
   if (ctx.hr) tabs.push(['list', 'Notices & decisions']);
-  if (ctx.enabled || ctx.mineCount) tabs.push(['mine', 'Notices for you']);
-  if (ctx.hr) tabs.push(['table', 'Action table'], ['switch', 'Switch']);
+  if (ctx.mineCount) tabs.push(['mine', 'Notices for you']);
   const [tab, setTab] = useState(tabs.length ? tabs[0][0] : '');
   const at = tabs.some(([k]) => k === tab) ? tab : (tabs[0] || [''])[0];
   return (
     <>
-      {!ctx.enabled && ctx.hr && <div className="drg-off"><b>Switched off.</b> No notice can be sent yet.</div>}
-      <Tabs label="Show cause and hearings" tabs={tabs} value={at} onChange={setTab} />
-      {at === 'list' && <HrList ctx={ctx} />}
+      {!ctx.enabled && ctx.hr && <div className="drg-off"><b>Switched off.</b> No notice can be sent yet.{ctx.superAdmin ? ' Switch it on in Settings.' : ''}</div>}
+      {tabs.length > 1 && <Tabs label="Show cause and hearings" tabs={tabs} value={at} onChange={setTab} />}
+      {at === 'list' && <HrList ctx={ctx} reload={reload} />}
       {at === 'mine' && <Mine />}
-      {at === 'table' && <Table ctx={ctx} onChanged={reload} />}
-      {at === 'switch' && <Switch ctx={ctx} onChanged={reload} />}
     </>
   );
 }
@@ -277,7 +286,7 @@ export default function DisciplinarySections({ children }) {
   const wanted = params.get('section') === 'process';
   const [on, setOn] = useState(wanted);
   useEffect(() => { if (wanted) setOn(true); }, [wanted]);
-  const show = data && (data.enabled || data.hr || data.mineCount);
+  const show = data && (data.hr || data.mineCount);
   if (!show) return children;
   const pick = (k) => { setOn(k === 'process'); setParams(k === 'process' ? { tab: 'disciplinary', section: 'process' } : { tab: 'disciplinary' }, { replace: true }); };
   return (
