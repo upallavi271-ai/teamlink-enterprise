@@ -93,6 +93,9 @@ const portalTicked = (r) => require('./jobPosting').siteTicked(r, 'jobportal');
 function jobPayload(r) {
   const safe = require('./jobPostWriter').stripContacts; // eslint-disable-line global-require
   const open = !!r.portalPublished && requirementIsLive(r.status) && portalTicked(r);
+  // a live job is shown as a neat job description (utils/jobPortalAd.js, founder 2026-12-10); anything it cannot read stays as it was
+  let ad = null;
+  if (open) { try { ad = require('./jobPortalAd').adOf(r); } catch (err) { console.error(`[job-portal] job description of ${r.reqCode || r.id}: ${err.message}`); } } // eslint-disable-line global-require, no-console
   const exp = r.experience ? (/yr|year/i.test(r.experience) ? r.experience : `${r.experience} yrs`) : null;
   // The portal's job card prints location / experience / salary as given;
   // a requirement without them would show "undefined" there. Plain words
@@ -100,20 +103,20 @@ function jobPayload(r) {
   return {
     requirementId: r.id,
     reqCode: r.reqCode || null,
-    title: r.title,
-    location: r.location || 'Location not specified',
+    title: (ad && ad.title) || r.title,
+    location: (ad && ad.location) || r.location || 'Location not specified',
     mode: r.workMode || null,
-    exp: exp || 'Experience not specified',
-    pay: r.salary && r.salary !== '—' ? r.salary : 'Salary not disclosed',
+    exp: (ad && ad.exp) || exp || 'Experience not specified',
+    pay: (ad && ad.pay) || (r.salary && r.salary !== '—' ? r.salary : 'Salary not disclosed'),
     type: r.employmentType || null,
     department: r.department || null,
-    education: r.education || null,
+    education: ad ? ad.education : r.education || null,
     openings: r.openings || 1,
-    skills: csv(r.skills),
+    skills: csv(r.skills), // left as the requirement says: the match score is made from these
     // the client's phone numbers, mail ids and call history never leave the ATS (utils/jobPostWriter.js)
-    desc: safe(r.jobDescription) || safe(r.description) || null,
-    responsibilities: lines(safe(r.responsibilities)),
-    requirements: lines(safe(r.qualifications)),
+    desc: ad ? ad.desc : safe(r.jobDescription) || safe(r.description) || null,
+    responsibilities: ad ? ad.responsibilities : lines(safe(r.responsibilities)),
+    requirements: ad ? ad.requirements : lines(safe(r.qualifications)),
     status: open ? 'open' : 'closed',
   };
 }
@@ -167,7 +170,7 @@ async function portalFetch(path, {
 // to a requirement that has ever been published. Never throws.
 async function pushRequirement(requirementId) {
   try {
-    const r = await prisma.requirement.findUnique({ where: { id: requirementId } });
+    const r = await prisma.requirement.findUnique({ where: { id: requirementId }, include: { client: { select: { name: true, legalName: true } } } });
     if (!r) return { ok: false, skipped: 'no such requirement' };
     // Never published: the portal has never heard of it and has nothing to close.
     if (!r.portalPublished && !r.portalPublishedAt) return { ok: true, skipped: 'never published' };
@@ -640,7 +643,7 @@ async function fullSync({ requirementIds = null, pullDays = 90, actor = 'system'
   try {
     const where = { portalPublished: true, status: { in: REQUIREMENT_LIVE_STATUSES } };
     // Unticked "Job Portal" on the job = not offered there (closeOthers closes it).
-    const live = (await prisma.requirement.findMany({ where })).filter(portalTicked);
+    const live = (await prisma.requirement.findMany({ where, include: { client: { select: { name: true, legalName: true } } } })).filter(portalTicked);
     // Every requirement ever published: a portal job outside this list belongs
     // to a requirement deleted here, and the portal removes it if nobody applied.
     const known = await prisma.requirement.findMany({
@@ -832,6 +835,7 @@ async function ping() {
 }
 
 module.exports = {
+  jobPayload,
   pollShortlisted,
   portalUrl, portalJobId, jobUrl, secretMatches, pushRequirement, ingestApplication, fullSync, syncAiInterview,
   startSchedule, status, ping, findCandidateByContact, PORTAL_STAGE_OF, pushStagesSoon, pushStagesNow, lastStagePush: () => stageLast, portalJobLive, portalApi, portalFetch, syncAiInterview,
