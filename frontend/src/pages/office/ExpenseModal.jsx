@@ -17,11 +17,11 @@ import { APPROVAL } from './approval.jsx';
 import { FormSection, SectionIndex, useJumpToInvalid } from './FormSections.jsx';
 import AddVendorModal from './AddVendorModal.jsx';
 
-const FREQ = ['Monthly', 'Quarterly', '3 Times a Year', 'Half-Yearly', 'Yearly', 'One-Time'];
+const FREQ = ['Monthly', 'Quarterly', '3 Times a Year', 'Half-Yearly', 'Yearly', 'One-Time', 'This Month'];
 // Months a frequency covers when no custom figure is typed — the same table the
 // API uses (routes/office.js FREQ_MONTHS).
 const FREQ_MONTHS = {
-  Monthly: 1, Quarterly: 3, '3 Times a Year': 4, 'Half-Yearly': 6, Yearly: 12, 'One-Time': 12,
+  Monthly: 1, Quarterly: 3, '3 Times a Year': 4, 'Half-Yearly': 6, Yearly: 12, 'One-Time': 12, 'This Month': 12,
 };
 const SUPPLY = ['Goods', 'Service'];
 const TREAT = ['Registered Business - Regular', 'Registered Business - Composition', 'Unregistered Business', 'Consumer',

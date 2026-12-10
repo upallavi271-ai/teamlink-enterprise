@@ -52,7 +52,7 @@ function fromRow(r) {
     notes: r.remarks || r.notes || '',
     status: r.approvalStatus || r.status || 'PENDING',
     reason: '',
-    howOften: r.frequency === 'Yearly' ? 'yearly' : r.frequency === 'One-Time' || r.frequency === 'One-time' || r.recurring === false ? 'once' : (r.frequency && r.frequency !== 'Monthly' ? 'other' : 'monthly'),
+    howOften: r.frequency === 'This Month' ? 'thismonth' : r.frequency === 'Yearly' ? 'yearly' : r.frequency === 'One-Time' || r.frequency === 'One-time' || r.recurring === false ? 'once' : (r.frequency && r.frequency !== 'Monthly' ? 'other' : 'monthly'),
     paidByPerson: r.paidByPerson || '',
     returned: !!r.personSettledOn,
     returnedOn: r.personSettledOn || '',
@@ -173,7 +173,7 @@ export default function QuickExpenseModal({
     if (tdsTouched || (moneyTouched && tdsPct > 0)) body.tdsRatePct = String(tdsPct);
     // One-time or every month. A monthly one is remembered for the bank statement (the server keeps its Paid To name).
     if (f.howOften !== 'other' && (!editing || f.howOften !== fromRow(row).howOften)) {
-      body.frequency = f.howOften === 'monthly' ? 'Monthly' : (f.howOften === 'yearly' ? 'Yearly' : 'One-Time'); // 'thismonth' is a one-time payment counted in this month
+      body.frequency = { monthly: 'Monthly', yearly: 'Yearly', thismonth: 'This Month' }[f.howOften] || 'One-Time'; // 'This Month' is paid once, and stays picked when reopened
       body.recurring = f.howOften === 'monthly';
     }
     if (!editing) {

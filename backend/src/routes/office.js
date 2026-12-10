@@ -79,7 +79,7 @@ router.use((req, res, next) => {
 // Profit & Loss on an accrual basis uses `base` (GST excluded on both sides);
 // on a cash basis it uses `net` of the bills actually settled.
 // ---------------------------------------------------------------------------
-const EXP_FREQ = ['Monthly', 'Quarterly', '3 Times a Year', 'Half-Yearly', 'Yearly', 'One-Time'];
+const EXP_FREQ = ['Monthly', 'Quarterly', '3 Times a Year', 'Half-Yearly', 'Yearly', 'One-Time', 'This Month'];
 const EXP_MODES = ['Cash', 'Bank Transfer', 'UPI', 'Cheque', 'Card', 'Credit Card', 'Debit Card', 'Other'];
 // The seven payment modes the one-page Expenses table offers (spec 8), in its
 // order. 'Card' stays accepted above because 25 existing bills carry it; it is
@@ -110,7 +110,7 @@ const CAL_DUE = [
 const TAX_CATS = /^(tds|gst|pf|esi|pt|professional tax|income tax|advance tax)$/i;
 
 const FREQ_MONTHS = {
-  Monthly: 1, Quarterly: 3, '3 Times a Year': 4, 'Half-Yearly': 6, Yearly: 12, 'One-Time': 12,
+  Monthly: 1, Quarterly: 3, '3 Times a Year': 4, 'Half-Yearly': 6, Yearly: 12, 'One-Time': 12, 'This Month': 12,
   // the labels an older row may still carry
   'Half-yearly': 6, 'One-time': 12,
 };
@@ -1279,14 +1279,15 @@ function ledgerTotals(list) {
 function repeatsOf(r) {
   const f = String((r && r.frequency) || '').trim();
   if (f === 'One-Time' || (!f && r && r.recurring === false)) return 'One-time';
+  if (f === 'This Month') return 'This month'; // founder 2026-12-10: paid once, but the form and the table keep saying "This month"
   return f || 'Monthly';
 }
 // The filter lists each kind by name - Monthly, Quarterly, Yearly ..., One-time (founder 2026-11-26: "monthly, one time, filter pettukune laaga");
 // "Repeats" (every repeating kind together) still works for an old link.
-const REPEAT_ORDER = ['Monthly', 'Quarterly', '3 Times a Year', 'Half-Yearly', 'Yearly', 'One-time'];
+const REPEAT_ORDER = ['Monthly', 'Quarterly', '3 Times a Year', 'Half-Yearly', 'Yearly', 'One-time', 'This month'];
 // "NotYearly" (founder 2026-12-03): the month's own payments only, without the yearly ones (portal subscriptions and the like).
 const repeatsMatch = (want) => {
-  if (want === 'Repeats') return (r) => repeatsOf(r) !== 'One-time';
+  if (want === 'Repeats') return (r) => !['One-time', 'This month'].includes(repeatsOf(r));
   if (want === 'NotYearly') return (r) => repeatsOf(r) !== 'Yearly';
   return (r) => repeatsOf(r) === want;
 };

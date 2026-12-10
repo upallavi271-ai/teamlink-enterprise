@@ -297,7 +297,7 @@ export default function ExpenseLedger({
                     </>
                   )}
                 </td>
-                <td className="oe-lg-cat">{r.category || '—'}{r.repeats && <span className={`oe-rep ${r.repeats === 'One-time' ? 'is-once' : 'is-rep'}`} title={r.repeats === 'One-time' ? 'Paid once' : `Repeats: ${r.repeats}`}>{r.repeats}</span>}</td>
+                <td className="oe-lg-cat">{r.category || '—'}{r.repeats && <span className={`oe-rep ${['One-time', 'This month'].includes(r.repeats) ? 'is-once' : 'is-rep'}`} title={['One-time', 'This month'].includes(r.repeats) ? 'Paid once' : `Repeats: ${r.repeats}`}>{r.repeats}</span>}</td>
                 <td className="oe-lg-desc" title={r.description || ''}>{r.description || <span className="cell-muted">—</span>}</td>
                 <Money v={r.amount} />
                 <td className="num">{r.gstRate ? `${r.gstRate}%` : '0%'}</td>
