@@ -251,7 +251,7 @@ export default function RecruiterJoinings() {
                 {/* Medical has no second table under it (founder 2026-12-10: it showed everybody against 4 a month, while Medical is measured by category).
                     A month with no category targets still gets the table, so the department is never empty. */}
                 {med
-                  ? <CategoryTargets month={month} department="Medical" filters={f} q={q} reloadKey={rk} onChanged={load} fallback={<JoiningsTable board={board} rows={list} onChanged={load} />} />
+                  ? <CategoryTargets month={month} department="Medical" filters={f} q={q} reloadKey={rk} onChanged={load} people={rows} fallback={<JoiningsTable board={board} rows={list} onChanged={load} />} />
                   : <JoiningsTable board={board} rows={list} onChanged={load} />}
               </section>
             );

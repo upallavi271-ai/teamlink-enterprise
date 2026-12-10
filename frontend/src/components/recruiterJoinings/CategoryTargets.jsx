@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import api from '../../api';
 import { Modal } from '../proto.jsx';
 import {
-  inr, errText, monthLabel, DecisionLine, IncentiveDialog,
+  inr, errText, monthLabel, DecisionLine, IncentiveDialog, PersonDetail,
 } from './RjParts.jsx';
 import './rj.css';
 import './rj-cat.css';
@@ -143,9 +143,10 @@ function TargetsDialog({ dept, month, onClose, onSaved }) {
 }
 
 function DeptPanel({
-  dept, month, viewer, ended, onChanged, filters = null, q = '',
+  dept, month, viewer, ended, onChanged, filters = null, q = '', people = [],
 }) {
   const [edit, setEdit] = useState(false);
+  const [who, setWho] = useState(null); // the recruiter whose history is open (their row of the joinings board)
   const [give, setGive] = useState(null);
   const [msg, setMsg] = useState('');
   const money = !!viewer.money;
@@ -233,7 +234,7 @@ function DeptPanel({
               {dept.otherCount > 0 && <><b>{dept.otherCount}</b> joining(s) are in posts that have no target here (for example a Pharmacist, a Lab Technician, an MBBS doctor on Part Time), so they are in Recruiter joinings but not in a category. </>}
               {dept.assumedCount > 0 && <><b>{dept.assumedCount}</b> joining(s) are counted as MD/MS Faculty only because of the post: the candidate has no qualification recorded. </>}
               {dept.checkCount > 0 && <><b>{dept.checkCount}</b> joining(s) cannot be sorted because something is missing (for example no qualification on the candidate, or an unclear employment type): they are in no category until it is fixed. </>}
-              Open ATS to see which ones.
+              {viewer.details ? 'Click a recruiter below to see which category each joining went to and why.' : 'Open ATS to see which ones.'}
             </p>
           )}
           {dept.fullCoversPart && <p className="rj-hint">A Full Time doctor is enough: Full Time joinings above their own target also fill the Part Time target of the same group (MD/MS Doctors, MD/MS Faculty). A Part Time joining never fills a Full Time target.</p>}
@@ -255,7 +256,12 @@ function DeptPanel({
               <tbody>
                 {shownRecruiters.map((r) => (
                   <tr key={r.key}>
-                    <td><b>{r.name}</b>{(r.statusGroup || 'Active') !== 'Active' ? <div className="rj-sub">{r.statusGroup}</div> : null}</td>
+                    <td>
+                      {people.some((p) => p.key === r.key)
+                        ? <button type="button" className="rj-name" title="Show the history" onClick={() => setWho(people.find((p) => p.key === r.key))}>▸ {r.name}</button>
+                        : <b>{r.name}</b>}
+                      {(r.statusGroup || 'Active') !== 'Active' ? <div className="rj-sub">{r.statusGroup}</div> : null}
+                    </td>
                     <td>{r.seat || '—'}</td>
                     {live.map((c) => {
                       const cell = r.cells[c.key];
@@ -300,6 +306,11 @@ function DeptPanel({
           {money && !ended && <p className="rj-hint">Giving the incentive opens after {dept.label} ends, in the same step as every other recruiter incentive (it is paid with the next salary).</p>}
         </>
       )}
+      {who && (
+        <Modal title={`${who.name} · history`} onClose={() => setWho(null)} wide footer={<button className="btn btn-sm" onClick={() => setWho(null)}>Close</button>}>
+          <div className="rj"><PersonDetail row={who} month={month} details={!!viewer.details} byCategory /></div>
+        </Modal>
+      )}
       {edit && <TargetsDialog dept={dept} month={month} onClose={() => setEdit(false)} onSaved={onChanged} />}
       {give && (
         <IncentiveDialog
@@ -314,7 +325,7 @@ function DeptPanel({
 
 // month: the month picked in Recruiter joinings. department: the filter there ('' = all). reloadKey changes after a decision elsewhere.
 export default function CategoryTargets({
-  month, department = '', reloadKey = 0, onChanged, filters = null, q = '', fallback = null,
+  month, department = '', reloadKey = 0, onChanged, filters = null, q = '', fallback = null, people = [],
 }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -333,7 +344,7 @@ export default function CategoryTargets({
   const changed = () => { if (onChanged) onChanged(); else load(); };
   return (
     <div>
-      {depts.map((d) => <DeptPanel key={d.department} dept={d} month={month} viewer={data.viewer} ended={data.ended} onChanged={changed} filters={filters} q={q} />)}
+      {depts.map((d) => <DeptPanel key={d.department} dept={d} month={month} viewer={data.viewer} ended={data.ended} onChanged={changed} filters={filters} q={q} people={people} />)}
       {!depts.some((d) => d.set) && fallback}
     </div>
   );

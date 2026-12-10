@@ -351,7 +351,8 @@ export function JoiningDetailModal({ month, rowKey, name, allowed, onClose }) {
 // (who joined, who dropped and why) are JoiningPeople above, for a login that holds the ATS.
 const pct = (a, t) => (t > 0 ? `${Math.round((a * 100) / t)}%` : '—');
 
-export function PersonDetail({ row, month, details = false }) {
+// byCategory (Medical, founder 2026-12-10): no per-person "required 4 / completion" - Medical is measured by the team's category targets.
+export function PersonDetail({ row, month, details = false, byCategory = false }) {
   const [hist, setHist] = useState(null);
   const [carry, setCarry] = useState([]);
   const [error, setError] = useState('');
@@ -363,7 +364,10 @@ export function PersonDetail({ row, month, details = false }) {
     <div>
       <h4>{monthLabel(month)}</h4>
       <p className="rj-hint">
-        {row.generated != null ? <>Generated <b>{row.generated}</b> candidates · </> : null}Required <b>{row.required ?? row.target}</b> · Achieved <b>{row.achieved ?? row.joinings}</b> · Completion <b>{pct(row.joinings, row.target)}</b>
+        {row.generated != null ? <>Generated <b>{row.generated}</b> candidates · </> : null}
+        {byCategory
+          ? <>Joined <b>{row.achieved ?? row.joinings}</b></>
+          : <>Required <b>{row.required ?? row.target}</b> · Achieved <b>{row.achieved ?? row.joinings}</b> · Completion <b>{pct(row.joinings, row.target)}</b></>}
         {row.droppedCount ? <> · <b>{row.droppedCount}</b> left after joining</> : null}
         {row.didNotJoinCount ? <> · <b>{row.didNotJoinCount}</b> did not join</> : null}
         {row.notCountedCount ? <> · {row.notCountedCount} not counted (did not join, left, or still waiting)</> : null}.
@@ -390,19 +394,19 @@ export function PersonDetail({ row, month, details = false }) {
       )}
       {row.employeeId && (hist ? (
         <>
-          <h4>Completion history (last 12 months)</h4>
+          <h4>{byCategory ? 'History (last 12 months)' : 'Completion history (last 12 months)'}</h4>
           <div className="tbl-wrap">
             <table className="rj-mini">
-              <thead><tr><th>Month</th><th>Candidates generated</th><th>Required</th><th>Achieved</th><th>Completion</th><th>Drop-outs</th><th>Result</th></tr></thead>
+              <thead><tr><th>Month</th><th>Candidates generated</th>{!byCategory && <th>Required</th>}<th>{byCategory ? 'Joined' : 'Achieved'}</th>{!byCategory && <th>Completion</th>}<th>Drop-outs</th><th>{byCategory ? 'Decision' : 'Result'}</th></tr></thead>
               <tbody>
                 {hist.filter((h) => h.listed).map((h) => (
                   <tr key={h.month}>
-                    <td>{h.label}</td><td>{h.generated == null ? '—' : h.generated}</td><td>{h.target}</td><td>{h.joinings}</td><td>{pct(h.joinings, h.target)}</td>
+                    <td>{h.label}</td><td>{h.generated == null ? '—' : h.generated}</td>{!byCategory && <td>{h.target}</td>}<td>{h.joinings}</td>{!byCategory && <td>{pct(h.joinings, h.target)}</td>}
                     <td>{(h.dropped || 0) + (h.didNotJoin || 0) ? <span className="rj-tag red" title={`${h.dropped || 0} left after joining, ${h.didNotJoin || 0} did not join`}>{(h.dropped || 0) + (h.didNotJoin || 0)}</span> : <span className="rj-sub">None</span>}</td>
-                    <td><span className={`rj-score ${h.tone}`}>{h.toneWord}</span>{h.decision ? <span className="rj-sub"> · {h.decision.decision === 'INCENTIVE' ? `Incentive${h.decision.amount != null ? ` ${inr(h.decision.amount)}` : ''}` : h.decision.word}</span> : null}</td>
+                    <td>{!byCategory && <span className={`rj-score ${h.tone}`}>{h.toneWord}</span>}{h.decision ? <span className="rj-sub">{byCategory ? '' : ' · '}{h.decision.decision === 'INCENTIVE' ? `Incentive${h.decision.amount != null ? ` ${inr(h.decision.amount)}` : ''}` : h.decision.word}</span> : (byCategory ? <span className="rj-sub">—</span> : null)}</td>
                   </tr>
                 ))}
-                {!hist.some((h) => h.listed) && <tr><td colSpan="7" className="rj-sub">No months on the recruiter list yet.</td></tr>}
+                {!hist.some((h) => h.listed) && <tr><td colSpan={byCategory ? 5 : 7} className="rj-sub">No months on the recruiter list yet.</td></tr>}
               </tbody>
             </table>
           </div>
