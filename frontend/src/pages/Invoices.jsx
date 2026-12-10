@@ -223,7 +223,7 @@ function PnlBadge({ period }) {
   const picked = Object.fromEntries(['q', 'category', 'vendor', 'gst', 'status', 'mode', 'source', 'repeats', 'hsn', 'state'].filter((k) => String(office[k] || '').trim()).map((k) => [k, String(office[k]).trim()]));
   const pickedKey = JSON.stringify(picked);
   const filtered = Object.keys(picked).some((k) => k !== 'repeats');
-  const key = `tl_pnl_cash_${from}_${to}_${pickedKey}`;
+  const key = `tl_pnl_net_${from}_${to}_${pickedKey}`;
   const [state, setState] = useState({ p: null, failed: false });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -240,7 +240,7 @@ function PnlBadge({ period }) {
       .then((r) => {
         if (!alive) return;
         const o = r.data.recon.outward;
-        const got = (o.bankReceived || 0) + (o.cashReceived || 0);
+        const got = (o.value || 0) - (o.clientTds || 0);
         const next = { got, costs: r.data.kpi.paid, result: got - r.data.kpi.paid };
         setState({ p: next, failed: false });
         try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* not kept */ }
@@ -255,7 +255,7 @@ function PnlBadge({ period }) {
     <div className="inv-badge inv-badge-wide" data-testid="inv-pnl">
       <span>{p ? (loss ? 'Loss' : 'Profit') : 'Profit / Loss'} · {from ? 'this period' : 'all time'} · {filtered ? 'with the Office screen filters' : 'whole company'}</span>
       <strong style={{ color: loss ? '#b42318' : '#067647' }}>{p ? money2(Math.abs(p.result)) : '…'}</strong>
-      {p && <em className="inv-tdssplit">Received on these invoices <b>{money2(p.got)}</b> − spent {money2(p.costs)}</em>}
+      {p && <em className="inv-tdssplit">Net receivable <b>{money2(p.got)}</b> − spent {money2(p.costs)}</em>}
       {!failed && (!p || old) && <em className="inv-tdssplit">{p ? 'Last figure — working out the new one…' : 'Working it out — can take up to a minute…'}</em>}
       {failed && <em className="inv-tdssplit">{p ? 'Last figure — the new one did not come. ' : 'The server did not answer. '}<button type="button" className="link-btn" onClick={() => setAttempt((n) => n + 1)}>Try again</button></em>}
     </div>

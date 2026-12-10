@@ -227,14 +227,14 @@ export function OfficeCards({
   const payNow = o.charged - kpi.gst;
   const noGstin = Math.max(0, recon.inward.gstPaid - recon.inward.claimable);
   const credit = payNow < 0;
-  // Founder 2026-12-10: what was received on this period's invoices, less what was spent = profit or loss.
-  const got = (o.bankReceived || 0) + (o.cashReceived || 0);
+  // Founder 2026-12-10: "net receivable nunchi teyali" - the invoices' net receivable (after GST less the clients' TDS), less what was spent.
+  const got = (o.value || 0) - (o.clientTds || 0);
   const net = got - kpi.paid;
   const items = [
     {
-      k: 'net', l: net < 0 ? 'Loss (received − spent)' : 'Profit (received − spent)', v: money(Math.abs(net)), tone: net < 0 ? 'red' : 'green',
-      s: `Received on these invoices ${money(got)} − spent ${money(kpi.paid)}`,
-      t: 'Money received so far on the invoices of this period, less the expenses of this view that are paid. GST is inside both figures.',
+      k: 'net', l: net < 0 ? 'Loss (net receivable − spent)' : 'Profit (net receivable − spent)', v: money(Math.abs(net)), tone: net < 0 ? 'red' : 'green',
+      s: `Net receivable ${money(got)} − spent ${money(kpi.paid)}`,
+      t: 'Net receivable of the invoices of this period (after GST, less the TDS clients cut), whether or not it has come yet, less the expenses of this view that are paid.',
     },
     { k: 'count', l: 'Entries', v: kpi.count.toLocaleString('en-IN'), s: kpi.count ? `${kpi.withGstCount} with GST` : 'No bills in this view' },
     {
