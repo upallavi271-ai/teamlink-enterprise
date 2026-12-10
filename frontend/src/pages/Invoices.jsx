@@ -500,6 +500,11 @@ export default function Invoices() {
     return new Map(labels.map(([id, l]) => [id, dup.has(l) ? `${l} (id …${String(id).slice(-5)})` : l]));
   }, [clientList, clientLabel]);
   const clientOpts = useMemo(() => clientList.map((c) => ({ value: c.id, label: clientName.get(c.id) || c.name, count: fc.clients.get(c.id) || 0 })), [clientList, clientName, fc]);
+  // State of the client (with how many clients are in it) and how the money came in (founder 2026-12-10).
+  const stateOpts = useMemo(() => [...new Set([...fc.states.keys(), ...filters.states])].sort((a, b) => a.localeCompare(b))
+    .map((s) => ({ value: s, label: s, sub: `${(fc.stateClients.get(s) || new Set()).size} client(s)`, count: fc.states.get(s) || 0 })), [fc, filters.states]);
+  const modeOpts = useMemo(() => [...new Set([...fc.modes.keys(), ...filters.modes])].sort((a, b) => a.localeCompare(b))
+    .map((m) => ({ value: m, label: m, count: fc.modes.get(m) || 0 })), [fc, filters.modes]);
   // A client name from an old link / saved view becomes the client id(s) as soon as the list is known.
   useEffect(() => {
     if (!clientList.length) return;
@@ -735,6 +740,8 @@ export default function Invoices() {
     filters.section !== ALL && { t: 'Section', v: (sectionByKey(hier, filters.section) || {}).label || filters.section, fix: () => setF('section', ALL) },
     filters.role !== ALL && { t: 'Role', v: filters.role, fix: () => setOne('role', ALL) },
     filters.recs.length > 0 && { t: 'Recruiter', v: many(filters.recs, recName), fix: () => setOne('recs', []) },
+    filters.states.length > 0 && { t: 'State', v: many(filters.states, (s) => s), fix: () => setOne('states', []) },
+    filters.modes.length > 0 && { t: 'Payment mode', v: many(filters.modes, (m) => m), fix: () => setOne('modes', []) },
     filters.rec !== ALL && { t: 'Employee', v: (personByKey(hier, filters.rec) || {}).name || filters.rec, fix: () => setF('rec', ALL) },
     filters.gstin !== ALL && { t: 'GST applicable', v: gstWord(filters.gstin), fix: () => setOne('gstin', ALL) },
     filters.gstType !== ALL && { t: 'GST type', v: (GST_TYPE_OPTS.find((o) => o.value === filters.gstType) || {}).label || filters.gstType, fix: () => setOne('gstType', ALL) },
@@ -1021,6 +1028,12 @@ export default function Invoices() {
           <div className="invf-grid">
             <Field label="Client" count={clientOpts.filter((o) => o.count > 0).length} as="div">
               <MultiPick id="invf-client" value={filters.clients} onChange={(v) => setOne('clients', v)} options={clientOpts} allLabel="All clients" noun="client" />
+            </Field>
+            <Field label="State (client)" count={stateOpts.filter((o) => o.count > 0).length} as="div">
+              <MultiPick id="invf-state" value={filters.states} onChange={(v) => setOne('states', v)} options={stateOpts} allLabel="All states" noun="state" />
+            </Field>
+            <Field label="Payment mode" count={modeOpts.filter((o) => o.count > 0).length} as="div">
+              <MultiPick id="invf-mode" value={filters.modes} onChange={(v) => setOne('modes', v)} options={modeOpts} allLabel="All payment modes" noun="payment mode" searchHint="Cash, UPI, NEFT…" />
             </Field>
             <Field label="Period" as="div" className="invf-period">
               <PeriodPicker

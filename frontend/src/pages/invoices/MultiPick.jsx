@@ -79,8 +79,8 @@ export default function MultiPick({
             }}
           />
           <div className="invf-mp-acts">
-            <button type="button" className="link-btn" onClick={selectAll} disabled={!shown.length}>Select all{q.trim() ? ' shown' : ''}</button>
-            <button type="button" className="link-btn" onClick={() => onChange([])} disabled={!value.length}>Clear</button>
+            <button type="button" className="btn btn-sm" onClick={selectAll} disabled={!shown.length}>Select all{q.trim() ? ' shown' : ''}</button>
+            <button type="button" className="btn btn-sm" onClick={() => onChange([])} disabled={!value.length}>Clear all</button>
           </div>
           <div className="invf-mp-list">
             {shown.length === 0 && <div className="small-muted invf-mp-none">{noMatchText(q, 'Nothing to pick.')}</div>}

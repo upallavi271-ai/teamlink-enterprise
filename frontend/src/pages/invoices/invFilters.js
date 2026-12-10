@@ -95,7 +95,7 @@ export const rateLabel = (k, none) => (Number(k) > 0 ? `${k}%` : none);
 
 export const BLANK_FILTERS = {
   clients: [], dept: ALL, section: ALL, role: ALL, recs: [], rec: ALL, gstin: ALL, status: ALL, q: '',
-  gstType: ALL, gstRate: ALL, tds: ALL, tdsRate: ALL, tdsStatus: ALL, due: ALL,
+  gstType: ALL, gstRate: ALL, tds: ALL, tdsRate: ALL, tdsStatus: ALL, due: ALL, states: [], modes: [],
 };
 
 // The Client filter holds client IDS. An old saved view / link may hold a client NAME instead: turn each into
@@ -120,6 +120,8 @@ export function normFilters(f) {
   if (f && typeof f.client === 'string' && f.client && f.client !== ALL && !x.clients.length) x.clients = [f.client];
   delete x.client;
   if (!Array.isArray(x.recs)) x.recs = [];
+  if (!Array.isArray(x.states)) x.states = [];
+  if (!Array.isArray(x.modes)) x.modes = [];
   if (x.status === 'Received') x.status = 'Paid';
   if (!STATUS_OPTS.some((o) => o.value === x.status)) x.status = ALL;
   x.q = typeof x.q === 'string' ? x.q : '';
@@ -190,6 +192,9 @@ export const recKeyOf = (r) => r.recruiterKey || NONE;
 // the recruiter's own name only - the seat code is shown on its own line in the list (Invoices.jsx recruiterOption)
 export const recLabelOf = (r) => (r.recruiterKey ? (r.recruiter || 'Unknown') : 'Unassigned');
 
+// How money came in on an invoice (Cash, UPI, NEFT…), from its receipts (founder 2026-12-10).
+export const modesOf = (r) => [...new Set((r.payments || []).filter((p) => Number(p.amount) > 0).map((p) => p.method || 'Bank Transfer'))];
+
 // One row through every filter — `skip` leaves one out (for that filter's own
 // option counts: each list is counted over what the OTHER filters leave).
 export function passes(r, F, period, stance, skip) {
@@ -216,6 +221,8 @@ export function passes(r, F, period, stance, skip) {
   if (skip !== 'tdsRate' && F.tdsRate !== ALL && rateKey(r.tdsPercent) !== F.tdsRate) return false;
   if (skip !== 'tdsStatus' && F.tdsStatus !== ALL && r.tdsStatus !== F.tdsStatus) return false;
   if (skip !== 'due' && !dueMatch(r, F.due)) return false;
+  if (skip !== 'states' && (F.states || []).length && !F.states.includes(r.clientState)) return false;
+  if (skip !== 'modes' && (F.modes || []).length && !modesOf(r).some((m) => F.modes.includes(m))) return false;
   if (skip !== 'q' && !searchMatch(r, F.q)) return false;
   return true;
 }
@@ -225,6 +232,7 @@ export function facetCounts(rows, F, period, stance) {
   const out = {
     clients: new Map(), dept: new Map(), section: new Map(), role: new Map(), recs: new Map(), rec: new Map(), gstin: new Map(), status: new Map(), recLabel: new Map(),
     gstType: new Map(), gstRate: new Map(), tds: new Map(), tdsRate: new Map(), tdsStatus: new Map(), due: new Map(),
+    states: new Map(), modes: new Map(), stateClients: new Map(),
   };
   const bump = (m, k) => { if (k !== null && k !== undefined && k !== '') m.set(k, (m.get(k) || 0) + 1); };
   rows.forEach((r) => {
@@ -246,6 +254,12 @@ export function facetCounts(rows, F, period, stance) {
     if (passes(r, F, period, stance, 'status')) {
       STATUS_OPTS.slice(1).forEach((o) => { if (statusMatch(r, o.value)) bump(out.status, o.value); });
     }
+    if (passes(r, F, period, stance, 'states') && r.clientState) {
+      bump(out.states, r.clientState);
+      if (!out.stateClients.has(r.clientState)) out.stateClients.set(r.clientState, new Set());
+      out.stateClients.get(r.clientState).add(r.clientId);
+    }
+    if (passes(r, F, period, stance, 'modes')) modesOf(r).forEach((m) => bump(out.modes, m));
     if (passes(r, F, period, stance, 'gstType')) bump(out.gstType, r.gstType);
     if (passes(r, F, period, stance, 'gstRate')) bump(out.gstRate, rateKey(r.gstPercent));
     if (passes(r, F, period, stance, 'tds')) bump(out.tds, r.tdsApplicable ? 'Yes' : 'No');

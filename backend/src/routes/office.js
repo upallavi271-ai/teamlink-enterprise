@@ -7,6 +7,8 @@ const {
 } = require('../utils/accounts');
 // B9.9: income / client billing / GST charged NET of issued credit & debit notes (utils/creditNotes.js decorateNet).
 const CNU = require('../utils/creditNotes');
+const TAX = require('../utils/invoiceTax');
+const { stateOf } = require('../utils/accounts');
 
 const XLSX = require('xlsx');
 const attachments = require('../utils/attachments');
@@ -1294,12 +1296,24 @@ function searchText(r) {
     .map((x) => String(x == null ? '' : x)).join(' ').toLowerCase();
 }
 
+// HSN / SAC and state of a vendor bill, for the filters (founder 2026-12-10). The state is the one typed on the bill
+// (source of supply), else the one inside the vendor's GSTIN. A bill with neither is listed as "Not entered".
+const NOT_ENTERED = 'Not entered';
+const hsnOf = (r) => String(r.hsnSac || '').trim() || NOT_ENTERED;
+const billStateOf = (r) => {
+  const typed = String(r.sourceState || '').trim();
+  const name = typed || (/^\d{2}/.test(r.effGstin || '') ? gstStateName(r.effGstin.slice(0, 2)) : '') || '';
+  return (stateOf(name) || {}).name || name || NOT_ENTERED;
+};
+
 function ledgerFilter(q) {
   const from = ISO_DAY.test(String(q.from || '')) ? q.from : null;
   const to = ISO_DAY.test(String(q.to || '')) ? q.to : null;
   const cats = listParam(q.category);
   const vens = listParam(q.vendor);
   const modes = listParam(q.mode);
+  const hsns = listParam(q.hsn);
+  const states = listParam(q.state);
   const status = String(q.status || '').trim().toUpperCase();
   const gstKey = gstKeyOf(q.gst);
   const term = String(q.q || '').trim().toLowerCase();
@@ -1309,6 +1323,8 @@ function ledgerFilter(q) {
     category: cats.length ? (r) => cats.includes(r.category) : null,
     vendor: vens.length ? (r) => vens.includes(vendorLabel(r)) : null,
     mode: modes.length ? (r) => modes.includes(r.paymentMode || '') : null,
+    hsn: hsns.length ? (r) => hsns.includes(hsnOf(r)) : null,
+    state: states.length ? (r) => states.includes(billStateOf(r)) : null,
     status: status === 'OTHER' ? (r) => OLD_STATUSES.includes(r.approvalStatus)
       : (status === 'PAID' || status === 'PENDING' ? (r) => r.approvalStatus === status : null),
     gst: gstKey ? GST_FILTERS[gstKey].test : null,
@@ -1382,6 +1398,8 @@ async function ledgerData(q) {
     category: facetOf(lf.run(books, 'category'), (r) => r.category, q.category),
     vendor: facetOf(lf.run(books, 'vendor'), (r) => vendorLabel(r), q.vendor),
     mode: facetOf(lf.run(books, 'mode'), (r) => r.paymentMode, q.mode),
+    hsn: facetOf(lf.run(books, 'hsn'), hsnOf, q.hsn),
+    state: facetOf(lf.run(books, 'state'), billStateOf, q.state),
     status: [
       ...LEDGER_STATUS.map(([value, label]) => ({ value, label, n: statusCounts.get(value) || 0 })),
       ...((statusCounts.get('OTHER') || lf.status === 'OTHER') ? [{ value: 'OTHER', label: OTHER_STATUS_LABEL, n: statusCounts.get('OTHER') || 0 }] : []),
@@ -1670,6 +1688,29 @@ function officeFacts({
     cli.set(k, c);
   });
 
+  // CGST + SGST or IGST (founder 2026-12-10): the same reading the Invoices page gives each invoice, so the three
+  // amounts add up to "GST charged to clients". Each side lists the clients in it, with their state.
+  const side = () => ({ gst: 0, taxable: 0, invoices: 0, clients: new Map() });
+  const types = { IGST: side(), CGST_SGST: side() };
+  gstInv.forEach((i) => {
+    const gst = CNU.gstBilledOf(i);
+    if (!(gst > 0.005)) return;
+    const read = TAX.taxView(i, { company }).gstType;
+    const t = types[read === 'IGST' ? 'IGST' : 'CGST_SGST'];
+    const name = i.client?.name || '—';
+    const c = t.clients.get(name) || {
+      name, state: String(TAX.supplyOf(company, i.client).theirs || '').replace(/ \(\d+\)$/, '') || NOT_ENTERED, n: 0, taxable: 0, gst: 0,
+    };
+    c.n += 1; c.taxable = ROUND(c.taxable + CNU.billedOf(i)); c.gst = ROUND(c.gst + gst);
+    t.clients.set(name, c);
+    t.invoices += 1; t.taxable = ROUND(t.taxable + CNU.billedOf(i)); t.gst = ROUND(t.gst + gst);
+  });
+  const typeRows = Object.fromEntries(Object.entries(types).map(([k, t]) => [k, { ...t, clients: [...t.clients.values()].sort((a, b) => b.gst - a.gst || a.name.localeCompare(b.name)) }]));
+  // TDS the clients keep back from us (founder 2026-12-10), and how much of it is on invoices already paid or part paid.
+  const clientTds = ROUND(gstInv.reduce((s, i) => s + CNU.tdsBilledOf(i), 0));
+  const clientTdsPaid = ROUND(gstInv.filter((i) => Number(i.receivedAmount || 0) > 0.005).reduce((s, i) => s + CNU.tdsBilledOf(i), 0));
+  const clientTdsCount = gstInv.filter((i) => CNU.tdsBilledOf(i) > 0.005).length;
+
   // GST on what clients have really paid, split by how it came in (founder 2026-11-25: GST is paid to Government on money
   // received by bank transfer; money received in cash carries no GST payment).
   const gstShare = (i, amt) => { const t = CNU.receivableOf(i); return t > 0 ? CNU.gstBilledOf(i) * Math.min(1, Math.max(0, amt) / t) : 0; };
@@ -1757,6 +1798,7 @@ function officeFacts({
         value: ROUND(taxable + charged),
         invoices: gstInv.length,
         bankReceived, cashReceived, bankGst, cashGst, unitemised, cashInvoices,
+        byType: typeRows, clientTds, clientTdsPaid, clientTdsCount,
         clients: [...cli.values()].sort((a, b) => b.value - a.value),
       },
       inward: {

@@ -24,6 +24,7 @@ export default function MultiPick({
   options = [], value = [], onChange, placeholder = 'Pick…', searchPlaceholder = 'Type to search', emptyText = 'Nothing to pick.',
   special = [], add = null, other = null, single = false, notInList = null, mainLabel = '', disabled = false, loading = false, labelOf = null, id,
   allowCustom = false, customLabel = 'Use', validateCustom = null, onCreateOption = null, maxCustomLength = CUSTOM_MAX,
+  bulk = false, // "Select all" / "Clear all" buttons above the list (filters, founder 2026-12-10)
 }) {
   const [otherOpen, setOtherOpen] = useState(false);
   const [typed, setTyped] = useState('');
@@ -176,6 +177,12 @@ export default function MultiPick({
             </div>
           )}
           <input className="mpk-search" autoFocus value={q} onChange={(e) => { setQ(e.target.value); setCustomErr(''); setAct(0); }} onKeyDown={onSearchKey} placeholder={allowCustom ? `${searchPlaceholder} or type your own` : searchPlaceholder} maxLength={allowCustom ? maxCustomLength : undefined} />
+          {bulk && !single && (
+            <div className="mpk-bulk">
+              <button type="button" className="btn btn-sm" disabled={!shown.length} onClick={() => set([...new Set([...value, ...shown.map((o) => o.value)])])}>{q.trim() ? 'Select all shown' : 'Select all'}</button>
+              <button type="button" className="btn btn-sm" disabled={!value.length} onClick={() => set([])}>Clear all</button>
+            </div>
+          )}
           <div className="mpk-list" role="listbox" aria-multiselectable={single ? undefined : 'true'}>
             {loading && <div className="mpk-empty">Loading…</div>}
             {!loading && shown.length === 0 && ownShown.length === 0 && !showCustom && <div className="mpk-empty">{q.trim() ? noMatchText(q) : emptyText}</div>}

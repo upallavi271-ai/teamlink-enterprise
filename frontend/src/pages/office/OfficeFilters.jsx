@@ -13,13 +13,14 @@ import PeriodPicker, { ALL_TIME, isAllTime, periodText } from '../../components/
 import { FacetSelect } from '../../components/ui/ListPageHeader.jsx';
 import FilterChips from '../../components/FilterChips.jsx';
 import MultiPick from '../../components/MultiPick.jsx';
+import Modal from '../../components/Modal.jsx';
 import { money, currentMonthSel } from './officeUtil';
 import './officefilters.css';
 
 const VIEW_KEY = 'oe-month-view';
 
 export const OFFICE_BLANK = {
-  q: '', category: '', vendor: '', gst: '', status: '', mode: '', source: '', repeats: '',
+  q: '', category: '', vendor: '', gst: '', status: '', mode: '', source: '', repeats: '', hsn: '', state: '',
 };
 export const officeFiltersOn = (f, pv) => !isAllTime(pv) || Object.keys(OFFICE_BLANK).some((k) => String(f[k] || '').trim());
 
@@ -35,6 +36,8 @@ export function officeParams(f, pv) {
     mode: v(f.mode),
     source: v(f.source),
     repeats: v(f.repeats),
+    hsn: v(f.hsn),
+    state: v(f.state),
     // founder 2026-12-08: one month with no split = "This month": counted by the day it was paid
     dateBy: !isAllTime(pv) && !v(f.repeats) && String(pv.from).slice(0, 7) === String(pv.to).slice(0, 7) ? 'paid' : undefined,
     from: isAllTime(pv) ? undefined : pv.from,
@@ -53,7 +56,7 @@ function ManySelect({
   return (
     <div className="lph-facet">
       <span className="lph-facet-lbl">{label}</span>
-      <MultiPick value={many(value)} onChange={(v) => onChange(v.join('|'))} placeholder={allLabel} loading={loading}
+      <MultiPick bulk value={many(value)} onChange={(v) => onChange(v.join('|'))} placeholder={allLabel} loading={loading}
         options={(options || []).map((o) => ({ value: o.value, label: `${o.label} (${o.count})` }))}
         labelOf={(v) => v} />
     </div>
@@ -74,6 +77,8 @@ export function OfficeFilterBar({
     f.gst && { key: 'gst', label: 'GST on the bill', value: labelOf('gst', f.gst), onRemove: () => set({ gst: '' }) },
     f.status && { key: 'status', label: 'Status', value: labelOf('status', f.status), onRemove: () => set({ status: '' }) },
     f.mode && { key: 'mode', label: 'Payment mode', value: many(f.mode).join(', '), onRemove: () => set({ mode: '' }) },
+    f.hsn && { key: 'hsn', label: 'HSN / SAC', value: many(f.hsn).join(', '), onRemove: () => set({ hsn: '' }) },
+    f.state && { key: 'state', label: 'State', value: many(f.state).join(', '), onRemove: () => set({ state: '' }) },
     f.source && { key: 'source', label: 'Source', value: labelOf('source', f.source), onRemove: () => set({ source: '' }) },
     f.repeats && { key: 'repeats', label: 'Monthly / One-time', value: f.repeats === 'NotYearly' ? 'Average monthly (yearly split)' : labelOf('repeats', f.repeats), onRemove: () => set({ repeats: '' }) },
   ].filter(Boolean);
@@ -123,6 +128,8 @@ export function OfficeFilterBar({
           title="With GST · Without GST · Vendor GSTIN missing (GST on the bill, no valid vendor GSTIN) · Vendor GSTIN available" />
         <FacetSelect label="Status" allLabel="All" value={f.status} onChange={(v) => set({ status: v })} options={opts(fc.status)} loading={!facets} />
         <ManySelect label="Payment mode" allLabel="All payment modes" value={f.mode} onChange={(v) => set({ mode: v })} options={opts(fc.mode)} loading={!facets} />
+        <ManySelect label="State (vendor)" allLabel="All states" value={f.state} onChange={(v) => set({ state: v })} options={opts(fc.state)} loading={!facets} />
+        <ManySelect label="HSN / SAC" allLabel="All HSN / SAC" value={f.hsn} onChange={(v) => set({ hsn: v })} options={opts(fc.hsn)} loading={!facets} />
         <FacetSelect label="Source" allLabel="All sources" value={f.source} onChange={(v) => set({ source: v })} options={opts(fc.source)} loading={!facets} />
         {/* Repeats every month / year, or paid once (founder 2026-11-26) */}
         <label className="lph-facet">
@@ -208,6 +215,7 @@ function BalanceCard({
 export function OfficeCards({
   kpi, recon, balances, canManage, onSaveBalance, f, setF, onJump,
 }) {
+  const [gstList, setGstList] = useState(null); // 'IGST' | 'CGST' | 'SGST'
   if (!kpi || !recon) return <div className="small-muted"><span className="oe-spin oe-spin-sm" aria-hidden="true" /> Loading…</div>;
   const n = (c, w) => `${c} ${w}${c === 1 ? '' : 's'}`;
   const show = (patch) => { setF({ ...f, ...patch }); if (onJump) onJump(); };
@@ -234,6 +242,24 @@ export function OfficeCards({
     {
       k: 'gstin', l: 'GST charged to clients', v: money(o.charged), s: `on ${n(o.invoices, 'invoice')}`, tone: 'gold',
       t: 'GST we charged clients on the invoices of this period (from Invoices; only the period filter applies)',
+      split: true,
+    },
+    {
+      k: 'billed', l: 'Charged to clients (total)', v: money(o.value), tone: 'navy',
+      s: `before GST ${money(o.taxable)} + GST ${money(o.charged)}`,
+      t: 'Everything billed on the invoices of this period, GST included',
+    },
+    {
+      k: 'ctds', l: 'TDS clients cut', v: money(o.clientTds || 0), tone: 'orange',
+      s: o.clientTdsCount ? `on ${n(o.clientTdsCount, 'invoice')}` : 'No TDS on these invoices',
+      x: `${money(o.clientTdsPaid || 0)} of it is on invoices already paid or part paid`,
+      t: 'TDS the clients keep back from our invoices and pay to the government in our name',
+    },
+    {
+      k: 'recd', l: 'Received from clients', v: money((o.bankReceived || 0) + (o.cashReceived || 0)), tone: 'green',
+      s: `Paid to vendors ${money(kpi.paid)}`,
+      x: `Received − paid to vendors: ${money((o.bankReceived || 0) + (o.cashReceived || 0) - kpi.paid)}`,
+      t: 'Money received on the invoices of this period, next to the vendor bills of this view that are paid',
     },
     { k: 'gstout', l: 'GST paid to vendors', v: money(kpi.gst), s: `on ${n(kpi.withGstCount, 'bill')}`, tone: 'gold', go: kpi.withGstCount ? () => show({ gst: 'with' }) : null },
     {
@@ -252,6 +278,11 @@ export function OfficeCards({
     },
     { k: 'tds', l: 'TDS we cut', v: money(kpi.tds), s: kpi.tdsCount ? `on ${n(kpi.tdsCount, 'bill')}` : 'No TDS cut', t: 'TDS we held back from vendors and pay to the government for them' },
   ];
+  // CGST + SGST invoices give half to each; IGST invoices give all of it to IGST (founder 2026-12-10).
+  const side = (k) => (o.byType || {})[k === 'IGST' ? 'IGST' : 'CGST_SGST'] || { gst: 0, clients: [] };
+  const half = (v) => Math.round((v / 2) * 100) / 100;
+  const amountOf = (k, v) => (k === 'IGST' ? v : half(v));
+  const picked = gstList ? side(gstList) : null;
   return (
     <div className="ofk ofk-cards" role="list">
       {items.map((x) => {
@@ -263,6 +294,20 @@ export function OfficeCards({
             {x.x && <span className={`ofk-x${x.xBad ? ' bad' : ''}`}>{x.x}</span>}
           </>
         );
+        if (x.split) {
+          return (
+            <div key={x.k} role="listitem" className={`ofk-i ${x.tone}`} title={x.t}>
+              {body}
+              <span className="ofk-split">
+                {['IGST', 'CGST', 'SGST'].map((k) => (
+                  <button type="button" key={k} onClick={() => setGstList(k)} title={`Show the clients charged ${k}`}>
+                    <b>{k}</b> {money(amountOf(k, side(k).gst))} <small>{n(side(k).clients.length, 'client')}</small>
+                  </button>
+                ))}
+              </span>
+            </div>
+          );
+        }
         return x.go ? (
           <button type="button" key={x.k} role="listitem" className={`ofk-i ofk-go${x.tone ? ` ${x.tone}` : ''}`} onClick={x.go} title={x.t || 'Show these bills in the table'}>{body}</button>
         ) : (
@@ -271,6 +316,22 @@ export function OfficeCards({
       })}
       <BalanceCard label="In the GST portal" value={balances?.gst ?? null} portalName="GST portal" canEdit={canManage} onSave={(v) => onSaveBalance({ gst: v })} />
       <BalanceCard label="In TRACES" value={balances?.traces ?? null} portalName="TRACES portal" canEdit={canManage} onSave={(v) => onSaveBalance({ traces: v })} />
+      {picked && (
+        <Modal title={`${gstList}: ${n(picked.clients.length, 'client')}, ${money(amountOf(gstList, picked.gst))}`} onClose={() => setGstList(null)}>
+          {!picked.clients.length ? <p className="small-muted">No client was charged {gstList} in this period.</p> : (
+            <div className="ofk-tbl">
+              <table className="table">
+                <thead><tr><th>Client</th><th>State</th><th>Invoices</th><th>Before GST</th><th>{gstList}</th></tr></thead>
+                <tbody>
+                  {picked.clients.map((c) => (
+                    <tr key={c.name}><td>{c.name}</td><td>{c.state}</td><td>{c.n}</td><td>{money(c.taxable)}</td><td>{money(amountOf(gstList, c.gst))}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Modal>
+      )}
     </div>
   );
 }

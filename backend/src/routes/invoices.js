@@ -695,6 +695,8 @@ async function buildRegister(user, query) {
       // "Billing type" is how the fee was arrived at, as the client agreement states it.
       billingType: billingLabel(i.client, i),
       clientGstin: i.client?.gst || '',
+      // State of the client, from its GSTIN else its address (the filter, founder 2026-12-10).
+      clientState: String(TAX.supplyOf(company, i.client).theirs || '').replace(/ \(\d+\)$/, '') || 'Not entered',
       // The GSTIN cell's own words when we do not hold the number itself.
       clientGstinText: clientGstinText(i.client).text,
       clientGstinKind: clientGstinText(i.client).kind,
