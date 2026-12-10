@@ -417,7 +417,7 @@ async function officeScope(query) {
   // Credit card BILL PAYMENTS are not expenses (utils/cardPayment.js): kept aside for the Credit Card window.
   const { isCardPayment } = require('../utils/cardPayment'); // eslint-disable-line global-require
   const all = decorated.filter((r) => r.entryKind !== 'hand' && r.approvalStatus !== 'REJECTED' && !isCardPayment(r));
-  const cardPayments = decorated.filter((r) => r.entryKind !== 'hand' && r.approvalStatus !== 'REJECTED' && isCardPayment(r));
+  const cardPayments = decorated.filter((r) => r.entryKind !== 'hand' && r.approvalStatus !== 'REJECTED' && isCardPayment(r) && r.category !== 'Not an expense');
   const hand = decorated.filter((r) => r.entryKind === 'hand' && r.approvalStatus !== 'REJECTED');
   // Founder 2026-11-18: a candidate dropped in the ATS drops out of Accounts' GST / invoice totals by itself.
   // An invoice that already has money received stays (that needs a credit note or refund, not a silent removal).
