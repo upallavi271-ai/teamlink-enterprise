@@ -65,6 +65,7 @@ const JD = require('../utils/payrollJoinDays'); // joined inside the pay period:
 const SL = require('../utils/payrollSalaryLines'); // the Details window's salary breakup (founder 2026-11-27)
 const CTC = require('../utils/payrollCtc'); // the Monthly CTC column (founder 2026-11-27)
 const SD = require('../utils/payrollSalaryDate'); // salary credit date by the leaves after the pay period (founder 2026-11-28)
+const BANK = require('../utils/payrollBankFile'); // bank details and the "Bank file" sheet of the Excel (founder 2026-12-10)
 const { notifyDataIo } = require('../utils/dataIoNotify');
 // Payroll edit and recalculate (user spec 2026-10-13, item 5): utils/payrollEdit.js
 const PEdit = require('../utils/payrollEdit');
@@ -233,17 +234,19 @@ module.exports = function registerPayrollRuns(router, { payrollEmployeeWhere }) 
   }
 
   // EXPORT THE MONTH'S CALCULATED PAYROLL (founder 2026-10-27: "process payroll lo export option pettu"): every record the
-  // Payroll records table shows (the same scope, optional department), one row per employee, as Excel or CSV. Bank account,
-  // PAN and UAN numbers are left out of the file. Needs the Payroll export right.
+  // Payroll records table shows (the same scope, optional department), one row per employee, as Excel or CSV. PAN and UAN
+  // numbers are left out of the file. Needs the Payroll export right. Bank details (founder 2026-12-10) are in the Excel only,
+  // and only for people who may post payroll to Accounts (utils/payrollBankFile.js).
   router.get('/runs/:month/export', need('export'), async (req, res) => {
     const month = req.params.month;
     if (!E.isMonth(month)) return res.status(400).json({ error: 'month is required (YYYY-MM)' });
     const format = String(req.query.format || 'xlsx').toLowerCase() === 'csv' ? 'csv' : 'xlsx';
+    const withBank = format === 'xlsx' && !!req.payrollAccess.post;
     const where = { month, employee: payrollEmployeeWhere(req) };
     if (req.query.department) where.employee = { AND: [payrollEmployeeWhere(req), { department: String(req.query.department) }] };
     const entries = await prisma.employeePayrollRun.findMany({
       where,
-      include: { employee: { select: { name: true, employeeCode: true, dateOfJoining: true, department: true, designation: true } } },
+      include: { employee: { select: { name: true, employeeCode: true, dateOfJoining: true, department: true, designation: true, ...(withBank ? { bankAccountNumber: true, ifscCode: true } : {}) } } },
       orderBy: { employee: { name: 'asc' } },
     });
     const split = await JD.splitter();
@@ -260,7 +263,10 @@ module.exports = function registerPayrollRuns(router, { payrollEmployeeWhere }) 
       'Basic', 'HRA', 'Special allowance', 'Conveyance', 'Bonus', 'Incentive', 'Other earnings', 'Gross', 'LOP amount', 'Earned gross',
       'Earned basic', 'Earned HRA', 'Earned conveyance', 'Earned special allowance', 'Earned bonus', 'Earned stipend', 'PF rule',
       'PF (employee)', 'ESI (employee)', 'Professional tax', 'TDS', 'Other deductions', 'Total deductions', 'Net pay',
-      'PF (employer)', 'ESI (employer)', 'Gratuity', 'Status', 'Edited by hand', ...(salary ? ['Salary date', 'Leave days after the pay period', 'Leave dates'] : [])];
+      'PF (employer)', 'ESI (employer)', 'Gratuity', 'Status', 'Edited by hand', ...(salary ? ['Salary date', 'Leave days after the pay period', 'Leave dates'] : []),
+      ...(withBank ? BANK.EXTRA_HEADERS : [])];
+    const debit = withBank ? await BANK.debitAccount() : '';
+    const payDate = (e) => (salary && salary.of.get(e.employeeId) ? salary.of.get(e.employeeId).date : '');
     const MONEY = ['monthlyCtc', 'basic', 'hra', 'specialAllowance', 'conveyance', 'bonus', 'incentive', 'arrears', 'grossPay', 'lopDeduction', 'earnedGross',
       'eBasic', 'eHra', 'eConveyance', 'eSpecial', 'eBonus', 'eStipend',
       'pfEmployee', 'esiEmployee', 'professionalTax', 'tds', 'otherDeductions', 'totalDeductions', 'netPay', 'pfEmployer', 'esiEmployer', 'gratuity'];
@@ -281,7 +287,8 @@ module.exports = function registerPayrollRuns(router, { payrollEmployeeWhere }) 
         n(v.eBasic), n(v.eHra), n(v.eConveyance), n(v.eSpecial), n(v.eBonus), n(v.eStipend), v.pfRule,
         n(e.pfEmployee), n(e.esiEmployee), n(e.professionalTax), n(e.tds), n(e.otherDeductions), n(e.totalDeductions), n(e.netPay),
         n(e.pfEmployer), n(e.esiEmployer), n(e.gratuity), E.STATUS_LABEL[e.status] || e.status, (edited.get(e.id) || {}).edited ? 'Yes' : 'No',
-        ...(salary ? salaryCells(salary.of.get(e.employeeId)) : [])];
+        ...(salary ? salaryCells(salary.of.get(e.employeeId)) : []),
+        ...(withBank ? BANK.extraCells(debit, e.employee, n(e.netPay), payDate(e)) : [])];
     };
     const salaryCells = (s) => (s ? [s.date, s.leaveDays, s.dates.map((x) => `${x.date}${x.value === 0.5 ? ' (half)' : ''}${x.waiting ? ' (waiting)' : ''}`).join(', ')] : ['', '', '']);
     const totalOf = (list, label) => {
@@ -291,23 +298,25 @@ module.exports = function registerPayrollRuns(router, { payrollEmployeeWhere }) 
       return ['', label, '', '', '', T.monthlyCtc, '', '', '', '', '', days('payable'), days('nonPayable'), T.basic, T.hra, T.specialAllowance, T.conveyance, T.bonus, T.incentive, T.arrears, T.grossPay,
         T.lopDeduction, T.earnedGross, T.eBasic, T.eHra, T.eConveyance, T.eSpecial, T.eBonus, T.eStipend, '',
         T.pfEmployee, T.esiEmployee, T.professionalTax, T.tds, T.otherDeductions, T.totalDeductions, T.netPay,
-        T.pfEmployer, T.esiEmployer, T.gratuity, '', '', ...(salary ? ['', '', ''] : [])];
+        T.pfEmployer, T.esiEmployer, T.gratuity, '', '', ...(salary ? ['', '', ''] : []), ...(withBank ? BANK.EXTRA_HEADERS.map(() => '') : [])];
     };
     const table = (list, label) => (list.length ? [...list.map(rowOf), totalOf(list, label)] : []);
     const rows = table(view, 'TOTAL');
-    await logAudit({ userId: req.user.id, action: `Payroll exported (${format.toUpperCase()})`, entity: 'EmployeePayrollRun', toValue: `${month} - ${entries.length} record(s)` });
+    await logAudit({ userId: req.user.id, action: `Payroll exported (${format.toUpperCase()})`, entity: 'EmployeePayrollRun', toValue: `${month} - ${entries.length} record(s)${withBank ? ', with bank details' : ''}` });
     const fileName = `payroll-${month}${req.query.department ? `-${String(req.query.department).replace(/[^A-Za-z0-9]+/g, '-')}` : ''}`;
     // Excel: the pay register's two groups get their own sheets too (Group A = the packages, Stipend).
     const pkg = view.filter((v) => v.e.payMode !== 'Stipend');
     const stp = view.filter((v) => v.e.payMode === 'Stipend');
-    if (format === 'xlsx' && pkg.length && stp.length) {
+    if (format === 'xlsx' && ((pkg.length && stp.length) || (withBank && view.length))) {
+      const sheets = [{ name: 'Payroll', headers, rows }];
+      if (pkg.length && stp.length) sheets.push({ name: 'Group A', headers, rows: table(pkg, 'TOTAL Group A') }, { name: 'Stipend', headers, rows: table(stp, 'TOTAL Stipend') });
+      if (withBank) {
+        const records = view.map(({ e }) => ({ employee: e.employee, net: n(e.netPay), date: payDate(e), status: e.status }));
+        sheets.push({ name: 'Bank file', headers: BANK.SHEET_HEADERS, rows: BANK.sheetRows(debit, records) });
+      }
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', `attachment; filename="${fileName}.xlsx"`);
-      return res.send(toXlsxBook([
-        { name: 'Payroll', headers, rows },
-        { name: 'Group A', headers, rows: table(pkg, 'TOTAL Group A') },
-        { name: 'Stipend', headers, rows: table(stp, 'TOTAL Stipend') },
-      ]));
+      return res.send(toXlsxBook(sheets));
     }
     return sendTable(res, format, fileName, headers, rows, 'Payroll');
   });
