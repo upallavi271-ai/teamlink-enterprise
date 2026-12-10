@@ -37,7 +37,7 @@
 /* Filters bar: two tidy rows of four, equal-height controls */
 .ofp-page .ofb-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .ofp-page .ofb-q{grid-column:auto}
-.ofp-page .ofb .lph-facet select,.ofp-page .ofb .lph-facet input,.ofp-page .ofb .tlpp-trigger{height:38px;min-height:38px;box-sizing:border-box}
+.ofp-page .ofb .lph-facet select,.ofp-page .ofb .lph-facet input{height:38px;min-height:38px;box-sizing:border-box}
 
 /* Blocks under the table */
 .ofp-blk{background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-sm);padding:12px 14px;scroll-margin-top:66px}

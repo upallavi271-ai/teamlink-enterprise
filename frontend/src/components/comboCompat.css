@@ -4,9 +4,6 @@
 .lb-filters .combo{width:auto;min-width:150px}
 .lb-map .combo{width:100%}
 /* from components/accounts/PeriodPicker.css */
-.tlpp-nav .combo input[type=text]{height:30px;border:1px solid #d5dce8;border-radius:8px;background:#fff;font:inherit;font-size:12.5px;color:#16202b}
-.tlpp-nav .combo{flex:1;min-width:0}
-.tlpp-apply-to .combo input[type=text]{height:30px;border:1px solid #d5dce8;border-radius:8px;background:#fff;font:inherit;font-size:12.5px}
 /* from components/accounts/salaryVoucher.css */
 .sv-form .combo{width:100%}
 /* from components/agreements/agreementLink.css */

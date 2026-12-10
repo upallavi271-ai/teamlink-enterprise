@@ -65,10 +65,7 @@ export default function Filters({
       <h2><span className="acd-n">1</span> Filters</h2>
       <p className="acd-q">Every number on this page follows these filters.</p>
       <div className="acd-filters">
-        <div className="acd-f">
-          <span>Calendar</span>
-          <PeriodPicker value={value.period} onChange={(v) => onChange({ ...value, period: v || ALL_TIME })} presets={PRESETS} label="" />
-        </div>
+        <PeriodPicker className="acd-cal" value={value.period} onChange={(v) => onChange({ ...value, period: v || ALL_TIME })} presets={PRESETS} label="Calendar" />
         {pick('client', 'Client', 'All clients', true)}
         {pick('dept', 'Department', 'All departments')}
         {pick('section', 'Section', 'All sections')}

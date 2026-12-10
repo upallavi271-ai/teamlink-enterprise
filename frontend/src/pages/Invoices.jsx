@@ -1035,14 +1035,12 @@ export default function Invoices() {
             <Field label="Payment mode" count={modeOpts.filter((o) => o.count > 0).length} as="div">
               <MultiPick id="invf-mode" value={filters.modes} onChange={(v) => setOne('modes', v)} options={modeOpts} allLabel="All payment modes" noun="payment mode" searchHint="Cash, UPI, NEFT…" />
             </Field>
-            <Field label="Period" as="div" className="invf-period">
-              <PeriodPicker
-                value={period}
-                onChange={(v) => setPeriod(normPeriod(v))}
-                applyTo={APPLY_TO}
-                label=""
-              />
-            </Field>
+            <PeriodPicker
+              className="invf-period"
+              value={period}
+              onChange={(v) => setPeriod(normPeriod(v))}
+              applyTo={APPLY_TO}
+            />
             {showAll && (
               <Field label="Department" count={deptList.length} htmlFor="invf-dept">
                 <Combo id="invf-dept" value={filters.dept} onChange={(e) => setF('dept', e.target.value)}>

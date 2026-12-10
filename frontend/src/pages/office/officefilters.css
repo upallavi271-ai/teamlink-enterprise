@@ -2,8 +2,7 @@
    (S1.2 / S1.3). Scoped under .ofb / .ofk / .oe-lg2. */
 .ofb{background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-sm);padding:12px 14px;margin-bottom:14px}
 .ofb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px 12px;align-items:end}
-.ofb-period .tlpp{width:100%}
-.ofb-period .tlpp-trigger{width:100%}
+.ofb-period{grid-column:1/-1}
 .ofb-q{grid-column:span 2}
 .ofb .lph-facet select,.ofb .lph-facet input{height:36px;border-radius:10px}
 .ofb-clear{height:36px;justify-self:start}
