@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import ClientTabBar, { CLIENT_NAV_ICON } from './ClientTabBar.jsx'; // the client phone app's bottom buttons and its menu's line icons (2026-12-08)
 import { useAuth } from '../context/AuthContext.jsx';
@@ -230,7 +230,7 @@ export default function Shell() {
   // A page opened over the ATS dashboard (components/dashboard/inPlace.jsx, founder 2026-12-07): its inner frame is named "tl-bare" - the page alone,
   // for every page this login may open, and it stays bare as the person moves inside the window.
   try { if (!bare && window.self !== window.top && window.name === 'tl-bare' && mayRenderSection(user, pathname)) bare = true; } catch { /* not framed */ }
-  if (bare) return <div className="app-shell" style={{ display: 'block' }}><main style={{ padding: 8 }}><Outlet /></main></div>;
+  if (bare) return <div className="app-shell" style={{ display: 'block' }}><main style={{ padding: 8 }}><Suspense fallback={<div className="card panel">Loading…</div>}><Outlet /></Suspense></main></div>;
 
   return (
     // client-app: the client phone app's own top bar (clientTabBar.css, 2026-12-08): the logo, the bell, no Menu word, language or Sign out (they are in the menu)
@@ -523,7 +523,7 @@ export default function Shell() {
           <AiCallOfferHost />
           {hasAtsWork(user) && <HistoryDrawerHost />}
           <KeepScroll />
-          {mayRenderSection(user, pathname) ? <Outlet /> : (
+          {mayRenderSection(user, pathname) ? <Suspense fallback={<div className="card panel">Loading…</div>}><Outlet /></Suspense> : (
             <div className="card">
               <h1>Not available</h1>
               <div className="page-sub">This area is not part of your access.</div>

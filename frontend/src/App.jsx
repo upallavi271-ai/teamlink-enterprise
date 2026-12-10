@@ -1,18 +1,14 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import './screenStyles.js'; // first on purpose: the screens' style files in their old order (see the file)
 import Shell from './components/Shell.jsx';
 import './atsI18nZ.js'; // the ATS screens' words in Telugu / Hindi (13.06, ATS wave 2 Z)
+import './pages/crm/crmPlusC.jsx'; // loaded at start on purpose: it adds the CRM's Telugu / Hindi words to the dictionary, and the menu uses some
 import BrowserCallProvider from './components/browsercall/CallProvider.jsx'; // manual browser calling: one softphone for the whole app
 import CallBar from './components/browsercall/CallBar.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
-import OmniEntry, { OmniLegacyRedirect } from './components/outreach/OmniEntry.jsx'; // what the sidebar Omni-Channel opens (Green Start, 2026-10-21)
-import AppOmniEmbed from './components/omni/AppOmniEmbed.jsx'; // the Omni-Channel "Templates & campaigns" of one app, bare: the Job Portal's own button shows it (2026-11-19)
-import OmniApp from './components/omni/OmniApp.jsx'; // Omni-Channel (the Green Start page tree, 2026-10-17; the five-hub OutreachHome.jsx is kept on disk for its parts)
 import Login from './pages/Login.jsx';
-import Dashboard from './pages/Dashboard.jsx';
 
-import Requirements from './pages/Requirements.jsx';
-import RequirementDetail from './pages/RequirementDetail.jsx';
-import ClientJobPortal from './pages/ats/ClientJobPortal.jsx';
 import ClientLeads from './pages/portal/ClientLeads.jsx'; // the same client login: their own enquiries (2026-11-27)
 import ClientPosts from './pages/portal/ClientPosts.jsx'; // the "Social posts" client login's screens (2026-11-25)
 import ClientAccounts from './pages/portal/ClientAccounts.jsx';
@@ -21,151 +17,174 @@ import ClientReports from './pages/portal/ClientReports.jsx'; // the same client
 import ClientBrand from './pages/portal/ClientBrand.jsx'; // the same client login: Brand kit, its logo + colours for every new request (2026-12-08)
 import ClientAsk from './pages/portal/ClientAsk.jsx'; // the same client login: Ask for a post, into AI Marketing > Client projects (2026-12-08)
 import ClientHome from './pages/portal/ClientHome.jsx'; // the "Social posts" client login's dashboard (2026-11-25)
-import Clients from './pages/Clients.jsx';
-import ClientDetail from './pages/ClientDetail.jsx';
-import AgreementFlowPage, { AgreementFlowList } from './pages/AgreementFlowPage.jsx';
-import ClientDuplicates from './pages/ClientDuplicates.jsx';
-import ClientLoginsReview from './pages/ClientLoginsReview.jsx';
-import Agreements from './pages/Agreements.jsx';
-import Candidates from './pages/Candidates.jsx';
-import CandidateDetail from './pages/CandidateDetail.jsx';
-import CandidateDuplicates from './pages/CandidateDuplicates.jsx';
-import CandidateHome from './pages/CandidateHome.jsx';
-import AtsDashboard from './pages/ats/AtsDashboard.jsx';
-import Team from './pages/ats/Team.jsx';
-import RecruiterHandover from './pages/ats/RecruiterHandover.jsx'; // Reports & Team -> Handover (2026-11-10)
-import AiCallingPage from './components/aicalling/AiCallingPage.jsx'; // Exotel AI Calling (a tab of Reports & Team)
-import { FollowUpsRoute } from './pages/ats/FollowUps.jsx';
-import DataQuality from './pages/ats/DataQuality.jsx'; // profile completeness, duplicates, stale profiles (2026-11-17)
-import CallLists from './pages/ats/CallLists.jsx'; // a sheet of contacts split among recruiters, who call it from VICIdial (2026-11-17)
-import InterviewCalendar from './pages/ats/InterviewCalendar.jsx';
-import ScheduledMessages from './pages/ats/ScheduledMessages.jsx';
-import CreateSchedule from './pages/ats/CreateSchedule.jsx'; // Scheduled Messages -> Create new schedule (2026-12-07) // Communication -> Scheduled Messages (2026-11-20)
-import InterviewFeedback from './pages/ats/InterviewFeedback.jsx';
-import Offers from './pages/ats/Offers.jsx';
-import Joining from './pages/ats/Joining.jsx';
-import AtsWorkflow from './pages/ats/AtsWorkflow.jsx';
-import Search from './pages/ats/Search.jsx';
-import RecruiterHistory from './components/ats/RecruiterHistory.jsx'; // ATS History pages: recruiter, team lead, candidate
-import TlHistory from './components/ats/TlHistory.jsx';
-import BdeHistory from './components/ats/BdeHistory.jsx';
-import CandidateHistoryPage from './components/ats/CandidateHistory.jsx';
-import AccountsDashboard from './pages/AccountsDashboard.jsx';
 
-import Employees from './pages/Employees.jsx';
-import EmployeeDetail from './pages/EmployeeDetail.jsx';
-import Attendance from './pages/Attendance.jsx';
-import EmployeeMonitoring from './pages/monitoring/EmployeeMonitoring.jsx'; // HRMS -> Employee Monitoring (2026-11-04)
-import Leave from './pages/Leave.jsx';
-import Payroll from './pages/Payroll.jsx';
-import HrmsDashboard from './pages/hrms/HrmsDashboard.jsx';
-import PerformanceDevelopment from './pages/hrms/PerformanceDevelopment.jsx';
-import EmployeeServices from './pages/hrms/EmployeeServices.jsx';
-import Timesheet from './pages/hrms/Timesheet.jsx';
-import MyProfile from './pages/hrms/MyProfile.jsx';
-import OrgStructure from './pages/admin/OrgStructure.jsx';
-import OrgChart from './pages/admin/OrgChart.jsx'; // the whole company as a tree, with a way to message anyone on it
-import OpenChat from './pages/OpenChat.jsx'; // where a "WhatsApp reply from <employee>" notification leads (picks the screen this login may use)
 
-import Invoices from './pages/Invoices.jsx';
-import InvoiceDetail from './pages/InvoiceDetail.jsx';
-import Bank from './pages/Bank.jsx';
-import CrmPage from './pages/crm/CrmPage.jsx'; // the sales CRM (2026-11-02): Dashboard, Leads, Deals, Accounts & Contacts
-import Office from './pages/Office.jsx';
-import JournalLedger from './pages/accounts/JournalLedger.jsx';
 
-import AtsReports, { AtsReportsRedirect } from './pages/reports/AtsReports.jsx';
-import JobPortalReports from './pages/reports/JobPortalReports.jsx';
-import MyResults from './pages/reports/MyResults.jsx';
-import AccountsReports from './pages/reports/AccountsReports.jsx';
 
-import CompanySetup from './pages/admin/CompanySetup.jsx';
-import Departments from './pages/admin/Departments.jsx';
-import Positions from './pages/admin/Positions.jsx';
-import Users from './pages/admin/Users.jsx';
-import RoleCatalog from './pages/admin/RoleCatalog.jsx';
-import Integrations from './pages/admin/Integrations.jsx';
-import Notifications from './pages/admin/Notifications.jsx';
-import AuditLogs from './pages/admin/AuditLogs.jsx';
-import HrAuditChecks from './pages/admin/HrAuditChecks.jsx';
-import SystemSafety from './pages/admin/SystemSafety.jsx';
-import CredentialsVault from './pages/admin/CredentialsVault.jsx';
-import FitSettings from './components/resume/FitSettings.jsx'; // fit_: Admin → Fit settings
-import AtsAlertSettings from './pages/admin/AtsAlertSettings.jsx'; // Admin → Step timing (dashboards)
-import DataCleanup from './pages/admin/DataCleanup.jsx'; // Admin → Company Setup → Data cleanup (dashboards)
-import CandidateFields from './pages/admin/CandidateFields.jsx'; // Admin → Company Setup → Candidate fields (custom fields on the profile)
-import PipelineSettings from './pages/admin/PipelineSettings.jsx'; // Admin → Company Setup → Pipeline & checks (stage names, sub-statuses, share checklist)
-import AtsPlusSettings from './pages/admin/AtsPlusSettings.jsx'; // Admin → Company Setup → ATS settings (market wave 2026-11-21: branches, forms, onboarding, integrations, privacy)
-import BusinessDev from './components/atsPlus/BusinessDev.jsx'; // ATS -> Clients -> Business development (market wave 2026-11-21; not the CRM)
-import { SsoCallback } from './components/atsPlus/SsoLogin.jsx'; // single sign-on: the IdP sends the browser back here
-import Profile from './pages/admin/Profile.jsx';
 
 // THE JOB PORTAL (2026-10-05): the customer's own portal, embedded at /jobs
 // (backend utils/jobPortalEmbed.js). The morning's built-in /careers pages
 // (pages/careers/) are no longer routed: /careers* forwards to /jobs.
-import JobPortalRedirect from './pages/JobPortalRedirect.jsx';
-import CallStart from './pages/CallStart.jsx'; // /call-start: one manual browser call from the Job Portal app (bare page)
-import JobPortalLaunch from './pages/JobPortalLaunch.jsx'; // /sso/job-portal: the Job Portal already signed in with this login (2026-10-29)
-import AgreementSigning from './pages/AgreementSigning.jsx';
-import AgreementStamp from './pages/AgreementStamp.jsx';
-import OfferSigning from './pages/OfferSigning.jsx'; // B3: the candidate's offer link (public)
-import TalkLink from './pages/TalkLink.jsx'; // 2026-10-28: the candidate's free AI link (public)
-import UpdateProfile from './pages/UpdateProfile.jsx'; // market wave B 03.17: the candidate's own profile-update link (public)
 import BRAND from './brand.js'; // NISH (IT staffing) only screens
-import ContractStaffX from './components/staffingX/ContractStaffX.jsx'; // ATS wave 2 X: Clients & Requirements > Contract staff
-import AiGovernance from './components/mktb/AiGovernance.jsx'; // market wave B: Administration > ATS settings > AI governance & automation
-import WalkinForm from './pages/WalkinForm.jsx'; // the walk-in candidate's QR form (public, 2026-12-05)
-import JoiningLink from './pages/JoiningLink.jsx'; // client hiring: the candidate's joining-letter link (public)
-import { SelfBookPage, TakeTestPage, CareersSitePage, SiteJobPage } from './pages/MktPublic.jsx'; // market wave 2026-11-21: self-booking, tests, the careers site (public)
-import { PreboardingPage, StatusPage, TrustPage, SlaPage, PrivacyNoticePage, VerifyPage } from './pages/public/PublicPages.jsx'; // market wave public pages (no login)
-import ClientPrivacy from './pages/public/ClientPrivacy.jsx'; // the client app's privacy policy, public (Google Play, 2026-12-08)
-import InterviewPrepPage from './pages/InterviewPrepPage.jsx'; // the candidate's How-to-prepare page (public, signed link)
-import PublicForm from './components/omni/crm/PublicForm.jsx'; // Omni-Channel Web Forms: the public capture form (no login)
-import ClientReviewPage from './components/omni/marketing/ClientReviewPage.jsx'; // AI Marketing: the client's approval page (private link, no login)
-import OurWorkPage from './components/omni/marketing/OurWorkPage.jsx'; // AI Marketing: the public "Our work" page (track record and portfolio, no login)
-import CrmPortal from './pages/CrmPortal.jsx'; // CRM wave B: the customer / partner portal, its own login (routes/crmPortal.js)
-import PlansMeetingPage from './components/omni/marketing/PlansMeetingPage.jsx'; // AI Marketing: the automated, spoken plans meeting a client opens from a WhatsApp link (private link or none, no login)
-import ClientProjectPage from './components/omni/marketing/ClientProjectPage.jsx'; // AI Marketing: the client's project page: request form, progress, options to choose from (private link, no login)
-import AgreementView from './pages/AgreementView.jsx';
-import SetPassword from './pages/SetPassword.jsx';
 import ForgotPassword from './pages/ForgotPassword.jsx';
 import NewPassword from './pages/NewPassword.jsx';
-import CompanyBridge from './pages/CompanyBridge.jsx'; // a separate company's address /bridge: TeamLink's Super Admin arrives from the Companies menu (2026-11-17)
-import PortalInvite from './pages/PortalInvite.jsx';
-import HomeRoute from './pages/home/HomeRoute.jsx';
 // Super Admin "View as" (read-only): the picker and the banner on every page.
-import ViewAsPicker from './pages/admin/ViewAsPicker.jsx';
 import { ViewAsBanner } from './components/ViewAs.jsx';
 import ListMastersLoader from './components/ListMastersLoader.jsx'; // spec D / §18: Admin master lists -> dropdowns
-import MasterLists from './pages/admin/MasterLists.jsx'; // spec D / §18: Admin → Master lists
 // VENDOR PORTAL (P3): its own sign-in and its only page, outside the staff Shell.
-import VendorLogin from './pages/vendor/VendorLogin.jsx';
-import VendorInvoices from './pages/vendor/VendorInvoices.jsx';
-import VendorPayments from './pages/vendor/VendorPayments.jsx';
-import VendorServices from './pages/vendor/VendorServices.jsx';
-import VendorDashboard from './pages/vendor/VendorDashboard.jsx';
-import AssetPortalDashboard from './pages/vendor/AssetPortalDashboard.jsx';
-import AssetPortalAssets from './pages/vendor/AssetPortalAssets.jsx';
-import AssetPortalRepairs from './pages/vendor/AssetPortalRepairs.jsx';
-import AssetPortalInvoices from './pages/vendor/AssetPortalInvoices.jsx';
-import AssetPortalBills from './pages/vendor/AssetPortalBills.jsx'; // My Bills: its own menu under Assets (28 Oct 2026)
-import IdCardDashboard from './pages/vendor/IdCardDashboard.jsx';
-import IdCardRequests from './pages/vendor/IdCardRequests.jsx';
-import AirtelBills from './pages/vendor/AirtelBills.jsx';
-import AirtelHistory from './pages/vendor/AirtelHistory.jsx';
-import AirtelSims from './pages/vendor/AirtelSims.jsx';
-import VendorLogins from './pages/admin/VendorLogins.jsx'; // Admin → Company Setup → Vendor logins
 import { useVendorRedirect } from './pages/vendor/vendorGate.js';
 // PARTNER PORTAL (B7): agencies / freelancers — own sign-in, one page, outside the staff Shell.
-import PartnerLogin from './pages/partner/PartnerLogin.jsx';
-import PartnerJobs from './pages/partner/PartnerJobs.jsx';
-import Partners from './pages/admin/Partners.jsx'; // Admin → Company Setup → Partners
-import MessageTemplates from './pages/admin/MessageTemplates.jsx'; // Admin → Company Setup → Message templates
 import { usePartnerRedirect } from './pages/partner/partnerGate.js';
 import { useAuth } from './context/AuthContext.jsx';
 import ClientOnly from './pages/portal/ClientOnly.jsx'; // the client screens: a staff login goes to its own home (2026-12-08)
+
+// EVERY OTHER SCREEN IS FETCHED THE FIRST TIME IT IS OPENED (2026-12-10). Before this, every login, a client included, downloaded the code
+// of every staff page before its first screen. A new screen: add it here with lazy(), not with import. Kept as plain imports above: the
+// frame (Shell), sign-in, the client screens and whatever is drawn outside <Routes>. After a deploy a tab that was already open asks for a
+// file that is gone: ErrorBoundary.jsx reloads it once.
+const OmniEntry = lazy(() => import('./components/outreach/OmniEntry.jsx')); // what the sidebar Omni-Channel opens (Green Start, 2026-10-21)
+const OmniLegacyRedirect = lazy(() => import('./components/outreach/OmniEntry.jsx').then((m) => ({ default: m.OmniLegacyRedirect })));
+const AppOmniEmbed = lazy(() => import('./components/omni/AppOmniEmbed.jsx')); // the Omni-Channel "Templates & campaigns" of one app, bare: the Job Portal's own button shows it (2026-11-19)
+const OmniApp = lazy(() => import('./components/omni/OmniApp.jsx')); // Omni-Channel (the Green Start page tree, 2026-10-17; the five-hub OutreachHome.jsx is kept on disk for its parts)
+const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
+const Requirements = lazy(() => import('./pages/Requirements.jsx'));
+const RequirementDetail = lazy(() => import('./pages/RequirementDetail.jsx'));
+const ClientJobPortal = lazy(() => import('./pages/ats/ClientJobPortal.jsx'));
+const Clients = lazy(() => import('./pages/Clients.jsx'));
+const ClientDetail = lazy(() => import('./pages/ClientDetail.jsx'));
+const AgreementFlowPage = lazy(() => import('./pages/AgreementFlowPage.jsx'));
+const AgreementFlowList = lazy(() => import('./pages/AgreementFlowPage.jsx').then((m) => ({ default: m.AgreementFlowList })));
+const ClientDuplicates = lazy(() => import('./pages/ClientDuplicates.jsx'));
+const ClientLoginsReview = lazy(() => import('./pages/ClientLoginsReview.jsx'));
+const Agreements = lazy(() => import('./pages/Agreements.jsx'));
+const Candidates = lazy(() => import('./pages/Candidates.jsx'));
+const CandidateDetail = lazy(() => import('./pages/CandidateDetail.jsx'));
+const CandidateDuplicates = lazy(() => import('./pages/CandidateDuplicates.jsx'));
+const CandidateHome = lazy(() => import('./pages/CandidateHome.jsx'));
+const AtsDashboard = lazy(() => import('./pages/ats/AtsDashboard.jsx'));
+const Team = lazy(() => import('./pages/ats/Team.jsx'));
+const RecruiterHandover = lazy(() => import('./pages/ats/RecruiterHandover.jsx')); // Reports & Team -> Handover (2026-11-10)
+const AiCallingPage = lazy(() => import('./components/aicalling/AiCallingPage.jsx')); // Exotel AI Calling (a tab of Reports & Team)
+const FollowUpsRoute = lazy(() => import('./pages/ats/FollowUps.jsx').then((m) => ({ default: m.FollowUpsRoute })));
+const DataQuality = lazy(() => import('./pages/ats/DataQuality.jsx')); // profile completeness, duplicates, stale profiles (2026-11-17)
+const CallLists = lazy(() => import('./pages/ats/CallLists.jsx')); // a sheet of contacts split among recruiters, who call it from VICIdial (2026-11-17)
+const InterviewCalendar = lazy(() => import('./pages/ats/InterviewCalendar.jsx'));
+const ScheduledMessages = lazy(() => import('./pages/ats/ScheduledMessages.jsx'));
+const CreateSchedule = lazy(() => import('./pages/ats/CreateSchedule.jsx')); // Scheduled Messages -> Create new schedule (2026-12-07) // Communication -> Scheduled Messages (2026-11-20)
+const InterviewFeedback = lazy(() => import('./pages/ats/InterviewFeedback.jsx'));
+const Offers = lazy(() => import('./pages/ats/Offers.jsx'));
+const Joining = lazy(() => import('./pages/ats/Joining.jsx'));
+const AtsWorkflow = lazy(() => import('./pages/ats/AtsWorkflow.jsx'));
+const Search = lazy(() => import('./pages/ats/Search.jsx'));
+const RecruiterHistory = lazy(() => import('./components/ats/RecruiterHistory.jsx')); // ATS History pages: recruiter, team lead, candidate
+const TlHistory = lazy(() => import('./components/ats/TlHistory.jsx'));
+const BdeHistory = lazy(() => import('./components/ats/BdeHistory.jsx'));
+const CandidateHistoryPage = lazy(() => import('./components/ats/CandidateHistory.jsx'));
+const AccountsDashboard = lazy(() => import('./pages/AccountsDashboard.jsx'));
+const Employees = lazy(() => import('./pages/Employees.jsx'));
+const EmployeeDetail = lazy(() => import('./pages/EmployeeDetail.jsx'));
+const Attendance = lazy(() => import('./pages/Attendance.jsx'));
+const EmployeeMonitoring = lazy(() => import('./pages/monitoring/EmployeeMonitoring.jsx')); // HRMS -> Employee Monitoring (2026-11-04)
+const Leave = lazy(() => import('./pages/Leave.jsx'));
+const Payroll = lazy(() => import('./pages/Payroll.jsx'));
+const HrmsDashboard = lazy(() => import('./pages/hrms/HrmsDashboard.jsx'));
+const PerformanceDevelopment = lazy(() => import('./pages/hrms/PerformanceDevelopment.jsx'));
+const EmployeeServices = lazy(() => import('./pages/hrms/EmployeeServices.jsx'));
+const Timesheet = lazy(() => import('./pages/hrms/Timesheet.jsx'));
+const MyProfile = lazy(() => import('./pages/hrms/MyProfile.jsx'));
+const OrgStructure = lazy(() => import('./pages/admin/OrgStructure.jsx'));
+const OrgChart = lazy(() => import('./pages/admin/OrgChart.jsx')); // the whole company as a tree, with a way to message anyone on it
+const OpenChat = lazy(() => import('./pages/OpenChat.jsx')); // where a "WhatsApp reply from <employee>" notification leads (picks the screen this login may use)
+const Invoices = lazy(() => import('./pages/Invoices.jsx'));
+const InvoiceDetail = lazy(() => import('./pages/InvoiceDetail.jsx'));
+const Bank = lazy(() => import('./pages/Bank.jsx'));
+const CrmPage = lazy(() => import('./pages/crm/CrmPage.jsx')); // the sales CRM (2026-11-02): Dashboard, Leads, Deals, Accounts & Contacts
+const Office = lazy(() => import('./pages/Office.jsx'));
+const JournalLedger = lazy(() => import('./pages/accounts/JournalLedger.jsx'));
+const AtsReports = lazy(() => import('./pages/reports/AtsReports.jsx'));
+const AtsReportsRedirect = lazy(() => import('./pages/reports/AtsReports.jsx').then((m) => ({ default: m.AtsReportsRedirect })));
+const JobPortalReports = lazy(() => import('./pages/reports/JobPortalReports.jsx'));
+const MyResults = lazy(() => import('./pages/reports/MyResults.jsx'));
+const AccountsReports = lazy(() => import('./pages/reports/AccountsReports.jsx'));
+const CompanySetup = lazy(() => import('./pages/admin/CompanySetup.jsx'));
+const Departments = lazy(() => import('./pages/admin/Departments.jsx'));
+const Positions = lazy(() => import('./pages/admin/Positions.jsx'));
+const Users = lazy(() => import('./pages/admin/Users.jsx'));
+const RoleCatalog = lazy(() => import('./pages/admin/RoleCatalog.jsx'));
+const Integrations = lazy(() => import('./pages/admin/Integrations.jsx'));
+const Notifications = lazy(() => import('./pages/admin/Notifications.jsx'));
+const AuditLogs = lazy(() => import('./pages/admin/AuditLogs.jsx'));
+const HrAuditChecks = lazy(() => import('./pages/admin/HrAuditChecks.jsx'));
+const SystemSafety = lazy(() => import('./pages/admin/SystemSafety.jsx'));
+const CredentialsVault = lazy(() => import('./pages/admin/CredentialsVault.jsx'));
+const FitSettings = lazy(() => import('./components/resume/FitSettings.jsx')); // fit_: Admin → Fit settings
+const AtsAlertSettings = lazy(() => import('./pages/admin/AtsAlertSettings.jsx')); // Admin → Step timing (dashboards)
+const DataCleanup = lazy(() => import('./pages/admin/DataCleanup.jsx')); // Admin → Company Setup → Data cleanup (dashboards)
+const CandidateFields = lazy(() => import('./pages/admin/CandidateFields.jsx')); // Admin → Company Setup → Candidate fields (custom fields on the profile)
+const PipelineSettings = lazy(() => import('./pages/admin/PipelineSettings.jsx')); // Admin → Company Setup → Pipeline & checks (stage names, sub-statuses, share checklist)
+const AtsPlusSettings = lazy(() => import('./pages/admin/AtsPlusSettings.jsx')); // Admin → Company Setup → ATS settings (market wave 2026-11-21: branches, forms, onboarding, integrations, privacy)
+const BusinessDev = lazy(() => import('./components/atsPlus/BusinessDev.jsx')); // ATS -> Clients -> Business development (market wave 2026-11-21; not the CRM)
+const SsoCallback = lazy(() => import('./components/atsPlus/SsoLogin.jsx').then((m) => ({ default: m.SsoCallback }))); // single sign-on: the IdP sends the browser back here
+const Profile = lazy(() => import('./pages/admin/Profile.jsx'));
+const JobPortalRedirect = lazy(() => import('./pages/JobPortalRedirect.jsx'));
+const CallStart = lazy(() => import('./pages/CallStart.jsx')); // /call-start: one manual browser call from the Job Portal app (bare page)
+const JobPortalLaunch = lazy(() => import('./pages/JobPortalLaunch.jsx')); // /sso/job-portal: the Job Portal already signed in with this login (2026-10-29)
+const AgreementSigning = lazy(() => import('./pages/AgreementSigning.jsx'));
+const AgreementStamp = lazy(() => import('./pages/AgreementStamp.jsx'));
+const OfferSigning = lazy(() => import('./pages/OfferSigning.jsx')); // B3: the candidate's offer link (public)
+const TalkLink = lazy(() => import('./pages/TalkLink.jsx')); // 2026-10-28: the candidate's free AI link (public)
+const UpdateProfile = lazy(() => import('./pages/UpdateProfile.jsx')); // market wave B 03.17: the candidate's own profile-update link (public)
+const ContractStaffX = lazy(() => import('./components/staffingX/ContractStaffX.jsx')); // ATS wave 2 X: Clients & Requirements > Contract staff
+const AiGovernance = lazy(() => import('./components/mktb/AiGovernance.jsx')); // market wave B: Administration > ATS settings > AI governance & automation
+const WalkinForm = lazy(() => import('./pages/WalkinForm.jsx')); // the walk-in candidate's QR form (public, 2026-12-05)
+const JoiningLink = lazy(() => import('./pages/JoiningLink.jsx')); // client hiring: the candidate's joining-letter link (public)
+const SelfBookPage = lazy(() => import('./pages/MktPublic.jsx').then((m) => ({ default: m.SelfBookPage }))); // market wave 2026-11-21: self-booking, tests, the careers site (public)
+const TakeTestPage = lazy(() => import('./pages/MktPublic.jsx').then((m) => ({ default: m.TakeTestPage })));
+const CareersSitePage = lazy(() => import('./pages/MktPublic.jsx').then((m) => ({ default: m.CareersSitePage })));
+const SiteJobPage = lazy(() => import('./pages/MktPublic.jsx').then((m) => ({ default: m.SiteJobPage })));
+const PreboardingPage = lazy(() => import('./pages/public/PublicPages.jsx').then((m) => ({ default: m.PreboardingPage }))); // market wave public pages (no login)
+const StatusPage = lazy(() => import('./pages/public/PublicPages.jsx').then((m) => ({ default: m.StatusPage })));
+const TrustPage = lazy(() => import('./pages/public/PublicPages.jsx').then((m) => ({ default: m.TrustPage })));
+const SlaPage = lazy(() => import('./pages/public/PublicPages.jsx').then((m) => ({ default: m.SlaPage })));
+const PrivacyNoticePage = lazy(() => import('./pages/public/PublicPages.jsx').then((m) => ({ default: m.PrivacyNoticePage })));
+const VerifyPage = lazy(() => import('./pages/public/PublicPages.jsx').then((m) => ({ default: m.VerifyPage })));
+const ClientPrivacy = lazy(() => import('./pages/public/ClientPrivacy.jsx')); // the client app's privacy policy, public (Google Play, 2026-12-08)
+const InterviewPrepPage = lazy(() => import('./pages/InterviewPrepPage.jsx')); // the candidate's How-to-prepare page (public, signed link)
+const PublicForm = lazy(() => import('./components/omni/crm/PublicForm.jsx')); // Omni-Channel Web Forms: the public capture form (no login)
+const ClientReviewPage = lazy(() => import('./components/omni/marketing/ClientReviewPage.jsx')); // AI Marketing: the client's approval page (private link, no login)
+const OurWorkPage = lazy(() => import('./components/omni/marketing/OurWorkPage.jsx')); // AI Marketing: the public "Our work" page (track record and portfolio, no login)
+const CrmPortal = lazy(() => import('./pages/CrmPortal.jsx')); // CRM wave B: the customer / partner portal, its own login (routes/crmPortal.js)
+const PlansMeetingPage = lazy(() => import('./components/omni/marketing/PlansMeetingPage.jsx')); // AI Marketing: the automated, spoken plans meeting a client opens from a WhatsApp link (private link or none, no login)
+const ClientProjectPage = lazy(() => import('./components/omni/marketing/ClientProjectPage.jsx')); // AI Marketing: the client's project page: request form, progress, options to choose from (private link, no login)
+const AgreementView = lazy(() => import('./pages/AgreementView.jsx'));
+const SetPassword = lazy(() => import('./pages/SetPassword.jsx'));
+const CompanyBridge = lazy(() => import('./pages/CompanyBridge.jsx')); // a separate company's address /bridge: TeamLink's Super Admin arrives from the Companies menu (2026-11-17)
+const PortalInvite = lazy(() => import('./pages/PortalInvite.jsx'));
+const HomeRoute = lazy(() => import('./pages/home/HomeRoute.jsx'));
+const ViewAsPicker = lazy(() => import('./pages/admin/ViewAsPicker.jsx'));
+const MasterLists = lazy(() => import('./pages/admin/MasterLists.jsx')); // spec D / §18: Admin → Master lists
+const VendorLogin = lazy(() => import('./pages/vendor/VendorLogin.jsx'));
+const VendorInvoices = lazy(() => import('./pages/vendor/VendorInvoices.jsx'));
+const VendorPayments = lazy(() => import('./pages/vendor/VendorPayments.jsx'));
+const VendorServices = lazy(() => import('./pages/vendor/VendorServices.jsx'));
+const VendorDashboard = lazy(() => import('./pages/vendor/VendorDashboard.jsx'));
+const AssetPortalDashboard = lazy(() => import('./pages/vendor/AssetPortalDashboard.jsx'));
+const AssetPortalAssets = lazy(() => import('./pages/vendor/AssetPortalAssets.jsx'));
+const AssetPortalRepairs = lazy(() => import('./pages/vendor/AssetPortalRepairs.jsx'));
+const AssetPortalInvoices = lazy(() => import('./pages/vendor/AssetPortalInvoices.jsx'));
+const AssetPortalBills = lazy(() => import('./pages/vendor/AssetPortalBills.jsx')); // My Bills: its own menu under Assets (28 Oct 2026)
+const IdCardDashboard = lazy(() => import('./pages/vendor/IdCardDashboard.jsx'));
+const IdCardRequests = lazy(() => import('./pages/vendor/IdCardRequests.jsx'));
+const AirtelBills = lazy(() => import('./pages/vendor/AirtelBills.jsx'));
+const AirtelHistory = lazy(() => import('./pages/vendor/AirtelHistory.jsx'));
+const AirtelSims = lazy(() => import('./pages/vendor/AirtelSims.jsx'));
+const VendorLogins = lazy(() => import('./pages/admin/VendorLogins.jsx')); // Admin → Company Setup → Vendor logins
+const PartnerLogin = lazy(() => import('./pages/partner/PartnerLogin.jsx'));
+const PartnerJobs = lazy(() => import('./pages/partner/PartnerJobs.jsx'));
+const Partners = lazy(() => import('./pages/admin/Partners.jsx')); // Admin → Company Setup → Partners
+const MessageTemplates = lazy(() => import('./pages/admin/MessageTemplates.jsx')); // Admin → Company Setup → Message templates
+const FormerShell = lazy(() => import('./pages/FormerShell.jsx'));
 // SOMEONE WHO HAS LEFT (Exited / Relieved): one limited page, nothing else (founder 2026-11-14) - their own attendance, leave records, offer and joining letter.
-import FormerShell from './pages/FormerShell.jsx';
 
 // Old /mobile (and /mobile?source=app) addresses land on the home screen; the query string is kept.
 function MobileRedirect() {
@@ -182,11 +201,13 @@ export default function App() {
   if (vendorRedirect) return <Navigate to={vendorRedirect} replace />;
   if (partnerRedirect) return <Navigate to={partnerRedirect} replace />;
   // before anything else loads: the staff screens would only be refused by the server
-  if (signedIn && signedIn.role === 'FORMER_EMPLOYEE') return <FormerShell />;
+  if (signedIn && signedIn.role === 'FORMER_EMPLOYEE') return <Suspense fallback={<div className="loading-screen">Loading…</div>}><FormerShell /></Suspense>;
   return (
     <>
     <ViewAsBanner />
     <ListMastersLoader />
+    {/* a screen outside the frame, while its file arrives; the screens inside the frame wait inside Shell.jsx, so the menu stays */}
+    <Suspense fallback={<div className="loading-screen">Loading…</div>}>
     <Routes>
       <Route path="/login" element={<Login />} />
       {/* Forgot password (2026-10-12). /new-password, NOT /reset-password: that path is the Job Portal's. */}
@@ -492,6 +513,7 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
+    </Suspense>
     </>
   );
 }
