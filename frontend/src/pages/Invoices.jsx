@@ -216,7 +216,14 @@ const howPaidAll = (list) => {
 function PnlBadge({ period }) {
   const from = periodOn(period) ? period.from : '';
   const to = periodOn(period) ? period.to : '';
-  const key = `tl_pnl_cash_${from}_${to}`;
+  // Founder 2026-12-10: "screen lo unnadhey minus cheyali" - what is spent is what the Office screen shows, with the filters picked there.
+  const uid = useAuth()?.user?.id;
+  let office = {};
+  try { office = JSON.parse(sessionStorage.getItem(`tl.keep.${uid}.office.filters`)) || {}; } catch { office = {}; }
+  const picked = Object.fromEntries(['q', 'category', 'vendor', 'gst', 'status', 'mode', 'source', 'repeats', 'hsn', 'state'].filter((k) => String(office[k] || '').trim()).map((k) => [k, String(office[k]).trim()]));
+  const pickedKey = JSON.stringify(picked);
+  const filtered = Object.keys(picked).some((k) => k !== 'repeats');
+  const key = `tl_pnl_cash_${from}_${to}_${pickedKey}`;
   const [state, setState] = useState({ p: null, failed: false });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -226,7 +233,9 @@ function PnlBadge({ period }) {
     try { last = JSON.parse(localStorage.getItem(key)); } catch { /* none kept */ }
     setState({ p: last, failed: false, old: !!last });
     // Founder 2026-12-10: received on these invoices less what was spent - the same two figures as the card on Office & Expenses.
-    const params = from ? { period: `C:${from}:${to}`, from, to, dateBy: String(from).slice(0, 7) === String(to).slice(0, 7) ? 'paid' : undefined } : { period: 'all' };
+    const extra = JSON.parse(pickedKey);
+    if (!from && extra.repeats === 'NotYearly') delete extra.repeats;
+    const params = from ? { ...extra, period: `C:${from}:${to}`, from, to, dateBy: !extra.repeats && String(from).slice(0, 7) === String(to).slice(0, 7) ? 'paid' : undefined } : { ...extra, period: 'all' };
     api.get('/office-expenses/overview', { params })
       .then((r) => {
         if (!alive) return;
@@ -238,13 +247,13 @@ function PnlBadge({ period }) {
       })
       .catch((e) => { if (alive) setState({ p: last, failed: e.response?.status !== 403, old: !!last, hide: e.response?.status === 403 }); });
     return () => { alive = false; };
-  }, [from, to, key, attempt]);
+  }, [from, to, key, pickedKey, attempt]);
   const { p, failed, old, hide } = state;
   if (hide) return null;
   const loss = p && p.result < 0;
   return (
     <div className="inv-badge inv-badge-wide" data-testid="inv-pnl">
-      <span>{p ? (loss ? 'Loss' : 'Profit') : 'Profit / Loss'} · {from ? 'this period' : 'all time'} · whole company</span>
+      <span>{p ? (loss ? 'Loss' : 'Profit') : 'Profit / Loss'} · {from ? 'this period' : 'all time'} · {filtered ? 'with the Office screen filters' : 'whole company'}</span>
       <strong style={{ color: loss ? '#b42318' : '#067647' }}>{p ? money2(Math.abs(p.result)) : '…'}</strong>
       {p && <em className="inv-tdssplit">Received on these invoices <b>{money2(p.got)}</b> − spent {money2(p.costs)}</em>}
       {!failed && (!p || old) && <em className="inv-tdssplit">{p ? 'Last figure — working out the new one…' : 'Working it out — can take up to a minute…'}</em>}
