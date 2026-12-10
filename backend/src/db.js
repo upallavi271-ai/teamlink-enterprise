@@ -1,5 +1,10 @@
 const { PrismaClient } = require('@prisma/client');
 
+// LONG LISTS OF IDS. Prisma assumes SQLite takes at most 999 values in one query and cuts a longer "id in (...)" into pieces - which it refuses to do
+// when the query also has a NOT in it (error P2029, "requires this query to be split"). The Interview Calendar, the follow-ups and the applications
+// list did not open for a recruiter whose work is over a thousand applications (found 2026-12-10). The SQLite inside Prisma takes 32,766; 20,000 here.
+if (!process.env.QUERY_BATCH_SIZE) process.env.QUERY_BATCH_SIZE = '20000';
+
 const prisma = new PrismaClient();
 
 // ---------------------------------------------------------------------------
