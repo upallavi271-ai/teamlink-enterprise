@@ -8,3 +8,11 @@
 .jdf-p{margin:0;white-space:pre-line}
 .jdf-note{margin-top:2px;font-size:12px}
 .jdf-end{margin-top:14px;font-weight:700;font-size:12px;color:var(--ink-soft,#53637a)}
+/* one fact a line: the name on the left, the answer beside it, two columns on a wide window */
+.jdf-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:0 28px;margin:0}
+.jdf-facts>div{display:grid;grid-template-columns:150px 1fr;gap:10px;padding:4px 0;border-bottom:1px solid var(--line,#eef1f5)}
+.jdf-facts dt{color:var(--ink-soft,#53637a)}
+.jdf-facts dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.jdf-team{margin-top:10px;font-size:12.5px;color:var(--ink-soft,#53637a)}
+.jdf-team summary{cursor:pointer;font-weight:600}
+@media (max-width:520px){.jdf-facts>div{grid-template-columns:120px 1fr}}

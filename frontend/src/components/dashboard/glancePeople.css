@@ -1,0 +1,20 @@
+/* every candidate of a client / requirement (GlancePeople.jsx): one row of counts, one clean table. The app's own colour tokens. */
+.gp-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin:0 0 12px}
+.gp-c{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:8px 12px;border:1px solid var(--line,#dde3ec);border-radius:10px;background:var(--paper-raised,#fff);font:inherit;color:inherit;cursor:pointer;text-align:left}
+.gp-c b{font-size:19px;line-height:1.15}
+.gp-c span{font-size:12px;color:var(--ink-soft,#53637a);white-space:nowrap}
+.gp-c:disabled{cursor:default;opacity:.5}
+.gp-c.on{border-color:var(--navy,#1f3864);box-shadow:inset 0 0 0 1px var(--navy,#1f3864)}
+.gp-c.gp-joined b,.gp-c.gp-selected b,.gp-green{color:var(--green,#1b7f4b)}
+.gp-c.gp-rejected b,.gp-c.gp-left b,.gp-rej b,b.gp-rej{color:var(--red,#b02318)}
+.gp-title{font-weight:600;margin:0 0 6px}
+.gp-tbl{margin:0 0 8px;max-height:460px;overflow:auto}
+.gp-tbl td{vertical-align:top}
+.gp-sub{font-size:12px;color:var(--ink-soft,#53637a)}
+.gp-compact .gp-counts{grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:6px}
+.gp-compact .gp-c{padding:6px 8px}
+.gp-compact .gp-c b{font-size:16px}
+.gp-compact .gp-c span{font-size:11px;white-space:normal}
+.gp-list{list-style:none;margin:0 0 8px;padding:0}
+.gp-list li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--line,#dde3ec);font-size:13px}
+.gp-list .gp-what{text-align:right;font-size:12px}

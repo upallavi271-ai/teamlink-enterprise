@@ -305,7 +305,7 @@ export default function FilterBar({
         {/* the chips line below has its own Clear all: not twice (2026-11-27) */}
         {showClear && !chips.length && <button type="button" className="mf-clear" onClick={onClear}>{tr('Clear all')}</button>}
         {saved}
-        {total !== null && total !== undefined && <span className="small-muted fbar-count" role="status">{`${nf(total)} ${noun}`}{allTime ? ' · Showing all time' : ''}</span>}
+        {total !== null && total !== undefined && <span className="small-muted fbar-count" role="status">{`${nf(total)} ${Number(total) === 1 ? noun.replace(/s$/, '') : noun}`}{allTime ? ' · Showing all time' : ''}</span>}
       </div>
       {open && hasMore && (
         <>

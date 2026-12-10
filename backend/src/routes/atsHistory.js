@@ -67,6 +67,13 @@ router.get('/search/export', wrap(async (req, res) => {
   });
 }));
 
+// every candidate of one client / one requirement, in groups that add up (utils/reqPeople.js; founder 2026-12-10)
+router.get('/people', wrap(async (req, res) => {
+  const out = await require('../utils/reqPeople').people(req.user, req.query || {}); // eslint-disable-line global-require
+  if (!out) return res.status(400).json({ error: 'Pick a client or a requirement.' });
+  return res.json(out);
+}));
+
 router.get('/requirement/:id', wrap(async (req, res) => {
   const out = await H.requirementHistory(req.user, req.params.id, req.query || {});
   if (!out) return res.status(404).json({ error: 'That requirement was not found, or it is outside your access.' });

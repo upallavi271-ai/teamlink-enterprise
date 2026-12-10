@@ -7,6 +7,7 @@ import { PriorityChip, slaInfo, ageText, fmtShort, nf } from '../jobs/reqFormat.
 import { waitingText } from '../jobs/reqActions.js';
 import { ClientPausedBadge } from '../clients/ClientLifecycle.jsx';
 import { DeptTag, PersonName, rowPrimary, nextStepSentence } from './JobsListBits.jsx';
+import GlancePeople from '../dashboard/GlancePeople.jsx'; // this requirement's candidates, by step (founder 2026-12-10)
 import './crq4.css';
 
 // ---------------------------------------------------------------------------
@@ -118,6 +119,13 @@ export default function SelectedRequirement({
         ))}
         <button type="button" className="btn btn-sm btn-ghost" onClick={onQuickView}>Quick view</button>
       </div>
+
+      {role !== 'accounts' && (
+        <div className="crq4-sel-trail">
+          <span className="crq4-sel-nexthead">Candidates</span>
+          <GlancePeople key={r.id} requirementId={r.id} compact />
+        </div>
+      )}
 
       <div className="crq4-sel-trail">
         <span className="crq4-sel-nexthead">History (audit trail)</span>

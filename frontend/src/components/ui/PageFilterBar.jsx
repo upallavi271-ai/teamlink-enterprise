@@ -168,15 +168,16 @@ export function usePageFilters(defaults, opts) {
 // The choices of the more filters: read once per page load (GET /api/ats-io/more-filters), shared by every bar.
 // one answer per candidate choice ('' = everyone): the ATS Dashboard's Candidate list narrows these options to the picked people (2026-12-09)
 const moreCaches = new Map();
-export function useMoreFilterOptions(enabled = true, candidateId = '') {
-  const key = String(candidateId || '');
+// dash (2026-12-10): every filter picked on the ATS Dashboard, as JSON - each list then holds only what relates to them
+export function useMoreFilterOptions(enabled = true, candidateId = '', dash = '') {
+  const key = dash || String(candidateId || '');
   const [opts, setOpts] = useState(() => ((moreCaches.get(key) || {}).value) || null);
   useEffect(() => {
     if (!enabled) return undefined;
     let live = true;
     if (!moreCaches.has(key)) {
       const entry = {};
-      entry.promise = api.get('/ats-io/more-filters', { params: key ? { candidateId: key } : {} }).then((r) => { entry.value = r.data; return r.data; });
+      entry.promise = api.get('/ats-io/more-filters', { params: dash ? { dash } : (key ? { candidateId: key } : {}) }).then((r) => { entry.value = r.data; return r.data; });
       entry.promise.catch(() => { moreCaches.delete(key); });
       moreCaches.set(key, entry);
       if (moreCaches.size > 30) moreCaches.delete(moreCaches.keys().next().value);
@@ -229,7 +230,7 @@ function YearsRange({ from, to, onChange, stacked }) {
 // set (so Clear shows); onClear = what Clear does when it must also reset them.
 export default function PageFilterBar({
   value: valueProp, onChange: onChangeProp, show, options, facetModule = 'requirements', facetParams, className = '',
-  ranges, children, extraSet = false, onClear, multiClient = false, multiDept = false, multiPeople = false, moreCandidateId = '', noticeBands = false,
+  ranges, children, extraSet = false, onClear, multiClient = false, multiDept = false, multiPeople = false, moreCandidateId = '', moreDash = '', noticeBands = false,
   stacked = false, // the name above each box (the Clients page look), 2026-12-03
 }) {
   const { user } = useAuth() || {};
@@ -252,7 +253,9 @@ export default function PageFilterBar({
   // TeamLink: Employment type (Full Time / Part Time ...) is the same jobType the NISH Hiring type uses
   const wantEmployment = !wantHiring && !BRAND.itStaffing && want.employment;
   const wantMore = want.location || want.personLoc || wantEmployment || want.positions || want.exp || want.immediate || want.years;
-  const more = useMoreFilterOptions(wantMore, moreCandidateId);
+  const more = useMoreFilterOptions(wantMore, moreCandidateId, moreDash);
+  // filters are picked: only the choices that have something behind them (a ticked one stays)
+  const related = (list, v) => (more && more.narrowed ? (list || []).filter((o) => o.count === undefined || Number(o.count) > 0 || csvToList(v).includes(String(o.value))) : (list || []));
 
   const params = useMemo(() => {
     const p = { ...(facetParams || {}) };
@@ -360,11 +363,11 @@ export default function PageFilterBar({
       )}
       {wantEmployment && (
         <MultiSelect stacked={stacked} label="Employment type" title="The requirement's employment type (Full Time, Part Time ...)" allLabel="All types" hideZero={false} value={value.jobType || ''} onChange={(v) => set({ jobType: v })}
-          options={((more && more.employmentTypes) || ['Full Time', 'Part Time', 'Contract', 'Temporary', 'Internship']).map((t) => (typeof t === 'string' ? { value: t, label: t } : t))} />
+          options={related(((more && more.employmentTypes) || ['Full Time', 'Part Time', 'Contract', 'Temporary', 'Internship']).map((t) => (typeof t === 'string' ? { value: t, label: t } : t)), value.jobType)} />
       )}
       {want.positions && (
         <MultiSelect stacked={stacked} label="Positions" allLabel="Any number" hideZero={false} value={value.positions || ''} onChange={(v) => set({ positions: v })}
-          options={(more && more.positions) || []} loading={!more} title="How many openings the requirement has" />
+          options={related(more && more.positions, value.positions)} loading={!more} title="How many openings the requirement has" />
       )}
       {want.exp && (
         <label className="lph-facet">
@@ -380,14 +383,14 @@ export default function PageFilterBar({
       )}
       {want.years && (
         <MultiSelect stacked={stacked} label="Years of experience" plural="ranges" allLabel="Any years" hideZero={false} value={value.expYears || ''} onChange={(v) => set({ expYears: v })}
-          options={(more && more.expYears) || YEAR_CHOICES.map(([k, l]) => ({ value: k, label: l }))} title="The person's years of experience; Not recorded = no experience saved on the profile" />
+          options={related((more && more.expYears) || YEAR_CHOICES.map(([k, l]) => ({ value: k, label: l })), value.expYears)} title="The person's years of experience; Not recorded = no experience saved on the profile" />
       )}
       {/* a page that already has its own experience Min-Max box (Candidates) passes show.yearsRange = false */}
       {want.years && !(show && show.yearsRange === false) && <YearsRange stacked={stacked} from={value.expFrom} to={value.expTo} onChange={(patch) => set(patch)} />}
       {/* NOTICE PERIOD in bands with counts, in place of Joining (the ATS Dashboard, founder 2026-12-09); Immediate is its first band */}
       {want.immediate && noticeBands && (
         <MultiSelect stacked={stacked} label="Notice period" plural="periods" allLabel="Any notice period" hideZero={false} value={value.noticeIn || ''} onChange={(v) => set({ noticeIn: v })}
-          options={(more && more.notice) || []} loading={!more} title="The person's notice period, as written on the profile" />
+          options={related(more && more.notice, value.noticeIn)} loading={!more} title="The person's notice period, as written on the profile" />
       )}
       {want.immediate && !noticeBands && (
         <label className="lph-facet">

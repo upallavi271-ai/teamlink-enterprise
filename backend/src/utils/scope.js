@@ -927,6 +927,10 @@ function applicationInScope(user, application) {
     if (v === 'mine') return true;
     if (v === 'other') return false;
   }
+  // ...and who they added themselves, on any seat's job, while no seat has worked it (applicationWhere mineUnseated, founder 2026-12-07): the
+  // lists show it, so its page shows it too (2026-12-10)
+  if (s.atsRole === 'RECRUITER' && s.userId && application.ownerRecruiterId === s.userId && SEAT.seatVerdict(application.id, []) === 'none'
+    && !['TeamLink Job Portal', 'Walk-in QR'].includes(application.source) && application.requirement && !application.requirement.internal) return true;
   // a department TL: every profile of their department, and the ones they own (founder 2026-11-28, see applicationWhere)
   if (s.atsRole === 'TL' && !ctx.bdeTl) {
     if (s.userId && application.ownerRecruiterId === s.userId) return true;
@@ -948,10 +952,13 @@ function applicationInScope(user, application) {
   const edu = eduSplit(user); // Education Team A vs Team B (2026-11-11)
   if (edu && !eduSplitOk(edu, application)) return false;
   if (s.atsRole === 'BDE' || ctx.bdeTl) {
-    // (the HOLD-after-sharing arm needs the stage history: not known here)
+    // a held profile counts when it had already been with the client (applicationSeat.js keeps that list), exactly as bdeStageWhere reads it
+    const atClient = BDE_CANDIDATE_STAGES.includes(application.stage) || (application.stage === 'HOLD' && SEAT.heldAfterClient(application.id));
+    if (!atClient) return false;
+    const fits = (a) => (a.stage && a.stage.in ? a.stage.in.includes(application.stage) : (a.stage ? a.stage === application.stage : true)) && (!a.interviewAt || !!application.interviewAt);
     if (!ctx.teamWhere) ctx.teamWhere = teamRequirementWhere(user);
     const desk = bdeDeskShareWhere(user, s);
-    return !!r && (matches(r, ctx.teamWhere) || (!!desk && matches(r, desk.requirement) && (!desk.stage || desk.stage.in.includes(application.stage)))) && BDE_CANDIDATE_STAGES.includes(application.stage);
+    return !!r && (matches(r, ctx.teamWhere) || (!!desk && matches(r, desk.requirement) && (!desk.OR || desk.OR.some(fits))));
   }
   if (s.atsRole === 'MANAGER') return true;
   if (!s.positions) {

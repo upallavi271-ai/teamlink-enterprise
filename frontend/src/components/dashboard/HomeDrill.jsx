@@ -652,10 +652,13 @@ function RejTimes({ r }) {
 function RejectWhy({ w }) {
   if (!w) return null;
   const reason = w.reason || 'No reason recorded';
-  const tip = [w.by && `Rejected by: ${w.by}`, `Reason: ${reason}`, w.detail && `Detail: ${w.detail}`, w.clientSaid && `Client said: ${w.clientSaid}`, w.at && `At: ${w.at}`].filter(Boolean).join(' · ');
+  const tip = [w.by && `Rejected by: ${w.by}`, w.on && `Rejected on: ${longDay(w.on)}`, `Reason: ${reason}`, w.detail && `Detail: ${w.detail}`, w.clientSaid && `Client said: ${w.clientSaid}`, w.at && `At: ${w.at}`].filter(Boolean).join(' · ');
   return (
     <div className="hd-sub" title={tip} style={{ maxWidth: 240 }}>
-      <b>{w.by || 'Rejected'}</b>{`: ${reason}`}{w.detail ? ` - ${String(w.detail).slice(0, 80)}` : ''}{w.at ? <span className="cell-muted">{` · at ${w.at}`}</span> : null}
+      {/* WHO AND WHICH DAY FIRST (founder 2026-12-10: "ey date na reject ayyaru, evaru reject chesaro kuda teliyali"), the reason under it */}
+      <b className="hd-rejby">{`By ${w.side || 'nobody recorded'}`}{w.on ? ` · ${longDay(w.on)}` : ''}</b>
+      {(w.who || w.sheet) && <div>{w.who ? `entered by ${w.who}` : 'from the imported sheet'}</div>}
+      <div>{reason}{w.detail ? ` - ${String(w.detail).slice(0, 80)}` : ''}{w.at ? <span className="cell-muted">{` · at ${w.at}`}</span> : null}</div>
     </div>
   );
 }

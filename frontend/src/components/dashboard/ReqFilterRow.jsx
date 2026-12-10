@@ -13,13 +13,14 @@ export const REQ_FILTER_KEYS = [
   ['reqSearch', 'Search'], ['specialisationId', 'Specialization'], ['qualificationId', 'Qualification'], ['title', 'Designation'],
   ['reqStatus', 'Status'], ['clientState', 'State'], ['clientDistrict', 'District'], ['workStatus', 'Work status'], ['agreement', 'Agreement'],
 ];
+export const REQ_ROW_KEYS = ['reqSearch', 'specialisationId', 'qualificationId', 'title', 'reqStatus', 'clientState', 'clientDistrict', 'workStatus', 'agreement', 'hiring', 'priority', 'department', 'clientId'];
 const TO_REQ = {
   reqSearch: 'search', specialisationId: 'specialisationId', qualificationId: 'qualificationId', title: 'title', reqStatus: 'status',
   clientState: 'clientState', clientDistrict: 'clientDistrict', workStatus: 'workStatus', agreement: 'agreement', hiring: 'type', priority: 'priority',
 };
 
 export default function ReqFilterRow({
-  sp, setSp, department, clientId, candidateId = '', showHiring = true, showAgreement = false,
+  sp, setSp, department, clientId, candidateId = '', dash = '', showHiring = true, showAgreement = false,
 }) {
   const val = (k) => sp.get(k) || '';
   const set = (k, v) => setSp((prev) => { const p = new URLSearchParams(prev); if (v) p.set(k, v); else p.delete(k); return p; }, { replace: true });
@@ -29,9 +30,10 @@ export default function ReqFilterRow({
     if (department) out.department = department;
     if (clientId) out.clientId = clientId;
     if (candidateId) out.candidateId = candidateId; // the picked candidates: only their requirements' options (2026-12-09)
+    if (dash) out.dash = dash; // everything else picked on the dashboard (2026-12-10: every dropdown only what relates to it)
     Object.entries(TO_REQ).forEach(([k, rk]) => { const v = sp.get(k); if (v) out[rk] = v; });
     return out;
-  }, [department, clientId, candidateId, sp]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [department, clientId, candidateId, dash, sp]); // eslint-disable-line react-hooks/exhaustive-deps
   const { facets, loading } = useFacets('requirements', facetParams);
   const fo = (k) => facets[k] || [];
   // Search: sent half a second after the last key (or on Enter), not on every key
@@ -45,6 +47,7 @@ export default function ReqFilterRow({
   const priorityOptions = fo('priority').map((o) => ({ ...o, label: priorityLabel(o.value) || o.label }));
   return (
     <div className="ah-reqf" role="search" aria-label="Requirement filters">
+      <div className="ah-candf-t">Requirement filters</div>
       <PanelField label="Search">
         <input
           type="search"

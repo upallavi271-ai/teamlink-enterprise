@@ -49,7 +49,7 @@ const pct = (part, whole) => (whole > 0 && part !== null ? Math.round((part / wh
 //   views          the chips the server offers this role
 //   view           the chip in use;  filters: the applied filters
 export function JobsKpis({
-  sum, loading, views = [], view, filters = {}, onView, onFilter,
+  sum, loading, views = [], view, filters = {}, onView, onFilter, onLife,
 }) {
   const c = (sum && sum.cards) || {};
   const has = (k) => views.includes(k);
@@ -59,12 +59,26 @@ export function JobsKpis({
     {
       key: 'total', icon: 'file', tone: 'blue', label: 'Total Requirements', value: total,
       sub: 'With these filters',
-      onClick: has('all') ? () => onView('all') : undefined, active: view === 'all',
+      onClick: has('all') ? () => onView('all') : undefined, active: view === 'all' && !filters.life,
     },
     {
       key: 'open', icon: 'briefcase', tone: 'green', label: 'Open', value: open,
       sub: pct(open, total) !== null ? `${pct(open, total)}% of total` : 'Still finding people',
       onClick: has('open') ? () => onView('open') : undefined, active: view === 'open',
+    },
+    // CLOSED, ON HOLD, REOPENED (founder 2026-12-10: "open req, total req, hold, closed req, reopen reqs"). Open + Closed = Total; On hold
+    // is a part of Closed (a pause), Reopened is across both (backend utils/reqLife.js).
+    c.closed !== undefined && {
+      key: 'closed', icon: 'x', tone: 'slate', label: 'Closed', value: num(c.closed),
+      sub: num(c.onHold) ? `${fmtNum(num(c.onHold))} of them on hold` : 'Finished or stopped', onClick: onLife ? () => onLife('closed') : undefined, active: view === 'closed' && !filters.life,
+    },
+    c.onHold !== undefined && {
+      key: 'hold', icon: 'pause', tone: 'amber', label: 'On Hold', value: num(c.onHold),
+      sub: 'Paused for now', onClick: onLife ? () => onLife('hold') : undefined, active: filters.life === 'hold',
+    },
+    c.reopened !== undefined && {
+      key: 'reopened', icon: 'refresh', tone: 'teal', label: 'Reopened', value: num(c.reopened),
+      sub: `${fmtNum(num(c.reopenedOpen))} open now`, onClick: onLife ? () => onLife('reopened') : undefined, active: filters.life === 'reopened',
     },
     c.needsTl !== null && c.needsTl !== undefined && has('needstl') && {
       key: 'needstl', icon: 'user', tone: 'amber', label: 'Needs Team Lead', value: num(c.needsTl),

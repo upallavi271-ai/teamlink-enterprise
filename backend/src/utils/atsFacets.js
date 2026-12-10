@@ -48,12 +48,38 @@ const finish = (map, labelOf, chosenRaw) => {
   return list;
 };
 
+// ?dash= the ATS Dashboard's other filters, as JSON (founder 2026-12-10: every dropdown follows what is picked on the page); null = none
+function readDash(raw) {
+  if (!raw) return null;
+  try {
+    const o = JSON.parse(String(raw).slice(0, 8000));
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+    const out = {};
+    Object.entries(o).slice(0, 80).forEach(([k, v]) => { if (['string', 'number'].includes(typeof v) && String(v) !== '') out[k] = String(v); });
+    return out; // {} = the dashboard with nothing picked
+  } catch { return null; }
+}
+const narrowOf = async (user, raw, opts) => {
+  const dash = readDash(raw);
+  return dash ? require('./atsHome').narrowTo(user, dash, opts) : null; // eslint-disable-line global-require
+};
+
 // ---- requirements -------------------------------------------------------------
-async function requirementFacets(user, q) {
+async function requirementFacets(user, q0) {
+  const q = without(q0, ['dash']);
   // eslint-disable-next-line global-require
   const { listWhere } = require('../routes/requirements');
   if (typeof listWhere !== 'function') return { facets: {}, total: null };
-  const where = (omit) => listWhere({ user, query: without(q, [...omit, 'page', 'pageSize', 'sort', 'dir']) });
+  // on the ATS Dashboard: the page's own requirements (its rows are already inside the login's scope), not the Requirements page's
+  const nar = await narrowOf(user, q0.dash, { force: true });
+  let only = null;
+  if (nar) {
+    const ids = nar.reqIds();
+    if (ids.size <= 800) only = { id: { in: [...ids] } };
+    else only = { id: { notIn: (await prisma.requirement.findMany({ select: { id: true } })).map((r) => r.id).filter((id) => !ids.has(id)).slice(0, 800) } };
+  }
+  const listed = async (query) => { const w = await listWhere({ user, query }); return only ? { AND: [only, ...w.AND.slice(1)] } : w; };
+  const where = (omit) => listed(without(q, [...omit, 'page', 'pageSize', 'sort', 'dir']));
   const group = async (field, omit) => {
     const rows = await prisma.requirement.groupBy({ by: [field], where: await where(omit), _count: { _all: true } });
     return new Map(rows.map((r) => [r[field], r._count._all]));
@@ -132,11 +158,19 @@ async function requirementFacets(user, q) {
     group('title', ['title']), // Designation = the requirement's role title (2026-11-17)
   ]);
   const specLabels = await require('./specialisations').labelsFor(); // eslint-disable-line global-require
+  // THE DASHBOARD'S QUALIFICATION LIST, NEAT (founder 2026-12-10: "ekkada kuda clumsy ga undakudadhu"): 125 typed lines ("BSC", "B.Sc", "Bsc or
+  // Msc", "M.Tech" three times ...) read as M.Tech, B.Sc, MBBS ... - a requirement asking for two is under both (utils/reqQuals.js)
+  let qualList = null;
+  const qualWord = (v) => (v === 'none' ? 'Not given' : /^[tq]:/.test(v) ? String(v).slice(2) : specLabels.qual(v) || 'Unknown');
+  if (nar) {
+    const rows = await prisma.requirement.findMany({ where: await where(['qualificationId']), select: { education: true, qualificationId: true } });
+    qualList = require('./reqQuals').options(rows, specLabels.qual); // eslint-disable-line global-require
+  }
   const noneKey = (m) => new Map([...m.entries()].map(([k, n]) => [k == null ? 'none' : k, n]));
   // Deadline buckets (routes/requirements.js listWhere ?deadline=).
   const DEADLINES = [['overdue', 'Overdue'], ['week', 'Due in the next 7 days'], ['month', 'Due in the next 30 days'], ['none', 'No deadline']];
   const deadlineCounts = await Promise.all(DEADLINES.map(async ([k]) => prisma.requirement.count({
-    where: await listWhere({ user, query: { ...without(q, ['deadline', 'page', 'pageSize', 'sort', 'dir']), deadline: k } }),
+    where: await listed({ ...without(q, ['deadline', 'page', 'pageSize', 'sort', 'dir']), deadline: k }),
   })));
   const deadline = DEADLINES.map(([k, l], i) => ({ value: k, label: l, count: deadlineCounts[i] }))
     .filter((o) => o.count > 0 || o.value === q.deadline);
@@ -172,7 +206,7 @@ async function requirementFacets(user, q) {
       workStatus: finish(deskF, null, q.workStatus),
       type: finish(type, (v) => (v === 'internal' ? 'Internal' : 'Client'), q.type),
       deadline,
-      qualificationId: finish(noneKey(qualF), (v) => (v === 'none' ? 'Not given' : String(v).startsWith('t:') ? String(v).slice(2) : specLabels.qual(v) || 'Unknown'), q.qualificationId),
+      qualificationId: qualList ? finish(qualList, qualWord, q.qualificationId) : finish(noneKey(qualF), (v) => (v === 'none' ? 'Not given' : String(v).startsWith('t:') ? String(v).slice(2) : specLabels.qual(v) || 'Unknown'), q.qualificationId),
       specialisationId: finish(noneKey(specF), (v) => (v === 'none' ? 'Not given' : String(v).startsWith('t:') ? String(v).slice(2) : specLabels.spec(v) || 'Unknown'), q.specialisationId),
       // a follow-up note imported into the title column ("2-9-25 Client said no requirements ...") is not a designation
       title: finish(new Map([...titleF.entries()].filter(([k]) => k === q.title || !require('./candidateFields').isNoteTitle(k))), null, q.title), // eslint-disable-line global-require
@@ -234,7 +268,7 @@ async function candidateFacets(user, q0) {
   const cand = require('../routes/candidates');
   // the recruiter filters: only the parameters this login may use, and only the options it may see (utils/candidateFilters.js)
   const FX = require('./candidateFilters'); // eslint-disable-line global-require
-  const q = FX.guard(user, q0);
+  const q = FX.guard(user, without(q0, ['dash']));
   if (typeof cand.pipelineRowsFor !== 'function') return { facets: {}, total: null };
   if (q && q.tag) await require('./candidateProfileDepth').ready().catch(() => {}); // eslint-disable-line global-require
   const built = await cand.pipelineRowsFor(user);
@@ -245,6 +279,8 @@ async function candidateFacets(user, q0) {
     const { sub } = cand.normaliseViewSub(q.view, q.sub);
     rows = rows.filter((r) => cand.inPipelineSub(sub, r));
   }
+  const nar = await narrowOf(user, q0.dash);
+  if (nar) { const keep = new Set(nar.rows().map((a) => a.id)); rows = rows.filter((r) => keep.has(r.id)); }
   // the search box, boolean or plain, read once (routes/candidates.js searchCtxOf)
   const base = typeof cand.searchCtxOf === 'function' ? await cand.searchCtxOf(user, q.search, null) : { search: String(q.search || '').trim().toLowerCase() };
   // Person filters resolve through attribution (utils/workers.js) — once per
@@ -340,7 +376,11 @@ async function candidateFacets(user, q0) {
   }
   await labelBdeOptions(facets.bde); // "Name · BDE MED" (value stays name:<name>)
   const ctxAll = { ...base, personIds: await personIds(q) };
-  const total = rows.filter((r) => match(r, q, ctxAll)).length;
+  const hits = rows.filter((r) => match(r, q, ctxAll));
+  // the ATS Dashboard says "N candidates": people, not applications
+  let total = q0.countPeople ? new Set(hits.map((r) => r.candidateId)).size : hits.length;
+  // filters picked elsewhere on the dashboard and none here: everyone they leave, the same people as its Candidate list (job portal responses too)
+  if (nar && q0.countPeople && !Object.keys(q).some((k) => !['view', 'sub', 'countPeople', 'department', 'clientId', 'candidateId'].includes(k))) total = new Set(nar.rows().map((a) => a.candidateId)).size;
   return { facets, total };
 }
 
@@ -375,4 +415,4 @@ async function facetsFor(module, user, q) {
   return out;
 }
 
-module.exports = { facetsFor };
+module.exports = { facetsFor, readDash };

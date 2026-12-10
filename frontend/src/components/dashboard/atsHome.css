@@ -230,3 +230,18 @@
 /* the Candidates page's filters on the dashboard (CandFilterRow.jsx, founder 2026-12-09) */
 .ah-candf{background:var(--paper-raised,#fff);border:1px solid var(--line,#dde3ec);border-radius:12px;padding:10px 14px 4px;margin:0 0 14px}
 .ah-candf-t{font-size:12px;font-weight:700;color:var(--ink-soft,#53637a);margin:0 0 6px}
+
+/* the dashboard filters: three cards, straight columns, one box height (founder 2026-12-10, neat and clear) */
+.ah-mainf{background:var(--paper-raised,#fff);border:1px solid var(--line,#dde3ec);border-radius:12px;padding:10px 14px 14px;margin:0 0 14px}
+.ah-mainf .pfb,.ah-reqf{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px 12px;align-items:end}
+.ah-mainf .pfb{margin:0;padding:0;border:0;background:none}
+.ah-reqf{padding:10px 14px 14px}
+.ah-reqf>.ah-candf-t{grid-column:1/-1;margin:0}
+.ah-mainf .pfb>*,.ah-reqf>.lph-facet,.ah-reqf>.lph-facet:first-child{min-width:0;width:auto;flex:none}
+.ah-reqf>.lph-facet:nth-child(2),.ah-mainf .pfb-custom:not(.pfb-years){grid-column:span 2}
+.ah-mainf .msel,.ah-reqf .msel{display:block;width:100%;min-width:0}
+.ah-mainf .msel-btn,.ah-reqf .msel-btn,.ah-mainf input,.ah-mainf select,.ah-reqf>.lph-facet>input,.ah-reqf select{height:36px;box-sizing:border-box;border-radius:8px;font-size:13px}
+.ah-mainf .msel-pop input,.ah-reqf .msel-pop input{height:auto}
+.ah-mainf .lph-facet-lbl,.ah-reqf .lph-facet-lbl{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ah-mainf .pfb-clear{justify-self:start;margin:0;height:36px}
+@media(max-width:560px){.ah-mainf .pfb,.ah-reqf{grid-template-columns:1fr 1fr}}

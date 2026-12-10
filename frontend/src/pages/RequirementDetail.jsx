@@ -118,8 +118,8 @@ const list = (value) => String(value || '').split(',').map((s) => s.trim()).filt
 // internally with the closing date and the client blurb, and candidate-facing
 // without them.
 // THE JD FORMAT (founder 2026-12-09, backend utils/jdFormat.js): the 20 sections + the industry's extra points, from the requirement's
-// own fields; a fact not recorded shows "—". The older layout below stays only if the format cannot be loaded.
-function JdFormat({ requirement: r, fallback }) {
+// own fields and details. The older layout below stays only if the format cannot be loaded.
+function JdFormat({ requirement: r, fallback, forCandidate }) {
   const [jd, setJd] = useState(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -130,31 +130,45 @@ function JdFormat({ requirement: r, fallback }) {
   }, [r.id, r.updatedAt]);
   if (failed) return fallback;
   if (!jd) return <div className="small-muted">Loading the job description…</div>;
-  const dash = <span className="cell-muted">—</span>;
+  // NEAT AND CLEAR (founder 2026-12-10: "chudaganey ardham ayyelaga vundali"): only what is known is on the page; what is still missing is one short
+  // list at the end, for the team
+  const full = (s) => (s.kind === 'fields' ? s.items.some(([, v]) => v) : s.kind === 'text' ? !!s.text : s.items.length > 0);
   return (
     <div className="jdf">
       <h2 className="jdf-h">JOB DESCRIPTION (JD)</h2>
-      {jd.sections.map((s) => (
+      {jd.sections.filter(full).map((s, i) => (
         <section key={s.no} className="jdf-sec">
-          <div className="jdf-t">{`${s.no}. ${s.title}`}</div>
+          <div className="jdf-t">{`${i + 1}. ${s.title}`}</div>
           {s.kind === 'fields' && (
-            <ul className="jdf-list">
-              {s.items.map(([k, v]) => <li key={k}><b>{k}:</b> {v || dash}</li>)}
-            </ul>
+            <dl className="jdf-facts">
+              {s.items.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+            </dl>
           )}
-          {s.kind === 'bullets' && (s.items.length ? <ul className="jdf-list">{s.items.map((t) => <li key={t}>{t}</li>)}</ul> : <div>{dash}</div>)}
+          {s.kind === 'bullets' && <ul className="jdf-list">{s.items.map((t) => <li key={t}>{t}</li>)}</ul>}
           {s.kind === 'steps' && <ol className="jdf-steps">{s.items.map((t) => <li key={t}>{t}</li>)}</ol>}
-          {s.kind === 'text' && (s.text ? <p className="jdf-p">{s.text}</p> : <div>{dash}</div>)}
-          {s.note && <div className="small-muted jdf-note">{s.note}</div>}
+          {s.kind === 'text' && <p className="jdf-p">{s.text}</p>}
+          {s.note && !(forCandidate && s.kind === 'bullets') && <div className="small-muted jdf-note">{s.note}</div>}
         </section>
       ))}
       <div className="jdf-end">END OF JOB DESCRIPTION</div>
+      {jd.notes && !forCandidate && (
+        <details className="jdf-team">
+          <summary>The requirement as the client gave it (team only)</summary>
+          <p className="jdf-p">{jd.notes}</p>
+        </details>
+      )}
+      {!forCandidate && jd.missing && jd.missing.length > 0 && (
+        <details className="jdf-team">
+          <summary>{`Not filled yet (${jd.missing.length}), team only`}</summary>
+          <p className="jdf-p">{jd.missing.join(', ')}</p>
+        </details>
+      )}
     </div>
   );
 }
 
 function JobDescription(props) {
-  return <JdFormat requirement={props.requirement} fallback={<JobDescriptionOld {...props} />} />;
+  return <JdFormat requirement={props.requirement} forCandidate={props.forCandidate} fallback={<JobDescriptionOld {...props} />} />;
 }
 
 function JobDescriptionOld({ requirement: r, forCandidate }) {

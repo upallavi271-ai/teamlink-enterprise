@@ -332,3 +332,22 @@ main:has(> .crq4) > .tabs .tab.active{background:var(--navy);border-color:var(--
 .clients-desk-btn.on{background:var(--navy);border-color:var(--navy);color:#fff}
 .clients-desk-btn.on b{color:#fff}
 @media (max-width:760px){.clients-desk{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Clients: what Total and Active mean, in one line (founder 2026-12-10) */
+.clients-tally{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;margin:0 0 10px;font-size:14px}
+.clients-tally .g{color:#14804A}.clients-tally .r{color:#B42318}
+.clients-tally span{color:var(--ink-soft);font-size:13px;margin-left:8px}
+
+/* NEAT (founder 2026-12-10): the filters in straight columns, eight tiles as two rows of four, no cut-off names */
+.crq4-filters-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px 12px;align-items:end}
+.crq4-filters-row>.crq4-search,.crq4-filters-row .pfb-custom:not(.pfb-years){grid-column:span 2}
+.crq4-filters-row>.crq4-search{max-width:none;min-width:0}
+.crq4-filters .crq4-filters-row .lph-facet{min-width:0;max-width:none;width:auto}
+.crq4-filters-row .msel{display:block;width:100%;min-width:0}
+.crq4-filters-row .msel-btn{width:100%}
+.crq4-filters-row .lph-facet-lbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crq4-filters-row .pfb-clear{justify-self:start;margin:0}
+.crq4 .ak-kpi-label,.crq4 .ak-kpi-sub{white-space:normal;line-height:1.25}
+.crq4-kpis:has(> :nth-child(8):last-child){grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:760px){.crq4-kpis:has(> :nth-child(8):last-child){grid-template-columns:1fr 1fr}}
+@media(max-width:560px){.crq4-filters-row{grid-template-columns:1fr 1fr}}

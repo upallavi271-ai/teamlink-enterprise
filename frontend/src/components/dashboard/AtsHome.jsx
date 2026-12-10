@@ -32,7 +32,7 @@ import { BdeWorkspace } from '../clients/ClientBusiness.jsx';
 import DashboardOfPicker from './DashboardOfPicker.jsx'; // Super Admin: see another login's dashboard (2026-11-10)
 import RemindersGoingOutCard from '../reminders/RemindersGoingOutCard.jsx'; // "Reminders going out": the scheduled messages to candidates, today and tomorrow (2026-11-20)
 import DashGlance, { CandidatePick } from './DashGlance.jsx'; // one candidate / one client: the whole picture at the top (founder 2026-12-09)
-import ReqFilterRow, { REQ_FILTER_KEYS } from './ReqFilterRow.jsx'; // the Requirements page's filters (founder 2026-12-09)
+import ReqFilterRow, { REQ_FILTER_KEYS, REQ_ROW_KEYS } from './ReqFilterRow.jsx'; // the Requirements page's filters (founder 2026-12-09)
 import CandFilterRow, { CAND_KEYS, CAND_PREFIX } from './CandFilterRow.jsx'; // the Candidates page's filters (founder 2026-12-09)
 import './atsHome.css';
 
@@ -446,6 +446,16 @@ export default function AtsHome() {
   }, { replace: true });
   const dashboardOfPicker = mayPickDashboard ? <DashboardOfPicker value={asUser} onPick={pickDashboard} /> : null;
   const key = JSON.stringify(params);
+  // EVERY DROPDOWN FOLLOWS WHAT IS PICKED (founder 2026-12-10: "nenu qualification select chesukunnappudu, prathi drop down dhaani related ey
+  // vundali"): each filter group gets the OTHER groups' choices, so its lists and counts hold only what relates to them ('' = nothing picked)
+  const dashWithout = (drop) => {
+    const o = {};
+    Object.entries({ ...extra, ...fp }).forEach(([k, v]) => { if (v && !['range', 'from', 'to'].includes(k) && !drop(k)) o[k] = v; });
+    return Object.keys(o).length ? JSON.stringify(o) : '';
+  };
+  const dashAll = dashWithout(() => false);
+  const dashForReq = dashWithout((k) => REQ_ROW_KEYS.includes(k)) || '{}';
+  const dashForCand = dashWithout((k) => k.startsWith(CAND_PREFIX));
   useEffect(() => {
     let alive = true;
     setLoading(true);
@@ -503,10 +513,14 @@ export default function AtsHome() {
   // THE CANDIDATE LIST (founder 2026-12-09: "ilaaga candidates list display avvali" - ticks and counts, like the Client list): the people
   // in this dashboard, most applications first; one ticked = the whole picture of that person below
   const candOptions = (opts.candidateId && (opts.candidateId.length > 0 || extra.candidateId))
-    ? <FacetSelect multi label="Candidate" value={extra.candidateId || ''} onChange={(v) => { const p = new URLSearchParams(sp); if (v) p.set('candidateId', v); else p.delete('candidateId'); setSp(p, { replace: true }); }} options={opts.candidateId} allLabel="All candidates" />
+    ? <FacetSelect multi stacked label="Candidate" value={extra.candidateId || ''} onChange={(v) => { const p = new URLSearchParams(sp); if (v) p.set('candidateId', v); else p.delete('candidateId'); setSp(p, { replace: true }); }} options={opts.candidateId} allLabel="All candidates" />
+    : null;
+  // THE REQUIREMENT LIST (founder 2026-12-10: "dashboard lo reqs filter kuda vundali"); one ticked = that requirement and all its candidates below
+  const reqOptions = (opts.requirementId && (opts.requirementId.length > 0 || extra.requirementId))
+    ? <FacetSelect multi stacked label="Requirement" value={extra.requirementId || ''} onChange={(v) => { const p = new URLSearchParams(sp); if (v) p.set('requirementId', v); else p.delete('requirementId'); setSp(p, { replace: true }); }} options={opts.requirementId} allLabel="All requirements" />
     : null;
   const tlOptions = (opts.tl && (opts.tl.length > 0 || extra.tl))
-    ? <FacetSelect multi label="Team lead" value={extra.tl || ''} onChange={(v) => { const p = new URLSearchParams(sp); if (v) p.set('tl', v); else p.delete('tl'); setSp(p, { replace: true }); }} options={opts.tl} allLabel="All team leads" />
+    ? <FacetSelect multi stacked label="Team lead" value={extra.tl || ''} onChange={(v) => { const p = new URLSearchParams(sp); if (v) p.set('tl', v); else p.delete('tl'); setSp(p, { replace: true }); }} options={opts.tl} allLabel="All team leads" />
     : null;
   // EDUCATION TEAM A / TEAM B inside the Department dropdown (founder 2026-12-04: "separate education em avasaram ledhu, departments drop
   // down lo team a team b ahh ani kanpinchali"): utils/eduTeamDept.js; the URL keeps department=Education and eduTeam=A / B
@@ -527,7 +541,7 @@ export default function AtsHome() {
   const deptName = deptTicked.map((d) => (deptList.find((o) => o.value === d) || {}).label || (d === '__none__' ? 'No department' : d)).join(' + ') + (extra.eduTeam ? ` (${extra.eduTeam.split(',').map((t) => `Team ${t}`).join(' + ')})` : '');
   // the overall count on "All departments" (2026-11-18): every department's in-process count added up
   const deptAllText = `All departments (${fmt(deptList.reduce((s, o) => s + (Number(o.count) || 0), 0))} in process)`;
-  const deptText = (o) => `${o.label} (${o.count ? `${fmt(o.count)} in process` : `${fmt(o.jobs)} open ${o.jobs === 1 ? 'requirement' : 'requirements'}`})`;
+  const deptText = (o) => (o.count || o.jobs ? `${o.label} (${o.count ? `${fmt(o.count)} in process` : `${fmt(o.jobs)} open ${o.jobs === 1 ? 'requirement' : 'requirements'}`})` : o.label);
   const [moreOpen, setMoreOpen] = useState(false);
   // Team leads load on their own (a second request) so the page shows fast.
   const [tls, setTls] = useState(null);
@@ -622,7 +636,7 @@ export default function AtsHome() {
       )}
     </div>
   );
-  const extraChips = EXTRA_FILTERS.filter(([k]) => extra[k] && !ROW_KEYS.has(k) && !(k === 'tl' && tlOptions) && !(k === 'eduTeam' && showDept)).map(([k, l]) => (
+  const extraChips = EXTRA_FILTERS.filter(([k]) => extra[k] && !ROW_KEYS.has(k) && !(k === 'requirementId' && reqOptions) && !(k === 'tl' && tlOptions) && !(k === 'eduTeam' && showDept)).map(([k, l]) => (
     <StatusChip key={k} tone="blue">
       {l}: {labelOf(k, extra[k])}{' '}
       <button type="button" className="link-btn" aria-label={`Remove ${l}`} onClick={() => dropExtra(k)}>✕</button>
@@ -659,10 +673,6 @@ export default function AtsHome() {
             {showDept && (
               <MultiSelect label="Department" allLabel={deptAllText} value={joinDeptValue(f.department, extra.eduTeam)} onChange={pickDeptTeams} options={deptOptionsWithTeams(deptList.map((o) => ({ value: o.value, label: deptText(o) })), { show: hasEduTeams })} />
             )}
-            <PageFilterBar multiClient multiPeople noticeBands moreCandidateId={extra.candidateId || ''} className="av4-pfb" value={f} onChange={setF} show={{ ...show, department: false, jobType: true }} options={barOptions} ranges={RANGES} extraSet={Object.keys(extra).length > 0} onClear={clearAll}>
-              {tlOptions}
-              {candOptions}
-            </PageFilterBar>
             <CandidatePick value={oneCand} onPick={setOneCand} />
             {data && data.mayExport && <DashboardExport url="/dashboard/ats/home/export" params={params} />}
             <button type="button" className="btn btn-primary av4-refresh" onClick={() => setReload((n) => n + 1)} disabled={loading} title="Load the numbers again">
@@ -670,6 +680,16 @@ export default function AtsHome() {
             </button>
           </div>
         </header>
+        {/* THE FILTERS IN THREE NEAT CARDS, one look: the name above each box, boxes in straight columns (founder 2026-12-10: "ekkada kuda
+            clumsy ga, messy ga undakudadhu") */}
+        <section className="ah-mainf">
+          <div className="ah-candf-t">Filters</div>
+          <PageFilterBar stacked multiClient multiPeople noticeBands moreDash={dashAll} className="av4-pfb" value={f} onChange={setF} show={{ ...show, department: false, jobType: true }} options={barOptions} ranges={RANGES} extraSet={Object.keys(extra).length > 0} onClear={clearAll}>
+            {tlOptions}
+            {reqOptions}
+            {candOptions}
+          </PageFilterBar>
+        </section>
         <ReqFilterRow
           sp={sp}
           setSp={setSp}
@@ -678,13 +698,16 @@ export default function AtsHome() {
           showHiring={!(data && (data.filtersHidden || []).includes('hiring'))}
           showAgreement={!!(data && data.agreementFilter)}
           candidateId={extra.candidateId}
+          dash={dashForReq}
         />
-        <CandFilterRow sp={sp} setSp={setSp} department={f.department} clientId={f.clientId} candidateId={extra.candidateId} />
+        <CandFilterRow sp={sp} setSp={setSp} department={f.department} clientId={f.clientId} candidateId={extra.candidateId} dash={dashForCand} />
         <DashGlance
           cand={oneCand || (extra.candidateId && !String(extra.candidateId).includes(',')
             ? { id: String(extra.candidateId), name: ((opts.candidateId || []).find((o) => o.value === extra.candidateId) || {}).label || 'Candidate' }
             : null)}
           clientId={f.clientId && !String(f.clientId).includes(',') ? String(f.clientId) : null}
+          requirementId={extra.requirementId && !String(extra.requirementId).includes(',') ? String(extra.requirementId) : null}
+          onCloseReq={() => dropExtra('requirementId')}
           onCloseCand={() => { setOneCand(null); if (extra.candidateId) dropExtra('candidateId'); }}
           onCloseClient={() => setF({ ...f, clientId: '' })}
           onOpenProfile={(id) => setCand({ candidateId: id })}

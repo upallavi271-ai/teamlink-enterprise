@@ -11,6 +11,9 @@ import './rejectionsBox.css';
 // candidate ni select chesthey, athanu enni applications ki reject ayyaru"): rejected at least 2 / 3 / 5 / a number typed, a name filter
 // over that list, and a search over everyone rejected (also people rejected once); each count opens the person's rejections.
 const AT_LEAST = [2, 3, 5];
+// "7 Dec 2026 · by Client" (founder 2026-12-10: the date and who rejected)
+const dayText = (d) => (d ? new Date(`${String(d).slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
+const Last = ({ l }) => (l ? <>{dayText(l.on)}{l.by && <div className="small-muted">by {l.by === 'Client' ? 'the client' : l.by === 'Candidate' ? 'the candidate' : l.by}</div>}</> : <span className="small-muted">—</span>);
 function PeopleTab({ w, onDrill, n }) {
   const [min, setMin] = useState(2);
   const [typed, setTyped] = useState('');
@@ -32,13 +35,14 @@ function PeopleTab({ w, onDrill, n }) {
       <div className="rjb-scroll">
         {!list.length ? <div className="ah-empty">Nobody here. {term ? 'Use "All their rejections" to look among everyone rejected, also once.' : ''}</div> : (
           <table className="rjb-tbl">
-            <thead><tr><th>Person</th><th className="num">Times rejected</th><th className="num">Different clients</th><th>Clients</th></tr></thead>
+            <thead><tr><th>Person</th><th className="num">Times rejected</th><th className="num">Different clients</th><th>Clients</th><th>Last rejected</th></tr></thead>
             <tbody>{list.map((p) => (
               <tr key={p.id}>
                 <td><b>{p.name}</b></td>
                 <td className="num">{n(p.n, p.drill, 'rjb-red')}</td>
                 <td className="num">{fmt(p.clientCount)}</td>
                 <td className="rjb-clients">{p.clients.join(', ')}{p.clientCount > p.clients.length ? ` +${p.clientCount - p.clients.length} more` : ''}</td>
+                <td className="rjb-last"><Last l={p.last} /></td>
               </tr>
             ))}</tbody>
           </table>
@@ -76,13 +80,14 @@ export default function RejectionsBox({ w, onDrill }) {
           {tab === 'req' ? (
             <div className="rjb-scroll">
               <table className="rjb-tbl">
-                <thead><tr><th>Requirement</th><th>Client</th><th className="num">People rejected</th>{SIDES.map(([k, l]) => <th key={k} className="num">{`By ${l === 'Not recorded' ? 'nobody recorded' : l.toLowerCase()}`}</th>)}</tr></thead>
+                <thead><tr><th>Requirement</th><th>Client</th><th className="num">People rejected</th>{SIDES.map(([k, l]) => <th key={k} className="num">{l === 'Not recorded' ? l : `By ${l.toLowerCase()}`}</th>)}<th>Last rejected</th></tr></thead>
                 <tbody>{w.reqs.map((r) => (
                   <tr key={r.id}>
                     <td><b>{r.title}</b>{r.code && <div className="small-muted">{r.code}</div>}</td>
                     <td>{r.client}</td>
                     <td className="num">{n(r.n, r.drill, 'rjb-red')}</td>
                     {SIDES.map(([k]) => <td key={k} className="num">{r.sides[k] ? fmt(r.sides[k]) : <span className="small-muted">—</span>}</td>)}
+                    <td className="rjb-last"><Last l={r.last} /></td>
                   </tr>
                 ))}</tbody>
               </table>

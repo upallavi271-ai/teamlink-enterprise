@@ -161,7 +161,7 @@ export default function Search() {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={onKey}
-          placeholder="Search anything: candidate, recruiter, TL, client, requirement, phone, invoice…"
+          placeholder="Search anything: candidate, recruiter, TL, client, requirement, phone, invoice, or freshers, M.Tech, 5+ years…"
           aria-label="Search"
           autoFocus
         />

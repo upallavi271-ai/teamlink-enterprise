@@ -701,7 +701,16 @@ async function listWhere(req) {
     }
     return arms.length ? (arms.length === 1 ? arms[0] : { OR: arms }) : null;
   };
-  if (q.qualificationId) { const a = await typedArm('qualificationId', 'education', q.qualificationId, null); if (a) and.push(a); }
+  if (q.qualificationId) {
+    // "q:M.Tech" (the ATS Dashboard's clean list, utils/reqQuals.js): every requirement asking for it, however it was written
+    const all = MP.parseMulti(q.qualificationId);
+    const named = all.filter((x) => String(x).startsWith('q:')).map((x) => String(x).slice(2));
+    const others = all.filter((x) => !String(x).startsWith('q:'));
+    const arms = [];
+    if (named.length) arms.push({ id: { in: await require('../utils/reqQuals').idsFor(named) } }); // eslint-disable-line global-require
+    if (others.length) { const a = await typedArm('qualificationId', 'education', others.join(','), null); if (a) arms.push(a); }
+    if (arms.length) and.push(arms.length === 1 ? arms[0] : { OR: arms });
+  }
   if (q.specialisationId) { const a = await typedArm('specialisationId', 'specialisation', q.specialisationId, (v) => require('../utils/specCanon').canon(v) || String(v).trim()); if (a) and.push(a); } // eslint-disable-line global-require
   if (q.title) and.push({ title: { in: MP.parseMulti(q.title) } }); // the Designation filter (2026-11-17)
   // ?type=client | internal — the Client | Internal split of the actual
@@ -801,6 +810,7 @@ async function listWhere(req) {
   // The New button: posted in the last 7 days (a date typed wrongly in the future is left out).
   if (q.fresh === '1') and.push({ createdAt: { gte: new Date(Date.now() - 7 * 86400000), lte: new Date(Date.now() + 86400000) } });
   if (q.nocand === '1') and.push({ applications: { none: {} } });
+  { const lw = await require('../utils/reqLife').where(q.life); if (lw) and.push(lw); } // On hold / Reopened (founder 2026-12-10) // eslint-disable-line global-require
   if (q.unassigned === '1') and.push(UNASSIGNED_WHERE);
   // The screen's role chip (My Team / Unassigned / My Clients …) for an
   // export of exactly what the chip shows (routes/atsIo.js passes params).
@@ -2222,7 +2232,7 @@ router.post('/bulk', async (req, res, next) => {
 router.get('/summary', async (req, res, next) => {
   try {
     const q = { ...req.query };
-    ['page', 'pageSize', 'sort', 'dir', 'view', 'rview'].forEach((k) => { delete q[k]; });
+    ['page', 'pageSize', 'sort', 'dir', 'view', 'rview', 'life'].forEach((k) => { delete q[k]; });
     const fake = { user: req.user, query: q };
     const base = await listWhere(fake);
     const lateWhere = await listWhere({ user: req.user, query: { ...q, deadline: 'overdue' } });
@@ -2244,6 +2254,8 @@ router.get('/summary', async (req, res, next) => {
       prisma.requirement.groupBy({ by: ['department'], where: within(OPEN_WHERE), _count: { _all: true } }),
       prisma.requirement.groupBy({ by: ['clientId'], where: within(OPEN_WHERE), _count: { _all: true } }),
     ]);
+    const RL = require('../utils/reqLife'); // eslint-disable-line global-require
+    const [onHold, reopened, reopenedOpen] = await Promise.all([count(within(await RL.where('hold'))), count(within(await RL.where('reopened'))), count(within({ AND: [await RL.where('reopened'), OPEN_WHERE] }))]);
     const topClients = byClient.sort((a, b) => b._count._all - a._count._all).slice(0, 8);
     const names = topClients.length
       ? new Map((await prisma.client.findMany({ where: { id: { in: topClients.map((c) => c.clientId) } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]))
@@ -2253,6 +2265,7 @@ router.get('/summary', async (req, res, next) => {
       total,
       cards: {
         open, needsTl, needsRecruiter: needsRec, late, waitingAgreement: waiting,
+        closed: total - open, onHold, reopened, reopenedOpen,
       },
       chain: reqDisplay.DISPLAY_STATUSES.map((s, i) => ({
         key: s.key, label: s.label, tone: s.tone, hint: s.hint, count: chainCounts[i],

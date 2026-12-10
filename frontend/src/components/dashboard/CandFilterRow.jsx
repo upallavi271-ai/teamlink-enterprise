@@ -19,7 +19,7 @@ export const CAND_KEYS = [
 ];
 const FOLLOWUPS = [['Overdue', 'Late'], ['Due Today', 'Due today'], ['Upcoming', 'Upcoming'], ['Not set', 'Not set']];
 
-export default function CandFilterRow({ sp, setSp, department, clientId, candidateId = '' }) {
+export default function CandFilterRow({ sp, setSp, department, clientId, candidateId = '', dash = '' }) {
   const values = useMemo(() => {
     const v = {};
     CAND_KEYS.forEach((k) => { const x = sp.get(CAND_PREFIX + k); if (x) v[k] = x; });
@@ -34,7 +34,8 @@ export default function CandFilterRow({ sp, setSp, department, clientId, candida
   // the counts: the Candidates page's own, for the same choices (and the dashboard's department / client)
   const facetParams = useMemo(() => ({
     view: 'pipeline', sub: 'all', ...values, ...(department ? { department } : {}), ...(clientId ? { clientId } : {}), ...(candidateId ? { candidateId } : {}),
-  }), [values, department, clientId, candidateId]);
+    countPeople: '1', ...(dash ? { dash } : {}), // dash: everything else picked on the dashboard (2026-12-10: every dropdown only what relates to it)
+  }), [values, department, clientId, candidateId, dash]);
   const { facets, loading, total } = useFacets('candidates', facetParams);
   const xf = {
     values, set: write, clear, replace: (all) => { clear(); write(all || {}); }, params: values, key: JSON.stringify(values),

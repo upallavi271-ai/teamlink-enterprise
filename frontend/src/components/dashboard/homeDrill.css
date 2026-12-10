@@ -57,3 +57,6 @@
 /* "Rejected N times" beside a person's name (2026-12-09) */
 .hd-rej { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #fdecea; color: #c62828; font-size: 11px; font-weight: 600; white-space: nowrap; vertical-align: 1px; cursor: help; }
 .hd-rej-cl { display: block; margin-top: 2px; font-size: 11px; color: #c62828; line-height: 1.35; white-space: normal; } /* the clients who rejected the person (2026-12-09) */
+
+/* rejected: whose decision and the day, first */
+.hd-rejby{color:#b42318}

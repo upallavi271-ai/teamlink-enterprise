@@ -3086,7 +3086,8 @@ router.get('/:id', async (req, res) => {
         applicationId: a.id, requirementId: a.requirementId, requirementTitle: r.title || null,
         clientId: r.internal ? null : r.clientId || null,
         clientName: r.internal ? 'TeamLink Internal' : (r.client && r.client.name) || null,
-        at: e ? e.createdAt : null,
+        // the actual day (a rejection written down late counts on its interview day, founder 2026-12-08)
+        at: e ? new Date(require('../utils/rejections').actualRejectDay(e.createdAt, a.interviewAt)) : null, // eslint-disable-line global-require
         side: e && e.actorSide ? (REJECTED_BY_LABEL[e.actorSide] || e.actorSide) : null,
         reason: e ? (e.reasonCategory || (e.reasonDetail && e.reasonDetail !== 'Rejected' ? e.reasonDetail : null) || e.comment || null) : null,
         by: e ? e.actorName : null,
@@ -3166,6 +3167,9 @@ router.get('/:id', async (req, res) => {
     stageGroupLabel: groupLabelOfStage(a.stage),
     stageDetailLabel: stageDetail(a, { internal: isInternalApp(a, a.requirement) }),
     owner: applicationOwner(a, a.requirement),
+    // THE RECRUITER OF THIS CANDIDATE ON THIS JOB = who holds the profile (utils/applicationOwner.js), never the job's main recruiter when
+    // another recruiter holds it (founder 2026-12-10: in Sneha's login her own candidates read "Sumanth")
+    recruiterName: kind === 'internal' ? ((require('../utils/applicationOwner').ownerRecruiter(a) || {}).name || null) : null, // eslint-disable-line global-require
     // Sourced by · Currently with · Selected by · Joining credit · handovers (loadInScope, utils/handover.js) - TeamLink logins only
     ...(kind === 'internal' && a.ownership ? { ownership: a.ownership } : {}),
     // Who we are waiting on OUTSIDE TeamLink, reported beside the owner

@@ -788,8 +788,6 @@ export default function Clients() {
 
   // v4 overview — counted over the rows the list shows (filtered), as the cards were.
   const seeAgreement = allowedCols.includes('agreement');
-  const activeN = filtered.filter((c) => statusOf(c) === 'Active').length;
-  const prospectN = filtered.filter((c) => statusOf(c) === 'Prospect').length;
   // INACTIVE (founder 2026-11-04, for the BDE / BDE TL logins: "active, inactive, no req ... add cheyu"): counted past the
   // All Active view, which hides them; pressing the card lists them (Status = Inactive).
   // ...and it follows the other filters (founder 2026-12-01: "inactive tab lo 5 chupisthundhi, kindhaki scroll chesthey 4 ey"):
@@ -798,6 +796,12 @@ export default function Clients() {
   // TOTAL = EVERY CLIENT, active and inactive together (founder 2026-12-01: "total lo active inactive kalipi vundali kadha"): all but the
   // archived, with the other filters on, whatever the view or the Status picked.
   const totalRows = searched.filter((c) => statusOf(c) !== 'Archived' && fields.every((f) => f.key === 'status' || !ef[f.key] || hitField(f, c, ef[f.key])));
+  // TOTAL AND ACTIVE, CLEARLY DIFFERENT (founder 2026-12-10: "total clients, active clients, differentiation clear ga vundali"): both counted over
+  // the same clients as Total (whatever Status card is pressed), so Total = Active + No requirement yet + Inactive always tallies
+  const activeN = totalRows.filter((c) => statusOf(c) === 'Active').length;
+  const prospectN = totalRows.filter((c) => statusOf(c) === 'Prospect').length;
+  const otherN = totalRows.length - activeN - prospectN - inactiveN; // paused, when there is one
+  const runningN = totalRows.filter((c) => statusOf(c) === 'Active' && Number(c.openRequirements) > 0).length;
   const waitingN = clients.filter((c) => c.agreementWaiting).length;
   // THE SAME CLIENTS AS TOTAL, IN EVERY LOGIN (founder 2026-12-07: "developer login lo 41 unsigned, BDE logins lo 44"): the admin view
   // "All Active" hid the 3 Inactive clients that a BDE's "Clients in my area" shows, so the cards are counted over every client but the
@@ -914,35 +918,35 @@ export default function Clients() {
           placeholder: role === 'tl' || role === 'accounts' ? 'Search clients…' : 'Search name, code, contact or GST…',
         }}
       >
-        <PageFilterBar value={pf} onChange={setPf} options={barOptions} show={{ department: true, dateRange: true, client: true, people: role !== 'accounts' }} /> {/* team leads too (founder 2026-12-03: "recruiter/bde dropdown tls logins lo kuda kanipinchali") */}
+        <PageFilterBar stacked value={pf} onChange={setPf} options={barOptions} show={{ department: true, dateRange: true, client: true, people: role !== 'accounts' }} /> {/* team leads too (founder 2026-12-03: "recruiter/bde dropdown tls logins lo kuda kanipinchali") */}
         {allowedCols.includes('desk') && <FacetSelect label="Work status" value={filters.desk} onChange={(v) => setFilter({ desk: v })} options={facets.desk} allLabel="Any work status" />}
         {has('status') && <FacetSelect label="Status" value={filters.status} onChange={(v) => setFilter({ status: v })} options={statusFacets.status} allLabel="Any status" />}
         {(facets.contactCheck || []).length > 0 && <FacetSelect label="Contact details" value={filters.contactCheck || ''} onChange={(v) => setFilter({ contactCheck: v })} options={[...facets.contactCheck].sort((x, y) => CONTACT_CHECK_ORDER.indexOf(x.value) - CONTACT_CHECK_ORDER.indexOf(y.value))} allLabel="Any contact details" title="Does the client have a working phone number and a proper e-mail id (primary, secondary, billing, recruitment or a person on its Contacts)? Pick a Department too for that department's count." />}
         {(has('agreement') || seeAgreement) && <FacetSelect label="Signed?" value={filters.signed} onChange={(v) => setFilter({ signed: v })} options={facets.signed} allLabel="Signed or not" />}
-        {(has('agreement') || seeAgreement) && (facets.signedYear || []).length > 0 && <FacetSelect multi label="Agreement signed in" value={filters.signedYear} onChange={(v) => setFilter({ signedYear: v })} options={[...(facets.signedYear || [])].sort((a, b) => String(b.value).localeCompare(String(a.value)))} allLabel="Any year" title="The year the client signed the agreement" />}
-        {(has('agreement') || seeAgreement) && (facets.renewMonth || []).length > 0 && <FacetSelect multi label="Renews / ends" value={filters.renewMonth} onChange={(v) => setFilter({ renewMonth: v })} options={[...(facets.renewMonth || [])].sort((a, b) => String(a.value).localeCompare(String(b.value)))} allLabel="Any month" title="When the agreement's current term ends: the written end date, else 12 months from its start" />}
-        {(facets.feeTerm || []).length > 0 && <FacetSelect multi label="Commission" value={filters.feeTerm} onChange={(v) => setFilter({ feeTerm: v })} options={facets.feeTerm} allLabel="Any commission" title="The agreed fee: % of annual CTC, fixed amount or slabs" />}
-        {(facets.replTerm || []).length > 0 && <FacetSelect multi label="Replacement" value={filters.replTerm} onChange={(v) => setFilter({ replTerm: v })} options={facets.replTerm} allLabel="Any replacement period" title="The agreed replacement / guarantee period" />}
-        {(facets.payTerm || []).length > 0 && <FacetSelect multi label="Payment due" value={filters.payTerm} onChange={(v) => setFilter({ payTerm: v })} options={facets.payTerm} allLabel="Any payment terms" title="When the invoice must be paid" />}
-        {(facets.gstPct || []).length > 0 && <FacetSelect multi label="GST %" value={filters.gstPct} onChange={(v) => setFilter({ gstPct: v })} options={facets.gstPct} allLabel="Any GST %" title="Which GST % each client is billed at" />}
-        {(facets.gstNo || []).length > 0 && <FacetSelect multi label="GST number" value={filters.gstNo} onChange={(v) => setFilter({ gstNo: v })} options={facets.gstNo} allLabel="Any GST number" title="The client's GSTIN, or clients with no GST number saved" />}
-        {(facets.tdsPct || []).length > 0 && <FacetSelect multi label="TDS %" value={filters.tdsPct} onChange={(v) => setFilter({ tdsPct: v })} options={facets.tdsPct} allLabel="Any TDS %" title="Which TDS % each client deducts" />}
-        {(facets.bdeSeat || []).length > 0 && <FacetSelect multi label="BDE seat" value={filters.bdeSeat || ''} onChange={(v) => setFilter({ bdeSeat: v })} options={facets.bdeSeat} allLabel="Both BDE seats" title="Education clients of BDE EDU 1 or BDE EDU 2 (from their sheets); both seats still see every client" />}
-        <FacetSelect multi label="Specialization" value={filters.reqSpec || ''} onChange={(v) => setFilter({ reqSpec: v })} options={facets.reqSpec} allLabel="All specializations" title="Clients whose requirements ask for this specialization" />
-        <FacetSelect multi label="Qualification" value={filters.reqQual || ''} onChange={(v) => setFilter({ reqQual: v })} options={facets.reqQual} allLabel="All qualifications" title="Clients whose requirements ask for this qualification" />
-        <FacetSelect multi label="Designation" value={filters.reqTitle || ''} onChange={(v) => setFilter({ reqTitle: v })} options={facets.reqTitle} allLabel="All designations" title="Clients with a requirement for this role" />
+        {(has('agreement') || seeAgreement) && (facets.signedYear || []).length > 0 && <FacetSelect multi stacked label="Agreement signed in" value={filters.signedYear} onChange={(v) => setFilter({ signedYear: v })} options={[...(facets.signedYear || [])].sort((a, b) => String(b.value).localeCompare(String(a.value)))} allLabel="Any year" title="The year the client signed the agreement" />}
+        {(has('agreement') || seeAgreement) && (facets.renewMonth || []).length > 0 && <FacetSelect multi stacked label="Renews / ends" value={filters.renewMonth} onChange={(v) => setFilter({ renewMonth: v })} options={[...(facets.renewMonth || [])].sort((a, b) => String(a.value).localeCompare(String(b.value)))} allLabel="Any month" title="When the agreement's current term ends: the written end date, else 12 months from its start" />}
+        {(facets.feeTerm || []).length > 0 && <FacetSelect multi stacked label="Commission" value={filters.feeTerm} onChange={(v) => setFilter({ feeTerm: v })} options={facets.feeTerm} allLabel="Any commission" title="The agreed fee: % of annual CTC, fixed amount or slabs" />}
+        {(facets.replTerm || []).length > 0 && <FacetSelect multi stacked label="Replacement" value={filters.replTerm} onChange={(v) => setFilter({ replTerm: v })} options={facets.replTerm} allLabel="Any replacement period" title="The agreed replacement / guarantee period" />}
+        {(facets.payTerm || []).length > 0 && <FacetSelect multi stacked label="Payment due" value={filters.payTerm} onChange={(v) => setFilter({ payTerm: v })} options={facets.payTerm} allLabel="Any payment terms" title="When the invoice must be paid" />}
+        {(facets.gstPct || []).length > 0 && <FacetSelect multi stacked label="GST %" value={filters.gstPct} onChange={(v) => setFilter({ gstPct: v })} options={facets.gstPct} allLabel="Any GST %" title="Which GST % each client is billed at" />}
+        {(facets.gstNo || []).length > 0 && <FacetSelect multi stacked label="GST number" value={filters.gstNo} onChange={(v) => setFilter({ gstNo: v })} options={facets.gstNo} allLabel="Any GST number" title="The client's GSTIN, or clients with no GST number saved" />}
+        {(facets.tdsPct || []).length > 0 && <FacetSelect multi stacked label="TDS %" value={filters.tdsPct} onChange={(v) => setFilter({ tdsPct: v })} options={facets.tdsPct} allLabel="Any TDS %" title="Which TDS % each client deducts" />}
+        {(facets.bdeSeat || []).length > 0 && <FacetSelect multi stacked label="BDE seat" value={filters.bdeSeat || ''} onChange={(v) => setFilter({ bdeSeat: v })} options={facets.bdeSeat} allLabel="Both BDE seats" title="Education clients of BDE EDU 1 or BDE EDU 2 (from their sheets); both seats still see every client" />}
+        <FacetSelect multi stacked label="Specialization" value={filters.reqSpec || ''} onChange={(v) => setFilter({ reqSpec: v })} options={facets.reqSpec} allLabel="All specializations" title="Clients whose requirements ask for this specialization" />
+        <FacetSelect multi stacked label="Qualification" value={filters.reqQual || ''} onChange={(v) => setFilter({ reqQual: v })} options={facets.reqQual} allLabel="All qualifications" title="Clients whose requirements ask for this qualification" />
+        <FacetSelect multi stacked label="Designation" value={filters.reqTitle || ''} onChange={(v) => setFilter({ reqTitle: v })} options={facets.reqTitle} allLabel="All designations" title="Clients with a requirement for this role" />
         {/* OPEN AND CLOSED COUNTED (founder 2026-12-07: "open req & closed req count teliyali"): open ones first, the split on top and on the button */}
         {(facets.reqId || []).length > 0 && (() => {
           const isClosed = (o) => String(o.label || '').endsWith(' (closed)');
           const opts = [...facets.reqId].sort((a, b) => Number(isClosed(a)) - Number(isClosed(b)));
           const closedN = opts.filter(isClosed).length;
           const openN = opts.length - closedN;
-          return <FacetSelect multi label={`Requirement (${openN} open · ${closedN} closed)`} value={filters.reqId || ''} onChange={(v) => setFilter({ reqId: v })} options={opts} allLabel="All requirements" totalLine={`${opts.length} requirements · ${openN} open · ${closedN} closed`} title="The requirements of the clients shown - pick a recruiter to see only theirs" />;
+          return <FacetSelect multi stacked label={`Requirement (${openN} open · ${closedN} closed)`} value={filters.reqId || ''} onChange={(v) => setFilter({ reqId: v })} options={opts} allLabel="All requirements" totalLine={`${opts.length} requirements · ${openN} open · ${closedN} closed`} title="The requirements of the clients shown - pick a recruiter to see only theirs" />;
         })()}
-        {showPlaces && <FacetSelect multi label="State" value={filters.state} onChange={(v) => setFilter({ state: v })} options={facets.state} allLabel="All states" />}
-        {showPlaces && <FacetSelect multi label="District" value={filters.district} onChange={(v) => setFilter({ district: v })} options={facets.district} allLabel="All districts" title="Where the agreement's address names the district" />}
-        {showPlaces && <FacetSelect multi label="City / town" value={filters.location} onChange={(v) => setFilter({ location: v })} options={facets.location} allLabel="All cities / towns" />}
-        {showPlaces && (facets.area || []).some((o) => o.value !== 'Not given') && <FacetSelect multi label="Street / area" value={filters.area || ''} onChange={(v) => setFilter({ area: v })} options={facets.area} allLabel="All streets / areas" title="The area in the client's address (from the agreement), the part just before the town" />}
+        {showPlaces && <FacetSelect multi stacked label="State" value={filters.state} onChange={(v) => setFilter({ state: v })} options={facets.state} allLabel="All states" />}
+        {showPlaces && <FacetSelect multi stacked label="District" value={filters.district} onChange={(v) => setFilter({ district: v })} options={facets.district} allLabel="All districts" title="Where the agreement's address names the district" />}
+        {showPlaces && <FacetSelect multi stacked label="City / town" value={filters.location} onChange={(v) => setFilter({ location: v })} options={facets.location} allLabel="All cities / towns" />}
+        {showPlaces && (facets.area || []).some((o) => o.value !== 'Not given') && <FacetSelect multi stacked label="Street / area" value={filters.area || ''} onChange={(v) => setFilter({ area: v })} options={facets.area} allLabel="All streets / areas" title="The area in the client's address (from the agreement), the part just before the town" />}
       </FilterCard>
 
       {/* THE RECRUITER'S REQUIREMENTS (founder 2026-12-04: "open & closed & ahh reqs akkada kanipinchali, clients yela kanipistharo alaaga reqs kuda
@@ -967,8 +971,12 @@ export default function Clients() {
             </div>
             </>
           )}
+          <p className="clients-tally">
+            <b>Total {totalRows.length}</b> = <b className="g">Active {activeN}</b> + <b>No requirement yet {prospectN}</b> + <b className="r">Inactive {inactiveN}</b>{otherN > 0 ? <> + <b>Paused {otherN}</b></> : null}
+            <span>{`Of the ${activeN} active clients, ${runningN} ${runningN === 1 ? 'has' : 'have'} an open requirement now.`}</span>
+          </p>
           <KpiRow className="crq4-kpis">
-            <KpiTile icon="building" tone="blue" label="Total Clients" value={totalRows.length} sub={inactiveN ? `Active and inactive (${inactiveN})` : 'Press to see them here'} active={cardOpen === 'total'} onClick={() => toggleCard('total')} title="Show every client here, active and inactive" />
+            <KpiTile icon="building" tone="blue" label="Total Clients" value={totalRows.length} sub="Every client, all together" active={cardOpen === 'total'} onClick={() => toggleCard('total')} title="Show every client here, active and inactive" />
             <KpiTile icon="check" tone="green" label="Active" value={activeN} sub="Working with them" active={filters.status === 'Active'} onClick={has('status') ? () => pickCard({ status: filters.status === 'Active' ? '' : 'Active' }, 'active') : () => toggleCard('total')} />
             <KpiTile icon="x" tone="red" label="Inactive" value={inactiveN} sub="Not working with them now" active={filters.status === 'Inactive'} onClick={has('status') ? () => pickCard({ status: filters.status === 'Inactive' ? '' : 'Inactive' }, 'inactive') : () => toggleCard('total')} />
             <KpiTile icon="star" tone="violet" label={<>No requirement in TeamLink yet <Help text={newHelp} focusable={false} /></>} value={prospectN} sub={blind ? 'Waiting for the first requirement' : 'Send the agreement or ask for the first requirement'} title={newHelp} active={filters.status === 'Prospect'} onClick={has('status') ? () => { const on = filters.status === 'Prospect'; pickCard({ status: on ? '' : 'Prospect' }, 'prospect'); setSortBy(on ? 'name' : 'onFile'); } : () => toggleCard('total')} />

@@ -28,3 +28,4 @@
 .rjb-count { margin: 2px 0 8px; }
 .rjb-filters input.rjb-num { width: 84px; flex: 0 0 84px; min-width: 0; }
 .rjb-filters input.rjb-name { width: 220px; flex: 0 1 220px; min-width: 140px; }
+.rjb-last { white-space: nowrap; }

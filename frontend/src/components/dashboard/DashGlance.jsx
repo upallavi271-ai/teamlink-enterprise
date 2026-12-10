@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api';
+import { useAuth } from '../../context/AuthContext.jsx';
+import { atsRoleOf } from '../../nav';
 import { stageLabel } from '../../atsVocab.js';
 import CandidateHistory from '../ats/CandidateHistory.jsx';
 import ClientHistory from '../ats/ClientHistory.jsx';
 import { parseTarget } from '../search/historyOpen.jsx';
+import GlancePeople, { RejectedLine } from './GlancePeople.jsx'; // every candidate of a client / requirement, by step (founder 2026-12-10)
+import HistoryTab from '../ats/HistoryTab.jsx';
 import './dashGlance.css';
 
 // ONE CANDIDATE / ONE CLIENT ON THE ATS DASHBOARD (founder 2026-12-09: "filters lo oka candidate name select chesthey current location, preferred
@@ -116,6 +120,8 @@ const STEP_GROUPS = [
 ];
 
 function CandidateGlance({ cand, onClose, onOpenProfile }) {
+  // a recruiter's own login: every row is theirs, so no Recruiter column (founder 2026-12-10)
+  const own = atsRoleOf((useAuth() || {}).user) === 'RECRUITER';
   const [c, setC] = useState(null);
   const [err, setErr] = useState('');
   const [pick, setPick] = useState('');
@@ -131,6 +137,8 @@ function CandidateGlance({ cand, onClose, onOpenProfile }) {
   const byKey = (k) => apps.filter(STEP_GROUPS.find((g) => g[0] === k)[2]);
   const clientOf = (a) => (a.requirement && a.requirement.client && a.requirement.client.name) || (a.requirement && a.requirement.internal ? 'Internal hiring' : 'a client');
   const clientsOf = (list) => { const names = [...new Set(list.map(clientOf))]; return names.slice(0, 6).join(', ') + (names.length > 6 ? ` +${names.length - 6} more` : ''); };
+  // when and by whom, for the rejected rows (founder 2026-12-10)
+  const rejOf = new Map(((c && c.rejectedBy) || []).map((x) => [x.applicationId, x]));
   const inProcess = byKey('process'); const selected = byKey('selected'); const joined = byKey('joined'); const rejected = byKey('rejected');
   const left = byKey('left'); const hold = byKey('hold');
   // an interview counts when it was held: a date in the past and not cancelled / no-show
@@ -153,44 +161,51 @@ function CandidateGlance({ cand, onClose, onOpenProfile }) {
       {!c && !err && <div className="small-muted">Loading…</div>}
       {c && (
         <>
-          {/* THE KEY ANSWERS FIRST (founder 2026-12-09: how many requirements, fresher or experienced, current / preferred location, which year
-              the profile came to us, from which source, qualification, specialization, designation) - always shown, "Not recorded" when missing */}
-          <Facts
-            all
-            className="dg-key"
-            rows={[
-              ['Requirements', `${apps.length} requirement${apps.length === 1 ? '' : 's'}${apps.length ? ` · ${new Set(apps.map((a) => a.requirement && a.requirement.client && a.requirement.client.name).filter(Boolean)).size} client(s)` : ''}`],
-              ['Fresher / experienced', exp === 'Not recorded' ? '' : exp],
-              ['Current location', c.location], ['Preferred location', c.preferredLocation],
-              ['Profile came to us', c.createdAt ? `${new Date(c.createdAt).getFullYear()} · ${day(c.createdAt)}` : ''],
-              ['Source', c.source],
-              ['Qualification', c.education], ['Specialization', [c.specialization, c.superSpecialization].filter(has).join(' · ')],
-              ['Designation', c.currentDesignation],
-              // ...and the rest in the same box (founder 2026-12-09: "ee particular candidate yokka experience, notice period, reqs, rejected,
-              // joinings etc.. anni kaavali")
-              ['Notice period', notice],
-              ['In process now', inProcess.length ? `${inProcess.length} · ${clientsOf(inProcess)}` : 'None'],
-              ['Interviews attended', interviewed.length ? `${interviewed.length} · ${clientsOf(interviewed)}` : 'None'],
-              ['Selected', selected.length ? `${selected.length} · ${clientsOf(selected)}` : 'None'],
-              ['Joined', joined.length ? joined.map((a) => `${clientOf(a)}${a.joiningDate ? ` (${day(a.joiningDate)})` : ''}`).join(' · ') : 'Not joined'],
-              ['Rejected', rejected.length ? `${rejected.length} time${rejected.length === 1 ? '' : 's'} · ${clientsOf(rejected)}` : 'Never'],
-              ['Dropped / left', left.length ? `${left.length} · ${clientsOf(left)}` : 'None'],
-              ['On hold', hold.length ? `${hold.length} · ${clientsOf(hold)}` : 'None'],
-            ]}
-          />
-          <Facts rows={[
-            ['Phone', c.phone], ['Email', c.email],
-            ['Current company', c.currentCompany], ['Institute', [c.institute, c.passingYear].filter(has).join(' · ')],
-            ['Current salary', c.currentSalary], ['Expected salary', c.expectedSalary],
-            ['Employment type wanted', c.preferredEmploymentType], ['Work mode wanted', c.preferredWorkMode],
-            ['Skills', c.skills],
-          ]}
-          />
+          {/* THE KEY ANSWERS FIRST (founder 2026-12-09: how many requirements, fresher or experienced, current / preferred location, which year the
+              profile came to us, source, qualification, specialization, designation, notice period, rejected, joinings ...), always shown,
+              "Not recorded" when missing. In three short groups, so it reads at one glance (founder 2026-12-10: "neat ga, clear ga, chudaganey
+              ardham ayyelaga vundali"). */}
+          <div className="dg-groups">
+            <div className="dg-group">
+              <h4 className="dg-h">With our clients</h4>
+              <Facts
+                all
+                rows={[
+                  ['Requirements', `${apps.length} requirement${apps.length === 1 ? '' : 's'}${apps.length ? ` · ${new Set(apps.map((a) => a.requirement && a.requirement.client && a.requirement.client.name).filter(Boolean)).size} client(s)` : ''}`],
+                  ['In process now', inProcess.length ? `${inProcess.length} · ${clientsOf(inProcess)}` : 'None'],
+                  ['Interviews attended', interviewed.length ? `${interviewed.length} · ${clientsOf(interviewed)}` : 'None'],
+                  ['Selected', selected.length ? `${selected.length} · ${clientsOf(selected)}` : 'None'],
+                  ['Joined', joined.length ? joined.map((a) => `${clientOf(a)}${a.joiningDate ? ` (${day(a.joiningDate)})` : ''}`).join(' · ') : 'Not joined'],
+                  ['Rejected', rejected.length ? `${rejected.length} time${rejected.length === 1 ? '' : 's'} · ${clientsOf(rejected)}` : 'Never'],
+                  ['Dropped / left', left.length ? `${left.length} · ${clientsOf(left)}` : 'None'],
+                  ['On hold', hold.length ? `${hold.length} · ${clientsOf(hold)}` : 'None'],
+                ]}
+              />
+            </div>
+            <div className="dg-group">
+              <h4 className="dg-h">About the person</h4>
+              <Facts
+                all
+                rows={[
+                  ['Fresher / experienced', exp === 'Not recorded' ? '' : exp], ['Qualification', c.education],
+                  ['Specialization', [c.specialization, c.superSpecialization].filter(has).join(' · ')], ['Designation', c.currentDesignation],
+                  ['Current location', c.location], ['Preferred location', c.preferredLocation],
+                ]}
+              />
+              <Facts rows={[['Current company', c.currentCompany], ['Institute', [c.institute, c.passingYear].filter(has).join(' · ')], ['Phone', c.phone], ['Email', c.email], ['Skills', c.skills]]} />
+            </div>
+            <div className="dg-group">
+              <h4 className="dg-h">Notice, pay and source</h4>
+              <Facts all rows={[['Notice period', notice], ['Source', c.source], ['Profile came to us', c.createdAt ? `${new Date(c.createdAt).getFullYear()} · ${day(c.createdAt)}` : '']]} />
+              <Facts rows={[['Current salary', c.currentSalary], ['Expected salary', c.expectedSalary], ['Employment type wanted', c.preferredEmploymentType], ['Work mode wanted', c.preferredWorkMode]]} />
+            </div>
+          </div>
+          <h4 className="dg-h">Requirements, clients and where each one stands</h4>
           <Counts items={counts} picked={pick} onPick={setPick} />
           {listed.length > 0 && (
             <div className="tbl-wrap dg-tbl">
               <table>
-                <thead><tr><th>Requirement</th><th>Client</th><th>Department</th><th>Step now</th><th>Interview</th><th>Joining</th><th>Recruiter</th><th>Updated</th></tr></thead>
+                <thead><tr><th>Requirement</th><th>Client</th><th>Status</th><th>Interview</th><th>Joining</th>{!own && <th>Recruiter</th>}<th>Updated</th></tr></thead>
                 <tbody>
                   {listed.map((a) => {
                     const r = a.requirement || {};
@@ -198,11 +213,14 @@ function CandidateGlance({ cand, onClose, onOpenProfile }) {
                       <tr key={a.id}>
                         <td>{r.title || '—'}{r.reqCode ? <div className="small-muted">{r.reqCode}</div> : null}</td>
                         <td>{(r.client && r.client.name) || (r.internal ? 'Internal hiring' : '—')}</td>
-                        <td>{r.department || '—'}</td>
-                        <td>{stageLabel(a.stage)}{a.joiningStatus ? <div className="small-muted">{a.joiningStatus}</div> : null}</td>
+                        <td>
+                          {a.stage === 'REJECTED' && rejOf.has(a.id)
+                            ? (() => { const x = rejOf.get(a.id); const sheet = /^imported/i.test(x.by || ''); return <RejectedLine r={{ side: x.side, on: x.at, by: sheet ? null : x.by, sheet, reason: x.reason }} />; })()
+                            : <>{stageLabel(a.stage)}{a.joiningStatus ? <div className="small-muted">{a.joiningStatus}</div> : null}</>}
+                        </td>
                         <td>{a.interviewAt ? day(a.interviewAt) : '—'}{a.interviewResult ? <div className="small-muted">{a.interviewResult}</div> : null}</td>
                         <td>{a.joiningDate ? day(a.joiningDate) : '—'}</td>
-                        <td>{(r.recruiter && r.recruiter.name) || '—'}</td>
+                        {!own && <td>{a.recruiterName || '—'}</td>}
                         <td>{day(a.updatedAt)}</td>
                       </tr>
                     );
@@ -236,10 +254,11 @@ function ClientGlance({ clientId, onClose }) {
   const joinedRows = (ov && ov.joinings) || apps.filter((a) => ['JOINED', 'HIRED'].includes(a.stage));
   const joinedIds = new Set(joinedRows.map((a) => a.id));
   const live = reqs.filter((r) => (r.live !== undefined ? r.live : ['OPEN', 'RECRUITER_ASSIGNED', 'SOURCING', 'CANDIDATES_AVAILABLE'].includes(r.status)));
-  const rej = (ov && ov.rejections) || null;
-  const positions = reqs.reduce((n, r) => n + (Number(r.openings) || 0), 0);
   const livePositions = live.reduce((n, r) => n + (Number(r.openings) || 0), 0);
   const isJoined = (a) => joinedIds.has(a.id);
+  const [reqPick, setReqPick] = useState(''); // a requirement pressed in the table: its candidates only
+  useEffect(() => { setReqPick(''); }, [clientId]);
+  const pickedReq = reqPick ? reqs.find((r) => r.id === reqPick) : null;
   const where = cl ? [cl.houseNumber, cl.street, cl.area, cl.landmark, cl.location, cl.state, cl.pincode].filter(has).join(', ') : '';
   const pct = (v) => (has(v) ? `${v}%` : '');
   return (
@@ -268,22 +287,9 @@ function ClientGlance({ clientId, onClose }) {
             ['Notes on terms', cl.commercialNotes],
           ]}
           />
-          {ov && (
-            <div className="dg-counts">
-              {[
-                ['Requirements', reqs.length], ['Open now', live.length], ['Positions (all)', positions], ['Positions open now', livePositions],
-                ['Candidates', apps.length], ['Interviews', apps.filter((a) => a.interviewAt).length], ['Selected', apps.filter((a) => ['SELECTED', 'OFFER', 'OFFERED', 'JOINED', 'HIRED'].includes(a.stage)).length],
-                ['Joined', joinedRows.length], ['Rejected', apps.filter((a) => a.stage === 'REJECTED').length],
-              ].map(([l, n]) => <span key={l} className={`dg-count${n ? '' : ' zero'}`}><span className="dg-count-n">{n}</span><span className="dg-count-l">{l}</span></span>)}
-            </div>
-          )}
-          {rej && rej.total > 0 && (
-            <div className="dg-rej">
-              <b>Rejected: {rej.total}</b>
-              {(rej.reasons || []).slice(0, 6).map((x) => <span key={`r-${x.label || x.key || x.reason}`} className="dg-chip">{x.label || x.key || x.reason}: {x.count ?? x.n}</span>)}
-              {(rej.sides || []).map((x) => <span key={`s-${x.label || x.key || x.side}`} className="dg-chip dg-chip-soft">{x.label || x.key || x.side}: {x.count ?? x.n}</span>)}
-            </div>
-          )}
+          <h4 className="dg-h">{pickedReq ? `Candidates of ${pickedReq.reqCode ? `${pickedReq.reqCode} · ` : ''}${pickedReq.title}` : 'Candidates'}{pickedReq && <button type="button" className="link-btn" onClick={() => setReqPick('')}>Show all of this client</button>}</h4>
+          <GlancePeople clientId={clientId} requirementId={reqPick} />
+          {ov && <h4 className="dg-h">Requirements <span className="small-muted">{`${reqs.length} in all · ${live.length} open (${livePositions} position${livePositions === 1 ? '' : 's'}) · ${reqs.length - live.length} closed`}</span></h4>}
           {reqs.length > 0 && (
             <div className="tbl-wrap dg-tbl">
               <table>
@@ -298,7 +304,7 @@ function ClientGlance({ clientId, onClose }) {
                         <td>{r.openings ?? '—'}</td>
                         <td>{r.location || '—'}</td>
                         <td>{(r.recruiters && r.recruiters.length ? r.recruiters.join(', ') : r.recruiterName) || '—'}</td>
-                        <td>{mine.length}</td>
+                        <td>{mine.length ? <button type="button" className="link-btn" title="Show these candidates" onClick={() => setReqPick(r.id)}>{mine.length}</button> : 0}</td>
                         <td>{mine.filter(isJoined).length}</td>
                         <td>{day(r.createdAt)}</td>
                       </tr>
@@ -318,12 +324,55 @@ function ClientGlance({ clientId, onClose }) {
   );
 }
 
-export default function DashGlance({ cand, clientId, onCloseCand, onCloseClient, onOpenProfile }) {
-  if (!cand && !clientId) return null;
+// ---- ONE REQUIREMENT ------------------------------------------------------------------------------------------------------
+// (founder 2026-12-10: "client & req select chesthey ahh req related candidates andharu raavali - reject ayina, process lo vunna, select lo vunna, join ayina")
+function ReqGlance({ requirementId, onClose }) {
+  const [r, setR] = useState(null);
+  const [err, setErr] = useState('');
+  const [hist, setHist] = useState(false);
+  useEffect(() => {
+    setR(null); setErr(''); setHist(false);
+    api.get(`/requirements/${requirementId}`).then((x) => setR(x.data)).catch((e) => setErr((e.response && e.response.data && e.response.data.error) || 'This requirement is not open to you.'));
+  }, [requirementId]);
+  return (
+    <section className="dg-card" aria-label="Everything about this requirement">
+      <header className="dg-head">
+        <div>
+          <h3>{r ? `${r.reqCode ? `${r.reqCode} · ` : ''}${r.title}` : 'Requirement'}</h3>
+          {r && <div className="small-muted">{[(r.client && r.client.name) || (r.internal ? 'TeamLink (internal)' : ''), r.department].filter(has).join(' · ')}</div>}
+        </div>
+        <div className="dg-head-r">
+          <Link className="btn btn-sm" to={`/requirements/${requirementId}`}>Open requirement</Link>
+          <button type="button" className="btn btn-sm" onClick={onClose}>✕ Close</button>
+        </div>
+      </header>
+      {err && <div className="notice red">{err}</div>}
+      {r && (
+        <Facts
+          className="dg-key"
+          rows={[
+            ['Status', r.status === 'CLOSED' ? 'Closed' : 'Open'], ['Openings', r.openings], ['Location', r.location],
+            ['Qualification', r.education], ['Experience', r.experience], ['Salary', r.salary],
+            ['Recruiter', (r.recruiter && r.recruiter.name) || r.workedBy], ['Opened on', day(r.createdAt)],
+          ]}
+        />
+      )}
+      <h4 className="dg-h">Candidates</h4>
+      <GlancePeople requirementId={requirementId} />
+      <button type="button" className="btn btn-sm" onClick={() => setHist((v) => !v)}>{hist ? 'Hide the complete history' : 'Show the complete history'}</button>
+      {hist && <HistoryTab requirementId={requirementId} />}
+    </section>
+  );
+}
+
+// Neat: a picked requirement is the more exact answer, so its box stands in for its client's.
+export default function DashGlance({ cand, clientId, requirementId, onCloseCand, onCloseClient, onCloseReq, onOpenProfile }) {
+  if (!cand && !clientId && !requirementId) return null;
   return (
     <div className="dg-wrap">
       {cand && <CandidateGlance cand={cand} onClose={onCloseCand} onOpenProfile={onOpenProfile} />}
-      {clientId && <ClientGlance clientId={clientId} onClose={onCloseClient} />}
+      {requirementId && <ReqGlance requirementId={requirementId} onClose={onCloseReq} />}
+      {clientId && !requirementId && <ClientGlance clientId={clientId} onClose={onCloseClient} />}
     </div>
   );
 }

@@ -246,6 +246,8 @@ const EMPTY_FILTERS = {
   closing: '', nocand: '',
   // The New button: only requirements posted in the last 7 days ('1').
   fresh: '',
+  // hold | reopened (the On Hold / Reopened cards, backend utils/reqLife.js; founder 2026-12-10)
+  life: '',
   // Client | Internal split (the actual workflow; internal hiring is not a separate module).
   type: '',
   // Deadline: overdue | week | month | none (routes/requirements.js listWhere).
@@ -542,6 +544,7 @@ export default function Requirements() {
     { key: 'mine', label: 'Mine', value: filters.mine ? 'Yes' : '', onRemove: () => removeFilter({ mine: '' }) },
     { key: 'sla', label: 'Late', value: filters.sla === 'overdue' ? 'Yes' : '', onRemove: () => removeFilter({ sla: '' }) },
     { key: 'fresh', label: 'Show', value: filters.fresh === '1' ? 'New (posted in the last 7 days)' : '', onRemove: () => removeFilter({ fresh: '' }) },
+    { key: 'life', label: 'Show', value: filters.life === 'hold' ? 'On hold' : filters.life === 'reopened' ? 'Reopened' : '', onRemove: () => { removeFilter({ life: '' }); setView(defaultView); } },
     { key: 'closing', label: 'Closing', value: filters.closing === 'week' ? 'This week' : '', onRemove: () => removeFilter({ closing: '' }) },
     { key: 'nocand', label: 'People', value: filters.nocand ? 'None yet' : '', onRemove: () => removeFilter({ nocand: '' }) },
     { key: 'search', label: 'Search', value: filters.search, onRemove: () => removeFilter({ search: '' }) },
@@ -1230,8 +1233,14 @@ export default function Requirements() {
         views={viewKeys}
         view={view}
         filters={filters}
-        onView={onOverviewView}
+        onView={(k) => { onOverviewView(k); if (filters.life) removeFilter({ life: '' }); }}
         onFilter={(patch) => removeFilter(patch)}
+        onLife={(k) => {
+          setShowClosed(true);
+          const next = filters.life === k ? '' : (k === 'closed' ? '' : k);
+          setView(k === 'closed' ? 'closed' : (next ? 'all' : defaultView));
+          removeFilter({ life: next, dstatus: '' });
+        }}
       />
 
       <ReqMonthReport params={params} onPick={(p) => {

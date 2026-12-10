@@ -10,9 +10,10 @@
 //   internalView: the client's real name (the requirement page); otherwise "Confidential" (anything that can be posted)
 // ---------------------------------------------------------------------------
 const JT = require('./jobText');
+const JR = require('./jdRoles'); // what the requirement's own details say, and what the role's work is (founder 2026-12-10)
 
 const clean = (v) => String(v == null ? '' : v).replace(/\s+\n/g, '\n').trim();
-const has = (v) => v !== null && v !== undefined && String(v).trim() !== '' && String(v).trim() !== '[ ]';
+const has = (v) => v !== null && v !== undefined && !/^(?:|\[ \]|[—–-]+)$/.test(String(v).trim());
 const day = (d) => { if (!d) return ''; const s = String(d); const t = /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : new Date(d); return Number.isNaN(t.getTime()) ? s : t.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }); };
 
 // "2-5", "2 to 5 years", "3+" -> { min, max }
@@ -48,15 +49,34 @@ function industryOf(r) {
 async function jdOf(r, { base = '', internalView = false } = {}) {
   const f = await JT.buildFacts(r, {}, base);
   const x = f.extra || {};
+  // CLEAR AND DETAILED (founder 2026-12-10): a field left empty is read from the requirement's own details; duties and skills nobody wrote come from
+  // the role. The requirement's own words always win; pay read from the details is shown to the team only, never put on a post.
+  const d = JR.factsIn(r);
+  const role = JR.roleOf(r);
+  const scrub = (t) => (f.clientNames || []).reduce((v, n) => v.replace(new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), 'our client'), String(t || '')); // the client's name never goes out (jobText.js)
+  const own = (t) => (internalView ? t : scrub(t));
+  if (!f.education || JR.defaultDegree(f.education)) f.education = own(d.quals) || (JR.defaultDegree(f.education) && role && /doctor|professor|nurse|faculty|consultant|pharmac|technician/i.test(r.title || '') ? '' : f.education);
+  if (!f.experience && d.experience) f.experience = `${d.experience} year${d.experience === '1' ? '' : 's'}`;
+  if (!f.experience && d.fresher) f.experience = 'Freshers can apply';
+  if (!f.salary && internalView) f.salary = d.salary;
+  if (!f.location) f.location = own(d.location);
+  if (!f.joining) f.joining = d.joining;
+  // a real summary is kept; a list of notes ("Experience: 3 years / Salary: 35,000 / ...") or a word or two is not one
+  const summary = (JR.isNotes(f.role) ? '' : f.role) || (role ? own(role.summary) : '');
+  const typed = f.responsibilities.filter((l) => !/:$/.test(l) && !/^(?:key |essential )?(?:duties|responsibilities)/i.test(l)); // a heading is not a duty
+  const duties = typed.length ? typed : d.duties.map(own);
+  const standard = 'The usual work of this role. Edit the requirement to write the client\'s own.';
   const client = r.client || null;
   const companyName = r.internal ? 'TeamLink Consultants' : (internalView && client ? client.name : 'Confidential (hiring through TeamLink Consultants)');
-  const exp = range(r.experience);
+  const exp = range(r.experience || d.experience);
   const rel = clean(r.relevantExperience);
-  const fresher = exp.min === '' ? '' : (Number(exp.min) === 0 ? 'Yes' : 'No');
+  const fresher = exp.min === '' ? d.fresher : (Number(exp.min) === 0 ? 'Yes' : 'No');
   const sal = salarySides(f.salary || r.salary);
+  const benefits = (f.benefits || []).length ? f.benefits : (d.accommodation === 'yes' ? ['Accommodation is provided'] : []);
   const ind = industryOf(r);
   const closing = r.closingDate || r.targetDate || '';
-  const resp = f.responsibilities.length ? f.responsibilities : [];
+  const resp = duties.length ? duties : (role ? role.duties : []);
+  const skills = f.skills.length > 2 ? f.skills : [...f.skills, ...(role ? role.skills : [])]; // one or two words are not the whole list
   const quals = f.qualifications || [];
   const apply = f.applyFor ? f.applyFor('naukri').replace(/\?src=Naukri/, '') : '';
   const fields = (rows) => ({ kind: 'fields', items: rows.map(([k, v]) => [k, has(v) ? String(v) : '']) });
@@ -72,11 +92,11 @@ async function jdOf(r, { base = '', internalView = false } = {}) {
       ['Joining Preference', f.joining], ['Job Posted Date', day(r.createdAt)], ['Application Closing Date', day(closing)],
     ]) },
     { title: 'About the Company', ...text(f.companyLine) },
-    { title: 'Job Summary', ...text(f.role || ''), note: f.role ? '' : 'The purpose of the role, what the selected person will do and what they bring.' },
-    { title: 'Key Responsibilities', ...bullets(resp) },
+    { title: 'Job Summary', ...text(summary), note: summary ? '' : 'The purpose of the role, what the selected person will do and what they bring.' },
+    { title: 'Key Responsibilities', ...bullets(resp), note: !duties.length && resp.length ? standard : '' },
     { title: 'Roles & Duties', ...bullets(['Daily activities', 'Team coordination', 'Client / customer coordination (if applicable)', 'Documentation and reporting', 'Target achievement', 'Process compliance', 'Problem-solving and decision-making']) },
     { title: 'Required Qualifications', ...fields([
-      ['Educational Qualification', f.education], ['Specialization', f.specialisation], ['Minimum Qualification', quals[0] || ''],
+      ['Educational Qualification', f.education], ['Specialization', f.specialisation || (role ? own(JR.subjectOf(r)) : '')], ['Minimum Qualification', quals[0] || ''],
       ['Certifications', x.certifications || ''], ['Relevant Training', x.training || ''],
     ]) },
     { title: 'Experience Requirements', ...fields([
@@ -84,18 +104,18 @@ async function jdOf(r, { base = '', internalView = false } = {}) {
       ['Relevant Experience', rel], ['Industry Experience', (client && client.industry) || ''], ['Freshers Eligible', fresher],
       ['Preferred Previous Experience', x.previousExperience || ''],
     ]) },
-    { title: 'Required Technical Skills', ...bullets(f.skills) },
+    { title: 'Required Technical Skills', ...bullets(skills), note: skills.length > f.skills.length ? standard : '' },
     { title: 'Required Soft Skills', ...bullets(['Communication Skills', 'Interpersonal Skills', 'Time Management', 'Teamwork', 'Problem-Solving', 'Adaptability', 'Leadership (if applicable)']) },
-    { title: 'Preferred / Additional Skills', ...bullets(f.good) },
+    { title: 'Preferred / Additional Skills', ...bullets([...f.good, ...(d.languages ? [`Languages: ${own(d.languages)}`] : [])]) },
     { title: 'Salary & Compensation', ...fields([
-      ['Minimum Salary', sal.min], ['Maximum Salary', sal.max], ['Salary Type', r.salaryType || ''],
+      ['Minimum Salary', sal.min], ['Maximum Salary', sal.max], ['Salary Type', f.salary && !/month|lpm|pm\b|\dk\b/i.test(f.salary) ? r.salaryType || '' : ''],
       ['Incentives / Performance Bonus', x.incentives || ''], ['Variable Pay', x.variablePay || ''], ['Other Compensation', x.otherCompensation || ''],
     ]) },
     { title: 'Work Schedule & Conditions', ...fields([
-      ['Working Days', x.workingDays || ''], ['Working Hours', x.workingHours || ''], ['Shift Timing', x.shift || ''], ['Weekly Off', x.weeklyOff || ''],
+      ['Working Days', x.workingDays || d.days], ['Working Hours', x.workingHours || own(d.hours)], ['Shift Timing', x.shift || d.shift], ['Weekly Off', x.weeklyOff || ''],
       ['Overtime', x.overtime || ''], ['Travel Requirements', x.travel || ''], ['Work Location Details', [f.location, f.workMode].filter(Boolean).join(' · ')],
     ]) },
-    { title: 'Benefits & Facilities', ...bullets(f.benefits || []), note: 'Only the benefits the employer actually gives.' },
+    { title: 'Benefits & Facilities', ...bullets(benefits), note: benefits.length ? '' : 'Only the benefits the employer actually gives.' },
     { title: 'Reporting Structure', ...fields([
       ['Reporting To', x.reportingTo || ''], ['Team / Department', f.department], ['Team Size', x.teamSize || ''], ['Supervisory Responsibilities', x.supervisory || ''],
     ]) },
@@ -109,7 +129,7 @@ async function jdOf(r, { base = '', internalView = false } = {}) {
     { title: 'Equal Employment Opportunity', ...text('The organization provides equal employment opportunities to eligible candidates and evaluates applicants based on qualifications, skills, experience and job-related requirements.') },
   ];
   if (ind) {
-    const known = { Specialization: f.specialisation, Subject: f.specialisation };
+    const known = { Specialization: f.specialisation || own(JR.subjectOf(r)), Subject: f.specialisation || own(JR.subjectOf(r)) };
     sections.push({ title: `Additional Details — ${ind[0]}`, ...fields(ind[2].map((k) => [k, known[k] || (x.industry && x.industry[k]) || ''])) });
   }
   sections.forEach((s, i) => { s.no = i + 1; });
@@ -129,7 +149,11 @@ async function jdOf(r, { base = '', internalView = false } = {}) {
     lines.push(`${n}. ${s.title}`, ...body, '');
   });
   lines.push('END OF JOB DESCRIPTION');
-  return { industry: ind ? ind[0] : null, sections, text: lines.join('\n') };
+  // what the team still has to fill, in one list for the window (a half-empty section used to be rows of dashes)
+  const missing = sections.flatMap((s) => (s.kind === 'fields' ? s.items.filter(([, v]) => !v).map(([k]) => k) : (s.kind === 'bullets' && !s.items.length) || (s.kind === 'text' && !s.text) ? [s.title] : []));
+  // the client's own words, for the team only (the window), so nothing written on the requirement is lost
+  const notes = internalView && !JR.isJd(r.description) ? JR.shareable(r.description) : '';
+  return { industry: ind ? ind[0] : null, sections, text: lines.join('\n'), ...(internalView ? { missing: [...new Set(missing)], notes } : {}) };
 }
 
 module.exports = { jdOf, industryOf, range, salarySides };

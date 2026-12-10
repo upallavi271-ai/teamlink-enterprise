@@ -108,7 +108,7 @@ export function ApplicationsList({ c, selectedId, onSelect, compact = false, lim
                 </td>
                 <td className="cell-muted">{clientOf(a)}</td>
                 {!compact && <td className="cell-muted">{a.requirement?.department || '—'}</td>}
-                {!compact && <td className="cell-muted">{a.followUp?.ownerName || a.requirement?.recruiter?.name || '—'}</td>}
+                {!compact && <td className="cell-muted">{a.recruiterName || a.followUp?.ownerName || a.requirement?.recruiter?.name || '—'}</td>}
                 <td>
                   <StatusChip status={a.stageGroupLabel || stageLabel(a.stage)} />
                   {!compact && a.stageDetailLabel && a.stageDetailLabel !== a.stageGroupLabel && <div className="small-muted">{a.stageDetailLabel}</div>}

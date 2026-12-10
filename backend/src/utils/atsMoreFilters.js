@@ -288,7 +288,33 @@ async function idsWhere(f, kind) {
 }
 
 // ---- the choices -----------------------------------------------------------------------------------------------------
-async function options(user = null, { candidateIds = null } = {}) {
+// the parameters of each dropdown: its own choices are counted with every OTHER filter on
+const OWN = { location: ['city'], cur: ['locCur'], pref: ['locPref'], positions: ['positions'], exp: ['exp'], immediate: ['immediate', 'noticeIn'], notice: ['immediate', 'noticeIn'], years: ['expYears', 'expFrom', 'expTo'], type: ['jobType'] };
+// the ATS Dashboard's filters (founder 2026-12-10: every dropdown only what relates to the picked filters): which people / requirements each
+// dropdown counts. null = nothing is picked.
+async function dashViews(user, dash, ix0) {
+  const nar = await require('./atsHome').narrowTo(user, dash); // eslint-disable-line global-require
+  if (!nar) return null;
+  const rows = nar.rows(['more', 'jobType']);
+  const reqs = nar.reqs(['more', 'jobType']);
+  const memo = new Map();
+  return (which) => {
+    const own = (OWN[which] || []).filter((k) => dash[k]);
+    const mk = own.join('|');
+    if (memo.has(mk)) return memo.get(mk);
+    const q = { ...dash };
+    own.forEach((k) => { delete q[k]; });
+    const mf = parse(q, user);
+    const cand = new Map();
+    rows.forEach((a) => { if (ix0.cand.has(a.candidateId) && appOk(ix0, mf, a.candidateId, a.requirementId)) cand.set(a.candidateId, ix0.cand.get(a.candidateId)); });
+    const req = new Map(reqs.filter((r) => ix0.req.has(r.id) && reqOk(ix0, mf, r.id)).map((r) => [r.id, ix0.req.get(r.id)]));
+    const client = new Map([...req.values()].map((r) => r.clientId).filter((id) => id && ix0.client.has(id)).map((id) => [id, ix0.client.get(id)]));
+    const out = { cand, req, client };
+    memo.set(mk, out);
+    return out;
+  };
+}
+async function options(user = null, { candidateIds = null, dash = null } = {}) {
   const ix0 = await index();
   // ONE OR MORE CANDIDATES PICKED (founder 2026-12-09: "ee candidate ni select chesa, remaining filters anni ee candidate ki sambandhinchinavey
   // raavali"): only those people, the requirements they are on and those requirements' clients
@@ -301,26 +327,35 @@ async function options(user = null, { candidateIds = null } = {}) {
     const client = new Map([...clientIds].filter((id) => ix0.client.has(id)).map((id) => [id, ix0.client.get(id)]));
     ix = { ...ix0, cand, req, client };
   }
+  const narrowed = dash && Object.keys(dash).length ? await dashViews(user, dash, ix0) : null;
+  const of = narrowed || (() => ix);
+  const few = !!narrowed || ix !== ix0;
   const priv = !user || (() => { try { return CF.rightsOf(user).priv; } catch { return false; } })();
   // Current / Preferred location: the Candidates page's cities, with how many people each (top 200, as there)
   const curN = new Map(); const prefN = new Map();
-  if (priv) ix.cand.forEach((c) => { if (c.cur) curN.set(c.cur, (curN.get(c.cur) || 0) + 1); (c.pref || []).forEach((x) => prefN.set(x, (prefN.get(x) || 0) + 1)); });
+  if (priv) {
+    of('cur').cand.forEach((c) => { if (c.cur) curN.set(c.cur, (curN.get(c.cur) || 0) + 1); });
+    of('pref').cand.forEach((c) => { (c.pref || []).forEach((x) => prefN.set(x, (prefN.get(x) || 0) + 1)); });
+  }
   const listOf = (m) => [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 200).map(([value, count]) => ({ value, label: value, count }));
   const n = new Map();
   const add = (city) => { if (city) n.set(city, (n.get(city) || 0) + 1); };
-  ix.cand.forEach((c) => add(c.city));
-  ix.req.forEach((r) => add(r.city));
-  ix.client.forEach((c) => add(c.city));
-  const locations = [...n.entries()].filter(([, c]) => c >= (ix === ix0 ? 2 : 1)).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 300).map(([value, count]) => ({ value, label: value, count }));
-  const bandN = new Map(); ix.req.forEach((r) => { if (r.band) bandN.set(r.band, (bandN.get(r.band) || 0) + 1); });
+  const here = of('location');
+  here.cand.forEach((c) => add(c.city));
+  here.req.forEach((r) => add(r.city));
+  here.client.forEach((c) => add(c.city));
+  const locations = [...n.entries()].filter(([, c]) => c >= (few ? 1 : 2)).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 300).map(([value, count]) => ({ value, label: value, count }));
+  const bandN = new Map(); of('positions').req.forEach((r) => { if (r.band) bandN.set(r.band, (bandN.get(r.band) || 0) + 1); });
   let fresher = 0; let experienced = 0; let immediate = 0; const yearN = new Map(); const noticeN = new Map();
-  ix.cand.forEach((c) => {
-    if (c.exp === 'fresher') fresher += 1; else if (c.exp === 'experienced') experienced += 1;
+  of('exp').cand.forEach((c) => { if (c.exp === 'fresher') fresher += 1; else if (c.exp === 'experienced') experienced += 1; });
+  of('notice').cand.forEach((c) => {
     if (c.imm) immediate += 1;
     noticeN.set(c.nb || 'none', (noticeN.get(c.nb || 'none') || 0) + 1);
-    const yb = yearBandOf(c.yrs); yearN.set(yb, (yearN.get(yb) || 0) + 1);
   });
+  of('years').cand.forEach((c) => { const yb = yearBandOf(c.yrs); yearN.set(yb, (yearN.get(yb) || 0) + 1); });
+  const typeReqs = [...of('type').req.values()];
   return {
+    narrowed: few, // the screen then leaves out the choices with nothing behind them
     locations,
     positions: BANDS.map((b) => ({ value: b, label: b === '1' ? '1 position' : `${b} positions`, count: bandN.get(b) || 0 })),
     exp: [{ value: 'fresher', label: 'Freshers', count: fresher }, { value: 'experienced', label: 'Experienced', count: experienced }],
@@ -330,7 +365,7 @@ async function options(user = null, { candidateIds = null } = {}) {
     expYears: YEAR_KEYS.map((b) => ({ value: b, label: b === 'none' ? 'Not recorded' : `${b} years`, count: yearN.get(b) || 0 })),
     // with how many requirements carry each (today all 902 are Full Time, so Part Time reads 0 - honest, not broken)
     employmentTypes: (require('./atsVocab').EMPLOYMENT_TYPES || ['Full Time', 'Part Time', 'Contract', 'Temporary', 'Internship']) // eslint-disable-line global-require
-      .map((t) => ({ value: t, label: t, count: [...ix.req.values()].filter((r) => r.type === hiringTypeOf(t)).length })),
+      .map((t) => ({ value: t, label: t, count: typeReqs.filter((r) => r.type === hiringTypeOf(t)).length })),
   };
 }
 

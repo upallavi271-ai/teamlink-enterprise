@@ -31,3 +31,13 @@ button.dg-count:disabled{cursor:default}
 .dg-pick-empty{padding:8px 10px;color:var(--ink-soft,#53637a)}
 /* the key answers about one candidate (founder 2026-12-09) */
 .dg-key{background:var(--paper-sunk,#f6f8fb);border:1px solid var(--line,#dde3ec);border-radius:10px;padding:10px 12px}
+
+.dg-h{display:flex;align-items:baseline;gap:10px;font-size:14px;margin:6px 0 8px}
+.dg-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin:0 0 12px}
+.dg-group{background:var(--paper-sunk,#f6f8fb);border:1px solid var(--line,#dde3ec);border-radius:10px;padding:8px 14px 10px;min-width:0}
+/* one fact a line: the name on the left, the answer beside it */
+.dg-group .dg-facts{display:block;margin:0}
+.dg-group .dg-fact{display:grid;grid-template-columns:132px 1fr;gap:10px;padding:4px 0;border-top:1px solid var(--line,#e6ebf2)}
+.dg-group .dg-facts:first-of-type .dg-fact:first-child{border-top:0}
+.dg-group .dg-fact dd{margin:0;font-size:13px}
+.dg-group .dg-fact dt{font-size:12.5px}

@@ -610,8 +610,10 @@ const ids = (list) => list.map((x) => (x.a ? x.a.id : x.id));
 
 function filterOptions(c, base, every = base) {
   const hidden = HIDDEN_FILTERS[c.filterLayout || c.layout] || [];
-  // rows: which rows to count (default: live, in the ATS); distinct: count each value once per requirement
-  const facet = (key, valueOf, labelOf, { limit = 300, rows = base, distinct = null } = {}) => {
+  // rows: which rows to count (default: every step); distinct: count each value once per requirement
+  // every step counts (founder 2026-12-10: a person sent to 4 clients, but the Client list said only the one still in process): rejected,
+  // joined and left rows too, so each list agrees with the candidate box and the candidate list
+  const facet = (key, valueOf, labelOf, { limit = 300, rows = every, distinct = null } = {}) => {
     if (hidden.includes(key)) return null;
     const m = new Map();
     const seen = new Set();
@@ -645,7 +647,8 @@ function filterOptions(c, base, every = base) {
     tl: facet('tl', person('tl'), personLabel('tl')),
     recruiter: facet('recruiter', person('recruiter'), personLabel('recruiter')),
     bde: facet('bde', person('bde'), personLabel('bde')),
-    requirementId: facet('requirementId', (x) => x.a.requirementId, (x) => r(x).title || '—'),
+    // THE REQUIREMENT LIST (founder 2026-12-10: "dashboard lo reqs filter kuda vundali"): code, title and client, so two "Faculty requirement" can be told apart
+    requirementId: facet('requirementId', (x) => x.a.requirementId, (x) => [r(x).reqCode, r(x).title, x.internal ? 'TeamLink' : (r(x).client || {}).name].filter(Boolean).join(' · ') || '—', { limit: 1500, rows: every }),
     hiring: facet('hiring', (x) => (x.internal ? 'internal' : 'client'), (x) => (x.internal ? 'Internal hiring' : 'Client hiring')),
     priority: facet('priority', (x) => r(x).priority || null, (x) => r(x).priority),
     source: facet('source', (x) => (x.a.source && x.a.source.length <= 60 ? x.a.source : null), (x) => x.a.source),
@@ -2450,7 +2453,7 @@ function deptChoices(c, k) {
     const d = c.medAs && /^medical$/i.test(d0 || '') ? c.medAs : d0; // the Non IT desk sees the shared Medical jobs as Non IT Medical
     const v = d || '__none__';
     if (isTest(v)) return;
-    const e = m.get(v) || { value: v, label: d || 'No department', count: 0, jobs: 0 };
+    const e = m.get(v) || { value: v, label: d || 'No department', count: 0, jobs: 0, every: 0 };
     e[key] += 1;
     m.set(v, e);
   };
@@ -2459,6 +2462,8 @@ function deptChoices(c, k) {
     add(x.a.requirement && x.a.requirement.department, 'count');
   });
   k.w.reqs.forEach((r) => { if (isLiveReq(r) && reqMatches(k.w, r, c.f, ['department'])) add(r.department, 'jobs'); });
+  // a department with only finished work (rejected, joined, a closed requirement) is still listed (2026-12-10)
+  k.all.forEach((x) => { if (rowMatches(x, c.f, ['department'])) add(x.a.requirement && x.a.requirement.department, 'every'); });
   const out = [...m.values()].sort((x, y) => (x.value === '__none__') - (y.value === '__none__') || y.count - x.count || y.jobs - x.jobs || String(x.label).localeCompare(String(y.label)));
   MPH.parseMulti(c.dept || c.f.department).forEach((pd) => { if (!m.has(pd)) out.push({ value: pd, label: pd === '__none__' ? 'No department' : pd, count: 0, jobs: 0 }); });
   return out;
@@ -2678,12 +2683,21 @@ function rejectionsBox(c, b, sel) {
     byCand.get(x.a.candidateId).push(x);
   });
   const TOP = 40;
+  // the latest rejection: its day and whose decision it was (founder 2026-12-10: "ey date na reject ayyaru, evaru reject chesaro kuda teliyali")
+  const lastRej = (rows) => {
+    let best = null;
+    rows.forEach((x) => { const at = rejectedAt(x); if (Number.isFinite(at) && (!best || at > best.at)) best = { at, x }; });
+    if (!best) return null;
+    const sd = rejectionSide(best.x);
+    return { on: NA.istDay(best.at), by: sd === 'TL' ? 'Team lead' : sd === 'Not recorded' ? null : sd };
+  };
   const reqs = [...byReq.entries()].sort((p, q) => q[1].length - p[1].length).slice(0, TOP).map(([rid, rows], i) => {
     const r = rows[0].a.requirement || {};
     const sides = { Client: 0, TeamLink: 0, Candidate: 0, 'Not recorded': 0 };
+    const last = lastRej(rows);
     rows.forEach((x) => { const sd = rejectionSide(x); sides[REJ_GROUP[sd] || 'TeamLink'] += 1; });
     return {
-      id: rid, code: r.reqCode || null, title: r.title || '—', client: clientOf(rows[0]), n: rows.length, sides,
+      id: rid, code: r.reqCode || null, title: r.title || '—', client: clientOf(rows[0]), n: rows.length, sides, last,
       drill: addSet(b, `rejbox-req-${i}`, { kind: 'app', title: `Rejected on ${r.reqCode || r.title || 'this requirement'} (${fmtN(rows.length)})`, ids: ids(rows) }),
     };
   });
@@ -2698,7 +2712,7 @@ function rejectionsBox(c, b, sel) {
   // count ani filter pedithey, count & vati details raavali"); each count opens that person's rejections
   const people = repeat.map(([cid, rows]) => ({ cid, rows, clients: [...new Set(rows.map(clientOf))] }))
     .sort((p, q) => (q.rows.length - p.rows.length) || (q.clients.length - p.clients.length) || String(p.rows[0].cand || '').localeCompare(String(q.rows[0].cand || '')))
-    .map((p) => ({ id: p.cid, name: p.rows[0].cand || 'Candidate', n: p.rows.length, clientCount: p.clients.length, clients: p.clients.slice(0, 6), drill: `rejbox-c:${p.cid}` }));
+    .map((p) => ({ id: p.cid, name: p.rows[0].cand || 'Candidate', n: p.rows.length, clientCount: p.clients.length, clients: p.clients.slice(0, 6), last: lastRej(p.rows), drill: `rejbox-c:${p.cid}` }));
   return {
     id: 'rejections-all', type: 'rejections', size: 'full', title: 'Rejections — by requirement and by person',
     basis: 'All dates · follows the filters above',
@@ -4079,6 +4093,8 @@ async function homeList(user, b, setId, q = {}) {
             detail: rec.detail || null,
             clientSaid: rec.clientSaid || null,
             at: rec.fromStage || null,
+            // WHICH DAY AND WHO (founder 2026-12-10: "ey date na reject ayyaru ani kuda teliyali, evaru reject chesaro kuda teliyali")
+            ...(() => { const x = require('./reqPeople').rejectedOf(rec); return { on: x.on, side: x.side, who: x.by, sheet: x.sheet }; })(), // eslint-disable-line global-require
           };
         });
       }
@@ -4380,7 +4396,29 @@ async function pendingLoad(user, { by = 'recruiter', fresh = false } = {}) {
   return { today: w.today, builtAt: w.builtAt, people, notMoving, live, world: w };
 }
 
+// EVERY DROPDOWN FOLLOWS WHAT IS PICKED (founder 2026-12-10: "nenu qualification select chesukunnappudu, prathi drop down dhaani related ey
+// vundali"): the dashboard's own rows and requirements for these filters, for the dropdowns that get their choices elsewhere (the Candidates and
+// Requirements filter rows, Location / Experience / Notice ...). null = no filter picked. except: the filters a dropdown must not count itself by.
+async function narrowTo(user, query, { force = false } = {}) {
+  const q = { ...(query || {}) };
+  ['range', 'from', 'to', 'asUser', 'fresh'].forEach((k) => { delete q[k]; });
+  const c = await context(user, { query: q });
+  const picked = !!(Object.keys(c.f).length || c.f.__more || c.f.__req || c.f.__cand);
+  if (!picked && !force) return null;
+  const w = await worldFor(user);
+  const testViewer = isTest(`${user.name || ''} ${user.email || ''}`);
+  const all = w.rows.filter((x) => testViewer || !isTest(x.cand));
+  return {
+    rows: (except = []) => all.filter((x) => rowMatches(x, c.f, except)).map((x) => x.a),
+    reqs: (except = []) => w.reqs.filter((r) => reqMatches(w, r, c.f, except)),
+    // every requirement on the page: the login's own, and the ones their candidates are on (2026-12-10: a candidate sent to 4 clients gave
+    // a list of 1, because the other 3 jobs are named to somebody else)
+    reqIds: () => new Set([...w.reqs.filter((r) => reqMatches(w, r, c.f)).map((r) => r.id), ...all.filter((x) => rowMatches(x, c.f)).map((x) => x.a.requirementId)].filter(Boolean)),
+  };
+}
+
 module.exports = {
+  narrowTo,
   pendingLoad, personGroups,
   forgetBoards, healthDot, buildHome, buildHomeCached, homeList, exportTable, publicHome, closeStale, layoutOf, worldFor, STALE_TARGETS, STEP_WORDS, stepWord, DUE_WORDS,
   warmCompanyWorld, // utils/candidateWarmup.js runs after it (the dashboard is the first page)

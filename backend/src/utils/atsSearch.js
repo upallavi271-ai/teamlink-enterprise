@@ -160,7 +160,7 @@ function rank(rows, toks, nameOf) {
 const dayOf = (d) => H.istDay(d);
 
 // ---- the filters of the full results page ----------------------------------------------------------------------------------------------
-const BY = ['name', 'client', 'requirement', 'recruiter', 'tl', 'bde'];
+const BY = ['name', 'profile', 'client', 'requirement', 'recruiter', 'tl', 'bde'];
 // Type, Status / step and Owner take SEVERAL values (a comma list, OR inside one filter; founder 2026-11-20)
 const MPS = require('./multiParam');
 const listOf = (v) => MPS.parseMulti(v);
@@ -383,7 +383,8 @@ async function clientsGroup(user, v, ctx) {
   const { toks, text, take, full, f } = ctx;
   if (!ctx.clientDesk) return { rows: [], count: 0 };
   const CS = require('./clientSearch'); // eslint-disable-line global-require
-  const browse = !toks.length;
+  const rel = ctx.relClients || new Map();
+  const browse = !toks.length && !ctx.qual;
   const fields = ['name', 'legalName', 'clientCode', 'location', 'gst', 'contactName', 'secondaryContactName', 'contactEmail', 'secondaryContactEmail'];
   const digits = phoneLike(text) ? digitsOf(text) : '';
   const perTok = [];
@@ -394,8 +395,9 @@ async function clientsGroup(user, v, ctx) {
   }
   const phoneHit = digits ? await phoneIds('Client', ['contactPhone', 'secondaryContactPhone', 'billingContactPhone'], digits) : [];
   const idLike = idLikeOf(text);
-  const arms = [{ AND: perTok }, ...(phoneHit.length ? [{ id: { in: phoneHit } }] : []), ...(/^cl[-\s#:]/i.test(text) && idLike ? [{ id: idLike }, { id: { endsWith: idLike } }] : [])];
+  const arms = [...(perTok.length ? [{ AND: perTok }] : []), ...(rel.size ? [{ id: { in: [...rel.keys()] } }] : []), ...(phoneHit.length ? [{ id: { in: phoneHit } }] : []), ...(/^cl[-\s#:]/i.test(text) && idLike ? [{ id: idLike }, { id: { endsWith: idLike } }] : [])];
   const scope = SC.clientWhere(user);
+  if (!browse && !arms.length) return { rows: [], count: 0 };
   const extra = [...dateWhere(f), ...(f.dept ? [{ ownerDepartment: deptIs(f.dept) }] : []), ...(f.loc ? [{ location: { contains: f.loc } }] : []), ...(f.client ? [{ name: { contains: f.client } }] : []),
   ];
   // THE PERSON'S CLIENTS (founder 2026-12-01: "maneesha 2026 report" listed all 251 clients - the names map was empty with no typed words):
@@ -412,14 +414,30 @@ async function clientsGroup(user, v, ctx) {
   let where = { AND: [...(browse ? [] : [{ OR: arms }]), scope, ...extra] };
   let fuzzy = false;
   const cSel = { id: true, name: true, clientCode: true, location: true, contactName: true, agreementStatus: true };
-  let rows = await prisma.client.findMany({ where, select: cSel, orderBy: browse ? { createdAt: 'desc' } : { name: 'asc' }, take: Math.max(take * 3, 60) });
+  let rows = await prisma.client.findMany({ where, select: cSel, orderBy: browse ? { createdAt: 'desc' } : { name: 'asc' }, take: rel.size ? 400 : Math.max(take * 3, 60) });
   if (!rows.length && !browse) {
     const fz = await fuzzyIds('Client', ['name'], toks.map((x) => x.t), 40);
     if (fz.length) { where = { AND: [{ id: { in: fz } }, scope, ...extra] }; fuzzy = true; rows = await prisma.client.findMany({ where, select: cSel, take: 60 }); }
   }
-  ctx.links.clientIds = rows.map((r) => r.id).slice(0, 200); // the candidates of these clients are listed with the candidates
+  // a client listed only because one of its requirements matched never brings all its candidates with it
+  const relOnly = new Set();
+  if (rel.size && toks.length) {
+    const named = new Set((await prisma.client.findMany({ where: { AND: [{ AND: perTok }, { id: { in: rows.map((r) => r.id) } }] }, select: { id: true } })).map((r) => r.id));
+    rows.forEach((r) => { if (!named.has(r.id) && rel.has(r.id)) relOnly.add(r.id); });
+  } else if (rel.size) rows.forEach((r) => { if (rel.has(r.id)) relOnly.add(r.id); });
+  ctx.links.clientIds = rows.map((r) => r.id).filter((id) => !relOnly.has(id)).slice(0, 200); // the candidates of these clients are listed with the candidates
   ctx.links.clientNames = new Map(rows.map((r) => [r.id, r.name]));
   rows = browse ? rows : rank(rows, toks, (r) => r.name);
+  if (relOnly.size) { // the clients named in the words first, then the related ones: those asking for it, then the most people
+    const score = (r) => { const o = rel.get(r.id); return relOnly.has(r.id) ? o.asks * 10000 + o.people + o.n : 1e9; };
+    rows = rows.map((r, i) => [r, i]).sort((a, b) => score(b[0]) - score(a[0]) || a[1] - b[1]).map((x) => x[0]);
+  }
+  const relWhy = (r) => {
+    if (!relOnly.has(r.id)) return [];
+    const o = rel.get(r.id);
+    if (!ctx.qual) return [`${o.n} matching requirement${o.n === 1 ? '' : 's'}`];
+    return [o.asks ? `asks for ${ctx.qual.label} in ${o.asks} requirement${o.asks === 1 ? '' : 's'}` : null, o.people ? `${o.people} ${ctx.qual.label} profile${o.people === 1 ? '' : 's'}` : null].filter(Boolean);
+  };
   const count = full ? await prisma.client.count({ where }) : rows.length;
   const shown = rows.slice(0, full ? take : take + 1);
   const ids = shown.map((x) => x.id);
@@ -434,8 +452,8 @@ async function clientsGroup(user, v, ctx) {
       return {
         type: 'client', id: x.id, name: x.name, title: x.name, code: x.clientCode || null, location: x.location || null,
         requirements: full ? mine.length : undefined, open: full ? mine.filter((k) => !['CLOSED', 'DRAFT'].includes(k.status)).length : undefined,
-        matchedOldName: !browse && !fuzzy && !toks.every((tok) => `${lower} ${String(x.contactName || '').toLowerCase()} ${String(x.clientCode || '').toLowerCase()} ${String(x.location || '').toLowerCase()}`.includes(tok.t)), // not in the name or the contact: it was an old name
-        via: viaOf(toks, { 'contact person': x.contactName, code: x.clientCode, location: x.location }),
+        matchedOldName: !browse && !fuzzy && !relOnly.has(x.id) && !toks.every((tok) => `${lower} ${String(x.contactName || '').toLowerCase()} ${String(x.clientCode || '').toLowerCase()} ${String(x.location || '').toLowerCase()}`.includes(tok.t)), // not in the name or the contact: it was an old name
+        via: [...viaOf(toks, { 'contact person': x.contactName, code: x.clientCode, location: x.location }), ...relWhy(x)],
         sub: [x.clientCode, x.location, x.contactName && viaOf(toks, { c: x.contactName }).length ? `contact ${x.contactName}` : null, full ? `${mine.length} requirements` : null].filter(Boolean).join(' · '),
         to: `/clients/${x.id}?tab=history`, recordTo: `/clients/${x.id}`,
         ...(full ? (() => { const t = mergeTeams([...mine.map((k) => teams.get(k.id)).filter(Boolean), { bde: owners.get(x.id) ? [owners.get(x.id)] : [], tl: [], recruiters: [] }]); return { team: t, teamLine: teamLine(t) }; })() : {}),
@@ -446,24 +464,32 @@ async function clientsGroup(user, v, ctx) {
 
 // the requirements whose title / code / location / skills / client name match every word (cheap; the candidates of these are listed with the candidates)
 async function requirementOwnIds(user, ctx) {
-  const { toks, text } = ctx;
-  if (!toks.length) return [];
+  const { toks, text, qual } = ctx;
+  if (!toks.length) return qual ? [...qual.asking] : [];
   const CS = require('./clientSearch'); // eslint-disable-line global-require
   const perTok = [];
   for (const tok of toks) { // eslint-disable-line no-restricted-syntax
     // eslint-disable-next-line no-await-in-loop
-    perTok.push({ OR: [...['title', 'reqCode', 'location', 'skills'].map((c) => ({ [c]: { contains: tok.t } })), ...(tok.alt ? [{ title: { contains: tok.alt } }] : []), await CS.clientRelationTerm(tok.t)] });
+    perTok.push({ OR: [...['title', 'reqCode', 'location', 'skills', 'education'].map((c) => ({ [c]: { contains: tok.t } })), ...(tok.alt ? [{ title: { contains: tok.alt } }] : []), await CS.clientRelationTerm(tok.t)] });
   }
   const idLike = idLikeOf(text);
   const rows = await prisma.requirement.findMany({ where: { AND: [{ OR: [{ AND: perTok }, ...(idLike ? [{ id: idLike }] : [])] }, SC.requirementWhere(user)] }, select: { id: true, reqCode: true, title: true }, take: 200 });
   rows.forEach((r) => ctx.links.reqLabels.set(r.id, r.reqCode || r.title));
+  // ANY KEYWORD (founder 2026-12-10): most of a requirement's facts are written in its details; a word of 4+ letters found there lists the
+  // requirement too, after the ones above, and never brings its candidates with it
+  if (ctx.full && toks.every((tok) => tok.t.length >= 4 && !/\d/.test(tok.t))) {
+    const ownIds = new Set(rows.map((r) => r.id));
+    const soft = await prisma.requirement.findMany({ where: { AND: [...toks.map((tok) => ({ description: { contains: tok.t } })), SC.requirementWhere(user)] }, select: { id: true }, orderBy: { createdAt: 'desc' }, take: 200 });
+    ctx.links.reqSoft = soft.map((r) => r.id).filter((id) => !ownIds.has(id));
+  }
   return rows.map((r) => r.id);
 }
 
 async function requirementsGroup(user, v, ctx) {
-  const { toks, take, full, f, links } = ctx;
-  const browse = !toks.length;
+  const { toks, take, full, f, links, qual } = ctx;
+  const browse = !toks.length && !qual;
   const scope = SC.requirementWhere(user);
+  const soft = new Set(links.reqSoft);
   const sts = listOf(f.status).filter((x) => ['open', 'closed'].includes(x));
   const extra = [...dateWhere(f), ...(f.owner ? [{ OR: listOf(f.owner).flatMap((o) => [{ recruiterId: o }, { tlId: o }, { bdeId: o }]) }] : []),
     ...(sts.length ? [{ OR: sts.map((st) => (st === 'open' ? { status: { notIn: ['CLOSED', 'DRAFT'] } } : { status: 'CLOSED' })) }] : []),
@@ -475,7 +501,8 @@ async function requirementsGroup(user, v, ctx) {
   if (links.tl.length) linkArms.push({ tlId: { in: links.tl } });
   if (links.bde.length) linkArms.push({ bdeId: { in: links.bde } });
   // only through an application this login may see (a BDE never learns that a candidate still at recruiter review applied to their job)
-  if (links.directIds.length) linkArms.push({ applications: { some: { AND: [{ candidateId: { in: links.directIds.slice(0, 200) } }, SC.applicationWhere(user)] } } });
+  if (soft.size) linkArms.push({ id: { in: [...soft] } });
+  if (qual && !toks.length) { if (qual.on.size) linkArms.push({ id: { in: [...qual.on.keys()] } }); } else if (links.directIds.length) linkArms.push({ applications: { some: { AND: [{ candidateId: { in: links.directIds.slice(0, 200) } }, SC.applicationWhere(user)] } } });
   const arms = [...(own.size ? [{ id: { in: [...own] } }] : []), ...linkArms];
   if (!browse && !arms.length) {
     const fz = await fuzzyIds('Requirement', ['title'], toks.map((x) => x.t), 40);
@@ -490,10 +517,12 @@ async function requirementsGroup(user, v, ctx) {
     if (links.rec.some((u) => u === r.recruiterId || String(r.recruiterIds || '').includes(u))) by.push('recruiter');
     if (links.tl.includes(r.tlId)) by.push('tl');
     if (links.bde.includes(r.bdeId)) by.push('bde');
-    if (!by.length && !browse) by.push('candidate');
+    if (!by.length && !browse) by.push(soft.has(r.id) ? 'details' : 'candidate');
     return by;
   };
-  let ordered = [...idRows.filter((r) => own.has(r.id)), ...idRows.filter((r) => !own.has(r.id))];
+  const others = idRows.filter((r) => !own.has(r.id));
+  if (qual && !toks.length) others.sort((a, b) => (qual.on.get(b.id) || 0) - (qual.on.get(a.id) || 0)); // the requirement with the most of these people first
+  let ordered = [...idRows.filter((r) => own.has(r.id)), ...others];
   if (f.by) ordered = ordered.filter((r) => matchedOf(r).includes(f.by));
   const count = ordered.length;
   const start = full ? ctx.offset : 0;
@@ -519,7 +548,10 @@ async function requirementsGroup(user, v, ctx) {
       if (m.includes('recruiter')) via.push(`recruiter ${nameOf(links.rec.find((u) => u === r.recruiterId || String(r.recruiterIds || '').includes(u)))}`);
       if (m.includes('tl')) via.push(`TL ${nameOf(r.tlId)}`);
       if (m.includes('bde')) via.push(`BDE ${nameOf(r.bdeId)}`);
-      if (m.includes('candidate')) via.push('a candidate you searched applied to it');
+      if (m.includes('details')) via.push('written in its details');
+      if (qual && qual.asking.has(r.id)) via.push(`asks for ${qual.label}`);
+      if (qual && qual.on.get(r.id)) via.push(`${qual.on.get(r.id)} ${qual.label} profile${qual.on.get(r.id) === 1 ? '' : 's'} on it`);
+      else if (m.includes('candidate')) via.push('a candidate you searched applied to it');
       return {
         type: 'requirement', id: r.id, reqCode: r.reqCode, title: r.title, name: r.title, code: r.reqCode || null, status: r.status, statusLabel: V.requirementStatusLabel(r.status), openings: r.openings,
         client: H.clientNameOf(r), clientId: r.clientId, matchedBy: m, via: via.filter((x) => !/^recruiter $|^TL $|^BDE $/.test(x)),
@@ -539,12 +571,14 @@ async function candidatesGroup(user, v, ctx) {
   const { toks, take, full, f, links } = ctx;
   if (['external', 'none', 'accounts'].includes(v.kind)) return { rows: [], count: 0 };
   const limited = v.bdeTeam || v.kind === 'bde';
-  const browse = !toks.length;
+  const { qual } = ctx;
+  if (qual && !qual.people.size) return { rows: [], count: 0 };
+  const browse = !toks.length && !qual;
   const CI = require('./candidateSearchIndex'); // eslint-disable-line global-require
   const cf = await candidateFilters(v, f, limited);
   const scope = SC.candidateWhere(user);
   const scoped = JSON.stringify(scope) !== '{}';
-  const select = { id: true, name: true, phone: true, email: true, currentCompany: true, currentDesignation: true, location: true, skills: true, createdAt: true };
+  const select = { id: true, name: true, phone: true, email: true, currentCompany: true, currentDesignation: true, location: true, skills: true, createdAt: true, education: true, specialization: true, experienceYears: true };
   const offset = full ? ctx.offset : 0;
   const withTest = H.testViewer(user);
   let ordered = [];
@@ -560,14 +594,14 @@ async function candidatesGroup(user, v, ctx) {
     ordered = rows.map((r) => r.id);
   } else {
     const direct = links.directIds;
-    direct.forEach((id) => add(id, 'name'));
+    direct.forEach((id) => add(id, qual && !toks.length ? 'profile' : 'name'));
     const arms = [];
     if (links.clientIds.length) arms.push({ requirement: { clientId: { in: links.clientIds } } });
     if (links.reqOwn.length) arms.push({ requirementId: { in: links.reqOwn } });
     if (links.rec.length) arms.push({ ownerRecruiterId: { in: links.rec } });
     if (links.tl.length) arms.push({ requirement: { tlId: { in: links.tl } } });
     if (links.bde.length) arms.push({ requirement: { bdeId: { in: links.bde } } });
-    if (arms.length) {
+    if (arms.length && !(qual && !toks.length)) {
       linkedApps = await prisma.application.findMany({
         where: { AND: [{ OR: arms }, SC.applicationWhere(user)] },
         select: { candidateId: true, requirementId: true, ownerRecruiterId: true, requirement: { select: { clientId: true, tlId: true, bdeId: true } } }, orderBy: { updatedAt: 'desc' }, take: 20000,
@@ -583,7 +617,8 @@ async function candidatesGroup(user, v, ctx) {
     }
     const seen = new Set();
     const union = [];
-    [...direct, ...linkedApps.map((a) => a.candidateId)].forEach((id) => { if (!seen.has(id)) { seen.add(id); union.push(id); } });
+    // with a qualification in the words, only the people who have it (the right client, the wrong qualification is left out)
+    [...direct, ...linkedApps.map((a) => a.candidateId)].forEach((id) => { if (!seen.has(id) && (!qual || qual.people.has(id))) { seen.add(id); union.push(id); } });
     let valid = union;
     if (scoped || cf.length) {
       const ok = new Set();
@@ -593,7 +628,7 @@ async function candidatesGroup(user, v, ctx) {
       }
       valid = union.filter((id) => ok.has(id));
     }
-    if (!valid.length) {
+    if (!valid.length && !qual) {
       const fz = await CI.fuzzyIds(toks, 60);
       if (fz && fz.length) {
         const rows = await prisma.candidate.findMany({ where: { AND: [{ id: { in: fz } }, scope, ...cf] }, select: { id: true } });
@@ -658,8 +693,8 @@ async function candidatesGroup(user, v, ctx) {
         applications: mine.length, rejected: mine.filter((a) => a.stage === 'REJECTED').length, joined: mine.filter((a) => H.JOINED.includes(a.stage) && !V.leftAfterJoining(a)).length,
         selected: mine.filter((a) => ['SELECTED', 'OFFER', 'OFFER_ACCEPTED'].includes(a.stage)).length, step: last ? stageWord(last) : null,
         matchedBy: [...(matchedBy.get(r.id) || (browse ? [] : ['name']))],
-        via: [...new Set([...(direct ? viaOf(toks, { skills: r.skills, company: limited ? '' : r.currentCompany, location: limited ? '' : r.location, email: v.contact ? r.email : '' }) : []), ...why])].slice(0, 4),
-        sub: [v.contact ? r.phone : null, limited ? null : r.currentDesignation, limited ? null : r.currentCompany, last ? `${last.requirement ? last.requirement.title : ''} · ${stageWord(last)}` : null].filter(Boolean).join(' · '),
+        via: [...new Set([...(direct ? viaOf(toks, { skills: r.skills, company: limited ? '' : r.currentCompany, location: limited ? '' : r.location, qualification: limited ? '' : `${r.education || ''} ${r.specialization || ''}`, email: v.contact ? r.email : '' }) : []), ...why])].slice(0, 4),
+        sub: [v.contact ? r.phone : null, ...(qual ? [[r.education, r.specialization].filter(Boolean).join(' '), r.experienceYears === 0 ? 'Fresher' : r.experienceYears ? `${r.experienceYears} yrs` : null] : []), limited ? null : r.currentDesignation, limited ? null : r.currentCompany, last ? `${last.requirement ? last.requirement.title : ''} · ${stageWord(last)}` : null].filter(Boolean).join(' · '),
         to: `/ats/history/candidate/${r.id}`, recordTo: `/candidates/${r.id}`,
       };
     }),
@@ -848,6 +883,44 @@ async function otherGroup(user, v, ctx) {
 }
 
 // ---- the answer ------------------------------------------------------------------------------------------------------------------------------
+const none = async () => ({ rows: [], count: 0 });
+
+// FRESHERS / M.TECH / 5+ YEARS ... (utils/searchQualify.js): the people who fit, the requirements that ask for it, the requirements those people are on
+async function qualified(user, v, qr, limited) {
+  const SQ = require('./searchQualify'); // eslint-disable-line global-require
+  // a BDE's search reads a candidate's name and skills only (candidatesGroup): for them, the requirements and the clients
+  const people = new Set(limited || ['external', 'none', 'accounts'].includes(v.kind) ? [] : await SQ.peopleIds(qr.quals, qr.any));
+  const reqs = await prisma.requirement.findMany({ where: SC.requirementWhere(user), select: { id: true, title: true, education: true, experience: true, description: true } });
+  const asking = new Set(reqs.filter((r) => SQ.asks(r, qr.quals, qr.any)).map((r) => r.id));
+  // how many of these people each requirement has (only applications this login may see)
+  const on = new Map();
+  if (people.size) {
+    const apps = await prisma.application.findMany({ where: SC.applicationWhere(user), select: { candidateId: true, requirementId: true } });
+    apps.forEach((a) => { if (people.has(a.candidateId)) on.set(a.requirementId, (on.get(a.requirementId) || 0) + 1); });
+  }
+  return { people, asking, on, label: qr.quals.map((x) => x.label).join(qr.any ? ' / ' : ' + ') };
+}
+// the clients of the requirements a search found: clientId -> why it is listed
+async function relatedClients(user, ctx) {
+  const { links, qual, toks } = ctx;
+  const out = new Map();
+  if (!ctx.clientDesk) return out;
+  const ids = [...new Set([...links.reqOwn, ...links.reqSoft, ...(qual && !toks.length ? [...qual.on.keys()] : [])])];
+  for (let i = 0; i < ids.length; i += 900) {
+    // eslint-disable-next-line no-await-in-loop
+    const rows = await prisma.requirement.findMany({ where: { AND: [{ id: { in: ids.slice(i, i + 900) } }, SC.requirementWhere(user)] }, select: { id: true, clientId: true } });
+    rows.forEach((r) => {
+      if (!r.clientId) return;
+      if (!out.has(r.clientId)) out.set(r.clientId, { asks: 0, people: 0, n: 0 });
+      const o = out.get(r.clientId);
+      o.n += 1;
+      if (qual && qual.asking.has(r.id)) o.asks += 1;
+      if (qual) o.people += qual.on.get(r.id) || 0;
+    });
+  }
+  return out;
+}
+
 async function search(user, textIn, opts = {}) {
   const text = String(textIn || '').normalize('NFC').trim().slice(0, 100);
   const full = opts.mode !== 'type';
@@ -862,7 +935,13 @@ async function search(user, textIn, opts = {}) {
   const clientDesk = !!(await can(user, 'ats', 'clients', 'Client List', 'view'));
   // PLAIN WORDS (utils/searchIntent.js): "vcare 2026 joined profiles" -> client vcare, joined, joining date in 2026, candidates and joinings.
   // The page's own filters always win over what is read from the words.
-  const intent = await require('./searchIntent').read(user, text).catch(() => ({ rest: text, params: {}, said: [] })); // eslint-disable-line global-require
+  // QUALIFICATION AND EXPERIENCE FIRST (utils/searchQualify.js): "freshers, M.Tech qualification" is not a name; what is left is read as before
+  const qr = require('./searchQualify').read(text); // eslint-disable-line global-require
+  const lone = qr.quals.length && qr.rest && !/\s/.test(qr.rest); // one word left ("joined"): still read as a plain word
+  const left = lone ? `${qr.rest} list` : qr.rest;
+  const intent = await require('./searchIntent').read(user, qr.quals.length ? left : text).catch(() => ({ rest: qr.quals.length ? left : text, params: {}, said: [] })); // eslint-disable-line global-require
+  if (lone && intent.rest === left) intent.rest = qr.rest;
+  if (qr.quals.length) intent.said = [...qr.quals.map((x) => x.label), ...(intent.said || [])];
   const merged = { ...intent.params };
   Object.entries(opts || {}).forEach(([k, val]) => { if (val !== undefined && val !== null && val !== '') merged[k] = val; });
   const f = filtersOf(merged);
@@ -876,40 +955,48 @@ async function search(user, textIn, opts = {}) {
   }
   const words = intent.rest;
   const toks = words.length >= 2 ? expand(tokensOf(words)) : [];
-  if (!toks.length && !hasFilters(f)) return { ...empty, clientsAllowed: clientDesk };
+  if (!toks.length && !hasFilters(f) && !qr.quals.length) return { ...empty, clientsAllowed: clientDesk };
   const v = await P.viewerOf(user);
   const links = {
-    names: new Map(), rec: [], tl: [], bde: [], clientIds: [], clientNames: new Map(), reqOwn: [], reqLabels: new Map(), directIds: [],
+    names: new Map(), rec: [], tl: [], bde: [], clientIds: [], clientNames: new Map(), reqOwn: [], reqSoft: [], reqLabels: new Map(), directIds: [],
   };
   const only = GROUP_ORDER.includes(opts.group) ? opts.group : null; // a page of ONE group (Show more)
   const limited = v.bdeTeam || v.kind === 'bde';
   const ctx = {
     toks, text: words, take, full, clientDesk, f, links, offset: only ? offset : 0,
     namedIds: !(opts && opts.owner) && Array.isArray(intent.named) ? intent.named : [], // the people the plain words named (searchIntent.js)
+    qual: null, relClients: new Map(),
   };
+  if (qr.quals.length) ctx.qual = await qualified(user, v, qr, limited);
   const timed = (name, fn) => { const t0 = Date.now(); return fn().then((r) => { if (process.env.SEARCH_TIMING) console.log(`[search] ${name} ${Date.now() - t0} ms`); return r; }); }; // eslint-disable-line no-console
   // phase 1: who and what the words name (small tables), and the candidates whose own name / number matches
   const CI = require('./candidateSearchIndex'); // eslint-disable-line global-require
   const direct = async () => {
+    if (!toks.length && ctx.qual) { links.directIds = [...ctx.qual.people]; return; }
     if (!toks.length || ['external', 'none', 'accounts'].includes(v.kind)) return;
     const cols = limited ? ['basic'] : ['basic', 'more', ...(v.contact ? ['contact'] : [])];
     const ids = await CI.ids({
-      tokens: toks, cols, digits: v.contact && phoneLike(text) ? digitsOf(text) : '', idLike: idLikeOf(text), limit: 2000,
+      tokens: toks, cols, digits: v.contact && phoneLike(text) ? digitsOf(text) : '', idLike: idLikeOf(text), limit: ctx.qual ? 20000 : 2000,
     });
     if (ids === null) { // no index (should not happen): the plain scan
       const builders = (limited ? ['name', 'skills'] : ['name', 'skills', 'currentCompany', 'currentDesignation', 'location', ...(v.contact ? ['email'] : [])]).map((c) => has(c));
       links.directIds = (await prisma.candidate.findMany({ where: allWordsX(toks, builders), select: { id: true }, take: 2000 })).map((r) => r.id);
     } else links.directIds = ids;
+    if (ctx.qual) links.directIds = links.directIds.filter((id) => ctx.qual.people.has(id));
   };
   const [people, clients] = await Promise.all([
-    timed('people', () => peopleGroup(user, v, ctx)), timed('clients', () => clientsGroup(user, v, ctx)),
-    timed('reqOwn', async () => { links.reqOwn = await requirementOwnIds(user, ctx); }), timed('direct', direct),
+    timed('people', () => peopleGroup(user, v, ctx)),
+    // the requirements first: their clients are listed with the clients (founder 2026-12-10: any keyword brings its related clients too)
+    timed('reqOwn', async () => { links.reqOwn = await requirementOwnIds(user, ctx); ctx.relClients = full ? await relatedClients(user, ctx) : new Map(); }).then(() => timed('clients', () => clientsGroup(user, v, ctx))),
+    timed('direct', direct),
   ]);
   // phase 2
   const sized = (g) => (only && only !== g ? { ...ctx, take: 1 } : (!typeHas(f, g) && !only ? { ...ctx, take: 1 } : ctx));
   const [requirements, candidates, events, money, other] = await Promise.all([
     timed('requirements', () => requirementsGroup(user, v, sized('requirements'))), timed('candidates', () => candidatesGroup(user, v, sized('candidates'))),
-    timed('events', () => eventsGroup(user, v, sized('events'))), timed('money', () => moneyGroup(user, v, sized('money'))), timed('other', () => otherGroup(user, v, sized('other'))),
+    // a qualification ("freshers") asks for people, requirements and clients, not for every interview and invoice there is
+    ctx.qual ? none() : timed('events', () => eventsGroup(user, v, sized('events'))),
+    ctx.qual ? none() : timed('money', () => moneyGroup(user, v, sized('money'))), ctx.qual ? none() : timed('other', () => otherGroup(user, v, sized('other'))),
   ]);
   const byId = {
     people, clients, requirements, candidates, events, money, other,
@@ -930,7 +1017,7 @@ async function search(user, textIn, opts = {}) {
   const facets = full ? {
     type: GROUP_ORDER.map((id) => ({ value: id, label: GROUP_TITLES[id], count: counts[id] })).filter((o) => o.count > 0),
     status: candidates.facets ? [['joined', 'Joined'], ['selected', 'Selected'], ['dropped', 'Dropped'], ['rejected', 'Rejected'], ['active', 'In process']].map(([value, label]) => ({ value, label, count: candidates.facets.status[value] || 0 })) : undefined,
-    by: candidates.facets ? BY.map((value) => ({ value, label: { name: 'Name / number', client: 'Client', requirement: 'Requirement', recruiter: 'Recruiter', tl: 'TL', bde: 'BDE' }[value], count: candidates.facets.matched[value] || 0 })).filter((o) => o.count > 0) : undefined,
+    by: candidates.facets ? BY.map((value) => ({ value, label: { name: 'Name / number', profile: 'Qualification / experience', client: 'Client', requirement: 'Requirement', recruiter: 'Recruiter', tl: 'TL', bde: 'BDE' }[value], count: candidates.facets.matched[value] || 0 })).filter((o) => o.count > 0) : undefined,
   } : {};
   return {
     q: text,

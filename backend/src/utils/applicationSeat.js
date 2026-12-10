@@ -46,6 +46,10 @@ function load() {
   const seatsOfPeople = prisma.$queryRawUnsafe(`SELECT e."userId" AS uid, p."code" AS code, pa."fromDate" AS f FROM "PositionAssignment" pa
       JOIN "Position" p ON p."id" = pa."positionId" JOIN "Employee" e ON e."id" = pa."employeeId"
       WHERE e."userId" IS NOT NULL AND p."code" LIKE 'EDU-%' ORDER BY pa."fromDate" ASC`).catch(() => []);
+  // profiles on hold that had already been put in front of the client (scope.js bdeStageWhere): the client manager's lists show them, so
+  // their profile page opens too (founder 2026-12-10: "listed, but the page says not open to you")
+  const heldOf = prisma.$queryRawUnsafe(`SELECT DISTINCT e."applicationId" AS id FROM "ApplicationStageEvent" e JOIN "Application" a ON a."id" = e."applicationId"
+      WHERE a."stage" = 'HOLD' AND e."toStage" IN ('SHARED_WITH_CLIENT', 'CLIENT_REVIEW', 'CLIENT_SHORTLISTED')`).catch(() => []);
   JOB = prisma.$queryRawUnsafe(`SELECT f."applicationId" AS id, f."ownerPositionCode" AS code, f."createdAt" AS t FROM "ApplicationFollowUp" f
       WHERE f."ownerPositionCode" IS NOT NULL AND UPPER(COALESCE(f."ownerRole", '')) NOT IN ('BDE', 'TL')`)
     .then((rows) => {
@@ -73,10 +77,10 @@ function load() {
         seatOf.set(id, seat);
         if (seat) { if (!byCode.has(seat)) byCode.set(seat, []); byCode.get(seat).push(id); }
       });
-      return seatsOfPeople.then((ps) => {
+      return Promise.all([seatsOfPeople, heldOf]).then(([ps, held]) => {
         const eduSeatOfUser = new Map(); // the person's latest Education seat (a profile with no seat yet takes its owner's team)
         ps.forEach((r) => eduSeatOfUser.set(r.uid, normSeat(r.code)));
-        MAP = { at: Date.now(), seatOf, byCode, eduSeatOfUser, spellings, touched };
+        MAP = { at: Date.now(), seatOf, byCode, eduSeatOfUser, spellings, touched, heldShared: new Set(held.map((r) => r.id)) };
         return MAP;
       });
     })
@@ -133,6 +137,11 @@ function seatVerdict(appId, codes) {
   if (!seat) return 'none';
   return (codes || []).map(normSeat).includes(seat) ? 'mine' : 'other';
 }
+// on hold, after it had been with the client
+function heldAfterClient(appId) {
+  const m = seatMapSync();
+  return !!(m && m.heldShared && m.heldShared.has(appId));
+}
 function seatOfApp(appId) {
   const m = seatMapSync();
   return m ? (m.seatOf.get(appId) || null) : null;
@@ -145,4 +154,4 @@ function eduTeamOfApp(appId, ownerUserId) {
   return eduTeamOfSeat(m.seatOf.get(appId)) || (ownerUserId && m.eduSeatOfUser ? eduTeamOfSeat(m.eduSeatOfUser.get(ownerUserId)) : null);
 }
 
-module.exports = { normSeat, eduTeamOfSeat, UNSEATED_WHERE, seatMap, seatMapSync, invalidate, idsOnSeats, seatVerdict, seatOfApp, eduTeamOfApp, seatWhere };
+module.exports = { heldAfterClient, normSeat, eduTeamOfSeat, UNSEATED_WHERE, seatMap, seatMapSync, invalidate, idsOnSeats, seatVerdict, seatOfApp, eduTeamOfApp, seatWhere };

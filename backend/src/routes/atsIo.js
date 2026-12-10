@@ -2287,7 +2287,8 @@ router.get('/export-files/:id', guarded(async (req, res) => {
 // there, number-of-positions bands, freshers / experienced, immediate joiners, employment types
 router.get('/more-filters', guarded(async (req, res) => {
   const candidateIds = String(req.query.candidateId || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 200);
-  res.json(await require('../utils/atsMoreFilters').options(req.user, { candidateIds })); // eslint-disable-line global-require
+  const dash = require('../utils/atsFacets').readDash(req.query.dash); // eslint-disable-line global-require
+  res.json(await require('../utils/atsMoreFilters').options(req.user, { candidateIds, dash })); // eslint-disable-line global-require
 }));
 // which clients / requirements / candidates match the more filters (a screen that filters in the browser, e.g. Clients)
 router.get('/more-filters/ids', guarded(async (req, res) => {
