@@ -234,6 +234,7 @@ router.post('/images/:id/send-to-client', mustWrite, wrap(async (req, res) => se
 router.get('/images/:id/posts', mustWrite, wrap(async (req, res) => send(res, await require('../marketing/postItem').posts(req.user, req.params.id)))); // what was already posted from this picture / video
 router.post('/images/:id/post', mustWrite, wrap(async (req, res) => send(res, await require('../marketing/postItem').postItem(req.user, req.params.id, req.body || {}, siteOf(req))))); // post an APPROVED picture / video on the accounts picked (Facebook, Instagram, X)
 router.post('/client-reviews', mustWrite, wrap(async (req, res) => send(res, await CR.create(req.user, req.body || {}))));
+router.post('/client-reviews/app', mustWrite, wrap(async (req, res) => send(res, await CR.toClientApp(req.user, req.body || {})))); // a client request's picture / video goes straight into the client's app (2026-12-10)
 router.post('/client-reviews/:id/tell', mustWrite, wrap(async (req, res) => send(res, await CR.tell(req.user, req.params.id, req.body || {}, siteOf(req))))); // a person's click: WhatsApp / email the link (and the picture) from TeamLink
 router.post('/client-reviews/:id/revoke', mustWrite, wrap(async (req, res) => send(res, await CR.revoke(req.user, req.params.id))));
 router.post('/client-reviews/:id/extend', mustWrite, wrap(async (req, res) => send(res, await CR.extend(req.user, req.params.id, (req.body || {}).days))));

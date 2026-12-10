@@ -129,12 +129,37 @@ async function create(u, b = {}) {
   }
   await S.run(`UPDATE "${TABLE}" SET status = 'revoked', updatedAt = ? WHERE kind = ? AND itemId = ? AND status = 'sent'`, now, kind, it.id); // one open link per item
   const id = S.newId('rv');
+  const clientId = await require('./clientPhone').loginRecord(S.clip(b.clientId, 40) || null, clientName, it.department); // eslint-disable-line global-require -- the record the client's app login is on
   await S.run(`INSERT INTO "${TABLE}" (id, kind, itemId, itemTitle, clientId, clientName, contactName, contactEmail, contactPhone, message, snapshot, status, expiresAt, department, createdById, createdByName, createdAt, updatedAt, mode) VALUES (?,?,?,?,?,?,?,?,?,?,?,'sent',?,?,?,?,?,?,?)`,
-    id, kind, it.id, S.clip(it.title, 120), S.clip(b.clientId, 40) || null, clientName, S.clip(b.contactName, 120) || null, email || null, S.clip(b.contactPhone, 30) || null, S.clip(b.message, 400) || null,
+    id, kind, it.id, S.clip(it.title, 120), clientId, clientName, S.clip(b.contactName, 120) || null, email || null, S.clip(b.contactPhone, 30) || null, S.clip(b.message, 400) || null,
     snapshotOf(kind, it), now + days * DAY, it.department || null, u.id, S.clip(u.name, 80), now, now, decide ? 'decide' : 'confirm');
   await logAudit({ userId: u.id, actorName: u.name, action: decide ? 'Omni-Channel AI Marketing: sent to a client to decide (client approval is the approval)' : 'Omni-Channel AI Marketing: sent to a client for approval', entity: TABLE, entityId: id, toValue: `${it.title} (${kind}) to ${clientName}; link valid ${days} day(s)` });
-  await require('./clientPhone').announce(S.clip(b.clientId, 40) || null, clientName, 'A post is waiting for your approval', `"${S.clip(it.title, 60)}" is ready for you to check. Open it, then tap Approve, or Reject and tell us why.`); // eslint-disable-line global-require -- the company's client logins get a bell (and a phone alert if they switched alerts on)
+  await require('./clientPhone').announce(clientId, clientName, 'A post is waiting for your approval', `"${S.clip(it.title, 60)}" is ready for you to check. Open it, then tap Approve, or Reject and tell us why.`); // eslint-disable-line global-require -- the company's client logins get a bell (and a phone alert if they switched alerts on)
   return { review: full(await row(id)) };
+}
+// "Ask client to approve" / "Post after approval" on something made for a CLIENT'S REQUEST goes into that client's app at once (2026-12-10, the team: "it automatically should appear in
+// the client login in To approve"). Only when the request's client has an app login with Social posts. Nothing is WhatsApped or emailed here: the app's own alert only. Never a second
+// copy: one that is waiting, approved or sent back for changes stays as it is. Anything else is still the pop-up's job.
+async function toClientApp(u, b = {}) {
+  await ensure();
+  if (!mayWrite(u)) return { error: 'Your login can look at client approvals but not send them.', status: 403 };
+  const kind = KINDS.includes(b.kind) ? b.kind : '';
+  const got = kind ? await require(kind === 'image' ? './images' : './content').getRow(u, b.itemId) : null; // eslint-disable-line global-require, import/no-dynamic-require
+  if (!got) return { error: 'This item was not found.', status: 404 };
+  const it = got.r;
+  const p = it.projectId ? (await S.q('SELECT clientId, clientName, contactName, contactEmail, contactPhone FROM "OmniMkProject" WHERE id = ?', String(it.projectId)).catch(() => []))[0] : null;
+  if (!p || !p.clientName) return { sent: false, why: 'not-a-request' };
+  const had = (await S.q(`SELECT status, expiresAt, clientName FROM "${TABLE}" WHERE deletedAt IS NULL AND status != 'revoked' AND kind = ? AND itemId = ? ORDER BY createdAt DESC LIMIT 1`, kind, it.id))[0];
+  if (had && !(had.status === 'sent' && S.num(had.expiresAt) < Date.now())) return { sent: false, why: 'already', clientName: had.clientName };
+  const Phone = require('./clientPhone'); // eslint-disable-line global-require
+  const named = p.clientId ? null : await Phone.companyForName(p.clientName);
+  const clientId = await Phone.loginRecord(p.clientId || (named && named.id) || null, p.clientName, it.department);
+  if (!(await Phone.hasPostLogin(clientId))) return { sent: false, why: 'no-login', clientName: p.clientName };
+  const out = await create(u, {
+    kind, itemId: it.id, mode: it.status === 'approved' ? '' : 'decide', clientName: p.clientName, clientId, contactName: p.contactName || '', contactEmail: p.contactEmail || '', contactPhone: p.contactPhone || '',
+    message: 'Please check this and tell us if it is OK to use.',
+  });
+  return out.error ? out : { sent: true, clientName: p.clientName, review: out.review };
 }
 async function list(u, { kind = '', itemId = '' } = {}) {
   await ensure();
@@ -449,4 +474,4 @@ async function reopen(reviewId, { message = '', user = null } = {}) {
   return { ok: true };
 }
 
-module.exports = { kick, reopen, rowOf: row, forItems, ensure, attach, create, contacts, sendToClient, list, revoke, extend, tell, publicView, publicFile, publicDecide, publicAllowPosting, answerByButton, setReasonByReply, deliverHeld, tokenOf, idOfToken, snapshotOf, heldIds };
+module.exports = { kick, reopen, rowOf: row, forItems, ensure, attach, create, toClientApp, contacts, sendToClient, list, revoke, extend, tell, publicView, publicFile, publicDecide, publicAllowPosting, answerByButton, setReasonByReply, deliverHeld, tokenOf, idOfToken, snapshotOf, heldIds };

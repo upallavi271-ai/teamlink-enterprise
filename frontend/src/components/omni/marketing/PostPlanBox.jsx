@@ -7,7 +7,7 @@ import { ORDER, WORD } from './socialPlatforms.js';
 // The client sees the exact picture, accounts and words on their private page and ticks their own permission; only then, and only for the version they approved, does TeamLink post (server: marketing/itemPlan.js).
 // Nothing here asks for a username or password: the accounts are the ones an Admin connected (official sign-in) in Administration > Integrations > Social Media.
 
-export function PostPlanBox({ item, isVideo = false, toast, onChanged, onDirty }) {
+export function PostPlanBox({ item, isVideo = false, toast, onChanged, onDirty, onSaved }) {
   const [plan, setPlan] = useState(item.plan || null);
   const [acc, setAcc] = useState(null); // { allowed, accounts }
   const [on, setOn] = useState(!!item.plan);
@@ -30,7 +30,7 @@ export function PostPlanBox({ item, isVideo = false, toast, onChanged, onDirty }
   const turnOn = (v) => { setOn(v); setErr(''); if (v && !caption.trim() && !plan) suggest(); };
   const save = async () => {
     setBusy('save'); setErr('');
-    try { const r = await omni.put(`/gs/marketing/images/${item.id}/post-plan`, { accountIds: picked, caption: caption.trim() }); setPlan(r.plan); setCaption(r.plan.caption); toast && toast('Saved: it will be posted only after the client approves and allows it'); onChanged && onChanged(); } catch (e) { setErr(errOf(e, 'It could not be saved.')); } finally { setBusy(''); }
+    try { const r = await omni.put(`/gs/marketing/images/${item.id}/post-plan`, { accountIds: picked, caption: caption.trim() }); setPlan(r.plan); setCaption(r.plan.caption); toast && toast('Saved: it will be posted only after the client approves and allows it'); onChanged && onChanged(); onSaved && onSaved(); } catch (e) { setErr(errOf(e, 'It could not be saved.')); } finally { setBusy(''); }
   };
   const off = async () => {
     setBusy('off'); setErr('');
@@ -96,9 +96,16 @@ export function PlanStatus({ plan, busy = '', retry = null }) {
 }
 
 export default function PostPlanModal({ item, onClose, onChanged, toast }) {
+  const [app, setApp] = useState(null); // { ok, text }: whether the client can see it now (2026-12-10)
+  // after Save: made for a client's request and the client has the app, so it goes into their To approve list by itself (server: clientReview.toClientApp)
+  const saved = () => omni.post('/gs/marketing/client-reviews/app', { kind: 'image', itemId: item.id }).then((r) => {
+    if (r.sent) { setApp({ ok: true, text: `✓ In ${r.clientName}'s “To approve” list` }); if (onChanged) onChanged(); return; }
+    setApp(r.why === 'already' ? { ok: true, text: `Already sent to ${r.clientName}` } : { ok: false, text: 'Not sent to the client yet: press ➤ Ask client to approve' });
+  }).catch((e) => setApp({ ok: false, text: errOf(e, 'Not sent to the client yet: press ➤ Ask client to approve') }));
   return (
     <GsModal title={`Post after the client approves: ${item.title}`} sub="Set the accounts and the words now. The client reads them and ticks their own permission before anything is posted." width={600} onClose={onClose} foot={<Btn onClick={onClose}>Close</Btn>}>
-      <PostPlanBox item={item} toast={toast} onChanged={onChanged} />
+      <PostPlanBox item={item} toast={toast} onChanged={onChanged} onSaved={saved} />
+      {app ? <div className={app.ok ? 'mk-note ok' : 'mk-note'} style={{ marginTop: 8 }}>{app.text}</div> : null}
     </GsModal>
   );
 }

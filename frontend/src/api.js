@@ -102,6 +102,16 @@ api.interceptors.response.use(undefined, (error) => {
   throw error;
 });
 
+// A STAFF SCREEN AFTER A CLIENT SIGNED IN IN THE SAME BROWSER (2026-12-10, seen in the Green Start frame): there is one sign-in per browser, so the open staff screen
+// now asks with the client's login and the server refuses it. Say what happened and what to do, not "Forbidden".
+api.interceptors.response.use(undefined, (error) => {
+  const data = error.response?.data;
+  if (error.response?.status === 403 && data?.externalPortal) {
+    error.response.data = { ...data, error: 'This browser is now signed in with a client or candidate login. Sign in with your staff login again, and open the other login in a private window (Ctrl+Shift+N).' };
+  }
+  throw error;
+});
+
 // View as: a write the server refused as read-only is announced to the banner
 // (a toast) as well as returned to the screen; an ended / expired View-as
 // session drops this tab's token and goes back to the Super Admin.

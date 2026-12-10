@@ -59,6 +59,24 @@ async function recordForPlan(name, planDept) {
   const mk = await mkRecords(name); const plain = mk.length ? null : await companyForName(name);
   return pickRecord(mk, plain && plain.id, planDept);
 }
+// does this company record have an app login that sees posts (a client login with the Social posts tick)?
+async function hasPostLogin(clientId) {
+  if (!clientId) return false;
+  const prisma = require('../db'); // eslint-disable-line global-require
+  const CT = require('../utils/clientPortalTypes'); // eslint-disable-line global-require
+  const users = await prisma.user.findMany({ where: { clientId, status: 'Active', OR: [{ role: 'CLIENT' }, { atsRole: 'CLIENT' }] } }).catch(() => []);
+  return users.some((x) => CT.hasCap(x, 'CREATIVE'));
+}
+// THE COMPANY RECORD A POST IS SAVED AGAINST (2026-12-10). The staff client list never shows AI Marketing-only records, so picking a name that is ALSO a staff client saved the post on
+// the staff record, and the client's login, which sits on the AI Marketing-only one, never saw it. So: an id with its own app login is kept; else the AI Marketing-only record of that
+// name which has the login (with several, the department's own); else the id as given. Another plain company with the same name is never picked.
+async function loginRecord(clientId, clientName, dept) {
+  if (!clientId || await hasPostLogin(clientId)) return clientId || null;
+  const mk = [];
+  for (const r of await mkRecords(clientName)) if (await hasPostLogin(r.id)) mk.push(r); // eslint-disable-line no-restricted-syntax, no-await-in-loop
+  if (mk.length === 1) return mk[0].id;
+  return (mk.length && pickRecord(mk, null, dept)) || clientId;
+}
 // the plans (ids) whose shared things this client login's company sees
 async function planIdsForLogin(company) {
   const n = lower(company && company.name); if (!n) return [];
@@ -377,4 +395,4 @@ async function announce(clientId, clientName, title, message, open = '/client-po
   } catch (e) { console.error('[omni-mk] client phone alert:', e.message); return 0; } // eslint-disable-line no-console
 }
 
-module.exports = { list, view, decide, allowPosting, accounts, dashboard, announce, companyOf, isClientUser, companyForName, recordForPlan, planIdsForLogin };
+module.exports = { list, view, decide, allowPosting, accounts, dashboard, announce, companyOf, isClientUser, companyForName, recordForPlan, planIdsForLogin, hasPostLogin, loginRecord };

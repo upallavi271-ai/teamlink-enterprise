@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import omni, { errOf } from '../omniApi.js';
 import { Btn, TinyBtn, GsModal, Field, Banner, fmtDateTime } from '../ui.jsx';
 import { ClientChip } from './mk.jsx';
@@ -35,6 +35,19 @@ export default function ClientReviewModal({ kind, item, isVideo, onClose, onChan
   const load = () => omni.get('/gs/marketing/client-reviews', { kind, itemId: item.id }).then((d) => setReviews(d.reviews || [])).catch((e) => setErr(errOf(e, 'The client approvals could not be read.')));
   useEffect(() => { load(); omni.get('/gs/marketing/projects/notify').then(setWays).catch(() => setWays(null)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const names = useMemo(() => people.map((c) => c.name), [people]);
+  // 2026-12-10: made for a client's request and the client has the app: opening "Ask the client to approve" puts it in their "To approve" list at once (server: clientReview.toClientApp)
+  const [inApp, setInApp] = useState('');
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current || !reviews || !decide || !item.projectId) return;
+    asked.current = true;
+    if (reviews.some((r) => ['sent', 'approved', 'changes'].includes(r.status))) return;
+    setBusy('app'); // the form's buttons wait: pressing one now would make a second copy
+    omni.post('/gs/marketing/client-reviews/app', { kind, itemId: item.id }).then((r) => {
+      if (!r.sent) return; // no app login for this client: the form below sends it as before
+      setFresh(r.review); setInApp(r.clientName); load(); if (onChanged) onChanged();
+    }).catch((e) => setErr(errOf(e, 'It could not be put in the client\'s app: use the form below.'))).finally(() => setBusy(''));
+  }, [reviews]); // eslint-disable-line react-hooks/exhaustive-deps
   // a picture / video made for a CLIENT PROJECT: the client's name, contact person, WhatsApp number and email are the ones they gave in their request, so ONE press sends it to them
   const [fromRequest, setFromRequest] = useState(false);
   useEffect(() => {
@@ -126,7 +139,8 @@ export default function ClientReviewModal({ kind, item, isVideo, onClose, onChan
     <GsModal title={`${decide ? 'Ask the client to approve' : 'Send to client'}: ${item.title}`} sub={decide ? `The client's answer is the approval. The ${word} becomes Approved only when the client says yes; until then nobody on your team can approve it.` : `The client sees this ${word} on a private page and answers Approve or Request changes.`} width={560} onClose={onClose}
       foot={<Btn onClick={onClose}>Close</Btn>}>
       {err ? <Banner tone="error">{err}</Banner> : null}
-      {!reviews ? <div style={{ fontSize: 12 }}>Loading…</div> : null}
+      {!reviews && !err ? <div style={{ fontSize: 12 }}>Loading…</div> : null}
+      {inApp ? <div className="mk-note ok" style={{ marginBottom: 8 }}>✓ In {inApp}'s “To approve” list</div> : null}
       {current && !again ? (
         <div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><b style={{ fontSize: 12 }}>{current.clientName}</b><ClientChip cr={current} /></div>
