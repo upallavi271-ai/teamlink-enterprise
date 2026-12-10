@@ -398,6 +398,15 @@ async function reply(conv, input, deps) {
 }
 
 async function replyOnce(conv, input, deps) {
+  // "Good Morning" in a running chat is greeted back, with the question still owed (founder 2026-12-10: it got "I will message you at 10:00 am today")
+  const hello = String(input || '').match(/^\W*(?:(?:hi+|hello|hey)\W+)?(?:very\s+)?(?:good|gud|gd)\s*(morning|mrng|mng|afternoon|evening|evng)(?:\W+(?:sir|madam|mam|maam|andi|ji|team|all))*\W*$/i);
+  if (hello && deps.state) {
+    const part = /^a/i.test(hello[1]) ? 'afternoon' : /^e/i.test(hello[1]) ? 'evening' : 'morning';
+    const { awaitTime, ...rest } = deps.state;
+    if (awaitTime && deps.save) await deps.save(rest);
+    const owedQ = Flow.again(rest) || (rest.te || TENGLISH.test(String(input)) ? '\nMeeku ela help cheyyagalam andi?' : '\nHow can we help you today?');
+    return { ctx: { links: [], handoff: null, notInterested: false, facts: [] }, calls: [], written: true, reply: 'Good ' + part + '!' + owedQ };
+  }
   const url = deps.formLink ? await deps.formLink().catch(() => null) : null;
   const taken = await takeDetails(conv, input, deps, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
   if (taken) return taken;

@@ -721,6 +721,15 @@ ${q}` }];
   const none = await go('any recruitment in healthcare?', { openJobs: async () => null });
   assert.match(none.reply, /Job Portal|teamlink.teamlinks.in/);
 }
+// founder 2026-12-10: "Good Morning" got "I will message you at 10:00 am today"
+{
+  const Ex = require('../src/omniwa/education'), T = require('../src/omniwa/educationTime');
+  assert.equal(T.wantedAt('Good Morning'), null); assert.ok(T.wantedAt('tomorrow morning'));
+  let st = { campaignId: 'c1', key: 'location', answers: { name: 'Ravi' }, awaitTime: true };
+  const o = await Ex.reply({ campaignId: 'c1' }, 'Good Morning', { state: st, save: async (v) => { st = v; }, history: [], sent: [] });
+  assert.match(o.reply, /^Good morning!/); assert.match(o.reply, /city/); assert.doesNotMatch(o.reply, /message you at/);
+  assert.ok(!st.awaitTime && !st.answers.location);
+}
 console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
