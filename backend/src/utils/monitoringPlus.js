@@ -259,7 +259,7 @@ function evalRules(rules, ctx) {
   return out;
 }
 
-module.exports = {
+module.exports = { pieces,
   OT_KEY, RULES_KEY, OT_DEFAULT, METRICS, otSettings, saveOtSettings, otLive, otParts, savePieces, ensureTable, overtimeReport, overtimeMinutesOn, lastActiveOn,
   trends, weekStart, listRules, saveRule, removeRule, evalRules, ruleWord, cleanRule,
 };

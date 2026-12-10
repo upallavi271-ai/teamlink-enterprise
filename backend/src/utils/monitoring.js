@@ -1392,6 +1392,7 @@ function startSweep() {
 }
 
 module.exports = {
+  isVici, unmeet, BROWSERS, NO_TITLE, LOG_SELECT, // the hourly work report (utils/monitoringHours.js)
   serviceOf, doneOf, deriveSite, itemOf, workDone, historyOf, inBreakNow, weeklyBreakOn, cleanWeeklyBreaks, DEFAULT_WEEKLY_BREAKS,
   liveUpdate, liveRows, liveStatus, absentNow, workDayOf, gapFill, istTime, hmOf, addDays, validDay, shiftDay, atShift, overrideIndex, effective, saveOverride, listOverrides, removeOverride, latestAgent, needsUpdate, isSuper, isIt, isItIn, canManageDevices, totalsOf, newSetupCode, readSetupCode, endSetupCode, agentSetupFile, agentInstaller, CATEGORIES, DEFAULT_POLICY, AUDIT_ENTITIES, isMonitorAdmin, accessOf, heartbeat, usage, auditRows, dataSecurity, settings, saveSettings, hasConsent, recordConsent, hashToken, deviceOf, registerDevice, misuseList,
   ingest, categoryIndex, overview, employeeDetail, reportRows, uncategorised, pcActivity, purge, startSweep, todayIst, istDay, cleanTitle,

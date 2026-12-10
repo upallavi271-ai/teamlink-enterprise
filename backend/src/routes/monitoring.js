@@ -14,6 +14,7 @@
 //   GET  /live                                   what changes by the second, for the same reach: the page reads it every 2 seconds
 //   GET  /employee/:id?from=&to=                 the same reach, or :id = me (a look at someone else is audited)
 //   GET  /reports?from=&to=&department=&view=employee|daily|team&format=   the same reach (format=xlsx|csv|pdf: the file)
+//   GET  /hours?date=, /hours/:id?date=          the hourly work report: what each person did, hour by hour (format=xlsx|csv|pdf: the file)
 //   GET  /usage?from=&to=&department=            top apps, top websites, the productive split
 //   GET  /alerts?from=&to=                       long idle, agent stopped, no signal, low activity: the same reach
 //   GET  /audit?from=&to=                        HR / Admin: who looked at what, exports, settings, PCs
@@ -286,6 +287,38 @@ router.get('/reports', teamOnly, wrap(async (req, res) => {
     headers: table[0], rows: out.rows.map(table[1]),
     sheet: 'Monitoring', entity: 'ActivityLog', what: 'Employee monitoring report', scope: req.query.department || 'All departments', period: { from: out.from, to: out.to }, screen: 'Employee Monitoring',
   });
+}));
+
+// THE HOURLY WORK REPORT (utils/monitoringHours.js, founder 2026-12-10): GET /hours?date=  everyone this login may see, hour by hour;
+// GET /hours/:id?date=  one person (or me). With format=xlsx|csv|pdf: the file, one line per person per hour.
+const H = require('../utils/monitoringHours');
+async function sendHours(req, res, out, who) {
+  const KIT = require('../utils/exportKit'); // eslint-disable-line global-require
+  const tm = (d) => (d ? M.istTime(d) : '');
+  return KIT.sendTable(req, res, {
+    format: KIT.formatOf(req.query), name: `hourly-work-report-${out.day}`, title: `Hourly work report ${out.day} · ${who}`,
+    headers: ['Employee', 'Code', 'Department', 'PC on', 'PC off / last seen', 'Hour', 'What was done', 'Saved in TeamLink', 'Active (min)', 'Idle (min)', 'Break (min)', 'Lunch (min)', 'Not on PC (min)', 'Outside work hours (min)'],
+    rows: out.rows.flatMap((r) => r.hours.map((x) => [r.name, r.code || '', r.department || '', tm(r.on), r.onNow ? 'On now' : tm(r.off), x.label, x.lines.length ? x.lines.map(H.lineText).join(' · ') : x.why, x.saves.map(H.saveText).join(' · '), x.active, x.idle, x.brk, x.lunch, x.away, x.overtime])),
+    sheet: 'Hourly report', entity: 'ActivityLog', what: 'Hourly work report', scope: who, period: { from: out.day, to: out.day }, screen: 'Employee Monitoring',
+  });
+}
+router.get('/hours', teamOnly, wrap(async (req, res) => {
+  const out = await H.hourReport(req.query.date, req.access);
+  if (req.query.department) out.rows = out.rows.filter((r) => r.department === req.query.department);
+  const q = String(req.query.q || '').trim().toLowerCase();
+  if (q) out.rows = out.rows.filter((r) => `${r.name} ${r.code || ''}`.toLowerCase().includes(q));
+  return req.query.format ? sendHours(req, res, out, req.query.department || 'All departments') : res.json(out);
+}));
+router.get('/hours/:id', wrap(async (req, res) => {
+  const id = req.params.id === 'me' ? req.user.employeeId : req.params.id;
+  if (!id) return fail(res, 404, 'Your login has no employee record.');
+  const access = await M.accessOf(req.user);
+  if (access.ids && !access.ids.includes(id)) return fail(res, 403, 'You can see only your own activity.');
+  const out = await H.hourReport(req.query.date, null, { employeeId: id, full: true });
+  const r = out.rows[0];
+  if (!r) return fail(res, 404, 'Nothing is recorded for this person.');
+  if (id !== req.user.employeeId) await logAudit({ userId: req.user.id, actorName: req.user.name, action: 'Monitoring: looked at the hourly report of', entity: 'Monitoring', entityId: id, toValue: `${r.name} · ${out.day}` }).catch(() => {});
+  return req.query.format ? sendHours(req, res, out, r.name) : res.json(out);
 }));
 
 // OVERTIME, TRENDS, ALERT RULES (utils/monitoringPlus.js, founder 2026-11-26)

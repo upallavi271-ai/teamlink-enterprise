@@ -11,6 +11,8 @@ import {
 import './monitoring.css';
 // Overtime, Trends, Alert rules (founder 2026-11-26)
 import { Overtime, Trends, AlertRules } from './MonitoringPlus.jsx';
+// The hourly work report (founder 2026-12-10)
+import { HourReport } from './HourReport.jsx';
 
 // ---------------------------------------------------------------------------
 // HRMS -> EMPLOYEE MONITORING (2026-11-04). How office PCs are used in work hours, from the TeamLink desktop agent the
@@ -68,8 +70,8 @@ export default function EmployeeMonitoring() {
   const lead = !!(me.data && me.data.isLead);
   const it = !!(me.data && me.data.isIt);
   const tabs = admin
-    ? [['overview', 'Live Dashboard'], ['keyboard', 'Keyboard'], ['reports', 'Reports'], ['trends', 'Trends'], ['overtime', 'Overtime'], ['usage', 'App usage'], ['alerts', 'Alerts'], ['rules', 'Alert rules'], ['misuse', 'Misuse'], ['attendance', 'Attendance'], ['tasks', 'Tasks vs work'], ['categories', 'Productivity rules'], ['devices', 'Devices'], ['agentver', 'Agent versions'], ['audit', 'Audit log'], ['datasec', 'Data security'], ['settings', 'Settings'], ['mine', 'My activity']]
-    : lead ? [['overview', 'Live Dashboard'], ['keyboard', 'Keyboard'], ['reports', 'Reports'], ['trends', 'Trends'], ['overtime', 'Overtime'], ['usage', 'App usage'], ['alerts', 'Alerts'], ['misuse', 'Misuse'], ['tasks', 'Tasks vs work'], ['categories', 'Productivity rules'], ['mine', 'My activity']]
+    ? [['overview', 'Live Dashboard'], ['hours', 'Hourly report'], ['keyboard', 'Keyboard'], ['reports', 'Reports'], ['trends', 'Trends'], ['overtime', 'Overtime'], ['usage', 'App usage'], ['alerts', 'Alerts'], ['rules', 'Alert rules'], ['misuse', 'Misuse'], ['attendance', 'Attendance'], ['tasks', 'Tasks vs work'], ['categories', 'Productivity rules'], ['devices', 'Devices'], ['agentver', 'Agent versions'], ['audit', 'Audit log'], ['datasec', 'Data security'], ['settings', 'Settings'], ['mine', 'My activity']]
+    : lead ? [['overview', 'Live Dashboard'], ['hours', 'Hourly report'], ['keyboard', 'Keyboard'], ['reports', 'Reports'], ['trends', 'Trends'], ['overtime', 'Overtime'], ['usage', 'App usage'], ['alerts', 'Alerts'], ['misuse', 'Misuse'], ['tasks', 'Tasks vs work'], ['categories', 'Productivity rules'], ['mine', 'My activity']]
       : it ? [['devices', 'Devices'], ['agentver', 'Agent versions'], ['settings', 'Agent settings'], ['mine', 'My activity']] : [['mine', 'My activity']];
   const tab = tabs.some(([k]) => k === params.get('tab')) ? params.get('tab') : tabs[0][0];
   const employee = params.get('employee');
@@ -96,6 +98,7 @@ export default function EmployeeMonitoring() {
         : (
           <>
             {tab === 'overview' && <Overview onOpen={(id) => go('overview', { employee: id })} />}
+            {tab === 'hours' && <HourReport person={params.get('person')} date={params.get('date')} onGo={(x) => go('hours', x)} onDetail={(id) => go('hours', { employee: id })} />}
             {tab === 'keyboard' && <Keyboard onOpen={(id) => go('keyboard', { employee: id })} />}
             {tab === 'categories' && <Categories />}
             {tab === 'reports' && <Reports admin={admin} onOpen={(id) => go('reports', { employee: id })} />}

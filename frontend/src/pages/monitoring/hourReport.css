@@ -1,0 +1,19 @@
+/* Employee Monitoring: the hourly work report (HourReport.jsx). */
+.hr-sum{margin:0 0 12px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--paper-raised,#fff);font-size:14px;line-height:1.5}
+.hr-bar{height:6px;margin:4px 0 5px;min-width:70px}
+.hr-wrap{overflow-x:auto}
+.hr-all th,.hr-all td{vertical-align:top}
+.hr-all td:not(.hr-who){min-width:150px;max-width:190px;font-size:12.5px}
+.hr-all .hr-who{position:sticky;left:0;z-index:1;background:var(--paper-raised,#fff);min-width:190px;max-width:220px;box-shadow:1px 0 0 var(--line)}
+.hr-cell{display:flex;justify-content:space-between;gap:8px}
+.hr-cell span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hr-cell em{flex:none;font-style:normal;color:var(--ink-faint)}
+.hr-saved{margin-top:3px;font-size:11.5px;color:var(--navy);font-weight:600}
+.hr-person td{vertical-align:top}
+.hr-person .hr-time{min-width:130px}
+.hr-person td:nth-child(2){min-width:280px}
+.hr-person td:nth-child(3){min-width:220px}
+.hr-line+.hr-line{margin-top:6px}
+.hr-line ul{margin:2px 0 0;padding-left:18px;font-size:13px;color:var(--ink-soft)}
+.hr-min{color:var(--ink-faint);font-size:12.5px}
+.hr-quiet td{background:var(--paper,#f8fafc)}
