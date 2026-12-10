@@ -2581,6 +2581,7 @@ router.post('/:id/uncategorise', async (req, res) => {
     where: { id: txn.id },
     data: {
       category: null, categoryKind: null, vendor: null, counterparty: null, createdBillId: null, billLinks: null, excess: txnState(txn) === 'Reconciled' ? txn.excess : null,
+      ...(removedBill ? { reviewReason: REMOVED_BY_HAND } : {}),
     },
   });
   await logAudit({
@@ -3213,7 +3214,8 @@ async function logAutoMatch(req, txn, plan, record, how) {
 // postAllNamed and hand loans through autoLinkLoans first, exactly as before).
 // A line the automatic passes must leave to a person: a suspected duplicate, or a date in a closed month.
 async function autoHold(t, closed) {
-  if (/^(Possible duplicate|Identical to another)/.test(String(t.reviewReason || ''))) return true;
+  // Founder 2026-12-10: an expense a person removed is never written again by an automatic pass; nor is a flagged line.
+  if (/^(Possible duplicate|Identical to another|Expense removed|Flagged for investigation)/.test(String(t.reviewReason || ''))) return true;
   return !!(closed && String(t.date || '').slice(0, 7) <= closed);
 }
 async function closedMonth() {
@@ -3273,6 +3275,8 @@ async function autoFileDebits(accountId, firstId, req) {
 // Releases the statement line behind an office bill that is being deleted
 // (routes/office.js DELETE): the proof link goes, the line goes back to
 // uncategorised, the line itself is kept.
+const REMOVED_BY_HAND = 'Expense removed by hand - it is not added again automatically';
+
 async function releaseLineForBill(bill) {
   if (!bill || !bill.bankTxnId) return null;
   const txn = await prisma.bankTransaction.findUnique({ where: { id: bill.bankTxnId } });
@@ -3281,7 +3285,7 @@ async function releaseLineForBill(bill) {
     return prisma.bankTransaction.update({
       where: { id: txn.id },
       data: {
-        category: null, categoryKind: null, vendor: null, counterparty: null, createdBillId: null, excess: null,
+        category: null, categoryKind: null, vendor: null, counterparty: null, createdBillId: null, excess: null, reviewReason: REMOVED_BY_HAND,
       },
     });
   }
@@ -3295,7 +3299,7 @@ async function releaseLineForBill(bill) {
       data: left.length
         ? { billLinks: JSON.stringify(left) }
         : {
-          category: null, categoryKind: null, vendor: null, counterparty: null, billLinks: null, excess: null,
+          category: null, categoryKind: null, vendor: null, counterparty: null, billLinks: null, excess: null, reviewReason: REMOVED_BY_HAND,
         },
     });
   }

@@ -279,7 +279,7 @@ module.exports = function makeRecon(H) {
     if (isDupFlag(cur) && !reason) return; // an import-time warning stays until a person looks at it
     const next = reason || null;
     if (cur === next) return;
-    if (isDupFlag(cur)) return;
+    if (isDupFlag(cur) || /^(Expense removed|Flagged for investigation)/.test(cur || '')) return;
     await prisma.bankTransaction.update({ where: { id: txn.id }, data: { reviewReason: next } });
   }
 
