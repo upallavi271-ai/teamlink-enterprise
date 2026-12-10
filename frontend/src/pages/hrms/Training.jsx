@@ -1,9 +1,11 @@
 // ---------------------------------------------------------------------------
 // TRAINING NEEDS, MANDATORY TRAINING, SESSIONS, SKILL MATRIX, DEVELOPMENT PLANS AND COSTS (founder 2026-12-02, HR audit questionnaire).
+// Training needs, Mandatory training and Costs and results were removed from the screen (founder 2026-12-10). Their saved
+// records and /api/training stay.
 // Not a module or tab of its own: extra sections inside the LMS tab of Performance & Development. The first section is the LMS screen as it
 // always was. ?tab=lms&section= opens one (bell notices use it). What a login may see or do is decided by the server (utils/training.js).
 // ---------------------------------------------------------------------------
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../../api';
 import Pager, { usePaged } from '../../components/Pager.jsx';
@@ -14,7 +16,6 @@ import './Goals.css';
 const money = (n) => (n === null || n === undefined ? '-' : `Rs ${Math.round(Number(n)).toLocaleString('en-IN')}`);
 const TONES = { Raised: 'warn', Approved: 'good', Rejected: 'bad', Done: 'good', Cancelled: 'mute', Overdue: 'bad', 'Due soon': 'warn', 'Not done yet': 'mute', Planned: 'warn', Held: 'good', Present: 'good', Absent: 'bad', Invited: 'mute', Draft: 'warn', Active: 'good', Dropped: 'mute', High: 'bad', Normal: 'mute', Low: 'mute' };
 const St = ({ children, tone }) => <Pill tone={tone || TONES[children] || 'mute'}>{children}</Pill>;
-const plusDays = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const who = (r) => <><b>{r.name}</b><span className="gl-sub">{[r.code, r.department].filter(Boolean).join(' · ')}</span></>;
 const DownloadBar = ({ keys }) => {
   const [err, setErr] = useState('');
@@ -30,215 +31,8 @@ const DownloadBar = ({ keys }) => {
   return <span className="gl-actions">{keys.map(([k, label]) => <button key={k} type="button" className="btn btn-sm" onClick={() => go(k, 'xlsx')}>{label} (Excel)</button>)}{err && <span className="error-text">{err}</span>}</span>;
 };
 
-// --- Training needs ----------------------------------------------------------------------------------------------------------------------
-function RequestForm({ ctx, preset, onClose, onSaved }) {
-  const [f, setF] = useState(() => ({ employeeIds: preset ? [preset.employeeId] : (ctx.lead ? [] : [ctx.myEmployeeId]), topic: '', reason: preset ? preset.reasons.join('. ') : '', source: preset ? preset.source : '', mode: 'Classroom', programme: '', provider: '', estimatedCost: '', neededBy: '', urgency: 'Normal' }));
-  const { busy, error, setError, run } = useSubmit();
-  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
-  async function submit() {
-    if (!f.employeeIds.length) { setError('Choose who the training is for.'); return; }
-    const res = await run(() => api.post('/training/requests', f), 'Could not save');
-    if (res) { onSaved(); onClose(); }
-  }
-  return (
-    <ComposeModal wide title="Ask for training" onClose={onClose} onSubmit={submit} submitLabel={ctx.hr ? 'Save' : 'Send to HR'} busy={busy} error={error}>
-      {ctx.lead && <Field label="For" required><PeoplePick people={ctx.people} picked={f.employeeIds} onChange={(employeeIds) => setF((x) => ({ ...x, employeeIds }))} /></Field>}
-      <Field label="What training is needed" required><input value={f.topic} onChange={set('topic')} maxLength={160} placeholder="Advanced Excel, client handling workshop ..." /></Field>
-      <Field label="Why"><textarea rows="2" value={f.reason} onChange={set('reason')} /></Field>
-      <Row>
-        <Field label="How"><select value={f.mode} onChange={set('mode')}>{ctx.modes.map((m) => <option key={m}>{m}</option>)}</select></Field>
-        <Field label="How urgent"><select value={f.urgency} onChange={set('urgency')}>{['Low', 'Normal', 'High'].map((m) => <option key={m}>{m}</option>)}</select></Field>
-        <Field label="Needed by"><input type="date" value={f.neededBy} onChange={set('neededBy')} /></Field>
-      </Row>
-      <Row>
-        <Field label="Programme (external or classroom)"><input value={f.programme} onChange={set('programme')} /></Field>
-        <Field label="Provider"><input value={f.provider} onChange={set('provider')} /></Field>
-        <Field label="Estimated cost, rupees"><input type="number" min="0" value={f.estimatedCost} onChange={set('estimatedCost')} /></Field>
-      </Row>
-    </ComposeModal>
-  );
-}
-
-function NeedsSection({ ctx }) {
-  const [status, setStatus] = useState('Open');
-  const [q, setQ] = useState('');
-  const { data, error, load } = useData(`/training/requests?status=${status}&q=${encodeURIComponent(q)}`);
-  const [form, setForm] = useState(null);
-  const [ask, setAsk] = useState(null);
-  const rows = data ? data.rows : [];
-  const page = usePaged(rows);
-  if (!data) return <Wait error={error} />;
-  const act = (r, body) => api.patch(`/training/requests/${r.id}`, body).then(load);
-  const open = (r, kind) => setAsk({
-    title: { approve: `Approve: ${r.topic}`, reject: `Not approved: ${r.topic}`, done: `Training given: ${r.topic}`, cancel: `Cancel: ${r.topic}` }[kind],
-    submitLabel: { approve: 'Approve', reject: 'Do not approve', done: 'Mark as given', cancel: 'Cancel request' }[kind],
-    fields: [{ key: 'note', label: kind === 'approve' ? 'Note (optional)' : kind === 'done' ? 'How the training was given' : 'Why', type: 'textarea' }],
-    onSubmit: (v) => act(r, { ...v, action: kind }),
-  });
-  return (
-    <>
-      <div className="gl-bar">
-        <button type="button" className="btn btn-primary btn-sm" onClick={() => setForm({})}>+ Ask for training</button>
-        <input type="search" placeholder="Search topic or name" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select value={status} onChange={(e) => setStatus(e.target.value)}><option value="Open">Waiting or approved</option><option value="">All</option>{['Raised', 'Approved', 'Rejected', 'Done', 'Cancelled'].map((s) => <option key={s}>{s}</option>)}</select>
-        {data.waiting > 0 && <Pill tone="warn">{data.waiting} waiting for your decision</Pill>}
-        <span className="gl-grow" /><DownloadBar keys={[['requests', 'Requests']]} />
-      </div>
-      {!!data.suggestions.length && (
-        <div className="card gl-card">
-          <div className="gl-label">Suggested from reviews, improvement plans and skill gaps ({data.suggestions.length})</div>
-          {data.suggestions.slice(0, 8).map((s) => (
-            <div className="gl-line" key={s.employeeId}><span><b>{s.name}</b></span><span className="gl-sub">{s.reasons.join('; ')}</span><button type="button" className="btn btn-sm" onClick={() => setForm({ preset: s })}>Ask for training</button></div>
-          ))}
-          {data.suggestions.length > 8 && <div className="gl-sub">And {data.suggestions.length - 8} more.</div>}
-        </div>
-      )}
-      <div className="tbl-wrap">
-        <table>
-          <thead><tr><th>Training</th><th>For</th><th>Money and date</th><th>Status</th><th /></tr></thead>
-          <tbody>
-            {page.slice.map((r) => (
-              <tr key={r.id}>
-                <td className="gl-goal"><b>{r.topic}</b><span className="gl-sub">{[r.mode, r.programme, r.provider].filter(Boolean).join(' · ')}</span>{r.reason && <span className="gl-text">{r.reason}</span>}<span className="gl-sub">{r.source} · asked by {r.raisedByName}</span></td>
-                <td>{r.people.slice(0, 4).map((p) => <span key={p.id} className="gl-sub"><b>{p.name}</b></span>)}{r.people.length > 4 && <span className="gl-sub">and {r.people.length - 4} more</span>}</td>
-                <td>{r.estimatedCost != null ? money(r.estimatedCost) : '-'}<span className="gl-sub">{r.neededBy ? `By ${pretty(r.neededBy)}` : ''}{r.urgency === 'High' ? ' · urgent' : ''}</span></td>
-                <td><St>{r.status}</St>{r.decidedByName && <span className="gl-sub">{r.decidedByName}{r.decisionNote ? `: ${r.decisionNote}` : ''}</span>}{r.doneNote && <span className="gl-sub">{r.doneNote}</span>}</td>
-                <td><div className="gl-actions">
-                  {r.can.decide && <button type="button" className="btn btn-primary btn-sm" onClick={() => open(r, 'approve')}>Approve</button>}
-                  {r.can.decide && <button type="button" className="btn btn-sm" onClick={() => open(r, 'reject')}>Not approved</button>}
-                  {r.can.done && <button type="button" className="btn btn-sm" onClick={() => open(r, 'done')}>Mark as given</button>}
-                  {r.can.cancel && <button type="button" className="btn btn-sm btn-ghost" onClick={() => open(r, 'cancel')}>Cancel</button>}
-                </div></td>
-              </tr>
-            ))}
-            {!rows.length && <tr><td colSpan="5" className="gl-empty">No training requests.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-      {page.total > 0 && <Pager page={page} noun="requests" />}
-      {form && <RequestForm ctx={ctx} preset={form.preset} onClose={() => setForm(null)} onSaved={load} />}
-      {ask && <Ask {...ask} onClose={() => setAsk(null)} />}
-    </>
-  );
-}
-
-// --- Mandatory training ------------------------------------------------------------------------------------------------------------------
-function MandatoryForm({ ctx, item, onClose, onSaved }) {
-  const [f, setF] = useState(() => ({ name: item?.name || '', departments: item ? item.departments : [], courseId: item?.courseId || '', everyMonths: item?.everyMonths ?? '', dueDays: item?.dueDays ?? 30, startFrom: item?.startFrom || ctx.today, note: item?.note || '' }));
-  const { busy, error, run } = useSubmit();
-  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
-  async function submit() {
-    const res = await run(() => (item ? api.put(`/training/mandatory/${item.id}`, f) : api.post('/training/mandatory', f)), 'Could not save');
-    if (res) { onSaved(); onClose(); }
-  }
-  return (
-    <ComposeModal wide title={item ? 'Change the mandatory training' : 'New mandatory training'} onClose={onClose} onSubmit={submit} busy={busy} error={error}>
-      <Field label="Name" required><input value={f.name} onChange={set('name')} placeholder="POSH awareness, fire safety, data security" /></Field>
-      <Field label="Who has to do it (none ticked = everybody)">
-        <div className="gl-chips">{ctx.departments.map((d) => <label key={d}><input type="checkbox" checked={f.departments.includes(d)} onChange={() => setF((x) => ({ ...x, departments: x.departments.includes(d) ? x.departments.filter((y) => y !== d) : [...x.departments, d] }))} /> {d}</label>)}</div>
-      </Field>
-      <Field label="The LMS course that covers it (optional)" hint="Completing the course counts as doing the training. Without a course, attendance at a session or a mark by hand counts."><select value={f.courseId} onChange={set('courseId')}><option value="">No course</option>{ctx.courses.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}</select></Field>
-      <Row>
-        <Field label="Comes round again every (months)" hint="Blank = done once"><input type="number" min="1" max="60" value={f.everyMonths} onChange={set('everyMonths')} /></Field>
-        <Field label="Due within (days of joining / of the start day)"><input type="number" min="1" max="365" value={f.dueDays} onChange={set('dueDays')} /></Field>
-        <Field label="Counts from"><input type="date" value={f.startFrom} onChange={set('startFrom')} /></Field>
-      </Row>
-      <Field label="Note"><textarea rows="2" value={f.note} onChange={set('note')} /></Field>
-    </ComposeModal>
-  );
-}
-function MarkMandatory({ data, onClose, onSaved }) {
-  const [f, setF] = useState({ itemId: data.items[0] ? data.items[0].id : '', employeeIds: [], doneOn: data.today });
-  const { busy, error, setError, run } = useSubmit();
-  async function submit() {
-    if (!f.employeeIds.length) { setError('Choose who did it.'); return; }
-    const res = await run(() => api.post(`/training/mandatory/${f.itemId}/mark`, { employeeIds: f.employeeIds, doneOn: f.doneOn }), 'Could not save');
-    if (res) { onSaved(); onClose(); }
-  }
-  return (
-    <ComposeModal wide title="Mark a mandatory training as done" onClose={onClose} onSubmit={submit} submitLabel="Mark as done" busy={busy} error={error}>
-      <Row>
-        <Field label="Training"><select value={f.itemId} onChange={(e) => setF({ ...f, itemId: e.target.value })}>{data.items.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></Field>
-        <Field label="Done on"><input type="date" value={f.doneOn} max={data.today} onChange={(e) => setF({ ...f, doneOn: e.target.value })} /></Field>
-      </Row>
-      <Field label="Who" required><PeoplePick people={data.people} picked={f.employeeIds} onChange={(employeeIds) => setF((x) => ({ ...x, employeeIds }))} /></Field>
-    </ComposeModal>
-  );
-}
-
-function MandatorySection({ ctx }) {
-  const [itemId, setItemId] = useState('');
-  const [status, setStatus] = useState('');
-  const [q, setQ] = useState('');
-  const { data, error, load } = useData(`/training/mandatory?itemId=${itemId}&status=${encodeURIComponent(status)}&q=${encodeURIComponent(q)}`);
-  const [form, setForm] = useState(null);
-  const [mark, setMark] = useState(false);
-  const run = useSubmit();
-  const rows = data ? data.rows : [];
-  const page = usePaged(rows);
-  if (!data) return <Wait error={error} />;
-  const noItems = !data.items.length && !(data.hidden || []).length;
-  return (
-    <>
-      <div className="gl-bar">
-        {data.can.manage && <button type="button" className="btn btn-primary btn-sm" onClick={() => setForm({})}>+ Mandatory training</button>}
-        {data.can.mark && !!data.items.length && <button type="button" className="btn btn-sm" onClick={() => setMark(true)}>Mark as done by hand</button>}
-        {data.can.manage && noItems && <button type="button" className="btn btn-sm" disabled={run.busy} onClick={() => run.run(() => api.post('/training/mandatory/starter').then(load))}>Add the usual list</button>}
-        <span className="gl-grow" /><DownloadBar keys={[['mandatory', 'Status']]} />
-        {run.error && <span className="error-text">{run.error}</span>}
-      </div>
-      {!!data.items.length && (
-        <div className="tbl-wrap" style={{ marginBottom: 14 }}>
-          <table>
-            <thead><tr><th>Training</th><th>Who</th><th>Again after</th><th>Overdue</th><th>Due soon</th><th>Not done yet</th><th>Done</th><th /></tr></thead>
-            <tbody>
-              {data.items.map((i) => (
-                <tr key={i.id} className={itemId === i.id ? 'gl-sel' : ''}>
-                  <td><b>{i.name}</b><span className="gl-sub">{i.courseTitle ? `Course: ${i.courseTitle}` : 'No course linked'}{i.note ? ` · ${i.note}` : ''}</span></td>
-                  <td>{i.departments.length ? i.departments.join(', ') : 'Everybody'}</td>
-                  <td>{i.everyMonths ? `${i.everyMonths} months` : 'Once'}</td>
-                  <td>{i.counts.Overdue ? <St tone="bad">{i.counts.Overdue}</St> : 0}</td>
-                  <td>{i.counts['Due soon'] ? <St tone="warn">{i.counts['Due soon']}</St> : 0}</td>
-                  <td>{i.counts['Not done yet']}</td>
-                  <td>{i.counts.Done}</td>
-                  <td><div className="gl-actions"><button type="button" className="btn btn-sm" onClick={() => setItemId(itemId === i.id ? '' : i.id)}>{itemId === i.id ? 'Show all' : 'Show people'}</button>
-                    {data.can.manage && <button type="button" className="btn btn-sm" onClick={() => setForm({ item: i })}>Change</button>}
-                    {data.can.manage && <button type="button" className="btn btn-sm btn-ghost" onClick={() => api.put(`/training/mandatory/${i.id}`, { active: false }).then(load)}>Hide</button>}</div></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {data.can.manage && !!(data.hidden || []).length && <div className="gl-sub" style={{ marginBottom: 10 }}>Hidden: {data.hidden.map((i) => <button key={i.id} type="button" className="btn btn-sm btn-ghost" onClick={() => api.put(`/training/mandatory/${i.id}`, { active: true }).then(load)}>Show {i.name}</button>)}</div>}
-      <div className="gl-bar">
-        <input type="search" placeholder="Search name, ID or department" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Every status</option>{['Overdue', 'Due soon', 'Not done yet', 'Done'].map((s) => <option key={s}>{s}</option>)}</select>
-        <span className="gl-sub">{data.total} rows</span>
-      </div>
-      <div className="tbl-wrap">
-        <table>
-          <thead><tr><th>Person</th><th>Training</th><th>Status</th><th>Last done</th><th>Due by</th></tr></thead>
-          <tbody>
-            {page.slice.map((r) => (
-              <tr key={`${r.itemId}|${r.employeeId}`}>
-                <td>{who(r)}</td><td>{r.training}</td><td><St>{r.status}</St></td>
-                <td>{r.lastDone ? pretty(r.lastDone) : '-'}{r.via && <span className="gl-sub">{r.via}</span>}</td><td>{r.dueBy ? pretty(r.dueBy) : '-'}</td>
-              </tr>
-            ))}
-            {!rows.length && <tr><td colSpan="5" className="gl-empty">{noItems ? 'No mandatory training is set up yet.' : 'Nobody to show.'}</td></tr>}
-          </tbody>
-        </table>
-      </div>
-      {page.total > 0 && <Pager page={page} noun="people" />}
-      {form && <MandatoryForm ctx={ctx} item={form.item} onClose={() => setForm(null)} onSaved={load} />}
-      {mark && <MarkMandatory data={data} onClose={() => setMark(false)} onSaved={load} />}
-    </>
-  );
-}
-
 // --- Sessions, attendance and feedback ------------------------------------------------------------------------------------------------------
-function SessionForm({ ctx, mandatory, onClose, onSaved }) {
+function SessionForm({ ctx, onClose, onSaved }) {
   const [f, setF] = useState({ title: '', startsOn: '', startTime: '', endTime: '', trainer: '', venue: '', mandatoryId: '', capacity: '', cost: '', department: '', note: '', employeeIds: [], departments: [] });
   const { busy, error, run } = useSubmit();
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -259,7 +53,6 @@ function SessionForm({ ctx, mandatory, onClose, onSaved }) {
         <Field label="Venue or link"><input value={f.venue} onChange={set('venue')} /></Field>
       </Row>
       <Row>
-        <Field label="Counts as mandatory training"><select value={f.mandatoryId} onChange={set('mandatoryId')}><option value="">No</option>{mandatory.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></Field>
         <Field label="Seats"><input type="number" min="1" value={f.capacity} onChange={set('capacity')} /></Field>
         <Field label="Total cost, rupees"><input type="number" min="0" value={f.cost} onChange={set('cost')} /></Field>
       </Row>
@@ -313,7 +106,6 @@ function SessionsSection({ ctx }) {
           <div className="gl-head">
             <div><b>{s.title}</b><span className="gl-sub">{pretty(s.startsOn)}{s.startTime ? `, ${s.startTime}${s.endTime ? ` to ${s.endTime}` : ''}` : ''}{s.venue ? ` · ${s.venue}` : ''}{s.trainer ? ` · ${s.trainer}` : ''}</span></div>
             <St tone={s.status === 'Cancelled' ? 'mute' : undefined}>{s.status}</St>
-            {s.mandatoryId && <Pill tone="warn">Mandatory training</Pill>}
             <span className="gl-sub">{s.counts.invited} invited · {s.counts.present} present · {s.counts.absent} absent{s.capacity ? ` · ${s.capacity} seats` : ''}{s.cost != null && ctx.hr ? ` · ${money(s.cost)}` : ''}</span>
           </div>
           {s.mine && <p className="gl-sub">You: <b>{s.mine.status}</b>{s.mine.rating ? ` · you rated it ${s.mine.rating} of 5` : ''}</p>}
@@ -333,7 +125,7 @@ function SessionsSection({ ctx }) {
           </div>
         </div>
       ))}
-      {form && <SessionForm ctx={ctx} mandatory={data.mandatory} onClose={() => setForm(false)} onSaved={load} />}
+      {form && <SessionForm ctx={ctx} onClose={() => setForm(false)} onSaved={load} />}
       {markFor && <MarkAttendance session={markFor} onClose={() => setMarkFor(null)} onSaved={load} />}
       {ask && <Ask {...ask} onClose={() => setAsk(null)} />}
       {inviteFor && (
@@ -551,103 +343,11 @@ function PlansSection({ ctx }) {
   );
 }
 
-// --- Costs and results (HR) ---------------------------------------------------------------------------------------------------------------------
-function CostsSection({ ctx, reload }) {
-  const [year, setYear] = useState(ctx.today.slice(0, 4));
-  const { data, error, load } = useData(`/training/costs?year=${year}`);
-  const res = useData('/training/results');
-  const [ask, setAsk] = useState(null);
-  const [view, setView] = useState('costs');
-  const run = useSubmit();
-  if (!data) return <Wait error={error} />;
-  const years = [0, 1, 2].map((n) => String(Number(ctx.today.slice(0, 4)) - n));
-  const costForm = { title: 'Add a training cost', submitLabel: 'Add', fields: [{ key: 'title', label: 'What it was for' }, { key: 'kind', label: 'Kind', type: 'select', options: data.kinds, initial: 'Course fee' }, { key: 'amount', label: 'Amount, rupees', type: 'number' }, { key: 'onDate', label: 'Date', type: 'date', initial: ctx.today }, { key: 'department', label: 'Department', type: 'select', options: data.departments }, { key: 'note', label: 'Note' }], onSubmit: (v) => api.post('/training/costs', v).then(load) };
-  const settingsForm = () => ({
-    title: 'Training settings', submitLabel: 'Save',
-    note: `Reminders for overdue mandatory training, sessions tomorrow, manager ratings and plan reviews are ${ctx.settings.enabled ? 'ON' : 'OFF'}.`,
-    fields: [{ key: 'enabled', type: 'check', label: 'Reminders on', initial: ctx.settings.enabled }, { key: 'impactAfterDays', label: 'Manager rates what changed at work after (days)', type: 'number', initial: ctx.settings.impactAfterDays }, ...data.departments.map((d) => ({ key: `b:${d}`, label: `Yearly budget: ${d} (rupees)`, type: 'number', initial: data.budgets[d] || '' }))],
-    onSubmit: (v) => api.put('/training/settings', { enabled: v.enabled, impactAfterDays: v.impactAfterDays, budgets: Object.fromEntries(data.departments.map((d) => [d, v[`b:${d}`]])) }).then(() => { load(); reload(); }),
-  });
-  return (
-    <>
-      <div className="gl-bar">
-        <button type="button" className={`gl-tab${view === 'costs' ? ' on' : ''}`} onClick={() => setView('costs')}>Costs</button>
-        <button type="button" className={`gl-tab${view === 'results' ? ' on' : ''}`} onClick={() => setView('results')}>Did it work?</button>
-        <span className="gl-grow" />
-        {view === 'costs' && <select value={year} onChange={(e) => setYear(e.target.value)}>{years.map((y) => <option key={y}>{y}</option>)}</select>}
-        {view === 'costs' && <button type="button" className="btn btn-primary btn-sm" onClick={() => setAsk(costForm)}>+ Cost</button>}
-        <button type="button" className="btn btn-sm" onClick={() => setAsk(settingsForm())}>Settings</button>
-        <DownloadBar keys={[['costs', 'Costs']]} />
-        {run.error && <span className="error-text">{run.error}</span>}
-      </div>
-      {view === 'costs' && (
-        <>
-          <div className="gl-hint">Total spent in {data.year}: <b>{money(data.total)}</b>. This adds the cost of each session and the costs entered here.</div>
-          <div className="tbl-wrap" style={{ marginBottom: 14 }}>
-            <table>
-              <thead><tr><th>Department</th><th>Spent</th><th>Yearly budget</th><th>Used</th></tr></thead>
-              <tbody>{data.byDepartment.map((d) => <tr key={d.department}><td>{d.department}</td><td>{money(d.spent)}</td><td>{d.budget ? money(d.budget) : 'Not set'}</td><td>{d.usedPct === null ? '-' : <St tone={d.usedPct > 100 ? 'bad' : d.usedPct > 80 ? 'warn' : 'good'}>{d.usedPct}%</St>}</td></tr>)}{!data.byDepartment.length && <tr><td colSpan="4" className="gl-empty">No cost yet.</td></tr>}</tbody>
-            </table>
-          </div>
-          <div className="tbl-wrap" style={{ marginBottom: 14 }}>
-            <table>
-              <thead><tr><th>Month</th>{data.byMonth.map((m) => <th key={m.month}>{m.month.slice(0, 3)}</th>)}</tr></thead>
-              <tbody><tr><td>Spent</td>{data.byMonth.map((m) => <td key={m.month}>{m.amount ? money(m.amount) : '-'}</td>)}</tr></tbody>
-            </table>
-          </div>
-          <div className="tbl-wrap">
-            <table>
-              <thead><tr><th>Date</th><th>Item</th><th>Kind</th><th>Department</th><th>Amount</th><th /></tr></thead>
-              <tbody>
-                {data.lines.map((l) => <tr key={`${l.source}${l.id}`}><td>{pretty(l.onDate)}</td><td><b>{l.title}</b>{l.note && <span className="gl-sub">{l.note}</span>}</td><td>{l.kind}</td><td>{l.department || '-'}</td><td>{money(l.amount)}</td><td>{l.removable ? <button type="button" className="btn btn-sm btn-ghost" onClick={() => setAsk({ title: `Remove: ${l.title}?`, submitLabel: 'Remove', fields: [], onSubmit: () => api.delete(`/training/costs/${l.id}`).then(load) })}>Remove</button> : <span className="gl-sub">from a session</span>}</td></tr>)}
-                {!data.lines.length && <tr><td colSpan="6" className="gl-empty">No cost in {data.year}.</td></tr>}
-              </tbody>
-            </table>
-          </div>
-          {!!data.perPerson.length && (
-            <div className="card gl-card" style={{ marginTop: 14 }}>
-              <div className="gl-label">Cost per person (a session cost is shared by those who attended)</div>
-              {data.perPerson.slice(0, 15).map((p) => <div className="gl-line" key={`${p.code}${p.name}`}><span><b>{p.name}</b> <span className="gl-sub">{p.department}</span></span><span>{money(p.amount)}</span></div>)}
-            </div>
-          )}
-        </>
-      )}
-      {view === 'results' && (!res.data ? <Wait error={res.error} /> : (
-        <>
-          <div className="gl-hint">{res.data.note}</div>
-          <div className="tbl-wrap">
-            <table>
-              <thead><tr><th>Training</th><th>People</th><th>Learners&apos; rating</th><th>Managers&apos; rating</th><th>Cost</th><th>Review score before and after</th></tr></thead>
-              <tbody>
-                {res.data.rows.map((r) => (
-                  <tr key={`${r.kind}${r.title}${r.on}`}>
-                    <td><b>{r.title}</b><span className="gl-sub">{r.kind}{r.on ? ` · ${pretty(r.on)}` : ''}</span></td>
-                    <td>{r.attended}</td>
-                    <td>{r.feedback != null ? `${r.feedback} of 5 (${r.feedbackCount})` : '-'}</td>
-                    <td>{r.impact != null ? `${r.impact} of 5 (${r.impactCount})` : '-'}</td>
-                    <td>{r.cost ? money(r.cost) : '-'}{r.costPerPerson ? <span className="gl-sub">{money(r.costPerPerson)} each</span> : ''}</td>
-                    <td>{r.scores.change !== undefined ? <><b>{r.scores.before} to {r.scores.after}</b> <St tone={r.scores.change > 0 ? 'good' : r.scores.change < 0 ? 'bad' : 'mute'}>{r.scores.change > 0 ? '+' : ''}{r.scores.change}</St><span className="gl-sub">{r.scores.people} people</span></> : <span className="gl-sub">Too few people with a review on both sides</span>}</td>
-                  </tr>
-                ))}
-                {!res.data.rows.length && <tr><td colSpan="6" className="gl-empty">No training has been held or completed yet.</td></tr>}
-              </tbody>
-            </table>
-          </div>
-        </>
-      ))}
-      {ask && <Ask {...ask} onClose={() => setAsk(null)} />}
-    </>
-  );
-}
-
 // The sections each existing tab gets, in order. The first section of the tab is always the screen that was already there.
 const SECTIONS = {
-  needs: { label: 'Training needs', draw: (c) => <NeedsSection ctx={c} /> },
-  mandatory: { label: 'Mandatory training', draw: (c) => <MandatorySection ctx={c} /> },
   sessions: { label: 'Calendar and attendance', draw: (c) => <SessionsSection ctx={c} /> },
   skills: { label: 'Skill matrix', draw: (c) => <SkillsSection ctx={c} /> },
   plans: { label: 'Development plans', draw: (c) => <PlansSection ctx={c} /> },
-  costs: { label: 'Costs and results', needs: 'hr', draw: (c, reload) => <CostsSection ctx={c} reload={reload} /> },
 };
 const KEYS = Object.keys(SECTIONS);
 
@@ -655,11 +355,8 @@ const KEYS = Object.keys(SECTIONS);
 export default function TrainingSections({ tab, firstLabel, children }) {
   const [params, setParams] = useSearchParams();
   const ctx = useData('/training/context');
-  const [fresh, setFresh] = useState(null);
-  const reload = useCallback(() => { api.get('/training/context').then((r) => setFresh(r.data)).catch(() => null); }, []);
-  useEffect(() => { setFresh(null); }, [ctx.data]);
-  const c = fresh || ctx.data;
-  const shown = c ? KEYS.filter((k) => !SECTIONS[k].needs || c[SECTIONS[k].needs]) : [];
+  const c = ctx.data;
+  const shown = c ? KEYS : [];
   const asked = params.get('section');
   const section = shown.includes(asked) ? asked : 'main';
   const waiting = !c && !ctx.error && KEYS.includes(asked);
@@ -675,7 +372,7 @@ export default function TrainingSections({ tab, firstLabel, children }) {
       )}
       {waiting && <div className="gl"><Wait /></div>}
       {!waiting && section === 'main' && children}
-      {section !== 'main' && <div className="gl">{SECTIONS[section].draw(c, reload)}</div>}
+      {section !== 'main' && <div className="gl">{SECTIONS[section].draw(c)}</div>}
     </>
   );
 }

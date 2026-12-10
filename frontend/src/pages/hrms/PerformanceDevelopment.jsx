@@ -13,7 +13,7 @@ import Projects from './Projects.jsx';
 import RecruiterJoinings from './RecruiterJoinings.jsx';
 // Goals, reviews, one-to-ones and improvement plans: extra sections inside Monthly Targets and Reports (founder 2026-12-01: no new tab).
 import GoalSections from './Goals.jsx';
-// Training needs, mandatory training, sessions, skill matrix, development plans and costs: extra sections inside the LMS tab (founder 2026-12-02: no new tab).
+// Calendar and attendance, skill matrix and development plans: extra sections inside the LMS tab (founder 2026-12-02: no new tab).
 import TrainingSections from './Training.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { isHR as hasHrmsAdmin, isSuperAdmin } from '../../permissions';
