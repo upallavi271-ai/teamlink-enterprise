@@ -23,6 +23,10 @@ const ensure = () => {
   return ready;
 };
 
+// PAUSED (founder 2026-12-10): the chat does not send the form link until the founder says "resume". Set to true to send it again; links already sent keep working.
+const SEND_IN_CHAT = false;
+const chatLink = (conv) => (SEND_IN_CHAT ? linkFor(conv) : Promise.resolve(null));
+
 /** The chat's own link, made the first time it is asked for. */
 async function linkFor(conv) {
   if (!conv || !conv.id) return null;
@@ -166,4 +170,4 @@ router.post('/:token', wrap(async (req, res) => {
   return res.status(out.status).json(out);
 }));
 
-module.exports = { router, linkFor, load, submit, prefill, saveForWhatsApp, MAX_SUBMITS };
+module.exports = { router, linkFor, chatLink, load, submit, prefill, saveForWhatsApp, MAX_SUBMITS };
