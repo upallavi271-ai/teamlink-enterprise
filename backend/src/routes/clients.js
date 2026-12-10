@@ -1864,6 +1864,28 @@ router.get('/:id/overview', async (req, res) => {
       shaped.forEach((a) => { if (!a.joinedDay && last.has(a.id)) a.joinedDay = joinDayShared.istDay(last.get(a.id)); });
     }
   }
+  // WHO IS BEHIND EACH CARD OF THE HEADER (founder 2026-12-10: "cards meedha click chesinappudu akkadey open avvali"): the same rules the numbers
+  // are counted by (clientWorkload above), so the list always has as many people as its card says. ids of out.candidates
+  if (!forClient && show('candidates')) {
+    const shownIds = new Set(shaped.map((a) => a.id));
+    const sentRows = reqIds.length ? await prisma.application.findMany({
+      where: { AND: [{ requirementId: { in: reqIds } }, bdeTl ? {} : applicationWhere(req.user),
+        { OR: [{ stage: { in: SUBMITTED_STAGES } }, { interviewAt: { not: null } }, { stageEvents: { some: { toStage: { in: SUBMITTED_STAGES } } } }] }] },
+      select: { id: true },
+    }) : [];
+    const gone = await require('../utils/joinedRule').excludedIds(); // eslint-disable-line global-require
+    const idsOf = (test) => shaped.filter(test).map((a) => a.id);
+    out.cards = {
+      sent: sentRows.map((r) => r.id).filter((x) => shownIds.has(x)),
+      interviews: idsOf((a) => (a.interviewAt || a.interviewStatus) && !INTERNAL_INTERVIEW_TYPES.includes(a.interviewType)),
+      selected: idsOf((a) => EVER_SELECTED.includes(a.stage)),
+      joined: idsOf((a) => JOINED_SET.includes(a.stage) && !gone.has(a.id)),
+    };
+    // the recruiter who holds each person
+    const own = new Map(applications.map((a) => [a.id, a.ownerRecruiterId]).filter(([, u]) => u));
+    const us = new Map((own.size ? await prisma.user.findMany({ where: { id: { in: [...new Set(own.values())] } }, select: { id: true, name: true } }) : []).map((u) => [u.id, u.name]));
+    shaped.forEach((a) => { a.recruiterName = us.get(own.get(a.id)) || null; });
+  }
   if (show('candidates')) out.candidates = shaped;
   if (show('interviews')) out.interviews = shaped.filter((a) => a.interviewAt || a.interviewStatus || a.interviewCode);
   if (show('selected')) {

@@ -19,6 +19,7 @@ import { isClientUser, can } from '../permissions';
 import { inr } from '../utils/csv';
 import { useClientsMeta } from '../components/clients/clientsMeta.js';
 import '../components/clients/clientsrole.css';
+import ClientCardList from '../components/clients/ClientCardList.jsx'; // the list a header card opens
 import { RelationshipStrip, shortDate } from '../components/clients/relationship.jsx';
 import ClientEditModal from '../components/clients/ClientEditModal.jsx';
 import '../components/clients/clients.css';
@@ -219,6 +220,8 @@ export default function ClientDetail() {
   };
   const section = SECTION_OF[rawTab] || '';
 
+  const [cardOpen, setCardOpen] = useState(''); // the header card whose list is open under the cards
+  useEffect(() => { setCardOpen(''); }, [id]);
   const [client, setClient] = useState(null);
   const [data, setData] = useState(EMPTY_OVERVIEW);
   // Set when the API refuses this record for scope reasons.
@@ -616,7 +619,8 @@ export default function ClientDetail() {
       {/* §9 relationship numbers — internal logins only (the server sends
           no summary to a client login). Client manager, department and next
           step are on the Overview tab. */}
-      {data.summary && <RelationshipStrip s={data.summary} onTab={setTab} tabs={allowedTabs} />}
+      {data.summary && <RelationshipStrip s={data.summary} onTab={setTab} tabs={allowedTabs} open={cardOpen} onOpen={setCardOpen} />}
+      {data.summary && cardOpen && <ClientCardList kind={cardOpen} data={data} onClose={() => setCardOpen('')} />}
       {/* BDE business workspace (2026-10-10): onboarding steps, follow-ups / meetings / client feedback, and the asks
           a Manager / Admin decides. Drawn for the client desk only; the server decides every button. */}
       {!data.redacted && <ClientBusiness client={c} enabled={!!meta?.actions?.businessActivities} onChanged={load} />}

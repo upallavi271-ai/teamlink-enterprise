@@ -36,7 +36,8 @@ export function RelNum({ value, to, title }) {
 // A number the server did not send for this role (clients role spec §5: no
 // pipeline numbers for Accounts, no guarantee for a TL, no amounts for a
 // BDE) draws no card; a card links only to a tab in `tabs` (when given).
-export function RelationshipStrip({ s, onTab, tabs = null }) {
+// `onOpen(key)` (with `open` = the card open now): the card opens its list right under the cards instead of changing the tab (founder 2026-12-10)
+export function RelationshipStrip({ s, onTab, tabs = null, onOpen = null, open = '' }) {
   if (!s) return null;
   const has = (k) => s[k] !== undefined;
   const linkable = (t) => (t && (!tabs || tabs.includes(t)) ? t : null);
@@ -45,7 +46,7 @@ export function RelationshipStrip({ s, onTab, tabs = null }) {
     return (
     tab
       ? (
-        <button type="button" key={key} className="clhead-card" onClick={() => onTab(tab)} title={`Open ${label}`}>
+        <button type="button" key={key} className={`clhead-card${open === key ? ' on' : ''}`} aria-expanded={onOpen ? open === key : undefined} onClick={() => (onOpen ? onOpen(open === key ? '' : key) : onTab(tab))} title={onOpen && open === key ? `Close ${label}` : `Open ${label}`}>
           <span className="k">{label}</span><span className="v">{value}</span>{sub ? <span className="s">{sub}</span> : null}
         </button>
       )

@@ -86,3 +86,13 @@ button.clhead-card:hover { border-color: var(--blue, #2f6fdb); }
 .clrel-table td.clrel-wrap .clrel-sub { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 
 .clrel-place { color: #1d5a8a; font-weight: 600; }
+/* the list a header card opens, right under the cards (founder 2026-12-10) */
+button.clhead-card.on { border-color: var(--navy, #15306b); box-shadow: 0 0 0 2px var(--brand-ring, rgba(31,86,200,.18)); }
+.clcard-list { background: var(--paper-raised, #fff); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; }
+.clcard-list > header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; }
+.clcard-list > header h3 { margin: 0; font-size: 15px; flex: 1; }
+.clcard-list > header input { width: 240px; max-width: 100%; height: 34px; }
+.clcard-list .tbl-wrap { max-height: 460px; overflow: auto; margin: 0; }
+.clcard-list thead th { position: sticky; top: 0; z-index: 1; }
+.clcard-more { margin-top: 10px; }
+.clcard-none { padding: 6px 0; }
