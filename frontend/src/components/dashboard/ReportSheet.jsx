@@ -113,6 +113,48 @@ export function TeamSheet({ d, lead, onOpen }) {
   );
 }
 
+// ---- a recruiter's own report (founder 2026-12-11) -------------------------------------------------------------------------------------------------
+const MINE = [['interested', 'Interested profiles added'], ['shared', 'Profiles shared'], ['ivDone', 'Interviews done'], ['ivTom', 'Interviews'], ['selected', 'Selected'], ['joined', 'Joined']];
+const CONTACT = [['calls', 'Calls'], ['whatsapp', 'WhatsApp messages'], ['mails', 'Mails']];
+const myLines = (d) => {
+  const month = MONTHS[+d.day.slice(5, 7) - 1];
+  const me = d.seats[0];
+  return {
+    me,
+    counts: MINE.map(([k, l]) => [k === 'ivTom' ? `${d.next === plus(d.day, 1) ? 'Tomorrow' : nice(d.next)} interviews` : l, d.items[k] || [], k]),
+    month: [`Till now ${month} joinings`, d.month],
+    did: CONTACT.map(([k, l]) => [`${l} through TeamLink`, me.did[k]]),
+  };
+};
+export function myText(d) {
+  const x = myLines(d);
+  return [`${d.lead} - report`, dayWord(d), '', ...x.counts.map(([l, v]) => `${l} - ${v.length}`), `${x.month[0]} - ${x.month[1].length}`, `Will joins - ${x.me.willJoin.length}`, `Processing profiles - ${x.me.processing.length}`, ...x.did.map(([l, n]) => `${l} - ${n}`)].join('\n');
+}
+export function MySheet({ d }) {
+  const x = myLines(d);
+  const sub = (c) => ({ id: c.id, name: c.name, to: `/candidates/${c.candidateId}`, sub: [c.client, c.job, c.step].filter(Boolean).join(' · ') });
+  return (
+    <div className="rp-page">
+      <div className="rp-grid">
+        <Sheet title="My report" sub={dayWord(d)} copy={() => myText(d)}>
+          {x.counts.map(([l, v, k]) => <Row key={k} label={l} n={v.length} lines={tally(v, (c) => c.client)} people={v.map(sub)} />)}
+          <Row label={x.month[0]} n={x.month[1].length} lines={tally(x.month[1], (c) => c.client)} people={x.month[1].map(sub)} />
+        </Sheet>
+        <Sheet title="My contacts" sub="What went out from TeamLink in these days">
+          {x.did.map(([l, n]) => <Row key={l} label={l} n={n} />)}
+        </Sheet>
+      </div>
+      <Sheet title="My will joins and processing profiles">
+        <div className="rp-row"><div className="dr dr-plain">
+          <CandRows title="Will joins" list={x.me.willJoin} />
+          <CandRows title="Processing profiles" list={x.me.processing} />
+          {!x.me.willJoin.length && !x.me.processing.length && <div className="dr-soft">Nobody is in process.</div>}
+        </div></div>
+      </Sheet>
+    </div>
+  );
+}
+
 // each recruiter's own numbers: the profiles, Green Start (gs = its report's people) and the calls the team lead typed
 function ByRecruiter({ d, gs }) {
   const g = new Map(((gs && gs.people) || []).map((p) => [p.id, p]));

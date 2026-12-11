@@ -12,6 +12,7 @@ import { TeamJoinTile } from './TeamJoinTile.jsx'; // one joinings card per team
 import { SourcesPanel, AgeingPanel, FillPanel, IvMonthsPanel, FunnelPanel, IvOpsPanel, OfferJoinPanel, RecWorkPanel, RenewalsPanel } from './AnalyticsPanels.jsx'; // source effectiveness, ageing, fill rate (ATS gap report 2026-12-02)
 import { PictureGroup } from './PicturePanels.jsx'; // the complete ATS picture (founder 2026-12-09)
 import RecruiterMain from '../RecruiterHome.jsx'; // a recruiter's simple dashboard (founder 2026-12-11)
+import TlMain from '../TlHome.jsx'; // a team lead's simple dashboard (founder 2026-12-11)
 import ProfilesPanel from './ProfilesPanel.jsx'; // unique and repeat profiles, recruiter by recruiter (founder 2026-12-10)
 import HistoryFeed from './HistoryFeed.jsx'; // the complete history box (founder 2026-12-10)
 import { useInsightCards } from './InsightCards.jsx'; // time to fill, closest to fill, forecast, plan my day, leaderboard, ask for a chart, my charts (2026-11-21)
@@ -633,12 +634,17 @@ const foldCount = (w) => (w.type === 'openjobs' || w.type === 'rejections' ? w.t
 // a recruiter's simple page already shows these on top: the sections and cards left out of "More details"
 const SIMPLE_OUT = ['missed', 'kpis', 'row2', 'profiles'];
 const SIMPLE_CARDS = ['w:tasks', 'w:iv-today', 'w:feedback'].map(cardKey);
+// ... and the team lead's
+const LEAD_OUT = ['profiles'];
+const LEAD_CARDS = ['attention', 'w:review', 'w:iv-today', 'fold:iv-today', 'fold:new-reqs', 'fold:chain'].map(cardKey);
+const LEAD_TILES = ['people', 'my-review', 'interviews', 'selected', 'my-joins'];
 
 // ---- The page ----------------------------------------------------------------------------
 export default function AtsV4({
   data, params, reload, tls, user, onDrill, onPickDept, draw, cleanupLink, prevWord, onCand, mid, moreTop,
 }) {
-  const simple = data.layout === 'recruiter'; // one work list on top, everything else behind "More details" (RecruiterHome.jsx)
+  const lead = data.layout === 'tl';
+  const simple = lead || data.layout === 'recruiter'; // one work list on top, everything else behind "More details" (RecruiterHome.jsx)
   const ws = arr(data.widgets);
   const used = new Set();
   const take = (pred) => {
@@ -884,7 +890,8 @@ export default function AtsV4({
         ));
       }),
     },
-  ].map((s) => ({ ...s, cards: s.cards.filter((c) => c && !(simple && SIMPLE_CARDS.includes(c.id))) })).filter((s) => s.cards.length > 0 && !(simple && SIMPLE_OUT.includes(s.id)));
+  ].map((s) => ({ ...s, cards: s.cards.filter((c) => c && !(simple && (lead ? LEAD_CARDS : SIMPLE_CARDS).includes(c.id))) })).filter((s) => s.cards.length > 0 && !(simple && (lead ? LEAD_OUT : SIMPLE_OUT).includes(s.id)));
+  const topTiles = lead ? [...tiles.filter((t) => LEAD_TILES.includes(t.id)), ...teamTiles] : tiles;
 
   const allCards = sections.flatMap((s) => s.cards);
   const hiddenCards = allCards.filter((c) => hidden.has(c.id));
@@ -1007,10 +1014,11 @@ export default function AtsV4({
     <div className={`av4${arranging ? ' is-arranging' : ''}`}>
       {simple && (
         <>
-          <KpiRow className={`av4-kpis av4-kpis-${tiles.length}`}>
-            {tiles.map((t) => <Tile key={t.id} t={t} onDrill={onDrill} prevWord={prevWord} />)}
+          <KpiRow className={`av4-kpis av4-kpis-${topTiles.length}`}>
+            {topTiles.map((t) => <Tile key={t.id} t={t} onDrill={onDrill} prevWord={prevWord} />)}
           </KpiRow>
-          <RecruiterMain
+          {lead && <TlMain widgets={ws} items={att.items} tls={tls} onDrill={onDrill} onCand={onCand} profiles={profilesW} />}
+          {!lead && <RecruiterMain
             widgets={ws}
             notes={att.items.filter((x) => !['carry-over', 'tasks', 'feedback', 'iv-today'].includes(x.key))}
             params={params}
@@ -1019,7 +1027,7 @@ export default function AtsV4({
             onCand={onCand}
             jobs={middle}
             profiles={profilesW}
-          />
+          />}
           {mid}
           <div className="rh-more">
             <button type="button" className="btn" aria-expanded={detailsOpen} onClick={() => { if (detailsOpen) setEditing(false); toggle('details'); }}>{detailsOpen ? 'Hide details' : 'More details'}</button>

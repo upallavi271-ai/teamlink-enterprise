@@ -213,8 +213,9 @@ export function TargetsStrip() {
 }
 
 // =========================================================== the dashboard: carried over, end of day, AI shortlist approval
-// simple: the recruiter's dashboard (RecruiterHome.jsx) lists the carried-over work itself
-export function HomeWorkCards({ simple = false } = {}) {
+// part 'work': only what is to be done (the dashboard of a login whose reports are in Reports & Team > Daily reports); 'report': only the report (that
+// page, founder 2026-12-11). simple: the simple dashboards list the carried-over work themselves.
+export function HomeWorkCards({ simple = false, part = '' } = {}) {
   const [co, setCo] = useState(null);
   const [eod, setEod] = useState(null);
   const [rank, setRank] = useState(null);
@@ -228,11 +229,11 @@ export function HomeWorkCards({ simple = false } = {}) {
   useEffect(() => { load(); }, [load]);
   const confirm = async () => { setMsg(''); try { const r = await api.post('/ats/work/eod/confirm', {}); setMsg(r.data.already ? 'Already sent.' : 'Sent. Your team lead can see the time.'); load(); } catch (e) { setMsg(say(e, 'Could not send.')); } };
   if (!co && !eod) return null;
-  const hasEod = eod && eod.totals;
+  const hasEod = eod && eod.totals && part !== 'work';
   return (
     <>
-      <TargetsStrip />
-      {!simple && co && co.count > 0 && (
+      {part !== 'work' && <TargetsStrip />}
+      {!simple && part !== 'report' && co && co.count > 0 && (
         <div className="card section" style={{ marginBottom: 12 }}>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <h3 style={{ margin: 0 }}>Carried over from yesterday <span className="badge" style={{ marginLeft: 6 }}>{co.count}</span></h3>
@@ -263,7 +264,7 @@ export function HomeWorkCards({ simple = false } = {}) {
           {msg && <div className="small-muted">{msg}</div>}
         </div>
       )}
-      <ShortlistApproval />
+      {part !== 'report' && <ShortlistApproval />}
     </>
   );
 }

@@ -25,3 +25,9 @@
 .rh-more{display:flex;justify-content:center;margin:4px 0 16px}
 @media (max-width:900px){.rh-cols{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:520px){.rh-list > li{flex-wrap:wrap}.rh-who{flex-basis:100%}}
+.rh-n{flex:0 0 56px;font-size:18px;text-align:right}
+.rh-list > li.rh-sub{padding-left:84px;background:var(--paper,transparent)}
+.rh-team th,.rh-team td{padding-left:8px;padding-right:8px}
+.rh-team th:first-child,.rh-team td:first-child{padding-left:16px}
+.rh-team th small{display:block;font-weight:400;color:var(--ink-soft)}
+@media (max-width:520px){.rh-n{flex-basis:auto}.rh-list > li.rh-sub{padding-left:24px}}

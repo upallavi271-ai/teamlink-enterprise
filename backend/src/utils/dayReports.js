@@ -50,6 +50,7 @@ function kindFor(user) {
   if (S.isBdeTl(user)) return 'bde';
   return require('./atsHome').layoutOf(user) === 'tl' ? 'team' : null; // eslint-disable-line global-require
 }
+const isRecruiter = (user) => S.atsScopeOf(user).atsRole === 'RECRUITER';
 // how an interview stands now, in plain words
 function interviewWord(x, today, H) {
   const { a } = x;
@@ -137,7 +138,8 @@ async function lastNotes(appIds, candIds) {
 }
 
 const dayKey = (user, day, t) => `dayrep.${user.id}.${day}${t.other ? `.${t.letter}` : ''}`;
-async function teamDay(user, q = {}) {
+// me: a recruiter's own report (founder 2026-12-11: "TL la ki, recruiters ki, valla reports dashboard lo kaadu, reports lo undali"): only their candidates
+async function teamDay(user, q = {}, me = false) {
   const today = NA.todayIst();
   // one day, or several (the Daily reports page): "day" is the last of them
   let from = okDay(q.from) ? String(q.from) : today;
@@ -147,13 +149,13 @@ async function teamDay(user, q = {}) {
   let next = addDays(day, 1);
   if (new Date(`${next}T00:00:00Z`).getUTCDay() === 0) next = addDays(next, 1); // Sunday: the next working day is Monday
   const { H, rows: every, SO } = await require('./atsHome').reportBase(user, { range: 'custom', from, to: day }); // eslint-disable-line global-require
-  const t = await teamOf(user, q.team);
-  const people = await teamMembers(user, t);
-  if (!people.length || !/^(education|medical|manufacturing)$/i.test(t.dept)) return { kind: null }; // the recruiting desks only
+  const t = me ? { dept: '', team: null, letter: null, teams: [], leads: [] } : await teamOf(user, q.team);
+  const people = me ? [{ id: user.id, name: user.name || '', seat: null, label: user.name || '' }] : await teamMembers(user, t);
+  if (!me && (!people.length || !/^(education|medical|manufacturing)$/i.test(t.dept))) return { kind: null }; // the recruiting desks only
   const ids = new Set(people.map((p) => p.id));
   const desk = DESK[t.dept] || [];
   // Education: the profile's own team (A / B); the other desks: their department's work, and whatever their recruiters do
-  const rows = every.filter((x) => (t.letter ? x.isEdu && (x.eduTeam ? x.eduTeam === t.letter : !!x.who.recruiter && t.leads.includes(x.who.recruiter.userId)) : (x.who.recruiter && ids.has(x.who.recruiter.userId)) || desk.includes(x.wdept)));
+  const rows = every.filter((x) => (me ? !!x.who.recruiter && ids.has(x.who.recruiter.userId) : t.letter ? x.isEdu && (x.eduTeam ? x.eduTeam === t.letter : !!x.who.recruiter && t.leads.includes(x.who.recruiter.userId)) : (x.who.recruiter && ids.has(x.who.recruiter.userId)) || desk.includes(x.wdept)));
   const in1 = (d) => !!d && d >= from && d <= day;
   const on = (ms) => !!ms && in1(H.istDayOf(ms));
 
@@ -249,7 +251,7 @@ async function teamDay(user, q = {}) {
     typed.work = Object.fromEntries([...new Set(all1.flatMap((v) => Object.keys(v.work || {})))].map((id) => [id, { ...put((v) => (v.work || {})[id]), next: ((typed.work || {})[id] || {}).next || '' }]));
   }
   return {
-    kind: 'team', from, day, today, next, team: t.dept, letter: t.letter, teams: t.teams, lead: user.name || '',
+    kind: me ? 'me' : 'team', from, day, today, next, team: t.dept, letter: t.letter, teams: t.teams, lead: user.name || '',
     items: Object.fromEntries(Object.entries(pick).map(([k, l]) => [k, l.map(card)])),
     month: month.map(card), seats,
     ready, typed: { lines: typed.lines || {}, work: typed.work || {}, ready: typed.ready || {}, by: typed.by || null, at: typed.at || null },
@@ -514,6 +516,7 @@ async function report(user, q) {
   const kind = kindFor(user);
   if (kind === 'bde') return bdeDay(user, q);
   if (kind === 'team') return teamDay(user, q);
+  if (isRecruiter(user)) return teamDay(user, q, true);
   return { kind: null };
 }
 async function save(user, body = {}) {
@@ -566,4 +569,4 @@ async function reportTeams() {
     return { key: p.code, kind: p.department === 'BDE' ? 'bde' : 'team', label: p.department === 'BDE' ? 'BDE team' : `${p.department}${L ? ` Team ${L}` : ''}`, dept: p.department, team: L, lead: who ? String(who.name).trim() : null, userId: who ? who.userId : null };
   }).sort((a, b) => RANK.indexOf(a.dept) - RANK.indexOf(b.dept) || a.team.localeCompare(b.team));
 }
-module.exports = { report, save, kindFor, campaignsFor, reportTeams, agreementsOnProcess };
+module.exports = { report, save, kindFor, isRecruiter, campaignsFor, reportTeams, agreementsOnProcess };

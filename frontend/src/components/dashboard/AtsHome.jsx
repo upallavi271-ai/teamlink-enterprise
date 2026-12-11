@@ -13,7 +13,6 @@ import StatusChip from '../ui/StatusChip.jsx';
 import { fmt, rupees } from './RoleBoard.jsx';
 import HomeDrill from './HomeDrill.jsx';
 import TeamReportCard from './TeamReportCard.jsx'; // team lead: "Report of your team"; Super Admin: the Overall report button (founder 2026-11-20)
-import DayReport from './DayReport.jsx'; // a team lead's / the BDE team lead's daily report, first thing on the page (founder 2026-12-10)
 import FirstTour from './FirstTour.jsx';
 import { taskLine } from './TaskPopup.jsx';
 import { FunnelChart } from '../charts';
@@ -662,7 +661,9 @@ export default function AtsHome() {
 
   // A RECRUITER'S PAGE (founder 2026-12-11: "clumsy ga undi, vaallaki ardham kaadu"): the date and one Filters button on top, the three filter cards
   // only when asked for (or when one of them is in use)
-  const simple = data ? data.layout === 'recruiter' : !!user && user.atsRole === 'RECRUITER';
+  // ... and a TEAM LEAD'S page (founder 2026-12-11, the same words; TlHome.jsx)
+  const simple = data ? ['recruiter', 'tl'].includes(data.layout) : !!user && (user.atsRole === 'RECRUITER' || (user.atsRole === 'TL' && !(user.workflow && user.workflow.bdeTl)));
+  const teamLead = simple && (data ? data.layout === 'tl' : user.atsRole === 'TL');
   const filtersOn = Object.keys({ ...extra, ...fp }).filter((k) => !['range', 'from', 'to'].includes(k) && ({ ...extra, ...fp })[k]).length;
   const showFilters = filtersOpen || filtersOn > 0 || f.range === 'custom';
   const filterCards = (
@@ -719,18 +720,17 @@ export default function AtsHome() {
                 {can(user, 'ats', 'candidates', 'Add Candidate', 'create') && !asUser && <Link className="btn" to="/candidates?add=1">Add candidate</Link>}
               </>
             )}
-            {!simple && showDept && (
+            {(!simple || teamLead) && showDept && (
               <MultiSelect label="Department" allLabel={deptAllText} value={joinDeptValue(f.department, extra.eduTeam)} onChange={pickDeptTeams} options={deptOptionsWithTeams(deptList.map((o) => ({ value: o.value, label: deptText(o) })), { show: hasEduTeams })} />
             )}
-            {!simple && <CandidatePick value={oneCand} onPick={setOneCand} />}
-            {!simple && data && data.mayExport && <DashboardExport url="/dashboard/ats/home/export" params={params} />}
+            {(!simple || (teamLead && showFilters)) && <CandidatePick value={oneCand} onPick={setOneCand} />}
+            {(!simple || (teamLead && showFilters)) && data && data.mayExport && <DashboardExport url="/dashboard/ats/home/export" params={params} />}
             <button type="button" className="btn btn-primary av4-refresh" onClick={() => setReload((n) => n + 1)} disabled={loading} title="Load the numbers again">
               <Icon name="refresh" size={15} /> {loading && data ? 'Refreshing…' : 'Refresh'}
             </button>
           </div>
         </header>
-        {/* the BDE team's report is in Reports & Team > Daily reports (founder 2026-12-11: "idi ikkada remove chesi, reports lo pettu") */}
-        {(asUser || (user && user.atsRole === 'TL' && !(user.workflow && user.workflow.bdeTl))) && <DayReport key={asUser || 'me'} asUser={asUser} />}
+        {/* the daily reports are in Reports & Team > Daily reports, not here (founder 2026-12-11: "ee reports dashboard lo kaadu, reports lo pettu") */}
         {(!simple || showFilters) && filterCards}
         <DashGlance
           cand={oneCand || (extra.candidateId && !String(extra.candidateId).includes(',')
@@ -745,7 +745,7 @@ export default function AtsHome() {
         />
         {!simple && <NewItems module="ats" />}
         {/* the "Updates & reports" panel is gone from here (founder 2026-11-27): every update pops up on screen instead (UpdatesPopupStack), the bell keeps them */}
-        {data && !asUser && ownWork && !simple && <HomeWorkCards />}
+        {data && !asUser && ownWork && !simple && <HomeWorkCards part={user.dailyReports ? 'work' : ''} />}
         {ofBanner}
         {(f.department || extraChips.length > 0) && (
           <div className="av4-chips">
@@ -757,7 +757,7 @@ export default function AtsHome() {
         {error && <div className="notice red">{error}</div>}
         {!data && !error && <div className="small-muted">Loading your dashboard…</div>}
         {data && !asUser && !simple && <RemindersGoingOutCard key={reload} />}
-        {!asUser && <TeamReportCard user={user} />}
+        {!asUser && !(user && user.dailyReports) && <TeamReportCard user={user} />}
         {data && (
           <AtsV4
             data={carry ? { ...data, carryOver: carry } : data}
@@ -771,7 +771,7 @@ export default function AtsHome() {
             draw={drawOne}
             cleanupLink={cleanupLink}
             prevWord={prevWord}
-            mid={!asUser && ownWork ? <HomeWorkCards simple /> : null}
+            mid={!asUser && ownWork ? <HomeWorkCards simple part={user.dailyReports ? 'work' : ''} /> : null}
             moreTop={!asUser ? <RemindersGoingOutCard key={reload} /> : null}
           />
         )}

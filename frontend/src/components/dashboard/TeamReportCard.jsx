@@ -363,15 +363,15 @@ function TlPanel({ onClose }) {
 
 // the dashboard piece: the SAME "Overall report" button for a Super Admin (team leads first) and for a team lead (their team); it opens a side
 // panel. Nobody else gets anything.
-export default function TeamReportCard({ user }) {
+export default function TeamReportCard({ user, bare = false }) {
   const [open, setOpen] = useState(false);
   if (!user) return null;
   const admin = user.role === 'SUPER_ADMIN';
   if (!admin && user.atsRole !== 'TL') return null;
   return (
-    <div className="trc-adminbar">
-      <button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>Overall report</button>
-      <span className="small-muted">{admin ? "Every team lead's team: click a team lead for their recruiters, a recruiter for their own work." : "Your team: every recruiter's follow-ups, calls and the candidates they added. Click View on a recruiter."}</span>
+    <div className={bare ? '' : 'trc-adminbar'}>
+      <button type="button" className={bare ? 'btn btn-sm' : 'btn btn-primary'} onClick={() => setOpen(true)}>Overall report</button>
+      {!bare && <span className="small-muted">{admin ? "Every team lead's team: click a team lead for their recruiters, a recruiter for their own work." : "Your team: every recruiter's follow-ups, calls and the candidates they added. Click View on a recruiter."}</span>}
       {open && (
         <div className="trd-wrap" role="presentation">
           <div className="trd-back" onMouseDown={() => setOpen(false)} aria-hidden="true" />

@@ -3162,6 +3162,8 @@ async function leadHome(c, b, k) {
       more: Math.max(0, view.rows.length - 8), zero: 'Nothing is waiting on your team.',
     };
   } catch (err) { console.error('[atsHome] pending on my team failed:', err.message); } // eslint-disable-line no-console
+  // today's interviews, for the team lead's simple page (TlHome.jsx, founder 2026-12-11)
+  const todayW = L === 'tl' ? listWidget(b, 'iv-today', 'Interviews today', week.filter((x) => istDayOf(x.a.interviewAt) === c.today), { zero: 'No interviews today' }) : null;
   const weekW = listWidget(b, 'week', 'Interviews this week', week, { size: 'half', zero: 'No interviews scheduled this week', setTitle: 'Interviews this week' });
   const fun = funnel(c, b, k.sel, { title: L === 'manager' ? 'My departments — progress' : 'Team progress' });
   if (L === 'tl') {
@@ -3202,7 +3204,7 @@ async function leadHome(c, b, k) {
         };
       }
     } catch (err) { console.error('[atsHome] new requirements to post failed:', err.message); } // eslint-disable-line no-console
-    b.widgets = [kpis(b.top), ...(postW ? [postW] : []), ...(chainW ? [chainW] : []), second, workload, ...sectionsOf(c, b, k, null, { today: false }), ...moreOf([weekW, fun]), await fillWidget(c, b, k)];
+    b.widgets = [kpis(b.top), ...(postW ? [postW] : []), ...(chainW ? [chainW] : []), second, workload, ...sectionsOf(c, b, k, null, { today: false }), ...moreOf([todayW, weekW, fun]), await fillWidget(c, b, k)];
     return;
   }
   // Manager / Asst Manager / STL: the same short first screen as the Super Admin.

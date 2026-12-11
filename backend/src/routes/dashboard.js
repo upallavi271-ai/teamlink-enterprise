@@ -1686,6 +1686,8 @@ router.get('/ats/home/day-report', ...ATS_BOARD_GUARDS, async (req, res, next) =
     // the Daily reports page: which teams have a report. The Super Admin's own login: every team (each report is then asked for with asUser); a team
     // lead: their own team(s) only (founder 2026-12-11: "reports lo daily reports TL ki kanipinchatledu, Sirisha ki; thanaki kuda kanipinchali")
     if (req.query.part === 'teams') {
+      // a recruiter: their own report only (founder 2026-12-11)
+      if (dayReports.isRecruiter(req.user)) return res.json({ list: [{ key: 'me', kind: 'me', label: 'My report', dept: '', team: '', lead: req.user.name, userId: req.user.id, own: true }] });
       const list = await dayReports.reportTeams();
       if (!req.viewAs && !req.actingAs && req.user.role === 'SUPER_ADMIN' && !req.user.hrSuper) return res.json({ list });
       const bdeTl = require('../utils/scope').isBdeTl(req.user); // eslint-disable-line global-require

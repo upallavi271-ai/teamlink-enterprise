@@ -5,7 +5,7 @@ import MultiSelect from '../ats/MultiSelect.jsx';
 import { copyText } from '../jobdist/distKit.js';
 import './dayReport.css';
 
-// THE DAILY REPORT AT THE TOP OF A LEAD'S DASHBOARD (founder 2026-12-10: the report the team leads send sir on WhatsApp every evening - "simple ga
+// A LEAD'S OWN DAILY REPORT, on Reports & Team > Daily reports since 2026-12-11 (it was at the top of their dashboard) (founder 2026-12-10: the report the team leads send sir on WhatsApp every evening - "simple ga
 // open cheyagane ventane vallaki kavalsina data, sir vallani adige data akkade kanipinchali"). A department team lead sees their day (TeamDay), the
 // BDE team lead their BDEs over any dates (BdeDay). The numbers come from TeamLink (backend utils/dayReports.js); only what TeamLink cannot know is
 // typed. "Copy" gives the same WhatsApp message they send today.
@@ -269,23 +269,24 @@ export function CandRows({ title, list }) {
   );
 }
 
-function TeamDay({ d, day, setDay, reload, mayEdit, asUser, setTeam }) {
+export function TeamDay({ d, reload, mayEdit, asUser = '', onDirty, onSaved }) {
   const [open, setOpen] = useState(''); // the number that is open
   const [tab, setTab] = useState('');
   const [seat, setSeat] = useState('');
   const [typed, setTyped] = useState(d.typed);
   const [dirty, setDirty] = useState(false);
   const [msg, setMsg] = useState('');
-  useEffect(() => { setTyped(d.typed); setDirty(false); setMsg(''); }, [d]);
+  useEffect(() => { setTyped(d.typed); setDirty(false); }, [d]);
+  useEffect(() => { setMsg(''); }, [d.day, d.letter]);
+  useEffect(() => { onDirty(dirty); return () => onDirty(false); }, [dirty]); // eslint-disable-line react-hooks/exhaustive-deps
   const camps = useCampaigns(tab === 'camp', d.day, d.day, asUser, d.letter);
   const setReady = (k, v) => { setTyped((t) => ({ ...t, ready: { ...(t.ready || {}), [k]: v } })); setDirty(true); };
   const setLine = (k, v) => { setTyped((t) => ({ ...t, lines: { ...t.lines, [k]: v } })); setDirty(true); };
   const setWork = (id, k, v) => { setTyped((t) => ({ ...t, work: { ...t.work, [id]: { ...(t.work[id] || {}), [k]: v } } })); setDirty(true); };
   const save = async () => {
     setMsg('');
-    try { await api.put(URL, { what: 'team', day: d.day, team: d.letter || '', lines: typed.lines, work: typed.work, ready: typed.ready || {} }); setDirty(false); setMsg('Saved'); } catch (e) { setMsg(fail(e, 'It could not be saved.')); }
+    try { await api.put(URL, { what: 'team', day: d.day, team: d.letter || '', lines: typed.lines, work: typed.work, ready: typed.ready || {} }); onSaved(typed); setDirty(false); setMsg('Saved'); } catch (e) { setMsg(fail(e, 'It could not be saved.')); }
   };
-  const go = (v) => { if (!v || v > d.today) return; if (dirty && !window.confirm('What you typed is not saved. Leave it?')) return; setDay(v); };
   const med = !/education/i.test(d.team);
   const tiles = med ? [['white', 'White start interested'], ...TILES] : TILES;
   const n = (k) => (d.items[k] || []).length + typedCount(typed.lines[k]);
@@ -297,14 +298,6 @@ function TeamDay({ d, day, setDay, reload, mayEdit, asUser, setTeam }) {
     <section className="dr">
       <div className="dr-head">
         <h3>{d.team}{d.letter ? ` Team ${d.letter}` : ' team'} report</h3>
-        <div className="dr-bar">
-          {d.teams.length > 1 && d.teams.map((t) => <button key={t} type="button" className={`btn btn-sm${d.letter === t ? ' btn-primary' : ''}`} aria-pressed={d.letter === t} onClick={() => { if (!dirty || window.confirm('What you typed is not saved. Leave it?')) { setSeat(''); setTeam(t); } }}>Team {t}</button>)}
-          <button type="button" className="btn btn-sm" onClick={() => go(plus(day, -1))} aria-label="The day before">‹</button>
-          <input type="date" value={day} max={d.today} onChange={(e) => go(e.target.value)} aria-label="Day" />
-          <button type="button" className="btn btn-sm" onClick={() => go(plus(day, 1))} disabled={day >= d.today} aria-label="The next day">›</button>
-          {day !== d.today && <button type="button" className="btn btn-sm" onClick={() => go(d.today)}>Today</button>}
-          <CopyBtn label="Copy report" make={() => teamText(d, typed)} />
-        </div>
       </div>
       <div className="dr-tiles">
         {tiles.map(([k, l]) => (
@@ -348,7 +341,7 @@ function TeamDay({ d, day, setDay, reload, mayEdit, asUser, setTeam }) {
         {mayEdit && dirty && <button type="button" className="btn btn-sm btn-primary" onClick={save}>Save</button>}
         {msg && <span className={msg === 'Saved' ? 'dr-ok' : 'dr-bad'}>{msg}</span>}
         {!mayEdit && <span className="dr-soft">You are only viewing this report.</span>}
-        <button type="button" className="link-btn" onClick={() => { if (!dirty || window.confirm('What you typed is not saved. Leave it?')) reload(); }}>Refresh</button>
+        <button type="button" className="link-btn" onClick={reload}>Refresh</button>
       </div>
       {tab === 'cands' && (
         <div className="dr-box">
@@ -747,26 +740,4 @@ export function BdeDay({ d, range, setRange, reload, mayEdit, asUser, fixed = fa
       {tab === 'typed' && <Typed d={d} people={people} mayEdit={mayEdit} onSaved={reload} />}
     </section>
   );
-}
-
-// the card itself: it asks the server which report this login has, and draws nothing when it has none.
-export default function DayReport({ asUser = '' }) {
-  const [range, setRange] = useState(() => ({ from: istToday(), to: istToday() }));
-  const [data, setData] = useState(null);
-  const [error, setError] = useState('');
-  const [n, setN] = useState(0);
-  const [team, setTeam] = useState('');
-  useEffect(() => {
-    let alive = true;
-    api.get(URL, { params: { from: range.from, to: range.to, ...(team ? { team } : {}), ...(asUser ? { asUser } : {}) } })
-      .then((r) => { if (alive) { setData(r.data); setError(''); } })
-      .catch((e) => { if (alive) setError(fail(e, 'The daily report could not be loaded.')); });
-    return () => { alive = false; };
-  }, [range.from, range.to, asUser, team, n]);
-  const reload = () => setN((x) => x + 1);
-  if (error) return <div className="notice red">{error} <button type="button" className="link-btn" onClick={reload}>Try again</button></div>;
-  if (!data || !data.kind) return null;
-  if (data.kind === 'bde') return null; // it is on Reports & Team > Daily reports (founder 2026-12-11)
-  const mayEdit = !!data.mayEdit;
-  return <TeamDay d={data} day={range.from} setDay={(v) => setRange({ from: v, to: v })} reload={reload} mayEdit={mayEdit} asUser={asUser} setTeam={setTeam} />;
 }

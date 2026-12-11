@@ -215,7 +215,7 @@ export const REPORTS_TEAM_TABS = [
   leaf('📊', '/reports/ats', 'Reports', [['reports', 'ATS Reports', 'view']], 'ats'),
   leaf('📊', '/reports/my-results', 'My Results', [['reports', 'My Results', 'view']], 'ats', [['reports', 'ATS Reports', 'view']]),
   // DAILY REPORTS (founder 2026-12-10): every team lead's and the BDE team's report of the day on one page for Super Admin logins;
-  // a team lead their own team's (founder 2026-12-11, for Sirisha; the server decides)
+  // a team lead their own team's, a recruiter their own (founder 2026-12-11; the server decides)
   { ...leaf('🗒️', '/ats/daily-reports', 'Daily reports', null, 'ats'), when: (u) => !!u && ((u.role === 'SUPER_ADMIN' && !u.hrSuper) || !!u.dailyReports) },
   // GREEN START RESPONSES (founder 2026-12-10): who wrote back to the WhatsApp promotions, the replies given, who is interested - the Super Admin
   // every department, a team lead their department, a recruiter / BDE their own (the server decides)
