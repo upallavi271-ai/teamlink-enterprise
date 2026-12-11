@@ -439,6 +439,9 @@ async function replyOnce(conv, input, deps) {
   const Lane = require('./educationLane'); // eslint-disable-line global-require
   const moved = Lane.follow(input, deps.state);
   if (moved) { deps = { ...deps, state: moved }; if (deps.save) await deps.save(moved); }
+  // the job being talked about is answered from its ATS row, whatever message we had sent them (founder 2026-12-11)
+  const roled = await require('./educationRole').roleReply(input, deps); // eslint-disable-line global-require
+  if (roled) return roled;
   // a long message is answered as a whole, before any single word of it is picked up (founder 2026-12-11)
   const long = await require('./educationLong').longReply(input, deps); // eslint-disable-line global-require
   if (long) return long;

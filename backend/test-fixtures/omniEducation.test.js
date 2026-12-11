@@ -846,6 +846,24 @@ ${q}` }];
   assert.ok(!st.answers.dept && !st.teachPref);
   assert.ok(Ln.saysTeaching('I have 10 years of teaching experience')); assert.ok(!Ln.saysTeaching('Why are you sharing only teaching vacancies?'));
 }
+// founder 2026-12-11: the job being talked about is answered from its ATS row, whatever message was sent; no client name
+{
+  const Ex = require('../src/omniwa/education'), R = require('../src/omniwa/educationRole');
+  const rows = async () => [{ title: 'HR Recruiter', internal: true, education: 'Any Degree', skills: 'Communication, Calling', location: 'Hyderabad' }, { title: 'Crusher Shift Incharge', department: 'Manufacturing', location: 'Bachupally', experience: '4-5 yrs', salary: '₹35L - ₹40L', jobDescription: 'Salary / Package - 35- 40 k \nCompany: Acme Stones', client: { name: 'Acme Stones' } }];
+  let st = { campaignId: 'c1', key: 'location', answers: { name: 'R' } };
+  const history = [];
+  const ask = async (m) => { const r = (await Ex.reply({ campaignId: 'c1' }, m, { rows, state: st, save: async (v) => { st = v; }, history: [...history], sent: ['Faculty openings'] })).reply; history.push({ role: 'user', content: m }, { role: 'assistant', content: r }); return r; };
+  const a = await ask('I am not interested in teaching, I am interested in HR recruitment');
+  assert.match(a, /HR Recruiter\nLocation: Hyderabad\nQualification: Any Degree/); assert.match(a, /city/i);
+  const b = await ask('can I know the salary?');
+  assert.match(b, /HR Recruiter\nSalary: we will confirm/); assert.doesNotMatch(b, /city|college/i);
+  assert.match(await ask('you are giving response related to teaching, you are combining both'), /only about the HR Recruiter role/);
+  st = { campaignId: 'c1', key: null, done: true, answers: { name: 'B' } };
+  const c = await ask('is there any Crusher Incharge opening, share the details');
+  assert.match(c, /Salary: 35- 40 k per month/); assert.doesNotMatch(c, /Acme|35L/);
+  assert.match(await ask('which company?'), /once your profile is shortlisted/);
+  assert.equal(R.payOf({ salary: '₹30000L - ₹40000L', salaryType: 'Monthly' }), '₹30000 - ₹40000 per month');
+}
 console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

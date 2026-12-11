@@ -39,7 +39,9 @@ function pickRole(text, rows) {
 async function openRows() {
   const prisma = require('../db'); // eslint-disable-line global-require
   const { REQUIREMENT_LIVE_STATUSES } = require('../utils/atsVocab'); // eslint-disable-line global-require
-  return prisma.requirement.findMany({ where: { status: { in: REQUIREMENT_LIVE_STATUSES }, internal: false }, orderBy: { createdAt: 'desc' }, take: 600 });
+  const rows = await prisma.requirement.findMany({ where: { status: { in: REQUIREMENT_LIVE_STATUSES } }, include: { client: true }, orderBy: { createdAt: 'desc' }, take: 600 });
+  // of our own internal hiring only the HR / recruiter posts are offered
+  return rows.filter((r) => !r.internal || /\bhr\b|human resource|recruiter|talent acquisition/i.test(r.title));
 }
 
 // the job they ask for in words, when we have none open by that name
@@ -74,9 +76,7 @@ async function longReply(input, deps) {
   }
   if (is.trust) parts.push('TeamLink Consultants OPC Pvt Ltd is a recruitment consultancy. Office: 606, 6th Floor, Manjeera Trinity Corporate, KPHB, Hyderabad - 500072; website https://tmlink.in. We match candidates to openings our clients give us, and we never charge candidates. You are welcome to visit us.');
   if (job && (is.vacancy || is.details || is.company || named)) {
-    const facts = [job.title, job.location && `Location: ${job.location}`, job.experience && `Experience: ${job.experience}`].filter(Boolean).join('\n');
-    parts.push(`Yes, this opening is open with us now:\n${facts}`);
-    if (is.details) parts.push('The salary, full job description and responsibilities will be shared by our team after checking your profile.');
+    parts.push(`Yes, this opening is open with us now:\n${require('./educationRole').card(job)}`); // eslint-disable-line global-require
     if (is.company) parts.push('The client company name is shared once your profile is shortlisted.');
   } else if (wanted) {
     parts.push(`To be honest, we have no ${wanted.trim()} opening right now. We have noted it and will tell you here when one opens.`);
@@ -96,4 +96,4 @@ async function longReply(input, deps) {
   };
 }
 
-module.exports = { longReply, pickRole, openRows };
+module.exports = { longReply, pickRole, openRows, ASKS, MIN };
