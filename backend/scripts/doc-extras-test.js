@@ -137,6 +137,21 @@ const PDF = { data: '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF', type: 'ap
       assert.ok(Array.isArray(mine.rows));
     });
 
+    await t('only a mandatory policy asks for a signature: a letter or an optional paper is just read', async () => {
+      const base = { published: true, approvalStatus: 'Approved', target: 'ZZ people', employeeIds: ids, uploadedDate: ymd(now) };
+      const letter = await prisma.policyDocument.create({ data: { ...base, title: `ZZ DX Letter ${stamp}`, category: 'Offer Letter', mandatory: true } });
+      const extra = await prisma.policyDocument.create({ data: { ...base, title: `ZZ DX Optional ${stamp}`, category: 'Policy', mandatory: false } });
+      made.policies.push(letter.id, extra.id);
+      const waiting = (await good('ann', 'GET', '/doc-register/my-policies')).mandatory.map((x) => x.policyId);
+      const list = await good('ann', 'GET', '/documents');
+      for (const doc of [letter, extra]) {
+        assert.strictEqual((await good('ann', 'GET', `/documents/${doc.id}/signing`)).status, 'none');
+        assert.ok(!waiting.includes(doc.id) && list.find((d) => d.id === doc.id).needsSignature === false);
+      }
+      assert.ok(waiting.includes(policy.id) && list.find((d) => d.id === policy.id).needsSignature === true);
+      await prisma.policyDocument.deleteMany({ where: { id: { in: [letter.id, extra.id] } } });
+    });
+
     await t('signing needs the tick and the name on record', async () => {
       await refused(400, 'ann', 'POST', `/documents/${policy.id}/acknowledge`);
       await refused(400, 'ann', 'POST', `/documents/${policy.id}/acknowledge`, { signedName: ann.e.name });

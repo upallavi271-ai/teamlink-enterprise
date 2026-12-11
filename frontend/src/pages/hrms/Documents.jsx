@@ -204,7 +204,8 @@ export default function Documents() {
       )}
       {section !== 'documents' ? <DocumentTracking section={section} onSection={goSection} /> : (
       <>
-      {!canTrack && <PoliciesToAccept refreshKey={accepted} />}
+      {/* HR and admin staff are employees too: it shows only to a login that has a policy of its own to sign */}
+      <PoliciesToAccept refreshKey={accepted} />
       <MyAgreements />
       {/* hrms-24 §3 — each employee's documents on file and policy
           acknowledgments, in this login's scope (own only without the
@@ -271,7 +272,7 @@ export default function Documents() {
                 <td>
                   {d.title}
                   {(wordings.includes(d.id) || (!isHR && (!d.approvalStatus || d.approvalStatus === 'Approved'))) && (
-                    <button type="button" className={`btn btn-sm${!isHR && !d.acknowledgedByMe ? ' btn-primary' : ''}`} style={{ marginLeft: 8 }} onClick={() => setReading(d)}>Open</button>
+                    <button type="button" className={`btn btn-sm${!isHR && d.needsSignature && !d.acknowledgedByMe ? ' btn-primary' : ''}`} style={{ marginLeft: 8 }} onClick={() => setReading(d)}>Open</button>
                   )}
                   {d.acknowledgedByMe && <span className="small-muted" style={{ marginLeft: 8, whiteSpace: 'nowrap' }}>✓ Acknowledged</span>}
                   {isHR && !wordings.includes(d.id) && <div className="small-muted">No wording added yet</div>}

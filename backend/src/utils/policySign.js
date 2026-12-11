@@ -25,4 +25,11 @@ async function signatureOf(user, body) {
   return readSignature(body, own.name);
 }
 
-module.exports = { readSignature, signatureOf };
+// The declaration is for the company's POLICIES only (founder 2026-12-11): marked Mandatory, and filed as Policy / Compliance / Handbook.
+// Letters (offer, resignation and the like) and every other document are only read.
+function needsSignature(doc) {
+  const kind = String((doc && doc.category) || '').trim().toLowerCase();
+  return !!(doc && doc.mandatory) && (!kind || /polic|compliance|handbook/.test(kind)) && !/letter/.test(kind);
+}
+
+module.exports = { readSignature, signatureOf, needsSignature };

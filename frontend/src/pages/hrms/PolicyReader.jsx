@@ -274,9 +274,9 @@ export default function PolicyReader({ policyId, title, onClose, onSigned }) {
           )}
           {asFile && file.kind === 'image' && <img className="pr-page" src={file.url} alt={heading} />}
           {asText && <Wording text={wording.text} title={heading} />}
-          {nothing && <div className="pr-banner">The wording of this document has not been added yet, so it cannot be signed. Please ask HR.</div>}
-          {downloadOnly && <div className="pr-banner">This document cannot be shown here. Press Download above, read it, then sign below.</div>}
-          {showSign && <Declaration key={info.status} info={info} onSign={sign} />}
+          {nothing && <div className="pr-banner">The wording of this document has not been added yet{info.status === 'none' ? '' : ', so it cannot be signed'}. Please ask HR.</div>}
+          {downloadOnly && <div className="pr-banner">This document cannot be shown here. Press Download above{info.status === 'none' ? ' to read it.' : ', read it, then sign below.'}</div>}
+          {showSign && info.status !== 'none' && <Declaration key={info.status} info={info} onSign={sign} />}
         </article>
       </div>
     </div>,

@@ -21,6 +21,7 @@ const { DOC_TYPES, PHOTO_DOC_TYPE, OTHER_DOC_TYPE } = require('./employeeDocType
 const attachments = require('./attachments');
 const D = require('./docRegister');
 const P = require('./policyRegister');
+const { needsSignature } = require('./policySign');
 
 const { dayOfDate, istToday, isDay, toDate, cleanLine, cleanText } = D;
 const REQUIRED_KEY = 'docregister.required';
@@ -192,7 +193,7 @@ async function remindPolicy(user, policyId) {
 
 /** People who joined in the last 90 days and the mandatory policies each has or has not accepted. */
 async function newJoiners() {
-  const all = (await standing()).filter((x) => x.policy.mandatory);
+  const all = (await standing()).filter((x) => needsSignature(x.policy));
   const from = addDays(istToday(), -NEW_JOINER_DAYS);
   const people = (await working()).filter((e) => { const j = dayOfDate(e.dateOfJoining); return j && j >= from; });
   const rows = people.map((e) => {
@@ -224,7 +225,7 @@ async function planAll(user, body) {
 async function myMandatory(user) {
   const own = await ownEmployee(user);
   if (!own) return [];
-  const all = (await standing()).filter((x) => x.policy.mandatory);
+  const all = (await standing()).filter((x) => needsSignature(x.policy));
   const withText = new Set((await prisma.policyFile.findMany({ select: { policyId: true } })).map((f) => f.policyId));
   return all.map((x) => ({ x, me: x.people.find((y) => y.employeeId === own.id) }))
     .filter((y) => y.me && y.me.state === 'Not acknowledged')

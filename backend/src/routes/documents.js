@@ -9,7 +9,7 @@ const { NOT_SYSTEM_EMPLOYEE } = require('../utils/systemAccounts');
 const chain = require('../utils/chainRoute');
 const { raiseUpload, FAILED_MESSAGE } = require('../utils/uploadApproval');
 const { hrmsGlobal } = require('../utils/scope');
-const { readSignature } = require('../utils/policySign');
+const { readSignature, needsSignature } = require('../utils/policySign');
 const PR = require('../utils/policyRegister');
 
 const router = express.Router();
@@ -114,6 +114,7 @@ router.get('/', async (req, res) => {
       // So the screen can explain the missing Publish button instead of just
       // not drawing one.
       publishable: !isInternalOnly(d.category),
+      needsSignature: needsSignature(d),
     };
   });
   // Each row carries its chain summary, so the screen can say "Waiting for <name> (Manager)" and show Approve to the one whose turn it is.
@@ -250,11 +251,13 @@ router.get('/:id/signing', async (req, res, next) => {
     let status = 'preview';
     let why = '';
     if (!live) why = 'It is not published to employees now.';
-    else if (!own) why = 'Your login has no employee record, so there is nothing for you to sign.';
+    else if (!own) why = 'Employees sign it in their own login. This login has no employee record, so there is nothing to sign here.';
     else if (!me) why = 'It was not sent to you.';
     else if (me.state === 'Not acknowledged') status = 'sign';
     else if (me.state === 'Needs re-acknowledgement') status = 'sign-again';
     else status = me.signedName ? 'signed' : 'add-signature';
+    // only read, no declaration under it (a re-acceptance HR asked for on a new version still shows)
+    if (!needsSignature(doc) && !['signed', 'sign-again'].includes(status)) status = 'none';
     return res.json({
       id: doc.id, title: doc.title, category: doc.category || '', mandatory: !!doc.mandatory, uploadedBy: doc.uploadedBy || '', uploadedDate: doc.uploadedDate || '',
       version: at ? at.currentVersion : 1, effectiveOn: at ? at.effectiveOn : null, change: (at && at.change) || '',
