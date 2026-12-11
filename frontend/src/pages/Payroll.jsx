@@ -420,7 +420,7 @@ function StructureEditor({ row, defaultBonus, onClose, onSaved }) {
   );
 }
 
-// ---- Salary structures table (shared by the Dashboard and Salary Structure tabs) ----
+// ---- Salary structures table (Salary Structure tab) ----
 
 // The pay type as the filter reads it: a row with no structure is "Not set".
 const payTypeOf = (r) => (r.structure ? (r.structure.payMode || 'Package') : 'Not set');
@@ -540,8 +540,8 @@ function SalaryStructuresTable({ canEdit, defaultBonus }) {
 function DashboardOverview({ canRun, isAdmin, goTab }) {
   const [fnf, setFnf] = useState([]);
   const [fnfStatus, setFnfStatus] = useState('');
+  const [fnfOpen, setFnfOpen] = useState(''); // the list opened from the F&F card: '' | All | Pending | Processed
   const [policy, setPolicy] = useState(null);
-  const [showStructures, setShowStructures] = useState(true);
   const [runMonth, setRunMonth] = useSuggestedMonth();
   const [message, setMessage] = useState('');
 
@@ -584,6 +584,22 @@ function DashboardOverview({ canRun, isAdmin, goTab }) {
     );
   }
 
+  const fnfOf = (status) => fnf.filter((f) => !status || status === 'All' || (status === 'Pending' ? f.status === 'Pending' : f.status !== 'Pending'));
+  const fnfRow = (f) => (
+    <AssignRow key={f.id}>
+      <span>{f.employee?.name} <span className="cell-muted" style={{ fontSize: 11.5 }}>— last working day {f.lastWorkingDate}{f.payrollHeading ? ` · paid in the ${f.payrollHeading} (${f.daysWorkedInCycle} of ${f.cycleDays} days worked)` : ''}</span></span>
+      <span>
+        {f.status === 'Pending'
+          ? <><span className="status pending" style={{ marginRight: 8 }}>Pending</span><button className="btn btn-sm" onClick={async () => { const a = prompt('Settlement amount (₹)'); if (a === null) return; await api.patch(`/payroll/fnf/${f.id}/process`, { settlementAmount: Number(a) || 0 }); load(); }}>Process</button></>
+          : <span className="status active">Completed {f.settlementAmount ? `· ${inr(f.settlementAmount)}` : ''}</span>}
+      </span>
+    </AssignRow>
+  );
+  const toggleFnf = (which) => setFnfOpen((now) => (now === which ? '' : which));
+  const fnfChip = (which, words) => (
+    <button type="button" className={`btn btn-sm${fnfOpen === which ? ' btn-primary' : ''}`} style={{ marginRight: 6, marginTop: 4 }} onClick={(e) => { e.stopPropagation(); toggleFnf(which); }}>{words} {fnfOf(which).length}</button>
+  );
+
   const cb = (key, label) => (
     <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, padding: '5px 0' }} key={key}>
       <input type="checkbox" style={{ width: 'auto' }} disabled={!isAdmin} checked={!!policy[key]} onChange={(e) => savePolicy({ [key]: e.target.checked })} /> {label}
@@ -609,7 +625,18 @@ function DashboardOverview({ canRun, isAdmin, goTab }) {
         <InsightsPanel
           module="payroll"
           storageKey="tl_range_payroll"
-          extraTiles={[{ value: fnf.length, label: 'F&F Requests (all)' }]}
+          extraTiles={[{
+            value: fnf.length, label: 'F&F Requests (all)', open: !!fnfOpen, onClick: () => toggleFnf('All'),
+            hint: <>{fnfChip('Pending', 'Pending')}{fnfChip('Processed', 'Completed')}</>,
+          }]}
+          belowTiles={fnfOpen && (
+            <Panel style={{ marginTop: 10 }}>
+              <PanelHead title={`Full & Final — ${fnfOpen === 'Pending' ? 'Pending' : fnfOpen === 'Processed' ? 'Completed' : 'All'} (${fnfOf(fnfOpen).length})`}>
+                <button type="button" className="btn btn-sm" onClick={() => setFnfOpen('')}>Close</button>
+              </PanelHead>
+              {fnfOf(fnfOpen).length === 0 ? <EmptyMini>Nothing here.</EmptyMini> : fnfOf(fnfOpen).map(fnfRow)}
+            </Panel>
+          )}
         />
       </div>
 
@@ -652,9 +679,6 @@ function DashboardOverview({ canRun, isAdmin, goTab }) {
                 </div>
               </>
             )}
-            <div className="qa-row" style={{ marginTop: 12 }}>
-              <button className="btn btn-sm" onClick={() => setShowStructures((s) => !s)}>{showStructures ? '− Hide' : '+ Show'} salary structures table</button>
-            </div>
           </div>
         </Panel>
       </TwoCol>
@@ -669,32 +693,16 @@ function DashboardOverview({ canRun, isAdmin, goTab }) {
             <Combo value={fnfStatus} onChange={(e) => setFnfStatus(e.target.value)} style={{ width: 'auto' }} aria-label="Status" title="Status">
               <option value="">All statuses</option>
               <option value="Pending">Pending</option>
-              <option value="Processed">Processed</option>
+              <option value="Processed">Completed</option>
             </Combo>
           )}
         </PanelHead>
-        {fnf.length === 0 ? <EmptyMini>No F&F requests yet.</EmptyMini> : fnf.filter((f) => !fnfStatus || (fnfStatus === 'Pending' ? f.status === 'Pending' : f.status !== 'Pending')).length === 0 ? (
+        {fnf.length === 0 ? <EmptyMini>No F&F requests yet.</EmptyMini> : fnfOf(fnfStatus).length === 0 ? (
           <EmptyMini>No F&F requests match this status. <button type="button" className="btn btn-sm" onClick={() => setFnfStatus('')}>Clear filters</button></EmptyMini>
-        ) : fnf.filter((f) => !fnfStatus || (fnfStatus === 'Pending' ? f.status === 'Pending' : f.status !== 'Pending')).map((f) => (
-          <AssignRow key={f.id}>
-            <span>{f.employee?.name} <span className="cell-muted" style={{ fontSize: 11.5 }}>— last working day {f.lastWorkingDate}{f.payrollHeading ? ` · paid in the ${f.payrollHeading} (${f.daysWorkedInCycle} of ${f.cycleDays} days worked)` : ''}</span></span>
-            <span>
-              {f.status === 'Pending'
-                ? <button className="btn btn-sm" onClick={async () => { const a = prompt('Settlement amount (₹)'); if (a === null) return; await api.patch(`/payroll/fnf/${f.id}/process`, { settlementAmount: Number(a) || 0 }); load(); }}>Process</button>
-                : <span className="status active">Processed {f.settlementAmount ? `· ${inr(f.settlementAmount)}` : ''}</span>}
-            </span>
-          </AssignRow>
-        ))}
+        ) : fnfOf(fnfStatus).map(fnfRow)}
       </Panel>
 
-      {showStructures && (
-        <>
-          {/* Export all / one employee and Import (with the compulsory
-              sample) sit in the table's own header — server-side, scoped,
-              and the Super Admin is told (src/io/payroll-salary.js). */}
-          <SalaryStructuresTable canEdit={canRun} defaultBonus={policy?.bonusFixedMonthly} />
-        </>
-      )}
+      {/* The employees' salary structures (package / stipend) are on the Salary Structure tab only (founder 2026-12-11: they showed twice). */}
     </div>
   );
 }

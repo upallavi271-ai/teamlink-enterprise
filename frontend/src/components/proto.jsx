@@ -46,7 +46,10 @@ export function StatRow({ cells, columns }) {
         const inner = <><div className="v">{c.value}</div><div className="l">{c.label}</div>{c.hint && <div className="small-muted" style={{ marginTop: 2, fontSize: 12 }}>{c.hint}</div>}</>;
         return c.to
           ? <Link key={c.label} className="stat-cell" data-goto="1" to={c.to} style={{ textDecoration: 'none', color: 'inherit' }}>{inner}</Link>
-          : <div key={c.label} className="stat-cell">{inner}</div>;
+          // optional `onClick`: the card opens something on the same screen
+          : c.onClick
+            ? <div key={c.label} className="stat-cell" data-goto="1" role="button" tabIndex={0} aria-expanded={!!c.open} onClick={c.onClick} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); c.onClick(); } }}>{inner}</div>
+            : <div key={c.label} className="stat-cell">{inner}</div>;
       })}
     </div>
   );

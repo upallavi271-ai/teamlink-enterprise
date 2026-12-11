@@ -36,6 +36,7 @@ export default function InsightsPanel({
   tiles = true,
   tileKeys,
   extraTiles,
+  belowTiles,
   only,
   exportModule,
   exportFormats,
@@ -126,6 +127,8 @@ export default function InsightsPanel({
           <StatRow cells={cells} />
         </div>
       )}
+      {/* what a card has opened, right under the cards */}
+      {belowTiles}
       {data && charts.length > 0 && (
         <div className="tlc-grid2" style={tiles ? { marginTop: 14 } : undefined}>
           {charts.map((c) => <ChartFromSpec key={c.id} spec={c} busy={busy} />)}
