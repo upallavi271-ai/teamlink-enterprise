@@ -231,6 +231,7 @@ function YearsRange({ from, to, onChange, stacked }) {
 export default function PageFilterBar({
   value: valueProp, onChange: onChangeProp, show, options, facetModule = 'requirements', facetParams, className = '',
   ranges, children, extraSet = false, onClear, multiClient = false, multiDept = false, multiPeople = false, moreCandidateId = '', moreDash = '', noticeBands = false,
+  afterClient = null, // what stands beside the Client box (the dashboard: the picked client's location), 2026-12-11
   stacked = false, // the name above each box (the Clients page look), 2026-12-03
 }) {
   const { user } = useAuth() || {};
@@ -318,6 +319,7 @@ export default function PageFilterBar({
       {want.client && (
         <FacetSelect multi={multiClient} stacked={stacked} label="Client" value={value.clientId} onChange={(v) => set({ clientId: v })} options={clientOpts} allLabel="All clients" loading={loading} />
       )}
+      {want.client && afterClient}
       {want.people && multiPeople && (peopleOpts.length > 0 || personValue) && (() => {
         // several recruiters / client managers at once: the value is a comma list of rec:<person> / bde:<person>
         const ticked = [...csvToList(value.recruiterId).map((x) => `rec:${x}`), ...csvToList(value.bdeId).map((x) => `bde:${x}`)];

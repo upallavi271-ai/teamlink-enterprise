@@ -12,7 +12,7 @@ function tidy(s) {
   return t.split(' ').map((w) => (w.length <= 4 && w === w.toUpperCase() ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())).join(' ').slice(0, 60);
 }
 const specOf = (c, labels) => (labels && c && c.specialisationId && labels.spec(c.specialisationId)) || tidy(c && c.specialization);
-const qualOf = (c, labels) => (labels && c && c.qualificationId && labels.qual(c.qualificationId)) || tidy(c && c.education);
+const qualOf = (c, labels) => require('./qualName').canon((labels && c && c.qualificationId && labels.qual(c.qualificationId)) || (c && c.education)); // eslint-disable-line global-require
 const desigOf = (c) => tidy(c && c.currentDesignation);
 const EXP_BANDS = [['0-1', 0, 1], ['1-3', 1, 3], ['3-5', 3, 5], ['5-10', 5, 10], ['10+', 10, Infinity]];
 function expBandOf(y) {

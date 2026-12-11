@@ -360,6 +360,20 @@ export default function RequirementDetail() {
   const [decision, setDecision] = useState(null);
   const [pipeFilter, setPipeFilter] = useState(() => (PIPE_FILTERS.some(([k]) => k === searchParams.get('pipe')) ? searchParams.get('pipe') : 'all'));
   const [fitFilter, setFitFilter] = useState(''); // Salary fit: within / slightly / above / missing
+  // "give search bar here" (founder 2026-12-11): one person among the people in process. A name, place or CAN code is matched on the list itself;
+  // a phone number or mail id is asked of the server (they are not on this page).
+  const [pipeSearch, setPipeSearch] = useState('');
+  const [pipeFound, setPipeFound] = useState(null); // candidate ids that have the typed phone / mail id
+  useEffect(() => {
+    const q = pipeSearch.trim();
+    setPipeFound(null);
+    if (!q.includes('@') && q.replace(/\D/g, '').length < 4) return undefined;
+    let live = true;
+    const timer = setTimeout(() => {
+      api.get('/candidates/picker', { params: { q, requirementId: id } }).then((r) => { if (live) setPipeFound(new Set(r.data.rows.map((x) => x.id))); }).catch(() => {});
+    }, 300);
+    return () => { live = false; clearTimeout(timer); };
+  }, [pipeSearch, id]);
   const [subFilter, setSubFilter] = useState(''); // the sub-status (Company Setup -> Pipeline & checks)
   const [fitSort, setFitSort] = useState(''); // '' | 'desc' | 'asc'
   const [srcFilter, setSrcFilter] = useState(''); // Source filter: a comma list of clean sources
@@ -532,7 +546,15 @@ export default function RequirementDetail() {
   const srcOk = (a) => !srcWanted.size || srcWanted.has(a.sourceKey);
   const atStep = (a) => !pipeFn || pipeFn(a.stage);
   const fitKeys = (a) => (a.salaryFit && a.salaryFit.keys) || [];
-  const fitBase = applications.filter((a) => atStep(a) && srcOk(a));
+  const pipeWords = pipeSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const findOk = (a) => {
+    if (!pipeWords.length) return true;
+    const cid = a.candidateId || a.candidate?.id || '';
+    if (pipeFound && pipeFound.has(cid)) return true;
+    const text = `${a.candidate?.name || a.candidateName || ''} ${a.candidate?.location || ''} can-${cid.slice(-8)}`.toLowerCase();
+    return pipeWords.every((w) => text.includes(w));
+  };
+  const fitBase = applications.filter((a) => atStep(a) && srcOk(a) && findOk(a));
   const fitOptions = [['within', 'Within budget'], ['slightly', 'Slightly above'], ['above', 'Above budget'], ['missing', 'Salary missing']]
     .map(([k, l]) => [k, l, fitBase.filter((a) => fitKeys(a).includes(k)).length]).filter(([, , n]) => n > 0);
   let pipeRows = fitBase.filter((a) => !fitFilter || fitKeys(a).includes(fitFilter))
@@ -553,7 +575,7 @@ export default function RequirementDetail() {
   const hasFit = applications.some((a) => a.salaryFit);
   const srcOptions = (() => {
     const m = new Map();
-    applications.filter(atStep).forEach((a) => { if (a.sourceKey) m.set(a.sourceKey, (m.get(a.sourceKey) || 0) + 1); });
+    applications.filter((a) => atStep(a) && findOk(a)).forEach((a) => { if (a.sourceKey) m.set(a.sourceKey, (m.get(a.sourceKey) || 0) + 1); });
     return [...m.entries()].map(([value, count]) => ({ value, label: value, count })).sort((x, y) => y.count - x.count || x.label.localeCompare(y.label));
   })();
   const paged = usePaged(pipeRows, 25);
@@ -896,11 +918,12 @@ export default function RequirementDetail() {
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
           <h3 style={{ fontSize: 14, margin: 0 }}>{applications.length ? `People in process (${nf(applications.length)})` : 'People in process'}</h3>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+            {applications.length > 0 && <input type="search" value={pipeSearch} onChange={(e) => setPipeSearch(e.target.value)} placeholder="Search name, phone, mail id or place" aria-label="Search the people in process" style={{ width: 260, maxWidth: '100%', height: 36 }} />}
             <label className="small-muted" style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12 }}>
               Show
               <Combo value={pipeFilter} onChange={(e) => setPipeFilter(e.target.value)}>
                 {PIPE_FILTERS.map(([k, l, fn]) => (
-                  <option key={k} value={k}>{`${l} (${nf(applications.filter((a) => srcOk(a) && (!fn || fn(a.stage))).length)})`}</option>
+                  <option key={k} value={k}>{`${l} (${nf(applications.filter((a) => srcOk(a) && findOk(a) && (!fn || fn(a.stage))).length)})`}</option>
                 ))}
               </Combo>
             </label>
@@ -997,7 +1020,7 @@ export default function RequirementDetail() {
                 </tr>
               ))}
               {pipeRows.length === 0 && (
-                <tr><td colSpan="9" className="small-muted" style={{ padding: 16 }}>{applications.length ? (srcWanted.size ? 'No one at this step from these sources.' : 'No one at this step.') : 'No one added yet. Add a candidate below.'}</td></tr>
+                <tr><td colSpan="9" className="small-muted" style={{ padding: 16 }}>{applications.length ? (pipeWords.length ? `Nobody matches "${pipeSearch.trim()}" in this requirement.` : srcWanted.size ? 'No one at this step from these sources.' : 'No one at this step.') : 'No one added yet. Add a candidate below.'}</td></tr>
               )}
             </tbody>
           </table>

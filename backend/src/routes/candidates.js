@@ -984,7 +984,8 @@ function specText(s) {
 // (the rules live in utils/specCanon.js, the same ones the database uses when a specialization is saved)
 const specLabel = (v) => require('../utils/specCanon').canon(v) || null; // eslint-disable-line global-require
 const specOf = (c, specL) => (specL && c.specialisationId && specL.spec(c.specialisationId)) || specLabel(c.specialization);
-const qualOf = (c, specL) => (specL && c.qualificationId && specL.qual(c.qualificationId)) || specText(c.education);
+// one name for one degree (utils/qualName.js, 2026-12-11): M.Tech, M.TECH and Mtech are one choice of the Qualification filter
+const qualOf = (c, specL) => require('../utils/qualName').canon((specL && c.qualificationId && specL.qual(c.qualificationId)) || c.education); // eslint-disable-line global-require
 const EXP_BANDS = [['0-1', 0, 1], ['1-3', 1, 3], ['3-5', 3, 5], ['5-10', 5, 10], ['10+', 10, Infinity]];
 function expBandOf(y) {
   if (y === null || y === undefined || y === '') return 'none';
@@ -2139,7 +2140,9 @@ router.get('/picker', async (req, res, next) => {
       if (digits.length >= 7) arms.push({ phone: { contains: digits.slice(-10) } });
     }
     const mineIds = [...(await ADDED.idsOf(req.user.id))].slice(-500); // people this login added and has not put on a requirement yet
-    const reach = mineIds.length ? { OR: [candidateWhere(req.user), { id: { in: mineIds } }] } : candidateWhere(req.user);
+    // a login that sees everybody has no conditions ({}), and Prisma drops an empty part of an OR: the search found only the people they added
+    const own = candidateWhere(req.user);
+    const reach = mineIds.length && Object.keys(own).length ? { OR: [own, { id: { in: mineIds } }] } : own;
     const where = { AND: [reach, ...(q ? [{ OR: arms }] : [])] };
     const ids = String(req.query.ids || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 20);
     const rows = await prisma.candidate.findMany({

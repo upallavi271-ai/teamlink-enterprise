@@ -13,6 +13,8 @@
 const WILL_JOIN = 'Will Join';
 const NOT_INTERESTED = 'Not Interested';
 const NO_KEY = (id) => `willjoin.no.${id}`;
+// why the date is not fixed yet (founder 2026-12-11: "date not fixed lo reason box kuda ivvu"); may be left empty
+const OPEN_KEY = (id) => `willjoin.open.${id}`;
 const STAGES = ['SELECTED', 'OFFER', 'OFFER_ACCEPTED'];
 const istToday = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 const dayOf = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '').trim()); return m && +m[1] >= 2015 && +m[1] <= 2100 ? m[0] : null; };
@@ -32,11 +34,11 @@ function isWillJoin(a, today = istToday()) {
 
 const saidNo = (a) => canBe(a) && a.joiningStatus === NOT_INTERESTED;
 // applicationId -> { reason, by, at } of the people who said no
-async function reasonsOf(prisma, ids) {
+async function reasonsOf(prisma, ids, keyOf = NO_KEY) {
   const out = new Map();
   if (!ids.length) return out;
-  const rows = await prisma.appSetting.findMany({ where: { key: { in: ids.map(NO_KEY) } }, select: { key: true, value: true } }).catch(() => []);
-  rows.forEach((r) => { try { out.set(r.key.slice(NO_KEY('').length), JSON.parse(r.value)); } catch { /* bad row */ } });
+  const rows = await prisma.appSetting.findMany({ where: { key: { in: ids.map(keyOf) } }, select: { key: true, value: true } }).catch(() => []);
+  rows.forEach((r) => { try { out.set(r.key.slice(keyOf('').length), JSON.parse(r.value)); } catch { /* bad row */ } });
   return out;
 }
 
@@ -64,7 +66,7 @@ async function tellNo(app, reason, user) {
   });
 }
 
-// body: { date: 'YYYY-MM-DD' } | { notFixed: true } | { notInterested: true, reason } | { clear: true }
+// body: { date: 'YYYY-MM-DD' } | { notFixed: true, reason? } | { notInterested: true, reason } | { clear: true }
 async function save(app, body, user) {
   if (!STAGES.includes(app.stage)) return { status: 409, error: 'Will join is entered once the candidate is Selected, until they join.' };
   if (!canBe(app)) return { status: 409, error: 'This candidate is marked as not joining.' };
@@ -81,6 +83,7 @@ async function save(app, body, user) {
     if (![WILL_JOIN, NOT_INTERESTED].includes(app.joiningStatus)) return { status: 409, error: 'Will join is not entered for this candidate.' };
     data = { joiningStatus: 'Not Scheduled', joiningDate: null };
   } else if (body.notFixed) {
+    reason = String(body.reason || '').replace(/\s+/g, ' ').trim().slice(0, 500);
     data = { joiningStatus: WILL_JOIN, joiningDate: null };
   } else {
     const date = String(body.date || '').trim();
@@ -98,7 +101,12 @@ async function save(app, body, user) {
     fromValue: words(app.joiningStatus, app.joiningDate), toValue: body.clear ? '' : words(data.joiningStatus, data.joiningDate), ...(reason ? { reason } : {}),
   });
   const key = NO_KEY(app.id);
-  if (reason) {
+  const openKey = OPEN_KEY(app.id);
+  if (body.notFixed && reason) {
+    const value = JSON.stringify({ reason, by: user.name || null, byId: user.id, at: new Date().toISOString() });
+    await prisma.appSetting.upsert({ where: { key: openKey }, create: { key: openKey, value }, update: { value } });
+  } else await prisma.appSetting.deleteMany({ where: { key: openKey } });
+  if (reason && body.notInterested) {
     const value = JSON.stringify({ reason, by: user.name || null, byId: user.id, at: new Date().toISOString() });
     await prisma.appSetting.upsert({ where: { key }, create: { key, value }, update: { value } });
     if (app.joiningStatus !== NOT_INTERESTED) await tellNo(app, reason, user).catch((e) => console.error('[will join] notice:', e.message)); // eslint-disable-line no-console
@@ -106,4 +114,4 @@ async function save(app, body, user) {
   return { joiningStatus: data.joiningStatus, joiningDate: data.joiningDate, ...(reason ? { reason } : {}) };
 }
 
-module.exports = { WILL_JOIN, NOT_INTERESTED, saidNo, reasonsOf, STAGES, dayOf, canBe, isWillJoin, mayEnter, save };
+module.exports = { WILL_JOIN, NOT_INTERESTED, OPEN_KEY, saidNo, reasonsOf, STAGES, dayOf, canBe, isWillJoin, mayEnter, save };

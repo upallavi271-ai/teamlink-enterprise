@@ -632,26 +632,30 @@ function Fold({ id, title, count, open, onToggle, children }) {
 const FOLD_NAMES = { banner: 'Activity not logged', cleanup: 'Data cleanup', tls: 'Team leads', openjobs: 'Open requirements', today: 'Today' };
 const foldCount = (w) => (w.type === 'openjobs' || w.type === 'rejections' ? w.total : w.type === 'people' || w.type === 'list' || w.type === 'jobs' || w.type === 'clients' || w.type === 'review' ? w.total : undefined);
 
-// a recruiter's simple page already shows these on top: the sections and cards left out of "More details"
-const SIMPLE_OUT = ['missed', 'kpis', 'row2', 'profiles'];
-const SIMPLE_CARDS = ['w:tasks', 'w:iv-today', 'w:feedback'].map(cardKey);
-// ... and the team lead's
-const LEAD_OUT = ['profiles'];
-const LEAD_CARDS = ['attention', 'w:review', 'w:iv-today', 'fold:iv-today', 'fold:new-reqs', 'fold:chain'].map(cardKey);
-const LEAD_TILES = ['people', 'my-review', 'interviews', 'selected', 'will-join', 'my-joins'];
+// what a recruiter's / a team lead's "Today" already shows in its own simple way (RecruiterHome.jsx, TlHome.jsx)
+const SIMPLE_CARDS = ['missed', 'attention', 'w:tasks'].map(cardKey);
+const LEAD_CARDS = ['attention', 'w:review'].map(cardKey);
+// the topics in a login's own words (DashTabs.jsx)
+const OWN_TOPICS = {
+  recruiter: { today: ['Today', 'Your work for today'], reqs: ['Requirements', 'The requirements you work on'], cands: ['Candidates', 'Where your candidates are'], iv: ['Interviews', 'Your interviews and their results'], join: ['Joinings & drops', 'Your joinings, and who left'], rej: ['Rejected', 'Your candidates who were rejected, and why'], history: ['History', 'Everything you did, newest first'] },
+  tl: { today: ['Today', 'The work of your team now'], team: ['Team', 'Your recruiters'], cands: ['Candidates', 'Where your team\'s candidates are'] },
+  bde: { today: ['Today', 'The work with your clients now'], reqs: ['Requirements', 'The requirements of your clients'], cands: ['Candidates', 'Where the candidates of your clients are'], team: ['Team', 'Results of the team'] },
+};
 
 // ---- The page ----------------------------------------------------------------------------
 export default function AtsV4({
   data, params, reload, tls, user, onDrill, onPickDept, draw, cleanupLink, prevWord, onCand, mid, moreTop,
 }) {
   const lead = data.layout === 'tl';
+  // ONE LOOK FOR EVERY LOGIN (founder 2026-12-11: "andhari logins, valla related info ... vallaki kuda inthey simple ga kanipincheylaaga design
+  // cheyyu"): the numbers on top, one topic at a time, each login's own data under it. First made for the company's dashboard:
   // THE COMPANY'S DASHBOARD (founder 2026-12-11: "chaala clumsy ga, confusion ga undi ... mottham 360 degrees cover avvali, pin to pin chinna info
   // ayina dhorakali, but simple ga, neat ga, clear ga"): nothing is taken away - the numbers stay on top, every box is under its own topic, one
   // topic at a time, and "Find" opens any number by its name (DashTabs.jsx)
   const boss = LEAD_LAYOUTS.includes(data.layout);
   const [topic, setTopic0] = useState(() => { try { return sessionStorage.getItem('atsd_topic') || 'today'; } catch { return 'today'; } });
   const setTopic = (t) => { setTopic0(t); try { sessionStorage.setItem('atsd_topic', t); } catch { /* this visit only */ } };
-  const simple = lead || data.layout === 'recruiter'; // one work list on top, everything else behind "More details" (RecruiterHome.jsx)
+  const simple = lead || data.layout === 'recruiter'; // their Today is one work list (RecruiterHome.jsx, TlHome.jsx)
   const ws = arr(data.widgets);
   const used = new Set();
   const take = (pred) => {
@@ -661,10 +665,9 @@ export default function AtsV4({
   };
   const workspace = take((w) => w.type === 'workspace'); // BDE: My Business Workspace (2026-10-10), first on the page
   const missed = take((w) => w.type === 'missed'); // a recruiter's "My missed items" (2026-10-12), above the rest
-  const kpi = take((w) => w.type === 'kpis');
+  take((w) => w.type === 'kpis');
   const allTiles = buildTiles(data, ws);
   const tiles = allTiles.filter((t) => !t.teamJoin);
-  const perRow = tiles.length > 7 ? Math.min(7, Math.ceil(tiles.length / 2)) : tiles.length; // 8 cards: two even rows of 4
   const teamTiles = allTiles.filter((t) => t.teamJoin); // "Team A joinings", "Team B joinings": their own cards under the numbers
   const lines = take((w) => w.type === 'lines');
   // Drops & replacements (utils/atsHome.js dropsWidget, 2026-11-10): its own row under Needs attention, never folded away
@@ -729,7 +732,7 @@ export default function AtsV4({
     });
   };
   const showTls = () => {
-    if (boss) { setTopic('team'); toggle('shut:tls', false); } else toggle('tls', true);
+    setTopic('team'); toggle('shut:tls', false);
     setTimeout(() => { const el = document.getElementById('av4-fold-tls'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
   };
   const mayOpenJob = can(user, 'ats', 'requirements', 'Requirement List', 'view');
@@ -750,27 +753,11 @@ export default function AtsV4({
 
   const card = (id, label, node, flex) => (node ? { id: cardKey(id), label, node, flex } : null);
   // the insight cards (InsightCards.jsx): not while reading someone else's dashboard, and only for a login with ATS Reports
-  const insightSections = useInsightCards({ enabled: (!simple || open.includes('details')) && !readOnly && !!user && (can(user, null, 'reports', 'ATS Reports', 'view') || can(user, null, 'reports', 'My Results', 'view')), card, params });
+  const insightSections = useInsightCards({ enabled: (!simple || topic !== 'today') && !readOnly && !!user && (can(user, null, 'reports', 'ATS Reports', 'view') || can(user, null, 'reports', 'My Results', 'view')), card, params });
   const wLabel = (w, fallback) => (w && (w.title || FOLD_NAMES[w.type])) || fallback;
   const sections = [
     { id: 'workspace', label: 'My business workspace', cards: [card('workspace', 'My business workspace', workspace && draw(workspace))] },
     { id: 'missed', label: 'My missed items', cards: [card('missed', wLabel(missed, 'My missed items'), missed && draw(missed))] },
-    {
-      id: 'kpis',
-      label: 'Numbers',
-      cards: [card('kpis', 'Numbers', (kpi || tiles.length > 0) ? (
-        <>
-          <KpiRow className={`av4-kpis av4-kpis-${perRow}`}>
-            {tiles.slice(0, perRow).map((t) => <Tile key={t.id} t={t} onDrill={onDrill} prevWord={prevWord} />)}
-          </KpiRow>
-          {tiles.length > perRow && (
-            <KpiRow className={`av4-kpis av4-kpis-${perRow}`}>
-              {tiles.slice(perRow).map((t) => <Tile key={t.id} t={t} onDrill={onDrill} prevWord={prevWord} />)}
-            </KpiRow>
-          )}
-        </>
-      ) : null)],
-    },
     {
       id: 'team-joins',
       label: 'Team joinings',
@@ -891,14 +878,16 @@ export default function AtsV4({
         const fid = w.type === 'tls' ? 'tls' : w.id;
         const title = w.title || FOLD_NAMES[w.type] || 'More';
         return card(`fold:${fid}`, title, (
-          <Fold id={fid} title={title} count={foldCount(w)} open={boss ? !open.includes(`shut:${fid}`) : open.includes(fid)} onToggle={() => toggle(boss ? `shut:${fid}` : fid)}>
+          <Fold id={fid} title={title} count={foldCount(w)} open={!open.includes(`shut:${fid}`)} onToggle={() => toggle(`shut:${fid}`)}>
             {draw(w)}
           </Fold>
         ));
       }),
     },
-  ].map((s) => ({ ...s, cards: s.cards.filter((c) => c && !(simple && (lead ? LEAD_CARDS : SIMPLE_CARDS).includes(c.id))) })).filter((s) => s.cards.length > 0 && !(simple && (lead ? LEAD_OUT : SIMPLE_OUT).includes(s.id)) && !(boss && s.id === 'kpis'));
-  const topTiles = lead ? [...tiles.filter((t) => LEAD_TILES.includes(t.id)), ...teamTiles] : tiles;
+  ].map((s) => ({ ...s, cards: s.cards.filter((c) => c && !(simple && (lead ? LEAD_CARDS : SIMPLE_CARDS).includes(c.id))) })).filter((s) => s.cards.length > 0 && !(lead && s.id === 'team-joins'));
+  // the numbers on top: up to six in one row, else two even rows; a team lead's team joinings stand with them
+  const topTiles = lead ? [...tiles, ...teamTiles] : tiles;
+  const topRow = topTiles.length > 6 ? Math.ceil(topTiles.length / 2) : topTiles.length;
 
   const allCards = sections.flatMap((s) => s.cards);
   const hiddenCards = allCards.filter((c) => hidden.has(c.id));
@@ -908,9 +897,9 @@ export default function AtsV4({
     .map((s) => ({ ...s, shown: s.cards.filter((c) => !hidden.has(c.id)) }))
     .filter((s) => s.shown.length > 0);
   // the topics that have something, and the boxes of the one that is open
-  const topics = boss ? new Set(everySection.flatMap((s) => s.shown.map((c) => tabOf(c.id)))) : null;
-  const now = boss && !topics.has(topic) ? 'today' : topic;
-  const visibleSections = !boss ? everySection : everySection
+  const topics = new Set(everySection.flatMap((s) => s.shown.map((c) => tabOf(c.id)))).add('today');
+  const now = !topics.has(topic) ? 'today' : topic;
+  const visibleSections = everySection
     .map((s) => ({ ...s, shown: s.shown.filter((c) => tabOf(c.id) === now) }))
     .filter((s) => s.shown.length > 0)
     .sort((a, b) => (order.length ? 0 : Math.min(...a.shown.map((c) => placeOf(c.id))) - Math.min(...b.shown.map((c) => placeOf(c.id)))));
@@ -937,7 +926,7 @@ export default function AtsV4({
   const moveCard = (secId, fn) => {
     persist(current().map((s) => {
       if (s.id !== secId) return s;
-      const shownIds = fn(s.cards.filter((c) => !hidden.has(c.id) && (!boss || tabOf(c.id) === now)).map((c) => c.id));
+      const shownIds = fn(s.cards.filter((c) => !hidden.has(c.id) && tabOf(c.id) === now).map((c) => c.id));
       return { ...s, cards: [...shownIds.map((x) => s.cards.find((c) => c.id === x)), ...s.cards.filter((c) => !shownIds.includes(c.id))] };
     }), hidden);
   };
@@ -979,11 +968,10 @@ export default function AtsV4({
           ))}
         </div>
       );
-      inner = s.title && !boss ? <><h2 className="av4-sec-title">{s.title}</h2>{rowEl}</> : rowEl;
+      inner = rowEl;
     } else {
       inner = (
         <div className="av4-below">
-          {!boss && <div className="av4-below-h">More on your dashboard</div>}
           {s.shown.map((c, i, list) => <LayoutBox key={c.id} {...boxProps(c, i, list)} className="av4-card-fold">{c.node}</LayoutBox>)}
         </div>
       );
@@ -1023,7 +1011,6 @@ export default function AtsV4({
         customised={!!layout}
       />
   );
-  const detailsOpen = open.includes('details');
   // every number on the page with its name, for "Find a number" (made only when it is used)
   const findAll = () => {
     const out = allCards.filter((c) => c.id !== cardKey('kpis') && !hidden.has(c.id)).map((c) => ({ label: c.label, topic: tabOf(c.id), card: c.id }));
@@ -1043,11 +1030,12 @@ export default function AtsV4({
   };
   return (
     <div className={`av4${arranging ? ' is-arranging' : ''}`}>
-      {simple && (
+      {[topTiles.slice(0, topRow), topTiles.slice(topRow)].filter((l) => l.length).map((l, i) => (
+        <KpiRow key={i} className={`av4-kpis av4-kpis-${topRow}`}>{l.map((t) => (t.teamJoin ? <TeamJoinTile key={t.id} t={t} onDrill={onDrill} prevWord={prevWord} /> : <Tile key={t.id} t={t} onDrill={onDrill} prevWord={prevWord} />))}</KpiRow>
+      ))}
+      <DashTabs on={now} has={topics} onPick={setTopic} find={findAll} onGo={goTo} own={{ ...(money ? {} : { clients: ['Clients', 'Clients and their agreements'] }), ...OWN_TOPICS[data.layout] }} />
+      {now === 'today' && simple && (
         <>
-          <KpiRow className={`av4-kpis av4-kpis-${topTiles.length}`}>
-            {topTiles.map((t) => <Tile key={t.id} t={t} onDrill={onDrill} prevWord={prevWord} />)}
-          </KpiRow>
           {lead && <TlMain widgets={ws} items={att.items} tls={tls} onDrill={onDrill} onCand={onCand} profiles={profilesW} />}
           {!lead && <RecruiterMain
             widgets={ws}
@@ -1059,29 +1047,13 @@ export default function AtsV4({
             jobs={middle}
             profiles={profilesW}
           />}
-          {mid}
-          <div className="rh-more">
-            <button type="button" className="btn" aria-expanded={detailsOpen} onClick={() => { if (detailsOpen) setEditing(false); toggle('details'); }}>{detailsOpen ? 'Hide details' : 'More details'}</button>
-          </div>
         </>
       )}
-      {boss && (
-        <>
-          {[tiles.slice(0, perRow), tiles.slice(perRow)].filter((l) => l.length).map((l, i) => (
-            <KpiRow key={i} className={`av4-kpis av4-kpis-${perRow}`}>{l.map((t) => <Tile key={t.id} t={t} onDrill={onDrill} prevWord={prevWord} />)}</KpiRow>
-          ))}
-          <DashTabs on={now} has={topics} onPick={setTopic} find={findAll} onGo={goTo} />
-        </>
-      )}
-      {(!simple || detailsOpen) && (
-        <>
-          {(simple || (boss && now === 'today')) && moreTop}
-          {boss && now === 'today' && mid}
-          {!boss && bar}
-          {visibleSections.map(drawSection)}
-          {boss && bar}
-        </>
-      )}
+      {now === 'today' && boss && <>{moreTop}{mid}</>}
+      {now === 'today' && simple && <>{mid}{moreTop}</>}
+      {visibleSections.map(drawSection)}
+      {now === 'today' && !boss && !simple && <>{moreTop}{mid}</>}
+      {bar}
 
       <footer className="av4-foot">
         <span>TeamLink · ATS Dashboard{data.scopeChip ? ` · Your area: ${data.scopeChip}` : ''}</span>

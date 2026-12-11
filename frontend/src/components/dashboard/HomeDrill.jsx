@@ -40,7 +40,7 @@ const dateTime = (v) => {
   return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 };
 const FACET_ALL = {
-  d_client: 'All clients', d_job: 'All requirements', d_rec: 'All recruiters', d_seat: 'All positions', d_tl: 'All team leads', d_bde: 'All client managers', d_step: 'All steps', d_due: 'Any', d_dept: 'All departments',
+  d_loc: 'All locations', d_lives: 'All locations', d_client: 'All clients', d_job: 'All requirements', d_rec: 'All recruiters', d_seat: 'All positions', d_tl: 'All team leads', d_bde: 'All client managers', d_step: 'All steps', d_due: 'Any', d_dept: 'All departments',
 };
 
 function DueChip({ r }) {
@@ -111,21 +111,22 @@ function WillJoinCell({ r, may, busy, onSave }) {
   if (!edit) {
     if (w.no) return <><StatusChip tone="red">Not interested to join</StatusChip>{w.reason && <div className="hd-sub">{w.reason}</div>}</>;
     if (!w.on) return <span className="cell-muted">—</span>;
-    if (!w.date) return <StatusChip tone="amber">Date not fixed</StatusChip>;
+    if (!w.date) return <><StatusChip tone="amber">Date not fixed</StatusChip>{w.reason && <div className="hd-sub">{w.reason}</div>}</>;
     return <StatusChip tone={passed ? 'red' : 'green'}>{passed ? `Date passed: ${longDay(w.date)}` : `Date fixed: ${longDay(w.date)}`}</StatusChip>;
   }
-  const changed = pick !== now || (pick === 'fixed' && day !== (w.date || '')) || (pick === 'no' && why.trim() !== (w.reason || ''));
+  const changed = pick !== now || (pick === 'fixed' && day !== (w.date || '')) || (['no', 'open'].includes(pick) && why.trim() !== (w.reason || ''));
   const ready = pick === 'fixed' ? !!day && day >= istToday() : pick === 'no' ? why.trim().length >= 3 : true;
-  const body = pick === 'fixed' ? { date: day } : pick === 'open' ? { notFixed: true } : pick === 'no' ? { notInterested: true, reason: why.trim() } : { clear: true };
+  const body = pick === 'fixed' ? { date: day } : pick === 'open' ? { notFixed: true, reason: why.trim() } : pick === 'no' ? { notInterested: true, reason: why.trim() } : { clear: true };
   return (
     <div className="hd-wj" data-testid="will-join-cell">
-      <select className={`hd-roll hd-wj-pick${now ? ` is-${now}` : ''}`} value={pick} disabled={busy} aria-label={`Joining status of ${r.candidate}`} onChange={(e) => setPick(e.target.value)}>
+      <select className={`hd-roll hd-wj-pick${now ? ` is-${now}` : ''}`} value={pick} disabled={busy} aria-label={`Joining status of ${r.candidate}`} onChange={(e) => { setPick(e.target.value); setWhy(e.target.value === now ? w.reason || '' : ''); }}>
         <option value="">Select status</option>
         <option value="fixed">Date fixed</option>
         <option value="open">Date not fixed</option>
         <option value="no">Not interested to join</option>
       </select>
       {pick === 'fixed' && <input type="date" value={day} min={istToday()} disabled={busy} aria-label={`Joining date of ${r.candidate}`} onChange={(e) => setDay(e.target.value)} />}
+      {pick === 'open' && <textarea rows="2" maxLength={500} value={why} disabled={busy} placeholder="Reason: why is the date not fixed?" aria-label={`Why the joining date of ${r.candidate} is not fixed`} onChange={(e) => setWhy(e.target.value)} />}
       {pick === 'no' && <textarea rows="2" maxLength={500} value={why} disabled={busy} placeholder="Reason: why not interested?" aria-label={`Why ${r.candidate} does not want to join`} onChange={(e) => setWhy(e.target.value)} />}
       {pick === 'fixed' && passed && day === w.date && <StatusChip tone="red">Date passed</StatusChip>}
       {changed && (
@@ -407,6 +408,15 @@ function RejectRows({ rows, onClose }) {
   );
 }
 
+// where the requirement is, and where the candidate lives (founder 2026-12-11: "indhulo kuda locations?")
+function PlaceCell({ r }) {
+  return (
+    <>
+      {r.place || '—'}
+      <div className="hd-sub">{r.lives ? `Candidate: ${r.lives}` : 'Candidate: not recorded'}</div>
+    </>
+  );
+}
 function Rows({ data, onClose, onRoll, rollBusy, wjMay, onWillJoin, wjBusy }) {
   const rows = data.rows || [];
   const k = data.kind;
@@ -420,13 +430,14 @@ function Rows({ data, onClose, onRoll, rollBusy, wjMay, onWillJoin, wjBusy }) {
     const invCol = !!data.invoiceCol || rows.some((r) => r.invoice);
     return (
       <table className="hd-tbl">
-        <thead><tr><th>Candidate</th>{wjCol && <th>Status</th>}<th>Requirement</th><th>Client</th>{invCol && <th>Invoice</th>}<th>Step</th>{ivCol && <th>Interview</th>}<th>{joinList ? 'Joining date' : 'Due'}</th>{joinList && <th>Roll status</th>}<th>Updated</th><th aria-label="Open" /></tr></thead>
+        <thead><tr><th>Candidate</th>{wjCol && <th>Status</th>}<th>Requirement</th><th>Client</th><th>Location</th>{invCol && <th>Invoice</th>}<th>Step</th>{ivCol && <th>Interview</th>}<th>{joinList ? 'Joining date' : 'Due'}</th>{joinList && <th>Roll status</th>}<th>Updated</th><th aria-label="Open" /></tr></thead>
         <tbody>{rows.map((r) => (
           <tr key={r.id}>
             <td><b className="hd-name">{r.candidate}</b><SameTimes r={r} /><RejTimes r={r} />{(r.recruiter || (bdeView && r.bde)) && <div className="hd-sub">{r.recruiter ? `${r.recruiter}${r.recruiterSeat ? ` · ${r.recruiterSeat}` : ''}` : r.bde}</div>}<ReplacementTags row={r} onlyFor /></td>
             {wjCol && <td><WillJoinCell r={r} may={wjMay} busy={wjBusy === r.id} onSave={onWillJoin} /></td>}
             <td>{r.requirement}{r.reqCode && <div className="hd-sub">{r.reqCode}</div>}</td>
             <td>{r.client || '—'}</td>
+            <td><PlaceCell r={r} /></td>
             {invCol && <td style={{ minWidth: 220, maxWidth: 320 }}><InvoiceCell v={r.invoice} /></td>}
             <td><StatusChip status={r.step} tone={r.left ? 'red' : undefined} />{r.left && r.dropNote && <div className="hd-sub">{r.dropNote}</div>}<RejectWhy w={r.rejectWhy} /><ReplacementTags row={r} onlyBy /></td>
             {ivCol && <td><InterviewCell r={r} /></td>}
@@ -460,11 +471,12 @@ function Rows({ data, onClose, onRoll, rollBusy, wjMay, onWillJoin, wjBusy }) {
     const bdeView = rows.some((r) => 'bde' in r);
     return (
       <table className="hd-tbl">
-        <thead><tr><th>Requirement</th><th>Client</th><th>Department</th><th>{bdeView ? 'Client manager (BDE)' : 'Recruiter'}</th><th>Status</th><th className="num">Openings</th><th aria-label="Open" /></tr></thead>
+        <thead><tr><th>Requirement</th><th>Client</th><th>Location</th><th>Department</th><th>{bdeView ? 'Client manager (BDE)' : 'Recruiter'}</th><th>Status</th><th className="num">Openings</th><th aria-label="Open" /></tr></thead>
         <tbody>{rows.map((r) => (
           <tr key={r.id}>
             <td><b className="hd-name">{r.title}</b>{r.reqCode && <div className="hd-sub">{r.reqCode}</div>}</td>
             <td>{r.client || '—'}</td>
+            <td>{r.place || '—'}</td>
             <td>{r.department || '—'}</td>
             <td>{bdeView ? (r.bde || '—') : (r.recruiter || <StatusChip tone="amber">No recruiter</StatusChip>)}</td>
             <td><StatusChip status={r.status} /></td>
@@ -477,8 +489,8 @@ function Rows({ data, onClose, onRoll, rollBusy, wjMay, onWillJoin, wjBusy }) {
   }
   if (k === 'client') {
     return (
-      <table className="hd-tbl"><thead><tr><th>Client</th><th>Agreement</th><th>Client manager (BDE)</th><th className="num">Open requirements</th><th aria-label="Open" /></tr></thead>
-        <tbody>{rows.map((r) => <tr key={r.id}><td><b className="hd-name">{r.name}</b></td><td><StatusChip tone={agreementTone(r.agreement)}>{r.agreement || 'Not signed'}</StatusChip></td><td>{r.owner || '—'}</td><td className="num">{fmt(r.openJobs)}</td><td><OpenLink to={r.to} onClose={onClose} /></td></tr>)}</tbody>
+      <table className="hd-tbl"><thead><tr><th>Client</th><th>Location</th><th>Agreement</th><th>Client manager (BDE)</th><th className="num">Open requirements</th><th aria-label="Open" /></tr></thead>
+        <tbody>{rows.map((r) => <tr key={r.id}><td><b className="hd-name">{r.name}</b></td><td>{r.place || '—'}</td><td><StatusChip tone={agreementTone(r.agreement)}>{r.agreement || 'Not signed'}</StatusChip></td><td>{r.owner || '—'}</td><td className="num">{fmt(r.openJobs)}</td><td><OpenLink to={r.to} onClose={onClose} /></td></tr>)}</tbody>
       </table>
     );
   }
@@ -558,7 +570,7 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
       const res = await api.patch(`/ats/applications/${appId}/will-join`, body);
       const no = !!body.notInterested;
       const on = !body.clear && !no;
-      setData((d) => (d ? { ...d, rows: (d.rows || []).map((r) => (r.id === appId ? { ...r, joiningDate: res.data.joiningDate, willJoin: { ...r.willJoin, fixed: false, on, no, reason: no ? res.data.reason || '' : '', date: res.data.joiningDate || null } } : r)) } : d));
+      setData((d) => (d ? { ...d, rows: (d.rows || []).map((r) => (r.id === appId ? { ...r, joiningDate: res.data.joiningDate, willJoin: { ...r.willJoin, fixed: false, on, no, reason: res.data.reason || '', date: res.data.joiningDate || null } } : r)) } : d));
       setWjSaved(true);
       setMsg({ ok: true, text: body.clear ? 'Status removed.' : no ? 'Saved: not interested to join.' : body.notFixed ? 'Saved: date not fixed.' : `Saved: date fixed, ${longDay(body.date)}.` });
     } catch (e) {

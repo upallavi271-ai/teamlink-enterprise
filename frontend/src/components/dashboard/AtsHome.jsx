@@ -389,6 +389,8 @@ const EXTRA_FILTERS = [
   ['recruiter', 'Recruiter'],
   ['bde', 'Client manager (BDE)'],
   ['requirementId', 'Requirement'],
+  ['clientPlace', 'Client location'], // where the picked clients / requirements are (founder 2026-12-11)
+  ['reqPlace', 'Requirement location'],
   ['candidateId', 'Candidate'],
   ['hiring', 'Hiring type'],
   ['priority', 'Priority'],
@@ -400,7 +402,7 @@ const EXTRA_FILTERS = [
   ...CAND_KEYS.map((k) => [CAND_PREFIX + k, k]),
 ];
 // drawn as dropdowns on the filter row, so no extra chip for them
-const ROW_KEYS = new Set(['hiring', 'priority', ...REQ_FILTER_KEYS.map(([k]) => k), ...CAND_KEYS.map((k) => CAND_PREFIX + k)]);
+const ROW_KEYS = new Set(['hiring', 'priority', 'clientPlace', 'reqPlace', ...REQ_FILTER_KEYS.map(([k]) => k), ...CAND_KEYS.map((k) => CAND_PREFIX + k)]);
 // The Date range choices of THIS dashboard (the server also reads last_month and
 // this_quarter; every number, the lists and the Export follow the one picked).
 const RANGES = PRESETS; // the shared list (utils/dateRanges.js): same words on every screen
@@ -523,6 +525,15 @@ export default function AtsHome() {
   const reqOptions = (opts.requirementId && (opts.requirementId.length > 0 || extra.requirementId))
     ? <FacetSelect multi stacked label="Requirement" value={extra.requirementId || ''} onChange={(v) => { const p = new URLSearchParams(sp); if (v) p.set('requirementId', v); else p.delete('requirementId'); setSp(p, { replace: true }); }} options={opts.requirementId} allLabel="All requirements" />
     : null;
+  // THE PICKED CLIENT'S / REQUIREMENT'S LOCATION, beside its box (founder 2026-12-11): it reads the place, and with several places a tick narrows
+  useEffect(() => { // the client / requirement box emptied: its place goes with it
+    if ((sp.has('clientPlace') && !f.clientId) || (sp.has('reqPlace') && !sp.get('requirementId'))) {
+      setSp((prev) => { const p = new URLSearchParams(prev); if (!p.get('clientId')) p.delete('clientPlace'); if (!p.get('requirementId')) p.delete('reqPlace'); return p; }, { replace: true });
+    }
+  }, [f.clientId, sp]); // eslint-disable-line react-hooks/exhaustive-deps
+  const placeBox = (k, label, list, on) => (on && list && list.length > 0
+    ? <FacetSelect multi stacked label={label} value={extra[k] || ''} onChange={(v) => { const p = new URLSearchParams(sp); if (v) p.set(k, v); else p.delete(k); setSp(p, { replace: true }); }} options={list} allLabel={list.length === 1 ? list[0].label : `All ${list.length} locations`} title={`${label}: ${list.map((o) => o.label).join(' · ')}`} />
+    : null);
   const tlOptions = (opts.tl && (opts.tl.length > 0 || extra.tl))
     ? <FacetSelect multi stacked label="Team lead" value={extra.tl || ''} onChange={(v) => { const p = new URLSearchParams(sp); if (v) p.set('tl', v); else p.delete('tl'); setSp(p, { replace: true }); }} options={opts.tl} allLabel="All team leads" />
     : null;
@@ -544,7 +555,7 @@ export default function AtsHome() {
   const showDept = deptList.length > 1 || !!f.department || hasEduTeams;
   const deptName = deptTicked.map((d) => (deptList.find((o) => o.value === d) || {}).label || (d === '__none__' ? 'No department' : d)).join(' + ') + (extra.eduTeam ? ` (${extra.eduTeam.split(',').map((t) => `Team ${t}`).join(' + ')})` : '');
   // the overall count on "All departments" (2026-11-18): every department's in-process count added up
-  const deptAllText = `All departments (${fmt(deptList.reduce((s, o) => s + (Number(o.count) || 0), 0))} in process)`;
+  const deptAllText = `All departments (${fmt(deptList.reduce((s, o) => s + (o.apart ? 0 : Number(o.count) || 0), 0))} in process)`;
   const deptText = (o) => (o.count || o.jobs ? `${o.label} (${o.count ? `${fmt(o.count)} in process` : `${fmt(o.jobs)} open ${o.jobs === 1 ? 'requirement' : 'requirements'}`})` : o.label);
   const [moreOpen, setMoreOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -665,7 +676,7 @@ export default function AtsHome() {
   const simple = data ? ['recruiter', 'tl'].includes(data.layout) : !!user && (user.atsRole === 'RECRUITER' || (user.atsRole === 'TL' && !(user.workflow && user.workflow.bdeTl)));
   // the company's dashboard (founder 2026-12-11): the same compact top, the topics under it (ats-v4/DashTabs.jsx)
   const boss = data ? LEAD_LAYOUTS.includes(data.layout) : !!user && ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'ASSISTANT_MANAGER', 'STL'].includes(user.atsRole);
-  const tidy = simple || boss;
+  // ... and, the same day, every login's ("andhari logins ... vallaki kuda inthey simple ga kanipincheylaaga design cheyyu")
   const teamLead = simple && (data ? data.layout === 'tl' : user.atsRole === 'TL');
   const filtersOn = Object.keys({ ...extra, ...fp }).filter((k) => !['range', 'from', 'to'].includes(k) && ({ ...extra, ...fp })[k]).length;
   const showFilters = filtersOpen || filtersOn > 0 || f.range === 'custom';
@@ -675,9 +686,10 @@ export default function AtsHome() {
             clumsy ga, messy ga undakudadhu") */}
         <section className="ah-mainf">
           <div className="ah-candf-t">Filters</div>
-          <PageFilterBar stacked multiClient multiPeople noticeBands moreDash={dashAll} className="av4-pfb" value={f} onChange={setF} show={{ ...show, department: false, jobType: true }} options={barOptions} ranges={RANGES} extraSet={Object.keys(extra).length > 0} onClear={clearAll}>
+          <PageFilterBar stacked multiClient multiPeople noticeBands moreDash={dashAll} afterClient={placeBox('clientPlace', 'Official client location', opts.clientPlace, !!f.clientId)} className="av4-pfb" value={f} onChange={setF} show={{ ...show, department: false, jobType: true }} options={barOptions} ranges={RANGES} extraSet={Object.keys(extra).length > 0} onClear={clearAll}>
             {tlOptions}
             {reqOptions}
+            {placeBox('reqPlace', 'Requirement location', opts.reqPlace, !!extra.requirementId)}
             {candOptions}
           </PageFilterBar>
         </section>
@@ -706,35 +718,30 @@ export default function AtsHome() {
               ATS Dashboard
               {data && <span className="av4-scope">{data.title}{deptName ? ` · ${deptName}` : ''}</span>}
             </h1>
-            {!tidy && <p className="av4-about">{(data && data.about) || 'Overview of your hiring, candidates, clients and team.'}</p>}
             {hello}
           </div>
-          <div className={tidy ? 'av4-tools rh-tools' : 'av4-tools'}>
+          <div className="av4-tools rh-tools">
             {(!boss || showFilters || asUser) && dashboardOfPicker}
-            {tidy && (
-              <>
-                <NewItems module="ats" />
-                <select aria-label="Dates" value={f.range || ''} onChange={(e) => setF({ ...f, range: e.target.value, from: '', to: '' })}>
-                  {RANGES.map(([v, l]) => <option key={v} value={v}>{v === 'custom' ? 'Choose dates' : l}</option>)}
-                </select>
-                {filtersOn > 0
-                  ? <button type="button" className="btn" onClick={() => { clearAll(); setFiltersOpen(false); }}>Clear filters ({filtersOn})</button>
-                  : <button type="button" className="btn" aria-expanded={showFilters} onClick={() => setFiltersOpen(!filtersOpen)}>{filtersOpen ? 'Hide filters' : 'Filters'}</button>}
-                {can(user, 'ats', 'candidates', 'Add Candidate', 'create') && !asUser && <Link className="btn" to="/candidates?add=1">Add candidate</Link>}
-              </>
-            )}
+            <NewItems module="ats" />
+            <select aria-label="Dates" value={f.range || ''} onChange={(e) => setF({ ...f, range: e.target.value, from: '', to: '' })}>
+              {RANGES.map(([v, l]) => <option key={v} value={v}>{v === 'custom' ? 'Choose dates' : l}</option>)}
+            </select>
+            {filtersOn > 0
+              ? <button type="button" className="btn" onClick={() => { clearAll(); setFiltersOpen(false); }}>Clear filters ({filtersOn})</button>
+              : <button type="button" className="btn" aria-expanded={showFilters} onClick={() => setFiltersOpen(!filtersOpen)}>{filtersOpen ? 'Hide filters' : 'Filters'}</button>}
+            {can(user, 'ats', 'candidates', 'Add Candidate', 'create') && !asUser && <Link className="btn" to="/candidates?add=1">Add candidate</Link>}
             {(!simple || teamLead) && showDept && (
               <MultiSelect label="Department" allLabel={deptAllText} value={joinDeptValue(f.department, extra.eduTeam)} onChange={pickDeptTeams} options={deptOptionsWithTeams(deptList.map((o) => ({ value: o.value, label: deptText(o) })), { show: hasEduTeams })} />
             )}
-            {(!tidy || ((teamLead || boss) && showFilters)) && <CandidatePick value={oneCand} onPick={setOneCand} />}
-            {(!tidy || ((teamLead || boss) && showFilters)) && data && data.mayExport && <DashboardExport url="/dashboard/ats/home/export" params={params} />}
+            {((!simple || teamLead) && showFilters) && <CandidatePick value={oneCand} onPick={setOneCand} />}
+            {((!simple || teamLead) && showFilters) && data && data.mayExport && <DashboardExport url="/dashboard/ats/home/export" params={params} />}
             <button type="button" className="btn btn-primary av4-refresh" onClick={() => setReload((n) => n + 1)} disabled={loading} title="Load the numbers again">
               <Icon name="refresh" size={15} /> {loading && data ? 'Refreshing…' : 'Refresh'}
             </button>
           </div>
         </header>
         {/* the daily reports are in Reports & Team > Daily reports, not here (founder 2026-12-11: "ee reports dashboard lo kaadu, reports lo pettu") */}
-        {(!tidy || showFilters) && filterCards}
+        {showFilters && filterCards}
         <DashGlance
           cand={oneCand || (extra.candidateId && !String(extra.candidateId).includes(',')
             ? { id: String(extra.candidateId), name: ((opts.candidateId || []).find((o) => o.value === extra.candidateId) || {}).label || 'Candidate' }
@@ -746,9 +753,7 @@ export default function AtsHome() {
           onCloseClient={() => setF({ ...f, clientId: '' })}
           onOpenProfile={(id) => setCand({ candidateId: id })}
         />
-        {!tidy && <NewItems module="ats" />}
         {/* the "Updates & reports" panel is gone from here (founder 2026-11-27): every update pops up on screen instead (UpdatesPopupStack), the bell keeps them */}
-        {data && !asUser && ownWork && !tidy && <HomeWorkCards part={user.dailyReports ? 'work' : ''} />}
         {ofBanner}
         {(f.department || extraChips.length > 0) && (
           <div className="av4-chips">
@@ -759,7 +764,6 @@ export default function AtsHome() {
         )}
         {error && <div className="notice red">{error}</div>}
         {!data && !error && <div className="small-muted">Loading your dashboard…</div>}
-        {data && !asUser && !tidy && <RemindersGoingOutCard key={reload} />}
         {!asUser && !boss && !(user && user.dailyReports) && <TeamReportCard user={user} />}
         {data && (
           <AtsV4

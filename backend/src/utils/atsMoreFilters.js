@@ -28,89 +28,7 @@ const prisma = require('../db');
 const CF = require('./candidateFilters');
 const { hiringTypeOf } = require('./atsProfile');
 
-const ALIASES = {
-  Hyderabad: ['hyderabad', 'hydrabad', 'hyderbad', 'hyderabadh', 'hyd', 'secunderabad', 'secundrabad', 'kphb', 'kbhp', 'kphp', 'kphb colony', 'kukatpally', 'kukatpalli',
-    'ameerpet', 'madhapur', 'uppal', 'lb nagar', 'l b nagar', 'gachibowli', 'miyapur', 'jntu', 'jntuh', 'sr nagar', 's r nagar', 'medchal', 'kompally', 'kondapur',
-    'dilsukhnagar', 'dilsukh nagar', 'balanagar', 'bala nagar', 'alwal', 'begumpet', 'bachupally', 'bachupalli', 'nizampet', 'lingampally', 'lingampalli', 'ghatkesar',
-    'tolichowki', 'toli chowki', 'mehdipatnam', 'mehadhipatnam', 'mehidipatnam', 'chintal', 'shamshabad', 'beeramguda', 'manikonda', 'hayathnagar', 'hayath nagar',
-    'santhosh nagar', 'santosh nagar', 'patancheru', 'patancheruvu', 'moosapet', 'moinabad', 'maisammaguda', 'doolapally', 'dulapally', 'jubilee hills', 'banjara hills',
-    'hitech city', 'hitec city', 'hi tech city', 'ecil', 'sainikpuri', 'boduppal', 'chandanagar', 'chanda nagar', 'jeedimetla', 'nagole', 'vanasthalipuram', 'kokapet',
-    'narsingi', 'kothapet', 'malakpet', 'kachiguda', 'abids', 'himayatnagar', 'nampally', 'attapur', 'rajendranagar', 'rajendra nagar', 'bowenpally', 'tarnaka',
-    'habsiguda', 'nacharam', 'kapra', 'peerzadiguda', 'bhel', 'ramachandrapuram', 'shaikpet', 'yousufguda', 'erragadda', 'borabanda', 'quthbullapur', 'suchitra',
-    'bolarum', 'trimulgherry', 'saroornagar', 'champapet', 'charminar', 'gandipet', 'financial district', 'gajularamaram', 'pragathi nagar', 'nallagandla', 'kismatpur',
-    'chaitanyapuri', 'kukatpally housing board', 'madinaguda', 'hafeezpet', 'serilingampally', 'mettuguda', 'malkajgiri', 'neredmet', 'lalaguda', 'mallapur'],
-  Bengaluru: ['bengaluru', 'bangalore', 'bengulour', 'bangalour', 'banglore', 'bangaluru', 'bengaluru urban', 'bangalore urban', 'blr', 'yelahanka', 'whitefield',
-    'electronic city', 'marathahalli', 'koramangala', 'hsr layout', 'btm layout', 'jayanagar', 'hebbal'],
-  Mumbai: ['mumbai', 'mumbai city', 'bombay', 'navi mumbai', 'mumbai suburban', 'andheri'],
-  Delhi: ['delhi', 'new delhi', 'delhi ncr', 'ncr'],
-  Visakhapatnam: ['visakhapatnam', 'vishakhapatnam', 'vishakapatnam', 'visakapatnam', 'vizag', 'vishakhapatanam'],
-  Gurugram: ['gurugram', 'gurgaon'],
-  Noida: ['noida', 'greater noida'],
-  Puducherry: ['puducherry', 'pondicherry', 'pondy'],
-  Kochi: ['kochi', 'cochin', 'ernakulam'],
-  Mysuru: ['mysuru', 'mysore'],
-  Mangaluru: ['mangaluru', 'mangalore'],
-  Hubballi: ['hubballi', 'hubli'],
-  Belagavi: ['belagavi', 'belgaum'],
-  Kalaburagi: ['kalaburagi', 'gulbarga'],
-  Tiruchirappalli: ['tiruchirappalli', 'trichy', 'tiruchirapalli'],
-  Rajahmundry: ['rajahmundry', 'rajamahendravaram', 'rajamundry'],
-  Vijayawada: ['vijayawada', 'bezawada', 'vijayawda'],
-  Chennai: ['chennai', 'madras'],
-  Kolkata: ['kolkata', 'calcutta'],
-  Pune: ['pune', 'poona', 'pimpri', 'chinchwad', 'pimpri chinchwad', 'hinjewadi'],
-  Remote: ['wfh', 'remote', 'work from home', 'work from home wfh'],
-};
-// other cities and towns, by their own name (so a street address that names one is read too)
-const TOWNS = ['Warangal', 'Karimnagar', 'Khammam', 'Nalgonda', 'Nizamabad', 'Mahabubnagar', 'Mancherial', 'Siddipet', 'Sangareddy', 'Suryapet', 'Adilabad',
-  'Kurnool', 'Guntur', 'Nellore', 'Tirupati', 'Kakinada', 'Kadapa', 'Proddatur', 'Anantapur', 'Ongole', 'Eluru', 'Bhimavaram', 'Srikakulam', 'Vizianagaram',
-  'Chittoor', 'Nandyal', 'Amalapuram', 'Machilipatnam', 'Tenali', 'Addanki', 'Ahmedabad', 'Jaipur', 'Lucknow', 'Indore', 'Bhopal', 'Nagpur', 'Coimbatore',
-  'Madurai', 'Salem', 'Vellore', 'Erode', 'Tirunelveli', 'Thanjavur', 'Patna', 'Bhubaneswar', 'Chandigarh', 'Mohali', 'Ghaziabad', 'Faridabad', 'Kanpur',
-  'Surat', 'Vadodara', 'Rajkot', 'Nashik', 'Thane', 'Aurangabad', 'Kolhapur', 'Solapur', 'Sangli', 'Nanded', 'Amravati', 'Dehradun', 'Roorkee', 'Agra',
-  'Varanasi', 'Meerut', 'Bareilly', 'Gorakhpur', 'Guwahati', 'Raipur', 'Ranchi', 'Jamshedpur', 'Dumka', 'Neemuch', 'Ludhiana', 'Jabalpur', 'Gwalior',
-  'Udaipur', 'Palakkad', 'Thrissur', 'Kozhikode', 'Thiruvananthapuram', 'Bidar', 'Davanagere', 'Shivamogga', 'Tumakuru', 'Srinagar', 'Jammu'];
-ALIASES.Warangal = ['warangal', 'hanamkonda', 'hanumakonda', 'kazipet'];
-ALIASES.Kadapa = ['kadapa', 'cuddapah', 'ysr kadapa'];
-ALIASES.Thiruvananthapuram = ['thiruvananthapuram', 'trivandrum'];
-TOWNS.forEach((t) => { if (!ALIASES[t]) ALIASES[t] = [t.toLowerCase()]; });
-// state / region names: a value that is only one of these names no city
-const STATES = new Set(['andhra pradesh', 'ap', 'telangana', 'ts', 'tg', 'karnataka', 'tamil nadu', 'tamilnadu', 'kerala', 'maharashtra', 'maharastra', 'gujarat',
-  'rajasthan', 'west bengal', 'westbengal', 'wb', 'odisha', 'orissa', 'bihar', 'jharkhand', 'uttar pradesh', 'up', 'madhya pradesh', 'mp', 'punjab', 'haryana',
-  'himachal pradesh', 'uttarakhand', 'assam', 'goa', 'chhattisgarh', 'jammu and kashmir', 'india', 'any', 'anywhere', 'pan india', 'hybrid', 'na', 'n a', 'nil', 'none',
-  'not mentioned', 'other', 'others', 'abroad', 'overseas']);
-
-const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z\s]/g, ' ').replace(/\s+/g, ' ').trim();
-const ALIAS = new Map();
-Object.entries(ALIASES).forEach(([city, list]) => { ALIAS.set(norm(city), city); list.forEach((a) => ALIAS.set(norm(a), city)); });
-const ALIAS_KEYS = [...ALIAS.keys()].filter((k) => k.length >= 3).sort((a, b) => b.length - a.length);
-const titleCase = (s) => s.replace(/\b[a-z]/g, (c) => c.toUpperCase());
-
-const cityCache = new Map();
-function cityOf(text) {
-  const raw = String(text || '').trim();
-  if (!raw) return null;
-  if (cityCache.has(raw)) return cityCache.get(raw);
-  let out = null;
-  const whole = norm(raw);
-  if (ALIAS.has(whole)) out = ALIAS.get(whole);
-  if (!out) {
-    // "KPHB, Hyderabad" / "Hyderabad - KPHB": the first part that is a known place
-    const parts = raw.split(/[,/|;()\-–]+/).map(norm).filter(Boolean);
-    const hit = parts.find((p) => ALIAS.has(p));
-    if (hit) out = ALIAS.get(hit);
-    // an address: a known place anywhere in it, as a whole word (longest name first)
-    if (!out) {
-      const padded = ` ${whole} `;
-      const k = ALIAS_KEYS.find((key) => padded.includes(` ${key} `));
-      if (k) out = ALIAS.get(k);
-    }
-    // a short plain place name we do not list (Nagpur, Kurnool, Warangal ...): itself; never a state, never an address
-    if (!out && parts.length === 1 && !/\d/.test(raw) && whole.length >= 3 && whole.length <= 24 && whole.split(' ').length <= 3 && !STATES.has(whole)) out = titleCase(whole);
-  }
-  if (cityCache.size > 20000) cityCache.clear();
-  cityCache.set(raw, out);
-  return out;
-}
+const { cityOf } = require('./cityNames'); // one list of places for every location filter
 
 // ---- the other three ------------------------------------------------------------------------------------------------
 const BANDS = ['1', '2-5', '6-10', '11+'];
@@ -140,8 +58,9 @@ const yearBandOf = (n) => {
   const b = YEAR_BANDS.find(([, lo, hi]) => n >= lo && n < hi);
   return b ? b[0] : 'none';
 };
-const expOf = (years) => {
-  if (years === null || years === undefined || years === '') return null;
+// cand (optional): no years recorded, but the designation or company says Fresher
+const expOf = (years, cand = null) => {
+  if (years === null || years === undefined || years === '') return cand && /fresher/i.test(`${cand.currentDesignation || ''} ${cand.currentCompany || ''}`) ? 'fresher' : null;
   const n = Number(years);
   if (!Number.isFinite(n)) return null;
   return n <= 0 ? 'fresher' : 'experienced';
@@ -154,9 +73,9 @@ function parse(q = {}, user = null) {
   // where a person lives / wants to work: the Candidates page's own rule and right (a BDE never filters on it)
   const priv = !user || (() => { try { return CF.rightsOf(user).priv; } catch { return false; } })();
   if (priv) {
-    const cur = csv(q.locCur).slice(0, 50).map((x) => x.toLowerCase());
+    const cur = csv(q.locCur).slice(0, 50).map((x) => (CF.cityOf(x) || x).toLowerCase()); // an old link may still say Kphb
     if (cur.length) f.locCur = new Set(cur);
-    const pref = csv(q.locPref).slice(0, 50).map((x) => x.toLowerCase());
+    const pref = csv(q.locPref).slice(0, 50).map((x) => (CF.cityOf(x) || x).toLowerCase());
     if (pref.length) f.locPref = new Set(pref);
   }
   const loc = csv(q.city).slice(0, 50).map((x) => cityOf(x) || x);
@@ -213,16 +132,25 @@ const reqTypeOk = (ix, f, requirementId) => f.jobType.has((ix.req.get(requiremen
 function touch() { IDX = null; IDX_AT = 0; }
 async function build() {
   const [cands, reqs, clients, apps, recs] = await Promise.all([
-    prisma.candidate.findMany({ select: { id: true, location: true, preferredLocation: true, experienceYears: true, noticePeriod: true, availability: true, preferredEmploymentType: true } }),
+    prisma.candidate.findMany({ select: { id: true, location: true, preferredLocation: true, experienceYears: true, noticePeriod: true, availability: true, preferredEmploymentType: true, currentDesignation: true, currentCompany: true } }),
     prisma.requirement.findMany({ select: { id: true, location: true, clientId: true, openings: true, employmentType: true } }),
-    prisma.client.findMany({ select: { id: true, location: true, billingAddress: true } }),
+    prisma.client.findMany({ select: { id: true, location: true, street: true, billingAddress: true } }),
     prisma.application.findMany({ select: { id: true, candidateId: true, requirementId: true, rollStatus: true } }),
     // the Joining record's own Employment type (it starts as the requirement's, so only a different one says something)
     prisma.$queryRawUnsafe('SELECT "applicationId", "employmentType" FROM "JoiningRecord" WHERE "employmentType" IS NOT NULL').catch(() => []),
   ]);
-  const client = new Map(clients.map((c) => [c.id, { city: cityOf(c.location) || cityOf(c.billingAddress) }]));
+  // a client's city: its own location, else its agreement's address, else the town utils/clientPlaces.js knows (212 of 250 have no location
+  // typed); never a city of another state than the client's own
+  const places = await require('./clientPlaces').all().catch(() => new Map()); // eslint-disable-line global-require
+  const { placeFromTable } = require('./clientPlaceTable'); // eslint-disable-line global-require
+  const clientCity = (c) => {
+    const pl = places.get(c.id) || {};
+    const fits = (city) => { const st = city && pl.state ? placeFromTable({ street: city }, '').state : ''; return !!city && (!st || st === pl.state); };
+    return [c.location, pl.city, pl.district, c.street, c.billingAddress].map((v) => (v ? cityOf(v) : null)).find(fits) || null;
+  };
+  const client = new Map(clients.map((c) => [c.id, { city: clientCity(c) }]));
   const req = new Map(reqs.map((r) => [r.id, { city: cityOf(r.location) || ((client.get(r.clientId) || {}).city) || null, clientId: r.clientId, band: bandOf(r.openings), type: hiringTypeOf(r.employmentType) || null }]));
-  const cand = new Map(cands.map((c) => [c.id, { city: cityOf(c.location), exp: expOf(c.experienceYears), imm: immOf(c), nb: immOf(c) ? 'imm' : CF.noticeBandOf(c.noticePeriod), yrs: yearsOf(c.experienceYears), cur: CF.cityOf(c.location), pref: CF.citiesOf(c.preferredLocation), type: hiringTypeOf(c.preferredEmploymentType) || null }]));
+  const cand = new Map(cands.map((c) => [c.id, { city: cityOf(c.location), exp: expOf(c.experienceYears, c), imm: immOf(c), nb: immOf(c) ? 'imm' : CF.noticeBandOf(c.noticePeriod), yrs: yearsOf(c.experienceYears), cur: CF.cityOf(c.location), pref: CF.citiesOf(c.preferredLocation), type: hiringTypeOf(c.preferredEmploymentType) || null }]));
   const reqsOfCand = new Map(); const candsOfReq = new Map();
   // JOINED AS FULL TIME / PART TIME / ON ROLL (founder 2026-12-10: "candidate full time ga join ayithe, dashboard dropdown automatic ga update
   // avvaali"): what was marked on the joining counts as that application's type, beside the requirement's own
@@ -294,17 +222,17 @@ function reqOk(ix, f, requirementId) {
   }
   return true;
 }
-// A client: its own city, or one of its requirements is there; positions = it has a requirement of that size.
+// A client: its own city (founder 2026-12-11: Hyderabad brought colleges of Andhra and Maharashtra, because a job of theirs said Hyderabad); positions = it has a requirement of that size.
 function clientOk(ix, f, clientId) {
   if (!any(f)) return true;
   const reqs = ix.reqsOfClient.get(clientId) || [];
   const ownCity = f.location && inLoc(f, (ix.client.get(clientId) || {}).city);
   const rest = { positions: f.positions, jobType: f.jobType, exp: f.exp, immediate: f.immediate, expYears: f.expYears, expFrom: f.expFrom, expTo: f.expTo, locCur: f.locCur, locPref: f.locPref };
   Object.keys(rest).forEach((k) => { if (rest[k] === undefined) delete rest[k]; });
-  if (!any(rest)) return !f.location || ownCity || reqs.some((id) => inLoc(f, (ix.req.get(id) || {}).city));
-  // ONE of its requirements meets the other filters together (Freshers + 2-5 positions = a 2-5 job with a fresher on it),
-  // and for Location: the client is in that city, or that same job is
-  return reqs.some((id) => reqOk(ix, rest, id) && (!f.location || ownCity || inLoc(f, (ix.req.get(id) || {}).city)));
+  if (f.location && !ownCity) return false;
+  if (!any(rest)) return true;
+  // ONE of its requirements meets the other filters together (Freshers + 2-5 positions = a 2-5 job with a fresher on it)
+  return reqs.some((id) => reqOk(ix, rest, id));
 }
 // the ids for a Prisma "where" (the lists that filter in the database)
 async function idsWhere(f, kind) {

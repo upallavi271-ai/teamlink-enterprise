@@ -125,7 +125,10 @@ const NOTICE_LABELS = {
 const tidy = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 const titleCase = (s) => tidy(s).split(' ').map((w) => (w.length <= 3 && w === w.toUpperCase() ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())).join(' ');
 // "Hyderabad, Telangana" -> "Hyderabad"; "hyderabad " -> "Hyderabad"
+// one name for one city (utils/cityNames.js: KPHB, Kukatpally, Hydrabad = Hyderabad), else the first part of what was typed
 function cityOf(v) {
+  const known = require('./cityNames').placeOf(v); // eslint-disable-line global-require
+  if (known) return known;
   const first = tidy(String(v || '').split(/[,;/|(]/)[0]);
   return first ? titleCase(first).slice(0, 40) : null;
 }
@@ -247,9 +250,9 @@ const TESTS = [
   T(1 << 4, ['expMin', 'expMax'], (x, qy) => rangeOk(x.exp, nn(qy.expMin), nn(qy.expMax))),
   T(1 << 5, ['scoreMin', 'scoreMax'], (x, qy) => rangeOk(x.score, nn(qy.scoreMin), nn(qy.scoreMax))),
   T(1 << 6, ['scoreBucket'], (x, qy) => bucketOk(csvOf(qy.scoreBucket), scoreBucketOf(x.score))),
-  T(1 << 7, ['locCur'], (x, qy) => !!x.locCur && csvOf(qy.locCur).map(lc).includes(lc(x.locCur))),
+  T(1 << 7, ['locCur'], (x, qy) => !!x.locCur && csvOf(qy.locCur).map((v) => lc(cityOf(v) || v)).includes(lc(x.locCur))),
   T(1 << 8, ['locNative'], (x, qy) => !!x.locNative && csvOf(qy.locNative).map(lc).includes(lc(x.locNative))),
-  T(1 << 9, ['locPref'], (x, qy) => { const w = csvOf(qy.locPref).map(lc); return x.locPref.some((l) => w.includes(lc(l))); }),
+  T(1 << 9, ['locPref'], (x, qy) => { const w = csvOf(qy.locPref).map((v) => lc(cityOf(v) || v)); return x.locPref.some((l) => w.includes(lc(l))); }),
   T(1 << 10, ['jobTitle'], (x, qy) => !!x.title && csvOf(qy.jobTitle).map(lc).includes(lc(x.title))),
   T(1 << 11, ['skillSet', 'skillMode'], (x, qy) => {
     const w = csvOf(qy.skillSet).map(lc);
