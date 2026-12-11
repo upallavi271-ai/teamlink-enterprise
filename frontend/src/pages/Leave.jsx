@@ -17,7 +17,7 @@ import DataIoBar from '../components/dataio/DataIoBar.jsx';
 // Requests list (team, designation, approved-by, comments), Approve · Reject ·
 // Reassign with the TL rule, month-wise balance + report, TL rule setting.
 import {
-  LeaveRequestsTable, TlRuleSetting, PartChip,
+  LeaveRequestsTable, TlRuleSetting, PartChip, RevokeButton,
 } from './leave/LeaveExtras.jsx';
 import { MonthlyBalance, MonthlyReport } from './leave/LeaveMonthWise.jsx'; // month-wise leave: one view, the leave behind every number
 // Balances (one employee / all employees month-wise / all employees now) and
@@ -875,6 +875,7 @@ function DashboardTab({ user, isHR, canEditPolicy, canApprove, canConfigure, rel
                   approve permission. */}
               {canApprove && r.status === 'Cancellation Requested' && <button className="btn btn-sm" onClick={() => decide(r, 'Cancelled')}>Confirm Cancel</button>}
               <OwnCancelButton r={r} onDone={onReload} onError={setError} />
+              <RevokeButton r={r} name={r.employee?.name} onDone={onReload} onError={setError} />
               {!r.mine && !isHR && r.status === 'Approved' && <button className="btn btn-sm" onClick={() => requestCancel(r.id)}>Request Cancellation</button>}
             </>
           )}
@@ -949,6 +950,7 @@ function RequestsTab({ isHR, canApprove, reloadKey, onReload }) {
                   a rejected day can cost loss of pay, and the first request is decided as usual */}
               {canApprove && r.status === 'Pending' && r.pendingState === 'duplicate' && <button className="btn btn-sm" title="This is a repeat of another request for the same day. Cancelling it changes nothing else." onClick={() => confirmCancel(r)}>Cancel copy</button>}
               <OwnCancelButton r={r} onDone={onReload} onError={setError} />
+              <RevokeButton r={r} name={r.employee?.name} onDone={onReload} onError={setError} />
               {!r.mine && !isHR && r.status === 'Approved' && <button className="btn btn-sm" onClick={() => requestCancel(r.id)}>Request Cancellation</button>}
             </>
           )}

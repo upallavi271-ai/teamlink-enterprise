@@ -136,6 +136,10 @@ async function backToTeamLead(employeeId, user) {
 
 // Inclusive calendar-day span of a leave request, used when the client doesn't
 // send an explicit `days` (e.g. a half-day request that overrides it).
+// Who may take back an approval: HR and the Super Admin (an HR-super delegate is HR).
+const REVOKERS = ['SUPER_ADMIN', 'ADMIN', 'HR'];
+const mayRevoke = (u) => !!u && (!!u.hrSuper || REVOKERS.includes(u.hrmsRole && u.hrmsRole !== 'NONE' ? u.hrmsRole : u.role));
+
 function daySpan(fromDate, toDate) {
   const from = new Date(fromDate);
   const to = new Date(toDate || fromDate);
@@ -237,6 +241,7 @@ router.get('/', async (req, res, next) => {
         // The person's own request: they may cancel it (POST /:id/cancel), whatever their role.
         mine,
         canSelfCancel: mine && (l.status === 'Pending' || ((l.status === 'Approved' || l.status === 'Cancellation Requested') && String(l.fromDate || '') > istToday())),
+        canRevoke: !mine && l.status === 'Approved' && mayRevoke(req.user),
         pendingState: l.status === 'Pending' ? (pendingState.get(l.id) || 'genuine') : null,
         source: (metaOf.get(l.id) || {}).source || 'TeamLink',
         // Under the pay-month rule (utils/leaveSplit.js): who approves this row, and which part of the application it is.
@@ -475,6 +480,10 @@ router.get('/:id/workflow', async (req, res, next) => {
         decidedBy: request.decidedBy,
         decidedAt: request.decidedAt,
         appliedAt: request.createdAt,
+        canRevoke: request.status === 'Approved' && mayRevoke(req.user) && (!request.employee || request.employee.userId !== req.user.id),
+        cancelledBy: request.cancelledBy || null,
+        cancelledAt: request.cancelledAt || null,
+        cancelReason: request.cancelReason || null,
         decision: policy.decisionInfo(request, view ? { currentOwnerName: view.currentOwner && view.currentOwner.name, currentLabel: view.currentLabel } : null),
       },
       workflow: view,
@@ -1675,6 +1684,52 @@ router.delete('/:id', async (req, res, next) => {
     });
     if (existing.status === 'Pending') await backToTeamLead(existing.employeeId, req.user); // a waiting leave used days of its pay month
     return res.json({ ok: true, message: `${existing.type} of ${existing.employee ? existing.employee.name : 'this employee'} (${existing.fromDate}) is deleted.` });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// ---- REVOKE AN APPROVAL (founder 2026-12-11: "revoke the approval for leave") ----
+// HR or the Super Admin take back an APPROVED leave, with a reason. It is cancelled the way a confirmed cancellation is (days back,
+// day marks cleared), the history says who revoked it and why, and the employee is told in the app. The payroll lock applies as it
+// does to approving (the Super Admin passes it). Salary already worked out changes only when it is calculated again.
+router.post('/:id/revoke', requirePerm(null, 'hrms', 'Leave & Holidays', 'approve'), async (req, res, next) => {
+  try {
+    if (!mayRevoke(req.user)) return res.status(403).json({ error: 'Only HR or the Super Admin can revoke an approved leave.' });
+    const existing = await prisma.leaveRequest.findUnique({ where: { id: req.params.id }, include: { employee: true } });
+    if (!existing) return res.status(404).json({ error: 'Leave request not found' });
+    if (!employeeInScope(req.user, existing.employee)) return res.status(403).json(OUT_OF_SCOPE);
+    const own = await prisma.employee.findUnique({ where: { userId: req.user.id }, select: { id: true } });
+    if (own && own.id === existing.employeeId) return res.status(403).json({ error: 'This is your own leave: use Cancel leave.' });
+    if (existing.status !== 'Approved') return res.status(409).json({ error: `This leave is ${existing.status}, so there is no approval to revoke.` });
+    const reason = String((req.body && req.body.reason) || '').trim().slice(0, 500);
+    if (!reason) return res.status(400).json({ error: 'A reason is needed to revoke a leave.' });
+    const locked = await require('../utils/payrollFreeze').refusal(req.user, existing.fromDate, existing.toDate);
+    if (locked) return res.status(409).json({ error: locked, code: 'PAYROLL_LOCKED' });
+    const by = req.user.name || req.user.email;
+    const now = new Date();
+    // only while it is still Approved: two presses must not give the days back twice
+    const done = await prisma.leaveRequest.updateMany({
+      where: { id: existing.id, status: 'Approved' },
+      data: { status: 'Cancelled', cancelledAt: now, cancelledBy: by, cancelReason: reason, decidedAt: now, decidedBy: `${by} (approval revoked)` },
+    });
+    if (!done.count) return res.status(409).json({ error: 'This leave was just changed by somebody else. Open it again.' });
+    if (await leaveCharge.lastCharge(existing.id) != null) await leaveCharge.onCancel(existing, req.user.id);
+    else {
+      const days = existing.days != null ? existing.days : daySpan(existing.fromDate, existing.toDate);
+      const balance = await prisma.leaveBalance.findUnique({ where: { employeeId_type: { employeeId: existing.employeeId, type: existing.type } } });
+      if (balance) await prisma.leaveBalance.update({ where: { id: balance.id }, data: { taken: Math.max(0, balance.taken - days) } });
+    }
+    await logAudit({ userId: req.user.id, action: 'Leave approval revoked', entity: 'LeaveRequest', entityId: existing.id, fromValue: 'Approved', toValue: `Cancelled - ${reason}` });
+    await markedLeave.clearMarks(existing, req.user, 'Cancelled').catch((e) => console.error('[leave] clearing the leave mark failed', e.message));
+    await backToTeamLead(existing.employeeId, req.user); // its days are free again for the employee's other waiting leave of the pay month
+    const when = existing.toDate && existing.toDate !== existing.fromDate ? `${existing.fromDate} to ${existing.toDate}` : existing.fromDate;
+    if (existing.employee && existing.employee.userId) {
+      await require('../utils/notify').notifyUsers([existing.employee.userId], {
+        title: `Leave approval revoked: ${existing.type}, ${when}`, message: `Your ${existing.type} for ${when} is no longer approved. ${by} revoked it. Reason: ${reason}`, open: `/leave?open=${existing.id}`,
+      }).catch((e) => console.error('[leave] notify failed', e.message));
+    }
+    return res.json({ ok: true, message: `${existing.employee ? `${existing.employee.name}'s` : 'The'} ${existing.type} of ${when} is revoked. The days are back in the balance.` });
   } catch (err) {
     return next(err);
   }

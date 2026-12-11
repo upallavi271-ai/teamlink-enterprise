@@ -199,6 +199,27 @@ export function LeaveFacts({ leave, handoffs, early = null, source = null, pulse
 // APPROVE · REJECT · REASSIGN, for the login whose turn it is (or a Super
 // Admin deciding directly). The TL rule note and the disabled Approve come
 // from the server's `tl` verdict; the API refuses the same things.
+// HR / Super Admin take back an approved leave (founder 2026-12-11). The server says who may (r.canRevoke).
+export function RevokeButton({ r, name, onDone, onError }) {
+  const [busy, setBusy] = useState(false);
+  if (!r.canRevoke) return null;
+  const day = (v) => String(v || '').split('-').reverse().join('-');
+  async function revoke(ev) {
+    ev.stopPropagation();
+    const when = r.toDate && r.toDate !== r.fromDate ? `${day(r.fromDate)} to ${day(r.toDate)}` : day(r.fromDate);
+    const reason = window.prompt(`Revoke the approval of ${name || 'this employee'}'s ${r.type} (${when})?\n\nThe leave is cancelled and the days go back to the balance. If the salary of that month is already worked out, press Calculate again.\n\nReason (needed):`, '');
+    if (reason === null) return; // closed the box: nothing happens
+    if (!reason.trim()) { onError('Type a reason to revoke a leave.'); return; }
+    setBusy(true);
+    try {
+      const { data } = await api.post(`/leave/${r.id}/revoke`, { reason });
+      if (data && data.message) window.alert(data.message);
+      onDone();
+    } catch (e) { onError(e.response?.data?.error || 'Could not revoke this leave'); } finally { setBusy(false); }
+  }
+  return <button type="button" className="btn btn-sm btn-danger" disabled={busy} onClick={revoke} title="Take back the approval of this leave">Revoke</button>;
+}
+
 export function LeaveDecidePanel({ data, onDone }) {
   const wf = data?.workflow;
   const [mode, setMode] = useState('');

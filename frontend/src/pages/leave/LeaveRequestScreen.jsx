@@ -13,7 +13,7 @@ import { useEffect, useState } from 'react';
 import api from '../../api';
 import { Modal, EmptyMini, SectionLabel } from '../../components/proto.jsx';
 import ApprovalChain from '../../components/ApprovalChain.jsx';
-import { LeaveFacts, LeaveDecidePanel } from './LeaveExtras.jsx';
+import { LeaveFacts, LeaveDecidePanel, RevokeButton } from './LeaveExtras.jsx';
 import EmployeeLeaves, { SplitNote, SplitOffer } from './EmployeeLeaves.jsx';
 import { ChainSteps, ChainHistory } from './LeaveChainScreen.jsx';
 import './LeaveChainScreen.css';
@@ -56,6 +56,10 @@ export default function LeaveRequestScreen({ requestId, onClose, onActed = () =>
           <EmployeeLeaves data={data.employeeLeave} name={e.name} />
           <SplitOffer leaveId={leave.id} offer={data.canSplit} onDone={() => { setData(null); load(); onActed(); }} />
           <LeaveDecidePanel key={`${leave.id}-${leave.days}`} data={data} onDone={() => { load(); onActed(); }} />
+          {leave.canRevoke && <div style={{ marginTop: 10 }}><RevokeButton r={leave} name={e.name} onDone={() => { load(); onActed(); }} onError={setError} /></div>}
+          {leave.status === 'Cancelled' && leave.cancelReason && (
+            <div className="lvx-split" data-testid="cancel-note"><b>Cancelled{leave.cancelledBy ? ` by ${leave.cancelledBy}` : ''}{leave.cancelledAt ? ` on ${new Date(leave.cancelledAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}.</b> Reason: {leave.cancelReason}</div>
+          )}
 
           {wf && <><SectionLabel style={{ marginTop: 14 }}>Approval chain</SectionLabel><ApprovalChain workflow={wf} recordStatus={leave.status} /></>}
 
