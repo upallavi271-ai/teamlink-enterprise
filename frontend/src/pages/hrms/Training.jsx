@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // TRAINING NEEDS, MANDATORY TRAINING, SESSIONS, SKILL MATRIX, DEVELOPMENT PLANS AND COSTS (founder 2026-12-02, HR audit questionnaire).
-// Training needs, Mandatory training and Costs and results were removed from the screen (founder 2026-12-10). Their saved
-// records and /api/training stay.
+// Training needs, Mandatory training and Costs and results were removed from the screen (founder 2026-12-10), and
+// Development plans on 2026-12-11. Their saved records and /api/training stay.
 // Not a module or tab of its own: extra sections inside the LMS tab of Performance & Development. The first section is the LMS screen as it
 // always was. ?tab=lms&section= opens one (bell notices use it). What a login may see or do is decided by the server (utils/training.js).
 // ---------------------------------------------------------------------------
@@ -10,7 +10,7 @@ import { useSearchParams } from 'react-router-dom';
 import api from '../../api';
 import Pager, { usePaged } from '../../components/Pager.jsx';
 import { ComposeModal, Field, Row, useSubmit } from '../../components/ComposeForm.jsx';
-import { Ask, PeoplePick, PersonSelect, Pill, Wait, pretty, useData } from './Goals.jsx';
+import { Ask, PeoplePick, Pill, Wait, pretty, useData } from './Goals.jsx';
 import './Goals.css';
 
 const money = (n) => (n === null || n === undefined ? '-' : `Rs ${Math.round(Number(n)).toLocaleString('en-IN')}`);
@@ -241,113 +241,10 @@ function SkillsSection({ ctx }) {
   );
 }
 
-// --- Development plans ----------------------------------------------------------------------------------------------------------------------
-function PlanForm({ ctx, meta, plan, onClose, onSaved }) {
-  const editing = !!plan;
-  const [f, setF] = useState(() => ({
-    employeeId: plan?.employeeId || (ctx.lead ? '' : ctx.myEmployeeId), goal: plan?.goal || '', careerAim: plan?.careerAim || '', mentorName: plan?.mentorName || '', modes: plan ? plan.modes : [], skillIds: plan ? plan.skillIds : [],
-    startOn: plan?.startOn || ctx.today, reviewOn: plan?.reviewOn || '', potential: plan?.potential || '', actions: plan ? plan.actions.map((x) => ({ ...x })) : [{ text: '', kind: 'Course', dueOn: '' }],
-  }));
-  const { busy, error, setError, run } = useSubmit();
-  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
-  const tick = (k, v) => setF((x) => ({ ...x, [k]: x[k].includes(v) ? x[k].filter((y) => y !== v) : [...x[k], v] }));
-  const act = (i, k, v) => setF((x) => ({ ...x, actions: x.actions.map((a, j) => (i === j ? { ...a, [k]: v } : a)) }));
-  async function submit() {
-    if (!f.employeeId) { setError('Choose the person.'); return; }
-    const res = await run(() => (editing ? api.patch(`/training/plans/${plan.id}`, { ...f, action: 'edit' }) : api.post('/training/plans', f)), 'Could not save');
-    if (res) { onSaved(); onClose(); }
-  }
-  return (
-    <ComposeModal wide title={editing ? 'Change the development plan' : 'New development plan'} onClose={onClose} onSubmit={submit} busy={busy} error={error}>
-      {!editing && ctx.lead && <Field label="Person" required><PersonSelect people={ctx.people} value={f.employeeId} onChange={(employeeId) => setF((x) => ({ ...x, employeeId }))} /></Field>}
-      <Field label="What the plan is for" required><textarea rows="2" value={f.goal} onChange={set('goal')} placeholder="Become a senior recruiter, learn to handle key clients ..." /></Field>
-      <Row>
-        <Field label="Career aim"><input value={f.careerAim} onChange={set('careerAim')} /></Field>
-        <Field label="Mentor"><input value={f.mentorName} onChange={set('mentorName')} /></Field>
-        {ctx.lead && <Field label="Potential"><select value={f.potential} onChange={set('potential')}><option value="">Not assessed</option>{meta.potentials.filter((p) => p !== 'Not assessed').map((p) => <option key={p}>{p}</option>)}</select></Field>}
-      </Row>
-      <Field label="How the person will learn"><div className="gl-chips">{meta.modes.map((m) => <label key={m}><input type="checkbox" checked={f.modes.includes(m)} onChange={() => tick('modes', m)} /> {m}</label>)}</div></Field>
-      {!!meta.skills.length && <Field label="Skills to build"><div className="gl-chips">{meta.skills.map((s) => <label key={s.id}><input type="checkbox" checked={f.skillIds.includes(s.id)} onChange={() => tick('skillIds', s.id)} /> {s.name}</label>)}</div></Field>}
-      <Row>
-        <Field label="Starts"><input type="date" value={f.startOn} onChange={set('startOn')} /></Field>
-        <Field label="First review on"><input type="date" value={f.reviewOn} onChange={set('reviewOn')} /></Field>
-      </Row>
-      <Field label="Actions" required>
-        {f.actions.map((x, i) => (
-          // eslint-disable-next-line react/no-array-index-key
-          <div className="gl-mile-row" key={i} style={{ gridTemplateColumns: '1fr 130px 150px auto' }}>
-            <input placeholder="What will be done" value={x.text} onChange={(e) => act(i, 'text', e.target.value)} />
-            <select value={x.kind} onChange={(e) => act(i, 'kind', e.target.value)}>{meta.kinds.map((k) => <option key={k}>{k}</option>)}</select>
-            <input type="date" value={x.dueOn || ''} onChange={(e) => act(i, 'dueOn', e.target.value)} />
-            <button type="button" className="btn btn-sm btn-ghost" disabled={f.actions.length === 1} onClick={() => setF((v) => ({ ...v, actions: v.actions.filter((_, j) => j !== i) }))}>Remove</button>
-          </div>
-        ))}
-        <button type="button" className="btn btn-sm" onClick={() => setF((v) => ({ ...v, actions: [...v.actions, { text: '', kind: 'Course', dueOn: '' }] }))}>+ Action</button>
-      </Field>
-    </ComposeModal>
-  );
-}
-
-function PlansSection({ ctx }) {
-  const [q, setQ] = useState('');
-  const { data, error, load } = useData(`/training/plans?q=${encodeURIComponent(q)}`);
-  const [form, setForm] = useState(null);
-  const [ask, setAsk] = useState(null);
-  if (!data) return <Wait error={error} />;
-  const act = (p, body) => api.patch(`/training/plans/${p.id}`, body).then(load);
-  return (
-    <>
-      <div className="gl-bar">
-        <button type="button" className="btn btn-primary btn-sm" onClick={() => setForm({})}>+ Development plan</button>
-        <input type="search" placeholder="Search name or goal" value={q} onChange={(e) => setQ(e.target.value)} />
-        {data.waiting > 0 && <Pill tone="warn">{data.waiting} waiting for approval</Pill>}
-      </div>
-      {!!data.pool.length && (
-        <div className="card gl-card">
-          <div className="gl-label">Talent pool: plans that mark someone as ready for a bigger role</div>
-          {data.pool.map((p) => <div className="gl-line" key={p.employeeId}><span><b>{p.name}</b> <span className="gl-sub">{p.department}</span></span><St tone={p.potential === 'Ready now' ? 'good' : 'warn'}>{p.potential}</St><span className="gl-sub">{p.aim}{p.score != null ? ` · latest review ${p.score}` : ''}</span></div>)}
-        </div>
-      )}
-      {!data.rows.length && <div className="card gl-empty">No development plans.</div>}
-      {data.rows.map((p) => {
-        const last = p.reviews.length ? p.reviews[p.reviews.length - 1] : null;
-        return (
-          <div className="card gl-card" key={p.id}>
-            <div className="gl-head">
-              <div><b>{p.name}</b><span className="gl-sub">{[p.code, p.department].filter(Boolean).join(' · ')}</span></div>
-              <St>{p.status}</St>{p.potential && <Pill tone="good">{p.potential}</Pill>}{p.late > 0 && <Pill tone="bad">{p.late} late</Pill>}
-              <span className="gl-sub">{last ? `Last review ${pretty(last.on)}: ${last.progress}%` : p.reviewOn ? `Review on ${pretty(p.reviewOn)}` : ''}</span>
-            </div>
-            <p><b>Plan:</b> {p.goal}</p>
-            <p className="gl-sub">{[p.careerAim && `Aim: ${p.careerAim}`, p.mentorName && `Mentor: ${p.mentorName}`, p.modes.length && p.modes.join(', '), p.skillIds.length && `Skills: ${p.skillIds.map((id) => (data.skills.find((s) => s.id === id) || {}).name).filter(Boolean).join(', ')}`].filter(Boolean).join(' · ')}</p>
-            {p.actions.map((x) => (
-              <div className="gl-line" key={x.id}>
-                <St tone={x.status === 'Done' ? 'good' : 'warn'}>{x.status}</St><span>{x.text}</span><span className="gl-sub">{x.kind}{x.dueOn ? ` · by ${pretty(x.dueOn)}` : ''}{x.note ? ` · ${x.note}` : ''}</span>
-                {p.can.action && <button type="button" className="btn btn-sm" onClick={() => act(p, { action: 'action', actionId: x.id, status: x.status === 'Done' ? 'Open' : 'Done' })}>{x.status === 'Done' ? 'Reopen' : 'Mark done'}</button>}
-              </div>
-            ))}
-            {p.reviews.length > 0 && <div className="gl-label">Reviews</div>}
-            {p.reviews.map((r) => <div className="gl-line" key={r.at}><span>{r.progress}%</span><span>{r.note}</span><span className="gl-sub">{pretty(r.on)} · {r.by}</span></div>)}
-            <div className="gl-actions" style={{ marginTop: 8 }}>
-              {p.can.approve && <button type="button" className="btn btn-primary btn-sm" onClick={() => act(p, { action: 'approve' })}>Approve</button>}
-              {p.can.edit && <button type="button" className="btn btn-sm" onClick={() => setForm({ plan: p })}>Change</button>}
-              {p.can.review && <button type="button" className="btn btn-primary btn-sm" onClick={() => setAsk({ title: `Review: ${p.name}`, submitLabel: 'Save review', fields: [{ key: 'on', label: 'Date', type: 'date', initial: ctx.today }, { key: 'progress', label: 'Progress, 0 to 100', type: 'number', initial: last ? last.progress : '' }, { key: 'note', label: 'How it is going', type: 'textarea' }], onSubmit: (v) => act(p, { ...v, action: 'review' }) })}>Add review</button>}
-              {p.can.close && <button type="button" className="btn btn-sm btn-ghost" onClick={() => setAsk({ title: `Close the plan of ${p.name}`, submitLabel: 'Close plan', fields: [{ key: 'status', label: 'Outcome', type: 'select', options: ['Done', 'Dropped'] }, { key: 'note', label: 'Why', type: 'textarea' }], onSubmit: (v) => act(p, { ...v, action: 'close' }) })}>Close</button>}
-            </div>
-          </div>
-        );
-      })}
-      {form && <PlanForm ctx={ctx} meta={data} plan={form.plan} onClose={() => setForm(null)} onSaved={load} />}
-      {ask && <Ask {...ask} onClose={() => setAsk(null)} />}
-    </>
-  );
-}
-
 // The sections each existing tab gets, in order. The first section of the tab is always the screen that was already there.
 const SECTIONS = {
   sessions: { label: 'Calendar and attendance', draw: (c) => <SessionsSection ctx={c} /> },
   skills: { label: 'Skill matrix', draw: (c) => <SkillsSection ctx={c} /> },
-  plans: { label: 'Development plans', draw: (c) => <PlansSection ctx={c} /> },
 };
 const KEYS = Object.keys(SECTIONS);
 
