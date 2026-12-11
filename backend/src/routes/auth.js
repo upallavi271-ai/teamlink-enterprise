@@ -68,7 +68,7 @@ async function sessionPayload(identity) {
     // THE CREDENTIALS VAULT (2026-11-21): may this login open Company Setup > Credentials vault (null = no). The API checks again.
     credentialsVault: await require('../utils/credentialVault').menuRightsFor(identity).then((r) => (r ? { open: true, own: !!r.own } : null)).catch(() => null), // eslint-disable-line global-require
     // DAILY REPORTS (founder 2026-12-11): a team lead with a team's report of their own sees Reports & Team > Daily reports (dashboard.js checks again)
-    dailyReports: identity.atsRole === 'TL' ? await require('../utils/dayReports').reportTeams().then((l) => l.some((t) => t.userId && String(t.userId) === String(identity.id))).catch(() => false) : false, // eslint-disable-line global-require
+    dailyReports: require('../utils/scope').isBdeTl(identity) || (identity.atsRole === 'TL' ? await require('../utils/dayReports').reportTeams().then((l) => l.some((t) => t.userId && String(t.userId) === String(identity.id))).catch(() => false) : false), // eslint-disable-line global-require
     // the browser signs out after this many minutes with no mouse / keyboard (utils/sessions.js; 0 = off)
     security: { idleMinutes: await require('../utils/sessions').idleMinutes().catch(() => 0) }, // eslint-disable-line global-require
     // WHAT THIS LOGIN MAY FILTER BY, computed by utils/scope.js — the same

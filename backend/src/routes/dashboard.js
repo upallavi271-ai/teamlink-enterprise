@@ -1688,7 +1688,8 @@ router.get('/ats/home/day-report', ...ATS_BOARD_GUARDS, async (req, res, next) =
     if (req.query.part === 'teams') {
       const list = await dayReports.reportTeams();
       if (!req.viewAs && !req.actingAs && req.user.role === 'SUPER_ADMIN' && !req.user.hrSuper) return res.json({ list });
-      const own = list.filter((t) => t.userId && String(t.userId) === String(req.user.id)).map((t) => ({ ...t, own: true }));
+      const bdeTl = require('../utils/scope').isBdeTl(req.user); // eslint-disable-line global-require
+      const own = list.filter((t) => (t.kind === 'bde' ? bdeTl : t.userId && String(t.userId) === String(req.user.id))).map((t) => ({ ...t, own: true }));
       if (!own.length) return res.status(403).json({ error: 'Daily reports are for team leads: each sees their own team.' });
       return res.json({ list: own });
     }

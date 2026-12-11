@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import api from '../../api';
 import { BdeDay, CopyBtn, URL, bdeText, fail, istToday, presets, teamText } from '../../components/dashboard/DayReport.jsx';
 import { BdeSheets, TeamFull, TeamSheet } from '../../components/dashboard/ReportSheet.jsx';
@@ -15,6 +15,7 @@ export default function DailyReports() {
   const [on, setOn] = useState(''); // '' = all teams | a team's key
   const [error, setError] = useState('');
   const [n, setN] = useState(0);
+  const shown = useRef(''); // the days on the page: a refresh of the same days keeps them up while it loads
   const today = istToday();
   useEffect(() => {
     let alive = true;
@@ -25,8 +26,9 @@ export default function DailyReports() {
   useEffect(() => {
     if (!teams) return undefined;
     let alive = true;
-    setGot({}); setGs(null);
-    teams.filter((t) => t.userId).forEach((t) => {
+    const days = `${range.from}|${range.to}`;
+    if (shown.current !== days) { shown.current = days; setGot({}); setGs(null); }
+    teams.filter((t) => t.userId || t.own).forEach((t) => {
       api.get(URL, { params: { ...(t.own ? {} : { asUser: t.userId }), ...range, ...(t.team ? { team: t.team } : {}) } }).then((r) => { if (alive) setGot((g) => ({ ...g, [t.key]: r.data && r.data.kind ? r.data : { error: 'No report' } })); })
         .catch((e) => { if (alive) setGot((g) => ({ ...g, [t.key]: { error: fail(e, 'Could not be loaded') } })); });
     });
@@ -37,10 +39,10 @@ export default function DailyReports() {
   const list = teams || [];
   const sel = list.length === 1 ? list[0] : list.find((t) => t.key === on); // one team only: straight to it
   const ok = (t) => !!got[t.key] && !got[t.key].error;
-  const ready = !!teams && list.filter((t) => t.userId).every((t) => got[t.key]);
+  const ready = !!teams && list.filter((t) => t.userId || t.own).every((t) => got[t.key]);
   const all = () => list.filter(ok).map((t) => (t.kind === 'bde' ? bdeText(got[t.key], got[t.key].team) : teamText(got[t.key], got[t.key].typed))).join('\n\n──────────\n\n');
   const open = (key) => { setOn(key); window.scrollTo({ top: 0 }); };
-  const missing = (t) => <div key={t.key} className="rp rp-empty">{t.label}: {!t.userId ? 'no team lead now, so there is no report' : got[t.key] ? got[t.key].error : 'loading…'}</div>;
+  const missing = (t) => <div key={t.key} className="rp rp-empty">{t.label}: {!t.userId && !t.own ? 'no team lead now, so there is no report' : got[t.key] ? got[t.key].error : 'loading…'}</div>;
   return (
     <div>
       <div className="page-head">
@@ -76,8 +78,9 @@ export default function DailyReports() {
       {sel && ok(sel) && sel.kind !== 'bde' && <TeamFull key={sel.key} d={got[sel.key]} lead={sel.lead} gs={gs} />}
       {sel && ok(sel) && sel.kind === 'bde' && (
         <div className="rp-page">
-          <div className="rp-grid"><BdeSheets d={got[sel.key]} /></div>
-          <BdeDay d={got[sel.key]} range={range} reload={() => setN(n + 1)} mayEdit={false} asUser={sel.own ? '' : sel.userId} fixed />
+          {!sel.own && <div className="rp-grid"><BdeSheets d={got[sel.key]} /></div>}
+          <BdeDay d={got[sel.key]} range={range} reload={() => setN((x) => x + 1)} mayEdit={!!sel.own && !!got[sel.key].mayEdit} asUser={sel.own ? '' : sel.userId} fixed />
+          {sel.own && <div className="rp-grid"><BdeSheets d={got[sel.key]} /></div>}
         </div>
       )}
     </div>

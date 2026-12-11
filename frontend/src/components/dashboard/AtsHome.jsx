@@ -729,7 +729,8 @@ export default function AtsHome() {
             </button>
           </div>
         </header>
-        {(asUser || (user && user.atsRole === 'TL')) && <DayReport key={asUser || 'me'} asUser={asUser} />}
+        {/* the BDE team's report is in Reports & Team > Daily reports (founder 2026-12-11: "idi ikkada remove chesi, reports lo pettu") */}
+        {(asUser || (user && user.atsRole === 'TL' && !(user.workflow && user.workflow.bdeTl))) && <DayReport key={asUser || 'me'} asUser={asUser} />}
         {(!simple || showFilters) && filterCards}
         <DashGlance
           cand={oneCand || (extra.candidateId && !String(extra.candidateId).includes(',')

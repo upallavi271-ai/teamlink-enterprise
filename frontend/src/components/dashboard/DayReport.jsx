@@ -766,8 +766,7 @@ export default function DayReport({ asUser = '' }) {
   const reload = () => setN((x) => x + 1);
   if (error) return <div className="notice red">{error} <button type="button" className="link-btn" onClick={reload}>Try again</button></div>;
   if (!data || !data.kind) return null;
+  if (data.kind === 'bde') return null; // it is on Reports & Team > Daily reports (founder 2026-12-11)
   const mayEdit = !!data.mayEdit;
-  return data.kind === 'bde'
-    ? <BdeDay d={data} range={range} setRange={setRange} reload={reload} mayEdit={mayEdit} asUser={asUser} />
-    : <TeamDay d={data} day={range.from} setDay={(v) => setRange({ from: v, to: v })} reload={reload} mayEdit={mayEdit} asUser={asUser} setTeam={setTeam} />;
+  return <TeamDay d={data} day={range.from} setDay={(v) => setRange({ from: v, to: v })} reload={reload} mayEdit={mayEdit} asUser={asUser} setTeam={setTeam} />;
 }
