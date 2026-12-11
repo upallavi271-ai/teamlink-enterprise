@@ -103,6 +103,11 @@ function DayCard({ d, counted }) {
       <div className="lop-day-head">
         <b className="lop-date">{fmtDate(d.date)}</b>
         {counted ? <span className="lop-badge">{plural(d.lop, 'LOP day')}</span> : <span className="lop-badge ok">Not counted</span>}
+        {!counted && d.carry && (
+          <span className={`lop-badge ${d.carry.used > 0 ? 'cf' : 'nocf'}`} data-testid="lop-day-carry">
+            {d.carry.used > 0 ? `Carry-forward leave used: ${num(d.carry.used)}` : 'No carry-forward leave used'} · {num(d.carry.left)} left
+          </span>
+        )}
         <span className={`lop-att att-${d.colour || 'none'}`}>{d.status}</span>
       </div>
       <div className="lop-line"><span>Attendance</span><div>{d.attendance}</div></div>
@@ -292,7 +297,7 @@ export default function LopBreakdown({ entryId = null, payslipId = null, onClose
 
               {(b.notCounted.length > 0 || b.weeklyOffs > 0) && (
                 <details className="lop-light" data-testid="lop-not-counted">
-                  <summary>Not counted as LOP · {b.notCounted.length} date{b.notCounted.length === 1 ? '' : 's'} that look like an absence but did not cost pay</summary>
+                  <summary>Not counted as LOP · {b.notCounted.length} date{b.notCounted.length === 1 ? '' : 's'} that look like an absence but did not cost pay{b.notCounted.some((d) => d.carry) ? ` · carry-forward leave used on ${b.notCounted.filter((d) => d.carry && d.carry.used > 0).length} of them` : ''}</summary>
                   {b.notCounted.map((d) => <DayCard key={d.date} d={d} counted={false} />)}
                   {b.weeklyOffs > 0 && <div className="lop-sub" style={{ padding: '6px 2px' }}>{b.weeklyOffs} week off day{b.weeklyOffs === 1 ? '' : 's'} (not working days) are not listed.</div>}
                 </details>
