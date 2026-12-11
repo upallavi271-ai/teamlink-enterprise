@@ -2,8 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import Helpdesk from './Helpdesk.jsx';
-import HelpdeskSections from './Complaints.jsx';
-import AnnouncementSections from './OpeningsBeside.jsx';
 import Assets from './Assets.jsx';
 import Stationery from './Stationery.jsx';
 import Announcements from './Announcements.jsx';
@@ -90,13 +88,14 @@ export default function EmployeeServices() {
   const sub = stationeryOn ? 'Notepads, pens and other office things — how many each person got.' : sub0;
 
   let body = null;
-  // the tickets screen as before; the confidential complaints section sits beside it for those who have something there
-  if (tab === 'helpdesk') body = <HelpdeskSections><Helpdesk view={view} onOpen={open} onBack={back} /></HelpdeskSections>;
+  // Founder 2026-12-11: no 'Confidential complaints' tab beside the tickets and no 'Internal openings' tab beside the announcements.
+  // Their screens and data stay (Complaints.jsx, OpeningsBeside.jsx) - wrap these two again to bring them back.
+  if (tab === 'helpdesk') body = <Helpdesk view={view} onOpen={open} onBack={back} />;
   else if (tab === 'assets') body = kind === 'stationery' ? <Stationery /> : <Assets view={view} onOpen={open} onBack={back} />;
   else if (tab === 'announcements') {
     body = (
       <>
-        <AnnouncementSections><Announcements view={view} onOpen={open} onBack={back} /></AnnouncementSections>
+        <Announcements view={view} onOpen={open} onBack={back} />
         <Fold id="survey" title="Engagement Survey" hint="Pulse surveys and their results"><SurveyInside /></Fold>
       </>
     );
