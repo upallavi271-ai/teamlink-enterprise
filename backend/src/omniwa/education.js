@@ -489,7 +489,7 @@ async function answer(conv, typed, deps) {
   const calls = [];
   const fixed = trustReply(input);
   // the question about this job that is still owed follows every other answer
-  const owed = Flow.again(deps.state);
+  let owed = Flow.again(deps.state);
   // a "YES" to a NEW promotion is not this "okay": the chat starts again for it (founder 2026-12-08)
   const newPromo = !!(conv && conv.campaignId && deps.state && (deps.state.campaignId || null) !== conv.campaignId && YES.test(String(input || '')));
   if (deps.state && deps.state.done && !deps.state.key && !deps.state.field && !deps.state.awaitTime && !deps.state.nearOffer && onlyOkay(input) && !newPromo) {
@@ -572,7 +572,15 @@ async function answer(conv, typed, deps) {
     return { ctx, calls, written: true, reply: sp ? talk.role + ' salary mee experience batti company interview tarvata decide chestundi. Exact range teesukoni ikkade cheptamu.' : 'The salary for ' + talk.role + ' is decided by the company from your experience and interview. We will get the range and tell you here.' };
   }
   let hrOpen = '';
-  if (Jobs.ASKS_HR.test(String(input || '')) || (talk.hr && follow)) {
+  const aboutHr = talk.hr && (follow || /\btarget|incentive|work from home|remote\b/i.test(String(input || '')) || Flow.isQuestion(input));
+  if (Jobs.ASKS_HR.test(String(input || '')) || aboutHr) {
+    // the chat is about the HR post now: from here its own questions are asked, never teaching, industry or college ones (founder 2026-12-11)
+    if (deps.state && (!deps.state.answers || deps.state.answers.dept !== 'Other')) {
+      const answers = { ...(deps.state.answers || {}), dept: 'Other', role: 'HR Recruiter' };
+      deps = { ...deps, state: { ...deps.state, answers, teachPref: 'NOT_INTERESTED', key: deps.state.key ? Flow.nextKey(answers) : deps.state.key } };
+      if (deps.save) await deps.save(deps.state);
+      owed = Flow.again(deps.state);
+    }
     const speaks = TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te);
     const hr = await (deps.hrJobs || Jobs.hrJobs)().catch(() => undefined);
     const seen = !!(deps.state && deps.state.hrShown);
@@ -583,6 +591,17 @@ async function answer(conv, typed, deps) {
       if (hr.pay) return { ctx, calls, written: true, reply: (speaks ? 'Maa system lo unna salary:\n' : 'The salary as per our system:\n') + hr.pay + (speaks ? '\nFinal salary interview tarvata decide avtundi andi.' : '\nThe final salary is decided after the interview.') + owed };
       if (deps.asked) deps.asked.note(input);
       return { ctx, calls, written: true, reply: (speaks ? 'Ee role ki salary mee experience batti interview lo decide avtundi andi. Exact range teesukoni ikkade cheptamu.' : 'The salary for this role depends on your experience and is decided at the interview. We will get the exact range and tell you here.') + owed };
+    }
+    const where = /\b(location|address|where)\b/i.test(String(input || ''));
+    if (hr && (where || (aboutHr && !Jobs.ASKS_HR.test(String(input || ''))))) {
+      ctx.handoff = ('A candidate asked about the HR Recruiter post: ' + String(input)).slice(0, 200);
+      const first = hr.list.split('\n')[0].replace(/^\d+\.\s*/, '');
+      const place = first.split(' - ')[1];
+      const said = where && place
+        ? (speaks ? 'HR Recruiter opening ' + place + ' lo undi. Exact office address team tho confirm chesi ikkade cheptamu.' : 'The HR Recruiter opening is in ' + place + '. We will confirm the exact office address and tell you here.')
+        : (speaks ? 'HR Recruiter role gurinchi idi team tho confirm chesi ikkade cheptamu.' : 'About the HR Recruiter role: we will confirm that with the team and tell you here.');
+      if (deps.save && deps.state) await deps.save({ ...deps.state, hrShown: true });
+      return { ctx, calls, written: true, reply: said };
     }
     if (hr && seen && Flow.isQuestion(input)) hrOpen = hr.list;
     else if (hr !== undefined) {

@@ -816,6 +816,21 @@ ${q}` }];
   const b = await ask('salary?', { history: [], state: { campaignId: 'c1', key: null, done: true, answers: { name: 'R', dept: 'Manufacturing', role: 'Crusher Shift Incharge' } } });
   assert.match(b, /Crusher Shift Incharge/); assert.doesNotMatch(b, /college|LPA/);
 }
+// founder 2026-12-11: a chat about the HR Recruiter post asks HR questions, never industry / teaching ones
+{
+  const Ex = require('../src/omniwa/education');
+  const hrJobs = async () => ({ list: '1. HR Recruiter - Hyderabad', pay: '' });
+  let st = { campaignId: 'c1', key: 'industry', answers: { name: 'R', location: 'Hyderabad', teaching: 'fresher', qualification: 'MBA', passing: '2023' } };
+  const history = [];
+  const ask = async (m) => { const r = (await Ex.reply({ campaignId: 'c1' }, m, { state: st, save: async (v) => { st = v; }, history: [...history], sent: [], hrJobs })).reply; history.push({ role: 'user', content: m }, { role: 'assistant', content: r }); return r; };
+  const a = await ask('is there any HR recruiter openings');
+  assert.match(a, /HR Recruiter - Hyderabad/); assert.match(a, /relevant experience/); assert.doesNotMatch(a, /industry|teaching|college/i);
+  assert.equal(st.answers.role, 'HR Recruiter');
+  const b = await ask('In Hyderabad, can I know the exact location?');
+  assert.match(b, /HR Recruiter opening is in Hyderabad/); assert.doesNotMatch(b, /professor/i);
+  const c = await ask('is this position is based on target based position');
+  assert.match(c, /HR Recruiter/); assert.doesNotMatch(c, /college/i);
+}
 console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
