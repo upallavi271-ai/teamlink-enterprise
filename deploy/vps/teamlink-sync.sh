@@ -631,6 +631,13 @@ deploy_greenstart() {   # new commit  old commit
   return 1
 }
 
+# WHEN THE SERVER MAY RESTART (founder 2026-12-11). A restart takes seconds, but WhatsApp then hands over the messages it missed 1-3 minutes late, and with
+# dozens of pushes a day the WhatsApp AI looked stopped. A commit that restarts the server (backend / job-portal-app) is therefore deployed only at lunch
+# (13:00-14:00 IST) or from 19:00 to 09:00. Screens-only and Green Start commits still go at once.
+# URGENT: touch $STATE/NOW   or put [deploy now] in a commit message.
+in_window() { local hm=$((10#$(TZ=Asia/Kolkata date +%H%M))); { [ "$hm" -ge 1300 ] && [ "$hm" -lt 1400 ]; } || [ "$hm" -ge 1900 ] || [ "$hm" -lt 900 ]; }
+asked_now() { [ -f "$STATE/NOW" ] && return 0; [ -n "$1" ] && g log --format=%B "$1..$2" 2>/dev/null | grep -qi '\[deploy now\]'; }
+
 deploy_if_new() {
   g fetch --quiet origin "$BRANCH" || { log "GitHub not reachable (offline?)"; return 1; }
   local new old
@@ -643,12 +650,15 @@ deploy_if_new() {
   local paths
   if [ -z "$old" ] || ! g cat-file -e "$old^{commit}" 2>/dev/null; then paths="backend frontend job-portal-app green-start-app green-start-helpers"
   else paths=$(g diff --name-only "$old" "$new" | cut -d/ -f1 | sort -u | tr '\n' ' '); fi
+  if echo " $paths " | grep -Eq ' (backend|job-portal-app) ' && ! in_window && ! asked_now "$old" "$new"; then
+    status "waiting for the deploy time: ${new:0:8} restarts the server, so it goes 13:00-14:00 or after 19:00 (urgent: touch $STATE/NOW)"; return 0; fi
   log "new commit ${new:0:8} on $BRANCH (was ${old:0:8}); changed areas: ${paths:-none}"
   local ok=1
   # NOT "func || ok=0": inside an || list bash switches set -e off for the whole function, and a failed build would go unnoticed
   if echo " $paths " | grep -Eq ' (backend|frontend|job-portal-app) '; then deploy_teamlink "$new" "$paths"; [ $? -eq 0 ] || ok=0; fi
   if [ $ok = 1 ] && sub_used green-start-app && echo " $paths " | grep -Eq ' (green-start-app|green-start-helpers) '; then deploy_greenstart "$new" "$old"; [ $? -eq 0 ] || ok=0; fi
   if [ "$DRY" = 1 ]; then return 0; fi
+  rm -f "$STATE/NOW"
   if [ $ok = 1 ]; then echo "$new" > "$STATE/deployed-commit"; rm -f "$STATE/failed-commit" "$STATE/ALERT"; status "deployed ${new:0:8}"; log "DONE: ${new:0:8} is live"
   else echo "$new" > "$STATE/failed-commit"; status "FAILED on ${new:0:8} (see sync.log)"; fi
 }
