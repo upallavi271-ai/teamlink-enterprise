@@ -1,7 +1,8 @@
 // "typing..." (founder 2026-12-05): shown on their phone while the AI's answer is being prepared. WhatsApp removes it when the answer arrives (or after 25 seconds).
 // Only a chat the AI is going to answer: Education number, AI on, a test number (when a list is set), nobody has taken the chat over. WhatsApp marks their message read with it.
 // Founder 2026-12-07: it was still not seen, because the answer came in about 2 seconds. The AI's answer now waits until "typing..." has shown for SHOW_MS.
-const SHOW_MS = 2500;
+// Founder 2026-12-11: "reply within 3 seconds" - 2.5 s of that was this wait, so "typing..." now shows for a short 1.2 s.
+const SHOW_MS = 1200;
 const shown = new Map(); // conv id -> { at, done: Promise<boolean> } of the last "typing..." sent
 
 async function send(conv, cfg, messageId) {
@@ -29,7 +30,7 @@ function show(conv, cfg, messageId) {
   const done = send(conv, cfg, messageId);
   const had = conv && conv.id && shown.get(conv.id);
   // the first "typing..." of a wait counts: a second one while the answer is prepared does not start the wait again
-  if (conv && conv.id) shown.set(conv.id, { at: had && Date.now() - had.at < SHOW_MS ? had.at : Date.now(), done });
+  if (conv && conv.id) shown.set(conv.id, { at: had && Date.now() - had.at < 10000 ? had.at : Date.now(), done });
   if (shown.size > 500) shown.delete(shown.keys().next().value);
   return done;
 }
