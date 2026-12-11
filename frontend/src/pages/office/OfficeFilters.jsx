@@ -308,14 +308,14 @@ export function OfficeCards({
       <BalanceCard label="In the GST portal" value={balances?.gst ?? null} portalName="GST portal" canEdit={canManage} onSave={(v) => onSaveBalance({ gst: v })} />
       <BalanceCard label="In TRACES" value={balances?.traces ?? null} portalName="TRACES portal" canEdit={canManage} onSave={(v) => onSaveBalance({ traces: v })} />
       {picked && (
-        <Modal title={`${gstList}: ${n(picked.clients.length, 'client')}, ${money(amountOf(gstList, picked.gst))}`} onClose={() => setGstList(null)}>
+        <Modal title={gstList === 'IGST' ? `IGST 18%: ${n(picked.clients.length, 'client')}, ${money(picked.gst)}` : `CGST ${money(half(picked.gst))} + SGST ${money(half(picked.gst))} = ${money(picked.gst)}`} onClose={() => setGstList(null)}>
           {!picked.clients.length ? <p className="small-muted">No client was charged {gstList} in this period.</p> : (
             <div className="ofk-tbl">
               <table className="table">
-                <thead><tr><th>Client</th><th>State</th><th>Invoices</th><th>Before GST</th><th>{gstList}</th></tr></thead>
+                <thead><tr><th>Client</th><th>State</th><th>Invoices</th><th>Before GST</th>{gstList === 'IGST' ? <th>IGST 18%</th> : <><th>CGST 9%</th><th>SGST 9%</th><th>Total GST</th></>}</tr></thead>
                 <tbody>
                   {picked.clients.map((c) => (
-                    <tr key={c.name}><td>{c.name}</td><td>{c.state}</td><td>{c.n}</td><td>{money(c.taxable)}</td><td>{money(amountOf(gstList, c.gst))}</td></tr>
+                    <tr key={c.name}><td>{c.name}</td><td>{c.state}</td><td>{c.n}</td><td>{money(c.taxable)}</td>{gstList === 'IGST' ? <td>{money(c.gst)}</td> : <><td>{money(half(c.gst))}</td><td>{money(half(c.gst))}</td><td>{money(c.gst)}</td></>}</tr>
                   ))}
                 </tbody>
               </table>
