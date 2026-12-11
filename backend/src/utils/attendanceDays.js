@@ -689,6 +689,28 @@ function howTextOf(inLabel, outLabel) {
 //   at the edge of the range, the range is read SANDWICH_PAD days wider and
 //   cut back at the end.
 const SANDWICH_PAD = 10;
+
+// ONE FREE EARLY LOGOUT A MONTH (founder 2026-12-11: "every month every employee have one early logout"). The number is the
+// setting HrConfig.freeEarlyLogoutsPerMonth (1). A day that is short ONLY because the person left early - out between the
+// early-logout time and closing, and a full day had they stayed to closing - is paid in full, up to that many in a pay month.
+// A late arrival is never forgiven by it, and a day a leave covers does not use it. From the December 2026 pay month.
+const EARLY_FREE_FROM = '2026-11-16';
+function shortOnlyForLeavingEarly(row, cfg = {}) {
+  if (!row || !row.checkIn || !row.checkOut || row.counted === false || !(row.present < 1)) return false;
+  if (Number(row.leave) > 0 || Number(row.pending) > 0 || row.note === 'Marked by HR') return false;
+  const p = policyTimes(cfg);
+  const co = toMinutes(row.checkOut);
+  if (co == null || co < p.early || co >= p.end) return false;
+  return legacyWorkOf(row.checkIn, hhmm(p.end), cfg).part === 1;
+}
+function giveFreeEarlyLogout(row, cfg) {
+  Object.assign(row, {
+    status: STATUS.EARLY, present: 1, absent: 0, paid: 1, session: null, earlyLogout: true, freeEarly: true, colour: colourOf(STATUS.EARLY),
+    note: `Left at ${clockOfTime(row.checkOut)}: free early logout of the month`,
+  });
+  row.kpi = kpiOf(row);
+  row.reason = `Early logout — left ${clockOfTime(row.checkOut)} (before ${clock(policyTimes(cfg).end)}); the free early logout of the month, counted as a full day`;
+}
 // Map(employeeId -> [{ from, to }]) for people who REJOINED (EmployeeRecord type REJOINING, status Done; the gap is kept in
 // its notes JSON). Never throws: a failure just means no gap is applied.
 async function rejoinGapsFor(prisma, ids) {
@@ -740,8 +762,15 @@ const shiftDay = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(
 async function loadDays(prisma, { employees, from: wantFrom, to: wantTo, cfg: rawCfg, lastDayOf = null, asOf = null, preview = false }) {
   const cfg = await withExtras(rawCfg);
   const sandwich = cfg.sandwichLeave !== false;
-  const from = sandwich ? shiftDay(wantFrom, -SANDWICH_PAD) : wantFrom;
+  const pcSettings = await PC.getSettings();
+  const payMonthOf = (d) => { const m = PC.monthOfDate(d, pcSettings.cycle); return m ? m.months[m.months.length - 1] : d.slice(0, 7); };
+  const freeEarly = Math.max(0, Number(cfg.freeEarlyLogoutsPerMonth ?? 1) || 0);
+  let from = sandwich ? shiftDay(wantFrom, -SANDWICH_PAD) : wantFrom;
   const to = sandwich ? shiftDay(wantTo, SANDWICH_PAD) : wantTo;
+  if (freeEarly && wantTo >= EARLY_FREE_FROM) {
+    const monthStart = PC.cycleOf(payMonthOf(wantFrom), pcSettings.cycle).from;
+    if (monthStart < from) from = monthStart;
+  }
   const ids = employees.map((e) => e.id);
   // REJOINED PEOPLE (utils/rejoin.js): the days between the last working day of an earlier stint and the rejoining date
   // read 'Left' (not counted), so a person who came back is not shown absent for the months they were not with the company.
@@ -789,7 +818,6 @@ async function loadDays(prisma, { employees, from: wantFrom, to: wantTo, cfg: ra
   // Any rejected request (full day too): still an APPLICATION, so the day is not "absent without leave".
   const rejectedAny = rejectedRows.map((l) => ({ employeeId: l.employeeId, fromDate: String(l.fromDate).slice(0, 10), toDate: String(l.toDate).slice(0, 10) }));
   // ABSENT WITHOUT APPLYING LEAVE (2026-10-12): the rule per payroll month, to tag the day.
-  const pcSettings = await PC.getSettings();
   const awlRuleCache = new Map();
   const awlRuleOfDate = (d) => {
     if (!awlRuleCache.has(d)) { const m = PC.monthOfDate(d, pcSettings.cycle); // during the switch-over a date sits in two periods: the LATER (cycle) one decides the rule
@@ -847,6 +875,7 @@ async function loadDays(prisma, { employees, from: wantFrom, to: wantTo, cfg: ra
     const left = lastDayOf && lastDayOf.has(employee.id);
     const lastDay = left ? lastDayOf.get(employee.id) : null;
     const gaps = gapsOf.get(employee.id) || null;
+    const freeUsed = new Map(); // pay month -> free early logouts given (the days run in date order)
     const rows = range.map((d) => {
       if (left && (!lastDay || d > lastDay)) {
         return { date: d, status: 'Left', counted: false, checkIn: null, checkOut: null, hours: null, method: null, punches: 0, note: 'Left company', present: 0, leave: 0, absent: 0, pending: 0, paid: 0, colour: '' };
@@ -886,6 +915,11 @@ async function loadDays(prisma, { employees, from: wantFrom, to: wantTo, cfg: ra
       // WORK FROM HOME (utils/workFromHome.js): a working day of a chosen person that would otherwise be empty reads Present. A day
       // with a punch or a hand mark is never touched; a full-day leave, a holiday and a week off stay as they are.
       if (!row.superAdminPresent && !ps.length && !recordOf.has(k) && WFH.covers(wfhOf.get(employee.id), d)) fillFromHome(row, leave, pend);
+      // one early logout a month is not cut (see giveFreeEarlyLogout above)
+      if (freeEarly && d >= EARLY_FREE_FROM && !holidayOf.get(d) && !offs.has(new Date(`${d}T00:00:00Z`).getUTCDay()) && shortOnlyForLeavingEarly(row, cfg)) {
+        const m = payMonthOf(d);
+        if ((freeUsed.get(m) || 0) < freeEarly) { freeUsed.set(m, (freeUsed.get(m) || 0) + 1); giveFreeEarlyLogout(row, cfg); }
+      }
       // A half-day request that was REJECTED is not a half day - the day reads as it would without it, with a note.
       if (rejectedHalf.some((l) => l.employeeId === employee.id && l.fromDate <= d && l.toDate >= d)) row.leaveRejected = true;
       // THE TAG: a working day absent with no leave applied reads "Absent: no leave applied: 2 LOP" (only from the rule's first payroll month).
@@ -914,7 +948,7 @@ async function loadDays(prisma, { employees, from: wantFrom, to: wantTo, cfg: ra
       return row;
     });
     if (sandwich) applySandwich(rows);
-    return sandwich ? rows.filter((r) => r.date >= wantFrom && r.date <= wantTo) : rows;
+    return rows.filter((r) => r.date >= wantFrom && r.date <= wantTo); // the extra days were only read to judge the asked ones
   }
   return { today, days, cfg };
 }

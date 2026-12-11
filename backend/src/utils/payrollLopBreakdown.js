@@ -250,6 +250,7 @@ function notCountedNotes(row, p, ctx) {
   if (ctx.unRule && ctx.unRule.active && p && p.free > 0 && LR.isLeavePending(row)) {
     notes.push({ kind: 'free-day', text: `This is the free leave day of the pay period (${ctx.paidLeave} a month): it is not cut, even though the leave is not approved.` });
   }
+  if (row.freeEarly) notes.push({ kind: 'early', text: `Left early: this is the free early logout of the pay period, so the day is paid in full.` });
   if (row.late && p && p.lateNo && !p.lateCost) {
     notes.push({
       kind: 'late',
