@@ -390,7 +390,11 @@ async function reply(conv, input, deps) {
   const now = [];
   let cut = false;
   const lines = String(out.reply).split(String.fromCharCode(10)).map((line) => {
-    const kept = piecesOf(line).filter((p) => { if (!isAsk(p)) return true; if (before.has(keyOf(p))) { cut = true; return false; } now.push(keyOf(p)); return true; });
+    // the screening question whose answer we still need is never cut, even if it was asked before or reworded ("Okay, let us continue: ...")
+    // (founder 2026-12-11: after "kukatpally" only "Okay, noted" came, and after "I'm Fresher" only "Please mention if it is per month or per year.")
+    const owedNow = latest && latest.key ? Flow.again(latest).toLowerCase() : '';
+    const isOwed = (p) => !!owedNow && owedNow.includes(keyOf(p).replace(/^[^:]*:\s*/, ''));
+    const kept = piecesOf(line).filter((p) => { if (!isAsk(p)) return true; if (before.has(keyOf(p)) && !isOwed(p)) { cut = true; return false; } now.push(keyOf(p)); return true; });
     return kept.join('').trim();
   });
   if (save && latest && (now.length || (before.size && !latest.askedQ))) await save({ ...latest, askedQ: [...new Set([...before, ...now])].slice(-40) });
@@ -399,8 +403,6 @@ async function reply(conv, input, deps) {
   // "Please ask us here" with its question cut away is never sent alone (founder 2026-12-08: "Okay. Please ask us here." again and again)
   const left = text.replace(/[ \t]*(Please ask us here|Unte ikkada adagandi)\.?/gi, '').trim();
   const bare = !left || (left.length < 45 && !left.includes('?'));
-  // the answer we still need is never swallowed: if cutting leaves no question, the screening question goes again
-  if (bare && latest && latest.key && Flow.again(latest) && String(out.reply).includes(Flow.again(latest).trim())) return out;
   const te = !!(latest && latest.te) || TENGLISH.test(String(input || ''));
   const result = { ...out, reply: bare ? noted(te) : left };
   delete result.again;

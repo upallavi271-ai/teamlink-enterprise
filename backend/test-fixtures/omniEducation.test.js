@@ -770,6 +770,16 @@ ${q}` }];
   const o = await Ex.reply({ campaignId: 'c1' }, 'not interested', { state: old, save: async () => {}, history: [{ role: 'assistant', content: 'Openings for you. Reply YES.' }], sent: [], openJobs: async () => null });
   assert.match(o.reply, /why you are not interested/i, o.reply);
 }
+// founder 2026-12-11: a screening question asked in an earlier round was cut: "I'm Fresher" got only "Please mention if it is per month or per year."
+{
+  const Ex = require('../src/omniwa/education');
+  const askedQ = ['how many years of teaching experience do you have?', 'may i know your current and expected salary?'];
+  const turn = async (text, key, history) => (await Ex.reply({ campaignId: 'c1' }, text, { state: { campaignId: 'c1', key, answers: key === 'teaching' ? { name: 'siri', location: 'kukatpally' } : { name: 'siri' }, askedQ }, save: async () => {}, history, sent: [], openJobs: async () => null })).reply;
+  assert.match(await turn("I'm Fresher", 'teaching', []), /current and expected salary\? Please mention/);
+  const asked = [{ role: 'assistant', content: 'How many years of teaching experience do you have? (Fresher is also fine)' }, { role: 'assistant', content: 'Please send just the city and area (for example: Guntur, Brodipet).' }];
+  const r = await turn('kukatpally', 'location', asked);
+  assert.match(r, /teaching experience/i, r); assert.doesNotMatch(r, /Okay, noted/);
+}
 console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
