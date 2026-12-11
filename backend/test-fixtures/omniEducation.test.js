@@ -805,6 +805,17 @@ ${q}` }];
   assert.match(c.reply, /no Quarry Blaster opening/);
   assert.equal(await L.longReply('ok sir', { state: {}, rows }), null);
 }
+// founder 2026-12-11: talking about the HR Recruiter post, "salary?" must not give the college salary
+{
+  const Ex = require('../src/omniwa/education');
+  const sent = ['Faculty openings. Salary: Freshers: 3.5 LPA - 5.0 LPA'];
+  const history = [{ role: 'user', content: 'I am asking the exact location of HR recruiter' }, { role: 'assistant', content: 'Yes, we have this opening:\n1. HR Recruiter - Hyderabad' }];
+  const ask = async (m, extra) => (await Ex.reply({ campaignId: 'c1' }, m, { state: { campaignId: 'c1', key: null, done: true, answers: { name: 'R' }, hrShown: true }, save: async () => {}, history, sent, hrJobs: async () => ({ list: '1. HR Recruiter - Hyderabad', pay: 'HR Recruiter - Hyderabad: 15000-20000 (Monthly)' }), ...extra })).reply;
+  const a = await ask('can I know the salary?');
+  assert.match(a, /HR Recruiter - Hyderabad: 15000/); assert.doesNotMatch(a, /college|LPA/);
+  const b = await ask('salary?', { history: [], state: { campaignId: 'c1', key: null, done: true, answers: { name: 'R', dept: 'Manufacturing', role: 'Crusher Shift Incharge' } } });
+  assert.match(b, /Crusher Shift Incharge/); assert.doesNotMatch(b, /college|LPA/);
+}
 console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

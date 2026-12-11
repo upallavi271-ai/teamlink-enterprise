@@ -123,6 +123,19 @@ function quotedJob(input, history) {
   const lines = (history || []).filter((m) => m.role === 'assistant').slice(-6).flatMap((m) => String(m.content).split('\n')).filter((l) => /^\d+\. .+ - /.test(l)).map((l) => l.replace(/^\d+\.\s*/, '').trim());
   return lines.reverse().find((l) => said.includes(` ${norm(l.split(' - ').slice(0, 2).join(' '))} `)) || null;
 }
+// what the talk is about now: the HR / recruiter post, another department's role, or teaching (the newest message that says wins)
+function talkingAbout(input, deps) {
+  const TEACH = /professor|faculty|lecturer|teacher|teaching|guest/i;
+  const mine = String(input || '');
+  if (TEACH.test(mine) || Jobs.ASKS_HR.test(mine)) return {};
+  const said = (deps.history || []).slice(-6).reverse().map((m) => String(m.content));
+  for (const t of said) {
+    if (/\bHR Recruiter\b/i.test(t) || Jobs.ASKS_HR.test(t)) return { hr: true };
+    if (TEACH.test(t)) break;
+  }
+  const a = (deps.state && deps.state.answers) || {};
+  return a.dept && a.role ? { role: a.role } : {};
+}
 const anyDoubts = (te) => (te ? 'Sare andi, mee details maa daggara unnayi.\nInka emaina doubts unnaya? Unte ikkada adagandi.' : 'Okay, we have your details.\nDo you have any other doubts? Please ask us here.');
 
 function ackReply(input) {
@@ -550,8 +563,16 @@ async function answer(conv, typed, deps) {
       return { ctx, calls, written: true, reply: said + portalLine(speaks) + Flow.again(state) };
     }
   }
+  // A FOLLOW-UP IS ABOUT THE JOB BEING DISCUSSED (founder 2026-12-11: talking about the HR Recruiter post, "salary?" got the college faculty salary)
+  const talk = talkingAbout(input, deps);
+  const follow = /\b(salary|package|ctc|stipend|jeetham|location|address|timings?|shift|experience|qualification|details|jd)\b/i.test(String(input || ''));
+  if (talk.role && PAY_Q.test(String(input || ''))) {
+    const sp = TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te);
+    ctx.handoff = ('A candidate asked the salary of ' + talk.role).slice(0, 200);
+    return { ctx, calls, written: true, reply: sp ? talk.role + ' salary mee experience batti company interview tarvata decide chestundi. Exact range teesukoni ikkade cheptamu.' : 'The salary for ' + talk.role + ' is decided by the company from your experience and interview. We will get the range and tell you here.' };
+  }
   let hrOpen = '';
-  if (Jobs.ASKS_HR.test(String(input || ''))) {
+  if (Jobs.ASKS_HR.test(String(input || '')) || (talk.hr && follow)) {
     const speaks = TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te);
     const hr = await (deps.hrJobs || Jobs.hrJobs)().catch(() => undefined);
     const seen = !!(deps.state && deps.state.hrShown);
