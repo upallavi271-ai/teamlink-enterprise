@@ -31,7 +31,8 @@ import ScrollTable from '../components/ScrollTable.jsx';
 import ClientEditModal from '../components/clients/ClientEditModal.jsx';
 import { FollowUpImportButton } from '../components/clients/FollowUpImport.jsx';
 import AddClientWizard from '../components/clients/AddClientWizard.jsx';
-import ClientRowActions, { NoteModal } from '../components/clients/ClientRowActions.jsx';
+import RecruiterCandidates from '../components/clients/RecruiterCandidates.jsx';
+import ClientRowActions, { ClientReqsModal, NoteModal } from '../components/clients/ClientRowActions.jsx';
 import Modal from '../components/Modal.jsx';
 import FollowUpLog from '../components/clients/FollowUpLog.jsx';
 import { useClientsMeta, HEALTH_HINT } from '../components/clients/clientsMeta.js';
@@ -327,8 +328,10 @@ function CardClientList({ title, rows: all, deptOf, seeAgreement, onOpen, extra,
   const passes = (c, skip) => facets.every(([k, , get]) => k === skip || !ff[k] || get(c) === ff[k])
     && (!needle || `${c.name} ${c.displayCode || ''} ${c.accountManager || c.bdeLabel || ''} ${deptOf(c) || ''} ${c.location || ''} ${(c.locations || []).join(' ')}`.toLowerCase().includes(needle));
   const rows = all.filter((c) => passes(c));
+  const [reqsOf, setReqsOf] = useState(null); // the client whose requirements are open over this box (founder 2026-12-11: the count opens them)
   const anyFilter = !!needle || Object.values(ff).some(Boolean);
   return (
+    <>
     <Modal title={`${title} (${all.length} ${all.length === 1 ? 'client' : 'clients'})`} size="xwide" onClose={onClose} bodyStyle={{ padding: 0 }}
       footer={<>{extra ? <button type="button" className="btn" onClick={extra.onClick}>{extra.label}</button> : null}<button type="button" className="btn btn-primary" onClick={onClose}>Close</button></>}>
     <div className="ccr-cardlist ccr-cardlist-pop" role="region" aria-label={title}>
@@ -362,7 +365,7 @@ function CardClientList({ title, rows: all, deptOf, seeAgreement, onOpen, extra,
                   <td className="cell-muted">{deptOf(c)}</td>
                   <td className="cell-muted">{c.accountManager || c.bdeLabel || '—'}</td>
                   <td>{c.deskStatus ? <StatusChip status={c.deskStatus} tone={DESK_TONE[c.deskStatus]} /> : <span className="cell-muted">Not set</span>}</td>
-                  <td style={{ textAlign: 'right' }}>{Number(c.activeRequirements) || '—'}</td>
+                  <td style={{ textAlign: 'right' }}>{Number(c.activeRequirements) ? (c.reqPairs ? <button type="button" className="link-btn" title="Show these requirements" onClick={() => setReqsOf(c)}>{Number(c.activeRequirements)}</button> : Number(c.activeRequirements)) : '—'}</td>
                   {seeAgreement ? (() => {
                     const ad = agreementDates(c, todayYmd);
                     return (
@@ -383,6 +386,8 @@ function CardClientList({ title, rows: all, deptOf, seeAgreement, onOpen, extra,
       ) : <div className="small-muted" style={{ padding: 12 }}>{anyFilter ? 'No client matches these filters.' : 'No clients here.'}</div>}
     </div>
     </Modal>
+    {reqsOf && <ClientReqsModal c={reqsOf} live onClose={() => setReqsOf(null)} />}
+    </>
   );
 }
 
@@ -962,7 +967,7 @@ export default function Clients() {
           const opts = [...facets.reqId].sort((a, b) => Number(isClosed(a)) - Number(isClosed(b)));
           const closedN = opts.filter(isClosed).length;
           const openN = opts.length - closedN;
-          return <FacetSelect multi stacked label={`Requirement (${openN} open · ${closedN} closed)`} value={filters.reqId || ''} onChange={(v) => setFilter({ reqId: v })} options={opts} allLabel="All requirements" totalLine={`${opts.length} requirements · ${openN} open · ${closedN} closed`} title="The requirements of the clients shown - pick a recruiter to see only theirs" />;
+          return <FacetSelect multi stacked label={`Requirement (${openN} open · ${closedN} closed)`} value={filters.reqId || ''} onChange={(v) => setFilter({ reqId: v })} options={opts} allLabel="All requirements" parts={[[`${opts.length} requirements`], [`${openN} open`, (o) => !isClosed(o)], [`${closedN} closed`, isClosed]]} title="The requirements of the clients shown - pick a recruiter to see only theirs" />;
         })()}
         {showPlaces && <FacetSelect multi stacked label="State" value={filters.state} onChange={(v) => setFilter({ state: v })} options={facets.state} allLabel="All states" />}
         {showPlaces && <FacetSelect multi stacked label="District" value={filters.district} onChange={(v) => setFilter({ district: v })} options={facets.district} allLabel="All districts" title="Where the agreement's address names the district" />}
@@ -973,6 +978,12 @@ export default function Clients() {
       {/* THE RECRUITER'S REQUIREMENTS (founder 2026-12-04: "open & closed & ahh reqs akkada kanipinchali, clients yela kanipistharo alaaga reqs kuda
           kanipinchali, evariki assign chesi vunnavi vallaki"): with a recruiter picked, their requirements at the clients shown - open and closed */}
       {loaded && ef.recruiter && <RecruiterReqs who={ef.recruiter} clients={filtered} pairsOf={pairsOf} onOpen={(id) => navigate(`/requirements/${id}`)} />}
+      {loaded && ef.recruiter && (() => {
+        // the page's other filters (client, department, requirement…) narrow these candidates too
+        const known = new Set(clients.map((c) => c.id)); const here = new Set(filtered.map((c) => c.id));
+        const reqs = ef.reqId ? new Set(String(ef.reqId).split(',')) : null;
+        return <RecruiterCandidates who={ef.recruiter} keep={(r) => (!known.has(r.clientId) || here.has(r.clientId)) && (!reqs || reqs.has(r.reqId))} />;
+      })()}
 
       {loaded && clients.length > 0 && (
         <>

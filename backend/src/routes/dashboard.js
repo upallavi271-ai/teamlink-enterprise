@@ -1704,6 +1704,10 @@ router.put('/ats/home/day-report', ...ATS_BOARD_GUARDS, async (req, res, next) =
   if (req.viewAs) return res.status(403).json({ error: 'You are only viewing this login.' });
   try { return res.json(await dayReports.save(req.user, req.body || {})); } catch (err) { return dayReportFail(err, res, next); }
 });
+// the candidates of the recruiter picked on the Clients page (utils/recruiterCandidates.js)
+router.get('/ats/home/recruiter-candidates', ...ATS_BOARD_GUARDS, async (req, res, next) => {
+  try { return res.json(await require('../utils/recruiterCandidates').recruiterCandidates(req.user, req.query)); } catch (err) { return dayReportFail(err, res, next); } // eslint-disable-line global-require
+});
 // the box a number of a report opens (frontend components/dashboard/ListBox.jsx): the rows on the screen as an Excel / CSV file. The same people who may
 // download a dashboard list, and written down in the audit like one.
 router.post('/ats/home/report-file', ...ATS_BOARD_GUARDS, async (req, res, next) => {

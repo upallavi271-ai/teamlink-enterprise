@@ -30,6 +30,9 @@
 }
 .msel-grp{color:var(--ink-soft,#5b6577);font-weight:400;font-size:11.5px}
 .msel-total{padding:0 8px 6px;font-size:12px;border-bottom:1px solid var(--border,#e2e8f0);margin-bottom:4px}
+.msel-parts{display:flex;flex-wrap:wrap;gap:4px;padding-bottom:7px}
+.msel-parts button{border:1px solid var(--border,#e2e8f0);border-radius:999px;background:none;padding:2px 9px;font:inherit;color:inherit;cursor:pointer}
+.msel-parts button.is-on{border-color:var(--primary,#2563eb);color:var(--primary,#2563eb);font-weight:600}
 /* stacked (2026-12-03): the name above the box, as a plain labelled select on the Clients page */
 .msel-stacked{min-width:0}
 .msel-stacked .msel{display:block;width:100%;min-width:0}

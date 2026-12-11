@@ -32,12 +32,14 @@ export function summaryOf(chosenLabels) {
 export default function MultiSelect({
   label, value, onChange, options, allLabel, plural = '', loading = false, title, hideZero = true, openToken = 0, className = '', noLabel = false, delay = 300, stacked = false,
   totalLine = '', // the list's own overall line (e.g. "24 requirements · 3 open · 21 closed") in place of the counted one
+  parts = null, // that line as buttons: [[words, (option) => shown?]] - a press lists only those (founder 2026-12-11: "open meedha click chesthey open vi raavali")
 }) {
   const [open, setOpen] = useState(false);
   const [flip, setFlip] = useState(false);
   const popRef = useRef(null);
   const [q, setQ] = useState('');
   const [act, setAct] = useState(0);
+  const [part, setPart] = useState(0);
   const box = useRef(null);
   const timer = useRef(null);
   const draftRef = useRef(null);
@@ -61,7 +63,7 @@ export default function MultiSelect({
   useEffect(() => { if (openToken) setOpen(true); }, [openToken]);
   useLayoutEffect(() => {
     if (!open || !box.current) return;
-    setQ(''); setAct(0);
+    setQ(''); setAct(0); setPart(0);
     const r = box.current.getBoundingClientRect();
     // open to the left when the list would pass the right edge of what holds it - the window, or a pop-up / panel that clips
     // (2026-11-28: in the dashboard's "Open requirements" pop-up the counts were cut off)
@@ -86,7 +88,8 @@ export default function MultiSelect({
   const list = [...base.map((o) => ({ ...o, value: String(o.value) }))];
   draft.forEach((v) => { if (!list.some((o) => o.value === v)) list.push({ value: v, label: v, count: 0 }); });
   const showSearch = list.length > 8;
-  const shown = list.filter((o) => matchesText(o.label, q));
+  const only = part && parts && parts[part] ? parts[part][1] : null;
+  const shown = list.filter((o) => matchesText(o.label, q) && (!only || only(o)));
   const nf = (n) => Number(n).toLocaleString('en-IN');
   if (!list.length) return loading ? <span className={`lph-facet lph-facet-loading ${className}`}>{label}…</span> : null;
   const labelOf = (v) => (list.find((o) => o.value === v) || {}).label || v;
@@ -130,8 +133,13 @@ export default function MultiSelect({
           </div>
           {/* THE OVERALL COUNT (founder 2026-12-02: "overall specializations count vuntey better"): how many choices there are and how many
               records they hold, "Not given" counted apart */}
-          {totalLine && <div className="msel-total small-muted">{totalLine}</div>}
-          {!totalLine && base.length > 1 && (() => {
+          {totalLine && !parts && <div className="msel-total small-muted">{totalLine}</div>}
+          {parts && (
+            <div className="msel-total msel-parts">
+              {parts.map(([words], i) => <button key={words} type="button" className={part === i ? 'is-on' : ''} aria-pressed={part === i} onClick={() => { setPart(i); setAct(0); }}>{words}</button>)}
+            </div>
+          )}
+          {!totalLine && !parts && base.length > 1 && (() => {
             const real = base.filter((o) => String(o.value) !== 'none');
             const counted = base.some((o) => o.count !== undefined && o.count !== null);
             const sum = (rows) => rows.reduce((n, o) => n + (Number(o.count) || 0), 0);

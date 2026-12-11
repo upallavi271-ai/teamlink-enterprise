@@ -2,6 +2,7 @@ import { Fragment, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../api';
 import Modal from '../Modal.jsx';
+import { requirementIsLive } from '../../atsVocab';
 import { ViewAgreementButton } from '../agreements/SignedAgreementFiles.jsx'; // the one shared "View agreement" (hidden for TL / STL / Recruiter / HR)
 import { useRecruiterBench, benchPeople } from '../jobs/assignPeople.jsx';
 import './clientsrole.css';
@@ -110,12 +111,13 @@ function AssignHere({ reqId, onDone, onCancel }) {
   );
 }
 
-function ClientReqsModal({ c, onClose, canAssign = false }) {
+// live: Open holds exactly the requirements the Open requirements count counts (one on hold is not among them)
+export function ClientReqsModal({ c, onClose, canAssign = false, live = false }) {
   const navigate = useNavigate();
   const [assignFor, setAssignFor] = useState(null);
   const [given, setGiven] = useState({}); // reqId -> who it was given to (this window)
   const rows = [...new Map((c.reqPairs || []).filter((x) => x.id).map((x) => [x.id, x])).values()]
-    .map((x) => ({ id: x.id, code: x.c, title: x.t || 'Requirement', st: x.st || '', closed: REQ_CLOSED_RE.test(x.st || ''), who: (x.nm && x.nm.length ? x.nm : (x.r || [])) }))
+    .map((x) => ({ id: x.id, code: x.c, title: x.t || 'Requirement', st: x.st || '', closed: live ? !requirementIsLive(x.st) : REQ_CLOSED_RE.test(x.st || ''), who: (x.nm && x.nm.length ? x.nm : (x.r || [])) }))
     .sort((a, b) => String(b.code || '').localeCompare(String(a.code || ''), 'en', { numeric: true }));
   const open = rows.filter((r) => !r.closed);
   const closed = rows.filter((r) => r.closed);
@@ -129,7 +131,7 @@ function ClientReqsModal({ c, onClose, canAssign = false }) {
       footer={<button type="button" className="btn" onClick={() => navigate(reqList(c))}>Open the full list on Requirements</button>}
     >
       <div className="iv4-seg" role="tablist" aria-label="Which requirements" style={{ marginBottom: 8 }}>
-        {[['open', `Open (${open.length})`], ['closed', `Closed (${closed.length})`], ['all', `All (${rows.length})`]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+        {[['open', `Open (${open.length})`], ['closed', `${live ? 'Closed or on hold' : 'Closed'} (${closed.length})`], ['all', `All (${rows.length})`]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>{l}</button>)}
       </div>
       {!list.length ? <div className="small-muted">{tab === 'open' ? 'No open requirement.' : tab === 'closed' ? 'No closed requirement.' : 'No requirement for this client yet.'}</div> : (
         <div style={{ maxHeight: '60vh', overflowY: 'auto', overflowX: 'hidden', border: '1px solid var(--line, #e3e7ee)', borderRadius: 8 }}>

@@ -4727,7 +4727,7 @@ async function reportBase(user, query) {
   return {
     reqs: w.reqs, recs: await droppedRecords(), SO: require('./selectedOn').peek(), // eslint-disable-line global-require
     rows: w.rows.filter((x) => (testViewer || !isTest(x.cand)) && !x.internal),
-    H: { inPeriod, joinDay, isJoined, rejectedIn, rejectedAt, liveInterview, noJoinOf, istDayOf, msOf, stepWord, isTest },
+    markRepeats, H: { dropExtra, inPeriod, joinDay, isJoined, rejectedIn, rejectedAt, liveInterview, noJoinOf, istDayOf, msOf, stepWord, isTest },
   };
 }
 
