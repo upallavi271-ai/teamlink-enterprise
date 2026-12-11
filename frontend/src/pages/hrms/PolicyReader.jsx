@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 import api from '../../api';
 import { TeamLinkMark } from '../../components/Logo.jsx';
 import './PolicyReader.css';
+import noHighlighter from './noHighlighter.js';
 
 const errOf = (e, fallback) => (e.response && e.response.data && e.response.data.error) || fallback;
 const IST = 'Asia/Kolkata';
@@ -103,7 +104,7 @@ function PdfPages({ bytes, onDone, onFail }) {
           canvas.setAttribute('role', 'img');
           canvas.setAttribute('aria-label', `Page ${i} of ${doc.numPages}`);
           el.appendChild(canvas);
-          await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise; // eslint-disable-line no-await-in-loop
+          await page.render({ canvasContext: noHighlighter(canvas.getContext('2d')), viewport: vp }).promise; // eslint-disable-line no-await-in-loop
         }
         if (!cancelled) onDone();
       } catch (e) {

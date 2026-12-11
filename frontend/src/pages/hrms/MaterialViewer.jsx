@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../../api';
 import './MaterialViewer.css';
+import noHighlighter from './noHighlighter.js';
 
 // ---------------------------------------------------------------------------
 // VIEW-ONLY course material viewers — the video player and the document
@@ -300,7 +301,7 @@ function PdfCanvasViewer({ src, onPages }) {
           canvas.addEventListener('dragstart', block);
           el.appendChild(canvas);
           // eslint-disable-next-line no-await-in-loop
-          await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+          await page.render({ canvasContext: noHighlighter(canvas.getContext('2d')), viewport: vp }).promise;
           observer.observe(canvas);
         }
       } catch (err) {
