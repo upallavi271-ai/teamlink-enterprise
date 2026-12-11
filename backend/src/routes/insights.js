@@ -565,6 +565,9 @@ async function payrollInsights(req, reach, period) {
   const nilGross = (rows) => rows.reduce((s, r) => s + (Number(r.grossPay) || 0), 0);
   const nilLop = nil.reduce((s, r) => s + (Number(r.lopDeduction) || 0), 0);
   const sum = (k) => Math.round(list.reduce((s, p) => s + (Number(p[k]) || 0), 0));
+  const madeOf = (parts) => parts.filter(([, v]) => v).map(([label, v]) => `${label} ₹${v.toLocaleString('en-IN')}`).join(' · ');
+  const employeeSide = madeOf([['PF', sum('employeePf')], ['Prof. tax', sum('professionalTax')], ['ESI', sum('esiEmployee')], ['TDS', sum('tds')], ['Other', sum('otherDeductions')]]);
+  const employerSide = madeOf([['PF', sum('employerPf')], ['ESI', sum('esiEmployer')]]);
   const byDept = new Map();
   list.forEach((p) => { const d = deptOf(p); byDept.set(d, (byDept.get(d) || 0) + (Number(p.netPay) || 0)); });
   const months = [...new Set(list.map((p) => p.month))].sort();
@@ -575,8 +578,10 @@ async function payrollInsights(req, reach, period) {
       { key: 'employees', label: 'Total Employees', value: paid.size + unpaid, hint: unpaid ? `${paid.size} paid, ${unpaid} with no pay` : undefined },
       { key: 'gross', label: 'Gross', value: sum('gross') + Math.round(nilGross(nil)), money: true, hint: nil.length ? `includes ${nil.length} with no pay (no payslip)` : undefined },
       { key: 'lop', label: 'Loss of Pay', value: sum('lopDeduction') + Math.round(nilLop), money: true },
-      { key: 'deductions', label: 'Deductions', value: sum('deductions') + Math.round(nilGross(nil) - nilLop), money: true },
+      { key: 'deductions', label: 'Employee Deductions', hint: employeeSide || undefined, value: sum('deductions') + Math.round(nilGross(nil) - nilLop), money: true },
       { key: 'net', label: 'Net Pay', value: sum('netPay'), money: true },
+      // the company's own share: paid on top of salary, so it is not part of Gross less Deductions
+      { key: 'employer', label: 'Employer Contribution', value: sum('employerPf') + sum('esiEmployer'), money: true, hint: employerSide ? `${employerSide} (not cut from salary)` : undefined },
     ],
     charts: [
       {
