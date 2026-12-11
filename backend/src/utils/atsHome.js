@@ -741,6 +741,10 @@ const inPeriod = (ms, p) => {
   if (!bd) { bd = [istStart(p.from).getTime(), istStart(addDays(p.to, 1)).getTime()]; BOUNDS.set(k, bd); if (BOUNDS.size > 200) BOUNDS.clear(); }
   return ms >= bd[0] && ms < bd[1];
 };
+// AN INTERVIEW COUNTS ONE WAY EVERYWHERE (founder 2026-12-11: "ikkada oka count, paina inkoka count, cards meedha" - the card said 40, the recruiter
+// table 17: the table left out everyone whose interview day passed without "Interview done" being pressed, the rejected ones mostly): a dated
+// interview that was not cancelled and not a no-show, by its date.
+const ivIn = (x, p) => !x.pre && !!x.a.interviewAt && liveInterview(x.a) && inPeriod(msOf(x.a.interviewAt), p);
 const liveInterview = (a) => !DEAD_INTERVIEW.includes(a.interviewStatus);
 // THE PICKED DATES, IN EVERY BOX (founder 2026-12-08: "dashboard lo vunna data mottham ee month dhey ayyi vundali ... paina filter petti select
 // chesukunte, appudu aa respective dhaaniki related dhi raavali ... pin to pin"): with a date range picked, every box counts only what falls in
@@ -1040,7 +1044,7 @@ async function profilesWidget(c, b, rows, w, scopeWord = '') {
   const real = rows.filter((x) => x.a.candidateId && !isTest(x.cand) && (!mine || (x.who && x.who.recruiter && x.who.recruiter.key === mine)));
   const used = real.filter((x) => !ranged || (inPeriod(msOf(x.a.createdAt), c.period) && reallyAdded(x, days)));
   const inProc = new Map();
-  real.forEach((x) => { if (x.live && !x.pre) { if (!inProc.has(x.a.candidateId)) inProc.set(x.a.candidateId, []); inProc.get(x.a.candidateId).push(x.a.id); } });
+  real.forEach((x) => { if (!x.pre && !NOT_ACTIVE.includes(x.a.stage)) { if (!inProc.has(x.a.candidateId)) inProc.set(x.a.candidateId, []); inProc.get(x.a.candidateId).push(x.a.id); } });
   const candIds = [...new Set(used.map((x) => x.a.candidateId))];
   const bornFor = ranged ? [...new Set([...candIds, ...inProc.keys()])] : candIds;
   const big = bornFor.length > 4000;
@@ -1105,7 +1109,7 @@ async function profilesWidget(c, b, rows, w, scopeWord = '') {
       if (x.pre) return;
       const so = SO.get(x.a.id);
       const on = {
-        iv: inP(ivHeldDay(x, c.today)), sel: so != null && inPeriod(so, p), jn: isJoined(x) && inP(joinDay(x)),
+        iv: ivIn(x, p), sel: so != null && inPeriod(so, p), jn: isJoined(x) && inP(joinDay(x)),
         rej: rejectedIn(x, p),
       };
       if (!on.iv && !on.sel && !on.jn && !on.rej) return;
@@ -1276,7 +1280,7 @@ async function pictureWidget(c, b, k, rows, w, scopeWord = '') {
   const rp = (key, label, list, tone) => ({ key, label, value: list.length, ...(tone ? { tone } : {}), drill: rpSet(key, label, list) });
   const multiIv = persons.filter((o) => o.iv >= 2);
   const repeatCards = [
-    { key: 'unique', label: 'Unique profiles (people)', value: persons.length, drill: rpSet('unique', 'Unique profiles', persons) },
+    { key: 'unique', label: 'Different people', value: persons.length, drill: rpSet('unique', 'Different people', persons) },
     { key: 'apps', label: 'Applications (a person on two requirements counts twice)', value: real.length, tone: 'grey', drill: rpSet('apps', 'Applications', persons) },
     rp('multi-req', 'On 2+ requirements', persons.filter((o) => o.apps.length >= 2)),
     rp('rej2', 'Rejected 2+ times', persons.filter((o) => o.rej >= 2), 'red'),
@@ -1906,15 +1910,9 @@ function opsWidgets(c, b, k) {
   } catch (err) { console.error('[atsHome] ops widgets:', err.message); } // eslint-disable-line no-console
   return out;
 }
-// the day an interview was HELD (reached "Interview done" or later, or marked Completed; a cancelled / no-show one is not): the interview
-// date, else the move to Interview done. One rule for the team / month table and the recruiter table.
-const IV_DONE_ON = ['INTERVIEW_COMPLETED', ...SELECTED_ON];
+// the day an interview was held: its date, once that day has come (a cancelled / no-show one is not)
 function ivHeldDay(x, today) {
-  const st = String(x.a.interviewStatus || '').toUpperCase();
-  const reached = IV_DONE_ON.includes(x.a.stage) || (x.evs || []).some((e) => IV_DONE_ON.includes(e.to));
-  if (!reached && st !== 'COMPLETED') return null;
-  let day = istDayOf(x.a.interviewAt);
-  if (!day) { const e = [...(x.evs || [])].reverse().find((ev) => ev.to === 'INTERVIEW_COMPLETED'); day = e ? istDayOf(e.at) : null; }
+  const day = !x.pre && x.a.interviewAt && liveInterview(x.a) ? istDayOf(x.a.interviewAt) : null;
   return day && day <= today ? day : null;
 }
 // the day a person dropped: left after joining (the Joining & Drop record's drop day) or did not join (the step closed as Dropped)
@@ -1990,7 +1988,7 @@ async function ivMonthsWidget(c, b, k) {
   return {
     id: 'ivMonths', type: 'ivmonths', size: 'full', title: 'Team & department results by month', months: months.map((mo) => mo.label), cells,
     kinds: [['iv', 'Interviews'], ['sel', 'Selected'], ['jn', 'Joined'], ['dr', 'Dropped'], ['rp', 'Replaced']],
-    note: 'Interviews = held (reached "Interview done" or later; cancelled / no-show not counted), by interview date. Selected = the day the selection was decided. Joined = joining date, still working. Dropped = left after joining or did not join, by the drop day. Replaced = the replacement joined. Interview date not known = at an interview step, but nobody knows the date (old imports, confirmed by the team) - in no month.',
+    note: 'Interviews = by interview date, up to today; cancelled / no-show not counted. Selected = the day the selection was decided. Joined = joining date, still working. Dropped = left after joining or did not join, by the drop day. Replaced = the replacement joined. Interview date not known = at an interview step, but nobody knows the date (old imports, confirmed by the team) - in no month.',
   };
 }
 
@@ -2024,7 +2022,7 @@ async function recruiterWorkWidget(c, b, k) {
       // enni unique profiles theechaaru, enni interviews conduct chesaaru")
       if (x.a.candidateId && inPeriod(msOf(x.a.createdAt), p) && (!sheet || reallyAdded(x, sheet)) && !R.pf.has(x.a.candidateId)) R.pf.set(x.a.candidateId, x.a.id);
       if (k.submittedIn(x, p)) R.sh.push(x.a.id);
-      if (inP(ivHeldDay(x, c.today))) R.iv.push(x.a.id);
+      if (ivIn(x, p)) R.iv.push(x.a.id);
       const so = SO.get(x.a.id);
       if (so != null && inPeriod(so, p)) R.sel.push(x.a.id);
       if (isJoined(x) && inP(joinDay(x))) R.jn.push(x.a.id);
@@ -3134,6 +3132,23 @@ function addTeamJoinCards(b, c, cards) {
   });
 }
 
+// A JOININGS CARD FOLLOWS THE PAGE'S FILTERS (founder 2026-12-11: one recruiter picked, the card still said the whole team's 35): the joinings of this
+// login's rows that the filters leave; one that is not among its rows is kept only when the filters can say it fits (teamJoinCards passes).
+function joinKeep(c, k) {
+  if (k.sel.length === k.all.length) return null; // nothing is filtered
+  const inWorld = new Set(k.all.map((x) => x.a.id));
+  const left = new Set(k.sel.map((x) => x.a.id));
+  const askable = new Set(['clientId', 'requirementId', 'department', 'hiring', 'recruiter']);
+  const other = Object.keys(c.f).some((key) => !askable.has(key)) || c.f.__more || c.f.__req || c.f.__cand;
+  const { passes } = require('./teamJoinCards'); // eslint-disable-line global-require
+  return (a) => (inWorld.has(a.id) ? left.has(a.id) : !other && passes(a, c.f));
+}
+const keepJoinings = (cj, keep) => {
+  if (!keep) return cj;
+  const list = cj.list.filter(keep); const left = (cj.left || []).filter(keep);
+  return { ...cj, list, appIds: list.map((a) => a.id), count: list.length, left, leftAppIds: left.map((a) => a.id), leftCount: left.length };
+};
+
 // ---- Leads: Manager / Asst Manager / STL / TL — "is my team on target?" ------------------
 async function leadHome(c, b, k) {
   const { live, T, rows } = k;
@@ -3155,10 +3170,11 @@ async function leadHome(c, b, k) {
   if (L === 'tl' || L === 'stl') {
     try {
       // A department split into 2+ teams (Education Team A / Team B): one joinings card per team, in every lead's login of it (utils/teamJoinCards.js).
-      const teamCards = await require('./teamJoinCards').cardsFor(c); // eslint-disable-line global-require
+      const keep = joinKeep(c, k);
+      const teamCards = await require('./teamJoinCards').cardsFor({ ...c, keep }); // eslint-disable-line global-require
       if (teamCards) addTeamJoinCards(b, c, teamCards);
       // the picked days (was: the current month whatever was picked)
-      const team = teamCards ? null : await require('./recruiterJoinings').creditedJoinings(c.user, { ...creditRange(c), level: 'team' }); // eslint-disable-line global-require
+      const team = teamCards ? null : keepJoinings(await require('./recruiterJoinings').creditedJoinings(c.user, { ...creditRange(c), level: 'team' }), keep); // eslint-disable-line global-require
       if (team) addSet(b, 'my-joins', {
         kind: 'app', title: `My team's joinings ${c.word}`, ids: team.appIds,
         ...(team.leftCount ? { stillWorking: team.appIds.length, left: { n: team.leftCount, drill: 'my-joins-left', text: `${fmtN(team.leftCount)} left after joining (shown under Dropped)` } } : {}),
@@ -3303,7 +3319,7 @@ async function recruiterHome(c, b, k) {
   // opens and My results / the reports read the same rows, so they always agree - a joining credited by name, or on a job
   // outside this recruiter's seat, included. Its target (4 unless Super Admin set another) when no Monthly Target is set.
   try {
-    const own = await require('./recruiterJoinings').creditedJoinings(c.user, { ...creditRange(c), level: 'self' }); // eslint-disable-line global-require
+    const own = keepJoinings(await require('./recruiterJoinings').creditedJoinings(c.user, { ...creditRange(c), level: 'self' }), joinKeep(c, k)); // eslint-disable-line global-require
     myJoinIds = own.appIds;
     if (own.leftCount) { myLeft = { n: own.leftCount, drill: 'my-joins-left', text: `${fmtN(own.leftCount)} left after joining (shown under Dropped)` }; addSet(b, 'my-joins-left', { kind: 'app', title: `Left after joining (joined ${c.word})`, ids: own.leftAppIds, extra: leftExtraOfIds(own.leftAppIds) }); }
     if (tg.joinings == null && own.target != null) tg.joinings = own.target;

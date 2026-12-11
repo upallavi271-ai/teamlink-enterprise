@@ -15,6 +15,7 @@
 const prisma = require('../db');
 const RJ = require('./recruiterJoinings');
 const { atsScopeOf } = require('./scope');
+const MPH = require('./multiParam');
 
 const norm = (s) => String(s || '').trim().toLowerCase();
 const byName = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
@@ -49,11 +50,11 @@ function departmentsOf(sc) {
 // A joining against the page's filters (the ones a joining can answer).
 function passes(a, f) {
   if (!f) return true;
-  if (f.clientId && a.clientId !== f.clientId) return false;
-  if (f.requirementId && a.requirementId !== f.requirementId) return false;
-  if (f.department && (f.department === '__none__' ? !!a.reqDepartment : a.reqDepartment !== f.department)) return false;
+  if (f.clientId && !MPH.multiHas(f.clientId, a.clientId)) return false;
+  if (f.requirementId && !MPH.multiHas(f.requirementId, a.requirementId)) return false;
+  if (f.department && !MPH.multiHas(f.department, a.reqDepartment || '__none__')) return false;
   if (f.hiring && !!a.internal !== (f.hiring === 'internal')) return false;
-  if (f.recruiter && String(f.recruiter).startsWith('u:') && `u:${(a.creditedTo || {}).userId}` !== f.recruiter) return false;
+  if (f.recruiter && !MPH.multiHas(f.recruiter, `u:${(a.creditedTo || {}).userId}`)) return false;
   return true;
 }
 
@@ -109,8 +110,8 @@ async function cardsFor(c) {
   };
   const read = (cj) => {
     const out = new Map(groups.map((g) => [g.key, { rows: [], left: [] }]));
-    (cj.list || []).filter((a) => passes(a, c.f)).forEach((a) => { const k = keyOf(a); if (k && out.has(k)) out.get(k).rows.push(a); });
-    (cj.left || []).filter((a) => passes(a, c.f)).forEach((a) => { const k = keyOf(a); if (k && out.has(k)) out.get(k).left.push(a); });
+    (cj.list || []).filter(c.keep || ((a) => passes(a, c.f))).forEach((a) => { const k = keyOf(a); if (k && out.has(k)) out.get(k).rows.push(a); });
+    (cj.left || []).filter(c.keep || ((a) => passes(a, c.f))).forEach((a) => { const k = keyOf(a); if (k && out.has(k)) out.get(k).left.push(a); });
     return out;
   };
   const cur = read(await RJ.creditedJoinings(user, { from: c.period.from, to: c.period.to, level: 'all' }));
@@ -129,4 +130,4 @@ async function cardsFor(c) {
   return cards;
 }
 
-module.exports = { cardsFor, reset, safeRow, seatsByDepartment };
+module.exports = { passes, cardsFor, reset, safeRow, seatsByDepartment };
