@@ -752,11 +752,18 @@ export default function CourseManage({ courseId, onBack }) {
   }
 
   async function removeMaterial(m) {
-    // eslint-disable-next-line no-alert
-    if (!confirm(`Remove "${m.title}"?`)) return;
+    setModal(null);
     setError(''); setNote('');
     try { await api.delete(`/lms/materials/${m.id}`); setNote(`Removed "${m.title}".`); load(); } catch (err) {
       setError(err.response?.data?.error || 'Could not remove that material.');
+    }
+  }
+
+  async function deleteCourse() {
+    setModal(null);
+    setError(''); setNote('');
+    try { await api.delete(`/lms/courses/${courseId}`); onBack(); } catch (err) {
+      setError(err.response?.data?.error || 'Could not delete this course.');
     }
   }
 
@@ -825,6 +832,7 @@ export default function CourseManage({ courseId, onBack }) {
         <button className="btn" onClick={() => setModal('edit')}>Edit Course &amp; Rules</button>
         {data.course.approvalStatus && <button className="btn" onClick={() => setModal('chain')}>Approval Chain</button>}
         {data.canAssign && <button className="btn btn-primary" onClick={() => setModal('assign')}>Assign Course</button>}
+        {data.canDelete && <button className="btn btn-danger" onClick={() => setModal('delete')}>Delete Course</button>}
       </div>
 
       {error && <div className="error-text" style={{ marginTop: 10 }}>{error}</div>}
@@ -863,7 +871,7 @@ export default function CourseManage({ courseId, onBack }) {
                   {m.hasFile
                     ? <button className="btn btn-sm" onClick={() => setModal({ preview: m })}>View</button>
                     : <a className="btn btn-sm" href={m.href} target="_blank" rel="noreferrer noopener">Open Link</a>}
-                  <button className="btn btn-sm btn-ghost" onClick={() => removeMaterial(m)}>Remove</button>
+                  <button className="btn btn-sm btn-ghost" onClick={() => setModal({ removeMaterial: m })}>Remove</button>
                 </div>
                 <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', fontSize: 12, marginLeft: 30 }}>
                   {/* An uploaded file's kind is its own type (a PDF is never a Video - founder 2026-11-02, blank videos); only a link picks one. */}
@@ -997,6 +1005,30 @@ export default function CourseManage({ courseId, onBack }) {
         <AssignModal courseId={data.course.id} onClose={() => { setModal(null); load(); }} onDone={load} />
       )}
       {modal?.chainMaterial && <ApprovalChainModal type="courseMaterial" recordId={modal.chainMaterial} onClose={() => setModal(null)} onChanged={load} />}
+      {modal === 'delete' && (
+        <Modal
+          title="Delete this course?"
+          onClose={() => setModal(null)}
+          footer={<>
+            <button className="btn" onClick={() => setModal(null)}>Cancel</button>
+            <button className="btn btn-danger" onClick={deleteCourse}>Yes, delete course</button>
+          </>}
+        >
+          <p><b>{data.course.title}</b> will be removed from the LMS for everyone, with its {data.materials.length} file(s), {data.questions.length} question(s) and {data.enrolled.length} enrolment(s). This cannot be undone.</p>
+        </Modal>
+      )}
+      {modal?.removeMaterial && (
+        <Modal
+          title="Remove this file?"
+          onClose={() => setModal(null)}
+          footer={<>
+            <button className="btn" onClick={() => setModal(null)}>Cancel</button>
+            <button className="btn btn-danger" onClick={() => removeMaterial(modal.removeMaterial)}>Yes, remove</button>
+          </>}
+        >
+          <p><b>{modal.removeMaterial.title}</b>{modal.removeMaterial.fileName ? ` (${modal.removeMaterial.fileName})` : ''} will be removed from this course. This cannot be undone.</p>
+        </Modal>
+      )}
       {modal?.preview && <MaterialPreview material={modal.preview} onClose={() => setModal(null)} />}
       {modal?.cert && <CertificateModal assignmentId={modal.cert} onClose={() => setModal(null)} />}
     </div>

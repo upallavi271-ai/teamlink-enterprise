@@ -1144,6 +1144,42 @@ router.put('/courses/:id', MANAGE, EDIT_COURSE(byCourseParam), async (req, res) 
   res.json(updated);
 });
 
+// DELETE A COURSE (2026-12-11). The course, its enrolments, files and
+// questions go for good, so it is kept to an organisation-wide login that may
+// edit courses. A course somebody has COMPLETED stays (their certificate is a
+// record), and so does one on the mandatory training list.
+async function mayDeleteCourse(user) {
+  return orgWide(user) && can(user, null, 'hrms', 'Performance & Development', 'edit');
+}
+router.delete('/courses/:id', MANAGE, async (req, res, next) => {
+  try {
+    if (!(await mayDeleteCourse(req.user))) return res.status(403).json({ error: 'Only HR or a Super Admin can delete a course.' });
+    const course = await byCourseParam(req);
+    if (!course) return res.status(404).json({ error: 'Course not found' });
+    const courseId = course.id;
+    const completed = await prisma.courseAssignment.count({ where: { courseId, OR: [{ completed: true }, { certificateId: { not: null } }] } });
+    if (completed) return res.status(409).json({ error: `${completed} employee(s) have completed this course, so it is kept for their records.` });
+    if (await prisma.trainMandatory.count({ where: { courseId } })) {
+      return res.status(409).json({ error: 'This course is on the mandatory training list. Take it off that list first.' });
+    }
+    const materials = await prisma.courseMaterial.findMany({ where: { courseId }, select: { id: true, storedPath: true } });
+    const enrolled = await prisma.courseAssignment.count({ where: { courseId } });
+    await prisma.$transaction([
+      prisma.courseAssessmentAttempt.deleteMany({ where: { courseId } }),
+      prisma.courseAssignment.deleteMany({ where: { courseId } }),
+      prisma.courseAssignmentBatch.deleteMany({ where: { courseId } }),
+      prisma.approvalStep.deleteMany({ where: { workflow: WF_MATERIAL, recordId: { in: materials.map((m) => m.id) } } }),
+      prisma.approvalStep.deleteMany({ where: { workflow: WF_COURSE, recordId: courseId } }),
+      prisma.trainCost.updateMany({ where: { courseId }, data: { courseId: null } }),
+      // Materials, their progress rows and the questions go with the course.
+      prisma.course.delete({ where: { id: courseId } }),
+    ]);
+    materials.forEach((m) => { if (m.storedPath) media.remove(m.storedPath); });
+    await logAudit({ userId: req.user.id, actorName: req.user.name, action: 'Course deleted', entity: 'Course', entityId: courseId, fromValue: course.title, toValue: `${enrolled} enrolment(s), ${materials.length} file(s) removed` });
+    return res.status(204).end();
+  } catch (err) { return next(err); }
+});
+
 // One rung deciding on a course. Approving at the top publishes it; a
 // rejection anywhere leaves it a draft that no learner ever saw.
 router.patch('/courses/:id/decision', requirePerm(null, 'hrms', 'Performance & Development', 'approve'), async (req, res) => {
@@ -1325,6 +1361,7 @@ router.get('/courses/:id/manage', MANAGE, EDIT_COURSE(byCourseParam), async (req
     questions: questions.map(bankQuestion),
     canDeleteAllQuestions: mayDeleteAllQuestions(req.user),
     canAssign: await canAssign(req.user),
+    canDelete: await mayDeleteCourse(req.user),
     enrolled: assignments.map((a) => {
       // A material still waiting for the chain is not on the course for any learner, so it does not count toward their progress.
       const st = stateOf(course, materials.filter((m) => (m.approvalStatus || 'Approved') === 'Approved'), new Map(progress.filter((p) => p.employeeId === a.employeeId).map((p) => [p.materialId, p])), a, questions.length);
