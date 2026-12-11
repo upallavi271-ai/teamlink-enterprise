@@ -38,6 +38,7 @@ import {
   money, money2, fmtD,
 } from './invoices/invFormat';
 import { saveBlob } from './office/officeUtil';
+import usePnl from './office/usePnl.js';
 import { invoiceDocumentHtml, esc } from './invoices/invoiceDoc';
 import PendingSummary from './invoices/PendingSummary.jsx';
 import CardList from './invoices/CardList.jsx';
@@ -211,61 +212,21 @@ const howPaidAll = (list) => {
   return [...n.entries()].map(([k, c]) => `${k}: ${c}`).join(' · ');
 };
 
-// PROFIT or LOSS of the period, on the Invoices page too (founder 2026-12-03). The same figure as Profit & Loss
-// (invoices after TDS less everything spent), for the whole company in whole months - the other filters do not change it.
+// PROFIT or LOSS of the period, on the Invoices page too (founder 2026-12-03). The one rule is in office/usePnl.js:
+// the same figure as the card on Office & Expenses; no filter on either screen changes it.
 function PnlBadge({ period }) {
   const from = periodOn(period) ? period.from : '';
   const to = periodOn(period) ? period.to : '';
-  // Founder 2026-12-10: "screen lo unnadhey minus cheyali" - what is spent is what the Office screen shows, with the filters picked there.
-  const uid = useAuth()?.user?.id;
-  let office = {};
-  try { office = JSON.parse(sessionStorage.getItem(`tl.keep.${uid}.office.filters`)) || {}; } catch { office = {}; }
-  const picked = Object.fromEntries(['q', 'category', 'vendor', 'gst', 'status', 'mode', 'source', 'repeats', 'hsn', 'state'].filter((k) => String(office[k] || '').trim()).map((k) => [k, String(office[k]).trim()]));
-  // Founder 2026-12-11: ₹14 lakhs of November spending showed as ₹2,247 because a filter was still picked on Office and the box
-  // did not say which. It now names the filters, and one press counts all the spending.
-  const [whole, setWhole] = useState(false);
-  if (whole) Object.keys(picked).filter((k) => k !== 'repeats').forEach((k) => delete picked[k]);
-  const pickedKey = JSON.stringify(picked);
-  const filtered = Object.keys(picked).some((k) => k !== 'repeats');
-  const NAMES = { q: 'Search', category: 'Category', vendor: 'Vendor', gst: 'GST', status: 'Status', mode: 'Payment mode', source: 'Source', hsn: 'HSN', state: 'State' };
-  const named = Object.entries(picked).filter(([k]) => k !== 'repeats').map(([k, v]) => `${NAMES[k] || k}: ${v.length > 60 ? `${v.slice(0, 60)}…` : v}`).join(' · ');
-  const key = `tl_pnl_net_${from}_${to}_${pickedKey}`;
-  const [state, setState] = useState({ p: null, failed: false });
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    // Working it out takes long on the live server: the last figure seen for this period shows at once while it is worked again.
-    let last = null;
-    try { last = JSON.parse(localStorage.getItem(key)); } catch { /* none kept */ }
-    setState({ p: last, failed: false, old: !!last });
-    // Founder 2026-12-10: received on these invoices less what was spent - the same two figures as the card on Office & Expenses.
-    const extra = JSON.parse(pickedKey);
-    if (!from && extra.repeats === 'NotYearly') delete extra.repeats;
-    const params = from ? { ...extra, period: `C:${from}:${to}`, from, to, dateBy: !extra.repeats && String(from).slice(0, 7) === String(to).slice(0, 7) ? 'paid' : undefined } : { ...extra, period: 'all' };
-    api.get('/office-expenses/overview', { params })
-      .then((r) => {
-        if (!alive) return;
-        const o = r.data.recon.outward;
-        const got = (o.value || 0) - (o.clientTds || 0);
-        const next = { got, costs: r.data.kpi.paid, result: got - r.data.kpi.paid };
-        setState({ p: next, failed: false });
-        try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* not kept */ }
-      })
-      .catch((e) => { if (alive) setState({ p: last, failed: e.response?.status !== 403, old: !!last, hide: e.response?.status === 403 }); });
-    return () => { alive = false; };
-  }, [from, to, key, pickedKey, attempt]);
-  const { p, failed, old, hide } = state;
+  const { p, failed, old, hide, retry } = usePnl(from, to);
   if (hide) return null;
   const loss = p && p.result < 0;
   return (
     <div className="inv-badge inv-badge-wide" data-testid="inv-pnl">
-      <span>{p ? (loss ? 'Loss' : 'Profit') : 'Profit / Loss'} · {from ? 'this period' : 'all time'} · {filtered ? 'with the Office screen filters' : 'whole company'}</span>
+      <span>{p ? (loss ? 'Loss' : 'Profit') : 'Profit / Loss'} · {from ? 'this period' : 'all time'} · whole company</span>
       <strong style={{ color: loss ? '#b42318' : '#067647' }}>{p ? money2(Math.abs(p.result)) : '…'}</strong>
       {p && <em className="inv-tdssplit">Net receivable <b>{money2(p.got)}</b> − spent {money2(p.costs)}</em>}
-      {filtered && <em className="inv-tdssplit">Spent counts only <b>{named}</b> (picked on Office &amp; Expenses). <button type="button" className="link-btn" onClick={() => setWhole(true)}>Count all spending</button></em>}
-      {whole && <em className="inv-tdssplit">All spending is counted. <button type="button" className="link-btn" onClick={() => setWhole(false)}>Use the Office filters again</button></em>}
       {!failed && (!p || old) && <em className="inv-tdssplit">{p ? 'Last figure — working out the new one…' : 'Working it out — can take up to a minute…'}</em>}
-      {failed && <em className="inv-tdssplit">{p ? 'Last figure — the new one did not come. ' : 'The server did not answer. '}<button type="button" className="link-btn" onClick={() => setAttempt((n) => n + 1)}>Try again</button></em>}
+      {failed && <em className="inv-tdssplit">{p ? 'Last figure — the new one did not come. ' : 'The server did not answer. '}<button type="button" className="link-btn" onClick={retry}>Try again</button></em>}
     </div>
   );
 }

@@ -216,7 +216,7 @@ export default function Office() {
 
       <Section id="overview" title="Money summary" sub={plabel ? `${plabel}${facts?.filtered ? ' · these filters' : ''}` : null} openSignal={openSig.overview}
         info="Every card follows the filters above and equals the table's TOTAL row. GST received from clients comes from Invoices and follows the period only. The two portal balances are typed in by hand — nothing is fetched from the portals.">
-        <OfficeCards kpi={facts?.kpi} recon={rc} balances={portals?.balances} canManage={canManage} onSaveBalance={saveBalance} f={lf} setF={setLf} onJump={() => jump('expenses')} />
+        <OfficeCards kpi={facts?.kpi} recon={rc} balances={portals?.balances} canManage={canManage} onSaveBalance={saveBalance} f={lf} setF={setLf} onJump={() => jump('expenses')} from={params.from} to={params.to} />
       </Section>
 
       <VendorBillsReview onChanged={changed} />

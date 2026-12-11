@@ -15,6 +15,7 @@ import FilterChips from '../../components/FilterChips.jsx';
 import MultiPick from '../../components/MultiPick.jsx';
 import Modal from '../../components/Modal.jsx';
 import { money, currentMonthSel } from './officeUtil';
+import usePnl from './usePnl.js';
 import './officefilters.css';
 
 const VIEW_KEY = 'oe-month-view';
@@ -213,8 +214,9 @@ function BalanceCard({
 }
 
 export function OfficeCards({
-  kpi, recon, balances, canManage, onSaveBalance, f, setF, onJump,
+  kpi, recon, balances, canManage, onSaveBalance, f, setF, onJump, from, to,
 }) {
+  const pnl = usePnl(from || '', to || '');
   const [gstList, setGstList] = useState(null); // 'IGST' | 'CGST' | 'SGST'
   if (!kpi || !recon) return <div className="small-muted"><span className="oe-spin oe-spin-sm" aria-hidden="true" /> Loading…</div>;
   const n = (c, w) => `${c} ${w}${c === 1 ? '' : 's'}`;
@@ -227,14 +229,13 @@ export function OfficeCards({
   const payNow = o.charged - kpi.gst;
   const noGstin = Math.max(0, recon.inward.gstPaid - recon.inward.claimable);
   const credit = payNow < 0;
-  // Founder 2026-12-10: "net receivable nunchi teyali" - the invoices' net receivable (after GST less the clients' TDS), less what was spent.
-  const got = (o.value || 0) - (o.clientTds || 0);
-  const net = got - kpi.paid;
+  // Profit / Loss: the founder's fixed rule (usePnl.js) - the filters of this screen do not change it.
+  const net = pnl.p ? pnl.p.result : 0;
   const items = [
     {
-      k: 'net', l: net < 0 ? 'Loss (net receivable − spent)' : 'Profit (net receivable − spent)', v: money(Math.abs(net)), tone: net < 0 ? 'red' : 'green',
-      s: `Net receivable ${money(got)} − spent ${money(kpi.paid)}`,
-      t: 'Net receivable of the invoices of this period (after GST, less the TDS clients cut), whether or not it has come yet, less the expenses of this view that are paid.',
+      k: 'net', l: !pnl.p ? 'Profit / Loss' : `${net < 0 ? 'Loss' : 'Profit'} (net receivable − spent)`, v: pnl.p ? money(Math.abs(net)) : '…', tone: net < 0 ? 'red' : 'green',
+      s: pnl.p ? `Net receivable ${money(pnl.p.got)} − spent ${money(pnl.p.costs)}` : (pnl.failed ? 'The server did not answer — reload the page' : 'Working it out…'),
+      t: 'Net receivable of the invoices of this period (after GST, less the TDS clients cut) less everything spent in the period. The other filters do not change it.',
     },
     { k: 'count', l: 'Entries', v: kpi.count.toLocaleString('en-IN'), s: kpi.count ? `${kpi.withGstCount} with GST` : 'No bills in this view' },
     {
