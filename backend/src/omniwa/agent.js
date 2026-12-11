@@ -723,6 +723,8 @@ async function runTurn(row, defaults, now = Date.now()) {
   }
   const { ctx, calls } = got;
   const ms = Date.now() - t0;
+  // an "okay" after the talk is closed needs no answer
+  if (got.silent) { await stamp('no_reply_needed', { calls, ms, model: cfg.model }); return { skipped: 'closed' }; }
   // the tools did their work and the model gave no words: the plain sentence, never silence
   const noWords = !got.reply && (ctx.handoff || ctx.links.length);
   let reply = G.clipReply(G.stripLinks(got.reply || (noWords ? cfg.fallbackMessage : ''), [...ctx.links, ...(got.trusted || [])])); // trusted = a link the business itself wrote in a knowledge entry

@@ -86,10 +86,6 @@ const ACK = /^\s*(ok|okay|ok\s*(sir|madam|andi|thank you|thanks)|sure|sare|sari|
 // the questions are over (often through the form) and they say "okay" (2026-12-05: a bare "Okay." came back three times): we ask whether they have doubts
 const OKAY_LINE = /^\s*(ok|okay|okk+|k|sure|fine|done|yes|ya|yeah|sare|sari|avunu|avnu|thanks?|thank you|interested|i am interested|i'?m interested)(\s+(sir|madam|mam|andi))?\s*[.!👍🙏]*\s*$/i;
 const onlyOkay = (input) => { const lines = String(input || '').split(/\n+/).filter((l) => l.trim()); return !!lines.length && lines.every((l) => OKAY_LINE.test(l)); };
-// their "okay" after the questions (founder 2026-12-08: "Okay. Please ask us here." came again and again): we ask ONCE whether this job role is what they want,
-// or another role / industry, and check the ATS for it
-const roleCheck = (te) => (te ? 'Sare andi, mee details maa daggara unnayi.\nEe job role meeda meeku interest unda, leka vere job role / vere industry lo job kavala? Cheppandi, maa daggara unnayo chusi cheptamu.'
-  : 'Okay, we have your details.\nAre you interested in this job role, or would you like a different job role or another industry? Tell us, and we will check what we have and let you know.');
 const noted = (te) => (te ? 'Sare andi, note chesamu. Next step gurinchi maa team ikkade update chestundi. Emaina question unte eppudaina adagandi.' : 'Okay, noted. Our team will update you here about the next step. You can ask any question here anytime.');
 // "thank you" (founder 2026-12-08): what is open goes with it, for their friends who look for a job
 const THANKS = /^\s*((ok|okay|okk+|sare|sari)[\s,.!]*)?(thank\s*you|thanks|thank\s*u|thanku|tq|ty|dhanyavadalu)(\s+(so much|very much|sir|madam|mam|andi))*\s*[.!👍🙏]*\s*$/i;
@@ -344,12 +340,8 @@ async function review(input, deps, te) {
   const text = String(input || '');
   if (st.reviewing) {
     if (/^\s*(no|no changes?( (needed|required))?|nothing( to change)?|ledu|em ledu|vaddu|all (are )?(correct|fine|ok))(\s+(sir|madam|andi|thanks))?\s*[.!]*\s*$/i.test(text)) {
-      if (st.roleChecked) {
-        if (deps.save) await deps.save({ ...st, reviewing: false });
-        return { ...base, reply: noted(te) };
-      }
-      if (deps.save) await deps.save({ ...st, reviewing: false, roleChecked: true, field: true, askedRole: true, wants: 'check' });
-      return { ...base, reply: (te ? 'Sare andi, marpulu levu.\n' : 'Okay, no changes.\n') + roleCheck(te).split('\n')[1] };
+      if (deps.save) await deps.save({ ...st, reviewing: false });
+      return { ...base, reply: te ? 'Sare andi, marpulu levu. Next step gurinchi maa team ikkade update chestundi.' : 'Okay, no changes. Our team will update you here about the next step.' };
     }
     const { changes } = Confirm.corrections(text);
     const lines = Confirm.FIELDS.filter(([k]) => changes[k]).map(([k, label]) => label + ': ' + changes[k]);
@@ -508,11 +500,11 @@ async function answer(conv, typed, deps) {
   const newPromo = !!(conv && conv.campaignId && deps.state && (deps.state.campaignId || null) !== conv.campaignId && YES.test(String(input || '')));
   if (deps.state && deps.state.done && !deps.state.key && !deps.state.field && !deps.state.awaitTime && !deps.state.nearOffer && onlyOkay(input) && !newPromo) {
     const sp = TENGLISH.test(String(input || '')) || !!deps.state.te;
-    // "any doubts?" was our last message: their "yes / ok" is not met by "Sorry for repeating" (founder 2026-12-08)
-    const lastSaid = (deps.history || []).filter((m) => m.role === 'assistant').slice(-1)[0];
-    if (deps.state.roleChecked || (lastSaid && /other doubts|doubts unnaya/i.test(String(lastSaid.content)))) return { ctx, calls, written: true, reply: noted(sp) };
-    if (deps.save) await deps.save({ ...deps.state, roleChecked: true, field: true, askedRole: true, wants: 'check' });
-    return { ctx, calls, written: true, reply: roleCheck(sp) };
+    // the talk is over (founder 2026-12-11, was: "okay" got "this job role or another?" and "okay" again got "Okay, noted"): one closing line, then their
+    // "okay / thanks" needs no answer, and nothing is asked again
+    const lastSaid = String((((deps.history || []).filter((m) => m.role === 'assistant').slice(-1)[0]) || {}).content || '');
+    if (ACK.test(String(input || '').trim()) && /update you here|ikkade update|^thank you( andi)?\.?$/im.test(lastSaid)) return { ctx, calls, written: true, silent: true, reply: '' };
+    return { ctx, calls, written: true, reply: noted(sp) };
   }
   if (THANKS.test(String(input || '')) && !newPromo && !(deps.state && deps.state.key)) {
     const sp = TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te);

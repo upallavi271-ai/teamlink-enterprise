@@ -142,7 +142,7 @@ const E = require('../src/omniwa/education');
   assert.ok(/whether you are eligible/.test(el.reply) && el.reply.split('https://x/f').length === 2 && /full name/.test(el.reply), el.reply);
   for (const w of ['Okay', 'YES', 'I am interested']) {
     const o = await require('../src/omniwa/education').reply({ campaignId: 'c1' }, w, { state: { campaignId: 'c1', key: null, done: true, answers: { consent: 'yes', confirm: 'checked' } }, history: [], sent: [] });
-    assert.ok(/this job role, or would you like a different job role or another industry/.test(o.reply), w + ': ' + o.reply);
+    assert.ok(/update you here/.test(o.reply) && !/another industry/.test(o.reply), w + ': ' + o.reply);
   }
   const Ed = require('../src/omniwa/education');
   const hrq = 'I am looking for HR recruiter position, is there any openings';
@@ -179,7 +179,7 @@ const E = require('../src/omniwa/education');
   assert.ok(nd.reply.includes('once your interview is scheduled'), nd.reply);
   let talk = { campaignId: 'c1', key: null, done: true, answers: { name: 'Ravi', consent: 'yes', confirm: 'checked' } };
   const tell = () => Ed.reply({ campaignId: 'c1' }, 'okay', { state: talk, save: async (x) => { talk = x; }, history: [], sent: [] });
-  assert.ok((await tell()).reply.includes('another industry?'));
+  assert.ok((await tell()).reply.includes('update you here'));
   const twice = (await tell()).reply;
   assert.ok(twice && !twice.includes('?'), twice);
   const Fq = require('../src/omniwa/educationFlow');
@@ -579,23 +579,14 @@ ${q}` }];
     assert.ok(Date.now() - t0 < 500);
   }
   {
-    // founder 2026-12-08: 'okay' gets 'this job role, or another role / industry?' once; staying ends the talk, another role is searched; never bare 'Please ask us here'
+    // founder 2026-12-11: after the talk is closed one closing line, then "okay" gets nothing and nothing is asked again
     const Ex = require('../src/omniwa/education');
-    let st = { campaignId: 'c1', key: null, done: true, answers: { name: 'Ravi', qualification: 'M.Tech CSE', consent: 'yes' } };
-    const go = (t, extra = {}) => Ex.reply({ campaignId: 'c1' }, t, { state: st, save: async (x) => { st = x; }, history: [], sent: [], ...extra });
-    assert.match((await go('Okay')).reply, /another industry/);
-    assert.equal(st.wants, 'check');
-    const stay = await go('this job');
-    assert.match(stay.reply, /next step for this job/); assert.ok(!st.field);
-    assert.ok(!/another industry/.test((await go('Okay')).reply));
-    st = { campaignId: 'c1', key: null, done: true, answers: { name: 'Ravi', qualification: 'M.Tech CSE' } };
-    await go('ok');
-    const other = await go('pharmacy side', { openJobs: async (t) => (/pharm/.test(t) ? { list: '1. Pharmacist - Hyderabad' } : null) });
-    assert.ok(/Pharmacist/.test(other.reply) && !/full name/.test(other.reply) && /option number or the role name/.test(other.reply), other.reply);
-    st = { campaignId: 'c1', key: null, done: true, answers: { name: 'Ravi' } };
-    await go('ok');
-    const none = await go('banking', { openJobs: async () => null });
-    assert.ok(/nothing open for that role/.test(none.reply) && none.ctx.handoff, none.reply);
+    const st = { campaignId: 'c1', key: null, done: true, answers: { name: 'Ravi', consent: 'yes' } };
+    const go = (t, last) => Ex.reply({ campaignId: 'c1' }, t, { state: st, save: async () => {}, history: last ? [{ role: 'assistant', content: last }] : [], sent: [] });
+    const first = await go('okay', 'The interview date is final only after the college confirms it.');
+    assert.match(first.reply, /update you here/); assert.doesNotMatch(first.reply, /another industry|\?/);
+    const second = await go('okay', first.reply);
+    assert.ok(second.silent && !second.reply);
     // a cut question never leaves 'Please ask us here' alone
     const cut = await Ex.reply({ campaignId: 'c1' }, 'No changes needed', { state: { campaignId: 'c1', key: null, done: true, reviewing: true, answers: { name: 'Ravi' }, askedQ: ['do you have any other doubts?'] }, save: async () => {}, history: [], sent: [] });
     assert.ok(!/^Okay[.,]? (no changes. )?Please ask us here/.test(cut.reply) && !/^Please ask us here/.test(cut.reply), cut.reply);
