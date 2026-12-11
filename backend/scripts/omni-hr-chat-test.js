@@ -35,6 +35,13 @@ const first = (t) => (H.match(t)[0] || {}).q || null;
     const x = await H.reply({}, t);
     check(`live message: ${t}`, x.reply === want, x.reply);
   }
+  let st = {};
+  const keep = async (s) => { st = s; };
+  await H.reply({}, 'Yes, I am Interested', { state: st, save: keep });
+  const q1 = await H.reply({}, 'can I attend tomorrow', { state: st, save: keep });
+  check('asked without "?": the document answers', /between 9 AM and 3 PM/.test(q1.reply) && !/new interview time/.test(q1.reply), q1.reply);
+  const q2 = await H.reply({}, 'tomorrow 11 am', { state: st, save: keep });
+  check('the day after "Which day": a visit, not a reschedule', q2.reply === H.VISIT, q2.reply);
   console.log(`${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();

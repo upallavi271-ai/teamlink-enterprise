@@ -51,8 +51,15 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     (text.match(/https?:\/\/\S+/g) || []).forEach((u) => trusted.push(u));
     return { ctx, calls, reply: text, written: true, trusted };
   };
-  const askedAvailability = !!(state && state.askedAvailability);
-  if (askedAvailability && looksLikeAvailability(input) && !/\?\s*$/.test(input)) {
+  // "can I attend tomorrow" is a question even without "?": the document answers it
+  const asking = /\?\s*$/.test(input) || /^\s*(can|could|may|shall|is|are|do|does|what|when|where|how)\b/i.test(input);
+  // the day they name after "Which day can you attend?" is a first visit, not a new time for an old one
+  if (state && state.askedDay && looksLikeAvailability(input) && !asking) {
+    await save({ ...state, askedDay: false, availability: String(input).slice(0, 200) });
+    ctx.handoff = `Coming for interview: "${String(input).slice(0, 100)}"`;
+    return done(VISIT);
+  }
+  if (state && state.askedAvailability && looksLikeAvailability(input) && !asking) {
     await save({ ...state, askedAvailability: false, availability: String(input).slice(0, 200) });
     ctx.handoff = `Interview reschedule: they can come "${String(input).slice(0, 100)}"`;
     return done(NOTED);
@@ -63,7 +70,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     return done(VISIT);
   }
   if (isInterested(input)) {
-    await save({ ...state, askedAvailability: true });
+    await save({ ...state, askedDay: true });
     return done(INTERESTED);
   }
   if (aboutThemselves(input)) {
