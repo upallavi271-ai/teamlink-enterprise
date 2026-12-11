@@ -52,6 +52,8 @@ const arr = (v) => (Array.isArray(v) ? v : []);
 const LOOK = {
   'open-jobs': ['briefcase', 'blue'],
   people: ['users', 'green'],
+  'prof-unique': ['user', 'green'],
+  'prof-repeat': ['users', 'amber'],
   interviews: ['calendar', 'amber'],
   'client-feedback': ['chat', 'violet'],
   selected: ['user', 'teal'],
@@ -843,7 +845,7 @@ export default function AtsV4({
       label: 'Team & department results by month',
       row: 'av4-row',
       cards: [
-        card('ivmonths', 'Team & department results', ivMonthsW && <IvMonthsPanel w={ivMonthsW} onDrill={onDrill} />, 'chart'),
+        card('ivmonths', 'Team & department results', ivMonthsW && <IvMonthsPanel w={ivMonthsW} onDrill={onDrill} params={params} />, 'chart'),
       ],
     },
     {
@@ -886,7 +888,15 @@ export default function AtsV4({
     },
   ].map((s) => ({ ...s, cards: s.cards.filter((c) => c && !(simple && (lead ? LEAD_CARDS : SIMPLE_CARDS).includes(c.id))) })).filter((s) => s.cards.length > 0 && !(lead && s.id === 'team-joins'));
   // the numbers on top: up to six in one row, else two even rows; a team lead's team joinings stand with them
-  const topTiles = lead ? [...tiles, ...teamTiles] : tiles;
+  // a recruiter picked in the filter: their unique and repeated profiles beside "Added" (founder 2026-12-11: "recruiter filter pettina unique
+  // profiles & repeated profiles clear ga kanipinchali"), the Profiles box's own numbers
+  const pt = params && params.recruiterId && profilesW && profilesW.total;
+  const recTiles = pt && pt.unique && pt.repeat ? [
+    { id: 'prof-unique', label: `Unique profiles ${profilesW.word}`, value: pt.unique.v, drill: pt.unique.drill, sub: 'with one client only', zero: 'None', help: 'People this recruiter put forward, who are with one client only' },
+    { id: 'prof-repeat', label: `Repeated profiles ${profilesW.word}`, value: pt.repeat.v, drill: pt.repeat.drill, sub: 'with more than one client', zero: 'None', help: 'People this recruiter put forward, who are with two or more clients' },
+  ] : [];
+  const after = tiles.findIndex((t) => t.id === 'people' || t.id === 'added-range') + 1;
+  const topTiles = [...tiles.slice(0, after), ...recTiles, ...tiles.slice(after), ...(lead ? teamTiles : [])];
   const topRow = topTiles.length > 6 ? Math.ceil(topTiles.length / 2) : topTiles.length;
 
   const allCards = sections.flatMap((s) => s.cards);

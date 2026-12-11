@@ -1893,6 +1893,9 @@ async function fillWidget(c, b, k) {
     return [...m.entries()].map(([key, g], n) => ({
       label: g.label, requirements: g.reqs.length, positions: g.positions, filled: g.filled,
       rate: g.positions ? Math.round((g.filled / g.positions) * 100) : null,
+      // every number of this table opens its list (founder 2026-12-11): positions = the requirements they are on, openings beside each
+      drillPos: addSet(b, `fill-${keyOf.name}-${n}-p`, { kind: 'req', title: `${g.label} — ${fmtN(g.positions)} position${g.positions === 1 ? '' : 's'} on ${fmtN(g.reqs.length)} open requirement${g.reqs.length === 1 ? '' : 's'}`, ids: g.reqs }),
+      raw: g,
       drillReqs: addSet(b, `fill-${keyOf.name}-${n}-r`, { kind: 'req', title: `${g.label} — open requirements`, ids: g.reqs }),
       vacant: g.positions - g.filled,
       fresh: g.fresh.length,
@@ -1911,7 +1914,17 @@ async function fillWidget(c, b, k) {
   const recruiters = fold(byRec, (r) => recName.get(firstRec(r)) || (r.recruiter && r.recruiter.name) || 'No recruiter').slice(0, 12);
   const positions = departments.reduce((n, d) => n + d.positions, 0);
   const filled = departments.reduce((n, d) => n + d.filled, 0);
-  return { id: 'fill', type: 'fill', size: 'half', title: 'Positions and vacancies', requirements: reqs.length, fresh: reqs.filter(newIn).length, freshWord: rangedOf(c) ? c.word : null, note: 'open requirements as they stand today; filled = joined and not dropped', departments, recruiters, positions, filled, rate: positions ? Math.round((filled / positions) * 100) : null };
+  // the "All departments" row
+  const every = (key) => departments.flatMap((d) => d.raw[key]);
+  const drillAll = {
+    reqs: addSet(b, 'fill-all-r', { kind: 'req', title: 'All departments — open requirements', ids: every('reqs') }),
+    pos: addSet(b, 'fill-all-p', { kind: 'req', title: `All departments — ${fmtN(positions)} positions on ${fmtN(reqs.length)} open requirements`, ids: every('reqs') }),
+    filled: addSet(b, 'fill-all-f', { kind: 'app', title: 'All departments — positions filled (joined)', ids: ids(every('people')) }),
+    vacant: addSet(b, 'fill-all-v', { kind: 'req', title: 'All departments — requirements with positions still to fill', ids: every('vac') }),
+    fresh: addSet(b, 'fill-all-n', { kind: 'req', title: `All departments — requirements added ${c.word}`, ids: every('fresh') }),
+  };
+  [...departments, ...recruiters].forEach((d) => { delete d.raw; });
+  return { id: 'fill', type: 'fill', size: 'half', title: 'Positions and vacancies', requirements: reqs.length, fresh: reqs.filter(newIn).length, freshWord: rangedOf(c) ? c.word : null, note: 'open requirements as they stand today; filled = joined and not dropped', departments, recruiters, drillAll, positions, filled, rate: positions ? Math.round((filled / positions) * 100) : null };
 }
 
 // Joinings — last 6 months (a line).
@@ -2052,7 +2065,7 @@ async function ivMonthsWidget(c, b, k) {
   // a date range picked: the months in the dates, counting only the days inside them; All time: the last 6 months
   const ranged = rangedOf(c);
   const months = ranged
-    ? monthsOfPeriod(c.period, c.today).map((mo) => ({ key: mo.key, label: new Date(`${mo.key}-01T00:00:00Z`).toLocaleString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' }) }))
+    ? monthsOfPeriod(c.period, c.today, 180).map((mo) => ({ key: mo.key, label: new Date(`${mo.key}-01T00:00:00Z`).toLocaleString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' }) }))
     : Array.from({ length: 6 }, (_, i) => {
       const d0 = new Date(Date.UTC(y, m - 6 + i, 1));
       return { key: d0.toISOString().slice(0, 7), label: d0.toLocaleString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' }) };
@@ -2104,7 +2117,7 @@ async function ivMonthsWidget(c, b, k) {
     }),
   }));
   return {
-    id: 'ivMonths', type: 'ivmonths', size: 'full', title: 'Team & department results by month', months: months.map((mo) => mo.label), cells,
+    id: 'ivMonths', type: 'ivmonths', size: 'full', title: 'Team & department results by month', months: months.map((mo) => mo.label), ranged, cells,
     kinds: [['iv', 'Interviews'], ['sel', 'Selected'], ['jn', 'Joined'], ['dr', 'Dropped'], ['rp', 'Replaced']],
     note: 'Interviews = by interview date, up to today; cancelled / no-show not counted. Selected = the day the selection was decided. Joined = joining date, still working. Dropped = left after joining or did not join, by the drop day. Replaced = the replacement joined. Interview date not known = at an interview step, but nobody knows the date (old imports, confirmed by the team) - in no month.',
   };

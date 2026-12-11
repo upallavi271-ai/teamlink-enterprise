@@ -9,6 +9,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Panel } from '../../atskit/AtsKit.jsx';
+import sharedGet from '../../../utils/sharedGet';
+import { dateProblem } from '../../../utils/dateRanges.js';
 
 const fmt = (n) => Number(n || 0).toLocaleString('en-IN');
 const N = ({ v, drill, onDrill, tone }) => (v ? <button type="button" className={`av4-n${tone ? ` is-${tone}` : ''}`} onClick={() => drill && onDrill(drill.drill || drill)}>{fmt(v)}</button> : <span className="av4-dash">0</span>);
@@ -67,6 +69,7 @@ export function AgeingPanel({ w, onDrill }) {
 export function FillPanel({ w, onDrill }) {
   const [by, setBy] = useState('departments');
   const rows = w[by] || [];
+  const all = w.drillAll || {};
   return (
     <Panel title="Positions and vacancies" sub={`${w.rate === null ? '—' : `${w.rate}%`} filled · ${fmt(w.filled)} of ${fmt(w.positions)} positions · ${w.note}`} icon="check" className="av4-an" flush
       extra={(
@@ -84,7 +87,7 @@ export function FillPanel({ w, onDrill }) {
                 <tr key={r.label}>
                   <td><b>{r.label}</b></td>
                   <td className="num"><N v={r.requirements} drill={r.drillReqs} onDrill={onDrill} /></td>
-                  <td className="num">{fmt(r.positions)}</td>
+                  <td className="num"><N v={r.positions} drill={r.drillPos} onDrill={onDrill} /></td>
                   <td className="num"><N v={r.filled} drill={r.drillFilled} onDrill={onDrill} /></td>
                   <td className="num"><N v={r.vacant} drill={r.drillVacant} onDrill={onDrill} /></td>
                   {w.freshWord ? <td className="num"><N v={r.fresh} drill={r.drillFresh} onDrill={onDrill} /></td> : null}
@@ -93,8 +96,8 @@ export function FillPanel({ w, onDrill }) {
               ))}
               {by === 'departments' && rows.length > 1 && (
                 <tr className="av4-total">
-                  <td><b>All departments</b></td><td className="num"><b>{fmt(w.requirements)}</b></td><td className="num"><b>{fmt(w.positions)}</b></td><td className="num"><b>{fmt(w.filled)}</b></td>
-                  <td className="num"><b>{fmt(w.positions - w.filled)}</b></td>{w.freshWord ? <td className="num"><b>{fmt(w.fresh)}</b></td> : null}<td><b>{w.rate === null ? '—' : `${w.rate}%`}</b></td>
+                  <td><b>All departments</b></td><td className="num"><N v={w.requirements} drill={all.reqs} onDrill={onDrill} /></td><td className="num"><N v={w.positions} drill={all.pos} onDrill={onDrill} /></td><td className="num"><N v={w.filled} drill={all.filled} onDrill={onDrill} /></td>
+                  <td className="num"><N v={w.positions - w.filled} drill={all.vacant} onDrill={onDrill} /></td>{w.freshWord ? <td className="num"><N v={w.fresh} drill={all.fresh} onDrill={onDrill} /></td> : null}<td><b>{w.rate === null ? '—' : `${w.rate}%`}</b></td>
                 </tr>
               )}
             </tbody>
@@ -114,11 +117,36 @@ export function FillPanel({ w, onDrill }) {
 // The server sends one cell per department + team + team lead + recruiter + month + kind with its own list; a number opens the people ("u~a~b").
 const IV_BY = [['g', 'Team'], ['d', 'Department'], ['t', 'Team lead'], ['r', 'Recruiter']];
 const KIND_TONE = { jn: 'green', dr: 'red' };
-export function IvMonthsPanel({ w, onDrill }) {
+const dayWord = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+export function IvMonthsPanel({ w: board, onDrill: open, params }) {
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const [view, setView] = useState('month');
+  // the dates of this box: a month of the dashboard's own dates ('0', '1'...), 'all' of them, the last 6 months ('6m') or its own From - To ('custom',
+  // founder 2026-12-11: "ikkada custom dates select chesey laaga pettu")
+  const [mi, setMi] = useState(String(Math.max(0, (board.months || []).length - 1)));
+  const [dates, setDates] = useState({ from: `${today.slice(0, 7)}-01`, to: today });
+  const [own, setOwn] = useState(null); // { key, w } or { key, error }: the same box for its own dates
+  const ownDates = mi === 'custom' || mi === '6m';
+  let span = null;
+  if (mi === '6m') { const [y, m] = today.split('-').map(Number); span = { from: new Date(Date.UTC(y, m - 6, 1)).toISOString().slice(0, 10), to: today }; }
+  if (mi === 'custom' && dates.from && dates.to && !dateProblem(dates.from, dates.to)) span = dates;
+  const key = span ? JSON.stringify({ ...params, range: 'custom', from: span.from, to: span.to }) : '';
+  useEffect(() => {
+    if (!key) return undefined;
+    let alive = true;
+    sharedGet('/dashboard/ats/home', JSON.parse(key))
+      .then((r) => { if (alive) setOwn({ key, w: (r.data.widgets || []).find((x) => x.id === 'ivMonths') || null }); })
+      .catch((e) => { if (alive) setOwn({ key, error: e.response?.data?.error || 'These dates did not load.' }); });
+    return () => { alive = false; };
+  }, [key]);
+  const got = own && own.key === key ? own : null;
+  const boardMonths = (board.months || []).join('|');
+  useEffect(() => { setMi((v) => (v === 'custom' || v === '6m' ? v : String(Math.max(0, boardMonths.split('|').length - 1)))); }, [boardMonths]); // other dates on the dashboard: its newest month
+  const w = ownDates ? ((got && got.w) || { ...board, cells: [], months: [] }) : board;
+  const wait = !ownDates ? '' : (mi === 'custom' && !span ? (dateProblem(dates.from, dates.to) || 'Pick a From and a To date.') : (!got ? 'Loading...' : (got.error || '')));
+  const onDrill = (d) => open(span ? { set: d, params: { range: 'custom', from: span.from, to: span.to } } : d);
   const kindsAll = w.kinds || [['iv', 'Interviews'], ['jn', 'Joined']];
   const months = w.months || [];
-  const [view, setView] = useState('month');
-  const [mi, setMi] = useState(String(Math.max(0, months.length - 1))); // the current month first; 'all' = the 6 months together
   const [metric, setMetric] = useState(kindsAll[0][0]);
   const [by, setBy] = useState('g');
   const [f, setF] = useState({ d: '', g: '', t: '', r: '' });
@@ -129,7 +157,7 @@ export function IvMonthsPanel({ w, onDrill }) {
   const sum = (list) => list.reduce((n, c) => n + c.n, 0);
   const kindOf = (c) => c.k || 'iv';
   const drill = (list) => (list.length ? `u~${list.map((c) => c.set).join('~')}` : null);
-  const inMonth = (c) => mi === 'all' || c.m === Number(mi);
+  const inMonth = (c) => mi === 'all' || ownDates || c.m === Number(mi);
   const rowKeys = [...new Set(shown.filter((c) => kindOf(c) !== 'ivx' || view === 'month').map((c) => c[by]))].sort((a, b) => {
     const s = (k) => sum(shown.filter((c) => c[by] === k && kindOf(c) !== 'ivx' && (view === 'month' ? inMonth(c) : kindOf(c) === metric)));
     return s(b) - s(a) || String(a).localeCompare(String(b));
@@ -137,7 +165,7 @@ export function IvMonthsPanel({ w, onDrill }) {
   const label = IV_BY.find(([k]) => k === by)[1];
   // the people at an interview step whose interview date nobody knows (old imports, founder 2026-12-04): their own column, in no month
   const hasUnknown = shown.some((c) => kindOf(c) === 'ivx');
-  const monthWord = mi === 'all' ? 'the last 6 months' : months[Number(mi)];
+  const monthWord = span ? `${dayWord(span.from)} – ${dayWord(span.to)}` : (mi === 'all' ? (board.ranged ? 'all these months' : 'the last 6 months') : months[Number(mi)]);
   const td = (list, k, bold) => { const v = <N v={sum(list)} drill={drill(list)} onDrill={onDrill} tone={KIND_TONE[k]} />; return bold ? <b>{v}</b> : v; };
   const seg = (items, val, set, aria) => (
     <div className="av4-seg" role="tablist" aria-label={aria}>
@@ -148,17 +176,24 @@ export function IvMonthsPanel({ w, onDrill }) {
     <Panel title="Team & department results" sub={w.note} icon="check" className="av4-an" flush
       extra={(
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {seg([['month', 'One month'], ['trend', 'Month by month']], view, setView, 'View')}
+          {seg([['month', 'Total'], ['trend', 'Month by month']], view, setView, 'View')}
           {seg(IV_BY, by, setBy, 'Rows by')}
         </div>
       )}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', padding: '8px 12px', alignItems: 'center' }}>
-        {view === 'month' ? (
-          <select className="input" style={{ width: 'auto', minWidth: 150 }} aria-label="Month" value={mi} onChange={(e) => setMi(e.target.value)}>
-            {months.map((mo, i) => <option key={mo} value={String(i)}>{mo}</option>).reverse()}
-            <option value="all">Last 6 months together</option>
-          </select>
-        ) : (
+        <select className="input" style={{ width: 'auto', minWidth: 150 }} aria-label="Dates of this box" value={view === 'trend' && !ownDates ? 'all' : mi} onChange={(e) => setMi(e.target.value)}>
+          {view === 'month' && (board.months || []).map((mo, i) => <option key={mo} value={String(i)}>{mo}</option>).reverse()}
+          {(view === 'trend' || !board.ranged || (board.months || []).length > 1) && <option value="all">{board.ranged ? 'All the dashboard\'s dates' : 'Last 6 months together'}</option>}
+          {board.ranged && <option value="6m">Last 6 months together</option>}
+          <option value="custom">Custom dates...</option>
+        </select>
+        {mi === 'custom' && (
+          <>
+            <label className="small-muted" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>From <input type="date" className="input" style={{ width: 'auto' }} value={dates.from} max={dates.to || undefined} onChange={(e) => setDates((x) => ({ ...x, from: e.target.value }))} /></label>
+            <label className="small-muted" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>To <input type="date" className="input" style={{ width: 'auto' }} value={dates.to} min={dates.from || undefined} onChange={(e) => setDates((x) => ({ ...x, to: e.target.value }))} /></label>
+          </>
+        )}
+        {view === 'trend' && (
           <select className="input" style={{ width: 'auto', minWidth: 150 }} aria-label="Show" value={metric} onChange={(e) => setMetric(e.target.value)}>
             {kindsAll.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
@@ -171,7 +206,7 @@ export function IvMonthsPanel({ w, onDrill }) {
         ))}
         {(f.d || f.g || f.t || f.r) && <button type="button" className="btn btn-sm" onClick={() => setF({ d: '', g: '', t: '', r: '' })}>Clear filters</button>}
       </div>
-      {!rowKeys.length ? <div className="av4-note" style={{ padding: 12 }}>Nothing in the last 6 months{f.d || f.g || f.t || f.r ? ' for these filters' : ''}.</div> : (
+      {wait ? <div className="av4-note" style={{ padding: 12 }} role="status">{wait}</div> : !rowKeys.length ? <div className="av4-note" style={{ padding: 12 }}>Nothing in these dates{f.d || f.g || f.t || f.r ? ' for these filters' : ''}.</div> : (
         <div className="av4-scroll">
           <table className="ak-table av4-tbl av4-antbl">
             {view === 'month' ? (
@@ -187,7 +222,7 @@ export function IvMonthsPanel({ w, onDrill }) {
               </>
             ) : (
               <>
-                <thead><tr><th>{`${label} · ${(kindsAll.find(([k]) => k === metric) || [])[1]}`}</th>{months.map((mo) => <th key={mo} className="num">{mo}</th>)}<th className="num">6 months</th></tr></thead>
+                <thead><tr><th>{`${label} · ${(kindsAll.find(([k]) => k === metric) || [])[1]}`}</th>{months.map((mo) => <th key={mo} className="num">{mo}</th>)}<th className="num">Total</th></tr></thead>
                 <tbody>
                   {rowKeys.map((rk) => {
                     const mine = shown.filter((c) => c[by] === rk && kindOf(c) === metric);

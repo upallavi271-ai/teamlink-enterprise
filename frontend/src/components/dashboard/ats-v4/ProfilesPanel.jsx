@@ -31,7 +31,7 @@ export default function ProfilesPanel({ w: whole, onDrill }) {
   const shown = all ? rows : rows.slice(0, TOP);
   const num = (o) => (o && o.v && o.drill ? <button type="button" className="av4-n" onClick={() => onDrill(o.drill)}>{fmt(o.v)}</button> : <span className="av4-dash">{fmt(o && o.v)}</span>);
   return (
-    <Panel title={`${w.title} · ${w.word}`} sub="Unique: one client only. Repeated: the same profile with more than one client." icon="users" className="av4-an">
+    <Panel title={`${w.title} · ${w.word}`} sub="Unique: one client only. Repeated: the same profile with more than one client. Times used: one person on 2 requirements is counted 2 times." icon="users" className="av4-an">
       {depts.length > 1 && (
         <select value={dept} onChange={(e) => { setDept(e.target.value); setOpen(null); }} aria-label="Department" style={{ width: 'auto', maxWidth: '100%', marginBottom: 10 }}>
           <option value="">All departments: {fmt(whole.total.unique.v)} unique, {fmt(whole.total.repeat.v)} repeated</option>

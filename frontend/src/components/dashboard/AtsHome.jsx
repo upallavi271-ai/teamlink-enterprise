@@ -664,7 +664,8 @@ export default function AtsHome() {
   };
   const overlays = (
     <>
-      {drill && <HomeDrill listUrl={LIST_URL} params={params} setId={drill} onClose={() => setDrill(null)} onSaved={() => { fresh.current = true; setReload((n) => n + 1); }} />}
+      {/* a number may carry its own dates: { set, params } (the Team & department results box) */}
+      {drill && <HomeDrill listUrl={LIST_URL} params={drill.params ? { ...params, ...drill.params } : params} setId={drill.set || drill} onClose={() => setDrill(null)} onSaved={() => { fresh.current = true; setReload((n) => n + 1); }} />}
       {cand && <CandidateDrawer candidateId={cand.candidateId} applicationId={cand.applicationId} user={user} onClose={() => setCand(null)} onChanged={() => {}} />}
       {data && !asUser && <FirstTour user={user} layout={data.layout} />}
     </>
