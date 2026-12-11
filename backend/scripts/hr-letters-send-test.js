@@ -71,6 +71,14 @@ const clean = (m) => { const w = words(m); for (const bad of [/undefined/, /NaN/
   for (const t of ['Anusha Reddy', 'Appointment as HR-Recruiter', '7 April 2025', 'Ravi Kumar, Senior Team Leader', '3 months from the date of joining', '7 days during probation / 1 month after confirmation', 'Rs. 3,00,000', '10 April 2025']) assert.ok(w.includes(t), `appointment: ${t}`);
   assert.ok(out.model.annexure.table.length >= 6 && out.model.accept === 'Anusha Reddy');
   assert.ok(/salary is not set/i.test((await HL.pdfFor(bare.id, 'appointment')).error));
+  // the employee's own copy: dated the day of joining, with the first pay Payroll holds
+  const mine = await HL.ownAppointment(anu.id);
+  assert.equal(mine.facts.letterDate, '2025-04-07');
+  assert.equal(Number(mine.facts.salary.ctc), 300000);
+  const myModel = HL.modelOf('appointment', mine.facts, {});
+  assert.equal(myModel.date, '7 April 2025');
+  assert.ok(/salary is not set/i.test((await HL.ownAppointment(bare.id)).why));
+  assert.ok(/intern/i.test((await HL.ownAppointment(intern.id)).why));
   assert.ok(/intern/i.test((await HL.pdfFor(intern.id, 'appointment')).error));
   ok('appointment letter: name, designation, manager, joining date, probation, notice, pay and annexure from the record; refused without salary, for an intern');
 

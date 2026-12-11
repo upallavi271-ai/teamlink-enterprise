@@ -371,6 +371,52 @@ async function myOfferLetter(employee) {
   return { ...gate, signedAt: signed ? signed.uploadedAt : null, esignReady: !!esignReady };
 }
 
+// My Profile -> "Your appointment letter": a copy HR filed (sent or uploaded) wins; with none it is made from the record, under the
+// same rule as the offer letter (joined, profile 100%). Nothing for interns, or for someone who has left with no copy on file.
+const APPOINTMENT_TYPES = ['Appointment Letter', 'TL Appointment Letter'];
+const filedAppointment = (employeeId) => prisma.employeeDocument.findFirst({ where: { employeeId, docType: { in: APPOINTMENT_TYPES } }, orderBy: { uploadedAt: 'desc' } });
+async function myAppointmentLetter(employee) {
+  if (await filedAppointment(employee.id)) return { ok: true };
+  if (employee.employeeType === 'Intern' || ['Relieved', 'Exited', 'Terminated'].includes(employee.employmentStatus)) return null;
+  const gate = require('../utils/offerLetterMail').selfDownloadGate(employee, completionPct(employee)); // eslint-disable-line global-require
+  if (!gate.ok) return { ok: false, why: gate.why.replace(/offer letter/g, 'appointment letter') };
+  const own = await require('../utils/hrLetters').ownAppointment(employee.id); // eslint-disable-line global-require
+  if (own.why) return { ok: false, why: /salary/i.test(own.why) ? 'Your salary is not on record yet. HR will add it.' : own.why };
+  return { ok: true };
+}
+
+router.get('/me/appointment-letter/pdf', async (req, res, next) => {
+  try {
+    const employee = await prisma.employee.findUnique({ where: { userId: req.user.id } });
+    if (!employee) return res.status(404).json({ error: 'No employee record linked to this account' });
+    const state = await myAppointmentLetter(employee);
+    if (!state || !state.ok) return res.status(409).json({ error: (state && state.why) || 'There is no appointment letter for you.' });
+    const filed = await filedAppointment(employee.id);
+    const full = filed ? attachments.resolveStored(filed.file) : null;
+    let pdf;
+    let name;
+    let type = 'application/pdf';
+    if (full) {
+      pdf = require('fs').readFileSync(full); // eslint-disable-line global-require
+      name = filed.fileName;
+      type = filed.mime || type;
+    } else {
+      const HL = require('../utils/hrLetters'); // eslint-disable-line global-require
+      const own = await HL.ownAppointment(employee.id);
+      if (own.why) return res.status(409).json({ error: own.why });
+      const made = await HL.pdfFor(employee.id, 'appointment', {}, own.facts);
+      if (made.error) return res.status(made.status || 409).json({ error: made.error });
+      pdf = made.pdf;
+      name = made.fileName;
+    }
+    await logAudit({ userId: req.user.id, action: 'Appointment letter downloaded by the employee', entity: 'Employee', entityId: employee.id, toValue: `${employee.name} (${employee.employeeCode})` });
+    res.setHeader('Content-Type', type);
+    res.setHeader('Content-Disposition', `attachment; filename="${String(name).replace(/[^\w .()-]/g, '_')}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(pdf);
+  } catch (err) { return next(err); }
+});
+
 router.get('/me', async (req, res) => {
   const employee = await prisma.employee.findUnique({ where: { userId: req.user.id }, include: { reportingManager: true } });
   if (!employee) return res.status(404).json({ error: 'No employee record linked to this account' });
@@ -433,6 +479,7 @@ router.get('/me', async (req, res) => {
     channels: { sms: await empVerify.smsChannel() },
     // My Profile -> "Your offer letter": ready, or the plain words for what is still missing
     offerLetter: await myOfferLetter(employee),
+    appointmentLetter: await myAppointmentLetter(employee).catch(() => null),
     exitLetters: await myExitLetters(employee).catch(() => null),
   });
 });

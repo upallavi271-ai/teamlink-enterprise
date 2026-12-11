@@ -205,7 +205,7 @@ function modelOf(kind, f, i) {
   const meta = KINDS[kind];
   const sign = { company: co, name: f.signatory.signatoryName, title: f.signatory.signatoryTitle, png: f.signatory.png || null };
   const base = {
-    kind, title: meta.title.toUpperCase(), company: f.company, date: longDay(today()), dateAlign: 'left',
+    kind, title: meta.title.toUpperCase(), company: f.company, date: longDay(f.letterDate || today()), dateAlign: 'left',
     to: [f.name, f.code ? `Employee Code: ${f.code}` : null, ...f.address].filter(Boolean),
     heading: null, subject: null, salutation: `Dear ${f.first},`, sign,
     fileName: `${meta.docType} - ${f.name}${f.code ? ` (${f.code})` : ''}.pdf`,
@@ -394,4 +394,16 @@ async function send(employeeId, kind, typed, actor, { to: typedTo } = {}) {
 // A filed copy of a pay letter is only for the person and the HR desk. access = { self, desk }
 const payLetterHidden = (access, doc) => !!doc && doc.docName === GENERATED && PAY_LETTER_TYPES.includes(doc.docType) && !access.self && !access.desk;
 
-module.exports = { KINDS, SETTINGS_KEY, PAY_LETTER_TYPES, factsFor, recordBlocker, inputBlocker, modelOf, endOfMonths, pdfFor, listFor, send, sendEnabled, payLetterHidden };
+// THE EMPLOYEE'S OWN APPOINTMENT LETTER (founder 2026-12-11: every employee sees it in their own login, like the offer letter).
+// It is about the day of joining: dated that day, with the first pay Payroll holds, so a later raise does not rewrite it.
+// HR's own Preview / Send are unchanged. -> { why } (cannot be made) | { facts }
+async function ownAppointment(employeeId) {
+  const f = await factsFor(employeeId);
+  if (!f) return { why: 'Employee not found.' };
+  const first = [...f.versions].reverse().find((v) => Number(v.ctc) > 0 || Number(v.stipend) > 0);
+  const facts = { ...f, salary: first || f.salary, letterDate: f.joined };
+  const why = recordBlocker('appointment', facts);
+  return why ? { why } : { facts };
+}
+
+module.exports = { ownAppointment, KINDS, SETTINGS_KEY, PAY_LETTER_TYPES, factsFor, recordBlocker, inputBlocker, modelOf, endOfMonths, pdfFor, listFor, send, sendEnabled, payLetterHidden };

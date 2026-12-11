@@ -62,6 +62,8 @@ export default function MyProfile() {
   // "Your offer letter": the PDF, from the employee's own login (the server checks: profile 100% + joining date reached)
   const [olBusy, setOlBusy] = useState(false);
   const [olError, setOlError] = useState('');
+  const [apBusy, setApBusy] = useState(false);
+  const [apError, setApError] = useState('');
   // the relieving letter / service certificate HR issued: the file route checks it is this employee's own
   const [xlBusy, setXlBusy] = useState('');
   const [xlError, setXlError] = useState('');
@@ -95,6 +97,25 @@ export default function MyProfile() {
       setEsignBusy(false);
       setEsignError(e.response?.data?.error || 'Aadhaar signing could not start. Please try again later.');
     }
+  }
+
+  async function downloadAppointmentLetter() {
+    setApBusy(true); setApError('');
+    try {
+      const res = await api.get('/employees/me/appointment-letter/pdf', { responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Appointment-letter-${employee?.employeeCode || 'me'}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) {
+      let text = 'Your appointment letter could not be downloaded. Please try again.';
+      try { text = JSON.parse(await e.response.data.text()).error || text; } catch { /* keep the plain words */ }
+      setApError(text);
+    } finally { setApBusy(false); }
   }
 
   async function downloadOfferLetter() {
@@ -283,6 +304,18 @@ export default function MyProfile() {
           )}
           {esignError && <div className="error-text" style={{ marginTop: 8 }}>{esignError}</div>}
           {olError && <div className="error-text" style={{ marginTop: 8 }}>{olError}</div>}
+        </div>
+      )}
+
+      {employee.appointmentLetter && (
+        <div className="card section">
+          <h3>Your appointment letter</h3>
+          {employee.appointmentLetter.ok ? (
+            <button type="button" className="btn btn-primary" disabled={apBusy} onClick={downloadAppointmentLetter}>{apBusy ? 'Preparing…' : 'Download appointment letter'}</button>
+          ) : (
+            <div className="small-muted">{employee.appointmentLetter.why}</div>
+          )}
+          {apError && <div className="error-text" style={{ marginTop: 8 }}>{apError}</div>}
         </div>
       )}
 
