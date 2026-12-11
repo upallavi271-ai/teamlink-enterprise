@@ -73,7 +73,7 @@ function uploadXls(rows) {
 function uploadName(month, date, count) {
   const brand = String(process.env.COMPANY_KEY || '').replace(/[^A-Za-z0-9]+/g, '').toUpperCase() || 'Tmlink';
   const m = /^\d{2}(\d{2})-(\d{2})-(\d{2})$/.exec(date || '');
-  const when = m ? `${m[3]}${MONTHS[Number(m[2]) - 1].toLowerCase()}${m[1]}` : `${month}-`;
+  const when = m ? `${m[3]}${MONTHS[Number(m[2]) - 1].toLowerCase()}${m[1]}` : `${MONTHS[Number(month.slice(5)) - 1].toLowerCase()}${month.slice(2, 4)}-`;
   return `${when}${count}${brand}Salary.xls`;
 }
 
