@@ -29,7 +29,6 @@ import EmployeeStatusTag from '../components/EmployeeStatusTag.jsx';
 import { employeeStatusField } from '../hrStatus';
 // Payroll cycle (2026-10-12): a payroll month is shown with its NAME and its DATES.
 import PayrollCycleCard from '../components/payroll/PayrollCycleCard.jsx';
-import PayrollPrecheck from '../components/payroll/PayrollPrecheck.jsx';
 import { PayrollMonthSelect, useSuggestedMonth, monthHeading, usePayrollCycle } from '../components/payroll/payrollCycleUi.jsx';
 
 const thisMonth = () => new Date().toISOString().slice(0, 7);
@@ -906,8 +905,6 @@ function ProcessTab({ canRun, canSeeRuns }) {
           <PayrollMonthSelect value={month} onChange={(m) => { setMonth(m); setBoardKey((k) => k + 1); }} />
         </div>
         {error && <div className="error-text">{error}</div>}
-        {/* What to settle before calculating: leaves still waiting, days absent with no leave, LOP summary. */}
-        {canRun && <PayrollPrecheck month={month} />}
       </PanelPad>
 
       <PayrollRunBoard month={month} reloadKey={boardKey} onChanged={loadRuns} />

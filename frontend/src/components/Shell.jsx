@@ -44,7 +44,7 @@ import { useOmniEntry } from './outreach/useOmniChildren.js';
 import OmniTopChips from './omni/OmniTopChips.jsx';
 import './ShellPhone.css';
 import api from '../api';
-import { t, useLang, LanguagePicker, syncFromServer } from '../i18n.jsx'; // English / Telugu / Hindi (market wave 13.06)
+import { t, useLang } from '../i18n.jsx';
 import AiCallOfferHost from './aicalling/AiCallOfferHost.jsx'; // "Tell them with the AI assistant?" after a Shortlisted move / an interview booking
 import './MobileNav.css';
 
@@ -93,10 +93,10 @@ export default function Shell() {
   // English screens looked broken), and the frame does not ask the server for staff things it may not open (language, client names, stage names,
   // today's tasks, the AI assistant): each of those was refused by the client wall on every page.
   const postsClient = isPostsOnlyClient(user);
-  const [lang, setLangTo] = useLang(); // the whole frame re-draws in the chosen language
-  useEffect(() => { if (postsClient && lang !== 'en') setLangTo('en', { save: false }); }, [postsClient, lang]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [lang, setLangTo] = useLang();
+  // no language drop-down any more (founder, 11 Dec 2026): anyone who had picked Telugu or Hindi goes back to English
+  useEffect(() => { if (lang !== 'en') setLangTo('en', { save: false }); }, [lang]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setAppIdentity(postsClient); return () => setAppIdentity(false); }, [postsClient]); // the client installs "TeamLink Social Posts" (pwa.js)
-  useEffect(() => { if (user && user.id && !postsClient) syncFromServer(api); }, [user && user.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   // The TeamLink Job Portal is its own application; its URL is JOB_PORTAL_URL
@@ -396,7 +396,6 @@ export default function Shell() {
             <b>{user?.name}</b>
             <span>{workRoleLabel(user, ['hrms', 'ats', 'accounts'].includes(section) ? section : undefined)}</span>
           </div>
-          {!postsClient && <LanguagePicker compact />}
           <button type="button" className="btn btn-sm" onClick={logout}>{t('Sign out')}</button>
         </div>
       </aside>
@@ -453,7 +452,6 @@ export default function Shell() {
             {/* Admin health dot: system problems only (dashboard review #2). */}
             {hasAtsWork(user) && <HealthDot />}
             <div className="avatar">{initials(user?.name)}</div>
-            {!postsClient && <span className="tb-lang"><LanguagePicker compact /></span>}
             <button className="btn btn-ghost btn-sm tb-signout" onClick={logout}>{t('Sign out')}</button>
           </div>
         </div>

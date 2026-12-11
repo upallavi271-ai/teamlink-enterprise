@@ -3,7 +3,6 @@ import api from '../../../api';
 import BranchesPanel from '../BranchesPanel.jsx';
 import PhoneAppZ from './PhoneAppZ.jsx'; // 15.13: the installable app, ATS shortcuts, store details (ATS wave 2 Z)
 import { Notice, Section, Table, useLoad, useAction, Field, row } from '../kit.jsx';
-import { translations, LanguagePicker } from '../../../i18n.jsx';
 
 // ATS settings -> Organisation: branches (05.11), seats and plan (13.12), currencies (13.07), languages (13.06).
 function Seats() {
@@ -47,16 +46,6 @@ function Currency() {
     </Section>
   );
 }
-function Languages() {
-  const u = useLoad('/ats-plus/i18n/usage');
-  return (
-    <Section title="Languages" note="English stays the default. Each person picks English, Telugu or Hindi at the bottom of the menu (it follows their login); the candidate pages (pre-boarding, privacy notice) have the same switch.">
-      <div style={row}><span>Your language:</span><LanguagePicker /></div>
-      <div className="small-muted" style={{ marginTop: 6 }}>Words translated: Telugu {Object.keys(translations.te).length}, Hindi {Object.keys(translations.hi).length}. Words with no translation stay in English.</div>
-      {u.data && <div className="small-muted">People using: English {u.data.usage.en}, Telugu {u.data.usage.te}, Hindi {u.data.usage.hi} (those who changed it).</div>}
-    </Section>
-  );
-}
 export default function OrgTab() {
-  return <><BranchesPanel /><Seats /><Currency /><Languages /><PhoneAppZ /></>;
+  return <><BranchesPanel /><Seats /><Currency /><PhoneAppZ /></>;
 }
