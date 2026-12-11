@@ -17,6 +17,7 @@ const registry = require('./registry');
 const confirmations = require('./confirmations');
 const perm = require('./permissions');
 const llm = require('./intent/llm');
+const quickPlan = require('./quickPlan');
 const aiAccess = require('../utils/aiAccess');
 const sandbox = require('../utils/sandbox');
 
@@ -62,6 +63,11 @@ agentRouter.post('/do', async (req, res, next) => {
     const voice = aiAccess.voiceOf(body);
     if (voice && !req.user.ai.voice) {
       return res.status(403).json({ error: 'Your role cannot use voice input with the AI Agent. Type the request instead.', code: 'ai_voice_denied' });
+    }
+    // approve / reject a leave, a ticket, a task: read by rule in /agent/plan. Handed over at once, so the words inside them
+    // ("a task to call the client") are not taken for another action here
+    if (message && !body.choices && quickPlan.kindOf(message)) {
+      return res.json({ kind: 'unhandled', message: 'I could not prepare that just now. Nothing was changed.', options: [] });
     }
     const model = await llm.make().catch(() => null);
     const out = await pipeline.run({

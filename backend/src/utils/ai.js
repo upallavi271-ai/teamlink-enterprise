@@ -40,6 +40,9 @@ function chatTimeoutMs() {
   const n = Number(process.env.OLLAMA_TIMEOUT_MS);
   return Number.isFinite(n) && n >= 10000 ? n : 600000;
 }
+// The web server gives up at 60 seconds. A screen that is waiting passes these to chat()/chatJson(), so the person always gets an answer
+// or a plain reason instead of a bare failure; waitMs is how long it may wait for a live AI voice call to end first.
+const SCREEN_LIMIT = Object.freeze({ timeoutMs: 40000, waitMs: 3000 });
 const STATUS_TIMEOUT_MS = 3000;
 const STATUS_CACHE_MS = 15000;
 const CLAUDE_MAX_TOKENS = 1024;
@@ -401,5 +404,5 @@ async function checkStatus() {
 function resetStatusCache() { statusCache = null; }
 
 module.exports = {
-  chat, chatJson, checkStatus, resetStatusCache, provider, parseJsonLoose, AiError, OLLAMA_OFFLINE, setTestProviders,
+  SCREEN_LIMIT, chat, chatJson, checkStatus, resetStatusCache, provider, parseJsonLoose, AiError, OLLAMA_OFFLINE, setTestProviders,
 };

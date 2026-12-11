@@ -23,6 +23,7 @@ const { areaOf, topicOf } = require('../utils/aiFacts');
 const {
   ACTIONS, ACTION_BY_NAME, ALLOWED_ACTIONS, availableActions, routeActions, buildContext, idsFromParams, planPrompt,
 } = require('../utils/agentActions');
+const quickPlan = require('../ai/quickPlan');
 const { sanitizeHistory, limitFor } = require('./assistant');
 const aiAccess = require('../utils/aiAccess');
 
@@ -112,11 +113,25 @@ router.post('/plan', async (req, res) => {
     return res.json(clarify('There is nothing the agent can do for your login yet — your role has none of the supported actions.'));
   }
   const canList = usable.map((a) => a.label.toLowerCase()).join(', ');
+  // Approve / reject a leave, raise a ticket, give a task: read by rule, not by the model (ai/quickPlan.js).
+  let out = null;
+  const quick = quickPlan.kindOf(message);
+  if (quick === 'waiting_leaves') {
+    const list = quickPlan.read(quick, ctx, message);
+    return res.json(clarify(list.ask, list.options || []));
+  }
+  if (quick && usable.some((a) => a.name === quick)) {
+    const got = quickPlan.read(quick, ctx, message);
+    if (got.ask) return res.json(clarify(got.ask, got.options || []));
+    out = { action: quick, params: got.params };
+  } else if (quick === 'approve_leave' || quick === 'reject_leave') {
+    return res.json(clarify('There is no leave request waiting for your decision right now.'));
+  }
   // What is the message about? If it is plainly about something this login
   // cannot do at all (a TL asking to post an announcement), say so without
   // asking the model — faster, and nothing for it to get wrong.
   const intent = routeActions(ACTIONS, [message]);
-  if (intent.length < ACTIONS.length && !intent.some((a) => usable.includes(a))) {
+  if (!out && intent.length < ACTIONS.length && !intent.some((a) => usable.includes(a))) {
     return res.json(clarify(`Your role cannot ${intent.map((a) => a.label.toLowerCase()).join(' or ')}, so I can't prepare that. What I can do: ${canList}.`));
   }
   // Only the families the conversation is about go into the prompt.
@@ -128,11 +143,11 @@ router.post('/plan', async (req, res) => {
     actions = [...actions.filter((a) => a.area === area), ...actions.filter((a) => a.area !== area)];
   }
 
-  let out;
-  try {
+  if (!out) try {
     const note = aiAccess.voicePromptNote(voice);
-    out = await ai.chatJson(note ? [planPrompt(ctx, actions), '', note].join(String.fromCharCode(10)) : planPrompt(ctx, actions), [...history, { role: 'user', content: message }]);
+    out = await ai.chatJson(note ? [planPrompt(ctx, actions), '', note].join(String.fromCharCode(10)) : planPrompt(ctx, actions), [...history, { role: 'user', content: message }], { timeoutMs: 35000, waitMs: 2000 });
   } catch (err) {
+    if (err instanceof ai.AiError && err.code === 'timeout') return res.json(clarify('I could not work that out quickly enough. Say it in one line with who, what and when - for example "Apply casual leave on 21 December".'));
     if (err instanceof ai.AiError) return res.status(err.status).json({ error: err.message, code: err.code });
     throw err;
   }

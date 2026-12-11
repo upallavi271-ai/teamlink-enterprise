@@ -194,7 +194,7 @@ router.post('/ask', async (req, res) => {
   const question = [message, ...history.filter((m) => m.role === 'user').slice(-2).map((m) => m.content)].join(' | ');
   const facts = await buildFacts(req.user, page, { maxChars: ai.provider() === 'claude' ? 9000 : 4500, question: topicOfFirst(message, question) });
   try {
-    const raw = await ai.chat(systemPrompt(facts.text, [aiAccess.voicePromptNote(voice), apBlind ? 'RULE: this person must never be told anything about client agreements (status, steps, dates, fees, links, signing). If asked, say agreements are not part of their role.' : ''].filter(Boolean).join('\n')), [...history, { role: 'user', content: message }]);
+    const raw = await ai.chat(systemPrompt(facts.text, [aiAccess.voicePromptNote(voice), apBlind ? 'RULE: this person must never be told anything about client agreements (status, steps, dates, fees, links, signing). If asked, say agreements are not part of their role.' : ''].filter(Boolean).join('\n')), [...history, { role: 'user', content: message }], ai.SCREEN_LIMIT);
     const { text, options } = aiAccess.splitOptions(raw);
     return res.json({
       answer: text || (options.length ? 'Which of these did you mean?' : 'I could not put an answer together for that.'),
@@ -204,6 +204,14 @@ router.post('/ask', async (req, res) => {
       ...(voice ? { heard: { text: message, confidence: voice.confidence, lang: voice.lang, low: aiAccess.isLowConfidence(voice) } } : {}),
     });
   } catch (err) {
+    // too slow: say so and offer the questions that are answered at once from the records
+    if (err instanceof ai.AiError && err.code === 'timeout') {
+      const quick = (await aiAccess.suggestedPrompts(req.user, req.user.ai)).filter((p) => !p.prefill).slice(0, 3);
+      return res.json({
+        answer: 'I could not answer that one quickly enough - open questions are slow on our own server. Questions about leave, attendance, payslips and counts are answered at once. Try one of these, or ask it in a shorter way.',
+        options: quick.map((p) => p.text), clarify: false,
+      });
+    }
     if (err instanceof ai.AiError) return res.status(err.status).json({ error: err.message, code: err.code });
     throw err;
   }

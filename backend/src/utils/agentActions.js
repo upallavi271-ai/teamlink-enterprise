@@ -348,7 +348,9 @@ async function buildContext(user, auth, { message = '', history = [], ids = {} }
         const isFinal = !pending || !steps.some((s) => s.seq > pending.seq && s.status === workflow.STEP_STATUS.WAITING
           && s.mode === workflow.MODE_REQUIRED);
         const days = r.days != null ? r.days : 1;
-        return { ...r, needsReason: isFinal && days >= threshold && ctx.leaveReasons.length > 0 };
+        // the leave screen also asks a Team Lead for a reason at their own step: without it Confirm was refused
+        const needsLeadReason = !!pending && ['TL', 'STL'].includes(pending.level) && ctx.user.role !== 'SUPER_ADMIN';
+        return { ...r, needsReason: isFinal && days >= threshold && ctx.leaveReasons.length > 0, needsLeadReason };
       });
     })());
   }
@@ -741,6 +743,9 @@ const ACTIONS = [
       if (r.needsReason) {
         approvalReason = pickOne(p.approvalReason || p.reason, ctx.leaveReasons || []);
         if (!approvalReason || !saidAnyWord(ctx, approvalReason)) return ask(`Approving ${r.days} days needs an approval reason. Which one: ${ctx.leaveReasons.join(', ')}?`);
+      } else if (r.needsLeadReason) {
+        approvalReason = str(p.approvalReason || p.reason, 300);
+        if (!approvalReason || !saidAnyWord(ctx, approvalReason)) return ask('A Team Lead approval needs a short reason. Why are you approving it?');
       }
       const who = r.employee ? r.employee.name : 'this employee';
       return pass({

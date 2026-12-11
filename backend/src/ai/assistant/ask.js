@@ -86,8 +86,34 @@ const HANDLERS = [];
 const add = (h) => HANDLERS.push(h);
 
 const isQ = (t) => /\b(how many|how much|who|which|what|show|list|count|total|number of|is there|are there|any|tell me|give me|compare|trend|status|summary|summar|report|recommend)\b|\?/.test(t);
-const mine = (t) => /\b(my|mine|i have|i am|i was|am i|do i|can i)\b/.test(t);
+const mine = (t) => /\b(my|mine|i have|i am|i was|am i|was i|do i|did i|have i|can i|i came|i come)\b/.test(t);
 const someoneElse = (t, ctx) => (ctx.names || []).length > 0 && !mine(t);
+
+// --- leave balance of a NAMED person: the Leave screen's own numbers, for the people this login may see ------------------------
+const asksBalance = (t) => /\bleaves?\b/.test(t) && /(balance|left|remaining|available|how much|how many)/.test(t);
+const balanceText = (list) => list.filter((b) => b.total != null).map((b) => `${b.type} ${b.remaining} of ${b.total}`).join(', ');
+async function screenBalances(ctx) {
+  const r = await ctx.reader.get('/leave/balances');
+  return r.ok && r.data && Array.isArray(r.data.rows) ? r.data.rows : null;
+}
+add({
+  id: 'named_leave', product: 'hrms',
+  test: (t, ctx) => ctx.names.length > 0 && !mine(t) && asksBalance(t) && !/\b(who|pending|waiting)\b/.test(t),
+  async run(ctx) {
+    const rows = await screenBalances(ctx);
+    if (!rows) return denied('Your role cannot see other people\'s leave balances.');
+    const words = ctx.names.join(' ').toLowerCase().replace(/'s\b/g, '').split(/[^a-z]+/).filter((w) => w.length > 1);
+    const hits = rows.filter((p) => { const parts = String(p.name || '').toLowerCase().split(/[^a-z]+/); return words.length && words.every((w) => parts.includes(w)); });
+    if (!hits.length) return answer(`I could not find "${ctx.names.join(' ')}" among the people you can see. Type the name as it is on the Employees screen.`, { source: 'Looked in the Leave balances you can open.', area: 'hrms' });
+    if (hits.length > 1) return answer(`${hits.length} people match: ${hits.slice(0, 6).map((p) => `${p.name} (${p.employeeCode})`).join(', ')}. Ask again with the full name.`, { source: 'Looked in the Leave balances you can open.', area: 'hrms', options: hits.slice(0, 3).map((p) => `Leave balance of ${p.name}`) });
+    const p = hits[0];
+    const list = p.balances || [];
+    return answer(balanceText(list) ? `${p.name}'s leave balance: ${balanceText(list)}.` : `${p.name} has no leave balance on the Leave screen.`, {
+      numbers: list.filter((b) => b.total != null).map((b) => ({ label: `${b.type} left`, value: b.remaining })),
+      source: 'The same numbers as Leave & Holidays > Balances.', area: 'hrms',
+    });
+  },
+});
 
 // --- my leave / attendance / payslip / timesheet (an employee's own, via the existing read tools) -------------------------------
 add({
@@ -97,7 +123,10 @@ add({
     const r = await runTool(ctx.user, 'my_leave', {});
     if (r.denied || r.notApplicable) return denied(r.denied ? 'Your role cannot read leave records.' : 'Your login has no employee record, so there is no personal leave to read.');
     if (r.error) return null;
-    const bal = r.balances || [];
+    // the Leave screen's own numbers where it can be read: it also fills the balance of someone who has no row yet
+    const rows = await screenBalances(ctx);
+    const onScreen = rows && rows.find((p) => p.employeeId === ctx.user.employeeId);
+    const bal = onScreen ? onScreen.balances.filter((b) => b.total != null).map((b) => ({ type: b.type, entitlement: b.total, remaining: b.remaining })) : (r.balances || []);
     const text = bal.length
       ? `Your leave balance: ${bal.map((b) => `${b.type} ${b.remaining} of ${b.entitlement}`).join(', ')}. ${r.pendingCount ? `${r.pendingCount} request(s) are waiting for a decision.` : 'Nothing is waiting for a decision.'}`
       : 'There is no leave balance on your record yet.';
@@ -109,12 +138,25 @@ add({
 });
 add({
   id: 'my_attendance', self: true, product: 'hrms',
-  test: (t) => mine(t) && /(attendance|late|present|absent|punch|check.?in)/.test(t),
+  test: (t) => mine(t) && /(attendance|\blate\b|\blates\b|\blately\b|late.?com|present|absent|punch|check.?in)/.test(t),
   async run(ctx) {
     const month = ctx.period.month || ctx.today.slice(0, 7);
     const r = await runTool(ctx.user, 'my_attendance', { month });
     if (r.denied || r.notApplicable) return denied(r.denied ? 'Your role cannot read attendance.' : 'Your login has no employee record, so there is no personal attendance to read.');
     if (r.error) return null;
+    if (/\blate\b|\blates\b|late.?com/.test(ctx.t)) {
+      const [y, m] = month.split('-').map(Number);
+      const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      const d = await ctx.reader.get(`/attendance/my-days?from=${month}-01&to=${month}-${last}`);
+      if (d.ok && d.data && d.data.hasEmployee) {
+        const late = require('../../utils/lateCounts').countOf(d.data.rows); // eslint-disable-line global-require
+        const name = `${MONTH_NAMES[m - 1]} ${y}`;
+        return answer(late.late ? `You came late on ${late.late} day(s) in ${name}: ${late.days.map((x) => niceDate(x.date)).join(', ')}.` : `You have no late coming in ${name}.`, {
+          numbers: [{ label: 'Late days', value: late.late }, { label: 'Of which approved', value: late.approved }],
+          source: 'The same count as your My Attendance screen.', area: 'hrms',
+        });
+      }
+    }
     const c = r.byStatus || {};
     const parts = Object.entries(c).map(([k, v]) => `${v} ${k.toLowerCase()}`);
     return answer(r.markedDays ? `In ${month} you have ${r.markedDays} marked day(s): ${parts.join(', ')}.` : `No attendance is marked for you in ${month} yet.`, {
@@ -168,7 +210,7 @@ add({
 // --- who is on leave / pending leave ---------------------------------------------------------------------------------------------------------------------------------
 add({
   id: 'pending_leave', product: 'hrms',
-  test: (t) => /(pending|waiting|awaiting).*(leave|approval|decision)|approvals? (waiting|pending)|what.*waiting for (me|my)/.test(t),
+  test: (t) => /(pending|waiting|awaiting).*(leave|approval|decision)|approvals? (waiting|pending)|what.*waiting for (me|my)|\bleaves?\b[^.?]*\b(pending|waiting|awaiting)\b/.test(t),
   async run(ctx) {
     const r = await runTool(ctx.user, 'hr_pending_approvals', {});
     if (r.denied) return denied('Your role cannot see the approvals queue.');
@@ -185,16 +227,19 @@ add({
   test: (t) => /(on leave|who.*(leave|off)|leave (today|tomorrow|this week)|is anyone off|anyone on leave|how many.*(leave|off))/.test(t) && !mine(t),
   async run(ctx) {
     const p = ctx.period;
-    const r = await runTool(ctx.user, 'who_is_on_leave', { from: p.from, to: p.to });
+    // ON LEAVE means APPROVED leave: cancelled and rejected requests are not leave; requests still waiting are said separately
+    const r = await runTool(ctx.user, 'who_is_on_leave', { from: p.from, to: p.to, status: 'Approved' });
+    const waiting = await runTool(ctx.user, 'who_is_on_leave', { from: p.from, to: p.to, status: 'Pending' });
     if (r.denied) return denied('Your role cannot see other people\'s leave.');
     if (r.error) return null;
     const reqs = r.requests || [];
-    const names = [...new Set(reqs.map((x) => x.name))];
+    const names = r.people || [...new Set(reqs.map((x) => x.name))];
     const text = reqs.length
       ? `${names.length} ${names.length === 1 ? 'person is' : 'people are'} on leave ${p.label}: ${names.slice(0, 12).join(', ')}${names.length > 12 ? ' and more' : ''}.`
-      : `Nobody is on leave ${p.label} (in the part of the company you can see).`;
-    return answer(text, {
-      numbers: [{ label: 'People on leave', value: names.length }, { label: 'Requests', value: reqs.length }],
+      : `Nobody is on approved leave ${p.label} (in the part of the company you can see).`;
+    const asked = (waiting.people || []).length;
+    return answer(`${text}${asked ? ` ${asked} more ${asked === 1 ? 'has' : 'have'} applied and ${asked === 1 ? 'is' : 'are'} waiting for a decision.` : ''}`, {
+      numbers: [{ label: 'People on leave', value: names.length }, { label: 'Waiting for a decision', value: asked }],
       rows: reqs.slice(0, 12).map((x) => [x.name, x.type, `${x.fromDate}${x.toDate !== x.fromDate ? ` to ${x.toDate}` : ''}`, x.status]),
       source: `Read from Leave & Holidays requests overlapping ${p.from === p.to ? p.from : `${p.from} to ${p.to}`}. Your area: ${scopeText(ctx.user, 'hrms')}.`, area: 'hrms',
     });
@@ -257,11 +302,15 @@ add({
     if (r.denied) return denied('Your role cannot see the headcount.');
     if (r.error) return null;
     const st = Object.fromEntries((r.byStatus || []).map((x) => [x.name, x.count]));
-    const working = (st.Active || 0) + (st['Notice Period'] || 0);
-    const depts = (r.byDepartment || []).filter((d) => !/zztest|^\(none\)$/i.test(d.name));
-    const text = `${num(working)} people are working now (${num(st.Active || 0)} active, ${num(st['Notice Period'] || 0)} on notice). ${num(r.total)} records are on file in total, including ${num((st.Relieved || 0) + (st.Exited || 0))} who have left.`;
+    const left = (st.Relieved || 0) + (st.Exited || 0);
+    const working = r.total - left; // everybody who has not left: active, on probation, on notice
+    const probation = st['On Probation'] || 0;
+    const exiting = st['Exit Process'] || 0;
+    const others = working - (st.Active || 0) - probation - (st['Notice Period'] || 0) - exiting;
+    const depts = (r.workingByDepartment || []).filter((d) => !/zztest|^\(none\)$/i.test(d.name));
+    const text = `${num(working)} people are working now (${num(st.Active || 0)} active${probation ? `, ${num(probation)} on probation` : ''}, ${num(st['Notice Period'] || 0)} on notice${exiting ? `, ${num(exiting)} in exit process` : ''}${others > 0 ? `, ${num(others)} other` : ''}). ${num(r.total)} records are on file in total, including ${num(left)} who have left.`;
     return answer(text, {
-      numbers: [{ label: 'Working now', value: working }, { label: 'Active', value: st.Active || 0 }, { label: 'Notice period', value: st['Notice Period'] || 0 }, { label: 'Left (relieved / exited)', value: (st.Relieved || 0) + (st.Exited || 0) }],
+      numbers: [{ label: 'Working now', value: working }, { label: 'Active', value: st.Active || 0 }, ...(probation ? [{ label: 'On probation', value: probation }] : []), { label: 'Notice period', value: st['Notice Period'] || 0 }, { label: 'Left (relieved / exited)', value: left }],
       rows: depts.slice(0, 10).map((d) => [d.name, d.count]),
       source: `Counted from Employee records (all statuses). Your area: ${scopeText(ctx.user, 'hrms')}.`, area: 'hrms',
     });
@@ -677,8 +726,9 @@ async function tryAnswer(user, auth, message, { now = new Date() } = {}) {
   const ctx = {
     user, reader: makeReader(auth), t: ` ${t} `, text: raw, analysis, names, today: ymd(now), period: periodOf(raw, now),
   };
-  const NOT_NAMES = /^(today|tomorrow|yesterday|week|month|this|last|next|left|remaining|balance|available|total|many|much|every|everyone|everybody|employees?|people|staff|all|now|current|currently|status|summary|report|overview|pending|open|late|absent|present|there|here|ours|us|we)$/i;
-  ctx.names = names.filter((n) => !NOT_NAMES.test(n) && n.length > 1);
+  const NOT_NAMES = /^(today|tomorrow|yesterday|week|month|this|last|next|left|remaining|balance|available|total|many|much|every|everyone|everybody|employees?|people|staff|all|now|current|currently|status|summary|report|overview|pending|open|late|absent|present|there|here|ours|us|we|my|latest|recent|payslip|payslips|pay|slip|salary|attendance|leave|leaves|casual|sick|earned|days|day|request|requests|approved|waiting)$/i;
+  // ordinary words are not names: "latest payslip" is nobody, "Kiran's leave" is Kiran
+  ctx.names = names.map((n) => String(n).split(/\s+/).filter((w) => !NOT_NAMES.test(w.replace(/['’]s$/i, ''))).join(' ')).filter((n) => n.length > 1);
 
   const selfOnly = perm.isSelfServiceOnly(user);
   // An employee asking about SOMEONE ELSE's leave, attendance or pay: no.

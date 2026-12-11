@@ -557,18 +557,19 @@ const READ_TOOLS = [
       const where = { ...employeeWhere(user) };
       if (input.department) where.department = input.department;
       const rows = await prisma.employee.findMany({
-        where,
+        where: require('./systemAccounts').withoutSystemAccounts(where), // eslint-disable-line global-require
         select: { department: true, employmentStatus: true, designation: true },
       });
-      const tally = (key) => {
+      const tally = (key, list = rows) => {
         const m = {};
-        rows.forEach((r) => { const k = r[key] || '(none)'; m[k] = (m[k] || 0) + 1; });
+        list.forEach((r) => { const k = r[key] || '(none)'; m[k] = (m[k] || 0) + 1; });
         return Object.entries(m).sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count }));
       };
       return {
         total: rows.length,
         byStatus: tally('employmentStatus'),
         byDepartment: tally('department'),
+        workingByDepartment: tally('department', rows.filter((r) => !['Relieved', 'Exited'].includes(r.employmentStatus))),
         byDesignation: tally('designation'),
       };
     },
@@ -677,13 +678,13 @@ const READ_TOOLS = [
           ...(input.status ? { status: input.status } : {}),
         },
         orderBy: { fromDate: 'asc' },
-        take: LIMIT,
       });
       return {
         from,
         to,
         total: rows.length,
-        requests: rows.map((r) => ({
+        people: [...new Set(rows.map((r) => byId.get(r.employeeId)?.name))],
+        requests: rows.slice(0, LIMIT).map((r) => ({
           name: byId.get(r.employeeId)?.name,
           employeeCode: byId.get(r.employeeId)?.employeeCode,
           department: byId.get(r.employeeId)?.department,
@@ -710,6 +711,7 @@ const READ_TOOLS = [
 
       const where = employeeWhere(user);
       const out = { profilesAwaitingReview: [], leaveAwaitingDecision: [], editAccessRequests: [] };
+      const counts = { profiles: 0, leave: 0, editAccess: 0 }; // everything waiting, however many are listed
 
       if (mayEmployees) {
         const submitted = await prisma.employee.findMany({
@@ -732,6 +734,8 @@ const READ_TOOLS = [
         out.editAccessRequests = unlock.map((e) => ({
           name: e.name, employeeCode: e.employeeCode, reason: e.unlockRequestReason || null,
         }));
+        counts.profiles = await prisma.employee.count({ where: { ...where, pendingChanges: { not: null } } });
+        counts.editAccess = await prisma.employee.count({ where: { ...where, unlockRequestStatus: 'Pending' } });
       }
 
       if (mayLeave) {
@@ -750,13 +754,10 @@ const READ_TOOLS = [
           toDate: r.toDate,
           days: r.days,
         }));
+        counts.leave = await prisma.leaveRequest.count({ where: { employeeId: { in: visible.map((e) => e.id) }, status: 'Pending' } });
       }
 
-      out.totals = {
-        profiles: out.profilesAwaitingReview.length,
-        leave: out.leaveAwaitingDecision.length,
-        editAccess: out.editAccessRequests.length,
-      };
+      out.totals = counts;
       return out;
     },
   },

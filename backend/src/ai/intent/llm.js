@@ -37,7 +37,7 @@ async function make() {
     const tools = registry.allTools().filter((t) => t.status === 'ready');
     let out;
     try {
-      out = await ai.chatJson(promptFor(tools), [{ role: 'user', content: String(text).slice(0, 600) }]);
+      out = await ai.chatJson(promptFor(tools), [{ role: 'user', content: String(text).slice(0, 600) }], { timeoutMs: 15000, waitMs: 2000 }); // a short try: the planner is asked next
     } catch { return null; }
     if (!out || typeof out !== 'object') return null;
     const tool = tools.find((t) => t.name === out.tool);
