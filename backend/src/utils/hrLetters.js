@@ -111,7 +111,8 @@ async function factsFor(employeeId) {
     name: clean(employee.name),
     first: clean(employee.name).split(' ')[0] || 'there',
     code: clean(employee.employeeCode, 40),
-    designation: require('./joiningDesignationRule').letterTitle(clean(employee.designation)), // eslint-disable-line global-require
+    // "Employee" is the placeholder many records carry, not a job title: name the designation they joined as (as the exit letters do)
+    designation: require('./joiningDesignationRule').letterTitle([employee.designation, employee.joiningDesignation].map((v) => clean(v)).find((v) => v && !/^employee$/i.test(v)) || clean(employee.designation)), // eslint-disable-line global-require
     // the appointment letter is about the day of joining: a later promotion must not change it
     joiningDesignation: require('./joiningDesignationRule').letterTitle(clean(employee.joiningDesignation || employee.designation)), // eslint-disable-line global-require
     joiningProbationMonths: (employee.joiningDesignation && employee.joiningDesignation !== employee.designation

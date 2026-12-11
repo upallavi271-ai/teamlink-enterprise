@@ -73,6 +73,11 @@ const clean = (m) => { const w = words(m); for (const bad of [/undefined/, /NaN/
   assert.ok(/salary is not set/i.test((await HL.pdfFor(bare.id, 'appointment')).error));
   // the employee's own copy: dated the day of joining, with the first pay Payroll holds
   const mine = await HL.ownAppointment(anu.id);
+  // the placeholder "Employee" never prints when the joining designation is known
+  const was = await prisma.employee.findUnique({ where: { id: anu.id } });
+  await prisma.employee.update({ where: { id: anu.id }, data: { designation: 'Employee', joiningDesignation: 'HR-Recruiter' } });
+  assert.equal((await HL.factsFor(anu.id)).designation, 'HR-Recruiter');
+  await prisma.employee.update({ where: { id: anu.id }, data: { designation: was.designation, joiningDesignation: was.joiningDesignation } });
   assert.equal(mine.facts.letterDate, '2025-04-07');
   assert.equal(Number(mine.facts.salary.ctc), 300000);
   const myModel = HL.modelOf('appointment', mine.facts, {});
