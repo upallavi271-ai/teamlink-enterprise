@@ -31,6 +31,10 @@ const first = (t) => (H.match(t)[0] || {}).q || null;
   check('the map link is kept', map.trusted.length === 1 && /maps\.google/.test(map.reply), map);
   const hi = await H.reply({}, 'Hi sir');
   check('greeting', hi.reply === H.GREETING && !hi.ctx.handoff, hi.reply);
+  for (const [t, want] of [['Yes, I am Interested', H.INTERESTED], ['YES', H.INTERESTED], ['I ll attend tomorrow at 10 AM', H.VISIT], ['My Qualification is MCA', H.DETAILS]]) {
+    const x = await H.reply({}, t);
+    check(`live message: ${t}`, x.reply === want, x.reply);
+  }
   console.log(`${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();

@@ -4,12 +4,20 @@
 // answer. Anything the document does not cover is not guessed (the document's own rule 7): HR is asked, and the chat goes to Needs human.
 // Which numbers: those with HR department access (Omni-Channel > WhatsApp numbers). The AI on / off switch of the number stays the Admin's.
 // ---------------------------------------------------------------------------
-const { FAQ, HR_PHONE } = require('./hrFaq');
+const { FAQ, HR_PHONE, ADDRESS, MAP } = require('./hrFaq');
 
 const UNKNOWN = `Thank you for your question. I will confirm this with our HR team and get back to you. You can also call HR on ${HR_PHONE}.`;
 const GREETING = 'Hello! This is the TeamLink HR team. You can ask me about your interview, office timings, work location or the job.';
 const THANKS = 'You are welcome. All the best!';
 const NOTED = 'Thank you. I have noted your availability. Our HR team will confirm your new interview time.';
+
+// what candidates send back to our job message, which is no question (the first live chats, 2026-12-11)
+const INTERESTED = 'Thank you for your interest. Our interviews are held at our office between 9 AM and 3 PM. Which day can you attend?';
+const VISIT = `Thank you, we have noted it. Please visit our office between 9 AM and 3 PM with your updated resume.\n${ADDRESS}\nMap: ${MAP}`;
+const DETAILS = 'Thank you for sharing your details. Our HR team will review them and get back to you.';
+const isInterested = (t) => /^\s*(yes|yes+ ?(sir|madam|mam)?|(yes[ ,]*)?(i am|i'?m|im)? ?interested)\s*[.!]*\s*$/i.test(t);
+const saysWillCome = (t) => !/\?\s*$/.test(t) && /\bi\s*('|’)?\s*(will|ll|shall|am going to|can)\b.{0,20}\b(attend|come|visit)/i.test(t) && looksLikeAvailability(t);
+const aboutThemselves = (t) => !/\?\s*$/.test(t) && /^\s*(my (name|qualification|experience|current)|i am (a |an )?\w+ (graduate|fresher)|i have (done|completed|\d))/i.test(t);
 
 const isGreeting = (t) => /^\s*(hi+|hello|hey|hai|namaste|namaskaram|good (morning|afternoon|evening))(\s+(sir|madam|mam|team))?\s*[.!]*\s*$/i.test(t);
 const isThanks = (t) => /^\s*(ok(ay)?[ ,]*)?(thanks?( you)?|thank u|tq|ok(ay)?|sure|fine|bye)(\s+(sir|madam|mam))?\s*[.!]*\s*$/i.test(t);
@@ -49,6 +57,20 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     ctx.handoff = `Interview reschedule: they can come "${String(input).slice(0, 100)}"`;
     return done(NOTED);
   }
+  if (saysWillCome(input)) {
+    await save({ ...state, availability: String(input).slice(0, 200) });
+    ctx.handoff = `Coming for interview: "${String(input).slice(0, 100)}"`;
+    return done(VISIT);
+  }
+  if (isInterested(input)) {
+    await save({ ...state, askedAvailability: true });
+    return done(INTERESTED);
+  }
+  if (aboutThemselves(input)) {
+    ctx.handoff = `Sent their details: "${String(input).slice(0, 120)}"`;
+    return done(DETAILS);
+  }
+  if (/^\s*\[reaction\]\s*$/i.test(input)) return done(THANKS);
   let hits = match(input);
   if (!hits.length) {
     if (isGreeting(input)) return done(GREETING);
@@ -71,4 +93,4 @@ async function isHrNumber(numberId) {
   return (rows || []).some((a) => a.kind === 'DEPARTMENT' && String(a.refId).trim().toLowerCase() === 'hr');
 }
 
-module.exports = { reply, match, isHrNumber, UNKNOWN, GREETING, NOTED };
+module.exports = { reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS };
