@@ -116,6 +116,13 @@ function pickFrom(lines, text) {
 // the list shown is remembered (half an hour), so the next reply can pick from it
 const remember = (list, dept, state) => ({ ...state, shown: String(list).split('\n').filter((l) => l.trim()).map(titleOf).filter(Boolean).slice(0, 12), shownDept: dept, shownAt: Date.now() });
 const withoutTeaching = (list) => { const kept = String(list || '').split('\n').filter((l) => l.trim() && !TEACH_WORDS.test(l)); return kept.length ? kept.map((l, i) => l.replace(/^\s*\d+\.\s*/, `${i + 1}. `)).join('\n') : ''; };
+// the line of a list we sent that their message repeats (title - place - experience), without its number
+function quotedJob(input, history) {
+  const norm = (x) => String(x).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const said = ` ${norm(input)} `;
+  const lines = (history || []).filter((m) => m.role === 'assistant').slice(-6).flatMap((m) => String(m.content).split('\n')).filter((l) => /^\d+\. .+ - /.test(l)).map((l) => l.replace(/^\d+\.\s*/, '').trim());
+  return lines.reverse().find((l) => said.includes(` ${norm(l.split(' - ').slice(0, 2).join(' '))} `)) || null;
+}
 const anyDoubts = (te) => (te ? 'Sare andi, mee details maa daggara unnayi.\nInka emaina doubts unnaya? Unte ikkada adagandi.' : 'Okay, we have your details.\nDo you have any other doubts? Please ask us here.');
 
 function ackReply(input) {
@@ -657,6 +664,26 @@ async function answer(conv, typed, deps) {
   };
   const te = TENGLISH.test(String(input || ''));
   const mine = (st) => Object.values((st && st.answers) || {}).join(' ').slice(0, 300);
+  // THEY QUOTE A LINE OF OUR LIST and ask about it (founder 2026-12-11: "1. Assistant professor - Khammam ... more details" got "no openings in Khammam"): that job, from the ATS
+  const quoted = quotedJob(input, deps.history);
+  if (quoted) {
+    const row = await (deps.jobOf || Jobs.jobOf)(quoted).catch(() => undefined);
+    if (row !== undefined) {
+      const sp = te || !!(deps.state && deps.state.te);
+      ctx.handoff = ('An education candidate asked about the opening: ' + quoted).slice(0, 200);
+      if (!row) return { ctx, calls, written: true, reply: (sp ? 'Aa opening ippudu open lo ledu andi. Maa team check chesi cheptundi.' : 'That opening is not open any more. Our team will check and update you.') + owed };
+      // only the degree names are read out of the requirement's text: it can carry the college's name
+      const needs = DEGREES.filter(([name, re]) => name !== 'Degree' && re.test([row.education, row.qualifications].join(' '))).map(([name]) => name);
+      const mineQ = String((deps.state && deps.state.answers && deps.state.answers.qualification) || '');
+      const short = UG_DEGREE.test(mineQ) && !PG_DEGREE.test(mineQ) && (PG_POST.test(row.title) || (needs.length > 0 && !needs.includes('B.Tech')));
+      const facts = [`Role: ${row.title}${row.specialisation ? ` (${row.specialisation})` : ''}`, row.location && `Location: ${row.location}`, row.experience && `Experience: ${row.experience}`, needs.length > 0 && `Qualification: ${needs.join(' / ')}`].filter(Boolean).join('\n');
+      const pg = needs.filter((n) => n !== 'B.Tech').join(' / ');
+      const note = short
+        ? (sp ? `Gamanika: ee post ki ${pg || 'PG'} kavali andi. B.Tech tho ee post ki eligibility ledu.` : `Please note: this post needs ${pg || 'a postgraduate degree'}. With B.Tech you are not eligible for it.`)
+        : (sp ? 'Final salary interview tarvata college decide chestundi.' : 'The college decides the final salary after the interview.');
+      return { ctx, calls, written: true, reply: `${sp ? 'Ee opening details:' : 'Here are the details of this opening:'}\n${facts}\n${note}${owed}` };
+    }
+  }
   // "interested in Uttar Pradesh": answer about THAT place, say honestly when nothing is open there, and never ask the preferred location again
   const said0 = String(input || '');
   const place = PLACE_ASK.test(said0) && !/\b(not|no|vaddu|ledu)\b/i.test(said0) && !['location', 'preferred', 'confirm'].includes(deps.state && deps.state.key) && Jobs.placeOf(said0);
@@ -725,6 +752,9 @@ async function answer(conv, typed, deps) {
   }
   const record = deps.record ? await deps.record().catch(() => null) : null;
   const worry = deps.state && deps.state.key && !/^docs/.test(deps.state.key) && DOC_WORDS.test(String(input || '')) && DOC_WORRY.test(String(input || ''));
+  // a "no" from days ago does not silence today's (founder 2026-12-11: "not interested" got only "No problem."): unless we have just asked why, we ask why
+  const justAsked = (deps.history || []).filter((m) => m.role === 'assistant').slice(-2).some((m) => /why you are not interested|Enduku interest ledo/i.test(String(m.content)));
+  if (!justAsked && deps.state && (deps.state.declined || deps.state.askedAgain)) deps = { ...deps, state: { ...deps.state, declined: false, askedAgain: false } };
   const step = worry ? null : Flow.turn(input, deps.state, conv.campaignId, record);
   // they lean to IT: what the ATS really has open in IT is shown; only when there is none do we say so and talk about teaching
   if (step && step.itLean) {
@@ -790,7 +820,12 @@ ${found.list}${Flow.again(state)}` : '';
   }
   // their qualification is in (founder 2026-12-07): the openings that match it, from the ATS, before the next question; nothing is shown when none matches
   if (step && deps.state && deps.state.key === 'qualification' && step.state.key !== 'qualification' && step.state.answers.qualification && !step.search && !step.showOpen) {
-    const fit = await findJobs(step.state.answers.qualification, '').catch(() => null);
+    const found = await findJobs(step.state.answers.qualification, '').catch(() => null);
+    // judged by the qualification they have just given, not by what we knew before it (2026-12-11: B.Tech was shown "Assistant professor" posts as a match)
+    const q = String(step.state.answers.qualification);
+    const given = profileOf(q, '', NO_PG.test(q) || (UG_DEGREE.test(q) && !PG_DEGREE.test(q)));
+    const rows = found ? found.list.split('\n').filter((l) => l.trim() && (!given || fitsProfile(l, given))) : [];
+    const fit = rows.length ? { ...found, list: rows.map((l, i) => l.replace(/^\s*\d+\.\s*/, `${i + 1}. `)).join('\n') } : null;
     if (fit && fit.matched) {
       if (deps.save) await deps.save(step.state);
       const top = fit.list.split('\n').slice(0, 3).join('\n');

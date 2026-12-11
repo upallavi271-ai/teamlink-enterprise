@@ -168,4 +168,14 @@ const SAME = { school: 'teacher school', schools: 'teacher school', teaching: 't
 const covers = (list, role) => String(SAME[role.toLowerCase()] || role).toLowerCase().split(/[\s/&-]+/).some((w) => w.length > 2 && String(list).toLowerCase().includes(w));
 
 const ASKS_OPENINGS = /\b(openings?|vacanc\w*|requirements?|recruitments?|hiring|any jobs?|jobs? in|which jobs?|jobs? (available|unnaya|emaina|open)|available (jobs?|positions?|posts?))\b/i;
-module.exports = { STATE_CITIES: STATES, nearbyOf, placeOf, inPlace, departmentOf, wordsOf, rank, openJobs, ASKS_OPENINGS, ASKS_HR, hrJobs, specialityOf, specJobs, roleAsked, covers };
+// the ATS row behind a line we listed ("Assistant professor - Khammam - 0-2 yrs"): the same text, read again
+async function jobOf(text) {
+  const prisma = require('../db'); // eslint-disable-line global-require
+  const { REQUIREMENT_LIVE_STATUSES } = require('../utils/atsVocab'); // eslint-disable-line global-require
+  const rows = await prisma.requirement.findMany({ where: { status: { in: REQUIREMENT_LIVE_STATUSES }, internal: false }, orderBy: { createdAt: 'desc' }, take: 600 });
+  const norm = (x) => String(x).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const want = norm(text);
+  return rows.find((r) => norm(line({ ...r, experience: r.experience || null }, 0).replace(/^1\. /, '')) === want) || null;
+}
+
+module.exports = { jobOf, STATE_CITIES: STATES, nearbyOf, placeOf, inPlace, departmentOf, wordsOf, rank, openJobs, ASKS_OPENINGS, ASKS_HR, hrJobs, specialityOf, specJobs, roleAsked, covers };

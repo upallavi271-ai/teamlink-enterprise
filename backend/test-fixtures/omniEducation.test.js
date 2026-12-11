@@ -755,6 +755,21 @@ ${q}` }];
   const o = await Ex.reply({ campaignId: 'c1' }, 'Sneha Bharghavi', { state: st, save: async (v) => { st = v; }, history: [{ role: 'assistant', content: 'May I know your full name, please?' }], sent: [] });
   assert.match(o.reply, /Which city/); assert.doesNotMatch(o.reply, /Okay, noted/);
 }
+// founder 2026-12-11: a quoted line of our list is answered with that job, never "no openings in Khammam"
+{
+  const Ex = require('../src/omniwa/education');
+  const history = [{ role: 'assistant', content: 'Good news, these openings match your profile now:\n1. Assistant professor - Khammam - 0-2 yrs (freshers can apply)\n2. Teacher - Hyderabad' }];
+  const row = { title: 'Assistant professor', location: 'Khammam', experience: '0-2 yrs', education: 'M.Tech', qualifications: '*Some College, Khammam* M.Tech - CSE' };
+  const o = await Ex.reply({ campaignId: 'c1' }, '1. Assistant professor - Khammam - 0-2 yrs (freshers can apply)\nmay i know more details regarding this job', { state: { campaignId: 'c1', key: 'passing', answers: { name: 'K', qualification: 'B.Tech Cse' } }, save: async () => {}, history, sent: [], jobOf: async () => row });
+  assert.match(o.reply, /Location: Khammam/); assert.match(o.reply, /needs M\.Tech/); assert.doesNotMatch(o.reply, /no openings|Some College/);
+}
+// founder 2026-12-11: "not interested" after an old "no" got only "No problem." - the reason is asked
+{
+  const Ex = require('../src/omniwa/education');
+  const old = { campaignId: 'c1', key: null, done: true, declined: true, askedAgain: true, field: true, answers: { name: 'R' } };
+  const o = await Ex.reply({ campaignId: 'c1' }, 'not interested', { state: old, save: async () => {}, history: [{ role: 'assistant', content: 'Openings for you. Reply YES.' }], sent: [], openJobs: async () => null });
+  assert.match(o.reply, /why you are not interested/i, o.reply);
+}
 console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
