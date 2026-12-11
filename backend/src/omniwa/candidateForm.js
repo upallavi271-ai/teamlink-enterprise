@@ -24,7 +24,7 @@ const ensure = () => {
 };
 
 // The founder paused the form link on 2026-12-10 and asked for it again on 2026-12-11. false pauses it; links already sent keep working.
-const SEND_IN_CHAT = true;
+const SEND_IN_CHAT = false; // stopped again by the founder 2026-12-11 ("form m send cheyakuuu")
 const chatLink = (conv) => (SEND_IN_CHAT ? linkFor(conv) : Promise.resolve(null));
 
 /** The chat's own link, made the first time it is asked for. */
