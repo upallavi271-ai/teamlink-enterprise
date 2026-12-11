@@ -24,8 +24,8 @@ import {
 } from '../../components/proto.jsx';
 import { ComposeModal, Field } from '../../components/ComposeForm.jsx';
 import Combo from '../../components/Combo.jsx';
-import PeopleFilterBar, { OPENING_PEOPLE_FILTERS, peopleMatches, peopleOptions, textMatches } from '../../components/PeopleFilterBar.jsx';
-import EmployeeStatusTag, { HiddenLeftNote } from '../../components/EmployeeStatusTag.jsx';
+import PeopleFilterBar, { EMPTY_PEOPLE_FILTERS, peopleMatches, peopleOptions, textMatches } from '../../components/PeopleFilterBar.jsx';
+import EmployeeStatusTag from '../../components/EmployeeStatusTag.jsx';
 import Pager, { usePaged } from '../../components/Pager.jsx';
 import { ListEmpty } from '../../components/ui/ListFilters.jsx';
 
@@ -226,13 +226,12 @@ function SubmitIdeaModal({ ai, onClose, onSaved }) {
 function WeeklyCompliance({ data, ideas, onScore }) {
   const all = (data && data.rows) || [];
   const [open, setOpen] = useState('');
-  // ACTIVE EMPLOYEES FIRST (founder 2026-11-14): the four KT lists open with the people who are still here; Employee status shows the rest.
-  const [pf, setPf] = useState(OPENING_PEOPLE_FILTERS);
+  // Only people working now reach this screen (the server leaves out Exited and Relieved).
+  const [pf, setPf] = useState(EMPTY_PEOPLE_FILTERS);
   // This week's standing is the row's status: Met or Short of the quota.
   const statusOf = (r) => (r.met ? 'Met' : 'Short');
   const many = manyPeople(all, (r) => r.employeeId);
-  // the Employee status control is drawn only when the list holds more than one person (so it is applied only then)
-  const rows = all.filter((r) => peopleMatches(r, many ? pf : { ...pf, empStatus: '' }, undefined, statusOf));
+  const rows = all.filter((r) => peopleMatches(r, pf, undefined, statusOf));
   const opts = peopleOptions(all);
   const page = usePaged(rows);
   return (
@@ -240,12 +239,11 @@ function WeeklyCompliance({ data, ideas, onScore }) {
       <PanelHead title={`Weekly quota — ${(data && data.quota) || 3} unique ideas`} />
       <div style={{ padding: '0 18px' }}>
         <PeopleFilterBar
-          filters={pf} setFilters={setPf} people={many} activeFirst
+          filters={pf} setFilters={setPf} people={many} employeeStatus={false}
           departments={many ? opts.departments : undefined} roles={many ? opts.roles : undefined}
           statuses={['Met', 'Short']} shown={rows.length} total={all.length}
         />
       </div>
-      <div style={{ padding: '0 18px' }}><HiddenLeftNote filters={pf} rows={all} active={many} noun="employees" extra=" (the Met N / M card above counts only the people working now)" /></div>
       {rows.length === 0 ? <ListEmpty lf={lfOf(pf, setPf)} noun="employees" title="No employees in your scope." /> : (
         <div className="tbl-wrap">
           <table>
@@ -278,10 +276,10 @@ function WeeklyCompliance({ data, ideas, onScore }) {
 function Leaderboard({ data, ideas, onScore }) {
   const all = (data && data.rows) || [];
   const [open, setOpen] = useState('');
-  // A ranking has no status of its own, so only the person filters apply (Employee status opens on Active).
-  const [pf, setPf] = useState(OPENING_PEOPLE_FILTERS);
+  // A ranking has no status of its own, so only the person filters apply.
+  const [pf, setPf] = useState(EMPTY_PEOPLE_FILTERS);
   const many = manyPeople(all, (r) => r.employeeId);
-  const rows = all.filter((r) => peopleMatches(r, many ? pf : { ...pf, empStatus: '' }));
+  const rows = all.filter((r) => peopleMatches(r, pf));
   const opts = peopleOptions(all);
   const scored = rows.some((r) => r.totalScore != null);
   const page = usePaged(rows);
@@ -290,12 +288,11 @@ function Leaderboard({ data, ideas, onScore }) {
       <PanelHead title={scored ? 'Top contributors — by score' : 'Top contributors — by unique ideas'} />
       <div style={{ padding: '0 18px' }}>
         <PeopleFilterBar
-          filters={pf} setFilters={setPf} people={many} activeFirst
+          filters={pf} setFilters={setPf} people={many} employeeStatus={false}
           departments={many ? opts.departments : undefined} roles={many ? opts.roles : undefined}
           shown={rows.length} total={all.length}
         />
       </div>
-      <div style={{ padding: '0 18px' }}><HiddenLeftNote filters={pf} rows={all} active={many} noun="contributors" extra=" (the # column keeps each rank among everybody)" /></div>
       {rows.length === 0 ? <ListEmpty lf={lfOf(pf, setPf)} noun="contributors" title="No ideas submitted yet." /> : (
         <div className="tbl-wrap">
           <table>
@@ -340,13 +337,13 @@ function Leaderboard({ data, ideas, onScore }) {
 // --- Tab 3: All Ideas -------------------------------------------------------
 function AllIdeas({ ideas: all, onScore }) {
   // An idea's status is its screening result: Unique or Duplicate.
-  const [pf, setPf] = useState({ q: '', ...OPENING_PEOPLE_FILTERS, week: '' });
+  const [pf, setPf] = useState({ q: '', ...EMPTY_PEOPLE_FILTERS, week: '' });
   const [sort, setSort] = useState('new');
   const statusOf = (i) => (i.aiDuplicate ? 'Duplicate' : 'Unique');
   const weekOf = (i) => i.weekStart || i.date || '';
   const many = manyPeople(all, (i) => i.employee?.id || i.employeeId);
   const ideas = all.filter((i) => textMatches(`${i.title || ''} ${i.detail || ''}`, pf.q)
-    && peopleMatches(i, many ? pf : { ...pf, empStatus: '' }, undefined, statusOf) && (!pf.week || weekOf(i) === pf.week));
+    && peopleMatches(i, pf, undefined, statusOf) && (!pf.week || weekOf(i) === pf.week));
   const opts = peopleOptions(all);
   const weeks = [...new Set(all.map(weekOf).filter(Boolean))].sort().reverse();
   const SORTS = {
@@ -359,7 +356,7 @@ function AllIdeas({ ideas: all, onScore }) {
       <PanelHead title={`All ideas on file (${all.length})`} />
       <div style={{ padding: '0 18px' }}>
         <PeopleFilterBar
-          filters={pf} setFilters={setPf} people={many} activeFirst search="Idea"
+          filters={pf} setFilters={setPf} people={many} employeeStatus={false} search="Idea"
           departments={many ? opts.departments : undefined} roles={many ? opts.roles : undefined}
           statuses={['Unique', 'Duplicate']} statusLabel="All screening results" shown={ideas.length} total={all.length}
           labels={{ week: 'Week', status: 'Screening' }}

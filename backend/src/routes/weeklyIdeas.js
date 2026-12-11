@@ -22,7 +22,6 @@ const { requireAuth, requirePerm } = require('../middleware/auth');
 const { employeeWhere } = require('../utils/scope');
 const { logAudit } = require('../utils/audit');
 const ideaAi = require('../utils/ideaAi');
-const { statusGroupOf } = require('../utils/hrStatus');
 const { SET } = require('../utils/permissions');
 
 const TYPE = 'WEEKLY_IDEA';
@@ -38,9 +37,13 @@ router.use(requirePerm(null, 'hrms', 'Performance & Development', 'view'));
 // never on a duplicate. Same five marks as the AI, so both kinds of score add up the same way.
 const mayScore = (u) => !!u && (SET.HR_DESK.includes(u.role) || SET.HR_DESK.includes(u.hrmsRole));
 
+// ONLY PEOPLE WORKING NOW are on IdeaHub (founder 2026-12-11): nobody Exited or Relieved, in the counts or the lists.
+// Their ideas stay saved, and a new idea is still checked against them for being a copy.
+const peopleWhere = (user) => ({ AND: [employeeWhere(user), { employmentStatus: { notIn: ['Relieved', 'Exited'] } }] });
+
 // Every idea whose employee is inside the viewer's scope.
 function ideaWhere(user, extra = {}) {
-  return { type: TYPE, employee: employeeWhere(user), ...extra };
+  return { type: TYPE, employee: peopleWhere(user), ...extra };
 }
 
 // designation rides along so the lists can be filtered by role.
@@ -94,7 +97,7 @@ router.get('/compliance', async (req, res) => {
 
   // THE DENOMINATOR: employees in the viewer's scope, from scope.js.
   const employees = await prisma.employee.findMany({
-    where: employeeWhere(req.user),
+    where: peopleWhere(req.user),
     select: EMPLOYEE_SELECT,
     orderBy: { name: 'asc' },
   });
@@ -131,15 +134,11 @@ router.get('/compliance', async (req, res) => {
     };
   });
 
-  // The card counts the people working now. Counting everybody ever saved gave "0 / 412" when 40 work here
-  // (founder 2026-12-11). The list below still carries everybody; its Employee status filter shows the rest.
-  const working = rows.filter((r) => statusGroupOf(r.employmentStatus) === 'Active');
-
   res.json({
     weekStart,
     quota: ideaAi.QUOTA,
-    inScope: working.length,
-    met: working.filter((r) => r.met).length,
+    inScope: employees.length,
+    met: rows.filter((r) => r.met).length,
     totalIdeas,
     ai,
     rows,
