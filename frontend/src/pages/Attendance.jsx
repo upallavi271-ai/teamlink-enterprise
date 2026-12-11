@@ -32,7 +32,6 @@ import AlertSettings from './attendance/AlertSettings.jsx';
 import KpiReport from './attendance/KpiReport.jsx';
 import LateComing from './attendance/LatePermission.jsx'; // Late coming: tell why I was late + approvals (same chain as leave)
 import ExportMenu from '../components/ExportMenu.jsx';
-import InsightsPanel from '../components/charts/InsightsPanel.jsx';
 import DataIoBar from '../components/dataio/DataIoBar.jsx';
 import Pager, { usePaged } from '../components/Pager.jsx';
 import PeopleFilterBar from '../components/PeopleFilterBar.jsx';
@@ -76,8 +75,6 @@ function StatusPill({ status }) {
 
 // ---- Tab 1: Dashboard -------------------------------------------------------
 
-const TREND_RANGE_KEY = 'tl_range_attendance_trend';
-
 const KPI_NAME = {
   ...BUCKET_LABEL,
   headcount: 'Everyone (headcount)', late: 'Present - Late', earlyLogout: 'Present - Early logout', missingCheckIn: 'Present - Missing check-in', checkedIn: 'Checked in', checkedOut: 'Checked out', missingCheckOut: 'Present - Missing check-out', punched: 'People with punches',
@@ -117,14 +114,6 @@ function DashboardTab({ isHR, canMark, goTab, canImportHistory = false, canWfh =
     setReportPreset({ from: f, to: t, q: q || '', tile: ['present', 'absent', 'halfDay', 'onLeave', 'offDay'].includes(tile) ? tile : '', n: Date.now() });
     setShowSummary(false);
   }
-  // The trend charts start on This Month (a one-day trend says nothing);
-  // a period the user picked before is kept.
-  useState(() => {
-    try {
-      if (!localStorage.getItem(TREND_RANGE_KEY)) localStorage.setItem(TREND_RANGE_KEY, JSON.stringify({ range: 'this_month', from: '', to: '' }));
-    } catch { /* private window */ }
-    return null;
-  });
   const single = range.from === range.to;
   const date = range.to;
 
@@ -350,19 +339,6 @@ function DashboardTab({ isHR, canMark, goTab, canImportHistory = false, canWfh =
           {markPage.total > 0 && <div style={{ padding: '0 18px' }}><Pager page={markPage} noun="employees" /></div>}
         </Panel>
       )}
-
-      {/* Trends over a range — person-days, clearly labelled, and apart from
-          the KPIs above. */}
-      <Panel style={{ marginTop: 16 }}>
-        <PanelHead title="Trends over a period (person-days)" />
-        <div style={{ padding: '10px 18px 16px' }}>
-          <div className="small-muted" style={{ fontSize: 12, marginBottom: 8 }}>
-            These charts add up every day of the chosen period, so a person present on 20 days counts 20 — they are person-days, not people.
-            The KPIs above are people.
-          </div>
-          <InsightsPanel module="attendance" storageKey={TREND_RANGE_KEY} tiles={false} />
-        </div>
-      </Panel>
 
       {showSummary && (
         <Modal title="Monthly summary" size="xwide" onClose={() => setShowSummary(false)}>
