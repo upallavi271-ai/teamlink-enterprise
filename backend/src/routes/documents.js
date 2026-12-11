@@ -8,6 +8,9 @@ const {
 const { NOT_SYSTEM_EMPLOYEE } = require('../utils/systemAccounts');
 const chain = require('../utils/chainRoute');
 const { raiseUpload, FAILED_MESSAGE } = require('../utils/uploadApproval');
+const { hrmsGlobal } = require('../utils/scope');
+const { readSignature } = require('../utils/policySign');
+const PR = require('../utils/policyRegister');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -81,7 +84,8 @@ router.get('/', async (req, res) => {
   const where = req.user.caps.hrmsSelfOnly ? { published: true } : {};
   const documents = await prisma.policyDocument.findMany({ where, include: { acknowledgments: true }, orderBy: { createdAt: 'desc' } });
   const ctx = await viewerContext(req.user);
-  const own = ctx.selfOnly ? await prisma.employee.findUnique({ where: { userId: req.user.id }, select: { id: true, department: true } }) : null;
+  const mine = await prisma.employee.findUnique({ where: { userId: req.user.id }, select: { id: true, department: true } });
+  const own = ctx.selfOnly ? mine : null;
   // A document still climbing the chain (or turned down) is for the person who uploaded it, the people named on its chain and whoever
   // runs this screen (the edit right) — a TL does not see another TL's draft just because it was sent to their team.
   const manages = await can(req.user, null, 'hrms', 'Employee Services', 'edit');
@@ -101,6 +105,9 @@ router.get('/', async (req, res) => {
     const depts = list(d.departments);
     return {
       ...d,
+      // the typed signatures stay out of the list everybody sees (HR reads them under "who has acknowledged")
+      acknowledgments: d.acknowledgments.map(({ signedName, signedAt, ...a }) => a),
+      acknowledgedByMe: !!mine && d.acknowledgments.some((a) => a.employeeId === mine.id),
       departments: depts,
       employeeIds: ids,
       totalEmployees: ids.length ? ids.length : depts.length ? depts.reduce((n, x) => n + (byDept.get(x) || 0), 0) : everyone,
@@ -229,6 +236,35 @@ router.delete('/:id', requirePerm(null, 'hrms', 'Employee Services', 'delete'), 
   res.status(204).end();
 });
 
+// What the read-and-sign screen needs besides the wording: may this login sign it, has it already, which version.
+router.get('/:id/signing', async (req, res, next) => {
+  try {
+    const doc = await prisma.policyDocument.findUnique({ where: { id: req.params.id } });
+    if (!doc) return res.status(404).json({ error: 'Document not found' });
+    const own = await prisma.employee.findUnique({ where: { userId: req.user.id } });
+    const live = (doc.approvalStatus || 'Approved') === 'Approved' && doc.published;
+    const sent = !!own && reachesEmployee(doc, own);
+    if (!hrmsGlobal(req.user) && !(live && sent)) return res.status(403).json({ error: 'This document was not sent to you' });
+    const at = await PR.standingOf(doc.id, own ? own.id : null);
+    const me = live && sent && at ? at.me : null;
+    let status = 'preview';
+    let why = '';
+    if (!live) why = 'It is not published to employees now.';
+    else if (!own) why = 'Your login has no employee record, so there is nothing for you to sign.';
+    else if (!me) why = 'It was not sent to you.';
+    else if (me.state === 'Not acknowledged') status = 'sign';
+    else if (me.state === 'Needs re-acknowledgement') status = 'sign-again';
+    else status = me.signedName ? 'signed' : 'add-signature';
+    return res.json({
+      id: doc.id, title: doc.title, category: doc.category || '', mandatory: !!doc.mandatory, uploadedBy: doc.uploadedBy || '', uploadedDate: doc.uploadedDate || '',
+      version: at ? at.currentVersion : 1, effectiveOn: at ? at.effectiveOn : null, change: (at && at.change) || '',
+      status, why, myName: own ? own.name : '',
+      signed: me && me.signedName ? { name: me.signedName, at: me.signedAt, version: me.versionRead } : null,
+      acknowledgedOn: me ? me.acknowledgedOn : null,
+    });
+  } catch (err) { return next(err); }
+});
+
 router.post('/:id/acknowledge', async (req, res) => {
   const own = await prisma.employee.findUnique({ where: { userId: req.user.id } });
   if (!own) return res.status(404).json({ error: 'No employee record linked to this account' });
@@ -236,15 +272,20 @@ router.post('/:id/acknowledge', async (req, res) => {
   if (!doc) return res.status(404).json({ error: 'Document not found' });
   if ((doc.approvalStatus || 'Approved') !== 'Approved' || !doc.published) return res.status(403).json({ error: 'This document is not published' });
   if (!reachesEmployee(doc, own)) return res.status(403).json({ error: 'This document was not sent to you' });
+  const sig = readSignature(req.body, own.name);
+  if (sig.error) return res.status(sig.status).json({ error: sig.error });
   const before = await prisma.acknowledgment.findUnique({ where: { documentId_employeeId: { documentId: req.params.id, employeeId: own.id } } });
+  const signature = { signedName: sig.signedName, signedAt: new Date() };
   const ack = await prisma.acknowledgment.upsert({
     where: { documentId_employeeId: { documentId: req.params.id, employeeId: own.id } },
-    update: {},
-    create: { documentId: req.params.id, employeeId: own.id },
+    // accepted earlier without a signature: the signature is added, the date of that acceptance stays. A signature is never replaced.
+    update: before && before.signedName ? {} : signature,
+    create: { documentId: req.params.id, employeeId: own.id, ...signature },
   });
+  if (!before || !before.signedName) await logAudit({ userId: req.user.id, action: 'Document read and signed', entity: 'PolicyDocument', entityId: doc.id, toValue: `${doc.title}, signed ${sig.signedName}` });
   // HR gap area 6 (Q379): a FIRST acceptance records which version was accepted. Never stops the acceptance itself.
   if (!before) {
-    try { await require('../utils/docExtras').noteVersionAccepted(doc.id, own.id); } catch (e) { console.error('[documents] version not noted', e.message); } // eslint-disable-line global-require, no-console
+    try { await require('../utils/docExtras').noteVersionAccepted(doc.id, own.id, sig.signedName); } catch (e) { console.error('[documents] version not noted', e.message); } // eslint-disable-line global-require, no-console
   }
   res.status(201).json(ack);
 });

@@ -37,7 +37,7 @@ async function loadAll() {
   const [policies, emps, acks, versions, avs, regs] = await Promise.all([
     prisma.policyDocument.findMany({ orderBy: { createdAt: 'desc' } }),
     prisma.employee.findMany({ where: { AND: [{ employmentStatus: { notIn: EXITED } }, NOT_SYSTEM_EMPLOYEE] }, select: { id: true, employeeCode: true, name: true, department: true, designation: true, userId: true }, orderBy: { name: 'asc' } }),
-    prisma.acknowledgment.findMany({ select: { documentId: true, employeeId: true, acknowledgedAt: true } }),
+    prisma.acknowledgment.findMany({ select: { documentId: true, employeeId: true, acknowledgedAt: true, signedName: true, signedAt: true } }),
     prisma.policyVersion.findMany({ orderBy: { versionNo: 'asc' } }),
     prisma.policyAckVersion.findMany(),
     prisma.policyRegister.findMany(),
@@ -74,7 +74,9 @@ function work(p, ctx) {
     const got = Math.max(baseVer, more ? more.versionNo : 0);
     const when = [base && base.acknowledgedAt, more && more.acknowledgedAt].filter(Boolean).sort((a, b) => b - a)[0] || null;
     const state = got === 0 ? 'Not acknowledged' : got >= reackFrom ? 'Current' : 'Needs re-acknowledgement';
-    return { employeeId: e.id, employeeCode: e.employeeCode, name: e.name, department: e.department, designation: e.designation, userId: e.userId, state, versionRead: got || null, acknowledgedOn: when ? when.toISOString() : null };
+    // the signature of the newest thing they accepted (read and sign, 2026-12-11); empty for the one-press acceptances of before
+    const signedName = (more && more.versionNo >= baseVer && more.signedName) || (base && base.signedName) || null;
+    return { employeeId: e.id, employeeCode: e.employeeCode, name: e.name, department: e.department, designation: e.designation, userId: e.userId, state, versionRead: got || null, acknowledgedOn: when ? when.toISOString() : null, signedName };
   });
   const count = (s) => people.filter((x) => x.state === s).length;
   return { versions, currentNo, reackFrom, people, current: count('Current'), needsReack: count('Needs re-acknowledgement'), notAcknowledged: count('Not acknowledged') };
@@ -219,8 +221,29 @@ async function myPending(user) {
   });
   return { rows };
 }
-/** The employee accepts the current version. */
-async function reack(user, policyId) {
+/** Where one person stands on one policy, for the read-and-sign screen. -> null when the policy was not sent to them */
+async function standingOf(policyId, employeeId) {
+  const ctx = await loadAll();
+  const p = ctx.policies.find((x) => x.id === String(policyId));
+  if (!p) return null;
+  const w = work(p, ctx);
+  const me = w.people.find((x) => x.employeeId === employeeId);
+  const current = w.versions.find((v) => v.versionNo === w.currentNo);
+  const change = w.versions.find((v) => v.versionNo === w.reackFrom);
+  const head = { currentVersion: w.currentNo, effectiveOn: current ? dayOfDate(current.effectiveOn) : null };
+  if (!me) return { ...head, me: null };
+  const base = (ctx.acksBy.get(p.id) || []).find((a) => a.employeeId === employeeId);
+  const signedOn = [base && base.signedAt, ...(ctx.avsBy.get(p.id) || []).filter((a) => a.employeeId === employeeId && a.signedName).map((a) => a.acknowledgedAt)]
+    .filter(Boolean).sort((a, b) => b - a)[0] || null;
+  return {
+    ...head,
+    me: { state: me.state, versionRead: me.versionRead, signedName: me.signedName, signedAt: signedOn ? signedOn.toISOString() : null, acknowledgedOn: me.acknowledgedOn },
+    change: me.state === 'Needs re-acknowledgement' && change ? change.summary : '',
+  };
+}
+
+/** The employee accepts the current version. signedName: the typed signature (the route checks it). */
+async function reack(user, policyId, signedName) {
   const own = await prisma.employee.findUnique({ where: { userId: user.id }, select: { id: true } });
   if (!own) return { error: 'No employee record is linked to this login.', status: 404 };
   const ctx = await loadAll();
@@ -232,9 +255,9 @@ async function reack(user, policyId) {
   if (me.state !== 'Needs re-acknowledgement') return { error: me.state === 'Current' ? 'You have already accepted the current version.' : 'Accept it first on the Documents page.', status: 409 };
   await prisma.policyAckVersion.upsert({
     where: { policyId_employeeId_versionNo: { policyId: p.id, employeeId: own.id, versionNo: w.currentNo } },
-    update: {}, create: { policyId: p.id, employeeId: own.id, versionNo: w.currentNo },
+    update: signedName ? { signedName } : {}, create: { policyId: p.id, employeeId: own.id, versionNo: w.currentNo, signedName: signedName || null },
   });
-  await logAudit({ userId: user.id, action: 'Policy version accepted', entity: 'PolicyDocument', entityId: p.id, toValue: `${p.title}, version ${w.currentNo}` });
+  await logAudit({ userId: user.id, action: 'Policy version accepted', entity: 'PolicyDocument', entityId: p.id, toValue: `${p.title}, version ${w.currentNo}${signedName ? `, signed ${signedName}` : ''}` });
   return { ok: true, version: w.currentNo };
 }
 
@@ -288,4 +311,4 @@ async function overview() {
   };
 }
 
-module.exports = { listPolicies, detail, recordVersion, setReview, markReviewed, myPending, reack, remindReviews, overview, work, loadAll, addMonths };
+module.exports = { listPolicies, detail, recordVersion, setReview, markReviewed, myPending, standingOf, reack, remindReviews, overview, work, loadAll, addMonths };

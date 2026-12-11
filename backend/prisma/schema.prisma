@@ -2716,6 +2716,9 @@ model Acknowledgment {
   employeeId     String
   employee       Employee       @relation(fields: [employeeId], references: [id])
   acknowledgedAt DateTime       @default(now())
+  // read and sign (2026-12-11): the full name typed as the signature, and when. Empty for acceptances made before that.
+  signedName     String?
+  signedAt       DateTime?
 
   @@unique([documentId, employeeId])
 }
@@ -5621,6 +5624,7 @@ model PolicyAckVersion {
   employeeId     String
   versionNo      Int
   acknowledgedAt DateTime @default(now())
+  signedName     String?
 
   @@unique([policyId, employeeId, versionNo])
   @@index([policyId])

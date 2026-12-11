@@ -15,7 +15,8 @@ import {
   ComposeModal, Field, Row, CheckLine, useSubmit,
 } from '../../components/ComposeForm.jsx';
 import DocumentTracking, { PoliciesToAccept } from './DocRegister.jsx';
-import { MyAgreements, WordingModal } from './DocExtras.jsx';
+import { MyAgreements } from './DocExtras.jsx';
+import PolicyReader from './PolicyReader.jsx';
 import './DocRegister.css';
 
 // Expiry dates, NDAs, policy versions and their reminders live inside this tab (founder 2026-11-28), for HR / Admin only
@@ -63,16 +64,17 @@ function AckModal({ doc, onClose }) {
           </div>
           <div className="tbl-wrap" style={{ maxHeight: '55vh', overflow: 'auto' }}>
             <table>
-              <thead><tr><th>Name</th><th>Department</th>{done && <th>Acknowledged on</th>}</tr></thead>
+              <thead><tr><th>Name</th><th>Department</th>{done && <th>Acknowledged on</th>}{done && <th>Signed as</th>}</tr></thead>
               <tbody>
                 {shown.map((p) => (
                   <tr key={p.employeeId}>
                     <td><b>{p.name}</b><div className="small-muted">{p.employeeCode}</div></td>
                     <td>{p.department || '—'}</td>
                     {done && <td>{day(p.acknowledgedOn)}{p.state === 'Needs re-acknowledgement' && <div className="small-muted">An earlier version: needs to accept again</div>}</td>}
+                    {done && <td>{p.signedName || <span className="small-muted">No signature</span>}</td>}
                   </tr>
                 ))}
-                {!shown.length && <tr><td colSpan="3" className="small-muted">Nobody in this list.</td></tr>}
+                {!shown.length && <tr><td colSpan="4" className="small-muted">Nobody in this list.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -162,12 +164,6 @@ export default function Documents() {
     api.get('/doc-register/wordings').then((res) => setWordings(res.data.policyIds || [])).catch(() => setWordings([]));
   }
   useEffect(load, []);
-
-  async function acknowledge(id) {
-    await api.post(`/documents/${id}/acknowledge`);
-    setAccepted((n) => n + 1);
-    load();
-  }
 
   async function toggleVisibility(id) {
     await api.put(`/documents/${id}/visibility`);
@@ -272,7 +268,14 @@ export default function Documents() {
           <tbody>
             {page.slice.map((d) => (
               <tr key={d.id}>
-                <td>{d.title}{wordings.includes(d.id) && <button type="button" className="btn btn-sm" style={{ marginLeft: 8 }} onClick={() => setReading(d)}>Read</button>}</td>
+                <td>
+                  {d.title}
+                  {(wordings.includes(d.id) || (!isHR && (!d.approvalStatus || d.approvalStatus === 'Approved'))) && (
+                    <button type="button" className={`btn btn-sm${!isHR && !d.acknowledgedByMe ? ' btn-primary' : ''}`} style={{ marginLeft: 8 }} onClick={() => setReading(d)}>Open</button>
+                  )}
+                  {d.acknowledgedByMe && <span className="small-muted" style={{ marginLeft: 8, whiteSpace: 'nowrap' }}>✓ Acknowledged</span>}
+                  {isHR && !wordings.includes(d.id) && <div className="small-muted">No wording added yet</div>}
+                </td>
                 <td>{d.category}</td>
                 <td>{d.mandatory ? 'Yes' : 'No'}</td>
                 <td>{d.target}</td>
@@ -291,7 +294,6 @@ export default function Documents() {
                       {isHR && <button className="btn btn-sm" onClick={() => remove(d.id)}>Delete</button>}
                     </>
                   )}
-                  {(!d.approvalStatus || d.approvalStatus === 'Approved') && !isHR && <button className="btn btn-sm" onClick={() => acknowledge(d.id)}>Acknowledge</button>}
                   {(!d.approvalStatus || d.approvalStatus === 'Approved') && isHR && (
                     <>
                       {d.publishable === false ? (
@@ -310,7 +312,7 @@ export default function Documents() {
         </table>
       </div>
       {shown.length > 0 && <Pager page={page} noun="documents" />}
-      {reading && <WordingModal policyId={reading.id} title={reading.title} onClose={() => setReading(null)} />}
+      {reading && <PolicyReader policyId={reading.id} title={reading.title} onClose={() => setReading(null)} onSigned={() => { setAccepted((n) => n + 1); load(); }} />}
       {ackFor && <AckModal doc={ackFor} onClose={() => setAckFor(null)} />}
       {chainFor && <ApprovalChainModal type="document" recordId={chainFor.id} onClose={() => setChainFor(null)} onChanged={load} />}
       </>

@@ -232,9 +232,9 @@ async function myMandatory(user) {
 }
 
 /** Called after a first acceptance on the Documents page: the version accepted is written down, not worked out later from the date. */
-async function noteVersionAccepted(policyId, employeeId) {
+async function noteVersionAccepted(policyId, employeeId, signedName) {
   const versionNo = await currentNoOf(policyId);
-  await prisma.policyAckVersion.upsert({ where: { policyId_employeeId_versionNo: { policyId, employeeId, versionNo } }, update: {}, create: { policyId, employeeId, versionNo } });
+  await prisma.policyAckVersion.upsert({ where: { policyId_employeeId_versionNo: { policyId, employeeId, versionNo } }, update: signedName ? { signedName } : {}, create: { policyId, employeeId, versionNo, signedName: signedName || null } });
   return versionNo;
 }
 

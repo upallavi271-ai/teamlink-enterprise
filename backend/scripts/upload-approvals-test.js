@@ -89,7 +89,8 @@ async function climb(patchPath, wf, recordId, decision = 'Approved', note = unde
     Z.check('D14 now the employee it was sent to sees it', (wList2.body || []).some((d) => d.id === up.body.id), wList2.status);
     const nAfter = await prisma.notification.count({ where: { userId: worker.id, OR: [{ title: { contains: TAGGED } }, { message: { contains: TAGGED } }] } });
     Z.check('D15 and was told about it only then (one new notice at the end)', nAfter === nBefore + 1, [nBefore, nAfter]);
-    const ack2 = await Z.call('POST', `/api/documents/${up.body.id}/acknowledge`, wTok);
+    const wName = (await prisma.employee.findUnique({ where: { userId: worker.id }, select: { name: true } })).name;
+    const ack2 = await Z.call('POST', `/api/documents/${up.body.id}/acknowledge`, wTok, { agreed: true, signedName: wName });
     Z.check('D16 and can acknowledge it', ack2.status === 201, ack2.status);
 
     // a rejection ends it

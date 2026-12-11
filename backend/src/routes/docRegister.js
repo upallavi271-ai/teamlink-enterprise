@@ -34,6 +34,7 @@ const DR = require('../utils/docRegister');
 const PR = require('../utils/policyRegister');
 const X = require('../utils/docExtras');
 const attachments = require('../utils/attachments');
+const { signatureOf } = require('../utils/policySign');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -69,7 +70,11 @@ function sendStored(res, row, fallbackName) {
   return res.sendFile(full, { dotfiles: 'allow' });
 }
 router.get('/my-policies', wrap(async (req, res) => { res.json({ ...(await PR.myPending(req.user)), mandatory: await X.myMandatory(req.user) }); }));
-router.post('/policies/:id/reack', wrap(async (req, res) => { reply(res, await PR.reack(req.user, req.params.id)); }));
+router.post('/policies/:id/reack', wrap(async (req, res) => {
+  const sig = await signatureOf(req.user, req.body);
+  if (sig.error) return reply(res, sig);
+  return reply(res, await PR.reack(req.user, req.params.id, sig.signedName));
+}));
 // ?meta=1 answers the wording as JSON (text and file name); otherwise the file itself
 router.get('/policies/:id/file', wrap(async (req, res) => {
   const out = await X.readFile(req.user, req.params.id, req.query.version, isHr(req));
@@ -132,8 +137,8 @@ router.get('/policies/:id/people', wrap(async (req, res) => {
   if (out.error) return reply(res, out);
   return sendFile(req, res, {
     base: `Policy acceptance - ${out.policy.title}`, sheet: 'Acceptance',
-    headers: ['Code', 'Name', 'Department', 'Status', 'Version read', 'Accepted on'],
-    rows: out.people.map((p) => [p.employeeCode || '', p.name, p.department || '', p.state, p.versionRead || '', p.acknowledgedOn ? p.acknowledgedOn.slice(0, 10) : '']),
+    headers: ['Code', 'Name', 'Department', 'Status', 'Version read', 'Accepted on', 'Signed as'],
+    rows: out.people.map((p) => [p.employeeCode || '', p.name, p.department || '', p.state, p.versionRead || '', p.acknowledgedOn ? p.acknowledgedOn.slice(0, 10) : '', p.signedName || '']),
     auditAction: 'Policy acceptance list exported', auditId: out.policy.id,
   });
 }));

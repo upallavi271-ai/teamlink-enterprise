@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import api from '../../api';
-import { WordingModal, PolicyWording, AcceptBy, NewJoiners, PlanAll, RemovedPolicies, OnlineAgreements, PendingDocs, NoExpiry } from './DocExtras.jsx';
+import { PolicyWording, AcceptBy, NewJoiners, PlanAll, RemovedPolicies, OnlineAgreements, PendingDocs, NoExpiry } from './DocExtras.jsx';
+import PolicyReader from './PolicyReader.jsx';
 import './DocRegister.css';
 
 // ---------------------------------------------------------------------------
@@ -331,10 +332,10 @@ function PolicyDetail({ id, onBack, onChanged }) {
       </div>
       <div className="tbl-wrap">
         <table>
-          <thead><tr><th>Name</th><th>Department</th><th>Status</th><th>Version read</th><th>Accepted on</th></tr></thead>
+          <thead><tr><th>Name</th><th>Department</th><th>Status</th><th>Version read</th><th>Accepted on</th><th>Signed as</th></tr></thead>
           <tbody>
-            {people.slice(0, 400).map((x) => <tr key={x.employeeId}><td><b>{x.name}</b><div className="small-muted">{x.employeeCode}</div></td><td>{x.department || '—'}</td><td><Pill text={x.state} /></td><td>{x.versionRead ? `Version ${x.versionRead}` : '—'}</td><td>{x.acknowledgedOn ? fmt(x.acknowledgedOn.slice(0, 10)) : '—'}</td></tr>)}
-            {!people.length && <tr><td colSpan="5" className="small-muted">Nobody in this list.</td></tr>}
+            {people.slice(0, 400).map((x) => <tr key={x.employeeId}><td><b>{x.name}</b><div className="small-muted">{x.employeeCode}</div></td><td>{x.department || '—'}</td><td><Pill text={x.state} /></td><td>{x.versionRead ? `Version ${x.versionRead}` : '—'}</td><td>{x.acknowledgedOn ? fmt(x.acknowledgedOn.slice(0, 10)) : '—'}</td><td>{x.signedName || '—'}</td></tr>)}
+            {!people.length && <tr><td colSpan="6" className="small-muted">Nobody in this list.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -348,6 +349,7 @@ function PoliciesTab({ onChanged }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [openId, setOpenId] = useState(null);
+  const [reading, setReading] = useState(null);
   const load = useCallback(() => {
     api.get('/doc-register/policies', { params: { bucket, q } }).then((r) => setData(r.data)).catch((e) => setError(errOf(e, 'The policies could not be loaded.')));
   }, [bucket, q]);
@@ -380,13 +382,17 @@ function PoliciesTab({ onChanged }) {
                   <td>{r.current} / {r.audience}</td>
                   <td>{r.needsReack ? <b className="drg-late">{r.needsReack}</b> : 0}</td>
                   <td>{r.notAcknowledged ? <b className={r.mandatory ? 'drg-late' : ''}>{r.notAcknowledged}</b> : 0}</td>
-                  <td><button type="button" className="btn btn-sm" onClick={() => setOpenId(r.id)}>Open</button></td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    <button type="button" className="btn btn-sm" onClick={() => setReading(r)}>Open</button>{' '}
+                    <button type="button" className="btn btn-sm" title="Versions, wording, review plan and who has accepted it" onClick={() => setOpenId(r.id)}>Manage</button>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+      {reading && <PolicyReader policyId={reading.id} title={reading.title} onClose={() => setReading(null)} onSigned={() => { load(); onChanged(); }} />}
     </div>
   );
 }
@@ -444,40 +450,37 @@ export function PoliciesToAccept({ refreshKey }) {
   const [rows, setRows] = useState([]);
   const [first, setFirst] = useState([]); // mandatory policies never accepted
   const [read, setRead] = useState(null);
-  const [error, setError] = useState('');
-  const [msg, setMsg] = useState('');
+  const [signed, setSigned] = useState(0);
   // a failed look-up shows nothing: the Documents list below keeps working as before
   const load = useCallback(() => { api.get('/doc-register/my-policies').then((r) => { setRows(r.data.rows || []); setFirst(r.data.mandatory || []); }).catch(() => { setRows([]); setFirst([]); }); }, []);
-  useEffect(() => { load(); }, [load, refreshKey]);
-  async function accept(r) {
-    setError(''); setMsg('');
-    try { await api.post(`/doc-register/policies/${r.policyId}/reack`); setMsg(`Thank you. You accepted version ${r.currentVersion} of ${r.title}.`); load(); } catch (e) { setError(errOf(e, 'This could not be saved.')); }
-  }
-  if (!rows.length && !first.length && !msg && !error) return null;
+  useEffect(() => { load(); }, [load, refreshKey, signed]);
+  // the reader stays up after signing (it shows the signature), even when this box has nothing left in it
   return (
+    <>
+    {(rows.length > 0 || first.length > 0) && (
     <div className="drg">
-      {msg && <div className="drg-ok" role="status">{msg}</div>}
-      {error && <div className="error-text" role="alert">{error}</div>}
       {!!first.length && (
         <>
           <h3 className="drg-h3">Mandatory policies waiting for you</h3>
           {first.map((r) => (
             <div key={r.policyId} className="drg-mine">
-              <div><b>{r.title}</b>{r.dueOn && <span className={`small-muted${r.late ? ' drg-late' : ''}`}> · accept by {fmt(r.dueOn)}{r.late ? ' (late)' : ''}</span>}<div className="small-muted">Read it, then press Acknowledge against it in the list below.</div></div>
-              {r.hasWording && <button type="button" className="btn btn-sm" onClick={() => setRead(r)}>Read</button>}
+              <div><b>{r.title}</b>{r.dueOn && <span className={`small-muted${r.late ? ' drg-late' : ''}`}> · accept by {fmt(r.dueOn)}{r.late ? ' (late)' : ''}</span>}<div className="small-muted">Open it, read to the end and sign there.</div></div>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => setRead(r)}>Open and sign</button>
             </div>
           ))}
         </>
       )}
-      {read && <WordingModal policyId={read.policyId} title={read.title} onClose={() => setRead(null)} />}
       {!!rows.length && <h3 className="drg-h3">Policies to accept again</h3>}
       {rows.map((r) => (
         <div key={r.policyId} className="drg-mine">
-          <div><b>{r.title}</b> <span className="small-muted">Version {r.currentVersion} · you accepted version {r.readVersion}</span><div>{r.summary}</div><div className="small-muted">Read the policy in the list below, then accept it here.</div></div>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => accept(r)}>I have read it and accept</button>
+          <div><b>{r.title}</b> <span className="small-muted">Version {r.currentVersion} · you accepted version {r.readVersion}</span><div>{r.summary}</div><div className="small-muted">Open it, read to the end and sign there.</div></div>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => setRead(r)}>Open and sign</button>
         </div>
       ))}
     </div>
+    )}
+    {read && <PolicyReader policyId={read.policyId} title={read.title} onClose={() => setRead(null)} onSigned={() => setSigned((n) => n + 1)} />}
+    </>
   );
 }
 

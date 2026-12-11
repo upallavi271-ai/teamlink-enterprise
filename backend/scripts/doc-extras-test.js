@@ -137,17 +137,44 @@ const PDF = { data: '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF', type: 'ap
       assert.ok(Array.isArray(mine.rows));
     });
 
-    await t('a first acceptance writes the version down', async () => {
-      await good('ann', 'POST', `/documents/${policy.id}/acknowledge`);
+    await t('signing needs the tick and the name on record', async () => {
+      await refused(400, 'ann', 'POST', `/documents/${policy.id}/acknowledge`);
+      await refused(400, 'ann', 'POST', `/documents/${policy.id}/acknowledge`, { signedName: ann.e.name });
+      await refused(400, 'ann', 'POST', `/documents/${policy.id}/acknowledge`, { agreed: true, signedName: 'somebody else' });
+      assert.strictEqual(await prisma.acknowledgment.count({ where: { documentId: policy.id, employeeId: ann.e.id } }), 0);
+      assert.strictEqual((await good('ann', 'GET', `/documents/${policy.id}/signing`)).status, 'sign');
+    });
+
+    await t('a first acceptance writes the version and the signature down', async () => {
+      await good('ann', 'POST', `/documents/${policy.id}/acknowledge`, { agreed: true, signedName: `  ${ann.e.name.toUpperCase()} ` });
       const v = await prisma.policyAckVersion.findMany({ where: { policyId: policy.id, employeeId: ann.e.id } });
       assert.deepStrictEqual(v.map((x) => x.versionNo), [2]);
+      const a = await prisma.acknowledgment.findFirst({ where: { documentId: policy.id, employeeId: ann.e.id } });
+      assert.strictEqual(a.signedName, ann.e.name.toUpperCase()); assert.ok(a.signedAt && v[0].signedName);
+      const s = await good('ann', 'GET', `/documents/${policy.id}/signing`);
+      assert.strictEqual(s.status, 'signed'); assert.strictEqual(s.signed.name, ann.e.name.toUpperCase());
+      const list = await good('ann', 'GET', '/documents');
+      const row = list.find((d) => d.id === policy.id);
+      assert.ok(row.acknowledgedByMe && row.acknowledgments.every((x) => !('signedName' in x)), 'signatures stay out of the list');
     });
 
     await t('pressing Acknowledge again after a version that needs re-acceptance does not accept it silently', async () => {
       await good('hr', 'POST', `/doc-register/policies/${policy.id}/version`, { summary: 'Big change', requireReack: true });
-      await good('ann', 'POST', `/documents/${policy.id}/acknowledge`);
+      await good('ann', 'POST', `/documents/${policy.id}/acknowledge`, { agreed: true, signedName: ann.e.name });
       const mine = await good('ann', 'GET', '/doc-register/my-policies');
       assert.ok(mine.rows.some((x) => x.policyId === policy.id), 'still asked to accept the new version');
+      assert.strictEqual((await good('ann', 'GET', `/documents/${policy.id}/signing`)).status, 'sign-again');
+    });
+
+    await t('accepting the new version also needs the signature', async () => {
+      await refused(400, 'ann', 'POST', `/doc-register/policies/${policy.id}/reack`);
+      await good('ann', 'POST', `/doc-register/policies/${policy.id}/reack`, { agreed: true, signedName: ann.e.name });
+      const s = await good('ann', 'GET', `/documents/${policy.id}/signing`);
+      assert.strictEqual(s.status, 'signed'); assert.strictEqual(s.signed.version, 3);
+      const d = await good('hr', 'GET', `/doc-register/policies/${policy.id}`);
+      assert.strictEqual(d.people.find((x) => x.employeeId === ann.e.id).signedName, ann.e.name);
+      // back to "has to accept again" for the checks below
+      await prisma.policyAckVersion.deleteMany({ where: { policyId: policy.id, employeeId: ann.e.id, versionNo: 3 } });
     });
 
     await t('HR reminds those who have not accepted, and only they are told', async () => {
