@@ -962,9 +962,12 @@ router.post('/register/export.xlsx', requirePerm('accounts', 'accounts', 'Invoic
   const list = ids ? ids.map((id) => byId.get(id)).filter(Boolean) : reg.rows;
   const periodLabel = (reg.period.options.find((o) => o.value === reg.period.sel) || {}).label || reg.period.sel || 'All';
   const head = ['Invoice no', 'Invoice date', 'Client', 'Client GSTIN', 'Billing type', 'Candidate', 'Role', 'Section',
-    'Department', 'Recruiter', 'GST charged', 'Before GST', 'GST', 'After GST', 'TDS', 'Receivable', 'Received',
+    'Department', 'Recruiter', 'GST charged', 'Before GST', 'GST',
+    // Founder 2026-12-11: the type of GST sits right beside the GST amount, not far off to the right.
+    'GST type', 'GST %', 'CGST', 'SGST', 'IGST',
+    'After GST', 'TDS', 'Receivable', 'Received',
     'Pending', 'Status', 'Due date', 'Age', 'Sent to client', 'TDS certificate',
-    'GST type', 'GST %', 'CGST', 'SGST', 'IGST', 'TDS %', 'TDS on', 'TDS status',
+    'TDS %', 'TDS on', 'TDS status',
     // B2 — money columns above are after issued notes; these say by how much.
     'Credit notes (net)', 'Debit notes (net)', 'Refund due', 'Note numbers',
     // Recon spec 7/8: the actual payment date, the bank line(s) behind it and the reconciliation word; Client ID keeps two clients with the same name apart.
@@ -981,9 +984,10 @@ router.post('/register/export.xlsx', requirePerm('accounts', 'accounts', 'Invoic
   list.forEach((r) => {
     aoa.push([r.invoiceNumber, r.invoiceDate || '', r.client, r.clientGstin || '', r.billingType, r.candidateName || '',
       r.role || '', r.section || '', r.department || '', r.recruiter || '', r.clientPayingGst ? 'Yes' : 'No',
-      r.billing, r.gst, r.invoiceValue, r.tds, r.receivable, r.received, r.pending, r.status, r.dueDate || '', r.age,
+      r.billing, r.gst, r.gstTypeLabel || '', r.gstPercent || 0, r.cgst || 0, r.sgst || 0, r.igst || 0,
+      r.invoiceValue, r.tds, r.receivable, r.received, r.pending, r.status, r.dueDate || '', r.age,
       r.sentVia ? `${r.sentVia} · ${r.sentDate || ''}` : 'Not sent', r.tdsCert || 'no TDS',
-      r.gstTypeLabel || '', r.gstPercent || 0, r.cgst || 0, r.sgst || 0, r.igst || 0, r.tdsPercent || 0,
+      r.tdsPercent || 0,
       r.tdsApplicable ? (r.tdsBase === 'gross' ? 'After GST' : 'Before GST') : '', r.tdsStatus || '',
       r.noteCredit ? r.noteCredit.net : 0, r.noteDebit ? r.noteDebit.net : 0, r.refundDue || 0,
       [...(r.noteCredit ? r.noteCredit.numbers : []), ...(r.noteDebit ? r.noteDebit.numbers : [])].join(', '),
@@ -993,15 +997,15 @@ router.post('/register/export.xlsx', requirePerm('accounts', 'accounts', 'Invoic
   if (!list.length) aoa.push(['No invoice matches these filters']);
   const sumOf = (k) => ROUND(list.reduce((a, r) => a + Number(r[k] || 0), 0));
   aoa.push(['TOTAL', '', `${list.length} invoice(s)`, '', '', '', '', '', '', '', '',
-    sumOf('billing'), sumOf('gst'), sumOf('invoiceValue'), sumOf('tds'), sumOf('receivable'), sumOf('received'), sumOf('pending')]);
+    sumOf('billing'), sumOf('gst'), '', '', sumOf('cgst'), sumOf('sgst'), sumOf('igst'), sumOf('invoiceValue'), sumOf('tds'), sumOf('receivable'), sumOf('received'), sumOf('pending')]);
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   for (let i = 5; i < aoa.length; i += 1) {
-    for (const c of [11, 12, 13, 14, 15, 16, 17, 25, 26, 27, 31, 32, 33]) {
+    for (const c of [11, 12, 15, 16, 17, 18, 19, 20, 21, 22, 31, 32, 33]) {
       const ref = XLSX.utils.encode_cell({ r: i, c });
       if (ws[ref] && typeof ws[ref].v === 'number') ws[ref].z = '#,##0.00';
     }
   }
-  ws['!cols'] = [14, 12, 34, 18, 22, 24, 22, 24, 14, 18, 8, 13, 12, 13, 12, 13, 13, 13, 14, 12, 12, 18, 14, 12, 7, 12, 12, 12, 7, 11, 18, 13, 13, 12, 22, 14, 26, 14, 26, 44].map((wch) => ({ wch }));
+  ws['!cols'] = [14, 12, 34, 18, 22, 24, 22, 24, 14, 18, 8, 13, 12, 12, 7, 12, 12, 12, 13, 12, 13, 13, 13, 14, 12, 12, 18, 14, 7, 11, 18, 13, 13, 12, 22, 14, 26, 14, 26, 44].map((wch) => ({ wch }));
   ws['!autofilter'] = { ref: `A5:AN${aoa.length}` };
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Invoices');
