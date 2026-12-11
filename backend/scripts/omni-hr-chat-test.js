@@ -42,6 +42,12 @@ const first = (t) => (H.match(t)[0] || {}).q || null;
   check('asked without "?": the document answers', /between 9 AM and 3 PM/.test(q1.reply) && !/new interview time/.test(q1.reply), q1.reply);
   const q2 = await H.reply({}, 'tomorrow 11 am', { state: st, save: keep });
   check('the day after "Which day": a visit, not a reschedule', q2.reply === H.VISIT, q2.reply);
+  for (const t of ['can I attend tomorrow', 'Can I attend the interview tomorrow', 'can i come today?', 'Can I come on Monday', 'Tmr I will attend them', 'repu ravacha interview ki']) {
+    const x = await H.reply({}, t);
+    check(`told to come, with the address: ${t}`, x.reply === H.VISIT && /you can come/.test(x.reply) && /Manjeera Trinity/.test(x.reply) && !/will confirm/.test(x.reply), x.reply);
+  }
+  const late = await H.reply({}, 'can I come after 3 pm?');
+  check('after 3 PM keeps its own answer', /9 AM to 3 PM/.test(late.reply) && late.reply !== H.VISIT, late.reply);
   console.log(`${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();
