@@ -62,6 +62,8 @@ const FAQ = [
   [/how many days|working days|saturday|days (a|per) week|week ?off/, 'How many days do we work?', 'Monday to Saturday.'],
   [/timings?\b|working hours|office hours|time enti/, 'What are the office timings?', 'Our working hours are 9 AM to 6 PM.'],
   // 6. the work itself
+  // from "HR Recruiter Role, Interview Scheduling & Update Flow" (the founder's second document, 2026-12-11)
+  [/recruiter.{0,25}(role|respons|duties|work|job desc|jd\b)|(role|respons|duties|job desc\w*|\bjd\b).{0,25}recruiter/, 'What is the HR Recruiter role?', 'HR Recruiter - Job Description & Responsibilities\n1. Source and shortlist candidates through job portals.\n2. Screen resumes and conduct initial interviews.\n3. Schedule interviews and follow up with candidates.\n4. Handle candidate queries and joining formalities.\n5. Achieve monthly recruitment targets.\n6. Guide and support team members.\n7. Maintain daily recruitment reports.'],
   [/team lead.{0,20}(respons|role|work|duties)|(respons|role|duties).{0,20}team lead/, 'What are the Team Lead responsibilities?', 'Guiding recruiters, assigning tasks and monitoring team performance.'],
   [/(become|promot).{0,20}team lead/, 'Can I become a Team Lead?', 'Growth into leadership roles depends on your performance and experience.'],
   [/handle.{0,15}team|team handling/, 'Will I handle a team?', 'Team-handling responsibilities apply to the Team Lead position.'],

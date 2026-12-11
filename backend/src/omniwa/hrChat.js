@@ -15,6 +15,24 @@ const INTERESTED = 'Thank you for your interest. Our interviews are held at our 
 // whoever says or asks when they can come is told to come, with the office address: no "HR will confirm the time" (founder 2026-12-11)
 const VISIT = `Okay, you can come for the interview. Please visit our office between 9 AM and 3 PM with your updated resume.\n\nTeamLink Consultants\n${ADDRESS}\nMap: ${MAP}`;
 const NOTED = VISIT; // the new day after "May I know your availability?" gets the same answer
+// today / tomorrow have their own words in the second document; the office address stays under them
+const WHERE = `\n\nTeamLink Consultants\n${ADDRESS}\nMap: ${MAP}`;
+const TODAY = `Yes, you can attend today between 9 AM to 3 PM. Please bring your resume while attending the interview.${WHERE}`;
+const TOMORROW = `Yes, you can attend the interview tomorrow between 9 AM to 3 PM. Please bring your resume while attending the interview.${WHERE}`;
+const saysToday = (t) => /\btoday\b|\bee ?roju\b|\beroju\b|\bivala\b/i.test(t);
+const saysTomorrow = (t) => /\btomorrow\b|\btmrw?\b|\brepu\b/i.test(t);
+const saysYesterday = (t) => /\byesterday\b|\bninna\b/i.test(t);
+const comeReply = (t) => (saysTomorrow(t) ? TOMORROW : saysToday(t) ? TODAY : VISIT);
+const cannotCome = (t) => /can'?t|can’t|cannot|can not|won'?t|won’t|unable|not (be )?able|not (coming|attending)|raale|ralenu/i.test(t);
+
+// the interview update flow of the second document: when was it? today -> 2 days; yesterday -> any call or message? no -> not selected
+const ASK_WHEN = 'When was your interview done?';
+const IN_TWO_DAYS = 'We will update you in 2 days.';
+const ASK_CALLED = 'Have you received any call or message from our team?';
+const NOT_SELECTED = 'If you have not received any call or message from our team, that means you are not selected.';
+const AFTER_PROCESS = 'Our HR team will update you after the interview process.';
+const asksUpdate = (t) => !/thank(s| you)( so much)? for (the |your |this )?updat|contact|hr number/i.test(t)
+  && /\b(any|interview|my|the|know|waiting for|give|need|want)\s+(me\s+)?(an?\s+|the\s+)?(interview\s+)?(updates?|result|status|feedback)\b|\b(update|result)\b.{0,15}(please|plz|pls|sir|mam|madam|cheppandi|enti|ivvandi)|interview.{0,25}\b(update|result|status|feedback)\b|^\s*(any )?updates?\s*[?.!]*\s*$|selected or not|am i (selected|rejected)/i.test(t);
 const asksToCome = (t) => /\b(can|may|shall) (i|we)\b.{0,20}\b(attend|come|visit)/i.test(t) && !/online|phone|video|virtual|\bcall/i.test(t);
 const DETAILS = 'Thank you for sharing your details. Our HR team will review them and get back to you.';
 const isInterested = (t) => /^\s*(yes|yes+ ?(sir|madam|mam)?|(yes[ ,]*)?(i am|i'?m|im)? ?interested)\s*[.!]*\s*$/i.test(t);
@@ -53,23 +71,56 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     (text.match(/https?:\/\/\S+/g) || []).forEach((u) => trusted.push(u));
     return { ctx, calls, reply: text, written: true, trusted };
   };
+  const about = `"${String(input).slice(0, 100)}"`;
+  const when = async () => { // step 2: when the interview was done
+    if (saysToday(input)) { await save({ ...state, update: null }); ctx.handoff = `Interview update asked (interview today): ${about}`; return done(IN_TWO_DAYS); }
+    if (saysYesterday(input)) { await save({ ...state, update: 'called' }); return done(ASK_CALLED); }
+    return null;
+  };
+  if (state && state.update === 'called') {
+    if (/^\s*(no+\b|not (yet|received)|nothing|ledu|raaledu|raledu)|(have not|haven'?t|did not|didn'?t) (received?|got|get)/i.test(input)) {
+      await save({ ...state, update: null });
+      ctx.handoff = 'Told "not selected" (interview yesterday, no call or message received)';
+      return done(NOT_SELECTED);
+    }
+    if (/^\s*(yes|yeah|yep|avunu|received|i (have )?(got|received))\b/i.test(input)) {
+      await save({ ...state, update: null });
+      ctx.handoff = `Interview update: they did receive a call or message ${about}`;
+      return done(AFTER_PROCESS);
+    }
+    await save({ ...state, update: null });
+  } else if (state && state.update === 'when') {
+    const r = await when();
+    if (r) return r;
+    await save({ ...state, update: null });
+    if (!/\?\s*$/.test(input) && /\b\d|\bago\b|\blast\b|day before|monna|monday|tuesday|wednesday|thursday|friday|saturday/i.test(input)) {
+      ctx.handoff = `Interview update asked, interview was ${about}`;
+      return done(UNKNOWN); // an older interview is not in the document: HR answers
+    }
+  }
+  if (asksUpdate(input)) {
+    const r = await when();
+    if (r) return r;
+    await save({ ...state, update: 'when', askedDay: false, askedAvailability: false });
+    return done(ASK_WHEN);
+  }
   // "can I attend tomorrow" is a question even without "?": the document answers it
   const asking = /\?\s*$/.test(input) || /^\s*(can|could|may|shall|is|are|do|does|what|when|where|how)\b/i.test(input);
   // the day they name after "Which day can you attend?" is a first visit, not a new time for an old one
-  if (state && state.askedDay && looksLikeAvailability(input) && !asking) {
+  if (state && state.askedDay && looksLikeAvailability(input) && !asking && !cannotCome(input)) {
     await save({ ...state, askedDay: false, availability: String(input).slice(0, 200) });
     ctx.handoff = `Coming for interview: "${String(input).slice(0, 100)}"`;
-    return done(VISIT);
+    return done(comeReply(input));
   }
-  if (state && state.askedAvailability && looksLikeAvailability(input) && !asking) {
+  if (state && state.askedAvailability && looksLikeAvailability(input) && !asking && !cannotCome(input)) {
     await save({ ...state, askedAvailability: false, availability: String(input).slice(0, 200) });
     ctx.handoff = `Interview reschedule: they can come "${String(input).slice(0, 100)}"`;
-    return done(NOTED);
+    return done(comeReply(input));
   }
-  if (saysWillCome(input)) {
+  if (saysWillCome(input) && !cannotCome(input)) {
     await save({ ...state, availability: String(input).slice(0, 200) });
     ctx.handoff = `Coming for interview: "${String(input).slice(0, 100)}"`;
-    return done(VISIT);
+    return done(comeReply(input));
   }
   if (isInterested(input)) {
     await save({ ...state, askedDay: true });
@@ -85,12 +136,13 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     if (isGreeting(input)) return done(GREETING);
     if (isThanks(input)) return done(THANKS);
     const chosen = await pick(model, input);
+    if (chosen && chosen.q === 'When will I get interview feedback?') { await save({ ...state, update: 'when' }); return done(ASK_WHEN); }
     if (chosen) hits = [chosen];
   }
   // "can I come today / on Monday": yes, with the address (a narrower question, e.g. after 3 PM or next week, keeps its own answer)
-  if (asksToCome(input) && (!hits.length || (hits.length === 1 && hits[0].q === 'Can I attend tomorrow?'))) {
+  if (asksToCome(input) && !cannotCome(input) && (!hits.length || (hits.length === 1 && hits[0].q === 'Can I attend tomorrow?'))) {
     ctx.handoff = `Coming for interview: "${String(input).slice(0, 100)}"`;
-    return done(VISIT);
+    return done(comeReply(input));
   }
   if (!hits.length) {
     ctx.handoff = `HR question not in the standard answers: "${String(input).slice(0, 120)}"`;
@@ -98,7 +150,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   }
   calls.push({ tool: 'hr_faq', args: {}, result: { questions: hits.map((h) => h.q) } });
   if (hits.some((h) => h.q === 'Can I reschedule my interview?')) await save({ ...state, askedAvailability: true });
-  return done(hits.map((h) => (h.q === 'Can I attend tomorrow?' ? VISIT : h.a)).join('\n\n'));
+  return done(hits.map((h) => (h.q === 'Can I attend tomorrow?' ? comeReply(input) : h.a)).join('\n\n'));
 }
 
 async function isHrNumber(numberId) {
@@ -107,4 +159,4 @@ async function isHrNumber(numberId) {
   return (rows || []).some((a) => a.kind === 'DEPARTMENT' && String(a.refId).trim().toLowerCase() === 'hr');
 }
 
-module.exports = { reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS };
+module.exports = { reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS, TODAY, TOMORROW, ASK_WHEN, IN_TWO_DAYS, ASK_CALLED, NOT_SELECTED, AFTER_PROCESS };

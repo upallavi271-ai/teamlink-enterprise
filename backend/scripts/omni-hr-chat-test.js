@@ -20,7 +20,7 @@ const first = (t) => (H.match(t)[0] || {}).q || null;
   const save = async (s) => { state = s; };
   const r1 = await H.reply({}, 'Can I reschedule my interview?', { state, save });
   const r2 = await H.reply({}, 'tomorrow 11 am', { state, save });
-  check('reschedule: availability asked, then noted for HR', /May I know your availability/.test(r1.reply) && r2.reply === H.NOTED && /tomorrow 11 am/.test(r2.ctx.handoff), [r1.reply, r2.reply]);
+  check('reschedule: availability asked, then noted for HR', /May I know your availability/.test(r1.reply) && r2.reply === H.TOMORROW && /tomorrow 11 am/.test(r2.ctx.handoff), [r1.reply, r2.reply]);
   const un = await H.reply({}, 'Do you provide cab facility?');
   check('not in the document: never guessed, goes to HR', un.reply === H.UNKNOWN && !!un.ctx.handoff, un);
   const te = await H.reply({}, 'జీతం ఎంత?', { model: async () => ({ n: FAQ.findIndex((f) => f.q === 'What is the salary package?') + 1 }) });
@@ -31,7 +31,7 @@ const first = (t) => (H.match(t)[0] || {}).q || null;
   check('the map link is kept', map.trusted.length === 1 && /maps\.google/.test(map.reply), map);
   const hi = await H.reply({}, 'Hi sir');
   check('greeting', hi.reply === H.GREETING && !hi.ctx.handoff, hi.reply);
-  for (const [t, want] of [['Yes, I am Interested', H.INTERESTED], ['YES', H.INTERESTED], ['I ll attend tomorrow at 10 AM', H.VISIT], ['My Qualification is MCA', H.DETAILS]]) {
+  for (const [t, want] of [['Yes, I am Interested', H.INTERESTED], ['YES', H.INTERESTED], ['I ll attend tomorrow at 10 AM', H.TOMORROW], ['My Qualification is MCA', H.DETAILS]]) {
     const x = await H.reply({}, t);
     check(`live message: ${t}`, x.reply === want, x.reply);
   }
@@ -39,15 +39,28 @@ const first = (t) => (H.match(t)[0] || {}).q || null;
   const keep = async (s) => { st = s; };
   await H.reply({}, 'Yes, I am Interested', { state: st, save: keep });
   const q1 = await H.reply({}, 'can I attend tomorrow', { state: st, save: keep });
-  check('asked without "?": the document answers', /between 9 AM and 3 PM/.test(q1.reply) && !/new interview time/.test(q1.reply), q1.reply);
+  check('asked without "?": the document answers', q1.reply === H.TOMORROW && !/new interview time/.test(q1.reply), q1.reply);
   const q2 = await H.reply({}, 'tomorrow 11 am', { state: st, save: keep });
-  check('the day after "Which day": a visit, not a reschedule', q2.reply === H.VISIT, q2.reply);
+  check('the day after "Which day": a visit, not a reschedule', q2.reply === H.TOMORROW, q2.reply);
   for (const t of ['can I attend tomorrow', 'Can I attend the interview tomorrow', 'can i come today?', 'Can I come on Monday', 'Tmr I will attend them', 'repu ravacha interview ki']) {
     const x = await H.reply({}, t);
-    check(`told to come, with the address: ${t}`, x.reply === H.VISIT && /you can come/.test(x.reply) && /Manjeera Trinity/.test(x.reply) && !/will confirm/.test(x.reply), x.reply);
+    check(`told to come, with the address: ${t}`, [H.VISIT, H.TODAY, H.TOMORROW].includes(x.reply) && /Manjeera Trinity/.test(x.reply) && !/will confirm/.test(x.reply), x.reply);
   }
   const late = await H.reply({}, 'can I come after 3 pm?');
   check('after 3 PM keeps its own answer', /9 AM to 3 PM/.test(late.reply) && late.reply !== H.VISIT, late.reply);
+  let u = {};
+  const hold = async (s) => { u = s; };
+  const say = async (t) => (await H.reply({}, t, { state: u, save: hold })).reply;
+  const flow = async (name, turns) => { u = {}; const got = []; for (const [t] of turns) got.push(await say(t)); check(name, turns.every(([, w], i) => got[i] === w), got); };
+  await flow('update: interview today -> 2 days', [['any update?', H.ASK_WHEN], ['Today', H.IN_TWO_DAYS]]);
+  await flow('update: yesterday, no call -> not selected', [['please let me know my interview result', H.ASK_WHEN], ['Yesterday', H.ASK_CALLED], ['No', H.NOT_SELECTED]]);
+  await flow('update: yesterday, got a call -> HR', [['interview update please', H.ASK_WHEN], ['ninna', H.ASK_CALLED], ['yes', H.AFTER_PROCESS]]);
+  await flow('update: older interview -> HR, no rejection', [['any update', H.ASK_WHEN], ['3 days ago', H.UNKNOWN]]);
+  await flow('update: the day is already in the message', [['Thank you for taking my interview today. Please let me know the update.', H.IN_TWO_DAYS]]);
+  check('thanks for the update, cannot come: no update flow', (await H.reply({}, 'Thank you for the update. However I wont be able to attend the interview today')).reply !== H.TODAY);
+  check('cannot come is never told to come', ![H.VISIT, H.TODAY, H.TOMORROW].includes((await H.reply({}, "I can't attend tomorrow")).reply));
+  check('today has the document words', (await H.reply({}, 'can I attend today')).reply === H.TODAY);
+  check('HR recruiter role', /Maintain daily recruitment reports/.test((await H.reply({}, 'what is the HR recruiter job role?')).reply));
   console.log(`${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();
