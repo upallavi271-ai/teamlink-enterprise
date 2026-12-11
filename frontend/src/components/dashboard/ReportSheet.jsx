@@ -21,15 +21,18 @@ function Row({ label, n, lines = [], details = null, none, children = null, edit
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
   const shown = all ? lines : lines.slice(0, CAP);
+  const names = details ? details.rows.length : 0;
+  const area = edit && edit.onMore && <textarea className="rp-more-in" rows={2} value={edit.more || ''} placeholder="One per line, end with “- 3” for three" aria-label={`${label}: details`} onChange={(e) => edit.onMore(e.target.value)} />;
   return (
     <div className={`rp-row${n ? '' : ' rp-none'}`}>
       <div className="rp-top">
         <span>{label}</span>
- {edit ? <NumBox label={label} {...edit} /> : details ? <button type="button" className="rp-n" aria-expanded={open} title="Show the details" onClick={() => setOpen(!open)}>{n0(n)}</button> : <b className="rp-n">{n0(n)}</b>}
+        {/* the number opens its names while it is typed over too (founder 2026-12-11) */}
+        <span className="rp-ed">{details ? <button type="button" className="rp-n" aria-expanded={open} title="Show the details" onClick={() => setOpen(!open)}>{n0(n)}</button> : <b className="rp-n">{n0(n)}</b>}{edit && <NumBox label={label} {...edit} />}</span>
       </div>
       {children}
       {edit && edit.onMore && (more || edit.more
-        ? <textarea className="rp-more-in" rows={2} value={edit.more || ''} placeholder="One per line, end with “- 3” for three" aria-label={`${label}: details`} onChange={(e) => edit.onMore(e.target.value)} />
+        ? area
         : <button type="button" className="link-btn rp-more-btn" onClick={() => setMore(true)}>+ Add details</button>)}
       {shown.length > 0 && (
         <ul className="rp-lines">
@@ -37,7 +40,17 @@ function Row({ label, n, lines = [], details = null, none, children = null, edit
         </ul>
       )}
       {lines.length > CAP && <button type="button" className="link-btn" onClick={() => setAll(!all)}>{all ? 'Show less' : `+${lines.length - CAP} more`}</button>}
-      {open && <ListBox title={label} details={details} lines={lines} none={none || (n ? 'The team lead typed this number. TeamLink has no names for it.' : undefined)} onClose={() => setOpen(false)} />}
+      {open && (
+        <ListBox title={label} details={details} lines={lines} none={none || (n ? 'The team lead typed this number. TeamLink has no names for it.' : undefined)} onClose={() => setOpen(false)}>
+          {(n > names && names > 0) || area ? (
+            <>
+              {n > names && names > 0 && <div className="dr-soft">{`The number is ${n0(n)}. TeamLink has the names of ${n0(names)}.`}</div>}
+              {area && !names && <div className="dr-soft">TeamLink has no names for this number.</div>}
+              {area && <label className="dr-area"><span>Add what is not in TeamLink</span>{area}</label>}
+            </>
+          ) : null}
+        </ListBox>
+      )}
     </div>
   );
 }
@@ -184,10 +197,10 @@ function ByRecruiter({ d, typed, ctl = null }) {
           </thead>
           <tbody>
             {d.seats.map((s) => <tr key={s.id}><td className="dr-nw">{s.name}{s.label !== s.name && <span className="dr-soft"> {s.label}</span>}</td>{cols.map(([, f, first, c]) => { const v = f(s);
-              if (ctl) return <td key={c.key} className={first ? 'rp-first' : ''}><NumBox label={`${s.name}: ${c.key}`} v={(typed.work[s.id] || {})[SEATN[f.k]]} own={seatOwn(d, f.k, s)} on={(x) => ctl.setWork(s.id, SEATN[f.k], x)} /></td>;
+              if (ctl) return <td key={c.key} className={first ? 'rp-first' : ''}><span className="rp-ed">{v ? num(v, s.id, c) : <span className="dr-zero">–</span>}<NumBox label={`${s.name}: ${c.key}`} v={(typed.work[s.id] || {})[SEATN[f.k]]} own={seatOwn(d, f.k, s)} on={(x) => ctl.setWork(s.id, SEATN[f.k], x)} /></span></td>;
               return <td key={c.key} className={`${first ? 'rp-first' : ''}${v ? '' : ' dr-zero'}`}>{v ? num(v, s.id, c) : '–'}</td>; })}</tr>)}
           </tbody>
-          <tfoot><tr><td>Total</td>{cols.map(([, f, first, c]) => { const v = d.seats.reduce((a, s) => a + f(s), 0); return <td key={c.key} className={first ? 'rp-first' : ''}>{v && !ctl ? num(v, '', c) : n0(v)}</td>; })}</tr></tfoot>
+          <tfoot><tr><td>Total</td>{cols.map(([, f, first, c]) => { const v = d.seats.reduce((a, s) => a + f(s), 0); return <td key={c.key} className={first ? 'rp-first' : ''}>{v ? num(v, '', c) : n0(v)}</td>; })}</tr></tfoot>
         </table>
       </div>
       {col && <ListBox title={`${who ? who.name : 'All recruiters'} · ${col.key}`} details={col.of(who ? [who] : d.seats)} onClose={() => setOpen(null)} />}
@@ -283,7 +296,11 @@ function BdeSheet({ d, dept, ps, onOpen, onSaved, onDirty }) {
     try { if (Object.keys(vals).length) await api.put(URL, { what: 'bdenum', day: d.from, dept, nums: vals }); shut(); onSaved(); } catch (e) { setMsg(fail(e, 'It could not be saved.')); }
   };
   const was = (k) => (((d.nums || {})[d.from] || {})[dept] || {})[k];
-  const N = (k, l, f) => (vals ? { n: l.length, edit: { v: vals[k] !== undefined ? vals[k] : was(k), own: l.length, on: (v) => { setVals({ ...vals, [k]: v }); onDirty(true); } } } : { n: bdeNum(d, dept, k, l, f) });
+  const N = (k, l, f) => {
+    if (!vals) return { n: bdeNum(d, dept, k, l, f) };
+    const v = vals[k] !== undefined ? vals[k] : was(k);
+    return { n: has(v) ? +v : l.length, edit: { v, own: l.length, on: (x) => { setVals({ ...vals, [k]: x }); onDirty(true); } } };
+  };
   const bar = !onSaved ? null : vals
     ? <><button type="button" className="btn btn-sm btn-primary" onClick={save}>Save</button><button type="button" className="btn btn-sm" onClick={shut}>Cancel</button>{msg && <span className="dr-bad">{msg}</span>}</>
     : <button type="button" className="btn btn-sm btn-primary" onClick={open}>Edit numbers</button>;

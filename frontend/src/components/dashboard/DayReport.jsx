@@ -233,7 +233,7 @@ function NumGrid({ seats, cols, typed, setWork, mayEdit, extra }) {
     </div>
   );
 }
-// THE CALLS IN THE TEAM'S OWN EXCEL SHEET (founder 2026-12-11: "ee format lo undali, calls dhi"): yellow headings, the day in bold, one row a
+// THE CALLS IN THE TEAM'S OWN EXCEL SHEET (founder 2026-12-11: "ee format lo undali, calls dhi"): the day in bold, one row a
 // position - Position, Recruiter name, Date, Source of data, Data count, then the calls. setWork = the team lead types in it; else it is read.
 const longDay = (x) => `${+x.slice(8, 10)} ${MONTHS[+x.slice(5, 7) - 1]} ${x.slice(0, 4)}`;
 const CALLCOLS = [['cData', 'Data count'], ...CALLS];
