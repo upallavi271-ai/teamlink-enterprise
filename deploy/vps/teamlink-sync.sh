@@ -636,7 +636,7 @@ deploy_greenstart() {   # new commit  old commit
 # (13:00-14:00 IST) or from 19:00 to 09:00. Screens-only and Green Start commits still go at once.
 # URGENT: touch $STATE/NOW   or put [deploy now] in a commit message.
 in_window() { local hm=$((10#$(TZ=Asia/Kolkata date +%H%M))); { [ "$hm" -ge 1300 ] && [ "$hm" -lt 1400 ]; } || [ "$hm" -ge 1900 ] || [ "$hm" -lt 900 ]; }
-asked_now() { [ -f "$STATE/NOW" ] && return 0; [ -n "$1" ] && g log --format=%B "$1..$2" 2>/dev/null | grep -qi '\[deploy now\]'; }
+asked_now() { [ -f "$STATE/NOW" ] && return 0; [ -n "$1" ] && g log --format=%B "$1..$2" 2>/dev/null | grep -qiE '^\[deploy now\]|\[deploy now\][[:space:]]*$'; }
 
 deploy_if_new() {
   g fetch --quiet origin "$BRANCH" || { log "GitHub not reachable (offline?)"; return 1; }
