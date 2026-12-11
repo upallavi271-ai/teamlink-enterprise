@@ -513,7 +513,13 @@ async function payslips(req, reach, period) {
   const { payslipReach, reachWhere } = require('./payroll');
   const and = [reachWhere(await payslipReach(req))];
   and.push(...employeeFilter(req, reach));
-  if (period) and.push({ month: { gte: period.from.slice(0, 7), lte: period.to.slice(0, 7) } });
+  if (period) {
+    // A pay month can start in the month before (16 Nov - 15 Dec is the December payroll), so start from the pay month
+    // the first day belongs to; otherwise that range also adds November's payslips.
+    const first = (await require('../utils/payrollCycle').monthOf(period.from)).month;
+    const last = period.to.slice(0, 7);
+    and.push({ month: { gte: first, lte: last > first ? last : first } });
+  }
   // The Payslips tab's filter bar — narrowing only.
   if (str(req.query.code)) and.push({ employee: { employeeCode: { contains: str(req.query.code) } } });
   if (str(req.query.name)) and.push({ employee: { name: { contains: str(req.query.name) } } });
@@ -548,6 +554,7 @@ async function payrollInsights(req, reach, period) {
       { key: 'payslips', label: 'Payslips', value: list.length },
       { key: 'employees', label: 'Employees Paid', value: new Set(list.map((p) => p.employeeId)).size },
       { key: 'gross', label: 'Gross', value: sum('gross'), money: true },
+      { key: 'lop', label: 'Loss of Pay', value: sum('lopDeduction'), money: true },
       { key: 'deductions', label: 'Deductions', value: sum('deductions'), money: true },
       { key: 'net', label: 'Net Pay', value: sum('netPay'), money: true },
     ],
