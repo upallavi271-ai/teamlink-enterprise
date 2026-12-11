@@ -378,7 +378,8 @@ async function reply(conv, input, deps) {
   const save = deps.save ? async (x) => { latest = x; await deps.save(x); } : undefined;
   const out = await replyOnce(conv, input, { ...deps, save });
   if (!out.reply) return out;
-  const before = new Set((deps.state && deps.state.askedQ) || []);
+  // a new greeting starts the talk afresh: what was asked before it does not count (founder 2026-12-11: after the name only "Okay, noted" came, the city was never asked)
+  const before = new Set(GREETING.test(out.reply) ? [] : (deps.state && deps.state.askedQ) || []);
   const now = [];
   let cut = false;
   const lines = String(out.reply).split(String.fromCharCode(10)).map((line) => {
@@ -391,6 +392,8 @@ async function reply(conv, input, deps) {
   // "Please ask us here" with its question cut away is never sent alone (founder 2026-12-08: "Okay. Please ask us here." again and again)
   const left = text.replace(/[ \t]*(Please ask us here|Unte ikkada adagandi)\.?/gi, '').trim();
   const bare = !left || (left.length < 45 && !left.includes('?'));
+  // the answer we still need is never swallowed: if cutting leaves no question, the screening question goes again
+  if (bare && latest && latest.key && Flow.again(latest) && String(out.reply).includes(Flow.again(latest).trim())) return out;
   const te = !!(latest && latest.te) || TENGLISH.test(String(input || ''));
   const result = { ...out, reply: bare ? noted(te) : left };
   delete result.again;

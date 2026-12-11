@@ -748,6 +748,13 @@ ${q}` }];
   const doc = (filename) => R.isResume({ type: 'document', id: '1', mime: 'application/pdf', filename });
   assert.ok(doc('Ravi_Resume.pdf') && doc('ravi kumar.pdf')); assert.ok(!doc('10th_memo.pdf') && !doc('degree certificate.pdf'));
 }
+// founder 2026-12-11: the name was answered with only "Okay, noted..." because the city question had been asked in an earlier round of the same chat
+{
+  const Ex = require('../src/omniwa/education');
+  let st = { campaignId: 'c1', key: 'name', answers: {}, askedQ: ['which city are you in now, and which area?'] };
+  const o = await Ex.reply({ campaignId: 'c1' }, 'Sneha Bharghavi', { state: st, save: async (v) => { st = v; }, history: [{ role: 'assistant', content: 'May I know your full name, please?' }], sent: [] });
+  assert.match(o.reply, /Which city/); assert.doesNotMatch(o.reply, /Okay, noted/);
+}
 console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
