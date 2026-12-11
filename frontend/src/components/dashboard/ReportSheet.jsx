@@ -213,8 +213,8 @@ export function TeamFull({ d, lead }) {
       <div className={edu ? 'rp-grid' : ''}>
         <TeamSheet d={d} lead={lead} />
         {edu && (
-          <Sheet title="Immediate profiles" sub="Will joins and the people who can join at once">
-            {READY.map(([k, l]) => <Row key={k} label={l.replace(/^Immediate: /, 'Immediate, ')} n={readyOf(d, d.typed, k)} details={candDetails(k === 'done' ? d.month : cards.filter((x) => ((d.readyIds || {})[k] || []).includes(x.id)), { note: true })} none="No names in TeamLink for this number." />)}
+          <Sheet title="Joinings and will joins">
+            {READY.filter(([, l]) => !/^Immediate/.test(l)).map(([k, l]) => <Row key={k} label={l} n={readyOf(d, d.typed, k)} details={candDetails(k === 'done' ? d.month : cards.filter((x) => ((d.readyIds || {})[k] || []).includes(x.id)), { note: true })} none="No names in TeamLink for this number." />)}
           </Sheet>
         )}
       </div>
