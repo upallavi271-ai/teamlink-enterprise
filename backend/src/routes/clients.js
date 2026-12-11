@@ -927,7 +927,7 @@ router.get('/', require('../utils/responseMemo').memoRoute('clients'), async (re
     // words (founder 2026-12-03: "ee filters anni TL logins lo ... vundali")
     try {
       const PL = await require('../utils/clientPlaces').all(); // eslint-disable-line global-require
-      rowsOut.forEach((r) => { const v = PL.get(r.id); if (v) { r.placeState = v.state || null; r.placeDistrict = v.district || null; } });
+      rowsOut.forEach((r) => { const v = PL.get(r.id); if (v) { r.placeState = v.state || null; r.placeDistrict = v.district || null; r.placeCity = v.city || null; } });
     } catch (e) { console.error('[clients] places:', e.message); } // eslint-disable-line no-console
     // the Education BDE seat(s) of each client, for the "BDE seat" filter (utils/bdeSplit.js desksOfClients; founder 2026-12-03)
     try {

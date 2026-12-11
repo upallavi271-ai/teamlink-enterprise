@@ -5,8 +5,9 @@
 //   all() -> Map(clientId -> { state, district, desk })
 // ---------------------------------------------------------------------------
 const prisma = require('../db');
+const { placeFromTable } = require('./clientPlaceTable'); // the town its address names -> its district (2026-12-11)
 
-const STATE_NAMES = ['Telangana', 'Andhra Pradesh', 'Karnataka', 'Tamil Nadu', 'Maharashtra', 'Kerala', 'Odisha', 'Gujarat', 'Rajasthan', 'Uttar Pradesh', 'Madhya Pradesh', 'Punjab', 'Haryana', 'Delhi', 'West Bengal', 'Bihar', 'Jharkhand', 'Chhattisgarh', 'Goa', 'Uttarakhand', 'Assam'];
+const STATE_NAMES = ['Telangana', 'Andhra Pradesh', 'Karnataka', 'Tamil Nadu', 'Maharashtra', 'Kerala', 'Odisha', 'Gujarat', 'Rajasthan', 'Uttar Pradesh', 'Madhya Pradesh', 'Punjab', 'Haryana', 'Delhi', 'West Bengal', 'Bihar', 'Jharkhand', 'Chhattisgarh', 'Goa', 'Uttarakhand', 'Assam', 'Puducherry'];
 const TTL_MS = 2 * 60 * 1000;
 let CACHE = { at: 0, map: new Map(), p: null };
 
@@ -20,12 +21,18 @@ function placeName(v) {
 }
 function stateOf(c) {
   const own = String(c.state || '').trim();
-  const hay = `${own} ${c.street || ''} ${c.location || ''}`.toLowerCase().replace(/tamilnadu/g, 'tamil nadu').replace(/\borissa\b/g, 'odisha');
-  const hit = STATE_NAMES.find((n) => hay.includes(n.toLowerCase()));
+  const hay = `${own} ${c.street || ''} ${c.location || ''}`.toLowerCase().replace(/tamilnadu/g, 'tamil nadu').replace(/\borissa\b/g, 'odisha').replace(/madhyapradesh/g, 'madhya pradesh').replace(/andhrapradesh/g, 'andhra pradesh').replace(/westbengal/g, 'west bengal').replace(/pondicherry/g, 'puducherry');
+  const hit = STATE_NAMES.find((n) => n.toLowerCase() === own.toLowerCase()) || STATE_NAMES.find((n) => hay.includes(n.toLowerCase())); // the record's own State first
   if (hit) return hit;
   if (/\b(ap|a\.p\.)\b/i.test(`${own} ${c.street || ''}`)) return 'Andhra Pradesh';
   if (/\b(ts|t\.s\.)\b/i.test(`${own} ${c.street || ''}`)) return 'Telangana';
   return own ? placeName(own) : '';
+}
+// { state, district, city }: the record and its address first, then the table of towns
+function placeOf(c) {
+  const own = stateOf(c);
+  const t = placeFromTable(c, own);
+  return { state: own || t.state, district: t.district || districtOf(c), city: t.city };
 }
 function districtOf(c) {
   const t = `${c.street || ''}, ${c.location || ''}`.replace(/\n/g, ', ');
@@ -38,7 +45,7 @@ function districtOf(c) {
 async function build() {
   const CFL = require('./clientFollowLog'); // eslint-disable-line global-require
   const LC = require('./clientLifecycle'); // eslint-disable-line global-require
-  const clients = await prisma.client.findMany({ select: { id: true, state: true, street: true, location: true, status: true } });
+  const clients = await prisma.client.findMany({ select: { id: true, name: true, state: true, street: true, location: true, billingAddress: true, status: true } });
   const marks = await prisma.appSetting.findMany({ where: { key: { startsWith: 'clientwork.' } } });
   const stored = new Map(marks.map((m) => { try { const v = JSON.parse(m.value); return [m.key.slice('clientwork.'.length), v]; } catch { return [m.key, {}]; } }));
   const facts = await CFL.requirementFacts(clients.map((c) => c.id));
@@ -46,7 +53,8 @@ async function build() {
   clients.forEach((c) => {
     const st = stored.get(c.id) || {};
     const desk = CFL.workStatusFromFacts(st.status || null, { ...(facts.get(c.id) || {}), storedAt: st.at ? new Date(st.at).getTime() : 0, lifecycle: LC.lifecycleOf(c.status) });
-    map.set(c.id, { state: stateOf(c) || null, district: districtOf(c) || null, desk: desk || null });
+    const pl = placeOf(c);
+    map.set(c.id, { state: pl.state || null, district: pl.district || null, city: pl.city || null, desk: desk || null });
   });
   return map;
 }
@@ -65,4 +73,4 @@ async function clientIdsWhere(field, values) {
   return [...m].filter(([, v]) => want.has(v[field] || 'Not given')).map(([id]) => id);
 }
 
-module.exports = { all, clientIdsWhere, stateOf, districtOf };
+module.exports = { all, clientIdsWhere, stateOf, districtOf, placeOf };

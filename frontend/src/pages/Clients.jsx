@@ -278,13 +278,15 @@ function areaOfAddress(c) {
 // A LOCATION TYPED AS A WHOLE ADDRESS (founder 2026-12-03, a client's Locations box: "3rd Cross, Yellur Rd, ..., Belagavi, Karnataka"): its town
 // is read like the address (the last part, state and pincode out) - the first part ("3rd Cross") is a street, not a place. 20 of 250 clients.
 const placeOfLocation = (v) => (String(v || '').split(',').length >= 3 ? townOfText(v) : placeName(v));
-const placesOf = (c) => [...new Set([c.location, ...(c.locations || [])].map(placeOfLocation).concat(townOfAddress(c)).filter(Boolean))];
+// a state typed in the city box ("Tamilnadu") is not a town; no town anywhere: the one the server knows
+const isState = (v) => /^(telangana|andhra ?pradesh|karnataka|tamil ?nadu|maharashtra|kerala|gujarat|west ?bengal|madhya ?pradesh)$/i.test(String(v || '').trim());
+const placesOf = (c) => { const l = [...new Set([c.location, ...(c.locations || [])].map(placeOfLocation).concat(townOfAddress(c)).filter((x) => x && !isState(x)))]; return l.length || !c.placeCity ? l : [c.placeCity]; };
 // STATE and DISTRICT too (founder 2026-12-03: "state, district, city anni raavali drop downs lo" - from the agreement): the client's State
 // field, else a state named in its address / location; the district only where the address names one ("Wayanad Dist", "Kolhapur District",
 // "Medchal-Malkajgiri (Dist.)", "Dist Buldana")
 const STATE_NAMES = ['Telangana', 'Andhra Pradesh', 'Karnataka', 'Tamil Nadu', 'Maharashtra', 'Kerala', 'Odisha', 'Gujarat', 'Rajasthan', 'Uttar Pradesh', 'Madhya Pradesh', 'Punjab', 'Haryana', 'Delhi', 'West Bengal', 'Bihar', 'Jharkhand', 'Chhattisgarh', 'Goa', 'Uttarakhand', 'Assam'];
 function stateOf(c) {
-  if (!c.state && !c.street && !c.location && c.placeState) return c.placeState; // a team lead's row: the server's state name only
+  if (c.placeState) return c.placeState; // the server's reading (utils/clientPlaces.js): the record, its agreement's address, the table of towns
   const own = String(c.state || '').trim();
   const hay = `${own} ${c.street || ''} ${c.location || ''} ${(c.locations || []).join(' ')}`.toLowerCase().replace(/tamilnadu/g, 'tamil nadu').replace(/\borissa\b/g, 'odisha');
   const hit = STATE_NAMES.find((n) => hay.includes(n.toLowerCase()));
@@ -294,7 +296,7 @@ function stateOf(c) {
   return own ? placeName(own) : '';
 }
 function districtOf(c) {
-  if (!c.street && !c.location && c.placeDistrict) return c.placeDistrict; // a team lead's row: the server's district name only
+  if (c.placeDistrict) return c.placeDistrict; // the server's reading, as the state
   // the address, then the Locations box (a whole address there often names the district: "Bhongir, Yadadri Bhuvanagiri (Dist)")
   const t = `${c.street || ''}, ${c.location || ''}, ${(c.locations || []).join(', ')}`.replace(/\n/g, ', ');
   const m = /([A-Za-z][A-Za-z .-]{1,40}?)\s*\(?\s*dist(?:rict)?\.?\s*\)?(?=[\s,.-]|$)/i.exec(t) || /\bdist(?:rict)?\.?\s*[:-]?\s*([A-Za-z][A-Za-z .-]{1,40})/i.exec(t);
@@ -318,7 +320,7 @@ function CardClientList({ title, rows: all, deptOf, seeAgreement, onOpen, extra,
     ['desk', 'Work status', (c) => c.deskStatus || 'Not set'],
     ['state', 'State', (c) => stateOf(c) || 'Not given'],
     ['dist', 'District', (c) => districtOf(c) || 'Not given'],
-    ['loc', 'City / town', (c) => placeName(c.location) || placesOf(c)[0] || 'Not given'],
+    ['loc', 'City / town', (c) => (isState(c.location) ? '' : placeName(c.location)) || placesOf(c)[0] || 'Not given'],
     ...(seeAgreement ? [['agr', 'Agreement', (c) => (agreementIsSigned(c.agreementStatus) ? 'Signed' : 'Unsigned')]] : []),
   ];
   const needle = q.trim().toLowerCase();
