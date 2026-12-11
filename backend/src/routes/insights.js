@@ -571,7 +571,8 @@ async function payrollInsights(req, reach, period) {
   return {
     tiles: [
       { key: 'payslips', label: 'Payslips', value: list.length },
-      { key: 'employees', label: 'Employees Paid', value: paid.size, hint: unpaid ? `${unpaid} more in this payroll with no pay` : undefined },
+      // everyone in the month's payroll, not only those with a payslip (founder, 11 Dec 2026)
+      { key: 'employees', label: 'Total Employees', value: paid.size + unpaid, hint: unpaid ? `${paid.size} paid, ${unpaid} with no pay` : undefined },
       { key: 'gross', label: 'Gross', value: sum('gross') + Math.round(nilGross(nil)), money: true, hint: nil.length ? `includes ${nil.length} with no pay (no payslip)` : undefined },
       { key: 'lop', label: 'Loss of Pay', value: sum('lopDeduction') + Math.round(nilLop), money: true },
       { key: 'deductions', label: 'Deductions', value: sum('deductions') + Math.round(nilGross(nil) - nilLop), money: true },
