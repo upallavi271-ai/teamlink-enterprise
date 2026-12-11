@@ -212,7 +212,7 @@ async function teamDay(user, q = {}, me = false) {
     const wj = new Set(mine.filter((x) => WJ.isWillJoin(x.a, today)));
     return {
       id: p.id, name: p.name, seat: p.seat, label: p.label,
-      willJoin: [...wj].map(full), processing: mine.filter((x) => !wj.has(x)).map(full),
+      willJoin: [...wj].map(full), processing: mine.filter((x) => !wj.has(x) && !WJ.saidNo(x.a)).map(full),
       did: { added: pick.interested.filter(of(p.id)).length, shared: pick.shared.filter(of(p.id)).length, calls: sent(p.id, 'Call'), whatsapp: sent(p.id, 'WhatsApp'), mails: sent(p.id, 'Email') },
     };
   });

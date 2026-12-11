@@ -2248,10 +2248,15 @@ async function buildHome(user, req) {
   const wjDay = (x) => WJ.dayOf(x.a.joiningDate);
   const willJoin = mayJoin.filter((x) => WJ.isWillJoin(x.a, c.today)).sort((x, y) => String(wjDay(x) || '9999').localeCompare(String(wjDay(y) || '9999')));
   const wjSet = new Set(willJoin.map((x) => x.a.id));
-  const wjNone = mayJoin.filter((x) => !wjSet.has(x.a.id));
-  const wjLink = (drill, n, text) => (n ? { also: { drill, text } } : {});
-  addSet(b, 'will-join', { kind: 'app', title: 'Will join', ids: ids(willJoin), extra: wjExtra(willJoin), ...wjLink('will-join-none', wjNone.length, `${fmtN(wjNone.length)} selected, will join not entered →`) });
-  addSet(b, 'will-join-none', { kind: 'app', title: 'Selected — will join not entered', ids: ids(wjNone), extra: wjExtra(wjNone), ...wjLink('will-join', willJoin.length, `${fmtN(willJoin.length)} will join →`) });
+  const wjNo = mayJoin.filter((x) => WJ.saidNo(x.a)); // said they are not interested to join (founder 2026-12-11)
+  const wjNone = mayJoin.filter((x) => !wjSet.has(x.a.id) && !WJ.saidNo(x.a));
+  const wjLink = (...links) => { const also = links.filter(([, n]) => n).map(([drill, , text]) => ({ drill, text })); return also.length ? { also } : {}; };
+  const wjOn = ['will-join', willJoin.length, `${fmtN(willJoin.length)} will join →`];
+  const wjOpen = ['will-join-none', wjNone.length, `${fmtN(wjNone.length)} selected, will join not entered →`];
+  const wjNoLink = ['will-join-no', wjNo.length, `${fmtN(wjNo.length)} not interested to join →`];
+  addSet(b, 'will-join', { kind: 'app', title: 'Will join', ids: ids(willJoin), extra: wjExtra(willJoin), ...wjLink(wjOpen, wjNoLink) });
+  addSet(b, 'will-join-none', { kind: 'app', title: 'Selected — will join not entered', ids: ids(wjNone), extra: wjExtra(wjNone), ...wjLink(wjOn, wjNoLink) });
+  addSet(b, 'will-join-no', { kind: 'app', title: 'Not interested to join', ids: ids(wjNo), extra: wjExtra(wjNo), ...wjLink(wjOn, wjOpen) });
   addSet(b, 'selected', { kind: 'app', title: 'Selected — not joined yet', ids: ids(selected), extra: wjExtra(selected) });
   // Joined in the period and left since (their record says Dropped): not in the Joined number, listed under Dropped; the card says how many and opens them.
   const leftOfJoined = sel.filter((x) => leftSince(x, c.period.from, c.period.to, c.period.key === 'all'));
@@ -2319,7 +2324,7 @@ async function buildHome(user, req) {
       const open = willJoin.filter((x) => !wjDay(x)).length;
       return tile('will-join', label, willJoin.length, 'now', {
         drill: 'will-join', zero: 'Nobody entered yet',
-        sub: [week ? `${fmtN(week)} in 7 days` : null, passed ? `${fmtN(passed)} date passed` : null, open ? `${fmtN(open)} date not fixed` : null].filter(Boolean).join(' · ') || null,
+        sub: [week ? `${fmtN(week)} in 7 days` : null, passed ? `${fmtN(passed)} date passed` : null, open ? `${fmtN(open)} date not fixed` : null, wjNo.length ? `${fmtN(wjNo.length)} not interested` : null].filter(Boolean).join(' · ') || null,
         more: wjNone.length ? { drill: 'will-join-none', text: `${fmtN(wjNone.length)} selected${c.layout === 'bde' ? ", not entered yet" : ": enter will join"} →`, always: true, tone: 'blue' } : null,
       });
     },
@@ -4369,11 +4374,12 @@ async function homeList(user, b, setId, q = {}) {
       willJoinMay = await WJ.mayEnter(user).catch(() => false);
       const now = await prisma.application.findMany({ where: { id: { in: pageWj.map((r) => r.id) } }, select: { id: true, stage: true, rollStatus: true, joiningStatus: true, joiningDate: true } });
       const nowOf = new Map(now.map((a) => [a.id, a]));
+      const noWhy = await WJ.reasonsOf(prisma, now.filter((a) => WJ.saidNo(a)).map((a) => a.id));
       pageWj.forEach((r) => {
         const a = nowOf.get(r.id);
         if (!a) return;
         r.joiningDate = a.joiningDate;
-        r.willJoin = { may: WJ.canBe(a), on: WJ.isWillJoin(a), date: WJ.isWillJoin(a) ? WJ.dayOf(a.joiningDate) : null, fixed: a.joiningStatus === 'Joining Scheduled' };
+        r.willJoin = { may: WJ.canBe(a), on: WJ.isWillJoin(a), date: WJ.isWillJoin(a) ? WJ.dayOf(a.joiningDate) : null, fixed: a.joiningStatus === 'Joining Scheduled', ...(WJ.saidNo(a) ? { no: true, reason: (noWhy.get(a.id) || {}).reason || '' } : {}) };
       });
     }
   }

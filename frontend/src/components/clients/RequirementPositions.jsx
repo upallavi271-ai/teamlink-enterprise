@@ -45,6 +45,13 @@ export default function RequirementPositions({ requirementId, onChanged }) {
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => api.get(`/ats-clients/requirements/${requirementId}/positions`).then((r) => { setData(r.data); setRows(null); }).catch(() => setData(null)), [requirementId]);
   useEffect(() => { load(); }, [load]);
+  // the server was restarting while the page opened: the box comes by itself a few seconds later (founder 2026-12-11: "add positions button yedhi?")
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    if (data || tries >= 6) return undefined;
+    const t = setTimeout(() => { setTries((n) => n + 1); load(); }, 8000);
+    return () => clearTimeout(t);
+  }, [data, tries, load]);
   if (!data) return null;
   if (!data.positions.length && !data.canEdit) return null;
   async function save() {

@@ -6,7 +6,13 @@
 // It is only what the candidate said. No message or reminder goes to the candidate (clientTrack.js and scheduledReminders.js leave 'Will Join'
 // out), and the BDE TL still fixes the joining ("Joining Scheduled") and marks Joined.
 // ---------------------------------------------------------------------------
+// THE STATUS (founder 2026-12-11: "status ani oka column ... date fixed, date not fixed, not interested to join; date fix ayithe date, not
+// interested ayithe reason"): the third answer is
+//   joiningStatus 'Not Interested', no date           does not want to join; the reason in AppSetting 'willjoin.no.<applicationId>'
+// The step stays Selected: past the client a drop is the BDE TL's, who is told at once. Picking another status takes it back.
 const WILL_JOIN = 'Will Join';
+const NOT_INTERESTED = 'Not Interested';
+const NO_KEY = (id) => `willjoin.no.${id}`;
 const STAGES = ['SELECTED', 'OFFER', 'OFFER_ACCEPTED'];
 const istToday = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 const dayOf = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '').trim()); return m && +m[1] >= 2015 && +m[1] <= 2100 ? m[0] : null; };
@@ -24,6 +30,16 @@ function isWillJoin(a, today = istToday()) {
   return !!d && d >= today;
 }
 
+const saidNo = (a) => canBe(a) && a.joiningStatus === NOT_INTERESTED;
+// applicationId -> { reason, by, at } of the people who said no
+async function reasonsOf(prisma, ids) {
+  const out = new Map();
+  if (!ids.length) return out;
+  const rows = await prisma.appSetting.findMany({ where: { key: { in: ids.map(NO_KEY) } }, select: { key: true, value: true } }).catch(() => []);
+  rows.forEach((r) => { try { out.set(r.key.slice(NO_KEY('').length), JSON.parse(r.value)); } catch { /* bad row */ } });
+  return out;
+}
+
 // Recruiters and team leads (and the logins above them) who may change candidates or joinings. Never the BDE team.
 async function mayEnter(user) {
   if (!user) return false;
@@ -34,9 +50,21 @@ async function mayEnter(user) {
   return (await P.can(user, 'ats', 'candidates', 'Applications', 'edit')) || (await P.can(user, 'ats', 'interviews', 'Joining', 'edit'));
 }
 
-const words = (status, date) => (status === WILL_JOIN ? (date ? `Will join on ${date}` : 'Will join, date not fixed') : date ? `${status || 'Joining date'} ${date}` : '');
+const words = (status, date) => (status === NOT_INTERESTED ? 'Not interested to join' : status === WILL_JOIN ? (date ? `Will join on ${date}` : 'Will join, date not fixed') : date ? `${status || 'Joining date'} ${date}` : '');
 
-// body: { date: 'YYYY-MM-DD' } | { notFixed: true } | { clear: true }
+// the team lead, the recruiter, the client's BDE and the BDE TL know at once (inside TeamLink only)
+async function tellNo(app, reason, user) {
+  const r = app.requirement || {};
+  const CB = require('./clientBdes'); // eslint-disable-line global-require
+  const ids = [...(await CB.withClientBdes([r.tlId, r.bdeId, r.recruiterId, app.ownerRecruiterId], r)), ...(r.internal ? [] : await CB.bdeTlIds())];
+  await require('./notify').notifyUsers([...new Set(ids)], { // eslint-disable-line global-require
+    title: `🔴 Not interested to join: ${app.candidate ? app.candidate.name : 'a selected candidate'}`,
+    message: `${r.title || ''}${r.internal ? ' — TeamLink' : r.client ? ` — ${r.client.name}` : ''}. ${reason}`,
+    exceptUserId: user.id,
+  });
+}
+
+// body: { date: 'YYYY-MM-DD' } | { notFixed: true } | { notInterested: true, reason } | { clear: true }
 async function save(app, body, user) {
   if (!STAGES.includes(app.stage)) return { status: 409, error: 'Will join is entered once the candidate is Selected, until they join.' };
   if (!canBe(app)) return { status: 409, error: 'This candidate is marked as not joining.' };
@@ -44,8 +72,13 @@ async function save(app, body, user) {
   const had = dayOf(app.joiningDate);
   if (app.joiningStatus === 'Joining Scheduled' && had && had >= today) return { status: 409, error: `The joining is already fixed for ${had}. It is changed in the Joining screen.` };
   let data;
-  if (body.clear) {
-    if (app.joiningStatus !== WILL_JOIN) return { status: 409, error: 'Will join is not entered for this candidate.' };
+  let reason = '';
+  if (body.notInterested) {
+    reason = String(body.reason || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+    if (reason.length < 3) return { status: 400, error: 'Write the reason: why do they not want to join?' };
+    data = { joiningStatus: NOT_INTERESTED, joiningDate: null };
+  } else if (body.clear) {
+    if (![WILL_JOIN, NOT_INTERESTED].includes(app.joiningStatus)) return { status: 409, error: 'Will join is not entered for this candidate.' };
     data = { joiningStatus: 'Not Scheduled', joiningDate: null };
   } else if (body.notFixed) {
     data = { joiningStatus: WILL_JOIN, joiningDate: null };
@@ -61,10 +94,16 @@ async function save(app, body, user) {
   const prisma = require('../db'); // eslint-disable-line global-require
   await prisma.application.update({ where: { id: app.id }, data });
   await require('./audit').logAudit({ // eslint-disable-line global-require
-    userId: user.id, action: body.clear ? 'Will join removed' : 'Will join', entity: 'Application', entityId: app.id,
-    fromValue: words(app.joiningStatus, app.joiningDate), toValue: body.clear ? '' : words(data.joiningStatus, data.joiningDate),
+    userId: user.id, action: body.notInterested ? 'Not interested to join' : body.clear ? 'Will join removed' : 'Will join', entity: 'Application', entityId: app.id,
+    fromValue: words(app.joiningStatus, app.joiningDate), toValue: body.clear ? '' : words(data.joiningStatus, data.joiningDate), ...(reason ? { reason } : {}),
   });
-  return { joiningStatus: data.joiningStatus, joiningDate: data.joiningDate };
+  const key = NO_KEY(app.id);
+  if (reason) {
+    const value = JSON.stringify({ reason, by: user.name || null, byId: user.id, at: new Date().toISOString() });
+    await prisma.appSetting.upsert({ where: { key }, create: { key, value }, update: { value } });
+    if (app.joiningStatus !== NOT_INTERESTED) await tellNo(app, reason, user).catch((e) => console.error('[will join] notice:', e.message)); // eslint-disable-line no-console
+  } else if (app.joiningStatus === NOT_INTERESTED) await prisma.appSetting.deleteMany({ where: { key } });
+  return { joiningStatus: data.joiningStatus, joiningDate: data.joiningDate, ...(reason ? { reason } : {}) };
 }
 
-module.exports = { WILL_JOIN, STAGES, dayOf, canBe, isWillJoin, mayEnter, save };
+module.exports = { WILL_JOIN, NOT_INTERESTED, saidNo, reasonsOf, STAGES, dayOf, canBe, isWillJoin, mayEnter, save };

@@ -60,7 +60,9 @@
 
 /* rejected: whose decision and the day, first */
 .hd-rejby{color:#b42318}
-.hd-wj { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 262px; }
+.hd-wj { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 190px; }
+.hd-wj .hd-wj-pick { width: 184px; }
+.hd-wj textarea { width: 184px; font: inherit; font-size: 12.5px; padding: 5px 8px; border: 1px solid var(--line, #d8dee4); border-radius: 8px; resize: vertical; }
 .hd-wj-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .hd-wj input[type="date"] { width: 142px; min-height: 0; height: 32px; font: inherit; font-size: 12.5px; padding: 3px 8px; border: 1px solid var(--line, #d8dee4); border-radius: 6px; background: var(--surface, #fff); color: inherit; }
 .hd-wj-x { font-size: 12px; }

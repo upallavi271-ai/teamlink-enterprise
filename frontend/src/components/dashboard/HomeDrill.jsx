@@ -96,28 +96,44 @@ function InterviewCell({ r }) {
   return <>{dateTime(r.interviewAt)}<div className="hd-sub">{word}</div></>;
 }
 
-// WILL JOIN (founder 2026-12-10): the day a selected person said they will join, or "date not fixed", typed here by the recruiter or the team lead.
+// WILL JOIN, BY STATUS (founder 2026-12-10, 2026-12-11: "status ani oka column pettu ... drop down lo date fixed, date not fixed, not interested to
+// join"): picked by the recruiter or the team lead. Date fixed asks the day, Not interested asks the reason; Save keeps it.
 const istToday = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 function WillJoinCell({ r, may, busy, onSave }) {
   const w = r.willJoin || {};
+  const now = w.no ? 'no' : !w.on ? '' : w.date ? 'fixed' : 'open';
+  const [pick, setPick] = useState(now);
   const [day, setDay] = useState(w.date || '');
-  useEffect(() => { setDay(w.date || ''); }, [r.id, w.date]);
+  const [why, setWhy] = useState(w.reason || '');
+  useEffect(() => { setPick(now); setDay(w.date || ''); setWhy(w.reason || ''); }, [r.id, now, w.date, w.reason]);
   const passed = w.on && w.date && w.date < istToday();
-  const says = !w.on ? null : w.date
-    ? <StatusChip tone={passed ? 'red' : 'green'}>{passed ? `Date passed: ${longDay(w.date)}` : `Will join ${longDay(w.date)}`}</StatusChip>
-    : <StatusChip tone="amber">Will join, date not fixed</StatusChip>;
   const edit = may && w.may && !(w.fixed && w.on);
-  if (!edit) return says || <span className="cell-muted">—</span>;
-  const dirty = day && day !== (w.date || '');
+  if (!edit) {
+    if (w.no) return <><StatusChip tone="red">Not interested to join</StatusChip>{w.reason && <div className="hd-sub">{w.reason}</div>}</>;
+    if (!w.on) return <span className="cell-muted">—</span>;
+    if (!w.date) return <StatusChip tone="amber">Date not fixed</StatusChip>;
+    return <StatusChip tone={passed ? 'red' : 'green'}>{passed ? `Date passed: ${longDay(w.date)}` : `Date fixed: ${longDay(w.date)}`}</StatusChip>;
+  }
+  const changed = pick !== now || (pick === 'fixed' && day !== (w.date || '')) || (pick === 'no' && why.trim() !== (w.reason || ''));
+  const ready = pick === 'fixed' ? !!day && day >= istToday() : pick === 'no' ? why.trim().length >= 3 : true;
+  const body = pick === 'fixed' ? { date: day } : pick === 'open' ? { notFixed: true } : pick === 'no' ? { notInterested: true, reason: why.trim() } : { clear: true };
   return (
     <div className="hd-wj" data-testid="will-join-cell">
-      {says}
-      <span className="hd-wj-row">
-        <input type="date" value={day} min={istToday()} disabled={busy} aria-label={`Will join date of ${r.candidate}`} onChange={(e) => setDay(e.target.value)} />
-        {dirty && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => onSave(r.id, { date: day })}>{busy ? 'Saving…' : 'Save'}</button>}
-        {!dirty && !(w.on && !w.date) && <button type="button" className="btn btn-sm" disabled={busy} title="They will join, but the day is not decided yet" onClick={() => onSave(r.id, { notFixed: true })}>Date not fixed</button>}
-        {!dirty && w.on && <button type="button" className="link-btn hd-wj-x" disabled={busy} title="Take the Will join off" onClick={() => onSave(r.id, { clear: true })}>Remove</button>}
-      </span>
+      <select className={`hd-roll hd-wj-pick${now ? ` is-${now}` : ''}`} value={pick} disabled={busy} aria-label={`Joining status of ${r.candidate}`} onChange={(e) => setPick(e.target.value)}>
+        <option value="">Select status</option>
+        <option value="fixed">Date fixed</option>
+        <option value="open">Date not fixed</option>
+        <option value="no">Not interested to join</option>
+      </select>
+      {pick === 'fixed' && <input type="date" value={day} min={istToday()} disabled={busy} aria-label={`Joining date of ${r.candidate}`} onChange={(e) => setDay(e.target.value)} />}
+      {pick === 'no' && <textarea rows="2" maxLength={500} value={why} disabled={busy} placeholder="Reason: why not interested?" aria-label={`Why ${r.candidate} does not want to join`} onChange={(e) => setWhy(e.target.value)} />}
+      {pick === 'fixed' && passed && day === w.date && <StatusChip tone="red">Date passed</StatusChip>}
+      {changed && (
+        <span className="hd-wj-row">
+          <button type="button" className="btn btn-sm btn-primary" disabled={busy || !ready} onClick={() => onSave(r.id, body)}>{busy ? 'Saving…' : 'Save'}</button>
+          <button type="button" className="link-btn hd-wj-x" disabled={busy} onClick={() => { setPick(now); setDay(w.date || ''); setWhy(w.reason || ''); }}>Cancel</button>
+        </span>
+      )}
     </div>
   );
 }
@@ -404,7 +420,7 @@ function Rows({ data, onClose, onRoll, rollBusy, wjMay, onWillJoin, wjBusy }) {
     const invCol = !!data.invoiceCol || rows.some((r) => r.invoice);
     return (
       <table className="hd-tbl">
-        <thead><tr><th>Candidate</th>{wjCol && <th>Will join</th>}<th>Requirement</th><th>Client</th>{invCol && <th>Invoice</th>}<th>Step</th>{ivCol && <th>Interview</th>}<th>{joinList ? 'Joining date' : 'Due'}</th>{joinList && <th>Roll status</th>}<th>Updated</th><th aria-label="Open" /></tr></thead>
+        <thead><tr><th>Candidate</th>{wjCol && <th>Status</th>}<th>Requirement</th><th>Client</th>{invCol && <th>Invoice</th>}<th>Step</th>{ivCol && <th>Interview</th>}<th>{joinList ? 'Joining date' : 'Due'}</th>{joinList && <th>Roll status</th>}<th>Updated</th><th aria-label="Open" /></tr></thead>
         <tbody>{rows.map((r) => (
           <tr key={r.id}>
             <td><b className="hd-name">{r.candidate}</b><SameTimes r={r} /><RejTimes r={r} />{(r.recruiter || (bdeView && r.bde)) && <div className="hd-sub">{r.recruiter ? `${r.recruiter}${r.recruiterSeat ? ` · ${r.recruiterSeat}` : ''}` : r.bde}</div>}<ReplacementTags row={r} onlyFor /></td>
@@ -540,10 +556,11 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
     setWjBusy(appId); setMsg(null);
     try {
       const res = await api.patch(`/ats/applications/${appId}/will-join`, body);
-      const on = !body.clear;
-      setData((d) => (d ? { ...d, rows: (d.rows || []).map((r) => (r.id === appId ? { ...r, joiningDate: res.data.joiningDate, willJoin: { ...r.willJoin, fixed: false, on, date: res.data.joiningDate || null } } : r)) } : d));
+      const no = !!body.notInterested;
+      const on = !body.clear && !no;
+      setData((d) => (d ? { ...d, rows: (d.rows || []).map((r) => (r.id === appId ? { ...r, joiningDate: res.data.joiningDate, willJoin: { ...r.willJoin, fixed: false, on, no, reason: no ? res.data.reason || '' : '', date: res.data.joiningDate || null } } : r)) } : d));
       setWjSaved(true);
-      setMsg({ ok: true, text: body.clear ? 'Will join removed.' : body.notFixed ? 'Saved: will join, date not fixed.' : `Saved: will join on ${longDay(body.date)}.` });
+      setMsg({ ok: true, text: body.clear ? 'Status removed.' : no ? 'Saved: not interested to join.' : body.notFixed ? 'Saved: date not fixed.' : `Saved: date fixed, ${longDay(body.date)}.` });
     } catch (e) {
       setMsg({ ok: false, text: e.response?.data?.error || 'Could not save. Try again.' });
     } finally { setWjBusy(''); }
@@ -682,8 +699,8 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
           </div>
         )}
         {data && data.also && (
-          <div className="hd-left small-muted" style={{ padding: '6px 12px' }}>
-            <button type="button" className="link-btn" onClick={() => { setData(null); setOver(data.also.drill); }}>{data.also.text}</button>
+          <div className="hd-left small-muted" style={{ padding: '6px 12px', display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+            {[].concat(data.also).map((l) => <button key={l.drill} type="button" className="link-btn" onClick={() => { setData(null); setOver(l.drill); }}>{l.text}</button>)}
           </div>
         )}
         {error && <div className="notice red" style={{ margin: 12 }}>{error} <button type="button" className="btn btn-sm" onClick={() => setTick((n) => n + 1)}>Try again</button></div>}

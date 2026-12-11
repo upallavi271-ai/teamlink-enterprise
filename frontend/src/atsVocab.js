@@ -340,7 +340,7 @@ export const INTERNAL_HIRE = 'TeamLink Internal Hire';
 export const HIRING_TYPES = [CLIENT_PLACEMENT, INTERNAL_HIRE];
 export const OFFER_STATUSES = ['Not Issued', 'Offer Released', 'Offer Accepted', 'Offer Declined'];
 export const DOCUMENT_STATUSES = ['Pending', 'Submitted', 'Verified'];
-export const JOINING_STATUSES = ['Not Scheduled', 'Will Join', 'Joining Scheduled', 'Joined', 'Dropped'];
+export const JOINING_STATUSES = ['Not Scheduled', 'Will Join', 'Not Interested', 'Joining Scheduled', 'Joined', 'Dropped'];
 
 export function resultClass(value) {
   if (value === 'Selected') return 'selected';

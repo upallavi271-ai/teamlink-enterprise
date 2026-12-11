@@ -143,6 +143,7 @@ const EMPTY_FILTERS = {
 // v3: + This week and Moved / did not attend (the cards).
 const VIEW_IDS = ['upcoming', 'today', 'week', 'feedback', 'moved', 'completed', 'cancelled', 'all'];
 const AI_VIEW_IDS = ['upcoming', 'today', 'feedback', 'completed', 'cancelled', 'gone', 'all'];
+const POP_TITLES = { today: "Today's interviews", week: "This week's interviews", upcoming: 'Upcoming interviews', moved: 'Rescheduled interviews' }; // a card's window
 const CLIENT_VIEW_LABELS = {
   upcoming: 'Upcoming', today: 'Today', week: 'This week', feedback: 'Interview done, no feedback',
   moved: 'Rescheduled', completed: 'Done & decided', cancelled: 'Cancelled / no-show', all: 'All',
@@ -430,9 +431,8 @@ export default function InterviewCalendar() {
   // the feedback form? (The server checks it again.)
   const canDecide = can(user, 'ats', 'interviews', 'Interview Feedback', 'approve');
   // The page filters bar (Department · Date range · Client · Recruiter / BDE),
-  // kept in the URL. A chart bar opens its own list: `drill`.
+  // kept in the URL.
   const [pf, setPf] = usePageFilters();
-  const [drill, setDrill] = useState(null); // { label, test(row) }
   const setFilter = (patch) => setFilters((f) => ({ ...f, ...patch }));
   const atsRole = (user && ((user.scopeRoles && user.scopeRoles.ats && user.scopeRoles.ats !== 'NONE' && user.scopeRoles.ats) || productRole(user, 'ats'))) || '';
   const isRecruiter = atsRole === 'RECRUITER';
@@ -629,7 +629,7 @@ export default function InterviewCalendar() {
     VIEW_IDS.map((id) => [id, filtered.filter((r) => clientInView(id, r)).length]),
   ), [filtered]);
   const rows = useMemo(() => {
-    const list = filtered.filter((r) => clientInView(views.recruitment, r) && (!drill || drill.test(r)));
+    const list = filtered.filter((r) => clientInView(views.recruitment, r));
     if (sort === 'candidate') return [...list].sort((a, b) => String(a.candidate.name).localeCompare(String(b.candidate.name)));
     if (sort === 'client') return [...list].sort((a, b) => String(a.requirement.client?.name || 'TeamLink').localeCompare(String(b.requirement.client?.name || 'TeamLink')));
     if (sort === 'round') return [...list].sort((a, b) => (b.round || 1) - (a.round || 1));
@@ -640,7 +640,7 @@ export default function InterviewCalendar() {
       const y = b.interviewAt ? new Date(b.interviewAt).getTime() : 0;
       return asc ? x - y : y - x;
     });
-  }, [filtered, views.recruitment, sort, drill]);
+  }, [filtered, views.recruitment, sort]);
 
   // THE BDE MOVES A SELECTED PERSON ON, THE BDE TL APPROVES (founder 2026-12-05): the waiting requests of the people on screen
   const step = useStepRequests(useMemo(() => rows.filter((r) => decisionOf(r) === 'Selected').map((r) => r.id).sort(), [rows]));
@@ -655,18 +655,29 @@ export default function InterviewCalendar() {
     });
     return c;
   }, [filtered]);
-  const openList = (v, d = null) => {
-    setTab('recruitment');
-    setViews((prev) => ({ ...prev, recruitment: v }));
-    setDrill(d);
-    setQuick('');
-    if (d) setFilter({ phase: '' });
-    pickLayout('list');
-    setTimeout(() => {
-      const el = document.getElementById('ivv3-list');
-      if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 30);
-  };
+  // A CARD'S LIST OPENS OVER THE PAGE (founder 2026-12-11: "card meedha click chestheym kindha vasthundhai, paina akkadey ravaali"): the same rows and
+  // buttons as the list below, in a window; the list below stays as it was. Close, Esc or a press outside brings the page back.
+  const [pop, setPop] = useState(null); // { view, label, test(row) }
+  const [popQ, setPopQ] = useState('');
+  const openList = (v, d = null) => { setPopQ(''); setPop({ view: v, label: d ? d.label : POP_TITLES[v] || CLIENT_VIEW_LABELS[v] || 'Interviews', test: d ? d.test : null }); };
+  const popRows = useMemo(() => {
+    if (!pop) return [];
+    const q = popQ.trim().toLowerCase();
+    const asc = ['upcoming', 'today', 'week'].includes(pop.view);
+    const at = (r) => (r.interviewAt ? new Date(r.interviewAt).getTime() : 0);
+    return filtered
+      .filter((r) => clientInView(pop.view, r) && (!pop.test || pop.test(r)))
+      .filter((r) => !q || [r.candidate.name, r.requirement.title, r.requirement.reqCode, r.requirement.client?.name, r.interviewCode].some((x) => String(x || '').toLowerCase().includes(q)))
+      .sort((a, b) => (asc ? at(a) - at(b) : at(b) - at(a)));
+  }, [pop, popQ, filtered]);
+  const popPage = usePaged(popRows);
+  const overPop = !!(dialog || openCand || sendFor || scheduling); // a window opened from the list: Esc is that window's
+  useEffect(() => {
+    if (!pop) return undefined;
+    const esc = (e) => { if (e.key === 'Escape' && !overPop) setPop(null); };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [pop, overPop]);
 
   // --- v3 CHARTS (max 3; two here) --------------------------------------------
   // 1. Interviews per week: 8 weeks (6 back, this one, next one), or the weeks
@@ -730,12 +741,11 @@ export default function InterviewCalendar() {
     return new Map(order.map((d, i) => [d, slotVar(i, d)]));
   }, [data.recruitment]);
   const colorOf = (r) => deptColour.get(r.requirement.department || '') || 'var(--tlk-other)';
-  const calRows = useMemo(() => (drill ? filtered.filter(drill.test) : filtered), [filtered, drill]);
   const legend = useMemo(() => {
     const seen = new Map();
-    calRows.forEach((r) => { const d = r.requirement.department || 'No department'; if (!seen.has(d)) seen.set(d, colorOf(r)); });
+    filtered.forEach((r) => { const d = r.requirement.department || 'No department'; if (!seen.has(d)) seen.set(d, colorOf(r)); });
     return [...seen.entries()].map(([name, color]) => ({ name, color }));
-  }, [calRows, deptColour]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [filtered, deptColour]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // FEEDBACK (v3): Selected / Next round / On hold / Rejected + comment.
   // Next round books Round + 1 in the Schedule popup. Selected / On hold /
@@ -797,9 +807,8 @@ export default function InterviewCalendar() {
   // 25 / 50 / 100 rows per page (list standard §21) — the table was rendering
   // every interview in scope at once.
   const ivPage = usePaged(rows);
-  const clearAll = () => { setFilters(EMPTY_FILTERS); setHier(EMPTY_HIERARCHY); setDrill(null); };
+  const clearAll = () => { setFilters(EMPTY_FILTERS); setHier(EMPTY_HIERARCHY); };
   const chips = [
-    drill && { key: 'drill', label: 'From the chart', value: drill.label, onRemove: () => setDrill(null) },
     ...hierarchyChips({ ...hier, department: '' }, hierTree.data, setHier),
     { key: 'phase', label: 'Step', value: filters.phase ? (PHASE_LABEL[filters.phase] || filters.phase) : '', onRemove: () => setPhase('') },
     { key: 'status', label: 'Status', value: filters.status ? filters.status.split(',').map((s) => interviewStatusLabel(s)).join(', ') : '', onRemove: () => setFilter({ status: '' }) },
@@ -895,8 +904,8 @@ export default function InterviewCalendar() {
   // rows the list uses), nothing else.
   const range = viewRange(calMode, anchor);
   const gridRows = useMemo(
-    () => (quick ? calRows.filter((r) => clientInView(quick, r)) : calRows),
-    [calRows, quick],
+    () => (quick ? filtered.filter((r) => clientInView(quick, r)) : filtered),
+    [filtered, quick],
   );
   const dayCounts = useMemo(() => {
     const m = new Map();
@@ -978,7 +987,6 @@ export default function InterviewCalendar() {
   const pickQuick = (id) => {
     const next = quick === id ? '' : id;
     setQuick(next);
-    setDrill(null);
     setViews((prev) => ({ ...prev, recruitment: next || 'all' }));
   };
   const quickActions = [
@@ -1015,8 +1023,74 @@ export default function InterviewCalendar() {
       </div>
     );
   }
+  // one interview as a table row: the list at the bottom and the window a card opens
+  const ivRow = (r) => (
+    <tr key={r.id}>
+      <td style={{ whiteSpace: 'nowrap' }}>
+        <b>{r.interviewAt ? fmtTime(r.interviewAt) : '—'}</b>
+        <div className="ivv3-sub2">{r.interviewAt ? fmtDate(r.interviewAt) : 'No time yet'}</div>
+        {r.rescheduleCount > 0 && <div className="ivv3-sub2" title="Times rescheduled">{`Moved ${r.rescheduleCount}×`}</div>}
+      </td>
+      {/* The job and the interview ID: small grey text under the name. */}
+      <td className="row-link">
+        <a href={`/candidates/${r.candidate.id}`} onClick={(e) => { e.preventDefault(); showCand(r); }}>{r.candidate.name}</a>
+        <div className="ivv3-sub2" title={r.requirement.title}>
+          <Link to={`/requirements/${r.requirement.id}`}>{r.requirement.title}</Link>
+          {` · ${r.requirement.reqCode ? `${r.requirement.reqCode} · ` : ''}${r.interviewCode}`}
+        </div>
+      </td>
+      <td>
+        {r.requirement.client?.name || 'TeamLink (internal)'}
+        {r.requirement.department && <div className="ivv3-sub2">{r.requirement.department}</div>}
+      </td>
+      <td><span className="ivv3-round">{`Round ${r.round || 1}`}</span></td>
+      <td>
+        {r.mode === 'In Person' ? 'Offline (in person)' : (r.mode || '—')}
+        {r.meetingLink
+          ? <div className="ivv3-sub2"><a href={r.meetingLink} target="_blank" rel="noreferrer" title={r.meetingLink}>Open link</a></div>
+          : r.location && <div className="ivv3-sub2" title={r.location}>{r.location}</div>}
+        {(r.panel && r.panel.length ? r.panel.map((p) => p.name).join(', ') : r.interviewer) && <div className="ivv3-sub2" title={r.panel && r.panel.length > 1 ? 'Interview panel' : 'Interviewer'}>{`With ${r.panel && r.panel.length ? r.panel.map((p) => p.name).join(', ') : r.interviewer}`}</div>}
+      </td>
+      <td>
+        <StatusChip status={r.statusLabel} tone={{ RESCHEDULED: 'yellow', FEEDBACK_SUBMITTED: 'green', NO_SHOW: 'red', CANCELLED: 'grey' }[r.status]} />
+        {/* WHAT CAME OF IT (founder 2026-12-07: "vallu joined ani kanipinchali"): a person who joined says Joined and the day, next to the interview's own status */}
+        {JOINED_ON_STAGES.includes(r.stage) && <> <StatusChip status={`Joined${r.joinedOn ? ` · ${new Date(`${r.joinedOn}T12:00:00+05:30`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}`} tone="green" /></>}
+        {isLateFeedback(r) ? <> <StatusChip status="Feedback late" tone="red" /></> : slotOverdue(r) && <> <StatusChip status="Waiting for feedback" tone="yellow" /></>}
+        {r.cancelReason && <div className="ivv3-sub2" title={r.cancelReason}>{r.cancelReason}</div>}
+        <RowFeedback r={r} />
+        <StepMove row={r} step={step} selected={decisionOf(r) === 'Selected'} onDone={stepDone} />
+      </td>
+      <td style={{ whiteSpace: 'nowrap' }}>
+        {!canRun ? <span className="small-muted">—</span> : <Actions row={r} advance={advance} onDone={doneThenFeedback} setDialog={setDialog} onNextRound={bookNext} canFeedback={canFeedback} canBook={canAct} onStarted={load} onSend={canFeedback ? setSendFor : null} />}
+      </td>
+    </tr>
+  );
   return (
     <div className="ivcal-page iv4">
+      {/* first in the page, so a window opened from its rows (feedback, history, the candidate) sits over it */}
+      {pop && (
+        <div className="overlay show ivpop-over" role="dialog" aria-label={pop.label} onMouseDown={(e) => { if (e.target === e.currentTarget) setPop(null); }}>
+         <div className="modal ivpop">
+          <div className="modal-head"><h3 style={{ fontSize: 15 }}>{`${pop.label} (${popRows.length.toLocaleString('en-IN')})`}</h3><button type="button" className="close-x" aria-label="Close" onClick={() => setPop(null)}>×</button></div>
+          <div className="modal-body">
+          <div className="ivpop-top">
+            <input type="search" value={popQ} onChange={(e) => setPopQ(e.target.value)} placeholder="Search name, requirement, client…" aria-label="Search this list" />
+            {error ? <span className="error-text">{error}</span> : notice ? <span role="status">{notice}</span> : null}
+          </div>
+          <div className="tbl-wrap">
+            <table>
+              <thead><tr><th>Time</th><th>Candidate</th><th>Client</th><th>Round</th><th>Mode</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody>
+                {popPage.slice.map(ivRow)}
+                {popRows.length === 0 && <tr><td colSpan="7" style={{ padding: 0 }}><EmptyState compact icon="📅" title={loaded ? 'No interviews here.' : 'Loading interviews…'} /></td></tr>}
+              </tbody>
+            </table>
+          </div>
+          {popRows.length > 0 && <ListFooter from={popPage.from} to={popPage.to} total={popRows.length} noun="interviews"><Pager page={popPage} noun="interviews" /></ListFooter>}
+          </div>
+         </div>
+        </div>
+      )}
       {/* HEADER — title, the calendar's date range, Day / Week / Month, Book. */}
       <div className="ak-page-head iv4-head">
         <div>
@@ -1030,14 +1104,14 @@ export default function InterviewCalendar() {
             const ymdOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
             const from = pr.from || ymdOf(range.from);
             const to = pr.to || ymdOf(range.to);
-            const pick = (patch) => { const next = { from, to, ...patch }; if (next.to < next.from) next.to = next.from; setPf({ ...pf, range: 'custom', from: next.from, to: next.to }); setDrill(null); };
+            const pick = (patch) => { const next = { from, to, ...patch }; if (next.to < next.from) next.to = next.from; setPf({ ...pf, range: 'custom', from: next.from, to: next.to }); };
             return (
               <span className="iv4-range" title="Pick the dates: the list and the calendar show these">
                 <Icon name="calendar" size={16} />
                 <input type="date" aria-label="From date" value={from} onChange={(e) => e.target.value && pick({ from: e.target.value })} style={{ border: 0, background: 'transparent', font: 'inherit', width: 132 }} />
                 <span aria-hidden="true">→</span>
                 <input type="date" aria-label="To date" value={to} min={from} onChange={(e) => e.target.value && pick({ to: e.target.value })} style={{ border: 0, background: 'transparent', font: 'inherit', width: 132 }} />
-                {(pr.from || pr.to) && <button type="button" className="link-btn" title="Back to the calendar's own days" onClick={() => { setPf({ ...pf, range: '', from: '', to: '' }); setDrill(null); }}>×</button>}
+                {(pr.from || pr.to) && <button type="button" className="link-btn" title="Back to the calendar's own days" onClick={() => { setPf({ ...pf, range: '', from: '', to: '' }); }}>×</button>}
               </span>
             );
           })()}
@@ -1047,7 +1121,7 @@ export default function InterviewCalendar() {
                 // DAY / WEEK / MONTH WIN OVER PICKED DATES (founder 2026-12-08: "this wasnt working" - with From - to picked, only the grid changed
                 // and the dates, list and cards stayed on the picked days): the picked dates are let go, so everything follows the size chosen
                 setCalMode(id);
-                if (pr.from || pr.to) { setPf({ ...pf, range: '', from: '', to: '' }); setDrill(null); }
+                if (pr.from || pr.to) { setPf({ ...pf, range: '', from: '', to: '' }); }
               }}>{label}</button>
             ))}
           </div>
@@ -1188,7 +1262,7 @@ export default function InterviewCalendar() {
         <PageFilterBar
           className="iv4-pfb iv4-pfb-a"
           value={{ ...pf, department: joinDeptValue(pf.department, filters.eduTeam) }}
-          onChange={(v) => { const dt = splitDeptValue(v.department, joinDeptValue(pf.department, filters.eduTeam)); setPf({ ...v, department: dt.department }); setFilter({ eduTeam: dt.eduTeam }); setDrill(null); }}
+          onChange={(v) => { const dt = splitDeptValue(v.department, joinDeptValue(pf.department, filters.eduTeam)); setPf({ ...v, department: dt.department }); setFilter({ eduTeam: dt.eduTeam }); }}
           options={{ ...pfOptions, department: deptOptionsWithTeams(pfOptions.department, { show: (barFacets.eduTeam || []).length > 0 || !!filters.eduTeam, counts: Object.fromEntries((barFacets.eduTeam || []).map((o) => [o.value, o.count])) }) }}
           show={{ department: true, dateRange: false, client: true, people: false }}
         />
@@ -1198,7 +1272,7 @@ export default function InterviewCalendar() {
         <PageFilterBar
           className="iv4-pfb iv4-pfb-b"
           value={pf}
-          onChange={(v) => { setPf(v); setDrill(null); }}
+          onChange={(v) => { setPf(v); }}
           options={pfOptions}
           show={{ department: false, dateRange: true, client: false, people: true, location: false, employment: false, positions: false, exp: false, years: false, personLoc: false, immediate: false }}
         />
@@ -1385,7 +1459,7 @@ export default function InterviewCalendar() {
         <div className="tab-content">
           {tab === 'recruitment' ? (
             <>
-              {layout === 'list' && <ViewBar view={views.recruitment} setView={(v) => { setDrill(null); setQuick(''); setView(v); }} counts={clientCounts} labels={CLIENT_VIEW_LABELS} hideZero={!isAdmin} base={['upcoming', 'completed', 'all']} />}
+              {layout === 'list' && <ViewBar view={views.recruitment} setView={(v) => { setQuick(''); setView(v); }} counts={clientCounts} labels={CLIENT_VIEW_LABELS} hideZero={!isAdmin} base={['upcoming', 'completed', 'all']} />}
 
               <ListFilterStrip list="interviews" xf={xf} user={user} noun="interviews" />
               <ListToolbar
@@ -1424,7 +1498,7 @@ export default function InterviewCalendar() {
               />
 
               {layout === 'calendar' && filters.phase !== 'SHORTLISTED' ? (
-                <div className="tlk"><InterviewCalendarGrid rows={calRows} colorOf={colorOf} legend={legend} onOpen={(r) => setDialog({ kind: 'detail', row: r })} /></div>
+                <div className="tlk"><InterviewCalendarGrid rows={filtered} colorOf={colorOf} legend={legend} onOpen={(r) => setDialog({ kind: 'detail', row: r })} /></div>
               ) : filters.phase === 'SHORTLISTED' ? (
                 <div className="tbl-wrap">
                   <table>
@@ -1476,53 +1550,13 @@ export default function InterviewCalendar() {
                     </tr>
                   </thead>
                   <tbody>
-                    {ivPage.slice.map((r) => (
-                      <tr key={r.id}>
-                        <td style={{ whiteSpace: 'nowrap' }}>
-                          <b>{r.interviewAt ? fmtTime(r.interviewAt) : '—'}</b>
-                          <div className="ivv3-sub2">{r.interviewAt ? fmtDate(r.interviewAt) : 'No time yet'}</div>
-                          {r.rescheduleCount > 0 && <div className="ivv3-sub2" title="Times rescheduled">{`Moved ${r.rescheduleCount}×`}</div>}
-                        </td>
-                        {/* The job and the interview ID: small grey text under the name. */}
-                        <td className="row-link">
-                          <a href={`/candidates/${r.candidate.id}`} onClick={(e) => { e.preventDefault(); showCand(r); }}>{r.candidate.name}</a>
-                          <div className="ivv3-sub2" title={r.requirement.title}>
-                            <Link to={`/requirements/${r.requirement.id}`}>{r.requirement.title}</Link>
-                            {` · ${r.requirement.reqCode ? `${r.requirement.reqCode} · ` : ''}${r.interviewCode}`}
-                          </div>
-                        </td>
-                        <td>
-                          {r.requirement.client?.name || 'TeamLink (internal)'}
-                          {r.requirement.department && <div className="ivv3-sub2">{r.requirement.department}</div>}
-                        </td>
-                        <td><span className="ivv3-round">{`Round ${r.round || 1}`}</span></td>
-                        <td>
-                          {r.mode === 'In Person' ? 'Offline (in person)' : (r.mode || '—')}
-                          {r.meetingLink
-                            ? <div className="ivv3-sub2"><a href={r.meetingLink} target="_blank" rel="noreferrer" title={r.meetingLink}>Open link</a></div>
-                            : r.location && <div className="ivv3-sub2" title={r.location}>{r.location}</div>}
-                          {(r.panel && r.panel.length ? r.panel.map((p) => p.name).join(', ') : r.interviewer) && <div className="ivv3-sub2" title={r.panel && r.panel.length > 1 ? 'Interview panel' : 'Interviewer'}>{`With ${r.panel && r.panel.length ? r.panel.map((p) => p.name).join(', ') : r.interviewer}`}</div>}
-                        </td>
-                        <td>
-                          <StatusChip status={r.statusLabel} tone={{ RESCHEDULED: 'yellow', FEEDBACK_SUBMITTED: 'green', NO_SHOW: 'red', CANCELLED: 'grey' }[r.status]} />
-                          {/* WHAT CAME OF IT (founder 2026-12-07: "vallu joined ani kanipinchali"): a person who joined says Joined and the day, next to the interview's own status */}
-                          {JOINED_ON_STAGES.includes(r.stage) && <> <StatusChip status={`Joined${r.joinedOn ? ` · ${new Date(`${r.joinedOn}T12:00:00+05:30`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}`} tone="green" /></>}
-                          {isLateFeedback(r) ? <> <StatusChip status="Feedback late" tone="red" /></> : slotOverdue(r) && <> <StatusChip status="Waiting for feedback" tone="yellow" /></>}
-                          {r.cancelReason && <div className="ivv3-sub2" title={r.cancelReason}>{r.cancelReason}</div>}
-                          <RowFeedback r={r} />
-                          <StepMove row={r} step={step} selected={decisionOf(r) === 'Selected'} onDone={stepDone} />
-                        </td>
-                        <td style={{ whiteSpace: 'nowrap' }}>
-                          {!canRun ? <span className="small-muted">—</span> : <Actions row={r} advance={advance} onDone={doneThenFeedback} setDialog={setDialog} onNextRound={bookNext} canFeedback={canFeedback} canBook={canAct} onStarted={load} onSend={canFeedback ? setSendFor : null} />}
-                        </td>
-                      </tr>
-                    ))}
+                    {ivPage.slice.map(ivRow)}
                     {rows.length === 0 && (
                       <tr><td colSpan="7" style={{ padding: 0 }}>
                         <EmptyState
                           compact
                           icon="📅"
-                          title={loaded ? (drill ? 'No interviews in this part of the chart.' : CLIENT_EMPTY[views.recruitment] || 'No interviews yet.') : 'Loading interviews…'}
+                          title={loaded ? (CLIENT_EMPTY[views.recruitment] || 'No interviews yet.') : 'Loading interviews…'}
                           hint={loaded ? (mine ? "Untick 'Only my interviews' to see your team's." : 'Try Upcoming, or clear the filters.') : undefined}
                         />
                       </td></tr>
