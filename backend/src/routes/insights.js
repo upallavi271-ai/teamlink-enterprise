@@ -560,6 +560,8 @@ async function nilPayRecords(req, reach, list) {
 async function payrollInsights(req, reach, period) {
   const list = await payslips(req, reach, period);
   const nil = await nilPayRecords(req, reach, list);
+  const paid = new Set(list.map((p) => p.employeeId));
+  const unpaid = new Set(nil.map((r) => r.employeeId).filter((id) => !paid.has(id))).size;
   const nilGross = (rows) => rows.reduce((s, r) => s + (Number(r.grossPay) || 0), 0);
   const nilLop = nil.reduce((s, r) => s + (Number(r.lopDeduction) || 0), 0);
   const sum = (k) => Math.round(list.reduce((s, p) => s + (Number(p[k]) || 0), 0));
@@ -569,7 +571,7 @@ async function payrollInsights(req, reach, period) {
   return {
     tiles: [
       { key: 'payslips', label: 'Payslips', value: list.length },
-      { key: 'employees', label: 'Employees Paid', value: new Set(list.map((p) => p.employeeId)).size },
+      { key: 'employees', label: 'Employees Paid', value: paid.size, hint: unpaid ? `${unpaid} more in this payroll with no pay` : undefined },
       { key: 'gross', label: 'Gross', value: sum('gross') + Math.round(nilGross(nil)), money: true, hint: nil.length ? `includes ${nil.length} with no pay (no payslip)` : undefined },
       { key: 'lop', label: 'Loss of Pay', value: sum('lopDeduction') + Math.round(nilLop), money: true },
       { key: 'deductions', label: 'Deductions', value: sum('deductions') + Math.round(nilGross(nil) - nilLop), money: true },
