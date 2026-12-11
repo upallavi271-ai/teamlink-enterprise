@@ -151,26 +151,13 @@ export function MySheet({ d }) {
   );
 }
 
-// each recruiter's own numbers: the profiles, Green Start (gs = its report's people) and the calls the team lead typed
-const SAID = { yes: 'Interested', no: 'Not interested', other: 'Wrote back' };
-const timeOf = (ms) => new Date(ms).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
-function ByRecruiter({ d, gs }) {
+// each recruiter's own numbers: the profiles and the calls the team lead typed (Green Start has its own tab; founder 2026-12-11)
+function ByRecruiter({ d }) {
   const [open, setOpen] = useState(null); // { id: a recruiter's | '' = all, key: the column }
-  const g = new Map(((gs && gs.people) || []).map((p) => [p.id, p]));
-  const lists = (gs && gs.lists) || { people: [], promos: [] };
   const mine = (k) => (s) => (d.items[k] || []).filter((x) => x.rid === s.id).length;
   const w = (k) => (s) => +((d.typed.work[s.id] || {})[k]) || 0;
-  const gsOf = (k) => (s) => (g.get(s.id) || {})[k] || 0;
   // what is behind a number: of the recruiters picked
   const items = (k) => (seats) => candDetails((d.items[k] || []).filter((x) => seats.some((s) => s.id === x.rid)), { iv: k === 'ivDone' });
-  const people = (f) => (seats) => ({
-    head: ['Name', 'Mobile', 'Recruiter', 'What they wrote', 'Status', 'Wrote on', 'Our reply'],
-    rows: lists.people.filter((x) => seats.some((s) => s.id === x.b) && f(x)).map((x) => ({ key: x.id, cells: [x.name, x.phone, x.by, x.words, pill(SAID[x.said] || ''), timeOf(x.at), x.answeredAt ? timeOf(x.answeredAt) : pill('Waiting')] })),
-  });
-  const promos = (seats) => {
-    const names = new Set(seats.map((s) => (g.get(s.id) || {}).name).filter(Boolean));
-    return { head: ['Promotion', 'Recruiter', 'Date', 'Data', 'Sent', 'Delivered', 'Read'], rows: lists.promos.filter((x) => names.has(x.by)).map((x) => ({ key: x.id, cells: [{ text: x.name, small: x.why }, x.by, nice(x.d), ...['data', 'sent', 'delivered', 'read'].map((k) => n0(x[k]))] })) };
-  };
   const calls = (seats) => ({
     head: ['Recruiter', 'Total', 'Connected', 'Not connected', 'Interested', 'Not interested'],
     rows: seats.filter((s) => w('calls')(s) || w('conn')(s) || w('cInt')(s)).map((s) => ({ key: s.id, cells: [s.name, ...['calls', 'conn', 'noconn', 'cInt', 'cNot'].map((k) => n0(w(k)(s)))] })),
@@ -178,7 +165,6 @@ function ByRecruiter({ d, gs }) {
   const flat = (k) => (seats) => candDetails(seats.flatMap((s) => s[k]), { note: true });
   const GROUPS = [
     ['Profiles', [['Interested', mine('interested'), items('interested')], ['Shared', mine('shared'), items('shared')], ['Interviews', mine('ivDone'), items('ivDone')], ['Joined', mine('joined'), items('joined')], ['Will join', (s) => s.willJoin.length, flat('willJoin')], ['Processing', (s) => s.processing.length, flat('processing')]]],
-    ['Green Start', [['Promotions', gsOf('promos'), promos], ['Responses', gsOf('responses'), people(() => true)], ['Replies given', gsOf('answered'), people((x) => x.answeredAt)], ['Waiting', gsOf('waiting'), people((x) => !x.answeredAt)], ['Interested', gsOf('yes'), people((x) => x.said === 'yes')], ['Not interested', gsOf('no'), people((x) => x.said === 'no')]]],
     ['Calls', [['Total', w('calls'), calls], ['Connected', w('conn'), calls], ['Interested', w('cInt'), calls]]],
   ].map(([l, c]) => [l, c.map(([a, f, of]) => [a, f, { key: `${l}: ${a}`, of }])]);
   const cols = GROUPS.flatMap(([, c]) => c.map((x, i) => [x[0], x[1], i === 0, x[2]]));
@@ -186,7 +172,7 @@ function ByRecruiter({ d, gs }) {
   const col = open && cols.map((c) => c[3]).find((c) => c.key === open.key);
   const who = open && d.seats.find((x) => x.id === open.id);
   return (
-    <Sheet title="Recruiter wise" sub={gs && gs.reading ? 'Green Start is still being read; its numbers are going up.' : 'Calls are the numbers the team lead types.'}>
+    <Sheet title="Recruiter wise" sub="Calls are the numbers the team lead types.">
       <div className="dr-scroll">
         <table className="rp-t rp-wide">
           <thead>
@@ -218,7 +204,7 @@ function Work({ d }) {
   );
 }
 // everything of one team, on one page
-export function TeamFull({ d, lead, gs }) {
+export function TeamFull({ d, lead }) {
   const edu = /education/i.test(d.team);
   const [open, setOpen] = useState('');
   const cards = d.seats.flatMap((x) => [...x.willJoin, ...x.processing]);
@@ -232,7 +218,7 @@ export function TeamFull({ d, lead, gs }) {
           </Sheet>
         )}
       </div>
-      <ByRecruiter d={d} gs={gs} />
+      <ByRecruiter d={d} />
       <Sheet title="Will joins and processing profiles" sub="Press a recruiter to see the candidates with their details and notes">
         {d.seats.map((s) => {
           const more = typedLines((d.typed.work[s.id] || {}).cands);

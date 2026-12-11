@@ -15,7 +15,6 @@ export default function DailyReports() {
   const [range, setRange] = useState(() => ({ from: istToday(), to: istToday() }));
   const [teams, setTeams] = useState(null);
   const [got, setGot] = useState({}); // team key -> its report | { error }
-  const [gs, setGs] = useState(null); // the Green Start responses of the same days
   const [on, setOn] = useState(''); // '' = all teams | a team's key
   const [error, setError] = useState('');
   const [n, setN] = useState(0);
@@ -33,12 +32,11 @@ export default function DailyReports() {
     if (!teams) return undefined;
     let alive = true;
     const days = `${range.from}|${range.to}`;
-    if (shown.current !== days) { shown.current = days; setGot({}); setGs(null); }
+    if (shown.current !== days) { shown.current = days; setGot({}); }
     teams.filter((t) => t.userId || t.own).forEach((t) => {
       api.get(URL, { params: { ...(t.own ? {} : { asUser: t.userId }), ...range, ...(t.team ? { team: t.team } : {}) } }).then((r) => { if (alive) setGot((g) => ({ ...g, [t.key]: r.data && r.data.kind ? r.data : { error: 'No report' } })); })
         .catch((e) => { if (alive) setGot((g) => ({ ...g, [t.key]: { error: fail(e, 'Could not be loaded') } })); });
     });
-    api.get('/dashboard/ats/home/green-start', { params: range }).then((r) => { if (alive) setGs(r.data); }).catch(() => {});
     return () => { alive = false; };
   }, [teams, range, n]);
 
@@ -90,7 +88,7 @@ export default function DailyReports() {
       {sel && ok(sel) && sel.kind === 'team' && sel.own && (range.from === range.to
         ? <TeamDay key={sel.key} d={got[sel.key]} reload={again} mayEdit={!!got[sel.key].mayEdit} onDirty={(v) => { dirty.current = v; }} onSaved={(v) => setGot((g) => ({ ...g, [sel.key]: { ...g[sel.key], typed: v } }))} />
         : <div className="rp rp-empty">Pick one day (Today or Yesterday) to type the report of that day.</div>)}
-      {sel && ok(sel) && sel.kind === 'team' && <TeamFull key={`full ${sel.key}`} d={got[sel.key]} lead={sel.lead} gs={gs} />}
+      {sel && ok(sel) && sel.kind === 'team' && <TeamFull key={`full ${sel.key}`} d={got[sel.key]} lead={sel.lead} />}
       {sel && ok(sel) && sel.kind === 'bde' && (
         <div className="rp-page">
           {!sel.own && <div className="rp-grid"><BdeSheets d={got[sel.key]} /></div>}
