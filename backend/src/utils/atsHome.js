@@ -1028,8 +1028,9 @@ const reallyAdded = (x, days) => (x.evs || []).some((e) => !e.from && e.actor &&
 // UNIQUE, NEW AND REPEAT PROFILES, AND EACH RECRUITER'S (founder 2026-12-10: "existing profiles enni process avuthunnai", "repeat avuthunna
 // profiles, unique profiles count clear ga kanipinchali; ey recruiter enni repeated profiles use chesthunnaru, enni unique profiles
 // theeskocharu"): the profiles put on a requirement in the dates.
-//   times    every time a profile was put on a requirement      unique   different people
-//   new      their first time in TeamLink                       repeat   already in TeamLink before (an old profile used again); new + repeat = unique
+//   times    every time a profile was put on a requirement
+//   unique   people who have gone to one client only            repeat   the same profile with two or more clients (founder 2026-12-10, markRepeats)
+// and the same numbers for one department at a time (founder 2026-12-11: "ey dept nunchi enni unique, enni repeated").
 async function profilesWidget(c, b, rows, w, scopeWord = '') {
   const ranged = rangedOf(c);
   const sfx = scopeWord ? ` · ${scopeWord}` : '';
@@ -1047,20 +1048,15 @@ async function profilesWidget(c, b, rows, w, scopeWord = '') {
     big ? rawAll('Application', ['id', 'candidateId', 'createdAt'], ['createdAt']) : chunked(candIds, (part) => prisma.application.findMany({ where: { candidateId: { in: part } }, select: { id: true, candidateId: true, createdAt: true } })),
     big ? rawAll('Candidate', ['id', 'createdAt'], ['createdAt']) : chunked(bornFor, (part) => prisma.candidate.findMany({ where: { id: { in: part } }, select: { id: true, createdAt: true } })),
   ]);
-  const first = new Map(); // candidateId -> their first time on any requirement, anybody's
   const timesAll = new Map();
-  apps.forEach((a) => {
-    const at = msOf(a.createdAt); const f = first.get(a.candidateId);
-    timesAll.set(a.candidateId, (timesAll.get(a.candidateId) || 0) + 1);
-    if (!f || at < f.at || (at === f.at && a.id < f.id)) first.set(a.candidateId, { at, id: a.id });
-  });
+  apps.forEach((a) => timesAll.set(a.candidateId, (timesAll.get(a.candidateId) || 0) + 1));
   const bornAt = new Map(born.map((x) => [x.id, msOf(x.createdAt)]));
-  const isRepeat = (x) => {
-    if (!ranged) return (timesAll.get(x.a.candidateId) || 0) >= 2; // all dates: used for 2 or more requirements
-    const f = first.get(x.a.candidateId);
-    if (f && f.id !== x.a.id) return true;
-    return bornAt.has(x.a.candidateId) && bornAt.get(x.a.candidateId) < msOf(x.a.createdAt) - DAY; // the profile was already with us
-  };
+  let went; // candidate -> the clients they have gone to
+  if (big) {
+    went = new Map();
+    real.forEach((x) => { const cl = wentTo(x.a); if (cl) { if (!went.has(x.a.candidateId)) went.set(x.a.candidateId, new Map()); went.get(x.a.candidateId).set(cl.id, cl.name); } });
+  } else went = await clientsOfPeople(candIds);
+  const isRepeat = (x) => (went.get(x.a.candidateId) || new Map()).size >= 2;
   const extra = new Map(used.map((x) => [x.a.id, { note: `On ${timesAll.get(x.a.candidateId) || 1} requirement${(timesAll.get(x.a.candidateId) || 1) === 1 ? '' : 's'} in all`, tone: 'amber' }]));
   let n = 0;
   const cell = (title, list) => ({ v: 0, drill: null, ...(list.length ? { drill: addSet(b, `prf-${n++}`, { kind: 'app', world: w, title: `${title}${sfx}`, ids: ids(list), extra: new Map(list.filter((x) => extra.has(x.a.id)).map((x) => [x.a.id, extra.get(x.a.id)])) }) } : {}) });
@@ -1074,9 +1070,8 @@ async function profilesWidget(c, b, rows, w, scopeWord = '') {
     const word = who ? `${who}: ` : '';
     return {
       times: { ...cell(`${word}profiles put on requirements ${c.word}`, list), v: list.length },
-      unique: { ...cell(`${word}unique profiles ${c.word}`, flat(ppl)), v: ppl.length },
-      fresh: { ...cell(`${word}${ranged ? 'new profiles' : 'profiles used once'} ${c.word}`, flat(nw)), v: nw.length },
-      repeat: { ...cell(`${word}repeat profiles ${c.word}`, flat(rep)), v: rep.length },
+      unique: { ...cell(`${word}unique profiles ${c.word}`, flat(nw)), v: nw.length },
+      repeat: { ...cell(`${word}repeated profiles ${c.word}`, flat(rep)), v: rep.length },
     };
   };
   const all = split(used, '');
@@ -1085,19 +1080,19 @@ async function profilesWidget(c, b, rows, w, scopeWord = '') {
   const oldProc = ranged ? procIds.filter((id) => (bornAt.get(id) || 0) < istStart(c.period.from).getTime()) : [];
   const procSet = (id, title, list) => addSet(b, `prf-${id}`, { kind: 'app', world: w, title: `${title}${sfx}`, ids: list.flatMap((cid) => inProc.get(cid)) });
   const cards = [
-    card('unique', `Unique profiles ${c.word}`, all.unique),
-    card('fresh', ranged ? `New profiles ${c.word}` : 'Used once', all.fresh, 'green'),
-    card('repeat', ranged ? `Repeat profiles ${c.word} (already with us)` : 'Repeat profiles (used 2 or more times)', all.repeat, 'yellow'),
+    card('unique', `Unique profiles ${c.word}`, all.unique, 'green'),
+    card('repeat', `Repeated profiles ${c.word}`, all.repeat, 'yellow'),
     { key: 'proc', label: 'In process now (people)', value: procIds.length, drill: procSet('proc', 'In process now', procIds) },
     ...(ranged ? [{ key: 'procold', label: 'In process now, existing profiles', value: oldProc.length, drill: procSet('procold', 'In process now, existing profiles', oldProc) }] : []),
   ];
   let people = [];
+  let depts = [];
   if (c.layout !== 'bde') {
     const by = new Map();
     const rowOf = (x) => {
       const r = x.who && x.who.recruiter && x.who.recruiter.key ? x.who.recruiter : { key: '__none__', label: 'No recruiter recorded' };
       if (isTest(r.label)) return null;
-      if (!by.has(r.key)) by.set(r.key, { name: r.label, seat: r.seat || null, none: r.key === '__none__', list: [], iv: [], sel: [], jn: [], rej: [] });
+      if (!by.has(r.key)) by.set(r.key, { key: r.key, name: r.label, seat: r.seat || null, none: r.key === '__none__', list: [], iv: [], sel: [], jn: [], rej: [] });
       return by.get(r.key);
     };
     used.forEach((x) => { const R = rowOf(x); if (R) R.list.push(x); });
@@ -1122,10 +1117,22 @@ async function profilesWidget(c, b, rows, w, scopeWord = '') {
     const sum = { iv: [], sel: [], jn: [], rej: [] };
     by.forEach((r) => Object.keys(sum).forEach((key) => sum[key].push(...r[key])));
     Object.assign(all, results(sum, ''));
-    people = [...by.values()].map((r) => ({ name: r.name, seat: r.seat, none: r.none, ...split(r.list, r.name), ...results(r, `${r.name}: `) }))
-      .sort((x, y) => (x.none - y.none) || y.unique.v - x.unique.v || String(x.name).localeCompare(String(y.name)));
+    const rowsOf = (list) => list.map((r) => ({ name: r.name, seat: r.seat, none: r.none, ...split(r.list, r.name), ...results(r, `${r.name}: `) }))
+      .sort((x, y) => (x.none - y.none) || y.times.v - x.times.v || String(x.name).localeCompare(String(y.name)));
+    people = rowsOf([...by.values()]);
+    // one department at a time: the profiles of its own requirements
+    const deptOf = (x) => x.wdept || 'No department';
+    const names = [...new Set(used.map(deptOf))];
+    if (names.length > 1) {
+      depts = names.map((dept) => {
+        const only = (l) => l.filter((x) => deptOf(x) === dept);
+        const rs = [...by.values()].map((r) => ({ ...r, list: only(r.list), iv: only(r.iv), sel: only(r.sel), jn: only(r.jn), rej: only(r.rej) })).filter((r) => r.list.length || r.iv.length || r.sel.length || r.jn.length || r.rej.length);
+        const t = { ...split(only(used), dept), ...results({ iv: only(sum.iv), sel: only(sum.sel), jn: only(sum.jn), rej: only(sum.rej) }, `${dept}: `) };
+        return { dept, total: t, rows: rowsOf(rs), cards: [card('unique', `Unique profiles ${c.word}`, t.unique, 'green'), card('repeat', `Repeated profiles ${c.word}`, t.repeat, 'yellow')] };
+      }).sort((x, y) => (y.total.unique.v + y.total.repeat.v) - (x.total.unique.v + x.total.repeat.v));
+    }
   }
-  return { id: 'profiles', type: 'profiles', size: 'full', title: 'Profiles: unique and repeat', word: c.word, ranged, cards, rows: people, total: all };
+  return { id: 'profiles', type: 'profiles', size: 'full', title: 'Profiles: unique and repeated', word: c.word, ranged, cards, rows: people, total: all, depts };
 }
 
 async function pictureWidget(c, b, k, rows, w, scopeWord = '') {
@@ -4140,30 +4147,29 @@ async function setRows(user, b, set) {
 //   repeated   the same profile with two or more clients, in any list and at any date (sent, interviewed, selected, joined or rejected there)
 // Every row says which one it is; d_people=unique | repeat lists only those, a person's rows side by side.
 const WENT = new Set(['WITH_BDE', 'BDE_APPROVED', 'SHARED_WITH_CLIENT', 'CLIENT_REVIEW', 'CLIENT_SHORTLISTED', 'INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED', 'SELECTED', 'OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED', 'REJECTED']);
-async function markRepeats(rows) {
-  const by = new Map();
-  rows.forEach((r) => { if (!by.has(r.candidateId)) by.set(r.candidateId, []); by.get(r.candidateId).push(r); });
-  const went = new Map([...by.keys()].map((id) => [id, new Map()])); // candidate -> client id -> its name
-  const ids = [...by.keys()].filter(Boolean);
+const wentTo = (a) => { const c = a.requirement && !a.requirement.internal && a.requirement.client; return c && !isTest(c.name) && (WENT.has(a.stage) || a.interviewAt) ? c : null; };
+// candidate -> client id -> its name, from everybody's applications
+async function clientsOfPeople(ids) {
+  const went = new Map(ids.map((id) => [id, new Map()]));
   for (let i = 0; i < ids.length; i += 2000) {
     const apps = await prisma.application.findMany({ // eslint-disable-line no-await-in-loop
       where: { candidateId: { in: ids.slice(i, i + 2000) } },
       select: { candidateId: true, stage: true, interviewAt: true, requirement: { select: { internal: true, client: { select: { id: true, name: true } } } } },
     });
-    apps.forEach((a) => {
-      const c = a.requirement && !a.requirement.internal && a.requirement.client;
-      if (c && !isTest(c.name) && (WENT.has(a.stage) || a.interviewAt)) went.get(a.candidateId).set(c.id, c.name);
-    });
+    apps.forEach((a) => { const c = wentTo(a); if (c) went.get(a.candidateId).set(c.id, c.name); });
   }
-  const people = { rows: rows.length, unique: 0, repeat: 0, repeatRows: 0 };
+  return went;
+}
+async function markRepeats(rows) {
+  const by = new Map();
+  rows.forEach((r) => { if (!by.has(r.candidateId)) by.set(r.candidateId, []); by.get(r.candidateId).push(r); });
+  const went = await clientsOfPeople([...by.keys()].filter(Boolean));
   by.forEach((list, id) => {
-    const names = new Set([...went.get(id).values(), ...list.map((r) => r.client).filter(Boolean)]);
-    if (names.size < 2) { people.unique += 1; list.forEach((r) => { r.same = { n: names.size }; }); return; }
-    people.repeat += 1;
-    people.repeatRows += list.length;
+    const names = new Set((went.get(id) || new Map()).values());
+    if (names.size < 2) { list.forEach((r) => { r.same = { n: names.size }; }); return; }
     list.forEach((r) => { r.same = { n: names.size, others: [...names].filter((n) => n !== r.client) }; });
   });
-  return { people, by };
+  return { by };
 }
 async function homeList(user, b, setId, q = {}) {
   await RT.load().catch(() => null); // the "Rejected N times" chip on each person's row (utils/rejectTimes.js)
@@ -4230,11 +4236,23 @@ async function homeList(user, b, setId, q = {}) {
   let rows = searched.filter((r) => matches(r, null));
   let people = null;
   if (set.kind === 'app') {
-    const m = await markRepeats(rows);
+    // ... and how many of each a department has (founder 2026-12-11: "ey dept nunchi enni unique profiles, enni repeated profiles adi kuda drop down
+    // or filter pedithe teliyali"): counted under the other filters, whatever department is picked
+    const base = hidden.includes('d_dept') ? rows : searched.filter((r) => matches(r, 'd_dept'));
+    const m = await markRepeats(base);
     const show = ['unique', 'repeat'].includes(s(q.d_people)) ? s(q.d_people) : '';
-    if (rows.length) people = { ...m.people, show };
+    const count = (list) => { const ids = new Map(list.map((r) => [r.candidateId, r.same.n])); const rep = [...ids.values()].filter((n) => n > 1).length; return { unique: ids.size - rep, repeat: rep }; };
+    if (base.length) {
+      const deptVal = (defs.find(([k]) => k === 'd_dept') || [])[2];
+      const byDept = new Map();
+      if (deptVal) base.forEach((r) => { const v = String(deptVal(r)); const d = v.split(':')[0]; if (!byDept.has(d)) byDept.set(d, { list: [], values: new Set() }); byDept.get(d).list.push(r); byDept.get(d).values.add(v); });
+      people = {
+        rows: rows.length, ...count(rows), show,
+        depts: byDept.size > 1 ? [...byDept.entries()].map(([d, o]) => ({ dept: d === '__none__' ? 'No department' : d, values: [...o.values], ...count(o.list) })).sort((x, y) => (y.unique + y.repeat) - (x.unique + x.repeat)) : [],
+      };
+    }
     if (show === 'unique') rows = rows.filter((r) => r.same.n < 2);
-    if (show === 'repeat') rows = [...m.by.values()].flat().filter((r) => r.same.n > 1);
+    if (show === 'repeat') { const keep = new Set(rows); rows = [...m.by.values()].flat().filter((r) => keep.has(r) && r.same.n > 1); }
   }
   // Cascading options with counts; none at zero (the picked one stays).
   const facets = {};

@@ -4,7 +4,8 @@ import { BdeDay, CopyBtn, URL, bdeText, fail, istToday, presets, teamText } from
 import { BdeSheets, TeamFull, TeamSheet } from '../../components/dashboard/ReportSheet.jsx';
 
 // DAILY REPORTS (founder 2026-12-10: "ippudu ee reports anni super admin ki, developer login ki kanipinchali", and then "same format lo, clumsy ga
-// undakudadu"): every team's report as it is sent to sir, on one page - Reports & Team > Daily reports. Super Admin logins only (the server checks).
+// undakudadu"): every team's report as it is sent to sir, on one page - Reports & Team > Daily reports. Super Admin logins see every team, a
+// team lead their own (founder 2026-12-11; the server decides).
 // One set of dates for the whole page; a team's button opens everything of that team.
 export default function DailyReports() {
   const [range, setRange] = useState(() => ({ from: istToday(), to: istToday() }));
@@ -26,7 +27,7 @@ export default function DailyReports() {
     let alive = true;
     setGot({}); setGs(null);
     teams.filter((t) => t.userId).forEach((t) => {
-      api.get(URL, { params: { asUser: t.userId, ...range, ...(t.team ? { team: t.team } : {}) } }).then((r) => { if (alive) setGot((g) => ({ ...g, [t.key]: r.data && r.data.kind ? r.data : { error: 'No report' } })); })
+      api.get(URL, { params: { ...(t.own ? {} : { asUser: t.userId }), ...range, ...(t.team ? { team: t.team } : {}) } }).then((r) => { if (alive) setGot((g) => ({ ...g, [t.key]: r.data && r.data.kind ? r.data : { error: 'No report' } })); })
         .catch((e) => { if (alive) setGot((g) => ({ ...g, [t.key]: { error: fail(e, 'Could not be loaded') } })); });
     });
     api.get('/dashboard/ats/home/green-start', { params: range }).then((r) => { if (alive) setGs(r.data); }).catch(() => {});
@@ -34,7 +35,7 @@ export default function DailyReports() {
   }, [teams, range, n]);
 
   const list = teams || [];
-  const sel = list.find((t) => t.key === on);
+  const sel = list.length === 1 ? list[0] : list.find((t) => t.key === on); // one team only: straight to it
   const ok = (t) => !!got[t.key] && !got[t.key].error;
   const ready = !!teams && list.filter((t) => t.userId).every((t) => got[t.key]);
   const all = () => list.filter(ok).map((t) => (t.kind === 'bde' ? bdeText(got[t.key], got[t.key].team) : teamText(got[t.key], got[t.key].typed))).join('\n\n──────────\n\n');
@@ -54,11 +55,11 @@ export default function DailyReports() {
       {!teams && !error && <div className="small-muted">Loading the reports…</div>}
       {teams && (
         <div className="dr-bar dr-teams">
-          {[{ key: '', label: 'All teams' }, ...list].map((t) => (
-            <button key={t.key} type="button" className={`btn btn-sm${on === t.key ? ' btn-primary' : ''}`} aria-pressed={on === t.key} onClick={() => open(t.key)}>{t.label}</button>
+          {(list.length > 1 ? [{ key: '', label: 'All teams' }, ...list] : list).map((t) => (
+            <button key={t.key} type="button" className={`btn btn-sm${(sel ? sel.key : '') === t.key ? ' btn-primary' : ''}`} aria-pressed={(sel ? sel.key : '') === t.key} onClick={() => open(t.key)}>{t.label}</button>
           ))}
           <span className="rp-right">
-            {ready && <CopyBtn label="Copy all reports" make={all} />}
+            {ready && <CopyBtn label={list.length > 1 ? 'Copy all reports' : 'Copy report'} make={all} />}
             <button type="button" className="link-btn" onClick={() => setN(n + 1)}>Refresh</button>
           </span>
         </div>
@@ -76,7 +77,7 @@ export default function DailyReports() {
       {sel && ok(sel) && sel.kind === 'bde' && (
         <div className="rp-page">
           <div className="rp-grid"><BdeSheets d={got[sel.key]} /></div>
-          <BdeDay d={got[sel.key]} range={range} reload={() => setN(n + 1)} mayEdit={false} asUser={sel.userId} fixed />
+          <BdeDay d={got[sel.key]} range={range} reload={() => setN(n + 1)} mayEdit={false} asUser={sel.own ? '' : sel.userId} fixed />
         </div>
       )}
     </div>

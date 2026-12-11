@@ -1683,10 +1683,14 @@ const dayReportFail = (err, res, next) => {
 };
 router.get('/ats/home/day-report', ...ATS_BOARD_GUARDS, async (req, res, next) => {
   try {
-    // the Daily reports page: which teams have a report (the Super Admin's own login only; each report is then asked for with asUser)
+    // the Daily reports page: which teams have a report. The Super Admin's own login: every team (each report is then asked for with asUser); a team
+    // lead: their own team(s) only (founder 2026-12-11: "reports lo daily reports TL ki kanipinchatledu, Sirisha ki; thanaki kuda kanipinchali")
     if (req.query.part === 'teams') {
-      if (req.viewAs || req.actingAs || req.user.role !== 'SUPER_ADMIN' || req.user.hrSuper) return res.status(403).json({ error: 'Only a Super Admin can open every team\u2019s report.' });
-      return res.json({ list: await dayReports.reportTeams() });
+      const list = await dayReports.reportTeams();
+      if (!req.viewAs && !req.actingAs && req.user.role === 'SUPER_ADMIN' && !req.user.hrSuper) return res.json({ list });
+      const own = list.filter((t) => t.userId && String(t.userId) === String(req.user.id)).map((t) => ({ ...t, own: true }));
+      if (!own.length) return res.status(403).json({ error: 'Daily reports are for team leads: each sees their own team.' });
+      return res.json({ list: own });
     }
     if (req.query.part === 'campaigns') return res.json(await asBoardSubject(req, (u) => dayReports.campaignsFor(u, req.query)));
     const out = await asBoardSubject(req, (u) => dayReports.report(u, req.query));

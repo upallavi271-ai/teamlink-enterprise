@@ -213,7 +213,8 @@ export function TargetsStrip() {
 }
 
 // =========================================================== the dashboard: carried over, end of day, AI shortlist approval
-export function HomeWorkCards() {
+// simple: the recruiter's dashboard (RecruiterHome.jsx) lists the carried-over work itself
+export function HomeWorkCards({ simple = false } = {}) {
   const [co, setCo] = useState(null);
   const [eod, setEod] = useState(null);
   const [rank, setRank] = useState(null);
@@ -231,7 +232,7 @@ export function HomeWorkCards() {
   return (
     <>
       <TargetsStrip />
-      {co && co.count > 0 && (
+      {!simple && co && co.count > 0 && (
         <div className="card section" style={{ marginBottom: 12 }}>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <h3 style={{ margin: 0 }}>Carried over from yesterday <span className="badge" style={{ marginLeft: 6 }}>{co.count}</span></h3>

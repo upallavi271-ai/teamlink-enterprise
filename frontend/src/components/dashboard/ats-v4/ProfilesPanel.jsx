@@ -7,9 +7,8 @@ import { PictureCounts } from './PicturePanels.jsx';
 const fmt = (n) => Number(n || 0).toLocaleString('en-IN');
 const COLS = [
   ['times', 'Times used', 'Every time a profile was put on a requirement'],
-  ['unique', 'Unique profiles', 'Different people, each once'],
-  ['fresh', 'New profiles', 'People who came to TeamLink for the first time'],
-  ['repeat', 'Repeat profiles', 'People already with TeamLink, used again'],
+  ['unique', 'Unique profiles', 'People who have gone to one client only'],
+  ['repeat', 'Repeated profiles', 'The same profile with more than one client'],
 ];
 // what came of them in the same dates (founder 2026-12-10: "oka recruiter name click cheyyagaaney ... select, join, reject")
 const RESULTS = [
@@ -18,18 +17,27 @@ const RESULTS = [
   ['jn', 'Joined', 'Joined'],
   ['rej', 'Rejected', 'Rejected, whoever decided'],
 ];
-const TONE = { fresh: 'green', repeat: 'yellow', jn: 'green', rej: 'red' };
+const TONE = { unique: 'green', repeat: 'yellow', jn: 'green', rej: 'red' };
 const TOP = 10;
-export default function ProfilesPanel({ w, onDrill }) {
+export default function ProfilesPanel({ w: whole, onDrill }) {
+  const [dept, setDept] = useState(''); // one department at a time (founder 2026-12-11)
+  const depts = whole.depts || [];
+  const one = depts.find((x) => x.dept === dept);
+  const w = one ? { ...whole, ...one } : whole;
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState(null); // the recruiter whose numbers are opened
   const rows = w.rows || [];
-  const base = w.ranged ? COLS : COLS.map((c) => (c[0] === 'fresh' ? ['fresh', 'Used once', 'People used for one requirement only'] : c[0] === 'repeat' ? ['repeat', 'Repeat profiles', 'People used for 2 or more requirements'] : c));
-  const cols = w.total && w.total.iv ? [...base, ...RESULTS] : base;
+  const cols = w.total && w.total.iv ? [...COLS, ...RESULTS] : COLS;
   const shown = all ? rows : rows.slice(0, TOP);
   const num = (o) => (o && o.v && o.drill ? <button type="button" className="av4-n" onClick={() => onDrill(o.drill)}>{fmt(o.v)}</button> : <span className="av4-dash">{fmt(o && o.v)}</span>);
   return (
-    <Panel title={`${w.title} · ${w.word}`} sub={w.ranged ? 'Unique = one person once. New = first time with TeamLink. Repeat = already with us, used again. New + Repeat = Unique.' : 'Unique = one person once. Repeat = used for 2 or more requirements.'} icon="users" className="av4-an">
+    <Panel title={`${w.title} · ${w.word}`} sub="Unique: one client only. Repeated: the same profile with more than one client." icon="users" className="av4-an">
+      {depts.length > 1 && (
+        <select value={dept} onChange={(e) => { setDept(e.target.value); setOpen(null); }} aria-label="Department" style={{ width: 'auto', maxWidth: '100%', marginBottom: 10 }}>
+          <option value="">All departments: {fmt(whole.total.unique.v)} unique, {fmt(whole.total.repeat.v)} repeated</option>
+          {depts.map((x) => <option key={x.dept} value={x.dept}>{x.dept}: {fmt(x.total.unique.v)} unique, {fmt(x.total.repeat.v)} repeated</option>)}
+        </select>
+      )}
       <PictureCounts g={w} onDrill={onDrill} />
       {rows.length > 0 && (
         <div className="av4-scroll" style={{ marginTop: 10 }}>

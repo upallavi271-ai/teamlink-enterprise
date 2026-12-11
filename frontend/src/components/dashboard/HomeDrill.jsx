@@ -5,7 +5,7 @@ import Modal from '../Modal.jsx';
 import StatusChip from '../ui/StatusChip.jsx';
 import DropCandidate from '../candidate/DropCandidate.jsx'; // the real drop window: day + reason, saved in the Joining & Drop record
 import { ListToolbar } from '../ui/ListPageHeader.jsx';
-import MultiSelect, { csvToList } from '../ats/MultiSelect.jsx'; // checkboxes: several values per filter (founder 2026-11-20)
+import MultiSelect, { csvToList, listToCsv } from '../ats/MultiSelect.jsx'; // checkboxes: several values per filter (founder 2026-11-20)
 import { DateRangeFilter } from '../ats/FilterBar.jsx';
 import { useAtsIoAccess } from '../AtsDataTools.jsx';
 import { ReplacementTags, WhoReplacedDialog, LinkReplacedButton } from '../joindrop/ReplacementParts.jsx'; // who replaced whom: chips, the "Who is this a replacement for?" window
@@ -662,6 +662,12 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
                 {[['', 'All', data.people.rows], ['unique', 'Unique profiles', data.people.unique], ['repeat', 'Repeated profiles', data.people.repeat]].map(([k, l, n]) => (
                   <button key={k} type="button" className={`btn btn-sm${people === k ? ' btn-primary' : ''}`} aria-pressed={people === k} onClick={() => { setPeople(k); setPage(1); }}>{l} ({fmt(n)})</button>
                 ))}
+                {(data.people.depts || []).length > 1 && (
+                  <select className="hd-dept" aria-label="Department" value={(data.people.depts.find((x) => listToCsv(x.values) === picked.d_dept) || {}).dept || ''} onChange={(e) => { const x = data.people.depts.find((y) => y.dept === e.target.value); setFacet('d_dept', x ? listToCsv(x.values) : ''); }}>
+                    <option value="">All departments</option>
+                    {data.people.depts.map((x) => <option key={x.dept} value={x.dept}>{x.dept}: {fmt(x.unique)} unique, {fmt(x.repeat)} repeated</option>)}
+                  </select>
+                )}
                 <span className="hd-sub">Unique: one client only. Repeated: the same profile with more than one client.</span>
               </div>
             )}

@@ -206,7 +206,23 @@ async function forPerson(user, { now = new Date(), settings = null, fresh = fals
     const called = new Set(calls.map((m) => m.candidateId));
     due.forEach((f) => { if (!called.has(f.candidateId)) items.push(callItem(f, today, user.name)); });
   }
+  await named(items);
   return shape(items, today);
+}
+// whose work it is, apart from the sentence: the candidate, the job, the client (the recruiter's dashboard lists by person, founder 2026-12-11)
+async function named(items) {
+  const apps = await prisma.application.findMany({
+    where: { id: { in: [...new Set(items.map((i) => i.applicationId).filter(Boolean))] } },
+    select: { id: true, candidateId: true, candidate: { select: { name: true } }, requirement: { select: { title: true, client: { select: { name: true } } } } },
+  });
+  const by = new Map(apps.map((a) => [a.id, a]));
+  items.forEach((i) => {
+    const a = by.get(i.applicationId);
+    if (!a || !a.candidate) return;
+    i.who = a.candidate.name; i.candidateId = a.candidateId;
+    i.job = a.requirement ? a.requirement.title : null; i.client = a.requirement && a.requirement.client ? a.requirement.client.name : null;
+    i.what = i.kind === 'followup' ? String(i.title).slice(0, -(` - ${a.candidate.name}`).length) : i.kind === 'step' ? i.sub : null;
+  });
 }
 
 const ORDER = Object.fromEntries(KINDS.map((k, i) => [k.id, i]));

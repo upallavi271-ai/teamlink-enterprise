@@ -26,6 +26,7 @@ import { V3_WIDGETS, Cards } from './AtsHomeV3.jsx';
 import AtsV4 from './ats-v4/AtsV4.jsx';
 import NewItems from './NewItems.jsx'; // the New button (2026-10-13)
 import { Icon } from '../atskit/AtsKit.jsx';
+import { can } from '../../permissions';
 import PendingOnTeam from './PendingOnTeam.jsx';
 import RejectionsBox from './RejectionsBox.jsx'; // rejections by requirement and by person (2026-12-09)
 import MissedItemsBox from '../MissedItemsBox.jsx';
@@ -547,6 +548,7 @@ export default function AtsHome() {
   const deptAllText = `All departments (${fmt(deptList.reduce((s, o) => s + (Number(o.count) || 0), 0))} in process)`;
   const deptText = (o) => (o.count || o.jobs ? `${o.label} (${o.count ? `${fmt(o.count)} in process` : `${fmt(o.jobs)} open ${o.jobs === 1 ? 'requirement' : 'requirements'}`})` : o.label);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   // Team leads load on their own (a second request) so the page shows fast.
   const [tls, setTls] = useState(null);
   const [cand, setCand] = useState(null);
@@ -658,33 +660,13 @@ export default function AtsHome() {
     </>
   );
 
-  // ---- THE DASHBOARD (v4 redesign, 2026-10-08) — every role but the opt-in ?v3=1 page ----
-  if (!data || !data.v3) {
-    return (
-      <div className="atsd ahome av4-page">
-        <DashSearchBar />
-        <header className="av4-head">
-          <div className="av4-head-l">
-            <h1>
-              ATS Dashboard
-              {data && <span className="av4-scope">{data.title}{deptName ? ` · ${deptName}` : ''}</span>}
-            </h1>
-            <p className="av4-about">{(data && data.about) || 'Overview of your hiring, candidates, clients and team.'}</p>
-            {hello}
-          </div>
-          <div className="av4-tools">
-            {dashboardOfPicker}
-            {showDept && (
-              <MultiSelect label="Department" allLabel={deptAllText} value={joinDeptValue(f.department, extra.eduTeam)} onChange={pickDeptTeams} options={deptOptionsWithTeams(deptList.map((o) => ({ value: o.value, label: deptText(o) })), { show: hasEduTeams })} />
-            )}
-            <CandidatePick value={oneCand} onPick={setOneCand} />
-            {data && data.mayExport && <DashboardExport url="/dashboard/ats/home/export" params={params} />}
-            <button type="button" className="btn btn-primary av4-refresh" onClick={() => setReload((n) => n + 1)} disabled={loading} title="Load the numbers again">
-              <Icon name="refresh" size={15} /> {loading && data ? 'Refreshing…' : 'Refresh'}
-            </button>
-          </div>
-        </header>
-        {(asUser || (user && user.atsRole === 'TL')) && <DayReport key={asUser || 'me'} asUser={asUser} />}
+  // A RECRUITER'S PAGE (founder 2026-12-11: "clumsy ga undi, vaallaki ardham kaadu"): the date and one Filters button on top, the three filter cards
+  // only when asked for (or when one of them is in use)
+  const simple = data ? data.layout === 'recruiter' : !!user && user.atsRole === 'RECRUITER';
+  const filtersOn = Object.keys({ ...extra, ...fp }).filter((k) => !['range', 'from', 'to'].includes(k) && ({ ...extra, ...fp })[k]).length;
+  const showFilters = filtersOpen || filtersOn > 0 || f.range === 'custom';
+  const filterCards = (
+    <>
         {/* THE FILTERS IN THREE NEAT CARDS, one look: the name above each box, boxes in straight columns (founder 2026-12-10: "ekkada kuda
             clumsy ga, messy ga undakudadhu") */}
         <section className="ah-mainf">
@@ -706,6 +688,49 @@ export default function AtsHome() {
           dash={dashForReq}
         />
         <CandFilterRow sp={sp} setSp={setSp} department={f.department} clientId={f.clientId} candidateId={extra.candidateId} dash={dashForCand} />
+    </>
+  );
+
+  // ---- THE DASHBOARD (v4 redesign, 2026-10-08) — every role but the opt-in ?v3=1 page ----
+  if (!data || !data.v3) {
+    return (
+      <div className="atsd ahome av4-page">
+        <DashSearchBar />
+        <header className="av4-head">
+          <div className="av4-head-l">
+            <h1>
+              ATS Dashboard
+              {data && <span className="av4-scope">{data.title}{deptName ? ` · ${deptName}` : ''}</span>}
+            </h1>
+            {!simple && <p className="av4-about">{(data && data.about) || 'Overview of your hiring, candidates, clients and team.'}</p>}
+            {hello}
+          </div>
+          <div className={simple ? 'av4-tools rh-tools' : 'av4-tools'}>
+            {dashboardOfPicker}
+            {simple && (
+              <>
+                <NewItems module="ats" />
+                <select aria-label="Dates" value={f.range || ''} onChange={(e) => setF({ ...f, range: e.target.value, from: '', to: '' })}>
+                  {RANGES.map(([v, l]) => <option key={v} value={v}>{v === 'custom' ? 'Choose dates' : l}</option>)}
+                </select>
+                {filtersOn > 0
+                  ? <button type="button" className="btn" onClick={() => { clearAll(); setFiltersOpen(false); }}>Clear filters ({filtersOn})</button>
+                  : <button type="button" className="btn" aria-expanded={showFilters} onClick={() => setFiltersOpen(!filtersOpen)}>{filtersOpen ? 'Hide filters' : 'Filters'}</button>}
+                {can(user, 'ats', 'candidates', 'Add Candidate', 'create') && !asUser && <Link className="btn" to="/candidates?add=1">Add candidate</Link>}
+              </>
+            )}
+            {!simple && showDept && (
+              <MultiSelect label="Department" allLabel={deptAllText} value={joinDeptValue(f.department, extra.eduTeam)} onChange={pickDeptTeams} options={deptOptionsWithTeams(deptList.map((o) => ({ value: o.value, label: deptText(o) })), { show: hasEduTeams })} />
+            )}
+            {!simple && <CandidatePick value={oneCand} onPick={setOneCand} />}
+            {!simple && data && data.mayExport && <DashboardExport url="/dashboard/ats/home/export" params={params} />}
+            <button type="button" className="btn btn-primary av4-refresh" onClick={() => setReload((n) => n + 1)} disabled={loading} title="Load the numbers again">
+              <Icon name="refresh" size={15} /> {loading && data ? 'Refreshing…' : 'Refresh'}
+            </button>
+          </div>
+        </header>
+        {(asUser || (user && user.atsRole === 'TL')) && <DayReport key={asUser || 'me'} asUser={asUser} />}
+        {(!simple || showFilters) && filterCards}
         <DashGlance
           cand={oneCand || (extra.candidateId && !String(extra.candidateId).includes(',')
             ? { id: String(extra.candidateId), name: ((opts.candidateId || []).find((o) => o.value === extra.candidateId) || {}).label || 'Candidate' }
@@ -717,9 +742,9 @@ export default function AtsHome() {
           onCloseClient={() => setF({ ...f, clientId: '' })}
           onOpenProfile={(id) => setCand({ candidateId: id })}
         />
-        <NewItems module="ats" />
+        {!simple && <NewItems module="ats" />}
         {/* the "Updates & reports" panel is gone from here (founder 2026-11-27): every update pops up on screen instead (UpdatesPopupStack), the bell keeps them */}
-        {data && !asUser && ownWork && <HomeWorkCards />}
+        {data && !asUser && ownWork && !simple && <HomeWorkCards />}
         {ofBanner}
         {(f.department || extraChips.length > 0) && (
           <div className="av4-chips">
@@ -730,7 +755,7 @@ export default function AtsHome() {
         )}
         {error && <div className="notice red">{error}</div>}
         {!data && !error && <div className="small-muted">Loading your dashboard…</div>}
-        {data && !asUser && <RemindersGoingOutCard key={reload} />}
+        {data && !asUser && !simple && <RemindersGoingOutCard key={reload} />}
         {!asUser && <TeamReportCard user={user} />}
         {data && (
           <AtsV4
@@ -745,6 +770,8 @@ export default function AtsHome() {
             draw={drawOne}
             cleanupLink={cleanupLink}
             prevWord={prevWord}
+            mid={!asUser && ownWork ? <HomeWorkCards simple /> : null}
+            moreTop={!asUser ? <RemindersGoingOutCard key={reload} /> : null}
           />
         )}
         {overlays}

@@ -20,7 +20,7 @@ const SAY = {
   '/ats/contract-staff': 'Placed contractors and temp staff: timesheets, shifts, pay and bill, billing files and the VMS of the client.',
   '/reports/ats': 'Numbers for hiring: requirements, candidates, interviews, joinings and money.',
   '/reports/my-results': 'Your own numbers: what you sent, interviews, selections and joinings.',
-  '/ats/daily-reports': 'Every team lead\'s and the BDE team\'s report of the day, on one page.',
+  '/ats/daily-reports': 'The report of the day, team by team.',
   '/ats/green-start': 'Who wrote back to our Green Start promotions, the replies given, and who is interested.',
   '/ats/team': 'The team: who has how much work, assignments, tasks and follow-ups.',
   '/ats/handover': 'Hand a leaving or moving recruiter\'s candidates and requirements to someone else.',

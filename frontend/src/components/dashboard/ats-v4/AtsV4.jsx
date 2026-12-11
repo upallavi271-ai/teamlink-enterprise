@@ -11,6 +11,7 @@ import './atsV4.css';
 import { TeamJoinTile } from './TeamJoinTile.jsx'; // one joinings card per team (2026-11-20)
 import { SourcesPanel, AgeingPanel, FillPanel, IvMonthsPanel, FunnelPanel, IvOpsPanel, OfferJoinPanel, RecWorkPanel, RenewalsPanel } from './AnalyticsPanels.jsx'; // source effectiveness, ageing, fill rate (ATS gap report 2026-12-02)
 import { PictureGroup } from './PicturePanels.jsx'; // the complete ATS picture (founder 2026-12-09)
+import RecruiterMain from '../RecruiterHome.jsx'; // a recruiter's simple dashboard (founder 2026-12-11)
 import ProfilesPanel from './ProfilesPanel.jsx'; // unique and repeat profiles, recruiter by recruiter (founder 2026-12-10)
 import HistoryFeed from './HistoryFeed.jsx'; // the complete history box (founder 2026-12-10)
 import { useInsightCards } from './InsightCards.jsx'; // time to fill, closest to fill, forecast, plan my day, leaderboard, ask for a chart, my charts (2026-11-21)
@@ -629,10 +630,15 @@ function Fold({ id, title, count, open, onToggle, children }) {
 const FOLD_NAMES = { banner: 'Activity not logged', cleanup: 'Data cleanup', tls: 'Team leads', openjobs: 'Open requirements', today: 'Today' };
 const foldCount = (w) => (w.type === 'openjobs' || w.type === 'rejections' ? w.total : w.type === 'people' || w.type === 'list' || w.type === 'jobs' || w.type === 'clients' || w.type === 'review' ? w.total : undefined);
 
+// a recruiter's simple page already shows these on top: the sections and cards left out of "More details"
+const SIMPLE_OUT = ['missed', 'kpis', 'row2', 'profiles'];
+const SIMPLE_CARDS = ['w:tasks', 'w:iv-today', 'w:feedback'].map(cardKey);
+
 // ---- The page ----------------------------------------------------------------------------
 export default function AtsV4({
-  data, params, reload, tls, user, onDrill, onPickDept, draw, cleanupLink, prevWord, onCand,
+  data, params, reload, tls, user, onDrill, onPickDept, draw, cleanupLink, prevWord, onCand, mid, moreTop,
 }) {
+  const simple = data.layout === 'recruiter'; // one work list on top, everything else behind "More details" (RecruiterHome.jsx)
   const ws = arr(data.widgets);
   const used = new Set();
   const take = (pred) => {
@@ -731,7 +737,7 @@ export default function AtsV4({
 
   const card = (id, label, node, flex) => (node ? { id: cardKey(id), label, node, flex } : null);
   // the insight cards (InsightCards.jsx): not while reading someone else's dashboard, and only for a login with ATS Reports
-  const insightSections = useInsightCards({ enabled: !readOnly && !!user && (can(user, null, 'reports', 'ATS Reports', 'view') || can(user, null, 'reports', 'My Results', 'view')), card, params });
+  const insightSections = useInsightCards({ enabled: (!simple || open.includes('details')) && !readOnly && !!user && (can(user, null, 'reports', 'ATS Reports', 'view') || can(user, null, 'reports', 'My Results', 'view')), card, params });
   const wLabel = (w, fallback) => (w && (w.title || FOLD_NAMES[w.type])) || fallback;
   const sections = [
     { id: 'workspace', label: 'My business workspace', cards: [card('workspace', 'My business workspace', workspace && draw(workspace))] },
@@ -782,8 +788,8 @@ export default function AtsV4({
     },
     {
       id: 'profiles',
-      label: 'Profiles: unique and repeat',
-      cards: [card('profiles', 'Profiles: unique and repeat', profilesW && <ProfilesPanel w={profilesW} onDrill={onDrill} />)],
+      label: 'Profiles: unique and repeated',
+      cards: [card('profiles', 'Profiles: unique and repeated', profilesW && <ProfilesPanel w={profilesW} onDrill={onDrill} />)],
     },
     { id: 'history', label: 'Complete history', cards: [card('history', 'Complete history', <HistoryFeed params={params} reload={reload} onCand={onCand} />)] },
     { id: 'dept-stages', label: 'Candidates by department and step', cards: [card('dept-stages', 'Candidates by department and step', deptStages && <DeptStages w={deptStages} onDrill={onDrill} />, 'dept')] },
@@ -878,7 +884,7 @@ export default function AtsV4({
         ));
       }),
     },
-  ].map((s) => ({ ...s, cards: s.cards.filter(Boolean) })).filter((s) => s.cards.length > 0);
+  ].map((s) => ({ ...s, cards: s.cards.filter((c) => c && !(simple && SIMPLE_CARDS.includes(c.id))) })).filter((s) => s.cards.length > 0 && !(simple && SIMPLE_OUT.includes(s.id)));
 
   const allCards = sections.flatMap((s) => s.cards);
   const hiddenCards = allCards.filter((c) => hidden.has(c.id));
@@ -983,8 +989,7 @@ export default function AtsV4({
     );
   };
 
-  return (
-    <div className={`av4${arranging ? ' is-arranging' : ''}`}>
+  const bar = (
       <LayoutBar
         editing={arranging}
         setEditing={(on) => { setEditing(on); setDrag(null); if (!on) setLayMsg(''); }}
@@ -996,7 +1001,38 @@ export default function AtsV4({
         busy={layBusy}
         customised={!!layout}
       />
-      {visibleSections.map(drawSection)}
+  );
+  const detailsOpen = open.includes('details');
+  return (
+    <div className={`av4${arranging ? ' is-arranging' : ''}`}>
+      {simple && (
+        <>
+          <KpiRow className={`av4-kpis av4-kpis-${tiles.length}`}>
+            {tiles.map((t) => <Tile key={t.id} t={t} onDrill={onDrill} prevWord={prevWord} />)}
+          </KpiRow>
+          <RecruiterMain
+            widgets={ws}
+            notes={att.items.filter((x) => !['carry-over', 'tasks', 'feedback', 'iv-today'].includes(x.key))}
+            params={params}
+            reload={reload}
+            onDrill={onDrill}
+            onCand={onCand}
+            jobs={middle}
+            profiles={profilesW}
+          />
+          {mid}
+          <div className="rh-more">
+            <button type="button" className="btn" aria-expanded={detailsOpen} onClick={() => { if (detailsOpen) setEditing(false); toggle('details'); }}>{detailsOpen ? 'Hide details' : 'More details'}</button>
+          </div>
+        </>
+      )}
+      {(!simple || detailsOpen) && (
+        <>
+          {simple && moreTop}
+          {bar}
+          {visibleSections.map(drawSection)}
+        </>
+      )}
 
       <footer className="av4-foot">
         <span>TeamLink · ATS Dashboard{data.scopeChip ? ` · Your area: ${data.scopeChip}` : ''}</span>

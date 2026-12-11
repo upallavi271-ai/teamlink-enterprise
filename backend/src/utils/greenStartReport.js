@@ -77,7 +77,8 @@ async function readChat(get, x) {
     } else if (m.sentBy || (m.type === 'text' && !m.templateName)) log.push([t, 'o']); // a person's answer (or the assistant's), not a promotion
   });
   const firstIn = log.find((l) => l[1] === 'i');
-  return { said, words: (words.join(' | ') || x.reply || '').slice(-400), log: log.slice(-80), answered: !!firstIn && log.some((l) => l[1] === 'o' && l[0] > firstIn[0]) };
+  return { said, words: (words.join(' | ') || x.reply || '').slice(-400).toWellFormed(), // an emoji cut in half is not saved
+    log: log.slice(-80), answered: !!firstIn && log.some((l) => l[1] === 'o' && l[0] > firstIn[0]) };
 }
 
 let running = null;

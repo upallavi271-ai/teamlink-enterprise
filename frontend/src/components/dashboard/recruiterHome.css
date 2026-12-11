@@ -1,0 +1,27 @@
+/* The recruiter's simple dashboard (founder 2026-12-11): one work list, interviews and requirements beside it */
+.rh-cols{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px;margin-bottom:14px;align-items:start}
+.rh-side{display:flex;flex-direction:column;gap:14px;min-width:0}
+.rh-block{margin-bottom:14px}
+.rh-list{list-style:none;margin:0;padding:0}
+.rh-list > li{display:flex;align-items:center;gap:12px;padding:10px 16px;border-top:1px solid var(--line-soft)}
+.rh-list > li:first-child{border-top:0}
+.rh-who{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px;font-size:13.5px;overflow-wrap:anywhere}
+.rh-who b{font-size:14px}
+.rh-who i{font-style:normal;color:var(--ink-soft)}
+.rh-who small{color:var(--ink-soft);font-size:12px}
+.rh-late{flex:0 0 auto;white-space:nowrap;font-size:12.5px;font-weight:600;color:var(--red)}
+.rh-late.is-today{color:var(--amber,#9a6700)}
+.rh-time{flex:0 0 70px;font-size:12.5px;font-weight:600;color:var(--ink-soft)}
+.rh-foot{display:flex;flex-wrap:wrap;gap:6px 18px;padding:8px 16px 4px}
+.rh-foot:empty{display:none}
+.rh-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.rh-tools select{width:auto;height:36px;border-radius:8px;font-size:13px}
+.rh-tools .nwi-bar{margin:0}
+.rh-tools .nwi-hint{display:none}
+.rh-tools .nwi-btn{height:36px;padding:0 14px;font-size:13px;border-radius:8px;box-shadow:none}
+.rh-tools .nwi-btn .nwi-bell{font-size:14px}
+.rh-in{flex:0 0 auto;white-space:nowrap;font-size:12.5px;color:var(--ink-soft)}
+.rh-filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin:0 0 10px}
+.rh-more{display:flex;justify-content:center;margin:4px 0 16px}
+@media (max-width:900px){.rh-cols{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:520px){.rh-list > li{flex-wrap:wrap}.rh-who{flex-basis:100%}}
