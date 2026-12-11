@@ -1,0 +1,74 @@
+// ---------------------------------------------------------------------------
+// THE HR NUMBER'S AI CHAT (founder 2026-12-11): a WhatsApp number given to the HR department answers candidates ONLY with the standard HR responses (hrFaq.js, the
+// founder's document). The words are sent exactly as written. A model, when there is one, may only POINT AT the matching question (any language): it never writes the
+// answer. Anything the document does not cover is not guessed (the document's own rule 7): HR is asked, and the chat goes to Needs human.
+// Which numbers: those with HR department access (Omni-Channel > WhatsApp numbers). The AI on / off switch of the number stays the Admin's.
+// ---------------------------------------------------------------------------
+const { FAQ, HR_PHONE } = require('./hrFaq');
+
+const UNKNOWN = `Thank you for your question. I will confirm this with our HR team and get back to you. You can also call HR on ${HR_PHONE}.`;
+const GREETING = 'Hello! This is the TeamLink HR team. You can ask me about your interview, office timings, work location or the job.';
+const THANKS = 'You are welcome. All the best!';
+const NOTED = 'Thank you. I have noted your availability. Our HR team will confirm your new interview time.';
+
+const isGreeting = (t) => /^\s*(hi+|hello|hey|hai|namaste|namaskaram|good (morning|afternoon|evening))(\s+(sir|madam|mam|team))?\s*[.!]*\s*$/i.test(t);
+const isThanks = (t) => /^\s*(ok(ay)?[ ,]*)?(thanks?( you)?|thank u|tq|ok(ay)?|sure|fine|bye)(\s+(sir|madam|mam))?\s*[.!]*\s*$/i.test(t);
+const looksLikeAvailability = (t) => /\b(today|tomorrow|repu|ellundi|mon|tues?|wednes|thurs?|fri|satur)(day)?\b|\bday after\b|\b\d{1,2}(st|nd|rd|th)\b|\b\d{1,2}[/.-]\d{1,2}\b|\b\d{1,2}(:\d\d)? ?(am|pm)\b|\bafter \w+ days?\b|\bnext week\b/i.test(t);
+
+// up to three of the document's questions that this message asks (a candidate often asks two at once)
+function match(input) {
+  const parts = String(input || '').toLowerCase().split(/[?\n]+|\band\b|\balso\b/).map((s) => s.trim()).filter(Boolean);
+  const out = [];
+  for (const p of parts) {
+    const hit = FAQ.find((f) => f.re.test(p));
+    if (hit && !out.includes(hit)) out.push(hit);
+  }
+  if (!out.length) { const hit = FAQ.find((f) => f.re.test(String(input || '').toLowerCase())); if (hit) out.push(hit); }
+  return out.slice(0, 3);
+}
+
+async function pick(model, input) {
+  if (!model) return null;
+  const list = FAQ.map((f, i) => `${i + 1}. ${f.q}`).join('\n');
+  const out = await model(`A candidate wrote on WhatsApp (English, Telugu or Hindi, any letters). Which ONE question of this list are they asking? Answer only {"n": number}. Use {"n": 0} when none of them is clearly what they ask.\n${list}`,
+    [{ role: 'user', content: String(input).slice(0, 600) }]).catch(() => null);
+  return FAQ[Number(out && out.n) - 1] || null;
+}
+
+async function reply(conv, input, { state = {}, save = async () => {}, model = null } = {}) {
+  const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
+  const calls = [];
+  const trusted = [];
+  const done = (text) => {
+    (text.match(/https?:\/\/\S+/g) || []).forEach((u) => trusted.push(u));
+    return { ctx, calls, reply: text, written: true, trusted };
+  };
+  const askedAvailability = !!(state && state.askedAvailability);
+  if (askedAvailability && looksLikeAvailability(input) && !/\?\s*$/.test(input)) {
+    await save({ ...state, askedAvailability: false, availability: String(input).slice(0, 200) });
+    ctx.handoff = `Interview reschedule: they can come "${String(input).slice(0, 100)}"`;
+    return done(NOTED);
+  }
+  let hits = match(input);
+  if (!hits.length) {
+    if (isGreeting(input)) return done(GREETING);
+    if (isThanks(input)) return done(THANKS);
+    const chosen = await pick(model, input);
+    if (chosen) hits = [chosen];
+  }
+  if (!hits.length) {
+    ctx.handoff = `HR question not in the standard answers: "${String(input).slice(0, 120)}"`;
+    return done(UNKNOWN);
+  }
+  calls.push({ tool: 'hr_faq', args: {}, result: { questions: hits.map((h) => h.q) } });
+  if (hits.some((h) => h.q === 'Can I reschedule my interview?')) await save({ ...state, askedAvailability: true });
+  return done(hits.map((h) => h.a).join('\n\n'));
+}
+
+async function isHrNumber(numberId) {
+  if (!numberId) return false;
+  const rows = await require('../utils/waNumbers').accessOf(numberId); // eslint-disable-line global-require
+  return (rows || []).some((a) => a.kind === 'DEPARTMENT' && String(a.refId).trim().toLowerCase() === 'hr');
+}
+
+module.exports = { reply, match, isHrNumber, UNKNOWN, GREETING, NOTED };

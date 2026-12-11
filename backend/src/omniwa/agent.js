@@ -422,6 +422,15 @@ async function askModel(conv, cfg, input) {
     };
     return Edu.reply(conv, input, { formLink: () => require('./candidateForm').chatLink(conv), record: () => require('./educationConfirm').record(conv), state: JSON.parse(conv.collected || '{}').edu, save, sent: await T.sentBodies(conv).catch(() => []), model: (sys, hist, o) => modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: MODEL_TIMEOUT_MS, ...o }), history: await memory(conv, cfg.memoryCount), asked: require('./educationAsk'), job: await T.jobFacts(conv.requirementId).catch(() => ({ available: false })) });
   }
+  // the HR department's number: only the standard HR responses of the founder's document, word for word (omniwa/hrChat.js, 2026-12-11)
+  const Hr = require('./hrChat'); // eslint-disable-line global-require
+  if (await Hr.isHrNumber(conv.numberId).catch(() => false)) {
+    const save = async (state) => {
+      conv.collected = JSON.stringify({ ...JSON.parse(conv.collected || '{}'), hr: state });
+      await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
+    };
+    return Hr.reply(conv, input, { state: JSON.parse(conv.collected || '{}').hr || {}, save, model: (sys, hist) => modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: MODEL_TIMEOUT_MS }) });
+  }
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
   const calls = [];
   let job = await T.jobFacts(conv.requirementId).catch(() => ({ available: false }));
@@ -628,7 +637,8 @@ async function runTurn(row, defaults, now = Date.now()) {
   // a contact of an AI Marketing client project (not a job seeker) is answered by marketing/clientChat.js in simple words about THEIR work, never by this recruitment agent ("Are you looking for a job?")
   // on an Education number the person is writing about a job, even when the same phone is a contact of an AI Marketing project (founder 2026-12-01: a candidate was sent a client-project link)
   const eduNumber = await require('./education').isEducationNumber(conv.numberId).catch(() => false); // eslint-disable-line global-require
-  if (!eduNumber && !conv.candidateId && await require('../marketing/clientChat').handles(conv.e164).catch(() => false)) return skip('mk_client', 'A client of an AI Marketing project: the client chat answers, not this recruitment agent.'); // eslint-disable-line global-require
+  const hrNumber = await require('./hrChat').isHrNumber(conv.numberId).catch(() => false); // eslint-disable-line global-require
+  if (!eduNumber && !hrNumber && !conv.candidateId && await require('../marketing/clientChat').handles(conv.e164).catch(() => false)) return skip('mk_client', 'A client of an AI Marketing project: the client chat answers, not this recruitment agent.'); // eslint-disable-line global-require
   // a company number an Admin ticked for the automatic plans demo (Plans meeting page): somebody who is not a candidate gets that demo, never the recruitment questions
   if (!conv.candidateId && await require('../marketing/meetingOffer').handles(conv.numberId).catch(() => false)) return skip('mk_demo', 'This number offers the AI Marketing plans demo: the recruitment agent stays quiet for people who are not candidates.'); // eslint-disable-line global-require
   if (cfg.testNumbers.length && !cfg.testNumbers.includes(conv.e164)) return skip('not_a_test_number');

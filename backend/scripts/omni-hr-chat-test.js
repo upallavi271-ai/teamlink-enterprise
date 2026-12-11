@@ -1,0 +1,36 @@
+#!/usr/bin/env node
+// The HR number's chat (omniwa/hrChat.js): the standard HR responses, word for word. No server, no database, no model.
+//   cd backend && node scripts/omni-hr-chat-test.js
+const H = require('../src/omniwa/hrChat');
+const { FAQ } = require('../src/omniwa/hrFaq');
+
+let pass = 0; let fail = 0;
+const check = (name, ok, d) => { if (ok) pass += 1; else { fail += 1; console.log('FAIL', name, '->', JSON.stringify(d)); } };
+const first = (t) => (H.match(t)[0] || {}).q || null;
+
+(async () => {
+  // every question of the document finds its own answer (two document questions share one entry)
+  for (const f of FAQ) check(`its own question: ${f.q}`, H.match(f.q).some((h) => h.a === f.a), H.match(f.q).map((h) => h.q));
+  [['salary entha?', 'What is the salary package?'], ['office ekkada undi', 'Where is your company located?'], ['timings?', 'What are the office timings?'], ['repu ravacha interview ki', 'Can I attend tomorrow?'],
+    ['any registration charges?', 'Is there any registration fee?'], ['is it wfh', 'Is this a work-from-home job?'], ['pf untunda', 'Is PF available?'], ['can i come at 5 pm', 'Can I come after 3 PM?']]
+    .forEach(([t, q]) => check(t, first(t) === q, first(t)));
+  const two = await H.reply({}, 'What is the salary and office timings?');
+  check('two questions, two answers', /CTC details/.test(two.reply) && /9 AM to 6 PM/.test(two.reply) && two.written, two.reply);
+  let state = {};
+  const save = async (s) => { state = s; };
+  const r1 = await H.reply({}, 'Can I reschedule my interview?', { state, save });
+  const r2 = await H.reply({}, 'tomorrow 11 am', { state, save });
+  check('reschedule: availability asked, then noted for HR', /May I know your availability/.test(r1.reply) && r2.reply === H.NOTED && /tomorrow 11 am/.test(r2.ctx.handoff), [r1.reply, r2.reply]);
+  const un = await H.reply({}, 'Do you provide cab facility?');
+  check('not in the document: never guessed, goes to HR', un.reply === H.UNKNOWN && !!un.ctx.handoff, un);
+  const te = await H.reply({}, 'జీతం ఎంత?', { model: async () => ({ n: FAQ.findIndex((f) => f.q === 'What is the salary package?') + 1 }) });
+  check('another script: the model only points, the answer is the document\'s', /CTC details will be discussed/.test(te.reply), te.reply);
+  const wild = await H.reply({}, 'zzz', { model: async () => ({ n: 0, reply: 'Salary is 50000' }) });
+  check('the model cannot write an answer', wild.reply === H.UNKNOWN, wild.reply);
+  const map = await H.reply({}, 'share location');
+  check('the map link is kept', map.trusted.length === 1 && /maps\.google/.test(map.reply), map);
+  const hi = await H.reply({}, 'Hi sir');
+  check('greeting', hi.reply === H.GREETING && !hi.ctx.handoff, hi.reply);
+  console.log(`${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})();
