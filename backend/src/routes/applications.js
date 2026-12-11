@@ -168,7 +168,11 @@ router.get('/pair-check', async (req, res, next) => {
     const no = await jobRefusalFor(requirement);
     if (no) blocked = { code: no.body.code || null, error: no.body.error };
     else if (candidate.profileStatus === require('../utils/rejections').DNU_STATUS) blocked = { code: 'DO_NOT_USE', error: `${candidate.name} is marked "Do not use" and cannot be added to any requirement.` }; // eslint-disable-line global-require
-    return res.json({ exists: false, application: null, others: await D.otherApplications(req.user, candidate.id, requirement.id), blocked });
+    const waiting = await D.portalWaiting(req.user, candidate.id, requirement.id);
+    return res.json({
+      exists: false, application: null, others: await D.otherApplications(req.user, candidate.id, requirement.id), blocked,
+      ...(waiting ? { fromPortal: { addedOnText: D.dayText(waiting.createdAt) } } : {}),
+    });
   } catch (err) { return next(err); }
 });
 
@@ -245,9 +249,16 @@ router.post('/', requirePerm('ats', 'candidates', 'Applications', 'create'), asy
   }
   let application;
   try {
-    application = await addApplication(req.user, {
-      candidate, requirement, comment: req.body.comment, fit, override,
-    });
+    const waiting = await require('../utils/applicationDup').portalWaiting(req.user, candidate.id, requirement.id); // eslint-disable-line global-require
+    if (waiting) {
+      const dupHold = await portalDupHold(waiting, candidate);
+      if (dupHold) return res.status(dupHold.status).json(dupHold.body);
+    }
+    application = waiting
+      ? await takeInFromPortal(req.user, waiting, { candidate, requirement, comment: req.body.comment, override })
+      : await addApplication(req.user, {
+        candidate, requirement, comment: req.body.comment, fit, override,
+      });
   } catch (err) {
     // Two clicks at the same moment: the database's one-per-pair rule stopped the second. Answer it like any duplicate.
     if (err && err.alreadyApplied) {
@@ -449,6 +460,56 @@ async function addApplication(user, {
   // SCHEDULED MESSAGES: the "Application received" / "Initial follow-up" triggers (utils/messageSchedules.js, OFF until an Admin switches them on)
   try { await require('../utils/messageSchedules').onApplicationCreated(application, user); } catch (err) { console.error('[message-schedules] application:', err && err.message); } // eslint-disable-line global-require, no-console
   return application;
+}
+
+// THE PERSON APPLIED ON THE JOB PORTAL AND IS NOT IN THE ATS YET (utils/applicationDup.js portalWaiting): adding them brings that same
+// application in, at Verify, like Send to ATS. No second application, and no message to the candidate. The recruiter who adds them owns
+// it when nobody does yet.
+function portalDupHold(app, candidate) {
+  return require('../utils/candidateDupes').gateCheck({ ...app, candidate }, 'TL_REVIEW').catch(() => null); // eslint-disable-line global-require
+}
+async function takeInFromPortal(user, app, {
+  candidate, requirement, comment = null, override = null,
+}) {
+  const mine = !app.ownerRecruiterId && user && ['RECRUITER', 'TL', 'STL'].includes(user.atsRole);
+  const took = await prisma.application.updateMany({
+    where: { id: app.id, portalImportedAt: null },
+    data: {
+      portalImportedAt: new Date(),
+      portalImportedBy: user.id,
+      stage: 'RECRUITER_REVIEW',
+      hiringType: hiringTypeOf(app, requirement),
+      firstSource: app.firstSource || app.source,
+      ...(mine ? { ownerRecruiterId: user.id } : {}),
+      ...(override ? {
+        overrideReason: override.reason, overrideAt: new Date(), overrideById: user.id, overrideByName: user.name,
+      } : {}),
+    },
+  });
+  if (!took.count) { const e = new Error('ALREADY_APPLIED'); e.alreadyApplied = true; throw e; } // two clicks together: the first one won
+  await prisma.applicationStageEvent.create({
+    data: {
+      applicationId: app.id,
+      candidateId: candidate.id,
+      fromStage: app.stage,
+      toStage: 'RECRUITER_REVIEW',
+      action: 'Sent to ATS — Recruiter Review',
+      comment: comment || 'Applied on the Job Portal; added to the requirement here.',
+      actorUserId: user.id,
+      actorName: user.name,
+      actorRole: user.atsRole || user.role,
+      ...(await stampFor(user, 'actor')),
+    },
+  });
+  await logAudit({
+    userId: user.id, action: 'Job Portal application sent to ATS', entity: 'Application', entityId: app.id, fromValue: 'Job Portal screening', toValue: 'Recruiter Review', reason: override ? override.reason : null,
+  });
+  if (override) {
+    await logAudit({
+      userId: user.id, actorName: user.name, action: 'Added by override', entity: 'Application', entityId: app.id, field: 'fit', fieldLabel: `${candidate.name} → ${requirement.title}`, fromValue: override.why.join('; '), reason: override.reason,
+    });
+  }
+  return prisma.application.findUnique({ where: { id: app.id } });
 }
 
 // ---------------------------------------------------------------------------
@@ -1516,6 +1577,13 @@ router.post('/:id/move', async (req, res, next) => {
     const fit = await fitAtAdd(req.user, old.candidate, target);
     const override = fit.overrideWhy && fit.overrideWhy.length ? { reason: `Moved from ${old.requirement.reqCode || old.requirement.title}: ${reason}`.slice(0, 300), why: fit.overrideWhy } : null;
     const targetName = target.reqCode || target.title;
+    const waiting = await require('../utils/applicationDup').portalWaiting(req.user, old.candidateId, target.id); // eslint-disable-line global-require
+    if (waiting) {
+      const dupHold = await portalDupHold(waiting, old.candidate);
+      if (dupHold) return res.status(dupHold.status).json(dupHold.body);
+      const no = target.internal || !target.clientId ? null : await require('../utils/clientNo').blockFor(old.candidateId, target.clientId); // eslint-disable-line global-require
+      if (no) return res.status(409).json({ error: require('../utils/clientNo').message(no, old.candidate.name), code: 'NOT_FOR_THIS_CLIENT' }); // eslint-disable-line global-require
+    }
     // 1. close the old one (the same stage rules as any reject: whose step it is now)
     if (old.stage !== 'REJECTED') {
       const closed = await applyStageMove(req.user, old.id, {
@@ -1524,7 +1592,10 @@ router.post('/:id/move', async (req, res, next) => {
       if (closed.status >= 300) return res.status(closed.status).json(closed.body);
     }
     // 2. the new application
-    const created = await addApplication(req.user, { candidate: old.candidate, requirement: target, comment: `Moved from ${old.requirement.reqCode || old.requirement.title}: ${reason}`, fit, override, owner: old.ownerRecruiterId || null });
+    const cameFrom = `Moved from ${old.requirement.reqCode || old.requirement.title}: ${reason}`;
+    const created = waiting
+      ? await takeInFromPortal(req.user, waiting, { candidate: old.candidate, requirement: target, comment: cameFrom, override })
+      : await addApplication(req.user, { candidate: old.candidate, requirement: target, comment: cameFrom, fit, override, owner: old.ownerRecruiterId || null });
     await logAudit({ userId: req.user.id, action: 'Candidate moved to another requirement', entity: 'Application', entityId: created.id, fromValue: old.requirement.reqCode || old.requirement.title, toValue: targetName, reason });
     return res.status(201).json({ ok: true, from: old.id, to: created.id, message: `${old.candidate.name} is moved to ${targetName}. The old application is closed as "Moved".` });
   } catch (err) { return next(err); }

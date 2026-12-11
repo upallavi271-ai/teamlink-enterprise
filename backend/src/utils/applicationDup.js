@@ -17,7 +17,7 @@
 // rule GET /candidates/:id/limited uses: jobs inside requirementWhere).
 // ---------------------------------------------------------------------------
 const prisma = require('../db');
-const { stageLabelFor, stepShown } = require('./atsVocab');
+const { stageLabelFor, stepShown, isPreAtsApplication, HR_SOURCING_SOURCE } = require('./atsVocab');
 const { requirementWhere, applicationInScope } = require('./scope');
 
 const ADDED_STATES = {
@@ -92,6 +92,21 @@ async function existingFor(user, candidateId, requirementId) {
   return shape(app, app.requirement, { full, addedBy: full ? await firstActor(app.id) : null, ownerName: owner ? owner.name : null });
 }
 
+// STILL ONLY ON THE JOB PORTAL (founder 2026-12-11, GADAMROHITH KUMAR: "he was not at that application, even though it was showing like
+// that"). A person who applied on the Job Portal has an application row, but nobody sees it in the ATS lists until it is sent to the ATS.
+// Such a row must not stop a recruiter with "Already on this requirement": adding the person brings that row into the ATS instead.
+// Not for our own openings (HR's screening), a rejected / held one, or one that another recruiter holds (theirs stays theirs).
+const PORTAL_STEPS = ['NEW', 'AI_INTERVIEW_REQUIRED', 'AI_INTERVIEW_SCHEDULED', 'AI_INTERVIEW_COMPLETED', 'RECRUITER_REVIEW'];
+function waitsOnPortal(app, user) {
+  if (!isPreAtsApplication(app) || app.source === HR_SOURCING_SOURCE || !PORTAL_STEPS.includes(app.stage)) return false;
+  if (app.requirement && app.requirement.internal) return false;
+  return !(user && user.atsRole === 'RECRUITER' && app.ownerRecruiterId && app.ownerRecruiterId !== user.id);
+}
+async function portalWaiting(user, candidateId, requirementId) {
+  const app = await prisma.application.findUnique({ where: { candidateId_requirementId: { candidateId, requirementId } }, include: { requirement: { select: { internal: true } } } });
+  return app && waitsOnPortal(app, user) ? app : null;
+}
+
 // The 409 body. `candidate` = { id, name }.
 async function alreadyAppliedBody(user, candidate, requirement, existing) {
   // THE RECRUITER WHO HAD THEM LEFT (founder 2026-11-04): hand the application over first (utils/leaverHandover.js) - to the
@@ -105,6 +120,7 @@ async function alreadyAppliedBody(user, candidate, requirement, existing) {
       if (gone.has(raw.ownerRecruiterId) && (await HO.run({ applicationIds: [raw.id] })).moved) { leftName = gone.get(raw.ownerRecruiterId); existing = null; } // eslint-disable-line no-param-reassign
     }
   } catch { /* the answer below still holds */ }
+  if (await portalWaiting(user, candidate.id, requirement.id)) return null; // not in the ATS yet: adding brings it in
   const owner = await prisma.application.findUnique({ where: { candidateId_requirementId: { candidateId: candidate.id, requirementId: requirement.id } }, select: { ownerRecruiterId: true } }).catch(() => null);
   const yours = !!(owner && user && owner.ownerRecruiterId === user.id);
   const application = existing || await existingFor(user, candidate.id, requirement.id);
@@ -136,4 +152,4 @@ async function alreadyAppliedBody(user, candidate, requirement, existing) {
   };
 }
 
-module.exports = { alreadyAppliedBody, existingFor, otherApplications, shape };
+module.exports = { alreadyAppliedBody, existingFor, otherApplications, shape, portalWaiting, waitsOnPortal, dayText: ymd };

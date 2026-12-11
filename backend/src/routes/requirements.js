@@ -2998,8 +2998,9 @@ router.get('/:id/candidate-search', async (req, res) => {
     orderBy: { name: 'asc' },
     take: 20,
   });
-  const apps = rows.length ? await prisma.application.findMany({ where: { requirementId: req.requirement.id, candidateId: { in: rows.map((r) => r.id) } }, select: { id: true, candidateId: true, stage: true } }) : [];
-  const on = new Map(apps.map((a) => [a.candidateId, a]));
+  const apps = rows.length ? await prisma.application.findMany({ where: { requirementId: req.requirement.id, candidateId: { in: rows.map((r) => r.id) } }, select: { id: true, candidateId: true, stage: true, source: true, portalImportedAt: true, ownerRecruiterId: true } }) : [];
+  const waits = (a) => require('../utils/applicationDup').waitsOnPortal({ ...a, requirement: req.requirement }, req.user); // eslint-disable-line global-require
+  const on = new Map(apps.filter((a) => !waits(a)).map((a) => [a.candidateId, a]));
   return res.json(rows.map((c) => {
     const a = on.get(c.id);
     return { ...c, onJob: a ? { applicationId: a.id, step: require('../utils/atsVocab').stepShown(a, require('../utils/atsVocab').stageLabelFor(a.stage, { internal: !!req.requirement.internal })), link: `/candidates/${c.id}?application=${a.id}` } : null };

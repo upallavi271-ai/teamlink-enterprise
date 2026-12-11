@@ -2154,8 +2154,9 @@ router.get('/picker', async (req, res, next) => {
     let onJob = new Map();
     const requirementId = String(req.query.requirementId || '');
     if (requirementId && rows.length) {
-      const apps = await prisma.application.findMany({ where: { requirementId, candidateId: { in: rows.map((r) => r.id) } }, select: { id: true, candidateId: true, stage: true, requirement: { select: { internal: true } } } });
-      onJob = new Map(apps.map((a) => [a.candidateId, { applicationId: a.id, step: stageLabelFor(a.stage, { internal: !!(a.requirement && a.requirement.internal) }), link: `/candidates/${a.candidateId}?application=${a.id}` }]));
+      const apps = await prisma.application.findMany({ where: { requirementId, candidateId: { in: rows.map((r) => r.id) } }, select: { id: true, candidateId: true, stage: true, source: true, portalImportedAt: true, ownerRecruiterId: true, requirement: { select: { internal: true } } } });
+      onJob = new Map(apps.filter((a) => !require('../utils/applicationDup').waitsOnPortal(a, req.user)).map( // eslint-disable-line global-require
+        (a) => [a.candidateId, { applicationId: a.id, step: stageLabelFor(a.stage, { internal: !!(a.requirement && a.requirement.internal) }), link: `/candidates/${a.candidateId}?application=${a.id}` }]));
     }
     return res.json({
       rows: rows.map((c) => ({
@@ -3492,7 +3493,7 @@ router.get('/:id/location-requirements', async (req, res) => {
       },
     });
     const ev = (await rm.currentResumeEvidence([candidate.id]).catch(() => new Map())).get(candidate.id) || null;
-    const linkedAll = new Set((candidate.applications || []).map((a) => a.requirementId));
+    const linkedAll = new Set((candidate.applications || []).filter((a) => !require('../utils/applicationDup').waitsOnPortal(a, req.user)).map((a) => a.requirementId)); // eslint-disable-line global-require
     const scored = openAll.map((r) => {
       const m = nishFit ? rm.threeNumbers(candidate, r, ev) : computeMatch(candidate, r);
       return {
@@ -3531,7 +3532,7 @@ router.get('/:id/location-requirements', async (req, res) => {
       client: { select: { name: true } },
     },
   });
-  const linked = new Set((candidate.applications || []).map((a) => a.requirementId));
+  const linked = new Set((candidate.applications || []).filter((a) => !require('../utils/applicationDup').waitsOnPortal(a, req.user)).map((a) => a.requirementId)); // eslint-disable-line global-require
   const rows = open.map((r) => ({
     id: r.id,
     reqCode: r.reqCode,

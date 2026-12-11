@@ -155,6 +155,10 @@ export function AlreadyAppliedNotice({ check, name }) {
   if (check.blocked) {
     return <div className="aap-box is-bad aap-inline" role="status">{check.blocked.error}</div>;
   }
+  // applied on the Job Portal, not in the ATS yet: the Add button brings them in (founder 2026-12-11)
+  if (check.fromPortal) {
+    return <div className="aap-box aap-inline" role="status"><b>Applied on the Job Portal</b>{` on ${check.fromPortal.addedOnText}. Not in the ATS yet. Press Add and they come in.`}</div>;
+  }
   return null;
 }
 
