@@ -14,22 +14,13 @@ const errOf = (e, d) => (e && e.response && e.response.data && e.response.data.e
 const inr = (n) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
 const day = (d) => { try { return d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : ''; } catch { return d; } };
 const nextDay = (d) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
-const SHORT = { posts: 'posts', reels: 'Reels', stories: 'stories', gbpPosts: 'Google posts', blogs: 'SEO blogs' };
-const quotaList = (q) => Object.keys(SHORT).filter((k) => q && q[k] > 0).map((k) => `${q[k]} ${SHORT[k]}`);
 const monthsWord = (m) => `${m} month${m === 1 ? '' : 's'}`;
 const offerNote = (o) => (o.freeMonths ? `${o.freeMonths} free` : o.offPercent ? `${o.offPercent}% off` : 'monthly');
 
 // the services of a plan, each with a tick: on My plan's cards and on the dashboard's "Your plan" card (ClientHome.jsx)
 export function ServicesList({ items }) {
   if (!items || !items.length) return null;
-  return <><div className="cpl-lbl">Services included</div><ul className="cpl-incl">{items.map((t) => <li key={t}><span className="cpl-tick" aria-hidden="true">✓</span><ServiceLine text={t} /></li>)}</ul></>;
-}
-// a service line is "Heading: what is in it": the heading in bold on its own line
-function ServiceLine({ text }) {
-  const at = text.indexOf(': ');
-  if (at < 0) return <span>{text}</span>;
-  const rest = text.slice(at + 2);
-  return <span><b className="cpl-h">{text.slice(0, at)}</b>{rest.charAt(0).toUpperCase() + rest.slice(1)}</span>;
+  return <><div className="cpl-lbl">Services included</div><ul className="cpl-incl">{items.map((t) => <li key={t}><span className="cpl-tick" aria-hidden="true">✓</span><span>{t}</span></li>)}</ul></>;
 }
 // the three plans side by side and what is charged separately, both folded (the document's sections 4 and 9)
 function Compare({ d }) {
@@ -38,7 +29,7 @@ function Compare({ d }) {
     <details className="cpx-det"><summary>Compare the three plans</summary>
       <table className="cpl-cmp">
         <thead><tr><th scope="col">Every month</th>{d.plans.map((p) => <th key={p.key} scope="col">{p.label}</th>)}</tr></thead>
-        <tbody>{d.comparison.map(([name, ...cells]) => <tr key={name}><th scope="row">{name}</th>{cells.map((c, i) => <td key={i}>{c === '-' ? '—' : c.replace('Recommendations', 'Recom\u00ADmenda\u00ADtions')}</td>)}</tr>)}</tbody>
+        <tbody>{d.comparison.map(([name, ...cells]) => <tr key={name}><th scope="row">{name}</th>{cells.map((c, i) => <td key={i}>{c === '-' ? '—' : c}</td>)}</tr>)}</tbody>
       </table>
     </details>
   );
@@ -48,16 +39,9 @@ function NotIncluded({ d }) {
   return <details className="cpx-det"><summary>Not included in the plans</summary><ul>{d.notIncluded.map((t) => <li key={t}>{t}</li>)}</ul></details>;
 }
 
-// WHAT A PLAN GIVES (2026-12-09): the monthly numbers as small tags, then every service of the plan with a tick. Shown open on each plan card and, in the Play app, under the running plan.
+// WHAT A PLAN GIVES: every line of the plan with a tick, as on the company's plans poster. Shown open on each plan card and, in the Play app, under the running plan.
 function PlanServices({ p }) {
-  const q = quotaList(p.quotas); const inc = p.includes || [];
-  return (
-    <>
-      {q.length ? <><div className="cpl-lbl">Every month</div><ul className="cpl-quotas">{q.map((t) => <li key={t}>{t}</li>)}</ul></> : null}
-      <ServicesList items={inc} />
-      {p.receives ? <p className="cpl-get"><b>You get:</b> {p.receives}</p> : null}
-    </>
-  );
+  return <ServicesList items={p.includes || []} />;
 }
 
 function StatusCard({ d, play }) {
@@ -218,7 +202,7 @@ export default function ClientPlan() {
             <div key={x.key} className={`cpl-plan${x.key === P.key ? ' on' : ''}`} onClick={() => setPlan(x.key)}>
               <button type="button" role="radio" aria-checked={x.key === P.key} className="cpl-plan-head">
                 <span className="cpl-dot" aria-hidden="true" />
-                <span className="cpl-plan-name">{x.label}{yours ? <span className={`cpx-chip ${d.current ? 'green' : 'blue'}`}>{d.current ? (d.current.upcoming ? 'Next plan' : 'Your plan') : 'Free week'}</span> : null}</span>
+                <span className="cpl-plan-name">{x.label}{yours ? <span className={`cpx-chip ${d.current ? 'green' : 'blue'}`}>{d.current ? (d.current.upcoming ? 'Next plan' : 'Your plan') : 'Free week'}</span> : x.popular ? <span className="cpx-chip amber">Most popular</span> : null}</span>
                 <span className="cpl-plan-price">{inr(x.price)}<small> /month</small></span>
               </button>
               {x.suited ? <p className="cpl-suited">{x.suited}</p> : null}

@@ -90,7 +90,7 @@ async function status(u) {
   Object.keys(CS.PLANS).forEach((k) => { prices[k] = {}; MONTHS.forEach((m) => { const p = priceOf(k, m); prices[k][m] = { total: p.total, gst: p.gst, grand: p.grand, gross: p.gross, saved: p.saved, offPercent: p.offPercent, freeMonths: p.freeMonths }; }); });
   return {
     company: c.name, today, trialDays: TRIAL_DAYS, gstRate: GST_RATE,
-    plans: Object.values(CS.PLANS).map((p) => ({ key: p.key, label: p.label, price: p.price, suited: p.suited, quotas: p.quotas, includes: p.includes, receives: p.receives })),
+    plans: Object.values(CS.PLANS).map((p) => ({ key: p.key, label: p.label, price: p.price, suited: p.suited, quotas: p.quotas, includes: p.includes, popular: !!p.popular })),
     comparison: CS.COMPARISON, notIncluded: CS.NOT_INCLUDED, planNote: CS.PLAN_NOTE,
     items: CS.ITEMS.map((i) => ({ key: i.key, label: i.label })),
     offers: CS.TERMS.filter((t) => MONTHS.includes(t.months)).map((t) => ({ months: t.months, label: t.label, offPercent: t.off, freeMonths: t.months - t.pay })),

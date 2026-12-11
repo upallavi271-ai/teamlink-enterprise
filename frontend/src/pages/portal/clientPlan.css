@@ -12,12 +12,8 @@
 .cpl .cpl-plan-price small { font-size: 12px; font-weight: 500; color: #576377; }
 .cpl .cpl-suited { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: #576377; }
 .cpl .cpl-lbl { margin: 14px 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #576377; }
-.cpl .cpl-quotas { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.cpl .cpl-quotas li { background: #e8f2fb; color: #075a93; border-radius: 999px; padding: 4px 11px; font-size: 13px; font-weight: 600; }
 .cpl .cpl-incl { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .cpl .cpl-incl li { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; line-height: 1.45; color: #1e293b; overflow-wrap: anywhere; }
-.cpl .cpl-h { display: block; font-weight: 700; }
-.cpl .cpl-get { margin: 12px 0 0; padding: 9px 11px; border-radius: 10px; background: #f1f5f9; color: #1e293b; font-size: 13px; line-height: 1.45; }
 .cpl .cpx-det summary { padding: 12px 0; }
 .cpl .cpl-cmp { width: 100%; border-collapse: collapse; font-size: 12.5px; line-height: 1.35; table-layout: fixed; }
 .cpl .cpl-cmp th, .cpl .cpl-cmp td { border-top: 1px solid var(--line, #e2e8f0); padding: 7px 4px; text-align: left; vertical-align: top; overflow-wrap: break-word; text-transform: none; letter-spacing: 0; background: transparent; font-size: 12.5px; }

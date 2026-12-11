@@ -45,14 +45,8 @@ function PlansTab({ cat }) {
     <div>
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 12 }}>
         {cat.plans.map((p) => (
-          <Panel key={p.key} title={`${p.label}: ${rs(p.price)} a month`} sub={p.suited}>
-            <ul style={{ margin: '0 0 8px', paddingLeft: 18, fontSize: 13 }}>
-              {cat.items.filter((i) => p.quotas[i.key] > 0).map((i) => <li key={i.key}><b>{p.quotas[i.key]}</b> {i.label} a month</li>)}
-            </ul>
-            <details><summary style={{ cursor: 'pointer', fontSize: 12.5, color: 'var(--muted)' }}>Everything in {p.label}</summary>
-              <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12.5, lineHeight: 1.5 }}>{p.includes.map((t) => <li key={t}>{t.includes(': ') ? <><b>{t.slice(0, t.indexOf(': '))}:</b> {t.slice(t.indexOf(': ') + 2)}</> : t}</li>)}</ul>
-              {p.receives ? <div style={{ marginTop: 6, fontSize: 12.5 }}><b>Client receives:</b> {p.receives}</div> : null}
-            </details>
+          <Panel key={p.key} title={`${p.label}: ${rs(p.price)} a month`} sub={p.suited} right={p.popular ? <Tag green>Most popular</Tag> : null}>
+            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, lineHeight: 1.6 }}>{p.includes.map((t) => <li key={t}>{t}</li>)}</ul>
           </Panel>
         ))}
       </div>

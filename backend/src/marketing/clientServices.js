@@ -39,47 +39,25 @@ const PLANS = {
   basic: {
     key: 'basic', label: 'Basic', price: 3999, suited: 'Small businesses, individual professionals, clinics and new businesses.',
     quotas: { posts: 8, reels: 2, stories: 4, gbpPosts: 4, blogs: 0 },
-    includes: [
-      'Social media: Facebook and Instagram content management, captions and hashtags, monthly content calendar, AI Reels of 30 to 50 seconds each',
-      'Google Business Profile: basic profile quality audit, business information checks, basic improvement recommendations',
-      'SEO, AEO and GEO (basic): website and online presence review, basic keyword suggestions, basic FAQs, basic AI search readiness',
-      'Reports: monthly content delivery report, basic social media performance report, basic Google profile report where data is available',
-    ],
-    receives: 'Regular social media content and basic Google profile improvements.',
+    includes: ['8 social media posts', '2 AI Reels', '4 stories', '4 Google Business Profile posts'],
   },
   growth: {
     key: 'growth', label: 'Growth', price: 7999, suited: 'Growing businesses, clinics, hospitals and companies looking for stronger online visibility.',
     quotas: { posts: 12, reels: 4, stories: 8, gbpPosts: 8, blogs: 0 },
-    includes: [
-      'Social media: Facebook and Instagram management, captions and hashtags, monthly content calendar',
-      'Google Business Profile: optimization checklist, business information review, review monitoring and review response drafts, local business profile recommendations',
-      'SEO: local SEO recommendations, local keyword research, website SEO review, meta title and description recommendations, competitor analysis, local landing-page and website content recommendations',
-      'AEO: optimized FAQ and answer content',
-      'GEO: AI-friendly business content, location-based content, business and service information, AI search readiness recommendations',
-      'Reports: monthly SEO and Google profile report, social media performance report, competitor summary, monthly improvement recommendations',
-    ],
-    receives: 'More consistent social media marketing, improved local search readiness, review monitoring and better business information for search and AI discovery.',
+    includes: ['12 social media posts', '4 AI Reels', '8 stories', '8 Google Business Profile posts', 'Basic SEO', 'Basic AEO & GEO services'],
+    popular: true,
   },
   premium: {
     key: 'premium', label: 'Premium', price: 14999, suited: 'Established businesses, hospitals, larger clinics and organizations requiring comprehensive digital marketing.',
     quotas: { posts: 16, reels: 8, stories: 12, gbpPosts: 12, blogs: 4 },
-    includes: [
-      'Social media: Facebook and Instagram management, LinkedIn company-page content, YouTube Shorts content, captions and hashtags, monthly content calendar',
-      'Google Business Profile: advanced optimization, detailed profile quality audit, category and service recommendations, review monitoring and review response drafts, monthly performance report',
-      'Advanced SEO: advanced website audit, advanced local SEO recommendations, keyword research and tracking, on-page and technical SEO recommendations, competitor analysis, existing website content updates',
-      'AEO: FAQ research, question-and-answer optimization, website content optimization, structured data recommendations, service and industry content',
-      'Advanced GEO: AI-friendly website content, business and organization information, doctor and professional profile content, location-based content, trusted reference recommendations, foundational LLMO, AI search visibility monitoring where reliable data is available',
-      'Lead tracking and reports: lead tracking, detailed monthly performance report, SEO and keyword report, Google profile report, monthly improvement plan, priority client approval',
-    ],
-    receives: 'A broader digital marketing service covering social media, website content, local search, advanced SEO, AEO, GEO and performance monitoring.',
+    includes: ['16 social media posts', '8 AI Reels', '12 stories', '12 Google Business Profile posts', 'Advanced SEO', '4 SEO blogs', 'Advanced AEO & GEO', 'LinkedIn and YouTube Shorts content', 'Lead tracking and detailed report'],
   },
 };
-// the document's three-plan comparison (section 4) and what is charged separately (section 9)
+// What each plan includes, and the three side by side, are the company's plans poster of 11 Dec 2026 (shorter than the services document: the poster wins). Below: what is charged separately.
 const COMPARISON = [
-  ['Social media posts', '8', '12', '16'], ['AI Reels', '2', '4', '8'], ['Stories', '4', '8', '12'], ['Facebook / Instagram', 'Yes', 'Yes', 'Yes'], ['LinkedIn company page', '-', '-', 'Yes'], ['YouTube Shorts', '-', '-', 'Yes'],
-  ['Google profile posts', '4', '8', '12'], ['Google profile audit', 'Basic', 'Checklist', 'Advanced'], ['SEO', 'Basic', 'Local SEO', 'Advanced'], ['Keyword research', 'Basic', 'Yes', 'Advanced'], ['Competitor analysis', '-', 'Yes', 'Yes'],
-  ['AEO', 'Basic FAQs', 'Optimized content', 'Advanced'], ['GEO', 'Basic readiness', 'Optimized content', 'Advanced'], ['SEO blogs', '-', '-', '4'], ['Website content updates', '-', 'Recommendations', 'Included'],
-  ['Review monitoring', '-', 'Yes', 'Yes'], ['Lead tracking', '-', '-', 'Yes'], ['Monthly report', 'Basic', 'Detailed', 'Advanced'],
+  ['Social media posts', '8', '12', '16'], ['AI Reels', '2', '4', '8'], ['Stories', '4', '8', '12'], ['Google Business Profile posts', '4', '8', '12'],
+  ['SEO', '-', 'Basic', 'Advanced'], ['AEO & GEO', '-', 'Basic', 'Advanced'], ['SEO blogs', '-', '-', '4'],
+  ['LinkedIn & YouTube Shorts content', '-', '-', 'Yes'], ['Lead tracking & detailed report', '-', '-', 'Yes'],
 ];
 const NOT_INCLUDED = [
   'Google Ads and Meta Ads budgets', 'LinkedIn paid advertising', 'LinkedIn Sales Navigator and Recruiter licences', 'Premium SEO subscriptions', 'Paid AI video credits beyond the agreed production allowance',
