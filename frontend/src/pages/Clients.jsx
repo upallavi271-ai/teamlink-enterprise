@@ -235,7 +235,7 @@ const isNewClient = (c) => { const t = new Date(c && c.createdAt).getTime(); ret
 // The clients behind a card, listed right under the cards (founder 2026-12-01).
 const CARD_TITLES = {
   renew: 'Agreements renewing within 30 days',
-  total: 'All clients, active and inactive', active: 'Active clients', inactive: 'Inactive clients', prospect: 'No requirement in TeamLink yet',
+  total: 'All clients, active and inactive', running: 'Running clients', stopped: 'Stopped clients', prospect: 'No requirement in TeamLink yet',
   waiting: 'Agreements waiting for you', unsigned: 'Unsigned agreement', noOpen: 'No open requirement', openReqs: 'Clients with open requirements',
 };
 // A CARD'S CLIENTS POP UP OVER THE PAGE (founder 2026-12-01: "total clients meedha click chesthey, kindha bad ga display avuthundhi" -
@@ -600,8 +600,8 @@ export default function Clients() {
   // Picking a Status (Inactive, say) reaches past the view: the All Active
   // view must not swallow the very clients the filter asks for.
   const viewRows = useMemo(
-    () => (filters.status ? searched : searched.filter((c) => inView(c, currentView))),
-    [searched, currentView, filters.status],
+    () => (filters.status || filters.desk ? searched : searched.filter((c) => inView(c, currentView))), // a work status too: its card counts every client
+    [searched, currentView, filters.status, filters.desk],
   );
   const listRows = useMemo(
     () => (filters.status === 'Archived' ? viewRows : viewRows.filter((c) => statusOf(c) !== 'Archived')),
@@ -632,6 +632,7 @@ export default function Clients() {
     () => searched.filter((c) => statusOf(c) !== 'Archived' && (!onlyNew || isNewClient(c)) && fields.every((f) => f.key === 'desk' || f.key === 'status' || !ef[f.key] || hitField(f, c, ef[f.key]))),
     [searched, ef, fields, onlyNew], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const deskN = (w) => deskRows.filter((c) => (c.deskStatus || DESK_NONE) === w).length;
   const paged = usePaged(filtered);
 
   // The bar's options — the same counted facets (names only).
@@ -946,7 +947,7 @@ export default function Clients() {
         <PageFilterBar stacked value={pf} onChange={setPf} options={barOptions} show={{ department: true, dateRange: true, client: true, people: role !== 'accounts' }} /> {/* team leads too (founder 2026-12-03: "recruiter/bde dropdown tls logins lo kuda kanipinchali") */}
         {role !== 'accounts' && <div className="lph-facet"><span className="lph-facet-lbl">Candidate</span><CandidatePick value={onCand} onPick={setOnCand} /></div>}
         {allowedCols.includes('desk') && <FacetSelect label="Work status" value={filters.desk} onChange={(v) => setFilter({ desk: v })} options={facets.desk} allLabel="Any work status" />}
-        {has('status') && <FacetSelect label="Status" value={filters.status} onChange={(v) => setFilter({ status: v })} options={statusFacets.status} allLabel="Any status" />}
+        {has('status') && <FacetSelect label="Active / Inactive" value={filters.status} onChange={(v) => setFilter({ status: v })} options={statusFacets.status} allLabel="Active and inactive" />}
         {(facets.contactCheck || []).length > 0 && <FacetSelect label="Contact details" value={filters.contactCheck || ''} onChange={(v) => setFilter({ contactCheck: v })} options={[...facets.contactCheck].sort((x, y) => CONTACT_CHECK_ORDER.indexOf(x.value) - CONTACT_CHECK_ORDER.indexOf(y.value))} allLabel="Any contact details" title="Does the client have a working phone number and a proper e-mail id (primary, secondary, billing, recruitment or a person on its Contacts)? Pick a Department too for that department's count." />}
         {(has('agreement') || seeAgreement) && <FacetSelect label="Signed?" value={filters.signed} onChange={(v) => setFilter({ signed: v })} options={facets.signed} allLabel="Signed or not" />}
         {(has('agreement') || seeAgreement) && (facets.signedYear || []).length > 0 && <FacetSelect multi stacked label="Agreement signed in" value={filters.signedYear} onChange={(v) => setFilter({ signedYear: v })} options={[...(facets.signedYear || [])].sort((a, b) => String(b.value).localeCompare(String(a.value)))} allLabel="Any year" title="The year the client signed the agreement" />}
@@ -993,7 +994,7 @@ export default function Clients() {
             <div className="clients-desk-head small-muted">Work status <Help text={WORK_STATUS_RULES} /></div>
             <div className="clients-desk" role="group" aria-label="Clients by work status">
               {[...DESK_WORDS, DESK_NONE].map((w) => {
-                const n = deskRows.filter((c) => (c.deskStatus || DESK_NONE) === w).length;
+                const n = deskN(w);
                 return (
                   <button key={w} type="button" title={WORK_STATUS_HELP[w === DESK_NONE ? 'Not set' : w]} className={`clients-desk-btn tone-${DESK_TONE[w] || 'none'}${filters.desk === w ? ' on' : ''}`} onClick={() => setFilter({ desk: filters.desk === w ? '' : w })}>
                     <span>{w === DESK_NONE ? 'Not set' : w} <Help text={WORK_STATUS_HELP[w === DESK_NONE ? 'Not set' : w]} focusable={false} /></span><b>{n}</b>
@@ -1009,8 +1010,9 @@ export default function Clients() {
           </p>
           <KpiRow className="crq4-kpis">
             <KpiTile icon="building" tone="blue" label="Total Clients" value={totalRows.length} sub="Every client, all together" active={cardOpen === 'total'} onClick={() => toggleCard('total')} title="Show every client here, active and inactive" />
-            <KpiTile icon="check" tone="green" label="Active" value={activeN} sub="Working with them" active={filters.status === 'Active'} onClick={has('status') ? () => pickCard({ status: filters.status === 'Active' ? '' : 'Active' }, 'active') : () => toggleCard('total')} />
-            <KpiTile icon="x" tone="red" label="Inactive" value={inactiveN} sub="Not working with them now" active={filters.status === 'Inactive'} onClick={has('status') ? () => pickCard({ status: filters.status === 'Inactive' ? '' : 'Inactive' }, 'inactive') : () => toggleCard('total')} />
+            {/* Running / Stopped in the place of Active / Inactive, which are a filter on top (founder 2026-12-11) */}
+            {allowedCols.includes('desk') && <KpiTile icon="check" tone="green" label="Running" value={deskN('Running')} sub="Work is going on with them" title={WORK_STATUS_HELP.Running} active={filters.desk === 'Running'} onClick={() => pickCard({ desk: filters.desk === 'Running' ? '' : 'Running' }, 'running')} />}
+            {allowedCols.includes('desk') && <KpiTile icon="x" tone="red" label="Stopped" value={deskN('Stopped')} sub="Not working with them now" title={WORK_STATUS_HELP.Stopped} active={filters.desk === 'Stopped'} onClick={() => pickCard({ desk: filters.desk === 'Stopped' ? '' : 'Stopped' }, 'stopped')} />}
             <KpiTile icon="star" tone="violet" label={<>No requirement in TeamLink yet <Help text={newHelp} focusable={false} /></>} value={prospectN} sub={blind ? 'Waiting for the first requirement' : 'Send the agreement or ask for the first requirement'} title={newHelp} active={filters.status === 'Prospect'} onClick={has('status') ? () => { const on = filters.status === 'Prospect'; pickCard({ status: on ? '' : 'Prospect' }, 'prospect'); setSortBy(on ? 'name' : 'onFile'); } : () => toggleCard('total')} />
             {(waitingN > 0 || filters.waiting) && <KpiTile icon="file" tone="blue" label="Agreements waiting for you" value={waitingN} sub="Your turn: press one to see them" active={!!filters.waiting} onClick={() => pickCard({ waiting: filters.waiting ? '' : '1' }, 'waiting')} />}
             {seeAgreement && <KpiTile icon="file" tone="amber" label="Unsigned Agreement" value={unsignedN} sub="Requirements wait for it" active={filters.signed === 'no'} onClick={() => pickCard({ signed: filters.signed === 'no' ? '' : 'no' }, 'unsigned')} />}
