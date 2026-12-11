@@ -780,6 +780,16 @@ ${q}` }];
   const r = await turn('kukatpally', 'location', asked);
   assert.match(r, /teaching experience/i, r); assert.doesNotMatch(r, /Okay, noted/);
 }
+// founder 2026-12-11: after "immediate" the joining date was asked, and "immeditely will join" was asked again
+{
+  const F = require('../src/omniwa/educationFlow'), A = require('../src/omniwa/educationAnswers');
+  assert.ok(A.check('joining', 'immeditely will join')); assert.ok(A.check('notice', 'imediate'));
+  const base = { name: 'siri', location: 'kukatpally', teaching: 'fresher', salary: '3 lpa', qualification: 'B.Tech CSE', passing: '2024 70%', industry: 'no', preferred: 'Hyderabad' };
+  let r = F.turn('Available to join', { campaignId: 'c1', key: 'working', answers: { ...base } }, 'c1');
+  assert.ok(!['notice', 'joining'].includes(r.state.key), r.state.key);
+  r = F.turn('immediate', { campaignId: 'c1', key: 'notice', answers: { ...base, working: 'yes working' } }, 'c1');
+  assert.notEqual(r.state.key, 'joining'); assert.doesNotMatch(r.reply, /how soon can you join/);
+}
 console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

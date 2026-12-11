@@ -10,7 +10,10 @@ const REGISTER_LINK = 'https://teamlink.teamlinks.in/careers?ref=rwnuv2w';
 const hasPhd = (a) => /ph\.?\s?d|doctorate/i.test(a.qualification || '');
 const postGrad = (a) => /m\.?\s?tech|m\.?e\b|m\.?\s?sc|mca|mba|m\.?\s?pharm|m\.?\s?phil|ph\.?\s?d|\bm\.\s?a\b|\bma\b|\bm\.?\s?com\b/i.test(a.qualification || '');
 const noTeaching = (a) => /fresher|^\s*(no|nil|none|0)\b|no (teaching )?experience|ledu/i.test(a.teaching || '');
-const working = (a) => !/not working|not currently|resigned|relieved|available now|immediate|ledu|fresher|^\s*no\b/i.test(a.working || '');
+const working = (a) => !/not working|not currently|resigned|relieved|available (now|to join)|^\W*(i am |iam )?((presently|currently) )?available\W*$|imm?[ei]d|ledu|fresher|^\s*no\b/i.test(a.working || '');
+// "immediate" (however it is spelled) or "available to join" already says when: it is not asked again (founder 2026-12-11)
+const NOW = /\bimm?[ei]d\w*|\basap\b|\bany ?time\b|\bavailable (to join|now)\b/i;
+const readyNow = (a) => [a.notice, a.working].some((v) => NOW.test(String(v || '')) && !/\b(not|after)\b/i.test(String(v)));
 
 // their B.Tech branch and year are already in what they said (2026-12-05: "btech ece" then "btech 2019" and it was asked again)
 const toldUg = (a) => /\bb\.?\s?tech\W{0,4}(ece|cse|eee|it|mech\w*|civil|chem\w*|aiml|ai)\b/i.test(`${a.qualification || ''} ${a.passing || ''}`) && /\b(b\.?\s?tech|b\.?e|degree)\b[^,;\n]{0,25}(19|20)\d\d/i.test(`${a.qualification || ''}, ${a.passing || ''}`);
@@ -34,7 +37,7 @@ const STEPS = [
   ['preferred', null, 'Which location would you prefer for your next job?', 'Next job ki ee location prefer chestaru?'],
   ['working', null, 'Are you currently working, or presently available to join?', 'Ippudu work chesthunnara, leda join avvadaniki available aa?'],
   ['notice', working, 'What is your notice period, and is an early release possible?', 'Mee notice period entha? Early release possible aa?'],
-  ['joining', null, 'If you are selected, how soon can you join? (earliest date)', 'Select ayite enni rojullo join avvagalaru? (earliest date)'],
+  ['joining', (a) => !readyNow(a), 'If you are selected, how soon can you join? (earliest date)', 'Select ayite enni rojullo join avvagalaru? (earliest date)'],
   ['docs10', null, 'Do you have your 10th and Intermediate original certificates and marks memos?', 'Mee 10th, Inter original certificates, marks memos unnaya?'],
   ['docsug', null, 'Do you have your B.Tech / degree marks memos, PC, CMM and Original Degree (OD)?', 'Mee B.Tech / degree memos, PC, CMM, OD unnaya?'],
   ['docspg', postGrad, 'Do you have your M.Tech / PG marks memos, PC, CMM and OD (and Ph.D. certificate, if any)?', 'Mee M.Tech / PG memos, PC, CMM, OD (Ph.D. certificate unte adi kooda) unnaya?'],
