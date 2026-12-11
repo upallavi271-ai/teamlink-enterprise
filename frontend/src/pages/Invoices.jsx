@@ -221,8 +221,14 @@ function PnlBadge({ period }) {
   let office = {};
   try { office = JSON.parse(sessionStorage.getItem(`tl.keep.${uid}.office.filters`)) || {}; } catch { office = {}; }
   const picked = Object.fromEntries(['q', 'category', 'vendor', 'gst', 'status', 'mode', 'source', 'repeats', 'hsn', 'state'].filter((k) => String(office[k] || '').trim()).map((k) => [k, String(office[k]).trim()]));
+  // Founder 2026-12-11: ₹14 lakhs of November spending showed as ₹2,247 because a filter was still picked on Office and the box
+  // did not say which. It now names the filters, and one press counts all the spending.
+  const [whole, setWhole] = useState(false);
+  if (whole) Object.keys(picked).filter((k) => k !== 'repeats').forEach((k) => delete picked[k]);
   const pickedKey = JSON.stringify(picked);
   const filtered = Object.keys(picked).some((k) => k !== 'repeats');
+  const NAMES = { q: 'Search', category: 'Category', vendor: 'Vendor', gst: 'GST', status: 'Status', mode: 'Payment mode', source: 'Source', hsn: 'HSN', state: 'State' };
+  const named = Object.entries(picked).filter(([k]) => k !== 'repeats').map(([k, v]) => `${NAMES[k] || k}: ${v.length > 60 ? `${v.slice(0, 60)}…` : v}`).join(' · ');
   const key = `tl_pnl_net_${from}_${to}_${pickedKey}`;
   const [state, setState] = useState({ p: null, failed: false });
   const [attempt, setAttempt] = useState(0);
@@ -256,6 +262,8 @@ function PnlBadge({ period }) {
       <span>{p ? (loss ? 'Loss' : 'Profit') : 'Profit / Loss'} · {from ? 'this period' : 'all time'} · {filtered ? 'with the Office screen filters' : 'whole company'}</span>
       <strong style={{ color: loss ? '#b42318' : '#067647' }}>{p ? money2(Math.abs(p.result)) : '…'}</strong>
       {p && <em className="inv-tdssplit">Net receivable <b>{money2(p.got)}</b> − spent {money2(p.costs)}</em>}
+      {filtered && <em className="inv-tdssplit">Spent counts only <b>{named}</b> (picked on Office &amp; Expenses). <button type="button" className="link-btn" onClick={() => setWhole(true)}>Count all spending</button></em>}
+      {whole && <em className="inv-tdssplit">All spending is counted. <button type="button" className="link-btn" onClick={() => setWhole(false)}>Use the Office filters again</button></em>}
       {!failed && (!p || old) && <em className="inv-tdssplit">{p ? 'Last figure — working out the new one…' : 'Working it out — can take up to a minute…'}</em>}
       {failed && <em className="inv-tdssplit">{p ? 'Last figure — the new one did not come. ' : 'The server did not answer. '}<button type="button" className="link-btn" onClick={() => setAttempt((n) => n + 1)}>Try again</button></em>}
     </div>
