@@ -790,6 +790,21 @@ ${q}` }];
   r = F.turn('immediate', { campaignId: 'c1', key: 'notice', answers: { ...base, working: 'yes working' } }, 'c1');
   assert.notEqual(r.state.key, 'joining'); assert.doesNotMatch(r.reply, /how soon can you join/);
 }
+// founder 2026-12-11: long messages are answered as a whole - no teaching list, no "Sorry for repeating", no client name, no "you selected"
+{
+  const L = require('../src/omniwa/educationLong'), Ex = require('../src/omniwa/education');
+  const rows = async () => [{ title: 'Crusher Shift Incharge', department: 'Manufacturing', location: 'Bachupally', experience: '4-5 yrs', client: 'Secret Ltd' }, { title: 'Assistant professor', department: 'Education', location: 'Khammam' }];
+  let st = { campaignId: 'c1', key: 'location', answers: {} };
+  const ask = async (m) => (await Ex.reply({ campaignId: 'c1' }, m, { rows, state: st, save: async (v) => { st = v; }, history: [], sent: [] })).reply;
+  const a = await ask('I am looking for a Crusher Incharge position. Could you please share the detailed Job Description, including the job location, salary and experience required?');
+  assert.match(a, /Crusher Shift Incharge\nLocation: Bachupally/); assert.doesNotMatch(a, /professor|Secret|repeating|You selected/i);
+  assert.equal(st.answers.dept, 'Manufacturing'); assert.equal(st.teachPref, 'NOT_INTERESTED');
+  const b = await ask('Without collecting my details or resume and conducting an interview, how can you say I am selected? This is confusing and unprofessional.');
+  assert.match(b, /not selected yet/);
+  const c = await L.longReply('I have already clearly mentioned that I am looking for a Quarry Blaster position, please share only relevant job opportunities with me.', { state: {}, rows });
+  assert.match(c.reply, /no Quarry Blaster opening/);
+  assert.equal(await L.longReply('ok sir', { state: {}, rows }), null);
+}
 console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
