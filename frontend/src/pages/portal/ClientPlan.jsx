@@ -22,7 +22,30 @@ const offerNote = (o) => (o.freeMonths ? `${o.freeMonths} free` : o.offPercent ?
 // the services of a plan, each with a tick: on My plan's cards and on the dashboard's "Your plan" card (ClientHome.jsx)
 export function ServicesList({ items }) {
   if (!items || !items.length) return null;
-  return <><div className="cpl-lbl">Services included</div><ul className="cpl-incl">{items.map((t) => <li key={t}><span className="cpl-tick" aria-hidden="true">✓</span><span>{t}</span></li>)}</ul></>;
+  return <><div className="cpl-lbl">Services included</div><ul className="cpl-incl">{items.map((t) => <li key={t}><span className="cpl-tick" aria-hidden="true">✓</span><ServiceLine text={t} /></li>)}</ul></>;
+}
+// a service line is "Heading: what is in it": the heading in bold on its own line
+function ServiceLine({ text }) {
+  const at = text.indexOf(': ');
+  if (at < 0) return <span>{text}</span>;
+  const rest = text.slice(at + 2);
+  return <span><b className="cpl-h">{text.slice(0, at)}</b>{rest.charAt(0).toUpperCase() + rest.slice(1)}</span>;
+}
+// the three plans side by side and what is charged separately, both folded (the document's sections 4 and 9)
+function Compare({ d }) {
+  if (!d.comparison || !d.comparison.length) return null;
+  return (
+    <details className="cpx-det"><summary>Compare the three plans</summary>
+      <table className="cpl-cmp">
+        <thead><tr><th scope="col">Every month</th>{d.plans.map((p) => <th key={p.key} scope="col">{p.label}</th>)}</tr></thead>
+        <tbody>{d.comparison.map(([name, ...cells]) => <tr key={name}><th scope="row">{name}</th>{cells.map((c, i) => <td key={i}>{c === '-' ? '—' : c.replace('Recommendations', 'Recom\u00ADmenda\u00ADtions')}</td>)}</tr>)}</tbody>
+      </table>
+    </details>
+  );
+}
+function NotIncluded({ d }) {
+  if (!d.notIncluded || !d.notIncluded.length) return null;
+  return <details className="cpx-det"><summary>Not included in the plans</summary><ul>{d.notIncluded.map((t) => <li key={t}>{t}</li>)}</ul></details>;
 }
 
 // WHAT A PLAN GIVES (2026-12-09): the monthly numbers as small tags, then every service of the plan with a tick. Shown open on each plan card and, in the Play app, under the running plan.
@@ -32,6 +55,7 @@ function PlanServices({ p }) {
     <>
       {q.length ? <><div className="cpl-lbl">Every month</div><ul className="cpl-quotas">{q.map((t) => <li key={t}>{t}</li>)}</ul></> : null}
       <ServicesList items={inc} />
+      {p.receives ? <p className="cpl-get"><b>You get:</b> {p.receives}</p> : null}
     </>
   );
 }
@@ -159,6 +183,7 @@ export default function ClientPlan() {
         {err ? <div className="cpx-msg err" role="alert">{err}</div> : null}
         <div style={{ marginTop: 12 }}><StatusCard d={d} play /></div>
         {mine ? <div className="cpx-card" style={{ marginTop: 12 }}><div className="cpx-body"><b className="cpx-title">What {mine.label} includes</b><PlanServices p={mine} /></div></div> : null}
+        {mine ? <NotIncluded d={d} /> : null}
         <div className="cpx-note" style={{ marginTop: 12 }}>To start or change a plan, talk to your TeamLink team.</div>
         {d.payments.length ? <Payments list={d.payments} /> : null}
       </div>
@@ -202,6 +227,10 @@ export default function ClientPlan() {
           );
         })}
       </div>
+
+      <Compare d={d} />
+      <NotIncluded d={d} />
+      {d.planNote ? <div className="cpx-meta" style={{ marginTop: 6 }}>{d.planNote}</div> : null}
 
       <div className="cpx-label">How long</div>
       <div className="cpl-months" role="radiogroup" aria-label="How long">

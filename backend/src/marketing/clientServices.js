@@ -34,23 +34,58 @@ const ITEMS = [
   { key: 'posts', label: 'Social media posts / creatives' }, { key: 'reels', label: 'AI-assisted Reels' }, { key: 'stories', label: 'Stories' },
   { key: 'gbpPosts', label: 'Google Business Profile posts' }, { key: 'blogs', label: 'SEO blogs' },
 ];
+// the service lines follow the document's final version (2026-12-11): each line is "Heading: what is in it"; the screens print the heading in bold.
 const PLANS = {
   basic: {
     key: 'basic', label: 'Basic', price: 3999, suited: 'Small businesses, individual professionals, clinics and new businesses.',
     quotas: { posts: 8, reels: 2, stories: 4, gbpPosts: 4, blogs: 0 },
-    includes: ['Facebook and Instagram content management', 'Captions, hashtags and a monthly content calendar', 'Basic Google Business Profile quality audit and business information checks', 'Basic website and online presence review, keyword suggestions and SEO recommendations', 'Basic FAQ research and question-and-answer content (AEO)', 'Basic business information and AI-friendly descriptions (GEO)', 'Monthly content delivery report, basic social media report and basic GBP report'],
+    includes: [
+      'Social media: Facebook and Instagram content management, captions and hashtags, monthly content calendar, AI Reels of 30 to 50 seconds each',
+      'Google Business Profile: basic profile quality audit, business information checks, basic improvement recommendations',
+      'SEO, AEO and GEO (basic): website and online presence review, basic keyword suggestions, basic FAQs, basic AI search readiness',
+      'Reports: monthly content delivery report, basic social media performance report, basic Google profile report where data is available',
+    ],
+    receives: 'Regular social media content and basic Google profile improvements.',
   },
   growth: {
     key: 'growth', label: 'Growth', price: 7999, suited: 'Growing businesses, clinics, hospitals and companies looking for stronger online visibility.',
     quotas: { posts: 12, reels: 4, stories: 8, gbpPosts: 8, blogs: 0 },
-    includes: ['Facebook and Instagram management', 'GBP optimization checklist, review monitoring and review response drafts', 'Local SEO recommendations, local keyword research, meta title and description recommendations', 'Competitor analysis and local landing-page recommendations', 'FAQ research and generation, website FAQ recommendations (AEO)', 'AI-friendly and location-based content, AI search readiness recommendations (GEO)', 'Monthly SEO and GBP report, social media report, competitor summary and improvement recommendations'],
+    includes: [
+      'Social media: Facebook and Instagram management, captions and hashtags, monthly content calendar',
+      'Google Business Profile: optimization checklist, business information review, review monitoring and review response drafts, local business profile recommendations',
+      'SEO: local SEO recommendations, local keyword research, website SEO review, meta title and description recommendations, competitor analysis, local landing-page and website content recommendations',
+      'AEO: optimized FAQ and answer content',
+      'GEO: AI-friendly business content, location-based content, business and service information, AI search readiness recommendations',
+      'Reports: monthly SEO and Google profile report, social media performance report, competitor summary, monthly improvement recommendations',
+    ],
+    receives: 'More consistent social media marketing, improved local search readiness, review monitoring and better business information for search and AI discovery.',
   },
   premium: {
     key: 'premium', label: 'Premium', price: 14999, suited: 'Established businesses, hospitals, larger clinics and organizations requiring comprehensive digital marketing.',
     quotas: { posts: 16, reels: 8, stories: 12, gbpPosts: 12, blogs: 4 },
-    includes: ['Facebook, Instagram, LinkedIn company-page content and YouTube Shorts content', 'Advanced GBP optimization, detailed profile quality audit, category and service recommendations, monthly GBP performance report', 'Advanced website SEO audit, technical and on-page SEO recommendations, keyword research and tracking, competitor analysis, existing website content updates', 'Advanced AEO: FAQ research, structured data recommendations, service and industry content', 'Advanced GEO: AI-friendly website content, doctor and professional profile content, trusted reference recommendations, foundational LLMO, AI search visibility monitoring where reliable data is available', 'Lead tracking, detailed monthly performance report, SEO and keyword report, monthly improvement plan and priority client approval workflow'],
+    includes: [
+      'Social media: Facebook and Instagram management, LinkedIn company-page content, YouTube Shorts content, captions and hashtags, monthly content calendar',
+      'Google Business Profile: advanced optimization, detailed profile quality audit, category and service recommendations, review monitoring and review response drafts, monthly performance report',
+      'Advanced SEO: advanced website audit, advanced local SEO recommendations, keyword research and tracking, on-page and technical SEO recommendations, competitor analysis, existing website content updates',
+      'AEO: FAQ research, question-and-answer optimization, website content optimization, structured data recommendations, service and industry content',
+      'Advanced GEO: AI-friendly website content, business and organization information, doctor and professional profile content, location-based content, trusted reference recommendations, foundational LLMO, AI search visibility monitoring where reliable data is available',
+      'Lead tracking and reports: lead tracking, detailed monthly performance report, SEO and keyword report, Google profile report, monthly improvement plan, priority client approval',
+    ],
+    receives: 'A broader digital marketing service covering social media, website content, local search, advanced SEO, AEO, GEO and performance monitoring.',
   },
 };
+// the document's three-plan comparison (section 4) and what is charged separately (section 9)
+const COMPARISON = [
+  ['Social media posts', '8', '12', '16'], ['AI Reels', '2', '4', '8'], ['Stories', '4', '8', '12'], ['Facebook / Instagram', 'Yes', 'Yes', 'Yes'], ['LinkedIn company page', '-', '-', 'Yes'], ['YouTube Shorts', '-', '-', 'Yes'],
+  ['Google profile posts', '4', '8', '12'], ['Google profile audit', 'Basic', 'Checklist', 'Advanced'], ['SEO', 'Basic', 'Local SEO', 'Advanced'], ['Keyword research', 'Basic', 'Yes', 'Advanced'], ['Competitor analysis', '-', 'Yes', 'Yes'],
+  ['AEO', 'Basic FAQs', 'Optimized content', 'Advanced'], ['GEO', 'Basic readiness', 'Optimized content', 'Advanced'], ['SEO blogs', '-', '-', '4'], ['Website content updates', '-', 'Recommendations', 'Included'],
+  ['Review monitoring', '-', 'Yes', 'Yes'], ['Lead tracking', '-', '-', 'Yes'], ['Monthly report', 'Basic', 'Detailed', 'Advanced'],
+];
+const NOT_INCLUDED = [
+  'Google Ads and Meta Ads budgets', 'LinkedIn paid advertising', 'LinkedIn Sales Navigator and Recruiter licences', 'Premium SEO subscriptions', 'Paid AI video credits beyond the agreed production allowance',
+  'Website development and redesign', 'Hosting and domain charges', 'Professional photography and video shoots', 'Influencer marketing', 'Additional content beyond plan limits and major website technical development',
+];
+const PLAN_NOTE = 'All quantities are monthly. Content is subject to your approval and the agreed scope. Rankings, AI mentions and leads are not guaranteed.';
 const TERMS = [
   { months: 1, label: '1 month', off: 0, pay: 1 }, { months: 3, label: '3 months', off: 5, pay: 3 }, { months: 6, label: '6 months', off: 10, pay: 6 },
   { months: 9, label: '9 months', off: 15, pay: 9 }, { months: 12, label: '12 months (annual)', off: 0, pay: 11 },
@@ -155,7 +190,7 @@ function scoreGbp(answers) {
   };
 }
 const catalog = () => ({
-  items: ITEMS, plans: Object.values(PLANS), terms: TERMS, offerTerms: OFFER_TERMS, weeks: WEEKS, gstNote: 'Prices are before GST. Advertising budgets, LinkedIn licences and premium software are separate.',
+  items: ITEMS, plans: Object.values(PLANS), terms: TERMS, offerTerms: OFFER_TERMS, weeks: WEEKS, comparison: COMPARISON, notIncluded: NOT_INCLUDED, planNote: PLAN_NOTE, gstNote: 'Prices are before GST. Advertising budgets, LinkedIn licences and premium software are separate.',
   gbp: { areas: GBP_AREAS.map((x) => ({ key: x.key, label: x.label, marks: x.marks, checks: x.checks.map((c) => ({ key: c.key, ask: c.ask, pts: c.pts })) })), disclaimer: DISCLAIMER },
 });
 
@@ -310,4 +345,4 @@ async function listAudits(u, o = {}) {
   return { items: rows.map((r) => { const a = auditOut(r); delete a.answers; return a; }) };
 }
 
-module.exports = { ensure, PLANS, ITEMS, TERMS, GBP_AREAS, CHECKS, catalog, quote, scoreGbp, createPlan, updatePlan, listPlans, getPlan, setDelivery, saveAudit, getAudit, listAudits, istMonth, istDay, autoCounts, monthRange, activePlans, mayDept, AUTO_ITEMS, planRow: mine, forClient };
+module.exports = { ensure, PLANS, COMPARISON, NOT_INCLUDED, PLAN_NOTE, ITEMS, TERMS, GBP_AREAS, CHECKS, catalog, quote, scoreGbp, createPlan, updatePlan, listPlans, getPlan, setDelivery, saveAudit, getAudit, listAudits, istMonth, istDay, autoCounts, monthRange, activePlans, mayDept, AUTO_ITEMS, planRow: mine, forClient };

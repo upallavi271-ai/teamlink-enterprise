@@ -50,7 +50,8 @@ function PlansTab({ cat }) {
               {cat.items.filter((i) => p.quotas[i.key] > 0).map((i) => <li key={i.key}><b>{p.quotas[i.key]}</b> {i.label} a month</li>)}
             </ul>
             <details><summary style={{ cursor: 'pointer', fontSize: 12.5, color: 'var(--muted)' }}>Everything in {p.label}</summary>
-              <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12.5, lineHeight: 1.5 }}>{p.includes.map((t) => <li key={t}>{t}</li>)}</ul>
+              <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12.5, lineHeight: 1.5 }}>{p.includes.map((t) => <li key={t}>{t.includes(': ') ? <><b>{t.slice(0, t.indexOf(': '))}:</b> {t.slice(t.indexOf(': ') + 2)}</> : t}</li>)}</ul>
+              {p.receives ? <div style={{ marginTop: 6, fontSize: 12.5 }}><b>Client receives:</b> {p.receives}</div> : null}
             </details>
           </Panel>
         ))}
@@ -72,6 +73,17 @@ function PlansTab({ cat }) {
           <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12.5, lineHeight: 1.5 }}>{cat.offerTerms.map((t) => <li key={t}>{t}</li>)}</ul>
         </details>
       </Panel>
+      {cat.comparison ? (
+        <Panel title="The three plans side by side" style={{ marginTop: 14 }}>
+          <div style={{ overflowX: 'auto' }}>
+            <table className="mk-table">
+              <thead><tr><th style={{ textAlign: 'left' }}>Every month</th>{cat.plans.map((p) => <th key={p.key} style={{ textAlign: 'left' }}>{p.label} {rs(p.price)}</th>)}</tr></thead>
+              <tbody>{cat.comparison.map(([name, ...cells]) => <tr key={name}><td><b>{name}</b></td>{cells.map((c, i) => <td key={i} style={{ fontSize: 13 }}>{c === '-' ? '—' : c}</td>)}</tr>)}</tbody>
+            </table>
+          </div>
+          <div style={{ marginTop: 8, fontSize: 12.5 }}><b>Charged separately or not included:</b> {cat.notIncluded.join(' · ')}.</div>
+        </Panel>
+      ) : null}
       <Panel title="Every month, the same steps" style={{ marginTop: 14 }}>
         <table className="mk-table"><tbody>{cat.weeks.map(([w, t]) => <tr key={w}><td style={{ whiteSpace: 'nowrap' }}><b>{w}</b></td><td style={{ fontSize: 13 }}>{t}</td></tr>)}</tbody></table>
         <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>{cat.gstNote} Content is subject to client approval and the agreed scope. TeamLink reports measured results, not guaranteed rankings or leads.</div>

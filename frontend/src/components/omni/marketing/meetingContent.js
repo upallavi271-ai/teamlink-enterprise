@@ -101,34 +101,37 @@ export const SLIDES = [
         "Basic: Rs 3,999 a month + GST",
         "8 posts, 2 reels (30 to 50 seconds), 4 stories",
         "Instagram + Facebook",
-        "4 Google Business Profile posts",
+        "4 Google Business Profile posts + basic profile audit",
+        "Basic SEO, FAQs and AI search readiness",
         "Captions, hashtags, monthly calendar, monthly report",
         "You approve before anything is posted",
-        "Good for: small clinics and new doctors building their name"
+        "Good for: small businesses, professionals, clinics and new businesses"
       ],
       "te": [
         "బేసిక్: నెలకు ₹3,999 + జీఎస్టీ",
         "8 పోస్ట్‌లు, 2 రీల్స్ (30 నుండి 50 సెకన్లు), 4 స్టోరీలు",
         "ఇన్‌స్టాగ్రామ్ + ఫేస్‌బుక్",
-        "4 గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లు",
+        "4 గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లు + బేసిక్ ప్రొఫైల్ ఆడిట్",
+        "బేసిక్ ఎస్ఈఓ, ఎఫ్‌ఏక్యూలు, ఏఐ సెర్చ్ సంసిద్ధత",
         "క్యాప్షన్లు, హ్యాష్‌ట్యాగ్‌లు, నెలవారీ క్యాలెండర్, నెలవారీ రిపోర్ట్",
         "పోస్ట్ చేసే ముందు మీ ఆమోదం",
-        "ఎవరికి: చిన్న క్లినిక్‌లు, తమ పేరు నిర్మించుకునే కొత్త డాక్టర్లు"
+        "ఎవరికి: చిన్న వ్యాపారాలు, ప్రొఫెషనల్స్, క్లినిక్‌లు, కొత్త వ్యాపారాలు"
       ],
       "hi": [
         "बेसिक: हर महीने ₹3,999 + जीएसटी",
         "8 पोस्ट, 2 रील (30 से 50 सेकंड), 4 स्टोरी",
         "इंस्टाग्राम + फेसबुक",
-        "4 गूगल बिज़नेस प्रोफ़ाइल पोस्ट",
+        "4 गूगल बिज़नेस प्रोफ़ाइल पोस्ट + बेसिक प्रोफ़ाइल ऑडिट",
+        "बेसिक एसईओ, एफ़एक्यू और एआई सर्च की तैयारी",
         "कैप्शन, हैशटैग, मासिक कैलेंडर, मासिक रिपोर्ट",
         "पोस्ट से पहले आपकी मंज़ूरी",
-        "किसके लिए: छोटे क्लिनिक और अपना नाम बनाते नए डॉक्टर"
+        "किसके लिए: छोटे व्यवसाय, प्रोफ़ेशनल, क्लिनिक और नए व्यवसाय"
       ]
     },
     "voice": {
-      "en": "Basic costs three thousand nine hundred ninety-nine rupees a month, plus GST. You get eight posts, two short reels and four stories every month, for Instagram and Facebook. You also get four Google Business Profile posts, captions and hashtags, a monthly content calendar and a monthly report. You approve everything before it is posted. It is good for small clinics and for new doctors who are building their name.",
-      "te": "బేసిక్ ప్లాన్ నెలకు మూడు వేల తొమ్మిది వందల తొంభై తొమ్మిది రూపాయలు, జీఎస్టీ అదనం. ప్రతి నెలా ఎనిమిది పోస్ట్‌లు, రెండు చిన్న రీల్స్, నాలుగు స్టోరీలు, ఇన్‌స్టాగ్రామ్, ఫేస్‌బుక్ కోసం. దానితో పాటు నాలుగు గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లు, క్యాప్షన్లు, హ్యాష్‌ట్యాగ్‌లు, నెలవారీ కంటెంట్ క్యాలెండర్, నెలవారీ రిపోర్ట్ ఉంటాయి. పోస్ట్ చేసే ముందు ప్రతిదీ మీరు ఆమోదిస్తారు. చిన్న క్లినిక్‌లకు, తమ పేరు నిర్మించుకునే కొత్త డాక్టర్లకు ఇది బాగుంటుంది.",
-      "hi": "बेसिक प्लान की कीमत हर महीने तीन हज़ार नौ सौ निन्यानवे रुपये है, जीएसटी अलग। हर महीने आठ पोस्ट, दो छोटी रील और चार स्टोरी, इंस्टाग्राम और फेसबुक के लिए। साथ में चार गूगल बिज़नेस प्रोफ़ाइल पोस्ट, कैप्शन और हैशटैग, मासिक कंटेंट कैलेंडर और मासिक रिपोर्ट मिलती है। पोस्ट होने से पहले हर चीज़ आप मंज़ूर करते हैं। यह छोटे क्लिनिक और अपना नाम बना रहे नए डॉक्टरों के लिए अच्छा है।"
+      "en": "Basic costs three thousand nine hundred ninety-nine rupees a month, plus GST. You get eight posts, two short reels and four stories every month, for Instagram and Facebook. You also get four Google Business Profile posts, a basic profile audit, basic SEO, basic FAQs and basic AI search readiness. Captions and hashtags, a monthly content calendar and a monthly report are included. You approve everything before it is posted. It is good for small businesses, individual professionals, clinics and new businesses.",
+      "te": "బేసిక్ ప్లాన్ నెలకు మూడు వేల తొమ్మిది వందల తొంభై తొమ్మిది రూపాయలు, జీఎస్టీ అదనం. ప్రతి నెలా ఎనిమిది పోస్ట్‌లు, రెండు చిన్న రీల్స్, నాలుగు స్టోరీలు, ఇన్‌స్టాగ్రామ్, ఫేస్‌బుక్ కోసం. దానితో పాటు నాలుగు గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లు, బేసిక్ ప్రొఫైల్ ఆడిట్, బేసిక్ ఎస్ఈఓ, బేసిక్ ఎఫ్‌ఏక్యూలు, ఏఐ సెర్చ్‌కు బేసిక్ సంసిద్ధత ఉంటాయి. క్యాప్షన్లు, హ్యాష్‌ట్యాగ్‌లు, నెలవారీ కంటెంట్ క్యాలెండర్, నెలవారీ రిపోర్ట్ కూడా ఉంటాయి. పోస్ట్ చేసే ముందు ప్రతిదీ మీరు ఆమోదిస్తారు. చిన్న వ్యాపారాలకు, ప్రొఫెషనల్స్‌కు, క్లినిక్‌లకు, కొత్త వ్యాపారాలకు ఇది బాగుంటుంది.",
+      "hi": "बेसिक प्लान की कीमत हर महीने तीन हज़ार नौ सौ निन्यानवे रुपये है, जीएसटी अलग। हर महीने आठ पोस्ट, दो छोटी रील और चार स्टोरी, इंस्टाग्राम और फेसबुक के लिए। साथ में चार गूगल बिज़नेस प्रोफ़ाइल पोस्ट, बेसिक प्रोफ़ाइल ऑडिट, बेसिक एसईओ, बेसिक एफ़एक्यू और एआई सर्च की बेसिक तैयारी मिलती है। कैप्शन और हैशटैग, मासिक कंटेंट कैलेंडर और मासिक रिपोर्ट भी शामिल हैं। पोस्ट होने से पहले हर चीज़ आप मंज़ूर करते हैं। यह छोटे व्यवसायों, प्रोफ़ेशनल लोगों, क्लिनिक और नए व्यवसायों के लिए अच्छा है।"
     }
   },
   {
@@ -140,36 +143,39 @@ export const SLIDES = [
         "12 posts, 4 reels, 8 stories",
         "Instagram + Facebook",
         "Google Business Profile managed, with 8 posts",
-        "Local SEO (basic) + AEO: 4 patient-question answers",
-        "Review replies drafted + basic competitor check",
+        "Local SEO, keyword research, competitor analysis",
+        "AEO + GEO: answer content and AI-ready business information",
+        "Review monitoring and reply drafts",
         "Monthly report. You approve, then we post",
-        "Good for: doctors who want regular branding and more patient enquiries"
+        "Good for: growing businesses, clinics, hospitals and companies"
       ],
       "te": [
         "గ్రోత్: నెలకు ₹7,999 + జీఎస్టీ",
         "12 పోస్ట్‌లు, 4 రీల్స్, 8 స్టోరీలు",
         "ఇన్‌స్టాగ్రామ్ + ఫేస్‌బుక్",
         "గూగుల్ బిజినెస్ ప్రొఫైల్ నిర్వహణ, 8 పోస్ట్‌లతో",
-        "బేసిక్ లోకల్ ఎస్ఈఓ + ఏఈఓ: 4 రోగి-ప్రశ్న సమాధానాలు",
-        "రివ్యూ సమాధానాల డ్రాఫ్ట్‌లు + బేసిక్ పోటీదారుల పరిశీలన",
+        "లోకల్ ఎస్ఈఓ, కీవర్డ్ రీసెర్చ్, పోటీదారుల విశ్లేషణ",
+        "ఏఈఓ + జీఈఓ: ప్రశ్న-జవాబు కంటెంట్, ఏఐకి సిద్ధమైన వ్యాపార సమాచారం",
+        "రివ్యూల పర్యవేక్షణ, సమాధానాల డ్రాఫ్ట్‌లు",
         "నెలవారీ రిపోర్ట్. మీరు ఆమోదిస్తారు, తర్వాత మేము పోస్ట్ చేస్తాం",
-        "ఎవరికి: క్రమం తప్పని బ్రాండింగ్, ఎక్కువ రోగుల విచారణలు కోరుకునే డాక్టర్లు"
+        "ఎవరికి: ఎదుగుతున్న వ్యాపారాలు, క్లినిక్‌లు, ఆసుపత్రులు, కంపెనీలు"
       ],
       "hi": [
         "ग्रोथ: हर महीने ₹7,999 + जीएसटी",
         "12 पोस्ट, 4 रील, 8 स्टोरी",
         "इंस्टाग्राम + फेसबुक",
         "गूगल बिज़नेस प्रोफ़ाइल का प्रबंधन, 8 पोस्ट के साथ",
-        "बेसिक लोकल एसईओ + एईओ: 4 मरीज़-प्रश्न के जवाब",
-        "रिव्यू के जवाब के ड्राफ़्ट + बेसिक प्रतिस्पर्धी जाँच",
+        "लोकल एसईओ, कीवर्ड रिसर्च, प्रतिस्पर्धी विश्लेषण",
+        "एईओ + जीईओ: सवाल-जवाब कंटेंट और एआई के लिए तैयार व्यवसाय जानकारी",
+        "रिव्यू पर नज़र और जवाब के ड्राफ़्ट",
         "मासिक रिपोर्ट। आप मंज़ूर करते हैं, फिर हम पोस्ट करते हैं",
-        "किसके लिए: नियमित ब्रांडिंग और ज़्यादा मरीज़ों की पूछताछ चाहने वाले डॉक्टर"
+        "किसके लिए: बढ़ते व्यवसाय, क्लिनिक, अस्पताल और कंपनियाँ"
       ]
     },
     "voice": {
-      "en": "Growth costs seven thousand nine hundred ninety-nine rupees a month, plus GST. You get twelve posts, four reels and eight stories every month, for Instagram and Facebook. We manage your Google Business Profile with eight posts, and we draft replies to your reviews. You also get basic local SEO and AEO, with four patient-question answers a month. There is a basic competitor check and a monthly report too. It is good for doctors who want regular branding and more patient enquiries.",
-      "te": "గ్రోత్ ప్లాన్ నెలకు ఏడు వేల తొమ్మిది వందల తొంభై తొమ్మిది రూపాయలు, జీఎస్టీ అదనం. ప్రతి నెలా పన్నెండు పోస్ట్‌లు, నాలుగు రీల్స్, ఎనిమిది స్టోరీలు, ఇన్‌స్టాగ్రామ్, ఫేస్‌బుక్ కోసం. ఎనిమిది పోస్ట్‌లతో మీ గూగుల్ బిజినెస్ ప్రొఫైల్‌ను నిర్వహిస్తాం, మీ రివ్యూలకు సమాధానాల డ్రాఫ్ట్‌లు రాస్తాం. బేసిక్ లోకల్ ఎస్ఈఓ, ఏఈఓ కూడా ఉంటాయి, నెలకు నాలుగు రోగి-ప్రశ్న సమాధానాలతో. బేసిక్ పోటీదారుల పరిశీలన, నెలవారీ రిపోర్ట్ కూడా వస్తాయి. క్రమం తప్పని బ్రాండింగ్, ఎక్కువ రోగుల విచారణలు కోరుకునే డాక్టర్లకు బాగుంటుంది.",
-      "hi": "ग्रोथ प्लान की कीमत हर महीने सात हज़ार नौ सौ निन्यानवे रुपये है, जीएसटी अलग। हर महीने बारह पोस्ट, चार रील और आठ स्टोरी, इंस्टाग्राम और फेसबुक के लिए। हम आठ पोस्ट के साथ आपकी गूगल बिज़नेस प्रोफ़ाइल सँभालते हैं और आपके रिव्यू के जवाब के ड्राफ़्ट लिखते हैं। बेसिक लोकल एसईओ और एईओ भी मिलते हैं, हर महीने चार मरीज़-प्रश्नों के जवाब के साथ। साथ में बेसिक प्रतिस्पर्धी जाँच और मासिक रिपोर्ट भी मिलती है। यह नियमित ब्रांडिंग और ज़्यादा मरीज़ों की पूछताछ चाहने वाले डॉक्टरों के लिए अच्छा है।"
+      "en": "Growth costs seven thousand nine hundred ninety-nine rupees a month, plus GST. You get twelve posts, four reels and eight stories every month, for Instagram and Facebook. We manage your Google Business Profile with eight posts, and we watch your reviews and draft the replies. You get local SEO, with local keyword research and competitor analysis. You also get answer content for your customers' questions, and business information that AI assistants can understand. A monthly report comes too. It is good for growing businesses, clinics, hospitals and companies that want to be seen more online.",
+      "te": "గ్రోత్ ప్లాన్ నెలకు ఏడు వేల తొమ్మిది వందల తొంభై తొమ్మిది రూపాయలు, జీఎస్టీ అదనం. ప్రతి నెలా పన్నెండు పోస్ట్‌లు, నాలుగు రీల్స్, ఎనిమిది స్టోరీలు, ఇన్‌స్టాగ్రామ్, ఫేస్‌బుక్ కోసం. ఎనిమిది పోస్ట్‌లతో మీ గూగుల్ బిజినెస్ ప్రొఫైల్‌ను నిర్వహిస్తాం, మీ రివ్యూలను గమనిస్తూ సమాధానాల డ్రాఫ్ట్‌లు రాస్తాం. లోకల్ ఎస్ఈఓ ఉంటుంది, లోకల్ కీవర్డ్ రీసెర్చ్, పోటీదారుల విశ్లేషణతో. మీ కస్టమర్లు అడిగే ప్రశ్నలకు సమాధాన కంటెంట్, ఏఐ అసిస్టెంట్లకు అర్థమయ్యే వ్యాపార సమాచారం కూడా ఇస్తాం. నెలవారీ రిపోర్ట్ కూడా వస్తుంది. ఆన్‌లైన్‌లో ఎక్కువగా కనిపించాలనుకునే ఎదుగుతున్న వ్యాపారాలకు, క్లినిక్‌లకు, ఆసుపత్రులకు, కంపెనీలకు ఇది బాగుంటుంది.",
+      "hi": "ग्रोथ प्लान की कीमत हर महीने सात हज़ार नौ सौ निन्यानवे रुपये है, जीएसटी अलग। हर महीने बारह पोस्ट, चार रील और आठ स्टोरी, इंस्टाग्राम और फेसबुक के लिए। हम आठ पोस्ट के साथ आपकी गूगल बिज़नेस प्रोफ़ाइल सँभालते हैं, आपके रिव्यू पर नज़र रखते हैं और जवाब के ड्राफ़्ट लिखते हैं। लोकल एसईओ मिलता है, लोकल कीवर्ड रिसर्च और प्रतिस्पर्धी विश्लेषण के साथ। आपके ग्राहकों के सवालों के जवाब वाला कंटेंट और एआई असिस्टेंट को समझ आने वाली व्यवसाय जानकारी भी मिलती है। साथ में मासिक रिपोर्ट भी आती है। यह उन बढ़ते व्यवसायों, क्लिनिक, अस्पतालों और कंपनियों के लिए अच्छा है जो ऑनलाइन ज़्यादा दिखना चाहते हैं।"
     }
   },
   {
@@ -181,39 +187,39 @@ export const SLIDES = [
         "16 posts, 8 reels, 12 stories",
         "Instagram, Facebook, LinkedIn + YouTube Shorts",
         "Google Business Profile managed, with 12 posts",
-        "Advanced local SEO, 4 SEO articles, website content updates",
-        "GEO + AEO: 8 patient-question answers + AI-answer check",
+        "Advanced SEO, 4 SEO articles, website content updates",
+        "Advanced AEO + GEO, with AI search visibility checks",
         "Competitor analysis, keyword tracking, review replies",
-        "Detailed monthly analytics, enquiry tracking, priority approval",
-        "Good for: senior doctors, specialists and hospitals"
+        "Lead tracking, detailed monthly report, priority approval",
+        "Good for: established businesses, hospitals, larger clinics and organizations"
       ],
       "te": [
         "ప్రీమియం: నెలకు ₹14,999 + జీఎస్టీ",
         "16 పోస్ట్‌లు, 8 రీల్స్, 12 స్టోరీలు",
         "ఇన్‌స్టాగ్రామ్, ఫేస్‌బుక్, లింక్డ్‌ఇన్ + యూట్యూబ్ షార్ట్స్",
         "గూగుల్ బిజినెస్ ప్రొఫైల్ నిర్వహణ, 12 పోస్ట్‌లతో",
-        "అడ్వాన్స్‌డ్ లోకల్ ఎస్ఈఓ, 4 ఎస్ఈఓ వ్యాసాలు, వెబ్‌సైట్ కంటెంట్ అప్‌డేట్‌లు",
-        "జీఈఓ + ఏఈఓ: 8 రోగి-ప్రశ్న సమాధానాలు + ఏఐ సమాధానాల తనిఖీ",
+        "అడ్వాన్స్‌డ్ ఎస్ఈఓ, 4 ఎస్ఈఓ వ్యాసాలు, వెబ్‌సైట్ కంటెంట్ అప్‌డేట్‌లు",
+        "అడ్వాన్స్‌డ్ ఏఈఓ + జీఈఓ, ఏఐ సెర్చ్‌లో కనిపించే తీరు తనిఖీ",
         "పోటీదారుల విశ్లేషణ, కీవర్డ్ ట్రాకింగ్, రివ్యూ సమాధానాలు",
-        "వివరమైన నెలవారీ అనలిటిక్స్, విచారణల ట్రాకింగ్, ప్రాధాన్య ఆమోదం",
-        "ఎవరికి: సీనియర్ డాక్టర్లు, స్పెషలిస్టులు, ఆసుపత్రులు"
+        "లీడ్ ట్రాకింగ్, వివరమైన నెలవారీ రిపోర్ట్, ప్రాధాన్య ఆమోదం",
+        "ఎవరికి: స్థిరపడిన వ్యాపారాలు, ఆసుపత్రులు, పెద్ద క్లినిక్‌లు, సంస్థలు"
       ],
       "hi": [
         "प्रीमियम: हर महीने ₹14,999 + जीएसटी",
         "16 पोस्ट, 8 रील, 12 स्टोरी",
         "इंस्टाग्राम, फेसबुक, लिंक्डइन + यूट्यूब शॉर्ट्स",
         "गूगल बिज़नेस प्रोफ़ाइल का प्रबंधन, 12 पोस्ट के साथ",
-        "एडवांस्ड लोकल एसईओ, 4 एसईओ लेख, वेबसाइट कंटेंट अपडेट",
-        "जीईओ + एईओ: 8 मरीज़-प्रश्न के जवाब + एआई जवाबों की जाँच",
+        "एडवांस्ड एसईओ, 4 एसईओ लेख, वेबसाइट कंटेंट अपडेट",
+        "एडवांस्ड एईओ + जीईओ, एआई सर्च में दिखने की जाँच",
         "प्रतिस्पर्धी विश्लेषण, कीवर्ड ट्रैकिंग, रिव्यू के जवाब",
-        "विस्तृत मासिक एनालिटिक्स, पूछताछ ट्रैकिंग, प्राथमिकता से मंज़ूरी",
-        "किसके लिए: वरिष्ठ डॉक्टर, विशेषज्ञ और अस्पताल"
+        "लीड ट्रैकिंग, विस्तृत मासिक रिपोर्ट, प्राथमिकता से मंज़ूरी",
+        "किसके लिए: स्थापित व्यवसाय, अस्पताल, बड़े क्लिनिक और संस्थाएँ"
       ]
     },
     "voice": {
-      "en": "Premium costs fourteen thousand nine hundred ninety-nine rupees a month, plus GST. You get sixteen posts, eight reels and twelve stories every month, for Instagram, Facebook, LinkedIn and YouTube Shorts. We manage your Google Business Profile with twelve posts. You get advanced local SEO, four SEO articles a month, and updates to the content on your existing website. We also do GEO and AEO, with eight patient-question answers a month and a check of how AI assistants describe you. You get competitor analysis, keyword tracking and review replies, plus detailed monthly analytics, enquiry tracking and priority approval. It is good for senior doctors, specialists and hospitals.",
-      "te": "ప్రీమియం ప్లాన్ నెలకు పద్నాలుగు వేల తొమ్మిది వందల తొంభై తొమ్మిది రూపాయలు, జీఎస్టీ అదనం. ప్రతి నెలా పదహారు పోస్ట్‌లు, ఎనిమిది రీల్స్, పన్నెండు స్టోరీలు, ఇన్‌స్టాగ్రామ్, ఫేస్‌బుక్, లింక్డ్‌ఇన్, యూట్యూబ్ షార్ట్స్ కోసం. పన్నెండు పోస్ట్‌లతో మీ గూగుల్ బిజినెస్ ప్రొఫైల్‌ను నిర్వహిస్తాం. అడ్వాన్స్‌డ్ లోకల్ ఎస్ఈఓ, నెలకు నాలుగు ఎస్ఈఓ వ్యాసాలు, మీ ప్రస్తుత వెబ్‌సైట్ కంటెంట్ అప్‌డేట్‌లు ఉంటాయి. జీఈఓ, ఏఈఓ కూడా చేస్తాం, నెలకు ఎనిమిది రోగి-ప్రశ్న సమాధానాలు, ఏఐ అసిస్టెంట్లు మిమ్మల్ని ఎలా వివరిస్తున్నాయో తనిఖీతో. పోటీదారుల విశ్లేషణ, కీవర్డ్ ట్రాకింగ్, రివ్యూ సమాధానాలు, వివరమైన నెలవారీ అనలిటిక్స్, విచారణల ట్రాకింగ్, ప్రాధాన్య ఆమోదం కూడా వస్తాయి. సీనియర్ డాక్టర్లకు, స్పెషలిస్టులకు, ఆసుపత్రులకు బాగుంటుంది.",
-      "hi": "प्रीमियम प्लान की कीमत हर महीने चौदह हज़ार नौ सौ निन्यानवे रुपये है, जीएसटी अलग। हर महीने सोलह पोस्ट, आठ रील और बारह स्टोरी, इंस्टाग्राम, फेसबुक, लिंक्डइन और यूट्यूब शॉर्ट्स के लिए। हम बारह पोस्ट के साथ आपकी गूगल बिज़नेस प्रोफ़ाइल सँभालते हैं। एडवांस्ड लोकल एसईओ, हर महीने चार एसईओ लेख और आपकी मौजूदा वेबसाइट के कंटेंट के अपडेट मिलते हैं। हम जीईओ और एईओ भी करते हैं, हर महीने आठ मरीज़-प्रश्नों के जवाब और इस जाँच के साथ कि एआई असिस्टेंट आपको कैसे बताते हैं। प्रतिस्पर्धी विश्लेषण, कीवर्ड ट्रैकिंग और रिव्यू के जवाब, साथ में विस्तृत मासिक एनालिटिक्स, पूछताछ ट्रैकिंग और प्राथमिकता से मंज़ूरी भी मिलती है। यह वरिष्ठ डॉक्टरों, विशेषज्ञों और अस्पतालों के लिए अच्छा है।"
+      "en": "Premium costs fourteen thousand nine hundred ninety-nine rupees a month, plus GST. You get sixteen posts, eight reels and twelve stories every month, for Instagram, Facebook, LinkedIn and YouTube Shorts. We manage your Google Business Profile with twelve posts. You get advanced SEO, four SEO articles a month, and updates to the content on your existing website. We also do advanced AEO and GEO, with checks of how AI assistants show you, where reliable data is available. You get competitor analysis, keyword tracking and review replies, plus lead tracking, a detailed monthly report and priority approval. It is good for established businesses, hospitals, larger clinics and organizations.",
+      "te": "ప్రీమియం ప్లాన్ నెలకు పద్నాలుగు వేల తొమ్మిది వందల తొంభై తొమ్మిది రూపాయలు, జీఎస్టీ అదనం. ప్రతి నెలా పదహారు పోస్ట్‌లు, ఎనిమిది రీల్స్, పన్నెండు స్టోరీలు, ఇన్‌స్టాగ్రామ్, ఫేస్‌బుక్, లింక్డ్‌ఇన్, యూట్యూబ్ షార్ట్స్ కోసం. పన్నెండు పోస్ట్‌లతో మీ గూగుల్ బిజినెస్ ప్రొఫైల్‌ను నిర్వహిస్తాం. అడ్వాన్స్‌డ్ ఎస్ఈఓ, నెలకు నాలుగు ఎస్ఈఓ వ్యాసాలు, మీ ప్రస్తుత వెబ్‌సైట్ కంటెంట్ అప్‌డేట్‌లు ఉంటాయి. అడ్వాన్స్‌డ్ ఏఈఓ, జీఈఓ కూడా చేస్తాం, నమ్మదగిన డేటా ఉన్నచోట ఏఐ అసిస్టెంట్లలో మీరు ఎలా కనిపిస్తున్నారో తనిఖీతో. పోటీదారుల విశ్లేషణ, కీవర్డ్ ట్రాకింగ్, రివ్యూ సమాధానాలు, లీడ్ ట్రాకింగ్, వివరమైన నెలవారీ రిపోర్ట్, ప్రాధాన్య ఆమోదం కూడా వస్తాయి. స్థిరపడిన వ్యాపారాలకు, ఆసుపత్రులకు, పెద్ద క్లినిక్‌లకు, సంస్థలకు ఇది బాగుంటుంది.",
+      "hi": "प्रीमियम प्लान की कीमत हर महीने चौदह हज़ार नौ सौ निन्यानवे रुपये है, जीएसटी अलग। हर महीने सोलह पोस्ट, आठ रील और बारह स्टोरी, इंस्टाग्राम, फेसबुक, लिंक्डइन और यूट्यूब शॉर्ट्स के लिए। हम बारह पोस्ट के साथ आपकी गूगल बिज़नेस प्रोफ़ाइल सँभालते हैं। एडवांस्ड एसईओ, हर महीने चार एसईओ लेख और आपकी मौजूदा वेबसाइट के कंटेंट के अपडेट मिलते हैं। हम एडवांस्ड एईओ और जीईओ भी करते हैं, और जहाँ भरोसेमंद डेटा हो, वहाँ जाँचते हैं कि एआई असिस्टेंट में आप कैसे दिखते हैं। प्रतिस्पर्धी विश्लेषण, कीवर्ड ट्रैकिंग, रिव्यू के जवाब, लीड ट्रैकिंग, विस्तृत मासिक रिपोर्ट और प्राथमिकता से मंज़ूरी भी मिलती है। यह स्थापित व्यवसायों, अस्पतालों, बड़े क्लिनिक और संस्थाओं के लिए अच्छा है।"
     }
   },
   {
@@ -519,9 +525,9 @@ export const FAQ = [
       "hi": "मेरे लिए कौन सा प्लान सही है?"
     },
     "answer": {
-      "en": "It depends on your budget and how much you want to grow. Small clinics and new doctors usually start with Basic. Doctors who want regular branding, local visibility and more patient enquiries choose Growth. Senior doctors, specialists and hospitals choose Premium. Tell me your monthly budget and I will suggest one.",
-      "te": "అది మీ బడ్జెట్‌పై, ఎంత ఎదగాలనుకుంటున్నారన్నదానిపై ఆధారపడి ఉంటుంది. చిన్న క్లినిక్‌లు, కొత్త డాక్టర్లు సాధారణంగా బేసిక్‌తో మొదలుపెడతారు. క్రమం తప్పని బ్రాండింగ్, స్థానికంగా కనిపించడం, ఎక్కువ రోగుల విచారణలు కావాలనుకునే డాక్టర్లు గ్రోత్ తీసుకుంటారు. సీనియర్ డాక్టర్లు, స్పెషలిస్టులు, ఆసుపత్రులు ప్రీమియం తీసుకుంటారు. మీ నెలవారీ బడ్జెట్ చెప్పండి, నేను ఒకటి సూచిస్తాను.",
-      "hi": "यह आपके बजट और आप कितना बढ़ना चाहते हैं, उस पर निर्भर है। छोटे क्लिनिक और नए डॉक्टर आमतौर पर बेसिक से शुरू करते हैं। जो डॉक्टर नियमित ब्रांडिंग, स्थानीय पहचान और ज़्यादा मरीज़ों की पूछताछ चाहते हैं, वे ग्रोथ लेते हैं। वरिष्ठ डॉक्टर, विशेषज्ञ और अस्पताल प्रीमियम लेते हैं। अपना मासिक बजट बताइए, हम एक सुझाएँगे।"
+      "en": "It depends on your budget and how much you want to grow. Small businesses, individual professionals, clinics and new businesses usually start with Basic. Growing businesses, clinics, hospitals and companies that want to be seen more online choose Growth. Established businesses, hospitals, larger clinics and organizations that want complete digital marketing choose Premium. Tell me your monthly budget and I will suggest one.",
+      "te": "అది మీ బడ్జెట్‌పై, ఎంత ఎదగాలనుకుంటున్నారన్నదానిపై ఆధారపడి ఉంటుంది. చిన్న వ్యాపారాలు, ప్రొఫెషనల్స్, క్లినిక్‌లు, కొత్త వ్యాపారాలు సాధారణంగా బేసిక్‌తో మొదలుపెడతాయి. ఆన్‌లైన్‌లో ఎక్కువగా కనిపించాలనుకునే ఎదుగుతున్న వ్యాపారాలు, క్లినిక్‌లు, ఆసుపత్రులు, కంపెనీలు గ్రోత్ తీసుకుంటాయి. పూర్తి డిజిటల్ మార్కెటింగ్ కావాలనుకునే స్థిరపడిన వ్యాపారాలు, ఆసుపత్రులు, పెద్ద క్లినిక్‌లు, సంస్థలు ప్రీమియం తీసుకుంటాయి. మీ నెలవారీ బడ్జెట్ చెప్పండి, నేను ఒకటి సూచిస్తాను.",
+      "hi": "यह आपके बजट और आप कितना बढ़ना चाहते हैं, उस पर निर्भर है। छोटे व्यवसाय, प्रोफ़ेशनल लोग, क्लिनिक और नए व्यवसाय आमतौर पर बेसिक से शुरू करते हैं। जो बढ़ते व्यवसाय, क्लिनिक, अस्पताल और कंपनियाँ ऑनलाइन ज़्यादा दिखना चाहती हैं, वे ग्रोथ लेती हैं। पूरा डिजिटल मार्केटिंग चाहने वाले स्थापित व्यवसाय, अस्पताल, बड़े क्लिनिक और संस्थाएँ प्रीमियम लेती हैं। अपना मासिक बजट बताइए, हम एक सुझाएँगे।"
     },
     "keywords": [
       "best",
@@ -1110,9 +1116,9 @@ export const FAQ = [
       "hi": "एसईओ, जीईओ, एईओ क्या हैं?"
     },
     "answer": {
-      "en": "SEO helps people find you on Google when they search for a doctor near them. AEO means writing clear answers to the questions patients ask, so that Google and voice search can quote you. GEO helps AI assistants such as ChatGPT and Gemini find you and describe you correctly. Basic does not include these. Growth has basic local SEO and four patient-question answers a month. Premium has advanced local SEO, four SEO articles, eight patient-question answers and a monthly check of how AI assistants describe you. We do the work, but nobody can promise a rank or a mention.",
-      "te": "ఎస్ఈఓ వల్ల మీ దగ్గరి డాక్టర్ కోసం గూగుల్‌లో వెతికినప్పుడు జనం మిమ్మల్ని కనుగొంటారు. ఏఈఓ అంటే రోగులు అడిగే ప్రశ్నలకు స్పష్టమైన సమాధానాలు రాయడం, అప్పుడు గూగుల్, వాయిస్ సెర్చ్ మిమ్మల్ని చూపగలవు. జీఈఓ వల్ల చాట్‌జీపీటీ, జెమినీ వంటి ఏఐ అసిస్టెంట్లు మిమ్మల్ని కనుగొని సరిగ్గా వివరిస్తాయి. బేసిక్‌లో ఇవి ఉండవు. గ్రోత్‌లో బేసిక్ లోకల్ ఎస్ఈఓ, నెలకు నాలుగు రోగి-ప్రశ్న సమాధానాలు ఉంటాయి. ప్రీమియంలో అడ్వాన్స్‌డ్ లోకల్ ఎస్ఈఓ, నాలుగు ఎస్ఈఓ వ్యాసాలు, ఎనిమిది రోగి-ప్రశ్న సమాధానాలు, ఏఐ అసిస్టెంట్లు మిమ్మల్ని ఎలా వివరిస్తున్నాయో నెలకోసారి తనిఖీ ఉంటాయి. పని మేము చేస్తాం, కానీ ర్యాంక్‌కు, ప్రస్తావనకు ఎవరూ హామీ ఇవ్వలేరు.",
-      "hi": "एसईओ से लोग आपके पास के डॉक्टर को गूगल पर खोजते समय आपको पा लेते हैं। एईओ का मतलब है मरीज़ों के सवालों के साफ़ जवाब लिखना, ताकि गूगल और वॉइस सर्च आपको दिखा सकें। जीईओ से चैटजीपीटी, जेमिनी जैसे एआई असिस्टेंट आपको ढूँढकर सही तरह से बताते हैं। बेसिक में ये नहीं हैं। ग्रोथ में बेसिक लोकल एसईओ और हर महीने चार मरीज़-प्रश्नों के जवाब हैं। प्रीमियम में एडवांस्ड लोकल एसईओ, चार एसईओ लेख, आठ मरीज़-प्रश्नों के जवाब और हर महीने यह जाँच है कि एआई असिस्टेंट आपको कैसे बताते हैं। काम हम करते हैं, लेकिन रैंक या ज़िक्र की गारंटी कोई नहीं दे सकता।"
+      "en": "SEO helps people find you on Google when they search for your kind of service nearby. AEO means writing clear answers to the questions your customers ask, so that Google and voice search can quote you. GEO helps AI assistants such as ChatGPT and Gemini find you and describe you correctly. Basic has a basic SEO review, basic FAQs and basic AI search readiness. Growth has local SEO, answer content and AI-ready business information. Premium has advanced SEO with four SEO articles a month, advanced AEO and GEO, and checks of how AI assistants show you, where reliable data is available. We do the work, but nobody can promise a rank or a mention.",
+      "te": "ఎస్ఈఓ వల్ల మీ దగ్గర్లో మీ లాంటి సేవ కోసం గూగుల్‌లో వెతికినప్పుడు జనం మిమ్మల్ని కనుగొంటారు. ఏఈఓ అంటే కస్టమర్లు అడిగే ప్రశ్నలకు స్పష్టమైన సమాధానాలు రాయడం, అప్పుడు గూగుల్, వాయిస్ సెర్చ్ మిమ్మల్ని చూపగలవు. జీఈఓ వల్ల చాట్‌జీపీటీ, జెమినీ వంటి ఏఐ అసిస్టెంట్లు మిమ్మల్ని కనుగొని సరిగ్గా వివరిస్తాయి. బేసిక్‌లో బేసిక్ ఎస్ఈఓ పరిశీలన, బేసిక్ ఎఫ్‌ఏక్యూలు, ఏఐ సెర్చ్‌కు బేసిక్ సంసిద్ధత ఉంటాయి. గ్రోత్‌లో లోకల్ ఎస్ఈఓ, సమాధాన కంటెంట్, ఏఐకి సిద్ధమైన వ్యాపార సమాచారం ఉంటాయి. ప్రీమియంలో అడ్వాన్స్‌డ్ ఎస్ఈఓ, నెలకు నాలుగు ఎస్ఈఓ వ్యాసాలు, అడ్వాన్స్‌డ్ ఏఈఓ, జీఈఓ, నమ్మదగిన డేటా ఉన్నచోట ఏఐ అసిస్టెంట్లలో మీరు ఎలా కనిపిస్తున్నారో తనిఖీ ఉంటాయి. పని మేము చేస్తాం, కానీ ర్యాంక్‌కు, ప్రస్తావనకు ఎవరూ హామీ ఇవ్వలేరు.",
+      "hi": "एसईओ से लोग आपके जैसी सेवा को गूगल पर आस-पास खोजते समय आपको पा लेते हैं। एईओ का मतलब है ग्राहकों के सवालों के साफ़ जवाब लिखना, ताकि गूगल और वॉइस सर्च आपको दिखा सकें। जीईओ से चैटजीपीटी, जेमिनी जैसे एआई असिस्टेंट आपको ढूँढकर सही तरह से बताते हैं। बेसिक में बेसिक एसईओ जाँच, बेसिक एफ़एक्यू और एआई सर्च की बेसिक तैयारी है। ग्रोथ में लोकल एसईओ, सवाल-जवाब कंटेंट और एआई के लिए तैयार व्यवसाय जानकारी है। प्रीमियम में एडवांस्ड एसईओ, हर महीने चार एसईओ लेख, एडवांस्ड एईओ और जीईओ, और जहाँ भरोसेमंद डेटा हो वहाँ यह जाँच है कि एआई असिस्टेंट में आप कैसे दिखते हैं। काम हम करते हैं, लेकिन रैंक या ज़िक्र की गारंटी कोई नहीं दे सकता।"
     },
     "keywords": [
       "seo",

@@ -72,6 +72,10 @@ const admin = { id: 'u-admin', name: 'Test Admin', role: 'SUPER_ADMIN', atsRole:
   assert.equal((await CS.listAudits(admin, { planId: 'zzz' })).items.length, 0);
   assert.ok((await CS.getAudit(admin, 'nope')).error);
   const cat = CS.catalog(); assert.equal(cat.plans.length, 3); assert.equal(cat.gbp.areas.length, 9); assert.equal(cat.offerTerms.length, 7); assert.equal(cat.weeks.length, 5);
+  // the final services document: the side by side table agrees with the quantities, every plan says what the client receives, the exclusions are listed
+  assert.equal(cat.comparison.length, 18); assert.ok(cat.comparison.every((r) => r.length === 4 && r.every((c) => c)));
+  for (const [row, key] of [['Social media posts', 'posts'], ['AI Reels', 'reels'], ['Stories', 'stories'], ['Google profile posts', 'gbpPosts']]) assert.deepEqual(cat.comparison.find((r) => r[0] === row).slice(1), cat.plans.map((x) => String(x.quotas[key])), row);
+  assert.ok(cat.plans.every((x) => x.receives && x.includes.every((line) => line.includes(': ')))); assert.equal(cat.notIncluded.length, 10); assert.ok(/not guaranteed/.test(cat.planNote));
   console.log('PASS audits: saved with the score, only known checks kept, listed per client, shown again as a full report; the catalogue the screen reads');
 
   console.log('client plans tests: all passed');
