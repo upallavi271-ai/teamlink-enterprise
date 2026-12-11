@@ -18,6 +18,8 @@ import EmployeeLeaves, { SplitNote, SplitOffer } from './EmployeeLeaves.jsx';
 import { ChainSteps, ChainHistory } from './LeaveChainScreen.jsx';
 import './LeaveChainScreen.css';
 
+const dmy = (v) => new Date(`${v}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
 export default function LeaveRequestScreen({ requestId, onClose, onActed = () => {} }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -45,6 +47,15 @@ export default function LeaveRequestScreen({ requestId, onClose, onActed = () =>
         <>
           <div className="wf-head">
             <div><span className="cell-muted">Leave ID:</span> <b>LV-{String(leave.id).slice(-4).toUpperCase()}</b></div>
+          </div>
+          {/* Joining date and carry-forward leave, as they stand now (founder 2026-12-11). */}
+          <div className="lvx-split" data-testid="joined-carry">
+            <b>Joining date:</b> {e.joinedOn ? dmy(e.joinedOn) : 'not recorded'}
+            {data.carry && (
+              <> &nbsp;·&nbsp; <b>Carry-forward leave: {data.carry.left} day{Number(data.carry.left) === 1 ? '' : 's'} left</b>
+                {Number(data.carry.saved) !== Number(data.carry.left) ? ` (${data.carry.saved} saved, ${Math.round((data.carry.saved - data.carry.left) * 100) / 100} used this pay month)` : ''}
+                {data.carry.until && data.carry.left > 0 ? `, usable till ${dmy(data.carry.until)}` : ''}</>
+            )}
           </div>
           <SplitNote split={data.split} currentId={leave.id} onOpenPart={openOther} />
           {data.sickDays > 0 && leave.status !== 'Rejected' && leave.status !== 'Cancelled' && (

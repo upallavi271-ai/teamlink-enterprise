@@ -203,4 +203,7 @@ async function endsOn(month, settings) {
   return PC.cycleOf(`${String(month).slice(0, 4)}-12`, lm.cycle).to;
 }
 
-module.exports = { carryIn, thisMonth, endsOn, NOT_LEAVE_KEY, NOT_COUNTED_KEY };
+// a leave decision changes an earlier month's count too: drop what is kept for that person so the screens show it at once
+const forget = (employeeId) => { [...cache.keys()].filter((k) => k.endsWith(`|${employeeId}`)).forEach((k) => cache.delete(k)); };
+
+module.exports = { carryIn, thisMonth, endsOn, forget, NOT_LEAVE_KEY, NOT_COUNTED_KEY };

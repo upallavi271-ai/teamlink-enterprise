@@ -459,11 +459,13 @@ router.get('/:id/workflow', async (req, res, next) => {
       history,
       canSplit,
       sickDays,
+      carry: await carryOf(request.employee),
       leave: {
         id: request.id,
         employee: request.employee ? {
           id: request.employee.id, name: request.employee.name, code: request.employee.employeeCode,
           department: request.employee.department, team: request.employee.team, designation: request.employee.designation,
+          joinedOn: request.employee.dateOfJoining ? new Date(request.employee.dateOfJoining).toISOString().slice(0, 10) : null,
         } : null,
         type: request.type,
         fromDate: request.fromDate,
@@ -1009,6 +1011,7 @@ router.patch('/:id/decision', requirePerm(null, 'hrms', 'Leave & Holidays', 'app
     if (balance) await prisma.leaveBalance.update({ where: { id: balance.id }, data: { taken: Math.max(0, balance.taken - days) } });
   }
 
+  require('../utils/payrollLeaveCarry').forget(existing.employeeId);
   await logAudit({ userId: req.user.id, action: 'Leave ' + status.toLowerCase(), entity: 'LeaveRequest', entityId: leave.id, fromValue: existing.status, toValue: status });
   // A leave HR marked in Daily marking that is rejected / cancelled: the day's "Leave" mark goes too (utils/markedLeave.js).
   if (status === 'Rejected' || status === 'Cancelled') await markedLeave.clearMarks(existing, req.user, status).catch((e) => console.error('[leave] clearing the leave mark failed', e.message));
@@ -1332,6 +1335,15 @@ async function carryNow(employees) {
     return Math.round((((of.get(id) || {}).saved || 0) - ((t && t.fromSaved) || 0)) * 100) / 100;
   };
   return { month, label: PC.cycleOf(month, settings.cycle).label, until: await LC.endsOn(month, settings), of, now, left };
+}
+
+// one person's carry-forward leave as it stands now, for the leave screen; null while the rule is off
+async function carryOf(employee) {
+  if (!employee) return null;
+  try {
+    const c = await carryNow([employee]);
+    return c ? { saved: (c.of.get(employee.id) || {}).saved || 0, left: c.left(employee.id), until: c.until } : null;
+  } catch (e) { console.error('[leave] carry-forward failed', e.message); return null; }
 }
 
 router.get('/carry-forward', async (req, res, next) => {
@@ -1720,6 +1732,7 @@ router.post('/:id/revoke', requirePerm(null, 'hrms', 'Leave & Holidays', 'approv
       const balance = await prisma.leaveBalance.findUnique({ where: { employeeId_type: { employeeId: existing.employeeId, type: existing.type } } });
       if (balance) await prisma.leaveBalance.update({ where: { id: balance.id }, data: { taken: Math.max(0, balance.taken - days) } });
     }
+    require('../utils/payrollLeaveCarry').forget(existing.employeeId);
     await logAudit({ userId: req.user.id, action: 'Leave approval revoked', entity: 'LeaveRequest', entityId: existing.id, fromValue: 'Approved', toValue: `Cancelled - ${reason}` });
     await markedLeave.clearMarks(existing, req.user, 'Cancelled').catch((e) => console.error('[leave] clearing the leave mark failed', e.message));
     await backToTeamLead(existing.employeeId, req.user); // its days are free again for the employee's other waiting leave of the pay month
@@ -1776,6 +1789,7 @@ router.post('/:id/cancel', async (req, res, next) => {
       const balance = await prisma.leaveBalance.findUnique({ where: { employeeId_type: { employeeId: existing.employeeId, type: existing.type } } });
       if (balance) await prisma.leaveBalance.update({ where: { id: balance.id }, data: { taken: Math.max(0, balance.taken - days) } });
     }
+    require('../utils/payrollLeaveCarry').forget(existing.employeeId);
     await logAudit({ userId: req.user.id, action: 'Leave cancelled by the employee', entity: 'LeaveRequest', entityId: leave.id, fromValue: existing.status, toValue: reason ? `Cancelled - ${reason}` : 'Cancelled' });
     await markedLeave.clearMarks(existing, req.user, 'Cancelled').catch((e) => console.error('[leave] clearing the leave mark failed', e.message));
     await backToTeamLead(existing.employeeId, req.user); // its days are free again for the employee's other waiting leave of the pay month

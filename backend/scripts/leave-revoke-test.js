@@ -7,6 +7,7 @@ const day = (n) => new Date(Date.now() + 330 * 60000 + n * 86400000).toISOString
 
 (async () => {
   let freeze = null;
+  const kept = {};
   const leaves = [];
   try {
     const dept = `ZZTEST LRV ${Z.RUN}`;
@@ -75,9 +76,40 @@ const day = (n) => new Date(Date.now() + 330 * 60000 + n * 86400000).toISOString
     Z.check('F1 payroll locked: HR is refused', locked.status === 409 && locked.body.code === 'PAYROLL_LOCKED' && (await read(c)).status === 'Approved', [locked.status, locked.text.slice(0, 160)]);
     const past = await revoke(sa, c);
     Z.check('F2 ... the Super Admin passes the lock, as when approving', past.status === 200 && (await read(c)).status === 'Cancelled', [past.status, past.text.slice(0, 160)]);
+
+    // JOINING DATE AND CARRY-FORWARD LEAVE ON THE LEAVE SCREEN (founder 2026-12-11)
+    const set = async (key, value) => {
+      if (!(key in kept)) kept[key] = await prisma.appSetting.findUnique({ where: { key } });
+      await prisma.appSetting.upsert({ where: { key }, update: { value: JSON.stringify(value) }, create: { key, value: JSON.stringify(value) } });
+    };
+    const iso = (d) => d.toISOString().slice(0, 10);
+    const now = new Date(`${day(0)}T00:00:00Z`);
+    const thisMonth = iso(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + (now.getUTCDate() > 15 ? 1 : 0), 1))).slice(0, 7);
+    const periodStart = new Date(Date.UTC(Number(thisMonth.slice(0, 4)), Number(thisMonth.slice(5)) - 2, 16));
+    await set('payroll.cycle', { startDay: 16, effectiveFrom: '2026-01' });
+    await set('payroll.leaveCarry', { effectiveFrom: '2026-01' });
+    const cf = await person('cf', 'EMPLOYEE');
+    const joined = iso(new Date(Date.UTC(periodStart.getUTCFullYear(), periodStart.getUTCMonth() - 1, 16)));
+    await prisma.employee.update({ where: { id: cf.e.id }, data: { dateOfJoining: new Date(joined) } }); // one earlier pay month, unused: 1 saved day
+    const workday = (n) => { const d = new Date(periodStart); let left = n; while (left > 0) { d.setUTCDate(d.getUTCDate() + 1); if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) left -= 1; } return iso(d); };
+    const first = await leave('Approved', workday(2), cf);
+    const second = await leave('Approved', workday(3), cf);
+    await new Promise((r) => setTimeout(r, 3500)); // the server remembers the payroll settings for 3 seconds
+    const screenOf = async () => (await Z.call('GET', `/api/leave/${second.id}/workflow`, sa.token)).body;
+    const before = await screenOf();
+    Z.check('G1 the leave screen gives the joining date', before.leave.employee.joinedOn === joined, [before.leave.employee.joinedOn, joined]);
+    Z.check('G2 ... and the carry-forward leave: 1 saved, used by the second day, 0 left', !!before.carry && before.carry.saved === 1 && before.carry.left === 0, before.carry);
+    await revoke(sa, second);
+    const later = await screenOf();
+    Z.check('G3 after Revoke the saved day is back at once (1 left)', !!later.carry && later.carry.left === 1, later.carry);
+    Z.check('G4 the first leave is untouched', (await read(first)).status === 'Approved');
   } catch (err) { Z.fail += 1; console.log('FAIL  crashed', err && err.stack ? err.stack.slice(0, 900) : err); } finally {
     try {
       if (freeze) await prisma.hrPayFreeze.deleteMany({ where: { id: freeze.id } });
+      for (const [key, row] of Object.entries(kept)) {
+        await prisma.appSetting.deleteMany({ where: { key } });
+        if (row) await prisma.appSetting.create({ data: row });
+      }
       await prisma.approvalStep.deleteMany({ where: { recordId: { in: leaves } } });
       await prisma.auditLog.deleteMany({ where: { entityId: { in: leaves } } });
       await prisma.leaveRequest.deleteMany({ where: { id: { in: leaves } } });

@@ -12,6 +12,7 @@
 // ---------------------------------------------------------------------------
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ApprovalChainModal } from '../../components/ApprovalChain.jsx';
+import LeaveRequestScreen from '../leave/LeaveRequestScreen.jsx';
 import { Link } from 'react-router-dom';
 import api from '../../api';
 import Pager, { usePaged } from '../../components/Pager.jsx';
@@ -282,7 +283,16 @@ export function DrillPanel({ drill, expected, params, onClose, onSwitch, switche
           {moreTo && <div className="hd-more"><Link to={moreTo}>{moreLabel || 'Open the full page'}</Link></div>}
         </>
       )}
-      {chainFor && (
+      {/* A leave opens the one leave screen, as on Leave & Holidays: joining date, carry-forward leave, the employee's leaves and the
+          decision (founder 2026-12-11). Corrections and late coming keep the approval chain box. */}
+      {chainFor && chainFor.type === 'leave' && (
+        <LeaveRequestScreen
+          requestId={chainFor.id}
+          onClose={() => setChainFor(null)}
+          onActed={() => { setSaved(`${chainFor.name}: decision saved.`); setReloadKey((k) => k + 1); }}
+        />
+      )}
+      {chainFor && chainFor.type !== 'leave' && (
         <ApprovalChainModal
           type={chainFor.type}
           recordId={chainFor.id}
