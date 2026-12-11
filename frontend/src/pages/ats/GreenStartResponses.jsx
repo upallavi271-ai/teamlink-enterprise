@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api';
+import ListBox, { pill } from '../../components/dashboard/ListBox.jsx';
 import { CopyBtn, URL as REPORT_URL, dmy, fail, istToday, nice, plus } from '../../components/dashboard/DayReport.jsx';
 
 // GREEN START RESPONSES (founder 2026-12-10: "green start responses ani oka tab undali reports lo"): for each recruiter and BDE the promotions they
@@ -68,6 +69,7 @@ export default function GreenStartResponses() {
   const [n, setN] = useState(0);
   const [form, setForm] = useState(null); // null | { key, start }: the agreement being added
   const [find, setFind] = useState('');
+  const [box, setBox] = useState(null); // null | { k: which number, id: whose }
   useEffect(() => {
     let alive = true;
     api.get('/dashboard/ats/home/green-start', { params: { ...range, ...(dept ? { dept } : {}), ...(person ? { person } : {}) } })
@@ -93,7 +95,8 @@ export default function GreenStartResponses() {
   const cols = bde ? [...COLS, PROCESS] : COLS;
   const depts = [...new Set(shown.map((p) => p.dept))];
   const who = person ? (people.find((p) => p.id === person) || {}).name : d.own ? '' : dept || (d.depts.length === 1 ? d.depts[0] : 'All departments');
-  const open = (k, id) => { setList(LIST[k]); setForm(null); if (id !== undefined) setPerson(id); };
+  // a number opens its list in a box, on the spot (founder 2026-12-11)
+  const open = (k, id = '') => { setList(LIST[k]); setForm(null); setBox({ k, id }); };
   const { lists } = d;
   const agreed = new Map(lists.process.filter((a) => a.gs).map((a) => [a.gs, a]));
   const bdes = d.people.filter((p) => p.dept === 'BDE' && !p.left);
@@ -104,6 +107,17 @@ export default function GreenStartResponses() {
   const tabs = [['', 'All responses', sumOf(shown, 'responses')], ['waiting', 'Waiting for reply', sumOf(shown, 'waiting')], ['answered', 'Replies given', sumOf(shown, 'answered')], ['yes', 'Interested', sumOf(shown, 'yes')], ['no', 'Not interested', sumOf(shown, 'no')],
     ['promos', 'Promotions', sumOf(shown, 'promos')], ...(bde ? [['process', 'Agreements on process', sumOf(shown, 'process')]] : [])];
   const manyPeople = !person && !d.own;
+  const boxOf = () => {
+    const p = box.id ? d.people.find((x) => x.id === box.id) : null;
+    const of = (l) => l.filter((x) => !p || (x.b ? x.b === p.id : x.by === p.name));
+    const kind = LIST[box.k];
+    const name = (bde ? [...COLS, PROCESS] : COLS).find(([k]) => k === box.k)[1];
+    const title = p || who ? `${p ? p.name : who}: ${name}` : name;
+    if (kind === 'promos') return { title, details: { head: ['Promotion', 'Recruiter', 'Date', 'Data', 'Success', 'Delivered', 'Read', 'Fail'], rows: of(lists.promos).map((x) => ({ key: x.id, cells: [{ text: x.name, small: x.why }, x.by, nice(x.d), ...['data', 'sent', 'delivered', 'read', 'failed'].map((k) => n0(x[k]))] })) } };
+    if (kind === 'process') return { title, details: { head: ['Client', 'BDE', 'Status', 'Days so far', 'Expected to confirm', 'Note'], rows: of(lists.process).map((a) => ({ key: a.id || a.clientId, cells: [{ text: a.name, to: a.clientId ? `/clients/${a.clientId}` : null }, a.by, pill(a.status), a.days === 1 ? '1 day' : `${a.days} days`, a.expectedOn ? nice(a.expectedOn) : '', a.note] })) } };
+    const f = (x) => (kind === 'answered' ? x.answeredAt : kind === 'waiting' ? !x.answeredAt : kind ? x.said === kind : true);
+    return { title, details: { head: ['Name', 'Mobile', 'What they wrote', bde && depts.length === 1 ? 'BDE' : 'Recruiter', 'Status', 'Wrote on', 'Our reply'], rows: of(lists.people).filter(f).map((x) => ({ key: x.id, cells: [x.name ? { text: x.name } : '', x.phone, x.words, x.by, pill(SAID[x.said]), when(x.at), x.answeredAt ? when(x.answeredAt) : pill('Waiting')] })) } };
+  };
   return (
     <div>
       <div className="page-head">
@@ -242,6 +256,7 @@ export default function GreenStartResponses() {
           </div>
         )}
       </section>
+      {box && <ListBox {...boxOf()} onClose={() => setBox(null)} />}
     </div>
   );
 }

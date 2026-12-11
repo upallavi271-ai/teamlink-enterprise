@@ -1704,6 +1704,27 @@ router.put('/ats/home/day-report', ...ATS_BOARD_GUARDS, async (req, res, next) =
   if (req.viewAs) return res.status(403).json({ error: 'You are only viewing this login.' });
   try { return res.json(await dayReports.save(req.user, req.body || {})); } catch (err) { return dayReportFail(err, res, next); }
 });
+// the box a number of a report opens (frontend components/dashboard/ListBox.jsx): the rows on the screen as an Excel / CSV file. The same people who may
+// download a dashboard list, and written down in the audit like one.
+router.post('/ats/home/report-file', ...ATS_BOARD_GUARDS, async (req, res, next) => {
+  try {
+    const { formatOf, sendTable } = require('../utils/exportKit'); // eslint-disable-line global-require
+    const { ioAccessFor } = require('../utils/ioAccess'); // eslint-disable-line global-require
+    const b = req.body || {};
+    const format = formatOf(b);
+    if (!format || format === 'pdf') return res.status(400).json({ error: 'Pick Excel or CSV.' });
+    const access = await ioAccessFor(req.user, 'dashboard').catch(() => ({}));
+    if (!(access.export || await can(req.user, 'ats', 'dashboard', 'KPI Overview', 'export'))) return res.status(403).json({ error: 'Your role cannot export this list.' });
+    const headers = (Array.isArray(b.headers) ? b.headers : []).slice(0, 20).map((h) => String(h).slice(0, 60));
+    if (!headers.length || !Array.isArray(b.rows) || !b.rows.every(Array.isArray)) return res.status(400).json({ error: 'There is nothing to download.' });
+    const rows = b.rows.slice(0, 10000).map((r) => headers.map((_, i) => String(r[i] ?? '').slice(0, 2000)));
+    const title = String(b.title || 'Report').slice(0, 120);
+    const viaAts = Object.create(req, { baseUrl: { value: '/api/ats/dashboard' } });
+    return sendTable(viaAts, res, {
+      format, name: `report-${title}`.slice(0, 60), title, headers, rows, sheet: 'List', entity: 'Dashboard', what: `Report list "${title}"`, scope: require('../utils/scope').scopeLabel(req.user, 'ats'), period: null, // eslint-disable-line global-require
+    });
+  } catch (err) { return next(err); }
+});
 // GREEN START RESPONSES (founder 2026-12-10, utils/greenStartReport.js): promotions, responses, replies given, interested - each login's own department
 router.get('/ats/home/green-start', requireProduct('ats'), require('../utils/permissions').requireInternal, async (req, res, next) => {
   try {

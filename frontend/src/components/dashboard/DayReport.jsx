@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import api from '../../api';
 import MultiSelect from '../ats/MultiSelect.jsx';
 import { copyText } from '../jobdist/distKit.js';
+import ListBox, { Popup, candDetails, pill } from './ListBox.jsx';
 import './dayReport.css';
 
 // A LEAD'S OWN DAILY REPORT, on Reports & Team > Daily reports since 2026-12-11 (it was at the top of their dashboard) (founder 2026-12-10: the report the team leads send sir on WhatsApp every evening - "simple ga
@@ -310,27 +311,16 @@ export function TeamDay({ d, reload, mayEdit, asUser = '', onDirty, onSaved }) {
         </button>
       </div>
       {open && (
-        <div className="dr-box">
-          {list.length > 0 && (
-            <div className="dr-scroll">
-              <table className="dr-t">
-                <thead><tr><th>Candidate</th><th>Client</th><th>Recruiter</th><th>{['ivDone', 'ivTom'].includes(open) ? 'Interview' : 'Step'}</th></tr></thead>
-                <tbody>
-                  {list.map((x) => (
-                    <tr key={x.id}>
-                      <td><Link to={`/candidates/${x.candidateId}`}>{x.name}</Link><div className="dr-soft">{subjectOf(x)}</div></td>
-                      <td>{x.client}<div className="dr-soft">{[x.job, x.loc].filter(Boolean).join(' · ')}</div></td>
-                      <td>{x.by}</td>
-                      <td className="dr-nw">{['ivDone', 'ivTom'].includes(open) && x.at ? `${tick(x.at)} · ${x.iv}` : x.step}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+        <ListBox
+          title={open === 'month' ? `${MONTHS[+d.day.slice(5, 7) - 1]} joinings` : (tiles.find(([k]) => k === open) || [])[1] || ''}
+          details={candDetails(list, { iv: ['ivDone', 'ivTom'].includes(open) })}
+          onClose={() => setOpen('')}
+        >
           {!list.length && <div className="dr-soft">{open === 'white' ? 'White start answers are not in TeamLink: type them here.' : 'Nothing in TeamLink for this day.'}</div>}
           {open !== 'month' && area('Add what is not in TeamLink (one per line, end with “- 3” for three)', typed.lines[open], (v) => setLine(open, v), 3, 'General Medicine, Professor, Apollo University - 1')}
-        </div>
+          {mayEdit && dirty && <div className="dr-bar"><button type="button" className="btn btn-sm btn-primary" onClick={save}>Save</button></div>}
+          {msg && <span className={msg === 'Saved' ? 'dr-ok' : 'dr-bad'}>{msg}</span>}
+        </ListBox>
       )}
       <div className="dr-bar">
         <Tab k="cands" tab={tab} setTab={setTab}>{`Will join and processing (${d.seats.reduce((t, s) => t + s.willJoin.length + s.processing.length, 0)})`}</Tab>
@@ -443,10 +433,11 @@ export function bdeText(d, people) {
       const done = l.filter((x) => !['Not yet held', 'Did not attend'].includes(x.n)).length;
       out.push('', `*${c}*`, `Scheduled - ${l.length}   Completed - ${done}`, ...ivLines(l, (x) => x.n));
     });
+    out.push('', `Waiting for feedback - ${iv.filter((x) => x.n === 'Waiting for feedback').length}`, `Selected - ${it('sel').length}`, `Rejected - ${it('rej').length}`);
     const [m, w] = [lead('Mail'), lead('WhatsApp')];
     out.push('', `Shared Details through Mail - ${sum('mail')}`, `Interested - ${m.length}`, ...names(m), '', `Shared Details through Whatsapp - ${sum('wa')}`, `Interested - ${w.length}`, ...names(w), '');
     const j = it('join');
-    out.push(`${word} Reference - ${sum('ref')}`, `${word} Joining - ${j.length}`, ...groupBy(j, (x) => x.c).map(([c, l]) => `${c} - ${l.length}`), '', `Calls Done = ${sum('calls')}`);
+    out.push(`${word} Joining - ${j.length}`, ...groupBy(j, (x) => x.c).map(([c, l]) => `${c} - ${l.length}`), '', `Calls Done = ${sum('calls')}`);
     return out.join('\n');
   }).join('\n\n');
 }
@@ -565,7 +556,7 @@ function Typed({ d, people, mayEdit, onSaved }) {
   const [msg, setMsg] = useState('');
   const day = d.from;
   useEffect(() => { setVals({}); setMsg(''); }, [day]);
-  const F = [['calls', 'Calls done'], ['mail', 'Details by mail'], ['wa', 'Details by WhatsApp'], ['ref', 'References']];
+  const F = [['calls', 'Calls done'], ['mail', 'Details by mail'], ['wa', 'Details by WhatsApp']];
   const of = (id) => d.typed.find((x) => x.b === id && x.d === day) || {};
   const save = async () => {
     setMsg('');
@@ -696,37 +687,22 @@ export function BdeDay({ d, range, setRange, reload, mayEdit, asUser, fixed = fa
           </table>
         )}
       </div>
-      {cell && (
-        <div className="dr-box">
-          <div className="dr-bar"><b>{CELL_WORD[cell.m]} · {cell.title} ({detail.length})</b><button type="button" className="link-btn" onClick={() => setCell(null)}>Close</button></div>
-          {['proc', 'yes', 'no'].includes(cell.m) && <Agreements d={d} list={detail} people={people} nameOf={nameOf} mayEdit={mayEdit} onSaved={reload} />}
-          {cell.m === 'none' && <NoProfile list={detail} nameOf={nameOf} mayEdit={mayEdit} />}
-          {!['proc', 'yes', 'no', 'none'].includes(cell.m) && (
-            <>
-              {cell.m === 'iv' && (
-                <div className="dr-clients">
-                  {groupBy(detail, (x) => x.c).map(([c, l]) => <div key={c}><b>{c}</b> Scheduled - {l.length}, Completed - {l.filter((x) => !['Not yet held', 'Did not attend'].includes(x.n)).length}{ivLines(l, (x) => x.n).length ? `, ${ivLines(l, (x) => x.n).join(', ')}` : ''}</div>)}
-                </div>
-              )}
-              <div className="dr-scroll dr-tall">
-                <table className="dr-t">
-                  <thead><tr><th>Date</th><th>{cell.m === 'req' ? 'Requirement' : cell.m === 'agr' ? 'Client' : 'Candidate'}</th>{cell.m !== 'agr' && <th>Client</th>}<th>BDE</th><th>Status</th></tr></thead>
-                  <tbody>
-                    {[...detail].sort((a, b) => b.d.localeCompare(a.d)).map((x, i) => (
-                      <tr key={`${x.to}-${x.d}-${i}`}>
-                        <td className="dr-nw">{dmy(x.d)}</td>
-                        <td>{x.to ? <Link to={x.to}>{x.t}</Link> : x.t}{x.s ? <div className="dr-soft">{x.s}</div> : null}</td>
-                        {cell.m !== 'agr' && <td>{x.c}</td>}
-                        <td>{nameOf(x.b)}</td>
-                        <td>{x.n}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
-        </div>
+      {cell && ['proc', 'yes', 'no', 'none'].includes(cell.m) && (
+        <Popup title={`${CELL_WORD[cell.m]}: ${cell.title}`} note={`${detail.length} in total`} onClose={() => setCell(null)}>
+          <div className="dr rp-more">
+            {cell.m === 'none' ? <NoProfile list={detail} nameOf={nameOf} mayEdit={mayEdit} /> : <Agreements d={d} list={detail} people={people} nameOf={nameOf} mayEdit={mayEdit} onSaved={reload} />}
+          </div>
+        </Popup>
+      )}
+      {cell && !['proc', 'yes', 'no', 'none'].includes(cell.m) && (
+        <ListBox
+          title={`${CELL_WORD[cell.m]}: ${cell.title}`}
+          details={{
+            head: [cell.m === 'req' ? 'Requirement' : cell.m === 'agr' ? 'Client' : 'Candidate', ...(cell.m !== 'agr' ? ['Client'] : []), 'BDE', 'Status', 'Date'],
+            rows: [...detail].sort((a, b) => b.d.localeCompare(a.d)).map((x) => ({ key: x.to, cells: [{ text: x.t, to: x.to, small: x.s }, ...(cell.m !== 'agr' ? [x.c] : []), nameOf(x.b), pill(x.n), dmy(x.d)] })),
+          }}
+          onClose={() => setCell(null)}
+        />
       )}
       <div className="dr-bar">
         <Tab k="agr" tab={tab} setTab={setTab}>{`Agreements (${agr.length})`}</Tab>

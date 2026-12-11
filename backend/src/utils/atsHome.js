@@ -2124,6 +2124,26 @@ function listWidget(b, id, title, list, { size = 'half', zero, setId, setTitle, 
   };
 }
 
+// UPCOMING AND RESCHEDULED INTERVIEWS (founder 2026-12-11: "upcoming interviews count, rescheduled count kuda dashboard lo raavali"), on the team
+// lead's and the recruiter's simple page. Upcoming = booked for a time still to come, today's too; rescheduled = moved to another time in the
+// dates picked (each person once).
+async function interviewCounts(c, b, sel) {
+  const now = Date.now();
+  const status = (x) => String(x.a.interviewStatus || '').toUpperCase();
+  const pool = sel.filter((x) => !x.pre && x.a.interviewAt);
+  const up = pool.filter((x) => !CLOSED.includes(x.a.stage) && liveInterview(x.a) && !['COMPLETED', 'FEEDBACK_SUBMITTED', 'PENDING_FEEDBACK'].includes(status(x)) && msOf(x.a.interviewAt) >= now)
+    .sort((x, y) => msOf(x.a.interviewAt) - msOf(y.a.interviewAt));
+  const all = c.period.key === 'all';
+  const evs = await prisma.interviewEvent.findMany({ where: { status: 'RESCHEDULED', ...(all ? {} : { createdAt: { gte: new Date(`${c.period.from}T00:00:00+05:30`) } }) }, select: { applicationId: true, createdAt: true } });
+  const when = new Set(evs.filter((e) => all || inPeriod(msOf(e.createdAt), c.period)).map((e) => e.applicationId));
+  const moved = pool.filter((x) => when.has(x.a.id) || (status(x) === 'RESCHEDULED' && (all || inPeriod(msOf(x.a.interviewAt), c.period))))
+    .sort((x, y) => msOf(y.a.interviewAt) - msOf(x.a.interviewAt));
+  const at = (x) => new Date(x.a.interviewAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  const note = (list) => new Map(list.map((x) => [x.a.id, { ...(x.na ? dueExtra(x.na) : {}), note: `Interview ${at(x)}`, tone: 'amber' }]));
+  return [['iv-upcoming', 'Upcoming interviews', up], ['iv-moved', `Rescheduled ${c.word}`, moved]]
+    .map(([id, label, list]) => ({ key: id, label, value: list.length, drill: list.length ? addSet(b, id, { kind: 'app', title: label, ids: ids(list), extra: note(list) }) : null }));
+}
+
 // "N candidates not followed up yet" — the follow-ups agent's rule
 // (utils/followupVisibility.js notFollowedUpSummary), on the same rows.
 async function notFollowed(c, b, sel) {
@@ -3164,6 +3184,7 @@ async function leadHome(c, b, k) {
   } catch (err) { console.error('[atsHome] pending on my team failed:', err.message); } // eslint-disable-line no-console
   // today's interviews, for the team lead's simple page (TlHome.jsx, founder 2026-12-11)
   const todayW = L === 'tl' ? listWidget(b, 'iv-today', 'Interviews today', week.filter((x) => istDayOf(x.a.interviewAt) === c.today), { zero: 'No interviews today' }) : null;
+  if (todayW) todayW.counts = await interviewCounts(c, b, k.sel);
   const weekW = listWidget(b, 'week', 'Interviews this week', week, { size: 'half', zero: 'No interviews scheduled this week', setTitle: 'Interviews this week' });
   const fun = funnel(c, b, k.sel, { title: L === 'manager' ? 'My departments — progress' : 'Team progress' });
   if (L === 'tl') {
@@ -3257,6 +3278,7 @@ async function recruiterHome(c, b, k) {
   // My interviews today.
   const ivToday = sel.filter((x) => !x.pre && x.a.interviewAt && liveInterview(x.a) && inDay(msOf(x.a.interviewAt), c.today)).sort((x, y) => msOf(x.a.interviewAt) - msOf(y.a.interviewAt));
   const iv = listWidget(b, 'iv-today', 'My interviews today', ivToday, { zero: 'No interviews today' });
+  iv.counts = await interviewCounts(c, b, sel);
   // Feedback pending.
   const feedback = live.filter(({ a }) => NA.isClientFeedbackPending(a));
   const fb = listWidget(b, 'feedback', 'Interview done, no feedback', feedback, { zero: 'Every interview has its feedback' });

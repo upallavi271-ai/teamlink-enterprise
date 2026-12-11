@@ -76,6 +76,7 @@ export default function TlMain({ widgets, items, tls, onDrill, onCand, profiles 
         </div>
         <div className="rh-side">
           <Panel title={iv && iv.total ? `Interviews today (${n0(iv.total)})` : 'Interviews today'} icon="calendar" flush action={iv && iv.total > iv.rows.length ? { label: `See all ${n0(iv.total)}`, onClick: () => onDrill(iv.drill) } : null}>
+            {iv && iv.counts && <div className="rh-iv"><PictureCounts g={{ cards: iv.counts }} onDrill={onDrill} /></div>}
             {!iv || !iv.rows.length ? <div className="ak-empty">No interviews today</div> : (
               <ul className="rh-list">
                 {iv.rows.map((r) => <li key={r.id}><span className="rh-time">{r.at ? timeOf(r.at) : ''}</span><span className="rh-who"><b>{r.candidate}</b><small>{[r.client, r.requirement].filter(Boolean).join(' · ')}</small></span>{candOpen(r)}</li>)}

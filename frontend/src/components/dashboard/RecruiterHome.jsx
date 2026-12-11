@@ -87,6 +87,7 @@ export default function RecruiterMain({ widgets, notes, params, reload, onDrill,
         </div>
         <div className="rh-side">
           <Panel title={iv && iv.total ? `Interviews today (${iv.total})` : 'Interviews today'} icon="calendar" flush>
+            {iv && iv.counts && <div className="rh-iv"><PictureCounts g={{ cards: iv.counts }} onDrill={onDrill} /></div>}
             {!iv || !iv.rows.length ? <div className="ak-empty">No interviews today</div> : (
               <ul className="rh-list">
                 {iv.rows.map((r) => (

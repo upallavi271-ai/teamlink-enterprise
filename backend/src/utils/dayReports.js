@@ -233,6 +233,12 @@ async function teamDay(user, q = {}, me = false) {
     lf: imm.filter((x) => near(x) && fresher(x)).length, le: imm.filter((x) => near(x) && !fresher(x)).length,
     nf: imm.filter((x) => !near(x) && fresher(x)).length, ne: imm.filter((x) => !near(x) && !fresher(x)).length,
   };
+  // who is behind each of those numbers (the number opens the names on the Daily reports page, founder 2026-12-11)
+  const idsOf = (l) => l.map((x) => x.a.id);
+  const readyIds = {
+    wjDate: idsOf(wjs.filter((x) => WJ.dayOf(x.a.joiningDate))), wjNoDate: idsOf(wjs.filter((x) => !WJ.dayOf(x.a.joiningDate))),
+    lf: idsOf(imm.filter((x) => near(x) && fresher(x))), le: idsOf(imm.filter((x) => near(x) && !fresher(x))), nf: idsOf(imm.filter((x) => !near(x) && fresher(x))), ne: idsOf(imm.filter((x) => !near(x) && !fresher(x))),
+  };
   const typed = (await readKey(dayKey(user, day, t))) || {};
   // several days: what the lead typed on each of them, put together (numbers added, lines one under the other)
   if (from < day) {
@@ -254,7 +260,7 @@ async function teamDay(user, q = {}, me = false) {
     kind: me ? 'me' : 'team', from, day, today, next, team: t.dept, letter: t.letter, teams: t.teams, lead: user.name || '',
     items: Object.fromEntries(Object.entries(pick).map(([k, l]) => [k, l.map(card)])),
     month: month.map(card), seats,
-    ready, typed: { lines: typed.lines || {}, work: typed.work || {}, ready: typed.ready || {}, by: typed.by || null, at: typed.at || null },
+    ready, readyIds, typed: { lines: typed.lines || {}, work: typed.work || {}, ready: typed.ready || {}, by: typed.by || null, at: typed.at || null },
   };
 }
 async function saveTeamDay(user, body = {}) {

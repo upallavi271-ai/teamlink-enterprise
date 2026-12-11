@@ -181,6 +181,7 @@ app.use('/api/outreach/gs/marketing/projects', express.json({ limit: '700kb' }))
 app.use('/api/public/mk-project', express.json({ limit: '700kb' })); // the client's request form can carry their logo
 app.use('/api/portal/client/posts/brand', express.json({ limit: '600kb' })); // the client app's Brand kit: a logo of up to 300 KB (2026-12-08)
 app.use('/api/office-expenses/monthly-plan/read', express.json({ limit: '5mb' })); // the expenditure tracker workbook, sent as text
+app.use('/api/dashboard/ats/home/report-file', express.json({ limit: '2mb' })); // the rows of a report's box, to be made into an Excel / CSV file
 app.use('/api/followup-report/import', express.json({ limit: '2mb' })); // the follow-up import's choices: one per row of a sheet of up to 5,000 rows
 // Market wave C: a job board's signed application webhook needs the raw body for its HMAC (routes/mktPublic.js).
 app.use('/api/public/mkt/boards', express.raw({ type: () => true, limit: '2mb' }));
