@@ -311,7 +311,7 @@ async function loadWorld(appWhere, reqWhere, today) {
       const jd = /^\d{4}-\d{2}-\d{2}/.test(String(a.joiningDate || '')) ? `${String(a.joiningDate).slice(0, 10)}T23:59:59+05:30` : (a.joinedAt || null);
       const credit = W.joinCredit(attrReq, fuBy.get(a.id) || [], evBy.get(a.id) || [], dir.person, jd, HO.get(a.id));
       // nobody on record had joined the company by then: an earlier recruiter's work - never the one who has the candidate now
-      who.recruiter = credit || { key: 'n:earlier recruiter', userId: null, label: 'Earlier recruiter (not recorded)', team: null };
+      who.recruiter = credit || W.uncredited(req.internal);
       // ...and under that recruiter's own team lead (founder 2026-11-25), not the requirement's
       const ownTl = credit ? W.teamLeadOf(dir.person, credit, W.joinCreditTime(evBy.get(a.id) || [], jd)) : null;
       if (ownTl) who.tl = ownTl;
@@ -948,7 +948,8 @@ const noJoinOf = (rows, recs) => {
   return rows.filter((x) => x.a.joiningStatus === 'Dropped' && !JOINED.includes(x.a.stage) && !recorded.has(x.a.id)).map((x) => ({ x, day: closedDayOf(x) }));
 };
 
-async function dropsWidget(c, b, k, rows = k.sel, w = b.world, recsIn = null, scopeWord = '') {
+async function dropsWidget(c, b, k, rowsIn = k.sel, w = b.world, recsIn = null, scopeWord = '') {
+  const rows = rowsIn.filter((x) => !x.internal); // our own people who left are not a client's drops
   const recs = recsIn || await droppedRecords();
   const inSel = new Set(rows.map((x) => x.a.id));
   const p = c.period;

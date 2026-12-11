@@ -637,7 +637,7 @@ const SIMPLE_CARDS = ['w:tasks', 'w:iv-today', 'w:feedback'].map(cardKey);
 // ... and the team lead's
 const LEAD_OUT = ['profiles'];
 const LEAD_CARDS = ['attention', 'w:review', 'w:iv-today', 'fold:iv-today', 'fold:new-reqs', 'fold:chain'].map(cardKey);
-const LEAD_TILES = ['people', 'my-review', 'interviews', 'selected', 'my-joins'];
+const LEAD_TILES = ['people', 'my-review', 'interviews', 'selected', 'will-join', 'my-joins'];
 
 // ---- The page ----------------------------------------------------------------------------
 export default function AtsV4({

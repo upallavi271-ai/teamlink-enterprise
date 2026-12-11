@@ -604,7 +604,7 @@ async function loadContext(user, f, { appDate = 'createdAt' } = {}) {
     // the joining: who got them Selected (workers.joinCredit, founder 2026-11-10)
     // (a joining with no date on record still goes to who had them when they were moved to Joined - workers.joinCredit)
     const recruiter = joined
-      ? (workers.joinCredit(reqForAttr, fus, evs, person, creditTime, HO.get(a.id)) || { key: 'n:earlier recruiter', label: 'Earlier recruiter (not recorded)', team: null })
+      ? (workers.joinCredit(reqForAttr, fus, evs, person, creditTime, HO.get(a.id)) || workers.uncredited(a.requirement && a.requirement.internal))
       : (creditTime ? (workers.creditAt(reqForAttr, fus, evs, person, creditTime, HO.get(a.id)) || recruiterNow) : recruiterNow);
     // a joining counts under the credited recruiter's own team lead (founder 2026-11-25), not the requirement's
     const tl = (joined && recruiter && workers.teamLeadOf(person, recruiter, workers.joinCreditTime(evs, creditTime))) || tlNow;

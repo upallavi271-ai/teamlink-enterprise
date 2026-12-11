@@ -309,6 +309,12 @@ async function resolvePersonValue(value, dir) {
   return p;
 }
 
+// A joining nobody is credited with: our own hire is HR's, a client's is an earlier recruiter's (founder 2026-12-11: the people on the HRMS rolls
+// marked Joined / Dropped in internal hiring)
+const uncredited = (internal) => (internal
+  ? { key: 'n:internal hiring', userId: null, label: 'Internal hiring (HR)', team: null }
+  : { key: 'n:earlier recruiter', userId: null, label: 'Earlier recruiter (not recorded)', team: null });
+
 // --- Attribution ----------------------------------------------------------------
 const lastOf = (rows, pred) => {
   for (let i = (rows || []).length - 1; i >= 0; i -= 1) if (pred(rows[i])) return rows[i];
@@ -872,6 +878,7 @@ async function listWorkers(user, { department = '', role = '' } = {}) {
 }
 
 module.exports = {
+  uncredited,
   EDU_SEAT_TEAMS, eduTeamOfSeat,
   ROLES, ROLE_LABEL, LEFT_STATUSES, REAL_EVENT, ATTR_SELECT,
   clean, nameKey, seatRole, roleOfLabel, realActor,
