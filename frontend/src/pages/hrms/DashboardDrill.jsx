@@ -22,7 +22,7 @@ import Combo from '../../components/Combo.jsx';
 import DrillExport, { useDrillRight } from '../../components/DrillExport.jsx';
 
 // The Half day list: where the leave for the other half stands, as a plain colour chip.
-const HL_TONE = { Approved: 'green', 'Pending approval': 'orange', Rejected: 'red', 'No leave applied': 'red' };
+const HL_TONE = { Approved: 'green', 'Pending approval': 'orange', Rejected: 'red', 'Not approved (no leave applied)': 'red' };
 const cell = (c, v) => (c.kind === 'halfleave' && v ? <span className={`hl-chip tone-${HL_TONE[v] || 'red'}`}>Half day leave: {v}</span> : show(c, v));
 
 const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

@@ -672,7 +672,7 @@ module.exports = function registerSelfAttendance(router, { getConfig, methodsOf,
           month, cfg,
           records: monthRecords.filter((r) => r.employeeId === e.id),
           punches: monthPunches.filter((p) => p.employeeId === e.id),
-          excusedDates: new Set(dayRows.filter((d) => d.lateExcused).map((d) => d.date)),
+          excusedDates: new Set(dayRows.filter((d) => d.lateExcused || d.halfArrival).map((d) => d.date)), // came for the second half: not late
         }).halfDayCut : null,
         imported: imp ? {
           present: imp.present, halfDay: imp.halfDay, weekOffs: imp.weekOffs, publicHolidays: imp.publicHolidays,

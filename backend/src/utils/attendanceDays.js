@@ -151,6 +151,25 @@ const clockOfTime = (t) => clock(toMinutes(String(t || '').slice(0, 5)));
 const DOUBLE_PUNCH_MINUTES = 10;
 const shortClock = (m) => clock(m).replace(/ (AM|PM)$/, '');
 
+// ARRIVING FOR THE SECOND HALF IS NOT A LATE COMING (founder 2026-12-11: "9:00-1:30 is a half day, 1:30-6:00 is a half day, it is not a late
+// coming" - B Koushik, first-half leave, came 1:16 and was counted late). From the December pay month (16 Nov 2026); earlier months read as before.
+//   with a first-half leave (approved or waiting): not late, whenever after the morning's late time they come;
+//   with no half-day leave: from an hour before the second half (12:30), unless a full day's hours were then worked;
+//   with a second-half leave the morning was theirs to work: nothing changes.
+const HALF_ARRIVAL_FROM = '2026-11-16';
+const EARLY_FOR_SECOND_HALF = 60;
+function secondHalfArrival({ date, checkIn, checkOut, cfg = {}, leave = null, pendingLeave = null }) {
+  if (!checkIn || !date || date < HALF_ARRIVAL_FROM) return false;
+  const p = policyTimes(cfg);
+  const ci = toMinutes(checkIn);
+  if (ci == null || ci <= p.start + p.lateGap) return false; // on time for the morning
+  const covers = (re) => [leave, pendingLeave].some((l) => l && re.test(l.half || ''));
+  if (covers(/first/i)) return true;
+  if (covers(/second/i) || ci < p.split - EARLY_FOR_SECOND_HALF) return false;
+  const co = checkOut ? toMinutes(checkOut) : null;
+  return !(co != null && (co - ci) / 60 >= Number(cfg.fullDayHours ?? 8));
+}
+
 // HOW MUCH OF THE DAY WAS WORKED — a CLOCK rule (user, 2026-10-05), from the
 // first check-in and the last check-out. Office hours 9:00–6:00; first half
 // 9:00–1:30, second half 1:30–6:00 (all from the Attendance policy).
@@ -163,18 +182,18 @@ const shortClock = (m) => clock(m).replace(/ (AM|PM)$/, '');
 // hours (it still reads as a half day; with a leave it stays leave).
 // late: checked in after the grace time — not counted on a 2nd-half-only
 // day, which is already a half day.
-function workOf(checkIn, checkOut, cfg = {}) {
+function workOf(checkIn, checkOut, cfg = {}, secondHalf = false) {
   const p = policyTimes(cfg);
   const ci = toMinutes(checkIn);
   const co = toMinutes(checkOut);
   const hours = Number(((co - ci) / 60).toFixed(2));
   const halfMin = Number(cfg.halfDayHours ?? 4);
   const short = hours < halfMin;
-  const secondOnly = ci >= p.split;
+  const secondOnly = ci >= p.split || (secondHalf && hours < Number(cfg.fullDayHours ?? 8));
   const beforeEarly = co < p.early;
   const earlyLogout = co < p.end - p.earlyGrace;
   if (secondOnly) return { part: 0.5, hours, late: false, earlyLogout, session: 'Second half', short, ci, co };
-  const late = isLate(checkIn, cfg.graceTime);
+  const late = !secondHalf && isLate(checkIn, cfg.graceTime);
   if (beforeEarly) return { part: 0.5, hours, late, earlyLogout, session: 'First half', short, ci, co };
   return { part: 1, hours, late, earlyLogout, session: null, short: false, ci, co };
 }
@@ -243,7 +262,7 @@ function newDayStatus({
     date, checkIn, checkOut, hours, method: firstMethod, punches: ps.length, note: '',
     present: 0, leave: 0, absent: 0, pending: 0, earlyLogout: false, session: null, leaveId: null, leaveHalf: null,
   };
-  const late = !!checkIn && isLate(checkIn, cfg.graceTime);
+  let late = !!checkIn && isLate(checkIn, cfg.graceTime);
   const dow = new Date(`${date}T00:00:00Z`).getUTCDay();
   const weeklyOff = (offs || weeklyOffs(cfg)).has(dow);
   const marked = record ? record.status : null;
@@ -251,6 +270,8 @@ function newDayStatus({
   // utils/markedLeave.js) - never an approved leave by itself.
   const approved = leave || (onLeave ? { id: null, type: null, half: null, unpaid: false } : null);
   if (!approved && !pendingLeave && (marked === 'Leave' || marked === 'On Leave')) pendingLeave = { id: null, type: null, half: null, waitingFor: 'HR / Super Admin', marked: true }; // eslint-disable-line no-param-reassign
+  const half2 = secondHalfArrival({ date, checkIn, checkOut, cfg, leave: approved, pendingLeave });
+  if (half2) { late = false; base.halfArrival = true; }
   const p = policyTimes(cfg);
   const out = (status, extra = {}) => {
     const row = { ...base, status, ...extra };
@@ -322,7 +343,7 @@ function newDayStatus({
     const dbl = doublePunch ? { doublePunch: true, reason: `Missing check-out — check-in ${clockOfTime(checkIn)} and check-out ${clockOfTime(checkOut)} only minutes apart (wrong key?)` } : {};
     return out('Missing Check-Out', { late, note: 'Checked in, never checked out', counted: true, present: (approved && approved.half) || pendHalf ? 0.5 : 1, ...half, ...(pendHalf ? { ...pendHalf, pending: 0.5 } : {}), ...dbl });
   }
-  const w = workOf(checkIn, checkOut, cfg);
+  const w = workOf(checkIn, checkOut, cfg, half2);
   // A marked Half Day / Absent is HR's decision and stands.
   if (marked === 'Half Day' && !approved && !pendingLeave) return out('Half Day', { late: w.late, session: w.session, note: 'Marked by HR', counted: true, present: 0.5, absent: 0.5 });
   if (marked === 'Absent' && !approved && !pendingLeave) return out('Absent', { late, note: 'Marked by HR', counted: true, absent: 1 });
@@ -350,12 +371,12 @@ function newDayStatus({
 // = fullDayHours, half day = halfDayHours or a complete session) and the
 // policy's missing check-in rule. Payroll and the leave balance read it until
 // the user decides how pay follows the new rule (see classifyDay below).
-function legacyWorkOf(checkIn, checkOut, cfg = {}) {
+function legacyWorkOf(checkIn, checkOut, cfg = {}, secondHalf = false) {
   const p = policyTimes(cfg);
   const ci = toMinutes(checkIn);
   const co = toMinutes(checkOut);
   const hours = Number(((co - ci) / 60).toFixed(2));
-  const late = isLate(checkIn, cfg.graceTime);
+  const late = !secondHalf && isLate(checkIn, cfg.graceTime);
   const earlyLogout = co < p.end - p.earlyGrace;
   const halfMin = Number(cfg.halfDayHours ?? 4);
   const fullMin = Number(cfg.fullDayHours ?? 8);
@@ -389,7 +410,7 @@ function legacyDayStatus({
     date, checkIn, checkOut, hours, method: firstMethod, punches: ps.length, note: '',
     present: 0, leave: 0, absent: 0, pending: 0, earlyLogout: false, session: null, leaveId: null, leaveHalf: null,
   };
-  const late = !!checkIn && isLate(checkIn, cfg.graceTime);
+  let late = !!checkIn && isLate(checkIn, cfg.graceTime);
   const dow = new Date(`${date}T00:00:00Z`).getUTCDay();
   const weeklyOff = (offs || weeklyOffs(cfg)).has(dow);
   const marked = record ? record.status : null;
@@ -403,6 +424,8 @@ function legacyDayStatus({
     row.colour = colourOf(status);
     return row;
   };
+  const half2 = secondHalfArrival({ date, checkIn, checkOut, cfg, leave: approved, pendingLeave });
+  if (half2) { late = false; base.halfArrival = true; }
   // The leave share of a day goes to `leave`, or to `absent` for an unpaid type.
   const leaveShare = (lv, n) => (lv && lv.unpaid ? { leave: 0, absent: n, unpaidLeave: n } : { leave: n });
   const leaveTag = (lv) => (lv ? { leaveId: lv.id || null, leaveHalf: lv.half || null } : {});
@@ -452,7 +475,7 @@ function legacyDayStatus({
   if (marked === 'Half Day' && !approved && !pendingLeave) return out('Half Day', { late, note: 'Marked by HR', counted: true, present: 0.5, absent: 0.5 });
   if (marked === 'Absent' && !approved && !pendingLeave) return out('Absent', { late, note: 'Marked by HR', counted: true, absent: 1 });
 
-  const w = legacyWorkOf(checkIn, checkOut, cfg);
+  const w = legacyWorkOf(checkIn, checkOut, cfg, half2);
   // Leaving early is not an Early Logout when a leave (approved or applied
   // for) covers the rest of the day.
   const flags = { late: w.late, earlyLogout: w.earlyLogout && !(w.part < 1 && (approved || pendingLeave)), session: w.session };
@@ -578,7 +601,7 @@ function reasonOf(row, cfg = {}, { leave = null, pendingLeave = null } = {}) {
       if (!ci || !co) return 'Half day — marked by HR';
       if (row.rule === 'old') return `Half day — ${row.note || `${ci} to ${co}`} (old rule)`;
       if (row.note === 'Marked by HR') return `Half day — marked by HR (${ci} to ${co})`;
-      return `${halfWords(workOf(row.checkIn, row.checkOut, cfg), cfg)}${row.status === STATUS.HALF_HALF_LEAVE ? '; leave covers the other half' : row.status === STATUS.HALF_REVIEW ? '; leave is waiting for approval' : ''}`;
+      return `${halfWords(workOf(row.checkIn, row.checkOut, cfg, row.halfArrival), cfg)}${row.status === STATUS.HALF_HALF_LEAVE ? '; leave covers the other half' : row.status === STATUS.HALF_REVIEW ? '; leave is waiting for approval' : ''}`;
     case 'Absent': if (/^Worked /.test(row.note || '')) return `Absent — ${row.note.charAt(0).toLowerCase()}${row.note.slice(1)} (old rule)`;
       return row.note === 'Marked by HR' ? 'Absent — marked by HR' : 'Absent — no check-in, no leave or request, did not inform';
     case 'On Leave': return row.sandwich ? row.note : `On leave — ${lv(leave)} (approved${by(leave)})${row.punches ? ', a punch was also recorded' : ''}`;

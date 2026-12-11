@@ -14,7 +14,7 @@ import './half-leave-chip.css';
 
 // HALF DAY + THE LEAVE FOR THE OTHER HALF (user, 2026-10-09). state = Approved | Pending |
 // Rejected | None (what the server sends as halfLeave); half = '1st half' | '2nd half'.
-const HL_TEXT = { Approved: 'Approved', Pending: 'Pending approval', Rejected: 'Rejected', None: 'No leave applied' };
+const HL_TEXT = { Approved: 'Approved', Pending: 'Pending approval', Rejected: 'Rejected', None: 'Not approved (no leave applied)' };
 const HL_TONE = { Approved: 'green', Pending: 'orange', Rejected: 'red', None: 'red' };
 export function HalfLeaveChip({ state, half, by }) {
   if (!state) return null;

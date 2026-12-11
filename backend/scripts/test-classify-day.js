@@ -64,4 +64,12 @@ check('NEW via preview: 9:31-5:14 = Early logout', raw(PAST, ['09:31'], ['17:14'
 const dated = { ...cfg, attendanceRulesFrom: '2026-10-01' };
 check('date set: 30 Sep (before) = old, even preview', raw('2026-09-30', ['09:31'], ['17:14'], { preview: true, cfg: dated }), { rule: 'old', status: 'Half Day' });
 check('date set: 1 Oct (on) = new, payroll too', raw('2026-10-01', ['09:31'], ['17:14'], { cfg: dated }), { rule: 'new', kpi: 'earlyLogout' });
+// ARRIVING FOR THE SECOND HALF IS NOT LATE (founder 2026-12-11), from 16 Nov 2026
+const NOV = { date: '2026-11-27', today: '2026-12-11' };
+const firstHalf = { leave: { id: 'L5', type: 'Casual Leave', half: 'First Half', unpaid: false } };
+check('1st-half leave, came 1:16 = half + leave, not late', day(['13:16'], ['18:05'], { ...NOV, ...firstHalf }), { kpi: 'halfDay', status: 'Half Day + Half Leave', late: false, present: 0.5, leave: 0.5 });
+check('no leave, came 1:16 = half day, not late', day(['13:16'], ['18:05'], NOV), { kpi: 'halfDay', session: 'Second half', late: false, present: 0.5, absent: 0.5, reason: 'Half day — 2nd half only (1:30–6:00), came 1:16 PM' });
+check('no leave, came 12:00 = still late', day(['12:00'], ['18:00'], NOV), { status: 'Late', late: true });
+check('PAY rule: 1st-half leave, came 1:16 = not late', raw('2026-11-27', ['13:16'], ['18:05'], { today: '2026-12-11', ...firstHalf }), { rule: 'old', status: 'Half Day + Half Leave', late: false });
+check('before 16 Nov: came 1:16 reads as before', day(['13:16'], ['18:05'], { date: '2026-11-10', today: '2026-12-11' }), { status: 'Late', late: true });
 console.log(`\n${n} cases passed.`);

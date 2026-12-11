@@ -100,7 +100,7 @@ const NOTES = [
   { key: 'missingCheckIn', label: 'Missing check-in', hintOf: () => 'Check-out only — HR to fix' },
   { key: 'missingCheckOut', label: 'Missing check-out', hintOf: () => 'Check-in only — HR to fix' },
 ];
-const LEAVE_NAME = { Approved: 'Approved', Pending: 'Pending approval', Rejected: 'Rejected', None: 'No leave applied' };
+const LEAVE_NAME = { Approved: 'Approved', Pending: 'Pending approval', Rejected: 'Rejected', None: 'Not approved (no leave applied)' };
 const NAME = Object.fromEntries(CARDS.map((c) => [c.key, c.label]));
 const NOTE_NAME = { ...Object.fromEntries(NOTES.map((c) => [c.key, c.label])), noPunches: 'No punches', punchOnLeave: 'Punch on a leave day', leaveRejected: 'Half-day leave rejected' };
 // The tiles that add up to the HEADCOUNT.

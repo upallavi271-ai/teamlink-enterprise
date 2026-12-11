@@ -20,7 +20,7 @@ const STATE_TEXT = {
   Approved: 'Half day leave: Approved',
   Pending: 'Half day leave: Pending approval',
   Rejected: 'Half day leave: Rejected',
-  None: 'Half day leave: No leave applied',
+  None: 'Half day leave: Not approved (no leave applied)',
 };
 // Plain chip colours (the four colours of the simple-UX rule).
 const STATE_TONE = { Approved: 'green', Pending: 'orange', Rejected: 'red', None: 'red' };
