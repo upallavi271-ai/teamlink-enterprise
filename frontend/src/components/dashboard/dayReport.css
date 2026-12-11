@@ -115,3 +115,12 @@ button.rp-n { color: var(--blue, #2459d6); cursor: pointer; text-decoration: und
 .rp-pill.ok { background: #e3f4e8; color: #166534; }
 .rp-pill.bad { background: #fde8e8; color: #a11d1d; }
 .rp-pill.wait { background: #fdf1d8; color: #8a5a00; }
+/* its team lead types over the numbers */
+.rp-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper-raised, #fff); }
+.rp-edit.is-on { position: sticky; top: 62px; z-index: 6; border-color: var(--blue, #2459d6); box-shadow: 0 4px 14px rgba(22, 32, 43, .1); }
+.rp .rp-num { flex: 0 0 auto; width: 84px; min-height: 0; padding: 4px 8px; text-align: right; font: inherit; font-size: 15px; font-weight: 700; border: 1px solid var(--blue, #2459d6); border-radius: 8px; background: #fff; }
+.rp-num::placeholder { color: var(--ink-faint); font-weight: 500; opacity: 1; }
+.rp .rp-t .rp-num { width: 64px; font-size: 13px; }
+.rp-more-in { width: 100%; margin-top: 6px; font: inherit; font-size: 13px; resize: vertical; }
+.rp-more-btn { font-size: 12px; }
+.rp-after { margin-top: 14px; }

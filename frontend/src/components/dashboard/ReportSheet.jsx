@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import api from '../../api';
 import ListBox, { candDetails, pill } from './ListBox.jsx';
-import { CallsSheet, CandRows, CopyBtn, READY, bdeText, countOf, dayWord, dmy, groupBy, medLine, nice, plus, readyOf, subjectOf, teamName, teamText, typedCount, typedLines } from './DayReport.jsx';
+import { CallsSheet, CandRows, CopyBtn, READY, SEATN, URL, bdeNum, bdeText, countOf, dayWord, fail, has, monthOf, seatCount, seatOwn, dmy, groupBy, medLine, nice, plus, readyOf, subjectOf, teamName, teamText, typedCount, typedLines } from './DayReport.jsx';
 
 // THE REPORTS AS THE TEAMS SEND THEM TO SIR (founder 2026-12-10: "dept wise sir ki pampinche reports ichanu, vaallu regular ga sir ki adhe format lo
 // pampistharu, same alage design cheyyi ... clumsy ga, messy ga undakudadu"): one clean sheet a team, the same headings in the same order as their
@@ -12,7 +13,11 @@ const n0 = (v) => Number(v || 0).toLocaleString('en-IN');
 
 // EVERY NUMBER OPENS ITS DETAILS on the spot, in the same box as a dashboard number's (ListBox.jsx; founder 2026-12-11)
 // "label ......... number" with its lines under it: lines = [[text, count | null]]
-function Row({ label, n, lines = [], details = null, none, children = null }) {
+// edit = { v, own, on, more, onMore }: its team lead is typing over it - v typed, own TeamLink's own number, more = lines of details
+const digits = (v) => v.replace(/\D/g, '').slice(0, 5);
+const NumBox = ({ label, v, own, on }) => <input type="text" inputMode="numeric" className="rp-num" value={has(v) ? v : ''} placeholder={String(own)} aria-label={label} title={`TeamLink has ${own}. Leave it empty to keep that.`} onChange={(e) => on(digits(e.target.value))} />;
+function Row({ label, n, lines = [], details = null, none, children = null, edit = null }) {
+  const [more, setMore] = useState(false);
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
   const shown = all ? lines : lines.slice(0, CAP);
@@ -20,16 +25,19 @@ function Row({ label, n, lines = [], details = null, none, children = null }) {
     <div className={`rp-row${n ? '' : ' rp-none'}`}>
       <div className="rp-top">
         <span>{label}</span>
-        {details ? <button type="button" className="rp-n" aria-expanded={open} title="Show the details" onClick={() => setOpen(!open)}>{n0(n)}</button> : <b className="rp-n">{n0(n)}</b>}
+ {edit ? <NumBox label={label} {...edit} /> : details ? <button type="button" className="rp-n" aria-expanded={open} title="Show the details" onClick={() => setOpen(!open)}>{n0(n)}</button> : <b className="rp-n">{n0(n)}</b>}
       </div>
       {children}
+      {edit && edit.onMore && (more || edit.more
+        ? <textarea className="rp-more-in" rows={2} value={edit.more || ''} placeholder="One per line, end with “- 3” for three" aria-label={`${label}: details`} onChange={(e) => edit.onMore(e.target.value)} />
+        : <button type="button" className="link-btn rp-more-btn" onClick={() => setMore(true)}>+ Add details</button>)}
       {shown.length > 0 && (
         <ul className="rp-lines">
           {shown.map(([t, c], i) => <li key={`${t}-${i}`}><span>{t}</span>{c ? <b>{c}</b> : null}</li>)}
         </ul>
       )}
       {lines.length > CAP && <button type="button" className="link-btn" onClick={() => setAll(!all)}>{all ? 'Show less' : `+${lines.length - CAP} more`}</button>}
-      {open && <ListBox title={label} details={details} lines={lines} none={none} onClose={() => setOpen(false)} />}
+      {open && <ListBox title={label} details={details} lines={lines} none={none || (n ? 'The team lead typed this number. TeamLink has no names for it.' : undefined)} onClose={() => setOpen(false)} />}
     </div>
   );
 }
@@ -54,7 +62,7 @@ function Interviews({ list, client, word, detailsOf, scheduled = false }) {
     </>
   );
 }
-function Sheet({ title, sub, copy, onOpen, children }) {
+function Sheet({ title, sub, copy, onOpen, bar = null, children }) {
   return (
     <section className="rp">
       <header className="rp-head">
@@ -62,7 +70,7 @@ function Sheet({ title, sub, copy, onOpen, children }) {
           <h3>{onOpen ? <button type="button" className="rp-title" onClick={onOpen}>{title}</button> : title}</h3>
           {sub && <div className="dr-soft">{sub}</div>}
         </div>
-        {copy && <CopyBtn label="Copy" make={copy} />}
+        {(copy || bar) && <span className="dr-bar">{bar}{copy && <CopyBtn label="Copy" make={copy} />}</span>}
       </header>
       {children}
     </section>
@@ -71,15 +79,17 @@ function Sheet({ title, sub, copy, onOpen, children }) {
 const tally = (list, f) => groupBy(list, f).map(([k, l]) => [k, l.length]).sort((a, b) => b[1] - a[1]);
 
 // ---- a recruiting team: the message its team lead sends ------------------------------------------------------------------------------------------
-export function TeamSheet({ d, lead, onOpen }) {
-  const { typed } = d;
+// ctl = its team lead is typing (DayReport.jsx useTyped)
+const editOf = (ctl, k, own, lines = false) => (ctl ? { v: (ctl.typed.ready || {})[k], own: own({ ...ctl.typed, ready: { ...ctl.typed.ready, [k]: '' } }), on: (v) => ctl.setReady(k, v), ...(lines ? { more: (ctl.typed.lines || {})[k], onMore: (v) => ctl.setLine(k, v) } : {}) } : null);
+export function TeamSheet({ d, lead, onOpen, typed = d.typed, ctl = null }) {
   const edu = /education/i.test(d.team);
   const t = d.from < d.day ? '' : 'Today ';
   const month = MONTHS[+d.day.slice(5, 7) - 1];
   const of = (k) => d.items[k] || [];
   const n = (k) => countOf(d, typed, k);
   const extra = (k) => typedLines(typed.lines[k]).map((x) => [x, null]);
-  const row = (k, label, by) => <Row key={k} label={label} n={n(k)} lines={[...tally(of(k), by), ...extra(k)]} details={candDetails(of(k), { iv: /^iv/.test(k) })} />;
+  const ed = (k) => editOf(ctl, k, (t2) => countOf(d, t2, k), true);
+  const row = (k, label, by) => <Row key={k} label={label} n={n(k)} edit={ed(k)} lines={[...tally(of(k), by), ...extra(k)]} details={candDetails(of(k), { iv: /^iv/.test(k) })} />;
   const byClient = (x) => `${x.client}${x.visiting ? ' (Visiting)' : ''}`;
   const tomorrow = d.next === plus(d.day, 1) ? 'Tomorrow' : nice(d.next);
   return (
@@ -87,7 +97,7 @@ export function TeamSheet({ d, lead, onOpen }) {
       {edu ? (
         <>
           {row('interested', `${t}Total Team Interested`, subjectOf)}
-          <Row label={`${t}Total Interviews`} n={n('ivDone')} lines={extra('ivDone')} details={candDetails(of('ivDone'), { iv: true })}>
+          <Row label={`${t}Total Interviews`} n={n('ivDone')} edit={ed('ivDone')} lines={extra('ivDone')} details={candDetails(of('ivDone'), { iv: true })}>
             <Interviews list={of('ivDone')} client={(x) => x.client} word={(x) => x.iv} detailsOf={(l) => candDetails(l, { iv: true })} />
           </Row>
           {row('ivTom', `${tomorrow} Interviews Scheduled`, (x) => x.client)}
@@ -105,7 +115,7 @@ export function TeamSheet({ d, lead, onOpen }) {
           {row('visiting', `${t}Visiting`, medLine)}
         </>
       )}
-      <Row label={`Till Now ${month} Joinings`} n={d.month.length} lines={tally(d.month, byClient)} details={candDetails(d.month)} />
+      <Row label={`Till Now ${month} Joinings`} n={monthOf(d, typed)} edit={editOf(ctl, 'done', (t2) => monthOf(d, t2))} lines={tally(d.month, byClient)} details={candDetails(d.month)} />
     </Sheet>
   );
 }
@@ -152,14 +162,14 @@ export function MySheet({ d }) {
 }
 
 // each recruiter's own numbers (Green Start has its own tab, the calls their own sheet below; founder 2026-12-11)
-function ByRecruiter({ d }) {
+function ByRecruiter({ d, typed, ctl = null }) {
   const [open, setOpen] = useState(null); // { id: a recruiter's | '' = all, key: the column }
-  const mine = (k) => (s) => (d.items[k] || []).filter((x) => x.rid === s.id).length;
+  const mine = (k) => Object.assign((s) => seatCount(d, typed, k, s), { k });
   // what is behind a number: of the recruiters picked
   const items = (k) => (seats) => candDetails((d.items[k] || []).filter((x) => seats.some((s) => s.id === x.rid)), { iv: k === 'ivDone' });
   const flat = (k) => (seats) => candDetails(seats.flatMap((s) => s[k]), { note: true });
   const GROUPS = [
-    ['Profiles', [['Interested', mine('interested'), items('interested')], ['Shared', mine('shared'), items('shared')], ['Interviews', mine('ivDone'), items('ivDone')], ['Joined', mine('joined'), items('joined')], ['Will join', (s) => s.willJoin.length, flat('willJoin')], ['Processing', (s) => s.processing.length, flat('processing')]]],
+    ['Profiles', [['Interested', mine('interested'), items('interested')], ['Shared', mine('shared'), items('shared')], ['Interviews', mine('ivDone'), items('ivDone')], ['Joined', mine('joined'), items('joined')], ['Will join', mine('willJoin'), flat('willJoin')], ['Processing', mine('processing'), flat('processing')]]],
   ].map(([l, c]) => [l, c.map(([a, f, of]) => [a, f, { key: `${l}: ${a}`, of }])]);
   const cols = GROUPS.flatMap(([, c]) => c.map((x, i) => [x[0], x[1], i === 0, x[2]]));
   const num = (v, id, col) => <button type="button" className="rp-in" aria-expanded={!!open && open.id === id && open.key === col.key} title="Show the details" onClick={() => setOpen(open && open.id === id && open.key === col.key ? null : { id, key: col.key })}>{n0(v)}</button>;
@@ -173,9 +183,11 @@ function ByRecruiter({ d }) {
             <tr><th>Recruiter</th>{cols.map(([l, , first], i) => <th key={i} className={first ? 'rp-first' : ''}>{l}</th>)}</tr>
           </thead>
           <tbody>
-            {d.seats.map((s) => <tr key={s.id}><td className="dr-nw">{s.name}{s.label !== s.name && <span className="dr-soft"> {s.label}</span>}</td>{cols.map(([, f, first, c]) => { const v = f(s); return <td key={c.key} className={`${first ? 'rp-first' : ''}${v ? '' : ' dr-zero'}`}>{v ? num(v, s.id, c) : '–'}</td>; })}</tr>)}
+            {d.seats.map((s) => <tr key={s.id}><td className="dr-nw">{s.name}{s.label !== s.name && <span className="dr-soft"> {s.label}</span>}</td>{cols.map(([, f, first, c]) => { const v = f(s);
+              if (ctl) return <td key={c.key} className={first ? 'rp-first' : ''}><NumBox label={`${s.name}: ${c.key}`} v={(typed.work[s.id] || {})[SEATN[f.k]]} own={seatOwn(d, f.k, s)} on={(x) => ctl.setWork(s.id, SEATN[f.k], x)} /></td>;
+              return <td key={c.key} className={`${first ? 'rp-first' : ''}${v ? '' : ' dr-zero'}`}>{v ? num(v, s.id, c) : '–'}</td>; })}</tr>)}
           </tbody>
-          <tfoot><tr><td>Total</td>{cols.map(([, f, first, c]) => { const v = d.seats.reduce((a, s) => a + f(s), 0); return <td key={c.key} className={first ? 'rp-first' : ''}>{v ? num(v, '', c) : 0}</td>; })}</tr></tfoot>
+          <tfoot><tr><td>Total</td>{cols.map(([, f, first, c]) => { const v = d.seats.reduce((a, s) => a + f(s), 0); return <td key={c.key} className={first ? 'rp-first' : ''}>{v && !ctl ? num(v, '', c) : n0(v)}</td>; })}</tr></tfoot>
         </table>
       </div>
       {col && <ListBox title={`${who ? who.name : 'All recruiters'} · ${col.key}`} details={col.of(who ? [who] : d.seats)} onClose={() => setOpen(null)} />}
@@ -197,22 +209,38 @@ function Work({ d }) {
   );
 }
 // everything of one team, on one page
-export function TeamFull({ d, lead }) {
+export function TeamFull({ d, lead, ctl = null }) {
   const edu = /education/i.test(d.team);
   const [open, setOpen] = useState('');
   const cards = d.seats.flatMap((x) => [...x.willJoin, ...x.processing]);
+  const [ed, setEd] = useState(false); // the team lead's "Edit numbers"
+  const typed = ctl ? ctl.typed : d.typed;
+  const on = ctl && ed ? ctl : null;
+  const done = async () => { if (!ctl.dirty || await ctl.save()) setEd(false); };
   return (
-    <div className="rp-page">
+    <form className="rp-page" onSubmit={(e) => { e.preventDefault(); if (on) done(); }}>
+      {ctl && (
+        <div className={`rp-edit${ed ? ' is-on' : ''}`}>
+          {!ed ? <button key="edit" type="button" className="btn btn-primary" onClick={() => setEd(true)}>Edit numbers</button> : (
+            <>
+              <button key="save" type="submit" className="btn btn-primary">Save</button>
+              <button key="cancel" type="button" className="btn" onClick={() => { ctl.reset(); setEd(false); }}>Cancel</button>
+            </>
+          )}
+          <span className="dr-soft">{ed ? 'The grey number is TeamLink’s own. Type over any number that is different, then press Save.' : 'Press Edit numbers to type your team’s numbers.'}</span>
+          {ctl.msg && <span className={ctl.msg === 'Saved' ? 'dr-ok' : 'dr-bad'} role="status">{ctl.msg}</span>}
+        </div>
+      )}
       <div className={edu ? 'rp-grid' : ''}>
-        <TeamSheet d={d} lead={lead} />
+        <TeamSheet d={d} lead={lead} typed={typed} ctl={on} />
         {edu && (
           <Sheet title="Joinings and will joins">
-            {READY.filter(([, l]) => !/^Immediate/.test(l)).map(([k, l]) => <Row key={k} label={l} n={readyOf(d, d.typed, k)} details={candDetails(k === 'done' ? d.month : cards.filter((x) => ((d.readyIds || {})[k] || []).includes(x.id)), { note: true })} none="No names in TeamLink for this number." />)}
+            {READY.filter(([, l]) => !/^Immediate/.test(l)).map(([k, l]) => <Row key={k} label={l} n={readyOf(d, typed, k)} edit={editOf(on, k, (t2) => readyOf(d, t2, k))} details={candDetails(k === 'done' ? d.month : cards.filter((x) => ((d.readyIds || {})[k] || []).includes(x.id)), { note: true })} none="No names in TeamLink for this number." />)}
           </Sheet>
         )}
       </div>
-      <ByRecruiter d={d} />
-      <Sheet title="Calls" sub="The numbers the team lead types"><div className="rp-row"><div className="dr dr-plain"><CallsSheet d={d} typed={d.typed} /></div></div></Sheet>
+      <ByRecruiter d={d} typed={typed} ctl={on} />
+      <Sheet title="Calls" sub="The numbers the team lead types"><div className="rp-row"><div className="dr dr-plain"><CallsSheet d={d} typed={typed} setWork={on ? on.setWork : null} /></div></div></Sheet>
       <Sheet title="Will joins and processing profiles" sub="Press a recruiter to see the candidates with their details and notes">
         {d.seats.map((s) => {
           const more = typedLines((d.typed.work[s.id] || {}).cands);
@@ -233,16 +261,32 @@ export function TeamFull({ d, lead }) {
         })}
       </Sheet>
       {!edu && <Work d={d} />}
-    </div>
+    </form>
   );
 }
 
 // ---- the BDE team: one sheet a department ---------------------------------------------------------------------------------------------------------
-export function BdeSheets({ d, onOpen }) {
+export function BdeSheets({ d, onOpen, onSaved = null, onDirty = () => {} }) {
+  return groupBy(d.team.filter((p) => ['Education', 'Medical', 'Manufacturing'].includes(p.dept)), (p) => p.dept)
+    .map(([dept, ps]) => <BdeSheet key={dept} d={d} dept={dept} ps={ps} onOpen={onOpen} onSaved={onSaved} onDirty={onDirty} />);
+}
+// onSaved = it is the BDE team lead's own, of one day: "Edit numbers"
+function BdeSheet({ d, dept, ps, onOpen, onSaved, onDirty }) {
   const known = new Set(d.team.map((p) => p.id));
   const one = d.from === d.to;
   const t = one ? 'Today ' : 'Total ';
-  return groupBy(d.team.filter((p) => ['Education', 'Medical', 'Manufacturing'].includes(p.dept)), (p) => p.dept).map(([dept, ps]) => {
+  const [vals, setVals] = useState(null); // null = not editing | { what is typed now }
+  const [msg, setMsg] = useState('');
+  const open = () => { setMsg(''); setVals({}); };
+  const shut = () => { setVals(null); onDirty(false); };
+  const save = async () => {
+    try { if (Object.keys(vals).length) await api.put(URL, { what: 'bdenum', day: d.from, dept, nums: vals }); shut(); onSaved(); } catch (e) { setMsg(fail(e, 'It could not be saved.')); }
+  };
+  const was = (k) => (((d.nums || {})[d.from] || {})[dept] || {})[k];
+  const N = (k, l, f) => (vals ? { n: l.length, edit: { v: vals[k] !== undefined ? vals[k] : was(k), own: l.length, on: (v) => { setVals({ ...vals, [k]: v }); onDirty(true); } } } : { n: bdeNum(d, dept, k, l, f) });
+  const bar = !onSaved ? null : vals
+    ? <><button type="button" className="btn btn-sm btn-primary" onClick={save}>Save</button><button type="button" className="btn btn-sm" onClick={shut}>Cancel</button>{msg && <span className="dr-bad">{msg}</span>}</>
+    : <button type="button" className="btn btn-sm btn-primary" onClick={open}>Edit numbers</button>;
     const ids = new Set(ps.map((p) => p.id));
     const mine = (x) => ids.has(x.b) || (!known.has(x.b) && x.dept === dept);
     const it = (m) => d.items.filter((x) => x.m === m && mine(x));
@@ -263,21 +307,20 @@ export function BdeSheets({ d, onOpen }) {
     const typedD = (k, l) => ({ head: ['BDE', 'Date', l], rows: d.typed.filter((x) => ids.has(x.b) && x[k]).map((x) => ({ key: `${x.b}-${x.d}`, cells: [nameOf(x.b), dmy(x.d), n0(x[k])] })) });
     const untyped = 'Nothing is typed for these days yet (Calls and details shared).';
     return (
-      <Sheet key={dept} title={`${dept} Team Report (BDE)`} sub={`${one ? dmy(d.from) : `${dmy(d.from)} to ${dmy(d.to)}`} · ${ps.map((p) => p.name).join(', ')}`} copy={() => bdeText(d, ps)} onOpen={onOpen}>
-        <Row label={`${t}Agreement`} n={agr.length} lines={agr.map((x) => [x.t, null])} details={signD(agr)} />
-        <Row label="Agreements on process" n={proc.length} lines={proc.map((a) => [procLine(a), null])} details={agrDetails(proc)} none="No agreement is on process." />
-        <Row label={`${t}Requirements`} n={req.length} lines={tally(req, (x) => x.c)} details={reqD(req)} />
-        <Row label="Total Interview" n={iv.length} details={ivD(iv)}><Interviews list={iv} client={(x) => x.c} word={(x) => x.n} detailsOf={ivD} scheduled /></Row>
-        <Row label="Waiting for feedback" n={wait.length} details={ivD(wait)} />
-        <Row label="Selected" n={sel.length} details={stepD(sel)} />
-        <Row label="Rejected" n={rej.length} details={stepD(rej)} />
+      <Sheet bar={bar} title={`${dept} Team Report (BDE)`} sub={`${one ? dmy(d.from) : `${dmy(d.from)} to ${dmy(d.to)}`} · ${ps.map((p) => p.name).join(', ')}`} copy={() => bdeText(d, ps)} onOpen={onOpen}>
+        <Row label={`${t}Agreement`} {...N('agr', agr)} lines={agr.map((x) => [x.t, null])} details={signD(agr)} />
+        <Row label="Agreements on process" {...N('proc', proc)} lines={proc.map((a) => [procLine(a), null])} details={agrDetails(proc)} none="No agreement is on process." />
+        <Row label={`${t}Requirements`} {...N('req', req)} lines={tally(req, (x) => x.c)} details={reqD(req)} />
+        <Row label="Total Interview" {...N('iv', iv)} details={ivD(iv)}><Interviews list={iv} client={(x) => x.c} word={(x) => x.n} detailsOf={ivD} scheduled /></Row>
+        <Row label="Waiting for feedback" {...N('wait', wait)} details={ivD(wait)} />
+        <Row label="Selected" {...N('sel', sel)} details={stepD(sel)} />
+        <Row label="Rejected" {...N('rej', rej)} details={stepD(rej)} />
         <Row label="Shared Details through Mail" n={sum('mail')} details={typedD('mail', 'Mails')} none={untyped} />
-        <Row label="Interested through Mail" n={mail.length} lines={yesLines(mail)} details={agrDetails(mail)} />
+        <Row label="Interested through Mail" {...N('mailYes', mail, (a) => a.statusOn)} lines={yesLines(mail)} details={agrDetails(mail)} />
         <Row label="Shared Details through WhatsApp" n={sum('wa')} details={typedD('wa', 'WhatsApp')} none={untyped} />
-        <Row label="Interested through WhatsApp" n={wa.length} lines={yesLines(wa)} details={agrDetails(wa)} />
-        <Row label={`${t}Joining`} n={join.length} lines={tally(join, (x) => x.c)} details={stepD(join)} />
+        <Row label="Interested through WhatsApp" {...N('waYes', wa, (a) => a.statusOn)} lines={yesLines(wa)} details={agrDetails(wa)} />
+        <Row label={`${t}Joining`} {...N('join', join)} lines={tally(join, (x) => x.c)} details={stepD(join)} />
         <Row label="Calls Done" n={sum('calls')} details={typedD('calls', 'Calls')} none={untyped} />
       </Sheet>
     );
-  });
 }

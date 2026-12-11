@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext.jsx';
-import { BdeDay, CopyBtn, TeamDay, URL, bdeText, fail, istToday, presets, teamText } from '../../components/dashboard/DayReport.jsx';
+import { BdeDay, CopyBtn, TeamDay, URL, bdeText, fail, istToday, presets, teamText, useTyped } from '../../components/dashboard/DayReport.jsx';
 import TeamReportCard from '../../components/dashboard/TeamReportCard.jsx';
 import { HomeWorkCards } from '../../components/ats/AtsWork.jsx';
 import { BdeSheets, MySheet, TeamFull, TeamSheet, myText } from '../../components/dashboard/ReportSheet.jsx';
@@ -47,6 +47,11 @@ export default function DailyReports() {
   const ready = !!teams && list.filter((t) => t.userId || t.own).every((t) => got[t.key]);
   const all = () => list.filter(ok).map((t) => (t.kind === 'me' ? myText(got[t.key]) : t.kind === 'bde' ? bdeText(got[t.key], got[t.key].team) : teamText(got[t.key], got[t.key].typed))).join('\n\n──────────\n\n');
   const open = (key) => leave(() => { setOn(key); window.scrollTo({ top: 0 }); });
+  // a team lead's own report of one day: every number can be typed (founder 2026-12-11)
+  const oneDay = range.from === range.to;
+  const onDirty = (v) => { dirty.current = v; };
+  const typing = sel && ok(sel) && sel.kind === 'team' && sel.own && oneDay && got[sel.key].mayEdit ? got[sel.key] : null;
+  const ctl = useTyped(typing, { onDirty, onSaved: (v) => setGot((g) => ({ ...g, [sel.key]: { ...g[sel.key], typed: v } })) });
   const missing = (t) => <div key={t.key} className="rp rp-empty">{t.label}: {!t.userId && !t.own ? 'no team lead now, so there is no report' : got[t.key] ? got[t.key].error : 'loading…'}</div>;
   return (
     <div>
@@ -66,7 +71,7 @@ export default function DailyReports() {
             <button key={t.key} type="button" className={`btn btn-sm${(sel ? sel.key : '') === t.key ? ' btn-primary' : ''}`} aria-pressed={(sel ? sel.key : '') === t.key} onClick={() => open(t.key)}>{t.label}</button>
           ))}
           <span className="rp-right">
-            {list.some((t) => t.own && t.kind !== 'me') && <TeamReportCard user={user} bare />}
+            {list[0].kind !== 'me' && <TeamReportCard user={user} bare />}
             {ready && <CopyBtn label={list.length > 1 ? 'Copy all reports' : 'Copy report'} make={all} />}
             <button type="button" className="link-btn" onClick={again}>Refresh</button>
           </span>
@@ -84,16 +89,14 @@ export default function DailyReports() {
       {list.some((t) => t.own) && <HomeWorkCards part="report" />}
       {sel && !ok(sel) && missing(sel)}
       {sel && ok(sel) && sel.kind === 'me' && <MySheet d={got[sel.key]} />}
-      {/* the team lead's own card, with what they type (founder 2026-12-11: "dashboard lo kaadu, reports lo pettu"): it is of one day */}
-      {sel && ok(sel) && sel.kind === 'team' && sel.own && (range.from === range.to
-        ? <TeamDay key={sel.key} d={got[sel.key]} reload={again} mayEdit={!!got[sel.key].mayEdit} onDirty={(v) => { dirty.current = v; }} onSaved={(v) => setGot((g) => ({ ...g, [sel.key]: { ...g[sel.key], typed: v } }))} />
-        : <div className="rp rp-empty">Pick one day (Today or Yesterday) to type the report of that day.</div>)}
-      {sel && ok(sel) && sel.kind === 'team' && <TeamFull key={`full ${sel.key}`} d={got[sel.key]} lead={sel.lead} />}
+      {sel && ok(sel) && sel.kind === 'team' && sel.own && !oneDay && <div className="rp rp-empty">Pick one day (Today or Yesterday) to type the report of that day.</div>}
+      {sel && ok(sel) && sel.kind === 'team' && <TeamFull key={`full ${sel.key} ${range.from}`} d={got[sel.key]} lead={sel.lead} ctl={typing ? ctl : null} />}
+      {sel && ok(sel) && sel.kind === 'team' && sel.own && oneDay && <div className="rp-after"><TeamDay key={sel.key} d={got[sel.key]} reload={again} mayEdit={!!typing} ctl={ctl} /></div>}
       {sel && ok(sel) && sel.kind === 'bde' && (
         <div className="rp-page">
           {!sel.own && <div className="rp-grid"><BdeSheets d={got[sel.key]} /></div>}
           <BdeDay d={got[sel.key]} range={range} reload={() => setN((x) => x + 1)} mayEdit={!!sel.own && !!got[sel.key].mayEdit} asUser={sel.own ? '' : sel.userId} fixed />
-          {sel.own && <div className="rp-grid"><BdeSheets d={got[sel.key]} /></div>}
+          {sel.own && <div className="rp-grid"><BdeSheets key={range.from} d={got[sel.key]} onDirty={onDirty} onSaved={oneDay && got[sel.key].mayEdit ? () => setN((x) => x + 1) : null} /></div>}
         </div>
       )}
     </div>

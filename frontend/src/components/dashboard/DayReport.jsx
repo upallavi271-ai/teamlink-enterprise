@@ -34,19 +34,38 @@ export function CopyBtn({ label, make }) {
 const Tab = ({ k, tab, setTab, children }) => <button type="button" className={`btn btn-sm${tab === k ? ' btn-primary' : ''}`} aria-pressed={tab === k} onClick={() => setTab(tab === k ? '' : k)}>{children}</button>;
 
 // ---- the team lead ------------------------------------------------------------------------------------------------------------------------
-const TILES = [
-  ['interested', 'Interested'], ['shared', 'Profiles shared'], ['ivDone', 'Interviews done'], ['ivTom', 'Interviews tomorrow'], ['selected', 'Selected'],
-  ['joined', 'Joining'], ['onRoll', 'On roll'], ['visiting', 'Visiting'],
-];
 export const typedLines = (t) => String(t || '').split('\n').map((x) => x.trim()).filter(Boolean);
 // "M.Tech CSE - 3" counts 3, a line with no number counts 1
 const lineCount = (l) => { const m = /[-–:]\s*(\d{1,3})\s*$/.exec(l); return m ? +m[1] : 1; };
 export const typedCount = (t) => typedLines(t).reduce((n, l) => n + lineCount(l), 0);
-// a number of one day: the one the team lead typed for it, else TeamLink's own with the typed lines (founder 2026-12-11: "number typing pettu")
+// EVERY NUMBER OF THE REPORT CAN BE TYPED BY ITS TEAM LEAD (founder 2026-12-11: "valla TLs edit cheskoni, enter cheskuney laaga vundali"): the typed
+// number is shown in place of TeamLink's own, for that day; over several days each typed day counts as it was typed (utils/dayReports.js adj).
+export const SEATN = { interested: 'nInterested', shared: 'nShared', ivDone: 'nIvDone', joined: 'nJoined', willJoin: 'nWillJoin', processing: 'nProcessing' };
+const oneDay = (d) => !(d.from && d.from < d.day);
+const NOW = ['willJoin', 'processing'];
+export const seatOwn = (d, k, s) => (NOW.includes(k) ? s[k].length : (d.items[k] || []).filter((x) => x.rid === s.id).length);
+export const seatCount = (d, typed, k, s) => {
+  const v = ((typed.work || {})[s.id] || {})[SEATN[k]];
+  if (has(v) && (oneDay(d) || NOW.includes(k))) return +v;
+  return seatOwn(d, k, s) + (oneDay(d) ? 0 : ((typed.seatAdj || {})[s.id] || {})[k] || 0);
+};
+const seatsAdd = (d, typed, k) => (SEATN[k] ? (d.seats || []).reduce((n, s) => n + seatCount(d, typed, k, s) - seatOwn(d, k, s), 0) : 0);
 export const countOf = (d, typed, k) => {
-  const own = (d.items[k] || []).length + typedCount((typed.lines || {})[k]);
   const v = (typed.ready || {})[k];
-  return ['interested', 'ivTom'].includes(k) && !(d.from && d.from < d.day) && v !== undefined && v !== null && v !== '' ? +v : own;
+  if (has(v) && (oneDay(d) || k === 'ivTom')) return +v;
+  return (d.items[k] || []).length + typedCount((typed.lines || {})[k]) + (oneDay(d) ? seatsAdd(d, typed, k) : (typed.adj || {})[k] || 0);
+};
+// the joinings of the month till now
+export const monthOf = (d, typed) => {
+  const r = typed.ready || {};
+  if (has(r.done)) return +r.done;
+  return d.month.length + (d.monthAdj || 0) + (oneDay(d) ? (has(r.joined) ? +r.joined - (d.items.joined || []).length : seatsAdd(d, typed, 'joined')) : 0);
+};
+// a BDE department's number: the one its team lead typed, else TeamLink's own; over several days each typed day counts as typed
+export const bdeNum = (d, dept, k, list, dayOf = (x) => x.d) => {
+  const at = (day) => (((d.nums || {})[day] || {})[dept] || {})[k];
+  if (d.from === d.to || k === 'proc' || k === 'wait') return has(at(d.to)) ? +at(d.to) : list.length;
+  return Object.keys(d.nums || {}).reduce((n, day) => n + (has(at(day)) ? +at(day) - list.filter((x) => dayOf(x) === day).length : 0), list.length);
 };
 const short = (v) => String(v || '').replace(/\s+/g, ' ').trim();
 export const subjectOf = (x) => [short(x.qual), short(x.spec)].filter(Boolean).join(' ') || short(x.job);
@@ -78,7 +97,7 @@ function teamText1(d, typed) {
     groupBy(d.items.ivDone, (x) => x.client).forEach(([c, l]) => add('', `*${c}*`, `Completed - ${l.length}`, ...ivLines(l)));
     add(...extra('ivDone'), '', `Tomorrow Interviews scheduled - ${n('ivTom')}`, ...extra('ivTom'), '');
     add(`Today Joinings : ${n('joined')}`, ...by(d.items.joined, (x) => `${x.client}${x.visiting ? ' (Visiting)' : ''}`), ...extra('joined'), '');
-    add(`Till Now ${monthWord} Joinings : ${d.month.length}`, ...join);
+    add(`Till Now ${monthWord} Joinings : ${monthOf(d, typed)}`, ...join);
     return out.join('\n');
   }
   const line = medLine;
@@ -95,7 +114,7 @@ function teamText1(d, typed) {
   sec('shared', 'Profile Shared'); sec('ivDone', 'Interviews Done');
   add(`*Tomorrow Interview Schedules - ${n('ivTom')}*`, ...by(d.items.ivTom, line), ...extra('ivTom'), '');
   sec('selected', 'Selected'); sec('joined', 'Joining'); sec('onRoll', 'on Role'); sec('visiting', 'Visiting');
-  add(`*Till now ${monthWord} Joining's - ${d.month.length}*`, ...join);
+  add(`*Till now ${monthWord} Joining's - ${monthOf(d, typed)}*`, ...join);
   return out.join('\n');
 }
 export const facts = (x) => [
@@ -135,7 +154,7 @@ export const READY = [['done', 'Till now completed'], ['wjDate', 'Will join, dat
 const CAMP = [['data', 'Data count'], ['sent', 'Success'], ['delivered', 'Delivered'], ['read', 'Read'], ['failed', 'Fail'], ['replied', 'Replied']];
 export const has = (v) => v !== undefined && v !== null && v !== '';
 // the number typed, or TeamLink's own
-export const readyOf = (d, typed, k) => (has((typed.ready || {})[k]) ? +typed.ready[k] : (d.ready || {})[k] || 0);
+export const readyOf = (d, typed, k) => (k === 'done' ? monthOf(d, typed) : has((typed.ready || {})[k]) ? +typed.ready[k] : (d.ready || {})[k] || 0);
 // spaces keep the columns straight in a WhatsApp ``` block, so the table arrives as a table
 const table = (head, rows) => {
   const all = [head, ...rows].map((r) => r.map((c) => String(c)));
@@ -322,69 +341,46 @@ export function CandRows({ title, list }) {
   );
 }
 
-export function TeamDay({ d, reload, mayEdit, asUser = '', onDirty, onSaved }) {
-  const [open, setOpen] = useState(''); // the number that is open
-  const [tab, setTab] = useState('');
-  const [seat, setSeat] = useState('');
-  const [typed, setTyped] = useState(d.typed);
+// what the team lead is typing on a day: one copy for the whole page, one Save
+export function useTyped(d, { onDirty, onSaved }) {
+  const none = useMemo(() => ({ lines: {}, work: {}, ready: {} }), []);
+  const [typed, setTyped] = useState((d && d.typed) || none);
   const [dirty, setDirty] = useState(false);
   const [msg, setMsg] = useState('');
-  useEffect(() => { setTyped(d.typed); setDirty(false); }, [d]);
-  useEffect(() => { setMsg(''); }, [d.day, d.letter]);
+  useEffect(() => { setTyped((d && d.typed) || none); setDirty(false); }, [d]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setMsg(''); }, [d && d.day, d && d.letter]);
   useEffect(() => { onDirty(dirty); return () => onDirty(false); }, [dirty]); // eslint-disable-line react-hooks/exhaustive-deps
-  const camps = useCampaigns(tab === 'camp', d.day, d.day, asUser, d.letter);
-  const setReady = (k, v) => { setTyped((t) => ({ ...t, ready: { ...(t.ready || {}), [k]: v } })); setDirty(true); };
-  const setLine = (k, v) => { setTyped((t) => ({ ...t, lines: { ...t.lines, [k]: v } })); setDirty(true); };
-  const setWork = (id, k, v) => { setTyped((t) => ({ ...t, work: { ...t.work, [id]: { ...(t.work[id] || {}), [k]: v } } })); setDirty(true); };
-  const save = async () => {
-    setMsg('');
-    try { await api.put(URL, { what: 'team', day: d.day, team: d.letter || '', lines: typed.lines, work: typed.work, ready: typed.ready || {} }); onSaved(typed); setDirty(false); setMsg('Saved'); } catch (e) { setMsg(fail(e, 'It could not be saved.')); }
+  const change = (f) => { setTyped(f); setDirty(true); setMsg(''); };
+  return {
+    typed, dirty, msg,
+    setReady: (k, v) => change((t) => ({ ...t, ready: { ...(t.ready || {}), [k]: v } })),
+    setLine: (k, v) => change((t) => ({ ...t, lines: { ...t.lines, [k]: v } })),
+    setWork: (id, k, v) => change((t) => ({ ...t, work: { ...t.work, [id]: { ...(t.work[id] || {}), [k]: v } } })),
+    reset: () => { setTyped((d && d.typed) || none); setDirty(false); setMsg(''); },
+    save: async () => {
+      setMsg('');
+      try { await api.put(URL, { what: 'team', day: d.day, team: d.letter || '', lines: typed.lines, work: typed.work, ready: typed.ready || {} }); onSaved(typed); setDirty(false); setMsg('Saved'); return true; } catch (e) { setMsg(fail(e, 'It could not be saved.')); return false; }
+    },
   };
+}
+// what is not a number of the sheet: the candidates, the campaigns and their responses, the immediate profiles, the work of the day
+export function TeamDay({ d, reload, mayEdit, ctl, asUser = '' }) {
+  const [tab, setTab] = useState('');
+  const [seat, setSeat] = useState('');
+  const { typed, setReady, setWork, save, dirty, msg } = ctl;
+  const camps = useCampaigns(tab === 'camp', d.day, d.day, asUser, d.letter);
   const med = !/education/i.test(d.team);
-  const tiles = med ? [['white', 'White start interested'], ...TILES] : TILES;
-  const n = (k) => countOf(d, typed, k);
-  const list = open === 'month' ? d.month : (d.items[open] || []);
   const area = (label, v, on, rows = 3, hint = '') => (
     <label className="dr-area"><span>{label}</span><textarea rows={rows} value={v || ''} placeholder={hint} onChange={(e) => on(e.target.value)} readOnly={!mayEdit} /></label>
   );
   return (
     <section className="dr">
       <div className="dr-head">
-        <h3>{d.team}{d.letter ? ` Team ${d.letter}` : ' team'} report</h3>
+        <h3>More to fill</h3>
       </div>
-      <div className="dr-tiles">
-        {tiles.map(([k, l]) => (
-          <button key={k} type="button" className={`dr-tile${open === k ? ' on' : ''}`} aria-pressed={open === k} onClick={() => setOpen(open === k ? '' : k)}>
-            <b>{n(k)}</b><span>{k === 'ivTom' && d.next !== plus(d.day, 1) ? `Interviews ${nice(d.next)}` : l}</span>
-          </button>
-        ))}
-        <button type="button" className={`dr-tile${open === 'month' ? ' on' : ''}`} aria-pressed={open === 'month'} onClick={() => setOpen(open === 'month' ? '' : 'month')}>
-          <b>{d.month.length}</b><span>{MONTHS[+d.day.slice(5, 7) - 1]} joinings</span>
-        </button>
-      </div>
-      <div className="dr-form dr-two">
-        {[['interested', 'Today Total Team Interested'], ['ivTom', `${d.next !== plus(d.day, 1) ? nice(d.next) : 'Tomorrow'} Interviews Scheduled`]].map(([k, l]) => (
-          <label key={k}>{l}<input type="text" inputMode="numeric" value={has((typed.ready || {})[k]) ? typed.ready[k] : ''} placeholder={String(countOf(d, { ...typed, ready: {} }, k))} title="The grey number is TeamLink's own. Type over it only if it is different." readOnly={!mayEdit} onChange={(e) => setReady(k, e.target.value.replace(/\D/g, '').slice(0, 5))} /></label>
-        ))}
-        {mayEdit && dirty && <button type="button" className="btn btn-sm btn-primary" onClick={save}>Save</button>}
-        {msg && !tab && <span className={msg === 'Saved' ? 'dr-ok' : 'dr-bad'}>{msg}</span>}
-      </div>
-      {open && (
-        <ListBox
-          title={open === 'month' ? `${MONTHS[+d.day.slice(5, 7) - 1]} joinings` : (tiles.find(([k]) => k === open) || [])[1] || ''}
-          details={candDetails(list, { iv: ['ivDone', 'ivTom'].includes(open) })}
-          onClose={() => setOpen('')}
-        >
-          {!list.length && <div className="dr-soft">{open === 'white' ? 'White start answers are not in TeamLink: type them here.' : 'Nothing in TeamLink for this day.'}</div>}
-          {open !== 'month' && area('Add what is not in TeamLink (one per line, end with “- 3” for three)', typed.lines[open], (v) => setLine(open, v), 3, 'General Medicine, Professor, Apollo University - 1')}
-          {mayEdit && dirty && <div className="dr-bar"><button type="button" className="btn btn-sm btn-primary" onClick={save}>Save</button></div>}
-          {msg && <span className={msg === 'Saved' ? 'dr-ok' : 'dr-bad'}>{msg}</span>}
-        </ListBox>
-      )}
       <div className="dr-bar">
         <Tab k="cands" tab={tab} setTab={setTab}>{`Will join and processing (${d.seats.reduce((t, s) => t + s.willJoin.length + s.processing.length, 0)})`}</Tab>
         <Tab k="camp" tab={tab} setTab={setTab}>Campaigns and responses</Tab>
-        <Tab k="calls" tab={tab} setTab={setTab}>Calls</Tab>
         {!med && <Tab k="ready" tab={tab} setTab={setTab}>Immediate profiles</Tab>}
         {med && <Tab k="work" tab={tab} setTab={setTab}>Work done today</Tab>}
         {mayEdit && dirty && <button type="button" className="btn btn-sm btn-primary" onClick={save}>Save</button>}
@@ -422,16 +418,11 @@ export function TeamDay({ d, reload, mayEdit, asUser = '', onDirty, onSaved }) {
           <div className="dr-3">{d.seats.map((s) => <div key={s.id}>{area(`${s.label}: who is interested`, (typed.work[s.id] || {}).respNote, (v) => setWork(s.id, 'respNote', v), 2, 'M.Tech CSE - 1')}</div>)}</div>
         </div>
       )}
-      {tab === 'calls' && (
-        <div className="dr-box">
-          <CallsSheet d={d} typed={typed} setWork={mayEdit ? setWork : null} />
-        </div>
-      )}
       {tab === 'ready' && (
         <div className="dr-box">
           <div className="dr-bar"><CopyBtn label="Copy immediate profiles" make={() => readyText(d, typed)} /><span className="dr-soft">The grey number is TeamLink’s own count. Type over it only if it is different.</span></div>
           <div className="dr-form">
-            {READY.map(([k, l]) => <label key={k}>{l}<input type="text" inputMode="numeric" value={has((typed.ready || {})[k]) ? typed.ready[k] : ''} placeholder={String((d.ready || {})[k] || 0)} readOnly={!mayEdit} onChange={(e) => setReady(k, e.target.value.replace(/\D/g, '').slice(0, 5))} /></label>)}
+            {READY.map(([k, l]) => <label key={k}>{l}<input type="text" inputMode="numeric" value={has((typed.ready || {})[k]) ? typed.ready[k] : ''} placeholder={String(readyOf(d, { ...typed, ready: { ...typed.ready, [k]: '' } }, k))} readOnly={!mayEdit} onChange={(e) => setReady(k, e.target.value.replace(/\D/g, '').slice(0, 5))} /></label>)}
           </div>
         </div>
       )}
@@ -481,21 +472,22 @@ export function bdeText(d, people) {
     const lead = (via) => d.agreements.filter((a) => ids.has(a.b) && a.status === 'Interested' && a.via === via && a.statusOn >= d.from && a.statusOn <= d.to);
     const names = (l) => l.map((a) => `${a.name}${a.note ? ` - ${a.note}` : ''}`);
     const iv = it('iv');
+    const N = (k, l, f) => bdeNum(d, dept, k, l, f);
     const out = [`*${dept} Team Report (${one}) ${ps.map((p) => p.name).join(', ')}*`, ''];
     const agr = it('agr');
-    out.push(`${word} Agreement - ${agr.length}`, ...agr.map((x) => x.t), '');
+    out.push(`${word} Agreement - ${N('agr', agr)}`, ...agr.map((x) => x.t), '');
     const req = it('req');
-    out.push(`${word} Requirements - ${req.length}`, ...groupBy(req, (x) => x.c).map(([c, l]) => `${c} - ${l.length}`), '');
-    out.push(`Total Interview - ${iv.length}`);
+    out.push(`${word} Requirements - ${N('req', req)}`, ...groupBy(req, (x) => x.c).map(([c, l]) => `${c} - ${l.length}`), '');
+    out.push(`Total Interview - ${N('iv', iv)}`);
     groupBy(iv, (x) => x.c).forEach(([c, l]) => {
       const done = l.filter((x) => !['Not yet held', 'Did not attend'].includes(x.n)).length;
       out.push('', `*${c}*`, `Scheduled - ${l.length}   Completed - ${done}`, ...ivLines(l, (x) => x.n));
     });
-    out.push('', `Waiting for feedback - ${iv.filter((x) => x.n === 'Waiting for feedback').length}`, `Selected - ${it('sel').length}`, `Rejected - ${it('rej').length}`);
+    out.push('', `Waiting for feedback - ${N('wait', iv.filter((x) => x.n === 'Waiting for feedback'))}`, `Selected - ${N('sel', it('sel'))}`, `Rejected - ${N('rej', it('rej'))}`);
     const [m, w] = [lead('Mail'), lead('WhatsApp')];
-    out.push('', `Shared Details through Mail - ${sum('mail')}`, `Interested - ${m.length}`, ...names(m), '', `Shared Details through Whatsapp - ${sum('wa')}`, `Interested - ${w.length}`, ...names(w), '');
+    out.push('', `Shared Details through Mail - ${sum('mail')}`, `Interested - ${N('mailYes', m, (a) => a.statusOn)}`, ...names(m), '', `Shared Details through Whatsapp - ${sum('wa')}`, `Interested - ${N('waYes', w, (a) => a.statusOn)}`, ...names(w), '');
     const j = it('join');
-    out.push(`${word} Joining - ${j.length}`, ...groupBy(j, (x) => x.c).map(([c, l]) => `${c} - ${l.length}`), '', `Calls Done = ${sum('calls')}`);
+    out.push(`${word} Joining - ${N('join', j)}`, ...groupBy(j, (x) => x.c).map(([c, l]) => `${c} - ${l.length}`), '', `Calls Done = ${sum('calls')}`);
     return out.join('\n');
   }).join('\n\n');
 }

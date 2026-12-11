@@ -207,10 +207,11 @@ export function IvMonthsPanel({ w, onDrill }) {
 
 // RECRUITERS — REQUIREMENTS AND RESULTS (founder 2026-12-04, the note): one row per recruiter; the requirements as they stand now, the rest in the
 // dashboard's date range (the Date range at the top: a day, a month, a year, From - To). Every number opens its list.
-const RW_COLS = [['reqAll', 'Assigned', 'Requirements naming them'], ['reqOpen', 'Open', 'Requirements still open'], ['reqClosed', 'Closed', 'Filled, closed or stopped'],
+export const RW_COLS = [['reqAll', 'Assigned', 'Requirements naming them'], ['reqOpen', 'Open', 'Requirements still open'], ['reqClosed', 'Closed', 'Filled, closed or stopped'],
   ['pf', 'Profiles', 'Different people they added in the dates (each person once)'], ['sh', 'Sent to client', 'Profiles sent to the client'], ['iv', 'Interviews', 'Interviews held'], ['sel', 'Selected', 'Selected (the day it was decided)'], ['jn', 'Joined', 'Joined, still working'], ['dr', 'Dropped', 'Left after joining or did not join']];
 export function RecWorkPanel({ w, onDrill }) {
   const [q, setQ] = useState('');
+  const [all, setAll] = useState(false);
   const rows = (w.rows || []).filter((r) => !q || `${r.name} ${r.seat || ''}`.toLowerCase().includes(q.toLowerCase()));
   const tot = (k) => rows.reduce((n, r) => n + (r[k] ? r[k].v : 0), 0);
   return (
@@ -223,7 +224,7 @@ export function RecWorkPanel({ w, onDrill }) {
             <tr><th>Recruiter</th>{RW_COLS.map(([k, l, t]) => <th key={k} className="num" title={t}>{l}</th>)}</tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
+            {(all || q ? rows : rows.slice(0, 10)).map((r) => (
               <tr key={`${r.name}${r.seat || ''}`}>
                 <td><b>{r.name}</b>{r.seat ? <span className="cell-muted">{` · ${r.seat}`}</span> : null}</td>
                 {RW_COLS.map(([k]) => <td key={k} className="num"><N v={r[k] && r[k].v} drill={r[k] && r[k].drill} onDrill={onDrill} tone={KIND_TONE[k]} /></td>)}
@@ -233,6 +234,7 @@ export function RecWorkPanel({ w, onDrill }) {
           </tbody>
         </table>
       </div>
+      {!q && rows.length > 10 && <div style={{ padding: '6px 12px' }}><button type="button" className="link-btn" onClick={() => setAll(!all)}>{all ? 'Show only 10' : `Show all ${fmt(rows.length)} recruiters`}</button></div>}
       <div className="av4-note" style={{ padding: '6px 12px 10px' }}>A requirement that names several recruiters counts for each of them, so the requirement totals add up to more than the requirements.</div>
     </Panel>
   );

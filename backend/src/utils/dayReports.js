@@ -67,7 +67,15 @@ const attended = (w) => !['Not yet held', 'Did not attend'].includes(w);
 // ---- the team lead's report of one day ------------------------------------------------------------------------------------------------------
 // the calls and the answers of a recruiter's day, as the team's sheet has them; and the Education lead's summary of who is ready
 const COUNTS = ['firstCount', 'secondCount', 'calls', 'conn', 'noconn', 'cInt', 'cNot', 'resp', 'back', 'rInt', 'rNot', 'cData'];
-const READY = ['done', 'wjDate', 'wjNoDate', 'salary', 'lf', 'le', 'nf', 'ne', 'interested', 'ivTom']; // the last two: the day's totals the lead types over TeamLink's own (2026-12-11)
+const READY = ['done', 'wjDate', 'wjNoDate', 'salary', 'lf', 'le', 'nf', 'ne', 'interested', 'ivTom', // the day's totals the lead types over TeamLink's own (2026-12-11)
+  // EVERY NUMBER OF THE REPORT (founder 2026-12-11: "ey department vallu, valla TLs edit cheskoni, enter cheskuney laaga vundali")
+  'white', 'shared', 'ivDone', 'selected', 'joined', 'onRoll', 'visiting'];
+const EVENTS = ['white', 'interested', 'shared', 'ivDone', 'selected', 'joined', 'onRoll', 'visiting']; // these add up over several days
+// ... and a recruiter's row of it: kept with the recruiter's typed day
+const SEATN = { interested: 'nInterested', shared: 'nShared', ivDone: 'nIvDone', joined: 'nJoined', willJoin: 'nWillJoin', processing: 'nProcessing' };
+const given = (v) => v !== undefined && v !== null && v !== '';
+// how many a lead's typed lines say: "M.Tech CSE - 3" counts 3, a line with no number 1 (the page counts them the same way)
+const linesCount = (t) => String(t || '').split('\n').map((x) => x.trim()).filter(Boolean).reduce((n, l) => { const m = /[-–:]\s*(\d{1,3})\s*$/.exec(l); return n + (m ? +m[1] : 1); }, 0);
 const TYPED = ['ready', 'white', 'interested', 'shared', 'ivDone', 'ivTom', 'selected', 'joined', 'onRoll', 'visiting'];
 // THE TEAM: the seats of the department and team whose lead seat this login holds (Education has two: EDU TL = Team A, EDU-TL = Team B), or held
 // last; a lead with no seat: the recruiters the Team page shows under them.
@@ -156,21 +164,23 @@ async function teamDay(user, q = {}, me = false) {
   const desk = DESK[t.dept] || [];
   // Education: the profile's own team (A / B); the other desks: their department's work, and whatever their recruiters do
   const rows = every.filter((x) => (me ? !!x.who.recruiter && ids.has(x.who.recruiter.userId) : t.letter ? x.isEdu && (x.eduTeam ? x.eduTeam === t.letter : !!x.who.recruiter && t.leads.includes(x.who.recruiter.userId)) : (x.who.recruiter && ids.has(x.who.recruiter.userId)) || desk.includes(x.wdept)));
-  const in1 = (d) => !!d && d >= from && d <= day;
-  const on = (ms) => !!ms && in1(H.istDayOf(ms));
-
-  const pick = {
-    interested: rows.filter((x) => !x.pre && (x.evs || []).some((e) => !e.from && e.actor && !e.imp && on(e.at))),
-    shared: rows.filter((x) => (x.evs || []).some((e) => CLIENT_SIDE.includes(e.to) && !(e.from && CLIENT_SIDE.includes(e.from)) && !e.imp && e.actor && on(e.at))),
-    ivDone: rows.filter((x) => !x.pre && x.a.interviewAt && H.liveInterview(x.a) && on(x.a.interviewAt) && attended(interviewWord(x, today, H))),
-    ivTom: rows.filter((x) => !x.pre && x.a.interviewAt && H.liveInterview(x.a) && H.istDayOf(x.a.interviewAt) === next),
-    selected: rows.filter((x) => on(SO.get(x.a.id))),
-    joined: rows.filter((x) => H.isJoined(x) && in1(H.joinDay(x))),
+  const visiting = (x) => /^(part ?time|visiting)$/i.test(x.a.rollStatus || ''); // a Part time joining is what the teams call Visiting
+  const pickOf = (d1, d2) => {
+    const in1 = (d) => !!d && d >= d1 && d <= d2;
+    const on = (ms) => !!ms && in1(H.istDayOf(ms));
+    const out = {
+      interested: rows.filter((x) => !x.pre && (x.evs || []).some((e) => !e.from && e.actor && !e.imp && on(e.at))),
+      shared: rows.filter((x) => (x.evs || []).some((e) => CLIENT_SIDE.includes(e.to) && !(e.from && CLIENT_SIDE.includes(e.from)) && !e.imp && e.actor && on(e.at))),
+      ivDone: rows.filter((x) => !x.pre && x.a.interviewAt && H.liveInterview(x.a) && on(x.a.interviewAt) && attended(interviewWord(x, today, H))),
+      ivTom: rows.filter((x) => !x.pre && x.a.interviewAt && H.liveInterview(x.a) && H.istDayOf(x.a.interviewAt) === next),
+      selected: rows.filter((x) => on(SO.get(x.a.id))),
+      joined: rows.filter((x) => H.isJoined(x) && in1(H.joinDay(x))),
+    };
+    out.onRoll = out.joined.filter((x) => /^on ?roll$/i.test(x.a.rollStatus || ''));
+    out.visiting = out.joined.filter(visiting);
+    return out;
   };
-  // a Part time joining is what the teams call Visiting
-  const visiting = (x) => /^(part ?time|visiting)$/i.test(x.a.rollStatus || '');
-  pick.onRoll = pick.joined.filter((x) => /^on ?roll$/i.test(x.a.rollStatus || ''));
-  pick.visiting = pick.joined.filter(visiting);
+  const pick = pickOf(from, day);
   const month = rows.filter((x) => { const d = H.joinDay(x); return H.isJoined(x) && d && d.slice(0, 7) === day.slice(0, 7) && d <= day; });
   const proc = rows.filter((x) => x.live && !x.pre && PROCESS.includes(x.a.stage) && !(x.na && x.na.dueStatus === 'stale') && x.who.recruiter && ids.has(x.who.recruiter.userId));
 
@@ -254,13 +264,43 @@ async function teamDay(user, q = {}, me = false) {
       return out;
     };
     typed.lines = put((v) => v.lines);
-    typed.work = Object.fromEntries([...new Set(all1.flatMap((v) => Object.keys(v.work || {})))].map((id) => [id, { ...put((v) => (v.work || {})[id]), next: ((typed.work || {})[id] || {}).next || '' }]));
+    const lastWork = typed.work || {};
+    typed.work = Object.fromEntries([...new Set(all1.flatMap((v) => Object.keys(v.work || {})))].map((id) => [id, { ...put((v) => (v.work || {})[id]), next: (lastWork[id] || {}).next || '', ...Object.fromEntries(Object.values(SEATN).map((k) => [k, (lastWork[id] || {})[k] ?? ''])) }]));
+  }
+  // THE NUMBERS THE LEAD TYPED OVER, on other days than the one shown: how far each is from TeamLink's own that day, so a week or a month adds up to what
+  // was typed (adj, seatAdj), and the month's joinings too (monthAdj: the days before this one; the day itself is added on the page as it is typed)
+  const adj = {};
+  const seatAdj = {};
+  let monthAdj = 0;
+  if (!me) {
+    const m1 = `${day.slice(0, 7)}-01`;
+    const days1 = []; for (let d = from < m1 ? from : m1; d <= day; d = addDays(d, 1)) days1.push(d);
+    const kept = new Map((await prisma.appSetting.findMany({ where: { key: { in: days1.map((d) => dayKey(user, d, t)) } } })).map((r) => [r.key, parse(r)]));
+    days1.forEach((d) => {
+      const v = kept.get(dayKey(user, d, t));
+      if (!v) return;
+      const seatTyped = Object.entries(v.work || {}).filter(([id, w]) => ids.has(id) && w && EVENTS.some((k) => SEATN[k] && given(w[SEATN[k]])));
+      if (!seatTyped.length && !EVENTS.some((k) => given((v.ready || {})[k]))) return;
+      const own = pickOf(d, d);
+      const bySeat = {}; // step -> what the recruiters' typed numbers add
+      seatTyped.forEach(([id, w]) => EVENTS.filter((k) => SEATN[k] && given(w[SEATN[k]])).forEach((k) => {
+        const n = num(w[SEATN[k]]) - own[k].filter(of(id)).length;
+        bySeat[k] = (bySeat[k] || 0) + n;
+        if (d >= from) { seatAdj[id] = seatAdj[id] || {}; seatAdj[id][k] = (seatAdj[id][k] || 0) + n; }
+      }));
+      EVENTS.forEach((k) => {
+        const full1 = given((v.ready || {})[k]);
+        const n = full1 ? num(v.ready[k]) - (own[k] || []).length - linesCount((v.lines || {})[k]) : bySeat[k] || 0;
+        if (d >= from) adj[k] = (adj[k] || 0) + n;
+        if (k === 'joined' && d >= m1 && (d < day || from < day)) monthAdj += full1 ? num(v.ready[k]) - own[k].length : n;
+      });
+    });
   }
   return {
     kind: me ? 'me' : 'team', from, day, today, next, team: t.dept, letter: t.letter, teams: t.teams, lead: user.name || '',
     items: Object.fromEntries(Object.entries(pick).map(([k, l]) => [k, l.map(card)])),
     month: month.map(card), seats,
-    ready, readyIds, typed: { lines: typed.lines || {}, work: typed.work || {}, ready: typed.ready || {}, by: typed.by || null, at: typed.at || null },
+    monthAdj, ready, readyIds, typed: { adj, seatAdj, lines: typed.lines || {}, work: typed.work || {}, ready: typed.ready || {}, by: typed.by || null, at: typed.at || null },
   };
 }
 async function saveTeamDay(user, body = {}) {
@@ -278,7 +318,7 @@ async function saveTeamDay(user, body = {}) {
     if (!ids.has(id) || !w || typeof w !== 'object') return;
     work[id] = { ...(work[id] || {}) };
     ['first', 'second', 'next', 'cands', 'respNote', 'cSrc'].forEach((k) => { if (typeof w[k] === 'string') work[id][k] = text(w[k], 6000); });
-    COUNTS.forEach((k) => { if (w[k] !== undefined) work[id][k] = w[k] === '' ? '' : num(w[k]); });
+    [...COUNTS, ...Object.values(SEATN)].forEach((k) => { if (w[k] !== undefined) work[id][k] = w[k] === '' ? '' : num(w[k]); });
   });
   const ready = { ...(cur.ready || {}) };
   READY.forEach((k) => { if (body.ready && body.ready[k] !== undefined) ready[k] = body.ready[k] === '' || body.ready[k] === null ? '' : num(body.ready[k]); });
@@ -441,7 +481,10 @@ async function bdeDay(user, q = {}) {
   // what each BDE did by phone / mail / WhatsApp on each day (typed)
   const typedRows = team.length ? await prisma.appSetting.findMany({ where: { OR: team.map((m) => ({ key: { gte: `bdeday.${m.id}.${from}`, lte: `bdeday.${m.id}.${to}` } })) } }) : [];
   const typed = typedRows.map((r) => { const [, id, day] = r.key.split('.'); const v = parse(r) || {}; return { b: id, d: day, calls: num(v.calls), mail: num(v.mail), wa: num(v.wa), ref: num(v.ref) }; });
+  // the numbers the BDE team lead typed over, by day and department
+  const nums = Object.fromEntries((await prisma.appSetting.findMany({ where: { key: { gte: `bdenum.${from}`, lte: `bdenum.${to}` } } })).map((r) => [r.key.slice('bdenum.'.length), parse(r) || {}]));
   return {
+    nums,
     kind: 'bde', from, to, today, team, items, agreements, oldUnsigned, noProfile, typed, statuses: AGR_STATUS,
     clients: clients.filter((c) => !signed(c)).map((c) => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name)),
   };
@@ -456,6 +499,18 @@ async function saveBdeDay(user, body = {}) {
   const out = { ...((await readKey(key)) || {}) };
   ['calls', 'mail', 'wa', 'ref'].forEach((k) => { if (body[k] !== undefined) out[k] = num(body[k]); });
   await write(user, key, out);
+  return { ok: true };
+}
+const BDENUM = ['agr', 'proc', 'req', 'iv', 'wait', 'sel', 'rej', 'mailYes', 'waYes', 'join'];
+async function saveBdeNums(user, body = {}) {
+  needBdeTl(user);
+  if (!okDay(body.day) || body.day > NA.todayIst()) throw bad('Pick today or an earlier day.');
+  if (!DEPTS.includes(body.dept)) throw bad('Pick the department.');
+  const key = `bdenum.${body.day}`;
+  const cur = (await readKey(key)) || {};
+  const mine = { ...(cur[body.dept] || {}) };
+  BDENUM.forEach((k) => { if (body.nums && body.nums[k] !== undefined) mine[k] = given(body.nums[k]) ? num(body.nums[k]) : ''; });
+  await write(user, key, { ...cur, [body.dept]: mine });
   return { ok: true };
 }
 async function saveAgreement(user, body = {}) {
@@ -528,6 +583,7 @@ async function report(user, q) {
 async function save(user, body = {}) {
   if (body.what === 'team') return saveTeamDay(user, body);
   if (body.what === 'bde') return saveBdeDay(user, body);
+  if (body.what === 'bdenum') return saveBdeNums(user, body);
   if (body.what === 'agreement') return saveAgreement(user, body);
   if (body.what === 'noprofile') return saveNoProfile(user, body);
   throw bad('Nothing to save.');

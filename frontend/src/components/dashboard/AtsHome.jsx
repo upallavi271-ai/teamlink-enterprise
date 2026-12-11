@@ -22,7 +22,7 @@ import { FacetSelect } from '../ui/ListPageHeader.jsx';
 import MultiSelect, { csvToList, listToCsv } from '../ats/MultiSelect.jsx'; // several values per filter (checkboxes)
 import DashboardExport from './DashboardExport.jsx';
 import { V3_WIDGETS, Cards } from './AtsHomeV3.jsx';
-import AtsV4 from './ats-v4/AtsV4.jsx';
+import AtsV4, { LEAD_LAYOUTS } from './ats-v4/AtsV4.jsx';
 import NewItems from './NewItems.jsx'; // the New button (2026-10-13)
 import { Icon } from '../atskit/AtsKit.jsx';
 import { can } from '../../permissions';
@@ -663,6 +663,9 @@ export default function AtsHome() {
   // only when asked for (or when one of them is in use)
   // ... and a TEAM LEAD'S page (founder 2026-12-11, the same words; TlHome.jsx)
   const simple = data ? ['recruiter', 'tl'].includes(data.layout) : !!user && (user.atsRole === 'RECRUITER' || (user.atsRole === 'TL' && !(user.workflow && user.workflow.bdeTl)));
+  // the company's dashboard (founder 2026-12-11): the same compact top, the topics under it (ats-v4/DashTabs.jsx)
+  const boss = data ? LEAD_LAYOUTS.includes(data.layout) : !!user && ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'ASSISTANT_MANAGER', 'STL'].includes(user.atsRole);
+  const tidy = simple || boss;
   const teamLead = simple && (data ? data.layout === 'tl' : user.atsRole === 'TL');
   const filtersOn = Object.keys({ ...extra, ...fp }).filter((k) => !['range', 'from', 'to'].includes(k) && ({ ...extra, ...fp })[k]).length;
   const showFilters = filtersOpen || filtersOn > 0 || f.range === 'custom';
@@ -703,12 +706,12 @@ export default function AtsHome() {
               ATS Dashboard
               {data && <span className="av4-scope">{data.title}{deptName ? ` · ${deptName}` : ''}</span>}
             </h1>
-            {!simple && <p className="av4-about">{(data && data.about) || 'Overview of your hiring, candidates, clients and team.'}</p>}
+            {!tidy && <p className="av4-about">{(data && data.about) || 'Overview of your hiring, candidates, clients and team.'}</p>}
             {hello}
           </div>
-          <div className={simple ? 'av4-tools rh-tools' : 'av4-tools'}>
-            {dashboardOfPicker}
-            {simple && (
+          <div className={tidy ? 'av4-tools rh-tools' : 'av4-tools'}>
+            {(!boss || showFilters || asUser) && dashboardOfPicker}
+            {tidy && (
               <>
                 <NewItems module="ats" />
                 <select aria-label="Dates" value={f.range || ''} onChange={(e) => setF({ ...f, range: e.target.value, from: '', to: '' })}>
@@ -723,15 +726,15 @@ export default function AtsHome() {
             {(!simple || teamLead) && showDept && (
               <MultiSelect label="Department" allLabel={deptAllText} value={joinDeptValue(f.department, extra.eduTeam)} onChange={pickDeptTeams} options={deptOptionsWithTeams(deptList.map((o) => ({ value: o.value, label: deptText(o) })), { show: hasEduTeams })} />
             )}
-            {(!simple || (teamLead && showFilters)) && <CandidatePick value={oneCand} onPick={setOneCand} />}
-            {(!simple || (teamLead && showFilters)) && data && data.mayExport && <DashboardExport url="/dashboard/ats/home/export" params={params} />}
+            {(!tidy || ((teamLead || boss) && showFilters)) && <CandidatePick value={oneCand} onPick={setOneCand} />}
+            {(!tidy || ((teamLead || boss) && showFilters)) && data && data.mayExport && <DashboardExport url="/dashboard/ats/home/export" params={params} />}
             <button type="button" className="btn btn-primary av4-refresh" onClick={() => setReload((n) => n + 1)} disabled={loading} title="Load the numbers again">
               <Icon name="refresh" size={15} /> {loading && data ? 'Refreshing…' : 'Refresh'}
             </button>
           </div>
         </header>
         {/* the daily reports are in Reports & Team > Daily reports, not here (founder 2026-12-11: "ee reports dashboard lo kaadu, reports lo pettu") */}
-        {(!simple || showFilters) && filterCards}
+        {(!tidy || showFilters) && filterCards}
         <DashGlance
           cand={oneCand || (extra.candidateId && !String(extra.candidateId).includes(',')
             ? { id: String(extra.candidateId), name: ((opts.candidateId || []).find((o) => o.value === extra.candidateId) || {}).label || 'Candidate' }
@@ -743,9 +746,9 @@ export default function AtsHome() {
           onCloseClient={() => setF({ ...f, clientId: '' })}
           onOpenProfile={(id) => setCand({ candidateId: id })}
         />
-        {!simple && <NewItems module="ats" />}
+        {!tidy && <NewItems module="ats" />}
         {/* the "Updates & reports" panel is gone from here (founder 2026-11-27): every update pops up on screen instead (UpdatesPopupStack), the bell keeps them */}
-        {data && !asUser && ownWork && !simple && <HomeWorkCards part={user.dailyReports ? 'work' : ''} />}
+        {data && !asUser && ownWork && !tidy && <HomeWorkCards part={user.dailyReports ? 'work' : ''} />}
         {ofBanner}
         {(f.department || extraChips.length > 0) && (
           <div className="av4-chips">
@@ -756,8 +759,8 @@ export default function AtsHome() {
         )}
         {error && <div className="notice red">{error}</div>}
         {!data && !error && <div className="small-muted">Loading your dashboard…</div>}
-        {data && !asUser && !simple && <RemindersGoingOutCard key={reload} />}
-        {!asUser && !(user && user.dailyReports) && <TeamReportCard user={user} />}
+        {data && !asUser && !tidy && <RemindersGoingOutCard key={reload} />}
+        {!asUser && !boss && !(user && user.dailyReports) && <TeamReportCard user={user} />}
         {data && (
           <AtsV4
             data={carry ? { ...data, carryOver: carry } : data}
