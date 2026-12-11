@@ -782,7 +782,7 @@ export default function RequirementDetail() {
               {r.jobDescription || r.description || '—'}
             </div>
           </div>
-          {!r.internal && <RequirementPositions requirementId={r.id} onChanged={() => { if (typeof load === 'function') load(); }} />}
+          {!r.internal && <RequirementPositions key={String(r.updatedAt)} requirementId={r.id} onChanged={() => { if (typeof load === 'function') load(); }} />}
         </div>
         <div>
           {/* Review #3 §4 — Assigned Team: TL and recruiters with their seat

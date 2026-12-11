@@ -47,15 +47,40 @@ export function Popup({ title, note = '', onClose, children }) {
   return createPortal(<Modal title={title} note={note} size="xwide" onClose={onClose} bodyStyle={{ maxHeight: '74vh', overflow: 'auto', padding: 0 }}>{children}</Modal>, document.body);
 }
 
+// Excel / CSV of the rows on the screen; only for a login that may download a dashboard list (the server checks again)
+export function ExportButtons({ title, head, rows }) {
+  const access = useAtsIoAccess();
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState('');
+  if (!access || !(access.exports || {}).dashboard) return null;
+  const save = async (format) => {
+    setBusy(format); setMsg('');
+    try {
+      const res = await api.post('/dashboard/ats/home/report-file', { format, title, headers: head, rows: rows.map((r) => r.cells.map(fullOf)) }, { responseType: 'blob' });
+      const m = /filename="?([^";]+)"?/.exec(res.headers?.['content-disposition'] || '');
+      const a = document.createElement('a');
+      a.href = window.URL.createObjectURL(res.data); a.download = (m && m[1]) || `report.${format}`; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => window.URL.revokeObjectURL(a.href), 2000);
+    } catch (e) {
+      let text = 'The file could not be made. Try again.';
+      try { const j = JSON.parse(await e.response.data.text()); if (j.error) text = j.error; } catch { /* keep the plain message */ }
+      setMsg(text);
+    } finally { setBusy(''); }
+  };
+  return (
+    <span className="hd-export">
+      {msg && <span className="hd-msg bad" role="status">{msg}</span>}
+      {[['xlsx', 'Excel'], ['csv', 'CSV']].map(([f, l]) => <button key={f} type="button" className="btn btn-sm" disabled={!!busy || !rows.length} onClick={() => save(f)} title={`Download this list as ${l}`}><span aria-hidden="true">⬇</span> {busy === f ? 'Preparing…' : l}</button>)}
+    </span>
+  );
+}
+
 // lines = what the team lead typed, when there are no names; children = anything more under the list
 export default function ListBox({ title, details, lines = [], none = 'Nothing in these days.', onClose, children = null }) {
   const { head, rows } = details;
-  const access = useAtsIoAccess();
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState({});
   const [page, setPage] = useState(1);
-  const [busy, setBusy] = useState('');
-  const [msg, setMsg] = useState(null);
   const words = q.trim().toLowerCase();
   const fits = (r, skip) => Object.entries(picked).every(([h, csv]) => h === skip || !csv || csvToList(csv).includes(textOf(r.cells[head.indexOf(h)])))
     && (!words || r.cells.some((v) => fullOf(v).toLowerCase().includes(words)));
@@ -72,25 +97,6 @@ export default function ListBox({ title, details, lines = [], none = 'Nothing in
   const narrowed = !!words || chips.length > 0;
   const at = Math.min(page, Math.max(1, Math.ceil(shown.length / PAGE)));
   const onPage = shown.slice((at - 1) * PAGE, at * PAGE);
-  const save = async (format) => {
-    setBusy(format); setMsg(null);
-    try {
-      const res = await api.post('/dashboard/ats/home/report-file', { format, title, headers: head, rows: shown.map((r) => r.cells.map(fullOf)) }, { responseType: 'blob' });
-      const m = /filename="?([^";]+)"?/.exec(res.headers?.['content-disposition'] || '');
-      const a = document.createElement('a');
-      a.href = window.URL.createObjectURL(res.data); a.download = (m && m[1]) || `report.${format}`; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => window.URL.revokeObjectURL(a.href), 2000);
-    } catch (e) {
-      let text = 'The file could not be made. Try again.';
-      try { const j = JSON.parse(await e.response.data.text()); if (j.error) text = j.error; } catch { /* keep the plain message */ }
-      setMsg(text);
-    } finally { setBusy(''); }
-  };
-  const exports = access && (access.exports || {}).dashboard ? (
-    <span className="hd-export">
-      {[['xlsx', 'Excel'], ['csv', 'CSV']].map(([f, l]) => <button key={f} type="button" className="btn btn-sm" disabled={!!busy || !shown.length} onClick={() => save(f)} title={`Download this list as ${l}`}><span aria-hidden="true">⬇</span> {busy === f ? 'Preparing…' : l}</button>)}
-    </span>
-  ) : null;
   return (
     <Popup title={title} note={rows.length ? (narrowed ? `${fmt(shown.length)} of ${fmt(rows.length)}` : `${fmt(rows.length)} in total`) : ''} onClose={onClose}>
       <div className="hd rp-list">
@@ -105,9 +111,8 @@ export default function ListBox({ title, details, lines = [], none = 'Nothing in
               panel={facets.length ? <>{facets.map((h) => <MultiSelect key={h} label={h} value={picked[h] || ''} onChange={(v) => pick(h, v)} options={optionsOf(h)} allLabel="All" />)}</> : null}
               chips={chips}
               onClearAll={narrowed ? clear : undefined}
-              right={exports}
+              right={<ExportButtons title={title} head={head} rows={shown} />}
             />
-            {msg && <div className="hd-msg bad" role="status">{msg}</div>}
           </div>
         )}
         {!rows.length && !lines.length && !children && <div className="hd-empty">{none}</div>}

@@ -6,6 +6,36 @@ import api from '../../api';
 // tracks the people placed against it and how many joined. The requirement's headcount stays the total. Backend: routes/clientDepth.js.
 // ---------------------------------------------------------------------------
 const err = (e, f) => e?.response?.data?.error || f;
+// WHAT IS TYPED: the yearly salary (CTC) in lakhs, as everywhere on the requirement form; it is stored in rupees
+const LAKH = 100000;
+export const positionRow = (p) => ({ ...(p && p.id ? { id: p.id } : {}), title: (p && p.title) || '', count: (p && p.count) || 1, ctcMin: p && p.ctcMin != null ? String(p.ctcMin / LAKH) : '', ctcMax: p && p.ctcMax != null ? String(p.ctcMax / LAKH) : '' });
+const rupees = (v) => (v === '' || v == null ? null : Math.round(Number(v) * LAKH));
+export const positionsToSave = (rows) => rows.map((p) => ({ id: p.id, title: String(p.title || '').trim(), count: Number(p.count), ctcMin: rupees(p.ctcMin), ctcMax: rupees(p.ctcMax) }));
+export const positionsTotal = (rows) => rows.reduce((a, p) => a + (Number(p.count) || 0), 0);
+// '' or what is wrong, in one sentence
+export function positionsProblem(rows) {
+  for (const [i, p] of rows.entries()) {
+    const name = String(p.title || '').trim();
+    if (!name) return `Positions: type the name of position ${i + 1}, or remove it.`;
+    if (!Number.isInteger(Number(p.count)) || Number(p.count) < 1) return `Positions: how many people for ${name}?`;
+    if (p.ctcMin !== '' && p.ctcMax !== '' && Number(p.ctcMin) > Number(p.ctcMax)) return `Positions: the lowest salary of ${name} is above the highest.`;
+  }
+  return '';
+}
+// the rows as they are typed: on the requirement page and inside the requirement form (founder 2026-12-11: "ee form lone positions fill chesela pettu")
+export function PositionRows({ rows, onChange }) {
+  const set = (i, patch) => onChange(rows.map((p, j) => (j === i ? { ...p, ...patch } : p)));
+  const cell = (label, input, width) => <label className="field" style={{ margin: 0, ...(width ? { width } : { flex: '1 1 220px' }) }}><span>{label}</span>{input}</label>;
+  return rows.map((p, i) => (
+    <div key={p.id || i} style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+      {cell('Position', <input value={p.title} placeholder="e.g. Mathematics Teacher" onChange={(e) => set(i, { title: e.target.value })} />)}
+      {cell('How many', <input type="number" min="1" value={p.count} onChange={(e) => set(i, { count: e.target.value })} />, 90)}
+      {cell('Salary from (₹ lakh)', <input type="number" min="0" step="any" value={p.ctcMin} placeholder="3" onChange={(e) => set(i, { ctcMin: e.target.value })} />, 150)}
+      {cell('Salary to (₹ lakh)', <input type="number" min="0" step="any" value={p.ctcMax} placeholder="4" onChange={(e) => set(i, { ctcMax: e.target.value })} />, 150)}
+      <button type="button" className="btn btn-sm btn-ghost" onClick={() => onChange(rows.filter((_, j) => j !== i))}>Remove</button>
+    </div>
+  ));
+}
 const inr = (n) => (n == null ? '' : `₹${Math.round(n).toLocaleString('en-IN')}`);
 
 export default function RequirementPositions({ requirementId, onChanged }) {
@@ -19,36 +49,30 @@ export default function RequirementPositions({ requirementId, onChanged }) {
   if (!data.positions.length && !data.canEdit) return null;
   async function save() {
     setBusy(true); setMsg('');
-    try { await api.put(`/ats-clients/requirements/${requirementId}/positions`, { positions: rows.map((p) => ({ id: p.id, title: p.title, count: Number(p.count), ctcMin: p.ctcMin === '' ? null : p.ctcMin, ctcMax: p.ctcMax === '' ? null : p.ctcMax })) }); await load(); if (onChanged) onChanged(); setMsg('Saved. The headcount is now the total of the positions.'); } catch (e) { setMsg(err(e, 'Could not save the positions.')); } finally { setBusy(false); }
+    const wrong = positionsProblem(rows);
+    if (wrong) { setMsg(wrong); setBusy(false); return; }
+    try { await api.put(`/ats-clients/requirements/${requirementId}/positions`, { positions: positionsToSave(rows) }); await load(); if (onChanged) onChanged(); setMsg('Saved. The headcount is now the total of the positions.'); } catch (e) { setMsg(err(e, 'Could not save the positions.')); } finally { setBusy(false); }
   }
   const editing = rows !== null;
   const list = editing ? rows : data.positions;
-  const set = (i, patch) => setRows((r) => r.map((p, j) => (j === i ? { ...p, ...patch } : p)));
   return (
     <div className="card section">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <h3 style={{ fontSize: 13, marginBottom: 8 }}>Positions{data.positions.length ? ` (${data.positions.length}) · headcount ${data.total}` : ''}</h3>
-        {data.canEdit && !editing && <button type="button" className="btn btn-sm" onClick={() => setRows(data.positions.length ? data.positions.map((p) => ({ ...p, ctcMin: p.ctcMin ?? '', ctcMax: p.ctcMax ?? '' })) : [{ title: '', count: 1, ctcMin: '', ctcMax: '' }])}>{data.positions.length ? 'Edit positions' : 'Add positions'}</button>}
+        {data.canEdit && !editing && <button type="button" className="btn btn-sm" onClick={() => setRows(data.positions.length ? data.positions.map(positionRow) : [positionRow()])}>{data.positions.length ? 'Edit positions' : 'Add positions'}</button>}
       </div>
       {!list.length && <div className="small-muted">One position. Add positions when this requirement is for different roles.</div>}
-      {list.map((p, i) => (editing ? (
-        <div key={p.id || i} style={{ display: 'flex', gap: 6, marginBottom: 6, flexWrap: 'wrap' }}>
-          <input placeholder="Position title" value={p.title} aria-label="Position title" onChange={(e) => set(i, { title: e.target.value })} />
-          <input type="number" min="1" style={{ width: 80 }} aria-label="Count" value={p.count} onChange={(e) => set(i, { count: e.target.value })} />
-          <input type="number" min="0" style={{ width: 120 }} placeholder="CTC from" aria-label="CTC from" value={p.ctcMin} onChange={(e) => set(i, { ctcMin: e.target.value })} />
-          <input type="number" min="0" style={{ width: 120 }} placeholder="CTC to" aria-label="CTC to" value={p.ctcMax} onChange={(e) => set(i, { ctcMax: e.target.value })} />
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setRows((r) => r.filter((_, j) => j !== i))}>Remove</button>
-        </div>
-      ) : (
+      {editing && <PositionRows rows={rows} onChange={setRows} />}
+      {!editing && list.map((p) => (
         <div key={p.id} style={{ display: 'flex', gap: 12, padding: '3px 0', flexWrap: 'wrap' }}>
           <b>{p.title}</b><span>{p.count} needed</span>
           {(p.ctcMin != null || p.ctcMax != null) && <span className="small-muted">{inr(p.ctcMin)} – {inr(p.ctcMax)}</span>}
           <span className="small-muted">{p.candidates} in process · {p.selected} selected · {p.joined} joined · {p.open} open</span>
         </div>
-      )))}
+      ))}
       {editing && (
         <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className="btn btn-sm" onClick={() => setRows((r) => [...r, { title: '', count: 1, ctcMin: '', ctcMax: '' }])}>+ Add a position</button>
+          <button type="button" className="btn btn-sm" onClick={() => setRows((r) => [...r, positionRow()])}>+ Add a position</button>
           <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save positions'}</button>
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => setRows(null)}>Cancel</button>
         </div>

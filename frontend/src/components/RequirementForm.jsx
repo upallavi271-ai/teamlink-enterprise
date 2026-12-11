@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../api';
 import Modal, { SectionHead } from './Modal.jsx';
+import { PositionRows, positionRow, positionsProblem, positionsToSave, positionsTotal } from './clients/RequirementPositions.jsx'; // the posts of one requirement (founder 2026-12-11)
 import Combo from './Combo.jsx';
 import { useJobLocations } from './jobs/jobLocations.js';
 import LocationPicker from './jobs/LocationPicker.jsx'; // places: list + Remote / Any + "Other (type it)" (2026-10-14)
@@ -317,6 +318,14 @@ export default function RequirementForm({
   }, []);
   const departments = allDepts || deptOptions(user);
   const editing = mode === 'edit';
+  const [posRows, setPosRows] = useState([]);
+  const [posTouched, setPosTouched] = useState(false);
+  useEffect(() => {
+    if (!editing || !requirement?.id || requirement.internal) return undefined;
+    let live = true;
+    api.get(`/ats-clients/requirements/${requirement.id}/positions`).then((r) => { if (live) setPosRows((r.data.positions || []).map(positionRow)); }).catch(() => {});
+    return () => { live = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const atsRole = productRole(user, 'ats');
   // Agreement steps are the Admin's (clients / Agreement Lifecycle); the
   // client record is the client desk's. The gate message says who does what.
@@ -488,6 +497,11 @@ export default function RequirementForm({
       postingSources: (sitesOverride || sitesToSave()).length ? (sitesOverride || sitesToSave()).join(', ') : 'None',
     };
   }
+  // THE POSITIONS of the requirement, filled in this form (founder 2026-12-11): each post with how many and its salary. With any, the openings are their total.
+  async function savePositions(jobId) {
+    if (!posTouched || internal || !jobId) return '';
+    try { await api.put(`/ats-clients/requirements/${jobId}/positions`, { positions: positionsToSave(posRows) }); return ''; } catch (e) { return e.response?.data?.error || 'Please try again.'; }
+  }
   // Save & Post: the boards are handled one by one in the Post step (logins, switch, dry run); only our own sites go out with the save.
   const ownSites = () => sitesToSave().filter((n) => OWN_SITE_NAMES.includes(n));
   const expectLive = internal || (!!selectedClient && agreementIsActive(selectedClient.agreementStatus));
@@ -530,9 +544,12 @@ export default function RequirementForm({
     else save('create', {}, true);
   }
 
+  const setPositions = (rows) => { setPosRows(rows); setPosTouched(true); if (rows.length) set({ openings: positionsTotal(rows) || 1 }); };
   async function save(kind, extra = {}, sending = false) { // kind: draft | create (saved, not posted) | post (saved, then the Post step). B9.1: extra = { duplicateOverride, duplicateReason }. sending: a BDE's Send to team leads
     if (saving || busy.current) return;
     setError('');
+    const wrongPos = internal ? '' : positionsProblem(posRows);
+    if (wrongPos) { setError(wrongPos); return; }
     const found = formProblems(form, { kind: kind === 'draft' ? 'draft' : 'post', internal, editing: false });
     showProblems(found);
     if (found.length) return;
@@ -545,6 +562,8 @@ export default function RequirementForm({
       const ownAfter = kind === 'post' && expectLive ? ownSites() : [];
       const res = await api.post('/requirements', { ...payload(kind === 'draft' ? 'DRAFT' : 'OPEN', sites), ...extra }, { headers: { 'Idempotency-Key': onceKey.current } });
       const isLive = ['OPEN', 'RECRUITER_ASSIGNED', 'SOURCING', 'CANDIDATES_AVAILABLE'].includes(res.data?.status);
+      const posErr = await savePositions(res.data?.id);
+      if (posErr) { setError(`The requirement is saved, but its positions could not be saved: ${posErr}`); return; }
       const textErr = res.data?.id ? await saveTexts(res.data.id, kind) : '';
       if (textErr) { setError(`The requirement is saved, but its text could not be saved: ${textErr} Open the requirement and use Edit template, then post it.`); return; }
       let posting = null;
@@ -573,6 +592,8 @@ export default function RequirementForm({
   async function saveEdit(extra = {}, thenOpen = false, thenPost = false) {
     if (saving || busy.current) return;
     setError('');
+    const wrongPos = internal ? '' : positionsProblem(posRows);
+    if (wrongPos) { setError(wrongPos); return; }
     const found = formProblems(form, { kind: thenOpen || thenPost ? 'post' : (requirement?.status === 'DRAFT' ? 'draft' : 'edit'), internal, editing: true });
     showProblems(found);
     if (found.length) return;
@@ -600,6 +621,8 @@ export default function RequirementForm({
     }
     try {
       const res = await api.put(`/requirements/${requirement.id}`, { ...body, ...extra });
+      const posErr = await savePositions(requirement.id);
+      if (posErr) { setError(`The requirement is saved, but its positions could not be saved: ${posErr}`); return; }
       let job = res.data;
       let opened = null;
       if (thenOpen) {
@@ -868,7 +891,7 @@ export default function RequirementForm({
                 />
                 <label className={`field${ff('openings')}${miss('openings')}`}>
                   <span>Number of openings{ft('openings')}<Help text="How many people the client wants for this requirement. 3 openings = 3 people can join." /></span>
-                  <input type="number" min="1" value={form.openings} onChange={(e) => set({ openings: e.target.value })} />
+                  <input type="number" min="1" value={form.openings} disabled={!internal && posRows.length > 0} title={!internal && posRows.length > 0 ? 'The total of the positions below' : undefined} onChange={(e) => set({ openings: e.target.value })} />
                 </label>
                 <label className="field">
                   <span>Priority</span>
@@ -886,7 +909,13 @@ export default function RequirementForm({
                   <input type="date" value={form.closingDate} onChange={(e) => set({ closingDate: e.target.value })} />
                 </label>
               </div>
-
+              {!internal && (
+                <div id="rf-positions" style={{ marginTop: 12 }}>
+                  <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>Positions<Help text="Only when this requirement is for different posts, e.g. 1 Mathematics Teacher and 1 Physics Teacher. Salary (CTC) is for one year, in lakhs: 3 = ₹3,00,000. The number of openings then becomes their total." /></div>
+                  <PositionRows rows={posRows} onChange={setPositions} />
+                  <button type="button" className="btn btn-sm" onClick={() => setPositions([...posRows, positionRow()])}>+ Add a position</button>
+                </div>
+              )}
             </ReqSection>
 
             {!internal && (

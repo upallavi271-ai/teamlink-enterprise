@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api';
-import ListBox, { pill } from '../../components/dashboard/ListBox.jsx';
+import ListBox, { ExportButtons, pill } from '../../components/dashboard/ListBox.jsx';
 import { CopyBtn, URL as REPORT_URL, dmy, fail, istToday, nice, plus } from '../../components/dashboard/DayReport.jsx';
 
 // GREEN START RESPONSES (founder 2026-12-10: "green start responses ani oka tab undali reports lo"): for each recruiter and BDE the promotions they
@@ -107,17 +107,22 @@ export default function GreenStartResponses() {
   const tabs = [['', 'All responses', sumOf(shown, 'responses')], ['waiting', 'Waiting for reply', sumOf(shown, 'waiting')], ['answered', 'Replies given', sumOf(shown, 'answered')], ['yes', 'Interested', sumOf(shown, 'yes')], ['no', 'Not interested', sumOf(shown, 'no')],
     ['promos', 'Promotions', sumOf(shown, 'promos')], ...(bde ? [['process', 'Agreements on process', sumOf(shown, 'process')]] : [])];
   const manyPeople = !person && !d.own;
+  // a list as a table: of kind (what LIST holds), p = one person only
+  const tableOf = (kind, p, keep = () => true) => {
+    const of = (l) => l.filter((x) => (!p || (x.b ? x.b === p.id : x.by === p.name)) && keep(x));
+    if (kind === 'promos') return { head: ['Promotion', 'Recruiter', 'Date', 'Data', 'Success', 'Delivered', 'Read', 'Fail'], rows: of(lists.promos).map((x) => ({ key: x.id, cells: [{ text: x.name, small: x.why }, x.by, nice(x.d), ...['data', 'sent', 'delivered', 'read', 'failed'].map((k) => n0(x[k]))] })) };
+    if (kind === 'process') return { head: ['Client', 'BDE', 'Status', 'Days so far', 'Expected to confirm', 'Note'], rows: of(lists.process).map((a) => ({ key: a.id || a.clientId, cells: [{ text: a.name, to: a.clientId ? `/clients/${a.clientId}` : null }, a.by, pill(a.status), a.days === 1 ? '1 day' : `${a.days} days`, a.expectedOn ? nice(a.expectedOn) : '', a.note] })) };
+    const f = (x) => (kind === 'answered' ? x.answeredAt : kind === 'waiting' ? !x.answeredAt : kind ? x.said === kind : true);
+    return { head: ['Name', 'Mobile', 'What they wrote', bde && depts.length === 1 ? 'BDE' : 'Recruiter', 'Status', 'Wrote on', 'Our reply'], rows: of(lists.people).filter(f).map((x) => ({ key: x.id, cells: [x.name ? { text: x.name } : '', x.phone, x.words, x.by, pill(SAID[x.said]), when(x.at), x.answeredAt ? when(x.answeredAt) : pill('Waiting')] })) };
+  };
   const boxOf = () => {
     const p = box.id ? d.people.find((x) => x.id === box.id) : null;
-    const of = (l) => l.filter((x) => !p || (x.b ? x.b === p.id : x.by === p.name));
-    const kind = LIST[box.k];
-    const name = (bde ? [...COLS, PROCESS] : COLS).find(([k]) => k === box.k)[1];
-    const title = p || who ? `${p ? p.name : who}: ${name}` : name;
-    if (kind === 'promos') return { title, details: { head: ['Promotion', 'Recruiter', 'Date', 'Data', 'Success', 'Delivered', 'Read', 'Fail'], rows: of(lists.promos).map((x) => ({ key: x.id, cells: [{ text: x.name, small: x.why }, x.by, nice(x.d), ...['data', 'sent', 'delivered', 'read', 'failed'].map((k) => n0(x[k]))] })) } };
-    if (kind === 'process') return { title, details: { head: ['Client', 'BDE', 'Status', 'Days so far', 'Expected to confirm', 'Note'], rows: of(lists.process).map((a) => ({ key: a.id || a.clientId, cells: [{ text: a.name, to: a.clientId ? `/clients/${a.clientId}` : null }, a.by, pill(a.status), a.days === 1 ? '1 day' : `${a.days} days`, a.expectedOn ? nice(a.expectedOn) : '', a.note] })) } };
-    const f = (x) => (kind === 'answered' ? x.answeredAt : kind === 'waiting' ? !x.answeredAt : kind ? x.said === kind : true);
-    return { title, details: { head: ['Name', 'Mobile', 'What they wrote', bde && depts.length === 1 ? 'BDE' : 'Recruiter', 'Status', 'Wrote on', 'Our reply'], rows: of(lists.people).filter(f).map((x) => ({ key: x.id, cells: [x.name ? { text: x.name } : '', x.phone, x.words, x.by, pill(SAID[x.said]), when(x.at), x.answeredAt ? when(x.answeredAt) : pill('Waiting')] })) } };
+    const name = [...COLS, PROCESS].find(([k]) => k === box.k)[1];
+    return { title: p || who ? `${p ? p.name : who}: ${name}` : name, details: tableOf(LIST[box.k], p) };
   };
+  // the list on the page as it is shown (the tab and the search), for Excel / CSV - every row, not only the 400 drawn
+  const sheet = tableOf(list, null, (x) => (list === 'process' ? true : list === 'promos' ? hit(x.name, x.by) : hit(x.name, x.phone, x.words, x.by)));
+  const sheetName = `Green Start ${(tabs.find(([k]) => k === list) || tabs[0])[1]}${who ? ` - ${who}` : ''} ${d.from === d.to ? dmy(d.from) : `${dmy(d.from)} to ${dmy(d.to)}`}`;
   return (
     <div>
       <div className="page-head">
@@ -187,7 +192,10 @@ export default function GreenStartResponses() {
           <div className="dr-bar">
             {tabs.map(([k, l, c]) => <button key={k || 'all'} type="button" className={`btn btn-sm${list === k ? ' btn-primary' : ''}`} aria-pressed={list === k} onClick={() => { setList(k); setForm(null); }}>{l} ({n0(c)})</button>)}
           </div>
-          {list !== 'process' && <div className="dr-bar"><input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search name, number or words" aria-label="Search" /></div>}
+          <div className="dr-bar">
+            {list !== 'process' && <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search name, number or words" aria-label="Search" />}
+            <ExportButtons title={sheetName} head={sheet.head} rows={sheet.rows} />
+          </div>
         </div>
         {list === 'promos' && (
           <div className="dr-scroll dr-tall">
