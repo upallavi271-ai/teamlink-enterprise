@@ -66,8 +66,8 @@ const attended = (w) => !['Not yet held', 'Did not attend'].includes(w);
 
 // ---- the team lead's report of one day ------------------------------------------------------------------------------------------------------
 // the calls and the answers of a recruiter's day, as the team's sheet has them; and the Education lead's summary of who is ready
-const COUNTS = ['firstCount', 'secondCount', 'calls', 'conn', 'noconn', 'cInt', 'cNot', 'resp', 'back', 'rInt', 'rNot'];
-const READY = ['done', 'wjDate', 'wjNoDate', 'salary', 'lf', 'le', 'nf', 'ne'];
+const COUNTS = ['firstCount', 'secondCount', 'calls', 'conn', 'noconn', 'cInt', 'cNot', 'resp', 'back', 'rInt', 'rNot', 'cData'];
+const READY = ['done', 'wjDate', 'wjNoDate', 'salary', 'lf', 'le', 'nf', 'ne', 'interested', 'ivTom']; // the last two: the day's totals the lead types over TeamLink's own (2026-12-11)
 const TYPED = ['ready', 'white', 'interested', 'shared', 'ivDone', 'ivTom', 'selected', 'joined', 'onRoll', 'visiting'];
 // THE TEAM: the seats of the department and team whose lead seat this login holds (Education has two: EDU TL = Team A, EDU-TL = Team B), or held
 // last; a lead with no seat: the recruiters the Team page shows under them.
@@ -277,7 +277,7 @@ async function saveTeamDay(user, body = {}) {
   Object.entries((body.work && typeof body.work === 'object' && body.work) || {}).forEach(([id, w]) => {
     if (!ids.has(id) || !w || typeof w !== 'object') return;
     work[id] = { ...(work[id] || {}) };
-    ['first', 'second', 'next', 'cands', 'respNote'].forEach((k) => { if (typeof w[k] === 'string') work[id][k] = text(w[k], 6000); });
+    ['first', 'second', 'next', 'cands', 'respNote', 'cSrc'].forEach((k) => { if (typeof w[k] === 'string') work[id][k] = text(w[k], 6000); });
     COUNTS.forEach((k) => { if (w[k] !== undefined) work[id][k] = w[k] === '' ? '' : num(w[k]); });
   });
   const ready = { ...(cur.ready || {}) };

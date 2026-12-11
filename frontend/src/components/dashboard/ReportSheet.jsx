@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import ListBox, { candDetails, pill } from './ListBox.jsx';
-import { CandRows, CopyBtn, READY, bdeText, dayWord, dmy, groupBy, medLine, nice, plus, readyOf, subjectOf, teamName, teamText, typedCount, typedLines } from './DayReport.jsx';
+import { CallsSheet, CandRows, CopyBtn, READY, bdeText, countOf, dayWord, dmy, groupBy, medLine, nice, plus, readyOf, subjectOf, teamName, teamText, typedCount, typedLines } from './DayReport.jsx';
 
 // THE REPORTS AS THE TEAMS SEND THEM TO SIR (founder 2026-12-10: "dept wise sir ki pampinche reports ichanu, vaallu regular ga sir ki adhe format lo
 // pampistharu, same alage design cheyyi ... clumsy ga, messy ga undakudadu"): one clean sheet a team, the same headings in the same order as their
@@ -77,7 +77,7 @@ export function TeamSheet({ d, lead, onOpen }) {
   const t = d.from < d.day ? '' : 'Today ';
   const month = MONTHS[+d.day.slice(5, 7) - 1];
   const of = (k) => d.items[k] || [];
-  const n = (k) => of(k).length + typedCount(typed.lines[k]);
+  const n = (k) => countOf(d, typed, k);
   const extra = (k) => typedLines(typed.lines[k]).map((x) => [x, null]);
   const row = (k, label, by) => <Row key={k} label={label} n={n(k)} lines={[...tally(of(k), by), ...extra(k)]} details={candDetails(of(k), { iv: /^iv/.test(k) })} />;
   const byClient = (x) => `${x.client}${x.visiting ? ' (Visiting)' : ''}`;
@@ -151,32 +151,25 @@ export function MySheet({ d }) {
   );
 }
 
-// each recruiter's own numbers: the profiles and the calls the team lead typed (Green Start has its own tab; founder 2026-12-11)
+// each recruiter's own numbers (Green Start has its own tab, the calls their own sheet below; founder 2026-12-11)
 function ByRecruiter({ d }) {
   const [open, setOpen] = useState(null); // { id: a recruiter's | '' = all, key: the column }
   const mine = (k) => (s) => (d.items[k] || []).filter((x) => x.rid === s.id).length;
-  const w = (k) => (s) => +((d.typed.work[s.id] || {})[k]) || 0;
   // what is behind a number: of the recruiters picked
   const items = (k) => (seats) => candDetails((d.items[k] || []).filter((x) => seats.some((s) => s.id === x.rid)), { iv: k === 'ivDone' });
-  const calls = (seats) => ({
-    head: ['Recruiter', 'Total', 'Connected', 'Not connected', 'Interested', 'Not interested'],
-    rows: seats.filter((s) => w('calls')(s) || w('conn')(s) || w('cInt')(s)).map((s) => ({ key: s.id, cells: [s.name, ...['calls', 'conn', 'noconn', 'cInt', 'cNot'].map((k) => n0(w(k)(s)))] })),
-  });
   const flat = (k) => (seats) => candDetails(seats.flatMap((s) => s[k]), { note: true });
   const GROUPS = [
     ['Profiles', [['Interested', mine('interested'), items('interested')], ['Shared', mine('shared'), items('shared')], ['Interviews', mine('ivDone'), items('ivDone')], ['Joined', mine('joined'), items('joined')], ['Will join', (s) => s.willJoin.length, flat('willJoin')], ['Processing', (s) => s.processing.length, flat('processing')]]],
-    ['Calls', [['Total', w('calls'), calls], ['Connected', w('conn'), calls], ['Interested', w('cInt'), calls]]],
   ].map(([l, c]) => [l, c.map(([a, f, of]) => [a, f, { key: `${l}: ${a}`, of }])]);
   const cols = GROUPS.flatMap(([, c]) => c.map((x, i) => [x[0], x[1], i === 0, x[2]]));
   const num = (v, id, col) => <button type="button" className="rp-in" aria-expanded={!!open && open.id === id && open.key === col.key} title="Show the details" onClick={() => setOpen(open && open.id === id && open.key === col.key ? null : { id, key: col.key })}>{n0(v)}</button>;
   const col = open && cols.map((c) => c[3]).find((c) => c.key === open.key);
   const who = open && d.seats.find((x) => x.id === open.id);
   return (
-    <Sheet title="Recruiter wise" sub="Calls are the numbers the team lead types.">
+    <Sheet title="Recruiter wise">
       <div className="dr-scroll">
         <table className="rp-t rp-wide">
           <thead>
-            <tr><th />{GROUPS.map(([l, c]) => <th key={l} colSpan={c.length} className="rp-group">{l}</th>)}</tr>
             <tr><th>Recruiter</th>{cols.map(([l, , first], i) => <th key={i} className={first ? 'rp-first' : ''}>{l}</th>)}</tr>
           </thead>
           <tbody>
@@ -219,6 +212,7 @@ export function TeamFull({ d, lead }) {
         )}
       </div>
       <ByRecruiter d={d} />
+      <Sheet title="Calls" sub="The numbers the team lead types"><div className="rp-row"><div className="dr dr-plain"><CallsSheet d={d} typed={d.typed} /></div></div></Sheet>
       <Sheet title="Will joins and processing profiles" sub="Press a recruiter to see the candidates with their details and notes">
         {d.seats.map((s) => {
           const more = typedLines((d.typed.work[s.id] || {}).cands);

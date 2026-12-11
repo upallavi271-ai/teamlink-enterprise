@@ -46,6 +46,17 @@
 .dr-form .dr-wide { grid-column: span 2; }
 .dr-clients { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
 @media (max-width: 720px) { .dr-3 { grid-template-columns: 1fr; } .dr-form .dr-wide { grid-column: auto; } .dr-bar input[type="search"] { width: 100%; } }
+.dr-two { grid-template-columns: repeat(2, minmax(170px, 240px)) auto auto; }
+@media (max-width: 720px) { .dr-two { grid-template-columns: 1fr 1fr; } }
+/* the calls, as the team's Excel sheet */
+.dr-xbar { justify-content: flex-end; }
+.dr-xbar .dr-soft { margin-right: auto; }
+.dr-x { width: 100%; border-collapse: collapse; font-size: 13px; background: #fff; }
+.dr-x th, .dr-x td { padding: 5px 8px; text-align: left; border: 1px solid #d4d4d4; }
+.dr-x thead th, .dr .dr-x thead th { background: #ffff00; color: #111; font-size: 12.5px; font-weight: 700; letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.dr-x .n { text-align: right; font-variant-numeric: tabular-nums; }
+.dr-x .dr-xday td, .dr-x tfoot td { font-weight: 700; }
+.dr-x .dr-src { width: 170px; }
 /* Reports & Team > Green Start responses */
 .dr-bar select.gs-who { width: 230px; }
 .gs-list { max-height: 620px; overflow-y: auto; }

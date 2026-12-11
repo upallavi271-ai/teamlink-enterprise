@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import api from '../../api';
 import MultiSelect from '../ats/MultiSelect.jsx';
 import { copyText } from '../jobdist/distKit.js';
-import ListBox, { Popup, candDetails, pill } from './ListBox.jsx';
+import ListBox, { ExportButtons, Popup, candDetails, pill } from './ListBox.jsx';
 import './dayReport.css';
 
 // A LEAD'S OWN DAILY REPORT, on Reports & Team > Daily reports since 2026-12-11 (it was at the top of their dashboard) (founder 2026-12-10: the report the team leads send sir on WhatsApp every evening - "simple ga
@@ -42,6 +42,12 @@ export const typedLines = (t) => String(t || '').split('\n').map((x) => x.trim()
 // "M.Tech CSE - 3" counts 3, a line with no number counts 1
 const lineCount = (l) => { const m = /[-–:]\s*(\d{1,3})\s*$/.exec(l); return m ? +m[1] : 1; };
 export const typedCount = (t) => typedLines(t).reduce((n, l) => n + lineCount(l), 0);
+// a number of one day: the one the team lead typed for it, else TeamLink's own with the typed lines (founder 2026-12-11: "number typing pettu")
+export const countOf = (d, typed, k) => {
+  const own = (d.items[k] || []).length + typedCount((typed.lines || {})[k]);
+  const v = (typed.ready || {})[k];
+  return ['interested', 'ivTom'].includes(k) && !(d.from && d.from < d.day) && v !== undefined && v !== null && v !== '' ? +v : own;
+};
 const short = (v) => String(v || '').replace(/\s+/g, ' ').trim();
 export const subjectOf = (x) => [short(x.qual), short(x.spec)].filter(Boolean).join(' ') || short(x.job);
 export const placeOf = (x) => [short(x.client), short(x.loc)].filter(Boolean).join(' - ');
@@ -57,7 +63,7 @@ export function teamText(d, typed) {
   return d.from && d.from < d.day ? text.replace(/Today /g, '') : text;
 }
 function teamText1(d, typed) {
-  const n = (k) => (d.items[k] || []).length + typedCount(typed.lines[k]);
+  const n = (k) => countOf(d, typed, k);
   const edu = /education/i.test(d.team);
   const monthWord = MONTHS[+d.day.slice(5, 7) - 1];
   const by = (list, f) => groupBy(list, f).map(([k, l]) => `${k} - ${l.length}`);
@@ -208,6 +214,52 @@ function NumGrid({ seats, cols, typed, setWork, mayEdit, extra }) {
     </div>
   );
 }
+// THE CALLS IN THE TEAM'S OWN EXCEL SHEET (founder 2026-12-11: "ee format lo undali, calls dhi"): yellow headings, the day in bold, one row a
+// position - Position, Recruiter name, Date, Source of data, Data count, then the calls. setWork = the team lead types in it; else it is read.
+const longDay = (x) => `${+x.slice(8, 10)} ${MONTHS[+x.slice(5, 7) - 1]} ${x.slice(0, 4)}`;
+const CALLCOLS = [['cData', 'Data count'], ...CALLS];
+export function CallsSheet({ d, typed, setWork = null }) {
+  const of = (s) => typed.work[s.id] || {};
+  const day = d.from && d.from < d.day ? `${nice(d.from)} to ${longDay(d.day)}` : longDay(d.day);
+  const sum = (k) => d.seats.reduce((n, s) => n + (+of(s)[k] || 0), 0);
+  const src = (s) => typedLines(of(s).cSrc).join(', ');
+  const paste = (si, ci) => (e) => {
+    const t = e.clipboardData.getData('text');
+    if (!/[\t\n]/.test(t.trim())) return;
+    e.preventDefault();
+    t.replace(/\r/g, '').split('\n').filter((l) => l.trim()).forEach((l, i) => {
+      const cells = l.split('\t');
+      const named = /[a-z]/i.test(cells[0]);
+      const s = named ? d.seats.find((x) => x.name.split(/[ .]+/).some((w) => w.length > 2 && near(w, cells[0])) || x.label.replace(/\W/g, '').toLowerCase() === cells[0].replace(/\W/g, '').toLowerCase()) : d.seats[si + i];
+      (named ? cells.slice(1) : cells).forEach((v, j) => { const c = CALLCOLS[(named ? 0 : ci) + j]; if (s && c && /^\s*\d+\s*$/.test(v)) setWork(s.id, c[0], v.trim()); });
+    });
+  };
+  const head = ['Position', 'Recruiter name', 'Date', 'Source of data', ...CALLCOLS.map(([, l]) => l)];
+  const rows = d.seats.map((s) => ({ key: s.id, cells: [s.label, s.name, day, src(s), ...CALLCOLS.map(([k]) => +of(s)[k] || 0)] }));
+  return (
+    <>
+      <div className="dr-bar dr-xbar">{setWork && <span className="dr-soft">Type the numbers, or copy them from Excel and paste into the first box.</span>}<CopyBtn label="Copy calls" make={() => callsText(d, typed)} /><ExportButtons title={`${teamName(d)} calls ${dayWord(d)}`} head={head} rows={rows} /></div>
+      <div className="dr-scroll">
+        <table className="dr-x">
+          <thead><tr>{head.map((h, i) => <th key={h} className={i > 3 ? 'n' : ''}>{h}</th>)}</tr></thead>
+          <tbody>
+            <tr className="dr-xday"><td colSpan={head.length}>{day}</td></tr>
+            {d.seats.map((s, si) => (
+              <tr key={s.id}>
+                <td className="dr-nw">{s.label}</td><td className="dr-nw">{s.name}</td><td className="dr-nw">{day}</td>
+                <td>{setWork ? <input type="text" className="dr-src" value={of(s).cSrc || ''} aria-label={`${s.name}: Source of data`} onChange={(e) => setWork(s.id, 'cSrc', e.target.value)} /> : src(s)}</td>
+                {CALLCOLS.map(([k, l], ci) => (
+                  <td key={k} className="n">{setWork ? <input type="text" inputMode="numeric" className="dr-n" value={has(of(s)[k]) ? of(s)[k] : ''} aria-label={`${s.name}: ${l}`} onPaste={paste(si, ci)} onChange={(e) => setWork(s.id, k, e.target.value.replace(/\D/g, '').slice(0, 5))} /> : (of(s)[k] ? Number(of(s)[k]).toLocaleString('en-IN') : '')}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+          <tfoot><tr><td colSpan={4}>Total</td>{CALLCOLS.map(([k]) => <td key={k} className="n">{sum(k).toLocaleString('en-IN')}</td>)}</tr></tfoot>
+        </table>
+      </div>
+    </>
+  );
+}
 // the WhatsApp campaigns of the day: Omni-Channel's own counts, nothing to type
 function Campaigns({ c, whoHead, who, dates = false }) {
   if (!c) return <div className="dr-soft">Reading the campaigns…</div>;
@@ -290,7 +342,7 @@ export function TeamDay({ d, reload, mayEdit, asUser = '', onDirty, onSaved }) {
   };
   const med = !/education/i.test(d.team);
   const tiles = med ? [['white', 'White start interested'], ...TILES] : TILES;
-  const n = (k) => (d.items[k] || []).length + typedCount(typed.lines[k]);
+  const n = (k) => countOf(d, typed, k);
   const list = open === 'month' ? d.month : (d.items[open] || []);
   const area = (label, v, on, rows = 3, hint = '') => (
     <label className="dr-area"><span>{label}</span><textarea rows={rows} value={v || ''} placeholder={hint} onChange={(e) => on(e.target.value)} readOnly={!mayEdit} /></label>
@@ -309,6 +361,13 @@ export function TeamDay({ d, reload, mayEdit, asUser = '', onDirty, onSaved }) {
         <button type="button" className={`dr-tile${open === 'month' ? ' on' : ''}`} aria-pressed={open === 'month'} onClick={() => setOpen(open === 'month' ? '' : 'month')}>
           <b>{d.month.length}</b><span>{MONTHS[+d.day.slice(5, 7) - 1]} joinings</span>
         </button>
+      </div>
+      <div className="dr-form dr-two">
+        {[['interested', 'Today Total Team Interested'], ['ivTom', `${d.next !== plus(d.day, 1) ? nice(d.next) : 'Tomorrow'} Interviews Scheduled`]].map(([k, l]) => (
+          <label key={k}>{l}<input type="text" inputMode="numeric" value={has((typed.ready || {})[k]) ? typed.ready[k] : ''} placeholder={String(countOf(d, { ...typed, ready: {} }, k))} title="The grey number is TeamLink's own. Type over it only if it is different." readOnly={!mayEdit} onChange={(e) => setReady(k, e.target.value.replace(/\D/g, '').slice(0, 5))} /></label>
+        ))}
+        {mayEdit && dirty && <button type="button" className="btn btn-sm btn-primary" onClick={save}>Save</button>}
+        {msg && !tab && <span className={msg === 'Saved' ? 'dr-ok' : 'dr-bad'}>{msg}</span>}
       </div>
       {open && (
         <ListBox
@@ -365,8 +424,7 @@ export function TeamDay({ d, reload, mayEdit, asUser = '', onDirty, onSaved }) {
       )}
       {tab === 'calls' && (
         <div className="dr-box">
-          <div className="dr-bar"><CopyBtn label="Copy calls" make={() => callsText(d, typed)} /><span className="dr-soft">Type the numbers, or copy them from the Excel sheet and paste into the first box.</span></div>
-          <NumGrid seats={d.seats} cols={CALLS} typed={typed} setWork={setWork} mayEdit={mayEdit} />
+          <CallsSheet d={d} typed={typed} setWork={mayEdit ? setWork : null} />
         </div>
       )}
       {tab === 'ready' && (
