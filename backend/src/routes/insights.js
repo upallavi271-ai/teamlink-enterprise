@@ -543,8 +543,25 @@ async function payslips(req, reach, period) {
   return hr ? rows.filter((p) => employeeStatusMatches(hr, p.employee?.employmentStatus)) : rows;
 }
 
+// A month whose payslips are out can also hold records that pay nothing (someone who joined after the pay period). They get
+// no payslip, but their gross is part of that month's payroll, so the Gross and Loss of Pay boxes count them too.
+async function nilPayRecords(req, reach, list) {
+  const months = [...new Set(list.map((p) => p.month))];
+  if (!months.length || ['code', 'name', 'q', 'month', 'payMode', 'empStatus'].some((k) => str(req.query[k]))) return [];
+  const { payslipReach, reachWhere } = require('./payroll');
+  const rows = await prisma.employeePayrollRun.findMany({
+    where: { AND: [reachWhere(await payslipReach(req)), ...employeeFilter(req, reach), { month: { in: months } }, { netPay: 0 }, { grossPay: { gt: 0 } }] },
+    select: { employeeId: true, month: true, grossPay: true, lopDeduction: true },
+  });
+  const have = new Set(list.map((p) => `${p.employeeId} ${p.month}`));
+  return rows.filter((r) => !have.has(`${r.employeeId} ${r.month}`));
+}
+
 async function payrollInsights(req, reach, period) {
   const list = await payslips(req, reach, period);
+  const nil = await nilPayRecords(req, reach, list);
+  const nilGross = (rows) => rows.reduce((s, r) => s + (Number(r.grossPay) || 0), 0);
+  const nilLop = nil.reduce((s, r) => s + (Number(r.lopDeduction) || 0), 0);
   const sum = (k) => Math.round(list.reduce((s, p) => s + (Number(p[k]) || 0), 0));
   const byDept = new Map();
   list.forEach((p) => { const d = deptOf(p); byDept.set(d, (byDept.get(d) || 0) + (Number(p.netPay) || 0)); });
@@ -553,9 +570,9 @@ async function payrollInsights(req, reach, period) {
     tiles: [
       { key: 'payslips', label: 'Payslips', value: list.length },
       { key: 'employees', label: 'Employees Paid', value: new Set(list.map((p) => p.employeeId)).size },
-      { key: 'gross', label: 'Gross', value: sum('gross'), money: true },
-      { key: 'lop', label: 'Loss of Pay', value: sum('lopDeduction'), money: true },
-      { key: 'deductions', label: 'Deductions', value: sum('deductions'), money: true },
+      { key: 'gross', label: 'Gross', value: sum('gross') + Math.round(nilGross(nil)), money: true, hint: nil.length ? `includes ${nil.length} with no pay (no payslip)` : undefined },
+      { key: 'lop', label: 'Loss of Pay', value: sum('lopDeduction') + Math.round(nilLop), money: true },
+      { key: 'deductions', label: 'Deductions', value: sum('deductions') + Math.round(nilGross(nil) - nilLop), money: true },
       { key: 'net', label: 'Net Pay', value: sum('netPay'), money: true },
     ],
     charts: [
@@ -567,9 +584,10 @@ async function payrollInsights(req, reach, period) {
         id: 'pay-trend', kind: 'trend', title: 'Gross vs net by month', unit: 'money', series: ['Gross', 'Net Pay'],
         rows: months.map((m) => {
           const ps = list.filter((p) => p.month === m);
+          const extra = nilGross(nil.filter((r) => r.month === m));
           return {
             label: `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`, key: m,
-            values: [Math.round(ps.reduce((s, p) => s + (Number(p.gross) || 0), 0)), Math.round(ps.reduce((s, p) => s + (Number(p.netPay) || 0), 0))],
+            values: [Math.round(ps.reduce((s, p) => s + (Number(p.gross) || 0), 0) + extra), Math.round(ps.reduce((s, p) => s + (Number(p.netPay) || 0), 0))],
           };
         }),
       },
