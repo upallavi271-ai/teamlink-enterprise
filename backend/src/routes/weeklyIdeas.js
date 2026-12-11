@@ -22,6 +22,8 @@ const { requireAuth, requirePerm } = require('../middleware/auth');
 const { employeeWhere } = require('../utils/scope');
 const { logAudit } = require('../utils/audit');
 const ideaAi = require('../utils/ideaAi');
+const { statusGroupOf } = require('../utils/hrStatus');
+const { SET } = require('../utils/permissions');
 
 const TYPE = 'WEEKLY_IDEA';
 
@@ -31,6 +33,10 @@ router.use(requireAuth);
 // staff holds 'view' on it (self-service); utils/scope.js decides WHOSE rows
 // they then see.
 router.use(requirePerm(null, 'hrms', 'Performance & Development', 'view'));
+
+// A score can also be given by hand (founder 2026-12-11): HR, Admin and Super Admin, never on their own idea,
+// never on a duplicate. Same five marks as the AI, so both kinds of score add up the same way.
+const mayScore = (u) => !!u && (SET.HR_DESK.includes(u.role) || SET.HR_DESK.includes(u.hrmsRole));
 
 // Every idea whose employee is inside the viewer's scope.
 function ideaWhere(user, extra = {}) {
@@ -75,7 +81,11 @@ router.get('/', async (req, res) => {
     ? await prisma.employeeRecord.findMany({ where: { id: { in: originalIds } }, select: { id: true, title: true } })
     : [];
   const titleById = new Map(originals.map((o) => [o.id, o.title]));
-  res.json(records.map((r) => ({ ...shape(r), duplicateOfTitle: r.aiDuplicateOf ? (titleById.get(r.aiDuplicateOf) || null) : null })));
+  res.json(records.map((r) => ({
+    ...shape(r),
+    duplicateOfTitle: r.aiDuplicateOf ? (titleById.get(r.aiDuplicateOf) || null) : null,
+    mayScore: mayScore(req.user) && !r.aiDuplicate && r.employeeId !== req.user.employeeId,
+  })));
 });
 
 // --- Weekly Compliance + the three stat cards ------------------------------
@@ -121,11 +131,15 @@ router.get('/compliance', async (req, res) => {
     };
   });
 
+  // The card counts the people working now. Counting everybody ever saved gave "0 / 412" when 40 work here
+  // (founder 2026-12-11). The list below still carries everybody; its Employee status filter shows the rest.
+  const working = rows.filter((r) => statusGroupOf(r.employmentStatus) === 'Active');
+
   res.json({
     weekStart,
     quota: ideaAi.QUOTA,
-    inScope: employees.length,
-    met: rows.filter((r) => r.met).length,
+    inScope: working.length,
+    met: working.filter((r) => r.met).length,
     totalIdeas,
     ai,
     rows,
@@ -242,6 +256,40 @@ router.post('/', async (req, res) => {
       reason: result.reason || null,
     },
   });
+});
+
+// --- Give (or change) a score by hand ----------------------------------------
+router.patch('/:id/score', async (req, res) => {
+  if (!mayScore(req.user)) return res.status(403).json({ error: 'Only HR, Admin or the Super Admin can give a score.' });
+  const record = await prisma.employeeRecord.findFirst({ where: ideaWhere(req.user, { id: String(req.params.id) }) });
+  if (!record) return res.status(404).json({ error: 'That idea was not found.' });
+  if (record.employeeId === req.user.employeeId) return res.status(403).json({ error: 'You cannot score your own idea.' });
+  if (record.aiDuplicate) return res.status(400).json({ error: 'A duplicate idea is not scored.' });
+
+  const marks = ideaAi.CRITERIA.map((k) => Number((req.body || {})[k]));
+  if (marks.some((n) => !Number.isInteger(n) || n < 1 || n > 10)) {
+    return res.status(400).json({ error: 'Give each of the five marks a number from 1 to 10.' });
+  }
+  const [originality, usefulness, impact, clarity, feasibility] = marks;
+  const total = marks.reduce((a, b) => a + b, 0);
+
+  const updated = await prisma.employeeRecord.update({
+    where: { id: record.id },
+    data: {
+      scoreOriginality: originality, scoreUsefulness: usefulness, scoreImpact: impact,
+      scoreClarity: clarity, scoreFeasibility: feasibility, scoreTotal: total,
+      aiMethod: 'manual', aiModel: null, fromName: req.user.name || req.user.email,
+    },
+  });
+  await logAudit({
+    userId: req.user.id,
+    action: `${TYPE} score given by hand`,
+    entity: 'EmployeeRecord',
+    entityId: record.id,
+    fromValue: record.scoreTotal == null ? 'not scored' : `${record.scoreTotal} / 50`,
+    toValue: `${total} / 50`,
+  });
+  res.json(shape(updated));
 });
 
 module.exports = router;

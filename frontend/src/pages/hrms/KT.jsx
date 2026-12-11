@@ -16,7 +16,7 @@
 // the API answered differently, not because this file hid rows.
 // ---------------------------------------------------------------------------
 
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import api from '../../api';
 import TabsPage from '../../components/TabsPage.jsx';
 import {
@@ -37,7 +37,8 @@ const clearAll = (setPf) => () => setPf((f) => Object.fromEntries(Object.keys(f)
 const lfOf = (pf, setPf) => ({ activeCount: Object.values(pf).some(Boolean) ? 1 : 0, clear: clearAll(setPf) });
 
 const SUBTITLE = 'Every employee submits 3 unique HRMS-improvement ideas per week. '
-  + 'AI screens for duplicates and scores each unique idea on originality, usefulness, impact, clarity, and feasibility.';
+  + 'AI screens for duplicates and scores each unique idea on originality, usefulness, impact, clarity, and feasibility. '
+  + 'HR or the Admin can also give the score by hand. Click a name to see that person\'s ideas.';
 
 const CRITERIA = [
   ['Originality', 'scoreOriginality'],
@@ -53,6 +54,91 @@ const score = (v) => (v == null ? <span className="cell-muted">—</span> : v);
 
 function EmployeeCell({ name, code, employee }) {
   return <>{name} <span className="cell-muted">({code})</span><EmployeeStatusTag employee={employee} /></>;
+}
+
+const scoredBy = (i) => (i.aiMethod === 'manual' ? i.fromName || 'by hand'
+  : i.aiMethod === 'model' ? `AI model${i.aiModel ? ` · ${i.aiModel}` : ''}`
+    : i.aiMethod === 'fallback' ? 'Text-similarity fallback (unscored)' : '—');
+
+// Five marks of 1-10, the same five the AI uses.
+function ScoreModal({ idea, onClose, onSaved }) {
+  const [marks, setMarks] = useState(() => Object.fromEntries(CRITERIA.map(([label, key]) => [label.toLowerCase(), idea[key] ?? ''])));
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const values = Object.values(marks);
+  const complete = values.every((v) => v !== '');
+  const total = values.reduce((sum, v) => sum + Number(v || 0), 0);
+
+  async function save() {
+    setError('');
+    if (!complete) { setError('Choose all five marks.'); return; }
+    setBusy(true);
+    try {
+      await api.patch(`/weekly-ideas/${idea.id}/score`, marks);
+      onSaved();
+      onClose();
+    } catch (err) {
+      setError(err.response?.data?.error || 'Could not save the score');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <ComposeModal title="Give score" onClose={onClose} onSubmit={save} submitLabel="Save score" busyLabel="Saving…" busy={busy} error={error}>
+      <div style={{ marginBottom: 10 }}>
+        <strong>{idea.title}</strong>
+        {idea.detail && <div className="small-muted">{idea.detail}</div>}
+        {idea.employee && <div className="small-muted">By {idea.employee.name}</div>}
+      </div>
+      {CRITERIA.map(([label]) => (
+        <Field key={label} label={`${label} (1 to 10)`} required>
+          <select value={marks[label.toLowerCase()]} onChange={(e) => setMarks({ ...marks, [label.toLowerCase()]: e.target.value === '' ? '' : Number(e.target.value) })}>
+            <option value="">Choose</option>
+            {Array.from({ length: 10 }, (_, n) => n + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </Field>
+      ))}
+      <div><strong>Total: {complete ? `${total} / 50` : '—'}</strong></div>
+    </ComposeModal>
+  );
+}
+
+// The name in a people list; clicking it opens that person's ideas under the row.
+function NameToggle({ row, open, onToggle }) {
+  return (
+    <button type="button" onClick={onToggle} aria-expanded={open}
+      style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
+      <span aria-hidden="true" style={{ display: 'inline-block', width: 14 }}>{open ? '▾' : '▸'}</span>
+      <span style={{ textDecoration: 'underline' }}>{row.name}</span> <span className="cell-muted">({row.employeeCode})</span>
+      <EmployeeStatusTag employee={row} />
+    </button>
+  );
+}
+
+function PersonIdeas({ employeeId, ideas, span, onScore }) {
+  const mine = ideas.filter((i) => (i.employee?.id || i.employeeId) === employeeId);
+  return (
+    <tr>
+      <td colSpan={span} style={{ background: 'rgba(120,130,150,0.07)', padding: '8px 14px 8px 32px' }}>
+        {mine.length === 0 ? <div className="small-muted">No ideas submitted yet.</div> : mine.map((i) => (
+          <div key={i.id} style={{ display: 'flex', gap: 12, justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', padding: '7px 0', borderBottom: '1px solid rgba(120,130,150,0.2)' }}>
+            <div style={{ flex: '1 1 260px', whiteSpace: 'normal' }}>
+              <strong>{i.title}</strong>
+              {i.detail && <div className="small-muted">{i.detail}</div>}
+              <div className="small-muted">
+                Week of {i.weekStart || i.date || '—'} · {i.aiDuplicate ? 'Duplicate (not counted)' : 'Unique'}
+                {i.scoreTotal != null && ` · scored by ${scoredBy(i)}`}
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+              <span>{i.scoreTotal == null ? <span className="cell-muted">Not scored</span> : <strong>{i.scoreTotal} / 50</strong>}</span>
+              {i.mayScore && <button type="button" className="btn btn-sm" onClick={() => onScore(i)}>{i.scoreTotal == null ? 'Give score' : 'Change score'}</button>}
+            </div>
+          </div>
+        ))}
+      </td>
+    </tr>
+  );
 }
 
 function SubmitIdeaModal({ ai, onClose, onSaved }) {
@@ -137,8 +223,9 @@ function SubmitIdeaModal({ ai, onClose, onSaved }) {
 }
 
 // --- Tab 1: Weekly Compliance ----------------------------------------------
-function WeeklyCompliance({ data }) {
+function WeeklyCompliance({ data, ideas, onScore }) {
   const all = (data && data.rows) || [];
+  const [open, setOpen] = useState('');
   // ACTIVE EMPLOYEES FIRST (founder 2026-11-14): the four KT lists open with the people who are still here; Employee status shows the rest.
   const [pf, setPf] = useState(OPENING_PEOPLE_FILTERS);
   // This week's standing is the row's status: Met or Short of the quota.
@@ -158,19 +245,22 @@ function WeeklyCompliance({ data }) {
           statuses={['Met', 'Short']} shown={rows.length} total={all.length}
         />
       </div>
-      <div style={{ padding: '0 18px' }}><HiddenLeftNote filters={pf} rows={all} active={many} noun="employees" extra=" (the Met N / M card above counts everybody)" /></div>
+      <div style={{ padding: '0 18px' }}><HiddenLeftNote filters={pf} rows={all} active={many} noun="employees" extra=" (the Met N / M card above counts only the people working now)" /></div>
       {rows.length === 0 ? <ListEmpty lf={lfOf(pf, setPf)} noun="employees" title="No employees in your scope." /> : (
         <div className="tbl-wrap">
           <table>
             <thead><tr><th>Employee</th><th>Department</th><th>This Week</th><th>Status</th></tr></thead>
             <tbody>
               {page.slice.map((r) => (
-                <tr key={r.employeeId}>
-                  <td><EmployeeCell name={r.name} code={r.employeeCode} employee={r} /></td>
-                  <td className="cell-muted">{r.department}</td>
-                  <td>{r.count} / {r.quota}</td>
-                  <td><Status cls={r.met ? 'active' : 'pending'}>{r.met ? 'Met' : 'Short'}</Status></td>
-                </tr>
+                <Fragment key={r.employeeId}>
+                  <tr>
+                    <td><NameToggle row={r} open={open === r.employeeId} onToggle={() => setOpen(open === r.employeeId ? '' : r.employeeId)} /></td>
+                    <td className="cell-muted">{r.department}</td>
+                    <td>{r.count} / {r.quota}</td>
+                    <td><Status cls={r.met ? 'active' : 'pending'}>{r.met ? 'Met' : 'Short'}</Status></td>
+                  </tr>
+                  {open === r.employeeId && <PersonIdeas employeeId={r.employeeId} ideas={ideas} span={4} onScore={onScore} />}
+                </Fragment>
               ))}
             </tbody>
           </table>
@@ -185,8 +275,9 @@ function WeeklyCompliance({ data }) {
 // Contributors ranked by their scored ideas. With no key configured nothing is
 // scored, so the score columns read "—" and the order falls back to unique
 // ideas contributed — a real figure rather than an invented score.
-function Leaderboard({ data }) {
+function Leaderboard({ data, ideas, onScore }) {
   const all = (data && data.rows) || [];
+  const [open, setOpen] = useState('');
   // A ranking has no status of its own, so only the person filters apply (Employee status opens on Active).
   const [pf, setPf] = useState(OPENING_PEOPLE_FILTERS);
   const many = manyPeople(all, (r) => r.employeeId);
@@ -196,7 +287,7 @@ function Leaderboard({ data }) {
   const page = usePaged(rows);
   return (
     <Panel>
-      <PanelHead title={scored ? 'Top contributors — by AI score' : 'Top contributors — by unique ideas'} />
+      <PanelHead title={scored ? 'Top contributors — by score' : 'Top contributors — by unique ideas'} />
       <div style={{ padding: '0 18px' }}>
         <PeopleFilterBar
           filters={pf} setFilters={setPf} people={many} activeFirst
@@ -217,17 +308,20 @@ function Leaderboard({ data }) {
             </thead>
             <tbody>
               {page.slice.map((r) => (
-                <tr key={r.employeeId}>
-                  <td>{r.rank}</td>
-                  <td><EmployeeCell name={r.name} code={r.employeeCode} employee={r} /></td>
-                  <td className="cell-muted">{r.department}</td>
-                  <td>{r.unique}</td>
-                  <td className="cell-muted">{r.duplicates}</td>
-                  <td className="cell-muted">{r.weeks}</td>
-                  <td className="cell-muted">{r.scored}</td>
-                  <td>{r.avgScore == null ? <span className="cell-muted">—</span> : `${r.avgScore} / ${data.maxScore}`}</td>
-                  <td>{score(r.totalScore)}</td>
-                </tr>
+                <Fragment key={r.employeeId}>
+                  <tr>
+                    <td>{r.rank}</td>
+                    <td><NameToggle row={r} open={open === r.employeeId} onToggle={() => setOpen(open === r.employeeId ? '' : r.employeeId)} /></td>
+                    <td className="cell-muted">{r.department}</td>
+                    <td>{r.unique}</td>
+                    <td className="cell-muted">{r.duplicates}</td>
+                    <td className="cell-muted">{r.weeks}</td>
+                    <td className="cell-muted">{r.scored}</td>
+                    <td>{r.avgScore == null ? <span className="cell-muted">—</span> : `${r.avgScore} / ${data.maxScore}`}</td>
+                    <td>{score(r.totalScore)}</td>
+                  </tr>
+                  {open === r.employeeId && <PersonIdeas employeeId={r.employeeId} ideas={ideas} span={9} onScore={onScore} />}
+                </Fragment>
               ))}
             </tbody>
           </table>
@@ -236,7 +330,7 @@ function Leaderboard({ data }) {
       {page.total > 0 && <Pager page={page} noun="contributors" />}
       {!scored && rows.length > 0 && (
         <div className="small-muted" style={{ padding: '0 18px 14px' }}>
-          No idea on file carries an AI score, so the ranking is by unique ideas contributed.
+          No idea on file has a score yet, so the ranking is by unique ideas contributed.
         </div>
       )}
     </Panel>
@@ -244,7 +338,7 @@ function Leaderboard({ data }) {
 }
 
 // --- Tab 3: All Ideas -------------------------------------------------------
-function AllIdeas({ ideas: all }) {
+function AllIdeas({ ideas: all, onScore }) {
   // An idea's status is its screening result: Unique or Duplicate.
   const [pf, setPf] = useState({ q: '', ...OPENING_PEOPLE_FILTERS, week: '' });
   const [sort, setSort] = useState('new');
@@ -309,10 +403,11 @@ function AllIdeas({ ideas: all }) {
                     )}
                   </td>
                   {CRITERIA.map(([label, key]) => <td key={label}>{score(i[key])}</td>)}
-                  <td>{i.scoreTotal == null ? <span className="cell-muted">—</span> : <strong>{i.scoreTotal}</strong>}</td>
-                  <td className="cell-muted">
-                    {i.aiMethod === 'model' ? `AI model${i.aiModel ? ` · ${i.aiModel}` : ''}` : i.aiMethod === 'fallback' ? 'Text-similarity fallback (unscored)' : '—'}
+                  <td>
+                    {i.scoreTotal == null ? <span className="cell-muted">—</span> : <strong>{i.scoreTotal}</strong>}
+                    {i.mayScore && <div><button type="button" className="btn btn-sm" onClick={() => onScore(i)}>{i.scoreTotal == null ? 'Give score' : 'Change'}</button></div>}
                   </td>
+                  <td className="cell-muted">{scoredBy(i)}</td>
                 </tr>
               ))}
             </tbody>
@@ -330,6 +425,7 @@ export default function KT() {
   const [board, setBoard] = useState(null);
   const [ideas, setIdeas] = useState([]);
   const [ideaOpen, setIdeaOpen] = useState(false);
+  const [scoring, setScoring] = useState(null);
 
   function load() {
     api.get('/weekly-ideas/compliance').then((res) => setCompliance(res.data)).catch(() => setCompliance(null));
@@ -384,12 +480,13 @@ export default function KT() {
         embedded
         banner={banner}
         tabs={[
-          { key: 'compliance', label: 'Weekly Compliance', element: <WeeklyCompliance data={compliance} /> },
-          { key: 'leaderboard', label: 'Leaderboard', element: <Leaderboard data={board} /> },
-          { key: 'ideas', label: 'All Ideas', element: <AllIdeas ideas={ideas} /> },
+          { key: 'compliance', label: 'Weekly Compliance', element: <WeeklyCompliance data={compliance} ideas={ideas} onScore={setScoring} /> },
+          { key: 'leaderboard', label: 'Leaderboard', element: <Leaderboard data={board} ideas={ideas} onScore={setScoring} /> },
+          { key: 'ideas', label: 'All Ideas', element: <AllIdeas ideas={ideas} onScore={setScoring} /> },
         ]}
       />
 
+      {scoring && <ScoreModal idea={scoring} onClose={() => setScoring(null)} onSaved={load} />}
       {ideaOpen && <SubmitIdeaModal ai={ai} onClose={() => { setIdeaOpen(false); load(); }} onSaved={load} />}
     </div>
   );
