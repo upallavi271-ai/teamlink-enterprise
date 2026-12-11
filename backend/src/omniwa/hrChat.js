@@ -31,6 +31,17 @@ const IN_TWO_DAYS = 'We will update you in 2 days.';
 const ASK_CALLED = 'Have you received any call or message from our team?';
 const NOT_SELECTED = 'If you have not received any call or message from our team, that means you are not selected.';
 const AFTER_PROCESS = 'Our HR team will update you after the interview process.';
+// "not interested" is not the end: ask why - salary, location or another field (founder 2026-12-11)
+const ASK_REASON = 'Thank you for letting us know. May we know the reason? Is it the salary, the job location, or are you interested in a different field?';
+const ASK_SALARY = 'May I know your expected salary? Our HR team will check suitable openings for you.';
+const ASK_PLACE = 'May I know your preferred job location? Our HR team will check suitable openings for you.';
+const ASK_FIELD = 'Which field or role are you interested in? Our HR team will check suitable openings for you.';
+const REASON_NOTED = 'Thank you, we have noted it. Our HR team will contact you if there is a suitable opening.';
+const NO_PROBLEM = 'No problem. Thank you for your time. All the best!';
+const notInterested = (t) => /\bnot\s+(at all\s+|really\s+)?inter+est|\bno interest\b|\bnot looking\b|interest ledu|don'?t want (this|the|that) (job|role|position)|not suitable for me/i.test(t);
+const reasonAsk = (t) => (/salary|\bctc\b|package|\bpay\b|jeet?h?am|\blpa\b|\bless\b|\blow\b/i.test(t) ? ASK_SALARY
+  : /location|distance|\bfar\b|\bplace\b|\bcity\b|relocat|dooram|\barea\b/i.test(t) ? ASK_PLACE
+    : /field|\brole\b|profile|domain|different|\bother\b|remote|work.?from.?home|\bwfh\b/i.test(t) ? ASK_FIELD : null);
 const asksUpdate = (t) => !/thank(s| you)( so much)? for (the |your |this )?updat|contact|hr number/i.test(t)
   && /\b(any|interview|my|the|know|waiting for|give|need|want)\s+(me\s+)?(an?\s+|the\s+)?(interview\s+)?(updates?|result|status|feedback)\b|\b(update|result)\b.{0,15}(please|plz|pls|sir|mam|madam|cheppandi|enti|ivvandi)|interview.{0,25}\b(update|result|status|feedback)\b|^\s*(any )?updates?\s*[?.!]*\s*$|selected or not|am i (selected|rejected)/i.test(t);
 const asksToCome = (t) => /\b(can|may|shall) (i|we)\b.{0,20}\b(attend|come|visit)/i.test(t) && !/online|phone|video|virtual|\bcall/i.test(t);
@@ -72,6 +83,27 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     return { ctx, calls, reply: text, written: true, trusted };
   };
   const about = `"${String(input).slice(0, 100)}"`;
+  if (state && state.reason && !/\?\s*$/.test(input)) {
+    const noMore = notInterested(input) || /^\s*(no+|nothing|no thanks?( you)?|not required|vaddu|ledu)\s*[.!]*\s*$/i.test(input);
+    if (noMore) { await save({ ...state, reason: null }); ctx.handoff = `Not interested: ${about}`; return done(NO_PROBLEM); }
+    if (isThanks(input)) return done(THANKS);
+    const next = state.reason === 'why' ? reasonAsk(input) : null;
+    // a bare reason ("salary", "location issue") is asked about; one that already says what they want is noted
+    if (next && String(input).trim().split(/\s+/).length <= 4 && !/\d/.test(input)) {
+      await save({ ...state, reason: 'detail' });
+      ctx.handoff = `Not interested, reason: ${about}`;
+      return done(next);
+    }
+    await save({ ...state, reason: null });
+    ctx.handoff = `Not interested, they said: ${about}`;
+    return done(REASON_NOTED);
+  }
+  if (notInterested(input)) {
+    const next = reasonAsk(input);
+    await save({ ...state, reason: next ? 'detail' : 'why', askedDay: false, askedAvailability: false, update: null });
+    ctx.handoff = `Not interested: ${about}`;
+    return done(next || ASK_REASON);
+  }
   const when = async () => { // step 2: when the interview was done
     if (saysToday(input)) { await save({ ...state, update: null }); ctx.handoff = `Interview update asked (interview today): ${about}`; return done(IN_TWO_DAYS); }
     if (saysYesterday(input)) { await save({ ...state, update: 'called' }); return done(ASK_CALLED); }
@@ -159,4 +191,4 @@ async function isHrNumber(numberId) {
   return (rows || []).some((a) => a.kind === 'DEPARTMENT' && String(a.refId).trim().toLowerCase() === 'hr');
 }
 
-module.exports = { reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS, TODAY, TOMORROW, ASK_WHEN, IN_TWO_DAYS, ASK_CALLED, NOT_SELECTED, AFTER_PROCESS };
+module.exports = { reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS, TODAY, TOMORROW, ASK_WHEN, IN_TWO_DAYS, ASK_CALLED, NOT_SELECTED, AFTER_PROCESS, ASK_REASON, ASK_SALARY, ASK_PLACE, ASK_FIELD, REASON_NOTED, NO_PROBLEM };
