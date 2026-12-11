@@ -831,6 +831,21 @@ ${q}` }];
   const c = await ask('is this position is based on target based position');
   assert.match(c, /HR Recruiter/); assert.doesNotMatch(c, /college/i);
 }
+// founder 2026-12-11: the talk follows the candidate - another field is talked about as that field, and a teacher is brought back to teaching
+{
+  const Ex = require('../src/omniwa/education'), Ln = require('../src/omniwa/educationLane');
+  const rows = async () => [{ title: 'Crusher Shift Incharge', department: 'Manufacturing', location: 'Bachupally' }, { title: 'Nurse — Nurses-ICU Experience', department: 'Medical' }, { title: 'Assistant professor', department: 'Education', location: 'Khammam' }];
+  let st = { campaignId: 'c1', key: null, done: true, answers: { name: 'B' } };
+  const ask = async (m) => (await Ex.reply({ campaignId: 'c1' }, m, { rows, state: st, save: async (v) => { st = v; }, history: [], sent: [], job: {}, openJobs: async () => null, model: async () => ({ reply: 'We will confirm.' }) })).reply;
+  await ask('any banking jobs');
+  assert.equal(st.answers.role, 'Banking');
+  assert.match(await ask('what is the salary?'), /Banking is decided by the company/);
+  st = { campaignId: 'c1', key: 'plant', answers: { name: 'B', dept: 'Manufacturing', role: 'Crusher Shift Incharge' }, teachPref: 'NOT_INTERESTED' };
+  const t = await ask('Why are you asking about industry and plant experience when I am looking for Assistant Professor positions in the education sector? It is irrelevant.');
+  assert.match(t, /teaching/i); assert.doesNotMatch(t, /Nurse|Crusher|shift|machines/i);
+  assert.ok(!st.answers.dept && !st.teachPref);
+  assert.ok(Ln.saysTeaching('I have 10 years of teaching experience')); assert.ok(!Ln.saysTeaching('Why are you sharing only teaching vacancies?'));
+}
 console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

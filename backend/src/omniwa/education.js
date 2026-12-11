@@ -435,9 +435,17 @@ async function replyOnce(conv, input, deps) {
   const url = deps.formLink ? await deps.formLink().catch(() => null) : null;
   const taken = await takeDetails(conv, input, deps, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
   if (taken) return taken;
+  // whatever field they speak of is the topic from here on, and questions about it are answered about it (founder 2026-12-11)
+  const Lane = require('./educationLane'); // eslint-disable-line global-require
+  const moved = Lane.follow(input, deps.state);
+  if (moved) { deps = { ...deps, state: moved }; if (deps.save) await deps.save(moved); }
   // a long message is answered as a whole, before any single word of it is picked up (founder 2026-12-11)
   const long = await require('./educationLong').longReply(input, deps); // eslint-disable-line global-require
   if (long) return long;
+  if (!Jobs.ASKS_HR.test(String(input || ''))) {
+    const laned = await Lane.answer(input, { ...deps, rows: deps.rows || require('./educationLong').openRows }, Flow.isQuestion(input)); // eslint-disable-line global-require
+    if (laned) return laned;
+  }
   // "I will attend the interview" (2026-12-05: it got "Sorry for repeating"): thanked, and the team is told to arrange it
   // "first confirm my salary, then only I will attend" is a condition, not a yes (founder 2026-12-08): it goes to the answers below
   const onCondition = /\bthen only\b|\bonly (if|after|when)\b|\bfirst\b.*\bthen\b|\b(if|unless)\b|\bafter (you|the|my)\b.*\bconfirm|\bconfirm\w*\b.*\b(first|before)\b/i.test(String(input || '')) || PAY_Q.test(String(input || ''));
