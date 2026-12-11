@@ -44,7 +44,7 @@ const DEBIT = '999000111222';
     const e = await mkEmp('E', { bankAccountNumber: '001234567890', ifscCode: 'INDB0001418' });
     await run(a.id, 'DRAFT', 21919.5); await run(b.id, 'APPROVED', 5000); await run(c.id, 'DRAFT', 0); await run(d.id, 'PAID', 1000); await run(e.id, 'APPROVED', 9000, 'Stipend');
 
-    const login = async (role) => Z.mint(await Z.mkUser(role.toLowerCase(), {
+    const login = async (role, tag = role.toLowerCase()) => Z.mint(await Z.mkUser(tag, {
       role, hrmsRole: role, atsRole: role === 'HR' ? 'HR' : 'RECRUITER', accountsRole: ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT'].includes(role) ? role : 'NONE',
       hrmsAccess: true, atsAccess: false, accountsAccess: ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT'].includes(role),
     }));
@@ -107,6 +107,27 @@ const DEBIT = '999000111222';
     y = book(await get(SA));
     Z.check('B19 the stored choice is used', String(y.sheet('Bank file')[1][0]) === '888000111222', y.sheet('Bank file')[1][0]);
 
+    // THE SEPARATE .xls (founder 2026-12-11)
+    const bank = (token, q = '') => Z.call('GET', `/api/payroll/runs/${MONTH}/bank-file${q}`, token);
+    const f = await bank(SA);
+    Z.check('C1 Super Admin gets an old-style Excel (.xls)', f.status === 200 && f.buf.slice(0, 4).toString('hex') === 'd0cf11e0', [f.status, f.text.slice(0, 160)]);
+    const wb = XLSX.read(f.buf, { type: 'buffer', cellNF: true });
+    const aoa = XLSX.utils.sheet_to_json(wb.Sheets.Sheet1, { header: 1, raw: true, defval: '' });
+    Z.check('C2 one sheet "Sheet1" with the 21 columns', wb.SheetNames.join() === 'Sheet1' && JSON.stringify(aoa[0]) === JSON.stringify(UPLOAD), [wb.SheetNames, aoa[0]]);
+    const mine = (n) => aoa.find((r) => r[2] === `ZZTEST PBF ${n}`);
+    Z.check('C3 a 16-digit account stays text with every digit', mine('A')[1] === ACC, mine('A')[1]);
+    Z.check('C4 a leading zero stays', mine('E')[1] === '001234567890', mine('E')[1]);
+    Z.check('C5 amount is a number, date written 31-Aug-2031, IFSC tidied, remarks', mine('A')[3] === 21919.5 && mine('A')[5] === '31-Aug-2031' && mine('A')[6] === 'HDFC0000364' && mine('A')[20] === 'Salary', mine('A'));
+    Z.check('C6 zero and Paid records are not in it', !mine('C') && !mine('D'), aoa.map((r) => r[2]));
+    const only = await bank(SA, '?date=2031-08-31');
+    Z.check('C7 one salary date: the file is named after it', only.status === 200 && XLSX.read(only.buf, { type: 'buffer' }).SheetNames.length === 1, only.status);
+    Z.check('C8 a date nobody is paid on is said, not an empty file', (await bank(SA, '?date=2031-01-01')).status === 404);
+    for (const role of ['HR', 'MANAGER']) {
+      const r = await bank(await login(role, `bank-${role.toLowerCase()}`));
+      Z.check(`C9 ${role} cannot get the bank file`, r.status === 403 && !r.text.includes(ACC), [r.status, r.text.slice(0, 120)]);
+    }
+    Z.check('C10 the download is in the audit trail', (await prisma.auditLog.count({ where: { action: 'Payroll bank file downloaded', toValue: { startsWith: MONTH } } })) >= 2);
+
     await prisma.appSetting.update({ where: { key: 'payroll.salaryDates' }, data: { value: JSON.stringify({ on: false, from: '2026-11' }) } });
     y = book(await get(SA));
     Z.check('B20 salary-date rule off: Date left empty, the rest still there', y.sheet('Bank file')[1][5] === '' && y.sheet('Bank file')[1][1] === ACC, y.sheet('Bank file')[1].slice(0, 7));
@@ -124,6 +145,7 @@ const DEBIT = '999000111222';
     await Z.cleanup([
       (p) => p.employeePayrollRun.deleteMany({ where: { month: MONTH, employeeId: { in: Z.made.emps } } }),
       (p) => p.auditLog.deleteMany({ where: { action: { startsWith: 'Payroll exported' }, toValue: { startsWith: `${MONTH} -` } } }),
+      (p) => p.auditLog.deleteMany({ where: { action: 'Payroll bank file downloaded', toValue: { startsWith: MONTH } } }),
     ]).catch((e) => console.log('cleanup problem', String(e.message).slice(0, 160)));
     console.log(`\n${Z.pass} passed, ${Z.fail} failed`);
     await Z.prisma.$disconnect();

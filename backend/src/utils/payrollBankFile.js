@@ -8,6 +8,7 @@
 // Debit account: AppSetting 'payroll.bankFile' {debitAccountId}, else the ONE active company bank account (number + IFSC), else blank.
 // A person with no account number / IFSC on the profile stays on the list with the cell empty - nobody is left out silently.
 // ---------------------------------------------------------------------------
+const XLSX = require('xlsx');
 const prisma = require('../db');
 
 const SHEET_HEADERS = ['Debit Ac No', 'Beneficiary Ac No', 'Beneficiary Name', 'Amt', 'Pay Mod', 'Date', 'IFSC', 'Payable Location', 'Print Location',
@@ -51,4 +52,29 @@ function sheetRows(debit, records) {
       '', '', '', '', '', '', '', '', '', '', '', '', '', REMARKS]);
 }
 
-module.exports = { SHEET_HEADERS, EXTRA_HEADERS, bankDate, debitAccount, extraCells, sheetRows };
+// THE UPLOAD SHEET AS ITS OWN FILE (founder 2026-12-11: "ee format lo ravali, separate excel"), laid out like the founder's .xls: one
+// sheet "Sheet1", the 21 columns, account numbers as numbers - as text only where a number would lose a digit or a leading zero.
+const WIDTHS = [19.07, 20.93, 25.07, 15.79, 13.21, 20.07, 16.5];
+const safeNumber = (s) => /^[1-9]\d{0,14}$/.test(String(s));
+function uploadXls(rows) {
+  const ws = XLSX.utils.aoa_to_sheet([SHEET_HEADERS, ...rows]);
+  rows.forEach((r, i) => {
+    const date = ws[XLSX.utils.encode_cell({ r: i + 1, c: 5 })]; if (date) date.z = '@';
+    [[0, '0;[Red]0'], [1, '0']].forEach(([c, z]) => {
+      if (safeNumber(r[c])) ws[XLSX.utils.encode_cell({ r: i + 1, c })] = { t: 'n', v: Number(r[c]), z };
+    });
+  });
+  ws['!cols'] = WIDTHS.map((wch) => ({ wch }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+  return XLSX.write(wb, { type: 'buffer', bookType: 'biff8' });
+}
+// "10dec267TmlinkSalary.xls", as the founder names it: salary date, number of people, company
+function uploadName(month, date, count) {
+  const brand = String(process.env.COMPANY_KEY || '').replace(/[^A-Za-z0-9]+/g, '').toUpperCase() || 'Tmlink';
+  const m = /^\d{2}(\d{2})-(\d{2})-(\d{2})$/.exec(date || '');
+  const when = m ? `${m[3]}${MONTHS[Number(m[2]) - 1].toLowerCase()}${m[1]}` : `${month}-`;
+  return `${when}${count}${brand}Salary.xls`;
+}
+
+module.exports = { SHEET_HEADERS, EXTRA_HEADERS, bankDate, debitAccount, extraCells, sheetRows, uploadXls, uploadName };

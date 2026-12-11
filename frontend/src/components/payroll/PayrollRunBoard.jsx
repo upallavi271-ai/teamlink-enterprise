@@ -364,6 +364,27 @@ export default function PayrollRunBoard({ month, reloadKey = 0, onChanged = () =
       setError(msg);
     } finally { setBusy(''); }
   }
+  // The bank upload sheet as its own .xls (founder 2026-12-11). With a salary date picked below, only that date's people.
+  async function bankFile() {
+    setBusy('Making bank file'); setError('');
+    const date = paydays ? [paydays.onTime, paydays.late].find((d) => lf.values.payday === shortDay(d)) : undefined;
+    try {
+      const res = await api.get(`/payroll/runs/${month}/bank-file`, { params: date ? { date } : {}, responseType: 'blob' });
+      const m = /filename="?([^";]+)"?/.exec(res.headers['content-disposition'] || '');
+      const href = URL.createObjectURL(res.data);
+      const link = document.createElement('a');
+      link.href = href; link.download = (m && m[1]) || `bank-${month}.xls`; document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(href), 2000);
+      const missing = Number(res.headers['x-bank-missing'] || 0);
+      const open = entries.filter((x) => Number(x.netPay) > 0 && (x.status === 'DRAFT' || x.status === 'PENDING_APPROVAL') && (!date || x.salaryDate?.date === date)).length;
+      setMessage(`Bank file ready: ${res.headers['x-bank-people']} people${date ? ` paid on ${shortDay(date)}` : ''}.${missing ? ` ${missing} have no account number or IFSC.` : ''}${open ? ` ${open} are not approved yet.` : ''}`);
+    } catch (err) {
+      let msg = 'The bank file could not be made.';
+      const d = err.response && err.response.data;
+      if (d instanceof Blob) { try { msg = JSON.parse(await d.text()).error || msg; } catch { /* keep */ } } else if (d && d.error) msg = d.error;
+      setError(msg);
+    } finally { setBusy(''); }
+  }
   const count = (s) => (data?.byStatus || {})[s] || 0;
   // Filters narrow what is SHOWN; the header checkbox ticks the rows shown.
   // A bulk button with nothing ticked still acts on the whole month, as it
@@ -381,6 +402,7 @@ export default function PayrollRunBoard({ month, reloadKey = 0, onChanged = () =
           {a.prepare && <button className="btn btn-sm btn-primary" disabled={!!busy} title={entries.length ? 'Work out the month again from the salary structures and attendance (records already submitted stay as they are)' : 'Work out every salary for this month'} onClick={recalc}>{busy === 'Calculate' ? 'Calculating…' : 'Calculate'}</button>}
           {a.export && entries.length > 0 && <button className="btn btn-sm" disabled={!!busy} onClick={() => exportAs('xlsx')}>Export Excel</button>}
           {a.export && entries.length > 0 && <button className="btn btn-sm" disabled={!!busy} onClick={() => exportAs('csv')}>Export CSV</button>}
+          {a.export && a.post && entries.length > 0 && <button className="btn btn-sm" disabled={!!busy} title="The bank upload sheet (.xls). Pick a salary date below to get only those people." onClick={bankFile}>Bank file</button>}
         </PanelHead>
         <div className="prb-bar">
           {['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'SYNCED_TO_ACCOUNTS', 'PAID'].map((s) => (

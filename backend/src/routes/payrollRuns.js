@@ -237,6 +237,31 @@ module.exports = function registerPayrollRuns(router, { payrollEmployeeWhere }) 
   // Payroll records table shows (the same scope, optional department), one row per employee, as Excel or CSV. PAN and UAN
   // numbers are left out of the file. Needs the Payroll export right. Bank details (founder 2026-12-10) are in the Excel only,
   // and only for people who may post payroll to Accounts (utils/payrollBankFile.js).
+  router.get('/runs/:month/bank-file', need('export'), async (req, res) => {
+    // THE BANK UPLOAD SHEET AS ITS OWN .xls (founder 2026-12-11). ?date=YYYY-MM-DD keeps one salary date. It is all bank details, so
+    // only for people who may post payroll to Accounts.
+    const month = req.params.month;
+    if (!E.isMonth(month)) return res.status(400).json({ error: 'month is required (YYYY-MM)' });
+    if (!req.payrollAccess.post) return res.status(403).json({ error: 'The bank file is for Super Admin, Admin and Accounts only.' });
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? String(req.query.date) : '';
+    const entries = await prisma.employeePayrollRun.findMany({
+      where: { month, employee: payrollEmployeeWhere(req) },
+      include: { employee: { select: { name: true, bankAccountNumber: true, ifscCode: true } } },
+    });
+    const salary = await SD.forMonth(month, entries.map((e) => e.employeeId));
+    const records = entries
+      .map((e) => ({ employee: e.employee, net: REG.r2(e.netPay), date: salary && salary.of.get(e.employeeId) ? salary.of.get(e.employeeId).date : '', status: e.status }))
+      .filter((r) => !date || r.date === date);
+    const rows = BANK.sheetRows(await BANK.debitAccount(), records);
+    if (!rows.length) return res.status(404).json({ error: 'Nobody is waiting to be paid in this list.' });
+    await logAudit({ userId: req.user.id, action: 'Payroll bank file downloaded', entity: 'EmployeePayrollRun', toValue: `${month}${date ? ` (${date})` : ''} - ${rows.length} record(s)` });
+    res.setHeader('Content-Type', 'application/vnd.ms-excel');
+    res.setHeader('Content-Disposition', `attachment; filename="${BANK.uploadName(month, date, rows.length)}"`);
+    res.setHeader('X-Bank-People', String(rows.length));
+    res.setHeader('X-Bank-Missing', String(rows.filter((r) => !r[1] || !r[6]).length));
+    return res.send(BANK.uploadXls(rows));
+  });
+
   router.get('/runs/:month/export', need('export'), async (req, res) => {
     const month = req.params.month;
     if (!E.isMonth(month)) return res.status(400).json({ error: 'month is required (YYYY-MM)' });
