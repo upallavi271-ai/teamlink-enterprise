@@ -1691,6 +1691,8 @@ router.post('/:id/unmatch', async (req, res) => {
         data: { receivedAmount: received, status: deriveInvoiceStatus(next), paidDate: null, bankTxnId: null },
       });
       reversed = ROUND(reversed + Number(p.amount || 0));
+      // keeps automatic matching off this invoice from now on (routes/bankRecon.js allocateCredit)
+      await logAudit({ userId: req.user.id, action: 'Payment removed', entity: 'Invoice', entityId: invoice.id, fromValue: invoice.status, toValue: deriveInvoiceStatus(next) });
     }
   }
 

@@ -578,7 +578,9 @@ async function raiseMissingJoiningInvoices() {
         if (has) continue; // eslint-disable-line no-continue
         // Accounts' older invoices were typed in by hand: the same person under the same client by NAME also counts as already invoiced.
         // eslint-disable-next-line no-await-in-loop
-        const byName = app.candidate && app.candidate.name ? await prisma.invoice.findFirst({ where: { clientId: app.requirement.clientId, candidate: { name: { equals: app.candidate.name } } }, select: { id: true } }) : null;
+        // Capitals and spaces do not make a new person: a deleted (cancelled) invoice of theirs keeps this sweep away too.
+        const plain = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const byName = app.candidate && plain(app.candidate.name) ? (await prisma.invoice.findMany({ where: { clientId: app.requirement.clientId }, select: { candidate: { select: { name: true } } } })).some((i) => i.candidate && plain(i.candidate.name) === plain(app.candidate.name)) : false;
         if (byName) continue; // eslint-disable-line no-continue
         // eslint-disable-next-line no-await-in-loop, global-require
         if (await require('./atsWork/people').proofGate(app).catch(() => null)) continue; // eslint-disable-line no-continue

@@ -151,6 +151,11 @@ module.exports = function makeRecon(H) {
   }
 
   async function allocateCredit(txnId, parts, req, opts = {}) {
+    // Founder 2026-12-11: a payment a person removed from an invoice is never put back by an automatic pass.
+    if (opts.how === 'auto' && Array.isArray(parts) && parts.length) {
+      const removed = await prisma.auditLog.findFirst({ where: { entity: 'Invoice', action: 'Payment removed', entityId: { in: parts.map((p) => String(p.invoiceId || '')) } }, select: { id: true } });
+      if (removed) throw new Http(409, 'A payment was removed from this invoice by hand, so money is not put on it automatically - match it yourself if it is right.');
+    }
     const out = await prisma.$transaction((tx) => allocateIn(tx, txnId, parts, req, opts), { timeout: 60000, maxWait: 15000 });
     await logAudit({
       userId: req && req.user ? req.user.id : null,
