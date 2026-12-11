@@ -258,6 +258,21 @@ async function loadDirectory() {
     if (k && !empByName.has(k)) empByName.set(k, e);
   });
   const empById = new Map(employees.map((e) => [e.id, e]));
+  // the one Recruiter in the HR department on that day (joined before it - their own first day is somebody else's work - and not yet left).
+  // From December 2026, the month the founder asked: earlier months read as before.
+  const HR_NAMED_FROM = '2026-12-01';
+  const istDay = (v) => new Date(new Date(v).getTime() + 19800000).toISOString().slice(0, 10);
+  const hrRecruiters = users.filter((u) => u.atsRole === 'RECRUITER').map((u) => ({ u, e: empByUser.get(u.id) }))
+    .filter(({ e }) => e && e.department === 'HR' && e.dateOfJoining);
+  const gone = new Set(hrRecruiters.filter(({ e }) => ['Relieved', 'Exited', 'Terminated'].includes(e.employmentStatus)).map(({ e }) => e.id));
+  const lastDays = gone.size ? await require('./exitDate').exitDatesFor([...gone]).catch(() => new Map()) : new Map();
+  person.hrRecruiterOn = (day) => {
+    if (!day || Number.isNaN(new Date(day).getTime())) return null;
+    const d = istDay(day);
+    if (d < HR_NAMED_FROM) return null;
+    const hits = hrRecruiters.filter(({ e }) => istDay(e.dateOfJoining) < d && (!gone.has(e.id) || !!(lastDays.get(e.id) && d <= lastDays.get(e.id).date)));
+    return hits.length === 1 ? person(hits[0].u.id) : null;
+  };
   // each login's team lead in HRMS (Employee > TL), for teamLeadOf()
   person.tlOf = (userId) => { const e = userId && empByUser.get(userId); return (e && e.tl && String(e.tl).trim()) || null; };
   return { users, employees, person, empByUser, empByName, empById };
@@ -310,10 +325,12 @@ async function resolvePersonValue(value, dir) {
 }
 
 // A joining nobody is credited with: our own hire is HR's, a client's is an earlier recruiter's (founder 2026-12-11: the people on the HRMS rolls
-// marked Joined / Dropped in internal hiring)
-const uncredited = (internal) => (internal
-  ? { key: 'n:internal hiring', userId: null, label: 'Internal hiring (HR)', team: null }
-  : { key: 'n:earlier recruiter', userId: null, label: 'Earlier recruiter (not recorded)', team: null });
+// marked Joined / Dropped in internal hiring). Our own hire goes to the recruiter in HR by name (founder 2026-12-11: "Manojna is the internal HR,
+// not separately"); with nobody (or more than one) to name, it stays on the "Internal hiring (HR)" row.
+const uncredited = (internal, person, day) => {
+  if (!internal) return { key: 'n:earlier recruiter', userId: null, label: 'Earlier recruiter (not recorded)', team: null };
+  return (person && person.hrRecruiterOn && person.hrRecruiterOn(day)) || { key: 'n:internal hiring', userId: null, label: 'Internal hiring (HR)', team: null };
+};
 
 // --- Attribution ----------------------------------------------------------------
 const lastOf = (rows, pred) => {

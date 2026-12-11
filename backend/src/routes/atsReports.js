@@ -525,7 +525,7 @@ async function loadContext(user, f, { appDate = 'createdAt' } = {}) {
   const userById = new Map(users.map((u) => [u.id, u]));
   // handovers: the credit reads who had the candidate before each one (utils/handover.js)
   const HO = await require('../utils/handover').handoversFor(appRows.map((a) => a.id)); // eslint-disable-line global-require
-  { const d0 = (await workers.loadDirectory()).person; person.startOf = d0.startOf; person.eduSeatAt = d0.eduSeatAt; person.tlOf = d0.tlOf; } // Date of joining (creditAt), seat and HRMS TL (teamLeadOf)
+  { const d0 = (await workers.loadDirectory()).person; person.startOf = d0.startOf; person.eduSeatAt = d0.eduSeatAt; person.tlOf = d0.tlOf; person.hrRecruiterOn = d0.hrRecruiterOn; } // Date of joining (creditAt), seat and HRMS TL (teamLeadOf)
 
   const reqMap = new Map();
   reqRows.forEach((r) => {
@@ -604,7 +604,7 @@ async function loadContext(user, f, { appDate = 'createdAt' } = {}) {
     // the joining: who got them Selected (workers.joinCredit, founder 2026-11-10)
     // (a joining with no date on record still goes to who had them when they were moved to Joined - workers.joinCredit)
     const recruiter = joined
-      ? (workers.joinCredit(reqForAttr, fus, evs, person, creditTime, HO.get(a.id)) || workers.uncredited(a.requirement && a.requirement.internal))
+      ? (workers.joinCredit(reqForAttr, fus, evs, person, creditTime, HO.get(a.id)) || workers.uncredited(r.internal, person, creditTime))
       : (creditTime ? (workers.creditAt(reqForAttr, fus, evs, person, creditTime, HO.get(a.id)) || recruiterNow) : recruiterNow);
     // a joining counts under the credited recruiter's own team lead (founder 2026-11-25), not the requirement's
     const tl = (joined && recruiter && workers.teamLeadOf(person, recruiter, workers.joinCreditTime(evs, creditTime))) || tlNow;

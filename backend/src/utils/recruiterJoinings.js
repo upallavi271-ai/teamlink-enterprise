@@ -253,7 +253,7 @@ async function monthApplications(month, { fresh = false, withTest = false } = {}
     if (joined) {
       const by = workers.joinCredit(reqForAttr, a.followUps || [], evs, dir.person, day ? `${day}T23:59:59+05:30` : (firstMove && firstMove.createdAt) || null, HO.get(a.id));
       // nobody on record had joined the company by then: an earlier recruiter's work, never whoever has the candidate now
-      at.recruiter = by || workers.uncredited(req.internal);
+      at.recruiter = by || workers.uncredited(req.internal, dir.person, day);
     }
     const client = req.internal ? 'TeamLink Internal' : (req.client && req.client.name) || '—';
     const row = {
