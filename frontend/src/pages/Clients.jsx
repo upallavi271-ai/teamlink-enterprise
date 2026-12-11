@@ -817,16 +817,12 @@ export default function Clients() {
   // All Active view, which hides them; pressing the card lists them (Status = Inactive).
   // ...and it follows the other filters (founder 2026-12-01: "inactive tab lo 5 chupisthundhi, kindhaki scroll chesthey 4 ey"):
   // with Department = Education it counts only Education's inactive clients, the same ones the list shows when pressed.
-  const inactiveN = searched.filter((c) => statusOf(c) === 'Inactive' && fields.every((f) => f.key === 'status' || !ef[f.key] || hitField(f, c, ef[f.key]))).length;
   // TOTAL = EVERY CLIENT, active and inactive together (founder 2026-12-01: "total lo active inactive kalipi vundali kadha"): all but the
   // archived, with the other filters on, whatever the view or the Status picked.
   const totalRows = searched.filter((c) => statusOf(c) !== 'Archived' && fields.every((f) => f.key === 'status' || !ef[f.key] || hitField(f, c, ef[f.key])));
   // TOTAL AND ACTIVE, CLEARLY DIFFERENT (founder 2026-12-10: "total clients, active clients, differentiation clear ga vundali"): both counted over
   // the same clients as Total (whatever Status card is pressed), so Total = Active + No requirement yet + Inactive always tallies
-  const activeN = totalRows.filter((c) => statusOf(c) === 'Active').length;
   const prospectN = totalRows.filter((c) => statusOf(c) === 'Prospect').length;
-  const otherN = totalRows.length - activeN - prospectN - inactiveN; // paused, when there is one
-  const runningN = totalRows.filter((c) => statusOf(c) === 'Active' && Number(c.openRequirements) > 0).length;
   const waitingN = clients.filter((c) => c.agreementWaiting).length;
   // THE SAME CLIENTS AS TOTAL, IN EVERY LOGIN (founder 2026-12-07: "developer login lo 41 unsigned, BDE logins lo 44"): the admin view
   // "All Active" hid the 3 Inactive clients that a BDE's "Clients in my area" shows, so the cards are counted over every client but the
@@ -1004,10 +1000,6 @@ export default function Clients() {
             </div>
             </>
           )}
-          <p className="clients-tally">
-            <b>Total {totalRows.length}</b> = <b className="g">Active {activeN}</b> + <b>No requirement yet {prospectN}</b> + <b className="r">Inactive {inactiveN}</b>{otherN > 0 ? <> + <b>Paused {otherN}</b></> : null}
-            <span>{`Of the ${activeN} active clients, ${runningN} ${runningN === 1 ? 'has' : 'have'} an open requirement now.`}</span>
-          </p>
           <KpiRow className="crq4-kpis">
             <KpiTile icon="building" tone="blue" label="Total Clients" value={totalRows.length} sub="Every client, all together" active={cardOpen === 'total'} onClick={() => toggleCard('total')} title="Show every client here, active and inactive" />
             {/* Running / Stopped in the place of Active / Inactive, which are a filter on top (founder 2026-12-11) */}
