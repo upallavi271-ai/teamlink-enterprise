@@ -864,6 +864,24 @@ ${q}` }];
   assert.match(await ask('which company?'), /once your profile is shortlisted/);
   assert.equal(R.payOf({ salary: '₹30000L - ₹40000L', salaryType: 'Monthly' }), '₹30000 - ₹40000 per month');
 }
+// founder's SOP 2026-12-11: a missing certificate is followed up (never rejected, never promised), a long notice period is asked once for an early release
+{
+  const Ex = require('../src/omniwa/education'), Sop = require('../src/omniwa/educationSop');
+  const base = { name: 'A', location: 'Hyderabad', teaching: '5 years', salary: '30k per month', qualification: 'M.Tech CSE', passing: '2018', ug: 'B.Tech CSE 2016', preferred: 'Hyderabad', working: 'working' };
+  let st = { campaignId: 'c1', key: 'docsug', answers: { ...base, notice: '15 days', joining: '15 days', docs10: 'yes' } };
+  const ask = async (m) => (await Ex.reply({ campaignId: 'c1' }, m, { rows: async () => [], state: st, save: async (v) => { st = v; }, history: [], sent: [], job: {}, openJobs: async () => null, model: async () => ({ reply: 'ok' }) })).reply;
+  assert.match(await ask('yes I Dont have OD'), /does not stop us.*applied for your OD/s);
+  assert.match(await ask('Yes, I applied last week.'), /acknowledgement receipt/);
+  assert.match(await ask('Yes.'), /By when do you expect/);
+  const end = await ask('Within two months');
+  assert.match(end, /confirm with the concerned college/); assert.match(end, /M\.Tech \/ PG/); assert.equal(st.sub, null);
+  st = { campaignId: 'c1', key: 'notice', answers: { ...base } };
+  assert.match(await ask("I'm working 3 months of Notice period"), /1 month, 45 days or 2 months/);
+  assert.match(await ask('Three months is mandatory'), /we respect your commitment/);
+  assert.match(await ask('30 January'), /keep your notice period as 3 months/);
+  assert.equal(st.key, 'docs10');
+  assert.equal(Sop.monthsIn('15 days'), 0); assert.equal(Sop.docName('only soft copies'), 'soft');
+}
 console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

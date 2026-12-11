@@ -439,6 +439,9 @@ async function replyOnce(conv, input, deps) {
   const Lane = require('./educationLane'); // eslint-disable-line global-require
   const moved = Lane.follow(input, deps.state);
   if (moved) { deps = { ...deps, state: moved }; if (deps.save) await deps.save(moved); }
+  // a missing certificate or a long notice period gets its own short follow-up first (founder's SOP 2026-12-11)
+  const sop = await require('./educationSop').sopReply(input, deps); // eslint-disable-line global-require
+  if (sop) return sop;
   // the job being talked about is answered from its ATS row, whatever message we had sent them (founder 2026-12-11)
   const roled = await require('./educationRole').roleReply(input, deps); // eslint-disable-line global-require
   if (roled) return roled;
