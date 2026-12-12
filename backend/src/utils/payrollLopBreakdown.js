@@ -193,6 +193,19 @@ function pendingWhy(row) {
   return 'Waiting for an approval; unpaid until it is approved.';
 }
 
+function usedBefore(row, p, ctx) {
+  const list = (kind) => (ctx.leaveUse || []).filter((u) => u.kind === kind && u.date !== row.date).map((u) => u.label).join(', ');
+  const out = [];
+  if (p.leaveFree > 0) out.push(`${dayWord(p.leaveFree)} of this date is current leave (this month's free day).`);
+  else if (list('current')) out.push(`Current leave (this month's free day) was already used on ${list('current')}.`);
+  if (ctx.carryApplied) {
+    if (p.carryUsed > 0) out.push(`${dayWord(p.carryUsed)} of this date is paid from the carry-forward saved leave.`);
+    else if (!(ctx.carryIn > 0)) out.push('There is no carry-forward saved leave.');
+    else if (list('saved')) out.push(`The carry-forward saved leave was already used on ${list('saved')}.`);
+  }
+  return out.length ? ` ${out.join(' ')}` : '';
+}
+
 function reasonsOf(row, p, ctx) {
   const out = [];
   if (p.notJoined) out.push({ code: 'before-joining', days: 1, text: `A working day before the joining date${ctx.joinedOn ? ` (${ctx.joinedOn})` : ''}, so it is not paid in this pay period.` });
@@ -230,7 +243,7 @@ function reasonsOf(row, p, ctx) {
   if (p.leaveCost) {
     out.push({
       code: 'leave-beyond-allowance', days: p.leaveCost,
-      text: `${row.sandwich ? `${row.note || 'Sandwich leave'} (counted as leave). ` : `Approved ${row.leaveType || 'paid'} leave. `}Only ${ctx.paidLeave} paid leave day(s) are allowed in a pay period. The allowance covers the earliest leave days; later leave days are unpaid.`,
+      text: `${row.sandwich ? `${row.note || 'Sandwich leave'} (counted as leave). ` : `Approved ${kindOf(row) || 'paid'} leave. `}Only ${ctx.paidLeave} paid leave day(s) are allowed in a pay period. The allowance covers the earliest leave days; later leave days are unpaid.${usedBefore(row, p, ctx)}`,
     });
   }
   return out;
@@ -238,6 +251,10 @@ function reasonsOf(row, p, ctx) {
 
 // Why a day that looks like an absence was NOT counted.
 const kindOf = (row) => String(row.leaveType || '').replace(/\s*leave$/i, ''); // "Casual Leave" + "leave" read twice
+// The two kinds of paid leave are NAMED on every date (founder 2026-12-12): this month's free day is "Current leave", a day saved
+// from an earlier month is "Carry-forward saved leave".
+const dayWord = (n) => `${n} day${Number(n) === 1 ? '' : 's'}`;
+const savedFrom = (ctx) => (ctx.savedMonths ? ` (unused leave of ${ctx.savedMonths})` : '');
 function notCountedNotes(row, p, ctx) {
   const notes = [];
   if (row.status === 'Holiday') notes.push({ kind: 'holiday', text: `Holiday${row.note ? ` (${row.note})` : ''}: not a working day.` });
@@ -245,15 +262,15 @@ function notCountedNotes(row, p, ctx) {
   else if (row.sandwich) notes.push({ kind: 'sandwich', text: `${row.note || 'Sandwich leave'}. The sandwich rule treats it as leave, and that leave is paid.` });
   else if (Number(row.leave) > 0 && p && p.carryUsed > 0 && p.leaveFree > 0) {
     // part free day, part saved day: both are said (it read as the free day alone before, founder 2026-12-11)
-    notes.push({ kind: 'carry', text: `Approved ${kindOf(row)} leave: ${p.leaveFree} day is the free leave day of the pay period and ${p.carryUsed} day is paid from the carry-forward leave (${ctx.carryIn} saved from earlier pay periods of this year), so it is not cut.`.replace('  ', ' ') });
+    notes.push({ kind: 'carry', text: `Current leave + Carry-forward saved leave. Approved ${kindOf(row)} leave: ${dayWord(p.leaveFree)} is this month's free leave day (current leave) and ${dayWord(p.carryUsed)} is paid from the carry-forward saved leave${savedFrom(ctx)}, so it is not cut.`.replace('  ', ' ') });
   } else if (Number(row.leave) > 0 && p && p.carryUsed > 0) {
-    notes.push({ kind: 'carry', text: `Approved ${kindOf(row)} leave paid from the carry-forward leave: ${p.carryUsed} day of the ${ctx.carryIn} saved from earlier pay periods of this year (the unused free leave days), so it is not cut.`.replace('  ', ' ') });
+    notes.push({ kind: 'carry', text: `Carry-forward saved leave. Approved ${kindOf(row)} leave: ${dayWord(p.carryUsed)} paid from the carry-forward saved leave of earlier months${savedFrom(ctx)}; ${ctx.carryIn} saved going into this month. So it is not cut.`.replace('  ', ' ') });
   } else if (Number(row.leave) > 0 && p && p.leaveFree > 0) {
-    notes.push({ kind: 'leave', text: `${row.status === 'Half Day + Half Leave' ? 'Worked one half and approved leave covers the other half.' : `Approved ${kindOf(row)} leave`.replace('  ', ' ')} Paid: it is within the ${ctx.paidLeave} paid leave day(s) of the pay period.`.trim() });
+    notes.push({ kind: 'leave', text: `Current leave. ${row.status === 'Half Day + Half Leave' ? 'Worked one half and approved leave covers the other half.' : `Approved ${kindOf(row)} leave.`.replace('  ', ' ')} Paid from this month's free leave (${dayWord(ctx.paidLeave)} a month), so it is not cut.`.trim() });
   }
   // a Sunday / holiday that counts as leave can use a saved day too: say it
   if ((row.sandwich || row.sandwichWaiting) && p && p.carryUsed > 0) {
-    notes.push({ kind: 'carry', text: `This day is paid from the carry-forward leave: ${p.carryUsed} day of the ${ctx.carryIn} saved from earlier pay periods of this year.` });
+    notes.push({ kind: 'carry', text: `Carry-forward saved leave. This day is paid from it: ${dayWord(p.carryUsed)} of the ${ctx.carryIn} saved from earlier months of this year${savedFrom(ctx)}.` });
   }
   if (ctx.unRule && ctx.unRule.active && p && p.free > 0 && LR.isLeavePending(row)) {
     notes.push({ kind: 'free-day', text: `This is the free leave day of the pay period (${ctx.paidLeave} a month): it is not cut, even though the leave is not approved.` });
@@ -381,16 +398,29 @@ async function forEntry(entry, { desk = true } = {}) {
   // For somebody holding saved days, each date not counted says whether one was used and how many are left after it (2026-12-11)
   const showCarry = carryRule.active && Number(carryInfo.saved) > 0;
   let carryLeft = r2(carryInfo.saved);
+  // which dates used the month's free day ("current") and which a saved day, for the whole pay period (founder 2026-12-12)
+  const short = (date) => new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const leaveUse = [];
+  rows.forEach((row) => {
+    const p = x.byDate.get(row.date);
+    if (!p || (join && (row.date < join.joinedOn || (join.leftOn && row.date > join.leftOn)))) return;
+    if (p.leaveFree > 0) leaveUse.push({ date: row.date, label: short(row.date), kind: 'current', days: r2(p.leaveFree) });
+    if (p.carryUsed > 0) leaveUse.push({ date: row.date, label: short(row.date), kind: 'saved', days: r2(p.carryUsed) });
+  });
+  ctx.leaveUse = leaveUse;
+  ctx.carryApplied = carryRule.active;
+  ctx.savedMonths = carryInfo.months.filter((m) => m.saved > 0).map((m) => m.label).join(', ');
   rows.forEach((row) => {
     const p = x.byDate.get(row.date) || null;
     const carryUsed = r2(p ? p.carryUsed || 0 : 0);
     carryLeft = r2(Math.max(0, carryLeft - carryUsed));
     // before joining: said once, in its own line (for somebody who came back these days read 'Left' - they are before joining too)
     if (join && p && (row.date < join.joinedOn || (join.leftOn && row.date > join.leftOn))) return;
-    if (p && p.lop > 0) { counted.push(dayOf(row, p, ctx, req)); return; }
+    const leaveUsed = p && (p.leaveFree > 0 || p.carryUsed > 0) ? { current: r2(p.leaveFree), saved: carryUsed } : null;
+    if (p && p.lop > 0) { const d = dayOf(row, p, ctx, req); if (leaveUsed) d.leaveUsed = leaveUsed; counted.push(d); return; }
     if (row.status === 'Weekly Off' && !row.sandwich) { weeklyOffs += 1; return; }
     const notes = notCountedNotes(row, p, ctx);
-    if (notes.length) { const d = dayOf(row, p, ctx, req); d.notes = notes; if (showCarry) d.carry = { used: carryUsed, left: carryLeft }; notCounted.push(d); }
+    if (notes.length) { const d = dayOf(row, p, ctx, req); d.notes = notes; if (showCarry) d.carry = { used: carryUsed, left: carryLeft }; if (leaveUsed) d.leaveUsed = leaveUsed; notCounted.push(d); }
   });
 
   // ---- what is stored, and why it may differ from attendance -------------------------------------------------------
@@ -478,6 +508,14 @@ async function forEntry(entry, { desk = true } = {}) {
       used: carryRule.active ? x.terms.carryCovered : 0, left: r2(carryInfo.saved - (carryRule.active ? x.terms.carryCovered : 0)),
     },
     capped: x.capped,
+    // the month's two kinds of paid leave, by name, with the dates that used them
+    leaveSummary: x.paidLeave > 0 ? {
+      current: { allowed: x.paidLeave, used: r2(leaveUse.filter((u) => u.kind === 'current').reduce((n, u) => n + u.days, 0)), dates: leaveUse.filter((u) => u.kind === 'current').map((u) => ({ date: u.date, days: u.days })) },
+      saved: {
+        applied: carryRule.active, saved: carryInfo.saved, from: ctx.savedMonths, used: carryRule.active ? x.terms.carryCovered : 0,
+        left: r2(carryInfo.saved - (carryRule.active ? x.terms.carryCovered : 0)), dates: leaveUse.filter((u) => u.kind === 'saved').map((u) => ({ date: u.date, days: u.days })),
+      },
+    } : null,
     dates: counted,
     notCounted,
     weeklyOffs,

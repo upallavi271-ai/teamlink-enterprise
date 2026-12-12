@@ -96,6 +96,9 @@ function RequestLine({ kind, r }) {
   );
 }
 
+// "1 day on 18 Nov" - which dates used a kind of leave
+const usedOn = (list) => list.map((x) => `${fmtShort(x.date)}${Number(x.days) === 1 ? '' : ` (${num(x.days)})`}`).join(', ');
+
 function DayCard({ d, counted }) {
   const hasReq = d.leave.length + d.regularization.length + d.late.length > 0;
   return (
@@ -103,9 +106,15 @@ function DayCard({ d, counted }) {
       <div className="lop-day-head">
         <b className="lop-date">{fmtDate(d.date)}</b>
         {counted ? <span className="lop-badge">{plural(d.lop, 'LOP day')}</span> : <span className="lop-badge ok">Not counted</span>}
-        {!counted && d.carry && (
-          <span className={`lop-badge ${d.carry.used > 0 ? 'cf' : 'nocf'}`} data-testid="lop-day-carry">
-            {d.carry.used > 0 ? `Carry-forward leave used: ${num(d.carry.used)}` : 'No carry-forward leave used'} · {num(d.carry.left)} left
+        {d.leaveUsed && d.leaveUsed.current > 0 && (
+          <span className="lop-badge cur" data-testid="lop-day-current">Current leave used: {num(d.leaveUsed.current)}</span>
+        )}
+        {d.leaveUsed && d.leaveUsed.saved > 0 && (
+          <span className="lop-badge cf" data-testid="lop-day-saved">Carry-forward saved leave used: {num(d.leaveUsed.saved)}{d.carry ? ` · ${num(d.carry.left)} left` : ''}</span>
+        )}
+        {!counted && d.carry && !d.leaveUsed && (
+          <span className="lop-badge nocf" data-testid="lop-day-carry">
+            No leave used on this date · {num(d.carry.left)} carry-forward saved left
           </span>
         )}
         <span className={`lop-att att-${d.colour || 'none'}`}>{d.status}</span>
@@ -239,13 +248,25 @@ export default function LopBreakdown({ entryId = null, payslipId = null, onClose
                 </div>
               )}
 
-              {b.carry && (b.carry.saved > 0 || b.carry.applied) && (
+              {(b.leaveSummary || (b.carry && (b.carry.saved > 0 || b.carry.applied))) && (
                 <div className="lop-carry" data-testid="lop-carry">
+                  {b.leaveSummary && (
+                    <div className="lop-leave-line" data-testid="lop-leave-current">
+                      <span className="lop-badge cur">Current leave</span>
+                      {' '}This month’s free leave: <b>{num(b.leaveSummary.current.used)} used</b> of {num(b.leaveSummary.current.allowed)}
+                      {b.leaveSummary.current.dates.length > 0 ? ` — on ${usedOn(b.leaveSummary.current.dates)}` : ''}.
+                    </div>
+                  )}
                   {/* days LEFT first (founder 2026-12-10): the days saved before this pay period are not what the person still has */}
-                  {b.carry.applied
-                    ? <><b>Carry-forward leaves: {num(b.carry.left)} day{Number(b.carry.left) === 1 ? '' : 's'} left</b> ({num(b.carry.saved)} saved from the earlier pay periods of this year, {num(b.carry.used)} used in this one). Each pay period has 1 free leave day; the unused ones are saved until {b.carry.until ? new Date(`${b.carry.until}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'the leave year ends'} and cover approved leave before any LOP is cut.</>
-                    : <><b>Carry-forward leaves: {num(b.carry.saved)} day{Number(b.carry.saved) === 1 ? '' : 's'} saved</b> from the earlier pay periods of this year (each pay period has 1 free leave day; the unused ones are saved until {b.carry.until ? new Date(`${b.carry.until}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'the leave year ends'}). Pay does not use them yet: the Carry-forward leave rule on Payroll policy is off, so leave beyond the free day is cut as LOP.</>}
-                  {b.carry.months.length > 0 && (
+                  {b.carry && (b.carry.saved > 0 || b.carry.applied) && (
+                    <div className="lop-leave-line" data-testid="lop-leave-saved">
+                      <span className="lop-badge cf">Carry-forward saved leave</span>{' '}
+                      {b.carry.applied
+                        ? <><b>{num(b.carry.left)} day{Number(b.carry.left) === 1 ? '' : 's'} left</b> ({num(b.carry.saved)} saved from the earlier pay periods of this year{b.leaveSummary && b.leaveSummary.saved.from ? `: ${b.leaveSummary.saved.from}` : ''}, {num(b.carry.used)} used in this one{b.leaveSummary && b.leaveSummary.saved.dates.length > 0 ? ` — on ${usedOn(b.leaveSummary.saved.dates)}` : ''}). Each pay period has 1 free leave day; the unused ones are saved until {b.carry.until ? new Date(`${b.carry.until}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'the leave year ends'} and cover approved leave before any LOP is cut.</>
+                        : <><b>{num(b.carry.saved)} day{Number(b.carry.saved) === 1 ? '' : 's'} saved</b> from the earlier pay periods of this year (each pay period has 1 free leave day; the unused ones are saved until {b.carry.until ? new Date(`${b.carry.until}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'the leave year ends'}). Pay does not use them yet: the Carry-forward leave rule on Payroll policy is off, so leave beyond the free day is cut as LOP.</>}
+                    </div>
+                  )}
+                  {b.carry && b.carry.months.length > 0 && (
                     <details style={{ marginTop: 4 }}>
                       <summary>Month by month</summary>
                       <ul>{b.carry.months.map((m) => <li key={m.month}>{m.label}: {m.away ? `away (left / rejoined)${m.ended > 0 ? `, the ${num(m.ended)} day(s) saved before leaving ended` : ''}; ` : ''}{!m.away && m.ended > 0 ? `back after leaving, the ${num(m.ended)} day(s) saved before ended; ` : ''}{num(m.used)} leave day(s) taken{m.sandwich > 0 ? ` (${num(m.sandwich)} sandwich day(s) not counted)` : ''}{m.saved > 0 ? `, ${num(m.saved)} saved` : ''}{m.covered > 0 ? `, ${num(m.covered)} paid from saved leave` : ''}{m.cut > 0 ? `, ${num(m.cut)} cut as LOP (no saved day used)${m.late > 0 ? `, ${num(m.late)} of it approved after the month closed` : ''}` : ''}</li>)}</ul>
@@ -297,7 +318,7 @@ export default function LopBreakdown({ entryId = null, payslipId = null, onClose
 
               {(b.notCounted.length > 0 || b.weeklyOffs > 0) && (
                 <details className="lop-light" data-testid="lop-not-counted">
-                  <summary>Not counted as LOP · {b.notCounted.length} date{b.notCounted.length === 1 ? '' : 's'} that look like an absence but did not cost pay{b.notCounted.some((d) => d.carry) ? ` · carry-forward leave used on ${b.notCounted.filter((d) => d.carry && d.carry.used > 0).length} of them` : ''}</summary>
+                  <summary>Not counted as LOP · {b.notCounted.length} date{b.notCounted.length === 1 ? '' : 's'} that look like an absence but did not cost pay{b.notCounted.some((d) => d.leaveUsed && d.leaveUsed.current > 0) ? ` · current leave on ${b.notCounted.filter((d) => d.leaveUsed && d.leaveUsed.current > 0).length}` : ''}{b.notCounted.some((d) => d.leaveUsed && d.leaveUsed.saved > 0) ? ` · carry-forward saved leave on ${b.notCounted.filter((d) => d.leaveUsed && d.leaveUsed.saved > 0).length}` : ''}</summary>
                   {b.notCounted.map((d) => <DayCard key={d.date} d={d} counted={false} />)}
                   {b.weeklyOffs > 0 && <div className="lop-sub" style={{ padding: '6px 2px' }}>{b.weeklyOffs} week off day{b.weeklyOffs === 1 ? '' : 's'} (not working days) are not listed.</div>}
                 </details>
