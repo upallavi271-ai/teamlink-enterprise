@@ -43,6 +43,19 @@ function bookClients(k, f, depts, isTest) {
 // Medical requirement): a department's clients are the clients OF that department, as the Clients page groups them. The clients with work
 // only count when the department has no clients of its own on the books (Non IT Medical, HR), for one Education team, or under other filters.
 function clientsFor(k, f, depts, sel, reqs, isTest) {
+  // ALL DEPARTMENTS = THE DEPARTMENT CARDS TOGETHER (founder 2026-12-12, Bhavana: All 31 clients while Manufacturing has 31 and Non IT Medical
+  // 15 others): each department counted its own way - its clients on the books, or (none on the books) the clients with its work - and put together
+  if (!f.department && depts.length > 1 && k.clientBook) {
+    const out = new Set();
+    depts.forEach((d) => {
+      const one = Object.defineProperties({}, Object.getOwnPropertyDescriptors(f));
+      one.department = d;
+      const book = bookClients(k, one, depts, isTest);
+      if (book.length) book.forEach((id) => out.add(id));
+      else clientIdsOf(sel.filter((x) => keyOf(x.wdept !== undefined && x.wdept !== null ? x.wdept : (x.a.requirement && x.a.requirement.department)) === keyOf(d)), reqs.filter((r) => keyOf(r.department) === keyOf(d)), isTest).forEach((id) => out.add(id));
+    });
+    return out.size ? out : clientIdsOf(sel, reqs, isTest);
+  }
   const book = bookClients(k, f, depts, isTest);
   return book.length ? new Set(book) : clientIdsOf(sel, reqs, isTest);
 }

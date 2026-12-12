@@ -390,6 +390,35 @@ async function worldFor(user, opts = {}) {
   // NISH (shared pool, utils/scope.js): the dashboard stays the login's own work - "My interviews" are theirs, not the whole pool's
   return worldOf(applicationWhere(user, { sharedPool: false }), requirementWhere(user, { sharedPool: false }), opts);
 }
+// A DEPARTMENT'S ONLY LEAD SEES WHAT THE SUPER ADMIN SEES OF IT (founder 2026-12-12, Bhavana: Super Admin Non IT Medical 15 clients / 49 in process,
+// her login 6 / 10): a TL / STL / Manager with departments and no team of their own also gets every row the company counts in those departments
+// (the work department, utils/workDept.js - an MFG seat on a Medical job is Non IT Medical), not only the rows their login reaches. Education
+// TLs with a team keep their own rows. The indexes of the world are made again with the added rows.
+async function withDeptRows(user, layout, w0) {
+  const s = scopeOf(user);
+  const depts = (s.departments || []).filter(Boolean);
+  if (!['tl', 'stl', 'manager', 'asstmanager'].includes(layout) || !depts.length || (s.teams || []).length) return w0;
+  const want = new Set(depts.map((d) => String(d || '').toLowerCase().replace(/[^a-z]/g, '')));
+  const cw = await companyWorld();
+  const extra = cw.rows.filter((x) => !w0.byId.has(x.a.id) && want.has(String((x.wdept !== undefined && x.wdept !== null ? x.wdept : (x.a.requirement && x.a.requirement.department)) || '').toLowerCase().replace(/[^a-z]/g, '')));
+  if (!extra.length) return w0;
+  const rows = [...w0.rows, ...extra];
+  const reqById = new Map(w0.reqById);
+  const reqs = [...w0.reqs];
+  extra.forEach((x) => { const r = cw.reqById.get(x.a.requirementId); if (r && !reqById.has(r.id)) { reqById.set(r.id, r); reqs.push(r); } });
+  const reqPeople = new Map([...w0.reqPeople].map(([k, v]) => [k, { recruiter: new Set(v.recruiter), tl: new Set(v.tl), bde: new Set(v.bde) }]));
+  const reqSources = new Map([...w0.reqSources].map(([k, v]) => [k, new Set(v)]));
+  const reqCands = new Map([...w0.reqCands].map(([k, v]) => [k, new Set(v)]));
+  extra.forEach((x) => {
+    const id = x.a.requirementId;
+    if (!reqCands.has(id)) reqCands.set(id, new Set());
+    reqCands.get(id).add(x.a.candidateId);
+    if (!reqPeople.has(id)) reqPeople.set(id, { recruiter: new Set(), tl: new Set(), bde: new Set() });
+    ['recruiter', 'tl', 'bde'].forEach((k) => { if (x.who[k]) reqPeople.get(id)[k].add(x.who[k].key); });
+    if (x.a.source) { if (!reqSources.has(id)) reqSources.set(id, new Set()); reqSources.get(id).add(x.a.source); }
+  });
+  return { ...w0, rows, byId: new Map(rows.map((x) => [x.a.id, x])), reqs, reqById, reqPeople, reqSources, reqCands };
+}
 // The whole company's rows (the same cached copy the Super Admin page reads): the department TL's results boxes read their
 // department out of it (dropsAndMonths), so a TL sees every joining / drop / replacement of their department.
 const companyWorld = (opts = {}) => worldOf({}, {}, opts);
@@ -571,6 +600,8 @@ function rowMatches(x, f, except = []) {
   const { a } = x;
   if (x.internal && noInternal(f, except)) return false;
   const r = a.requirement || {};
+  if (f.__noMed && /^medical$/i.test((x.wdept !== undefined ? x.wdept : r.department) || '')) return false; // the Non IT desk (ctx __noMed)
+  if (f.__onlyDepts && !f.__onlyDepts.has(String((x.wdept !== undefined && x.wdept !== null ? x.wdept : r.department) || '').toLowerCase().replace(/[^a-z]/g, ''))) return false; // a department lead (ctx)
   const on = (k) => !!f[k] && !except.includes(k);
   if (on('department') && !MPH.multiHas(f.department, (x.wdept !== undefined ? x.wdept : r.department) || '__none__')) return false;
   if (on('clientId') && !MPH.multiHas(f.clientId, r.clientId)) return false;
@@ -594,6 +625,8 @@ const PERSON_FIELD = { recruiter: 'recruiterId', tl: 'tlId', bde: 'bdeId' };
 function reqMatches(w, r, f, except = []) {
   const on = (k) => !!f[k] && !except.includes(k);
   if ((r.internal || r.hiringType === INTERNAL_HIRE) && noInternal(f, except)) return false;
+  if (f.__noMed && /^medical$/i.test(r.department || '')) return false; // the Non IT desk (ctx __noMed)
+  if (f.__onlyDepts && !f.__onlyDepts.has(String(r.department || '').toLowerCase().replace(/[^a-z]/g, ''))) return false; // a department lead (ctx)
   if (on('department') && !MPH.multiHas(f.department, r.department || '__none__')) return false;
   if (on('clientId') && !MPH.multiHas(f.clientId, r.clientId)) return false;
   if (on('requirementId') && !MPH.multiHas(f.requirementId, r.id)) return false;
@@ -809,7 +842,18 @@ async function context(user, req) {
   // (a shared Medical client's) is "Non IT Medical" - in the department list and in the department filter
   const medAs = require('./scope').medicalShownAs(user); // eslint-disable-line global-require
   const deptAsked = f.department || '';
-  if (medAs && f.department) f.department = MPH.multiCsv(MPH.parseMulti(f.department).flatMap((d) => (/^non it medical$/i.test(d) ? [d, 'Medical'] : (/^medical$/i.test(d) ? ['__none__'] : [d]))));
+  // ...but on the DASHBOARD the same as the Super Admin's (founder 2026-12-12: "bhavana ki non it medical lo, em em vunnayo same avey, super admin
+  // login lo, bhavana login lo vundali" - her Non IT Medical read 10 / 15 / 96 clients and 3 / 60 open requirements): the Medical department's
+  // jobs and people are not counted here at all, and her Non IT Medical is exactly the Super Admin's Non IT Medical
+  if (medAs) Object.defineProperty(f, '__noMed', { value: true, enumerable: false });
+  // ...and a department's only lead counts their own departments only (founder 2026-12-12, "prathi okkari login lo pin to pin": Keerthana's
+  // Medical login showed a Non IT Medical card of 10 clients / 2 requirements, the Super Admin's has 15 / 3) - each of their departments is then
+  // the Super Admin's, row for row (withDeptRows adds the department's rows their login does not reach)
+  {
+    const sc = scopeOf(user);
+    const own = (sc.departments || []).filter(Boolean);
+    if (['tl', 'stl', 'manager', 'asstmanager'].includes(layout) && own.length && !(sc.teams || []).length) Object.defineProperty(f, '__onlyDepts', { value: new Set(own.map((d) => String(d).toLowerCase().replace(/[^a-z]/g, ''))), enumerable: false });
+  }
   return {
     user, s, layout, filterLayout, today, f, dept: deptAsked, medAs, period, prev, noPrev, clientDesk, mayMoney, systemAlerts,
     word: PERIOD_WORD[key] || `in ${period.label || `${period.from} – ${period.to}`}`, prevWord: PREV_WORD[key] || 'the period before',
@@ -2344,7 +2388,7 @@ async function buildHome(user, req) {
   const c = await context(user, req);
   P.mark('context');
   // ?fresh=1 right after a bulk action: read the rows again, now.
-  const w = await worldFor(user, { fresh: !!(req && req.query && req.query.fresh === '1') });
+  const w = await withDeptRows(user, c.layout, await worldFor(user, { fresh: !!(req && req.query && req.query.fresh === '1') }));
   P.mark('world');
   await require('./selectedOn').map({ fresh: !!(req && req.query && req.query.fresh === '1') }); // eslint-disable-line global-require
   const b = newBoard(c.layout);
@@ -2825,7 +2869,7 @@ function greetingOf(items) {
 function deptChoices(c, k) {
   const m = new Map();
   const add = (d0, key) => {
-    const d = c.medAs && /^medical$/i.test(d0 || '') ? c.medAs : d0; // the Non IT desk sees the shared Medical jobs as Non IT Medical
+    const d = d0; // (the Non IT desk's Medical jobs are left out by ctx __noMed, 2026-12-12)
     const v = d || '__none__';
     if (isTest(v)) return;
     const e = m.get(v) || { value: v, label: d || 'No department', count: 0, jobs: 0, every: 0, ...(c.f.__noInt && /^hr$/i.test(v) ? { apart: true } : {}) };
