@@ -7,11 +7,12 @@ import { norm } from './meetingLogic.js';
 const NAMES = { starter: ['basic', 'starter', 'బేసిక్', 'స్టార్టర్', 'बेसिक', 'स्टार्टर'], growth: ['growth', 'గ్రోత్', 'ग्रोथ'], premium: ['premium', 'ప్రీమియం', 'प्रीमियम'] };
 const PRICE_WORDS = ['price', 'prices', 'pricing', 'cost', 'costs', 'gst', 'tax', 'total', 'final', 'amount', 'how much', 'rate', 'rates', 'charges', 'fee', 'fees', 'pay', 'per month', 'monthly', 'rupees', 'rs', 'enta', 'kitna', 'kitne', 'kimmat', 'daam', 'dhara',
   'ధర', 'ఎంత', 'జీఎస్టీ', 'మొత్తం', 'రూపాయ', 'నెలకు', 'ఖర్చు', 'కీమత్', 'कीमत', 'कितना', 'कितने', 'जीएसटी', 'कुल', 'रुपये', 'दाम', 'शुल्क', 'खर्च', 'प्रति माह', 'महीना'];
-const STRONG_WORDS = ['include', 'includes', 'included', 'including', 'feature', 'features', 'benefit', 'benefits', 'contain', 'contains', 'how many', 'picture', 'pictures', 'video', 'videos', 'post', 'posts', 'platform', 'platforms', 'revision', 'revisions', 'changes', 'delivery', 'days',
+const STRONG_WORDS = ['include', 'includes', 'included', 'including', 'feature', 'features', 'benefit', 'benefits', 'contain', 'contains', 'how many', 'picture', 'pictures', 'video', 'videos', 'post', 'posts', 'platform', 'platforms',
   'kya milta', 'kya milte', 'వస్తాయి', 'ఎన్ని', 'ఏమేం', 'मिलता', 'मिलते', 'शामिल']; // clearly about what the plan holds
 const WEAK_WORDS = ['get', 'gets', 'what', 'details', 'detail', 'about', 'explain', 'tell me', 'enni', 'emi', 'ఏమి', 'ఏం', 'వివరాలు', 'क्या', 'विवरण', 'बारे'];
 const COMPARE_WORDS = ['compare', 'comparison', 'vs', 'versus', 'difference', 'differences', 'between', 'better', 'తేడా', 'పోల్చ', 'अंतर', 'फर्क', 'फ़र्क', 'तुलना'];
-const SUBSUMED = ['F1', 'F2', 'F10', 'F12', 'F13']; // a question the plan answer already covers (price, GST, delivery time, platforms, extras)
+const SUBSUMED = ['F1', 'F2', 'F12', 'F13']; // a question the plan answer already covers (price, GST, platforms, extras)
+const OWN_ANSWER = ['F8', 'F10']; // changes and delivery time: the plan sheets hold only what the plans poster lists, so these keep their own answer
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const hasWord = (t, w) => { const k = norm(w); if (!k) return false; return /^[a-z0-9 ]+$/.test(k) ? new RegExp(`(?:^| )${esc(k)}(?: |$)`).test(t) : t.includes(k); };
@@ -59,36 +60,36 @@ const SHOWN = {
 };
 export const DETAILS = {
   starter: {
-    en: "Basic gives you eight posts, two reels and four stories every month, for Instagram and Facebook, with four Google Business Profile posts, captions and hashtags, a monthly content calendar and a monthly report. You approve everything first, with one round of changes. Each item is delivered in three working days.",
-    te: "బేసిక్‌లో ప్రతి నెలా ఎనిమిది పోస్ట్‌లు, రెండు రీల్స్, నాలుగు స్టోరీలు వస్తాయి, ఇన్‌స్టాగ్రామ్, ఫేస్‌బుక్ కోసం, నాలుగు గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లు, క్యాప్షన్లు, హ్యాష్‌ట్యాగ్‌లు, నెలవారీ కంటెంట్ క్యాలెండర్, నెలవారీ రిపోర్ట్‌తో. ముందు మీరే ఆమోదిస్తారు, ఒకసారి మార్పులతో. ప్రతి ఐటమ్ మూడు పని దినాల్లో డెలివరీ అవుతుంది.",
-    hi: "बेसिक में हर महीने आठ पोस्ट, दो रील और चार स्टोरी मिलती हैं, इंस्टाग्राम और फेसबुक के लिए, साथ में चार गूगल बिज़नेस प्रोफ़ाइल पोस्ट, कैप्शन, हैशटैग, मासिक कंटेंट कैलेंडर और मासिक रिपोर्ट। पहले आप मंज़ूर करते हैं, एक बार बदलाव के साथ। हर आइटम तीन कार्य-दिवस में डिलीवर होता है।"
+    en: "Basic gives you eight social media posts, two AI reels and four stories every month, for Instagram and Facebook, with four Google Business Profile posts. You approve everything first.",
+    te: "బేసిక్‌లో ప్రతి నెలా ఎనిమిది సోషల్ మీడియా పోస్ట్‌లు, రెండు ఏఐ రీల్స్, నాలుగు స్టోరీలు వస్తాయి, ఇన్‌స్టాగ్రామ్, ఫేస్‌బుక్ కోసం, నాలుగు గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లతో. ముందు మీరే ఆమోదిస్తారు.",
+    hi: "बेसिक में हर महीने आठ सोशल मीडिया पोस्ट, दो एआई रील और चार स्टोरी मिलती हैं, इंस्टाग्राम और फेसबुक के लिए, साथ में चार गूगल बिज़नेस प्रोफ़ाइल पोस्ट। पहले आप मंज़ूर करते हैं।"
   },
   growth: {
-    en: "Growth gives you twelve posts, four reels and eight stories every month, for Instagram and Facebook, with eight Google Business Profile posts, basic SEO, basic AEO and GEO services and a monthly report, with two rounds of changes. Each item is delivered in two days.",
-    te: "గ్రోత్‌లో ప్రతి నెలా పన్నెండు పోస్ట్‌లు, నాలుగు రీల్స్, ఎనిమిది స్టోరీలు వస్తాయి, ఇన్‌స్టాగ్రామ్, ఫేస్‌బుక్ కోసం, ఎనిమిది గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లు, బేసిక్ ఎస్ఈఓ, బేసిక్ ఏఈఓ, జీఈఓ సేవలు, నెలవారీ రిపోర్ట్‌తో, రెండుసార్లు మార్పులతో. ప్రతి ఐటమ్ రెండు రోజుల్లో డెలివరీ అవుతుంది.",
-    hi: "ग्रोथ में हर महीने बारह पोस्ट, चार रील और आठ स्टोरी मिलती हैं, इंस्टाग्राम और फेसबुक के लिए, साथ में आठ गूगल बिज़नेस प्रोफ़ाइल पोस्ट, बेसिक एसईओ, बेसिक एईओ और जीईओ सेवाएँ और मासिक रिपोर्ट, दो बार बदलाव के साथ। हर आइटम दो दिन में डिलीवर होता है।"
+    en: "Growth gives you twelve social media posts, four AI reels and eight stories every month, for Instagram and Facebook, with eight Google Business Profile posts, basic SEO and basic AEO and GEO services. It is our most popular plan.",
+    te: "గ్రోత్‌లో ప్రతి నెలా పన్నెండు సోషల్ మీడియా పోస్ట్‌లు, నాలుగు ఏఐ రీల్స్, ఎనిమిది స్టోరీలు వస్తాయి, ఇన్‌స్టాగ్రామ్, ఫేస్‌బుక్ కోసం, ఎనిమిది గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లు, బేసిక్ ఎస్ఈఓ, బేసిక్ ఏఈఓ, జీఈఓ సేవలతో. ఇది మా అత్యంత ఆదరణ పొందిన ప్లాన్.",
+    hi: "ग्रोथ में हर महीने बारह सोशल मीडिया पोस्ट, चार एआई रील और आठ स्टोरी मिलती हैं, इंस्टाग्राम और फेसबुक के लिए, साथ में आठ गूगल बिज़नेस प्रोफ़ाइल पोस्ट, बेसिक एसईओ और बेसिक एईओ व जीईओ सेवाएँ। यह हमारा सबसे लोकप्रिय प्लान है।"
   },
   premium: {
-    en: "Premium gives you sixteen posts, eight reels and twelve stories every month, with LinkedIn and YouTube Shorts content as well as Instagram and Facebook, and twelve Google Business Profile posts. You get advanced SEO, four SEO blogs a month, advanced AEO and GEO, lead tracking and a detailed report, with three rounds of changes. Each item is delivered in twenty-four hours.",
-    te: "ప్రీమియంలో ప్రతి నెలా పదహారు పోస్ట్‌లు, ఎనిమిది రీల్స్, పన్నెండు స్టోరీలు వస్తాయి, ఇన్‌స్టాగ్రామ్, ఫేస్‌బుక్‌తో పాటు లింక్డ్‌ఇన్, యూట్యూబ్ షార్ట్స్ కంటెంట్, పన్నెండు గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లు. అడ్వాన్స్‌డ్ ఎస్ఈఓ, నెలకు నాలుగు ఎస్ఈఓ బ్లాగులు, అడ్వాన్స్‌డ్ ఏఈఓ, జీఈఓ, లీడ్ ట్రాకింగ్, వివరమైన రిపోర్ట్ ఉంటాయి, మూడుసార్లు మార్పులతో. ప్రతి ఐటమ్ ఇరవై నాలుగు గంటల్లో డెలివరీ అవుతుంది.",
-    hi: "प्रीमियम में हर महीने सोलह पोस्ट, आठ रील और बारह स्टोरी मिलती हैं, इंस्टाग्राम और फेसबुक के साथ लिंक्डइन और यूट्यूब शॉर्ट्स का कंटेंट, और बारह गूगल बिज़नेस प्रोफ़ाइल पोस्ट। एडवांस्ड एसईओ, हर महीने चार एसईओ ब्लॉग, एडवांस्ड एईओ और जीईओ, लीड ट्रैकिंग और विस्तृत रिपोर्ट मिलती है, तीन बार बदलाव के साथ। हर आइटम चौबीस घंटे में डिलीवर होता है।"
+    en: "Premium gives you sixteen social media posts, eight AI reels and twelve stories every month, with LinkedIn and YouTube Shorts content as well as Instagram and Facebook, and twelve Google Business Profile posts. You get advanced SEO, four SEO blogs a month, advanced AEO and GEO, lead tracking and a detailed report.",
+    te: "ప్రీమియంలో ప్రతి నెలా పదహారు పోస్ట్‌లు, ఎనిమిది రీల్స్, పన్నెండు స్టోరీలు వస్తాయి, ఇన్‌స్టాగ్రామ్, ఫేస్‌బుక్‌తో పాటు లింక్డ్‌ఇన్, యూట్యూబ్ షార్ట్స్ కంటెంట్, పన్నెండు గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లు. అడ్వాన్స్‌డ్ ఎస్ఈఓ, నెలకు నాలుగు ఎస్ఈఓ బ్లాగులు, అడ్వాన్స్‌డ్ ఏఈఓ, జీఈఓ, లీడ్ ట్రాకింగ్, వివరమైన రిపోర్ట్ ఉంటాయి.",
+    hi: "प्रीमियम में हर महीने सोलह पोस्ट, आठ रील और बारह स्टोरी मिलती हैं, इंस्टाग्राम और फेसबुक के साथ लिंक्डइन और यूट्यूब शॉर्ट्स का कंटेंट, और बारह गूगल बिज़नेस प्रोफ़ाइल पोस्ट। एडवांस्ड एसईओ, हर महीने चार एसईओ ब्लॉग, एडवांस्ड एईओ और जीईओ, लीड ट्रैकिंग और विस्तृत रिपोर्ट मिलती है।"
   }
 };
 export const COMPARE = {
   'starter|growth': {
-    en: "Growth has more than Basic: twelve posts, four reels and eight stories instead of eight, two and four, and eight Google Business Profile posts instead of four. It adds basic SEO and basic AEO and GEO services. It has two rounds of changes instead of one, and delivers in two days instead of three.",
-    te: "బేసిక్ కంటే గ్రోత్‌లో ఎక్కువ: ఎనిమిది, రెండు, నాలుగుకు బదులు పన్నెండు పోస్ట్‌లు, నాలుగు రీల్స్, ఎనిమిది స్టోరీలు, నాలుగుకు బదులు ఎనిమిది గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లు. బేసిక్ ఎస్ఈఓ, బేసిక్ ఏఈఓ, జీఈఓ సేవలు అదనం. ఒకసారికి బదులు రెండుసార్లు మార్పులు, మూడు రోజులకు బదులు రెండు రోజుల్లో డెలివరీ.",
-    hi: "बेसिक से ग्रोथ में ज़्यादा है: आठ, दो और चार की जगह बारह पोस्ट, चार रील और आठ स्टोरी, और चार की जगह आठ गूगल बिज़नेस प्रोफ़ाइल पोस्ट। बेसिक एसईओ और बेसिक एईओ व जीईओ सेवाएँ जुड़ती हैं। एक की जगह दो बार बदलाव, और तीन दिन की जगह दो दिन में डिलीवरी।"
+    en: "Growth has more than Basic: twelve posts, four reels and eight stories instead of eight, two and four, and eight Google Business Profile posts instead of four. It adds basic SEO and basic AEO and GEO services.",
+    te: "బేసిక్ కంటే గ్రోత్‌లో ఎక్కువ: ఎనిమిది, రెండు, నాలుగుకు బదులు పన్నెండు పోస్ట్‌లు, నాలుగు రీల్స్, ఎనిమిది స్టోరీలు, నాలుగుకు బదులు ఎనిమిది గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లు. బేసిక్ ఎస్ఈఓ, బేసిక్ ఏఈఓ, జీఈఓ సేవలు అదనం.",
+    hi: "बेसिक से ग्रोथ में ज़्यादा है: आठ, दो और चार की जगह बारह पोस्ट, चार रील और आठ स्टोरी, और चार की जगह आठ गूगल बिज़नेस प्रोफ़ाइल पोस्ट। बेसिक एसईओ और बेसिक एईओ व जीईओ सेवाएँ जुड़ती हैं।"
   },
   'growth|premium': {
-    en: "Premium has sixteen posts, eight reels and twelve stories instead of twelve, four and eight, and twelve Google Business Profile posts instead of eight. It adds LinkedIn and YouTube Shorts content, advanced SEO in place of basic, four SEO blogs, advanced AEO and GEO, lead tracking and a detailed report. It has three rounds of changes instead of two, and delivers in twenty-four hours instead of two days.",
-    te: "ప్రీమియంలో పన్నెండు, నాలుగు, ఎనిమిదికి బదులు పదహారు పోస్ట్‌లు, ఎనిమిది రీల్స్, పన్నెండు స్టోరీలు, ఎనిమిదికి బదులు పన్నెండు గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లు. లింక్డ్‌ఇన్, యూట్యూబ్ షార్ట్స్ కంటెంట్, బేసిక్‌కు బదులు అడ్వాన్స్‌డ్ ఎస్ఈఓ, నాలుగు ఎస్ఈఓ బ్లాగులు, అడ్వాన్స్‌డ్ ఏఈఓ, జీఈఓ, లీడ్ ట్రాకింగ్, వివరమైన రిపోర్ట్ అదనం. రెండుకు బదులు మూడుసార్లు మార్పులు, రెండు రోజులకు బదులు ఇరవై నాలుగు గంటల్లో డెలివరీ.",
-    hi: "प्रीमियम में बारह, चार और आठ की जगह सोलह पोस्ट, आठ रील और बारह स्टोरी, और आठ की जगह बारह गूगल बिज़नेस प्रोफ़ाइल पोस्ट हैं। लिंक्डइन और यूट्यूब शॉर्ट्स का कंटेंट, बेसिक की जगह एडवांस्ड एसईओ, चार एसईओ ब्लॉग, एडवांस्ड एईओ और जीईओ, लीड ट्रैकिंग और विस्तृत रिपोर्ट जुड़ती है। दो की जगह तीन बार बदलाव, और दो दिन की जगह चौबीस घंटे में डिलीवरी।"
+    en: "Premium has sixteen posts, eight reels and twelve stories instead of twelve, four and eight, and twelve Google Business Profile posts instead of eight. It adds LinkedIn and YouTube Shorts content, advanced SEO in place of basic, four SEO blogs, advanced AEO and GEO, lead tracking and a detailed report.",
+    te: "ప్రీమియంలో పన్నెండు, నాలుగు, ఎనిమిదికి బదులు పదహారు పోస్ట్‌లు, ఎనిమిది రీల్స్, పన్నెండు స్టోరీలు, ఎనిమిదికి బదులు పన్నెండు గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లు. లింక్డ్‌ఇన్, యూట్యూబ్ షార్ట్స్ కంటెంట్, బేసిక్‌కు బదులు అడ్వాన్స్‌డ్ ఎస్ఈఓ, నాలుగు ఎస్ఈఓ బ్లాగులు, అడ్వాన్స్‌డ్ ఏఈఓ, జీఈఓ, లీడ్ ట్రాకింగ్, వివరమైన రిపోర్ట్ అదనం.",
+    hi: "प्रीमियम में बारह, चार और आठ की जगह सोलह पोस्ट, आठ रील और बारह स्टोरी, और आठ की जगह बारह गूगल बिज़नेस प्रोफ़ाइल पोस्ट हैं। लिंक्डइन और यूट्यूब शॉर्ट्स का कंटेंट, बेसिक की जगह एडवांस्ड एसईओ, चार एसईओ ब्लॉग, एडवांस्ड एईओ और जीईओ, लीड ट्रैकिंग और विस्तृत रिपोर्ट जुड़ती है।"
   },
   'starter|premium': {
-    en: "Premium has sixteen posts, eight reels and twelve stories instead of eight, two and four, and twelve Google Business Profile posts instead of four. It adds LinkedIn and YouTube Shorts content, advanced SEO, four SEO blogs, advanced AEO and GEO, lead tracking and a detailed report. It has three rounds of changes instead of one, and delivers in twenty-four hours instead of three working days.",
-    te: "ప్రీమియంలో ఎనిమిది, రెండు, నాలుగుకు బదులు పదహారు పోస్ట్‌లు, ఎనిమిది రీల్స్, పన్నెండు స్టోరీలు, నాలుగుకు బదులు పన్నెండు గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లు. లింక్డ్‌ఇన్, యూట్యూబ్ షార్ట్స్ కంటెంట్, అడ్వాన్స్‌డ్ ఎస్ఈఓ, నాలుగు ఎస్ఈఓ బ్లాగులు, అడ్వాన్స్‌డ్ ఏఈఓ, జీఈఓ, లీడ్ ట్రాకింగ్, వివరమైన రిపోర్ట్ అదనం. ఒకసారికి బదులు మూడుసార్లు మార్పులు, మూడు పని దినాలకు బదులు ఇరవై నాలుగు గంటల్లో డెలివరీ.",
-    hi: "प्रीमियम में आठ, दो और चार की जगह सोलह पोस्ट, आठ रील और बारह स्टोरी, और चार की जगह बारह गूगल बिज़नेस प्रोफ़ाइल पोस्ट हैं। लिंक्डइन और यूट्यूब शॉर्ट्स का कंटेंट, एडवांस्ड एसईओ, चार एसईओ ब्लॉग, एडवांस्ड एईओ और जीईओ, लीड ट्रैकिंग और विस्तृत रिपोर्ट जुड़ती है। एक की जगह तीन बार बदलाव, और तीन कार्य-दिवस की जगह चौबीस घंटे में डिलीवरी।"
+    en: "Premium has sixteen posts, eight reels and twelve stories instead of eight, two and four, and twelve Google Business Profile posts instead of four. It adds LinkedIn and YouTube Shorts content, advanced SEO, four SEO blogs, advanced AEO and GEO, lead tracking and a detailed report.",
+    te: "ప్రీమియంలో ఎనిమిది, రెండు, నాలుగుకు బదులు పదహారు పోస్ట్‌లు, ఎనిమిది రీల్స్, పన్నెండు స్టోరీలు, నాలుగుకు బదులు పన్నెండు గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లు. లింక్డ్‌ఇన్, యూట్యూబ్ షార్ట్స్ కంటెంట్, అడ్వాన్స్‌డ్ ఎస్ఈఓ, నాలుగు ఎస్ఈఓ బ్లాగులు, అడ్వాన్స్‌డ్ ఏఈఓ, జీఈఓ, లీడ్ ట్రాకింగ్, వివరమైన రిపోర్ట్ అదనం.",
+    hi: "प्रीमियम में आठ, दो और चार की जगह सोलह पोस्ट, आठ रील और बारह स्टोरी, और चार की जगह बारह गूगल बिज़नेस प्रोफ़ाइल पोस्ट हैं। लिंक्डइन और यूट्यूब शॉर्ट्स का कंटेंट, एडवांस्ड एसईओ, चार एसईओ ब्लॉग, एडवांस्ड एईओ और जीईओ, लीड ट्रैकिंग और विस्तृत रिपोर्ट जुड़ती है।"
   }
 };
 
@@ -96,7 +97,7 @@ export const COMPARE = {
 // { text (spoken and shown), shown (only shown: the sum in digits), faq (the answer id kept for the team) }
 export function planAnswer(input, lang, faqId = null) {
   const plans = plansIn(input);
-  if (!plans.length) return null;
+  if (!plans.length || OWN_ANSWER.includes(faqId)) return null;
   const l = ['en', 'te', 'hi'].includes(lang) ? lang : 'en';
   const t = norm(input);
   const price = anyWord(t, PRICE_WORDS); const strong = anyWord(t, STRONG_WORDS); const detail = strong || anyWord(t, WEAK_WORDS); const compare = anyWord(t, COMPARE_WORDS);

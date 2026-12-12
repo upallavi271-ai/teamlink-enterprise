@@ -99,36 +99,33 @@ export const SLIDES = [
     "screen": {
       "en": [
         "Basic: Rs 3,999 a month + GST",
-        "8 posts, 2 reels (30 to 50 seconds), 4 stories",
+        "8 social media posts, 2 AI Reels, 4 stories",
         "Instagram + Facebook",
         "4 Google Business Profile posts",
-        "Captions, hashtags, monthly calendar, monthly report",
         "You approve before anything is posted",
         "Good for: small businesses, professionals, clinics and new businesses"
       ],
       "te": [
         "బేసిక్: నెలకు ₹3,999 + జీఎస్టీ",
-        "8 పోస్ట్‌లు, 2 రీల్స్ (30 నుండి 50 సెకన్లు), 4 స్టోరీలు",
+        "8 సోషల్ మీడియా పోస్ట్‌లు, 2 ఏఐ రీల్స్, 4 స్టోరీలు",
         "ఇన్‌స్టాగ్రామ్ + ఫేస్‌బుక్",
         "4 గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లు",
-        "క్యాప్షన్లు, హ్యాష్‌ట్యాగ్‌లు, నెలవారీ క్యాలెండర్, నెలవారీ రిపోర్ట్",
         "పోస్ట్ చేసే ముందు మీ ఆమోదం",
         "ఎవరికి: చిన్న వ్యాపారాలు, ప్రొఫెషనల్స్, క్లినిక్‌లు, కొత్త వ్యాపారాలు"
       ],
       "hi": [
         "बेसिक: हर महीने ₹3,999 + जीएसटी",
-        "8 पोस्ट, 2 रील (30 से 50 सेकंड), 4 स्टोरी",
+        "8 सोशल मीडिया पोस्ट, 2 एआई रील, 4 स्टोरी",
         "इंस्टाग्राम + फेसबुक",
         "4 गूगल बिज़नेस प्रोफ़ाइल पोस्ट",
-        "कैप्शन, हैशटैग, मासिक कैलेंडर, मासिक रिपोर्ट",
         "पोस्ट से पहले आपकी मंज़ूरी",
         "किसके लिए: छोटे व्यवसाय, प्रोफ़ेशनल, क्लिनिक और नए व्यवसाय"
       ]
     },
     "voice": {
-      "en": "Basic costs three thousand nine hundred ninety-nine rupees a month, plus GST. You get eight posts, two short reels and four stories every month, for Instagram and Facebook. You also get four Google Business Profile posts, captions and hashtags, a monthly content calendar and a monthly report. You approve everything before it is posted. It is good for small businesses, individual professionals, clinics and new businesses.",
-      "te": "బేసిక్ ప్లాన్ నెలకు మూడు వేల తొమ్మిది వందల తొంభై తొమ్మిది రూపాయలు, జీఎస్టీ అదనం. ప్రతి నెలా ఎనిమిది పోస్ట్‌లు, రెండు చిన్న రీల్స్, నాలుగు స్టోరీలు, ఇన్‌స్టాగ్రామ్, ఫేస్‌బుక్ కోసం. దానితో పాటు నాలుగు గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లు, క్యాప్షన్లు, హ్యాష్‌ట్యాగ్‌లు, నెలవారీ కంటెంట్ క్యాలెండర్, నెలవారీ రిపోర్ట్ ఉంటాయి. పోస్ట్ చేసే ముందు ప్రతిదీ మీరు ఆమోదిస్తారు. చిన్న వ్యాపారాలకు, ప్రొఫెషనల్స్‌కు, క్లినిక్‌లకు, కొత్త వ్యాపారాలకు ఇది బాగుంటుంది.",
-      "hi": "बेसिक प्लान की कीमत हर महीने तीन हज़ार नौ सौ निन्यानवे रुपये है, जीएसटी अलग। हर महीने आठ पोस्ट, दो छोटी रील और चार स्टोरी, इंस्टाग्राम और फेसबुक के लिए। साथ में चार गूगल बिज़नेस प्रोफ़ाइल पोस्ट, कैप्शन और हैशटैग, मासिक कंटेंट कैलेंडर और मासिक रिपोर्ट मिलती है। पोस्ट होने से पहले हर चीज़ आप मंज़ूर करते हैं। यह छोटे व्यवसायों, प्रोफ़ेशनल लोगों, क्लिनिक और नए व्यवसायों के लिए अच्छा है।"
+      "en": "Basic costs three thousand nine hundred ninety-nine rupees a month, plus GST. You get eight posts, two short reels and four stories every month, for Instagram and Facebook. You also get four Google Business Profile posts. You approve everything before it is posted. It is good for small businesses, individual professionals, clinics and new businesses.",
+      "te": "బేసిక్ ప్లాన్ నెలకు మూడు వేల తొమ్మిది వందల తొంభై తొమ్మిది రూపాయలు, జీఎస్టీ అదనం. ప్రతి నెలా ఎనిమిది పోస్ట్‌లు, రెండు చిన్న రీల్స్, నాలుగు స్టోరీలు, ఇన్‌స్టాగ్రామ్, ఫేస్‌బుక్ కోసం. దానితో పాటు నాలుగు గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లు ఉంటాయి. పోస్ట్ చేసే ముందు ప్రతిదీ మీరు ఆమోదిస్తారు. చిన్న వ్యాపారాలకు, ప్రొఫెషనల్స్‌కు, క్లినిక్‌లకు, కొత్త వ్యాపారాలకు ఇది బాగుంటుంది.",
+      "hi": "बेसिक प्लान की कीमत हर महीने तीन हज़ार नौ सौ निन्यानवे रुपये है, जीएसटी अलग। हर महीने आठ पोस्ट, दो छोटी रील और चार स्टोरी, इंस्टाग्राम और फेसबुक के लिए। साथ में चार गूगल बिज़नेस प्रोफ़ाइल पोस्ट भी मिलती हैं। पोस्ट होने से पहले हर चीज़ आप मंज़ूर करते हैं। यह छोटे व्यवसायों, प्रोफ़ेशनल लोगों, क्लिनिक और नए व्यवसायों के लिए अच्छा है।"
     }
   },
   {
@@ -136,40 +133,40 @@ export const SLIDES = [
     "title": "Growth",
     "screen": {
       "en": [
-        "Growth: Rs 7,999 a month + GST",
-        "12 posts, 4 reels, 8 stories",
+        "Growth (most popular): Rs 7,999 a month + GST",
+        "12 social media posts, 4 AI Reels, 8 stories",
         "Instagram + Facebook",
         "8 Google Business Profile posts",
         "Basic SEO",
         "Basic AEO and GEO services",
-        "Monthly report. You approve, then we post",
+        "You approve, then we post",
         "Good for: growing businesses, clinics, hospitals and companies"
       ],
       "te": [
-        "గ్రోత్: నెలకు ₹7,999 + జీఎస్టీ",
-        "12 పోస్ట్‌లు, 4 రీల్స్, 8 స్టోరీలు",
+        "గ్రోత్ (ఎక్కువ ఆదరణ): నెలకు ₹7,999 + జీఎస్టీ",
+        "12 సోషల్ మీడియా పోస్ట్‌లు, 4 ఏఐ రీల్స్, 8 స్టోరీలు",
         "ఇన్‌స్టాగ్రామ్ + ఫేస్‌బుక్",
         "8 గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లు",
         "బేసిక్ ఎస్ఈఓ",
         "బేసిక్ ఏఈఓ, జీఈఓ సేవలు",
-        "నెలవారీ రిపోర్ట్. మీరు ఆమోదిస్తారు, తర్వాత మేము పోస్ట్ చేస్తాం",
+        "మీరు ఆమోదిస్తారు, తర్వాత మేము పోస్ట్ చేస్తాం",
         "ఎవరికి: ఎదుగుతున్న వ్యాపారాలు, క్లినిక్‌లు, ఆసుపత్రులు, కంపెనీలు"
       ],
       "hi": [
-        "ग्रोथ: हर महीने ₹7,999 + जीएसटी",
-        "12 पोस्ट, 4 रील, 8 स्टोरी",
+        "ग्रोथ (सबसे लोकप्रिय): हर महीने ₹7,999 + जीएसटी",
+        "12 सोशल मीडिया पोस्ट, 4 एआई रील, 8 स्टोरी",
         "इंस्टाग्राम + फेसबुक",
         "8 गूगल बिज़नेस प्रोफ़ाइल पोस्ट",
         "बेसिक एसईओ",
         "बेसिक एईओ और जीईओ सेवाएँ",
-        "मासिक रिपोर्ट। आप मंज़ूर करते हैं, फिर हम पोस्ट करते हैं",
+        "आप मंज़ूर करते हैं, फिर हम पोस्ट करते हैं",
         "किसके लिए: बढ़ते व्यवसाय, क्लिनिक, अस्पताल और कंपनियाँ"
       ]
     },
     "voice": {
-      "en": "Growth costs seven thousand nine hundred ninety-nine rupees a month, plus GST. You get twelve posts, four reels and eight stories every month, for Instagram and Facebook. You also get eight Google Business Profile posts. We do basic SEO, which helps people find you on Google, and basic AEO and GEO services, which help search answers and AI assistants understand your business. A monthly report comes too. It is good for growing businesses, clinics, hospitals and companies that want to be seen more online.",
-      "te": "గ్రోత్ ప్లాన్ నెలకు ఏడు వేల తొమ్మిది వందల తొంభై తొమ్మిది రూపాయలు, జీఎస్టీ అదనం. ప్రతి నెలా పన్నెండు పోస్ట్‌లు, నాలుగు రీల్స్, ఎనిమిది స్టోరీలు, ఇన్‌స్టాగ్రామ్, ఫేస్‌బుక్ కోసం. ఎనిమిది గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లు కూడా వస్తాయి. గూగుల్‌లో జనం మిమ్మల్ని కనుగొనడానికి బేసిక్ ఎస్ఈఓ చేస్తాం, సెర్చ్ సమాధానాలు, ఏఐ అసిస్టెంట్లు మీ వ్యాపారాన్ని అర్థం చేసుకోవడానికి బేసిక్ ఏఈఓ, జీఈఓ సేవలు ఇస్తాం. నెలవారీ రిపోర్ట్ కూడా వస్తుంది. ఆన్‌లైన్‌లో ఎక్కువగా కనిపించాలనుకునే ఎదుగుతున్న వ్యాపారాలకు, క్లినిక్‌లకు, ఆసుపత్రులకు, కంపెనీలకు ఇది బాగుంటుంది.",
-      "hi": "ग्रोथ प्लान की कीमत हर महीने सात हज़ार नौ सौ निन्यानवे रुपये है, जीएसटी अलग। हर महीने बारह पोस्ट, चार रील और आठ स्टोरी, इंस्टाग्राम और फेसबुक के लिए। आठ गूगल बिज़नेस प्रोफ़ाइल पोस्ट भी मिलती हैं। गूगल पर लोग आपको ढूँढ सकें, इसके लिए हम बेसिक एसईओ करते हैं, और सर्च के जवाब व एआई असिस्टेंट आपके व्यवसाय को समझें, इसके लिए बेसिक एईओ और जीईओ सेवाएँ देते हैं। साथ में मासिक रिपोर्ट भी आती है। यह उन बढ़ते व्यवसायों, क्लिनिक, अस्पतालों और कंपनियों के लिए अच्छा है जो ऑनलाइन ज़्यादा दिखना चाहते हैं।"
+      "en": "Growth costs seven thousand nine hundred ninety-nine rupees a month, plus GST. You get twelve posts, four reels and eight stories every month, for Instagram and Facebook. You also get eight Google Business Profile posts. We do basic SEO, which helps people find you on Google, and basic AEO and GEO services, which help search answers and AI assistants understand your business. It is our most popular plan. It is good for growing businesses, clinics, hospitals and companies that want to be seen more online.",
+      "te": "గ్రోత్ ప్లాన్ నెలకు ఏడు వేల తొమ్మిది వందల తొంభై తొమ్మిది రూపాయలు, జీఎస్టీ అదనం. ప్రతి నెలా పన్నెండు పోస్ట్‌లు, నాలుగు రీల్స్, ఎనిమిది స్టోరీలు, ఇన్‌స్టాగ్రామ్, ఫేస్‌బుక్ కోసం. ఎనిమిది గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లు కూడా వస్తాయి. గూగుల్‌లో జనం మిమ్మల్ని కనుగొనడానికి బేసిక్ ఎస్ఈఓ చేస్తాం, సెర్చ్ సమాధానాలు, ఏఐ అసిస్టెంట్లు మీ వ్యాపారాన్ని అర్థం చేసుకోవడానికి బేసిక్ ఏఈఓ, జీఈఓ సేవలు ఇస్తాం. ఇది మా అత్యంత ఆదరణ పొందిన ప్లాన్. ఆన్‌లైన్‌లో ఎక్కువగా కనిపించాలనుకునే ఎదుగుతున్న వ్యాపారాలకు, క్లినిక్‌లకు, ఆసుపత్రులకు, కంపెనీలకు ఇది బాగుంటుంది.",
+      "hi": "ग्रोथ प्लान की कीमत हर महीने सात हज़ार नौ सौ निन्यानवे रुपये है, जीएसटी अलग। हर महीने बारह पोस्ट, चार रील और आठ स्टोरी, इंस्टाग्राम और फेसबुक के लिए। आठ गूगल बिज़नेस प्रोफ़ाइल पोस्ट भी मिलती हैं। गूगल पर लोग आपको ढूँढ सकें, इसके लिए हम बेसिक एसईओ करते हैं, और सर्च के जवाब व एआई असिस्टेंट आपके व्यवसाय को समझें, इसके लिए बेसिक एईओ और जीईओ सेवाएँ देते हैं। यह हमारा सबसे लोकप्रिय प्लान है। यह उन बढ़ते व्यवसायों, क्लिनिक, अस्पतालों और कंपनियों के लिए अच्छा है जो ऑनलाइन ज़्यादा दिखना चाहते हैं।"
     }
   },
   {
@@ -178,7 +175,7 @@ export const SLIDES = [
     "screen": {
       "en": [
         "Premium: Rs 14,999 a month + GST",
-        "16 posts, 8 reels, 12 stories",
+        "16 social media posts, 8 AI Reels, 12 stories",
         "Instagram, Facebook, LinkedIn + YouTube Shorts",
         "12 Google Business Profile posts",
         "Advanced SEO + 4 SEO blogs",
@@ -189,7 +186,7 @@ export const SLIDES = [
       ],
       "te": [
         "ప్రీమియం: నెలకు ₹14,999 + జీఎస్టీ",
-        "16 పోస్ట్‌లు, 8 రీల్స్, 12 స్టోరీలు",
+        "16 సోషల్ మీడియా పోస్ట్‌లు, 8 ఏఐ రీల్స్, 12 స్టోరీలు",
         "ఇన్‌స్టాగ్రామ్, ఫేస్‌బుక్, లింక్డ్‌ఇన్ + యూట్యూబ్ షార్ట్స్",
         "12 గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లు",
         "అడ్వాన్స్‌డ్ ఎస్ఈఓ + 4 ఎస్ఈఓ బ్లాగులు",
@@ -200,7 +197,7 @@ export const SLIDES = [
       ],
       "hi": [
         "प्रीमियम: हर महीने ₹14,999 + जीएसटी",
-        "16 पोस्ट, 8 रील, 12 स्टोरी",
+        "16 सोशल मीडिया पोस्ट, 8 एआई रील, 12 स्टोरी",
         "इंस्टाग्राम, फेसबुक, लिंक्डइन + यूट्यूब शॉर्ट्स",
         "12 गूगल बिज़नेस प्रोफ़ाइल पोस्ट",
         "एडवांस्ड एसईओ + 4 एसईओ ब्लॉग",
@@ -837,9 +834,9 @@ export const FAQ = [
       "hi": "कौन से प्लेटफ़ॉर्म?"
     },
     "answer": {
-      "en": "Basic covers Instagram and Facebook, with four Google Business Profile posts. Growth covers Instagram and Facebook, and manages your Google Business Profile. Premium adds LinkedIn and YouTube Shorts. WhatsApp status is not included. Ask our team if you would like it.",
-      "te": "బేసిక్ ఇన్‌స్టాగ్రామ్, ఫేస్‌బుక్‌కు, నాలుగు గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లతో. గ్రోత్ ఇన్‌స్టాగ్రామ్, ఫేస్‌బుక్‌కు, మీ గూగుల్ బిజినెస్ ప్రొఫైల్ నిర్వహణ కూడా. ప్రీమియంలో లింక్డ్‌ఇన్, యూట్యూబ్ షార్ట్స్ కూడా వస్తాయి. వాట్సాప్ స్టేటస్ ఇందులో లేదు. కావాలంటే మా టీమ్‌ను అడగండి.",
-      "hi": "बेसिक इंस्टाग्राम और फेसबुक के लिए, चार गूगल बिज़नेस प्रोफ़ाइल पोस्ट के साथ। ग्रोथ इंस्टाग्राम और फेसबुक के लिए, और आपकी गूगल बिज़नेस प्रोफ़ाइल का प्रबंधन भी। प्रीमियम में लिंक्डइन और यूट्यूब शॉर्ट्स भी जुड़ते हैं। व्हाट्सऐप स्टेटस इसमें शामिल नहीं है। चाहिए तो हमारी टीम से पूछिए।"
+      "en": "Basic covers Instagram and Facebook, with four Google Business Profile posts. Growth covers Instagram and Facebook, with eight Google Business Profile posts. Premium adds LinkedIn and YouTube Shorts content, with twelve Google Business Profile posts. WhatsApp status is not included. Ask our team if you would like it.",
+      "te": "బేసిక్ ఇన్‌స్టాగ్రామ్, ఫేస్‌బుక్‌కు, నాలుగు గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లతో. గ్రోత్ ఇన్‌స్టాగ్రామ్, ఫేస్‌బుక్‌కు, ఎనిమిది గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లతో. ప్రీమియంలో లింక్డ్‌ఇన్, యూట్యూబ్ షార్ట్స్ కంటెంట్ కూడా వస్తుంది, పన్నెండు గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లతో. వాట్సాప్ స్టేటస్ ఇందులో లేదు. కావాలంటే మా టీమ్‌ను అడగండి.",
+      "hi": "बेसिक इंस्टाग्राम और फेसबुक के लिए, चार गूगल बिज़नेस प्रोफ़ाइल पोस्ट के साथ। ग्रोथ इंस्टाग्राम और फेसबुक के लिए, आठ गूगल बिज़नेस प्रोफ़ाइल पोस्ट के साथ। प्रीमियम में लिंक्डइन और यूट्यूब शॉर्ट्स का कंटेंट भी जुड़ता है, बारह गूगल बिज़नेस प्रोफ़ाइल पोस्ट के साथ। व्हाट्सऐप स्टेटस इसमें शामिल नहीं है। चाहिए तो हमारी टीम से पूछिए।"
     },
     "keywords": [
       "platform",
@@ -1167,9 +1164,9 @@ export const FAQ = [
       "hi": "क्या आप मेरी गूगल प्रोफ़ाइल और रिव्यू सँभालते हैं?"
     },
     "answer": {
-      "en": "Basic includes four Google Business Profile posts a month. Growth and Premium go further. We manage your Google profile, keep it up to date, and post eight times a month on Growth and twelve on Premium. We also watch your reviews and write reply drafts, which you approve before anything is posted. We never write fake reviews.",
-      "te": "బేసిక్‌లో నెలకు నాలుగు గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లు ఉంటాయి. గ్రోత్, ప్రీమియంలో ఇంకా ఎక్కువ. మీ గూగుల్ ప్రొఫైల్‌ను నిర్వహిస్తాం, తాజాగా ఉంచుతాం, గ్రోత్‌లో నెలకు ఎనిమిది, ప్రీమియంలో పన్నెండు పోస్ట్‌లు చేస్తాం. మీ రివ్యూలను గమనించి సమాధానాల డ్రాఫ్ట్‌లు రాస్తాం, పోస్ట్ చేసే ముందు మీరు ఆమోదిస్తారు. నకిలీ రివ్యూలు మేము ఎప్పుడూ రాయం.",
-      "hi": "बेसिक में हर महीने चार गूगल बिज़नेस प्रोफ़ाइल पोस्ट हैं। ग्रोथ और प्रीमियम में इससे ज़्यादा। हम आपकी गूगल प्रोफ़ाइल सँभालते हैं, उसे अपडेट रखते हैं, और ग्रोथ में महीने में आठ और प्रीमियम में बारह पोस्ट करते हैं। हम आपके रिव्यू पर नज़र रखते हैं और जवाब के ड्राफ़्ट लिखते हैं, जो पोस्ट होने से पहले आप मंज़ूर करते हैं। हम नकली रिव्यू कभी नहीं लिखते।"
+      "en": "Every plan includes Google Business Profile posts: four a month on Basic, eight on Growth and twelve on Premium. For anything else on your Google profile, such as reviews, please ask our team. We never write fake reviews.",
+      "te": "ప్రతి ప్లాన్‌లో గూగుల్ బిజినెస్ ప్రొఫైల్ పోస్ట్‌లు ఉంటాయి: బేసిక్‌లో నెలకు నాలుగు, గ్రోత్‌లో ఎనిమిది, ప్రీమియంలో పన్నెండు. రివ్యూల వంటి మీ గూగుల్ ప్రొఫైల్‌కు సంబంధించిన మిగతా విషయాల కోసం మా టీమ్‌ను అడగండి. నకిలీ రివ్యూలు మేము ఎప్పుడూ రాయం.",
+      "hi": "हर प्लान में गूगल बिज़नेस प्रोफ़ाइल पोस्ट शामिल हैं: बेसिक में महीने में चार, ग्रोथ में आठ और प्रीमियम में बारह। रिव्यू जैसी अपनी गूगल प्रोफ़ाइल की बाकी बातों के लिए हमारी टीम से पूछिए। हम नकली रिव्यू कभी नहीं लिखते।"
     },
     "keywords": [
       "google business",
@@ -1336,9 +1333,9 @@ export const FAQ = [
       "hi": "आप मेरे व्यवसाय की कैसे मदद करेंगे?"
     },
     "answer": {
-      "en": "We help people find you and trust you online. Every month we make posts, reels and stories for your approval and post on your Google Business Profile. Growth and Premium also include SEO, AEO and GEO work, so that search and AI assistants understand your business. You approve everything before it goes out, and you get a report of the measured results.",
-      "te": "ఆన్‌లైన్‌లో ప్రజలు మిమ్మల్ని కనుగొని నమ్మడానికి మేము సహాయం చేస్తాం. ప్రతి నెలా మీ ఆమోదం కోసం పోస్టులు, రీల్స్, స్టోరీలు తయారుచేస్తాం, మీ గూగుల్ బిజినెస్ ప్రొఫైల్‌లో పోస్ట్ చేస్తాం. సెర్చ్, ఏఐ అసిస్టెంట్లు మీ వ్యాపారాన్ని అర్థం చేసుకునేలా గ్రోత్, ప్రీమియంలలో ఎస్ఈఓ, ఏఈఓ, జీఈఓ పని కూడా ఉంటుంది. ఏదైనా బయటికి వెళ్లే ముందు మీరు ఆమోదిస్తారు, కొలిచిన ఫలితాల రిపోర్ట్ మీకు వస్తుంది.",
-      "hi": "हम ऑनलाइन लोगों को आपको ढूँढने और आप पर भरोसा करने में मदद करते हैं। हर महीने आपकी मंज़ूरी के लिए पोस्ट, रील्स और स्टोरी बनाते हैं और आपकी गूगल बिज़नेस प्रोफ़ाइल पर पोस्ट करते हैं। ग्रोथ और प्रीमियम में एसईओ, एईओ और जीईओ का काम भी शामिल है, ताकि सर्च और एआई असिस्टेंट आपके व्यवसाय को समझें। कुछ भी बाहर जाने से पहले आप मंज़ूर करते हैं, और आपको मापे गए नतीजों की रिपोर्ट मिलती है।"
+      "en": "We help people find you and trust you online. Every month we make posts, reels and stories for your approval and post on your Google Business Profile. Growth and Premium also include SEO, AEO and GEO work, so that search and AI assistants understand your business. Premium also includes lead tracking and a detailed report. You approve everything before it goes out.",
+      "te": "ఆన్‌లైన్‌లో ప్రజలు మిమ్మల్ని కనుగొని నమ్మడానికి మేము సహాయం చేస్తాం. ప్రతి నెలా మీ ఆమోదం కోసం పోస్టులు, రీల్స్, స్టోరీలు తయారుచేస్తాం, మీ గూగుల్ బిజినెస్ ప్రొఫైల్‌లో పోస్ట్ చేస్తాం. సెర్చ్, ఏఐ అసిస్టెంట్లు మీ వ్యాపారాన్ని అర్థం చేసుకునేలా గ్రోత్, ప్రీమియంలలో ఎస్ఈఓ, ఏఈఓ, జీఈఓ పని కూడా ఉంటుంది. ప్రీమియంలో లీడ్ ట్రాకింగ్, వివరమైన రిపోర్ట్ కూడా వస్తాయి. ఏదైనా బయటికి వెళ్లే ముందు మీరు ఆమోదిస్తారు.",
+      "hi": "हम ऑनलाइन लोगों को आपको ढूँढने और आप पर भरोसा करने में मदद करते हैं। हर महीने आपकी मंज़ूरी के लिए पोस्ट, रील्स और स्टोरी बनाते हैं और आपकी गूगल बिज़नेस प्रोफ़ाइल पर पोस्ट करते हैं। ग्रोथ और प्रीमियम में एसईओ, एईओ और जीईओ का काम भी शामिल है, ताकि सर्च और एआई असिस्टेंट आपके व्यवसाय को समझें। प्रीमियम में लीड ट्रैकिंग और विस्तृत रिपोर्ट भी मिलती है। कुछ भी बाहर जाने से पहले आप मंज़ूर करते हैं।"
     },
     "keywords": [
       "how will you help",
