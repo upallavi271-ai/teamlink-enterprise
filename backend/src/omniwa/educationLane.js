@@ -91,7 +91,7 @@ async function answer(input, deps, isQuestion) {
   const say = (reply, handoff) => ({ ...base, ctx: { ...base.ctx, handoff: handoff ? (`A candidate asked about ${a.role}: ${text}`).slice(0, 200) : null }, reply });
   if (SALARY.test(text)) return say(te ? `${a.role} salary mee experience batti company interview tarvata decide chestundi. Exact range teesukoni ikkade cheptamu.` : `The salary for ${a.role} is decided by the company from your experience and interview. We will get the range and tell you here.`, true);
   if (FACTS.test(text)) {
-    if (!mine.length) return say(te ? `Nijam cheppalante ippudu ${a.role} lo openings levu andi. Note chesamu; open avvagane ikkade cheptamu.` : `To be honest, we have no ${a.role} opening right now. We have noted it and will tell you here when one opens.`, true);
+    if (!mine.length) return say(Flow.itNone(a.role, te) || (te ? `Nijam cheppalante ippudu ${a.role} lo openings levu andi. Note chesamu; open avvagane ikkade cheptamu.` : `To be honest, we have no ${a.role} opening right now. We have noted it and will tell you here when one opens.`), true);
     return say(`${te ? `${a.role} lo ippudu unna openings:` : `Open now for ${a.role}:`}\n${mine.slice(0, 6).map(line).join('\n')}`);
   }
   if (!deps.model) return say(te ? 'Idi confirm chesi ikkade cheptamu.' : 'We will confirm that and tell you here.', true);

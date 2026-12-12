@@ -796,7 +796,7 @@ async function answer(conv, typed, deps) {
         return { ctx, calls, written: true, reply: `${te ? `${name} lo ippudu unna openings ivi andi:` : `These ${name} openings are open now:`}\n${shownList}\n${pickLine(te)}` };
       }
       ctx.handoff = `An education candidate asked for ${name} openings, and none is open`;
-      return { ctx, calls, written: true, reply: `${te ? `Nijam cheppalante ippudu ${name} lo maa daggara openings levu andi. Note chesamu; open avvagane ikkade cheptamu.` : `To be honest, we have no ${name} opening right now. We have noted your interest and will tell you here as soon as one opens.`}${portalLine(te)}${owed}` };
+      return { ctx, calls, written: true, reply: `${(industry === 'IT' && Flow.itNone('IT', te)) || (te ? `Nijam cheppalante ippudu ${name} lo maa daggara openings levu andi. Note chesamu; open avvagane ikkade cheptamu.` : `To be honest, we have no ${name} opening right now. We have noted your interest and will tell you here as soon as one opens.`)}${portalLine(te)}${owed}` };
     }
     if (profile && !Jobs.roleAsked(input)) {
       const state = deps.state && (deps.state.key || deps.state.done) ? deps.state : freshState(conv, deps, te);
@@ -817,12 +817,12 @@ async function answer(conv, typed, deps) {
       const role = Jobs.roleAsked(input);
       if (role && !Jobs.covers(found.list, role)) {
         ctx.handoff = `An education candidate asked for a role we do not have open: ${role}`.slice(0, 200);
-        return { ctx, calls, written: true, reply: `${te ? `Nijam cheppalante ippudu ${role} opening ledu andi. Ippudu unnavi ivi:` : `To be honest, we have no ${role} opening right now. These are open now:`}\n${found.list}${Flow.again(state)}` };
+        return { ctx, calls, written: true, reply: `${Flow.itNone(role, te) ? `${Flow.itNone(role, te)}\n${te ? 'Ippudu unnavi ivi:' : 'These are open now:'}` : te ? `Nijam cheppalante ippudu ${role} opening ledu andi. Ippudu unnavi ivi:` : `To be honest, we have no ${role} opening right now. These are open now:`}\n${found.list}${Flow.again(state)}` };
       }
       return { ctx, calls, written: true, reply: `${te ? 'Ippudu ee openings unnayi:' : 'These are open now:'}\n${found.list}${Flow.again(state)}` };
     }
     const role = Jobs.roleAsked(input);
-    if (role) return { ctx, calls, written: true, reply: `${te ? `Nijam cheppalante ippudu ${role} opening ledu andi. Mee interest note chesamu.` : `To be honest, we have no ${role} opening right now. We have noted your interest.`}${owed}` };
+    if (role) return { ctx, calls, written: true, reply: `${Flow.itNone(role, te) || (te ? `Nijam cheppalante ippudu ${role} opening ledu andi. Mee interest note chesamu.` : `To be honest, we have no ${role} opening right now. We have noted your interest.`)}${owed}` };
   }
   const record = deps.record ? await deps.record().catch(() => null) : null;
   const worry = deps.state && deps.state.key && !/^docs/.test(deps.state.key) && DOC_WORDS.test(String(input || '')) && DOC_WORRY.test(String(input || ''));
@@ -861,7 +861,7 @@ async function answer(conv, typed, deps) {
       if (found && sdept && deps.save) { await deps.save(remember(found.list, sdept, step.state)); return { ctx, calls, written: true, reply: `${te ? 'Mee kosam ippudu unna openings:' : 'These openings are open now:'}\n${found.list}\n${pickLine(te)}` }; }
       if (known && !found) {
         ctx.handoff = ('An education candidate wants another role / industry with nothing open now: ' + String(input)).slice(0, 200);
-        return { ctx, calls, written: true, reply: (te ? 'Aa role / industry lo ippudu maa daggara openings levu andi. Note chesamu; open avvagane ikkade cheptamu.' : 'We have nothing open for that role / industry right now. We have noted it and will tell you here as soon as one opens.') + portalLine(te) };
+        return { ctx, calls, written: true, reply: ((Jobs.departmentOf(step.search)[0] === 'IT' && Flow.itNone('IT', te)) || (te ? 'Aa role / industry lo ippudu maa daggara openings levu andi. Note chesamu; open avvagane ikkade cheptamu.' : 'We have nothing open for that role / industry right now. We have noted it and will tell you here as soon as one opens.')) + portalLine(te) };
       }
       const pick = known ? (te ? 'Veetilo edi kavalo cheppandi, maa team mundhuku teesukeltundi.' : 'Tell us which one you would like, and our team will take it forward.') : (te ? 'Veetilo emaina nacchithe mee full name cheppandi.' : 'If any of these suits you, may I know your full name?');
       const reply = found

@@ -195,7 +195,7 @@ E.reply = async (...a) => { const o = await withFooter(...a); return o && o.repl
   assert.equal(Jq.roleAsked('Is there any vacancies for btech?'), 'btech');
   assert.ok(Jq.covers('4. Teacher', 'school') && !Jq.covers('1. Professor - Hyderabad', 'Data Analyst'));
   const da = await Ed.reply({ campaignId: 'c1' }, 'I am looking for Data Analyst position .Do you have any vacancy?', { openJobs: async () => ({ list: '1. Professor - Hyderabad' }), history: [], sent: [] });
-  assert.ok(/no Data Analyst opening/.test(da.reply), da.reply);
+  assert.ok(/also hire for IT \/ Software/.test(da.reply), da.reply);
   const at = await Ed.reply({ campaignId: 'c1' }, 'I Will attend the interview', { state: { key: null, done: true, answers: { name: 'R' } }, history: [], sent: [] });
   assert.ok(/once the college schedules/.test(at.reply), at.reply);
   const qf = await Ed.reply({ campaignId: 'c1' }, 'M.Tech CSE', { state: { campaignId: 'c1', key: 'qualification', answers: { name: 'R', location: 'Guntur', teaching: '2 years', salary: '30000 per month, expected 40000 per month' } }, save: async () => {}, openJobs: async () => ({ list: '1. Faculty – CSE - Hyderabad\n2. B\n3. C\n4. D', matched: true }), history: [], sent: [] });
@@ -436,7 +436,7 @@ ${q}` }];
     assert.match(it, /IT \/ Software industry/); assert.match(it, /qualification/);
     assert.match(await say('M.Tech CSE'), /experience do you have in the IT/);
     const pitch = await say('2 years');
-    assert.match(pitch, /no IT \/ Software openings/); assert.match(pitch, /register/i); assert.match(pitch, /careers\?ref=/); assert.match(pitch, /steadier career/);
+    assert.match(pitch, /also hire for IT \/ Software[\s\S]*none at present/); assert.match(pitch, /register/i); assert.match(pitch, /careers\?ref=/); assert.match(pitch, /steadier career/);
     assert.match(pitch, /Ph\.D\.\? Are you looking for Visiting Faculty or a full-time/); assert.ok(pitch.length <= 700);
     assert.match(await say('No, full time'), /full name/);
     assert.doesNotMatch(it, /guarantee|Nothing is open/i);

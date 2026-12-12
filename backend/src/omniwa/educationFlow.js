@@ -156,13 +156,18 @@ function itNext(s, te) {
     const askTe = pg && !doctor ? 'Meeru Ph.D. chesara andi? Visiting Faculty ga chustunnara, leda full-time position aa?' : 'Visiting Faculty ga chustunnara, leda full-time position aa?';
     const payEn = pg ? 'Regular salary (around 3.5-5 LPA for M.Tech freshers as Assistant Professor)' : 'Regular monthly salary';
     const payTe = pg ? 'Regular salary (M.Tech freshers ki Assistant Professor ga sumaru 3.5-5 LPA)' : 'Regular monthly salary';
-    return { reply: say(te, `Thank you. We have no IT / Software openings right now. Please register here, and we will tell you when there is one:\n${REGISTER_LINK}\n\nAbout IT right now:\n• Layoffs in many companies\n• AI tools are reducing entry-level coding work\n\nCollege teaching is a much steadier career:\n• Fixed academic hours\n• ${payEn}\n• Growth with experience, research and a Ph.D.\n\n${askEn}`,
-      `Thanks andi. Ippudu maa daggara IT / Software openings levu. Ikkada register cheyyandi, opening vachinappudu cheptamu:\n${REGISTER_LINK}\n\nIppudu IT lo:\n• Chala companies lo layoffs\n• AI tools valla entry-level coding jobs taggutunnayi\n\nCollege teaching chala stable career:\n• Fixed academic timings\n• ${payTe}\n• Experience, research, Ph.D. tho career growth\n\n${askTe}`), state: s, link: REGISTER_LINK };
+    return { reply: say(te, `Thank you. We also hire for IT / Software requirements. There are none at present, but as you are interested, we will tell you when one matching your profile comes to us. Please register here:\n${REGISTER_LINK}\n\nAbout IT right now:\n• Layoffs in many companies\n• AI tools are reducing entry-level coding work\n\nCollege teaching is a much steadier career:\n• Fixed academic hours\n• ${payEn}\n• Growth with experience, research and a Ph.D.\n\n${askEn}`,
+      `Thanks andi. Maa daggara IT / Software requirements ki kooda hiring chestamu. Prastutaniki levu, kaani meeku interest undi kabatti, mee profile ki taggadi vachinappudu cheptamu. Ikkada register cheyyandi:\n${REGISTER_LINK}\n\nIppudu IT lo:\n• Chala companies lo layoffs\n• AI tools valla entry-level coding jobs taggutunnayi\n\nCollege teaching chala stable career:\n• Fixed academic timings\n• ${payTe}\n• Experience, research, Ph.D. tho career growth\n\n${askTe}`), state: s, link: REGISTER_LINK };
   }
   s.itStep = null;
   if (!s.done) s.key = nextKey(s.answers);
   return { reply: `${say(te, 'Thank you, noted.', 'Thanks andi, note chesamu.')}${s.key ? ` ${ask(s.key, te, s)}` : ''}`, state: s };
 }
+
+// nothing open in IT / Software (founder 2026-12-12: not a bare "we have no IT opening"): we do hire for it, none at present, and we will tell them. null = not IT
+const itNone = (role, te) => (IT_ROLE.test(String(role || ''))
+  ? say(te, 'We also hire for IT / Software requirements. There are none at present, but as you are interested, we will tell you when one matching your profile comes to us.', 'Maa daggara IT / Software requirements ki kooda hiring chestamu andi. Prastutaniki levu, kaani meeku interest undi kabatti, mee profile ki taggadi vachinappudu cheptamu.')
+  : null);
 
 const VOLUNTEERED = [
   ['qualification', /\b(m\.?\s?tech|b\.?\s?tech|ph\.?\s?d|m\.?\s?sc|mba|mca|m\.?\s?pharm)\b/i],
@@ -438,4 +443,4 @@ function turn(input, state, campaignId, record) {
   return r;
 }
 
-module.exports = { STEPS, ALL_STEPS, REGISTER_LINK, turn, again, isQuestion, nextKey };
+module.exports = { itNone, STEPS, ALL_STEPS, REGISTER_LINK, turn, again, isQuestion, nextKey };

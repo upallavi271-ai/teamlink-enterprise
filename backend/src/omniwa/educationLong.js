@@ -79,7 +79,7 @@ async function longReply(input, deps) {
     parts.push(`Yes, this opening is open with us now:\n${require('./educationRole').card(job)}`); // eslint-disable-line global-require
     if (is.company) parts.push('The client company name is shared once your profile is shortlisted.');
   } else if (wanted) {
-    parts.push(`To be honest, we have no ${wanted.trim()} opening right now. We have noted it and will tell you here when one opens.`);
+    parts.push(require('./educationFlow').itNone(wanted, false) || `To be honest, we have no ${wanted.trim()} opening right now. We have noted it and will tell you here when one opens.`); // eslint-disable-line global-require
   } else if (is.company) parts.push('The client company name is shared once your profile is shortlisted.');
   if (is.process) parts.push('You are not selected yet. The steps are: we check your resume, share it with the company, the company interviews you and decides.');
   if (!parts.length) return null;
