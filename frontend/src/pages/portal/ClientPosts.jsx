@@ -41,7 +41,7 @@ function Card({ p, onOpen }) {
         {p.status === 'posted' && p.postedOn.length ? (
           <div className="cpx-meta" style={{ marginTop: 6 }}>Posted on {onList(p.postedOn)}</div>
         ) : null}
-        {p.status === 'approved' && p.decidedAt ? <div className="cpx-meta" style={{ marginTop: 6 }}>You approved it {when(p.decidedAt)}.{p.postOn.length ? ` To be posted on ${p.postOn.join(', ')}.` : ''}</div> : null}
+        {p.status === 'approved' && p.decidedAt ? <div className="cpx-meta" style={{ marginTop: 6 }}>You approved it {when(p.decidedAt)}.{p.postOn.length ? ` To be posted on ${p.postOn.join(', ')}.` : (p.kind !== 'words' && !(p.wentOut && p.wentOut.length) ? ' Our team will post it.' : '')}</div> : null}
         {['waiting', 'approved', 'posted'].includes(p.status) || p.status === 'changes' ? (
           <button type="button" className={`cpx-btn${p.needsYou ? '' : ' plain'}`} onClick={() => onOpen(p.id)}>{p.needsYou ? 'Look and answer' : 'Open'}</button>
         ) : null}

@@ -9,7 +9,7 @@
 .cpx .cpx-list { display: grid; gap: 12px; }
 .cpx .cpx-card { background: #fff; border: 1px solid var(--line, #e2e8f0); border-radius: 12px; overflow: hidden; }
 .cpx .cpx-card.need { border-color: #f1c15b; box-shadow: 0 0 0 2px #fdf1d3; }
-.cpx .cpx-thumb { display: block; width: 100%; max-height: 260px; object-fit: cover; background: #eef1ef; }
+.cpx .cpx-thumb { display: block; width: 100%; max-height: 360px; object-fit: contain; background: #eef1ef; }
 .cpx .cpx-thumb-video { display: flex; align-items: center; justify-content: center; height: 120px; background: #22333b; color: #fff; font-size: 14px; font-weight: 600; }
 .cpx .cpx-body { padding: 12px 14px 14px; }
 .cpx .cpx-title { font-size: 16px; font-weight: 700; margin: 0 0 4px; overflow-wrap: anywhere; }
@@ -149,6 +149,7 @@
 .cpx .cpx-color { display: flex; align-items: center; gap: 10px; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px; min-width: 0; }
 .cpx .cpx-color input[type=color] { width: 44px; height: 44px; border: 1px solid #e2e8f0; border-radius: 10px; padding: 2px; background: #fff; cursor: pointer; flex: 0 0 auto; }
 .cpx .cpx-color-main { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; cursor: pointer; }
+@media (max-width: 460px) { .cpx .cpx-colors { grid-template-columns: 1fr; } }
 .cpx .cpx-kit { display: flex; align-items: center; gap: 8px; margin-top: 16px; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 12px; text-decoration: none; color: inherit; background: #f8fafc; font-size: 14px; }
 .cpx .cpx-kit img { height: 28px; max-width: 64px; object-fit: contain; display: block; }
 .cpx .cpx-kit-main { flex: 1 1 auto; font-weight: 600; }
