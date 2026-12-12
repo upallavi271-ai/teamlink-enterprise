@@ -22,6 +22,8 @@ const LEFT = ['Relieved', 'Exited', 'Terminated'];
 const PAY_LETTER_TYPES = ['Appointment Letter', 'TL Appointment Letter', 'Appraisal Letter'];
 // The same notice as the offer letter (offerLetterMail.js) and the Employee Handbook: 45 days for everybody (founder 2026-12-11).
 const NOTICE_TEXT = '45 days, during probation and after confirmation';
+// The box of the internship offer starts at the same 45 days (founder 2026-12-12); HR can still type another number.
+const INTERN_NOTICE_DAYS = 45;
 const HOURS = '09:00 AM - 06:00 PM';
 const DAYS = 'Monday to Saturday';
 
@@ -130,7 +132,7 @@ async function factsFor(employeeId) {
 // what the screen fills into the boxes before HR types anything
 function defaultsOf(kind, f) {
   const stipend = f.salary && Number(f.salary.stipend) > 0 ? Math.round(f.salary.stipend) : '';
-  if (kind === 'internshipOffer') return { role: f.designation, startDate: f.joined, stipend, reportingTo: f.manager, mode: 'on-site' };
+  if (kind === 'internshipOffer') return { role: f.designation, startDate: f.joined, stipend, reportingTo: f.manager, mode: 'on-site', noticeDays: INTERN_NOTICE_DAYS };
   if (kind === 'internshipCertificate') return { role: f.designation, startDate: f.joined };
   return {};
 }

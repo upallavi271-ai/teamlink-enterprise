@@ -307,7 +307,7 @@ async function valuesFor(app, tpl) {
   return {
     name: c.name || '',
     firstName: String(c.name || '').trim().split(/\s+/)[0] || '',
-    designation: o.designation || require('./joiningDesignationRule').letterTitle(r.title || ''), // eslint-disable-line global-require
+    designation: o.designation || require('./joiningDesignationRule').roleFor(r.department, r.title || ''), // eslint-disable-line global-require
     department: o.department || require('./joiningDesignationRule').letterDepartment(r.department || ''), // eslint-disable-line global-require
     // no place on the job or the record: the company's own city (founder 2026-12-08: the letter read "Corporate Office in .")
     location: o.location || r.location || c.location || company.office || '',

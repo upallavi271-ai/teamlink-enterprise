@@ -6,6 +6,9 @@
 const RD_TITLE = 'Prompt Engineer';
 const OTHER_TITLE = 'HR-Recruiter';
 const BDE_TITLE = 'Business Development Executive';
+// founder 2026-12-12: Medical and Manufacturing join as plain "Recruiter"
+const RECRUITER_TITLE = 'Recruiter';
+const RECRUITER_DEPARTMENTS = ['medical', 'manufacturing'];
 const RD = ['r&d', 'research&development', 'researchanddevelopment'];
 const KEEP = ['', 'it', 'informationtechnology', 'administration']; // no default for these
 const key = (department) => String(department || '').toLowerCase().replace(/\s+/g, '');
@@ -20,6 +23,7 @@ function defaultFor(department, designation) {
   if (isBde(department, designation)) return BDE_TITLE;
   const d = key(department);
   if (RD.includes(d)) return RD_TITLE;
+  if (RECRUITER_DEPARTMENTS.includes(d)) return RECRUITER_TITLE;
   return KEEP.includes(d) ? null : OTHER_TITLE;
 }
 
@@ -35,7 +39,7 @@ const list = (values) => values.map((v) => `'${v}'`).join(', ');
 const sqlKey = (col) => `lower(replace(trim(COALESCE(${col}, '')), ' ', ''))`;
 const FIRST_DEPARTMENT_TRIGGER = `CREATE TRIGGER IF NOT EXISTS "Employee_joining_designation_first_department" AFTER UPDATE OF "department" ON "Employee"
   WHEN COALESCE(NEW."joiningDesignation", '') = '' AND ${sqlKey('OLD."department"')} = '' AND ${sqlKey('NEW."department"')} NOT IN (${list(KEEP)})
-  BEGIN UPDATE "Employee" SET "joiningDesignation" = CASE WHEN ${sqlKey('NEW."department"')} IN (${list(RD)}) THEN '${RD_TITLE}' WHEN ${sqlKey('NEW."department"')} LIKE 'bde%' OR ${sqlKey('NEW."department"')} IN (${list(BDE_DEPARTMENTS)}) THEN '${BDE_TITLE}' ELSE '${OTHER_TITLE}' END WHERE "id" = NEW."id"; END`;
+  BEGIN UPDATE "Employee" SET "joiningDesignation" = CASE WHEN ${sqlKey('NEW."department"')} IN (${list(RD)}) THEN '${RD_TITLE}' WHEN ${sqlKey('NEW."department"')} IN (${list(RECRUITER_DEPARTMENTS)}) THEN '${RECRUITER_TITLE}' WHEN ${sqlKey('NEW."department"')} LIKE 'bde%' OR ${sqlKey('NEW."department"')} IN (${list(BDE_DEPARTMENTS)}) THEN '${BDE_TITLE}' ELSE '${OTHER_TITLE}' END WHERE "id" = NEW."id"; END`;
 
 // How the short names read on a letter. The records themselves keep "R&D" and "BDE": screens and access go by them.
 const letterDepartment = (department) => {
@@ -45,4 +49,13 @@ const letterDepartment = (department) => {
 };
 const letterTitle = (title) => (key(title) === 'bde' ? BDE_TITLE : title);
 
-module.exports = { RD_TITLE, OTHER_TITLE, BDE_TITLE, defaultFor, fill, letterDepartment, letterTitle, FIRST_DEPARTMENT_TRIGGER };
+// A job opened as just "recruiter" (or "internal HR trainee") in one of the four departments the founder named is written on
+// the offer letter the way that department joins. Any other job title, and any other department, stays as typed.
+const PLAIN_ROLE = /^(((hr|internal)[ -]?)*recruiter|internal hr trainee)$/i;
+const roleFor = (department, title) => {
+  const d = key(department);
+  const named = isBde(department, '') || RD.includes(d) || RECRUITER_DEPARTMENTS.includes(d);
+  return named && PLAIN_ROLE.test(String(title || '').trim()) ? defaultFor(department, '') : letterTitle(title);
+};
+
+module.exports = { RD_TITLE, OTHER_TITLE, BDE_TITLE, RECRUITER_TITLE, defaultFor, fill, letterDepartment, letterTitle, roleFor, FIRST_DEPARTMENT_TRIGGER };

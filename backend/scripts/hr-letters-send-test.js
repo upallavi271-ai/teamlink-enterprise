@@ -103,6 +103,7 @@ const clean = (m) => { const w = words(m); for (const bad of [/undefined/, /NaN/
   out = await make(intern, 'internshipOffer', { months: '3', stipend: '8000', noticeDays: '7' }); w = words(out.model);
   for (const t of ['Kiran Rao', 'HR Intern', '1 June 2026', 'ending on 31 August 2026', 'Rs. 8,000 per month', '7 days']) assert.ok(w.includes(t), `internship offer: ${t}`);
   assert.ok(words((await HL.pdfFor(intern.id, 'internshipOffer', { months: 2, stipend: 0, noticeDays: 0 })).model).includes('Unpaid'));
+  assert.ok(words((await HL.pdfFor(intern.id, 'internshipOffer', { months: 2, stipend: 0 })).model).includes('45 days’ notice'), 'the notice starts at 45 days when HR types none');
   assert.ok(/after the internship ends/.test((await HL.pdfFor(intern.id, 'internshipCertificate', { endDate: '2027-01-01' })).error));
   assert.ok(/before the start/.test((await HL.pdfFor(intern.id, 'internshipCertificate', { endDate: '2026-05-01' })).error));
   assert.ok(/end date/i.test((await HL.pdfFor(intern.id, 'internshipCertificate', { endDate: '2026-02-30' })).error), 'a date that does not exist is refused');

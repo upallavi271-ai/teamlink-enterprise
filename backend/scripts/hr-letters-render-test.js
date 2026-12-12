@@ -144,6 +144,13 @@ const parasText = (model) => model.paras.map((p) => p.map((r) => r.t).join('')).
   check('contact rules: demo and made-up phones refused, real ones kept', ['+91 40 1234 5678', '12345', '', null, '+91 00000000'].every((v) => CC.realPhone(v) === null) && CC.realPhone('+91 9032321414') === '+91 9032321414');
   state.company = { name: 'TeamLink Consultants', legalName: null, email: 'hello@teamlink.test', phone: '+91 9032321414', address: 'Hyderabad, India', hq: '' };
 
+  // the designation each department joins with, and how the offer letter names it (founder 2026-12-12)
+  const JD = require(path.join(SRC, 'utils/joiningDesignationRule.js'));
+  const roles = [['BDE', 'Business Development Executive'], ['Medical', 'Recruiter'], ['R&D', 'Prompt Engineer'], ['Manufacturing', 'Recruiter']];
+  check('joining designation by department', roles.every(([d, t]) => JD.defaultFor(d) === t) && JD.defaultFor('Education') === 'HR-Recruiter' && JD.defaultFor('IT') === null, roles.map(([d]) => JD.defaultFor(d)).join(', '));
+  check('offer letter: a job opened as recruiter is named the way the department joins', roles.every(([d, t]) => JD.roleFor(d, 'HR Recruiter') === t && JD.roleFor(d, 'Internal HR Trainee') === t) && JD.roleFor('Medical', 'Senior Team Leader') === 'Senior Team Leader' && JD.roleFor('Education', 'Recruiter') === 'Recruiter');
+  check('trigger: a first department of Medical or Manufacturing gives Recruiter', /IN \('medical', 'manufacturing'\) THEN 'Recruiter'/.test(JD.FIRST_DEPARTMENT_TRIGGER));
+
   console.log(fails ? `\n${fails} FAILED` : `\nALL PASSED (PDFs in ${OUT})`);
   process.exitCode = fails ? 1 : 0;
 })().catch((e) => { console.error(e); process.exitCode = 1; });
