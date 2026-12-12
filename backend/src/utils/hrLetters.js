@@ -214,38 +214,9 @@ function modelOf(kind, f, i) {
     fileName: `${meta.docType} - ${f.name}${f.code ? ` (${f.code})` : ''}.pdf`,
   };
 
+  // the appointment letter has its own file: the letter, Annexure A (salary) and Annexure B (terms)
   if (kind === 'appointment') {
-    const s = f.salary;
-    const paid = Number(s.ctc) > 0;
-    const probation = `${f.joiningProbationMonths} months from the date of joining`;
-    return {
-      ...base,
-      subject: `Subject: Appointment as ${f.joiningDesignation}`,
-      paras: [
-        p(`${ending(`Welcome to ${co}`)} We are pleased to appoint you as ${f.joiningDesignation}${f.department ? ` in the ${f.department} department` : ''}${f.place ? ` at our ${f.place} office` : ''}, on the terms below.`),
-        { table: [
-          ['Date of joining', longDay(f.joined)],
-          ['Designation', f.joiningDesignation],
-          ['Department', f.department || '-'],
-          ['Reporting manager', f.manager || '-'],
-          ['Place of work', f.place || '-'],
-          ['Employment type', clean(f.employee.employeeType) || 'Full-time'],
-          ['Probation', probation],
-          paid ? ['Compensation', `Yearly CTC of ${rupees(s.ctc)}, as in the annexure. Pay is subject to statutory deductions.`] : ['Stipend', `${rupees(s.stipend)} per month, subject to statutory deductions where applicable.`],
-          ['Pay date', "As per the company's Salary and Payroll Policy, by bank transfer"],
-          ['Working hours', `${HOURS}, ${DAYS}`],
-          ['Notice period', NOTICE_TEXT],
-        ] },
-        p('Your employment is governed by the policies of the company, which you will receive on joining and must acknowledge. These include the Employee Handbook, the Leave Policy, the Attendance Policy, the Disciplinary Policy and the policy on prevention of sexual harassment.'),
-        p('Your appointment is subject to: (a) submission of your original documents, including identity proof, address proof, educational certificates, previous relieving and experience letters and recent pay slips, if applicable, within the time given by HR; (b) satisfactory background verification; and (c) satisfactory completion of probation.'),
-        p('You are expected to devote your full working time to the company. During employment you must not take up any other paid work without written approval. Confidentiality obligations continue after your employment ends.'),
-        p('Either party may end employment by giving the notice stated above. The company may pay salary in lieu of notice. After you complete six months of service, the company will end your employment only for reasonable cause, with at least 45 days’ notice in writing or salary in lieu, except where the law allows otherwise.'),
-        p(i.acceptBy ? `Please sign and return a copy of this letter by ${longDay(i.acceptBy)} to confirm your acceptance.` : 'Please sign and return a copy of this letter to confirm your acceptance.'),
-        p('We look forward to a productive association.'),
-      ],
-      accept: f.name,
-      annexure: paid ? { title: 'Annexure - Compensation details', table: payTable(s) } : null,
-    };
+    return { ...base, ...require('./appointmentLetter').parts(f, i, { notice: NOTICE_TEXT, joined: longDay(f.joined), acceptBy: i.acceptBy ? longDay(i.acceptBy) : '' }) }; // eslint-disable-line global-require
   }
 
   if (kind === 'appraisal') {

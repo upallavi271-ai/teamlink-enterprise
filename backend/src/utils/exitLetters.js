@@ -167,6 +167,9 @@ async function renderPdf(m) {
     doc.on('data', (c) => chunks.push(c)); doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject);
     const L = doc.page.margins.left;
     const W = doc.page.width - L - doc.page.margins.right;
+    // m.tight: a first page that has to hold the whole letter and both signatures (the appointment letter)
+    const body = m.tight ? 10 : 10.5;
+    const down = (normal, tight) => doc.moveDown(m.tight ? tight : normal);
 
     // header: the TeamLink logo, the company name and tagline, a cyan line (utils/letterStyle.js)
     LSTYLE.drawHeader(doc, { L, W, logo, company: m.company, t });
@@ -175,20 +178,20 @@ async function renderPdf(m) {
     doc.font('Helvetica-Bold').fontSize(16).fillColor(NAVY).text(t(m.title), L, doc.y, { width: W, align: 'center', characterSpacing: 0.8 });
     const uy = doc.y + 3;
     doc.moveTo(L + W / 2 - 32, uy).lineTo(L + W / 2 + 32, uy).lineWidth(1.6).strokeColor(NAVY).stroke();
-    doc.y = uy + 20; doc.x = L;
+    doc.y = uy + (m.tight ? 10 : 20); doc.x = L;
 
     // date
-    doc.font('Helvetica-Bold').fontSize(10.5).fillColor('#111').text(t(`Date: ${m.date}`), L, doc.y, { width: W, align: m.dateAlign });
-    doc.moveDown(1.2);
+    doc.font('Helvetica-Bold').fontSize(body).fillColor('#111').text(t(`Date: ${m.date}`), L, doc.y, { width: W, align: m.dateAlign });
+    down(1.2, 0.3);
 
     if (m.to) {
-      doc.font('Helvetica').fontSize(10.5).fillColor('#111').text('To,', L, doc.y, { width: W });
-      m.to.forEach((line, i) => doc.font(i === 0 ? 'Helvetica-Bold' : 'Helvetica').fontSize(10.5).fillColor('#111').text(t(line), L, doc.y, { width: W }));
-      doc.moveDown(1.1);
+      doc.font('Helvetica').fontSize(body).fillColor('#111').text('To,', L, doc.y, { width: W });
+      m.to.forEach((line, i) => doc.font(i === 0 ? 'Helvetica-Bold' : 'Helvetica').fontSize(body).fillColor('#111').text(t(line), L, doc.y, { width: W }));
+      down(1.1, 0.5);
     }
-    if (m.subject) { doc.font('Helvetica-Bold').fontSize(10.5).fillColor('#111').text(t(m.subject), L, doc.y, { width: W }); doc.moveDown(1); }
+    if (m.subject) { doc.font('Helvetica-Bold').fontSize(body).fillColor('#111').text(t(m.subject), L, doc.y, { width: W }); down(1, 0.5); }
     if (m.heading) { doc.font('Helvetica-Bold').fontSize(11).fillColor('#111').text(t(m.heading), L, doc.y, { width: W, characterSpacing: 0.4 }); doc.moveDown(1); }
-    if (m.salutation) { doc.font('Helvetica').fontSize(10.5).fillColor('#111').text(t(m.salutation), L, doc.y, { width: W }); doc.moveDown(0.8); }
+    if (m.salutation) { doc.font('Helvetica').fontSize(body).fillColor('#111').text(t(m.salutation), L, doc.y, { width: W }); down(0.8, 0.4); }
 
     // the paragraphs (a run may be bold, e.g. the person's name)
     // pdfkit drops a space at the start of a continued run and stretches justified lines that mix fonts, so a mixed
@@ -211,9 +214,10 @@ async function renderPdf(m) {
         doc.y = top + height; doc.x = L;
       });
     };
-    const gap = m.compact ? 0.45 : 0.9; // m.compact: a longer letter that should still fit one page
+    const gap = m.paraGap || (m.compact ? 0.45 : 0.9); // m.compact: a longer letter that should still fit one page
     m.paras.forEach((raw) => {
-      if (!Array.isArray(raw)) { drawTable(raw.table, raw.head); doc.moveDown(Math.max(gap, 0.65)); return; }
+      if (!Array.isArray(raw) && raw.table) { drawTable(raw.table, raw.head); doc.moveDown(Math.max(gap, 0.65)); return; }
+      if (!Array.isArray(raw)) { require('./letterBlocks').drawBlock(doc, raw, { L, W, t, model: m }); return; } // eslint-disable-line global-require
       const runs = raw.map((r) => ({ ...r }));
       for (let i = 1; i < runs.length; i += 1) {
         const lead = runs[i].t.match(/^\s+/);
@@ -221,40 +225,43 @@ async function renderPdf(m) {
       }
       const align = runs.length > 1 ? 'left' : 'justify';
       runs.forEach((r, i) => {
-        doc.font(r.b ? 'Helvetica-Bold' : 'Helvetica').fontSize(10.5).fillColor('#222');
-        const opts = { width: W, lineGap: 3, align, continued: i < runs.length - 1 };
+        doc.font(r.b ? 'Helvetica-Bold' : 'Helvetica').fontSize(body).fillColor('#222');
+        const opts = { width: W, lineGap: m.lineGap || 3, align, continued: i < runs.length - 1 };
         if (i === 0) doc.text(t(r.t), L, doc.y, opts); else doc.text(t(r.t), opts);
       });
       doc.moveDown(gap);
     });
 
-    // signature (kept on one page)
-    const signRoom = (m.accept ? 200 : 130) - (m.compact ? 45 : 0);
-    if (doc.y > doc.page.height - doc.page.margins.bottom - signRoom) doc.addPage();
-    doc.moveDown(m.compact ? 0.2 : 0.6);
-    doc.font('Helvetica').fontSize(10.5).fillColor('#222').text('Yours sincerely,', L, doc.y, { width: W });
-    doc.font('Helvetica-Bold').text(t(`For ${m.sign.company}`), { width: W });
-    doc.moveDown(m.compact ? 2.6 : 3);
-    const sy = doc.y;
-    if (m.sign.png) { try { doc.image(m.sign.png, L, sy - 36, { height: 32 }); } catch { /* the line stands alone */ } }
-    doc.moveTo(L, sy).lineTo(L + 200, sy).lineWidth(0.8).strokeColor('#8b93a3').stroke();
-    doc.y = sy + 5;
-    doc.font('Helvetica-Bold').fontSize(10.5).fillColor('#111').text(t(m.sign.name || LSTYLE.SIGNATORY_FALLBACK), L, doc.y, { width: W });
-    doc.font('Helvetica').fontSize(10).fillColor('#333').text(t(m.sign.title), L, doc.y, { width: W });
+    if (!m.signInBody) { // a letter with annexures places its signatures and annexure itself (utils/letterBlocks.js)
+      // signature (kept on one page)
+      const signRoom = (m.accept ? 200 : 130) - (m.compact ? 45 : 0);
+      if (doc.y > doc.page.height - doc.page.margins.bottom - signRoom) doc.addPage();
+      doc.moveDown(m.compact ? 0.2 : 0.6);
+      doc.font('Helvetica').fontSize(10.5).fillColor('#222').text('Yours sincerely,', L, doc.y, { width: W });
+      doc.font('Helvetica-Bold').text(t(`For ${m.sign.company}`), { width: W });
+      doc.moveDown(m.compact ? 2.6 : 3);
+      const sy = doc.y;
+      if (m.sign.png) { try { doc.image(m.sign.png, L, sy - 36, { height: 32 }); } catch { /* the line stands alone */ } }
+      doc.moveTo(L, sy).lineTo(L + 200, sy).lineWidth(0.8).strokeColor('#8b93a3').stroke();
+      doc.y = sy + 5;
+      doc.font('Helvetica-Bold').fontSize(10.5).fillColor('#111').text(t(m.sign.name || LSTYLE.SIGNATORY_FALLBACK), L, doc.y, { width: W });
+      doc.font('Helvetica').fontSize(10).fillColor('#333').text(t(m.sign.title), L, doc.y, { width: W });
 
-    if (m.accept) {
-      doc.moveDown(m.compact ? 0.8 : 1.6);
-      doc.font('Helvetica-Bold').fontSize(10.5).fillColor('#111').text('Accepted and agreed', L, doc.y, { width: W });
-      doc.font('Helvetica').fontSize(10.5).fillColor('#222').text(t(`Name: ${m.accept}`), { width: W });
-      doc.moveDown(m.compact ? 1 : 1.4);
-      doc.text('Signature: ______________________          Date: ______________', { width: W });
-    }
-    if (m.annexure) {
-      // on the same page when the whole table fits below the signature, otherwise on its own page
-      if (doc.y + 80 + m.annexure.table.length * 24 > doc.page.height - doc.page.margins.bottom) doc.addPage(); else doc.moveDown(2);
-      doc.font('Helvetica-Bold').fontSize(12).fillColor(NAVY).text(t(m.annexure.title), L, doc.y, { width: W });
-      doc.moveDown(0.8);
-      drawTable(m.annexure.table, true);
+      if (m.accept) {
+        doc.moveDown(m.compact ? 0.8 : 1.6);
+        doc.font('Helvetica-Bold').fontSize(10.5).fillColor('#111').text('Accepted and agreed', L, doc.y, { width: W });
+        doc.font('Helvetica').fontSize(10.5).fillColor('#222').text(t(`Name: ${m.accept}`), { width: W });
+        doc.moveDown(m.compact ? 1 : 1.4);
+        doc.text('Signature: ______________________          Date: ______________', { width: W });
+      }
+      if (m.annexure) {
+        // on the same page when the whole table fits below the signature, otherwise on its own page
+        if (doc.y + 80 + m.annexure.table.length * 24 > doc.page.height - doc.page.margins.bottom) doc.addPage(); else doc.moveDown(2);
+        doc.font('Helvetica-Bold').fontSize(12).fillColor(NAVY).text(t(m.annexure.title), L, doc.y, { width: W });
+        doc.moveDown(0.8);
+        drawTable(m.annexure.table, true);
+      }
+
     }
 
     // footer on every page: address, phone, email and website

@@ -70,6 +70,13 @@ const clean = (m) => { const w = words(m); for (const bad of [/undefined/, /NaN/
   let out = await make(anu, 'appointment', { acceptBy: '2025-04-10' }); let w = words(out.model);
   for (const t of ['Anusha Reddy', 'Appointment as HR-Recruiter', '7 April 2025', 'Ravi Kumar, Senior Team Leader', '3 months from the date of joining', '45 days, during probation and after confirmation', 'Rs. 3,00,000', '10 April 2025']) assert.ok(w.includes(t), `appointment: ${t}`);
   assert.ok(out.model.annexure.table.length >= 6 && out.model.accept === 'Anusha Reddy');
+  // the company's appointment letter layout: letter, both signatures, Annexure A (salary box), Annexure B (terms and the leave rules)
+  const blocks = out.model.paras.filter((x) => !Array.isArray(x));
+  assert.ok(blocks.findIndex((x) => x.signs) < blocks.findIndex((x) => x.annexure) && blocks.findIndex((x) => x.annexure) < blocks.findIndex((x) => /ANNEXURE B/.test(x.title || '')));
+  const leave = blocks.find((x) => x.grid && x.grid[0][0] === 'Leave type').grid.slice(1).map((r) => `${r[0]} ${r[1]}`);
+  assert.deepEqual(leave, ['Casual leave 6', 'Sick leave 6', 'Earned leave 12 (1 a month)', 'Public holidays 11']);
+  for (const t of ['Rupees Three Lakh only', 'reasonable cause', 'background verification', 'other paid work']) assert.ok(w.includes(t), `appointment: ${t}`);
+  assert.equal(out.pdf.toString('latin1').match(/\/Type \/Page\b/g).length, 4, 'letter on one page, then the two annexures');
   assert.ok(/salary is not set/i.test((await HL.pdfFor(bare.id, 'appointment')).error));
   // the employee's own copy: dated the day of joining, with the first pay Payroll holds
   const mine = await HL.ownAppointment(anu.id);
