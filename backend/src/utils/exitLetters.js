@@ -90,6 +90,7 @@ async function factsFor(record) {
     // (founder 2026-12-08), else the plain word as before
     designation: require('./joiningDesignationRule').letterTitle([detail && detail.designation, employee.designation, employee.joiningDesignation] // eslint-disable-line global-require
       .map((v) => String(v || '').trim()).find((v) => v && !/^employee$/i.test(v)) || (detail && detail.designation) || employee.designation || ''),
+    department: String(employee.department || (detail && detail.department) || '').trim(),
     place: [employee.branch || employee.location || employee.city, employee.state].filter(Boolean).join(', '),
     joined: dayOf(employee.dateOfJoining),
     resigned: dayOf(detail && detail.resignationDate),
@@ -116,12 +117,15 @@ function blockerOf(kind, f) {
 function modelOf(kind, f) {
   const co = f.company.name;
   const sign = { company: co, name: f.settings.signatoryName, title: f.settings.signatoryTitle, png: f.settings.png || null };
+  // " as <designation> in the <department> Department", or as much of it as the record holds
+  const position = require('./joiningDesignationRule').positionOn(f.designation, f.department); // eslint-disable-line global-require
+  const asPosition = f.designation ? ` as ${position}` : (position ? ` ${position}` : '');
   if (kind === 'service') {
     return {
       kind, title: 'SERVICE CERTIFICATE', company: f.company, date: longDay(f.today), dateAlign: 'left', to: null,
       salutation: null, heading: 'TO WHOM IT MAY CONCERN', subject: null,
       paras: [
-        [{ b: false, t: 'This is to certify that ' }, { b: true, t: f.name }, { b: false, t: `${f.employeeCode ? ` (Employee Code: ${f.employeeCode})` : ''} was employed with ${co}${f.designation ? ` as ${f.designation}` : ''} from ${longDay(f.joined)} to ${longDay(f.lastDay)}.` }],
+        [{ b: false, t: 'This is to certify that ' }, { b: true, t: f.name }, { b: false, t: `${f.employeeCode ? ` (Employee Code: ${f.employeeCode})` : ''} was employed with ${co}${asPosition} from ${longDay(f.joined)} to ${longDay(f.lastDay)}.` }],
         [{ b: false, t: `During their tenure with us, ${f.name} contributed significantly to the growth and success of the organization. Their dedication, professionalism, and commitment to excellence have been greatly appreciated.` }],
         [{ b: false, t: 'We acknowledge their valuable service and confirm that the employee is leaving the organization on their own accord. We wish them continued success in all their future endeavors.' }],
       ],
@@ -130,7 +134,7 @@ function modelOf(kind, f) {
     };
   }
   const paras = [
-    [{ b: false, t: `This has reference to your letter of resignation dated ${dmy(f.resigned)}, wherein you requested to be relieved from the services of the company. We wish to inform you that your resignation has been accepted, and you are hereby relieved from your duties at ${co} with effect from the close of office hours on ${dmy(f.lastDay)}.` }],
+    [{ b: false, t: `This has reference to your letter of resignation dated ${dmy(f.resigned)}, wherein you requested to be relieved from the services of the company. We wish to inform you that your resignation has been accepted, and you are hereby relieved from your duties${asPosition} at ${co} with effect from the close of office hours on ${dmy(f.lastDay)}.` }],
   ];
   if (f.fnfDone) paras.push([{ b: false, t: 'We further confirm that your full and final settlement of accounts has been successfully processed and cleared with the organization.' }]);
   paras.push([{ b: false, t: 'We thank you for your contributions during your tenure and wish you all the best in your future professional endeavors.' }]);

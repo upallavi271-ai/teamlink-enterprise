@@ -23,7 +23,7 @@ const { logAudit } = require('./audit');
 const TEMPLATE_KEY = 'joining-letter-template';
 const DEFAULT_TEMPLATE = `Dear {{name}},
 
-We are pleased to confirm your appointment with {{company}} as {{designation}} in the {{department}} team, with effect from {{joiningDate}}.
+We are pleased to confirm your appointment with {{company}} as {{designation}} in the {{department}} Department, with effect from {{joiningDate}}.
 
 Employee code: {{employeeCode}}
 Designation: {{designation}}
@@ -60,8 +60,9 @@ async function letterValues({ employee, application }) {
     company,
     name: employee.name,
     employeeCode: employee.employeeCode,
-    designation: require('./joiningDesignationRule').letterTitle(employee.designation) || '-', // eslint-disable-line global-require
-    department: require('./joiningDesignationRule').letterDepartment(employee.department) || '-', // eslint-disable-line global-require
+    // "Employee" is the placeholder many records carry, not a job title: name the designation they joined as, like the other letters
+    designation: require('./joiningDesignationRule').letterTitle([employee.designation, employee.joiningDesignation].find((v) => v && !/^employee$/i.test(v)) || employee.designation) || '-', // eslint-disable-line global-require
+    department: String(require('./joiningDesignationRule').letterDepartment(employee.department) || '').replace(/\s+department$/i, '') || '-', // eslint-disable-line global-require
     joiningDate: longDate(employee.dateOfJoining || new Date()),
     location: employee.location || employee.branch || require('./companyContact').forLetter(await prisma.company.findFirst().catch(() => null)).office || '-', // eslint-disable-line global-require
     employmentType: employee.employeeType || 'Full-time',

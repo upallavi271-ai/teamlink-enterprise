@@ -51,6 +51,14 @@ const letterDepartment = (department) => {
   return inBde(department) ? BDE_TITLE : department;
 };
 const letterTitle = (title) => (key(title) === 'bde' ? BDE_TITLE : title);
+// Every letter names the job as "<designation> in the <department> Department" (founder 2026-12-12). In the BDE department a
+// record that still says "Business Development Executive" is a Recruiter in it, like everyone who joins there now.
+const positionOn = (title, department) => {
+  let job = String(letterTitle(title) || '').trim();
+  if (inBde(department) && key(job) === key(BDE_TITLE)) job = RECRUITER_TITLE;
+  const name = String(letterDepartment(department) || '').trim().replace(/\s+department$/i, '');
+  return [job, name && name !== '-' ? `in the ${name} Department` : ''].filter(Boolean).join(' ');
+};
 
 // A job opened as just "recruiter" (or "internal HR trainee") in one of the four departments the founder named is written on
 // the offer letter the way that department joins. Any other job title, and any other department, stays as typed.
@@ -63,4 +71,4 @@ const roleFor = (department, title) => {
   return named && PLAIN_ROLE.test(t) ? defaultFor(department, '') : letterTitle(title);
 };
 
-module.exports = { RD_TITLE, OTHER_TITLE, BDE_TITLE, RECRUITER_TITLE, defaultFor, fill, letterDepartment, letterTitle, roleFor, FIRST_DEPARTMENT_TRIGGER };
+module.exports = { RD_TITLE, OTHER_TITLE, BDE_TITLE, RECRUITER_TITLE, defaultFor, fill, letterDepartment, letterTitle, positionOn, roleFor, FIRST_DEPARTMENT_TRIGGER };

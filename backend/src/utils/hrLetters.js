@@ -32,7 +32,7 @@ const KINDS = {
   experience: { title: 'Experience Letter (Service Certificate)', docType: 'Service Certificate', exit: 'service', fields: [] },
   relieving: { title: 'Relieving Letter', docType: 'Relieving Letter', exit: 'relieving', fields: [] },
   appraisal: {
-    title: 'Salary Appraisal Letter', docType: 'Appraisal Letter', fields: [
+    title: 'Appraisal Letter', docType: 'Appraisal Letter', fields: [
       { key: 'reviewPeriod', label: 'Review period, for example April 2025 to March 2026', type: 'text' },
       { key: 'previousCtc', label: 'Previous yearly CTC in rupees (only if Payroll has no earlier salary)', type: 'number' },
     ],
@@ -219,7 +219,9 @@ function modelOf(kind, f, i) {
     return { ...base, ...require('./appointmentLetter').parts(f, i, { notice: NOTICE_TEXT, joined: longDay(f.joined), acceptBy: i.acceptBy ? longDay(i.acceptBy) : '' }) }; // eslint-disable-line global-require
   }
 
+  const { positionOn } = require('./joiningDesignationRule'); // eslint-disable-line global-require
   if (kind === 'appraisal') {
+    const position = positionOn(f.designation, f.department);
     const now = f.versions[0];
     const before = f.versions[1] || null;
     const prevCtc = before ? Number(before.ctc) : num(i.previousCtc);
@@ -230,7 +232,7 @@ function modelOf(kind, f, i) {
       ...base,
       subject: `Subject: Salary appraisal, effective ${effective}`,
       paras: [
-        p(`Based on your performance during ${i.reviewPeriod} and the outcome of your review, we are pleased to inform you that your salary${f.designation ? ` as ${f.designation}` : ''} is revised as follows, with effect from ${effective}.`),
+        p(`Based on your performance during ${i.reviewPeriod} and the outcome of your review, we are pleased to inform you that your salary${f.designation ? ` as ${position}` : (position ? ` ${position}` : '')} is revised as follows, with effect from ${effective}.`),
         { table: rows, head: true },
         p('The revised structure is shown in the annexure. Statutory deductions shown on your payslip will reflect the revised pay from the effective date.'),
         p('Thank you for your contribution. We look forward to your continued growth with the company.'),
@@ -249,7 +251,7 @@ function modelOf(kind, f, i) {
       compact: true,
       subject: `Subject: Internship offer - ${i.role}`,
       paras: [
-        p(`${ending(`Thank you for applying to ${co}`)} We are pleased to offer you an internship as ${i.role}${f.department ? ` in the ${f.department} department` : ''}${f.place ? `, based at ${f.place}` : ''}, on the following terms.`),
+        p(`${ending(`Thank you for applying to ${co}`)} We are pleased to offer you an internship as ${positionOn(i.role, f.department)}${f.place ? `, based at ${f.place}` : ''}, on the following terms.`),
         { table: [
           ['Start date', longDay(i.startDate)],
           ['Duration', `${months} month${months === 1 ? '' : 's'}, ending on ${longDay(end)}. It may be extended by mutual written agreement.`],
@@ -273,7 +275,7 @@ function modelOf(kind, f, i) {
     title: 'CERTIFICATE OF INTERNSHIP COMPLETION',
     to: null, salutation: null, heading: 'TO WHOM IT MAY CONCERN',
     paras: [
-      [{ b: false, t: 'This is to certify that ' }, { b: true, t: f.name }, { b: false, t: ` has successfully completed an internship with ${co} as ${i.role}${f.department ? ` in the ${f.department} department` : ''} from ${longDay(i.startDate)} to ${longDay(i.endDate)}.` }],
+      [{ b: false, t: 'This is to certify that ' }, { b: true, t: f.name }, { b: false, t: ` has successfully completed an internship with ${co} as ${positionOn(i.role, f.department)} from ${longDay(i.startDate)} to ${longDay(i.endDate)}.` }],
       ...(i.summary ? [p(i.summary)] : []),
       p('We wish them every success in their future endeavours.'),
     ],
