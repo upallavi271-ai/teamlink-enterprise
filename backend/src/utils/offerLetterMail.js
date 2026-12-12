@@ -48,9 +48,9 @@ const TOKENS = [
   { key: 'designation', label: 'Designation (the job title)', sample: 'Senior HR Executive' },
   { key: 'department', label: 'Department', sample: 'Human Resources' },
   { key: 'location', label: 'Place of work', sample: 'Hyderabad' },
-  { key: 'joiningDate', label: 'Joining date', sample: '1 Dec 2026' },
-  { key: 'joiningDay', label: 'Day of the week of joining', sample: 'Tuesday' },
-  { key: 'monthlySalary', label: 'Trainee stipend per month (set below in the editor)', sample: '₹12,500/- per month' },
+  { key: 'joiningDate', label: 'Joining date', sample: '16 Dec 2026' },
+  { key: 'joiningDay', label: 'Day of the week of joining', sample: 'Wednesday' },
+  { key: 'monthlySalary', label: 'Trainee stipend per month (set below in the editor; by joining date)', sample: '₹12,500/- per month' },
   { key: 'monthlySalaryWords', label: 'Trainee stipend in words', sample: 'Rupees Twelve Thousand Five Hundred only' },
   { key: 'confirmedCtc', label: 'Annual CTC on confirmation (set below in the editor)', sample: '₹3,00,000/- per annum' },
   { key: 'confirmedCtcWords', label: 'Annual CTC on confirmation in words', sample: 'Rupees Three Lakhs only' },
@@ -67,6 +67,11 @@ const TOKEN_RE = /\{\{\s*(\w+)\s*\}\}/g;
 const tokensIn = (text) => [...String(text || '').matchAll(TOKEN_RE)].map((m) => m[1]);
 
 // --- the starting wording. EVERYTHING here is editable; the terms are plain, common ones and are for the founder to check. --
+// Which trainee stipend a letter prints depends on the DATE OF JOINING (founder 2026-12-12): Rs 12,500 for people joining from
+// 16 Dec 2026, Rs 10,000 for everyone who joined before. Both figures are typed in the editor.
+const NEW_STIPEND_FROM = '2026-12-16';
+const stipendFor = (tpl, joiningDate) => (String(joiningDate || '').slice(0, 10) >= NEW_STIPEND_FROM ? tpl.monthlySalaryNew : tpl.monthlySalary);
+
 const DEFAULT_TEMPLATE = {
   subject: 'Your offer letter - {{designation}} at {{company}}',
   coverNote: [
@@ -87,7 +92,8 @@ const DEFAULT_TEMPLATE = {
   // TeamLink pays one flat salary per month to every new and experienced employee (founder 2026-11-18): no CTC break-up.
   // showCtc is the old name of the "print the salary" tick; it switches the salary lines off when false.
   showCtc: true,
-  monthlySalary: 12500, // the trainee stipend per month (founder 2026-12-11)
+  monthlySalary: 10000, // the trainee stipend per month for people who joined before 16 Dec 2026
+  monthlySalaryNew: 12500, // the same for people joining from 16 Dec 2026 (stipendFor above)
   traineeMonths: 3, // the trainee period (probation) in months (founder 2026-12-05)
   traineeMonthsLead: 3, // the same for an offer whose designation is Team Lead / TL (utils/probationLength.js isLead)
   confirmedCtc: 300000, // the annual CTC on confirmation (the same reference letter)
@@ -180,6 +186,10 @@ function cleanTemplate(body) {
   const rawSalary = b.monthlySalary == null ? '' : String(b.monthlySalary).replace(/[,\s₹]/g, '');
   const salary = rawSalary === '' ? 0 : Number(rawSalary);
   if (!Number.isFinite(salary) || salary < 0 || salary > LIMITS.maxMonthlySalary) return { error: 'Write the trainee stipend per month as a number of rupees, for example 12500.' };
+  // the figure for joining from 16 Dec 2026: a screen that does not send it keeps the starting figure, blank = no salary line
+  const rawNew = b.monthlySalaryNew == null ? String(DEFAULT_TEMPLATE.monthlySalaryNew) : String(b.monthlySalaryNew).replace(/[,\s₹]/g, '');
+  const salaryNew = rawNew === '' ? 0 : Number(rawNew);
+  if (!Number.isFinite(salaryNew) || salaryNew < 0 || salaryNew > LIMITS.maxMonthlySalary) return { error: 'Write the trainee stipend per month as a number of rupees, for example 12500.' };
   // the annual CTC on confirmation (blank = no CTC line); the trainee period is 1 to 12 months (default 3)
   const rawCtc = b.confirmedCtc == null ? '' : String(b.confirmedCtc).replace(/[,\s₹]/g, '');
   const ctc = rawCtc === '' ? 0 : Number(rawCtc);
@@ -196,6 +206,7 @@ function cleanTemplate(body) {
     termsHeading: s(b.termsHeading, LIMITS.termsHeading),
     showCtc: b.showCtc !== false,
     monthlySalary: Math.round(salary),
+    monthlySalaryNew: Math.round(salaryNew),
     traineeMonths: months,
     traineeMonthsLead: leadMonths,
     confirmedCtc: Math.round(ctc),
@@ -287,7 +298,7 @@ async function valuesFor(app, tpl) {
   const r = app.requirement || {};
   const c = app.candidate || {};
   const o = app.offerOverride || {};
-  if (Number(o.monthlySalary) > 0 || Number(o.confirmedCtc) > 0) tpl = { ...tpl, ...(Number(o.monthlySalary) > 0 ? { monthlySalary: Number(o.monthlySalary) } : {}), ...(Number(o.confirmedCtc) > 0 ? { confirmedCtc: Number(o.confirmedCtc) } : {}) }; // eslint-disable-line no-param-reassign
+  if (Number(o.monthlySalary) > 0 || Number(o.confirmedCtc) > 0) tpl = { ...tpl, ...(Number(o.monthlySalary) > 0 ? { monthlySalary: Number(o.monthlySalary), monthlySalaryNew: Number(o.monthlySalary) } : {}), ...(Number(o.confirmedCtc) > 0 ? { confirmedCtc: Number(o.confirmedCtc) } : {}) }; // eslint-disable-line no-param-reassign
   const company = await companyOf();
   // letterDate: set only for a letter drawn from an employee record (appFromEmployee): it is dated the day they joined, however
   // late it is downloaded (founder 2026-12-05). A candidate's letter has none and is dated today, as before.
@@ -303,8 +314,8 @@ async function valuesFor(app, tpl) {
     joiningDate: shortDay(app.joiningDate),
     joiningDay: longDay(app.joiningDate, { day: undefined, month: undefined, year: undefined, weekday: 'long' }),
     ctc: tpl.showCtc === false ? '' : inr(app.offeredCtc),
-    monthlySalary: tpl.showCtc === false ? '' : monthlyText(tpl.monthlySalary),
-    monthlySalaryWords: tpl.showCtc === false ? '' : rupeeWords(tpl.monthlySalary),
+    monthlySalary: tpl.showCtc === false ? '' : monthlyText(stipendFor(tpl, app.joiningDate)),
+    monthlySalaryWords: tpl.showCtc === false ? '' : rupeeWords(stipendFor(tpl, app.joiningDate)),
     confirmedCtc: tpl.showCtc === false ? '' : yearlyText(tpl.confirmedCtc),
     confirmedCtcWords: tpl.showCtc === false ? '' : rupeeWords(tpl.confirmedCtc),
     workingHours: tpl.workingHours || '',
@@ -363,8 +374,9 @@ async function buildModel(app, tpl, { sample = false } = {}) {
   if (sample && tpl.showCtc === false) vals.ctc = '';
   // the salary and the working hours are typed once in the editor, so the sample shows exactly what the editor holds
   if (sample) {
-    vals.monthlySalary = tpl.showCtc === false ? '' : monthlyText(tpl.monthlySalary);
-    vals.monthlySalaryWords = tpl.showCtc === false ? '' : rupeeWords(tpl.monthlySalary);
+    // the sample person joins on 16 Dec 2026 (the sample values), so it shows the figure for new joiners
+    vals.monthlySalary = tpl.showCtc === false ? '' : monthlyText(tpl.monthlySalaryNew);
+    vals.monthlySalaryWords = tpl.showCtc === false ? '' : rupeeWords(tpl.monthlySalaryNew);
     vals.confirmedCtc = tpl.showCtc === false ? '' : yearlyText(tpl.confirmedCtc);
     vals.confirmedCtcWords = tpl.showCtc === false ? '' : rupeeWords(tpl.confirmedCtc);
     vals.probationMonths = String(tpl.traineeMonths || 3);
