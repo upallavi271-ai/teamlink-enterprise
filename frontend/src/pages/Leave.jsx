@@ -214,9 +214,9 @@ function ApplyLeaveModal({ types, employees, isHR, canOverride, onClose, onSaved
   // figure the server validates against.
   useEffect(() => {
     if (isHR && !form.employeeId) { setAvail(null); return; }
-    api.get('/leave/availability', { params: { employeeId: isHR ? form.employeeId : undefined } })
+    api.get('/leave/availability', { params: { employeeId: isHR ? form.employeeId : undefined, on: form.fromDate || undefined } })
       .then((r) => setAvail(r.data.types || [])).catch(() => setAvail(null));
-  }, [isHR, form.employeeId]);
+  }, [isHR, form.employeeId, form.fromDate]);
   const a = (avail || []).find((t) => t.type === form.type);
   // Sundays and company festival days are not counted (founder, 2026-10-15): the server says how many days
   // of the chosen dates a leave really uses, and the Days box starts at that number.

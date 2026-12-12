@@ -93,6 +93,7 @@ const JUN = { mon: '2027-05-17', tue: '2027-05-18', wed: '2027-05-19', thu: '202
 const OLD = { fri: '2026-07-10', tue: '2026-07-14' }; // long past: the "old pending" desk
 
 (async () => {
+  const restoreAccrual = await require('./lib/accrualOff')(prisma); // monthly-earned leave has its own test
   const keys = [LS.KEY, 'payroll.cycle', 'payroll.leaveCarry'];
   const before = await prisma.appSetting.findMany({ where: { key: { in: keys } } });
   const ruleBefore = await prisma.approvalLevelConfig.findUnique({ where: { workflow_level: { workflow: 'leave-tl-rule', level: 'TL' } } });
@@ -598,6 +599,7 @@ const OLD = { fri: '2026-07-10', tue: '2026-07-14' }; // long past: the "old pen
     const left = await prisma.employee.count({ where: { employeeCode: { startsWith: 'ZZSP-' } } }).catch(() => -1);
     console.log(`\nZZSP test employees left in the sandbox: ${left}`);
     console.log(`${pass} passed, ${fail} failed`);
+    await restoreAccrual();
     await prisma.$disconnect();
     process.exit(fail ? 1 : 0);
   }

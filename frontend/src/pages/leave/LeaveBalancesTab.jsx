@@ -24,6 +24,7 @@ export default function LeaveBalancesTab({ canExport }) {
   if (!data) return <Panel style={{ marginTop: 16 }}><EmptyMini>Loading…</EmptyMini></Panel>;
   return (
     <div>
+      {data.note && <div className="muted" data-testid="accrual-note" style={{ margin: '12px 2px 0', fontSize: 13 }}>{data.note}</div>}
       {many ? <MonthlyReport canExport={canExport} allowRelieved /> : <MonthlyBalance employees={null} />}
     </div>
   );

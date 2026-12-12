@@ -72,6 +72,7 @@ for (let d = 3; d <= 29; d += 1) { const date = `2027-05-${String(d).padStart(2,
 const day = (n) => DAYS[n];
 
 (async () => {
+  const restoreAccrual = await require('./lib/accrualOff')(prisma); // monthly-earned leave has its own test
   let before = null;
   try {
     try { const h = await fetch(`${API}/health`); if (!h.ok) throw new Error('x'); } catch { console.error(`The sandbox API is not answering at ${API}.`); process.exit(3); }
@@ -239,6 +240,7 @@ const day = (n) => DAYS[n];
     const left = await prisma.employee.count({ where: { employeeCode: { startsWith: 'ZZTL-' } } }).catch(() => -1);
     console.log(`\nZZTL test employees left in the sandbox: ${left}`);
     console.log(`${pass} passed, ${fail} failed`);
+    await restoreAccrual();
     await prisma.$disconnect();
     process.exit(fail ? 1 : 0);
   }

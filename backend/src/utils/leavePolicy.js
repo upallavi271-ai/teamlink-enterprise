@@ -216,7 +216,7 @@ const round2 = (n) => Math.round(n * 100) / 100;
 //   credited and the table says so.
 // portionsOf / moves / sickType: the first-leave-of-the-month rule (utils/sickFirst.js) - months are then pay months, and the days it
 // counts as Sick Leave leave their own type and show under Sick.
-function monthlyFor({ year, types, balances, requests, currentYear, currentMonth, portionsOf = allocate, moves = [], sickType = null }) {
+function monthlyFor({ year, types, balances, requests, currentYear, currentMonth, portionsOf = allocate, moves = [], sickType = null, earned = null }) {
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${pad(i + 1)}`);
   return types.map((t) => {
     const bal = balances.find((b) => b.type === t.name) || null;
@@ -237,6 +237,8 @@ function monthlyFor({ year, types, balances, requests, currentYear, currentMonth
     const credited = {};
     if (t.unit === 'unpaid') {
       // nothing is credited for an unpaid type
+    } else if (earned && earned.types.has(t.name)) {
+      months.forEach((k) => { if (earned.months.has(k)) credited[k] = earned.perMonth; }); // one a pay month (utils/leaveAccrual.js)
     } else if (t.unit === 'month') {
       months.forEach((k, i) => { if (year < currentYear || (year === currentYear && i + 1 <= currentMonth)) credited[k] = Number(t.cap || 0); });
     } else if (year === currentYear) {

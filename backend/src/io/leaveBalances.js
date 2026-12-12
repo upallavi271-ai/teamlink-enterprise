@@ -14,6 +14,7 @@
 // ---------------------------------------------------------------------------
 const prisma = require('../db');
 const io = require('../utils/moduleIo');
+const accrual = require('../utils/leaveAccrual'); // Casual / Sick are earned one a month
 
 const MAX_DAYS = 1000;
 
@@ -57,7 +58,7 @@ module.exports = {
   async exportRows(ctx, { employeeIds, filters }) {
     const types = await prisma.leaveType.findMany({ where: { active: true }, orderBy: { name: 'asc' } });
     const wanted = filters.type ? types.filter((t) => t.name === String(filters.type) || t.code === String(filters.type)) : types;
-    const bals = await prisma.leaveBalance.findMany({ where: { employeeId: { in: employeeIds } } });
+    const bals = await accrual.apply(await prisma.leaveBalance.findMany({ where: { employeeId: { in: employeeIds } } }));
     const key = new Map(bals.map((b) => [`${b.employeeId}|${b.type}`, b]));
     const one = employeeIds.length === 1;
     const out = [];
@@ -82,7 +83,7 @@ module.exports = {
     const names = types.map((t) => t.name);
     const resolved = rows.map((r) => ctx.employees.resolve(r.employeeCode));
     const empIds = [...new Set(resolved.filter((h) => h.employee).map((h) => h.employee.id))];
-    const existing = empIds.length ? await prisma.leaveBalance.findMany({ where: { employeeId: { in: empIds } } }) : [];
+    const existing = await accrual.apply(empIds.length ? await prisma.leaveBalance.findMany({ where: { employeeId: { in: empIds } } }) : []);
     const seen = new Map();
     return rows.map((r, i) => {
       const errors = io.requiredErrors(module.exports, r);
@@ -136,10 +137,12 @@ module.exports = {
     let updated = 0;
     const failed = [];
     const actor = ctx.user.name || ctx.user.email;
+    const earned = await accrual.context();
     // eslint-disable-next-line no-restricted-syntax
     for (const v of valid) {
       try {
         const x = v.data;
+        const byHand = !!(earned && earned.types.has(x.type));
         // eslint-disable-next-line no-await-in-loop
         await prisma.$transaction(async (tx) => {
           let bal;
@@ -150,11 +153,14 @@ module.exports = {
               create: { employeeId: x.employee.id, type: x.type, total: x.total, taken: x.taken },
             });
           } else {
+            // x.balance is the row as it reads today: an earned type keeps the number the file does not give
             const data = {};
+            if (byHand) Object.assign(data, { total: x.balance.total, taken: x.balance.taken });
             if (x.total !== null) data.total = x.total;
             if (x.taken !== null) data.taken = x.taken;
             bal = await tx.leaveBalance.update({ where: { id: x.balance.id }, data });
           }
+          if (byHand) await tx.auditLog.create({ data: { userId: ctx.user.id, actorName: actor, action: accrual.HAND, entity: 'LeaveBalance', entityId: bal.id, toValue: `${x.type}: ${bal.taken}/${bal.total}` } });
           await tx.auditLog.createMany({
             data: v.changes.map((c) => ({
               userId: ctx.user.id, actorName: actor, action: v.action === 'create' ? 'Leave balance imported' : 'Leave balance updated by import',

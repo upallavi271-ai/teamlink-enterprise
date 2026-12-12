@@ -167,8 +167,13 @@ const READ_TOOLS = [
       const sickFirst = require('./sickFirst'); // eslint-disable-line global-require
       const sick = await sickFirst.context();
       const shift = sickFirst.shiftOf((await sickFirst.movesFor([gate.employeeId], sick)).get(gate.employeeId), sick ? sickFirst.balanceYear(sick) : 0);
+      // Casual / Sick earned one a month (utils/leaveAccrual.js)
+      const accrual = require('./leaveAccrual'); // eslint-disable-line global-require
+      const earned = await accrual.context();
+      const rows = await accrual.apply(balances, { ctx: earned });
+      const capped = accrual.capShift(shift, rows, earned);
       return {
-        balances: balances.map((x) => sickFirst.adjustBalance(x, shift, sick)).map((b) => ({
+        balances: rows.map((x) => sickFirst.adjustBalance(x, capped, sick)).map((b) => ({
           type: b.type, entitlement: b.total, taken: b.taken, remaining: Math.max(0, b.total - b.taken),
         })),
         pendingCount: requests.filter((r) => r.status === 'Pending').length,
