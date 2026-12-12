@@ -39,12 +39,69 @@ function said(answers, key) {
   return v && v !== 'told earlier' ? Answers.check(key, v) : null;
 }
 
+// THE VALUE, NOT THEIR SENTENCE (founder 2026-12-12: "nenem type chesthey adhey teeskuntundhi, specific number teesukovali"): "2026 with 8.6" is a year and a CGPA,
+// "as a fresher im expecting 3 lpa" is an expected salary of 3 LPA, "no there is no early release, my notice period is 1 month" is No and 1 month.
+// Only what is shown is shortened; their own words stay in the chat and in the answers. Where no value can be picked out, their words are shown.
+const DURATION = /\b(\d{1,3}|one|two|three|four|six)\s*[- ]?\s*(days?|weeks?|months?)\b/i;
+const AMOUNT = /(\d[\d,]*(?:\.\d+)?)\s*(lpa\b|lakhs?\b|lacs?\b|k\b|thousand\b)?(?!\s*\+?\s*(?:years?|yrs?|months?|days?)\b)/gi;
+const NO_EARLY = /\bno\s+early\b|\b(early|release|relieving)\b[^.,;]{0,30}\b(no|not|ledu)\b|\bnot\s+possible\b|^\s*no\b/i;
+const unit = (u) => (!u ? '' : /^l/i.test(u) ? ' LPA' : /^k$/i.test(u) ? 'k' : ' thousand');
+
+function values(key, label, v) {
+  if (key === 'passing') {
+    const year = (v.match(/\b(19|20)\d{2}\b/) || [])[0];
+    const rest = year ? v.replace(year, ' ') : v;
+    const score = (rest.match(/\b\d{1,2}(\.\d{1,2})?\s*(%|percent\w*|cgpa|gpa)/i) || rest.match(/\b\d\.\d{1,2}\b/) || rest.match(/\b[4-9]\d(\.\d+)?\b/) || [])[0];
+    const out = [];
+    if (year) out.push(['Passed out year', year]);
+    if (score) out.push(['Percentage / CGPA', score.replace(/\s*(cgpa|gpa)/i, '').replace(/\s*percent\w*/i, '%').trim()]);
+    return out.length ? out : [[label, v]];
+  }
+  if (key === 'salary') {
+    const found = [...v.matchAll(AMOUNT)].map((m) => `${m[1]}${unit(m[2])}`);
+    if (!found.length) return [[label, v]];
+    const month = /per month|monthly|\bpm\b|\/ ?month|nelaki/i.test(v) ? ' per month' : '';
+    if (found.length > 1) {
+      const first = v.search(/expect/i);
+      const [x, y] = first >= 0 && first < v.search(/current|present|drawing/i) ? [found[1], found[0]] : found;
+      return [['Current salary', x + month], ['Expected salary', y + month]];
+    }
+    const which = /expect|fresher|looking|want/i.test(v) ? 'Expected salary' : /current|present|drawing/i.test(v) ? 'Current salary' : 'Salary';
+    return [[which, found[0] + month]];
+  }
+  if (key === 'teaching') {
+    if (/fresher/i.test(v)) return [[label, 'Fresher']];
+    const years = v.match(/\b\d{1,2}(\.\d)?\s*\+?\s*(years?|yrs?|months?)\b/i);
+    return [[label, years ? years[0] : v]];
+  }
+  if (key === 'notice') {
+    const out = [];
+    if (/early|releas|reliev/i.test(v)) out.push(['Early release', NO_EARLY.test(v) ? 'No' : /\b(yes|possible|can|avunu)\b/i.test(v) ? 'Yes' : null]);
+    const d = v.match(DURATION);
+    if (d) out.push(['Notice period', d[0]]);
+    const kept = out.filter((x) => x[1]);
+    return kept.length ? kept : [[label, v]];
+  }
+  if (key === 'joining') {
+    if (/early|releas/i.test(v) && NO_EARLY.test(v)) return [[label, 'No']]; // founder: "No" is enough
+    const d = v.match(DURATION);
+    if (d) return [[label, d[0]]];
+    if (/immediat|any ?time|right away|now\b/i.test(v) && !/\bno\b|\bnot\b/i.test(v)) return [[label, 'Immediately']];
+    return [[label, NO_EARLY.test(v) ? 'No' : v]];
+  }
+  return [[label, v]];
+}
+
 /** The lines we hold about them: their answers over the imported record. */
 function summary(answers, record) {
   const out = [];
   for (const [key, label] of FIELDS) {
     const v = clean(said(answers, key) || (record && record[key]));
-    if (v) out.push(`${label}: ${v.length > 45 ? `${v.slice(0, 45)}...` : v}`);
+    if (!v) continue;
+    for (const [name, value] of values(key, label, v)) {
+      const line = `${name}: ${value.length > 45 ? `${value.slice(0, 45)}...` : value}`;
+      if (!out.includes(line)) out.push(line);
+    }
   }
   return out.join('\n');
 }
