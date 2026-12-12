@@ -64,7 +64,7 @@ const REG = require('../utils/payrollRegister'); // pay-register columns of the 
 const JD = require('../utils/payrollJoinDays'); // joined inside the pay period: days before joining apart from LOP
 const SL = require('../utils/payrollSalaryLines'); // the Details window's salary breakup (founder 2026-11-27)
 const CTC = require('../utils/payrollCtc'); // the Monthly CTC column (founder 2026-11-27)
-const SD = require('../utils/payrollSalaryDate'); // salary credit date by the leaves after the pay period (founder 2026-11-28)
+const SD = require('../utils/payrollSalaryDate'); // salary credit date by the leaves (founder 2026-11-28, window 2026-12-12)
 const BANK = require('../utils/payrollBankFile'); // bank details and the "Bank file" sheet of the Excel (founder 2026-12-10)
 const { notifyDataIo } = require('../utils/dataIoNotify');
 // Payroll edit and recalculate (user spec 2026-10-13, item 5): utils/payrollEdit.js
@@ -288,7 +288,7 @@ module.exports = function registerPayrollRuns(router, { payrollEmployeeWhere }) 
       'Basic', 'HRA', 'Special allowance', 'Conveyance', 'Bonus', 'Incentive', 'Other earnings', 'Gross', 'LOP amount', 'Earned gross',
       'Earned basic', 'Earned HRA', 'Earned conveyance', 'Earned special allowance', 'Earned bonus', 'Earned stipend', 'PF rule',
       'PF (employee)', 'ESI (employee)', 'Professional tax', 'TDS', 'Other deductions', 'Total deductions', 'Net pay',
-      'PF (employer)', 'ESI (employer)', 'Gratuity', 'Status', 'Edited by hand', ...(salary ? ['Salary date', 'Leave days after the pay period', 'Leave dates'] : []),
+      'PF (employer)', 'ESI (employer)', 'Gratuity', 'Status', 'Edited by hand', ...(salary ? ['Salary date', 'Leave days counted', 'Leave dates'] : []),
       ...(withBank ? BANK.EXTRA_HEADERS : [])];
     const debit = withBank ? await BANK.debitAccount() : '';
     const payDate = (e) => (salary && salary.of.get(e.employeeId) ? salary.of.get(e.employeeId).date : '');

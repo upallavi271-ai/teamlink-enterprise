@@ -2,7 +2,7 @@
 // ---------------------------------------------------------------------------
 // SALARY CREDIT DATE TEST (founder 2026-11-28) - SANDBOX ONLY.
 //   node scripts/payroll-salary-date-test.js      (needs the sandbox API: TL_API, default http://localhost:4011, and prisma/sandbox.db)
-// utils/payrollSalaryDate.js: 2 or more leave days applied after the pay period -> the 10th of the next month, else the month's last
+// utils/payrollSalaryDate.js: 2 or more leave days applied in the first part of the pay period -> the 10th of the next month, else the month's last
 // day; shown in the list, Details and export; off without the setting. ZZPD fixtures, removed after; the setting is put back.
 // ---------------------------------------------------------------------------
 /* eslint-disable no-console */
@@ -24,7 +24,7 @@ const SD = require('../src/utils/payrollSalaryDate');
 let pass = 0; let fail = 0;
 const ok = (cond, name, extra = '') => { if (cond) { pass += 1; console.log(`  ok   ${name}`); } else { fail += 1; console.log(`  FAIL ${name} ${String(typeof extra === 'string' ? extra : JSON.stringify(extra)).slice(0, 500)}`); } };
 const made = { emps: [], users: [] };
-const MONTH = '2027-05'; // a payroll month nobody has records in; window 16 - 31 May 2027
+const MONTH = '2027-05'; // a payroll month nobody has records in; pay period 16 Apr - 15 May, window 16 - 30 April 2027
 const tok = (u) => jwt.sign({ id: u.id }, process.env.JWT_SECRET, { expiresIn: '1h' });
 async function call(user, url, raw = false) {
   let r;
@@ -57,6 +57,13 @@ async function main() {
     ok(SD.dateFor('2026-11', 0, rule) === '2026-11-30' && SD.dateFor('2026-11', 1.5, rule) === '2026-11-30' && SD.dateFor('2026-11', 2, rule) === '2026-12-10' && SD.dateFor('2026-11', 5, rule) === '2026-12-10', 'P09 November: under 2 = 30 Nov, 2 or more = 10 Dec');
     ok(SD.dateFor('2026-12', 2, rule) === '2027-01-10' && SD.dateFor('2026-12', 0, rule) === '2026-12-31' && SD.dateFor('2027-02', 0, rule) === '2027-02-28', 'P10 year end and February');
 
+    const cyc = (from, to) => ({ from, to });
+    const w = (m, from, to) => { const x = SD.windowFor(m, cyc(from, to), rule); return `${x.from}..${x.to}`; };
+    ok(w('2026-12', '2026-11-16', '2026-12-15') === '2026-11-16..2026-11-30', 'P11 December payroll counts 16-30 Nov (founder 12 Dec)');
+    ok(w('2027-01', '2026-12-16', '2027-01-15') === '2026-12-16..2026-12-31' && w('2027-03', '2027-02-16', '2027-03-15') === '2027-02-16..2027-02-28', 'P12 year end and February');
+    ok(w('2026-11', '2026-10-16', '2026-11-15') === '2026-11-16..2026-11-30', 'P13 November 2026, already paid, keeps 16-30 Nov');
+    ok(w('2027-05', '2027-05-01', '2027-05-31') === '2027-06-01..2027-05-31', 'P14 a calendar-month payroll has no window: everybody on the last day');
+
     // ---- through the API ---------------------------------------------------------------------------------
     const admin = await prisma.user.create({ data: { name: 'ZZPD Admin', email: `zzpd-admin-${Date.now().toString(36)}@example.test`, passwordHash: 'x'.repeat(40), role: 'SUPER_ADMIN', hrmsRole: 'SUPER_ADMIN', accountsRole: 'SUPER_ADMIN', atsRole: 'NONE', hrmsAccess: true, accountsAccess: true, atsAccess: false, status: 'Active' } });
     made.users.push(admin.id);
@@ -68,8 +75,9 @@ async function main() {
     };
     const a = await mk('ZZPD1', 'ZZPD No Leave'); const b = await mk('ZZPD2', 'ZZPD Two Leaves'); const c = await mk('ZZPD3', 'ZZPD One Leave');
     const lv = (employeeId, fromDate, toDate, days, status) => prisma.leaveRequest.create({ data: { employeeId, type: 'Casual Leave', fromDate, toDate, days, status, reason: 'ZZPD' } });
-    await lv(b.id, '2027-05-18', '2027-05-18', 1, 'Approved'); await lv(b.id, '2027-05-20', '2027-05-20', 1, 'Pending');
-    await lv(c.id, '2027-05-19', '2027-05-19', 1, 'Approved'); await lv(c.id, '2027-05-21', '2027-05-21', 1, 'Rejected');
+    await lv(b.id, '2027-04-19', '2027-04-19', 1, 'Approved'); await lv(b.id, '2027-04-21', '2027-04-21', 1, 'Pending');
+    await lv(a.id, '2027-05-18', '2027-05-19', 2, 'Approved'); // after the pay period: no longer counts
+    await lv(c.id, '2027-04-20', '2027-04-20', 1, 'Approved'); await lv(c.id, '2027-04-22', '2027-04-22', 1, 'Rejected');
 
     await prisma.appSetting.deleteMany({ where: { key: SD.KEY } });
     const off = await call(admin, `/payroll/entries?month=${MONTH}`);
@@ -78,13 +86,13 @@ async function main() {
     await prisma.appSetting.create({ data: { key: SD.KEY, value: JSON.stringify({ on: true, from: '2026-11', leaveDays: 2, lateDay: 10 }) } });
     const on = await call(admin, `/payroll/entries?month=${MONTH}`);
     const row = (code) => on.body.entries.find((x) => x.employee.employeeCode === code);
-    ok(on.status === 200 && on.body.salaryDates.onTime === '2027-05-31' && on.body.salaryDates.late === '2027-06-10' && on.body.salaryDates.window.from === '2027-05-16' && on.body.salaryDates.window.to === '2027-05-31', 'A02 the month header: 31 May / 10 Jun, window 16-31 May', on.body && on.body.salaryDates);
-    ok(row('ZZPD1').salaryDate.date === '2027-05-31' && row('ZZPD1').salaryDate.leaveDays === 0, 'A03 no leave = 31 May', row('ZZPD1').salaryDate);
+    ok(on.status === 200 && on.body.salaryDates.onTime === '2027-05-31' && on.body.salaryDates.late === '2027-06-10' && on.body.salaryDates.window.from === '2027-04-16' && on.body.salaryDates.window.to === '2027-04-30', 'A02 the month header: 31 May / 10 Jun, window 16-30 April', on.body && on.body.salaryDates);
+    ok(row('ZZPD1').salaryDate.date === '2027-05-31' && row('ZZPD1').salaryDate.leaveDays === 0, 'A03 no leave in the window (two days after the period do not count) = 31 May', row('ZZPD1').salaryDate);
     ok(row('ZZPD2').salaryDate.date === '2027-06-10' && row('ZZPD2').salaryDate.late === true && row('ZZPD2').salaryDate.leaveDays === 2 && row('ZZPD2').salaryDate.dates.some((x) => x.waiting), 'A04 two applied days = 10 Jun, the waiting one marked', row('ZZPD2').salaryDate);
     ok(row('ZZPD3').salaryDate.date === '2027-05-31' && row('ZZPD3').salaryDate.leaveDays === 1, 'A05 one approved + one rejected = 31 May', row('ZZPD3').salaryDate);
     ok(row('ZZPD2').netPay === 10000, 'A06 no amount changes');
     const det = await call(admin, `/payroll/entries/${row('ZZPD2').id}`);
-    ok(det.status === 200 && det.body.salaryDate && det.body.salaryDate.date === '2027-06-10' && det.body.salaryDate.window.to === '2027-05-31' && det.body.salaryDate.leaveDays === 2 && det.body.salaryDate.threshold === 2, 'A07 Details carries the date, the window and the person\'s own leave days', det.body && det.body.salaryDate);
+    ok(det.status === 200 && det.body.salaryDate && det.body.salaryDate.date === '2027-06-10' && det.body.salaryDate.window.to === '2027-04-30' && det.body.salaryDate.leaveDays === 2 && det.body.salaryDate.threshold === 2, 'A07 Details carries the date, the window and the person\'s own leave days', det.body && det.body.salaryDate);
     for (const [code, days] of [['ZZPD1', 0], ['ZZPD3', 1]]) {
       const d2 = await call(admin, `/payroll/entries/${row(code).id}`);
       ok(d2.status === 200 && d2.body.salaryDate.leaveDays === days && d2.body.salaryDate.date === '2027-05-31', `A07b Details of ${code}: ${days} leave day(s), 31 May`, d2.body && d2.body.salaryDate);
@@ -94,6 +102,8 @@ async function main() {
     ok(csv.status === 200 && /Salary date/.test(lines[0]) && lines.some((l) => /ZZPD2/.test(l) && /2027-06-10/.test(l) && /waiting/.test(l)) && lines.some((l) => /ZZPD1/.test(l) && /2027-05-31/.test(l)), 'A08 the export has the salary date, days and dates', lines[0]);
     const before = await call(admin, '/payroll/entries?month=2026-10');
     ok(before.status === 200 && before.body.salaryDates === null, 'A09 months before the start have no salary date');
+    const dec = await call(admin, '/payroll/entries?month=2026-12');
+    ok(dec.status === 200 && dec.body.salaryDates.window.from === '2026-11-16' && dec.body.salaryDates.window.to === '2026-11-30' && dec.body.salaryDates.onTime === '2026-12-31' && dec.body.salaryDates.late === '2027-01-10', 'A10 December: 16-30 Nov decides 31 Dec or 10 Jan', dec.body && dec.body.salaryDates);
   } finally {
     await prisma.leaveRequest.deleteMany({ where: { employeeId: { in: made.emps } } });
     await prisma.employeePayrollRun.deleteMany({ where: { employeeId: { in: made.emps } } });

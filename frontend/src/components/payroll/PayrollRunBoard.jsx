@@ -38,7 +38,7 @@ const ctcFrom = (f) => (!f ? 'No CTC on the salary structure' : f.from === 'regi
 const lopOf = (e) => (e.join ? e.join.lopDays : e.daysLop);
 const shortDay = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '');
 
-// Salary credit date (founder 2026-11-28): 2 or more leave days applied after the pay period -> the 10th of the next month,
+// Salary credit date (founder 2026-11-28): 2 or more leave days applied in the counted days (sent by the server) -> the 10th of the next month,
 // else the last day of the payroll month. Worked out by the server (utils/payrollSalaryDate.js); absent = the rule is off.
 const payDayOf = (e) => (e.salaryDate ? shortDay(e.salaryDate.date) : '');
 const leaveText = (s) => (s && s.dates.length ? s.dates.map((x) => `${shortDay(x.date)}${x.value === 0.5 ? ' (half)' : ''}${x.waiting ? ' (waiting)' : ''}`).join(', ') : 'no leave');
