@@ -892,12 +892,15 @@ console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
 
-// every candidate gets the portal link, once in a chat
+// every candidate gets the portal link, once in a chat, and never at the start
 (async () => {
   let state; const history = [];
   const say = async (q) => { const o = await withFooter({ campaignId: 'p' }, q, { model: async () => ({ reply: 'ok' }), history: [...history], job: {}, openJobs: async () => null, state, save: async (x) => { state = x; } }); history.push({ role: 'user', content: q }, { role: 'assistant', content: o.reply }); return o; };
   const first = await say('Interested');
-  assert.match(first.reply, /full name[\s\S]*match[\s\S]*careers\?ref=/); assert.ok(first.trusted.some((u) => /careers\?ref=/.test(u)));
-  assert.doesNotMatch((await say('Ravi')).reply, /careers/);
+  assert.match(first.reply, /full name/); assert.doesNotMatch(first.reply, /careers/);
+  for (const w of ['Ravi', 'Guntur', 'fresher', '3 lpa']) assert.doesNotMatch((await say(w)).reply, /careers/, w);
+  const after = await say('M.Tech CSE');
+  assert.match(after.reply, /match[\s\S]*careers\?ref=/); assert.ok(after.trusted.some((u) => /careers\?ref=/.test(u)));
+  assert.doesNotMatch((await say('2021, 75%')).reply, /careers/);
   console.log('omniEducation portal link: passed');
 })().catch((e) => { console.error(e); process.exit(1); });
