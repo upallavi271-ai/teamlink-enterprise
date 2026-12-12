@@ -285,7 +285,9 @@ function ClientGlance({ clientId, onClose, bare = false }) {
   const [err, setErr] = useState('');
   const [tick, setTick] = useState(0);
   const [reqOpen, setReqOpen] = useState(''); // a requirement pressed in the table: its candidates and its buttons, under it
-  useEffect(() => { setCl(null); setOv(null); setSt(null); setErr(''); setReqOpen(''); }, [clientId]);
+  // a Candidates / Joined number pressed: those people, under the row (founder 2026-12-12, "ee numbers medha click chestehy, open avvali")
+  const [numOpen, setNumOpen] = useState('');
+  useEffect(() => { setCl(null); setOv(null); setSt(null); setErr(''); setReqOpen(''); setNumOpen(''); }, [clientId]);
   useEffect(() => {
     api.get(`/clients/${clientId}`).then((r) => setCl(r.data)).catch((e) => setErr((e.response && e.response.data && e.response.data.error) || (!e.response || e.response.status >= 500 ? 'Could not load just now (the server was busy). Press it again.' : 'This client is not open to you.')));
     api.get(`/clients/${clientId}/overview`).then((r) => setOv(r.data)).catch(() => setOv({}));
@@ -302,6 +304,9 @@ function ClientGlance({ clientId, onClose, bare = false }) {
   const livePositions = live.reduce((n, r) => n + (Number(r.openings) || 0), 0);
   const list = [...live, ...reqs.filter((r) => !isLive(r))];
   const [allReqs, setAllReqs] = useState(false);
+  const numBtn = (rid, what, n) => (n > 0
+    ? <button type="button" className="link-btn" style={{ color: 'var(--accent, #1d4ed8)', textDecoration: 'underline', fontWeight: 600 }} aria-expanded={numOpen === `${rid}|${what}`} title="See them" onClick={() => setNumOpen(numOpen === `${rid}|${what}` ? '' : `${rid}|${what}`)}>{n}</button>
+    : n);
   const where = cl ? [cl.houseNumber, cl.street, cl.area, cl.landmark, cl.location, cl.state, cl.pincode].filter(has).join(', ') : '';
   const pct = (v) => (has(v) ? `${v}%` : '');
   const person = (n, d, p, m) => (has(n) ? [[n, has(d) && `(${d})`].filter(Boolean).join(' '), p, m].filter(has).join(' · ') : '');
@@ -366,11 +371,28 @@ function ClientGlance({ clientId, onClose, bare = false }) {
                           <td>{r.openings ?? '—'}</td>
                           <td>{r.location || '—'}</td>
                           <td>{(r.recruiters && r.recruiters.length ? r.recruiters.join(', ') : r.recruiterName) || '—'}</td>
-                          <td>{mine.length}</td>
-                          <td>{mine.filter((a) => joinedIds.has(a.id)).length}</td>
+                          <td>{numBtn(r.id, 'all', mine.length)}</td>
+                          <td>{numBtn(r.id, 'join', mine.filter((a) => joinedIds.has(a.id)).length)}</td>
                           <td>{day(r.createdAt)}</td>
                           <td><button type="button" className="btn btn-sm" aria-expanded={on} onClick={() => setReqOpen(on ? '' : r.id)}>{on ? 'Close' : 'Work on it'}</button></td>
                         </tr>
+                        {numOpen.startsWith(`${r.id}|`) && (() => {
+                          const who = numOpen.endsWith('|join') ? mine.filter((a) => joinedIds.has(a.id)) : mine;
+                          return (
+                            <tr className="st-work"><td colSpan={9}>
+                              <div className="small-muted" style={{ margin: '2px 0 6px' }}>{`${r.title}: ${numOpen.endsWith('|join') ? 'joined' : 'candidates'} (${who.length})`}</div>
+                              <table className="dg-sub"><thead><tr><th>Candidate</th><th>Step</th><th>Added</th></tr></thead>
+                                <tbody>{who.map((a) => (
+                                  <tr key={a.id}>
+                                    <td>{(() => { const nm = a.candidateName || (a.candidate && a.candidate.name) || 'Candidate'; return a.candidateId ? <HLink to={`/ats/history/candidate/${a.candidateId}`}>{nm}</HLink> : nm; })()}</td>
+                                    <td>{stageLabel(a.stage) || a.stage}</td>
+                                    <td>{day(a.createdAt)}</td>
+                                  </tr>
+                                ))}</tbody>
+                              </table>
+                            </td></tr>
+                          );
+                        })()}
                         {on && (
                           <tr className="st-work"><td colSpan={9}>
                             <Suspense fallback={wait}><ReqWork requirementId={r.id} inProcess={busy} onChanged={again} /></Suspense>
