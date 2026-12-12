@@ -189,7 +189,7 @@ function JoiningDialog({ c, flow, onClose, onDone, onSkip }) {
   const j = flow.joiningLetter || {};
   const [joiningDate, setJoiningDate] = useState(j.joiningDate || flow.offer.joiningDate || today());
   const [reportingTime, setReportingTime] = useState(j.reportingTime || '09:30');
-  const [place, setPlace] = useState(j.place || 'TeamLink Consultants, 606, 6th floor, Manjeera Trinity Corporate, Kukatpally Housing Board Colony, Kukatpally, Hyderabad');
+  const [place, setPlace] = useState(j.place || 'TeamLink Consultants, 606, 6th floor, Manjeera Trinity Corporate, Kukatpally, Hyderabad');
   const [reportingTo, setReportingTo] = useState(j.reportingTo || 'HR Department');
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
