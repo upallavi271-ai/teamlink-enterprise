@@ -153,7 +153,12 @@ function termsOf(c) {
   }
   const fee = c.feeType === 'FIXED' || c.feeType === 'PER_CANDIDATE' ? `₹${Math.round(Number(c.feeAmount) || 0).toLocaleString('en-IN')} ${c.feeType === 'FIXED' ? 'fixed' : 'per person'}`
     : c.feeType === 'SLAB' ? 'Fee slabs' : c.agreementFeePercent == null ? 'Not set' : `${Number(c.agreementFeePercent)}% of annual CTC`;
-  return { renews, fee, gst: c.gstPercent == null ? 'Not set' : String(Number(c.gstPercent)), tds: c.tdsPercent == null ? 'Not set' : String(Number(c.tdsPercent)) };
+  return {
+    renews, fee, gst: c.gstPercent == null ? 'Not set' : String(Number(c.gstPercent)), tds: c.tdsPercent == null ? 'Not set' : String(Number(c.tdsPercent)),
+    // the Clients page's Replacement / Payment due words (only when they were read)
+    ...(c.guaranteePeriod !== undefined ? { repl: String(c.guaranteePeriod || '').trim() || 'Not set' } : {}),
+    ...(c.paymentDue !== undefined ? { pay: String(c.paymentDue || '').trim() || 'Not set' } : {}),
+  };
 }
 async function sets(H, c, b, k) {
   const recs = await H.droppedRecords();
@@ -429,4 +434,4 @@ function listOf(b, setId) {
   return true;
 }
 
-module.exports = { cards, sets, parts, listOf };
+module.exports = { cards, sets, parts, listOf, termsOf };

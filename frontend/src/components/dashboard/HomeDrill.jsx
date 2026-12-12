@@ -435,7 +435,7 @@ function StoryRow({ show, span, kind, id, name, onClose }) {
   if (!show) return null;
   return <tr className="hd-story"><td colSpan={span}><GlanceOne kind={kind} id={id} name={name} onClose={onClose} /></td></tr>;
 }
-function Rows({ data, onClose, onRoll, rollBusy, wjMay, onWillJoin, wjBusy }) {
+function Rows({ data, onClose, onOver, onRoll, rollBusy, wjMay, onWillJoin, wjBusy }) {
   const rows = data.rows || [];
   const k = data.kind;
   const [open, setOpen] = useState('');
@@ -546,7 +546,7 @@ function Rows({ data, onClose, onRoll, rollBusy, wjMay, onWillJoin, wjBusy }) {
   if (k === 'client') {
     return (
       <table className="hd-tbl"><thead><tr><th>Client</th><th>Location</th><th>Agreement</th><th>Client manager (BDE)</th><th className="num">Open requirements</th><th aria-label="Open" /></tr></thead>
-        <tbody>{rows.map((r) => <Fragment key={r.id}><tr><td><NameBtn id={r.id} open={open} setOpen={setOpen}>{r.name}</NameBtn></td><td>{r.place || '—'}</td><td><StatusChip tone={agreementTone(r.agreement)}>{r.agreement || 'Not signed'}</StatusChip></td><td>{r.owner || '—'}</td><td className="num">{fmt(r.openJobs)}</td><td><OpenLink to={r.to} onClose={onClose} /></td></tr><StoryRow show={open === r.id} span={6} kind="client" id={r.id} onClose={() => setOpen('')} /></Fragment>)}</tbody>
+        <tbody>{rows.map((r) => <Fragment key={r.id}><tr><td><NameBtn id={r.id} open={open} setOpen={setOpen}>{r.name}</NameBtn></td><td>{r.place || '—'}</td><td><StatusChip tone={agreementTone(r.agreement)}>{r.agreement || 'Not signed'}</StatusChip></td><td>{r.owner || '—'}</td><td className="num">{r.openJobs > 0 && onOver ? <button type="button" className="link-btn" style={{ color: 'var(--accent, #1d4ed8)', textDecoration: 'underline', fontWeight: 600 }} title="See these open requirements" onClick={() => onOver(`creq~${r.id}`)}>{fmt(r.openJobs)}</button> : fmt(r.openJobs)}</td><td><OpenLink to={r.to} onClose={onClose} /></td></tr><StoryRow show={open === r.id} span={6} kind="client" id={r.id} onClose={() => setOpen('')} /></Fragment>)}</tbody>
       </table>
     );
   }
@@ -598,8 +598,9 @@ function Rows({ data, onClose, onRoll, rollBusy, wjMay, onWillJoin, wjBusy }) {
 export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, onSaved, inline = false, reload = 0, startPeople = '' }) {
   // "N left after joining" under a Joined list opens the Dropped list in the same window
   const [over, setOver] = useState(null);
+  const [backTo, setBackTo] = useState([]); // the lists a number inside this window came from (a client's Open requirements -> back to the clients)
   const setId = over || setIdProp;
-  useEffect(() => { setOver(null); }, [setIdProp]);
+  useEffect(() => { setOver(null); setBackTo([]); }, [setIdProp]);
   const access = useAtsIoAccess();
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
@@ -749,6 +750,7 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
             {msg && <div className={`hd-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.text}</div>}
           </div>
         )}
+        {backTo.length > 0 && <div style={{ padding: '6px 12px' }}><button type="button" className="btn btn-sm" onClick={() => { const s = backTo.slice(0, -1); setOver(backTo[backTo.length - 1]); setBackTo(s); setData(null); }}>← Back</button></div>}
         {data && data.left && (
           <div className="hd-left small-muted" style={{ padding: '6px 12px' }} data-testid="joined-left-note">
             <b>Still working: {fmt(data.stillWorking != null ? data.stillWorking : data.total)}</b>
@@ -767,7 +769,7 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
         {data && data.total > 0 && filtered === 0 && (
           <div className="hd-empty">Nothing matches your search or filters. <button type="button" className="link-btn" onClick={clearAll}>Clear all</button></div>
         )}
-        {data && rows.length > 0 && <div className="hd-wrap"><Rows data={data} onClose={onClose} onRoll={setRoll} rollBusy={rollBusy} wjMay={!!data.willJoinMay && !(params && params.asUser)} onWillJoin={saveWillJoin} wjBusy={wjBusy} /></div>}
+        {data && rows.length > 0 && <div className="hd-wrap"><Rows data={data} onClose={onClose} onOver={(id) => { setBackTo((s) => [...s, over]); setData(null); setOver(id); }} onRoll={setRoll} rollBusy={rollBusy} wjMay={!!data.willJoinMay && !(params && params.asUser)} onWillJoin={saveWillJoin} wjBusy={wjBusy} /></div>}
         {replFor && (
           <WhoReplacedDialog
             appId={replFor.id}

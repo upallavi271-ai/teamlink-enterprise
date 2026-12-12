@@ -4289,7 +4289,7 @@ function jobDetail(b, reqId) {
 // is not offered.
 // ===========================================================================
 const DRILL_PAGE = 25;
-const DRILL_KEYS = ['d_now', 'd_loc', 'd_lives', 'd_client', 'd_job', 'd_rec', 'd_seat', 'd_tl', 'd_bde', 'd_step', 'd_due', 'd_dept'];
+const DRILL_KEYS = ['d_now', 'd_loc', 'd_lives', 'd_client', 'd_job', 'd_rec', 'd_seat', 'd_tl', 'd_bde', 'd_step', 'd_due', 'd_dept', 'd_agr', 'd_renew', 'd_fee', 'd_repl', 'd_pay', 'd_gst', 'd_tds'];
 // Which drill filters a role gets (a recruiter never sees other people).
 // THE BDE TEAM (user, 2026-10-10): the client managers and their lead see client work by CLIENT MANAGER;
 // no recruiter or team-lead column, name or filter anywhere in their lists. Only the BDE team gets d_bde.
@@ -4394,7 +4394,22 @@ function facetDefs(kind) {
       ['d_due', 'Due', (r) => r.dueKey || 'no_due', (r) => DUE_WORDS[r.dueKey || 'no_due']],
     ];
   }
-  if (kind === 'client') return [['d_loc', 'Location', (r) => r.place, (r) => r.place]];
+  if (kind === 'client') {
+    // THE AGREEMENT'S TERMS (founder 2026-12-12, "ikkada filters lo, agrreemnets lo vundey terms & conditins filters anni vundali"): the Clients
+    // page's own filters and words; a login that may not see agreements gets no terms on its rows, so no such filter shows (no value, no option)
+    const monthW = (ym) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+    const nowYm = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 7);
+    return [
+      ['d_loc', 'Location', (r) => r.place, (r) => r.place],
+      ['d_agr', 'Agreement', (r) => (r.terms ? r.agreement || 'Not signed' : null), (r) => r.agreement || 'Not signed'],
+      ['d_renew', 'Renews / ends', (r) => (r.terms ? (r.renews ? r.renews.slice(0, 7) : '__none__') : null), (r) => (!r.renews ? 'No renew date' : r.renews.slice(0, 7) < nowYm() ? `Ended ${monthW(r.renews.slice(0, 7))}` : `Renews ${monthW(r.renews.slice(0, 7))}`)],
+      ['d_fee', 'Commission', (r) => r.fee || null, (r) => r.fee],
+      ['d_repl', 'Replacement', (r) => r.repl || null, (r) => r.repl],
+      ['d_pay', 'Payment due', (r) => r.pay || null, (r) => r.pay],
+      ['d_gst', 'GST %', (r) => r.gst || null, (r) => (r.gst === 'Not set' ? 'GST not set' : `${r.gst}% GST`)],
+      ['d_tds', 'TDS %', (r) => r.tds || null, (r) => (r.tds === 'Not set' ? 'TDS not set' : `${r.tds}% TDS`)],
+    ];
+  }
   if (kind === 'req') {
     return [
       ['d_client', 'Client', (r) => r.clientKey, (r) => r.client || '—'],
@@ -4533,6 +4548,15 @@ async function homeList(user, b, setId, q = {}) {
       b.sets.set(setId, { id: setId, kind: 'app', title: `Rejections of people named "${term}" (${fmtN(hits.length)} ${hits.length === 1 ? 'person' : 'people'})`, ids: hits.flatMap((p) => p.ids) });
     }
   }
+  // A CLIENT'S OPEN REQUIREMENTS: the list behind the Open requirements number of any list of clients (founder 2026-12-12, "ee reqs meedha click
+  // chesthey open avvali") - the same open requirements the number counts
+  if (!b.sets.has(setId) && setId.startsWith('creq~')) {
+    const cid = setId.slice(5, 80);
+    const live = (b.kx && b.kx.k && b.kx.k.openJobs) || (b.world.reqs || []).filter(isLiveReq);
+    const mine = live.filter((r) => r.clientId === cid);
+    const nm = (mine[0] && mine[0].client && mine[0].client.name) || ((await prisma.client.findUnique({ where: { id: cid }, select: { name: true } }).catch(() => null)) || {}).name || 'Client';
+    b.sets.set(setId, { id: setId, kind: 'req', title: `${nm}: open requirements`, ids: mine.map((r) => r.id) });
+  }
   // a number of the department tables (utils/deptHome.js): its list is made when it is asked for
   if (!b.sets.has(setId) && setId.startsWith('dp~') && b.kx) { await deptParts(b); DEPT.listOf(b, setId); }
   const set = b.sets.get(setId);
@@ -4541,6 +4565,11 @@ async function homeList(user, b, setId, q = {}) {
   const bdeTeam = layout === 'bde';
   const all0 = await setRows(user, b, set);
   await putPlaces(set.kind, all0);
+  if (set.kind === 'client' && all0.length && !require('./agreementPrivacy').blindTo(user)) { // the agreement's terms on each client row (facetDefs client) // eslint-disable-line global-require
+    const cs = await chunked([...new Set(all0.map((r) => r.id))], (part) => prisma.client.findMany({ where: { id: { in: part } }, select: { id: true, agreementStatus: true, agreementEnd: true, agreementStart: true, agreementSignedAt: true, agreementActivatedAt: true, agreementFeePercent: true, feeType: true, feeAmount: true, gstPercent: true, tdsPercent: true, guaranteePeriod: true, paymentDue: true } }));
+    const tm = new Map(cs.map((x) => [x.id, DEPT.termsOf(x)]));
+    all0.forEach((r) => { const t = tm.get(r.id); if (t) Object.assign(r, t, { terms: true }); });
+  }
   // WHO REPLACED WHOM on every row of an application list (linked pairs); the page of rows below adds the due / expired sentence of the dropped ones
   if (set.kind === 'app' && all0.length) {
     const RPm = require('../joindrop/replacement'); // eslint-disable-line global-require
@@ -4628,6 +4657,7 @@ async function homeList(user, b, setId, q = {}) {
     let opts = [...m.values()];
     if (k === 'd_step') opts.sort((x, y) => (STEP_ORDER.indexOf(x.value) - STEP_ORDER.indexOf(y.value)) || y.count - x.count);
     else if (k === 'd_due') opts.sort((x, y) => DUE_ORDER.indexOf(x.value) - DUE_ORDER.indexOf(y.value));
+    else if (k === 'd_renew') opts.sort((x, y) => (x.value === '__none__') - (y.value === '__none__') || String(x.value).localeCompare(String(y.value)));
     else if (k === 'd_seat') opts.sort((x, y) => (x.value === '__none__') - (y.value === '__none__') || String(x.value).localeCompare(String(y.value), 'en', { numeric: true })); // EDU-1, EDU-2 ... EDU-10, then MED, MFG
     else opts.sort((x, y) => y.count - x.count || String(x.label).localeCompare(String(y.label)));
     opts = opts.filter((o) => !isTest(o.label)).slice(0, 300);
