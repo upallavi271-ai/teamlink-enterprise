@@ -6,6 +6,8 @@
 // Only for people who may post payroll to Accounts (Super Admin, Admin, Accounts): the file carries bank account numbers.
 // Date = the record's salary date (utils/payrollSalaryDate.js), blank where that rule is off.
 // Debit account: AppSetting 'payroll.bankFile' {debitAccountId}, else the ONE active company bank account (number + IFSC), else blank.
+// Pay Mod (founder 2026-12-12): "I" when the person's bank is the bank the salary leaves from (the same first 4 letters of the IFSC,
+// e.g. ICIC), else "N" (NEFT). No IFSC on either side: "N".
 // A person with no account number / IFSC on the profile stays on the list with the cell empty - nobody is left out silently.
 // ---------------------------------------------------------------------------
 const XLSX = require('xlsx');
@@ -14,7 +16,8 @@ const prisma = require('../db');
 const SHEET_HEADERS = ['Debit Ac No', 'Beneficiary Ac No', 'Beneficiary Name', 'Amt', 'Pay Mod', 'Date', 'IFSC', 'Payable Location', 'Print Location',
   'Bene Mobile No.', 'Bene Email ID', 'Bene add1', 'Bene add2', 'Bene add3', 'Bene add4', 'Add Details 1', 'Add Details 2', 'Add Details 3', 'Add Details 4', 'Add Details 5', 'Remarks'];
 const EXTRA_HEADERS = ['Debit Ac No', 'Beneficiary Ac No', 'IFSC', 'Pay Mod', 'Date', 'Remarks'];
-const PAY_MODE = 'N'; // NEFT, as on the founder's sheet
+const SAME_BANK = 'I'; // a transfer inside the paying bank
+const OTHER_BANK = 'N'; // NEFT
 const REMARKS = 'Salary';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -25,6 +28,9 @@ const bankDate = (iso) => {
 };
 const noSpaces = (s) => String(s || '').replace(/\s+/g, '');
 const ifscOf = (s) => noSpaces(s).toUpperCase();
+const bankCode = (ifsc) => ifscOf(ifsc).slice(0, 4);
+// debit = debitAccount(): { accNo, ifsc }
+const payMode = (debit, employee) => (bankCode(debit.ifsc).length === 4 && bankCode(employee.ifscCode) === bankCode(debit.ifsc) ? SAME_BANK : OTHER_BANK);
 
 async function debitAccount() {
   const [setting, accounts] = await Promise.all([
@@ -35,12 +41,12 @@ async function debitAccount() {
   let wanted = null;
   try { wanted = setting ? JSON.parse(setting.value).debitAccountId : null; } catch { /* unreadable setting: the rule below */ }
   const chosen = usable.find((a) => a.id === wanted) || (usable.length === 1 ? usable[0] : null);
-  return chosen ? noSpaces(chosen.accNo) : '';
+  return chosen ? { accNo: noSpaces(chosen.accNo), ifsc: ifscOf(chosen.ifsc) } : { accNo: '', ifsc: '' };
 }
 
 // the six columns of one payroll row; blank when the record has nothing to pay
 const extraCells = (debit, employee, net, date) => (net > 0
-  ? [debit, noSpaces(employee.bankAccountNumber), ifscOf(employee.ifscCode), PAY_MODE, bankDate(date), REMARKS]
+  ? [debit.accNo, noSpaces(employee.bankAccountNumber), ifscOf(employee.ifscCode), payMode(debit, employee), bankDate(date), REMARKS]
   : EXTRA_HEADERS.map(() => ''));
 
 // records: [{ employee, net, date, status }] -> the rows of the upload sheet, each salary date together, then by name
@@ -48,7 +54,7 @@ function sheetRows(debit, records) {
   return records
     .filter((r) => r.net > 0 && r.status !== 'PAID')
     .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.employee.name).localeCompare(String(b.employee.name)))
-    .map((r) => [debit, noSpaces(r.employee.bankAccountNumber), String(r.employee.name || '').trim(), r.net, PAY_MODE, bankDate(r.date), ifscOf(r.employee.ifscCode),
+    .map((r) => [debit.accNo, noSpaces(r.employee.bankAccountNumber), String(r.employee.name || '').trim(), r.net, payMode(debit, r.employee), bankDate(r.date), ifscOf(r.employee.ifscCode),
       '', '', '', '', '', '', '', '', '', '', '', '', '', REMARKS]);
 }
 

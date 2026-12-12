@@ -107,6 +107,24 @@ const DEBIT = '999000111222';
     y = book(await get(SA));
     Z.check('B19 the stored choice is used', String(y.sheet('Bank file')[1][0]) === '888000111222', y.sheet('Bank file')[1][0]);
 
+    // PAY MOD (founder 2026-12-12): I for the paying bank's own customers, N for every other bank. The paying account is now SBIN...;
+    // person A banks with HDFC. Then the paying account is made an HDFC one.
+    const modeOf = async () => {
+      const bk = book(await get(SA));
+      const sheet = bk.sheet('Bank file');
+      const row = (n) => sheet.find((r) => r[2] === `ZZTEST PBF ${n}`);
+      const payRows = bk.sheet('Payroll');
+      const i = payRows[0].indexOf('Pay Mod');
+      const inPay = (n) => payRows.find((r) => r[payRows[0].indexOf('Name')] === `ZZTEST PBF ${n}`)[i];
+      return { sheetA: row('A')[4], payA: inPay('A'), all: sheet.slice(1).map((r) => [r[2], r[4], r[6]]) };
+    };
+    const other = await modeOf();
+    Z.check('P1 another bank: Pay Mod N', other.sheetA === 'N' && other.payA === 'N', other);
+    await prisma.bankAccount.update({ where: { id: second }, data: { ifsc: 'hdfc0009999' } });
+    const same = await modeOf();
+    Z.check('P2 the paying bank itself (HDFC): Pay Mod I, on the upload sheet and the payroll sheet', same.sheetA === 'I' && same.payA === 'I', same);
+    Z.check('P3 everybody else keeps N, and nobody without an IFSC gets I', same.all.every(([, mode, ifsc]) => mode === (String(ifsc).startsWith('HDFC') ? 'I' : 'N')), same.all);
+
     // THE SEPARATE .xls (founder 2026-12-11)
     const bank = (token, q = '') => Z.call('GET', `/api/payroll/runs/${MONTH}/bank-file${q}`, token);
     const f = await bank(SA);

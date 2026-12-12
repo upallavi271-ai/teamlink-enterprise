@@ -290,7 +290,7 @@ module.exports = function registerPayrollRuns(router, { payrollEmployeeWhere }) 
       'PF (employee)', 'ESI (employee)', 'Professional tax', 'TDS', 'Other deductions', 'Total deductions', 'Net pay',
       'PF (employer)', 'ESI (employer)', 'Gratuity', 'Status', 'Edited by hand', ...(salary ? ['Salary date', 'Leave days counted', 'Leave dates'] : []),
       ...(withBank ? BANK.EXTRA_HEADERS : [])];
-    const debit = withBank ? await BANK.debitAccount() : '';
+    const debit = withBank ? await BANK.debitAccount() : null; // { accNo, ifsc }
     const payDate = (e) => (salary && salary.of.get(e.employeeId) ? salary.of.get(e.employeeId).date : '');
     const MONEY = ['monthlyCtc', 'basic', 'hra', 'specialAllowance', 'conveyance', 'bonus', 'incentive', 'arrears', 'grossPay', 'lopDeduction', 'earnedGross',
       'eBasic', 'eHra', 'eConveyance', 'eSpecial', 'eBonus', 'eStipend',
