@@ -174,6 +174,9 @@ const itNone = (role, te) => (IT_ROLE.test(String(role || ''))
 const REGISTERED = /\b((already|have|i'?ve)\s+(already\s+)?register(ed)?|i\s+registered|register(ed)?\s+already|registration\s+(is\s+)?(done|completed)|register(ed)?\s*(ayyanu|ayya|ayipoy\w*|chesanu|chesaanu|chesa|chesam|done))\b/i;
 const NOT_REGISTERED = /\b(not|nurse|pharmacist|council|ledu|leadu|kaaledu)\b|n't\b/i;
 
+// not now, in any words (founder 2026-12-12: "i will apply it soon" was asked for a PDF again)
+const SAYS_LATER = /\b(later|soon|busy|tarvata|taruvata|not (ready|now|available)|don'?t have|no resume|ledu|leadu|repu|tomorrow|tonight|evening)\b|\b(i\s*('ll|will|shall)|will)\s+(send|share|apply|submit|upload|give)\b|\bpamp(utha\w*|istha\w*|ista\w*)\b|^\s*(no|nope)\s*[.!]*\s*$/i;
+
 const VOLUNTEERED = [
   ['qualification', /\b(m\.?\s?tech|b\.?\s?tech|ph\.?\s?d|m\.?\s?sc|mba|mca|m\.?\s?pharm)\b/i],
   ['teaching', /\bfresher\b|\b\d+\+?\s*(years?|yrs?)\b[^.\n]{0,20}\b(teaching|experience|exp)\b|\bexperience\b[^.\n]{0,15}\b\d+\s*(years?|yrs?)\b/i],
@@ -392,7 +395,7 @@ function turnOnce(input, state, campaignId, record) {
     return { reply: owed(), state: s.key ? s : { ...s, done: true } };
   };
   // the second half of the salary question ("monthly") is read with the figure already held
-  let value = asked === 'email' || asked === 'consent' || (asked === 'resume' && /\b(later|tarvata|taruvata|tomorrow|repu)\b/i.test(t)) || (asked === 'salary' && s.unitAsked) ? t : Answers.check(asked, t);
+  let value = asked === 'email' || asked === 'consent' || (asked === 'resume' && SAYS_LATER.test(t)) || (asked === 'salary' && s.unitAsked) ? t : Answers.check(asked, t);
   if (value === null) return unclear(Answers.retryText(asked, te));
   // a figure with no period: monthly or yearly is asked once, and kept with the figure
   if (asked === 'salary') {
@@ -415,7 +418,7 @@ function turnOnce(input, state, campaignId, record) {
   }
   // the resume: a PDF / Word file, or "later"; a photo is asked once more as a file
   if (asked === 'resume') {
-    const later = /\b(later|tarvata|taruvata|not (ready|now|available)|don'?t have|no resume|ledu|leadu|repu|tomorrow)\b|^\s*(no|nope)\s*[.!]*\s*$/i.test(t);
+    const later = SAYS_LATER.test(t);
     if (!FILE.test(t) && !later && s.retried !== asked) return { reply: say(te, 'Please send the resume as a PDF or Word file (not a photo). If it is not ready now, reply "later".', 'Resume ni PDF / Word file ga pampandi (photo kaadu). Ippudu ready lekapothe "later" ani pampandi.'), state: { ...s, retried: asked } };
     s.answers.resume = FILE.test(t) ? `sent: ${t.slice(0, 120)}` : 'later';
     // not now (founder 2026-12-12): ask when they will be free, and give the portal link to register meanwhile
