@@ -4338,6 +4338,10 @@ function appRowOf(x, extra, clientDesk) {
     waitingOn: x.na && x.na.waitingOn ? x.na.waitingOn : null,
     joiningDate: x.a.joiningDate,
     rollStatus: x.a.rollStatus || null,
+    // ROLL STATUS FROM THE REQUIREMENT (founder 2026-12-12, "roll status ... dhaani reqs lo vunna dhaanlo consider cheskoni, automatic ga status
+    // vacheyyali"): a joined person with nothing picked shows the requirement's job type - Full Time -> Full time, Part Time -> Part time.
+    // Shown only; nothing is saved until somebody picks one.
+    rollAuto: !x.a.rollStatus && JOINED.includes(x.a.stage) ? (/part/i.test(r.employmentType || '') ? 'Part time' : /full/i.test(r.employmentType || '') ? 'Full time' : null) : null,
     // where they are now, what is next, and the days it went through (utils/onePlace.js); a selected person's joining is entered in any list
     ...ONE.placeOf(x, NA.todayIst(), joinDay(x)),
     ...(WJ.canBe(x.a) ? { wj: true } : {}),
@@ -4823,7 +4827,7 @@ const DAYF = (v) => { if (!v) return ''; if (/^\d{4}-\d{2}-\d{2}$/.test(String(v
 const EXPORT_COLUMNS = {
   app: [['Candidate', (r) => r.candidate], ['Requirement', (r) => r.requirement], ['Requirement code', (r) => r.reqCode || ''], ['Client', (r) => r.client || ''], ['Requirement location', (r) => r.place || ''], ['Candidate location', (r) => r.lives || ''], ['Department', (r) => r.department || ''],
     ['Recruiter', (r) => r.recruiter || ''], ['Team lead', (r) => r.tl || ''], ['Step', (r) => r.step], ['Due', (r) => (r.note ? r.note : `${DUE_WORDS[r.dueKey || 'no_due']}${r.due ? ` · ${r.due}` : ''}`)],
-    ['Interview', (r) => DAYF(r.interviewAt)], ['Joining date', (r) => DAYF(r.joiningDate)], ['Roll status', (r) => r.rollStatus || ''], ['Updated', (r) => DAYF(r.updatedAt)],
+    ['Interview', (r) => DAYF(r.interviewAt)], ['Joining date', (r) => DAYF(r.joiningDate)], ['Roll status', (r) => r.rollStatus || r.rollAuto || ''], ['Updated', (r) => DAYF(r.updatedAt)],
     ['Replaced by', (r) => (r.replacedBy ? (r.replacedBy.hidden ? 'another candidate' : r.replacedBy.candidateName) : '')], ['Replacement for', (r) => (r.replacementFor || []).map((f) => (f.hidden ? 'another candidate' : f.candidateName)).join('; ')],
     ['Dropped (day and reason)', (r) => (r.left ? (r.dropNote || 'Dropped') : '')]],
   tjoin: [['Candidate', (r) => r.candidate], ['Requirement', (r) => r.requirement], ['Requirement code', (r) => r.reqCode || ''], ['Client', (r) => r.client || ''], ['Recruiter', (r) => r.recruiter || ''], ['Joining date', (r) => DAYF(r.joiningDate)]],

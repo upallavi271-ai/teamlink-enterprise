@@ -229,15 +229,17 @@ function RollCell({ r, onRoll, busy }) {
     return () => { alive = false; };
   }, [r.id, r.rollStatus]);
   // Pick the roll status right here (founder 2026-11-13). Falls back to a chip when it cannot be edited.
-  if (!onRoll) return r.rollStatus ? <StatusChip tone={rollTone(r.rollStatus)} status={r.rollStatus} /> : <span className="hd-sub">—</span>;
+  // nothing picked yet: the requirement's job type (the server's rollAuto, founder 2026-12-12)
+  const shown = r.rollStatus || r.rollAuto || '';
+  if (!onRoll) return shown ? <StatusChip tone={rollTone(shown)} status={shown} /> : <span className="hd-sub">—</span>;
   const select = (
     <select
       className="hd-roll"
-      value={r.rollStatus || ''}
+      value={shown}
       disabled={busy}
       onChange={(e) => onRoll(r.id, e.target.value)}
-      title="How this joined candidate sits: dropped, full time, part time, on roll or a replacement"
-      style={{ fontSize: 12, padding: '3px 6px', borderRadius: 6, border: '1px solid var(--line, #d8dee4)', background: 'var(--surface, #fff)', color: r.rollStatus ? (ROLL_HEX[rollTone(r.rollStatus)] || 'var(--text)') : 'var(--muted, #889)', fontWeight: r.rollStatus ? 700 : 400, cursor: 'pointer' }}
+      title={!r.rollStatus && r.rollAuto ? `From the requirement (${r.rollAuto}). Pick another to change it.` : 'How this joined candidate sits: dropped, full time, part time, on roll or a replacement'}
+      style={{ fontSize: 12, padding: '3px 6px', minWidth: 104, borderRadius: 6, border: '1px solid var(--line, #d8dee4)', background: 'var(--surface, #fff)', color: shown ? (ROLL_HEX[rollTone(shown)] || 'var(--text)') : 'var(--muted, #889)', fontWeight: r.rollStatus ? 700 : 400, cursor: 'pointer' }}
     >
       <option value="">—</option>
       {ROLL_OPTS.map((o) => <option key={o} value={o}>{o}</option>)}
