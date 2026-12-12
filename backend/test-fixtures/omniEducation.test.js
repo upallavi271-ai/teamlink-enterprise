@@ -2,6 +2,9 @@
 //   node backend/test-fixtures/omniEducation.test.js
 const assert = require('node:assert/strict');
 const E = require('../src/omniwa/education');
+// the portal footer (founder 2026-12-12) is cut off for the checks of what was SAID; it has its own test at the end
+const withFooter = E.reply;
+E.reply = async (...a) => { const o = await withFooter(...a); return o && o.reply ? { ...o, reply: o.reply.split(/\n\n(?=Please register on our TeamLink Job Portal\. When|Maa TeamLink Job Portal lo register avvandi\. Mee profile)/)[0] } : o; };
 
 (async () => {
   assert.equal(E.trustReply('Do you charge any money?'), 'No. We do not charge candidates any money.');
@@ -887,4 +890,14 @@ ${q}` }];
 }
 console.log('omniEducation: all passed');
   process.exit(0);
+})().catch((e) => { console.error(e); process.exit(1); });
+
+// every candidate gets the portal link, once in a chat
+(async () => {
+  let state; const history = [];
+  const say = async (q) => { const o = await withFooter({ campaignId: 'p' }, q, { model: async () => ({ reply: 'ok' }), history: [...history], job: {}, openJobs: async () => null, state, save: async (x) => { state = x; } }); history.push({ role: 'user', content: q }, { role: 'assistant', content: o.reply }); return o; };
+  const first = await say('Interested');
+  assert.match(first.reply, /full name[\s\S]*match[\s\S]*careers\?ref=/); assert.ok(first.trusted.some((u) => /careers\?ref=/.test(u)));
+  assert.doesNotMatch((await say('Ravi')).reply, /careers/);
+  console.log('omniEducation portal link: passed');
 })().catch((e) => { console.error(e); process.exit(1); });

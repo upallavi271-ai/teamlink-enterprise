@@ -385,12 +385,29 @@ async function noDoubts(input, deps, te) {
 const piecesOf = (line) => line.match(/[^.?!]*[.?!]+|[^.?!]+/g) || [];
 const isAsk = (p) => p.trim().endsWith('?') && p.trim().length > 12;
 const keyOf = (p) => p.trim().toLowerCase();
+// EVERY candidate gets our Job Portal registration link, once in a chat (founder 2026-12-12: "andharikii ivvu, indhulo register avvandi, mee profile ki match
+// ayithe cheptham"). A footer under the reply; a reply with no room for it leaves it for the next one.
+async function withPortal(r, history, state, save) {
+  const url = Flow.REGISTER_LINK;
+  const st = state();
+  if ((r.ctx && r.ctx.notInterested) || (st && st.portalSent) || (history || []).some((m) => m.role === 'assistant' && String(m.content).includes(url))) return r;
+  let text = r.reply;
+  if (!text.includes(url)) {
+    const te = !!(st && st.te) || TENGLISH.test(text);
+    const block = `${te ? 'Maa TeamLink Job Portal lo register avvandi. Mee profile ki match ayye vacancy unte cheptamu:' : 'Please register on our TeamLink Job Portal. When a vacancy matches your profile, we will tell you:'}\n${url}`;
+    text = `${text}\n\n${block}`; // a footer, so what we said and asked stays together
+    if (text.length + String(r.again || '').length > 700) return r;
+  }
+  if (save && st) await save({ ...st, portalSent: true });
+  return { ...r, reply: text, trusted: [...(r.trusted || []), url] };
+}
+
 async function reply(conv, input, deps) {
   let latest = deps.state;
   const save = deps.save ? async (x) => { latest = x; await deps.save(x); } : undefined;
   const out = await replyOnce(conv, input, { ...deps, save });
   if (!out.reply) return out;
-  const shaped = (r) => ({ ...r, reply: require('./educationPoints').points(r.reply) }); // eslint-disable-line global-require
+  const shaped = (r) => withPortal({ ...r, reply: require('./educationPoints').points(r.reply) }, deps.history, () => latest, save); // eslint-disable-line global-require
   // a new greeting starts the talk afresh: what was asked before it does not count (founder 2026-12-11: after the name only "Okay, noted" came, the city was never asked)
   const before = new Set(GREETING.test(out.reply) ? [] : (deps.state && deps.state.askedQ) || []);
   const now = [];
