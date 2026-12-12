@@ -68,7 +68,7 @@ const clean = (m) => { const w = words(m); for (const bad of [/undefined/, /NaN/
 
   // 2. appointment
   let out = await make(anu, 'appointment', { acceptBy: '2025-04-10' }); let w = words(out.model);
-  for (const t of ['Anusha Reddy', 'Appointment as HR-Recruiter', '7 April 2025', 'Ravi Kumar, Senior Team Leader', '3 months from the date of joining', '7 days during probation / 1 month after confirmation', 'Rs. 3,00,000', '10 April 2025']) assert.ok(w.includes(t), `appointment: ${t}`);
+  for (const t of ['Anusha Reddy', 'Appointment as HR-Recruiter', '7 April 2025', 'Ravi Kumar, Senior Team Leader', '3 months from the date of joining', '45 days, during probation and after confirmation', 'Rs. 3,00,000', '10 April 2025']) assert.ok(w.includes(t), `appointment: ${t}`);
   assert.ok(out.model.annexure.table.length >= 6 && out.model.accept === 'Anusha Reddy');
   assert.ok(/salary is not set/i.test((await HL.pdfFor(bare.id, 'appointment')).error));
   // the employee's own copy: dated the day of joining, with the first pay Payroll holds

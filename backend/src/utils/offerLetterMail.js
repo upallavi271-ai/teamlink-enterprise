@@ -50,8 +50,8 @@ const TOKENS = [
   { key: 'location', label: 'Place of work', sample: 'Hyderabad' },
   { key: 'joiningDate', label: 'Joining date', sample: '1 Dec 2026' },
   { key: 'joiningDay', label: 'Day of the week of joining', sample: 'Tuesday' },
-  { key: 'monthlySalary', label: 'Trainee stipend per month (set below in the editor)', sample: '₹10,000/- per month' },
-  { key: 'monthlySalaryWords', label: 'Trainee stipend in words', sample: 'Rupees Ten Thousand only' },
+  { key: 'monthlySalary', label: 'Trainee stipend per month (set below in the editor)', sample: '₹12,500/- per month' },
+  { key: 'monthlySalaryWords', label: 'Trainee stipend in words', sample: 'Rupees Twelve Thousand Five Hundred only' },
   { key: 'confirmedCtc', label: 'Annual CTC on confirmation (set below in the editor)', sample: '₹3,00,000/- per annum' },
   { key: 'confirmedCtcWords', label: 'Annual CTC on confirmation in words', sample: 'Rupees Three Lakhs only' },
   { key: 'workingHours', label: 'Working hours (set below in the editor)', sample: '9:30 am to 6:30 pm, Monday to Friday' },
@@ -87,7 +87,7 @@ const DEFAULT_TEMPLATE = {
   // TeamLink pays one flat salary per month to every new and experienced employee (founder 2026-11-18): no CTC break-up.
   // showCtc is the old name of the "print the salary" tick; it switches the salary lines off when false.
   showCtc: true,
-  monthlySalary: 10000, // the trainee stipend per month (the founder's reference offer letter, 2026-11-19)
+  monthlySalary: 12500, // the trainee stipend per month (founder 2026-12-11)
   traineeMonths: 3, // the trainee period (probation) in months (founder 2026-12-05)
   traineeMonthsLead: 3, // the same for an offer whose designation is Team Lead / TL (utils/probationLength.js isLead)
   confirmedCtc: 300000, // the annual CTC on confirmation (the same reference letter)
@@ -99,7 +99,7 @@ const DEFAULT_TEMPLATE = {
     { title: "Trainee Period & Stipend", text: "You will join as {{designation}} on a trainee (probationary) basis for {{probationMonths}} months, with a stipend of {{monthlySalary}} ({{monthlySalaryWords}}), paid monthly and subject to statutory deductions. Regular employee benefits do not apply during the trainee period." },
     { title: "Confirmation & CTC", text: "On successful completion of the trainee period and satisfactory performance against the targets set by your reporting manager, you will be confirmed as a permanent employee with an annual Cost to Company (CTC) of {{confirmedCtc}} ({{confirmedCtcWords}})." },
     { title: "Working Hours", text: "Your working hours are {{workingHours}}. Additional hours may be required from time to time, depending on business needs." },
-    { title: "Notice Period", text: "During the trainee period, either party may end the employment with 7 days’ written notice. After confirmation, the notice period is 30 days, or salary in lieu of notice." },
+    { title: "Notice Period", text: "The notice period is 45 days, during the trainee period and after confirmation, or salary in lieu of notice." },
     { title: "Confidentiality & Conduct", text: "You will keep all information of the company and its clients strictly confidential, during and after your employment, and follow the company’s policies and code of conduct." },
     { title: "Probation Review", text: "Your work, attendance and conduct will be reviewed by your reporting manager every month during the trainee period. A written review is shared with you at the end of the period, before any confirmation." },
     { title: "Leave & Holidays", text: "You are entitled to leave and public holidays as per the Company’s leave policy. HR will explain the policy and how leave is applied for when you join." },
@@ -121,7 +121,7 @@ const LIMITS = {
   subject: 200, coverNote: 3000, title: 80, termsHeading: 80, intro: 2000, closing: 1000, signatoryName: 80, signatoryTitle: 120, acceptanceLine: 600, footerNote: 300,
   rowLabel: 60, rowValue: 200, termTitle: 80, termText: 1500, maxDetails: 12, maxTerms: 20, workingHours: 120, maxMonthlySalary: 1000000, maxConfirmedCtc: 100000000, maxTraineeMonths: 12,
 };
-// "₹10,000/- per month" and "Rupees Ten Thousand only", the way the reference offer letter writes money.
+// "₹12,500/- per month" and "Rupees Twelve Thousand Five Hundred only", the way the reference offer letter writes money.
 const monthlyText = (n) => (Number(n) > 0 ? `₹${Math.round(Number(n)).toLocaleString('en-IN')}/- per month` : '');
 const yearlyText = (n) => (Number(n) > 0 ? `₹${Math.round(Number(n)).toLocaleString('en-IN')}/- per annum` : '');
 function rupeeWords(n) {
@@ -179,7 +179,7 @@ function cleanTemplate(body) {
   // the salary per month: one flat figure for everyone; blank / 0 = no salary line is printed
   const rawSalary = b.monthlySalary == null ? '' : String(b.monthlySalary).replace(/[,\s₹]/g, '');
   const salary = rawSalary === '' ? 0 : Number(rawSalary);
-  if (!Number.isFinite(salary) || salary < 0 || salary > LIMITS.maxMonthlySalary) return { error: 'Write the trainee stipend per month as a number of rupees, for example 10000.' };
+  if (!Number.isFinite(salary) || salary < 0 || salary > LIMITS.maxMonthlySalary) return { error: 'Write the trainee stipend per month as a number of rupees, for example 12500.' };
   // the annual CTC on confirmation (blank = no CTC line); the trainee period is 1 to 12 months (default 3)
   const rawCtc = b.confirmedCtc == null ? '' : String(b.confirmedCtc).replace(/[,\s₹]/g, '');
   const ctc = rawCtc === '' ? 0 : Number(rawCtc);

@@ -130,7 +130,7 @@ async function stop(code) {
   check('the Admin reads the template: switch OFF, starting words, the placeholder list', t0.status === 200 && t0.body.enabled === false && t0.body.custom === false && t0.body.canEdit === true && t0.body.template.terms.length >= 4 && t0.body.tokens.some((x) => x.key === 'joiningDate'), t0.body);
   check('the starting terms follow the reference offer letter (Date of Appointment, Trainee Period & Stipend, Confirmation & CTC Enhancement, Documents Required at Joining), no heading over them', ['Date of Appointment', 'Trainee Period & Stipend', 'Confirmation & CTC Enhancement', 'Documents Required at Joining'].every((h, i) => t0.body.template.terms[i] && t0.body.template.terms[i].title === h) && t0.body.template.termsHeading === '' && t0.body.template.details.length === 0, t0.body.template.terms.map((x) => x.title));
   const dt = t0.body.template;
-  check('the starting letter has the reference terms: a 3-month trainee period (Team Leads too) on a Rs 10,000 stipend, and Rs 3,00,000 CTC on confirmation', dt.monthlySalary === 10000 && dt.traineeMonths === 3 && dt.traineeMonthsLead === 3 && dt.confirmedCtc === 300000 && dt.terms.some((r) => /trainee/i.test(r.title) && /\{\{monthlySalary\}\}/.test(r.text) && /\{\{monthlySalaryWords\}\}/.test(r.text)) && dt.terms.some((r) => /\{\{probationMonths\}\}/.test(r.text) && /\{\{confirmedCtc\}\}/.test(r.text) && /\{\{confirmedCtcWords\}\}/.test(r.text)), dt);
+  check('the starting letter has the reference terms: a 3-month trainee period (Team Leads too) on a Rs 12,500 stipend, and Rs 3,00,000 CTC on confirmation', dt.monthlySalary === 12500 && dt.traineeMonths === 3 && dt.traineeMonthsLead === 3 && dt.confirmedCtc === 300000 && dt.terms.some((r) => /trainee/i.test(r.title) && /\{\{monthlySalary\}\}/.test(r.text) && /\{\{monthlySalaryWords\}\}/.test(r.text)) && dt.terms.some((r) => /\{\{probationMonths\}\}/.test(r.text) && /\{\{confirmedCtc\}\}/.test(r.text) && /\{\{confirmedCtcWords\}\}/.test(r.text)), dt);
   check('the working hours are EMPTY until the founder writes them (no invented hours), and the reference letter has no working-hours line', dt.workingHours === '' && !dt.details.some((r) => r.label === 'Working hours') && !dt.terms.some((r) => r.title === 'Working hours'));
   const t1 = await call('GET', '/ats/offer-letter-mail/template', null, tTL);
   check('a team lead may read it but not edit (canEdit false)', t1.status === 200 && t1.body.canEdit === false, t1.body);
@@ -183,7 +183,7 @@ async function stop(code) {
   check('exactly one mail reached the candidate', m1.length === 1, m1.length);
   const mail = m1[0] || {};
   check('subject comes from the template (designation + company)', /Your offer letter - Talent Acquisition Executive at TeamLink Consultants/.test(mail.subject || ''), mail.subject);
-  check('the letter is IN the mail: name, designation, department, joining date, place, reporting manager, monthly salary, working hours, signatory', [c1.name, 'Talent Acquisition Executive', 'HR', longDay(d3), 'Hyderabad', TL.name.replace(/ZZTEST /, ''), '10,000/- per month', 'Rupees Ten Thousand only', '3,00,000/- per annum', 'Rupees Three Lakhs only', 'trainee period', '10 am to 7 pm, Monday to Saturday', 'Priya Sharma', 'Terms of employment', 'acceptance'].every((s) => (mail.html || '').toLowerCase().includes(String(s).toLowerCase())), (mail.html || '').slice(0, 300));
+  check('the letter is IN the mail: name, designation, department, joining date, place, reporting manager, monthly salary, working hours, signatory', [c1.name, 'Talent Acquisition Executive', 'HR', longDay(d3), 'Hyderabad', TL.name.replace(/ZZTEST /, ''), '12,500/- per month', 'Rupees Twelve Thousand Five Hundred only', '3,00,000/- per annum', 'Rupees Three Lakhs only', 'trainee period', '10 am to 7 pm, Monday to Saturday', 'Priya Sharma', 'Terms of employment', 'acceptance'].every((s) => (mail.html || '').toLowerCase().includes(String(s).toLowerCase())), (mail.html || '').slice(0, 300));
   check('the edited notice period is in the mail (45 days), not the starting one', /45 days/.test(mail.html || '') && !/30 days/.test(mail.html || ''));
   check('the mail has a plain-text part too', /OFFER LETTER/.test(mail.text || '') && (mail.text || '').includes(c1.name));
   const pdf = (mail.attachments || []).find((a) => a.pdf);
@@ -195,8 +195,8 @@ async function stop(code) {
   check('Candidate -> Communications shows one SENT row with the provider reference', msgs.length === 1 && msgs[0].status === 'SENT' && !!msgs[0].providerRef && msgs[0].recipient === c1.email, msgs.map((m) => [m.status, m.statusDetail]));
   check('the pipeline history says the letter was emailed (automatic) and the audit log too', (await events(a1.id, /Offer letter emailed to the candidate \(automatic\)/)).length === 1 && (await audited(a1.id, /Offer letter emailed automatically/)).length === 1);
   const everything = JSON.stringify([msgs, await prisma.applicationStageEvent.findMany({ where: { applicationId: a1.id } }), await prisma.auditLog.findMany({ where: { entityId: a1.id } }), await prisma.notification.findMany({ where: { message: { contains: 'offer letter' } }, take: 50 })]);
-  check('the salary is in the letter only: not in Communications, the timeline, the audit log or any bell', !/10,000|10000/.test(everything), everything.match(/.{30}10,?000.{20}/));
-  check('the annual CTC on the record (Rs 6,12,345) is NOT printed: the letter prints the reference stipend and CTC instead', !/6,12,345|612345/.test(mail.html + mail.text) && /10,000\/- per month/.test(mail.html || '') && /3,00,000\/- per annum/.test(mail.html || ''));
+  check('the salary is in the letter only: not in Communications, the timeline, the audit log or any bell', !/12,500|12500/.test(everything), everything.match(/.{30}12,?500.{20}/));
+  check('the annual CTC on the record (Rs 6,12,345) is NOT printed: the letter prints the reference stipend and CTC instead', !/6,12,345|612345/.test(mail.html + mail.text) && /12,500\/- per month/.test(mail.html || '') && /3,00,000\/- per annum/.test(mail.html || ''));
 
   console.log('\n--- E. once per joining');
   const s4 = await schedule(tA, a1.id, d4);
@@ -281,20 +281,20 @@ async function stop(code) {
   const c9 = await mkCandidate({ name: `Zed <script>alert(1)</script> & Co ${RUN}` }); const a9 = await mkApp(c9, REQ2.id, { joiningDate: day(25), offeredCtc: null });
   const p9 = await call('GET', `/ats/offer-letter-mail/${a9.id}/preview`, null, tA);
   check('a name with HTML in it is escaped in the letter', /&lt;script&gt;alert\(1\)&lt;\/script&gt;/.test(p9.body.html) && !/<script>alert/.test(p9.body.html), p9.status);
-  check('a line with no data is left out: no reporting manager on this job -> "Reporting to" is not printed; the flat salary and the date still are', !/Reporting to/.test(p9.body.html) && /Date of joining/.test(p9.body.html) && /10,000\/- per month/.test(p9.body.html), p9.body.omitted);
+  check('a line with no data is left out: no reporting manager on this job -> "Reporting to" is not printed; the flat salary and the date still are', !/Reporting to/.test(p9.body.html) && /Date of joining/.test(p9.body.html) && /12,500\/- per month/.test(p9.body.html), p9.body.omitted);
   check('the preview names what was left out, so a person can fix the record', p9.body.omitted.some((x) => /Reporting to \(no manager on file\)/.test(x)), p9.body.omitted);
   const noHours = await call('PUT', '/ats/offer-letter-mail/template', { ...edited, workingHours: '' }, tA);
   const p9b = await call('GET', `/ats/offer-letter-mail/${a9.id}/preview`, null, tA);
   check('no working hours written in the editor -> the Working hours row and term are left out, and the preview says why', noHours.status === 200 && !/Working hours/.test(p9b.body.html) && p9b.body.omitted.some((x) => /Working hours \(working hours not written in the editor\)/.test(x)), p9b.body.omitted);
   await call('PUT', '/ats/offer-letter-mail/template', { ...edited }, tA);
-  const sal = await call('PUT', '/ats/offer-letter-mail/template', { ...edited, monthlySalary: '12,500' }, tA);
+  const sal = await call('PUT', '/ats/offer-letter-mail/template', { ...edited, monthlySalary: '14,000' }, tA);
   const p9c = await call('GET', `/ats/offer-letter-mail/${a9.id}/preview`, null, tA);
-  check('the Admin can change the one monthly salary (12,500 typed with a comma) and the letter follows', sal.status === 200 && sal.body.template.monthlySalary === 12500 && /12,500\/- per month/.test(p9c.body.html) && !/10,000/.test(p9c.body.html), sal.body && sal.body.error);
+  check('the Admin can change the one monthly salary (14,000 typed with a comma) and the letter follows', sal.status === 200 && sal.body.template.monthlySalary === 14000 && /14,000\/- per month/.test(p9c.body.html) && !/12,500/.test(p9c.body.html), sal.body && sal.body.error);
   await call('PUT', '/ats/offer-letter-mail/template', { ...edited }, tA);
   check('a bad placeholder can never get into a sent letter: an unfilled {{ }} is never printed', !/\{\{/.test(p9.body.html));
   const noCtc = await call('PUT', '/ats/offer-letter-mail/template', { ...edited, showCtc: false }, tA);
   const p1 = await call('GET', `/ats/offer-letter-mail/${a1.id}/preview`, null, tA);
-  check('"print the salary" switched off keeps the stipend and the CTC out of the letter', noCtc.status === 200 && !/10,000/.test(p1.body.html) && !/3,00,000/.test(p1.body.html) && !/Trainee period and stipend/.test(p1.body.html) && !/Confirmation and CTC/.test(p1.body.html), noCtc.body && noCtc.body.error);
+  check('"print the salary" switched off keeps the stipend and the CTC out of the letter', noCtc.status === 200 && !/12,500/.test(p1.body.html) && !/3,00,000/.test(p1.body.html) && !/Trainee period and stipend/.test(p1.body.html) && !/Confirmation and CTC/.test(p1.body.html), noCtc.body && noCtc.body.error);
   await call('PUT', '/ats/offer-letter-mail/template', { ...edited, showCtc: true }, tA);
   const rs = await call('POST', '/ats/offer-letter-mail/template/reset', {}, tA);
   check('"Back to the starting words" restores the starting template (audited)', rs.status === 200 && rs.body.custom === false && rs.body.template.signatoryName === '' && (await audited('offer-letter-mail', /reset to the starting words/)).length === 1, rs.body && rs.body.custom);
