@@ -34,6 +34,12 @@ export default function DeptHome({ data, params, listUrl, reload, loading, onPic
   const [open, setOpen] = useState(null);
   useEffect(() => { setOpen(null); }, [key]);
   const show = (at, set, people = '') => setOpen((o) => (o && o.at === at && o.set === set && o.people === people ? null : { at, set, people }));
+  // the list opens under its table, which can be long: bring it into sight (founder 2026-12-12: "click chesthey em open avvatledhu")
+  useEffect(() => {
+    if (!open) return undefined;
+    const t = setTimeout(() => { const el = document.querySelector('.dph-list'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+    return () => clearTimeout(t);
+  }, [open]);
   const isOpen = (set, people = '') => !!open && open.set === set && open.people === people;
   const list = (at) => (open && open.at === at ? (
     <div className="dph-list">
@@ -240,7 +246,7 @@ function Reqs({ parts, kinds, cells, heads, list }) {
             <td>{r.place}</td>
             <td><StatusChip status={r.status} /></td>
             <td className="num">{n0(r.openings)}</td>
-            {names && <td title={r.recs.join(', ')}>{r.recs.slice(0, 2).join(', ')}{r.recs.length > 2 ? ` +${r.recs.length - 2}` : ''}</td>}
+            {names && <td><Names list={r.recs} /></td>}
             {cells('rq', 'rq', r, kinds)}
           </tr>
         ))}</tbody>
@@ -270,4 +276,11 @@ function Places({ rows, kinds, num, cells, heads, list }) {
       {list('pl')}
     </section>
   );
+}
+
+// the recruiters of a requirement: two names, and "+3" opens the rest in place
+function Names({ list }) {
+  const [all, setAll] = useState(false);
+  if (list.length <= 2 || all) return <>{list.join(', ')}{list.length > 2 && <> <button type="button" className="dph-plus" onClick={() => setAll(false)}>less</button></>}</>;
+  return <>{list.slice(0, 2).join(', ')} <button type="button" className="dph-plus" title={list.join(', ')} onClick={() => setAll(true)}>+{list.length - 2}</button></>;
 }

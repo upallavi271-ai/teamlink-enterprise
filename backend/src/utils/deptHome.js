@@ -194,6 +194,18 @@ async function parts(H, b) {
   k.openJobs.forEach((r) => new Set([r.recruiterId, ...String(r.recruiterIds || '').split(',')].map((s) => String(s || '').trim()).filter(Boolean)).forEach((id) => { const key = `u:${id}`; if (!named.has(key)) named.set(key, []); named.get(key).push(r.id); }));
   const who = { rec: new Map(), tl: new Map(), bde: new Map() };
   const leadOf = new Map(); // recruiter -> { tl key -> how many }
+  // ... and the team lead of the open requirements naming them, for a recruiter with no profile yet (founder 2026-12-12, Medical: Khusuma is
+  // in Keerthana's team, Mounika / Priyanka / Navya in Bhavana's - they showed under "No team lead")
+  const jobLead = new Map(); // recruiter -> { tl key -> how many }
+  k.openJobs.forEach((r) => {
+    if (!r.tlId) return;
+    new Set([r.recruiterId, ...String(r.recruiterIds || '').split(',')].map((s) => String(s || '').trim()).filter(Boolean)).forEach((id) => {
+      const key = `u:${id}`;
+      if (!jobLead.has(key)) jobLead.set(key, new Map());
+      const m = jobLead.get(key);
+      m.set(`u:${r.tlId}`, (m.get(`u:${r.tlId}`) || 0) + 1);
+    });
+  });
   k.sel.forEach((x) => {
     if (x.pre || !x.who) return;
     [['rec', x.who.recruiter], ['tl', x.who.tl], ['bde', x.internal ? null : x.who.bde]].forEach(([g, p]) => { if (p && p.key && !who[g].has(p.key)) who[g].set(p.key, p); });
@@ -223,8 +235,12 @@ async function parts(H, b) {
   const leadRows = leads.map((t) => ({ ...t, recs: [] }));
   const loose = [];
   recs.forEach((r) => {
-    const m = leadOf.get(r.key);
+    const m = leadOf.get(r.key) || jobLead.get(r.key);
     const t = m && [...m].sort((x, y) => y[1] - x[1])[0];
+    if (t && !leadRows.find((l) => l.key === t[0]) && !leadRows.find((l) => l.key === r.key) && users.get(t[0].slice(2)) && !H.isTest(users.get(t[0].slice(2)))) {
+      nameOf.tl[t[0]] = users.get(t[0].slice(2));
+      leadRows.push({ key: t[0], id: t[0].slice(2), name: users.get(t[0].slice(2)), seat: null, req: 0, n: {}, recs: [] }); // their lead, with no profiles here yet
+    }
     const home = leadRows.find((l) => l.key === r.key) || (t && leadRows.find((l) => l.key === t[0])); // a team lead's own profiles are under their own name
     (home ? home.recs : loose).push(r);
   });

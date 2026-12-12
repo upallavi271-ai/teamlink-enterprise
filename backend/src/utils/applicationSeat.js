@@ -25,6 +25,8 @@ function normSeat(code) {
   return null;
 }
 function eduTeamOfSeat(seat) {
+  // the Education team lead's seat EDU-TL is Team B's (as utils/eduTeams.js; founder 2026-12-12: Sirisha's joining "team b veyyi")
+  if (seat === 'EDU-TL') return 'Team B';
   const m = /^EDU-(\d+)$/.exec(seat || '');
   if (!m) return null;
   const n = Number(m[1]);

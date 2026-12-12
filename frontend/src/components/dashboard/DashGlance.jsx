@@ -195,7 +195,7 @@ function CandidateGlance({ cand, onClose, onOpenProfile, bare = false }) {
   const [tick, setTick] = useState(0);
   useEffect(() => { setC(null); setErr(''); setSt(null); }, [cand.id]);
   useEffect(() => {
-    api.get(`/candidates/${cand.id}`).then((r) => setC(r.data)).catch((e) => setErr((e.response && e.response.data && e.response.data.error) || 'This candidate is not open to you.'));
+    api.get(`/candidates/${cand.id}`).then((r) => setC(r.data)).catch((e) => setErr((e.response && e.response.data && e.response.data.error) || (!e.response || e.response.status >= 500 ? 'Could not load just now (the server was busy). Press it again.' : 'This candidate is not open to you.')));
   }, [cand.id, tick]);
   const [recOf, setRecOf] = useState({}); // application -> its recruiter now, the same name on the whole card
   const apps = ((c && c.applications) || []).map((a) => (recOf[a.id] ? { ...a, recruiterName: recOf[a.id] } : a));
@@ -286,7 +286,7 @@ function ClientGlance({ clientId, onClose, bare = false }) {
   const [reqOpen, setReqOpen] = useState(''); // a requirement pressed in the table: its candidates and its buttons, under it
   useEffect(() => { setCl(null); setOv(null); setSt(null); setErr(''); setReqOpen(''); }, [clientId]);
   useEffect(() => {
-    api.get(`/clients/${clientId}`).then((r) => setCl(r.data)).catch((e) => setErr((e.response && e.response.data && e.response.data.error) || 'This client is not open to you.'));
+    api.get(`/clients/${clientId}`).then((r) => setCl(r.data)).catch((e) => setErr((e.response && e.response.data && e.response.data.error) || (!e.response || e.response.status >= 500 ? 'Could not load just now (the server was busy). Press it again.' : 'This client is not open to you.')));
     api.get(`/clients/${clientId}/overview`).then((r) => setOv(r.data)).catch(() => setOv({}));
   }, [clientId, tick]);
   const again = () => setTick((n) => n + 1);
@@ -400,7 +400,7 @@ function ReqGlance({ requirementId, onClose, bare = false }) {
   const [tick, setTick] = useState(0);
   useEffect(() => { setR(null); setSt(null); setErr(''); }, [requirementId]);
   useEffect(() => {
-    api.get(`/requirements/${requirementId}`).then((x) => setR(x.data)).catch((e) => setErr((e.response && e.response.data && e.response.data.error) || 'This requirement is not open to you.'));
+    api.get(`/requirements/${requirementId}`).then((x) => setR(x.data)).catch((e) => setErr((e.response && e.response.data && e.response.data.error) || (!e.response || e.response.status >= 500 ? 'Could not load just now (the server was busy). Press it again.' : 'This requirement is not open to you.')));
   }, [requirementId, tick]);
   const again = () => setTick((n) => n + 1);
   const busy = st ? st.groups.filter((g) => !['rejected', 'joined', 'left', 'notint', 'hold'].includes(g.key)).reduce((n, g) => n + g.n, 0) : 0;

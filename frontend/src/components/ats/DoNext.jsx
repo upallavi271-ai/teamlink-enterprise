@@ -64,7 +64,7 @@ export function ReqWork({ requirementId, inProcess = 0, onChanged }) {
   const [add, setAdd] = useState(false);
   const [give, setGive] = useState(null);
   const [log, setLog] = useState(false);
-  const load = () => api.get(`/requirements/${requirementId}`).then((x) => setR(x.data)).catch((e) => setErr(errOf(e, 'This requirement is not open to you.')));
+  const load = () => api.get(`/requirements/${requirementId}`).then((x) => setR(x.data)).catch((e) => setErr((!e.response || e.response.status >= 500 ? 'Could not load just now (the server was busy). Press it again.' : errOf(e, 'This requirement is not open to you.'))));
   useEffect(() => { setR(null); setErr(''); setSaid(''); setAdd(false); load(); }, [requirementId]); // eslint-disable-line react-hooks/exhaustive-deps
   const changed = () => { load(); if (onChanged) onChanged(); };
   if (err) return <div className="small-muted">{err}</div>;
