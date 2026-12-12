@@ -62,7 +62,7 @@ function salaryTable(s) {
 function terms(f, lead, notice) {
   const approval = lead
     ? 'Your leave requests are approved by the Super Admin.'
-    : 'Your Team Lead approves your first 2 leaves in a month; the Super Admin approves any further leave.';
+    : 'Your Team Leader approves your first 2 leaves in a month; the Super Admin approves any further leave.';
   return [
     { title: NAVY_TITLE_B, newPage: true },
     H('1. Conditions of appointment'),
@@ -104,7 +104,7 @@ function terms(f, lead, notice) {
     H('8. Internet and company systems'),
     p('The internet, email, devices and software provided by the company are for work only.'),
     H('9. Performance appraisal'),
-    p(`Your performance is reviewed periodically. The overall rating is used for salary revision and is signed by you, your reporting manager and the manager above.${lead ? ' As a Team Lead, your team’s results are part of your review.' : ''}`),
+    p(`Your performance is reviewed periodically. The overall rating is used for salary revision and is signed by you, your reporting manager and the manager above.${lead ? ' As a Team Leader, your team’s results are part of your review.' : ''}`),
     H('10. Grievances and prevention of sexual harassment'),
     p('Raise a concern with your reporting manager first, and with HR if it is not resolved or it concerns your manager. The company does not tolerate sexual harassment; complaints are handled under its POSH policy and the law.'),
     H('11. Notice period and termination'),
@@ -131,7 +131,7 @@ function parts(f, i, { notice, joined, acceptBy }) {
   const pay = paid
     ? `Your monthly compensation is ${rupees(monthly)} (${words(monthly)}), and your annual Cost to Company (CTC) is ${rupees(s.ctc)} (${words(s.ctc)}). The break-up is in Annexure A.`
     : `Your monthly stipend is ${rupees(monthly)} (${words(monthly)}). The details are in Annexure A.`;
-  const role = /^tl$/i.test(f.joiningDesignation) ? 'Team Lead' : f.joiningDesignation; // written out in a letter
+  const role = f.joiningDesignation; // already written out: utils/joiningDesignationRule.js letterTitle
   const to = f.department ? [{ b: false, t: ' in the ' }, { b: true, t: f.department }] : [];
 
   return {

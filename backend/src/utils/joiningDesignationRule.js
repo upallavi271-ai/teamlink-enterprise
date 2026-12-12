@@ -50,7 +50,11 @@ const letterDepartment = (department) => {
   if (RD.includes(d)) return 'Research and Development';
   return inBde(department) ? BDE_TITLE : department;
 };
-const letterTitle = (title) => (key(title) === 'bde' ? BDE_TITLE : title);
+// On a letter the short forms are written out: "TL" reads "Team Leader", "STL" "Senior Team Leader" (founder 2026-12-12).
+const letterTitle = (title) => {
+  if (key(title) === 'bde') return BDE_TITLE;
+  return title ? String(title).replace(/\bSTL\b/gi, 'Senior Team Leader').replace(/\bTL\b/gi, 'Team Leader') : title;
+};
 // Every letter names the job as "<designation> in the <department> Department" (founder 2026-12-12). In the BDE department a
 // record that still says "Business Development Executive" is a Recruiter in it, like everyone who joins there now.
 const positionOn = (title, department) => {

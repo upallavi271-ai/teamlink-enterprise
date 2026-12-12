@@ -289,7 +289,7 @@ async function managerOf(requirement) {
   const u = await prisma.user.findUnique({ where: { id: requirement.tlId }, select: { name: true, employee: { select: { name: true, designation: true } } } }).catch(() => null);
   if (!u) return '';
   const name = (u.employee && u.employee.name) || u.name;
-  return `${name}${u.employee && u.employee.designation ? `, ${u.employee.designation}` : ''}`;
+  return `${name}${u.employee && u.employee.designation ? `, ${require('./joiningDesignationRule').letterTitle(u.employee.designation)}` : ''}`; // eslint-disable-line global-require
 }
 
 const sampleValues = () => Object.fromEntries(TOKENS.map((t) => [t.key, t.sample]));
