@@ -368,6 +368,13 @@ function attribute(req, fus, evs, person) {
       if (p) { recruiter = p; seat = clean(first.actorPositionCode) || null; byAdder = true; }
     }
   }
+  // EDUCATION, NO RECRUITER FOLLOW-UP YET: the profile's owner before the requirement's named recruiter (founder 2026-12-12, Team leads table:
+  // N Saikumar's profiles on Ashravya's requirement read under Ashravya and Usha, while the Team B number already counts them) - the same
+  // person utils/applicationSeat.js eduTeamOfApp reads; callers that do not pass ownerId keep the old order
+  if (!recruiter && r.ownerId && /^education/i.test(String(r.department || ''))) {
+    const p = person(r.ownerId);
+    if (p) { recruiter = p; seat = (person.eduSeatAt && person.eduSeatAt(p.userId, null)) || null; } // their own seat names the team's TL
+  }
   if (!recruiter && r.recruiterId) {
     recruiter = person(r.recruiterId);
     seat = r.positionCode || null;

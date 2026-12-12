@@ -280,6 +280,7 @@ function CandidateGlance({ cand, onClose, onOpenProfile, bare = false }) {
 function ClientGlance({ clientId, onClose, bare = false }) {
   const [cl, setCl] = useState(null);
   const [ov, setOv] = useState(null);
+  const [cts, setCts] = useState(null); // the client's contact people (founder 2026-12-12 "contact numbers kuda kaavali kadha")
   const [st, setSt] = useState(null);
   const [err, setErr] = useState('');
   const [tick, setTick] = useState(0);
@@ -288,6 +289,8 @@ function ClientGlance({ clientId, onClose, bare = false }) {
   useEffect(() => {
     api.get(`/clients/${clientId}`).then((r) => setCl(r.data)).catch((e) => setErr((e.response && e.response.data && e.response.data.error) || (!e.response || e.response.status >= 500 ? 'Could not load just now (the server was busy). Press it again.' : 'This client is not open to you.')));
     api.get(`/clients/${clientId}/overview`).then((r) => setOv(r.data)).catch(() => setOv({}));
+    // numbers and mail ids come only to the logins allowed them (utils/clientContactSeers.js); everyone else gets the names
+    api.get(`/ats-clients/clients/${clientId}/contacts`).then((r) => setCts((r.data && r.data.rows) || [])).catch(() => setCts([]));
   }, [clientId, tick]);
   const again = () => setTick((n) => n + 1);
   const reqs = (ov && ov.requirements) || [];
@@ -323,9 +326,11 @@ function ClientGlance({ clientId, onClose, bare = false }) {
           <h4 className="dg-h">About the client</h4>
           <Facts rows={[['Code', cl.clientCode], ['Department', cl.ownerDepartment], ['Type', [cl.clientType, cl.industry].filter(has).join(' · ')], ['Location', where], ['Account manager', cl.accountManager]]} />
           <People list={[
-            ['Contact', [person(cl.contactName, cl.contactDesignation, cl.contactPhone, cl.contactEmail), person(cl.secondaryContactName, cl.secondaryContactDesignation, cl.secondaryContactPhone, cl.secondaryContactEmail)].filter(has)],
-            ['Hiring contact', [person(cl.recruitmentContactName, cl.recruitmentContactDesignation, cl.recruitmentContactPhone, cl.recruitmentContactEmail)].filter(has)],
-            ['Billing contact', [person(cl.billingContactName, cl.billingContactDesignation, cl.billingContactPhone, cl.billingContactEmail)].filter(has)],
+            ...(cts && cts.length ? [...new Set(cts.map((x) => x.role || 'Other'))].map((role) => [role === 'Other' ? 'Contact' : `Contact (${role})`, cts.filter((x) => (x.role || 'Other') === role).map((x) => person(x.name || x.email || x.phone, x.designation, x.name ? x.phone : '', x.name ? x.email : '')).filter(has)]) : [
+              ['Contact', [person(cl.contactName, cl.contactDesignation, cl.contactPhone, cl.contactEmail), person(cl.secondaryContactName, cl.secondaryContactDesignation, cl.secondaryContactPhone, cl.secondaryContactEmail)].filter(has)],
+              ['Hiring contact', [person(cl.recruitmentContactName, cl.recruitmentContactDesignation, cl.recruitmentContactPhone, cl.recruitmentContactEmail)].filter(has)],
+              ['Billing contact', [person(cl.billingContactName, cl.billingContactDesignation, cl.billingContactPhone, cl.billingContactEmail)].filter(has)],
+            ]),
             ...(team.some(([r]) => /BDE/.test(r)) || !has(cl.bdeOwner) ? [] : [['Client manager (BDE)', [cl.bdeOwner]]]),
             ...team,
             ['Signed the agreement', [has(cl.agreementSignedBy) && `${cl.agreementSignedBy}${has(cl.agreementSignedByTitle) ? ` (${cl.agreementSignedByTitle})` : ''}, for the client`, has(cl.agreementCompanySignedBy) && `${cl.agreementCompanySignedBy}, for TeamLink`].filter(Boolean)],

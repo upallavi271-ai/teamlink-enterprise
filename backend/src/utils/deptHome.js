@@ -139,11 +139,11 @@ async function sets(H, c, b, k) {
   const ids = [...clientsFor(k, c.f, deptsOf(b.deptChoices), k.sel, k.reqs, H.isTest)];
   const open = new Map();
   k.openJobs.forEach((r) => { if (r.clientId) open.set(r.clientId, (open.get(r.clientId) || 0) + 1); });
-  const rows = ids.length ? await H.chunked(ids, (part) => prisma.client.findMany({ where: { id: { in: part } }, select: { id: true, name: true, agreementStatus: true, agreementEnd: true, bdeOwner: true } })) : [];
+  const rows = ids.length ? await H.chunked(ids, (part) => prisma.client.findMany({ where: { id: { in: part } }, select: { id: true, name: true, agreementStatus: true, agreementEnd: true, bdeOwner: true, status: true } })) : [];
   k.deptClients = rows.filter((x) => !H.isTest(x.name)).map((x) => ({
-    id: x.id, name: x.name, status: x.agreementStatus, agreement: V.agreementStatusLabel(x.agreementStatus), end: x.agreementEnd || null, owner: x.bdeOwner || null, openJobs: open.get(x.id) || 0,
+    id: x.id, name: x.name, status: x.agreementStatus, life: x.status || null, agreement: V.agreementStatusLabel(x.agreementStatus), end: x.agreementEnd || null, owner: x.bdeOwner || null, openJobs: open.get(x.id) || 0,
   })).sort((x, y) => y.openJobs - x.openJobs || String(x.name).localeCompare(String(y.name)));
-  H.addSet(b, 'dp-clients', { kind: 'client', title: 'Clients', rows: k.deptClients.map(({ status, end, ...r }) => ({ ...r, owner: H.seesBde(c) ? r.owner : null })) }); // eslint-disable-line no-unused-vars
+  H.addSet(b, 'dp-clients', { kind: 'client', title: 'Clients', rows: k.deptClients.map(({ status, end, life, ...r }) => ({ ...r, owner: H.seesBde(c) ? r.owner : null })) }); // eslint-disable-line no-unused-vars
   return { cand: people(everyone), drop: dropped.length, clients: k.deptClients.length };
 }
 
@@ -163,8 +163,27 @@ async function parts(H, b) {
   const placeOfReq = new Map();
   const placeOf = (r) => { if (!r) return H.NO_PLACE; if (!placeOfReq.has(r.id)) placeOfReq.set(r.id, H.reqPlaceText(r, places)); return placeOfReq.get(r.id); };
   const reqOf = (x) => k.w.reqById.get(x.a.requirementId) || x.a.requirement || null;
+  // EDUCATION: a team lead's row counts their TEAM's profiles (founder 2026-12-12, "ikkada interviews count proper ga ledhu": Usha's row read 45
+  // and Sirisha's 28 while Team A is 36 and Team B 37) - the TL a follow-up named can be the other team's; the team is the profile's seat,
+  // as the Team A / B numbers and the recruiter rows under each lead count it. Each team's lead = the TL most of its profiles name.
+  const teamTl = new Map();
+  {
+    const tally = new Map();
+    k.sel.forEach((x) => {
+      if (x.pre || !x.eduTeam || !x.who || !x.who.tl || !x.who.tl.key) return;
+      if (!tally.has(x.eduTeam)) tally.set(x.eduTeam, new Map());
+      const m = tally.get(x.eduTeam);
+      m.set(x.who.tl.key, (m.get(x.who.tl.key) || 0) + 1);
+    });
+    tally.forEach((m, t) => teamTl.set(t, [...m].sort((p, q) => q[1] - p[1])[0][0]));
+  }
+  // ...and a recruiter who worked profiles of both teams (an HR seat, a recruiter who changed seats) has a row under each team's lead, each
+  // counting that team's profiles only - so a lead's row is the sum of the rows under it, for every number
+  const recKey = (x) => (x.who && x.who.recruiter && x.who.recruiter.key ? `${x.who.recruiter.key}${x.eduTeam && teamTl.has(x.eduTeam) ? `@${x.eduTeam}` : ''}` : null);
+  const tlKey = (x) => (x.eduTeam && teamTl.get(x.eduTeam)) || (x.who && x.who.tl && x.who.tl.key) || null;
+  const baseKey = (key) => String(key || '').replace(/@[A-Z]$/, '');
   const groupers = {
-    rec: (x) => x.who && x.who.recruiter && x.who.recruiter.key, tl: (x) => x.who && x.who.tl && x.who.tl.key, bde: (x) => !x.internal && x.who && x.who.bde && x.who.bde.key,
+    rec: (x) => recKey(x), tl: (x) => tlKey(x), bde: (x) => !x.internal && x.who && x.who.bde && x.who.bde.key,
     cl: (x) => isClientRow(x) && x.a.requirement.clientId, rq: (x) => x.a.requirementId, pl: (x) => placeKey(placeOf(reqOf(x))),
   };
   const by = {};
@@ -248,18 +267,30 @@ async function parts(H, b) {
   });
   k.sel.forEach((x) => {
     if (x.pre || !x.who) return;
-    [['rec', x.who.recruiter], ['tl', x.who.tl], ['bde', x.internal ? null : x.who.bde]].forEach(([g, p]) => { if (p && p.key && !who[g].has(p.key)) who[g].set(p.key, p); });
-    const r = x.who.recruiter; const t = x.who.tl;
-    if (r && r.key && t && t.key) {
-      if (!leadOf.has(r.key)) leadOf.set(r.key, new Map());
-      const m = leadOf.get(r.key);
-      m.set(t.key, (m.get(t.key) || 0) + (x.live ? 1000 : 1)); // who leads them now, before who led them once
+    const rk = recKey(x);
+    [['rec', x.who.recruiter && rk ? { ...x.who.recruiter, key: rk } : null], ['tl', x.who.tl], ['bde', x.internal ? null : x.who.bde]].forEach(([g, p]) => { if (p && p.key && !who[g].has(p.key)) who[g].set(p.key, p); });
+    const tk = tlKey(x);
+    if (rk && tk) {
+      if (!leadOf.has(rk)) leadOf.set(rk, new Map());
+      const m = leadOf.get(rk);
+      m.set(tk, (m.get(tk) || 0) + (x.live ? 1000 : 1)); // who leads them now, before who led them once
     }
+  });
+  const reqRow = new Map(); // recruiter -> the one row of theirs that shows their open requirements
+  [...who.rec.keys()].forEach((key) => {
+    const base = baseKey(key);
+    const seatNo = Number((String((who.rec.get(key) || {}).seat || '').match(/^EDU-(\d+)$/i) || [])[1]) || 0; // EDU-1..5 Team A, EDU-6..10 Team B
+    const mine = !!seatNo && String(key).slice(-2) === `@${seatNo <= 5 ? 'A' : 'B'}`;
+    const size = ((by.rec.get(key) || {}).proc || []).length;
+    const was = reqRow.get(base);
+    if (!was || (mine && !was.mine) || (mine === was.mine && size > was.size)) reqRow.set(base, { key, mine, size });
   });
   const person = (g, p) => {
     nameOf[g][p.key] = p.label;
     const o = count(by[g].get(p.key));
-    return { key: p.key, id: p.userId || null, name: p.label, seat: p.seat || null, req: g === 'rec' ? (named.get(p.key) || []).length : 0, n: o };
+    const base = baseKey(p.key);
+    const req = g === 'rec' && (!reqRow.has(base) || reqRow.get(base).key === p.key) ? (named.get(base) || []).length : 0;
+    return { key: p.key, id: p.userId || null, name: p.label, seat: p.seat || null, req, n: o };
   };
   // working now: their login is open, and they hold open work
   const busy = (p) => !!p.id && users.has(p.id) && (p.req > 0 || Object.values(p.n).some((v) => v > 0));
@@ -267,7 +298,7 @@ async function parts(H, b) {
   const recs = noPeople ? [] : [...who.rec.values()].filter((p) => !H.isTest(p.label)).map((p) => person('rec', p)).filter(some);
   named.forEach((list, key) => { // named on a requirement, nobody added yet
     const id = key.slice(2);
-    if (noPeople || who.rec.has(key) || !users.get(id) || H.isTest(users.get(id))) return;
+    if (noPeople || who.rec.has(key) || reqRow.has(key) || !users.get(id) || H.isTest(users.get(id))) return;
     nameOf.rec[key] = users.get(id);
     recs.push({ key, id, name: users.get(id), seat: null, req: list.length, n: {} });
   });
@@ -293,10 +324,13 @@ async function parts(H, b) {
 
   // CLIENTS AND THEIR AGREEMENTS
   const mayClient = !!b.clientDesk;
+  // Running / On hold / Stopped / No requirement: the Clients page's own word for each client (founder 2026-12-12, "no req, stopped, hold,
+  // running etc... ivi chudali antey yelaga?") - the same utils/clientFollowLog.js workStatuses the dashboard's Clients cards read
+  const work = await require('./clientFollowLog').workStatuses((k.deptClients || []).map((x) => ({ id: x.id, status: x.life }))).catch(() => new Map()); // eslint-disable-line global-require
   const clients = (k.deptClients || []).map((x) => {
     nameOf.cl[x.id] = x.name;
     return {
-      id: x.id, name: x.name, place: H.placeText(places.get(x.id)), req: x.openJobs, n: count(by.cl.get(x.id)), ...(seesBde ? { owner: x.owner } : {}),
+      id: x.id, name: x.name, place: H.placeText(places.get(x.id)), req: x.openJobs, n: count(by.cl.get(x.id)), work: work.get(x.id) || 'Status not set', ...(seesBde ? { owner: x.owner } : {}),
       ...(blind ? {} : { agreement: x.agreement, agreementEnd: x.end }),
     };
   });
@@ -346,7 +380,7 @@ function listOf(b, setId) {
     return true;
   }
   if (kind === 'req') { // a recruiter's open requirements
-    const idsR = g === 'rec' ? d.named.get(key) || [] : g === 'cl' || g === 'pl' ? b.kx.k.openJobs.filter((r) => (g === 'cl' ? r.clientId === key : placeKey(d.H.reqPlaceText(r, d.places || new Map())) === key)).map((r) => r.id) : null;
+    const idsR = g === 'rec' ? d.named.get(String(key).replace(/@[A-Z]$/, '')) || [] : g === 'cl' || g === 'pl' ? b.kx.k.openJobs.filter((r) => (g === 'cl' ? r.clientId === key : placeKey(d.H.reqPlaceText(r, d.places || new Map())) === key)).map((r) => r.id) : null;
     if (!idsR) return false;
     d.H.addSet(b, setId, { kind: 'req', title: `${name}: open requirements`, ids: idsR });
     return true;

@@ -209,11 +209,16 @@ function Clients({ parts, kinds, num, cells, heads, list }) {
   const [all, setAll] = useState(false);
   const [q, setQ] = useState('');
   const [ag, setAg] = useState('');
+  const [wk, setWk] = useState('');
   const rows = parts.clients;
   if (!rows.length) return null;
   const counts = new Map();
   if (parts.agreements) rows.forEach((r) => { const a = r.agreement || 'Not recorded'; counts.set(a, (counts.get(a) || 0) + 1); });
-  const found = find(ag ? rows.filter((r) => (r.agreement || 'Not recorded') === ag) : rows, q, (r) => `${r.name} ${r.place} ${r.owner || ''} ${r.agreement || ''}`);
+  // Running / On hold / Stopped / No requirement / Status not set, in that order (founder 2026-12-12)
+  const WORK = ['Running', 'On hold', 'Stopped', 'No requirement', 'Status not set'];
+  const works = WORK.map((w) => [w, rows.filter((r) => r.work === w).length]).filter(([, n]) => n > 0);
+  const picked = rows.filter((r) => (!ag || (r.agreement || 'Not recorded') === ag) && (!wk || r.work === wk));
+  const found = find(picked, q, (r) => `${r.name} ${r.place} ${r.owner || ''} ${r.agreement || ''} ${r.work || ''}`);
   const bde = rows.some((r) => r.owner);
   return (
     <section>
@@ -222,11 +227,17 @@ function Clients({ parts, kinds, num, cells, heads, list }) {
         {rows.length > FEW && <input type="search" value={q} placeholder="Find a client or a place" aria-label="Find a client or a place" onChange={(e) => setQ(e.target.value)} />}
         {[...counts].sort((x, y) => y[1] - x[1]).map(([a, n]) => <button key={a} type="button" className={`btn btn-sm${ag === a ? ' btn-primary' : ''}`} aria-pressed={ag === a} onClick={() => setAg(ag === a ? '' : a)}>{`Agreement ${a}: ${n0(n)}`}</button>)}
       </div>
+      {works.length > 0 && (
+        <div className="dph-find">
+          {works.map(([w, n]) => <button key={w} type="button" className={`btn btn-sm${wk === w ? ' btn-primary' : ''}`} aria-pressed={wk === w} onClick={() => setWk(wk === w ? '' : w)}>{`${w}: ${n0(n)}`}</button>)}
+          {(ag || wk) && <span className="small-muted">{`${n0(picked.length)} shown`}</span>}
+        </div>
+      )}
       <div className="dph-scroll"><table className="dph-tbl">
         <thead><tr><th>Client</th><th>Location</th>{parts.agreements && <th>Agreement</th>}{bde && <th>BDE</th>}<th className="num">Open requirements</th>{heads(kinds)}</tr></thead>
         <tbody>{(all || q ? found : found.slice(0, FEW)).map((r) => (
           <tr key={r.id}>
-            <td>{parts.mayClient ? <HLink className="dph-name" to={`/clients/${r.id}?tab=history`}>{r.name}</HLink> : <b>{r.name}</b>}</td>
+            <td>{parts.mayClient ? <HLink className="dph-name" to={`/clients/${r.id}?tab=history`}>{r.name}</HLink> : <b>{r.name}</b>}{r.work && <div className="dph-sub">{r.work}</div>}</td>
             <td>{r.place}</td>
             {parts.agreements && <td><StatusChip tone={agreementTone(r.agreement)}>{r.agreement || 'Not recorded'}</StatusChip>{r.agreementEnd && <div className="dph-sub">{`Ends ${dateText(r.agreementEnd)}`}</div>}</td>}
             {bde && <td>{r.owner || ''}</td>}
