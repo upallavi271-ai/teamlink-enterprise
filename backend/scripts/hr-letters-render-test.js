@@ -146,9 +146,11 @@ const parasText = (model) => model.paras.map((p) => p.map((r) => r.t).join('')).
 
   // the designation each department joins with, and how the offer letter names it (founder 2026-12-12)
   const JD = require(path.join(SRC, 'utils/joiningDesignationRule.js'));
-  const roles = [['BDE', 'Business Development Executive'], ['Medical', 'Recruiter'], ['R&D', 'Prompt Engineer'], ['Manufacturing', 'Recruiter']];
+  const roles = [['BDE', 'Recruiter'], ['Medical', 'Recruiter'], ['R&D', 'Prompt Engineer'], ['Manufacturing', 'Recruiter']];
   check('joining designation by department', roles.every(([d, t]) => JD.defaultFor(d) === t) && JD.defaultFor('Education') === 'HR-Recruiter' && JD.defaultFor('IT') === null, roles.map(([d]) => JD.defaultFor(d)).join(', '));
   check('offer letter: a job opened as recruiter is named the way the department joins', roles.every(([d, t]) => JD.roleFor(d, 'HR Recruiter') === t && JD.roleFor(d, 'Internal HR Trainee') === t) && JD.roleFor('Medical', 'Senior Team Leader') === 'Senior Team Leader' && JD.roleFor('Education', 'Recruiter') === 'Recruiter');
+  check('letters name the departments in full', JD.letterDepartment('BDE') === 'Business Development Executive' && JD.letterDepartment('R&D') === 'Research and Development' && JD.letterDepartment('Medical') === 'Medical');
+  check('a BDE requisition is written as Recruiter; a BDE designation outside that department keeps its name', JD.roleFor('BDE', 'Business Development Executive') === 'Recruiter' && JD.roleFor('BDE', 'BDE') === 'Recruiter' && JD.roleFor('BDE', 'Team Leader') === 'Team Leader' && JD.defaultFor('Sales', 'BDE') === 'Business Development Executive');
   check('trigger: a first department of Medical or Manufacturing gives Recruiter', /IN \('medical', 'manufacturing'\) THEN 'Recruiter'/.test(JD.FIRST_DEPARTMENT_TRIGGER));
 
   console.log(fails ? `\n${fails} FAILED` : `\nALL PASSED (PDFs in ${OUT})`);

@@ -6,7 +6,8 @@
 const RD_TITLE = 'Prompt Engineer';
 const OTHER_TITLE = 'HR-Recruiter';
 const BDE_TITLE = 'Business Development Executive';
-// founder 2026-12-12: Medical and Manufacturing join as plain "Recruiter"
+// founder 2026-12-12: Medical, Manufacturing and BDE join as plain "Recruiter", and a letter names the BDE department in full:
+// "Recruiter in the Business Development Executive Department"
 const RECRUITER_TITLE = 'Recruiter';
 const RECRUITER_DEPARTMENTS = ['medical', 'manufacturing'];
 const RD = ['r&d', 'research&development', 'researchanddevelopment'];
@@ -14,13 +15,15 @@ const KEEP = ['', 'it', 'informationtechnology', 'administration']; // no defaul
 const key = (department) => String(department || '').toLowerCase().replace(/\s+/g, '');
 
 const BDE_DEPARTMENTS = ['businessdevelopment', 'businessdevelopmentexecutive']; // and anything that starts with "bde"
+const inBde = (department) => key(department).startsWith('bde') || BDE_DEPARTMENTS.includes(key(department));
 const isBde = (department, designation) => {
   const d = key(department); const t = key(designation);
   return d.startsWith('bde') || BDE_DEPARTMENTS.includes(d) || t.startsWith('bde') || t === 'businessdevelopmentexecutive';
 };
 
 function defaultFor(department, designation) {
-  if (isBde(department, designation)) return BDE_TITLE;
+  if (inBde(department)) return RECRUITER_TITLE;
+  if (isBde(department, designation)) return BDE_TITLE; // a BDE designation outside that department
   const d = key(department);
   if (RD.includes(d)) return RD_TITLE;
   if (RECRUITER_DEPARTMENTS.includes(d)) return RECRUITER_TITLE;
@@ -39,13 +42,13 @@ const list = (values) => values.map((v) => `'${v}'`).join(', ');
 const sqlKey = (col) => `lower(replace(trim(COALESCE(${col}, '')), ' ', ''))`;
 const FIRST_DEPARTMENT_TRIGGER = `CREATE TRIGGER IF NOT EXISTS "Employee_joining_designation_first_department" AFTER UPDATE OF "department" ON "Employee"
   WHEN COALESCE(NEW."joiningDesignation", '') = '' AND ${sqlKey('OLD."department"')} = '' AND ${sqlKey('NEW."department"')} NOT IN (${list(KEEP)})
-  BEGIN UPDATE "Employee" SET "joiningDesignation" = CASE WHEN ${sqlKey('NEW."department"')} IN (${list(RD)}) THEN '${RD_TITLE}' WHEN ${sqlKey('NEW."department"')} IN (${list(RECRUITER_DEPARTMENTS)}) THEN '${RECRUITER_TITLE}' WHEN ${sqlKey('NEW."department"')} LIKE 'bde%' OR ${sqlKey('NEW."department"')} IN (${list(BDE_DEPARTMENTS)}) THEN '${BDE_TITLE}' ELSE '${OTHER_TITLE}' END WHERE "id" = NEW."id"; END`;
+  BEGIN UPDATE "Employee" SET "joiningDesignation" = CASE WHEN ${sqlKey('NEW."department"')} IN (${list(RD)}) THEN '${RD_TITLE}' WHEN ${sqlKey('NEW."department"')} IN (${list(RECRUITER_DEPARTMENTS)}) THEN '${RECRUITER_TITLE}' WHEN ${sqlKey('NEW."department"')} LIKE 'bde%' OR ${sqlKey('NEW."department"')} IN (${list(BDE_DEPARTMENTS)}) THEN '${RECRUITER_TITLE}' ELSE '${OTHER_TITLE}' END WHERE "id" = NEW."id"; END`;
 
 // How the short names read on a letter. The records themselves keep "R&D" and "BDE": screens and access go by them.
 const letterDepartment = (department) => {
   const d = key(department);
-  if (RD.includes(d)) return 'Research & Development';
-  return d === 'bde' ? 'Business Development' : department;
+  if (RD.includes(d)) return 'Research and Development';
+  return inBde(department) ? BDE_TITLE : department;
 };
 const letterTitle = (title) => (key(title) === 'bde' ? BDE_TITLE : title);
 
@@ -54,8 +57,10 @@ const letterTitle = (title) => (key(title) === 'bde' ? BDE_TITLE : title);
 const PLAIN_ROLE = /^(((hr|internal)[ -]?)*recruiter|internal hr trainee)$/i;
 const roleFor = (department, title) => {
   const d = key(department);
-  const named = isBde(department, '') || RD.includes(d) || RECRUITER_DEPARTMENTS.includes(d);
-  return named && PLAIN_ROLE.test(String(title || '').trim()) ? defaultFor(department, '') : letterTitle(title);
+  const t = String(title || '').trim();
+  if (inBde(department) && /^(bde|business development executive)$/i.test(t)) return RECRUITER_TITLE;
+  const named = inBde(department) || RD.includes(d) || RECRUITER_DEPARTMENTS.includes(d);
+  return named && PLAIN_ROLE.test(t) ? defaultFor(department, '') : letterTitle(title);
 };
 
 module.exports = { RD_TITLE, OTHER_TITLE, BDE_TITLE, RECRUITER_TITLE, defaultFor, fill, letterDepartment, letterTitle, roleFor, FIRST_DEPARTMENT_TRIGGER };
