@@ -11,7 +11,7 @@ const S = require('../outreach/store');
 const A = require('../outreach/access');
 const AI = require('./ai');
 const Cfg = require('./settings');
-const { ownWords, looksLikePrompt } = require('./posterWords');
+const { ownWords, looksLikePrompt, wordCut } = require('./posterWords');
 
 const T = 'OmniMkPosterKit';
 const DDL = [`CREATE TABLE IF NOT EXISTS "${T}" ("key" TEXT NOT NULL PRIMARY KEY, "data" TEXT, "byId" TEXT, "updatedAt" DATETIME NOT NULL DEFAULT 0)`];
@@ -130,11 +130,11 @@ function invented(text, given) {
 const NO_TEXT = 'At most two people, any people are Indian, a clear simple composition with empty space around the subject, bright clean background, professional photography, no text, no letters, no logos, no watermark';
 // plain words from the person's own, when the AI cannot answer
 function fromOwnWords({ heading, title, topic, content, who }) {
-  const main = one(ownWords(heading) || ownWords(title) || ownWords(topic).split(/[.:\n]/)[0].replace(/^topic\s*/i, ''), 46) || who;
+  const main = wordCut(ownWords(heading) || ownWords(title) || ownWords(topic).split(/[.:\n]/)[0].replace(/^topic\s*/i, ''), 46) || who;
   const words = main.split(' '); let cut = Math.ceil(words.length / 2);
   while (cut > 1 && words.slice(0, cut).join(' ').length > LIMIT.headline) cut -= 1;
   const lines = String(content || '').split('\n').map((x) => one(x, 60)).filter((x) => x && !looksLikePrompt(x));
-  return { headline: words.length > 1 ? words.slice(0, cut).join(' ') : '', headline2: words.length > 1 ? words.slice(cut).join(' ') : main, sub: one(lines[0] || '', LIMIT.sub), motto: '', motto2: '', cta: one(who ? `Contact ${who}` : 'Contact us today', LIMIT.cta), closing: '', heroPrompt: `A photograph about: ${one(topic, 160)}`, caption: one(lines.join(' ') || topic, 400) };
+  return { headline: words.length > 1 ? words.slice(0, cut).join(' ') : '', headline2: words.length > 1 ? words.slice(cut).join(' ') : main, sub: wordCut(lines[0] || '', LIMIT.sub), motto: '', motto2: '', cta: one(who ? `Contact ${who}` : 'Contact us today', LIMIT.cta), closing: '', heroPrompt: `A photograph about: ${one(topic, 160)}`, caption: one(lines.join(' ') || topic, 400) };
 }
 
 // b: { projectId, business, idea, title, heading, content, cta, services, motto, motto2, closing, logoDataUrl, department, + the contact fields (saved) }
@@ -174,7 +174,7 @@ async function write(u, b = {}) {
     if (!e.fast && (e.status === 403 || e.status === 429)) return { error: e.message, status: e.status, code: e.code }; // a person's own limit, or AI switched off, is shown as it is
     note = 'The AI writer is busy right now, so the poster words are made from your own. Change them if you like.';
   }
-  const pick = (k) => { const v = one(ans && ans[k], LIMIT[k]); return v && !invented(v, given) ? v : one(own[k], LIMIT[k]); };
+  const pick = (k) => { const v = wordCut(ans && ans[k], LIMIT[k]); return v && !invented(v, given) ? v : wordCut(own[k], LIMIT[k]); };
   const words = {
     headline: pick('headline'), headline2: pick('headline2'), sub: pick('sub'),
     roles: mine.roles, services: mine.services,

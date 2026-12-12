@@ -626,7 +626,7 @@ async function saveVideo(u, buf0, mime, q = {}) {
 // draft -> approval (team or client) -> approved: stored, public link, picked in a campaign (Green Start Communication > Campaigns), sent, and counted (marketing/mediaUse.js).
 async function bannerMeta() { const B = require('./banner'); return { sizes: Object.entries(B.SIZES).map(([k, v]) => ({ key: k, label: v.label, w: v.w, h: v.h, platforms: v.platforms })), layouts: Object.entries(B.LAYOUTS).map(([k, v]) => ({ key: k, label: v })) }; } // eslint-disable-line global-require
 // the words of a banner that are an INSTRUCTION to a designer ("Create a premium, professional corporate marketing banner for ...") are not words for the banner: they are left out of the sub-line
-const { looksLikePrompt, headlineWords } = require('./posterWords');
+const { looksLikePrompt, headlineWords, wordCut } = require('./posterWords');
 // The look of a banner, kept with the picture (column "spec") so it can be changed and made again: what the team typed, the picture chosen, the colours. A client who asks for changes gets them
 // by the revise module (marketing/revise.js) editing THIS and drawing it again.
 async function bannerSpecOf(b, brand, look) {
@@ -635,13 +635,13 @@ async function bannerSpecOf(b, brand, look) {
   const plans = (Array.isArray(b.plans) ? b.plans : []).slice(0, 3).map((p) => ({ name: S.clip(p && p.name, 24), price: S.clip(p && p.price, 20), unit: S.clip(p && p.unit, 16) })).filter((p) => p.name || p.price);
   const layout = B.LAYOUTS[b.layout] ? b.layout : '';
   const hex = (v) => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v) : undefined); const col = b.colors && typeof b.colors === 'object' ? { primary: hex(b.colors.primary), secondary: hex(b.colors.secondary), accent: hex(b.colors.accent) } : {};
-  const warnings = []; let sub = S.clip(b.sub, 160);
+  const warnings = []; let sub = wordCut(b.sub, 160);
   if (sub && looksLikePrompt(sub)) { warnings.push(`The sub-line looked like an instruction to a designer ("${S.clip(sub, 50)}…"), so it was left out of the banner.`); sub = ''; }
   return {
     spec: {
-      size: B.SIZES[b.size] ? b.size : '16:9', layout, headline: S.clip(b.headline, 90), headline2: S.clip(b.headline2, 60), sub, services: list(b.services, 8, 40), servicesTitle: S.clip(b.servicesTitle, 50), plans, audienceTitle: S.clip(b.audienceTitle, 40), audience: S.clip(b.audience, 200),
+      size: B.SIZES[b.size] ? b.size : '16:9', layout, headline: wordCut(b.headline, 90), headline2: wordCut(b.headline2, 60), sub, services: list(b.services, 8, 40), servicesTitle: S.clip(b.servicesTitle, 50), plans, audienceTitle: S.clip(b.audienceTitle, 40), audience: S.clip(b.audience, 200),
       chip: S.clip(Cfg.publicSite(b.chip), 40), chipPos: b.chipPos === 'under-headline' ? 'under-headline' : 'bottom', badge: S.clip(b.badge, 18), tagline: S.clip(b.tagline, 60) || (look ? '' : brand.tagline), companyName: S.clip(b.companyName, 60) || (look ? look.clientName : brand.brandName),
-      cta: b.cta !== undefined ? S.clip(b.cta, 28) : (look ? '' : S.clip(brand.cta, 28)), footer: b.footer !== undefined ? S.clip(Cfg.publicSite(b.footer), 90) : (look ? '' : S.clip(Cfg.publicSite([brand.website, brand.contact].filter(Boolean).join('   |   ')), 90)),
+      cta: b.cta !== undefined ? wordCut(b.cta, 28) : (look ? '' : wordCut(brand.cta, 28)), footer: b.footer !== undefined ? S.clip(Cfg.publicSite(b.footer), 90) : (look ? '' : S.clip(Cfg.publicSite([brand.website, brand.contact].filter(Boolean).join('   |   ')), 90)),
       // the poster design (2026-11-27, bannerPoster.js)
       ...(layout === 'poster' ? { variant: b.variant === 'insta' ? 'insta' : '', posterKey: S.clip(b.posterKey, 120), roles: list(b.roles, 3, 24), motto: S.clip(b.motto, 44), motto2: S.clip(b.motto2, 34), phone: S.clip(b.phone, 24), location: S.clip(b.location, 80), email: S.clip(b.email, 48), closing: S.clip(b.closing, 60), photo2ItemId: S.clip(b.photo2ItemId, 60) } : {}),
       photoItemId: S.clip(b.photoItemId, 60), heroSearch: S.clip(b.heroSearch, 80), heroN: Math.max(0, Math.min(19, Math.floor(Number(b.heroN)) || 0)), projectId: S.clip(b.projectId, 60), colors: col, rev: 0, handled: [],
@@ -696,7 +696,7 @@ async function createBanner(u, b = {}) {
   await ensure();
   if (!mayWrite(u)) return { error: 'Your login can look at banners but not make them.', status: 403 };
   const words = headlineWords(b.headline, b.headline2); // a typed order ("create a banner for ...") is not the headline: only its subject is
-  const headline = S.clip(words.headline || (words.changed ? b.companyName : ''), 90);
+  const headline = wordCut(words.headline || (words.changed ? b.companyName : ''), 90);
   if (headline.length < 3) return { error: 'Write the banner headline (a few words).', status: 400 };
   const brand = await Cfg.getBrand();
   const look = await lookFor(b);

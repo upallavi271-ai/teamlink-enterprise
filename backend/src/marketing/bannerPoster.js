@@ -101,7 +101,7 @@ function palette(spec, H) {
   const c = spec.colors || {}; const bright = H.HEX.test(c.primary || '') ? c.primary : '#0b5ed7';
   return { bright, dark: H.mix(bright, '#020a22', 0.66), accent: H.HEX.test(c.accent || '') && lightness(c.accent) >= 0.12 ? c.accent : '#ffc20e', soft: H.mix(bright, '#ffffff', 0.9), rule: H.mix(bright, '#ffffff', 0.68) };
 }
-const clean = (v, n) => String(v == null ? '' : v).replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim().slice(0, n);
+const clean = (v, n) => require('./posterWords').wordCut(v, n); // never cut in the middle of a word
 const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 async function textPng(str, { font = 'semi', size, color, width = 4000, align = 'left' }) {

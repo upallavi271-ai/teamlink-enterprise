@@ -59,4 +59,14 @@ function headlineWords(headline, headline2) {
   if (second.asked) return { headline: a, headline2: second.subject, changed: true };
   return { headline: a, headline2: b, changed: false };
 }
-module.exports = { askedFor, looksLikePrompt, ownWords, headlineWords };
+// words on a picture are never cut in the middle: a text that is too long ends at a whole word, without a dangling "for", "our" or comma
+function wordCut(value, max) {
+  const s = String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
+  if (s.length <= max) return s;
+  const space = s.slice(0, max + 1).lastIndexOf(' ');
+  if (space < Math.floor(max * 0.4)) return s.slice(0, max); // one very long word (a web address): nothing to cut at
+  let t = s.slice(0, space); let before;
+  do { before = t; t = t.replace(/[\s,;:&(\[\-–—|]+$/, '').replace(/\s+(?:and|or|for|of|to|the|a|an|in|on|at|with|our|your)$/i, ''); } while (t !== before);
+  return t;
+}
+module.exports = { askedFor, looksLikePrompt, ownWords, headlineWords, wordCut };
