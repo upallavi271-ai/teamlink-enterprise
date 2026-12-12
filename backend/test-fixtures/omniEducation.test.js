@@ -67,7 +67,7 @@ const E = require('../src/omniwa/education');
   const atQual = ['Guntur', 'fresher', '3 lpa'].reduce((x, w) => F.turn(w, x, 'p1').state, mid);
   const moved = F.turn('M.Tech IT', atQual, 'p2'); // a new promotion in the middle keeps the place
   assert.equal(moved.state.answers.qualification, 'M.Tech IT'); assert.equal(moved.state.key, 'passing'); assert.ok(!moved.state.itTalked);
-  for (const w of ['I am interested in teaching and IT both', 'naaku IT lo interest undi', 'I prefer software field', 'IT loo interested', 'it lo interest undi']) { const x = F.turn(w, mid, 'p1'); assert.ok(x.showOpen, w); assert.match(x.reply, /no IT opening|IT openings levu/); }
+  for (const w of ['I am interested in teaching and IT both', 'naaku IT lo interest undi', 'I prefer software field', 'IT loo interested', 'it lo interest undi']) { const x = F.turn(w, mid, 'p1'); assert.ok(x.showOpen, w); assert.match(x.reply, /qualification/); assert.equal(x.state.itStep, 'qual'); }
   const J = require('../src/omniwa/educationJobs');
   assert.deepEqual(J.departmentOf('nonit'), ['Manufacturing']); assert.deepEqual(J.departmentOf('assistant professor cse'), ['Education']); assert.deepEqual(J.departmentOf('java developer'), ['IT']);
   assert.equal(J.rank([{ title: '2D ECHO Technicians' }, { title: 'Faculty - CSE', location: 'Hyderabad' }], J.wordsOf('M.Tech CSE')).rows[0].title, 'Faculty - CSE');
@@ -299,7 +299,7 @@ ${q}` }];
   const has = await E.reply({}, 'IT loo interested', { model, history: [], job, openJobs: itJobs, save: async () => {} });
   assert.match(has.reply, /Java Developer/); assert.doesNotMatch(has.reply, /no IT opening/);
   const none = await E.reply({}, 'IT loo interested', { model, history: [], job, openJobs: async (w) => (/it software/.test(w) ? null : { list: '1. Faculty - CSE' }), save: async () => {} });
-  assert.match(none.reply, /IT openings levu|no IT opening/); assert.match(none.reply, /Faculty - CSE/);
+  assert.match(none.reply, /IT \/ Software industry/); assert.match(none.reply, /qualification/); // "no IT openings" comes after qualification and experience (founder 2026-12-12)
   // founder 2026-12-05: after the questions they check what we hold, imported details included, and correct it
   {
     const C = require('../src/omniwa/educationConfirm');
@@ -430,7 +430,12 @@ ${q}` }];
     await say('Currently I am not interested in Teaching');
     await say('Okay');
     const it = await say('IT sector - software developer role');
-    assert.match(it, /\n• Many companies have had layoffs\n/); assert.match(it, /layoffs/); assert.match(it, /steadier career/); assert.match(it, /no IT opening/);
+    assert.match(it, /IT \/ Software industry/); assert.match(it, /qualification/);
+    assert.match(await say('M.Tech CSE'), /experience do you have in the IT/);
+    const pitch = await say('2 years');
+    assert.match(pitch, /no IT \/ Software openings/); assert.match(pitch, /register/i); assert.match(pitch, /careers\?ref=/); assert.match(pitch, /steadier career/);
+    assert.match(pitch, /Ph\.D\.\? Are you looking for Visiting Faculty or a full-time/); assert.ok(pitch.length <= 700);
+    assert.match(await say('No, full time'), /full name/);
     assert.doesNotMatch(it, /guarantee|Nothing is open/i);
     const next = await say('Ragini');
     assert.match(next, /which city/i);

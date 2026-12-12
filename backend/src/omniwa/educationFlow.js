@@ -142,6 +142,28 @@ const ask = (key, te, state) => {
   return `${te ? 'Maa daggara unna mee details:' : 'These are the details we have:'}\n${Confirm.summary(state.answers, state.record)}\n\n${q}`;
 };
 
+// the next step of the IT / Software talk (see turnOnce)
+function itNext(s, te) {
+  s.key = null;
+  if (!s.answers.qualification) { s.itStep = 'qual'; return { reply: say(te, 'May I know your highest qualification and specialization?', 'Mee highest qualification, specialization enti?'), state: s }; }
+  if (s.answers.itExperience === undefined) { s.itStep = 'exp'; return { reply: say(te, 'How many years of experience do you have in the IT / Software industry? (Fresher is also fine)', 'IT / Software industry lo mee experience entha? (Fresher ayina parledu)'), state: s }; }
+  if (!s.itPitched) {
+    s.itPitched = true;
+    s.itStep = 'phd';
+    const pg = postGrad(s.answers);
+    const doctor = hasPhd(s.answers) || /\bph\.?\s?d\b/i.test(s.answers.qualification || '');
+    const askEn = pg && !doctor ? 'Have you done a Ph.D.? Are you looking for Visiting Faculty or a full-time position?' : 'Are you looking for Visiting Faculty or a full-time position?';
+    const askTe = pg && !doctor ? 'Meeru Ph.D. chesara andi? Visiting Faculty ga chustunnara, leda full-time position aa?' : 'Visiting Faculty ga chustunnara, leda full-time position aa?';
+    const payEn = pg ? 'Regular salary (around 3.5-5 LPA for M.Tech freshers as Assistant Professor)' : 'Regular monthly salary';
+    const payTe = pg ? 'Regular salary (M.Tech freshers ki Assistant Professor ga sumaru 3.5-5 LPA)' : 'Regular monthly salary';
+    return { reply: say(te, `Thank you. We have no IT / Software openings right now. Please register here, and we will tell you when there is one:\n${REGISTER_LINK}\n\nAbout IT right now:\n• Layoffs in many companies\n• AI tools are reducing entry-level coding work\n\nCollege teaching is a much steadier career:\n• Fixed academic hours\n• ${payEn}\n• Growth with experience, research and a Ph.D.\n\n${askEn}`,
+      `Thanks andi. Ippudu maa daggara IT / Software openings levu. Ikkada register cheyyandi, opening vachinappudu cheptamu:\n${REGISTER_LINK}\n\nIppudu IT lo:\n• Chala companies lo layoffs\n• AI tools valla entry-level coding jobs taggutunnayi\n\nCollege teaching chala stable career:\n• Fixed academic timings\n• ${payTe}\n• Experience, research, Ph.D. tho career growth\n\n${askTe}`), state: s, link: REGISTER_LINK };
+  }
+  s.itStep = null;
+  if (!s.done) s.key = nextKey(s.answers);
+  return { reply: `${say(te, 'Thank you, noted.', 'Thanks andi, note chesamu.')}${s.key ? ` ${ask(s.key, te, s)}` : ''}`, state: s };
+}
+
 const VOLUNTEERED = [
   ['qualification', /\b(m\.?\s?tech|b\.?\s?tech|ph\.?\s?d|m\.?\s?sc|mba|mca|m\.?\s?pharm)\b/i],
   ['teaching', /\bfresher\b|\b\d+\+?\s*(years?|yrs?)\b[^.\n]{0,20}\b(teaching|experience|exp)\b|\bexperience\b[^.\n]{0,15}\b\d+\s*(years?|yrs?)\b/i],
@@ -172,7 +194,7 @@ function turnOnce(input, state, campaignId, record) {
     return { reply: say(te, 'Sure. Which department are you interested in? (for example CSE, ECE, EEE, Mechanical, Civil, MBA, MCA, Maths / Physics / Chemistry / English, Pharmacy)\nTell me and I will check what is open there now.', 'Tappakunda andi. Ee department lo interest undi? (example: CSE, ECE, EEE, Mechanical, Civil, MBA, MCA, Maths / Physics / Chemistry / English, Pharmacy)\nCheppandi, akkada ippudu open ga unnavi chusi cheptamu.'), state: { ...s, key: null, done: false, field: true, askedRole: true, wants: 'department' } };
   }
   if (OTHER_JOB.test(t)) {
-    return { reply: say(te, 'Sure. Which job role are you looking for? (Guest Faculty, Assistant / Associate Professor, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)\nTell me and I will check what is open now.', 'Tappakunda andi. Ee job role kosam chustunnaru? (Guest Faculty, Assistant / Associate Professor, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)\nCheppandi, ippudu open ga unnavi chusi cheptamu.'), state: { ...s, key: null, done: false, field: true, askedRole: true, wants: 'role' } };
+    return { reply: say(te, 'Sure. Which job role are you looking for? (Guest Faculty, Assistant / Associate Professor, School Teaching, IT / Software Industry, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)\nTell me and I will check what is open now.', 'Tappakunda andi. Ee job role kosam chustunnaru? (Guest Faculty, Assistant / Associate Professor, School Teaching, IT / Software Industry, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)\nCheppandi, ippudu open ga unnavi chusi cheptamu.'), state: { ...s, key: null, done: false, field: true, askedRole: true, wants: 'role' } };
   }
   if (MY_DETAILS.test(t)) {
     const held = Confirm.summary(s.answers, s.record);
@@ -196,11 +218,27 @@ function turnOnce(input, state, campaignId, record) {
   // honest comparison, once: nothing is claimed that we cannot stand behind (no "no one is ever removed", no IT opening we do not have)
   // founder 2026-12-08: an IT answer to "which other role?" ("IT sector - software developer role") gets this talk too, with what is happening in IT now and why
   // teaching is a good career; still nothing we cannot stand behind (no "guaranteed job", the salary is the approved range and the college decides)
+  // IT / SOFTWARE INDUSTRY (founder 2026-12-12): qualification, then experience, then "no IT / software openings now - register on the portal", the honest talk for
+  // teaching, and "Ph.D.? visiting or full time?"; the screening goes on after that answer
+  if (s.itStep) {
+    if (NOT_INTERESTED.test(t) && !(s.itStep === 'phd' && /^\s*no\b/i.test(t))) s.itStep = null;
+    else if (isQuestion(t)) return null;
+    else {
+      if (s.itStep === 'qual') s.answers.qualification = t.slice(0, 200);
+      else if (s.itStep === 'exp') s.answers.itExperience = t.slice(0, 200);
+      else {
+        if (postGrad(s.answers) && !hasPhd(s.answers) && !/\bph\.?\s?d\b/i.test(s.answers.qualification || '')) s.answers.phd = t.slice(0, 200);
+        s.answers.jobType = t.slice(0, 200);
+      }
+      return itNext(s, te);
+    }
+  }
   if ((LEANS_IT.test(t) || (s.field && IT_ROLE.test(t))) && !s.itTalked) {
     s.itTalked = true;
     s.field = false;
-    if (!s.key && !s.done) s.key = nextKey(s.answers || {});
-    return { reply: say(te, 'I understand your interest in IT. To be honest about IT right now:\n• Many companies have had layoffs\n• AI tools are reducing entry-level coding work\n• Freshers often wait months for a job\n• Jobs go up and down with projects\n\nCollege teaching is a much steadier career:\n• Fixed academic hours\n• Regular salary (around 3.5-5 LPA for M.Tech freshers as Assistant Professor, growing with experience)\n• Your own technical subject\n• Growth with experience, research and a Ph.D.\n\nWe have no IT opening right now, and the final terms of a teaching job depend on the college.\nWould you attend one teaching interview and then compare?', 'IT meeda mee interest ardham ayindi andi. Ippudu IT situation:\n• Chala companies lo layoffs jarugutunnayi\n• AI tools valla entry-level coding jobs taggutunnayi\n• Freshers ki job raavadaniki nelalu padutundi\n• Projects batti jobs perugutayi, taggutayi\n\nCollege teaching chala stable career:\n• Fixed academic timings\n• Regular salary (M.Tech freshers ki Assistant Professor ga sumaru 3.5-5 LPA, experience tho perugutundi)\n• Mee technical subject\n• Experience, research, Ph.D. tho career growth\n\nIppudu maa daggara IT openings levu; teaching job final terms college batti untayi.\nOka teaching interview attend ayyi compare chestara?'), state: s, showOpen: true, itLean: true };
+    const first = itNext(s, te);
+    const lead = say(te, 'I understand your interest in the IT / Software industry.', 'IT / Software industry meeda mee interest ardham ayindi andi.');
+    return { ...first, reply: `${lead}\n${first.reply}`, showOpen: true, itLean: true };
   }
   // our "this job role, or another role / industry?" after their "okay" (founder 2026-12-08): staying with this job ends the talk; another role is searched in the ATS
   if (s.field && s.wants === 'check') {
@@ -220,7 +258,7 @@ function turnOnce(input, state, campaignId, record) {
   if (notThis && !/^(a |any |this |the )?(jobs?|work|change|anything|it|this|that|now)\b/i.test(notThis[1])) {
     const what = notThis[1].replace(/\s+(jobs?|roles?|side|field|posts?|openings?)$/i, '').trim();
     const avoid = [...new Set([...(s.avoid || []), ...what.toLowerCase().split(/[\s/&,-]+/).filter((w) => w.length > 3 && !/^(college|colleges|jobs?|role|field|side|work)$/.test(w))])].slice(0, 8);
-    return { reply: say(te, `Understood, not ${what}. Which job role or industry would you like instead? (for example School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)\nTell us, and we will check what we have and let you know.`, `Ardham ayindi andi, ${what} vaddu. Mari ee job role / ee industry lo job kavali? (example: School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)\nCheppandi, maa daggara unnayo chusi cheptamu.`), state: { ...s, askedRole: true, wants: s.wants || 'role', avoid } };
+    return { reply: say(te, `Understood, not ${what}. Which job role or industry would you like instead? (for example School Teaching, IT / Software Industry, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)\nTell us, and we will check what we have and let you know.`, `Ardham ayindi andi, ${what} vaddu. Mari ee job role / ee industry lo job kavali? (example: School Teaching, IT / Software Industry, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)\nCheppandi, maa daggara unnayo chusi cheptamu.`), state: { ...s, askedRole: true, wants: s.wants || 'role', avoid } };
   }
   if (s.field && !NOT_INTERESTED.test(t) && !s.askedRole && !ROLE_WORDS.test(t)) {
     return { reply: say(te, 'Noted. Is there another job role you would be interested in? Tell me the role and I will check what is open.', 'Note chesamu andi. Vere ee job role meeda interest undha? Role cheppandi, open ga unnavi chusi cheptamu.'), state: { ...s, askedRole: true, answers: { ...s.answers, reason: t.slice(0, 200) } } };
@@ -241,7 +279,7 @@ function turnOnce(input, state, campaignId, record) {
       return { reply: say(te, 'I understand. One thing before you go: sharing your details does not commit you to anything and we never charge you. It only lets us look for a college that suits your location and expected salary.\nMay I know why you are not interested: salary, location, timing, or are you happy in your present job?', 'Ardham ayindi andi. Okka maata: details ivvadam valla meeru deeniki commit avvaru, memu eppudu charge cheyyamu. Mee location, expected salary ki taggattu college chudadaniki matrame.\nEnduku interest ledo cheppagalara: salary, location, timing, leda ippudunna job lo happy ga unnara?'), state: { ...s, key: null, field: true, askedRole: false, askedAgain: true } };
     }
     if (s.declined) return { reply: say(te, 'No problem. Thank you for your time.', 'Parledu andi, mee time ki thanks.'), state: { ...s, key: null, done: true }, notInterested: true };
-    return { reply: say(te, 'I understand. Before you decide: we do not charge candidates, and there is no harm in attending one interview and comparing the offer.\nMay I know why you are not interested? Is there any issue with this job role, such as salary, location or timing?\nOr are you interested in another job role? (Guest Faculty, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)', 'Ardham ayindi andi. Decide chese mundu: memu charge cheyyamu, oka interview attend ayyi offer compare cheskovadam lo nashtam ledu.\nEnduku interest ledo cheppagalara? Ee job role lo emaina issue unda: salary, location, timing?\nLeda vere job role meeda interest undha? (Guest Faculty, School Teaching, IT, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)'), state: { ...s, key: null, declined: true, field: true }, showOpen: true };
+    return { reply: say(te, 'I understand. Before you decide: we do not charge candidates, and there is no harm in attending one interview and comparing the offer.\nMay I know why you are not interested? Is there any issue with this job role, such as salary, location or timing?\nOr are you interested in another job role? (Guest Faculty, School Teaching, IT / Software Industry, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)', 'Ardham ayindi andi. Decide chese mundu: memu charge cheyyamu, oka interview attend ayyi offer compare cheskovadam lo nashtam ledu.\nEnduku interest ledo cheppagalara? Ee job role lo emaina issue unda: salary, location, timing?\nLeda vere job role meeda interest undha? (Guest Faculty, School Teaching, IT / Software Industry, Non-Teaching, HR / Accounts, Pharmacy / Medical, Other)'), state: { ...s, key: null, declined: true, field: true }, showOpen: true };
   }
   // their check of what we hold: a correction is never read as a worry or as another answer
   if (s.key === 'confirm' && !isQuestion(t)) {

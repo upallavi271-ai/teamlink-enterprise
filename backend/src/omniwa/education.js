@@ -812,16 +812,16 @@ async function answer(conv, typed, deps) {
   if (step && step.itLean) {
     const it = await findJobs('it software', '').catch(() => null);
     if (it) {
-      if (deps.save) await deps.save(step.state);
+      if (deps.save) await deps.save({ ...step.state, itStep: null });
       return { ctx, calls, written: true, reply: `${te ? 'Ippudu ee IT openings unnayi. Veetilo emaina meeku set avutunda?' : 'These IT openings are open now. Does any of them suit you?'}\n${it.list}` };
     }
     // no IT opening: the honest talk, then the teaching openings when they fit in one message (a heading with its list cut away is never sent)
     // the teaching list is shown ONCE and never after a "no teaching" (spec 19.2)
-    const skipList = !!((deps.state && (deps.state.teachPref || deps.state.teachPitch)) || step.state.teachPref);
+    const skipList = !!step.state.itStep || !!((deps.state && (deps.state.teachPref || deps.state.teachPitch)) || step.state.teachPref);
     const found = skipList ? null : await findJobs((deps.sent || [])[0] || '', mine(step.state)).catch(() => null);
-    if (deps.save) await deps.save({ ...step.state, teachPitch: 'SHOWN_ONCE' });
+    if (deps.save) await deps.save(step.state.itStep ? step.state : { ...step.state, teachPitch: 'SHOWN_ONCE' });
     const withList = found ? `${te ? 'Decide chese mundu, ippudu unna openings:' : 'Before you decide, these are open now:'}\n${found.list}\n\n${step.reply}` : '';
-    return { ctx, calls, written: true, reply: withList && withList.length <= 700 ? withList : step.reply };
+    return { ctx, calls, written: true, ...(step.link ? { trusted: [step.link] } : {}), reply: withList && withList.length <= 700 ? withList : step.reply };
   }
   if (step && (step.search || step.showOpen)) {
     const found0 = await findJobs(step.search || (deps.sent || [])[0] || '', mine(step.state)).catch(() => null);
