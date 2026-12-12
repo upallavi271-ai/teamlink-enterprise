@@ -4401,9 +4401,18 @@ async function clientsOfPeople(ids) {
   for (let i = 0; i < ids.length; i += 2000) {
     const apps = await prisma.application.findMany({ // eslint-disable-line no-await-in-loop
       where: { candidateId: { in: ids.slice(i, i + 2000) } },
-      select: { candidateId: true, stage: true, interviewAt: true, requirement: { select: { internal: true, client: { select: { id: true, name: true } } } } },
+      select: { id: true, candidateId: true, stage: true, interviewAt: true, createdAt: true, requirement: { select: { id: true, title: true, internal: true, client: { select: { id: true, name: true } } } } },
     });
-    apps.forEach((a) => { const c = wentTo(a); if (c) addWent(went.get(a.candidateId), c); });
+    apps.forEach((a) => {
+      const c = wentTo(a);
+      if (!c) return;
+      const m = went.get(a.candidateId);
+      addWent(m, c);
+      // each time they went, to say it beside "Same client again" (founder 2026-12-12: "akkada kanipinchali kadha, clear ga")
+      m.visits = m.visits || new Map();
+      if (!m.visits.has(c.name)) m.visits.set(c.name, []);
+      m.visits.get(c.name).push({ id: a.id, title: a.requirement.title || 'Requirement', step: stepWord(a.stage), at: a.interviewAt || a.createdAt });
+    });
   }
   return went;
 }
@@ -4414,8 +4423,11 @@ async function markRepeats(rows) {
   by.forEach((list, id) => {
     const names = new Set((went.get(id) || new Map()).values());
     const again = againOf(went.get(id));
-    if (names.size < 2) { list.forEach((r) => { r.same = { n: names.size, again }; }); return; }
-    list.forEach((r) => { r.same = { n: names.size, again, others: [...names].filter((n) => n !== r.client) }; });
+    const visits = (went.get(id) || {}).visits || new Map();
+    // the other times at a client they went to more than once: which requirement, when, where it stopped
+    const againWith = (r) => again.flatMap((cl) => (visits.get(cl) || []).filter((v) => v.id !== r.id).map((v) => ({ client: cl, title: v.title, step: v.step, at: v.at })));
+    if (names.size < 2) { list.forEach((r) => { r.same = { n: names.size, again, againWith: againWith(r) }; }); return; }
+    list.forEach((r) => { r.same = { n: names.size, again, againWith: againWith(r), others: [...names].filter((n) => n !== r.client) }; });
   });
   return { by };
 }

@@ -907,12 +907,17 @@ function SameTimes({ r }) {
   if (!r || !r.same) return null;
   const again = r.same.again || [];
   const sameTag = again.length > 0 ? <span className="hd-same hd-again" title={`Sent again to ${again.join(', ')}`}>Same client again</span> : null;
-  if (r.same.n < 2) return sameTag || <span className="hd-same hd-once">Unique</span>;
+  // the other time(s) at that client, said in words: "Also at MedOne Hospitals: Nursing · Aug 2026 · Interview done"
+  const mon = (d) => { const t = d ? new Date(d) : null; return t && !Number.isNaN(t.getTime()) ? t.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }) : ''; };
+  const againLine = (r.same.againWith || []).length > 0 ? (
+    <span className="hd-again-o">{r.same.againWith.map((v, i) => <span key={i}>Also at {v.client}: {v.title}{v.at ? ` · ${mon(v.at)}` : ''} · {v.step}</span>)}</span>
+  ) : null;
+  if (r.same.n < 2) return sameTag ? <>{sameTag}{againLine}</> : <span className="hd-same hd-once">Unique</span>;
   const said = r.rejectedTimes >= 2 ? r.rejectedClientNames || [] : [];
   const others = r.same.others.filter((n) => !said.includes(n));
   return (
     <>
-      <span className="hd-same">Multiple clients · {r.same.n}</span>{sameTag}
+      <span className="hd-same">Multiple clients · {r.same.n}</span>{sameTag}{againLine}
       {others.length > 0 && <span className="hd-same-o">Also: {others.join(' · ')}</span>}
     </>
   );

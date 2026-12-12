@@ -67,7 +67,11 @@ export default function DeptHome({ data, params, listUrl, reload, loading, onPic
           {cards.map((c) => (
             <button key={c.value || 'all'} type="button" className={c.on ? 'is-on' : ''} aria-pressed={c.on} onClick={() => onPick(c.value)}>
               <b>{c.label}</b>
-              <span>{c.n.map(([l, v]) => <i key={l}><em>{n0(v)}</em> {l}</i>)}</span>
+              <span>{c.n.map(([l, v], i) => {
+                const s = c.split && c.split[i] && c.split[i][1];
+                const parts = s ? [s.a && `${n0(s.a)} only Team A`, s.b && `${n0(s.b)} only Team B`, s.both && `${n0(s.both)} both teams`, s.none && `${n0(s.none)} no team yet`].filter(Boolean) : [];
+                return <i key={l}><em>{n0(v)}</em> {l}{parts.length > 0 && <small className="dph-split">{parts.join(' · ')}</small>}</i>;
+              })}</span>
             </button>
           ))}
         </div>
@@ -269,7 +273,7 @@ function Places({ rows, kinds, num, cells, heads, list }) {
       <div className="dph-scroll"><table className="dph-tbl">
         <thead><tr><th>Location</th><th className="num">Clients</th><th className="num">Open requirements</th>{heads(kinds)}</tr></thead>
         <tbody>{(all ? rows : rows.slice(0, FEW)).map((r) => (
-          <tr key={r.key}><td><b>{r.name}</b></td><td className="num">{n0(r.clients)}</td><td className="num">{num('pl', 'pl', r.key, 'req', r.req)}</td>{cells('pl', 'pl', r, kinds)}</tr>
+          <tr key={r.key}><td><b>{r.name}</b></td><td className="num">{num('pl', 'pl', r.key, 'cli', r.clients)}</td><td className="num">{num('pl', 'pl', r.key, 'req', r.req)}</td>{cells('pl', 'pl', r, kinds)}</tr>
         ))}</tbody>
       </table></div>
       <More all={all} few={FEW} setAll={setAll} n={rows.length} word="locations" />

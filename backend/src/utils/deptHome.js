@@ -71,16 +71,32 @@ function cards(H, c, b, k, choices, mine) {
     const sel = k.all.filter((x) => H.rowMatches(x, f));
     const reqs = k.w.reqs.filter((r) => H.reqMatches(k.w, r, f));
     const added = H.rangedOf(c) ? sel.filter((x) => H.addedIn(x, c.period, k.sheet)) : sel.filter((x) => !x.pre);
-    return [
-      ['Clients', clientsFor(k, f, deptsOf(list), sel, reqs, H.isTest).size],
-      ['Open requirements', reqs.filter(H.isLiveReq).length],
-      [H.rangedOf(c) ? 'Candidates added' : 'Candidates', people(added)],
-      ...(mine ? [] : [['Joined', sel.filter((x) => H.joinedSince(x, c.period.from, c.period.to, c.period.key === 'all')).length]]),
+    // the ids behind each number too, so Education can say how Team A and Team B make up its own
+    const sets = [
+      ['Clients', clientsFor(k, f, deptsOf(list), sel, reqs, H.isTest)],
+      ['Open requirements', new Set(reqs.filter(H.isLiveReq).map((r) => r.id))],
+      [H.rangedOf(c) ? 'Candidates added' : 'Candidates', new Set(added.map((x) => x.a.candidateId || x.a.id))],
+      ...(mine ? [] : [['Joined', new Set(sel.filter((x) => H.joinedSince(x, c.period.from, c.period.to, c.period.key === 'all')).map((x) => x.a.id))]]),
     ];
+    return sets;
   };
   const picked = c.f.department || '';
   const teams = c.f.eduTeam || '';
-  return items.map((it) => ({ value: it.value, label: it.label, on: it.department === picked && it.eduTeam === teams, n: numbersOf(it) }));
+  const got = items.map((it) => ({ it, sets: numbersOf(it) }));
+  // A + B = EDUCATION (founder 2026-12-12: "count tally avvatledhu", "clients tally avvatledhu"): a client / requirement / person both teams
+  // work on is in both team cards, and one no team works on yet is in neither, so the department card says how its number is made up
+  const splitOf = (g) => {
+    const a = got.find((o) => o.it.department === g.it.department && o.it.eduTeam === 'A');
+    const b = got.find((o) => o.it.department === g.it.department && o.it.eduTeam === 'B');
+    if (g.it.eduTeam || !a || !b) return null;
+    return g.sets.map(([l, all], i) => {
+      const A = a.sets[i][1]; const B = b.sets[i][1];
+      let onlyA = 0; let onlyB = 0; let both = 0; let none = 0;
+      all.forEach((id) => { const x = A.has(id); const y = B.has(id); if (x && y) both += 1; else if (x) onlyA += 1; else if (y) onlyB += 1; else none += 1; });
+      return [l, { a: onlyA, b: onlyB, both, none }];
+    });
+  };
+  return got.map((g) => ({ value: g.it.value, label: g.it.label, on: g.it.department === picked && g.it.eduTeam === teams, n: g.sets.map(([l, s]) => [l, s.size]), ...(splitOf(g) ? { split: splitOf(g) } : {}) }));
 }
 
 // ---- the lists behind the line of numbers that the dashboard did not have yet ------------------------------------------------------------
@@ -275,11 +291,15 @@ async function parts(H, b) {
   // PLACES
   const pl = new Map();
   const at = (p) => { if (!pl.has(p)) pl.set(p, { key: placeKey(p), name: p, clients: new Set(), req: 0 }); return pl.get(p); };
-  rq.forEach((r) => { const o = at(r.place); if (r.open) o.req += 1; if (r.clientId) o.clients.add(r.clientId); });
+  const placeClients = new Map(); // place -> client id -> name: the list behind a place's Clients number (founder 2026-12-12: "click chesthey work avvatledhu")
+  rq.forEach((r) => {
+    const o = at(r.place); if (r.open) o.req += 1;
+    if (r.clientId) { o.clients.add(r.clientId); if (!placeClients.has(o.key)) placeClients.set(o.key, new Map()); placeClients.get(o.key).set(r.clientId, r.client); }
+  });
   const placeRows = [...pl.values()].map((o) => { nameOf.pl[o.key] = o.name; return { key: o.key, name: o.name, clients: o.clients.size, req: o.req, n: count(by.pl.get(o.key)) }; })
     .sort((x, y) => y.req - x.req || (y.n.proc || 0) - (x.n.proc || 0));
 
-  b._dept = { by: { ...by, mon: months }, nameOf, named, places, label: new Map([...flow.map((x) => [x.key, x.label])]), monLabel: LABEL, parent: new Map(flow.map((x) => [x.key, x.set])), H };
+  b._dept = { by: { ...by, mon: months }, nameOf, named, places, placeClients, label: new Map([...flow.map((x) => [x.key, x.label])]), monLabel: LABEL, parent: new Map(flow.map((x) => [x.key, x.set])), H };
   return {
     rep, months: { kinds: monKinds.map((kind) => [kind, LABEL[kind]]), rows: monthRows }, people: { leads: leadRows, bdes }, noPeople,
     clients, agreements: !blind, mayClient, reqs: rq.map(({ at: _at, ...r }) => r), places: placeRows, kinds: flow.map((x) => x.key), // eslint-disable-line no-unused-vars
@@ -292,6 +312,15 @@ function listOf(b, setId) {
   const [, g, key, kind] = String(setId).split('~');
   if (!d || !d.by[g]) return false;
   const name = (d.nameOf[g] || {})[key] || key;
+  if (kind === 'cli' && g === 'pl') { // the clients of a place
+    const m = (d.placeClients && d.placeClients.get(key)) || new Map();
+    const known = new Map((b.kx.k.deptClients || []).map((x) => [x.id, x]));
+    const blindBde = !d.H.seesBde(b.kx.c);
+    const rows = [...m].map(([id, nm]) => { const x = known.get(id); return x ? { id, name: x.name, agreement: x.agreement, owner: blindBde ? null : x.owner, openJobs: x.openJobs } : { id, name: nm }; })
+      .sort((x, y) => (y.openJobs || 0) - (x.openJobs || 0) || String(x.name).localeCompare(String(y.name)));
+    d.H.addSet(b, setId, { kind: 'client', title: `${name}: clients`, rows });
+    return true;
+  }
   if (kind === 'req') { // a recruiter's open requirements
     const idsR = g === 'rec' ? d.named.get(key) || [] : g === 'cl' || g === 'pl' ? b.kx.k.openJobs.filter((r) => (g === 'cl' ? r.clientId === key : placeKey(d.H.reqPlaceText(r, d.places || new Map())) === key)).map((r) => r.id) : null;
     if (!idsR) return false;
