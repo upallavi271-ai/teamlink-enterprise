@@ -551,7 +551,7 @@ async function nilPayRecords(req, reach, list) {
   const { payslipReach, reachWhere } = require('./payroll');
   const rows = await prisma.employeePayrollRun.findMany({
     where: { AND: [reachWhere(await payslipReach(req)), ...employeeFilter(req, reach), { month: { in: months } }, { netPay: 0 }, { grossPay: { gt: 0 } }] },
-    select: { employeeId: true, month: true, grossPay: true, lopDeduction: true },
+    select: { employeeId: true, month: true, grossPay: true, lopDeduction: true, daysLop: true },
   });
   const have = new Set(list.map((p) => `${p.employeeId} ${p.month}`));
   return rows.filter((r) => !have.has(`${r.employeeId} ${r.month}`));
@@ -564,6 +564,13 @@ async function payrollInsights(req, reach, period) {
   const unpaid = new Set(nil.map((r) => r.employeeId).filter((id) => !paid.has(id))).size;
   const nilGross = (rows) => rows.reduce((s, r) => s + (Number(r.grossPay) || 0), 0);
   const nilLop = nil.reduce((s, r) => s + (Number(r.lopDeduction) || 0), 0);
+  // THE LOSS OF PAY BOX SAYS HOW MANY DAYS (founder 2026-12-12): the days on the payslips, plus the days of the records that pay nothing,
+  // because the rupees in the box count both.
+  const days2 = (n) => Math.round(n * 100) / 100;
+  const lopDaysOnSlips = days2(list.reduce((s, p) => s + (Number(p.lopDays) || 0), 0));
+  const lopDaysNil = days2(nil.reduce((s, r) => s + (Number(r.daysLop) || 0), 0));
+  const lopDaysAll = days2(lopDaysOnSlips + lopDaysNil);
+  const lopHint = `${lopDaysAll} LOP day${lopDaysAll === 1 ? '' : 's'}${nil.length && lopDaysNil ? ` · includes ${lopDaysNil} for ${nil.length} with no pay` : ''}`;
   const sum = (k) => Math.round(list.reduce((s, p) => s + (Number(p[k]) || 0), 0));
   const madeOf = (parts) => parts.filter(([, v]) => v).map(([label, v]) => `${label} ₹${v.toLocaleString('en-IN')}`).join(' · ');
   const employeeSide = madeOf([['PF', sum('employeePf')], ['Prof. tax', sum('professionalTax')], ['ESI', sum('esiEmployee')], ['TDS', sum('tds')], ['Other', sum('otherDeductions')]]);
@@ -577,7 +584,7 @@ async function payrollInsights(req, reach, period) {
       // everyone in the month's payroll, not only those with a payslip (founder, 11 Dec 2026)
       { key: 'employees', label: 'Total Employees', value: paid.size + unpaid, hint: unpaid ? `${paid.size} paid, ${unpaid} with no pay` : undefined },
       { key: 'gross', label: 'Gross', value: sum('gross') + Math.round(nilGross(nil)), money: true, hint: nil.length ? `includes ${nil.length} with no pay (no payslip)` : undefined },
-      { key: 'lop', label: 'Loss of Pay', value: sum('lopDeduction') + Math.round(nilLop), money: true },
+      { key: 'lop', label: 'Loss of Pay', value: sum('lopDeduction') + Math.round(nilLop), money: true, hint: lopHint },
       { key: 'deductions', label: 'Employee Deductions', hint: employeeSide || undefined, value: sum('deductions') + Math.round(nilGross(nil) - nilLop), money: true },
       { key: 'net', label: 'Net Pay', value: sum('netPay'), money: true },
       // the company's own share: paid on top of salary, so it is not part of Gross less Deductions
