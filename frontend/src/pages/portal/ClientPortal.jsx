@@ -93,7 +93,12 @@ export default function ClientPortal() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [tab, setTab] = useState(() => { try { const t = new URLSearchParams(window.location.search).get('tab'); return t === 'joindrop' || t === 'creative' || t === 'companydocs' ? t : 'overview'; } catch { return 'overview'; } });
+  // FIVE PLACES, NOT THIRTEEN TABS (founder 2026-12-12: "client login lo kuda multiple tabs pettadam kakunda, clear ga, neat ga, thakkuva modules tho"):
+  //   Home (numbers + everything waiting for you) · Requirements · Candidates (to review, all, interviews, selected & joined, dropped)
+  //   · Agreement & bills (agreement, invoices, timesheets, our company papers) · Company & help (profile, your contact, concerns, reports)
+  //   · Creative work (only for a login with that tick). The old ?tab= links of mails and alerts open the place that holds them now.
+  const startAt = (() => { try { return new URLSearchParams(window.location.search).get('tab') || ''; } catch { return ''; } })();
+  const [tab, setTab] = useState(() => (startAt === 'joindrop' ? 'candidates' : startAt === 'creative' ? 'creative' : startAt === 'companydocs' || startAt === 'timesheets' || startAt === 'invoices' || startAt === 'agreement' ? 'money' : startAt === 'concerns' || startAt === 'reports' ? 'help' : 'home'));
   const [companyDocs, setCompanyDocs] = useState(0); // our company papers shared with this client (the tab shows only when there are some)
   useEffect(() => { api.get('/portal/client/company-documents').then((r) => setCompanyDocs(((r.data && r.data.rows) || []).length)).catch(() => {}); }, []);
   const [jdWaiting, setJdWaiting] = useState(0); // dropped candidates still waiting for this client's replacement answer
@@ -102,7 +107,7 @@ export default function ClientPortal() {
   const [busy, setBusy] = useState(false);
   const [q, setQ] = useState('');
   const [reqFilter, setReqFilter] = useState('');
-  const [show, setShow] = useState('waiting');
+  const [show, setShow] = useState(startAt === 'joindrop' ? 'dropped' : 'waiting'); // which candidates: waiting · all · interviews · selected · dropped
   const [feedbackFor, setFeedbackFor] = useState(null); // { c, recommendation, comment }
   const [creativeWaiting, setCreativeWaiting] = useState(0); // creative options waiting for this client's choice (the tab's number)
 
@@ -114,7 +119,7 @@ export default function ClientPortal() {
   useEffect(load, [load]);
   // A login that cannot decide has nothing "waiting for its decision": start on the full list.
   // ... and a login with nothing waiting starts on the full list too, so the tab's number and its rows agree (2026-12-04)
-  useEffect(() => { if (data && !data.limited && (!data.permissions?.decide || !(data.totals && data.totals.waitingForYou))) setShow('all'); }, [data]);
+  useEffect(() => { if (data && !data.limited && (!data.permissions?.decide || !(data.totals && data.totals.waitingForYou))) setShow((s) => (s === 'waiting' ? 'all' : s)); }, [data]);
   const loadJd = useCallback(() => {
     api.get('/portal/client/join-drop').then((r) => {
       setJdWaiting(r.data.counts?.waiting || 0);
@@ -238,20 +243,19 @@ export default function ClientPortal() {
   const capOn = (k) => !data.portalCaps || data.portalCaps.includes(k);
   const upcoming = interviews.filter((i) => i.upcoming);
   const past = interviews.filter((i) => !i.upcoming);
+  const toReview = candidates.filter((c) => c.canDecide);
+  const feedbackDue = mayFeedback ? candidates.filter((c) => /^Interview done/.test(c.status || '') && !c.yourFeedback) : [];
+  const todo = (agreement?.needsYou ? 1 : 0) + (canDecide ? toReview.length : 0) + feedbackDue.length + jdList.length
+    + (capOn('CREATIVE') ? creativeWaiting : 0) + ((stx && stx.waiting) || 0);
+  const showMoney = !!(agreement || capOn('AGREEMENT') || invoices || (stx && stx.contractors > 0) || companyDocs > 0);
+  const see = (s) => { setShow(s); setTab('candidates'); };
 
   return (
     <div className="tlp">
       <div className="page-head">
         <div>
           <h1 className="tlp-hello">{company.name}</h1>
-          <div className="tlp-sub">Your TeamLink client portal — requirements, candidates, interviews and joinings in one place</div>
-          {data.yourContact && (
-            <div className="tlp-sub">
-              {'Your account manager: '}<b>{data.yourContact.name}</b>
-              {data.yourContact.phone && <>{' · '}<a href={`tel:${data.yourContact.phone}`}>{data.yourContact.phone}</a></>}
-              {data.yourContact.email && <>{' · '}<a href={`mailto:${data.yourContact.email}`}>{data.yourContact.email}</a></>}
-            </div>
-          )}
+          <div className="tlp-sub">Your TeamLink client portal{data.yourContact ? <>{' · your account manager '}<b>{data.yourContact.name}</b></> : null}</div>
         </div>
         {mayRequest && (
           <button type="button" className="btn btn-primary" onClick={() => setRequesting(true)}>Ask for a new requirement</button>
@@ -265,146 +269,91 @@ export default function ClientPortal() {
         />
       )}
 
-      {agreement?.needsYou && (
-        <div className="tlp-banner amber">
-          <span>Your service agreement is waiting for you: <b>{agreement.status}</b>.</span>
-          {agreement.signPath
-            ? <a className="btn btn-sm btn-primary" href={agreement.signPath}>Review, sign &amp; stamp →</a>
-            : <Link className="btn btn-sm btn-primary" to={agreement.viewPath}>Review &amp; sign →</Link>}
-        </div>
-      )}
-      {/* 2026-10-05: one obvious way to the agreement (view + download the PDF). */}
-      {capOn('AGREEMENT') && (
-        <div style={{ margin: '0 0 10px', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <ViewAgreementButton clientId={user.clientId} esign={!!agreement} />
-          {agreement && !agreement.needsYou && <Link className="btn btn-sm" to={agreement.viewPath}>📄 Open my agreement page</Link>}
-        </div>
-      )}
       {error && <div className="notice red"><span>{error}</span></div>}
       {notice && <div className="notice"><span>{notice}</span></div>}
-      <RequirementApprovals />
-      <FirstLoginGuide user={user} type={data.portalType} caps={data.portalCaps} />
-
-      {jdWaiting > 0 && tab !== 'joindrop' && (
-        <div className="tlp-banner amber" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-            <span><b>{jdWaiting} candidate{jdWaiting === 1 ? '' : 's'} dropped</b> and we are waiting for your answer: do you want a replacement?</span>
-            <button type="button" className="btn btn-sm btn-primary" onClick={() => setTab('joindrop')}>Answer now →</button>
-          </div>
-          {/* each person: name, job, the day they left and why - the answer is given one by one on Joinings and drops (2026-12-04) */}
-          {jdList.length > 0 && (
-            <ul style={{ margin: 0, paddingLeft: 18 }}>
-              {jdList.slice(0, 6).map((x) => (
-                <li key={x.id}>
-                  <b>{x.candidateName}</b>{x.jobTitle ? ` · ${x.jobTitle}` : ''}{x.droppedOn ? ` · left on ${fmtDate(x.droppedOn)}` : ''}{x.dropReason ? ` · reason: ${x.dropReason}${x.dropReasonDetail ? ` (${x.dropReasonDetail})` : ''}` : ''}
-                  {' · '}<span className="small-muted">replacement: waiting for your answer</span>
-                </li>
-              ))}
-              {jdList.length > 6 && <li className="small-muted">{`and ${jdList.length - 6} more on Joinings and drops`}</li>}
-            </ul>
-          )}
-        </div>
-      )}
-      {/* ONE MEANING PER NUMBER (founder 2026-12-04, the portal review: "0 waiting for review but the tab says 59 - define pending / active /
-          cumulative"): the cards are what is OPEN NOW; the tabs list everything so far, and their names say so */}
-      <div className="tlp-stats">
-        <Stat value={totals.openRequirements} label="Open requirements" sub="now" onClick={() => setTab('requirements')} />
-        <Stat value={totals.openings} label="Openings still to fill" sub="now" onClick={() => setTab('requirements')} />
-        {canDecide && <Stat value={totals.waitingForYou} label="Waiting for your review" sub={`now · of ${totals.shared ?? candidates.length} shared so far`} onClick={() => { setShow('waiting'); setTab('candidates'); }} />}
-        {mayFeedback && <Stat value={totals.feedbackPending} label="Interview feedback due from you" sub="now" onClick={() => setTab('interviews')} />}
-        <Stat value={totals.upcomingInterviews} label="Upcoming interviews" sub={`from today · of ${totals.interviewsAll ?? interviews.length} so far`} onClick={() => setTab('interviews')} />
-        <Stat value={totals.selected} label="Selected, not joined yet" sub={totals.offersMade || totals.offersAccepted ? `${totals.offersMade || 0} offer made · ${totals.offersAccepted || 0} accepted` : 'now'} onClick={() => setTab('hires')} />
-        <Stat value={totals.joined} label="Joined" sub="all so far" onClick={() => setTab('hires')} />
-        {jdWaiting > 0 && <Stat value={jdWaiting} label="Replacement answer due from you" sub="now" onClick={() => setTab('joindrop')} />}
-      </div>
+      {tab === 'home' && <FirstLoginGuide user={user} type={data.portalType} caps={data.portalCaps} />}
 
       <Tabs
         active={tab}
         onChange={setTab}
         tabs={[
-          { id: 'overview', label: 'Overview' },
-          { id: 'requirements', label: 'My Requirements', count: requirements.length },
-          { id: 'candidates', label: 'Candidates shared', count: candidates.length },
-          { id: 'interviews', label: 'All interviews', count: interviews.length },
-          { id: 'hires', label: 'Selected & Joined', count: hires.length },
-          { id: 'joindrop', label: 'Joinings and drops', count: jdWaiting || undefined },
-          stx && stx.contractors > 0 ? { id: 'timesheets', label: 'Timesheets', count: stx.waiting || undefined } : null,
+          { id: 'home', label: 'Home', count: todo || undefined },
+          { id: 'requirements', label: 'Requirements', count: requirements.length },
+          { id: 'candidates', label: 'Candidates', count: candidates.length },
+          showMoney ? { id: 'money', label: 'Agreement & bills' } : null,
+          { id: 'help', label: 'Company & help' },
           capOn('CREATIVE') ? { id: 'creative', label: 'Creative work', count: creativeWaiting || undefined } : null,
-          agreement || capOn('AGREEMENT') ? { id: 'agreement', label: 'Agreement' } : null,
-          invoices ? { id: 'invoices', label: 'Invoices', count: invoices.length } : null,
-          mayReports ? { id: 'reports', label: 'Reports' } : null,
-          { id: 'concerns', label: 'Concerns' },
-          companyDocs > 0 || tab === 'companydocs' ? { id: 'companydocs', label: 'Company documents', count: companyDocs || undefined } : null,
         ]}
       />
 
-      {tab === 'reports' && mayReports && (
-        <OwnResults
-          endpoint="/portal/client/reports"
-          title="Company report"
-          sub="Your requirements and the candidates sent to you"
-          mayExport={can(user, null, 'reports', 'Client Reports', 'export')}
-          compact
-        />
-      )}
-
-      {tab === 'overview' && (
-        <div className="tlp-grid">
-          <div className="tlp-card">
-            <h3>Company profile</h3>
-            <KV rows={[
-              ['Company', company.name],
-              ['Legal name', company.legalName],
-              ['Client ID', company.clientCode],
-              ['Industry', company.industry],
-              ['Address', company.address],
-              ['Website', company.website],
-              ['GSTIN', company.gst],
-              ['PAN', company.pan],
-              ['Contact person', [company.contact.name, company.contact.designation].filter(Boolean).join(' · ')],
-              ['Contact email', company.contact.email],
-              ['Contact phone', company.contact.phone],
-            ]}
-            />
-            <div className="tlp-muted" style={{ marginTop: 10 }}>Something wrong here? Tell your TeamLink contact and we will correct it.</div>
+      {tab === 'home' && (
+        <>
+          {/* the numbers that are open NOW; each one opens the place that lists it */}
+          <div className="tlp-stats">
+            <Stat value={totals.openRequirements} label="Open requirements" sub="now" onClick={() => setTab('requirements')} />
+            <Stat value={totals.openings} label="Openings still to fill" sub="now" onClick={() => setTab('requirements')} />
+            {canDecide && <Stat value={totals.waitingForYou} label="Waiting for your review" sub={`now · of ${totals.shared ?? candidates.length} shared so far`} onClick={() => see('waiting')} />}
+            <Stat value={totals.upcomingInterviews} label="Upcoming interviews" sub={`from today · of ${totals.interviewsAll ?? interviews.length} so far`} onClick={() => see('interviews')} />
+            <Stat value={totals.selected} label="Selected, not joined yet" sub={totals.offersMade || totals.offersAccepted ? `${totals.offersMade || 0} offer made · ${totals.offersAccepted || 0} accepted` : 'now'} onClick={() => see('selected')} />
+            <Stat value={totals.joined} label="Joined" sub="all so far" onClick={() => see('selected')} />
           </div>
-          {canDecide && (
-          <div className="tlp-card">
-            <h3>Waiting for you</h3>
-            {candidates.filter((c) => c.canDecide).slice(0, 6).map((c) => (
-              <div key={c.applicationId} className="tlp-item-top" style={{ padding: '6px 0', borderBottom: '1px solid #f1f5f9' }}>
-                <div>
-                  <div className="tlp-item-title">{c.name}</div>
-                  <div className="tlp-meta">{c.requirement} · shared {fmtDate(c.sharedAt)}</div>
+          <RequirementApprovals />
+          <div className="tlp-grid">
+            {/* EVERYTHING WAITING FOR YOU, in one list: profiles to review, interview feedback, replacement answers, the agreement,
+                creative choices, timesheets - each line opens the exact place to answer it */}
+            <div className="tlp-card">
+              <h3>Waiting for you{todo ? ` (${todo})` : ''}</h3>
+              {agreement?.needsYou && (
+                <div className="tlp-todo">
+                  <span>Your service agreement is waiting for you: <b>{agreement.status}</b></span>
+                  {agreement.signPath
+                    ? <a className="btn btn-sm btn-primary" href={agreement.signPath}>Review &amp; sign →</a>
+                    : <Link className="btn btn-sm btn-primary" to={agreement.viewPath}>Review &amp; sign →</Link>}
                 </div>
-                <button className="btn btn-sm" type="button" onClick={() => { setShow('waiting'); setTab('candidates'); setQ(c.name); }}>Review →</button>
-              </div>
-            ))}
-            {!candidates.some((c) => c.canDecide) && <EmptyState compact icon="🎉" title="Nothing waiting for you" hint="New profiles appear here as soon as we share them." />}
-            {upcoming.length > 0 && (
-              <>
-                <h3 style={{ marginTop: 14 }}>Next interview</h3>
-                <div className="tlp-meta"><b>{upcoming[0].candidate}</b> · {upcoming[0].requirement}</div>
-                <InterviewLine iv={upcoming[0]} />
-              </>
-            )}
+              )}
+              {canDecide && toReview.slice(0, 5).map((c) => (
+                <div key={c.applicationId} className="tlp-todo">
+                  <span><b>{c.name}</b><span className="tlp-meta">{` · ${c.requirement || ''} · shared ${fmtDate(c.sharedAt)}`}</span></span>
+                  <button className="btn btn-sm" type="button" onClick={() => { see('waiting'); setQ(c.name); }}>Review →</button>
+                </div>
+              ))}
+              {canDecide && toReview.length > 5 && <button type="button" className="link-btn" onClick={() => see('waiting')}>{`and ${toReview.length - 5} more profiles to review →`}</button>}
+              {mayFeedback && feedbackDue.map((c) => (
+                <div key={`f${c.applicationId}`} className="tlp-todo">
+                  <span>Interview feedback: <b>{c.name}</b><span className="tlp-meta">{c.requirement ? ` · ${c.requirement}` : ''}</span></span>
+                  <button className="btn btn-sm" type="button" onClick={() => setFeedbackFor({ c, recommendation: '', comment: '' })}>Give feedback</button>
+                </div>
+              ))}
+              {jdList.map((x) => (
+                <div key={`d${x.id}`} className="tlp-todo">
+                  <span>Dropped: <b>{x.candidateName}</b><span className="tlp-meta">{`${x.jobTitle ? ` · ${x.jobTitle}` : ''}${x.droppedOn ? ` · left on ${fmtDate(x.droppedOn)}` : ''} · do you want a replacement?`}</span></span>
+                  <button className="btn btn-sm" type="button" onClick={() => see('dropped')}>Answer →</button>
+                </div>
+              ))}
+              {creativeWaiting > 0 && capOn('CREATIVE') && (
+                <div className="tlp-todo"><span>{`${creativeWaiting} creative option${creativeWaiting === 1 ? '' : 's'} waiting for your choice`}</span><button className="btn btn-sm" type="button" onClick={() => setTab('creative')}>Choose →</button></div>
+              )}
+              {stx && stx.waiting > 0 && (
+                <div className="tlp-todo"><span>{`${stx.waiting} timesheet${stx.waiting === 1 ? '' : 's'} waiting for your approval`}</span><button className="btn btn-sm" type="button" onClick={() => setTab('money')}>Approve →</button></div>
+              )}
+              {!todo && <EmptyState compact icon="🎉" title="Nothing waiting for you" hint="New profiles and anything that needs your answer appear here." />}
+            </div>
+            <div className="tlp-card">
+              <h3>Coming up</h3>
+              {upcoming.slice(0, 4).map((iv) => (
+                <div key={`${iv.applicationId}-${iv.at}`} className="tlp-todo tlp-todo-col">
+                  <span><b>{iv.candidate}</b><span className="tlp-meta">{` · ${iv.requirement || ''}`}</span></span>
+                  <InterviewLine iv={iv} />
+                </div>
+              ))}
+              {upcoming.length > 4 && <button type="button" className="link-btn" onClick={() => see('interviews')}>{`all ${upcoming.length} upcoming interviews →`}</button>}
+              {!upcoming.length && <EmptyState compact icon="📅" title="No interviews coming up" hint="Interview dates appear here once they are fixed." />}
+            </div>
           </div>
-          )}
-          {capOn('AGREEMENT') && (
-          <div className="tlp-card">
-            <h3>Agreement</h3>
-            <div className="tlp-actions" style={{ marginBottom: 8 }}><ViewAgreementButton clientId={user.clientId} esign={!!agreement} /></div>
-            {agreement ? (
-              <>
-                <KV rows={[['Agreement', agreement.id], ['Status', <Chip key="s" label={agreement.status} />], ['Valid from', agreement.start], ['Valid to', agreement.end], ['Signed on', agreement.signedAt ? fmtDate(agreement.signedAt) : null]]} />
-                <div className="tlp-actions"><Link className="btn btn-sm" to={agreement.viewPath}>Open agreement →</Link></div>
-              </>
-            ) : <div className="tlp-muted">Your agreement is being prepared. You will get a link to review and sign it.</div>}
-          </div>
-          )}
-        </div>
+        </>
       )}
 
+      {tab === 'requirements' && <RequirementApprovals />}
       {tab === 'requirements' && (
         requirements.length ? (
           <div className="tbl-wrap">
@@ -441,23 +390,31 @@ export default function ClientPortal() {
       )}
 
       {tab === 'candidates' && (
-        <>
-          <div className="tlp-filters">
-            <input placeholder="Search name, skill, role or location…" value={q} onChange={(e) => setQ(e.target.value)} />
-            <Combo value={reqFilter} onChange={(e) => setReqFilter(e.target.value)}>
-              <option value="">All requirements</option>
-              {requirements.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
+        <div className="tlp-filters">
+          <label className="tlp-show">
+            <span>Show</span>
+            <Combo value={show} onChange={(e) => setShow(e.target.value)}>
+              {canDecide && <option value="waiting">{`Waiting for your decision (${toReview.length})`}</option>}
+              <option value="all">{`All profiles shared with you (${candidates.length})`}</option>
+              <option value="interviews">{`Interviews (${interviews.length})`}</option>
+              <option value="selected">{`Selected & joined (${hires.length})`}</option>
+              <option value="dropped">{`Dropped · replacement${jdWaiting ? ` (${jdWaiting} waiting)` : ''}`}</option>
             </Combo>
-            {canDecide && (
-              <Combo value={show} onChange={(e) => setShow(e.target.value)}>
-                <option value="waiting">Waiting for your decision</option>
-                <option value="all">All shared with you</option>
+          </label>
+          {(show === 'waiting' || show === 'all') && (
+            <>
+              <input placeholder="Search name, skill, role or location…" value={q} onChange={(e) => setQ(e.target.value)} />
+              <Combo value={reqFilter} onChange={(e) => setReqFilter(e.target.value)}>
+                <option value="">All requirements</option>
+                {requirements.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
               </Combo>
-            )}
-            {(q || reqFilter || (canDecide && show !== 'waiting')) && (
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setQ(''); setReqFilter(''); setShow(canDecide ? 'waiting' : 'all'); }}>Clear all</button>
-            )}
-          </div>
+              {(q || reqFilter) && <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setQ(''); setReqFilter(''); }}>Clear all</button>}
+            </>
+          )}
+        </div>
+      )}
+      {tab === 'candidates' && (show === 'waiting' || show === 'all') && (
+        <>
           <div className="tlp-list">
             {shownCandidates.map((c) => (
               <div className="tlp-item" key={c.applicationId}>
@@ -526,7 +483,7 @@ export default function ClientPortal() {
         </>
       )}
 
-      {tab === 'interviews' && (
+      {tab === 'candidates' && show === 'interviews' && (
         interviews.length ? (
           <div className="tlp-list">
             {[['Coming up', upcoming], ['Earlier', past]].map(([title, rows]) => rows.length > 0 && (
@@ -545,15 +502,12 @@ export default function ClientPortal() {
         ) : <EmptyState icon="📅" title="No interviews yet" hint="Shortlist a candidate or request an interview — the slot will show here once it is fixed." />
       )}
 
-      {tab === 'joindrop' && <ClientJoinDrop onChanged={loadJd} />}
-      {tab === 'timesheets' && stx && <ClientTimesheetsX onChanged={loadStx} />}
-      {tab === 'concerns' && <ClientConcerns />}
-      {tab === 'companydocs' && <ClientCompanyDocs onCount={setCompanyDocs} />}
+      {tab === 'candidates' && show === 'dropped' && <ClientJoinDrop onChanged={loadJd} />}
       {tab === 'creative' && capOn('CREATIVE') && <ClientCreative userName={user && user.name} onCount={setCreativeWaiting} />}
-      {tab === 'hires' && (data.offers || []).length > 0 && (
+      {tab === 'candidates' && show === 'selected' && (data.offers || []).length > 0 && (
         <ClientOffers offers={data.offers} onChanged={(msg) => { setNotice(msg || 'Saved.'); setError(''); load(); }} />
       )}
-      {tab === 'hires' && (
+      {tab === 'candidates' && show === 'selected' && (
         hires.length ? (
           <div className="tbl-wrap">
             <table>
@@ -573,39 +527,89 @@ export default function ClientPortal() {
         ) : <EmptyState icon="🤝" title="No one selected yet" hint="Candidates you select, and their joining dates, will be listed here." />
       )}
 
-      {tab === 'agreement' && (
-        <div className="tlp-card" style={{ maxWidth: 560 }}>
-          <h3>Service agreement</h3>
-          {agreement ? (
-            <>
-              <KV rows={[['Agreement', agreement.id], ['Status', <Chip key="s" label={agreement.status} />], ['Valid from', agreement.start], ['Valid to', agreement.end], ['Signed on', agreement.signedAt ? fmtDate(agreement.signedAt) : null], ['Active since', agreement.activatedAt ? fmtDate(agreement.activatedAt) : null]]} />
-              <div className="tlp-actions">
-                <Link className="btn btn-sm btn-primary" to={agreement.viewPath}>{agreement.needsYou ? 'Review & sign →' : 'Open agreement →'}</Link>
-              </div>
-            </>
-          ) : <div className="tlp-muted">Your agreement is being prepared. You will receive a link to review and sign it.</div>}
+      {tab === 'money' && (
+        <div className="tlp-stack">
+          {(agreement || capOn('AGREEMENT')) && (
+          <div className="tlp-card" style={{ maxWidth: 560 }}>
+            <h3>Service agreement</h3>
+            <div className="tlp-actions" style={{ marginBottom: 8 }}><ViewAgreementButton clientId={user.clientId} esign={!!agreement} /></div>
+            {agreement ? (
+              <>
+                <KV rows={[['Agreement', agreement.id], ['Status', <Chip key="s" label={agreement.status} />], ['Valid from', agreement.start], ['Valid to', agreement.end], ['Signed on', agreement.signedAt ? fmtDate(agreement.signedAt) : null], ['Active since', agreement.activatedAt ? fmtDate(agreement.activatedAt) : null]]} />
+                <div className="tlp-actions">
+                  <Link className="btn btn-sm btn-primary" to={agreement.viewPath}>{agreement.needsYou ? 'Review & sign →' : 'Open agreement →'}</Link>
+                </div>
+              </>
+            ) : <div className="tlp-muted">Your agreement is being prepared. You will receive a link to review and sign it.</div>}
+          </div>
+          )}
+          {invoices && (
+            <section>
+              <h3 className="tlp-h">Invoices</h3>
+              {invoices.length ? (
+                <div className="tbl-wrap">
+                  <table>
+                    <thead><tr><th>Invoice</th><th>Date</th><th>Due</th><th>Amount</th><th>Status</th></tr></thead>
+                    <tbody>
+                      {invoices.map((v) => (
+                        <tr key={v.id}>
+                          <td><b>{v.invoiceNumber || v.id.slice(-6).toUpperCase()}</b></td>
+                          <td>{v.invoiceDate || '—'}</td>
+                          <td>{v.dueDate || '—'}</td>
+                          <td>₹{Number((v.amount || 0) + (v.gst || 0)).toLocaleString('en-IN')}</td>
+                          <td><Chip label={v.status} /></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : <EmptyState icon="🧾" title="No invoices yet" />}
+            </section>
+          )}
+          {stx && stx.contractors > 0 && <section><h3 className="tlp-h">Timesheets</h3><ClientTimesheetsX onChanged={loadStx} /></section>}
+          {companyDocs > 0 && <section><h3 className="tlp-h">Our company documents</h3><ClientCompanyDocs onCount={setCompanyDocs} /></section>}
         </div>
       )}
 
-      {tab === 'invoices' && invoices && (
-        invoices.length ? (
-          <div className="tbl-wrap">
-            <table>
-              <thead><tr><th>Invoice</th><th>Date</th><th>Due</th><th>Amount</th><th>Status</th></tr></thead>
-              <tbody>
-                {invoices.map((v) => (
-                  <tr key={v.id}>
-                    <td><b>{v.invoiceNumber || v.id.slice(-6).toUpperCase()}</b></td>
-                    <td>{v.invoiceDate || '—'}</td>
-                    <td>{v.dueDate || '—'}</td>
-                    <td>₹{Number((v.amount || 0) + (v.gst || 0)).toLocaleString('en-IN')}</td>
-                    <td><Chip label={v.status} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      {tab === 'help' && (
+        <div className="tlp-stack">
+          <div className="tlp-grid">
+            <div className="tlp-card">
+              <h3>Company profile</h3>
+              <KV rows={[
+                ['Company', company.name],
+                ['Legal name', company.legalName],
+                ['Client ID', company.clientCode],
+                ['Industry', company.industry],
+                ['Address', company.address],
+                ['Website', company.website],
+                ['GSTIN', company.gst],
+                ['PAN', company.pan],
+                ['Contact person', [company.contact.name, company.contact.designation].filter(Boolean).join(' · ')],
+                ['Contact email', company.contact.email],
+                ['Contact phone', company.contact.phone],
+              ]}
+              />
+              <div className="tlp-muted" style={{ marginTop: 10 }}>Something wrong here? Tell your TeamLink contact and we will correct it.</div>
+            </div>
+            <div className="tlp-card">
+              <h3>Your TeamLink contact</h3>
+              {data.yourContact ? (
+                <KV rows={[['Account manager', data.yourContact.name], ['Phone', data.yourContact.phone ? <a key="p" href={`tel:${data.yourContact.phone}`}>{data.yourContact.phone}</a> : null], ['Email', data.yourContact.email ? <a key="m" href={`mailto:${data.yourContact.email}`}>{data.yourContact.email}</a> : null]]} />
+              ) : <div className="tlp-muted">Your account manager will be named here.</div>}
+            </div>
           </div>
-        ) : <EmptyState icon="🧾" title="No invoices yet" />
+          <section><ClientConcerns /></section>
+          {mayReports && (
+            <OwnResults
+              endpoint="/portal/client/reports"
+              title="Company report"
+              sub="Your requirements and the candidates sent to you"
+              mayExport={can(user, null, 'reports', 'Client Reports', 'export')}
+              compact
+            />
+          )}
+        </div>
       )}
 
       {feedbackFor && (

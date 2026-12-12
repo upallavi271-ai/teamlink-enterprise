@@ -75,7 +75,7 @@ function cards(H, c, b, k, choices, mine) {
     const sets = [
       ['Clients', clientsFor(k, f, deptsOf(list), sel, reqs, H.isTest)],
       ['Open requirements', new Set(reqs.filter(H.isLiveReq).map((r) => r.id))],
-      [H.rangedOf(c) ? 'Candidates added' : 'Candidates', new Set(added.map((x) => x.a.candidateId || x.a.id))],
+      [H.rangedOf(c) ? 'Candidates added' : 'Candidates', new Set(added.map((x) => x.a.candidateId || x.a.id)), added],
       ...(mine ? [] : [['Joined', new Set(sel.filter((x) => H.joinedSince(x, c.period.from, c.period.to, c.period.key === 'all')).map((x) => x.a.id))]]),
     ];
     return sets;
@@ -86,14 +86,38 @@ function cards(H, c, b, k, choices, mine) {
   // A + B = EDUCATION (founder 2026-12-12: "count tally avvatledhu", "clients tally avvatledhu"): a client / requirement / person both teams
   // work on is in both team cards, and one no team works on yet is in neither, so the department card says how its number is made up
   const splitOf = (g) => {
-    const a = got.find((o) => o.it.department === g.it.department && o.it.eduTeam === 'A');
-    const b = got.find((o) => o.it.department === g.it.department && o.it.eduTeam === 'B');
-    if (g.it.eduTeam || !a || !b) return null;
+    const tA = got.find((o) => o.it.department === g.it.department && o.it.eduTeam === 'A');
+    const tB = got.find((o) => o.it.department === g.it.department && o.it.eduTeam === 'B');
+    if (g.it.eduTeam || !tA || !tB) return null;
     return g.sets.map(([l, all], i) => {
-      const A = a.sets[i][1]; const B = b.sets[i][1];
-      let onlyA = 0; let onlyB = 0; let both = 0; let none = 0;
-      all.forEach((id) => { const x = A.has(id); const y = B.has(id); if (x && y) both += 1; else if (x) onlyA += 1; else if (y) onlyB += 1; else none += 1; });
-      return [l, { a: onlyA, b: onlyB, both, none }];
+      const A = tA.sets[i][1]; const B = tB.sets[i][1];
+      const parts = { a: [], b: [], both: [], none: [] };
+      all.forEach((id) => { const x = A.has(id); const y = B.has(id); parts[x && y ? 'both' : x ? 'a' : y ? 'b' : 'none'].push(id); });
+      // each part opens its own list (founder 2026-12-12: "sir 12 clients enti, 37 enti chupinchu nataru, dhaniki kuda answer cheyyali")
+      const WORD = { a: 'only Team A', b: 'only Team B', both: 'both teams', none: 'no team yet' };
+      const ids = {};
+      Object.entries(parts).forEach(([p, list]) => {
+        if (!list.length) return;
+        const id = `dcs~${g.it.value}~${i}~${p}`;
+        const title = `${g.it.label} · ${l}: ${WORD[p]} (${list.length})`;
+        if (i === 0) {
+          const nm = new Map((k.clientBook || []).map((x) => [x.id, x.name]));
+          const open = new Map();
+          k.w.reqs.forEach((r) => { if (r.clientId && list.includes(r.clientId) && H.isLiveReq(r) && String(r.department || '').toLowerCase() === String(g.it.department).toLowerCase()) open.set(r.clientId, (open.get(r.clientId) || 0) + 1); });
+          H.addSet(b, id, { kind: 'client', title, rows: list.map((cid) => ({ id: cid, name: nm.get(cid) || '—', openJobs: open.get(cid) || 0 })).sort((x, y) => y.openJobs - x.openJobs || String(x.name).localeCompare(String(y.name))) });
+        } else if (i === 1) {
+          H.addSet(b, id, { kind: 'req', title, ids: list });
+        } else if (i === 2) {
+          const want = new Set(list);
+          // one row a person, as the Candidates number counts people (the latest step of each, like the line's own list)
+          const mine = (g.sets[i][2] || []).filter((x) => want.has(x.a.candidateId || x.a.id));
+          H.addSet(b, id, { kind: 'app', title, ids: H.onePer(mine, (x, o) => H.msOf(x.a.updatedAt) > H.msOf(o.a.updatedAt)).map((x) => x.a.id) });
+        } else {
+          H.addSet(b, id, { kind: 'app', title, ids: list });
+        }
+        ids[p] = id;
+      });
+      return [l, { a: parts.a.length, b: parts.b.length, both: parts.both.length, none: parts.none.length, ids }];
     });
   };
   return got.map((g) => ({ value: g.it.value, label: g.it.label, on: g.it.department === picked && g.it.eduTeam === teams, n: g.sets.map(([l, s]) => [l, s.size]), ...(splitOf(g) ? { split: splitOf(g) } : {}) }));

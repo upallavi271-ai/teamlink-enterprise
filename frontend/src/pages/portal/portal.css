@@ -62,3 +62,13 @@
 /* the client portal review (2026-12-04): a short line under each card says what it counts; the guide is one line until opened */
 .tlp .tlp-stat .s { font-size: 11px; color: var(--muted, #64748b); margin-top: 3px; opacity: .85; }
 .tlp .tlp-guide { border: 1px solid var(--line, #e2e8f0); border-radius: 8px; padding: 8px 12px; margin: 0 0 10px; background: var(--card, #fff); font-size: 13px; }
+/* the five places of the client login (2026-12-12): Home's "Waiting for you" lines, stacked sections, the Show choice */
+.tlp .tlp-todo { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid #f1f5f9; }
+.tlp .tlp-todo:last-of-type { border-bottom: 0; }
+.tlp .tlp-todo .tlp-meta { display: inline; }
+.tlp .tlp-todo-col { flex-direction: column; align-items: stretch; gap: 2px; }
+.tlp .tlp-stack { display: grid; gap: 16px; }
+.tlp .tlp-h { font-size: 14px; margin: 0 0 8px; }
+.tlp .tlp-show { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; }
+.tlp .tlp-todo > .btn, .tlp .tlp-todo > a.btn { white-space: nowrap; flex-shrink: 0; }
+.tlp .tlp-show .combo { min-width: 300px; }

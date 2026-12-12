@@ -69,13 +69,22 @@ export default function DeptHome({ data, params, listUrl, reload, loading, onPic
               <b>{c.label}</b>
               <span>{c.n.map(([l, v], i) => {
                 const s = c.split && c.split[i] && c.split[i][1];
-                const parts = s ? [s.a && `${n0(s.a)} only Team A`, s.b && `${n0(s.b)} only Team B`, s.both && `${n0(s.both)} both teams`, s.none && `${n0(s.none)} no team yet`].filter(Boolean) : [];
-                return <i key={l}><em>{n0(v)}</em> {l}{parts.length > 0 && <small className="dph-split">{parts.join(' · ')}</small>}</i>;
+                // each part is pressable: its list opens under the cards (12 only Team A -> those 12 clients)
+                const parts = s ? [['a', 'only Team A'], ['b', 'only Team B'], ['both', 'both teams'], ['none', 'no team yet']].filter(([p]) => s[p]) : [];
+                const press = (e, set) => { e.stopPropagation(); e.preventDefault(); if (set) show('cards', set); };
+                return (
+                  <i key={l}><em>{n0(v)}</em> {l}{parts.length > 0 && (
+                    <small className="dph-split">{parts.map(([p, w], j) => (
+                      <span key={p}>{j > 0 && ' · '}<span role="button" tabIndex={0} className={`dph-splitn${isOpen(s.ids && s.ids[p]) ? ' is-on' : ''}`} onClick={(e) => press(e, s.ids && s.ids[p])} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') press(e, s.ids && s.ids[p]); }}>{`${n0(s[p])} ${w}`}</span></span>
+                    ))}</small>
+                  )}</i>
+                );
               })}</span>
             </button>
           ))}
         </div>
       )}
+      {list('cards')}
       <div className="dph-top">
         {title && <h2>{title}</h2>}
         <span className="dph-when">{data.period && data.period.key !== 'all' ? (range && range.label) || data.period.word : 'All dates'}</span>
