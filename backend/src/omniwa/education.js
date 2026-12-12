@@ -401,10 +401,9 @@ const keyOf = (p) => p.trim().toLowerCase();
 async function withPortal(r, history, state, save) {
   const url = Flow.REGISTER_LINK;
   const st = state();
-  // never at the start (founder 2026-12-12: "1st aa job portal link evadhu"): after they told us their qualification, or when the talk is over, or in a chat with no
-  // question pending after two of our replies; the IT / Software talk carries the link itself
-  const ours = (history || []).filter((m) => m.role === 'assistant').length;
-  const ready = !GREETING.test(r.reply) && !(st && st.itStep) && ((st && (st.done || st.declined || (st.answers && st.answers.qualification))) || (!(st && st.key) && ours >= 2));
+  // only AFTER the details (founder 2026-12-12: "details adiginaaka link ivvali, middle lo ivvodhu"): when the questions are over, or they will not continue.
+  // The IT / Software talk, "resume later" and "how to apply?" carry the link in their own message.
+  const ready = !GREETING.test(r.reply) && !!st && !st.key && !st.itStep && !st.resumeAsk && !!(st.done || st.declined) && !(st.answers && st.answers.registered);
   if (!ready) return r;
   if ((r.ctx && r.ctx.notInterested) || (st && st.portalSent) || (history || []).some((m) => m.role === 'assistant' && String(m.content).includes(url))) return r;
   let text = r.reply;

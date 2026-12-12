@@ -31,8 +31,8 @@ function message(edu) {
     const lead = edu.te ? 'Namaskaram andi, meeru cheppina time ki message chesthunnanu. Continue cheddama?' : 'Hello, you asked me to message you at this time. Shall we continue?';
     return `${lead}${require('./educationFlow').again(edu)}`; // eslint-disable-line global-require
   }
-  return edu.te ? 'Namaskaram andi, meeru busy ga unnara? Tarvata message cheyyamantara?\nMeeku ee time veelu avutundo cheppandi, aa time ki connect avutamu.\n\nMessages vaddu ante STOP ani reply cheyyandi.'
-    : 'Hello, are you busy right now? Shall we message you later?\nPlease tell us what time suits you, and we will connect with you then.\n\nReply STOP to stop messages from us.';
+  return edu.te ? 'Namaskaram andi, meeru busy ga unnara? Tarvata message cheyyamantara?\nMeeku ee time veelu avutundo cheppandi, aa time ki connect avutamu.'
+    : 'Hello, are you busy right now? Shall we message you later?\nPlease tell us what time suits you, and we will connect with you then.';
 }
 
 let busy = false;

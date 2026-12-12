@@ -212,7 +212,7 @@ E.reply = async (...a) => { const o = await withFooter(...a); return o && o.repl
   assert.ok(!R.due({ ...c, collected: JSON.stringify({ edu: { key: 'salary', reminded: true } }) }, t0 + 4 * H, ['911']));
   assert.ok(!R.due({ ...c, mode: 'paused' }, t0 + 4 * H, ['911']) && !R.due({ ...c, state: 'needs_human' }, t0 + 4 * H, ['911']));
   assert.ok(R.due({ ...c, state: 'needs_human', collected: JSON.stringify({ edu: { key: 'interview' } }) }, t0 + 4 * H, ['911']));
-  assert.match(R.message({ key: 'salary' }), /busy[\s\S]*what time[\s\S]*STOP/);
+  assert.match(R.message({ key: 'salary' }), /busy[\s\S]*what time/);
   let kept2;
   const waitSt = { key: 'salary', answers: {}, reminded: true, awaitTime: true };
   const b1 = await E.reply({}, 'I am busy now', { model, history: [], job, openJobs: async () => null, state: waitSt, save: async (x) => { kept2 = x; } });
@@ -892,15 +892,17 @@ console.log('omniEducation: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
 
-// every candidate gets the portal link, once in a chat, and never at the start
+// every candidate gets the portal link, once in a chat, only after the details
 (async () => {
   let state; const history = [];
   const say = async (q) => { const o = await withFooter({ campaignId: 'p' }, q, { model: async () => ({ reply: 'ok' }), history: [...history], job: {}, openJobs: async () => null, state, save: async (x) => { state = x; } }); history.push({ role: 'user', content: q }, { role: 'assistant', content: o.reply }); return o; };
   const first = await say('Interested');
   assert.match(first.reply, /full name/); assert.doesNotMatch(first.reply, /careers/);
   for (const w of ['Ravi', 'Guntur', 'fresher', '3 lpa']) assert.doesNotMatch((await say(w)).reply, /careers/, w);
-  const after = await say('M.Tech CSE');
-  assert.match(after.reply, /match[\s\S]*careers\?ref=/); assert.ok(after.trusted.some((u) => /careers\?ref=/.test(u)));
+  assert.doesNotMatch((await say('M.Tech CSE')).reply, /careers/, 'not in the middle');
   assert.doesNotMatch((await say('2021, 75%')).reply, /careers/);
+  state = { campaignId: 'p', key: null, done: true, answers: { name: 'Ravi' } };
+  const after = await say('ok sir');
+  assert.match(after.reply, /careers\?ref=/); assert.ok(after.trusted.some((u) => /careers\?ref=/.test(u)));
   console.log('omniEducation portal link: passed');
 })().catch((e) => { console.error(e); process.exit(1); });
