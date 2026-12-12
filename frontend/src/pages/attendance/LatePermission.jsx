@@ -115,7 +115,7 @@ export function TellWhyDialog({ date: dateIn, kind = 'Explain', employeeId = '',
         </div>
         <div className="field"><label>Note {reasonCode === 'other' ? '(needed)' : '(optional)'}</label><textarea rows={2} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="Anything your approver should know" /></div>
         <div className="field"><label>Picture or PDF (optional)</label><input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" onChange={(e) => setFile(e.target.files && e.target.files[0] ? e.target.files[0] : null)} /></div>
-        <div className="small-muted">Your approver is the same person who approves your leave. An approved late coming still counts for the late-coming pay rule.</div>
+        <div className="small-muted">Your TL approves it; a TL&apos;s own goes to the Super Admin. An approved late coming still counts for the late-coming pay rule.</div>
         {error && <div className="notice red" style={{ marginTop: 10 }}>{error}</div>}
       </div>
     </Modal>

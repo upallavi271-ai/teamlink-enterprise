@@ -8,8 +8,9 @@
 //            picture / PDF can be attached. Window: today back to N days (setting, default 7).
 //   Advance  "I will come in late on <day> by <time>" - today (no check-in yet) or a coming day (up to 90 days ahead).
 //
-// APPROVAL = the same ladder as a leave / attendance regularization (utils/approvalWorkflow.js WORKFLOWS.latePermission:
-// TL -> STL -> HR -> Assistant Manager -> Manager -> Super Admin, resolved from the employee's own reporting line, the
+// APPROVAL = one approver (founder 2026-12-12; utils/approvalWorkflow.js WORKFLOWS.latePermission.oneApprover): the employee's TL;
+// a TL's own request (or somebody with no TL) goes to the Super Admin. Who those people are is
+// resolved from the employee's own reporting line, the
 // levels and "required / visibility" switches are the Leave -> Approval levels settings). Only the login whose turn it
 // is may decide (chain.decide); out-of-scope requests are 403; a rejection needs a reason; nobody decides their own.
 //

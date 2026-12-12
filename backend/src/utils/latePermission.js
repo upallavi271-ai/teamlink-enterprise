@@ -4,7 +4,7 @@
 // ONE request table (LatePermission) carries both ways of asking:
 //   kind 'Advance'  "I will come in late on <day>, by <time>"   (before / on the day)
 //   kind 'Explain'  "Tell why I was late"                        (after the person actually came late)
-// Both climb the same approval ladder as a leave / regularization (utils/approvalWorkflow.js WORKFLOWS.latePermission).
+// Both are decided by one person: the TL, or the Super Admin for a TL's own (utils/approvalWorkflow.js WORKFLOWS.latePermission).
 //
 // WHAT AN APPROVED REQUEST DOES TO A DAY (only the day engine reads this, nothing is stored on attendance rows):
 //   * the person stays PRESENT; the day is marked "Late (approved)" - and IT IS STILL A LATE ARRIVAL for the policy (payroll

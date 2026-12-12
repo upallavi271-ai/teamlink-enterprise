@@ -451,6 +451,21 @@ async function setLevelConfig(workflowId, level, patch) {
 // ---------------------------------------------------------------------------
 const hoursFrom = (at, hours) => (hours == null ? null : new Date(new Date(at).getTime() + Number(hours) * 3600000));
 
+// ONE-APPROVER WORKFLOWS (WORKFLOWS[..].oneApprover, today only late coming). A rung that is kept on the trail but does not gate:
+const SEE_ONLY = 'Sees it — does not approve: one approval is enough';
+const BACKUP = 'Decides only when there is no TL';
+
+// The first of the listed levels that is really on this request gates it; every other required rung only sees it. The last listed level
+// (the Super Admin) keeps a note of its own so activateNext can hand the request up to it when the TL step falls away later.
+function keepOneApprover(data, levels) {
+  const decider = levels.map((lv) => data.find((d) => d.level === lv && d.status === ST.WAITING)).find(Boolean);
+  if (!decider) return;
+  const backup = levels[levels.length - 1];
+  data.forEach((d) => {
+    if (d !== decider && d.status === ST.WAITING) Object.assign(d, { status: ST.VISIBILITY, mode: MODE_VISIBILITY, note: d.level === backup ? BACKUP : SEE_ONLY });
+  });
+}
+
 async function start({ workflow, recordId, employee, applicantUserId, applicantName }) {
   const lad = await ladder();
   const cfg = await levelConfig(workflow, lad.levels);
@@ -561,6 +576,9 @@ async function start({ workflow, recordId, employee, applicantUserId, applicantN
     data.push({ ...base, status: mode === MODE_REQUIRED ? ST.WAITING : ST.VISIBILITY });
   });
 
+  const one = WORKFLOWS[workflow] && WORKFLOWS[workflow].oneApprover;
+  if (one) keepOneApprover(data, one);
+
   await prisma.approvalStep.createMany({ data });
   await activateNext(workflow, recordId);
   return loadSteps(workflow, recordId);
@@ -604,7 +622,13 @@ async function activateNext(workflow, recordId) {
   for (;;) {
     const steps = await loadSteps(workflow, recordId);
     const next = steps.find((s) => s.status === ST.WAITING && s.mode === MODE_REQUIRED);
-    if (!next) return null;
+    if (!next) {
+      // one-approver workflow whose TL step fell away (left, paused) with nobody deciding: the rung kept in reserve takes it
+      const spare = steps.some((s) => [ST.APPROVED, ST.PENDING].includes(s.status)) ? null : steps.find((s) => s.status === ST.VISIBILITY && s.note === BACKUP);
+      if (!spare) return null;
+      await prisma.approvalStep.update({ where: { id: spare.id }, data: { status: ST.WAITING, mode: MODE_REQUIRED, note: null } });
+      continue; // eslint-disable-line no-continue
+    }
     const now = new Date();
     const activate = (extra = {}) => prisma.approvalStep.update({
       where: { id: next.id },
@@ -1124,6 +1148,15 @@ async function act(workflowId, recordId, user, { decision, note }) {
     return { complete: true, outcome: 'Rejected', level: current.level };
   }
 
+  // One approval is enough: a request raised before that rule still has rungs waiting behind the TL - they only see it now.
+  const one = WORKFLOWS[workflowId] && WORKFLOWS[workflowId].oneApprover;
+  if (one && current.level === one[0]) {
+    await prisma.approvalStep.updateMany({
+      where: { workflow: workflowId, recordId, status: ST.WAITING },
+      data: { status: ST.VISIBILITY, mode: MODE_VISIBILITY, note: SEE_ONLY },
+    });
+  }
+
   const activated = await activateNext(workflowId, recordId);
   return {
     complete: !activated,
@@ -1177,7 +1210,9 @@ const WORKFLOWS = {
     overrideAction: 'configure',
     defaults: CHAIN_DEFAULTS,
   },
-  // A late permission (user 2026-10-09): the employee asks to come in late on a date; same ladder as a correction.
+  // A late permission (user 2026-10-09): the employee asks to come in late on a date.
+  // ONE APPROVER (founder 2026-12-12: "if the TL approves, that is enough, it need not go to the Super Admin; only a TL's own
+  // late coming goes to the Super Admin"): the first of `oneApprover` who is on the request decides it; the other rungs only see it.
   latePermission: {
     id: 'latePermission',
     label: 'Late Permission',
@@ -1187,6 +1222,7 @@ const WORKFLOWS = {
     actAction: 'approve',
     overrideAction: 'configure',
     defaults: CHAIN_DEFAULTS,
+    oneApprover: ['TL', 'SUPER_ADMIN'],
   },
   // §16 — a resignation climbs the same ladder, ending at the Super Admin.
   resignation: {
@@ -1265,6 +1301,7 @@ module.exports = {
   reroutePausedSteps,
   reopenOwnLeads,
   activateNext, // utils/approverLeft.js passes a leaver's step to the next level
+  isSpare: (s) => s.status === ST.VISIBILITY && s.note === BACKUP, // one-approver chain: the Super Admin rung held in reserve
   resolveChain,
   levelConfig,
   levelConfigList,

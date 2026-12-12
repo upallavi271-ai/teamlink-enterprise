@@ -93,7 +93,7 @@ async function planFor({ step, why }, lad) {
   const taken = new Set(steps.filter((s) => s.id !== step.id && ['Applied', 'Approved', 'Pending'].includes(s.status)).map((s) => s.approverUserId).filter(Boolean));
   const person = (await workflow.resolveChain(applicant, lad))[step.level];
   if (person && person.user && person.user.id !== step.approverUserId && !taken.has(person.user.id)) return { ...base, applicant, action: 'move', person };
-  const later = steps.some((s) => s.status === 'Waiting' && s.mode === workflow.MODE_REQUIRED && s.seq > step.seq);
+  const later = steps.some((s) => s.seq > step.seq && ((s.status === 'Waiting' && s.mode === workflow.MODE_REQUIRED) || workflow.isSpare(s)));
   if (later) return { ...base, applicant, action: 'skip' };
   return { ...base, applicant, action: 'keep', reason: 'nobody else holds this level and there is no later level' };
 }
