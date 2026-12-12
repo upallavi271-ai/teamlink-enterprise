@@ -626,7 +626,7 @@ async function saveVideo(u, buf0, mime, q = {}) {
 // draft -> approval (team or client) -> approved: stored, public link, picked in a campaign (Green Start Communication > Campaigns), sent, and counted (marketing/mediaUse.js).
 async function bannerMeta() { const B = require('./banner'); return { sizes: Object.entries(B.SIZES).map(([k, v]) => ({ key: k, label: v.label, w: v.w, h: v.h, platforms: v.platforms })), layouts: Object.entries(B.LAYOUTS).map(([k, v]) => ({ key: k, label: v })) }; } // eslint-disable-line global-require
 // the words of a banner that are an INSTRUCTION to a designer ("Create a premium, professional corporate marketing banner for ...") are not words for the banner: they are left out of the sub-line
-const looksLikePrompt = (t) => /^\s*(please\s+)?(create|make|design|generate|build|prepare|draw|write|produce)\b[^.]{0,80}\b(banner|poster|post|image|picture|design|creative|flyer|graphic|ad)\b/i.test(String(t || ''));
+const { looksLikePrompt, headlineWords } = require('./posterWords');
 // The look of a banner, kept with the picture (column "spec") so it can be changed and made again: what the team typed, the picture chosen, the colours. A client who asks for changes gets them
 // by the revise module (marketing/revise.js) editing THIS and drawing it again.
 async function bannerSpecOf(b, brand, look) {
@@ -695,11 +695,12 @@ async function renderBanner(u, spec) {
 async function createBanner(u, b = {}) {
   await ensure();
   if (!mayWrite(u)) return { error: 'Your login can look at banners but not make them.', status: 403 };
-  const headline = S.clip(b.headline, 90);
+  const words = headlineWords(b.headline, b.headline2); // a typed order ("create a banner for ...") is not the headline: only its subject is
+  const headline = S.clip(words.headline || (words.changed ? b.companyName : ''), 90);
   if (headline.length < 3) return { error: 'Write the banner headline (a few words).', status: 400 };
   const brand = await Cfg.getBrand();
   const look = await lookFor(b);
-  const { spec, warnings } = await bannerSpecOf(b, brand, look);
+  const { spec, warnings } = await bannerSpecOf(words.changed ? { ...b, headline, headline2: words.headline2 } : b, brand, look);
   const out = await renderBanner(u, spec); if (out.error) return out;
   const { made } = out; const size = spec.size; const layout = spec.layout;
   const dept = S.clip(b.department, 60) || (A.departmentsOf(u).length === 1 ? A.departmentsOf(u)[0] : S.clip(u.department, 60));

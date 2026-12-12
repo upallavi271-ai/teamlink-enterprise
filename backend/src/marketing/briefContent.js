@@ -7,6 +7,7 @@
 // Health rules for every medical client: general education only, "see a doctor" for anything serious, never a cure, a guaranteed result, a before / after claim, a price or a fear message.
 // Nothing is invented about the client: no prices, phone numbers, addresses, years of experience or awards. The caption uses only what the brief says.
 // ---------------------------------------------------------------------------
+const { ownWords } = require('./posterWords');
 const clip = (s, n) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, n);
 
 const PROFILES = [
@@ -187,8 +188,8 @@ function buildPlan({ who, occasion, brief, n, focus }) {
   const topic = focus ? topicFor(focus) : null; // a video on ONE topic: that topic's own tips and photo words
   const p = topic && HEALTH.has(p0.id) ? { ...p0, hook: topic.hook, tips: topic.tips, search: topic.search.concat(p0.search) } : (focus ? { ...p0, hook: clip(String(focus).split(':')[0], 70) || p0.hook } : p0);
   const count = Math.max(3, Math.min(6, n || 4));
-  const mine = sentences(brief);
-  const heading = p.hook || clip(occasion, 60) || clip(mine[0], 60) || `Welcome to ${clip(who, 40)}`;
+  const mine = sentences(brief).map(ownWords).filter(Boolean); // "I need a poster for ...": only the subject
+  const heading = p.hook || clip(ownWords(occasion), 60) || clip(mine[0], 60) || `Welcome to ${clip(who, 40)}`;
   const middle = count - 2;
   // useful points: the profile's tips; with no profile, the client's own sentences from the brief
   const pool = p.tips.length ? p.tips : mine;

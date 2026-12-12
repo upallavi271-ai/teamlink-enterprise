@@ -12,6 +12,7 @@ const A = require('../outreach/access');
 const AI = require('./ai');
 const Cfg = require('./settings');
 const BC = require('./briefContent');
+const { ownWords } = require('./posterWords');
 const SP = require('./scriptParse'); // a pasted script is read scene by scene; no quotation marks on the pictures or in the voice-over
 
 const mayWrite = (u) => A.has('mayAiMarketing')(u);
@@ -58,9 +59,10 @@ function demoPlan(prompt, who, kind, n, day) {
 // The plan TeamLink makes by itself when the AI writer cannot answer in time (it is one small model on this server and shares it with the WhatsApp assistant): only the
 // person's own words and the company name, nothing invented, no "sample" wording. Free, instant, and the post words stay editable on the screen.
 function plainPlan(prompt, who, kind, n, day) {
-  const base = demoPlan(prompt, who, kind, n, day);
-  const topic = S.clip(prompt.replace(/\s+/g, ' ').trim(), 220).replace(/[.!?\s]+$/, '');
-  const parts = partsOf(prompt, n);
+  const own = ownWords(prompt) || who; // a typed order is not the post: only its subject is
+  const base = demoPlan(own, who, kind, n, day);
+  const topic = S.clip(own.replace(/\s+/g, ' ').trim(), 220).replace(/[.!?\s]+$/, '');
+  const parts = partsOf(own, n);
   return {
     ...base,
     caption: `${topic}. Contact ${who} to know more.`,

@@ -34,7 +34,7 @@ function mentions(sentence, value, min = 3) {
   for (let len = v.length; len >= need; len -= 1) for (let i = 0; i + len <= v.length; i += 1) if (s.includes(` ${v.slice(i, i + len).join(' ')} `)) return true;
   return false;
 }
-const looksLikePrompt = (t) => /^\s*(please\s+)?(create|make|design|generate|build|prepare|draw|write|produce)\b[^.]{0,80}\b(banner|poster|post|image|picture|design|creative|flyer|graphic|ad)\b/i.test(String(t || ''));
+const { looksLikePrompt } = require('./posterWords');
 function setCase(found, y) { return /^[A-Z]/.test(found) && /^[a-z]/.test(y) ? y[0].toUpperCase() + y.slice(1) : y; }
 function cleanY(y) { return clip(String(y || '').replace(/^[\s"“”'‘’]+|[\s"“”'‘’.,;!]+$/g, ''), 100); }
 

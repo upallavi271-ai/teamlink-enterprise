@@ -11,6 +11,7 @@ const S = require('../outreach/store');
 const A = require('../outreach/access');
 const AI = require('./ai');
 const Cfg = require('./settings');
+const { ownWords, looksLikePrompt } = require('./posterWords');
 
 const T = 'OmniMkPosterKit';
 const DDL = [`CREATE TABLE IF NOT EXISTS "${T}" ("key" TEXT NOT NULL PRIMARY KEY, "data" TEXT, "byId" TEXT, "updatedAt" DATETIME NOT NULL DEFAULT 0)`];
@@ -129,10 +130,10 @@ function invented(text, given) {
 const NO_TEXT = 'At most two people, any people are Indian, a clear simple composition with empty space around the subject, bright clean background, professional photography, no text, no letters, no logos, no watermark';
 // plain words from the person's own, when the AI cannot answer
 function fromOwnWords({ heading, title, topic, content, who }) {
-  const main = one(heading || title || String(topic).split(/[.:\n]/)[0].replace(/^topic\s*/i, ''), 46) || who;
+  const main = one(ownWords(heading) || ownWords(title) || ownWords(topic).split(/[.:\n]/)[0].replace(/^topic\s*/i, ''), 46) || who;
   const words = main.split(' '); let cut = Math.ceil(words.length / 2);
   while (cut > 1 && words.slice(0, cut).join(' ').length > LIMIT.headline) cut -= 1;
-  const lines = String(content || '').split('\n').map((x) => one(x, 60)).filter(Boolean);
+  const lines = String(content || '').split('\n').map((x) => one(x, 60)).filter((x) => x && !looksLikePrompt(x));
   return { headline: words.length > 1 ? words.slice(0, cut).join(' ') : '', headline2: words.length > 1 ? words.slice(cut).join(' ') : main, sub: one(lines[0] || '', LIMIT.sub), motto: '', motto2: '', cta: one(who ? `Contact ${who}` : 'Contact us today', LIMIT.cta), closing: '', heroPrompt: `A photograph about: ${one(topic, 160)}`, caption: one(lines.join(' ') || topic, 400) };
 }
 
