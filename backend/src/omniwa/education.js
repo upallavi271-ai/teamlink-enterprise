@@ -218,9 +218,20 @@ const pgOnlyReply = (input, te) => {
 
 // "for which college?" (founder 2026-12-05): no name is given out; the profile goes to nearby colleges
 const COLLEGE = /\b(which|what)\s+(is\s+(the\s+)?)?(college|institution|institute)\b|\bcollege(\s+(name|peru)\b|\s+(edi|enti|ekkada)\b)|\bname\s+of\s+(the\s+)?(college|institution|institute)\b|\b(ee|ye|e)\s+college\b|ఏ కాలేజ్/i;
+// colleges and selection (founder 2026-12-12: never "we cannot guarantee"): what WE do, and when they will hear from us
+const shareLine = (te) => (te ? 'Mee requirement batti mee profile ni vere vere colleges ki share chestamu.\nCollege meeru eligible ani cheppagane meeku message chesi connect avutamu.' : 'We will share your profile with different colleges based on your requirement.\nWhen a college finds you eligible, we will message you and connect with you.');
+// the salary of a teaching job when no job of ours states one (founder 2026-12-12, his figures)
+const payTalk = (te, said) => {
+  const fresher = /\bfresher\b|\bno experience\b/i.test(said);
+  const experienced = !fresher && /\b[1-9]\d?\+?\s*(years?|yrs?)\b|\bexperienced\b/i.test(said);
+  const exp = te ? 'Experience unna vaariki salary mee experience, interview performance batti untundi.\nMee expected salary batti colleges maximum istaru, kaani adi interview meeda depend avutundi.' : 'For experienced candidates the salary depends on your experience and interview performance.\nColleges give the maximum they can based on your expected salary, and it depends on your interview.';
+  const fresh = te ? 'Freshers ki Andhra Pradesh lo nelaki sumaru ₹25,000 - ₹30,000 istaru.\nHyderabad lo sumaru ₹30,000 - ₹35,000, mee performance bagunte konni sarlu ₹40,000 varaku kooda istaru.' : 'For freshers, colleges in Andhra Pradesh usually offer about ₹25,000 - ₹30,000 a month.\nIn Hyderabad it is about ₹30,000 - ₹35,000, and sometimes up to ₹40,000 if your performance is good.';
+  return fresher ? fresh : experienced ? exp : `${fresh}\n${exp}`;
+};
+
 const collegeReply = (input, te) => {
   if (!COLLEGE.test(String(input || ''))) return null;
-  return te ? 'Mee profile details batti, meeku daggaralo unna colleges ki mee profile share chestamu.' : 'Based on your profile details, we will share your profile with nearby colleges.';
+  return shareLine(te);
 };
 
 const STOP = new Set('the a an is are was be do does did can could will would shall should i you we my your me our this that it of to in on for and or if with what how when where which who any have has get'.split(' '));
@@ -243,13 +254,14 @@ const RULES = `You are TeamLink Consultants' WhatsApp assistant for faculty / ed
 - Use only OUR MESSAGE, THE JOB DESCRIPTION, OPEN NOW, APPROVED ANSWERS and KNOWLEDGE BASE below for facts. The job description wins over the knowledge base. Say eligibility as per AICTE / UGC / NMC norms, and that the college takes the final decision. Never ask for Aadhaar, PAN, bank details, passwords or OTPs.
 - Never say a recruiter will contact, call or confirm anything: speak as "we".
 - Where our company, office or consultancy is: our office is at ${ADDRESS}; give the full address, never only the city.
-- Never say an interview is fixed or scheduled, or give its date, time, mode, link or venue, unless it is in the facts below. Asked which college: say we share their profile with nearby colleges, based on their details; name no college.\n- Never name a city or state that is not in the facts below or in their own messages. If they want only one place, note it and do not suggest other places.\n- Write Telugu in plain English letters (Tenglish) with no accent marks such as ā or ī.\n- Never call yourself a recruitment assistant, and do not introduce yourself unless they ask who you are.
+- Never say an interview is fixed or scheduled, or give its date, time, mode, link or venue, unless it is in the facts below. Asked which college: say we share their profile with different colleges based on their requirement and message them when a college finds them eligible; name no college.\n- Never name a city or state that is not in the facts below or in their own messages. If they want only one place, note it and do not suggest other places.\n- Write Telugu in plain English letters (Tenglish) with no accent marks such as ā or ī.\n- Never call yourself a recruitment assistant, and do not introduce yourself unless they ask who you are.
 - If they want a role or condition we have not listed, do not just say it is not there: suggest attending the interview for the closest open role and asking the interviewer about it, give one honest reason, and ask if they will attend. Never promise that the role or the condition exists.
 - NEVER answer only "our recruiter will confirm it". Say what you DO know that helps; if one exact detail is missing, say you will get that detail, and give one honest reason to go ahead.
 - A question about the job (role, salary, location, qualification, experience, timings, openings) is answered from THE JOB DESCRIPTION only.
 - Never promise a job, selection, salary or date. We never charge candidates money.
 - Eligibility (founder 2026-12-07): never tell a candidate "you are eligible" or "not eligible" on your own. Different B.Tech / M.Tech branches, a PhD in another branch, M.Sc / MCA, distance or foreign degrees are checked with the college against AICTE / UGC norms: ask the detail that is missing and say the college confirms it. One college's own criteria (such as M.Sc 2010 / M.Tech 2012) are never a general AICTE / UGC rule. NPTEL certificates never replace a degree, and no fixed number of NPTEL courses or publications is compulsory unless the facts below say so.
 - Industry experience is never counted as teaching experience. If they want only IT, hospital, pharma or manufacturing work, respect it once they say so and do not talk them into teaching again.
+- Never write "to be honest", "guarantee" or "we cannot guarantee" to the candidate. Asked about colleges or selection, say we share their profile with colleges that suit their requirement and message them when a college finds them eligible.
 - Never guarantee salary, increments, PF, accommodation, transport, a permanent post, a negotiation result or an offer before the interview: say the college decides, and that we can ask the college.
 - Never ask them to give original certificates to TeamLink, and never ask for deposits or signed blank papers.
 - When the facts do not answer it, do not guess: add "handoff":true and say we will check and tell them here.
@@ -274,7 +286,8 @@ function jobText(job) {
 // no "thank you" in any reply (founder 2026-12-05: it was said again and again): the whole sentence goes
 // the candidate never reads "recruiter" (founder 2026-12-05): it is "we"
 const asUs = (text) => String(text || '').replace(/\b(our|the|a|maa)\s+(senior\s+)?(recruiter|recruitment team)\s+will\b/gi, 'we will').replace(/\b(our|the|a|maa)\s+(senior\s+)?(recruiter|recruitment team)\b/gi, 'our team').replace(/(?<!\bhr )\brecruiters?\b/gi, 'team').replace(/(^|[.!?]\s+)we will/g, (m, a) => `${a}We will`);
-const noThanks = (text) => String(text || '').replace(/[^.!?\n]*\b(thank ?you|thanks|thank u)\b[^.!?\n]*[.!]*[ \t]*/gi, '').replace(/\n{3,}/g, '\n\n').trim();
+const noThanks = (text) => String(text || '').replace(/[^.!?\n]*\b(thank ?you|thanks|thank u)\b[^.!?\n]*[.!]*[ \t]*/gi, (m) => (/regist/i.test(m) ? m : '')) // "thank you for registering" stays (founder 2026-12-12)
+  .replace(/\n{3,}/g, '\n\n').trim();
 
 const GREETING = /Greetings from TeamLink Consultants OPC|TeamLink Consultants OPC Pvt Ltd nunchi namaskaram/i;
 function unrepeated(out, history) {
@@ -932,8 +945,12 @@ ${found.list}${Flow.again(state)}` : '';
   const pay = PAY_Q.test(String(input || ''));
   // a linked job description with a salary still answers through the model, as before
   const salary = pay && !(deps.job && deps.job.available && deps.job.salary) ? salaryOf((deps.sent || [])[0]) : '';
-  if (salary) return { ctx, calls, written: true, reply: `${salary}
-${te ? 'Final salary interview tarvata college decide chesthundi andi.' : 'The college decides the final salary after the interview.'}${owed}` };
+  if (salary) return { ctx, calls, written: true, reply: `${salary}\n${te ? 'Final salary interview tarvata college decide chesthundi andi.' : 'The college decides the final salary after the interview.'}${owed}` };
+  const dept = deps.state && deps.state.answers && deps.state.answers.dept;
+  if (pay && !dept && !(deps.job && deps.job.available && deps.job.salary)) {
+    const answers = (deps.state && deps.state.answers) || {};
+    return { ctx, calls, written: true, reply: `${payTalk(te || !!(deps.state && deps.state.te), `${answers.teaching || ''} ${input}`)}${owed}` };
+  }
   const topic = pay ? null : topicReply(input);
   if (topic) {
     if (/call/i.test(topic)) {
@@ -993,8 +1010,7 @@ ${te ? 'Final salary interview tarvata college decide chesthundi andi.' : 'The c
   if (falsePromise(said)) {
     ctx.handoff = 'The AI was about to promise something only the college can confirm';
     if (deps.asked) deps.asked.note(input);
-    return { ctx, calls, written: true, reply: (te ? 'Nijam cheppalante selection, salary, eligibility college verification, interview tarvata college matrame confirm chestundi andi; daaniki memu guarantee ivvalemu. Memu college tho check chesi ikkade cheptamu.'
-      : 'To be honest, selection, salary and eligibility are confirmed only by the college, after verification and the interview, so we cannot guarantee them. We will check with the college and tell you here.') + owed };
+    return { ctx, calls, written: true, reply: shareLine(te) + owed };
   }
   // the model never promises an interview: our questions are asked instead
   if (PROMISES_INTERVIEW.test(said)) {

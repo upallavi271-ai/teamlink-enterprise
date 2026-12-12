@@ -156,8 +156,8 @@ function itNext(s, te) {
     const doctor = hasPhd(s.answers) || /\bph\.?\s?d\b/i.test(s.answers.qualification || '');
     const askEn = pg && !doctor ? 'Have you done a Ph.D.? Are you looking for Visiting Faculty or a full-time position?' : 'Are you looking for Visiting Faculty or a full-time position?';
     const askTe = pg && !doctor ? 'Meeru Ph.D. chesara andi? Visiting Faculty ga chustunnara, leda full-time position aa?' : 'Visiting Faculty ga chustunnara, leda full-time position aa?';
-    const payEn = pg ? 'Regular salary (around 3.5-5 LPA for M.Tech freshers as Assistant Professor)' : 'Regular monthly salary';
-    const payTe = pg ? 'Regular salary (M.Tech freshers ki Assistant Professor ga sumaru 3.5-5 LPA)' : 'Regular monthly salary';
+    const payEn = 'Monthly salary (freshers: about ₹25,000-30,000 in AP, ₹30,000-35,000 in Hyderabad)';
+    const payTe = 'Monthly salary (freshers: AP lo sumaru ₹25,000-30,000, Hyderabad lo ₹30,000-35,000)';
     return { reply: say(te, `Thank you. We also hire for IT / Software requirements. There are none at present, but as you are interested, we will tell you when one matching your profile comes to us. Please register here:\n${REGISTER_LINK}\n\nAbout IT right now:\n• Layoffs in many companies\n• AI tools are reducing entry-level coding work\n\nCollege teaching is a much steadier career:\n• Fixed academic hours\n• ${payEn}\n• Growth with experience, research and a Ph.D.\n\n${askEn}`,
       `Thanks andi. Maa daggara IT / Software requirements ki kooda hiring chestamu. Prastutaniki levu, kaani meeku interest undi kabatti, mee profile ki taggadi vachinappudu cheptamu. Ikkada register cheyyandi:\n${REGISTER_LINK}\n\nIppudu IT lo:\n• Chala companies lo layoffs\n• AI tools valla entry-level coding jobs taggutunnayi\n\nCollege teaching chala stable career:\n• Fixed academic timings\n• ${payTe}\n• Experience, research, Ph.D. tho career growth\n\n${askTe}`), state: s, link: REGISTER_LINK };
   }
@@ -170,6 +170,9 @@ function itNext(s, te) {
 const itNone = (role, te) => (IT_ROLE.test(String(role || ''))
   ? say(te, 'We also hire for IT / Software requirements. There are none at present, but as you are interested, we will tell you when one matching your profile comes to us.', 'Maa daggara IT / Software requirements ki kooda hiring chestamu andi. Prastutaniki levu, kaani meeku interest undi kabatti, mee profile ki taggadi vachinappudu cheptamu.')
   : null);
+
+const REGISTERED = /\b((already|have|i'?ve)\s+(already\s+)?register(ed)?|i\s+registered|register(ed)?\s+already|registration\s+(is\s+)?(done|completed)|register(ed)?\s*(ayyanu|ayya|ayipoy\w*|chesanu|chesaanu|chesa|chesam|done))\b/i;
+const NOT_REGISTERED = /\b(not|nurse|pharmacist|council|ledu|leadu|kaaledu)\b|n't\b/i;
 
 const VOLUNTEERED = [
   ['qualification', /\b(m\.?\s?tech|b\.?\s?tech|ph\.?\s?d|m\.?\s?sc|mba|mca|m\.?\s?pharm)\b/i],
@@ -185,7 +188,7 @@ const VOLUNTEERED = [
 function turnOnce(input, state, campaignId, record) {
   const t = String(input || '').trim();
   // A new promotion in the MIDDLE of the questions keeps the place (2026-12-04: the same question came again and again); a fresh "yes" to it, or a finished chat, starts over.
-  const same = state && (state.campaignId === (campaignId || null) || ((state.key || state.field) && !starts(t)));
+  const same = state && (state.campaignId === (campaignId || null) || ((state.key || state.field || state.resumeAsk) && !starts(t)));
   // a "yes" to a NEW promotion is a fresh application for THIS job (founder 2026-12-08: "candidate kothaga vachina vallu ani anukoni chat cheyyu"): every detail is asked again, once
   const fresh = !same && starts(t);
   const s = same ? { ...state, campaignId: campaignId || null, answers: { ...(state.answers || {}) } } : { campaignId: campaignId || null, key: null, answers: fresh ? {} : { ...((state && state.answers) || {}) } };
@@ -194,6 +197,20 @@ function turnOnce(input, state, campaignId, record) {
   if (record) s.record = record;
   if (record && record.email && s.answers.email === undefined) s.answers.email = record.email;
   const owed = () => (s.key ? ask(s.key, te, s) : '');
+
+  // "I have registered" (founder 2026-12-12): thanked, told we will update them, and the talk goes on
+  if (REGISTERED.test(t) && !NOT_REGISTERED.test(t) && !isQuestion(t)) {
+    if (s.resumeAsk) { s.resumeAsk = false; if (!s.done) s.key = nextKey(s.answers); }
+    s.answers.registered = 'yes';
+    return { reply: `${say(te, 'Thank you for registering. We will update you here about your details and your upcoming interview.', 'Register ayinanduku thanks andi. Mee details, interview gurinchi ikkade update chestamu.')}${s.key ? `\n\n${ask(s.key, te, s)}` : ''}`, state: s };
+  }
+  // the time they will send the resume (asked below): noted for the team, and the questions go on
+  if (s.resumeAsk && !isQuestion(t) && !NOT_INTERESTED.test(t)) {
+    s.resumeAsk = false;
+    s.answers.resumeTime = t.slice(0, 120);
+    if (!s.done) s.key = nextKey(s.answers);
+    return { reply: `${say(te, 'Okay, noted. Our team will check with you then.', 'Sare andi, note chesamu. Aa time ki maa team adugutundi.')}${s.key ? `\n\n${ask(s.key, te, s)}` : ''}`, state: s, handoff: `Education candidate will send the resume later: ${t.slice(0, 120)}` };
+  }
 
   // the promotion's buttons (founder 2026-12-08): "Interested in other dep(artment)" / "Interested in other job" each start their own talk; their next answer is searched
   // in the ATS (the field branch below) and the screening follows. "Interested" and "Not interested" go on as before.
@@ -401,6 +418,12 @@ function turnOnce(input, state, campaignId, record) {
     const later = /\b(later|tarvata|taruvata|not (ready|now|available)|don'?t have|no resume|ledu|leadu|repu|tomorrow)\b|^\s*(no|nope)\s*[.!]*\s*$/i.test(t);
     if (!FILE.test(t) && !later && s.retried !== asked) return { reply: say(te, 'Please send the resume as a PDF or Word file (not a photo). If it is not ready now, reply "later".', 'Resume ni PDF / Word file ga pampandi (photo kaadu). Ippudu ready lekapothe "later" ani pampandi.'), state: { ...s, retried: asked } };
     s.answers.resume = FILE.test(t) ? `sent: ${t.slice(0, 120)}` : 'later';
+    // not now (founder 2026-12-12): ask when they will be free, and give the portal link to register meanwhile
+    if (!FILE.test(t) && later) {
+      s.key = null;
+      s.resumeAsk = true;
+      return { reply: say(te, `Okay. Your resume is not with you right now, so what time will you be free to send it?\nYou can also send it here yourself when it is ready.\n\nPlease register on our TeamLink Job Portal too:\n${REGISTER_LINK}`, `Sare andi. Resume ippudu ready ga ledu kada. Eppudu pampagalaru, mee free time cheppandi; leda ready ayyaka meere ikkade pampandi.\n\nMaa TeamLink Job Portal lo kooda register avvandi:\n${REGISTER_LINK}`), state: s, link: REGISTER_LINK };
+    }
     s.key = nextKey(s.answers);
     if (s.key === 'consent' && s.answers.consent !== undefined) s.key = null;
     const got = FILE.test(t) ? say(te, 'Received your resume.', 'Mee resume andindi andi.') : say(te, 'Okay, please send it here when it is ready.', 'Sare andi, ready ayyaka ikkade pampandi.');

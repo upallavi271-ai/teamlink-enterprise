@@ -28,6 +28,8 @@ function points(text) {
 
 // never "To be honest" / "Nijam cheppalante" (founder 2026-12-12), whoever wrote the reply
 const FILLER = /\b(to be (very |completely )?(honest|frank)( with you)?|honestly( speaking)?|nijam (ga )?cheppalante)\b[,:]?[ \t]*/gi;
-const plain = (text) => String(text || '').replace(FILLER, '').replace(/(^|[.!?•]\s+|\n)([a-z])(?![a-z]*:\/\/)/g, (m, a, c) => a + c.toUpperCase());
+// nor "we cannot guarantee ...": the clause goes
+const NO_GUARANTEE = /(,\s*so\s+)?\b(we|i)\s+(cannot|can ?not|can'?t|do not|don'?t)\s+guarantee\b[^.!?;\n]*[.!;]?[ \t]*|[^.!?;\n]*\bguarantee\s+ivvalem\w*[^.!?;\n]*[.!;]?[ \t]*/gi;
+const plain = (text) => String(text || '').replace(NO_GUARANTEE, (m, so) => (so ? '' : '')).replace(FILLER, '').replace(/^[ \t]*[.!]+[ \t]*/gm, '').replace(/(^|[.!?•]\s+|\n)([a-z])(?![a-z]*:\/\/)/g, (m, a, c) => a + c.toUpperCase());
 
 module.exports = { points, plain };

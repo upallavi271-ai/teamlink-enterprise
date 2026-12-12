@@ -29,7 +29,7 @@ E.reply = async (...a) => { const o = await withFooter(...a); return o && o.repl
   assert.match(seen, /one to three short lines/); assert.match(seen, /Salary: 30,000 per month/); assert.match(seen, /about the job/);
   await E.reply({}, 'explain the job in detail', { model, history: [], job, openJobs: async () => null });
   assert.match(seen, /Up to eight short points/);
-  await E.reply({}, 'what is the salary?', { model, history: [], job: { available: false }, openJobs: async () => null });
+  await E.reply({}, 'what are the timings?', { model, history: [], job: { available: false }, openJobs: async () => null });
   assert.match(seen, /No job description is linked/);
   // the modules document: greeting + name, one question at a time, conditional questions, consent, registration link
   const F = require('../src/omniwa/educationFlow');
@@ -116,7 +116,7 @@ E.reply = async (...a) => { const o = await withFooter(...a); return o && o.repl
   assert.match(E.topicReply('M.Tech pursuing, can I apply?'), /completed M\.Tech/);
   assert.match(E.topicReply('I have only B.Tech, eligible aa?'), /PG|postgraduate/);
   assert.match(E.topicReply('I am a fresher, can I apply?'), /freshers/);
-  assert.match(E.topicReply('do you give job guarantee?'), /cannot guarantee/);
+  assert.match(E.topicReply('do you give job guarantee?'), /share your profile/);
   assert.match(E.topicReply('what documents are needed?'), /CMM/);
   assert.match(E.topicReply('call me'), /call/);
   assert.equal(E.topicReply('what is the salary?'), null);
@@ -502,7 +502,7 @@ ${q}` }];
     assert.match((await run(['Interested'])).out[0].reply, /full name/);
     assert.match((await run(['Not interested'])).out[0].reply, /why you are not interested/);
   }
-  for (const q of ['for which college', 'college name?', 'which is the college', 'ee college andi']) assert.match((await E.reply({}, q, { model, history: [], job, openJobs: async () => null })).reply, /nearby colleges|daggaralo unna colleges/, q);
+  for (const q of ['for which college', 'college name?', 'which is the college', 'ee college andi']) assert.match((await E.reply({}, q, { model, history: [], job, openJobs: async () => null })).reply, /different colleges|vere vere colleges/, q);
   // founder 2026-12-07: a question the AI cannot answer waits in Q&A; the team's answers reach the AI
   {
     const noted = [];
@@ -551,24 +551,24 @@ ${q}` }];
       let sys2 = '';
       const asked2 = { note: (q) => noted2.push(q), search: async () => '' };
       const bad = await E.reply({}, 'tell me about growth in this college', { model: async (s) => { sys2 = s; return { reply: 'You will surely get selected and the salary is guaranteed.' }; }, history: [], job: {}, openJobs: async () => null, asked: asked2 });
-      assert.match(bad.reply, /cannot guarantee/); assert.ok(bad.ctx.handoff); assert.equal(noted2.length, 1);
+      assert.match(bad.reply, /different colleges/); assert.doesNotMatch(bad.reply, /guarantee|honest/i); assert.ok(bad.ctx.handoff); assert.equal(noted2.length, 1);
       assert.ok(sys2.includes('Industry experience is never counted as teaching experience') && sys2.includes('never tell a candidate "you are eligible"'));
       const okay = await E.reply({}, 'tell me about growth in this college', { model: async () => ({ reply: 'We cannot guarantee selection; the college decides after the interview.' }), history: [], job: {}, openJobs: async () => null, asked: asked2 });
       assert.match(okay.reply, /college decides/);
       const tel = await E.reply({}, 'growth ela untundi', { model: async () => ({ reply: 'Meeku pakka job vastundi andi.' }), history: [], job: {}, openJobs: async () => null, asked: asked2 });
-      assert.match(tel.reply, /guarantee ivvalemu/);
+      assert.match(tel.reply, /vere vere colleges/);
       const Kb = require('../src/omniwa/educationKb');
       assert.match(Kb.search('I did B.Tech CSE and M.Tech ECE. Am I eligible for CSE Assistant Professor?'), /verification|verify/i);
       assert.match(Kb.search('I have 5 NPTEL certificates, will they make me eligible'), /do not replace/);
-      assert.match(Kb.search('first confirm my salary then only I will attend the interview'), /cannot guarantee a salary/);
+      assert.match(Kb.search('first confirm my salary then only I will attend the interview'), /fixes the package/);
       assert.match(Kb.search('Do you have Lab Faculty vacancies?'), /no confirmed Lab Faculty opening/);
       // 2026-12-08 dry run: a condition is not a yes, and "can qualify you for" is a promise
       const cond = await E.reply({}, 'Sir first confirm my salary, then only I will attend the interview', { model: async () => ({ reply: 'We cannot guarantee a salary before the interview; the college fixes it.' }), history: [], job: {}, sent: [], state: { done: true, answers: {} }, save: async () => {} });
-      assert.ok(!/schedules your interview/.test(cond.reply) && /cannot guarantee/.test(cond.reply), cond.reply);
+      assert.ok(!/schedules your interview/.test(cond.reply) && /depends on your interview/.test(cond.reply), cond.reply);
       const yes = await E.reply({}, 'I will attend the interview', { model: async () => ({ reply: 'x' }), history: [], job: {}, sent: [], state: { done: true, answers: {} }, save: async () => {} });
       assert.match(yes.reply, /schedules your interview/);
       const qual = await E.reply({}, 'Nenu IT lo 3 years Java developer, teaching ki ravacha?', { model: async () => ({ reply: 'Yes, 3 years Java experience can qualify you for Associate Professor roles.' }), history: [], job: {}, sent: [], state: { done: true, answers: {} }, save: async () => {}, asked: asked2 });
-      assert.match(qual.reply, /guarantee/);
+      assert.match(qual.reply, /different colleges/);
       // 2026-12-08 dry run: a place nobody gave it is never sent; Tenglish loses its accent marks
       const stray = await E.reply({}, 'I want only Hyderabad', { model: async () => ({ reply: 'We will check Hyderabad. If none, we can share other Maharashtra locations.' }), history: [], job: {}, sent: [], state: { done: true, answers: {} }, save: async () => {}, openJobs: async () => null });
       assert.ok(!/Maharashtra/.test(stray.reply) && /noted your location/.test(stray.reply), stray.reply);
@@ -619,7 +619,7 @@ ${q}` }];
     const f1 = Fr.turn('[Document: Ravi_CV.pdf]', m.state, 'k');
     assert.equal(f1.state.key, 'confirm'); assert.match(f1.reply, /Received your resume/); assert.match(f1.handoff, /Ravi_CV.pdf/); assert.match(f1.state.answers.resume, /^sent:/);
     const p1 = Fr.turn('[Photo]', m.state, 'k'); assert.equal(p1.state.key, 'resume'); assert.match(p1.reply, /not a photo/);
-    const l1 = Fr.turn('later', m.state, 'k'); assert.equal(l1.state.key, 'confirm'); assert.equal(l1.state.answers.resume, 'later');
+    const l1 = Fr.turn('later', m.state, 'k'); assert.ok(!l1.state.key && l1.state.resumeAsk); assert.match(l1.reply, /what time[\s\S]*register[\s\S]*careers\?ref=/i); assert.equal(l1.state.answers.resume, 'later'); const l2 = Fr.turn('tomorrow 10 am', l1.state, 'k'); assert.equal(l2.state.key, 'confirm'); assert.match(l2.handoff, /tomorrow 10 am/); const l3 = Fr.turn('I already register', l1.state, 'k'); assert.equal(l3.state.key, 'confirm'); assert.match(l3.reply, /Thank you for registering/);
     const late = Fr.turn('[Document: cv.docx]', { campaignId: 'k', key: null, done: true, answers: { ...a, resume: 'later' } }, 'k');
     assert.match(late.reply, /received your resume/); assert.ok(late.handoff); assert.equal(late.state.answers.resume.slice(0, 5), 'sent:');
   }

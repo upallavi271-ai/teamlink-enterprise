@@ -82,7 +82,7 @@ MCA first class + 2 years | Assistant Professor, MCA department; IT also | None 
 B.Pharm + M.Pharm first class | Assistant Professor, Pharmacy | State Pharmacy Council registration | "You are eligible for pharmacy colleges. Please confirm your Pharmacy Council registration."
 Pharm.D | Pharmacy practice faculty or clinical pharmacist in hospitals | As per Pharmacy Council norms and JD | Capture; recruiter confirms
 ## 5.2 Worked examples
-M.Tech CSE fresher, 2025 pass-out, 74%. Eligible: Assistant Professor CSE. Pitch: "There is an Assistant Professor (CSE) opening in an engineering college. Present offers for freshers are around 3.5-5 LPA, depending on the college and interview." Then ask location and joining time.
+M.Tech CSE fresher, 2025 pass-out, 74%. Eligible: Assistant Professor CSE. Pitch: "There is an Assistant Professor (CSE) opening in an engineering college. Present offers for freshers are about ₹25,000-30,000 a month in Andhra Pradesh and ₹30,000-35,000 (sometimes up to ₹40,000) in Hyderabad, depending on the college and interview." Then ask location and joining time.
 M.Sc Mathematics 62%, no NET, 4 years teaching in an engineering college. Not eligible under UGC norms for a regular post. Ask if AP / TS SET is cleared or PhD is in progress. Save as talent pool with the gap noted.
 PhD (2022) in Mechanical, 9 years teaching, 7 Scopus papers. Total 9 years, post-PhD 4 years, publications above 6: eligible for Associate Professor. Confirm journals are listed and the PhD is from a recognised university.
 PhD, 17 years, Professor for 4 years, 12 publications, 3 PhDs guided, HOD for 6 years. Eligible for Principal and Dean-level posts. Collect details, do not negotiate, hand to senior recruiter.
@@ -203,7 +203,7 @@ Pharma and bulk drugs, chemicals, automotive and auto components, engineering an
 For sales, banking, BPO, retail, logistics, school teaching or any other background, the agent does not reject. It collects the Section 3 core fields, tags the sector "Other" with the candidate's industry, and says: "I have saved your profile. When a matching opening comes from our clients, our recruiter will contact you."
 ## 10.1 Salary guidance
 Profile | What the agent may say
-Fresher M.Tech, Assistant Professor (engineering) | "Present offers for freshers are around 3.5-5 LPA, depending on the college, location and your interview. Only the college confirms the final salary."
+Fresher M.Tech, Assistant Professor (engineering) | "Present offers for freshers are about ₹25,000-30,000 a month in Andhra Pradesh and ₹30,000-35,000 (sometimes up to ₹40,000) in Hyderabad, depending on the college, location and your interview. Only the college confirms the final salary."
 Experienced faculty | "Colleges generally consider a hike on your present salary, based on experience and interview. May I know your present and expected salary?"
 PhD holders, Associate Professor, Professor | "PhD and publications get a clearly better package. The exact figure is discussed by the college after the interview."
 Principal, Dean, Director, CEO, HOD | "For senior positions the package is discussed directly. Our senior recruiter will call you."
@@ -268,11 +268,11 @@ What is Biometric Faculty?
 Biometric is an attendance system, not a job title. We confirm with the college what role and duties they mean before saying anything more.
 ## 11.4 Salary questions
 I am a fresher. What is the salary?
-In some current faculty requirements freshers get about 3.5-5 LPA, based on qualification, subject knowledge, demo and the college. Good performance can get a better package. Only the college confirms the final salary.
+In some current faculty requirements freshers get about ₹25,000-30,000 a month in Andhra Pradesh and ₹30,000-35,000 (sometimes up to ₹40,000) in Hyderabad, based on qualification, subject knowledge, demo and the college. Good performance can get a better package. Only the college confirms the final salary.
 I have 5 years experience. How much salary?
 There is no single fixed salary for experienced faculty. It depends on current salary, expected salary, teaching experience, demo and the college budget. Ask their current CTC and expected CTC.
 Q: First confirm my salary, then only I will attend the interview.
-We cannot guarantee a salary before the interview, because the college fixes the package after the interview. We will look for colleges near their expected salary, and in the interview they can discuss salary with the college.
+The college fixes the package after the interview, based on your experience and performance. We will look for colleges near their expected salary, and in the interview they can discuss salary with the college.
 I need at least 50,000. Can you get it?
 Note the expected salary (ask monthly or yearly, fixed or negotiable). We look for openings in that range and can ask the college; never say "we will surely get you 50,000".
 Is salary negotiable? / Can you negotiate?
