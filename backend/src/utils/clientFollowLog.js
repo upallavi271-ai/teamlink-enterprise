@@ -614,7 +614,7 @@ async function otherCandidateLines(where, take = 2000) {
 }
 const publicCand = (e, labels) => ({
   id: e.id, byId: e.byId || e.creditId || null, onDate: e.onDate, note: e.note, topic: e.topic || null, byName: e.byName || null, byRole: e.byRole || null, createdAt: e.createdAt,
-  source: e.source || 'manual', applicationId: e.applicationId || null, requirementLabel: e.applicationId ? (labels[e.applicationId] || null) : null,
+  source: e.source || 'manual', applicationId: e.applicationId || null, editedBy: e.editedBy || null, movedFrom: e.movedFrom || null, requirementLabel: e.applicationId ? (labels[e.applicationId] || null) : null,
 });
 
 async function candidateList(user, { candidateId }) {
@@ -634,13 +634,64 @@ async function candidateList(user, { candidateId }) {
     status: 200,
     body: {
       candidate: cand, client: { id: null, name: cand.name }, requirement: null,
-      entries: (await withCallBacks(all.map((e) => publicCand(e, labels)))).map((e) => ({ ...e, byRole: e.byRole || roleById[e.byId] || null })),
+      entries: (await withCallBacks(all.map((e) => publicCand(e, labels)))).map((e) => ({ ...e, canEdit: mayEditCand(user, e, scope), byRole: e.byRole || roleById[e.byId] || null })),
       people: [...new Set(all.map((e) => e.byName).filter(Boolean))].sort(),
       // the "Who" list: Me (a recruiter) · Everyone (team) and each recruiter by name (a TL) · everyone who wrote (Manager, Admin)
       whoMode: scope.mode, whoPeople: scope.people,
       lastOn: all.length ? all[0].onDate : null, canAdd: mayWrite(user), today: istToday(),
     },
   };
+}
+
+// WHO CHANGES A CANDIDATE'S LINE (founder 2026-12-11: "oka profile ki cheyyabiyi inkoka profile ki followup add chesthey, edit option kuda
+// vundali"): who wrote it, their TL, the BDE TL and Admin. A logged call and a finished task are facts, not typed: they stay.
+const mayEditCand = (user, e, scope) => (e.source || 'manual') === 'manual' && (mayManage(user) || e.byId === user.id || (scope.mode === 'team' && scope.ids.has(e.byId)));
+// the words, the day, the call-back day, and the profile it belongs to (toCandidateId = the right one)
+async function candidateUpdate(user, id, body) {
+  const cand = await candidateFor(user, body.candidateId);
+  if (!cand) return { status: 404, body: { error: 'This candidate is outside your area.' } };
+  const key = `${CPREFIX}${cand.id}.${String(id)}`;
+  const row = await prisma.appSetting.findUnique({ where: { key } });
+  const e = row ? parse(row) : null;
+  if (!e) return { status: 404, body: { error: 'This follow-up was not found.' } };
+  const scope = await require('./followUpScope').candidateListScope(user); // eslint-disable-line global-require
+  if (!mayWrite(user) || !mayEditCand(user, e, scope)) return { status: 403, body: { error: 'Only the person who wrote it, or their TL, can change this follow-up.' } };
+  const note = String(body.note === undefined ? e.note : body.note).trim().slice(0, 2000);
+  if (note.length < 3) return { status: 400, body: { error: 'Write what happened in the follow-up (at least 3 letters).' } };
+  const onDate = String(body.onDate || e.onDate || '').trim();
+  if (!YMD.test(onDate)) return { status: 400, body: { error: 'Pick the date of the follow-up.' } };
+  if (onDate > istToday()) return { status: 400, body: { error: 'The date cannot be in the future.' } };
+  const remindOn = body.remindOn === undefined ? undefined : String(body.remindOn || '').trim();
+  if (remindOn && !YMD.test(remindOn)) return { status: 400, body: { error: 'Pick the day to call back.' } };
+  let to = cand;
+  let { applicationId } = e;
+  if (body.toCandidateId && String(body.toCandidateId) !== cand.id) {
+    to = await candidateFor(user, body.toCandidateId);
+    if (!to) return { status: 404, body: { error: 'That profile is outside your area. Pick one of your candidates.' } };
+    // the newest requirement of that person this login works on
+    const app = await prisma.application.findFirst({ where: { AND: [{ candidateId: to.id }, S.applicationWhere(user)] }, orderBy: { createdAt: 'desc' }, select: { id: true } });
+    applicationId = app ? app.id : null;
+  }
+  const moved = to.id !== cand.id;
+  const FR = require('./followUpReminders'); // eslint-disable-line global-require
+  const had = (await FR.daysOfEntries([e.id]).catch(() => new Map())).get(e.id);
+  const next = { ...e, candidateId: to.id, applicationId, note, onDate, editedBy: user.name || null, editedAt: new Date().toISOString(), ...(moved ? { movedFrom: cand.name } : {}) };
+  const data = { value: JSON.stringify(next), updatedById: user.id, updatedByName: user.name || null };
+  if (moved) {
+    await prisma.$transaction([prisma.appSetting.create({ data: { key: `${CPREFIX}${to.id}.${e.id}`, ...data } }), prisma.appSetting.delete({ where: { key } })]);
+  } else {
+    await prisma.appSetting.update({ where: { key }, data });
+  }
+  const day = remindOn === undefined ? (had && had.open ? had.remindOn : null) : remindOn || null;
+  if (moved || remindOn !== undefined || note !== e.note) await FR.redo(next, day).catch(() => null);
+  const audit = { userId: user.id, actorName: user.name || null, entity: 'Candidate', fieldLabel: 'Follow-up' };
+  if (moved) {
+    await logAudit({ ...audit, action: 'Follow-up moved to another profile', entityId: cand.id, fromValue: cand.name, toValue: to.name, reason: note.slice(0, 300) });
+    await logAudit({ ...audit, action: 'Follow-up moved here from another profile', entityId: to.id, fromValue: cand.name, toValue: to.name, reason: note.slice(0, 300) });
+  } else {
+    await logAudit({ ...audit, action: 'Candidate follow-up changed', entityId: cand.id, fromValue: String(e.note).slice(0, 300), toValue: note.slice(0, 300) });
+  }
+  return { status: 200, body: { ok: true, message: moved ? `Moved to ${to.name}.` : 'Saved.' } };
 }
 
 async function candidateAdd(user, body) {
@@ -942,4 +993,4 @@ async function overviewLines(user, q = {}) {
 }
 
 module.exports = { overviewLines, workStatusFromFacts, workStatuses, requirementFacts,
-  update, remove, setStatus, WORK_STATUSES, teamExportRows, exportRows, simplePreview, simpleCommit, parseSimpleSheet, candidateList, candidateAdd, teamHistory, list, add, importPreview, importCommit, parseSheet, leadingDate, matcher, mayWrite, mayImport, PREFIX };
+  update, remove, setStatus, WORK_STATUSES, teamExportRows, exportRows, simplePreview, simpleCommit, parseSimpleSheet, candidateList, candidateAdd, candidateUpdate, teamHistory, list, add, importPreview, importCommit, parseSheet, leadingDate, matcher, mayWrite, mayImport, PREFIX };

@@ -32,6 +32,7 @@ import MissedItemsBox from '../MissedItemsBox.jsx';
 import { BdeWorkspace } from '../clients/ClientBusiness.jsx';
 import DashboardOfPicker from './DashboardOfPicker.jsx'; // Super Admin: see another login's dashboard (2026-11-10)
 import RemindersGoingOutCard from '../reminders/RemindersGoingOutCard.jsx'; // "Reminders going out": the scheduled messages to candidates, today and tomorrow (2026-11-20)
+import DeptHome from './DeptHome.jsx'; // the departments on top, everything of the picked one under them (founder 2026-12-11)
 import DashGlance, { CandidatePick } from './DashGlance.jsx'; // one candidate / one client: the whole picture at the top (founder 2026-12-09)
 import ReqFilterRow, { REQ_FILTER_KEYS, REQ_ROW_KEYS } from './ReqFilterRow.jsx'; // the Requirements page's filters (founder 2026-12-09)
 import CandFilterRow, { CAND_KEYS, CAND_PREFIX } from './CandFilterRow.jsx'; // the Candidates page's filters (founder 2026-12-09)
@@ -547,6 +548,22 @@ export default function AtsHome() {
     if (eduTeam) p.set('eduTeam', eduTeam); else p.delete('eduTeam');
     setSp(p, { replace: true });
   };
+  // a department card picked (and, under it, a month): the same filters as above, so everything on the page follows
+  const pickCard = (v) => {
+    const p = new URLSearchParams(sp);
+    const [d, t] = String(v || '').split(':');
+    if (d) p.set('department', d); else p.delete('department');
+    if (t) p.set('eduTeam', t); else p.delete('eduTeam');
+    setSp(p);
+  };
+  const pickMonth = (m) => setF(m ? { ...f, range: 'custom', from: m.from, to: m.to } : { ...f, range: 'all', from: '', to: '' });
+  const monthPicked = (() => {
+    if (f.range !== 'custom' || !f.from || !f.to) return null;
+    const last = new Date(Date.UTC(+f.from.slice(0, 4), +f.from.slice(5, 7), 0)).toISOString().slice(0, 10);
+    const whole = f.from.endsWith('-01') && f.to === last;
+    const day = (v, o) => new Date(`${v}T00:00:00`).toLocaleDateString('en-GB', o);
+    return { key: whole ? f.from.slice(0, 7) : '', label: whole ? day(f.from, { month: 'short', year: 'numeric' }) : `${day(f.from, { day: 'numeric', month: 'short', year: 'numeric' })} to ${day(f.to, { day: 'numeric', month: 'short', year: 'numeric' })}` };
+  })();
   const pickDept = (d) => { const have = csvToList(f.department); setF({ ...f, department: listToCsv(have.includes(d) ? have.filter((x) => x !== d) : [...have, d]) }); };
   // THE DEPARTMENT CHOOSER (user, 2026-10-05): only when the login has 2+
   // departments (or one is already picked, so it can be cleared).
@@ -671,6 +688,35 @@ export default function AtsHome() {
     </>
   );
 
+  // ONE PLACE (founder 2026-12-11, Sir: "multiple cards, multiple filters lo ki vellalanukovatledhu"): the page opens on one line and one list;
+  // the boxes of before are one press away (All details)
+  const [view, setView0] = useState(() => { try { return localStorage.getItem('atsd_view') || 'one'; } catch { return 'one'; } });
+  const setView = (v) => { setView0(v); try { localStorage.setItem('atsd_view', v); } catch { /* this visit only */ } };
+  const onePlace = view === 'one' && !!(data && data.flow);
+  // what is found in the search bar opens right here: the whole picture of that one on top, and the line and the list follow it
+  const datesBefore = useRef(null);
+  const closeFound = (k) => {
+    const p = new URLSearchParams(sp);
+    p.delete(k);
+    (datesBefore.current || []).forEach(([d, v]) => { if (v) p.set(d, v); else p.delete(d); });
+    datesBefore.current = null;
+    setSp(p, { replace: true });
+  };
+  const openFound = (row, t) => {
+    const to = { candidate: ['candidateId', t.id], requirement: ['requirementId', t.id], client: ['clientId', t.id], recruiter: ['recruiterId', t.id], bde: ['bdeId', t.id], tl: ['tl', `u:${t.id}`] }[t.kind];
+    if (!to) return false;
+    setSp((prev) => {
+      const p = new URLSearchParams(prev);
+      ['candidateId', 'requirementId', 'clientId', 'recruiterId', 'bdeId', 'tl', 'recruiter', 'bde', 'reqPlace', 'clientPlace'].forEach((k) => p.delete(k));
+      p.set(to[0], to[1]);
+      // everything of it, whatever the dates picked; the dates come back when it is closed
+      if (['candidate', 'requirement'].includes(t.kind)) { if (!prev.get('candidateId') && !prev.get('requirementId')) datesBefore.current = ['range', 'from', 'to'].map((k) => [k, p.get(k)]); p.set('range', 'all'); p.delete('from'); p.delete('to'); }
+      return p;
+    }, { replace: false });
+    setOneCand(t.kind === 'candidate' ? { id: t.id, name: row.title || row.name || 'Candidate' } : null);
+    return true;
+  };
+
   // A RECRUITER'S PAGE (founder 2026-12-11: "clumsy ga undi, vaallaki ardham kaadu"): the date and one Filters button on top, the three filter cards
   // only when asked for (or when one of them is in use)
   // ... and a TEAM LEAD'S page (founder 2026-12-11, the same words; TlHome.jsx)
@@ -680,7 +726,8 @@ export default function AtsHome() {
   // ... and, the same day, every login's ("andhari logins ... vallaki kuda inthey simple ga kanipincheylaaga design cheyyu")
   const teamLead = simple && (data ? data.layout === 'tl' : user.atsRole === 'TL');
   const filtersOn = Object.keys({ ...extra, ...fp }).filter((k) => !['range', 'from', 'to'].includes(k) && ({ ...extra, ...fp })[k]).length;
-  const showFilters = filtersOpen || filtersOn > 0 || f.range === 'custom';
+  // one place: the filter boxes come only when asked for (founder 2026-12-11: "innni filters lo ki vellalanukovatledhu")
+  const showFilters = filtersOpen || (!onePlace && filtersOn > 0) || (f.range === 'custom' && !(onePlace && f.from && f.to)); // a month picked on the page itself asks for no boxes
   const filterCards = (
     <>
         {/* THE FILTERS IN THREE NEAT CARDS, one look: the name above each box, boxes in straight columns (founder 2026-12-10: "ekkada kuda
@@ -712,7 +759,7 @@ export default function AtsHome() {
   if (!data || !data.v3) {
     return (
       <div className="atsd ahome av4-page">
-        <DashSearchBar />
+        <DashSearchBar onPick={openFound} />
         <header className="av4-head">
           <div className="av4-head-l">
             <h1>
@@ -727,9 +774,15 @@ export default function AtsHome() {
             <select aria-label="Dates" value={f.range || ''} onChange={(e) => setF({ ...f, range: e.target.value, from: '', to: '' })}>
               {RANGES.map(([v, l]) => <option key={v} value={v}>{v === 'custom' ? 'Choose dates' : l}</option>)}
             </select>
-            {filtersOn > 0
-              ? <button type="button" className="btn" onClick={() => { clearAll(); setFiltersOpen(false); }}>Clear filters ({filtersOn})</button>
-              : <button type="button" className="btn" aria-expanded={showFilters} onClick={() => setFiltersOpen(!filtersOpen)}>{filtersOpen ? 'Hide filters' : 'Filters'}</button>}
+            {data && data.flow && (
+              <span className="onep-view" role="group" aria-label="How to see the dashboard">
+                <button type="button" className={onePlace ? 'is-on' : ''} aria-pressed={onePlace} onClick={() => setView('one')}>One place</button>
+                <button type="button" className={onePlace ? '' : 'is-on'} aria-pressed={!onePlace} onClick={() => setView('all')}>All details</button>
+              </span>
+            )}
+            {filtersOn > 0 && <button type="button" className="btn" onClick={() => { clearAll(); setOneCand(null); setFiltersOpen(false); }}>Clear filters ({filtersOn})</button>}
+            {(onePlace || !filtersOn)
+              && <button type="button" className="btn" aria-expanded={showFilters} onClick={() => setFiltersOpen(!filtersOpen)}>{filtersOpen ? 'Hide filters' : 'Filters'}</button>}
             {can(user, 'ats', 'candidates', 'Add Candidate', 'create') && !asUser && <Link className="btn" to="/candidates?add=1">Add candidate</Link>}
             {(!simple || teamLead) && showDept && (
               <MultiSelect label="Department" allLabel={deptAllText} value={joinDeptValue(f.department, extra.eduTeam)} onChange={pickDeptTeams} options={deptOptionsWithTeams(deptList.map((o) => ({ value: o.value, label: deptText(o) })), { show: hasEduTeams })} />
@@ -749,24 +802,25 @@ export default function AtsHome() {
             : null)}
           clientId={f.clientId && !String(f.clientId).includes(',') ? String(f.clientId) : null}
           requirementId={extra.requirementId && !String(extra.requirementId).includes(',') ? String(extra.requirementId) : null}
-          onCloseReq={() => dropExtra('requirementId')}
-          onCloseCand={() => { setOneCand(null); if (extra.candidateId) dropExtra('candidateId'); }}
+          onCloseReq={() => closeFound('requirementId')}
+          onCloseCand={() => { setOneCand(null); if (extra.candidateId) closeFound('candidateId'); }}
           onCloseClient={() => setF({ ...f, clientId: '' })}
           onOpenProfile={(id) => setCand({ candidateId: id })}
         />
         {/* the "Updates & reports" panel is gone from here (founder 2026-11-27): every update pops up on screen instead (UpdatesPopupStack), the bell keeps them */}
         {ofBanner}
-        {(f.department || extraChips.length > 0) && (
+        {((f.department && !onePlace) || extraChips.length > 0) && (
           <div className="av4-chips">
-            {f.department && <button type="button" className="btn btn-sm ah-dept-all" onClick={() => setF({ ...f, department: '' })}>✕ All departments</button>}
-            {f.department && <span className="small-muted">Everything below is {deptName} only.</span>}
+            {f.department && !onePlace && <button type="button" className="btn btn-sm ah-dept-all" onClick={() => setF({ ...f, department: '' })}>✕ All departments</button>}
+            {f.department && !onePlace && <span className="small-muted">Everything below is {deptName} only.</span>}
             {extraChips}
           </div>
         )}
         {error && <div className="notice red">{error}</div>}
         {!data && !error && <div className="small-muted">Loading your dashboard…</div>}
         {!asUser && !boss && !(user && user.dailyReports) && <TeamReportCard user={user} />}
-        {data && (
+        {data && onePlace && !oneCand && !(extra.candidateId && !String(extra.candidateId).includes(',')) && <DeptHome data={data} layout={data.layout} params={params} listUrl={LIST_URL} reload={reload} loading={loading} onPick={pickCard} onMonth={pickMonth} range={monthPicked} onSaved={() => { fresh.current = true; setReload((n) => n + 1); }} />}
+        {data && !onePlace && (
           <AtsV4
             data={carry ? { ...data, carryOver: carry } : data}
             params={params}

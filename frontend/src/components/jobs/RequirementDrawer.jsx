@@ -1,3 +1,4 @@
+import Story from '../ats/Story.jsx'; // what happened, now, next (founder 2026-12-11)
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api from '../../api';
@@ -99,6 +100,7 @@ export default function RequirementDrawer({ row: r, onClose, onAssign, actions, 
             </div>
           )}
 
+          <Story kind="requirement" id={r.id} />
           <div className="reqdrw-grid">
           <div className="reqdrw-col">
           <div className="req360-sec">

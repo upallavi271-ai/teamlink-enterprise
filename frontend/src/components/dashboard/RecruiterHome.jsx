@@ -119,9 +119,9 @@ export default function RecruiterMain({ widgets, notes, params, reload, onDrill,
       </div>
       {profiles && (
         <div className="rh-block">
-          <Panel title={`My profiles ${profiles.word}`} sub="Unique: one client only. Repeated: the same profile with more than one client." icon="users">
+          <Panel title={`My profiles ${profiles.word}`} sub="Unique: one client only. Same client again: sent again to the same client. Multiple clients: with more than one client." icon="users">
             <PictureCounts
-              g={{ cards: [['unique', 'Unique profiles', 'green'], ['repeat', 'Repeated profiles', 'yellow'], ['sel', 'Selected', 'green'], ['rej', 'Rejected', 'red']].map(([k, label, tone]) => ({ key: k, label, tone, value: card(profiles, k).v, drill: card(profiles, k).drill })) }}
+              g={{ cards: [['unique', 'Unique profiles', 'green'], ['again', 'Same client again', 'yellow'], ['repeat', 'Multiple clients', 'yellow'], ['sel', 'Selected', 'green'], ['rej', 'Rejected', 'red']].map(([k, label, tone]) => ({ key: k, label, tone, value: card(profiles, k).v, drill: card(profiles, k).drill })) }}
               onDrill={onDrill}
             />
           </Panel>

@@ -893,7 +893,8 @@ export default function AtsV4({
   const pt = params && params.recruiterId && profilesW && profilesW.total;
   const recTiles = pt && pt.unique && pt.repeat ? [
     { id: 'prof-unique', label: `Unique profiles ${profilesW.word}`, value: pt.unique.v, drill: pt.unique.drill, sub: 'with one client only', zero: 'None', help: 'People this recruiter put forward, who are with one client only' },
-    { id: 'prof-repeat', label: `Repeated profiles ${profilesW.word}`, value: pt.repeat.v, drill: pt.repeat.drill, sub: 'with more than one client', zero: 'None', help: 'People this recruiter put forward, who are with two or more clients' },
+    ...(pt.again && pt.again.v ? [{ id: 'prof-again', label: `Same client again ${profilesW.word}`, value: pt.again.v, drill: pt.again.drill, sub: 'sent again to the same client', help: 'People this recruiter sent again to the same client' }] : []),
+    { id: 'prof-repeat', label: `Multiple clients ${profilesW.word}`, value: pt.repeat.v, drill: pt.repeat.drill, sub: 'with more than one client', zero: 'None', help: 'People this recruiter put forward, who are with two or more clients' },
   ] : [];
   const after = tiles.findIndex((t) => t.id === 'people' || t.id === 'added-range') + 1;
   const topTiles = [...tiles.slice(0, after), ...recTiles, ...tiles.slice(after), ...(lead ? teamTiles : [])];

@@ -4,9 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import RecruiterHistory from '../ats/RecruiterHistory.jsx';
 import TlHistory from '../ats/TlHistory.jsx';
 import BdeHistory from '../ats/BdeHistory.jsx';
-import ClientHistory from '../ats/ClientHistory.jsx';
-import HistoryTab from '../ats/HistoryTab.jsx';
-import CandidateHistory from '../ats/CandidateHistory.jsx';
+import { GlanceOne } from '../dashboard/DashGlance.jsx'; // everything about one: the facts, what happened, now, next, the complete history (2026-12-11)
 import {
   getDrawerList, hostMounted, mountHost, parseOpen, parseTarget, targetKey, useHistoryOpener,
 } from './historyOpen.jsx';
@@ -21,11 +19,13 @@ import './search.css';
 // One host, mounted once in the page frame (Shell.jsx), serves the Search page, the dashboard bar, the top-bar typeahead and every name link
 // (<HLink>). The History components are the ones the full pages use, so there is one set of screens.
 // ---------------------------------------------------------------------------
-const TITLE = { recruiter: 'Recruiter history', tl: 'Team history', bde: 'BDE history', candidate: 'Candidate history', client: 'Client history', requirement: 'Requirement history' };
+const TITLE = { recruiter: 'Recruiter history', tl: 'Team history', bde: 'BDE history', candidate: 'Candidate', client: 'Client', requirement: 'Requirement' };
 const FULL = {
   recruiter: (id) => `/ats/history/recruiter/${id}`, tl: (id) => `/ats/history/tl/${id}`, bde: (id) => `/ats/history/bde/${id}`, candidate: (id) => `/ats/history/candidate/${id}`,
   client: (id) => `/clients/${id}?tab=history`, requirement: (id) => `/requirements/${id}?tab=history`,
 };
+// where the work on it is done (edit, move to the next step ...)
+const PAGE = { candidate: (id) => `/candidates/${id}`, client: (id) => `/clients/${id}`, requirement: (id) => `/requirements/${id}` };
 
 export default function HistoryDrawerHost() {
   const location = useLocation();
@@ -72,7 +72,7 @@ export default function HistoryDrawerHost() {
       <aside className="hxd-panel" role="dialog" aria-modal="true" aria-label={TITLE[target.kind]} ref={panel} tabIndex={-1}>
         <div className="hxd-bar">
           <button type="button" className="hxd-x hxd-back-arrow" onClick={close} aria-label="Back to the results">←</button>
-          <div className="hxd-title"><span className="hxd-kind">{TITLE[target.kind]}</span><b>{heading}</b></div>
+          <div className="hxd-title"><span className="hxd-kind">{TITLE[target.kind]}</span>{heading !== TITLE[target.kind] && <b>{heading}</b>}</div>
           {hasNav && (
             <div className="hxd-nav">
               <button type="button" className="btn btn-sm" onClick={() => go(-1)} disabled={nav.idx <= 0} aria-label="Previous result">‹ Previous</button>
@@ -80,16 +80,15 @@ export default function HistoryDrawerHost() {
               <button type="button" className="btn btn-sm" onClick={() => go(1)} disabled={nav.idx >= nav.rows.length - 1} aria-label="Next result">Next ›</button>
             </div>
           )}
-          <Link className="btn btn-sm" to={FULL[target.kind](target.id) + (focus ? `${target.kind === 'client' ? '&' : '?'}focus=${encodeURIComponent(focus)}` : '')} onClick={() => { /* a plain navigation: the drawer is left behind with the page */ }}>Open as a full page</Link>
+          {!PAGE[target.kind] && <Link className="btn btn-sm" to={FULL[target.kind](target.id) + (focus ? `${target.kind === 'client' ? '&' : '?'}focus=${encodeURIComponent(focus)}` : '')} onClick={() => { /* a plain navigation: the drawer is left behind with the page */ }}>Open as a full page</Link>}
+          {PAGE[target.kind] && <Link className="btn btn-sm" to={PAGE[target.kind](target.id)}>Open the full page</Link>}
           <button type="button" className="btn btn-sm btn-primary hxd-x" onClick={close} aria-label="Close the history">Close ✕</button>
         </div>
         <div className="hxd-body" data-testid="history-drawer-body">
           {target.kind === 'recruiter' && <RecruiterHistory key={target.id} personId={target.id} embedded />}
           {target.kind === 'tl' && <TlHistory key={target.id} personId={target.id} embedded />}
           {target.kind === 'bde' && <BdeHistory key={target.id} personId={target.id} embedded />}
-          {target.kind === 'candidate' && <CandidateHistory key={target.id} candidateId={target.id} embedded />}
-          {target.kind === 'client' && <ClientHistory key={target.id} clientId={target.id} />}
-          {target.kind === 'requirement' && <HistoryTab key={target.id} requirementId={target.id} />}
+          {['candidate', 'client', 'requirement'].includes(target.kind) && <GlanceOne key={target.id} kind={target.kind} id={target.id} name={nav && nav.row ? heading : ''} bare focus={focus} />}
         </div>
       </aside>
     </div>,

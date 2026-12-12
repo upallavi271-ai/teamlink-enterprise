@@ -1,0 +1,278 @@
+// ---------------------------------------------------------------------------
+// THE DASHBOARD BY DEPARTMENT (founder 2026-12-11: "cards badulu departments pettu ... oka department click chesthe aa department lo ey month,
+// entha mandhi clients, reqs, candidates, selected, joined, dropped, rejected, will join, repeated, unique, TL, recruiters, locations, agreements
+// mottham akkade kanipinchali; in detail ga kavalante maathrame migatha modules").
+//   cards(...)  one card per department (Education also as Team A and Team B): clients, open requirements, candidates, joined
+//   parts(...)  what is under the picked department: month by month, team leads and recruiters, clients with their agreement and place,
+//               requirements, places, unique / repeated
+// Picking a department is the dashboard's own Department filter, so a card and the page it opens are the same numbers; every number under it
+// counts the rows of the number on top (its own list), so they add up. Read only.
+//   A list id made here:  dp~<group>~<key>~<number>   (group: mon = month, rec / tl / bde = person, cl = client, rq = requirement, pl = place)
+// ---------------------------------------------------------------------------
+const prisma = require('../db');
+const V = require('./atsVocab');
+const NA = require('./nextAction');
+
+const EDU = /^education$/i;
+const HR = /^hr$/i;
+// what the cards are called, in the founder's order; any other department after them, HR last
+const ORDER = ['education', 'medical', 'nonitmedical', 'manufacturing', 'it', 'nonit', 'bde'];
+const keyOf = (d) => String(d || '').toLowerCase().replace(/[^a-z]/g, '');
+const rankOf = (d) => { if (HR.test(d)) return 99; if (d === '__none__') return 98; const i = ORDER.indexOf(keyOf(d)); return i < 0 ? 50 : i; };
+
+const people = (list) => new Set(list.map((x) => x.a.candidateId || x.a.id)).size;
+const isClientRow = (x) => !x.internal && x.a.requirement && x.a.requirement.clientId;
+// the clients of a department: everyone with a requirement or a candidate in it
+function clientIdsOf(sel, reqs, isTest) {
+  const out = new Set();
+  sel.forEach((x) => { if (!x.pre && isClientRow(x) && !isTest(x.a.requirement.client && x.a.requirement.client.name)) out.add(x.a.requirement.clientId); });
+  reqs.forEach((r) => { if (!r.internal && r.clientId && r.status !== 'DRAFT' && !isTest(r.client && r.client.name)) out.add(r.clientId); });
+  return out;
+}
+
+// ---- the cards -----------------------------------------------------------------------------------------------------------------------------
+function cards(H, c, b, k, choices, mine) {
+  if (c.layout === 'recruiter') return [];
+  const list = (choices || []).filter((d) => d.count > 0 || d.jobs > 0 || d.every > 0);
+  const hasTeams = k.all.some((x) => x.isEdu && x.eduTeam);
+  const items = [];
+  [...list].sort((x, y) => rankOf(x.value) - rankOf(y.value) || y.count - x.count).forEach((d) => {
+    items.push({ value: d.value, label: d.label, department: d.value, eduTeam: '' });
+    if (hasTeams && EDU.test(d.value)) ['A', 'B'].forEach((t) => items.push({ value: `${d.value}:${t}`, label: `${d.label} Team ${t}`, department: d.value, eduTeam: t }));
+  });
+  if (items.length < 2) return [];
+  if (list.length > 1) items.unshift({ value: '', label: 'All departments', department: '', eduTeam: '' });
+  // this page's filters with another department: the same rows its own page shows
+  const numbersOf = (it) => {
+    const f = {};
+    const own = Object.getOwnPropertyDescriptors(c.f);
+    Object.keys(own).filter((n) => !['__noInt', 'department', 'eduTeam'].includes(n)).forEach((n) => Object.defineProperty(f, n, own[n]));
+    if (it.department) f.department = it.department;
+    if (it.eduTeam) f.eduTeam = it.eduTeam;
+    if (H.hidesInternal(c.user, c.filterLayout || c.layout, f)) Object.defineProperty(f, '__noInt', { value: true, enumerable: false });
+    const sel = k.all.filter((x) => H.rowMatches(x, f));
+    const reqs = k.w.reqs.filter((r) => H.reqMatches(k.w, r, f));
+    const added = H.rangedOf(c) ? sel.filter((x) => H.addedIn(x, c.period, k.sheet)) : sel.filter((x) => !x.pre);
+    return [
+      ['Clients', clientIdsOf(sel, reqs, H.isTest).size],
+      ['Open requirements', reqs.filter(H.isLiveReq).length],
+      [H.rangedOf(c) ? 'Candidates added' : 'Candidates', people(added)],
+      ...(mine ? [] : [['Joined', sel.filter((x) => H.joinedSince(x, c.period.from, c.period.to, c.period.key === 'all')).length]]),
+    ];
+  };
+  const picked = c.f.department || '';
+  const teams = c.f.eduTeam || '';
+  return items.map((it) => ({ value: it.value, label: it.label, on: it.department === picked && it.eduTeam === teams, n: numbersOf(it) }));
+}
+
+// ---- the lists behind the line of numbers that the dashboard did not have yet ------------------------------------------------------------
+async function sets(H, c, b, k) {
+  const recs = await H.droppedRecords();
+  const recById = new Map(recs.map((r) => [r.applicationId, r]));
+  k.recById = recById;
+  k.dropDay = (x) => H.dropDayOf(x, recById);
+  const dropped = k.sel.filter((x) => !x.pre && (recById.has(x.a.id) || (x.a.joiningStatus === 'Dropped' && !H.JOINED.includes(x.a.stage))))
+    .filter((x) => !H.rangedOf(c) || H.dayIn(k.dropDay(x), c.period));
+  const dropExtra = (x) => (recById.has(x.a.id) ? H.dropExtra(recById.get(x.a.id)) : H.nojoinExtra(k.dropDay(x)));
+  H.addSet(b, 'dp-drop', { kind: 'app', title: `Dropped ${c.word}`, ids: dropped.map((x) => x.a.id), extra: new Map(dropped.map((x) => [x.a.id, dropExtra(x)])) });
+  const everyone = k.sel.filter((x) => !x.pre);
+  H.addSet(b, 'dp-cand', { kind: 'app', title: 'Candidates', ids: everyone.map((x) => x.a.id) });
+  const ids = [...clientIdsOf(k.sel, k.reqs, H.isTest)];
+  const open = new Map();
+  k.openJobs.forEach((r) => { if (r.clientId) open.set(r.clientId, (open.get(r.clientId) || 0) + 1); });
+  const rows = ids.length ? await H.chunked(ids, (part) => prisma.client.findMany({ where: { id: { in: part } }, select: { id: true, name: true, agreementStatus: true, agreementEnd: true, bdeOwner: true } })) : [];
+  k.deptClients = rows.filter((x) => !H.isTest(x.name)).map((x) => ({
+    id: x.id, name: x.name, status: x.agreementStatus, agreement: V.agreementStatusLabel(x.agreementStatus), end: x.agreementEnd || null, owner: x.bdeOwner || null, openJobs: open.get(x.id) || 0,
+  })).sort((x, y) => y.openJobs - x.openJobs || String(x.name).localeCompare(String(y.name)));
+  H.addSet(b, 'dp-clients', { kind: 'client', title: 'Clients', rows: k.deptClients.map(({ status, end, ...r }) => ({ ...r, owner: H.seesBde(c) ? r.owner : null })) }); // eslint-disable-line no-unused-vars
+  return { cand: people(everyone), drop: dropped.length, clients: k.deptClients.length };
+}
+
+// ---- what is under the numbers --------------------------------------------------------------------------------------------------------------
+const KINDS = ['cand', 'proc', 'sent', 'iv', 'sel', 'will', 'join', 'drop', 'rej'];
+const placeKey = (s) => String(s || '').replace(/~/g, ' ');
+async function parts(H, b) {
+  const { c, k } = b.kx;
+  const noPeople = b.layout === 'bde'; // the BDE team sees no recruiter / team lead names
+  const seesBde = H.seesBde(c);
+  const blind = require('./agreementPrivacy').blindTo(c.user); // eslint-disable-line global-require
+  // the lists of the numbers on top: what every table below counts
+  const flow = (b.flow || []).filter((x) => KINDS.includes(x.key) || x.key === 'add').map((x) => ({ key: x.key === 'add' ? 'cand' : x.key, label: x.label, set: b.sets.get(x.drill) }))
+    .filter((x) => x.set && x.set.kind === 'app');
+  const rowsOf = new Map(flow.map((x) => [x.key, x.set.ids.map((id) => k.w.byId.get(id)).filter(Boolean)]));
+  const places = await require('./clientPlaces').all(); // eslint-disable-line global-require
+  const placeOfReq = new Map();
+  const placeOf = (r) => { if (!r) return H.NO_PLACE; if (!placeOfReq.has(r.id)) placeOfReq.set(r.id, H.reqPlaceText(r, places)); return placeOfReq.get(r.id); };
+  const reqOf = (x) => k.w.reqById.get(x.a.requirementId) || x.a.requirement || null;
+  const groupers = {
+    rec: (x) => x.who && x.who.recruiter && x.who.recruiter.key, tl: (x) => x.who && x.who.tl && x.who.tl.key, bde: (x) => !x.internal && x.who && x.who.bde && x.who.bde.key,
+    cl: (x) => isClientRow(x) && x.a.requirement.clientId, rq: (x) => x.a.requirementId, pl: (x) => placeKey(placeOf(reqOf(x))),
+  };
+  const by = {};
+  Object.entries(groupers).forEach(([g, key]) => {
+    by[g] = new Map();
+    rowsOf.forEach((list, kind) => list.forEach((x) => {
+      const v = key(x);
+      if (!v) return;
+      if (!by[g].has(v)) by[g].set(v, {});
+      const o = by[g].get(v);
+      (o[kind] = o[kind] || []).push(x);
+    }));
+  });
+  const count = (o) => Object.fromEntries(Object.entries(o || {}).map(([kind, list]) => [kind, kind === 'cand' ? people(list) : list.length]));
+  const nameOf = { mon: {}, rec: {}, tl: {}, bde: {}, cl: {}, rq: {}, pl: {} };
+
+  // MONTH BY MONTH, whatever dates are picked: the month's own day of each thing, as the number on top counts it when that month is picked
+  const SO = require('./selectedOn').peek(); // eslint-disable-line global-require
+  const ownJoins = c.layout === 'recruiter' && flow.some((x) => x.key === 'join' && x.set === b.sets.get('my-joins')) ? await H.myJoinings(c, k).catch(() => null) : null;
+  const months = new Map();
+  const put = (day, kind, x) => {
+    const m = String(day || '').slice(0, 7);
+    if (!/^20\d{2}-\d{2}$/.test(m)) return;
+    if (!months.has(m)) months.set(m, {});
+    const o = months.get(m);
+    (o[kind] = o[kind] || []).push(x);
+  };
+  k.sel.forEach((x) => {
+    if (x.pre) return;
+    if (H.reallyAdded(x, k.sheet)) put(H.istDayOf(x.a.createdAt), 'cand', x);
+    new Set(H.sentDays(x).map((d) => d.slice(0, 7))).forEach((m) => put(`${m}-01`, 'sent', x));
+    if (x.a.interviewAt && H.liveInterview(x.a)) put(H.istDayOf(x.a.interviewAt), 'iv', x);
+    const so = SO.get(x.a.id);
+    if (so != null) put(H.istDayOf(so), 'sel', x);
+    if (!ownJoins && H.isJoined(x)) put(H.joinDay(x), 'join', x);
+    put(k.dropDay(x), 'drop', x);
+    put(H.rejectDay(x), 'rej', x);
+  });
+  // a recruiter's Joined is the joinings credited to them (also by name, or on a job outside their seat), as the number on top
+  if (ownJoins) ownJoins.forEach((a) => put(a.joiningDate, 'join', k.w.byId.get(a.id) || { a, stub: true }));
+  const monKinds = ['cand', 'sent', 'iv', 'sel', 'join', 'drop', 'rej'].filter((kind) => kind === 'cand' || rowsOf.has(kind));
+  const LABEL = { cand: 'Candidates added', sent: 'Sent to client', iv: 'Interviews', sel: 'Selected', join: 'Joined', drop: 'Dropped', rej: 'Rejected' };
+  const monthRows = [...months.entries()].sort((x, y) => (x[0] < y[0] ? 1 : -1)).slice(0, 36).map(([m, o]) => {
+    const label = `${H.MONTH_NAMES[+m.slice(5) - 1]} ${m.slice(0, 4)}`;
+    nameOf.mon[m] = label;
+    const last = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).toISOString().slice(0, 10);
+    return { key: m, label, from: `${m}-01`, to: last, n: count(o) };
+  });
+
+  // unique / same client again / several clients: the people of the Candidates number, as its list says it (markRepeats)
+  const cand = rowsOf.get('cand') || [];
+  const ids = [...new Set(cand.map((x) => x.a.candidateId).filter(Boolean))];
+  const went = await H.clientsOfPeople(ids);
+  const rep = { unique: 0, same: 0, repeat: 0 };
+  ids.forEach((id) => {
+    const m = went.get(id);
+    const n = new Set((m || new Map()).values()).size;
+    const again = H.againOf(m).length > 0;
+    if (n < 2 && !again) rep.unique += 1;
+    if (again) rep.same += 1;
+    if (n > 1) rep.repeat += 1;
+  });
+
+  // TEAM LEADS AND THEIR RECRUITERS
+  const users = NA.snapshot().activeUsers || new Map();
+  const named = new Map(); // recruiter -> open requirements naming them
+  k.openJobs.forEach((r) => new Set([r.recruiterId, ...String(r.recruiterIds || '').split(',')].map((s) => String(s || '').trim()).filter(Boolean)).forEach((id) => { const key = `u:${id}`; if (!named.has(key)) named.set(key, []); named.get(key).push(r.id); }));
+  const who = { rec: new Map(), tl: new Map(), bde: new Map() };
+  const leadOf = new Map(); // recruiter -> { tl key -> how many }
+  k.sel.forEach((x) => {
+    if (x.pre || !x.who) return;
+    [['rec', x.who.recruiter], ['tl', x.who.tl], ['bde', x.internal ? null : x.who.bde]].forEach(([g, p]) => { if (p && p.key && !who[g].has(p.key)) who[g].set(p.key, p); });
+    const r = x.who.recruiter; const t = x.who.tl;
+    if (r && r.key && t && t.key) {
+      if (!leadOf.has(r.key)) leadOf.set(r.key, new Map());
+      const m = leadOf.get(r.key);
+      m.set(t.key, (m.get(t.key) || 0) + (x.live ? 1000 : 1)); // who leads them now, before who led them once
+    }
+  });
+  const person = (g, p) => {
+    nameOf[g][p.key] = p.label;
+    const o = count(by[g].get(p.key));
+    return { key: p.key, id: p.userId || null, name: p.label, seat: p.seat || null, req: g === 'rec' ? (named.get(p.key) || []).length : 0, n: o };
+  };
+  // working now: their login is open, and they hold open work
+  const busy = (p) => !!p.id && users.has(p.id) && (p.req > 0 || Object.values(p.n).some((v) => v > 0));
+  const some = (p) => p.req > 0 || Object.values(p.n).some((v) => v > 0);
+  const recs = noPeople ? [] : [...who.rec.values()].filter((p) => !H.isTest(p.label)).map((p) => person('rec', p)).filter(some);
+  named.forEach((list, key) => { // named on a requirement, nobody added yet
+    const id = key.slice(2);
+    if (noPeople || who.rec.has(key) || !users.get(id) || H.isTest(users.get(id))) return;
+    nameOf.rec[key] = users.get(id);
+    recs.push({ key, id, name: users.get(id), seat: null, req: list.length, n: {} });
+  });
+  const leads = noPeople ? [] : [...who.tl.values()].filter((p) => !H.isTest(p.label)).map((p) => person('tl', p)).filter(some);
+  const leadRows = leads.map((t) => ({ ...t, recs: [] }));
+  const loose = [];
+  recs.forEach((r) => {
+    const m = leadOf.get(r.key);
+    const t = m && [...m].sort((x, y) => y[1] - x[1])[0];
+    const home = leadRows.find((l) => l.key === r.key) || (t && leadRows.find((l) => l.key === t[0])); // a team lead's own profiles are under their own name
+    (home ? home.recs : loose).push(r);
+  });
+  const bySeat = (x, y) => Number(busy(y)) - Number(busy(x)) || String(x.seat || 'zz').localeCompare(String(y.seat || 'zz'), 'en', { numeric: true }) || String(x.name).localeCompare(String(y.name));
+  leadRows.forEach((l) => l.recs.sort(bySeat));
+  leadRows.sort((x, y) => (y.n.proc || 0) - (x.n.proc || 0));
+  if (loose.length) leadRows.push({ key: '', id: null, name: 'No team lead', n: {}, recs: loose.sort(bySeat) });
+  leadRows.forEach((l) => { l.now = busy(l) || l.recs.some(busy); l.recs.forEach((r) => { r.now = busy(r); }); });
+  const bdes = seesBde ? [...who.bde.values()].filter((p) => !H.isTest(p.label)).map((p) => person('bde', p)).filter(some).sort((x, y) => (y.n.proc || 0) - (x.n.proc || 0)) : [];
+
+  // CLIENTS AND THEIR AGREEMENTS
+  const mayClient = !!b.clientDesk;
+  const clients = (k.deptClients || []).map((x) => {
+    nameOf.cl[x.id] = x.name;
+    return {
+      id: x.id, name: x.name, place: H.placeText(places.get(x.id)), req: x.openJobs, n: count(by.cl.get(x.id)), ...(seesBde ? { owner: x.owner } : {}),
+      ...(blind ? {} : { agreement: x.agreement, agreementEnd: x.end }),
+    };
+  });
+
+  // REQUIREMENTS: the open ones first
+  const rq = k.reqs.filter((r) => r.status !== 'DRAFT' && !H.isTest(r.title)).map((r) => {
+    nameOf.rq[r.id] = r.title;
+    const open = H.isLiveReq(r);
+    const recNames = noPeople ? [] : [...new Set([r.recruiterId, ...String(r.recruiterIds || '').split(',')].map((s) => String(s || '').trim()).filter(Boolean))].map((id) => users.get(id)).filter(Boolean);
+    return {
+      id: r.id, title: r.title, code: r.reqCode || null, client: r.internal ? 'TeamLink' : (r.client ? r.client.name : null), clientId: r.internal ? null : r.clientId || null, place: placeOf(r),
+      status: V.requirementStatusUser(r.status) || r.status, open, openings: r.openings || 0, recs: recNames, n: count(by.rq.get(r.id)), at: r.createdAt,
+    };
+  }).sort((x, y) => Number(y.open) - Number(x.open) || (y.n.proc || 0) - (x.n.proc || 0) || new Date(y.at) - new Date(x.at));
+
+  // PLACES
+  const pl = new Map();
+  const at = (p) => { if (!pl.has(p)) pl.set(p, { key: placeKey(p), name: p, clients: new Set(), req: 0 }); return pl.get(p); };
+  rq.forEach((r) => { const o = at(r.place); if (r.open) o.req += 1; if (r.clientId) o.clients.add(r.clientId); });
+  const placeRows = [...pl.values()].map((o) => { nameOf.pl[o.key] = o.name; return { key: o.key, name: o.name, clients: o.clients.size, req: o.req, n: count(by.pl.get(o.key)) }; })
+    .sort((x, y) => y.req - x.req || (y.n.proc || 0) - (x.n.proc || 0));
+
+  b._dept = { by: { ...by, mon: months }, nameOf, named, places, label: new Map([...flow.map((x) => [x.key, x.label])]), monLabel: LABEL, parent: new Map(flow.map((x) => [x.key, x.set])), H };
+  return {
+    rep, months: { kinds: monKinds.map((kind) => [kind, LABEL[kind]]), rows: monthRows }, people: { leads: leadRows, bdes }, noPeople,
+    clients, agreements: !blind, mayClient, reqs: rq.map(({ at: _at, ...r }) => r), places: placeRows, kinds: flow.map((x) => x.key), // eslint-disable-line no-unused-vars
+  };
+}
+
+// the list behind one number of the tables: made when it is asked for
+function listOf(b, setId) {
+  const d = b._dept;
+  const [, g, key, kind] = String(setId).split('~');
+  if (!d || !d.by[g]) return false;
+  const name = (d.nameOf[g] || {})[key] || key;
+  if (kind === 'req') { // a recruiter's open requirements
+    const idsR = g === 'rec' ? d.named.get(key) || [] : g === 'cl' || g === 'pl' ? b.kx.k.openJobs.filter((r) => (g === 'cl' ? r.clientId === key : placeKey(d.H.reqPlaceText(r, d.places || new Map())) === key)).map((r) => r.id) : null;
+    if (!idsR) return false;
+    d.H.addSet(b, setId, { kind: 'req', title: `${name}: open requirements`, ids: idsR });
+    return true;
+  }
+  const list = ((d.by[g].get(key) || {})[kind]) || [];
+  const up = g === 'mon' ? null : d.parent.get(kind);
+  const word = g === 'mon' ? d.monLabel[kind] : d.label.get(kind) || 'Candidates';
+  const { c, k } = b.kx;
+  let extra = up && up.extra ? up.extra : null;
+  if (g === 'mon' && kind === 'join') extra = d.H.joinExtraOf(list.filter((x) => !x.stub));
+  if (g === 'mon' && kind === 'drop') extra = new Map(list.map((x) => [x.a.id, k.recById.has(x.a.id) ? d.H.dropExtra(k.recById.get(x.a.id)) : d.H.nojoinExtra(k.dropDay(x))]));
+  const once = kind === 'cand' && (g === 'mon' || d.H.rangedOf(c)) ? d.H.onePer(list, (x, o) => d.H.msOf(x.a.updatedAt) > d.H.msOf(o.a.updatedAt)) : list;
+  d.H.addSet(b, setId, { kind: 'app', title: g === 'mon' ? `${word}, ${name}` : `${name}: ${word}`, ids: once.map((x) => x.a.id), ...(extra ? { extra } : {}) });
+  return true;
+}
+
+module.exports = { cards, sets, parts, listOf };

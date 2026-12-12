@@ -32,6 +32,7 @@ import UpdatesPopupStack from './UpdatesPopupStack.jsx'; // client updates + You
 import HealthDot from './dashboard/HealthDot.jsx';
 import TodayTasks from './dashboard/TodayTasks.jsx';
 import GlobalSearch from './GlobalSearch.jsx';
+import StayHere from './search/StayHere.jsx'; // a name pressed on an ATS page opens over that page (founder 2026-12-11)
 import HistoryDrawerHost from './search/HistoryDrawer.jsx'; // the side drawer a History opens in, over whatever page is open
 import { loadClientAliases, forgetClientAliases } from './clientAliases.js';
 import { loadStageLabels, forgetStageLabels } from '../utils/stageLabels'; // Admin-renamed stage names + sub-statuses (Company Setup -> Pipeline & checks)
@@ -521,7 +522,7 @@ export default function Shell() {
           <AiCallOfferHost />
           {hasAtsWork(user) && <HistoryDrawerHost />}
           <KeepScroll />
-          {mayRenderSection(user, pathname) ? <Suspense fallback={<div className="card panel">Loading…</div>}><Outlet /></Suspense> : (
+          {mayRenderSection(user, pathname) ? <StayHere on={section === 'ats' && hasAtsWork(user)}><Suspense fallback={<div className="card panel">Loading…</div>}><Outlet /></Suspense></StayHere> : (
             <div className="card">
               <h1>Not available</h1>
               <div className="page-sub">This area is not part of your access.</div>

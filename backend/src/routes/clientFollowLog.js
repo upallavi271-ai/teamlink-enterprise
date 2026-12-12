@@ -4,6 +4,7 @@
 //   GET  /team?from=&to=&personId=          the team's follow-ups day by day (TL: their team; recruiter: their own)
 //   POST /                                  { clientId, tab, lineRequirementId, onDate, note }: a follow-up comment (BDE, TL, recruiter, Admin)
 //   PUT  /:id, DELETE /:id?clientId=        change a line (who wrote it, a BDE for sheet lines, the BDE TL, Admin); delete (BDE TL, Admin)
+//   PUT  /:id  { candidateId, note, onDate, remindOn, toCandidateId }   a candidate's line: its words, days, or the right profile
 //   PUT  /status                            { clientId, status }: Running / On hold / Stopped / No requirement
 //   POST /import/preview                    the Excel file as the raw body (X-File-Name): colleges, lines, the client each one is
 //   POST /import/commit                     { token, mapping: { collegeIndex: clientId } }: imports the lines (BDE team, Admin)
@@ -70,7 +71,7 @@ router.put('/status', async (req, res, next) => {
   try { return send(res, await FL.setStatus(req.user, req.body || {})); } catch (e) { return next(e); }
 });
 router.put('/:id', async (req, res, next) => {
-  try { return send(res, await FL.update(req.user, req.params.id, req.body || {})); } catch (e) { return next(e); }
+  try { const b = req.body || {}; return send(res, b.candidateId ? await FL.candidateUpdate(req.user, req.params.id, b) : await FL.update(req.user, req.params.id, b)); } catch (e) { return next(e); }
 });
 router.delete('/:id', async (req, res, next) => {
   try { return send(res, await FL.remove(req.user, req.params.id, req.query || {})); } catch (e) { return next(e); }

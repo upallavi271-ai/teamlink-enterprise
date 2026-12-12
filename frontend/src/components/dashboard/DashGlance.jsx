@@ -1,16 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { atsRoleOf } from '../../nav';
 import { stageLabel } from '../../atsVocab.js';
-import CandidateHistory from '../ats/CandidateHistory.jsx';
-import ClientHistory from '../ats/ClientHistory.jsx';
-import { parseTarget } from '../search/historyOpen.jsx';
-import GlancePeople, { RejectedLine } from './GlancePeople.jsx'; // every candidate of a client / requirement, by step (founder 2026-12-10)
+import Timeline from '../ats/Timeline.jsx'; // everything that happened, newest first
+import { HLink, parseTarget } from '../search/historyOpen.jsx';
+import { can } from '../../permissions';
 import { MoreNames } from '../ui/More.jsx';
-import HistoryTab from '../ats/HistoryTab.jsx';
+import Story from '../ats/Story.jsx'; // before, now, next, and the buttons to do it (founder 2026-12-11)
+import { clientDo } from '../ats/recordRules.js'; // what is pending, what must not be done
 import './dashGlance.css';
+
+const ReqWork = lazy(() => import('../ats/DoNext.jsx').then((m) => ({ default: m.ReqWork })));
+const ClientWork = lazy(() => import('../ats/DoNext.jsx').then((m) => ({ default: m.ClientWork })));
+const wait = <div className="small-muted">Loading…</div>;
+const todayIst = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 
 // ONE CANDIDATE / ONE CLIENT ON THE ATS DASHBOARD (founder 2026-12-09: "filters lo oka candidate name select chesthey current location, preferred
 // location, ex, fresher, qualification, joined, selected etc... ivi anni raavali ... oka particular client ni select chesthuntey ahh reqs, location,
@@ -35,18 +40,44 @@ function Facts({ rows, all = false, className = '' }) {
   );
 }
 
-function Counts({ items, onPick, picked }) {
+// ONE PAGE, HEADINGS ONLY (founder 2026-12-11: "One Search, One Open, Everything Visible ... no cards, no tabs"): the parts every record shares.
+// Everybody connected to it, with their part in it
+function People({ list }) {
+  const rows = (list || []).filter(([, v]) => v && v.length);
+  if (!rows.length) return null;
   return (
-    <div className="dg-counts">
-      {items.map((x) => (
-        <button key={x.key} type="button" className={`dg-count${picked === x.key ? ' on' : ''}${x.value ? '' : ' zero'}`} onClick={() => onPick(picked === x.key ? '' : x.key)} disabled={!x.value}>
-          <span className="dg-count-n">{x.value}</span>
-          <span className="dg-count-l">{x.label}</span>
-        </button>
-      ))}
-    </div>
+    <>
+      <h4 className="dg-h">People</h4>
+      <dl className="dg-people">
+        {rows.map(([role, names]) => <div key={role}><dt>{role}</dt><dd>{Array.isArray(names) ? <MoreNames names={names} /> : names}</dd></div>)}
+      </dl>
+    </>
   );
 }
+// What is pending on it, the late ones first
+const ROLE = { BDE: 'client manager (BDE)', HR: 'HR', Recruiter: 'recruiter', 'Team lead': 'team lead', Candidate: 'candidate' };
+function Pending({ todo, dont = [] }) {
+  if (!todo) return null;
+  return (
+    <>
+      <h4 className="dg-h">What is pending now</h4>
+      {!todo.length && <div className="small-muted">Nothing is pending.</div>}
+      {todo.length > 0 && (
+        <ol className="dg-todo">
+          {todo.map((x) => (
+            <li key={`${x.text}|${x.name || x.who || ''}|${x.g || ''}`}>
+              <b>{x.text}</b>
+              <span className="dg-todo-who">{[x.name ? `${x.name}${x.who ? ` (${ROLE[x.who] || x.who})` : ''}` : (ROLE[x.who] || x.who), x.n > 0 && (x.n <= 2 && x.names ? x.names.join(', ') : `${x.n} candidates`)].filter(Boolean).join(' · ')}</span>
+              {x.late > 0 && <span className="dg-late">{x.n > 1 ? `${x.late} late` : 'Late'}</span>}
+            </li>
+          ))}
+        </ol>
+      )}
+      {dont.length > 0 && <ul className="do-dont">{dont.map((t) => <li key={t}>{t}</li>)}</ul>}
+    </>
+  );
+}
+const sumLine = (d, one, many) => (d && d.total ? `${d.total} ${d.total === 1 ? one : many}: ${d.groups.map((g) => `${g.n} ${g.label.toLowerCase()}`).join(', ')}` : '');
 
 // ---- THE CANDIDATE BOX: type a name / phone, pick the person -------------------------------------------------------------
 export function CandidatePick({ value, onPick }) {
@@ -155,42 +186,39 @@ function WhoSent({ apps, clientOf }) {
   );
 }
 
-function CandidateGlance({ cand, onClose, onOpenProfile }) {
+function CandidateGlance({ cand, onClose, onOpenProfile, bare = false }) {
   // a recruiter's own login: every row is theirs, so no Recruiter column (founder 2026-12-10)
   const own = atsRoleOf((useAuth() || {}).user) === 'RECRUITER';
   const [c, setC] = useState(null);
   const [err, setErr] = useState('');
-  const [pick, setPick] = useState('');
+  const [st, setSt] = useState(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => { setC(null); setErr(''); setSt(null); }, [cand.id]);
   useEffect(() => {
-    setC(null); setErr(''); setPick('');
     api.get(`/candidates/${cand.id}`).then((r) => setC(r.data)).catch((e) => setErr((e.response && e.response.data && e.response.data.error) || 'This candidate is not open to you.'));
-  }, [cand.id]);
-  const apps = (c && c.applications) || [];
+  }, [cand.id, tick]);
+  const [recOf, setRecOf] = useState({}); // application -> its recruiter now, the same name on the whole card
+  const apps = ((c && c.applications) || []).map((a) => (recOf[a.id] ? { ...a, recruiterName: recOf[a.id] } : a));
   const yrs = c && has(c.experienceYears) ? Number(c.experienceYears) : null;
   const exp = !c ? '' : (yrs > 0 ? `Experienced · ${yrs} year${yrs === 1 ? '' : 's'}` : (yrs === 0 ? 'Fresher' : 'Not recorded'));
   const notice = c && has(c.noticePeriod) ? (/^(immediate|0\b|0 days)/i.test(String(c.noticePeriod)) ? `${c.noticePeriod} (immediate joiner)` : c.noticePeriod) : '';
-  const counts = STEP_GROUPS.map(([key, label, fn]) => ({ key, label, value: apps.filter(fn).length }));
   const byKey = (k) => apps.filter(STEP_GROUPS.find((g) => g[0] === k)[2]);
   const clientOf = (a) => (a.requirement && a.requirement.client && a.requirement.client.name) || (a.requirement && a.requirement.internal ? 'Internal hiring' : 'a client');
   const clientsOf = (list) => { const names = [...new Set(list.map(clientOf))]; return <MoreNames names={names} />; };
-  // when and by whom, for the rejected rows (founder 2026-12-10)
-  const rejOf = new Map(((c && c.rejectedBy) || []).map((x) => [x.applicationId, x]));
   const inProcess = byKey('process'); const selected = byKey('selected'); const joined = byKey('joined'); const rejected = byKey('rejected');
   const left = byKey('left'); const hold = byKey('hold');
   // an interview counts when it was held: a date in the past and not cancelled / no-show
   const interviewed = apps.filter((a) => a.interviewAt && new Date(a.interviewAt).getTime() <= Date.now() && !['CANCELLED', 'NO_SHOW'].includes(String(a.interviewStatus || '').toUpperCase()));
-  const group = STEP_GROUPS.find(([k]) => k === pick);
-  const listed = group ? apps.filter(group[2]) : apps;
   return (
     <section className="dg-card" aria-label={`Everything about ${cand.name}`}>
       <header className="dg-head">
         <div>
-          <h3>{(c && c.name) || cand.name}</h3>
-          <div className="small-muted">Everything about this candidate: details, every requirement and step, and the complete history.</div>
+          <h3>{(c && c.name) || cand.name || 'Candidate'}</h3>
+          <div className="small-muted">{sumLine(st, 'requirement', 'requirements') || (st ? 'Not on any requirement yet' : '')}</div>
         </div>
         <div className="dg-head-r">
           {onOpenProfile && <button type="button" className="btn btn-sm" onClick={() => onOpenProfile(cand.id)}>Open profile</button>}
-          <button type="button" className="btn btn-sm" onClick={onClose}>✕ Close</button>
+          {onClose && <button type="button" className="btn btn-sm" onClick={onClose}>✕ Close</button>}
         </div>
       </header>
       {err && <div className="notice red">{err}</div>}
@@ -236,40 +264,12 @@ function CandidateGlance({ cand, onClose, onOpenProfile }) {
               <Facts rows={[['Current salary', c.currentSalary], ['Expected salary', c.expectedSalary], ['Employment type wanted', c.preferredEmploymentType], ['Work mode wanted', c.preferredWorkMode]]} />
             </div>
           </div>
-          {!own && apps.length > 0 && <WhoSent apps={apps} clientOf={clientOf} />}
-          <h4 className="dg-h">Requirements, clients and where each one stands</h4>
-          <Counts items={counts} picked={pick} onPick={setPick} />
-          {listed.length > 0 && (
-            <div className="tbl-wrap dg-tbl">
-              <table>
-                <thead><tr><th>Requirement</th><th>Client</th><th>Status</th><th>Interview</th><th>Joining</th>{!own && <th>Recruiter</th>}<th>Updated</th></tr></thead>
-                <tbody>
-                  {listed.map((a) => {
-                    const r = a.requirement || {};
-                    return (
-                      <tr key={a.id}>
-                        <td>{r.title || '—'}{r.reqCode ? <div className="small-muted">{r.reqCode}</div> : null}</td>
-                        <td>{(r.client && r.client.name) || (r.internal ? 'Internal hiring' : '—')}</td>
-                        <td>
-                          {a.stage === 'REJECTED' && rejOf.has(a.id)
-                            ? (() => { const x = rejOf.get(a.id); const sheet = /^imported/i.test(x.by || ''); return <RejectedLine r={{ side: x.side, on: x.at, by: sheet ? null : x.by, sheet, reason: x.reason }} />; })()
-                            : <>{stageLabel(a.stage)}{a.joiningStatus ? <div className="small-muted">{a.joiningStatus}</div> : null}</>}
-                        </td>
-                        <td>{a.interviewAt ? day(a.interviewAt) : '—'}{a.interviewResult ? <div className="small-muted">{a.interviewResult}</div> : null}</td>
-                        <td>{a.joiningDate ? day(a.joiningDate) : '—'}</td>
-                        {!own && <td>{a.recruiterName || '—'}</td>}
-                        <td>{day(a.updatedAt)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-          <details className="dg-more" open>
-            <summary>Complete history, end to end</summary>
-            <CandidateHistory key={cand.id} candidateId={cand.id} embedded />
-          </details>
+          <People list={st && st.people} />
+          <h4 className="dg-h">Requirements: what happened, now, and what to do next</h4>
+          <Story plain kind="candidate" id={cand.id} onData={setSt} onWork={() => setTick((n) => n + 1)} onRows={(rows) => setRecOf((m) => ({ ...m, ...Object.fromEntries(rows.filter((r) => r.recruiter).map((r) => [r.id, r.recruiter])) }))} />
+          {!own && apps.length > 1 && <WhoSent apps={apps} clientOf={clientOf} />}
+          <h4 className="dg-h">Everything that happened, newest first</h4>
+          <Timeline kind="candidate" id={cand.id} refresh={tick} />
         </>
       )}
     </section>
@@ -277,84 +277,113 @@ function CandidateGlance({ cand, onClose, onOpenProfile }) {
 }
 
 // ---- ONE CLIENT -----------------------------------------------------------------------------------------------------------
-function ClientGlance({ clientId, onClose }) {
+function ClientGlance({ clientId, onClose, bare = false }) {
   const [cl, setCl] = useState(null);
   const [ov, setOv] = useState(null);
+  const [st, setSt] = useState(null);
   const [err, setErr] = useState('');
+  const [tick, setTick] = useState(0);
+  const [reqOpen, setReqOpen] = useState(''); // a requirement pressed in the table: its candidates and its buttons, under it
+  useEffect(() => { setCl(null); setOv(null); setSt(null); setErr(''); setReqOpen(''); }, [clientId]);
   useEffect(() => {
-    setCl(null); setOv(null); setErr('');
     api.get(`/clients/${clientId}`).then((r) => setCl(r.data)).catch((e) => setErr((e.response && e.response.data && e.response.data.error) || 'This client is not open to you.'));
     api.get(`/clients/${clientId}/overview`).then((r) => setOv(r.data)).catch(() => setOv({}));
-  }, [clientId]);
+  }, [clientId, tick]);
+  const again = () => setTick((n) => n + 1);
   const reqs = (ov && ov.requirements) || [];
   const apps = (ov && ov.candidates) || [];
   const joinedRows = (ov && ov.joinings) || apps.filter((a) => ['JOINED', 'HIRED'].includes(a.stage));
   const joinedIds = new Set(joinedRows.map((a) => a.id));
-  const live = reqs.filter((r) => (r.live !== undefined ? r.live : ['OPEN', 'RECRUITER_ASSIGNED', 'SOURCING', 'CANDIDATES_AVAILABLE'].includes(r.status)));
+  const isLive = (r) => (r.live !== undefined ? r.live : ['OPEN', 'RECRUITER_ASSIGNED', 'SOURCING', 'CANDIDATES_AVAILABLE'].includes(r.status));
+  const live = reqs.filter(isLive);
   const livePositions = live.reduce((n, r) => n + (Number(r.openings) || 0), 0);
-  const isJoined = (a) => joinedIds.has(a.id);
-  const [reqPick, setReqPick] = useState(''); // a requirement pressed in the table: its candidates only
-  useEffect(() => { setReqPick(''); }, [clientId]);
-  const pickedReq = reqPick ? reqs.find((r) => r.id === reqPick) : null;
+  const list = [...live, ...reqs.filter((r) => !isLive(r))];
+  const [allReqs, setAllReqs] = useState(false);
   const where = cl ? [cl.houseNumber, cl.street, cl.area, cl.landmark, cl.location, cl.state, cl.pincode].filter(has).join(', ') : '';
   const pct = (v) => (has(v) ? `${v}%` : '');
+  const person = (n, d, p, m) => (has(n) ? [[n, has(d) && `(${d})`].filter(Boolean).join(' '), p, m].filter(has).join(' · ') : '');
+  const plan = cl ? clientDo(cl, st ? st.openReqs : null, todayIst()) : { todo: [], dont: [] };
+  const team = st && st.people ? st.people : [];
   return (
     <section className="dg-card" aria-label="Everything about this client">
       <header className="dg-head">
         <div>
           <h3>{(cl && cl.name) || 'Client'}</h3>
-          <div className="small-muted">Everything about this client: details, agreement terms, requirements, candidates and the complete history.</div>
+          {cl && <div className="small-muted">{[cl.status, cl.agreementStatus && `Agreement ${String(cl.agreementStatus).replace(/_/g, ' ').toLowerCase()}`, ov && `${live.length} open requirement${live.length === 1 ? '' : 's'}`, sumLine(st, 'candidate', 'candidates')].filter(has).join(' · ')}</div>}
         </div>
         <div className="dg-head-r">
-          <Link className="btn btn-sm" to={`/clients/${clientId}`}>Open client page</Link>
-          <button type="button" className="btn btn-sm" onClick={onClose}>✕ Close</button>
+          {!bare && <Link className="btn btn-sm" to={`/clients/${clientId}`}>Open client page</Link>}
+          {onClose && <button type="button" className="btn btn-sm" onClick={onClose}>✕ Close</button>}
         </div>
       </header>
       {err && <div className="notice red">{err}</div>}
       {!cl && !err && <div className="small-muted">Loading…</div>}
       {cl && (
         <>
+          <h4 className="dg-h">About the client</h4>
+          <Facts rows={[['Code', cl.clientCode], ['Department', cl.ownerDepartment], ['Type', [cl.clientType, cl.industry].filter(has).join(' · ')], ['Location', where], ['Account manager', cl.accountManager]]} />
+          <People list={[
+            ['Contact', [person(cl.contactName, cl.contactDesignation, cl.contactPhone, cl.contactEmail), person(cl.secondaryContactName, cl.secondaryContactDesignation, cl.secondaryContactPhone, cl.secondaryContactEmail)].filter(has)],
+            ['Hiring contact', [person(cl.recruitmentContactName, cl.recruitmentContactDesignation, cl.recruitmentContactPhone, cl.recruitmentContactEmail)].filter(has)],
+            ['Billing contact', [person(cl.billingContactName, cl.billingContactDesignation, cl.billingContactPhone, cl.billingContactEmail)].filter(has)],
+            ...(team.some(([r]) => /BDE/.test(r)) || !has(cl.bdeOwner) ? [] : [['Client manager (BDE)', [cl.bdeOwner]]]),
+            ...team,
+            ['Signed the agreement', [has(cl.agreementSignedBy) && `${cl.agreementSignedBy}${has(cl.agreementSignedByTitle) ? ` (${cl.agreementSignedByTitle})` : ''}, for the client`, has(cl.agreementCompanySignedBy) && `${cl.agreementCompanySignedBy}, for TeamLink`].filter(Boolean)],
+          ]}
+          />
+          <h4 className="dg-h" data-at="agreement">Agreement and new work</h4>
           <Facts rows={[
-            ['Code', cl.clientCode], ['Status', cl.status], ['Department', cl.ownerDepartment], ['Type', [cl.clientType, cl.industry].filter(has).join(' · ')],
-            ['Location', where], ['Client manager (BDE)', cl.bdeOwner], ['Account manager', cl.accountManager],
-            ['Contact', [cl.contactName, cl.contactDesignation, cl.contactPhone, cl.contactEmail].filter(has).join(' · ')],
-            ['Agreement', [cl.agreementStatus, cl.agreementStart && `from ${day(cl.agreementStart)}`, cl.agreementEnd && `to ${day(cl.agreementEnd)}`].filter(has).join(' · ')],
+            ['Agreement', [cl.agreementId, cl.agreementStatus && String(cl.agreementStatus).replace(/_/g, ' ').toLowerCase()].filter(has).join(' · ')],
+            ['Sent on', cl.agreementSentAt && day(cl.agreementSentAt)], ['Signed on', cl.agreementSignedAt && day(cl.agreementSignedAt)],
+            ['From', cl.agreementStart && day(cl.agreementStart)], ['Ends on', cl.agreementEnd && day(cl.agreementEnd)],
             ['Fee in the agreement', pct(cl.agreementFeePercent)], ['Payment terms', cl.paymentTerms], ['Payment due', cl.paymentDue],
             ['Replacement / guarantee', cl.guaranteePeriod], ['Invoice raised on', cl.invoiceTrigger], ['GST', pct(cl.gstPercent)], ['TDS', pct(cl.tdsPercent)],
             ['Notes on terms', cl.commercialNotes],
           ]}
           />
-          <h4 className="dg-h">{pickedReq ? `Candidates of ${pickedReq.reqCode ? `${pickedReq.reqCode} · ` : ''}${pickedReq.title}` : 'Candidates'}{pickedReq && <button type="button" className="link-btn" onClick={() => setReqPick('')}>Show all of this client</button>}</h4>
-          <GlancePeople clientId={clientId} requirementId={reqPick} />
+          <Suspense fallback={wait}><ClientWork clientId={clientId} cl={cl} onChanged={again} /></Suspense>
+          <Pending todo={st ? [...plan.todo, ...st.todo] : null} dont={plan.dont} />
           {ov && <h4 className="dg-h">Requirements <span className="small-muted">{`${reqs.length} in all · ${live.length} open (${livePositions} position${livePositions === 1 ? '' : 's'}) · ${reqs.length - live.length} closed`}</span></h4>}
-          {reqs.length > 0 && (
+          {list.length > 0 && (
             <div className="tbl-wrap dg-tbl">
               <table>
-                <thead><tr><th>Requirement</th><th>Status</th><th>Positions</th><th>Location</th><th>Recruiter</th><th>Candidates</th><th>Joined</th><th>Opened</th></tr></thead>
+                <thead><tr><th>Requirement</th><th>Status</th><th>Positions</th><th>Location</th><th>Recruiter</th><th>Candidates</th><th>Joined</th><th>Opened</th><th>Action</th></tr></thead>
                 <tbody>
-                  {reqs.map((r) => {
+                  {(allReqs ? list : list.slice(0, 12)).map((r) => {
                     const mine = apps.filter((a) => (a.requirementId || (a.requirement && a.requirement.id)) === r.id);
+                    const on = reqOpen === r.id;
+                    const busy = mine.filter((a) => !['REJECTED', 'JOINED', 'HIRED', 'HOLD'].includes(a.stage)).length;
                     return (
-                      <tr key={r.id}>
-                        <td><Link to={`/requirements/${r.id}`}>{r.title}</Link>{r.reqCode ? <div className="small-muted">{r.reqCode}</div> : null}</td>
-                        <td>{r.status ? String(r.status).replace(/_/g, ' ').toLowerCase().replace(/^./, (x) => x.toUpperCase()) : '—'}</td>
-                        <td>{r.openings ?? '—'}</td>
-                        <td>{r.location || '—'}</td>
-                        <td>{(r.recruiters && r.recruiters.length ? r.recruiters.join(', ') : r.recruiterName) || '—'}</td>
-                        <td>{mine.length ? <button type="button" className="link-btn" title="Show these candidates" onClick={() => setReqPick(r.id)}>{mine.length}</button> : 0}</td>
-                        <td>{mine.filter(isJoined).length}</td>
-                        <td>{day(r.createdAt)}</td>
-                      </tr>
+                      <Fragment key={r.id}>
+                        <tr className={on ? 'is-open' : ''}>
+                          <td><HLink to={`/requirements/${r.id}?tab=history`}>{r.title}</HLink>{r.reqCode ? <div className="small-muted">{r.reqCode}</div> : null}</td>
+                          <td>{r.status ? (isLive(r) ? 'Open' : String(r.status).replace(/_/g, ' ').toLowerCase().replace(/^./, (x) => x.toUpperCase())) : '—'}</td>
+                          <td>{r.openings ?? '—'}</td>
+                          <td>{r.location || '—'}</td>
+                          <td>{(r.recruiters && r.recruiters.length ? r.recruiters.join(', ') : r.recruiterName) || '—'}</td>
+                          <td>{mine.length}</td>
+                          <td>{mine.filter((a) => joinedIds.has(a.id)).length}</td>
+                          <td>{day(r.createdAt)}</td>
+                          <td><button type="button" className="btn btn-sm" aria-expanded={on} onClick={() => setReqOpen(on ? '' : r.id)}>{on ? 'Close' : 'Work on it'}</button></td>
+                        </tr>
+                        {on && (
+                          <tr className="st-work"><td colSpan={9}>
+                            <Suspense fallback={wait}><ReqWork requirementId={r.id} inProcess={busy} onChanged={again} /></Suspense>
+                            <Story plain kind="requirement" id={r.id} onWork={again} />
+                          </td></tr>
+                        )}
+                      </Fragment>
                     );
                   })}
                 </tbody>
               </table>
             </div>
           )}
-          <details className="dg-more" open>
-            <summary>Complete history, end to end</summary>
-            <ClientHistory key={clientId} clientId={clientId} />
-          </details>
+          {list.length > 12 && <button type="button" className="btn btn-sm" onClick={() => setAllReqs(!allReqs)}>{allReqs ? 'Show fewer' : `Show all ${list.length} requirements`}</button>}
+          <h4 className="dg-h">Candidates: what happened, now, and what to do next</h4>
+          <Story kind="client" id={clientId} onData={setSt} onWork={again} refresh={tick} />
+          <h4 className="dg-h">Everything that happened, newest first</h4>
+          <Timeline kind="client" id={clientId} refresh={tick} />
         </>
       )}
     </section>
@@ -363,43 +392,73 @@ function ClientGlance({ clientId, onClose }) {
 
 // ---- ONE REQUIREMENT ------------------------------------------------------------------------------------------------------
 // (founder 2026-12-10: "client & req select chesthey ahh req related candidates andharu raavali - reject ayina, process lo vunna, select lo vunna, join ayina")
-function ReqGlance({ requirementId, onClose }) {
+function ReqGlance({ requirementId, onClose, bare = false }) {
+  const seesClient = can((useAuth() || {}).user, 'ats', 'clients', 'Client List', 'view');
   const [r, setR] = useState(null);
+  const [st, setSt] = useState(null);
   const [err, setErr] = useState('');
-  const [hist, setHist] = useState(false);
+  const [tick, setTick] = useState(0);
+  useEffect(() => { setR(null); setSt(null); setErr(''); }, [requirementId]);
   useEffect(() => {
-    setR(null); setErr(''); setHist(false);
     api.get(`/requirements/${requirementId}`).then((x) => setR(x.data)).catch((e) => setErr((e.response && e.response.data && e.response.data.error) || 'This requirement is not open to you.'));
-  }, [requirementId]);
+  }, [requirementId, tick]);
+  const again = () => setTick((n) => n + 1);
+  const busy = st ? st.groups.filter((g) => !['rejected', 'joined', 'left', 'notint', 'hold'].includes(g.key)).reduce((n, g) => n + g.n, 0) : 0;
+  const word = r ? ({ CLOSED: 'Closed', ON_HOLD: 'On hold', DRAFT: 'Not open yet', AGREEMENT_CHECK: 'Waiting for the agreement' }[r.status] || 'Open') : '';
   return (
     <section className="dg-card" aria-label="Everything about this requirement">
       <header className="dg-head">
         <div>
           <h3>{r ? `${r.reqCode ? `${r.reqCode} · ` : ''}${r.title}` : 'Requirement'}</h3>
-          {r && <div className="small-muted">{[(r.client && r.client.name) || (r.internal ? 'TeamLink (internal)' : ''), r.department].filter(has).join(' · ')}</div>}
+          {r && <div className="small-muted">{[word, (r.client && r.client.name) || (r.internal ? 'TeamLink (internal)' : ''), r.department, sumLine(st, 'candidate', 'candidates')].filter(has).join(' · ')}</div>}
         </div>
         <div className="dg-head-r">
-          <Link className="btn btn-sm" to={`/requirements/${requirementId}`}>Open requirement</Link>
-          <button type="button" className="btn btn-sm" onClick={onClose}>✕ Close</button>
+          {!bare && <Link className="btn btn-sm" to={`/requirements/${requirementId}`}>Open requirement</Link>}
+          {onClose && <button type="button" className="btn btn-sm" onClick={onClose}>✕ Close</button>}
         </div>
       </header>
       {err && <div className="notice red">{err}</div>}
       {r && (
-        <Facts
-          className="dg-key"
-          rows={[
-            ['Status', r.status === 'CLOSED' ? 'Closed' : 'Open'], ['Openings', r.openings], ['Location', r.location],
-            ['Qualification', r.education], ['Experience', r.experience], ['Salary', r.salary],
-            ['Recruiter', (r.recruiter && r.recruiter.name) || r.workedBy], ['Opened on', day(r.createdAt)],
+        <>
+          <h4 className="dg-h">About the requirement</h4>
+          <Facts rows={[
+            ['Client', r.client && r.clientId ? (seesClient ? <HLink to={`/clients/${r.clientId}?tab=history`}>{r.client.name}</HLink> : r.client.name) : ''], ['Openings', r.openings], ['Filled', r.filled], ['Location', r.location],
+            ['Qualification', r.education], ['Experience', r.experience], ['Salary', r.salary], ['Notice period', r.noticePeriodMax], ['Skills', r.skills],
+            ['Opened on', day(r.createdAt)], ['Last date', r.targetDate || r.closingDate ? day(r.targetDate || r.closingDate) : ''],
           ]}
-        />
+          />
+        </>
       )}
-      <h4 className="dg-h">Candidates</h4>
-      <GlancePeople requirementId={requirementId} />
-      <button type="button" className="btn btn-sm" onClick={() => setHist((v) => !v)}>{hist ? 'Hide the complete history' : 'Show the complete history'}</button>
-      {hist && <HistoryTab requirementId={requirementId} />}
+      <People list={st && st.people.filter(([k]) => k !== 'Client')} />
+      {r && <><h4 className="dg-h">Work on this requirement</h4><Suspense fallback={wait}><ReqWork requirementId={requirementId} inProcess={busy} onChanged={again} /></Suspense></>}
+      <Pending todo={st ? st.todo : null} />
+      <h4 className="dg-h">Candidates: what happened, now, and what to do next</h4>
+      <Story plain kind="requirement" id={requirementId} onData={setSt} onWork={again} refresh={tick} />
+      <h4 className="dg-h">Everything that happened, newest first</h4>
+      <Timeline kind="requirement" id={requirementId} refresh={tick} />
     </section>
   );
+}
+
+// one of them, opened inside the row that was pressed (HomeDrill.jsx)
+export function GlanceOne({ kind, id, name, onClose, onOpenProfile, bare = false, focus = '' }) {
+  // a search row (an interview, a joining, a follow-up, the agreement) opens the record at that line
+  useEffect(() => {
+    if (!focus) return undefined;
+    let n = 0;
+    const m = /^[a-z]+-(.+)$/.exec(focus);
+    const look = setInterval(() => {
+      n += 1;
+      const el = document.querySelector(focus === 'agreement' ? '[data-at="agreement"]' : m ? `.hxd-body [data-app="${CSS.escape(m[1])}"]` : 'none');
+      if (el) { el.classList.add('hx-focus'); el.scrollIntoView({ block: 'center' }); }
+      if (el || n > 24) clearInterval(look);
+    }, 400);
+    return () => clearInterval(look);
+  }, [focus, id]);
+
+  if (kind === 'candidate') return <CandidateGlance cand={{ id, name }} onClose={onClose} onOpenProfile={onOpenProfile} bare={bare} />;
+  if (kind === 'requirement') return <ReqGlance requirementId={id} onClose={onClose} bare={bare} />;
+  return <ClientGlance clientId={id} onClose={onClose} bare={bare} />;
 }
 
 // Neat: a picked requirement is the more exact answer, so its box stands in for its client's.

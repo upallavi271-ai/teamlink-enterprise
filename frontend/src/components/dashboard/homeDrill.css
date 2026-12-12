@@ -26,7 +26,7 @@
 }
 /* phone: fewer columns, so a row reads like a card line */
 @media (max-width: 640px) {
-  .hd-tbl th:nth-child(3), .hd-tbl td:nth-child(3), .hd-tbl th:nth-child(6), .hd-tbl td:nth-child(6) { display: none; }
+  .hd-tbl:not(.hd-one) th:nth-child(3), .hd-tbl:not(.hd-one) td:nth-child(3), .hd-tbl:not(.hd-one) th:nth-child(6), .hd-tbl:not(.hd-one) td:nth-child(6) { display: none; }
   .hd-tbl td { font-size: 12.5px; }
 }
 /* the invoice beside a joining: how the amount is worked out from the agreement (2026-12-08) */
@@ -79,5 +79,6 @@
 .hd-people { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 4px 0 8px; }
 .hd-people select.hd-dept { width: auto; max-width: 100%; }
 .hd-same { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #e8eefc; color: #1d4ed8; font-size: 11px; font-weight: 600; white-space: nowrap; vertical-align: middle; }
+.hd-same.hd-again { background: #fff4dc; color: #8a5a00; }
 .hd-same.hd-once { background: #e6f4ea; color: #1b6b3a; }
 .hd-same-o { display: block; margin-top: 2px; font-size: 11px; color: #1d4ed8; line-height: 1.35; white-space: normal; }

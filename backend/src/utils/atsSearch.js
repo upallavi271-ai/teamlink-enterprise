@@ -553,10 +553,10 @@ async function requirementsGroup(user, v, ctx) {
       if (qual && qual.on.get(r.id)) via.push(`${qual.on.get(r.id)} ${qual.label} profile${qual.on.get(r.id) === 1 ? '' : 's'} on it`);
       else if (m.includes('candidate')) via.push('a candidate you searched applied to it');
       return {
-        type: 'requirement', id: r.id, reqCode: r.reqCode, title: r.title, name: r.title, code: r.reqCode || null, status: r.status, statusLabel: V.requirementStatusLabel(r.status), openings: r.openings,
+        type: 'requirement', id: r.id, reqCode: r.reqCode, title: r.title, name: r.title, code: r.reqCode || null, status: r.status, statusLabel: V.requirementStatusUser(r.status), openings: r.openings,
         client: H.clientNameOf(r), clientId: r.clientId, matchedBy: m, via: via.filter((x) => !/^recruiter $|^TL $|^BDE $/.test(x)),
         headline: full ? { sourced: n('sourced'), shared: n('shared'), selected: n('selected'), joined: n('joined'), dropped: n('dropped'), inProcess: n('inprocess') } : undefined,
-        sub: [H.clientNameOf(r), V.requirementStatusLabel(r.status), `${r.openings} opening${r.openings === 1 ? '' : 's'}`].filter(Boolean).join(' · '),
+        sub: [H.clientNameOf(r), V.requirementStatusUser(r.status), `${r.openings} opening${r.openings === 1 ? '' : 's'}`].filter(Boolean).join(' · '),
         to: `/requirements/${r.id}?tab=history`, recordTo: `/requirements/${r.id}`,
         ...(rTeams.get(r.id) ? { team: rTeams.get(r.id), teamLine: teamLine(rTeams.get(r.id)) } : {}),
       };
@@ -701,6 +701,8 @@ async function candidatesGroup(user, v, ctx) {
   };
 }
 
+// the interview's status in plain words
+const IV_WORD = { SCHEDULED: 'fixed', CONFIRMED: 'fixed', RESCHEDULED: 'day changed', NO_SHOW: 'did not attend', CANCELLED: 'cancelled', COMPLETED: 'done', STARTED: 'started', PENDING_FEEDBACK: 'done, waiting for feedback', FEEDBACK_SUBMITTED: 'feedback given' };
 // interviews, offers and joinings: one application can be in several of these
 async function eventsGroup(user, v, ctx) {
   const { toks, take, full, f } = ctx;
@@ -768,7 +770,7 @@ async function eventsGroup(user, v, ctx) {
     const title = `${a.candidate ? a.candidate.name : '—'} — ${a.requirement ? a.requirement.title : ''}`;
     const client = a.requirement && a.requirement.client ? a.requirement.client.name : '';
     let sub; let at;
-    if (kind === 'interview') { at = a.interviewAt; sub = `Interview${a.interviewRound > 1 ? ` round ${a.interviewRound}` : ''} · ${dayOf(a.interviewAt)}${a.interviewStatus ? ` · ${String(a.interviewStatus).toLowerCase()}` : ''}${a.interviewer ? ` · ${a.interviewer}` : ''}`; }
+    if (kind === 'interview') { at = a.interviewAt; sub = `Interview${a.interviewRound > 1 ? ` round ${a.interviewRound}` : ''} · ${dayOf(a.interviewAt)}${a.interviewStatus ? ` · ${IV_WORD[String(a.interviewStatus).toUpperCase()] || String(a.interviewStatus).toLowerCase().replace(/_/g, ' ')}` : ''}${a.interviewer ? ` · ${a.interviewer}` : ''}`; }
     else if (kind === 'offer') { at = a.offerDate || a.joinedAt; sub = `Offer · ${a.offerStatus || V.stageLabel(a.stage)}${a.offerDate ? ` · ${H.isoDay(a.offerDate) || ''}` : ''}`; }
     else { at = a.joiningDate; sub = `Joining · ${joinWord(a)}${H.isoDay(a.joiningDate) ? ` · ${H.isoDay(a.joiningDate)}` : ''}`; }
     rows.push({
@@ -841,7 +843,9 @@ async function moneyGroup(user, v, ctx) {
     }));
   }
   void text;
-  return { rows: rows.slice(0, full ? take * 2 : take + 1), count };
+  // while typing: the client's agreement first, then its invoices (founder 2026-12-11: "search an agreement")
+  const typed = full ? rows : [...rows.filter((r) => r.type === 'agreement').slice(0, 2), ...rows.filter((r) => r.type !== 'agreement')];
+  return { rows: typed.slice(0, full ? take * 2 : take + 1), count };
 }
 
 async function otherGroup(user, v, ctx) {
@@ -871,6 +875,19 @@ async function otherGroup(user, v, ctx) {
       type: 'document', id: `document-${d.id}`, name: `${d.docType}: ${d.fileName || d.name}`, title: `${d.docType}: ${d.fileName || d.name}`, sub: [d.candidate ? d.candidate.name : null, dayOf(d.createdAt)].filter(Boolean).join(' · '),
       to: `/ats/history/candidate/${d.candidateId}?focus=document-${d.id}`, recordTo: `/candidates/${d.candidateId}`,
     }));
+  }
+  // why they were rejected (founder 2026-12-11: search by a rejection reason), in the login's applications
+  if (!['none', 'accounts'].includes(v.kind)) {
+    const rwhere = { AND: [{ toStage: 'REJECTED' }, allWordsX(toks, [has('reasonDetail'), has('reasonCategory')]), { application: SC.applicationWhere(user) }, ...dateWhere(f)] };
+    const rej = await prisma.applicationStageEvent.findMany({ where: rwhere, select: { id: true, applicationId: true, candidateId: true, reasonCategory: true, reasonDetail: true, createdAt: true, requirementTitle: true, clientName: true, application: { select: { candidate: { select: { name: true } } } } }, orderBy: { createdAt: 'desc' }, take: take + 1 }).catch(() => []);
+    count += full ? await prisma.applicationStageEvent.count({ where: rwhere }).catch(() => 0) : rej.length;
+    rej.forEach((x) => {
+      const name = `Rejected: ${clip([x.reasonCategory, x.reasonDetail].filter(Boolean).join(' - '), 70)}`;
+      rows.push({
+        type: 'rejected', id: `rejected-${x.id}`, name, title: name, sub: [x.application && x.application.candidate ? x.application.candidate.name : null, x.requirementTitle, x.clientName, dayOf(x.createdAt)].filter(Boolean).join(' · '),
+        to: `/ats/history/candidate/${x.candidateId}?focus=followup-${x.applicationId}`, recordTo: `/candidates/${x.candidateId}`,
+      });
+    });
   }
   // my own tasks
   try {

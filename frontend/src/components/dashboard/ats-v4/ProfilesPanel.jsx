@@ -8,7 +8,8 @@ const fmt = (n) => Number(n || 0).toLocaleString('en-IN');
 const COLS = [
   ['times', 'Times used', 'Every time a profile was put on a requirement'],
   ['unique', 'Unique profiles', 'People who have gone to one client only'],
-  ['repeat', 'Repeated profiles', 'The same profile with more than one client'],
+  ['again', 'Same client again', 'The same profile sent again to the same client'],
+  ['repeat', 'Multiple clients', 'The same profile with more than one client'],
 ];
 // what came of them in the same dates (founder 2026-12-10: "oka recruiter name click cheyyagaaney ... select, join, reject")
 const RESULTS = [
@@ -17,7 +18,7 @@ const RESULTS = [
   ['jn', 'Joined', 'Joined'],
   ['rej', 'Rejected', 'Rejected, whoever decided'],
 ];
-const TONE = { unique: 'green', repeat: 'yellow', jn: 'green', rej: 'red' };
+const TONE = { unique: 'green', again: 'yellow', repeat: 'yellow', jn: 'green', rej: 'red' };
 const TOP = 10;
 export default function ProfilesPanel({ w: whole, onDrill }) {
   const [dept, setDept] = useState(''); // one department at a time (founder 2026-12-11)
@@ -31,11 +32,11 @@ export default function ProfilesPanel({ w: whole, onDrill }) {
   const shown = all ? rows : rows.slice(0, TOP);
   const num = (o) => (o && o.v && o.drill ? <button type="button" className="av4-n" onClick={() => onDrill(o.drill)}>{fmt(o.v)}</button> : <span className="av4-dash">{fmt(o && o.v)}</span>);
   return (
-    <Panel title={`${w.title} · ${w.word}`} sub="Unique: one client only. Repeated: the same profile with more than one client. Times used: one person on 2 requirements is counted 2 times." icon="users" className="av4-an">
+    <Panel title={`${w.title} · ${w.word}`} sub="Unique: one client only. Same client again: sent again to the same client. Multiple clients: with more than one client. Times used: one person on 2 requirements is counted 2 times." icon="users" className="av4-an">
       {depts.length > 1 && (
         <select value={dept} onChange={(e) => { setDept(e.target.value); setOpen(null); }} aria-label="Department" style={{ width: 'auto', maxWidth: '100%', marginBottom: 10 }}>
-          <option value="">All departments: {fmt(whole.total.unique.v)} unique, {fmt(whole.total.repeat.v)} repeated</option>
-          {depts.map((x) => <option key={x.dept} value={x.dept}>{x.dept}: {fmt(x.total.unique.v)} unique, {fmt(x.total.repeat.v)} repeated</option>)}
+          <option value="">All departments: {fmt(whole.total.unique.v)} unique, {fmt(whole.total.again.v)} same client again, {fmt(whole.total.repeat.v)} multiple clients</option>
+          {depts.map((x) => <option key={x.dept} value={x.dept}>{x.dept}: {fmt(x.total.unique.v)} unique, {fmt(x.total.again.v)} same client again, {fmt(x.total.repeat.v)} multiple clients</option>)}
         </select>
       )}
       <PictureCounts g={w} onDrill={onDrill} />

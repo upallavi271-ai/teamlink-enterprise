@@ -1,0 +1,52 @@
+/* the dashboard by department (DeptHome.jsx) */
+.dph{margin:4px 0 24px}
+.dph.is-loading{opacity:.6}
+.dph-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-bottom:22px}
+.dph-cards button{display:flex;flex-direction:column;gap:10px;padding:14px 16px;font:inherit;text-align:left;color:var(--ink);background:var(--paper-raised);border:1px solid var(--line);border-radius:12px;cursor:pointer}
+.dph-cards button:hover{border-color:var(--navy)}
+.dph-cards button > b{font-size:16px;line-height:1.25}
+.dph-cards button.is-on{border-color:var(--navy);background:var(--brand-tint);box-shadow:inset 0 0 0 1px var(--navy)}
+.dph-cards button > span{display:grid;gap:3px}
+.dph-cards i{font-style:normal;font-size:13px;color:var(--ink-soft)}
+.dph-cards em{display:inline-block;min-width:44px;font-style:normal;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.dph-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin:0 0 10px}
+.dph-top h2{margin:0;font-size:20px}
+.dph-when{color:var(--ink-soft);font-size:14px}
+.dph-line{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:0;border-top:1px solid var(--line);border-left:1px solid var(--line);background:var(--paper-raised)}
+.dph-line button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 14px;font:inherit;text-align:left;color:inherit;background:none;border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);cursor:pointer}
+.dph-line button:hover{background:var(--brand-tint)}
+.dph-line b{font-size:20px;line-height:1.15;font-variant-numeric:tabular-nums}
+.dph-line span{font-size:12.5px;color:var(--ink-soft);line-height:1.3}
+.dph-line button.is-on{background:var(--navy)}
+.dph-line button.is-on b,.dph-line button.is-on span{color:#fff}
+.dph section{margin-top:26px}
+.dph h3{margin:0 0 8px;font-size:16px}
+.dph-find{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px}
+.dph-find input{flex:0 1 340px;min-width:180px;padding:7px 11px;font:inherit;font-size:13.5px;border:1px solid var(--line);border-radius:8px;background:var(--paper-raised);color:inherit}
+.dph-scroll{overflow-x:auto;background:var(--paper-raised);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.dph-tbl{width:100%;border-collapse:collapse;font-size:13.5px}
+.dph-tbl th{padding:8px 10px;font-size:12px;font-weight:600;text-align:left;color:var(--ink-soft);background:var(--paper-sunk);white-space:nowrap}
+.dph-tbl td{padding:7px 10px;border-top:1px solid var(--line);vertical-align:top}
+.dph-tbl th.num,.dph-tbl td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dph-tbl tr.is-on td{background:var(--brand-tint)}
+.dph-tbl tr.dph-lead td{background:var(--paper-sunk);font-weight:600}
+.dph-in{padding-left:26px!important}
+.dph-name{padding:0;font:inherit;font-weight:600;color:var(--navy);text-align:left;text-decoration:none;background:none;border:0;cursor:pointer}
+.dph-name.is-thin{font-weight:400}
+.dph-name:hover{text-decoration:underline}
+.dph-n{min-width:26px;padding:1px 5px;font:inherit;color:var(--navy);text-align:right;background:none;border:0;border-radius:6px;cursor:pointer}
+.dph-n:hover{text-decoration:underline}
+.dph-n.is-on{background:var(--navy);color:#fff}
+.dph-0{padding:1px 5px;color:var(--ink-faint)}
+.dph-sub{font-size:12px;color:var(--ink-soft)}
+.dph-more{margin-top:8px}
+.dph-list{position:relative;margin:10px 0 0;border:1px solid var(--navy);border-radius:10px;background:var(--paper-raised)}
+.dph-close{position:absolute;top:10px;right:12px;z-index:3}
+@media (max-width:640px){.dph-cards{grid-template-columns:1fr 1fr;gap:8px}.dph-cards button{padding:11px 12px}.dph-line{grid-template-columns:1fr 1fr 1fr}.dph-line button{padding:9px 10px}}
+.dph h2,.dph h3,.dph-tbl .num,.dph-tbl th{font-family:inherit}
+.dph-tbl th.num{letter-spacing:inherit}
+@media (min-width:1100px){.dph-line{grid-template-columns:repeat(7,1fr)}}
+/* room for the names: the number columns stay narrow, their headings wrap */
+.dph-tbl th{white-space:normal;vertical-align:bottom;text-transform:none;letter-spacing:0;font-size:12.5px;line-height:1.25}
+.dph-tbl th.num,.dph-tbl td.num{padding-left:6px;padding-right:8px;width:1%}
+.dph-tbl th:first-child,.dph-tbl td:first-child{min-width:190px}

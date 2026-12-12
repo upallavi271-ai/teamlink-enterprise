@@ -105,9 +105,9 @@ export default function TlMain({ widgets, items, tls, onDrill, onCand, profiles 
       </div>
       {profiles && !byPerson && (
         <div className="rh-block">
-          <Panel title={`My team's profiles ${profiles.word}`} sub="Unique: one client only. Repeated: the same profile with more than one client." icon="users" action={{ label: 'Recruiter wise', onClick: () => setByPerson(true) }}>
+          <Panel title={`My team's profiles ${profiles.word}`} sub="Unique: one client only. Same client again: sent again to the same client. Multiple clients: with more than one client." icon="users" action={{ label: 'Recruiter wise', onClick: () => setByPerson(true) }}>
             <PictureCounts
-              g={{ cards: [['unique', 'Unique profiles', 'green'], ['repeat', 'Repeated profiles', 'yellow'], ['sel', 'Selected', 'green'], ['rej', 'Rejected', 'red']].map(([k, label, tone]) => ({ key: k, label, tone, value: card(k).v, drill: card(k).drill })) }}
+              g={{ cards: [['unique', 'Unique profiles', 'green'], ['again', 'Same client again', 'yellow'], ['repeat', 'Multiple clients', 'yellow'], ['sel', 'Selected', 'green'], ['rej', 'Rejected', 'red']].map(([k, label, tone]) => ({ key: k, label, tone, value: card(k).v, drill: card(k).drill })) }}
               onDrill={onDrill}
             />
           </Panel>

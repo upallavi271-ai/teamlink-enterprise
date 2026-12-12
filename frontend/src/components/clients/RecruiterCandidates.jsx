@@ -8,10 +8,12 @@ import '../dashboard/dayReport.css'; // the status pill
 // THE CANDIDATES OF THE RECRUITER PICKED ON THE CLIENTS PAGE, under their requirements (founder 2026-12-11: "thanaki kindha candidates list filter kuda
 // ravali ... unique profiles, repeated, thana joinings, rejecteds, droppeds, replacements"). backend utils/recruiterCandidates.js: the dashboard's rules.
 const PAGE = 50;
+const again = (r) => !!(r.same && (r.same.again || []).length); // the same profile sent again to the same client (2026-12-11)
 const TABS = [
   ['all', 'All', () => true],
-  ['unique', 'Unique profiles', (r) => !r.same || r.same.n < 2],
-  ['repeat', 'Repeated profiles', (r) => !!r.same && r.same.n > 1],
+  ['unique', 'Unique profiles', (r) => !r.same || (r.same.n < 2 && !again(r))],
+  ['same', 'Same client again', (r) => again(r)],
+  ['repeat', 'Multiple clients', (r) => !!r.same && r.same.n > 1],
   ['proc', 'In process', (r) => r.live],
   ['selected', 'Selected', (r) => r.selected],
   ['joined', 'Joined', (r) => r.joined],
@@ -29,7 +31,7 @@ const MORE = {
   repl: ['Replacement', (r) => [r.repl, r.droppedOn ? `left ${day(r.droppedOn)}` : ''].filter(Boolean).join(' · ')],
 };
 const tone = (v) => (/reject|drop/i.test(v) ? 'bad' : /select|join|offer/i.test(v) ? 'ok' : 'wait');
-const sameWord = (r) => (r.same && r.same.n > 1 ? `Repeated, ${r.same.n} clients` : 'Unique');
+const sameWord = (r) => [r.same && r.same.n > 1 ? `Multiple clients, ${r.same.n}` : '', again(r) ? 'Same client again' : ''].filter(Boolean).join(' · ') || 'Unique';
 // people, not rows: one candidate on three requirements is one profile
 const people = (list) => new Set(list.map((r) => r.candidateId)).size;
 

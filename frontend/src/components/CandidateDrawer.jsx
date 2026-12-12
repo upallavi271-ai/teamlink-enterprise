@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import Story from './ats/Story.jsx'; // what happened, now, next (founder 2026-12-11)
 import CandidateHistory from './ats/CandidateHistory.jsx'; // History tab: the complete history of the person
 import { Link } from 'react-router-dom';
 import api from '../api';
@@ -138,6 +139,7 @@ export default function CandidateDrawer({
             <div className="pfl-frame">
             <ProfileLeft c={c} user={user} internal={internal} slot={slot} onChanged={changed} onDeleted={() => { if (onChanged) onChanged(); onClose(); }} />
             <div className="pfl-right">
+            {internal && <Story kind="candidate" id={c.id} refresh={refreshKey} />}
             <C360Tabs tab={tab} setTab={setTab} c={c} className="pfl-tabs" />
             {flash && <div className="notice" style={{ marginBottom: 10 }}>{flash}</div>}
 
@@ -214,7 +216,8 @@ export default function CandidateDrawer({
             {tab === 'aicalling' && internal && <AiCallingSlot {...slot} refreshKey={refreshKey} />}
             {tab === 'conversation' && internal && <ConversationView audience="candidates" personId={c.id} name={c.name} applicationId={app ? app.id : undefined} requirementId={app ? app.requirementId : undefined} onChanged={changed} />}
 
-            {tab === 'history' && internal && <CandidateHistory key={c.id} candidateId={c.id} embedded />}
+            {/* the complete history on the first tab too: one opening shows everything (founder 2026-12-11) */}
+            {['applications', 'history'].includes(tab) && internal && <CandidateHistory key={c.id} candidateId={c.id} embedded />}
             {tab === 'history' && (
               <div className="c360t-grid">
                 <div>

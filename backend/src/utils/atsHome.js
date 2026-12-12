@@ -45,6 +45,8 @@ const V = require('./atsVocab');
 const NA = require('./nextAction');
 const RT = require('./rejectTimes'); // how many times a person was rejected (founder 2026-12-09)
 const AS = require('./atsAlertSettings');
+const DEPT = require('./deptHome'); // the dashboard by department (founder 2026-12-11)
+const ONE = require('./onePlace'); // where a person is now, the next step, the client-by-client table (founder 2026-12-11)
 const WJ = require('./willJoin'); // the day a selected person says they will join (founder 2026-12-10)
 const {
   applicationWhere, requirementWhere, clientWhere, atsScopeOf: scopeOf, employeeWhere, invoiceWhere, isBdeTl,
@@ -1148,9 +1150,10 @@ async function profilesWidget(c, b, rows, w, scopeWord = '') {
   let went; // candidate -> the clients they have gone to
   if (big) {
     went = new Map();
-    real.forEach((x) => { const cl = wentTo(x.a); if (cl) { if (!went.has(x.a.candidateId)) went.set(x.a.candidateId, new Map()); went.get(x.a.candidateId).set(cl.id, cl.name); } });
+    real.forEach((x) => { const cl = wentTo(x.a); if (cl) { if (!went.has(x.a.candidateId)) went.set(x.a.candidateId, new Map()); addWent(went.get(x.a.candidateId), cl); } });
   } else went = await clientsOfPeople(candIds);
   const isRepeat = (x) => (went.get(x.a.candidateId) || new Map()).size >= 2;
+  const isAgain = (x) => againOf(went.get(x.a.candidateId)).length > 0; // sent again to the same client
   const extra = new Map(used.map((x) => [x.a.id, { note: `On ${timesAll.get(x.a.candidateId) || 1} requirement${(timesAll.get(x.a.candidateId) || 1) === 1 ? '' : 's'} in all`, tone: 'amber' }]));
   let n = 0;
   const cell = (title, list) => ({ v: 0, drill: null, ...(list.length ? { drill: addSet(b, `prf-${n++}`, { kind: 'app', world: w, title: `${title}${sfx}`, ids: ids(list), extra: new Map(list.filter((x) => extra.has(x.a.id)).map((x) => [x.a.id, extra.get(x.a.id)])) }) } : {}) });
@@ -1159,13 +1162,14 @@ async function profilesWidget(c, b, rows, w, scopeWord = '') {
     const per = new Map();
     list.forEach((x) => { const k = x.a.candidateId; const o = per.get(k); if (!o) per.set(k, { at: msOf(x.a.createdAt), x, all: [x] }); else { o.all.push(x); if (msOf(x.a.createdAt) < o.at) { o.at = msOf(x.a.createdAt); o.x = x; } } });
     const ppl = [...per.values()];
-    const rep = ppl.filter((o) => isRepeat(o.x)); const nw = ppl.filter((o) => !isRepeat(o.x));
+    const rep = ppl.filter((o) => isRepeat(o.x)); const again = ppl.filter((o) => isAgain(o.x)); const nw = ppl.filter((o) => !isRepeat(o.x) && !isAgain(o.x));
     const flat = (l) => l.flatMap((o) => o.all);
     const word = who ? `${who}: ` : '';
     return {
       times: { ...cell(`${word}profiles put on requirements ${c.word}`, list), v: list.length },
       unique: { ...cell(`${word}unique profiles ${c.word}`, flat(nw)), v: nw.length },
-      repeat: { ...cell(`${word}repeated profiles ${c.word}`, flat(rep)), v: rep.length },
+      again: { ...cell(`${word}sent again to the same client ${c.word}`, flat(again)), v: again.length },
+      repeat: { ...cell(`${word}with multiple clients ${c.word}`, flat(rep)), v: rep.length },
     };
   };
   const all = split(used, '');
@@ -1175,7 +1179,8 @@ async function profilesWidget(c, b, rows, w, scopeWord = '') {
   const procSet = (id, title, list) => addSet(b, `prf-${id}`, { kind: 'app', world: w, title: `${title}${sfx}`, ids: list.flatMap((cid) => inProc.get(cid)) });
   const cards = [
     card('unique', `Unique profiles ${c.word}`, all.unique, 'green'),
-    card('repeat', `Repeated profiles ${c.word}`, all.repeat, 'yellow'),
+    card('again', 'Same client again', all.again, 'yellow'),
+    card('repeat', 'Multiple clients', all.repeat, 'yellow'),
     { key: 'proc', label: 'In process now (people)', value: procIds.length, drill: procSet('proc', 'In process now', procIds) },
     ...(ranged ? [{ key: 'procold', label: 'In process now, existing profiles', value: oldProc.length, drill: procSet('procold', 'In process now, existing profiles', oldProc) }] : []),
   ];
@@ -1222,7 +1227,7 @@ async function profilesWidget(c, b, rows, w, scopeWord = '') {
         const only = (l) => l.filter((x) => deptOf(x) === dept);
         const rs = [...by.values()].map((r) => ({ ...r, list: only(r.list), iv: only(r.iv), sel: only(r.sel), jn: only(r.jn), rej: only(r.rej) })).filter((r) => r.list.length || r.iv.length || r.sel.length || r.jn.length || r.rej.length);
         const t = { ...split(only(used), dept), ...results({ iv: only(sum.iv), sel: only(sum.sel), jn: only(sum.jn), rej: only(sum.rej) }, `${dept}: `) };
-        return { dept, total: t, rows: rowsOf(rs), cards: [card('unique', `Unique profiles ${c.word}`, t.unique, 'green'), card('repeat', `Repeated profiles ${c.word}`, t.repeat, 'yellow')] };
+        return { dept, total: t, rows: rowsOf(rs), cards: [card('unique', `Unique profiles ${c.word}`, t.unique, 'green'), card('again', 'Same client again', t.again, 'yellow'), card('repeat', 'Multiple clients', t.repeat, 'yellow')] };
       }).sort((x, y) => (y.total.unique.v + y.total.repeat.v) - (x.total.unique.v + x.total.repeat.v));
     }
   }
@@ -2320,6 +2325,16 @@ async function targetFor(user, month) {
 const profiler = () => { const t0 = Date.now(); let t = t0; const marks = []; return { mark: (n) => { const now = Date.now(); marks.push(`${n} ${now - t}`); t = now; }, done: (who) => { if (process.env.ATS_HOME_PROFILE) console.log(`[atsHome] ${who} ${Date.now() - t0} ms: ${marks.join(' · ')}`); } }; }; // eslint-disable-line no-console
 const SCOPE_CHIP = { recruiter: 'Me', hr: 'Me', bde: 'My clients', tl: 'My team', stl: 'My team', asstmanager: 'My team', manager: 'My team', superadmin: 'All', admin: 'All' };
 
+// when the profile went to the client: the days of every move into "Sent to client" or later (not an import's), as submittedIn counts them
+const sentDays = (x) => x.evs.filter((e) => CLIENT_CHAIN.includes(e.to) && !(e.from && CLIENT_CHAIN.includes(e.from)) && e.at && !e.imp).map((e) => istDayOf(e.at));
+// the day they were rejected, as rejectedIn counts it; null = an import's old row, or not rejected
+function rejectDay(x) {
+  if (x.pre || x.a.stage !== 'REJECTED') return null;
+  const e = [...(x.evs || [])].reverse().find((v) => v.to === 'REJECTED');
+  if (e) return e.imp ? null : istDayOf(require('./rejections').actualRejectDay(e.at, x.a.interviewAt)); // eslint-disable-line global-require
+  const at = msOf(x.a.updatedAt);
+  return (NA.snapshot().bulkDays || new Set()).has(NA.istDay(at)) ? null : istDayOf(at);
+}
 async function buildHome(user, req) {
   const P = profiler();
   await RT.load().catch(() => null); // how many times each person was rejected (utils/rejectTimes.js)
@@ -2486,6 +2501,7 @@ async function buildHome(user, req) {
   // Sent to the client in a period: a step move INTO "Sent to client" or later
   // (not a bulk import's own rows) — the v3 Department overview "Submitted".
   const submittedIn = (x, p) => !x.pre && x.evs.some((e) => CLIENT_CHAIN.includes(e.to) && !(e.from && CLIENT_CHAIN.includes(e.from)) && inPeriod(e.at, p) && realEv(e));
+  addSet(b, 'sent-in', { kind: 'app', title: `Sent to client ${c.word}`, ids: ids(sel.filter((x) => submittedIn(x, c.period))) }); // the one-place line
   const k = {
     P, w, all, sel, base, rows, live, reqs, openJobs, openIn, people, interviews, selected, inAts, T,
     jobsNoRecruiter, newUnassigned, clientDecision, overdueRows, reviewWaiting, submittedIn,
@@ -2529,6 +2545,33 @@ async function buildHome(user, req) {
         b.widgets.splice(at >= 0 ? at + 1 : (kp >= 0 ? kp + 1 : 0), 0, ...add);
       }
     } catch (err) { console.error('[atsHome] drops widgets failed:', err.message); } // eslint-disable-line no-console
+  }
+  // THE ONE LINE ON TOP (founder 2026-12-11, Sir: no cards, "okate daggara mottham"): the same numbers as the cards, in the order of the work; each
+  // opens its list right under the line (components/dashboard/OnePlace.jsx). A number on a card of this login is that card's own.
+  {
+    const cardOf = new Map([...(b.top || []), ...(b.widgets || []).filter((x) => x && x.type === 'kpis').flatMap((x) => x.tiles || [])].filter((t) => t && t.drill).map((t) => [t.drill, t]));
+    const mine = ['recruiter', 'tl', 'stl'].includes(c.layout) && b.sets.has('my-joins');
+    const when = ranged ? ` ${c.word}` : '';
+    k.sheet = sheet;
+    const dn = await DEPT.sets(DEPT_H, c, b, k);
+    b.depts = DEPT.cards(DEPT_H, c, b, k, b.deptChoices, mine);
+    b.flow = [
+      ['clients', 'Clients', 'dp-clients'],
+      ['req', 'Open requirements', 'open-jobs'],
+      ['cand', ranged ? `Candidates added${when}` : 'Candidates', ranged ? (c.layout === 'recruiter' && b.sets.has('added-range') ? 'added-range' : 'people-added') : 'dp-cand'],
+      ['proc', 'In process now', 'people'],
+      ['sent', `Sent to client${when}`, c.layout === 'recruiter' && b.sets.has('sent-range') ? 'sent-range' : 'sent-in'],
+      ['iv', `Interviews${when}`, 'interviews'],
+      ['sel', ranged ? `Selected${when}` : 'Selected, not joined', ranged ? 'selected-in' : 'selected'],
+      ['will', 'Will join', 'will-join'],
+      ['join', `Joined${when}`, mine ? 'my-joins' : 'joined'],
+      ['drop', `Dropped${when}`, 'dp-drop'],
+      ['rej', `Rejected${when}`, 'rejected-in'],
+    ].map(([key, label, drill]) => {
+      const set = b.sets.get(drill);
+      const card = cardOf.get(drill);
+      return { key, label, drill, value: key === 'cand' && drill === 'dp-cand' ? dn.cand : key === 'clients' ? dn.clients : card ? card.value : ((set && set.ids) || []).length };
+    });
   }
   // The follow-ups line: "N candidates not followed up yet" (the role views;
   // the v3 page keeps to its fixed layout — max 6 cards).
@@ -4176,7 +4219,7 @@ function jobDetail(b, reqId) {
 // is not offered.
 // ===========================================================================
 const DRILL_PAGE = 25;
-const DRILL_KEYS = ['d_loc', 'd_lives', 'd_client', 'd_job', 'd_rec', 'd_seat', 'd_tl', 'd_bde', 'd_step', 'd_due', 'd_dept'];
+const DRILL_KEYS = ['d_now', 'd_loc', 'd_lives', 'd_client', 'd_job', 'd_rec', 'd_seat', 'd_tl', 'd_bde', 'd_step', 'd_due', 'd_dept'];
 // Which drill filters a role gets (a recruiter never sees other people).
 // THE BDE TEAM (user, 2026-10-10): the client managers and their lead see client work by CLIENT MANAGER;
 // no recruiter or team-lead column, name or filter anywhere in their lists. Only the BDE team gets d_bde.
@@ -4185,7 +4228,9 @@ const DRILL_HIDDEN = {
 };
 const DRILL_NO_BDE = ['d_bde'];
 const RECRUITER_FIELDS = ['recruiter', 'recruiterSeat', 'recKey', 'tl', 'tlKey'];
-const withoutPeople = (r) => { const o = { ...r }; RECRUITER_FIELDS.forEach((k) => { delete o[k]; }); return o; };
+const withoutPeople = (r) => { const o = { ...r }; RECRUITER_FIELDS.forEach((k) => { delete o[k]; }); if (o.next && o.next.who !== 'BDE') o.next = { ...o.next, name: null, also: null }; return o; };
+// ... and a recruiter / team lead reads no client manager's name in the next step (the company-wide logins do), as on every list
+const withoutBde = (r) => (r.next && r.next.who === 'BDE' ? { ...r, next: { ...r.next, name: null } } : r);
 
 function appRowOf(x, extra, clientDesk) {
   const r = x.a.requirement || {};
@@ -4223,6 +4268,9 @@ function appRowOf(x, extra, clientDesk) {
     waitingOn: x.na && x.na.waitingOn ? x.na.waitingOn : null,
     joiningDate: x.a.joiningDate,
     rollStatus: x.a.rollStatus || null,
+    // where they are now, what is next, and the days it went through (utils/onePlace.js); a selected person's joining is entered in any list
+    ...ONE.placeOf(x, NA.todayIst(), joinDay(x)),
+    ...(WJ.canBe(x.a) ? { wj: true } : {}),
     // UPDATED = the latest real step move, else the day it was added (founder 2026-12-03: old candidates showed under "Last updated
     // 1-3 Dec" because data corrections changed their records' own change time, which is not work)
     updatedAt: new Date(Math.max(msOf(x.a.createdAt), ...(x.evs || []).map((e) => Number(e.at) || 0))),
@@ -4267,6 +4315,7 @@ function facetDefs(kind) {
       ['d_seat', 'Position', (r) => r.recruiterSeat || '__none__', (r) => r.recruiterSeat || 'No position'],
       ['d_tl', 'Team lead', (r) => r.tlKey || '__none__', (r) => r.tl || 'Nobody named'],
       ['d_bde', 'Client manager (BDE)', (r) => r.bdeKey || '__none__', (r) => r.bde || 'Nobody named'],
+      ['d_now', 'Where they are now', (r) => r.nowG, (r) => ONE.labelOf(r.nowG)],
       ['d_step', 'Step', (r) => r.step, (r) => r.step],
       ['d_due', 'Due', (r) => r.dueKey || 'no_due', (r) => DUE_WORDS[r.dueKey || 'no_due']],
     ];
@@ -4339,10 +4388,14 @@ async function setRows(user, b, set) {
 // UNIQUE AND REPEATED PROFILES (founder 2026-12-10: "unique okate profile ani, kothaga; repeated ante okate profile multiple clients"):
 //   unique     a profile that has gone to one client only
 //   repeated   the same profile with two or more clients, in any list and at any date (sent, interviewed, selected, joined or rejected there)
-// Every row says which one it is; d_people=unique | repeat lists only those, a person's rows side by side.
+// and, since 2026-12-11 (Sir: repeated = "okate client ki malli pampina profile"; founder: "vidiga chupinchu"), the third one by itself:
+//   same client again   the same profile sent two or more times to ONE client (on two of its requirements)
+// Every row says which one it is; d_people=unique | same | repeat lists only those, a person's rows side by side.
 const WENT = new Set(['WITH_BDE', 'BDE_APPROVED', 'SHARED_WITH_CLIENT', 'CLIENT_REVIEW', 'CLIENT_SHORTLISTED', 'INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED', 'SELECTED', 'OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED', 'REJECTED']);
 const wentTo = (a) => { const c = a.requirement && !a.requirement.internal && a.requirement.client; return c && !isTest(c.name) && (WENT.has(a.stage) || a.interviewAt) ? c : null; };
-// candidate -> client id -> its name, from everybody's applications
+// candidate -> client id -> its name, from everybody's applications; the clients they went to more than once are on the map's own .again
+const addWent = (m, c) => { if (m.has(c.id)) { m.again = m.again || new Set(); m.again.add(c.name); } m.set(c.id, c.name); };
+const againOf = (m) => (m && m.again ? [...m.again] : []);
 async function clientsOfPeople(ids) {
   const went = new Map(ids.map((id) => [id, new Map()]));
   for (let i = 0; i < ids.length; i += 2000) {
@@ -4350,7 +4403,7 @@ async function clientsOfPeople(ids) {
       where: { candidateId: { in: ids.slice(i, i + 2000) } },
       select: { candidateId: true, stage: true, interviewAt: true, requirement: { select: { internal: true, client: { select: { id: true, name: true } } } } },
     });
-    apps.forEach((a) => { const c = wentTo(a); if (c) went.get(a.candidateId).set(c.id, c.name); });
+    apps.forEach((a) => { const c = wentTo(a); if (c) addWent(went.get(a.candidateId), c); });
   }
   return went;
 }
@@ -4360,8 +4413,9 @@ async function markRepeats(rows) {
   const went = await clientsOfPeople([...by.keys()].filter(Boolean));
   by.forEach((list, id) => {
     const names = new Set((went.get(id) || new Map()).values());
-    if (names.size < 2) { list.forEach((r) => { r.same = { n: names.size }; }); return; }
-    list.forEach((r) => { r.same = { n: names.size, others: [...names].filter((n) => n !== r.client) }; });
+    const again = againOf(went.get(id));
+    if (names.size < 2) { list.forEach((r) => { r.same = { n: names.size, again }; }); return; }
+    list.forEach((r) => { r.same = { n: names.size, again, others: [...names].filter((n) => n !== r.client) }; });
   });
   return { by };
 }
@@ -4393,6 +4447,8 @@ async function homeList(user, b, setId, q = {}) {
       b.sets.set(setId, { id: setId, kind: 'app', title: `Rejections of people named "${term}" (${fmtN(hits.length)} ${hits.length === 1 ? 'person' : 'people'})`, ids: hits.flatMap((p) => p.ids) });
     }
   }
+  // a number of the department tables (utils/deptHome.js): its list is made when it is asked for
+  if (!b.sets.has(setId) && setId.startsWith('dp~') && b.kx) { await deptParts(b); DEPT.listOf(b, setId); }
   const set = b.sets.get(setId);
   if (!set) return null;
   const layout = b.layout;
@@ -4406,7 +4462,7 @@ async function homeList(user, b, setId, q = {}) {
     all0.forEach((r) => RPm.put(r, idx.get(r.id)));
   }
   // The BDE team's lists carry no recruiter / team lead at all (they are not searched either).
-  const all = bdeTeam ? all0.map(withoutPeople) : all0;
+  const all = bdeTeam ? all0.map(withoutPeople) : COMPANY.includes(layout) ? all0 : all0.map(withoutBde);
   const s = (v) => (typeof v === 'string' ? v.trim().slice(0, 200) : '');
   const hidden = DRILL_HIDDEN[layout] || DRILL_NO_BDE;
   const picked = {};
@@ -4430,13 +4486,16 @@ async function homeList(user, b, setId, q = {}) {
   const matches = (r, except) => defs.every(([k, , val]) => k === except || !picked[k] || hitPick(k, String(val(r) ?? '')));
   let rows = searched.filter((r) => matches(r, null));
   let people = null;
+  let now = null;
+  let cross = null;
   if (set.kind === 'app') {
     // ... and how many of each a department has (founder 2026-12-11: "ey dept nunchi enni unique profiles, enni repeated profiles adi kuda drop down
     // or filter pedithe teliyali"): counted under the other filters, whatever department is picked
     const base = hidden.includes('d_dept') ? rows : searched.filter((r) => matches(r, 'd_dept'));
-    const m = await markRepeats(base);
-    const show = ['unique', 'repeat'].includes(s(q.d_people)) ? s(q.d_people) : '';
-    const count = (list) => { const ids = new Map(list.map((r) => [r.candidateId, r.same.n])); const rep = [...ids.values()].filter((n) => n > 1).length; return { unique: ids.size - rep, repeat: rep }; };
+    const m = await markRepeats(searched);
+    const isA = { unique: (r) => r.same.n < 2 && !r.same.again.length, same: (r) => r.same.again.length > 0, repeat: (r) => r.same.n > 1 };
+    const show = isA[s(q.d_people)] ? s(q.d_people) : '';
+    const count = (list) => { const one = [...new Map(list.map((r) => [r.candidateId, r])).values()]; return { people: one.length, unique: one.filter(isA.unique).length, same: one.filter(isA.same).length, repeat: one.filter(isA.repeat).length }; };
     if (base.length) {
       const deptVal = (defs.find(([k]) => k === 'd_dept') || [])[2];
       const byDept = new Map();
@@ -4446,8 +4505,27 @@ async function homeList(user, b, setId, q = {}) {
         depts: byDept.size > 1 ? [...byDept.entries()].map(([d, o]) => ({ dept: d === '__none__' ? 'No department' : d, values: [...o.values], ...count(o.list) })).sort((x, y) => (y.unique + y.repeat) - (x.unique + x.repeat)) : [],
       };
     }
-    if (show === 'unique') rows = rows.filter((r) => r.same.n < 2);
-    if (show === 'repeat') { const keep = new Set(rows); rows = [...m.by.values()].flat().filter((r) => keep.has(r) && r.same.n > 1); }
+    if (show === 'unique') rows = rows.filter(isA.unique);
+    else if (show) { const keep = new Set(rows); rows = [...m.by.values()].flat().filter((r) => keep.has(r) && isA[show](r)); }
+    // WHERE THEY ARE NOW, and the same client by client / place by place ... (utils/onePlace.js): over the list with its other filters on
+    const there = searched.filter((r) => matches(r, 'd_now') && (!show || isA[show](r)));
+    const nowOf = new Map();
+    there.forEach((r) => nowOf.set(r.nowG, (nowOf.get(r.nowG) || 0) + 1));
+    now = [...nowOf].sort((x, y) => ONE.orderOf(x[0]) - ONE.orderOf(y[0])).map(([key, n]) => ({ key, label: ONE.labelOf(key), n }));
+    const ways = [['client', 'Client', 'd_client'], ['place', 'Location', 'd_loc'], ['job', 'Requirement', 'd_job'], ['rec', 'Recruiter', 'd_rec'], ['dept', 'Department', 'd_dept']].filter(([, , k]) => defs.some(([d]) => d === k));
+    if (there.some((r) => r.nowG === 'rejected')) ways.push(['reason', 'Why rejected', null]);
+    const way = ways.find(([k]) => k === s(q.d_by));
+    cross = { by: way ? way[0] : '', ways: ways.map(([k, l]) => ({ key: k, label: l })) };
+    if (way && way[0] === 'reason') {
+      const ix = await require('./rejections').index().catch(() => null); // eslint-disable-line global-require
+      const why = (r) => { const rec = ix && ix.byApplication && ix.byApplication.get(r.id); return (rec && rec.reason) || 'No reason recorded'; };
+      const pickedWhy = s(q.d_why);
+      Object.assign(cross, { facet: 'd_why', ...ONE.crossOf(there.filter((r) => r.nowG === 'rejected'), { val: why, lab: why }) });
+      if (pickedWhy) rows = rows.filter((r) => r.nowG === 'rejected' && why(r) === pickedWhy);
+    } else if (way) {
+      const def = defs.find(([d]) => d === way[2]);
+      Object.assign(cross, { facet: way[2], ...ONE.crossOf(there.filter((r) => !isTest(def[3](r))), { val: def[2], lab: def[3] }) });
+    }
   }
   // Cascading options with counts; none at zero (the picked one stays).
   const facets = {};
@@ -4647,7 +4725,7 @@ async function homeList(user, b, setId, q = {}) {
   }
   return {
     id: setId, title: set.title, kind: set.kind === 'event' ? 'event' : set.kind,
-    total: all.length, filtered: rows.length, people, page, pageSize: size, invoiceCol, moneySum, willJoinMay, ...(set.also ? { also: set.also } : {}),
+    total: all.length, filtered: rows.length, people, now, cross, page, pageSize: size, invoiceCol, moneySum, willJoinMay, ...(set.also ? { also: set.also } : {}),
     rows: rows.slice((page - 1) * size, page * size).map(({ clientKey, recKey, tlKey, bdeKey, ...r }) => (bdeTeam ? r : (({ bde, ...rest }) => rest)(r))), // eslint-disable-line no-unused-vars
     facets, picked, search: term, searchable: !!SEARCH_OF[set.kind],
     dateField: dateDef ? dateDef[0] : null, dateFrom: dFrom || null, dateTo: dTo || null,
@@ -4688,7 +4766,7 @@ function exportTable(list) {
     cols = cols.filter((c) => !['Recruiter', 'Team lead'].includes(c[0]));
     cols = [...cols.slice(0, list.kind === 'app' ? 7 : 5), ['Client manager (BDE)', (r) => r.bde || ''], ...cols.slice(list.kind === 'app' ? 7 : 5)];
   }
-  if (list.kind === 'app' && (list._all || []).some((r) => r.same)) cols = [cols[0], ['Profile', (r) => (r.same && r.same.n > 1 ? `Repeated, ${r.same.n} clients` : 'Unique')], ...cols.slice(1)];
+  if (list.kind === 'app' && (list._all || []).some((r) => r.same)) cols = [cols[0], ['Profile', (r) => [r.same && r.same.n > 1 ? `Multiple clients (${r.same.n})` : '', r.same && (r.same.again || []).length ? `Same client again (${r.same.again.join(', ')})` : ''].filter(Boolean).join('; ') || 'Unique'], ...cols.slice(1)];
   // The lists behind the Joined numbers: the joining day used, and where it came from.
   if (list.kind === 'app' && (list._all || []).some((r) => r.joinHow)) {
     cols = [...cols.filter((c) => !['Due', 'Joining date'].includes(c[0])), ['Joining date as typed', (r) => (r.joiningDate ? String(r.joiningDate).slice(0, 10) : '')], ['Joining day used', (r) => r.joinDay || ''], ['Joining date note', joinNoteOfRow]];
@@ -4706,11 +4784,17 @@ function exportTable(list) {
   return { headers: cols.map((c) => c[0]), rows: (list._all || []).map((r) => cols.map((c) => { const v = c[1](r); return v === undefined || v === null ? '' : v; })) };
 }
 
+// the department page (utils/deptHome.js): made once for a board, on first ask
+function deptParts(b) {
+  if (!b.kx) return Promise.resolve(null);
+  if (!b._deptParts) b._deptParts = DEPT.parts(DEPT_H, b).catch((err) => { b._deptParts = null; throw err; });
+  return b._deptParts;
+}
 function publicHome(b) {
   const out = { ...b };
   delete out.sets;
   delete out.world;
-  ["kx", "_jobs", "_jobApps", "_tls", "_tlJobs"].forEach((key) => { delete out[key]; });
+  ["kx", "_dept", "_deptParts", "_jobs", "_jobApps", "_tls", "_tlJobs"].forEach((key) => { delete out[key]; });
   return out;
 }
 
@@ -4892,6 +4976,102 @@ async function historyFeed(user, query) {
 }
 
 // THE ROWS THE DAILY REPORTS ARE COUNTED FROM (utils/dayReports.js): this login's own rows, with the dashboard's own rules for a day.
+// ONE CANDIDATE / REQUIREMENT / CLIENT, WHEREVER IT IS OPENED (founder 2026-12-11: "okati open chesthe ... previous em jarigindhi, ippudu em jaruguthondhi,
+// next em jaruguthundhi, mottham akkade teliyali"): its applications inside what this login may see - the days each went through, where it is now,
+// what is next and who does it. kind = candidate | requirement | client; q.g = only the people at that place
+const STORY_ROWS = 60;
+// where it came from: a person's source and the day the profile came; a requirement's opening day and how many positions are filled
+async function storyFrom(kind, id, rows) {
+  if (kind === 'candidate') {
+    const p = await prisma.candidate.findUnique({ where: { id }, select: { source: true, firstSource: true, createdAt: true, location: true } });
+    return p ? [['Came from', p.source || p.firstSource], ['Came on', NA.istDay(p.createdAt)], ['Lives in', CFIL.cityOf(p.location)]].filter(([, v]) => v) : [];
+  }
+  if (kind === 'requirement') {
+    const r = await prisma.requirement.findUnique({ where: { id }, select: { createdAt: true, openings: true, status: true } });
+    if (!r) return [];
+    const joined = rows.filter((x) => x.nowG === 'joined').length;
+    return [['Status', V.requirementStatusUser(r.status)], ['Opened on', NA.istDay(r.createdAt)], ['Positions', `${r.openings || 1}`], ['Joined', String(joined)]];
+  }
+  return [];
+}
+// EVERYBODY CONNECTED TO IT, with their part (founder 2026-12-11, the one-page record): the same name rules as the lists - the BDE team reads no
+// recruiter / team lead, a recruiter or team lead reads no client manager. A client's own people come from the client record (contact rules there).
+async function storyPeople(user, kind, id, rows) {
+  const lay = layoutOf(user);
+  const bdeTeam = lay === 'bde';
+  const seesBde = bdeTeam || COMPANY.includes(lay);
+  const people = new Map();
+  const put = (role, names) => names.map((n) => String(n || '').trim()).filter(Boolean).forEach((n) => { if (!people.has(role)) people.set(role, []); if (!people.get(role).includes(n)) people.get(role).push(n); });
+  let reqs = [];
+  const onNow = rows.filter((r) => !['rejected', 'notint', 'left'].includes(r.nowG)).map((r) => r.requirementId);
+  if (kind !== 'candidate' || (seesBde && onNow.length)) {
+    reqs = await prisma.requirement.findMany({
+      where: { AND: [kind === 'client' ? { clientId: id } : { id: kind === 'candidate' ? { in: onNow.slice(0, 100) } : id }, requirementWhere(user)] },
+      select: { id: true, status: true, openings: true, tl: true, tlId: true, recruiterId: true, recruiterIds: true, bdeId: true, client: { select: { name: true, bdeOwner: true } } },
+      take: 400,
+    });
+  }
+  const live = reqs.filter((r) => kind !== 'client' || isLiveReq(r));
+  if (kind === 'requirement') put('Client', reqs.map((r) => r.client && r.client.name));
+  if (seesBde) { put('Client manager (BDE)', live.map((r) => userName(r.bdeId) || (r.client && r.client.bdeOwner))); put('Client manager (BDE)', rows.map((r) => r.bde)); }
+  if (!bdeTeam) {
+    if (kind !== 'candidate') put('Team lead', live.map((r) => userName(r.tlId) || r.tl));
+    const active = rows.filter((r) => kind === 'candidate' || ['team', 'client', 'ivsoon', 'feedback', 'selected', 'will'].includes(r.nowG)); // who works on it now, not everybody who ever did
+    put('Team lead', active.map((r) => r.tl));
+    if (kind !== 'candidate') live.forEach((r) => put('Recruiter', [r.recruiterId, ...String(r.recruiterIds || '').split(',')].map((x) => userName(String(x || '').trim()))));
+    put('Recruiter', active.map((r) => r.recruiter));
+  }
+  return { people: [...people].map(([role, names]) => [role, names]), reqs };
+}
+// WHAT IS PENDING on it, in words, the late ones first: "Get the feedback from the client: 5 candidates, 3 late" (the next steps of its rows, counted)
+function storyTodo(rows) {
+  const by = new Map();
+  rows.forEach((r) => {
+    if (!r.next) return;
+    const late = !!r.next.late || r.dueKey === 'overdue';
+    const key = [r.nowG, r.next.text, r.next.name || '', r.next.who || ''].join('|');
+    if (!by.has(key)) by.set(key, { g: r.nowG, text: r.next.text, who: r.next.who || null, name: r.next.name || null, n: 0, late: 0, names: [] });
+    const o = by.get(key);
+    o.n += 1; if (late) o.late += 1;
+    if (o.names.length < 3) o.names.push(r.candidate);
+  });
+  return [...by.values()].sort((x, y) => y.late - x.late || y.n - x.n).slice(0, 10);
+}
+async function story(user, kind, id, q = {}) {
+  const only = { candidate: { candidateId: id }, requirement: { requirementId: id }, client: { requirement: { is: { clientId: id } } } }[kind];
+  if (!only) return null;
+  await context(user, { query: {} });
+  await require('./selectedOn').map(); // eslint-disable-line global-require
+  const mine = applicationWhere(user, { sharedPool: false });
+  const w = await loadWorld(Object.keys(mine || {}).length ? { AND: [only, mine] } : only, { id: { in: [] } }, NA.todayIst());
+  const testViewer = isTest(`${user.name || ''} ${user.email || ''}`);
+  const bdeTeam = layoutOf(user) === 'bde';
+  let rows = w.rows.filter((x) => testViewer || !isTest(x.cand)).map((x) => appRowOf(x)).map((r) => (bdeTeam ? withoutPeople(r) : (({ bde, ...rest }) => rest)(COMPANY.includes(layoutOf(user)) ? r : withoutBde(r)))); // eslint-disable-line no-unused-vars
+  await putPlaces('app', rows);
+  const now = new Map();
+  rows.forEach((r) => now.set(r.nowG, (now.get(r.nowG) || 0) + 1));
+  const groups = [...now].sort((x, y) => ONE.orderOf(x[0]) - ONE.orderOf(y[0])).map(([key, n]) => ({ key, label: ONE.labelOf(key), n }));
+  const total = rows.length;
+  const rows0 = rows;
+  const { people, reqs } = await storyPeople(user, kind, id, rows0);
+  const todo = storyTodo(rows0);
+  if (kind === 'requirement' && !total && reqs.some(isLiveReq)) todo.push({ g: '', text: people.some(([r]) => r === 'Recruiter') || layoutOf(user) === 'bde' ? 'Add the first candidate' : 'Give it to a recruiter', who: null, name: null, n: 0, late: 0, names: [] });
+  if (q.g) rows = rows.filter((r) => r.nowG === q.g);
+  // what still has work first: late, then today, then the newest
+  const rank = (r) => (r.next && r.next.late ? 0 : r.dueKey === 'overdue' ? 1 : r.next ? 2 : 3);
+  rows.sort((x, y) => rank(x) - rank(y) || y.updatedAt - x.updatedAt);
+  const shown = rows.slice(0, q.all ? 600 : STORY_ROWS);
+  const ix = await require('./rejections').index().catch(() => null); // eslint-disable-line global-require
+  shown.forEach((r) => {
+    const rec = r.nowG === 'rejected' && ix && ix.byApplication && ix.byApplication.get(r.id);
+    if (rec) r.why = [rec.byLabel ? `by ${rec.byLabel}` : '', rec.reason || 'No reason recorded'].filter(Boolean).join(': ');
+  });
+  return {
+    kind, id, total, groups, people, todo, openReqs: kind === 'client' ? reqs.filter(isLiveReq).length : undefined, from: total ? await storyFrom(kind, id, rows0) : [], matched: rows.length,
+    rows: shown.map((r) => ({ id: r.id, candidateId: r.candidateId, candidate: r.candidate, requirementId: r.requirementId, requirement: r.requirement, reqCode: r.reqCode, client: r.client, place: r.place, recruiter: r.recruiter, step: r.step, now: r.now, nowG: r.nowG, nowDay: r.nowDay, next: r.next, track: r.track, why: r.why || null, dropNote: r.dropNote || null, dueKey: r.dueKey, due: r.due || null })),
+  };
+}
+
 async function reportBase(user, query) {
   await context(user, { query });
   const w = await worldFor(user);
@@ -4904,8 +5084,15 @@ async function reportBase(user, query) {
   };
 }
 
+const DEPT_H = {
+  rowMatches, reqMatches, hidesInternal, isLiveReq, isTest, rangedOf, addedIn, reallyAdded, joinedSince, isJoined, joinDay, dayIn, onePer, msOf, istDayOf, liveInterview, dropDayOf, dropExtra, nojoinExtra, joinExtraOf, addSet,
+  droppedRecords, chunked, clientsOfPeople, againOf, placeText, reqPlaceText, sentDays, rejectDay, JOINED, NO_PLACE, MONTH_NAMES,
+  seesBde: (c) => COMPANY.includes(c.layout) || c.layout === 'bde', // the BDE team and the company's logins see the client manager
+  // a recruiter's joinings, every month: the same credited rows as the Joined number on top (recruiterJoinings.creditedJoinings)
+  myJoinings: async (c, k) => keepJoinings(await require('./recruiterJoinings').creditedJoinings(c.user, { level: 'self' }), joinKeep(c, k)).list, // eslint-disable-line global-require
+};
 module.exports = {
-  narrowTo, historyFeed, reportBase,
+  narrowTo, historyFeed, reportBase, story, deptParts,
   pendingLoad, personGroups,
   forgetBoards, healthDot, buildHome, buildHomeCached, homeList, exportTable, publicHome, closeStale, layoutOf, worldFor, STALE_TARGETS, STEP_WORDS, stepWord, DUE_WORDS,
   warmCompanyWorld, // utils/candidateWarmup.js runs after it (the dashboard is the first page)

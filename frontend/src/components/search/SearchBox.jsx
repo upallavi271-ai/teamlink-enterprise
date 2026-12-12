@@ -4,7 +4,7 @@ import {
 import { useLocation, useNavigate } from 'react-router-dom';
 import api from '../../api';
 import { GroupRows } from './SearchResults.jsx';
-import { useHistoryOpener } from './historyOpen.jsx';
+import { parseTarget, useHistoryOpener } from './historyOpen.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import './search.css';
 
@@ -44,7 +44,7 @@ function bindSlash() {
   });
 }
 
-export default function SearchBox({ variant = 'compact', placeholder = 'Search TeamLink', autoFocus = false, crmOnly = false }) {
+export default function SearchBox({ variant = 'compact', placeholder = 'Search TeamLink', autoFocus = false, crmOnly = false, onPick = null }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const openHistory = useHistoryOpener();
@@ -122,7 +122,7 @@ export default function SearchBox({ variant = 'compact', placeholder = 'Search T
     navigate(`/ats/search?q=${encodeURIComponent(t)}`);
   }, [navigate, term]);
   // a history opens in the drawer OVER the page the person is on (the dashboard, a list ...); anything else opens its own page
-  const openRow = (r, g) => { saveRecent(term); setOpen(false); if (!openHistory(r, { list: g ? g.rows : [r], replace: false })) navigate(r.to); };
+  const openRow = (r, g) => { saveRecent(term); setOpen(false); const t = onPick && parseTarget(r.to); if (t && onPick(r, t)) { setQ(''); return; } if (!openHistory(r, { list: g ? g.rows : [r], replace: false })) navigate(r.to); };
   const onKey = (e) => {
     if (e.key === 'Escape') { setOpen(false); return; }
     if (e.key === 'ArrowDown') {

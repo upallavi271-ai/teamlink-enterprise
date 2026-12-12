@@ -54,6 +54,7 @@ div.flog-check { white-space: normal; }
 .flog-edit-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
 .flog-edit-row input[type="date"] { width: 150px; }
 .flog-edit-row .combo { width: 220px; }
+.flog-edit-l { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; color: var(--ink-soft); }
 @media (max-width: 640px) { .flog-add-client { grid-template-columns: minmax(0, 1fr); } }
 .flog-imp-tabs { font-size: 13px; line-height: 1.6; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .flog-add-client label, .flog-status { margin: 0; }

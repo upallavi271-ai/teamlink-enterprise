@@ -1,0 +1,26 @@
+/* the one line on top and the list under it (OnePlace.jsx) */
+.hd-ih{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding:14px 16px 4px}
+.hd-ih h3{margin:0;font-size:17px}
+.hd-inline .hd-bar{position:static}
+.onep-view{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.onep-view button{padding:7px 13px;font:inherit;font-size:13px;font-weight:600;color:var(--ink-soft);background:var(--paper-raised);border:0;cursor:pointer}
+.onep-view button.is-on{background:var(--navy);color:#fff}
+/* the answers on top of a list */
+.hd-ans{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;align-items:start;margin:6px 0 10px}
+.hd-ans-l{padding-top:5px;font-size:12.5px;font-weight:600;color:var(--ink-soft);white-space:nowrap}
+.hd-ans .st-groups{align-items:center}
+.hd-cross{grid-column:1 / -1;max-height:330px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.hd-cross table{width:100%;border-collapse:collapse;font-size:13px}
+.hd-cross th{position:sticky;top:0;padding:7px 10px;font-size:12px;font-weight:600;text-align:right;color:var(--ink-soft);background:var(--paper-sunk);white-space:nowrap}
+.hd-cross th:first-child,.hd-cross td:first-child{text-align:left}
+.hd-cross td{padding:5px 10px;text-align:right;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.hd-cross tr.is-on td{background:var(--brand-tint)}
+.hd-cross button{padding:1px 4px;font:inherit;color:var(--navy);background:none;border:0;cursor:pointer;text-align:inherit}
+.hd-cross button:hover{text-decoration:underline}
+.hd-cross .zero{color:var(--ink-faint)}
+.hd-cross button.is-on{background:var(--navy);color:#fff;border-radius:6px}
+.hd-namebtn{padding:0;font:inherit;font-weight:600;color:var(--navy);text-align:left;background:none;border:0;cursor:pointer}
+.hd-namebtn:hover{text-decoration:underline}
+.hd-tbl tr.hd-story > td{padding:12px 14px 16px;background:var(--paper-sunk)}
+.hd-tbl tr.is-open > td{border-bottom:0}
+@media (max-width:760px){.hd-ans{grid-template-columns:1fr}.hd-ans-l{padding-top:0}.onep-line button{flex:0 0 auto}}

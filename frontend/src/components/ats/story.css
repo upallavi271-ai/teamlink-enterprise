@@ -1,0 +1,58 @@
+/* before, now, next (Story.jsx): the app's own colours */
+.st{margin:0 0 14px;display:flex;flex-direction:column;gap:10px;align-items:stretch}
+.st > .btn{align-self:flex-start}
+.st-from{display:flex;flex-wrap:wrap;gap:6px 26px;margin:0;font-size:13px}
+.st-from dt{display:inline;margin-right:6px;color:var(--ink-soft)}
+.st-from dd{display:inline;margin:0;font-weight:600}
+.st-groups{display:flex;flex-wrap:wrap;gap:6px}
+.st-groups button{padding:5px 11px;font:inherit;font-size:13px;color:var(--ink);background:var(--paper-raised);border:1px solid var(--line);border-radius:999px;cursor:pointer;white-space:nowrap}
+.st-groups button b{font-variant-numeric:tabular-nums}
+.st-groups button.is-ok b{color:var(--green)}
+.st-groups button.is-bad b{color:var(--red)}
+.st-groups button.is-wait b{color:#9a6700}
+.st-groups button.is-on{background:var(--navy);border-color:var(--navy);color:#fff}
+.st-groups button.is-on b{color:#fff}
+.st-groups select{width:auto;max-width:100%;min-height:0;height:32px;font-size:13px}
+.st-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--paper-raised)}
+.st-tbl{width:100%;border-collapse:collapse;font-size:13px}
+.st-tbl th{padding:8px 12px;text-align:left;font-size:12px;font-weight:600;color:var(--ink-soft);background:var(--paper-sunk);border-bottom:1px solid var(--line);white-space:nowrap}
+.st-tbl td{padding:9px 12px;vertical-align:top;border-bottom:1px solid var(--line)}
+.st-tbl tr:last-child td{border-bottom:0}
+.st-sub{font-size:12px;color:var(--ink-soft);line-height:1.4}
+.st-track{margin:0;padding:0;list-style:none;font-size:12.5px;line-height:1.5}
+.st-track li{white-space:nowrap}
+.st-track span{color:var(--ink-soft)}
+.st-track b{font-weight:600}
+.st-now{min-width:120px}
+.st-pill{display:inline-block;padding:2px 9px;font-size:12.5px;font-weight:600;border-radius:8px;background:var(--brand-tint);color:var(--navy)}
+.st-pill.is-ok{background:#e6f4ea;color:#1b6b3a}
+.st-pill.is-bad{background:#fdecea;color:#b42318}
+.st-pill.is-wait{background:#fff4dc;color:#8a5a00}
+.st-pill.is-off{background:var(--paper-sunk);color:var(--ink-soft)}
+.st-next{min-width:170px;max-width:280px}
+.st-next b{font-weight:600}
+.st-next b.is-late{color:#b42318}
+.st-next .hd-wj{margin-top:6px}
+/* the buttons of the next step, under the row */
+.st-do{margin-top:6px}
+.st-tbl tr.is-open > td,.dg-tbl tr.is-open > td{border-bottom:0;background:var(--paper-sunk)}
+.st-work > td{padding:4px 14px 14px!important;background:var(--paper-sunk);white-space:normal}
+.do{display:flex;flex-direction:column;gap:8px;font-size:13.5px}
+.do .c360-actions{border:0;padding:0;margin:0;background:none;box-shadow:none}
+.do .c360-actions > .cdw-label{display:none}
+.do-btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.do-dont{margin:2px 0 0;padding:0;list-style:none;font-size:13px;color:#8a3b12}
+.do-dont li{display:flex;gap:7px;line-height:1.5}
+.do-dont li::before{content:"\2715";font-weight:700}
+/* everything that happened */
+.tl-list{margin:0 0 8px;padding:0;list-style:none;font-size:13.5px}
+.tl-list li{display:grid;grid-template-columns:128px 1fr;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}
+.tl-list li b{font-weight:500}
+.tl-day{color:var(--ink-soft);white-space:nowrap}
+/* a window opened from the record drawer comes over it */
+body:has(.hxd-wrap) > .overlay{z-index:450}
+.do .c360-actions .cdw-actions{display:flex;flex-wrap:wrap;gap:8px}
+.do .c360-actions .cdw-actions .btn,.do .c360-actions .cdw-actions .btn.btn-primary{width:auto;min-height:32px;font-size:13px;padding:5px 12px}
+.do .af{border:0;padding:0;margin:0;background:none}
+.do-btns .btn,.dg-tbl td .btn{white-space:nowrap}
+.do-btns > div{display:contents}

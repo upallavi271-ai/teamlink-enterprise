@@ -88,8 +88,8 @@ async function bdeOf(clientId) {
 }
 
 // After a follow-up is saved: set its call-back for the right people. -> { remindOn, people } or null
-async function fromEntry(e, { remindOn = null } = {}) {
-  const day = remindOn && /^\d{4}-\d{2}-\d{2}$/.test(remindOn) && remindOn >= todayIst() ? remindOn : callBackDay(e.note);
+async function fromEntry(e, { remindOn = null, exact = false } = {}) {
+  const day = exact ? remindOn : remindOn && /^\d{4}-\d{2}-\d{2}$/.test(remindOn) && remindOn >= todayIst() ? remindOn : callBackDay(e.note);
   if (!day) return null;
   await ensure();
   const people = new Set([e.byId].filter(Boolean));
@@ -103,6 +103,14 @@ async function fromEntry(e, { remindOn = null } = {}) {
     );
   }
   return { remindOn: day, people: people.size };
+}
+
+// A follow-up was edited, or moved to the right profile (2026-12-11): its open reminders go, and come back for that day and that profile's people
+async function redo(e, day) {
+  await ensure();
+  await prisma.$executeRawUnsafe('DELETE FROM "FollowUpReminder" WHERE entryId = ? AND status = \'OPEN\'', e.id);
+  if (!day) return null;
+  return fromEntry(e, { remindOn: day, exact: true });
 }
 
 // The reminders on screen for this login: open, due today or before.
@@ -144,5 +152,5 @@ async function daysOfEntries(entryIds) {
 }
 
 module.exports = {
-  callBackDay, fromEntry, dueFor, act, daysOfEntries, todayIst,
+  callBackDay, fromEntry, redo, dueFor, act, daysOfEntries, todayIst,
 };

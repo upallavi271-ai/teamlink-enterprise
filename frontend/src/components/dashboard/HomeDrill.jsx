@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api';
 import Modal from '../Modal.jsx';
@@ -9,7 +9,10 @@ import MultiSelect, { csvToList, listToCsv } from '../ats/MultiSelect.jsx'; // c
 import { DateRangeFilter } from '../ats/FilterBar.jsx';
 import { useAtsIoAccess } from '../AtsDataTools.jsx';
 import { ReplacementTags, WhoReplacedDialog, LinkReplacedButton } from '../joindrop/ReplacementParts.jsx'; // who replaced whom: chips, the "Who is this a replacement for?" window
+import { GlanceOne } from './DashGlance.jsx'; // the whole history of a row, opened in the row (founder 2026-12-11)
+import { NextCell, NowCell, TrackCell, toneOfNow } from '../ats/Story.jsx'; // what happened, now, next
 import './homeDrill.css';
+import './onePlace.css';
 
 // ---------------------------------------------------------------------------
 // THE LIST BEHIND A DASHBOARD NUMBER — opens RIGHT THERE on the dashboard
@@ -376,17 +379,19 @@ function RejWho({ v }) {
     </>
   );
 }
-function RejectRows({ rows, onClose }) {
+function RejectRows({ rows }) {
   const seen = new Set();
+  const [open, setOpen] = useState('');
   const people = rows.filter((r) => { if (seen.has(r.candidateId)) return false; seen.add(r.candidateId); return true; });
   return (
     <table className="hd-tbl hd-rejtbl" data-testid="rejected-detail">
       <thead><tr><th>Candidate</th><th>Client</th><th>Rejected on</th><th>Who rejected</th><th>Why rejected</th><th>Interview</th><th aria-label="Open" /></tr></thead>
-      <tbody>{people.map((r) => r.rejections.map((v, i) => (
+      <tbody>{people.map((r) => (
+        <Fragment key={r.candidateId}>{r.rejections.map((v, i) => (
         <tr key={v.appId} className={i ? 'hd-rejmore' : ''}>
           {i === 0 && (
             <td rowSpan={r.rejections.length}>
-              <b className="hd-name">{r.candidate}</b>
+              <NameBtn id={r.candidateId} open={open} setOpen={setOpen}>{r.candidate}</NameBtn><SameTimes r={r} />
               {r.rejections.length > 1 && <div><span className="hd-rej hd-rej-n">Rejected {r.rejections.length} times</span></div>}
               {r.recruiter && <div className="hd-sub">{r.recruiter}{r.recruiterSeat ? ` · ${r.recruiterSeat}` : ''}</div>}
             </td>
@@ -401,9 +406,12 @@ function RejectRows({ rows, onClose }) {
             {v.at && <div className="hd-sub">Rejected at: {v.at}</div>}
           </td>
           <td>{v.interviewAt ? dateTime(v.interviewAt) : <span className="cell-muted">No interview</span>}</td>
-          {i === 0 && <td rowSpan={r.rejections.length}><OpenLink to={`/candidates/${r.candidateId}`} onClose={onClose} /></td>}
+          {i === 0 && <td rowSpan={r.rejections.length}><button type="button" className="btn btn-sm" aria-expanded={open === r.candidateId} onClick={() => setOpen(open === r.candidateId ? '' : r.candidateId)}>{open === r.candidateId ? 'Hide' : 'History'}</button></td>}
         </tr>
-      )))}</tbody>
+        ))}
+        <StoryRow show={open === r.candidateId} span={7} kind="candidate" id={r.candidateId} name={r.candidate} onClose={() => setOpen('')} />
+        </Fragment>
+      ))}</tbody>
     </table>
   );
 }
@@ -417,9 +425,19 @@ function PlaceCell({ r }) {
     </>
   );
 }
+// A NAME OPENS EVERYTHING ABOUT IT IN THE SAME ROW (founder 2026-12-11: "okati open chesthe mottham history akkade kanipinchali"): the row under it
+function NameBtn({ id, open, setOpen, children }) {
+  return <button type="button" className="hd-namebtn" aria-expanded={open === id} title="Open everything about it here" onClick={() => setOpen(open === id ? '' : id)}>{children}</button>;
+}
+function StoryRow({ show, span, kind, id, name, onClose }) {
+  if (!show) return null;
+  return <tr className="hd-story"><td colSpan={span}><GlanceOne kind={kind} id={id} name={name} onClose={onClose} /></td></tr>;
+}
 function Rows({ data, onClose, onRoll, rollBusy, wjMay, onWillJoin, wjBusy }) {
   const rows = data.rows || [];
   const k = data.kind;
+  const [open, setOpen] = useState('');
+  useEffect(() => { setOpen(''); }, [data.id, data.page]);
   if (k === 'app' && rows.some((r) => r.dropKind)) return <DropRows rows={rows} onClose={onClose} />;
   if (k === 'app' && rows.length && rows.every((r) => r.rejections && r.rejections.length)) return <RejectRows rows={rows} onClose={onClose} />;
   if (k === 'app') {
@@ -428,6 +446,39 @@ function Rows({ data, onClose, onRoll, rollBusy, wjMay, onWillJoin, wjBusy }) {
     const ivCol = rows.some((r) => r.interviewAt);
     const wjCol = rows.some((r) => r.wj);
     const invCol = !!data.invoiceCol || rows.some((r) => r.invoice);
+    // WHAT HAPPENED, NOW, NEXT in every row (founder 2026-12-11): the joining date of a selected person is entered beside the next step
+    if (rows.every((r) => r.now)) {
+      const inv = !!data.invoiceCol && rows.some((r) => r.invoice); // the joined lists; on others it sits under the next step
+      const span = 6 + (joinList ? 2 : 0) + (inv ? 1 : 0);
+      return (
+        <table className="hd-tbl hd-one">
+          <thead><tr><th>Candidate</th><th>Client and requirement</th><th>What happened</th><th>Now</th>{joinList && <th>Joining date</th>}{joinList && <th>Roll status</th>}<th>Next step</th>{inv && <th>Invoice</th>}<th aria-label="Open" /></tr></thead>
+          <tbody>{rows.map((r) => (
+            <Fragment key={r.id}>
+              <tr className={open === r.id ? 'is-open' : ''}>
+                <td>
+                  <NameBtn id={r.id} open={open} setOpen={setOpen}>{r.candidate}</NameBtn><SameTimes r={r} /><RejTimes r={r} />
+                  {(r.recruiter || (bdeView && r.bde)) && <div className="hd-sub">{r.recruiter ? `${r.recruiter}${r.recruiterSeat ? ` · ${r.recruiterSeat}` : ''}` : r.bde}</div>}
+                  {r.lives && <div className="hd-sub">{`Lives in ${r.lives}`}</div>}
+                  <ReplacementTags row={r} onlyFor />
+                </td>
+                <td><b>{r.client || '—'}</b><div>{r.requirement}</div><div className="hd-sub">{[r.reqCode, r.place].filter(Boolean).join(' · ')}</div></td>
+                <td><TrackCell r={r} /></td>
+                <td><NowCell r={r}>{r.left && r.dropNote && <div className="hd-sub">{r.dropNote}</div>}<RejectWhy w={r.rejectWhy} /><ReplacementTags row={r} onlyBy /></NowCell></td>
+                {joinList && <td><JoinCell r={r} /></td>}
+                {joinList && <td><RollCell r={r} onRoll={onRoll} busy={rollBusy === r.id} /></td>}
+                <td><NextCell r={r}>{r.wj && <WillJoinCell r={r} may={wjMay} busy={wjBusy === r.id} onSave={onWillJoin} />}{r.note && <div className="st-sub">{r.note}</div>}{!inv && r.invoice && <div className="st-sub"><InvoiceCell v={r.invoice} /></div>}</NextCell></td>
+                {inv && <td style={{ minWidth: 220, maxWidth: 320 }}><InvoiceCell v={r.invoice} /></td>}
+                <td>
+                  <button type="button" className="btn btn-sm" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? '' : r.id)}>{open === r.id ? 'Hide' : 'History'}</button>
+                </td>
+              </tr>
+              <StoryRow show={open === r.id} span={span} kind="candidate" id={r.candidateId} name={r.candidate} onClose={() => setOpen('')} />
+            </Fragment>
+          ))}</tbody>
+        </table>
+      );
+    }
     return (
       <table className="hd-tbl">
         <thead><tr><th>Candidate</th>{wjCol && <th>Status</th>}<th>Requirement</th><th>Client</th><th>Location</th>{invCol && <th>Invoice</th>}<th>Step</th>{ivCol && <th>Interview</th>}<th>{joinList ? 'Joining date' : 'Due'}</th>{joinList && <th>Roll status</th>}<th>Updated</th><th aria-label="Open" /></tr></thead>
@@ -473,8 +524,9 @@ function Rows({ data, onClose, onRoll, rollBusy, wjMay, onWillJoin, wjBusy }) {
       <table className="hd-tbl">
         <thead><tr><th>Requirement</th><th>Client</th><th>Location</th><th>Department</th><th>{bdeView ? 'Client manager (BDE)' : 'Recruiter'}</th><th>Status</th><th className="num">Openings</th><th aria-label="Open" /></tr></thead>
         <tbody>{rows.map((r) => (
-          <tr key={r.id}>
-            <td><b className="hd-name">{r.title}</b>{r.reqCode && <div className="hd-sub">{r.reqCode}</div>}</td>
+          <Fragment key={r.id}>
+          <tr>
+            <td><NameBtn id={r.id} open={open} setOpen={setOpen}>{r.title}</NameBtn>{r.reqCode && <div className="hd-sub">{r.reqCode}</div>}</td>
             <td>{r.client || '—'}</td>
             <td>{r.place || '—'}</td>
             <td>{r.department || '—'}</td>
@@ -483,6 +535,8 @@ function Rows({ data, onClose, onRoll, rollBusy, wjMay, onWillJoin, wjBusy }) {
             <td className="num">{fmt(r.openings)}</td>
             <td><OpenLink to={`/requirements/${r.id}`} onClose={onClose} /></td>
           </tr>
+          <StoryRow show={open === r.id} span={8} kind="requirement" id={r.id} onClose={() => setOpen('')} />
+          </Fragment>
         ))}</tbody>
       </table>
     );
@@ -490,7 +544,7 @@ function Rows({ data, onClose, onRoll, rollBusy, wjMay, onWillJoin, wjBusy }) {
   if (k === 'client') {
     return (
       <table className="hd-tbl"><thead><tr><th>Client</th><th>Location</th><th>Agreement</th><th>Client manager (BDE)</th><th className="num">Open requirements</th><th aria-label="Open" /></tr></thead>
-        <tbody>{rows.map((r) => <tr key={r.id}><td><b className="hd-name">{r.name}</b></td><td>{r.place || '—'}</td><td><StatusChip tone={agreementTone(r.agreement)}>{r.agreement || 'Not signed'}</StatusChip></td><td>{r.owner || '—'}</td><td className="num">{fmt(r.openJobs)}</td><td><OpenLink to={r.to} onClose={onClose} /></td></tr>)}</tbody>
+        <tbody>{rows.map((r) => <Fragment key={r.id}><tr><td><NameBtn id={r.id} open={open} setOpen={setOpen}>{r.name}</NameBtn></td><td>{r.place || '—'}</td><td><StatusChip tone={agreementTone(r.agreement)}>{r.agreement || 'Not signed'}</StatusChip></td><td>{r.owner || '—'}</td><td className="num">{fmt(r.openJobs)}</td><td><OpenLink to={r.to} onClose={onClose} /></td></tr><StoryRow show={open === r.id} span={6} kind="client" id={r.id} onClose={() => setOpen('')} /></Fragment>)}</tbody>
       </table>
     );
   }
@@ -539,7 +593,7 @@ function Rows({ data, onClose, onRoll, rollBusy, wjMay, onWillJoin, wjBusy }) {
   return null;
 }
 
-export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, onSaved }) {
+export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, onSaved, inline = false, reload = 0, startPeople = '' }) {
   // "N left after joining" under a Joined list opens the Dropped list in the same window
   const [over, setOver] = useState(null);
   const setId = over || setIdProp;
@@ -549,7 +603,8 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState({});
   const [days, setDays] = useState({ from: '', to: '' }); // the list's own From / To (d_from / d_to)
-  const [people, setPeople] = useState(''); // '' = every row | 'unique' = each person once | 'repeat' = only the people there more than once
+  const [people, setPeople] = useState(startPeople); // '' = every row | 'unique' = one client only | 'same' = sent again to one client | 'repeat' = several clients
+  const [by, setBy] = useState(inline ? 'client' : ''); // the table on top: client by client, place by place ...
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -572,6 +627,7 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
       const on = !body.clear && !no;
       setData((d) => (d ? { ...d, rows: (d.rows || []).map((r) => (r.id === appId ? { ...r, joiningDate: res.data.joiningDate, willJoin: { ...r.willJoin, fixed: false, on, no, reason: res.data.reason || '', date: res.data.joiningDate || null } } : r)) } : d));
       setWjSaved(true);
+      if (inline && onSaved) onSaved();
       setMsg({ ok: true, text: body.clear ? 'Status removed.' : no ? 'Saved: not interested to join.' : body.notFixed ? 'Saved: date not fixed.' : `Saved: date fixed, ${longDay(body.date)}.` });
     } catch (e) {
       setMsg({ ok: false, text: e.response?.data?.error || 'Could not save. Try again.' });
@@ -600,14 +656,14 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
   }
 
   // A new number: start clean.
-  useEffect(() => { setSearch(''); setQ(''); setPicked({}); setDays({ from: '', to: '' }); setPeople(''); setPage(1); setMsg(null); }, [setId]);
+  useEffect(() => { setSearch(''); setQ(''); setPicked({}); setDays({ from: '', to: '' }); setPeople(startPeople); setPage(1); setMsg(null); }, [setId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const t = setTimeout(() => { setQ(search.trim()); setPage(1); }, 300);
     return () => clearTimeout(t);
   }, [search]);
 
   const query = {
-    ...params, set: setId, ...(q ? { d_q: q } : {}), ...picked, ...(days.from ? { d_from: days.from } : {}), ...(days.to ? { d_to: days.to } : {}), ...(people ? { d_people: people } : {}), ...(page > 1 ? { d_page: page } : {}),
+    ...params, set: setId, ...(q ? { d_q: q } : {}), ...picked, ...(days.from ? { d_from: days.from } : {}), ...(days.to ? { d_to: days.to } : {}), ...(people ? { d_people: people } : {}), ...(by ? { d_by: by } : {}), ...(page > 1 ? { d_page: page } : {}),
   };
   const key = JSON.stringify(query);
   useEffect(() => {
@@ -617,7 +673,7 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
       .then((r) => { if (alive) setData(r.data); })
       .catch((e) => { if (alive) setError(e.response?.data?.error || 'This list did not load.'); });
     return () => { alive = false; };
-  }, [listUrl, key, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [listUrl, key, tick, reload]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const facets = (data && data.facets) || {};
   const setFacet = (k, v) => { setPicked((p) => { const n = { ...p }; if (v) n[k] = v; else delete n[k]; return n; }); setPage(1); };
@@ -625,13 +681,13 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
   const labelOf = (k, csv) => { const l = csvToList(csv).map((v) => labelOne(k, v)); return l.length > 2 ? `${l.slice(0, 2).join(', ')} +${l.length - 2}` : l.join(', '); };
   const setDay = (d) => { setDays(d); setPage(1); };
   const chips = [
-    ...Object.entries(picked).map(([k, v]) => ({ key: k, label: (facets[k] || {}).label || 'Filter', value: labelOf(k, v), onRemove: () => setFacet(k, '') })),
+    ...Object.entries(picked).map(([k, v]) => ({ key: k, label: (facets[k] || {}).label || (k === 'd_why' ? 'Why rejected' : 'Filter'), value: labelOf(k, v), onRemove: () => setFacet(k, '') })),
     ...(days.from || days.to ? [{ key: 'd_days', label: (data && data.dateField) || 'Date', value: `${days.from || '…'} to ${days.to || '…'}`, onRemove: () => setDay({ from: '', to: '' }) }] : []),
   ];
   const clearAll = () => { setPicked({}); setDays({ from: '', to: '' }); setSearch(''); setQ(''); setPeople(''); setPage(1); };
   const panel = Object.keys(facets).length || (data && data.dateField) ? (
     <>
-      {Object.entries(facets).map(([k, f]) => (
+      {Object.entries(facets).filter(([k]) => k !== 'd_now').map(([k, f]) => (
         <MultiSelect key={k} label={f.label} value={picked[k] || ''} onChange={(v) => setFacet(k, v)} options={f.options} allLabel={FACET_ALL[k] || 'All'} />
       ))}
       {data && data.dateField && <DateRangeFilter label={data.dateField} from={days.from} to={days.to} onChange={setDay} />}
@@ -670,9 +726,8 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
     </span>
   ) : null;
 
-  return (
-    <Modal title={data ? data.title : 'Loading…'} note={note} size="xwide" onClose={close} bodyStyle={{ maxHeight: '74vh', overflow: 'auto', padding: 0 }}>
-      <div className="hd">
+  const body = (
+      <div className={`hd${inline ? ' hd-inline' : ''}`}>
         {data && data.total > 0 && (
           <div className="hd-bar">
             <ListToolbar
@@ -686,19 +741,8 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
               onClearAll={narrowed ? clearAll : undefined}
               right={exportBtns}
             />
-            {data.people && (
-              <div className="hd-people" role="group" aria-label="Unique and repeated profiles">
-                {[['', 'All', data.people.rows], ['unique', 'Unique profiles', data.people.unique], ['repeat', 'Repeated profiles', data.people.repeat]].map(([k, l, n]) => (
-                  <button key={k} type="button" className={`btn btn-sm${people === k ? ' btn-primary' : ''}`} aria-pressed={people === k} onClick={() => { setPeople(k); setPage(1); }}>{l} ({fmt(n)})</button>
-                ))}
-                {(data.people.depts || []).length > 1 && (
-                  <select className="hd-dept" aria-label="Department" value={(data.people.depts.find((x) => listToCsv(x.values) === picked.d_dept) || {}).dept || ''} onChange={(e) => { const x = data.people.depts.find((y) => y.dept === e.target.value); setFacet('d_dept', x ? listToCsv(x.values) : ''); }}>
-                    <option value="">All departments</option>
-                    {data.people.depts.map((x) => <option key={x.dept} value={x.dept}>{x.dept}: {fmt(x.unique)} unique, {fmt(x.repeat)} repeated</option>)}
-                  </select>
-                )}
-                <span className="hd-sub">Unique: one client only. Repeated: the same profile with more than one client.</span>
-              </div>
+            {data.kind === 'app' && (data.now || data.people) && (
+              <Answers data={data} picked={picked} people={people} by={by} onPeople={(v) => { setPeople(v); setPage(1); }} onBy={setBy} onPick={(next) => { setPicked((p) => { const n = { ...p, ...next }; Object.keys(n).forEach((x) => { if (!n[x]) delete n[x]; }); return n; }); setPage(1); }} />
             )}
             {msg && <div className={`hd-msg ${msg.ok ? 'ok' : 'bad'}`} role="status">{msg.text}</div>}
           </div>
@@ -717,7 +761,7 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
         )}
         {error && <div className="notice red" style={{ margin: 12 }}>{error} <button type="button" className="btn btn-sm" onClick={() => setTick((n) => n + 1)}>Try again</button></div>}
         {!data && !error && <div className="small-muted hd-pad">Loading…</div>}
-        {data && data.total === 0 && <div className="hd-empty">Nothing here now. Close this and pick another number.</div>}
+        {data && data.total === 0 && <div className="hd-empty">{inline ? 'Nothing here in these dates. Pick another number above, or other dates.' : 'Nothing here now. Close this and pick another number.'}</div>}
         {data && data.total > 0 && filtered === 0 && (
           <div className="hd-empty">Nothing matches your search or filters. <button type="button" className="link-btn" onClick={clearAll}>Clear all</button></div>
         )}
@@ -768,7 +812,91 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
           </div>
         )}
       </div>
+  );
+  if (inline) {
+    return (
+      <>
+        <div className="hd-ih"><h3>{data ? data.title : 'Loading…'}</h3><span className="small-muted">{note}</span></div>
+        {body}
+      </>
+    );
+  }
+  return (
+    <Modal title={data ? data.title : 'Loading…'} note={note} size="xwide" onClose={close} bodyStyle={{ maxHeight: '74vh', overflow: 'auto', padding: 0 }}>
+      {body}
     </Modal>
+  );
+}
+
+// THE ANSWERS ON TOP OF A LIST (founder 2026-12-11, Sir's questions in their order): where these people are now, unique or repeated, and the same
+// client by client, place by place, recruiter by recruiter ... Every number narrows the list under it.
+function Answers({ data, picked, people, by, onPeople, onBy, onPick }) {
+  const p = data.people;
+  const x = data.cross;
+  const now = data.now || [];
+  const at = picked.d_now || '';
+  const keyOf = (v) => (x.facet === 'd_why' ? v : listToCsv([v]));
+  const hit = (value, g) => {
+    const one = keyOf(value);
+    const same = picked[x.facet] === one && at === (g || '');
+    onPick(same ? { [x.facet]: '', d_now: '' } : { [x.facet]: one, d_now: g || '' });
+  };
+  const depts = (p && p.depts) || [];
+  return (
+    <div className="hd-ans" data-testid="list-answers">
+      {(now.length > 1 || at) && (
+        <>
+          <span className="hd-ans-l">Where they are now</span>
+          <div className="st-groups" role="group" aria-label="Where they are now">
+            <button type="button" className={at ? '' : 'is-on'} aria-pressed={!at} onClick={() => onPick({ d_now: '' })}><b>{fmt(now.reduce((s, o) => s + o.n, 0))}</b> All</button>
+            {now.map((o) => <button key={o.key} type="button" className={`is-${toneOfNow(o.key)}${at === o.key ? ' is-on' : ''}`} aria-pressed={at === o.key} onClick={() => onPick({ d_now: at === o.key ? '' : o.key })}><b>{fmt(o.n)}</b> {o.label}</button>)}
+          </div>
+        </>
+      )}
+      {p && (
+        <>
+          <span className="hd-ans-l">Unique or repeated</span>
+          <div className="st-groups" role="group" aria-label="Unique and repeated profiles">
+            {[['unique', p.unique, 'Unique', 'With one client only, sent once'], ['same', p.same, 'Same client again', 'The same profile sent again to the same client'], ['repeat', p.repeat, 'Multiple clients', 'The same profile with two or more clients']].map(([k, n, l, tip]) => (
+              <button key={k} type="button" title={tip} className={people === k ? 'is-on' : ''} aria-pressed={people === k} onClick={() => onPeople(people === k ? '' : k)}><b>{fmt(n)}</b> {l}</button>
+            ))}
+            {depts.length > 1 && (
+              <select className="hd-dept" aria-label="Department" value={(depts.find((o) => listToCsv(o.values) === picked.d_dept) || {}).dept || ''} onChange={(e) => { const o = depts.find((y) => y.dept === e.target.value); onPick({ d_dept: o ? listToCsv(o.values) : '' }); }}>
+                <option value="">All departments</option>
+                {depts.map((o) => <option key={o.dept} value={o.dept}>{`${o.dept}: ${fmt(o.unique)} unique, ${fmt(o.same)} same client, ${fmt(o.repeat)} multiple`}</option>)}
+              </select>
+            )}
+          </div>
+        </>
+      )}
+      {x && x.ways.length > 0 && (
+        <>
+          <span className="hd-ans-l">See by</span>
+          <div className="st-groups" role="group" aria-label="See by">
+            {x.ways.map((o) => <button key={o.key} type="button" className={by === o.key ? 'is-on' : ''} aria-pressed={by === o.key} onClick={() => onBy(by === o.key ? '' : o.key)}>{o.label}</button>)}
+          </div>
+          {x.by && x.rows && x.rows.length > 0 && (
+            <div className="hd-cross">
+              <table>
+                <thead><tr><th>{`${(x.ways.find((o) => o.key === x.by) || {}).label} (${fmt(x.total)})`}</th><th>Total</th>{x.by !== 'reason' && x.cols.map(([g, l]) => <th key={g}>{l}</th>)}</tr></thead>
+                <tbody>
+                  {x.rows.map((o) => {
+                    const mine = picked[x.facet] === keyOf(o.value);
+                    return (
+                      <tr key={o.value} className={mine ? 'is-on' : ''}>
+                        <td><button type="button" onClick={() => hit(o.value, '')}>{o.label}</button></td>
+                        <td><button type="button" onClick={() => hit(o.value, '')}><b>{fmt(o.n)}</b></button></td>
+                        {x.by !== 'reason' && x.cols.map(([g]) => <td key={g}>{o.g[g] ? <button type="button" className={mine && at === g ? 'is-on' : ''} onClick={() => hit(o.value, g)}>{fmt(o.g[g])}</button> : <span className="zero">0</span>}</td>)}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 
@@ -777,12 +905,14 @@ export default function HomeDrill({ listUrl, params, setId: setIdProp, onClose, 
 // under its Rejected badge already, so only the other ones are named here.
 function SameTimes({ r }) {
   if (!r || !r.same) return null;
-  if (r.same.n < 2) return <span className="hd-same hd-once">Unique</span>;
+  const again = r.same.again || [];
+  const sameTag = again.length > 0 ? <span className="hd-same hd-again" title={`Sent again to ${again.join(', ')}`}>Same client again</span> : null;
+  if (r.same.n < 2) return sameTag || <span className="hd-same hd-once">Unique</span>;
   const said = r.rejectedTimes >= 2 ? r.rejectedClientNames || [] : [];
   const others = r.same.others.filter((n) => !said.includes(n));
   return (
     <>
-      <span className="hd-same">Repeated · {r.same.n} clients</span>
+      <span className="hd-same">Multiple clients · {r.same.n}</span>{sameTag}
       {others.length > 0 && <span className="hd-same-o">Also: {others.join(' · ')}</span>}
     </>
   );

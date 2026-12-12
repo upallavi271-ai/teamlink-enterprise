@@ -1,6 +1,7 @@
 import OutreachTools from '../components/candidate/OutreachTools.jsx'; // market wave 2026-11-21: AI drafts, sequences, call notes, email tools, tests
 import { useEffect, useState } from 'react';
 import CallHistory from '../components/browsercall/CallHistory.jsx'; // real browser calls on this candidate
+import Story from '../components/ats/Story.jsx'; // what happened, now, next (founder 2026-12-11)
 import CandidateHistory from '../components/ats/CandidateHistory.jsx'; // History tab: the complete history of the person (applications, totals, one timeline)
 import { DupBanner } from '../components/duplicates/DupChip.jsx'; // dup_
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -514,6 +515,7 @@ export default function CandidateDetail() {
       {/* Founder, 2026-10-22: the tabs sit on top, always in the same place. Overview shows the whole profile (personal info, work facts, skills, consent, the applications);
           every other tab (Resume, Notes, Documents, Timeline, Conversation) shows ONLY its own content, full width. */}
       {internal && <VerifyBanner id={c.id} onOpen={() => setTab('career')} />}
+      {internal && <div className="card section"><Story kind="candidate" id={c.id} refresh={refreshKey} /></div>}
       <C360Tabs tab={tab} setTab={setTab} c={c} className="pfl-tabs-top" />
       <div className={`pfl-frame${tab !== 'applications' ? ' pfl-conv' : ''}`}>
       <ProfileLeft c={c} user={user} internal={internal} slot={slot} onChanged={load} onDeleted={() => navigate('/candidates')} />
@@ -677,7 +679,8 @@ export default function CandidateDetail() {
       {tab === 'scheduled' && internal && <ScheduleMessageTab key={c.id} candidateId={c.id} applicationId={primary ? primary.id : undefined} />}
       {tab === 'conversation' && internal && <CandidateConversation candidateId={c.id} name={c.name} applicationId={primary ? primary.id : undefined} requirementId={primary ? primary.requirementId : undefined} onChanged={load} />}
       {tab === 'history' && internal && <CallHistory candidateId={c.id} />}
-      {tab === 'history' && internal && <div className="card section"><CandidateHistory key={c.id} candidateId={c.id} embedded /></div>}
+      {/* on the first tab too: one opening shows everything (founder 2026-12-11) */}
+      {['applications', 'history'].includes(tab) && internal && <div className="card section"><CandidateHistory key={c.id} candidateId={c.id} embedded /></div>}
       {tab === 'history' && <HistoryTimelineSlot {...slot} refreshKey={refreshKey} withActivity={false} />}
       {tab === 'history' && internal && <div className="section-label">{followUpCount ? `Follow-ups (${followUpCount}) — one per requirement` : 'Follow-ups — one per requirement'}</div>}
       {tab === 'history' && internal && (

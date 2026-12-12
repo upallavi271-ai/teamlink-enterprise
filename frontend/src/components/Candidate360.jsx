@@ -572,12 +572,12 @@ const JOIN = '__JOIN'; // "Joined" in Move to: opens the Joined window
 const INTERVIEW_WINDOW = ['bde_review', 'client_submission', 'client_decision', 'interview', 'feedback'];
 
 export function CandidateActions({
-  c, app, user, onChanged, onFlash, compact,
+  c, app, user, onChanged, onFlash, compact, noDelete = false, onLink = null,
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [decision, setDecision] = useState(null);
-  const [moveOpen, setMoveOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(noDelete); // in the one-page record the steps are open at once
   const [moveTo, setMoveTo] = useState('');
   const [moreOpen, setMoreOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
@@ -680,7 +680,7 @@ export function CandidateActions({
     else if (a.kind === 'send_to_ats') post(`/job-portal/applications/${app.id}/send-to-ats`, (r) => (isInternalApp(app) ? `Approved — now at ${r.data.stageLabel}. Record the walk-in result next.` : `Sent to the ATS — now at ${r.data.stageLabel}.`));
     else if (a.kind === 'hrms') post(`/ats/internal-hiring/${app.id}/create-employee`, (r) => r.data.message || 'Saved. Added as an employee.');
     else if (a.kind === 'screening') window.open('/sso/job-portal', '_blank', 'noopener'); // the Job Portal itself, signed in (one gate)
-    else if (a.kind === 'link') window.location.assign(a.href);
+    else if (a.kind === 'link') { if (onLink) onLink(a); else window.location.assign(a.href); }
     else if (a.kind === 'prepare_offer') setOfferOpen(true);
   }
 
@@ -711,7 +711,7 @@ export function CandidateActions({
     // v3: the one Reject window (then "other matching jobs").
     app && !inPortal && mayReject && ['reject', 'Reject', () => setStepPop('reject')],
   ].filter(Boolean);
-  const fullDelete = mayDeleteCompletely(user) && c && c.id;
+  const fullDelete = !noDelete && mayDeleteCompletely(user) && c && c.id;
   return (
     <section className={`c360-actions${compact ? ' is-compact' : ''}`}>
       <div className="cdw-label">Actions</div>

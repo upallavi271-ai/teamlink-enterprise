@@ -38,6 +38,7 @@ import AgreementTextEditor from '../components/agreements/AgreementTextEditor.js
 import TeamLinkSeal, { AuthImg } from '../components/agreements/TeamLinkSeal.jsx';
 // Spec B1: Client 360 -> Portal access (who at the client can sign in).
 import ClientPortalAccess from '../components/clients/ClientPortalAccess.jsx';
+import Story from '../components/ats/Story.jsx'; // what happened, now, next (founder 2026-12-11)
 import ClientHistory from '../components/ats/ClientHistory.jsx'; // History tab, top: shared / selected / joined / dropped across all the client's requirements
 import ClientHistoryView from '../components/joindrop/ClientHistoryView.jsx'; // History tab: the client date by date
 // Spec 6 — the agreement step badge (+ "Step N of 6").
@@ -628,6 +629,7 @@ export default function ClientDetail() {
       {!data.redacted && mayAiSummary(user) && <ClientAiSummary clientId={c.id} />}
       {!data.redacted && <MoreDetails entity="Client" id={c.id} canEdit={!!p.edit} />}
 
+      {!isClientUser(user) && <div className="card section"><Story kind="client" id={c.id} /></div>}
       {/* 2026-11-20 (founder: "give clear tabs"): five tabs on screen, History under More, a tooltip on each and a line under the strip. */}
       <div style={{ marginBottom: 16 }}>
         <TabStrip

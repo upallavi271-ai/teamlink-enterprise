@@ -7,6 +7,7 @@ import { saveWorkStatus } from './WorkStatusPicker.jsx';
 import './followUpLog.css';
 import { WORK_STATUS_RULES } from './workStatusHelp.js';
 import { Help } from '../ui/Guide.jsx';
+import { CandidatePick } from '../dashboard/DashGlance.jsx'; // type a name or phone: the right profile of a follow-up put on a wrong one
 
 // THE CLIENT'S FOLLOW-UP LOG (founder 2026-11-03: "comments option recruiters ki, tls ki, bde ki andhariki vundali. vallu ey
 // roju followup chesaro teluskovadaniki"). One dated line per follow-up - who did it, on which day, what happened - the same
@@ -64,8 +65,10 @@ export default function FollowUpLog({ clientId, requirementId, candidateId, appl
     if (editing.note.trim().length < 3) { setError('Write what happened in the follow-up.'); return; }
     setBusy(true); setError(''); setFlash('');
     try {
-      await api.put(`/client-followlog/${editing.id}`, { clientId, note: editing.note.trim(), onDate: editing.onDate, tab: editing.tab, lineRequirementId: editing.requirementId || '' });
-      setEditing(null); setFlash('Saved.'); load();
+      const r = await api.put(`/client-followlog/${editing.id}`, candidateId
+        ? { candidateId, note: editing.note.trim(), onDate: editing.onDate, remindOn: editing.remindOn || '', ...(editing.to ? { toCandidateId: editing.to.id } : {}) }
+        : { clientId, note: editing.note.trim(), onDate: editing.onDate, tab: editing.tab, lineRequirementId: editing.requirementId || '' });
+      setEditing(null); setFlash(r.data?.message || 'Saved.'); load();
     } catch (e) { setError(e.response?.data?.error || 'That did not save. Please try again.'); } finally { setBusy(false); }
   }
   async function removeLine(e) {
@@ -223,11 +226,15 @@ export default function FollowUpLog({ clientId, requirementId, candidateId, appl
                 <textarea rows="3" value={editing.note} maxLength={2000} aria-label="What happened" onChange={(x) => setEditing({ ...editing, note: x.target.value })} />
                 <div className="flog-edit-row">
                   <input type="date" value={editing.onDate} max={data.today} aria-label="Follow-up date" onChange={(x) => setEditing({ ...editing, onDate: x.target.value })} />
-                  <Combo value={editing.tab} onChange={(x) => setEditing({ ...editing, tab: x.target.value })} aria-label="Sub tab">
-                    {data.tabs.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
-                  </Combo>
-                  {reqPick(editing.requirementId || '', (v) => setEditing({ ...editing, requirementId: v }), 'Requirement')}
-                  <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={saveEdit}>Save</button>
+                  {data.tabs && (
+                    <Combo value={editing.tab} onChange={(x) => setEditing({ ...editing, tab: x.target.value })} aria-label="Sub tab">
+                      {data.tabs.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+                    </Combo>
+                  )}
+                  {data.requirements && reqPick(editing.requirementId || '', (v) => setEditing({ ...editing, requirementId: v }), 'Requirement')}
+                  {candidateId && <label className="flog-edit-l">Call back on <input type="date" value={editing.remindOn} min={data.today} onChange={(x) => setEditing({ ...editing, remindOn: x.target.value })} /></label>}
+                  {candidateId && <span className="flog-edit-l">Wrong profile? Move it to <CandidatePick value={editing.to} onPick={(c) => setEditing({ ...editing, to: c })} /></span>}
+                  <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={saveEdit}>{editing.to ? `Move to ${editing.to.name}` : 'Save'}</button>
                   <button type="button" className="btn btn-sm" onClick={() => setEditing(null)}>Cancel</button>
                 </div>
               </div>
@@ -243,8 +250,9 @@ export default function FollowUpLog({ clientId, requirementId, candidateId, appl
                   {e.callBackOn && <span className="flog-tag" title={e.callBackOpen ? 'A pop-up reminds the recruiter on this day' : 'The reminder was answered'}>{`${e.callBackOpen ? '🔔' : '✓'} Call back on ${fmtDay(e.callBackOn)}`}</span>}
                   {e.requirementLabel && <span className="flog-req">{e.requirementLabel}</span>}
                   {e.recruiter && <span>{`Recruiter: ${e.recruiter}`}</span>}
+                  {e.movedFrom && <span className="flog-tag">{`Moved here from ${e.movedFrom}`}</span>}
                   {e.editedBy && <span>{`Edited by ${e.editedBy}`}</span>}
-                  {e.canEdit && <button type="button" className="flog-act" onClick={() => setEditing({ id: e.id, note: e.note, onDate: e.onDate || '', tab: e.tab, requirementId: e.requirementId || '' })}>Edit</button>}
+                  {e.canEdit && <button type="button" className="flog-act" onClick={() => setEditing({ id: e.id, note: e.note, onDate: e.onDate || '', tab: e.tab, requirementId: e.requirementId || '', remindOn: e.callBackOpen ? e.callBackOn || '' : '', to: null })}>Edit</button>}
                   {e.canDelete && <button type="button" className="flog-act danger" onClick={() => removeLine(e)}>Delete</button>}
                 </div>
               </div>

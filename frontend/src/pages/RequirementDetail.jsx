@@ -36,6 +36,7 @@ import { JobLifecycleBar } from '../components/jobs/JobLifecycle.jsx';
 import JobPostingSites from '../components/jobs/JobPostingSites.jsx';
 import PostingStatusPanel from '../components/jobs/PostingStatusPanel.jsx'; // Save & Post: what happened on each site, right after saving
 import MoreBoardsY from '../components/atsY/MoreBoardsY.jsx'; // foundit posting + LinkedIn RSC (ATS wave 2 Y)
+import Story from '../components/ats/Story.jsx'; // what happened, now, next (founder 2026-12-11)
 import HistoryTab from '../components/ats/HistoryTab.jsx'; // History tab: shared / selected / joined / dropped with dates
 import DistributeTab from '../components/jobdist/DistributeTab.jsx'; // job distribution: the "Distribute" tab (Posting Kit, tracked links, Posted tracker)
 import JobPostingCard from '../components/jobpublish/JobPostingCard.jsx'; // job publishing engine: status per site + Post this job
@@ -1448,6 +1449,7 @@ export default function RequirementDetail() {
       )}
       {error && <div className="error-text">{error}</div>}
 
+      {!isClientLogin && <div className="card section"><Story kind="requirement" id={r.id} /></div>}
       <TabStrip
         className="reqdet-tabs"
         label="Requirement tabs"
@@ -1459,6 +1461,7 @@ export default function RequirementDetail() {
       />
 
       {bodies[tabs.includes(tab) ? tab : 'overview']}
+      {!isClientLogin && (tab === 'overview' || !tabs.includes(tab)) && <div className="card section"><h3>Complete history</h3><HistoryTab key={r.id} requirementId={r.id} /></div>}
 
       {dialog === 'assign' && assign && (
         <Modal

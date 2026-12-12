@@ -1788,6 +1788,24 @@ router.get('/ats/home/list', ...ATS_BOARD_GUARDS, async (req, res, next) => {
   }
 });
 
+// THE PICKED DEPARTMENT, EVERYTHING OF IT (founder 2026-12-11, utils/deptHome.js): months, team leads and recruiters, clients and agreements,
+// requirements, places. The same board the page was drawn from.
+router.get('/ats/home/department', ...ATS_BOARD_GUARDS, async (req, res, next) => {
+  try {
+    const key = homeKey(req);
+    const out = await asBoardSubject(req, async (u) => {
+      const hit = HOME_CACHE.get(key);
+      const b = hit && Date.now() - hit.at < 60000 ? hit.b : await atsHome.buildHomeCached(u, req);
+      return atsHome.deptParts(b);
+    });
+    return res.json(out || {});
+  } catch (err) {
+    if (err.boardRefusal) return res.status(err.status).json({ error: err.message });
+    if (err.status === 400 || err.name === 'RangeError400') return res.status(400).json({ error: err.message });
+    return next(err);
+  }
+});
+
 // THE DASHBOARD'S OWN EXPORT (user, 2026-10-09): everything on the page for
 // the filters picked — the tiles, the charts' numbers, the panels and the lists
 // behind the numbers — as one Excel workbook (?format=csv for plain text).
