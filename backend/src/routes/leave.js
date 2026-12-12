@@ -1702,9 +1702,11 @@ router.delete('/:id', async (req, res, next) => {
 });
 
 // ---- REVOKE AN APPROVAL (founder 2026-12-11: "revoke the approval for leave") ----
-// HR or the Super Admin take back an APPROVED leave, with a reason. It is cancelled the way a confirmed cancellation is (days back,
-// day marks cleared), the history says who revoked it and why, and the employee is told in the app. The payroll lock applies as it
-// does to approving (the Super Admin passes it). Salary already worked out changes only when it is calculated again.
+// HR or the Super Admin take back an APPROVED leave, with a reason (founder 2026-12-12: an approval given by mistake, by somebody who
+// was not the employee's own approver). The leave goes back to WAITING with a fresh chain, so the employee's own Team Lead / Super
+// Admin decide it; the days are back in the balance until then, the history says who had approved, who took it back and why, and the
+// employee is told. The payroll lock applies as it does to approving (the Super Admin passes it). Salary already worked out changes
+// only when it is calculated again.
 router.post('/:id/revoke', requirePerm(null, 'hrms', 'Leave & Holidays', 'approve'), async (req, res, next) => {
   try {
     if (!mayRevoke(req.user)) return res.status(403).json({ error: 'Only HR or the Super Admin can revoke an approved leave.' });
@@ -1719,11 +1721,12 @@ router.post('/:id/revoke', requirePerm(null, 'hrms', 'Leave & Holidays', 'approv
     const locked = await require('../utils/payrollFreeze').refusal(req.user, existing.fromDate, existing.toDate);
     if (locked) return res.status(409).json({ error: locked, code: 'PAYROLL_LOCKED' });
     const by = req.user.name || req.user.email;
-    const now = new Date();
+    // who had approved it, for the history (the chain is laid down again below)
+    const approvedBy = [...new Set((await workflow.loadSteps(WF, existing.id).catch(() => [])).filter((s) => s.status === 'Approved').map((s) => s.actedByName || s.approverName).filter(Boolean))];
     // only while it is still Approved: two presses must not give the days back twice
     const done = await prisma.leaveRequest.updateMany({
       where: { id: existing.id, status: 'Approved' },
-      data: { status: 'Cancelled', cancelledAt: now, cancelledBy: by, cancelReason: reason, decidedAt: now, decidedBy: `${by} (approval revoked)` },
+      data: { status: 'Pending', decidedAt: null, decidedBy: null, approvalReason: null },
     });
     if (!done.count) return res.status(409).json({ error: 'This leave was just changed by somebody else. Open it again.' });
     if (await leaveCharge.lastCharge(existing.id) != null) await leaveCharge.onCancel(existing, req.user.id);
@@ -1733,16 +1736,31 @@ router.post('/:id/revoke', requirePerm(null, 'hrms', 'Leave & Holidays', 'approv
       if (balance) await prisma.leaveBalance.update({ where: { id: balance.id }, data: { taken: Math.max(0, balance.taken - days) } });
     }
     require('../utils/payrollLeaveCarry').forget(existing.employeeId);
-    await logAudit({ userId: req.user.id, action: 'Leave approval revoked', entity: 'LeaveRequest', entityId: existing.id, fromValue: 'Approved', toValue: `Cancelled - ${reason}` });
-    await markedLeave.clearMarks(existing, req.user, 'Cancelled').catch((e) => console.error('[leave] clearing the leave mark failed', e.message));
-    await backToTeamLead(existing.employeeId, req.user); // its days are free again for the employee's other waiting leave of the pay month
+    await logAudit({ userId: req.user.id, action: 'Leave approval revoked', entity: 'LeaveRequest', entityId: existing.id, fromValue: `Approved${approvedBy.length ? ` by ${approvedBy.join(', ')}` : ''}`, toValue: `Waiting again - ${reason}` });
+    // A FRESH CHAIN, from the employee's own Team Lead up (a failure here is laid down again on the next read, ensureWorkflow above).
+    const waiting = { ...existing, status: 'Pending', decidedAt: null, decidedBy: null, approvalReason: null };
+    let steps = [];
+    try {
+      await prisma.approvalStep.deleteMany({ where: { workflow: WF, recordId: existing.id } });
+      await workflow.start({ workflow: WF, recordId: existing.id, employee: existing.employee, applicantUserId: existing.employee.userId || null, applicantName: existing.employee.name });
+      const split = await leaveSplit.of(existing.id); // a leave under the pay-month rule keeps its approvers
+      if (split) await leaveSplit.shapeChain(existing.id, split);
+      else if (await overTlLimit(waiting, existing.employee)) await sendPastTl(existing.id);
+      steps = await workflow.loadSteps(WF, existing.id);
+    } catch (err) { console.error('[leave] laying the chain again after a revoke failed', err.message); }
+    const waitingFor = markedLeave.waitingForOf(steps);
     const when = existing.toDate && existing.toDate !== existing.fromDate ? `${existing.fromDate} to ${existing.toDate}` : existing.fromDate;
     if (existing.employee && existing.employee.userId) {
       await require('../utils/notify').notifyUsers([existing.employee.userId], {
-        title: `Leave approval revoked: ${existing.type}, ${when}`, message: `Your ${existing.type} for ${when} is no longer approved. ${by} revoked it. Reason: ${reason}`, open: `/leave?open=${existing.id}`,
+        title: `Leave approval taken back: ${existing.type}, ${when}`, message: `Your ${existing.type} for ${when} is waiting for approval again. ${by} took back the approval. Reason: ${reason}`, open: `/leave?open=${existing.id}`,
       }).catch((e) => console.error('[leave] notify failed', e.message));
     }
-    return res.json({ ok: true, message: `${existing.employee ? `${existing.employee.name}'s` : 'The'} ${existing.type} of ${when} is revoked. The days are back in the balance.` });
+    const first = steps.find((s) => s.status === 'Pending');
+    if (first && first.approverUserId) {
+      hrmsNotify.leaveRaised({ leave: waiting, employee: existing.employee, toUserId: first.approverUserId, note: `The earlier approval was taken back by ${by}. Reason: ${reason}` })
+        .catch((e) => console.error('[leave] telling the approver failed', e.message));
+    }
+    return res.json({ ok: true, waitingFor, message: `${existing.employee ? `${existing.employee.name}'s` : 'The'} ${existing.type} of ${when} is waiting for approval again${waitingFor ? `, now with ${waitingFor}` : ''}. The days are back in the balance.` });
   } catch (err) {
     return next(err);
   }

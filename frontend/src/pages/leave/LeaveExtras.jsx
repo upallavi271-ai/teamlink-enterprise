@@ -207,7 +207,7 @@ export function RevokeButton({ r, name, onDone, onError }) {
   async function revoke(ev) {
     ev.stopPropagation();
     const when = r.toDate && r.toDate !== r.fromDate ? `${day(r.fromDate)} to ${day(r.toDate)}` : day(r.fromDate);
-    const reason = window.prompt(`Revoke the approval of ${name || 'this employee'}'s ${r.type} (${when})?\n\nThe leave is cancelled and the days go back to the balance. If the salary of that month is already worked out, press Calculate again.\n\nReason (needed):`, '');
+    const reason = window.prompt(`Revoke the approval of ${name || 'this employee'}'s ${r.type} (${when})?\n\nThe leave goes back to waiting, so this employee's own Team Lead / Super Admin can approve it again. The days go back to the balance. If the salary of that month is already worked out, press Calculate again.\n\nReason (needed):`, '');
     if (reason === null) return; // closed the box: nothing happens
     if (!reason.trim()) { onError('Type a reason to revoke a leave.'); return; }
     setBusy(true);

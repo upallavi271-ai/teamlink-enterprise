@@ -47,15 +47,21 @@ const day = (n) => new Date(Date.now() + 330 * 60000 + n * 86400000).toISOString
     const noReason = await revoke(sa, a, '   ');
     Z.check('B2 a reason is needed', noReason.status === 400 && (await read(a)).status === 'Approved', [noReason.status, noReason.text.slice(0, 120)]);
 
+    // the approval was given by somebody who is not this employee's approver: a step on its chain
+    await prisma.approvalStep.create({ data: { workflow: 'leave', recordId: a.id, level: 'HR', seq: 4, mode: 'required', approverUserId: tl.u.id, approverName: 'ZZ Wrong Approver', status: 'Approved', actedByName: 'ZZ Wrong Approver', actedAt: new Date() } });
     const done = await revoke(sa, a);
-    Z.check('C1 the Super Admin revokes it', done.status === 200 && /revoked/.test(done.body.message), [done.status, done.text.slice(0, 200)]);
+    Z.check('C1 the Super Admin revokes it', done.status === 200 && done.body.ok === true, [done.status, done.text.slice(0, 200)]);
     const after = await read(a);
-    Z.check('C2 it is Cancelled, with who and why', after.status === 'Cancelled' && after.cancelReason === 'came to office that day' && !!after.cancelledBy && !!after.cancelledAt && /approval revoked/.test(after.decidedBy), after);
+    Z.check('C2 it is WAITING again, nobody has decided it', after.status === 'Pending' && after.decidedAt === null && after.decidedBy === null, after);
+    const chainNow = await prisma.approvalStep.findMany({ where: { workflow: 'leave', recordId: a.id } });
+    Z.check('C2b a fresh chain: the wrong approver is gone, the employee Applied, somebody waits', !chainNow.some((x) => x.approverName === 'ZZ Wrong Approver') && chainNow.some((x) => x.level === 'EMPLOYEE' && x.status === 'Applied') && chainNow.some((x) => x.status === 'Pending'), chainNow.map((x) => [x.level, x.status]));
+    Z.check('C2c the answer says who it waits for', !!done.body.waitingFor && /waiting for approval again/.test(done.body.message), done.body);
     Z.check('C3 the day went back to the balance (5 -> 4)', (await taken()) === 4, await taken());
-    Z.check('C4 the history keeps it', (await prisma.auditLog.count({ where: { entityId: a.id, action: 'Leave approval revoked' } })) === 1);
-    Z.check('C5 the employee is told in the app', (await prisma.notification.count({ where: { userId: emp.u.id, title: { startsWith: 'Leave approval revoked' } } })) >= 1);
+    const hist = await prisma.auditLog.findFirst({ where: { entityId: a.id, action: 'Leave approval revoked' } });
+    Z.check('C4 the history keeps who had approved and who took it back and why', !!hist && /ZZ Wrong Approver/.test(hist.fromValue) && /^Waiting again - came to office/.test(hist.toValue), hist);
+    Z.check('C5 the employee is told in the app', (await prisma.notification.count({ where: { userId: emp.u.id, title: { startsWith: 'Leave approval taken back' } } })) >= 1);
     const screen = await Z.call('GET', `/api/leave/${a.id}/workflow`, sa.token);
-    Z.check('C6 the opened leave shows who and why, and no Revoke any more', screen.status === 200 && screen.body.leave.cancelReason === 'came to office that day' && screen.body.leave.canRevoke === false, screen.body && screen.body.leave);
+    Z.check('C6 the opened leave is Pending, with Approve / Reject for its approvers and no Revoke', screen.status === 200 && screen.body.leave.status === 'Pending' && screen.body.leave.canRevoke === false, screen.body && screen.body.leave);
 
     const twice = await revoke(sa, a);
     Z.check('D1 a second press is refused and gives nothing back again', twice.status === 409 && (await taken()) === 4, [twice.status, await taken()]);
@@ -75,7 +81,7 @@ const day = (n) => new Date(Date.now() + 330 * 60000 + n * 86400000).toISOString
     const locked = await revoke(hr, c);
     Z.check('F1 payroll locked: HR is refused', locked.status === 409 && locked.body.code === 'PAYROLL_LOCKED' && (await read(c)).status === 'Approved', [locked.status, locked.text.slice(0, 160)]);
     const past = await revoke(sa, c);
-    Z.check('F2 ... the Super Admin passes the lock, as when approving', past.status === 200 && (await read(c)).status === 'Cancelled', [past.status, past.text.slice(0, 160)]);
+    Z.check('F2 ... the Super Admin passes the lock, as when approving', past.status === 200 && (await read(c)).status === 'Pending', [past.status, past.text.slice(0, 160)]);
 
     // JOINING DATE AND CARRY-FORWARD LEAVE ON THE LEAVE SCREEN (founder 2026-12-11)
     const set = async (key, value) => {
@@ -103,6 +109,11 @@ const day = (n) => new Date(Date.now() + 330 * 60000 + n * 86400000).toISOString
     const later = await screenOf();
     Z.check('G3 after Revoke the saved day is back at once (1 left)', !!later.carry && later.carry.left === 1, later.carry);
     Z.check('G4 the first leave is untouched', (await read(first)).status === 'Approved');
+
+    // APPROVED AGAIN by the right approver
+    const t0 = await taken();
+    const again = await Z.call('PATCH', `/api/leave/${a.id}/decision`, sa.token, { status: 'Approved' });
+    Z.check('H1 the Super Admin approves it again', again.status === 200 && (await read(a)).status === 'Approved' && (await taken()) >= t0, [again.status, again.text.slice(0, 160), t0, await taken()]);
   } catch (err) { Z.fail += 1; console.log('FAIL  crashed', err && err.stack ? err.stack.slice(0, 900) : err); } finally {
     try {
       if (freeze) await prisma.hrPayFreeze.deleteMany({ where: { id: freeze.id } });
