@@ -73,18 +73,20 @@ async function letterValues({ employee, application }) {
 }
 
 // The joining letter as a PDF (pdfkit, A4, the TeamLink logo).
-async function joiningLetterPdf({ employee, application }) {
+async function joiningLetterPdf({ employee, application, date }) {
   const PDFDocument = require('pdfkit'); // eslint-disable-line global-require
   const { LOGO } = require('./agreementPdf'); // eslint-disable-line global-require
   const v = await letterValues({ employee, application });
   const body = fill(await template(), v);
+  // the day it was given to them, not the day it is opened again (utils/letterDate.js)
+  const on = date || await require('./letterDate').releasedDay(employee.id, 'Joining Letter') || new Date(); // eslint-disable-line global-require
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margin: 56, info: { Title: `Joining letter - ${employee.name}`, Author: v.company } });
     const chunks = [];
     doc.on('data', (c) => chunks.push(c)); doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject);
     const W = doc.page.width - 112; const NAVY = '#1b2a4a'; const MUTED = '#5b6474';
     if (fs.existsSync(LOGO)) { try { doc.image(LOGO, 56, 44, { height: 28 }); } catch { /* optional */ } }
-    doc.font('Helvetica').fontSize(9).fillColor(MUTED).text(`Ref: ${employee.employeeCode}/JL`, 56, 48, { width: W, align: 'right' }).text(longDate(new Date()), { width: W, align: 'right' });
+    doc.font('Helvetica').fontSize(9).fillColor(MUTED).text(`Ref: ${employee.employeeCode}/JL`, 56, 48, { width: W, align: 'right' }).text(longDate(on), { width: W, align: 'right' });
     doc.moveDown(2.4);
     doc.font('Helvetica-Bold').fontSize(17).fillColor(NAVY).text('Joining Letter', 56);
     doc.moveDown(0.8);
@@ -168,8 +170,11 @@ async function sendJoiningPack({ employeeId, applicationId, actorId, resend = fa
   // 3. joining letter (+ the signed offer letter, when there is one)
   let letter = null;
   try {
-    letter = await joiningLetterPdf({ employee, application });
+    const { releasedDay, remember, istDay } = require('./letterDate'); // eslint-disable-line global-require
+    const given = await releasedDay(employee.id, 'Joining Letter') || istDay(new Date());
+    letter = await joiningLetterPdf({ employee, application, date: given });
     await fileDocument(employee.id, 'Joining Letter', letter, `Joining-letter-${employee.employeeCode}.pdf`, actorId);
+    await remember(employee.id, 'Joining Letter', given);
     out.joiningLetter = 'made and kept in the employee\'s documents';
   } catch (e) { out.joiningLetter = `not made: ${e.message}`; }
   try {

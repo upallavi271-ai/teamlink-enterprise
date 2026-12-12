@@ -124,14 +124,16 @@ function parts(f, i, { notice, joined, acceptBy }) {
   const s = f.salary;
   const paid = Number(s.ctc) > 0;
   const monthly = paid ? Number(s.ctc) / 12 : Number(s.stipend);
-  const lead = isLead({ designation: f.joiningDesignation });
+  // Someone who is a Team Leader now is named so on this letter too (founder 2026-12-12); everyone else by the role they joined in.
+  const title = /team\s*lead/i.test(f.designation || '') ? f.designation : f.joiningDesignation;
+  const lead = isLead({ designation: title });
   // a Senior Team Lead or a manager also has leave approved by the Super Admin
-  const senior = lead || /\b(stl|senior team lead(er)?|manager|head|director)\b/i.test(f.joiningDesignation);
+  const senior = lead || /\b(stl|senior team lead(er)?|manager|head|director)\b/i.test(title);
   const months = `${f.joiningProbationMonths} month${Number(f.joiningProbationMonths) === 1 ? '' : 's'}`;
   const pay = paid
     ? `Your monthly compensation is ${rupees(monthly)} (${words(monthly)}), and your annual Cost to Company (CTC) is ${rupees(s.ctc)} (${words(s.ctc)}). The break-up is in Annexure A.`
     : `Your monthly stipend is ${rupees(monthly)} (${words(monthly)}). The details are in Annexure A.`;
-  const role = f.joiningDesignation; // already written out: utils/joiningDesignationRule.js letterTitle
+  const role = title; // already written out: utils/joiningDesignationRule.js letterTitle
   const to = f.department ? [{ b: false, t: ' in the ' }, { b: true, t: f.department }] : [];
 
   return {

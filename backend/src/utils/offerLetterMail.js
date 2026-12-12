@@ -885,11 +885,18 @@ async function statusOf(applicationId) {
     joiningDate: app.joiningDate || null,
   };
 }
+// A candidate's letter that already went out keeps the day it was sent (founder 2026-12-12), unless the joining date has changed
+// since: that is a new letter, not yet given to them.
+async function asReleased(app) {
+  const row = await rowOf(app.id);
+  const changed = !!(row && row.joiningDate && String(app.joiningDate || '').slice(0, 10) !== row.joiningDate);
+  return row && row.sentAt && !changed && !app.letterDate ? { ...app, letterDate: istDayOf(row.sentAt) } : app;
+}
 async function previewOf(applicationId) {
   const app = await loadApp(applicationId);
   if (!app) return null;
   const settings = await loadSettings();
-  const m = await buildModel(app, settings.template);
+  const m = await buildModel(await asReleased(app), settings.template);
   const logo = await logoPng();
   return { html: renderHtml(m, { logoSrc: logo ? `data:image/png;base64,${logo.toString('base64')}` : null }), subject: m.subject, to: app.candidate ? app.candidate.email || null : null, omitted: m.omitted, blocker: blocker(app) };
 }
@@ -897,7 +904,7 @@ async function pdfOf(applicationId) {
   const app = await loadApp(applicationId);
   if (!app) return null;
   const settings = await loadSettings();
-  return { pdf: await renderPdf(await buildModel(app, settings.template)), name: `Offer-letter-${String((app.candidate && app.candidate.name) || 'candidate').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)}.pdf` };
+  return { pdf: await renderPdf(await buildModel(await asReleased(app), settings.template)), name: `Offer-letter-${String((app.candidate && app.candidate.name) || 'candidate').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)}.pdf` };
 }
 // --- AN EMPLOYEE ADDED STRAIGHT IN HRMS (Employees -> Add employee, no application; 2026-11-23) ------------------------------
 // The same letter, filled from the employee record: designation, department, place (branch / location + state), date of joining,
@@ -1074,7 +1081,12 @@ async function joiningModel(app, d) {
 async function joiningLetterPdfOf(applicationId, d) {
   const app = await loadApp(applicationId);
   if (!app) return null;
-  return { pdf: await renderPdf(await joiningModel(app, d)), name: `Joining-letter-${String((app.candidate && app.candidate.name) || 'candidate').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)}.pdf` };
+  // one already emailed with these joining details keeps the day it was sent
+  const sent = await prisma.candidateMessage.findFirst({
+    where: { applicationId: app.id, template: 'JOINING_LETTER_MAIL', status: 'SENT', body: { contains: `joining ${shortDay(d.joiningDate)} at ${timeText(d.reportingTime)},` } },
+    orderBy: { sentAt: 'desc' }, select: { sentAt: true },
+  }).catch(() => null);
+  return { pdf: await renderPdf(await joiningModel(sent && sent.sentAt ? { ...app, letterDate: istDayOf(sent.sentAt) } : app, d)), name: `Joining-letter-${String((app.candidate && app.candidate.name) || 'candidate').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)}.pdf` };
 }
 // -> { state: SENT | FAILED | BLOCKED, message, status }
 async function sendJoiningLetter(applicationId, actor, d) {

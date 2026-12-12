@@ -21,6 +21,7 @@ const prisma = {
   resignationDetail: { findUnique: async () => state.detail },
   fnfRequest: { findFirst: async () => state.fnf },
   employeeDocument: {
+    findFirst: async ({ where }) => [...state.docs].reverse().find((d) => d.employeeId === where.employeeId && d.docType === where.docType) || null,
     findMany: async ({ where }) => state.docs.filter((d) => d.employeeId === where.employeeId && (!where.docType || (where.docType.in ? where.docType.in.includes(d.docType) : d.docType === where.docType))),
     create: async ({ data }) => { const d = { id: `doc${state.docs.length + 1}`, uploadedAt: new Date(), ...data }; state.docs.push(d); return d; },
     delete: async ({ where }) => { state.docs = state.docs.filter((d) => d.id !== where.id); },

@@ -122,7 +122,7 @@ function modelOf(kind, f) {
   const asPosition = f.designation ? ` as ${position}` : (position ? ` ${position}` : '');
   if (kind === 'service') {
     return {
-      kind, title: 'SERVICE CERTIFICATE', company: f.company, date: longDay(f.today), dateAlign: 'left', to: null,
+      kind, title: 'SERVICE CERTIFICATE', company: f.company, date: longDay(f.letterDate || f.today), dateAlign: 'left', to: null,
       salutation: null, heading: 'TO WHOM IT MAY CONCERN', subject: null,
       paras: [
         [{ b: false, t: 'This is to certify that ' }, { b: true, t: f.name }, { b: false, t: `${f.employeeCode ? ` (Employee Code: ${f.employeeCode})` : ''} was employed with ${co}${asPosition} from ${longDay(f.joined)} to ${longDay(f.lastDay)}.` }],
@@ -139,7 +139,7 @@ function modelOf(kind, f) {
   if (f.fnfDone) paras.push([{ b: false, t: 'We further confirm that your full and final settlement of accounts has been successfully processed and cleared with the organization.' }]);
   paras.push([{ b: false, t: 'We thank you for your contributions during your tenure and wish you all the best in your future professional endeavors.' }]);
   return {
-    kind, title: 'RELIEVING LETTER', company: f.company, date: dmy(f.today), dateAlign: 'right',
+    kind, title: 'RELIEVING LETTER', company: f.company, date: dmy(f.letterDate || f.today), dateAlign: 'right',
     to: [f.name, f.employeeCode ? `Employee Code: ${f.employeeCode}` : null, f.place || null].filter(Boolean),
     heading: null, subject: 'Subject: Relieving Letter', salutation: `Dear ${f.name},`,
     paras, sign,
@@ -307,22 +307,28 @@ async function statusOf(record) {
   };
 }
 
-// -> { pdf, fileName, model } | { error, status }
-async function pdfFor(record, kind) {
+// the release of an exit letter belongs to this exit
+const releaseOpts = (record) => ({ ref: String(record.id), since: record.createdAt || null });
+
+// date: the day typed on the screen; else the day the letter was released; else today
+// -> { pdf, fileName, model, letterDate } | { error, status }
+async function pdfFor(record, kind, { date } = {}) {
   if (!KINDS[kind]) return { error: 'Unknown letter.', status: 404 };
   const f = await factsFor(record);
   const why = blockerOf(kind, f);
   if (why) return { error: why, status: 409 };
-  const model = modelOf(kind, f);
-  return { pdf: await renderPdf(model), fileName: model.fileName, model, facts: f };
+  const letterDate = date || await require('./letterDate').releasedDay(f.employee.id, KINDS[kind].docType, releaseOpts(record)) || f.today; // eslint-disable-line global-require
+  const model = modelOf(kind, { ...f, letterDate });
+  return { pdf: await renderPdf(model), fileName: model.fileName, model, facts: f, letterDate };
 }
 
 // Generate and file in the employee's documents. -> { status } | { error, status }
-async function issue(record, kind, user) {
-  const out = await pdfFor(record, kind);
+async function issue(record, kind, user, opts) {
+  const out = await pdfFor(record, kind, opts);
   if (out.error) return out;
   const { fileDocument } = require('./internalOnboarding'); // eslint-disable-line global-require
   const doc = await fileDocument(out.facts.employee.id, KINDS[kind].docType, out.pdf, out.fileName, user ? user.id : null);
+  await require('./letterDate').remember(out.facts.employee.id, KINDS[kind].docType, out.letterDate, { ...releaseOpts(record), user }); // eslint-disable-line global-require
   await logAudit({ userId: user ? user.id : null, action: `${KINDS[kind].title} generated`, entity: 'Employee', entityId: out.facts.employee.id, toValue: `${out.facts.name} (${out.facts.employeeCode})` });
   if (kind === 'service') {
     // "Experience letter given" on the offboarding checklist; a step already ticked stays as it is
@@ -331,4 +337,4 @@ async function issue(record, kind, user) {
   return { documentId: doc.id, status: await statusOf(record) };
 }
 
-module.exports = { KINDS, SETTINGS_KEY, loadSettings, saveSettings, factsFor, blockerOf, modelOf, renderPdf, statusOf, pdfFor, issue };
+module.exports = { KINDS, SETTINGS_KEY, loadSettings, saveSettings, factsFor, blockerOf, modelOf, renderPdf, statusOf, pdfFor, issue, releaseOpts };
