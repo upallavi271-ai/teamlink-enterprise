@@ -599,7 +599,7 @@ async function answer(conv, typed, deps) {
         if (deps.save) await deps.save(remember(list, 'Medical', state));
         return { ctx, calls, written: true, reply: `${said}\n${pickLine(speaks)}` };
       }
-      return { ctx, calls, written: true, reply: said + portalLine(speaks) + Flow.again(state) };
+      return { ctx, calls, written: true, reply: said + Flow.again(state) };
     }
   }
   // A FOLLOW-UP IS ABOUT THE JOB BEING DISCUSSED (founder 2026-12-11: talking about the HR Recruiter post, "salary?" got the college faculty salary)
@@ -662,6 +662,7 @@ async function answer(conv, typed, deps) {
       : 'Our guest faculty openings right now are only for candidates with B.Tech CSE, M.Tech CSE and Ph.D. CSE, in Kurnool, Andhra Pradesh. The pay is ₹30,000 - ₹35,000 per month, the documents are submitted to the college, and the college confirms the interview and selection.';
     ctx.handoff = 'An education candidate asked about guest faculty';
     if (phd) return { ctx, calls, written: true, reply: `${facts}\n${sp ? 'Mee profile ki ivi set avutayi. Munduku veldama?' : 'Your profile fits these openings. Shall we go ahead?'}${owed}` };
+    if (owed) return { ctx, calls, written: true, reply: `${facts}\n${sp ? 'M.Tech CSE (Ph.D. lekunda) vaariki ippudu guest faculty opening ledu andi. Opening raagane update chestamu.' : 'For M.Tech CSE without a Ph.D., there is no guest faculty opening at present. We will update you when one opens.'}${owed}` };
     return { ctx, calls, written: true, trusted: [link], reply: `${facts}\n${sp ? 'M.Tech CSE (Ph.D. lekunda) vaariki ippudu guest faculty opening ledu andi. Mee profile register cheskondi; opening raagane update chestamu:' : 'For M.Tech CSE without a Ph.D., there is no guest faculty opening at present. Please register your profile, and we will update you when one opens:'}\n${link}${owed}` };
   }
   const college = collegeReply(input, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
@@ -806,7 +807,7 @@ async function answer(conv, typed, deps) {
         return { ctx, calls, written: true, reply: `${te ? `${name} lo ippudu unna openings ivi andi:` : `These ${name} openings are open now:`}\n${shownList}\n${pickLine(te)}` };
       }
       ctx.handoff = `An education candidate asked for ${name} openings, and none is open`;
-      return { ctx, calls, written: true, reply: `${(industry === 'IT' && Flow.itNone('IT', te)) || (te ? `Nijam cheppalante ippudu ${name} lo maa daggara openings levu andi. Note chesamu; open avvagane ikkade cheptamu.` : `To be honest, we have no ${name} opening right now. We have noted your interest and will tell you here as soon as one opens.`)}${portalLine(te)}${owed}` };
+      return { ctx, calls, written: true, reply: `${(industry === 'IT' && Flow.itNone('IT', te)) || (te ? `Nijam cheppalante ippudu ${name} lo maa daggara openings levu andi. Note chesamu; open avvagane ikkade cheptamu.` : `To be honest, we have no ${name} opening right now. We have noted your interest and will tell you here as soon as one opens.`)}${owed ? '' : portalLine(te)}${owed}` };
     }
     if (profile && !Jobs.roleAsked(input)) {
       const state = deps.state && (deps.state.key || deps.state.done) ? deps.state : freshState(conv, deps, te);
@@ -871,7 +872,7 @@ async function answer(conv, typed, deps) {
       if (found && sdept && deps.save) { await deps.save(remember(found.list, sdept, step.state)); return { ctx, calls, written: true, reply: `${te ? 'Mee kosam ippudu unna openings:' : 'These openings are open now:'}\n${found.list}\n${pickLine(te)}` }; }
       if (known && !found) {
         ctx.handoff = ('An education candidate wants another role / industry with nothing open now: ' + String(input)).slice(0, 200);
-        return { ctx, calls, written: true, reply: ((Jobs.departmentOf(step.search)[0] === 'IT' && Flow.itNone('IT', te)) || (te ? 'Aa role / industry lo ippudu maa daggara openings levu andi. Note chesamu; open avvagane ikkade cheptamu.' : 'We have nothing open for that role / industry right now. We have noted it and will tell you here as soon as one opens.')) + portalLine(te) };
+        return { ctx, calls, written: true, reply: ((Jobs.departmentOf(step.search)[0] === 'IT' && Flow.itNone('IT', te)) || (te ? 'Aa role / industry lo ippudu maa daggara openings levu andi. Note chesamu; open avvagane ikkade cheptamu.' : 'We have nothing open for that role / industry right now. We have noted it and will tell you here as soon as one opens.')) + (step.state.key ? '' : portalLine(te)) };
       }
       const pick = known ? (te ? 'Veetilo edi kavalo cheppandi, maa team mundhuku teesukeltundi.' : 'Tell us which one you would like, and our team will take it forward.') : (te ? 'Veetilo emaina nacchithe mee full name cheppandi.' : 'If any of these suits you, may I know your full name?');
       const reply = found
