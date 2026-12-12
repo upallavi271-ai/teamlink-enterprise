@@ -43,7 +43,7 @@ function paintHeader(doc, { L, W, logo, company, t = (v) => v }) {
 
 // The footer on every page (written below the bottom margin on purpose), with "Page x of y" when the letter has more than one page
 // and an optional line of small print above it. Pages after the first also get their header here.
-function drawFooters(doc, { L, W, company, smallPrint = '', t = (v) => v }) {
+function drawFooters(doc, { L, W, company, smallPrint = '', t = (v) => v, fit = false }) {
   const range = doc.bufferedPageRange();
   const contact = [company.address, company.phone, company.email, company.website].filter(Boolean).join('   |   ');
   for (let i = range.start; i < range.start + range.count; i += 1) {
@@ -53,7 +53,12 @@ function drawFooters(doc, { L, W, company, smallPrint = '', t = (v) => v }) {
     const fy = doc.page.height - 44;
     doc.moveTo(L, fy - 8).lineTo(L + W, fy - 8).lineWidth(0.8).strokeColor(CYAN).stroke();
     if (smallPrint) doc.font('Helvetica').fontSize(7.5).fillColor(MUTED).text(t(smallPrint), L, fy - 20, { width: W, align: 'center', lineBreak: false });
-    if (contact) doc.font('Helvetica').fontSize(8).fillColor(MUTED).text(t(contact), L, fy, { width: W, align: 'center', lineBreak: false });
+    if (contact) {
+      let size = 8;
+      doc.font('Helvetica').fontSize(size);
+      while (fit && size > 6.5 && doc.widthOfString(t(contact)) > W - 2) doc.fontSize(size -= 0.25); // a long address stays on one line
+      doc.fillColor(MUTED).text(t(contact), L, fy, { width: W, align: 'center', lineBreak: false });
+    }
     if (range.count > 1) doc.font('Helvetica').fontSize(7.5).fillColor(MUTED).text(`Page ${i - range.start + 1} of ${range.count}`, L, fy + 13, { width: W, align: 'right', lineBreak: false });
   }
 }

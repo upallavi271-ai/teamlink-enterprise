@@ -265,7 +265,7 @@ async function renderPdf(m) {
     }
 
     // footer on every page: address, phone, email and website
-    LSTYLE.drawFooters(doc, { L, W, company: m.company, t });
+    LSTYLE.drawFooters(doc, { L, W, company: m.company, t, fit: !!m.tight });
     doc.end();
   });
 }
