@@ -137,6 +137,24 @@ function cards(H, c, b, k, choices, mine) {
 }
 
 // ---- the lists behind the line of numbers that the dashboard did not have yet ------------------------------------------------------------
+// AGREEMENT RENEWAL, COMMISSION, GST %, TDS % (founder 2026-12-12, "agrmeent renewlas kuda kanipincheylaaga pettu... & gst, tds, comission avi
+// kuda paina filters laaga pettu"): the Clients page's own words for each (pages/Clients.jsx agreementDates / feeTerm / gstPct / tdsPct), so
+// the dashboard's Clients table and the Clients page say the same thing and count the same clients.
+const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
+const istYmd = (v) => { if (!v) return null; const t = new Date(v).getTime(); return Number.isFinite(t) ? new Date(t + 330 * 60000).toISOString().slice(0, 10) : null; };
+const plusMonths = (day, n) => { const d = new Date(`${day}T00:00:00Z`); const dd = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + n); const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(); d.setUTCDate(Math.min(dd, last)); return d.toISOString().slice(0, 10); };
+function termsOf(c) {
+  const today = istYmd(new Date());
+  let renews = null;
+  if (c.agreementSignedAt || ['SIGNED', 'ACTIVE', 'EXPIRED'].includes(String(c.agreementStatus || '').toUpperCase())) {
+    const base = YMD_RE.test(String(c.agreementStart || '')) ? c.agreementStart : istYmd(c.agreementSignedAt || c.agreementActivatedAt);
+    renews = YMD_RE.test(String(c.agreementEnd || '')) ? c.agreementEnd : null;
+    if (!renews && base) { let k = 1; renews = plusMonths(base, 12); while (renews < today && k < 200) { k += 1; renews = plusMonths(base, 12 * k); } }
+  }
+  const fee = c.feeType === 'FIXED' || c.feeType === 'PER_CANDIDATE' ? `₹${Math.round(Number(c.feeAmount) || 0).toLocaleString('en-IN')} ${c.feeType === 'FIXED' ? 'fixed' : 'per person'}`
+    : c.feeType === 'SLAB' ? 'Fee slabs' : c.agreementFeePercent == null ? 'Not set' : `${Number(c.agreementFeePercent)}% of annual CTC`;
+  return { renews, fee, gst: c.gstPercent == null ? 'Not set' : String(Number(c.gstPercent)), tds: c.tdsPercent == null ? 'Not set' : String(Number(c.tdsPercent)) };
+}
 async function sets(H, c, b, k) {
   const recs = await H.droppedRecords();
   const recById = new Map(recs.map((r) => [r.applicationId, r]));
@@ -152,9 +170,10 @@ async function sets(H, c, b, k) {
   const ids = [...clientsFor(k, c.f, deptsOf(b.deptChoices), k.sel, k.reqs, H.isTest)];
   const open = new Map();
   k.openJobs.forEach((r) => { if (r.clientId) open.set(r.clientId, (open.get(r.clientId) || 0) + 1); });
-  const rows = ids.length ? await H.chunked(ids, (part) => prisma.client.findMany({ where: { id: { in: part } }, select: { id: true, name: true, agreementStatus: true, agreementEnd: true, bdeOwner: true, status: true } })) : [];
+  const rows = ids.length ? await H.chunked(ids, (part) => prisma.client.findMany({ where: { id: { in: part } }, select: { id: true, name: true, agreementStatus: true, agreementEnd: true, bdeOwner: true, status: true, agreementStart: true, agreementSignedAt: true, agreementActivatedAt: true, agreementFeePercent: true, feeType: true, feeAmount: true, gstPercent: true, tdsPercent: true } })) : [];
   k.deptClients = rows.filter((x) => !H.isTest(x.name)).map((x) => ({
     id: x.id, name: x.name, status: x.agreementStatus, life: x.status || null, agreement: V.agreementStatusLabel(x.agreementStatus), end: x.agreementEnd || null, owner: x.bdeOwner || null, openJobs: open.get(x.id) || 0,
+    ...termsOf(x),
   })).sort((x, y) => y.openJobs - x.openJobs || String(x.name).localeCompare(String(y.name)));
   H.addSet(b, 'dp-clients', { kind: 'client', title: 'Clients', rows: k.deptClients.map(({ status, end, life, ...r }) => ({ ...r, owner: H.seesBde(c) ? r.owner : null })) }); // eslint-disable-line no-unused-vars
   return { cand: people(everyone), drop: dropped.length, clients: k.deptClients.length };
@@ -344,7 +363,7 @@ async function parts(H, b) {
     nameOf.cl[x.id] = x.name;
     return {
       id: x.id, name: x.name, place: H.placeText(places.get(x.id)), req: x.openJobs, n: count(by.cl.get(x.id)), work: work.get(x.id) || 'Status not set', ...(seesBde ? { owner: x.owner } : {}),
-      ...(blind ? {} : { agreement: x.agreement, agreementEnd: x.end }),
+      ...(blind ? {} : { agreement: x.agreement, agreementEnd: x.end, renews: x.renews, fee: x.fee, gst: x.gst, tds: x.tds }),
     };
   });
 

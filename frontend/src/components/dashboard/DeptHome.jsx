@@ -203,6 +203,16 @@ function Bdes({ rows, kinds, cells, heads, list }) {
   );
 }
 
+// Renews / Commission / GST % / TDS %: the Clients page's own words (founder 2026-12-12, "agrmeent renewlas kuda kanipincheylaaga pettu... &
+// gst, tds, comission avi kuda paina filters laaga pettu")
+const monthWords = (ym) => new Date(`${ym}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
+const todayYmd = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+const TERMS = [
+  { key: 'renew', label: 'Renews / ends', any: 'Any month', get: (r) => (r.renews ? r.renews.slice(0, 7) : null), word: (v) => (v < todayYmd().slice(0, 7) ? `Ended ${monthWords(v)}` : `Renews ${monthWords(v)}`), sort: (a, b) => a.localeCompare(b) },
+  { key: 'fee', label: 'Commission', any: 'Any commission', get: (r) => r.fee || null, word: (v) => v },
+  { key: 'gst', label: 'GST %', any: 'Any GST %', get: (r) => r.gst || null, word: (v) => (v === 'Not set' ? 'GST not set' : `${v}% GST`) },
+  { key: 'tds', label: 'TDS %', any: 'Any TDS %', get: (r) => r.tds || null, word: (v) => (v === 'Not set' ? 'TDS not set' : `${v}% TDS`) },
+];
 const agreementTone = (a) => (/^(signed|active)$/i.test(a || '') ? 'green' : /^(expired|rejected)$/i.test(a || '') ? 'red' : 'amber');
 function Clients({ parts, kinds, num, cells, heads, list }) {
   const FEW = 10;
@@ -210,6 +220,7 @@ function Clients({ parts, kinds, num, cells, heads, list }) {
   const [q, setQ] = useState('');
   const [ag, setAg] = useState('');
   const [wk, setWk] = useState('');
+  const [tm, setTm] = useState({});
   const rows = parts.clients;
   if (!rows.length) return null;
   const counts = new Map();
@@ -217,7 +228,9 @@ function Clients({ parts, kinds, num, cells, heads, list }) {
   // Running / On hold / Stopped / No requirement / Status not set, in that order (founder 2026-12-12)
   const WORK = ['Running', 'On hold', 'Stopped', 'No requirement', 'Status not set'];
   const works = WORK.map((w) => [w, rows.filter((r) => r.work === w).length]).filter(([, n]) => n > 0);
-  const picked = rows.filter((r) => (!ag || (r.agreement || 'Not recorded') === ag) && (!wk || r.work === wk));
+  const terms = parts.agreements ? TERMS.map((t) => { const m = new Map(); rows.forEach((r) => { const v = t.get(r); if (v) m.set(v, (m.get(v) || 0) + 1); }); return { ...t, opts: [...m].sort((a, b) => (t.sort ? t.sort(a[0], b[0]) : b[1] - a[1])) }; }).filter((t) => t.opts.length) : [];
+  const picked = rows.filter((r) => (!ag || (r.agreement || 'Not recorded') === ag) && (!wk || r.work === wk) && TERMS.every((t) => !tm[t.key] || t.get(r) === tm[t.key]));
+  const anyTerm = TERMS.some((t) => tm[t.key]);
   const found = find(picked, q, (r) => `${r.name} ${r.place} ${r.owner || ''} ${r.agreement || ''} ${r.work || ''}`);
   const bde = rows.some((r) => r.owner);
   return (
@@ -230,7 +243,21 @@ function Clients({ parts, kinds, num, cells, heads, list }) {
       {works.length > 0 && (
         <div className="dph-find">
           {works.map(([w, n]) => <button key={w} type="button" className={`btn btn-sm${wk === w ? ' btn-primary' : ''}`} aria-pressed={wk === w} onClick={() => setWk(wk === w ? '' : w)}>{`${w}: ${n0(n)}`}</button>)}
-          {(ag || wk) && <span className="small-muted">{`${n0(picked.length)} shown`}</span>}
+          {(ag || wk) && !terms.length && <span className="small-muted">{`${n0(picked.length)} shown`}</span>}
+        </div>
+      )}
+      {terms.length > 0 && (
+        <div className="dph-find dph-terms">
+          {terms.map((t) => (
+            <label key={t.key}><span>{t.label}</span>
+              <select value={tm[t.key] || ''} onChange={(e) => setTm({ ...tm, [t.key]: e.target.value })}>
+                <option value="">{t.any}</option>
+                {t.opts.map(([v, n]) => <option key={v} value={v}>{`${t.word(v)} (${n0(n)})`}</option>)}
+              </select>
+            </label>
+          ))}
+          {anyTerm && <button type="button" className="btn btn-sm" onClick={() => setTm({})}>Clear</button>}
+          {(ag || wk || anyTerm) && <span className="small-muted">{`${n0(picked.length)} shown`}</span>}
         </div>
       )}
       <div className="dph-scroll"><table className="dph-tbl">
@@ -239,7 +266,7 @@ function Clients({ parts, kinds, num, cells, heads, list }) {
           <tr key={r.id}>
             <td>{parts.mayClient ? <HLink className="dph-name" to={`/clients/${r.id}?tab=history`}>{r.name}</HLink> : <b>{r.name}</b>}{r.work && <div className="dph-sub">{r.work}</div>}</td>
             <td>{r.place}</td>
-            {parts.agreements && <td><StatusChip tone={agreementTone(r.agreement)}>{r.agreement || 'Not recorded'}</StatusChip>{r.agreementEnd && <div className="dph-sub">{`Ends ${dateText(r.agreementEnd)}`}</div>}</td>}
+            {parts.agreements && <td style={{ minWidth: 150 }}><StatusChip tone={agreementTone(r.agreement)}>{r.agreement || 'Not recorded'}</StatusChip>{r.renews ? <div className="dph-sub" style={{ whiteSpace: 'nowrap', ...(r.renews < todayYmd() ? { color: '#b42318' } : {}) }}>{`${r.renews < todayYmd() ? 'Ended' : 'Renews'} ${dateText(r.renews)}`}</div> : r.agreementEnd && <div className="dph-sub">{`Ends ${dateText(r.agreementEnd)}`}</div>}{r.fee && r.fee !== 'Not set' && <div className="dph-sub" style={{ whiteSpace: 'nowrap' }}>{`Fee ${r.fee.replace(' of annual CTC', '')}`}</div>}{(r.gst || r.tds) && <div className="dph-sub" style={{ whiteSpace: 'nowrap' }}>{[r.gst && r.gst !== 'Not set' ? `GST ${r.gst}%` : null, r.tds && r.tds !== 'Not set' ? `TDS ${r.tds}%` : null].filter(Boolean).join(' · ')}</div>}</td>}
             {bde && <td>{r.owner || ''}</td>}
             <td className="num">{num('cl', 'cl', r.id, 'req', r.req)}</td>
             {cells('cl', 'cl', r, kinds)}
