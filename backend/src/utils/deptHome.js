@@ -39,6 +39,13 @@ function bookClients(k, f, depts, isTest) {
   const want = new Set((f.department ? String(f.department).split(',') : depts).map(keyOf).filter(Boolean));
   return k.clientBook.filter((x) => x.ownerDepartment && want.has(keyOf(x.ownerDepartment)) && !isTest(x.name) && !/^teamlink consultants/i.test(x.name || '')).map((x) => x.id);
 }
+// ONE COUNT ON EVERY SCREEN (founder 2026-12-12: Clients page Medical 96, dashboard 97 - Brainware University is an Education client with a
+// Medical requirement): a department's clients are the clients OF that department, as the Clients page groups them. The clients with work
+// only count when the department has no clients of its own on the books (Non IT Medical, HR), for one Education team, or under other filters.
+function clientsFor(k, f, depts, sel, reqs, isTest) {
+  const book = bookClients(k, f, depts, isTest);
+  return book.length ? new Set(book) : clientIdsOf(sel, reqs, isTest);
+}
 const deptsOf = (choices) => (choices || []).map((d) => d.value).filter((v) => v && v !== '__none__');
 
 // ---- the cards -----------------------------------------------------------------------------------------------------------------------------
@@ -65,7 +72,7 @@ function cards(H, c, b, k, choices, mine) {
     const reqs = k.w.reqs.filter((r) => H.reqMatches(k.w, r, f));
     const added = H.rangedOf(c) ? sel.filter((x) => H.addedIn(x, c.period, k.sheet)) : sel.filter((x) => !x.pre);
     return [
-      ['Clients', new Set([...clientIdsOf(sel, reqs, H.isTest), ...bookClients(k, f, deptsOf(list), H.isTest)]).size],
+      ['Clients', clientsFor(k, f, deptsOf(list), sel, reqs, H.isTest).size],
       ['Open requirements', reqs.filter(H.isLiveReq).length],
       [H.rangedOf(c) ? 'Candidates added' : 'Candidates', people(added)],
       ...(mine ? [] : [['Joined', sel.filter((x) => H.joinedSince(x, c.period.from, c.period.to, c.period.key === 'all')).length]]),
@@ -89,7 +96,7 @@ async function sets(H, c, b, k) {
   const everyone = k.sel.filter((x) => !x.pre);
   H.addSet(b, 'dp-cand', { kind: 'app', title: 'Candidates', ids: everyone.map((x) => x.a.id) });
   k.clientBook = c.layout === 'recruiter' ? null : await prisma.client.findMany({ select: { id: true, name: true, ownerDepartment: true } }).catch(() => null);
-  const ids = [...new Set([...clientIdsOf(k.sel, k.reqs, H.isTest), ...bookClients(k, c.f, deptsOf(b.deptChoices), H.isTest)])];
+  const ids = [...clientsFor(k, c.f, deptsOf(b.deptChoices), k.sel, k.reqs, H.isTest)];
   const open = new Map();
   k.openJobs.forEach((r) => { if (r.clientId) open.set(r.clientId, (open.get(r.clientId) || 0) + 1); });
   const rows = ids.length ? await H.chunked(ids, (part) => prisma.client.findMany({ where: { id: { in: part } }, select: { id: true, name: true, agreementStatus: true, agreementEnd: true, bdeOwner: true } })) : [];

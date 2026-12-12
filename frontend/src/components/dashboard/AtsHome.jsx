@@ -37,6 +37,7 @@ import DashGlance, { CandidatePick } from './DashGlance.jsx'; // one candidate /
 import ReqFilterRow, { REQ_FILTER_KEYS, REQ_ROW_KEYS } from './ReqFilterRow.jsx'; // the Requirements page's filters (founder 2026-12-09)
 import CandFilterRow, { CAND_KEYS, CAND_PREFIX } from './CandFilterRow.jsx'; // the Candidates page's filters (founder 2026-12-09)
 import './atsHome.css';
+import { BRAND } from '../../brand.js';
 
 // ---------------------------------------------------------------------------
 // THE ATS HOME — one page per role, drawn from ONE widget registry (the
@@ -692,7 +693,8 @@ export default function AtsHome() {
   // the boxes of before are one press away (All details)
   const [view, setView0] = useState(() => { try { return localStorage.getItem('atsd_view') || 'one'; } catch { return 'one'; } });
   const setView = (v) => { setView0(v); try { localStorage.setItem('atsd_view', v); } catch { /* this visit only */ } };
-  const onePlace = view === 'one' && !!(data && data.flow);
+  // NISH (IT staffing) has no One place view, only All details (founder 2026-12-12: "nish tech vallaki one place dhi remove cheyyu")
+  const onePlace = !BRAND.itStaffing && view === 'one' && !!(data && data.flow);
   // what is found in the search bar opens right here: the whole picture of that one on top, and the line and the list follow it
   const datesBefore = useRef(null);
   const closeFound = (k) => {
@@ -774,7 +776,7 @@ export default function AtsHome() {
             <select aria-label="Dates" value={f.range || ''} onChange={(e) => setF({ ...f, range: e.target.value, from: '', to: '' })}>
               {RANGES.map(([v, l]) => <option key={v} value={v}>{v === 'custom' ? 'Choose dates' : l}</option>)}
             </select>
-            {data && data.flow && (
+            {data && data.flow && !BRAND.itStaffing && (
               <span className="onep-view" role="group" aria-label="How to see the dashboard">
                 <button type="button" className={onePlace ? 'is-on' : ''} aria-pressed={onePlace} onClick={() => setView('one')}>One place</button>
                 <button type="button" className={onePlace ? '' : 'is-on'} aria-pressed={!onePlace} onClick={() => setView('all')}>All details</button>
