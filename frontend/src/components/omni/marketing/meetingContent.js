@@ -222,30 +222,30 @@ export const SLIDES = [
     "screen": {
       "en": [
         "Pick by your monthly budget (with GST)",
-        "Trial (one time): Rs 999 + GST  →  Rs 1,179",
+        "Free week: try any plan for 7 days, no card",
         "Basic: Rs 3,999 + GST  →  Rs 4,719",
         "Growth: Rs 7,999 + GST  →  Rs 9,439",
         "Premium: Rs 14,999 + GST  →  Rs 17,699"
       ],
       "te": [
         "మీ నెలవారీ బడ్జెట్‌ను బట్టి ఎంచుకోండి (జీఎస్టీతో)",
-        "ట్రయల్ (ఒకసారి): ₹999 + జీఎస్టీ  →  ₹1,179",
+        "ఉచిత వారం: ఏ ప్లాన్ అయినా 7 రోజులు, కార్డ్ అవసరం లేదు",
         "బేసిక్: ₹3,999 + జీఎస్టీ  →  ₹4,719",
         "గ్రోత్: ₹7,999 + జీఎస్టీ  →  ₹9,439",
         "ప్రీమియం: ₹14,999 + జీఎస్టీ  →  ₹17,699"
       ],
       "hi": [
         "अपने मासिक बजट के हिसाब से चुनें (जीएसटी के साथ)",
-        "ट्रायल (एक बार): ₹999 + जीएसटी  →  ₹1,179",
+        "मुफ़्त हफ़्ता: कोई भी प्लान 7 दिन, कार्ड की ज़रूरत नहीं",
         "बेसिक: ₹3,999 + जीएसटी  →  ₹4,719",
         "ग्रोथ: ₹7,999 + जीएसटी  →  ₹9,439",
         "प्रीमियम: ₹14,999 + जीएसटी  →  ₹17,699"
       ]
     },
     "voice": {
-      "en": "Which plan is right for you? Think of your monthly budget for social media, including GST. The trial is nine hundred ninety-nine rupees plus GST, one time. Basic is three thousand nine hundred ninety-nine rupees plus GST, which is four thousand seven hundred nineteen with GST. Growth is seven thousand nine hundred ninety-nine plus GST, which is nine thousand four hundred thirty-nine with GST. Premium is fourteen thousand nine hundred ninety-nine plus GST, which is seventeen thousand six hundred ninety-nine with GST. Pick the plan that fits your budget.",
-      "te": "మీకు ఏ ప్లాన్ సరిపోతుంది? జీఎస్టీతో కలిపి సోషల్ మీడియా కోసం మీ నెలవారీ బడ్జెట్ ఆలోచించండి. ట్రయల్ తొమ్మిది వందల తొంభై తొమ్మిది రూపాయలు, జీఎస్టీ అదనం, ఒకసారి మాత్రమే. బేసిక్ మూడు వేల తొమ్మిది వందల తొంభై తొమ్మిది రూపాయలు, జీఎస్టీ అదనం, అంటే జీఎస్టీతో నాలుగు వేల ఏడు వందల పంతొమ్మిది. గ్రోత్ ఏడు వేల తొమ్మిది వందల తొంభై తొమ్మిది, జీఎస్టీ అదనం, అంటే జీఎస్టీతో తొమ్మిది వేల నాలుగు వందల ముప్పై తొమ్మిది. ప్రీమియం పద్నాలుగు వేల తొమ్మిది వందల తొంభై తొమ్మిది, జీఎస్టీ అదనం, అంటే జీఎస్టీతో పదిహేడు వేల ఆరు వందల తొంభై తొమ్మిది. మీ బడ్జెట్‌కు సరిపోయే ప్లాన్ ఎంచుకోండి.",
-      "hi": "आपके लिए कौन सा प्लान सही है? जीएसटी मिलाकर सोशल मीडिया के लिए अपना मासिक बजट सोचिए। ट्रायल नौ सौ निन्यानवे रुपये है, जीएसटी अलग, सिर्फ़ एक बार। बेसिक तीन हज़ार नौ सौ निन्यानवे रुपये, जीएसटी अलग, यानी जीएसटी के साथ चार हज़ार सात सौ उन्नीस। ग्रोथ सात हज़ार नौ सौ निन्यानवे, जीएसटी अलग, यानी जीएसटी के साथ नौ हज़ार चार सौ उनतालीस। प्रीमियम चौदह हज़ार नौ सौ निन्यानवे, जीएसटी अलग, यानी जीएसटी के साथ सत्रह हज़ार छह सौ निन्यानवे। अपने बजट के हिसाब से प्लान चुनिए।"
+      "en": "Which plan is right for you? Think of your monthly budget for social media, including GST. You can first try any plan free for seven days. Basic is three thousand nine hundred ninety-nine rupees plus GST, which is four thousand seven hundred nineteen with GST. Growth is seven thousand nine hundred ninety-nine plus GST, which is nine thousand four hundred thirty-nine with GST. Premium is fourteen thousand nine hundred ninety-nine plus GST, which is seventeen thousand six hundred ninety-nine with GST. Pick the plan that fits your budget.",
+      "te": "మీకు ఏ ప్లాన్ సరిపోతుంది? జీఎస్టీతో కలిపి సోషల్ మీడియా కోసం మీ నెలవారీ బడ్జెట్ ఆలోచించండి. ముందుగా ఏ ప్లాన్ అయినా ఏడు రోజులు ఉచితంగా ప్రయత్నించవచ్చు. బేసిక్ మూడు వేల తొమ్మిది వందల తొంభై తొమ్మిది రూపాయలు, జీఎస్టీ అదనం, అంటే జీఎస్టీతో నాలుగు వేల ఏడు వందల పంతొమ్మిది. గ్రోత్ ఏడు వేల తొమ్మిది వందల తొంభై తొమ్మిది, జీఎస్టీ అదనం, అంటే జీఎస్టీతో తొమ్మిది వేల నాలుగు వందల ముప్పై తొమ్మిది. ప్రీమియం పద్నాలుగు వేల తొమ్మిది వందల తొంభై తొమ్మిది, జీఎస్టీ అదనం, అంటే జీఎస్టీతో పదిహేడు వేల ఆరు వందల తొంభై తొమ్మిది. మీ బడ్జెట్‌కు సరిపోయే ప్లాన్ ఎంచుకోండి.",
+      "hi": "आपके लिए कौन सा प्लान सही है? जीएसटी मिलाकर सोशल मीडिया के लिए अपना मासिक बजट सोचिए। पहले आप कोई भी प्लान सात दिन मुफ़्त आज़मा सकते हैं। बेसिक तीन हज़ार नौ सौ निन्यानवे रुपये, जीएसटी अलग, यानी जीएसटी के साथ चार हज़ार सात सौ उन्नीस। ग्रोथ सात हज़ार नौ सौ निन्यानवे, जीएसटी अलग, यानी जीएसटी के साथ नौ हज़ार चार सौ उनतालीस। प्रीमियम चौदह हज़ार नौ सौ निन्यानवे, जीएसटी अलग, यानी जीएसटी के साथ सत्रह हज़ार छह सौ निन्यानवे। अपने बजट के हिसाब से प्लान चुनिए।"
     }
   },
   {
@@ -258,7 +258,7 @@ export const SLIDES = [
         "6 months: 10% off",
         "9 months: 15% off",
         "12 months: pay for 11, get 12",
-        "Trial: Rs 999 for 3 pictures + 1 video",
+        "Free week of any plan, no card needed",
         "Refer a client: Rs 500 credit",
         "GST extra"
       ],
@@ -268,7 +268,7 @@ export const SLIDES = [
         "6 నెలలు: 10% తగ్గింపు",
         "9 నెలలు: 15% తగ్గింపు",
         "12 నెలలు: 11 చెల్లించి 12 పొందండి",
-        "ట్రయల్: ₹999కి 3 చిత్రాలు + 1 వీడియో",
+        "ఏ ప్లాన్ అయినా ఒక వారం ఉచితం, కార్డ్ అవసరం లేదు",
         "క్లయింట్‌ను రిఫర్ చేస్తే: ₹500 క్రెడిట్",
         "జీఎస్టీ అదనం"
       ],
@@ -278,15 +278,15 @@ export const SLIDES = [
         "6 महीने: 10% छूट",
         "9 महीने: 15% छूट",
         "12 महीने: 11 का भुगतान, 12 पाएँ",
-        "ट्रायल: ₹999 में 3 तस्वीरें + 1 वीडियो",
+        "किसी भी प्लान का एक हफ़्ता मुफ़्त, कार्ड की ज़रूरत नहीं",
         "ग्राहक को रेफर करें: ₹500 क्रेडिट",
         "जीएसटी अलग"
       ]
     },
     "voice": {
-      "en": "Here are our offers, one at a time. Pay upfront for three months and get five percent off. Six months, ten percent off. Nine months, fifteen percent off. And for the full year, pay for eleven months and get twelve, so one month is free. For example, on Basic the year costs forty-three thousand nine hundred eighty-nine rupees instead of forty-seven thousand nine hundred eighty-eight. You can also try us first with a nine hundred ninety-nine rupee trial of three pictures and one video, with no commitment. If you refer a new client, you get a five hundred rupee credit after their second month. GST is extra.",
-      "te": "మా ఆఫర్లు ఇవి, ఒకసారి ఒక్కటి మాత్రమే. మూడు నెలలు ముందుగా చెల్లిస్తే ఐదు శాతం తగ్గింపు. ఆరు నెలలకు పది శాతం తగ్గింపు. తొమ్మిది నెలలకు పదిహేను శాతం తగ్గింపు. ఏడాది మొత్తానికి పదకొండు నెలలు చెల్లించి పన్నెండు నెలలు పొందండి, అంటే ఒక నెల ఉచితం. ఉదాహరణకు బేసిక్ ప్లాన్ ఏడాదికి నలభై ఏడు వేల తొమ్మిది వందల ఎనభై ఎనిమిది రూపాయలకు బదులు నలభై మూడు వేల తొమ్మిది వందల ఎనభై తొమ్మిది రూపాయలు. ముందుగా తొమ్మిది వందల తొంభై తొమ్మిది రూపాయల ట్రయల్‌తో, మూడు చిత్రాలు, ఒక వీడియోతో, ఎలాంటి కట్టుబాటు లేకుండా ప్రయత్నించవచ్చు. మీరు కొత్త క్లయింట్‌ను రిఫర్ చేస్తే, వారి రెండో నెల తర్వాత మీకు ఐదు వందల రూపాయల క్రెడిట్. జీఎస్టీ అదనం.",
-      "hi": "ये हमारे ऑफ़र हैं, एक समय में एक ही। तीन महीने का भुगतान पहले करें तो पाँच प्रतिशत छूट। छह महीने पर दस प्रतिशत छूट। नौ महीने पर पंद्रह प्रतिशत छूट। और पूरे साल के लिए ग्यारह महीने का भुगतान करें और बारह महीने पाएँ, यानी एक महीना मुफ़्त। उदाहरण के लिए बेसिक प्लान का साल सैंतालीस हज़ार नौ सौ अट्ठासी रुपये की जगह तैंतालीस हज़ार नौ सौ नवासी रुपये का है। आप पहले नौ सौ निन्यानवे रुपये के ट्रायल से भी आज़मा सकते हैं, तीन तस्वीरें और एक वीडियो, कोई बाध्यता नहीं। नया ग्राहक रेफर करें तो उनके दूसरे महीने के बाद आपको पाँच सौ रुपये का क्रेडिट मिलता है। जीएसटी अलग।"
+      "en": "Here are our offers, one at a time. Pay upfront for three months and get five percent off. Six months, ten percent off. Nine months, fifteen percent off. And for the full year, pay for eleven months and get twelve, so one month is free. For example, on Basic the year costs forty-three thousand nine hundred eighty-nine rupees instead of forty-seven thousand nine hundred eighty-eight. You can also try any plan free for seven days first, with no card and no commitment. If you refer a new client, you get a five hundred rupee credit after their second month. GST is extra.",
+      "te": "మా ఆఫర్లు ఇవి, ఒకసారి ఒక్కటి మాత్రమే. మూడు నెలలు ముందుగా చెల్లిస్తే ఐదు శాతం తగ్గింపు. ఆరు నెలలకు పది శాతం తగ్గింపు. తొమ్మిది నెలలకు పదిహేను శాతం తగ్గింపు. ఏడాది మొత్తానికి పదకొండు నెలలు చెల్లించి పన్నెండు నెలలు పొందండి, అంటే ఒక నెల ఉచితం. ఉదాహరణకు బేసిక్ ప్లాన్ ఏడాదికి నలభై ఏడు వేల తొమ్మిది వందల ఎనభై ఎనిమిది రూపాయలకు బదులు నలభై మూడు వేల తొమ్మిది వందల ఎనభై తొమ్మిది రూపాయలు. ముందుగా ఏ ప్లాన్ అయినా ఏడు రోజులు ఉచితంగా, కార్డ్ లేకుండా, ఎలాంటి కట్టుబాటు లేకుండా ప్రయత్నించవచ్చు. మీరు కొత్త క్లయింట్‌ను రిఫర్ చేస్తే, వారి రెండో నెల తర్వాత మీకు ఐదు వందల రూపాయల క్రెడిట్. జీఎస్టీ అదనం.",
+      "hi": "ये हमारे ऑफ़र हैं, एक समय में एक ही। तीन महीने का भुगतान पहले करें तो पाँच प्रतिशत छूट। छह महीने पर दस प्रतिशत छूट। नौ महीने पर पंद्रह प्रतिशत छूट। और पूरे साल के लिए ग्यारह महीने का भुगतान करें और बारह महीने पाएँ, यानी एक महीना मुफ़्त। उदाहरण के लिए बेसिक प्लान का साल सैंतालीस हज़ार नौ सौ अट्ठासी रुपये की जगह तैंतालीस हज़ार नौ सौ नवासी रुपये का है। आप पहले कोई भी प्लान सात दिन मुफ़्त भी आज़मा सकते हैं, बिना कार्ड और बिना किसी बाध्यता के। नया ग्राहक रेफर करें तो उनके दूसरे महीने के बाद आपको पाँच सौ रुपये का क्रेडिट मिलता है। जीएसटी अलग।"
     }
   },
   {
@@ -326,28 +326,28 @@ export const SLIDES = [
         "Nothing is posted without your approval",
         "For medical content, the doctor checks every claim",
         "If we miss what we promised, you get a credit",
-        "After 3 months, cancel with 15 days notice",
+        "No minimum term: you can start with 1 month",
         "We do not promise followers or sales"
       ],
       "te": [
         "మీ ఆమోదం లేకుండా ఏదీ పోస్ట్ కాదు",
         "వైద్య సమాచారంలో ప్రతి విషయాన్ని డాక్టర్ తనిఖీ చేస్తారు",
         "మేము చెప్పినవి ఇవ్వకపోతే క్రెడిట్",
-        "3 నెలల తర్వాత 15 రోజుల నోటీసుతో రద్దు",
+        "కనీస గడువు లేదు: 1 నెలతో మొదలుపెట్టవచ్చు",
         "ఫాలోవర్లు, అమ్మకాలకు హామీ ఇవ్వం"
       ],
       "hi": [
         "आपकी मंज़ूरी के बिना कुछ पोस्ट नहीं होता",
         "मेडिकल कंटेंट में हर दावा डॉक्टर जाँचते हैं",
         "वादा पूरा न करें तो क्रेडिट",
-        "3 महीने बाद 15 दिन के नोटिस पर रद्द",
+        "कोई न्यूनतम अवधि नहीं: 1 महीने से शुरू कर सकते हैं",
         "फ़ॉलोअर या बिक्री की गारंटी नहीं"
       ]
     },
     "voice": {
-      "en": "Our promise to you. Nothing is posted without your approval. For medical content, the doctor checks every claim before it goes out, and we never use cure guarantees or patient details. If we miss what we promised, you get a credit for that share of the month. After the first three months you can cancel with fifteen days notice. And we are honest: we prepare strong content, but we cannot promise a number of followers or sales.",
-      "te": "మీకు మా వాగ్దానం. మీ ఆమోదం లేకుండా ఏదీ పోస్ట్ కాదు. వైద్య సమాచారంలో, ప్రతి విషయాన్ని బయటకు వెళ్లే ముందు డాక్టర్ తనిఖీ చేస్తారు, నయం చేస్తామనే హామీలను, రోగుల వివరాలను మేము ఎప్పుడూ వాడం. మేము చెప్పినవి ఇవ్వకపోతే, ఆ నెలలో ఆ భాగానికి సమానమైన క్రెడిట్ వస్తుంది. మొదటి మూడు నెలల తర్వాత పదిహేను రోజుల నోటీసుతో రద్దు చేయవచ్చు. నిజాయితీగా చెప్పాలంటే: మంచి కంటెంట్ సిద్ధం చేస్తాం, కానీ ఫాలోవర్ల సంఖ్యకు, అమ్మకాలకు హామీ ఇవ్వలేం.",
-      "hi": "आपसे हमारा वादा। आपकी मंज़ूरी के बिना कुछ भी पोस्ट नहीं होता। मेडिकल कंटेंट में हर दावे को जाने से पहले डॉक्टर जाँचते हैं, और हम इलाज की गारंटी या मरीज़ों की निजी जानकारी कभी इस्तेमाल नहीं करते। हम जो वादा करें और न दें, तो उस महीने के उतने हिस्से का क्रेडिट मिलता है। पहले तीन महीने के बाद आप पंद्रह दिन के नोटिस पर रद्द कर सकते हैं। और हम ईमानदार हैं: हम बढ़िया कंटेंट तैयार करते हैं, पर फ़ॉलोअर की संख्या या बिक्री की गारंटी नहीं दे सकते।"
+      "en": "Our promise to you. Nothing is posted without your approval. For medical content, the doctor checks every claim before it goes out, and we never use cure guarantees or patient details. If we miss what we promised, you get a credit for that share of the month. There is no minimum term: you can start with just one month, and nothing renews by itself. And we are honest: we prepare strong content, but we cannot promise a number of followers or sales.",
+      "te": "మీకు మా వాగ్దానం. మీ ఆమోదం లేకుండా ఏదీ పోస్ట్ కాదు. వైద్య సమాచారంలో, ప్రతి విషయాన్ని బయటకు వెళ్లే ముందు డాక్టర్ తనిఖీ చేస్తారు, నయం చేస్తామనే హామీలను, రోగుల వివరాలను మేము ఎప్పుడూ వాడం. మేము చెప్పినవి ఇవ్వకపోతే, ఆ నెలలో ఆ భాగానికి సమానమైన క్రెడిట్ వస్తుంది. కనీస గడువు లేదు: ఒక్క నెలతో మొదలుపెట్టవచ్చు, ఏదీ దానంతట అదే రెన్యూ కాదు. నిజాయితీగా చెప్పాలంటే: మంచి కంటెంట్ సిద్ధం చేస్తాం, కానీ ఫాలోవర్ల సంఖ్యకు, అమ్మకాలకు హామీ ఇవ్వలేం.",
+      "hi": "आपसे हमारा वादा। आपकी मंज़ूरी के बिना कुछ भी पोस्ट नहीं होता। मेडिकल कंटेंट में हर दावे को जाने से पहले डॉक्टर जाँचते हैं, और हम इलाज की गारंटी या मरीज़ों की निजी जानकारी कभी इस्तेमाल नहीं करते। हम जो वादा करें और न दें, तो उस महीने के उतने हिस्से का क्रेडिट मिलता है। कोई न्यूनतम अवधि नहीं है: आप सिर्फ़ एक महीने से शुरू कर सकते हैं, और कुछ भी अपने आप रिन्यू नहीं होता। और हम ईमानदार हैं: हम बढ़िया कंटेंट तैयार करते हैं, पर फ़ॉलोअर की संख्या या बिक्री की गारंटी नहीं दे सकते।"
     }
   },
   {
@@ -356,27 +356,27 @@ export const SLIDES = [
     "screen": {
       "en": [
         "Ready to start?",
-        "[Start the Rs 999 trial]",
+        "[Start my free week]",
         "[Choose a plan]",
         "[Talk to our team]"
       ],
       "te": [
         "మొదలుపెట్టడానికి సిద్ధమా?",
-        "[₹999 ట్రయల్ మొదలుపెట్టండి]",
+        "[ఉచిత వారం మొదలుపెట్టండి]",
         "[ప్లాన్ ఎంచుకోండి]",
         "[మా టీమ్‌తో మాట్లాడండి]"
       ],
       "hi": [
         "शुरू करने के लिए तैयार?",
-        "[₹999 का ट्रायल शुरू करें]",
+        "[मुफ़्त हफ़्ता शुरू करें]",
         "[प्लान चुनें]",
         "[हमारी टीम से बात करें]"
       ]
     },
     "voice": {
-      "en": "Ready to start? You can begin with the nine hundred ninety-nine rupee trial, choose a plan now, or talk to our team first. Please tell me which one you prefer.",
-      "te": "మొదలుపెట్టడానికి సిద్ధమా? తొమ్మిది వందల తొంభై తొమ్మిది రూపాయల ట్రయల్‌తో మొదలుపెట్టవచ్చు, ఇప్పుడే ప్లాన్ ఎంచుకోవచ్చు, లేదా ముందు మా టీమ్‌తో మాట్లాడవచ్చు. మీకు ఏది కావాలో చెప్పండి.",
-      "hi": "शुरू करने के लिए तैयार? आप नौ सौ निन्यानवे रुपये के ट्रायल से शुरू कर सकते हैं, अभी प्लान चुन सकते हैं, या पहले हमारी टीम से बात कर सकते हैं। कृपया बताइए आपको कौन सा चाहिए।"
+      "en": "Ready to start? You can begin with a free week, choose a plan now, or talk to our team first. Please tell me which one you prefer.",
+      "te": "మొదలుపెట్టడానికి సిద్ధమా? ఉచిత వారంతో మొదలుపెట్టవచ్చు, ఇప్పుడే ప్లాన్ ఎంచుకోవచ్చు, లేదా ముందు మా టీమ్‌తో మాట్లాడవచ్చు. మీకు ఏది కావాలో చెప్పండి.",
+      "hi": "शुरू करने के लिए तैयार? आप मुफ़्त हफ़्ते से शुरू कर सकते हैं, अभी प्लान चुन सकते हैं, या पहले हमारी टीम से बात कर सकते हैं। कृपया बताइए आपको कौन सा चाहिए।"
     }
   },
   {
@@ -567,14 +567,14 @@ export const FAQ = [
     "id": "F4",
     "topic": "Trial",
     "ask": {
-      "en": "What is the trial?",
-      "te": "ట్రయల్ అంటే ఏమిటి?",
-      "hi": "ट्रायल क्या है?"
+      "en": "Can I try it free?",
+      "te": "ఉచితంగా ప్రయత్నించవచ్చా?",
+      "hi": "क्या मुफ़्त में आज़मा सकते हैं?"
     },
     "answer": {
-      "en": "The trial costs nine hundred ninety-nine rupees, once. You get three pictures and one short video, with no commitment. If you join a plan within seven days, the trial amount is taken off your first month at the regular price.",
-      "te": "ట్రయల్ ఒక్కసారి తొమ్మిది వందల తొంభై తొమ్మిది రూపాయలు. మూడు చిత్రాలు, ఒక చిన్న వీడియో వస్తాయి, ఎలాంటి కట్టుబాటు లేదు. ఏడు రోజుల్లో ప్లాన్‌లో చేరితే, సాధారణ ధరతో మొదటి నెలలో ట్రయల్ మొత్తం తగ్గిస్తాం.",
-      "hi": "ट्रायल एक बार नौ सौ निन्यानवे रुपये का है। तीन तस्वीरें और एक छोटा वीडियो मिलता है, कोई बाध्यता नहीं। सात दिन में प्लान में जुड़ें तो सामान्य कीमत पर पहले महीने से ट्रायल की रकम घटा दी जाती है।"
+      "en": "Yes. You can try any plan free for seven days, once for each business. No card is needed and nothing is charged by itself. Our team sets up your login, you start the free week there, and we send you posts to approve.",
+      "te": "అవును. ఏ ప్లాన్ అయినా ఏడు రోజులు ఉచితంగా ప్రయత్నించవచ్చు, ప్రతి వ్యాపారానికి ఒకసారి. కార్డ్ అవసరం లేదు, దానంతట అదే ఏ ఛార్జీ పడదు. మా టీమ్ మీకు లాగిన్ ఇస్తుంది, మీరు అక్కడ ఉచిత వారం మొదలుపెడతారు, మేము ఆమోదం కోసం పోస్టులు పంపుతాం.",
+      "hi": "हाँ। आप कोई भी प्लान सात दिन मुफ़्त आज़मा सकते हैं, हर व्यवसाय के लिए एक बार। कार्ड की ज़रूरत नहीं, और अपने आप कोई शुल्क नहीं लगता। हमारी टीम आपका लॉगिन बनाती है, आप वहीं मुफ़्त हफ़्ता शुरू करते हैं, और हम मंज़ूरी के लिए पोस्ट भेजते हैं।"
     },
     "keywords": [
       "trial",
@@ -585,7 +585,11 @@ export const FAQ = [
       "ट्रायल",
       "आज़मा",
       "आजमा",
-      "999"
+      "999",
+      "free week",
+      "free trial",
+      "ఉచిత వారం",
+      "मुफ़्त हफ़्ता"
     ]
   },
   {
@@ -597,9 +601,9 @@ export const FAQ = [
       "hi": "क्या रद्द किया जा सकता है?"
     },
     "answer": {
-      "en": "The minimum is three months. After that you can cancel with fifteen days notice.",
-      "te": "కనీసం మూడు నెలలు ఉండాలి. ఆ తర్వాత పదిహేను రోజుల నోటీసుతో రద్దు చేయవచ్చు.",
-      "hi": "कम से कम तीन महीने रहना होता है। उसके बाद पंद्रह दिन के नोटिस पर रद्द कर सकते हैं।"
+      "en": "There is no minimum term. You choose one, three, six, nine or twelve months and pay for that time in advance. Nothing renews or is charged by itself, so you can simply stop when it ends.",
+      "te": "కనీస గడువు లేదు. ఒకటి, మూడు, ఆరు, తొమ్మిది లేదా పన్నెండు నెలలు ఎంచుకుని ఆ కాలానికి ముందుగా చెల్లిస్తారు. ఏదీ దానంతట అదే రెన్యూ కాదు, ఛార్జీ పడదు, కాబట్టి గడువు ముగిశాక ఆపేయవచ్చు.",
+      "hi": "कोई न्यूनतम अवधि नहीं है। आप एक, तीन, छह, नौ या बारह महीने चुनते हैं और उस समय का भुगतान पहले करते हैं। कुछ भी अपने आप रिन्यू या चार्ज नहीं होता, इसलिए अवधि पूरी होने पर आप रोक सकते हैं।"
     },
     "keywords": [
       "cancel",
@@ -942,9 +946,9 @@ export const FAQ = [
       "hi": "भुगतान कैसे करना है?"
     },
     "answer": {
-      "en": "After you choose a plan, our team sends the payment details on WhatsApp. You pay each month in advance.",
-      "te": "మీరు ప్లాన్ ఎంచుకున్నాక, మా టీమ్ వాట్సాప్‌లో చెల్లింపు వివరాలు పంపుతుంది. ప్రతి నెలా ముందుగానే చెల్లించాలి.",
-      "hi": "आप प्लान चुनते हैं, फिर हमारी टीम व्हाट्सऐप पर भुगतान की जानकारी भेजती है। हर महीने एडवांस में भुगतान करना होता है।"
+      "en": "After you choose a plan, our team sends the payment details on WhatsApp. You pay in advance for the months you choose.",
+      "te": "మీరు ప్లాన్ ఎంచుకున్నాక, మా టీమ్ వాట్సాప్‌లో చెల్లింపు వివరాలు పంపుతుంది. మీరు ఎంచుకున్న నెలలకు ముందుగానే చెల్లించాలి.",
+      "hi": "आप प्लान चुनते हैं, फिर हमारी टीम व्हाट्सऐप पर भुगतान की जानकारी भेजती है। आप जितने महीने चुनते हैं, उनका भुगतान पहले करना होता है।"
     },
     "keywords": [
       "pay",
@@ -976,9 +980,9 @@ export const FAQ = [
       "hi": "कौन से ऑफ़र हैं?"
     },
     "answer": {
-      "en": "Pay upfront for three months and get five percent off, six months ten percent off, and nine months fifteen percent off. For twelve months you pay for eleven and get twelve. One offer applies at a time, and GST is extra. There is also the nine hundred ninety-nine rupee trial.",
-      "te": "మూడు నెలలు ముందుగా చెల్లిస్తే ఐదు శాతం, ఆరు నెలలకు పది శాతం, తొమ్మిది నెలలకు పదిహేను శాతం తగ్గింపు. పన్నెండు నెలలకు పదకొండు చెల్లించి పన్నెండు పొందవచ్చు. ఒకసారి ఒక్క ఆఫర్ మాత్రమే వర్తిస్తుంది, జీఎస్టీ అదనం. తొమ్మిది వందల తొంభై తొమ్మిది రూపాయల ట్రయల్ కూడా ఉంది.",
-      "hi": "तीन महीने का भुगतान पहले करें तो पाँच प्रतिशत, छह महीने पर दस प्रतिशत और नौ महीने पर पंद्रह प्रतिशत छूट। बारह महीने के लिए ग्यारह का भुगतान करें और बारह पाएँ। एक समय में एक ही ऑफ़र लागू होता है, जीएसटी अलग। नौ सौ निन्यानवे रुपये का ट्रायल भी है।"
+      "en": "Pay upfront for three months and get five percent off, six months ten percent off, and nine months fifteen percent off. For twelve months you pay for eleven and get twelve. One offer applies at a time, and GST is extra. You can also try any plan free for seven days.",
+      "te": "మూడు నెలలు ముందుగా చెల్లిస్తే ఐదు శాతం, ఆరు నెలలకు పది శాతం, తొమ్మిది నెలలకు పదిహేను శాతం తగ్గింపు. పన్నెండు నెలలకు పదకొండు చెల్లించి పన్నెండు పొందవచ్చు. ఒకసారి ఒక్క ఆఫర్ మాత్రమే వర్తిస్తుంది, జీఎస్టీ అదనం. ఏ ప్లాన్ అయినా ఏడు రోజులు ఉచితంగా ప్రయత్నించవచ్చు.",
+      "hi": "तीन महीने का भुगतान पहले करें तो पाँच प्रतिशत, छह महीने पर दस प्रतिशत और नौ महीने पर पंद्रह प्रतिशत छूट। बारह महीने के लिए ग्यारह का भुगतान करें और बारह पाएँ। एक समय में एक ही ऑफ़र लागू होता है, जीएसटी अलग। कोई भी प्लान सात दिन मुफ़्त भी आज़माया जा सकता है।"
     },
     "keywords": [
       "offer",
@@ -1012,9 +1016,9 @@ export const FAQ = [
       "hi": "क्या कोई अनुबंध होगा?"
     },
     "answer": {
-      "en": "The terms are simple: a minimum of three months, monthly payment in advance, and fifteen days notice after that. Our team will confirm them with you in writing before you start.",
-      "te": "నియమాలు సులభం: కనీసం మూడు నెలలు, నెలవారీ చెల్లింపు ముందుగానే, ఆ తర్వాత పదిహేను రోజుల నోటీసు. మీరు మొదలుపెట్టే ముందు మా టీమ్ వాటిని రాతపూర్వకంగా నిర్ధారిస్తుంది.",
-      "hi": "शर्तें आसान हैं: कम से कम तीन महीने, हर महीने एडवांस भुगतान, और उसके बाद पंद्रह दिन का नोटिस। शुरू करने से पहले हमारी टीम इन्हें आपको लिखित में पक्का करेगी।"
+      "en": "The terms are simple: no minimum term, payment in advance for the months you choose, and nothing renews by itself. Our team will confirm them with you in writing before you start.",
+      "te": "నియమాలు సులభం: కనీస గడువు లేదు, మీరు ఎంచుకున్న నెలలకు ముందుగానే చెల్లింపు, ఏదీ దానంతట అదే రెన్యూ కాదు. మీరు మొదలుపెట్టే ముందు మా టీమ్ వాటిని రాతపూర్వకంగా నిర్ధారిస్తుంది.",
+      "hi": "शर्तें आसान हैं: कोई न्यूनतम अवधि नहीं, आपके चुने महीनों का भुगतान पहले, और कुछ भी अपने आप रिन्यू नहीं होता। शुरू करने से पहले हमारी टीम इन्हें आपको लिखित में पक्का करेगी।"
     },
     "keywords": [
       "contract",
