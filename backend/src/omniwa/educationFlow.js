@@ -94,7 +94,9 @@ const FILE = /^\s*\[Documents?: [^\]]*\]\s*$|\.(pdf|docx?)\b/i;
 const RESUME_SENT = /^sent:/;
 // "not looking for engineering college", "I don't want teaching": the field they turn down (never a field to search)
 const NOT_THIS = /\b(?:not|no|dont|don'?t|do not|never)\b(?:\s+\w+){0,2}?\s+(?:looking|interested|want(?:ed)?|need|prefer|like)\s+(?:for|in|to do|to work in|a|an|the)?\s*([a-z][a-z .&/-]{2,40}?)\s*[.!]*$/i;
-const isQuestion = (t) => QUESTION.test(String(t || '')) || ASKING.test(String(t || ''));
+// "send you later" is a promise, not a question (founder 2026-12-12: it got the "we cannot guarantee" line)
+const SENDS_LATER = /^\s*(ok(ay)?[\s,.]+)?((i\s*('ll|will|shall|can)?|will|shall)\s+)?(send|share|forward)\b(?!\s+(me|us)\b)[^?]*\b(later|tomorrow|evening|tonight|night|soon|after\w*)\b[^?]*$/i;
+const isQuestion = (t) => !SENDS_LATER.test(String(t || '')) && (QUESTION.test(String(t || '')) || ASKING.test(String(t || '')));
 const say = (te, en, tel) => (te ? tel : en);
 // THE OTHER DEPARTMENTS (spec "360 AI Recruitment Agent", 2026-12-09, sections 6.3-6.5 and 19.4): a candidate who picked a Doctor / Nurse / Pharmacy, IT, Manufacturing or
 // other-industry role is asked about THAT role, never about teaching, Ph.D., NET or college documents. answers.dept says which; answers.role is the role they picked.
@@ -373,7 +375,7 @@ function turnOnce(input, state, campaignId, record) {
     return { reply: owed(), state: s.key ? s : { ...s, done: true } };
   };
   // the second half of the salary question ("monthly") is read with the figure already held
-  let value = asked === 'email' || asked === 'consent' || (asked === 'salary' && s.unitAsked) ? t : Answers.check(asked, t);
+  let value = asked === 'email' || asked === 'consent' || (asked === 'resume' && /\b(later|tarvata|taruvata|tomorrow|repu)\b/i.test(t)) || (asked === 'salary' && s.unitAsked) ? t : Answers.check(asked, t);
   if (value === null) return unclear(Answers.retryText(asked, te));
   // a figure with no period: monthly or yearly is asked once, and kept with the figure
   if (asked === 'salary') {

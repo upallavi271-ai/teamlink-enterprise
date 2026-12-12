@@ -26,4 +26,8 @@ function points(text) {
   return changed && result.length <= MAX ? result : src;
 }
 
-module.exports = { points };
+// never "To be honest" / "Nijam cheppalante" (founder 2026-12-12), whoever wrote the reply
+const FILLER = /\b(to be (very |completely )?(honest|frank)( with you)?|honestly( speaking)?|nijam (ga )?cheppalante)\b[,:]?[ \t]*/gi;
+const plain = (text) => String(text || '').replace(FILLER, '').replace(/(^|[.!?•]\s+|\n)([a-z])(?![a-z]*:\/\/)/g, (m, a, c) => a + c.toUpperCase());
+
+module.exports = { points, plain };

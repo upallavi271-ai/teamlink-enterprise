@@ -410,7 +410,7 @@ async function reply(conv, input, deps) {
   const save = deps.save ? async (x) => { latest = x; await deps.save(x); } : undefined;
   const out = await replyOnce(conv, input, { ...deps, save });
   if (!out.reply) return out;
-  const shaped = (r) => withPortal({ ...r, reply: require('./educationPoints').points(r.reply) }, deps.history, () => latest, save); // eslint-disable-line global-require
+  const shaped = (r) => withPortal({ ...r, reply: require('./educationPoints').points(require('./educationPoints').plain(r.reply)) }, deps.history, () => latest, save); // eslint-disable-line global-require
   // a new greeting starts the talk afresh: what was asked before it does not count (founder 2026-12-11: after the name only "Okay, noted" came, the city was never asked)
   const before = new Set(GREETING.test(out.reply) ? [] : (deps.state && deps.state.askedQ) || []);
   const now = [];
