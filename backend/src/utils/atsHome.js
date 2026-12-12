@@ -2572,6 +2572,24 @@ async function buildHome(user, req) {
       const card = cardOf.get(drill);
       return { key, label, drill, value: key === 'cand' && drill === 'dp-cand' ? dn.cand : key === 'clients' ? dn.clients : card ? card.value : ((set && set.ids) || []).length };
     });
+    // EDUCATION = TEAM A + TEAM B (founder 2026-12-12: "interviews count, selected count tally avtledhu" - Education 73 interviews, Team A 38 +
+    // Team B 33): on a department page with teams, each step number says how the teams make it up, and each part opens its own list
+    if (c.f.department && !c.f.eduTeam && k.all.some((x) => x.isEdu && x.eduTeam)) {
+      const teamOf = new Map(k.all.map((x) => [x.a.id, x.eduTeam || null]));
+      const WORD = { A: 'Team A', B: 'Team B', none: 'no team' };
+      b.flow.forEach((it) => {
+        if (['clients', 'req', 'cand'].includes(it.key)) return; // the cards above already split these
+        const set = b.sets.get(it.drill);
+        if (!set || set.kind !== 'app' || !set.ids || set.ids.length !== it.value || !it.value) return;
+        const parts = { A: [], B: [], none: [] };
+        set.ids.forEach((id) => { const t = teamOf.get(id); parts[t === 'A' || t === 'B' ? t : 'none'].push(id); });
+        if (!parts.A.length && !parts.B.length) return;
+        it.split = Object.entries(parts).filter(([, ids]) => ids.length).map(([t, ids]) => {
+          const id = addSet(b, `${it.drill}~team${t}`, { ...set, ids, title: `${set.title || it.label}: ${WORD[t]} (${ids.length})` });
+          return { team: t, word: WORD[t], n: ids.length, drill: id };
+        });
+      });
+    }
   }
   // The follow-ups line: "N candidates not followed up yet" (the role views;
   // the v3 page keeps to its fixed layout — max 6 cards).

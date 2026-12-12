@@ -363,6 +363,9 @@ router.get('/client', requireAuth, wrap(async (req, res) => {
   const interviews = candidates.filter((c) => c.interview).map((c) => ({
     applicationId: c.applicationId, candidate: c.name, requirement: c.requirement, ...c.interview,
   })).sort((x, y) => new Date(x.at) - new Date(y.at));
+  // ONE NUMBER (founder 2026-12-12: "interviews count, selected count tally avtledhu"): a requirement's Interviews = the people of it who had
+  // an interview (the same people the Interviews list shows, 47 = the sum of the column), not only the ones whose step is interview today
+  reqRows.forEach((r) => { r.interviews = candidates.filter((c) => c.requirementId === r.id && c.interview).length; });
 
   const hires = shared.filter((a) => SELECTED.includes(a.stage) || JOINED.includes(a.stage)).map((a) => ({
     applicationId: a.id,
@@ -437,7 +440,7 @@ router.get('/client', requireAuth, wrap(async (req, res) => {
       openings: reqRows.filter((r) => r.live).reduce((n, r) => n + r.openLeft, 0),
       waitingForYou: candidates.filter((c) => /Waiting for your review|On hold \(your/.test(c.status)).length,
       upcomingInterviews: interviews.filter((i) => i.upcoming).length,
-      selected: hires.filter((h) => h.status !== 'Joined').length,
+      selected: shared.filter((a) => SELECTED.includes(a.stage)).length, // selected / offer, not joined: a person who joined and left is Dropped, not here
       joined: hires.filter((h) => h.status === 'Joined').length,
       // the client portal review (founder 2026-12-04): what is waiting on the client, and the all-time totals the tabs list
       feedbackPending: candidates.filter((c) => /^Interview done/.test(c.status || '') && !c.yourFeedback).length,

@@ -249,6 +249,8 @@ export default function ClientPortal() {
     + (capOn('CREATIVE') ? creativeWaiting : 0) + ((stx && stx.waiting) || 0);
   const showMoney = !!(agreement || capOn('AGREEMENT') || invoices || (stx && stx.contractors > 0) || companyDocs > 0);
   const see = (s) => { setShow(s); setTab('candidates'); };
+  // Selected & joined = selected (not joined yet) + joined, the two numbers on Home; a person who joined and left is under Dropped
+  const hiresNow = hires.filter((h) => h.status !== 'Dropped');
 
   return (
     <div className="tlp">
@@ -397,7 +399,7 @@ export default function ClientPortal() {
               {canDecide && <option value="waiting">{`Waiting for your decision (${toReview.length})`}</option>}
               <option value="all">{`All profiles shared with you (${candidates.length})`}</option>
               <option value="interviews">{`Interviews (${interviews.length})`}</option>
-              <option value="selected">{`Selected & joined (${hires.length})`}</option>
+              <option value="selected">{`Selected & joined (${hiresNow.length})`}</option>
               <option value="dropped">{`Dropped · replacement${jdWaiting ? ` (${jdWaiting} waiting)` : ''}`}</option>
             </Combo>
           </label>
@@ -508,12 +510,12 @@ export default function ClientPortal() {
         <ClientOffers offers={data.offers} onChanged={(msg) => { setNotice(msg || 'Saved.'); setError(''); load(); }} />
       )}
       {tab === 'candidates' && show === 'selected' && (
-        hires.length ? (
+        hiresNow.length ? (
           <div className="tbl-wrap">
             <table>
               <thead><tr><th>Candidate</th><th>Requirement</th><th>Status</th><th>Joining date</th></tr></thead>
               <tbody>
-                {hires.map((h) => (
+                {hiresNow.map((h) => (
                   <tr key={h.applicationId}>
                     <td><b>{h.candidate}</b></td>
                     <td>{h.requirement || '—'}</td>

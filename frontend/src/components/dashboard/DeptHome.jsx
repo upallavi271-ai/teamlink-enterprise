@@ -95,6 +95,12 @@ export default function DeptHome({ data, params, listUrl, reload, loading, onPic
         {line.map((x) => (
           <button key={x.key} type="button" aria-expanded={isOpen(x.drill, x.people)} className={isOpen(x.drill, x.people) && open.at === 'line' ? 'is-on' : ''} onClick={() => show('line', x.drill, x.people || '')}>
             <b>{n0(x.value)}</b><span>{data.period && data.period.word && x.label.endsWith(` ${data.period.word}`) ? x.label.slice(0, -data.period.word.length - 1) : x.label}</span>
+            {(x.split || []).length > 0 && (
+              // Team A + Team B (+ no team) = this number; each part opens its own list
+              <small className="dph-split">{x.split.map((p, j) => (
+                <span key={p.team}>{j > 0 && ' · '}<span role="button" tabIndex={0} className={`dph-splitn${isOpen(p.drill) ? ' is-on' : ''}`} onClick={(e) => { e.stopPropagation(); show('line', p.drill); }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); e.preventDefault(); show('line', p.drill); } }}>{`${n0(p.n)} ${p.word}`}</span></span>
+              ))}</small>
+            )}
           </button>
         ))}
       </div>
