@@ -6,13 +6,16 @@ import api from '../../api';
 // tracks the people placed against it and how many joined. The requirement's headcount stays the total. Backend: routes/clientDepth.js.
 // ---------------------------------------------------------------------------
 const err = (e, f) => e?.response?.data?.error || f;
-// WHAT IS TYPED: the MONTHLY salary in rupees (founder 2026-12-12: "monthly salary vacheylaaga pettu"). It is stored as the yearly amount
-// (x 12, in rupees) as before, so the positions saved earlier read right
+// WHAT IS TYPED: the salary in rupees, a MONTH or a YEAR, whichever is easier for the one typing (founder 2026-12-12: "monthly or yearly ki
+// pettu, yedhi convenient ithey adhi add cheskuntaru"). Monthly is the first choice. It is always stored as the yearly amount in rupees, as
+// before, so the positions saved earlier read right
 const MONTHS = 12;
 const monthly = (v) => String(Math.round(v / MONTHS));
-export const positionRow = (p) => ({ ...(p && p.id ? { id: p.id } : {}), title: (p && p.title) || '', count: (p && p.count) || 1, ctcMin: p && p.ctcMin != null ? monthly(p.ctcMin) : '', ctcMax: p && p.ctcMax != null ? monthly(p.ctcMax) : '' });
-const rupees = (v) => (v === '' || v == null ? null : Math.round(Number(v) * MONTHS));
-export const positionsToSave = (rows) => rows.map((p) => ({ id: p.id, title: String(p.title || '').trim(), count: Number(p.count), ctcMin: rupees(p.ctcMin), ctcMax: rupees(p.ctcMax) }));
+export const positionRow = (p) => ({ ...(p && p.id ? { id: p.id } : {}), title: (p && p.title) || '', count: (p && p.count) || 1, per: 'month', ctcMin: p && p.ctcMin != null ? monthly(p.ctcMin) : '', ctcMax: p && p.ctcMax != null ? monthly(p.ctcMax) : '' });
+const rupees = (v, per) => (v === '' || v == null ? null : Math.round(Number(v) * (per === 'year' ? 1 : MONTHS)));
+export const positionsToSave = (rows) => rows.map((p) => ({ id: p.id, title: String(p.title || '').trim(), count: Number(p.count), ctcMin: rupees(p.ctcMin, p.per), ctcMax: rupees(p.ctcMax, p.per) }));
+// switching a row between a month and a year turns what is typed into the other one
+const turn = (v, to) => (v === '' || v == null || !Number.isFinite(Number(v)) ? v : String(Math.round(to === 'year' ? Number(v) * MONTHS : Number(v) / MONTHS)));
 export const positionsTotal = (rows) => rows.reduce((a, p) => a + (Number(p.count) || 0), 0);
 // '' or what is wrong, in one sentence
 export function positionsProblem(rows) {
@@ -32,13 +35,20 @@ export function PositionRows({ rows, onChange }) {
     <div key={p.id || i} style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
       {cell('Position', <input value={p.title} placeholder="e.g. Mathematics Teacher" onChange={(e) => set(i, { title: e.target.value })} />)}
       {cell('How many', <input type="number" min="1" value={p.count} onChange={(e) => set(i, { count: e.target.value })} />, 90)}
-      {cell('Monthly salary from (₹)', <input type="number" min="0" step="500" value={p.ctcMin} placeholder="25000" onChange={(e) => set(i, { ctcMin: e.target.value })} />, 170)}
-      {cell('Monthly salary to (₹)', <input type="number" min="0" step="500" value={p.ctcMax} placeholder="30000" onChange={(e) => set(i, { ctcMax: e.target.value })} />, 170)}
+      {cell('Salary', (
+        <select value={p.per === 'year' ? 'year' : 'month'} onChange={(e) => set(i, { per: e.target.value, ctcMin: turn(p.ctcMin, e.target.value), ctcMax: turn(p.ctcMax, e.target.value) })}>
+          <option value="month">Monthly</option>
+          <option value="year">Yearly</option>
+        </select>
+      ), 110)}
+      {cell(`Salary from (₹ a ${p.per === 'year' ? 'year' : 'month'})`, <input type="number" min="0" step={p.per === 'year' ? 10000 : 500} value={p.ctcMin} placeholder={p.per === 'year' ? '300000' : '25000'} onChange={(e) => set(i, { ctcMin: e.target.value })} />, 170)}
+      {cell(`Salary to (₹ a ${p.per === 'year' ? 'year' : 'month'})`, <input type="number" min="0" step={p.per === 'year' ? 10000 : 500} value={p.ctcMax} placeholder={p.per === 'year' ? '360000' : '30000'} onChange={(e) => set(i, { ctcMax: e.target.value })} />, 170)}
       <button type="button" className="btn btn-sm btn-ghost" onClick={() => onChange(rows.filter((_, j) => j !== i))}>Remove</button>
     </div>
   ));
 }
 const inr = (n) => (n == null ? '' : `₹${Math.round(n / MONTHS).toLocaleString('en-IN')}`); // a month
+const inrY = (n) => (n == null ? '' : `₹${Math.round(n).toLocaleString('en-IN')}`); // a year
 
 export default function RequirementPositions({ requirementId, onChanged }) {
   const [data, setData] = useState(null);
@@ -75,7 +85,7 @@ export default function RequirementPositions({ requirementId, onChanged }) {
       {!editing && list.map((p) => (
         <div key={p.id} style={{ display: 'flex', gap: 12, padding: '3px 0', flexWrap: 'wrap' }}>
           <b>{p.title}</b><span>{p.count} needed</span>
-          {(p.ctcMin != null || p.ctcMax != null) && <span className="small-muted">{inr(p.ctcMin)} – {inr(p.ctcMax)} a month</span>}
+          {(p.ctcMin != null || p.ctcMax != null) && <span className="small-muted">{inr(p.ctcMin)} – {inr(p.ctcMax)} a month ({inrY(p.ctcMin)} – {inrY(p.ctcMax)} a year)</span>}
           <span className="small-muted">{p.candidates} in process · {p.selected} selected · {p.joined} joined · {p.open} open</span>
         </div>
       ))}
