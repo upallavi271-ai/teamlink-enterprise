@@ -101,6 +101,10 @@ export default function DeptHome({ data, params, listUrl, reload, loading, onPic
                 <span key={p.team}>{j > 0 && ' · '}<span role="button" tabIndex={0} className={`dph-splitn${isOpen(p.drill) ? ' is-on' : ''}`} onClick={(e) => { e.stopPropagation(); show('line', p.drill); }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); e.preventDefault(); show('line', p.drill); } }}>{`${n0(p.n)} ${p.word}`}</span></span>
               ))}</small>
             )}
+            {x.also && (
+              // beside Interviews: booked and did not come (not in the number), its own list
+              <small className="dph-split"><span role="button" tabIndex={0} className={`dph-splitn${isOpen(x.also.drill) ? ' is-on' : ''}`} onClick={(e) => { e.stopPropagation(); show('line', x.also.drill); }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); e.preventDefault(); show('line', x.also.drill); } }}>{`+${n0(x.also.n)} ${x.also.word}`}</span></small>
+            )}
           </button>
         ))}
       </div>

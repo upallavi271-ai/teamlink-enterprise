@@ -159,3 +159,7 @@
 /* ---- Names fit (2026-10-17): people / bar labels wrap instead of "..." ---- */
 .ak-person span:last-child{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.25}
 .ak-bar-label{white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+/* a second line under a number, its parts pressable (Interview Calendar, 2026-12-12) */
+.ak-kpi-extra{white-space:normal;overflow:visible}
+.ak-kpi-link{cursor:pointer;color:var(--navy,#1e3a8a);text-decoration:underline;text-decoration-color:rgba(30,58,138,.35);text-underline-offset:2px}
+.ak-kpi-link:hover{text-decoration-color:currentColor}

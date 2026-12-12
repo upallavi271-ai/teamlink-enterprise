@@ -235,6 +235,12 @@ const dayOf = (iso) => (iso ? istDayOf(iso) : null);
 // an update, so it is shown under Pending Feedback and marked Overdue.
 // OVERDUE FROM THE TIME (founder 2026-12-03, the calendar audit: 12:30, 1:30, 2:30 interviews still "upcoming" at 17:58): a live slot whose
 // time has gone is waiting for its outcome / feedback, not upcoming
+// this month's interview, its time gone, and still Scheduled / Rescheduled / Started: nobody pressed Interview done (the Completed card's +N)
+function passedNotDone(r) {
+  if (!slotOverdue(r)) return false;
+  const t = new Date(r.interviewAt); const n = new Date();
+  return t.getFullYear() === n.getFullYear() && t.getMonth() === n.getMonth();
+}
 function slotOverdue(r) {
   const t = r.interviewAt ? new Date(r.interviewAt).getTime() : NaN;
   return LIVE_SLOT.includes(r.status) && Number.isFinite(t) && t < Date.now();
@@ -648,10 +654,13 @@ export default function InterviewCalendar() {
 
   // --- v3 CARDS: Today · This week · Feedback pending · Rescheduled / did not attend
   const cards = useMemo(() => {
-    const c = { today: 0, week: 0, feedback: 0, moved: 0, late: 0 };
+    const c = { today: 0, week: 0, feedback: 0, moved: 0, late: 0, fbMonth: 0 };
+    const n = new Date();
     filtered.forEach((r) => {
       ['today', 'week', 'feedback', 'moved'].forEach((id) => { if (clientInView(id, r)) c[id] += 1; });
       if (clientInView('feedback', r) && isLateFeedback(r)) c.late += 1;
+      // the feedback card covers every month: how many of them are this month's interviews (founder 2026-12-12)
+      if (clientInView('feedback', r) && r.interviewAt) { const t = new Date(r.interviewAt); if (t.getFullYear() === n.getFullYear() && t.getMonth() === n.getMonth()) c.fbMonth += 1; }
     });
     return c;
   }, [filtered]);
@@ -937,7 +946,7 @@ export default function InterviewCalendar() {
     const me = new Date(now.getFullYear(), now.getMonth() + 1, 1);
     const ps = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const [wa, wb] = thisWeek();
-    const out = { upWeek: 0, doneM: 0, doneP: 0, cxl: 0, moved: 0, selM: 0, joinM: 0, dropM: 0, dropLeft: 0, dropNo: 0, rejM: 0 };
+    const out = { upWeek: 0, doneM: 0, doneP: 0, cxl: 0, moved: 0, selM: 0, joinM: 0, dropM: 0, dropLeft: 0, dropNo: 0, rejM: 0, notDone: 0 };
     filtered.forEach((r) => {
       const ld = localDay(r.interviewAt);
       if (clientInView('upcoming', r) && ld && ld >= wa && ld <= wb) out.upWeek += 1;
@@ -959,6 +968,9 @@ export default function InterviewCalendar() {
       const ivThisMonth = !!ivT && ivT >= ms && ivT < me;
       if (ivThisMonth && ['CANCELLED', 'NO_SHOW'].includes(r.status)) out.cxl += 1;
       if (ivThisMonth && r.status === 'RESCHEDULED') out.moved += 1;
+      // TIME PASSED, NOT MARKED DONE (founder 2026-12-12: Completed 68, the dashboard 75): this month's interviews whose time has gone and
+      // nobody pressed Interview done - the dashboard counts them by their date, so 68 + these = its number
+      if (passedNotDone(r)) out.notDone += 1;
     });
     return out;
   }, [filtered]);
@@ -1179,6 +1191,12 @@ export default function InterviewCalendar() {
         />
         <KpiTile
           icon="check" tone="teal" label="Completed (this month)" value={kpi.doneM} loading={!loaded}
+          extra={kpi.notDone > 0 ? (
+            <>
+              <span role="button" tabIndex={0} className="ak-kpi-link" onClick={(e) => { e.stopPropagation(); openList('all', { label: 'Time passed, not marked done (this month)', test: passedNotDone }); }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); openList('all', { label: 'Time passed, not marked done (this month)', test: passedNotDone }); } }}>{`+${kpi.notDone.toLocaleString('en-IN')} time passed, not marked done`}</span>
+              {` · ${(kpi.doneM + kpi.notDone).toLocaleString('en-IN')} in all (dashboard)`}
+            </>
+          ) : null}
           delta={pctChange(kpi.doneM, kpi.doneP)} deltaLabel="vs the same days last month"
           sub={kpi.doneP ? undefined : 'Interviews held this month'}
           title="Interviews this month that are done (completed, feedback pending or feedback in)"
@@ -1215,7 +1233,14 @@ export default function InterviewCalendar() {
           onClick={() => openList('all', { label: 'Cancelled / rescheduled this month', test: (r) => ['CANCELLED', 'NO_SHOW', 'RESCHEDULED'].includes(r.status) && inThisMonth(r) })}
         />
         <KpiTile
-          icon="chat" tone="violet" label="Interview done, no feedback" value={cards.feedback} loading={!loaded}
+          icon="chat" tone="violet" label="Interview done, no feedback (all months)" value={cards.feedback} loading={!loaded}
+          extra={cards.feedback > 0 ? (
+            <>
+              {[['this month', (r) => inThisMonth(r), cards.fbMonth], ['earlier', (r) => !inThisMonth(r), cards.feedback - cards.fbMonth]].filter(([, , v]) => v > 0).map(([w, test, v], j) => (
+                <span key={w}>{j > 0 && ' · '}<span role="button" tabIndex={0} className="ak-kpi-link" onClick={(e) => { e.stopPropagation(); openList('feedback', { label: `Interview done, no feedback: ${w}`, test }); }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); openList('feedback', { label: `Interview done, no feedback: ${w}`, test }); } }}>{`${v.toLocaleString('en-IN')} ${w}`}</span></span>
+              ))}
+            </>
+          ) : null}
           sub={cards.late > 0 ? `${cards.late.toLocaleString('en-IN')} late (more than a day)` : (cards.feedback ? 'Interview done, feedback not in' : 'All feedback is in')}
           title="The interview is done (or its booked time has passed) and nobody has written the feedback yet. Counts every hiring type, so it can be bigger than the dashboard, which counts client requirements that are still recent."
           onClick={() => openList('feedback')}

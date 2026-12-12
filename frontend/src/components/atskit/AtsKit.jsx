@@ -81,7 +81,7 @@ export function KpiRow({ children, className = '' }) {
 //              omit it — never a decorative number.
 //   upIsGood   for "Late"/"Rejected" pass false so ▲ draws red.
 export function KpiTile({
-  icon = 'chart', label, value, sub, delta, deltaLabel, upIsGood = true, tone = 'blue', onClick, active, title, loading,
+  icon = 'chart', label, value, sub, delta, deltaLabel, upIsGood = true, tone = 'blue', onClick, active, title, loading, extra,
 }) {
   const t = toneOf(tone);
   const d = Number(delta);
@@ -99,6 +99,7 @@ export function KpiTile({
             {deltaLabel && <span className="ak-kpi-dlabel"> {deltaLabel}</span>}
           </span>
         ) : sub ? <span className="ak-kpi-sub">{T(sub)}</span> : null}
+        {extra ? <span className="ak-kpi-sub ak-kpi-extra">{extra}</span> : null}
       </span>
     </>
   );

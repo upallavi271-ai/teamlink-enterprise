@@ -206,6 +206,9 @@ const line = (id, label, count, extra = {}) => ({ id, label, count, ...extra });
 // ===========================================================================
 const APP_SELECT = {
   id: true, candidateId: true, requirementId: true, stage: true, createdAt: true, updatedAt: true,
+  // the profile's owner: its Education team and its work department (founder 2026-12-12, Team B "33 kaadhu": without it a profile N Saikumar
+  // owns on Ashravya's requirement was counted for Team A - the Candidates chip and the Interview Calendar already read the owner)
+  ownerRecruiterId: true,
   source: true, portalImportedAt: true, hiringType: true, interviewAt: true, interviewStatus: true,
   interviewResult: true, interviewCompletedAt: true, joiningDate: true, joinedAt: true,
   // Drops & replacements: "Dropped" on a step that is not Joined = did not join
@@ -2381,6 +2384,10 @@ async function buildHome(user, req) {
   const selected = rows.filter(({ a }) => SELECTED_NOT_JOINED.includes(a.stage));
   const everTracked = sel.some((x) => x.a.interviewAt);
   addSet(b, 'interviews', { kind: 'app', title: `Interviews ${c.word}`, ids: ids(interviews) });
+  // DID NOT ATTEND (founder 2026-12-12, Team B: "33 kaadhu, inka ekkuva"): booked in these dates, the person did not come - not an interview
+  // held, so not in the number, but said beside it so the team's own count (held + did not attend) can be read too
+  const noShows = sel.filter((x) => !x.pre && x.a.interviewAt && x.a.interviewStatus === 'NO_SHOW' && inPeriod(msOf(x.a.interviewAt), c.period));
+  addSet(b, 'interviews-noshow', { kind: 'app', title: `Did not attend the interview ${c.word}`, ids: ids(noShows) });
   addSet(b, 'open-jobs', { kind: 'req', title: 'Open requirements', ids: openJobs.map((r) => r.id) });
   // the Open requirements box with a date range picked: the open ones ADDED in the dates
   const openIn = c.period.key !== 'all' ? openJobs.filter((r) => inPeriod(msOf(r.createdAt), c.period)) : openJobs;
@@ -2570,7 +2577,8 @@ async function buildHome(user, req) {
     ].map(([key, label, drill]) => {
       const set = b.sets.get(drill);
       const card = cardOf.get(drill);
-      return { key, label, drill, value: key === 'cand' && drill === 'dp-cand' ? dn.cand : key === 'clients' ? dn.clients : card ? card.value : ((set && set.ids) || []).length };
+      const ns = key === 'iv' ? ((b.sets.get('interviews-noshow') || {}).ids || []).length : 0;
+      return { key, label, drill, value: key === 'cand' && drill === 'dp-cand' ? dn.cand : key === 'clients' ? dn.clients : card ? card.value : ((set && set.ids) || []).length, ...(ns ? { also: { n: ns, word: 'did not attend', drill: 'interviews-noshow' } } : {}) };
     });
     // EDUCATION = TEAM A + TEAM B (founder 2026-12-12: "interviews count, selected count tally avtledhu" - Education 73 interviews, Team A 38 +
     // Team B 33): on a department page with teams, each step number says how the teams make it up, and each part opens its own list
