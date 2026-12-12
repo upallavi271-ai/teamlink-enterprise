@@ -52,7 +52,7 @@ const fill = (t, v) => String(t).replace(/\{\{(\w+)\}\}/g, (m, k) => (v[k] != nu
 async function letterValues({ employee, application }) {
   const mgr = employee.reportingManagerId ? await prisma.employee.findUnique({ where: { id: employee.reportingManagerId }, select: { name: true, designation: true } }).catch(() => null) : null;
   const company = process.env.COMPANY_LEGAL_NAME || 'TeamLink Consultants OPC Pvt Ltd';
-  // probation: 3 months (founder 2026-12-05, utils/probationLength.js)
+  // probation: 6 months (founder 2026-12-12, utils/probationLength.js)
   const PL = require('./probationLength'); // eslint-disable-line global-require
   const length = await PL.getSettings();
   const login = employee.userId ? await prisma.user.findUnique({ where: { id: employee.userId }, select: { role: true, hrmsRole: true } }).catch(() => null) : null;

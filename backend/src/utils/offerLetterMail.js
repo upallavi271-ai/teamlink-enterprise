@@ -58,7 +58,7 @@ const TOKENS = [
   { key: 'ctc', label: 'Annual CTC from the offer (not used in the standard letter)', sample: '₹ 1,20,000 per annum' },
   { key: 'manager', label: 'Reporting manager (the job’s team lead)', sample: 'Ravi Kumar, Team Lead' },
   { key: 'company', label: 'Company name', sample: 'TeamLink Consultants' },
-  { key: 'probationMonths', label: 'Trainee period in months (set below in the editor; Team Leads have their own number)', sample: '3' },
+  { key: 'probationMonths', label: 'Trainee period in months (set below in the editor; Team Leads have their own number)', sample: '6' },
   { key: 'offerDate', label: 'Date of this letter', sample: '17 Nov 2026' },
   { key: 'refNo', label: 'Letter reference number', sample: 'TL/OL/2026/A1B2C3' },
 ];
@@ -94,8 +94,8 @@ const DEFAULT_TEMPLATE = {
   showCtc: true,
   monthlySalary: 10000, // the trainee stipend per month for people who joined before 16 Dec 2026
   monthlySalaryNew: 12500, // the same for people joining from 16 Dec 2026 (stipendFor above)
-  traineeMonths: 3, // the trainee period (probation) in months (founder 2026-12-05)
-  traineeMonthsLead: 3, // the same for an offer whose designation is Team Lead / TL (utils/probationLength.js isLead)
+  traineeMonths: 6, // the trainee period (probation) in months (founder 2026-12-12)
+  traineeMonthsLead: 6, // the same for an offer whose designation is Team Lead / TL (utils/probationLength.js isLead)
   confirmedCtc: 300000, // the annual CTC on confirmation (the same reference letter)
   workingHours: '', // the founder types the real hours once; until then the working-hours lines are left out
   details: [], // the reference letter has no details table; rows can still be added in the editor
@@ -103,7 +103,7 @@ const DEFAULT_TEMPLATE = {
     { title: "Date of Joining", text: "{{joiningDate}} ({{joiningDay}}), at our Corporate Office in {{location}}." },
     { title: "Reporting To", text: "{{manager}}" },
     { title: "Trainee Period & Stipend", text: "You will join as {{designation}} on a trainee (probationary) basis for {{probationMonths}} months, with a stipend of {{monthlySalary}} ({{monthlySalaryWords}}), paid monthly and subject to statutory deductions. Regular employee benefits do not apply during the trainee period." },
-    { title: "Confirmation & CTC", text: "On successful completion of the trainee period and satisfactory performance against the targets set by your reporting manager, you will be confirmed as a permanent employee with an annual Cost to Company (CTC) of {{confirmedCtc}} ({{confirmedCtcWords}})." },
+    { title: "Confirmation & CTC", text: "On successful completion of the trainee period and satisfactory performance on the deliverables set out by your reporting manager, you will be confirmed as a permanent employee with an annual Cost to Company (CTC) of {{confirmedCtc}} ({{confirmedCtcWords}})." },
     { title: "Working Hours", text: "Your working hours are {{workingHours}}. Additional hours may be required from time to time, depending on business needs." },
     { title: "Notice Period", text: "The notice period is 45 days, during the trainee period and after confirmation, or salary in lieu of notice." },
     { title: "Confidentiality & Conduct", text: "You will keep all information of the company and its clients strictly confidential, during and after your employment, and follow the company’s policies and code of conduct." },
@@ -112,7 +112,7 @@ const DEFAULT_TEMPLATE = {
     { title: "Company Property", text: "Any company property issued to you, such as a laptop, access card or documents, remains the property of the Company. You must return all of it on or before your last working day." },
     { title: "Policies & Conduct", text: "You will follow the Company’s policies, systems and code of conduct, including those on attendance, data protection, and workplace behaviour. Serious misconduct may lead to termination without notice." },
     { title: "Verification", text: "This offer is subject to satisfactory verification of your educational qualifications, previous employment and identity documents. The details you have given us must be true and complete." },
-    { title: "Targets & Performance", text: "Your reporting manager will set your targets in writing at the start of the trainee period. Your confirmation depends on meeting these targets, so please ask for clarification on anything you are unsure about." },
+    { title: "Performance & Deliverables", text: "Your reporting manager will share your key responsibilities and deliverables in writing at the start of the trainee period. Your confirmation depends on your performance on these deliverables, so please ask for clarification on anything you are unsure about." },
     { title: "Joining Formalities", text: "On your first day HR will complete your joining formalities with you: document verification, your company email and system access, and an introduction to your team and reporting manager." },
     { title: "Personal Data", text: "The Company will keep your personal data only for employment, payroll and legal purposes, as permitted by law. You can ask HR to see or correct your records at any time." },
     { title: "Documents Required at Joining", text: "Relieving and Service Certificates from previous employers (if applicable).\nLast 6 months’ pay slips from the previous organization.\nPhotocopies of Academic Certificates.\nTwo passport-sized photographs.\nPhotocopies of Address & ID proofs (PAN Card & Aadhaar Card)." },
@@ -194,9 +194,9 @@ function cleanTemplate(body) {
   const rawCtc = b.confirmedCtc == null ? '' : String(b.confirmedCtc).replace(/[,\s₹]/g, '');
   const ctc = rawCtc === '' ? 0 : Number(rawCtc);
   if (!Number.isFinite(ctc) || ctc < 0 || ctc > LIMITS.maxConfirmedCtc) return { error: 'Write the annual CTC on confirmation as a number of rupees, for example 300000.' };
-  const months = b.traineeMonths == null || b.traineeMonths === '' ? 3 : Math.round(Number(b.traineeMonths));
+  const months = b.traineeMonths == null || b.traineeMonths === '' ? 6 : Math.round(Number(b.traineeMonths));
   if (!Number.isFinite(months) || months < 1 || months > LIMITS.maxTraineeMonths) return { error: 'The trainee period is 1 to 12 months.' };
-  const leadMonths = b.traineeMonthsLead == null || b.traineeMonthsLead === '' ? 3 : Math.round(Number(b.traineeMonthsLead));
+  const leadMonths = b.traineeMonthsLead == null || b.traineeMonthsLead === '' ? 6 : Math.round(Number(b.traineeMonthsLead));
   if (!Number.isFinite(leadMonths) || leadMonths < 1 || leadMonths > LIMITS.maxTraineeMonths) return { error: 'The trainee period for Team Leads is 1 to 12 months.' };
   const value = {
     subject: s(b.subject, LIMITS.subject),
@@ -321,7 +321,7 @@ async function valuesFor(app, tpl) {
     workingHours: tpl.workingHours || '',
     manager: await managerOf(r),
     company: company.name,
-    probationMonths: String(require('./probationLength').isLead({ designation: o.designation || r.title }) ? (tpl.traineeMonthsLead || 3) : (tpl.traineeMonths || 3)), // eslint-disable-line global-require
+    probationMonths: String(require('./probationLength').isLead({ designation: o.designation || r.title }) ? (tpl.traineeMonthsLead || 6) : (tpl.traineeMonths || 6)), // eslint-disable-line global-require
     offerDate: shortDay(letterDate || istToday()),
     refNo: `TL/OL/${year}/${String(app.id).slice(-6).toUpperCase()}`,
   };
@@ -379,7 +379,7 @@ async function buildModel(app, tpl, { sample = false } = {}) {
     vals.monthlySalaryWords = tpl.showCtc === false ? '' : rupeeWords(tpl.monthlySalaryNew);
     vals.confirmedCtc = tpl.showCtc === false ? '' : yearlyText(tpl.confirmedCtc);
     vals.confirmedCtcWords = tpl.showCtc === false ? '' : rupeeWords(tpl.confirmedCtc);
-    vals.probationMonths = String(tpl.traineeMonths || 3);
+    vals.probationMonths = String(tpl.traineeMonths || 6);
     vals.workingHours = tpl.workingHours || '';
   }
   const why = (missing) => [...new Set(missing.map((k) => k.replace(/Words$/, '')))].map((k) => (k === 'monthlySalary' ? 'trainee stipend not written in the editor' : k === 'confirmedCtc' ? 'annual CTC on confirmation not written in the editor' : k === 'workingHours' ? 'working hours not written in the editor' : `no ${k} on file`)).join(', ');
