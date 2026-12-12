@@ -77,6 +77,8 @@ const clean = (m) => { const w = words(m); for (const bad of [/undefined/, /NaN/
   assert.deepEqual(leave, ['Casual leave 6', 'Sick leave 6', 'Earned leave 12 (1 a month)', 'Public holidays 11']);
   for (const t of ['Rupees Three Lakh only', 'reasonable cause', 'background verification', 'other paid work']) assert.ok(w.includes(t), `appointment: ${t}`);
   assert.equal(out.pdf.toString('latin1').match(/\/Type \/Page\b/g).length, 4, 'letter on one page, then the two annexures');
+  const { greeting } = require(path.join(SRC, 'utils', 'appointmentLetter'));
+  assert.deepEqual(['B Koushik', 'K. Sai Kumar', 'Anusha Reddy', 'Om P'].map(greeting), ['Koushik', 'Sai', 'Anusha', 'Om P']);
   assert.ok(/salary is not set/i.test((await HL.pdfFor(bare.id, 'appointment')).error));
   // the employee's own copy: dated the day of joining, with the first pay Payroll holds
   const mine = await HL.ownAppointment(anu.id);

@@ -19,6 +19,8 @@ const ending = (t) => (t.endsWith('.') ? t : `${t}.`);
 const p = (t) => [{ b: false, t }];
 const bold = (t) => [{ b: true, t }];
 const H = (heading) => ({ heading });
+// the name to greet with: the first word that is not an initial ("B Koushik", "K. Sai Kumar" -> Koushik, Sai)
+const greeting = (name) => name.split(/[\s.]+/).find((x) => x.length > 2) || name;
 
 // Annexure A. Components are monthly in Payroll, the CTC is yearly; a stipend is monthly.
 function salaryTable(s) {
@@ -133,6 +135,7 @@ function parts(f, i, { notice, joined, acceptBy }) {
 
   return {
     dateAlign: 'right',
+    salutation: `Dear ${greeting(f.name)},`,
     subject: `Subject: Appointment as ${role}`,
     signInBody: true,
     accept: f.name,
@@ -166,4 +169,4 @@ function parts(f, i, { notice, joined, acceptBy }) {
   };
 }
 
-module.exports = { parts, salaryTable };
+module.exports = { parts, salaryTable, greeting };
