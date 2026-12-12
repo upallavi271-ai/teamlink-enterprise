@@ -430,7 +430,7 @@ ${q}` }];
     await say('Currently I am not interested in Teaching');
     await say('Okay');
     const it = await say('IT sector - software developer role');
-    assert.match(it, /layoffs/); assert.match(it, /steadier career/); assert.match(it, /no IT opening/);
+    assert.match(it, /\n• Many companies have had layoffs\n/); assert.match(it, /layoffs/); assert.match(it, /steadier career/); assert.match(it, /no IT opening/);
     assert.doesNotMatch(it, /guarantee|Nothing is open/i);
     const next = await say('Ragini');
     assert.match(next, /which city/i);
@@ -872,6 +872,13 @@ ${q}` }];
   assert.match(await ask('30 January'), /keep your notice period as 3 months/);
   assert.equal(st.key, 'docs10');
   assert.equal(Sop.monthsIn('15 days'), 0); assert.equal(Sop.docName('only soft copies'), 'soft');
+}
+// long replies are points, short ones and questions stay (founder 2026-12-12)
+{
+  const { points } = require('../src/omniwa/educationPoints');
+  assert.equal(points('Okay, noted. Please mention your city?'), 'Okay, noted. Please mention your city?');
+  const p = points('I understand. Before you decide: we do not charge candidates, and there is no harm in attending one interview and comparing the offer.\nMay I know why you are not interested? Is there any issue with this job role, such as salary, location or timing?');
+  assert.match(p, /^I understand\.\n• Before you decide/); assert.match(p, /\nMay I know why you are not interested\? Is there/);
 }
 console.log('omniEducation: all passed');
   process.exit(0);

@@ -390,6 +390,7 @@ async function reply(conv, input, deps) {
   const save = deps.save ? async (x) => { latest = x; await deps.save(x); } : undefined;
   const out = await replyOnce(conv, input, { ...deps, save });
   if (!out.reply) return out;
+  const shaped = (r) => ({ ...r, reply: require('./educationPoints').points(r.reply) }); // eslint-disable-line global-require
   // a new greeting starts the talk afresh: what was asked before it does not count (founder 2026-12-11: after the name only "Okay, noted" came, the city was never asked)
   const before = new Set(GREETING.test(out.reply) ? [] : (deps.state && deps.state.askedQ) || []);
   const now = [];
@@ -403,7 +404,7 @@ async function reply(conv, input, deps) {
     return kept.join('').trim();
   });
   if (save && latest && (now.length || (before.size && !latest.askedQ))) await save({ ...latest, askedQ: [...new Set([...before, ...now])].slice(-40) });
-  if (!cut) return out;
+  if (!cut) return shaped(out);
   const text = lines.join(String.fromCharCode(10)).split(String.fromCharCode(10, 10, 10)).join(String.fromCharCode(10, 10)).trim();
   // "Please ask us here" with its question cut away is never sent alone (founder 2026-12-08: "Okay. Please ask us here." again and again)
   const left = text.replace(/[ \t]*(Please ask us here|Unte ikkada adagandi)\.?/gi, '').trim();
@@ -411,7 +412,7 @@ async function reply(conv, input, deps) {
   const te = !!(latest && latest.te) || TENGLISH.test(String(input || ''));
   const result = { ...out, reply: bare ? noted(te) : left };
   delete result.again;
-  return result;
+  return shaped(result);
 }
 
 async function replyOnce(conv, input, deps) {
