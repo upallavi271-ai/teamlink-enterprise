@@ -100,7 +100,7 @@ E.reply = async (...a) => { const o = await withFooter(...a); return o && o.repl
   assert.ok(askf.reply.includes(url));
   // who is this: the promotion sender's name; a bot is admitted when asked
   const me = await E.reply({ ownerName: 'Sneha' }, 'who is this may i know your name', { model, history: [], job, openJobs: async () => null, state: { key: 'name', answers: {} } });
-  assert.match(me.reply, /^Hi, this is Sneha from the HR department/); assert.match(me.reply, /full name/);
+  assert.match(me.reply, /^Hi, this is Vasavi from the HR department/); assert.match(me.reply, /full name/);
   assert.match((await E.reply({ ownerName: 'Sneha' }, 'are you a bot?', { model, history: [], job, openJobs: async () => null })).reply, /automated assistant/);
   assert.match((await E.reply({ ownerName: 'Edu 1' }, 'mee peru enti', { model, history: [], job, openJobs: async () => null })).reply, /HR department/);
   const iv = { campaignId: 'i', key: 'interview', answers: {} };

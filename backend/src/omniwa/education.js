@@ -179,16 +179,14 @@ function trustReply(input) {
 // "who is this?": the person whose login sent the promotion (founder 2026-12-05). Asked whether it is a bot, we say so: a person's name never stands for "a person is typing".
 const WHO = /\bwho\s+(is|are)\s+(this|you|u)\b|\b(your|ur)\s+(good\s+)?name\b|\bwho am i (talking|speaking|chatting)\b|\b(mee|meeru|mi)\s+(peru|evaru)\b|^\s*(evaru|evaru (idi|meeru)|idi evaru)\s*\??\s*$/i;
 const BOT = /\b(are you|is this|r u|meeru)\b[^?.]{0,20}\b(bot|robot|chat ?bot|automated|computer|ai|human|real person|manishi)\b/i;
-// a login called "Edu 1" or "Admin" is not a person's name
-const personOf = (name) => { const n = String(name || '').trim(); return n && !/\d|admin|team|developer|test|hr\b|recruit|system|assistant|claude/i.test(n) ? n.split(/\s+/).slice(0, 2).join(' ') : null; };
-function whoReply(input, ownerName, te) {
+// the assistant's name is Vasavi (founder 2026-12-12), whoever sent the promotion; asked whether it is a bot, it still says so
+const ASSISTANT = 'Vasavi';
+function whoReply(input, te) {
   const t = String(input || '');
   const bot = BOT.test(t);
   if (!bot && !WHO.test(t)) return null;
-  const name = personOf(ownerName);
-  if (bot) return te ? `Nenu TeamLink automated assistant ni andi${name ? `, ${name} (HR department) tarapuna chat chesthunnanu` : ''}.` : `I am TeamLink's automated assistant${name ? `, chatting for ${name} from the HR department` : ''}.`;
-  if (te) return name ? `Namaskaram andi, nenu ${name}, TeamLink Consultants HR department nunchi.` : 'Namaskaram andi, TeamLink Consultants HR department nunchi.';
-  return name ? `Hi, this is ${name} from the HR department, TeamLink Consultants.` : 'Hi, this is the HR department of TeamLink Consultants.';
+  if (bot) return te ? `Nenu ${ASSISTANT} ni andi, TeamLink automated assistant ni.` : `I am ${ASSISTANT}, TeamLink's automated assistant.`;
+  return te ? `Namaskaram andi, nenu ${ASSISTANT}, TeamLink Consultants HR department nunchi.` : `Hi, this is ${ASSISTANT} from the HR department, TeamLink Consultants.`;
 }
 
 // a lab post, which the faculty openings do not list (founder 2026-12-05): attend the interview first and ask the interviewer. Nothing is promised.
@@ -671,7 +669,7 @@ async function answer(conv, typed, deps) {
   }
   const lab = labReply(input, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
   if (lab) return { ctx, calls, reply: `${lab}${owed}`, written: true };
-  const who = whoReply(input, conv.ownerName, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
+  const who = whoReply(input, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
   // "who are you, is this genuine?" gets both answers
   if (who) return { ctx, calls, reply: `${who}${fixed ? `\n${fixed}` : ''}${owed}`, written: true, ...(fixed ? { trusted: [WEBSITE] } : {}) };
   if (fixed) return { ctx, calls, reply: `${fixed}${owed}`, written: true, trusted: [WEBSITE] };
