@@ -32,34 +32,30 @@ function salaryTable(s) {
   const total = (label, month, year) => { strong.push(table.length); line(label, month, year); };
   const band = (label) => { bands.push(table.length); table.push([label]); };
 
-  if (!(Number(s.ctc) > 0)) {
-    total('Monthly stipend', Number(s.stipend));
-  } else {
-    const monthly = Number(s.ctc) / 12;
-    // Split like the company's own salary annexure: every component has its row, a nil one too, with a total under each part.
-    const list = (rows) => rows.map(([k, v]) => [k, Number(v) || 0]);
-    const earnings = list([['Basic salary', s.basic], ['House rent allowance', s.hra], ['Special allowance', s.specialAllowance], ['Conveyance allowance', s.conveyance], ['Bonus', s.bonus]]);
-    const employer = list([['Employer PF', s.employerPf], ['Employer ESI', s.esiEmployer]]).concat(Number(s.gratuity) > 0 ? [['Gratuity provision', Number(s.gratuity)]] : []);
-    const own = list([['Professional Tax', s.professionalTax], ['Employee PF', s.employeePf], ['Employee ESI', s.esiEmployee]]);
-    const gross = sum(earnings);
-    if (!(gross > 0)) {
-      total('Cost to Company (CTC)', monthly, Number(s.ctc)); // Payroll holds no break-up for this person
-    } else {
-      // whether the parts in Payroll add up to the CTC; when they do not, the CTC line does not claim to be their sum
-      const adds = Math.abs(gross + sum(employer) - monthly) <= 2;
-      band('A. Earnings');
-      earnings.forEach(([k, v]) => line(k, v));
-      total('Gross salary (A)', gross);
-      band('B. Employer contributions');
-      employer.forEach(([k, v]) => line(k, v));
-      total('Total employer contributions (B)', sum(employer));
-      total(adds ? 'Cost to Company (CTC = A + B)' : 'Cost to Company (CTC)', monthly, Number(s.ctc));
-      band('C. Less: deductions from salary');
-      own.forEach(([k, v]) => line(k, v));
-      total('Total deductions (C)', sum(own));
-      total('Net take-home salary (A – C)', gross - sum(own));
-    }
-  }
+  // Split like the company's own salary annexure: every component has its row, a nil one too, with a total under each part. A
+  // stipend, or a CTC for which Payroll holds no break-up, is one earning line: no amount is ever made up.
+  const paid = Number(s.ctc) > 0;
+  const monthly = paid ? Number(s.ctc) / 12 : Number(s.stipend);
+  const list = (rows) => rows.map(([k, v]) => [k, Number(v) || 0]);
+  let earnings = list([['Basic salary', s.basic], ['House rent allowance', s.hra], ['Special allowance', s.specialAllowance], ['Conveyance allowance', s.conveyance], ['Bonus', s.bonus]]);
+  if (!paid || !(sum(earnings) > 0)) earnings = [[paid ? 'Consolidated salary' : 'Monthly stipend', monthly]];
+  const employer = list([['Employer PF', s.employerPf], ['Employer ESI', s.esiEmployer]]).concat(Number(s.gratuity) > 0 ? [['Gratuity provision', Number(s.gratuity)]] : []);
+  const own = list([['Professional Tax', s.professionalTax], ['Employee PF', s.employeePf], ['Employee ESI', s.esiEmployee]]);
+  const gross = sum(earnings);
+  const unit = paid ? 'salary' : 'stipend';
+  band('A. Earnings');
+  earnings.forEach(([k, v]) => line(k, v));
+  total(`Gross ${unit} (A)`, gross);
+  band('B. Employer contributions');
+  employer.forEach(([k, v]) => line(k, v));
+  total('Total employer contributions (B)', sum(employer));
+  // whether the parts in Payroll add up to the CTC; when they do not, the CTC line does not claim to be their sum
+  if (!paid) total('Total (A + B)', gross + sum(employer));
+  else total(Math.abs(gross + sum(employer) - monthly) <= 2 ? 'Cost to Company (CTC = A + B)' : 'Cost to Company (CTC)', monthly, Number(s.ctc));
+  band(`C. Less: deductions from ${unit}`);
+  own.forEach(([k, v]) => line(k, v));
+  total('Total deductions (C)', sum(own));
+  total(`Net take-home ${unit} (A \u2013 C)`, gross - sum(own));
   return { table, strong, bands, widths: [0.5, 0.25, 0.25], right: [1, 2], pad: 5.5 };
 }
 
