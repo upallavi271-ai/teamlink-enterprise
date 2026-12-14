@@ -40,7 +40,7 @@ export function Score({ row }) {
 }
 
 // The incentive of a month under the department rule, in words.
-function IncentiveCell({ row, mayDecide }) {
+function IncentiveCell({ row }) {
   const i = row.incentive;
   if (!i) return <span className="rj-sub">—</span>;
   const word = i.status === 'Waiting for amount' ? 'Target completed - waiting for the amount'
@@ -50,7 +50,6 @@ function IncentiveCell({ row, mayDecide }) {
     <span>
       <span className={`rj-tag ${tone}`}>{word}</span>
       {i.amount ? <div className="rj-sub">{inr(i.amount)}</div> : null}
-      {mayDecide && i.status === 'Not worked out yet' ? <div className="rj-sub">Payroll → Incentives → Work out the month</div> : null}
     </span>
   );
 }
@@ -472,7 +471,7 @@ export function JoiningsTable({ board, rows, onChanged, showDecision = true }) {
                   {!bde && <td>{r.generated == null ? '—' : r.generated}</td>}
                   <td><Score row={r} /></td>
                   <td><b>{pct(r.joinings, r.target)}</b>{r.completed !== undefined && <div className="rj-sub">{r.completed ? 'Target completed' : 'Not completed yet'}</div>}</td>
-                  {hasCarry && <td>{r.completed !== undefined ? <IncentiveCell row={r} mayDecide={v.decide} /> : <span className="rj-sub">No rule</span>}</td>}
+                  {hasCarry && <td>{r.completed !== undefined ? <IncentiveCell row={r} /> : <span className="rj-sub">No rule</span>}</td>}
                   {!bde && <td>{r.notCountedCount ? <span className="rj-tag orange">{r.notCountedCount}</span> : <span className="rj-sub">None</span>}</td>}
                   {!bde && (
                     <td>

@@ -3,7 +3,6 @@ import { BenefitsFold, BudgetFold, CutoffFold } from './hrms/PayBenefits.jsx';
 import api from '../api';
 import { useAuth } from '../context/AuthContext.jsx';
 import TabsPage from '../components/TabsPage.jsx';
-import Incentives from './payroll/Incentives.jsx';
 import { inr } from '../utils/csv.js';
 import { Panel, PanelPad, PanelHead, StatRow, AssignRow, EmptyMini, SectionLabel, ScopeNote, TwoCol, Modal } from '../components/proto.jsx';
 import { canRunPayroll, isAdmin as hasAdminAccess, can } from '../permissions';
@@ -1103,8 +1102,6 @@ export default function Payroll() {
           { key: 'compliance', label: 'Compliance', element: <CompliancePanel /> },
         ] : []),
         { key: 'payslips', label: canRun || viewOnly ? 'Payslips' : 'My Payslips', element: <PayslipsTab seesOthers={canRun || viewOnly} /> },
-        // Department-wise incentive rules, approval and history (Incentives.jsx).
-        { key: 'incentives', label: canRun || viewOnly ? 'Incentives' : 'My Incentives', element: <Incentives /> },
       ]}
     />
   );
