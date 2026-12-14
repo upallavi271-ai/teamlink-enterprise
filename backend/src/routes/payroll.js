@@ -834,6 +834,8 @@ async function payslipPayload(slip) {
     company: {
       name: (company && (company.legalName || company.name)) || 'TeamLink Consultants',
       address: companyAddress(company),
+      // the same letterhead and contact line the letters print (utils/companyContact.js)
+      letterhead: require('../utils/companyContact').forLetter(company), // eslint-disable-line global-require
     },
     employee: {
       id: e.id,

@@ -26,10 +26,14 @@ const SHEET_CSS = `
 .ps-table{width:100%;border-collapse:collapse;border:2px solid #222;table-layout:fixed}
 .ps-table td{border:1px solid #222;padding:7px 9px;font-size:13.5px;vertical-align:middle;overflow-wrap:anywhere}
 .ps-table .ps-l{font-weight:700}
-.ps-table .ps-head-logo{text-align:center}
-.ps-table .ps-head-logo img{width:190px;max-width:100%;height:auto}
-.ps-table .ps-co-title{font-weight:700;font-size:17px;margin-bottom:6px}
-.ps-table .ps-co-addr{font-size:13.5px;line-height:1.55}
+.ps-lh{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:10px;border-bottom:2px solid #0096FF;font-family:Arial,Helvetica,sans-serif}
+.ps-lh img{width:200px;max-width:55%;height:auto}
+.ps-lh-co{text-align:right}
+.ps-lh-name{font-weight:700;color:#002060;font-size:14px}
+.ps-lh-tag{font-weight:700;font-style:italic;color:#0096FF;font-size:12px;margin-top:2px}
+.ps-title{text-align:center;margin:14px 0 12px;font-family:Arial,Helvetica,sans-serif;color:#002060;font-weight:700;font-size:18px;letter-spacing:2px}
+.ps-title span{display:block;margin-top:3px;font-weight:400;font-size:12.5px;letter-spacing:0;color:#555}
+.ps-contact{margin-top:22px;padding-top:8px;border-top:1px solid #0096FF;text-align:center;font:11.5px Arial,Helvetica,sans-serif;color:#555}
 .ps-table tr.ps-thick td{border-top:2px solid #222}
 .ps-table tr.ps-sec td{font-weight:700;text-align:center}
 .ps-table tr.ps-spacer td{padding:4px}
@@ -72,26 +76,31 @@ export function PayslipSheet({ p, onLop = null }) {
   const n = Math.max(p.earnings.length, p.deductions.length);
   const items = Array.from({ length: n }, (_, i) => [p.earnings[i], p.deductions[i]]);
   // Column plan, in 1/100ths of the width (matches the PDF):
-  //   header   : logo 33 | company 67
   //   details  : 22 | 20 | 22 | 36
   //   money    : earn label 27 | earn amt 17 | ded label 38 | ded amt 18
   // Union of those boundaries: 0 22 27 33 42 44 64 82 100.
   const cols = [22, 5, 6, 9, 2, 20, 18, 18];
+  const co = p.company.letterhead || { name: p.company.name, address: p.company.address };
+  const contact = [co.address, co.phone, co.email, co.website].filter(Boolean).join('   |   ');
+  const monthName = /^\d{4}-\d{2}$/.test(String(p.month || ''))
+    ? new Date(`${p.month}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    : (p.periodLabel || p.period);
   return (
     <div className="ps-sheet">
       <style>{SHEET_CSS}</style>
+      <div className="ps-lh">
+        <img src={logo} alt="TeamLink Consultants" />
+        <div className="ps-lh-co">
+          <div className="ps-lh-name">{co.name}</div>
+          {co.tagline && <div className="ps-lh-tag">{co.tagline}</div>}
+        </div>
+      </div>
+      <div className="ps-title">PAYSLIP<span>For the month of {monthName}</span></div>
       <table className="ps-table">
         <colgroup>{cols.map((w, i) => <col key={i} style={{ width: `${w}%` }} />)}</colgroup>
         <tbody>
-          <tr>
-            <td colSpan={3} className="ps-head-logo"><img src={logo} alt="TeamLink Consultants" /></td>
-            <td colSpan={5}>
-              <div className="ps-co-title">Company</div>
-              <div className="ps-co-addr">{show(p.company.address)}</div>
-            </td>
-          </tr>
-          {grid.map((r, i) => (
-            <tr key={r[0]} className={i === 0 ? 'ps-thick' : undefined}>
+          {grid.map((r) => (
+            <tr key={r[0]}>
               <td className="ps-l">{r[0]}</td>
               <td colSpan={3}>{show(r[1])}</td>
               <td colSpan={2} className="ps-l">{r[2]}</td>
@@ -134,6 +143,7 @@ export function PayslipSheet({ p, onLop = null }) {
         </div>
       )}
       <div className="ps-foot">This is a computer generated payslip, needs no signature</div>
+      {contact && <div className="ps-contact">{contact}</div>}
     </div>
   );
 }

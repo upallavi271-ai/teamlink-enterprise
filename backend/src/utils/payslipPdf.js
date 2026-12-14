@@ -5,13 +5,15 @@
 // payslipPayload), so the page and the file can never disagree about a figure.
 // Layout follows the user's sample payslip:
 //
-//   [ logo            | Company / address                     ]
+//   logo (left)                 company name + tagline (right)   - the letterhead of the letters (letterStyle.js)
+//                        PAYSLIP, for the month of …
 //   [ Employee Code | … | PAN Number     | … ]   8 rows, bold labels
 //   [ EARNINGS                 | DEDUCTIONS                    ]
 //   [ Basic … | amt            | PF … | amt                    ]
 //   [ GROSS SALARY | amt       | TOTAL DEDUCTIONS | amt        ]
 //   [                          | NET SALARY (Bank Transfer) | ₹ ]
 //   This is a computer generated payslip, needs no signature   (blue)
+//   foot of the page: address | phone | email | website          - as on the letters
 //
 // Georgia carries the ₹ glyph. It is read from the OS fonts folder; where it
 // is missing the built-in Times faces are used and amounts print as "Rs.".
@@ -20,6 +22,7 @@
 const fs = require('fs');
 const path = require('path');
 const PDFDocument = require('pdfkit');
+const LS = require('./letterStyle');
 
 const LOGO = path.resolve(__dirname, '../../../frontend/src/assets/teamlink-full-logo.png');
 
@@ -60,6 +63,7 @@ function renderPayslip(p, out) {
   const doc = new PDFDocument({
     size: 'A4',
     margin: 0,
+    bufferPages: true, // the footer is written after the body
     info: {
       Title: `${p.periodTitle || 'Payslip'} — ${p.employee.name}`,
       Author: p.company.name,
@@ -72,6 +76,7 @@ function renderPayslip(p, out) {
 
   const X = 36;
   const W = doc.page.width - 2 * X; // 523.28
+  const company = p.company.letterhead || { name: p.company.name, address: p.company.address };
   let y = 40;
 
   const hline = (x1, x2, yy, w = 0.8) => doc.lineWidth(w).strokeColor(LINE).moveTo(x1, yy).lineTo(x2, yy).stroke();
@@ -88,40 +93,24 @@ function renderPayslip(p, out) {
     doc.text(text, x + 7, yy + (h - th) / 2 + 0.5, { width: w - 14, align, lineBreak: false, ellipsis: true });
   };
 
+  // --- Letterhead and title ------------------------------------------------
+  doc.x = X;
+  doc.y = 36;
+  y = LS.drawHeader(doc, { L: X, W, logo: fs.existsSync(LOGO) ? LOGO : null, company });
+  const monthName = /^\d{4}-\d{2}$/.test(String(p.month || ''))
+    ? new Date(`${p.month}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    : String(p.periodLabel || p.period || '');
+  doc.font('Helvetica-Bold').fontSize(14).fillColor(LS.NAVY).text('PAYSLIP', X, y, { width: W, align: 'center', characterSpacing: 2, lineBreak: false });
+  doc.font('Helvetica').fontSize(9.5).fillColor(LS.MUTED).text(`For the month of ${monthName}`, X, y + 19, { width: W, align: 'center', lineBreak: false });
+  y += 40;
+
   const top = y;
 
-  // Calculated but not approved yet (2026-11-24): said at the very top, above the frame, so nobody takes the figures for final.
+  // Calculated but not approved yet (2026-11-24): said at the very top, above the letterhead, so nobody takes the figures for final.
   if (p.provisional) {
     doc.font(F.bold).fontSize(9).fillColor('#b45309')
-      .text('PROVISIONAL PAYSLIP - calculated, not yet approved. The figures can still change until payroll is approved.', X, 23, { width: W, align: 'center', lineBreak: false, ellipsis: true });
+      .text('PROVISIONAL PAYSLIP - calculated, not yet approved. The figures can still change until payroll is approved.', X, 20, { width: W, align: 'center', lineBreak: false, ellipsis: true });
   }
-
-  // --- Header: logo | Company + address ------------------------------------
-  const logoW = 0.326 * W;
-  const rightX = X + logoW;
-  const rightW = W - logoW;
-  doc.font(F.bold).fontSize(12.5);
-  const companyTitle = 'Company';
-  doc.font(F.regular).fontSize(10);
-  const addr = p.company.address || DASH;
-  const addrH = doc.heightOfString(addr, { width: rightW - 14, lineGap: 2 });
-  const headH = Math.max(58, 12 + 17 + addrH + 12);
-  if (fs.existsSync(LOGO)) {
-    try {
-      // 1600 x 335 source, embedded at full resolution and drawn at ~135pt:
-      // downscaled, never upscaled, so it stays sharp at any zoom.
-      const lw = Math.min(135, logoW - 30);
-      const lh = lw * (335 / 1600);
-      doc.image(LOGO, X + (logoW - lw) / 2, y + Math.max(8, (headH - lh) / 2 - 6), { width: lw });
-    } catch { /* an unreadable logo is not worth failing a payslip over */ }
-  } else {
-    cell(p.company.name, X, y, logoW, headH, { bold: true, size: 13, align: 'center' });
-  }
-  doc.font(F.bold).fontSize(12.5).fillColor(INK).text(companyTitle, rightX + 7, y + 11, { width: rightW - 14 });
-  doc.font(F.regular).fontSize(10).fillColor(INK).text(addr, rightX + 7, y + 11 + 19, { width: rightW - 14, lineGap: 2 });
-  vline(rightX, y, y + headH);
-  y += headH;
-  hline(X, X + W, y, 1.4);
 
   // --- Employee grid: 8 rows x 4 columns ----------------------------------
   const cw = [0.22 * W, 0.201 * W, 0.22 * W];
@@ -230,6 +219,8 @@ function renderPayslip(p, out) {
     .text(p.provisional
       ? 'Provisional: this becomes your payslip once payroll is approved. Check with HR if anything looks wrong.'
       : 'This is a computer generated payslip, needs no signature', X, y + 14, { width: W, align: 'center' });
+
+  LS.drawFooters(doc, { L: X, W, company, fit: true });
 
   doc.end();
   return doc;
