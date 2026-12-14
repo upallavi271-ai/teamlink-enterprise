@@ -1214,6 +1214,12 @@ function kpiRowMatches(x, kpi, part) {
   if (kpi === 'onLeave' && part) return x.leaveKind === part;
   return true;
 }
+// 'full' = the full-day hours or more · 'short' = less · '' = not judged.
+function hoursBandOf(d, fullHours) {
+  const { workedMinutes } = WORKED.fieldsOf(d);
+  if (workedMinutes == null || d.workedOnOff || d.status === 'Checked In') return '';
+  return workedMinutes >= fullHours * 60 ? 'full' : 'short';
+}
 router.get('/kpi-report', requirePerm(null, 'hrms', 'Attendance & Time', 'export'), async (req, res) => {
   const r = rangeOfQuery(req.query);
   if (r.error) return res.status(400).json({ error: r.error });
@@ -1249,6 +1255,7 @@ router.get('/kpi-report', requirePerm(null, 'hrms', 'Attendance & Time', 'export
       hrSetTimes: iv.hrSet,
     };
   };
+  const fullHours = Number(cfg.fullDayHours ?? 8);
   const all = [];
   rep.employees.forEach((e) => {
     (rep.rowsOf.get(e.id) || []).forEach((d) => {
@@ -1274,6 +1281,10 @@ router.get('/kpi-report', requirePerm(null, 'hrms', 'Attendance & Time', 'export
         // every raw punch of the day, all sources (utils/punchSources.js)
         punchList: d.punchList || [], sourceCounts: d.sourceCounts || { web: 0, biometric: 0, pulse: 0, hr: 0 },
         ...punchFactsOf(e, d),
+        // EARLY LOGOUT filter: left before their time, whether the day counts in full (the free one) or as a half day.
+        leftEarly: !!(d.earlyLogout || d.shortHours || d.status === 'Early Logout'),
+        // WORKING HOURS filter: first in to last out, break included. Not judged: no check-out yet, or a week off / holiday worked.
+        hoursBand: hoursBandOf(d, fullHours),
         _day: bk === 'halfDay' ? d : null,
       });
     });
@@ -1346,7 +1357,10 @@ router.get('/kpi-report', requirePerm(null, 'hrms', 'Attendance & Time', 'export
   const kpi = !tile && KPI_CARD_KEYS.includes(String(req.query.kpi || '')) ? String(req.query.kpi) : '';
   const part = (tile || kpi) ? String(req.query.part || '') : '';
   const halfState = tile === 'halfDay' ? String(req.query.leave || '') : '';
-  const list = rows.filter((x) => (tile ? tileRowMatches(x, tile, note, part) : kpiRowMatches(x, kpi, part)) && (!halfState || x.halfLeave === halfState) && (!lateQ || x.lateState === lateQ))
+  const hoursQ = ['full', 'short'].includes(String(req.query.hours || '')) ? String(req.query.hours) : '';
+  const earlyQ = String(req.query.early || '') === '1';
+  const list = rows.filter((x) => (tile ? tileRowMatches(x, tile, note, part) : kpiRowMatches(x, kpi, part)) && (!halfState || x.halfLeave === halfState) && (!lateQ || x.lateState === lateQ)
+    && (!hoursQ || x.hoursBand === hoursQ) && (!earlyQ || x.leftEarly))
     .sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name));
   const noDataDates = [...new Set(rows.filter((x) => x.kpi === 'noData').map((x) => x.date))].sort();
 
@@ -1358,13 +1372,14 @@ router.get('/kpi-report', requirePerm(null, 'hrms', 'Attendance & Time', 'export
     const data = list.map((x) => [x.name, x.employeeCode, x.department, x.date, x.weekday, t12(x.checkIn), t12(x.checkOut), x.workedText || '', x.howText || '', x.hours ?? '',
       TILE_LABEL[x.tile] || x.kpiLabel, x.noteText || '', x.session === 'First half' ? '1st half' : x.session === 'Second half' ? '2nd half' : '', x.halfLeaveText ? `${x.halfLeaveText.replace('Half day leave: ', '')}${x.halfLeaveHalf ? ` (${x.halfLeaveHalf})` : ''}` : '', x.halfLeaveBy || '', x.lateDay ? 'Yes' : '', x.lateDay ? (x.latePermissionText || 'Not explained') : '', x.workedOnOff ? 'Yes' : '', x.reason,
       x.designation, x.workLocation, x.punchCount, x.punchTimesText, x.intervalText]);
-    const tagKey = tile ? (note ? dayKpi.NOTE_LABEL[note] : TILE_LABEL[tile]) : (kpi ? dayKpi.KPI_LABEL[kpi] : '');
+    const picked = tile ? (note ? dayKpi.NOTE_LABEL[note] : TILE_LABEL[tile]) : (kpi ? dayKpi.KPI_LABEL[kpi] : '');
+    const tagKey = [picked, earlyQ ? 'Early logout' : '', hoursQ ? (hoursQ === 'full' ? `${fullHours} hours or more` : `less than ${fullHours} hours`) : ''].filter(Boolean).join(' ');
     const tag = `${tagKey ? `${tagKey.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-` : ''}${from === to ? from : `${from}_to_${to}`}`;
     return sendTabular(res, format, `attendance-${tag}`, headers, data, 'Attendance');
   }
   res.json({
     from, to, today: rep.today, single: from === to,
-    rule: { start: dayKpi.clock(p.start), end: dayKpi.clock(p.end), split: dayKpi.clock(p.split), early: dayKpi.clock(p.early), late: dayKpi.clock(toMinutes(cfg.graceTime)), rulesFrom: cfg.attendanceRulesFrom || '' },
+    rule: { start: dayKpi.clock(p.start), end: dayKpi.clock(p.end), split: dayKpi.clock(p.split), early: dayKpi.clock(p.early), late: dayKpi.clock(toMinutes(cfg.graceTime)), rulesFrom: cfg.attendanceRulesFrom || '', fullHours, fullFrom: cfg.fullDayByHoursFrom || '' },
     people: people(rows), headcount: rows.length, workingDays: rows.filter((x) => x.tile !== 'offDay').length, workedOnOff: rows.filter((x) => x.workedOnOff).length, cards, parts, tiles, notes, tileNotes, lateStates, tile, note, kpi, part, total: list.length, rows: list, facets, noDataDates,
   });
 });

@@ -12,10 +12,13 @@
 // rule behind every attendance screen). Filters: Day / Week / Month, then
 // Department → Employee (cascading, with counts). Export to Excel is its own
 // button. Week offs and holidays are not cards (never Absent either).
+// Late coming · Early logout · Working hours (9 hours or more / less than 9) are
+// filters on this same screen, never tabs of their own (founder 2026-12-14).
 // ---------------------------------------------------------------------------
 import { useEffect, useRef, useState } from 'react';
 import api from '../../api';
-import { FacetSelect } from '../../components/ui/ListPageHeader.jsx';
+import { FacetSelect, PanelField } from '../../components/ui/ListPageHeader.jsx';
+import Combo from '../../components/Combo.jsx';
 import Pager, { usePaged } from '../../components/Pager.jsx';
 import ScrollTable from '../../components/ScrollTable.jsx';
 import { downloadFrom } from './MyAttendance.jsx';
@@ -132,6 +135,8 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
   const [q, setQ] = useState('');
   const [lateMin, setLateMin] = useState(''); // '' | '1'..'5': only the people late at least that many times
   const [late, setLate] = useState(null); // the late counts of the period below
+  const [early, setEarly] = useState(''); // '' | '1': only the days the person left early
+  const [hours, setHours] = useState(''); // '' | 'full' | 'short': the full-day hours done, or not
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -145,7 +150,7 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
     if (!preset) return;
     setMode('range');
     setCustom({ from: preset.from, to: preset.to });
-    setDept(''); setEmp(''); setHow(''); setSrc('');
+    setDept(''); setEmp(''); setHow(''); setSrc(''); setEarly(''); setHours('');
     setQ(preset.q || '');
     setPick({ kpi: preset.tile || '', part: '', note: '', leave: '' });
   }, [presetN]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -192,7 +197,19 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
     return true;
   };
   const s = q.trim().toLowerCase();
-  const list = rowsAll.filter((x) => match(x) && (!s || `${x.name} ${x.employeeCode} ${x.department} ${x.designation || ''}`.toLowerCase().includes(s)));
+  const isEarly = (x) => !early || !!x.leftEarly;
+  const isHours = (x) => !hours || x.hoursBand === hours;
+  const list = rowsAll.filter((x) => match(x) && isEarly(x) && isHours(x) && (!s || `${x.name} ${x.employeeCode} ${x.department} ${x.designation || ''}`.toLowerCase().includes(s)));
+  const fullHours = data?.rule?.fullHours || 9;
+  // each option is counted with the OTHER of the two filters on, like the other filters here
+  const earlyCount = rowsAll.filter((x) => x.leftEarly && isHours(x)).length;
+  const hoursCount = (band) => rowsAll.filter((x) => x.hoursBand === band && isEarly(x)).length;
+  const hoursName = hours === 'full' ? `${fullHours} hours or more` : hours === 'short' ? `Less than ${fullHours} hours` : '';
+  const dayFilterName = [early ? 'Early logout' : '', hoursName].filter(Boolean).join(' · ');
+  const scrollTo = (id) => setTimeout(() => { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80);
+  // choosing one of these two shows the day list (the late coming list is people, not days)
+  const pickDayFilter = (set, v) => { set(v); if (v) { setLateMin(''); scrollTo('att-kr-days'); } };
+  const clearDayFilters = () => { setEarly(''); setHours(''); };
   const lateAll = ((late && late.rows) || []).filter((x) => (!dept || x.department === dept) && (!emp || x.employeeId === emp));
   const lateOf = new Map(lateAll.map((x) => [x.employeeId, x]));
   const lateOptions = LATE_MINS.map((n) => ({ value: String(n), label: n === 1 ? 'Late at least once' : `Late ${n} or more times`, count: lateAll.filter((x) => x.late >= n).length }));
@@ -212,8 +229,8 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
   async function exportExcel() {
     setBusy(true); setSaved('');
     try {
-      const params = { from, to, ...(dept ? { department: dept } : {}), ...(emp ? { employeeId: emp } : {}), ...(how ? { how } : {}), ...(pick.kpi ? { tile: pick.kpi, ...(pick.note ? { note: pick.note } : {}), ...(pick.leave ? { leave: pick.leave } : {}), part: pick.part } : {}), format: 'xlsx' };
-      const tagName = pick.kpi ? (pick.note ? NOTE_NAME[pick.note] : NAME[pick.kpi]) : '';
+      const params = { from, to, ...(dept ? { department: dept } : {}), ...(emp ? { employeeId: emp } : {}), ...(how ? { how } : {}), ...(early ? { early } : {}), ...(hours ? { hours } : {}), ...(pick.kpi ? { tile: pick.kpi, ...(pick.note ? { note: pick.note } : {}), ...(pick.leave ? { leave: pick.leave } : {}), part: pick.part } : {}), format: 'xlsx' };
+      const tagName = [pick.kpi ? (pick.note ? NOTE_NAME[pick.note] : NAME[pick.kpi]) : '', dayFilterName].filter(Boolean).join(' ');
       const name = `attendance-${tagName ? `${tagName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-` : ''}${from === to ? from : `${from}_to_${to}`}.xlsx`;
       await downloadFrom('/attendance/kpi-report', params, name);
       setSaved(`Saved ${name}`);
@@ -307,10 +324,27 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
         <FacetSelect label="Employee" allLabel="Everyone" value={emp} onChange={(v) => { setEmp(v); setPick(noPick); }} options={data?.facets?.employeeId || []} loading={!data} />
         <FacetSelect label="Check-in method" allLabel="Any method" value={how} onChange={(v) => { setHow(v); setPick(noPick); }} options={data?.facets?.how || []} loading={!data} />
         {hasReport && (
-          <FacetSelect label="Late coming" allLabel="Everyone" total={data ? data.people : lateAll.length} value={lateMin} onChange={(v) => { setLateMin(v); setPick(noPick); if (v) setTimeout(() => { const el = document.getElementById('att-kr-late'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80); }} options={lateOptions} loading={!late}
+          <FacetSelect label="Late coming" allLabel="Everyone" total={data ? data.people : lateAll.length} value={lateMin} onChange={(v) => { setLateMin(v); setPick(noPick); if (v) { clearDayFilters(); scrollTo('att-kr-late'); } }} options={lateOptions} loading={!late}
             title={late ? `How many times each person came late, counted in ${late.label}. Approved, waiting and unexplained late comings all count.` : 'Late coming'} />
         )}
-        {(dept || emp || how || src || lateMin) && <button type="button" className="btn btn-sm att-kr-clear" onClick={() => { setDept(''); setEmp(''); setHow(''); setSrc(''); setLateMin(''); }}>Clear filters</button>}
+        {hasReport && data && (
+          <>
+            <PanelField label="Early logout">
+              <Combo value={early} onChange={(e) => pickDayFilter(setEarly, e.target.value)} aria-label="Early logout" title="Days the person left before their check-out time">
+                <option value="">{`Everyone (${rowsAll.length})`}</option>
+                <option value="1">{`Left early (${earlyCount})`}</option>
+              </Combo>
+            </PanelField>
+            <PanelField label="Working hours">
+              <Combo value={hours} onChange={(e) => pickDayFilter(setHours, e.target.value)} aria-label="Working hours" title={`First check-in to last check-out, break included. Days with no check-out and days worked on a week off or holiday are not counted.`}>
+                <option value="">{`Everyone (${rowsAll.length})`}</option>
+                <option value="full">{`${fullHours} hours or more (${hoursCount('full')})`}</option>
+                <option value="short">{`Less than ${fullHours} hours (${hoursCount('short')})`}</option>
+              </Combo>
+            </PanelField>
+          </>
+        )}
+        {(dept || emp || how || src || lateMin || early || hours) && <button type="button" className="btn btn-sm att-kr-clear" onClick={() => { setDept(''); setEmp(''); setHow(''); setSrc(''); setLateMin(''); clearDayFilters(); }}>Clear filters</button>}
       </div>
 
       <SourceFilter value={src} onChange={(v) => { setSrc(v); setPick(noPick); }} totals={data?.facets?.punchSource} />
@@ -324,6 +358,7 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
               Office {r.start} – {r.end} · 1st half {r.start} – {r.split} · 2nd half {r.split} – {r.end} ·
               {' '}Left {r.early} – {r.end} = <b>Early logout</b> ({r.early} sharp counts as early logout) · Left before {r.early} = <b>Half day</b> ·
               {' '}Came at / after {r.split} = <b>Half day (2nd half)</b> · Came after {r.late} = <b>Late</b> · No check-in and no leave / request = <b>Absent</b>
+              {r.fullFrom ? <> · From {fmtDay(r.fullFrom)}: under {r.fullHours} hours = <b>Half day</b> (one early logout a pay month is free)</> : null}
             </div>
           )}
           {data.noDataDates && data.noDataDates.length > 0 && (
@@ -335,7 +370,7 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
 
           <div className="att-kr-cards">
             <div className={`att-kr-card tone-navy head${!pick.kpi ? ' on' : ''}`}>
-              <button type="button" className="att-kr-main" onClick={() => { setPick(noPick); setLateMin(''); }} title="Everyone on the rolls in this period, with each person's status. Click to list them all.">
+              <button type="button" className="att-kr-main" onClick={() => { setPick(noPick); setLateMin(''); clearDayFilters(); }} title="Everyone on the rolls in this period, with each person's status. Click to list them all.">
                 <span className="v">{data.headcount}</span>
                 <span className="l">Headcount</span>
                 <span className="h">{data.single ? `${data.people} on the rolls — click to list all` : `${data.people} people × days — click to list all`}</span>
@@ -433,8 +468,8 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
           )}
           {!lateMin && <div className="att-kr-list" id="att-kr-days">
             <div className="att-kr-list-head">
-              <b>{listTitle}</b> <span className="small-muted">— {list.length} {list.length === 1 ? 'day' : 'days'} · {punchTotal.toLocaleString()} {punchTotal === 1 ? 'punch' : 'punches'}</span>
-              {pick.kpi && <button type="button" className="btn btn-sm" onClick={() => setPick(noPick)}>Show all days</button>}
+              <b>{dayFilterName ? (pick.kpi ? `${listTitle} · ${dayFilterName}` : dayFilterName) : listTitle}</b> <span className="small-muted">— {list.length} {list.length === 1 ? 'day' : 'days'}{dayFilterName && !data.single ? ` · ${new Set(list.map((x) => x.employeeId)).size} people` : ''} · {punchTotal.toLocaleString()} {punchTotal === 1 ? 'punch' : 'punches'}</span>
+              {(pick.kpi || dayFilterName) && <button type="button" className="btn btn-sm" onClick={() => { setPick(noPick); clearDayFilters(); }}>Show all days</button>}
               <input type="search" placeholder="Search name, ID, department, designation" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
             </div>
             <ScrollTable maxHeight="60vh">
@@ -470,7 +505,7 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
                     </tr>
                   ), openRow === `${x.employeeId}|${x.date}` && <tr key={`${x.employeeId}|${x.date}|d`}><td colSpan="12"><PunchDetails list={x.allPunches || x.punchList} /></td></tr>])}
                   {list.length === 0 && (
-                    <tr><td colSpan="12" className="att-kr-empty">{pick.kpi ? `No ${(pick.note ? NOTE_NAME[pick.note] : NAME[pick.kpi]).toLowerCase()} days in this period.` : 'Nobody is on the rolls in this period.'}</td></tr>
+                    <tr><td colSpan="12" className="att-kr-empty">{dayFilterName ? `No days match "${dayFilterName}" in this period.` : pick.kpi ? `No ${(pick.note ? NOTE_NAME[pick.note] : NAME[pick.kpi]).toLowerCase()} days in this period.` : 'Nobody is on the rolls in this period.'}</td></tr>
                   )}
                 </tbody>
               </table>
