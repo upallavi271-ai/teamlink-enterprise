@@ -191,8 +191,8 @@ function EditAssetModal({ asset, categories, onClose, onSaved }) {
 
 // ONE SCREEN (founder 2026-12-14: "not so many asset tabs - as few as possible, everything on one screen"). The eleven
 // "Key Features" screens are gone: each asset's row carries Assign / Transfer and Details (return, repair, edit, retire,
-// barcode, purchase and warranty, history); waiting requests sit above the list; SIM & connections and the asset report
-// open in place under it.
+// barcode, purchase and warranty, history); waiting requests sit above the list; SIM & connections opens in place under
+// it. The asset report has its own tab (founder, the same day: "assets report another tab i want").
 export default function Assets() {
   const { user } = useAuth();
   // isHR here DRAWS WRITE CONTROLS, so it asks the write permission and not
@@ -215,6 +215,7 @@ export default function Assets() {
   const [af, setAf] = useState(EMPTY_ASSET_FILTERS);
   const [rf, setRf] = useState(EMPTY_REQUEST_FILTERS);
   const [openId, setOpenId] = useState(null); // the asset whose Details are open under its row
+  const [part, setPart] = useState('assets'); // the two tabs: 'assets' | 'report'
   const [sort, setSort] = useState('new');
   const [adding, setAdding] = useState(false);
   const [allocating, setAllocating] = useState(null);
@@ -406,6 +407,27 @@ export default function Assets() {
 
   return (
     <div>
+      <div className="tabs" role="tablist" aria-label="Assets">
+        {[['assets', 'Assets'], ['report', 'Asset report']].map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={part === k} className={`tab-btn${part === k ? ' active' : ''}`} onClick={() => setPart(k)}>{label}</button>
+        ))}
+      </div>
+
+      {part === 'report' && (
+        <>
+          <Panel style={{ marginBottom: 14 }}>
+            <PanelHead title="By Category" />
+            {Object.keys(byCat).length === 0
+              ? <EmptyMini>No assets yet.</EmptyMini>
+              : Object.keys(byCat).map((c) => <AssignRow key={c}><span>{c}</span><b>{byCat[c]}</b></AssignRow>)}
+          </Panel>
+          {/* hrms-24 §6 — the filterable, exportable asset report. */}
+          <AssetReport />
+        </>
+      )}
+
+      {part === 'assets' && (
+        <>
       {/* hrms-24 §1 / §9 — the date and department filter and the number cards:
           now, and what was assigned and returned inside the range, in this
           login's scope. No charts under them (founder 2026-12-14). */}
@@ -492,17 +514,8 @@ export default function Assets() {
       <Fold id="sim" title="SIM & connections (vendor)" hint="The company's numbers and the requests to the telecom vendor">
         <SimConnections canEdit={isHR || canEdit} />
       </Fold>
-
-      <Fold id="report" title="Asset report and export" hint="Filter the register, then export exactly what you see">
-        <Panel style={{ marginBottom: 14 }}>
-          <PanelHead title="By Category" />
-          {Object.keys(byCat).length === 0
-            ? <EmptyMini>No assets yet.</EmptyMini>
-            : Object.keys(byCat).map((c) => <AssignRow key={c}><span>{c}</span><b>{byCat[c]}</b></AssignRow>)}
-        </Panel>
-        {/* hrms-24 §6 — the filterable, exportable asset report. */}
-        <AssetReport />
-      </Fold>
+        </>
+      )}
     </div>
   );
 }
