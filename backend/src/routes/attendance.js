@@ -697,11 +697,20 @@ router.delete('/wfh/:id', async (req, res, next) => {
 // ---- Attendance policy (grace time, half/full day thresholds) ----
 
 // HrConfig + the working-day / session / early-logout / sandwich settings
-// kept beside it (utils/attendancePolicy.js), as one object.
+// kept beside it (utils/attendancePolicy.js), as one object. payLateRule is the
+// Late coming rule salary uses this pay month, for the plain-words rules on the
+// Attendance Policies screen (founder 2026-12-14).
+async function policyView(config) {
+  const PC = require('../utils/payrollCycle'); // eslint-disable-line global-require
+  const settings = await PC.getSettings();
+  const pay = PC.monthOfDate(localDate(), settings.cycle);
+  const rule = pay ? PC.lateRuleFor(pay.months[pay.months.length - 1], settings.late) : null;
+  return { ...(await attendancePolicy.withExtras(config)), payLateRule: rule && rule.active ? { every: rule.every, days: rule.days } : null };
+}
 router.get('/policy', async (req, res) => {
   let config = await prisma.hrConfig.findFirst();
   if (!config) config = await prisma.hrConfig.create({ data: { graceTime: attendancePolicy.LATE_AFTER, weeklyOffDays: attendancePolicy.WEEKLY_OFF } });
-  res.json(await attendancePolicy.withExtras(config));
+  res.json(await policyView(config));
 });
 
 router.put('/policy', require('../utils/internalHr').blockRoute('settings'), requirePerm(null, 'hrms', 'Attendance & Time', 'configure'), async (req, res) => {
@@ -748,7 +757,7 @@ router.put('/policy', require('../utils/internalHr').blockRoute('settings'), req
     },
   });
   await logAudit({ userId: req.user.id, action: 'Attendance policy updated', entity: 'HrConfig', entityId: updated.id, toValue: extraChanged.length ? `changed: ${extraChanged.join(', ')}` : undefined });
-  res.json(await attendancePolicy.withExtras(updated));
+  res.json(await policyView(updated));
 });
 
 // ---- Device punches --------------------------------------------------------

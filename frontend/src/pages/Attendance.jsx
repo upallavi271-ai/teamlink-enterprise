@@ -25,6 +25,7 @@ import { RangeBar, ScrollTable, matchesKpi, fmtDay, clock12, localToday, BUCKET_
 import { DayStatus } from './attendance/MyAttendance.jsx';
 import NotifySettings from './attendance/NotifySettings.jsx';
 import CheckinSettings from './attendance/CheckinSettings.jsx';
+import PolicyRules from './attendance/PolicyRules.jsx';
 import FaceReview from './attendance/FaceReview.jsx'; // web check-ins today + face check review
 import WorkFromHome from './attendance/WorkFromHome.jsx'; // Super Admin: who works from home (their working days read Present)
 import './attendance/checkin-flow.css';
@@ -798,6 +799,7 @@ function MethodsTab({ canEdit, canAssign, canAlerts }) {
       {policy && (
         <PanelPad>
           <h3 style={{ fontSize: 14, marginBottom: 10 }}>Attendance Policies</h3>
+          {!policy.attendanceRulesFrom && <PolicyRules policy={policy} />}
           <div className="field">
             <label>Late coming: a check-in after this time is Late</label>
             <input type="time" disabled={!canEdit} defaultValue={policy.graceTime} onBlur={(e) => save({ graceTime: e.target.value })} />
@@ -849,10 +851,11 @@ function MethodsTab({ canEdit, canAssign, canAlerts }) {
           <div className="small-muted" style={{ fontSize: 11.5 }}>
             Late days beyond the free allowance become half-day cuts in the monthly report. Payroll can count late arrivals another way (Payroll policy, Late coming: for example every 3 late arrivals = 1 LOP day).
             {' '}First half {policy.workStartTime}–{policy.halfDaySplit}, second half {policy.halfDaySplit}–{policy.workEndTime}.
-            {' '}Leaving between {policy.earlyLogoutFrom || '17:00'} and {policy.workEndTime} is an <b>Early Logout</b> ({policy.earlyLogoutFrom || '17:00'} sharp counts as early logout).
-            {' '}Leaving before {policy.earlyLogoutFrom || '17:00'}, or coming at / after {policy.halfDaySplit}, is a <b>Half Day</b>.
-            {' '}No check-in and no leave or request is <b>Absent</b>.
-            {!policy.attendanceRulesFrom && <> The minimum hours above are the old rule — payroll still uses them until the new rule is switched on for pay.</>}
+            {policy.attendanceRulesFrom && <>
+              {' '}Leaving between {policy.earlyLogoutFrom || '17:00'} and {policy.workEndTime} is an <b>Early Logout</b> ({policy.earlyLogoutFrom || '17:00'} sharp counts as early logout).
+              {' '}Leaving before {policy.earlyLogoutFrom || '17:00'}, or coming at / after {policy.halfDaySplit}, is a <b>Half Day</b>.
+              {' '}No check-in and no leave or request is <b>Absent</b>.
+            </>}
           </div>
         </PanelPad>
       )}
