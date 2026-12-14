@@ -220,6 +220,9 @@ export default function ClientHome() {
                   <div className="cpx-bar-track"><span className="cpx-bar-fill" style={{ width: `${x.pct}%`, background: x.done >= x.quota ? '#15803d' : '#0a74bd' }} /></div>
                 </div>
               ))}
+              {(plan.services || []).map((x) => (
+                <div key={x.item} className="cpx-prog"><div className="cpx-prog-top"><span>{x.label}</span><b style={{ color: x.done ? '#15803d' : '#64748b' }}>{x.done ? '✓ Done' : 'Not yet'}</b></div></div>
+              ))}
               <div className="cpx-meta" style={{ marginTop: 6 }}>These numbers are counted by TeamLink from the work approved for you.</div>
               <div className="cpl"><ServicesList items={plan.includes} /></div>
             </div>

@@ -136,6 +136,7 @@ function ClientsTab({ cat, toast, onAudit }) {
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const add = async () => { setBusy(true); try { const made = await omni.post('/gs/marketing/services/plans', { ...form, months: Number(form.months) }); setForm(null); toast(noLogin !== null ? 'Client added: give them a login below' : 'Client added'); await load(); again(); if (noLogin !== null && made && made.plan && made.plan.id) setPhone({ id: made.plan.id, clientName: made.plan.clientName }); } catch (e) { toast(errOf(e, 'It could not be saved.')); } finally { setBusy(false); } };
   const count = async (r, item, delta) => { try { await omni.post(`/gs/marketing/services/plans/${r.id}/delivery`, { month, item, delta }); await load(); } catch (e) { toast(errOf(e, 'It could not be counted.')); } };
+  const tick = async (r, item, done) => { try { await omni.post(`/gs/marketing/services/plans/${r.id}/delivery`, { month, item, count: done ? 1 : 0 }); await load(); } catch (e) { toast(errOf(e, 'It could not be saved.')); } };
   const setStatus = async (r, status) => { try { await omni.put(`/gs/marketing/services/plans/${r.id}`, { status }); await load(); again(); } catch (e) { toast(errOf(e, 'It could not be changed.')); } };
   return (
     <div>
@@ -178,6 +179,14 @@ function ClientsTab({ cat, toast, onAudit }) {
                 <span style={{ display: 'flex', gap: 6, alignItems: 'center', whiteSpace: 'nowrap' }}><TinyBtn aria-label={`one less ${p.label}`} disabled={p.manual <= 0} title={p.manual <= 0 ? 'Nothing was added by hand to take away' : undefined} onClick={() => count(r, p.item, -1)}>−</TinyBtn><b>{p.done}</b> of {p.quota}<TinyBtn aria-label={`one more ${p.label}`} onClick={() => count(r, p.item, 1)}>＋</TinyBtn>{p.over ? <Tag title="More than the plan">+{p.over} extra</Tag> : null}</span>
               </div>
             ))}
+            {(r.services || []).length ? (
+              <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center', margin: '10px 0 2px', fontSize: 13 }}>
+                <b>Done in {month}:</b>
+                {r.services.map((x) => (
+                  <label key={x.item} style={{ display: 'inline-flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}><input type="checkbox" checked={!!x.done} onChange={(e) => tick(r, x.item, e.target.checked)} />{x.label}</label>
+                ))}
+              </div>
+            ) : null}
             {(r.autoItems || []).length ? (
               <details style={{ marginTop: 6 }}>
                 <summary style={{ cursor: 'pointer', fontSize: 12.5 }}>Work counted by itself in {month} ({r.progress.reduce((a, p) => a + (p.auto || 0), 0)}{r.autoItems.length < r.progress.reduce((a, p) => a + (p.auto || 0), 0) ? `, the first ${r.autoItems.length} listed` : ''})</summary>

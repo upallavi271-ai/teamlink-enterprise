@@ -64,6 +64,30 @@ const admin = { id: 'u-admin', name: 'Test Admin', role: 'SUPER_ADMIN', atsRole:
   assert.ok((await CS.createPlan(admin, { clientName: '', plan: 'basic', months: 3 })).error && (await CS.createPlan(admin, { clientName: 'X', plan: 'basic', months: 3, startDate: 'tomorrow' })).error && (await CS.createPlan(admin, { clientName: 'X', plan: 'diamond', months: 3 })).error, 'bad input refused');
   console.log('PASS clients: price kept at the start, quantities per plan, counted by month, over-delivery shown, never below 0, plan change, ended plans, bad input refused');
 
+  // 4b. services without a number (2026-12-14): ticked "done" by the team for a month, never part of the delivered percentage
+  {
+    const R = require('../src/marketing/monthlyReport');
+    const t = (await CS.createPlan(admin, { clientName: 'Ticks Test School', plan: 'growth', months: 3, startDate: '2026-11-01' })).plan;
+    assert.deepEqual(t.services, [{ item: 'seo', label: 'Basic SEO', done: false }, { item: 'aeoGeo', label: 'Basic AEO & GEO', done: false }]);
+    const done = (x) => x.services.map((v) => v.done);
+    let v = (await CS.setDelivery(admin, t.id, { month: '2026-11', item: 'seo', count: 1 })).plan; assert.deepEqual(done(v), [true, false]);
+    assert.equal(v.progress.length, 4, 'a tick adds no counted line');
+    assert.equal((await CS.listPlans(admin, { month: '2026-11' })).items.find((x) => x.id === t.id).deliveredPct, 0, 'a tick does not change the percentage');
+    assert.deepEqual(done((await CS.getPlan(admin, t.id, '2026-12')).plan), [false, false], 'each month is ticked on its own');
+    assert.ok((await CS.setDelivery(admin, t.id, { month: '2026-11', item: 'seo', count: 2 })).error && (await CS.setDelivery(admin, t.id, { month: '2026-11', item: 'seo', delta: 1 })).error, 'done or not done only');
+    assert.ok((await CS.setDelivery(admin, t.id, { month: '2026-11', item: 'linkedinShorts', count: 1 })).error, 'a service the plan does not have is refused');
+    const mine = await CS.forClient('ticks test school', '2026-11'); assert.deepEqual(done(mine), [true, false]); assert.ok(!('pricePaid' in mine) && !('notes' in mine));
+    const built = (await R.build(admin, t.id, '2026-11')).report;
+    assert.ok(built.text.includes('- Basic SEO: Done') && built.text.includes('- Basic AEO & GEO: Not yet') && built.html.includes('Other services in the plan'), built.text);
+    assert.ok(built.improve.includes("Still to do for this month's plan: Basic AEO & GEO."), JSON.stringify(built.improve));
+    v = (await CS.setDelivery(admin, t.id, { month: '2026-11', item: 'seo', count: 0 })).plan; assert.deepEqual(done(v), [false, false], 'a tick can be taken off');
+    v = (await CS.updatePlan(admin, t.id, { plan: 'premium' })).plan; assert.deepEqual(v.services.map((x) => x.item), ['seo', 'aeoGeo', 'linkedinShorts', 'leadsReport']);
+    v = (await CS.updatePlan(admin, t.id, { plan: 'basic' })).plan; assert.deepEqual(v.services, []);
+    assert.ok((await CS.setDelivery(admin, t.id, { month: '2026-11', item: 'seo', count: 1 })).error, 'Basic has no SEO to tick');
+    assert.ok(!(await R.build(admin, t.id, '2026-11')).report.text.includes('Basic SEO'), 'no section when the plan has no such service');
+    console.log('PASS service ticks: Growth 2, Premium 4, Basic none; per month, on and off, not counted in the percentage, seen by the client and in the report');
+  }
+
   // 5. saved audits
   assert.ok((await CS.saveAudit(admin, { clientName: 'Plan Test Hospital', answers: {} })).error && (await CS.saveAudit(admin, { clientName: '', answers: prof })).error, 'an empty audit or no client is refused');
   const sv = await CS.saveAudit(admin, { clientName: 'Plan Test Hospital', planId: p.id, answers: { ...prof, junk: 'yes' } }); assert.ok(sv.audit, JSON.stringify(sv));

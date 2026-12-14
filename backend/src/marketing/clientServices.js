@@ -53,6 +53,11 @@ const PLANS = {
     includes: ['16 social media posts', '8 AI Reels', '12 stories', '12 Google Business Profile posts', 'Advanced SEO', '4 SEO blogs', 'Advanced AEO & GEO', 'LinkedIn and YouTube Shorts content', 'Lead tracking and detailed report'],
   },
 };
+// Plan services that have no number (2026-12-14): the team ticks each one "done" for a month. A tick is kept like a count (0 or 1) in the delivery table; it is never part of the delivered percentage.
+const SERVICES = {
+  growth: [{ key: 'seo', label: 'Basic SEO' }, { key: 'aeoGeo', label: 'Basic AEO & GEO' }],
+  premium: [{ key: 'seo', label: 'Advanced SEO' }, { key: 'aeoGeo', label: 'Advanced AEO & GEO' }, { key: 'linkedinShorts', label: 'LinkedIn and YouTube Shorts content' }, { key: 'leadsReport', label: 'Lead tracking and detailed report' }],
+};
 // What each plan includes, and the three side by side, are the company's plans poster of 11 Dec 2026 (shorter than the services document: the poster wins). Below: what is charged separately.
 const COMPARISON = [
   ['Social media posts', '8', '12', '16'], ['AI Reels', '2', '4', '8'], ['Stories', '4', '8', '12'], ['Google Business Profile posts', '4', '8', '12'],
@@ -215,6 +220,10 @@ function progress(planKey, rows, auto) { // what is delivered against what the p
   const p = PLANS[planKey]; const hand = Object.fromEntries(rows.map((r) => [r.item, S.num(r.count)])); const a = auto || {};
   return ITEMS.filter((i) => p && p.quotas[i.key] > 0).map((i) => { const q = p.quotas[i.key]; const man = hand[i.key] || 0; const au = AUTO_ITEMS.includes(i.key) ? S.num(a[i.key]) : 0; const d = man + au; return { item: i.key, label: i.label, quota: q, done: d, left: Math.max(0, q - d), over: Math.max(0, d - q), pct: Math.min(100, Math.round((d / q) * 100)), manual: man, auto: au, counted: AUTO_ITEMS.includes(i.key) ? 'work' : 'hand' }; });
 }
+function serviceTicks(planKey, rows) { // the plan's services without a number, each with whether the team ticked it for that month
+  const on = new Set(rows.filter((r) => S.num(r.count) > 0).map((r) => r.item));
+  return (SERVICES[planKey] || []).map((x) => ({ item: x.key, label: x.label, done: on.has(x.key) }));
+}
 function cleanPlanBody(b, old) {
   const o = old || {}; const out = {};
   out.clientName = S.clip(b.clientName != null ? b.clientName : o.clientName, 120); if (!out.clientName) return { error: 'Write the client name.', status: 400 };
@@ -254,15 +263,15 @@ async function listPlans(u, o = {}) {
   const rows = (await S.q(`SELECT * FROM "${TP}" ORDER BY createdAt DESC LIMIT 500`)).filter((r) => mayDept(u, r.department)).filter((r) => !o.status || r.status === o.status);
   const month = okMonth(o.month) ? o.month : istMonth();
   const items = [];
-  for (const r of rows) { const p = rowOut(r); const au = await autoCounts(r.clientName, month); const pr = progress(r.plan, await deliveryRows(r.id, month), au); const quota = pr.reduce((a, x) => a + x.quota, 0); const done = pr.reduce((a, x) => a + Math.min(x.done, x.quota), 0); items.push({ ...p, month, deliveredPct: quota ? Math.round((done / quota) * 100) : 0, progress: pr, autoItems: au.items }); } // eslint-disable-line no-await-in-loop
+  for (const r of rows) { const p = rowOut(r); const au = await autoCounts(r.clientName, month); const dr = await deliveryRows(r.id, month); const pr = progress(r.plan, dr, au); const quota = pr.reduce((a, x) => a + x.quota, 0); const done = pr.reduce((a, x) => a + Math.min(x.done, x.quota), 0); items.push({ ...p, month, deliveredPct: quota ? Math.round((done / quota) * 100) : 0, progress: pr, services: serviceTicks(r.plan, dr), autoItems: au.items }); } // eslint-disable-line no-await-in-loop
   return { items, month, canWrite: A.has('mayAiMarketing')(u) };
 }
 async function getPlan(u, id, month) {
   if (!(await ensure())) return { error: 'The plans could not be opened.', status: 500 };
   const r = await mine(u, id); if (!r) return { error: 'That client plan was not found.', status: 404 };
   const m = okMonth(month) ? month : istMonth();
-  const au = await autoCounts(r.clientName, m);
-  return { plan: { ...rowOut(r), month: m, progress: progress(r.plan, await deliveryRows(id, m), au), autoItems: au.items, quote: quote(r.plan, S.num(r.months)), quotas: PLANS[r.plan].quotas } };
+  const au = await autoCounts(r.clientName, m); const dr = await deliveryRows(id, m);
+  return { plan: { ...rowOut(r), month: m, progress: progress(r.plan, dr, au), services: serviceTicks(r.plan, dr), autoItems: au.items, quote: quote(r.plan, S.num(r.months)), quotas: PLANS[r.plan].quotas } };
 }
 // What a CLIENT may see of its OWN plan (the signed-in "Social posts" login's dashboard, marketing/clientPhone.js dashboard()): the plan, the period, and what is delivered in the month against what
 // the plan promises. Found by the company name (the same rule as the rest of the client login). NO price, no notes, no team names, no contact details, nothing of another company.
@@ -272,10 +281,11 @@ async function forClient(clientName, month) {
   const r = (await S.q(`SELECT * FROM "${TP}" WHERE LOWER(TRIM(clientName)) = ? ORDER BY (status = 'active') DESC, createdAt DESC LIMIT 1`, name))[0]; if (!r) return null;
   const m = okMonth(month) ? month : istMonth();
   const p = rowOut(r); const def = PLANS[r.plan] || {};
-  const pr = progress(r.plan, await deliveryRows(r.id, m), await autoCounts(r.clientName, m));
+  const dr = await deliveryRows(r.id, m); const pr = progress(r.plan, dr, await autoCounts(r.clientName, m));
   return {
     key: r.plan, label: p.planLabel, suited: def.suited || '', includes: def.includes || [], months: p.months, startDate: p.startDate, endDate: p.endDate, daysLeft: p.daysLeft, state: p.renewal, month: m,
     progress: pr.map((x) => ({ item: x.item, label: x.label, quota: x.quota, done: x.done, over: x.over, pct: x.pct })),
+    services: serviceTicks(r.plan, dr),
   };
 }
 // every plan that is running, for the daily reminders (no department filter: the reminder goes to whoever started the plan)
@@ -287,10 +297,11 @@ async function activePlans() {
 async function setDelivery(u, id, b = {}) {
   if (!(await ensure())) return { error: 'The plans could not be opened.', status: 500 };
   const r = await mine(u, id); if (!r) return { error: 'That client plan was not found.', status: 404 };
-  const month = okMonth(b.month) ? b.month : istMonth(); const item = String(b.item || ''); if (!ITEMS.some((i) => i.key === item)) return { error: 'Pick what was delivered (posts, Reels, stories, GBP posts or blogs).', status: 400 };
+  const month = okMonth(b.month) ? b.month : istMonth(); const item = String(b.item || ''); const isService = (SERVICES[r.plan] || []).some((x) => x.key === item); if (!isService && !ITEMS.some((i) => i.key === item)) return { error: 'Pick what was delivered (posts, Reels, stories, GBP posts or blogs).', status: 400 };
   const cur = (await deliveryRows(id, month)).find((x) => x.item === item); const was = cur ? S.num(cur.count) : 0;
   let next = was; if (b.count != null) next = Math.round(Number(b.count)); else if (b.delta != null) next = was + Math.round(Number(b.delta));
   if (!Number.isFinite(next) || next < 0 || next > 999) return { error: 'The number must be between 0 and 999.', status: 400 };
+  if (isService && next > 1) return { error: 'A service is either done or not done.', status: 400 };
   if (cur) await S.run(`UPDATE "${TD}" SET count=?, updatedById=?, updatedAt=? WHERE planId=? AND month=? AND item=?`, next, u.id, Date.now(), id, month, item);
   else await S.run(`INSERT INTO "${TD}" (id, planId, month, item, count, updatedById, updatedAt) VALUES (?,?,?,?,?,?,?)`, S.newId('dlv'), id, month, item, next, u.id, Date.now());
   await logAudit({ userId: u.id, actorName: u.name, action: 'Omni-Channel AI Marketing: delivery counted', entity: TD, entityId: id, fromValue: String(was), toValue: `${item} ${month}: ${next}` });
