@@ -161,6 +161,9 @@ export default function LateComing({ isHR = false, canDecide = false }) {
   const [edit, setEdit] = useState(null);
   const canConfigure = can(user, 'hrms', 'hrms', 'Attendance & Time', 'configure');
   const seesCounts = canDecide || can(user, 'hrms', 'hrms', 'Attendance & Time', 'export');
+  // The Super Admin decides late comings and never asks for one: no "My late days" box on that screen (founder 2026-12-14: "remove this
+  // form"). Staff and Team Leads keep it; so does an employee login that was given Super Admin powers (hrSuper).
+  const superAdmin = !user?.hrSuper && (user?.role === 'SUPER_ADMIN' || user?.hrmsRole === 'SUPER_ADMIN');
 
   const load = () => api.get('/late-permissions').then((r) => setList(r.data)).catch(() => setList([]));
   const loadMine = (days) => {
@@ -176,11 +179,11 @@ export default function LateComing({ isHR = false, canDecide = false }) {
   }, []);
   // Only people who still work here (server side: Exited / Relieved / Terminated / Inactive / Exit Process and switched-off logins never appear), narrowed by department.
   useEffect(() => {
-    if (!(isHR && canDecide)) return;
+    if (!(isHR && canDecide) || superAdmin) return;
     api.get('/late-permissions/people', { params: pickDept ? { department: pickDept } : {} })
       .then((r) => { setPeople(r.data.people || []); setPeopleDepts(r.data.departments || []); })
       .catch(() => { setPeople([]); setPeopleDepts([]); });
-  }, [isHR, canDecide, pickDept]);
+  }, [isHR, canDecide, superAdmin, pickDept]);
 
   const afterSend = () => { load(); loadMine(); };
 
@@ -241,45 +244,47 @@ export default function LateComing({ isHR = false, canDecide = false }) {
       {seesCounts && <LateCounts />}
 
       {/* ---- the employee's own part: ONE clear button per late day ---- */}
-      <PanelPad>
-        <h3 style={{ fontSize: 14, marginBottom: 4 }}>My late days</h3>
-        <div className="small-muted" style={{ marginBottom: 10 }}>
-          Came after the office start time? Tell your approver why. You stay Present, and an approved late coming still counts for the late-coming pay rule. You can do this for today and the last {settings.pastDays} days.
-        </div>
-        {myLate && myLate.length > 0 && (
-          <div className="lp-mydays">
-            {myLate.map((d) => (
-              <div key={d.date} className="lp-myday">
-                <div><b>{dayName(d.date)}</b><div className="small-muted">You came at {t12(d.checkIn)}</div></div>
-                <button type="button" className="btn btn-primary" onClick={() => setDialog({ date: d.date, kind: 'Explain' })}>Tell why I was late</button>
-              </div>
-            ))}
+      {!superAdmin && (
+        <PanelPad>
+          <h3 style={{ fontSize: 14, marginBottom: 4 }}>My late days</h3>
+          <div className="small-muted" style={{ marginBottom: 10 }}>
+            Came after the office start time? Tell your approver why. You stay Present, and an approved late coming still counts for the late-coming pay rule. You can do this for today and the last {settings.pastDays} days.
           </div>
-        )}
-        {myLate && myLate.length === 0 && <div className="notice green">Nothing to explain. You have no unexplained late days in the last {settings.pastDays} days.</div>}
-        <div style={{ marginTop: 10 }}>
-          <button type="button" className="btn btn-sm" onClick={() => setDialog({ date: addDaysStr(todayStr(), 1), kind: 'Advance' })}>I will be late (tell in advance)</button>
-        </div>
-        {isHR && canDecide && (
-          <div className="lp-onbehalf">
-            <b>Add for somebody</b> <span className="small-muted">(HR, or a TL for their own team) — it says it was asked by you</span>
-            <div className="lp-onbehalf-row">
-              {peopleDepts.length > 1 && (
-                <Combo value={pickDept} onChange={(e) => { setPickDept(e.target.value); setForPerson({ ...forPerson, employeeId: '' }); }} aria-label="Department of the person">
-                  <option value="">All departments</option>
-                  {peopleDepts.map((d) => <option key={d.name} value={d.name}>{d.name} ({d.count})</option>)}
-                </Combo>
-              )}
-              <Combo value={forPerson.employeeId} onChange={(e) => setForPerson({ ...forPerson, employeeId: e.target.value })} aria-label="Person">
-                <option value="">{people.length ? 'Pick the person' : 'No active employees match'}</option>
-                {people.filter((p) => p.userId !== user?.id).map((p) => <option key={p.id} value={p.id}>{p.name} ({p.employeeCode})</option>)}
-              </Combo>
-              <input type="date" value={forPerson.date} max={todayStr()} onChange={(e) => setForPerson({ ...forPerson, date: e.target.value })} aria-label="Day" />
-              <button type="button" className="btn btn-sm" disabled={!forPerson.employeeId} onClick={() => setDialog({ date: forPerson.date, kind: 'Explain', employeeId: forPerson.employeeId, employeeName: (people.find((p) => p.id === forPerson.employeeId) || {}).name })}>Add</button>
+          {myLate && myLate.length > 0 && (
+            <div className="lp-mydays">
+              {myLate.map((d) => (
+                <div key={d.date} className="lp-myday">
+                  <div><b>{dayName(d.date)}</b><div className="small-muted">You came at {t12(d.checkIn)}</div></div>
+                  <button type="button" className="btn btn-primary" onClick={() => setDialog({ date: d.date, kind: 'Explain' })}>Tell why I was late</button>
+                </div>
+              ))}
             </div>
+          )}
+          {myLate && myLate.length === 0 && <div className="notice green">Nothing to explain. You have no unexplained late days in the last {settings.pastDays} days.</div>}
+          <div style={{ marginTop: 10 }}>
+            <button type="button" className="btn btn-sm" onClick={() => setDialog({ date: addDaysStr(todayStr(), 1), kind: 'Advance' })}>I will be late (tell in advance)</button>
           </div>
-        )}
-      </PanelPad>
+          {isHR && canDecide && (
+            <div className="lp-onbehalf">
+              <b>Add for somebody</b> <span className="small-muted">(HR, or a TL for their own team) — it says it was asked by you</span>
+              <div className="lp-onbehalf-row">
+                {peopleDepts.length > 1 && (
+                  <Combo value={pickDept} onChange={(e) => { setPickDept(e.target.value); setForPerson({ ...forPerson, employeeId: '' }); }} aria-label="Department of the person">
+                    <option value="">All departments</option>
+                    {peopleDepts.map((d) => <option key={d.name} value={d.name}>{d.name} ({d.count})</option>)}
+                  </Combo>
+                )}
+                <Combo value={forPerson.employeeId} onChange={(e) => setForPerson({ ...forPerson, employeeId: e.target.value })} aria-label="Person">
+                  <option value="">{people.length ? 'Pick the person' : 'No active employees match'}</option>
+                  {people.filter((p) => p.userId !== user?.id).map((p) => <option key={p.id} value={p.id}>{p.name} ({p.employeeCode})</option>)}
+                </Combo>
+                <input type="date" value={forPerson.date} max={todayStr()} onChange={(e) => setForPerson({ ...forPerson, date: e.target.value })} aria-label="Day" />
+                <button type="button" className="btn btn-sm" disabled={!forPerson.employeeId} onClick={() => setDialog({ date: forPerson.date, kind: 'Explain', employeeId: forPerson.employeeId, employeeName: (people.find((p) => p.id === forPerson.employeeId) || {}).name })}>Add</button>
+              </div>
+            </div>
+          )}
+        </PanelPad>
+      )}
 
       {error && <div className="notice red" style={{ margin: '10px 0' }}>{error}</div>}
       {info && <div className="notice green" style={{ margin: '10px 0' }}>{info}</div>}
