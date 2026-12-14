@@ -21,7 +21,7 @@ export const dates = (from, to) => (to && to !== from ? `${dm(from)} – ${dm(to
 const days = (n) => `${n} day${Number(n) === 1 ? '' : 's'}`;
 
 // hr === false: nobody holds HR on this leave's chain, so the Team Lead's approval is the one needed.
-const whoNeeded = (kind, hr) => (kind === 'sa' ? 'Super Admin' : hr === false ? 'Team Lead (no HR set for this department)' : 'Team Lead, then HR');
+const whoNeeded = (kind, hr, leadOnly) => (kind === 'sa' ? 'Super Admin' : leadOnly ? 'Team Lead' : hr === false ? 'Team Lead (no HR set for this department)' : 'Team Lead, then HR');
 
 // One approver of one request: who, and whether they approved, rejected, or are still to decide.
 export function Approval({ a }) {
@@ -39,13 +39,14 @@ export function Approval({ a }) {
 export function SplitNote({ split, currentId, onOpenPart }) {
   if (!split) return null;
   const { parts = [], months = [], limit, of, totalDays } = split;
-  const noHr = parts.some((p) => p.kind === 'tl' && p.hr === false);
+  const leadOnly = parts.some((p) => p.leadOnly); // the policy of 16 Dec 2026: no HR step
+  const noHr = parts.some((p) => p.kind === 'tl' && p.hr === false && !p.leadOnly);
   const saved = Math.max(0, Number(split.carried) || 0, ...months.map((m) => Number(m.carried) || 0)); // carry-forward days added to the Team Lead's days
   return (
     <div className="lvx-split" data-testid="split-note">
       <div>
         <b>{of > 1 ? `${days(totalDays)} leave in ${of} parts` : `${days(totalDays)} leave`}</b> ({dates(split.fromDate, split.toDate)}).
-        {' '}The first {days(limit)}{saved > 0 ? ` + ${days(saved)} carried forward` : ''} of leave in a pay month need the Team Lead{noHr ? '' : ' and then HR'}; every further day needs the Super Admin.
+        {' '}The first {days(limit)}{saved > 0 ? ` + ${days(saved)} carried forward` : ''} of leave in a pay month need the Team Lead{noHr || leadOnly ? '' : ' and then HR'}; every further day needs the Super Admin.
         {noHr && ' No HR approver is set for this department, so the Team Lead’s approval is enough for those days.'}
       </div>
       {months.map((m) => <div key={m.key} className="lvx-muted">Pay month {m.label} ({m.rangeText}): {days(m.usedBefore)} already applied before this leave{m.carried > 0 ? `, ${days(m.carried)} carried forward` : ''}.</div>)}
@@ -55,7 +56,7 @@ export function SplitNote({ split, currentId, onOpenPart }) {
           <div key={p.id} className={`lvx-part${p.id === currentId ? ' lvx-part-now' : ''}`}>
             <div className="lvx-part-head">
               <b>{of > 1 ? `Part ${p.part}: ` : ''}{dates(p.fromDate, p.toDate)} ({days(p.days)})</b>
-              <span className="lvx-muted">{whoNeeded(p.kind, p.hr)}</span>
+              <span className="lvx-muted">{whoNeeded(p.kind, p.hr, p.leadOnly)}</span>
               <Status>{p.status}</Status>
               {of > 1 && (p.id === currentId
                 ? <span className="lvx-chip lvx-chip-blue">On this screen</span>

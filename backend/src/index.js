@@ -843,6 +843,7 @@ const server = app.listen(PORT, () => {
   // Attendance: late-login / missing-punch alerts for TODAY only, never
   // backfilled (utils/attendanceAlerts.js; ATTENDANCE_ALERTS_INTERVAL_MS, default 5 min, 0 = off).
   require('./utils/attendanceAlerts').startSweep();
+  require('./utils/leaveDeadline').start(); // a leave not decided by its date is rejected (Leave Policy of 16 Dec 2026)
   require('./utils/faceReview').startSelfieSweep(); // web check-in selfies are deleted after the retention days (default 30)
   // Daily report e-mails (7 PM TL / weekly Manager) — does nothing until a
   // Super Admin switches them on; OFF by default (utils/dailyReportMail.js).

@@ -52,6 +52,16 @@ function pcNn2(n) { return Math.max(0, pcR2(n)); }
 function pcSum2(list) { return pcR2((list || []).reduce((a, x) => a + pcNn2(x), 0)); }
 function pcCeil(n) { return Math.ceil(Number((Number(n) || 0).toFixed(6))); }
 function pcCap(value, cap) { return Number(cap) > 0 ? Math.min(value, Number(cap)) : value; }
+// The part of a month's salary that is paid. Without rules.dayBasis: paid days / working days. With it (30, the Leave Policy of
+// 16 Dec 2026): each LOP day is 1/30; rules.partialMonth (joined / left inside the month) pays 1/30 for each day that counts.
+function pcShare(workingDays, daysLop, rules) {
+  const wd = Number(workingDays) || 0;
+  const lop = Math.max(0, Number(daysLop) || 0);
+  const basis = Number(rules && rules.dayBasis) || 0;
+  if (!basis) return wd > 0 ? (wd - lop) / wd : 1;
+  if (wd > 0 && lop >= wd) return 0;
+  return (rules.partialMonth ? Math.min(basis, Math.max(0, wd - lop)) : basis - Math.min(basis, lop)) / basis;
+}
 // PF AT THE LIMIT (founder 2026-11-27): Basic x pct% reaches the monthly cap (Basic Rs 25,000 and above at 12% / Rs 3,000)
 function pcPfAtLimit(basic, full, pct, cap) { return Number(cap) > 0 && Number(full) >= Number(cap) && (Number(basic) * (Number(pct) || 0)) / 100 >= Number(cap); }
 function pcSlab(slab, g) {
@@ -67,7 +77,7 @@ function payrollCalc(c, rules) {
   const stipend = R.payMode === 'Stipend';
   const workingDays = Math.max(0, Number(c.workingDays) || 0);
   const daysLop = Math.max(0, Math.min(workingDays, Number(c.daysLop) || 0));
-  const ratio = workingDays > 0 ? (workingDays - daysLop) / workingDays : 1;
+  const ratio = pcShare(workingDays, daysLop, R);
 
   const basic = stipend ? 0 : pcNn(c.basic);
   const hra = stipend ? 0 : pcNn(c.hra);
@@ -75,8 +85,8 @@ function payrollCalc(c, rules) {
   const specialAllowance = stipend ? 0 : pcNn(c.specialAllowance);
   const conveyance = stipend ? 0 : pcNn(c.conveyance);
   const baseGross = stipend ? pcNn(c.stipend) : basic + hra + bonus + specialAllowance + conveyance;
-  const perDay = workingDays > 0 ? baseGross / workingDays : 0;
-  const lopAuto = workingDays > 0 ? pcR0((baseGross * daysLop) / workingDays) : 0;
+  const perDay = R.dayBasis ? baseGross / R.dayBasis : (workingDays > 0 ? baseGross / workingDays : 0);
+  const lopAuto = R.dayBasis ? pcR0(baseGross * (1 - ratio)) : (workingDays > 0 ? pcR0((baseGross * daysLop) / workingDays) : 0);
   const lopDeduction = manual.lopDeduction ? pcNn(c.lopDeduction) : lopAuto;
 
   const incentive = pcNn(c.incentive);
@@ -147,8 +157,8 @@ function payrollCalcRegister(c, R) {
   const stipendMode = R.payMode === 'Stipend';
   const workingDays = Math.max(0, Number(c.workingDays) || 0);
   const daysLop = Math.max(0, Math.min(workingDays, Number(c.daysLop) || 0));
-  const ratio = workingDays > 0 ? (workingDays - daysLop) / workingDays : 1;
-  const earn = (full) => (workingDays > 0 ? pcR2((full * (workingDays - daysLop)) / workingDays) : full);
+  const ratio = pcShare(workingDays, daysLop, R);
+  const earn = (full) => (R.dayBasis ? pcR2(full * ratio) : (workingDays > 0 ? pcR2((full * (workingDays - daysLop)) / workingDays) : full));
 
   const basic = stipendMode ? 0 : pcNn2(c.basic);
   const hra = stipendMode ? 0 : pcNn2(c.hra);
@@ -159,7 +169,7 @@ function payrollCalcRegister(c, R) {
   const baseGross = stipendMode ? stipendFull : pcR2(basic + hra + bonus + specialAllowance + conveyance);
   const earnedBasic = earn(basic);
   const earnedBase = stipendMode ? earn(stipendFull) : pcR2(earnedBasic + earn(hra) + earn(bonus) + earn(specialAllowance) + earn(conveyance));
-  const perDay = workingDays > 0 ? baseGross / workingDays : 0;
+  const perDay = R.dayBasis ? baseGross / R.dayBasis : (workingDays > 0 ? baseGross / workingDays : 0);
   const lopAuto = pcR2(baseGross - earnedBase);
   const lopDeduction = manual.lopDeduction ? pcNn2(c.lopDeduction) : lopAuto;
 
@@ -254,4 +264,4 @@ function payrollCalcProblems(c, res, opts) {
 }
 // ---- END SHARED ----
 
-module.exports = { payrollCalc, payrollCalcProblems, PAYROLL_CALC_AUTO, PAYROLL_CALC_LIMIT, pcR2, pcPfAtLimit };
+module.exports = { payrollCalc, payrollCalcProblems, PAYROLL_CALC_AUTO, PAYROLL_CALC_LIMIT, pcR2, pcPfAtLimit, pcShare };

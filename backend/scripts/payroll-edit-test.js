@@ -103,7 +103,9 @@ async function setup() {
   await rowOf(e3.id, M_APPROVED, 'APPROVED', { approvedBy: 'ZZTEST', approvedAt: new Date() });
 }
 
+let policyBack = null;
 async function main() {
+  policyBack = await require('./lib/policy2027Off')(prisma); // the new leave policy has its own test
   await setup();
   console.log('--- calculate the open month (HR)');
   const calc = await http(S.hr, 'POST', '/payroll/calculate', { month: M_OPEN, employeeIds: [S.e1, S.e3] });
@@ -416,6 +418,7 @@ async function cleanup() {
 
 main().catch((e) => { fail += 1; console.error('ERROR', e); }).finally(async () => {
   await cleanup().catch((e) => console.error('cleanup error', e));
+  if (policyBack) await policyBack().catch(() => {});
   console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
   await prisma.$disconnect();
   process.exit(fail ? 1 : 0);

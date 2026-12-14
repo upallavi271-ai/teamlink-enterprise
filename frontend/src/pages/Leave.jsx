@@ -135,9 +135,9 @@ export function LeaveBalanceCards({ avail, picked, onPick }) {
           style={{ textAlign: 'left', border: `1px solid ${picked === t.type ? 'var(--navy)' : 'var(--line)'}`, borderTop: `3px solid ${t.limited && t.available <= 0 ? 'var(--red, #c0392b)' : 'var(--navy)'}`, borderRadius: 8, padding: '8px 10px', background: picked === t.type ? 'var(--navy-tint, #eef3fb)' : 'var(--paper-raised, #fff)', cursor: onPick ? 'pointer' : 'default' }}
         >
           <div style={{ fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--ink-faint)', fontWeight: 700 }}>{t.type}</div>
-          <div style={{ fontSize: 20, fontWeight: 600, lineHeight: 1.2 }}>{t.limited ? t.available : '∞'}</div>
+          <div style={{ fontSize: 20, fontWeight: 600, lineHeight: 1.2 }}>{t.limited ? <>{t.available}<span style={{ fontSize: 13, fontWeight: 500, color: 'var(--muted, #667)' }}>/{t.total}</span></> : '∞'}</div>
           <div style={{ fontSize: 11, color: 'var(--ink-soft)' }}>
-            {t.limited ? `${t.remaining} left of ${t.total}` : 'No limit'}{t.pending ? ` · ${t.pending} waiting` : ''}
+            {t.limited ? `${t.remaining} left of ${t.total}` : 'No limit'}{t.pending ? ` · ${t.pending} waiting` : ''}{t.noLeaveCut ? ` · ${t.noLeaveCut} cut (month with no leave)` : ''}
           </div>
         </button>
       ))}
@@ -371,13 +371,14 @@ function ApplyLeaveModal({ types, employees, isHR, canOverride, onClose, onSaved
       {preview && !allOff && (
         <div className="notice amber" style={{ display: 'block', marginBottom: 10, fontSize: 12.5 }} data-testid="split-preview">
           <b>Who will approve this leave.</b>
-          {preview.months.map((m) => <div key={m.key}>Pay month {m.rangeText}: {m.usedBefore} day(s) already applied. The first {preview.limit}{m.carried > 0 ? ` + ${m.carried} carried-forward day(s)` : ''} need the TL{preview.hrName ? ' and HR' : ''}.</div>)}
+          {preview.months.map((m) => <div key={m.key}>Pay month {m.rangeText}: {m.usedBefore} day(s) already applied. The first {preview.limit}{m.carried > 0 ? ` + ${m.carried} carried-forward day(s)` : ''} need the TL{preview.hrName && !preview.parts.some((p) => p.leadOnly) ? ' and HR' : ''}.</div>)}
           {preview.parts.map((p) => {
             const lead = preview.leadName ? `${isHR ? 'the TL' : 'your TL'} (${preview.leadName})` : '';
-            const hr = preview.hrName ? `HR (${preview.hrName})` : '';
+            const hr = preview.hrName && !p.leadOnly ? `HR (${preview.hrName})` : ''; // from 16 Dec 2026 the Team Lead alone
+            const atOnce = p.leadOnly && !isHR && /^sick\b/i.test(form.type); // Sick Leave is approved at once (leave policy)
             return (
               <div key={p.fromDate}>
-                {leaveDates(p.fromDate, p.toDate)} — {p.days} day{p.days === 1 ? '' : 's'}: <b>{p.kind === 'sa' || (!lead && !hr) ? 'the Super Admin' : [lead, hr].filter(Boolean).join(', then ')}</b>
+                {leaveDates(p.fromDate, p.toDate)} — {p.days} day{p.days === 1 ? '' : 's'}: <b>{p.kind === 'sa' || (!lead && !hr) ? 'the Super Admin' : (atOnce ? `approved at once${lead ? `; ${lead} is told` : ''}` : [lead, hr].filter(Boolean).join(', then '))}</b>
               </div>
             );
           })}
@@ -777,7 +778,7 @@ function DashboardTab({ user, isHR, canEditPolicy, canApprove, canConfigure, rel
                         ? `Off: the TL decides a leave of up to ${caps.splitApproval.limit} days; a longer one goes to HR / the Super Admin.`
                         : caps.splitApproval.blockedBy
                           ? `On, but doing nothing now. ${caps.splitApproval.blockedBy}`
-                          : `The first ${caps.splitApproval.limit} days of leave in a pay month need the Team Lead and then HR (STL and Manager only see them). Every further day of that month needs the Super Admin only. Carry-forward leave days saved from the earlier pay months are added to the Team Lead's days. A leave crossing the limit is split, and each part is approved or rejected on its own. A TL's own leave still goes to the Super Admin. The number is the TL Approval Rule limit below. Leaves already applied are not changed.`}
+                          : `The first ${caps.splitApproval.limit} days of leave in a pay month need the Team Lead (from 16 December 2026 the Team Lead alone; before that the Team Lead and then HR, plus saved carry-forward days). Every further day of that month needs the Super Admin only. A leave crossing the limit is split, and each part is approved or rejected on its own. A TL's own leave still goes to the Super Admin. The number is the TL Approval Rule limit below. Leaves already applied are not changed.`}
                     </span>
                   </span>
                   <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

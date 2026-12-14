@@ -33,6 +33,7 @@ const ANL = require('./absentNoLeave');
 const PEdit = require('./payrollEdit');
 const LR = require('./payrollLeaveRule'); // leave that is not approved + carry-forward leave (founder 2026-11-25)
 const LC = require('./payrollLeaveCarry'); // the unused monthly free leave day, saved until the leave year ends
+const P27 = require('./policy2027'); // the leave policy of 16 Dec 2026
 const { monthLabel } = require('./attendanceMath');
 const JD = require('./payrollJoinDays'); // joined inside the pay period: days before joining apart from LOP
 
@@ -59,7 +60,7 @@ function explainRows(rows, ctx) {
   const payable = (date) => policy.weekendsPaid || !offs.has(new Date(`${date}T00:00:00Z`).getUTCDay());
   const unmarkedUnpaid = policy.unmarkedDaysUnpaid !== false;
   const freeLate = Number(policy.freeLateArrivalsPerMonth || 0);
-  const paidLeave = Number(policy.paidLeaveDaysPerMonth || 0);
+  const paidLeave = ctx.policy27 ? 0 : Number(policy.paidLeaveDaysPerMonth || 0); // the policy of 16 Dec 2026 has no free day
   const considered = rows.filter((d) => !NOT_COUNTED_STATUSES.includes(d.status));
   const byDate = new Map();
   const part = (date) => {
@@ -125,8 +126,10 @@ function explainRows(rows, ctx) {
   // (same function again). Either rule on = the leave terms below come from it.
   const un = ctx.unRule && ctx.unRule.active ? ctx.unRule : null;
   const carryOn = !!(ctx.carryRule && ctx.carryRule.active);
-  if (un || carryOn) {
-    const alloc = LR.allocate(rows, { paidLeave, days: un ? un.days : null, carry: carryOn ? (ctx.carryIn || 0) : 0, rejected: un ? (ctx.rejectedSet || null) : null, unmarkedUnpaid });
+  if (un || carryOn || ctx.policy27) {
+    const alloc = ctx.policy27
+      ? P27.allocateRows(rows, ctx.opening, { days: un ? un.days : 2, rejected: ctx.rejectedSet || null, unmarkedUnpaid }) // paid from the balances
+      : LR.allocate(rows, { paidLeave, days: un ? un.days : null, carry: carryOn ? (ctx.carryIn || 0) : 0, rejected: un ? (ctx.rejectedSet || null) : null, unmarkedUnpaid });
     byDate.forEach((p) => { p.leaveCost = 0; p.leaveFree = 0; });
     if (un) considered.forEach((d) => { if (d.counted && LR.isLeavePending(d)) part(d.date).pending = 0; }); // their waiting part is priced again below
     alloc.byDate.forEach((a, date) => {
@@ -182,8 +185,8 @@ function absentWhy(row) {
 
 function unapprovedWhy(row, p, ctx) {
   return `${row.sandwichWaiting ? 'A weekly off or holiday between two leave days counts as leave (sandwich rule), and one of the two leaves is not approved. ' : 'A leave was applied but it is not approved by the time of payroll. '}`
-    + `Each such day counts ${ctx.unRule.days} LOP days (the same as absent with no leave applied).${p.free > 0 ? ` Part of it is the free leave day of the pay period (${ctx.paidLeave} a month), which is not cut.` : ''}`
-    + ' When the leave is approved and the payroll is calculated again, an approved leave costs 1 LOP day beyond the free day.';
+    + `Each such day counts ${ctx.unRule.days} LOP days (the same as absent with no leave applied).${!ctx.policy27 && p.free > 0 ? ` Part of it is the free leave day of the pay period (${ctx.paidLeave} a month), which is not cut.` : ''}`
+    + (ctx.policy27 ? ' A leave has to be approved by its date.' : ' When the leave is approved and the payroll is calculated again, an approved leave costs 1 LOP day beyond the free day.');
 }
 
 function pendingWhy(row) {
@@ -244,7 +247,9 @@ function reasonsOf(row, p, ctx) {
   if (p.leaveCost) {
     out.push({
       code: 'leave-beyond-allowance', days: p.leaveCost,
-      text: `${row.sandwich ? `${row.note || 'Sandwich leave'} (counted as leave). ` : `Approved ${kindOf(row) || 'paid'} leave. `}Only ${ctx.paidLeave} paid leave day(s) are allowed in a pay period. The allowance covers the earliest leave days; later leave days are unpaid.${usedBefore(row, p, ctx)}`,
+      text: ctx.policy27
+        ? `${row.sandwich ? `${row.note || 'Sandwich leave'} (counted as leave). ` : `Approved ${kindOf(row) || ''} leave. `}No paid leave is left for it: the month's 1 Casual or Sick is used and there is no Earned Leave balance, so it is loss of pay.`
+        : `${row.sandwich ? `${row.note || 'Sandwich leave'} (counted as leave). ` : `Approved ${kindOf(row) || 'paid'} leave. `}Only ${ctx.paidLeave} paid leave day(s) are allowed in a pay period. The allowance covers the earliest leave days; later leave days are unpaid.${usedBefore(row, p, ctx)}`,
     });
   }
   return out;
@@ -261,6 +266,7 @@ function notCountedNotes(row, p, ctx) {
   if (row.status === 'Holiday') notes.push({ kind: 'holiday', text: `Holiday${row.note ? ` (${row.note})` : ''}: not a working day.` });
   if (row.sandwichWaiting) notes.push({ kind: 'sandwich', text: `${row.note || 'Sandwich leave'}. The sandwich rule treats it as leave.` });
   else if (row.sandwich) notes.push({ kind: 'sandwich', text: `${row.note || 'Sandwich leave'}. The sandwich rule treats it as leave, and that leave is paid.` });
+  else if (ctx.policy27 && Number(row.leave) > 0 && p && p.leaveFree > 0) notes.push({ kind: 'leave', text: `Approved ${kindOf(row)} leave, paid from the leave balance (Leave Policy), so it is not cut.`.replace('  ', ' ') });
   else if (Number(row.leave) > 0 && p && p.carryUsed > 0 && p.leaveFree > 0) {
     // part free day, part saved day: both are said (it read as the free day alone before, founder 2026-12-11)
     notes.push({ kind: 'carry', text: `Current leave + Carry-forward saved leave. Approved ${kindOf(row)} leave: ${dayWord(p.leaveFree)} is this month's free leave day (current leave) and ${dayWord(p.carryUsed)} is paid from the carry-forward saved leave${savedFrom(ctx)}, so it is not cut.`.replace('  ', ' ') });
@@ -376,12 +382,14 @@ async function forEntry(entry, { desk = true } = {}) {
   const rows = days(emp);
   const workingDays = E.payrollWorkingDays(month, policy, cycle);
   const unRule = PC.unapprovedRuleFor(month, settings.unapproved);
-  const carryRule = PC.carryRuleFor(month, settings.carry);
+  const policy27 = await P27.appliesMonth(month);
+  const carryRule = policy27 ? { active: false } : PC.carryRuleFor(month, settings.carry);
+  const at = policy27 ? (await P27.ledgers([emp.id], month)).get(emp.id).months.get(month) : null;
   // the saved (carry-forward) leave days brought into this pay period: worked out for the screen whether or not pay uses them yet
   const carryInfo = (await LC.carryIn([emp], month, policy, settings)).get(emp.id) || { saved: 0, months: [] };
-  const awlCtx = (rule.active || unRule.active) ? await E.awlContext([emp], cycle) : null;
+  const awlCtx = (rule.active || unRule.active || policy27) ? await E.awlContext([emp], cycle) : null;
   const joinedOn = emp.dateOfJoining ? new Date(emp.dateOfJoining).toISOString().slice(0, 10) : null;
-  const ctx = { policy, workingDays, rule, awlCtx, employeeId: emp.id, joinedOn, lateRule: PC.lateRuleFor(month, settings.late), unRule, carryRule, carryIn: carryInfo.saved, rejectedSet: awlCtx ? (awlCtx.rejected.get(emp.id) || null) : null };
+  const ctx = { policy, workingDays, rule, awlCtx, employeeId: emp.id, joinedOn, lateRule: PC.lateRuleFor(month, settings.late), unRule, carryRule, carryIn: carryInfo.saved, rejectedSet: awlCtx ? (awlCtx.rejected.get(emp.id) || null) : null, policy27, opening: at ? at.before : null };
   const x = explainRows(rows, ctx);
   ctx.freeLate = x.freeLate; ctx.paidLeave = x.paidLeave;
   const req = await loadRequests(emp.id, cycle.from, cycle.to);

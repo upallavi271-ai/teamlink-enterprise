@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // ---------------------------------------------------------------------------
 // LEAVE POLICY OF 16 DEC 2026 - TEST (SANDBOX ONLY).
-//   TL_TEST_DB=rules-test.db node scripts/leave-policy-2027-test.js
+//   TL_TEST_DB=rules-test.db node scripts/leave-policy-2027-test.js            rules on the database
+//   TL_TEST_DB=rules-test.db node scripts/leave-policy-2027-test.js --api      + applying through the sandbox API (TL_API, :4011)
 // Late logins (3 allowed, every 4th = 1 LOP), 9 hours after a late login (else half day), Sunday-only sandwich. The days are
 // read as if it were 16 Jan 2027. ZZLP fixtures; removes every row it made. Refuses to run against dev.db.
 // ---------------------------------------------------------------------------
@@ -21,7 +22,7 @@ const D = require('../src/utils/attendanceDays');
 const PC = require('../src/utils/payrollCycle');
 const E = require('../src/utils/payrollEngine');
 
-const AS_OF = '2027-01-16'; // needs the 16th-to-15th payroll month and 9 full-day hours in the test database, as live has
+const AS_OF = '2027-02-16'; // needs the 16th-to-15th payroll month and 9 full-day hours in the test database, as live has
 const realLoad = D.loadDays;
 D.loadDays = (p, o) => realLoad(p, { asOf: AS_OF, ...o });
 
@@ -107,11 +108,175 @@ async function main() {
   ok(s('2026-12-20').sandwich && s('2026-12-20').status === 'On Leave', 'Saturday + Monday on leave: the Sunday counts', s('2026-12-20'));
   ok(s('2026-12-25').status === 'Holiday' && !s('2026-12-25').sandwich, 'a holiday between two leave days stays a holiday', s('2026-12-25'));
 
+  await balancesAndSalary();
+  await deadlineRule();
+  if (process.argv.includes('--api')) await applying();
+
   if (oldRow) await prisma.appSetting.upsert({ where: { key: PC.LATE_KEY }, update: { value: oldRow.value }, create: { key: PC.LATE_KEY, value: oldRow.value } });
   else await prisma.appSetting.deleteMany({ where: { key: PC.LATE_KEY } });
 }
 
+// ---------------------------------------------------------------------------
+const P27 = require('../src/utils/policy2027');
+const DL = require('../src/utils/leaveDeadline');
+const { pcShare } = require('../src/utils/payrollCalc');
+const typeRows = [];
+
+// the leave types as the live HRMS has them (CL 12 a year, SL 1 a month) plus Earned (12) and Planned Leave
+async function liveTypes() {
+  for (const t of [
+    { name: 'Casual Leave', code: 'CL', unit: 'yr', cap: 12 }, { name: 'Sick Leave', code: 'SL', unit: 'month', cap: 1 },
+    { name: 'Earned Leave', code: 'EL', unit: 'yr', cap: 12 }, { name: 'Planned Leave', code: 'PLANNED_LEAVE', unit: 'yr', cap: 0 },
+  ]) {
+    const had = await prisma.leaveType.findFirst({ where: { name: t.name } }); // eslint-disable-line no-await-in-loop
+    if (had) { typeRows.push(had); await prisma.leaveType.update({ where: { id: had.id }, data: { unit: t.unit, cap: t.cap, active: true } }); } // eslint-disable-line no-await-in-loop
+    else typeRows.push({ made: true, id: (await prisma.leaveType.create({ data: { ...t, active: true } })).id }); // eslint-disable-line no-await-in-loop
+  }
+}
+const approved = (e, type, date, extra = {}) => prisma.leaveRequest.create({ data: { employeeId: e.id, type, fromDate: date, toDate: date, days: 1, status: 'Approved', reason: 'ZZLP', decidedBy: 'ZZLP', decidedAt: new Date(), ...extra } });
+
+async function balancesAndSalary() {
+  console.log('Balances: 6 Casual, 6 Sick, 1 Earned a month; a month with no leave takes 1 Casual');
+  await liveTypes();
+  const idle = await newEmp('No leave');
+  const joiner = await newEmp('Joiner 16 Mar');
+  await prisma.employee.update({ where: { id: joiner.id }, data: { dateOfJoining: new Date('2027-03-16T00:00:00Z') } });
+  const cycle = { startDay: 16, effectiveFrom: '2000-01' };
+  const feb = (await P27.balanceViews([idle.id], 2027, { month: '2027-02', cycle })).get(idle.id);
+  ok(feb.casual.total === 6 && feb.casual.taken === 1 && feb.casual.noLeaveCut === 1, 'no leave in 16 Dec - 15 Jan: Casual reads 5 of 6', feb);
+  ok(feb.sick.total === 6 && feb.sick.taken === 0, 'Sick stays 6 of 6', feb.sick);
+  ok(feb.earned.total === 2 && feb.earned.taken === 0, 'Earned: 2 by 16 Jan', feb.earned);
+  const dec = (await P27.balanceViews([joiner.id], 2027, { month: '2027-12', cycle })).get(joiner.id);
+  ok(dec.casual.total === 3 && dec.sick.total === 6 && dec.earned.total === 9, 'joining 16 Mar 2027: Casual 3, Sick 6, Earned 9', dec);
+  const next = (await P27.balanceViews([idle.id], 2028, { month: '2028-01', cycle })).get(idle.id);
+  ok(next.casual.total === 6 && next.casual.taken === 0 && next.earned.total === 13, 'new year: Casual starts again at 6, unused Earned 12 carried + 1', next);
+  const accrual = require('../src/utils/leaveAccrual');
+  const ctx = await accrual.context(Date.parse('2026-12-14T06:00:00Z'));
+  const rows = await accrual.apply([{ id: 'x1', employeeId: idle.id, type: 'Earned Leave', total: 12, taken: 0 }], { ctx, year: 2026 });
+  ok(rows[0].total === 0, 'before 16 Dec 2026 there is no Earned Leave', rows[0]);
+
+  console.log('Salary for January 2027 (16 Dec - 15 Jan): paid from the balances');
+  const lopOf = async (label, setup, skip) => {
+    const e = await newEmp(label);
+    await worked(e, {}, skip);
+    await setup(e);
+    return calc(e);
+  };
+  const none = await lopOf('Base', async () => {}, []);
+  const two = await lopOf('CL and EL', async (e) => { await approved(e, 'Casual Leave', '2026-12-17'); await approved(e, 'Earned Leave', '2026-12-18'); }, ['2026-12-17', '2026-12-18']);
+  ok(two.daysLop === none.daysLop, '1 Casual + 1 Earned in the month: no LOP', [none.daysLop, two.daysLop, two.detail.unpaidLeave]);
+  const three = await lopOf('Three', async (e) => { await approved(e, 'Casual Leave', '2026-12-17'); await approved(e, 'Earned Leave', '2026-12-18'); await approved(e, 'Planned Leave', '2026-12-21'); }, ['2026-12-17', '2026-12-18', '2026-12-21']);
+  ok(three.daysLop - none.daysLop === 1, 'a 3rd day with no Earned balance: 1 LOP', [none.daysLop, three.daysLop]);
+  const both = await lopOf('CL and SL', async (e) => { await approved(e, 'Casual Leave', '2026-12-17'); await approved(e, 'Sick Leave', '2026-12-18'); }, ['2026-12-17', '2026-12-18']);
+  ok(both.daysLop === none.daysLop, 'a 2nd day is paid while there is Earned balance', [none.daysLop, both.daysLop]);
+  const waiting = await lopOf('Not approved', async (e) => { await approved(e, 'Casual Leave', '2026-12-17', { status: 'Pending', decidedBy: null, decidedAt: null }); }, ['2026-12-17']);
+  ok(waiting.daysLop - none.daysLop === 2, 'not approved and absent: 2 LOP (no free day any more)', [none.daysLop, waiting.daysLop]);
+  const refused = await lopOf('Rejected', async (e) => { await approved(e, 'Casual Leave', '2026-12-17', { status: 'Rejected' }); }, ['2026-12-17']);
+  ok(refused.daysLop - none.daysLop === 2, 'rejected and absent: 2 LOP', [none.daysLop, refused.daysLop]);
+  const policy = E.forMonth(await E.getPolicy(), '2027-01');
+  const pay = E.computeEntry({ version: { payMode: 'Package', basic: 30000, hra: 0, bonus: 0, specialAllowance: 0 }, att: { ...three, daysLop: 1, detail: {} }, policy });
+  ok(pay.lopDeduction === 1000 && pay.netPay <= 29000, '1 LOP on 30,000 = 1,000 (30-day basis)', [pay.lopDeduction, pay.workingDays]);
+  ok(Math.abs(pcShare(31, 10, { dayBasis: 30, partialMonth: true }) - 21 / 30) < 1e-9 && pcShare(31, 31, { dayBasis: 30 }) === 0 && pcShare(28, 0, { dayBasis: 30 }) === 1, 'joiner paid day by day; full month = full salary; all LOP = nothing');
+  const old = E.computeEntry({ version: { payMode: 'Package', basic: 31000, hra: 0, bonus: 0, specialAllowance: 0 }, att: { workingDays: 31, daysLop: 1 }, policy: E.forMonth(await E.getPolicy(), '2026-11') });
+  ok(old.lopDeduction === 1000, 'earlier months still divide by their own days', old.lopDeduction);
+
+  console.log('Applying: notice and the monthly limit');
+  const today = '2026-12-20';
+  ok(!!P27.noticeProblem({ type: 'Casual Leave', fromDate: today, today }), 'Casual for today is refused');
+  ok(!P27.noticeProblem({ type: 'Casual Leave', fromDate: '2026-12-21', today }), 'Casual 1 day before is fine');
+  ok(!P27.noticeProblem({ type: 'Sick Leave', fromDate: today, today }), 'Sick for today is fine');
+  ok(!!P27.noticeProblem({ type: 'Sick Leave', fromDate: '2026-12-19', today }), 'a past date is refused');
+  ok(!!P27.noticeProblem({ type: 'Earned Leave', fromDate: '2026-12-23', today }) && !P27.noticeProblem({ type: 'Earned Leave', fromDate: '2026-12-24', today }), 'Earned needs 4 days');
+  const d = (type, date, amount = 1) => ({ type, date, amount });
+  ok(!!P27.casualSickProblem({ type: 'Sick Leave', wanted: [d('Sick Leave', '2026-12-28')], existing: [d('Casual Leave', '2026-12-17')], cycle }), 'Casual used: no Sick in that month');
+  ok(!!P27.casualSickProblem({ type: 'Casual Leave', wanted: [d('Casual Leave', '2026-12-28'), d('Casual Leave', '2026-12-29')], existing: [], cycle }), '2 Casual days in a month are refused');
+  ok(!P27.casualSickProblem({ type: 'Casual Leave', wanted: [d('Casual Leave', '2027-01-18')], existing: [d('Sick Leave', '2026-12-17')], cycle }), 'the next month is free again');
+}
+
+async function deadlineRule() {
+  console.log('A leave not decided by its date is rejected');
+  const e = await newEmp('Deadline');
+  const wait = (from, extra = {}) => approved(e, 'Casual Leave', from, { status: 'Pending', decidedBy: null, decidedAt: null, createdAt: new Date('2026-12-14T05:00:00Z'), ...extra });
+  const a = await wait('2026-12-17');
+  const late = await wait('2026-12-18', { createdAt: new Date('2027-01-05T05:00:00Z') });
+  const oldOne = await wait('2026-12-10');
+  const revoked = await wait('2026-12-19');
+  await prisma.auditLog.create({ data: { action: 'Leave approval revoked', entity: 'LeaveRequest', entityId: revoked.id } });
+  const ahead = await wait('2027-01-04');
+  await DL.run('2026-12-22');
+  const status = async (r) => (await prisma.leaveRequest.findUnique({ where: { id: r.id } })).status;
+  ok(await status(a) === 'Rejected', 'waiting after its date: rejected');
+  ok(await status(late) === 'Pending', 'written in after the date: left for a person');
+  ok(await status(oldOne) === 'Pending', 'a leave before 16 Dec is left as it is');
+  ok(await status(revoked) === 'Pending', 'a revoked approval is left for a person');
+  ok(await status(ahead) === 'Pending', 'a leave still to come is left');
+}
+
+async function applying() {
+  console.log('Applying through the API');
+  const jwt = require('jsonwebtoken');
+  const { resolveIdentity, tokenPayload } = require('../src/utils/identity');
+  const API = `${String(process.env.TL_API || 'http://localhost:4011').replace(/\/+$/, '')}/api`;
+  if (/:4010\//.test(API)) throw new Error('4010 is the real server');
+  const dept = `ZZLP ${RUN}`;
+  const mk = async (label, role, lead = null) => {
+    seq += 1;
+    const email = `zzlp-api-${seq}-${RUN}@example.test`;
+    const u = await prisma.user.create({ data: { name: `ZZLP ${label} ${RUN}`, email, username: email, passwordHash: 'x'.repeat(40), role, hrmsRole: role, hrmsAccess: true, status: 'Active' } });
+    made.users.push(u.id);
+    const e = await prisma.employee.create({ data: { userId: u.id, name: u.name, employeeCode: `ZZLPA${seq}-${RUN}`, email, department: dept, designation: label, employmentStatus: 'Active', dateOfJoining: new Date('2025-01-01T00:00:00Z'), ...(lead ? { tl: lead.u.name, reportingManagerId: lead.e.id } : {}) } });
+    made.emps.push(e.id);
+    return { u, e, t: jwt.sign(tokenPayload(await resolveIdentity(u.id)), process.env.JWT_SECRET, { expiresIn: '1h' }) };
+  };
+  const call = async (who, method, url, body) => {
+    const r = await fetch(`${API}${url}`, { method, headers: { Authorization: `Bearer ${who.t}`, 'Content-Type': 'application/json', 'X-Forwarded-For': `10.8.${seq}.${Math.floor(Math.random() * 250)}` }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, body: await r.json().catch(() => ({})) };
+  };
+  const tl = await mk('Team Lead', 'TL');
+  const a = await mk('Executive A', 'EMPLOYEE', tl);
+  const b = await mk('Executive B', 'EMPLOYEE', tl);
+  const hand = { handoverToIds: [b.e.id], handoverNotes: 'ZZLP calls' };
+  const apply = (who, type, from, extra = {}) => call(who, 'POST', '/leave', { type, fromDate: from, toDate: from, reason: 'ZZLP', ...extra });
+  let r = await apply(a, 'Earned Leave', '2026-12-16', hand);
+  ok(r.status === 400 && r.body.code === 'LEAVE_NOTICE', 'Earned Leave at 2 days notice is refused', r.body);
+  r = await apply(a, 'Casual Leave', '2026-12-17');
+  ok(r.status === 400 && r.body.code === 'HANDOVER_NEEDED', 'no team mate named: refused', r.body);
+  r = await apply(a, 'Casual Leave', '2026-12-17', hand);
+  ok(r.status === 201 && r.body.status === 'Pending', 'Casual Leave with handover: waits', r.body);
+  const cl = r.body.id;
+  const steps = await prisma.approvalStep.findMany({ where: { workflow: 'leave', recordId: cl }, orderBy: { seq: 'asc' } });
+  ok(steps.some((x) => x.level === 'TL' && x.status === 'Pending') && !steps.some((x) => x.level === 'HR' && ['Pending', 'Waiting'].includes(x.status)), 'the Team Lead alone approves (no HR step)', steps.map((x) => [x.level, x.status]));
+  r = await apply(a, 'Sick Leave', '2026-12-18', hand);
+  ok(r.status === 400 && r.body.code === 'LEAVE_MONTH_LIMIT', 'Sick in a month that has Casual: refused', r.body);
+  r = await call(tl, 'PATCH', `/leave/${cl}/decision`, { status: 'Approved', comment: 'ok' });
+  ok(r.status === 200 && r.body.status === 'Approved', 'the Team Lead approving grants it', r.body);
+  r = await apply(b, 'Sick Leave', '2026-12-18');
+  ok(r.status === 201 && r.body.status === 'Approved', 'Sick Leave is approved at once', r.body);
+  r = await apply(a, 'Earned Leave', '2026-12-21', hand);
+  ok(r.status === 201 && r.body.status === 'Pending', 'the month\'s Earned Leave: waits for the Team Lead', r.body);
+  r = await apply(a, 'Planned Leave', '2026-12-23', hand);
+  const meta = r.body.id ? await prisma.appSetting.findUnique({ where: { key: `leave.meta.${r.body.id}` } }) : null;
+  ok(r.status === 201 && meta && JSON.parse(meta.value).split.kind === 'sa', 'a 3rd leave is the Super Admin\'s', meta && meta.value);
+  r = await call(b, 'GET', '/leave/availability?on=2026-12-18');
+  const types = r.body.types || [];
+  const bal = (n) => types.find((t) => t.type === n) || {};
+  ok(bal('Sick Leave').total === 6 && bal('Sick Leave').available === 5 && bal('Casual Leave').total === 6 && bal('Earned Leave').total === 1, 'the balance card: Sick 5 of 6, Casual 6 of 6, Earned 1', types.map((t) => [t.type, t.available, t.total]));
+}
+
+async function cleanupTypes() {
+  for (const t of typeRows) {
+    if (t.made) await prisma.leaveType.delete({ where: { id: t.id } }).catch(() => {}); // eslint-disable-line no-await-in-loop
+    else await prisma.leaveType.update({ where: { id: t.id }, data: { unit: t.unit, cap: t.cap, active: t.active } }); // eslint-disable-line no-await-in-loop
+  }
+}
+
 async function cleanup() {
+  await cleanupTypes();
+  const leaves = (await prisma.leaveRequest.findMany({ where: { employeeId: { in: made.emps } }, select: { id: true } })).map((l) => l.id);
+  await prisma.approvalStep.deleteMany({ where: { recordId: { in: leaves } } });
+  await prisma.appSetting.deleteMany({ where: { key: { in: leaves.map((i) => `leave.meta.${i}`) } } });
+  await prisma.auditLog.deleteMany({ where: { entityId: { in: leaves } } });
+  await prisma.leaveBalance.deleteMany({ where: { employeeId: { in: made.emps } } });
   await prisma.latePermission.deleteMany({ where: { employeeId: { in: made.emps } } }).catch(() => {});
   await prisma.attendance.deleteMany({ where: { employeeId: { in: made.emps } } });
   await prisma.leaveRequest.deleteMany({ where: { employeeId: { in: made.emps } } });

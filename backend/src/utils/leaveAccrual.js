@@ -9,6 +9,7 @@
 // A total HR sets by hand is shown exactly as set until the leave year ends.
 const prisma = require('../db');
 const PC = require('./payrollCycle');
+const P27 = require('./policy2027'); // the leave policy of 16 Dec 2026: 6 + 6 upfront, Earned 1 a month and carried
 
 const KEY = 'leave.accrual';
 const HAND = 'Leave balance set by hand';
@@ -29,13 +30,15 @@ async function getSettings() {
 async function context(now = Date.now()) {
   const s = await getSettings();
   if (!s.enabled) return null;
-  const types = (await prisma.leaveType.findMany()).filter((t) => t.active && t.unit !== 'unpaid' && Number(t.cap || 0) > 0 && EARNED.test(t.name));
+  const policy = await P27.isOn();
+  const types = (await prisma.leaveType.findMany()).filter((t) => t.active && t.unit !== 'unpaid' && Number(t.cap || 0) > 0 && (EARNED.test(t.name) || (policy && P27.kindOf(t.name) === 'earned')));
   if (!types.length) return null;
   const { cycle } = await require('./leaveMonths').load(); // eslint-disable-line global-require
   const month = PC.monthOfDate(todayIst(now), cycle).month;
   return {
-    cycle, month, year: Number(month.slice(0, 4)), perMonth: Number(s.perMonth) || 1, ledgerYear: Number(s.ledgerYear),
-    types: new Map(types.map((t) => [t.name, t.unit === 'month' ? Number(t.cap) * 12 : Number(t.cap)])),
+    cycle, month, year: Number(month.slice(0, 4)), perMonth: Number(s.perMonth) || 1, ledgerYear: Number(s.ledgerYear), policy,
+    // under the policy the yearly limit of the years BEFORE it stays 12, whatever the types are set to from now on
+    types: new Map(types.map((t) => { const cap = t.unit === 'month' ? Number(t.cap) * 12 : Number(t.cap); return [t.name, policy ? Math.max(cap, 12) : cap]; })),
   };
 }
 
@@ -81,6 +84,19 @@ async function apply(rows, { ctx = undefined, on = null, year = null } = {}) {
   if (!mine.length) return rows;
   const wanted = Math.max(c.ledgerYear, year ? Number(year) : yearFor(on, c));
   const ids = [...new Set(mine.map((b) => b.employeeId))];
+  // FROM THE LEAVE YEAR 16 Dec 2026 - 15 Dec 2027 the new policy's own counting (utils/policy2027.js)
+  if (c.policy && wanted >= P27.FIRST_YEAR) {
+    const views = await P27.balanceViews(ids, wanted, { month: c.month, cycle: c.cycle });
+    const typed = new Set((await prisma.auditLog.findMany({
+      where: { action: HAND, entityId: { in: mine.map((b) => b.id).filter(Boolean) }, createdAt: { gte: new Date(`${PC.cycleOf(`${wanted}-01`, c.cycle).from}T00:00:00+05:30`) } },
+      select: { entityId: true },
+    })).map((a) => a.entityId));
+    return rows.map((b) => {
+      const v = c.types.has(b.type) && !typed.has(b.id) && views.get(b.employeeId);
+      const mineNow = v && v[P27.kindOf(b.type)];
+      return mineNow ? { ...b, total: mineNow.total, taken: mineNow.taken, ...(mineNow.noLeaveCut ? { noLeaveCut: mineNow.noLeaveCut } : {}) } : b;
+    });
+  }
   const [emps, requests, byHand] = await Promise.all([
     prisma.employee.findMany({ where: { id: { in: ids } }, select: { id: true, dateOfJoining: true } }),
     prisma.leaveRequest.findMany({
@@ -107,6 +123,7 @@ async function apply(rows, { ctx = undefined, on = null, year = null } = {}) {
   const set = new Set(byHand.map((a) => a.entityId));
   return rows.map((b) => {
     if (!c.types.has(b.type) || set.has(b.id)) return b;
+    if (c.policy && P27.kindOf(b.type) === 'earned') return { ...b, total: 0, taken: 0 }; // Earned Leave starts on 16 Dec 2026
     const total = Math.min(c.types.get(b.type), r2(monthsEarned(joined.get(b.employeeId), wanted, c, gaps.get(b.employeeId) || []) * c.perMonth));
     const byYear = used.get(`${b.employeeId}|${b.type}`) || new Map();
     // the first year: the ledger, less leave already approved for a later year. After it: the leave dated in that year.
@@ -148,4 +165,6 @@ function capShift(shift, rows, ctx) {
 // The line the balance screens show while the rule is on.
 const NOTE = 'Casual and Sick Leave are added 1 each pay month, from the joining month. Days not used lapse when the leave year ends (15 December).';
 
-module.exports = { KEY, HAND, NOTE, getSettings, context, apply, capShift, pendingCounts, monthKeys, monthsEarned, yearOf, yearFor };
+const noteFor = (ctx) => (ctx && ctx.policy && ctx.year >= P27.FIRST_YEAR ? P27.NOTE : NOTE);
+
+module.exports = { noteFor, KEY, HAND, NOTE, getSettings, context, apply, capShift, pendingCounts, monthKeys, monthsEarned, yearOf, yearFor };

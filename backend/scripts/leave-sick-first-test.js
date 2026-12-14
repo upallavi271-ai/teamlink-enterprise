@@ -66,6 +66,7 @@ async function mk(tag, role) {
 }
 
 (async () => {
+  const policyBack = await require('./lib/policy2027Off')(prisma);
   const keys = [SF.KEY, 'payroll.cycle', 'leave.splitApproval'];
   const before = await prisma.appSetting.findMany({ where: { key: { in: keys } } });
   try {
@@ -369,6 +370,7 @@ async function mk(tag, role) {
   } catch (e) {
     fail += 1; console.error('  FAIL the test stopped:', e.stack || e.message);
   } finally {
+    await policyBack();
     try {
       const mine = await prisma.leaveRequest.findMany({ where: { employeeId: { in: made.emps } }, select: { id: true } });
       const ids = mine.map((l) => l.id);

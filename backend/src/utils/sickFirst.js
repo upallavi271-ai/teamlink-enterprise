@@ -62,7 +62,9 @@ async function context() {
   const from = lm.countFromDate && lm.countFromDate > s.from ? lm.countFromDate : s.from;
   const year = Number(todayIst().slice(0, 4));
   const calendar = await leaveDays.load(`${Number(from.slice(0, 4)) - 1}-12-01`, `${year + 2}-12-31`);
-  return { sick: sick.name, movable, from, cycle: lm.cycle, calendar };
+  // the rule ends where the leave policy of 16 Dec 2026 starts (utils/policy2027.js)
+  const P27 = require('./policy2027'); // eslint-disable-line global-require
+  return { sick: sick.name, movable, from, until: (await P27.isOn()) ? P27.FROM : null, cycle: lm.cycle, calendar };
 }
 
 const monthKeyOf = (date, ctx) => PC.monthOfDate(date, ctx.cycle).month;
@@ -111,7 +113,7 @@ function allocate(rows, ctx) {
     const approved = r.status !== 'Pending' || !!r.precounted;
     const amount = approved && r.charged != null ? r.charged : Number(r.days == null ? 1 : r.days);
     daysOf(r, ctx, amount).forEach((x) => {
-      if (x.date >= ctx.from) entries.push({ ...x, id: r.id, type: r.type, bucket: approved ? 'approved' : 'pending', at: new Date(r.createdAt || 0).getTime() });
+      if (x.date >= ctx.from && !(ctx.until && x.date >= ctx.until)) entries.push({ ...x, id: r.id, type: r.type, bucket: approved ? 'approved' : 'pending', at: new Date(r.createdAt || 0).getTime() });
     });
   });
   entries.sort((a, b) => (a.bucket === b.bucket ? 0 : a.bucket === 'approved' ? -1 : 1) || a.date.localeCompare(b.date) || a.at - b.at || String(a.id).localeCompare(String(b.id)));

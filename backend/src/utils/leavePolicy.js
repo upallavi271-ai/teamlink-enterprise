@@ -216,7 +216,7 @@ const round2 = (n) => Math.round(n * 100) / 100;
 //   credited and the table says so.
 // portionsOf / moves / sickType: the first-leave-of-the-month rule (utils/sickFirst.js) - months are then pay months, and the days it
 // counts as Sick Leave leave their own type and show under Sick.
-function monthlyFor({ year, types, balances, requests, currentYear, currentMonth, portionsOf = allocate, moves = [], sickType = null, earned = null }) {
+function monthlyFor({ year, types, balances, requests, currentYear, currentMonth, portionsOf = allocate, moves = [], sickType = null, earned = null, ledger = null }) {
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${pad(i + 1)}`);
   return types.map((t) => {
     const bal = balances.find((b) => b.type === t.name) || null;
@@ -235,7 +235,13 @@ function monthlyFor({ year, types, balances, requests, currentYear, currentMonth
     });
     let creditKnown = true;
     const credited = {};
-    if (t.unit === 'unpaid') {
+    // the leave policy of 16 Dec 2026: what was added and used, month by month, from its own ledger (utils/policy2027.js monthView)
+    const own = ledger && ledger[require('./policy2027').kindOf(t.name)]; // eslint-disable-line global-require
+    if (own) {
+      Object.assign(credited, own.credited);
+      Object.keys(taken).forEach((k) => { delete taken[k]; });
+      Object.assign(taken, own.taken);
+    } else if (t.unit === 'unpaid') {
       // nothing is credited for an unpaid type
     } else if (earned && earned.types.has(t.name)) {
       months.forEach((k) => { if (earned.months.has(k)) credited[k] = earned.perMonth; }); // one a pay month (utils/leaveAccrual.js)
@@ -251,7 +257,7 @@ function monthlyFor({ year, types, balances, requests, currentYear, currentMonth
       const opening = round2(running);
       const c = credited[k] || 0; const tk = round2(taken[k] || 0); const pe = round2(pending[k] || 0);
       running = opening + c - tk;
-      return { month: k, label: monthLabel(k), opening, credited: c, taken: tk, pending: pe, closing: round2(running) };
+      return { month: k, label: monthLabel(k), opening, credited: c, taken: tk, pending: pe, closing: round2(running), ...(own && own.cut[k] ? { noLeaveCut: own.cut[k] } : {}) };
     });
     const takenYear = round2(rows.reduce((s, r) => s + r.taken, 0));
     const pendingYear = round2(rows.reduce((s, r) => s + r.pending, 0));

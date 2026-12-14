@@ -9,6 +9,7 @@ const PC = require('../src/utils/payrollCycle');
   const leaves = [];
   let oldRow = null;
   let madePlanned = null;
+  const policyBack = await require('./lib/policy2027Off')(require('../src/db')); // the new leave policy has its own test
   try {
     const A = require('../src/utils/leaveAccrual');
     // the live company has an uncapped "Planned Leave"; the practice copy may not
@@ -121,6 +122,7 @@ const PC = require('../src/utils/payrollCycle');
   } catch (err) {
     Z.check('no error', false, String(err.stack || err).slice(0, 600));
   } finally {
+    await policyBack().catch(() => {});
     const A = require('../src/utils/leaveAccrual');
     if (oldRow) await prisma.appSetting.update({ where: { key: A.KEY }, data: { value: oldRow.value } }).catch(() => {});
     else await prisma.appSetting.deleteMany({ where: { key: A.KEY } }).catch(() => {});

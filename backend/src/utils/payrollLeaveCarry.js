@@ -109,6 +109,7 @@ async function carryIn(employees, month, policy, settings) {
   const free = Number(policy.paidLeaveDaysPerMonth || 0);
   const [y, m] = String(month).split('-').map(Number);
   const res = new Map(employees.map((e) => [e.id, { saved: 0, months: [] }]));
+  if (await require('./policy2027').appliesMonth(month)) return res; // the policy of 16 Dec 2026 saves no days (utils/policy2027.js) // eslint-disable-line global-require
   const lm = await LM.load(settings);
   const leaveSettings = { ...settings, cycle: lm.cycle };
   const gaps = await D.rejoinGapsFor(prisma, employees.map((e) => e.id));

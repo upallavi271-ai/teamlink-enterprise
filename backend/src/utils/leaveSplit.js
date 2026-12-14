@@ -38,6 +38,8 @@ const policy = require('./leavePolicy');
 const leadRule = require('./leadLeave');
 const LC = require('./payrollLeaveCarry'); // the unused monthly free leave day, saved until the leave year ends
 
+const P27 = require('./policy2027'); // from 16 Dec 2026 the Team Lead alone approves the month's first 2 days
+
 const KEY = 'leave.splitApproval';
 const defaults = () => ({ enabled: !String(process.env.COMPANY_KEY || '').trim() });
 const USES_QUOTA = ['Pending', 'Approved', 'Cancellation Requested'];
@@ -53,11 +55,13 @@ const span = (from, to) => (to && day(to) !== day(from) ? `${dmy(from)} to ${dmy
 const quota = (limit, carried) => (Number(carried) > 0 ? `${plural(limit)} + ${r2(carried)} carried-forward day${Number(carried) === 1 ? '' : 's'}` : plural(limit));
 const saNote = (limit, carried) => `Beyond the first ${quota(limit, carried)} of leave in the pay month - only the Super Admin approves or rejects these`;
 const saVisNote = (limit, carried) => `Not needed - leave beyond ${quota(limit, carried)} in the pay month is decided by the Super Admin. Shown for information.`;
-const tlVisNote = (limit, carried) => `Not needed - the first ${quota(limit, carried)} of leave in the pay month are approved by the Team Lead and HR. Shown for information.`;
+const tlVisNote = (limit, carried) => `Not needed - the first ${quota(limit, carried)} of leave in the pay month are approved by the Team Lead. Shown for information.`;
 const refusal = (split) => `These days are beyond the first ${quota(split.limit, split.carried)} of leave in the pay month: only the Super Admin approves or rejects them.`;
 // What the approver of one row is told, and what the Team Lead's screen says. hr === false: nobody holds HR on this leave's chain.
 const explain = (split) => (split.kind === 'sa'
   ? `Beyond the first ${quota(split.limit, split.carried)} of leave in this pay month: only the Super Admin approves.`
+  : split.leadOnly
+    ? `Within the first ${quota(split.limit, split.carried)} of leave in this pay month: the Team Lead approves.`
   : split.hr === false
     ? `Within the first ${quota(split.limit, split.carried)} of leave in this pay month: the Team Lead approves (no HR approver is set for this department).`
     : `Within the first ${quota(split.limit, split.carried)} of leave in this pay month: the Team Lead and then HR both approve.`);
@@ -140,6 +144,7 @@ async function usedInMonths(employeeId, monthKeys, cycle, excludeId = null, stat
 // and the asked one. Nothing is earned ahead: a month after the running one gets what was saved up to the running month, a later year
 // starts from zero. `ahead` = days of the SAME application in earlier months, which use saved days too.
 async function carriedInto(employee, monthKey, { cycle, settings, excludeId = null, ahead = new Map(), createdBefore = null }) {
+  if (await P27.appliesMonth(monthKey)) return 0; // the policy of 16 Dec 2026 saves no days
   if (!settings.carry || !settings.carry.effectiveFrom) return 0; // the carry-forward leave rule is not on
   const config = await require('./payrollEngine').getPolicy(); // eslint-disable-line global-require
   const free = Number(config.paidLeaveDaysPerMonth || 0);
@@ -224,6 +229,7 @@ async function plan({ employee, fromDate, toDate, days, halfDay = null, excludeI
     const last = groups[groups.length - 1];
     if (last && last[0].kind === x.kind) last.push(x); else groups.push([x]);
   });
+  const policyOn = await P27.isOn();
   return {
     limit: s.limit,
     totalDays: r2(days),
@@ -234,6 +240,7 @@ async function plan({ employee, fromDate, toDate, days, halfDay = null, excludeI
       toDate: i === groups.length - 1 ? day(toDate || fromDate) : g[g.length - 1].date,
       days: r2(g.reduce((n, x) => n + x.amount, 0)),
       carried: carried.get(g[0].month) || 0,
+      leadOnly: policyOn && g[0].date >= P27.FROM,
     })),
   };
 }
@@ -259,7 +266,7 @@ async function divide(leave, p) {
       const cur = await tx.appSetting.findUnique({ where: { key } }); // eslint-disable-line no-await-in-loop
       let old = {};
       try { old = cur ? JSON.parse(cur.value) : {}; } catch { old = {}; }
-      const value = JSON.stringify({ ...old, split: { ...shared, part: i + 1, kind: p.parts[i].kind, carried: p.parts[i].carried || 0 } });
+      const value = JSON.stringify({ ...old, split: { ...shared, part: i + 1, kind: p.parts[i].kind, carried: p.parts[i].carried || 0, ...(p.parts[i].leadOnly ? { leadOnly: true } : {}) } });
       await tx.appSetting.upsert({ where: { key }, update: { value }, create: { key, value } }); // eslint-disable-line no-await-in-loop
     }
     return rows;
@@ -308,7 +315,9 @@ function firstApprovers(steps) {
 // fresh: the leave is being brought BACK to them (rebalance) - the clock starts now and the old "not needed" note goes.
 async function toLeadThenHr(recordId, limit, carried, { fresh = false } = {}) {
   const steps = await prisma.approvalStep.findMany({ where: { workflow: 'leave', recordId }, orderBy: { seq: 'asc' } });
-  const keep = firstApprovers(steps);
+  const cur0 = await of(recordId);
+  // the leave policy of 16 Dec 2026 has no HR step: the Team Lead alone (HR only where there is no Team Lead at all)
+  const keep = cur0 && cur0.leadOnly ? firstApprovers(steps).slice(0, 1) : firstApprovers(steps);
   if (!keep.length) return toSuperAdmin(recordId, limit, carried);
   const cur = await of(recordId); // remembered for the labels: is there an HR to approve after the Team Lead?
   if (cur) await leaveMeta.setMeta(recordId, { split: { ...cur, hr: keep.some((s) => s.level === 'HR') } });
@@ -358,7 +367,7 @@ async function rebalance(employeeId, { by = null, byUserId = null } = {}) {
     });
     if (!p || !p.parts.length || p.parts.some((x) => x.kind !== 'tl')) continue; // eslint-disable-line no-continue
     const carried = p.parts[0].carried || 0;
-    await leaveMeta.setMeta(leave.id, { split: { ...split, kinds: ['tl'], kind: 'tl', limit: p.limit, carried, months: p.months } }); // eslint-disable-line no-await-in-loop
+    await leaveMeta.setMeta(leave.id, { split: { ...split, kinds: ['tl'], kind: 'tl', limit: p.limit, carried, months: p.months, ...(p.parts[0].leadOnly ? { leadOnly: true } : {}) } }); // eslint-disable-line no-await-in-loop
     const first = await toLeadThenHr(leave.id, p.limit, carried, { fresh: true }); // eslint-disable-line no-await-in-loop
     const now = await of(leave.id); // eslint-disable-line no-await-in-loop
     await require('./audit').logAudit({ // eslint-disable-line no-await-in-loop, global-require
@@ -401,13 +410,14 @@ async function parts(split) {
   const withHr = new Set((await prisma.approvalStep.findMany({
     where: { workflow: 'leave', recordId: { in: split.ids }, level: 'HR', approverUserId: { not: null }, mode: 'required' }, select: { recordId: true },
   })).map((s) => s.recordId));
+  const policyOn = await P27.isOn();
   return split.ids.map((id, i) => {
     const row = rows.find((r) => r.id === id);
     if (!row) return { id, part: i + 1, kind: split.kinds[i], deleted: true };
     const steps = (approvals.get(id) || []).filter((s) => row.status === 'Pending' || ['Approved', 'Rejected'].includes(s.status));
     const waiting = row.status === 'Pending' ? steps.find((s) => s.status === 'Pending') : null;
     return {
-      id, part: i + 1, kind: split.kinds[i], hr: withHr.has(id), fromDate: row.fromDate, toDate: row.toDate, days: row.days, status: row.status,
+      id, part: i + 1, kind: split.kinds[i], hr: withHr.has(id), leadOnly: policyOn && split.kinds[i] === 'tl' && row.fromDate >= P27.FROM, fromDate: row.fromDate, toDate: row.toDate, days: row.days, status: row.status,
       waitingFor: waiting ? (waiting.name || waiting.label) : null, waitingLevel: waiting ? waiting.label : null,
       decidedBy: row.decidedBy || null, decidedAt: row.decidedAt || null, comment: row.rejectReason || row.approvalReason || null,
       approvals: steps,
@@ -422,5 +432,5 @@ function noticeFor(split) {
 }
 
 module.exports = {
-  KEY, getSettings, saveSettings, status, plan, countedDates, usedInMonths, recentMonths, carriedInto, divide, movable, rebalance, of, firstApprovers, shapeChain, approvalsFor, parts, noticeFor, explain, refusal,
+  KEY, getSettings, saveSettings, status, plan, daysOnDates, countedDates, usedInMonths, recentMonths, carriedInto, divide, movable, rebalance, of, firstApprovers, shapeChain, approvalsFor, parts, noticeFor, explain, refusal,
 };

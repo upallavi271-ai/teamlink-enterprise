@@ -168,7 +168,7 @@ function EmployeeMonthTables({ data, onPeek }) {
     <div style={{ padding: '6px 18px 14px' }}>
       <div className="lvx-muted" style={{ marginBottom: 8 }}>
         <b>{data.employee.name}</b> ({data.employee.employeeCode}) · {data.employee.department || '—'}{data.employee.team ? ` · ${data.employee.team}` : ''} · {data.leaveYear}.
-        {' '}{data.sickFirst
+        {' '}{data.policyYear ? 'Months are pay months. Casual and Sick Leave are there from the first month, 1 Earned Leave is added every month, and a month with no leave takes 1 Casual. Taken = approved days.' : data.sickFirst
           ? <>Months are pay months. <b>The first leave day of each month counts as {data.sickFirst.sickType}</b>, even when Casual or Planned Leave was applied for. Taken = approved days (a half day counts 0.5).</>
           : 'Taken = approved days in the month (a half day counts 0.5; a leave spanning two months is split by calendar days).'}
         {' '}Pending is shown but not deducted. A yearly leave type is credited in the first month of the leave year. Click a number to see the leave.
@@ -189,7 +189,7 @@ function EmployeeMonthTables({ data, onPeek }) {
                 {t.months.map((m) => (
                   <tr key={m.month} className={m.taken || m.pending || m.credited ? '' : 'lvx-quiet'}>
                     <td>{m.label}{m.range && <div className="lvx-muted">{m.range}</div>}</td><td>{m.opening}</td><td>{m.credited || '—'}</td>
-                    <td>{m.taken ? <MonthNumber taken={m.taken} onClick={() => onPeek(t.type, m.month)} /> : '—'}</td>
+                    <td>{m.taken ? <MonthNumber taken={m.taken} onClick={() => onPeek(t.type, m.month)} /> : '—'}{m.noLeaveCut ? <span className="lvx-muted"> ({m.noLeaveCut} cut: no leave)</span> : null}</td>
                     <td>{m.pending ? <button type="button" className="link-btn" title="Click: the pending leave" onClick={() => onPeek(t.type, m.month)}>{m.pending}</button> : '—'}</td>
                     <td className={m.closing < 0 ? 'lvx-neg' : ''}>{m.closing}</td>
                   </tr>

@@ -22,7 +22,9 @@ const leadRule = require('../utils/leadLeave');
 const markedLeave = require('../utils/markedLeave');
 const leaveSplit = require('../utils/leaveSplit'); // pay-month rule: first days Team Lead then HR, the rest Super Admin (2026-11-27)
 const PC = require('../utils/payrollCycle');
+const P27 = require('../utils/policy2027'); // the leave policy of 16 Dec 2026
 const sickFirst = require('../utils/sickFirst'); // the first leave of every pay month counts as Sick Leave (2026-12-04)
+const deadline = require('../utils/leaveDeadline'); // a leave not decided by its date is rejected (policy of 16 Dec 2026)
 const accrual = require('../utils/leaveAccrual'); // Casual / Sick are earned one a month (2026-12-12)
 const applyLock = require('../utils/leaveApplyLock'); // the last duplicate check and the save, one person at a time (2026-12-07)
 
@@ -246,7 +248,7 @@ router.get('/', async (req, res, next) => {
         pendingState: l.status === 'Pending' ? (pendingState.get(l.id) || 'genuine') : null,
         source: (metaOf.get(l.id) || {}).source || 'TeamLink',
         // Under the pay-month rule (utils/leaveSplit.js): who approves this row, and which part of the application it is.
-        split: (() => { const sp = (metaOf.get(l.id) || {}).split; return sp ? { kind: sp.kind, hr: sp.hr, part: sp.part, of: sp.of, limit: sp.limit, carried: sp.carried || 0, totalDays: sp.totalDays, fromDate: sp.fromDate, toDate: sp.toDate } : null; })(),
+        split: (() => { const sp = (metaOf.get(l.id) || {}).split; return sp ? { kind: sp.kind, hr: sp.hr, leadOnly: !!sp.leadOnly, part: sp.part, of: sp.of, limit: sp.limit, carried: sp.carried || 0, totalDays: sp.totalDays, fromDate: sp.fromDate, toDate: sp.toDate } : null; })(),
         earlyLogout: ev && (mine || !req.user.caps.hrmsSelfOnly) ? { state: ev.state, chip: ev.chip || null, text: ev.text, date: ev.date || null } : null,
         // Days really taken from the balance (items 4/6), when the ledger has it.
         chargedDays: charged.has(l.id) ? charged.get(l.id) : null,
@@ -491,7 +493,7 @@ router.get('/:id/workflow', async (req, res, next) => {
       },
       workflow: view,
       tl,
-      split: split ? { kind: split.kind, part: split.part, of: split.of, limit: split.limit, carried: split.carried || 0, totalDays: split.totalDays, fromDate: split.fromDate, toDate: split.toDate, months: split.months, parts: await leaveSplit.parts(split) } : null,
+      split: split ? { kind: split.kind, leadOnly: !!split.leadOnly, part: split.part, of: split.of, limit: split.limit, carried: split.carried || 0, totalDays: split.totalDays, fromDate: split.fromDate, toDate: split.toDate, months: split.months, parts: await leaveSplit.parts(split) } : null,
       employeeLeave,
       reassign: { allowed: mayReassign && reassignTargets.length > 0, targets: reassignTargets },
       earlyLogout: early,
@@ -638,6 +640,33 @@ router.post('/', async (req, res, next) => {
   if (!Number.isFinite(days) || days <= 0) return res.status(400).json({ error: 'Days must be more than 0.' });
   if (!halfDay && days > daySpan(fromDate, toDate)) return res.status(400).json({ error: `${days} days do not fit between ${fromDate} and ${toDate}.` });
 
+  // THE LEAVE POLICY OF 16 DEC 2026 (utils/policy2027.js): what a person's own application has to meet. HR / Admin recording a leave
+  // for somebody else is not held to the notice and handover rules.
+  const policyLeave = await P27.appliesTo(fromDate);
+  const selfApply = !!employee && employee.userId === req.user.id;
+  if (policyLeave && selfApply) {
+    const late = P27.noticeProblem({ type, fromDate });
+    if (late) return res.status(400).json({ error: late, code: 'LEAVE_NOTICE' });
+    const { cycle } = await require('../utils/leaveMonths').load(); // eslint-disable-line global-require
+    const mine = await prisma.leaveRequest.findMany({
+      where: { employeeId, status: { in: ['Pending', 'Approved', 'Cancellation Requested'] }, toDate: { gte: P27.FROM } },
+      select: { type: true, fromDate: true, toDate: true, days: true, reason: true },
+    });
+    const laid = async (r, half) => (await leaveSplit.daysOnDates({ fromDate: r.fromDate, toDate: r.toDate, days: r.days, halfDay: half }))
+      .map((d) => ({ ...d, type: r.type }));
+    const existing = (await Promise.all(mine.map((r) => laid(r, leaveText.halfOf(r))))).flat();
+    const monthly = P27.casualSickProblem({ type, wanted: await laid({ type, fromDate, toDate, days }, halfDay), existing, cycle });
+    if (monthly) return res.status(400).json({ error: monthly, code: 'LEAVE_MONTH_LIMIT' });
+    // a team mate takes over first (for Sick Leave it is told with the message to the approver)
+    if (P27.kindOf(type) !== 'sick') {
+      const pool = await handoverPool(employee);
+      const asked = [...(Array.isArray(req.body.handoverToIds) ? req.body.handoverToIds : []), req.body.handoverToId].filter(Boolean);
+      if (pool.length && (!pool.some((p) => asked.includes(p.id)) || !String(req.body.handoverNotes || '').trim())) {
+        return res.status(400).json({ error: 'Before leave, name the team mate who takes over your work and write what is pending.', code: 'HANDOVER_NEEDED' });
+      }
+    }
+  }
+
   // VALIDATION AGAINST THE BALANCE. A type with an entitlement (cap > 0) may
   // not be applied for beyond what is available (balance minus pending). HR
   // (Leave configure) may override for a deliberate exception.
@@ -707,6 +736,21 @@ router.post('/', async (req, res, next) => {
     console.error('[leave] could not start the approval chain', err.message);
   }
   const [mine, ...more] = saved;
+  // SICK LEAVE IS APPROVED AT ONCE (Leave Policy of 16 Dec 2026), when it is within the month's first 2 leaves. A further day is
+  // planned leave and a Team Lead's own leave is the Super Admin's: those wait as usual.
+  let autoApproved = false;
+  if (policyLeave && selfApply && P27.kindOf(type) === 'sick' && employee) {
+    const sp = split ? await Promise.all(saved.map((r) => leaveSplit.of(r.id))) : [];
+    const withinLimit = split ? sp.every((x) => x && x.kind === 'tl') : !(await leadRule.isLeadEmployee(employee));
+    if (withinLimit) {
+      try {
+        for (const row of saved) await approveSickAtOnce(row, employee, req.user); // eslint-disable-line no-restricted-syntax, no-await-in-loop
+        autoApproved = true;
+        Object.assign(mine, await prisma.leaveRequest.findUnique({ where: { id: mine.id } }));
+        chain = workflow.summarize(await workflow.loadSteps(WF, mine.id));
+      } catch (e) { console.error('[leave] approving the sick leave at once failed', e.message); }
+    }
+  }
   // The other parts get their own chain. If that fails now it is laid down on the next read (ensureWorkflow).
   for (const row of more) { // eslint-disable-line no-restricted-syntax
     await logAudit({ userId: req.user.id, action: 'Leave requested', entity: 'LeaveRequest', entityId: row.id }); // eslint-disable-line no-await-in-loop
@@ -719,16 +763,18 @@ router.post('/', async (req, res, next) => {
     splits.set(row.id, sp);
     await logAudit({ // eslint-disable-line no-await-in-loop
       userId: req.user.id, action: 'Leave approval by pay month', entity: 'LeaveRequest', entityId: row.id,
-      toValue: `Part ${sp.part} of ${sp.of} (${row.fromDate} to ${row.toDate}, ${row.days} of ${days}): ${sp.kind === 'sa' ? 'Super Admin' : sp.hr === false ? 'Team Lead (no HR set)' : 'Team Lead then HR'}; pay month ${sp.months.map((m) => `${m.label}: ${m.usedBefore} day(s) applied before`).join(', ')}`,
+      toValue: `Part ${sp.part} of ${sp.of} (${row.fromDate} to ${row.toDate}, ${row.days} of ${days}): ${sp.kind === 'sa' ? 'Super Admin' : sp.leadOnly ? 'Team Lead' : sp.hr === false ? 'Team Lead (no HR set)' : 'Team Lead then HR'}; pay month ${sp.months.map((m) => `${m.label}: ${m.usedBefore} day(s) applied before`).join(', ')}`,
     });
   }
   // HRMS item 4: what the previous working day's attendance said, frozen with the request (approvers see this snapshot).
   let early = null;
   try { if (employee) early = await earlyLogout.snapshot(mine, employee); } catch (err) { console.error('[leave] early-logout check failed', err.message); }
   // HRMS item 2: the first approver of each part hears at once, bell + email, once per request.
-  hrmsNotify.leaveRaised({ leave: mine, employee, early, note: splits.has(mine.id) ? leaveSplit.noticeFor(splits.get(mine.id)) : null })
-    .catch((e) => console.error('[leave] notify approver failed', e.message));
-  for (const row of more) { // eslint-disable-line no-restricted-syntax
+  if (!autoApproved) {
+    hrmsNotify.leaveRaised({ leave: mine, employee, early, note: splits.has(mine.id) ? leaveSplit.noticeFor(splits.get(mine.id)) : null })
+      .catch((e) => console.error('[leave] notify approver failed', e.message));
+  }
+  for (const row of autoApproved ? [] : more) { // eslint-disable-line no-restricted-syntax
     const first = (await workflow.loadSteps(WF, row.id).catch(() => [])).find((s) => s.status === 'Pending'); // eslint-disable-line no-await-in-loop
     if (first && first.approverUserId) {
       hrmsNotify.leaveRaised({ leave: row, employee, early, toUserId: first.approverUserId, note: splits.has(row.id) ? leaveSplit.noticeFor(splits.get(row.id)) : null })
@@ -745,6 +791,27 @@ router.post('/', async (req, res, next) => {
     return next(err);
   }
 });
+
+// Sick Leave under the policy of 16 Dec 2026: approved as it is applied; the Team Lead is told, the days come off the balance.
+async function approveSickAtOnce(row, employee, user) {
+  const note = 'Sick Leave is approved at once (Leave Policy).';
+  const waiting = (await workflow.loadSteps(WF, row.id)).find((s) => s.status === 'Pending');
+  const done = await prisma.leaveRequest.updateMany({
+    where: { id: row.id, status: 'Pending' }, data: { status: 'Approved', decidedAt: new Date(), decidedBy: 'Sick Leave (approved automatically)', approvalReason: note },
+  });
+  if (!done.count) return;
+  await prisma.approvalStep.updateMany({ where: { workflow: WF, recordId: row.id, status: { in: ['Pending', 'Waiting'] } }, data: { status: 'Visibility', note } });
+  const leave = await prisma.leaveRequest.findUnique({ where: { id: row.id } });
+  await ensureBalances([leave.employeeId]);
+  try { await leaveCharge.onApprove(leave, user.id); } catch (e) { console.error('[leave] charging the sick leave failed', e.message); }
+  require('../utils/payrollLeaveCarry').forget(leave.employeeId); // eslint-disable-line global-require
+  await logAudit({ userId: user.id, action: 'Leave approved', entity: 'LeaveRequest', entityId: leave.id, fromValue: 'Pending', toValue: 'Approved (Sick Leave, automatically)' });
+  require('../utils/attendanceTasks').closeFixedFor(leave.employeeId); // eslint-disable-line global-require
+  hrmsNotify.leaveDecided({ leave, employee, by: { name: 'Sick Leave (approved automatically)' } }).catch((e) => console.error('[leave] notify failed', e.message));
+  if (waiting && waiting.approverUserId && waiting.approverUserId !== user.id) {
+    pushNotification({ userId: waiting.approverUserId, title: `${employee.name} is on Sick Leave`, message: `${leave.fromDate}${leave.toDate !== leave.fromDate ? ` to ${leave.toDate}` : ''}: approved at once, nothing to approve. Please see that the work is taken over.` }).catch(() => {});
+  }
+}
 
 // Approving a request of leaveReasonThresholdDays or more requires picking one of
 // the configured approval reasons; rejecting always requires free text. Approvals
@@ -783,6 +850,12 @@ router.patch('/:id/decision', requirePerm(null, 'hrms', 'Leave & Holidays', 'app
       code: 'DUPLICATE_LEAVE',
       duplicateOf: twin ? twin.id : null,
     });
+  }
+
+  // DECIDED BY THE LEAVE DATE (Leave Policy of 16 Dec 2026, utils/leaveDeadline.js): after it, only the automatic rejection is left.
+  if (status !== 'Cancelled' && await deadline.isOverdue(existing)) {
+    await deadline.reject(existing);
+    return res.status(409).json({ error: 'This leave was not decided by its date, so it is rejected automatically and cannot be approved now.', code: 'LEAVE_EXPIRED' });
   }
 
   const cfg = await getConfig();
@@ -1066,7 +1139,7 @@ router.post('/:id/apply-split', requirePerm(null, 'hrms', 'Leave & Holidays', 'a
       await logAudit({ // eslint-disable-line no-await-in-loop
         userId: req.user.id, actorName: who, action: 'Leave approval by pay month', entity: 'LeaveRequest', entityId: part.id,
         fromValue: `${request.fromDate} to ${request.toDate}, ${request.days} days, applied before the rule`,
-        toValue: `Part ${sp.part} of ${sp.of} (${part.fromDate} to ${part.toDate}, ${part.days}): ${sp.kind === 'sa' ? 'Super Admin' : sp.hr === false ? 'Team Lead (no HR set)' : 'Team Lead then HR'}; split by ${who}`,
+        toValue: `Part ${sp.part} of ${sp.of} (${part.fromDate} to ${part.toDate}, ${part.days}): ${sp.kind === 'sa' ? 'Super Admin' : sp.leadOnly ? 'Team Lead' : sp.hr === false ? 'Team Lead (no HR set)' : 'Team Lead then HR'}; split by ${who}`,
       });
       const first = (await workflow.loadSteps(WF, part.id)).find((s) => s.status === 'Pending'); // eslint-disable-line no-await-in-loop
       if (first && first.approverUserId && first.approverUserId !== req.user.id) {
@@ -1075,7 +1148,7 @@ router.post('/:id/apply-split', requirePerm(null, 'hrms', 'Leave & Holidays', 'a
       }
     }
     if (employee.userId && saved.length > 1) {
-      pushNotification({ userId: employee.userId, title: `Your leave is now in ${saved.length} parts`, message: `${request.type} ${request.fromDate} to ${request.toDate}: ${saved.map((p, i) => `${p.fromDate}${p.toDate !== p.fromDate ? ` to ${p.toDate}` : ''} (${done[i].kind === 'sa' ? 'Super Admin' : done[i].hr === false ? 'Team Lead' : 'Team Lead, then HR'})`).join('; ')}. Each part is approved or rejected on its own.` }).catch(() => {});
+      pushNotification({ userId: employee.userId, title: `Your leave is now in ${saved.length} parts`, message: `${request.type} ${request.fromDate} to ${request.toDate}: ${saved.map((p, i) => `${p.fromDate}${p.toDate !== p.fromDate ? ` to ${p.toDate}` : ''} (${done[i].kind === 'sa' ? 'Super Admin' : done[i].leadOnly || done[i].hr === false ? 'Team Lead' : 'Team Lead, then HR'})`).join('; ')}. Each part is approved or rejected on its own.` }).catch(() => {});
     }
     return res.json({ ok: true, parts: saved.map((p, i) => ({ id: p.id, part: i + 1, kind: plan.parts[i].kind, fromDate: p.fromDate, toDate: p.toDate, days: p.days })) });
   } catch (err) {
@@ -1208,7 +1281,7 @@ async function availabilityFor(employeeId, { on = null } = {}) {
     const limited = t.unit !== 'unpaid' && Number(t.cap || 0) > 0;
     return {
       type: t.name, code: t.code, unit: t.unit, limited, earned: !!(earned && earned.types.has(t.name)),
-      total: b ? b.total : 0, taken: b ? b.taken : 0, remaining, pending: pend,
+      total: b ? b.total : 0, taken: b ? b.taken : 0, remaining, pending: pend, ...(b && b.noLeaveCut ? { noLeaveCut: b.noLeaveCut } : {}),
       available: limited ? Math.max(0, Math.round((remaining - pend) * 100) / 100) : null,
     };
   });
@@ -1308,6 +1381,9 @@ async function monthlyData(employees, year) {
   const earned = await accrual.context();
   const shown = earned ? await accrual.apply(balances, { ctx: earned }) : balances;
   const gaps = earned ? await require('../utils/attendanceDays').rejoinGapsFor(prisma, ids) : new Map(); // eslint-disable-line global-require
+  // the leave policy of 16 Dec 2026 (utils/policy2027.js): its own month by month
+  const policyMonth = earned && earned.policy ? (earned.month < P27.FIRST_MONTH ? P27.FIRST_MONTH : earned.month) : null;
+  const ledgers = policyMonth ? await P27.ledgers(ids, policyMonth, earned.cycle) : null;
   return employees.map((e) => {
     const mine = requests.filter((r) => r.employeeId === e.id);
     const inList = new Set(mine.map((r) => r.id));
@@ -1323,6 +1399,7 @@ async function monthlyData(employees, year) {
       requests: mine,
       currentYear,
       currentMonth,
+      ...(ledgers && ledgers.get(e.id) ? { ledger: P27.monthView(ledgers.get(e.id), Number(year)) } : {}),
       ...(sick ? { portionsOf: (r) => sickFirst.byMonth(r, sick), moves: moved.filter((m) => inList.has(m.id)), sickType: sick.sick } : {}),
     });
     if (sick) {
@@ -1338,7 +1415,7 @@ async function carryNow(employees) {
   const settings = await PC.getSettings();
   const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
   const month = PC.monthOfDate(today, settings.cycle).month;
-  if (!PC.carryRuleFor(month, settings.carry).active) return null;
+  if (!PC.carryRuleFor(month, settings.carry).active || await P27.appliesMonth(month)) return null;
   const policyCfg = (await prisma.hrConfig.findFirst()) || {};
   const LC = require('../utils/payrollLeaveCarry'); // eslint-disable-line global-require
   const of = await LC.carryIn(employees, month, policyCfg, settings);
@@ -1393,7 +1470,9 @@ router.get('/monthly', async (req, res, next) => {
     const year = yearOf(req.query);
     const [data] = await monthlyData([emp], year);
     const sick = await sickFirst.context();
-    return res.json({ year, leaveYear: `Jan – Dec ${year}`, sickFirst: sick ? { sickType: sick.sick } : null, ...data });
+    // from the leave year 16 Dec 2026 - 15 Dec 2027 the new policy counts (utils/policy2027.js): no "first leave is Sick"
+    const policyYear = Number(year) >= P27.FIRST_YEAR && (await P27.isOn());
+    return res.json({ year, leaveYear: policyYear ? `16 Dec ${year - 1} – 15 Dec ${year}` : `Jan – Dec ${year}`, sickFirst: sick && !policyYear ? { sickType: sick.sick } : null, ...(policyYear ? { policyYear } : {}), ...data });
   } catch (err) { return next(err); }
 });
 
@@ -1549,7 +1628,7 @@ router.get('/balances', async (req, res) => {
   }
 
   res.json({
-    ...(earned ? { note: accrual.NOTE } : {}),
+    ...(earned ? { note: accrual.noteFor(earned) } : {}),
     types: types.map((t) => ({ code: t.code, name: t.name, cap: t.cap, unit: t.unit, carries: t.carries })),
     rows: employees.map((e) => ({
       employeeId: e.id,

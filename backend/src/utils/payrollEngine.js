@@ -37,7 +37,7 @@ const prisma = require('../db');
 const D = require('./attendanceDays');
 const { monthLabel } = require('./attendanceMath');
 const { professionalTaxFor, DEFAULT_RULES, rulesFrom } = require('./salaryRules');
-const { pcPfAtLimit } = require('./payrollCalc');
+const { pcPfAtLimit, pcShare } = require('./payrollCalc');
 const { versionsFor, versionFor, esiFor } = require('./salaryVersions');
 const { logAudit } = require('./audit');
 const { NOT_SYSTEM_EMPLOYEE } = require('./systemAccounts');
@@ -45,6 +45,7 @@ const PC = require('./payrollCycle');
 const ANL = require('./absentNoLeave');
 const REG = require('./payrollRegister');
 const LR = require('./payrollLeaveRule'); // leave that is not approved + carry-forward leave (founder 2026-11-25)
+const P27 = require('./policy2027'); // the leave policy of 16 Dec 2026: paid leave from balances, 30-day basis
 const LC = require('./payrollLeaveCarry'); // the unused monthly free leave day, saved until the leave year ends
 
 const STATUSES = ['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'SYNCED_TO_ACCOUNTS', 'PAID'];
@@ -93,7 +94,7 @@ async function getPolicy(db = prisma) {
   if (!config) config = await db.hrConfig.create({ data: { basicPctOfCtc: DEFAULT_RULES.basicPctOfCtc } });
   // not columns: the first payroll month of each rule above (null = never)
   const [pfFixedFrom, stipendNoEsiFrom] = await Promise.all([ruleFrom(db, PF_FIXED_KEY), ruleFrom(db, STIPEND_ESI_KEY)]);
-  return { ...config, pfFixedFrom, stipendNoEsiFrom };
+  return { ...config, pfFixedFrom, stipendNoEsiFrom, policy2027: await P27.isOn() };
 }
 
 // The settings as they apply to one payroll month.
@@ -102,6 +103,7 @@ const forMonth = (policy, month) => ({
   ...policy,
   pfFixedAtLimit: reached(policy && policy.pfFixedFrom, month),
   noStipendEsi: reached(policy && policy.stipendNoEsiFrom, month),
+  salaryDayBasis: policy && policy.policy2027 && String(month || '') >= P27.FIRST_MONTH ? P27.DAY_BASIS : null, // Leave Policy: salary on 30 days
 });
 
 const isMonth = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(m || ''));
@@ -204,7 +206,10 @@ async function attendanceDefaults(employees, month, policy) {
   const { days } = await D.loadDays(prisma, { employees, from, to, cfg: policy, lastDayOf: leavers.size ? leavers : null });
   const workingDays = payrollWorkingDays(month, policy, cycle);
   const offs = D.weeklyOffs(policy);
-  const awlCtx = (rule.active || unRule.active) ? await awlContext(employees, cycle) : null; // (rejected leave dates serve both rules)
+  // THE LEAVE POLICY OF 16 DEC 2026 (utils/policy2027.js): from the January 2027 payroll month paid leave comes out of the balances
+  const policy27 = await P27.appliesMonth(month);
+  const ledger = policy27 ? await P27.ledgers(employees.map((e) => e.id), month) : null;
+  const awlCtx = (rule.active || unRule.active || policy27) ? await awlContext(employees, cycle) : null; // (rejected leave dates serve both rules)
   const unmarkedUnpaid = policy.unmarkedDaysUnpaid !== false;
   const out = new Map();
   employees.forEach((e) => {
@@ -231,7 +236,13 @@ async function attendanceDefaults(employees, month, policy) {
     let rejectedExtra = 0;
     let ul = null;
     const carryIn = carryOf && carryOf.get(e.id) ? carryOf.get(e.id).saved : 0;
-    if (unRule.active || carryRule.active) {
+    if (policy27) {
+      const at = ledger.get(e.id) && ledger.get(e.id).months.get(month);
+      ul = P27.allocateRows(rows, at ? at.before : null, { days: unRule.active ? unRule.days : 2, rejected: awlCtx ? (awlCtx.rejected.get(e.id) || null) : null, unmarkedUnpaid });
+      leaveTerm = ul.leaveCost; // approved leave the balances do not cover
+      pendingTerm = Math.round((s.pendingDays - ul.leavePendingDays + ul.pendingLop) * 100) / 100;
+      rejectedExtra = ul.rejectedExtra;
+    } else if (unRule.active || carryRule.active) {
       ul = LR.allocate(rows, { paidLeave: Number(policy.paidLeaveDaysPerMonth || 0), days: unRule.active ? unRule.days : null, carry: carryIn, rejected: unRule.active && awlCtx ? (awlCtx.rejected.get(e.id) || null) : null, unmarkedUnpaid });
       leaveTerm = ul.leaveCost; // approved leave left after the free day and the saved days
       if (unRule.active) {
@@ -246,6 +257,7 @@ async function attendanceDefaults(employees, month, policy) {
       daysPresent: present,
       daysLop: Math.min(workingDays, lop),
       source: 'ATTENDANCE',
+      dayBasis: policy27 ? P27.DAY_BASIS : null,
       cycle: { key: cycle.key, from, to, days: cycle.days },
       awl: awl.active ? awl : null,
       detail: {
@@ -253,7 +265,7 @@ async function attendanceDefaults(employees, month, policy) {
         absentNoLeaveDays: awl.days, absentNoLeaveDates: awl.dates, absentNoLeaveHalfDays: awl.halfDays, absentNoLeaveLop: awl.lop,
         present: s.present, late: s.late, halfDay: s.halfDay, absent: s.absent, onLeave: s.onLeave,
         missingCheckIn: s.missingCheckIn, missingCheckOut: s.missingCheckOut, lateArrivals: s.lateArrivals,
-        excessLate, lateLop, lateRule: lateRule.active ? lateRule : null, unapprovedRule: unRule.active ? unRule : null, unapprovedLop: ul && unRule.active ? { pending: ul.pendingLop, leave: ul.leaveCost, rejected: ul.rejectedExtra } : null, carryForward: carryRule.active ? { saved: carryIn, used: ul ? ul.carryUsed : 0, left: Math.round((carryIn - (ul ? ul.carryUsed : 0)) * 100) / 100 } : null, unpaidLeave, notJoined,
+        excessLate, lateLop, lateRule: lateRule.active ? lateRule : null, unapprovedRule: unRule.active ? unRule : null, unapprovedLop: ul && unRule.active ? { pending: ul.pendingLop, leave: ul.leaveCost, rejected: ul.rejectedExtra } : null, carryForward: carryRule.active && !policy27 ? { saved: carryIn, used: ul ? ul.carryUsed : 0, left: Math.round((carryIn - (ul ? ul.carryUsed : 0)) * 100) / 100 } : null, unpaidLeave: policy27 ? leaveTerm : unpaidLeave, notJoined, ...(policy27 ? { policy2027: { paidFromBalance: ul.paidFromBalance } } : {}),
         presentDays: s.presentDays, leaveDays: s.leaveDays, absentDays: s.absentDays, pendingDays: s.pendingDays,
         earlyLogouts: s.earlyLogouts, halfDayHalfLeave: s.halfDayHalfLeave, underReview: s.halfDayUnderReview + s.leaveUnderReview,
         sandwichDays: s.sandwichDays, unpaidLeaveTypeDays: s.unpaidLeaveDays,
@@ -291,7 +303,10 @@ function computeEntry({ version, att, policy, incentive = 0, register = null }) 
   if (register) return computeRegisterEntry({ version, att, policy, incentive, pfRule: register.pfRule || null });
   const workingDays = Number(att.workingDays) || 0;
   const daysLop = Math.max(0, Math.min(workingDays, Number(att.daysLop) || 0));
-  const ratio = workingDays > 0 ? (workingDays - daysLop) / workingDays : 1;
+  // 30-day basis (Leave Policy of 16 Dec 2026): each LOP day is 1/30; somebody who joined or left in the month is paid 1/30 a day
+  const dayBasis = att.dayBasis || (policy && policy.salaryDayBasis) || null;
+  const partialMonth = !!(att.detail && (att.detail.notJoinedDays || att.detail.afterExitDays));
+  const ratio = pcShare(workingDays, daysLop, { dayBasis, partialMonth });
   const stipend = version.payMode === 'Stipend';
   const basic = stipend ? 0 : Number(version.basic) || 0;
   const hra = stipend ? 0 : Number(version.hra) || 0;
@@ -301,7 +316,7 @@ function computeEntry({ version, att, policy, incentive = 0, register = null }) 
   // registers' packages, part of the full-month gross like the others.
   const conveyance = stipend ? 0 : Number(version.conveyance) || 0;
   const baseGross = stipend ? Math.round(Number(version.stipend) || 0) : basic + hra + bonus + specialAllowance + conveyance;
-  const lopDeduction = workingDays > 0 ? Math.round((baseGross * daysLop) / workingDays) : 0;
+  const lopDeduction = dayBasis ? Math.round(baseGross * (1 - ratio)) : (workingDays > 0 ? Math.round((baseGross * daysLop) / workingDays) : 0);
   // Recruiter-joinings incentive (utils/recruiterJoinings.js): a separate
   // earning added AFTER loss of pay (it is earned, not a day rate), so ESI,
   // PT and a policy-% TDS see it like any other earning. 0 = as before.
@@ -340,13 +355,15 @@ function computeEntry({ version, att, policy, incentive = 0, register = null }) 
     basic, hra, bonus, specialAllowance, conveyance, incentive: incentiveAmt, grossPay, lopDeduction, earnedGross,
     pfEmployee, esiEmployee: esi.employee, professionalTax, tds, otherDeductions, totalDeductions, netPay,
     pfEmployer, esiEmployer: esi.employer, gratuity,
+    partialMonth,
   };
 }
 
 // The pay-register month: the shared calculation (utils/payrollCalc.js) on the version, in paise.
 function computeRegisterEntry({ version, att, policy, incentive, pfRule }) {
   const { payrollCalc } = require('./payrollCalc');
-  const rules = REG.rulesOf(version, policy, version.payMode, pfRule);
+  const partialMonth = !!(att.detail && (att.detail.notJoinedDays || att.detail.afterExitDays));
+  const rules = { ...REG.rulesOf(version, policy, version.payMode, pfRule), ...(att.dayBasis ? { dayBasis: att.dayBasis } : {}), partialMonth };
   const stipend = rules.payMode === 'Stipend';
   const res = payrollCalc({
     workingDays: Number(att.workingDays) || 0, daysLop: Number(att.daysLop) || 0,
@@ -366,6 +383,7 @@ function computeRegisterEntry({ version, att, policy, incentive, pfRule }) {
     pfEmployee: res.pfEmployee, esiEmployee: res.esiEmployee, professionalTax: res.professionalTax, tds: res.tds, otherDeductions,
     totalDeductions, netPay: REG.r2(res.grossPay - totalDeductions),
     pfEmployer: res.pfEmployer, esiEmployer: res.esiEmployer, gratuity: res.gratuity,
+    partialMonth,
   };
 }
 

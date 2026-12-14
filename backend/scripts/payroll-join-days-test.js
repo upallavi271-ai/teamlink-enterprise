@@ -52,6 +52,7 @@ async function emp(code, joined) {
 }
 
 (async () => {
+  const policyBack = await require('./lib/policy2027Off')(prisma); // its own test: leave-policy-2027-test.js
   try {
     console.log('A. The split itself');
     const cyc = { from: '2026-10-16', to: '2026-11-15' };
@@ -171,6 +172,7 @@ async function emp(code, joined) {
     console.error(e);
     fail += 1;
   } finally {
+    await policyBack();
     try {
       const runs = await prisma.employeePayrollRun.findMany({ where: { employeeId: { in: made.emps } }, select: { id: true } });
       await prisma.appSetting.deleteMany({ where: { key: { in: [`payroll.snapshot:${MONTH}`, ...runs.map((r) => `payroll.edit:${r.id}`)] } } });

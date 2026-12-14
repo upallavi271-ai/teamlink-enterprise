@@ -96,7 +96,7 @@ function lockOf(entry) {
 // ---- Rules (what the editor's recalculation uses) ---------------------------------
 // `reg` = { pfRule } in a pay-register month (utils/payrollRegister.js): the register rules, in paise.
 function rulesFromVersion(version, policy, payMode, reg = null) {
-  if (reg) return REG.rulesOf(version, policy, payMode, reg.pfRule || null);
+  if (reg) return { ...REG.rulesOf(version, policy, payMode, reg.pfRule || null), ...(policy && policy.salaryDayBasis ? { dayBasis: policy.salaryDayBasis } : {}) };
   const v = version || {};
   const stipend = (payMode || v.payMode) === 'Stipend';
   const r = rulesFrom(policy || {});
@@ -117,6 +117,7 @@ function rulesFromVersion(version, policy, payMode, reg = null) {
       // no ESI on a stipend from the rule's month on (payrollEngine.forMonth)
       applicable: stipend && policy && policy.noStipendEsi ? false : (v.esiApplicable === true || v.esiApplicable === false ? v.esiApplicable : null),
     },
+    ...(policy && policy.salaryDayBasis ? { dayBasis: policy.salaryDayBasis } : {}),
     pt: { slab: PT_SLAB, versionMax: Number(v.professionalTax) || 0, baseGrossRef },
     tds: { fixed: v.tds === null || v.tds === undefined ? null : Math.round(Number(v.tds) || 0), pct: Number((policy && policy.tdsDefaultPctOfGross) || 0) },
   };
@@ -128,7 +129,10 @@ async function rulesFor(entry) {
     REG.isRegisterMonth(entry.month),
   ]);
   const reg = regOn ? { pfRule: await REG.pfRuleOf(entry.salaryVersionId) } : null;
-  return { rules: rulesFromVersion(version, E.forMonth(policy, entry.month), entry.payMode, reg), version };
+  const rules = rulesFromVersion(version, E.forMonth(policy, entry.month), entry.payMode, reg);
+  // 30-day basis: a month somebody joined or left in is paid day by day (utils/payrollCalc.js pcShare)
+  if (rules.dayBasis) rules.partialMonth = await require('./policy2027').isPartMonth(entry.employeeId, entry.month); // eslint-disable-line global-require
+  return { rules, version };
 }
 
 // ---- Components of a stored record -> the calc's input ---------------------------------
@@ -555,7 +559,7 @@ async function adjustmentsFor(month) {
 // `reg` = { pfRule } in a pay-register month (utils/payrollRegister.js).
 function applyAdjustments(c, version, policy, adj, reg = null) {
   if (!adj || (!adj.earn.length && !adj.ded.length)) return { row: c, lines: { earnings: [], deductions: [] } };
-  const rules = rulesFromVersion(version, policy, c.payMode, reg);
+  const rules = { ...rulesFromVersion(version, policy, c.payMode, reg), partialMonth: !!c.partialMonth };
   const comps = {
     workingDays: c.workingDays, daysLop: c.daysLop, basic: c.basic, hra: c.hra, bonus: c.bonus, specialAllowance: c.specialAllowance, conveyance: c.conveyance,
     incentive: c.incentive, stipend: c.payMode === 'Stipend' ? r2(c.grossPay - c.incentive) : 0, arrears: 0, extraEarn: adj.earn.map((x) => x.amount),
