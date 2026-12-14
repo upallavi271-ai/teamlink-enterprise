@@ -2,6 +2,7 @@ const express = require('express');
 const prisma = require('../db');
 const { requireAuth, requirePerm, can } = require('../middleware/auth');
 const { logAudit } = require('../utils/audit');
+const desk = require('../utils/helpdeskDesk');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -40,6 +41,7 @@ const KNOWLEDGE_BASE = [
 ];
 
 const DAY_MS = 86400000;
+const NOT_ON_LIST = 'A ticket can be assigned only to an active Team Leader, HR or the developer team.';
 
 // SLA is derived, never stored, so changing the targets re-grades open tickets.
 // A ticket breaches when it is still open past its window.
@@ -66,9 +68,9 @@ function parseNotes(raw) {
 }
 
 // Internal notes are never shown to the employee who raised the ticket.
-function present(ticket, req) {
+function present(ticket, req, me) {
   const notes = parseNotes(ticket.notes);
-  const isOwnTicket = req.user.caps.hrmsSelfOnly;
+  const isOwnTicket = req.user.caps.hrmsSelfOnly && !(me && ticket.assignedTo === me);
   return {
     ...ticket,
     notes: isOwnTicket ? notes.filter((n) => !n.internal) : notes,
@@ -78,10 +80,18 @@ function present(ticket, req) {
   };
 }
 
+async function ownEmployeeId(req) {
+  const own = await prisma.employee.findUnique({ where: { userId: req.user.id }, select: { id: true } });
+  return own ? own.id : null;
+}
+
 // DEPARTMENT-SCOPED: an HR lead handles their own departments' tickets.
-async function loadScoped(req, where = {}) {
+// A ticket assigned to you is yours to see, whichever department raised it.
+async function loadScoped(req, where = {}, me = null) {
   const { employeeRecordWhere } = require('../utils/scope');
-  const filter = { type: 'HELPDESK', ...employeeRecordWhere(req.user), ...where };
+  const scoped = employeeRecordWhere(req.user);
+  const visible = me && Object.keys(scoped).length ? { OR: [scoped, { assignedTo: me }] } : scoped;
+  const filter = { type: 'HELPDESK', AND: [visible], ...where };
   return prisma.employeeRecord.findMany({ where: filter, include: { employee: true }, orderBy: { createdAt: 'desc' } });
 }
 
@@ -102,10 +112,20 @@ router.get('/', async (req, res) => {
   if (req.query.category) where.category = req.query.category;
   if (req.query.priority) where.priority = req.query.priority;
   if (!req.user.caps.hrmsSelfOnly && req.query.employeeId) where.employeeId = req.query.employeeId;
-  const tickets = await loadScoped(req, where);
-  const assignees = await prisma.employee.findMany({ where: { id: { in: tickets.map((t) => t.assignedTo).filter(Boolean) } } });
-  const nameOf = Object.fromEntries(assignees.map((a) => [a.id, a.name]));
-  res.json(tickets.map((t) => ({ ...present(t, req), assignedToName: t.assignedTo ? nameOf[t.assignedTo] || null : null })));
+  const me = await ownEmployeeId(req);
+  const tickets = await loadScoped(req, where, me);
+  const owners = await prisma.employee.findMany({ where: { id: { in: tickets.map((t) => t.assignedTo).filter(Boolean) } } });
+  const ownerOf = Object.fromEntries(owners.map((a) => [a.id, a]));
+  res.json(tickets.map((t) => ({
+    ...present(t, req, me),
+    assignedToName: ownerOf[t.assignedTo]?.name || null,
+    assignedToStatus: ownerOf[t.assignedTo]?.employmentStatus || null,
+  })));
+});
+
+// The people the Assign list offers (utils/helpdeskDesk.js).
+router.get('/assignees', requirePerm(null, 'hrms', 'Employee Services', 'edit'), async (req, res) => {
+  res.json(await desk.assignees());
 });
 
 router.post('/', async (req, res) => {
@@ -123,15 +143,22 @@ router.post('/', async (req, res) => {
   // A typed own category is kept (2026-10-15); it is routed to the HR Team like 'Other'.
   if (priority && !TICKET_PRIORITIES.includes(priority)) return res.status(400).json({ error: `priority must be one of: ${TICKET_PRIORITIES.join(', ')}` });
 
+  // Only the desk chooses who handles it; with nobody chosen it goes to HR.
+  const chooses = !req.user.caps.hrmsSelfOnly && await can(req.user, 'hrms', 'hrms', 'Employee Services', 'edit');
+  let owner = chooses ? assignedTo || null : null;
+  if (owner && !(await desk.mayBeAssigned(owner))) return res.status(400).json({ error: NOT_ON_LIST });
+  if (!owner) owner = await desk.defaultAssignee(employeeId);
+
   const ticket = await prisma.employeeRecord.create({
     data: {
       type: 'HELPDESK', employeeId, title, detail,
       category: ticketCategoryOf(category), priority: priority || 'Medium',
-      status: 'Open', assignedTo: assignedTo || null, notes: '[]',
+      status: 'Open', assignedTo: owner, notes: '[]',
     },
   });
   await logAudit({ userId: req.user.id, action: 'Ticket raised', entity: 'EmployeeRecord', entityId: ticket.id, toValue: ticket.category });
-  res.status(201).json({ ...present(ticket, req), routedTo: ROUTING[ticket.category] || 'HR Team' });
+  const person = owner ? await prisma.employee.findUnique({ where: { id: owner }, select: { name: true } }) : null;
+  res.status(201).json({ ...present(ticket, req), routedTo: ROUTING[ticket.category] || 'HR Team', assignedToName: person?.name || null });
 });
 
 // Free movement between the four statuses (including reopening a resolved ticket);
@@ -141,8 +168,10 @@ router.patch('/:id/status', async (req, res) => {
   if (!TICKET_STATUSES.includes(status)) return res.status(400).json({ error: `status must be one of: ${TICKET_STATUSES.join(', ')}` });
   const existing = await prisma.employeeRecord.findUnique({ where: { id: req.params.id } });
   if (!existing || existing.type !== 'HELPDESK') return res.status(404).json({ error: 'Ticket not found' });
-  if (!req.user.caps.hrmsManage) return res.status(403).json({ error: "This isn't included in your role's permissions" });
-  if (existing.status === status) return res.json(present(existing, req));
+  // The person a ticket is assigned to works it, so they can move its status too.
+  const me = await ownEmployeeId(req);
+  if (!req.user.caps.hrmsManage && !(me && existing.assignedTo === me)) return res.status(403).json({ error: "This isn't included in your role's permissions" });
+  if (existing.status === status) return res.json(present(existing, req, me));
 
   const data = { status };
   if (CLOSED_STATUSES.includes(status)) {
@@ -157,11 +186,15 @@ router.patch('/:id/status', async (req, res) => {
 
   const ticket = await prisma.employeeRecord.update({ where: { id: req.params.id }, data });
   await logAudit({ userId: req.user.id, action: `Ticket ${existing.status} → ${status}`, entity: 'EmployeeRecord', entityId: ticket.id, fromValue: existing.status, toValue: status });
-  res.json(present(ticket, req));
+  res.json(present(ticket, req, me));
 });
 
 router.patch('/:id/assign', requirePerm(null, 'hrms', 'Employee Services', 'edit'), async (req, res) => {
-  const ticket = await prisma.employeeRecord.update({ where: { id: req.params.id }, data: { assignedTo: req.body.assignedTo || null } });
+  const owner = req.body.assignedTo || null;
+  const existing = await prisma.employeeRecord.findUnique({ where: { id: req.params.id } });
+  if (!existing || existing.type !== 'HELPDESK') return res.status(404).json({ error: 'Ticket not found' });
+  if (owner && !(await desk.mayBeAssigned(owner))) return res.status(400).json({ error: NOT_ON_LIST });
+  const ticket = await prisma.employeeRecord.update({ where: { id: req.params.id }, data: { assignedTo: owner } });
   await logAudit({ userId: req.user.id, action: 'Ticket assigned', entity: 'EmployeeRecord', entityId: ticket.id, toValue: req.body.assignedTo || 'Unassigned' });
   res.json(present(ticket, req));
 });

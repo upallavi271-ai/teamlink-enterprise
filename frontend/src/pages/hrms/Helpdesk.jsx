@@ -47,10 +47,20 @@ export const HD_FEATURES = [
   ['analytics', 'Helpdesk Dashboard, Reports & Analytics'],
 ];
 
+// The Assign list, department by department: active Team Leaders, HR and the developer team only.
+function AssigneeOptions({ assignees }) {
+  const departments = [...new Set(assignees.map((a) => a.department))];
+  return departments.map((d) => (
+    <optgroup key={d} label={d}>
+      {assignees.filter((a) => a.department === d).map((a) => <option key={a.id} value={a.id}>{`${a.name} (${a.group})`}</option>)}
+    </optgroup>
+  ));
+}
+
 // The reference compose layout. A ticket is about ONE person's problem, so it
 // keeps single-target semantics: my own ticket, or — for the helpdesk desk —
 // one employee's ticket, optionally assigned to one agent.
-function NewTicketModal({ meta, employees, isHR, onClose, onSaved }) {
+function NewTicketModal({ meta, employees, assignees, isHR, onClose, onSaved }) {
   const [form, setForm] = useState({ employeeId: '', assignedTo: '', category: meta.categories[0], priority: 'Medium', title: '', detail: '' });
   const { busy, error, setError, run } = useSubmit();
 
@@ -61,7 +71,7 @@ function NewTicketModal({ meta, employees, isHR, onClose, onSaved }) {
     const payload = { title: form.title, detail: form.detail, category: form.category, priority: form.priority };
     if (isHR) { payload.employeeId = form.employeeId; payload.assignedTo = form.assignedTo || undefined; }
     const res = await run(() => api.post('/helpdesk', payload), 'Could not create the ticket');
-    if (res) onSaved(`Ticket created — auto-routed to ${meta.routing.find((r) => r.category === form.category)?.team || 'HR Team'} (simulated email).`);
+    if (res) onSaved(res.data.assignedToName ? `Ticket created — assigned to ${res.data.assignedToName}.` : 'Ticket created.');
   }
 
   return (
@@ -90,9 +100,9 @@ function NewTicketModal({ meta, employees, isHR, onClose, onSaved }) {
             </Combo>
           </Field>
           <Field label="Assign to">
-            <Combo value={form.assignedTo} onChange={(e) => setForm({ ...form, assignedTo: e.target.value })}>
-              <option value="">Unassigned</option>
-              {employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+            <Combo departments={false} value={form.assignedTo} onChange={(e) => setForm({ ...form, assignedTo: e.target.value })}>
+              <option value="">HR (automatic)</option>
+              {AssigneeOptions({ assignees })}
             </Combo>
           </Field>
         </Row>
@@ -115,6 +125,7 @@ export default function Helpdesk({ view, onOpen, onBack }) {
   const [meta, setMeta] = useState(null);
   const [tickets, setTickets] = useState([]);
   const [employees, setEmployees] = useState([]);
+  const [assignees, setAssignees] = useState([]);
   const [analytics, setAnalytics] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [message, setMessage] = useState('');
@@ -132,6 +143,7 @@ export default function Helpdesk({ view, onOpen, onBack }) {
     if (hrView) {
       api.get('/employees').then((res) => setEmployees(res.data)).catch(() => setEmployees([]));
     }
+    if (isHR) api.get('/helpdesk/assignees').then((res) => setAssignees(res.data)).catch(() => setAssignees([]));
   }
   useEffect(() => { api.get('/helpdesk/meta').then((res) => setMeta(res.data)); }, []);
   useEffect(load, [hrView, isHR]);
@@ -165,13 +177,14 @@ export default function Helpdesk({ view, onOpen, onBack }) {
     await api.patch(`/helpdesk/${ticket.id}/csat`, { csat: Math.max(1, Math.min(5, Number(v) || 5)) });
     load();
   }
-  async function assign(ticket) {
-    const list = employees.map((e, i) => `${i + 1}. ${e.name}`).join('\n');
-    const pick = prompt(`Assign to:\n${list}`, '1');
-    if (pick === null) return;
-    const emp = employees[(Number(pick) || 1) - 1];
-    if (!emp) return;
-    await api.patch(`/helpdesk/${ticket.id}/assign`, { assignedTo: emp.id });
+  async function assign(ticket, assignedTo) {
+    if (assignedTo === (ticket.assignedTo || '')) return;
+    setMessage('');
+    try {
+      await api.patch(`/helpdesk/${ticket.id}/assign`, { assignedTo: assignedTo || null });
+    } catch (err) {
+      setMessage(err.response?.data?.error || 'Could not assign the ticket');
+    }
     load();
   }
 
@@ -237,6 +250,7 @@ export default function Helpdesk({ view, onOpen, onBack }) {
       return (
         <FeatureScreen title="Ticket Creation, Assignment & Categorization" sub="Every ticket on file with its category and owner." onBack={back}>
           {bar()}
+          {message && <div className="error-text">{message}</div>}
           <FeatureTable
             heads={['Code', 'Employee', 'Subject', 'Category', 'Assigned To', 'Status']}
             empty={emptyRow('No tickets yet.')}
@@ -247,8 +261,16 @@ export default function Helpdesk({ view, onOpen, onBack }) {
                 <td>{t.title}</td>
                 <td className="cell-muted">{t.category}</td>
                 <td className="cell-muted">
-                  {t.assignedToName || 'Unassigned'}
-                  {isHR && <> <button className="btn btn-sm" onClick={() => assign(t)}>Assign</button></>}
+                  {isHR ? (
+                    <>
+                      <Combo departments={false} title="Assign to" style={{ minWidth: 210 }} value={t.assignedTo || ''} onChange={(e) => assign(t, e.target.value)}>
+                        <option value="">Unassigned</option>
+                        {t.assignedTo && !assignees.some((a) => a.id === t.assignedTo) && <option value={t.assignedTo} disabled>{t.assignedToName || 'Unknown'}</option>}
+                        {AssigneeOptions({ assignees })}
+                      </Combo>
+                      <EmployeeStatusTag employmentStatus={t.assignedToStatus || 'Active'} />
+                    </>
+                  ) : (t.assignedToName || 'Unassigned')}
                 </td>
                 <td><span className={`status ${t.status === 'Open' ? 'pending' : t.status === 'In Progress' ? 'review' : 'active'}`}>{t.status}</span></td>
               </tr>
@@ -341,6 +363,9 @@ export default function Helpdesk({ view, onOpen, onBack }) {
             {meta.routing.map((r) => (
               <AssignRow key={r.category}><span>{r.category}</span><span className="cell-muted">→ {r.team}</span></AssignRow>
             ))}
+            <div className="cell-muted" style={{ padding: '12px 18px', fontSize: 12 }}>
+              A new ticket with nobody chosen is assigned to HR.
+            </div>
             <div className="cell-muted" style={{ padding: '12px 18px', fontSize: 11.5, fontStyle: 'italic' }}>
               Email/WhatsApp/SMS delivery is simulated in this prototype.
             </div>
@@ -460,7 +485,7 @@ export default function Helpdesk({ view, onOpen, onBack }) {
                 <span className={`status ${['Urgent', 'High'].includes(t.priority) ? 'rejected' : 'pending'}`}>{t.priority}</span>
               </div>
               <div className="cell-muted" style={{ fontSize: 11.5, marginTop: 3 }}>
-                {t.id.slice(-8).toUpperCase()} · raised {new Date(t.createdAt).toISOString().slice(0, 10)} · {t.sla.label}
+                {t.id.slice(-8).toUpperCase()} · raised {new Date(t.createdAt).toISOString().slice(0, 10)} · {t.sla.label} · {t.assignedToName ? `assigned to ${t.assignedToName}` : 'unassigned'}
               </div>
               {t.detail && <div className="cell-muted" style={{ fontSize: 12, marginTop: 4 }}>{t.detail}</div>}
               <div style={{ marginTop: 8, display: 'flex', gap: 6 }}>
@@ -480,6 +505,7 @@ export default function Helpdesk({ view, onOpen, onBack }) {
         <NewTicketModal
           meta={meta}
           employees={employees}
+          assignees={assignees}
           isHR={isHR}
           onClose={() => setModalOpen(false)}
           onSaved={(msg) => { setModalOpen(false); setMessage(msg); load(); }}
