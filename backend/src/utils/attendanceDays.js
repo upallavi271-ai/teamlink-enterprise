@@ -703,6 +703,33 @@ function shortOnlyForLeavingEarly(row, cfg = {}) {
   if (co == null || co < p.early || co >= p.end) return false;
   return legacyWorkOf(row.checkIn, hhmm(p.end), cfg).part === 1;
 }
+// NINE HOURS AFTER A LATE LOGIN (Leave Policy of 16 Dec 2026; user 2026-12-14: "even if a late mail is sent, 9 hours are compulsory";
+// a day without them costs HALF a day, not the 1 LOP of a half day with no leave). It is the late person who stayed till the evening
+// (out at or after the early-logout time) with less than the full-day hours - whether or not the late coming was approved. Someone who
+// left earlier than that stays under the ordinary half-day rules. The late arrival still counts for the late-coming rule.
+const LATE_FULL_HOURS_FROM = '2026-12-16';
+const fullHoursOf = (cfg = {}) => Number(cfg.fullDayHours ?? 9);
+function shortAfterLate(row, cfg = {}) {
+  if (!row || !row.date || row.date < LATE_FULL_HOURS_FROM || !row.late || !row.checkIn || !row.checkOut) return false;
+  if (row.counted === false || !(row.present > 0) || Number(row.leave) > 0 || Number(row.pending) > 0) return false;
+  if (row.note === 'Marked by HR' || row.superAdminPresent || row.wfhAuto) return false;
+  const inAt = toMinutes(row.checkIn);
+  const outAt = toMinutes(row.checkOut);
+  if (inAt == null || outAt == null || outAt < policyTimes(cfg).early) return false;
+  return outAt - inAt < fullHoursOf(cfg) * 60;
+}
+function makeShortLateDay(row, cfg) {
+  const need = fullHoursOf(cfg);
+  const worked = toMinutes(row.checkOut) - toMinutes(row.checkIn);
+  const text = `${Math.floor(worked / 60)}h ${pad(worked % 60)}m`;
+  Object.assign(row, {
+    status: 'Half Day', present: 0.5, absent: 0.5, paid: 0.5, session: null, earlyLogout: false, shortHours: true,
+    colour: colourOf('Half Day'), note: `Late login: ${need} hours not completed (${text})`,
+  });
+  row.kpi = kpiOf(row);
+  row.reason = `Half day — came late at ${clockOfTime(row.checkIn)} and left at ${clockOfTime(row.checkOut)} (${text}). After a late login the ${need} hours are compulsory`;
+}
+
 function giveFreeEarlyLogout(row, cfg) {
   Object.assign(row, {
     status: STATUS.EARLY, present: 1, absent: 0, paid: 1, session: null, earlyLogout: true, freeEarly: true, colour: colourOf(STATUS.EARLY),
@@ -920,6 +947,8 @@ async function loadDays(prisma, { employees, from: wantFrom, to: wantTo, cfg: ra
         const m = payMonthOf(d);
         if ((freeUsed.get(m) || 0) < freeEarly) { freeUsed.set(m, (freeUsed.get(m) || 0) + 1); giveFreeEarlyLogout(row, cfg); }
       }
+      // after a late login the full hours are compulsory (see shortAfterLate above); the free early logout never forgives it
+      if (shortAfterLate(row, cfg)) makeShortLateDay(row, cfg);
       // A half-day request that was REJECTED is not a half day - the day reads as it would without it, with a note.
       if (rejectedHalf.some((l) => l.employeeId === employee.id && l.fromDate <= d && l.toDate >= d)) row.leaveRejected = true;
       // THE TAG: a working day absent with no leave applied reads "Absent: no leave applied: 2 LOP" (only from the rule's first payroll month).
@@ -958,6 +987,9 @@ async function loadDays(prisma, { employees, from: wantFrom, to: wantTo, cfg: ra
 // count"), so a weekly off / holiday between two full-day leaves where at least one is still waiting is a sandwich day that WAITS as well:
 // status Leave Under Review, unpaid until both leaves are approved, then it reads as sandwich leave on the next read (founder 2026-11-25:
 // the rule worked for people whose leave was approved and not for the newer people whose leave was still pending).
+// From 16 Dec 2026 (Leave Policy): SUNDAYS ONLY - leave on both Saturday and Monday makes the Sunday between them leave; a public
+// holiday stays a holiday, whatever leave is around it. Days before that date keep the earlier rule (holidays counted too).
+const SUNDAY_ONLY_FROM = '2026-12-16';
 function applySandwich(rows) {
   const isFullLeave = (r) => r && r.status === 'On Leave' && (r.leave + (r.unpaidLeave || 0)) >= 1;
   const isFullWaiting = (r) => r && r.status === STATUS.LEAVE_REVIEW && !r.pendingHalf && (Number(r.pending) || 0) >= 1;
@@ -966,6 +998,8 @@ function applySandwich(rows) {
     if (!OFF_STATUSES.includes(rows[i].status)) { i += 1; continue; }
     let j = i;
     while (j + 1 < rows.length && OFF_STATUSES.includes(rows[j + 1].status)) j += 1;
+    const loneSunday = i === j && rows[i].status === 'Weekly Off' && new Date(`${rows[i].date}T00:00:00Z`).getUTCDay() === 0;
+    if (rows[i].date >= SUNDAY_ONLY_FROM && !loneSunday) { i = j + 1; continue; }
     const before = rows[i - 1];
     const after = rows[j + 1];
     if (isFullLeave(before) && isFullLeave(after)) {

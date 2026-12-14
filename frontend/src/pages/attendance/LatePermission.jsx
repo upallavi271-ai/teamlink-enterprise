@@ -83,7 +83,7 @@ export function TellWhyDialog({ date: dateIn, kind = 'Explain', employeeId = '',
     return (
       <Modal title={title} onClose={onClose} footer={<button type="button" className="btn btn-primary" onClick={onClose}>Done</button>}>
         <div className="notice green">Sent. {sent.workflow?.currentOwnerName ? <><b>{sent.workflow.currentOwnerName}</b> ({sent.workflow.currentLabel}) has been asked to approve it. </> : 'Your approver has been asked. '}You will get a message when it is decided.</div>
-        <p className="small-muted" style={{ marginTop: 10 }}>If it is approved the day reads “Late (approved)” and you stay Present. It still counts as a late arrival for the late-coming pay rule.</p>
+        <p className="small-muted" style={{ marginTop: 10 }}>If it is approved the day reads “Late (approved)” and you stay Present. It still counts as a late arrival for the late-coming pay rule. You must still complete 9 hours that day, or it counts as a half day.</p>
       </Modal>
     );
   }
@@ -115,7 +115,7 @@ export function TellWhyDialog({ date: dateIn, kind = 'Explain', employeeId = '',
         </div>
         <div className="field"><label>Note {reasonCode === 'other' ? '(needed)' : '(optional)'}</label><textarea rows={2} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="Anything your approver should know" /></div>
         <div className="field"><label>Picture or PDF (optional)</label><input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" onChange={(e) => setFile(e.target.files && e.target.files[0] ? e.target.files[0] : null)} /></div>
-        <div className="small-muted">Your TL approves it; a TL&apos;s own goes to the Super Admin. An approved late coming still counts for the late-coming pay rule.</div>
+        <div className="small-muted">Your TL approves it; a TL&apos;s own goes to the Super Admin. An approved late coming still counts for the late-coming pay rule. <b>9 hours are compulsory on a late day, even when approved</b> (in at 10:00 means out at 7:00 pm); less than 9 hours counts as a half day.</div>
         {error && <div className="notice red" style={{ marginTop: 10 }}>{error}</div>}
       </div>
     </Modal>
@@ -248,7 +248,7 @@ export default function LateComing({ isHR = false, canDecide = false }) {
         <PanelPad>
           <h3 style={{ fontSize: 14, marginBottom: 4 }}>My late days</h3>
           <div className="small-muted" style={{ marginBottom: 10 }}>
-            Came after the office start time? Tell your approver why. You stay Present, and an approved late coming still counts for the late-coming pay rule. You can do this for today and the last {settings.pastDays} days.
+            Came after the office start time? Tell your approver why. You stay Present, and an approved late coming still counts for the late-coming pay rule. <b>Complete 9 hours that day</b> (in at 10:00 means out at 7:00 pm), or it is a half day. You can do this for today and the last {settings.pastDays} days.
           </div>
           {myLate && myLate.length > 0 && (
             <div className="lp-mydays">

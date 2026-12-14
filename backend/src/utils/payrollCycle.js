@@ -102,7 +102,9 @@ function normaliseLate(raw) {
   const days = raw && raw.days != null && raw.days !== '' ? Number(raw.days) : 1;
   const eff = raw && isMonth(raw.effectiveFrom) ? raw.effectiveFrom : null;
   if (!eff || !Number.isInteger(every) || every < 2 || every > 10 || !Number.isFinite(days) || days <= 0) return { ...NO_LATE_RULE };
-  return { every, days, effectiveFrom: eff };
+  // `before`: the rule this one replaced, still the rule of the payroll months before effectiveFrom (one step is kept).
+  const before = raw.before ? normaliseLate({ ...raw.before, before: null }) : null;
+  return before && before.every && before.effectiveFrom < eff ? { every, days, effectiveFrom: eff, before } : { every, days, effectiveFrom: eff };
 }
 
 // LOP days for a leave day that is not approved: 1 to 5, in halves, from a payroll month
@@ -218,8 +220,9 @@ function absentRuleFor(month, absent = NO_ABSENT_RULE) {
 //   active: every `every` late arrivals of the payroll month = `days` LOP (floor(lates / every) x days), replacing the old
 //   "free allowance, then half a day each". Not active = the old rule, exactly as before.
 function lateRuleFor(month, late = NO_LATE_RULE) {
-  const active = !!(late && late.every && late.effectiveFrom && String(month) >= late.effectiveFrom);
-  return { active, every: active ? Number(late.every) : null, days: active ? Number(late.days) : null, effectiveFrom: late ? late.effectiveFrom : null };
+  const applies = (r) => !!(r && r.every && r.effectiveFrom && String(month) >= r.effectiveFrom);
+  const rule = applies(late) ? late : (late && applies(late.before) ? late.before : null);
+  return { active: !!rule, every: rule ? Number(rule.every) : null, days: rule ? Number(rule.days) : null, effectiveFrom: rule ? rule.effectiveFrom : (late ? late.effectiveFrom : null) };
 }
 
 // The rule for leave that is not approved, for one payroll month: { active, days, effectiveFrom } (active only from its effective month).
@@ -306,7 +309,12 @@ async function saveLateRule({ every, days, effectiveFrom, off }, actor) {
   if (!Number.isInteger(n) || n < 2 || n > 10) return { error: 'Late arrivals per LOP step must be a whole number from 2 to 10 (3 = every 3 late arrivals).' };
   if (!Number.isFinite(d) || d < 0.5 || d > 5 || (d * 2) % 1) return { error: 'LOP days for each step must be from 0.5 to 5, in halves.' };
   if (!isMonth(effectiveFrom)) return { error: 'Pick the first payroll month this rule applies to (for example 2026-12).' };
-  const value = { every: n, days: d, effectiveFrom };
+  // a rule that starts later leaves the saved one in charge of the months before it
+  const old = await prisma.appSetting.findUnique({ where: { key: LATE_KEY } }).catch(() => null);
+  let saved = null;
+  try { saved = old ? normaliseLate(JSON.parse(old.value)) : null; } catch { saved = null; }
+  const earlier = saved && saved.every ? [saved, saved.before].find((r) => r && r.effectiveFrom < effectiveFrom) : null;
+  const value = { every: n, days: d, effectiveFrom, ...(earlier ? { before: { every: earlier.every, days: earlier.days, effectiveFrom: earlier.effectiveFrom } } : {}) };
   await prisma.appSetting.upsert({
     where: { key: LATE_KEY },
     update: { value: JSON.stringify(value), updatedById: actor && actor.id || null, updatedByName: actor && actor.name || null },

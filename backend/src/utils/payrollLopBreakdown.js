@@ -167,6 +167,7 @@ function absentWhy(row) {
       if (row.leaveRejected) return 'No check-in, and the leave request for this day was rejected.';
       return 'No check-in on a working day, and no leave or attendance-correction request was made for it.';
     case 'Half Day':
+      if (row.shortHours) return `${row.reason}, so half the day (0.5) is unpaid.`;
       return `Only one half of the day was worked${row.session ? ` (${row.session.toLowerCase()})` : ''}, so the other half (0.5) is unpaid. ${row.note === 'Marked by HR' ? 'HR marked this day as a Half Day.' : ''}`.trim();
     case 'Half Leave + Absent':
       return `${row.leaveHalf || 'Half-day'} leave${lv} was approved, but the other half of the day was not worked${Number(row.unpaidLeave) > 0 ? ', and this leave type is unpaid' : ''}.`;

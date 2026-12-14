@@ -34,6 +34,7 @@ const hasCorrection = (r) => r.regularization === 'Pending' || r.regularization 
 // 'full' | 'half' | null for ONE day row. ctx: { withData:Set|null, rejected:boolean }
 function classify(r, ctx = {}) {
   if (!r || r.counted === false) return null;
+  if (r.shortHours) return null; // a late login without the full hours is its own half day (utils/attendanceDays.js)
   if (ctx.rejected || hasLeaveTrace(r) || hasCorrection(r)) return null;
   if (ctx.withData && !ctx.withData.has(r.date)) return null;
   if (isFullCandidate(r)) return 'full';
