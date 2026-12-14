@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext.jsx';
 import {
-  Panel, PanelPad, PanelHead, StatRow, AssignRow, EmptyMini, TwoCol, QaRow,
-  NumHead, FeatureTiles, FeatureScreen, FeatureTable,
+  Panel, PanelPad, StatRow, AssignRow, TwoCol, QaRow,
+  NumHead, FeatureScreen,
 } from '../../components/proto.jsx';
 import { isHR as hasHrmsAdmin, canEditServices } from '../../permissions';
 import Combo from '../../components/Combo.jsx';
@@ -11,7 +11,7 @@ import DateRangePicker, { RANGE_PRESETS, rangeParams } from '../../components/Da
 
 const HELPDESK_PRESETS = [['all', 'All Time'], ...RANGE_PRESETS];
 import PeopleFilterBar, { OPENING_PEOPLE_FILTERS, peopleMatches, peopleOptions, textMatches } from '../../components/PeopleFilterBar.jsx';
-import EmployeeStatusTag, { HiddenLeftNote } from '../../components/EmployeeStatusTag.jsx';
+import EmployeeStatusTag from '../../components/EmployeeStatusTag.jsx';
 import Pager, { usePaged } from '../../components/Pager.jsx';
 import { ListEmpty } from '../../components/ui/ListFilters.jsx';
 import { ComposeModal, Field, Row, AiAssist, useSubmit } from '../../components/ComposeForm.jsx';
@@ -32,19 +32,6 @@ const HD_SORTS = [
   ['new', 'Newest first', newest],
   ['old', 'Oldest first', (a, b) => -newest(a, b)],
   ['priority', 'Priority (Urgent first)', (a, b) => (PRIORITY_RANK[a.priority] ?? 9) - (PRIORITY_RANK[b.priority] ?? 9) || newest(a, b)],
-];
-
-// The prototype's nine Help Desk feature tiles, in its order (HD_FEATURES, line 4412).
-export const HD_FEATURES = [
-  ['create', 'Ticket Creation, Assignment & Categorization'],
-  ['sla', 'SLA Tracking & Status'],
-  ['resolution', 'Ticket Resolution, Closure & Reopening'],
-  ['notes', 'Internal Notes, Attachments & Screenshots'],
-  ['kb', 'Knowledge Base'],
-  ['routing', 'Auto Routing & Email Notifications'],
-  ['escalation', 'Ticket Escalation'],
-  ['csat', 'CSAT / Customer Satisfaction Feedback'],
-  ['analytics', 'Helpdesk Dashboard, Reports & Analytics'],
 ];
 
 // The Assign list, department by department: active Team Leaders, HR and the developer team only.
@@ -132,8 +119,7 @@ export default function Helpdesk({ view, onOpen, onBack }) {
   const [pf, setPf] = useState(HD_EMPTY);
   const [sort, setSort] = useState('new');
 
-  // hrms-24 §1 — the analytics screen's From → To → Apply (All Time = every
-  // ticket on file, which is what it showed before).
+  // hrms-24 §1 — the report's From → To → Apply (All Time = every ticket on file).
   const [range, setRange] = useState({ range: 'all', from: '', to: '' });
 
   function load() {
@@ -147,11 +133,22 @@ export default function Helpdesk({ view, onOpen, onBack }) {
   }
   useEffect(() => { api.get('/helpdesk/meta').then((res) => setMeta(res.data)); }, []);
   useEffect(load, [hrView, isHR]);
+  // The report is read again after every change to the tickets.
   useEffect(() => {
     if (!hrView) return;
     api.get('/helpdesk/analytics', { params: rangeParams(range) }).then((res) => setAnalytics(res.data)).catch(() => setAnalytics(null));
-  }, [hrView, isHR, range]);
+  }, [hrView, isHR, range, tickets]);
 
+  // Every action on a ticket: say why when it is refused, then read the list again.
+  async function act(request) {
+    setMessage('');
+    try {
+      await request();
+    } catch (err) {
+      setMessage(err.response?.data?.error || 'That could not be saved');
+    }
+    load();
+  }
   async function setStatus(ticket, status) {
     if (ticket.status === status) return;
     const body = { status };
@@ -161,21 +158,18 @@ export default function Helpdesk({ view, onOpen, onBack }) {
       if (!note.trim()) { setMessage('A resolution note is required.'); return; }
       body.resolution = note.trim();
     }
-    await api.patch(`/helpdesk/${ticket.id}/status`, body);
-    load();
+    await act(() => api.patch(`/helpdesk/${ticket.id}/status`, body));
   }
   async function addNote(ticket) {
     const note = prompt('Internal note (not shown to the employee):', '');
     if (!note || !note.trim()) return;
-    await api.post(`/helpdesk/${ticket.id}/notes`, { text: note.trim(), internal: true });
-    load();
+    await act(() => api.post(`/helpdesk/${ticket.id}/notes`, { text: note.trim(), internal: true }));
   }
-  async function escalate(ticket) { await api.patch(`/helpdesk/${ticket.id}/escalate`); load(); }
+  const escalate = (ticket) => act(() => api.patch(`/helpdesk/${ticket.id}/escalate`));
   async function rate(ticket) {
-    const v = prompt('CSAT rating (1–5)?', '5');
+    const v = prompt('Rating (1–5)?', String(ticket.csat || 5));
     if (v === null) return;
-    await api.patch(`/helpdesk/${ticket.id}/csat`, { csat: Math.max(1, Math.min(5, Number(v) || 5)) });
-    load();
+    await act(() => api.patch(`/helpdesk/${ticket.id}/csat`, { csat: Math.max(1, Math.min(5, Number(v) || 5)) }));
   }
   async function assign(ticket, assignedTo) {
     if (assignedTo === (ticket.assignedTo || '')) return;
@@ -188,8 +182,7 @@ export default function Helpdesk({ view, onOpen, onBack }) {
     load();
   }
 
-  // One set of filters for the ticket list and every ticket screen. The
-  // employee half is for those who see other people's tickets; an employee
+  // The ticket filters. The employee half is for those who see other people's tickets; an employee
   // looking at their own gets search, status, category, priority and dates.
   const ticketMatches = (t, f) => peopleMatches(t, f, undefined, undefined, (r) => r.createdAt)
     && textMatches(`${t.id.slice(-8)} ${t.title} ${t.detail || ''} ${t.category || ''} ${t.employee?.name || ''} ${t.assignedToName || ''}`, f.q)
@@ -201,12 +194,8 @@ export default function Helpdesk({ view, onOpen, onBack }) {
     .sort((HD_SORTS.find(([k]) => k === sort) || HD_SORTS[0])[2]);
   // The cards above the list count the tickets of everybody while Employee status is on its opening choice (Active).
   const cardRows = pfm.empStatus === 'Active' ? tickets.filter((t) => ticketMatches(t, { ...pfm, empStatus: '' })) : shown;
-  // The rows the current screen lists — paged 25 / 50 / 100.
-  const viewRows = view === 'resolution' || view === 'csat' ? shown.filter((t) => CLOSED.includes(t.status))
-    : view === 'escalation' ? shown.filter((t) => ['Urgent', 'High'].includes(t.priority))
-      : view ? shown
-        // Closed tickets drop off the tab's list — unless the status filter asks for them.
-        : shown.filter((t) => pf.status || !CLOSED.includes(t.status));
+  // Every ticket is on this one screen: the ones still to be done first, then the resolved ones — paged 25 / 50 / 100.
+  const viewRows = [...shown].sort((a, b) => CLOSED.includes(a.status) - CLOSED.includes(b.status));
   const page = usePaged(viewRows);
   const lfLike = { activeCount: Object.values(pf).filter(Boolean).length, clear: () => setPf({ ...HD_EMPTY, empStatus: '' }) };
   const emptyRow = (title) => <ListEmpty lf={lfLike} noun="tickets" title={title} />;
@@ -217,11 +206,11 @@ export default function Helpdesk({ view, onOpen, onBack }) {
   const categories = [...new Set([...(meta.categories || []), ...tickets.map((t) => t.category).filter(Boolean)])];
   const priorities = [...new Set([...(meta.priorities || []), ...tickets.map((t) => t.priority).filter(Boolean)])];
   const setF = (k, v) => setPf((f) => ({ ...f, [k]: v }));
-  const bar = (statuses = TICKET_STATUSES) => (
+  const bar = (
     <PeopleFilterBar
       filters={pf} setFilters={setPf} people={hrView} activeFirst search="Tickets"
       departments={hrView ? opts.departments : undefined} roles={hrView ? opts.roles : undefined}
-      statuses={statuses} shown={shown.length} total={tickets.length}
+      statuses={TICKET_STATUSES} shown={shown.length} total={tickets.length}
       dates="Raised on" labels={{ category: 'Category', priority: 'Priority' }} moreKeys={['priority']}
       more={(
         <Combo value={pf.priority} title="Priority" onChange={(e) => setF('priority', e.target.value)}>
@@ -243,213 +232,133 @@ export default function Helpdesk({ view, onOpen, onBack }) {
     </PeopleFilterBar>
   );
 
-  // ---- Feature screens -------------------------------------------------
-  if (view) {
-    const back = onBack;
-    if (view === 'create') {
-      return (
-        <FeatureScreen title="Ticket Creation, Assignment & Categorization" sub="Every ticket on file with its category and owner." onBack={back}>
-          {bar()}
-          {message && <div className="error-text">{message}</div>}
-          <FeatureTable
-            heads={['Code', 'Employee', 'Subject', 'Category', 'Assigned To', 'Status']}
-            empty={emptyRow('No tickets yet.')}
-            rows={page.slice.map((t) => (
-              <tr key={t.id}>
-                <td><b>{t.id.slice(-8).toUpperCase()}</b></td>
-                <td>{t.employee?.name}<EmployeeStatusTag employee={t.employee} /></td>
-                <td>{t.title}</td>
-                <td className="cell-muted">{t.category}</td>
-                <td className="cell-muted">
-                  {isHR ? (
-                    <>
-                      <Combo departments={false} title="Assign to" style={{ minWidth: 210 }} value={t.assignedTo || ''} onChange={(e) => assign(t, e.target.value)}>
-                        <option value="">Unassigned</option>
-                        {t.assignedTo && !assignees.some((a) => a.id === t.assignedTo) && <option value={t.assignedTo} disabled>{t.assignedToName || 'Unknown'}</option>}
-                        {AssigneeOptions({ assignees })}
-                      </Combo>
-                      <EmployeeStatusTag employmentStatus={t.assignedToStatus || 'Active'} />
-                    </>
-                  ) : (t.assignedToName || 'Unassigned')}
-                </td>
-                <td><span className={`status ${t.status === 'Open' ? 'pending' : t.status === 'In Progress' ? 'review' : 'active'}`}>{t.status}</span></td>
-              </tr>
-            ))}
-          />
-          <Pager page={page} noun="tickets" />
-        </FeatureScreen>
-      );
-    }
-    if (view === 'sla') {
-      return (
-        <FeatureScreen title="SLA Tracking & Status" sub="Target response windows by priority: Urgent 4h · High 8h · Medium 24h · Low 48h." onBack={back}>
-          {bar()}
-          <FeatureTable
-            heads={['Code', 'Subject', 'Priority', 'SLA', 'Status']}
-            empty={emptyRow('No tickets yet.')}
-            rows={page.slice.map((t) => (
-              <tr key={t.id}>
-                <td><b>{t.id.slice(-8).toUpperCase()}</b></td>
-                <td>{t.title}</td>
-                <td className="cell-muted">{t.priority}</td>
-                <td className="cell-muted">{CLOSED.includes(t.status) ? 'Closed within SLA' : t.sla.label}{t.sla.breached ? ' · breached' : ''}</td>
-                <td><span className={`status ${CLOSED.includes(t.status) ? 'active' : 'pending'}`}>{t.status}</span></td>
-              </tr>
-            ))}
-          />
-          <Pager page={page} noun="tickets" />
-        </FeatureScreen>
-      );
-    }
-    if (view === 'resolution') {
-      return (
-        <FeatureScreen title="Ticket Resolution, Closure & Reopening" sub="Resolved and closed tickets, with the note recorded at closure." onBack={back}>
-          {bar(CLOSED)}
-          <FeatureTable
-            heads={['Code', 'Subject', 'Resolution', 'Resolved On', '']}
-            empty={emptyRow('No resolved tickets yet.')}
-            rows={page.slice.map((t) => (
-              <tr key={t.id}>
-                <td><b>{t.id.slice(-8).toUpperCase()}</b></td>
-                <td>{t.title}</td>
-                <td className="cell-muted">{t.resolution || '—'}</td>
-                <td className="cell-muted">{t.resolvedAt || '—'}</td>
-                <td><button className="btn btn-sm" onClick={() => setStatus(t, 'Open')}>Reopen</button></td>
-              </tr>
-            ))}
-          />
-          <Pager page={page} noun="tickets" />
-        </FeatureScreen>
-      );
-    }
-    if (view === 'notes') {
-      return (
-        <FeatureScreen title="Internal Notes, Attachments & Screenshots" sub="Internal notes are never shown to the employee who raised the ticket." onBack={back}>
-          {bar()}
-          <FeatureTable
-            heads={['Code', 'Subject', 'Notes', '']}
-            empty={emptyRow('No tickets yet.')}
-            rows={page.slice.map((t) => (
-              <tr key={t.id}>
-                <td><b>{t.id.slice(-8).toUpperCase()}</b></td>
-                <td>{t.title}</td>
-                <td className="cell-muted">{t.noteCount ?? (t.notes || []).length} note(s)</td>
-                <td>{isHR && <button className="btn btn-sm" onClick={() => addNote(t)}>+ Add note</button>}</td>
-              </tr>
-            ))}
-          />
-          <Pager page={page} noun="tickets" />
-        </FeatureScreen>
-      );
-    }
-    if (view === 'kb') {
-      return (
-        <FeatureScreen title="Knowledge Base" sub="Self-serve articles that deflect common tickets." onBack={back}>
-          <Panel style={{ marginTop: 14 }}>
-            {meta.knowledgeBase.map((a) => (
-              <AssignRow key={a.title}>
-                <span>{a.title}</span>
-                <span className="status pending">{a.category}</span>
-              </AssignRow>
-            ))}
-          </Panel>
-        </FeatureScreen>
-      );
-    }
-    if (view === 'routing') {
-      return (
-        <FeatureScreen title="Auto Routing & Email Notifications" sub="Each category routes to a team automatically when a ticket is raised." onBack={back}>
-          <Panel style={{ marginTop: 14 }}>
-            {meta.routing.map((r) => (
-              <AssignRow key={r.category}><span>{r.category}</span><span className="cell-muted">→ {r.team}</span></AssignRow>
-            ))}
-            <div className="cell-muted" style={{ padding: '12px 18px', fontSize: 12 }}>
-              A new ticket with nobody chosen is assigned to HR.
-            </div>
-            <div className="cell-muted" style={{ padding: '12px 18px', fontSize: 11.5, fontStyle: 'italic' }}>
-              Email/WhatsApp/SMS delivery is simulated in this prototype.
-            </div>
-          </Panel>
-        </FeatureScreen>
-      );
-    }
-    if (view === 'escalation') {
-      return (
-        <FeatureScreen title="Ticket Escalation" sub="High and Urgent tickets can be escalated to the reporting manager." onBack={back}>
-          {bar()}
-          <FeatureTable
-            heads={['Code', 'Subject', 'Priority', '']}
-            empty={emptyRow('No high-priority tickets.')}
-            rows={page.slice.map((t) => (
-              <tr key={t.id}>
-                <td><b>{t.id.slice(-8).toUpperCase()}</b></td>
-                <td>{t.title}</td>
-                <td className="cell-muted">{t.priority}</td>
-                <td>{t.escalated ? <span className="status rejected">Escalated</span> : <button className="btn btn-sm" onClick={() => escalate(t)}>Escalate</button>}</td>
-              </tr>
-            ))}
-          />
-          <Pager page={page} noun="tickets" />
-        </FeatureScreen>
-      );
-    }
-    if (view === 'csat') {
-      const rated = tickets.filter((t) => t.csat != null);
-      const avg = rated.length ? Math.round((rated.reduce((s, t) => s + t.csat, 0) / rated.length) * 10) / 10 : '—';
-      return (
-        <FeatureScreen title="CSAT / Customer Satisfaction Feedback" sub={`Average rating: ${avg} / 5`} onBack={back}>
-          {bar(CLOSED)}
-          <FeatureTable
-            heads={['Code', 'Subject', 'CSAT', '']}
-            empty={emptyRow('No resolved tickets to rate.')}
-            rows={page.slice.map((t) => (
-              <tr key={t.id}>
-                <td><b>{t.id.slice(-8).toUpperCase()}</b></td>
-                <td>{t.title}</td>
-                <td className="cell-muted">{t.csat != null ? `${t.csat} / 5` : 'Not rated'}</td>
-                <td><button className="btn btn-sm" onClick={() => rate(t)}>Rate</button></td>
-              </tr>
-            ))}
-          />
-          <Pager page={page} noun="tickets" />
-        </FeatureScreen>
-      );
-    }
-    if (view === 'analytics') {
-      if (!analytics) return <FeatureScreen title="Helpdesk Dashboard, Reports & Analytics" sub="" onBack={back}><EmptyMini>Not available for your role.</EmptyMini></FeatureScreen>;
-      return (
-        <FeatureScreen title="Helpdesk Dashboard, Reports & Analytics" sub="Volume by category and priority for tickets raised in the range." onBack={back}>
-          <div className="filter-row" style={{ marginBottom: 12 }}>
-            <DateRangePicker value={range} onChange={setRange} period={analytics.period} presets={HELPDESK_PRESETS} />
-          </div>
-          <StatRow cells={[
-            { value: analytics.kpis.total, label: 'Total Tickets' },
-            { value: analytics.kpis.open, label: 'Open' },
-            { value: analytics.kpis.resolved, label: 'Resolved' },
-          ]} />
-          <TwoCol style={{ marginTop: 14 }}>
-            <Panel>
-              <PanelHead title="By Category" />
-              {analytics.byCategory.map((c) => <AssignRow key={c.category}><span>{c.category}</span><b>{c.tickets}</b></AssignRow>)}
-            </Panel>
-            <Panel>
-              <PanelHead title="By Priority" />
-              {analytics.byPriority.map((p) => <AssignRow key={p.priority}><span>{p.priority}</span><b>{p.tickets}</b></AssignRow>)}
-            </Panel>
-          </TwoCol>
-        </FeatureScreen>
-      );
-    }
+  if (view === 'kb') {
+    return (
+      <FeatureScreen title="Knowledge Base" sub="Self-serve articles that deflect common tickets." onBack={onBack}>
+        <Panel style={{ marginTop: 14 }}>
+          {meta.knowledgeBase.map((a) => (
+            <AssignRow key={a.title}>
+              <span>{a.title}</span>
+              <span className="status pending">{a.category}</span>
+            </AssignRow>
+          ))}
+        </Panel>
+      </FeatureScreen>
+    );
   }
 
-  // ---- Tab body --------------------------------------------------------
+  // ---- The one screen ---------------------------------------------------
   const open = cardRows.filter((t) => t.status === 'Open').length;
   const prog = cardRows.filter((t) => t.status === 'In Progress').length;
   const done = cardRows.filter((t) => CLOSED.includes(t.status)).length;
 
+  const list = (
+    <PanelPad>
+      <NumHead n={1} title="Helpdesk Tickets" />
+      <div className="cell-muted" style={{ fontSize: 12, marginBottom: 6 }}>
+        Tickets still to be done come first, then the resolved ones.
+      </div>
+      {viewRows.length === 0 ? emptyRow('No tickets yet.') : page.slice.map((t) => {
+        const closed = CLOSED.includes(t.status);
+        const mine = !!user?.employeeId && t.employeeId === user.employeeId;
+        // the same people the server lets move a ticket: the desk, and whoever it is assigned to
+        const canWork = hrView || (!!user?.employeeId && t.assignedTo === user.employeeId);
+        return (
+          <div key={t.id} data-testid="ticket" style={{ padding: '14px 0', borderBottom: '1px solid var(--line-soft)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <b>{t.title}</b>
+              <span className="cell-muted">— {t.employee?.name}<EmployeeStatusTag employee={t.employee} /></span>
+              <span className="status pending">{t.category}</span>
+              <span className={`status ${['Urgent', 'High'].includes(t.priority) ? 'rejected' : 'pending'}`}>{t.priority}</span>
+              <span className={`status ${t.status === 'Open' ? 'pending' : t.status === 'In Progress' ? 'review' : 'active'}`}>{t.status}</span>
+              {t.escalated && <span className="status rejected">Escalated</span>}
+            </div>
+            <div className="cell-muted" style={{ fontSize: 11.5, marginTop: 3 }}>
+              {t.id.slice(-8).toUpperCase()} · raised {new Date(t.createdAt).toISOString().slice(0, 10)} · SLA {t.sla.hours}h
+              {t.sla.breached && <span className="error-text" style={{ fontSize: 11.5 }}> · time crossed</span>}
+            </div>
+            {t.detail && <div className="cell-muted" style={{ fontSize: 12, marginTop: 4 }}>{t.detail}</div>}
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap', fontSize: 12 }}>
+              <span className="cell-muted">Assigned to</span>
+              {isHR ? (
+                <>
+                  <Combo departments={false} title="Assign to" style={{ width: 260 }} value={t.assignedTo || ''} onChange={(e) => assign(t, e.target.value)}>
+                    <option value="">Unassigned</option>
+                    {t.assignedTo && !assignees.some((a) => a.id === t.assignedTo) && <option value={t.assignedTo} disabled>{t.assignedToName || 'Unknown'}</option>}
+                    {AssigneeOptions({ assignees })}
+                  </Combo>
+                  <EmployeeStatusTag employmentStatus={t.assignedToStatus || 'Active'} />
+                </>
+              ) : <b>{t.assignedToName || 'Unassigned'}</b>}
+            </div>
+
+            {(t.notes || []).length > 0 && (
+              <div style={{ marginTop: 8, fontSize: 12, borderLeft: '3px solid var(--line)', paddingLeft: 10 }}>
+                {t.notes.map((n) => (
+                  <div key={`${n.at}-${n.text}`} style={{ marginBottom: 3 }}>
+                    <b>{n.author}</b> <span className="cell-muted">{String(n.at || '').slice(0, 10)}</span> — {n.text}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {closed && (
+              <div style={{ marginTop: 8, fontSize: 12 }}>
+                <div><span className="cell-muted">Resolution{t.resolvedAt ? ` (${t.resolvedAt})` : ''}:</span> {t.resolution || '—'}</div>
+                <div><span className="cell-muted">Rating:</span> {t.csat != null ? `${t.csat} / 5` : 'Not rated'}</div>
+              </div>
+            )}
+
+            <div style={{ marginTop: 8, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              {canWork && (
+                <Combo title="Status" style={{ width: 160 }} value={t.status} onChange={(e) => setStatus(t, e.target.value)}>
+                  {TICKET_STATUSES.map((s) => <option key={s}>{s}</option>)}
+                </Combo>
+              )}
+              {closed && canWork && <button className="btn btn-primary btn-sm" onClick={() => setStatus(t, 'Open')}>Reopen</button>}
+              {isHR && <button className="btn btn-sm" onClick={() => addNote(t)}>+ Add note</button>}
+              {isHR && !closed && !t.escalated && ['Urgent', 'High'].includes(t.priority) && <button className="btn btn-sm" onClick={() => escalate(t)}>Escalate</button>}
+              {closed && (mine || isHR) && <button className="btn btn-sm" onClick={() => rate(t)}>Rate</button>}
+            </div>
+          </div>
+        );
+      })}
+      {viewRows.length > 0 && <Pager page={page} noun="tickets" />}
+    </PanelPad>
+  );
+
+  const figures = analytics && [
+    ['Total tickets', analytics.kpis.total],
+    ['Open', analytics.kpis.open],
+    ['In progress', analytics.kpis.inProgress],
+    ['Resolved / closed', analytics.kpis.resolved],
+    ['Escalated', analytics.kpis.escalated],
+    ['Time crossed (SLA)', analytics.kpis.slaBreached],
+    ['Average days to resolve', analytics.kpis.avgResolutionDays ?? '—'],
+    ['Average rating (out of 5)', analytics.kpis.avgCsat ?? '—'],
+  ];
+  const block = (title, rows) => (
+    <div style={{ marginTop: 12 }}>
+      <b style={{ fontSize: 12.5 }}>{title}</b>
+      {rows.map(([label, value]) => <AssignRow key={label}><span>{label}</span><b>{value}</b></AssignRow>)}
+    </div>
+  );
+  const report = analytics && (
+    <PanelPad>
+      <NumHead n={2} title="Report" />
+      <div className="cell-muted" style={{ fontSize: 12, marginBottom: 8 }}>Tickets raised in the dates below.</div>
+      <DateRangePicker value={range} onChange={setRange} period={analytics.period} presets={HELPDESK_PRESETS} />
+      {block('Summary', figures)}
+      {block('By category', analytics.byCategory.map((c) => [c.category, c.tickets]))}
+      {block('By priority', analytics.byPriority.map((p) => [p.priority, p.tickets]))}
+      {block('By person (still open / total)', analytics.byAgent.map((a) => [a.agent, `${a.open} / ${a.total}`]))}
+    </PanelPad>
+  );
+
   return (
     <div>
-      <StatRow cells={[
+      <StatRow columns={3} cells={[
         { value: open, label: 'Open' },
         { value: prog, label: 'In Progress' },
         { value: done, label: 'Resolved' },
@@ -457,7 +366,7 @@ export default function Helpdesk({ view, onOpen, onBack }) {
 
       <QaRow style={{ margin: '14px 0' }}>
         <button className="btn btn-primary btn-sm" onClick={() => setModalOpen(true)}>+ Raise Ticket</button>
-        <button className="btn btn-sm" onClick={() => onOpen('analytics')}>Reports</button>
+        <button className="btn btn-sm" onClick={() => onOpen('kb')}>Knowledge Base</button>
         {/* Data I/O: export all / one employee (own tickets without the
             export right) and import of ticket history with the compulsory
             sample (backend src/io/helpdesk.js — nobody is notified). */}
@@ -468,38 +377,9 @@ export default function Helpdesk({ view, onOpen, onBack }) {
         />
       </QaRow>
       {message && <div className="error-text">{message}</div>}
-      {bar()}
+      {bar}
 
-      <TwoCol style={{ alignItems: 'start' }}>
-        <PanelPad>
-          <NumHead n={1} title="Helpdesk Tickets" />
-          <div className="cell-muted" style={{ fontSize: 12, marginBottom: 6 }}>
-            Resolved/Closed tickets drop off this list — see them in Ticket Resolution or Reports.
-          </div>
-          {viewRows.length === 0 ? emptyRow('No open tickets.') : page.slice.map((t) => (
-            <div key={t.id} style={{ padding: '12px 0', borderBottom: '1px solid var(--line-soft)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <b>{t.title}</b>
-                <span className="cell-muted">— {t.employee?.name}<EmployeeStatusTag employee={t.employee} /></span>
-                <span className="status pending">{t.category}</span>
-                <span className={`status ${['Urgent', 'High'].includes(t.priority) ? 'rejected' : 'pending'}`}>{t.priority}</span>
-              </div>
-              <div className="cell-muted" style={{ fontSize: 11.5, marginTop: 3 }}>
-                {t.id.slice(-8).toUpperCase()} · raised {new Date(t.createdAt).toISOString().slice(0, 10)} · {t.sla.label} · {t.assignedToName ? `assigned to ${t.assignedToName}` : 'unassigned'}
-              </div>
-              {t.detail && <div className="cell-muted" style={{ fontSize: 12, marginTop: 4 }}>{t.detail}</div>}
-              <div style={{ marginTop: 8, display: 'flex', gap: 6 }}>
-                <Combo value={t.status} onChange={(e) => setStatus(t, e.target.value)}>
-                  {TICKET_STATUSES.map((s) => <option key={s}>{s}</option>)}
-                </Combo>
-                <button className="btn btn-sm" onClick={() => onOpen('notes')}>Notes &amp; attachments</button>
-              </div>
-            </div>
-          ))}
-          {viewRows.length > 0 && <Pager page={page} noun="tickets" />}
-        </PanelPad>
-        <FeatureTiles features={HD_FEATURES} onOpen={onOpen} />
-      </TwoCol>
+      {report ? <TwoCol style={{ alignItems: 'start' }}>{list}{report}</TwoCol> : list}
 
       {modalOpen && (
         <NewTicketModal
