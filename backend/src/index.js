@@ -741,6 +741,7 @@ const server = app.listen(PORT, () => {
   require('./utils/greenStartIntegrations').start();
   require('./omniwa/agent').start(); // Omni-Channel WhatsApp: answers the waiting chats (does nothing until an Admin switches the AI on)
   require('./omniwa/educationRemind').start(); // Education chat: one reminder to a silent candidate (AI test numbers only)
+  require('./omniwa/silentRemind').start(); // a candidate who does not answer the AI: reminded every 2 hours (OFF until an Admin switches it on)
   require('./omniwa/followup').start(); // the marketing assistant's follow-ups (OFF until an Admin switches them on; never in the sandbox)
   require('./omniwa/campaign').start(); // the marketing assistant's promotion campaigns: sends only what a person approved, only to people who agreed (OFF until switched on; never in the sandbox)
   require('./outreach/tplFromMeta').start(); // WhatsApp template approvals from Meta, TeamLink + Omni-Channel, every 15 minutes

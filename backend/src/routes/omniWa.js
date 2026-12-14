@@ -166,14 +166,20 @@ router.get('/stream', (req, res) => {
 // ---- Admin ------------------------------------------------------------------------------------------------------------------------------------------
 router.get('/settings', adminOnly, wrap(async (req, res) => {
   const ai = require('../utils/ai'); // eslint-disable-line global-require
-  res.json({ config: await Cfg.read(), model: await ai.checkStatus().catch(() => null) });
+  res.json({ config: await Cfg.read(), model: await ai.checkStatus().catch(() => null), reminder: await require('../omniwa/silentRemind').read() }); // eslint-disable-line global-require
 }));
 router.put('/settings', adminOnly, wrap(async (req, res) => {
   const before = await Cfg.read();
   const out = await Cfg.save(req.user, req.body || {});
   if (out.error) return send(res, out);
   await logAudit({ userId: req.user.id, action: 'WhatsApp AI settings changed', entity: 'OmniWaAiConfig', entityId: 'main', fromValue: before.enabled ? 'On' : 'Off', toValue: out.config.enabled ? 'On' : 'Off' }).catch(() => {});
-  return res.json(out.config);
+  const Remind = require('../omniwa/silentRemind'); // eslint-disable-line global-require
+  let reminder = await Remind.read();
+  if (req.body && req.body.reminderOn !== undefined && !!req.body.reminderOn !== reminder.on) {
+    reminder = await Remind.save({ on: !!req.body.reminderOn });
+    await logAudit({ userId: req.user.id, action: 'WhatsApp AI reminder changed', entity: 'OmniWaAiConfig', entityId: 'main', fromValue: reminder.on ? 'Off' : 'On', toValue: reminder.on ? 'On' : 'Off' }).catch(() => {});
+  }
+  return res.json({ ...out.config, reminderOn: reminder.on });
 }));
 // the WhatsApp connection as it stands: nothing secret leaves the server, the last four of an id at most
 router.get('/connection', adminOnly, wrap(async (req, res) => {

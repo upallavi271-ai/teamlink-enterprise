@@ -1,0 +1,178 @@
+// ---------------------------------------------------------------------------
+// WHATSAPP AI AGENT: REMIND A CANDIDATE WHO DOES NOT ANSWER (founder 2026-12-14: "candidate respond avvaka pothe 2 hr ki okkasari remind cheyali").
+// Only when the AI asked something and is waiting: once every 2 hours, at most 3 times after their last message, and only inside WhatsApp's 24 hours
+// (after that only a paid template may go). Never in quiet hours or to a stopped number (gate.js), never after they said no / later / bye, never when
+// a person has written since (here or in Omni-Channel), and only on numbers where the AI answers. OFF until an Admin switches it on.
+// ---------------------------------------------------------------------------
+const prisma = require('../db');
+const S = require('../outreach/store');
+
+const KEY = 'omni.wa.silentReminder';
+const HOUR = 3600000;
+const BEFORE = 23 * HOUR; // free text must go inside Meta's 24 hours
+const DEFAULTS = { on: false, everyHours: 2, max: 3 };
+const PER_ROUND = 20; // one round a minute: a morning after quiet hours does not send everything at once
+const SLACK = 3 * 60000; // Omni-Channel stamps our own mirrored message a moment after TeamLink does
+
+const parse = (s) => { try { return JSON.parse(s || '{}') || {}; } catch { return {}; } };
+const whole = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+
+async function read() {
+  const row = await prisma.appSetting.findUnique({ where: { key: KEY } }).catch(() => null);
+  const v = row ? parse(row.value) : {};
+  return { on: v.on === true, everyHours: whole(v.everyHours, 1, 12, DEFAULTS.everyHours), max: whole(v.max, 1, 5, DEFAULTS.max) };
+}
+async function save(b = {}) {
+  const now = await read();
+  const next = { on: b.on === undefined ? now.on : !!b.on, everyHours: whole(b.everyHours, 1, 12, now.everyHours), max: whole(b.max, 1, 5, now.max) };
+  const value = JSON.stringify(next);
+  await prisma.appSetting.upsert({ where: { key: KEY }, update: { value }, create: { key: KEY, value } });
+  return next;
+}
+
+// they answered, only not with what was asked: we leave them be
+const LATER = /\b(later|tomorrow|busy|not now|after some time|call you|tarvata|taruvata|repu|sayantram)\b/i;
+// "ok thank you", "fine thanks sir": the talk is over, whatever we asked
+const THANKS = /^\W*((ok|okay|sure|fine|alright)\W+)?(thank\s*(s|you|u)?|thanks|bye)\W*(sir|madam|mam|maam|andi)?\W*$/i;
+const TELUGU = /\b(andi|meeru|meeku|mee|cheppandi|unnara|cheddama)\b/i;
+
+/** How many reminders this silence has had already. A new message from them starts a new count. */
+const sentSoFar = (mem, lastInboundAt) => (mem.silent && Number(mem.silent.of) === Number(lastInboundAt) ? Number(mem.silent.n) || 0 : 0);
+
+/** The chat's own facts: may it be looked at for a reminder at all? */
+function open(conv, now, rule, testNumbers) {
+  if ((testNumbers || []).length && !testNumbers.includes(conv.e164)) return false;
+  const mem = parse(conv.collected);
+  const edu = mem.edu || null;
+  // 'needs_human' is also how the finished screening alerts the recruiter: the interview question is still ours
+  if (conv.mode !== 'ai' || !(conv.state === 'active' || (conv.state === 'needs_human' && edu && edu.key === 'interview'))) return false;
+  if (conv.pendingAt || conv.runningAt) return false;
+  if (edu && edu.callAt) return false; // they gave a time: educationRemind.js writes then
+  const last = Number(conv.lastInboundAt) || 0;
+  if (!last || now - last > BEFORE) return false;
+  return sentSoFar(mem, last) < rule.max;
+}
+
+/** The question the AI is waiting on, as one line; '' = it asked nothing. */
+function askedLine(text) {
+  const lines = String(text || '').split('\n').map((l) => l.trim()).filter((l) => l.includes('?') && !/https?:\/\//i.test(l));
+  const last = lines[lines.length - 1] || '';
+  return last.length > 300 ? '' : last;
+}
+
+/** The reminder words. n = 1, 2, 3 ... ; the last one does not repeat the question. asked = the AI's question line, te = the talk is in Telugu. */
+function message(n, max, { edu = null, asked = '', te = false } = {}) {
+  const last = n >= max && max > 1;
+  let lead;
+  if (last) lead = te ? 'Mee nundi inka reply raaledu andi. Interest unte ikkada eppudaina reply ivvandi.' : 'We have not heard from you. If you are still interested, reply here any time.';
+  else if (n === 1) lead = te ? 'Namaskaram andi, mee reply kosam chusthunnamu. Meeru free ga unnappudu reply ivvandi.' : 'Hello, we are waiting for your reply. Please reply when you are free.';
+  else lead = te ? 'Chinna reminder andi: mee reply inka raaledu. Reply isthe mee application munduku teesukeltamu.' : 'Just a reminder: your reply is still pending. Please reply here so that we can take your application forward.';
+  if (last) return lead;
+  const owed = edu && edu.key ? require('./educationFlow').again(edu).trim() : asked; // eslint-disable-line global-require
+  return owed ? `${lead}\n\n${owed}` : lead;
+}
+
+// Omni-Channel (Green Start) may hold a message a recruiter or a campaign sent that TeamLink never saw: anything that went out there after ours.
+// true = leave the chat alone. It could not be asked = true as well (nothing is sent on a guess).
+async function writtenInOmni(conv, since) {
+  try {
+    const GI = require('../utils/greenStartIntegrations'); // eslint-disable-line global-require
+    const { token } = await GI.signIn();
+    const map = (await GI.readWaMap()) || {};
+    const all = await GI.workspacesOf(token);
+    const home = map[conv.numberId] && map[conv.numberId].workspaceId;
+    const wss = Object.keys(map).length ? all.filter((w) => w.id === home) : all;
+    for (const ws of wss) {
+      // eslint-disable-next-line no-await-in-loop
+      const list = await GI.call('GET', `/conversations?channel=whatsapp&search=${encodeURIComponent(String(conv.e164).slice(-10))}&pageSize=3`, { token, ws: ws.id });
+      for (const c of ((list && list.items) || []).filter((x) => new Date(x.lastMessageAt || 0).getTime() > since).slice(0, 3)) {
+        // eslint-disable-next-line no-await-in-loop
+        const first = await GI.call('GET', `/conversations/${c.id}/messages?page=1&pageSize=100`, { token, ws: ws.id });
+        const pages = Math.ceil((Number(first && first.total) || 0) / 100);
+        // oldest first: the newest messages are on the last page
+        // eslint-disable-next-line no-await-in-loop
+        const m = pages > 1 ? await GI.call('GET', `/conversations/${c.id}/messages?page=${pages}&pageSize=100`, { token, ws: ws.id }) : first;
+        if (((m && m.items) || []).some((x) => x.direction === 'outbound' && new Date(x.createdAt || 0).getTime() > since)) return true;
+      }
+    }
+    return false;
+  } catch (err) {
+    console.error('[omni-wa] reminder, Omni-Channel check:', err && err.message); // eslint-disable-line no-console
+    return true;
+  }
+}
+
+/** One chat: send its reminder if everything allows. -> true when one went. */
+async function remindOne(conv, { now, rule, cfg, omni }) {
+  /* eslint-disable global-require */
+  const Cfg = require('./config');
+  const Agent = require('./agent');
+  const lastIn = Number(conv.lastInboundAt);
+  const mem = parse(conv.collected);
+  const lastOut = (await S.q('SELECT at, aiGenerated, body FROM "OmniWaMessage" WHERE convId = ? AND direction = \'OUT\' ORDER BY at DESC LIMIT 1', conv.id))[0];
+  // our turn must be over and theirs running: the newest message is the AI's, two hours old
+  if (!lastOut || !Number(lastOut.aiGenerated) || Number(lastOut.at) < lastIn || now - Number(lastOut.at) < rule.everyHours * HOUR) return false;
+  const person = await S.q('SELECT 1 AS x FROM "OmniWaMessage" WHERE convId = ? AND direction = \'OUT\' AND aiGenerated = 0 AND at > ? LIMIT 1', conv.id, lastIn);
+  if (person.length) return false;
+  const theirs = (await S.q('SELECT body FROM "OmniWaMessage" WHERE convId = ? AND direction = \'IN\' ORDER BY at DESC LIMIT 1', conv.id))[0];
+  const said = String((theirs && theirs.body) || '');
+  const T = require('./tools');
+  if (T.isClosing(said) || T.isNo(said) || THANKS.test(said) || LATER.test(said)) return false;
+  const done = sentSoFar(mem, lastIn);
+  // the first reminder needs a question of the AI's still unanswered; the later ones follow it
+  if (!done && !askedLine(lastOut.body) && !(mem.edu && mem.edu.key)) return false;
+  const G = require('./guard');
+  if ((await Cfg.forNumber(cfg, conv.numberId)).numberOff && !(Number(mem.aiByBotUntil) > now)) return false;
+  if (!G.insideHours(cfg, now)) return false;
+  if (await Cfg.isMarketingNumber(conv.numberId)) return false; // product chats have their own follow-ups (followup.js)
+  if (await require('../crm/salesAgent').handles(conv.e164).catch(() => false)) return false;
+  if (!conv.candidateId && await require('../marketing/clientChat').handles(conv.e164).catch(() => false)) return false;
+  if (conv.candidateId && await prisma.candidateMessage.findFirst({ where: { candidateId: conv.candidateId, channel: 'WhatsApp', senderUserId: { not: null }, createdAt: { gt: new Date(lastIn) } }, select: { id: true } })) return false;
+  if (!(await require('./gate').check(conv, { now })).ok) return false;
+  if (await omni(conv, Math.max(lastIn, Number(lastOut.at) + SLACK))) return false;
+
+  // the chat may have moved while we looked
+  const fresh = (await S.q('SELECT * FROM "OmniWaConv" WHERE id = ?', conv.id))[0];
+  if (!fresh || fresh.pendingAt || fresh.runningAt || Number(fresh.lastInboundAt) !== lastIn || fresh.mode !== conv.mode || fresh.state !== conv.state) return false;
+  const cur = parse(fresh.collected);
+  // the question and the language are read once, from the AI's own message, and kept for the next reminders
+  const talk = done ? { asked: (cur.silent && cur.silent.q) || '', te: !!(cur.silent && cur.silent.te) } : { asked: askedLine(lastOut.body), te: TELUGU.test(String(lastOut.body || '')) };
+  const te = talk.te || !!(cur.edu && cur.edu.te);
+  const text = message(done + 1, rule.max, { edu: cur.edu || null, asked: talk.asked, te });
+  // counted first: a send that fails is not tried again and again
+  const edu = cur.edu && cur.edu.awaitTime ? { ...cur.edu, awaitTime: false } : cur.edu;
+  await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', JSON.stringify({ ...cur, ...(edu ? { edu } : {}), silent: { of: lastIn, n: done + 1, at: now, q: talk.asked, te } }), conv.id);
+  return !!(await Agent.sendText(fresh, text)).ok;
+}
+
+let busy = false;
+/** omni / sandboxToo are for the test: the real run asks Omni-Channel and never runs in the sandbox. */
+async function sweep(now = Date.now(), { omni = writtenInOmni, sandboxToo = false } = {}) {
+  if (busy || (!sandboxToo && require('../utils/sandbox').isSandbox())) return { sent: 0 }; // eslint-disable-line global-require
+  busy = true;
+  let sent = 0;
+  try {
+    /* eslint-disable global-require, no-await-in-loop, no-continue */
+    const rule = await read();
+    if (!rule.on) return { sent };
+    await require('./schema').ensure();
+    const cfg = await require('./config').read();
+    if (!cfg.enabled) return { sent };
+    const rows = await S.q('SELECT * FROM "OmniWaConv" WHERE mode = \'ai\' AND lastInboundAt >= ? AND lastInboundAt <= ? ORDER BY lastInboundAt ASC', now - BEFORE, now - rule.everyHours * HOUR);
+    for (const conv of rows) {
+      if (sent >= PER_ROUND) break;
+      if (!open(conv, now, rule, cfg.testNumbers)) continue;
+      try { if (await remindOne(conv, { now, rule, cfg, omni })) sent += 1; } catch (e) { console.error('[omni-wa] reminder:', e && e.message); } // eslint-disable-line no-console
+    }
+  } finally { busy = false; }
+  return { sent };
+}
+
+let timer = null;
+function start() {
+  if (timer || process.env.NODE_ENV === 'test' || require('../utils/sandbox').isSandbox()) return; // eslint-disable-line global-require
+  timer = setInterval(() => { sweep().catch((e) => console.error('[omni-wa] silent reminder:', e && e.message)); }, 60000); // eslint-disable-line no-console
+  if (timer.unref) timer.unref();
+}
+
+module.exports = { read, save, sweep, start, open, message, askedLine, writtenInOmni, DEFAULTS };

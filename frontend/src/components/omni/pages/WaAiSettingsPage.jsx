@@ -40,9 +40,10 @@ function AiForm() {
   const { toast } = useOmni();
   const [c, setC] = useState(null);
   const [model, setModel] = useState(null);
+  const [rule, setRule] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  useEffect(() => { api.get(`${BASE}/settings`).then((r) => { setC({ ...r.data.config, testNumbers: r.data.config.testNumbers.join(', ') }); setModel(r.data.model); }).catch((e) => setErr(errOf(e, 'The settings could not be read.'))); }, []);
+  useEffect(() => { api.get(`${BASE}/settings`).then((r) => { setC({ ...r.data.config, testNumbers: r.data.config.testNumbers.join(', '), reminderOn: !!(r.data.reminder && r.data.reminder.on) }); setRule(r.data.reminder || null); setModel(r.data.model); }).catch((e) => setErr(errOf(e, 'The settings could not be read.'))); }, []);
   if (err && !c) return <Banner tone="warn">{err}</Banner>;
   if (!c) return <div className="small-muted">Loading…</div>;
   const set = (k) => (e) => setC((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
@@ -59,6 +60,8 @@ function AiForm() {
       <Field label="Model" hint={`Empty = the app's model${model && model.model ? ` (${model.model})` : ''}`}><input className="input" value={c.model} onChange={set('model')} /></Field>
       <Field label="System prompt" hint="Who the assistant is and how it talks. The safety rules are added by TeamLink and cannot be removed here."><textarea className="input" rows={6} value={c.systemPrompt} onChange={set('systemPrompt')} /></Field>
       <Field label="Fallback message" hint="One short message, 300 letters at most. Sent when the AI cannot answer, outside working hours and when a chat goes to a person. Long rules go in the system prompt."><textarea className="input" rows={2} value={c.fallbackMessage} onChange={set('fallbackMessage')} /></Field>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '8px 0' }}><input type="checkbox" checked={!!c.reminderOn} onChange={set('reminderOn')} /><span>Remind a candidate who does not answer</span></label>
+      {rule && <div className="small-muted" style={{ margin: '-4px 0 8px' }}>Every {rule.everyHours} hours, at most {rule.max} times, only while the AI&apos;s question is waiting and inside WhatsApp&apos;s 24 hours. Not at night.</div>}
       <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '8px 0' }}><input type="checkbox" checked={c.hoursOn} onChange={set('hoursOn')} /><span>Answer only in working hours (India time)</span></label>
       {c.hoursOn && (
         <div style={{ display: 'flex', gap: 12 }}>
