@@ -1928,7 +1928,13 @@ router.post('/:id/cancel', async (req, res, next) => {
 
 router.get('/types', async (req, res) => {
   const types = await prisma.leaveType.findMany({ orderBy: { name: 'asc' } });
-  res.json(types);
+  if (!(await P27.isOn())) return res.json(types);
+  // the leave policy of 16 Dec 2026 fixes these three, whatever the limit typed on the type says (utils/policy2027.js)
+  const FIXED = { casual: ['6 a year', false], sick: ['6 a year', false], earned: ['12 a year (1 a month)', true] };
+  return res.json(types.map((t) => {
+    const fixed = FIXED[P27.kindOf(t.name)];
+    return fixed ? { ...t, policyLabel: fixed[0], carries: fixed[1] } : t;
+  }));
 });
 
 router.post('/types', require('../utils/internalHr').blockRoute('settings'), requirePerm(null, 'hrms', 'Leave & Holidays', 'configure'), async (req, res) => {

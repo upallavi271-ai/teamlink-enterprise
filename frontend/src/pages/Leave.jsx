@@ -120,6 +120,7 @@ function ApprovalLevelsPanel({ canConfigure }) {
 }
 
 function capLabel(t) {
+  if (t.policyLabel) return t.policyLabel; // fixed by the leave policy
   return t.unit === 'unpaid' ? 'Unpaid' : `${t.cap}/${t.unit}`;
 }
 
@@ -723,7 +724,7 @@ function DashboardTab({ user, isHR, canEditPolicy, canApprove, canConfigure, rel
               </span>
               <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span className="cell-muted">{capLabel(t)}</span>
-                {canEditPolicy && <button className="btn btn-sm" onClick={() => editCap(t)}>Edit</button>}
+                {canEditPolicy && !t.policyLabel && <button className="btn btn-sm" onClick={() => editCap(t)}>Edit</button>}
                 {canEditPolicy && <button className="btn btn-sm" onClick={() => toggleType(t)}>{t.active ? 'Pause' : 'Resume'}</button>}
               </span>
             </AssignRow>
