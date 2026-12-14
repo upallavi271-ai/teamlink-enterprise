@@ -191,7 +191,7 @@ export default function EmployeeLeaves({ data, name }) {
             {showOlder ? 'Hide older leaves' : `Show older leaves (${olderCount})`}
           </button>
           {showOlder && (older.length === 0
-            ? <EmptyMini>Older leaves are on the Requests tab.</EmptyMini>
+            ? <EmptyMini>Older leaves are under All requests on the Dashboard.</EmptyMini>
             : (
               <>
                 {olderCount > older.length && <div className="lvx-muted">Latest {older.length} of {olderCount} shown.</div>}

@@ -13,6 +13,7 @@ import Combo from '../components/Combo.jsx';
 import EmployeeStatusTag from '../components/EmployeeStatusTag.jsx';
 import { hrStatusOf, employeeStatusMatches, EMPLOYEE_STATUS_CHOICES, ALL_EMPLOYEE_STATUSES, DEFAULT_EMPLOYEE_STATUS } from '../hrStatus';
 import ExportMenu from '../components/ExportMenu.jsx';
+import './leave/LeaveDashboard.css';
 import DataIoBar from '../components/dataio/DataIoBar.jsx';
 // Requests list (team, designation, approved-by, comments), Approve · Reject ·
 // Reassign with the TL rule, month-wise balance + report, TL rule setting.
@@ -76,7 +77,7 @@ function ApprovalLevelsPanel({ canConfigure }) {
 
   return (
     <Panel>
-      <PanelHead title="⑤ Approval Workflow Levels" />
+      <PanelHead title="Approval Workflow Levels" />
       <div style={{ padding: '8px 18px 4px' }} className="cell-muted">
         {['Employee', ...levels.filter((l) => l.active && !l.paused).map((l) => l.label)].join(' → ')}. The levels come from
         Administration → Organization Structure. Each level is either a
@@ -466,7 +467,7 @@ function leaveMatches(r, f, { skipRequestFields = false } = {}) {
   return true;
 }
 
-function LeaveFilterBar({ filters, setFilters, departments, types, children, requestFields = true, opening = EMPTY_LEAVE_FILTERS }) {
+function LeaveFilterBar({ filters, setFilters, departments, types, children, requestFields = true, noStatus = false, opening = EMPTY_LEAVE_FILTERS }) {
   const set = (k, v) => setFilters((f) => ({ ...f, [k]: v }));
   // "Clear" returns to the opening view of the tab (Active employees first where the tab opens on Active), not to everybody.
   const on = Object.keys(opening).some((k) => String(filters[k] || '') !== String(opening[k] || ''));
@@ -491,10 +492,12 @@ function LeaveFilterBar({ filters, setFilters, departments, types, children, req
           </Combo>
           <input type="date" aria-label="From" title="From" value={filters.from} onChange={(e) => set('from', e.target.value)} />
           <input type="date" aria-label="To" title="To" value={filters.to} onChange={(e) => set('to', e.target.value)} />
-          <Combo value={filters.status} onChange={(e) => set('status', e.target.value)}>
-            <option value="">All statuses</option>
-            {LEAVE_STATUSES.map((s) => <option key={s}>{s}</option>)}
-          </Combo>
+          {!noStatus && (
+            <Combo value={filters.status} onChange={(e) => set('status', e.target.value)}>
+              <option value="">All statuses</option>
+              {LEAVE_STATUSES.map((s) => <option key={s}>{s}</option>)}
+            </Combo>
+          )}
         </>
       )}
       {on && <button className="btn btn-sm" onClick={() => setFilters(opening)}>Clear</button>}
@@ -503,27 +506,203 @@ function LeaveFilterBar({ filters, setFilters, departments, types, children, req
   );
 }
 
-function DashboardTab({ user, isHR, canEditPolicy, canApprove, canConfigure, reloadKey, onReload }) {
-  const [chainFor, setChainFor] = useState(null);
+// LEAVE HAS TWO TABS (founder 2026-12-14: "add a Leave Policies tab; on the dashboard the pending requests must show as cards, like the
+// attendance dashboard; click a card and see the employee's leave history and balance; not many tabs").
+// DASHBOARD: cards, and a card picks what is listed under them. Requests, Month-wise Balance and Reports were tabs; they are cards now.
+const LEAVE_CARDS = [
+  { key: 'pending', tone: 'orange', label: 'Pending requests', hint: 'Waiting for a decision', none: 'None waiting' },
+  { key: 'today', tone: 'blue', label: 'On leave today', hint: 'People away today', none: 'No one' },
+  { key: 'approved', tone: 'green', label: 'Approved', hint: 'Approved requests', none: 'None' },
+  { key: 'rejected', tone: 'red', label: 'Rejected', hint: 'Rejected requests', none: 'None' },
+  { key: 'all', tone: 'navy', label: 'All requests', hint: 'Every request, any status', none: 'None' },
+  { key: 'balance', tone: 'violet', label: 'Leave balance', icon: '📅', hint: 'Month by month' },
+  { key: 'reports', tone: 'grey', label: 'Reports', icon: '📊', hint: 'Leave reports and downloads' },
+];
+const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+// One leave as a card. A click anywhere opens the one leave screen: the leave, the employee's leave history and balance, the chain and
+// (for the login whose turn it is) Approve / Reject.
+function RequestCard({ r, user, canApprove, onOpen, children }) {
+  const e = r.employee || {};
+  const wf = r.workflow;
+  const isSA = user?.role === 'SUPER_ADMIN' || user?.hrmsRole === 'SUPER_ADMIN';
+  const mayDecide = canApprove && r.status === 'Pending' && !!wf && (wf.currentOwnerUserId === user?.id || isSA);
+  const n = Number(r.days ?? 1);
+  return (
+    <div className={`lvd-card lvd-${r.status === 'Pending' ? 'wait' : r.status === 'Approved' ? 'ok' : 'ask'}`} onClick={() => onOpen(r.id)} data-testid="leave-card">
+      <div className="lvd-top">
+        <span className="lvd-name">{e.name || 'You'}<EmployeeStatusTag employee={r.employee} /></span>
+        <span className="lvd-days">{n} day{n === 1 ? '' : 's'}</span>
+      </div>
+      <div className="lvd-sub">{[e.employeeCode, e.department, e.team].filter(Boolean).join(' · ')}</div>
+      <div className="lvd-what"><b>{r.type}</b> · {leaveDates(r.fromDate, r.toDate)} {r.split && <PartChip split={r.split} />}</div>
+      <div className="lvd-reason">{r.reasonText || r.reason || 'No reason written'}</div>
+      {r.status === 'Pending' && wf?.currentOwnerName && <div className="lvd-who">Waiting for <b>{wf.currentOwnerName}</b>{wf.overdue && <> <span className="status overdue">Overdue</span></>}</div>}
+      {r.status === 'Cancellation Requested' && <div className="lvd-who"><b>Asked to cancel</b> this approved leave</div>}
+      {r.status === 'Pending' && wf && <ApprovalChainLine workflow={wf} compact />}
+      <div className="lvd-acts" onClick={(ev) => ev.stopPropagation()}>
+        <button type="button" className={`btn btn-sm${mayDecide ? ' btn-primary' : ''}`} onClick={() => onOpen(r.id)}>{mayDecide ? 'Approve / Reject' : 'View'}</button>
+        {children}
+        <button type="button" className="lvd-link" onClick={() => onOpen(r.id)}>Leave history and balance ›</button>
+      </div>
+    </div>
+  );
+}
+
+function DashboardTab({ user, isHR, canApprove, canExport, reloadKey, onReload, view, setView, openId, setOpenId }) {
   const [requests, setRequests] = useState([]);
+  const [types, setTypes] = useState([]);
+  const [filters, setFilters] = useState(OPENING_LEAVE_FILTERS);
+  const [error, setError] = useState('');
+  // The person's own leave cards on top of the page (founder 2026-10-26); a login with no employee record gets none.
+  const [myAvail, setMyAvail] = useState(null);
+  useEffect(() => {
+    api.get('/leave/availability').then((r) => setMyAvail(r.data.types || [])).catch(() => setMyAvail(null));
+    api.get('/leave').then((res) => setRequests(res.data)).catch((e) => setError(e.response?.data?.error || 'Could not load leave requests'));
+    api.get('/leave/types').then((res) => setTypes(res.data)).catch(() => setTypes([]));
+  }, [reloadKey]);
+
+  // The cards are the status filter, so the status box counts only under "All requests".
+  const lvf = useClientFilters('leaverequests', requests.filter((r) => leaveMatches(r, { ...filters, status: '' })), { days: (r) => r.days, applied: (r) => r.createdAt, location: (r) => r.employee?.location }, null, { noun: 'requests', storageKey: 'lv-dash' });
+  const scoped = lvf.rows;
+  const departments = [...new Set(requests.map((r) => r.employee?.department).filter(Boolean))].sort();
+  const now = localToday();
+  // Only genuinely pending requests are "pending" here (not people who left, repeats or very old ones): those are under All requests.
+  const pending = scoped.filter((r) => r.status === 'Pending' && (!r.pendingState || r.pendingState === 'genuine'));
+  const cancelAsked = canApprove ? scoped.filter((r) => r.status === 'Cancellation Requested') : [];
+  const lists = {
+    pending: [...pending, ...cancelAsked],
+    today: scoped.filter((r) => (r.status === 'Approved' || r.status === 'Cancellation Requested') && r.fromDate <= now && (r.toDate || r.fromDate) >= now),
+    approved: scoped.filter((r) => r.status === 'Approved'),
+    rejected: scoped.filter((r) => r.status === 'Rejected'),
+    all: filters.status ? scoped.filter((r) => r.status === filters.status) : scoped,
+  };
+  const counts = {
+    pending: lists.pending.length,
+    today: new Set(lists.today.map((r) => r.employeeId || r.employee?.id)).size,
+    approved: lists.approved.length,
+    rejected: lists.rejected.length,
+    all: scoped.length,
+  };
+  const card = LEAVE_CARDS.find((c) => c.key === view) || LEAVE_CARDS[0];
+  const list = lists[card.key] || [];
+  const listed = !!lists[card.key];
+  const left = requests.filter((r) => !employeeStatusMatches(DEFAULT_EMPLOYEE_STATUS, r.employee?.employmentStatus)).length;
+
+  async function confirmCancel(r) {
+    setError('');
+    try { await api.patch(`/leave/${r.id}/decision`, { status: 'Cancelled' }); onReload(); } catch (e) { setError(e.response?.data?.error || 'Could not cancel'); }
+  }
+  async function requestCancel(id) { await api.patch(`/leave/${id}/cancel-request`); onReload(); }
+  // Super Admin: a leave request made twice by mistake goes completely
+  const mayDeleteRequest = user && user.role === 'SUPER_ADMIN' && !user.hrSuper;
+  async function deleteRequest(r) {
+    if (!window.confirm(`Delete this ${r.type} request of ${r.employee?.name || 'this employee'} (${r.fromDate})? It cannot be brought back.`)) return;
+    try { await api.delete(`/leave/${r.id}`); onReload(); } catch (e) { window.alert(e.response?.data?.error || 'Could not delete it.'); }
+  }
+
+  return (
+    <div>
+      {myAvail && myAvail.length > 0 && (
+        <Panel style={{ marginBottom: 14 }}>
+          <PanelHead title="My leave balance" />
+          <div style={{ padding: '10px 14px 2px' }}><LeaveBalanceCards avail={myAvail} /></div>
+        </Panel>
+      )}
+
+      <div className="att-kr-cards lvd-counts">
+        {LEAVE_CARDS.map((c) => (
+          <div key={c.key} className={`att-kr-card tone-${c.tone}${card.key === c.key ? ' on' : ''}`}>
+            <button type="button" className="att-kr-main" onClick={() => setView(c.key)} data-testid={`card-${c.key}`}>
+              <span className="v">{c.icon || counts[c.key]}</span>
+              <span className="l">{c.label}</span>
+              <span className="h">{c.icon || counts[c.key] ? c.hint : c.none}</span>
+            </button>
+          </div>
+        ))}
+      </div>
+
+      {listed && (
+        <>
+          <LeaveFilterBar filters={filters} setFilters={setFilters} departments={departments} types={types} opening={OPENING_LEAVE_FILTERS} noStatus={card.key !== 'all'}>
+            <span className="small-muted" style={{ alignSelf: 'center' }}>{list.length} of {requests.length}</span>
+            {filters.empStatus === DEFAULT_EMPLOYEE_STATUS && left > 0 && (
+              <span className="small-muted" style={{ alignSelf: 'center' }}>· {left} request(s) of people who have left are not shown — choose Employee status → All</span>
+            )}
+            <span style={{ marginLeft: 'auto' }}>
+              {/* Export all (these filters) · Export one employee · Import leave history with the compulsory sample (backend src/io/leaveHistory.js). */}
+              <DataIoBar ioKey="leave-history" exportUrl="/insights/leave/export" params={leaveExportParams(filters)} onImported={onReload} />
+            </span>
+          </LeaveFilterBar>
+          {lvf.bar}
+        </>
+      )}
+      {error && <div className="error-text">{error}</div>}
+
+      {(card.key === 'pending' || card.key === 'today') && (
+        <Panel>
+          <PanelHead title={`${card.label} (${list.length})`} />
+          {list.length === 0
+            ? <EmptyMini>{card.key === 'pending' ? 'No pending requests.' : 'No one is on leave today.'}</EmptyMini>
+            : (
+              <div className="lvd-grid">
+                {list.map((r) => (
+                  <RequestCard key={r.id} r={r} user={user} canApprove={canApprove} onOpen={setOpenId}>
+                    {canApprove && r.status === 'Cancellation Requested' && <button type="button" className="btn btn-sm" onClick={() => confirmCancel(r)}>Confirm Cancel</button>}
+                    <OwnCancelButton r={r} onDone={onReload} onError={setError} />
+                  </RequestCard>
+                ))}
+              </div>
+            )}
+        </Panel>
+      )}
+
+      {(card.key === 'approved' || card.key === 'rejected' || card.key === 'all') && (
+        <Panel>
+          <PanelHead title={`${card.label} (${list.length})`} />
+          {/* HRMS item 23: the list scrolls inside its card (header stays put). */}
+          <div className="lvk-scroll">
+            <LeaveRequestsTable
+              requests={list}
+              onOpen={setOpenId}
+              decidable={(r) => canApprove && r.status === 'Pending' && r.pendingState !== 'duplicate'}
+              renderActions={(r) => (
+                <>
+                  {canApprove && r.status === 'Cancellation Requested' && <button className="btn btn-sm" onClick={() => confirmCancel(r)}>Confirm Cancel</button>}
+                  {/* the same leave saved twice by pressing Submit twice (2026-12-07): the copy is cancelled, not approved or rejected -
+                      a rejected day can cost loss of pay, and the first request is decided as usual */}
+                  {canApprove && r.status === 'Pending' && r.pendingState === 'duplicate' && <button className="btn btn-sm" title="This is a repeat of another request for the same day. Cancelling it changes nothing else." onClick={() => confirmCancel(r)}>Cancel copy</button>}
+                  <OwnCancelButton r={r} onDone={onReload} onError={setError} />
+                  <RevokeButton r={r} name={r.employee?.name} onDone={onReload} onError={setError} />
+                  {!r.mine && !isHR && r.status === 'Approved' && <button className="btn btn-sm" onClick={() => requestCancel(r.id)}>Request Cancellation</button>}
+                  {mayDeleteRequest && !['Approved', 'Cancellation Requested'].includes(r.status) && <button type="button" className="btn btn-sm btn-danger" onClick={() => deleteRequest(r)}>Delete</button>}
+                </>
+              )}
+            />
+          </div>
+        </Panel>
+      )}
+
+      {card.key === 'balance' && <LeaveBalancesTab canExport={canExport} />}
+      {card.key === 'reports' && <ReportsTab reloadKey={reloadKey} canExport={canExport} />}
+
+      {openId && <LeaveRequestScreen requestId={openId} onClose={() => setOpenId(null)} onActed={onReload} />}
+    </div>
+  );
+}
+
+// LEAVE POLICIES: the leave types and rules, the approval reasons and levels, who is away department wise, and the holidays.
+function PoliciesTab({ isHR, canEditPolicy, canConfigure, canManageHolidays, canEditHolidays, canExport, reloadKey, onReload }) {
   const [types, setTypes] = useState([]);
   const [reasons, setReasons] = useState([]);
   const [caps, setCaps] = useState(null);
   const [onLeave, setOnLeave] = useState(null);
-  const [filters, setFilters] = useState(OPENING_LEAVE_FILTERS);
-  const [error, setError] = useState('');
-
-  // The person's own leave cards on top of the page (founder 2026-10-26); a login with no employee record gets none.
-  const [myAvail, setMyAvail] = useState(null);
-  function load() {
-    api.get('/leave/availability').then((r) => setMyAvail(r.data.types || [])).catch(() => setMyAvail(null));
-    api.get('/leave').then((res) => setRequests(res.data));
+  useEffect(() => {
     api.get('/leave/types').then((res) => setTypes(res.data));
     api.get('/leave/reasons').then((res) => setReasons(res.data));
     api.get('/leave/concurrency-policy').then((res) => setCaps(res.data));
     if (isHR) api.get('/leave/on-leave-today').then((res) => setOnLeave(res.data)).catch(() => setOnLeave(null));
-  }
-  useEffect(load, [isHR, reloadKey]);
+  }, [isHR, reloadKey]);
 
   const [policyMsg, setPolicyMsg] = useState('');
   async function saveSandwich(on) {
@@ -575,45 +754,6 @@ function DashboardTab({ user, isHR, canEditPolicy, canApprove, canConfigure, rel
     });
   }
 
-  // Approvals of leaveReasonThresholdDays or more need one of the configured
-  // reasons; rejections always need free text.
-  async function decide(request, status) {
-    setError('');
-    const body = { status };
-    if (status === 'Rejected') {
-      const why = prompt(`Reject ${request.employee?.name || 'this'} leave request — reason (the employee sees this):`, '');
-      if (why === null) return;
-      if (!why.trim()) { setError('A rejection reason is required.'); return; }
-      body.rejectReason = why.trim();
-    }
-    if (status === 'Approved') {
-      const days = request.days || 1;
-      const active = reasons.filter((r) => r.active);
-      if (caps && days >= caps.leaveReasonThresholdDays && active.length) {
-        const list = active.map((r, i) => `${i + 1}. ${r.label}`).join('\n');
-        const pick = prompt(`Approve leave — ${days} day(s). Reason:\n${list}`, '1');
-        if (pick === null) return;
-        body.approvalReason = (active[(Number(pick) || 1) - 1] || active[0]).label;
-      }
-    }
-    try {
-      const res = await api.patch(`/leave/${request.id}/decision`, body);
-      // a TL's leave approved by HR waits for the Super Admin (founder 2026-10-28)
-      if (res && res.data && res.data.sentToSuperAdmin) window.alert(`Sent to the Super Admin for final approval. ${request.employee?.name || 'This'} leave stays Pending until the Super Admin approves.`);
-      onReload();
-    } catch (err) {
-      setError(err.response?.data?.error || 'Could not record the decision');
-    }
-  }
-
-  async function requestCancel(id) { await api.patch(`/leave/${id}/cancel-request`); onReload(); }
-  // Super Admin: a leave request made twice by mistake goes completely
-  const mayDeleteRequest = user && user.role === 'SUPER_ADMIN' && !user.hrSuper;
-  async function deleteRequest(r) {
-    if (!window.confirm(`Delete this ${r.type} request of ${r.employee?.name || 'this employee'} (${r.fromDate})? It cannot be brought back.`)) return;
-    try { await api.delete(`/leave/${r.id}`); onReload(); } catch (e) { window.alert(e.response?.data?.error || 'Could not delete it.'); }
-  }
-
   async function editCap(type) {
     const v = prompt(`Annual/monthly cap for ${type.name} (${type.unit})`, type.cap);
     if (v === null) return;
@@ -637,82 +777,12 @@ function DashboardTab({ user, isHR, canEditPolicy, canApprove, canConfigure, rel
   }
   async function toggleReason(reason) { await api.put(`/leave/reasons/${reason.id}`, { active: !reason.active }); onReload(); }
 
-  const lvf = useClientFilters('leaverequests', requests.filter((r) => leaveMatches(r, filters)), { days: (r) => r.days, applied: (r) => r.createdAt, location: (r) => r.employee?.location }, null, { noun: 'requests', storageKey: 'lv-dash' });
-  const scoped = lvf.rows;
-  // Only genuinely pending requests are "pending" here (not people who left, repeats or very old ones).
-  const pending = scoped.filter((r) => r.status === 'Pending' && (!r.pendingState || r.pendingState === 'genuine'));
-  const departments = [...new Set(requests.map((r) => r.employee?.department).filter(Boolean))].sort();
-
   return (
     <div>
-      {/* No charts and no Sync with Pulse here (founder 2026-11-02: "charts thisai and sync with pulse remove that"): my balance, the filters,
-          then the lists. */}
-      {myAvail && myAvail.length > 0 && (
-        <Panel style={{ marginBottom: 14 }}>
-          <PanelHead title="My leave balance" />
-          <div style={{ padding: '10px 14px 2px' }}><LeaveBalanceCards avail={myAvail} /></div>
-        </Panel>
-      )}
-
-      <LeaveFilterBar filters={filters} setFilters={setFilters} departments={departments} types={types} opening={OPENING_LEAVE_FILTERS}>
-        <span className="small-muted" style={{ alignSelf: 'center' }}>{scoped.length} of {requests.length}</span>
-        <span style={{ marginLeft: 'auto' }}>
-          <ExportMenu url="/insights/leave/export" params={leaveExportParams(filters)} note="The requests matching these filters" />
-        </span>
-      </LeaveFilterBar>
-      {lvf.bar}
-
-      {error && <div className="error-text">{error}</div>}
-
       <TwoCol>
-        {/* ① Approval chain — WHERE EACH REQUEST CURRENTLY SITS */}
+        {/* Leave types & policy */}
         <Panel>
-          <PanelHead title="① Pending Leave Requests" />
-          {pending.length === 0
-            ? <EmptyMini>No pending requests.</EmptyMini>
-            : pending.slice(0, 8).map((r) => {
-              const wf = r.workflow;
-              // ACTING IS THE CURRENT OWNER'S ALONE. The matrix half comes
-              // from the engine (canApprove); the ownership half is the
-              // resolved owner of the step the request is actually on. A
-              // Manager made view-only in Role Catalog fails the first half
-              // and simply has no buttons. Either way the API is what
-              // refuses — out-of-turn is answered 403, not merely hidden.
-              const isOwner = !!wf && wf.currentOwnerUserId === user?.id;
-              // A Super Admin may decide directly from any step — recorded as
-              // a Direct Super Admin Approval, never as somebody else's turn.
-              const isSA = user?.role === 'SUPER_ADMIN' || user?.hrmsRole === 'SUPER_ADMIN';
-              const mayDecide = canApprove && (isOwner || isSA);
-              const direct = mayDecide && !isOwner;
-              return (
-                <AssignRow key={r.id}>
-                  <span>
-                    {r.employee?.name || 'You'}<br />
-                    <span className="cell-muted" style={{ fontSize: 11.5 }}>
-                      {r.type} · {r.fromDate}{r.toDate && r.toDate !== r.fromDate ? ` → ${r.toDate}` : ''}
-                    </span>
-                    {r.split && <> <PartChip split={r.split} /></>}
-                    {wf && wf.currentOwnerName && (
-                      <div style={{ fontSize: 11.5, marginTop: 3 }}>
-                        Waiting for <b>{wf.currentOwnerName}</b>
-                        {wf.overdue && <> <span className="status overdue">Overdue</span></>}
-                      </div>
-                    )}
-                    {wf && <ApprovalChainLine workflow={wf} compact />}
-                  </span>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    {/* It opens the request with its chain, the reason, the employee's comments, the TL rule, Approve / Reject and the reassign picker. */}
-                    <button className={`btn btn-sm${mayDecide ? ' btn-primary' : ''}`} title={mayDecide ? (direct ? 'Approve or reject now - the levels still waiting are skipped' : 'Approve, reject or reassign') : 'See who approves this request'} onClick={() => setChainFor(r.id)}>{mayDecide ? 'Approve / Reject' : 'View'}</button>
-                    {/* No Delete here (founder 2026-11-14): a pending request is decided with Approve / Reject. */}
-                  </span>
-                </AssignRow>
-              );
-            })}
-        </Panel>
-
-        {/* ② Leave types & policy */}
-        <Panel>
-          <PanelHead title="② Leave Types & Policy">
+          <PanelHead title="Leave Types & Policy">
             {canEditPolicy && <button className="btn btn-sm" onClick={addType}>+ Add</button>}
           </PanelHead>
           {types.map((t) => (
@@ -824,12 +894,10 @@ function DashboardTab({ user, isHR, canEditPolicy, canApprove, canConfigure, rel
             </>
           )}
         </Panel>
-      </TwoCol>
-
-      <TwoCol>
-        {/* ③ Approval reasons */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {/* Approval reasons */}
         <Panel>
-          <PanelHead title="③ Leave Approval Reasons">
+          <PanelHead title="Leave Approval Reasons">
             {canEditPolicy && <button className="btn btn-sm" onClick={addReason}>+ Add</button>}
           </PanelHead>
           <div style={{ padding: '8px 18px 4px' }} className="cell-muted">
@@ -843,9 +911,9 @@ function DashboardTab({ user, isHR, canEditPolicy, canApprove, canConfigure, rel
           ))}
         </Panel>
 
-        {/* ④ Department-wise */}
+        {/* Department-wise, today */}
         <Panel>
-          <PanelHead title="④ Employees on Leave — Department Wise" />
+          <PanelHead title="Employees on Leave — Department Wise" />
           {onLeave && onLeave.total === 0 && <EmptyMini>No one on leave today.</EmptyMini>}
           {(onLeave?.departments || []).map((d) => (
             <AssignRow key={d.department}>
@@ -855,111 +923,16 @@ function DashboardTab({ user, isHR, canEditPolicy, canApprove, canConfigure, rel
           ))}
           {!onLeave && <EmptyMini>Not available for your role.</EmptyMini>}
         </Panel>
+        </div>
       </TwoCol>
 
       <ApprovalLevelsPanel canConfigure={canEditPolicy} />
 
       <TlRuleSetting canConfigure={canConfigure} split={caps?.splitApproval} key={`tl-${caps?.splitApproval?.enabled}`} />
 
-      <Panel style={{ marginTop: 16 }}>
-        <PanelHead title="All leave requests" />
-        {/* Team, designation, who approved / decided it and the employee's
-            comments — the full list is on the Requests tab. */}
-        <LeaveRequestsTable
-          requests={scoped}
-          onOpen={setChainFor}
-          decidable={(r) => canApprove && r.status === 'Pending'}
-          limit={10}
-          renderActions={(r) => (
-            <>
-              {mayDeleteRequest && !['Approved', 'Cancellation Requested'].includes(r.status) && <button type="button" className="btn btn-sm btn-danger" onClick={() => deleteRequest(r)}>Delete</button>}
-              {/* Confirming a cancellation is a DECISION, so it needs the
-                  approve permission. */}
-              {canApprove && r.status === 'Cancellation Requested' && <button className="btn btn-sm" onClick={() => decide(r, 'Cancelled')}>Confirm Cancel</button>}
-              <OwnCancelButton r={r} onDone={onReload} onError={setError} />
-              <RevokeButton r={r} name={r.employee?.name} onDone={onReload} onError={setError} />
-              {!r.mine && !isHR && r.status === 'Approved' && <button className="btn btn-sm" onClick={() => requestCancel(r.id)}>Request Cancellation</button>}
-            </>
-          )}
-        />
-      </Panel>
-
-      {chainFor && (
-        <LeaveRequestScreen
-          requestId={chainFor}
-          onClose={() => setChainFor(null)}
-          onActed={onReload}
-        />
-      )}
-    </div>
-  );
-}
-
-// REQUESTS — every request this login may see (HR / TL / Manager: their scope;
-// an employee: their own), with Team, Designation, who approved / decided it
-// and the employee's comments. Open → the request, its chain and Approve ·
-// Reject · Reassign.
-function RequestsTab({ isHR, canApprove, reloadKey, onReload }) {
-  const [requests, setRequests] = useState([]);
-  const [types, setTypes] = useState([]);
-  const [filters, setFilters] = useState(OPENING_LEAVE_FILTERS);
-  // A notice / email link opens the approval card straight away: /leave?tab=requests&open=<id>
-  const [urlParams] = useSearchParams();
-  const [openId, setOpenId] = useState(urlParams.get('open') || null);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    api.get('/leave').then((res) => setRequests(res.data)).catch((e) => setError(e.response?.data?.error || 'Could not load leave requests'));
-    api.get('/leave/types').then((res) => setTypes(res.data)).catch(() => setTypes([]));
-  }, [reloadKey]);
-  const lvf = useClientFilters('leaverequests', requests.filter((r) => leaveMatches(r, filters)), { days: (r) => r.days, applied: (r) => r.createdAt, location: (r) => r.employee?.location }, null, { noun: 'requests', storageKey: 'lv-requests' });
-  const scoped = lvf.rows;
-  const departments = [...new Set(requests.map((r) => r.employee?.department).filter(Boolean))].sort();
-  async function confirmCancel(r) {
-    setError('');
-    try { await api.patch('/leave/' + r.id + '/decision', { status: 'Cancelled' }); onReload(); } catch (e) { setError(e.response?.data?.error || 'Could not cancel'); }
-  }
-  async function requestCancel(id) { await api.patch('/leave/' + id + '/cancel-request'); onReload(); }
-  return (
-    <div>
-      <LeaveFilterBar filters={filters} setFilters={setFilters} departments={departments} types={types} opening={OPENING_LEAVE_FILTERS}>
-        <span className="small-muted" style={{ alignSelf: 'center' }}>{scoped.length} of {requests.length}</span>
-        {filters.empStatus === DEFAULT_EMPLOYEE_STATUS && requests.some((r) => !employeeStatusMatches(DEFAULT_EMPLOYEE_STATUS, r.employee?.employmentStatus)) && (
-          <span className="small-muted" style={{ alignSelf: 'center' }}>
-            · {requests.filter((r) => !employeeStatusMatches(DEFAULT_EMPLOYEE_STATUS, r.employee?.employmentStatus)).length} request(s) of people who have left are not shown — choose Employee status → All
-          </span>
-        )}
-        <span style={{ marginLeft: 'auto' }}>
-          {/* Export all (these filters) · Export one employee · Import leave
-              history with the compulsory sample (backend src/io/leaveHistory.js).
-              The export's columns ARE the import sample's. */}
-          <DataIoBar ioKey="leave-history" exportUrl="/insights/leave/export" params={leaveExportParams(filters)} onImported={onReload} />
-        </span>
-      </LeaveFilterBar>
-      {lvf.bar}
-      {error && <div className="error-text">{error}</div>}
-      <Panel>
-        <PanelHead title="Leave requests" />
-        {/* HRMS item 23: the list scrolls inside its card (header stays put). */}
-        <div className="lvk-scroll">
-        <LeaveRequestsTable
-          requests={scoped}
-          onOpen={setOpenId}
-          decidable={(r) => canApprove && r.status === 'Pending' && r.pendingState !== 'duplicate'}
-          renderActions={(r) => (
-            <>
-              {canApprove && r.status === 'Cancellation Requested' && <button className="btn btn-sm" onClick={() => confirmCancel(r)}>Confirm Cancel</button>}
-              {/* the same leave saved twice by pressing Submit twice (2026-12-07): the copy is cancelled, not approved or rejected -
-                  a rejected day can cost loss of pay, and the first request is decided as usual */}
-              {canApprove && r.status === 'Pending' && r.pendingState === 'duplicate' && <button className="btn btn-sm" title="This is a repeat of another request for the same day. Cancelling it changes nothing else." onClick={() => confirmCancel(r)}>Cancel copy</button>}
-              <OwnCancelButton r={r} onDone={onReload} onError={setError} />
-              <RevokeButton r={r} name={r.employee?.name} onDone={onReload} onError={setError} />
-              {!r.mine && !isHR && r.status === 'Approved' && <button className="btn btn-sm" onClick={() => requestCancel(r.id)}>Request Cancellation</button>}
-            </>
-          )}
-        />
-        </div>
-      </Panel>
-      {openId && <LeaveRequestScreen requestId={openId} onClose={() => setOpenId(null)} onActed={onReload} />}
+      <div style={{ marginTop: 16 }}>
+        <HolidayCalendar canManage={canManageHolidays} canEdit={canEditHolidays} canExport={canExport} />
+      </div>
     </div>
   );
 }
@@ -1096,8 +1069,14 @@ export default function Leave() {
   const [types, setTypes] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [reloadKey, setReloadKey] = useState(0);
-  const [urlTab] = useSearchParams();
-  const [tab, setTab] = useState(urlTab.get('tab') || 'dashboard');
+  // Old links still land right: ?tab=requests (the approval notices, with &open=<id>), ?tab=monthly and ?tab=reports are Dashboard cards now;
+  // ?tab=holidays is in Leave Policies.
+  const [urlParams] = useSearchParams();
+  const asked = urlParams.get('tab') || '';
+  const [tab, setTab] = useState(asked === 'holidays' || asked === 'policies' ? 'policies' : 'dashboard');
+  const [view, setView] = useState({ monthly: 'balance', reports: 'reports' }[asked] || 'pending');
+  const [openId, setOpenId] = useState(urlParams.get('open') || null);
+  const reload = () => setReloadKey((k) => k + 1);
 
   useEffect(() => {
     api.get('/leave/types').then((res) => setTypes(res.data.filter((t) => t.active)));
@@ -1120,13 +1099,10 @@ export default function Leave() {
         head={<button className="btn btn-primary" onClick={() => setApplyOpen(true)}>Apply Leave</button>}
         banner={banner}
         tabs={[
-          { key: 'dashboard', label: 'Dashboard', element: <DashboardTab user={user} isHR={isHR} canEditPolicy={canEditPolicy} canApprove={canApprove} canConfigure={canConfigure} reloadKey={reloadKey} onReload={() => setReloadKey((k) => k + 1)} /> },
-          { key: 'requests', label: 'Requests', element: <RequestsTab isHR={isHR} canApprove={canApprove} reloadKey={reloadKey} onReload={() => setReloadKey((k) => k + 1)} /> },
-          { key: 'monthly', label: 'Month-wise Balance', element: <LeaveBalancesTab canExport={canExport} /> },
-          { key: 'reports', label: 'Reports', element: <ReportsTab reloadKey={reloadKey} canExport={canExport} /> },
+          { key: 'dashboard', label: 'Dashboard', element: <DashboardTab user={user} isHR={isHR} canApprove={canApprove} canExport={canExport} reloadKey={reloadKey} onReload={reload} view={view} setView={setView} openId={openId} setOpenId={setOpenId} /> },
           // Managing holidays is a WRITE, so it follows the create permission
           // and not a role name — HR manages holidays, a view-only Manager does not.
-          { key: 'holidays', label: 'Holidays', element: <HolidayCalendar canManage={canManageHolidays} canEdit={canEditHolidays} canExport={canExport} /> },
+          { key: 'policies', label: 'Leave Policies', element: <PoliciesTab isHR={isHR} canEditPolicy={canEditPolicy} canConfigure={canConfigure} canManageHolidays={canManageHolidays} canEditHolidays={canEditHolidays} canExport={canExport} reloadKey={reloadKey} onReload={reload} /> },
         ]}
       />
       {applyOpen && (

@@ -119,7 +119,7 @@ export function LeaveRequestsTable({ requests, onOpen, limit = null, renderActio
           ))}
         </tbody>
       </table>
-      {limit && requests.length > limit && <div className="lvx-muted" style={{ padding: '6px 10px' }}>Showing {limit} of {requests.length} — use the Requests tab for all.</div>}
+      {limit && requests.length > limit && <div className="lvx-muted" style={{ padding: '6px 10px' }}>Showing {limit} of {requests.length}.</div>}
     </div>
   );
 }
@@ -354,7 +354,7 @@ export function TlRuleSetting({ canConfigure, split = null }) {
   if (!rule) return null;
   return (
     <Panel style={{ marginTop: 16 }}>
-      <PanelHead title="⑥ TL Approval Rule" />
+      <PanelHead title="TL Approval Rule" />
       <div style={{ padding: '8px 18px 12px' }}>
         <div className="lvx-muted" style={{ marginBottom: 8 }}>
           {rule.enabled
