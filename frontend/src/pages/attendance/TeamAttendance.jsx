@@ -108,7 +108,7 @@ const NUM_COLS = [
   { key: 'late', label: 'Late Coming', title: 'Present, but checked in after the Late time set in the Attendance policy' },
   { key: 'missingCheckIn', label: 'Missing Check-In', title: 'Only a check-out was recorded - no check-in' },
   { key: 'missingCheckOut', label: 'Missing Check-Out', title: 'Came in, never pressed check-out' },
-  { key: 'earlyLogout', label: 'Early Logout', title: 'Left between 5:00 PM and 6:00 PM (a full day, flagged)' },
+  { key: 'earlyLogout', label: 'Early Logout', title: 'Left early but counted as a full day (for example the free early logout of the pay month)' },
   { key: 'halfDay', label: 'Half Day', title: 'Left before 5:00 PM (1st half) or came after 1:30 PM (2nd half), no leave for the other half' },
   { key: 'halfDayHalfLeave', label: 'Half Day + Half Leave', title: 'Worked one half, approved leave for the other' },
   { key: 'absent', label: 'Absent', title: 'No check-in, and no leave or request (did not inform)' },

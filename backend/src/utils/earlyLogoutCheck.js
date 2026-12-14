@@ -50,8 +50,8 @@ function durationText(mins) {
 async function compute(employee, fromDate, { cfg = null } = {}) {
   const first = String(fromDate).slice(0, 10);
   const conf = cfg || (await prisma.hrConfig.findFirst()) || {};
-  const p = D.policyTimes(await require('./attendancePolicy').withExtras(conf)); // eslint-disable-line global-require
-  const closing = p.end - p.earlyGrace;
+  const merged = await require('./attendancePolicy').withExtras(conf); // eslint-disable-line global-require
+  const p = D.policyTimes(merged);
   const from = addDays(first, -LOOK_BACK);
   const to = addDays(first, -1);
   const loaded = await D.loadDays(prisma, { employees: [employee], from, to, cfg: conf });
@@ -71,12 +71,15 @@ async function compute(employee, fromDate, { cfg = null } = {}) {
     }
     const co = toMinutes(String(row.checkOut).slice(0, 5));
     const coText = String(row.checkOut).slice(0, 5);
+    // From fullDayByHoursFrom the day ends when the person's full hours do (in 9:15 -> 18:15), not at closing time.
+    const due = row.checkIn && D.byHours(merged, row.date) ? D.dueOut(row.checkIn, merged) : p.end;
+    const closing = due - p.earlyGrace;
     // A half-day leave that covers the rest of that day is not an early logout.
     const halfCovered = !!row.leaveHalf && /Leave/.test(row.status || '');
     if (co != null && co < closing && !halfCovered) {
       const mins = closing - co;
       return { ...base, state: 'early', checkOut: coText, minutesEarly: mins, duration: durationText(mins), chip: `Early logout ${Math.floor(mins / 60) ? `${Math.floor(mins / 60)}h` : ''}${Math.floor(mins / 60) && mins % 60 ? ' ' : ''}${mins % 60 ? `${mins % 60}m` : ''}`,
-        text: `${head}left at ${coText} on ${longDate(row.date)}, ${durationText(mins)} before closing time (${hhmm(p.end)})` };
+        text: `${head}left at ${coText} on ${longDate(row.date)}, ${durationText(mins)} before ${due > p.end ? 'the full hours ended' : 'closing time'} (${hhmm(due)})` };
     }
     return { ...base, state: 'ok', checkOut: coText, chip: null, text: `${head}No early logout recorded on ${label(row.date)} (left at ${coText})` };
   }

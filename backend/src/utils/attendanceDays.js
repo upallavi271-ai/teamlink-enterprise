@@ -140,6 +140,24 @@ function policyTimes(cfg = {}) {
   return { start, end, split, lateGap, earlyGrace, early };
 }
 
+// FULL DAY = THE FULL HOURS (founder 2026-12-14: "9:15 check-in -> check-out 6:15, otherwise half day or early logout"; the 1-hour
+// break is inside the 9 hours). From the policy's fullDayByHoursFrom date, on a working day, being in both halves is no longer
+// enough: a 9:01-9:15 arrival stays past 6:00. Days before it, holidays and week offs read as before.
+const byHours = (cfg, date) => { const from = cfg && cfg.fullDayByHoursFrom; return !!from && !!date && date >= from; };
+// The minute this person's day is done: closing time, or check-in + the full-day hours when that is later.
+function dueOut(checkIn, cfg = {}) {
+  return Math.max(policyTimes(cfg).end, toMinutes(checkIn) + Math.round(Number(cfg.fullDayHours ?? 8) * 60));
+}
+// Came for the day (not a second-half arrival), stayed into the evening, and left before the full hours were done.
+function leftBeforeDue(checkIn, checkOut, cfg = {}) {
+  const p = policyTimes(cfg);
+  const ci = toMinutes(checkIn);
+  const co = toMinutes(checkOut);
+  return ci != null && co != null && ci < p.split - EARLY_FOR_SECOND_HALF && co >= p.early && co < dueOut(checkIn, cfg);
+}
+// The words for a half day that is only about the hours.
+const shortHoursWords = (row) => `Half day — ${clockOfTime(row.checkIn)} to ${clockOfTime(row.checkOut)} is under ${row.fullHours} hours (check-out was due at ${clockOfTime(row.dueOut)})`;
+
 // "13:30" -> "1:30 PM" — the words every reason line uses.
 function clock(m) {
   if (m == null) return '';
@@ -339,14 +357,25 @@ function newDayStatus({
     const pendHalf = !approved && pendingLeave && pendingLeave.half ? { pendingHalf: true, pendingLeaveId: pendingLeave.id || null } : null;
     if (!checkIn) return out('Missing Check-In', { note: 'Checked out without a check-in', counted: true, ...half, ...(pendHalf ? { ...pendHalf, pending: 0.5 } : {}) });
     // Today, before the end of the working day: still in the office.
-    if (date === today && !(now && toMinutes(now) != null && toMinutes(now) >= p.end)) return out('Checked In', { late, counted: false, ...half, ...(pendHalf || {}) });
+    const doneAt = byHours(cfg, date) && checkIn ? dueOut(checkIn, cfg) : p.end;
+    if (date === today && !(now && toMinutes(now) != null && toMinutes(now) >= doneAt)) return out('Checked In', { late, counted: false, ...half, ...(pendHalf || {}) });
     const dbl = doublePunch ? { doublePunch: true, reason: `Missing check-out — check-in ${clockOfTime(checkIn)} and check-out ${clockOfTime(checkOut)} only minutes apart (wrong key?)` } : {};
     return out('Missing Check-Out', { late, note: 'Checked in, never checked out', counted: true, present: (approved && approved.half) || pendHalf ? 0.5 : 1, ...half, ...(pendHalf ? { ...pendHalf, pending: 0.5 } : {}), ...dbl });
   }
-  const w = workOf(checkIn, checkOut, cfg, half2);
+  let w = workOf(checkIn, checkOut, cfg, half2);
+  // From fullDayByHoursFrom the screens read a day that is short of the full hours exactly as salary does.
+  let hoursShort = false;
+  if (byHours(cfg, date) && !holiday && !weeklyOff) {
+    const pay = legacyWorkOf(checkIn, checkOut, cfg, half2, true);
+    if (w.part === 1 && pay.part < 1) w = { ...w, part: 0.5, session: pay.session || 'First half', short: false };
+    hoursShort = w.part < 1 && leftBeforeDue(checkIn, checkOut, cfg);
+    if (hoursShort) w = { ...w, earlyLogout: true };
+  }
   // A marked Half Day / Absent is HR's decision and stands.
   if (marked === 'Half Day' && !approved && !pendingLeave) return out('Half Day', { late: w.late, session: w.session, note: 'Marked by HR', counted: true, present: 0.5, absent: 0.5 });
   if (marked === 'Absent' && !approved && !pendingLeave) return out('Absent', { late, note: 'Marked by HR', counted: true, absent: 1 });
+  // shortHours: a day short only of the full hours costs HALF a day, never the full day of a half day with no leave (absentNoLeave.js).
+  if (hoursShort) Object.assign(base, { dueOut: hhmm(dueOut(checkIn, cfg)), fullHours: Number(cfg.fullDayHours ?? 8), shortHours: true });
 
   // Leaving early is not an Early Logout when a leave (approved or applied
   // for) covers the rest of the day.
@@ -355,7 +384,7 @@ function newDayStatus({
     const note = approved ? 'Worked the full day on a leave day — no leave taken' : (w.earlyLogout ? `Checked out at ${checkOut}, before ${hhmm(p.end)}` : '');
     return out(w.earlyLogout ? STATUS.EARLY : (w.late ? 'Late' : 'Present'), { ...flags, counted: true, present: 1, note });
   }
-  const worked1 = halfWords(w, cfg);
+  const worked1 = base.dueOut ? shortHoursWords(base) : halfWords(w, cfg);
   // A very short day with a leave stays leave (the punch was a visit).
   if (w.short && approved && !approved.half) return out('On Leave', { ...flags, counted: true, ...leaveShare(approved, 1), ...leaveTag(approved), note: `${worked1}; leave covers the day` });
   if (w.short && approved && approved.half) return out(STATUS.HALF_LEAVE_ABSENT, { ...flags, counted: true, ...leaveShare(approved, 0.5), absent: 0.5 + (approved.unpaid ? 0.5 : 0), ...leaveTag(approved), note: worked1 });
@@ -371,7 +400,8 @@ function newDayStatus({
 // = fullDayHours, half day = halfDayHours or a complete session) and the
 // policy's missing check-in rule. Payroll and the leave balance read it until
 // the user decides how pay follows the new rule (see classifyDay below).
-function legacyWorkOf(checkIn, checkOut, cfg = {}, secondHalf = false) {
+// `strict` (byHours, above): only the hours make a full day; being in both halves does not.
+function legacyWorkOf(checkIn, checkOut, cfg = {}, secondHalf = false, strict = false) {
   const p = policyTimes(cfg);
   const ci = toMinutes(checkIn);
   const co = toMinutes(checkOut);
@@ -383,9 +413,9 @@ function legacyWorkOf(checkIn, checkOut, cfg = {}, secondHalf = false) {
   const s1 = ci <= p.start + p.lateGap && co >= p.split;
   const s2 = ci <= p.split + p.lateGap && co >= p.end - p.earlyGrace;
   const overlap = (a, b) => Math.max(0, Math.min(co, b) - Math.max(ci, a));
-  const session = s1 && !s2 ? 'First half' : s2 && !s1 ? 'Second half'
+  const session = s1 && !s2 ? 'First half' : s2 && !s1 ? 'Second half' : s1 && s2 ? 'First half' // both halves but short: left early
     : (overlap(p.start, p.split) >= overlap(p.split, p.end) ? 'First half' : 'Second half');
-  if (hours >= fullMin || (s1 && s2)) return { part: 1, hours, late, earlyLogout, session: null };
+  if (hours >= fullMin || (!strict && s1 && s2)) return { part: 1, hours, late, earlyLogout, session: null };
   const halfOk = cfg.halfDayBySession ? (s1 || s2) : (hours >= halfMin || s1 || s2);
   if (halfOk) return { part: 0.5, hours, late, earlyLogout, session };
   return { part: 0, hours, late, earlyLogout, session: null, under: halfMin };
@@ -475,7 +505,12 @@ function legacyDayStatus({
   if (marked === 'Half Day' && !approved && !pendingLeave) return out('Half Day', { late, note: 'Marked by HR', counted: true, present: 0.5, absent: 0.5 });
   if (marked === 'Absent' && !approved && !pendingLeave) return out('Absent', { late, note: 'Marked by HR', counted: true, absent: 1 });
 
-  const w = legacyWorkOf(checkIn, checkOut, cfg, half2);
+  const strict = byHours(cfg, date) && !holiday && !weeklyOff;
+  const w = legacyWorkOf(checkIn, checkOut, cfg, half2, strict);
+  if (strict && w.part === 0.5 && leftBeforeDue(checkIn, checkOut, cfg)) {
+    Object.assign(base, { dueOut: hhmm(dueOut(checkIn, cfg)), fullHours: Number(cfg.fullDayHours ?? 8), shortHours: true });
+    w.earlyLogout = true;
+  }
   // Leaving early is not an Early Logout when a leave (approved or applied
   // for) covers the rest of the day.
   const flags = { late: w.late, earlyLogout: w.earlyLogout && !(w.part < 1 && (approved || pendingLeave)), session: w.session };
@@ -484,7 +519,7 @@ function legacyDayStatus({
     return out(w.earlyLogout ? STATUS.EARLY : (w.late ? 'Late' : 'Present'), { ...flags, counted: true, present: 1, note });
   }
   if (w.part === 0.5) {
-    const worked = `Worked the ${w.session.toLowerCase()} (${hours}h)`;
+    const worked = base.dueOut ? `Worked ${hours}h; check-out was due at ${clockOfTime(base.dueOut)}` : `Worked the ${w.session.toLowerCase()} (${hours}h)`;
     // Cases 1 and 4: approved leave (half or full day) covers the other half.
     if (approved) return out(STATUS.HALF_HALF_LEAVE, { ...flags, counted: true, present: 0.5, ...leaveShare(approved, 0.5), ...leaveTag(approved), note: `${worked}; leave covers the other half` });
     // Case 3: the leave is still waiting — decided when it is approved / rejected.
@@ -599,6 +634,7 @@ function reasonOf(row, cfg = {}, { leave = null, pendingLeave = null } = {}) {
     case STATUS.EARLY: return `Early logout — left ${co} (before ${clock(p.end)})${lateBit}`;
     case 'Half Day': case STATUS.HALF_HALF_LEAVE: case STATUS.HALF_REVIEW:
       if (!ci || !co) return 'Half day — marked by HR';
+      if (row.dueOut && row.note !== 'Marked by HR') return `${shortHoursWords(row)}${row.status === STATUS.HALF_HALF_LEAVE ? '; leave covers the other half' : row.status === STATUS.HALF_REVIEW ? '; leave is waiting for approval' : ''}`;
       if (row.rule === 'old') return `Half day — ${row.note || `${ci} to ${co}`} (old rule)`;
       if (row.note === 'Marked by HR') return `Half day — marked by HR (${ci} to ${co})`;
       return `${halfWords(workOf(row.checkIn, row.checkOut, cfg, row.halfArrival), cfg)}${row.status === STATUS.HALF_HALF_LEAVE ? '; leave covers the other half' : row.status === STATUS.HALF_REVIEW ? '; leave is waiting for approval' : ''}`;
@@ -700,8 +736,11 @@ function shortOnlyForLeavingEarly(row, cfg = {}) {
   if (Number(row.leave) > 0 || Number(row.pending) > 0 || row.note === 'Marked by HR') return false;
   const p = policyTimes(cfg);
   const co = toMinutes(row.checkOut);
-  if (co == null || co < p.early || co >= p.end) return false;
-  return legacyWorkOf(row.checkIn, hhmm(p.end), cfg).part === 1;
+  const strict = byHours(cfg, row.date);
+  // an on-time arrival's day ends when the full hours do (in 9:15 -> 6:15); a late arrival is never forgiven, as before
+  const target = strict && toMinutes(row.checkIn) <= p.start + p.lateGap ? dueOut(row.checkIn, cfg) : p.end;
+  if (co == null || co < p.early || co >= target) return false;
+  return legacyWorkOf(row.checkIn, hhmm(target), cfg, false, strict).part === 1;
 }
 // NINE HOURS AFTER A LATE LOGIN (Leave Policy of 16 Dec 2026; user 2026-12-14: "even if a late mail is sent, 9 hours are compulsory";
 // a day without them costs HALF a day, not the 1 LOP of a half day with no leave). It is the late person who stayed till the evening
@@ -732,11 +771,12 @@ function makeShortLateDay(row, cfg) {
 
 function giveFreeEarlyLogout(row, cfg) {
   Object.assign(row, {
-    status: STATUS.EARLY, present: 1, absent: 0, paid: 1, session: null, earlyLogout: true, freeEarly: true, colour: colourOf(STATUS.EARLY),
+    status: STATUS.EARLY, present: 1, absent: 0, paid: 1, session: null, earlyLogout: true, freeEarly: true, shortHours: false, colour: colourOf(STATUS.EARLY),
     note: `Left at ${clockOfTime(row.checkOut)}: free early logout of the month`,
   });
   row.kpi = kpiOf(row);
-  row.reason = `Early logout — left ${clockOfTime(row.checkOut)} (before ${clock(policyTimes(cfg).end)}); the free early logout of the month, counted as a full day`;
+  const due = byHours(cfg, row.date) ? dueOut(row.checkIn, cfg) : policyTimes(cfg).end;
+  row.reason = `Early logout — left ${clockOfTime(row.checkOut)} (before ${clock(due)}); the free early logout of the month, counted as a full day`;
 }
 // Map(employeeId -> [{ from, to }]) for people who REJOINED (EmployeeRecord type REJOINING, status Done; the gap is kept in
 // its notes JSON). Never throws: a failure just means no gap is applied.
@@ -1405,7 +1445,7 @@ module.exports = {
   tallyPerson, addTallies, equationText,
   applyPunchToDay,
   LEFT_EMPLOYMENT, rollOf, joinedOn, onRolls, BUCKETS, BUCKET_LABEL, bucketOf, tally,
-  COUNTED, MISSING_RULES, STATUS, COLOUR, colourOf, workOf, policyTimes, applySandwich,
+  COUNTED, MISSING_RULES, STATUS, COLOUR, colourOf, workOf, policyTimes, byHours, dueOut, applySandwich,
   localDate, localTime, isDate, eachDay, monthRange, weeklyOffs, hoursBetween,
   dayStatus, loadDays, summarise, monthLabel, NOTE_KEYS, NOTE_LABEL, NOTE_TILES, notesOf,
   classifyDay, kpiOf, leaveKindOf, isLateDay, LP, reasonOf, KPI_KEYS, KPI_LABEL, clock, HOW, HOW_ORDER, howMarkedOf, howOutOf, howTextOf, methodOfPunch,

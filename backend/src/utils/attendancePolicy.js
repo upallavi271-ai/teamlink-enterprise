@@ -19,6 +19,10 @@
 //                                  Logout.
 //   sandwichLeave         true    a holiday / weekly off between two leave
 //                                  days counts as leave
+//   fullDayByHoursFrom    16 Dec  FROM this date a full day needs the full-day
+//                         2026    HOURS (9, break inside): in 9:15 -> out 6:15
+//                                  (founder 2026-12-14). '' = off, and off for a
+//                                  second company (COMPANY_KEY set)
 //
 // Nothing here is hard-coded anywhere else: every reader asks withExtras().
 // ---------------------------------------------------------------------------
@@ -43,6 +47,7 @@ const DEFAULTS = Object.freeze({
   attendanceRulesFrom: '',
   earlyLogoutGraceMinutes: 0,
   sandwichLeave: true,
+  fullDayByHoursFrom: process.env.COMPANY_KEY ? '' : '2026-12-16',
 });
 const KEYS = Object.keys(DEFAULTS);
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -97,6 +102,11 @@ async function saveExtras(patch = {}) {
     const v = String(patch.attendanceRulesFrom || '').trim();
     if (v && !(/^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)))) errs.push('"New attendance rules from" must be a date like 2026-10-01');
     else next.attendanceRulesFrom = v;
+  }
+  if (patch.fullDayByHoursFrom !== undefined) {
+    const v = String(patch.fullDayByHoursFrom || '').trim();
+    if (v && !(/^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)))) errs.push('"Full day needs the full hours from" must be a date like 2026-12-16');
+    else next.fullDayByHoursFrom = v;
   }
   const s = toMinutes(next.workStartTime);
   const e = toMinutes(next.workEndTime);

@@ -184,7 +184,7 @@ async function detect({ now = new Date(), testMode = false, settings, scope = nu
       // Early logout: judged once the day is over (shift end + buffer), on
       // the LAST check-out, by the same day rule the reports use.
       if (split.checkOut && day.earlyLogout && nowMin >= outLimit && new Date(split.checkOut.createdAt) >= goLive) {
-        events.push({ ...base, type: 'earlyOut', time: split.checkOut.time, limit: hhmm(sh.end) });
+        events.push({ ...base, type: 'earlyOut', time: split.checkOut.time, limit: day.dueOut || hhmm(sh.end) });
       }
     } else if (!feedSilent && !ps.length && !marked.has(e.id)) {
       const inLimit = sh.start + settings.missingCheckInAfterMinutes;

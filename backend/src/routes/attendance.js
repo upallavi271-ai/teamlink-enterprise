@@ -697,15 +697,27 @@ router.delete('/wfh/:id', async (req, res, next) => {
 // ---- Attendance policy (grace time, half/full day thresholds) ----
 
 // HrConfig + the working-day / session / early-logout / sandwich settings
-// kept beside it (utils/attendancePolicy.js), as one object. payLateRule is the
-// Late coming rule salary uses this pay month, for the plain-words rules on the
-// Attendance Policies screen (founder 2026-12-14).
+// kept beside it (utils/attendancePolicy.js), as one object. For the plain-words
+// rules on the Attendance Policies screen (founder 2026-12-14) it also carries
+// what salary uses this pay month: the Late coming rule (and next month's, when
+// it differs) and what a day with no leave applied costs.
 async function policyView(config) {
   const PC = require('../utils/payrollCycle'); // eslint-disable-line global-require
   const settings = await PC.getSettings();
   const pay = PC.monthOfDate(localDate(), settings.cycle);
-  const rule = pay ? PC.lateRuleFor(pay.months[pay.months.length - 1], settings.late) : null;
-  return { ...(await attendancePolicy.withExtras(config)), payLateRule: rule && rule.active ? { every: rule.every, days: rule.days } : null };
+  const month = pay ? pay.months[pay.months.length - 1] : localDate().slice(0, 7);
+  const [y, m] = month.split('-').map(Number);
+  const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+  const words = (r) => (r && r.active ? { every: r.every, days: r.days } : null);
+  const late = words(PC.lateRuleFor(month, settings.late));
+  const later = words(PC.lateRuleFor(next, settings.late));
+  const absent = PC.absentRuleFor(month, settings.absent);
+  return {
+    ...(await attendancePolicy.withExtras(config)),
+    payLateRule: late,
+    payLateRuleNext: later && JSON.stringify(later) !== JSON.stringify(late) ? { ...later, from: PC.cycleOf(next, settings.cycle).from } : null,
+    payNoLeaveRule: absent && absent.active ? { days: absent.days, halfDayDays: absent.halfDayDays } : null,
+  };
 }
 router.get('/policy', async (req, res) => {
   let config = await prisma.hrConfig.findFirst();
