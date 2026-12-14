@@ -80,8 +80,8 @@ async function requireAuth(req, res, next) {
       if (ended) return res.status(401).json(ended);
       req.sessionId = claims.sid || null;
     }
-    // A person who has left (utils/leftLogin.js): Exited / Relieved keep a LIMITED login - only to download their own attendance,
-    // leave records, offer letter and joining letter (utils/formerAccess.js, an exact allow-list; every other request is refused
+    // A person who has left (utils/leftLogin.js): Exited / Relieved keep a LIMITED login - only to download their own payslips
+    // and letters (utils/formerAccess.js, an exact allow-list; every other request is refused
     // here, before any role or scope check). Anyone else who has left (Terminated), an Admin-switched-off person, or a person whose
     // access period has passed is signed out as before. View-as / Act-as of a person who has left stays refused.
     if (require('../utils/leftLogin').hasLeft(identity)) { // eslint-disable-line global-require

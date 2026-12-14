@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
-// The limited login of someone who has left (Exited / Relieved) - utils/formerAccess.js. Founder 2026-11-14: they may only download
-// their own attendance, leave records, offer letter and joining letter; no other service is open to them.
+// The limited login of someone who has left (Exited / Relieved) - utils/formerAccess.js. Founder 2026-12-14: they may only download
+// their own payslips and their offer, joining, appointment, resignation, relieving and service letters; no other service is open to them.
 // Pure checks of the allow-list and the letter rule (no database needed). Run: node scripts/former-access-test.js
 const FA = require('../src/utils/formerAccess');
 
@@ -11,10 +11,10 @@ function check(name, ok, got) {
   else { failed += 1; console.log(`  FAIL ${name}${got === undefined ? '' : ` (got ${JSON.stringify(got)})`}`); }
 }
 
-console.log('The allow-list: exactly these six requests');
+console.log('The allow-list: exactly these requests');
 const yes = [
   ['GET', '/api/auth/me'], ['POST', '/api/auth/change-password'], ['GET', '/api/former/me'],
-  ['GET', '/api/former/letters/cmabc123XYZ/file'], ['GET', '/api/former/attendance/export?format=csv&from=2026-01-01'], ['GET', '/api/former/leaves/export?format=xlsx'],
+  ['GET', '/api/former/letters/cmabc123XYZ/file'], ['GET', '/api/former/payslips'], ['GET', '/api/former/payslips/cmabc123XYZ/pdf'],
   ['get', '/api/former/me/'],
 ];
 yes.forEach(([m, p]) => check(`allowed: ${m} ${p}`, FA.pathAllowed(m, p) === true));
@@ -22,19 +22,26 @@ yes.forEach(([m, p]) => check(`allowed: ${m} ${p}`, FA.pathAllowed(m, p) === tru
 console.log('Everything else is refused');
 const no = [
   ['GET', '/api/employees'], ['GET', '/api/attendance/dashboard'], ['GET', '/api/leave'], ['POST', '/api/leave'], ['GET', '/api/payroll/payslips'],
-  ['GET', '/api/former/payslips/abc/pdf'], ['GET', '/api/former/settings'], ['PUT', '/api/former/settings'], ['POST', '/api/former/employee/abc/switch-off'],
+  ['GET', '/api/former/attendance/export'], ['GET', '/api/former/leaves/export'], ['POST', '/api/former/payslips'], ['GET', '/api/former/payslips/abc'],
+  ['GET', '/api/former/payslips/../../employees/pdf'], ['GET', '/api/former/payslips/abc/pdf/extra'], ['GET', '/api/payroll/payslips/abc/pdf'], ['GET', '/api/former/settings'], ['PUT', '/api/former/settings'], ['POST', '/api/former/employee/abc/switch-off'],
   ['GET', '/api/former/employee/abc/state'], ['POST', '/api/former/me'], ['DELETE', '/api/former/letters/abc/file'], ['PUT', '/api/auth/me'], ['PUT', '/api/auth/me/workspace'],
-  ['GET', '/api/former/letters/../../employees/file'], ['GET', '/api/former/letters//file'], ['GET', '/api/former/letters/abc/file/extra'], ['GET', '/api/former/attendance/export/extra'],
+  ['GET', '/api/former/letters/../../employees/file'], ['GET', '/api/former/letters//file'], ['GET', '/api/former/letters/abc/file/extra'],
   ['GET', '/api/auth/login'], ['GET', '/'], ['GET', ''],
 ];
 no.forEach(([m, p]) => check(`refused: ${m} ${p || '(empty)'}`, FA.pathAllowed(m, p) === false));
 
-console.log('Which files count as a letter: Offer, Joining, Relieving Letter and Service Certificate only');
+console.log('Which files count as a letter: offer, joining, appointment, resignation, relieving and service letters only');
 check('Offer Letter', FA.isLetter({ docType: 'Offer Letter' }));
 check('Joining Letter', FA.isLetter({ docType: 'Joining Letter' }));
 check('Relieving Letter (the exit letter HR issues)', FA.isLetter({ docType: 'Relieving Letter' }));
 check('Service Certificate (the exit letter HR issues)', FA.isLetter({ docType: 'Service Certificate' }));
-check('the access message names the exit letters too', /relieving letter/.test(FA.MESSAGE) && /service certificate/.test(FA.MESSAGE), FA.MESSAGE);
+check('Appointment Letter', FA.isLetter({ docType: 'Appointment Letter' }) && FA.isLetter({ docType: 'TL Appointment Letter' }));
+check('Resignation and acceptance letters', FA.isLetter({ docType: 'Resignation Letter' }) && FA.isLetter({ docType: 'Resignation Acceptance Letter' }));
+check('Experience Letter (the service letter HR sends)', FA.isLetter({ docType: 'Experience Letter' }));
+const { DOC_TYPES } = require('../src/utils/employeeDocTypes');
+check('every letter they can download is a type HR can file', FA.LETTER_TYPES.every((t) => DOC_TYPES.includes(t)), FA.LETTER_TYPES.filter((t) => !DOC_TYPES.includes(t)));
+check('the access message names payslips and the letters, not attendance or leave', /payslips/.test(FA.MESSAGE) && /relieving/.test(FA.MESSAGE) && !/attendance|leave/i.test(FA.MESSAGE), FA.MESSAGE);
+check('Appraisal and internship letters are not offered', !['Appraisal Letter', 'Internship Offer Letter', 'Internship Completion Certificate'].some((t) => FA.isLetter({ docType: t })));
 check('Experience Certificate is not offered', !FA.isLetter({ docType: 'Experience Certificate' }));
 check('"Other Documents" named like a letter is not offered', !FA.isLetter({ docType: 'Other Documents', docName: 'Warning letter', fileName: 'warning-letter.pdf' }));
 check('Aadhaar / PAN / Bank / Photo are not offered', ['Aadhaar', 'PAN', 'Bank Document', 'Photo', 'Passport'].every((t) => !FA.isLetter({ docType: t })));

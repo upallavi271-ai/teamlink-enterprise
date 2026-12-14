@@ -301,7 +301,7 @@ app.use('/api/auth', authRoutes);
 // COMPANY SWITCHER (utils/companyBridge.js): TeamLink's "Companies" menu and the one-way door into a separate company's copy. It answers
 // "nothing set up" until its key files exist and changes nothing about any other route.
 app.use('/api/company-bridge', require('./routes/companyBridge'));
-// FORMER EMPLOYEES (Exited / Relieved): the limited page - own attendance, leave records, offer letter, joining letter (utils/formerAccess.js).
+// FORMER EMPLOYEES (Exited / Relieved): the limited page - own payslips and letters only (utils/formerAccess.js).
 app.use('/api/former', require('./routes/former'));
 app.use('/api/clients', clientRoutes);
 app.use('/api/step-requests', require('./routes/stepRequests')); // the BDE moves a Selected person to Joined / Dropped / Left / Replaced, the BDE TL approves (founder 2026-12-05)

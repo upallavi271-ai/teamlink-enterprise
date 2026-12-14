@@ -1,13 +1,13 @@
-// THE LIMITED PAGE FOR SOMEONE WHO HAS LEFT (Exited / Relieved) - founder 2026-11-14.
-// Their login is not closed for good: it opens to this one page, where they can download their own attendance, their leave
-// records, their offer letter and their joining letter. No menu, no other screen: the server refuses every other request
-// (backend/src/utils/formerAccess.js), so this page is also all there is to see.
+// THE LIMITED PAGE FOR SOMEONE WHO HAS LEFT (Exited / Relieved).
+// Their login is not closed for good: it opens to this one page, where they can download their own payslips and their offer,
+// joining, appointment, resignation, relieving and service letters (founder 2026-12-14). No menu, no other screen: the server
+// refuses every other request (backend/src/utils/formerAccess.js), so this page is also all there is to see.
 import { useEffect, useState } from 'react';
 import api from '../api';
 import { useAuth } from '../context/AuthContext.jsx';
 
 const dmy = (d) => (d ? `${String(d).slice(8, 10)}-${String(d).slice(5, 7)}-${String(d).slice(0, 4)}` : '—');
-const todayIst = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+const monthName = (m) => (/^\d{4}-\d{2}$/.test(String(m || '')) ? new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : String(m || ''));
 
 // The file comes through the API (it needs the sign-in), so it is fetched as a blob and saved from here.
 async function readError(err, fallback) {
@@ -39,19 +39,21 @@ export default function FormerShell() {
   const [letters, setLetters] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
-  const [from, setFrom] = useState(f.dateOfJoining || '');
-  const [to, setTo] = useState(f.lastWorkingDate && f.lastWorkingDate < todayIst() ? f.lastWorkingDate : todayIst());
+  const [payslips, setPayslips] = useState(null);
 
   useEffect(() => {
     api.get('/former/me')
       .then((r) => setLetters(r.data.letters || []))
       .catch(async (e) => { setLetters([]); setError(await readError(e, 'Could not load your letters. Please try again.')); });
+    api.get('/former/payslips')
+      .then((r) => setPayslips(r.data || []))
+      .catch(async (e) => { setPayslips([]); setError(await readError(e, 'Could not load your payslips. Please try again.')); });
   }, []);
 
-  async function download(key, url, params, fallbackName) {
+  async function download(key, url, fallbackName) {
     setBusy(key); setError('');
     try {
-      const res = await api.get(url, { params, responseType: 'blob' });
+      const res = await api.get(url, { responseType: 'blob' });
       saveBlob(res.data, nameFrom(res, fallbackName));
     } catch (e) { setError(await readError(e, 'The download did not work. Please try again, or ask HR.')); }
     setBusy('');
@@ -75,7 +77,7 @@ export default function FormerShell() {
           <h2 style={h2}>Your employment has ended</h2>
           <p style={{ ...sub, margin: 0 }}>
             {f.status ? `Status: ${f.status}. ` : ''}{f.lastWorkingDate ? `Last working day: ${dmy(f.lastWorkingDate)}. ` : ''}
-            You can sign in only to download your attendance, your leave records, your offer letter and your joining letter.
+            You can sign in only to download your payslips and your offer, joining, appointment, resignation, relieving and service letters.
             {f.accessUntil ? ` This access runs until ${dmy(f.accessUntil)}.` : ''} For anything else, please contact HR.
           </p>
         </div>
@@ -83,35 +85,31 @@ export default function FormerShell() {
         {error && <div className="notice red" style={{ marginBottom: 16 }}>{error}</div>}
 
         <section style={card}>
-          <h2 style={h2}>Attendance</h2>
-          <p style={sub}>Every day from your joining date to your last working day, with check-in and check-out times. You can narrow the dates.</p>
-          <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-            <label style={{ fontSize: 12 }}>From<br /><input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></label>
-            <label style={{ fontSize: 12 }}>To<br /><input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></label>
-            <Btn k="att-x" primary onClick={() => download('att-x', '/former/attendance/export', { from, to, format: 'xlsx' }, 'Attendance.xlsx')}>Download Excel</Btn>
-            <Btn k="att-c" onClick={() => download('att-c', '/former/attendance/export', { from, to, format: 'csv' }, 'Attendance.csv')}>Download CSV</Btn>
-          </div>
-        </section>
-
-        <section style={card}>
-          <h2 style={h2}>Leave records</h2>
-          <p style={sub}>All your leave requests with the type, dates, days and whether they were approved.</p>
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-            <Btn k="lv-x" primary onClick={() => download('lv-x', '/former/leaves/export', { format: 'xlsx' }, 'Leaves.xlsx')}>Download Excel</Btn>
-            <Btn k="lv-c" onClick={() => download('lv-c', '/former/leaves/export', { format: 'csv' }, 'Leaves.csv')}>Download CSV</Btn>
-          </div>
-        </section>
-
-        <section style={card}>
           <h2 style={h2}>Your letters</h2>
           {letters === null && <p style={sub}>Loading…</p>}
-          {letters && !letters.length && <p style={sub}>No letter is on file for you yet (offer letter, joining letter, relieving letter or service certificate). Please ask HR.</p>}
+          {letters && !letters.length && <p style={sub}>No letter is on file for you yet. Please ask HR.</p>}
           {letters && letters.length > 0 && (
             <div>
               {letters.map((l) => (
                 <div key={l.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 0', borderTop: '1px solid var(--line, #ddd)' }}>
                   <span><b>{l.label}</b><br /><span style={{ fontSize: 12, color: 'var(--ink-soft, #667)' }}>{l.fileName}{l.uploadedAt ? ` · added ${dmy(String(l.uploadedAt).slice(0, 10))}` : ''}</span></span>
-                  <Btn k={`l-${l.id}`} primary onClick={() => download(`l-${l.id}`, `/former/letters/${l.id}/file`, {}, l.fileName || `${l.label}.pdf`)}>Download</Btn>
+                  <Btn k={`l-${l.id}`} primary onClick={() => download(`l-${l.id}`, `/former/letters/${l.id}/file`, l.fileName || `${l.label}.pdf`)}>Download</Btn>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section style={card}>
+          <h2 style={h2}>Your payslips</h2>
+          {payslips === null && <p style={sub}>Loading…</p>}
+          {payslips && !payslips.length && <p style={sub}>No payslip is on record for you. Please ask HR.</p>}
+          {payslips && payslips.length > 0 && (
+            <div>
+              {payslips.map((p) => (
+                <div key={p.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 0', borderTop: '1px solid var(--line, #ddd)' }}>
+                  <b>{monthName(p.month)}</b>
+                  <Btn k={`p-${p.id}`} primary onClick={() => download(`p-${p.id}`, `/former/payslips/${p.id}/pdf`, `Payslip-${p.month}.pdf`)}>Download</Btn>
                 </div>
               ))}
             </div>

@@ -12,8 +12,8 @@
 // BEFORE any role check, the Internal-HR escalation, View-as or Act-as):
 //   GET  /api/auth/me                 their own small profile (a limited payload, no nav, no permission matrix)
 //   POST /api/auth/change-password
-//   /api/former/*                     own payslips (list + PDF), own letters (list + download), own status
-// EVERYTHING ELSE answers 403 'Your access has ended. You can only download your payslips and offer letters.'
+//   /api/former/*                     own payslips (list + PDF), own letters (list + download)
+// EVERYTHING ELSE answers 403 with MESSAGE below.
 // Their stored roles are neutralised (hrms/ats/accounts role = NONE, no products) for the request, so a stored
 // TL / HR / Manager role can never leak through.
 //
@@ -26,9 +26,9 @@
 const prisma = require('../db');
 const leftLogin = require('./leftLogin');
 
-// WIRED IN 2026-11-14 (founder: "exited / relieved logins are not closed permanently: they open only to download their attendance,
-// leaves, offer letter and joining letter - no other service"). Until then sign-in refused a person who had left (utils/leftLogin.js).
-// Now: Exited and Relieved get this limited login; Terminated stays closed exactly as before. The allow-list below is the whole of it.
+// Exited and Relieved get this limited login; Terminated stays closed. The allow-list below is the whole of it.
+// WHAT IS OPEN (founder 2026-12-14): own payslips and own offer, joining, appointment, resignation, relieving and service letters.
+// Attendance and leave records, open from 2026-11-14, are no longer offered.
 const ELIGIBLE = ['Exited', 'Relieved'];
 
 const KEY = 'former-access';
@@ -38,11 +38,14 @@ const LIMITS = [
   { months: 24, label: '2 years after the last working day' },
   { months: 36, label: '3 years after the last working day' },
 ];
-const MESSAGE = 'Your access has ended. You can only download your attendance, leave records, offer letter, joining letter, relieving letter and service certificate.';
+const MESSAGE = 'Your access has ended. You can only download your payslips and your offer, joining, appointment, resignation, relieving and service letters.';
 const ENDED_MESSAGE = 'Your access has ended. Please contact HR if you think this is a mistake.';
 // Only these kinds of file, by the type HR filed them under. No guessing from the file's name (a "letter" could be a warning).
-// Relieving Letter and Service Certificate (utils/exitLetters.js, 2026-11-24): the exit letters HR issues from the resignation screen.
-const LETTER_TYPES = ['Offer Letter', 'Joining Letter', 'Relieving Letter', 'Service Certificate', 'Experience Letter'];
+// A letter shows only when a copy is on file: HR sends or uploads it on the employee's Documents, or issues it on the resignation screen.
+const LETTER_TYPES = [
+  'Offer Letter', 'Joining Letter', 'Appointment Letter', 'TL Appointment Letter',
+  'Resignation Letter', 'Resignation Acceptance Letter', 'Relieving Letter', 'Service Certificate', 'Experience Letter',
+];
 const iso = (v) => { try { return v ? new Date(v).toISOString().slice(0, 10) : null; } catch { return null; } };
 
 function clean(v) {
@@ -104,11 +107,11 @@ function pathAllowed(method, fullPath) {
   const p = String(fullPath || '').split('?')[0].replace(/\/+$/, '') || '/';
   if (m === 'GET' && p === '/api/auth/me') return true;
   if (m === 'POST' && p === '/api/auth/change-password') return true;
-  // exactly these four, nothing else under /api/former (the admin side of that router is not for them)
+  // exactly these, nothing else under /api/former (the admin side of that router is not for them)
   if (m === 'GET' && p === '/api/former/me') return true;
   if (m === 'GET' && /^\/api\/former\/letters\/[A-Za-z0-9_-]+\/file$/.test(p)) return true;
-  if (m === 'GET' && p === '/api/former/attendance/export') return true;
-  if (m === 'GET' && p === '/api/former/leaves/export') return true;
+  if (m === 'GET' && p === '/api/former/payslips') return true;
+  if (m === 'GET' && /^\/api\/former\/payslips\/[A-Za-z0-9_-]+\/pdf$/.test(p)) return true;
   return false;
 }
 

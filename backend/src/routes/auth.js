@@ -152,7 +152,7 @@ async function finishSignIn(req, res, user, { mfaPassed = false, extra = {} } = 
 
   const identity = await resolveIdentity(user.id, user);
   // A person who has left (utils/leftLogin.js): Exited / Relieved sign in to a LIMITED page only (utils/formerAccess.js: their own
-  // attendance, leave records, offer letter and joining letter). Terminated, a switched-off person, or one whose access period has
+  // payslips and letters). Terminated, a switched-off person, or one whose access period has
   // passed is refused, as before.
   let former = null;
   if (require('../utils/leftLogin').hasLeft(identity)) { // eslint-disable-line global-require
