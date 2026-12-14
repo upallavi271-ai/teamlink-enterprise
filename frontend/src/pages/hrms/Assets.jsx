@@ -1,10 +1,8 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext.jsx';
-import {
-  Panel, PanelPad, PanelHead, StatRow, AssignRow, EmptyMini, TwoCol, QaRow,
-  NumHead, FeatureTiles, FeatureScreen, FeatureTable,
-} from '../../components/proto.jsx';
+import { Panel, PanelHead, AssignRow, EmptyMini, QaRow, FeatureTable } from '../../components/proto.jsx';
+import Fold from '../../components/Fold.jsx';
 import { isHR as hasHrmsAdmin, canManageServices } from '../../permissions';
 import PeopleFilterBar, { peopleMatches, peopleOptions, statusOptions, textMatches } from '../../components/PeopleFilterBar.jsx';
 import Pager, { usePaged } from '../../components/Pager.jsx';
@@ -38,21 +36,6 @@ const ASSET_SORTS = [
   ['name', 'Name A–Z', (a, b) => String(a.name || '').localeCompare(String(b.name || ''))],
   ['code', 'Asset code', (a, b) => String(a.assetCode || '').localeCompare(String(b.assetCode || ''), undefined, { numeric: true })],
   ['status', 'Status', (a, b) => String(a.status || '').localeCompare(String(b.status || ''))],
-];
-
-// The prototype's ten Asset feature tiles, in its order (AS_FEATURES, line 4421).
-export const AS_FEATURES = [
-  ['inventory', 'Asset Inventory & Allocation'],
-  ['transfer', 'Asset Transfer'],
-  ['return', 'Asset Return'],
-  ['maintenance', 'Asset Maintenance & Repair'],
-  ['warranty', 'Warranty Management'],
-  ['disposal', 'Asset Disposal & History'],
-  ['barcode', 'Barcode / QR Code Tracking'],
-  ['approval', 'Asset Approval'],
-  ['reports', 'Asset Reports & Analytics'],
-  ['audit', 'Asset Audit'],
-  ['sim', 'SIM & Connections (vendor)'],
 ];
 
 // SIM Card / Mobile Phone / Phone Charger: the SIM + phone import (2026-10-05).
@@ -206,7 +189,11 @@ function EditAssetModal({ asset, categories, onClose, onSaved }) {
   );
 }
 
-export default function Assets({ view, onOpen, onBack }) {
+// ONE SCREEN (founder 2026-12-14: "not so many asset tabs - as few as possible, everything on one screen"). The eleven
+// "Key Features" screens are gone: each asset's row carries Assign / Transfer and Details (return, repair, edit, retire,
+// barcode, purchase and warranty, history); waiting requests sit above the list; SIM & connections and the asset report
+// open in place under it.
+export default function Assets() {
   const { user } = useAuth();
   // isHR here DRAWS WRITE CONTROLS, so it asks the write permission and not
   // only the read one. A Manager and an Assistant Manager are view-only (§3,
@@ -227,6 +214,7 @@ export default function Assets({ view, onOpen, onBack }) {
   const [opts, setOpts] = useState(null);
   const [af, setAf] = useState(EMPTY_ASSET_FILTERS);
   const [rf, setRf] = useState(EMPTY_REQUEST_FILTERS);
+  const [openId, setOpenId] = useState(null); // the asset whose Details are open under its row
   const [sort, setSort] = useState('new');
   const [adding, setAdding] = useState(false);
   const [allocating, setAllocating] = useState(null);
@@ -347,272 +335,81 @@ export default function Assets({ view, onOpen, onBack }) {
   const requestOpts = peopleOptions(requests);
   const rfLike = { activeCount: Object.values(rf).filter(Boolean).length, clear: () => setRf(EMPTY_REQUEST_FILTERS) };
 
-  // The rows the open screen lists — paged 25 / 50 / 100.
-  const viewRows = view === 'approval' ? shownRequests
-    : ['transfer', 'return'].includes(view) ? assigned
-      : shownAssets;
   // ALL ASSETS ON ONE PAGE (user, 2026-10-05: "all assets are not clearly
-  // visible"). 250 a page, so the whole register (124 today) shows at once;
-  // the pager only appears past 250.
-  const page = usePaged(viewRows, 250);
-  const pager = <Pager page={page} noun={view === 'approval' ? 'requests' : 'assets'} />;
+  // visible"). 250 a page, so the whole register shows at once; the pager only
+  // appears past 250.
+  const page = usePaged(shownAssets, 250);
+  const pager = <Pager page={page} noun="assets" />;
 
-  // ---- Feature screens -------------------------------------------------
-  if (view === 'inventory') {
-    return (
-      <FeatureScreen title="Asset Inventory & Allocation" sub="Every company asset and who holds it." onBack={onBack}>
-        {assetModals}
-        {assetBar()}
-        <FeatureTable
-          heads={['Code', 'Asset', 'Category', 'With', 'Seat', 'Department', 'Status', '']}
-          empty={emptyAssets('No assets yet.')}
-          rows={page.slice.map((a) => (
-            <tr key={a.id}>
-              <td><b>{a.assetCode}</b></td><td>{a.name}{a.assetType ? <div className="small-muted">{a.assetType}</div> : null}</td>
-              <td className="cell-muted">{a.category || '—'}</td>
-              <td className="cell-muted">{a.assignedTo ? <>{a.assignedToName}<EmployeeStatusTag employee={a.assignedTo} />{a.assignedTo.employeeCode ? <div className="small-muted">{a.assignedTo.employeeCode}</div> : null}</> : 'In stock'}</td>
-              <td className="cell-muted">{a.seatDepartment ? <b>{a.location}</b> : '—'}</td>
-              <td className="cell-muted">{a.department || '—'}{a.assignedTo && a.seatDepartment && a.seatDepartment !== a.assignedTo.department ? <div className="small-muted">seat is {a.seatDepartment}</div> : null}</td>
-              <td><span className={`status ${a.status === 'Available' ? 'active' : OUT_OF_USE.includes(a.status) ? 'rejected' : 'pending'}`}>{a.status}</span>{a.keptForSeat ? <div className="small-muted" title="It goes to the next person put in this seat">Kept for seat {a.keptForSeat}</div> : null}</td>
-              <td>
-                <div className="asrep-row-actions">
-                  {isHR && !OUT_OF_USE.includes(a.status) && <button className="btn btn-sm" onClick={() => assign(a)}>{a.assignedToId ? 'Transfer' : 'Assign'}</button>}
-                  {canEdit && <button className="btn btn-sm" onClick={() => edit(a)}>Edit</button>}
-                </div>
-              </td>
-            </tr>
-          ))}
-        />
-        {pager}
-      </FeatureScreen>
-    );
-  }
-  if (view === 'transfer') {
-    return (
-      <FeatureScreen title="Asset Transfer" sub="Move an assigned asset from one employee to another." onBack={onBack}>
-        {assetModals}
-        {assetBar(null, assigned)}
-        <FeatureTable
-          heads={['Code', 'Asset', 'Currently With', '']}
-          empty={emptyAssets('No assigned assets.')}
-          rows={page.slice.map((a) => (
-            <tr key={a.id}>
-              <td><b>{a.assetCode}</b></td><td>{a.name}</td>
-              <td className="cell-muted">{a.assignedToName}</td>
-              <td>{isHR && <button className="btn btn-sm" onClick={() => assign(a)}>Transfer</button>}</td>
-            </tr>
-          ))}
-        />
-        {pager}
-      </FeatureScreen>
-    );
-  }
-  if (view === 'return') {
-    return (
-      <FeatureScreen title="Asset Return" sub="Return an asset to the pool when an employee hands it back. When somebody leaves (Exited / Relieved), their assets go by themselves to the person now in their seat (only kinds of item that person does not have yet); with nobody in the seat they are Available, kept for that seat, and go to the next person put in it." onBack={onBack}>
-        {assetBar(null, assigned)}
-        <FeatureTable
-          heads={['Code', 'Asset', 'Held By', '']}
-          empty={emptyAssets('No assets to return.')}
-          rows={page.slice.map((a) => (
-            <tr key={a.id}>
-              <td><b>{a.assetCode}</b></td><td>{a.name}</td>
-              <td className="cell-muted">{a.assignedToName}</td>
-              <td>{isHR && <button className="btn btn-sm" onClick={() => markReturned(a)}>Mark Returned</button>}</td>
-            </tr>
-          ))}
-        />
-        {pager}
-      </FeatureScreen>
-    );
-  }
-  if (view === 'maintenance') {
-    return (
-      <FeatureScreen title="Asset Maintenance & Repair" sub="Send an asset for repair, keep the vendor's slip, and see every repair." onBack={onBack}>
-        {repairFlash && <div className="asrep-flash" role="status">{repairFlash}</div>}
-        <AssetReplacements canEdit={isHR} onChanged={load} />
-        {(() => {
-          const open = repair && assets.find((x) => x.id === repair.id);
-          if (!open) return null;
-          if (repair.mode === 'send') return <SendRepairModal asset={open} onClose={() => setRepair(null)} onSaved={repairSaved} />;
-          if (repair.mode === 'back') return <BackRepairModal asset={open} onClose={() => setRepair(null)} onSaved={repairSaved} />;
-          if (repair.mode === 'log') return <AssetRepairsModal asset={open} canEdit={isHR} onClose={() => { setRepair(null); load(); }} />;
-          return <RepairHistoryModal asset={open} canEdit={isHR} onClose={() => setRepair(null)} onChanged={(u) => repairSaved(u)} />;
-        })()}
-        {assetBar()}
-        <FeatureTable
-          heads={['Code', 'Asset', 'Status', 'Repairs', '']}
-          empty={emptyAssets('No assets yet.')}
-          rows={page.slice.map((a) => {
-            const reps = repairEntries(a);
-            const now = a.status === 'In Repair' && reps.find((h) => h.kind === 'repair' && h.step === 'sent');
-            return (
-              <tr key={a.id}>
-                <td><b>{a.assetCode}</b></td><td>{a.name}</td>
-                <td><span className={`status ${a.status === 'In Repair' ? 'pending' : OUT_OF_USE.includes(a.status) ? 'rejected' : 'active'}`}>{a.status}</span></td>
-                <td className="cell-muted">
-                  {now ? `With ${now.vendor}${now.expectedBack ? `, back by ${now.expectedBack}` : ''}` : reps.length ? `${reps.filter((h) => h.step !== 'back' && h.text !== 'Repair completed').length} repair(s)` : 'No repairs yet'}
-                </td>
-                <td>
-                  <div className="asrep-row-actions">
-                    {isHR && a.status === 'In Repair' && <button className="btn btn-sm btn-primary" onClick={() => { setRepairFlash(''); setRepair({ mode: 'back', id: a.id }); }}>Back from repair</button>}
-                    {isHR && !['In Repair', ...OUT_OF_USE].includes(a.status) && <button className="btn btn-sm" onClick={() => { setRepairFlash(''); setRepair({ mode: 'send', id: a.id }); }}>Send for repair</button>}
-                    <button className="btn btn-sm" onClick={() => setRepair({ mode: 'history', id: a.id })}>Repair history</button>
-                    <button className="btn btn-sm" onClick={() => setRepair({ mode: 'log', id: a.id })}>Repairs &amp; costs</button>
-                  </div>
-                </td>
-              </tr>
-            );
-          })}
-        />
-        {pager}
-      </FeatureScreen>
-    );
-  }
-  if (view === 'warranty') {
-    return (
-      <FeatureScreen title="Warranty Management" sub="Purchase date, cost and warranty per asset." onBack={onBack}>
-        {assetBar()}
-        <FeatureTable
-          heads={['Code', 'Asset', 'Purchased', 'Cost', 'Warranty Until']}
-          empty={emptyAssets('No assets yet.')}
-          rows={page.slice.map((a) => (
-            <tr key={a.id}>
-              <td><b>{a.assetCode}</b></td><td>{a.name}</td>
-              <td className="cell-muted">{a.purchaseDate || '—'}</td>
-              <td className="cell-muted">{rupees(a.purchaseCost)}</td>
-              <td className="cell-muted">{a.warrantyUntil || 'Not recorded'}</td>
-            </tr>
-          ))}
-        />
-        {pager}
-      </FeatureScreen>
-    );
-  }
-  if (view === 'disposal') {
-    return (
-      <FeatureScreen title="Asset Disposal & History" sub="Retire an asset at end of life; the record is kept, never deleted." onBack={onBack}>
-        {assetBar()}
-        <FeatureTable
-          heads={['Code', 'Asset', 'Status', '']}
-          empty={emptyAssets('No assets yet.')}
-          rows={page.slice.map((a) => (
-            <tr key={a.id}>
-              <td><b>{a.assetCode}</b></td><td>{a.name}</td>
-              <td><span className={`status ${OUT_OF_USE.includes(a.status) ? 'rejected' : 'active'}`}>{a.status}</span></td>
-              <td>{!OUT_OF_USE.includes(a.status) && isHR ? <button className="btn btn-sm" onClick={() => retire(a)}>Retire</button> : '—'}</td>
-            </tr>
-          ))}
-        />
-        {pager}
-      </FeatureScreen>
-    );
-  }
-  if (view === 'barcode') {
-    return (
-      <FeatureScreen title="Barcode / QR Code Tracking" sub="Each asset carries a scannable code (simulated in this prototype)." onBack={onBack}>
-        {assetBar()}
-        <FeatureTable
-          heads={['Code', 'Asset', 'Barcode']}
-          empty={emptyAssets('No assets yet.')}
-          rows={page.slice.map((a) => (
-            <tr key={a.id}>
-              <td><b>{a.assetCode}</b></td><td>{a.name}</td>
-              <td style={{ fontFamily: 'monospace' }}>{`TL-${String(a.assetCode).replace(/\D/g, '').slice(-6).padStart(6, '0')}`}</td>
-            </tr>
-          ))}
-        />
-        {pager}
-      </FeatureScreen>
-    );
-  }
-  if (view === 'approval') {
-    return (
-      <FeatureScreen title="Asset Approval" sub="Employee asset requests and Report a problem complaints awaiting a decision." onBack={onBack}>
-        {flash && <div className="asrep-flash" role="status">{flash}</div>}
-        <PeopleFilterBar
-          filters={rf} setFilters={setRf} search="Asset requested" people={hrView}
-          departments={hrView ? requestOpts.departments : undefined} roles={hrView ? requestOpts.roles : undefined}
-          statuses={statusOptions(requests, REQUEST_STATUSES)} shown={shownRequests.length} total={requests.length}
-          dates="Requested on"
-        />
-        <FeatureTable
-          heads={['Employee', 'Asset', 'Status', '']}
-          empty={<ListEmpty lf={rfLike} noun="asset requests" />}
-          rows={page.slice.map((r) => (
-            <tr key={r.id}>
-              <td>{r.employee?.name || '—'}</td>
-              <td>
-                {r.title}
-                {r.detail ? <div className="small-muted">{r.detail}</div> : null}
-                {complaints.get(r.id) && <div className="small-muted"><b>{complaints.get(r.id).ticketRef}</b> · {complaints.get(r.id).kind}{complaints.get(r.id).repair ? ` · repair ${complaints.get(r.id).repair.repairNo} ${complaints.get(r.id).repair.vendor ? `with ${complaints.get(r.id).repair.vendor}` : '(no repair vendor linked yet)'}` : ''}</div>}
-              </td>
-              <td><span className={`status ${r.status === 'Approved' ? 'active' : r.status === 'Rejected' ? 'rejected' : 'pending'}`}>{r.status}</span></td>
-              <td>{isHR && ['Pending', 'Open'].includes(r.status) ? (
-                <>
-                  <button className="btn btn-sm btn-primary" onClick={() => decideRequest(r, 'Approved')}>Approve</button>{' '}
-                  <button className="btn btn-sm btn-danger" onClick={() => decideRequest(r, 'Rejected')}>Reject</button>
-                </>
-              ) : '—'}</td>
-            </tr>
-          ))}
-        />
-        {pager}
-      </FeatureScreen>
-    );
-  }
-  if (view === 'reports') {
-    const byCat = {};
-    assets.forEach((a) => { const c = a.category || 'Other'; byCat[c] = (byCat[c] || 0) + 1; });
-    return (
-      <FeatureScreen title="Asset Reports & Analytics" sub="Filter the register, then export exactly what you see." onBack={onBack}>
-        {/* The asset tiles and charts live once, on the Assets tab itself. */}
-        <Panel>
-          <PanelHead title="By Category" />
-          {Object.keys(byCat).length === 0
-            ? <EmptyMini>No assets yet.</EmptyMini>
-            : Object.keys(byCat).map((c) => <AssignRow key={c}><span>{c}</span><b>{byCat[c]}</b></AssignRow>)}
-        </Panel>
-        {/* hrms-24 §6 — the filterable, exportable asset report. */}
-        <AssetReport />
-      </FeatureScreen>
-    );
-  }
-  if (view === 'sim') {
-    return (
-      <FeatureScreen title="SIM & Connections" sub="The company's numbers and the requests to the telecom vendor." onBack={onBack}>
-        <SimConnections canEdit={isHR || canEdit} />
-      </FeatureScreen>
-    );
-  }
+  // ---- Asset requests and "Report a problem" complaints ------------------
+  const isWaiting = (r) => ['Pending', 'Open'].includes(r.status);
+  const waiting = requests.filter(isWaiting);
+  const requestRows = (list) => list.map((r) => (
+    <tr key={r.id}>
+      <td>{r.employee?.name || '—'}</td>
+      <td>
+        {r.title}
+        {r.detail ? <div className="small-muted">{r.detail}</div> : null}
+        {complaints.get(r.id) && <div className="small-muted"><b>{complaints.get(r.id).ticketRef}</b> · {complaints.get(r.id).kind}{complaints.get(r.id).repair ? ` · repair ${complaints.get(r.id).repair.repairNo} ${complaints.get(r.id).repair.vendor ? `with ${complaints.get(r.id).repair.vendor}` : '(no repair vendor linked yet)'}` : ''}</div>}
+      </td>
+      <td><span className={`status ${r.status === 'Approved' ? 'active' : r.status === 'Rejected' ? 'rejected' : 'pending'}`}>{r.status}</span></td>
+      <td>{isHR && isWaiting(r) ? (
+        <>
+          <button className="btn btn-sm btn-primary" onClick={() => decideRequest(r, 'Approved')}>Approve</button>{' '}
+          <button className="btn btn-sm btn-danger" onClick={() => decideRequest(r, 'Rejected')}>Reject</button>
+        </>
+      ) : '—'}</td>
+    </tr>
+  ));
 
-  if (view === 'audit') {
+  // ---- One asset's Details, under its row ----------------------------------
+  const startRepair = (mode, id) => { setRepairFlash(''); setRepair({ mode, id }); };
+  const openRepair = repair && assets.find((x) => x.id === repair.id);
+  const details = (a) => {
+    const reps = repairEntries(a);
+    const now = a.status === 'In Repair' && reps.find((h) => h.kind === 'repair' && h.step === 'sent');
+    const history = a.history || [];
     return (
-      <FeatureScreen title="Asset Audit" sub="Each asset's movement history for audit." onBack={onBack}>
-        {assetBar()}
-        <FeatureTable
-          heads={['Code', 'Asset', 'History', 'Currently With']}
-          empty={emptyAssets('No assets yet.')}
-          rows={page.slice.map((a) => (
-            <tr key={a.id}>
-              <td><b>{a.assetCode}</b></td><td>{a.name}</td>
-              <td className="cell-muted">{(a.history || []).length} event(s)</td>
-              <td className="cell-muted">{a.assignedToName || 'Unassigned'}</td>
-            </tr>
-          ))}
-        />
-        {pager}
-      </FeatureScreen>
+      <div style={{ padding: '4px 0 8px' }}>
+        <div className="small-muted" style={{ display: 'flex', gap: 18, flexWrap: 'wrap', marginBottom: 8 }}>
+          <span>Barcode <b style={{ fontFamily: 'monospace' }}>{`TL-${String(a.assetCode).replace(/\D/g, '').slice(-6).padStart(6, '0')}`}</b></span>
+          <span>Purchased <b>{a.purchaseDate || '—'}</b></span>
+          <span>Cost <b>{rupees(a.purchaseCost)}</b></span>
+          <span>Warranty until <b>{a.warrantyUntil || 'Not recorded'}</b></span>
+          <span>{now ? `In repair with ${now.vendor}${now.expectedBack ? `, back by ${now.expectedBack}` : ''}` : reps.length ? `${reps.filter((h) => h.step !== 'back' && h.text !== 'Repair completed').length} repair(s)` : 'No repairs yet'}</span>
+        </div>
+        <div className="asrep-row-actions" style={{ justifyContent: 'flex-start', marginBottom: 8 }}>
+          {isHR && a.assignedToId && <button className="btn btn-sm" onClick={() => markReturned(a)}>Mark Returned</button>}
+          {isHR && a.status === 'In Repair' && <button className="btn btn-sm btn-primary" onClick={() => startRepair('back', a.id)}>Back from repair</button>}
+          {isHR && !['In Repair', ...OUT_OF_USE].includes(a.status) && <button className="btn btn-sm" onClick={() => startRepair('send', a.id)}>Send for repair</button>}
+          <button className="btn btn-sm" onClick={() => startRepair('history', a.id)}>Repair history</button>
+          <button className="btn btn-sm" onClick={() => startRepair('log', a.id)}>Repairs &amp; costs</button>
+          {canEdit && <button className="btn btn-sm" onClick={() => edit(a)}>Edit</button>}
+          {isHR && !OUT_OF_USE.includes(a.status) && <button className="btn btn-sm btn-danger" onClick={() => retire(a)}>Retire</button>}
+        </div>
+        <div style={{ fontSize: 12 }}>
+          <b>History</b>
+          {history.length === 0 ? <div className="small-muted">Nothing recorded yet.</div> : (
+            <div style={{ maxHeight: 160, overflowY: 'auto' }}>
+              {history.map((h, i) => (
+                <div key={h.id || i} className="small-muted">{h.at ? `${h.at} · ` : ''}{h.text || h.issue || '—'}{h.by ? ` · ${h.by}` : ''}</div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
     );
-  }
+  };
 
-  // ---- Tab body --------------------------------------------------------
+  const byCat = {};
+  assets.forEach((a) => { const c = a.category || 'Other'; byCat[c] = (byCat[c] || 0) + 1; });
+
   return (
     <div>
-      {/* hrms-24 §1 / §9 — assigned / available / maintenance now, and what
-          was assigned and returned inside the range, in this login's scope.
-          The filtered register export is on Asset Reports. */}
-      <InsightsPanel module="assets" storageKey="tl_range_assets" exportModule={null} />
+      {/* hrms-24 §1 / §9 — the date and department filter and the number cards:
+          now, and what was assigned and returned inside the range, in this
+          login's scope. No charts under them (founder 2026-12-14). */}
+      <InsightsPanel module="assets" storageKey="tl_range_assets" exportModule={null} only={[]} />
 
       <QaRow style={{ margin: '14px 0' }}>
         {isHR && <button className="btn btn-primary btn-sm" onClick={addAsset}>+ Add Asset</button>}
@@ -628,30 +425,84 @@ export default function Assets({ view, onOpen, onBack }) {
         {assetModals}
       </QaRow>
 
+      {repairFlash && <div className="asrep-flash" role="status">{repairFlash}</div>}
+      {openRepair && repair.mode === 'send' && <SendRepairModal asset={openRepair} onClose={() => setRepair(null)} onSaved={repairSaved} />}
+      {openRepair && repair.mode === 'back' && <BackRepairModal asset={openRepair} onClose={() => setRepair(null)} onSaved={repairSaved} />}
+      {openRepair && repair.mode === 'log' && <AssetRepairsModal asset={openRepair} canEdit={isHR} onClose={() => { setRepair(null); load(); }} />}
+      {openRepair && repair.mode === 'history' && <RepairHistoryModal asset={openRepair} canEdit={isHR} onClose={() => setRepair(null)} onChanged={(u) => repairSaved(u)} />}
+
+      {/* Waiting for a decision: shown only when there is something. */}
+      <AssetReplacements canEdit={isHR} onChanged={load} />
+      {waiting.length > 0 && (
+        <Panel style={{ marginBottom: 14 }}>
+          <PanelHead title={`Asset requests waiting (${waiting.length})`} />
+          <div className="tbl-wrap">
+            <table>
+              <thead><tr><th>Employee</th><th>Asset</th><th>Status</th><th /></tr></thead>
+              <tbody>{requestRows(waiting)}</tbody>
+            </table>
+          </div>
+        </Panel>
+      )}
+
       {assetBar()}
 
-      <TwoCol style={{ alignItems: 'start' }}>
-        <PanelPad>
-          <NumHead n={1} title={`Asset Inventory — ${shownAssets.length === assets.length ? `all ${assets.length}` : `${shownAssets.length} of ${assets.length}`} assets`} />
-          {shownAssets.length === 0 ? emptyAssets('No assets on file.') : page.slice.map((a) => (
-            <AssignRow key={a.id}>
-              <span>
-                <b>{a.name}</b> <span className="cell-muted">{a.assetCode}</span><br />
-                <span className="cell-muted" style={{ fontSize: 11.5 }}>
-                  {a.category || '—'}{a.assignedToName ? ` · with ${a.assignedToName}${a.assignedTo?.employeeCode ? ` (${a.assignedTo.employeeCode})` : ''}${a.assignedTo?.department ? ` · ${a.assignedTo.department}` : ''}` : ` · in stock${a.department ? ` · ${a.department}` : ''}`}{a.seatDepartment ? ` · seat ${a.location}` : ''}{a.keptForSeat ? ` · kept for seat ${a.keptForSeat}` : ''}
-                </span>
-              </span>
-              <span className="asrep-row-actions" style={{ alignItems: 'center' }}>
-                <span className={`status ${a.status === 'Available' ? 'active' : OUT_OF_USE.includes(a.status) ? 'rejected' : 'pending'}`}>{a.status}</span>
-                {isHR && !OUT_OF_USE.includes(a.status) && <button className="btn btn-sm" onClick={() => assign(a)}>{a.assignedToId ? 'Transfer' : 'Assign'}</button>}
-                {canEdit && <button className="btn btn-sm" onClick={() => edit(a)}>Edit</button>}
-              </span>
-            </AssignRow>
-          ))}
-          {shownAssets.length > 0 && pager}
-        </PanelPad>
-        <FeatureTiles features={AS_FEATURES} onOpen={onOpen} />
-      </TwoCol>
+      <div style={{ marginTop: 10, fontWeight: 700 }}>
+        {shownAssets.length === assets.length ? `All ${assets.length}` : `${shownAssets.length} of ${assets.length}`} assets
+      </div>
+      <FeatureTable
+        heads={['Code', 'Asset', 'With', 'Seat / Department', 'Status', 'Warranty until', '']}
+        empty={emptyAssets('No assets on file.')}
+        rows={page.slice.map((a) => (
+          <Fragment key={a.id}>
+            <tr>
+              <td><b>{a.assetCode}</b></td>
+              <td>{a.name}<div className="small-muted">{[a.category, a.assetType].filter(Boolean).join(' · ') || '—'}</div></td>
+              <td className="cell-muted">{a.assignedToName ? <>{a.assignedToName}<EmployeeStatusTag employee={a.assignedTo} />{a.assignedTo?.employeeCode ? <div className="small-muted">{a.assignedTo.employeeCode}</div> : null}</> : 'In stock'}</td>
+              <td className="cell-muted">{a.seatDepartment ? <><b>{a.location}</b><br /></> : null}{a.department || (a.seatDepartment ? '' : '—')}{a.assignedTo && a.seatDepartment && a.seatDepartment !== a.assignedTo.department ? <div className="small-muted">seat is {a.seatDepartment}</div> : null}</td>
+              <td><span className={`status ${a.status === 'Available' ? 'active' : OUT_OF_USE.includes(a.status) ? 'rejected' : 'pending'}`}>{a.status}</span>{a.keptForSeat ? <div className="small-muted" title="It goes to the next person put in this seat">Kept for seat {a.keptForSeat}</div> : null}</td>
+              <td className="cell-muted">{a.warrantyUntil || '—'}</td>
+              <td>
+                <div className="asrep-row-actions">
+                  {isHR && !OUT_OF_USE.includes(a.status) && <button className="btn btn-sm" onClick={() => assign(a)}>{a.assignedToId ? 'Transfer' : 'Assign'}</button>}
+                  <button className="btn btn-sm" aria-expanded={openId === a.id} onClick={() => setOpenId(openId === a.id ? null : a.id)}>{openId === a.id ? 'Close' : 'Details'}</button>
+                </div>
+              </td>
+            </tr>
+            {openId === a.id && <tr><td colSpan={7}>{details(a)}</td></tr>}
+          </Fragment>
+        ))}
+      />
+      {shownAssets.length > 0 && pager}
+
+      <Fold id="requests" title="All asset requests" hint={`${requests.length} in total, ${waiting.length} waiting`}>
+        <PeopleFilterBar
+          filters={rf} setFilters={setRf} search="Asset requested" people={hrView}
+          departments={hrView ? requestOpts.departments : undefined} roles={hrView ? requestOpts.roles : undefined}
+          statuses={statusOptions(requests, REQUEST_STATUSES)} shown={shownRequests.length} total={requests.length}
+          dates="Requested on"
+        />
+        <FeatureTable
+          heads={['Employee', 'Asset', 'Status', '']}
+          empty={<ListEmpty lf={rfLike} noun="asset requests" />}
+          rows={requestRows(shownRequests)}
+        />
+      </Fold>
+
+      <Fold id="sim" title="SIM & connections (vendor)" hint="The company's numbers and the requests to the telecom vendor">
+        <SimConnections canEdit={isHR || canEdit} />
+      </Fold>
+
+      <Fold id="report" title="Asset report and export" hint="Filter the register, then export exactly what you see">
+        <Panel style={{ marginBottom: 14 }}>
+          <PanelHead title="By Category" />
+          {Object.keys(byCat).length === 0
+            ? <EmptyMini>No assets yet.</EmptyMini>
+            : Object.keys(byCat).map((c) => <AssignRow key={c}><span>{c}</span><b>{byCat[c]}</b></AssignRow>)}
+        </Panel>
+        {/* hrms-24 §6 — the filterable, exportable asset report. */}
+        <AssetReport />
+      </Fold>
     </div>
   );
 }
