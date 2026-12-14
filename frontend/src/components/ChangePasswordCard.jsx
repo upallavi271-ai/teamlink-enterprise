@@ -38,7 +38,7 @@ export default function ChangePasswordCard({ style }) {
       {ps?.passwordResetRequired && (
         <div className="notice amber" style={{ display: 'block' }}>Your password was reset by HR. Choose a new one now.</div>
       )}
-      {ps && <div className="small-muted" style={{ marginBottom: 8 }}>Status: {passwordLine(ps)}</div>}
+      {ps && ps.password && <div className="small-muted" style={{ marginBottom: 8 }}>Status: {passwordLine(ps)}</div>}
       {error.text && !error.field && <div className="error-text">{error.text}</div>}
       <div className="field"><label>Current password</label>
         <input type={show ? 'text' : 'password'} autoComplete="current-password" value={f.currentPassword} onChange={set('currentPassword')} required />
