@@ -58,6 +58,8 @@ export default function Summary({ s, peopleFilter, invoices = [], bills = [], fr
         <SeeList open={isOpen('exp-late')} onClick={() => show('exp-late', 'Office bills that are late', 'bill', billsBy((e) => e.overdue))}>Late bills</SeeList>
         <SeeList open={isOpen('exp-proof')} onClick={() => show('exp-proof', 'Bills paid with the proof missing', 'bill', billsBy((e) => e.proofMissing))}>Proof missing</SeeList>
       </div>
+      {/* founder 2026-12-16: "tabs paina click chesthe aa list ravali, ravatledu" - the list opens right under the links, not far below the cards */}
+      {drill && <div style={{ margin: '0 0 12px' }}><DrillPanel drill={drill} onClose={() => setDrill(null)} /></div>}
       {facts && facts.recon && facts.kpi && <OfficeCards plain kpi={facts.kpi} recon={facts.recon} f={{}} setF={() => {}} from={from || ''} to={to || ''} />}
       {!facts && <div className="small-muted">Loading…</div>}
       {facts && facts.failed && <div className="small-muted">The money cards could not be loaded - reload the page.</div>}
@@ -88,7 +90,6 @@ export default function Summary({ s, peopleFilter, invoices = [], bills = [], fr
           )}
         </div>
       </div>
-      {drill && <div style={{ marginTop: 12 }}><DrillPanel drill={drill} onClose={() => setDrill(null)} /></div>}
       {overdueOpen && overdue.count > 0 && (
         <div style={{ marginTop: 12 }}>
           <h3 style={{ fontSize: 13.5, margin: '0 0 4px' }}>Who has to pay TeamLink?</h3>
