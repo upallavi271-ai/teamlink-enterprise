@@ -38,6 +38,21 @@ async function matchedCreditsOf(ids) {
   return out;
 }
 
+// Bank credits the app reconciled to an invoice that left NO payment entry behind (the line says "Reconciled", the invoice has no receipt row
+// for it): the money really came on that day, so "Clients who paid in" can count it (founder 2026-12-16: Gudlavalleru 17 Jul, 33,300).
+async function reconciledNoReceiptOf(ids) {
+  const out = new Map();
+  if (!ids.length) return out;
+  const lines = await prisma.bankTransaction.findMany({ where: { type: 'Credit', reconStatus: 'Reconciled', excluded: false, matchedInvoiceId: { in: ids } }, select: { id: true, matchedInvoiceId: true, date: true, amount: true } });
+  if (!lines.length) return out;
+  const used = new Set((await prisma.invoicePayment.findMany({ where: { bankTxnId: { in: lines.map((t) => t.id) } }, select: { bankTxnId: true } })).map((x) => x.bankTxnId));
+  lines.filter((t) => !used.has(t.id)).forEach((t) => {
+    if (!out.has(t.matchedInvoiceId)) out.set(t.matchedInvoiceId, []);
+    out.get(t.matchedInvoiceId).push({ txnId: t.id, date: t.date, amount: Number(t.amount) });
+  });
+  return out;
+}
+
 const router = express.Router();
 router.use(requireAuth);
 // Accounts product + Invoices view. A client login reaches its own invoices
@@ -665,6 +680,7 @@ async function buildRegister(user, query) {
   const txnById = new Map(txnRows.map((t) => [t.id, t]));
   // bank credits matched to an invoice but not yet posted as a receipt (state Matched): the invoice says so instead of a bare Pending
   const matchedOf = await matchedCreditsOf(invoices.map((x) => x.id));
+  const noReceiptOf = await reconciledNoReceiptOf(invoices.map((x) => x.id));
 
   const row = (i) => {
     const status = deriveInvoiceStatus(i);
@@ -792,6 +808,7 @@ async function buildRegister(user, query) {
       tdsStatus: status === 'Cancelled' ? 'Not Applicable' : tx.tdsStatus,
       taxCheck: tx.check.level === 'ok' ? null : { level: tx.check.level, issues: tx.check.issues.filter((x) => x.level !== 'info').map((x) => x.text) },
       payments: i.payments.map((p) => ({ id: p.id, date: p.date, amount: p.amount, method: p.method, reference: p.reference, recordedBy: p.recordedBy, bankTxnId: p.bankTxnId || null })),
+      bankNoReceipt: noReceiptOf.get(i.id) || [],
       ...paymentFacts(i, received, txnById),
       // Is the Pending real, or is there proof with no payment recorded? One answer for the list, details, dashboard and exports.
       payState: IPS.brief(IPS.judge({ ...i, status }, { pending: wn.hasNotes ? wn.pending : ROUND(receivable - received), matchedLines: matchedOf.get(i.id) || [] })),

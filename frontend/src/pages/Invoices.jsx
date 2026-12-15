@@ -281,6 +281,14 @@ function PaidInMonth({ rows, period }) {
       byClient.set(r.clientId, c);
     });
   });
+  // A bank line reconciled to an invoice with no payment entry behind it: the money really came that day, so it counts (founder 2026-12-16:
+  // Gudlavalleru 17 Jul 33,300 was missing). Said so on its row; the fix is to post it from the Bank page.
+  rows.forEach((r) => (r.bankNoReceipt || []).filter((b) => Number(b.amount) > 0 && String(b.date).slice(0, 7) === month).forEach((b) => {
+    const c = byClient.get(r.clientId) || { id: r.clientId, name: r.client, amount: 0, n: 0, lines: [] };
+    c.amount += Number(b.amount); c.n += 1; count += 1;
+    c.lines.push({ date: b.date, amount: Number(b.amount), invoice: r, noEntry: true });
+    byClient.set(r.clientId, c);
+  }));
   // The same money twice (founder 2026-12-16, Bhaskar: one bank line of 32,400 showed 64,800): a client's receipts on the day of its
   // bank line(s) cannot add up to more than the line(s). What is over is a hand / imported receipt of that same money that no line is
   // linked to: it is left out, and said so.
@@ -339,7 +347,7 @@ function PaidInMonth({ rows, period }) {
               <li key={p.id || i} className="inv-tdssplit">
                 {fmtD(p.date)} · <b>{money2(p.amount)}</b>{' '}
                 {/* eslint-disable-next-line no-nested-ternary */}
-                {p.invoice ? <>→ Invoice <b>{p.invoice.invoiceNumber}</b> dated {fmtD(p.invoice.invoiceDate)} · amount {money2(p.invoice.invoiceValue)}{p.invoice.candidateName ? ` · ${p.invoice.candidateName}` : ''} · <span className="inv-paidok">matched</span></>
+                {p.invoice ? <>→ Invoice <b>{p.invoice.invoiceNumber}</b> dated {fmtD(p.invoice.invoiceDate)} · amount {money2(p.invoice.invoiceValue)}{p.invoice.candidateName ? ` · ${p.invoice.candidateName}` : ''} · <span className="inv-paidok">matched</span>{p.noEntry && <span className="inv-paidwarn"> · bank line matched, no payment entry on the invoice yet</span>}</>
                   : <span className="inv-paidwarn">→ Not matched to any invoice ({p.kind === 'advance' ? 'advance' : 'extra on the bank line beyond its invoices'})</span>}
               </li>
             ))}
