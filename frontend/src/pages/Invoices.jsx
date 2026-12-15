@@ -282,13 +282,20 @@ function PaidInMonth({ rows, period }) {
     });
   });
   // THE EXACT AMOUNT SENT (founder 2026-12-04): what a client's bank line carries beyond the invoices counts too
+  // Not twice (founder 2026-12-16, Lords: a line of 97,200 with 68,460 "extra"): receipts of the same client on the day of the line
+  // that no bank line is linked to are most likely the rest of that very money, already listed above - they come off the extra.
+  const unlinkedOnDay = (clientId, day) => rows.filter((r) => r.clientId === clientId)
+    .reduce((sum, r) => sum + (r.payments || []).filter((p) => !p.bankTxnId && Number(p.amount) > 0 && String(p.date).slice(0, 10) === day)
+      .reduce((s2, p) => s2 + Number(p.amount), 0), 0);
   const seenLine = new Set();
   rows.forEach((r) => (r.bankLines || []).forEach((b) => {
-    if (seenLine.has(b.txnId) || !(b.extra > 1) || String(b.date).slice(0, 7) !== month) return;
+    if (seenLine.has(b.txnId) || String(b.date).slice(0, 7) !== month) return;
+    const extra = Math.round((Number(b.extra) - unlinkedOnDay(r.clientId, String(b.date).slice(0, 10))) * 100) / 100;
+    if (!(extra > 1)) return;
     seenLine.add(b.txnId);
     const c = byClient.get(r.clientId) || { id: r.clientId, name: r.client, amount: 0, n: 0, lines: [] };
-    c.amount += Number(b.extra); c.over = (c.over || 0) + Number(b.extra);
-    c.lines.push({ date: b.date, amount: Number(b.extra), kind: 'extra' });
+    c.amount += extra; c.over = (c.over || 0) + extra;
+    c.lines.push({ date: b.date, amount: extra, kind: 'extra' });
     byClient.set(r.clientId, c);
   }));
   advances.filter((a) => String(a.date).slice(0, 7) === month && Number(a.amount) > 0).forEach((a) => {
