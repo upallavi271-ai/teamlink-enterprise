@@ -1250,11 +1250,17 @@ export default function Invoices() {
                 {/* founder 2026-12-15: "54 ravali" - the figure is ALL the money marked received on these invoices (bank line or not); the split is under it */}
                 {(() => {
                   const extra = sumOf(extraLines.filter((b) => !periodOn(period) || (String(b.date) >= String(period.from) && String(b.date) <= String(period.to))), (b) => b.extra);
-                  const banked = sumOf(rows, bankedOf);
-                  const unbanked = totals.received - banked;
+                  // founder 2026-12-16: "received loo anni clients nunchi ochina payments ravali" - with a period picked the card is ALL the money that came
+                  // from every client in it, by the day it came (older invoices too), not only the invoices dated in the period
+                  const inPeriod = periodOn(period)
+                    ? paidRows.flatMap((r) => r.payments || []).filter((p) => Number(p.amount) > 0 && String(p.date) >= String(period.from) && String(p.date) <= String(period.to))
+                    : null;
+                  const banked = inPeriod ? sumOf(inPeriod.filter((p) => p.bankTxnId), (p) => p.amount) : sumOf(rows, bankedOf);
+                  const unbanked = inPeriod ? sumOf(inPeriod.filter((p) => !p.bankTxnId), (p) => p.amount) : totals.received - banked;
+                  const headline = inPeriod ? sumOf(inPeriod, (p) => p.amount) : totals.received;
                   return (
                     <>
-                      <strong data-testid="inv-banked">{money2(totals.received + (extra > 0.5 ? extra : 0))}</strong>
+                      <strong data-testid="inv-banked">{money2(headline + (extra > 0.5 ? extra : 0))}</strong>
                       {extra > 0.5 && <em className="inv-tdssplit" data-testid="inv-extra">On these invoices {money2(banked)} · <b className="inv-paidwarn">Extra received, on no invoice: − {money2(extra)}</b></em>}
                       {unbanked > 0.5 && <em className="inv-tdssplit" data-testid="inv-unbanked">With a bank line <b>{money2(banked)}</b> · <b className="inv-paidwarn">no bank line {money2(unbanked)}</b> <NoBankList rows={rows} amount={unbanked} /></em>}
                     </>
