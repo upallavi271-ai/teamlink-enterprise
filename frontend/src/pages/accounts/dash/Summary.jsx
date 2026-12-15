@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import DataTable from './DataTable.jsx';
 import { SeeList, DrillPanel } from './Drill.jsx';
 import { money, fmtD } from '../../invoices/invFormat';
+import usePnl from '../../office/usePnl.js'; // the founder's fixed Profit / Loss rule
 
 // 3. MAIN FINANCIAL SUMMARY (Accounts spec S8.4) — six cards. The figures
 // are the Invoices page's and the Office page's own (utils/accountsControl.js
@@ -10,7 +11,8 @@ import { money, fmtD } from '../../invoices/invFormat';
 const days = (n) => (n == null ? '—' : `${n} day${n === 1 ? '' : 's'}`);
 
 // invoices / bills = the rows these figures add up (Drill.jsx): every number opens its list.
-export default function Summary({ s, peopleFilter, invoices = [], bills = [] }) {
+export default function Summary({ s, peopleFilter, invoices = [], bills = [], from = '', to = '' }) {
+  const pnl = usePnl(from || '', to || '');
   const [overdueOpen, setOverdueOpen] = useState(false);
   const [drill, setDrill] = useState(null);
   const show = (key, title, kind, rows, note) => setDrill((d) => (d && d.key === key ? null : { key, title, kind, rows, note }));
@@ -95,9 +97,9 @@ export default function Summary({ s, peopleFilter, invoices = [], bills = [] }) 
           </div>
         </div>
         <div className={`acd-card ${profit.amount >= 0 ? 'green' : 'red'}`}>
-          <div className="acd-cl">Profit after expenses</div>
-          <div className="acd-cv">{money(profit.amount)}</div>
-          <div className="acd-calc">{money(profit.income)} income before GST − {money(profit.tds)} TDS − {money(profit.expensesBeforeGst)} office costs before GST = {money(profit.amount)}</div>
+          <div className="acd-cl">Profit after expenses (net receivable − spent)</div>
+          <div className="acd-cv">{pnl.p ? money(pnl.p.result) : '…'}</div>
+          <div className="acd-calc">{pnl.p ? `Net receivable ${money(pnl.p.got)} (after GST, less the TDS clients cut) − spent ${money(pnl.p.costs)} in the period = ${money(pnl.p.result)}` : 'Working it out…'}</div>
           <div className="acd-cs" style={{ marginTop: 4 }}>GST collected is the Government&apos;s money — never profit.{peopleFilter ? ' Office costs are company-wide (a bill has no client or employee).' : ''}</div>
           <div className="acd-strip">
             <SeeList open={isOpen('profit-inc')} onClick={() => show('profit-inc', 'Income: the invoices (before GST)', 'inv', invoices)}>Income: invoices</SeeList>
