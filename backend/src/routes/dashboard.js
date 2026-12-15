@@ -2023,7 +2023,7 @@ router.get('/accounts/received-by-month', ...MONEY_GUARDS, async (req, res, next
     const byClient = new Map(); // client id ('' = not known) -> money
     const addTo = (cid, amt) => { const k = cid || ''; byClient.set(k, (byClient.get(k) || 0) + amt); };
     const months = new Map();
-    const slot = (d) => { const k = String(d).slice(0, 7); if (!months.has(k)) months.set(k, { month: k, entries: 0, bankOnly: 0, moneyIn: 0, unmatched: 0 }); return months.get(k); };
+    const slot = (d) => { const k = String(d).slice(0, 7); if (!months.has(k)) months.set(k, { month: k, entries: 0, bankOnly: 0, moneyIn: 0, unmatched: 0, named: 0 }); return months.get(k); };
     const linked = new Map(); const linkedClient = new Map();
     pays.forEach((p) => { if (p.bankTxnId) { linked.set(p.bankTxnId, (linked.get(p.bankTxnId) || 0) + Number(p.amount)); if (!linkedClient.has(p.bankTxnId)) linkedClient.set(p.bankTxnId, p.invoice?.clientId); } });
     pays.filter((p) => inR(p.date)).forEach((p) => { slot(p.date).entries += Number(p.amount); addTo(p.invoice?.clientId, Number(p.amount)); });
@@ -2049,15 +2049,16 @@ router.get('/accounts/received-by-month', ...MONEY_GUARDS, async (req, res, next
       const hit = free.find((f) => !f.used && Math.abs(f.a - amt) < 1 && Math.abs(f.t - t0) <= 5 * 86400000);
       if (hit) { hit.used = true; return; }
       const named = nameOf(t);
-      if (named && (!client || clientList.includes(named))) { m.bankOnly += amt; addTo(named, amt); return; }
+      // A line that names a client may be money already on a payment entry (dated differently, or net of TDS): NOT added to the total (it showed 97 L), listed apart to be matched.
+      if (named) { m.named += amt; return; }
       m.unmatched += amt;
     });
     const names = new Map();
     const ids = [...byClient.keys()].filter(Boolean);
     if (ids.length) (await prisma.client.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).forEach((c) => names.set(c.id, c.name));
     const clients = [...byClient.entries()].map(([id, amt]) => ({ id, name: id ? (names.get(id) || 'Unknown client') : 'Bank money, client not known yet (on no invoice)', received: r2(amt) })).filter((c) => c.received > 0.005).sort((a, b) => b.received - a.received);
-    const rows = [...months.values()].sort((a, b) => a.month.localeCompare(b.month)).map((m) => ({ month: m.month, received: r2(m.entries + m.bankOnly), entries: r2(m.entries), bankOnly: r2(m.bankOnly), moneyIn: r2(m.moneyIn), unmatched: r2(m.unmatched) }));
-    return res.json({ from, to, rows, clients, total: r2(rows.reduce((x, m) => x + m.received, 0)), moneyIn: r2(rows.reduce((x, m) => x + m.moneyIn, 0)), unmatched: r2(rows.reduce((x, m) => x + m.unmatched, 0)) });
+    const rows = [...months.values()].sort((a, b) => a.month.localeCompare(b.month)).map((m) => ({ month: m.month, received: r2(m.entries + m.bankOnly), entries: r2(m.entries), bankOnly: r2(m.bankOnly), moneyIn: r2(m.moneyIn), unmatched: r2(m.unmatched), named: r2(m.named) }));
+    return res.json({ from, to, rows, clients, total: r2(rows.reduce((x, m) => x + m.received, 0)), moneyIn: r2(rows.reduce((x, m) => x + m.moneyIn, 0)), unmatched: r2(rows.reduce((x, m) => x + m.unmatched, 0)), named: r2(rows.reduce((x, m) => x + m.named, 0)) });
   } catch (err) { return next(err); }
 });
 // THE DASHBOARD'S OWN EXPORT (user, 2026-10-09): the summary, the client table,

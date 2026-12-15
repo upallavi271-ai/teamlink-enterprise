@@ -268,7 +268,7 @@ export function OfficeCards({
     ...(recv ? [{
       k: 'recv', l: 'Received from clients', v: money(recv.total), tone: 'green', big: true,
       s: `all money that came from clients, by the day it came (older invoices too) · bank Money in ${money(recv.moneyIn)}`,
-      lines: [['On invoices (payment entries)', money(recv.rows.reduce((x, r) => x + r.entries, 0))], ['Bank money on a client, no payment entry yet', money(recv.rows.reduce((x, r) => x + r.bankOnly, 0))], ['Bank credits tied to no client (not counted)', money(recv.unmatched || 0)]],
+      lines: [['On invoices (payment entries)', money(recv.rows.reduce((x, r) => x + r.entries, 0))], ['Bank money on a client, no payment entry yet', money(recv.rows.reduce((x, r) => x + r.bankOnly, 0))], ['Bank credits naming a client, not matched yet (not counted)', money(recv.named || 0)], ['Bank credits tied to no client (not counted)', money(recv.unmatched || 0)]],
       t: 'Money received from clients in this period: the payment entries on invoices plus bank credits not on an invoice yet (loans and transfers are not counted).',
     }] : []),
     { k: 'count', l: 'Entries', v: kpi.count.toLocaleString('en-IN'), s: kpi.count ? `${kpi.withGstCount} with GST` : 'No bills in this view' },

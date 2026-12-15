@@ -447,8 +447,8 @@ router.get('/bank-not-counted', requirePerm('accounts', 'accounts', 'Bank & Reco
     else if (t.categoryKind || t.category) why = `Filed as ${t.categoryKind || 'other'}${t.category ? ` · ${t.category}` : ''}`;
     // A credit counts as client money when it is matched to an invoice, or its own line names ONE client (utils/clientCreditGuess.js); a credit no client is tied to is NOT counted.
     const named = why === 'Not matched to any invoice' ? nameOf(t) : null;
-    if (named) why = 'Names a client on the bank line, not matched to an invoice yet';
-    const counted = why.startsWith('Matched to an invoice') || !!named;
+    if (named) why = 'Names a client on the bank line, not matched to an invoice yet (not counted: may already be on a payment entry)';
+    const counted = why.startsWith('Matched to an invoice'); // a line that only names a client is listed, not added (it may already be on a payment entry)
     return { id: t.id, date: t.date, amount: Number(t.amount), why, counted, client: (named && clientName.get(named)) || t.clientName || t.counterparty || null, description: String(t.description || '').slice(0, 160), reference: t.reference || null };
   });
   const byWhy = {};
