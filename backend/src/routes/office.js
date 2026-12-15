@@ -1233,6 +1233,15 @@ const LEDGER_SORTS = {
   pending: (r) => (PENDING_LIKE.includes(r.approvalStatus) ? r.net : 0),
 };
 
+// "Nov 2026 - Dec 2026": the months a yearly bill's share covers, in runs (founder 2026-12-15: which months are in the figure).
+function monthRuns(list) {
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const name = (m) => `${MON[m % 12]} ${Math.floor(m / 12)}`;
+  const runs = [];
+  list.forEach((m) => { const last = runs[runs.length - 1]; if (last && m === last[1] + 1) last[1] = m; else runs.push([m, m]); });
+  return runs.map(([a, b]) => (a === b ? name(a) : `${name(a)} - ${name(b)}`)).join(', ');
+}
+
 // The part of each yearly bill that belongs to the months from..to: 1/12 for each of its months in that span.
 function yearlyShares(books, tests, from, to) {
   const no = (d) => Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7)) - 1;
@@ -1242,15 +1251,16 @@ function yearlyShares(books, tests, from, to) {
     if (!Object.entries(tests).every(([k, t]) => !t || k === 'date' || k === 'repeats' || t(r))) return;
     // Founder 2026-12-10: a month that already has its own entry for this share (same category, same amount) is not counted again.
     let n = 0;
+    const got = [];
     for (let m = Math.max(no(from), no(r.expenseDate)); m <= Math.min(no(to), no(r.expenseDate) + 11); m += 1) {
       const own = books.some((x) => repeatsOf(x) !== 'Yearly' && x.expenseDate && no(x.expenseDate) === m
         && x.category === r.category && Math.abs(Number(x.net || 0) - Number(r.net || 0) / 12) < 1);
-      if (!own) n += 1;
+      if (!own) { n += 1; got.push(m); }
     }
     if (n <= 0) return;
     const part = (v) => ROUND((Number(v || 0) * n) / 12);
     out.push({
-      ...r, base: part(r.base), gst: part(r.gst), afterGst: part(r.afterGst), tds: part(r.tds), net: part(r.net), monthShare: { months: n, full: r.net },
+      ...r, base: part(r.base), gst: part(r.gst), afterGst: part(r.afterGst), tds: part(r.tds), net: part(r.net), monthShare: { months: n, full: r.net, span: monthRuns(got) },
     });
   });
   return out;
@@ -1496,7 +1506,7 @@ function ledgerRow(r, names, txnDates, payment) {
     expenseDate: r.expenseDate || null,
     category: r.category || null,
     repeats: repeatsOf(r), // "Monthly" / "Quarterly" / ... / "One-time"
-    description: r.monthShare ? `${r.description || r.category || ''} (yearly bill of ₹${r.monthShare.full.toLocaleString('en-IN')}: ${r.monthShare.months} of 12 months)`.trim() : (r.description || null),
+    description: r.monthShare ? `${r.description || r.category || ''} (yearly bill of ₹${r.monthShare.full.toLocaleString('en-IN')}: ${r.monthShare.months} of 12 months${r.monthShare.span ? `: ${r.monthShare.span}` : ''})`.trim() : (r.description || null),
     monthShare: r.monthShare || null,
     vendor: vendorLabel(r) || null,
     paymentMode: r.paymentMode || null,

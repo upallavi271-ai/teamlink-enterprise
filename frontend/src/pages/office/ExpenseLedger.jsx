@@ -304,7 +304,7 @@ export default function ExpenseLedger({
                 <Money v={r.gst} />
                 <Money v={r.after} />
                 <Money v={r.tds} />
-                <td className="num" title={money2(r.total)}><b>{money(r.total)}</b>{r.repeats === 'Yearly' && <div className="small-muted">{r.monthShare ? `monthly share of ${money(r.monthShare.full)}` : `${money2(r.total / 12)} a month`}</div>}</td>
+                <td className="num" title={money2(r.total)}><b>{money(r.total)}</b>{r.repeats === 'Yearly' && <div className="small-muted">{r.monthShare ? `${r.monthShare.months} of 12 months of ${money(r.monthShare.full)}${r.monthShare.span ? ` · ${r.monthShare.span}` : ''}` : `${money2(r.total / 12)} a month`}</div>}</td>
                 <Money v={r.paid} cls="oe-paid" />
                 <Money v={r.pending} cls="oe-pend" />
                 <td className="oe-nowrap">
