@@ -16,6 +16,6 @@
 .lvd-link{all:unset;margin-left:auto;font-size:12px;color:var(--navy);cursor:pointer}
 .lvd-link:hover{text-decoration:underline}
 .lvd-link:focus-visible{outline:2px solid var(--navy)}
-/* seven count cards in one row on a laptop screen */
-.att-kr-cards.lvd-counts{grid-template-columns:repeat(auto-fill,minmax(126px,1fr));margin-top:14px}
+/* the count cards share one row */
+.att-kr-cards.lvd-counts{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-top:14px}
 @media (max-width:640px){.att-kr-cards.lvd-counts{grid-template-columns:repeat(2,minmax(0,1fr))}}

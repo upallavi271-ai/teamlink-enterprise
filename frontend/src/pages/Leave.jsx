@@ -12,8 +12,8 @@ import { isAdmin, isHR as hasHrmsAdmin, can } from '../permissions';
 import Combo from '../components/Combo.jsx';
 import EmployeeStatusTag from '../components/EmployeeStatusTag.jsx';
 import { hrStatusOf, employeeStatusMatches, EMPLOYEE_STATUS_CHOICES, ALL_EMPLOYEE_STATUSES, DEFAULT_EMPLOYEE_STATUS } from '../hrStatus';
-import ExportMenu from '../components/ExportMenu.jsx';
 import './leave/LeaveDashboard.css';
+import './leave/LeaveKpiCards.css'; // .lvk-scroll: the request list scrolls inside its card
 import { onLeaveToday, splitText } from './leave/onLeaveToday.js';
 import DataIoBar from '../components/dataio/DataIoBar.jsx';
 // Requests list (team, designation, approved-by, comments), Approve · Reject ·
@@ -21,12 +21,10 @@ import DataIoBar from '../components/dataio/DataIoBar.jsx';
 import {
   LeaveRequestsTable, TlRuleSetting, PartChip, RevokeButton,
 } from './leave/LeaveExtras.jsx';
-import { MonthlyBalance, MonthlyReport } from './leave/LeaveMonthWise.jsx'; // month-wise leave: one view, the leave behind every number
 // Balances (one employee / all employees month-wise / all employees now) and
 // the holiday calendar with the full Add Holiday form.
 import LeaveBalancesTab from './leave/LeaveBalancesTab.jsx';
 import HolidayCalendar from './leave/HolidaysTab.jsx';
-import LeaveKpiCards from './leave/LeaveKpiCards.jsx';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -509,15 +507,13 @@ function LeaveFilterBar({ filters, setFilters, departments, types, children, req
 
 // LEAVE HAS TWO TABS (founder 2026-12-14: "add a Leave Policies tab; on the dashboard the pending requests must show as cards, like the
 // attendance dashboard; click a card and see the employee's leave history and balance; not many tabs").
-// DASHBOARD: cards, and a card picks what is listed under them. Requests, Month-wise Balance and Reports were tabs; they are cards now.
+// DASHBOARD: cards, and a card picks what is listed under them. Requests and Month-wise Balance were tabs; they are cards now.
+// (founder 2026-12-15: no Approved, Rejected or Reports cards - approved and rejected are found under All requests by status.)
 const LEAVE_CARDS = [
   { key: 'pending', tone: 'orange', label: 'Pending requests', hint: 'Waiting for a decision', none: 'None waiting' },
   { key: 'today', tone: 'blue', label: 'On leave today', hint: 'People away today', none: 'No one' },
-  { key: 'approved', tone: 'green', label: 'Approved', hint: 'Approved requests', none: 'None' },
-  { key: 'rejected', tone: 'red', label: 'Rejected', hint: 'Rejected requests', none: 'None' },
   { key: 'all', tone: 'navy', label: 'All requests', hint: 'Every request, any status', none: 'None' },
   { key: 'balance', tone: 'violet', label: 'Leave balance', icon: '📅', hint: 'Month by month' },
-  { key: 'reports', tone: 'grey', label: 'Reports', icon: '📊', hint: 'Leave reports and downloads' },
 ];
 
 // One leave as a card. A click anywhere opens the one leave screen: the leave, the employee's leave history and balance, the chain and
@@ -573,15 +569,11 @@ function DashboardTab({ user, isHR, canApprove, canExport, reloadKey, onReload, 
   const lists = {
     pending: [...pending, ...cancelAsked],
     today: away.rows,
-    approved: scoped.filter((r) => r.status === 'Approved'),
-    rejected: scoped.filter((r) => r.status === 'Rejected'),
     all: filters.status ? scoped.filter((r) => r.status === filters.status) : scoped,
   };
   const counts = {
     pending: lists.pending.length,
     today: away.people,
-    approved: lists.approved.length,
-    rejected: lists.rejected.length,
     all: scoped.length,
   };
   const card = LEAVE_CARDS.find((c) => c.key === view) || LEAVE_CARDS[0];
@@ -657,7 +649,7 @@ function DashboardTab({ user, isHR, canApprove, canExport, reloadKey, onReload, 
         </Panel>
       )}
 
-      {(card.key === 'approved' || card.key === 'rejected' || card.key === 'all') && (
+      {card.key === 'all' && (
         <Panel>
           <PanelHead title={`${card.label} (${list.length})`} />
           {/* HRMS item 23: the list scrolls inside its card (header stays put). */}
@@ -684,7 +676,6 @@ function DashboardTab({ user, isHR, canApprove, canExport, reloadKey, onReload, 
       )}
 
       {card.key === 'balance' && <LeaveBalancesTab canExport={canExport} />}
-      {card.key === 'reports' && <ReportsTab reloadKey={reloadKey} canExport={canExport} />}
 
       {openId && <LeaveRequestScreen requestId={openId} onClose={() => setOpenId(null)} onActed={onReload} />}
     </div>
@@ -943,116 +934,6 @@ function PoliciesTab({ isHR, canEditPolicy, canConfigure, canManageHolidays, can
   );
 }
 
-// Reports: the filterable request log plus the remaining/total balance grid.
-// ---------------------------------------------------------------------------
-// REPORTS — LAYOUT FIXED BY THE USER (2026-09-29). Keep, in this order:
-//   1. "Leave Requests Report" card: Export ▾ in the head; filter grid
-//      Employee ID · Employee name · All departments · All employee statuses ·
-//      All leave types · from · to · All statuses · All roles · "N of M";
-//      then the request table.
-//   2. "Month-wise Leave Report" (search · leave type · year · Export Excel;
-//      CODE · EMPLOYEE · TEAM · DESIGNATION · TYPE · CREDITED · JAN…DEC ·
-//      TAKEN · PENDING · CLOSING).
-//   3. "Leave Balances" grid.
-// Do not restructure or swap these for a shared filter component.
-// ---------------------------------------------------------------------------
-function ReportsTab({ reloadKey, canExport }) {
-  const [requests, setRequests] = useState([]);
-  const [reqState, setReqState] = useState('loading'); // loading | ok | error
-  const [retryTick, setRetryTick] = useState(0);
-  const [balances, setBalances] = useState(null);
-  const [filters, setFilters] = useState(EMPTY_LEAVE_FILTERS);
-  const [role, setRole] = useState('');
-  const [roles, setRoles] = useState([]);
-  const [types, setTypes] = useState([]);
-  const [balanceTick, setBalanceTick] = useState(0); // a balance import re-reads the grid
-
-  useEffect(() => {
-    api.get('/leave/balances').then((res) => setBalances(res.data));
-  }, [reloadKey, balanceTick]);
-
-  useEffect(() => {
-    let alive = true;
-    setReqState('loading');
-    // One quiet retry: a read that lands while the API is restarting must not
-    // leave the report empty.
-    const read = (attempt) => api.get('/leave')
-      .then((res) => { if (alive) { setRequests(Array.isArray(res.data) ? res.data : []); setReqState('ok'); } })
-      .catch(() => { if (!alive) return; if (attempt === 0) setTimeout(() => read(1), 1500); else setReqState('error'); });
-    read(0);
-    api.get('/leave/types').then((res) => setTypes(res.data)).catch(() => setTypes([]));
-    api.get('/employees')
-      .then((res) => setRoles([...new Set(res.data.map((e) => e.designation).filter(Boolean))].sort()))
-      .catch(() => setRoles([]));
-    return () => { alive = false; };
-  }, [reloadKey, retryTick]);
-
-  const scoped = requests.filter((r) => leaveMatches(r, filters) && (!role || r.employee?.designation === role));
-  // The balance grid is per person, so only the person filters apply to it.
-  const balanceRows = (balances?.rows || []).filter((r) => leaveMatches(r, filters, { skipRequestFields: true }));
-  const departments = [...new Set([
-    ...requests.map((r) => r.employee?.department),
-    ...(balances?.rows || []).map((r) => r.department),
-  ].filter(Boolean))].sort();
-
-  return (
-    <div>
-      {/* HRMS item 23: a quick summary of the requests the filters below pick. */}
-      {reqState === 'ok' && <LeaveKpiCards requests={scoped} />}
-      <Panel style={{ marginTop: 16 }}>
-        <PanelHead title="Leave Requests Report">
-          <ExportMenu url="/insights/leave/export" params={{ ...leaveExportParams(filters), role }} note="The requests matching these filters" />
-        </PanelHead>
-        <div style={{ padding: '0 18px' }}>
-          <LeaveFilterBar filters={filters} setFilters={setFilters} departments={departments} types={types}>
-            <Combo value={role} onChange={(e) => setRole(e.target.value)}>
-              <option value="">All roles</option>
-              {roles.map((r) => <option key={r}>{r}</option>)}
-            </Combo>
-            <span className="cell-muted" style={{ fontSize: 12, alignSelf: 'center' }}>{reqState === 'loading' ? 'Loading…' : `${scoped.length} of ${requests.length}`}</span>
-          </LeaveFilterBar>
-        </div>
-        {reqState === 'error' && (
-          <div className="error-text" style={{ margin: '0 18px 10px' }}>
-            Could not load the leave requests. <button className="btn btn-sm" onClick={() => setRetryTick((t) => t + 1)}>Retry</button>
-          </div>
-        )}
-        {reqState === 'loading' ? <EmptyMini>Loading leave requests…</EmptyMini> : <LeaveRequestsTable requests={scoped} />}
-      </Panel>
-
-      {/* MONTH-WISE — taken per month for everyone in scope, with export. */}
-      <MonthlyReport canExport={canExport} allowRelieved />
-
-      <Panel style={{ marginTop: 16 }}>
-        <PanelHead title={<>Leave Balances <span className="cell-muted" style={{ fontSize: 12 }}>(remaining / total — paused leave types are hidden)</span></>}>
-          {/* Balances: export everyone in scope / one employee, import with the
-              compulsory sample (backend src/io/leaveBalances.js). */}
-          <DataIoBar ioKey="leave-balances" params={{ type: filters.type }} onImported={() => setBalanceTick((t) => t + 1)} />
-        </PanelHead>
-        <div className="tbl-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Code</th><th>Employee</th><th>Department</th>
-                {(balances?.types || []).map((t) => <th key={t.code} title={t.name} style={{ textAlign: 'center' }}>{t.code}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {balanceRows.map((r) => (
-                <tr key={r.employeeId}>
-                  <td><b>{r.employeeCode}</b></td><td>{r.name}</td><td className="cell-muted">{r.department || '—'}</td>
-                  {r.balances.map((b) => <td key={b.code} style={{ textAlign: 'center' }}>{b.total == null ? '—' : `${b.remaining} / ${b.total}`}</td>)}
-                </tr>
-              ))}
-              {balanceRows.length === 0 && <tr><td colSpan={3 + (balances?.types.length || 0)} className="small-muted" style={{ padding: 16 }}>No balances yet.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </Panel>
-    </div>
-  );
-}
-
 export default function Leave() {
   const { user } = useAuth();
   const isHR = hasHrmsAdmin(user);
@@ -1075,12 +956,12 @@ export default function Leave() {
   const [types, setTypes] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [reloadKey, setReloadKey] = useState(0);
-  // Old links still land right: ?tab=requests (the approval notices, with &open=<id>), ?tab=monthly and ?tab=reports are Dashboard cards now;
+  // Old links still land right: ?tab=requests (the approval notices, with &open=<id>) and ?tab=monthly are Dashboard cards; ?tab=reports opens All requests;
   // ?tab=holidays is in Leave Policies.
   const [urlParams] = useSearchParams();
   const asked = urlParams.get('tab') || '';
   const [tab, setTab] = useState(asked === 'holidays' || asked === 'policies' ? 'policies' : 'dashboard');
-  const [view, setView] = useState({ monthly: 'balance', reports: 'reports' }[asked] || 'pending');
+  const [view, setView] = useState({ monthly: 'balance', reports: 'all' }[asked] || 'pending');
   const [openId, setOpenId] = useState(urlParams.get('open') || null);
   const reload = () => setReloadKey((k) => k + 1);
 
