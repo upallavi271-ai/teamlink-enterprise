@@ -14,6 +14,7 @@ import EmployeeStatusTag from '../components/EmployeeStatusTag.jsx';
 import { hrStatusOf, employeeStatusMatches, EMPLOYEE_STATUS_CHOICES, ALL_EMPLOYEE_STATUSES, DEFAULT_EMPLOYEE_STATUS } from '../hrStatus';
 import ExportMenu from '../components/ExportMenu.jsx';
 import './leave/LeaveDashboard.css';
+import { onLeaveToday, splitText } from './leave/onLeaveToday.js';
 import DataIoBar from '../components/dataio/DataIoBar.jsx';
 // Requests list (team, designation, approved-by, comments), Approve · Reject ·
 // Reassign with the TL rule, month-wise balance + report, TL rule setting.
@@ -518,11 +519,10 @@ const LEAVE_CARDS = [
   { key: 'balance', tone: 'violet', label: 'Leave balance', icon: '📅', hint: 'Month by month' },
   { key: 'reports', tone: 'grey', label: 'Reports', icon: '📊', hint: 'Leave reports and downloads' },
 ];
-const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 // One leave as a card. A click anywhere opens the one leave screen: the leave, the employee's leave history and balance, the chain and
 // (for the login whose turn it is) Approve / Reject.
-function RequestCard({ r, user, canApprove, onOpen, children }) {
+function RequestCard({ r, user, canApprove, onOpen, showStatus = false, children }) {
   const e = r.employee || {};
   const wf = r.workflow;
   const isSA = user?.role === 'SUPER_ADMIN' || user?.hrmsRole === 'SUPER_ADMIN';
@@ -535,7 +535,7 @@ function RequestCard({ r, user, canApprove, onOpen, children }) {
         <span className="lvd-days">{n} day{n === 1 ? '' : 's'}</span>
       </div>
       <div className="lvd-sub">{[e.employeeCode, e.department, e.team].filter(Boolean).join(' · ')}</div>
-      <div className="lvd-what"><b>{r.type}</b> · {leaveDates(r.fromDate, r.toDate)} {r.split && <PartChip split={r.split} />}</div>
+      <div className="lvd-what"><b>{r.type}</b> · {leaveDates(r.fromDate, r.toDate)} {r.split && <PartChip split={r.split} />} {showStatus && <Status>{r.status}</Status>}</div>
       <div className="lvd-reason">{r.reasonText || r.reason || 'No reason written'}</div>
       {r.status === 'Pending' && wf?.currentOwnerName && <div className="lvd-who">Waiting for <b>{wf.currentOwnerName}</b>{wf.overdue && <> <span className="status overdue">Overdue</span></>}</div>}
       {r.status === 'Cancellation Requested' && <div className="lvd-who"><b>Asked to cancel</b> this approved leave</div>}
@@ -566,20 +566,20 @@ function DashboardTab({ user, isHR, canApprove, canExport, reloadKey, onReload, 
   const lvf = useClientFilters('leaverequests', requests.filter((r) => leaveMatches(r, { ...filters, status: '' })), { days: (r) => r.days, applied: (r) => r.createdAt, location: (r) => r.employee?.location }, null, { noun: 'requests', storageKey: 'lv-dash' });
   const scoped = lvf.rows;
   const departments = [...new Set(requests.map((r) => r.employee?.department).filter(Boolean))].sort();
-  const now = localToday();
+  const away = onLeaveToday(scoped); // approved, and applied for today but still waiting
   // Only genuinely pending requests are "pending" here (not people who left, repeats or very old ones): those are under All requests.
   const pending = scoped.filter((r) => r.status === 'Pending' && (!r.pendingState || r.pendingState === 'genuine'));
   const cancelAsked = canApprove ? scoped.filter((r) => r.status === 'Cancellation Requested') : [];
   const lists = {
     pending: [...pending, ...cancelAsked],
-    today: scoped.filter((r) => (r.status === 'Approved' || r.status === 'Cancellation Requested') && r.fromDate <= now && (r.toDate || r.fromDate) >= now),
+    today: away.rows,
     approved: scoped.filter((r) => r.status === 'Approved'),
     rejected: scoped.filter((r) => r.status === 'Rejected'),
     all: filters.status ? scoped.filter((r) => r.status === filters.status) : scoped,
   };
   const counts = {
     pending: lists.pending.length,
-    today: new Set(lists.today.map((r) => r.employeeId || r.employee?.id)).size,
+    today: away.people,
     approved: lists.approved.length,
     rejected: lists.rejected.length,
     all: scoped.length,
@@ -616,7 +616,7 @@ function DashboardTab({ user, isHR, canApprove, canExport, reloadKey, onReload, 
             <button type="button" className="att-kr-main" onClick={() => setView(c.key)} data-testid={`card-${c.key}`}>
               <span className="v">{c.icon || counts[c.key]}</span>
               <span className="l">{c.label}</span>
-              <span className="h">{c.icon || counts[c.key] ? c.hint : c.none}</span>
+              <span className="h">{c.icon || counts[c.key] ? (c.key === 'today' && splitText(away)) || c.hint : c.none}</span>
             </button>
           </div>
         ))}
@@ -647,7 +647,7 @@ function DashboardTab({ user, isHR, canApprove, canExport, reloadKey, onReload, 
             : (
               <div className="lvd-grid">
                 {list.map((r) => (
-                  <RequestCard key={r.id} r={r} user={user} canApprove={canApprove} onOpen={setOpenId}>
+                  <RequestCard key={r.id} r={r} user={user} canApprove={canApprove} onOpen={setOpenId} showStatus={card.key === 'today'}>
                     {canApprove && r.status === 'Cancellation Requested' && <button type="button" className="btn btn-sm" onClick={() => confirmCancel(r)}>Confirm Cancel</button>}
                     <OwnCancelButton r={r} onDone={onReload} onError={setError} />
                   </RequestCard>
@@ -697,7 +697,10 @@ function PoliciesTab({ isHR, canEditPolicy, canConfigure, canManageHolidays, can
   const [reasons, setReasons] = useState([]);
   const [caps, setCaps] = useState(null);
   const [onLeave, setOnLeave] = useState(null);
+  const [requests, setRequests] = useState([]);
+  const away = onLeaveToday(requests);
   useEffect(() => {
+    if (isHR) api.get('/leave').then((res) => setRequests(res.data)).catch(() => setRequests([]));
     api.get('/leave/types').then((res) => setTypes(res.data));
     api.get('/leave/reasons').then((res) => setReasons(res.data));
     api.get('/leave/concurrency-policy').then((res) => setCaps(res.data));
@@ -914,13 +917,16 @@ function PoliciesTab({ isHR, canEditPolicy, canConfigure, canManageHolidays, can
         {/* Department-wise, today */}
         <Panel>
           <PanelHead title="Employees on Leave — Department Wise" />
-          {onLeave && onLeave.total === 0 && <EmptyMini>No one on leave today.</EmptyMini>}
-          {(onLeave?.departments || []).map((d) => (
-            <AssignRow key={d.department}>
-              <span>{d.department}</span>
-              <span><span className={`status ${d.onLeave > 0 ? 'pending' : 'active'}`}>{d.onLeave} on leave</span></span>
-            </AssignRow>
-          ))}
+          {onLeave && away.people === 0 && <EmptyMini>No one on leave today.</EmptyMini>}
+          {(onLeave?.departments || []).map((d) => {
+            const t = onLeaveToday(away.rows.filter((r) => r.employee?.department === d.department));
+            return (
+              <AssignRow key={d.department}>
+                <span>{d.department}</span>
+                <span><span className={`status ${t.people > 0 ? 'pending' : 'active'}`}>{t.people} on leave{t.waiting ? ` (${t.waiting} waiting)` : ''}</span></span>
+              </AssignRow>
+            );
+          })}
           {!onLeave && <EmptyMini>Not available for your role.</EmptyMini>}
         </Panel>
         </div>
