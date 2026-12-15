@@ -336,15 +336,9 @@ function bankOnlyMoney(rows, from, to) {
   return { noEntry, gap };
 }
 
-function PaidInMonth({ rows, period }) {
-  const fromPeriod = periodOn(period) && String(period.from).slice(0, 7) === String(period.to).slice(0, 7) ? String(period.from).slice(0, 7) : '';
-  const [picked, setPicked] = useState('');
-  const [open, setOpen] = useState(false);
-  useEffect(() => { setPicked(''); }, [fromPeriod]);
-  // money a client sent that is on no invoice yet (filed as advance on the bank screen) counts too
-  const [advances, setAdvances] = useState([]);
-  useEffect(() => { api.get('/bank/client-payment/advances').then((r) => setAdvances(r.data.lines || [])).catch(() => setAdvances([])); }, []);
-  const month = picked || fromPeriod || new Date(Date.now() + 330 * 60000).toISOString().slice(0, 7);
+// ONE month's money from clients (founder 2026-12-16: "every month shows an amount at the top: add all of those"): the payments recorded in the month, the bank
+// money on a client's invoice with no receipt, advances - each bank line once. Used by the month box and by the total of all months.
+function monthCalc(rows, advances, month) {
   const byClient = new Map();
   let count = 0;
   rows.forEach((r) => {
@@ -427,6 +421,19 @@ function PaidInMonth({ rows, period }) {
   });
   const clients = [...byClient.values()].sort((a, b) => b.amount - a.amount);
   const total = sumOf(clients, (c) => c.amount);
+  return { clients, total, count };
+}
+
+function PaidInMonth({ rows, period }) {
+  const fromPeriod = periodOn(period) && String(period.from).slice(0, 7) === String(period.to).slice(0, 7) ? String(period.from).slice(0, 7) : '';
+  const [picked, setPicked] = useState('');
+  const [open, setOpen] = useState(false);
+  useEffect(() => { setPicked(''); }, [fromPeriod]);
+  // money a client sent that is on no invoice yet (filed as advance on the bank screen) counts too
+  const [advances, setAdvances] = useState([]);
+  useEffect(() => { api.get('/bank/client-payment/advances').then((r) => setAdvances(r.data.lines || [])).catch(() => setAdvances([])); }, []);
+  const month = picked || fromPeriod || new Date(Date.now() + 330 * 60000).toISOString().slice(0, 7);
+  const { clients, total, count } = monthCalc(rows, advances, month);
   // founder 2026-12-16: "clients nunchi vachina anta total chesi Received from clients ani": the month's whole money from clients, the same figure as
   // the Accounts Dashboard (payment entries + bank money on no invoice yet). Falls back to the list's own total when the server will not give it.
   const [monthRec, setMonthRec] = useState(null);
@@ -440,22 +447,25 @@ function PaidInMonth({ rows, period }) {
       .then((r) => { if (live) setMonthRec(r.data); }).catch(() => { if (live) setMonthRec(null); });
     return () => { live = false; };
   }, [month]);
-  const receivedAll = monthRec ? monthRec.total : total;
+  const receivedAll = total; // the month's own total, the figure the founder reads at the top (not the server's)
   // founder 2026-12-16: "month select chesinappudu ee amount vastundi; aa months anni calculate chesi pettu": every month of the period (or this financial
   // year, April to today, when no dates are set), each month's amount and their total - the same figure per month as above.
   const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
   const fyStart = `${Number(today.slice(5, 7)) >= 4 ? today.slice(0, 4) : Number(today.slice(0, 4)) - 1}-04-01`;
   const spanFrom = periodOn(period) ? String(period.from).slice(0, 10) : fyStart;
   const spanTo = periodOn(period) ? String(period.to).slice(0, 10) : today;
-  const [allMonths, setAllMonths] = useState(null);
   const [showMonths, setShowMonths] = useState(false);
-  useEffect(() => {
-    let live = true;
-    setAllMonths(null);
-    api.get('/dashboard/accounts/received-by-month', { params: { from: spanFrom, to: spanTo } })
-      .then((r) => { if (live) setAllMonths(r.data); }).catch(() => { if (live) setAllMonths(false); });
-    return () => { live = false; };
-  }, [spanFrom, spanTo]);
+  const allMonths = (() => {
+    const out = [];
+    let y = Number(spanFrom.slice(0, 4)); let m = Number(spanFrom.slice(5, 7));
+    const endKey = spanTo.slice(0, 7);
+    while (y && m && `${y}-${String(m).padStart(2, '0')}` <= endKey && out.length < 60) {
+      const key = `${y}-${String(m).padStart(2, '0')}`;
+      out.push({ month: key, received: monthCalc(rows, advances, key).total });
+      m += 1; if (m > 12) { m = 1; y += 1; }
+    }
+    return { rows: out, total: Math.round(out.reduce((x, r) => x + r.received, 0) * 100) / 100 };
+  })();
   return (
     <div className="inv-badge inv-badge-wide" data-testid="inv-paidmonth">
       <span>Received from clients (all clients; the filters do not apply) in <MonthSelect value={month} onChange={setPicked} /></span>
