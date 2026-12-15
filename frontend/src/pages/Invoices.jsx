@@ -234,6 +234,33 @@ function PnlBadge({ period }) {
 // HOW MANY CLIENTS PAID IN A MONTH, AND HOW MUCH (founder 2026-12-03). Read from the receipt dates: whatever month the
 // invoice is from, money counts in the month it came. The other filters apply; the month is the box's own.
 // founder 2026-12-15: "ekkadaa no bank line ante antha undhi, aa colleges chepu" - click it to see each receipt that has no bank line
+// Bank money that came in the period and is NOT in the Received total (founder 2026-12-16: the bank said 56 L, the card 50.7 L): one press lists it.
+function BankNotCounted({ period }) {
+  const [open, setOpen] = useState(false);
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    if (!open) return;
+    setData(null); setErr('');
+    api.get('/invoices/bank-not-counted', { params: { from: period.from, to: period.to } }).then((r) => setData(r.data)).catch((e) => setErr(e.response?.data?.error || 'Could not load'));
+  }, [open, period.from, period.to]);
+  return (
+    <>
+      <em className="inv-tdssplit"><button type="button" className="link-btn" onClick={() => setOpen((o) => !o)} data-testid="inv-bank-not-counted">{open ? 'Hide' : 'Bank money not in this total'}</button></em>
+      {open && err && <em className="inv-tdssplit inv-paidwarn">{err}</em>}
+      {open && !data && !err && <em className="inv-tdssplit">Loading…</em>}
+      {open && data && (
+        <div className="inv-tdssplit">
+          <b>{money2(data.total)}</b> in {data.count} bank credit{data.count === 1 ? '' : 's'} (all banks, {fmtD(data.from)} to {fmtD(data.to)}) on no invoice:
+          <ul>{Object.entries(data.byWhy).sort((x, y) => y[1] - x[1]).map(([why, amt]) => <li key={why}>{why}: <b>{money2(amt)}</b></li>)}</ul>
+          <ul>{data.lines.map((l) => <li key={l.id}>{fmtD(l.date)} · <b>{money2(l.amount)}</b> · {l.client ? `${l.client} · ` : ''}{l.description} · <span className="inv-paidwarn">{l.why}</span></li>)}</ul>
+          {data.count > data.lines.length && <em>Showing the biggest {data.lines.length}.</em>}
+        </div>
+      )}
+    </>
+  );
+}
+
 function NoBankList({ rows, amount }) {
   const [open, setOpen] = useState(false);
   const list = [];
@@ -1289,6 +1316,7 @@ export default function Invoices() {
                     </>
                   );
                 })()}
+                {periodOn(period) && canBankView && <BankNotCounted period={period} />}
                 {/* founder 2026-12-04: the card above counts by INVOICE date; this counts by the day the money came, whatever the invoice's date */}
                 {periodOn(period) && (() => {
                   const came = sumOf(paidRows.flatMap((r) => r.payments || []).filter((p) => String(p.date) >= String(period.from) && String(p.date) <= String(period.to)), (p) => p.amount);

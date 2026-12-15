@@ -424,6 +424,30 @@ router.patch('/:id/release', requirePerm('accounts', 'accounts', 'Invoices', 'ed
 });
 
 // Receivables summary for the accountant dashboard and reports.
+// Bank money that came in a period and is NOT in the Received (actual) card: credits with no payment entry on any invoice and not
+// reconciled to one (founder 2026-12-16: "56 lakhs ravali" - the bank says 56 L, the card 50.7 L). Read only; the way to the gap.
+router.get('/bank-not-counted', requirePerm('accounts', 'accounts', 'Bank & Reconciliation', 'view'), async (req, res) => {
+  const from = String(req.query.from || '').slice(0, 10);
+  const to = String(req.query.to || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return res.status(400).json({ error: 'from and to are dates (YYYY-MM-DD)' });
+  const credits = await prisma.bankTransaction.findMany({
+    where: { type: 'Credit', excluded: false, date: { gte: from, lte: to } },
+    select: { id: true, date: true, amount: true, description: true, reference: true, reconStatus: true, matchedInvoiceId: true, category: true, categoryKind: true, clientName: true, counterparty: true },
+    orderBy: { date: 'asc' },
+  });
+  const linked = new Set((await prisma.invoicePayment.findMany({ where: { bankTxnId: { in: credits.map((t) => t.id) } }, select: { bankTxnId: true } })).map((x) => x.bankTxnId));
+  const lines = credits.filter((t) => !linked.has(t.id) && !(t.reconStatus === 'Reconciled' && t.matchedInvoiceId)).map((t) => {
+    let why = 'Not matched to any invoice';
+    if (t.reconStatus === 'Matched') why = 'Matched to an invoice, not posted as a receipt yet';
+    else if (t.reconStatus === 'Ignored' || t.reconStatus === 'Reversed') why = t.reconStatus;
+    else if (t.categoryKind || t.category) why = `Filed as ${t.categoryKind || 'other'}${t.category ? ` · ${t.category}` : ''}`;
+    return { id: t.id, date: t.date, amount: Number(t.amount), why, client: t.clientName || t.counterparty || null, description: String(t.description || '').slice(0, 160), reference: t.reference || null };
+  });
+  const byWhy = {};
+  lines.forEach((l) => { byWhy[l.why] = ROUND((byWhy[l.why] || 0) + l.amount); });
+  res.json({ from, to, total: ROUND(lines.reduce((x, l) => x + l.amount, 0)), count: lines.length, byWhy, lines: lines.sort((x, y) => y.amount - x.amount).slice(0, 300) });
+});
+
 router.get('/summary', async (req, res) => {
   const where = invoiceWhere(req.user);
   const invoices = await prisma.invoice.findMany({ where });
