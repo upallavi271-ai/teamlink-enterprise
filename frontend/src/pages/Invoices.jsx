@@ -1172,22 +1172,22 @@ export default function Invoices() {
               {/* founder 2026-12-03: what actually came, and the TDS the client cut on it */}
               <div className="inv-badge" title="Money that actually came in, and the TDS cut on those invoices">
                 <span>Received (actual)</span>
-                {/* founder 2026-12-05: Received is only money with a bank statement line; anything else is shown apart */}
+                {/* founder 2026-12-15: "54 ravali" - the figure is ALL the money marked received on these invoices (bank line or not); the split is under it */}
                 {(() => {
                   const extra = sumOf(extraLines.filter((b) => !periodOn(period) || (String(b.date) >= String(period.from) && String(b.date) <= String(period.to))), (b) => b.extra);
                   const banked = sumOf(rows, bankedOf);
                   const unbanked = totals.received - banked;
                   return (
                     <>
-                      <strong data-testid="inv-banked">{money2(banked + (extra > 0.5 ? extra : 0))}</strong>
+                      <strong data-testid="inv-banked">{money2(totals.received + (extra > 0.5 ? extra : 0))}</strong>
                       {extra > 0.5 && <em className="inv-tdssplit" data-testid="inv-extra">On these invoices {money2(banked)} · <b className="inv-paidwarn">Extra received, on no invoice: − {money2(extra)}</b></em>}
-                      {unbanked > 0.5 && <em className="inv-tdssplit" data-testid="inv-unbanked"><b className="inv-paidwarn">Marked received but no bank line: {money2(unbanked)}</b> (not counted above)</em>}
+                      {unbanked > 0.5 && <em className="inv-tdssplit" data-testid="inv-unbanked">With a bank line <b>{money2(banked)}</b> · <b className="inv-paidwarn">no bank line {money2(unbanked)}</b></em>}
                     </>
                   );
                 })()}
                 {/* founder 2026-12-04: the card above counts by INVOICE date; this counts by the day the money came, whatever the invoice's date */}
                 {periodOn(period) && (() => {
-                  const came = sumOf(paidRows.flatMap((r) => r.payments || []).filter((p) => p.bankTxnId && String(p.date) >= String(period.from) && String(p.date) <= String(period.to)), (p) => p.amount);
+                  const came = sumOf(paidRows.flatMap((r) => r.payments || []).filter((p) => String(p.date) >= String(period.from) && String(p.date) <= String(period.to)), (p) => p.amount);
                   return <em className="inv-tdssplit" data-testid="inv-came">Money that came in between these dates (older invoices too): <b>{money2(came + sumOf(extraLines.filter((b) => String(b.date) >= String(period.from) && String(b.date) <= String(period.to)), (b) => b.extra))}</b></em>;
                 })()}
                 <em className="inv-tdssplit"><b>Including GST</b> · the amount that came in, after the client cut TDS. TDS is not cut from it again.</em>
@@ -1198,7 +1198,7 @@ export default function Invoices() {
                   const cut = rows.filter((x) => howPaid(x) === 'Paid after cutting TDS');
                   return cut.length ? <em className="inv-tdssplit" data-testid="inv-aftertds">{cut.length} paid after cutting TDS: total TDS <b>{money2(sumOf(cut, (x) => x.tds))}</b> · amount they sent <b>{money2(sumOf(cut, (x) => x.received))}</b></em> : null;
                 })()}
-                <em className="inv-tdssplit">Including TDS: <b>{money2(sumOf(rows, bankedOf) + sumOf(rows.filter((x) => bankedOf(x) > 0), (x) => x.tds))}</b></em>
+                <em className="inv-tdssplit">Including TDS: <b>{money2(totals.received + sumOf(rows.filter((x) => x.received > 0), (x) => x.tds))}</b></em>
               </div>
               {badge('pending', 'Pending invoice amount', totals.pending)}
               {/* founder 2026-11-28: "Final amount" is what is ours - GST and TDS both taken out (Before GST - TDS). */}
