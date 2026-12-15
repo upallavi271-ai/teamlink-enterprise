@@ -9,6 +9,13 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const pad = (n) => String(n).padStart(2, '0');
 const lastDay = (y, m) => new Date(y, m, 0).getDate();
 const monthLabel = (k) => `${MONTHS[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`;
+// 5074041 -> "₹50.74 L" (lakhs) / "₹1.2 Cr" so the size is clear at a glance; the exact rupees go small beside it.
+const short = (n) => {
+  const v = Number(n) || 0; const a = Math.abs(v);
+  if (a >= 1e7) return `₹${(v / 1e7).toFixed(2)} Cr`;
+  if (a >= 1e5) return `₹${(v / 1e5).toFixed(2)} L`;
+  return money(v);
+};
 const nowYear = new Date(Date.now() + 330 * 60000).getFullYear();
 
 // What the dropdowns show for the period the page has now.
@@ -71,30 +78,30 @@ export default function Glance({ s, g, period, onPeriod }) {
       </div>
       <div className="acd-card green" style={{ marginTop: 10 }} data-testid="acd-glance-received">
         <div className="acd-cl">Received from clients · {label}</div>
-        <div className="acd-cv" style={{ fontSize: 34 }}>{rec ? money(rec.total) : (err ? '—' : '…')}</div>
+        <div className="acd-cv" style={{ fontSize: 34 }}>{rec ? short(rec.total) : (err ? '—' : '…')}{rec && <span className="small-muted" style={{ fontSize: 14, fontWeight: 400, marginLeft: 10 }}>{money(rec.total)}</span>}</div>
         {err && <div className="acd-cs" style={{ color: 'var(--red)' }}>{err}</div>}
         {rec && <div className="acd-cs">Money that really came in, by the day it came (older invoices too). All banks&apos; Money in for the period: {money(rec.moneyIn)}{rec.moneyIn - rec.total > 0.5 ? ` · ${money(rec.moneyIn - rec.total)} of it is not client money (loans, transfers, same money counted once)` : ''}</div>}
       </div>
       <div className="acd-cards four" style={{ marginTop: 10 }}>
         <div className="acd-card">
           <div className="acd-cl">Invoices generated · {t.invoices}</div>
-          <div className="acd-cv">{money(t.invoiceValue)}</div>
-          <div className="acd-cs">with GST · before GST {money(t.billing)} + GST {money(t.gst)}</div>
+          <div className="acd-cv">{short(t.invoiceValue)}</div>
+          <div className="acd-cs">Total with GST ({money(t.invoiceValue)}) = before GST {money(t.billing)} + GST {money(t.gst)}</div>
         </div>
         <div className="acd-card amber">
           <div className="acd-cl">Office expenses · {ex.count} bill{ex.count === 1 ? '' : 's'}</div>
-          <div className="acd-cv">{money(ex.total)}</div>
-          <div className="acd-cs">paid {money(ex.paid)} · to be paid {money(ex.pending)}</div>
+          <div className="acd-cv">{short(ex.total)}</div>
+          <div className="acd-cs">Total {money(ex.total)} · paid {money(ex.paid)} · still to pay {money(ex.pending)}</div>
         </div>
         <div className={`acd-card ${g.payable > 0.5 ? 'red' : 'green'}`}>
           <div className="acd-cl">GST to pay to Government</div>
-          <div className="acd-cv">{money(Math.max(0, g.payable))}</div>
-          <div className="acd-cs">charged to clients {money(g.charged)} − paid to vendors {money(g.paidToVendors)}</div>
+          <div className="acd-cv">{short(Math.max(0, g.payable))}</div>
+          <div className="acd-cs">{money(g.payable)} = GST charged to clients {money(g.charged)} − GST paid to vendors {money(g.paidToVendors)}</div>
         </div>
         <div className="acd-card">
           <div className="acd-cl">TDS clients cut</div>
-          <div className="acd-cv">{money(t.tds)}</div>
-          <div className="acd-cs">on the invoices above; net to receive {money(t.receivable)}</div>
+          <div className="acd-cv">{short(t.tds)}</div>
+          <div className="acd-cs">{money(t.tds)} cut by clients · after TDS we have to receive {money(t.receivable)}</div>
         </div>
       </div>
       {rows.length > 0 && (
@@ -102,16 +109,18 @@ export default function Glance({ s, g, period, onPeriod }) {
           <h3 style={{ fontSize: 13.5, margin: '0 0 6px' }}>Received, month by month</h3>
           <div className="tbl-wrap" style={{ maxHeight: 340 }}>
             <table>
-              <thead><tr><th>Month</th><th className="num">Received</th><th /></tr></thead>
+              <thead><tr><th>Month</th><th className="num">Payment entries on invoices</th><th className="num">Bank money, no invoice yet</th><th className="num">Received</th><th /></tr></thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.month}>
                     <td>{monthLabel(r.month)}</td>
+                    <td className="num">{money(r.entries)}</td>
+                    <td className="num">{r.bankOnly > 0.5 ? money(r.bankOnly) : '—'}</td>
                     <td className="num"><b>{money(r.received)}</b></td>
-                    <td style={{ width: '45%' }}><div style={{ height: 10, borderRadius: 5, background: 'var(--green)', width: `${Math.max(2, (r.received / top) * 100)}%` }} /></td>
+                    <td style={{ width: '30%' }}><div style={{ height: 10, borderRadius: 5, background: 'var(--green)', width: `${Math.max(2, (r.received / top) * 100)}%` }} /></td>
                   </tr>
                 ))}
-                <tr><td><b>Total</b></td><td className="num"><b>{money(rec.total)}</b></td><td /></tr>
+                <tr><td><b>Total</b></td><td className="num"><b>{money(rows.reduce((x, r) => x + r.entries, 0))}</b></td><td className="num"><b>{money(rows.reduce((x, r) => x + r.bankOnly, 0))}</b></td><td className="num"><b>{money(rec.total)}</b></td><td /></tr>
               </tbody>
             </table>
           </div>
