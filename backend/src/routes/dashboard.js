@@ -2015,7 +2015,9 @@ router.get('/accounts/received-by-month', ...MONEY_GUARDS, async (req, res, next
       select: { id: true, date: true, amount: true, reconStatus: true, matchedInvoiceId: true, category: true, categoryKind: true, description: true, clientName: true, counterparty: true },
     });
     // a credit with no invoice yet is the client's money when its own line names ONE client (utils/clientCreditGuess.js)
-    const nameOf = require('../utils/clientCreditGuess').buildMatcher(await prisma.client.findMany({ select: { id: true, name: true } })); // eslint-disable-line global-require
+    const allClients = await prisma.client.findMany({ select: { id: true, name: true } });
+    const nameOf = require('../utils/clientCreditGuess').buildMatcher(allClients); // eslint-disable-line global-require
+    const idByName = new Map(allClients.map((c) => [c.name, c.id]));
     // a reconciled bank line says whose money it is through its invoice
     const invClient = new Map();
     const need = [...new Set(credits.map((t) => t.matchedInvoiceId).filter(Boolean))];
@@ -2042,6 +2044,12 @@ router.get('/accounts/received-by-month', ...MONEY_GUARDS, async (req, res, next
       }
       // Matched or reconciled to a client's invoice: the client's money, whether or not a receipt row was posted yet.
       if (t.matchedInvoiceId && t.reconStatus !== 'Ignored' && t.reconStatus !== 'Reversed') { m.bankOnly += amt; addTo(owner, amt); return; }
+      // Money a client sent that is on no invoice yet, filed as an advance on the Bank screen ("Advance received - <client>"): it IS the client's money, and the month box on Invoices adds it too.
+      if (t.categoryKind === 'other' && String(t.category || '').startsWith('Advance received — ') && t.reconStatus !== 'Ignored' && t.reconStatus !== 'Reversed') {
+        const adv = idByName.get(t.counterparty) || null;
+        if (client && !clientList.includes(adv)) return;
+        m.bankOnly += amt; addTo(adv, amt); return;
+      }
       if (t.reconStatus === 'Ignored' || t.reconStatus === 'Reversed' || t.categoryKind || t.category) return;
       // A bank credit that no client is tied to (founder 2026-12-16: the whole bank's unmatched credits were 1.8 crore - loans, transfers, funds - not client money):
       // it is NOT counted as received from clients; it is shown apart, to be matched on the Bank screen.
