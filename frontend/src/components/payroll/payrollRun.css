@@ -52,6 +52,9 @@
 .psb-days i { font-style: normal; color: var(--ink-soft); font-weight: 700; }
 .psb-days > span.psb-paid { background: #e2f3e8; border-color: #9fd3b4; }
 .psb-note { font-size: 12px; color: var(--ink-soft); margin-top: 5px; line-height: 1.5; }
+.psb-ctcsum { margin-top: 10px; padding: 9px 12px; border-radius: 10px; background: #eef3fb; border: 1px solid #c5d6ee; }
+.psb-ctcsum-eq { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; font-variant-numeric: tabular-nums; font-size: 13px; }
+.psb-ctcsum-eq b { color: #1d3f77; }
 .psb-scroll { overflow-x: auto; }
 .psb-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .psb-table th, .psb-table td { padding: 6px 9px; border-bottom: 1px solid var(--line-soft); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }

@@ -25,6 +25,12 @@ export default function SalaryBreakdown({ entry: e, lines: l, onLop, ctcNote }) 
   const join = e.join;
   const lopDays = join ? join.lopDays : l.days.unpaidDays;
   const cutAnything = l.totals.cut !== 0;
+  // The Monthly CTC is split into salary + company PF + gratuity (the company ESI is not taken out of it), so the company ESI is
+  // paid on top and the cost is more than the CTC by that amount (founder 2026-12-15). Same figures the Details window already shows.
+  const ctc = Number(e.monthlyCtc) || 0;
+  const esiCo = Number((l.employer.find((x) => x.key === 'esiEmployer') || {}).amount) || 0;
+  const ctcPlusEsi = Math.round((ctc + esiCo) * 100) / 100;
+  const matches = Math.abs(ctcPlusEsi - Number(l.costThisMonth)) <= 1;
   return (
     <div className="psb" data-testid="salary-breakdown">
       <div className="psb-tiles">
@@ -98,6 +104,17 @@ export default function SalaryBreakdown({ entry: e, lines: l, onLop, ctcNote }) 
           <tfoot><tr><td>Cost to the company this month (earned + company share)</td><td>{rs(l.costThisMonth)}</td></tr></tfoot>
         </table>
       </div>
+      {ctc > 0 && esiCo > 0 && (
+        <div className="psb-ctcsum" data-testid="psb-ctc-esi">
+          {matches
+            ? <div className="psb-ctcsum-eq"><span>Monthly CTC {rs(ctc)} + company ESI {rs(esiCo)}</span><b>= {rs(ctcPlusEsi)}</b></div>
+            : <div className="psb-ctcsum-eq"><span>Monthly CTC {rs(ctc)}, company ESI this month {rs(esiCo)}</span><b>paid on top of the CTC</b></div>}
+          <div className="psb-note">
+            The Monthly CTC covers the salary, the company PF and the gratuity. The company ESI is not part of it; it is paid on top, so the cost to the company is more than the CTC by the ESI
+            {matches ? '.' : '. This month the earned salary is not the full month, so the cost above is not exactly CTC + ESI.'}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
