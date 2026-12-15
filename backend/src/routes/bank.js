@@ -6,7 +6,7 @@ const attachments = require('../utils/attachments');
 const { GST_STATES, checkGstin } = require('../utils/gstin');
 const {
   ROUND, invoiceTotal, invoiceOutstanding, deriveInvoiceStatus,
-  suggestInvoiceFor, txnState, toIsoDate, isOpenInvoice, normName, invoiceAfterReceipt,
+  suggestInvoiceFor, ruleNamesClient, txnState, toIsoDate, isOpenInvoice, normName, invoiceAfterReceipt,
 } = require('../utils/accounts');
 const CP = require('../utils/clientPayment');
 // P4 — the invoice's GST / TDS breakdown for the matching panel.
@@ -288,11 +288,8 @@ function ruleWords(text) {
 
 function ruleHit(txn, rules) {
   const hay = `${normName(txn.description)} ${normName(txn.reference)}`;
-  // A cash deposit prints only our own account and the branch: a mapping learnt from such words (DEPOSIT, KUKATPALLY) named
-  // one client on every cash line (founder 2026-12-15). Only a "Paid from" name a person saved may name a client there.
-  const cash = /CASH\s*DEP|\bBY\s+CASH\b/i.test(String(txn.description || ''));
   return rules.find((r) => {
-    if (cash && r.kind === 'client' && r.source !== 'payer') return false;
+    if (r.kind === 'client' && !ruleNamesClient(r)) return false; // utils/accounts.js: a learnt word that is not their name
     const q = normName(r.match);
     return q && q.length >= 3 && hay.indexOf(q) >= 0;
   }) || null;
@@ -483,7 +480,10 @@ function readCreditLine(txn, ctx) {
     const pr = normName(p.reference);
     return !!(pr && pr.length > 5 && refn.indexOf(pr) >= 0);
   });
-  const already = byRef || ctx.payments.find((p) => Math.abs(Number(p.amount || 0) - amount) <= BANK_TOL && String(p.date) === String(txn.date));
+  // same amount on the same day counts only when the line also names that invoice's client (founder 2026-12-15)
+  const saidBy = txn.clientName ? clientByName(ctx.clients, txn.clientName) : (payerClient(txn, ctx) || readClient(txn.description, ctx.clients, ctx.df) || ruleClient(txn, ctx));
+  const already = byRef || (saidBy && ctx.payments.find((p) => Math.abs(Number(p.amount || 0) - amount) <= BANK_TOL && String(p.date) === String(txn.date)
+    && ctx.invoices.some((i) => i.id === p.invoiceId && i.clientId === saidBy.id)));
   if (already) {
     const inv = ctx.invoices.find((i) => i.id === already.invoiceId);
     const free = !already.bankTxnId || already.bankTxnId === txn.id;

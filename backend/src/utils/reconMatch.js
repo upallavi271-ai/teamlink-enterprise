@@ -31,6 +31,7 @@ const toPaise = (n) => Math.round((Number(n) || 0) * 100);
 
 const SUFFIX = /\b(PVT|PRIVATE|LTD|LIMITED|LLP|INC|CO|COMPANY|CORP|CORPORATION|THE|INDIA|OPC)\b/g;
 // an apostrophe joins its word (St. Peter's = ST PETERS, as banks print it) instead of splitting it
+const { ruleNamesClient } = require('./accounts');
 const norm = (s) => String(s || '').toUpperCase().replace(/['’`]/g, '').replace(/[^A-Z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
 // "ABC Technologies Pvt. Ltd." -> "ABC TECHNOLOGIES"
 const idKey = (s) => norm(s).replace(SUFFIX, ' ').replace(/\s+/g, ' ').trim();
@@ -103,7 +104,7 @@ function clientKeys(ctx) {
   ctx.clients.forEach((c) => { push(c.id, c.name, 'name'); if (c.legalName) push(c.id, c.legalName, 'legal name'); });
   (ctx.clientAliases || []).forEach((a) => push(a.clientId, a.alias, 'saved alias'));
   // a person-confirmed narration mapping: BankRule kind 'client' (category = the client's name)
-  (ctx.rules || []).filter((r) => r.kind === 'client').forEach((r) => {
+  (ctx.rules || []).filter((r) => r.kind === 'client' && ruleNamesClient(r)).forEach((r) => {
     const c = ctx.clients.find((x) => x.name === r.category);
     if (c) { const k = norm(r.match); if (k.length >= 4) keys.push({ clientId: c.id, key: k, via: 'saved mapping' }); }
   });
@@ -225,9 +226,7 @@ function clientNamed(narrNorm, ctx, narrRaw) {
   if (saved.length === 1) return { clientId: saved[0].clientId, key: saved[0].key, via: 'the "Paid from" name saved on the client' };
   if (saved.length > 1) return { ambiguous: saved.map((x) => x.clientId) };
   const hits = new Map();
-  const cash = /CASH\s*DEP|\bBY\s+CASH\b/i.test(String(narrRaw || narrNorm || ''));
   clientKeys(ctx).forEach((k) => {
-    if (cash && k.via === 'saved mapping') return; // see bank.js ruleHit: a cash line names no client by a learnt word
     // a mapping key is matched against the plain narration; a name key against the narration with suffix words removed too
     if (hasPhrase(narrNorm, k.key) || hasPhrase(idKey(narrNorm), k.key)) {
       const prev = hits.get(k.clientId);

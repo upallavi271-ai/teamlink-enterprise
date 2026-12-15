@@ -402,6 +402,15 @@ function clientFromNarration(description, clients) {
   return best;
 }
 
+// Founder 2026-12-15: "client name match avuthey ney tisukovali". A mapping the app LEARNT counts only when its words carry
+// a real word of that client's name (a branch or "DEPOSIT" names nobody). A "Paid from" name a person saved always counts.
+const NOT_A_NAME = new Set(['COLLEGE', 'ENGINEERING', 'INSTITUTE', 'INSTITUTIONS', 'TECHNOLOGY', 'SCIENCE', 'HOSPITAL', 'HOSPITALS', 'HEALTH', 'CLINIC', 'EDUCATIONAL', 'EDUCATION', 'SOCIETY', 'TRUST', 'GROUP', 'UNIVERSITY', 'PRIVATE', 'LIMITED', 'INDIA', 'CONSULTANTS', 'CASH', 'DEPOSIT']);
+function ruleNamesClient(rule) {
+  if (!rule || rule.source === 'payer') return true;
+  const said = normName(rule.match).replace(/ /g, '');
+  return normName(rule.category).split(' ').some((w) => w.length >= 4 && !NOT_A_NAME.has(w) && said.includes(w));
+}
+
 // Oldest invoice first, exactly as the application settles a lump receipt.
 function allocPlan(invoices, amount) {
   let left = ROUND(amount);
@@ -494,6 +503,7 @@ module.exports = {
   invoiceAge,
   normName,
   clientFromNarration,
+  ruleNamesClient,
   allocPlan,
   matchCredit,
   invoiceTotal,
