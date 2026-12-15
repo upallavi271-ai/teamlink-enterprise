@@ -29,6 +29,7 @@ export default function GlanceDetail({ invoices, office, g, rec }) {
   const paid = new Map(((rec && rec.clients) || []).filter((c) => c.id).map((c) => [c.id, c.received]));
   paid.forEach((amt, id) => { if (!byId.has(id)) { const c = ((rec.clients || []).find((x) => x.id === id) || {}); byId.set(id, { id, name: c.name, before: 0, gst: 0, igst: 0, cgst: 0, sgst: 0, after: 0, tds: 0, receivable: 0, pending: 0 }); } });
   const clients = [...byId.values()].map((c) => ({ ...c, paid: paid.get(c.id) || 0 })).sort((a, b) => b.paid - a.paid || b.after - a.after);
+  const unknown = ((rec && rec.clients) || []).filter((c) => !c.id).reduce((a, c) => a + c.received, 0);
   const gstKind = (c) => [c.igst > 0.5 && `IGST ${money(c.igst)}`, c.cgst > 0.5 && `CGST ${money(c.cgst)}`, c.sgst > 0.5 && `SGST ${money(c.sgst)}`].filter(Boolean).join(' · ') || (c.gst > 0.5 ? 'GST' : '—');
 
   // office expenses by category
@@ -74,39 +75,6 @@ export default function GlanceDetail({ invoices, office, g, rec }) {
       </div>
 
       <div style={{ marginTop: 12 }}>
-        <h3 style={{ fontSize: 13.5, margin: '0 0 6px' }}>Client by client: billed and really paid</h3>
-        <div className="tbl-wrap" style={{ maxHeight: 460 }}>
-          <table>
-            <thead>
-              <tr><th>Client</th><th className="num">Before GST</th><th className="num">GST</th><th>GST kind</th><th className="num">After GST</th><th className="num">TDS cut</th><th className="num">To pay us (after TDS)</th><th className="num">Really paid us (this period)</th><th className="num">Pending</th></tr>
-            </thead>
-            <tbody>
-              {clients.map((c) => (
-                <tr key={c.id}>
-                  <td><b>{c.name}</b></td>
-                  <td className="num">{money(c.before)}</td>
-                  <td className="num">{money(c.gst)}</td>
-                  <td className="small-muted">{gstKind(c)}</td>
-                  <td className="num">{money(c.after)}</td>
-                  <td className="num">{money(c.tds)}</td>
-                  <td className="num">{money(c.receivable)}</td>
-                  <td className="num"><b>{money(c.paid)}</b></td>
-                  <td className="num">{money(c.pending)}</td>
-                </tr>
-              ))}
-              <tr>
-                <td><b>Total · {clients.length} clients</b></td>
-                <td className="num"><b>{money(before)}</b></td><td className="num"><b>{money(gst)}</b></td><td />
-                <td className="num"><b>{money(after)}</b></td><td className="num"><b>{money(tds)}</b></td><td className="num"><b>{money(receivable)}</b></td>
-                <td className="num"><b>{money(sum(clients, (c) => c.paid))}</b></td><td className="num"><b>{money(sum(clients, (c) => c.pending))}</b></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <div className="small-muted" style={{ marginTop: 4 }}>&quot;Really paid us&quot; counts the money by the day it came (older invoices too); the other columns are the invoices of the period.</div>
-      </div>
-
-      <div style={{ marginTop: 12 }}>
         <h3 style={{ fontSize: 13.5, margin: '0 0 6px' }}>Office expenses: what went on what</h3>
         <div className="tbl-wrap" style={{ maxHeight: 420 }}>
           <table>
@@ -128,6 +96,42 @@ export default function GlanceDetail({ invoices, office, g, rec }) {
           </table>
         </div>
       </div>
+      <div style={{ marginTop: 12 }}>
+        <h3 style={{ fontSize: 13.5, margin: '0 0 6px' }}>Client by client: billed and really paid</h3>
+        <div className="tbl-wrap" style={{ maxHeight: 460 }}>
+          <table>
+            <thead>
+              <tr><th>Client</th><th className="num">Before GST</th><th className="num">GST</th><th>GST kind</th><th className="num">After GST</th><th className="num">TDS cut</th><th className="num">To pay us (after TDS)</th><th className="num">Really paid us (this period)</th><th className="num">Pending</th></tr>
+            </thead>
+            <tbody>
+              {clients.map((c) => (
+                <tr key={c.id}>
+                  <td><b>{c.name}</b></td>
+                  <td className="num">{money(c.before)}</td>
+                  <td className="num">{money(c.gst)}</td>
+                  <td className="small-muted">{gstKind(c)}</td>
+                  <td className="num">{money(c.after)}</td>
+                  <td className="num">{money(c.tds)}</td>
+                  <td className="num">{money(c.receivable)}</td>
+                  <td className="num"><b>{money(c.paid)}</b></td>
+                  <td className="num">{money(c.pending)}</td>
+                </tr>
+              ))}
+              {unknown > 0.5 && (
+                <tr><td><span className="inv-paidwarn">Bank money, client not known yet (on no invoice)</span></td><td colSpan={6} /><td className="num"><b>{money(unknown)}</b></td><td /></tr>
+              )}
+              <tr>
+                <td><b>Total · {clients.length} clients</b></td>
+                <td className="num"><b>{money(before)}</b></td><td className="num"><b>{money(gst)}</b></td><td />
+                <td className="num"><b>{money(after)}</b></td><td className="num"><b>{money(tds)}</b></td><td className="num"><b>{money(receivable)}</b></td>
+                <td className="num"><b>{money(sum(clients, (c) => c.paid) + unknown)}</b></td><td className="num"><b>{money(sum(clients, (c) => c.pending))}</b></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div className="small-muted" style={{ marginTop: 4 }}>&quot;Really paid us&quot; counts the money by the day it came (older invoices too); the other columns are the invoices of the period.</div>
+      </div>
+
     </div>
   );
 }

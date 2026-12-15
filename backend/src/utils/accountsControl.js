@@ -192,6 +192,12 @@ async function buildControl(user, q = {}) {
     section: String(q.section || '').trim(),
     role: String(q.role || '').trim(),
     emp: String(q.emp || '').trim(),
+    // the Invoices page's own filters (founder 2026-12-16: "invoices loo unnavi anni filters add cheyyi")
+    status: String(q.status || '').trim(),
+    gstType: String(q.gstType || '').trim(),
+    tds: String(q.tds || '').trim(),
+    tdsStatus: String(q.tdsStatus || '').trim(),
+    pay: String(q.pay || '').trim(),
   };
   const term = lc(q.q).trim();
   const terms = term ? term.split(/\s+/).filter(Boolean) : [];
@@ -271,7 +277,12 @@ async function buildControl(user, q = {}) {
     && (skip === 'dept' || !want.dept || r.department === want.dept)
     && (skip === 'section' || !want.section || r.sectionKey === want.section)
     && (skip === 'role' || !want.role || r.seat === want.role || r.tlSeat === want.role)
-    && (skip === 'emp' || !want.emp || r.employees.includes(want.emp));
+    && (skip === 'emp' || !want.emp || r.employees.includes(want.emp))
+    && (skip === 'status' || !want.status || r.status === want.status)
+    && (skip === 'gstType' || !want.gstType || r.gstType === want.gstType)
+    && (skip === 'tds' || !want.tds || (want.tds === 'Cut' ? Number(r.tds) > 0.5 : Number(r.tds) <= 0.5))
+    && (skip === 'tdsStatus' || !want.tdsStatus || r.tdsStatus === want.tdsStatus)
+    && (skip === 'pay' || !want.pay || (want.pay === 'Paid' ? r.pending <= 0.5 : want.pay === 'Owing' ? r.pending > 0.5 : (want.pay === 'Late' ? r.overdue : true)));
   const facet = (skip, keysOf, labelOf) => {
     const m = new Map();
     inPeriod.filter((r) => pass(r, skip)).forEach((r) => {
@@ -313,13 +324,16 @@ async function buildControl(user, q = {}) {
     section: structured('section', deps.flatMap((d) => d.sections.map((s) => ({ value: s.key, label: secLabel.get(s.key) || s.label }))), (r) => [r.sectionKey]),
     role: structured('role', seatOpts, (r) => [r.seat, r.tlSeat]),
     emp: structured('emp', empOpts, (r) => r.employees),
+    status: facet('status', (r) => [r.status], (v) => v),
+    gstType: facet('gstType', (r) => [r.gstType], (v) => ({ IGST: 'IGST (other state)', CGST_SGST: 'CGST + SGST (same state)', NONE: 'No GST' }[v] || v)),
+    tdsStatus: facet('tdsStatus', (r) => [r.tdsStatus], (v) => v),
   };
   // The picked client stays in its list (with its name) even when the other filters leave it no invoice.
   if (want.client && !clientByName && !facets.client.some((o) => o.value === want.client)) {
     facets.client.unshift({ value: want.client, label: clientLabel(want.client), count: 0 });
   }
   const inv = inPeriod.filter((r) => pass(r));
-  const peopleFilter = !!(want.client || want.dept || want.section || want.role || want.emp);
+  const peopleFilter = !!(want.client || want.dept || want.section || want.role || want.emp || want.status || want.gstType || want.tds || want.tdsStatus || want.pay);
 
   // ---- expenses: the Office page's bills, in the period, + search -----------
   const { PAID_LIKE, PENDING_LIKE, vendorLabel } = office;

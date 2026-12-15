@@ -127,28 +127,6 @@ export default function Glance({ s, g, period, onPeriod, client = '', clients = 
           <div className="acd-cs">TDS is not money we get: the client pays it to the Government in our name. Claim it with the TDS certificate.</div>
         </div>
       </div>
-      <GlanceDetail invoices={flatInvoices(clients)} office={office} g={g} rec={rec} />
-      {rec && rec.clients && rec.clients.length > 0 && (
-        <div style={{ marginTop: 12 }} data-testid="acd-glance-clients">
-          <h3 style={{ fontSize: 13.5, margin: '0 0 6px' }}>Received, client by client</h3>
-          <div className="tbl-wrap" style={{ maxHeight: 420 }}>
-            <table>
-              <thead><tr><th>#</th><th>Client</th><th className="num">Received</th><th className="num">Share</th></tr></thead>
-              <tbody>
-                {rec.clients.map((c, i) => (
-                  <tr key={c.id || 'unknown'}>
-                    <td>{i + 1}</td>
-                    <td>{c.id ? <b>{c.name}</b> : <span className="inv-paidwarn">{c.name}</span>}</td>
-                    <td className="num"><b>{money(c.received)}</b></td>
-                    <td className="num">{rec.total > 0 ? `${((c.received / rec.total) * 100).toFixed(1)}%` : '—'}</td>
-                  </tr>
-                ))}
-                <tr><td /><td><b>Total from {rec.clients.filter((c) => c.id).length} client{rec.clients.filter((c) => c.id).length === 1 ? '' : 's'}</b></td><td className="num"><b>{money(rec.total)}</b></td><td className="num">100%</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
       {rows.length > 0 && (
         <div style={{ marginTop: 12 }}>
           <h3 style={{ fontSize: 13.5, margin: '0 0 6px' }}>Received, month by month</h3>
@@ -171,6 +149,7 @@ export default function Glance({ s, g, period, onPeriod, client = '', clients = 
           </div>
         </div>
       )}
+      <GlanceDetail invoices={flatInvoices(clients)} office={office} g={g} rec={rec} />
     </section>
   );
 }

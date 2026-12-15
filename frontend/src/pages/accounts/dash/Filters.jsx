@@ -9,7 +9,7 @@ import PeriodPicker, { ALL_TIME, isAllTime, periodText } from '../../../componen
 // Client) to it. A choice the list no longer offers is cleared.
 export const PRESETS = ['all', 'today', 'thisWeek', 'thisMonth', 'lastMonth', 'thisQuarter', 'cfy', 'custom'];
 export const BLANK = {
-  period: ALL_TIME, client: '', dept: '', section: '', role: '', emp: '', q: '',
+  period: ALL_TIME, client: '', dept: '', section: '', role: '', emp: '', q: '', status: '', gstType: '', tds: '', tdsStatus: '', pay: '',
 };
 // A change to one level clears the levels under it (Department → Section →
 // Role → Employee).
@@ -50,6 +50,18 @@ export default function Filters({
     );
   };
 
+  // the Invoices page's own filters, picked here too (founder 2026-12-16)
+  const fixed = (k, label, allLabel, list) => (
+    <label className="acd-f">
+      <span>{label}</span>
+      <Combo value={value[k]} onChange={(e) => set(k, e.target.value)}>
+        <option value="">{allLabel}</option>
+        {list.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      </Combo>
+    </label>
+  );
+  const PAY = [['Paid', 'Fully received'], ['Owing', 'Money still to come'], ['Late', 'Late (past due date)']];
+  const TDSY = [['Cut', 'TDS cut by the client'], ['None', 'No TDS']];
   const chips = [
     !isAllTime(value.period) && { k: 'period', l: 'Period', v: periodText(value.period), clear: () => onChange({ ...value, period: ALL_TIME }) },
     value.client && { k: 'client', l: 'Client', v: labelOf('client', value.client), clear: () => set('client', '') },
@@ -57,6 +69,11 @@ export default function Filters({
     value.section && { k: 'section', l: 'Section', v: labelOf('section', value.section), clear: () => set('section', '') },
     value.role && { k: 'role', l: 'Role', v: value.role, clear: () => set('role', '') },
     value.emp && { k: 'emp', l: 'Employee', v: labelOf('emp', value.emp), clear: () => set('emp', '') },
+    value.status && { k: 'status', l: 'Invoice status', v: value.status, clear: () => set('status', '') },
+    value.pay && { k: 'pay', l: 'Payment', v: (PAY.find((x) => x[0] === value.pay) || [])[1] || value.pay, clear: () => set('pay', '') },
+    value.gstType && { k: 'gstType', l: 'GST kind', v: labelOf('gstType', value.gstType), clear: () => set('gstType', '') },
+    value.tds && { k: 'tds', l: 'TDS', v: (TDSY.find((x) => x[0] === value.tds) || [])[1] || value.tds, clear: () => set('tds', '') },
+    value.tdsStatus && { k: 'tdsStatus', l: 'TDS status', v: value.tdsStatus, clear: () => set('tdsStatus', '') },
     value.q && { k: 'q', l: 'Search', v: value.q, clear: () => { setQ(''); onChange({ ...value, q: '' }); } },
   ].filter(Boolean);
 
@@ -71,6 +88,11 @@ export default function Filters({
         {pick('section', 'Section', 'All sections')}
         {pick('role', 'Role', 'All roles', true)}
         {pick('emp', 'Employee', 'All employees', true)}
+        {pick('status', 'Invoice status', 'All statuses')}
+        {fixed('pay', 'Payment', 'Any', PAY)}
+        {pick('gstType', 'GST kind', 'All kinds')}
+        {fixed('tds', 'TDS', 'Any', TDSY)}
+        {pick('tdsStatus', 'TDS status', 'All')}
         <label className="acd-f wide">
           <span>Search anything</span>
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search candidate, client, phone, invoice no, position, employee, vendor..." />

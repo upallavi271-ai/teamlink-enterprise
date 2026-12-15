@@ -72,6 +72,11 @@ export default function AccountsDashboard() {
         section: f.section || undefined,
         role: f.role || undefined,
         emp: f.emp || undefined,
+        status: f.status || undefined,
+        gstType: f.gstType || undefined,
+        tds: f.tds || undefined,
+        tdsStatus: f.tdsStatus || undefined,
+        pay: f.pay || undefined,
         q: f.q || undefined,
         fresh: fresh ? 1 : undefined,
       },
@@ -93,7 +98,7 @@ export default function AccountsDashboard() {
   // The filters as the server reads them (Remind accountant follows them too).
   const serverFilters = {
     ...(isAllTime(f.period) ? {} : { from: f.period.from, to: f.period.to }),
-    client: f.client, dept: f.dept, section: f.section, role: f.role, emp: f.emp, q: f.q,
+    client: f.client, dept: f.dept, section: f.section, role: f.role, emp: f.emp, status: f.status, gstType: f.gstType, tds: f.tds, tdsStatus: f.tdsStatus, pay: f.pay, q: f.q,
   };
 
   return (
