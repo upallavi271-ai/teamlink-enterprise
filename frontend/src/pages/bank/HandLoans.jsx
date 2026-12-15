@@ -431,6 +431,9 @@ export default function HandLoans({ canManage, onClose, onChanged }) {
     accounts: [...new Set((data?.movements || []).filter((mv) => mv.loanId === loan.id).map((mv) => mv.account).filter((a) => a && a !== '—'))],
   });
   const lf = useListFilters(data?.loans || [], LOAN_FIELDS, { sorts: LOAN_SORTS, keep: 'bank.handLoans' });
+  // founder 2026-12-15: Person by person - who still has money to clear, who is cleared, who has no entry; and a name search
+  const [pFilter, setPFilter] = useState('all');
+  const [pSearch, setPSearch] = useState('');
 
   // Person by person: every hand entry, plus the people money went to with no entry.
   const people = useMemo(() => {
@@ -587,6 +590,12 @@ export default function HandLoans({ canManage, onClose, onChanged }) {
 
               <h4 className="s6-h3">Person by person</h4>
               <div className="s6-sub" style={{ marginBottom: 8 }}>press Month by month on anybody to see only their months</div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8, alignItems: 'center' }} data-testid="hl-people-filters">
+                {[['all', 'All'], ['pending', 'Still to clear'], ['cleared', 'Cleared'], ['noentry', 'No hand entry']].map(([k, l]) => (
+                  <button key={k} type="button" className={`s6-btn sm${pFilter === k ? ' s6-primary' : ''}`} onClick={() => setPFilter(k)}>{l}</button>
+                ))}
+                <input value={pSearch} onChange={(e) => setPSearch(e.target.value)} placeholder="Search a person…" style={{ minWidth: 180 }} />
+              </div>
               <div className="s6-tbl fixed" style={{ marginBottom: 16 }}>
                 <table style={{ minWidth: 1040 }}>
                   <thead>
@@ -596,7 +605,7 @@ export default function HandLoans({ canManage, onClose, onChanged }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {people.map((p) => (
+                    {people.filter((p) => (pFilter === 'all' || (pFilter === 'pending' && !p.noEntry && p.pending > 0.5) || (pFilter === 'cleared' && !p.noEntry && p.pending <= 0.5) || (pFilter === 'noentry' && p.noEntry)) && (!pSearch.trim() || p.name.toLowerCase().includes(pSearch.trim().toLowerCase()))).map((p) => (
                       <tr key={`${p.noEntry ? '~' : ''}${p.name}`}>
                         <td className="s6-cell-main">{p.name}</td>
                         <td className="num s6-mono">{p.entries}</td>
