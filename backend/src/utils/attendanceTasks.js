@@ -161,7 +161,7 @@ async function ensureTask({ employee, date, type, user, hr, due, dryRun }) {
     data: {
       name,
       department: employee.department || 'HR',
-      description: `${marker}\n${employee.name} (${employee.employeeCode || '-'}): ${KIND[type].title.toLowerCase()} on ${dmy(date)}. Check with them, then fix it: add the punch / approve the correction (Attendance -> Regularization) or the late-coming request. This task closes by itself when the day is fixed.`,
+      description: `${marker}\n${employee.name} (${employee.employeeCode || '-'}): ${KIND[type].title.toLowerCase()} on ${dmy(date)}. Check with them, then fix it: add the punch / approve the correction (Attendance -> Apply regularization) or the late-coming request. This task closes by itself when the day is fixed.`,
       status: 'Not Started', priority: 'Medium',
       startDate: D.localDate(), endDate: due,
       assigneeId: user.id, assignedById: user.id, assigneeName: user.name, assignedByName: 'TeamLink (attendance check)',
@@ -200,10 +200,10 @@ async function run({ now = new Date(), dryRun = false, testMode = false, scope =
       if (settings.notifyEmployee && e.user && e.user.status !== 'Inactive') {
         const title = `${k.title} on ${dmy(is.date)} - please regularise`;
         const text = is.type === 'missingOut'
-          ? `You did not check out on ${dmy(is.date)}. Please regularise (Attendance -> Regularization).\nOpen: /attendance?tab=regularization`
+          ? `You did not check out on ${dmy(is.date)}. Please regularise (Attendance -> Apply regularization).\nOpen: /attendance?tab=regularization`
           : is.type === 'missingIn'
-            ? `No check-in was recorded for you on ${dmy(is.date)}. If you were at work, please regularise (Attendance -> Regularization).\nOpen: /attendance?tab=regularization`
-            : `You checked in at ${String(is.time).slice(0, 5)} on ${dmy(is.date)}, after the Late-after time. Please tell why (Attendance -> Late coming).\nOpen: /attendance?tab=late`;
+            ? `No check-in was recorded for you on ${dmy(is.date)}. If you were at work, please regularise (Attendance -> Apply regularization).\nOpen: /attendance?tab=regularization`
+            : `You checked in at ${String(is.time).slice(0, 5)} on ${dmy(is.date)}, after the Late-after time. Please tell why (Attendance -> Apply late coming).\nOpen: /attendance?tab=late`;
         // eslint-disable-next-line no-await-in-loop
         const r = await hrmsNotify.notify(k.event, { userId: e.user.id, name: e.name, email: e.email || e.user.email }, { title, message: text }, { now, mailer, settings: settingsN });
         if (r.inApp) out.employeeBells += 1;

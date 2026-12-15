@@ -451,7 +451,7 @@ async function setLevelConfig(workflowId, level, patch) {
 // ---------------------------------------------------------------------------
 const hoursFrom = (at, hours) => (hours == null ? null : new Date(new Date(at).getTime() + Number(hours) * 3600000));
 
-// ONE-APPROVER WORKFLOWS (WORKFLOWS[..].oneApprover, today only late coming). A rung that is kept on the trail but does not gate:
+// ONE-APPROVER WORKFLOWS (WORKFLOWS[..].oneApprover: late coming and attendance regularization). A rung that is kept on the trail but does not gate:
 const SEE_ONLY = 'Sees it — does not approve: one approval is enough';
 const BACKUP = 'Decides only when there is no TL';
 
@@ -1209,6 +1209,9 @@ const WORKFLOWS = {
     actAction: 'approve',
     overrideAction: 'configure',
     defaults: CHAIN_DEFAULTS,
+    // ONE APPROVER (founder 2026-12-15: "Yes, TL is enough"): as for late coming - the TL's approval applies the correction, a TL's
+    // own goes to the Super Admin, the other rungs only see it.
+    oneApprover: ['TL', 'SUPER_ADMIN'],
   },
   // A late permission (user 2026-10-09): the employee asks to come in late on a date.
   // ONE APPROVER (founder 2026-12-12: "if the TL approves, that is enough, it need not go to the Super Admin; only a TL's own

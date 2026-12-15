@@ -13,10 +13,9 @@ import HistoryImport from './attendance/HistoryImport.jsx';
 import Combo from '../components/Combo.jsx';
 import { HR_STATUSES, hrStatusOf, employeeStatusMatches, DEFAULT_EMPLOYEE_STATUS } from '../hrStatus';
 import EmployeeStatusTag from '../components/EmployeeStatusTag.jsx';
-import { ApprovalChainModal, ApprovalChainLine } from '../components/ApprovalChain.jsx';
 // HRMS-24 §4/§5/§10/§11 — My Attendance (live face + location check-in), team
 // attendance, the monthly summary and the check-in settings live in their own files.
-import MyAttendance, { downloadFrom } from './attendance/MyAttendance.jsx';
+import MyAttendance, { downloadFrom, CheckInPanel, AwlBanner } from './attendance/MyAttendance.jsx';
 // The Monthly Summary also carries the old "Reports (Monthly)" figures; the
 // Team Attendance tab is gone — the Biometric list is the day-by-day view.
 import { MonthlySummaryTab, PunchImageButton } from './attendance/TeamAttendance.jsx';
@@ -31,7 +30,7 @@ import WorkFromHome from './attendance/WorkFromHome.jsx'; // Super Admin: who wo
 import './attendance/checkin-flow.css';
 import AlertSettings from './attendance/AlertSettings.jsx';
 import KpiReport from './attendance/KpiReport.jsx';
-import LateComing from './attendance/LatePermission.jsx'; // Late coming: tell why I was late + approvals (same chain as leave)
+import LateComing from './attendance/LatePermission.jsx'; // Late coming: tell why I was late + approvals
 import ExportMenu from '../components/ExportMenu.jsx';
 import DataIoBar from '../components/dataio/DataIoBar.jsx';
 import Pager, { usePaged } from '../components/Pager.jsx';
@@ -96,7 +95,9 @@ function NoDataNotice({ data, to }) {
   );
 }
 
-function DashboardTab({ isHR, canMark, goTab, canImportHistory = false, canWfh = false }) {
+function DashboardTab({ isHR, canMark, canDecide, want, goTab, canImportHistory = false, canWfh = false }) {
+  const [showHistory, setShowHistory] = useState(false);
+  useEffect(() => { if (want && want.history && canImportHistory) setShowHistory(true); }, [want, canImportHistory]);
   const [wfhOpen, setWfhOpen] = useState(false);
   const [wfhSeen, setWfhSeen] = useState(0); // bumped when the window closes, so the report reads the days again
   const [range, setRange] = useState({ from: today(), to: today() });
@@ -198,7 +199,17 @@ function DashboardTab({ isHR, canMark, goTab, canImportHistory = false, canWfh =
   });
   const markPage = usePaged(marking, 100);
 
-  if (!isHR) return <MyAttendance />;
+  // Staff: their check-in first, then apply / my requests (founder 2026-12-15: three tabs only).
+  if (!isHR) {
+    return (
+      <div className="att-self">
+        <CheckInPanel />
+        <AwlBanner />
+        <RequestsArea isHR={false} canDecide={canDecide} want={want} />
+        <RemoteFold />
+      </div>
+    );
+  }
   if (error && !data) return <div className="notice red">{error}</div>;
   if (!data) return <div className="small-muted">Loading…</div>;
   // The response in hand may still be the previous choice for a moment.
@@ -207,6 +218,7 @@ function DashboardTab({ isHR, canMark, goTab, canImportHistory = false, canWfh =
 
   return (
     <div className="att-day">
+      <RequestsArea isHR={isHR} canDecide={canDecide} want={want} />
       {/* PEOPLE, NOT RECORDS. One day: the people on the rolls that day, each
           in exactly one bucket. A range: people with at least one such day
           and per-day averages, plus the date-wise totals. The same
@@ -222,7 +234,7 @@ function DashboardTab({ isHR, canMark, goTab, canImportHistory = false, canWfh =
           <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             {canWfh && <button type="button" className="btn btn-sm btn-primary" onClick={() => setWfhOpen(true)} title="Choose the employees who work from home: their working days show Present">Work from home</button>}
             <DataIoBar ioKey="attendance" exportUrl="/insights/attendance/export" params={{ from: range.from, to: range.to }} showImport={false} />
-            {canImportHistory && <button type="button" className="btn btn-sm" onClick={() => goTab('history')} title="Import past attendance from the old HRMS's CSV exports — sample files are on that tab">Import History →</button>}
+            {canImportHistory && <button type="button" className="btn btn-sm" onClick={() => setShowHistory(true)} title="Import past attendance from the old HRMS's CSV exports (sample files inside)">Import history</button>}
           </span>
         </PanelHead>
         {/* THE ATTENDANCE REPORT (user, 2026-10-05): Day / Week / Month,
@@ -257,24 +269,9 @@ function DashboardTab({ isHR, canMark, goTab, canImportHistory = false, canWfh =
         )}
         <div>
           <PanelPad>
-            <h3 style={{ fontSize: 14, marginBottom: 10 }}>② Regularization Requests</h3>
-            {data.regularizations.length === 0
-              ? <EmptyMini>No regularization requests.</EmptyMini>
-              : data.regularizations.map((r) => (
-                <AssignRow flush key={r.id}>
-                  <span>
-                    <b>{r.employee?.name}</b><br />
-                    <span className="cell-muted" style={{ fontSize: 11.5 }}>{r.date}: {r.reason || '—'}</span>
-                  </span>
-                  <span><Status>{r.status}</Status></span>
-                </AssignRow>
-              ))}
-          </PanelPad>
-          <PanelPad>
-            <h3 style={{ fontSize: 14, marginBottom: 10 }}>③ Quick Actions</h3>
+            <h3 style={{ fontSize: 14, marginBottom: 10 }}>② Quick Actions</h3>
             <QaRow>
               {!isRange && <button className="btn btn-sm" onClick={() => setShowMarking((s) => !s)}>{showMarking ? '− Hide daily marking' : '+ Show daily marking'}</button>}
-              <button className="btn btn-sm" onClick={() => goTab('regularization')}>+ Request Regularization</button>
               <button className="btn btn-sm" onClick={() => goTab('methods')}>+ Configure Policies</button>
             </QaRow>
           </PanelPad>
@@ -339,6 +336,15 @@ function DashboardTab({ isHR, canMark, goTab, canImportHistory = false, canWfh =
           </ScrollTable>
           {markPage.total > 0 && <div style={{ padding: '0 18px' }}><Pager page={markPage} noun="employees" /></div>}
         </Panel>
+      )}
+
+      {/* What sat under the Regularization tab: remote / field work and old dates. */}
+      <RemoteFold />
+      <OldDatesFold />
+      {showHistory && (
+        <Modal title="Import history" size="xwide" onClose={() => { setShowHistory(false); load(); }}>
+          <HistoryImport />
+        </Modal>
       )}
 
       {showSummary && (
@@ -879,13 +885,18 @@ const EMPTY_REG = { code: '', name: '', department: '', empStatus: '', date: '',
 // ACTIVE EMPLOYEES FIRST (founder 2026-11-14): the HR / admin view opens on the people who are still here; Exited / Relieved are one choice away.
 const OPENING_REG = { ...EMPTY_REG, empStatus: DEFAULT_EMPLOYEE_STATUS };
 
-function RegularizationTab({ isHR, canDecide }) {
+// part: 'apply' (the form), 'list' (the requests), 'all'. No approval chain is shown (founder 2026-12-15): the TL's approval applies
+// the correction; a TL's own goes to the Super Admin, who can also decide any waiting request from this list.
+function RegularizationTab({ isHR, canDecide, part = 'all', noEmployee = false, onChanged, onSent }) {
   const { user } = useAuth();
   const [requests, setRequests] = useState([]);
   const [form, setForm] = useState({ date: today(), requestedCheckIn: '', requestedCheckOut: '', reason: '' });
   const [rf, setRf] = useState(isHR ? OPENING_REG : EMPTY_REG);
   const [error, setError] = useState('');
-  const [chainFor, setChainFor] = useState(null);
+  const [rejecting, setRejecting] = useState(null); // the request being rejected
+  const [why, setWhy] = useState('');
+  const [sent, setSent] = useState('');
+  const changed = () => { if (onChanged) onChanged(); };
 
   function load() {
     api.get('/attendance/regularizations').then((res) => setRequests(res.data));
@@ -894,7 +905,7 @@ function RegularizationTab({ isHR, canDecide }) {
 
   async function cancel(id) {
     setError('');
-    try { await api.patch(`/attendance/regularizations/${id}/cancel`); load(); } catch (e) {
+    try { await api.patch(`/attendance/regularizations/${id}/cancel`); load(); changed(); } catch (e) {
       setError(e.response?.data?.error || 'Could not cancel the request.');
     }
   }
@@ -921,27 +932,32 @@ function RegularizationTab({ isHR, canDecide }) {
 
   async function submit(e) {
     e.preventDefault();
-    await api.post('/attendance/regularizations', form);
+    setError(''); setSent('');
+    try { await api.post('/attendance/regularizations', form); } catch (err) { setError(err.response?.data?.error || 'Could not send the request.'); return; }
     setForm({ ...form, reason: '' });
-    load();
+    setSent('Sent for approval.');
+    load(); changed(); if (onSent) onSent();
   }
 
-  // Quick approve for the login whose turn it is. Rejecting (remarks
-  // required) and the Super Admin's direct decision live in the chain view.
-  async function decide(id, status) {
+  // The login whose turn it is approves or rejects here; the Super Admin (and Internal HR) may decide any waiting request.
+  async function decide(id, status, reason) {
     setError('');
     try {
-      await api.patch(`/attendance/regularizations/${id}/decision`, { status });
+      await api.patch(`/attendance/regularizations/${id}/decision`, { status, ...(reason ? { reason } : {}) });
+      setRejecting(null); setWhy('');
     } catch (e) {
       setError(e.response?.data?.error || 'Could not record the decision.');
     }
-    load();
+    load(); changed();
   }
+  const mayDecide = (r) => canDecide && r.status === 'Pending' && !(r.employee?.userId && r.employee.userId === user?.id)
+    && (r.workflow?.currentOwnerUserId === user?.id || isSuperAdmin(user) || !!user?.internalHr);
 
   return (
     <div>
+      {part !== 'list' && !noEmployee && (
       <PanelPad>
-        <h3 style={{ fontSize: 14, marginBottom: 10 }}>Request Regularization</h3>
+        <h3 style={{ fontSize: 14, marginBottom: 10 }}>Apply regularization</h3>
         <form onSubmit={submit}>
           <div className="grid-2">
             <div className="field"><label>Date</label><input type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></div>
@@ -949,10 +965,14 @@ function RegularizationTab({ isHR, canDecide }) {
             <div className="field"><label>Requested Check-out</label><input value={form.requestedCheckOut} onChange={(e) => setForm({ ...form, requestedCheckOut: e.target.value })} placeholder="18:15" /></div>
             <div className="field"><label>Reason</label><input value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></div>
           </div>
-          <button className="btn btn-primary btn-sm" type="submit">Submit request</button>
+          <button className="btn btn-primary btn-sm" type="submit">Send for approval</button>
         </form>
+        {sent && <div className="notice green" style={{ marginTop: 8 }}>{sent}</div>}
+        {part === 'apply' && error && <div className="notice red" style={{ marginTop: 8 }}>{error}</div>}
       </PanelPad>
+      )}
 
+      {part !== 'apply' && (
       <Panel>
         <PanelHead title="Regularization requests" />
         <PeopleFilterBar
@@ -989,10 +1009,10 @@ function RegularizationTab({ isHR, canDecide }) {
                     <td className="cell-muted">{r.requestedCheckIn || '—'}</td>
                     <td className="cell-muted">{r.requestedCheckOut || '—'}</td>
                     <td className="cell-muted">{r.reason || '—'}</td>
-                    <td><Status>{r.status}</Status>{r.workflow && <ApprovalChainLine workflow={r.workflow} compact />}</td>
+                    <td><Status>{r.status}</Status></td>
                     <td style={{ whiteSpace: 'nowrap' }}>
-                      {r.workflow && <button className="btn btn-sm" onClick={() => setChainFor(r.id)}>Chain</button>}{' '}
-                      {canDecide && r.status === 'Pending' && !mineRow && r.workflow?.currentOwnerUserId === user?.id && <button className="btn btn-sm btn-primary" onClick={() => decide(r.id, 'Approved')}>Approve</button>}
+                      {mayDecide(r) && <button className="btn btn-sm btn-primary" onClick={() => decide(r.id, 'Approved')}>Approve</button>}{' '}
+                      {mayDecide(r) && <button className="btn btn-sm" onClick={() => { setRejecting(r); setWhy(''); }}>Reject</button>}{' '}
                       {mineRow && r.status === 'Pending' && <button className="btn btn-sm" onClick={() => cancel(r.id)}>Cancel request</button>}
                     </td>
                   </tr>
@@ -1004,11 +1024,102 @@ function RegularizationTab({ isHR, canDecide }) {
         </div>
         {regPage.total > 0 && <Pager page={regPage} noun="requests" />}
       </Panel>
-      {chainFor && (
-        <ApprovalChainModal type="regularization" recordId={chainFor} onClose={() => setChainFor(null)} onChanged={load} />
+      )}
+      {rejecting && (
+        <Modal title="Why are you rejecting?" onClose={() => setRejecting(null)} footer={<><button type="button" className="btn" onClick={() => setRejecting(null)}>Close</button><button type="button" className="btn btn-primary" disabled={why.trim().length < 3} onClick={() => decide(rejecting.id, 'Rejected', why.trim())}>Reject the request</button></>}>
+          <div className="field"><label>Reason (the person will read this)</label><textarea rows={3} value={why} maxLength={300} onChange={(e) => setWhy(e.target.value)} /></div>
+        </Modal>
       )}
     </div>
   );
+}
+
+// APPLY AND APPROVE, ON THE DASHBOARD (founder 2026-12-15: only three tabs - Dashboard, My Attendance, Check-in Methods; regularization
+// and late coming are applied for and approved here, with no approval chain).
+const NOTHING_OPEN = { kind: '', apply: false, list: false };
+function RequestsArea({ isHR, canDecide, want }) {
+  const { user } = useAuth();
+  // the Super Admin is not an employee: nothing to apply for, only to decide
+  const superAdmin = !user?.hrSuper && (user?.role === 'SUPER_ADMIN' || user?.hrmsRole === 'SUPER_ADMIN');
+  const [open, setOpen] = useState(want && want.kind ? want : NOTHING_OPEN);
+  const [rows, setRows] = useState({ reg: null, late: null });
+  const box = useRef(null);
+  function load() {
+    api.get('/attendance/regularizations').then((r) => setRows((x) => ({ ...x, reg: r.data }))).catch(() => setRows((x) => ({ ...x, reg: [] })));
+    api.get('/late-permissions').then((r) => setRows((x) => ({ ...x, late: r.data }))).catch(() => setRows((x) => ({ ...x, late: [] })));
+  }
+  useEffect(load, []);
+  // a link (bell, e-mail, phone menu) names a section: open it and bring it into view
+  useEffect(() => {
+    if (!want || !want.kind) return undefined;
+    setOpen(want);
+    const t = setTimeout(() => box.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 400);
+    return () => clearTimeout(t);
+  }, [want]);
+  const counts = (list) => {
+    const pending = (list || []).filter((r) => r.status === 'Pending');
+    const own = (r) => !!r.employee?.userId && r.employee.userId === user?.id;
+    return { all: pending.length, mine: pending.filter(own).length, forMe: pending.filter((r) => !own(r) && r.workflow?.currentOwnerUserId === user?.id).length };
+  };
+  const card = (kind, title) => {
+    const c = counts(rows[kind]);
+    const on = open.kind === kind && open.list;
+    const big = canDecide ? c.forMe : c.mine;
+    return (
+      <div className={`att-kr-card tone-${big ? 'orange' : 'grey'}${on ? ' on' : ''}`}>
+        <button type="button" className="att-kr-main" aria-expanded={on} onClick={() => setOpen(on && !open.apply ? NOTHING_OPEN : { kind, apply: false, list: true })}>
+          <span className="v">{rows[kind] ? big : '…'}</span>
+          <span className="l">{title}</span>
+          <span className="h">{canDecide ? `waiting for you · ${c.all} waiting in all` : 'of yours waiting'}</span>
+        </button>
+      </div>
+    );
+  };
+  const part = open.apply && open.list ? 'all' : open.apply ? 'apply' : 'list';
+  const sent = () => setOpen((o) => ({ ...o, list: true }));
+  return (
+    <div ref={box} style={{ scrollMarginTop: 90, marginBottom: 14 }}>
+      {!superAdmin && (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+          <button type="button" className="btn btn-primary" onClick={() => setOpen({ kind: 'reg', apply: true, list: false })}>Apply regularization</button>
+          <button type="button" className="btn btn-primary" onClick={() => setOpen({ kind: 'late', apply: true, list: false })}>Apply late coming</button>
+        </div>
+      )}
+      <div className="att-kr"><div className="att-kr-cards">{card('reg', 'Regularization requests')}{card('late', 'Late coming requests')}</div></div>
+      {open.kind && (
+        <div style={{ marginTop: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 6 }}><button type="button" className="btn btn-sm" onClick={() => setOpen(NOTHING_OPEN)}>Close</button></div>
+          {open.kind === 'reg'
+            ? <RegularizationTab isHR={isHR} canDecide={canDecide} part={part} noEmployee={superAdmin} onChanged={load} onSent={sent} />
+            : <LateComing isHR={isHR} canDecide={canDecide} part={part} counts={!isHR} onChanged={load} onSent={sent} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Staff: their own punches, under My Attendance (it was a tab of its own).
+function MyPunchLog({ want }) {
+  const [show, setShow] = useState(!!(want && want.punch));
+  useEffect(() => { if (want && want.punch) setShow(true); }, [want]);
+  return (
+    <div style={{ marginTop: 14 }}>
+      <button type="button" className="btn" aria-expanded={show} onClick={() => setShow((s) => !s)}>{show ? 'Hide my punch log' : 'My punch log'}</button>
+      {show && <div style={{ marginTop: 10 }}><PunchLogTab isHR={false} /></div>}
+    </div>
+  );
+}
+
+// Old addresses keep working: the bell, e-mails and the phone menu still name the tabs there used to be.
+function placeOf(params, isHR) {
+  const t = params.get('tab');
+  if (params.get('section') === 'remote') return { tab: 'dashboard', want: null };
+  if (t === 'late') return { tab: 'dashboard', want: { kind: 'late', apply: true, list: true } };
+  if (t === 'regularization') return { tab: 'dashboard', want: { kind: 'reg', apply: true, list: true } };
+  if (t === 'history') return { tab: 'dashboard', want: { history: true } };
+  if (t === 'punchlog') return { tab: 'mine', want: { punch: true } };
+  if (t === 'mine') return { tab: isHR ? 'mine' : 'dashboard', want: null }; // "Check in / out": staff check in on the Dashboard
+  return { tab: t || 'dashboard', want: null };
 }
 
 export default function Attendance() {
@@ -1027,27 +1138,20 @@ export default function Attendance() {
   const canEditPolicy = isAdmin(user);
   const canImportHistory = can(user, 'hrms', 'hrms', 'Attendance & Time', 'configure');
   const canAssignMethods = isSuperAdmin(user);
-  // ?tab=late opens the Late coming tab (the bell and the Late alert link here).
-  const [tab, setTab] = useState(() => { try { return new URLSearchParams(window.location.search).get('tab') || 'dashboard'; } catch { return 'dashboard'; } });
-  // a remote / field work notice (?section=remote) opens Regularization, where that work now sits
   const [asked] = useSearchParams();
-  useEffect(() => { if (asked.get('section') === 'remote') setTab('regularization'); }, [asked]);
+  const [place, setPlace] = useState(() => placeOf(asked, isHR));
+  const tab = place.tab;
+  const setTab = (k) => setPlace({ tab: k, want: null });
+  // a link followed while this page is already open (phone menu) moves too
+  const address = asked.toString();
+  useEffect(() => { setPlace(placeOf(asked, isHR)); }, [address]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ONE LEVEL OF TABS (founder 2026-11-14: not tabs inside tabs). The date-wise list, the punch log and the monthly summary are
-  // not screens of their own for HR any more: they are the Dashboard's one filter bar and list, an Export menu (punch log
-  // included) and a calendar button that opens the monthly summary.
+  // THREE TABS (founder 2026-12-15): everything else lives inside the Dashboard or My Attendance.
   const tabs = [
-    { key: 'dashboard', label: 'Dashboard', element: <DashboardTab isHR={isHR} canMark={canMark} goTab={setTab} canImportHistory={canImportHistory} canWfh={canAssignMethods} /> },
-    // HR, Managers, STLs and TLs have their own attendance too.
-    // …but Super Admin is a system account, not an employee: no self-service tab.
-    ...(isHR && !user?.systemAccount ? [{ key: 'mine', label: 'My Attendance', element: <MyAttendance /> }] : []),
-    // PUNCH LOG FOR EVERYONE BUT HR (founder 2026-10-29): an employee sees their own punches, a TL their team (server scope).
-    ...(!isHR ? [{ key: 'punchlog', label: 'Punch log', element: <PunchLogTab isHR={false} /> }] : []),
-    { key: 'regularization', label: 'Regularization', element: <><RegularizationTab isHR={isHR} canDecide={canDecide} /><RemoteFold /><OldDatesFold /></> },
-    // LATE COMING: everyone with an employee record can tell why they were late; approvers see the requests waiting on them.
-    { key: 'late', label: 'Late coming', element: <LateComing isHR={isHR} canDecide={canDecide} /> },
+    { key: 'dashboard', label: 'Dashboard', element: <DashboardTab isHR={isHR} canMark={canMark} canDecide={canDecide} want={place.want} goTab={setTab} canImportHistory={canImportHistory} canWfh={canAssignMethods} /> },
+    // Super Admin is a system account, not an employee: no attendance of its own.
+    ...(!user?.systemAccount ? [{ key: 'mine', label: 'My Attendance', element: isHR ? <MyAttendance /> : <><MyAttendance hideCheckIn /><MyPunchLog want={place.want} /></> }] : []),
     { key: 'methods', label: 'Check-in Methods', element: <MethodsTab canEdit={canEditPolicy} canAssign={canAssignMethods} canAlerts={canImportHistory} /> },
-    ...(canImportHistory ? [{ key: 'history', label: 'Import History', element: <HistoryImport /> }] : []),
   ];
   // An old or not-allowed ?tab= (biometric, summary, a tab this login does not have) opens the Dashboard, not an empty page.
   const active = tabs.some((t) => t.key === tab) ? tab : 'dashboard';
@@ -1055,7 +1159,7 @@ export default function Attendance() {
   return (
     <TabsPage
       title="Attendance & Time"
-      subtitle="Day-by-day attendance of the people on the rolls, device punches, the monthly summary and the check-in methods your people may use."
+      subtitle="Today’s attendance, requests to apply for and approve, your own days, and the check-in methods."
       value={active}
       onChange={setTab}
       tabs={tabs}

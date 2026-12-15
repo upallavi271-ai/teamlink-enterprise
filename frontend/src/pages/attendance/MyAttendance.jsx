@@ -122,7 +122,7 @@ export function RangePicker({ onApply, allowYear = true }) {
   );
 }
 
-function CheckInPanel() {
+export function CheckInPanel() {
   const [st, setSt] = useState(null);
   const [open, setOpen] = useState(null); // { method, direction }
   const [message, setMessage] = useState('');
@@ -214,7 +214,7 @@ function LateChip({ r, windowDays, onTell }) {
 }
 
 // A gentle note to the employee after a day absent with no leave applied (payroll rule, 2026-10-12).
-function AwlBanner() {
+export function AwlBanner() {
   const [d, setD] = useState(null);
   useEffect(() => { api.get('/payroll/cycle/my-absences').then((r) => setD(r.data)).catch(() => setD(null)); }, []);
   if (!d || !d.days || !d.days.length) return null;
@@ -232,7 +232,7 @@ function AwlBanner() {
 
 const srcTotalsOf = (rows) => { const t = { all: rows.length }; ['web', 'biometric', 'pulse', 'hr'].forEach((g) => { t[g] = rows.filter((x) => x.sourceCounts && x.sourceCounts[g] > 0).length; }); return t; };
 
-export default function MyAttendance() {
+export default function MyAttendance({ hideCheckIn = false }) {
   const [params, setParams] = useState({ month: thisMonth() });
   const [data, setData] = useState(null);
   const [tellFor, setTellFor] = useState(null); // the date the "Tell why I was late" popup is open for
@@ -269,8 +269,8 @@ export default function MyAttendance() {
   const page = usePaged(srcRows, 50);
   return (
     <div className="att-self">
-      <CheckInPanel />
-      <AwlBanner />
+      {!hideCheckIn && <CheckInPanel />}
+      {!hideCheckIn && <AwlBanner />}
       <Panel>
         <PanelHead title="My attendance">
           <div style={{ display: 'flex', gap: 6 }}>

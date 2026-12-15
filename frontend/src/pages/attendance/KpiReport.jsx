@@ -17,8 +17,7 @@
 // ---------------------------------------------------------------------------
 import { useEffect, useRef, useState } from 'react';
 import api from '../../api';
-import { FacetSelect, PanelField } from '../../components/ui/ListPageHeader.jsx';
-import Combo from '../../components/Combo.jsx';
+import { FacetSelect, } from '../../components/ui/ListPageHeader.jsx';
 import Pager, { usePaged } from '../../components/Pager.jsx';
 import ScrollTable from '../../components/ScrollTable.jsx';
 import { downloadFrom } from './MyAttendance.jsx';
@@ -327,23 +326,6 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
           <FacetSelect label="Late coming" allLabel="Everyone" total={data ? data.people : lateAll.length} value={lateMin} onChange={(v) => { setLateMin(v); setPick(noPick); if (v) { clearDayFilters(); scrollTo('att-kr-late'); } }} options={lateOptions} loading={!late}
             title={late ? `How many times each person came late, counted in ${late.label}. Approved, waiting and unexplained late comings all count.` : 'Late coming'} />
         )}
-        {hasReport && data && (
-          <>
-            <PanelField label="Early logout">
-              <Combo value={early} onChange={(e) => pickDayFilter(setEarly, e.target.value)} aria-label="Early logout" title="Days the person left before their check-out time">
-                <option value="">{`Everyone (${rowsAll.length})`}</option>
-                <option value="1">{`Left early (${earlyCount})`}</option>
-              </Combo>
-            </PanelField>
-            <PanelField label="Working hours">
-              <Combo value={hours} onChange={(e) => pickDayFilter(setHours, e.target.value)} aria-label="Working hours" title={`First check-in to last check-out, break included. Days with no check-out and days worked on a week off or holiday are not counted.`}>
-                <option value="">{`Everyone (${rowsAll.length})`}</option>
-                <option value="full">{`${fullHours} hours or more (${hoursCount('full')})`}</option>
-                <option value="short">{`Less than ${fullHours} hours (${hoursCount('short')})`}</option>
-              </Combo>
-            </PanelField>
-          </>
-        )}
         {(dept || emp || how || src || lateMin || early || hours) && <button type="button" className="btn btn-sm att-kr-clear" onClick={() => { setDept(''); setEmp(''); setHow(''); setSrc(''); setLateMin(''); clearDayFilters(); }}>Clear filters</button>}
       </div>
 
@@ -388,7 +370,7 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
                   </button>
                   {k.key === 'present' && (
                     <div className="att-kr-parts" aria-label="Notes inside Present">
-                      {NOTES.map((nt) => (
+                      {NOTES.filter((nt) => nt.key === 'missingCheckIn').map((nt) => (
                         <button key={nt.key} type="button" title={r ? nt.hintOf(r) : ''} className={`att-kr-part${on && pick.note === nt.key ? ' on' : ''}`} onClick={() => choose('present', '', nt.key)}>
                           {nt.label}{nt.key === 'late' && r ? ` (after ${r.late})` : ''} <b>{notes[nt.key] || 0}</b>
                         </button>
@@ -427,9 +409,31 @@ export default function KpiReport({ onRangeChange, preset = null, onOpenSummary 
               );
             })}
           </div>
+          {/* TIMING FILTERS AS CARDS (founder 2026-12-15): late, early logout, full hours done or not, missing check-out. */}
+          <div className="small-muted" style={{ margin: '10px 0 4px', fontWeight: 600 }}>Timing filters</div>
+          <div className="att-kr-cards">
+            {[
+              { id: 'late', tone: 'orange', n: notes.late || 0, label: 'Late', hint: r ? `Came after ${r.late}` : '', on: pick.note === 'late' && !lateMin, go: () => { clearDayFilters(); choose('present', '', 'late'); } },
+              ...(hasReport ? [
+                { id: 'early', tone: 'orange', n: earlyCount, label: 'Early logout', hint: r ? `Left ${r.early} – ${r.end}` : '', on: !!early, go: () => { setPick(noPick); pickDayFilter(setEarly, early ? '' : '1'); } },
+                { id: 'full', tone: 'green', n: hoursCount('full'), label: `${fullHours} hours or more`, hint: 'First in to last out', on: hours === 'full', go: () => { setPick(noPick); pickDayFilter(setHours, hours === 'full' ? '' : 'full'); } },
+                { id: 'short', tone: 'red', n: hoursCount('short'), label: `Less than ${fullHours} hours`, hint: 'First in to last out', on: hours === 'short', go: () => { setPick(noPick); pickDayFilter(setHours, hours === 'short' ? '' : 'short'); } },
+              ] : []),
+              { id: 'noout', tone: 'grey', n: notes.missingCheckOut || 0, label: 'Missing check-out', hint: 'HR to fix', on: pick.note === 'missingCheckOut', go: () => { clearDayFilters(); choose('present', '', 'missingCheckOut'); } },
+            ].map((x) => (
+              <div key={x.id} className={`att-kr-card tone-${x.tone}${x.on ? ' on' : ''}`}>
+                <button type="button" className="att-kr-main" aria-pressed={x.on} onClick={x.go} title="Click to see the list, click again to see everyone">
+                  <span className="v">{x.n}</span>
+                  <span className="l">{x.label}</span>
+                  <span className="h">{x.hint}</span>
+                </button>
+              </div>
+            ))}
+          </div>
+
           <div className="att-kr-eq">
             {SUMMED.filter((k) => shownCards.some((x) => x.key === k)).map((k, i) => <span key={k}>{i ? ' + ' : ''}{NAME[k]} <b>{tiles[k] || 0}</b></span>)}
-            {' '}= Headcount <b>{data.headcount}</b>{data.single ? '' : <> ({data.people} {data.people === 1 ? 'person' : 'people'} × the days they were on the rolls)</>}. Late, Early logout, Missing check-in and Missing check-out are notes inside Present, not extra tiles.
+            {' '}= Headcount <b>{data.headcount}</b>{data.single ? '' : <> ({data.people} {data.people === 1 ? 'person' : 'people'} × the days they were on the rolls)</>}. The timing cards count days that are already in these tiles; they are not extra people.
             {data.workedOnOff ? <> <b>{data.workedOnOff}</b> worked on a week off / holiday (counted in Present etc., tagged in the list).</> : null}
           </div>
 

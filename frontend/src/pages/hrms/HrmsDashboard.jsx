@@ -280,7 +280,7 @@ function HrDashboard() {
           ]} />
           {drill && drill.section === 'tasks' && (
             <DrillPanel drill={drill} expected={drill.expected} params={params} onClose={() => setDrill(null)}
-              moreTo={{ taskLeave: '/leave', taskRegularization: '/attendance', taskLateComing: '/attendance?tab=late', taskTraining: '/performance', taskTargets: '/performance' }[drill.tile] || '/employee-services'} moreLabel="Open the full page" />
+              moreTo={{ taskLeave: '/leave', taskRegularization: '/attendance?tab=regularization', taskLateComing: '/attendance?tab=late', taskTraining: '/performance', taskTargets: '/performance' }[drill.tile] || '/employee-services'} moreLabel="Open the full page" />
           )}
         </PanelPad>
       </div>

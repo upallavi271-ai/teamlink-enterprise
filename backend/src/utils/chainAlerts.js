@@ -47,7 +47,7 @@ const LABELS = {
   reward: 'recognition', course: 'course', document: 'document upload', courseMaterial: 'course material upload', ats_do_not_use: '"do not use" request',
 };
 const LINKS = {
-  leave: '/leave', regularization: '/attendance', latePermission: '/attendance?tab=late', resignation: '/leave', reward: '/leave', course: '/leave', document: '/employee-services?tab=documents', courseMaterial: '/leave',
+  leave: '/leave', regularization: '/attendance?tab=regularization', latePermission: '/attendance?tab=late', resignation: '/leave', reward: '/leave', course: '/leave', document: '/employee-services?tab=documents', courseMaterial: '/leave',
   ats_do_not_use: '/candidates',
 };
 const dur = (ms) => {

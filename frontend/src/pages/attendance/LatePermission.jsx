@@ -13,10 +13,9 @@ import api from '../../api';
 import { useAuth } from '../../context/AuthContext.jsx';
 import Modal from '../../components/Modal.jsx';
 import { Panel, PanelPad, PanelHead } from '../../components/proto.jsx';
-import { ApprovalChainModal, ApprovalChainLine } from '../../components/ApprovalChain.jsx';
 import Pager, { usePaged } from '../../components/Pager.jsx';
 import { ListEmpty } from '../../components/ui/ListFilters.jsx';
-import { can } from '../../permissions';
+import { can, isSuperAdmin } from '../../permissions';
 import './late-permission.css';
 import Combo from '../../components/Combo.jsx';
 import LateCounts from './LateCounts.jsx'; // who came late and how many times (2 / 3 / 4 / 5 or more)
@@ -141,7 +140,9 @@ function matchOne(r, k, v) {
   return true;
 }
 
-export default function LateComing({ isHR = false, canDecide = false }) {
+// part: 'apply' (tell why I was late), 'list' (the requests), 'all'. No approval chain is shown (founder 2026-12-15): one person
+// decides (the TL; a TL's own goes to the Super Admin), and the Super Admin can still decide any waiting request from the list.
+export default function LateComing({ isHR = false, canDecide = false, part = 'all', counts = true, onChanged, onSent }) {
   const { user } = useAuth();
   const [list, setList] = useState(null);
   const [settings, setSettings] = useState({ pastDays: 7, monthlyAllowance: 0, reasons: [] });
@@ -153,7 +154,6 @@ export default function LateComing({ isHR = false, canDecide = false }) {
   const [forPerson, setForPerson] = useState({ employeeId: '', date: todayStr() });
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
-  const [chainFor, setChainFor] = useState(null);
   const [filters, setFilters] = useState({ department: '', employeeId: '', status: '', from: '', to: '' });
   const [ticked, setTicked] = useState([]);
   const [rejecting, setRejecting] = useState(null); // { ids }
@@ -185,7 +185,8 @@ export default function LateComing({ isHR = false, canDecide = false }) {
       .catch(() => { setPeople([]); setPeopleDepts([]); });
   }, [isHR, canDecide, superAdmin, pickDept]);
 
-  const afterSend = () => { load(); loadMine(); };
+  const changed = () => { if (onChanged) onChanged(); };
+  const afterSend = () => { load(); loadMine(); changed(); if (onSent) onSent(); };
 
   async function approve(ids) {
     setError(''); setInfo('');
@@ -193,7 +194,7 @@ export default function LateComing({ isHR = false, canDecide = false }) {
       const r = await api.post('/late-permissions/bulk-decision', { ids, status: 'Approved' });
       const d = r.data;
       setInfo(`${d.done} approved${d.done && d.results.some((x) => x.moved) ? ' (some go on to the next approver)' : ''}${d.skipped ? `. ${d.skipped} could not be approved: ${[...new Set(d.skippedList.map((s) => s.error))].join('; ')}` : '.'}`);
-      setTicked([]); load();
+      setTicked([]); load(); changed();
     } catch (e) { setError(e.response?.data?.error || 'Could not approve.'); }
   }
   async function reject() {
@@ -202,7 +203,7 @@ export default function LateComing({ isHR = false, canDecide = false }) {
     try {
       const r = await api.post('/late-permissions/bulk-decision', { ids: rejecting.ids, status: 'Rejected', reason: rejectReason.trim() });
       setInfo(`${r.data.done} rejected${r.data.skipped ? `. ${r.data.skipped} could not be rejected: ${[...new Set(r.data.skippedList.map((s) => s.error))].join('; ')}` : '.'}`);
-      setRejecting(null); setRejectReason(''); setTicked([]); load();
+      setRejecting(null); setRejectReason(''); setTicked([]); load(); changed();
     } catch (e) { setError(e.response?.data?.error || 'Could not reject.'); }
   }
   async function cancel(id) {
@@ -232,7 +233,10 @@ export default function LateComing({ isHR = false, canDecide = false }) {
   const page = usePaged(shown, 25);
   const anyFilter = Object.values(f).some(Boolean);
   const seesOthers = rows.some((r) => r.employee?.userId !== user?.id);
-  const myTurn = (r) => canDecide && r.status === 'Pending' && r.employee?.userId !== user?.id && r.workflow?.currentOwnerUserId === user?.id;
+  const open = (r) => canDecide && r.status === 'Pending' && r.employee?.userId !== user?.id;
+  const myTurn = (r) => open(r) && r.workflow?.currentOwnerUserId === user?.id;
+  // the Super Admin (and Internal HR) may decide a request that is waiting on someone else, one at a time (the server checks it)
+  const mayDecide = (r) => myTurn(r) || (open(r) && (isSuperAdmin(user) || !!user?.internalHr));
   const waitingOnMe = rows.filter(myTurn);
   const shownMine = shown.filter(myTurn);
   const setF = (k, v) => setFilters((x) => ({ ...x, [k]: v }));
@@ -241,10 +245,10 @@ export default function LateComing({ isHR = false, canDecide = false }) {
   return (
     <div className="lp">
       {/* ---- who came late, how many times (approvers / HR / Admin): first, so it is seen at once ---- */}
-      {seesCounts && <LateCounts />}
+      {counts && seesCounts && part !== 'apply' && <LateCounts />}
 
       {/* ---- the employee's own part: ONE clear button per late day ---- */}
-      {!superAdmin && (
+      {!superAdmin && part !== 'list' && (
         <PanelPad>
           <h3 style={{ fontSize: 14, marginBottom: 4 }}>My late days</h3>
           <div className="small-muted" style={{ marginBottom: 10 }}>
@@ -290,6 +294,7 @@ export default function LateComing({ isHR = false, canDecide = false }) {
       {info && <div className="notice green" style={{ margin: '10px 0' }}>{info}</div>}
 
       {/* ---- requests: mine, or the ones waiting on me ---- */}
+      {part !== 'apply' && (
       <Panel>
         <PanelHead title={seesOthers ? 'Late coming requests' : 'My late coming requests'}>
           {canConfigure && !edit && <button type="button" className="btn btn-sm" onClick={() => setEdit({ pastDays: settings.pastDays, monthlyAllowance: settings.monthlyAllowance })}>Rules</button>}
@@ -350,13 +355,11 @@ export default function LateComing({ isHR = false, canDecide = false }) {
                     <td className="cell-muted">{r.reason}{r.note ? <div className="small-muted">{r.note}</div> : null}{r.hasAttachment ? <div><button type="button" className="lp-link" onClick={() => openAttachment(r.id)}>Open attachment</button></div> : null}{r.appliedBy && r.employee?.name && r.appliedBy !== r.employee.name ? <div className="small-muted">Asked by {r.appliedBy}</div> : null}</td>
                     <td>
                       <span className={`lp-chip tone-${TONE[r.status] || 'grey'}`}>{SAY[r.status] || r.status}</span>
-                      {r.workflow && r.status === 'Pending' && <ApprovalChainLine workflow={r.workflow} compact />}
                       {r.status !== 'Pending' && r.decidedBy ? <div className="small-muted">{r.status === 'Cancelled' ? '' : `by ${r.decidedBy}`}{r.decisionNote ? ` — ${r.decisionNote}` : ''}</div> : null}
                     </td>
                     <td style={{ whiteSpace: 'nowrap' }}>
-                      {myTurn(r) && <button type="button" className="btn btn-sm btn-primary" onClick={() => approve([r.id])}>Approve</button>}{' '}
-                      {myTurn(r) && <button type="button" className="btn btn-sm" onClick={() => { setRejecting({ ids: [r.id] }); setRejectReason(''); }}>Reject</button>}{' '}
-                      {r.workflow && <button type="button" className="btn btn-sm" onClick={() => setChainFor(r.id)}>Chain</button>}{' '}
+                      {mayDecide(r) && <button type="button" className="btn btn-sm btn-primary" onClick={() => approve([r.id])}>Approve</button>}{' '}
+                      {mayDecide(r) && <button type="button" className="btn btn-sm" onClick={() => { setRejecting({ ids: [r.id] }); setRejectReason(''); }}>Reject</button>}{' '}
                       {r.status === 'Pending' && (mine || (canDecide && isHR)) && <button type="button" className="btn btn-sm" onClick={() => cancel(r.id)}>Cancel request</button>}
                     </td>
                   </tr>
@@ -369,6 +372,7 @@ export default function LateComing({ isHR = false, canDecide = false }) {
         </div>
         {page.total > 0 && <Pager page={page} noun="requests" />}
       </Panel>
+      )}
 
       {rejecting && (
         <Modal title="Why are you rejecting?" onClose={() => setRejecting(null)} footer={<><button type="button" className="btn" onClick={() => setRejecting(null)}>Close</button><button type="button" className="btn btn-primary" onClick={reject}>Reject {rejecting.ids.length > 1 ? `${rejecting.ids.length} requests` : 'the request'}</button></>}>
@@ -377,7 +381,6 @@ export default function LateComing({ isHR = false, canDecide = false }) {
         </Modal>
       )}
       {dialog && <TellWhyDialog {...dialog} onClose={() => setDialog(null)} onDone={afterSend} />}
-      {chainFor && <ApprovalChainModal type="latePermission" recordId={chainFor} onClose={() => setChainFor(null)} onChanged={load} />}
     </div>
   );
 }
