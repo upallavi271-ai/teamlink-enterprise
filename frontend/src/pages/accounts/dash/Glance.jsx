@@ -28,7 +28,7 @@ function selOf(period) {
   return { year: 'custom', month: 'all' };
 }
 
-export default function Glance({ s, g, period, onPeriod }) {
+export default function Glance({ s, g, period, onPeriod, client = '' }) {
   const [rec, setRec] = useState(null);
   const [err, setErr] = useState('');
   const from = isAllTime(period) ? '' : period.from;
@@ -36,11 +36,11 @@ export default function Glance({ s, g, period, onPeriod }) {
   useEffect(() => {
     let live = true;
     setErr('');
-    api.get('/dashboard/accounts/received-by-month', { params: { from: from || undefined, to: to || undefined } })
+    api.get('/dashboard/accounts/received-by-month', { params: { from: from || undefined, to: to || undefined, client: client || undefined } })
       .then((r) => { if (live) setRec(r.data); })
       .catch((e) => { if (live) { setRec(null); setErr(e.response?.data?.error || 'The received money could not be loaded.'); } });
     return () => { live = false; };
-  }, [from, to]);
+  }, [from, to, client]);
 
   const sel = selOf(period);
   const years = []; for (let y = nowYear + 1; y >= nowYear - 6; y -= 1) years.push(y);
@@ -80,7 +80,7 @@ export default function Glance({ s, g, period, onPeriod }) {
         <div className="acd-cl">Received from clients · {label}</div>
         <div className="acd-cv" style={{ fontSize: 34 }}>{rec ? short(rec.total) : (err ? '—' : '…')}{rec && <span className="small-muted" style={{ fontSize: 14, fontWeight: 400, marginLeft: 10 }}>{money(rec.total)}</span>}</div>
         {err && <div className="acd-cs" style={{ color: 'var(--red)' }}>{err}</div>}
-        {rec && <div className="acd-cs">Money that really came in, by the day it came (older invoices too). All banks&apos; Money in for the period: {money(rec.moneyIn)}{rec.moneyIn - rec.total > 0.5 ? ` · ${money(rec.moneyIn - rec.total)} of it is not client money (loans, transfers, same money counted once)` : ''}</div>}
+        {rec && <div className="acd-cs">{client ? 'For the client picked in Filters. ' : ''}Money that really came in, by the day it came (older invoices too). All banks&apos; Money in for the period: {money(rec.moneyIn)}{rec.moneyIn - rec.total > 0.5 ? ` · ${money(rec.moneyIn - rec.total)} of it is not client money (loans, transfers, same money counted once)` : ''}</div>}
       </div>
       <div className="acd-cards four" style={{ marginTop: 10 }}>
         <div className="acd-card">

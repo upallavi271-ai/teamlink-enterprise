@@ -2001,12 +2001,19 @@ router.get('/accounts/received-by-month', ...MONEY_GUARDS, async (req, res, next
     const ok = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
     const from = ok(req.query.from) ? String(req.query.from) : '';
     const to = ok(req.query.to) ? String(req.query.to) : '';
+    const client = String(req.query.client || '').trim(); // the Client filter: only that client's money (a bank credit on no client cannot be told, so it is left out)
     const inR = (d) => { const x = String(d || '').slice(0, 10); return !!x && (!from || x >= from) && (!to || x <= to); };
     const r2 = (n) => Math.round(n * 100) / 100;
-    const pays = await prisma.invoicePayment.findMany({
+    const pays0 = await prisma.invoicePayment.findMany({
       where: { amount: { gt: 0 }, invoice: { status: { not: 'Cancelled' } } },
       select: { date: true, amount: true, bankTxnId: true, invoice: { select: { clientId: true } } },
     });
+    const pays = client ? pays0.filter((p) => p.invoice?.clientId === client) : pays0;
+    const matchedClient = new Map();
+    if (client) {
+      const inv = await prisma.invoice.findMany({ where: { clientId: client }, select: { id: true } });
+      inv.forEach((i) => matchedClient.set(i.id, true));
+    }
     const credits = await prisma.bankTransaction.findMany({
       where: { type: 'Credit', excluded: false },
       select: { id: true, date: true, amount: true, reconStatus: true, matchedInvoiceId: true, category: true, categoryKind: true },
@@ -2021,6 +2028,7 @@ router.get('/accounts/received-by-month', ...MONEY_GUARDS, async (req, res, next
       const amt = Number(t.amount || 0); const m = slot(t.date); m.moneyIn += amt;
       const day = String(t.date).slice(0, 10);
       const got = linked.get(t.id) || 0;
+      if (client && got <= 0 && !(t.matchedInvoiceId && matchedClient.get(t.matchedInvoiceId))) return;
       if (got > 0) {
         const unl = free.filter((f) => f.client === linkedClient.get(t.id) && f.day === day).reduce((x, f) => x + f.a, 0);
         const g = amt - got - unl;
