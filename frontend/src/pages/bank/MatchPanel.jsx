@@ -75,13 +75,20 @@ const howCame = (b, bank) => {
 const MAX_BYTES = 8 * 1024 * 1024;
 const FILE_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
 
+// Founder 2026-12-15: named entries in the Category list. Not income and not expense; money in and out is totalled per name
+// (TeamLink: the bank page's own tab; a person: Hand loans, "In and out by person").
+const NAMED = { tl: ['TeamLink Internal Hiring', 'transfer'], purna: ['Purna', 'hand'], vasu: ['Chitturi Vasu', 'hand'] };
+const NAMED_KINDS = Object.entries(NAMED).map(([v, [name]]) => [v, `${name} — money in / out`]);
+
 const DEBIT_KINDS = [
+  ...NAMED_KINDS,
   ['expense', 'Expense — money the office spent'],
   ['hand', 'Hand loan repayment — not an expense'],
   ['transfer', 'Our own transfer — not an expense'],
   ['salary', 'Salary funding — money moved between our accounts for salaries'],
 ];
 const CREDIT_KINDS = [
+  ...NAMED_KINDS,
   ['client', 'Customer (client) payment — money from a client'],
   ['other', 'Other income — not a client receipt'],
   ['interest', 'Interest received'],
@@ -152,7 +159,8 @@ export default function MatchPanel({
     loanId: '',
   });
   const set = (key) => (e) => setF((x) => ({ ...x, [key]: e.target.value }));
-  const k = PRESET[f.kind] ? 'other' : (f.kind === 'salary' ? 'transfer' : f.kind);
+  const named = NAMED[f.kind];
+  const k = named ? named[1] : PRESET[f.kind] ? 'other' : (f.kind === 'salary' ? 'transfer' : f.kind);
   const pickKind = (e) => {
     const v = e.target.value;
     setF((x) => ({ ...x, kind: v, expenseAccount: PRESET[v] || (PRESET[x.kind] ? '' : x.expenseAccount) }));
@@ -311,6 +319,7 @@ export default function MatchPanel({
       if (file && file.size > MAX_BYTES) e.file = 'That file is larger than 8 MB.';
       if (file && !FILE_TYPES.includes(file.type)) e.file = 'Attach a PDF, PNG, JPEG or WebP file.';
     }
+    if (named) { setErrs(e); return !Object.keys(e).length; }
     if (k === 'hand' && loans.length && !f.loanId) e.loanId = 'Choose the hand loan this belongs to.';
     if (k === 'hand' && !loans.length && !f.party.trim()) e.party = 'Say who the loan is with — or add it under Hand loans first.';
     if (remember && k !== 'hand') {
@@ -331,6 +340,10 @@ export default function MatchPanel({
       }, (d) => (d.parts.length
         ? `Recorded ${money2(d.posted)} from ${d.client} against ${d.parts.map((x) => x.invoiceNumber).join(', ')}${d.unallocated > 0.5 ? ` — ${money2(d.unallocated)} left unapplied (advance)` : ''}. The invoice(s) now show this bank line as proof.`
         : `Recorded ${money2(d.unallocated)} from ${d.client} as an advance — no invoice yet.`));
+      return;
+    }
+    if (named) {
+      await post(`/bank/${txn.id}/categorise`, { kind: k, category: '', party: named[0], vendor: null, remember: false }, () => `Filed under ${named[0]}.`);
       return;
     }
     if (k === 'hand' && f.loanId) { await linkLoan(f.loanId); return; }
@@ -652,7 +665,7 @@ export default function MatchPanel({
                 </label>
               )}
 
-              {k === 'hand' && (
+              {!named && k === 'hand' && (
                 loans.length ? (
                   <label className="field">
                     <span>Which hand loan</span>
@@ -775,7 +788,7 @@ export default function MatchPanel({
                 </>
               )}
 
-              {(k === 'other' || k === 'transfer') && (
+              {!named && (k === 'other' || k === 'transfer') && (
                 <label className="field">
                   <span>{isCredit ? 'Received from' : 'Paid to'}</span>
                   <input value={f.party} onChange={set('party')} placeholder="Optional" />
@@ -814,7 +827,7 @@ export default function MatchPanel({
                 </label>
               )}
 
-              {k !== 'hand' && k !== 'client' && (
+              {!named && k !== 'hand' && k !== 'client' && (
                 <label className="field bkp-span2">
                   <span>Remember this narration as</span>
                   <input value={f.match} onChange={set('match')} placeholder="e.g. EPF0" aria-invalid={!!errs.match} />
@@ -850,7 +863,7 @@ export default function MatchPanel({
           ) : (
             <>
               <button type="button" className={k === 'client' ? 'btn btn-primary' : 'btn'} disabled={busy || !data} onClick={() => save(false)}>{busy ? 'Saving…' : (k === 'client' ? 'Record client payment' : 'Save')}</button>
-              {k !== 'hand' && k !== 'client' && (
+              {!named && k !== 'hand' && k !== 'client' && (
                 <button type="button" className="btn btn-primary" disabled={busy || !data} onClick={() => save(true)}>Save &amp; remember this narration</button>
               )}
             </>

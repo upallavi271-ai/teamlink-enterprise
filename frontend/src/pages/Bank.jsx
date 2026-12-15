@@ -54,7 +54,13 @@ const BANK_GROUPS = [['month', 'Month'], ['imp', 'Statement file'], ['none', 'Ev
 const lineText = (t) => [t.description, t.reference, t.category, t.counterparty, t.clientName,
   t.matchedInvoice?.invoiceNumber, t.matchedInvoice?.client, t.vendor, t.read?.client, t.read?.party, t.read?.invoiceNumber].filter(Boolean).join(' ');
 // who a line is from / to, as far as the books or the app's reading know it
-const whoOf = (t) => t.clientName || t.matchedInvoice?.client || t.read?.client || t.read?.party || t.vendor || t.counterparty || '';
+// Founder 2026-12-15: lines whose OTHER side is TeamLink itself (money from / to our own account) are kept apart as
+// "TeamLink Internal Hiring", with money in and out. A client paying us prints our name only as the receiver, so the name
+// must stand where the sender / payee is printed. A line already on a client's invoice stays where it is.
+const OWN_SIDE = /^(?:IMPS-\d+-|UPI-|UPI\/|MMT\/IMPS\/\d+\/(?:[^/]*\/)?|(?:NEFT|RTGS)(?:\s*(?:CR|DR))?[- ]+[A-Z0-9]{8,}-)\s*TEAMLINK ?(?:C|HDFC)/i;
+const isOwnLine = (t) => (OWN_SIDE.test(String(t.description || '')) || t.counterparty === 'TeamLink Internal Hiring') && t.linkedTo?.kind !== 'invoice' && !t.matchedInvoice;
+const OWN_NAME = 'TeamLink Internal Hiring';
+const whoOf = (t) => isOwnLine(t) ? OWN_NAME : t.clientName || t.matchedInvoice?.client || t.read?.client || t.read?.party || t.vendor || t.counterparty || '';
 const LINE_TYPES = [{ value: 'Credit', label: 'Deposits (money in)' }, { value: 'Debit', label: 'Withdrawals (money out)' }];
 const LINE_FIELDS = [
   { key: 'q', type: 'search', placeholder: 'Search narration, reference, client, invoice…', get: lineText },
@@ -688,13 +694,16 @@ function AccountView({
   account, accountId, transactions, setView, setDialog, act, call, busy, load,
   tab, setTab, pill, setPill, setPage, position, canManage,
 }) {
-  let list = transactions;
+  const own = transactions.filter(isOwnLine);
+  const others = transactions.filter((t) => !isOwnLine(t));
+  let list = tab === 'tl' ? own : transactions;
+  if (tab === 'un') list = others;
   if (tab === 'un') list = list.filter((t) => t.state !== 'Reconciled' && t.state !== 'Reversed' && !t.category && !t.categoryKind && !t.excluded);
   else if (tab === 'ok') list = list.filter((t) => t.state === 'Reconciled' || t.state === 'Reversed' || t.category || t.categoryKind);
   if (tab === 'un') {
     if (pill === 'rec') list = list.filter((t) => t.read && t.read.kind !== 'none');
     else if (pill === 'pos') list = list.filter(isPossible);
-    else if (pill === 'ex') list = transactions.filter((t) => t.excluded);
+    else if (pill === 'ex') list = others.filter((t) => t.excluded);
     else if (pill === 'rev') list = list.filter((t) => t.plan);
     else if (pill === 'nr') list = list.filter((t) => t.needsReview);
   }
@@ -716,14 +725,19 @@ function AccountView({
 
   // Credits the narration points at an invoice for, but not clearly enough to
   // post on their own (spec 3 part 3) — waiting for a person to confirm.
-  const possibleCount = transactions.filter((t) => !t.excluded && t.state !== 'Reconciled' && !t.category && !t.categoryKind && isPossible(t)).length;
+  const possibleCount = others.filter((t) => !t.excluded && t.state !== 'Reconciled' && !t.category && !t.categoryKind && isPossible(t)).length;
   // S5: lines the app has a suggestion for — one-click Accept.
-  const reviewCount = transactions.filter((t) => t.plan).length;
+  const reviewCount = others.filter((t) => t.plan).length;
   // Lines the automatic pass could not settle safely (ambiguous, conflicting, nearly matching) - each carries its reason.
-  const needsReviewCount = transactions.filter((t) => t.needsReview).length;
+  const needsReviewCount = others.filter((t) => t.needsReview).length;
   // Money in that is not (fully) against an invoice yet.
   const unallocCount = transactions.filter((t) => t.type === 'Credit' && Number(t.unallocated) > 0.004 && !['Ignored', 'Reversed'].includes(t.state) && !t.category && !t.categoryKind && !t.excluded).length;
   const total = rows.length;
+  // Our own lines are counted in their own tab, so they are taken off "still to file".
+  const ownOpen = own.filter((t) => t.state !== 'Reconciled' && t.state !== 'Reversed' && !t.category && !t.categoryKind && !t.excluded);
+  const ownOpenSum = (type) => ownOpen.filter((t) => t.type === type).reduce((a, t) => a + (Number(t.amount) || 0), 0);
+  const toFile = Math.max(0, s.unmatched - ownOpen.length);
+  const ownSum = (type) => own.filter((t) => t.type === type && (!month || monthKey(t) === month)).reduce((a, t) => a + (Number(t.amount) || 0), 0);
   const shown = pg.slice;
 
   return (
@@ -755,7 +769,10 @@ function AccountView({
 
       <div className="tabbar">
         <button className={`tab-btn ${tab === 'un' ? 'active' : ''}`} onClick={() => { setTab('un'); setPage(0); }}>
-          {s.unmatched} Uncategorised transactions
+          {toFile} Uncategorised transactions
+        </button>
+        <button className={`tab-btn ${tab === 'tl' ? 'active' : ''}`} onClick={() => { setTab('tl'); setPage(0); }}>
+          {own.length} {OWN_NAME}
         </button>
         <button className={`tab-btn ${tab === 'ok' ? 'active' : ''}`} onClick={() => { setTab('ok'); setPage(0); }}>
           {s.matched} Matched transactions
@@ -774,17 +791,25 @@ function AccountView({
         <>
       {tab === 'un' && (
         <div className="filter-row" style={{ alignItems: 'center' }}>
-          {[['all', 'All', s.unmatched], ['nr', 'Needs review', needsReviewCount], ['rev', 'Has a suggestion', reviewCount], ['rec', 'Recognised', s.recognised], ['pos', 'Possible matches', possibleCount], ['ex', 'Excluded', s.excluded]].map(([k, l, n]) => (
+          {[['all', 'All', toFile], ['nr', 'Needs review', needsReviewCount], ['rev', 'Has a suggestion', reviewCount], ['rec', 'Recognised', s.recognised], ['pos', 'Possible matches', possibleCount], ['ex', 'Excluded', s.excluded]].map(([k, l, n]) => (
             <button key={k} className={`btn btn-sm ${pill === k ? 'btn-primary' : ''}`} onClick={() => { setPill(k); setPage(0); }}>
               {l} ({n})
             </button>
           ))}
           <span style={{ flex: 1 }} />
-          <span className="small-muted">{money2(s.unmatchedIn)} in · {money2(s.unmatchedOut)} out still to file</span>
+          <span className="small-muted">{money2(Math.max(0, s.unmatchedIn - ownOpenSum('Credit')))} in · {money2(Math.max(0, s.unmatchedOut - ownOpenSum('Debit')))} out still to file</span>
         </div>
       )}
 
       <MonthPick rows={transactions} month={month} setMonth={setMonth} />
+      {tab === 'tl' && (
+        <div className="notice" data-testid="bank-own" style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'baseline', margin: '8px 0', fontSize: 16 }}>
+          <span>{OWN_NAME}{month ? `, ${monthName(month)}` : ''}:</span>
+          <span>In <b style={{ color: 'var(--teal)', fontSize: 20 }}>{money2(ownSum('Credit'))}</b></span>
+          <span>Out <b style={{ color: 'var(--red)', fontSize: 20 }}>{money2(ownSum('Debit'))}</b></span>
+          <span className="small-muted">money from and to our own TeamLink account - not a client receipt, not an expense</span>
+        </div>
+      )}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '4px 0' }} data-testid="bank-who">
         <span className="small-muted">Client / person</span>
         <div style={{ flex: '0 1 420px', minWidth: 220 }}>
@@ -837,11 +862,17 @@ function AccountView({
                   <span className={`status ${STATE_CLASS[t.displayState || t.state] || ''}`}>{t.displayState || t.state}</span>
                   {(t.clientName || t.vendor) && <div className="small-muted">{t.clientName || t.vendor}</div>}
                   {t.linkedTo && <div className="small-muted">{t.linkedTo.kind === 'invoice' ? `${t.linkedTo.count} invoice(s)` : t.linkedTo.label}</div>}
-                  {t.difference != null && Math.abs(t.difference) > 0.004 && <div className="small-muted" title="Amount minus what it is linked to">difference {money2(t.difference)}</div>}
+                  {!isOwnLine(t) && t.difference != null && Math.abs(t.difference) > 0.004 && <div className="small-muted" title="Amount minus what it is linked to">difference {money2(t.difference)}</div>}
                 </td>
                 <td>
-                  <Thinks txn={t} />
-                  {t.plan && <PlanLine txn={t} canManage={canManage} act={act} busy={busy} />}
+                  {isOwnLine(t) ? (
+                    <><b>{OWN_NAME}</b><div className="small-muted">{t.type === 'Credit' ? 'In' : 'Out'} - our own account</div></>
+                  ) : (
+                    <>
+                      <Thinks txn={t} />
+                      {t.plan && <PlanLine txn={t} canManage={canManage} act={act} busy={busy} />}
+                    </>
+                  )}
                 </td>
                 <td style={{ whiteSpace: 'nowrap' }}>
                   {!canManage ? <span className="cell-muted">—</span> : (t.state === 'Reconciled' || t.category || t.categoryKind) ? (
