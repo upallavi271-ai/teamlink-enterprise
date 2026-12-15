@@ -775,6 +775,7 @@ async function main() {
     return;
   }
   let fatal = null;
+  const policyBack = await require('./lib/policy2027Off')(prisma); // the old leave rules: the new leave policy has its own test
   try {
     await seed();
     await testStructure();
@@ -790,6 +791,7 @@ async function main() {
     fatal = e;
     check('the suite ran to the end without a crash', false, e && e.stack);
   } finally {
+    await policyBack().catch(() => {});
     if (!KEEP) {
       sec('Cleanup');
       const out = await cleanup();

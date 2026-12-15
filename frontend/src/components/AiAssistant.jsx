@@ -663,7 +663,9 @@ export default function AiAssistant() {
     } catch (err) {
       // §26 — the assistant's OWN error, word for word (e.g. the AI provider
       // refusing for want of credit), never a softened stand-in.
-      const msg = err.response?.data?.error || err.response?.data?.message
+      const gateway = err.response && (err.response.status === 504 || err.response.status === 502);
+      const msg = (which === 'assistant' && gateway ? 'That took too long to read, so it stopped. Nothing was changed (Ask only reads). Please ask again in a moment.' : null)
+        || err.response?.data?.error || err.response?.data?.message
         || (which === 'agent'
           ? 'I could not reach the app just now (it may be restarting). Nothing was changed - please try again in a moment.'
           : (err.response ? 'The AI could not answer. Please try again.' : 'The AI is not reachable right now. Please try again later.'));

@@ -111,7 +111,18 @@ function systemPrompt(factsText, voiceNote = '') {
   ].join('\n');
 }
 
+// The web server answers 504 to anything that takes more than 60 seconds, which shows the person a bare "took too long". Ask mode keeps
+// its own clock: every step is given what is left of this budget, and what cannot finish in it is said in words.
+const ASK_BUDGET_MS = 50000;
+const TOO_SLOW = 'That took too long to read, so I stopped. Nothing was changed. Please ask again in a moment - short questions about your own leave, attendance and payslips are answered at once.';
+const withinMs = (promise, ms) => new Promise((resolve, reject) => {
+  const timer = setTimeout(() => reject(Object.assign(new Error('ask budget'), { askBudget: true })), Math.max(1000, ms));
+  promise.then((v) => { clearTimeout(timer); resolve(v); }, (e) => { clearTimeout(timer); reject(e); });
+});
+
 router.post('/ask', async (req, res) => {
+  const askStarted = Date.now();
+  const left = () => ASK_BUDGET_MS - (Date.now() - askStarted);
   const message = String((req.body && req.body.message) || '').trim().slice(0, MAX_MESSAGE_CHARS);
   if (!message) return res.status(400).json({ error: 'Type a question first.' });
 
@@ -167,7 +178,7 @@ router.post('/ask', async (req, res) => {
     console.error('[ai-ask] report engine answer failed, using the usual answer:', err && err.message);
   }
   try {
-    const quick = await require('../ai/assistant/ask').tryAnswer(req.user, req.headers.authorization, message); // eslint-disable-line global-require
+    const quick = await withinMs(require('../ai/assistant/ask').tryAnswer(req.user, req.headers.authorization, message), Math.min(30000, left())); // eslint-disable-line global-require
     if (quick) {
       return res.json({
         ...quick,
@@ -179,6 +190,7 @@ router.post('/ask', async (req, res) => {
   } catch (err) {
     // eslint-disable-next-line no-console
     console.error('[ai-ask] deterministic answer failed, using the model:', err && err.message);
+    if (err && err.askBudget) return res.json({ answer: TOO_SLOW, options: [], clarify: false });
   }
 
   const limit = await limitFor(req.user);
@@ -192,9 +204,16 @@ router.post('/ask', async (req, res) => {
   // the recent user turns count too, so a follow-up ("and last month?") stays
   // in the same area.
   const question = [message, ...history.filter((m) => m.role === 'user').slice(-2).map((m) => m.content)].join(' | ');
-  const facts = await buildFacts(req.user, page, { maxChars: ai.provider() === 'claude' ? 9000 : 4500, question: topicOfFirst(message, question) });
+  let facts;
   try {
-    const raw = await ai.chat(systemPrompt(facts.text, [aiAccess.voicePromptNote(voice), apBlind ? 'RULE: this person must never be told anything about client agreements (status, steps, dates, fees, links, signing). If asked, say agreements are not part of their role.' : ''].filter(Boolean).join('\n')), [...history, { role: 'user', content: message }], ai.SCREEN_LIMIT);
+    facts = await withinMs(buildFacts(req.user, page, { maxChars: ai.provider() === 'claude' ? 9000 : 4500, question: topicOfFirst(message, question) }), Math.min(15000, left() - 12000));
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.error('[ai-ask] the facts for the model took too long:', err && err.message);
+    return res.json({ answer: TOO_SLOW, options: [], clarify: false });
+  }
+  try {
+    const raw = await ai.chat(systemPrompt(facts.text, [aiAccess.voicePromptNote(voice), apBlind ? 'RULE: this person must never be told anything about client agreements (status, steps, dates, fees, links, signing). If asked, say agreements are not part of their role.' : ''].filter(Boolean).join('\n')), [...history, { role: 'user', content: message }], { ...ai.SCREEN_LIMIT, timeoutMs: Math.max(10000, Math.min(ai.SCREEN_LIMIT.timeoutMs, left() - 3000)) });
     const { text, options } = aiAccess.splitOptions(raw);
     return res.json({
       answer: text || (options.length ? 'Which of these did you mean?' : 'I could not put an answer together for that.'),

@@ -123,10 +123,11 @@ add({
     const r = await runTool(ctx.user, 'my_leave', {});
     if (r.denied || r.notApplicable) return denied(r.denied ? 'Your role cannot read leave records.' : 'Your login has no employee record, so there is no personal leave to read.');
     if (r.error) return null;
-    // the Leave screen's own numbers where it can be read: it also fills the balance of someone who has no row yet
-    const rows = await screenBalances(ctx);
-    const onScreen = rows && rows.find((p) => p.employeeId === ctx.user.employeeId);
-    const bal = onScreen ? onScreen.balances.filter((b) => b.total != null).map((b) => ({ type: b.type, entitlement: b.total, remaining: b.remaining })) : (r.balances || []);
+    // the Leave screen's own numbers (the person's OWN balance card - not the whole company's grid, which is slow for a wide role and
+    // was the reason this question could end in a time-out): it also fills the balance of someone who has no row yet
+    const own = await ctx.reader.get('/leave/availability');
+    const ownTypes = own.ok && own.data && Array.isArray(own.data.types) ? own.data.types.filter((b) => b.limited) : null;
+    const bal = ownTypes && ownTypes.length ? ownTypes.map((b) => ({ type: b.type, entitlement: b.total, remaining: b.remaining })) : (r.balances || []);
     const text = bal.length
       ? `Your leave balance: ${bal.map((b) => `${b.type} ${b.remaining} of ${b.entitlement}`).join(', ')}. ${r.pendingCount ? `${r.pendingCount} request(s) are waiting for a decision.` : 'Nothing is waiting for a decision.'}`
       : 'There is no leave balance on your record yet.';
