@@ -257,7 +257,21 @@ function MonthSelect({ value, onChange }) {
   );
 }
 
-function BankNotCounted({ data, err }) {
+// A bank credit on no invoice that is really the SAME money as a receipt typed in by hand (no bank line linked): same amount, within 5 days.
+// It would be counted twice, so it is left out of the Received total (founder 2026-12-16: "edhii akkadaa nunchii petav").
+function creditsCounted(bankNot, payments) {
+  if (!bankNot) return { sum: 0, lines: [] };
+  const free = (payments || []).filter((p) => !p.bankTxnId && Number(p.amount) > 0).map((p) => ({ a: Number(p.amount), t: Date.parse(p.date), used: false }));
+  const lines = (bankNot.lines || []).filter((l) => l.counted).map((l) => {
+    const t = Date.parse(l.date);
+    const hit = free.find((f) => !f.used && Math.abs(f.a - l.amount) < 1 && Math.abs(f.t - t) <= 5 * 86400000);
+    if (hit) hit.used = true;
+    return { ...l, dup: !!hit };
+  });
+  return { sum: lines.filter((l) => !l.dup).reduce((x, l) => x + l.amount, 0), lines };
+}
+
+function BankNotCounted({ data, err, payments }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -269,7 +283,7 @@ function BankNotCounted({ data, err }) {
           <b>Bank Money in, all credits of the period: {money2(data.moneyIn)}</b><br />
           <b>{money2(data.total)}</b> in {data.count} bank credit{data.count === 1 ? '' : 's'} (all banks, {fmtD(data.from)} to {fmtD(data.to)}) on no invoice; <b>{money2(data.counted)}</b> of it is counted in Received (not filed as a loan / transfer):
           <ul>{Object.entries(data.byWhy).sort((x, y) => y[1] - x[1]).map(([why, amt]) => <li key={why}>{why}: <b>{money2(amt)}</b></li>)}</ul>
-          <ul>{data.lines.map((l) => <li key={l.id}>{fmtD(l.date)} · <b>{money2(l.amount)}</b> · {l.client ? `${l.client} · ` : ''}{l.description} · <span className="inv-paidwarn">{l.why}{l.counted ? ' · counted' : ''}</span></li>)}</ul>
+          <ul>{(() => { const dups = new Set(creditsCounted(data, payments).lines.filter((x) => x.dup).map((x) => x.id)); return data.lines.map((l0) => { const l = { ...l0, dup: dups.has(l0.id) }; return (<li key={l.id}>{fmtD(l.date)} · <b>{money2(l.amount)}</b> · {l.client ? `${l.client} · ` : ''}{l.description} · <span className="inv-paidwarn">{l.why}{l.dup ? ' · NOT counted: same money as a receipt typed in by hand' : (l.counted ? ' · counted' : '')}</span></li>); }); })()}</ul>
           {data.count > data.lines.length && <em>Showing the biggest {data.lines.length}.</em>}
         </div>
       )}
@@ -1332,24 +1346,24 @@ export default function Invoices() {
                   const banked = inPeriod ? sumOf(inPeriod.filter((p) => p.bankTxnId), (p) => p.amount) : sumOf(rows, bankedOf);
                   const unbanked = inPeriod ? sumOf(inPeriod.filter((p) => !p.bankTxnId), (p) => p.amount) : totals.received - banked;
                   const bankOnly = inPeriod ? bankOnlyMoney(paidRows, period.from, period.to) : { noEntry: 0, gap: 0 };
-                  const onNoInvoice = inPeriod && bankNot ? Number(bankNot.counted || 0) : 0;
+                  const onNoInvoice = inPeriod && bankNot ? creditsCounted(bankNot, paidRows.flatMap((r) => r.payments || [])).sum : 0;
                   const bankOnlyTotal = bankOnly.noEntry + bankOnly.gap + onNoInvoice;
                   const headline = inPeriod ? sumOf(inPeriod, (p) => p.amount) + bankOnlyTotal : totals.received;
                   return (
                     <>
                       <strong data-testid="inv-banked">{money2(headline + (extra > 0.5 ? extra : 0))}</strong>
-                      {bankOnlyTotal > 0.5 && <em className="inv-tdssplit" data-testid="inv-bankonly">Payment entries {money2(headline - bankOnlyTotal)} · <b className="inv-paidwarn">bank money with no payment entry on an invoice yet {money2(bankOnlyTotal - onNoInvoice)}</b>{onNoInvoice > 0.5 && <> · <b className="inv-paidwarn">bank credits on no invoice at all {money2(onNoInvoice)}</b></>}</em>}
+                      {bankOnlyTotal > 0.5 && <em className="inv-tdssplit" data-testid="inv-bankonly">Payment entries {money2(headline - bankOnlyTotal)}{bankOnlyTotal - onNoInvoice > 0.5 && <> · <b className="inv-paidwarn">bank money with no payment entry on an invoice yet {money2(bankOnlyTotal - onNoInvoice)}</b></>}{onNoInvoice > 0.5 && <> · <b className="inv-paidwarn">bank credits on no invoice at all {money2(onNoInvoice)}</b></>}</em>}
                       {extra > 0.5 && <em className="inv-tdssplit" data-testid="inv-extra">On these invoices {money2(banked)} · <b className="inv-paidwarn">Extra received, on no invoice: − {money2(extra)}</b></em>}
                       {unbanked > 0.5 && <em className="inv-tdssplit" data-testid="inv-unbanked">With a bank line <b>{money2(banked)}</b> · <b className="inv-paidwarn">no bank line {money2(unbanked)}</b> <NoBankList rows={rows} amount={unbanked} /></em>}
                     </>
                   );
                 })()}
                 {bankNot && <em className="inv-tdssplit" data-testid="inv-moneyin">Bank Money in (every credit, all banks): <b>{money2(bankNot.moneyIn)}</b></em>}
-                {periodOn(period) && canBankView && <BankNotCounted data={bankNot} err={bankNotErr} />}
+                {periodOn(period) && canBankView && <BankNotCounted data={bankNot} err={bankNotErr} payments={paidRows.flatMap((r) => r.payments || [])} />}
                 {/* founder 2026-12-04: the card above counts by INVOICE date; this counts by the day the money came, whatever the invoice's date */}
                 {periodOn(period) && (() => {
                   const came = sumOf(paidRows.flatMap((r) => r.payments || []).filter((p) => String(p.date) >= String(period.from) && String(p.date) <= String(period.to)), (p) => p.amount);
-                  return <em className="inv-tdssplit" data-testid="inv-came">Money that came in between these dates (older invoices too): <b>{money2(came + (bankNot ? Number(bankNot.counted || 0) : 0) + bankOnlyMoney(paidRows, period.from, period.to).noEntry + bankOnlyMoney(paidRows, period.from, period.to).gap + sumOf(extraLines.filter((b) => String(b.date) >= String(period.from) && String(b.date) <= String(period.to)), (b) => b.extra))}</b></em>;
+                  return <em className="inv-tdssplit" data-testid="inv-came">Money that came in between these dates (older invoices too): <b>{money2(came + (bankNot ? creditsCounted(bankNot, paidRows.flatMap((r) => r.payments || [])).sum : 0) + bankOnlyMoney(paidRows, period.from, period.to).noEntry + bankOnlyMoney(paidRows, period.from, period.to).gap + sumOf(extraLines.filter((b) => String(b.date) >= String(period.from) && String(b.date) <= String(period.to)), (b) => b.extra))}</b></em>;
                 })()}
                 <em className="inv-tdssplit"><b>Including GST</b> · the amount that came in, after the client cut TDS. TDS is not cut from it again.</em>
                 <em className="inv-tdssplit">TDS cut {money2(sumOf(rows.filter((x) => x.received > 0), (x) => x.tds))}</em>
