@@ -43,7 +43,7 @@ const REFERENCE_SUBTITLE = "Standard Package reference structure — an illustra
 // Live preview of the Standard Package rules (backend utils/salaryRules.js) for
 // a monthly CTC. The server does the arithmetic so there is one copy of the
 // rules; the call is debounced while the user types.
-function useStructurePreview(monthlyCtc, bonus) {
+function useStructurePreview(monthlyCtc, bonus, esi) {
   const [b, setB] = useState(null);
   const seq = useRef(0);
   useEffect(() => {
@@ -51,12 +51,13 @@ function useStructurePreview(monthlyCtc, bonus) {
     const t = setTimeout(() => {
       const q = new URLSearchParams({ monthlyCtc: String(Number(monthlyCtc) || 0) });
       if (bonus !== '' && bonus != null) q.set('bonus', String(Number(bonus) || 0));
+      if (esi === 'yes' || esi === 'no') q.set('esi', esi); // the person's own ESI choice: the company ESI sits inside the CTC only when ESI applies
       api.get(`/payroll/reference-structure?${q}`)
         .then((res) => { if (n === seq.current) setB(res.data); })
         .catch(() => { if (n === seq.current) setB(null); });
     }, 220);
     return () => clearTimeout(t);
-  }, [monthlyCtc, bonus]);
+  }, [monthlyCtc, bonus, esi]);
   return b;
 }
 
@@ -165,7 +166,7 @@ function StructureEditor({ row, defaultBonus, onClose, onSaved }) {
     }).catch(() => setHistory({ versions: [] }));
   }, [row.employeeId]);
   const touched = useRef(false); // becomes true once HR changes CTC or bonus
-  const preview = useStructurePreview(ctc, bonus);
+  const preview = useStructurePreview(ctc, bonus, esi);
 
   // A new CTC (or bonus) refills every component from the rules; HR's edits
   // are cleared, because they were edits of the old figures.
@@ -197,7 +198,6 @@ function StructureEditor({ row, defaultBonus, onClose, onSaved }) {
   live.valid = live.special >= 0;
   const monthly = Math.round(Number(ctc) || 0);
   const isCustom = mode === 'Package' && !!structureId && structureId !== 'standard';
-  const mismatch = !isCustom && mode === 'Package' && monthly > 0 && live.ctcCheck !== monthly;
   const saved = history?.custom || null;
   const deleted = saved && !structures.some((t) => t.id === saved.structureId) ? saved : null;
   const esiChoice = esi === 'yes' ? true : esi === 'no' ? false : null;
@@ -207,7 +207,7 @@ function StructureEditor({ row, defaultBonus, onClose, onSaved }) {
   const takeBody = JSON.stringify({
     basic: live.basic, hra: live.hra, bonus: live.bonus, specialAllowance: live.special, conveyance: (!saved && Number(s?.conveyance)) || 0,
     employeePf: live.employeePf, employerPf: live.employerPf, professionalTax: live.professionalTax, gratuity: live.gratuity,
-    esiApplicable: esiChoice, tds, otherDeductions: other, effectiveFrom,
+    esiApplicable: esiChoice, tds, otherDeductions: other, effectiveFrom, monthlyCtc: monthly,
   });
   useEffect(() => {
     const n = ++takeSeq.current;
@@ -220,6 +220,9 @@ function StructureEditor({ row, defaultBonus, onClose, onSaved }) {
     return () => clearTimeout(t);
   }, [takeBody, mode, isCustom]);
   // The figures of the chosen extra structure for the typed CTC, worked out by the server.
+  // What the typed pieces add up to as a monthly CTC: the server's figure, which counts the company ESI when it is inside the CTC (from 2026-12-15).
+  const sumNow = takeHome && takeHome.ctcCheck != null ? takeHome.ctcCheck : live.ctcCheck;
+  const mismatch = !isCustom && mode === 'Package' && monthly > 0 && sumNow !== monthly;
   const [customPreview, setCustomPreview] = useState(null);
   const previewSeq = useRef(0);
   useEffect(() => {
@@ -352,7 +355,7 @@ function StructureEditor({ row, defaultBonus, onClose, onSaved }) {
             </div>
             {mismatch && (
               <div className="notice amber" style={{ marginTop: 10 }}>
-                <span>The components add up to {inr(live.ctcCheck)} a month, not the {inr(monthly)} CTC entered. Adjust Special Allowance, or re-enter the CTC to refill everything.</span>
+                <span>The components add up to {inr(sumNow)} a month, not the {inr(monthly)} CTC entered. Adjust Special Allowance, or re-enter the CTC to refill everything.</span>
               </div>
             )}
           </div>

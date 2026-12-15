@@ -26,7 +26,7 @@ const { withoutSystemAccounts } = require('../utils/systemAccounts');
 const { monthLabel } = require('../utils/attendanceMath');
 const { can } = require('../utils/permissions');
 const {
-  computeStructure, structureFromRow, PT_SLAB, PT_STATE, DEFAULT_RULES, rulesFrom,
+  computeStructure, structureFromRow, PT_SLAB, PT_STATE, DEFAULT_RULES, rulesFrom, ctcSum,
 } = require('../utils/salaryRules');
 const { renderPayslip } = require('../utils/payslipPdf');
 // Payroll -> Accounts (SPEC B): versioned structures, the per-employee engine.
@@ -161,8 +161,9 @@ router.get('/reference-structure', requirePerm(null, 'hrms', 'Payroll & Compensa
     ? Number(req.query.monthlyCtc)
     : (req.query.ctc != null && req.query.ctc !== '' ? Number(req.query.ctc) / 12 : 25000);
   const bonus = req.query.bonus != null && req.query.bonus !== '' ? Number(req.query.bonus) : undefined;
-  const b = computeStructure(Number.isFinite(monthly) ? monthly : 0, cfg, { bonus });
-  res.json(withOwnCuts(b, fullMonth(versionOf(b), await cutsPolicy())));
+  const esiApplicable = req.query.esi === 'yes' ? true : (req.query.esi === 'no' ? false : null); // the person's own ESI choice (editor)
+  const b = computeStructure(Number.isFinite(monthly) ? monthly : 0, cfg, { bonus, esiApplicable });
+  res.json(withOwnCuts(b, fullMonth(versionOf(b, { esiApplicable }), await cutsPolicy())));
 });
 
 // The caller's OWN salary structure — the employee's side of Payroll &
@@ -195,7 +196,9 @@ function withOwnCuts(breakup, p) {
     otherDeductions: p.otherDeductions, otherExtra: Math.max(0, p.otherDeductions - named),
     deductions: p.pfEmployee + p.esiEmployee + p.professionalTax + p.tds + p.otherDeductions,
     net: p.netPay,
-    ctcCheck: p.grossPay + (Number(breakup.employerPf) || 0) + (Number(breakup.gratuity) || 0),
+    // the CTC these pieces make: the company ESI is inside it from 2026-12-15 (older records keep it outside)
+    esiEmployer: p.esiEmployer,
+    ctcCheck: ctcSum({ monthlyCtc: breakup.monthlyCtc, gross: p.grossPay, employerPf: breakup.employerPf, gratuity: breakup.gratuity, esiEmployer: p.esiEmployer }),
   };
 }
 
@@ -218,6 +221,7 @@ router.post('/take-home-preview', requirePerm(null, 'hrms', 'Payroll & Compensat
   const typed = {
     basic: n(b.basic), hra: n(b.hra), bonus: n(b.bonus), special: n(b.specialAllowance), conveyance: n(b.conveyance),
     employeePf: n(b.employeePf), employerPf: n(b.employerPf), professionalTax: n(b.professionalTax), gratuity: n(b.gratuity),
+    monthlyCtc: n(b.monthlyCtc), // the CTC typed in the editor, so the preview can show the pieces reaching it
   };
   const version = versionOf(typed, {
     tds: b.tds === '' || b.tds === null || b.tds === undefined ? null : n(b.tds),

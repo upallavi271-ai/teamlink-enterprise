@@ -8,7 +8,8 @@
 //   Bonus             = a fixed monthly amount, bonusFixedMonthly     (₹1,000)
 //   Employer PF       = employerPfPctOfBasic % of Basic (monthly cap) (12%)
 //   Gratuity          = gratuityPctOfBasic % of Basic, rounded        (4.81%)
-//   Special Allowance = CTC − (Basic + HRA + Bonus + Employer PF + Gratuity)
+//   Special Allowance = CTC − (Basic + HRA + Bonus + Employer PF + Gratuity + company ESI)
+//                       (the company ESI, 3.25%, is inside the CTC when ESI applies: since 2026-12-15)
 //   Gross             = Basic + HRA + Bonus + Special Allowance
 //   Employee PF       = employeePfPctOfBasic % of Basic (monthly cap) (12%)
 //   PT                = the professional-tax slab below, on Gross
@@ -69,8 +70,34 @@ function capped(value, cap) {
   return cap > 0 ? Math.min(value, cap) : value;
 }
 
+// THE COMPANY ESI IS PART OF THE CTC (founder 2026-12-15: a cost to the company above the CTC is a mistake). The CTC minus company PF
+// and gratuity is `gross0`; when ESI applies (same test as before: gross0 within the ESI ceiling, or the person's own Yes / No) the
+// gross is lowered so that gross + company ESI = gross0, with the ESI worked out on the lowered gross, rounded up like ESIC does.
+function esiInsideCtc(gross0, cfg, esiApplicable) {
+  const enabled = cfg ? cfg.esiEnabled !== false : true;
+  const ceiling = Number(cfg && cfg.esiGrossCeiling != null ? cfg.esiGrossCeiling : 21000);
+  const on = esiApplicable === true || esiApplicable === false ? esiApplicable : (enabled && gross0 > 0 && gross0 <= ceiling);
+  if (!on || !(gross0 > 0)) return { gross: gross0, esiEmployer: 0 };
+  const rPct = Number(cfg && cfg.esiEmployerPct != null ? cfg.esiEmployerPct : 3.25);
+  const er = (g) => Math.ceil(Math.round(g * rPct) / 100);
+  let x = Math.floor(gross0 / (1 + rPct / 100));
+  while (x + er(x) < gross0 && x + 1 + er(x + 1) <= gross0) x += 1;
+  while (x > 0 && x + er(x) > gross0) x -= 1;
+  return { gross: x, esiEmployer: er(x) };
+}
+
+// What the pieces of a stored salary add up to as a monthly CTC: gross + company PF + gratuity, and the company ESI too when the
+// record has it inside its CTC (it then reaches the CTC to within a rupee). Records from before 2026-12-15 keep the ESI outside.
+function ctcSum({ monthlyCtc, gross, employerPf, gratuity, esiEmployer }) {
+  const base = (Number(gross) || 0) + (Number(employerPf) || 0) + (Number(gratuity) || 0);
+  const esi = Number(esiEmployer) || 0;
+  const m = Number(monthlyCtc) || 0;
+  return esi > 0 && m > 0 && Math.abs(base + esi - m) <= 1 ? m : base;
+}
+
 // monthlyCtc → the full structure. `opts.bonus` overrides the configured bonus
-// for this one computation (the reference card's Bonus field).
+// for this one computation (the reference card's Bonus field). `opts.esiApplicable`
+// is the person's own ESI Yes / No (null or absent = automatic).
 function computeStructure(monthlyCtc, cfg, opts = {}) {
   const r = rulesFrom(cfg);
   const ctc = Math.max(0, Math.round(Number(monthlyCtc) || 0));
@@ -79,7 +106,9 @@ function computeStructure(monthlyCtc, cfg, opts = {}) {
   const bonus = Math.round(num(opts.bonus, r.bonusFixedMonthly));
   const employerPf = Math.round(capped(basic * (r.employerPfPctOfBasic / 100), r.employerPfMonthlyCap));
   const gratuity = Math.round(basic * (r.gratuityPctOfBasic / 100));
-  const special = ctc - (basic + hra + bonus + employerPf + gratuity);
+  const inside = esiInsideCtc(ctc - employerPf - gratuity, cfg, opts.esiApplicable);
+  const special = inside.gross - (basic + hra + bonus);
+  const esiEmployer = inside.esiEmployer;
   const gross = basic + hra + bonus + special;
   const employeePf = Math.round(capped(basic * (r.employeePfPctOfBasic / 100), r.employeePfMonthlyCap));
   const professionalTax = professionalTaxFor(gross);
@@ -90,8 +119,8 @@ function computeStructure(monthlyCtc, cfg, opts = {}) {
     annualCtc: ctc * 12,
     basic, hra, bonus, special, gross,
     employeePf, professionalTax, deductions, net,
-    employerPf, gratuity,
-    ctcCheck: gross + employerPf + gratuity,
+    employerPf, gratuity, esiEmployer,
+    ctcCheck: ctcSum({ monthlyCtc: ctc, gross, employerPf, gratuity, esiEmployer }), // the ESI rounds up, so a rupee can stay unspent: still the CTC
     // A CTC too small to carry the fixed pieces leaves Special negative; the
     // screens show it rather than silently inventing money.
     valid: special >= 0,
@@ -117,12 +146,12 @@ function structureFromRow(ss) {
     annualCtc: Number(ss.ctc) || 0,
     basic, hra, bonus, special, gross,
     employeePf, professionalTax, deductions, net: gross - deductions,
-    employerPf, gratuity,
-    ctcCheck: gross + employerPf + gratuity,
+    employerPf, gratuity, esiEmployer: Number(ss.esiEmployer) || 0,
+    ctcCheck: ctcSum({ monthlyCtc, gross, employerPf, gratuity, esiEmployer: ss.esiEmployer }),
     valid: special >= 0,
   };
 }
 
 module.exports = {
-  PT_SLAB, PT_STATE, DEFAULT_RULES, professionalTaxFor, computeStructure, structureFromRow, rulesFrom,
+  PT_SLAB, PT_STATE, DEFAULT_RULES, professionalTaxFor, computeStructure, structureFromRow, rulesFrom, ctcSum,
 };

@@ -133,7 +133,7 @@ function buildComponents({ payMode, annualCtc, bonus, overrides = {}, stipend, c
       esiEmployee: 0, esiEmployer: 0,
     });
   } else {
-    const b = computeStructure((Number(annualCtc) || 0) / 12, cfg, { bonus });
+    const b = computeStructure((Number(annualCtc) || 0) / 12, cfg, { bonus, esiApplicable }); // company ESI inside the CTC (2026-12-15)
     Object.assign(out, {
       ctc: Number(annualCtc) || 0, stipend: 0,
       basic: b.basic, hra: b.hra, bonus: b.bonus, specialAllowance: b.special,
