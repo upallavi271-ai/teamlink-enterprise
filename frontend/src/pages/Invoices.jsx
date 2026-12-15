@@ -470,7 +470,7 @@ function PaidInMonth({ rows, period }) {
     <div className="inv-badge inv-badge-wide" data-testid="inv-paidmonth">
       <span>Received from clients (all clients; the filters do not apply) in <MonthSelect value={month} onChange={setPicked} /></span>
       <strong data-testid="inv-received-from-clients">Received from clients · {money2(receivedAll)}</strong>
-      <em className="inv-tdssplit">{clients.length} client{clients.length === 1 ? '' : 's'} paid on invoices {money2(total)}{monthRec && monthRec.total - total > 0.5 ? <> · <b className="inv-paidwarn">{money2(monthRec.total - total)} more is bank money from clients with no payment entry on an invoice yet</b></> : null}</em>
+      <em className="inv-tdssplit">{clients.length} client{clients.length === 1 ? '' : 's'} paid on invoices {money2(total)}</em>
       <em className="inv-tdssplit">{count} payment{count === 1 ? '' : 's'} received in the month{clients.length > 0 && <> · <button type="button" className="link-btn" onClick={() => setOpen((o) => !o)}>{open ? 'Hide the list' : 'Who paid how much'}</button></>}</em>
       {allMonths && allMonths.rows && (
         <div className="inv-paidclient" data-testid="inv-all-months">
