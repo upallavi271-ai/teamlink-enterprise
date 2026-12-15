@@ -42,8 +42,13 @@
    and the tables' top scrollbar sticks right under the app's top bar.) */
 .oe-lg-bar2{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
 .oe-lg-bar2 .oe-lg-count{flex:1 1 auto}
-@media (min-width:1200px){.ofk{grid-template-columns:repeat(8,minmax(0,1fr))}}
+@media (min-width:1200px){.ofk{grid-template-columns:repeat(6,minmax(0,1fr))}}
 .ofk-v.mono{white-space:normal;overflow-wrap:anywhere;font-size:12.5px}
+/* founder 2026-12-16: the cards cut the amounts ("₹84,…") and broke the words letter by letter - 6 to a row, the amount shows whole (wraps, never cut),
+   and the one box that carries the invoice lines takes two places so its lines fit. */
+.ofk-v{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+.ofk-big{grid-column:span 2}
+.ofk-x{word-break:normal;overflow-wrap:normal;font-size:12px}
 
 /* The several-at-once lists (Category / Vendor / Payment mode) FLOAT over the filters here (founder 2026-12-03: opening
    one pushed the whole grid apart - MultiPick opens in the page by default, and this grid lines up by its bottom). */

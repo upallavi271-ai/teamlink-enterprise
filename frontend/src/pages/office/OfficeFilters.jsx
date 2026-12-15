@@ -322,7 +322,7 @@ export function OfficeCards({
         return x.go ? (
           <button type="button" key={x.k} role="listitem" className={`ofk-i ofk-go${x.tone ? ` ${x.tone}` : ''}`} onClick={x.go} title={x.t || 'Show these bills in the table'}>{body}</button>
         ) : (
-          <div key={x.k} role="listitem" className={`ofk-i${x.tone ? ` ${x.tone}` : ''}`} title={x.t}>{body}</div>
+          <div key={x.k} role="listitem" className={`ofk-i${x.tone ? ` ${x.tone}` : ''}${x.big ? ' ofk-big' : ''}`} title={x.t}>{body}</div>
         );
       })}
       {!plain && <BalanceCard label="In the GST portal" value={balances?.gst ?? null} portalName="GST portal" canEdit={canManage} onSave={(v) => onSaveBalance({ gst: v })} />}
