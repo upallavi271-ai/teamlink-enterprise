@@ -604,7 +604,7 @@ function DashboardOverview({ canRun, isAdmin, goTab }) {
   const payMonthName = (m) => new Date(`${m}-01T00:00:00Z`).toLocaleString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
   const wfhCard = wfh ? [{
     value: wfh.people, label: 'Work from home', open: wfhOpen, onClick: () => setWfhOpen((o) => !o),
-    hint: !wfh.people ? 'Nobody in these pay months' : wfh.calculated ? `Net pay ${inr(wfh.net)}` : 'Salary not calculated yet',
+    hint: !wfh.people ? 'Nobody in these pay months' : wfh.calculated ? `Gross ${inr(wfh.gross)} · Net ${inr(wfh.net)}` : 'Salary not calculated yet',
   }] : [];
 
   const cb = (key, label) => (
@@ -632,6 +632,7 @@ function DashboardOverview({ canRun, isAdmin, goTab }) {
         <InsightsPanel
           module="payroll"
           storageKey="tl_range_payroll"
+          multiDepartment
           onData={(d) => setWfh((d && d.wfh) || null)}
           extraTiles={[{
             value: fnf.length, label: 'F&F Requests (all)', open: !!fnfOpen, onClick: () => toggleFnf('All'),
@@ -643,6 +644,16 @@ function DashboardOverview({ canRun, isAdmin, goTab }) {
               <PanelHead title={`Work from home (${wfh.people})`}>
                 <button type="button" className="btn btn-sm" onClick={() => setWfhOpen(false)}>Close</button>
               </PanelHead>
+              {wfh.all && wfh.rows.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 28, margin: '2px 0 12px' }} data-testid="wfh-split">
+                  {[['All employees', wfh.all.people, wfh.all.gross, wfh.all.net], ['Work from home', wfh.people, wfh.gross, wfh.net], ['Everyone else', wfh.all.restPeople, wfh.all.restGross, wfh.all.restNet]].map(([label, n, gross, net]) => (
+                    <div key={label}>
+                      <div className="small-muted">{label} ({n})</div>
+                      <div>Gross <b>{inr(gross)}</b> · Net <b>{inr(net)}</b></div>
+                    </div>
+                  ))}
+                </div>
+              )}
               {wfh.rows.length === 0 ? <EmptyMini>Nobody was on work from home in these pay months.</EmptyMini> : (
                 <div className="tbl-wrap">
                   <table>
@@ -665,6 +676,7 @@ function DashboardOverview({ canRun, isAdmin, goTab }) {
                   </table>
                 </div>
               )}
+              {wfh.rows.length > 0 && <div className="small-muted" style={{ marginTop: 8 }}>The people on the work-from-home list show in every pay month that holds their pay, also before their first day. Days from home count only from that day. These people are still inside the other boxes above. Gross and Net here are from the payslip, or from the calculated salary where no payslip is out yet.</div>}
             </Panel>
           )}
           {fnfOpen && (

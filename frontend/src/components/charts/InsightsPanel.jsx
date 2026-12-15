@@ -19,6 +19,7 @@
 import { useEffect, useState } from 'react';
 import sharedGet from '../../utils/sharedGet';
 import Combo from '../Combo.jsx';
+import MultiPick from '../MultiPick.jsx';
 import DateRangePicker, { useDateRange, rangeParams } from '../DateRangePicker.jsx';
 import ExportMenu from '../ExportMenu.jsx';
 import { StatRow } from '../proto.jsx';
@@ -39,6 +40,7 @@ export default function InsightsPanel({
   belowTiles,
   only,
   onData,
+  multiDepartment = false, // the department box takes several at once (the Payroll Dashboard; the value is one string, "IT|HR")
   exportModule,
   exportFormats,
   title,
@@ -58,7 +60,7 @@ export default function InsightsPanel({
   const query = {
     ...rangeParams(range),
     ...(dept ? { department: dept } : {}),
-    ...(dept && team ? { team } : {}),
+    ...(dept && team && !dept.includes('|') ? { team } : {}),
     ...(mine ? { mine: '1' } : {}),
     ...(params || {}),
   };
@@ -94,13 +96,19 @@ export default function InsightsPanel({
         <div className="tlc-filters filter-row">
           {title && <b style={{ fontSize: 13.5, marginRight: 4 }}>{title}</b>}
           <DateRangePicker value={ownRange} onChange={setOwnRange} period={data && data.period} />
-          {data && !data.self && (data.departments || []).length > 1 && hostDepartment === undefined && (
+          {data && !data.self && (data.departments || []).length > 1 && hostDepartment === undefined && multiDepartment && (
+            <span style={{ minWidth: 230 }} title="Department">
+              <MultiPick bulk value={department ? department.split('|') : []} onChange={(v) => setDepartment(v.join('|'))} placeholder="All departments" searchPlaceholder="Type a department"
+                options={data.departments.map((d) => ({ value: d, label: d }))} />
+            </span>
+          )}
+          {data && !data.self && (data.departments || []).length > 1 && hostDepartment === undefined && !multiDepartment && (
             <Combo value={department} onChange={(e) => setDepartment(e.target.value)} title="Department">
               <option value="">All departments</option>
               {data.departments.map((d) => <option key={d} value={d}>{d}</option>)}
             </Combo>
           )}
-          {data && dept && (data.teams || []).length > 0 && (
+          {data && dept && !dept.includes('|') && (data.teams || []).length > 0 && (
             <Combo value={team} onChange={(e) => setTeam(e.target.value)} title="Team">
               <option value="">All teams</option>
               {data.teams.map((t) => <option key={t} value={t}>{t}</option>)}
@@ -122,7 +130,7 @@ export default function InsightsPanel({
       {error && <div className="notice red tlc-err">{error}</div>}
       {data && standalone && (
         <div className="tlc-scope">
-          Showing {data.scope}{data.period ? ` · ${data.period.label}` : ''}{dept ? ` · ${dept}` : ''}
+          Showing {data.scope}{data.period ? ` · ${data.period.label}` : ''}{dept ? ` · ${dept.split('|').join(', ')}` : ''}
         </div>
       )}
       {!data && !error && <div className="small-muted">Loading…</div>}

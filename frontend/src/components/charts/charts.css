@@ -218,3 +218,11 @@ button.tlk-dl-row:hover{background:var(--tlc-track)}
 .tlk-progress{display:flex;flex-direction:column;gap:4px;min-width:0}
 .tlk-pg-head{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--tlc-ink2)}
 .tlk-pg-head b{color:var(--tlc-ink);font-variant-numeric:tabular-nums}
+
+/* the several-at-once department box in the filter row: its list floats under the box (the row does not grow) and the tick boxes keep their own size */
+.tlc-filters:has(.mpk){position:relative;z-index:20}
+.tlc-filters .mpk{position:relative}
+.tlc-filters .mpk-panel{position:absolute;left:0;top:100%;z-index:60;width:max(100%,270px);box-shadow:var(--shadow-md,0 8px 24px rgba(0,0,0,.12))}
+.tlc-filters .mpk input[type=checkbox]{width:16px;height:16px;min-height:0;padding:0;margin:0}
+.tlc-filters .mpk .mpk-search{height:34px}
+.tlc-filters .mpk-opt{min-height:32px}

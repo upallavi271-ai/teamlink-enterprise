@@ -60,6 +60,8 @@ const MAX_DAY_RANGE = 366; // attendance / hours are computed day by day
 const round1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
 const ymd = (v) => (v ? new Date(v).toISOString().slice(0, 10) : '');
 const str = (v) => (v === undefined || v === null ? '' : String(v).trim());
+// ?department can name several departments, written "IT|HR" (the Payroll Dashboard's department picker); one stays a plain name
+const deptIs = (v) => { const list = String(v || '').split('|').map((d) => d.trim()).filter(Boolean); return list.length > 1 ? { in: list } : list[0]; };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 class HttpError extends Error {
@@ -146,7 +148,7 @@ async function scopedEmployees(req, reach, { activeOnly = false } = {}) {
   if (!reach.self) and.push(NOT_SYSTEM_EMPLOYEE); // Super Admin is not headcount
   if (reach.self) and.push({ id: reach.self });
   const dept = str(req.query.department);
-  if (dept) and.push({ department: dept });
+  if (dept) and.push({ department: deptIs(dept) });
   const asked = str(req.query.employeeId);
   if (asked) {
     const e = await prisma.employee.findFirst({ where: { AND: [{ id: asked }, employeeWhere(req.user)] }, select: { id: true } });
@@ -178,7 +180,7 @@ async function departmentOptions(req, reach) {
 function employeeFilter(req, reach) {
   const and = [];
   if (reach.self) and.push({ employeeId: reach.self });
-  if (str(req.query.department)) and.push({ employee: { department: str(req.query.department) } });
+  if (str(req.query.department)) and.push({ employee: { department: deptIs(str(req.query.department)) } });
   if (str(req.query.employeeId)) and.push({ employeeId: str(req.query.employeeId) });
   return and;
 }
@@ -589,7 +591,7 @@ async function payrollInsights(req, reach, period) {
   let wfh;
   if (desk && desk.where && period) {
     const where = [desk.where];
-    if (str(req.query.department)) where.push({ department: str(req.query.department) });
+    if (str(req.query.department)) where.push({ department: deptIs(str(req.query.department)) });
     if (str(req.query.employeeId)) where.push({ id: str(req.query.employeeId) });
     wfh = await require('../utils/payrollWfh').summary(prisma, { period, where, cfg: await hrConfig() });
   }
