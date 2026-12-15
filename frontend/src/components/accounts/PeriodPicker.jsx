@@ -165,6 +165,14 @@ export default function PeriodPicker({
     if (!next.from && !next.to) { setOwn(false); send({ ...ALL_TIME }); return; }
     if (whole(next.from) && whole(next.to) && next.from <= next.to) send({ from: next.from, to: next.to, preset: 'custom' });
   };
+  // founder 2026-12-16: "ee calender loo month select chesukuney lagaa ledhu" - any one month, picked from a month box
+  const monthNow = whole(vFrom) && whole(vTo) && vFrom.slice(0, 7) === vTo.slice(0, 7) && vFrom.slice(8) === '01' && Number(vTo.slice(8)) === lastDay(Number(vTo.slice(0, 4)), Number(vTo.slice(5, 7)) - 1) ? vFrom.slice(0, 7) : '';
+  const pickMonth = (ym) => {
+    if (!/^\d{4}-\d{2}$/.test(ym) || ym < '2000-01') return;
+    const y = Number(ym.slice(0, 4)); const m = Number(ym.slice(5, 7));
+    setOwn(false);
+    send({ from: `${ym}-01`, to: `${ym}-${pad(lastDay(y, m - 1))}`, preset: 'custom' });
+  };
   const problem = whole(draft.from) && whole(draft.to) ? dateProblem(draft.from, draft.to) : '';
 
   return (
@@ -183,6 +191,10 @@ export default function PeriodPicker({
         </span>
         {(problem || half) && <span className="tlpp-note" role="status">{problem || (draft.from ? 'Pick the To date' : 'Pick the From date')}</span>}
       </span>
+      <label className="tlpp-f tlpp-month">
+        <span className="tlpp-cap">Month</span>
+        <input type="month" aria-label="Pick a month" value={monthNow} onChange={(e) => pickMonth(e.target.value)} />
+      </label>
       {applyOpts.length > 0 && (
         <label className="tlpp-f tlpp-apply">
           <span className="tlpp-cap">Date applies to</span>
