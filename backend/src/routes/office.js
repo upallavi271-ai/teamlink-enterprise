@@ -2124,7 +2124,7 @@ router.get('/paid-from', async (req, res) => {
     id: r.id, expenseCode: r.expenseCode, expenseDate: r.expenseDate, category: r.category, vendor: vendorLabel(r) || null, description: r.description || null,
     paymentMode: r.paymentMode || null, amount: r.net, paid: ['PAID', 'REIMBURSED'].includes(r.approvalStatus), paidByPerson: r.paidByPerson || null, settledOn: r.personSettledOn || null,
   }));
-  res.json({ period: scope.range.label, rows, cardTotal: ROUND(scope.inPeriod.filter(cardByOffice).reduce((s, r) => s + Number(r.net || 0), 0)) });
+  res.json({ period: scope.range.label, from: scope.range.all ? null : scope.range.from, to: scope.range.all ? null : scope.range.to, rows, cardTotal: ROUND(scope.inPeriod.filter(cardByOffice).reduce((s, r) => s + Number(r.net || 0), 0)) });
 });
 
 router.get('/due-dates', async (req, res) => {

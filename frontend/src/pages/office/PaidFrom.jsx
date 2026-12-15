@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import api from '../../api';
 import Modal from '../../components/Modal.jsx';
 import { money2, fmtD, isSender } from './officeUtil';
+import { OWN_NAME, OWN_SIDE } from '../bank/ownLine.js';
 
 const OFFICE = 'TeamLink accounts';
 const R = (n) => Math.round(n * 100) / 100;
@@ -19,6 +20,9 @@ export const accountOf = (r) => {
 };
 const payee = (r) => r.vendor || r.category || 'Not named';
 const MAIN = ['Purna', 'Chitturi Vasu', OFFICE];
+// Founder 2026-12-15: when and how much TeamLink paid each of them, from the bank statement. The bank prints the person's
+// name its own way ("Koti Purna Chandra S", "Chitturi Vasudeva Ra").
+const BANK_NAME = { Purna: /\bpurna/i, 'Chitturi Vasu': /vasudev|\bvasu\b/i };
 
 function Figure({ label, value, sub }) {
   return (
@@ -31,6 +35,25 @@ export default function PaidFrom({ period, reloadKey, canManage, onAdd, onEdit, 
   const [error, setError] = useState('');
   const [tab, setTab] = useState('Purna');
   const [who, setWho] = useState('');
+  const [bank, setBank] = useState(null); // { person: hand-loan ledger rows, own: our own account lines }
+  useEffect(() => {
+    let live = true;
+    const own = async () => {
+      let all = [];
+      for (let page = 1; page <= 10; page += 1) {
+        // eslint-disable-next-line no-await-in-loop
+        const r = (await api.get('/bank/auto/queue', { params: { search: 'TEAMLINK', pageSize: 200, page } })).data;
+        all = all.concat(r.rows || []);
+        if (!r.rows?.length || all.length >= r.total) break;
+      }
+      return all.filter((t) => (OWN_SIDE.test(String(t.description || '')) || t.party === OWN_NAME) && t.matchedType !== 'Invoice')
+        .map((t) => ({ id: t.id, date: t.date, dir: t.type === 'Credit' ? 'in' : 'out', amount: Number(t.amount || 0), account: '', description: t.description }));
+    };
+    Promise.all([api.get('/bank/hand-loans').then((r) => r.data.ledger || []), own()])
+      .then(([person, mineOwn]) => { if (live) setBank({ person, own: mineOwn }); })
+      .catch(() => { if (live) setBank({ failed: true, person: [], own: [] }); });
+    return () => { live = false; };
+  }, [reloadKey]);
   useEffect(() => {
     let live = true;
     api.get('/office-expenses/paid-from', { params: { period } })
@@ -51,6 +74,11 @@ export default function PaidFrom({ period, reloadKey, canManage, onAdd, onEdit, 
     mine.forEach((r) => { const k = payee(r); const g = m.get(k) || { name: k, n: 0, paid: 0, pending: 0 }; g.n += 1; g[r.paid ? 'paid' : 'pending'] += Number(r.amount || 0); m.set(k, g); });
     return [...m.values()].sort((a, b) => (b.paid + b.pending) - (a.paid + a.pending));
   }, [mine]);
+  const moves = (!bank ? [] : (isPerson ? bank.person.filter((m) => BANK_NAME[tab]?.test(String(m.person || ''))) : bank.own))
+    .filter((m) => (!data?.from || m.date >= data.from) && (!data?.to || m.date <= data.to))
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const went = moves.filter((m) => m.dir === 'out');
+  const came = moves.filter((m) => m.dir === 'in');
   const lines = who ? mine.filter((r) => payee(r) === who) : mine;
 
   return (
@@ -81,6 +109,35 @@ export default function PaidFrom({ period, reloadKey, canManage, onAdd, onEdit, 
             <Figure label="Total of these expenses" value={sum(mine)} sub={`${mine.length} expense(s)`} />
             {toSend && <Figure label={`To be sent back to ${tab}`} value={sum(toSend)} sub={`${toSend.length} not yet marked sent`} />}
           </div>
+          {(isPerson ? !!BANK_NAME[tab] : true) && (
+            <div data-testid="paid-from-bank">
+              <h4 style={{ margin: '14px 0 6px' }}>{isPerson ? `When and how much TeamLink paid ${tab}` : `${OWN_NAME}: money in and out of our own accounts`} <span className="small-muted">bank statement</span></h4>
+              <div className="statbar">
+                <Figure label={isPerson ? `Paid to ${tab}` : 'Went out'} value={sum(went)} sub={`${went.length} time(s)`} />
+                <Figure label={isPerson ? `Came in from ${tab}` : 'Came in'} value={sum(came)} sub={`${came.length} time(s)`} />
+              </div>
+              {!bank && <p className="small-muted">Reading the bank statement…</p>}
+              {bank?.failed && <p className="small-muted">The bank statement could not be read with this login.</p>}
+              {bank && !bank.failed && !moves.length && <p className="small-muted">No bank line in this period.</p>}
+              {moves.length > 0 && (
+                <div className="tbl-wrap" style={{ maxHeight: 260 }}>
+                  <table>
+                    <thead><tr><th>Date</th><th>Paid / received</th><th className="num">Amount</th><th>Bank line</th></tr></thead>
+                    <tbody>
+                      {moves.map((m) => (
+                        <tr key={m.id}>
+                          <td style={{ whiteSpace: 'nowrap' }}>{fmtD(m.date)}</td>
+                          <td>{m.dir === 'out' ? 'Paid' : 'Came in'}</td>
+                          <td className="num" style={{ color: m.dir === 'out' ? 'var(--red)' : 'var(--teal)' }}>{money2(m.amount)}</td>
+                          <td style={{ whiteSpace: 'normal' }}>{String(m.description || '—').slice(0, 110)}{m.account ? <div className="small-muted">{m.account}</div> : null}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
           <h4 style={{ margin: '14px 0 6px' }}>Whom it was paid to, and how much</h4>
           {!payees.length && <p className="small-muted">Nothing for {tab} in this period.</p>}
           {payees.length > 0 && (

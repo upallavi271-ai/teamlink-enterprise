@@ -18,6 +18,7 @@ import TxnDetail from './bank/TxnDetail.jsx';
 import AutoRecon from './bank/AutoRecon.jsx';
 import './bank/unallocated.css';
 import ScrollSync from '../components/accounts/ScrollSync.jsx';
+import { OWN_NAME, OWN_SIDE } from './bank/ownLine.js';
 import { fmtD as fmtLong, todayIso as todayLocal } from './invoices/invFormat';
 import './bank/bank-s6.css';
 
@@ -54,12 +55,8 @@ const BANK_GROUPS = [['month', 'Month'], ['imp', 'Statement file'], ['none', 'Ev
 const lineText = (t) => [t.description, t.reference, t.category, t.counterparty, t.clientName,
   t.matchedInvoice?.invoiceNumber, t.matchedInvoice?.client, t.vendor, t.read?.client, t.read?.party, t.read?.invoiceNumber].filter(Boolean).join(' ');
 // who a line is from / to, as far as the books or the app's reading know it
-// Founder 2026-12-15: lines whose OTHER side is TeamLink itself (money from / to our own account) are kept apart as
-// "TeamLink Internal Hiring", with money in and out. A client paying us prints our name only as the receiver, so the name
-// must stand where the sender / payee is printed. A line already on a client's invoice stays where it is.
-const OWN_SIDE = /^(?:IMPS-\d+-|UPI-|UPI\/|MMT\/IMPS\/\d+\/(?:[^/]*\/)?|(?:NEFT|RTGS)(?:\s*(?:CR|DR))?[- ]+[A-Z0-9]{8,}-)\s*TEAMLINK ?(?:C|HDFC)/i;
+// TeamLink's own money (bank/ownLine.js) is kept apart from client money; a line already on a client's invoice stays put.
 const isOwnLine = (t) => (OWN_SIDE.test(String(t.description || '')) || t.counterparty === 'TeamLink Internal Hiring') && t.linkedTo?.kind !== 'invoice' && !t.matchedInvoice;
-const OWN_NAME = 'TeamLink Internal Hiring';
 const whoOf = (t) => isOwnLine(t) ? OWN_NAME : t.clientName || t.matchedInvoice?.client || t.read?.client || t.read?.party || t.vendor || t.counterparty || '';
 const LINE_TYPES = [{ value: 'Credit', label: 'Deposits (money in)' }, { value: 'Debit', label: 'Withdrawals (money out)' }];
 const LINE_FIELDS = [
