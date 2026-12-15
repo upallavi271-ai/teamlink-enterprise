@@ -1340,7 +1340,9 @@ export default function Invoices() {
                   const extra = sumOf(extraLines.filter((b) => !periodOn(period) || (String(b.date) >= String(period.from) && String(b.date) <= String(period.to))), (b) => b.extra);
                   // founder 2026-12-16: "received loo anni clients nunchi ochina payments ravali" - with a period picked the card is ALL the money that came
                   // from every client in it, by the day it came (older invoices too), not only the invoices dated in the period
-                  const inPeriod = periodOn(period)
+                  // founder 2026-12-16 (later): "received anii undhi kada, naku aa month ki match ayindi kavali" - the headline is only the money matched to the
+                  // invoices of the month (the by-day-it-came figure stays in the line below, with the bank credits)
+                  const inPeriod = false && periodOn(period)
                     ? paidRows.flatMap((r) => r.payments || []).filter((p) => Number(p.amount) > 0 && String(p.date) >= String(period.from) && String(p.date) <= String(period.to))
                     : null;
                   const banked = inPeriod ? sumOf(inPeriod.filter((p) => p.bankTxnId), (p) => p.amount) : sumOf(rows, bankedOf);
@@ -1351,9 +1353,9 @@ export default function Invoices() {
                   const headline = inPeriod ? sumOf(inPeriod, (p) => p.amount) + bankOnlyTotal : totals.received;
                   return (
                     <>
-                      <strong data-testid="inv-banked">{money2(headline + (extra > 0.5 ? extra : 0))}</strong>
+                      <strong data-testid="inv-banked">{money2(headline)}</strong>
                       {bankOnlyTotal > 0.5 && <em className="inv-tdssplit" data-testid="inv-bankonly">Payment entries {money2(headline - bankOnlyTotal)}{bankOnlyTotal - onNoInvoice > 0.5 && <> · <b className="inv-paidwarn">bank money with no payment entry on an invoice yet {money2(bankOnlyTotal - onNoInvoice)}</b></>}{onNoInvoice > 0.5 && <> · <b className="inv-paidwarn">bank credits on no invoice at all {money2(onNoInvoice)}</b></>}</em>}
-                      {extra > 0.5 && <em className="inv-tdssplit" data-testid="inv-extra">On these invoices {money2(banked)} · <b className="inv-paidwarn">Extra received, on no invoice: − {money2(extra)}</b></em>}
+                      {false && extra > 0.5 && <em className="inv-tdssplit" data-testid="inv-extra">On these invoices {money2(banked)} · <b className="inv-paidwarn">Extra received, on no invoice: − {money2(extra)}</b></em>}
                       {unbanked > 0.5 && <em className="inv-tdssplit" data-testid="inv-unbanked">With a bank line <b>{money2(banked)}</b> · <b className="inv-paidwarn">no bank line {money2(unbanked)}</b> <NoBankList rows={rows} amount={unbanked} /></em>}
                     </>
                   );
