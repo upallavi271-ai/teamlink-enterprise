@@ -447,10 +447,25 @@ function PaidInMonth({ rows, period }) {
   });
   const clients = [...byClient.values()].sort((a, b) => b.amount - a.amount);
   const total = sumOf(clients, (c) => c.amount);
+  // founder 2026-12-16: "clients nunchi vachina anta total chesi Received from clients ani": the month's whole money from clients, the same figure as
+  // the Accounts Dashboard (payment entries + bank money on no invoice yet). Falls back to the list's own total when the server will not give it.
+  const [monthRec, setMonthRec] = useState(null);
+  useEffect(() => {
+    let live = true;
+    setMonthRec(null);
+    const y = Number(month.slice(0, 4)); const m = Number(month.slice(5, 7));
+    if (!y || !m) return undefined;
+    const last = new Date(y, m, 0).getDate();
+    api.get('/dashboard/accounts/received-by-month', { params: { from: `${month}-01`, to: `${month}-${String(last).padStart(2, '0')}` } })
+      .then((r) => { if (live) setMonthRec(r.data); }).catch(() => { if (live) setMonthRec(null); });
+    return () => { live = false; };
+  }, [month]);
+  const receivedAll = monthRec ? monthRec.total : total;
   return (
     <div className="inv-badge inv-badge-wide" data-testid="inv-paidmonth">
-      <span>Clients who paid (all clients; the filters do not apply) in <MonthSelect value={month} onChange={setPicked} /></span>
-      <strong>{clients.length} client{clients.length === 1 ? '' : 's'} · {money2(total)}</strong>
+      <span>Received from clients (all clients; the filters do not apply) in <MonthSelect value={month} onChange={setPicked} /></span>
+      <strong data-testid="inv-received-from-clients">Received from clients · {money2(receivedAll)}</strong>
+      <em className="inv-tdssplit">{clients.length} client{clients.length === 1 ? '' : 's'} paid on invoices {money2(total)}{monthRec && monthRec.total - total > 0.5 ? <> · <b className="inv-paidwarn">{money2(monthRec.total - total)} more is bank money from clients with no payment entry on an invoice yet</b></> : null}</em>
       <em className="inv-tdssplit">{count} payment{count === 1 ? '' : 's'} received in the month{clients.length > 0 && <> · <button type="button" className="link-btn" onClick={() => setOpen((o) => !o)}>{open ? 'Hide the list' : 'Who paid how much'}</button></>}</em>
       {open && clients.map((c) => (
         <div key={c.id} className="inv-paidclient">
