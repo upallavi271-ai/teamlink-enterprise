@@ -1,8 +1,8 @@
 // The month's per-employee payroll records (SPEC B), inside Process Payroll.
 //
-//   Attendance input  default from attendance, HR override with a reason
 //   Records           DRAFT -> PENDING_APPROVAL -> APPROVED -> SYNCED -> PAID
-//   Sync log          failed / pending Accounts deliveries, Retry
+//   (The Attendance input box and the Accounts sync log box were taken off this screen on 2026-12-15 on the founder's word;
+//    the sync log stays in Accounts > Journal Ledger > Sync Log.)
 //
 // Every button is shown from the `access` the API returns for this login, and
 // the API refuses anything else anyway.
@@ -16,7 +16,6 @@ import {
 import './payrollRun.css';
 import ListFilterBar, { useListFilters, ListEmpty } from '../ui/ListFilters.jsx';
 import Pager, { usePaged } from '../Pager.jsx';
-import DataIoBar from '../dataio/DataIoBar.jsx';
 import PayrollAccountsStrip from './PayrollAccountsStrip.jsx';
 import { usePayrollCycle, monthHeading } from './payrollCycleUi.jsx';
 // Payroll edit and recalculate (2026-10-13)
@@ -64,134 +63,11 @@ const ENTRY_SORTS = [
   { key: 'lop', label: 'LOP days (most first)', cmp: (a, b) => (Number(lopOf(b)) || 0) - (Number(lopOf(a)) || 0) },
   { key: 'payday', label: 'Salary date', cmp: (a, b) => String(a.salaryDate?.date || '').localeCompare(String(b.salaryDate?.date || '')) || String(a.employee?.name || '').localeCompare(String(b.employee?.name || '')) },
 ];
-const ATT_FIELDS = [
-  empSearch((r) => r.employeeCode, (r) => r.name),
-  { key: 'department', label: 'Department', get: (r) => r.department, primary: true },
-  { key: 'source', label: 'Source', allLabel: 'Any source', options: ['Override', 'Attendance'], get: (r) => (r.source === 'OVERRIDE' ? 'Override' : 'Attendance'), primary: true },
-  { key: 'lop', label: 'Loss of pay', allLabel: 'Everyone', options: ['With LOP days'], match: (r) => Number(r.daysLop) > 0 },
-];
 const LOG_FIELDS = [
   { key: 'q', type: 'search', placeholder: 'Search employee or key…', get: (l) => `${l.employeeName || ''} ${l.employeeCode || ''} ${l.idempotencyKey || ''}` },
   { key: 'status', label: 'Status', get: (l) => l.status, primary: true },
   { key: 'kind', label: 'Kind', options: [{ value: 'ACCRUAL', label: 'Salary journal' }, { value: 'PAYMENT', label: 'Bank payment' }], get: (l) => (l.kind === 'PAYMENT' ? 'PAYMENT' : 'ACCRUAL'), primary: true },
 ];
-
-function AttendanceEditor({ row, month, onClose, onSaved }) {
-  const [present, setPresent] = useState(String(row.daysPresent ?? ''));
-  // joined / came back inside the pay period: the box counts loss of pay after that date only
-  const early = row.join ? row.join.beforeDays : 0;
-  const [lop, setLop] = useState(String(Math.max(0, Math.round(((Number(row.daysLop) || 0) - early) * 100) / 100)));
-  const [reason, setReason] = useState(row.override?.reason || '');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  async function save() {
-    setBusy(true); setError('');
-    try {
-      await api.put(`/payroll/attendance-inputs/${row.employeeId}`, { month, daysPresent: Number(present), daysLop: early + Number(lop), reason });
-      onSaved();
-    } catch (err) { setError(errText(err, 'Could not save the override.')); } finally { setBusy(false); }
-  }
-  const d = row.detail || {};
-  return (
-    <Modal
-      title={`Attendance — ${row.name} · ${monthLabel(month)}`}
-      onClose={onClose}
-      footer={(
-        <>
-          <button className="btn btn-sm" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary btn-sm" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save override'}</button>
-        </>
-      )}
-    >
-      <div className="prb-note">
-        From attendance: {row.override ? row.override.autoDaysPresent : row.daysPresent} present · {row.override ? row.override.autoDaysLop : row.daysLop} LOP of {row.workingDays} payroll days
-        {d.absent != null && <> (absent {d.absent}, half days {d.halfDay}, no check-in {d.missingCheckIn}, leave {d.onLeave}, late beyond allowance {d.excessLate})</>}.
-        {early > 0 && !row.join.leftOn && <> The {early} day(s) before {row.join.word} ({shortDay(row.join.joinedOn)}) are not paid; type only the loss of pay after that date.</>}
-        {early > 0 && row.join.leftOn && <> The last working day is {shortDay(row.join.leftOn)}: the {early} day(s) outside that time are not paid; type only the loss of pay up to that date.</>}
-      </div>
-      <div className="grid-2" style={{ marginTop: 10 }}>
-        <div className="field"><label>Days present</label><input type="number" min="0" step="0.5" value={present} onChange={(e) => setPresent(e.target.value)} /></div>
-        <div className="field"><label>{row.join ? (row.join.leftOn ? `LOP days (up to ${shortDay(row.join.leftOn)})` : `LOP days (after ${row.join.word})`) : 'LOP days'}</label><input type="number" min="0" step="0.5" value={lop} onChange={(e) => setLop(e.target.value)} /></div>
-      </div>
-      <div className="field"><label>Reason (recorded in the audit log)</label><input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Approved regularization not yet in attendance" /></div>
-      {error && <div className="error-text">{error}</div>}
-    </Modal>
-  );
-}
-
-function AttendancePanel({ month, canEdit, reloadKey, onChanged }) {
-  usePayrollCycle();
-  const [data, setData] = useState(null);
-  const [error, setError] = useState('');
-  const [editing, setEditing] = useState(null);
-  const [open, setOpen] = useState(false);
-  function load() {
-    setError('');
-    api.get(`/payroll/attendance-inputs?month=${month}`).then((r) => setData(r.data)).catch((err) => setError(errText(err, 'Could not load attendance.')));
-  }
-  useEffect(() => { if (open) load(); }, [month, open, reloadKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const lf = useListFilters(data?.rows || [], ATT_FIELDS);
-  const page = usePaged(lf.rows);
-  async function revert(row) {
-    try { await api.delete(`/payroll/attendance-inputs/${row.employeeId}?month=${month}`); load(); onChanged(); } catch (err) { setError(errText(err, 'Could not revert.')); }
-  }
-  return (
-    <Panel style={{ marginTop: 16 }}>
-      <PanelHead title={`Attendance input — ${monthHeading(month)}`}>
-        <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          {/* This month's inputs: export all / one employee, and import HR
-              overrides with the compulsory sample (src/io/payroll-attendance.js). */}
-          {open && <DataIoBar ioKey="payroll-attendance" params={{ month }} onImported={() => { load(); onChanged(); }} />}
-          <button className="btn btn-sm" onClick={() => setOpen((o) => !o)}>{open ? '− Hide' : '+ Show'}</button>
-        </span>
-      </PanelHead>
-      {open && (
-        <>
-          <div className="prb-note" style={{ padding: '8px 18px 0' }}>
-            Defaults come from the attendance module (absent, half days, days with no check-in, leave beyond the paid allowance, late arrivals beyond the free allowance).
-            HR can override any employee before calculating; every override is audit-logged. Recalculate the payroll afterwards.
-          </div>
-          {error && <div className="error-text" style={{ padding: '0 18px' }}>{error}</div>}
-          {data && data.rows.length > 0 && <div style={{ padding: '10px 18px 0' }}><ListFilterBar lf={lf} storageKey="payroll-attendance-input" noun="employees" /></div>}
-          {!data ? <EmptyMini>Loading…</EmptyMini> : (
-            <div className="tbl-wrap">
-              <table>
-                <thead><tr><th>Code</th><th>Name</th><th>Payroll days</th><th>Present</th><th>LOP</th><th>Source</th><th>Payroll</th><th /></tr></thead>
-                <tbody>
-                  {page.slice.map((r) => (
-                    <tr key={r.employeeId}>
-                      <td><b>{r.employeeCode}</b></td>
-                      <td>{r.name}</td>
-                      <td className="cell-muted">{r.workingDays}</td>
-                      <td>{r.daysPresent}</td>
-                      <td>{r.join && r.daysLop >= r.join.beforeDays
-                        ? <>{Math.round((r.daysLop - r.join.beforeDays) * 100) / 100}<div className="prb-note">{r.join.leftOn ? `up to ${shortDay(r.join.leftOn)}` : `from ${shortDay(r.join.joinedOn)}`}</div></>
-                        : r.daysLop}</td>
-                      <td>{r.source === 'OVERRIDE' ? <span className="status pending" title={`${r.override.reason} — ${r.override.by}`}>Override</span> : <span className="cell-muted">Attendance</span>}</td>
-                      <td className="cell-muted">{r.payrollStatus ? STATUS_LABEL[r.payrollStatus] : '—'}</td>
-                      <td style={{ whiteSpace: 'nowrap' }}>
-                        {canEdit && (!r.payrollStatus || r.payrollStatus === 'DRAFT') && (
-                          <>
-                            <button className="btn btn-sm" onClick={() => setEditing(r)}>Override</button>{' '}
-                            {r.source === 'OVERRIDE' && <button className="btn btn-sm" onClick={() => revert(r)}>Use attendance</button>}
-                          </>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                  {data.rows.length === 0 && <tr><td colSpan="8" className="small-muted" style={{ padding: 14 }}>No payable employees in your scope.</td></tr>}
-                  {data.rows.length > 0 && lf.rows.length === 0 && <tr><td colSpan="8"><ListEmpty lf={lf} noun="employees" /></td></tr>}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {data && page.total > 0 && <Pager page={page} noun="employees" />}
-        </>
-      )}
-      {editing && <AttendanceEditor row={editing} month={month} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); onChanged(); }} />}
-    </Panel>
-  );
-}
 
 function EntryDetail({ id, onClose }) {
   const [data, setData] = useState(null);
@@ -283,7 +159,6 @@ export default function PayrollRunBoard({ month, reloadKey = 0, onChanged = () =
   const [busy, setBusy] = useState('');
   const [selected, setSelected] = useState({});
   const [detail, setDetail] = useState(null);
-  const [attKey, setAttKey] = useState(0);
   const [stripKey, setStripKey] = useState(0);
   const [editId, setEditId] = useState(null); // the pay editor (Edit / Adjust)
   const [histId, setHistId] = useState(null); // the history drawer
@@ -328,7 +203,7 @@ export default function PayrollRunBoard({ month, reloadKey = 0, onChanged = () =
     try {
       const r = await api.post('/payroll/calculate', { month });
       setMessage(`Calculated ${monthHeading(month)}: ${r.data.created} new record(s), ${r.data.updated} recalculated, ${r.data.locked.length} already submitted (left as they are)${(r.data.edited || []).length ? `, ${r.data.edited.length} edited by hand (left as edited)` : ''}, ${r.data.skipped.length} skipped (no structure effective this month).`);
-    } catch (err) { setError(errText(err, 'Could not calculate.')); } finally { setBusy(''); load(); onChanged(); setAttKey((k) => k + 1); }
+    } catch (err) { setError(errText(err, 'Could not calculate.')); } finally { setBusy(''); load(); onChanged(); }
   }
   // Calculate just these people (the list of people with no record, under the table) - the same Calculate, limited to them.
   async function calcSome(ids) {
@@ -336,7 +211,7 @@ export default function PayrollRunBoard({ month, reloadKey = 0, onChanged = () =
     try {
       const r = await api.post('/payroll/calculate', { month, employeeIds: ids });
       setMessage(`Calculated ${ids.length === 1 ? '1 person' : `${ids.length} people`} for ${monthHeading(month)}: ${r.data.created} new record(s)${r.data.skipped.length ? `, ${r.data.skipped.length} could not be calculated (see the reason in the list)` : ''}.`);
-    } catch (err) { setError(errText(err, 'Could not calculate.')); } finally { setBusy(''); load(); onChanged(); setAttKey((k) => k + 1); }
+    } catch (err) { setError(errText(err, 'Could not calculate.')); } finally { setBusy(''); load(); onChanged(); }
   }
   async function reject() {
     const reason = window.prompt('Reason for sending back for changes');
@@ -544,8 +419,6 @@ export default function PayrollRunBoard({ month, reloadKey = 0, onChanged = () =
         )}
       </Panel>
       <ChangesInRun month={month} reloadKey={reloadKey + changesKey + (data ? data.entries.length : 0)} />
-      <AttendancePanel month={month} canEdit={!!a.prepare} reloadKey={attKey} onChanged={() => {}} />
-      {(a.post || a.approve) && <SyncLogPanel month={month} canRetry={!!a.post} reloadKey={reloadKey + (data ? data.entries.length : 0)} onChanged={load} />}
       {detail && <EntryDetail id={detail} onClose={() => setDetail(null)} />}
       {editId && (
         <PayrollEditor

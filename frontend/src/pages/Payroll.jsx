@@ -929,33 +929,12 @@ function StructureTab({ canRun, isAdmin }) {
 
 // ---- Tab 4: Process Payroll (preview, then confirm) -------------------------
 
-const runStatusOf = (r) => (r.perEmployee ? r.status : (r.status === 'Paid' ? 'Paid' : 'Processed'));
-const RUN_FIELDS = [
-  { key: 'year', label: 'Year', get: (r) => String(r.month || '').slice(0, 4), primary: true },
-  { key: 'status', label: 'Status', get: runStatusOf, primary: true },
-];
-
 // ONE VIEW (founder 2026-10-28: "run payroll, payroll records ani kakunda clear ga okka tab"): pick the month,
 // press Calculate, and the month's salaries are in ONE table (PayrollRunBoard) with Edit / Details / History on
 // every row and the submit / approve / post / paid / export buttons above it.
 function ProcessTab({ canRun, canSeeRuns }) {
   const [month, setMonth] = useSuggestedMonth();
-  const [runs, setRuns] = useState([]);
-  const [error, setError] = useState('');
   const [boardKey, setBoardKey] = useState(0);
-
-  function loadRuns() { if (canRun) api.get('/payroll/runs').then((res) => setRuns(res.data)).catch(() => setRuns([])); }
-  useEffect(() => { if (canRun) loadRuns(); }, [canRun]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  async function markPaid(id) {
-    setError('');
-    try { await api.patch(`/payroll/runs/${id}/paid`); } catch (err) { setError(err.response?.data?.error || 'Could not mark the run paid'); }
-    loadRuns();
-  }
-
-  const runsLf = useListFilters(runs, RUN_FIELDS);
-  const runsCf = useClientFilters('payruns', runsLf.rows, { month: (r) => `${String(r.month || '').slice(0, 7)}-01`, net: (r) => r.totalNet }, null, { noun: 'runs' });
-  const runsPage = usePaged(runsCf.rows);
 
   if (!canRun && !canSeeRuns) return <div className="small-muted">Payroll processing isn't included in your role's permissions.</div>;
 
@@ -966,50 +945,9 @@ function ProcessTab({ canRun, canSeeRuns }) {
           <label>Payroll month</label>
           <PayrollMonthSelect value={month} onChange={(m) => { setMonth(m); setBoardKey((k) => k + 1); }} />
         </div>
-        {error && <div className="error-text">{error}</div>}
       </PanelPad>
 
-      <PayrollRunBoard month={month} reloadKey={boardKey} onChanged={loadRuns} />
-
-      {canRun && (
-      <Panel style={{ marginTop: 16 }}>
-        <PanelHead title="Payroll history" />
-        {runs.length > 0 && <div style={{ padding: '12px 18px 0' }}><ListFilterBar lf={runsLf} storageKey="payroll-history" noun="runs" />{runsCf.bar}</div>}
-        {runs.length === 0 ? <EmptyMini>No payroll has been processed yet.</EmptyMini> : runsCf.rows.length === 0 ? <ListEmpty lf={runsLf} noun="runs" /> : (
-          <div className="tbl-wrap">
-            <table>
-              <thead><tr><th>Month</th><th>Employees</th><th>Total Gross</th><th>Total Net</th><th>Status</th><th>Accounts</th><th>Processed On</th></tr></thead>
-              <tbody>
-                {runsPage.slice.map((r) => (
-                  <tr key={r.id}>
-                    <td>{monthHeading(r.month)}</td>
-                    <td className="cell-muted">{r.employees}</td>
-                    <td className="cell-muted">{inr(r.totalGross)}</td>
-                    <td className="cell-muted">{inr(r.totalNet)}</td>
-                    <td>
-                      {r.perEmployee ? (
-                        <>
-                          <span className={`status ${r.status === 'Paid' ? 'active' : 'pending'}`}>{r.status}</span>
-                          {' '}<button className="btn btn-sm" onClick={() => { setMonth(r.month); setBoardKey((k) => k + 1); }}>Open</button>
-                        </>
-                      ) : (
-                        <>
-                          <span className={`status ${r.status === 'Paid' ? 'active' : 'pending'}`}>{r.status === 'Paid' ? 'Paid' : 'Processed'}</span>
-                          {r.status !== 'Paid' && <> <button className="btn btn-sm" onClick={() => markPaid(r.id)}>Mark paid</button></>}
-                        </>
-                      )}
-                    </td>
-                    <td>{r.accountsPosted == null ? <span className="cell-muted">—</span> : r.accountsPosted ? <span className="lb-badge green">Posted to Accounts</span> : <span className="lb-badge grey">Not posted</span>}</td>
-                    <td className="cell-muted">{r.processedAt ? new Date(r.processedAt).toISOString().slice(0, 10) : '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {runsPage.total > 0 && <Pager page={runsPage} noun="runs" />}
-      </Panel>
-      )}
+      <PayrollRunBoard month={month} reloadKey={boardKey} />
     </div>
   );
 }
