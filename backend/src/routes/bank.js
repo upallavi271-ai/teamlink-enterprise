@@ -288,7 +288,11 @@ function ruleWords(text) {
 
 function ruleHit(txn, rules) {
   const hay = `${normName(txn.description)} ${normName(txn.reference)}`;
+  // A cash deposit prints only our own account and the branch: a mapping learnt from such words (DEPOSIT, KUKATPALLY) named
+  // one client on every cash line (founder 2026-12-15). Only a "Paid from" name a person saved may name a client there.
+  const cash = /CASH\s*DEP|\bBY\s+CASH\b/i.test(String(txn.description || ''));
   return rules.find((r) => {
+    if (cash && r.kind === 'client' && r.source !== 'payer') return false;
     const q = normName(r.match);
     return q && q.length >= 3 && hay.indexOf(q) >= 0;
   }) || null;
@@ -566,28 +570,7 @@ function readCreditLine(txn, ctx) {
     };
   }
 
-  // 3 — the amount alone clears exactly one open invoice.
-  const hits = open.filter((i) => Math.abs(invoiceOutstanding(i) - amount) <= BANK_TOL);
-  if (hits.length === 1) {
-    return {
-      kind: 'amount',
-      client: hits[0].client?.name || null,
-      clientId: hits[0].clientId,
-      invoiceId: hits[0].id,
-      invoiceNumber: hits[0].invoiceNumber || hits[0].id.slice(-6),
-      amount,
-      why: `Only the amount matches — invoice ${hits[0].invoiceNumber || hits[0].id.slice(-6)} for ${hits[0].client?.name || '—'}. The narration does not name them, so check before posting`,
-    };
-  }
-  // 4 — several invoices are for this exact amount.
-  if (hits.length > 1) {
-    return {
-      kind: 'many',
-      amount,
-      options: hits.map((i) => i.id),
-      why: `${hits.length} open invoices are for this exact amount — pick the right one`,
-    };
-  }
+  // Founder 2026-12-15: "client name match avaledu kada, enduku chupisthundi" - an amount alone suggests no invoice. Match still lists them by hand.
   // 5 — nothing fits. Read the narration once more before giving up.
   const guess = catzGuess(txn, ctx);
   if (guess && guess.kind === 'transfer') return { kind: 'transfer', amount, why: guess.why };

@@ -225,7 +225,9 @@ function clientNamed(narrNorm, ctx, narrRaw) {
   if (saved.length === 1) return { clientId: saved[0].clientId, key: saved[0].key, via: 'the "Paid from" name saved on the client' };
   if (saved.length > 1) return { ambiguous: saved.map((x) => x.clientId) };
   const hits = new Map();
+  const cash = /CASH\s*DEP|\bBY\s+CASH\b/i.test(String(narrRaw || narrNorm || ''));
   clientKeys(ctx).forEach((k) => {
+    if (cash && k.via === 'saved mapping') return; // see bank.js ruleHit: a cash line names no client by a learnt word
     // a mapping key is matched against the plain narration; a name key against the narration with suffix words removed too
     if (hasPhrase(narrNorm, k.key) || hasPhrase(idKey(narrNorm), k.key)) {
       const prev = hits.get(k.clientId);
@@ -495,13 +497,7 @@ function decideCredit(txn, ctx) {
     return R.review(why, { rule: 3, kind: 'client', clientId: namedId, client: client.name, candidates: { invoiceIds: theirs.map((i) => i.id) }, suggested: split });
   }
 
-  // RUNG 4 - nothing names a client or an invoice: only a hint, never automatic.
-  const exactAmount = ctx.invoices.filter((i) => isOpen(i) && outstandingP(i) === amountP);
-  if (exactAmount.length) {
-    return R.review(exactAmount.length === 1 ? `Only the amount matches invoice ${exactAmount[0].invoiceNumber} (${exactAmount[0].client ? exactAmount[0].client.name : ''}) - the narration names nobody` : `${exactAmount.length} open invoices have exactly this balance - the narration names nobody`, {
-      rule: 4, kind: 'invoice', candidates: { invoiceIds: exactAmount.map((i) => i.id) },
-    });
-  }
+  // RUNG 4 - nothing names a client or an invoice: nothing is suggested from the amount alone (founder 2026-12-15).
   return R.none('No client, invoice number or reference recognised');
 }
 

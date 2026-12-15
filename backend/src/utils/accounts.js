@@ -107,7 +107,11 @@ const SUGGEST_TOLERANCE_PCT = 0.02; // 2% of the outstanding amount
 // within 2% of that invoice. Returns null when nothing is close enough.
 function suggestInvoiceFor(txn, invoices) {
   if (!txn || txn.type !== 'Credit') return null;
-  const open = invoices.filter(isOpenInvoice);
+  // Founder 2026-12-15: only the invoices of a client the narration names; an amount alone suggests nobody.
+  const clients = [...new Map(invoices.filter((i) => i.client).map((i) => [i.clientId, { ...i.client, id: i.clientId }])).values()];
+  const named = clientFromNarration(txn.description, clients);
+  if (!named) return null;
+  const open = invoices.filter((i) => i.clientId === named.client.id && isOpenInvoice(i));
   let best = null;
   let bestDiff = Infinity;
   for (const inv of open) {
