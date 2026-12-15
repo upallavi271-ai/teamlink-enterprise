@@ -2050,7 +2050,15 @@ router.get('/accounts/received-by-month', ...MONEY_GUARDS, async (req, res, next
       if (hit) { hit.used = true; return; }
       const named = nameOf(t);
       // A line that names a client may be money already on a payment entry (dated differently, or net of TDS): NOT added to the total (it showed 97 L), listed apart to be matched.
-      if (named) { m.named += amt; return; }
+      if (named) {
+        // Money that names a client counts ONLY when the client has no receipt that already carries it: that client's receipts (not tied to a bank line)
+        // within 7 days of the credit, adding up to 80%..125% of it (a receipt may be net of TDS, or split over several invoices), are that money - those are used up.
+        const mine = free.filter((f) => !f.used && f.client === named && Math.abs(f.t - t0) <= 7 * 86400000);
+        const sum = mine.reduce((x, f) => x + f.a, 0);
+        if (mine.length && sum >= amt * 0.8 && sum <= amt * 1.25) { mine.forEach((f) => { f.used = true; }); return; }
+        if (!client || clientList.includes(named)) { m.bankOnly += amt; addTo(named, amt); return; }
+        m.named += amt; return;
+      }
       m.unmatched += amt;
     });
     const names = new Map();
