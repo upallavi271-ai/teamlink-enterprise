@@ -60,10 +60,7 @@ router.get('/', requirePerm(null, 'administration', 'Organization Structure', 'v
     try {
       const marks = await prisma.attendance.findMany({ where: { date: today, employeeId: { in: ids } }, select: { employeeId: true, status: true } });
       marks.forEach((m) => attendance.set(m.employeeId, m.status));
-      const leaves = await prisma.leaveRequest.findMany({
-        where: { status: 'Approved', fromDate: { lte: today }, toDate: { gte: today }, employeeId: { in: ids } },
-        select: { employeeId: true },
-      });
+      const leaves = await require('../utils/onLeaveToday').onLeaveRows(today, { employeeId: { in: ids } }); // eslint-disable-line global-require
       leaves.forEach((l) => onLeave.add(l.employeeId));
     } catch { /* attendance not available: everybody shows as "not marked" */ }
 

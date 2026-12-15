@@ -16,6 +16,7 @@ const attendancePolicy = require('../utils/attendancePolicy');
 const hrmsNotify = require('../utils/hrmsNotify');
 const earlyLogout = require('../utils/earlyLogoutCheck');
 const genuine = require('../utils/leaveGenuine');
+const onLeave = require('../utils/onLeaveToday');
 const leaveMeta = require('../utils/leaveMeta');
 const attachments = require('../utils/attachments'); // leave work-handover documents (2026-11-04)
 const leadRule = require('../utils/leadLeave');
@@ -1731,19 +1732,14 @@ router.get('/on-leave-today', requirePerm(null, 'hrms', 'Leave & Holidays', 'exp
   });
   // The "who is on leave today" board is DEPARTMENT-WISE, so it is also
   // department-SCOPED: a Medical TL counts Medical, not the whole company.
-  const approved = await prisma.leaveRequest.findMany({
-    where: {
-      ...employeeRecordWhere(req.user),
-      status: 'Approved', fromDate: { lte: today }, toDate: { gte: today },
-    },
-    include: { employee: true },
-  });
+  const away = await onLeave.onLeaveRows(today, employeeRecordWhere(req.user)); // approved + still waiting
   const departments = [...new Set(employees.map((e) => e.department).filter(Boolean))].sort();
   res.json({
     date: today,
-    total: approved.length,
-    departments: departments.map((d) => ({ department: d, onLeave: approved.filter((l) => l.employee?.department === d).length })),
-    employees: approved.map((l) => ({ id: l.id, name: l.employee?.name, department: l.employee?.department, type: l.type, fromDate: l.fromDate, toDate: l.toDate })),
+    total: away.length,
+    waiting: onLeave.waitingIn(away),
+    departments: departments.map((d) => ({ department: d, onLeave: away.filter((l) => l.employee?.department === d).length })),
+    employees: away.map((l) => ({ id: l.id, name: l.employee?.name, department: l.employee?.department, type: l.type, fromDate: l.fromDate, toDate: l.toDate, waiting: l.status === 'Pending' })),
   });
 });
 

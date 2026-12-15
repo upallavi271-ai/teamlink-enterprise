@@ -418,12 +418,14 @@ async function leaveRequests(req, reach, period) {
 async function leaveInsights(req, reach, period) {
   const built = buildLeave(await leaveRequests(req, reach, period));
   // "Employees on Leave Today" — a now figure, not the range's: distinct
-  // people with an approved request covering today, in the same scope and
-  // department filter as the tiles beside it.
+  // people with an approved or still-waiting request covering today, in the
+  // same scope and department filter as the tiles beside it.
   const day = new Date().toISOString().slice(0, 10);
   const today = await leaveRequests(req, reach, { from: day, to: day });
-  const onLeaveToday = new Set(today.filter((l) => l.status === 'Approved').map((l) => l.employeeId)).size;
-  built.tiles.push({ key: 'onLeaveToday', label: 'On Leave Today (now)', value: onLeaveToday });
+  const onLeave = require('../utils/onLeaveToday'); // eslint-disable-line global-require
+  const away = await onLeave.onLeaveRows(day, { id: { in: today.map((l) => l.id) } });
+  const waiting = onLeave.waitingIn(away);
+  built.tiles.push({ key: 'onLeaveToday', label: waiting ? `On Leave Today (${waiting} waiting)` : 'On Leave Today (now)', value: away.length });
   return built;
 }
 

@@ -241,6 +241,10 @@ export default function TeamOverview({
     const names = new Set(leave.data.employees.map((e) => lcName(e.name)));
     return new Set(active.filter((r) => names.has(lcName(r.name))).map((r) => r.id));
   }, [leave.data, active]);
+  const leaveWaiting = useMemo(() => {
+    const names = new Set((leave.data?.employees || []).filter((e) => e.waiting).map((e) => lcName(e.name)));
+    return active.filter((r) => names.has(lcName(r.name))).length;
+  }, [leave.data, active]);
 
   // --- the period (header) -------------------------------------------------
   const range = periodRange(period, today);
@@ -453,8 +457,8 @@ export default function TeamOverview({
           onClick={active.length ? () => setPeopleDrill({ title: 'Active team members', list: active }) : undefined} />
         <KpiTile icon="leave" tone="amber" label="On leave" value={onLeave ? onLeave.size : null}
           loading={!!canLeave && !leave.data && !leave.error}
-          sub={onLeave ? 'today' : 'not in your access'}
-          title={onLeave ? 'Approved leave today (HRMS), matched to this team by name' : 'Leave needs the HRMS leave right'}
+          sub={onLeave ? (leaveWaiting ? `today · ${leaveWaiting} waiting` : 'today') : 'not in your access'}
+          title={onLeave ? 'Leave today (HRMS), approved or waiting for approval, matched to this team by name' : 'Leave needs the HRMS leave right'}
           onClick={onLeave && onLeave.size ? () => setPeopleDrill({ title: 'On leave today', list: active.filter((r) => onLeave.has(r.id)) }) : undefined} />
         <KpiTile icon="handshake" tone="pink" label="Joined this month" value={joinedNow} loading={daily.loading}
           delta={joinedDelta} deltaLabel="vs last month" sub="candidates"
