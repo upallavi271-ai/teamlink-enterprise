@@ -130,7 +130,6 @@ export function OfficeFilterBar({
         <FacetSelect label="Status" allLabel="All" value={f.status} onChange={(v) => set({ status: v })} options={opts(fc.status)} loading={!facets} />
         <ManySelect label="Payment mode" allLabel="All payment modes" value={f.mode} onChange={(v) => set({ mode: v })} options={opts(fc.mode)} loading={!facets} />
         <ManySelect label="State (vendor)" allLabel="All states" value={f.state} onChange={(v) => set({ state: v })} options={opts(fc.state)} loading={!facets} />
-        <ManySelect label="HSN / SAC" allLabel="All HSN / SAC" value={f.hsn} onChange={(v) => set({ hsn: v })} options={opts(fc.hsn)} loading={!facets} />
         <FacetSelect label="Source" allLabel="All sources" value={f.source} onChange={(v) => set({ source: v })} options={opts(fc.source)} loading={!facets} />
         {/* Repeats every month / year, or paid once (founder 2026-11-26) */}
         <label className="lph-facet">
