@@ -381,8 +381,11 @@ const CASH_DEPOSIT = /cash\s*dep|\bcdm\b/i;
 function stampModeSplit(invoices, payments, cashLines = new Set()) {
   const by = new Map();
   payments.forEach((p) => {
-    const e = by.get(p.invoiceId) || { cash: 0, bank: 0 };
-    if (/cash/i.test(String(p.method || '')) || (p.bankTxnId && cashLines.has(p.bankTxnId))) e.cash += Number(p.amount || 0); else e.bank += Number(p.amount || 0);
+    const e = by.get(p.invoiceId) || { cash: 0, bank: 0, list: [] };
+    if (/cash/i.test(String(p.method || '')) || (p.bankTxnId && cashLines.has(p.bankTxnId))) {
+      e.cash += Number(p.amount || 0);
+      e.list.push({ date: p.date || null, amount: ROUND(p.amount || 0), deposited: !!(p.bankTxnId && cashLines.has(p.bankTxnId)) });
+    } else e.bank += Number(p.amount || 0);
     by.set(p.invoiceId, e);
   });
   invoices.forEach((i) => {
@@ -390,6 +393,7 @@ function stampModeSplit(invoices, payments, cashLines = new Set()) {
     const itemised = e.cash + e.bank;
     const rest = Math.max(0, Number(i.receivedAmount || 0) - itemised);
     i.cashReceived = ROUND(Math.max(0, e.cash));
+    i.cashPayments = e.list || [];
     i.bankReceived = ROUND(Math.max(0, e.bank) + rest);
     i.unitemisedReceived = ROUND(rest);
   });
@@ -1731,7 +1735,7 @@ function officeFacts({
   const cashReceived = ROUND(gstInv.reduce((s, i) => s + (i.cashReceived || 0), 0));
   const unitemised = ROUND(gstInv.reduce((s, i) => s + (i.unitemisedReceived || 0), 0));
   const cashInvoices = gstInv.filter((i) => (i.cashReceived || 0) > 0.5)
-    .map((i) => ({ id: i.id, number: i.invoiceNumber || null, client: i.client?.name || null, candidate: i.candidate?.name || null, cash: i.cashReceived, gst: ROUND(gstShare(i, i.cashReceived)) }));
+    .map((i) => ({ id: i.id, number: i.invoiceNumber || null, client: i.client?.name || null, candidate: i.candidate?.name || null, cash: i.cashReceived, gst: ROUND(gstShare(i, i.cashReceived)), payments: i.cashPayments || [] }));
 
   const withGst = inPeriod.filter((r) => r.gst > 0.5);
   const claimRows = withGst.filter((r) => r.gstinOnFile);

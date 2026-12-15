@@ -218,6 +218,7 @@ export function OfficeCards({
 }) {
   const pnl = usePnl(from || '', to || '');
   const [gstList, setGstList] = useState(null); // 'IGST' | 'CGST' | 'SGST'
+  const [cashList, setCashList] = useState(false);
   if (!kpi || !recon) return <div className="small-muted"><span className="oe-spin oe-spin-sm" aria-hidden="true" /> Loading…</div>;
   const n = (c, w) => `${c} ${w}${c === 1 ? '' : 's'}`;
   const show = (patch) => { setF({ ...f, ...patch }); if (onJump) onJump(); };
@@ -267,6 +268,7 @@ export function OfficeCards({
       s: `GST inside it ${money(o.cashGst || 0)}`,
       x: `By bank transfer / other: ${money(o.bankReceived || 0)}${o.unitemised > 0.5 ? ` (${money(o.unitemised)} has no receipt detail, counted as bank)` : ''}`,
       t: 'Money clients paid in cash on these invoices, and the GST inside it. Receipts with payment mode Cash, or linked to a cash deposit line of the statement, are read as cash; every other receipt is read as bank.',
+      go: (o.cashReceived || 0) > 0.5 ? () => setCashList(true) : null,
     },
     { k: 'tds', l: 'TDS we cut', v: money(kpi.tds), s: kpi.tdsCount ? `on ${n(kpi.tdsCount, 'bill')}` : 'No TDS cut', t: 'TDS we held back from vendors and pay to the government for them' },
   ];
@@ -308,6 +310,29 @@ export function OfficeCards({
       })}
       <BalanceCard label="In the GST portal" value={balances?.gst ?? null} portalName="GST portal" canEdit={canManage} onSave={(v) => onSaveBalance({ gst: v })} />
       <BalanceCard label="In TRACES" value={balances?.traces ?? null} portalName="TRACES portal" canEdit={canManage} onSave={(v) => onSaveBalance({ traces: v })} />
+      {cashList && (() => {
+        // Founder 2026-12-15: click the card to see who paid cash, when, and on which invoice.
+        const rows = (o.cashInvoices || []).flatMap((i) => (i.payments?.length ? i.payments : [{ date: null, amount: i.cash }]).map((p, k) => ({ ...p, key: `${i.id}-${k}`, i })))
+          .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+        const day = (d) => (d ? new Date(`${String(d).slice(0, 10)}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
+        return (
+          <Modal title={`Received in cash: ${money(o.cashReceived || 0)}, ${n(rows.length, 'payment')}`} onClose={() => setCashList(false)}>
+            <div className="ofk-tbl">
+              <table className="table">
+                <thead><tr><th>Date paid</th><th>Client</th><th>Candidate</th><th>Invoice</th><th>Amount</th></tr></thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.key}>
+                      <td style={{ whiteSpace: 'nowrap' }}>{day(r.date)}{r.deposited ? <div className="small-muted">cash put into the bank</div> : null}</td>
+                      <td>{r.i.client || '—'}</td><td>{r.i.candidate || '—'}</td><td>{r.i.number || '—'}</td><td>{money(r.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Modal>
+        );
+      })()}
       {picked && (
         // Founder 2026-12-12: "only CGST" - the popup shows just the tax that was clicked (half of the 18% for CGST / SGST).
         <Modal title={`${gstList} ${gstList === 'IGST' ? '18%' : '9%'}: ${n(picked.clients.length, 'client')}, ${money(amountOf(gstList, picked.gst))}`} onClose={() => setGstList(null)}>
