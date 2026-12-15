@@ -26,9 +26,14 @@ import Combo from '../Combo.jsx';
 import LopBreakdown, { LopLink } from './LopBreakdown.jsx';
 // The salary breakup in the Details window (founder 2026-11-27)
 import SalaryBreakdown from './SalaryBreakdown.jsx';
+// The payslip of the row, opened from the row itself (founder 2026-12-15: no separate Payslips tab for the payroll desk)
+import PayslipView from './PayslipView.jsx';
 
 // Paise are shown when there are any (pay-register months are worked out to the paisa, 2026-10-28).
 const inr0 = (n) => { const v = Math.round((Number(n) || 0) * 100) / 100; return `₹${v.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 })}`; };
+// A record not approved yet has no issued payslip: its provisional one is addressed by the record (server: utils/payslipProvisional.js).
+// An approved / posted / paid record opens its issued payslip.
+const payslipIdOf = (e) => ((e.status === 'DRAFT' || e.status === 'PENDING_APPROVAL' || !e.payslipId) ? `draft-${e.id}` : e.payslipId);
 const groupOf = (e) => (e.payMode === 'Stipend' ? 'Stipend' : 'Group A');
 // Monthly CTC (founder 2026-11-27): the pay register's figure, else the salary structure's - the tooltip says which
 const ctcFrom = (f) => (!f ? 'No CTC on the salary structure' : f.from === 'register' ? `From the ${monthLabel(f.month)} pay register` : 'From the salary structure');
@@ -163,6 +168,7 @@ export default function PayrollRunBoard({ month, reloadKey = 0, onChanged = () =
   const [editId, setEditId] = useState(null); // the pay editor (Edit / Adjust)
   const [histId, setHistId] = useState(null); // the history drawer
   const [lopId, setLopId] = useState(null); // the LOP dates drawer
+  const [slipId, setSlipId] = useState(null); // the payslip window
   const [changesKey, setChangesKey] = useState(0);
 
   function load() {
@@ -380,7 +386,8 @@ export default function PayrollRunBoard({ month, reloadKey = 0, onChanged = () =
                       {a.edit && !e.lock && <button className="btn btn-sm btn-primary" title="Change this person's pay" onClick={() => setEditId(e.id)}>Edit</button>}
                       {a.edit && e.lock && <button className="btn btn-sm" title={e.lock.message} onClick={() => setEditId(e.id)}>Adjust</button>}{' '}
                       <button className="btn btn-sm" title="The full breakup of this month's pay" onClick={() => setDetail(e.id)}>Details</button>{' '}
-                      <button className="btn btn-sm" title="Every change to this record: edits, recalculations, approvals" onClick={() => setHistId(e.id)}>History</button>
+                      <button className="btn btn-sm" title="Every change to this record: edits, recalculations, approvals" onClick={() => setHistId(e.id)}>History</button>{' '}
+                      <button className="btn btn-sm" data-testid="row-payslip" title={e.status === 'DRAFT' || e.status === 'PENDING_APPROVAL' ? 'Provisional payslip: calculated, not approved yet' : 'The issued payslip, with Download PDF'} onClick={() => setSlipId(payslipIdOf(e))}>Payslip</button>
                     </td>
                   </tr>
                 ))}
@@ -420,6 +427,7 @@ export default function PayrollRunBoard({ month, reloadKey = 0, onChanged = () =
       </Panel>
       <ChangesInRun month={month} reloadKey={reloadKey + changesKey + (data ? data.entries.length : 0)} />
       {detail && <EntryDetail id={detail} onClose={() => setDetail(null)} />}
+      {slipId && <PayslipView payslipId={slipId} onClose={() => setSlipId(null)} />}
       {editId && (
         <PayrollEditor
           entryId={editId} canAdjust={!!a.edit}

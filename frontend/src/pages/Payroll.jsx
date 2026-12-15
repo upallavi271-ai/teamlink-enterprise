@@ -1065,7 +1065,7 @@ export default function Payroll() {
   const canSeeRuns = canRun || viewOnly
     || can(user, 'hrms', 'hrms', 'Payroll & Compensation', 'approve')
     || can(user, 'accounts', 'accounts', 'Journal & Ledger', 'view');
-  const [tab, setTab] = useState(() => { try { return new URLSearchParams(window.location.search).get('tab') === 'payslips' ? 'payslips' : 'dashboard'; } catch { return 'dashboard'; } });
+  const [tab, setTab] = useState(() => { try { return new URLSearchParams(window.location.search).get('tab') === 'payslips' ? (canRun ? 'process' : 'payslips') : 'dashboard'; } catch { return 'dashboard'; } });
   // an old /payroll?tab=reports link still lands on the report: it is the Dashboard's Report tab now
   const dashboardStart = (() => { try { return new URLSearchParams(window.location.search).get('tab') === 'reports' ? 'report' : 'overview'; } catch { return 'overview'; } })();
 
@@ -1094,7 +1094,8 @@ export default function Payroll() {
           { key: 'process', label: viewOnly ? 'Payroll Runs' : 'Approve & Pay', element: <ProcessTab canRun={false} canSeeRuns /> },
           { key: 'compliance', label: 'Compliance', element: <CompliancePanel /> },
         ] : []),
-        { key: 'payslips', label: canRun || viewOnly ? 'Payslips' : 'My Payslips', element: <PayslipsTab seesOthers={canRun || viewOnly} /> },
+        // The payroll desk opens a payslip from its row in Process Payroll (founder 2026-12-15); everybody else keeps the tab.
+        ...(canRun ? [] : [{ key: 'payslips', label: viewOnly ? 'Payslips' : 'My Payslips', element: <PayslipsTab seesOthers={viewOnly} /> }]),
       ]}
     />
   );
