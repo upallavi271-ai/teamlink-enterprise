@@ -233,6 +233,32 @@ function PnlBadge({ period }) {
 
 // HOW MANY CLIENTS PAID IN A MONTH, AND HOW MUCH (founder 2026-12-03). Read from the receipt dates: whatever month the
 // invoice is from, money counts in the month it came. The other filters apply; the month is the box's own.
+// founder 2026-12-15: "ekkadaa no bank line ante antha undhi, aa colleges chepu" - click it to see each receipt that has no bank line
+function NoBankList({ rows, amount }) {
+  const [open, setOpen] = useState(false);
+  const list = [];
+  rows.forEach((r) => (r.payments || []).forEach((p) => { if (!p.bankTxnId && Number(p.amount) > 0) list.push({ client: r.client, cand: r.candidate || r.candidateName, inv: r.invoiceNumber, date: p.date, amount: Number(p.amount), method: p.method || p.mode }); }));
+  const by = new Map();
+  list.forEach((x) => { const c = by.get(x.client) || { name: x.client, amount: 0, items: [] }; c.amount += x.amount; c.items.push(x); by.set(x.client, c); });
+  const groups = [...by.values()].sort((a, b) => b.amount - a.amount);
+  return (
+    <>
+      <button type="button" className="btn btn-ghost" style={{ padding: '0 6px', fontSize: 12 }} onClick={() => setOpen((v) => !v)} data-testid="inv-nobank-btn">{open ? 'Hide' : 'Which clients?'}</button>
+      {open && (
+        <div data-testid="inv-nobank-list" style={{ fontSize: 12, marginTop: 4, maxHeight: 320, overflow: 'auto', textAlign: 'left' }}>
+          <div><b>{groups.length} clients · {list.length} receipts · {money2(amount)}</b> (receipts recorded by hand or imported, no bank statement line behind them)</div>
+          {groups.map((g) => (
+            <div key={g.name} style={{ marginTop: 4 }}>
+              <b>{g.name}</b> — {money2(g.amount)}
+              {g.items.map((x, i) => <div key={i} style={{ paddingLeft: 10 }}>{x.date ? String(x.date).slice(0, 10) : 'no date'} · {x.inv}{x.cand ? ' · ' + x.cand : ''} · {money2(x.amount)}{x.method ? ' · ' + x.method : ''}</div>)}
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
 function PaidInMonth({ rows, period }) {
   const fromPeriod = periodOn(period) && String(period.from).slice(0, 7) === String(period.to).slice(0, 7) ? String(period.from).slice(0, 7) : '';
   const [picked, setPicked] = useState('');
@@ -1181,7 +1207,7 @@ export default function Invoices() {
                     <>
                       <strong data-testid="inv-banked">{money2(totals.received + (extra > 0.5 ? extra : 0))}</strong>
                       {extra > 0.5 && <em className="inv-tdssplit" data-testid="inv-extra">On these invoices {money2(banked)} · <b className="inv-paidwarn">Extra received, on no invoice: − {money2(extra)}</b></em>}
-                      {unbanked > 0.5 && <em className="inv-tdssplit" data-testid="inv-unbanked">With a bank line <b>{money2(banked)}</b> · <b className="inv-paidwarn">no bank line {money2(unbanked)}</b></em>}
+                      {unbanked > 0.5 && <em className="inv-tdssplit" data-testid="inv-unbanked">With a bank line <b>{money2(banked)}</b> · <b className="inv-paidwarn">no bank line {money2(unbanked)}</b> <NoBankList rows={rows} amount={unbanked} /></em>}
                     </>
                   );
                 })()}
