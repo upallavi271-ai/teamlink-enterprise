@@ -2009,41 +2009,47 @@ router.get('/accounts/received-by-month', ...MONEY_GUARDS, async (req, res, next
       select: { date: true, amount: true, bankTxnId: true, invoice: { select: { clientId: true } } },
     });
     const pays = client ? pays0.filter((p) => p.invoice?.clientId === client) : pays0;
-    const matchedClient = new Map();
-    if (client) {
-      const inv = await prisma.invoice.findMany({ where: { clientId: client }, select: { id: true } });
-      inv.forEach((i) => matchedClient.set(i.id, true));
-    }
     const credits = await prisma.bankTransaction.findMany({
       where: { type: 'Credit', excluded: false },
       select: { id: true, date: true, amount: true, reconStatus: true, matchedInvoiceId: true, category: true, categoryKind: true },
     });
+    // a reconciled bank line says whose money it is through its invoice
+    const invClient = new Map();
+    const need = [...new Set(credits.map((t) => t.matchedInvoiceId).filter(Boolean))];
+    if (need.length) (await prisma.invoice.findMany({ where: { id: { in: need } }, select: { id: true, clientId: true } })).forEach((i) => invClient.set(i.id, i.clientId));
+    const byClient = new Map(); // client id ('' = not known) -> money
+    const addTo = (cid, amt) => { const k = cid || ''; byClient.set(k, (byClient.get(k) || 0) + amt); };
     const months = new Map();
     const slot = (d) => { const k = String(d).slice(0, 7); if (!months.has(k)) months.set(k, { month: k, entries: 0, bankOnly: 0, moneyIn: 0 }); return months.get(k); };
     const linked = new Map(); const linkedClient = new Map();
     pays.forEach((p) => { if (p.bankTxnId) { linked.set(p.bankTxnId, (linked.get(p.bankTxnId) || 0) + Number(p.amount)); if (!linkedClient.has(p.bankTxnId)) linkedClient.set(p.bankTxnId, p.invoice?.clientId); } });
-    pays.filter((p) => inR(p.date)).forEach((p) => { slot(p.date).entries += Number(p.amount); });
+    pays.filter((p) => inR(p.date)).forEach((p) => { slot(p.date).entries += Number(p.amount); addTo(p.invoice?.clientId, Number(p.amount)); });
     const free = pays.filter((p) => !p.bankTxnId).map((p) => ({ a: Number(p.amount), t: Date.parse(String(p.date).slice(0, 10)), day: String(p.date).slice(0, 10), client: p.invoice?.clientId, used: false }));
     credits.filter((t) => inR(t.date)).sort((x, y) => String(x.date).localeCompare(String(y.date))).forEach((t) => {
       const amt = Number(t.amount || 0); const m = slot(t.date); m.moneyIn += amt;
       const day = String(t.date).slice(0, 10);
       const got = linked.get(t.id) || 0;
-      if (client && got <= 0 && !(t.matchedInvoiceId && matchedClient.get(t.matchedInvoiceId))) return;
+      const owner = got > 0 ? linkedClient.get(t.id) : invClient.get(t.matchedInvoiceId);
+      if (client && owner !== client) return;
       if (got > 0) {
         const unl = free.filter((f) => f.client === linkedClient.get(t.id) && f.day === day).reduce((x, f) => x + f.a, 0);
         const g = amt - got - unl;
-        if (g > 1) m.bankOnly += g;
+        if (g > 1) { m.bankOnly += g; addTo(owner, g); }
         return;
       }
-      if (t.reconStatus === 'Reconciled' && t.matchedInvoiceId) { m.bankOnly += amt; return; }
+      if (t.reconStatus === 'Reconciled' && t.matchedInvoiceId) { m.bankOnly += amt; addTo(owner, amt); return; }
       if (t.reconStatus === 'Ignored' || t.reconStatus === 'Reversed' || t.categoryKind || t.category) return;
       const t0 = Date.parse(day);
       const hit = free.find((f) => !f.used && Math.abs(f.a - amt) < 1 && Math.abs(f.t - t0) <= 5 * 86400000);
       if (hit) { hit.used = true; return; }
-      m.bankOnly += amt;
+      m.bankOnly += amt; addTo('', amt);
     });
+    const names = new Map();
+    const ids = [...byClient.keys()].filter(Boolean);
+    if (ids.length) (await prisma.client.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).forEach((c) => names.set(c.id, c.name));
+    const clients = [...byClient.entries()].map(([id, amt]) => ({ id, name: id ? (names.get(id) || 'Unknown client') : 'Bank money, client not known yet (on no invoice)', received: r2(amt) })).filter((c) => c.received > 0.005).sort((a, b) => b.received - a.received);
     const rows = [...months.values()].sort((a, b) => a.month.localeCompare(b.month)).map((m) => ({ month: m.month, received: r2(m.entries + m.bankOnly), entries: r2(m.entries), bankOnly: r2(m.bankOnly), moneyIn: r2(m.moneyIn) }));
-    return res.json({ from, to, rows, total: r2(rows.reduce((x, m) => x + m.received, 0)), moneyIn: r2(rows.reduce((x, m) => x + m.moneyIn, 0)) });
+    return res.json({ from, to, rows, clients, total: r2(rows.reduce((x, m) => x + m.received, 0)), moneyIn: r2(rows.reduce((x, m) => x + m.moneyIn, 0)) });
   } catch (err) { return next(err); }
 });
 // THE DASHBOARD'S OWN EXPORT (user, 2026-10-09): the summary, the client table,
