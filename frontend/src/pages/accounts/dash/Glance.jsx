@@ -104,6 +104,27 @@ export default function Glance({ s, g, period, onPeriod }) {
           <div className="acd-cs">{money(t.tds)} cut by clients · after TDS we have to receive {money(t.receivable)}</div>
         </div>
       </div>
+      <div className="acd-cards" style={{ gridTemplateColumns: 'repeat(2,minmax(0,1fr))', marginTop: 10 }} data-testid="acd-glance-taxes">
+        <div className="acd-card">
+          <div className="acd-cl">GST, all of it</div>
+          <div className="acd-kv"><span className="k">GST charged to clients (on invoices)</span><b>{money(g.charged)}</b></div>
+          <div className="acd-kv"><span className="k">· already collected</span><b style={{ color: 'var(--green)' }}>{money(g.collected)}</b></div>
+          <div className="acd-kv"><span className="k">· still pending from clients</span><b style={{ color: g.pendingFromClients > 0.5 ? 'var(--amber)' : undefined }}>{money(g.pendingFromClients)}</b></div>
+          <div className="acd-kv"><span className="k">GST paid to vendors (office bills)</span><b>{money(g.paidToVendors)}</b></div>
+          <div className="acd-kv"><span className="k">· eligible as input credit</span><b>{money(g.itc.eligible)}</b></div>
+          <div className="acd-kv"><span className="k">· not counted (proof missing / no GSTIN)</span><b>{money((g.itc.missingProof || 0) + (g.itc.notClaimable || 0))}</b></div>
+          <div className="acd-kv"><span className="k"><b>GST to pay to Government</b></span><b style={{ color: g.payable > 0.5 ? 'var(--red)' : 'var(--green)' }}>{money(Math.max(0, g.payable))}</b></div>
+        </div>
+        <div className="acd-card">
+          <div className="acd-cl">TDS, all of it</div>
+          <div className="acd-kv"><span className="k">Invoices (before GST + GST)</span><b>{money(t.invoiceValue)}</b></div>
+          <div className="acd-kv"><span className="k">TDS clients cut</span><b>{money(t.tds)}</b></div>
+          <div className="acd-kv"><span className="k">After TDS we have to receive</span><b>{money(t.receivable)}</b></div>
+          <div className="acd-kv"><span className="k">Received so far (on these invoices)</span><b style={{ color: 'var(--green)' }}>{money(s.received.amount)}</b></div>
+          <div className="acd-kv"><span className="k">Pending from clients</span><b style={{ color: s.pending.amount > 0.5 ? 'var(--amber)' : undefined }}>{money(s.pending.amount)}</b></div>
+          <div className="acd-cs">TDS is not money we get: the client pays it to the Government in our name. Claim it with the TDS certificate.</div>
+        </div>
+      </div>
       {rows.length > 0 && (
         <div style={{ marginTop: 12 }}>
           <h3 style={{ fontSize: 13.5, margin: '0 0 6px' }}>Received, month by month</h3>
