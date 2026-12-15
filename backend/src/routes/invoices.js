@@ -436,18 +436,24 @@ router.get('/bank-not-counted', requirePerm('accounts', 'accounts', 'Bank & Reco
     orderBy: { date: 'asc' },
   });
   const moneyIn = ROUND(credits.reduce((x, t) => x + Number(t.amount || 0), 0));
+  const allClients = await prisma.client.findMany({ select: { id: true, name: true } });
+  const clientName = new Map(allClients.map((c) => [c.id, c.name]));
+  const nameOf = require('../utils/clientCreditGuess').buildMatcher(allClients); // eslint-disable-line global-require
   const linked = new Set((await prisma.invoicePayment.findMany({ where: { bankTxnId: { in: credits.map((t) => t.id) } }, select: { bankTxnId: true } })).map((x) => x.bankTxnId));
   const lines = credits.filter((t) => !linked.has(t.id) && !(t.reconStatus === 'Reconciled' && t.matchedInvoiceId)).map((t) => {
     let why = 'Not matched to any invoice';
     if (t.reconStatus === 'Matched') why = 'Matched to an invoice, not posted as a receipt yet';
     else if (t.reconStatus === 'Ignored' || t.reconStatus === 'Reversed') why = t.reconStatus;
     else if (t.categoryKind || t.category) why = `Filed as ${t.categoryKind || 'other'}${t.category ? ` · ${t.category}` : ''}`;
-    const counted = why.startsWith('Matched to an invoice'); // a credit no client is tied to is NOT counted as received from clients
-    return { id: t.id, date: t.date, amount: Number(t.amount), why, counted, client: t.clientName || t.counterparty || null, description: String(t.description || '').slice(0, 160), reference: t.reference || null };
+    // A credit counts as client money when it is matched to an invoice, or its own line names ONE client (utils/clientCreditGuess.js); a credit no client is tied to is NOT counted.
+    const named = why === 'Not matched to any invoice' ? nameOf(t) : null;
+    if (named) why = 'Names a client on the bank line, not matched to an invoice yet';
+    const counted = why.startsWith('Matched to an invoice') || !!named;
+    return { id: t.id, date: t.date, amount: Number(t.amount), why, counted, client: (named && clientName.get(named)) || t.clientName || t.counterparty || null, description: String(t.description || '').slice(0, 160), reference: t.reference || null };
   });
   const byWhy = {};
   lines.forEach((l) => { byWhy[l.why] = ROUND((byWhy[l.why] || 0) + l.amount); });
-  // counted = client-type money (no invoice yet); filed-as loan/transfer/other and ignored lines are not.
+  // counted = client money (matched, or the line names the client); filed-as loan/transfer/other, ignored and nameless lines are not.
   res.json({ from, to, moneyIn, counted: ROUND(lines.filter((l) => l.counted).reduce((x, l) => x + l.amount, 0)), total: ROUND(lines.reduce((x, l) => x + l.amount, 0)), count: lines.length, byWhy, lines: lines.sort((x, y) => y.amount - x.amount).slice(0, 300) });
 });
 

@@ -2012,8 +2012,10 @@ router.get('/accounts/received-by-month', ...MONEY_GUARDS, async (req, res, next
     const pays = client ? pays0.filter((p) => clientList.includes(p.invoice?.clientId)) : pays0;
     const credits = await prisma.bankTransaction.findMany({
       where: { type: 'Credit', excluded: false },
-      select: { id: true, date: true, amount: true, reconStatus: true, matchedInvoiceId: true, category: true, categoryKind: true },
+      select: { id: true, date: true, amount: true, reconStatus: true, matchedInvoiceId: true, category: true, categoryKind: true, description: true, clientName: true, counterparty: true },
     });
+    // a credit with no invoice yet is the client's money when its own line names ONE client (utils/clientCreditGuess.js)
+    const nameOf = require('../utils/clientCreditGuess').buildMatcher(await prisma.client.findMany({ select: { id: true, name: true } })); // eslint-disable-line global-require
     // a reconciled bank line says whose money it is through its invoice
     const invClient = new Map();
     const need = [...new Set(credits.map((t) => t.matchedInvoiceId).filter(Boolean))];
@@ -2046,6 +2048,8 @@ router.get('/accounts/received-by-month', ...MONEY_GUARDS, async (req, res, next
       const t0 = Date.parse(day);
       const hit = free.find((f) => !f.used && Math.abs(f.a - amt) < 1 && Math.abs(f.t - t0) <= 5 * 86400000);
       if (hit) { hit.used = true; return; }
+      const named = nameOf(t);
+      if (named && (!client || clientList.includes(named))) { m.bankOnly += amt; addTo(named, amt); return; }
       m.unmatched += amt;
     });
     const names = new Map();
