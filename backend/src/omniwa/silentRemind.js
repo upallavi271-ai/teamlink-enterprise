@@ -34,6 +34,11 @@ async function save(b = {}) {
 const LATER = /\b(later|tomorrow|busy|not now|after some time|call you|tarvata|taruvata|repu|sayantram)\b/i;
 // "ok thank you", "fine thanks sir": the talk is over, whatever we asked
 const THANKS = /^\W*((ok|okay|sure|fine|alright)\W+)?(thank\s*(s|you|u)?|thanks|bye)\W*(sir|madam|mam|maam|andi)?\W*$/i;
+// seen on the first day (2026-12-15): "No I'm not interested" and "No need to" were reminded three times, "I will send you resume latter" once
+const REFUSED = /\b(not\s+(interested|intrested|intersted|intrsted|looking)|no\s*,?\s*(thanks|thank you|need|interest)|(don'?t|do not|not to)\s+(want|need|message|msg|call|text|send|respond|contact|disturb)|not\s+(willing|ready|required)|no\s+requir\w*|wrong\s+number|currently\s+no\b|^\W*no\b[\s.,!]*(sorry|please|no\b)|interest\s+ledu|vaddu|vaddandi|oddu|nahi)\b/i;
+const WILL_DO = /\b(((i\s+(will|shall))|i'?ll|will)\s+(\w+\s+){0,2}?(send|share|give|update|inform|let|check|apply|confirm|reply|call|message|msg)|latter|pampista|pampisthanu|pamputanu|chestanu|chesthanu|cheptanu|chepthanu)\b/i;
+// "any other doubts? ask us here" is an offer, not a question we are waiting on
+const OFFER = /\b(any\s+(other\s+|more\s+)?(doubts?|questions?|queries|help)|anything else|ask (us|me) here)\b/i;
 const TELUGU = /\b(andi|meeru|meeku|mee|cheppandi|unnara|cheddama)\b/i;
 
 /** How many reminders this silence has had already. A new message from them starts a new count. */
@@ -55,7 +60,7 @@ function open(conv, now, rule, testNumbers) {
 
 /** The question the AI is waiting on, as one line; '' = it asked nothing. */
 function askedLine(text) {
-  const lines = String(text || '').split('\n').map((l) => l.trim()).filter((l) => l.includes('?') && !/https?:\/\//i.test(l));
+  const lines = String(text || '').split('\n').map((l) => l.split(/(?<=[.?!])\s+/).filter((s) => !OFFER.test(s)).join(' ').trim()).filter((l) => l.includes('?') && !/https?:\/\//i.test(l));
   const last = lines[lines.length - 1] || '';
   return last.length > 300 ? '' : last;
 }
@@ -117,8 +122,11 @@ async function remindOne(conv, { now, rule, cfg, omni }) {
   const theirs = (await S.q('SELECT body FROM "OmniWaMessage" WHERE convId = ? AND direction = \'IN\' ORDER BY at DESC LIMIT 1', conv.id))[0];
   const said = String((theirs && theirs.body) || '');
   const T = require('./tools');
-  if (T.isClosing(said) || T.isNo(said) || THANKS.test(said) || LATER.test(said)) return false;
+  if (T.isClosing(said) || T.isNo(said) || [THANKS, LATER, REFUSED, WILL_DO].some((re) => re.test(said))) return false;
   const done = sentSoFar(mem, lastIn);
+  // the Education talk's own "are you busy?" after 20 minutes (educationRemind.js) is one of the three
+  const early = (await S.q('SELECT 1 AS x FROM "OmniWaMessage" WHERE convId = ? AND direction = \'OUT\' AND at > ? AND (body LIKE \'%are you busy right now%\' OR body LIKE \'%busy ga unnara%\') LIMIT 1', conv.id, lastIn)).length;
+  if (done + early >= rule.max) return false;
   // the first reminder needs a question of the AI's still unanswered; the later ones follow it
   if (!done && !askedLine(lastOut.body) && !(mem.edu && mem.edu.key)) return false;
   const G = require('./guard');
@@ -138,7 +146,7 @@ async function remindOne(conv, { now, rule, cfg, omni }) {
   // the question and the language are read once, from the AI's own message, and kept for the next reminders
   const talk = done ? { asked: (cur.silent && cur.silent.q) || '', te: !!(cur.silent && cur.silent.te) } : { asked: askedLine(lastOut.body), te: TELUGU.test(String(lastOut.body || '')) };
   const te = talk.te || !!(cur.edu && cur.edu.te);
-  const text = message(done + 1, rule.max, { edu: cur.edu || null, asked: talk.asked, te });
+  const text = message(done + 1 + early, rule.max, { edu: cur.edu || null, asked: talk.asked, te });
   // counted first: a send that fails is not tried again and again
   const edu = cur.edu && cur.edu.awaitTime ? { ...cur.edu, awaitTime: false } : cur.edu;
   await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', JSON.stringify({ ...cur, ...(edu ? { edu } : {}), silent: { of: lastIn, n: done + 1, at: now, q: talk.asked, te } }), conv.id);

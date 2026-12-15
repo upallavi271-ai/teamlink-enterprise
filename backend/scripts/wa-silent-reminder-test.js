@@ -152,6 +152,34 @@ const ok = (name, cond, extra = '') => { total += 1; if (!cond) failed += 1; con
   const after = JSON.parse((await S.q('SELECT collected FROM "OmniWaConv" WHERE id = ?', e.id))[0].collected);
   ok('the count is kept on the chat, the education talk is not lost', after.silent.n === 1 && after.edu.key === 'name' && after.edu.awaitTime === false);
 
+  // ---- what the first day showed (2026-12-15)
+  await clear();
+  const refused = [await chat({ said: "No I'm not interested", asked: 'Or are you interested in another job role?' }), await chat({ said: 'No need to' }), await chat({ said: 'I will send you resume latter' }),
+    await chat({ said: 'will give my personal details once I completed the course' }), await chat({ said: 'Naku interest ledu' }), await chat({ said: "please don't message me" })];
+  const more = [];
+  for (const said of ['Not willing to relocate', 'No.. Sorry', 'Currently no', "Don't send this type of message", 'No sir there is no requirement', 'Please dont respond on this number']) more.push([said, await chat({ said })]);
+  const engaged = [];
+  for (const said of ['No issues, I can join', "I don't have nmc registration, is it needed", 'Available to join', 'I Have 8 years of experience in IT']) engaged.push([said, await chat({ said })]);
+  const offer = await chat({ asked: 'Okay. Do you have any other doubts? Please ask us here.' });
+  const both = await chat({ asked: 'May I know your full name?\nDo you have any other doubts? Please ask us here.' });
+  const yes = await chat({ said: 'interested' });
+  const will = await chat({ said: 'Yes I will attend the interview' });
+  await run(base);
+  ['not interested', 'no need', 'will send later', 'will give details', 'interest ledu', "don't message"].forEach((w, i) => ok(`left alone: said "${w}"`, got(refused[i]).length === 0, got(refused[i])[0] ? got(refused[i])[0].text : ''));
+  for (const [said, c] of more) ok(`left alone: said "${said}"`, got(c).length === 0);
+  for (const [said, c] of engaged) ok(`still reminded: said "${said}"`, got(c).length === 1);
+  ok('left alone: the AI only offered help with doubts', got(offer).length === 0);
+  ok('a real question beside the doubts line is the one repeated', got(both)[0] && got(both)[0].text.includes('May I know your full name?') && !/doubts/.test(got(both)[0].text));
+  ok('"interested" and "I will attend" are still reminded', got(yes).length === 1 && got(will).length === 1);
+
+  // the Education talk already had its own reminder at 20 minutes: two more, not three
+  await clear();
+  const busyOne = await chat({ asked: 'Mee qualification emiti?', collected: { edu: { key: 'name', answers: {}, reminded: true } } });
+  await msg(busyOne, 'OUT', 'Hello, are you busy right now? Shall we message you later?\nPlease tell us what time suits you, and we will connect with you then.', base - 2.6 * HOUR, 1);
+  const seen = [];
+  for (const h of [0, 2, 4, 6]) { await run(base + h * HOUR); seen.push(...got(busyOne).map((m) => m.text)); }
+  ok('education: after the 20-minute one, two more and no third', seen.length === 2 && /Just a reminder/.test(seen[0]) && /have not heard/.test(seen[1]), `${seen.length}`);
+
   // ---- did somebody write from Omni-Channel? (its calls are stand-ins here)
   const GI = require('../src/utils/greenStartIntegrations');
   let thread = [];
