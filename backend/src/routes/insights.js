@@ -578,7 +578,17 @@ async function payrollInsights(req, reach, period) {
   const byDept = new Map();
   list.forEach((p) => { const d = deptOf(p); byDept.set(d, (byDept.get(d) || 0) + (Number(p.netPay) || 0)); });
   const months = [...new Set(list.map((p) => p.month))].sort();
+  // WORK FROM HOME, shown on its own card (founder 2026-12-15): only for the payroll desk, within its own scope and filters.
+  let wfh;
+  const desk = reach.self ? null : await require('./payroll').payslipReach(req);
+  if (desk && desk.where && period) {
+    const where = [desk.where];
+    if (str(req.query.department)) where.push({ department: str(req.query.department) });
+    if (str(req.query.employeeId)) where.push({ id: str(req.query.employeeId) });
+    wfh = await require('../utils/payrollWfh').summary(prisma, { period, where, cfg: await hrConfig() });
+  }
   return {
+    wfh,
     tiles: [
       { key: 'payslips', label: 'Payslips', value: list.length },
       // everyone in the month's payroll, not only those with a payslip (founder, 11 Dec 2026)

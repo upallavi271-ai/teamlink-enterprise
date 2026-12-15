@@ -540,6 +540,8 @@ function DashboardOverview({ canRun, isAdmin, goTab }) {
   const [fnf, setFnf] = useState([]);
   const [fnfStatus, setFnfStatus] = useState('');
   const [fnfOpen, setFnfOpen] = useState(''); // the list opened from the F&F card: '' | All | Pending | Processed
+  const [wfh, setWfh] = useState(null); // work from home, as the dashboard's answer gives it for the chosen range
+  const [wfhOpen, setWfhOpen] = useState(false);
   const [policy, setPolicy] = useState(null);
   const [runMonth, setRunMonth] = useSuggestedMonth();
   const [message, setMessage] = useState('');
@@ -599,6 +601,12 @@ function DashboardOverview({ canRun, isAdmin, goTab }) {
     <button type="button" className={`btn btn-sm${fnfOpen === which ? ' btn-primary' : ''}`} style={{ marginRight: 6, marginTop: 4 }} onClick={(e) => { e.stopPropagation(); toggleFnf(which); }}>{words} {fnfOf(which).length}</button>
   );
 
+  const payMonthName = (m) => new Date(`${m}-01T00:00:00Z`).toLocaleString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const wfhCard = wfh ? [{
+    value: wfh.people, label: 'Work from home', open: wfhOpen, onClick: () => setWfhOpen((o) => !o),
+    hint: !wfh.people ? 'Nobody in these pay months' : wfh.calculated ? `Net pay ${inr(wfh.net)}` : 'Salary not calculated yet',
+  }] : [];
+
   const cb = (key, label) => (
     <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, padding: '5px 0' }} key={key}>
       <input type="checkbox" style={{ width: 'auto' }} disabled={!isAdmin} checked={!!policy[key]} onChange={(e) => savePolicy({ [key]: e.target.checked })} /> {label}
@@ -624,11 +632,42 @@ function DashboardOverview({ canRun, isAdmin, goTab }) {
         <InsightsPanel
           module="payroll"
           storageKey="tl_range_payroll"
+          onData={(d) => setWfh((d && d.wfh) || null)}
           extraTiles={[{
             value: fnf.length, label: 'F&F Requests (all)', open: !!fnfOpen, onClick: () => toggleFnf('All'),
             hint: <>{fnfChip('Pending', 'Pending')}{fnfChip('Processed', 'Completed')}</>,
-          }]}
-          belowTiles={fnfOpen && (
+          }, ...wfhCard]}
+          belowTiles={(<>
+          {wfhOpen && wfh && (
+            <Panel style={{ marginTop: 10 }}>
+              <PanelHead title={`Work from home (${wfh.people})`}>
+                <button type="button" className="btn btn-sm" onClick={() => setWfhOpen(false)}>Close</button>
+              </PanelHead>
+              {wfh.rows.length === 0 ? <EmptyMini>Nobody was on work from home in these pay months.</EmptyMini> : (
+                <div className="tbl-wrap">
+                  <table>
+                    <thead><tr><th>Employee</th><th>Department</th><th>From home since</th><th>Pay month</th><th>Days from home</th><th>LOP days</th><th>Gross</th><th>Net pay</th><th>Salary</th></tr></thead>
+                    <tbody>
+                      {wfh.rows.map((r) => (
+                        <tr key={`${r.employeeId} ${r.month}`}>
+                          <td><b>{r.name}</b><div className="small-muted">{r.code}</div></td>
+                          <td className="cell-muted">{r.department || '—'}</td>
+                          <td className="cell-muted">{r.since ? r.since.split('-').reverse().join('-') : '—'}</td>
+                          <td className="cell-muted">{payMonthName(r.month)}</td>
+                          <td>{r.daysFromHome}</td>
+                          <td>{r.lopDays === null ? '—' : r.lopDays}</td>
+                          <td>{r.gross === null ? '—' : inr(r.gross)}</td>
+                          <td><b>{r.net === null ? '—' : inr(r.net)}</b></td>
+                          <td className="cell-muted">{r.status}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Panel>
+          )}
+          {fnfOpen && (
             <Panel style={{ marginTop: 10 }}>
               <PanelHead title={`Full & Final — ${fnfOpen === 'Pending' ? 'Pending' : fnfOpen === 'Processed' ? 'Completed' : 'All'} (${fnfOf(fnfOpen).length})`}>
                 <button type="button" className="btn btn-sm" onClick={() => setFnfOpen('')}>Close</button>
@@ -636,6 +675,7 @@ function DashboardOverview({ canRun, isAdmin, goTab }) {
               {fnfOf(fnfOpen).length === 0 ? <EmptyMini>Nothing here.</EmptyMini> : fnfOf(fnfOpen).map(fnfRow)}
             </Panel>
           )}
+          </>)}
         />
       </div>
 

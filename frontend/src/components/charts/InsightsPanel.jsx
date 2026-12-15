@@ -38,6 +38,7 @@ export default function InsightsPanel({
   extraTiles,
   belowTiles,
   only,
+  onData,
   exportModule,
   exportFormats,
   title,
@@ -73,6 +74,9 @@ export default function InsightsPanel({
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [module, key]);
+
+  // a page that draws its own card from this answer (the Payroll Dashboard's work-from-home card)
+  useEffect(() => { if (onData) onData(data); }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const standalone = !hostRange;
   const exp = exportModule === undefined ? module : exportModule;
