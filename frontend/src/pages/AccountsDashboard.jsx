@@ -127,11 +127,11 @@ export default function AccountsDashboard() {
           {!data && !error && <div className="acd-sec small-muted">Loading the numbers…</div>}
           {data && (
             <div style={{ opacity: loading ? 0.6 : 1, transition: 'opacity .15s' }}>
+              <Summary s={data.summary} from={isAllTime(f.period) ? '' : f.period.from} to={isAllTime(f.period) ? '' : f.period.to} peopleFilter={data.peopleFilter} invoices={flatInvoices(data.clients)} bills={data.office.rows} />
               <Glance s={data.summary} g={data.gst} period={f.period} onPeriod={(p) => setF({ ...f, period: p })} client={f.client} clients={data.clients} office={data.office} />
               <PayoutApprovals />
               <ProofReminder proof={data.proof} filters={serverFilters} onChanged={() => changed(false)} flash={flash} />
               <MonthlyProfit />
-              <Summary s={data.summary} from={isAllTime(f.period) ? '' : f.period.from} to={isAllTime(f.period) ? '' : f.period.to} peopleFilter={data.peopleFilter} invoices={flatInvoices(data.clients)} bills={data.office.rows} />
               <OfficeSpends office={data.office} canManage={canOffice} onChanged={() => changed(false)} flash={flash} />
               <GstPosition g={data.gst} peopleFilter={data.peopleFilter} invoices={flatInvoices(data.clients)} bills={data.office.rows} />
               <ClientTable clients={data.clients} canPay={canPay} canAttach={canAttach} onChanged={changed} flash={flash} />
