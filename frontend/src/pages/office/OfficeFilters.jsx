@@ -258,7 +258,8 @@ export function OfficeCards({
       lines: [
         ['TDS clients cut from us', money(o.clientTds || 0)],
         ['Net receivable (after TDS)', money((o.value || 0) - (o.clientTds || 0)), true],
-        ['Received', money((o.cashReceived || 0) + (o.bankReceived || 0))],
+        ['Received on these invoices', money((o.cashReceived || 0) + (o.bankReceived || 0))],
+        ...(recv ? [['Received from clients (all)', money(recv.total), true]] : []),
         ['Still to receive', money(Math.max(0, (o.value || 0) - (o.clientTds || 0) - (o.cashReceived || 0) - (o.bankReceived || 0)))],
       ],
       t: 'All invoices raised in this period, with GST (from Invoices; only the period filter applies). Received = cash + bank on those invoices.',
