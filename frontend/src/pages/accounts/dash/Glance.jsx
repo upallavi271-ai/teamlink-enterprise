@@ -5,6 +5,7 @@ import api from '../../../api';
 import { ALL_TIME, isAllTime } from '../../../components/accounts/PeriodPicker.jsx';
 import { money, fmtD } from '../../invoices/invFormat';
 import GlanceDetail from './GlanceDetail.jsx';
+import usePnl from '../../office/usePnl.js';
 import { flatInvoices } from './Drill.jsx';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -44,6 +45,9 @@ export default function Glance({ s, g, period, onPeriod, client = '', clients = 
     return () => { live = false; };
   }, [from, to, client]);
 
+  // Profit / Loss: the founder's fixed rule (usePnl.js: net receivable of the period's invoices - everything spent in it); it follows the month picked here.
+  const pnl = usePnl(from, to);
+  const net = pnl.p ? pnl.p.result : 0;
   const sel = selOf(period);
   const years = []; for (let y = nowYear + 1; y >= nowYear - 6; y -= 1) years.push(y);
   const setSel = (year, month) => {
@@ -83,6 +87,11 @@ export default function Glance({ s, g, period, onPeriod, client = '', clients = 
         <div className="acd-cv" style={{ fontSize: 34 }}>{rec ? short(rec.total) : (err ? '—' : '…')}{rec && <span className="small-muted" style={{ fontSize: 14, fontWeight: 400, marginLeft: 10 }}>{money(rec.total)}</span>}</div>
         {err && <div className="acd-cs" style={{ color: 'var(--red)' }}>{err}</div>}
         {rec && <div className="acd-cs">{client ? 'For the clients picked in Filters. ' : ''}Money from clients, by the day it came (older invoices too): payment entries on invoices + bank money on a client. All banks&apos; Money in for the period {money(rec.moneyIn)}{rec.named > 0.5 ? <> · <b className="inv-paidwarn">{money(rec.named)} of it names a client but is not matched to an invoice yet (not counted: it may already be on a payment entry)</b></> : ''}{rec.unmatched > 0.5 ? <> · <b className="inv-paidwarn">{money(rec.unmatched)} of it is tied to no client yet (not counted: loans, transfers, or client money still to match on the Bank screen)</b></> : ''}</div>}
+      </div>
+      <div className={`acd-card ${net < 0 ? 'red' : 'green'}`} style={{ marginTop: 10 }} data-testid="acd-glance-pnl">
+        <div className="acd-cl">{!pnl.p ? 'Profit / Loss' : `${net < 0 ? 'Loss' : 'Profit'} (net receivable − spent)`} · {label}</div>
+        <div className="acd-cv">{pnl.p ? money(Math.abs(net)) : '…'}</div>
+        <div className="acd-cs">{pnl.p ? `Net receivable ${money(pnl.p.got)} − spent ${money(pnl.p.costs)}` : (pnl.failed ? 'The server did not answer - reload the page' : 'Working it out…')}</div>
       </div>
       <div className="acd-cards four" style={{ marginTop: 10 }}>
         <div className="acd-card">
