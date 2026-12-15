@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import api from '../../../api';
 import { ALL_TIME, isAllTime } from '../../../components/accounts/PeriodPicker.jsx';
 import { money, fmtD } from '../../invoices/invFormat';
+import GlanceDetail from './GlanceDetail.jsx';
+import { flatInvoices } from './Drill.jsx';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const pad = (n) => String(n).padStart(2, '0');
@@ -28,7 +30,7 @@ function selOf(period) {
   return { year: 'custom', month: 'all' };
 }
 
-export default function Glance({ s, g, period, onPeriod, client = '' }) {
+export default function Glance({ s, g, period, onPeriod, client = '', clients = [], office = null }) {
   const [rec, setRec] = useState(null);
   const [err, setErr] = useState('');
   const from = isAllTime(period) ? '' : period.from;
@@ -125,6 +127,7 @@ export default function Glance({ s, g, period, onPeriod, client = '' }) {
           <div className="acd-cs">TDS is not money we get: the client pays it to the Government in our name. Claim it with the TDS certificate.</div>
         </div>
       </div>
+      <GlanceDetail invoices={flatInvoices(clients)} office={office} g={g} rec={rec} />
       {rec && rec.clients && rec.clients.length > 0 && (
         <div style={{ marginTop: 12 }} data-testid="acd-glance-clients">
           <h3 style={{ fontSize: 13.5, margin: '0 0 6px' }}>Received, client by client</h3>

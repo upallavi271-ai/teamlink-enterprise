@@ -122,7 +122,7 @@ export default function AccountsDashboard() {
           {!data && !error && <div className="acd-sec small-muted">Loading the numbers…</div>}
           {data && (
             <div style={{ opacity: loading ? 0.6 : 1, transition: 'opacity .15s' }}>
-              <Glance s={data.summary} g={data.gst} period={f.period} onPeriod={(p) => setF({ ...f, period: p })} client={f.client} />
+              <Glance s={data.summary} g={data.gst} period={f.period} onPeriod={(p) => setF({ ...f, period: p })} client={f.client} clients={data.clients} office={data.office} />
               <PayoutApprovals />
               <ProofReminder proof={data.proof} filters={serverFilters} onChanged={() => changed(false)} flash={flash} />
               <MonthlyProfit />
