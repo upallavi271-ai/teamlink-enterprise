@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import api from '../../../api';
 import { OfficeCards } from '../../office/OfficeFilters.jsx';
-import { Link } from 'react-router-dom';
-import DataTable from './DataTable.jsx';
 import { SeeList, DrillPanel } from './Drill.jsx';
 import { money, fmtD } from '../../invoices/invFormat';
 
@@ -24,26 +22,13 @@ export default function Summary({ s, peopleFilter, invoices = [], bills = [], fr
     api.get('/office-expenses/overview', { params }).then((r) => { if (live) setFacts(r.data); }).catch(() => { if (live) setFacts({ failed: true }); });
     return () => { live = false; };
   }, [from, to]);
-  const [overdueOpen, setOverdueOpen] = useState(false);
   const [drill, setDrill] = useState(null);
   const show = (key, title, kind, rows, note) => setDrill((d) => (d && d.key === key ? null : { key, title, kind, rows, note }));
   const isOpen = (key) => !!drill && drill.key === key;
   const overpaid = invoices.filter((r) => r.pending < -0.5);
   const pendingRows = invoices.filter((r) => r.pending > 0.5 || r.pending < -0.5);
   const billsBy = (test) => bills.filter(test);
-  const { total, received, pending, overdue, expenses, profit } = s;
-  const overdueCols = [
-    { key: 'client', label: 'Client', render: (r) => <b>{r.client}</b> },
-    { key: 'invoiceNumber', label: 'Invoice no', render: (r) => <Link to={`/invoices/${r.id}`}>{r.invoiceNumber}</Link> },
-    { key: 'invoiceDate', label: 'Date', render: (r) => fmtD(r.invoiceDate) },
-    { key: 'dueDate', label: 'Due', render: (r) => fmtD(r.dueDate) },
-    { key: 'amount', label: 'Amount', num: true, render: (r) => money(r.amount), foot: (l) => money(l.reduce((a, r) => a + r.amount, 0)) },
-    { key: 'received', label: 'Received', num: true, render: (r) => money(r.received), foot: (l) => money(l.reduce((a, r) => a + r.received, 0)) },
-    { key: 'pending', label: 'Pending', num: true, render: (r) => <b style={{ color: 'var(--red)' }}>{money(r.pending)}</b>, foot: (l) => money(l.reduce((a, r) => a + r.pending, 0)) },
-    { key: 'daysOverdue', label: 'Days late', num: true, render: (r) => <span className="acd-pill red">{days(r.daysOverdue)}</span> },
-    { key: 'assigned', label: 'Assigned employee', render: (r) => r.assigned || '—' },
-    { key: 'lastPayment', label: 'Last payment', render: (r) => (r.lastPayment ? fmtD(r.lastPayment) : 'never') },
-  ];
+  const { pending } = s;
 
   return (
     <section className="acd-sec" id="summary">
@@ -76,34 +61,7 @@ export default function Summary({ s, peopleFilter, invoices = [], bills = [], fr
             See the invoices
           </SeeList>
         </div>
-        <div className={`acd-card ${overdue.count ? 'red' : 'green'}`}>
-          <div className="acd-cl">Late invoices</div>
-          <div className="acd-cv">{overdue.count ? money(overdue.amount) : 'None late'}</div>
-          <div className="acd-cs">{overdue.count ? `${overdue.count} invoice${overdue.count === 1 ? '' : 's'} past the due date` : 'No invoice is past its due date with money still owed.'}</div>
-          {overdue.count > 0 && (
-            <>
-              <div className="acd-strip">
-                {overdue.buckets.map((b) => <span key={b.bucket} className={`acd-pill ${b.count ? 'red' : 'grey'}`}>{b.bucket} · {b.count} · {money(b.amount)}</span>)}
-              </div>
-              <button type="button" className="btn btn-sm" onClick={() => setOverdueOpen((x) => !x)}>{overdueOpen ? 'Hide the list' : 'Who has to pay TeamLink?'}</button>
-            </>
-          )}
-        </div>
       </div>
-      {overdueOpen && overdue.count > 0 && (
-        <div style={{ marginTop: 12 }}>
-          <h3 style={{ fontSize: 13.5, margin: '0 0 4px' }}>Who has to pay TeamLink?</h3>
-          <DataTable
-            columns={overdueCols}
-            rows={overdue.rows}
-            search={(r) => `${r.client} ${r.invoiceNumber} ${r.assigned || ''}`}
-            placeholder="Search client or invoice no…"
-            noun="late invoices"
-            foot
-            initialSort={{ key: 'daysOverdue', dir: 'desc' }}
-          />
-        </div>
-      )}
     </section>
   );
 }
