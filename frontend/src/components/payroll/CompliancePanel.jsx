@@ -61,7 +61,6 @@ export default function CompliancePanel() {
         <>
           <div className="jl-cards">
             <div className="jl-card"><div className="v">{inr0(t.pfTotal)}</div><div className="l">PF (employee {inr0(t.pfEmployee)} + employer {inr0(t.pfEmployer)})</div></div>
-            <div className="jl-card" data-testid="pf-to-pay"><div className="v">{inr0(t.pfPayable)}</div><div className="l">PF to pay (PF {inr0(t.pfTotal)} + admin {inr0(t.pfAdmin)} + EDLI {inr0(t.edli)})</div></div>
             <div className="jl-card"><div className="v">{inr0(t.esiTotal)}</div><div className="l">ESI (employee {inr0(t.esiEmployee)} + employer {inr0(t.esiEmployer)})</div></div>
             <div className="jl-card"><div className="v">{inr0(t.tds)}</div><div className="l">TDS deducted</div></div>
             <div className="jl-card"><div className="v">{inr0(t.professionalTax)}</div><div className="l">Professional tax</div></div>
@@ -93,17 +92,17 @@ export default function CompliancePanel() {
               </table>
             ) : (
               <table>
-                <thead><tr><th>Month</th><th className="jl-num">Employees</th><th className="jl-num">Earned gross</th><th className="jl-num">PF total</th><th className="jl-num">Admin + EDLI</th><th className="jl-num">PF to pay</th><th className="jl-num">ESI total</th><th className="jl-num">TDS</th><th className="jl-num">PT</th></tr></thead>
+                <thead><tr><th>Month</th><th className="jl-num">Employees</th><th className="jl-num">Earned gross</th><th className="jl-num">PF total</th><th className="jl-num">ESI total</th><th className="jl-num">TDS</th><th className="jl-num">PT</th></tr></thead>
                 <tbody>
                   {data.months.map((m) => (
                     <tr key={m.month}>
                       <td>{m.period}</td><td className="jl-num">{m.employees}</td><td className="jl-num">{inr0(m.earnedGross)}</td>
-                      <td className="jl-num">{inr0(m.pfTotal)}</td><td className="jl-num">{inr0(m.pfAdmin + m.edli)}</td><td className="jl-num">{inr0(m.pfPayable)}</td><td className="jl-num">{inr0(m.esiTotal)}</td><td className="jl-num">{inr0(m.tds)}</td><td className="jl-num">{inr0(m.professionalTax)}</td>
+                      <td className="jl-num">{inr0(m.pfTotal)}</td><td className="jl-num">{inr0(m.esiTotal)}</td><td className="jl-num">{inr0(m.tds)}</td><td className="jl-num">{inr0(m.professionalTax)}</td>
                     </tr>
                   ))}
                   <tr style={{ fontWeight: 700 }}>
                     <td>Total</td><td className="jl-num">{t.employees}</td><td className="jl-num">{inr0(t.earnedGross)}</td>
-                    <td className="jl-num">{inr0(t.pfTotal)}</td><td className="jl-num">{inr0(t.pfAdmin + t.edli)}</td><td className="jl-num">{inr0(t.pfPayable)}</td><td className="jl-num">{inr0(t.esiTotal)}</td><td className="jl-num">{inr0(t.tds)}</td><td className="jl-num">{inr0(t.professionalTax)}</td>
+                    <td className="jl-num">{inr0(t.pfTotal)}</td><td className="jl-num">{inr0(t.esiTotal)}</td><td className="jl-num">{inr0(t.tds)}</td><td className="jl-num">{inr0(t.professionalTax)}</td>
                   </tr>
                 </tbody>
               </table>

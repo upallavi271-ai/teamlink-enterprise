@@ -578,17 +578,13 @@ async function payrollInsights(req, reach, period) {
   const sum = (k) => Math.round(list.reduce((s, p) => s + (Number(p[k]) || 0), 0));
   const madeOf = (parts) => parts.filter(([, v]) => v).map(([label, v]) => `${label} ₹${v.toLocaleString('en-IN')}`).join(' · ');
   const employeeSide = madeOf([['PF', sum('employeePf')], ['Prof. tax', sum('professionalTax')], ['ESI', sum('esiEmployee')], ['TDS', sum('tds')], ['Other', sum('otherDeductions')]]);
-  // PF admin + EDLI are the company's cost too (utils/pfCharges.js). The Rs 500 minimum is the whole company's, so not on a filtered view.
-  const desk = reach.self ? null : await require('./payroll').payslipReach(req);
-  const filtered = ['code', 'name', 'q', 'department', 'employeeId', 'payMode', 'empStatus'].some((k) => str(req.query[k]));
-  const whole = !!(desk && desk.where && !Object.keys(desk.where).length && !filtered);
-  const charges = desk && desk.where ? require('../utils/pfCharges').ofMonths(list, { key: 'employerPf', minimum: whole }) : { admin: 0, edli: 0, total: 0 };
-  const employerSide = madeOf([['PF', sum('employerPf')], ['ESI', sum('esiEmployer')], ['PF admin', charges.admin], ['EDLI', charges.edli]]);
+  const employerSide = madeOf([['PF', sum('employerPf')], ['ESI', sum('esiEmployer')]]);
   const byDept = new Map();
   list.forEach((p) => { const d = deptOf(p); byDept.set(d, (byDept.get(d) || 0) + (Number(p.netPay) || 0)); });
   const months = [...new Set(list.map((p) => p.month))].sort();
   // WORK FROM HOME, shown on its own card (founder 2026-12-15): only for the payroll desk, within its own scope and filters.
   let wfh;
+  const desk = reach.self ? null : await require('./payroll').payslipReach(req);
   if (desk && desk.where && period) {
     const where = [desk.where];
     if (str(req.query.department)) where.push({ department: deptIs(str(req.query.department)) });
@@ -606,7 +602,7 @@ async function payrollInsights(req, reach, period) {
       { key: 'deductions', label: 'Employee Deductions', hint: employeeSide || undefined, value: sum('deductions') + Math.round(nilGross(nil) - nilLop), money: true },
       { key: 'net', label: 'Net Pay', value: sum('netPay'), money: true },
       // the company's own share: paid on top of salary, so it is not part of Gross less Deductions
-      { key: 'employer', label: 'Employer Contribution', value: sum('employerPf') + sum('esiEmployer') + charges.total, money: true, hint: employerSide ? `${employerSide} (not cut from salary)` : undefined },
+      { key: 'employer', label: 'Employer Contribution', value: sum('employerPf') + sum('esiEmployer'), money: true, hint: employerSide ? `${employerSide} (not cut from salary)` : undefined },
     ],
     charts: [
       {
