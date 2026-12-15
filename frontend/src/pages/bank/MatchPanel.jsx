@@ -199,25 +199,32 @@ export default function MatchPanel({
   // Founder 2026-12-15: choose which month's invoice this money is for; it is filled on that month's invoices, oldest first.
   const [cpMonth, setCpMonth] = useState('');
   const monthOf = (r) => String(r.invoiceDate || '').slice(0, 7);
-  const cpMonths = [...new Set(cp.rows.map(monthOf).filter(Boolean))].sort();
   const monthLabel = (m) => new Date(`${m}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
-  const inMonth = (r) => !cpMonth || !cpMonths.includes(cpMonth) || monthOf(r) === cpMonth;
+  // The last 18 months, newest first, so a month can be chosen before the client is.
+  const monthChoices = Array.from({ length: 18 }, (_, n) => {
+    const d = new Date(new Date().getFullYear(), new Date().getMonth() - n, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const inMonth = (r) => !cpMonth || monthOf(r) === cpMonth;
   const pickMonth = (m) => {
     setCpMonth(m);
-    if (!m) return;
+    if (m && k !== 'client') setF((x) => ({ ...x, kind: 'client', expenseAccount: '' }));
+  };
+  useEffect(() => {
+    if (!cpMonth || !cp.rows.length) return;
     setCp((x) => {
       let left = ROUND(txn.amount);
       return {
         ...x,
         rows: x.rows.map((r) => {
-          if (monthOf(r) !== m) return { ...r, amt: '' };
+          if (monthOf(r) !== cpMonth) return { ...r, amt: '' };
           const t = Math.max(0, Math.min(left, r.outstanding));
           left = ROUND(left - t);
           return { ...r, amt: t > 0 ? String(t) : '' };
         }),
       };
     });
-  };
+  }, [cpMonth, cp.clientId, cp.rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const cpApplied = ROUND(cp.rows.reduce((s2, r) => s2 + (Number(r.amt) || 0), 0));
   const cpLeft = ROUND(ROUND(txn.amount) - cpApplied);
   const setAmt = (id, v) => setCp((x) => ({ ...x, rows: x.rows.map((r) => (r.rid === id ? { ...r, amt: v } : r)) }));
@@ -611,6 +618,16 @@ export default function MatchPanel({
                 <Err msg={errs.kind} />
               </label>
 
+              {isCredit && (k === 'client' || f.kind === 'other') && (
+                <label className="field">
+                  <span>Match to which month</span>
+                  <Combo value={cpMonth} onChange={(e) => pickMonth(e.target.value)}>
+                    <option value="">All months</option>
+                    {monthChoices.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
+                  </Combo>
+                </label>
+              )}
+
               {k === 'client' && (
                 <>
                   <label className="field bkp-span2">
@@ -636,14 +653,8 @@ export default function MatchPanel({
                     {cp.clientId && !cp.loading && !cp.rows.length && !cp.err && (
                       <div className="bkp-help">{cp.name} has no open invoice. Save it as an advance (nothing applied) and it stays on the client.</div>
                     )}
-                    {cpMonths.length > 0 && (
-                      <label className="field">
-                        <span>Which month&apos;s invoice</span>
-                        <Combo value={cpMonth} onChange={(e) => pickMonth(e.target.value)}>
-                          <option value="">All months</option>
-                          {cpMonths.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
-                        </Combo>
-                      </label>
+                    {cpMonth && cp.rows.length > 0 && !cp.rows.some(inMonth) && (
+                      <div className="bkp-help">{cp.name} has no unpaid invoice dated {monthLabel(cpMonth)}. Choose another month, or All months.</div>
                     )}
                     {cp.rows.length > 0 && (
                       <div className="bkp-tbl">
