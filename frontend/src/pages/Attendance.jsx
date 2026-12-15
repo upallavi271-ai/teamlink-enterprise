@@ -249,34 +249,13 @@ function DashboardTab({ isHR, canMark, canDecide, want, goTab, canImportHistory 
       <RefusedAttempts from={range.from} to={range.to} />
       <FaceReview />
 
-      <TwoCol>
-        {!isRange ? (
-          <PanelPad>
-            <h3 style={{ fontSize: 14, marginBottom: 10 }}>① Check-in / Check-out by method</h3>
-            <div className="cell-muted" style={{ fontSize: 11.5, marginBottom: 6 }}>People on {data.date}, by the method of their first check-in / last check-out</div>
-            {data.byMethod.map((m) => (
-              <AssignRow flush key={m.method}>
-                <span>{m.method}</span>
-                <span className="cell-muted" style={{ fontSize: 12 }}>In: {m.in} · Out: {m.out}</span>
-              </AssignRow>
-            ))}
-          </PanelPad>
-        ) : (
-          <PanelPad>
-            <h3 style={{ fontSize: 14, marginBottom: 10 }}>① Check-in / Check-out by method</h3>
-            <EmptyMini>Pick a single day to see the check-ins by method.</EmptyMini>
-          </PanelPad>
-        )}
-        <div>
-          <PanelPad>
-            <h3 style={{ fontSize: 14, marginBottom: 10 }}>② Quick Actions</h3>
-            <QaRow>
-              {!isRange && <button className="btn btn-sm" onClick={() => setShowMarking((s) => !s)}>{showMarking ? '− Hide daily marking' : '+ Show daily marking'}</button>}
-              <button className="btn btn-sm" onClick={() => goTab('methods')}>+ Configure Policies</button>
-            </QaRow>
-          </PanelPad>
-        </div>
-      </TwoCol>
+      <PanelPad>
+        <h3 style={{ fontSize: 14, marginBottom: 10 }}>Quick Actions</h3>
+        <QaRow>
+          {!isRange && <button className="btn btn-sm" onClick={() => setShowMarking((s) => !s)}>{showMarking ? '− Hide daily marking' : '+ Show daily marking'}</button>}
+          <button className="btn btn-sm" onClick={() => goTab('methods')}>+ Configure Policies</button>
+        </QaRow>
+      </PanelPad>
 
       {!isRange && showMarking && (
         <Panel style={{ marginTop: 16 }}>
