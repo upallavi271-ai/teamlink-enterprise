@@ -10,6 +10,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { can, productRole } from '../permissions';
 import { isAllTime } from '../components/accounts/PeriodPicker.jsx';
 import Filters, { BLANK } from './accounts/dash/Filters.jsx';
+import Glance from './accounts/dash/Glance.jsx';
 import ProofReminder from './accounts/dash/ProofReminder.jsx';
 import Summary from './accounts/dash/Summary.jsx';
 import OfficeSpends from './accounts/dash/OfficeSpends.jsx';
@@ -121,6 +122,7 @@ export default function AccountsDashboard() {
           {!data && !error && <div className="acd-sec small-muted">Loading the numbers…</div>}
           {data && (
             <div style={{ opacity: loading ? 0.6 : 1, transition: 'opacity .15s' }}>
+              <Glance s={data.summary} g={data.gst} period={f.period} onPeriod={(p) => setF({ ...f, period: p })} />
               <PayoutApprovals />
               <ProofReminder proof={data.proof} filters={serverFilters} onChanged={() => changed(false)} flash={flash} />
               <MonthlyProfit />

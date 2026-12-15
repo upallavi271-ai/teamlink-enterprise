@@ -1,0 +1,122 @@
+// THE FIRST THING ON THE ACCOUNTS DASHBOARD (founder 2026-12-16): for the period picked - the money that really came in (and which month it
+// came), the invoices raised, the office expenses, the GST to pay and the TDS clients cut. Month and year are plain dropdowns.
+import { useEffect, useState } from 'react';
+import api from '../../../api';
+import { ALL_TIME, isAllTime } from '../../../components/accounts/PeriodPicker.jsx';
+import { money, fmtD } from '../../invoices/invFormat';
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const pad = (n) => String(n).padStart(2, '0');
+const lastDay = (y, m) => new Date(y, m, 0).getDate();
+const monthLabel = (k) => `${MONTHS[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`;
+const nowYear = new Date(Date.now() + 330 * 60000).getFullYear();
+
+// What the dropdowns show for the period the page has now.
+function selOf(period) {
+  if (isAllTime(period)) return { year: 'all', month: 'all' };
+  const { from, to } = period;
+  const y = Number(String(from).slice(0, 4));
+  if (from === `${y}-01-01` && to === `${y}-12-31`) return { year: String(y), month: 'all' };
+  if (String(from).slice(0, 7) === String(to).slice(0, 7) && from === `${String(from).slice(0, 7)}-01`) return { year: String(y), month: String(Number(String(from).slice(5, 7))) };
+  return { year: 'custom', month: 'all' };
+}
+
+export default function Glance({ s, g, period, onPeriod }) {
+  const [rec, setRec] = useState(null);
+  const [err, setErr] = useState('');
+  const from = isAllTime(period) ? '' : period.from;
+  const to = isAllTime(period) ? '' : period.to;
+  useEffect(() => {
+    let live = true;
+    setErr('');
+    api.get('/dashboard/accounts/received-by-month', { params: { from: from || undefined, to: to || undefined } })
+      .then((r) => { if (live) setRec(r.data); })
+      .catch((e) => { if (live) { setRec(null); setErr(e.response?.data?.error || 'The received money could not be loaded.'); } });
+    return () => { live = false; };
+  }, [from, to]);
+
+  const sel = selOf(period);
+  const years = []; for (let y = nowYear + 1; y >= nowYear - 6; y -= 1) years.push(y);
+  const setSel = (year, month) => {
+    if (year === 'all') { onPeriod(ALL_TIME); return; }
+    const y = Number(year);
+    if (month === 'all') { onPeriod({ from: `${y}-01-01`, to: `${y}-12-31`, preset: 'custom' }); return; }
+    const m = Number(month);
+    onPeriod({ from: `${y}-${pad(m)}-01`, to: `${y}-${pad(m)}-${pad(lastDay(y, m))}`, preset: 'custom' });
+  };
+  const label = isAllTime(period) ? 'All time' : `${fmtD(period.from)} to ${fmtD(period.to)}`;
+  const rows = rec ? rec.rows : [];
+  const top = Math.max(1, ...rows.map((r) => r.received));
+  const t = s.total; const ex = s.expenses;
+
+  return (
+    <section className="acd-sec" id="glance" data-testid="acd-glance">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <h2 style={{ margin: 0 }}>At a glance</h2>
+        <span className="small-muted">{label}</span>
+        <span style={{ flex: 1 }} />
+        <label className="small-muted">Year{' '}
+          <select value={sel.year === 'custom' ? '' : sel.year} onChange={(e) => setSel(e.target.value || 'all', sel.month)} style={{ padding: '4px 8px' }}>
+            <option value="all">All time</option>
+            {sel.year === 'custom' && <option value="">Custom dates</option>}
+            {years.map((y) => <option key={y} value={y}>{y}</option>)}
+          </select>
+        </label>
+        <label className="small-muted">Month{' '}
+          <select value={sel.month} disabled={sel.year === 'all' || sel.year === 'custom'} onChange={(e) => setSel(sel.year, e.target.value)} style={{ padding: '4px 8px' }}>
+            <option value="all">Whole year</option>
+            {MONTHS.map((n, i) => <option key={n} value={i + 1}>{n}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="acd-card green" style={{ marginTop: 10 }} data-testid="acd-glance-received">
+        <div className="acd-cl">Received from clients · {label}</div>
+        <div className="acd-cv" style={{ fontSize: 34 }}>{rec ? money(rec.total) : (err ? '—' : '…')}</div>
+        {err && <div className="acd-cs" style={{ color: 'var(--red)' }}>{err}</div>}
+        {rec && <div className="acd-cs">Money that really came in, by the day it came (older invoices too). All banks&apos; Money in for the period: {money(rec.moneyIn)}{rec.moneyIn - rec.total > 0.5 ? ` · ${money(rec.moneyIn - rec.total)} of it is not client money (loans, transfers, same money counted once)` : ''}</div>}
+      </div>
+      <div className="acd-cards four" style={{ marginTop: 10 }}>
+        <div className="acd-card">
+          <div className="acd-cl">Invoices generated · {t.invoices}</div>
+          <div className="acd-cv">{money(t.invoiceValue)}</div>
+          <div className="acd-cs">with GST · before GST {money(t.billing)} + GST {money(t.gst)}</div>
+        </div>
+        <div className="acd-card amber">
+          <div className="acd-cl">Office expenses · {ex.count} bill{ex.count === 1 ? '' : 's'}</div>
+          <div className="acd-cv">{money(ex.total)}</div>
+          <div className="acd-cs">paid {money(ex.paid)} · to be paid {money(ex.pending)}</div>
+        </div>
+        <div className={`acd-card ${g.payable > 0.5 ? 'red' : 'green'}`}>
+          <div className="acd-cl">GST to pay to Government</div>
+          <div className="acd-cv">{money(Math.max(0, g.payable))}</div>
+          <div className="acd-cs">charged to clients {money(g.charged)} − paid to vendors {money(g.paidToVendors)}</div>
+        </div>
+        <div className="acd-card">
+          <div className="acd-cl">TDS clients cut</div>
+          <div className="acd-cv">{money(t.tds)}</div>
+          <div className="acd-cs">on the invoices above; net to receive {money(t.receivable)}</div>
+        </div>
+      </div>
+      {rows.length > 0 && (
+        <div style={{ marginTop: 12 }}>
+          <h3 style={{ fontSize: 13.5, margin: '0 0 6px' }}>Received, month by month</h3>
+          <div className="tbl-wrap" style={{ maxHeight: 340 }}>
+            <table>
+              <thead><tr><th>Month</th><th className="num">Received</th><th /></tr></thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.month}>
+                    <td>{monthLabel(r.month)}</td>
+                    <td className="num"><b>{money(r.received)}</b></td>
+                    <td style={{ width: '45%' }}><div style={{ height: 10, borderRadius: 5, background: 'var(--green)', width: `${Math.max(2, (r.received / top) * 100)}%` }} /></td>
+                  </tr>
+                ))}
+                <tr><td><b>Total</b></td><td className="num"><b>{money(rec.total)}</b></td><td /></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

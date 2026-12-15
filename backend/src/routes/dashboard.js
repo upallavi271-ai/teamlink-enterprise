@@ -1992,6 +1992,52 @@ router.get('/accounts/monthly-pl', ...MONEY_GUARDS, async (req, res, next) => {
     return res.json({ rows });
   } catch (err) { return next(err); }
 });
+// MONEY RECEIVED, MONTH BY MONTH (founder 2026-12-16: "56 lakhs received ani clear ga dashboard paina; every month entha"): what really came from
+// clients, by the day it came. = the payment entries on invoices + bank credits that sit on no invoice yet (not filed as a loan / transfer,
+// not the same money as a hand-typed receipt) + reconciled bank lines with no receipt + the part of a bank line no receipt covers.
+// Same rules as the Received (actual) card on the Invoices page. ?from&to optional (YYYY-MM-DD).
+router.get('/accounts/received-by-month', ...MONEY_GUARDS, async (req, res, next) => {
+  try {
+    const ok = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
+    const from = ok(req.query.from) ? String(req.query.from) : '';
+    const to = ok(req.query.to) ? String(req.query.to) : '';
+    const inR = (d) => { const x = String(d || '').slice(0, 10); return !!x && (!from || x >= from) && (!to || x <= to); };
+    const r2 = (n) => Math.round(n * 100) / 100;
+    const pays = await prisma.invoicePayment.findMany({
+      where: { amount: { gt: 0 }, invoice: { status: { not: 'Cancelled' } } },
+      select: { date: true, amount: true, bankTxnId: true, invoice: { select: { clientId: true } } },
+    });
+    const credits = await prisma.bankTransaction.findMany({
+      where: { type: 'Credit', excluded: false },
+      select: { id: true, date: true, amount: true, reconStatus: true, matchedInvoiceId: true, category: true, categoryKind: true },
+    });
+    const months = new Map();
+    const slot = (d) => { const k = String(d).slice(0, 7); if (!months.has(k)) months.set(k, { month: k, entries: 0, bankOnly: 0, moneyIn: 0 }); return months.get(k); };
+    const linked = new Map(); const linkedClient = new Map();
+    pays.forEach((p) => { if (p.bankTxnId) { linked.set(p.bankTxnId, (linked.get(p.bankTxnId) || 0) + Number(p.amount)); if (!linkedClient.has(p.bankTxnId)) linkedClient.set(p.bankTxnId, p.invoice?.clientId); } });
+    pays.filter((p) => inR(p.date)).forEach((p) => { slot(p.date).entries += Number(p.amount); });
+    const free = pays.filter((p) => !p.bankTxnId).map((p) => ({ a: Number(p.amount), t: Date.parse(String(p.date).slice(0, 10)), day: String(p.date).slice(0, 10), client: p.invoice?.clientId, used: false }));
+    credits.filter((t) => inR(t.date)).sort((x, y) => String(x.date).localeCompare(String(y.date))).forEach((t) => {
+      const amt = Number(t.amount || 0); const m = slot(t.date); m.moneyIn += amt;
+      const day = String(t.date).slice(0, 10);
+      const got = linked.get(t.id) || 0;
+      if (got > 0) {
+        const unl = free.filter((f) => f.client === linkedClient.get(t.id) && f.day === day).reduce((x, f) => x + f.a, 0);
+        const g = amt - got - unl;
+        if (g > 1) m.bankOnly += g;
+        return;
+      }
+      if (t.reconStatus === 'Reconciled' && t.matchedInvoiceId) { m.bankOnly += amt; return; }
+      if (t.reconStatus === 'Ignored' || t.reconStatus === 'Reversed' || t.categoryKind || t.category) return;
+      const t0 = Date.parse(day);
+      const hit = free.find((f) => !f.used && Math.abs(f.a - amt) < 1 && Math.abs(f.t - t0) <= 5 * 86400000);
+      if (hit) { hit.used = true; return; }
+      m.bankOnly += amt;
+    });
+    const rows = [...months.values()].sort((a, b) => a.month.localeCompare(b.month)).map((m) => ({ month: m.month, received: r2(m.entries + m.bankOnly), entries: r2(m.entries), bankOnly: r2(m.bankOnly), moneyIn: r2(m.moneyIn) }));
+    return res.json({ from, to, rows, total: r2(rows.reduce((x, m) => x + m.received, 0)), moneyIn: r2(rows.reduce((x, m) => x + m.moneyIn, 0)) });
+  } catch (err) { return next(err); }
+});
 // THE DASHBOARD'S OWN EXPORT (user, 2026-10-09): the summary, the client table,
 // the invoices, the office bills, GST and proof lists for the filters picked —
 // from the SAME buildControl payload the page shows. Audited; the Super Admin is told.
