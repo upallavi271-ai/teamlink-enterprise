@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import api from '../../../api';
+import { OfficeCards } from '../../office/OfficeFilters.jsx';
 import { Link } from 'react-router-dom';
 import DataTable from './DataTable.jsx';
 import { SeeList, DrillPanel } from './Drill.jsx';
 import { money, fmtD } from '../../invoices/invFormat';
-import usePnl from '../../office/usePnl.js'; // the founder's fixed Profit / Loss rule
 
 // 3. MAIN FINANCIAL SUMMARY (Accounts spec S8.4) — six cards. The figures
 // are the Invoices page's and the Office page's own (utils/accountsControl.js
@@ -12,7 +13,17 @@ const days = (n) => (n == null ? '—' : `${n} day${n === 1 ? '' : 's'}`);
 
 // invoices / bills = the rows these figures add up (Drill.jsx): every number opens its list.
 export default function Summary({ s, peopleFilter, invoices = [], bills = [], from = '', to = '' }) {
-  const pnl = usePnl(from || '', to || '');
+  // founder 2026-12-17: "ekkadaa unna numbers aa ravali, aa text and format kuda adhey" - the money cards are the Office page's own cards, fed by the same
+  // overview call, so the figures, words and layout are the same on both screens.
+  const [facts, setFacts] = useState(null);
+  useEffect(() => {
+    let live = true;
+    const one = from && to && String(from).slice(0, 7) === String(to).slice(0, 7);
+    const params = from ? { period: `C:${from}:${to}`, from, to, dateBy: one ? 'paid' : undefined } : { period: 'all' };
+    setFacts(null);
+    api.get('/office-expenses/overview', { params }).then((r) => { if (live) setFacts(r.data); }).catch(() => { if (live) setFacts({ failed: true }); });
+    return () => { live = false; };
+  }, [from, to]);
   const [overdueOpen, setOverdueOpen] = useState(false);
   const [drill, setDrill] = useState(null);
   const show = (key, title, kind, rows, note) => setDrill((d) => (d && d.key === key ? null : { key, title, kind, rows, note }));
@@ -38,23 +49,19 @@ export default function Summary({ s, peopleFilter, invoices = [], bills = [], fr
     <section className="acd-sec" id="summary">
       <h2><span className="acd-n">3</span> Money summary</h2>
       <p className="acd-q">How much did we bill, how much came in, who still owes, and what is left after costs?</p>
+      <div className="acd-strip" style={{ margin: '10px 0' }}>
+        <SeeList open={isOpen('total')} onClick={() => show('total', `All ${invoices.length} invoices`, 'inv', invoices, 'Before GST + GST = After GST. Less TDS = To receive.')}>See the {invoices.length} invoice{invoices.length === 1 ? '' : 's'}</SeeList>
+        <SeeList open={isOpen('received')} onClick={() => show('received', 'Invoices with money received', 'inv', invoices.filter((r) => r.received > 0.005))}>Invoices with money received</SeeList>
+        <SeeList open={isOpen('exp-all')} onClick={() => show('exp-all', `All ${bills.length} office bills`, 'bill', bills)}>All bills</SeeList>
+        <SeeList open={isOpen('exp-paid')} onClick={() => show('exp-paid', 'Office bills paid', 'bill', billsBy((e) => e.paid > 0))}>Paid bills</SeeList>
+        <SeeList open={isOpen('exp-pend')} onClick={() => show('exp-pend', 'Office bills still to be paid', 'bill', billsBy((e) => e.pending > 0))}>Bills to be paid</SeeList>
+        <SeeList open={isOpen('exp-late')} onClick={() => show('exp-late', 'Office bills that are late', 'bill', billsBy((e) => e.overdue))}>Late bills</SeeList>
+        <SeeList open={isOpen('exp-proof')} onClick={() => show('exp-proof', 'Bills paid with the proof missing', 'bill', billsBy((e) => e.proofMissing))}>Proof missing</SeeList>
+      </div>
+      {facts && facts.recon && facts.kpi && <OfficeCards plain kpi={facts.kpi} recon={facts.recon} f={{}} setF={() => {}} from={from || ''} to={to || ''} />}
+      {!facts && <div className="small-muted">Loading…</div>}
+      {facts && facts.failed && <div className="small-muted">The money cards could not be loaded - reload the page.</div>}
       <div className="acd-cards">
-        <div className="acd-card">
-          <div className="acd-cl">Total amount · {total.invoices} invoice{total.invoices === 1 ? '' : 's'}</div>
-          <div className="acd-cv">{money(total.invoiceValue)}</div>
-          <div className="acd-kv"><span className="k">Before GST (our fee)</span><b>{money(total.billing)}</b></div>
-          <div className="acd-kv"><span className="k">GST on top</span><b>{money(total.gst)}</b></div>
-          <div className="acd-kv"><span className="k">After GST (invoiced)</span><b>{money(total.invoiceValue)}</b></div>
-          <div className="acd-kv"><span className="k">Less TDS by clients</span><b>{money(total.tds)}</b></div>
-          <div className="acd-kv"><span className="k">To receive</span><b>{money(total.receivable)}</b></div>
-          <SeeList open={isOpen('total')} onClick={() => show('total', `All ${invoices.length} invoices`, 'inv', invoices, 'Before GST + GST = After GST. Less TDS = To receive.')}>See the {invoices.length} invoice{invoices.length === 1 ? '' : 's'}</SeeList>
-        </div>
-        <div className="acd-card green">
-          <div className="acd-cl">Received</div>
-          <div className="acd-cv">{money(received.amount)}</div>
-          <div className="acd-cs">{received.collectedPct}% of {money(total.receivable)} · {received.receipts} payment{received.receipts === 1 ? '' : 's'} recorded on {received.invoices} invoice{received.invoices === 1 ? '' : 's'}</div>
-          <SeeList open={isOpen('received')} onClick={() => show('received', 'Invoices with money received', 'inv', invoices.filter((r) => r.received > 0.005))}>See the invoices</SeeList>
-        </div>
         <div className="acd-card amber">
           <div className="acd-cl">Pending · {pending.count} invoice{pending.count === 1 ? '' : 's'}</div>
           <div className="acd-cv">{money(pending.amount)}</div>
@@ -79,32 +86,6 @@ export default function Summary({ s, peopleFilter, invoices = [], bills = [], fr
               <button type="button" className="btn btn-sm" onClick={() => setOverdueOpen((x) => !x)}>{overdueOpen ? 'Hide the list' : 'Who has to pay TeamLink?'}</button>
             </>
           )}
-        </div>
-        <div className={`acd-card ${expenses.overdue > 0.5 ? 'red' : 'amber'}`}>
-          <div className="acd-cl">Office expenses · {expenses.count} bill{expenses.count === 1 ? '' : 's'}</div>
-          <div className="acd-cv">{money(expenses.total)}</div>
-          <div className="acd-kv"><span className="k">Paid</span><b style={{ color: 'var(--green)' }}>{money(expenses.paid)}</b></div>
-          <div className="acd-kv"><span className="k">To be paid</span><b style={{ color: 'var(--amber)' }}>{money(expenses.pending)}</b></div>
-          <div className="acd-kv"><span className="k">Late</span><b style={{ color: expenses.overdue > 0.5 ? 'var(--red)' : undefined }}>{money(expenses.overdue)}</b></div>
-          <div className="acd-kv"><span className="k">Paid with proof missing</span><b style={{ color: expenses.missingProof ? 'var(--red)' : undefined }}>{expenses.missingProof} bill{expenses.missingProof === 1 ? '' : 's'}</b></div>
-          <div className="acd-cs">Amount paid to vendors: before GST + GST − TDS</div>
-          <div className="acd-strip">
-            <SeeList open={isOpen('exp-all')} onClick={() => show('exp-all', `All ${bills.length} office bills`, 'bill', bills)}>All bills</SeeList>
-            <SeeList open={isOpen('exp-paid')} onClick={() => show('exp-paid', 'Office bills paid', 'bill', billsBy((e) => e.paid > 0))}>Paid</SeeList>
-            <SeeList open={isOpen('exp-pend')} onClick={() => show('exp-pend', 'Office bills still to be paid', 'bill', billsBy((e) => e.pending > 0))}>To be paid</SeeList>
-            <SeeList open={isOpen('exp-late')} onClick={() => show('exp-late', 'Office bills that are late', 'bill', billsBy((e) => e.overdue))}>Late</SeeList>
-            <SeeList open={isOpen('exp-proof')} onClick={() => show('exp-proof', 'Bills paid with the proof missing', 'bill', billsBy((e) => e.proofMissing))}>Proof missing</SeeList>
-          </div>
-        </div>
-        <div className={`acd-card ${profit.amount >= 0 ? 'green' : 'red'}`}>
-          <div className="acd-cl">Profit after expenses (net receivable − spent)</div>
-          <div className="acd-cv">{pnl.p ? money(pnl.p.result) : '…'}</div>
-          <div className="acd-calc">{pnl.p ? `Net receivable ${money(pnl.p.got)} (after GST, less the TDS clients cut) − spent ${money(pnl.p.costs)} in the period = ${money(pnl.p.result)}` : 'Working it out…'}</div>
-          <div className="acd-cs" style={{ marginTop: 4 }}>GST collected is the Government&apos;s money — never profit.{peopleFilter ? ' Office costs are company-wide (a bill has no client or employee).' : ''}</div>
-          <div className="acd-strip">
-            <SeeList open={isOpen('profit-inc')} onClick={() => show('profit-inc', 'Income: the invoices (before GST)', 'inv', invoices)}>Income: invoices</SeeList>
-            <SeeList open={isOpen('profit-exp')} onClick={() => show('profit-exp', 'Office costs: the bills (before GST)', 'bill', bills)}>Costs: bills</SeeList>
-          </div>
         </div>
       </div>
       {drill && <div style={{ marginTop: 12 }}><DrillPanel drill={drill} onClose={() => setDrill(null)} /></div>}

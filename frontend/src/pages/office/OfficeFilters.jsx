@@ -216,7 +216,7 @@ function BalanceCard({
 }
 
 export function OfficeCards({
-  kpi, recon, balances, canManage, onSaveBalance, f, setF, onJump, from, to,
+  kpi, recon, balances, canManage, onSaveBalance, f, setF, onJump, from, to, plain,
 }) {
   const pnl = usePnl(from || '', to || '');
   const [gstList, setGstList] = useState(null); // 'IGST' | 'CGST' | 'SGST'
@@ -234,7 +234,7 @@ export function OfficeCards({
   const credit = payNow < 0;
   // Profit / Loss: the founder's fixed rule (usePnl.js) - the filters of this screen do not change it.
   const net = pnl.p ? pnl.p.result : 0;
-  const items = [
+  const items0 = [
     {
       k: 'net', l: !pnl.p ? 'Profit / Loss' : `${net < 0 ? 'Loss' : 'Profit'} (net receivable − spent)`, v: pnl.p ? money(Math.abs(net)) : '…', tone: net < 0 ? 'red' : 'green',
       s: pnl.p ? `Net receivable ${money(pnl.p.got)} − spent ${money(pnl.p.costs)}` : (pnl.failed ? 'The server did not answer — reload the page' : 'Working it out…'),
@@ -286,6 +286,8 @@ export function OfficeCards({
     },
     { k: 'tds', l: 'TDS we cut', v: money(kpi.tds), s: kpi.tdsCount ? `on ${n(kpi.tdsCount, 'bill')}` : 'No TDS cut', t: 'TDS we held back from vendors and pay to the government for them' },
   ];
+  // plain = shown on another screen (Accounts dashboard): the very same cards, but nothing here jumps to the Office table
+  const items = plain ? items0.map((x) => (x.k === 'cash' || x.split ? x : { ...x, go: null })) : items0;
   // CGST + SGST invoices give half to each; IGST invoices give all of it to IGST (founder 2026-12-10).
   const side = (k) => (o.byType || {})[k === 'IGST' ? 'IGST' : 'CGST_SGST'] || { gst: 0, clients: [] };
   const half = (v) => Math.round((v / 2) * 100) / 100;
@@ -323,8 +325,8 @@ export function OfficeCards({
           <div key={x.k} role="listitem" className={`ofk-i${x.tone ? ` ${x.tone}` : ''}`} title={x.t}>{body}</div>
         );
       })}
-      <BalanceCard label="In the GST portal" value={balances?.gst ?? null} portalName="GST portal" canEdit={canManage} onSave={(v) => onSaveBalance({ gst: v })} />
-      <BalanceCard label="In TRACES" value={balances?.traces ?? null} portalName="TRACES portal" canEdit={canManage} onSave={(v) => onSaveBalance({ traces: v })} />
+      {!plain && <BalanceCard label="In the GST portal" value={balances?.gst ?? null} portalName="GST portal" canEdit={canManage} onSave={(v) => onSaveBalance({ gst: v })} />}
+      {!plain && <BalanceCard label="In TRACES" value={balances?.traces ?? null} portalName="TRACES portal" canEdit={canManage} onSave={(v) => onSaveBalance({ traces: v })} />}
       {cashList && (() => {
         // Founder 2026-12-15: click the card to see who paid cash, when, and on which invoice.
         const rows = (o.cashInvoices || []).flatMap((i) => (i.payments?.length ? i.payments : [{ date: null, amount: i.cash }]).map((p, k) => ({ ...p, key: `${i.id}-${k}`, i })))
