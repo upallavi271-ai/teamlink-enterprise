@@ -281,6 +281,38 @@ function PaidInMonth({ rows, period }) {
       byClient.set(r.clientId, c);
     });
   });
+  // The same money twice (founder 2026-12-16, Bhaskar: one bank line of 32,400 showed 64,800): a client's receipts on the day of its
+  // bank line(s) cannot add up to more than the line(s). What is over is a hand / imported receipt of that same money that no line is
+  // linked to: it is left out, and said so.
+  const lineMoney = new Map(); // client|day -> what its bank lines carried (each line once: its linked receipts + what is left on it)
+  const seenTxn = new Set();
+  rows.forEach((r) => (r.bankLines || []).forEach((b) => {
+    if (String(b.date).slice(0, 7) !== month) return;
+    const k = `${r.clientId}|${String(b.date).slice(0, 10)}`;
+    const got = lineMoney.get(k) || { applied: new Map(), extra: new Map() };
+    got.applied.set(b.txnId, (got.applied.get(b.txnId) || 0) + Number(b.applied || 0));
+    got.extra.set(b.txnId, Number(b.extra || 0));
+    lineMoney.set(k, got);
+    seenTxn.add(b.txnId);
+  }));
+  byClient.forEach((c) => {
+    const days = new Map();
+    c.lines.forEach((l) => { const d = String(l.date).slice(0, 10); (days.get(d) || days.set(d, []).get(d)).push(l); });
+    days.forEach((ls, day) => {
+      const lm = lineMoney.get(`${c.id}|${day}`);
+      if (!lm) return;
+      const bank = [...lm.applied.values()].reduce((x, y) => x + y, 0) + [...lm.extra.values()].reduce((x, y) => x + y, 0);
+      let over = Math.round((ls.reduce((x, l) => x + Number(l.amount), 0) - bank) * 100) / 100;
+      ls.filter((l) => !l.bankTxnId).sort((x, y) => Number(y.amount) - Number(x.amount)).forEach((l) => {
+        if (over > 1 && Number(l.amount) <= over + 1) {
+          over -= Number(l.amount);
+          c.lines.splice(c.lines.indexOf(l), 1);
+          c.amount -= Number(l.amount); c.n -= 1; count -= 1;
+          c.twice = (c.twice || 0) + Number(l.amount);
+        }
+      });
+    });
+  });
   // Money on a bank line beyond the receipts linked to it is NOT counted here (founder 2026-12-16: Lords 97,200 showed 1,65,660,
   // Bhaskar 32,400 showed 64,800): only payments really recorded on invoices, and advances, are listed and added up.
   advances.filter((a) => String(a.date).slice(0, 7) === month && Number(a.amount) > 0).forEach((a) => {
@@ -300,7 +332,7 @@ function PaidInMonth({ rows, period }) {
       <em className="inv-tdssplit">{count} payment{count === 1 ? '' : 's'} received in the month{clients.length > 0 && <> · <button type="button" className="link-btn" onClick={() => setOpen((o) => !o)}>{open ? 'Hide the list' : 'Who paid how much'}</button></>}</em>
       {open && clients.map((c) => (
         <div key={c.id} className="inv-paidclient">
-          <em className="inv-tdssplit">{c.name} — <b>{money2(c.amount)}</b>{c.n > 1 ? ` (${c.n} payments)` : ''}{c.advance ? <span> · {money2(c.advance)} is advance, on no invoice yet</span> : null}</em>
+          <em className="inv-tdssplit">{c.name} — <b>{money2(c.amount)}</b>{c.n > 1 ? ` (${c.n} payments)` : ''}{c.advance ? <span> · {money2(c.advance)} is advance, on no invoice yet</span> : null}{c.twice ? <span> · {money2(c.twice)} left out: the same money is recorded twice (a receipt no bank line is linked to, beside the bank line's own)</span> : null}</em>
           {/* each receipt and the invoice it is recorded on (founder 2026-12-04) — read only */}
           <ul>
             {c.lines.sort((a, b) => String(a.date).localeCompare(String(b.date))).map((p, i) => (
