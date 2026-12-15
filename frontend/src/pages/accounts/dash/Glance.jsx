@@ -82,7 +82,7 @@ export default function Glance({ s, g, period, onPeriod, client = '', clients = 
         <div className="acd-cl">Received from clients · {label}</div>
         <div className="acd-cv" style={{ fontSize: 34 }}>{rec ? short(rec.total) : (err ? '—' : '…')}{rec && <span className="small-muted" style={{ fontSize: 14, fontWeight: 400, marginLeft: 10 }}>{money(rec.total)}</span>}</div>
         {err && <div className="acd-cs" style={{ color: 'var(--red)' }}>{err}</div>}
-        {rec && <div className="acd-cs">{client ? 'For the client picked in Filters. ' : ''}Money that really came in, by the day it came (older invoices too). All banks&apos; Money in for the period: {money(rec.moneyIn)}{rec.moneyIn - rec.total > 0.5 ? ` · ${money(rec.moneyIn - rec.total)} of it is not client money (loans, transfers, same money counted once)` : ''}</div>}
+        {rec && <div className="acd-cs">{client ? 'For the clients picked in Filters. ' : ''}Money from clients, by the day it came (older invoices too): payment entries on invoices + bank money on a client. All banks&apos; Money in for the period {money(rec.moneyIn)}{rec.unmatched > 0.5 ? <> · <b className="inv-paidwarn">{money(rec.unmatched)} of it is tied to no client yet (not counted: loans, transfers, or client money still to match on the Bank screen)</b></> : ''}</div>}
       </div>
       <div className="acd-cards four" style={{ marginTop: 10 }}>
         <div className="acd-card">

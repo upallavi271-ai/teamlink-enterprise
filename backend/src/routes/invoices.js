@@ -442,7 +442,7 @@ router.get('/bank-not-counted', requirePerm('accounts', 'accounts', 'Bank & Reco
     if (t.reconStatus === 'Matched') why = 'Matched to an invoice, not posted as a receipt yet';
     else if (t.reconStatus === 'Ignored' || t.reconStatus === 'Reversed') why = t.reconStatus;
     else if (t.categoryKind || t.category) why = `Filed as ${t.categoryKind || 'other'}${t.category ? ` · ${t.category}` : ''}`;
-    const counted = why === 'Not matched to any invoice' || why.startsWith('Matched to an invoice');
+    const counted = why.startsWith('Matched to an invoice'); // a credit no client is tied to is NOT counted as received from clients
     return { id: t.id, date: t.date, amount: Number(t.amount), why, counted, client: t.clientName || t.counterparty || null, description: String(t.description || '').slice(0, 160), reference: t.reference || null };
   });
   const byWhy = {};
