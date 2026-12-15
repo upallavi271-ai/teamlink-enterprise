@@ -266,6 +266,7 @@ function BankNotCounted({ data, err }) {
       {open && !data && !err && <em className="inv-tdssplit">Loading…</em>}
       {open && data && (
         <div className="inv-tdssplit">
+          <b>Bank Money in, all credits of the period: {money2(data.moneyIn)}</b><br />
           <b>{money2(data.total)}</b> in {data.count} bank credit{data.count === 1 ? '' : 's'} (all banks, {fmtD(data.from)} to {fmtD(data.to)}) on no invoice; <b>{money2(data.counted)}</b> of it is counted in Received (not filed as a loan / transfer):
           <ul>{Object.entries(data.byWhy).sort((x, y) => y[1] - x[1]).map(([why, amt]) => <li key={why}>{why}: <b>{money2(amt)}</b></li>)}</ul>
           <ul>{data.lines.map((l) => <li key={l.id}>{fmtD(l.date)} · <b>{money2(l.amount)}</b> · {l.client ? `${l.client} · ` : ''}{l.description} · <span className="inv-paidwarn">{l.why}{l.counted ? ' · counted' : ''}</span></li>)}</ul>
@@ -1343,6 +1344,7 @@ export default function Invoices() {
                     </>
                   );
                 })()}
+                {bankNot && <em className="inv-tdssplit" data-testid="inv-moneyin">Bank Money in (every credit, all banks): <b>{money2(bankNot.moneyIn)}</b></em>}
                 {periodOn(period) && canBankView && <BankNotCounted data={bankNot} err={bankNotErr} />}
                 {/* founder 2026-12-04: the card above counts by INVOICE date; this counts by the day the money came, whatever the invoice's date */}
                 {periodOn(period) && (() => {

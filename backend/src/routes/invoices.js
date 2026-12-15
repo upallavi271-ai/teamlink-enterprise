@@ -435,6 +435,7 @@ router.get('/bank-not-counted', requirePerm('accounts', 'accounts', 'Bank & Reco
     select: { id: true, date: true, amount: true, description: true, reference: true, reconStatus: true, matchedInvoiceId: true, category: true, categoryKind: true, clientName: true, counterparty: true },
     orderBy: { date: 'asc' },
   });
+  const moneyIn = ROUND(credits.reduce((x, t) => x + Number(t.amount || 0), 0));
   const linked = new Set((await prisma.invoicePayment.findMany({ where: { bankTxnId: { in: credits.map((t) => t.id) } }, select: { bankTxnId: true } })).map((x) => x.bankTxnId));
   const lines = credits.filter((t) => !linked.has(t.id) && !(t.reconStatus === 'Reconciled' && t.matchedInvoiceId)).map((t) => {
     let why = 'Not matched to any invoice';
@@ -447,7 +448,7 @@ router.get('/bank-not-counted', requirePerm('accounts', 'accounts', 'Bank & Reco
   const byWhy = {};
   lines.forEach((l) => { byWhy[l.why] = ROUND((byWhy[l.why] || 0) + l.amount); });
   // counted = client-type money (no invoice yet); filed-as loan/transfer/other and ignored lines are not.
-  res.json({ from, to, counted: ROUND(lines.filter((l) => l.counted).reduce((x, l) => x + l.amount, 0)), total: ROUND(lines.reduce((x, l) => x + l.amount, 0)), count: lines.length, byWhy, lines: lines.sort((x, y) => y.amount - x.amount).slice(0, 300) });
+  res.json({ from, to, moneyIn, counted: ROUND(lines.filter((l) => l.counted).reduce((x, l) => x + l.amount, 0)), total: ROUND(lines.reduce((x, l) => x + l.amount, 0)), count: lines.length, byWhy, lines: lines.sort((x, y) => y.amount - x.amount).slice(0, 300) });
 });
 
 router.get('/summary', async (req, res) => {
