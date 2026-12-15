@@ -281,6 +281,19 @@ function PaidInMonth({ rows, period }) {
       byClient.set(r.clientId, c);
     });
   });
+  // Bank money on no invoice yet is NOT added (it would count twice), but it is said, so nobody has to open the bank screen to find the gap
+  // (founder 2026-12-16: Vcare 22 Oct, 27,216 on the line beyond its 5 invoices).
+  const sameDayUnlinked = (clientId, day) => rows.filter((r) => r.clientId === clientId)
+    .reduce((sum, r) => sum + (r.payments || []).filter((p) => !p.bankTxnId && Number(p.amount) > 0 && String(p.date).slice(0, 10) === day)
+      .reduce((s2, p) => s2 + Number(p.amount), 0), 0);
+  const seenGap = new Set();
+  rows.forEach((r) => (r.bankLines || []).forEach((b) => {
+    if (seenGap.has(b.txnId) || String(b.date).slice(0, 7) !== month) return;
+    seenGap.add(b.txnId);
+    const gap = Math.round((Number(b.extra) - sameDayUnlinked(r.clientId, String(b.date).slice(0, 10))) * 100) / 100;
+    const c = byClient.get(r.clientId);
+    if (c && gap > 1) c.gap = (c.gap || 0) + gap;
+  }));
   // A bank line reconciled to an invoice with no payment entry behind it: the money really came that day, so it counts (founder 2026-12-16:
   // Gudlavalleru 17 Jul 33,300 was missing). Said so on its row; the fix is to post it from the Bank page.
   rows.forEach((r) => (r.bankNoReceipt || []).filter((b) => Number(b.amount) > 0 && String(b.date).slice(0, 7) === month).forEach((b) => {
@@ -340,7 +353,7 @@ function PaidInMonth({ rows, period }) {
       <em className="inv-tdssplit">{count} payment{count === 1 ? '' : 's'} received in the month{clients.length > 0 && <> · <button type="button" className="link-btn" onClick={() => setOpen((o) => !o)}>{open ? 'Hide the list' : 'Who paid how much'}</button></>}</em>
       {open && clients.map((c) => (
         <div key={c.id} className="inv-paidclient">
-          <em className="inv-tdssplit">{c.name} — <b>{money2(c.amount)}</b>{c.n > 1 ? ` (${c.n} payments)` : ''}{c.advance ? <span> · {money2(c.advance)} is advance, on no invoice yet</span> : null}{c.twice ? <span> · {money2(c.twice)} left out: the same money is recorded twice (a receipt no bank line is linked to, beside the bank line's own)</span> : null}</em>
+          <em className="inv-tdssplit">{c.name} — <b>{money2(c.amount)}</b>{c.n > 1 ? ` (${c.n} payments)` : ''}{c.advance ? <span> · {money2(c.advance)} is advance, on no invoice yet</span> : null}{c.gap ? <span className="inv-paidwarn"> · {money2(c.gap)} more came on the bank line and is on no invoice yet (not added here): post it on the Bank screen</span> : null}{c.twice ? <span> · {money2(c.twice)} left out: the same money is recorded twice (a receipt no bank line is linked to, beside the bank line's own)</span> : null}</em>
           {/* each receipt and the invoice it is recorded on (founder 2026-12-04) — read only */}
           <ul>
             {c.lines.sort((a, b) => String(a.date).localeCompare(String(b.date))).map((p, i) => (
