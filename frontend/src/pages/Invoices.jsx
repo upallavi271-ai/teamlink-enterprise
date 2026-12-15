@@ -235,6 +235,28 @@ function PnlBadge({ period }) {
 // invoice is from, money counts in the month it came. The other filters apply; the month is the box's own.
 // founder 2026-12-15: "ekkadaa no bank line ante antha undhi, aa colleges chepu" - click it to see each receipt that has no bank line
 // Bank money that came in the period and is NOT in the Received total (founder 2026-12-16: the bank said 56 L, the card 50.7 L): one press lists it.
+// Month and year picked from two plain dropdowns (founder 2026-12-16: "select chesukune laaga kavali"), value 'YYYY-MM'.
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function MonthSelect({ value, onChange }) {
+  const [y, m] = String(value || '').split('-');
+  const thisYear = new Date().getFullYear();
+  const year = Number(y) || thisYear;
+  const years = []; for (let k = thisYear + 1; k >= thisYear - 6; k -= 1) years.push(k);
+  if (!years.includes(year)) years.push(year);
+  const pad = (n) => String(n).padStart(2, '0');
+  return (
+    <span className="inv-monthsel">
+      <select aria-label="Month" value={Number(m) || new Date().getMonth() + 1} onChange={(e) => onChange(`${year}-${pad(e.target.value)}`)}>
+        {MONTH_NAMES.map((n, i) => <option key={n} value={i + 1}>{n}</option>)}
+      </select>
+      {' '}
+      <select aria-label="Year" value={year} onChange={(e) => onChange(`${e.target.value}-${pad(Number(m) || new Date().getMonth() + 1)}`)}>
+        {years.sort((p, q) => q - p).map((n) => <option key={n} value={n}>{n}</option>)}
+      </select>
+    </span>
+  );
+}
+
 function BankNotCounted({ data, err }) {
   const [open, setOpen] = useState(false);
   return (
@@ -392,7 +414,7 @@ function PaidInMonth({ rows, period }) {
   const total = sumOf(clients, (c) => c.amount);
   return (
     <div className="inv-badge inv-badge-wide" data-testid="inv-paidmonth">
-      <span>Clients who paid (all clients; the filters do not apply) in <input type="month" aria-label="Month" value={month} onChange={(e) => setPicked(e.target.value)} /></span>
+      <span>Clients who paid (all clients; the filters do not apply) in <MonthSelect value={month} onChange={setPicked} /></span>
       <strong>{clients.length} client{clients.length === 1 ? '' : 's'} · {money2(total)}</strong>
       <em className="inv-tdssplit">{count} payment{count === 1 ? '' : 's'} received in the month{clients.length > 0 && <> · <button type="button" className="link-btn" onClick={() => setOpen((o) => !o)}>{open ? 'Hide the list' : 'Who paid how much'}</button></>}</em>
       {open && clients.map((c) => (
