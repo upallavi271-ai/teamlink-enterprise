@@ -273,7 +273,7 @@ function MonthlyTable({ preset = null, goList = null }) {
           holidays and weekly offs. Each person counts once per day. A past working day with no check-in and no leave or request is <b>Absent</b>;
           a pending leave or attendance correction is not Absent. Days the biometric device has not sent yet are <b>No device data</b>.
           Attendance % = days worked (Present, Late, Early Logout, Missing Check-Out; a worked half at ½) ÷ Working Days.
-          {isMonth && <> Late half-day cut = late days beyond the {data.freeLateArrivalsPerMonth ?? 0} free per month. (Payroll deducts by the Late coming rule on the Payroll policy screen, which can count late arrivals differently, for example every 3 late = 1 LOP.)</>}
+          {isMonth && <> Late coming LOP = what payroll takes for late coming on these dates, the same way: {(data.lateRules || []).map((r) => (r.every ? `${r.rangeText}: every ${r.every} late comings in a pay month = ${r.days} LOP day${r.days === 1 ? '' : 's'}` : `${r.rangeText}: ${r.free} free, then half a day for each late coming`)).join('; ')}.{(data.lateRules || []).some((r) => r.every) ? ' The cut sits on the late day that completes a group, so one or two late comings are never a cut.' : ''}</>}
           {' '}People who left are included for the days they worked.
         </div>
         {error && <div className="notice red">{error}</div>}
@@ -282,7 +282,7 @@ function MonthlyTable({ preset = null, goList = null }) {
             <StatRow cells={[
               { value: rows.length, label: 'Employees in this summary' },
               { value: `${t.attendancePct}%`, label: 'Attendance %' },
-              ...(isMonth ? [{ value: t.lateCut, label: 'Late half-day cuts (payroll)' }] : []),
+              ...(isMonth ? [{ value: t.lateCut, label: 'Late coming LOP days (payroll rule)' }] : []),
             ]} />
             <PersonDayTiles tiles={t.tiles} equation={t.equation} from={data.from} to={data.to} active="" onPick={goList ? (key) => goList(data.from, data.to, key, '') : null} />
           </div>
@@ -313,7 +313,7 @@ function MonthlyTable({ preset = null, goList = null }) {
               <th title="Each row adds up like this">Adds up to</th>
               {payroll && NUM_COLS.map((c) => <th key={`p-${c.key}`} title={c.title} className="att-payroll-col">Payroll: {c.label}</th>)}
               <th>Attendance %</th>
-              {isMonth && <th title="Late days beyond the free allowance — what payroll deducts">Late cut</th>}
+              {isMonth && <th title="Loss of pay that late coming gives on these dates, by the payroll rule: it sits on the late day that completes a group (the 3rd late of a pay month = 1 LOP). One or two late comings are no cut.">Late LOP</th>}
               {imp && <><th>Present</th><th>Half Day</th><th>Week-offs</th><th>Holidays</th><th>Leaves</th><th>Payable</th></>}
             </tr>
           </thead>

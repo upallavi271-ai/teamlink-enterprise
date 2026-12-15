@@ -32,7 +32,7 @@ const D = require('../utils/attendanceDays');
 const PC = require('../utils/payrollCycle');
 const LC = require('../utils/lateCounts'); // who came late and how many times (Late coming tab)
 const PSRC = require('../utils/punchSources'); // punch source labels (Web / Biometric / Pulse / HR)
-const { employeeMatchesFilters, monthStats } = require('../utils/attendanceMath');
+const { employeeMatchesFilters } = require('../utils/attendanceMath');
 const { hrStatusOf } = require('../utils/hrStatus');
 const { toCsv, toXlsx } = require('../utils/tabularExport');
 const { notifyDataIo } = require('../utils/dataIoNotify');
@@ -638,13 +638,26 @@ module.exports = function registerSelfAttendance(router, { getConfig, methodsOf,
     const roll = await D.rollOf(prisma, all);
     const employees = roll.employees.filter((e) => D.onRolls(e, from, to, roll.lastDayOf));
     const ids = employees.map((e) => e.id);
-    const [{ days }, imported, periods, monthRecords, monthPunches] = await Promise.all([
+    // LATE COMING LOP, the way payroll cuts it (founder 2026-12-15): the late days of each pay month the dates touch, numbered from that pay
+    // month's first day (so the ones before these dates count), the cut on the day that completes a group - 3 late = 1 LOP, never one per late
+    // coming. Read the way payroll reads days (not the preview of the new day rule).
+    let lateRules = [];
+    let lateCutOf = () => null;
+    if (month) {
+      const settings = await PC.getSettings();
+      const payMonths = [];
+      for (let m = PC.monthOfDate(from, settings.cycle).month; m <= PC.monthOfDate(to, settings.cycle).month; m = PC.addMonths(m, 1)) payMonths.push(m);
+      lateRules = payMonths.map((m) => { const c = PC.cycleOf(m, settings.cycle); return { from: c.from, to: c.to, rangeText: c.rangeText, rule: PC.lateRuleFor(m, settings.late) }; });
+      const lateLoad = await D.loadDays(prisma, { employees, from: lateRules[0].from, to, cfg, lastDayOf: roll.lastDayOf });
+      lateCutOf = (e) => {
+        const dates = LC.countOf(lateLoad.days(e)).days.map((d) => d.date);
+        return Math.round(lateRules.reduce((n, c) => n + LC.cutInRange(dates.filter((x) => x >= c.from && x <= c.to), from, to, c.rule, cfg.freeLateArrivalsPerMonth), 0) * 100) / 100;
+      };
+    }
+    const [{ days }, imported, periods] = await Promise.all([
       D.loadDays(prisma, { employees, from, to, cfg, lastDayOf: roll.lastDayOf, preview: true }),
       prisma.attendanceHistorySummary.findMany({ where: { employeeId: { in: ids }, periodFrom: from, periodTo: to } }),
       prisma.attendanceHistorySummary.groupBy({ by: ['periodFrom', 'periodTo'], _count: true }),
-      // Payroll's late half-day cut is a per-month figure (attendanceMath.monthStats).
-      month ? prisma.attendance.findMany({ where: { date: { startsWith: month }, employeeId: { in: ids } } }) : [],
-      month ? prisma.attendancePunch.findMany({ where: { date: { startsWith: month }, employeeId: { in: ids } } }) : [],
     ]);
     const importedOf = new Map(imported.map((s) => [s.employeeId, s]));
     const rows = employees.map((e) => {
@@ -668,12 +681,7 @@ module.exports = function registerSelfAttendance(router, { getConfig, methodsOf,
         // worked half at ½ — the present fractions) ÷ working days.
         attendancePct: s.workingDays ? Math.round((s.presentDays / s.workingDays) * 1000) / 10 : 0,
         hoursWorked,
-        lateCut: month ? monthStats({
-          month, cfg,
-          records: monthRecords.filter((r) => r.employeeId === e.id),
-          punches: monthPunches.filter((p) => p.employeeId === e.id),
-          excusedDates: new Set(dayRows.filter((d) => d.lateExcused || d.halfArrival).map((d) => d.date)), // came for the second half: not late
-        }).halfDayCut : null,
+        lateCut: month ? lateCutOf(e) : null,
         imported: imp ? {
           present: imp.present, halfDay: imp.halfDay, weekOffs: imp.weekOffs, publicHolidays: imp.publicHolidays,
           leaves: imp.leaves, payableDays: imp.payableDays, totalHours: imp.totalHours,
@@ -685,7 +693,7 @@ module.exports = function registerSelfAttendance(router, { getConfig, methodsOf,
     const totals = Object.fromEntries(keys.map((k) => [k, Math.round(rows.reduce((n, r) => n + (r[k] || 0), 0) * 10) / 10]));
     totals.tiles = D.addTallies(rows.map((r) => r.tiles));
     totals.equation = D.equationText(totals.tiles);
-    totals.lateCut = month ? rows.reduce((n, r) => n + (r.lateCut || 0), 0) : null;
+    totals.lateCut = month ? Math.round(rows.reduce((n, r) => n + (r.lateCut || 0), 0) * 100) / 100 : null;
     totals.attendancePct = totals.workingDays ? Math.round((totals.presentDays / totals.workingDays) * 1000) / 10 : 0;
     const impRows = rows.filter((r) => r.imported);
     const importedTotals = impRows.length ? Object.fromEntries(['present', 'halfDay', 'weekOffs', 'publicHolidays', 'leaves', 'payableDays']
@@ -699,7 +707,7 @@ module.exports = function registerSelfAttendance(router, { getConfig, methodsOf,
         'of Present: Late', 'of Present: Early logout', 'of Present: Missing check-in', 'of Present: Missing check-out', 'Days with a punch', 'Punches received', 'Adds up to',
         'Payroll detail: Working Days', 'Payroll detail: Present (status only)', 'Payroll detail: Late', 'Payroll detail: Attended',
         'Payroll detail: Half Day', 'Payroll detail: Absent', 'Payroll detail: On Leave', 'Payroll detail: Missing Check-In', 'Payroll detail: Missing Check-Out', 'No device data (status)', 'Week off (status)', 'Holidays (status)', 'Late Arrivals (payroll)',
-        'Hours Worked', 'Attendance %', 'Early Logout', 'Half Day + Half Leave', 'Under Review', 'Paid Days', 'Unpaid (Absent) Days', ...(month ? ['Late Half-day Cut (payroll)'] : []),
+        'Hours Worked', 'Attendance %', 'Early Logout', 'Half Day + Half Leave', 'Under Review', 'Paid Days', 'Unpaid (Absent) Days', ...(month ? ['Late coming LOP days (payroll rule)'] : []),
         ...(withImp ? ['Old HRMS: Present', 'Old HRMS: Half Day', 'Old HRMS: Week-offs', 'Old HRMS: Public Holidays', 'Old HRMS: Leaves', 'Old HRMS: Payable Days', 'Old HRMS: Total Hours'] : [])];
       const tl = (r) => [r.tiles.days, r.tiles.present, r.tiles.absent, r.tiles.halfDay, r.tiles.onLeave, r.tiles.offDay, r.tiles.noRecord, r.tiles.notYet, r.tiles.workingDays,
         r.tiles.late, r.tiles.earlyLogout, r.tiles.missingCheckIn, r.tiles.missingCheckOut, r.tiles.punchDays, r.tiles.punchRows, r.equation];
@@ -720,6 +728,7 @@ module.exports = function registerSelfAttendance(router, { getConfig, methodsOf,
     res.json({
       month, monthLabel: periodLabel, from, to, missingCheckInRule: cfg.missingCheckInRule,
       freeLateArrivalsPerMonth: cfg.freeLateArrivalsPerMonth,
+      lateRules: lateRules.map((c) => (c.rule.active ? { rangeText: c.rangeText, every: c.rule.every, days: c.rule.days } : { rangeText: c.rangeText, free: Number(cfg.freeLateArrivalsPerMonth || 0) })),
       importedPeriods: periods.map((p) => ({ from: p.periodFrom, to: p.periodTo, employees: p._count })),
       importedTotals,
       earlyStarts: roll.earlyStarts.filter((x) => ids.includes(x.employeeId)),

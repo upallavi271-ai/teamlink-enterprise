@@ -835,7 +835,7 @@ function MethodsTab({ canEdit, canAssign, canAlerts }) {
           {saved && <div className="small-muted">{saved}</div>}
           {error && <div className="error-text">{error}</div>}
           <div className="small-muted" style={{ fontSize: 11.5 }}>
-            Late days beyond the free allowance become half-day cuts in the monthly report. Payroll can count late arrivals another way (Payroll policy, Late coming: for example every 3 late arrivals = 1 LOP day).
+            The free late arrivals are used only for pay months that have no late-coming rule. Payroll and the monthly report both follow the Late coming rule (Payroll policy): every 3 late arrivals = 1 LOP day, every 4 from 16 Dec 2026.
             {' '}First half {policy.workStartTime}–{policy.halfDaySplit}, second half {policy.halfDaySplit}–{policy.workEndTime}.
             {policy.attendanceRulesFrom && <>
               {' '}Leaving between {policy.earlyLogoutFrom || '17:00'} and {policy.workEndTime} is an <b>Early Logout</b> ({policy.earlyLogoutFrom || '17:00'} sharp counts as early logout).

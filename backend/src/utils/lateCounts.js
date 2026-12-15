@@ -35,6 +35,21 @@ function lopFor(late, rule, free) {
   return 0.5 * Math.max(0, n - Number(free || 0));
 }
 
+// WHERE THE LATE COMING CUT FALLS (founder 2026-12-15: "3 late comings = one LOP, not every late coming as LOP").
+// One pay month's late days are numbered from its first day. With the group rule the late coming that completes a group (every 3rd,
+// every 4th from 16 Dec) carries `days` LOP and the others nothing; with the old rule each one after the free ones costs half a day.
+// The same attribution as the payroll LOP dates screen (utils/payrollLopBreakdown.js). lateDates = the late days of ONE pay month
+// (ISO dates); returns the cut that lies on days inside [from, to].
+function cutInRange(lateDates, from, to, rule, free) {
+  let cut = 0;
+  [...(lateDates || [])].sort().forEach((d, i) => {
+    const n = i + 1;
+    const cost = rule && rule.active ? (n % rule.every === 0 ? rule.days : 0) : (n > Number(free || 0) ? 0.5 : 0);
+    if (cost && d >= from && d <= to) cut += cost;
+  });
+  return Math.round(cut * 100) / 100;
+}
+
 // the count filter: "N or more", or exactly N. min < 1 means everybody who was late at all.
 function matches(late, min, exact) {
   const m = Math.floor(Number(min) || 0);
@@ -42,4 +57,4 @@ function matches(late, min, exact) {
   return exact ? late === m : late >= m;
 }
 
-module.exports = { NOT_COUNTED, countOf, lopFor, matches };
+module.exports = { NOT_COUNTED, countOf, lopFor, cutInRange, matches };

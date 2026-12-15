@@ -43,6 +43,17 @@ const rule = { active: true, every: 3, days: 1 };
 ok([0, 2, 3, 4, 5, 6, 9].map((n) => LC.lopFor(n, rule, 2)).join(',') === '0,0,1,1,1,2,3', 'group rule: every 3 late = 1 day');
 ok([0, 2, 3, 4, 5].map((n) => LC.lopFor(n, { active: false }, 2)).join(',') === '0,0,0.5,1,1.5', 'old rule: 2 free, then half a day each');
 ok(LC.matches(3, 3, false) && LC.matches(5, 3, false) && !LC.matches(2, 3, false), '"3 or more"');
+// WHERE THE CUT FALLS (founder 2026-12-15: "3 late comings = one LOP, not every late coming as LOP")
+const LD = ['2026-12-02', '2026-12-04', '2026-12-09', '2026-12-11', '2026-12-14', '2026-12-15'];
+const whole = ['2026-12-01', '2026-12-31'];
+ok(LC.cutInRange(LD.slice(0, 2), ...whole, rule, 3) === 0, 'group rule: one or two late comings are no cut');
+ok(LC.cutInRange(LD.slice(0, 3), ...whole, rule, 3) === 1 && LC.cutInRange(LD.slice(0, 5), ...whole, rule, 3) === 1, 'group rule: 3 late = 1 LOP, 5 late is still 1');
+ok(LC.cutInRange(LD, ...whole, rule, 3) === 2, 'group rule: 6 late = 2 LOP');
+ok(LC.cutInRange(LD, '2026-12-09', '2026-12-09', rule, 3) === 1 && LC.cutInRange(LD.slice(0, 5), '2026-12-10', '2026-12-31', rule, 3) === 0, 'the cut sits on the 3rd late day: dates after it carry none, the 3rd day itself carries it');
+ok(LC.cutInRange(LD.slice(0, 3), '2026-12-02', '2026-12-04', rule, 3) === 0, 'dates before the 3rd late day carry none');
+ok(LC.cutInRange(LD, ...whole, { active: true, every: 4, days: 1 }, 3) === 1 && LC.cutInRange(LD.slice(0, 3), ...whole, { active: true, every: 4, days: 1 }, 3) === 0, 'every 4th from 16 Dec: 3 late = nothing, 4 late = 1');
+ok(LC.cutInRange(LD.slice(0, 5), ...whole, { active: false }, 3) === 1 && LC.cutInRange(LD.slice(0, 3), ...whole, { active: false }, 3) === 0, 'old rule (no group rule): the free ones, then half a day each');
+ok(LC.cutInRange([], ...whole, rule, 3) === 0 && LC.cutInRange(null, ...whole, rule, 3) === 0, 'no late comings, no cut');
 ok(LC.matches(3, 3, true) && !LC.matches(4, 3, true), '"exactly 3"');
 ok(LC.matches(1, 0, false) && !LC.matches(0, 0, false) && !LC.matches(0, undefined, false), 'no number = everybody who was late at all');
 
@@ -145,6 +156,25 @@ async function api() {
     const sep = PC.monthOfDate(DAYS[7], st.cycle).month;
     const bym = await get(SA, `?month=${sep}`);
     ok(bym.status === 200 && of(bym, other) && of(bym, other).lop !== null && of(bym, other).lop === LC.lopFor(of(bym, other).late, PC.lateRuleFor(sep, st.late), bym.body.freeLateArrivals), 'for a pay month the loss of pay follows the payroll rule', bym.body && of(bym, other));
+
+    // THE MONTHLY REPORT FOLLOWS PAYROLL (founder 2026-12-15): 3 late = 1 LOP, one or two late comings no cut at all
+    const RULE_KEY = 'payroll.lateRule';
+    const ruleBefore = await prisma.appSetting.findUnique({ where: { key: RULE_KEY } });
+    try {
+      const value = JSON.stringify({ every: 3, days: 1, effectiveFrom: '2026-01' });
+      await prisma.appSetting.upsert({ where: { key: RULE_KEY }, update: { value }, create: { key: RULE_KEY, value } });
+      await new Promise((res) => setTimeout(res, 7000)); // the server keeps these settings for a few seconds
+      const rep = await fetch(`${API}/attendance/monthly-summary?month=2026-09`, { headers: { Authorization: `Bearer ${SA.t}` } });
+      const sum = await rep.json();
+      const cut = (p) => ((sum.rows || []).find((x) => x.employeeId === p.e.id) || {}).lateCut;
+      ok(rep.status === 200 && cut(two) === 0 && cut(onTime) === 0, 'monthly report: one or two late comings are no cut', { status: rep.status, two: cut(two), onTime: cut(onTime) });
+      ok(cut(other) === 1 && cut(five) === 1, 'monthly report: 3 late = 1 LOP, and 5 late is still 1', { other: cut(other), five: cut(five) });
+      ok(Array.isArray(sum.lateRules) && sum.lateRules.length >= 1 && sum.lateRules[0].every === 3, 'monthly report says which rule it used', sum.lateRules);
+    } finally {
+      if (ruleBefore) await prisma.appSetting.update({ where: { key: RULE_KEY }, data: { value: ruleBefore.value } });
+      else await prisma.appSetting.deleteMany({ where: { key: RULE_KEY } });
+      await new Promise((res) => setTimeout(res, 7000));
+    }
 
     // the Attendance Dashboard's Late coming filter (founder 2026-12-07): a picked day is counted in its pay month
     const byDay = await get(SA, `?ofDate=${DAYS[7]}`);
