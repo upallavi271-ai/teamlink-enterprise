@@ -3434,7 +3434,7 @@ router.get('/:id', async (req, res) => {
 // The Accounts Dashboard (utils/accountsControl.js) reads the SAME office
 // numbers as this page — no second expense / GST formula.
 Object.assign(router, {
-  officeScope, officeFacts, ledgerData, PAID_LIKE, PENDING_LIKE, vendorLabel,
+  officeScope, officeFacts, ledgerData, PAID_LIKE, PENDING_LIKE, vendorLabel, ledgerFilter,
   // Vendor portal (routes/vendorBills.js): an APPROVED vendor bill is booked through the same numbering / category / approver rules.
   createWithCode, isApprover, resolveCategory, decorate, APPROVAL_LABEL,
 });

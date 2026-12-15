@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import Combo from '../../../components/Combo.jsx';
+import MultiPick from '../../../components/MultiPick.jsx';
 import PeriodPicker, { ALL_TIME, isAllTime, periodText } from '../../../components/accounts/PeriodPicker.jsx';
 
 // 1. GLOBAL FILTERS (Accounts spec S8.2) — the same set drives every section
@@ -35,18 +36,18 @@ export default function Filters({
   const f = facets || {};
   const opts = (k) => f[k] || [];
   const labelOf = (k, v) => (opts(k).find((o) => o.value === v) || {}).label || v;
-  const pick = (k, label, allLabel, searchable) => {
+  // Several at once, with Select all / Clear all (founder 2026-12-16): the value stays one string "a|b|c", which the server reads as a list.
+  const many = (v) => String(v || '').split('|').filter(Boolean);
+  const pick = (k, label, allLabel) => {
     const list = opts(k);
-    const cur = value[k];
-    const shown = cur && !list.some((o) => o.value === cur) ? [{ value: cur, label: labelOf(k, cur), count: 0 }, ...list] : list;
-    const options = [<option key="" value="">{allLabel}</option>, ...shown.map((o) => <option key={o.value} value={o.value}>{`${o.label} · ${o.count}`}</option>)];
+    const picked = many(value[k]);
+    const shown = [...picked.filter((c) => !list.some((o) => o.value === c)).map((c) => ({ value: c, label: labelOf(k, c), count: 0 })), ...list];
     return (
-      <label className="acd-f">
+      <div className="acd-f">
         <span>{label} · {list.length}</span>
-        {searchable
-          ? <Combo value={cur} onChange={(e) => set(k, e.target.value)}>{options}</Combo>
-          : <Combo value={cur} onChange={(e) => set(k, e.target.value)}>{options}</Combo>}
-      </label>
+        <MultiPick bulk value={picked} onChange={(v) => set(k, v.join('|'))} placeholder={allLabel} loading={loading}
+          options={shown.map((o) => ({ value: o.value, label: `${o.label} · ${o.count}` }))} labelOf={(v) => labelOf(k, v)} />
+      </div>
     );
   };
 
@@ -64,16 +65,16 @@ export default function Filters({
   const TDSY = [['Cut', 'TDS cut by the client'], ['None', 'No TDS']];
   const chips = [
     !isAllTime(value.period) && { k: 'period', l: 'Period', v: periodText(value.period), clear: () => onChange({ ...value, period: ALL_TIME }) },
-    value.client && { k: 'client', l: 'Client', v: labelOf('client', value.client), clear: () => set('client', '') },
-    value.dept && { k: 'dept', l: 'Department', v: labelOf('dept', value.dept), clear: () => set('dept', '') },
-    value.section && { k: 'section', l: 'Section', v: labelOf('section', value.section), clear: () => set('section', '') },
-    value.role && { k: 'role', l: 'Role', v: value.role, clear: () => set('role', '') },
-    value.emp && { k: 'emp', l: 'Employee', v: labelOf('emp', value.emp), clear: () => set('emp', '') },
-    value.status && { k: 'status', l: 'Invoice status', v: value.status, clear: () => set('status', '') },
+    value.client && { k: 'client', l: 'Client', v: many(value.client).map((c) => labelOf('client', c)).join(', '), clear: () => set('client', '') },
+    value.dept && { k: 'dept', l: 'Department', v: many(value.dept).map((c) => labelOf('dept', c)).join(', '), clear: () => set('dept', '') },
+    value.section && { k: 'section', l: 'Section', v: many(value.section).map((c) => labelOf('section', c)).join(', '), clear: () => set('section', '') },
+    value.role && { k: 'role', l: 'Role', v: many(value.role).join(', '), clear: () => set('role', '') },
+    value.emp && { k: 'emp', l: 'Employee', v: many(value.emp).map((c) => labelOf('emp', c)).join(', '), clear: () => set('emp', '') },
+    value.status && { k: 'status', l: 'Invoice status', v: many(value.status).join(', '), clear: () => set('status', '') },
     value.pay && { k: 'pay', l: 'Payment', v: (PAY.find((x) => x[0] === value.pay) || [])[1] || value.pay, clear: () => set('pay', '') },
-    value.gstType && { k: 'gstType', l: 'GST kind', v: labelOf('gstType', value.gstType), clear: () => set('gstType', '') },
+    value.gstType && { k: 'gstType', l: 'GST kind', v: many(value.gstType).map((c) => labelOf('gstType', c)).join(', '), clear: () => set('gstType', '') },
     value.tds && { k: 'tds', l: 'TDS', v: (TDSY.find((x) => x[0] === value.tds) || [])[1] || value.tds, clear: () => set('tds', '') },
-    value.tdsStatus && { k: 'tdsStatus', l: 'TDS status', v: value.tdsStatus, clear: () => set('tdsStatus', '') },
+    value.tdsStatus && { k: 'tdsStatus', l: 'TDS status', v: many(value.tdsStatus).join(', '), clear: () => set('tdsStatus', '') },
     value.q && { k: 'q', l: 'Search', v: value.q, clear: () => { setQ(''); onChange({ ...value, q: '' }); } },
   ].filter(Boolean);
 

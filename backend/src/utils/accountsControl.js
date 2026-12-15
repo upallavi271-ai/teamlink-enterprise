@@ -199,6 +199,8 @@ async function buildControl(user, q = {}) {
     tdsStatus: String(q.tdsStatus || '').trim(),
     pay: String(q.pay || '').trim(),
   };
+  // Several at once (founder 2026-12-16: "select all / clear all"): each of these filters comes as "a|b|c".
+  const wl = Object.fromEntries(['client', 'dept', 'section', 'role', 'emp', 'status', 'gstType', 'tdsStatus'].map((k) => [k, String(want[k] || '').split('|').map((x) => x.trim()).filter(Boolean)]));
   const term = lc(q.q).trim();
   const terms = term ? term.split(/\s+/).filter(Boolean) : [];
   const hit = (hay) => !terms.length || terms.every((t) => hay.includes(t));
@@ -268,20 +270,20 @@ async function buildControl(user, q = {}) {
   // CLIENT = the client's ID (names repeat, get renamed or are spelt two ways). An old link that still carries a
   // client NAME is read as a name only when no client has that id.
   const clientIds = new Set(all.map((r) => r.clientId).filter(Boolean));
-  const clientByName = !!want.client && !clientIds.has(want.client);
+  const clientByName = wl.client.length > 0 && wl.client.every((c) => !clientIds.has(c));
   const clientNames = new Map();
   all.forEach((r) => { if (r.clientId && !clientNames.has(r.clientId)) clientNames.set(r.clientId, r.client); });
   const sharedName = new Set([...clientNames.values()].filter((n, i, a) => a.indexOf(n) !== i));
   const clientLabel = (id) => (sharedName.has(clientNames.get(id)) ? `${clientNames.get(id)} (id …${String(id).slice(-5)})` : (clientNames.get(id) || id));
-  const pass = (r, skip) => (skip === 'client' || !want.client || (clientByName ? r.client === want.client : r.clientId === want.client))
-    && (skip === 'dept' || !want.dept || r.department === want.dept)
-    && (skip === 'section' || !want.section || r.sectionKey === want.section)
-    && (skip === 'role' || !want.role || r.seat === want.role || r.tlSeat === want.role)
-    && (skip === 'emp' || !want.emp || r.employees.includes(want.emp))
-    && (skip === 'status' || !want.status || r.status === want.status)
-    && (skip === 'gstType' || !want.gstType || r.gstType === want.gstType)
+  const pass = (r, skip) => (skip === 'client' || !wl.client.length || wl.client.some((c) => (clientByName ? r.client === c : r.clientId === c)))
+    && (skip === 'dept' || !wl.dept.length || wl.dept.includes(r.department))
+    && (skip === 'section' || !wl.section.length || wl.section.includes(r.sectionKey))
+    && (skip === 'role' || !wl.role.length || wl.role.includes(r.seat) || wl.role.includes(r.tlSeat))
+    && (skip === 'emp' || !wl.emp.length || r.employees.some((e) => wl.emp.includes(e)))
+    && (skip === 'status' || !wl.status.length || wl.status.includes(r.status))
+    && (skip === 'gstType' || !wl.gstType.length || wl.gstType.includes(r.gstType))
     && (skip === 'tds' || !want.tds || (want.tds === 'Cut' ? Number(r.tds) > 0.5 : Number(r.tds) <= 0.5))
-    && (skip === 'tdsStatus' || !want.tdsStatus || r.tdsStatus === want.tdsStatus)
+    && (skip === 'tdsStatus' || !wl.tdsStatus.length || wl.tdsStatus.includes(r.tdsStatus))
     && (skip === 'pay' || !want.pay || (want.pay === 'Paid' ? r.pending <= 0.5 : want.pay === 'Owing' ? r.pending > 0.5 : (want.pay === 'Late' ? r.overdue : true)));
   const facet = (skip, keysOf, labelOf) => {
     const m = new Map();
@@ -302,8 +304,8 @@ async function buildControl(user, q = {}) {
     });
     return opts.map((o) => ({ ...o, count: m.get(o.value) || 0 }));
   };
-  const deps = hier.departments.filter((d) => !want.dept || d.name === want.dept);
-  const secs = deps.flatMap((d) => d.sections.filter((s) => !want.section || s.key === want.section).map((s) => ({ d, s })));
+  const deps = hier.departments.filter((d) => !wl.dept.length || wl.dept.includes(d.name));
+  const secs = deps.flatMap((d) => d.sections.filter((s) => !wl.section.length || wl.section.includes(s.key)).map((s) => ({ d, s })));
   const seatOpts = [];
   secs.forEach(({ d, s }) => (s.seats || []).forEach((code) => {
     if (seatOpts.some((o) => o.value === code)) return;
@@ -311,7 +313,7 @@ async function buildControl(user, q = {}) {
     seatOpts.push({ value: code, label: tl ? `${code} (TL${d.sections.length > 1 ? ` · ${s.label}` : ''})` : code, tl });
   }));
   seatOpts.sort((a, b) => (b.tl - a.tl) || a.value.localeCompare(b.value, 'en', { numeric: true }));
-  const inPlace = (e) => (!want.dept || e.department === want.dept) && (!want.section || e.sectionKey === want.section) && (!want.role || e.seat === want.role);
+  const inPlace = (e) => (!wl.dept.length || wl.dept.includes(e.department)) && (!wl.section.length || wl.section.includes(e.sectionKey)) && (!wl.role.length || wl.role.includes(e.seat));
   const placed = hier.people.filter((p) => !p.unplaced && (p.entries || []).some(inPlace));
   const nowThere = (p) => (p.entries || []).some((e) => inPlace(e) && e.current);
   const empOpts = [...placed.filter(nowThere), ...placed.filter((p) => !nowThere(p))].map((p) => {
@@ -329,14 +331,17 @@ async function buildControl(user, q = {}) {
     tdsStatus: facet('tdsStatus', (r) => [r.tdsStatus], (v) => v),
   };
   // The picked client stays in its list (with its name) even when the other filters leave it no invoice.
-  if (want.client && !clientByName && !facets.client.some((o) => o.value === want.client)) {
-    facets.client.unshift({ value: want.client, label: clientLabel(want.client), count: 0 });
-  }
+  if (!clientByName) wl.client.forEach((c) => { if (!facets.client.some((o) => o.value === c)) facets.client.unshift({ value: c, label: clientLabel(c), count: 0 }); });
   const inv = inPeriod.filter((r) => pass(r));
   const peopleFilter = !!(want.client || want.dept || want.section || want.role || want.emp || want.status || want.gstType || want.tds || want.tdsStatus || want.pay);
 
   // ---- expenses: the Office page's bills, in the period, + search -----------
   const { PAID_LIKE, PENDING_LIKE, vendorLabel } = office;
+  // The Office page's own filters on the bills (founder 2026-12-16: "expenses lo ela undo ade filters"), sent as x-prefixed names so they do not meet the invoice filters.
+  const lfx = office.ledgerFilter({
+    category: q.xCategory, vendor: q.xVendor, gst: q.xGst, status: q.xStatus, mode: q.xMode, source: q.xSource, repeats: q.xRepeats, hsn: q.xHsn, state: q.xState, tds: q.xTds,
+  });
+  if (lfx.active) scope.inPeriod = lfx.run(scope.inPeriod);
   const userIds = [...new Set(scope.inPeriod.flatMap((r) => [r.paidById, r.approvedById, r.createdById]).filter(Boolean))];
   const people = userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } }) : [];
   const nameOf = new Map(people.map((u) => [u.id, u.name]));
