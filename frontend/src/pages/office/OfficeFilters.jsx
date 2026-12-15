@@ -245,7 +245,7 @@ export function OfficeCards({
       k: 'invamt', l: 'Invoices of this period', v: money(o.value || 0), tone: 'navy', big: true,
       s: `generated on ${n(o.invoices, 'invoice')} · before GST ${money(o.taxable || 0)} + GST ${money(o.charged || 0)}`,
       lines: [
-        ['TDS clients cut', money(o.clientTds || 0)],
+        ['TDS clients cut from us', money(o.clientTds || 0)],
         ['Net receivable (after TDS)', money((o.value || 0) - (o.clientTds || 0)), true],
         ['Received', money((o.cashReceived || 0) + (o.bankReceived || 0))],
         ['Still to receive', money(Math.max(0, (o.value || 0) - (o.clientTds || 0) - (o.cashReceived || 0) - (o.bankReceived || 0)))],
@@ -284,7 +284,7 @@ export function OfficeCards({
       t: 'Money clients paid in cash on these invoices, and the GST inside it. Receipts with payment mode Cash, or linked to a cash deposit line of the statement, are read as cash; every other receipt is read as bank.',
       go: (o.cashReceived || 0) > 0.5 ? () => setCashList(true) : null,
     },
-    { k: 'tds', l: 'TDS we cut', v: money(kpi.tds), s: kpi.tdsCount ? `on ${n(kpi.tdsCount, 'bill')}` : 'No TDS cut', t: 'TDS we held back from vendors and pay to the government for them' },
+    { k: 'tds', l: 'TDS we cut from vendors', v: money(kpi.tds), s: kpi.tdsCount ? `on ${n(kpi.tdsCount, 'bill')} · from vendors, not clients` : 'No TDS cut from vendors', t: 'TDS we held back from vendors and pay to the government for them' },
   ];
   // plain = shown on another screen (Accounts dashboard): the very same cards, but nothing here jumps to the Office table
   const items = plain ? items0.map((x) => (x.k === 'cash' || x.split ? x : { ...x, go: null })) : items0;
