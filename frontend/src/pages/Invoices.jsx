@@ -235,25 +235,18 @@ function PnlBadge({ period }) {
 // invoice is from, money counts in the month it came. The other filters apply; the month is the box's own.
 // founder 2026-12-15: "ekkadaa no bank line ante antha undhi, aa colleges chepu" - click it to see each receipt that has no bank line
 // Bank money that came in the period and is NOT in the Received total (founder 2026-12-16: the bank said 56 L, the card 50.7 L): one press lists it.
-function BankNotCounted({ period }) {
+function BankNotCounted({ data, err }) {
   const [open, setOpen] = useState(false);
-  const [data, setData] = useState(null);
-  const [err, setErr] = useState('');
-  useEffect(() => {
-    if (!open) return;
-    setData(null); setErr('');
-    api.get('/invoices/bank-not-counted', { params: { from: period.from, to: period.to } }).then((r) => setData(r.data)).catch((e) => setErr(e.response?.data?.error || 'Could not load'));
-  }, [open, period.from, period.to]);
   return (
     <>
-      <em className="inv-tdssplit"><button type="button" className="link-btn" onClick={() => setOpen((o) => !o)} data-testid="inv-bank-not-counted">{open ? 'Hide' : 'Bank money not in this total'}</button></em>
+      <em className="inv-tdssplit"><button type="button" className="link-btn" onClick={() => setOpen((o) => !o)} data-testid="inv-bank-not-counted">{open ? 'Hide' : 'Bank credits on no invoice (list)'}</button></em>
       {open && err && <em className="inv-tdssplit inv-paidwarn">{err}</em>}
       {open && !data && !err && <em className="inv-tdssplit">Loading…</em>}
       {open && data && (
         <div className="inv-tdssplit">
-          <b>{money2(data.total)}</b> in {data.count} bank credit{data.count === 1 ? '' : 's'} (all banks, {fmtD(data.from)} to {fmtD(data.to)}) on no invoice:
+          <b>{money2(data.total)}</b> in {data.count} bank credit{data.count === 1 ? '' : 's'} (all banks, {fmtD(data.from)} to {fmtD(data.to)}) on no invoice; <b>{money2(data.counted)}</b> of it is counted in Received (not filed as a loan / transfer):
           <ul>{Object.entries(data.byWhy).sort((x, y) => y[1] - x[1]).map(([why, amt]) => <li key={why}>{why}: <b>{money2(amt)}</b></li>)}</ul>
-          <ul>{data.lines.map((l) => <li key={l.id}>{fmtD(l.date)} · <b>{money2(l.amount)}</b> · {l.client ? `${l.client} · ` : ''}{l.description} · <span className="inv-paidwarn">{l.why}</span></li>)}</ul>
+          <ul>{data.lines.map((l) => <li key={l.id}>{fmtD(l.date)} · <b>{money2(l.amount)}</b> · {l.client ? `${l.client} · ` : ''}{l.description} · <span className="inv-paidwarn">{l.why}{l.counted ? ' · counted' : ''}</span></li>)}</ul>
           {data.count > data.lines.length && <em>Showing the biggest {data.lines.length}.</em>}
         </div>
       )}
@@ -452,6 +445,17 @@ export default function Invoices() {
   useKeptParams('invoices.tab', ['tab'], linked);
   // { from, to, preset, applyTo } — the shared Accounts calendar (S7.3).
   const [period, setPeriod] = useKeptState('invoices.period', ALL_PERIOD, linked);
+  // Bank credits of the period on no invoice (founder 2026-12-16: "received loo antha undali"): the client-type ones are counted in Received.
+  const [bankNot, setBankNot] = useState(null);
+  const [bankNotErr, setBankNotErr] = useState('');
+  const bankNotOn = periodOn(period) && canBankView;
+  useEffect(() => {
+    if (!bankNotOn) { setBankNot(null); return undefined; }
+    let live = true;
+    setBankNotErr('');
+    api.get('/invoices/bank-not-counted', { params: { from: period.from, to: period.to } }).then((r) => { if (live) setBankNot(r.data); }).catch((e) => { if (live) { setBankNot(null); setBankNotErr(e.response?.data?.error || 'Could not load'); } });
+    return () => { live = false; };
+  }, [bankNotOn, period.from, period.to]);
   const [filters, setFilters] = useKeptState('invoices.filters', BLANK_FILTERS, linked);
   const [age, setAge] = useKeptState('invoices.age', 'All', linked);
   const [group, setGroup] = useState(loadGroup);
@@ -1305,22 +1309,23 @@ export default function Invoices() {
                   const banked = inPeriod ? sumOf(inPeriod.filter((p) => p.bankTxnId), (p) => p.amount) : sumOf(rows, bankedOf);
                   const unbanked = inPeriod ? sumOf(inPeriod.filter((p) => !p.bankTxnId), (p) => p.amount) : totals.received - banked;
                   const bankOnly = inPeriod ? bankOnlyMoney(paidRows, period.from, period.to) : { noEntry: 0, gap: 0 };
-                  const bankOnlyTotal = bankOnly.noEntry + bankOnly.gap;
+                  const onNoInvoice = inPeriod && bankNot ? Number(bankNot.counted || 0) : 0;
+                  const bankOnlyTotal = bankOnly.noEntry + bankOnly.gap + onNoInvoice;
                   const headline = inPeriod ? sumOf(inPeriod, (p) => p.amount) + bankOnlyTotal : totals.received;
                   return (
                     <>
                       <strong data-testid="inv-banked">{money2(headline + (extra > 0.5 ? extra : 0))}</strong>
-                      {bankOnlyTotal > 0.5 && <em className="inv-tdssplit" data-testid="inv-bankonly">Payment entries {money2(headline - bankOnlyTotal)} · <b className="inv-paidwarn">bank money with no payment entry on an invoice yet {money2(bankOnlyTotal)}</b></em>}
+                      {bankOnlyTotal > 0.5 && <em className="inv-tdssplit" data-testid="inv-bankonly">Payment entries {money2(headline - bankOnlyTotal)} · <b className="inv-paidwarn">bank money with no payment entry on an invoice yet {money2(bankOnlyTotal - onNoInvoice)}</b>{onNoInvoice > 0.5 && <> · <b className="inv-paidwarn">bank credits on no invoice at all {money2(onNoInvoice)}</b></>}</em>}
                       {extra > 0.5 && <em className="inv-tdssplit" data-testid="inv-extra">On these invoices {money2(banked)} · <b className="inv-paidwarn">Extra received, on no invoice: − {money2(extra)}</b></em>}
                       {unbanked > 0.5 && <em className="inv-tdssplit" data-testid="inv-unbanked">With a bank line <b>{money2(banked)}</b> · <b className="inv-paidwarn">no bank line {money2(unbanked)}</b> <NoBankList rows={rows} amount={unbanked} /></em>}
                     </>
                   );
                 })()}
-                {periodOn(period) && canBankView && <BankNotCounted period={period} />}
+                {periodOn(period) && canBankView && <BankNotCounted data={bankNot} err={bankNotErr} />}
                 {/* founder 2026-12-04: the card above counts by INVOICE date; this counts by the day the money came, whatever the invoice's date */}
                 {periodOn(period) && (() => {
                   const came = sumOf(paidRows.flatMap((r) => r.payments || []).filter((p) => String(p.date) >= String(period.from) && String(p.date) <= String(period.to)), (p) => p.amount);
-                  return <em className="inv-tdssplit" data-testid="inv-came">Money that came in between these dates (older invoices too): <b>{money2(came + bankOnlyMoney(paidRows, period.from, period.to).noEntry + bankOnlyMoney(paidRows, period.from, period.to).gap + sumOf(extraLines.filter((b) => String(b.date) >= String(period.from) && String(b.date) <= String(period.to)), (b) => b.extra))}</b></em>;
+                  return <em className="inv-tdssplit" data-testid="inv-came">Money that came in between these dates (older invoices too): <b>{money2(came + (bankNot ? Number(bankNot.counted || 0) : 0) + bankOnlyMoney(paidRows, period.from, period.to).noEntry + bankOnlyMoney(paidRows, period.from, period.to).gap + sumOf(extraLines.filter((b) => String(b.date) >= String(period.from) && String(b.date) <= String(period.to)), (b) => b.extra))}</b></em>;
                 })()}
                 <em className="inv-tdssplit"><b>Including GST</b> · the amount that came in, after the client cut TDS. TDS is not cut from it again.</em>
                 <em className="inv-tdssplit">TDS cut {money2(sumOf(rows.filter((x) => x.received > 0), (x) => x.tds))}</em>

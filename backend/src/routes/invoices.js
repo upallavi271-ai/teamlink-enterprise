@@ -441,11 +441,13 @@ router.get('/bank-not-counted', requirePerm('accounts', 'accounts', 'Bank & Reco
     if (t.reconStatus === 'Matched') why = 'Matched to an invoice, not posted as a receipt yet';
     else if (t.reconStatus === 'Ignored' || t.reconStatus === 'Reversed') why = t.reconStatus;
     else if (t.categoryKind || t.category) why = `Filed as ${t.categoryKind || 'other'}${t.category ? ` · ${t.category}` : ''}`;
-    return { id: t.id, date: t.date, amount: Number(t.amount), why, client: t.clientName || t.counterparty || null, description: String(t.description || '').slice(0, 160), reference: t.reference || null };
+    const counted = why === 'Not matched to any invoice' || why.startsWith('Matched to an invoice');
+    return { id: t.id, date: t.date, amount: Number(t.amount), why, counted, client: t.clientName || t.counterparty || null, description: String(t.description || '').slice(0, 160), reference: t.reference || null };
   });
   const byWhy = {};
   lines.forEach((l) => { byWhy[l.why] = ROUND((byWhy[l.why] || 0) + l.amount); });
-  res.json({ from, to, total: ROUND(lines.reduce((x, l) => x + l.amount, 0)), count: lines.length, byWhy, lines: lines.sort((x, y) => y.amount - x.amount).slice(0, 300) });
+  // counted = client-type money (no invoice yet); filed-as loan/transfer/other and ignored lines are not.
+  res.json({ from, to, counted: ROUND(lines.filter((l) => l.counted).reduce((x, l) => x + l.amount, 0)), total: ROUND(lines.reduce((x, l) => x + l.amount, 0)), count: lines.length, byWhy, lines: lines.sort((x, y) => y.amount - x.amount).slice(0, 300) });
 });
 
 router.get('/summary', async (req, res) => {
