@@ -13,6 +13,8 @@ import Pager, { usePaged } from '../../components/Pager.jsx';
 import { SourceChips, SourceFilter, PunchToggle, PunchDetails } from '../../components/PunchSourceChip.jsx';
 import { HalfLeaveChip } from './DayReport.jsx';
 import { TellWhyDialog } from './LatePermission.jsx';
+import { RegularizeDayDialog } from './RequestHistory.jsx';
+import { useAuth } from '../../context/AuthContext.jsx';
 import '../../components/payroll/payrollCycleCard.css';
 import './attendance-self.css';
 import Combo from '../../components/Combo.jsx';
@@ -213,6 +215,34 @@ function LateChip({ r, windowDays, onTell }) {
   );
 }
 
+// REGULARIZATION on a day (founder 2026-12-15): where the person's request stands, and ONE button on a day that has a missed punch
+// or a short day. The status is the latest request for the day; `done` is that request (who decided it, and why) when it is known.
+const FIXABLE_STATUS = ['Absent', 'Half Day', 'Missing Check-In', 'Missing Check-Out', 'No record', 'Early Logout'];
+const FIXABLE_NOTE = ['missingCheckIn', 'missingCheckOut', 'noPunches'];
+const REG_TONE = { Pending: 'orange', Approved: 'green', Rejected: 'red', Cancelled: 'grey' };
+const REG_SAY = { Pending: 'Waiting for approval', Approved: 'Approved', Rejected: 'Rejected', Cancelled: 'Cancelled' };
+export function canRegularize(r, today) {
+  if (!r || !r.date || r.date >= today) return false; // today is not over; only past days
+  if (FIXABLE_STATUS.includes(r.status)) return true;
+  return !!r.earlyLogout || (r.notes || []).some((k) => FIXABLE_NOTE.includes(k));
+}
+function RegCell({ r, today, done, onAsk }) {
+  const st = r.regularization;
+  const fixable = canRegularize(r, today);
+  const by = done && done.workflow ? done.workflow.decidedBy : '';
+  const why = done && done.workflow ? done.workflow.remarks : '';
+  return (
+    <div>
+      {st ? <span className={`hl-chip tone-${REG_TONE[st] || 'grey'}`} title={by ? `${by}${why ? ` - ${why}` : ''}` : undefined}>{REG_SAY[st] || st}</span> : null}
+      {st && (st === 'Approved' || st === 'Rejected') && by ? <div className="small-muted att-note">{`by ${by}${why ? ` — ${why}` : ''}`}</div> : null}
+      {fixable && st !== 'Pending' && st !== 'Approved' && (
+        <div><button type="button" className="btn btn-sm att-tellwhy" onClick={() => onAsk(r)}>{st ? 'Ask again' : 'Regularize this day'}</button></div>
+      )}
+      {!st && !fixable ? '—' : null}
+    </div>
+  );
+}
+
 // A gentle note to the employee after a day absent with no leave applied (payroll rule, 2026-10-12).
 export function AwlBanner() {
   const [d, setD] = useState(null);
@@ -240,6 +270,16 @@ export default function MyAttendance({ hideCheckIn = false }) {
   const [reload, setReload] = useState(0);
   const [src, setSrc] = useState('');
   const [openRow, setOpenRow] = useState(null);
+  const { user } = useAuth();
+  const [regDay, setRegDay] = useState(null); // the day row the "Regularize this day" popup is open for
+  const [ownRegs, setOwnRegs] = useState({}); // date -> my latest regularization request (who decided, and why)
+  useEffect(() => {
+    api.get('/attendance/regularizations').then((r) => {
+      const m = {};
+      (r.data || []).forEach((x) => { if (x.employee && x.employee.userId === user?.id && !m[x.date]) m[x.date] = x; });
+      setOwnRegs(m);
+    }).catch(() => setOwnRegs({}));
+  }, [reload, user?.id]);
   useEffect(() => { api.get('/late-permissions/settings').then((r) => setWindowDays(r.data.pastDays)).catch(() => {}); }, []);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -328,7 +368,7 @@ export default function MyAttendance({ hideCheckIn = false }) {
                   <td className="cell-muted">{r.howText || r.method || '—'}{r.verification ? <div className="small-muted att-note">{r.verification}</div> : null}</td>
                   <td className="cell-muted"><SourceChips counts={r.sourceCounts} />{(r.punchList || []).length > 0 && <div><PunchToggle open={openRow === r.date} count={r.punchList.length} onClick={() => setOpenRow(openRow === r.date ? null : r.date)} /></div>}</td>
                   <td className="cell-muted">{r.locationStatus || '—'}{r.distanceM != null ? ` · ${distanceWords(r.distanceM, r.accuracyM)}` : ''}</td>
-                  <td className="cell-muted">{r.regularization || '—'}</td>
+                  <td className="cell-muted"><RegCell r={r} today={localToday()} done={ownRegs[r.date]} onAsk={setRegDay} /></td>
                 </tr>
               ), openRow === r.date && <tr key={`${r.date}-d`}><td colSpan="9"><PunchDetails list={r.punchList} /></td></tr>])}
               {data && data.rows && data.rows.length === 0 && <tr><td colSpan="9" className="small-muted" style={{ padding: 16 }}>No days in this range.</td></tr>}
@@ -340,6 +380,7 @@ export default function MyAttendance({ hideCheckIn = false }) {
         {data && data.from && <div className="small-muted" style={{ padding: '10px 18px' }}>{data.from} → {data.to} · {data.rows.length} day(s)</div>}
       </Panel>
       {tellFor && <TellWhyDialog date={tellFor} kind="Explain" onClose={() => setTellFor(null)} onDone={() => setReload((n) => n + 1)} />}
+      {regDay && <RegularizeDayDialog day={regDay} onClose={() => setRegDay(null)} onDone={() => setReload((n) => n + 1)} />}
     </div>
   );
 }

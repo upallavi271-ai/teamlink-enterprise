@@ -31,6 +31,7 @@ import './attendance/checkin-flow.css';
 import AlertSettings from './attendance/AlertSettings.jsx';
 import KpiReport from './attendance/KpiReport.jsx';
 import LateComing from './attendance/LatePermission.jsx'; // Late coming: tell why I was late + approvals
+import RequestHistory from './attendance/RequestHistory.jsx'; // History of regularization + late coming requests (Dashboard)
 import ExportMenu from '../components/ExportMenu.jsx';
 import DataIoBar from '../components/dataio/DataIoBar.jsx';
 import Pager, { usePaged } from '../components/Pager.jsx';
@@ -1023,6 +1024,7 @@ function RequestsArea({ isHR, canDecide, want }) {
   const [open, setOpen] = useState(want && want.kind ? want : NOTHING_OPEN);
   const [rows, setRows] = useState({ reg: null, late: null });
   const box = useRef(null);
+  const section = useRef(null);
   function load() {
     api.get('/attendance/regularizations').then((r) => setRows((x) => ({ ...x, reg: r.data }))).catch(() => setRows((x) => ({ ...x, reg: [] })));
     api.get('/late-permissions').then((r) => setRows((x) => ({ ...x, late: r.data }))).catch(() => setRows((x) => ({ ...x, late: [] })));
@@ -1065,8 +1067,11 @@ function RequestsArea({ isHR, canDecide, want }) {
         </div>
       )}
       <div className="att-kr"><div className="att-kr-cards">{card('reg', 'Regularization requests')}{card('late', 'Late coming requests')}</div></div>
+      <div style={{ marginTop: 12 }}>
+        <RequestHistory reg={rows.reg} late={rows.late} seesOthers={isHR || canDecide} userId={user?.id} onOpen={(kind) => { setOpen({ kind, apply: false, list: true }); setTimeout(() => section.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150); }} />
+      </div>
       {open.kind && (
-        <div style={{ marginTop: 12 }}>
+        <div ref={section} style={{ marginTop: 12, scrollMarginTop: 90 }}>
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 6 }}><button type="button" className="btn btn-sm" onClick={() => setOpen(NOTHING_OPEN)}>Close</button></div>
           {open.kind === 'reg'
             ? <RegularizationTab isHR={isHR} canDecide={canDecide} part={part} noEmployee={superAdmin} onChanged={load} onSent={sent} />
