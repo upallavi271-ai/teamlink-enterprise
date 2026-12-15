@@ -1982,7 +1982,9 @@ router.get('/concurrency-policy', async (req, res) => {
     // founder 2026-11-25: the TL approves the first days of a long leave, the Super Admin the rest (utils/leaveSplit.js)
     splitApproval: await leaveSplit.status(),
     // founder 2026-12-04: the first leave of every pay month counts as Sick Leave (utils/sickFirst.js)
-    sickFirst: await sickFirst.getSettings(),
+    // the first-leave-is-Sick rule is the 2026 rule: it ends on 15 Dec 2026, when the leave policy (utils/policy2027.js) takes over
+    sickFirst: { ...(await sickFirst.getSettings()), ...((await P27.isOn()) ? { endsOn: '2026-12-15' } : {}) },
+    policy2027: (await P27.isOn()) ? { from: P27.FROM } : null,
   });
 });
 

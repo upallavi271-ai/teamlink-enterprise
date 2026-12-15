@@ -856,17 +856,34 @@ function PoliciesTab({ isHR, canEditPolicy, canConfigure, canManageHolidays, can
               {caps.sickFirst && (
                 <AssignRow>
                   <span>
-                    <b>First leave of the month is Sick Leave</b><br />
+                    <b>First leave of the month is Sick Leave{caps.sickFirst.endsOn ? ' — 2026 rule' : ''}</b><br />
                     <span className="cell-muted" style={{ fontSize: 11.5 }}>
-                      {caps.sickFirst.enabled
+                      {caps.sickFirst.endsOn
+                        ? 'Up to 15 December 2026 only (that is its last day): the first leave day of every pay month counts as Sick Leave, even when Casual or Planned Leave was applied for. From 16 December 2026 it stops: a leave counts under the type that was applied for.'
+                        : caps.sickFirst.enabled
                         ? 'On: the first leave day of every pay month counts as Sick Leave, even when Casual or Planned Leave was applied for. A month with no leave carries its Sick Leave day forward. Counted for all of 2026. Salary is not changed.'
                         : 'Off: leave counts only under the type applied for.'}
                     </span>
                   </span>
                   <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span className={`status ${caps.sickFirst.enabled ? 'active' : 'hold'}`}>{caps.sickFirst.enabled ? 'On' : 'Off'}</span>
-                    {canEditPolicy && <button className="btn btn-sm" data-testid="sick-switch" onClick={() => saveSickFirst(!caps.sickFirst.enabled)}>{caps.sickFirst.enabled ? 'Switch off' : 'Switch on'}</button>}
+                    <span className={`status ${caps.sickFirst.enabled && !(caps.sickFirst.endsOn && new Date().toISOString().slice(0, 10) > caps.sickFirst.endsOn) ? 'active' : 'hold'}`}>{caps.sickFirst.endsOn && new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10) > caps.sickFirst.endsOn ? 'Ended 15 Dec 2026' : (caps.sickFirst.enabled ? (caps.sickFirst.endsOn ? 'Till 15 Dec 2026' : 'On') : 'Off')}</span>
+                    {canEditPolicy && !(caps.sickFirst.endsOn && new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10) > caps.sickFirst.endsOn) && <button className="btn btn-sm" data-testid="sick-switch" onClick={() => saveSickFirst(!caps.sickFirst.enabled)}>{caps.sickFirst.enabled ? 'Switch off' : 'Switch on'}</button>}
                   </span>
+                </AssignRow>
+              )}
+              {/* THE LEAVE POLICY FROM 16 DEC 2026 (founder 2026-12-14/15; utils/policy2027.js) */}
+              {caps.policy2027 && (
+                <AssignRow>
+                  <span>
+                    <b>Leave policy from 16 December 2026</b><br />
+                    <span className="cell-muted" style={{ fontSize: 11.5 }}>
+                      Leave year 16 Dec – 15 Dec; pay month 16th – 15th.
+                      {' '}<b>Casual and Sick:</b> 6 each a year, but only 1 Casual or 1 Sick in a pay month — the employee chooses which, and the leave counts under the type applied for (Sick applied = Sick 5 of 6). The month's Casual / Sick is closed when the pay month ends: nothing of Casual or Sick is carried to the next month or year, and a month with no leave takes 1 Casual (5 of 6).
+                      {' '}<b>Earned:</b> 1 is added on every 16th and more can be applied while the balance lasts; what is not used moves to the next month, and at the year end (15 December 2027) it is carried to the next year or paid.
+                      {' '}A new joiner gets 1 Casual less for every month missed (joining 16 March 2027: Casual 3, Sick 6, Earned 9).
+                    </span>
+                  </span>
+                  <span className="status active">From 16 Dec 2026</span>
                 </AssignRow>
               )}
               {/* HRMS item 6 — the sandwich rule. */}
