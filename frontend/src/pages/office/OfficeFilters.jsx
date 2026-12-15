@@ -16,6 +16,7 @@ import MultiPick from '../../components/MultiPick.jsx';
 import Modal from '../../components/Modal.jsx';
 import { money, currentMonthSel } from './officeUtil';
 import usePnl from './usePnl.js';
+import api from '../../api';
 import './officefilters.css';
 
 const VIEW_KEY = 'oe-month-view';
@@ -219,6 +220,16 @@ export function OfficeCards({
   kpi, recon, balances, canManage, onSaveBalance, f, setF, onJump, from, to, plain,
 }) {
   const pnl = usePnl(from || '', to || '');
+  // Received from clients (founder 2026-12-16: "received from clients amounts kuda ravali"): ALL the money that came from clients in the period, by the
+  // day it came (older invoices too) - the Accounts Dashboard's figure. Hidden when this login may not read it.
+  const [recv, setRecv] = useState(null);
+  useEffect(() => {
+    let live = true;
+    setRecv(null);
+    api.get('/dashboard/accounts/received-by-month', { params: { from: from || undefined, to: to || undefined } })
+      .then((r) => { if (live) setRecv(r.data); }).catch(() => { if (live) setRecv(null); });
+    return () => { live = false; };
+  }, [from, to]);
   const [gstList, setGstList] = useState(null); // 'IGST' | 'CGST' | 'SGST'
   const [cashList, setCashList] = useState(false);
   if (!kpi || !recon) return <div className="small-muted"><span className="oe-spin oe-spin-sm" aria-hidden="true" /> Loading…</div>;
@@ -252,6 +263,12 @@ export function OfficeCards({
       ],
       t: 'All invoices raised in this period, with GST (from Invoices; only the period filter applies). Received = cash + bank on those invoices.',
     },
+    ...(recv ? [{
+      k: 'recv', l: 'Received from clients', v: money(recv.total), tone: 'green', big: true,
+      s: `all money that came from clients, by the day it came (older invoices too) · bank Money in ${money(recv.moneyIn)}`,
+      lines: [['On invoices (payment entries)', money(recv.rows.reduce((x, r) => x + r.entries, 0))], ['Bank money, no invoice yet', money(recv.rows.reduce((x, r) => x + r.bankOnly, 0))]],
+      t: 'Money received from clients in this period: the payment entries on invoices plus bank credits not on an invoice yet (loans and transfers are not counted).',
+    }] : []),
     { k: 'count', l: 'Entries', v: kpi.count.toLocaleString('en-IN'), s: kpi.count ? `${kpi.withGstCount} with GST` : 'No bills in this view' },
     {
       k: 'total', l: 'Total amount', v: money(kpi.total), tone: 'navy',
