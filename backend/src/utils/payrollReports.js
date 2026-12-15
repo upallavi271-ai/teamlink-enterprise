@@ -16,6 +16,7 @@ const { buildAccrualPayload, buildPaymentPayload } = require('./payrollSync');
 const { monthlyPayrollTotals, FINAL_STATUSES } = require('./payrollTotals');
 const { monthLabel } = require('./attendanceMath');
 const PC = require('./payrollCycle'); // payroll cycle: the dates behind a payroll month name
+const PFC = require('./pfCharges'); // PF admin + EDLI, paid by the company
 
 const r2 = (p) => p / 100;
 
@@ -268,6 +269,9 @@ async function compliance({ month = null, year = null, includeDraft = false }) {
     totals.employees = rows.length;
     totals.esiEmployees = rows.filter((r) => r.esiTotal > 0).length;
     totals.pfEmployees = rows.filter((r) => r.pfTotal > 0).length;
+    // what goes on the PF challan: both shares plus the company's admin and EDLI charges (utils/pfCharges.js)
+    const charges = PFC.ofMonth(rows);
+    Object.assign(totals, { pfAdmin: charges.admin, edli: charges.edli, pfPayable: totals.pfTotal + charges.total });
     return { month, period: monthLabel(month), rangeText: PC.cycleSync(month).rangeText, heading: PC.cycleSync(month).heading, statuses, rows, totals };
   }
   const y = Number(year) || new Date().getFullYear();
@@ -283,9 +287,12 @@ async function compliance({ month = null, year = null, includeDraft = false }) {
       esiEmployee: s('esiEmployee'), esiEmployer: s('esiEmployer'), esiTotal: s('esiEmployee') + s('esiEmployer'),
       tds: s('tds'), professionalTax: s('professionalTax'),
     });
+    const charges = PFC.ofMonth(list);
+    const last = months[months.length - 1];
+    Object.assign(last, { pfAdmin: charges.admin, edli: charges.edli, pfPayable: last.pfTotal + charges.total });
   }
   const keys = ['employees', 'earnedGross', 'pfEmployee', 'pfEmployer', 'pfTotal', 'esiEmployee', 'esiEmployer', 'esiTotal', 'tds', 'professionalTax'];
-  const totals = Object.fromEntries(keys.map((k) => [k, months.reduce((n, r) => n + r[k], 0)]));
+  const totals = Object.fromEntries([...keys, 'pfAdmin', 'edli', 'pfPayable'].map((k) => [k, months.reduce((n, r) => n + r[k], 0)]));
   return { year: y, statuses, months, totals };
 }
 

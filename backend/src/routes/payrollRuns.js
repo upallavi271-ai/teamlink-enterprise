@@ -746,16 +746,19 @@ module.exports = function registerPayrollRuns(router, { payrollEmployeeWhere }) 
           x.pfEmployee, x.pfEmployer, x.pfTotal, x.esiEmployee, x.esiEmployer, x.esiTotal, x.tds, x.professionalTax]);
         const t = r.totals;
         rows.push(['TOTAL', `${t.employees} employee(s)`, '', '', '', '', t.earnedGross, t.pfEmployee, t.pfEmployer, t.pfTotal, t.esiEmployee, t.esiEmployer, t.esiTotal, t.tds, t.professionalTax]);
-        await notifyDataIo(req, { kind: 'export', module: 'Payroll', count: rows.length - 1, what: 'payroll compliance rows', format: fmt, detail: `Compliance report ${month}` });
+        const people = rows.length - 1;
+        const charge = (label, amount) => ['', label, '', '', '', '', '', '', '', amount, '', '', '', '', ''];
+        rows.push(charge('PF admin charges (company)', t.pfAdmin), charge('EDLI insurance (company)', t.edli), charge('PF to pay this month', t.pfPayable));
+        await notifyDataIo(req, { kind: 'export', module: 'Payroll', count: people, what: 'payroll compliance rows', format: fmt, detail: `Compliance report ${month}` });
         return sendTable(res, fmt, `payroll-compliance-${month}`,
           ['Code', 'Employee', 'UAN', 'ESI No', 'PAN', 'Status', 'Earned Gross', 'PF Employee', 'PF Employer', 'PF Total', 'ESI Employee', 'ESI Employer', 'ESI Total', 'TDS', 'PT'], rows, 'Compliance');
       }
-      const rows = r.months.map((x) => [x.period, x.employees, x.earnedGross, x.pfEmployee, x.pfEmployer, x.pfTotal, x.esiEmployee, x.esiEmployer, x.esiTotal, x.tds, x.professionalTax]);
+      const rows = r.months.map((x) => [x.period, x.employees, x.earnedGross, x.pfEmployee, x.pfEmployer, x.pfTotal, x.esiEmployee, x.esiEmployer, x.esiTotal, x.tds, x.professionalTax, x.pfAdmin, x.edli, x.pfPayable]);
       const t = r.totals;
-      rows.push(['TOTAL', t.employees, t.earnedGross, t.pfEmployee, t.pfEmployer, t.pfTotal, t.esiEmployee, t.esiEmployer, t.esiTotal, t.tds, t.professionalTax]);
+      rows.push(['TOTAL', t.employees, t.earnedGross, t.pfEmployee, t.pfEmployer, t.pfTotal, t.esiEmployee, t.esiEmployer, t.esiTotal, t.tds, t.professionalTax, t.pfAdmin, t.edli, t.pfPayable]);
       await notifyDataIo(req, { kind: 'export', module: 'Payroll', count: rows.length - 1, what: 'payroll compliance months', format: fmt, detail: `Compliance report ${r.year}` });
       return sendTable(res, fmt, `payroll-compliance-${r.year}`,
-        ['Month', 'Employees', 'Earned Gross', 'PF Employee', 'PF Employer', 'PF Total', 'ESI Employee', 'ESI Employer', 'ESI Total', 'TDS', 'PT'], rows, 'Compliance');
+        ['Month', 'Employees', 'Earned Gross', 'PF Employee', 'PF Employer', 'PF Total', 'ESI Employee', 'ESI Employer', 'ESI Total', 'TDS', 'PT', 'PF Admin', 'EDLI', 'PF To Pay'], rows, 'Compliance');
     }
     return res.json(r);
   });
