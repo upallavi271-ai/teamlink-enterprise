@@ -281,23 +281,8 @@ function PaidInMonth({ rows, period }) {
       byClient.set(r.clientId, c);
     });
   });
-  // THE EXACT AMOUNT SENT (founder 2026-12-04): what a client's bank line carries beyond the invoices counts too
-  // Not twice (founder 2026-12-16, Lords: a line of 97,200 with 68,460 "extra"): receipts of the same client on the day of the line
-  // that no bank line is linked to are most likely the rest of that very money, already listed above - they come off the extra.
-  const unlinkedOnDay = (clientId, day) => rows.filter((r) => r.clientId === clientId)
-    .reduce((sum, r) => sum + (r.payments || []).filter((p) => !p.bankTxnId && Number(p.amount) > 0 && String(p.date).slice(0, 10) === day)
-      .reduce((s2, p) => s2 + Number(p.amount), 0), 0);
-  const seenLine = new Set();
-  rows.forEach((r) => (r.bankLines || []).forEach((b) => {
-    if (seenLine.has(b.txnId) || String(b.date).slice(0, 7) !== month) return;
-    const extra = Math.round((Number(b.extra) - unlinkedOnDay(r.clientId, String(b.date).slice(0, 10))) * 100) / 100;
-    if (!(extra > 1)) return;
-    seenLine.add(b.txnId);
-    const c = byClient.get(r.clientId) || { id: r.clientId, name: r.client, amount: 0, n: 0, lines: [] };
-    c.amount += extra; c.over = (c.over || 0) + extra;
-    c.lines.push({ date: b.date, amount: extra, kind: 'extra' });
-    byClient.set(r.clientId, c);
-  }));
+  // Money on a bank line beyond the receipts linked to it is NOT counted here (founder 2026-12-16: Lords 97,200 showed 1,65,660,
+  // Bhaskar 32,400 showed 64,800): only payments really recorded on invoices, and advances, are listed and added up.
   advances.filter((a) => String(a.date).slice(0, 7) === month && Number(a.amount) > 0).forEach((a) => {
     const id = a.clientId || a.client;
     const c = byClient.get(id) || { id, name: a.client, amount: 0, n: 0, lines: [] };
@@ -315,7 +300,7 @@ function PaidInMonth({ rows, period }) {
       <em className="inv-tdssplit">{count} payment{count === 1 ? '' : 's'} received in the month{clients.length > 0 && <> · <button type="button" className="link-btn" onClick={() => setOpen((o) => !o)}>{open ? 'Hide the list' : 'Who paid how much'}</button></>}</em>
       {open && clients.map((c) => (
         <div key={c.id} className="inv-paidclient">
-          <em className="inv-tdssplit">{c.name} — <b>{money2(c.amount)}</b>{c.n > 1 ? ` (${c.n} payments)` : ''}{c.advance ? <span> · {money2(c.advance)} is advance, on no invoice yet</span> : null}{c.over ? <span> · {money2(c.over)} of it is extra, on no invoice</span> : null}</em>
+          <em className="inv-tdssplit">{c.name} — <b>{money2(c.amount)}</b>{c.n > 1 ? ` (${c.n} payments)` : ''}{c.advance ? <span> · {money2(c.advance)} is advance, on no invoice yet</span> : null}</em>
           {/* each receipt and the invoice it is recorded on (founder 2026-12-04) — read only */}
           <ul>
             {c.lines.sort((a, b) => String(a.date).localeCompare(String(b.date))).map((p, i) => (
