@@ -659,11 +659,12 @@ export default function MatchPanel({
                     {cp.rows.length > 0 && (
                       <div className="bkp-tbl">
                         <table>
-                          <thead><tr><th>Invoice</th><th>Date</th><th className="num">Net still to come / to prove</th><th className="num">Apply</th></tr></thead>
+                          <thead><tr><th>Invoice</th><th>Candidate</th><th>Date</th><th className="num">Net still to come / to prove</th><th className="num">Apply</th></tr></thead>
                           <tbody>
                             {cp.rows.filter(inMonth).map((r) => (
                               <tr key={r.rid}>
-                                <td><b className="bkp-mono">{r.invoiceNumber}</b>{r.candidate ? ` · ${r.candidate}` : ''}<div className="small-muted">{r.kind} · {r.status}{r.proof ? ' · marked received, no proof yet' : ''}</div></td>
+                                <td><b className="bkp-mono">{r.invoiceNumber}</b><div className="small-muted">{r.kind} · {r.status}{r.proof ? ' · marked received, no proof yet' : ''}</div></td>
+                                <td><b>{r.candidate || '—'}</b></td>
                                 <td>{fmtD(r.invoiceDate)}</td>
                                 <td className="num">
                                   {money2(r.outstanding)}{r.proof && <div className="small-muted">already received — this line becomes its proof</div>}
