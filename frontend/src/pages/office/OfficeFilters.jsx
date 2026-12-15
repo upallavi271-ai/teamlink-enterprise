@@ -16,6 +16,7 @@ import MultiPick from '../../components/MultiPick.jsx';
 import Modal from '../../components/Modal.jsx';
 import { money, currentMonthSel } from './officeUtil';
 import usePnl from './usePnl.js';
+import { monthsReceived } from '../invoices/receivedMonths.js';
 import api from '../../api';
 import './officefilters.css';
 
@@ -226,8 +227,16 @@ export function OfficeCards({
   useEffect(() => {
     let live = true;
     setRecv(null);
-    api.get('/dashboard/accounts/received-by-month', { params: { from: from || undefined, to: to || undefined } })
-      .then((r) => { if (live) setRecv(r.data); }).catch(() => { if (live) setRecv(null); });
+    // founder 2026-12-16: "56.69 dashboard lo petu": the SAME figure as the Invoices page - each month's own total (payments recorded + bank money on a client's invoice
+    // + advances, each bank line once), added up over the period (April of this financial year to today when no dates are set).
+    const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+    const fy = `${Number(today.slice(5, 7)) >= 4 ? today.slice(0, 4) : Number(today.slice(0, 4)) - 1}-04-01`;
+    Promise.all([api.get('/invoices/register', { params: { period: 'all' } }), api.get('/bank/client-payment/advances').catch(() => ({ data: { lines: [] } }))])
+      .then(([reg, adv]) => {
+        if (!live) return;
+        const rows = (reg.data.rows || []).filter((r) => r.status !== 'Cancelled');
+        setRecv(monthsReceived(rows, adv.data.lines || [], from || fy, to || today));
+      }).catch(() => { if (live) setRecv(null); });
     return () => { live = false; };
   }, [from, to]);
   const [gstList, setGstList] = useState(null); // 'IGST' | 'CGST' | 'SGST'
@@ -265,9 +274,9 @@ export function OfficeCards({
       t: 'All invoices raised in this period, with GST (from Invoices; only the period filter applies). Received = cash + bank on those invoices.',
     },
     ...(recv ? [{
-      k: 'recv', l: 'Received on these invoices', v: money(recv.total), tone: 'green', big: true,
-      s: `all money that came from clients, by the day it came (older invoices too) · bank Money in ${money(recv.moneyIn)}`,
-      lines: [['On invoices (payment entries)', money(recv.rows.reduce((x, r) => x + r.entries, 0))], ['Bank money on a client, no payment entry yet', money(recv.rows.reduce((x, r) => x + r.bankOnly, 0))], ['Bank credits naming a client, not matched yet (not counted)', money(recv.named || 0)], ['Bank credits tied to no client (not counted)', money(recv.unmatched || 0)]],
+      k: 'recv', l: 'Received from clients', v: money(recv.total), tone: 'green', big: true,
+      s: 'every month\'s own total added up (the amount shown at the top of Invoices for each month): payments recorded + bank money on a client\'s invoice + advances',
+      lines: recv.rows.filter((r) => r.received > 0.005).map((r) => [r.month, money(r.received)]),
       t: 'Money received from clients in this period: the payment entries on invoices plus bank credits not on an invoice yet (loans and transfers are not counted).',
     }] : []),
     { k: 'count', l: 'Entries', v: kpi.count.toLocaleString('en-IN'), s: kpi.count ? `${kpi.withGstCount} with GST` : 'No bills in this view' },
