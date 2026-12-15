@@ -441,12 +441,33 @@ function PaidInMonth({ rows, period }) {
     return () => { live = false; };
   }, [month]);
   const receivedAll = monthRec ? monthRec.total : total;
+  // founder 2026-12-16: "month select chesinappudu ee amount vastundi; aa months anni calculate chesi pettu": every month of the period (or this financial
+  // year, April to today, when no dates are set), each month's amount and their total - the same figure per month as above.
+  const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+  const fyStart = `${Number(today.slice(5, 7)) >= 4 ? today.slice(0, 4) : Number(today.slice(0, 4)) - 1}-04-01`;
+  const spanFrom = periodOn(period) ? String(period.from).slice(0, 10) : fyStart;
+  const spanTo = periodOn(period) ? String(period.to).slice(0, 10) : today;
+  const [allMonths, setAllMonths] = useState(null);
+  const [showMonths, setShowMonths] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setAllMonths(null);
+    api.get('/dashboard/accounts/received-by-month', { params: { from: spanFrom, to: spanTo } })
+      .then((r) => { if (live) setAllMonths(r.data); }).catch(() => { if (live) setAllMonths(false); });
+    return () => { live = false; };
+  }, [spanFrom, spanTo]);
   return (
     <div className="inv-badge inv-badge-wide" data-testid="inv-paidmonth">
       <span>Received from clients (all clients; the filters do not apply) in <MonthSelect value={month} onChange={setPicked} /></span>
       <strong data-testid="inv-received-from-clients">Received from clients · {money2(receivedAll)}</strong>
       <em className="inv-tdssplit">{clients.length} client{clients.length === 1 ? '' : 's'} paid on invoices {money2(total)}{monthRec && monthRec.total - total > 0.5 ? <> · <b className="inv-paidwarn">{money2(monthRec.total - total)} more is bank money from clients with no payment entry on an invoice yet</b></> : null}</em>
       <em className="inv-tdssplit">{count} payment{count === 1 ? '' : 's'} received in the month{clients.length > 0 && <> · <button type="button" className="link-btn" onClick={() => setOpen((o) => !o)}>{open ? 'Hide the list' : 'Who paid how much'}</button></>}</em>
+      {allMonths && allMonths.rows && (
+        <div className="inv-paidclient" data-testid="inv-all-months">
+          <em className="inv-tdssplit"><b>All months, {fmtD(spanFrom)} – {fmtD(spanTo)}: {money2(allMonths.total)}</b> · <button type="button" className="link-btn" onClick={() => setShowMonths((o) => !o)}>{showMonths ? 'Hide the months' : 'Month by month'}</button></em>
+          {showMonths && <ul>{allMonths.rows.map((r) => <li key={r.month} className="inv-tdssplit">{r.month} · <b>{money2(r.received)}</b></li>)}</ul>}
+        </div>
+      )}
       {open && clients.map((c) => (
         <div key={c.id} className="inv-paidclient">
           <em className="inv-tdssplit">{c.name} — <b>{money2(c.amount)}</b>{c.n > 1 ? ` (${c.n} payments)` : ''}{c.advance ? <span> · {money2(c.advance)} is advance, on no invoice yet</span> : null}{c.gap ? <span className="inv-paidwarn"> · {money2(c.gap)} of it is bank money on no invoice yet: post it on the Bank screen</span> : null}{c.twice ? <span> · {money2(c.twice)} left out: the same money is recorded twice (a receipt no bank line is linked to, beside the bank line's own)</span> : null}</em>
