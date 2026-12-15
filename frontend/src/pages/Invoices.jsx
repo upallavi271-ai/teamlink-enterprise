@@ -259,6 +259,26 @@ function NoBankList({ rows, amount }) {
   );
 }
 
+// Money that came from clients in a period and sits on NO payment entry yet: a bank line reconciled to an invoice with no receipt row, and what a line
+// carries beyond its invoices (less same-day receipts no line is linked to, so nothing counts twice). founder 2026-12-16: "56 lakhs ravali".
+function bankOnlyMoney(rows, from, to) {
+  const inRange = (d) => String(d).slice(0, 10) >= String(from) && String(d).slice(0, 10) <= String(to);
+  let noEntry = 0; let gap = 0;
+  const seenNo = new Set(); const seenGap = new Set();
+  rows.forEach((r) => {
+    (r.bankNoReceipt || []).forEach((b) => { if (!seenNo.has(b.txnId) && Number(b.amount) > 0 && inRange(b.date)) { seenNo.add(b.txnId); noEntry += Number(b.amount); } });
+    (r.bankLines || []).forEach((b) => {
+      if (seenGap.has(b.txnId) || !inRange(b.date)) return;
+      seenGap.add(b.txnId);
+      const day = String(b.date).slice(0, 10);
+      const unlinked = rows.filter((x) => x.clientId === r.clientId).reduce((sum, x) => sum + (x.payments || []).filter((p) => !p.bankTxnId && Number(p.amount) > 0 && String(p.date).slice(0, 10) === day).reduce((s2, p) => s2 + Number(p.amount), 0), 0);
+      const g = Math.round((Number(b.extra) - unlinked) * 100) / 100;
+      if (g > 1) gap += g;
+    });
+  });
+  return { noEntry, gap };
+}
+
 function PaidInMonth({ rows, period }) {
   const fromPeriod = periodOn(period) && String(period.from).slice(0, 7) === String(period.to).slice(0, 7) ? String(period.from).slice(0, 7) : '';
   const [picked, setPicked] = useState('');
@@ -1257,10 +1277,13 @@ export default function Invoices() {
                     : null;
                   const banked = inPeriod ? sumOf(inPeriod.filter((p) => p.bankTxnId), (p) => p.amount) : sumOf(rows, bankedOf);
                   const unbanked = inPeriod ? sumOf(inPeriod.filter((p) => !p.bankTxnId), (p) => p.amount) : totals.received - banked;
-                  const headline = inPeriod ? sumOf(inPeriod, (p) => p.amount) : totals.received;
+                  const bankOnly = inPeriod ? bankOnlyMoney(paidRows, period.from, period.to) : { noEntry: 0, gap: 0 };
+                  const bankOnlyTotal = bankOnly.noEntry + bankOnly.gap;
+                  const headline = inPeriod ? sumOf(inPeriod, (p) => p.amount) + bankOnlyTotal : totals.received;
                   return (
                     <>
                       <strong data-testid="inv-banked">{money2(headline + (extra > 0.5 ? extra : 0))}</strong>
+                      {bankOnlyTotal > 0.5 && <em className="inv-tdssplit" data-testid="inv-bankonly">Payment entries {money2(headline - bankOnlyTotal)} · <b className="inv-paidwarn">bank money with no payment entry on an invoice yet {money2(bankOnlyTotal)}</b></em>}
                       {extra > 0.5 && <em className="inv-tdssplit" data-testid="inv-extra">On these invoices {money2(banked)} · <b className="inv-paidwarn">Extra received, on no invoice: − {money2(extra)}</b></em>}
                       {unbanked > 0.5 && <em className="inv-tdssplit" data-testid="inv-unbanked">With a bank line <b>{money2(banked)}</b> · <b className="inv-paidwarn">no bank line {money2(unbanked)}</b> <NoBankList rows={rows} amount={unbanked} /></em>}
                     </>
