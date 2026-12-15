@@ -21,7 +21,7 @@ import './officefilters.css';
 const VIEW_KEY = 'oe-month-view';
 
 export const OFFICE_BLANK = {
-  q: '', category: '', vendor: '', gst: '', status: '', mode: '', source: '', repeats: '', hsn: '', state: '',
+  q: '', category: '', vendor: '', gst: '', status: '', mode: '', source: '', repeats: '', hsn: '', state: '', client: '',
 };
 export const officeFiltersOn = (f, pv) => !isAllTime(pv) || Object.keys(OFFICE_BLANK).some((k) => String(f[k] || '').trim());
 
@@ -39,6 +39,7 @@ export function officeParams(f, pv) {
     repeats: v(f.repeats),
     hsn: v(f.hsn),
     state: v(f.state),
+    client: v(f.client),
     // founder 2026-12-08: one month with no split = "This month": counted by the day it was paid
     dateBy: !isAllTime(pv) && !v(f.repeats) && String(pv.from).slice(0, 7) === String(pv.to).slice(0, 7) ? 'paid' : undefined,
     from: isAllTime(pv) ? undefined : pv.from,
@@ -74,6 +75,7 @@ export function OfficeFilterBar({
     !isAllTime(pv) && { key: 'period', label: 'Period', value: periodText(pv), onRemove: () => setPv(ALL_TIME) },
     f.q.trim() && { key: 'q', label: 'Search', value: f.q.trim(), onRemove: () => set({ q: '' }) },
     f.category && { key: 'category', label: 'Category', value: many(f.category).join(', '), onRemove: () => set({ category: '' }) },
+    f.client && { key: 'client', label: 'Client', value: many(f.client).map((id) => labelOf('client', id)).join(', '), onRemove: () => set({ client: '' }) },
     f.vendor && { key: 'vendor', label: 'Vendor', value: many(f.vendor).join(', '), onRemove: () => set({ vendor: '' }) },
     f.gst && { key: 'gst', label: 'GST on the bill', value: labelOf('gst', f.gst), onRemove: () => set({ gst: '' }) },
     f.status && { key: 'status', label: 'Status', value: labelOf('status', f.status), onRemove: () => set({ status: '' }) },
@@ -120,6 +122,7 @@ export function OfficeFilterBar({
       <div className="ofb-grid">
         <div className="ofb-period"><PeriodPicker value={pv} onChange={pickPeriod} /></div>
         <ManySelect label="Category" allLabel="All categories" value={f.category} onChange={(v) => set({ category: v })} options={opts(fc.category)} loading={!facets} />
+        <ManySelect label="Client" allLabel="All clients" value={f.client} onChange={(v) => set({ client: v })} options={opts(fc.client)} loading={!facets} />
         <ManySelect label="Vendor" allLabel="All vendors" value={f.vendor} onChange={(v) => set({ vendor: v })} options={opts(fc.vendor)} loading={!facets} />
         <label className="lph-facet ofb-q">
           <span className="lph-facet-lbl">Search</span>

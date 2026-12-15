@@ -1415,7 +1415,12 @@ async function ledgerData(q) {
     statusCounts.set(k, (statusCounts.get(k) || 0) + 1);
   });
   const gstBase = lf.run(books, 'gst');
+  // Clients with invoices (founder 2026-12-16: "expenses loo clients filter petu"): picks whose invoices the invoice cards count; the bills are not about clients.
+  const clientRows = await prisma.invoice.findMany({ where: { status: { not: 'Cancelled' } }, select: { clientId: true, client: { select: { name: true } } } });
+  const clientCounts = new Map();
+  clientRows.forEach((i) => { if (i.clientId) { const c = clientCounts.get(i.clientId) || { name: i.client?.name || '—', n: 0 }; c.n += 1; clientCounts.set(i.clientId, c); } });
   const facets = {
+    client: [...clientCounts.entries()].sort((x, y) => x[1].name.localeCompare(y[1].name)).map(([value, c]) => ({ value, label: c.name, n: c.n })),
     category: facetOf(lf.run(books, 'category'), (r) => r.category, q.category),
     vendor: facetOf(lf.run(books, 'vendor'), (r) => vendorLabel(r), q.vendor),
     mode: facetOf(lf.run(books, 'mode'), (r) => r.paymentMode, q.mode),
@@ -2033,6 +2038,15 @@ router.put('/gst-invoice-month', async (req, res) => {
 
 router.get('/overview', async (req, res) => {
   const scope = await officeScope(req.query);
+  // Client filter (founder 2026-12-16): the invoice side of the cards (billed, GST, received) follows the clients picked; the bills do not.
+  const pickedClients = String(req.query.client || '').split('|').filter(Boolean);
+  if (pickedClients.length) {
+    const okC = (i) => pickedClients.includes(i.clientId);
+    scope.invoices = scope.invoices.filter(okC);
+    scope.invoicesInPeriod = scope.invoicesInPeriod.filter(okC);
+    scope.gstInvoices = scope.gstInvoices.filter(okC);
+    scope.payments = scope.payments.filter((p) => p.invoice && pickedClients.includes(p.invoice.clientId));
+  }
   const lf = ledgerFilter({ ...req.query, from: undefined, to: undefined });
   if (lf.active) scope.inPeriod = lf.run(scope.inPeriod);
   // "This month": the cards count the bills PAID in the period (the GST position stays on the bill date)
