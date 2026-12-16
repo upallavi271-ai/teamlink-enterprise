@@ -11,6 +11,8 @@ import { ComposeModal, Field, Row, AiAssist, useSubmit } from '../../components/
 import { ApprovalChainModal, ApprovalChainLine } from '../../components/ApprovalChain.jsx';
 import InsightsPanel from '../../components/charts/InsightsPanel.jsx';
 import DataIoBar from '../../components/dataio/DataIoBar.jsx';
+// attendance + monthly targets worked into a score for the month so far (founder 2026-12-15)
+import CalculatedPerformance from './CalculatedPerformance.jsx';
 
 // A review's status is whether the approval ladder agreed with it
 // (approvalStatus — backend/src/routes/performance.js), not the person's.
@@ -72,6 +74,8 @@ export default function Performance() {
   return (
     <div>
       <div className="page-head"><h1>Performance Reports</h1></div>
+
+      <CalculatedPerformance />
 
       {/* hrms-24 §1 / §9 — reviews and recognition in the range: the
           average-score trend, recognition trend and department-wise

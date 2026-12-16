@@ -565,4 +565,5 @@ router.get('/export', guarded(async (req, res) => {
 
 module.exports = router;
 module.exports.viewerOf = viewerOf;
+module.exports.carryPlanFor = carryPlanFor; // the Performance report reads the same target the Recruiter joinings screen prints
 module.exports.isSuperAdmin = isSuperAdmin;

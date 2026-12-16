@@ -1,8 +1,10 @@
 const express = require('express');
 const prisma = require('../db');
-const { requireAuth, requirePerm } = require('../middleware/auth');
+const { requireAuth, requirePerm, can } = require('../middleware/auth');
 const { logAudit } = require('../utils/audit');
-const { employeeRecordWhere, employeeInScope, OUT_OF_SCOPE } = require('../utils/scope');
+const { employeeRecordWhere, employeeInScope, OUT_OF_SCOPE, employeeWhere } = require('../utils/scope');
+const { formatOf, sendTable } = require('../utils/exportKit');
+const { NOT_SYSTEM_EMPLOYEE } = require('../utils/systemAccounts');
 const chain = require('../utils/chainRoute');
 
 // §13 — A RECOMMENDATION IS NOT AN AWARD.
@@ -38,6 +40,68 @@ router.get('/', async (req, res) => {
   if (req.query.employeeId) where.employeeId = req.query.employeeId;
   const reviews = await prisma.performanceReview.findMany({ where, include: { employee: true }, orderBy: { createdAt: 'desc' } });
   res.json(await chain.decorate(WF_REWARD, reviews));
+});
+
+// CALCULATED PERFORMANCE (founder 2026-12-15): each person's attendance and monthly target for a month so far, and the score worked out
+// from them (utils/performanceScore.js). Read only, same people as the reviews above: a person sees themselves, a lead their department,
+// HR and Super Admin everyone. GET /performance/calculated?month=YYYY-MM[&format=xlsx|csv]
+const CALC_CACHE = new Map();
+router.get('/calculated', async (req, res) => {
+  try {
+    const D = require('../utils/attendanceDays'); // eslint-disable-line global-require
+    const SCORE = require('../utils/performanceScore'); // eslint-disable-line global-require
+    const thisMonth = D.localDate().slice(0, 7);
+    const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(req.query.month || '')) ? String(req.query.month) : thisMonth;
+    const scoped = employeeWhere(req.user);
+    const employees = await prisma.employee.findMany({
+      where: { AND: [scoped, NOT_SYSTEM_EMPLOYEE] },
+      include: { user: { select: { status: true } } },
+      orderBy: { employeeCode: 'asc' },
+    });
+    const cfg = (await prisma.hrConfig.findFirst()) || (await prisma.hrConfig.create({ data: {} }));
+    const { carryPlanFor } = require('./recruiterJoinings'); // eslint-disable-line global-require
+    // Working out a month reads every person's days, so the answer is kept for a minute (Month change or a re-open does not redo it).
+    const cacheKey = `${month}|${employees.map((e) => e.id).join(',')}`;
+    const kept = CALC_CACHE.get(cacheKey);
+    let rows;
+    if (kept && Date.now() - kept.at < 60000) rows = kept.rows;
+    else {
+      rows = await SCORE.calculate(prisma, { month, employees, cfg, carryPlanFor });
+      if (CALC_CACHE.size > 30) CALC_CACHE.clear();
+      CALC_CACHE.set(cacheKey, { at: Date.now(), rows });
+    }
+    const format = req.query.format ? formatOf(req.query) : null;
+    if (req.query.format && !format) return res.status(400).json({ error: 'Pick xlsx, csv or pdf.' });
+    if (format) {
+      // The same rule as every other export: without the export permission a person can download only their own row.
+      let list = rows;
+      if (!(await can(req.user, null, 'hrms', 'Performance & Development', 'export'))) {
+        if (!req.user.employeeId) return res.status(403).json({ error: 'Export is not included in your role’s permissions.' });
+        list = rows.filter((r) => r.employee.id === req.user.employeeId);
+      }
+      return sendTable(req, res, {
+        format,
+        name: `performance-calculated-${month}`,
+        title: `Calculated performance, ${month} so far`,
+        headers: ['Employee ID', 'Name', 'Department', 'Employee status', 'Working days', 'Paid days', 'Attendance %', 'Joinings', 'Monthly target', 'Target %', 'Score', 'Band', 'How it was worked out'],
+        rows: list.map((r) => [
+          r.employee.employeeCode, r.employee.name, r.employee.department, r.employee.employmentStatus, r.attendance.workingDays, r.attendance.paidDays,
+          r.attendance.pct, r.target ? r.target.joinings : '', r.target ? r.target.target : '', r.target ? r.target.pct : '', r.score, r.band, r.basis,
+        ]),
+        sheet: 'Calculated performance',
+        entity: 'Performance',
+        what: 'Calculated performance',
+        scope: Object.keys(scoped).length ? 'own scope' : 'all employees',
+        period: { from: `${month}-01`, to: D.monthRange(month).to },
+        screen: 'Performance & Development > Reports',
+      });
+    }
+    return res.json({ month, current: month === thisMonth, weights: SCORE.WEIGHTS, rows });
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.error('[performance calculated]', e);
+    return res.status(500).json({ error: 'Could not work out the performance scores. Please try again.' });
+  }
 });
 
 router.post('/', requirePerm(null, 'hrms', 'Performance & Development', 'create'), async (req, res) => {
