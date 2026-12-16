@@ -150,6 +150,8 @@ async function onInbound(info, result) {
     if (!info.flow) require('./typing').show({ ...conv, numberId: info.numberId || conv.numberId }, cfg, provider); // eslint-disable-line global-require -- not waited for: "typing..." shows while the answer is prepared
     // a resume file in the Education chat goes into the app at once: candidate + Resume tab + Job Portal application (omniwa/educationResume.js; not waited for)
     if (info.media && info.media.type === 'document') require('./educationResume').onFile({ ...conv, numberId: info.numberId || conv.numberId, requirementId: link.requirementId || conv.requirementId, campaignName: link.campaignName || conv.campaignName }, info.media).catch(() => null); // eslint-disable-line global-require
+    // ...and on a Manufacturing number (omniwa/manufacturingChat.js; it does nothing on other numbers)
+    if (info.media && info.media.type === 'document') require('./manufacturingChat').onFile({ ...conv, numberId: info.numberId || conv.numberId, requirementId: link.requirementId || conv.requirementId, campaignName: link.campaignName || conv.campaignName }, info.media); // eslint-disable-line global-require -- not waited for
     await require('./followup').onInbound(conv); // eslint-disable-line global-require -- the customer wrote: follow-ups waiting for them are dropped, the count starts again
     Live.changed();
     return { conv: conv.id };
@@ -430,6 +432,15 @@ async function askModel(conv, cfg, input) {
       await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
     };
     return Hr.reply(conv, input, { state: JSON.parse(conv.collected || '{}').hr || {}, save, model: (sys, hist) => modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: MODEL_TIMEOUT_MS }) });
+  }
+  // the Manufacturing department's numbers: the Sales Officer screening of the founder's document (omniwa/manufacturingChat.js, 2026-12-16)
+  const Mfg = require('./manufacturingChat'); // eslint-disable-line global-require
+  if (await Mfg.handles(conv).catch(() => false)) {
+    const save = async (state) => {
+      conv.collected = JSON.stringify({ ...JSON.parse(conv.collected || '{}'), mfg: state });
+      await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
+    };
+    return Mfg.reply(conv, input, { state: JSON.parse(conv.collected || '{}').mfg || {}, save, model: (sys, hist) => modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: MODEL_TIMEOUT_MS }) });
   }
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
   const calls = [];
