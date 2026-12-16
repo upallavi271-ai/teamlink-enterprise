@@ -61,3 +61,5 @@
 .ofk-split button:hover{border-color:var(--navy,#1f3864)}
 .ofk-split small{color:var(--ink-faint)}
 .ofk-tbl{max-height:60vh;overflow:auto}
+/* founder 2026-12-17 (phone): the cards were squeezed 3 to a row and the words broke - two to a row, and the big box (invoices, received from clients) takes the whole row */
+@media (max-width:700px){.ofk{grid-template-columns:repeat(2,minmax(0,1fr))}.ofk-big{grid-column:1/-1}.ofk-v{font-size:15px;overflow-wrap:normal}.ofk-l{overflow-wrap:normal;word-break:normal}}
