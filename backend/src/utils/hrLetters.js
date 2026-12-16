@@ -37,7 +37,7 @@ const KINDS = {
   relieving: { title: 'Relieving Letter', docType: 'Relieving Letter', exit: 'relieving', fields: [] },
   appraisal: {
     title: 'Appraisal Letter', docType: 'Appraisal Letter', fields: [
-      { key: 'reviewPeriod', label: 'Review period, for example April 2025 to March 2026 (optional for a stipend)', type: 'text' },
+      { key: 'reviewPeriod', label: 'Review period, for example April 2025 to March 2026 (optional)', type: 'text' },
       { key: 'previousCtc', label: 'Previous yearly CTC in rupees (only if Payroll has no earlier salary)', type: 'number' },
     ],
   },
@@ -196,7 +196,6 @@ function recordBlocker(kind, f) {
 function inputBlocker(kind, f, i) {
   if (kind === 'appointment' && i.acceptBy && !isDay(i.acceptBy)) return 'The "sign and return by" date is not a date.';
   if (kind === 'appraisal') {
-    if (!i.reviewPeriod && !isStipend(f.versions[0])) return 'Type the review period.';
     if (!f.versions[1] && !(num(i.previousCtc) > 0)) return 'Payroll has no earlier salary: type the previous yearly CTC.';
   }
   if (kind === 'internshipOffer') {
@@ -267,14 +266,16 @@ function modelOf(kind, f, i) {
         accept: f.name,
       };
     }
-    const effective = longDay(now.effectiveFrom);
+    // the day the revised pay starts: the first day of its payroll month, the same as the stipend letter
+    const effective = longDay(f.revisedFrom || String(now.effectiveFrom));
+    const during = i.reviewPeriod ? ` during ${i.reviewPeriod}` : '';
     const rows = [['Item', 'Current', 'Revised'], ['Yearly CTC', rupees(prevCtc), rupees(now.ctc)], ['Monthly CTC', rupees(prevCtc / 12), rupees(now.ctc / 12)]];
     if (before && grossOf(before) > 0 && grossOf(now) > 0) rows.push(['Monthly gross', rupees(grossOf(before)), rupees(grossOf(now))]);
     return {
       ...base,
       subject: `Subject: Salary appraisal, effective ${effective}`,
       paras: [
-        p(`Based on your performance during ${i.reviewPeriod} and the outcome of your review, we are pleased to inform you that your salary${asPosition} is revised as follows, with effect from ${effective}.`),
+        p(`Based on your performance${during} and the outcome of your review, we are pleased to inform you that your salary${asPosition} is revised as follows, with effect from ${effective}.`),
         { table: rows, head: true },
         p('The revised structure is shown in the annexure. Statutory deductions shown on your payslip will reflect the revised pay from the effective date.'),
         p('Thank you for your contribution. We look forward to your continued growth with the company.'),
