@@ -85,3 +85,8 @@
   .invf-clear.btn { margin-left: 0; }
   .inv-page .inv-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* founder 2026-12-17 (phone): the Client list showed one huge checkbox and no names - a row is checkbox then name, whatever the screen rules say */
+.invf-mp-list { overflow-x: hidden; }
+.invf-mp-list .invf-mp-opt { flex-direction: row !important; align-items: center !important; justify-content: flex-start; width: 100%; min-width: 0; flex: none; text-align: left; }
+.invf-mp-list .invf-mp-opt input[type="checkbox"] { width: 16px !important; height: 16px !important; min-width: 16px !important; min-height: 16px !important; max-width: 16px; flex: 0 0 16px !important; margin: 0; padding: 0; }
+.invf-mp-list .invf-mp-lbl { flex: 1 1 auto; min-width: 0; }
