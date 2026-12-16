@@ -9,10 +9,11 @@
 //     deviceId, employeeId, day, takenAt, file, bytes, appName and title at that moment.
 //   * only Super Admin, Admin and HR may list or open a screenshot (routes/monitoring.js checks the role; every open is in the read
 //     log, utils/readLog.js). Images are served through an authenticated route with Cache-Control: private, no-store.
-//   * a daily cleanup deletes files + rows older than the retention (default 30 days), in batches so the DB is never locked for long.
+//   * a cleanup (every 6 hours) deletes files + rows older than the retention (default 7 days - founder 2026-12-16: "one week only,
+//     then erased"; it was 30), in batches so the DB is never locked for long. The backups never copy this folder (utils/backup.js).
 //
 // Settings (company-wide, kept in AppSetting so no schema change is needed, like the weekly breaks):
-//   monitoring.screenshots = { enabled, intervalMinutes, retentionDays }   default { true, 10, 30 }
+//   monitoring.screenshots = { enabled, intervalMinutes, retentionDays }   default { true, 10, 7 }
 // ---------------------------------------------------------------------------
 const fs = require('fs');
 const path = require('path');
@@ -43,14 +44,14 @@ function ensure() {
 
 // --- settings --------------------------------------------------------------
 const SHOTS_KEY = 'monitoring.screenshots';
-const DEFAULT_SHOTS = { enabled: true, intervalMinutes: 10, retentionDays: 30 };
+const DEFAULT_SHOTS = { enabled: true, intervalMinutes: 10, retentionDays: 7 };
 function cleanShotSettings(v) {
   const o = v && typeof v === 'object' ? v : {};
   const n = (x, lo, hi, d) => { const k = Math.round(Number(x)); return Number.isFinite(k) && k >= lo && k <= hi ? k : d; };
   return {
     enabled: o.enabled !== false, // founder: ON by default
     intervalMinutes: n(o.intervalMinutes, 1, 120, 10),
-    retentionDays: n(o.retentionDays, 1, 365, 30),
+    retentionDays: n(o.retentionDays, 1, 365, DEFAULT_SHOTS.retentionDays),
   };
 }
 async function shotSettings() {
@@ -145,7 +146,9 @@ async function cleanupShots(retentionDays) {
     // eslint-disable-next-line no-await-in-loop
     const rows = await prisma.$queryRawUnsafe('SELECT "id","file" FROM "MonitoringScreenshot" WHERE "takenAt" < ? LIMIT 5000', cutoff);
     if (!rows.length) break;
-    rows.forEach((r) => { const full = resolveFile(r.file); if (full) { try { fs.unlinkSync(full); } catch { /* already gone */ } } });
+    const folders = new Set();
+    rows.forEach((r) => { const full = resolveFile(r.file); if (full) { folders.add(path.dirname(full)); try { fs.unlinkSync(full); } catch { /* already gone */ } } });
+    folders.forEach((d) => { try { fs.rmdirSync(d); } catch { /* still has newer pictures */ } });
     // eslint-disable-next-line no-await-in-loop
     await prisma.$executeRawUnsafe(`DELETE FROM "MonitoringScreenshot" WHERE "id" IN (${rows.map(() => '?').join(',')})`, ...rows.map((r) => r.id));
     removed += rows.length;

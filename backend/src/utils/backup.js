@@ -348,6 +348,8 @@ async function makeBackup({ reason = 'manual', by = null, log = () => {} } = {})
     // own files (~/.teamlink-sandbox) unless this IS the sandbox.
     const skip = [root, REPO];
     if (!isSandbox()) skip.push(path.join(home(), '.teamlink-sandbox'));
+    // Monitoring screenshots are erased after one week (founder 2026-12-16), so a backup must not keep them for 10 weeks.
+    for (const s of fileSources()) if (s.key === 'uploads') skip.push(path.join(path.resolve(s.dir), 'monitoring-shots'));
     const files = {};
     for (const s of fileSources()) {
       // A folder inside the project would be copied from git's tree — never.

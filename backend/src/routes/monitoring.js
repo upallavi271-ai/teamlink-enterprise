@@ -54,7 +54,7 @@ const publicSettings = (s) => ({
 // what only the Settings tab shows
 const fullSettings = (s) => ({
   ...publicSettings(s), policyText: s.policyText, unauthorizedApps: s.unauthorizedApps || '', alertEmail: !!s.alertEmail, trackTitles: s.trackTitles !== false,
-  screenshotRetentionDays: (s.screenshots && s.screenshots.retentionDays) || 30,
+  screenshotRetentionDays: (s.screenshots && s.screenshots.retentionDays) || 7,
   reportEnabled: !!s.reportEnabled, reportFrequency: s.reportFrequency || 'daily', reportEmails: s.reportEmails || '', autoUpdate: s.autoUpdate !== false, deviceApproval: !!s.deviceApproval, itAdminIds: s.itAdminIds || '',
 });
 

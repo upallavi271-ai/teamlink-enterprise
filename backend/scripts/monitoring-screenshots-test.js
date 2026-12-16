@@ -20,7 +20,7 @@ src.close();
 const PORT = Number(process.env.TEST_PORT) || 4087;
 const API = `http://localhost:${PORT}/api`;
 const UPLOADS = path.join(os.tmpdir(), `zz-shots-up-${process.pid}`);
-const env = { ...process.env, TEAMLINK_SANDBOX: '1', TEST_MODE: '1', PORT: String(PORT), JWT_SECRET: 'shots-test', UPLOAD_DIR: UPLOADS, DATABASE_URL: `file:${COPY.split(path.sep).join('/')}` };
+const env = { ...process.env, TEAMLINK_SANDBOX: '1', TEST_MODE: '1', PORT: String(PORT), JWT_SECRET: 'shots-test', UPLOAD_DIR: UPLOADS, BACKUP_DIR: `${UPLOADS}-bk`, DATABASE_URL: `file:${COPY.split(path.sep).join('/')}` };
 Object.assign(process.env, env);
 const jwt = require('jsonwebtoken');
 const prisma = require('../src/db');
@@ -68,7 +68,7 @@ async function stop(code) {
   // settings() migrates the notice ONCE and bumps the version; record empA's consent at the final version (empB never consents)
   const s0 = await M.settings();
   check('the notice now mentions screenshots, 1-year history and the website add-on', /screenshot/i.test(s0.policyText) && /1 year/i.test(s0.policyText) && /add-on/i.test(s0.policyText), s0.policyText.slice(0, 120));
-  check('screenshots are ON by default, every 10 min, kept 30 days; history 1 year', s0.screenshotsEnabled === true && s0.screenshots.intervalMinutes === 10 && s0.screenshots.retentionDays === 30 && s0.historyDays === 365, { e: s0.screenshotsEnabled, i: s0.screenshots, h: s0.historyDays });
+  check('screenshots are ON by default, every 10 min, kept 7 days; history 1 year', s0.screenshotsEnabled === true && s0.screenshots.intervalMinutes === 10 && s0.screenshots.retentionDays === 7 && s0.historyDays === 365, { e: s0.screenshotsEnabled, i: s0.screenshots, h: s0.historyDays });
   await M.recordConsent(empA.id, s0.policyVersion, '127.0.0.1', 'test');
 
   // --- the server ---
@@ -134,6 +134,43 @@ async function stop(code) {
   const removed = await SH.cleanupShots(30);
   check('the 40-day-old screenshot is deleted, file and row', removed >= 1 && !(await SH.openOne(oldShot.id)) && !fs.existsSync(oldPath), { removed });
   check("today's screenshot is kept", !!(await SH.openOne(newShot.id)));
+
+  console.log('One week only (founder 2026-12-16): the default erases after 7 days, thousands at a time');
+  const at = (d) => new Date(Date.now() - d * 86400000).toISOString();
+  const ten = await SH.saveScreenshot(dev, jpeg(), { takenAt: at(10) });
+  const five = await SH.saveScreenshot(dev, jpeg(), { takenAt: at(5) });
+  const tenPath = (await SH.openOne(ten.id)).path;
+  // 12,000 old pictures (rows + real files), more than two batches - the live server has about 18,000 to erase the first time
+  const relDir = `${empA.id}/2001-01-01`;
+  const bulkDir = path.join(SH.shotsDir(), relDir);
+  fs.mkdirSync(bulkDir, { recursive: true });
+  const rows = [];
+  for (let i = 0; i < 12000; i += 1) {
+    const id = `shot${i.toString(16).padStart(24, '0')}`;
+    fs.writeFileSync(path.join(bulkDir, `${id}.jpg`), 'x');
+    rows.push(`('${id}',NULL,'${empA.id}','2001-01-01','${at(20)}','${relDir}/${id}.jpg',1,NULL,NULL,'${at(20)}')`);
+  }
+  for (let i = 0; i < rows.length; i += 400) await prisma.$executeRawUnsafe(`INSERT INTO "MonitoringScreenshot" ("id","deviceId","employeeId","day","takenAt","file","bytes","appName","title","createdAt") VALUES ${rows.slice(i, i + 400).join(',')}`);
+  await M.purge();
+  const [left] = await prisma.$queryRawUnsafe(`SELECT COUNT(*) AS n FROM "MonitoringScreenshot" WHERE "takenAt" < '${at(7)}'`);
+  check('every picture older than 7 days is erased by the normal sweep (12,000+ in batches)', Number(left.n) === 0, { left: Number(left.n) });
+  check('the 10-day-old file is gone, and so is the emptied day folder', !fs.existsSync(tenPath) && !fs.existsSync(bulkDir));
+  check('the 5-day-old screenshot is kept', !!(await SH.openOne(five.id)) && !(await SH.openOne(ten.id)));
+
+  console.log('The notice: 30 days -> 7 days, and nobody has to accept it again');
+  const now = await M.settings();
+  const was = now.policyText.split('after 7 days').join('after 30 days').split('kept for 7 days').join('kept for 30 days').split('for 7 days').join('for 30 days');
+  await prisma.monitoringSetting.update({ where: { id: 'default' }, data: { policyText: was, policyVersion: 7 } });
+  const fixed = await M.settings();
+  check('the stored 30-day notice now says 7 days', !/30 days/.test(fixed.policyText) && (fixed.policyText.match(/7 days/g) || []).length >= 2, fixed.policyText.match(/\d+ days/g));
+  check('same notice version (no one is asked to accept again)', fixed.policyVersion === 7, { v: fixed.policyVersion });
+
+  console.log('Backups never copy the screenshots');
+  const BK = require('../src/utils/backup');
+  fs.writeFileSync(path.join(UPLOADS, 'zz-other.txt'), 'keep me');
+  const b = await BK.makeBackup({ reason: 'zz test', by: 'zz' });
+  const root = path.join(process.env.BACKUP_DIR, b.name, 'files', 'uploads');
+  check('the backup holds other uploaded files but no monitoring-shots', b.ok && fs.existsSync(path.join(root, 'zz-other.txt')) && !fs.existsSync(path.join(root, 'monitoring-shots')), { ok: b.ok });
 
   console.log('History: per-day activity older than 1 year is deleted, newer is kept');
   const oldDay = M.addDays(today, -400); const keepDay = M.addDays(today, -10);

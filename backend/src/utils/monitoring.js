@@ -103,19 +103,24 @@ const INPUT_LINE = 'How much the keyboard and mouse are used: how many times eac
 // SCREENSHOTS, HISTORY KEPT 1 YEAR, WEBSITE ADD-ON (founder 2026-11-17): the notice says plainly that a clear screenshot is taken
 // about every 10 minutes while working (Admin and HR only, deleted after 30 days), that the activity history is kept a year, and
 // that a browser add-on reads the website name (host) only. One policy-version bump: everyone accepts the new notice once.
-const SHOT_LINE = 'A clear picture of the whole screen (a screenshot) is taken about every 10 minutes while you are working - never while the PC is idle or locked, nor during lunch, a break or a pause, nor before you accept this notice. It is seen only by Admin and HR, and it is deleted after 30 days.';
+// ONE WEEK (founder 2026-12-16): screenshots are erased after 7 days. The 30-day words are kept only to recognise the notice in use.
+const SHOT_LINE_30 = 'A clear picture of the whole screen (a screenshot) is taken about every 10 minutes while you are working - never while the PC is idle or locked, nor during lunch, a break or a pause, nor before you accept this notice. It is seen only by Admin and HR, and it is deleted after 30 days.';
+const SHOT_LINE = 'A clear picture of the whole screen (a screenshot) is taken about every 10 minutes while you are working - never while the PC is idle or locked, nor during lunch, a break or a pause, nor before you accept this notice. It is seen only by Admin and HR, and it is deleted after 7 days.';
 const WEBSITE_LINE = 'The website name only - for example naukri.com, never the full web address, the page, the search or anything you type, and nothing from a private / incognito window - of the tab in front is read by a TeamLink browser add-on, so HR sees the exact website rather than a guess from the window title.';
 const NEVER_LINE = 'What is never recorded: what you type, passwords, the clipboard, your files, or the content of chats and mails. Chat apps are recorded by their name only.';
 // OVERTIME (founder 2026-11-26): the minutes just outside work hours are kept as overtime, app name and in use / idle only
 const PRE_OT_RETENTION_LINE = 'Only work hours are recorded. Your activity history is kept for 1 year, and screenshots are kept for 30 days (HR can change these).';
-const RETENTION_LINE = 'Work hours are recorded. Just outside them (up to the overtime limit HR sets, normally 1 hour before and 4 hours after), only the name of the app in front and whether the PC is in use are kept, as overtime: no window title, no screenshot and no key counts. Your activity history is kept for 1 year, and screenshots are kept for 30 days (HR can change these).';
+const RETENTION_LINE = 'Work hours are recorded. Just outside them (up to the overtime limit HR sets, normally 1 hour before and 4 hours after), only the name of the app in front and whether the PC is in use are kept, as overtime: no window title, no screenshot and no key counts. Your activity history is kept for 1 year, and screenshots are kept for 7 days (HR can change these).';
+const RETENTION_LINE_30 = 'Work hours are recorded. Just outside them (up to the overtime limit HR sets, normally 1 hour before and 4 hours after), only the name of the app in front and whether the PC is in use are kept, as overtime: no window title, no screenshot and no key counts. Your activity history is kept for 1 year, and screenshots are kept for 30 days (HR can change these).';
 const INTRO_LINE = 'TeamLink records how this office PC is used during work hours, so that HR can see working time and idle time.';
 const RECORDED_LINE = 'What is recorded: the name of the app in front (for example Chrome or Excel), its window title, when the PC is in use or idle, and the first and last activity of the day.';
 const FINAL_LINE = 'Nothing is recorded until you accept this notice. You can ask HR about it at any time.';
 const POLICY_LINES = [INTRO_LINE, '', RECORDED_LINE, INPUT_LINE, SHOT_LINE, WEBSITE_LINE, NEVER_LINE, RETENTION_LINE, WHO_NEW, PAUSE_LINE, FINAL_LINE];
 const DEFAULT_POLICY = POLICY_LINES.join('\n');
 // the notice as it stood just before overtime (2026-11-17 .. 2026-11-26): replaced, everyone accepts the new one once
-const PRE_OT_POLICY = POLICY_LINES.map((l) => (l === RETENTION_LINE ? PRE_OT_RETENTION_LINE : l)).join('\n');
+const PRE_OT_POLICY = POLICY_LINES.map((l) => (l === RETENTION_LINE ? PRE_OT_RETENTION_LINE : l === SHOT_LINE ? SHOT_LINE_30 : l)).join('\n');
+// the 30-day notice: only the number of days got shorter, so the words are swapped WITHOUT a new version (nobody has to accept again)
+const DAYS30_POLICY = POLICY_LINES.map((l) => (l === RETENTION_LINE ? RETENTION_LINE_30 : l === SHOT_LINE ? SHOT_LINE_30 : l)).join('\n');
 // THE PREVIOUS NOTICES (each still accepted on some PCs) -> replaced by the new one above, as a new version everyone accepts again.
 // These are the EXACT historical texts, so they are built from the OLD lines (before screenshots / the 1-year history / the add-on),
 // never from the new POLICY_LINES above - changing the current notice must not silently change what counts as an old notice.
@@ -176,12 +181,13 @@ async function settings() {
   let row = await prisma.monitoringSetting.findUnique({ where: { id: 'default' } });
   if (!row) row = await prisma.monitoringSetting.create({ data: { id: 'default', policyText: DEFAULT_POLICY } }).catch(() => null);
   if (row && [FIRST_POLICY, BEFORE_INPUT_POLICY, INPUT_25_POLICY, INPUT_26_POLICY, PRE_SHOTS_POLICY, PRE_OT_POLICY].includes(row.policyText)) row = await prisma.monitoringSetting.update({ where: { id: 'default' }, data: { policyText: DEFAULT_POLICY, policyVersion: (row.policyVersion || 1) + 1 } }).catch(() => row);
+  if (row && row.policyText === DAYS30_POLICY) row = await prisma.monitoringSetting.update({ where: { id: 'default' }, data: { policyText: DEFAULT_POLICY } }).catch(() => row);
   const s = row || { workStart: '09:30', workEnd: '18:30', breakStart: '12:30', breakEnd: '13:15', idleThresholdMinutes: 5, retentionDays: 90, screenshotsEnabled: true, policyVersion: 1, policyText: DEFAULT_POLICY, trackTitles: true, autoUpdate: true };
   // the weekly breaks: the Saturday break until somebody changes the list (an empty list is "none", on purpose)
   let weeklyBreaks = DEFAULT_WEEKLY_BREAKS;
   try { const w = await prisma.appSetting.findUnique({ where: { key: WEEKLY_KEY } }); if (w && w.value) weeklyBreaks = cleanWeeklyBreaks(JSON.parse(w.value)); } catch { /* the default list */ }
   // SCREENSHOTS and HISTORY (founder 2026-11-17): kept in AppSetting so no schema change is needed, like the weekly breaks.
-  const screenshots = await require('./monitoringScreenshots').shotSettings().catch(() => ({ enabled: true, intervalMinutes: 10, retentionDays: 30 })); // eslint-disable-line global-require
+  const screenshots = await require('./monitoringScreenshots').shotSettings().catch(() => ({ enabled: true, intervalMinutes: 10, retentionDays: 7 })); // eslint-disable-line global-require
   let historyDays = DEFAULT_HISTORY_DAYS;
   try { const h = await prisma.appSetting.findUnique({ where: { key: HISTORY_KEY } }); if (h && h.value) { const n = Math.round(Number(JSON.parse(h.value))); if (n >= 30 && n <= 1825) historyDays = n; } } catch { /* the default year */ }
   const overtime = await require('./monitoringPlus').otSettings().catch(() => null); // eslint-disable-line global-require
@@ -1378,7 +1384,7 @@ async function purge() {
     if (ids.length < 5000) break;
   }
   await require('./monitoringInput').cleanup(s.historyDays).catch(() => {}); // eslint-disable-line global-require
-  // the screenshots have their own (shorter) retention - founder: deleted after 30 days
+  // the screenshots have their own (shorter) retention - founder: erased after one week (7 days)
   await require('./monitoringScreenshots').cleanupShots(s.screenshots.retentionDays).catch(() => {}); // eslint-disable-line global-require
   return count;
 }
