@@ -36,7 +36,7 @@ export default function PayslipPhoneList({ payslips, monthHeading, inr, totalDed
             <span className="psphone-net">{inr(p.netPay)}</span>
           </div>
           <div className="psphone-sub">
-            Net pay · Gross {inr(p.gross)} · Deductions {inr(totalDed(p))}{p.lopDays ? ` · ${p.lopDays} LOP day${Number(p.lopDays) === 1 ? '' : 's'}` : ''}
+            Net pay · Gross {inr(p.gross)} · Deductions {inr(totalDed(p))}{p.lopDays ? ` · ${p.lopDays} unpaid day${Number(p.lopDays) === 1 ? '' : 's'}` : ''}
             {p.provisional && <><br />Calculated, not yet approved. The figures can still change.</>}
           </div>
           <div className="psphone-btns">

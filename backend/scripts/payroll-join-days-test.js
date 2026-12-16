@@ -158,7 +158,7 @@ async function emp(code, joined) {
     const p = a.body || {};
     const line = (re) => (p.deductions || []).find((d) => re.test(d.label));
     ok(p.lopDays === 3 && p.daysWorked === periodDays - 9 && p.join && p.join.daysFromJoining === periodDays - 6 && !!p.join.joinedText, 'payslip: LOP 3, days worked unchanged, days from joining', [p.lopDays, p.daysWorked, p.join]);
-    ok(line(/^Before joining \(6 days\)$/) && line(/^LOP \(3 days\)$/) && line(/^Before joining/).amount + line(/^LOP/).amount === p.lopDeduction, 'payslip: two deduction lines that add up', p.deductions);
+    ok(line(/^Before joining \(6 days\)$/) && line(/^Unpaid days \(3\)$/) && line(/^Before joining/).amount + line(/^Unpaid days/).amount === p.lopDeduction, 'payslip: two deduction lines that add up', p.deductions);
     ok(Math.abs(p.gross - p.totalDeductions - p.netPay) < 0.01, 'payslip still adds up to the net pay', [p.gross, p.totalDeductions, p.netPay]);
     a = await call(lossy.u, 'GET', `/payroll/payslips/${mine.id}/pdf`);
     ok(a.status === 200 && /pdf/.test(a.type) && a.buf.slice(0, 4).toString() === '%PDF', 'the PDF is made', a.status);
@@ -167,7 +167,7 @@ async function emp(code, joined) {
     a = await call(old.u, 'GET', `/payroll?month=${MONTH}`);
     const his = a.body.find((x) => x.month === MONTH);
     a = await call(old.u, 'GET', `/payroll/payslips/${his.id}`);
-    ok(a.body.join === null && a.body.lopDays === 2 && a.body.deductions.some((d) => d.label === 'LOP (2 days)') && !a.body.deductions.some((d) => /Before joining/.test(d.label)), 'an older employee\'s payslip is unchanged', a.body.deductions);
+    ok(a.body.join === null && a.body.lopDays === 2 && a.body.deductions.some((d) => d.label === 'Unpaid days (2)') && !a.body.deductions.some((d) => /Before joining/.test(d.label)), 'an older employee\'s payslip is unchanged', a.body.deductions);
   } catch (e) {
     console.error(e);
     fail += 1;

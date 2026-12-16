@@ -1018,7 +1018,7 @@ function PayslipsTab({ seesOthers }) {
       ) : filtered.length === 0 ? <ListEmpty lf={lf} noun="payslips" /> : (
         <div className="tbl-wrap">
           <table>
-            <thead><tr><th>Period</th><th>Code</th><th>Employee</th><th>Pay Type</th><th>Gross</th><th>Deductions</th><th>LOP Days</th><th>Net</th><th></th></tr></thead>
+            <thead><tr><th>Period</th><th>Code</th><th>Employee</th><th>Pay Type</th><th>Gross</th><th>Deductions</th><th>Unpaid Days</th><th>Net</th><th></th></tr></thead>
             <tbody>
               {page.slice.map((p) => (
                 <tr key={p.id}>
@@ -1028,7 +1028,7 @@ function PayslipsTab({ seesOthers }) {
                   <td className="cell-muted">{p.payMode || 'Package'}</td>
                   <td className="cell-muted">{inr(p.gross)}</td>
                   <td className="cell-muted">{inr(totalDed(p))}</td>
-                  <td className="cell-muted"><LopLink value={p.lopDays} onOpen={() => setLopSlip(p.id)} /></td>
+                  <td className="cell-muted"><LopLink value={p.lopDays} onOpen={() => setLopSlip(p.id)} title="Click to see the unpaid dates, and why" /></td>
                   <td><b>{inr(p.netPay)}</b></td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     <button className="btn btn-sm" onClick={() => setViewing(p.id)}>View</button>{' '}

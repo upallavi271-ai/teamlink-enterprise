@@ -121,7 +121,7 @@ function renderPayslip(p, out) {
     ['Employee Code', e.employeeCode, 'PAN Number', e.panNumber],
     ['Employee Name', e.name, 'UAN Number', e.uanNumber],
     ['ESI Number', e.esiNumber, 'PF Number', e.pfNumber],
-    ['Days Worked', p.daysWorked, 'LOP Days', p.lopDays],
+    ['Days Worked', p.daysWorked, 'Unpaid Days', p.lopDays],
     ['DOJ', e.dateOfJoining, 'Salary month', p.periodLabel || p.period],
     ...(p.periodRange ? [['Pay period', p.periodRange, 'Days in period', p.periodDays]] : []),
     ...(p.join ? [['Salary from', p.join.joinedText, `Days from ${p.join.word}`, p.join.daysFromJoining]] : []),
@@ -206,12 +206,12 @@ function renderPayslip(p, out) {
   // Outer frame
   doc.lineWidth(1.4).strokeColor(LINE).rect(X, top, W, y - top).stroke();
 
-  // Absent without leave (2026-10-12): plain words under the table, the rupees are inside the LOP line.
+  // Absent without leave (2026-10-12): plain words under the table, the rupees are inside the unpaid days line.
   if (p.absentNoLeave) {
     const a = p.absentNoLeave;
     const dates = [...(a.dates || []), ...(a.halfDates || [])].join(', ');
     doc.font(F.regular).fontSize(9).fillColor(INK)
-      .text(`${a.text} — ${R}${money(a.amount)} (inside the LOP line).${dates ? ` Dates: ${dates}.` : ''}`, X, y + 8, { width: W, align: 'left' });
+      .text(`${a.text} — ${R}${money(a.amount)} (inside the unpaid days amount).${dates ? ` Dates: ${dates}.` : ''}`, X, y + 8, { width: W, align: 'left' });
     y += doc.heightOfString(a.text, { width: W }) + 8;
   }
   // Footer

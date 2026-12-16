@@ -812,9 +812,9 @@ async function payslipPayload(slip) {
     ...(editLines && editLines.deductions.reduce((n, x) => n + x.amount, 0) === Math.round(Number(slip.otherDeductions) || 0)
       ? editLines.deductions
       : (Number(slip.otherDeductions) > 0 ? [{ label: 'Other Deductions', amount: Number(slip.otherDeductions) }] : [])),
-    ...(!join && lopDeduction > 0 ? [{ label: `LOP (${dayWord(lopDays)})`, amount: lopDeduction }] : []),
+    ...(!join && lopDeduction > 0 ? [{ label: `Unpaid days (${lopDays})`, amount: lopDeduction }] : []),
     ...(join && joinAmounts.beforeJoining > 0 ? [{ label: `${join.leftOn ? (join.joinedBefore ? 'Not with the company' : 'After leaving') : `Before ${join.word}`} (${dayWord(join.beforeDays)})`, amount: joinAmounts.beforeJoining }] : []),
-    ...(join && joinAmounts.lop > 0 ? [{ label: `LOP (${dayWord(join.lopDays)})`, amount: joinAmounts.lop }] : []),
+    ...(join && joinAmounts.lop > 0 ? [{ label: `Unpaid days (${join.lopDays})`, amount: joinAmounts.lop }] : []),
     ...(lateCut > 0 ? [{ label: `Late arrivals (${slip.lateDays || 0})`, amount: lateCut }] : []),
   ];
   // an extra structure's own deductions print under their names instead of inside "Other Deductions"
@@ -870,7 +870,7 @@ async function payslipPayload(slip) {
     lateCut,
     absentNoLeave: awlLop > 0 ? {
       days: awl.days, halfDays: awl.halfDays || 0, dates: awl.dates || [], halfDates: awl.halfDates || [], perDay: awl.perDay, perHalf: awl.perHalf,
-      lopDays: awlLop, amount: awlAmount, text: ANL.lineText(awl),
+      lopDays: awlLop, amount: awlAmount, text: ANL.lineText(awl).replace(/LOP days/g, 'unpaid days'), // the payslip never says LOP (founder 2026-12-16)
     } : null,
   };
 }

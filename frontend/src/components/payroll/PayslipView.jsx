@@ -65,7 +65,7 @@ export function PayslipSheet({ p, onLop = null }) {
     ['Employee Code', e.employeeCode, 'PAN Number', e.panNumber],
     ['Employee Name', e.name, 'UAN Number', e.uanNumber],
     ['ESI Number', e.esiNumber, 'PF Number', e.pfNumber],
-    ['Days Worked', p.daysWorked, 'LOP Days', onLop ? <LopLink value={p.lopDays} onOpen={onLop} /> : p.lopDays],
+    ['Days Worked', p.daysWorked, 'Unpaid Days', onLop ? <LopLink value={p.lopDays} onOpen={onLop} title="Click to see the unpaid dates, and why" /> : p.lopDays],
     ['DOJ', e.dateOfJoining, 'Salary month', p.periodLabel || p.period],
     ...(p.periodRange ? [['Pay period', p.periodRange, 'Days in period', p.periodDays]] : []),
     ...(p.join ? [p.join.leftOn ? ['Last working day', p.join.leftText, 'Days employed', p.join.daysFromJoining] : ['Salary from', p.join.joinedText, `Days from ${p.join.word}`, p.join.daysFromJoining]] : []),
@@ -138,7 +138,7 @@ export function PayslipSheet({ p, onLop = null }) {
       </table>
       {p.absentNoLeave && (
         <div className="ps-awl" data-testid="payslip-awl">
-          <b>{p.absentNoLeave.text}</b> — ₹{money(p.absentNoLeave.amount)} (inside the LOP line).
+          <b>{p.absentNoLeave.text}</b> — ₹{money(p.absentNoLeave.amount)} (inside the unpaid days amount).
           {(p.absentNoLeave.dates.length + p.absentNoLeave.halfDates.length) > 0 && <> Dates: {[...p.absentNoLeave.dates, ...p.absentNoLeave.halfDates].join(', ')}.</>}
         </div>
       )}
@@ -174,10 +174,10 @@ export function PayslipPhoneSheet({ p, onLop = null }) {
       {p.deductions.length ? lines(p.deductions) : <div className="pssheet-row"><span>None</span><b>{DASH}</b></div>}
       <div className="pssheet-row pssheet-tot"><span>Total deductions</span><b>{money(p.totalDeductions)}</b></div>
       <h4>Days</h4>
-      {rows([['Days worked', p.daysWorked], ['LOP days', onLop ? <LopLink value={p.lopDays} onOpen={onLop} /> : p.lopDays], ...(p.periodRange ? [['Days in period', p.periodDays]] : []), ...(p.join ? [['Salary from', p.join.joinedText], [`Days from ${p.join.word}`, p.join.daysFromJoining]] : []), ['Monthly gross', `₹${money(p.monthlyGross)}`]])}
+      {rows([['Days worked', p.daysWorked], ['Unpaid days', onLop ? <LopLink value={p.lopDays} onOpen={onLop} title="Click to see the unpaid dates, and why" /> : p.lopDays], ...(p.periodRange ? [['Days in period', p.periodDays]] : []), ...(p.join ? [['Salary from', p.join.joinedText], [`Days from ${p.join.word}`, p.join.daysFromJoining]] : []), ['Monthly gross', `₹${money(p.monthlyGross)}`]])}
       {p.absentNoLeave && (
         <div className="pssheet-note">
-          <b>{p.absentNoLeave.text}</b> — ₹{money(p.absentNoLeave.amount)} (inside the LOP line).
+          <b>{p.absentNoLeave.text}</b> — ₹{money(p.absentNoLeave.amount)} (inside the unpaid days amount).
           {(p.absentNoLeave.dates.length + p.absentNoLeave.halfDates.length) > 0 && <> Dates: {[...p.absentNoLeave.dates, ...p.absentNoLeave.halfDates].join(', ')}.</>}
         </div>
       )}
