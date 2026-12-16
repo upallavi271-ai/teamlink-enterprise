@@ -16,6 +16,7 @@ import ListFilterBar, { useListFilters, ListEmpty } from '../../components/ui/Li
 import { money, money2, fmtD, todayIso } from '../invoices/invFormat';
 import BankLineModal from './BankLineModal.jsx';
 import PersonInOut from './PersonInOut.jsx';
+import { oneNamePerPerson } from './samePerson.js';
 import {
   entriesOfPerson, entryProblems, localToday, pickerRows, reasonProblem, removeBlock, REASON_CHIPS,
 } from './handLoanActions.js';
@@ -423,7 +424,10 @@ export default function HandLoans({ canManage, onClose, onChanged }) {
     setPick({ mode, loans });
   };
   const startFromHead = (mode) => startWith(mode, data?.loans || []);
-  const startForPerson = (mode, name) => startWith(mode, (data?.loans || []).filter((l) => personOf(l) === name));
+  // one person, one name (the banks spell them many ways): every table here groups by it
+  const oneName = useMemo(() => oneNamePerPerson([...(data?.loans || []).map(personOf), ...(data?.unentered || []).map((u) => u.name), ...(data?.ledger || []).map((r) => r.person)]), [data]);
+  const whoIs = (name) => oneName.get(name) || name;
+  const startForPerson = (mode, name) => startWith(mode, (data?.loans || []).filter((l) => whoIs(personOf(l)) === name));
   const chosen = (loan) => { const { mode } = pick; setPick(null); if (mode === 'edit') setForm({ loan }); else setRemoveFor(loan); };
   // What the Edit form shows about the entry (read only): what is paid back and which account the statement lines are on.
   const factsOf = (loan) => ({
@@ -440,7 +444,7 @@ export default function HandLoans({ canManage, onClose, onChanged }) {
     if (!data) return [];
     const m = new Map();
     data.loans.forEach((l) => {
-      const k = personOf(l);
+      const k = whoIs(personOf(l));
       const p = m.get(k) || { name: k, entries: 0, taken: 0, cleared: 0, pending: 0, accounts: new Set(), last: null, noEntry: false };
       p.entries += 1;
       p.taken += l.amount;
@@ -451,13 +455,20 @@ export default function HandLoans({ canManage, onClose, onChanged }) {
     });
     (data.movements || []).forEach((mv) => {
       const loan = data.loans.find((l) => l.id === mv.loanId);
-      const p = loan && m.get(personOf(loan));
+      const p = loan && m.get(whoIs(personOf(loan)));
       if (p && mv.account) p.accounts.add(mv.account);
     });
     (data.unentered || []).forEach((u) => {
-      m.set(`~${u.name}`, {
-        name: u.name, entries: 0, taken: 0, cleared: u.out, pending: 0, accounts: new Set(u.account ? u.account.split(', ') : []), last: u.last, noEntry: true, lines: u.lines || [],
-      });
+      const k = whoIs(u.name);
+      const accounts = u.account ? u.account.split(', ') : [];
+      const has = m.get(k);
+      if (has && !has.noEntry) { has.noEntryOut = (has.noEntryOut || 0) + u.out; accounts.forEach((a) => has.accounts.add(a)); return; } // same person, already a row
+      const p = has || { name: k, entries: 0, taken: 0, cleared: 0, pending: 0, accounts: new Set(), last: null, noEntry: true, lines: [] };
+      p.cleared += u.out;
+      accounts.forEach((a) => p.accounts.add(a));
+      if (u.last && (!p.last || u.last > p.last)) p.last = u.last;
+      p.lines = p.lines.concat(u.lines || []);
+      m.set(k, p);
     });
     return [...m.values()].sort((a, b) => (b.noEntry - a.noEntry) || (b.pending - a.pending) || a.name.localeCompare(b.name));
   }, [data]);
@@ -465,7 +476,7 @@ export default function HandLoans({ canManage, onClose, onChanged }) {
   // Every month: what we took, what we cleared, what was left after it.
   const months = useMemo(() => {
     if (!data) return [];
-    const loans = data.loans.filter((l) => !person || personOf(l) === person);
+    const loans = data.loans.filter((l) => !person || whoIs(personOf(l)) === person);
     const ids = new Set(loans.map((l) => l.id));
     const m = new Map();
     const at = (k) => { if (!m.has(k)) m.set(k, { key: k, entries: 0, taken: 0, cleared: 0 }); return m.get(k); };
@@ -481,7 +492,7 @@ export default function HandLoans({ canManage, onClose, onChanged }) {
     return asc.reverse();
   }, [data, person]);
   const maxMonth = Math.max(1, ...months.map((r) => r.taken + r.cleared));
-  const movements = (data?.movements || []).filter((mv) => !person || personOf(data.loans.find((l) => l.id === mv.loanId) || {}) === person);
+  const movements = (data?.movements || []).filter((mv) => !person || whoIs(personOf(data.loans.find((l) => l.id === mv.loanId) || {})) === person);
   const unentered = data?.unentered || [];
 
   return (
@@ -605,8 +616,8 @@ export default function HandLoans({ canManage, onClose, onChanged }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {people.filter((p) => (pFilter === 'all' || (pFilter === 'pending' && !p.noEntry && p.pending > 0.5) || (pFilter === 'cleared' && !p.noEntry && p.pending <= 0.5) || (pFilter === 'noentry' && p.noEntry)) && (!pSearch.trim() || p.name.toLowerCase().includes(pSearch.trim().toLowerCase()))).map((p) => (
-                      <tr key={`${p.noEntry ? '~' : ''}${p.name}`}>
+                    {people.filter((p) => (pFilter === 'all' || (pFilter === 'pending' && !p.noEntry && p.pending > 0.5) || (pFilter === 'cleared' && !p.noEntry && p.pending <= 0.5) || (pFilter === 'noentry' && (p.noEntry || p.noEntryOut > 0))) && (!pSearch.trim() || p.name.toLowerCase().includes(pSearch.trim().toLowerCase()))).map((p) => (
+                      <tr key={p.name}>
                         <td className="s6-cell-main">{p.name}</td>
                         <td className="num s6-mono">{p.entries}</td>
                         <td className="num s6-mono">{p.taken ? money(p.taken) : '—'}</td>
@@ -615,6 +626,7 @@ export default function HandLoans({ canManage, onClose, onChanged }) {
                           {p.noEntry
                             ? <span className="s6-pill amber">no hand entry yet</span>
                             : <span className={`s6-mono ${p.pending > 0.5 ? 's6-red' : 's6-green'}`}>{p.pending > 0.5 ? money(p.pending) : 'cleared'}</span>}
+                          {p.noEntryOut > 0 && <div className="s6-sub">{money(p.noEntryOut)} more paid with no hand entry</div>}
                         </td>
                         <td className="s6-mono">{[...p.accounts].join(', ') || '—'}</td>
                         <td className="s6-mono">{p.last ? fmtD(p.last) : '—'}</td>
