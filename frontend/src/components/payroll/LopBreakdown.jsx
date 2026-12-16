@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react';
 import api from '../../api';
 import { errText, STATUS_LABEL, STATUS_CLS } from './payrollUi';
 import './lopBreakdown.css';
+import { plainWords, plainData } from './plainPayWords.js';
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -99,13 +100,13 @@ function RequestLine({ kind, r }) {
 // "1 day on 18 Nov" - which dates used a kind of leave
 const usedOn = (list) => list.map((x) => `${fmtShort(x.date)}${Number(x.days) === 1 ? '' : ` (${num(x.days)})`}`).join(', ');
 
-function DayCard({ d, counted }) {
+function DayCard({ d, counted, dayWord = 'LOP day' }) {
   const hasReq = d.leave.length + d.regularization.length + d.late.length > 0;
   return (
     <div className={`lop-day${counted ? '' : ' light'}`} data-testid={counted ? 'lop-day' : 'lop-day-light'}>
       <div className="lop-day-head">
         <b className="lop-date">{fmtDate(d.date)}</b>
-        {counted ? <span className="lop-badge">{plural(d.lop, 'LOP day')}</span> : <span className="lop-badge ok">Not counted</span>}
+        {counted ? <span className="lop-badge">{plural(d.lop, dayWord)}</span> : <span className="lop-badge ok">Not counted</span>}
         {d.leaveUsed && d.leaveUsed.current > 0 && (
           <span className="lop-badge cur" data-testid="lop-day-current">Current leave used: {num(d.leaveUsed.current)}</span>
         )}
@@ -158,27 +159,31 @@ function requestText(d) {
   return bits.join(' | ');
 }
 const whyText = (d) => (d.reasons || []).map((r) => `${num(r.days)} day: ${r.text}`).join(' ');
-function asText(b) {
-  const head = `LOP days: ${b.employee.name}${b.employee.code ? ` (${b.employee.code})` : ''} · ${b.monthLabel} (${b.join ? `counted ${fmtShort(b.join.joinedOn)} to ${fmtShort(b.join.periodTo)}, ${num(b.join.daysFromJoining)} days` : `pay period ${b.cycle.rangeText}, ${b.cycle.days} days`}). LOP days in the payroll: ${num(b.record.daysLop)}.${b.join ? ` ${b.join.word === 'rejoining' ? 'Rejoined' : 'Joined'} ${fmtDate(b.join.joinedOn)}: salary is counted from that date (${num(b.join.daysFromJoining)} days).` : ''}`;
-  const lines = b.dates.map((d) => `${fmtDate(d.date)} — ${num(d.lop)} LOP day — ${d.status}. ${d.attendance}. In ${clock(d.checkIn)}, out ${clock(d.checkOut)}. Why: ${whyText(d)}${requestText(d) ? ` Requests: ${requestText(d)}` : ' No leave or request for this date.'}`);
+function asText(b, plain) {
+  const days = plain ? 'Unpaid days' : 'LOP days';
+  const head = `${days}: ${b.employee.name}${b.employee.code ? ` (${b.employee.code})` : ''} · ${b.monthLabel} (${b.join ? `counted ${fmtShort(b.join.joinedOn)} to ${fmtShort(b.join.periodTo)}, ${num(b.join.daysFromJoining)} days` : `pay period ${b.cycle.rangeText}, ${b.cycle.days} days`}). ${days} in the payroll: ${num(b.record.daysLop)}.${b.join ? ` ${b.join.word === 'rejoining' ? 'Rejoined' : 'Joined'} ${fmtDate(b.join.joinedOn)}: salary is counted from that date (${num(b.join.daysFromJoining)} days).` : ''}`;
+  const lines = b.dates.map((d) => `${fmtDate(d.date)} — ${plain ? plural(d.lop, 'unpaid day') : `${num(d.lop)} LOP day`} — ${d.status}. ${d.attendance}. In ${clock(d.checkIn)}, out ${clock(d.checkOut)}. Why: ${whyText(d)}${requestText(d) ? ` Requests: ${requestText(d)}` : ' No leave or request for this date.'}`);
   return [head, ...lines, ...b.notes].join('\n');
 }
 const csvCell = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
-function asCsv(b) {
-  const head = ['Date', 'Weekday', 'LOP days', 'Attendance status', 'Attendance', 'Check-in', 'Check-out', 'Source', 'Why counted', 'Requests and approval'];
+function asCsv(b, plain) {
+  const head = ['Date', 'Weekday', plain ? 'Unpaid days' : 'LOP days', 'Attendance status', 'Attendance', 'Check-in', 'Check-out', 'Source', 'Why counted', 'Requests and approval'];
   const rows = b.dates.map((d) => [d.date, d.weekday, num(d.lop), d.status, d.attendance, d.checkIn || '', d.checkOut || '', d.source, whyText(d), requestText(d)]);
   rows.push(['TOTAL', '', num(b.listedLop), '', '', '', '', '', '', '']);
   return `﻿${[head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n')}`;
 }
 
 export default function LopBreakdown({ entryId = null, payslipId = null, onClose }) {
+  const plain = !entryId; // opened from a payslip: never says "LOP" (plainPayWords.js)
+  const w = (s) => (plain ? plainWords(s) : s);
+  const days = plain ? 'Unpaid days' : 'LOP days'; // at the start of a label
   const [b, setB] = useState(null);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState('');
   useEffect(() => {
     setB(null); setError('');
     const url = entryId ? `/payroll/entries/${entryId}/lop-breakdown` : `/payroll/payslips/${payslipId}/lop-breakdown`;
-    api.get(url).then((r) => setB(r.data)).catch((err) => setError(errText(err, 'Could not load the LOP days.')));
+    api.get(url).then((r) => setB(entryId ? r.data : plainData(r.data))).catch((err) => setError(errText(err, entryId ? 'Could not load the LOP days.' : 'Could not load the unpaid days.')));
   }, [entryId, payslipId]);
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
@@ -187,13 +192,13 @@ export default function LopBreakdown({ entryId = null, payslipId = null, onClose
   }, [onClose]);
 
   async function copy() {
-    try { await navigator.clipboard.writeText(asText(b)); setCopied('Copied'); } catch { setCopied('Could not copy'); }
+    try { await navigator.clipboard.writeText(asText(b, plain)); setCopied('Copied'); } catch { setCopied('Could not copy'); }
     setTimeout(() => setCopied(''), 2500);
   }
   function csv() {
-    const url = URL.createObjectURL(new Blob([asCsv(b)], { type: 'text/csv;charset=utf-8' }));
+    const url = URL.createObjectURL(new Blob([asCsv(b, plain)], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
-    a.href = url; a.download = `lop-days-${(b.employee.code || b.employee.name || 'employee').replace(/[^A-Za-z0-9_-]+/g, '-')}-${b.month}.csv`;
+    a.href = url; a.download = `${plain ? 'unpaid' : 'lop'}-days-${(b.employee.code || b.employee.name || 'employee').replace(/[^A-Za-z0-9_-]+/g, '-')}-${b.month}.csv`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
@@ -201,11 +206,11 @@ export default function LopBreakdown({ entryId = null, payslipId = null, onClose
   const r = b ? b.record : null;
   const terms = b ? [
     ['Absent days and unworked half days', b.terms.absent],
-    [b.policy.unapprovedRule ? `Leave not approved (${num(b.policy.unapprovedRule.days)} LOP days a day)` : 'Waiting for approval (unpaid until approved)', b.terms.pending],
+    [b.policy.unapprovedRule ? w(`Leave not approved (${num(b.policy.unapprovedRule.days)} LOP days a day)`) : 'Waiting for approval (unpaid until approved)', b.terms.pending],
     ['Extra for a rejected leave', b.terms.rejectedLeave],
     ['No check-in days', b.terms.missingCheckIn],
     ['Extra for absent without leave', b.terms.awlExtra],
-    [b.policy.lateRule ? `Late arrivals (every ${b.policy.lateRule.every} = ${num(b.policy.lateRule.days)} LOP day)` : 'Late arrivals beyond the free ones', b.terms.lateArrivals],
+    [b.policy.lateRule ? w(`Late arrivals (every ${b.policy.lateRule.every} = ${num(b.policy.lateRule.days)} LOP day)`) : 'Late arrivals beyond the free ones', b.terms.lateArrivals],
     ['Paid leave beyond the allowance', b.terms.leaveBeyondAllowance],
     ['Pay days before joining', b.terms.beforeJoining],
     ['Pay days after the last working day', b.terms.afterLeaving],
@@ -214,10 +219,10 @@ export default function LopBreakdown({ entryId = null, payslipId = null, onClose
   return (
     <>
       <div className="lop-back" onClick={onClose} />
-      <aside className="lop-drawer" data-testid="lop-drawer" role="dialog" aria-label="LOP days">
+      <aside className="lop-drawer" data-testid="lop-drawer" role="dialog" aria-label={days}>
         <div className="lop-head">
           <div>
-            <h3>{b ? `LOP days: ${b.employee.name}${b.employee.code ? ` (${b.employee.code})` : ''} · ${b.monthLabel}` : 'LOP days'}</h3>
+            <h3>{b ? `${days}: ${b.employee.name}${b.employee.code ? ` (${b.employee.code})` : ''} · ${b.monthLabel}` : days}</h3>
             {b && <div className="lop-subhead">{b.join ? `${fmtShort(b.join.joinedOn)} – ${fmtShort(b.join.periodTo)} (${num(b.join.daysFromJoining)} days, ${b.join.leftOn ? 'up to the last working day' : `from ${b.join.word}`})` : `Pay period ${b.cycle.rangeText} (${b.cycle.days} days)`}{b.employee.department ? ` · ${b.employee.department}` : ''}</div>}
           </div>
           <button className="close-x" onClick={onClose} aria-label="Close">×</button>
@@ -228,7 +233,7 @@ export default function LopBreakdown({ entryId = null, payslipId = null, onClose
           {b && (
             <>
               <div className="lop-tiles">
-                <div><span>LOP days in payroll</span><b data-testid="lop-total">{num(r.daysLop)}</b></div>
+                <div><span>{days} in payroll</span><b data-testid="lop-total">{num(r.daysLop)}</b></div>
                 <div><span>Paid days</span><b>{num(r.paidDays)}</b></div>
                 {b.join
                   ? <div><span>{b.join.leftOn ? 'Days employed in the period' : `Days from ${b.join.word}`}</span><b>{num(b.join.daysFromJoining)}</b></div>
@@ -239,7 +244,7 @@ export default function LopBreakdown({ entryId = null, payslipId = null, onClose
 
               {b.join && b.join.leftOn && (
                 <div className="lop-carry" data-testid="lop-left">
-                  <b>Last working day {fmtDate(b.join.leftOn)}.</b> Salary is counted from {fmtShort(b.join.joinedOn)} to {fmtShort(b.join.leftOn)} ({plural(b.join.daysFromJoining, 'day')}). The {plural(b.join.beforeDays, 'day')} outside that time are not paid and are not loss of pay.
+                  <b>Last working day {fmtDate(b.join.leftOn)}.</b> Salary is counted from {fmtShort(b.join.joinedOn)} to {fmtShort(b.join.leftOn)} ({plural(b.join.daysFromJoining, 'day')}). The {plural(b.join.beforeDays, 'day')} outside that time are not paid and are {plain ? 'not counted in the unpaid days' : 'not loss of pay'}.
                 </div>
               )}
               {b.join && !b.join.leftOn && (
@@ -262,24 +267,24 @@ export default function LopBreakdown({ entryId = null, payslipId = null, onClose
                     <div className="lop-leave-line" data-testid="lop-leave-saved">
                       <span className="lop-badge cf">Carry-forward saved leave</span>{' '}
                       {b.carry.applied
-                        ? <><b>{num(b.carry.left)} day{Number(b.carry.left) === 1 ? '' : 's'} left</b> ({num(b.carry.saved)} saved from the earlier pay periods of this year{b.leaveSummary && b.leaveSummary.saved.from ? `: ${b.leaveSummary.saved.from}` : ''}, {num(b.carry.used)} used in this one{b.leaveSummary && b.leaveSummary.saved.dates.length > 0 ? ` — on ${usedOn(b.leaveSummary.saved.dates)}` : ''}). Each pay period has 1 free leave day; the unused ones are saved until {b.carry.until ? new Date(`${b.carry.until}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'the leave year ends'} and cover approved leave before any LOP is cut.</>
-                        : <><b>{num(b.carry.saved)} day{Number(b.carry.saved) === 1 ? '' : 's'} saved</b> from the earlier pay periods of this year (each pay period has 1 free leave day; the unused ones are saved until {b.carry.until ? new Date(`${b.carry.until}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'the leave year ends'}). Pay does not use them yet: the Carry-forward leave rule on Payroll policy is off, so leave beyond the free day is cut as LOP.</>}
+                        ? <><b>{num(b.carry.left)} day{Number(b.carry.left) === 1 ? '' : 's'} left</b> ({num(b.carry.saved)} saved from the earlier pay periods of this year{b.leaveSummary && b.leaveSummary.saved.from ? `: ${b.leaveSummary.saved.from}` : ''}, {num(b.carry.used)} used in this one{b.leaveSummary && b.leaveSummary.saved.dates.length > 0 ? ` — on ${usedOn(b.leaveSummary.saved.dates)}` : ''}). Each pay period has 1 free leave day; the unused ones are saved until {b.carry.until ? new Date(`${b.carry.until}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'the leave year ends'} and cover approved leave before any {plain ? 'pay' : 'LOP'} is cut.</>
+                        : <><b>{num(b.carry.saved)} day{Number(b.carry.saved) === 1 ? '' : 's'} saved</b> from the earlier pay periods of this year (each pay period has 1 free leave day; the unused ones are saved until {b.carry.until ? new Date(`${b.carry.until}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'the leave year ends'}). Pay does not use them yet: the Carry-forward leave rule on Payroll policy is off, so leave beyond the free day is {plain ? 'unpaid' : 'cut as LOP'}.</>}
                     </div>
                   )}
                   {b.carry && b.carry.months.length > 0 && (
                     <details style={{ marginTop: 4 }}>
                       <summary>Month by month</summary>
-                      <ul>{b.carry.months.map((m) => <li key={m.month}>{m.label}: {m.away ? `away (left / rejoined)${m.ended > 0 ? `, the ${num(m.ended)} day(s) saved before leaving ended` : ''}; ` : ''}{!m.away && m.ended > 0 ? `back after leaving, the ${num(m.ended)} day(s) saved before ended; ` : ''}{num(m.used)} leave day(s) taken{m.sandwich > 0 ? ` (${num(m.sandwich)} sandwich day(s) not counted)` : ''}{m.saved > 0 ? `, ${num(m.saved)} saved` : ''}{m.covered > 0 ? `, ${num(m.covered)} paid from saved leave` : ''}{m.cut > 0 ? `, ${num(m.cut)} cut as LOP (no saved day used)${m.late > 0 ? `, ${num(m.late)} of it approved after the month closed` : ''}` : ''}</li>)}</ul>
+                      <ul>{b.carry.months.map((m) => <li key={m.month}>{m.label}: {m.away ? `away (left / rejoined)${m.ended > 0 ? `, the ${num(m.ended)} day(s) saved before leaving ended` : ''}; ` : ''}{!m.away && m.ended > 0 ? `back after leaving, the ${num(m.ended)} day(s) saved before ended; ` : ''}{num(m.used)} leave day(s) taken{m.sandwich > 0 ? ` (${num(m.sandwich)} sandwich day(s) not counted)` : ''}{m.saved > 0 ? `, ${num(m.saved)} saved` : ''}{m.covered > 0 ? `, ${num(m.covered)} paid from saved leave` : ''}{m.cut > 0 ? `, ${num(m.cut)} ${plain ? 'unpaid' : 'cut as LOP'} (no saved day used)${m.late > 0 ? `, ${num(m.late)} of it approved after the month closed` : ''}` : ''}</li>)}</ul>
                     </details>
                   )}
                 </div>
               )}
               {b.status === 'match' && (
-                <div className="lop-ok" data-testid="lop-match">The dates below add up to the {num(r.daysLop)} LOP day{Number(r.daysLop) === 1 ? '' : 's'} in the payroll.</div>
+                <div className="lop-ok" data-testid="lop-match">The dates below add up to the {num(r.daysLop)} {w('LOP day')}{Number(r.daysLop) === 1 ? '' : 's'} in the payroll.</div>
               )}
               {b.status !== 'match' && (
                 <div className="lop-warn" data-testid="lop-differ">
-                  <b>The dates below do not add up to the payroll’s {num(r.daysLop)} LOP day{Number(r.daysLop) === 1 ? '' : 's'}.</b>
+                  <b>The dates below do not add up to the payroll’s {num(r.daysLop)} {w('LOP day')}{Number(r.daysLop) === 1 ? '' : 's'}.</b>
                   {' '}Attendance gives {num(b.attendanceLop)} (difference {num(Math.abs(Number(r.daysLop) - Number(b.attendanceLop)))}).
                 </div>
               )}
@@ -291,13 +296,13 @@ export default function LopBreakdown({ entryId = null, payslipId = null, onClose
                   <ul>
                     {b.adjustments.override && (
                       <li>
-                        {b.adjustments.override.by ? `Set by ${b.adjustments.override.by}` : 'Set by HR'}{b.adjustments.override.at ? ` on ${when(b.adjustments.override.at)}` : ''}: LOP days {b.adjustments.override.autoDaysLop != null ? `${num(b.adjustments.override.autoDaysLop)} (from attendance) → ` : ''}<b>{num(b.adjustments.override.daysLop)}</b>
+                        {b.adjustments.override.by ? `Set by ${b.adjustments.override.by}` : 'Set by HR'}{b.adjustments.override.at ? ` on ${when(b.adjustments.override.at)}` : ''}: {days} {b.adjustments.override.autoDaysLop != null ? `${num(b.adjustments.override.autoDaysLop)} (from attendance) → ` : ''}<b>{num(b.adjustments.override.daysLop)}</b>
                         {b.adjustments.override.reason ? ` · Reason: ${b.adjustments.override.reason}` : ''}
                       </li>
                     )}
                     {b.adjustments.edits.map((e, i) => (
                       <li key={i}>
-                        {e.kind === 'recalculated' ? 'Recalculated from attendance' : 'Edited'}{e.by ? ` by ${e.by}` : ''} on {when(e.at)}: LOP days {num(e.from)} → <b>{num(e.to)}</b> ({e.change > 0 ? '+' : ''}{num(e.change)}){e.reason ? ` · Reason: ${e.reason}` : ''}
+                        {e.kind === 'recalculated' ? 'Recalculated from attendance' : 'Edited'}{e.by ? ` by ${e.by}` : ''} on {when(e.at)}: {days} {num(e.from)} → <b>{num(e.to)}</b> ({e.change > 0 ? '+' : ''}{num(e.change)}){e.reason ? ` · Reason: ${e.reason}` : ''}
                       </li>
                     ))}
                   </ul>
@@ -312,22 +317,22 @@ export default function LopBreakdown({ entryId = null, payslipId = null, onClose
                 </div>
               )}
 
-              <h4 className="lop-h">Days counted as LOP · {b.dates.length} date{b.dates.length === 1 ? '' : 's'}, {plural(b.listedLop, 'day')}</h4>
-              {b.dates.length === 0 && <div className="lop-empty" data-testid="lop-empty">No date in this pay period was counted as loss of pay by attendance.</div>}
-              {b.dates.map((d) => <DayCard key={d.date} d={d} counted />)}
+              <h4 className="lop-h">{w('Days counted as LOP')} · {b.dates.length} date{b.dates.length === 1 ? '' : 's'}, {plural(b.listedLop, 'day')}</h4>
+              {b.dates.length === 0 && <div className="lop-empty" data-testid="lop-empty">No date in this pay period was counted as {plain ? 'unpaid' : 'loss of pay'} by attendance.</div>}
+              {b.dates.map((d) => <DayCard key={d.date} d={d} counted dayWord={w('LOP day')} />)}
 
               {(b.notCounted.length > 0 || b.weeklyOffs > 0) && (
                 <details className="lop-light" data-testid="lop-not-counted">
-                  <summary>Not counted as LOP · {b.notCounted.length} date{b.notCounted.length === 1 ? '' : 's'} that look like an absence but did not cost pay{b.notCounted.some((d) => d.leaveUsed && d.leaveUsed.current > 0) ? ` · current leave on ${b.notCounted.filter((d) => d.leaveUsed && d.leaveUsed.current > 0).length}` : ''}{b.notCounted.some((d) => d.leaveUsed && d.leaveUsed.saved > 0) ? ` · carry-forward saved leave on ${b.notCounted.filter((d) => d.leaveUsed && d.leaveUsed.saved > 0).length}` : ''}</summary>
+                  <summary>{w('Not counted as LOP')} · {b.notCounted.length} date{b.notCounted.length === 1 ? '' : 's'} that look like an absence but did not cost pay{b.notCounted.some((d) => d.leaveUsed && d.leaveUsed.current > 0) ? ` · current leave on ${b.notCounted.filter((d) => d.leaveUsed && d.leaveUsed.current > 0).length}` : ''}{b.notCounted.some((d) => d.leaveUsed && d.leaveUsed.saved > 0) ? ` · carry-forward saved leave on ${b.notCounted.filter((d) => d.leaveUsed && d.leaveUsed.saved > 0).length}` : ''}</summary>
                   {b.notCounted.map((d) => <DayCard key={d.date} d={d} counted={false} />)}
                   {b.weeklyOffs > 0 && <div className="lop-sub" style={{ padding: '6px 2px' }}>{b.weeklyOffs} week off day{b.weeklyOffs === 1 ? '' : 's'} (not working days) are not listed.</div>}
                 </details>
               )}
 
               <div className="lop-rules">
-                The rules used: {b.policy.paidLeaveDays} paid leave day{b.policy.paidLeaveDays === 1 ? '' : 's'} per pay period{b.policy.unapprovedRule ? ` (free whether the leave is approved or not; an approved leave beyond it counts 1 LOP day; a leave day that is not approved counts ${num(b.policy.unapprovedRule.days)} LOP days)` : ''}{b.policy.leaveCarry ? '; unused free leave days of the earlier pay periods of the year are saved and cover approved leave before LOP' : ''}; {b.policy.lateRule ? <>every {b.policy.lateRule.every} late arrivals count as {plural(b.policy.lateRule.days, 'LOP day')} (3 late = 1, 6 = 2);</> : <>the first {b.policy.freeLateArrivals} late arrivals are free, then half a day each;</>}
-                working days with no check-in are {b.policy.unmarkedDaysUnpaid ? 'unpaid' : 'not counted as LOP'}; a holiday or week off between two leave days counts as leave{b.policy.sandwichLeave ? ' (sandwich rule on)' : ' (sandwich rule off)'}
-                {b.policy.absentWithoutLeave ? `; absent without applying for leave counts as ${b.policy.absentWithoutLeave.days} LOP days (a half day: ${b.policy.absentWithoutLeave.halfDayDays})` : ''}.
+                The rules used: {b.policy.paidLeaveDays} paid leave day{b.policy.paidLeaveDays === 1 ? '' : 's'} per pay period{b.policy.unapprovedRule ? ` (free whether the leave is approved or not; an approved leave beyond it counts 1 ${w('LOP day')}; a leave day that is not approved counts ${num(b.policy.unapprovedRule.days)} ${w('LOP days')})` : ''}{b.policy.leaveCarry ? '; unused free leave days of the earlier pay periods of the year are saved and cover approved leave before ' + (plain ? 'any pay is cut' : 'LOP') : ''}; {b.policy.lateRule ? <>every {b.policy.lateRule.every} late arrivals count as {plural(b.policy.lateRule.days, w('LOP day'))} (3 late = 1, 6 = 2);</> : <>the first {b.policy.freeLateArrivals} late arrivals are free, then half a day each;</>}
+                working days with no check-in are {b.policy.unmarkedDaysUnpaid ? 'unpaid' : w('not counted as LOP')}; a holiday or week off between two leave days counts as leave{b.policy.sandwichLeave ? ' (sandwich rule on)' : ' (sandwich rule off)'}
+                {b.policy.absentWithoutLeave ? `; absent without applying for leave counts as ${b.policy.absentWithoutLeave.days} ${w('LOP days')} (a half day: ${b.policy.absentWithoutLeave.halfDayDays})` : ''}.
                 {' '}Where an allowance covers a whole pay period, it is given to the earliest days and the later days carry the cost.
               </div>
             </>
