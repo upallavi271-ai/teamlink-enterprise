@@ -47,7 +47,7 @@ export default function Filters({
     return (
       <div className="acd-f">
         <span>{label} · {list.length}</span>
-        <MultiPick bulk value={picked} onChange={(v) => set(k, v.join('|'))} placeholder={allLabel} loading={loading}
+        <MultiPick bulk value={picked} onChange={(v) => set(k, v.join('|'))} placeholder={allLabel} loading={loading && !list.length}
           options={shown.map((o) => ({ value: o.value, label: `${o.label} · ${o.count}`, sub: o.sub }))} labelOf={(v) => labelOf(k, v)} />
       </div>
     );
