@@ -188,6 +188,19 @@ function secondHalfArrival({ date, checkIn, checkOut, cfg = {}, leave = null, pe
   return !(co != null && (co - ci) / 60 >= Number(cfg.fullDayHours ?? 8));
 }
 
+// LATE IS LATE, NOT A HALF DAY (founder 2026-12-16: "it is a late coming ... 3 late comings = 1 LOP"). Salary's older rule read a late
+// morning that stayed till the office closed as "second half only" (and with no leave that was 1 LOP). Such a day is a full day with a late
+// mark; the late-coming rule does the counting. From the policy's lateStayedFullDayFrom date (the December pay month) until the full
+// hours decide (fullDayByHoursFrom). Arriving for the second half (from 12:30, or with a first-half leave) is not this.
+function cameLateButStayed(date, checkIn, checkOut, cfg = {}, secondHalf = false) {
+  const from = cfg.lateStayedFullDayFrom;
+  if (!from || !date || date < from || byHours(cfg, date) || secondHalf) return false;
+  const p = policyTimes(cfg);
+  const ci = toMinutes(checkIn);
+  const co = toMinutes(checkOut);
+  return ci != null && co != null && isLate(checkIn, cfg.graceTime) && ci < p.split - EARLY_FOR_SECOND_HALF && co >= p.end - p.earlyGrace;
+}
+
 // HOW MUCH OF THE DAY WAS WORKED — a CLOCK rule (user, 2026-10-05), from the
 // first check-in and the last check-out. Office hours 9:00–6:00; first half
 // 9:00–1:30, second half 1:30–6:00 (all from the Attendance policy).
@@ -511,6 +524,7 @@ function legacyDayStatus({
     Object.assign(base, { dueOut: hhmm(dueOut(checkIn, cfg)), fullHours: Number(cfg.fullDayHours ?? 8), shortHours: true });
     w.earlyLogout = true;
   }
+  if (w.part < 1 && cameLateButStayed(date, checkIn, checkOut, cfg, half2)) Object.assign(w, { part: 1, session: null, earlyLogout: false });
   // Leaving early is not an Early Logout when a leave (approved or applied
   // for) covers the rest of the day.
   const flags = { late: w.late, earlyLogout: w.earlyLogout && !(w.part < 1 && (approved || pendingLeave)), session: w.session };

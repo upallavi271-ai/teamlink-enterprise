@@ -23,6 +23,11 @@
 //                         2026    HOURS (9, break inside): in 9:15 -> out 6:15
 //                                  (founder 2026-12-14). '' = off, and off for a
 //                                  second company (COMPANY_KEY set)
+//   lateStayedFullDayFrom 16 Nov  FROM this date (until fullDayByHoursFrom) a
+//                         2026    late morning that stayed till the office
+//                                  closed is a full day with a late mark, never
+//                                  a half day (founder 2026-12-16). '' = off,
+//                                  and off for a second company
 //
 // Nothing here is hard-coded anywhere else: every reader asks withExtras().
 // ---------------------------------------------------------------------------
@@ -48,6 +53,7 @@ const DEFAULTS = Object.freeze({
   earlyLogoutGraceMinutes: 0,
   sandwichLeave: true,
   fullDayByHoursFrom: process.env.COMPANY_KEY ? '' : '2026-12-16',
+  lateStayedFullDayFrom: process.env.COMPANY_KEY ? '' : '2026-11-16',
 });
 const KEYS = Object.keys(DEFAULTS);
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
