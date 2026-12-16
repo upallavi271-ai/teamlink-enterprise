@@ -493,7 +493,18 @@ export default function HandLoans({ canManage, onClose, onChanged }) {
   }, [data, person]);
   const maxMonth = Math.max(1, ...months.map((r) => r.taken + r.cleared));
   const movements = (data?.movements || []).filter((mv) => !person || whoIs(personOf(data.loans.find((l) => l.id === mv.loanId) || {})) === person);
-  const unentered = data?.unentered || [];
+  // the banner counts and names PEOPLE, not spellings: one person once, and only those with no hand entry at all
+  const unentered = useMemo(() => {
+    const entered = new Set((data?.loans || []).map((l) => whoIs(personOf(l))));
+    const m = new Map();
+    (data?.unentered || []).forEach((u) => {
+      const k = whoIs(u.name);
+      if (entered.has(k)) return;
+      const g = m.get(k);
+      if (g) g.out += u.out; else m.set(k, { ...u, name: k });
+    });
+    return [...m.values()].sort((x, y) => y.out - x.out);
+  }, [data, oneName]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="s6-overlay full" role="dialog" aria-modal="true" aria-label="Hand loans" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
