@@ -17,19 +17,21 @@ const group = (rows, keyOf) => {
   return [...m.entries()].map(([key, list]) => ({ key, n: list.length, ...totals(list) }));
 };
 
-export default function PersonInOut({ ledger: raw = [] }) {
+export default function PersonInOut({ ledger: raw = [], onRemove = null }) {
   // one person, one name (the banks spell them many ways)
-  const ledger = useMemo(() => { const one = oneNamePerPerson(raw.map((r) => r.person)); return raw.map((r) => ({ ...r, person: one.get(r.person) || r.person })); }, [raw]);
+  const ledger = useMemo(() => { const one = oneNamePerPerson(raw.map((r) => r.person)); return raw.map((r) => ({ ...r, spelled: r.person, person: one.get(r.person) || r.person })); }, [raw]);
   const [person, setPerson] = useState('');
   const [month, setMonth] = useState('');
   const [account, setAccount] = useState('');
   const [guesses, setGuesses] = useState(true);
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const people = useMemo(() => [...new Set(ledger.map((r) => r.person))].sort((a, b) => a.localeCompare(b)), [ledger]);
   const months = useMemo(() => [...new Set(ledger.map((r) => String(r.date).slice(0, 7)))].sort().reverse(), [ledger]);
   const accounts = useMemo(() => [...new Set(ledger.map((r) => r.account).filter(Boolean))].sort(), [ledger]);
 
   const rows = ledger.filter((r) => (!person || r.person === person) && (!account || r.account === account) && (guesses || r.how !== 'guess')
-    && (!month || String(r.date).slice(0, 7) === month));
+    && (!month || String(r.date).slice(0, 7) === month) && (!from || String(r.date).slice(0, 10) >= from) && (!to || String(r.date).slice(0, 10) <= to));
   // one row per person: what they gave us, what we have paid back, what is still to give (never below zero: more paid than received is said apart)
   const byPerson = group(rows, (r) => r.person)
     .map((g) => ({ ...g, pending: Math.max(0, g.in - g.out), extra: Math.max(0, g.out - g.in) }))
@@ -48,6 +50,8 @@ export default function PersonInOut({ ledger: raw = [] }) {
           <option value="">All months</option>
           {months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
         </select>
+        <label className="s6-sub" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>From <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} aria-label="From date" /></label>
+        <label className="s6-sub" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>To <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} aria-label="To date" /></label>
         <select value={account} onChange={(e) => setAccount(e.target.value)} style={pick} aria-label="Bank account">
           <option value="">All accounts</option>
           {accounts.map((a) => <option key={a} value={a}>{a}</option>)}
@@ -55,8 +59,8 @@ export default function PersonInOut({ ledger: raw = [] }) {
         <label className="s6-sub" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
           <input type="checkbox" checked={guesses} onChange={(e) => setGuesses(e.target.checked)} /> Count lines not filed yet
         </label>
-        {(person || month || account || !guesses) && (
-          <button type="button" className="s6-btn sm" onClick={() => { setPerson(''); setMonth(''); setAccount(''); setGuesses(true); }}>Clear filters</button>
+        {(person || month || from || to || account || !guesses) && (
+          <button type="button" className="s6-btn sm" onClick={() => { setPerson(''); setMonth(''); setAccount(''); setGuesses(true); setFrom(''); setTo(''); }}>Clear filters</button>
         )}
       </div>
       <div className="s6-stats">
@@ -67,7 +71,7 @@ export default function PersonInOut({ ledger: raw = [] }) {
 
       <div className="s6-tbl fixed" style={{ maxHeight: 420, overflow: 'auto' }}>
         <table style={{ minWidth: 640 }}>
-          <thead><tr><th className="sort">Person</th><th className="num">Amount received</th><th className="num">Cleared so far</th><th className="num">Pending to give</th></tr></thead>
+          <thead><tr><th className="sort">Person</th><th className="num">Amount received</th><th className="num">Cleared so far</th><th className="num">Pending to give</th>{onRemove && <th />}</tr></thead>
           <tbody>
             {byPerson.map((g) => (
               <tr key={g.key}>
@@ -78,9 +82,12 @@ export default function PersonInOut({ ledger: raw = [] }) {
                   {g.pending > 0.5 ? money2(g.pending) : '—'}
                   {g.extra > 0.5 && <div className="s6-sub">{money2(g.extra)} paid more than received</div>}
                 </td>
+                {onRemove && (
+                  <td><button type="button" className="s6-btn sm s6-danger" onClick={() => onRemove([...new Set(ledger.filter((r) => r.person === g.key).map((r) => r.spelled))], g.key)}>Remove</button></td>
+                )}
               </tr>
             ))}
-            {!byPerson.length && <tr><td colSpan="4" className="bks-empty">Nothing for these filters.</td></tr>}
+            {!byPerson.length && <tr><td colSpan={onRemove ? 5 : 4} className="bks-empty">Nothing for these filters.</td></tr>}
           </tbody>
         </table>
       </div>

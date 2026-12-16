@@ -294,13 +294,13 @@ function UnfileDialog({ person, onClose, onDone }) {
     for (const x of filed) {
       try { await api.post(`/bank/${x.txnId}/uncategorise`); done += 1; } catch (e) { setFail(e.response?.data?.error || 'A line could not be changed.'); }
     }
-    if (done === filed.length) onDone(`Took the hand loan label off ${done} line${done === 1 ? '' : 's'} paid to ${person.name}. They are back under Uncategorised.`);
+    if (done === filed.length) onDone(`Took the hand loan label off ${done} line${done === 1 ? '' : 's'} of ${person.name}. They are back under Uncategorised.`);
     else setBusy(false);
   };
   return (
     <Sheet
       title={`Remove ${person.name} from hand loans?`}
-      sub={`${filed.length} statement line${filed.length === 1 ? ' is' : 's are'} filed as a hand loan to ${person.name}.`}
+      sub={`${filed.length} statement line${filed.length === 1 ? ' is' : 's are'} filed as a hand loan for ${person.name}.`}
       label="Remove a person from hand loans"
       onClose={() => { if (!busy) onClose(); }}
       footer={(
@@ -428,6 +428,15 @@ export default function HandLoans({ canManage, onClose, onChanged }) {
   const oneName = useMemo(() => oneNamePerPerson([...(data?.loans || []).map(personOf), ...(data?.unentered || []).map((u) => u.name), ...(data?.ledger || []).map((r) => r.person)]), [data]);
   const whoIs = (name) => oneName.get(name) || name;
   const startForPerson = (mode, name) => startWith(mode, (data?.loans || []).filter((l) => whoIs(personOf(l)) === name));
+  // Remove on a person's row (founder 2026-12-16): their hand entry (asks which and why), else the hand loan label comes off the statement lines filed for them (shown first, then confirmed).
+  const removePerson = (spellings, name) => {
+    setError(''); setNote('');
+    const loans = (data?.loans || []).filter((l) => spellings.includes(personOf(l)));
+    if (loans.length) { startWith('remove', loans); return; }
+    const lines = (data?.ledger || []).filter((r) => r.how === 'filed' && spellings.includes(r.person)).map((r) => ({ txnId: r.id, date: r.date, description: r.description, amount: r.amount, filed: true }));
+    if (!lines.length) { setNote(`${name}: nothing is filed or entered for this person - the app only guessed it from the bank narration. Untick "Count lines not filed yet" to leave such lines out.`); return; }
+    setUnfileFor({ name, lines });
+  };
   const chosen = (loan) => { const { mode } = pick; setPick(null); if (mode === 'edit') setForm({ loan }); else setRemoveFor(loan); };
   // What the Edit form shows about the entry (read only): what is paid back and which account the statement lines are on.
   const factsOf = (loan) => ({
@@ -535,7 +544,7 @@ export default function HandLoans({ canManage, onClose, onChanged }) {
 
           {data && (
             <>
-              <PersonInOut ledger={data.ledger} />
+              <PersonInOut ledger={data.ledger} onRemove={canManage ? removePerson : null} />
               {/* founder 2026-12-16: "filters, amount received, pending to give, cleared so far - one person once - nothing else": the rest is folded away, not removed */}
               <details className="hla-removed">
                 <summary>Entries, statement lines and other details</summary>
