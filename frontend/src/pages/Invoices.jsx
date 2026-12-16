@@ -39,7 +39,7 @@ import {
 } from './invoices/invFormat';
 import { saveBlob } from './office/officeUtil';
 import usePnl from './office/usePnl.js';
-import { monthCalc, monthsReceived } from './invoices/receivedMonths.js';
+import { monthCalc, monthsReceived, rangeCalc, inDates } from './invoices/receivedMonths.js';
 import { invoiceDocumentHtml, esc } from './invoices/invoiceDoc';
 import PendingSummary from './invoices/PendingSummary.jsx';
 import CardList from './invoices/CardList.jsx';
@@ -341,26 +341,17 @@ function PaidInMonth({ rows, period }) {
   const fromPeriod = periodOn(period) && String(period.from).slice(0, 7) === String(period.to).slice(0, 7) ? String(period.from).slice(0, 7) : '';
   const [picked, setPicked] = useState('');
   const [open, setOpen] = useState(false);
-  useEffect(() => { setPicked(''); }, [fromPeriod]);
+  // the calendar in the filters rules the box; a month picked in the box stands until the calendar is changed
+  const calFrom = periodOn(period) ? String(period.from).slice(0, 10) : '';
+  const calTo = periodOn(period) ? String(period.to).slice(0, 10) : '';
+  useEffect(() => { setPicked(''); }, [calFrom, calTo]);
   // money a client sent that is on no invoice yet (filed as advance on the bank screen) counts too
   const [advances, setAdvances] = useState([]);
   useEffect(() => { api.get('/bank/client-payment/advances').then((r) => setAdvances(r.data.lines || [])).catch(() => setAdvances([])); }, []);
   const month = picked || fromPeriod || new Date(Date.now() + 330 * 60000).toISOString().slice(0, 7);
-  const { clients, total, count } = monthCalc(rows, advances, month);
-  // founder 2026-12-16: "clients nunchi vachina anta total chesi Received from clients ani": the month's whole money from clients, the same figure as
-  // the Accounts Dashboard (payment entries + bank money on no invoice yet). Falls back to the list's own total when the server will not give it.
-  const [monthRec, setMonthRec] = useState(null);
-  useEffect(() => {
-    let live = true;
-    setMonthRec(null);
-    const y = Number(month.slice(0, 4)); const m = Number(month.slice(5, 7));
-    if (!y || !m) return undefined;
-    const last = new Date(y, m, 0).getDate();
-    api.get('/dashboard/accounts/received-by-month', { params: { from: `${month}-01`, to: `${month}-${String(last).padStart(2, '0')}` } })
-      .then((r) => { if (live) setMonthRec(r.data); }).catch(() => { if (live) setMonthRec(null); });
-    return () => { live = false; };
-  }, [month]);
-  const receivedAll = total; // the month's own total, the figure the founder reads at the top (not the server's)
+  const byDates = !picked && !!calFrom && !!calTo;
+  const { clients, total, count } = byDates ? rangeCalc(rows, advances, calFrom, calTo) : monthCalc(rows, advances, month);
+  const receivedAll = total;
   // founder 2026-12-16: "month select chesinappudu ee amount vastundi; aa months anni calculate chesi pettu": every month of the period (or this financial
   // year, April to today, when no dates are set), each month's amount and their total - the same figure per month as above.
   const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
@@ -368,13 +359,14 @@ function PaidInMonth({ rows, period }) {
   const spanFrom = periodOn(period) ? String(period.from).slice(0, 10) : fyStart;
   const spanTo = periodOn(period) ? String(period.to).slice(0, 10) : today;
   const [showMonths, setShowMonths] = useState(false);
-  const allMonths = monthsReceived(rows, advances, spanFrom, spanTo);
+  const span = inDates(rows, advances, spanFrom, spanTo); // part months count only their days inside the dates
+  const allMonths = monthsReceived(span.rows, span.advances, spanFrom, spanTo);
   return (
     <div className="inv-badge inv-badge-wide" data-testid="inv-paidmonth">
-      <span>Received from clients (all clients; the filters do not apply) in <MonthSelect value={month} onChange={setPicked} /></span>
+      <span>Received from clients (all clients; the filters do not apply) {byDates ? <>· <b data-testid="inv-received-dates">{fmtD(calFrom)} – {fmtD(calTo)}</b> (calendar) · or one month</> : 'in'} <MonthSelect value={month} onChange={setPicked} /></span>
       <strong data-testid="inv-received-from-clients">Received from clients · {money2(receivedAll)}</strong>
       <em className="inv-tdssplit">{clients.length} client{clients.length === 1 ? '' : 's'} paid on invoices {money2(total)}</em>
-      <em className="inv-tdssplit">{count} payment{count === 1 ? '' : 's'} received in the month{clients.length > 0 && <> · <button type="button" className="link-btn" onClick={() => setOpen((o) => !o)}>{open ? 'Hide the list' : 'Who paid how much'}</button></>}</em>
+      <em className="inv-tdssplit">{count} payment{count === 1 ? '' : 's'} received {byDates ? 'in these dates' : 'in the month'}{clients.length > 0 && <> · <button type="button" className="link-btn" onClick={() => setOpen((o) => !o)}>{open ? 'Hide the list' : 'Who paid how much'}</button></>}</em>
       {allMonths && allMonths.rows && (
         <div className="inv-paidclient" data-testid="inv-all-months">
           <em className="inv-tdssplit"><b>All months, {fmtD(spanFrom)} – {fmtD(spanTo)}: {money2(allMonths.total)}</b> · <button type="button" className="link-btn" onClick={() => setShowMonths((o) => !o)}>{showMonths ? 'Hide the months' : 'Month by month'}</button></em>

@@ -103,3 +103,29 @@ export function monthsReceived(rows, advances, from, to) {
   }
   return { rows: out, total: Math.round(out.reduce((x, r) => x + r.received, 0) * 100) / 100 };
 }
+
+// Any dates, to the day (founder 2026-12-16: "change the calendar on Invoices and these amounts change too"): monthCalc month by month on only what falls
+// between `from` and `to`, the clients added up across the months.
+export function inDates(rows, advances, from, to) {
+  const inside = (d) => { const s = String(d || '').slice(0, 10); return !!s && s >= from && s <= to; };
+  const cut = rows.map((r) => ({ ...r, payments: (r.payments || []).filter((p) => inside(p.date)), bankLines: (r.bankLines || []).filter((b) => inside(b.date)), bankNoReceipt: (r.bankNoReceipt || []).filter((b) => inside(b.date)) }));
+  return { rows: cut, advances: advances.filter((a) => inside(a.date)) };
+}
+
+export function rangeCalc(rows, advances, from, to) {
+  const { rows: cut, advances: adv } = inDates(rows, advances, from, to);
+  const byClient = new Map();
+  let count = 0;
+  monthsReceived(cut, adv, from, to).rows.forEach(({ month }) => {
+    const calc = monthCalc(cut, adv, month);
+    count += calc.count;
+    calc.clients.forEach((c) => {
+      const have = byClient.get(c.id);
+      if (!have) { byClient.set(c.id, { ...c, lines: [...c.lines] }); return; }
+      have.amount += c.amount; have.n += c.n; have.lines.push(...c.lines);
+      ['advance', 'gap', 'twice'].forEach((k) => { if (c[k]) have[k] = (have[k] || 0) + c[k]; });
+    });
+  });
+  const clients = [...byClient.values()].sort((a, b) => b.amount - a.amount);
+  return { clients, total: sumOf(clients, (c) => c.amount), count };
+}
