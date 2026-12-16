@@ -5,6 +5,7 @@
 // entries that have no statement line.
 import { useMemo, useState } from 'react';
 import { money2, fmtD } from '../invoices/invFormat';
+import { oneNamePerPerson } from './samePerson.js';
 
 const MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const monthName = (k) => (/^\d{4}-\d{2}$/.test(k) ? `${MON3[Number(k.slice(5, 7)) - 1]}-${k.slice(0, 4)}` : k);
@@ -23,7 +24,9 @@ function Diff({ t }) {
   return d > 0 ? <span className="s6-red">{money2(d)} more came in</span> : <span className="s6-green">{money2(-d)} more went out</span>;
 }
 
-export default function PersonInOut({ ledger = [] }) {
+export default function PersonInOut({ ledger: raw = [] }) {
+  // one person, one name (the banks spell them many ways)
+  const ledger = useMemo(() => { const one = oneNamePerPerson(raw.map((r) => r.person)); return raw.map((r) => ({ ...r, person: one.get(r.person) || r.person })); }, [raw]);
   const [person, setPerson] = useState('');
   const [month, setMonth] = useState('');
   const [account, setAccount] = useState('');
