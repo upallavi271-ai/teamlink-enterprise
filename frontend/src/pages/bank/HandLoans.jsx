@@ -524,7 +524,6 @@ export default function HandLoans({ canManage, onClose, onChanged }) {
                 </div>
               )}
             </div>
-            {s && <div className="s6-sub">Taken {money(s.taken)} · cleared {money(s.repaid)} · {money(s.paidOutNoEntry)} paid out with no entry behind it</div>}
           </div>
           <button type="button" className="s6-x" aria-label="Close" onClick={onClose}>×</button>
         </div>
@@ -537,6 +536,9 @@ export default function HandLoans({ canManage, onClose, onChanged }) {
           {data && (
             <>
               <PersonInOut ledger={data.ledger} />
+              {/* founder 2026-12-16: "filters, amount received, pending to give, cleared so far - one person once - nothing else": the rest is folded away, not removed */}
+              <details className="hla-removed">
+                <summary>Entries, statement lines and other details</summary>
               <div className="s6-section-row" style={{ marginTop: 0 }}>
                 {canManage
                   ? <button type="button" className="s6-btn s6-primary" onClick={() => setForm({ loan: null })}>+ Hand entry — I took money from someone</button>
@@ -818,6 +820,7 @@ export default function HandLoans({ canManage, onClose, onChanged }) {
                   </div>
                 </details>
               )}
+              </details>
             </>
           )}
         </div>
