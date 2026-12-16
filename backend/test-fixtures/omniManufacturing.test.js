@@ -36,6 +36,17 @@ const chat = () => {
   assert.match((await c.say('insurance industry')).reply, /Dealers|dealers/);
   assert.match((await c.say('salary entha')).reply, /27,000[\s\S]*(Dealers|dealers)/);
 
+  // several late messages: the same answer is not repeated; an answer with "?" is still an answer
+  c = chat();
+  await c.say('yes interested');
+  await c.say('4 years');
+  await c.say('steel');
+  assert.match((await c.say('who are you?')).reply, /automated assistant/);
+  assert.match((await c.say('May I know who is this')).reply, /As mentioned above[\s\S]*dealers/);
+  assert.match((await c.say('Are you there?')).reply, /I'm here[\s\S]*dealers/);
+  assert.match((await c.say('why are you asking this many times?')).reply, /Sorry for repeating/);
+  assert.match((await c.say('Yeah I have worked with contractors?')).reply, /notice period/);
+
   // above the budget, below the experience
   c = chat();
   await c.say('I am interested in the job');

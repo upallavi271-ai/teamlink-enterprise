@@ -50,7 +50,7 @@ const YES = /^\s*(yes|yeah|yep|yup|sure|ok(ay)?|fine|ha+|haan|avunu|sare|interes
 const NO = /^\s*(no+|nope|nah|ledu|leadu|vaddu|nahi+n?|not now)\b|not interested|no interest|interest ledu|వద్దు|లేదు/i;
 const GREETING = /^\s*(hi+|hello+|hey+|hai|namaste|good (morning|afternoon|evening))\b[\s!.]*$/i;
 const FILE = /^\s*\[Documents?: [^\]]*\]\s*$|\.(pdf|docx?)\b/i;
-const QUESTION = /\?\s*$|^\s*(what|which|who|where|when|why|how|is|are|can|could|will|do|does)\b|\b(entha|enti|unda|undha|untaya|untayi|untunda|istara|ekkada|eppudu|ela|cheppandi|kya|kitna)\s*[.!]*\s*$/i;
+const QUESTION = /\?\s*$|^\s*(what|which|who|where|when|why|how|is|are|can|could|will|do|does|may i|shall i)\b|\b(entha|enti|unda|undha|untaya|untayi|untunda|istara|ekkada|eppudu|ela|cheppandi|kya|kitna)\s*[.!]*\s*$/i;
 // things people simply state (no question mark) that the document still answers; other words in an answer ("insurance industry") stay an answer
 const STATEMENTS = new Set(['lowsalary', 'negotiate', 'joindate', 'withdraw', 'joining', 'reschedule', 'link', 'feedback', 'bond', 'relieving', 'otheroffer', 'manager', 'samecompany', 'otherconsultant', 'nowhatsapp', 'details', 'whynumber']);
 
@@ -248,12 +248,22 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     return done();
   }
 
+  // "are you there?" and "why again / I told you": one short line and the question they owe
+  if (s.step && /are you (there|online)|unnara\b|^\s*hello\s*\?+\s*$/i.test(t)) { say({ en: "Yes, I'm here.", te: 'Unnanu andi.' }); again(); return done(); }
+  if (s.step && /many times|again and again|same question|(already|informed|told).{0,15}(already|informed|told|you)|malli malli|cheppanu kada/i.test(t)) { say({ en: 'Sorry for repeating.', te: 'Malli adiginanduku sorry andi.' }); again(); return done(); }
   const hit = FAQ.find((f) => f.re.test(t));
-  const isQuestion = QUESTION.test(t);
+  // "yeah, I have worked with contractors?" is their answer, however it is punctuated
+  const isQuestion = QUESTION.test(t) && !(stepOf(s.step) && !hit && /^\s*(yes|yeah|yep|no|avunu|ledu|i (have|am|was|worked|handled))\b/i.test(t));
   // "not interested" at the start of the talk: the reason is asked, once
   if (!isQuestion && /not interested|no interest|interest ledu/i.test(t)) { s.asked = 'reason'; s.step = null; say(ASK_REASON); return done(); }
+  // the same answer is not sent twice in five minutes: several messages often arrive together
+  const answer = (f) => {
+    if (s.last === f.id && Date.now() - s.lastAt < 300000) say({ en: 'As mentioned above.', te: 'Paina cheppinattu andi.' });
+    else say(f);
+    s.last = f.id; s.lastAt = Date.now();
+  };
   if (hit && (isQuestion || s.step === null || s.step === 'interest' || STATEMENTS.has(hit.id))) {
-    say(hit);
+    answer(hit);
     calls.push({ tool: 'mfg_faq', args: {}, result: { id: hit.id } });
     if (hit.tag) tell(hit.tag);
     if (!s.step) s.step = 'interest';
@@ -262,7 +272,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   }
   if (isQuestion) {
     const chosen = await pick(model, t);
-    say(chosen || TEAM);
+    if (chosen) answer(chosen); else say(TEAM);
     calls.push({ tool: 'mfg_faq', args: {}, result: { id: chosen ? chosen.id : 'unknown' } });
     if (!chosen) tell('Question not in the document');
     else if (chosen.tag) tell(chosen.tag);

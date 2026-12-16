@@ -136,17 +136,24 @@ async function handleWhatsApp(body, ctx) {
 // the answer waits for it at most 2.5 s: done by then -> the usual counts; else 200 { queued: true } and it finishes behind.
 // (tests wait for the work itself, so they still prove what was stored; the live server answers Meta within 2.5 s)
 const WA_MAX = 4; const WA_WAIT_MS = process.env.TEST_MODE === '1' || process.env.TEAMLINK_SANDBOX === '1' ? 120000 : 2500;
-let waRunning = 0; const waLine = [];
-function waRun(job) {
-  return new Promise((resolve, reject) => {
-    const go = () => { waRunning += 1; Promise.resolve().then(job).then(resolve, reject).finally(() => { waRunning -= 1; const nx = waLine.shift(); if (nx) nx(); }); };
-    if (waRunning < WA_MAX) go(); else waLine.push(go);
+// TWO LINES (founder 2026-12-16, "replies are very slow"): a campaign brings thousands of delivered / read updates in minutes, and a candidate's own
+// message waited behind all of them (up to 90 s). A call with a message in it has its own line; a call with only updates is answered to Meta at once,
+// so Meta does not hold the messages back behind slow answers.
+function lane(max) {
+  let running = 0; const line = [];
+  return (job) => new Promise((resolve, reject) => {
+    const go = () => { running += 1; Promise.resolve().then(job).then(resolve, reject).finally(() => { running -= 1; const nx = line.shift(); if (nx) nx(); }); };
+    if (running < max) go(); else line.push(go);
   });
 }
-async function ackWithin(job) {
-  const work = waRun(job);
+const waMessages = lane(WA_MAX); const waUpdates = lane(WA_MAX);
+const hasMessage = (body) => (Array.isArray(body && body.entry) ? body.entry : []).some((e) => (Array.isArray(e && e.changes) ? e.changes : []).some((c) => !!(c && c.value && Array.isArray(c.value.messages) && c.value.messages.length)));
+const WA_UPDATE_WAIT_MS = WA_WAIT_MS > 2500 ? WA_WAIT_MS : 50;
+async function ackWithin(job, body) {
+  const message = hasMessage(body);
+  const work = (message ? waMessages : waUpdates)(job);
   work.catch((e) => console.error('[webhook] whatsapp (behind):', e && e.message)); // eslint-disable-line no-console
-  const late = new Promise((r) => { const t = setTimeout(() => r(null), WA_WAIT_MS); if (t.unref) t.unref(); });
+  const late = new Promise((r) => { const t = setTimeout(() => r(null), message ? WA_WAIT_MS : WA_UPDATE_WAIT_MS); if (t.unref) t.unref(); });
   const out = await Promise.race([work.catch(() => ({})), late]);
   return out || { queued: true };
 }
@@ -163,7 +170,7 @@ router.post('/whatsapp', async (req, res) => {
       if (!safeEq(sent, want)) return res.status(403).json({ error: 'Bad signature' });
       require('../utils/greenStartWaForward').forwardSoon(req.rawBody, req.get('x-hub-signature-256')); // eslint-disable-line global-require
       const body0 = req.body;
-      const out = await ackWithin(async () => { await delivery.markSeen('whatsapp'); return handleWhatsApp(body0); });
+      const out = await ackWithin(async () => { await delivery.markSeen('whatsapp'); return handleWhatsApp(body0); }, body0);
       // Meta wants a quick 200; anything else makes it retry.
       return res.status(200).json({ ok: true, ...out });
     }
@@ -205,7 +212,7 @@ router.post('/whatsapp', async (req, res) => {
     // the same call to Omni-Channel's own webhook on this server, so replies show in its Channels > WhatsApp (utils/greenStartWaForward.js)
     require('../utils/greenStartWaForward').forwardSoon(raw, req.get('x-hub-signature-256')); // eslint-disable-line global-require
     const body1 = req.body;
-    const out = await ackWithin(async () => { await delivery.markSeen('whatsapp'); return handleWhatsApp(body1, { valid, anyValid }); });
+    const out = await ackWithin(async () => { await delivery.markSeen('whatsapp'); return handleWhatsApp(body1, { valid, anyValid }); }, body1);
     return res.status(200).json({ ok: true, ...out });
   } catch (err) {
     console.error('[webhook] whatsapp:', err && err.message); // eslint-disable-line no-console
