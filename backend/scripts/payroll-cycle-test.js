@@ -295,7 +295,7 @@ async function main() {
   const ps = await http(admin, 'GET', `/payroll/payslips/${slip.id}`);
   ok(ps.status === 200 && ps.body.periodTitle === 'Salary slip: Oct 2026', 'payslip title: Salary slip: Oct 2026', ps.text.slice(0, 200));
   eq(ps.body.periodLine, 'Pay period 16 Sep 2026 – 15 Oct 2026', 'payslip period line');
-  ok(ps.body.absentNoLeave && ps.body.absentNoLeave.text === 'Absent without leave: 1 day × 2 = 2 LOP days' && ps.body.absentNoLeave.amount === lopAmt(30000, 2, 30), 'payslip shows "Absent without leave: 1 day × 2 = 2 LOP days" and Rs 2,000', JSON.stringify(ps.body.absentNoLeave));
+  ok(ps.body.absentNoLeave && ps.body.absentNoLeave.text === 'Absent without leave: 1 day × 2 = 2 unpaid days' && ps.body.absentNoLeave.amount === lopAmt(30000, 2, 30), 'payslip shows "Absent without leave: 1 day × 2 = 2 LOP days" and Rs 2,000', JSON.stringify(ps.body.absentNoLeave));
   ok(ps.body.lopDays === 2 && ps.body.workingDays === 30, 'payslip: LOP days 2 of 30');
   const pdf = await rawGet(admin, `/payroll/payslips/${slip.id}/pdf`);
   const pdfBuf = Buffer.from(await pdf.arrayBuffer());
