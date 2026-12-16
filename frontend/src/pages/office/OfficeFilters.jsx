@@ -257,6 +257,7 @@ export function OfficeCards({
   }, [from, to]);
   const [gstList, setGstList] = useState(null); // 'IGST' | 'CGST' | 'SGST'
   const [cashList, setCashList] = useState(false);
+  const [openLists, setOpenLists] = useState({}); // founder 2026-12-17: every long list has its own "See the list / Hide list"
   if (!kpi || !recon) return <div className="small-muted"><span className="oe-spin oe-spin-sm" aria-hidden="true" /> Loading…</div>;
   const n = (c, w) => `${c} ${w}${c === 1 ? '' : 's'}`;
   // each bill under the GST / TDS card: what was paid to it, and when
@@ -354,13 +355,17 @@ export function OfficeCards({
   return (
     <div className="ofk ofk-cards" role="list">
       {items.map((x) => {
+        const isList = ['recv', 'joins', 'gstout', 'tds'].includes(x.k) && x.lines && x.lines.length > 0;
         const body = (
           <>
             <span className="ofk-l">{x.l}</span>
             <span className="ofk-v">{x.v}</span>
             <span className="ofk-s">{x.s}</span>
             {x.x && <span className={`ofk-x${x.xBad ? ' bad' : ''}`}>{x.x}</span>}
-            {x.lines && x.lines.map(([a, b, bold]) => <span key={a} className="ofk-x" style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontWeight: bold ? 700 : undefined }}><span>{a}</span><span>{b}</span></span>)}
+            {isList && (
+              <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start', marginTop: 2 }} aria-expanded={!!openLists[x.k]} data-testid={`ofk-list-${x.k}`} onClick={() => setOpenLists((o) => ({ ...o, [x.k]: !o[x.k] }))}>{openLists[x.k] ? 'Hide list' : 'See the list'}</button>
+            )}
+            {x.lines && (!isList || openLists[x.k]) && x.lines.map(([a, b, bold]) => <span key={a} className="ofk-x" style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontWeight: bold ? 700 : undefined }}><span>{a}</span><span>{b}</span></span>)}
           </>
         );
         if (x.split) {
@@ -377,7 +382,7 @@ export function OfficeCards({
             </div>
           );
         }
-        return x.go ? (
+        return x.go && !isList ? (
           <button type="button" key={x.k} role="listitem" className={`ofk-i ofk-go${x.tone ? ` ${x.tone}` : ''}`} onClick={x.go} title={x.t || 'Show these bills in the table'}>{body}</button>
         ) : (
           <div key={x.k} role="listitem" className={`ofk-i${x.tone ? ` ${x.tone}` : ''}${x.big ? ' ofk-big' : ''}`} title={x.t}>{body}</div>
