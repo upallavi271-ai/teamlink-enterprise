@@ -65,6 +65,25 @@ function rangeOf(q) {
 }
 const inRange = (d, r) => r.all || (!!d && String(d).slice(0, 10) >= r.from && String(d).slice(0, 10) <= r.to);
 
+// THE CLIENT LIST (founder 2026-12-16: "the names must come - the clients our joinings came from, with GST or not, TDS or not"): every client with an
+// invoice dated in the period OR a candidate who joined in it, and what is true of those invoices. The count stays the invoices dated in the period.
+function clientOptions(rows, range, labelOf) {
+  const m = new Map();
+  rows.forEach((r) => {
+    const billed = inRange(r.invoiceDate, range);
+    const joined = inRange(r.joiningDate, range);
+    if (!r.clientId || !(billed || joined)) return;
+    const c = m.get(r.clientId) || { count: 0, joined: new Set(), gst: new Set(), tds: new Set() };
+    if (billed) c.count += 1;
+    if (joined) c.joined.add(r.candidateName || r.id);
+    c.gst.add(Number(r.gst) > 0.5); c.tds.add(Number(r.tds) > 0.5);
+    m.set(r.clientId, c);
+  });
+  const word = (set) => (set.size > 1 ? 'on some' : (set.has(true) ? 'yes' : 'no'));
+  return [...m.entries()].map(([value, c]) => ({ value, label: labelOf(value), count: c.count, sub: `${c.joined.size} joined · GST ${word(c.gst)} · TDS ${word(c.tds)}` }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+
 // ---- proof ---------------------------------------------------------------
 // ONE proof concept (main, 2026-10-05): a receipt has its proof when the
 // payment row carries a bank line (InvoicePayment.bankTxnId — what the bank
@@ -321,7 +340,7 @@ async function buildControl(user, q = {}) {
     return { value: p.key, label: [p.name, e && e.seat, nowThere(p) ? '' : 'former'].filter(Boolean).join(' · ') };
   });
   const facets = {
-    client: facet('client', (r) => [r.clientId], clientLabel),
+    client: clientOptions(all.filter((r) => hit(r.hay) && pass(r, 'client')), range, clientLabel),
     dept: facet('dept', (r) => [r.department], (v) => deptLabel.get(v) || v),
     section: structured('section', deps.flatMap((d) => d.sections.map((s) => ({ value: s.key, label: secLabel.get(s.key) || s.label }))), (r) => [r.sectionKey]),
     role: structured('role', seatOpts, (r) => [r.seat, r.tlSeat]),
