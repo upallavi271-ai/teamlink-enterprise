@@ -84,6 +84,34 @@ function clientOptions(rows, range, labelOf) {
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
+// JOINED CANDIDATES client by client: the invoice rows that carry a date of joining, plus the joinings with no invoice yet. One person once per client;
+// the ones who dropped out are not counted (as everywhere in Accounts).
+function joiningsByClient(people) {
+  const m = new Map();
+  const seen = new Map();
+  people.forEach((p) => {
+    const k = `${p.clientId || p.client}|${String(p.name || '').toLowerCase().replace(/[^a-z]/g, '') || p.id}`;
+    const have = seen.get(k);
+    if (have) { have.gst = ROUND(have.gst + p.gst); have.tds = ROUND(have.tds + p.tds); return; } // two invoices for one person
+    const row = { ...p };
+    seen.set(k, row);
+    const c = m.get(p.clientId || p.client) || { clientId: p.clientId, client: p.client, rows: [] };
+    c.rows.push(row);
+    m.set(p.clientId || p.client, c);
+  });
+  const clients = [...m.values()].map((c) => ({
+    ...c,
+    joined: c.rows.length,
+    billed: c.rows.filter((r) => r.invoiceNumber).length,
+    gst: ROUND(c.rows.reduce((s, r) => s + r.gst, 0)),
+    tds: ROUND(c.rows.reduce((s, r) => s + r.tds, 0)),
+    gstOn: c.rows.filter((r) => r.gst > 0.5).length,
+    tdsOn: c.rows.filter((r) => r.tds > 0.5).length,
+    rows: c.rows.sort((a, b) => String(a.joiningDate).localeCompare(String(b.joiningDate))),
+  })).sort((a, b) => b.joined - a.joined || String(a.client).localeCompare(String(b.client)));
+  return { total: clients.reduce((s, c) => s + c.joined, 0), billed: clients.reduce((s, c) => s + c.billed, 0), clients };
+}
+
 // ---- proof ---------------------------------------------------------------
 // ONE proof concept (main, 2026-10-05): a receipt has its proof when the
 // payment row carries a bank line (InvoicePayment.bankTxnId — what the bank
@@ -340,7 +368,7 @@ async function buildControl(user, q = {}) {
     return { value: p.key, label: [p.name, e && e.seat, nowThere(p) ? '' : 'former'].filter(Boolean).join(' · ') };
   });
   const facets = {
-    client: clientOptions(all.filter((r) => hit(r.hay) && pass(r, 'client')), range, clientLabel),
+    client: [], // filled below, once the joinings with no invoice yet are known
     dept: facet('dept', (r) => [r.department], (v) => deptLabel.get(v) || v),
     section: structured('section', deps.flatMap((d) => d.sections.map((s) => ({ value: s.key, label: secLabel.get(s.key) || s.label }))), (r) => [r.sectionKey]),
     role: structured('role', seatOpts, (r) => [r.seat, r.tlSeat]),
@@ -348,6 +376,30 @@ async function buildControl(user, q = {}) {
     status: facet('status', (r) => [r.status], (v) => v),
     gstType: facet('gstType', (r) => [r.gstType], (v) => ({ IGST: 'IGST (other state)', CGST_SGST: 'CGST + SGST (same state)', NONE: 'No GST' }[v] || v)),
     tdsStatus: facet('tdsStatus', (r) => [r.tdsStatus], (v) => v),
+  };
+  // Joinings with no invoice yet (the Invoices page's own waiting list). A login that sees only some clients' invoices sees only those clients here.
+  const waitingAll = (await invoicesRoute().pendingJoinGroups()).all;
+  const wideOpen = Object.keys(invoiceWhere(user) || {}).length === 0;
+  const waiting = waitingAll.filter((w) => !w.leftAfterJoining && (wideOpen || clientIds.has(w.clientId)));
+  waiting.forEach((w) => { if (w.clientId && !clientNames.has(w.clientId)) clientNames.set(w.clientId, w.client); });
+  const taxOf = (w, pct) => ROUND((Number(w.billing) || 0) * (Number(pct) || 0) / 100);
+  facets.client = clientOptions([
+    ...all.filter((r) => hit(r.hay) && pass(r, 'client')),
+    ...waiting.map((w) => ({ id: w.applicationId, clientId: w.clientId, invoiceDate: null, joiningDate: w.joiningDate, candidateName: w.name, gst: taxOf(w, w.gstPercent), tds: taxOf(w, w.tdsPercent) })),
+  ], range, clientLabel);
+  const clientPicked = (r) => !wl.client.length || wl.client.some((c) => (clientByName ? r.client === c : r.clientId === c));
+  const joinings = {
+    ...joiningsByClient([
+      ...all.filter((r) => inRange(r.joiningDate, range) && hit(r.hay) && !r.leftAfterJoining && pass(r)).map((r) => ({
+        id: r.id, clientId: r.clientId, client: r.client, name: r.candidateName || r.invoiceNumber, role: r.role || null, joiningDate: r.joiningDate,
+        invoiceNumber: r.invoiceNumber, gst: Number(r.gst) || 0, tds: Number(r.tds) || 0,
+      })),
+      ...waiting.filter((w) => inRange(w.joiningDate, range) && hit(lc(`${w.name} ${w.client} ${w.role || ''}`)) && clientPicked(w)).map((w) => ({
+        id: w.applicationId, clientId: w.clientId, client: w.client, name: w.name, role: w.role || null, joiningDate: w.joiningDate, invoiceNumber: null,
+        gst: taxOf(w, w.gstPercent), tds: taxOf(w, w.tdsPercent),
+      })),
+    ]),
+    partial: !!(want.dept || want.section || want.role || want.emp || want.status || want.gstType || want.tds || want.tdsStatus || want.pay),
   };
   // The picked client stays in its list (with its name) even when the other filters leave it no invoice.
   if (!clientByName) wl.client.forEach((c) => { if (!facets.client.some((o) => o.value === c)) facets.client.unshift({ value: c, label: clientLabel(c), count: 0 }); });
@@ -622,6 +674,7 @@ async function buildControl(user, q = {}) {
     filters: { ...want, q: term },
     peopleFilter,
     facets,
+    joinings,
     counts: { invoicesInPeriod: inPeriod.length, invoicesShown: inv.length, invoicesEver: all.length, expensesShown: exp.length },
     summary: {
       total: {

@@ -2500,6 +2500,8 @@ router.numberForNewInvoice = numberForNewInvoice;
 // The Accounts Dashboard (utils/accountsControl.js) reads the SAME register
 // rows as this page, so its Total / Received / Pending can never differ.
 router.buildRegister = buildRegister;
+// the dashboard's Joined candidates counts the not-yet-invoiced joinings the same way as this page
+router.pendingJoinGroups = pendingJoinGroups;
 module.exports = router;
 // Accounts Dashboard > Profit & Loss names the recruiter of each invoice the same way (utils/profitLoss.js)
 module.exports.placementFacts = placementFacts;
