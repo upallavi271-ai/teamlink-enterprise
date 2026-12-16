@@ -1,4 +1,4 @@
-// HR LETTERS (utils/hrLetters.js): list, preview and send the letters of one employee. HR desk only (the same people as the exit letters),
+// HR LETTERS (utils/hrLetters.js): list, preview, save and send the letters of one employee. HR desk only (the same people as the exit letters),
 // within the employees they may see, and only with the right to edit employee records.
 const express = require('express');
 const prisma = require('../db');
@@ -37,6 +37,16 @@ router.post('/:employeeId/:kind/preview', async (req, res, next) => {
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('Content-Disposition', `inline; filename="${attachments.safeDisplayName(out.fileName)}"`);
     return res.send(out.pdf);
+  } catch (err) { return next(err); }
+});
+
+// body: { fields } -> the PDF kept in the employee's documents; nothing emailed
+router.post('/:employeeId/:kind/save', async (req, res, next) => {
+  try {
+    const employee = await employeeFor(req, res); if (!employee) return undefined;
+    const out = await hrLetters.save(employee.id, req.params.kind, req.body && req.body.fields, req.user);
+    if (out.state !== 'SAVED') return res.status(409).json({ error: out.message });
+    return res.json({ ...out, message: 'The letter was saved to Documents. Nothing was emailed.' });
   } catch (err) { return next(err); }
 });
 

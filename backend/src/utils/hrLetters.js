@@ -4,9 +4,12 @@
 //
 //   appointment             any employee on the payroll (not an intern, not a leaver)
 //   experience / relieving  the exit letters TeamLink already makes (utils/exitLetters.js); only Send is added here
-//   appraisal               from the salary versions in Payroll: the letter never promises a pay that Payroll does not hold
+//   appraisal               from the salary versions in Payroll: the letter never promises a pay that Payroll does not hold.
+//                           A STIPEND revision has its own wording (monthly amount, no CTC annexure) and takes effect from the first
+//                           day of its payroll cycle.
 //   internshipOffer / internshipCertificate   interns; the dates, duration and notice are typed by HR
 //
+// HR can also keep a copy in the person's documents without emailing it ("Save to Documents").
 // NOTHING SENDS BY ITSELF. HR previews and presses Send, and Send works only after sending is switched on
 // (AppSetting "hr-letters" { "sendEnabled": true }), which waits for the owner to say which address the letters go from.
 // The wording follows the company's HR documents (26 Nov 2026); change the sentences in modelOf below.
@@ -34,7 +37,7 @@ const KINDS = {
   relieving: { title: 'Relieving Letter', docType: 'Relieving Letter', exit: 'relieving', fields: [] },
   appraisal: {
     title: 'Appraisal Letter', docType: 'Appraisal Letter', fields: [
-      { key: 'reviewPeriod', label: 'Review period, for example April 2025 to March 2026', type: 'text' },
+      { key: 'reviewPeriod', label: 'Review period, for example April 2025 to March 2026 (optional for a stipend)', type: 'text' },
       { key: 'previousCtc', label: 'Previous yearly CTC in rupees (only if Payroll has no earlier salary)', type: 'number' },
     ],
   },
@@ -63,11 +66,14 @@ const KINDS = {
 // Every letter is dated the day it is released to the person (utils/letterDate.js); HR can type another day.
 const DATE_FIELD = { key: 'letterDate', label: 'Date on the letter (the day you give it to the employee)', type: 'date' };
 for (const kind of Object.values(KINDS)) kind.fields.unshift(DATE_FIELD);
+const isStipend = (v) => !!v && v.payMode === 'Stipend';
+// the yearly pay of one salary version: a stipend is held per month, a package as a yearly CTC
+const yearlyOf = (v) => (isStipend(v) ? (Number(v.stipend) || 0) * 12 : Number(v && v.ctc) || 0);
 // which letter of this type a release belongs to: an appraisal is one per salary revision, an exit letter one per exit
 function releaseOf(kind, f) {
   if (KINDS[kind].exit) return f.exitRecord ? exitLetters.releaseOpts(f.exitRecord) : null;
   const v = kind === 'appraisal' ? f.versions[0] : null;
-  return v ? { ref: `${v.effectiveFrom}:${v.ctc}`, since: v.createdAt || null } : {};
+  return v ? { ref: `${v.effectiveFrom}:${isStipend(v) ? v.stipend : v.ctc}`, since: v.createdAt || null } : {};
 }
 const releasedOf = async (kind, f) => {
   const of = releaseOf(kind, f);
@@ -115,6 +121,9 @@ async function factsFor(employeeId) {
     require('./probationLength').getSettings(), // eslint-disable-line global-require
   ]);
   const company = require('./companyContact').forLetter(companyRow); // eslint-disable-line global-require
+  // the payroll month named in the latest salary version may start in the month before (the 16th - 15th cycle)
+  const payroll = require('./payrollCycle'); // eslint-disable-line global-require
+  const revisedFrom = versions[0] ? payroll.cycleOf(String(versions[0].effectiveFrom).slice(0, 7), (await payroll.getSettings()).cycle).from : '';
   const lead = require('./probationLength').isLead({ designation: employee.designation, user: employee.user }); // eslint-disable-line global-require
   const manager = employee.reportingManager;
   return {
@@ -122,6 +131,7 @@ async function factsFor(employeeId) {
     company,
     signatory,
     versions,
+    revisedFrom,
     salary: versions[0] || employee.salaryStructure || null,
     exitRecord,
     probationMonths: lead ? probation.leadMonths : probation.months,
@@ -171,7 +181,7 @@ function recordBlocker(kind, f) {
   }
   if (kind === 'appraisal') {
     if (f.left) return 'This person has left, so there is no appraisal letter.';
-    if (!f.versions[0] || !(Number(f.versions[0].ctc) > 0)) return 'There is no salary in Payroll > Salary Structure. Save the revised salary there first.';
+    if (!(yearlyOf(f.versions[0]) > 0)) return 'There is no salary in Payroll > Salary Structure. Save the revised salary there first.';
   }
   if (kind === 'internshipOffer') {
     if (f.left) return 'This person has left.';
@@ -186,7 +196,7 @@ function recordBlocker(kind, f) {
 function inputBlocker(kind, f, i) {
   if (kind === 'appointment' && i.acceptBy && !isDay(i.acceptBy)) return 'The "sign and return by" date is not a date.';
   if (kind === 'appraisal') {
-    if (!i.reviewPeriod) return 'Type the review period.';
+    if (!i.reviewPeriod && !isStipend(f.versions[0])) return 'Type the review period.';
     if (!f.versions[1] && !(num(i.previousCtc) > 0)) return 'Payroll has no earlier salary: type the previous yearly CTC.';
   }
   if (kind === 'internshipOffer') {
@@ -239,7 +249,24 @@ function modelOf(kind, f, i) {
     const position = positionOn(f.designation, f.department);
     const now = f.versions[0];
     const before = f.versions[1] || null;
-    const prevCtc = before ? Number(before.ctc) : num(i.previousCtc);
+    const prevCtc = before ? yearlyOf(before) : num(i.previousCtc);
+    const asPosition = f.designation ? ` as ${position}` : (position ? ` ${position}` : '');
+    if (isStipend(now)) {
+      const from = longDay(f.revisedFrom || String(now.effectiveFrom));
+      const during = i.reviewPeriod ? ` during ${i.reviewPeriod}` : '';
+      return {
+        ...base,
+        salutation: `Dear ${f.name},`,
+        subject: `Subject: Salary appraisal, effective ${from}`,
+        paras: [
+          p(`Based on your performance${during} and the outcome of your review, we are pleased to inform you that your salary${asPosition} is revised as follows, with effect from ${from}.`),
+          { table: [['Item', 'Current', 'Revised'], ['Monthly salary', rupees(prevCtc / 12), rupees(now.stipend)], ['Yearly (12 months)', rupees(prevCtc), rupees(yearlyOf(now))]], head: true },
+          p(`The revised salary is a fixed monthly amount of ${rupees(now.stipend)}. No PF or Professional Tax is deducted from it. Loss of pay applies only to leave taken beyond the leave allowed to you.`),
+          p('Thank you for your contribution. We look forward to your continued growth with the company.'),
+        ],
+        accept: f.name,
+      };
+    }
     const effective = longDay(now.effectiveFrom);
     const rows = [['Item', 'Current', 'Revised'], ['Yearly CTC', rupees(prevCtc), rupees(now.ctc)], ['Monthly CTC', rupees(prevCtc / 12), rupees(now.ctc / 12)]];
     if (before && grossOf(before) > 0 && grossOf(now) > 0) rows.push(['Monthly gross', rupees(grossOf(before)), rupees(grossOf(now))]);
@@ -247,7 +274,7 @@ function modelOf(kind, f, i) {
       ...base,
       subject: `Subject: Salary appraisal, effective ${effective}`,
       paras: [
-        p(`Based on your performance during ${i.reviewPeriod} and the outcome of your review, we are pleased to inform you that your salary${f.designation ? ` as ${position}` : (position ? ` ${position}` : '')} is revised as follows, with effect from ${effective}.`),
+        p(`Based on your performance during ${i.reviewPeriod} and the outcome of your review, we are pleased to inform you that your salary${asPosition} is revised as follows, with effect from ${effective}.`),
         { table: rows, head: true },
         p('The revised structure is shown in the annexure. Statutory deductions shown on your payslip will reflect the revised pay from the effective date.'),
         p('Thank you for your contribution. We look forward to your continued growth with the company.'),
@@ -344,6 +371,25 @@ async function listFor(employeeId) {
 
 const oneAddress = (v) => /^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$/.test(v);
 
+// The letter into the employee's documents (a newer copy replaces the one TeamLink made before). -> { error } | {}
+async function keep(kind, made, actor) {
+  const meta = KINDS[kind];
+  const f = made.facts;
+  if (meta.exit) return exitLetters.issue(f.exitRecord, meta.exit, actor, { date: made.letterDate }); // files it, audits it, ticks the exit checklist
+  const { fileDocument } = require('./internalOnboarding'); // eslint-disable-line global-require
+  await fileDocument(f.employee.id, meta.docType, made.pdf, made.fileName, actor ? actor.id : null);
+  await remember(f.employee.id, meta.docType, made.letterDate, { ...releaseOf(kind, f), user: actor });
+  await logAudit({ userId: actor ? actor.id : null, action: `${meta.title} generated`, entity: 'Employee', entityId: f.employee.id, toValue: `${f.name} (${f.code})` });
+  return {};
+}
+
+// HR pressed Save to Documents: kept on the file, nothing emailed. -> { state: 'SAVED', fileName } | { state: 'NOT_SAVED', message }
+async function save(employeeId, kind, typed, actor) {
+  const made = await pdfFor(employeeId, kind, typed);
+  const kept = made.error ? made : await keep(kind, made, actor);
+  return kept.error ? { state: 'NOT_SAVED', message: kept.error } : { state: 'SAVED', fileName: made.fileName };
+}
+
 // HR pressed Send: the letter is made fresh, kept in the employee's documents and emailed as a PDF.
 // -> { state: 'SENT', to } | { state: 'NOT_SENT', message }
 async function send(employeeId, kind, typed, actor, { to: typedTo } = {}) {
@@ -360,15 +406,8 @@ async function send(employeeId, kind, typed, actor, { to: typedTo } = {}) {
   if (!oneAddress(to)) return no('There is no email address on this employee’s record. Type one, or add it to the record.');
   if (/\b(zz)?test\b|^zz/i.test(f.name)) return no('A test person is never mailed.');
 
-  if (meta.exit) {
-    const filed = await exitLetters.issue(f.exitRecord, meta.exit, actor, { date: made.letterDate }); // files it, audits it, ticks the exit checklist
-    if (filed.error) return no(filed.error);
-  } else {
-    const { fileDocument } = require('./internalOnboarding'); // eslint-disable-line global-require
-    await fileDocument(f.employee.id, meta.docType, made.pdf, made.fileName, actor ? actor.id : null);
-    await remember(f.employee.id, meta.docType, made.letterDate, { ...releaseOf(kind, f), user: actor });
-    await logAudit({ userId: actor ? actor.id : null, action: `${meta.title} generated`, entity: 'Employee', entityId: f.employee.id, toValue: `${f.name} (${f.code})` });
-  }
+  const kept = await keep(kind, made, actor);
+  if (kept.error) return no(kept.error);
 
   const text = [`Dear ${f.first},`, '', ending(`Please find attached your ${meta.title} from ${f.company.name}`), '', 'If you have any question, just reply to this email.', '', 'Regards,', `HR, ${f.company.name}`].join('\n');
   const out = await require('./mailer').sendMail({ // eslint-disable-line global-require
@@ -401,4 +440,4 @@ async function ownAppointment(employeeId) {
   return why ? { why } : { facts };
 }
 
-module.exports = { ownAppointment, KINDS, SETTINGS_KEY, PAY_LETTER_TYPES, factsFor, recordBlocker, inputBlocker, modelOf, endOfMonths, pdfFor, listFor, send, sendEnabled, payLetterHidden };
+module.exports = { ownAppointment, KINDS, SETTINGS_KEY, PAY_LETTER_TYPES, factsFor, recordBlocker, inputBlocker, modelOf, endOfMonths, pdfFor, listFor, save, send, sendEnabled, payLetterHidden };

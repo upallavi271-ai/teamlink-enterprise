@@ -5,8 +5,8 @@ import api from '../api';
 // HR letters on an employee's file (2026-11-26): appointment, experience,
 // relieving, appraisal and internship letters, filled with the employee's own
 // details. HR opens a letter, types the few things the record does not hold,
-// previews the PDF and presses Send. Nothing sends by itself, and Send stays
-// off until the sending address is set. The server decides who sees this (HR
+// previews the PDF, then saves it to Documents or presses Send. Nothing sends
+// by itself, and Send stays off until the sending address is set. The server decides who sees this (HR
 // desk only: anyone else gets 403 and sees nothing). backend/src/utils/hrLetters.js
 // ---------------------------------------------------------------------------
 
@@ -47,6 +47,18 @@ export default function HrLetters({ employeeId, onSent }) {
     } finally { setBusy(''); }
   }
 
+  async function save(l) {
+    setError(''); setNotice(''); setBusy(`${l.key}:save`);
+    try {
+      const res = await api.post(`/hr-letters/${employeeId}/${l.key}/save`, { fields: fieldsOf(l) });
+      setNotice(`${l.title}: ${res.data?.message || 'Saved to Documents.'}`);
+      load();
+      if (onSent) onSent();
+    } catch (err) {
+      setError(await errorOf(err, 'The letter could not be saved.'));
+    } finally { setBusy(''); }
+  }
+
   async function send(l) {
     // eslint-disable-next-line no-alert
     const address = prompt(`Send the ${l.title} to which email address?\n\n(One address. The one from the record is filled in.)`, l.emailTo || '');
@@ -70,7 +82,7 @@ export default function HrLetters({ employeeId, onSent }) {
     <div style={{ marginBottom: 12, border: '1px solid var(--border, #e5e7eb)', borderRadius: 8, padding: '8px 10px' }}>
       <b>HR letters</b>
       <div className="small-muted" style={{ marginBottom: 6 }}>
-        Filled from this employee’s record. Preview first; nothing is sent until you press Send.
+        Filled from this employee’s record. Preview first; nothing is sent until you press Send. A saved letter is also seen by the employee in their own login.
         {!data.sendOn && <> <b>Sending is switched off</b> until the sending address is set.</>}
       </div>
       {error && <div className="error-text" style={{ marginBottom: 6 }}>{error}</div>}
@@ -99,6 +111,7 @@ export default function HrLetters({ employeeId, onSent }) {
               ))}
               <div style={{ display: 'flex', gap: 8 }}>
                 <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => preview(l)}>{busy === `${l.key}:preview` ? 'Making…' : 'Preview'}</button>
+                <button type="button" className="btn btn-sm" disabled={!!busy} onClick={() => save(l)}>{busy === `${l.key}:save` ? 'Saving…' : 'Save to Documents'}</button>
                 <button type="button" className="btn btn-sm btn-primary" disabled={!!busy || !data.sendOn} title={data.sendOn ? '' : 'Sending is switched off'} onClick={() => send(l)}>{busy === `${l.key}:send` ? 'Sending…' : 'Send'}</button>
               </div>
             </div>
