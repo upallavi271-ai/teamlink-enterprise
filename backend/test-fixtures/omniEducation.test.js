@@ -905,6 +905,11 @@ console.log('omniEducation: all passed');
   const after = await say('ok sir');
   assert.match(after.reply, /careers\?ref=/); assert.ok(after.trusted.some((u) => /careers\?ref=/.test(u)));
   console.log('omniEducation portal link: passed');
+(async () => { // other fields are named only when they ask (founder 2026-12-16)
+  const E = require('../src/omniwa/education');
+  const r = await E.reply({}, 'any other fields?', { state: null, history: [] });
+  require('assert').match(r.reply, /Medical and IT/);
+})().catch((e) => { console.error(e); process.exit(1); });
 { // a city in a job title never picks that job (founder 2026-12-16: a teaching candidate asking for Banglore was given a nurse job)
   const { pickRole } = require('../src/omniwa/educationLong');
   const J = require('../src/omniwa/educationJobs');

@@ -91,6 +91,9 @@ const noted = (te) => (te ? 'Sare andi, note chesamu. Next step gurinchi maa tea
 const THANKS = /^\s*((ok|okay|okk+|sare|sari)[\s,.!]*)?(thank\s*you|thanks|thank\s*u|thanku|tq|ty|dhanyavadalu)(\s+(so much|very much|sir|madam|mam|andi))*\s*[.!👍🙏]*\s*$/i;
 const RESUME_JOBS = /\b(resume|cv|profile)\b[^?\n]{0,60}\b(suit\w*|match\w*|jobs?|openings?|positions?|vacanc\w*)\b|\b(suitable|matching|relevant)\s+(jobs?|openings?|positions?|roles?)\b/i;
 // ---- spec "360 AI Recruitment Agent" (2026-12-09), section 19: the candidate's own job intent leads ----------------------------------------------------------
+const OTHER_FIELDS = /\b(other|another|different|vere|inka)\b[^.?!\n]{0,20}\b(fields?|industr\w*|sectors?|departments?|domains?)\b|\b(which|what)\b[^.?!\n]{0,15}\b(fields|industries|sectors)\b|\bvere (jobs?|openings?)\b|\b(other than|apart from) teaching\b/i;
+// they have asked for a field that is not teaching (their own words put them there)
+const otherField = (st) => !!st && ((!!(st.answers && st.answers.dept) && st.answers.dept !== 'Education') || st.teachPref === 'NOT_INTERESTED');
 const DEPT_OF = { Medical: 'Medical', 'Non IT Medical': 'Medical', Manufacturing: 'Manufacturing', IT: 'IT' };
 const NO_TEACHING = /\b(no|not|don'?t|do not|never)\b[^.?!\n]{0,20}\b(teaching|faculty|professor|lecturer|teacher)\b|\bonly\s+(doctors?|it|medical|pharma\w*|non[- ]?it|software|manufacturing|production|nursing|banking|finance|sales|marketing)\b/i;
 const TEACH_WORDS = /professor|faculty|lecturer|teacher|\bhod\b/i;
@@ -465,6 +468,12 @@ async function replyOnce(conv, input, deps) {
   const moved = Lane.follow(input, deps.state);
   if (moved) { deps = { ...deps, state: moved }; if (deps.save) await deps.save(moved); }
   // a missing certificate or a long notice period gets its own short follow-up first (founder's SOP 2026-12-11)
+  // "any other fields / industries?": only when they ask are the other fields named (founder 2026-12-16: "talk about education only")
+  if (OTHER_FIELDS.test(String(input || ''))) {
+    const sp = TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te);
+    return { ctx: { links: [], handoff: null, notInterested: false, facts: [] }, calls: [], written: true,
+      reply: (sp ? 'Teaching tho paatu Medical, IT / Software requirements ki kooda hiring chestamu andi. Meeku ye field lo interest undi?' : 'Apart from teaching, we also hire for Medical and IT / Software requirements. Which field are you interested in?') };
+  }
   const sop = await require('./educationSop').sopReply(input, deps); // eslint-disable-line global-require
   if (sop) return sop;
   // the job being talked about is answered from its ATS row, whatever message we had sent them (founder 2026-12-11)
@@ -889,8 +898,9 @@ async function answer(conv, typed, deps) {
     const a = step.state.answers;
     const words = `${a.qualification || ''} ${a.field || ''}`;
     const wanted = Jobs.placeOf(a.preferred);
-    const near = wanted ? await findJobs(words, '', wanted).catch(() => null) : null;
-    const found = near || await findJobs(words, a.preferred || '').catch(() => null);
+    const asked = otherField(step.state) ? words : '';
+    const near = wanted ? await findJobs(asked, words, wanted).catch(() => null) : null;
+    const found = near || await findJobs(asked, `${words} ${a.preferred || ''}`).catch(() => null);
     const state = found ? { ...step.state, key: 'interview', done: false } : step.state;
     if (deps.save) await deps.save(state);
     ctx.handoff = step.handoff;
@@ -905,7 +915,7 @@ ${found.list}${Flow.again(state)}` : '';
   }
   // their qualification is in (founder 2026-12-07): the openings that match it, from the ATS, before the next question; nothing is shown when none matches
   if (step && deps.state && deps.state.key === 'qualification' && step.state.key !== 'qualification' && step.state.answers.qualification && !step.search && !step.showOpen) {
-    const found = await findJobs(step.state.answers.qualification, '').catch(() => null);
+    const found = await findJobs(otherField(step.state) ? step.state.answers.qualification : '', step.state.answers.qualification).catch(() => null);
     // judged by the qualification they have just given, not by what we knew before it (2026-12-11: B.Tech was shown "Assistant professor" posts as a match)
     const q = String(step.state.answers.qualification);
     const given = profileOf(q, '', NO_PG.test(q) || (UG_DEGREE.test(q) && !PG_DEGREE.test(q)));

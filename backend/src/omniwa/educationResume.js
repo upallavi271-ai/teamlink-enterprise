@@ -89,7 +89,10 @@ async function onFile(conv, media, deps = {}) {
         const cfg = await C.forNumber(await C.read(), now.numberId);
         if (!cfg.enabled || cfg.numberOff || (cfg.testNumbers.length && !cfg.testNumbers.includes(now.e164))) return;
         const te = !!(mem.edu && mem.edu.te);
-        const jobs = await suitableJobs(candidate.id, deps);
+        // teaching openings only, unless they have asked for another field (founder 2026-12-16)
+        const st = (mem.edu) || {};
+        const other = (!!(st.answers && st.answers.dept) && st.answers.dept !== 'Education') || st.teachPref === 'NOT_INTERESTED';
+        const jobs = await suitableJobs(candidate.id, other ? deps : { ...deps, departments: ['Education'] });
         if (!jobs) return;
         await A.sendText({ ...now, candidateId: now.candidateId || candidate.id }, jobsText(jobs, te));
         log(`${tail4(conv.e164)}: ${jobs.rows.length} matching openings sent`);
@@ -116,7 +119,7 @@ async function suitableJobs(candidateId, deps = {}) {
   if (!c || !r || !String(r.text || '').trim()) return null;
   let parsed = null; try { parsed = r.parsed ? JSON.parse(r.parsed) : null; } catch { parsed = null; }
   const { REQUIREMENT_LIVE_STATUSES } = require('../utils/atsVocab'); // eslint-disable-line global-require
-  const reqs = await prisma.requirement.findMany({ where: { status: { in: REQUIREMENT_LIVE_STATUSES }, internal: false }, include: { client: { select: { location: true } } }, orderBy: { createdAt: 'desc' }, take: 400 });
+  const reqs = await prisma.requirement.findMany({ where: { status: { in: REQUIREMENT_LIVE_STATUSES }, internal: false, ...(deps.departments ? { department: { in: deps.departments } } : {}) }, include: { client: { select: { location: true } } }, orderBy: { createdAt: 'desc' }, take: 400 });
   const seen = new Set();
   // the Fit % alone is high for almost every job with no skills typed: the job's own subject must be in the resume too (omniwa/educationFit.js)
   const { relevant } = require('./educationFit'); // eslint-disable-line global-require
