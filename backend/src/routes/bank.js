@@ -1,4 +1,5 @@
 const express = require('express');
+const { handName } = require('../utils/handNames');
 const prisma = require('../db');
 const { requireAuth, requirePerm, requireProduct } = require('../middleware/auth');
 const { logAudit } = require('../utils/audit');
@@ -3400,10 +3401,17 @@ router.get('/hand-loans', async (req, res) => {
   txns.forEach((t) => {
     if (t.excluded || linkedIds.has(t.id) || txnState(t) === 'Ignored') return;
     let name = null; let how = 'filed';
-    if (t.categoryKind === 'hand') name = t.counterparty || 'Name not recorded';
+    // a filed line with no name saved: the name the bank wrote in the narration (founder 2026-12-16)
+    if (t.categoryKind === 'hand') name = t.counterparty || handName(t.description) || 'Name not recorded';
     else if (lineOpen(t, linkedIds)) {
       const g = catzGuess(t, ctx);
       if (g && g.kind === 'hand' && g.party && !/cash deposited/i.test(g.party)) { name = g.party; how = 'guess'; }
+    }
+    // a person on the narration of a line nothing is filed on yet (or only marked a transfer because our own name is on it, as on their RTGS to us):
+    // shown as "not filed yet", which the screen can leave out. A known client or vendor is never taken for a person.
+    if (!name && (!t.categoryKind || t.categoryKind === 'transfer')) {
+      const who = handName(t.description);
+      if (who && !readClient(t.description, ctx.clients, ctx.df) && !ctx.vendors.some((v) => tightName(who).indexOf(tightName(v).slice(0, 8)) >= 0)) { name = who; how = 'guess'; }
     }
     if (!name) return;
     ledger.push({
