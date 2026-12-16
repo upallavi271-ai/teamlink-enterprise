@@ -19,7 +19,11 @@ const group = (rows, keyOf) => {
 
 export default function PersonInOut({ ledger: raw = [], onRemove = null }) {
   // one person, one name (the banks spell them many ways)
-  const ledger = useMemo(() => { const one = oneNamePerPerson(raw.map((r) => r.person)); return raw.map((r) => ({ ...r, spelled: r.person, person: one.get(r.person) || r.person })); }, [raw]);
+  const named = useMemo(() => { const one = oneNamePerPerson(raw.map((r) => r.person)); return raw.map((r) => ({ ...r, spelled: r.person, person: one.get(r.person) || r.person })); }, [raw]);
+  // founder 2026-12-16 ("remove these from hand loan" - Zepto, Usha Foods ...): someone who never gave us money is not a hand loan. Judged on all
+  // dates, so a lender's repayments still show in a month where nothing was received. Nothing is changed in the books.
+  const ledger = useMemo(() => { const lenders = new Set(named.filter((r) => r.dir === 'in' && r.amount > 0).map((r) => r.person)); return named.filter((r) => lenders.has(r.person)); }, [named]);
+  const paidOnly = useMemo(() => new Set(named.map((r) => r.person)).size - new Set(ledger.map((r) => r.person)).size, [named, ledger]);
   const [person, setPerson] = useState('');
   const [month, setMonth] = useState('');
   const [account, setAccount] = useState('');
@@ -68,6 +72,8 @@ export default function PersonInOut({ ledger: raw = [], onRemove = null }) {
         <div className="s6-stat"><div className="s6-label">Cleared so far</div><div className="v">{money2(t.out)}</div></div>
         <div className="s6-stat red"><div className="s6-label">Pending to give</div><div className="v s6-red">{money2(t.pending)}</div></div>
       </div>
+
+      {paidOnly > 0 && <div className="s6-sub" style={{ margin: '0 0 8px' }}>{paidOnly} name{paidOnly === 1 ? '' : 's'} we only paid (never received money from) {paidOnly === 1 ? 'is' : 'are'} not listed.</div>}
 
       <div className="s6-tbl fixed" style={{ maxHeight: 420, overflow: 'auto' }}>
         <table style={{ minWidth: 640 }}>
