@@ -224,9 +224,11 @@ export function OfficeCards({
   // Received from clients (founder 2026-12-16: "received from clients amounts kuda ravali"): ALL the money that came from clients in the period, by the
   // day it came (older invoices too) - the Accounts Dashboard's figure. Hidden when this login may not read it.
   const [recv, setRecv] = useState(null);
+  const [joins, setJoins] = useState(null); // founder 2026-12-17: "candidates joined clients" - who joined, client by client
   useEffect(() => {
     let live = true;
     setRecv(null);
+    setJoins(null);
     // founder 2026-12-16: "56.69 dashboard lo petu": the SAME figure as the Invoices page - each month's own total (payments recorded + bank money on a client's invoice
     // + advances, each bank line once), added up over the period (April of this financial year to today when no dates are set).
     const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
@@ -236,6 +238,20 @@ export function OfficeCards({
         if (!live) return;
         const rows = (reg.data.rows || []).filter((r) => r.status !== 'Cancelled');
         setRecv(monthsReceived(rows, adv.data.lines || [], from || fy, to || today));
+        // joined in the period (joining date): invoiced ones and those the ATS shows joined with no invoice yet; dropped ones left out; each person once
+        const a = from || fy; const b = to || today;
+        const seen = new Set(); const by = new Map();
+        [...rows.map((r) => ({ ...r, name: r.candidateName, billed: true })), ...((reg.data.noInvoice && reg.data.noInvoice.rows) || [])].forEach((r) => {
+          const day = String(r.joiningDate || '').slice(0, 10);
+          if (!day || day < a || day > b || r.leftAfterJoining || /drop|left/i.test(String(r.joiningStatus || ''))) return;
+          const key = r.candidateId || `${r.name}|${r.client}`;
+          if (!r.name || seen.has(key)) return;
+          seen.add(key);
+          const c = by.get(r.client) || { client: r.client, people: [] };
+          c.people.push({ name: r.name, day, billed: !!r.billed });
+          by.set(r.client, c);
+        });
+        setJoins({ total: seen.size, clients: [...by.values()].sort((x, y) => y.people.length - x.people.length || String(x.client).localeCompare(String(y.client))) });
       }).catch(() => { if (live) setRecv(null); });
     return () => { live = false; };
   }, [from, to]);
@@ -279,6 +295,12 @@ export function OfficeCards({
       // founder 2026-12-17: "aa client entha icharu ani kuda undali" - under each month, the clients who paid and how much
       lines: recv.rows.filter((r) => r.received > 0.005).flatMap((r) => [[r.month, money(r.received), true], ...(r.clients || []).map((c) => [`· ${c.name}`, money(c.amount)])]),
       t: 'Money received from clients in this period: the payment entries on invoices plus bank credits not on an invoice yet (loans and transfers are not counted).',
+    }] : []),
+    ...(joins ? [{
+      k: 'joins', l: 'Candidates joined', v: String(joins.total), tone: 'navy', big: true,
+      s: `joined in this period, at ${n(joins.clients.length, 'client')} (by joining date; dropped ones left out)`,
+      lines: joins.clients.flatMap((c) => [[c.client, String(c.people.length), true], ...c.people.map((p) => [`· ${p.name}`, `${p.day}${p.billed ? '' : ' · no invoice yet'}`])]),
+      t: 'Candidates who joined in this period, client by client',
     }] : []),
     { k: 'count', l: 'Entries', v: kpi.count.toLocaleString('en-IN'), s: kpi.count ? `${kpi.withGstCount} with GST` : 'No bills in this view' },
     {
