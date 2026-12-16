@@ -17,7 +17,15 @@ const oneApart = (a, b) => {
   return Math.max(a.length, b.length) - i - j <= 1;
 };
 
+// PEOPLE THE FOUNDER NAMED AS ONE (2026-12-16: "P Vinod aney person okate"): every way the bank writes them shows as this name.
+const KNOWN = [{
+  show: 'P Vinod Kumar',
+  is: (t) => t.some((w) => /^p?vinod/.test(w)) && t.every((w) => /^(p|pendyala|p?vinod(k(u(m(a(r)?)?)?)?)?|k|ku|kum|kuma|kumar)$/.test(w)),
+}];
+const knownAs = (t) => (KNOWN.find((k) => k.is(t)) || {}).show || null;
+
 function sameName(x, y) {
+  const kx = knownAs(x); if (kx && kx === knownAs(y)) return true;
   const a = x.join(''); const b = y.join('');
   if (!a || !b) return false;
   if (a === b) return true;
@@ -52,6 +60,6 @@ export function oneNamePerPerson(names) {
   const best = (a, b) => (b.t.length - a.t.length)
     || (b.t.filter((w) => w.length > 1).join('').length - a.t.filter((w) => w.length > 1).join('').length) || (Number(a.n === a.n.toUpperCase()) - Number(b.n === b.n.toUpperCase())) || a.n.localeCompare(b.n);
   const out = new Map();
-  groups.filter((g) => g.length).forEach((g) => { const shown = [...g].sort(best)[0].n; g.forEach((p) => out.set(p.n, shown)); });
+  groups.filter((g) => g.length).forEach((g) => { const shown = g.map((p) => knownAs(p.t)).find(Boolean) || [...g].sort(best)[0].n; g.forEach((p) => out.set(p.n, shown)); });
   return out;
 }
