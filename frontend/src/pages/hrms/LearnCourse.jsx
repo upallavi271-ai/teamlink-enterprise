@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../../api';
 import { FeatureScreen, PanelPad, EmptyMini } from '../../components/proto.jsx';
 import { SecureVideo, SecureDocument, VIEW_ONLY_NOTE } from './MaterialViewer.jsx';
+import LinkedVideo from './LinkedVideo.jsx';
 import CertificateModal, { downloadCertificate } from './Certificate.jsx';
 
 // ---------------------------------------------------------------------------
@@ -65,7 +66,7 @@ const DOC_TICK_MS = 10000;
 function DocumentPanel({ material, minSeconds, onProgress }) {
   const [seconds, setSeconds] = useState(material.progress.secondsWatched || 0);
   const [pages, setPages] = useState({ pageCount: material.progress.pageCount || 0, pagesViewed: material.progress.pagesViewed || 0 });
-  const [opened, setOpened] = useState(!!material.hasFile || !!material.progress.secondsWatched);
+  const [opened, setOpened] = useState(!!material.hasFile || !!material.embed || !!material.progress.secondsWatched);
   const pending = useRef(0);
   const pagesRef = useRef(pages);
   const onProgressRef = useRef(onProgress);
@@ -95,7 +96,7 @@ function DocumentPanel({ material, minSeconds, onProgress }) {
   useEffect(() => {
     if (done || !opened) return undefined;
     const tick = setInterval(() => {
-      if (material.hasFile && document.visibilityState !== 'visible') return;
+      if ((material.hasFile || material.embed) && document.visibilityState !== 'visible') return;
       pending.current += 1;
       setSeconds((s) => s + 1);
     }, 1000);
@@ -107,7 +108,7 @@ function DocumentPanel({ material, minSeconds, onProgress }) {
       clearInterval(send);
       report().then((res) => { if (res && onProgressRef.current) onProgressRef.current(res.data); }).catch(() => {});
     };
-  }, [material.id, material.hasFile, done, opened, report]);
+  }, [material.id, material.hasFile, material.embed, done, opened, report]);
 
   // The minimum open time reached, or the last page seen: report at once so
   // the material completes without waiting for the next tick.
@@ -129,7 +130,9 @@ function DocumentPanel({ material, minSeconds, onProgress }) {
 
   return (
     <div>
-      {!material.hasFile ? (
+      {material.embed ? (
+        <LinkedVideo material={material} />
+      ) : !material.hasFile ? (
         <div className="notice">
           <span>
             This material is an external page.{' '}
@@ -550,11 +553,20 @@ export default function LearnCourse({ courseId, onBack }) {
                     onProgress={onProgress}
                   />
                 )}
-                {current.kind === 'Video' && !current.hasFile && <div className="small-muted">This video has no file attached.</div>}
+                {current.kind === 'Video' && current.embed && (
+                  <LinkedVideo
+                    key={current.id}
+                    material={current}
+                    startAt={current.progress.lastPosition}
+                    track
+                    onProgress={onProgress}
+                  />
+                )}
+                {current.kind === 'Video' && !current.hasFile && !current.embed && <div className="small-muted">This video has no file attached.</div>}
                 {current.kind !== 'Video' && (
                   <DocumentPanel key={current.id} material={current} minSeconds={data.docMinSeconds} onProgress={onProgress} />
                 )}
-                <div className="cell-muted" style={{ fontSize: 11, marginTop: 10 }}>{VIEW_ONLY_NOTE}</div>
+                {!current.embed && <div className="cell-muted" style={{ fontSize: 11, marginTop: 10 }}>{VIEW_ONLY_NOTE}</div>}
               </>
             )}
 

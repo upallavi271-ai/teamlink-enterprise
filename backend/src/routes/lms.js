@@ -30,6 +30,7 @@ const { requireAuth, requirePerm, can } = require('../middleware/auth');
 const { logAudit } = require('../utils/audit');
 const attachments = require('../utils/attachments');
 const media = require('../utils/lmsMedia');
+const { videoLink, isTrackableVideo } = require('../utils/lmsLinks');
 const { renderCertificate } = require('../utils/certificatePdf');
 const { employeeWhere, scopeOf, matches, hrmsGlobal } = require('../utils/scope');
 const { resolveIdentity } = require('../utils/identity');
@@ -256,6 +257,8 @@ const inMyDepartment = (a, me) => !(a && a.source === 'Department' && a.departme
 // a Video only when it is a video file, otherwise a Document - whatever the Kind column says; only a link keeps its chosen kind.
 function materialKind(m) {
   if (m.storedPath) return media.kindForMime(m.mimeType);
+  // A link is a Video only when its player can report what was watched (YouTube).
+  if (m.kind === 'Video') return isTrackableVideo(m.url) ? 'Video' : 'Link';
   if (m.kind && ['Video', 'Document', 'Link'].includes(m.kind)) return m.kind;
   return 'Link';
 }
@@ -658,6 +661,7 @@ router.get('/my/courses/:id', VIEW, async (req, res) => {
         hasFile: !!m.storedPath,
         // A Link has nothing to protect — it is somebody else's page.
         url: !m.storedPath ? m.url : null,
+        embed: m.storedPath ? null : videoLink(m.url), // plays inside the course screen
         progress: {
           secondsWatched: p ? p.secondsWatched : 0,
           lastPosition: p ? p.lastPosition : 0,
@@ -1357,6 +1361,7 @@ router.get('/courses/:id/manage', MANAGE, EDIT_COURSE(byCourseParam), async (req
       // A stored file is opened through a view token, never a bare URL; a
       // link opens as it is.
       href: m.storedPath ? null : m.url,
+      embed: m.storedPath ? null : videoLink(m.url),
     })),
     questions: questions.map(bankQuestion),
     canDeleteAllQuestions: mayDeleteAllQuestions(req.user),
@@ -1429,7 +1434,7 @@ function requiredOf(raw) {
 function publicMaterial(m) {
   if (!m) return m;
   const { storedPath, ...rest } = m;
-  return { ...rest, kind: materialKind(m), hasFile: !!storedPath };
+  return { ...rest, kind: materialKind(m), hasFile: !!storedPath, embed: storedPath ? null : videoLink(rest.url) };
 }
 
 // UPLOAD APPROVAL (founder, 2026-10-24: "whatever TLs or HR upload in LMS takes approvals hierarchy-wise, up to the Super Admin").
@@ -1469,7 +1474,8 @@ router.post('/courses/:id/materials', MANAGE, EDIT_COURSE(byCourseParam), async 
     const created = await prisma.courseMaterial.create({
       data: {
         courseId: course.id, title: String(title).slice(0, 200), url: String(url).trim().slice(0, 2000),
-        uploadedBy: req.user.name || null, kind: kindOf(kind, 'Link'), required: requiredOf(required),
+        uploadedBy: req.user.name || null, required: requiredOf(required),
+        kind: materialKind({ url: String(url).trim(), kind: kindOf(kind, isTrackableVideo(url) ? 'Video' : 'Link') }),
         approvalStatus: hold ? 'Pending' : 'Approved',
       },
     });
@@ -1605,7 +1611,7 @@ router.patch('/materials/:id', MANAGE, EDIT_COURSE(byMaterialParam), async (req,
     if (!['Video', 'Document', 'Link'].includes(b.kind)) return res.status(400).json({ error: 'kind must be Video, Document or Link' });
     // A link cannot be played or streamed; a file cannot be "a link".
     if (b.kind === 'Link' && m.storedPath) return res.status(400).json({ error: 'An uploaded file cannot be a Link' });
-    if (b.kind !== 'Link' && !m.storedPath && b.kind === 'Video') return res.status(400).json({ error: 'Only an uploaded video file can be a Video' });
+    if (b.kind === 'Video' && !m.storedPath && !isTrackableVideo(m.url)) return res.status(400).json({ error: 'Only an uploaded video file or a YouTube link can be a Video' });
     if (m.storedPath && b.kind !== media.kindForMime(m.mimeType)) {
       return res.status(400).json({ error: media.kindForMime(m.mimeType) === 'Video' ? 'This file is a video, so it stays a Video.' : 'This file is a document (for example a PDF), not a video, so it stays a Document. To show a video here, add the video file with "Add video".' });
     }

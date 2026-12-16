@@ -3,6 +3,7 @@ import api from '../../api';
 import { PanelPad, EmptyMini, Modal } from '../../components/proto.jsx';
 import Combo from '../../components/Combo.jsx';
 import { SecureVideo, SecureDocument, VIEW_ONLY_NOTE } from './MaterialViewer.jsx';
+import LinkedVideo from './LinkedVideo.jsx';
 import CertificateModal from './Certificate.jsx';
 import PeopleFilterBar, { OPENING_PEOPLE_FILTERS, peopleMatches, peopleOptions } from '../../components/PeopleFilterBar.jsx';
 import EmployeeStatusTag, { HiddenLeftNote } from '../../components/EmployeeStatusTag.jsx';
@@ -557,10 +558,11 @@ export function AssignModal({ courseId, onClose, onDone }) {
 function MaterialPreview({ material, onClose }) {
   return (
     <Modal title={material.title} onClose={onClose} wide>
-      {material.kind === 'Video'
-        ? <SecureVideo material={material} />
-        : <SecureDocument material={material} />}
-      <div className="small-muted" style={{ marginTop: 8 }}>{VIEW_ONLY_NOTE}</div>
+      {material.embed ? <LinkedVideo material={material} />
+        : material.kind === 'Video'
+          ? <SecureVideo material={material} />
+          : <SecureDocument material={material} />}
+      {!material.embed && <div className="small-muted" style={{ marginTop: 8 }}>{VIEW_ONLY_NOTE}</div>}
     </Modal>
   );
 }
@@ -733,7 +735,7 @@ export default function CourseManage({ courseId, onBack }) {
     if (!/^https?:\/\//i.test(link.trim())) { setError('Paste a full link that starts with http:// or https://'); return; }
     setBusy(true);
     try {
-      const res = await api.post(`/lms/courses/${courseId}/materials`, { title: title.trim() || link.trim(), url: link.trim(), kind: 'Link', required });
+      const res = await api.post(`/lms/courses/${courseId}/materials`, { title: title.trim() || link.trim(), url: link.trim(), required });
       setTitle(''); setLink('');
       setNote(res.data && res.data.pendingApproval
         ? 'Saved. The link is waiting for approval — learners see it after the last approver (the Super Admin) approves.'
@@ -868,7 +870,7 @@ export default function CourseManage({ courseId, onBack }) {
                       <button className="btn btn-sm" onClick={() => setModal({ chainMaterial: m.id })}>Approval Chain</button>
                     </>
                   )}
-                  {m.hasFile
+                  {m.hasFile || m.embed
                     ? <button className="btn btn-sm" onClick={() => setModal({ preview: m })}>View</button>
                     : <a className="btn btn-sm" href={m.href} target="_blank" rel="noreferrer noopener">Open Link</a>}
                   <button className="btn btn-sm btn-ghost" onClick={() => setModal({ removeMaterial: m })}>Remove</button>
@@ -879,7 +881,7 @@ export default function CourseManage({ courseId, onBack }) {
                     <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                       Kind
                       <Combo value={m.kind} style={{ width: 'auto', minHeight: 28, padding: '2px 6px' }} onChange={(e) => updateMaterial(m, { kind: e.target.value })}>
-                        {['Link', 'Document'].map((k) => <option key={k} value={k}>{k}</option>)}
+                        {[...(m.embed?.provider === 'youtube' ? ['Video'] : []), 'Link', 'Document'].map((k) => <option key={k} value={k}>{k}</option>)}
                       </Combo>
                     </label>
                   )}
@@ -906,7 +908,7 @@ export default function CourseManage({ courseId, onBack }) {
               onChange={(e) => setTitle(e.target.value)}
             />
             <input
-              placeholder="…or paste a link (https://…)"
+              placeholder="…or paste a YouTube / Drive link"
               value={link}
               onChange={(e) => setLink(e.target.value)}
             />
@@ -919,6 +921,8 @@ export default function CourseManage({ courseId, onBack }) {
           {note && <div className="small-muted" style={{ marginTop: 6, color: '#15803d' }}>{note}</div>}
           <div className="small-muted" style={{ marginTop: 6 }}>
             PDFs, Word, PowerPoint, Excel, pictures, text and videos open inside the app only (view-only, never downloaded). Word, PowerPoint and Excel are shown as PDF.
+            <br />
+            Video links play here without uploading: YouTube as Unlisted, Google Drive as Anyone with the link.
           </div>
         </PanelPad>
 
