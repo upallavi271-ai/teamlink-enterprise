@@ -276,7 +276,8 @@ export function OfficeCards({
     ...(recv ? [{
       k: 'recv', l: 'Received from clients', v: money(recv.total), tone: 'green', big: true,
       s: 'every month\'s own total added up (the amount shown at the top of Invoices for each month): payments recorded + bank money on a client\'s invoice + advances',
-      lines: recv.rows.filter((r) => r.received > 0.005).map((r) => [r.month, money(r.received)]),
+      // founder 2026-12-17: "aa client entha icharu ani kuda undali" - under each month, the clients who paid and how much
+      lines: recv.rows.filter((r) => r.received > 0.005).flatMap((r) => [[r.month, money(r.received), true], ...(r.clients || []).map((c) => [`· ${c.name}`, money(c.amount)])]),
       t: 'Money received from clients in this period: the payment entries on invoices plus bank credits not on an invoice yet (loans and transfers are not counted).',
     }] : []),
     { k: 'count', l: 'Entries', v: kpi.count.toLocaleString('en-IN'), s: kpi.count ? `${kpi.withGstCount} with GST` : 'No bills in this view' },

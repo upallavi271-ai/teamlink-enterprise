@@ -97,7 +97,8 @@ export function monthsReceived(rows, advances, from, to) {
   const endKey = String(to).slice(0, 7);
   while (y && m && `${y}-${String(m).padStart(2, '0')}` <= endKey && out.length < 120) {
     const key = `${y}-${String(m).padStart(2, '0')}`;
-    out.push({ month: key, received: monthCalc(rows, advances, key).total });
+    const calc = monthCalc(rows, advances, key);
+    out.push({ month: key, received: calc.total, clients: calc.clients.map((c) => ({ name: c.name, amount: Math.round(c.amount * 100) / 100 })).filter((c) => c.amount > 0.005) });
     m += 1; if (m > 12) { m = 1; y += 1; }
   }
   return { rows: out, total: Math.round(out.reduce((x, r) => x + r.received, 0) * 100) / 100 };
