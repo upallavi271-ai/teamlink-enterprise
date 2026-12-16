@@ -13,6 +13,18 @@ async function isMfgNumber(numberId) {
   return (rows || []).some((a) => a.kind === 'DEPARTMENT' && String(a.refId).trim().toLowerCase() === 'manufacturing');
 }
 
+const TEST_KEY = 'omni.wa.manufacturingTestPhones';
+/** While the founder tries the bot: with phones listed here, nobody else is answered on a manufacturing number. No list = everybody. Other numbers: always true. */
+async function allowed(conv, deps = {}) {
+  try {
+    if (!(await (deps.isNumber || isMfgNumber)(conv.numberId))) return true;
+    const prisma = deps.prisma || require('../db'); // eslint-disable-line global-require
+    const row = await prisma.appSetting.findUnique({ where: { key: TEST_KEY } });
+    const list = JSON.parse((row && row.value) || '[]');
+    return !list.length || list.some((p) => String(conv.e164 || '').endsWith(String(p)));
+  } catch (e) { log(`test list not read: ${e.message}`); return false; }
+}
+
 /** This bot answers only chats about this job (or about no job), and only while it is open. */
 async function handles(conv, deps = {}) {
   if (conv.requirementId && conv.requirementId !== JOB.requirementId) return false;
@@ -295,6 +307,8 @@ async function onFile(conv, media, deps = {}) {
   try {
     const { isResume, fieldsOf, PORTAL_SOURCE } = require('./educationResume'); // eslint-disable-line global-require -- the same file checks; nothing there changes
     if (!conv || !isResume(media) || !(await handles(conv, deps))) return { saved: false };
+    // only somebody this bot has been talking to: a file from another campaign on the same number is not an application for this job
+    if (!String(conv.collected || '').includes('"mfg":') || !(await allowed(conv, deps))) return { saved: false };
     const prisma = deps.prisma || require('../db'); // eslint-disable-line global-require
     const save = deps.saveCandidate || require('./candidateForm').saveForWhatsApp; // eslint-disable-line global-require
     const { candidate } = await save({ candidateId: conv.candidateId || null, e164: conv.e164, fields: fieldsOf(conv, {}), source: PORTAL_SOURCE, mode: 'fill', extraCreate: { sourceCampaign: 'WhatsApp Manufacturing chat' } });
@@ -313,4 +327,4 @@ async function onFile(conv, media, deps = {}) {
   }
 }
 
-module.exports = { reply, handles, isMfgNumber, onFile };
+module.exports = { reply, handles, isMfgNumber, onFile, allowed };

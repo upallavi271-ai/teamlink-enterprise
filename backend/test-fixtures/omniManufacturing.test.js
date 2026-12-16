@@ -72,6 +72,13 @@ const chat = () => {
   assert.strictEqual(await M.handles({ numberId: 'edu' }, mfg), false);
   assert.strictEqual(await M.handles({ numberId: 'm', requirementId: 'other' }, mfg), false);
   assert.strictEqual(await M.handles({ numberId: 'm', requirementId: JOB.requirementId }, { ...mfg, prisma: prisma('CLOSED') }), false);
+  // the trial list: only those phones on a manufacturing number; other numbers are not touched
+  const list = (v) => ({ isNumber: mfg.isNumber, prisma: { appSetting: { findUnique: async () => (v ? { value: v } : null) } } });
+  const phones = list(JSON.stringify(['9959096222']));
+  assert.strictEqual(await M.allowed({ numberId: 'm', e164: '919959096222' }, phones), true);
+  assert.strictEqual(await M.allowed({ numberId: 'm', e164: '919000000000' }, phones), false);
+  assert.strictEqual(await M.allowed({ numberId: 'edu', e164: '919000000000' }, phones), true);
+  assert.strictEqual(await M.allowed({ numberId: 'm', e164: '919000000000' }, list(null)), true);
   console.log('omniManufacturing: all passed');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
