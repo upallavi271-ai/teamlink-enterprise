@@ -45,7 +45,7 @@ export default function Summary({ s, peopleFilter, invoices = [], bills = [], fr
       </div>
       {/* founder 2026-12-16: "tabs paina click chesthe aa list ravali, ravatledu" - the list opens right under the links, not far below the cards */}
       {drill && <div style={{ margin: '0 0 12px' }}><DrillPanel drill={drill} onClose={() => setDrill(null)} /></div>}
-      {facts && facts.recon && facts.kpi && <OfficeCards plain kpi={facts.kpi} recon={facts.recon} f={{}} setF={() => {}} from={from || ''} to={to || ''} />}
+      {facts && facts.recon && facts.kpi && <OfficeCards plain bills={facts.bills} kpi={facts.kpi} recon={facts.recon} f={{}} setF={() => {}} from={from || ''} to={to || ''} />}
       {!facts && <div className="small-muted">Loading…</div>}
       {facts && facts.failed && <div className="small-muted">The money cards could not be loaded - reload the page.</div>}
       <div className="acd-cards">

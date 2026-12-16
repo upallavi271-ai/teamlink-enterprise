@@ -218,7 +218,7 @@ function BalanceCard({
 }
 
 export function OfficeCards({
-  kpi, recon, balances, canManage, onSaveBalance, f, setF, onJump, from, to, plain,
+  kpi, recon, balances, canManage, onSaveBalance, f, setF, onJump, from, to, plain, bills,
 }) {
   const pnl = usePnl(from || '', to || '');
   // Received from clients (founder 2026-12-16: "received from clients amounts kuda ravali"): ALL the money that came from clients in the period, by the
@@ -259,6 +259,8 @@ export function OfficeCards({
   const [cashList, setCashList] = useState(false);
   if (!kpi || !recon) return <div className="small-muted"><span className="oe-spin oe-spin-sm" aria-hidden="true" /> Loading…</div>;
   const n = (c, w) => `${c} ${w}${c === 1 ? '' : 's'}`;
+  // each bill under the GST / TDS card: what was paid to it, and when
+  const billLines = (list, key, label) => (list || []).map((b) => [`· ${b.date} ${b.who} (${b.code})`, `${label} ${money(b[key])} · ${b.paid ? `paid ${money(b.net)}${b.paidOn ? ` on ${String(b.paidOn).slice(0, 10)}` : ''}` : `NOT paid (${money(b.net)})`}`]);
   const show = (patch) => { setF({ ...f, ...patch }); if (onJump) onJump(); };
   const o = recon.outward; const p = recon.position;
   // Founder 2026-11-30: GST to pay is on the INVOICES RAISED (due even before the client pays), less ALL the GST on vendor
@@ -318,7 +320,7 @@ export function OfficeCards({
       t: 'GST we charged clients on the invoices of this period (from Invoices; only the period filter applies)',
       split: true,
     },
-    { k: 'gstout', l: 'GST paid to vendors', v: money(kpi.gst), s: `on ${n(kpi.withGstCount, 'bill')}`, tone: 'gold', go: kpi.withGstCount ? () => show({ gst: 'with' }) : null },
+    { k: 'gstout', l: 'GST paid to vendors', v: money(kpi.gst), s: `on ${n(kpi.withGstCount, 'bill')}`, tone: 'gold', big: true, lines: billLines(bills && bills.gst, 'gst', 'GST'), go: kpi.withGstCount ? () => show({ gst: 'with' }) : null },
     {
       // Founder 2026-11-30: one figure - what we have to pay Government (clients' GST less vendors' GST), never below zero.
       k: 'payable', l: 'GST to pay to government', v: money(Math.max(0, payNow)), tone: credit ? 'green' : 'red',
@@ -340,7 +342,7 @@ export function OfficeCards({
       t: 'Money clients paid in cash on these invoices, and the GST inside it. Receipts with payment mode Cash, or linked to a cash deposit line of the statement, are read as cash; every other receipt is read as bank.',
       go: (o.cashReceived || 0) > 0.5 ? () => setCashList(true) : null,
     },
-    { k: 'tds', l: 'TDS we cut from vendors', v: money(kpi.tds), s: kpi.tdsCount ? `on ${n(kpi.tdsCount, 'bill')} · from vendors, not clients` : 'No TDS cut from vendors', t: 'TDS we held back from vendors and pay to the government for them' },
+    { k: 'tds', l: 'TDS we cut from vendors', v: money(kpi.tds), s: kpi.tdsCount ? `on ${n(kpi.tdsCount, 'bill')} · from vendors, not clients` : 'No TDS cut from vendors', t: 'TDS we held back from vendors and pay to the government for them', big: true, lines: billLines(bills && bills.tds, 'tds', 'TDS') },
   ];
   // plain = shown on another screen (Accounts dashboard): the very same cards, but nothing here jumps to the Office table
   const items = plain ? items0.map((x) => (x.k === 'cash' || x.split ? x : { ...x, go: null })) : items0;

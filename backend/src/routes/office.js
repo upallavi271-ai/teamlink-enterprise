@@ -1285,6 +1285,14 @@ function ledgerTotals(list) {
   };
 }
 
+function billsBehind(list) {
+  const pick = (test) => list.filter(test).map((r) => ({
+    code: r.expenseCode, who: r.vendor || r.category, date: r.expenseDate, gst: r.gst, tds: r.tds, net: r.net,
+    paid: PAID_LIKE.includes(r.approvalStatus), paidOn: r.payDay || r.paymentDate || null, mode: r.paymentMode || null,
+  })).sort((x, y) => String(y.date).localeCompare(String(x.date))).slice(0, 300);
+  return { gst: pick((r) => r.gst > 0.5), tds: pick((r) => r.tds > 0.5) };
+}
+
 // The list filters as one set of tests, so a facet can be counted against all
 // the OTHER filters (the cascading-filter rule) and /overview can apply the
 // very same set to its bills.
@@ -2067,6 +2075,9 @@ router.get('/overview', async (req, res) => {
     ...facts,
     // founder 2026-12-07: in the split view the cards carry each yearly bill's share of the months, as the table does
     kpi: ledgerTotals(String(req.query.repeats || '') === 'NotYearly' && range.from && range.to && !range.all
+      ? scope.inPeriod.concat(yearlyShares(scope.all, lf.tests, range.from, range.to)) : kpiRows),
+    // founder 2026-12-17: "aa bills ki pay cesam kuda ravali" - the bills behind the GST paid to vendors / TDS we cut cards, with whether and when each was paid
+    bills: billsBehind(String(req.query.repeats || '') === 'NotYearly' && range.from && range.to && !range.all
       ? scope.inPeriod.concat(yearlyShares(scope.all, lf.tests, range.from, range.to)) : kpiRows),
     statutory: CAL_DUE,
   });
