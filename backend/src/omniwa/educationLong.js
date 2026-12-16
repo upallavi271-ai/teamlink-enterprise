@@ -27,7 +27,8 @@ function pickRole(text, rows) {
   let best = null;
   for (const r of rows || []) {
     const words = [...new Set(norm(r.title).split(' ').filter((w) => w.length > 2))];
-    const hit = words.filter((w) => said.has(w));
+    // a city in a title ("Nurse - Hospital management - Banglore") is not the job: "I want in Banglore location" picked that nurse job for a teaching candidate (founder 2026-12-16)
+    const hit = words.filter((w) => said.has(w) && !require('./educationJobs').placeOf(w)); // eslint-disable-line global-require
     const rare = hit.filter((w) => !COMMON.has(w) && w.length > 5);
     if (!(hit.length >= 2 || rare.length)) continue;
     const score = rare.length * 3 + hit.length - (words.length - hit.length) * 0.1;

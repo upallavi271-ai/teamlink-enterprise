@@ -19,7 +19,7 @@ const STATES = {
   'Andhra Pradesh': 'vijayawada guntur visakhapatnam vizag tirupati nellore kurnool kakinada rajahmundry anantapur kadapa ongole eluru',
   Telangana: 'hyderabad secunderabad warangal karimnagar nizamabad khammam',
   'Tamil Nadu': 'chennai coimbatore madurai trichy salem vellore',
-  Karnataka: 'bangalore bengaluru mysore mysuru mangalore hubli belgaum',
+  Karnataka: 'bangalore bengaluru banglore mysore mysuru mangalore hubli belgaum',
   Kerala: 'kochi cochin trivandrum thiruvananthapuram calicut kozhikode thrissur',
   Maharashtra: 'mumbai pune nagpur nashik aurangabad kolhapur solapur thane',
   'Uttar Pradesh': 'lucknow noida kanpur ghaziabad agra varanasi meerut prayagraj allahabad mathura bareilly gorakhpur',
@@ -39,7 +39,7 @@ const STATES = {
   'Himachal Pradesh': 'shimla solan',
   Goa: 'panaji',
 };
-const ALIASES = ['vizag visakhapatnam', 'bangalore bengaluru', 'mysore mysuru', 'kochi cochin', 'trivandrum thiruvananthapuram', 'calicut kozhikode', 'gurgaon gurugram', 'prayagraj allahabad'].map((a) => a.split(' '));
+const ALIASES = ['vizag visakhapatnam', 'bangalore bengaluru banglore', 'mysore mysuru', 'kochi cochin', 'trivandrum thiruvananthapuram', 'calicut kozhikode', 'gurgaon gurugram', 'prayagraj allahabad'].map((a) => a.split(' '));
 const has1 = (t, w) => new RegExp('\\b' + w + '\\b', 'i').test(t);
 /** The state or city named in the words: { name, words } (words = what an ATS location may say), or null. */
 function placeOf(text) {
