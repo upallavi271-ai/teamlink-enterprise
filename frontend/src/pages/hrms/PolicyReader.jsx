@@ -91,8 +91,11 @@ function PdfPages({ bytes, onDone, onFail }) {
         const [lib, worker] = await Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')]);
         lib.GlobalWorkerOptions.workerSrc = worker.default;
         doc = await lib.getDocument({ data: new Uint8Array(bytes.slice(0)), isEvalSupported: false }).promise;
-        const width = Math.max(280, el.clientWidth || 800);
-        const ratio = Math.min(window.devicePixelRatio || 1, 2);
+        const width = Math.max(280, (el.clientWidth || 800) - 2); // the page's own 1px border on each side
+        // LETTERS MUST BE CRISP (founder 2026-12-16: "the letters show a little blurred"): a page drawn pixel for pixel on an ordinary
+        // screen comes out soft, so it is drawn at twice the size at least and shown down to the page width. A very long document is drawn
+        // a little smaller so a phone does not run out of memory.
+        const ratio = Math.min(Math.max(window.devicePixelRatio || 1, doc.numPages > 30 ? 1.5 : 2), 3);
         for (let i = 1; i <= doc.numPages; i += 1) {
           if (cancelled) return;
           const page = await doc.getPage(i); // eslint-disable-line no-await-in-loop
@@ -254,7 +257,7 @@ export default function PolicyReader({ policyId, title, onClose, onSigned }) {
         <button type="button" className="btn btn-sm" onClick={onClose}>Close</button>
       </div>
       <div className="pr-scroll">
-        <article className="pr-paper">
+        <article className={`pr-paper${asFile ? ' pr-paper-file' : ''}`}>
           {error && <div className="pr-error" role="alert">{error}</div>}
           {!ready && !error && <div className="pr-muted">Opening…</div>}
           {ready && (
