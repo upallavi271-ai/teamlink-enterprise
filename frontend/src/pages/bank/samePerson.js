@@ -21,6 +21,15 @@ const oneApart = (a, b) => {
 const KNOWN = [{
   show: 'P Vinod Kumar',
   is: (t) => t.some((w) => /^p?vinod/.test(w)) && t.every((w) => /^(p|pendyala|p?vinod(k(u(m(a(r)?)?)?)?)?|k|ku|kum|kuma|kumar)$/.test(w)),
+}, { // Venkateswara Rao: with or without the surname, however the bank spelt or cut it
+  show: 'Chitturi Venkateswara Rao',
+  is: (t) => /^venkat(a)?e?(s|sh|w)[a-z]{0,8}$/.test(t.filter((w) => w !== 'chitturi').join('')) && !/lakshmi|lax/.test(t.join('')),
+}, {
+  show: 'Chitturi Venkata Lakshmi',
+  is: (t) => /^venkata?la(k|x)sh?mi$/.test(t.filter((w) => w !== 'chitturi').join('')),
+}, { // the bank writes this surname two ways
+  show: 'Muddagiri Naveen Kumar',
+  is: (t) => /^mu(dd|gdh)agirinaveen(k(u(m(a(r)?)?)?)?)?$/.test(t.join('')),
 }];
 const knownAs = (t) => (KNOWN.find((k) => k.is(t)) || {}).show || null;
 
