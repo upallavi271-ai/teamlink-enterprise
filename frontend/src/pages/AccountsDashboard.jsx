@@ -138,11 +138,11 @@ export default function AccountsDashboard() {
             <div style={{ opacity: loading ? 0.6 : 1, transition: 'opacity .15s' }}>
               <Summary s={data.summary} from={isAllTime(f.period) ? '' : f.period.from} to={isAllTime(f.period) ? '' : f.period.to} peopleFilter={data.peopleFilter} invoices={flatInvoices(data.clients)} bills={data.office.rows} />
               <PayoutApprovals />
+              <HandLoanSection />
               <ProofReminder proof={data.proof} filters={serverFilters} onChanged={() => changed(false)} flash={flash} />
               {data.joinings && <Joinings j={data.joinings} />}
               <MonthlyProfit />
               <OfficeSpends office={data.office} canManage={canOffice} onChanged={() => changed(false)} flash={flash} />
-              <HandLoanSection />
               <GstPosition g={data.gst} peopleFilter={data.peopleFilter} invoices={flatInvoices(data.clients)} bills={data.office.rows} />
               <ClientTable clients={data.clients} canPay={canPay} canAttach={canAttach} onChanged={changed} flash={flash} />
               {data.checks && data.checks.some((c) => !c.ok) && (
