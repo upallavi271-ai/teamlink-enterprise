@@ -63,7 +63,8 @@ E.reply = async (...a) => { const o = await withFooter(...a); return o && o.repl
     assert.match(ap.reply, /Andhra Pradesh[\s\S]*Chittoor/);
     const kkd = await E.reply({ campaignId: 'c1' }, 'Near kkd', { ...seenAt, state: at('interview', { name: 'A' }) });
     assert.match(kkd.reply, /Kakinada/); assert.doesNotMatch(kkd.reply, /its number/);
-    console.log(ap.reply); console.log(kkd.reply);
+    const nos = await E.reply({}, 'no sir', { ...seenAt, state: { key: null, answers: {} }, history: [{ role: 'assistant', content: 'We currently have only positions in India; we can help you with those.' }] });
+    assert.equal(nos.reply, 'Okay, thank you.');
     const J = require('../src/omniwa/educationJobs');
     const rows = [{ department: 'Education', experience: '0-2 yrs', client: { name: 'G.Pullaiah College' } }, { department: 'Education', client: { name: 'Geethanjali College' } }, { department: 'Education', experience: '2-6 yrs', client: { name: 'Other' } }];
     assert.equal(J.narrow(rows, { qualification: 'PhD', teaching: '10 years' }).length, 1);

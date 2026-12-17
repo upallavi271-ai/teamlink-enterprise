@@ -509,6 +509,14 @@ async function replyOnce(conv, input, deps) {
   if (clear) return clear;
   const reviewed = await review(input, deps, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
   if (reviewed) return { ...reviewed, reply: fit(reviewed.reply) };
+  // a "no" that answers no question of ours ends it politely (founder 2026-12-17: "no sir" got "Do you have any other doubts?")
+  const st0 = deps.state || {};
+  const before0 = (deps.history || []).filter((m) => m.role === 'assistant').slice(-1)[0];
+  if (before0 && !st0.key && !st0.field && !st0.nearOffer && !st0.resumeAsk && !st0.itStep && !/\?|reply\s+yes/i.test(String(before0.content))
+    && /^\s*(no|nope|no need|not required|ledu|vaddu|vaddandi|avasaram ledu)(\s+(sir|madam|mam|maam|andi|thanks|thank you))*\s*[.!🙏]*\s*$/i.test(String(input || ''))) {
+    const sp = !!st0.te || TENGLISH.test(String(input || ''));
+    return { ctx: { links: [], handoff: null, notInterested: false, facts: [] }, calls: [], written: true, reply: sp ? 'Sare andi, thank you.' : 'Okay, thank you.' };
+  }
   const asked = !!url && FORM_ASK.test(String(input || ''));
   const te = TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te);
   const out = asked
