@@ -92,6 +92,12 @@ function mayLift(user) {
   const roles = [user.role, user.atsRole].filter(Boolean);
   return roles.some((r) => ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'ASSISTANT_MANAGER', 'STL', 'TL'].includes(r)) && !roles.includes('BDE');
 }
+// the wrong rejection that made the block is being corrected (utils/outcomeCorrection.js checks who may)
+async function liftForCorrection(id, user, note) {
+  await ensure();
+  await db().$executeRawUnsafe('UPDATE "CandidateClientNo" SET "liftedAt" = ?, "liftedById" = ?, "liftedByName" = ?, "liftNote" = ? WHERE "id" = ? AND "liftedAt" IS NULL', new Date().toISOString(), user.id, user.name, `Result corrected: ${String(note || '').slice(0, 260)}`, String(id));
+  clear();
+}
 async function lift(id, user, note) {
   await ensure();
   const [r] = await db().$queryRawUnsafe('SELECT * FROM "CandidateClientNo" WHERE "id" = ?', String(id));
@@ -134,4 +140,4 @@ function hook(prisma) {
   });
 }
 
-module.exports = { ensure, blockFor, candidatesBlockedFor, clientsBlockedFor, forCandidate, add, lift, mayLift, message, hook };
+module.exports = { ensure, blockFor, candidatesBlockedFor, clientsBlockedFor, forCandidate, add, lift, mayLift, liftForCorrection, message, hook };

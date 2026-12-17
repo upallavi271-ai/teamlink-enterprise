@@ -252,6 +252,12 @@ const AT_INTERVIEW_STEP = ['INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED'];
 // Once the candidate is Selected / Rejected (or past it) a still-open slot is
 // history, not something to attend or give feedback on.
 const DECIDED_STAGES = ['SELECTED', 'OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED', 'REJECTED'];
+// moved to a new time this month, held since or not - the same ones the dashboard's "Rescheduled this month" counts
+const movedThisMonth = (r) => {
+  const month = todayIso().slice(0, 7);
+  return (!!r.movedOn && istDayOf(r.movedOn).slice(0, 7) === month) || (r.status === 'RESCHEDULED' && !!r.interviewAt && dayOf(r.interviewAt).slice(0, 7) === month);
+};
+const CORRECTABLE_STAGES = ['SELECTED', 'OFFER', 'OFFER_ACCEPTED', 'JOINED', 'REJECTED', 'HOLD']; // decided (utils/outcomeCorrection.js)
 const movedToday = (r) => dayOf(r.interviewAt) === todayIso() && r.status === 'RESCHEDULED';
 function clientInView(view, r) {
   const d = dayOf(r.interviewAt);
@@ -967,7 +973,7 @@ export default function InterviewCalendar() {
       const ivT = r.interviewAt ? new Date(r.interviewAt) : null;
       const ivThisMonth = !!ivT && ivT >= ms && ivT < me;
       if (ivThisMonth && ['CANCELLED', 'NO_SHOW'].includes(r.status)) out.cxl += 1;
-      if (ivThisMonth && r.status === 'RESCHEDULED') out.moved += 1;
+      if (movedThisMonth(r) && !(ivThisMonth && ['CANCELLED', 'NO_SHOW'].includes(r.status))) out.moved += 1; // counted once
       // TIME PASSED, NOT MARKED DONE (founder 2026-12-12: Completed 68, the dashboard 75): this month's interviews whose time has gone and
       // nobody pressed Interview done - the dashboard counts them by their date, so 68 + these = its number
       if (passedNotDone(r)) out.notDone += 1;
@@ -1073,7 +1079,7 @@ export default function InterviewCalendar() {
         <StepMove row={r} step={step} selected={decisionOf(r) === 'Selected'} onDone={stepDone} />
       </td>
       <td style={{ whiteSpace: 'nowrap' }}>
-        {!canRun ? <span className="small-muted">—</span> : <Actions row={r} advance={advance} onDone={doneThenFeedback} setDialog={setDialog} onNextRound={bookNext} canFeedback={canFeedback} canBook={canAct} onStarted={load} onSend={canFeedback ? setSendFor : null} />}
+        {!canRun ? <span className="small-muted">—</span> : <Actions row={r} advance={advance} onDone={doneThenFeedback} setDialog={setDialog} onNextRound={bookNext} canFeedback={canFeedback} canBook={canAct} onStarted={load} onSend={canFeedback ? setSendFor : null} canCorrect={!!data.canCorrect} />}
       </td>
     </tr>
   );
@@ -1230,7 +1236,7 @@ export default function InterviewCalendar() {
           icon="x" tone="red" label="Moved / did not attend (this month)" value={kpi.cxl + kpi.moved} loading={!loaded}
           sub={`${kpi.cxl.toLocaleString('en-IN')} cancelled / no-show · ${kpi.moved.toLocaleString('en-IN')} moved`}
           title="Cancelled, did not attend, or moved to a new time — none of them rejects the candidate"
-          onClick={() => openList('all', { label: 'Cancelled / rescheduled this month', test: (r) => ['CANCELLED', 'NO_SHOW', 'RESCHEDULED'].includes(r.status) && inThisMonth(r) })}
+          onClick={() => openList('all', { label: 'Cancelled / rescheduled this month', test: (r) => (['CANCELLED', 'NO_SHOW'].includes(r.status) && inThisMonth(r)) || movedThisMonth(r) })}
         />
         <KpiTile
           icon="chat" tone="violet" label="Interview done, no feedback (all months)" value={cards.feedback} loading={!loaded}
@@ -1270,7 +1276,7 @@ export default function InterviewCalendar() {
                       {r.interviewAt ? <><b>{fmtTime(r.interviewAt)}</b><div className="ivv3-sub2">{fmtDate(r.interviewAt)}</div></> : 'No time yet'}
                       {r.rescheduleCount > 0 && <div className="ivv3-sub2" title="Times rescheduled">{`Moved ${r.rescheduleCount}×`}</div>}
                     </td>
-                    <td>{canRun ? <Actions row={r} advance={advance} onDone={doneThenFeedback} setDialog={setDialog} canFeedback={canFeedback} canBook={canAct} onStarted={load} /> : <span className="small-muted">—</span>}</td>
+                    <td>{canRun ? <Actions row={r} advance={advance} onDone={doneThenFeedback} setDialog={setDialog} canFeedback={canFeedback} canBook={canAct} onStarted={load} canCorrect={!!data.canCorrect} /> : <span className="small-muted">—</span>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -1357,7 +1363,7 @@ export default function InterviewCalendar() {
           onClear={() => setSelId(null)}
           onOpenCandidate={showCand}
           onFull={(r) => setDialog({ kind: 'detail', row: r })}
-          actions={shownRow && canRun ? <div className="iv4-det-acts"><Actions row={shownRow} advance={advance} onDone={doneThenFeedback} setDialog={setDialog} onNextRound={bookNext} canFeedback={canFeedback} canBook={canAct} onStarted={load} onSend={canFeedback ? setSendFor : null} /></div> : null}
+          actions={shownRow && canRun ? <div className="iv4-det-acts"><Actions row={shownRow} advance={advance} onDone={doneThenFeedback} setDialog={setDialog} onNextRound={bookNext} canFeedback={canFeedback} canBook={canAct} onStarted={load} onSend={canFeedback ? setSendFor : null} canCorrect={!!data.canCorrect} /></div> : null}
         />
       </div>
 
@@ -1620,6 +1626,7 @@ export default function InterviewCalendar() {
         </div>
       </section>
 
+      {dialog?.kind === 'correct' && <CorrectForm dialog={dialog} setDialog={setDialog} act={act} error={error} />}
       {dialog?.kind === 'reschedule' && <RescheduleForm dialog={dialog} setDialog={setDialog} act={act} error={error} />}
       {dialog?.kind === 'edit' && <EditInterviewForm dialog={dialog} setDialog={setDialog} act={act} error={error} />}
       {dialog?.kind === 'cancel' && <CancelForm dialog={dialog} setDialog={setDialog} act={act} error={error} />}
@@ -1653,7 +1660,7 @@ export default function InterviewCalendar() {
           onClose={() => setDialog(null)}
         />
       )}
-      {dialog?.kind === 'detail' && <DetailPanel row={dialog.row} user={user} canAct={canAct} advance={advance} setDialog={setDialog} onChanged={(fresh) => { setDialog({ kind: 'detail', row: { ...dialog.row, ...fresh } }); load(); }} onNextRound={(r) => { setDialog(null); bookNext(r); }} onOpen={(r) => { setDialog(null); showCand(r); }} />}
+      {dialog?.kind === 'detail' && <DetailPanel row={dialog.row} user={user} canCorrect={!!data.canCorrect} canAct={canAct} advance={advance} setDialog={setDialog} onChanged={(fresh) => { setDialog({ kind: 'detail', row: { ...dialog.row, ...fresh } }); load(); }} onNextRound={(r) => { setDialog(null); bookNext(r); }} onOpen={(r) => { setDialog(null); showCand(r); }} />}
       {openCand && (
         <CandidateDrawer
           candidateId={openCand.candidateId}
@@ -1789,7 +1796,20 @@ function RowFeedback({ r }) {
   );
 }
 
-function Actions({
+// CORRECT A WRONG RESULT (founder 2026-12-17): Super Admin / BDE / Developer only, beside the row's usual buttons; the server checks it again
+function Actions({ canCorrect = false, ...props }) {
+  const { row, setDialog } = props;
+  return (
+    <>
+      <RowActions {...props} />
+      {canCorrect && CORRECTABLE_STAGES.includes(row.stage) && (
+        <>{' '}<button type="button" className="btn btn-sm" title="The result was entered wrongly: change it, with the reason" onClick={() => setDialog({ kind: 'correct', row })}>Correct result</button></>
+      )}
+    </>
+  );
+}
+
+function RowActions({
   row, advance, setDialog, onNextRound = null, canFeedback = true, canBook = true, onStarted = null, onSend = null, onDone = null,
 }) {
   const st = row.status;
@@ -1990,6 +2010,58 @@ function RescheduleForm({ dialog, setDialog, act, error }) {
   );
 }
 
+// The one way to change a result that is already decided (POST /ats/interviews/:id/correct-result). A reason is always asked.
+function CorrectForm({ dialog, setDialog, act, error }) {
+  const { row } = dialog;
+  const now = { SELECTED: 'Selected', OFFER: 'Selected (offer)', OFFER_ACCEPTED: 'Selected (offer accepted)', JOINED: 'Joined', REJECTED: 'Rejected', HOLD: 'On hold' }[row.stage] || row.stage;
+  const [result, setResult] = useState('');
+  const [reason, setReason] = useState('');
+  const [joiningDate, setJoiningDate] = useState('');
+  const [offeredCtc, setOfferedCtc] = useState('');
+  const [rejectedBy, setRejectedBy] = useState('Client');
+  const [busy, setBusy] = useState(false);
+  const ready = result && reason.trim() && (result !== 'Joined' || row.stage === 'JOINED' || joiningDate);
+  return (
+    <Panel title={`Correct result — ${row.candidate.name}`} subtitle={`Now: ${now}`} onClose={() => setDialog(null)} error={error}>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (busy || !ready) return;
+          setBusy(true);
+          await act(() => api.post(`/ats/interviews/${row.id}/correct-result`, {
+            result, reason, ...(result === 'Joined' ? { joiningDate, ...(offeredCtc ? { offeredCtc: Number(offeredCtc), confirmCtc: true } : {}) } : {}), ...(result === 'Rejected' ? { rejectedBy } : {}),
+          }), `Saved. ${row.candidate.name}: the result is now ${result}.`);
+          setBusy(false);
+        }}
+      >
+        <div className="grid-2">
+          <label className="field"><span>Correct result</span>
+            <select id="ivc-result" required value={result} onChange={(e) => setResult(e.target.value)}>
+              <option value="">Choose…</option>
+              {['Selected', 'Rejected', 'Hold', 'Joined'].map((v) => <option key={v} value={v}>{v === 'Hold' ? 'On hold' : v}</option>)}
+            </select></label>
+          {result === 'Rejected' && (
+            <label className="field"><span>Whose decision</span>
+              <select id="ivc-side" value={rejectedBy} onChange={(e) => setRejectedBy(e.target.value)}>
+                <option value="Client">Client</option><option value="Internal">TeamLink</option><option value="Candidate">Candidate</option>
+              </select></label>
+          )}
+          {result === 'Joined' && row.stage !== 'JOINED' && (
+            <>
+              <label className="field"><span>Joined on</span><input id="ivc-day" type="date" required max={todayIso()} value={joiningDate} onChange={(e) => setJoiningDate(e.target.value)} /></label>
+              <label className="field"><span>Annual CTC ₹ (for the invoice)</span><input id="ivc-ctc" type="number" min="0" value={offeredCtc} onChange={(e) => setOfferedCtc(e.target.value)} /></label>
+            </>
+          )}
+        </div>
+        <label className="field"><span>Why is it being changed?</span><input id="ivc-why" required value={reason} onChange={(e) => setReason(e.target.value)} placeholder="What was entered wrongly" /></label>
+        {result === 'Joined' && row.stage !== 'JOINED' && <div className="ivx-hint">Joined raises the placement invoice, as a normal joining does.</div>}
+        {row.stage === 'JOINED' && result && result !== 'Joined' && <div className="ivx-hint">The joining is undone and an unpaid invoice is cancelled. If money is already recorded, Accounts removes it first.</div>}
+        <button className="btn btn-primary btn-sm" type="submit" disabled={busy || !ready}>{busy ? 'Saving…' : 'Change the result'}</button>
+      </form>
+    </Panel>
+  );
+}
+
 function CancelForm({ dialog, setDialog, act, error }) {
   const { row } = dialog;
   const [reason, setReason] = useState('');
@@ -2012,7 +2084,7 @@ function CancelForm({ dialog, setDialog, act, error }) {
 // An interview, opened from the calendar: when, where, who — and the same
 // buttons the list row has.
 function DetailPanel({
-  row, canAct, advance, setDialog, onOpen, onNextRound = null, user = null, onChanged = null,
+  row, canAct, advance, setDialog, onOpen, onNextRound = null, user = null, onChanged = null, canCorrect = false,
 }) {
   const link = row.meetingLink;
   const [decideMsg, setDecideMsg] = useState('');
@@ -2088,7 +2160,7 @@ function DetailPanel({
       <InterviewPrepSection applicationId={row.id} />
       <ScheduledMessagesPanel applicationId={row.id} only="interview" compact />
       <div className="ivx-actions">
-        {(canAct || can(user, 'ats', 'interviews', 'Interview Feedback', 'create')) && <Actions row={row} advance={advance} setDialog={setDialog} onNextRound={onNextRound} canFeedback={can(user, 'ats', 'interviews', 'Interview Feedback', 'create')} canBook={canAct} onStarted={() => { setMailKey((k) => k + 1); if (onChanged) onChanged({}); }} />}
+        {(canAct || can(user, 'ats', 'interviews', 'Interview Feedback', 'create')) && <Actions row={row} advance={advance} setDialog={setDialog} onNextRound={onNextRound} canCorrect={canCorrect} canFeedback={can(user, 'ats', 'interviews', 'Interview Feedback', 'create')} canBook={canAct} onStarted={() => { setMailKey((k) => k + 1); if (onChanged) onChanged({}); }} />}
         <button type="button" className="btn btn-sm btn-ghost" onClick={() => onOpen(row)}>Open candidate</button>
       </div>
     </Panel>

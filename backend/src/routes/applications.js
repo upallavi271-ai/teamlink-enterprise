@@ -652,7 +652,8 @@ async function applyStageMove(user, applicationId, body = {}, opts = {}) {
     refusal = await canMoveToStage(user, stage, ctx);
   }
   // a reject that follows saved interview feedback (utils/feedbackSelect.js rejectFromFeedback) is the feedback-giver's to make, as Selected is
-  if (refusal && !(opts.fromFeedback && stage === 'REJECTED')) return refusal;
+  // opts.correction: a wrong interview result being put right (utils/outcomeCorrection.js has already checked who may, and the scope)
+  if (refusal && !(opts.fromFeedback && stage === 'REJECTED') && !opts.correction) return refusal;
 
   const existing = await prisma.application.findUnique({
     where: { id: applicationId },
@@ -686,7 +687,7 @@ async function applyStageMove(user, applicationId, body = {}, opts = {}) {
 
   // ONE PIPELINE PER INDUSTRY (utils/deptPipelines.js, ATS audit 2026-11-18): a step the candidate's department does not use is refused, and a
   // step that needs a TL / STL / Manager approval tells the approvers. Hold and Reject are never gated; the offer / joining flows pass viaFlow.
-  const pipelineHold = await require('../utils/deptPipelines').gate(existing, stage, user, { viaFlow: !!opts.viaFlow }); // eslint-disable-line global-require
+  const pipelineHold = opts.correction ? null : await require('../utils/deptPipelines').gate(existing, stage, user, { viaFlow: !!opts.viaFlow }); // eslint-disable-line global-require
   if (pipelineHold) return pipelineHold;
 
   // DUPLICATES ARE CHECKED AT THE FIRST STEP (user, 2026-10-10: "Duplicate profiles anni first stage lone verify avvali").
@@ -694,7 +695,7 @@ async function applyStageMove(user, applicationId, body = {}, opts = {}) {
   // flag is resolved (Merge · Not a duplicate · Same person, different job · Reject). Hold and Reject stay possible.
   // Every move path ends here (board, popup, bulk, portal, API, AI assistant) — so this is the one place it is enforced.
   // Only flags that exist count: with no flags nothing is held. utils/candidateDupes.js.
-  const dupHold = await require('../utils/candidateDupes').gateCheck(existing, stage); // eslint-disable-line global-require
+  const dupHold = opts.correction ? null : await require('../utils/candidateDupes').gateCheck(existing, stage); // eslint-disable-line global-require
   if (dupHold) return dupHold;
 
   // SALARY IS NEEDED BEFORE A PERSON GOES TO THE CLIENT (user note 2026-10-10: current + expected salary "must & should").
@@ -747,7 +748,7 @@ async function applyStageMove(user, applicationId, body = {}, opts = {}) {
     });
     flowBase = (parkedAt && parkedAt.fromStage) || 'RECRUITER_REVIEW';
   }
-  if (FLOW_RANK[stage] && FLOW_RANK[stage] > (FLOW_RANK[flowBase] || 0) && !opts.viaFlow && !stepFree(user)) {
+  if (FLOW_RANK[stage] && FLOW_RANK[stage] > (FLOW_RANK[flowBase] || 0) && !opts.viaFlow && !opts.correction && !stepFree(user)) {
     const who = existing.candidate ? existing.candidate.name : 'This person';
     const why = {
       OFFER: `An offer is made with "Prepare offer" on ${who}'s profile (or the Offers screen). The TL approves it and it is sent to the candidate — "Move step" can't skip that.`,
@@ -759,7 +760,7 @@ async function applyStageMove(user, applicationId, body = {}, opts = {}) {
   }
   // A "did not join" person is never moved to Joined (it raised an invoice).
   // Setting a new joining date on the Joining checklist re-opens the joining.
-  if (stage === 'JOINED' && existing.joiningStatus === 'Dropped') {
+  if (stage === 'JOINED' && existing.joiningStatus === 'Dropped' && !opts.correction) {
     return {
       status: 409,
       body: { error: `${existing.candidate ? existing.candidate.name : 'This person'} is marked "Did not join", so they can't be moved to Joined. If they are joining after all, set a new joining date on the Joining checklist first.`, code: 'DID_NOT_JOIN' },
@@ -881,7 +882,7 @@ async function applyStageMove(user, applicationId, body = {}, opts = {}) {
 
   // §12 THE CHAIN: forward at most one phase (utils/atsVocab.js
   // stageMoveProblem). Super Admin / Admin are exempt, for data correction.
-  if (!stepFree(user)) { // the BDE TL too (any step, any time: 2026-11-11)
+  if (!stepFree(user) && !opts.correction) { // the BDE TL too (any step, any time: 2026-11-11)
     let resumeFrom = null;
     if (['HOLD', 'REJECTED'].includes(existing.stage)) {
       const parked = await prisma.applicationStageEvent.findFirst({

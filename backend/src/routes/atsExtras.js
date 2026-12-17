@@ -9,7 +9,7 @@ const {
   INTERVIEW_STATUS_CODES, INTERVIEW_NEXT, INTERVIEW_TERMINAL,
   INTERVIEW_MODES, INTERVIEW_TYPES, INTERVIEW_RESULTS, INTERVIEW_KINDS, INTERVIEW_SLOT_TYPES,
   INTERVIEW_RECOMMENDATIONS, normalizeRecommendation,
-  interviewStatusLabel, REQUIREMENT_LIVE_STATUSES,
+  interviewStatusLabel, REQUIREMENT_LIVE_STATUSES, stageLabel,
 } = require('../utils/atsVocab');
 const { hiringTypeOf, HIRING_TYPES } = require('../utils/joining');
 const { recordWorkflowMove } = require('../utils/stageEvents');
@@ -460,7 +460,20 @@ router.get('/calendar', async (req, res) => {
   }));
   // "Interview requested by <recruiter>" (utils/interviewRequest.js)
   await require('../utils/interviewRequest').attachTo(shortlisted); // eslint-disable-line global-require
+  // RESCHEDULED THIS MONTH TALLIES WITH THE DASHBOARD (founder 2026-12-17): the dashboard counts a moved interview even after it is held;
+  // movedOn = the latest day it was moved, so the calendar can count the same ones
+  {
+    const moved = recruitment.filter((r) => r.rescheduleCount > 0 || r.status === 'RESCHEDULED').map((r) => r.id);
+    const last = new Map();
+    for (let i = 0; i < moved.length; i += 500) {
+      // eslint-disable-next-line no-await-in-loop
+      const evs = await prisma.interviewEvent.findMany({ where: { applicationId: { in: moved.slice(i, i + 500) }, status: 'RESCHEDULED' }, select: { applicationId: true, createdAt: true } });
+      evs.forEach((e) => { if (!last.has(e.applicationId) || e.createdAt > last.get(e.applicationId)) last.set(e.applicationId, e.createdAt); });
+    }
+    recruitment.forEach((r) => { r.movedOn = last.get(r.id) || null; });
+  }
   res.json({
+    canCorrect: require('../utils/outcomeCorrection').mayCorrect(req.user), // eslint-disable-line global-require
     recruitment,
     ai,
     aiCounts,
@@ -1022,6 +1035,15 @@ router.post('/interviews/:id/reschedule', async (req, res) => {
   await respondWith(res, app.id, { invites: { sent: mailOut.sent, failed: mailOut.failed, notConfigured: mailOut.notConfigured, message: mailOut.message } });
 });
 
+// CORRECT A WRONG RESULT (utils/outcomeCorrection.js): Super Admin, BDE and Developer logins only.
+router.post('/interviews/:id/correct-result', async (req, res, next) => {
+  try {
+    const out = await require('../utils/outcomeCorrection').correct(req.user, req.params.id, req.body || {}); // eslint-disable-line global-require
+    if (out.status !== 200) return res.status(out.status).json(out.body);
+    return res.json(out.body);
+  } catch (e) { return next(e); }
+});
+
 // INTERNAL interview feedback — the panel’s own record.
 //
 //   Completed -> Feedback Pending -> Feedback Submitted -> Decision
@@ -1079,6 +1101,14 @@ router.post('/interviews/:id/feedback', async (req, res) => {
     const n = Math.round(Number(v));
     return Number.isNaN(n) ? null : Math.max(1, Math.min(5, n));
   };
+
+  {
+    // A DECIDED PERSON'S RESULT CHANGES ONLY THROUGH "Correct result" (founder 2026-12-17): saving it here changed the words and left the step
+    const OC = require('../utils/outcomeCorrection'); // eslint-disable-line global-require
+    if (req.body.nextRound !== true && OC.contradicts(app.stage, result)) {
+      return res.status(409).json({ error: OC.mayCorrect(req.user) ? `This person is at ${stageLabel(app.stage)}. To change the result, press "Correct result".` : OC.WHO, code: 'USE_CORRECT_RESULT' });
+    }
+  }
 
   await prisma.application.update({
     where: { id: app.id },

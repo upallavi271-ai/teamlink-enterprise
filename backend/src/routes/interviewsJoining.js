@@ -297,6 +297,11 @@ router.post('/interviews/:id/client-feedback', requirePerm('ats', 'interviews', 
   const recommendation = nextRound ? 'Next round' : normalizeRecommendation(req.body.recommendation);
   if (!recommendation) return res.status(400).json({ error: 'Recommendation must be Selected, Next round, Rejected or Hold' });
 
+  {
+    const OC = require('../utils/outcomeCorrection'); // eslint-disable-line global-require
+    if (!nextRound && OC.contradicts(app.stage, recommendation)) return res.status(409).json({ error: OC.mayCorrect(req.user) ? `This person is at ${stageLabel(app.stage)}. To change the result, press "Correct result".` : OC.WHO, code: 'USE_CORRECT_RESULT' });
+  }
+
   const data = {
     ...readRatings(req.body),
     overall,
