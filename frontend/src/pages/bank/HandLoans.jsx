@@ -16,7 +16,7 @@ import ListFilterBar, { useListFilters, ListEmpty } from '../../components/ui/Li
 import { money, money2, fmtD, todayIso } from '../invoices/invFormat';
 import BankLineModal from './BankLineModal.jsx';
 import PersonInOut from './PersonInOut.jsx';
-import { oneNamePerPerson } from './samePerson.js';
+import { oneNamePerPerson, notHandLoan } from './samePerson.js';
 import {
   entriesOfPerson, entryProblems, localToday, pickerRows, reasonProblem, removeBlock, REASON_CHIPS,
 } from './handLoanActions.js';
@@ -389,7 +389,7 @@ export default function HandLoans({ canManage, onClose, onChanged }) {
   const [unfileFor, setUnfileFor] = useState(null); // a person with no entry: the lines filed as hand loan to them
 
   const load = useCallback(() => {
-    api.get('/bank/hand-loans').then((r) => setData(r.data)).catch((e) => setError(e.response?.data?.error || 'Hand loans could not be loaded.'));
+    api.get('/bank/hand-loans').then((r) => setData({ ...r.data, unentered: (r.data.unentered || []).filter((u) => !notHandLoan(u.name)), ledger: (r.data.ledger || []).filter((x) => !notHandLoan(x.person)) })).catch((e) => setError(e.response?.data?.error || 'Hand loans could not be loaded.'));
   }, []);
   useEffect(load, [load]);
 

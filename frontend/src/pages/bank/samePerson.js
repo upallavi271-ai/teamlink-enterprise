@@ -72,3 +72,7 @@ export function oneNamePerPerson(names) {
   groups.filter((g) => g.length).forEach((g) => { const shown = g.map((p) => knownAs(p.t)).find(Boolean) || [...g].sort(best)[0].n; g.forEach((p) => out.set(p.n, shown)); });
   return out;
 }
+
+// founder 2026-12-17 ("villa idharini teseyu hand loan nunchi"): Vasudeva Rao and Koti Purna are our own people - not listed under Hand loans.
+// Only the Hand loans lists leave them out: the bank lines, the Purna / Vasu accounts window and the books are as they were.
+export const notHandLoan = (name) => /vasu ?dev|koti ?purna|purna ?chandra/i.test(String(name || ''));

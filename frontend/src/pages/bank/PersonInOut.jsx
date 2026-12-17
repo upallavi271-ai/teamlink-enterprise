@@ -5,7 +5,7 @@
 // entries that have no statement line.
 import { useMemo, useState } from 'react';
 import { money2 } from '../invoices/invFormat';
-import { oneNamePerPerson } from './samePerson.js';
+import { oneNamePerPerson, notHandLoan } from './samePerson.js';
 
 const MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const monthName = (k) => (/^\d{4}-\d{2}$/.test(k) ? `${MON3[Number(k.slice(5, 7)) - 1]}-${k.slice(0, 4)}` : k);
@@ -17,7 +17,8 @@ const group = (rows, keyOf) => {
   return [...m.entries()].map(([key, list]) => ({ key, n: list.length, ...totals(list) }));
 };
 
-export default function PersonInOut({ ledger: raw = [], onRemove = null }) {
+export default function PersonInOut({ ledger: all = [], onRemove = null }) {
+  const raw = useMemo(() => all.filter((r) => !notHandLoan(r.person)), [all]);
   // one person, one name (the banks spell them many ways)
   const named = useMemo(() => { const one = oneNamePerPerson(raw.map((r) => r.person)); return raw.map((r) => ({ ...r, spelled: r.person, person: one.get(r.person) || r.person })); }, [raw]);
   // founder 2026-12-16 ("remove these from hand loan" - Zepto, Usha Foods ...): someone who never gave us money is not a hand loan. Judged on all
