@@ -270,18 +270,6 @@ export function OfficeCards({
     }).catch(() => { if (live) setStar(null); });
     return () => { live = false; };
   }, [from, to]);
-  // founder 2026-12-17: "Vasudeva Rao separate box" - all the bank lines filed under any spelling of the name, taken together
-  const [vasu, setVasu] = useState(null);
-  useEffect(() => {
-    let live = true;
-    setVasu(null);
-    api.get('/bank/hand-loans').then((r) => {
-      if (!live) return;
-      setVasu((r.data.ledger || []).filter((x) => /vasudev|\bvasu\b/i.test(x.person || '') && (!from || (String(x.date).slice(0, 10) >= from && String(x.date).slice(0, 10) <= to)))
-        .sort((a, b) => String(b.date).localeCompare(String(a.date))));
-    }).catch(() => { if (live) setVasu(null); });
-    return () => { live = false; };
-  }, [from, to]);
   const [openLists, setOpenLists] = useState({}); // founder 2026-12-17: every long list has its own "See the list / Hide list"
   if (!kpi || !recon) return <div className="small-muted"><span className="oe-spin oe-spin-sm" aria-hidden="true" /> Loading…</div>;
   const n = (c, w) => `${c} ${w}${c === 1 ? '' : 's'}`;
@@ -336,20 +324,6 @@ export function OfficeCards({
       lines: star.map((t) => [String(t.date).slice(0, 10), money(Number(t.amount) || 0)]),
       t: 'Money received from Star Powerz Digital Technologies Pvt Ltd on the bank statement, in this period',
     }] : []),
-    ...(vasu ? [(() => {
-      const got = vasu.filter((x) => x.dir === 'in').reduce((a, x) => a + x.amount, 0);
-      const gave = vasu.filter((x) => x.dir !== 'in').reduce((a, x) => a + x.amount, 0);
-      return {
-        k: 'vasu', l: 'Vasudeva Rao', v: money(Math.abs(got - gave)), tone: got >= gave ? 'orange' : 'green', big: true,
-        s: got >= gave ? 'still to give back (taken − paid back)' : 'paid more than taken',
-        lines: [
-          [`Money taken (${vasu.filter((x) => x.dir === 'in').length} times)`, money(got), true],
-          [`Money paid back (${vasu.filter((x) => x.dir !== 'in').length} times)`, money(gave), true],
-          ...vasu.map((x) => [`· ${String(x.date).slice(0, 10)} ${x.dir === 'in' ? 'taken' : 'paid'}${x.how === 'guess' ? ' (not confirmed)' : ''}`, money(x.amount)]),
-        ],
-        t: 'Every bank line filed under the Vasudeva Rao name spellings, taken together',
-      };
-    })()] : []),
     { k: 'count', l: 'Entries', v: kpi.count.toLocaleString('en-IN'), s: kpi.count ? `${kpi.withGstCount} with GST` : 'No bills in this view' },
     {
       k: 'total', l: 'Total amount', v: money(kpi.total), tone: 'navy',
@@ -400,7 +374,7 @@ export function OfficeCards({
   return (
     <div className="ofk ofk-cards" role="list">
       {items.map((x) => {
-        const isList = ['recv', 'joins', 'gstout', 'tds', 'star', 'vasu'].includes(x.k) && x.lines && x.lines.length > 0;
+        const isList = ['recv', 'joins', 'gstout', 'tds', 'star'].includes(x.k) && x.lines && x.lines.length > 0;
         const body = (
           <>
             <span className="ofk-l">{x.l}</span>
