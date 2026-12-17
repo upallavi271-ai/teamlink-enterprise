@@ -4,13 +4,11 @@ import api from '../api';
 import useClientFilters from '../components/ats/useClientFilters.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import TabsPage from '../components/TabsPage.jsx';
-import { Panel, PanelPad, PanelHead, AssignRow, EmptyMini, ScopeNote, TwoCol, Status, Modal } from '../components/proto.jsx';
-import { ApprovalChainLine } from '../components/ApprovalChain.jsx';
+import { Panel, PanelPad, PanelHead, AssignRow, EmptyMini, ScopeNote, TwoCol, Modal } from '../components/proto.jsx';
 import LeaveRequestScreen from './leave/LeaveRequestScreen.jsx'; // the ONE leave screen: the leave, the chain, who approved and when, Approve / Reject
 import { dates as leaveDates } from './leave/EmployeeLeaves.jsx'; // "21 Dec 2026 – 22 Dec 2026"
 import { isAdmin, isHR as hasHrmsAdmin, can } from '../permissions';
 import Combo from '../components/Combo.jsx';
-import EmployeeStatusTag from '../components/EmployeeStatusTag.jsx';
 import { hrStatusOf, employeeStatusMatches, EMPLOYEE_STATUS_CHOICES, ALL_EMPLOYEE_STATUSES, DEFAULT_EMPLOYEE_STATUS } from '../hrStatus';
 import './leave/LeaveDashboard.css';
 import './leave/LeaveKpiCards.css'; // .lvk-scroll: the request list scrolls inside its card
@@ -19,11 +17,12 @@ import DataIoBar from '../components/dataio/DataIoBar.jsx';
 // Requests list (team, designation, approved-by, comments), Approve · Reject ·
 // Reassign with the TL rule, month-wise balance + report, TL rule setting.
 import {
-  LeaveRequestsTable, TlRuleSetting, PartChip, RevokeButton,
+  LeaveRequestsTable, TlRuleSetting, RevokeButton,
 } from './leave/LeaveExtras.jsx';
 // Balances (one employee / all employees month-wise / all employees now) and
 // the holiday calendar with the full Add Holiday form.
 import LeaveBalancesTab from './leave/LeaveBalancesTab.jsx';
+import LeaveInbox from './leave/LeaveInbox.jsx';
 import HolidayCalendar from './leave/HolidaysTab.jsx';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -508,42 +507,13 @@ function LeaveFilterBar({ filters, setFilters, departments, types, children, req
 // attendance dashboard; click a card and see the employee's leave history and balance; not many tabs").
 // DASHBOARD: cards, and a card picks what is listed under them. Requests and Month-wise Balance were tabs; they are cards now.
 // (founder 2026-12-15: no Approved, Rejected or Reports cards - approved and rejected are found under Leave history by status.)
-// (founder 2026-12-17: "leave balance and leave history not as cards, as filters" - the two marked `pick` are filter buttons.)
-const LEAVE_CARDS = [
-  { key: 'pending', tone: 'orange', label: 'Pending requests', hint: 'Waiting for a decision', none: 'None waiting' },
-  { key: 'today', tone: 'blue', label: 'On leave today', hint: 'People away today', none: 'No one' },
-  { key: 'all', label: 'Leave history', hint: 'Every request, any status', pick: true },
-  { key: 'balance', label: 'Leave balance', hint: 'Month by month', pick: true },
+// (founder 2026-12-17: no cards at all - four buttons in one row, and Pending / On leave today are an inbox: LeaveInbox.jsx.)
+const LEAVE_VIEWS = [
+  { key: 'pending', label: 'Pending', hint: 'Waiting for a decision' },
+  { key: 'today', label: 'On leave today', hint: 'People away today' },
+  { key: 'all', label: 'Leave history', hint: 'Every request, any status' },
+  { key: 'balance', label: 'Leave balance', hint: 'Month by month' },
 ];
-
-// One leave as a card. A click anywhere opens the one leave screen: the leave, the employee's leave history and balance, the chain and
-// (for the login whose turn it is) Approve / Reject.
-function RequestCard({ r, user, canApprove, onOpen, showStatus = false, children }) {
-  const e = r.employee || {};
-  const wf = r.workflow;
-  const isSA = user?.role === 'SUPER_ADMIN' || user?.hrmsRole === 'SUPER_ADMIN';
-  const mayDecide = canApprove && r.status === 'Pending' && !!wf && (wf.currentOwnerUserId === user?.id || isSA);
-  const n = Number(r.days ?? 1);
-  return (
-    <div className={`lvd-card lvd-${r.status === 'Pending' ? 'wait' : r.status === 'Approved' ? 'ok' : 'ask'}`} onClick={() => onOpen(r.id)} data-testid="leave-card">
-      <div className="lvd-top">
-        <span className="lvd-name">{e.name || 'You'}<EmployeeStatusTag employee={r.employee} /></span>
-        <span className="lvd-days">{n} day{n === 1 ? '' : 's'}</span>
-      </div>
-      <div className="lvd-sub">{[e.employeeCode, e.department, e.team].filter(Boolean).join(' · ')}</div>
-      <div className="lvd-what"><b>{r.type}</b> · {leaveDates(r.fromDate, r.toDate)} {r.split && <PartChip split={r.split} />} {showStatus && <Status>{r.status}</Status>}</div>
-      <div className="lvd-reason">{r.reasonText || r.reason || 'No reason written'}</div>
-      {r.status === 'Pending' && wf?.currentOwnerName && <div className="lvd-who">Waiting for <b>{wf.currentOwnerName}</b>{wf.overdue && <> <span className="status overdue">Overdue</span></>}</div>}
-      {r.status === 'Cancellation Requested' && <div className="lvd-who"><b>Asked to cancel</b> this approved leave</div>}
-      {r.status === 'Pending' && wf && <ApprovalChainLine workflow={wf} compact />}
-      <div className="lvd-acts" onClick={(ev) => ev.stopPropagation()}>
-        <button type="button" className={`btn btn-sm${mayDecide ? ' btn-primary' : ''}`} onClick={() => onOpen(r.id)}>{mayDecide ? 'Approve / Reject' : 'View'}</button>
-        {children}
-        <button type="button" className="lvd-link" onClick={() => onOpen(r.id)}>Leave history and balance ›</button>
-      </div>
-    </div>
-  );
-}
 
 function DashboardTab({ user, isHR, canApprove, canExport, reloadKey, onReload, view, setView, openId, setOpenId }) {
   const [requests, setRequests] = useState([]);
@@ -558,7 +528,7 @@ function DashboardTab({ user, isHR, canApprove, canExport, reloadKey, onReload, 
     api.get('/leave/types').then((res) => setTypes(res.data)).catch(() => setTypes([]));
   }, [reloadKey]);
 
-  // The cards are the status filter, so the status box counts only under "Leave history".
+  // The buttons are the status filter, so the status box counts only under "Leave history".
   const lvf = useClientFilters('leaverequests', requests.filter((r) => leaveMatches(r, { ...filters, status: '' })), { days: (r) => r.days, applied: (r) => r.createdAt, location: (r) => r.employee?.location }, null, { noun: 'requests', storageKey: 'lv-dash' });
   const scoped = lvf.rows;
   const departments = [...new Set(requests.map((r) => r.employee?.department).filter(Boolean))].sort();
@@ -576,9 +546,14 @@ function DashboardTab({ user, isHR, canApprove, canExport, reloadKey, onReload, 
     today: away.people,
     all: scoped.length,
   };
-  const card = LEAVE_CARDS.find((c) => c.key === view) || LEAVE_CARDS[0];
-  const list = lists[card.key] || [];
+  const card = LEAVE_VIEWS.find((c) => c.key === view) || LEAVE_VIEWS[0];
+  const inbox = card.key === 'pending' || card.key === 'today';
   const listed = !!lists[card.key];
+  // In the inbox the filter bar stays folded away (Filters button); it opens by itself while a filter is narrowing the list.
+  const filtering = Object.keys(OPENING_LEAVE_FILTERS).some((k) => k !== 'status' && String(filters[k] || '') !== String(OPENING_LEAVE_FILTERS[k] || ''));
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const showFilters = listed && (!inbox || filtersOpen || filtering);
+  const list = lists[card.key] || [];
   const left = requests.filter((r) => !employeeStatusMatches(DEFAULT_EMPLOYEE_STATUS, r.employee?.employmentStatus)).length;
 
   async function confirmCancel(r) {
@@ -602,28 +577,21 @@ function DashboardTab({ user, isHR, canApprove, canExport, reloadKey, onReload, 
         </Panel>
       )}
 
-      <div className="att-kr-cards lvd-counts">
-        {LEAVE_CARDS.filter((c) => !c.pick).map((c) => (
-          <div key={c.key} className={`att-kr-card tone-${c.tone}${card.key === c.key ? ' on' : ''}`}>
-            <button type="button" className="att-kr-main" onClick={() => setView(c.key)} data-testid={`card-${c.key}`}>
-              <span className="v">{counts[c.key]}</span>
-              <span className="l">{c.label}</span>
-              <span className="h">{counts[c.key] ? (c.key === 'today' && splitText(away)) || c.hint : c.none}</span>
-            </button>
-          </div>
-        ))}
-      </div>
-
       <div className="lvd-picks">
-        {LEAVE_CARDS.filter((c) => c.pick).map((c) => (
+        {LEAVE_VIEWS.map((c) => (
           <button key={c.key} type="button" className={`lvd-pick${card.key === c.key ? ' on' : ''}`} aria-pressed={card.key === c.key}
-            title={c.hint} onClick={() => setView(card.key === c.key ? 'pending' : c.key)} data-testid={`card-${c.key}`}>
-            {c.label}{c.key === 'all' && <span className="n">{counts.all}</span>}
+            title={c.hint} onClick={() => setView(c.key)} data-testid={`card-${c.key}`}>
+            {c.label}{c.key !== 'balance' && <span className="n">{counts[c.key]}</span>}
           </button>
         ))}
+        {inbox && (
+          <button type="button" className="lvd-pick lvd-filters" aria-expanded={showFilters} onClick={() => setFiltersOpen(!showFilters)}>
+            Filters {showFilters ? '▴' : '▾'}
+          </button>
+        )}
       </div>
 
-      {listed && (
+      {showFilters && (
         <>
           <LeaveFilterBar filters={filters} setFilters={setFilters} departments={departments} types={types} opening={OPENING_LEAVE_FILTERS} noStatus={card.key !== 'all'}>
             <span className="small-muted" style={{ alignSelf: 'center' }}>{list.length} of {requests.length}</span>
@@ -640,22 +608,23 @@ function DashboardTab({ user, isHR, canApprove, canExport, reloadKey, onReload, 
       )}
       {error && <div className="error-text">{error}</div>}
 
-      {(card.key === 'pending' || card.key === 'today') && (
-        <Panel>
-          <PanelHead title={`${card.label} (${list.length})`} />
-          {list.length === 0
-            ? <EmptyMini>{card.key === 'pending' ? 'No pending requests.' : 'No one is on leave today.'}</EmptyMini>
-            : (
-              <div className="lvd-grid">
-                {list.map((r) => (
-                  <RequestCard key={r.id} r={r} user={user} canApprove={canApprove} onOpen={setOpenId} showStatus={card.key === 'today'}>
-                    {canApprove && r.status === 'Cancellation Requested' && <button type="button" className="btn btn-sm" onClick={() => confirmCancel(r)}>Confirm Cancel</button>}
-                    <OwnCancelButton r={r} onDone={onReload} onError={setError} />
-                  </RequestCard>
-                ))}
-              </div>
-            )}
-        </Panel>
+      {inbox && (
+        <LeaveInbox
+          key={card.key}
+          title={card.label}
+          note={card.key === 'today' ? splitText(away) : ''}
+          list={list}
+          emptyText={card.key === 'pending' ? 'No pending requests.' : 'No one is on leave today.'}
+          showStatus={card.key === 'today'}
+          onOpen={setOpenId}
+          onActed={onReload}
+          renderActions={(r) => (
+            <>
+              {canApprove && r.status === 'Cancellation Requested' && <button type="button" className="btn btn-sm" onClick={() => confirmCancel(r)}>Confirm Cancel</button>}
+              <OwnCancelButton r={r} onDone={onReload} onError={setError} />
+            </>
+          )}
+        />
       )}
 
       {card.key === 'all' && (
