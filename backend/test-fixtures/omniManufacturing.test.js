@@ -15,13 +15,16 @@ const chat = () => {
   assert.match((await c.say('4')).reply, /Sales Officer[\s\S]*interest unda/);
   assert.match((await c.say('yes')).reply, /field sales lo enni years/);
   assert.match((await c.say('4 years')).reply, /manufacturing industry/);
-  assert.match((await c.say('ledu, FMCG')).reply, /consider chestaru[\s\S]*Dealers/);
+  assert.match((await c.say('ledu, FMCG')).reply, /consider chestaru[\s\S]*designation/);
+  assert.match((await c.say('Sales Executive, ABC Foods')).reply, /Dealers/);
   const q = await c.say('incentives untaya?');
   assert.match(q.reply, /confirmed information naa daggara ledu[\s\S]*Dealers/);
   assert.match(q.ctx.handoff, /Incentive/);
-  assert.match((await c.say('yes dealers handle chesanu')).reply, /notice period/);
-  assert.match((await c.say('yes, 30 days')).reply, /current salary/);
-  assert.match((await c.say('current 30000 expected 38000')).reply, /Bangalore/);
+  assert.match((await c.say('yes dealers handle chesanu')).reply, /work chestunnara/);
+  assert.match((await c.say('yes')).reply, /notice period/);
+  assert.match((await c.say('30 days')).reply, /current monthly salary/);
+  assert.match((await c.say('30000')).reply, /expect chestunnaru/);
+  assert.match((await c.say('38000')).reply, /Bangalore/);
   assert.match((await c.say('Bangalore lo unnanu')).reply, /field visits/);
   assert.match((await c.say('yes')).reply, /Kannada/);
   const last = await c.say('yes all three');
@@ -33,7 +36,8 @@ const chat = () => {
   c = chat();
   await c.say('yes interested');
   await c.say('5 years');
-  assert.match((await c.say('insurance industry')).reply, /Dealers|dealers/);
+  assert.match((await c.say('insurance industry')).reply, /designation/);
+  await c.say('Sales Officer');
   assert.match((await c.say('salary entha')).reply, /27,000[\s\S]*(Dealers|dealers)/);
 
   // several late messages: the same answer is not repeated; an answer with "?" is still an answer
@@ -41,18 +45,20 @@ const chat = () => {
   await c.say('yes interested');
   await c.say('4 years');
   await c.say('steel');
+  await c.say('Area Sales Executive');
   assert.match((await c.say('who are you?')).reply, /automated assistant/);
   assert.match((await c.say('May I know who is this')).reply, /As mentioned above[\s\S]*dealers/);
   assert.match((await c.say('Are you there?')).reply, /I'm here[\s\S]*dealers/);
   assert.match((await c.say('why are you asking this many times?')).reply, /Sorry for repeating/);
-  assert.match((await c.say('Yeah I have worked with contractors?')).reply, /notice period/);
+  assert.match((await c.say('Yeah I have worked with contractors?')).reply, /currently working/);
 
   // above the budget, below the experience
   c = chat();
   await c.say('I am interested in the job');
   assert.match((await c.say('2 years')).reply, /generally needs 3 years/);
-  await c.say('steel'); await c.say('yes'); await c.say('no, I can join immediately');
-  assert.match((await c.say('current 40k expected 50k')).reply, /approved range/);
+  await c.say('steel'); await c.say('Sales Executive'); await c.say('yes');
+  assert.match((await c.say('no, I can join immediately')).reply, /expect/); // not working: no notice or current salary asked
+  assert.match((await c.say('50k')).reply, /approved range/);
 
   // not interested -> reason -> keep
   c = chat();
@@ -75,6 +81,34 @@ const chat = () => {
   c = chat();
   assert.match((await c.say('which company is this?')).reply, /Jindal Steel Limited/);
   assert.match((await c.say('is there a canteen?')).reply, /recruitment team will confirm/);
+
+  // the second document: unsure, not disclosed, corrections, said in passing, Kannada at the languages question
+  c = chat();
+  await c.say('yes interested');
+  await c.say('6 years');
+  assert.match((await c.say('no, that is wrong, I have 4 years not 6')).reply, /corrected[\s\S]*steel/);
+  assert.match(c.state().answers.experience, /4 years/);
+  await c.say('steel'); await c.say('Sales Executive'); await c.say('yes dealers');
+  assert.match((await c.say('yes, 30 days notice')).reply, /current monthly salary/);
+  assert.match((await c.say("I don't want to disclose")).reply, /completely fine[\s\S]*expect/);
+  assert.match((await c.say('I need to check')).reply, /no need to guess[\s\S]*Bangalore/);
+  await c.say('yes Bangalore'); await c.say('yes');
+  assert.match((await c.say('English and Hindi, no Kannada')).reply, /Kannada is a listed requirement[\s\S]*resume/);
+  assert.strictEqual(c.state().lang, 'en');
+  // new questions of the document are answered, without promising anything
+  const asks = [
+    ['Can I become area sales manager later?', /cannot promise a timeline/], ['Which products will I sell?', /Jindal Steel products/],
+    ['Will the company pay the bond amount?', /cannot confirm any bond payment/], ['Is this call being recorded?', /chat is saved/],
+    ['I don\'t want anyone to contact my current company', /should not be contacted/], ['What happens after I send my resume?', /cannot promise the number of days/],
+    ['Is my intermediate qualification enough?', /education requirement/], ['I don\'t have a bike', /bike or a driving licence/],
+    ['Can I approve discounts?', /pricing authority/], ['Who will I report to?', /Marketing Head/], ['Will I handle customer complaints?', /complaint-handling/],
+    ['Do you use any CRM software?', /software or app is not confirmed/], ['Will I have to do competitor analysis?', /competitor reporting/],
+    ['My name is different on the resume', /both name formats/], ['Is there a probation period?', /probation or appointment letter/],
+    ['Is there any penalty if I miss target?', /cannot confirm any penalty/], ['Can you give me another number of the recruiter?', /verified direct number/],
+  ];
+  for (const [q2, want] of asks) { const d = chat(); await d.say('English'); const got = await d.say(q2); assert.match(got.reply, want, q2); assert.ok(!got.ctx.notInterested, q2); }
+  c = chat(); await c.say('English');
+  assert.match((await c.say('I only want commission basis work')).reply, /full-time/);
 
   // only manufacturing numbers, only this job, only while it is open
   const prisma = (status) => ({ requirement: { findUnique: async () => ({ status }) } });

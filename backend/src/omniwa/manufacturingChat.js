@@ -42,8 +42,9 @@ function languageChoice(t) {
   const s = String(t).toLowerCase();
   if (/telugu|తెలుగు/.test(s)) return 'te';
   if (/hindi|हिन्दी|हिंदी/.test(s)) return 'hi';
+  if (/kannada|ಕನ್ನಡ/.test(s)) return 'kn';
   if (/english/.test(s)) return 'en';
-  if (/^\s*[1-5]\s*\.?\s*$/.test(s)) return ({ 1: 'en', 2: 'hi', 3: 'te', 4: 'te', 5: 'hi' })[s.trim()[0]];
+  if (/^\s*[1-6]\s*\.?\s*$/.test(s)) return ({ 1: 'en', 2: 'hi', 3: 'te', 4: 'te', 5: 'hi', 6: 'kn' })[s.trim()[0]];
   return null;
 }
 const YES = /^\s*(yes|yeah|yep|yup|sure|ok(ay)?|fine|ha+|haan|avunu|sare|interested|i am interested|i'?m interested|go ahead|cheppandi|tell me( more)?|maybe)\b|\b(i am|i'?m) interested\b|ఆసక్తి|అవును/i;
@@ -52,7 +53,7 @@ const GREETING = /^\s*(hi+|hello+|hey+|hai|namaste|good (morning|afternoon|eveni
 const FILE = /^\s*\[Documents?: [^\]]*\]\s*$|\.(pdf|docx?)\b/i;
 const QUESTION = /\?\s*$|^\s*(what|which|who|where|when|why|how|is|are|can|could|will|do|does|may i|shall i)\b|\b(entha|enti|unda|undha|untaya|untayi|untunda|istara|ekkada|eppudu|ela|cheppandi|kya|kitna)\s*[.!]*\s*$/i;
 // things people simply state (no question mark) that the document still answers; other words in an answer ("insurance industry") stay an answer
-const STATEMENTS = new Set(['lowsalary', 'negotiate', 'joindate', 'withdraw', 'joining', 'reschedule', 'link', 'feedback', 'bond', 'relieving', 'otheroffer', 'manager', 'samecompany', 'otherconsultant', 'nowhatsapp', 'details', 'whynumber']);
+const STATEMENTS = new Set(['noemployer', 'noncompete', 'vehicle', 'namemismatch', 'distance', 'lowsalary', 'negotiate', 'joindate', 'withdraw', 'joining', 'reschedule', 'link', 'feedback', 'bond', 'relieving', 'otheroffer', 'manager', 'samecompany', 'otherconsultant', 'nowhatsapp', 'details', 'whynumber']);
 
 // ---------- things that end or park the talk, whatever was being asked ----------
 const EXITS = [
@@ -60,10 +61,12 @@ const EXITS = [
     en: 'Sorry for the inconvenience. Thank you for telling me; we will update our records so this number is not contacted again for this opening.', te: 'Sorry andi. Cheppinanduku thanks; ee opening gurinchi ee number ki malli message raakunda update chestamu.', end: true },
   { tag: 'DNC - Profile Removal Request', re: /(remove|delete).{0,30}(my )?(resume|profile|data|details|number)|(resume|details|data).{0,30}(database).{0,10}(vaddu|don'?t)|don'?t want my (resume|details)/i,
     en: 'I understand and respect your request. I am forwarding it to our team to handle as per our data privacy process.', te: 'Sare andi, mee request respect chestamu. Data privacy process prakaram maa team handle chestundi.', end: true },
-  { tag: 'DNC - Candidate Requested No Further Contact', re: /(don'?t|do not|stop) (call|message|messag|disturb|contact|text)\w*|disturb (cheyaku|cheyyaku|mat)|message (cheyaku|cheyyaku|pettaku)|wasting my time/i,
+  { tag: 'DNC - Candidate Requested No Further Contact', re: /(don'?t|do not|stop) (call|message|messag|disturb|contact|text)\w*(?!.{0,30}\b(company|employer|manager|boss|office)\b)|disturb (cheyaku|cheyyaku|mat)|message (cheyaku|cheyyaku|pettaku)|wasting my time/i,
     en: 'I sincerely apologize for the inconvenience. I respect your decision and have noted that you should not be contacted again for this opening. Have a good day.', te: 'Inconvenience ki sorry andi. Mee decision respect chestamu; ee opening gurinchi malli contact cheyakunda note chesanu.', end: true },
   { tag: 'CB - Callback Required', re: /\b(busy|driving|in (a )?meeting|not free|can'?t talk|call (me )?(later|tomorrow)|later chestha|tarvata|baad mein)\b/i,
     en: 'No problem. What time would be convenient for us to reach you again?', te: 'Parledu andi. Meeku ye time lo convenient ga untundi?', wait: 'callback' },
+  { tag: 'CB - Recruiter Contact Number Requested', re: /(another|alternate|direct|recruiter'?s?|hr) (contact |phone |mobile )?number|number (ivvandi|ivvu|send)|give me (a|the|your) number/i,
+    en: "I don't have a verified direct number to share. I will ask our recruitment team to contact you. What time is convenient?", te: 'Share cheyadaniki verified direct number naa daggara ledu andi. Maa recruitment team contact chestundi. Meeku ye time convenient?', wait: 'callback' },
   { tag: 'CB - Human Recruiter Callback Requested', re: /(speak|talk|matlad\w*).{0,30}(recruiter|person|human|hr|sir|madam)|recruiter (tho|se) (matlad|baat)/i,
     en: 'Certainly. Our recruitment team will speak with you directly. What time is convenient for their call?', te: 'Sare andi, maa recruitment team direct ga matladutundi. Meeku ye time convenient?', wait: 'callback' },
   { tag: 'FU - Family Discussion Pending', re: /(discuss|talk|ask|matlad\w*).{0,25}(family|parents|wife|home|intlo)|intlo (adig|matlad)/i,
@@ -74,7 +77,7 @@ const EXITS = [
     en: 'All the best with your studies. I have updated our records; whenever you look for a job in future, we will be happy to help.', te: 'Mee studies ki all the best andi. Records update chesanu; future lo job kavalante help chestamu.', end: true },
   { tag: 'NI - Work-from-Home Preference', re: /(only|looking for|want|kavali).{0,30}(work ?from ?home|wfh|remote)|(work ?from ?home|wfh).{0,20}(only|matrame|kavali)/i,
     en: 'Understood. This role needs regular field visits, so it may not match your preference. May we keep your profile and contact you if a suitable work-from-home opening comes?', te: 'Sare andi. Ee role lo regular field visits untayi, mee preference ki match kakapovachu. Work from home openings vaste cheppadaniki mee profile unchamantara?', wait: 'keep' },
-  { tag: 'NI - Part-Time Preference', re: /part[- ]?time/i,
+  { tag: 'NI - Part-Time Preference', re: /part[- ]?time|(only|prefer|want).{0,20}(freelanc\w*|commission)|freelanc\w* only|commission (basis|only)|on commission/i,
     en: 'Thank you. This is a full-time position with field visits, so it may not suit your availability. May we note your preference for part-time openings?', te: 'Thanks andi. Idi full-time position, field visits untayi. Part-time openings kosam mee preference note cheyyala?', wait: 'keep' },
   { tag: 'NI - Office Job Preference', re: /(looking for|want|only|prefer|kavali).{0,25}office[- ]?(based|job|work)|office (job|work).{0,15}(kavali|matrame|only)/i,
     en: 'Thank you for sharing. This role involves regular field visits and customer meetings. May we keep your profile for suitable office-based sales openings?', te: 'Sare andi. Ee role lo field visits untayi. Office-based sales openings vaste cheppadaniki mee profile unchamantara?', wait: 'keep' },
@@ -86,9 +89,12 @@ const EXITS = [
 const STEPS = [
   ['experience', 'May I know how many years of field sales experience you have?', 'Meeku field sales lo enni years experience undi?'],
   ['industry', 'Have you worked in the steel or manufacturing industry? If not, which industry?', 'Steel leda manufacturing industry lo pani chesara? Leda aithe ye industry?'],
+  ['designation', 'What is your current (or last) designation and company?', 'Mee current (leda last) designation, company enti?'],
   ['customers', 'Have you handled dealers, contractors, builders, fabricators or distributors, and closed orders yourself?', 'Dealers, contractors, builders, fabricators ni handle chesara? Orders meere close chesara?'],
-  ['working', 'Are you currently working? If yes, what is your notice period; if not, when can you join?', 'Ippudu work chestunnara? Chestunte notice period entha; leda aithe eppudu join avvagalaru?'],
-  ['salary', 'What is your current salary and expected salary (monthly)?', 'Mee current salary, expected salary (monthly) entha?'],
+  ['working', 'Are you currently working?', 'Meeru ippudu work chestunnara?'],
+  ['notice', 'What is your notice period, or how soon can you join?', 'Mee notice period entha, leda eppudu join avvagalaru?'],
+  ['salary', 'What is your current monthly salary?', 'Mee current monthly salary entha?'],
+  ['expected', 'What monthly salary do you expect?', 'Monthly entha salary expect chestunnaru?'],
   ['location', 'Are you currently based in Bangalore, or open to relocating?', 'Meeru ippudu Bangalore lo unnara, leka relocate avvagalara?'],
   ['fieldwork', 'Are you comfortable with regular field visits and monthly sales targets?', 'Regular field visits, monthly sales targets meeku okay na?'],
   ['languages', 'Can you communicate in English, Kannada and Hindi?', 'English, Kannada, Hindi lo matladagalara?'],
@@ -96,7 +102,7 @@ const STEPS = [
 ];
 const stepOf = (key) => STEPS.find((s) => s[0] === key);
 
-const ASK_LANG = 'Hello! This is TeamLink Consultants\' recruitment team, about a job opening.\nWhich language are you comfortable with?\n1. English\n2. Hindi\n3. Telugu\n4. Telugu + English\n5. Hindi + English';
+const ASK_LANG = 'Hello! This is TeamLink Consultants\' recruitment team, about a job opening.\nWhich language are you comfortable with?\n1. English\n2. Hindi\n3. Telugu\n4. Telugu + English\n5. Hindi + English\n6. Kannada';
 const INTRO = {
   en: `We have an opening for a Sales Officer with Jindal Steel Limited, Bangalore.\n• Field sales, meeting builders, contractors and dealers\n• 3+ years field sales (steel / manufacturing preferred)\n• Salary ${RANGE} per month\nWould you be interested?`,
   te: `Jindal Steel Limited, Bangalore lo Sales Officer opening undi andi.\n• Field sales; builders, contractors, dealers ni kalavali\n• 3+ years field sales (steel / manufacturing preferred)\n• Salary ${RANGE} per month\nMeeku interest unda?`,
@@ -106,8 +112,31 @@ const KEEP = { en: 'May we keep your profile and contact you about openings that
 const BYE = { en: 'Thank you for your time. Wish you all the best!', te: 'Mee time ki thanks andi. All the best!' };
 const DONE = { en: 'Thank you. Our recruitment team will review your profile and contact you about the next steps.', te: 'Thanks andi. Maa recruitment team mee profile chusi next steps gurinchi contact chestundi.' };
 const TEAM = { en: 'I have noted your question; our recruitment team will confirm it with you.', te: 'Mee question note chesanu andi; maa recruitment team confirm chestundi.' };
-const LABEL = { experience: 'Field sales experience', industry: 'Industry', customers: 'Customers / closures', working: 'Working / notice', salary: 'Current / expected salary', location: 'Location', fieldwork: 'Field visits & targets', languages: 'Languages', resume: 'Resume' };
+const LABEL = { experience: 'Field sales experience', industry: 'Industry', designation: 'Designation / company', customers: 'Customers / closures', working: 'Working', notice: 'Notice / joining', salary: 'Current salary', expected: 'Expected salary', location: 'Location', fieldwork: 'Field visits & targets', languages: 'Languages', resume: 'Resume' };
 const summary = (s) => Object.entries(s.answers || {}).map(([k, v]) => `${LABEL[k] || k}: ${String(v).slice(0, 80)}`).join(' | ');
+
+/** Monthly rupee figures in what they wrote ("30k", "4.5 LPA", "32,000"). */
+const moneyOf = (t) => (String(t).replace(/,/g, '').match(/\d+(\.\d+)?\s*(k\b|lakhs?|lpa|l\b)?/gi) || [])
+  .map((x) => (/k/i.test(x) ? parseFloat(x) * 1000 : /l/i.test(x) ? Math.round((parseFloat(x) * 100000) / 12) : parseFloat(x))).filter((n) => n >= 5000);
+const UNSURE = /don'?t (remember|know)|not (sure|remember)|need to check|check (and|chesi)|gurtu ?(ledu|levu)|telusukuni|later (cheptanu|i'?ll tell)/i;
+const NO_DISCLOSE = /(don'?t|do not|not) (want|wish|like)?.{0,10}(to )?(disclose|share|tell|reveal)|cheppanu\b|cheppalenu|confidential|personal/i;
+const FIX = /that'?s (wrong|not (right|correct))|that is (wrong|incorrect)|\bcorrection\b|wrong(ly)? (noted|recorded)|tappu (cheppanu|ga (rasaru|note))|^\s*sorry,? (it'?s|i have|my)|\bactually\b.{0,60}\d/i;
+/** Which answer a correction is about. */
+function fixKey(t) {
+  if (/expect/i.test(t)) return 'expected';
+  if (/salary|ctc|lpa|package/i.test(t)) return 'salary';
+  if (/notice|\bdays?\b/i.test(t)) return 'notice';
+  if (/years?|experience/i.test(t)) return 'experience';
+  if (/bangalore|bengaluru|location|\bcity\b/i.test(t)) return 'location';
+  return null;
+}
+/** Things said in passing answer their question too, so it is not asked again. */
+function alsoSaid(t, s) {
+  const put = (k, v) => { if (!s.answers[k]) s.answers[k] = v; };
+  if (/\b(\d+\s*(days?|months?)).{0,10}notice|notice.{0,20}\b\d+\s*(days?|months?)|immediate(ly)? join|immediate joiner/i.test(t)) { put('notice', t.slice(0, 120)); put('working', t.slice(0, 120)); }
+  if (/\b(i am|i'?m|currently|based|staying|living)\b.{0,25}(bangalore|bengaluru)|(bangalore|bengaluru) lo (unna|untunna)/i.test(t)) put('location', t.slice(0, 120));
+  if (/family business|own business|self[- ]?employed/i.test(t) && !s.flags.includes('HR - Self-employed / family business')) s.flags.push('HR - Self-employed / family business');
+}
 
 /** A note that goes with the answer just given (what the document says after that answer). */
 function remark(key, t, s) {
@@ -120,12 +149,12 @@ function remark(key, t, s) {
     }
   }
   if (key === 'industry' && NO.test(t)) return { en: "That's fine. Field sales experience in other industries can also be considered.", te: 'Parledu andi. Vere industries field sales experience kuda consider chestaru.' };
-  if (key === 'working' && /\b(60|90)\s*days?\b|[23]\s*months?/i.test(t)) {
+  if ((key === 'working' || key === 'notice') && /\b(60|90)\s*days?\b|[23]\s*months?/i.test(t)) {
     s.flags.push('Long notice period');
     return { en: 'Noted. This position prefers early joiners; if early release is possible, please tell us.', te: 'Note chesanu andi. Twaraga join ayye vallani prefer chestaru; early release possible aithe cheppandi.' };
   }
-  if (key === 'salary') {
-    const nums = (String(t).replace(/,/g, '').match(/\d+(\.\d+)?\s*(k|lakh|lakhs|lpa)?/gi) || []).map((x) => (/k/i.test(x) ? parseFloat(x) * 1000 : /l/i.test(x) ? Math.round((parseFloat(x) * 100000) / 12) : parseFloat(x))).filter((n) => n >= 5000);
+  if (key === 'expected' || (key === 'salary' && (moneyOf(t).length > 1 || /expect/i.test(t)))) {
+    const nums = moneyOf(t);
     const expected = nums.length ? nums[nums.length - 1] : 0;
     if (expected > JOB.max) {
       s.flags.push('Salary above budget');
@@ -155,9 +184,10 @@ async function pick(model, input) {
   return FAQ[Number(out && out.n) - 1] || null;
 }
 
-async function toHindi(model, text) {
+const TRANSLATE = { hi: 'simple, polite Hindi written in English letters', kn: 'simple, polite Kannada (Kannada script)' };
+async function translate(model, text, lang) {
   if (!model) return text;
-  const out = await model('Translate this WhatsApp message into simple, polite Hindi written in English letters. Keep names, numbers, ₹ amounts, bullets and line breaks exactly. Add nothing. Answer only {"t": "..."}.', [{ role: 'user', content: text }]).catch(() => null);
+  const out = await model('Translate this WhatsApp message into ' + TRANSLATE[lang] + '. Keep names, numbers, ₹ amounts, bullets and line breaks exactly. Add nothing. Answer only {"t": "..."}.', [{ role: 'user', content: text }]).catch(() => null);
   return out && typeof out.t === 'string' && out.t.trim() ? out.t.trim() : text;
 }
 
@@ -177,7 +207,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   const done = async () => {
     await save(s);
     let text = out.join('\n\n');
-    if (s.lang === 'hi') text = await toHindi(model, text);
+    if (TRANSLATE[s.lang]) text = await translate(model, text, s.lang);
     return { ctx, calls, reply: text, written: true, trusted: [] };
   };
 
@@ -187,9 +217,10 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     else if (GREETING.test(t) && s.asked !== 'lang') { s.asked = 'lang'; out.push(ASK_LANG); return done(); }
     else s.lang = HI.test(t) ? 'hi' : TE.test(t) ? 'te' : 'en';
     if (chosenLang && t.length < 40) { s.step = 'interest'; say(INTRO); return done(); }
-  } else if (chosenLang && t.length < 40 && /[a-zऀ-ॿఀ-౿]{3}/i.test(t)) { // "speak in Hindi"
+  } else if (chosenLang && t.length < 40 && /[a-zऀ-ॿఀ-౿]{3}/i.test(t)
+    && (s.step !== 'languages' || /speak in|talk in|reply in|lo (cheppandi|matlad|pampandi)|mein (bolo|bataiye)/i.test(t))) { // "speak in Hindi"; at the languages question it is their answer
     s.lang = chosenLang;
-    say({ en: 'Sure, we will continue in English.', te: 'Sare andi, Telugu + English lo matladudam.' });
+    say({ en: `Sure, we will continue in ${s.lang === 'hi' ? 'Hindi' : s.lang === 'kn' ? 'Kannada' : 'English'}.`, te: 'Sare andi, Telugu + English lo matladudam.' });
     again();
     return done();
   }
@@ -236,6 +267,14 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     s.asked = null;
     s.answers.preference = t.slice(0, 160);
     say(KEEP); s.wait = 'keep'; tell(s.exit || 'NI - Not Interested (Reason Captured)'); return done();
+  }
+
+  const fixed = s.step && FIX.test(t) && !/wrong (number|person)/i.test(t) ? fixKey(t) : null;
+  if (fixed && s.answers[fixed]) {
+    s.answers[fixed] = `${t.slice(0, 160)} (corrected)`;
+    say({ en: 'Sorry about that, and thank you. I have corrected it.', te: 'Sorry andi, thanks. Correct chesanu.' });
+    if (s.step === 'done') tell('Candidate details corrected'); else again();
+    return done();
   }
 
   const exit = EXITS.find((e) => e.re.test(t));
@@ -299,10 +338,21 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     tell('INT - Resume Awaited');
     return done();
   }
-  s.answers[key] = t.slice(0, 200);
+  const moneyStep = key === 'salary' || key === 'expected';
+  if (moneyStep && !/\d/.test(t) && NO_DISCLOSE.test(t)) {
+    s.answers[key] = 'not disclosed';
+    say({ en: "That's completely fine.", te: 'Parledu andi.' });
+  } else if ((moneyStep || key === 'notice') && UNSURE.test(t)) {
+    s.answers[key] = 'to be confirmed by candidate';
+    say({ en: 'No problem, no need to guess. You can tell us after checking.', te: 'Parledu andi, guess cheyyakandi. Check chesi tarvata cheppandi.' });
+  } else s.answers[key] = t.slice(0, 200);
+  // both salaries, or "yes, 30 days notice", in one message: not asked again
+  if (key === 'salary' && moneyOf(t).length > 1) s.answers.expected = t.slice(0, 200);
+  if (key === 'working' && /\d+\s*(days?|months?)|immediate/i.test(t)) s.answers.notice = t.slice(0, 200);
+  if (key === 'working' && /(not (currently )?working|^\s*(no|ledu)\b|left|resigned|fresher)/i.test(t) && !s.answers.salary) s.answers.salary = 'not working now';
+  alsoSaid(t, s);
   const note = remark(key, t, s);
   if (note) say(note);
-  if (key === 'working' && /^\s*(yes|avunu|haan)[\s.!]*$/i.test(t)) { say({ en: 'What is your notice period?', te: 'Mee notice period entha?' }); return done(); }
   const next = STEPS.find(([k]) => k !== 'resume' && !s.answers[k]);
   if (next) askStep(next[0]);
   else {
@@ -310,6 +360,15 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     tell(s.flags.some((f) => /^HR|^NI/.test(f)) ? 'HR - Profile Review Required' : 'INT - Interested Candidate (screening done)');
   }
   return done();
+}
+
+/** What they answered in the screening, for the recruiter's note on the candidate. */
+function screened(conv) {
+  try {
+    const s = JSON.parse(conv.collected || '{}').mfg || {};
+    const lines = [summary(s), ...(s.flags || [])].filter(Boolean);
+    return lines.length ? `\nScreening: ${lines.join(' | ')}` : '';
+  } catch { return ''; }
 }
 
 /** A resume file on a manufacturing number goes into the app: candidate, Resume tab, application on the Sales Officer job. */
@@ -326,7 +385,7 @@ async function onFile(conv, media, deps = {}) {
     const got = await fetch(candidate.id, { id: media.id, mime: media.mime, sha256: media.sha256, fileName: media.filename || 'resume.pdf' }, conv.numberId || null, 'WhatsApp Manufacturing chat').catch((e) => ({ ok: false, note: e.message }));
     const had = await prisma.application.findUnique({ where: { candidateId_requirementId: { candidateId: candidate.id, requirementId: JOB.requirementId } } }).catch(() => null);
     if (!had) await prisma.application.create({ data: { candidateId: candidate.id, requirementId: JOB.requirementId, stage: 'NEW', source: PORTAL_SOURCE, firstSource: 'WhatsApp', applicationMethod: 'WhatsApp', sourceCampaign: conv.campaignName || null } });
-    await prisma.candidateNote.create({ data: { candidateId: candidate.id, authorName: 'WhatsApp Manufacturing chat', authorRole: 'Candidate', body: `Resume received in the WhatsApp Manufacturing chat for ${JOB.title} (${JOB.company}): ${media.filename || 'resume'}${got.ok ? '' : ' (file not saved, ask again)'}` } }).catch(() => null);
+    await prisma.candidateNote.create({ data: { candidateId: candidate.id, authorName: 'WhatsApp Manufacturing chat', authorRole: 'Candidate', body: `Resume received in the WhatsApp Manufacturing chat for ${JOB.title} (${JOB.company}): ${media.filename || 'resume'}${got.ok ? '' : ' (file not saved, ask again)'}${screened(conv)}` } }).catch(() => null);
     try { require('../utils/candidateListCache').markCandidateDirty(candidate.id); } catch { /* optional */ } // eslint-disable-line global-require
     if (!conv.candidateId) await (deps.store || require('../outreach/store')).run('UPDATE "OmniWaConv" SET candidateId = COALESCE(candidateId, ?), updatedAt = ? WHERE id = ?', candidate.id, Date.now(), conv.id).catch(() => null);
     log(`resume ${got.ok ? 'saved' : 'not saved'} for a chat`);
