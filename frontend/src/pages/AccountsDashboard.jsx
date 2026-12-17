@@ -18,6 +18,7 @@ import GstPosition from './accounts/dash/GstPosition.jsx';
 import ClientTable from './accounts/dash/ClientTable.jsx';
 import { flatInvoices } from './accounts/dash/Drill.jsx';
 import MoreTools from './accounts/dash/MoreTools.jsx';
+import HandLoanSection from './accounts/dash/HandLoanSection.jsx';
 import DashboardExport from '../components/dashboard/DashboardExport.jsx';
 // Profit & Loss + forecast (founder 2026-11-25: "profit & loss button dashboard lo ivvu"): the same screen as Accounts > Reports > Profit & Loss
 import ProfitLoss from './reports/ProfitLoss.jsx';
@@ -141,6 +142,7 @@ export default function AccountsDashboard() {
               {data.joinings && <Joinings j={data.joinings} />}
               <MonthlyProfit />
               <OfficeSpends office={data.office} canManage={canOffice} onChanged={() => changed(false)} flash={flash} />
+              <HandLoanSection />
               <GstPosition g={data.gst} peopleFilter={data.peopleFilter} invoices={flatInvoices(data.clients)} bills={data.office.rows} />
               <ClientTable clients={data.clients} canPay={canPay} canAttach={canAttach} onChanged={changed} flash={flash} />
               {data.checks && data.checks.some((c) => !c.ok) && (
