@@ -29,6 +29,7 @@ import { employeeStatusField } from '../hrStatus';
 // Payroll cycle (2026-10-12): a payroll month is shown with its NAME and its DATES.
 import PayrollCycleCard from '../components/payroll/PayrollCycleCard.jsx';
 import { PayrollMonthSelect, useSuggestedMonth, monthHeading, usePayrollCycle } from '../components/payroll/payrollCycleUi.jsx';
+import { downloadFile } from '../components/payroll/payrollUi';
 
 const thisMonth = () => new Date().toISOString().slice(0, 7);
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -439,6 +440,33 @@ const STRUCTURE_SORTS = [
   { key: 'net', label: 'Net (high to low)', cmp: (a, b) => (Number(b.breakup?.net ?? b.stipendCuts?.net ?? b.structure?.stipend) || 0) - (Number(a.breakup?.net ?? a.stipendCuts?.net ?? a.structure?.stipend) || 0) },
 ];
 
+// Old vs new salary in one Excel sheet (founder 2026-12-17): the month before the one picked against it.
+function SalaryChangeDownload() {
+  const cycle = usePayrollCycle();
+  const [picked, setPicked] = useState('');
+  const [busy, setBusy] = useState(false);
+  const month = picked || cycle?.current?.key || thisMonth();
+
+  async function download() {
+    setBusy(true);
+    try {
+      await downloadFile(`/payroll/salary-change?month=${month}`, `salary-old-vs-new-${month}.xlsx`);
+    } catch {
+      alert('The sheet could not be downloaded. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div style={{ padding: '12px 18px 0', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+      <span className="cell-muted" style={{ fontSize: 12 }}>New salary from payroll month</span>
+      <PayrollMonthSelect style={{ maxWidth: 320 }} value={month} onChange={setPicked} label="New salary from payroll month" />
+      <button className="btn btn-primary btn-sm" onClick={download} disabled={busy}>{busy ? 'Preparing…' : 'Old vs New salary (Excel)'}</button>
+    </div>
+  );
+}
+
 function SalaryStructuresTable({ canEdit, defaultBonus }) {
   const [rows, setRows] = useState([]);
   const [editing, setEditing] = useState(null);
@@ -467,6 +495,7 @@ function SalaryStructuresTable({ canEdit, defaultBonus }) {
             VERSION, never over a submitted / paid month (src/io/payroll-salary.js). */}
         <DataIoBar ioKey="payroll-salary" onImported={load} />
       </PanelHead>
+      <SalaryChangeDownload />
       <div style={{ padding: '12px 18px' }}>
         <ListFilterBar lf={lf} storageKey="payroll-structures" noun="employees" />
         {cf.bar}

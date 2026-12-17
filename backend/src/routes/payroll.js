@@ -152,6 +152,57 @@ router.get('/structure', requirePerm(null, 'hrms', 'Payroll & Compensation', 'ed
   );
 });
 
+// Old vs new salary as Excel (founder 2026-12-17): the payroll month before ?month against ?month, for the same
+// people the list above shows and who may see it. Left employees are not in it. Read only.
+router.get('/salary-change', requirePerm(null, 'hrms', 'Payroll & Compensation', 'edit'), async (req, res) => {
+  const SCS = require('../utils/salaryChangeSheet');
+  const asked = String(req.query.month || '');
+  const today = new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10); // IST
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(asked) ? asked : (await PC.monthOf(today)).month;
+  const earlier = SCS.previousMonth(month);
+  const cfg = await getPolicy();
+  const employees = await prisma.employee.findMany({
+    where: withoutSystemAccounts({ AND: [payrollEmployeeWhere(req), { employmentStatus: { notIn: ['Relieved', 'Exited', 'Terminated', 'Absconded'] } }] }),
+    include: { salaryStructure: true }, orderBy: [{ department: 'asc' }, { name: 'asc' }],
+  });
+  const ids = employees.map((e) => e.id);
+  const [oldOnes, newOnes, withHistory] = await Promise.all([
+    SV.versionsFor(ids, earlier),
+    SV.versionsFor(ids, month),
+    prisma.salaryStructureVersion.findMany({ where: { employeeId: { in: ids } }, distinct: ['employeeId'], select: { employeeId: true } }),
+  ]);
+  const hasHistory = new Set(withHistory.map((v) => v.employeeId));
+  const notes = await ST.linesFor([...oldOnes.values(), ...newOnes.values()].map((v) => v.id));
+  const [oldRules, newRules] = [await cutsPolicy(earlier), await cutsPolicy(month)];
+  // one saved salary -> what the sheet shows of it
+  const side = (ss, noteId, rules, m) => {
+    if (!ss) return null;
+    const x = cutsFor(ss, breakupOf(ss, cfg, noteId ? notes.get(noteId) || null : null), rules);
+    if (ss.payMode === 'Stipend') {
+      return Number(ss.stipend) > 0 ? { mode: 'Stipend', salary: Math.round(ss.stipend), net: Math.round(x.stipendCuts ? x.stipendCuts.net : ss.stipend) } : null;
+    }
+    return x.breakup ? { mode: 'Package', salary: Math.round(x.breakup.ctcCheck), net: Math.round(x.breakup.net) } : null;
+  };
+  const rows = employees.map((e) => {
+    // a record saved before salary history was kept has only its current structure
+    const only = (m) => (!hasHistory.has(e.id) && e.salaryStructure && String(e.salaryStructure.effectiveFrom || '') <= `${m}-31` ? e.salaryStructure : null);
+    const was = oldOnes.get(e.id);
+    const now = newOnes.get(e.id);
+    return {
+      code: e.employeeCode, name: e.name, department: e.department, designation: e.designation, status: e.employmentStatus,
+      before: side(was || only(earlier), was && was.id, oldRules, earlier),
+      after: side(now || only(month), now && now.id, newRules, month),
+    };
+  });
+  const [before, after] = [await PC.cycleFor(earlier), await PC.cycleFor(month)];
+  const wb = await SCS.workbook({ rows, periods: { before, after } });
+  const buf = await wb.xlsx.writeBuffer();
+  await logAudit(req, { action: 'EXPORT', entity: 'Payroll', label: `Old vs new salary (${month})`, detail: `${rows.length} employees` });
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="salary-old-vs-new-${month}.xlsx"`);
+  return res.send(Buffer.from(buf));
+});
+
 // The Standard Package reference card (and the live preview while HR types a
 // CTC). Pure arithmetic — nothing is read about or written to any employee.
 // ?monthlyCtc=25000 (default) · ?ctc=300000 (annual, older callers) · ?bonus=1000
