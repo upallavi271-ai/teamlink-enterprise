@@ -257,6 +257,19 @@ export function OfficeCards({
   }, [from, to]);
   const [gstList, setGstList] = useState(null); // 'IGST' | 'CGST' | 'SGST'
   const [cashList, setCashList] = useState(false);
+  // founder 2026-12-17: "star power separate ga oka box lo" - every time money came from Star Powerz, from the bank statement
+  const [star, setStar] = useState(null);
+  useEffect(() => {
+    let live = true;
+    setStar(null);
+    api.get('/bank/auto/queue', { params: { search: 'STAR POWERZ', pageSize: 100 } }).then((r) => {
+      if (!live) return;
+      const list = (r.data.rows || []).filter((t) => t.type === 'Credit' && (!from || (String(t.date).slice(0, 10) >= from && String(t.date).slice(0, 10) <= to)))
+        .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      setStar(list);
+    }).catch(() => { if (live) setStar(null); });
+    return () => { live = false; };
+  }, [from, to]);
   const [openLists, setOpenLists] = useState({}); // founder 2026-12-17: every long list has its own "See the list / Hide list"
   if (!kpi || !recon) return <div className="small-muted"><span className="oe-spin oe-spin-sm" aria-hidden="true" /> Loading…</div>;
   const n = (c, w) => `${c} ${w}${c === 1 ? '' : 's'}`;
@@ -304,6 +317,12 @@ export function OfficeCards({
       s: `joined in this period, at ${n(joins.clients.length, 'client')} (by joining date; dropped ones left out)`,
       lines: joins.clients.flatMap((c) => [[c.client, String(c.people.length), true], ...c.people.map((p) => [`· ${p.name}`, `${p.day}${p.billed ? '' : ' · no invoice yet'}`])]),
       t: 'Candidates who joined in this period, client by client',
+    }] : []),
+    ...(star ? [{
+      k: 'star', l: 'Star Power', v: money(star.reduce((a, t) => a + (Number(t.amount) || 0), 0)), tone: 'green', big: true,
+      s: `${n(star.length, 'payment')} received from Star Powerz Digital Technologies`,
+      lines: star.map((t) => [String(t.date).slice(0, 10), money(Number(t.amount) || 0)]),
+      t: 'Money received from Star Powerz Digital Technologies Pvt Ltd on the bank statement, in this period',
     }] : []),
     { k: 'count', l: 'Entries', v: kpi.count.toLocaleString('en-IN'), s: kpi.count ? `${kpi.withGstCount} with GST` : 'No bills in this view' },
     {
@@ -355,7 +374,7 @@ export function OfficeCards({
   return (
     <div className="ofk ofk-cards" role="list">
       {items.map((x) => {
-        const isList = ['recv', 'joins', 'gstout', 'tds'].includes(x.k) && x.lines && x.lines.length > 0;
+        const isList = ['recv', 'joins', 'gstout', 'tds', 'star'].includes(x.k) && x.lines && x.lines.length > 0;
         const body = (
           <>
             <span className="ofk-l">{x.l}</span>
