@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import api from '../../api';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { BdeDay, CopyBtn, TeamDay, URL, bdeText, fail, istToday, presets, teamText, useTyped } from '../../components/dashboard/DayReport.jsx';
+import ReportImports from '../../components/dashboard/ReportImports.jsx';
 import TeamReportCard from '../../components/dashboard/TeamReportCard.jsx';
 import { HomeWorkCards } from '../../components/ats/AtsWork.jsx';
 import { BdeSheets, MySheet, TeamFull, TeamSheet, myText } from '../../components/dashboard/ReportSheet.jsx';
@@ -85,13 +86,14 @@ export default function DailyReports() {
           </div>
         </div>
       ))}
+      {teams && <ReportImports />}
       {/* the login's own end-of-day report and targets: they were on the dashboard (founder 2026-12-11) */}
       {list.some((t) => t.own) && <HomeWorkCards part="report" />}
       {sel && !ok(sel) && missing(sel)}
       {sel && ok(sel) && sel.kind === 'me' && <MySheet d={got[sel.key]} />}
       {sel && ok(sel) && sel.kind === 'team' && sel.own && !oneDay && <div className="rp rp-empty">Pick one day (Today or Yesterday) to type the report of that day.</div>}
       {sel && ok(sel) && sel.kind === 'team' && <TeamFull key={`full ${sel.key} ${range.from}`} d={got[sel.key]} lead={sel.lead} ctl={typing ? ctl : null} />}
-      {sel && ok(sel) && sel.kind === 'team' && sel.own && oneDay && <div className="rp-after"><TeamDay key={sel.key} d={got[sel.key]} reload={again} mayEdit={!!typing} ctl={ctl} /></div>}
+      {sel && ok(sel) && sel.kind === 'team' && sel.own && oneDay && <details className="rp-after"><summary>Type the report by hand instead</summary><TeamDay key={sel.key} d={got[sel.key]} reload={again} mayEdit={!!typing} ctl={ctl} /></details>}
       {sel && ok(sel) && sel.kind === 'bde' && (
         <div className="rp-page">
           {!sel.own && <div className="rp-grid"><BdeSheets d={got[sel.key]} /></div>}

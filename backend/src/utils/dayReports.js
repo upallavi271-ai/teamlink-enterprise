@@ -631,4 +631,4 @@ async function reportTeams() {
     return { key: p.code, kind: p.department === 'BDE' ? 'bde' : 'team', label: p.department === 'BDE' ? 'BDE team' : `${p.department}${L ? ` Team ${L}` : ''}`, dept: p.department, team: L, lead: who ? String(who.name).trim() : null, userId: who ? who.userId : null };
   }).sort((a, b) => RANK.indexOf(a.dept) - RANK.indexOf(b.dept) || a.team.localeCompare(b.team));
 }
-module.exports = { report, save, kindFor, isRecruiter, campaignsFor, reportTeams, agreementsOnProcess };
+module.exports = { report, save, kindFor, isRecruiter, campaignsFor, reportTeams, agreementsOnProcess, teamOf, teamMembers, dayKey };

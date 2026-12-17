@@ -1704,6 +1704,29 @@ router.put('/ats/home/day-report', ...ATS_BOARD_GUARDS, async (req, res, next) =
   if (req.viewAs) return res.status(403).json({ error: 'You are only viewing this login.' });
   try { return res.json(await dayReports.save(req.user, req.body || {})); } catch (err) { return dayReportFail(err, res, next); }
 });
+// IMPORTED DAILY REPORTS (founder 2026-12-17, utils/reportImport.js): the team's own text report, pasted in; searched and downloaded here
+const reportImport = require('../utils/reportImport');
+router.get('/ats/home/report-imports', ...ATS_BOARD_GUARDS, async (req, res, next) => {
+  try {
+    const out = await asBoardSubject(req, (u) => reportImport.list(u, req.query));
+    if (!['xlsx', 'csv'].includes(req.query.format)) return res.json({ ...out, mayEdit: !req.viewAs });
+    const { sendTable } = require('../utils/exportKit'); // eslint-disable-line global-require
+    const headers = ['Date', 'Team', 'Recruiter', 'Report', 'Imported by'];
+    const rows = out.items.map((x) => [x.day, x.teamLabel, x.recruiter || '', x.text.slice(0, 32000), x.by || '']);
+    const viaAts = Object.create(req, { baseUrl: { value: '/api/ats/dashboard' } });
+    return sendTable(viaAts, res, {
+      format: req.query.format, name: `daily-reports-${out.from}-to-${out.to}`, title: `Daily reports ${out.from} to ${out.to}`, headers, rows, sheet: 'Reports', entity: 'Dashboard', what: 'Imported daily reports', scope: require('../utils/scope').scopeLabel(req.user, 'ats'), period: null, // eslint-disable-line global-require
+    });
+  } catch (err) { return dayReportFail(err, res, next); }
+});
+router.post('/ats/home/report-imports', ...ATS_BOARD_GUARDS, async (req, res, next) => {
+  if (req.viewAs) return res.status(403).json({ error: 'You are only viewing this login.' });
+  try { return res.json(await reportImport.save(req.user, req.body || {})); } catch (err) { return dayReportFail(err, res, next); }
+});
+router.delete('/ats/home/report-imports/:id', ...ATS_BOARD_GUARDS, async (req, res, next) => {
+  if (req.viewAs) return res.status(403).json({ error: 'You are only viewing this login.' });
+  try { return res.json(await reportImport.remove(req.user, req.params.id)); } catch (err) { return dayReportFail(err, res, next); }
+});
 // the candidates of the recruiter picked on the Clients page (utils/recruiterCandidates.js)
 router.get('/ats/home/recruiter-candidates', ...ATS_BOARD_GUARDS, async (req, res, next) => {
   try { return res.json(await require('../utils/recruiterCandidates').recruiterCandidates(req.user, req.query)); } catch (err) { return dayReportFail(err, res, next); } // eslint-disable-line global-require
