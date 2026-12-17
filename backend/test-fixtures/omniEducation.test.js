@@ -72,7 +72,7 @@ E.reply = async (...a) => { const o = await withFooter(...a); return o && o.repl
   // location, experience and salary are asked of everybody, right after the name
   r = F.turn('Guntur', r.state, 'c1'); assert.match(r.reply, /teaching experience/);
   r = F.turn('fresher', r.state, 'c1'); assert.match(r.reply, /current salary/);
-  assert.match(r.reply, /per month or per year/);
+  assert.match(r.reply, /monthly or yearly/);
   const bare = F.turn('30, 40', r.state, 'c1'); assert.equal(bare.state.key, 'salary'); assert.match(bare.reply, /per month or per year\?/);
   const unit = F.turn('monthly', bare.state, 'c1'); assert.equal(unit.state.answers.salary, '30, 40 monthly'); assert.match(unit.reply, /qualification/);
   r = F.turn('3 lpa', r.state, 'c1'); assert.match(r.reply, /expecting/);
