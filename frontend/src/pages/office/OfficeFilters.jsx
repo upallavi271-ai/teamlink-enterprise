@@ -343,8 +343,8 @@ export function OfficeCards({
         k: 'vasu', l: 'Vasudeva Rao', v: money(Math.abs(got - gave)), tone: got >= gave ? 'orange' : 'green', big: true,
         s: got >= gave ? 'still to give back (taken − paid back)' : 'paid more than taken',
         lines: [
-          [`Taken from him/her (${vasu.filter((x) => x.dir === 'in').length} times)`, money(got), true],
-          [`Paid to him/her (${vasu.filter((x) => x.dir !== 'in').length} times)`, money(gave), true],
+          [`Money taken (${vasu.filter((x) => x.dir === 'in').length} times)`, money(got), true],
+          [`Money paid back (${vasu.filter((x) => x.dir !== 'in').length} times)`, money(gave), true],
           ...vasu.map((x) => [`· ${String(x.date).slice(0, 10)} ${x.dir === 'in' ? 'taken' : 'paid'}${x.how === 'guess' ? ' (not confirmed)' : ''}`, money(x.amount)]),
         ],
         t: 'Every bank line filed under the Vasudeva Rao name spellings, taken together',
