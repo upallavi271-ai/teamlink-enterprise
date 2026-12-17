@@ -83,8 +83,8 @@ const readBook = (buf) => { const wb = XLSX.read(buf, { type: 'buffer' }); retur
   };
   const sa = await mk('sa', { role: 'SUPER_ADMIN', atsRole: 'SUPER_ADMIN', atsAccess: true, accountsAccess: true, accountsRole: 'SUPER_ADMIN' });
   const admin = await mk('admin', { role: 'ADMIN', atsRole: 'ADMIN', atsAccess: true, accountsAccess: true, accountsRole: 'ADMIN' });
-  const mgr = await mk('mgr', { role: 'MANAGER', atsRole: 'MANAGER', atsAccess: true, atsDepartment: 'IT', atsScopeDepartments: 'IT' });
-  const acct = await mk('acct', { role: 'ACCOUNTANT', accountsRole: 'ACCOUNTANT', accountsAccess: true });
+  const mgr = await mk('mgr', { role: 'MANAGER', atsRole: 'MANAGER', atsAccess: true, atsDepartment: 'IT', atsScopeDepartments: 'IT' }, { department: 'IT' });
+  const acct = await mk('acct', { role: 'ACCOUNTANT', accountsRole: 'ACCOUNTANT', accountsAccess: true }, { department: 'IT' });
   const rec = await mk('rec', { role: 'EMPLOYEE', atsRole: 'RECRUITER', atsAccess: true, atsDepartment: 'IT', atsScopeDepartments: 'IT' }, { department: 'IT' });
   const empA = await mk('empa', { role: 'EMPLOYEE', hrmsRole: 'EMPLOYEE' }, { department: 'Sales' });
   const empB = await mk('empb', { role: 'EMPLOYEE', hrmsRole: 'EMPLOYEE' }, { department: 'IT' });
@@ -172,7 +172,7 @@ const readBook = (buf) => { const wb = XLSX.read(buf, { type: 'buffer' }); retur
   const rc = await call('PUT', '/admin/role-catalog/ACCOUNTANT/modules/administration/features', { enabled: true, features: { 'Credentials Vault': { view: true } } }, T.sa);
   check('Super Admin ticks Role Catalog > Administration > Credentials Vault > View for Accountant', rc.status === 200, rc.body);
   const la = await call('GET', `${V}/credentials`, null, T.acct);
-  check('the Accountant now sees the list, masked', la.status === 200 && la.body.rows.length >= 2 && noSecret(la.text));
+  check('the Accountant (IT) now sees the IT logins only, masked', la.status === 200 && la.body.rows.some((r) => r.id === id1) && !la.body.rows.some((r) => r.id === id2) && noSecret(la.text), la.body);
   const tkAcct = (await reauth(T.acct, PW.emp)).body.token;
   check('...but View alone does not Show a password (403)', (await reveal(T.acct, id1, tkAcct)).status === 403);
   check('...nor add, export or import (403)', (await call('POST', `${V}/credentials`, { platform: 'Zoho', username: `vz.z.${RUN}` }, T.acct)).status === 403
@@ -194,7 +194,7 @@ const readBook = (buf) => { const wb = XLSX.read(buf, { type: 'buffer' }); retur
   const g = await call('PUT', `${V}/grants/${empB.id}`, { rights: { view: true, reveal: true } }, T.sa);
   check('Super Admin gives one person (an employee) See + Show on the Access tab', g.status === 200 && g.body.rights.view && g.body.rights.reveal && !g.body.rights.manage);
   const lb = await call('GET', `${V}/credentials`, null, T.empB);
-  check('that person sees the whole list', lb.status === 200 && lb.body.rows.length >= 2);
+  check('that person sees their own department only (IT), not the login with no department', lb.status === 200 && lb.body.rows.some((r) => r.id === id1) && !lb.body.rows.some((r) => r.id === id2), lb.body);
   check('...and cannot delete (no manage right)', (await call('DELETE', `${V}/credentials/${id2}`, null, T.empB)).status === 403);
   check('the grants list shows the person', (await call('GET', `${V}/grants`, null, T.sa)).body.grants.some((x) => x.userId === empB.id));
 
@@ -382,6 +382,74 @@ const readBook = (buf) => { const wb = XLSX.read(buf, { type: 'buffer' }); retur
   check('bulk delete without the confirm is refused (400)', (await call('POST', `${V}/credentials/bulk`, { ids: [id2], action: 'delete' }, T.sa)).status === 400);
   check('bulk delete with the confirm removes it', (await call('POST', `${V}/credentials/bulk`, { ids: [id2], action: 'delete', confirm: true }, T.sa)).body.done === 1 && !(await prisma.$queryRawUnsafe('SELECT "id" FROM "Credential" WHERE "id" = ?', id2)).length);
   check('the deleted login\'s history stays in "Who opened what"', (await call('GET', `${V}/access-log`, { }, T.sa)).body.rows.some((r) => r.credentialId === id2 && r.action === 'delete'));
+
+  // ---- department wise (founder 2026-12-17) ---------------------------------------------------------------------------
+  {
+    const emp = async (u) => prisma.employee.findFirst({ where: { userId: u.id } });
+    const tlE = await mk('tle', { role: 'TL', hrmsRole: 'TL' }, { department: 'Education' });
+    const stE = await mk('ste', { role: 'EMPLOYEE', hrmsRole: 'EMPLOYEE' }, { department: 'Education' });
+    const stM = await mk('stm', { role: 'EMPLOYEE', hrmsRole: 'EMPLOYEE' }, { department: 'Medical' });
+    const nod = await mk('nod', { role: 'EMPLOYEE', hrmsRole: 'EMPLOYEE' }, { department: null });
+    for (const [k, u] of Object.entries({ tlE, stE, stM, nod })) T[k] = await tok(u); // eslint-disable-line no-await-in-loop
+    const stERow = await emp(stE); const stMRow = await emp(stM);
+    const add = async (tag, department, extra = {}) => { plaintexts.push(PW.plain(tag)); return (await call('POST', `${V}/credentials`, { platform: 'Naukri', username: `vz.${tag}.${RUN}@example.test`, password: PW.plain(tag), department, ...extra }, T.sa)).body.credential.id; };
+    const E = await add('edu', 'Education'); const M = await add('med', 'Medical'); const E2 = await add('edu2', 'Education');
+    const ids = async (t) => ((await call('GET', `${V}/credentials`, null, t)).body.rows || []).map((r) => r.id);
+    const one = async (id) => (await prisma.$queryRawUnsafe('SELECT * FROM "Credential" WHERE "id" = ?', id))[0];
+
+    check('dept: a Team Lead has nothing until the Super Admin gives it', !(await call('GET', `${V}/me`, null, T.tlE)).body.open);
+    const leads = await call('GET', `${V}/people?leads=1`, null, T.sa);
+    check('dept: the Access tab lists the Team Leads with their department', leads.status === 200 && leads.body.people.some((p) => p.id === tlE.id && p.department === 'Education') && leads.body.people.every((p) => p.role === 'TL'), leads.body);
+    await call('PUT', `${V}/grants/${tlE.id}`, { rights: { view: true, reveal: true, manage: true, export: true, import: true } }, T.sa);
+    const me = (await call('GET', `${V}/me`, null, T.tlE)).body.rights;
+    check('dept: the grant is limited to Education; no delete, no import unless ticked for it', me.department === 'Education' && me.allDepartments === false && me.create && me.edit && !me.delete && !me.import, me);
+    let seen = await ids(T.tlE);
+    check('dept: the Education lead sees every Education login and no other department\'s', seen.includes(E) && seen.includes(E2) && !seen.includes(M) && !seen.includes(id1) && !seen.includes(id2), seen.length);
+    const tk = (await reauth(T.tlE, PW.emp)).body.token;
+    check('dept: shows an Education password', (await reveal(T.tlE, E, tk)).body.value === PW.plain('edu'));
+    check('dept: a Medical login cannot be opened, shown or changed (403)', (await call('GET', `${V}/credentials/${M}`, null, T.tlE)).status === 403
+      && (await reveal(T.tlE, M, tk)).status === 403 && (await call('PUT', `${V}/credentials/${M}`, { label: 'x' }, T.tlE)).status === 403 && !(await one(M)).label);
+    const made = await call('POST', `${V}/credentials`, { platform: 'Shine', username: `vz.new.${RUN}@example.test`, password: PW.plain('new'), department: 'Medical' }, T.tlE);
+    plaintexts.push(PW.plain('new'));
+    check('dept: a login added by the lead is always their own department\'s, whatever was sent', made.status === 201 && made.body.credential.department === 'Education', made.body);
+    const ed = await call('PUT', `${V}/credentials/${E}`, { label: 'Edu 1', password: PW.plain('edu-b'), department: 'Medical' }, T.tlE);
+    plaintexts.push(PW.plain('edu-b'));
+    check('dept: the lead changes an Education password; the login cannot be moved to another department', ed.status === 200 && ed.body.credential.department === 'Education' && ed.body.credential.label === 'Edu 1', ed.body);
+    check('dept: the lead cannot switch "staff can see" on (Super Admin gives)', (await call('PUT', `${V}/credentials/${E}`, { employeeCanSee: true }, T.tlE)).status === 403
+      && (await call('POST', `${V}/credentials/bulk`, { ids: [E], action: 'show' }, T.tlE)).status === 403 && Number((await one(E)).employeeCanSee) === 0);
+    check('dept: assigns their own staff, not another department\'s', (await call('PUT', `${V}/credentials/${E}`, { assignedEmployeeIds: [stMRow.id] }, T.tlE)).status === 403
+      && (await call('POST', `${V}/credentials/bulk`, { ids: [E], action: 'assign', employeeIds: [stMRow.id] }, T.tlE)).status === 403
+      && (await call('PUT', `${V}/credentials/${E}`, { assignedEmployeeIds: [stERow.id] }, T.tlE)).status === 200);
+    const mix = await call('POST', `${V}/credentials/bulk`, { ids: [E2, M], action: 'disable' }, T.tlE);
+    check('dept: a bulk action with one other-department login changes nothing', mix.status === 403 && (await one(E2)).status === 'active' && (await one(M)).status === 'active');
+    const dup = await call('POST', `${V}/credentials`, { platform: 'Naukri', username: `vz.med.${RUN}@example.test`, password: 'x' }, T.tlE);
+    check('dept: a duplicate of another department\'s login is refused without pointing at it', dup.status === 409 && !dup.body.duplicateId, dup.body);
+    const opts = (await call('GET', `${V}/options`, null, T.tlE)).body;
+    check('dept: the form offers only Education people', opts.employees.length > 0 && opts.employees.every((e) => e.department === 'Education') && opts.departments.join() === 'Education', opts.departments);
+    const ex = await blobCall('POST', `${V}/export`, {}, T.tlE);
+    const book = readBook(ex.buf); const dCol = book[0].indexOf('Department');
+    check('dept: the export holds Education only', ex.status === 200 && book.length > 1 && book.slice(1).every((r) => r[dCol] === 'Education'), book.length);
+    const lg = (await call('GET', `${V}/access-log`, null, T.tlE)).body.rows;
+    check('dept: "Who opened what" holds nothing about other departments', lg.length > 0 && !lg.some((r) => r.credentialId === M || r.credentialId === id1), lg.length);
+    check('dept: no import for a department-limited person', (await call('GET', `${V}/import/template`, null, T.tlE)).status === 403);
+    check('dept: no delete without the Delete tick', (await call('DELETE', `${V}/credentials/${E2}`, null, T.tlE)).status === 403);
+    await call('PUT', `${V}/grants/${tlE.id}`, { rights: { view: true, reveal: true, manage: true, delete: true } }, T.sa);
+    check('dept: with Delete ticked, own department only', (await call('DELETE', `${V}/credentials/${M}`, null, T.tlE)).status === 403 && !!(await one(M))
+      && (await call('DELETE', `${V}/credentials/${E2}`, null, T.tlE)).status === 200 && !(await one(E2)));
+
+    check('dept: staff see nothing before the Super Admin gives it', !(await call('GET', `${V}/me`, null, T.stE)).body.open);
+    const show = await call('POST', `${V}/credentials/bulk`, { ids: [E, M], action: 'show' }, T.sa);
+    const mine = await ids(T.stE);
+    check('dept: "Let assigned staff see" gives the staff member exactly their login (one with nobody assigned is left alone)', show.body.done === 1 && mine.length === 1 && mine[0] === E && !(await call('GET', `${V}/me`, null, T.stM)).body.open && Number((await one(M)).employeeCanSee) === 0, [show.body, mine]);
+    await call('POST', `${V}/credentials/bulk`, { ids: [E], action: 'hide' }, T.sa);
+    check('dept: "Stop staff seeing" takes it back', !(await call('GET', `${V}/me`, null, T.stE)).body.open);
+
+    await call('PUT', `${V}/grants/${tlE.id}`, { rights: { view: true, allDepartments: true } }, T.sa);
+    seen = await ids(T.tlE);
+    check('dept: "All departments" ticked opens every login', seen.includes(M) && seen.includes(E), seen.length);
+    await call('PUT', `${V}/grants/${nod.id}`, { rights: { view: true, manage: true } }, T.sa);
+    check('dept: a person with no department sees no department\'s logins and cannot add', (await ids(T.nod)).length === 0 && (await call('POST', `${V}/credentials`, { platform: 'Zoho', username: `vz.nod.${RUN}` }, T.nod)).status === 403);
+  }
 
   // ---- rate limit -----------------------------------------------------------------------------------------------------
   const tkR = (await reauth(T.empB, PW.emp)).body.token;

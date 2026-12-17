@@ -20,6 +20,12 @@
 //   A credential may also say "the assigned employee can see their own" (OFF by default): that employee then sees and may reveal only
 //   the credentials assigned to them that carry the switch, nothing else.
 //
+// DEPARTMENT WISE (founder 2026-12-17: "Credentials vault hierarchy wise ... each department should see its own"; the Super Admin decides
+// who gets which logins). Only the Super Admin sees every login. Anybody else who is given the vault works ONLY on the logins of their own
+// department (list, open, show / copy, add, edit, delete, assign, export, log) unless the Super Admin ticks "All departments" for that
+// person. A department-limited person never imports (a sheet spans departments) and never turns "the employee can see" on or off: giving a
+// password to staff stays with the Super Admin (or an all-departments person).
+//
 // TABLES (raw SQL, made on first use): Credential, CredentialAccess (who opened / copied / changed what), CredentialImportBatch,
 //   CredentialVaultReauth (5-minute re-auth tickets, hashed), CredentialVaultLock (wrong-password count / 15-minute lock),
 //   CredentialVaultGrant (per-person rights).
@@ -117,7 +123,7 @@ const x = async (sql, ...args) => { await ensure(); return prisma.$executeRawUns
 // ---- rights ----------------------------------------------------------------------------------------------------------
 const RIGHT_KEYS = ['view', 'reveal', 'create', 'edit', 'delete', 'assign', 'import', 'export'];
 const CATALOG_ACTION = { view: 'view', reveal: 'approve', create: 'create', edit: 'edit', delete: 'delete', assign: 'assign', import: 'configure', export: 'export' };
-const none = () => ({ ...Object.fromEntries(RIGHT_KEYS.map((k) => [k, false])), settings: false, realSuper: false, ownOnly: false });
+const none = () => ({ ...Object.fromEntries(RIGHT_KEYS.map((k) => [k, false])), settings: false, realSuper: false, ownOnly: false, allDepartments: false, department: '' });
 const isRealSuper = (u) => !!u && u.role === 'SUPER_ADMIN' && !u.hrSuper;
 
 async function personGrant(userId) {
@@ -135,7 +141,7 @@ async function rightsFor(user) {
   if (isExternalLogin(user) || ['VENDOR', 'PARTNER'].includes(user.role)) return out;
   if (isRealSuper(user)) {
     RIGHT_KEYS.forEach((k) => { out[k] = true; });
-    out.settings = true; out.realSuper = true;
+    out.settings = true; out.realSuper = true; out.allDepartments = true;
     return out;
   }
   // An HR-super delegate is SEEN as a Super Admin by can(): the Role Catalog cannot be asked for them, so only a per-person grant counts.
@@ -149,14 +155,30 @@ async function rightsFor(user) {
   if (grant) {
     if (grant.view) out.view = true;
     if (grant.reveal) out.reveal = true;
-    if (grant.manage) { out.create = true; out.edit = true; out.delete = true; out.assign = true; }
+    if (grant.manage) { out.create = true; out.edit = true; out.assign = true; }
+    if (grant.delete) out.delete = true;
     if (grant.import) out.import = true;
     if (grant.export) out.export = true;
   }
   // every other right works only on top of seeing the list
   if (!out.view) RIGHT_KEYS.forEach((k) => { out[k] = false; });
+  else {
+    out.allDepartments = !!(grant && grant.allDepartments);
+    if (!out.allDepartments) { out.department = await departmentOf(user); out.import = false; }
+  }
   return out;
 }
+
+async function departmentOf(user) {
+  if (!user.employeeId) return '';
+  const e = await prisma.employee.findUnique({ where: { id: user.employeeId }, select: { department: true } });
+  return squash(e && e.department);
+}
+
+// Is this login inside what the person's vault access covers? (Somebody's own given login is a separate thing: isOwn.)
+const inScope = (rights, row) => !!rights.view && (rights.allDepartments || (!!rights.department && low(row.department) === low(rights.department)));
+const limited = (rights) => !rights.allDepartments;
+const otherDept = () => new VaultError(403, 'That login belongs to another department.');
 
 async function ownVisibleCount(user) {
   if (!user || !user.employeeId) return 0;
@@ -334,7 +356,10 @@ async function shape(rows) {
 const isOwn = (user, row) => !!user.employeeId && num(row.employeeCanSee) === 1 && row.status === 'active' && parseIds(row.assignedEmployeeIds).includes(user.employeeId);
 
 async function visibleRows(user, rights) {
-  if (rights.view) return q('SELECT * FROM "Credential" ORDER BY lower("platform"), lower(coalesce("label", "username"))');
+  if (rights.view) {
+    const all = await q('SELECT * FROM "Credential" ORDER BY lower("platform"), lower(coalesce("label", "username"))');
+    return limited(rights) ? all.filter((r) => inScope(rights, r) || isOwn(user, r)) : all;
+  }
   if (!user.employeeId) return [];
   const rows = await q('SELECT * FROM "Credential" WHERE "employeeCanSee" = 1 AND "status" = \'active\' AND "assignedEmployeeIds" LIKE ? ORDER BY lower("platform")', `%"${user.employeeId}"%`);
   return rows.filter((r) => isOwn(user, r));
@@ -372,14 +397,14 @@ async function rowById(id) {
 async function readable(user, rights, id) {
   const row = await rowById(id);
   if (!row) throw new VaultError(404, 'That login is not in the vault.');
-  if (rights.view || isOwn(user, row)) return row;
+  if (inScope(rights, row) || isOwn(user, row)) return row;
   throw new VaultError(403, 'You do not have access to this login.');
 }
 
 async function detail(user, rights, id) {
   const row = await readable(user, rights, id);
   const [one] = await shape([row]);
-  const history = rights.view ? await historyOf(row.id) : [];
+  const history = inScope(rights, row) ? await historyOf(row.id) : [];
   return { credential: one, history };
 }
 
@@ -388,8 +413,12 @@ async function historyOf(credentialId, limit = 200) {
   return rows.map((r) => ({ ...r, what: ACTION_WORDS[r.action] || r.action }));
 }
 
-async function accessLog(filters = {}) {
+async function accessLog(user, rights, filters = {}) {
   const where = []; const args = [];
+  if (limited(rights)) {
+    const ids = (await q('SELECT "id","department" FROM "Credential"')).filter((r) => inScope(rights, r)).map((r) => r.id);
+    where.push(`("userId" = ?${ids.length ? ` OR "credentialId" IN (${ids.map(() => '?').join(',')})` : ''})`); args.push(String(user.id), ...ids);
+  }
   if (filters.userId) { where.push('"userId" = ?'); args.push(String(filters.userId)); }
   if (filters.credentialId) { where.push('"credentialId" = ?'); args.push(String(filters.credentialId)); }
   if (filters.action) { where.push('"action" = ?'); args.push(String(filters.action)); }
@@ -413,7 +442,7 @@ async function reveal(user, rights, id, { field = 'password', purpose = 'show' }
   if (!['show', 'copy'].includes(purpose)) throw new VaultError(400, 'Choose Show or Copy.');
   const row = await rowById(id);
   if (!row) throw new VaultError(404, 'That login is not in the vault.');
-  const allowed = (rights.view && rights.reveal) || isOwn(user, row);
+  const allowed = (rights.reveal && inScope(rights, row)) || isOwn(user, row);
   if (!allowed) throw new VaultError(403, 'Showing passwords is not part of your access. The Super Admin can grant it.');
   const stored = field === 'extra' ? row.extraEnc : row.passwordEnc;
   if (!stored) throw new VaultError(404, field === 'extra' ? 'No extra secret is saved for this login.' : 'No password is saved for this login.');
@@ -468,6 +497,12 @@ async function checkEmployees(ids) {
   return { ids: list, emp };
 }
 
+// A department-limited person adds only people of their own department (somebody already on the login stays).
+function ownPeopleOnly(rights, chosen, before = []) {
+  const outside = chosen.ids.filter((i) => !before.includes(i) && low(chosen.emp.get(i).department) !== low(rights.department));
+  if (outside.length) throw new VaultError(403, `You can assign only ${rights.department} department employees.`);
+}
+
 async function findDuplicate(platform, username, exceptId) {
   const rows = await q('SELECT "id" FROM "Credential" WHERE "platformKey" = ? AND "usernameKey" = ? AND "id" <> ?', platformKeyOf(platform), usernameKeyOf(username), exceptId || '');
   return rows[0] ? rows[0].id : null;
@@ -478,22 +513,33 @@ async function save(user, rights, id, body = {}, ip) {
   if (id && !existing) throw new VaultError(404, 'That login is not in the vault.');
   if (!existing && !rights.create) throw new VaultError(403, 'Adding logins is not part of your access.');
   if (existing && !rights.edit) throw new VaultError(403, 'Changing logins is not part of your access.');
+  if (existing && !inScope(rights, existing)) throw otherDept();
+  if (limited(rights) && !rights.department) throw new VaultError(403, 'Your employee record has no department, so you cannot add or change logins.');
   const b = body || {};
   const platform = b.platform !== undefined ? canonicalPlatform(b.platform) : existing.platform;
   const username = b.username !== undefined ? squash(b.username).slice(0, 200) : existing.username;
   if (!platform) throw new VaultError(400, 'Choose or type the platform (Naukri, Hostinger, Gmail ...).');
   if (!username) throw new VaultError(400, 'Type the username or e-mail of the login.');
   const dup = await findDuplicate(platform, username, existing && existing.id);
+  if (dup && limited(rights) && !inScope(rights, await rowById(dup))) throw new VaultError(409, 'That login is already in the vault. Ask the Super Admin.', { code: 'DUPLICATE' });
   if (dup) throw new VaultError(409, `There is already a ${platform} login for ${username} in the vault.`, { code: 'DUPLICATE', duplicateId: dup });
   const status = b.status !== undefined ? (b.status === 'disabled' ? 'disabled' : 'active') : (existing ? existing.status : 'active');
   const label = b.label !== undefined ? squash(b.label).slice(0, 150) : (existing ? existing.label : '');
   const loginUrl = b.loginUrl !== undefined ? cleanUrl(b.loginUrl) : (existing ? existing.loginUrl : '');
-  const department = b.department !== undefined ? squash(b.department).slice(0, 100) : (existing ? existing.department : '');
+  // a department-limited person's login is always their department's: it can neither be moved out nor added elsewhere
+  const department = limited(rights) ? rights.department : (b.department !== undefined ? squash(b.department).slice(0, 100) : (existing ? existing.department : ''));
   const notes = b.notes !== undefined ? String(b.notes || '').trim().slice(0, 2000) : (existing ? existing.notes : '');
   const renewalDate = b.renewalDate !== undefined ? cleanDay(b.renewalDate) : (existing ? existing.renewalDate : '');
-  const employeeCanSee = b.employeeCanSee !== undefined ? (b.employeeCanSee ? 1 : 0) : (existing ? num(existing.employeeCanSee) : 0);
+  const couldSee = existing ? num(existing.employeeCanSee) : 0;
+  const employeeCanSee = b.employeeCanSee !== undefined ? (b.employeeCanSee ? 1 : 0) : couldSee;
+  if (limited(rights) && employeeCanSee !== couldSee) throw new VaultError(403, 'Only the Super Admin gives a password to staff.');
   let assigned = existing ? parseIds(existing.assignedEmployeeIds) : [];
-  if (b.assignedEmployeeIds !== undefined) assigned = (await checkEmployees(b.assignedEmployeeIds)).ids;
+  if (b.assignedEmployeeIds !== undefined) {
+    const before = assigned;
+    const chosen = await checkEmployees(b.assignedEmployeeIds);
+    if (limited(rights)) ownPeopleOnly(rights, chosen, before);
+    assigned = chosen.ids;
+  }
   let ownerEmployeeId = existing ? existing.ownerEmployeeId : null; let ownerName = existing ? existing.ownerName : null;
   if (b.ownerEmployeeId !== undefined) {
     if (b.ownerEmployeeId) { const { emp } = await checkEmployees([b.ownerEmployeeId]); ownerEmployeeId = String(b.ownerEmployeeId); ownerName = emp.get(ownerEmployeeId).name; } else { ownerEmployeeId = null; ownerName = null; }
@@ -544,6 +590,7 @@ async function remove(user, rights, id, ip) {
   if (!rights.delete) throw new VaultError(403, 'Deleting logins is not part of your access.');
   const row = await rowById(id);
   if (!row) throw new VaultError(404, 'That login is not in the vault.');
+  if (!inScope(rights, row)) throw otherDept();
   await x('DELETE FROM "Credential" WHERE "id" = ?', row.id);
   await logAccess(user, row, 'delete', null, ip);
   return { ok: true };
@@ -553,12 +600,23 @@ async function bulk(user, rights, body = {}, ip) {
   const ids = [...new Set((Array.isArray(body.ids) ? body.ids : []).map(String))].slice(0, 1000);
   if (!ids.length) throw new VaultError(400, 'Tick at least one login.');
   const action = String(body.action || '');
-  const need = { assign: 'assign', disable: 'edit', enable: 'edit', delete: 'delete' }[action];
+  const need = { assign: 'assign', disable: 'edit', enable: 'edit', delete: 'delete', show: 'edit', hide: 'edit' }[action];
   if (!need) throw new VaultError(400, 'Choose what to do with the ticked logins.');
   if (!rights[need]) throw new VaultError(403, 'That is not part of your access.');
   if (action === 'delete' && body.confirm !== true) throw new VaultError(400, 'Confirm the delete first.');
+  if (['show', 'hide'].includes(action) && limited(rights)) throw new VaultError(403, 'Only the Super Admin gives a password to staff.');
   let emp = null;
-  if (action === 'assign') emp = (await checkEmployees(body.employeeIds)).ids;
+  if (action === 'assign') {
+    const chosen = await checkEmployees(body.employeeIds);
+    if (limited(rights)) ownPeopleOnly(rights, chosen);
+    emp = chosen.ids;
+  }
+  if (limited(rights)) {
+    for (const id of ids) {
+      const row = await rowById(id); // eslint-disable-line no-await-in-loop
+      if (row && !inScope(rights, row)) throw otherDept(); // all or nothing: nothing is changed when one is not theirs
+    }
+  }
   let done = 0;
   for (const id of ids) {
     const row = await rowById(id); // eslint-disable-line no-await-in-loop
@@ -570,6 +628,11 @@ async function bulk(user, rights, body = {}, ip) {
       const next = body.mode === 'replace' ? emp : [...new Set([...parseIds(row.assignedEmployeeIds), ...emp])];
       await x('UPDATE "Credential" SET "assignedEmployeeIds"=?,"updatedById"=?,"updatedByName"=?,"updatedAt"=? WHERE "id"=?', JSON.stringify(next), user.id, user.name || null, nowIso(), row.id); // eslint-disable-line no-await-in-loop
       await logAccess(user, row, 'assign', `bulk: ${next.length} employee(s)`, ip); // eslint-disable-line no-await-in-loop
+    } else if (action === 'show' || action === 'hide') {
+      const flag = action === 'show' ? 1 : 0;
+      if (num(row.employeeCanSee) === flag || (flag && !parseIds(row.assignedEmployeeIds).length)) continue; // eslint-disable-line no-continue
+      await x('UPDATE "Credential" SET "employeeCanSee"=?,"updatedById"=?,"updatedByName"=?,"updatedAt"=? WHERE "id"=?', flag, user.id, user.name || null, nowIso(), row.id); // eslint-disable-line no-await-in-loop
+      await logAccess(user, row, 'edit', flag ? 'bulk: assigned staff can see it' : 'bulk: staff can no longer see it', ip); // eslint-disable-line no-await-in-loop
     } else {
       const st = action === 'disable' ? 'disabled' : 'active';
       if (row.status === st) continue; // eslint-disable-line no-continue
@@ -584,32 +647,34 @@ async function bulk(user, rights, body = {}, ip) {
 // ---- per-person grants -----------------------------------------------------------------------------------------------
 async function grants() {
   const rows = await q('SELECT * FROM "CredentialVaultGrant" ORDER BY "at" DESC');
-  const users = rows.length ? await prisma.user.findMany({ where: { id: { in: rows.map((r) => r.userId) } }, select: { id: true, name: true, email: true, role: true, status: true } }) : [];
+  const users = rows.length ? await prisma.user.findMany({ where: { id: { in: rows.map((r) => r.userId) } }, select: { id: true, name: true, email: true, role: true, status: true, employee: { select: { department: true } } } }) : [];
   const by = new Map(users.map((u) => [u.id, u]));
-  return rows.map((r) => { let rights = {}; try { rights = JSON.parse(r.rights); } catch { rights = {}; } const u = by.get(r.userId) || {}; return { userId: r.userId, name: u.name || '(removed login)', email: u.email || '', role: u.role || '', status: u.status || '', rights, byName: r.byName, at: r.at }; });
+  return rows.map((r) => { let rights = {}; try { rights = JSON.parse(r.rights); } catch { rights = {}; } const u = by.get(r.userId) || {}; return { userId: r.userId, name: u.name || '(removed login)', email: u.email || '', role: u.role || '', department: (u.employee && u.employee.department) || '', status: u.status || '', rights, byName: r.byName, at: r.at }; });
 }
 async function setGrant(user, targetUserId, rights, ip) {
   const target = await prisma.user.findUnique({ where: { id: String(targetUserId || '') }, select: { id: true, name: true, role: true } });
   if (!target) throw new VaultError(404, 'Choose a TeamLink login.');
   if (['CLIENT', 'CANDIDATE'].includes(target.role)) throw new VaultError(400, 'A client or candidate login can never open the vault.');
-  const r = { view: !!(rights && rights.view), reveal: !!(rights && rights.reveal), manage: !!(rights && rights.manage), import: !!(rights && rights.import), export: !!(rights && rights.export) };
-  if (!r.view) { r.reveal = false; r.manage = false; r.import = false; r.export = false; }
+  const r = Object.fromEntries(['view', 'reveal', 'manage', 'delete', 'import', 'export', 'allDepartments'].map((k) => [k, !!(rights && rights[k])]));
+  if (!r.view) Object.keys(r).forEach((k) => { r[k] = false; });
+  if (!r.allDepartments) r.import = false;
   if (!Object.values(r).some(Boolean)) await x('DELETE FROM "CredentialVaultGrant" WHERE "userId" = ?', target.id);
   else {
     await x(`INSERT INTO "CredentialVaultGrant" ("userId","rights","byName","at") VALUES (?,?,?,?)
       ON CONFLICT("userId") DO UPDATE SET "rights" = excluded."rights", "byName" = excluded."byName", "at" = excluded."at"`, target.id, JSON.stringify(r), user.name || null, nowIso());
   }
-  const words = Object.entries(r).filter(([, v]) => v).map(([k]) => k).join(', ') || 'no access';
+  const words = Object.entries(r).filter(([, v]) => v).map(([k]) => (k === 'allDepartments' ? 'all departments' : k)).join(', ') || 'no access';
   await logAccess(user, null, 'grant', `${target.name}: ${words}`, ip);
   return { userId: target.id, rights: r };
 }
 
 // ---- options for the form / filters ----------------------------------------------------------------------------------
-async function options() {
-  const emps = await prisma.employee.findMany({
+async function options(rights) {
+  const all = await prisma.employee.findMany({
     where: { employmentStatus: { notIn: ['Exited', 'Relieved', 'Terminated'] } },
     select: { id: true, name: true, employeeCode: true, department: true }, orderBy: { name: 'asc' }, take: 5000,
   });
+  const emps = rights && limited(rights) ? all.filter((e) => rights.department && low(e.department) === low(rights.department)) : all;
   const depts = [...new Set(emps.map((e) => e.department).filter(Boolean))].sort();
   return { platforms: PLATFORMS, employees: emps.map((e) => ({ id: e.id, name: e.name, code: e.employeeCode, department: e.department || '' })), departments: depts, expiringDays: EXPIRING_DAYS, rotateDays: ROTATE_DAYS };
 }

@@ -100,7 +100,7 @@ export default function CredentialsVault() {
     <div className="card cv-page">
       <div className="cv-title">
         <h2 className="cv-h2">Credentials vault</h2>
-        <span className="small-muted">{me.ownOnly ? 'The logins assigned to you.' : 'Every company login in one place. Passwords are encrypted and hidden; Show and Copy ask for your own TeamLink password.'}</span>
+        <span className="small-muted">{me.ownOnly ? 'The logins assigned to you.' : `${rights.allDepartments ? 'Every company login in one place.' : rights.department ? `${rights.department} department logins.` : 'Your employee record has no department, so no department logins are shown.'} Passwords are encrypted and hidden; Show and Copy ask for your own TeamLink password.`}</span>
       </div>
       {!me.keyConfigured && <div className="notice amber">{me.keyMessage} Until then no password can be saved, shown or imported.</div>}
       {!me.ownOnly && (
@@ -318,7 +318,7 @@ function VaultList({ me, rights, expiringOnly, withReauth }) {
   const runBulk = async (action, extra = {}) => {
     try {
       const r = await api.post('/credentials-vault/credentials/bulk', { ids: [...picked], action, ...extra });
-      setMsg({ ok: true, text: `${r.data.done} login${r.data.done === 1 ? '' : 's'} ${({ assign: 'assigned', disable: 'disabled', enable: 'switched on', delete: 'deleted' })[action]}.` });
+      setMsg({ ok: true, text: `${r.data.done} login${r.data.done === 1 ? '' : 's'} ${({ assign: 'assigned', disable: 'disabled', enable: 'switched on', delete: 'deleted', show: 'now visible to the assigned staff', hide: 'no longer visible to staff' })[action]}.${action === 'show' ? ' Logins with nobody assigned are left as they are.' : ''}` });
       setPicked(new Set()); setBulk(null); load();
     } catch (e) { setMsg({ ok: false, text: errText(e) }); }
   };
@@ -364,6 +364,8 @@ function VaultList({ me, rights, expiringOnly, withReauth }) {
         <div className="cv-bulk" data-testid="cv-bulk">
           <b>{picked.size} ticked</b>
           {rights.assign && <button type="button" className="btn btn-sm" onClick={() => setBulk('assign')}>Assign to…</button>}
+          {rights.edit && rights.allDepartments && <button type="button" className="btn btn-sm" onClick={() => runBulk('show')}>Let assigned staff see</button>}
+          {rights.edit && rights.allDepartments && <button type="button" className="btn btn-sm" onClick={() => runBulk('hide')}>Stop staff seeing</button>}
           {rights.edit && <button type="button" className="btn btn-sm" onClick={() => runBulk('disable')}>Disable</button>}
           {rights.edit && <button type="button" className="btn btn-sm" onClick={() => runBulk('enable')}>Switch on</button>}
           {rights.delete && <button type="button" className="btn btn-sm btn-danger" onClick={() => setBulk('delete')}>Delete…</button>}
@@ -495,7 +497,7 @@ function EditModal({ row, opts, empOpts, rights, onClose, onSaved }) {
             <label className="field cv-span"><span>Employees who use it</span><MultiPick id="cv-emps" options={empOpts} value={v.assignedEmployeeIds} onChange={(list) => setV({ ...v, assignedEmployeeIds: list })} placeholder="Pick employees" /></label>
           )}
           <label className="field"><span>Department</span>
-            <input value={v.department} onChange={set('department')} list="cv-depts" maxLength={100} autoComplete="off" />
+            <input value={rights.allDepartments ? v.department : rights.department} disabled={!rights.allDepartments} onChange={set('department')} list="cv-depts" maxLength={100} autoComplete="off" />
             <datalist id="cv-depts">{opts.departments.map((d) => <option key={d} value={d} />)}</datalist>
           </label>
           <label className="field"><span>Owner (who manages it)</span>
@@ -516,7 +518,7 @@ function EditModal({ row, opts, empOpts, rights, onClose, onSaved }) {
           </div>
           {row && row.hasExtra && <label className="cv-check"><input type="checkbox" checked={v.clearExtra} onChange={set('clearExtra')} /> Remove the saved extra secrets</label>}
         </fieldset>
-        <label className="cv-check cv-own"><input type="checkbox" checked={v.employeeCanSee} onChange={set('employeeCanSee')} /> The assigned employees can see this login and its password themselves (off = only people with vault access)</label>
+        <label className="cv-check cv-own"><input type="checkbox" checked={v.employeeCanSee} disabled={!rights.allDepartments} onChange={set('employeeCanSee')} /> The assigned employees can see this login and its password themselves (off = only people with vault access)</label>
         {err && <div className="notice red" role="alert">{err}</div>}
         <div className="cv-row">
           <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>{busy ? 'Saving…' : row ? 'Save' : 'Add login'}</button>
@@ -779,12 +781,16 @@ function AccessLog() {
 }
 
 // ---- per-person access (Super Admin) -----------------------------------------------------------------------------------
-const GRANT_KEYS = [['view', 'See the list'], ['reveal', 'Show / Copy passwords'], ['manage', 'Add, edit, assign, delete'], ['import', 'Import'], ['export', 'Export']];
+const GRANT_KEYS = [['view', 'See the list'], ['reveal', 'Show / Copy passwords'], ['manage', 'Add, edit, assign'], ['delete', 'Delete'], ['export', 'Export'], ['allDepartments', 'All departments'], ['import', 'Import (needs All departments)']];
+// what a Team Lead is usually given: their own department's logins, to see, show, add and edit
+const TL_ACCESS = { view: true, reveal: true, manage: true };
 function AccessPanel() {
   const [grants, setGrants] = useState(null);
   const [q, setQ] = useState('');
   const [people, setPeople] = useState([]);
   const [msg, setMsg] = useState(null);
+  const [leads, setLeads] = useState([]);
+  useEffect(() => { api.get('/credentials-vault/people', { params: { leads: 1 } }).then((r) => setLeads(r.data.people)).catch(() => {}); }, []);
   const load = useCallback(() => { api.get('/credentials-vault/grants').then((r) => setGrants(r.data.grants)).catch((e) => setMsg({ ok: false, text: errText(e) })); }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
@@ -799,16 +805,27 @@ function AccessPanel() {
     const next = { ...g.rights, [k]: !g.rights[k] };
     if (k === 'view' && !next.view) GRANT_KEYS.forEach(([x]) => { next[x] = false; });
     if (k !== 'view' && next[k]) next.view = true;
+    if (k === 'import' && next.import) next.allDepartments = true;
     save(g.userId, next);
   };
   return (
     <div>
-      <div className="notice">Only you (the Super Admin) can open the vault until you grant it. Two ways: <b>a whole role</b> in Administration &gt; Role Catalog &gt; Administration &gt; &quot;Credentials Vault&quot; (View = list, Approve = Show / Copy, Configure = import, Export), or <b>one person</b> here. Managers and Assistant Managers never see passwords unless you tick it.</div>
+      <div className="notice"><div>Only you (the Super Admin) see every login. Whoever you give access sees <b>only the logins of their own department</b>, unless you tick &quot;All departments&quot;. Give it to <b>one person</b> here, or to a whole role in Administration &gt; Role Catalog &gt; Administration &gt; &quot;Credentials Vault&quot; (View = list, Approve = Show / Copy, Create / Edit, Export). To give one login to a staff member: tick the login, Assign to…, then &quot;Let assigned staff see&quot;.</div></div>
       {msg && <div className={`notice ${msg.ok ? 'green' : 'red'}`} role="status">{msg.text}</div>}
+      {grants && leads.some((p) => !grants.some((g) => g.userId === p.id)) && (
+        <>
+          <h4 className="cv-h4">Team Leads, department by department</h4>
+          <ul className="cv-people" data-testid="cv-leads">
+            {[...leads].filter((p) => !grants.some((g) => g.userId === p.id)).sort((a, b) => deptRank(a.department) - deptRank(b.department) || a.name.localeCompare(b.name)).map((p) => (
+              <li key={p.id}><b>{p.department || 'No department'}</b> · {p.name} <button type="button" className="btn btn-sm" disabled={!p.department} onClick={() => save(p.id, TL_ACCESS)}>Give {p.department || 'department'} logins</button></li>
+            ))}
+          </ul>
+        </>
+      )}
       <label className="field"><span>Give a person access</span><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type a name or e-mail" autoComplete="off" /></label>
       {people.length > 0 && (
         <ul className="cv-people">
-          {people.map((p) => <li key={p.id}>{p.name} <span className="small-muted">{p.email} · {p.role}</span> <button type="button" className="btn btn-sm" onClick={() => { save(p.id, { view: true }); setQ(''); }}>Give &quot;See the list&quot;</button></li>)}
+          {people.map((p) => <li key={p.id}>{p.name} <span className="small-muted">{p.email} · {p.role}{p.department ? ` · ${p.department}` : ''}</span> <button type="button" className="btn btn-sm" onClick={() => { save(p.id, { view: true }); setQ(''); }}>Give &quot;See the list&quot;</button></li>)}
         </ul>
       )}
       <h4 className="cv-h4">People with access</h4>
@@ -819,7 +836,7 @@ function AccessPanel() {
             <tbody>
               {grants.map((g) => (
                 <tr key={g.userId}>
-                  <td>{g.name}<div className="small-muted">{g.email} · {g.role}</div></td>
+                  <td>{g.name}<div className="small-muted">{g.email} · {g.role}</div><div className="small-muted">{g.rights.allDepartments ? 'All departments' : g.department ? `${g.department} logins only` : 'No department: sees nothing'}</div></td>
                   {GRANT_KEYS.map(([k]) => <td key={k} className="cv-c"><input type="checkbox" checked={!!g.rights[k]} onChange={() => toggle(g, k)} aria-label={`${g.name} ${k}`} /></td>)}
                   <td><button type="button" className="btn btn-sm" onClick={() => save(g.userId, {})}>Remove</button></td>
                 </tr>

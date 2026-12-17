@@ -57,7 +57,7 @@ router.get('/me', guard(async (req, res) => {
 router.get('/options', guard(async (req, res) => {
   const menu = await V.menuRightsFor(req.user);
   if (!menu || !menu.open) throw deny();
-  const o = await V.options();
+  const o = await V.options(req.vault);
   // the own-only employee needs the platform list for the filters, not the company's employee list
   if (!req.vault.view) { o.employees = []; o.departments = []; }
   res.json(o);
@@ -111,7 +111,7 @@ router.post('/credentials/:id/reveal', guard(async (req, res) => {
 
 router.get('/access-log', guard(async (req, res) => {
   needView(req);
-  res.json({ rows: await V.accessLog(req.query || {}) });
+  res.json({ rows: await V.accessLog(req.user, req.vault, req.query || {}) });
 }));
 
 // ---- per-person access: the real Super Admin only --------------------------------------------------------------------
@@ -125,10 +125,10 @@ router.get('/people', guard(async (req, res) => {
   needSettings(req);
   const text = String((req.query || {}).q || '').trim().slice(0, 60);
   const users = await prisma.user.findMany({
-    where: { status: 'Active', role: { notIn: ['CLIENT', 'CANDIDATE'] }, ...(text ? { OR: [{ name: { contains: text } }, { email: { contains: text } }] } : {}) },
-    select: { id: true, name: true, email: true, role: true }, orderBy: { name: 'asc' }, take: 30,
+    where: { status: 'Active', ...((req.query || {}).leads ? { role: 'TL' } : { role: { notIn: ['CLIENT', 'CANDIDATE'] } }), ...(text ? { OR: [{ name: { contains: text } }, { email: { contains: text } }] } : {}) },
+    select: { id: true, name: true, email: true, role: true, employee: { select: { department: true } } }, orderBy: { name: 'asc' }, take: 30,
   });
-  res.json({ people: users });
+  res.json({ people: users.map(({ employee, ...u }) => ({ ...u, department: (employee && employee.department) || '' })) });
 }));
 
 // ---- import ----------------------------------------------------------------------------------------------------------
