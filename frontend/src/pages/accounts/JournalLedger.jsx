@@ -17,17 +17,14 @@ import TabsPage from '../../components/TabsPage.jsx';
 import { useKeptState } from '../../utils/useKeptState.js';
 import { Panel, PanelHead, EmptyMini, ScopeNote } from '../../components/proto.jsx';
 import { can } from '../../permissions';
-import { SyncLogPanel } from '../../components/payroll/PayrollRunBoard.jsx';
 import { money, monthLabel, errText, downloadFile, STATUS_LABEL } from '../../components/payroll/payrollUi';
 import '../../components/payroll/payrollRun.css';
 import Pager, { usePaged } from '../../components/Pager.jsx';
 import ListFilterBar, { useListFilters, ListEmpty } from '../../components/ui/ListFilters.jsx';
-import { BooksReportsTab, PayrollMappingTab } from '../../components/accounts/JournalTabs.jsx';
-import FixedAssetsTab from '../../components/accounts/FixedAssetsTab.jsx';
+import { PayrollMappingTab } from '../../components/accounts/JournalTabs.jsx';
 import '../../components/ui/ui.css';
 
 const thisMonth = () => new Date().toISOString().slice(0, 7);
-const TAB_KEYS = ['reports', 'assets', 'mapping', 'recon', 'sync'];
 
 const FLAG_TEXT = {
   NOT_BOOKED: 'Not booked', MISMATCH: 'Amount mismatch', UNBALANCED: 'Unbalanced entry', PAYMENT_MISSING: 'Payment not booked', ORPHAN: 'No approved run',
@@ -126,31 +123,24 @@ export function ReconciliationPanel({ initialMonth, keepKey = null }) {
 
 export default function JournalLedger() {
   const { user } = useAuth();
-  // 2026-10-14: Journal, Ledger and Employee salary tabs removed; Payroll Mapping opens first.
-  // An old deep link (?tab=journal, ?je=...) lands here and is cleaned to the plain page.
+  // 2026-12-17 (founder: "payroll mapping unchu"): only Payroll Mapping is left here; Reports, Fixed Assets, Payroll
+  // Reconciliation and Sync Log are no longer tabs. An old deep link (?tab=..., ?je=...) is cleaned to the plain page.
   const [params, setParams] = useSearchParams();
-  const [tab, setTab] = useKeptState('journal.tab', () => (TAB_KEYS.includes(params.get('tab')) ? params.get('tab') : 'mapping'), TAB_KEYS.includes(params.get('tab')));
   useEffect(() => {
     if (params.get('tab') || params.get('je')) setParams({}, { replace: true });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (!can(user, 'accounts', 'accounts', 'Journal & Ledger', 'view')) {
     return <div className="small-muted" style={{ padding: 20 }}>The journal and ledger aren&apos;t included in your role&apos;s permissions.</div>;
   }
-  const canPost = can(user, 'accounts', 'accounts', 'Journal & Ledger', 'create');
-  const canEdit = can(user, 'accounts', 'accounts', 'Journal & Ledger', 'edit');
   return (
     <TabsPage
       title="Journal & Ledger"
-      subtitle="Payroll Mapping, books reports, fixed assets and the HRMS payroll check. HRMS posts its entries by itself."
+      subtitle="Payroll Mapping. HRMS posts its entries by itself."
       banner={<ScopeNote>Accounts roles and Super Admin / Admin only.</ScopeNote>}
-      value={tab}
-      onChange={setTab}
+      value="mapping"
+      onChange={() => {}}
       tabs={[
-        { key: 'reports', label: 'Reports', element: <BooksReportsTab /> },
-        { key: 'assets', label: 'Fixed Assets', element: <FixedAssetsTab canPost={canPost} canEdit={canEdit} /> },
         { key: 'mapping', label: 'Payroll Mapping', element: <PayrollMappingTab /> },
-        { key: 'recon', label: 'Payroll Reconciliation', element: <ReconciliationPanel keepKey="journal.recon" /> },
-        { key: 'sync', label: 'Sync Log', element: <SyncLogPanel canRetry={canPost} keepKey="journal.sync" /> },
       ]}
     />
   );
