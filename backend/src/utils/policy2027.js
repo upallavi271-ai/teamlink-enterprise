@@ -9,6 +9,7 @@
 //    while there is Earned balance, else 1 LOP a day;
 //  * a pay month with no leave at all takes 1 Casual from the balance;
 //  * a leave not approved by its date is rejected (utils/leaveDeadline.js); absent without approval is 2 LOP (the payroll rules);
+//  * nothing is ever approved by itself (founder 2026-12-17): Sick Leave waits for the Team Lead like every other leave;
 //  * salary on a 30-day basis. No free day, no saved days, no "the first leave of the month is Sick".
 // Setting: AppSetting `leave.policy2027` { enabled } - on for TeamLink, off for a second company running this code (COMPANY_KEY).
 // ---------------------------------------------------------------------------

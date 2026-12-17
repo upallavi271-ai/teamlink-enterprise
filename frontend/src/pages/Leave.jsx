@@ -376,10 +376,9 @@ function ApplyLeaveModal({ types, employees, isHR, canOverride, onClose, onSaved
           {preview.parts.map((p) => {
             const lead = preview.leadName ? `${isHR ? 'the TL' : 'your TL'} (${preview.leadName})` : '';
             const hr = preview.hrName && !p.leadOnly ? `HR (${preview.hrName})` : ''; // from 16 Dec 2026 the Team Lead alone
-            const atOnce = p.leadOnly && !isHR && /^sick\b/i.test(form.type); // Sick Leave is approved at once (leave policy)
             return (
               <div key={p.fromDate}>
-                {leaveDates(p.fromDate, p.toDate)} — {p.days} day{p.days === 1 ? '' : 's'}: <b>{p.kind === 'sa' || (!lead && !hr) ? 'the Super Admin' : (atOnce ? `approved at once${lead ? `; ${lead} is told` : ''}` : [lead, hr].filter(Boolean).join(', then '))}</b>
+                {leaveDates(p.fromDate, p.toDate)} — {p.days} day{p.days === 1 ? '' : 's'}: <b>{p.kind === 'sa' || (!lead && !hr) ? 'the Super Admin' : [lead, hr].filter(Boolean).join(', then ')}</b>
               </div>
             );
           })}

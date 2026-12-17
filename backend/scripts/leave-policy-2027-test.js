@@ -251,7 +251,22 @@ async function applying() {
   r = await call(tl, 'PATCH', `/leave/${cl}/decision`, { status: 'Approved', comment: 'ok' });
   ok(r.status === 200 && r.body.status === 'Approved', 'the Team Lead approving grants it', r.body);
   r = await apply(b, 'Sick Leave', '2026-12-18');
-  ok(r.status === 201 && r.body.status === 'Approved', 'Sick Leave is approved at once', r.body);
+  ok(r.status === 201 && r.body.status === 'Pending', 'Sick Leave waits for the Team Lead: nothing is approved by itself', r.body);
+  const sl = r.body.id;
+  r = await call(tl, 'PATCH', `/leave/${sl}/decision`, { status: 'Approved', comment: 'ok' });
+  ok(r.status === 200 && r.body.status === 'Approved', 'the Team Lead approving the sick leave grants it', r.body);
+  // not decided by its date: rejected by itself, and frozen
+  const D16 = require('../src/utils/leaveDeadline');
+  const owner = await prisma.leaveRequest.findUnique({ where: { id: sl } });
+  const late = await prisma.leaveRequest.create({ data: { employeeId: owner.employeeId, type: 'Sick Leave', fromDate: '2026-12-16', toDate: '2026-12-16', days: 1, status: 'Pending', createdAt: new Date('2026-12-16T05:00:00Z') } });
+  await D16.run('2026-12-17');
+  let row = await prisma.leaveRequest.findUnique({ where: { id: late.id } });
+  ok(row.status === 'Rejected' && row.decidedBy === D16.BY, 'not decided by the leave date: rejected by itself the next day', row);
+  r = await call(tl, 'PATCH', `/leave/${late.id}/decision`, { status: 'Approved', comment: 'late' });
+  ok(r.status === 409 && r.body.code === 'LEAVE_EXPIRED', 'the Team Lead cannot approve it afterwards', r.body);
+  r = await call(tl, 'PATCH', `/leave/${late.id}/decision`, { status: 'Cancelled' });
+  row = await prisma.leaveRequest.findUnique({ where: { id: late.id } });
+  ok(r.status === 409 && row.status === 'Rejected', 'nothing else changes it either', r.body);
   r = await apply(a, 'Earned Leave', '2026-12-21', hand);
   ok(r.status === 201 && r.body.status === 'Pending', 'the month\'s Earned Leave: waits for the Team Lead', r.body);
   r = await apply(a, 'Planned Leave', '2026-12-23', hand);

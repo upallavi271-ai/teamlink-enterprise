@@ -737,21 +737,6 @@ router.post('/', async (req, res, next) => {
     console.error('[leave] could not start the approval chain', err.message);
   }
   const [mine, ...more] = saved;
-  // SICK LEAVE IS APPROVED AT ONCE (Leave Policy of 16 Dec 2026), when it is within the month's first 2 leaves. A further day is
-  // planned leave and a Team Lead's own leave is the Super Admin's: those wait as usual.
-  let autoApproved = false;
-  if (policyLeave && selfApply && P27.kindOf(type) === 'sick' && employee) {
-    const sp = split ? await Promise.all(saved.map((r) => leaveSplit.of(r.id))) : [];
-    const withinLimit = split ? sp.every((x) => x && x.kind === 'tl') : !(await leadRule.isLeadEmployee(employee));
-    if (withinLimit) {
-      try {
-        for (const row of saved) await approveSickAtOnce(row, employee, req.user); // eslint-disable-line no-restricted-syntax, no-await-in-loop
-        autoApproved = true;
-        Object.assign(mine, await prisma.leaveRequest.findUnique({ where: { id: mine.id } }));
-        chain = workflow.summarize(await workflow.loadSteps(WF, mine.id));
-      } catch (e) { console.error('[leave] approving the sick leave at once failed', e.message); }
-    }
-  }
   // The other parts get their own chain. If that fails now it is laid down on the next read (ensureWorkflow).
   for (const row of more) { // eslint-disable-line no-restricted-syntax
     await logAudit({ userId: req.user.id, action: 'Leave requested', entity: 'LeaveRequest', entityId: row.id }); // eslint-disable-line no-await-in-loop
@@ -771,11 +756,9 @@ router.post('/', async (req, res, next) => {
   let early = null;
   try { if (employee) early = await earlyLogout.snapshot(mine, employee); } catch (err) { console.error('[leave] early-logout check failed', err.message); }
   // HRMS item 2: the first approver of each part hears at once, bell + email, once per request.
-  if (!autoApproved) {
-    hrmsNotify.leaveRaised({ leave: mine, employee, early, note: splits.has(mine.id) ? leaveSplit.noticeFor(splits.get(mine.id)) : null })
-      .catch((e) => console.error('[leave] notify approver failed', e.message));
-  }
-  for (const row of autoApproved ? [] : more) { // eslint-disable-line no-restricted-syntax
+  hrmsNotify.leaveRaised({ leave: mine, employee, early, note: splits.has(mine.id) ? leaveSplit.noticeFor(splits.get(mine.id)) : null })
+    .catch((e) => console.error('[leave] notify approver failed', e.message));
+  for (const row of more) { // eslint-disable-line no-restricted-syntax
     const first = (await workflow.loadSteps(WF, row.id).catch(() => [])).find((s) => s.status === 'Pending'); // eslint-disable-line no-await-in-loop
     if (first && first.approverUserId) {
       hrmsNotify.leaveRaised({ leave: row, employee, early, toUserId: first.approverUserId, note: splits.has(row.id) ? leaveSplit.noticeFor(splits.get(row.id)) : null })
@@ -792,27 +775,6 @@ router.post('/', async (req, res, next) => {
     return next(err);
   }
 });
-
-// Sick Leave under the policy of 16 Dec 2026: approved as it is applied; the Team Lead is told, the days come off the balance.
-async function approveSickAtOnce(row, employee, user) {
-  const note = 'Sick Leave is approved at once (Leave Policy).';
-  const waiting = (await workflow.loadSteps(WF, row.id)).find((s) => s.status === 'Pending');
-  const done = await prisma.leaveRequest.updateMany({
-    where: { id: row.id, status: 'Pending' }, data: { status: 'Approved', decidedAt: new Date(), decidedBy: 'Sick Leave (approved automatically)', approvalReason: note },
-  });
-  if (!done.count) return;
-  await prisma.approvalStep.updateMany({ where: { workflow: WF, recordId: row.id, status: { in: ['Pending', 'Waiting'] } }, data: { status: 'Visibility', note } });
-  const leave = await prisma.leaveRequest.findUnique({ where: { id: row.id } });
-  await ensureBalances([leave.employeeId]);
-  try { await leaveCharge.onApprove(leave, user.id); } catch (e) { console.error('[leave] charging the sick leave failed', e.message); }
-  require('../utils/payrollLeaveCarry').forget(leave.employeeId); // eslint-disable-line global-require
-  await logAudit({ userId: user.id, action: 'Leave approved', entity: 'LeaveRequest', entityId: leave.id, fromValue: 'Pending', toValue: 'Approved (Sick Leave, automatically)' });
-  require('../utils/attendanceTasks').closeFixedFor(leave.employeeId); // eslint-disable-line global-require
-  hrmsNotify.leaveDecided({ leave, employee, by: { name: 'Sick Leave (approved automatically)' } }).catch((e) => console.error('[leave] notify failed', e.message));
-  if (waiting && waiting.approverUserId && waiting.approverUserId !== user.id) {
-    pushNotification({ userId: waiting.approverUserId, title: `${employee.name} is on Sick Leave`, message: `${leave.fromDate}${leave.toDate !== leave.fromDate ? ` to ${leave.toDate}` : ''}: approved at once, nothing to approve. Please see that the work is taken over.` }).catch(() => {});
-  }
-}
 
 // Approving a request of leaveReasonThresholdDays or more requires picking one of
 // the configured approval reasons; rejecting always requires free text. Approvals
@@ -833,6 +795,12 @@ router.patch('/:id/decision', requirePerm(null, 'hrms', 'Leave & Holidays', 'app
   if (!employeeInScope(req.user, existing.employee)
     && !await workflow.isParticipant(WF, existing.id, req.user.id)) {
     return res.status(403).json(OUT_OF_SCOPE);
+  }
+
+  // FROZEN (founder 2026-12-17: "automatic approve kakudadhu, only reject"): a leave rejected because nobody decided it by its
+  // date stays rejected. Nothing and nobody changes it afterwards.
+  if (existing.status === 'Rejected' && existing.decidedBy === deadline.BY) {
+    return res.status(409).json({ error: 'This leave was not decided by its date, so it was rejected automatically. It cannot be changed now.', code: 'LEAVE_EXPIRED' });
   }
 
   // THE PAYROLL LOCK (utils/payrollFreeze.js): while a pay period is locked, only the Super Admin decides leave for its days.
