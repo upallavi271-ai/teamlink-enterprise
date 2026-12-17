@@ -9,6 +9,7 @@ import '../../bank/bank-s6.css';
 export default function HandLoanSection() {
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
+  const [open, setOpen] = useState(false); // founder 2026-12-17: shown only after View is clicked
   useEffect(() => {
     let live = true;
     api.get('/bank/hand-loans')
@@ -22,7 +23,8 @@ export default function HandLoanSection() {
     <section className="acd-sec" id="hand-loans" data-testid="acd-handloans">
       <h2>Hand loans</h2>
       <p className="acd-q">Who gave us money by hand, how much we have paid back, and how much is still to give.</p>
-      <PersonInOut ledger={data.ledger || []} />
+      <button type="button" className="btn btn-sm" aria-expanded={open} data-testid="acd-handloans-view" style={{ marginBottom: open ? 10 : 0 }} onClick={() => setOpen((o) => !o)}>{open ? 'Hide' : 'View'}</button>
+      {open && <PersonInOut ledger={data.ledger || []} />}
     </section>
   );
 }
