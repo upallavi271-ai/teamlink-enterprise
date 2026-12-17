@@ -55,6 +55,17 @@ async function get(sid) {
   return rows[0] || null;
 }
 
+// HOW LONG A SIGN-IN LASTS (2026-12-17). The "Social posts" client login (the client app) stays signed in for 30 days, so a phone is not asked for
+// the password every day; everyone else stays at 8 hours. (NIST SP 800-63B-4: a fresh sign-in at least every 30 days.)
+// Signing a device out, a password change and switching the login off still end a sign-in at once (middleware/auth.js).
+const USUAL_HOURS = 8;
+const CLIENT_APP_HOURS = 30 * 24;
+function signInHours(identity) {
+  const i = identity || {};
+  const clientApp = (i.role === 'CLIENT' || i.atsRole === 'CLIENT') && Array.isArray(i.portalCaps) && i.portalCaps.length === 1 && i.portalCaps[0] === 'CREATIVE';
+  return clientApp ? CLIENT_APP_HOURS : USUAL_HOURS;
+}
+
 const IDLE_KEY = 'security.idleMinutes';
 let idleCache = { at: 0, v: 0 };
 async function idleMinutes() {
@@ -121,9 +132,11 @@ async function listOf(userId, currentSid = null) {
   const since = new Date(Date.now() - 30 * 86400000).toISOString();
   const rows = await prisma.$queryRawUnsafe('SELECT * FROM "UserSession" WHERE "userId" = ? AND ("endedAt" IS NULL OR "createdAt" >= ?) ORDER BY "createdAt" DESC LIMIT 200', String(userId), since);
   const now = Date.now();
+  const identity = await require('./identity').resolveIdentity(userId).catch(() => null); // eslint-disable-line global-require
+  const life = signInHours(identity) * 3600000;
   return rows.map((r) => {
-    // a session nobody ended whose 8-hour token has run out is "expired", not open
-    const expired = !r.endedAt && now - new Date(r.createdAt).getTime() > 8 * 3600000;
+    // a session nobody ended whose token has run out is "expired", not open
+    const expired = !r.endedAt && now - new Date(r.createdAt).getTime() > life;
     return {
       id: r.id, device: deviceOf(r.userAgent), ip: r.ip, createdAt: r.createdAt, lastSeenAt: r.lastSeenAt,
       open: !r.endedAt && !expired, current: r.id === currentSid, endedAt: r.endedAt || (expired ? null : null),
@@ -133,5 +146,5 @@ async function listOf(userId, currentSid = null) {
 }
 
 module.exports = {
-  ensure, open, get, end, endAllOf, checkClaims, listOf, deviceOf, idleMinutes, setIdleMinutes,
+  ensure, open, get, end, endAllOf, checkClaims, listOf, deviceOf, idleMinutes, setIdleMinutes, signInHours,
 };

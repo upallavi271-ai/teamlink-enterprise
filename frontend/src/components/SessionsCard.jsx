@@ -6,7 +6,7 @@ import api from '../api';
 // somebody else's devices (Users screen).
 const ENDED = {
   'signed out': 'Signed out', 'signed out from another device': 'Signed out from another device', admin: 'Signed out by an administrator',
-  idle: 'Signed out (no activity)', expired: 'Expired after 8 hours',
+  idle: 'Signed out (no activity)', expired: 'Expired',
 };
 const when = (s) => (s ? new Date(s).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
 

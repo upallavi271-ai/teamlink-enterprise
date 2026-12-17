@@ -202,7 +202,7 @@ async function finishSignIn(req, res, user, { mfaPassed = false, extra = {} } = 
   // tms = the exact millisecond, so "sign this login out" (utils/loginAccounts.js revokeSessions) can tell an old token from a new one.
   // one row per signed-in device (utils/sessions.js): Profile -> Signed-in devices, sign one out, the idle timeout
   const sid = await require('../utils/sessions').open({ userId: user.id, ip: ipOf(req), userAgent: req.headers['user-agent'] }).catch(() => null); // eslint-disable-line global-require
-  const token = jwt.sign({ ...tokenPayload(identity), tms: Date.now(), ...(sid ? { sid } : {}) }, process.env.JWT_SECRET, { expiresIn: '8h' });
+  const token = jwt.sign({ ...tokenPayload(identity), tms: Date.now(), ...(sid ? { sid } : {}) }, process.env.JWT_SECRET, { expiresIn: `${require('../utils/sessions').signInHours(identity)}h` }); // eslint-disable-line global-require
   return res.json({ ...extra, token, user: former ? await require('../utils/formerAccess').sessionPayload(identity) : await sessionPayload(identity) }); // eslint-disable-line global-require
 }
 
@@ -435,7 +435,7 @@ async function changeOwnPassword(req, currentPassword, newPassword) {
   require('../utils/seedPasswords').forget(user.id); // eslint-disable-line global-require
   await passwordReset.afterPasswordChange({ user: fresh, method: 'my_profile' });
   const identity = await resolveIdentity(user.id, fresh);
-  return { status: 200, token: identity ? jwt.sign({ ...tokenPayload(identity), tms: Date.now() }, process.env.JWT_SECRET, { expiresIn: '8h' }) : null };
+  return { status: 200, token: identity ? jwt.sign({ ...tokenPayload(identity), tms: Date.now() }, process.env.JWT_SECRET, { expiresIn: `${require('../utils/sessions').signInHours(identity)}h` }) : null }; // eslint-disable-line global-require
 }
 
 router.post('/change-password', requireAuth, async (req, res) => {
