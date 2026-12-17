@@ -264,7 +264,7 @@ export function OfficeCards({
     setStar(null);
     api.get('/bank/auto/queue', { params: { search: 'STAR POWERZ', pageSize: 100 } }).then((r) => {
       if (!live) return;
-      const list = (r.data.rows || []).filter((t) => t.type === 'Credit' && t.state !== 'Reversed' && (!from || (String(t.date).slice(0, 10) >= from && String(t.date).slice(0, 10) <= to)))
+      const list = (r.data.rows || []).filter((t) => t.type === 'Credit' && (!from || (String(t.date).slice(0, 10) >= from && String(t.date).slice(0, 10) <= to)))
         .sort((a, b) => String(b.date).localeCompare(String(a.date)));
       setStar(list);
     }).catch(() => { if (live) setStar(null); });
@@ -319,9 +319,9 @@ export function OfficeCards({
       t: 'Candidates who joined in this period, client by client',
     }] : []),
     ...(star ? [{
-      k: 'star', l: 'Star Power', v: money(star.reduce((a, t) => a + (Number(t.amount) || 0), 0)), tone: 'green', big: true,
-      s: `${n(star.length, 'payment')} received from Star Powerz Digital Technologies`,
-      lines: star.map((t) => [String(t.date).slice(0, 10), money(Number(t.amount) || 0)]),
+      k: 'star', l: 'Star Power', v: money(star.filter((t) => t.state !== 'Reversed').reduce((a, t) => a + (Number(t.amount) || 0), 0)), tone: 'green', big: true,
+      s: `${n(star.filter((t) => t.state !== 'Reversed').length, 'payment')} received from Star Powerz Digital Technologies${star.some((t) => t.state === 'Reversed') ? ` · ${money(star.filter((t) => t.state === 'Reversed').reduce((a, t) => a + (Number(t.amount) || 0), 0))} more came and was sent back (not counted)` : ''}`,
+      lines: star.map((t) => [`${String(t.date).slice(0, 10)}${t.state === 'Reversed' ? ' · sent back, not counted' : ''}`, money(Number(t.amount) || 0)]),
       t: 'Money received from Star Powerz Digital Technologies Pvt Ltd on the bank statement, in this period',
     }] : []),
     { k: 'count', l: 'Entries', v: kpi.count.toLocaleString('en-IN'), s: kpi.count ? `${kpi.withGstCount} with GST` : 'No bills in this view' },
