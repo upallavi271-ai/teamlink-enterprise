@@ -30,6 +30,10 @@ const KNOWN = [{
 }, { // the bank writes this surname two ways
   show: 'Muddagiri Naveen Kumar',
   is: (t) => /^mu(dd|gdh)agirinaveen(k(u(m(a(r)?)?)?)?)?$/.test(t.join('')),
+}, {
+  // founder 2026-12-17: "vinod p vinod okate person"
+  show: 'P Vinod Kumar',
+  is: (t) => /^(p|pendyala)?vinod(kumar)?$/.test(t.join('')),
 }];
 const knownAs = (t) => (KNOWN.find((k) => k.is(t)) || {}).show || null;
 
