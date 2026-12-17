@@ -17,5 +17,11 @@
 .lvd-link:hover{text-decoration:underline}
 .lvd-link:focus-visible{outline:2px solid var(--navy)}
 /* the count cards share one row */
-.att-kr-cards.lvd-counts{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-top:14px}
+.att-kr-cards.lvd-counts{grid-template-columns:repeat(2,minmax(0,300px));margin-top:14px}
 @media (max-width:640px){.att-kr-cards.lvd-counts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Leave history and Leave balance are filter buttons, not cards (founder 2026-12-17) */
+.lvd-picks{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.lvd-pick{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:7px 16px;border:1px solid var(--line,#dbe2ee);border-radius:10px;background:var(--paper-raised,#fff);color:inherit;font:inherit;font-weight:600;font-size:13.5px;cursor:pointer}
+.lvd-pick:hover{border-color:var(--navy,#1f3864)}
+.lvd-pick.on{background:var(--navy,#1f3864);border-color:var(--navy,#1f3864);color:#fff}
+.lvd-pick .n{font-weight:500;font-size:12px;opacity:.75}

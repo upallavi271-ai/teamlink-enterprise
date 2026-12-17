@@ -507,12 +507,13 @@ function LeaveFilterBar({ filters, setFilters, departments, types, children, req
 // LEAVE HAS TWO TABS (founder 2026-12-14: "add a Leave Policies tab; on the dashboard the pending requests must show as cards, like the
 // attendance dashboard; click a card and see the employee's leave history and balance; not many tabs").
 // DASHBOARD: cards, and a card picks what is listed under them. Requests and Month-wise Balance were tabs; they are cards now.
-// (founder 2026-12-15: no Approved, Rejected or Reports cards - approved and rejected are found under All requests by status.)
+// (founder 2026-12-15: no Approved, Rejected or Reports cards - approved and rejected are found under Leave history by status.)
+// (founder 2026-12-17: "leave balance and leave history not as cards, as filters" - the two marked `pick` are filter buttons.)
 const LEAVE_CARDS = [
   { key: 'pending', tone: 'orange', label: 'Pending requests', hint: 'Waiting for a decision', none: 'None waiting' },
   { key: 'today', tone: 'blue', label: 'On leave today', hint: 'People away today', none: 'No one' },
-  { key: 'all', tone: 'navy', label: 'All requests', hint: 'Every request, any status', none: 'None' },
-  { key: 'balance', tone: 'violet', label: 'Leave balance', icon: '📅', hint: 'Month by month' },
+  { key: 'all', label: 'Leave history', hint: 'Every request, any status', pick: true },
+  { key: 'balance', label: 'Leave balance', hint: 'Month by month', pick: true },
 ];
 
 // One leave as a card. A click anywhere opens the one leave screen: the leave, the employee's leave history and balance, the chain and
@@ -557,12 +558,12 @@ function DashboardTab({ user, isHR, canApprove, canExport, reloadKey, onReload, 
     api.get('/leave/types').then((res) => setTypes(res.data)).catch(() => setTypes([]));
   }, [reloadKey]);
 
-  // The cards are the status filter, so the status box counts only under "All requests".
+  // The cards are the status filter, so the status box counts only under "Leave history".
   const lvf = useClientFilters('leaverequests', requests.filter((r) => leaveMatches(r, { ...filters, status: '' })), { days: (r) => r.days, applied: (r) => r.createdAt, location: (r) => r.employee?.location }, null, { noun: 'requests', storageKey: 'lv-dash' });
   const scoped = lvf.rows;
   const departments = [...new Set(requests.map((r) => r.employee?.department).filter(Boolean))].sort();
   const away = onLeaveToday(scoped); // approved, and applied for today but still waiting
-  // Only genuinely pending requests are "pending" here (not people who left, repeats or very old ones): those are under All requests.
+  // Only genuinely pending requests are "pending" here (not people who left, repeats or very old ones): those are under Leave history.
   const pending = scoped.filter((r) => r.status === 'Pending' && (!r.pendingState || r.pendingState === 'genuine'));
   const cancelAsked = canApprove ? scoped.filter((r) => r.status === 'Cancellation Requested') : [];
   const lists = {
@@ -602,14 +603,23 @@ function DashboardTab({ user, isHR, canApprove, canExport, reloadKey, onReload, 
       )}
 
       <div className="att-kr-cards lvd-counts">
-        {LEAVE_CARDS.map((c) => (
+        {LEAVE_CARDS.filter((c) => !c.pick).map((c) => (
           <div key={c.key} className={`att-kr-card tone-${c.tone}${card.key === c.key ? ' on' : ''}`}>
             <button type="button" className="att-kr-main" onClick={() => setView(c.key)} data-testid={`card-${c.key}`}>
-              <span className="v">{c.icon || counts[c.key]}</span>
+              <span className="v">{counts[c.key]}</span>
               <span className="l">{c.label}</span>
-              <span className="h">{c.icon || counts[c.key] ? (c.key === 'today' && splitText(away)) || c.hint : c.none}</span>
+              <span className="h">{counts[c.key] ? (c.key === 'today' && splitText(away)) || c.hint : c.none}</span>
             </button>
           </div>
+        ))}
+      </div>
+
+      <div className="lvd-picks">
+        {LEAVE_CARDS.filter((c) => c.pick).map((c) => (
+          <button key={c.key} type="button" className={`lvd-pick${card.key === c.key ? ' on' : ''}`} aria-pressed={card.key === c.key}
+            title={c.hint} onClick={() => setView(card.key === c.key ? 'pending' : c.key)} data-testid={`card-${c.key}`}>
+            {c.label}{c.key === 'all' && <span className="n">{counts.all}</span>}
+          </button>
         ))}
       </div>
 
@@ -972,7 +982,7 @@ export default function Leave() {
   const [types, setTypes] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [reloadKey, setReloadKey] = useState(0);
-  // Old links still land right: ?tab=requests (the approval notices, with &open=<id>) and ?tab=monthly are Dashboard cards; ?tab=reports opens All requests;
+  // Old links still land right: ?tab=requests (the approval notices, with &open=<id>) and ?tab=monthly are Dashboard cards; ?tab=reports opens Leave history;
   // ?tab=holidays is in Leave Policies.
   const [urlParams] = useSearchParams();
   const asked = urlParams.get('tab') || '';
