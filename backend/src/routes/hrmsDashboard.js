@@ -189,7 +189,7 @@ async function buildDashboard(req, period) {
   // leave figure and list below (utils/leaveGenuine.js oneRequestEach).
   const leaveRequests = leaveGenuine.oneRequestEach(leaveRequestsAll).rows;
   // Late coming requests waiting for an approver (the same "waiting" idea as the attendance corrections tile). Never throws.
-  const lateComingPending = prisma.latePermission ? await prisma.latePermission.count({ where: { employeeId: { in: ids }, status: 'Pending' } }).catch(() => 0) : 0;
+  const lateComingPending = prisma.latePermission ? await prisma.latePermission.count({ where: { employeeId: { in: ids }, status: 'Pending', ...LP.LATE_ONLY } }).catch(() => 0) : 0;
 
   const countStatus = (s) => attendance.filter((a) => a.status === s).length;
 
@@ -1003,7 +1003,7 @@ async function buildList(req, tile, part) {
     return out({ note: 'Attendance corrections waiting for approval.', columns: [C('name', 'Name'), C('employeeCode', 'Employee ID'), C('department', 'Department'), C('date', 'For date', 'date'), C('reqIn', 'Asked in time', 'time'), C('reqOut', 'Asked out time', 'time'), C('reason', 'Reason'), C('applied', 'Asked on', 'date')], rows, decide: 'regularization' });
   }
   if (tile === 'taskLateComing') {
-    const lps = prisma.latePermission ? await prisma.latePermission.findMany({ where: { employeeId: { in: ids }, status: 'Pending' }, orderBy: { date: 'desc' } }) : [];
+    const lps = prisma.latePermission ? await prisma.latePermission.findMany({ where: { employeeId: { in: ids }, status: 'Pending', ...LP.LATE_ONLY }, orderBy: { date: 'desc' } }) : [];
     const rows = await withChain('latePermission', lps.map((r) => ({ ...personOf(byId.get(r.employeeId)), reqId: r.id, date: r.date, came: r.arrivedAt || r.expectedTime || '', reason: r.reason || '', applied: dstr(r.requestedAt) })));
     return out({ note: 'Late coming requests waiting for approval. Approve or reject them here (or on Attendance → Late coming).', columns: [C('name', 'Name'), C('employeeCode', 'Employee ID'), C('department', 'Department'), C('date', 'For date', 'date'), C('came', 'Came at / will come by', 'time'), C('reason', 'Reason'), C('applied', 'Asked on', 'date')], rows, decide: 'late' });
   }

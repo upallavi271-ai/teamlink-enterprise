@@ -42,7 +42,7 @@ const SUBJECTS = {
   },
   latePermission: async (id) => {
     const r = await prisma.latePermission.findUnique({ where: { id }, include: { employee: true } });
-    return r && { record: r, employee: r.employee, status: r.status, title: `Late permission · ${r.date}` };
+    return r && { record: r, employee: r.employee, status: r.status, title: `${r.kind === 'EarlyOut' ? 'Early logout' : 'Late permission'} · ${r.date}` };
   },
   resignation: async (id) => {
     const r = await prisma.employeeRecord.findUnique({ where: { id }, include: { employee: true } });

@@ -38,19 +38,40 @@ const key = (employeeId, date) => `${employeeId}|${date}`;
 const pad = (n) => String(n).padStart(2, '0');
 const clock = (m) => (m == null ? '' : `${(Math.floor(m / 60) % 24) % 12 === 0 ? 12 : (Math.floor(m / 60) % 24) % 12}:${pad(m % 60)} ${Math.floor(m / 60) % 24 >= 12 ? 'PM' : 'AM'}`);
 
+// EARLY LOGOUT REQUESTS (founder 2026-12-17) live in the same table, kind 'EarlyOut': "Tell why I left early" / "I will leave early".
+// Every late-coming reader must leave them out (LATE_ONLY). An approved one is only ON RECORD: the day still reads early logout and
+// no pay or attendance rule changes.
+const EARLY_KIND = 'EarlyOut';
+const LATE_ONLY = { kind: { not: EARLY_KIND } };
+const isEarly = (r) => !!r && r.kind === EARLY_KIND;
+const wordOf = (r) => (isEarly(r) ? 'Early logout' : 'Late coming');
+
 // The non-cancelled request of each person-day in [from, to], as a Map "employeeId|date" -> row.
 // Never throws: a missing table (migration not applied) reads as "no requests".
-async function loadFor(prisma, ids, from, to) {
+async function loadKind(prisma, ids, from, to, kindWhere) {
   const map = new Map();
   if (!prisma || !prisma.latePermission || !ids || !ids.length) return map;
   try {
     const rows = await prisma.latePermission.findMany({
-      where: { employeeId: { in: ids }, date: { gte: from, lte: to }, status: { not: 'Cancelled' } },
+      where: { employeeId: { in: ids }, date: { gte: from, lte: to }, status: { not: 'Cancelled' }, ...kindWhere },
       orderBy: { requestedAt: 'asc' },
     });
     rows.forEach((r) => map.set(key(r.employeeId, r.date), r));
   } catch { /* table not there yet */ }
   return map;
+}
+const loadFor = (prisma, ids, from, to) => loadKind(prisma, ids, from, to, LATE_ONLY);
+const loadEarlyFor = (prisma, ids, from, to) => loadKind(prisma, ids, from, to, { kind: EARLY_KIND });
+
+// Mark an early-logout day with the state of its request (display only; nothing is counted differently).
+const EARLY_TEXT = { Approved: 'Left early (approved)', Pending: 'Left early - waiting for approval', Rejected: 'Left early - rejected' };
+function annotateEarly(row, perm) {
+  if (!row || !row.earlyLogout || !row.checkOut) return row;
+  if (!perm || !EARLY_TEXT[perm.status]) { row.earlyState = 'none'; return row; }
+  row.earlyState = perm.status.toLowerCase();
+  row.earlyText = EARLY_TEXT[perm.status];
+  row.earlyRequest = { id: perm.id, status: perm.status, reason: perm.reason, expectedTime: perm.expectedTime, decidedBy: perm.decidedBy || null, decisionNote: perm.decisionNote || null };
+  return row;
 }
 
 // Mark ONE day row (from classifyDay) with the state of its late-coming request. Only a row that is late (came after the
@@ -107,4 +128,4 @@ function chipsText(c) {
   return bits.join(' · ');
 }
 
-module.exports = { REASONS, REASON_LABEL, STATE_LABEL, STATE_KEYS, loadFor, annotate, stateCounts, chipsText, key, clock };
+module.exports = { REASONS, REASON_LABEL, STATE_LABEL, STATE_KEYS, loadFor, loadEarlyFor, annotate, annotateEarly, stateCounts, chipsText, key, clock, EARLY_KIND, LATE_ONLY, isEarly, wordOf };

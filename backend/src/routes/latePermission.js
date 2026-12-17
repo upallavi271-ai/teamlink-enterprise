@@ -83,7 +83,7 @@ const dmy = (iso) => { const [y, m, d] = String(iso).split('-'); return `${d}-${
 // Permissions used in a month = Pending + Approved (a rejected or cancelled one is given back).
 async function usageOf(employeeId, month) {
   const s = await getSettings();
-  const used = await prisma.latePermission.count({ where: { employeeId, date: { startsWith: month }, status: { in: ['Pending', 'Approved'] } } });
+  const used = await prisma.latePermission.count({ where: { employeeId, date: { startsWith: month }, status: { in: ['Pending', 'Approved'] }, ...LP.LATE_ONLY } });
   return { month, used, allowance: s.monthlyAllowance || null, remaining: s.monthlyAllowance ? Math.max(0, s.monthlyAllowance - used) : null };
 }
 
@@ -96,11 +96,31 @@ async function lateFacts(employee, date) {
   return { row, cfg, checkIn, late: !!(row && (row.late || row.lateExcused) && checkIn) };
 }
 
+// EARLY LOGOUT (founder 2026-12-17): "Tell why I left early" (the day already has a check-out before closing time: that time is
+// used) or "I will leave early" (today or a coming day, by the time typed). Same approver as late coming; on record only.
+async function planEarly(employee, date, body, settings, today) {
+  if (date < addDays(today, -settings.pastDays)) return { error: `You can tell why you left early for today and up to ${settings.pastDays} day(s) back. That day is older.` };
+  const facts = date <= today ? await lateFacts(employee, date) : null;
+  const row = facts && facts.row;
+  const out = row && row.earlyLogout && row.checkOut ? String(row.checkOut).slice(0, 5) : null;
+  if (out) return { kind: LP.EARLY_KIND, arrivedAt: null, expectedTime: out, fromCheckOut: true };
+  if (date < today) return { error: `There is no early logout on ${dmy(date)}, so there is nothing to explain.` };
+  const expectedTime = hhmm(body.expectedTime);
+  if (!expectedTime) return { error: 'Type the time you will leave, like 16:30.' };
+  const end = D.policyTimes(await require('../utils/attendancePolicy').withExtras(await getCfg())).end;
+  if (toMinutes(expectedTime) >= end) return { error: `Pick a time before ${D.clock(end)} - after that it is not early.` };
+  return { kind: LP.EARLY_KIND, arrivedAt: null, expectedTime, fromCheckOut: false };
+}
+// One live request a person, a day AND a side (late coming / early logout).
+const clashWhere = (employeeId, date, early) => ({ employeeId, date, status: { not: 'Cancelled' }, ...(early ? { kind: LP.EARLY_KIND } : LP.LATE_ONLY) });
+
 // May this login apply for this person on this date, and as which kind? { ok, kind, arrivedAt, error }
 async function planFor(employee, date, body, settings) {
   const today = D.localDate();
-  if (!ISO.test(date) || !D.isDate(date)) return { error: 'Pick the day you were late (or will be late).' };
+  const early = body.kind === LP.EARLY_KIND;
+  if (!ISO.test(date) || !D.isDate(date)) return { error: early ? 'Pick the day you left early (or will leave early).' : 'Pick the day you were late (or will be late).' };
   if (date > addDays(today, 90)) return { error: 'That date is too far ahead (90 days at most).' };
+  if (early) return planEarly(employee, date, body, settings, today);
   const facts = date <= today ? await lateFacts(employee, date) : null;
   let kind = body.kind === 'Advance' || body.kind === 'Explain' ? body.kind : null;
   if (!kind) kind = (date < today || (facts && facts.checkIn)) ? 'Explain' : 'Advance';
@@ -189,9 +209,10 @@ router.get('/eligible', async (req, res) => {
   const s = await getSettings();
   // the time typed goes in too (2026-11-05): without it "I will be late" always answered 'Type the time' and Send stayed off
   const plan = await planFor(t.employee, date, { kind: req.query.kind, expectedTime: req.query.expectedTime }, s).catch((e) => ({ error: e.message }));
-  const clash = ready() && ISO.test(date) ? await prisma.latePermission.findFirst({ where: { employeeId: t.employee.id, date, status: { not: 'Cancelled' } } }) : null;
+  const clash = ready() && ISO.test(date) ? await prisma.latePermission.findFirst({ where: clashWhere(t.employee.id, date, req.query.kind === LP.EARLY_KIND) }) : null;
   res.json({
     date, kind: plan.kind || null, arrivedAt: plan.arrivedAt || null, canApply: !plan.error && !clash,
+    leftAt: plan.fromCheckOut ? plan.expectedTime : null,
     why: clash ? `There is already a request for ${dmy(date)} (${clash.status.toLowerCase()}).` : (plan.error || ''),
     existing: clash ? { id: clash.id, status: clash.status } : null, windowDays: s.pastDays,
   });
@@ -265,9 +286,12 @@ router.post('/', async (req, res) => {
   const s = await getSettings();
   const plan = await planFor(employee, date, body, s);
   if (plan.error) return res.status(400).json({ error: plan.error });
-  const clash = await prisma.latePermission.findFirst({ where: { employeeId: employee.id, date, status: { not: 'Cancelled' } } });
-  if (clash) return res.status(409).json({ error: `There is already a late coming request for ${dmy(date)} (${clash.status.toLowerCase()}). Cancel it first to apply again.` });
-  if (s.monthlyAllowance) {
+  const early = plan.kind === LP.EARLY_KIND;
+  const word = early ? 'early logout' : 'late coming';
+  const Word = early ? 'Early logout' : 'Late coming';
+  const clash = await prisma.latePermission.findFirst({ where: clashWhere(employee.id, date, early) });
+  if (clash) return res.status(409).json({ error: `There is already ${early ? 'an' : 'a'} ${word} request for ${dmy(date)} (${clash.status.toLowerCase()}). Cancel it first to apply again.` });
+  if (s.monthlyAllowance && !early) {
     const u = await usageOf(employee.id, date.slice(0, 7));
     if (u.used >= s.monthlyAllowance) return res.status(409).json({ error: `${employee.id === (mine && mine.id) ? 'You have' : `${employee.name} has`} used all ${s.monthlyAllowance} late coming request(s) for this month.` });
   }
@@ -286,12 +310,12 @@ router.post('/', async (req, res) => {
     perm = await prisma.latePermission.create({ data });
   } catch (e) {
     if (stored) attachments.remove(stored.billFile);
-    if (/unique/i.test(String(e.message))) return res.status(409).json({ error: `There is already a late coming request for ${dmy(date)}.` });
+    if (/unique/i.test(String(e.message))) return res.status(409).json({ error: `There is already ${early ? 'an' : 'a'} ${word} request for ${dmy(date)}.` });
     throw e;
   }
   await logAudit({
-    userId: req.user.id, action: onBehalf ? `Late coming requested for ${employee.name}` : 'Late coming requested', entity: 'LatePermission', entityId: perm.id,
-    toValue: `${plan.kind === 'Explain' ? 'came' : 'until'} ${plan.expectedTime} on ${date} · ${reason}${onBehalf ? ` · applied by ${req.user.name || req.user.email} on behalf` : ''}`,
+    userId: req.user.id, action: onBehalf ? `${Word} requested for ${employee.name}` : `${Word} requested`, entity: 'LatePermission', entityId: perm.id,
+    toValue: `${early ? 'left' : (plan.kind === 'Explain' ? 'came' : 'until')} ${plan.expectedTime} on ${date} · ${reason}${onBehalf ? ` · applied by ${req.user.name || req.user.email} on behalf` : ''}`,
   });
   // The chain goes down with the request; the approvers see it in "Approvals waiting on me" and their bell.
   const started = await chain.raise(WF, { recordId: perm.id, employee });
@@ -314,14 +338,14 @@ async function decideOne(user, id, status, comment) {
   const step = await chain.decide(WF, existing.id, user, { decision: status, note: comment || null });
   if (step.error) return { status: step.error.status, body: step.error.body };
   if (step.chained && !step.result.complete) {
-    await logAudit({ userId: user.id, action: `Late coming ${status.toLowerCase()} at ${step.result.level}`, entity: 'LatePermission', entityId: existing.id, fromValue: step.result.level, toValue: step.result.nextLevel || step.result.outcome });
+    await logAudit({ userId: user.id, action: `${LP.wordOf(existing)} ${status.toLowerCase()} at ${step.result.level}`, entity: 'LatePermission', entityId: existing.id, fromValue: step.result.level, toValue: step.result.nextLevel || step.result.outcome });
     return { status: 200, body: { ...existing, employee: undefined, status: 'Pending', workflow: step.view } };
   }
   const perm = await prisma.latePermission.update({
     where: { id: existing.id },
     data: { status, decidedAt: new Date(), decidedById: user.id, decidedBy: user.name || user.email, decisionNote: comment || null },
   });
-  await logAudit({ userId: user.id, action: `Late coming ${status.toLowerCase()}`, entity: 'LatePermission', entityId: perm.id, fromValue: 'Pending', toValue: `${status}${comment ? ` · ${comment}` : ''}` });
+  await logAudit({ userId: user.id, action: `${LP.wordOf(existing)} ${status.toLowerCase()}`, entity: 'LatePermission', entityId: perm.id, fromValue: 'Pending', toValue: `${status}${comment ? ` · ${comment}` : ''}` });
   if (status === 'Approved') require('../utils/attendanceTasks').closeFixedFor(perm.employeeId);
   hrmsNotify.latePermissionDecided({ perm, employee: existing.employee, by: user }).catch((e) => console.error('[latePermission] notify failed', e.message));
   return { status: 200, body: { ...perm, attachmentFile: undefined } };
@@ -359,14 +383,14 @@ router.patch('/:id/cancel', async (req, res) => {
   const mine = await ownEmployee(req);
   const isOwner = !!(mine && mine.id === existing.employeeId);
   const isApprover = !isOwner && !req.user.caps.hrmsSelfOnly && await can(req.user, 'hrms', 'hrms', 'Attendance & Time', 'approve') && employeeInScope(req.user, existing.employee);
-  if (!isOwner && !isApprover) return res.status(403).json({ error: 'Only the person it is for (or HR) can cancel a late coming request.' });
+  if (!isOwner && !isApprover) return res.status(403).json({ error: `Only the person it is for (or HR) can cancel a ${LP.wordOf(existing).toLowerCase()} request.` });
   if (existing.status !== 'Pending') return res.status(409).json({ error: `This request was already ${existing.status.toLowerCase()}.` });
   const perm = await prisma.latePermission.update({ where: { id: existing.id }, data: { status: 'Cancelled', cancelledAt: new Date() } });
   await prisma.approvalStep.updateMany({
     where: { workflow: WF, recordId: existing.id, status: { in: ['Pending', 'Waiting'] } },
     data: { status: 'Skipped', note: 'Not reached — the request was cancelled' },
   });
-  await logAudit({ userId: req.user.id, action: 'Late coming cancelled', entity: 'LatePermission', entityId: existing.id, fromValue: 'Pending', toValue: 'Cancelled' });
+  await logAudit({ userId: req.user.id, action: `${LP.wordOf(existing)} cancelled`, entity: 'LatePermission', entityId: existing.id, fromValue: 'Pending', toValue: 'Cancelled' });
   res.json({ ...perm, attachmentFile: undefined });
 });
 

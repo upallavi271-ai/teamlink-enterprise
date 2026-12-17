@@ -906,6 +906,7 @@ async function loadDays(prisma, { employees, from: wantFrom, to: wantTo, cfg: ra
     return awlRuleCache.get(d);
   };
   const lateReq = await LP.loadFor(prisma, ids, from, to); // late-coming requests of the range (never throws)
+  const earlyReq = await LP.loadEarlyFor(prisma, ids, from, to); // early-logout requests of the range
   const lateGap = policyTimes(cfg).lateGap;
   const withData = new Set(dataDays.flat().map((g) => g.date));
   const key = (id, d) => `${id}|${d}`;
@@ -1014,6 +1015,7 @@ async function loadDays(prisma, { employees, from: wantFrom, to: wantTo, cfg: ra
       // LATE COMING: a late day carries the state of its request (Approved / Pending / Rejected / Not explained); every one of
       // them stays a late arrival (utils/latePermission.js).
       LP.annotate(row, lateReq.get(k) || null, lateGap);
+      LP.annotateEarly(row, earlyReq.get(k) || null); // early logout: the state of its request (display only)
       row.how = howMarkedOf(ps, recordOf.get(k) || null, !!(ps[0] && ps[0].imputed));
       row.howOut = howOutOf(ps);
       row.howText = row.wfhAuto ? 'Work from home' : howTextOf(row.how, row.howOut);

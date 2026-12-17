@@ -9,6 +9,10 @@
 .lp-chip.tone-orange{background:var(--amber-tint);color:var(--amber)}
 .lp-chip.tone-red{background:var(--red-tint);color:var(--red)}
 .lp-chip.tone-grey{background:#eef0f3;color:#5b6470}
+.lp-chip.tone-blue{background:#e7eefb;color:#2b4a8b}
+.lp-picks{display:flex;flex-direction:column;gap:8px}
+.lp-pick{display:flex;flex-direction:column;gap:2px;text-align:left;border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--paper);cursor:pointer;color:var(--ink)}
+.lp-pick:hover{border-color:var(--navy)}
 @media (max-width:640px){.lp .grid-2{grid-template-columns:1fr}.lp .lp-rules{padding:0 12px 12px}.lp .lp-filters{margin:0 12px 10px}}
 .lp-dialog .field{margin-bottom:10px}
 .lp-dialog textarea{width:100%}

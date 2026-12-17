@@ -102,7 +102,7 @@ async function collectItems({
     const lateIds = pending.filter((s) => s.workflow === 'latePermission').map((s) => s.recordId);
     const [leaves, lates] = await Promise.all([
       leaveIds.length ? prisma.leaveRequest.findMany({ where: { id: { in: leaveIds } }, select: { id: true, type: true, fromDate: true, toDate: true, status: true, employeeId: true, createdAt: true, reason: true, employee: { select: { employmentStatus: true } } } }) : [],
-      lateIds.length ? prisma.latePermission.findMany({ where: { id: { in: lateIds } }, select: { id: true, date: true, expectedTime: true } }) : [],
+      lateIds.length ? prisma.latePermission.findMany({ where: { id: { in: lateIds } }, select: { id: true, date: true, expectedTime: true, kind: true } }) : [],
     ]);
     // 2026-10-13 (HRMS item 8): only GENUINE pending leave is chased - a leaver's, a duplicate or a long-past request is not (utils/leaveGenuine.js).
     const notGenuine = leaves.length ? await require('./leaveGenuine').classify(leaves.filter((l) => l.status === 'Pending')) : new Map(); // eslint-disable-line global-require
@@ -137,7 +137,7 @@ async function collectItems({
       above.forEach((s) => { if (!seen.has(s.approverUserId)) { seen.add(s.approverUserId); levels.push([s.approverUserId]); } });
       const lv = leaveOf.get(cur.recordId);
       const lp = lateOf.get(cur.recordId);
-      const detail = lv ? `${lv.type}, ${lv.fromDate}${lv.toDate && lv.toDate !== lv.fromDate ? ` to ${lv.toDate}` : ''}` : (lp ? `${lp.date}, by ${lp.expectedTime}` : null);
+      const detail = lv ? `${lv.type}, ${lv.fromDate}${lv.toDate && lv.toDate !== lv.fromDate ? ` to ${lv.toDate}` : ''}` : (lp ? `${lp.date}, ${lp.kind === 'EarlyOut' ? 'leaving at' : 'by'} ${lp.expectedTime}` : null);
       // An old pending step with nobody at it (no approver) goes to the top of the ladder.
       if (!levels[0].length) levels[0] = admins;
       const isExit = cur.workflow === 'resignation' && !!exitCfg;
@@ -146,7 +146,7 @@ async function collectItems({
       items.push({
         key: `approval|${cur.workflow}|${cur.recordId}`,
         kind: 'approval',
-        what: isExit ? 'exit approval' : (LABELS[cur.workflow] || cur.workflow),
+        what: isExit ? 'exit approval' : (lp && lp.kind === 'EarlyOut' ? 'early logout' : (LABELS[cur.workflow] || cur.workflow)),
         who: applicant ? applicant.approverName : (cur.workflow === 'ats_do_not_use' ? 'a recruiter' : 'someone'),
         waitingOn: cur.approverName || 'an approver',
         detail: isExit && xi ? `last working day ${xi.lwd || 'not set'}${xi.reason ? `, reason ${xi.reason}` : ''}` : detail,

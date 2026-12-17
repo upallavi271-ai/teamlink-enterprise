@@ -215,6 +215,14 @@ function LateChip({ r, windowDays, onTell }) {
   );
 }
 
+// EARLY LOGOUT on a day (founder 2026-12-17): the reason's state, or one button to give it. On record only - no rule changes.
+function EarlyChip({ r, windowDays, onTell }) {
+  if (!r.earlyLogout || !r.earlyState) return null;
+  if (r.earlyState !== 'none') return <div><span className={`hl-chip tone-${{ approved: 'green', pending: 'orange', rejected: 'red' }[r.earlyState] || 'grey'}`}>{r.earlyText}</span></div>;
+  const ago = Math.round((Date.parse(localToday() + 'T00:00:00Z') - Date.parse(r.date + 'T00:00:00Z')) / 86400000);
+  return ago <= windowDays ? <div><button type="button" className="btn btn-sm att-tellwhy" onClick={() => onTell(r.date)}>Tell why I left early</button></div> : null;
+}
+
 // REGULARIZATION on a day (founder 2026-12-15): where the person's request stands, and ONE button on a day that has a missed punch
 // or a short day. The status is the latest request for the day; `done` is that request (who decided it, and why) when it is known.
 const FIXABLE_STATUS = ['Absent', 'Half Day', 'Missing Check-In', 'Missing Check-Out', 'No record', 'Early Logout'];
@@ -267,6 +275,7 @@ export default function MyAttendance({ hideCheckIn = false }) {
   const [data, setData] = useState(null);
   const [tellFor, setTellFor] = useState(null); // the date the "Tell why I was late" popup is open for
   const [windowDays, setWindowDays] = useState(7);
+  const [earlyFor, setEarlyFor] = useState(null); // the date the early logout popup is open for
   const [reload, setReload] = useState(0);
   const [src, setSrc] = useState('');
   const [openRow, setOpenRow] = useState(null);
@@ -364,7 +373,7 @@ export default function MyAttendance({ hideCheckIn = false }) {
                   <td className="cell-muted">{r.checkIn ? to12h(r.checkIn) : '—'}<PcLine pc={pcOf(r.date)} which="first" /></td>
                   <td className="cell-muted">{r.checkOut ? to12h(r.checkOut) : '—'}<PcLine pc={pcOf(r.date)} which="last" /></td>
                   <td className="cell-muted">{r.hours != null ? r.hours : '—'}</td>
-                  <td><DayStatus status={r.status} colour={r.colour} earlyLogout={r.earlyLogout} />{r.reason || r.note ? <div className="small-muted att-note">{r.reason || r.note}</div> : null}{(r.notes || []).map((k) => <span key={k} className="hl-chip tone-orange">{{ late: 'Late', earlyLogout: 'Early logout', missingCheckIn: 'Missing check-in', missingCheckOut: 'Missing check-out', noPunches: 'No punches', punchOnLeave: 'Punch on a leave day', leaveRejected: 'Half-day leave rejected' }[k] || k}</span>)}{halfStateOf(r) ? <div><HalfLeaveChip state={halfStateOf(r)} half={r.leaveHalf ? (/first/i.test(r.leaveHalf) ? '1st half' : /second/i.test(r.leaveHalf) ? '2nd half' : '') : ''} /></div> : null}<LateChip r={r} windowDays={windowDays} onTell={setTellFor} />{r.awlText ? <div><span className="pc-tag" data-testid="awl-tag" title="No leave was applied for this day, so payroll counts extra loss of pay. Apply leave before the payroll is locked to correct it.">{r.awlText}</span></div> : null}</td>
+                  <td><DayStatus status={r.status} colour={r.colour} earlyLogout={r.earlyLogout} />{r.reason || r.note ? <div className="small-muted att-note">{r.reason || r.note}</div> : null}{(r.notes || []).map((k) => <span key={k} className="hl-chip tone-orange">{{ late: 'Late', earlyLogout: 'Early logout', missingCheckIn: 'Missing check-in', missingCheckOut: 'Missing check-out', noPunches: 'No punches', punchOnLeave: 'Punch on a leave day', leaveRejected: 'Half-day leave rejected' }[k] || k}</span>)}{halfStateOf(r) ? <div><HalfLeaveChip state={halfStateOf(r)} half={r.leaveHalf ? (/first/i.test(r.leaveHalf) ? '1st half' : /second/i.test(r.leaveHalf) ? '2nd half' : '') : ''} /></div> : null}<LateChip r={r} windowDays={windowDays} onTell={setTellFor} /><EarlyChip r={r} windowDays={windowDays} onTell={setEarlyFor} />{r.awlText ? <div><span className="pc-tag" data-testid="awl-tag" title="No leave was applied for this day, so payroll counts extra loss of pay. Apply leave before the payroll is locked to correct it.">{r.awlText}</span></div> : null}</td>
                   <td className="cell-muted">{r.howText || r.method || '—'}{r.verification ? <div className="small-muted att-note">{r.verification}</div> : null}</td>
                   <td className="cell-muted"><SourceChips counts={r.sourceCounts} />{(r.punchList || []).length > 0 && <div><PunchToggle open={openRow === r.date} count={r.punchList.length} onClick={() => setOpenRow(openRow === r.date ? null : r.date)} /></div>}</td>
                   <td className="cell-muted">{r.locationStatus || '—'}{r.distanceM != null ? ` · ${distanceWords(r.distanceM, r.accuracyM)}` : ''}</td>
@@ -380,6 +389,7 @@ export default function MyAttendance({ hideCheckIn = false }) {
         {data && data.from && <div className="small-muted" style={{ padding: '10px 18px' }}>{data.from} → {data.to} · {data.rows.length} day(s)</div>}
       </Panel>
       {tellFor && <TellWhyDialog date={tellFor} kind="Explain" onClose={() => setTellFor(null)} onDone={() => setReload((n) => n + 1)} />}
+      {earlyFor && <TellWhyDialog date={earlyFor} kind="EarlyOut" onClose={() => setEarlyFor(null)} onDone={() => setReload((n) => n + 1)} />}
       {regDay && <RegularizeDayDialog day={regDay} onClose={() => setRegDay(null)} onDone={() => setReload((n) => n + 1)} />}
     </div>
   );

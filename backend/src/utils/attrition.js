@@ -193,7 +193,7 @@ async function watch({ now = Date.now() } = {}) {
     prisma.salaryStructureVersion.findMany({ where: { employeeId: { in: ids } }, orderBy: { effectiveFrom: 'asc' }, select: { employeeId: true, effectiveFrom: true } }),
     prisma.leaveRequest.findMany({ where: { employeeId: { in: ids }, status: 'Rejected', createdAt: { gte: since(90) } }, select: { employeeId: true } }),
     prisma.attendanceRegularization.findMany({ where: { employeeId: { in: ids }, status: 'Rejected', createdAt: { gte: since(90) } }, select: { employeeId: true } }),
-    prisma.latePermission.findMany({ where: { employeeId: { in: ids }, status: 'Rejected', requestedAt: { gte: since(90) } }, select: { employeeId: true } }),
+    prisma.latePermission.findMany({ where: { employeeId: { in: ids }, status: 'Rejected', requestedAt: { gte: since(90) }, kind: { not: 'EarlyOut' } }, select: { employeeId: true } }),
     prisma.employeeRecord.findMany({ where: { employeeId: { in: ids }, type: 'HELPDESK', status: { in: ['Open', 'In Progress'] }, createdAt: { lt: since(14) } }, select: { employeeId: true } }),
     prisma.employeeRecord.findMany({ where: { employeeId: { in: ids }, type: 'RESIGNATION', status: 'Withdrawn', createdAt: { gte: since(365) } }, select: { employeeId: true } }),
   ]);

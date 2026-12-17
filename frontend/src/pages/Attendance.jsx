@@ -30,8 +30,7 @@ import WorkFromHome from './attendance/WorkFromHome.jsx'; // Super Admin: who wo
 import './attendance/checkin-flow.css';
 import AlertSettings from './attendance/AlertSettings.jsx';
 import KpiReport from './attendance/KpiReport.jsx';
-import LateComing from './attendance/LatePermission.jsx'; // Late coming: tell why I was late + approvals
-import RequestHistory from './attendance/RequestHistory.jsx'; // History of regularization + late coming requests (Dashboard)
+import RequestsBox from './attendance/RequestsBox.jsx'; // Late coming, early logout and regularization: one box (Waiting / History / + Apply)
 import ExportMenu from '../components/ExportMenu.jsx';
 import DataIoBar from '../components/dataio/DataIoBar.jsx';
 import Pager, { usePaged } from '../components/Pager.jsx';
@@ -206,7 +205,7 @@ function DashboardTab({ isHR, canMark, canDecide, want, goTab, canImportHistory 
       <div className="att-self">
         <CheckInPanel />
         <AwlBanner />
-        <RequestsArea isHR={false} canDecide={canDecide} want={want} />
+        <RequestsBox isHR={false} canDecide={canDecide} want={want} />
         <RemoteFold />
       </div>
     );
@@ -219,7 +218,7 @@ function DashboardTab({ isHR, canMark, canDecide, want, goTab, canImportHistory 
 
   return (
     <div className="att-day">
-      <RequestsArea isHR={isHR} canDecide={canDecide} want={want} />
+      <RequestsBox isHR={isHR} canDecide={canDecide} want={want} />
       {/* PEOPLE, NOT RECORDS. One day: the people on the rolls that day, each
           in exactly one bucket. A range: people with at least one such day
           and per-day averages, plus the date-wise totals. The same
@@ -860,228 +859,6 @@ function MethodsTab({ canEdit, canAssign, canAlerts }) {
 // The prototype calls regularizationModalHtml(), which it never defines, so its
 // own "+ Request Regularization" button is dead; this is the working version.
 
-const REG_STATUSES = ['Pending', 'Approved', 'Rejected', 'Cancelled'];
-const EMPTY_REG = { code: '', name: '', department: '', empStatus: '', date: '', status: '' };
-// ACTIVE EMPLOYEES FIRST (founder 2026-11-14): the HR / admin view opens on the people who are still here; Exited / Relieved are one choice away.
-const OPENING_REG = { ...EMPTY_REG, empStatus: DEFAULT_EMPLOYEE_STATUS };
-
-// part: 'apply' (the form), 'list' (the requests), 'all'. No approval chain is shown (founder 2026-12-15): the TL's approval applies
-// the correction; a TL's own goes to the Super Admin, who can also decide any waiting request from this list.
-function RegularizationTab({ isHR, canDecide, part = 'all', noEmployee = false, onChanged, onSent }) {
-  const { user } = useAuth();
-  const [requests, setRequests] = useState([]);
-  const [form, setForm] = useState({ date: today(), requestedCheckIn: '', requestedCheckOut: '', reason: '' });
-  const [rf, setRf] = useState(isHR ? OPENING_REG : EMPTY_REG);
-  const [error, setError] = useState('');
-  const [rejecting, setRejecting] = useState(null); // the request being rejected
-  const [why, setWhy] = useState('');
-  const [sent, setSent] = useState('');
-  const changed = () => { if (onChanged) onChanged(); };
-
-  function load() {
-    api.get('/attendance/regularizations').then((res) => setRequests(res.data));
-  }
-  useEffect(load, []);
-
-  async function cancel(id) {
-    setError('');
-    try { await api.patch(`/attendance/regularizations/${id}/cancel`); load(); changed(); } catch (e) {
-      setError(e.response?.data?.error || 'Could not cancel the request.');
-    }
-  }
-
-  // The five filters work together over every request on screen.
-  const setR = (k, v) => setRf((f) => ({ ...f, [k]: v }));
-  const regDepts = [...new Set(requests.map((r) => r.employee?.department).filter(Boolean))].sort();
-  const shown = requests.filter((r) => {
-    const e = r.employee || {};
-    if (rf.code && !String(e.employeeCode || '').toLowerCase().includes(rf.code.trim().toLowerCase())) return false;
-    if (rf.name && !String(e.name || '').toLowerCase().includes(rf.name.trim().toLowerCase())) return false;
-    if (rf.department && e.department !== rf.department) return false;
-    // the Employee status filter only exists for the HR view (the bar draws no control for anybody else)
-    if (isHR && rf.empStatus && !employeeStatusMatches(rf.empStatus, e.employmentStatus)) return false;
-    if (rf.date && r.date !== rf.date) return false;
-    if (rf.status && r.status !== rf.status) return false;
-    return true;
-  });
-  const regPage = usePaged(shown);
-  // Requests of people who have left, hidden while Employee status is Active: a pending one can still be decided, so say so.
-  const leftRequests = isHR && rf.empStatus === DEFAULT_EMPLOYEE_STATUS
-    ? requests.filter((r) => !employeeStatusMatches(DEFAULT_EMPLOYEE_STATUS, r.employee?.employmentStatus)) : [];
-  const leftPending = leftRequests.filter((r) => r.status === 'Pending').length;
-
-  async function submit(e) {
-    e.preventDefault();
-    setError(''); setSent('');
-    try { await api.post('/attendance/regularizations', form); } catch (err) { setError(err.response?.data?.error || 'Could not send the request.'); return; }
-    setForm({ ...form, reason: '' });
-    setSent('Sent for approval.');
-    load(); changed(); if (onSent) onSent();
-  }
-
-  // The login whose turn it is approves or rejects here; the Super Admin (and Internal HR) may decide any waiting request.
-  async function decide(id, status, reason) {
-    setError('');
-    try {
-      await api.patch(`/attendance/regularizations/${id}/decision`, { status, ...(reason ? { reason } : {}) });
-      setRejecting(null); setWhy('');
-    } catch (e) {
-      setError(e.response?.data?.error || 'Could not record the decision.');
-    }
-    load(); changed();
-  }
-  const mayDecide = (r) => canDecide && r.status === 'Pending' && !(r.employee?.userId && r.employee.userId === user?.id)
-    && (r.workflow?.currentOwnerUserId === user?.id || isSuperAdmin(user) || !!user?.internalHr);
-
-  return (
-    <div>
-      {part !== 'list' && !noEmployee && (
-      <PanelPad>
-        <h3 style={{ fontSize: 14, marginBottom: 10 }}>Apply regularization</h3>
-        <form onSubmit={submit}>
-          <div className="grid-2">
-            <div className="field"><label>Date</label><input type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></div>
-            <div className="field"><label>Requested Check-in</label><input value={form.requestedCheckIn} onChange={(e) => setForm({ ...form, requestedCheckIn: e.target.value })} placeholder="09:15" /></div>
-            <div className="field"><label>Requested Check-out</label><input value={form.requestedCheckOut} onChange={(e) => setForm({ ...form, requestedCheckOut: e.target.value })} placeholder="18:15" /></div>
-            <div className="field"><label>Reason</label><input value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></div>
-          </div>
-          <button className="btn btn-primary btn-sm" type="submit">Send for approval</button>
-        </form>
-        {sent && <div className="notice green" style={{ marginTop: 8 }}>{sent}</div>}
-        {part === 'apply' && error && <div className="notice red" style={{ marginTop: 8 }}>{error}</div>}
-      </PanelPad>
-      )}
-
-      {part !== 'apply' && (
-      <Panel>
-        <PanelHead title="Regularization requests" />
-        <PeopleFilterBar
-          filters={rf} setFilters={setRf} people={isHR} employeeStatus={isHR} activeFirst={isHR}
-          departments={isHR ? regDepts : undefined} statuses={REG_STATUSES}
-          labels={{ date: 'Date' }} shown={shown.length} total={requests.length}
-          style={{ margin: '12px 18px' }}
-        >
-          <input type="date" aria-label="Date" title="Date" value={rf.date} onChange={(e) => setR('date', e.target.value)} />
-          {/* hrms-24 §3 — the requests matching these filters, from the
-              server's own scoped query (own requests only without export). */}
-          <span style={{ marginLeft: 'auto' }}>
-            <ExportMenu url="/insights/regularization/export" params={rf} note="The requests matching these filters" />
-          </span>
-        </PeopleFilterBar>
-        {error && <div className="notice red" style={{ margin: '0 18px 10px' }}>{error}</div>}
-        {leftRequests.length > 0 && (
-          <p className="small-muted" style={{ margin: '0 18px 8px' }}>
-            Showing the people who are still here. {leftRequests.length} request(s) of people who have left are not shown{leftPending ? ' (' + leftPending + ' still pending)' : ''}: choose <b>Employee status → All</b> (or Exited / Relieved).
-          </p>
-        )}
-        <div className="tbl-wrap">
-          <table>
-            <thead><tr>{isHR && <th>Code</th>}{isHR && <th>Employee</th>}{isHR && <th>Department</th>}<th>Date</th><th>Requested In</th><th>Requested Out</th><th>Reason</th><th>Status</th><th></th></tr></thead>
-            <tbody>
-              {regPage.slice.map((r) => {
-                const mineRow = r.employee?.userId && r.employee.userId === user?.id;
-                return (
-                  <tr key={r.id}>
-                    {isHR && <td><b>{r.employee?.employeeCode || '—'}</b></td>}
-                    {isHR && <td>{r.employee?.name}<EmployeeStatusTag employee={r.employee} /></td>}
-                    {isHR && <td className="cell-muted">{r.employee?.department || '—'}</td>}
-                    <td>{r.date}</td>
-                    <td className="cell-muted">{r.requestedCheckIn || '—'}</td>
-                    <td className="cell-muted">{r.requestedCheckOut || '—'}</td>
-                    <td className="cell-muted">{r.reason || '—'}</td>
-                    <td><Status>{r.status}</Status></td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
-                      {mayDecide(r) && <button className="btn btn-sm btn-primary" onClick={() => decide(r.id, 'Approved')}>Approve</button>}{' '}
-                      {mayDecide(r) && <button className="btn btn-sm" onClick={() => { setRejecting(r); setWhy(''); }}>Reject</button>}{' '}
-                      {mineRow && r.status === 'Pending' && <button className="btn btn-sm" onClick={() => cancel(r.id)}>Cancel request</button>}
-                    </td>
-                  </tr>
-                );
-              })}
-              {shown.length === 0 && <tr><td colSpan={isHR ? 9 : 6}><ListEmpty lf={{ activeCount: Object.values(rf).some(Boolean) ? 1 : 0, clear: () => setRf(EMPTY_REG) }} noun="regularization requests" /></td></tr>}
-            </tbody>
-          </table>
-        </div>
-        {regPage.total > 0 && <Pager page={regPage} noun="requests" />}
-      </Panel>
-      )}
-      {rejecting && (
-        <Modal title="Why are you rejecting?" onClose={() => setRejecting(null)} footer={<><button type="button" className="btn" onClick={() => setRejecting(null)}>Close</button><button type="button" className="btn btn-primary" disabled={why.trim().length < 3} onClick={() => decide(rejecting.id, 'Rejected', why.trim())}>Reject the request</button></>}>
-          <div className="field"><label>Reason (the person will read this)</label><textarea rows={3} value={why} maxLength={300} onChange={(e) => setWhy(e.target.value)} /></div>
-        </Modal>
-      )}
-    </div>
-  );
-}
-
-// APPLY AND APPROVE, ON THE DASHBOARD (founder 2026-12-15: only three tabs - Dashboard, My Attendance, Check-in Methods; regularization
-// and late coming are applied for and approved here, with no approval chain).
-const NOTHING_OPEN = { kind: '', apply: false, list: false };
-function RequestsArea({ isHR, canDecide, want }) {
-  const { user } = useAuth();
-  // the Super Admin is not an employee: nothing to apply for, only to decide
-  const superAdmin = !user?.hrSuper && (user?.role === 'SUPER_ADMIN' || user?.hrmsRole === 'SUPER_ADMIN');
-  const [open, setOpen] = useState(want && want.kind ? want : NOTHING_OPEN);
-  const [rows, setRows] = useState({ reg: null, late: null });
-  const box = useRef(null);
-  const section = useRef(null);
-  function load() {
-    api.get('/attendance/regularizations').then((r) => setRows((x) => ({ ...x, reg: r.data }))).catch(() => setRows((x) => ({ ...x, reg: [] })));
-    api.get('/late-permissions').then((r) => setRows((x) => ({ ...x, late: r.data }))).catch(() => setRows((x) => ({ ...x, late: [] })));
-  }
-  useEffect(load, []);
-  // a link (bell, e-mail, phone menu) names a section: open it and bring it into view
-  useEffect(() => {
-    if (!want || !want.kind) return undefined;
-    setOpen(want);
-    const t = setTimeout(() => box.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 400);
-    return () => clearTimeout(t);
-  }, [want]);
-  const counts = (list) => {
-    const pending = (list || []).filter((r) => r.status === 'Pending');
-    const own = (r) => !!r.employee?.userId && r.employee.userId === user?.id;
-    return { all: pending.length, mine: pending.filter(own).length, forMe: pending.filter((r) => !own(r) && r.workflow?.currentOwnerUserId === user?.id).length };
-  };
-  const card = (kind, title) => {
-    const c = counts(rows[kind]);
-    const on = open.kind === kind && open.list;
-    const big = canDecide ? c.forMe : c.mine;
-    return (
-      <div className={`att-kr-card tone-${big ? 'orange' : 'grey'}${on ? ' on' : ''}`}>
-        <button type="button" className="att-kr-main" aria-expanded={on} onClick={() => setOpen(on && !open.apply ? NOTHING_OPEN : { kind, apply: false, list: true })}>
-          <span className="v">{rows[kind] ? big : '…'}</span>
-          <span className="l">{title}</span>
-          <span className="h">{canDecide ? `waiting for you · ${c.all} waiting in all` : 'of yours waiting'}</span>
-        </button>
-      </div>
-    );
-  };
-  const part = open.apply && open.list ? 'all' : open.apply ? 'apply' : 'list';
-  const sent = () => setOpen((o) => ({ ...o, list: true }));
-  return (
-    <div ref={box} style={{ scrollMarginTop: 90, marginBottom: 14 }}>
-      {!superAdmin && (
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-          <button type="button" className="btn btn-primary" onClick={() => setOpen({ kind: 'reg', apply: true, list: false })}>Apply regularization</button>
-          <button type="button" className="btn btn-primary" onClick={() => setOpen({ kind: 'late', apply: true, list: false })}>Apply late coming</button>
-        </div>
-      )}
-      <div className="att-kr"><div className="att-kr-cards">{card('reg', 'Regularization requests')}{card('late', 'Late coming requests')}</div></div>
-      <div style={{ marginTop: 12 }}>
-        <RequestHistory reg={rows.reg} late={rows.late} seesOthers={isHR || canDecide} userId={user?.id} onOpen={(kind) => { setOpen({ kind, apply: false, list: true }); setTimeout(() => section.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150); }} />
-      </div>
-      {open.kind && (
-        <div ref={section} style={{ marginTop: 12, scrollMarginTop: 90 }}>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 6 }}><button type="button" className="btn btn-sm" onClick={() => setOpen(NOTHING_OPEN)}>Close</button></div>
-          {open.kind === 'reg'
-            ? <RegularizationTab isHR={isHR} canDecide={canDecide} part={part} noEmployee={superAdmin} onChanged={load} onSent={sent} />
-            : <LateComing isHR={isHR} canDecide={canDecide} part={part} counts={!isHR} onChanged={load} onSent={sent} />}
-        </div>
-      )}
-    </div>
-  );
-}
-
 // Staff: their own punches, under My Attendance (it was a tab of its own).
 function MyPunchLog({ want }) {
   const [show, setShow] = useState(!!(want && want.punch));
@@ -1098,8 +875,9 @@ function MyPunchLog({ want }) {
 function placeOf(params, isHR) {
   const t = params.get('tab');
   if (params.get('section') === 'remote') return { tab: 'dashboard', want: null };
-  if (t === 'late') return { tab: 'dashboard', want: { kind: 'late', apply: true, list: true } };
-  if (t === 'regularization') return { tab: 'dashboard', want: { kind: 'reg', apply: true, list: true } };
+  if (t === 'late') return { tab: 'dashboard', want: { kind: 'late' } };
+  if (t === 'early') return { tab: 'dashboard', want: { kind: 'early' } };
+  if (t === 'regularization') return { tab: 'dashboard', want: { kind: 'reg' } };
   if (t === 'history') return { tab: 'dashboard', want: { history: true } };
   if (t === 'punchlog') return { tab: 'mine', want: { punch: true } };
   if (t === 'mine') return { tab: isHR ? 'mine' : 'dashboard', want: null }; // "Check in / out": staff check in on the Dashboard

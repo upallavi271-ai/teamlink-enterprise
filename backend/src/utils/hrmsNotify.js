@@ -315,6 +315,16 @@ async function latePermissionRaised({ perm, employee, by }) {
   const steps = await prisma.approvalStep.findMany({ where: { workflow: 'latePermission', recordId: perm.id, status: 'Pending' } });
   const ids = [...new Set(steps.map((s) => s.approverUserId).filter(Boolean))].filter((id) => !by || id !== by.id);
   const explain = perm.kind === 'Explain';
+  if (perm.kind === 'EarlyOut') {
+    const nl = String.fromCharCode(10);
+    const t = `Early logout asked — ${employee.name}, ${dmy(perm.date)}`;
+    const m = `${employee.name}: early logout on ${dmy(perm.date)} (leaving at ${perm.expectedTime}). Reason: ${perm.reason}. Open Attendance → Requests to approve or reject.${nl}Open: /attendance?tab=early`;
+    for (const id of ids) {
+      const u = await prisma.user.findUnique({ where: { id }, select: { id: true, name: true, email: true } });
+      if (u) await notify('latePermission', { userId: u.id, name: u.name, email: u.email }, { title: t, message: m });
+    }
+    return;
+  }
   const title = `Late coming asked — ${employee.name}, ${dmy(perm.date)}`;
   const message = explain
     ? `${employee.name} came late on ${dmy(perm.date)} (at ${perm.arrivedAt || perm.expectedTime}) and says why. Reason: ${perm.reason}. Open Attendance → Late coming to approve or reject.
@@ -329,6 +339,14 @@ Open: /attendance?tab=late`;
 async function latePermissionDecided({ perm, employee, by }) {
   const who = await whoOfEmployee(employee || await prisma.employee.findUnique({ where: { id: perm.employeeId } }));
   const approved = perm.status === 'Approved';
+  if (perm.kind === 'EarlyOut') {
+    const nl = String.fromCharCode(10);
+    const who2 = by ? by.name || by.email : 'your approver';
+    const m = approved
+      ? `Your early logout on ${dmy(perm.date)} (at ${perm.expectedTime}) was approved by ${who2}. It is on record with your reason.`
+      : `Your early logout on ${dmy(perm.date)} was rejected by ${who2}. Reason: ${perm.decisionNote || '—'}.`;
+    return notify('latePermission', who, { title: `Early logout ${approved ? 'approved' : 'rejected'} — ${dmy(perm.date)}`, message: `${m}${nl}Open: /attendance?tab=early` });
+  }
   const title = `Late coming ${approved ? 'approved' : 'rejected'} — ${dmy(perm.date)}`;
   const message = approved
     ? `Your late coming on ${dmy(perm.date)} (${perm.kind === 'Explain' ? 'came' : 'arrive by'} ${perm.expectedTime}) was approved by ${by ? by.name || by.email : 'your approver'}. It is on record with your reason; it still counts as a late arrival for the late-coming pay rule.
