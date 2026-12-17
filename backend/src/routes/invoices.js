@@ -57,8 +57,19 @@ const router = express.Router();
 router.use(requireAuth);
 // Accounts product + Invoices view. A client login reaches its own invoices
 // (scoped by utils/scope.js); a recruiter reaches none.
-router.use(requireProduct('accounts'));
-router.use(requirePerm('accounts', 'accounts', 'Invoices', 'view'));
+// The BDE TL reads invoices without holding Accounts (utils/bdeTlInvoices.js): those reads only, everything else is refused here.
+const BTI = require('../utils/bdeTlInvoices');
+router.use((req, res, next) => {
+  if (!BTI.isBdeTlInvoiceViewer(req.user)) return next();
+  if (!BTI.mayRead(req.method, req.path)) return res.status(403).json({ error: 'You can see invoices only' });
+  req.user = BTI.asReader(req.user);
+  req.invoiceViewer = true;
+  return next();
+});
+const productGate = requireProduct('accounts');
+const viewGate = requirePerm('accounts', 'accounts', 'Invoices', 'view');
+router.use((req, res, next) => (req.invoiceViewer ? next() : productGate(req, res, next)));
+router.use((req, res, next) => (req.invoiceViewer ? next() : viewGate(req, res, next)));
 // B2 — credit / debit notes + placement margin (routes/creditNotes.js), before '/:id'.
 router.use(require('./creditNotes'));
 // Recon spec: maker-checker adjustments (short payment, TDS difference, bank charge, write-off).

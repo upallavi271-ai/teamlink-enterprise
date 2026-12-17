@@ -59,6 +59,7 @@ async function sessionPayload(identity) {
     ...identity,
     access,
     passwordStatus,
+    bdeTlInvoices: require('../utils/bdeTlInvoices').isBdeTlInvoiceViewer(identity), // eslint-disable-line global-require
     workflow: { allowedStages, stageActions: STAGE_WORKFLOW_ACTIONS, bdeTl: require('../utils/scope').isBdeTl(identity) }, // eslint-disable-line global-require
     // THE SALES CRM (2026-11-02): this login's CRM role (admin / tl = sales manager / view / bde = salesperson / null), so the
     // sidebar shows CRM to the sales team, including people an Admin added in CRM settings (crm/service.js).

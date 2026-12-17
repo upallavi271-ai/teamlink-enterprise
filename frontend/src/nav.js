@@ -555,7 +555,8 @@ export function groupsForUser(user) {
   }
   add('hrms', sectionLabel('hrms', user), HRMS_ITEMS);
   add('ats', sectionLabel('ats', user), atsItemsFor(user));
-  add('accounts', sectionLabel('accounts', user), ACCOUNTS_ITEMS);
+  // the BDE TL: Invoices only (founder 2026-12-17; the server decides - auth.js bdeTlInvoices)
+  add('accounts', sectionLabel('accounts', user), user?.bdeTlInvoices ? [leaf('🧾', '/invoices', 'Invoices', null)] : ACCOUNTS_ITEMS);
   add('crm', sectionLabel('crm', user), CRM_ITEMS);
   // No separate Reports group (user, 2026-10-03): ATS reports are in ATS →
   // Reports & Team, Accounts reports in Accounts → Reports.
@@ -627,6 +628,7 @@ export function phoneGroupsFor(user) {
       ats.find((i) => i.id === 'calendar'),
     ], '🎯');
   }
+  if (user.bdeTlInvoices) add('phone-accounts', 'Accounts', [leaf('🧾', '/invoices', 'Invoices', null)], '🧾'); // founder 2026-12-17: BDE TL
   add('phone-me', 'Me', [
     find(ADMIN_ITEMS, '/admin/notifications'),
     find(HRMS_ITEMS, '/my-profile'),
