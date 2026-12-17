@@ -80,6 +80,12 @@ router.post('/shortlisted-now', async (req, res) => {
   try { return res.json(await bridge.pollShortlisted()); } catch (err) { return res.json({ error: String((err && err.message) || err).slice(0, 200) }); }
 });
 
+// JOINED THIS MONTH (2026-12-17): the portal's Recruiters page asks who joined (utils/portalJoined.js). Bridge secret; read-only.
+router.get('/joined-month', async (req, res, next) => {
+  if (!bridge.secretMatches(req.get('x-job-portal-secret'))) return res.status(401).json({ error: 'Invalid or missing job portal secret' });
+  try { return res.json(await require('../utils/portalJoined').joinedThisMonth(String(req.query.month || ''))); } catch (err) { return next(err); } // eslint-disable-line global-require
+});
+
 // SEND TO ATS FOR A REQUIREMENT NOT PUBLISHED ON THE PORTAL (2026-11-28): the portal hands the ticked candidates here (bridge secret + the
 // recruiter's e-mail); utils/portalSendToAts.js adds them to that requirement's pipeline, owned by that recruiter.
 router.post('/send-to-ats', async (req, res) => {

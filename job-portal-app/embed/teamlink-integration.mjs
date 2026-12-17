@@ -775,6 +775,22 @@ export function teamlinkFrontRouter({ root, express }) {
     const guard = [cookieParser(), auth.attachSession(), auth.csrfProtection(), auth.requireAuth(), auth.requireRole('recruiter', 'admin')];
     return M.sendToAtsForStubs({ withUser, guard, api: teamlinkApi(), secret: pushSecret() })(req, res, next);
   }));
+  // JOINED THIS MONTH on the admin Recruiters page: TeamLink's own figures (backend utils/portalJoined.js). Portal admins only.
+  r.get('/api/teamlink/joined-month', wrap(async (req, res) => {
+    const auth = await import(pathToFileURL(join(ROOT, 'api', 'src', 'auth.js')).href);
+    const cookieParser = createRequire(join(ROOT, 'api', 'package.json'))('cookie-parser');
+    const guard = [cookieParser(), auth.attachSession(), auth.requireAuth(), auth.requireRole('admin')];
+    for (const mw of guard) {
+      const err = await new Promise((done) => mw(req, res, done));
+      if (err) return res.status(err.status || 401).json({ error: err.message });
+    }
+    if (!pushSecret()) return res.status(503).json({ error: 'TeamLink connection is not set up' });
+    const out = await fetch(`${String(teamlinkApi()).replace(/\/+$/, '')}/api/public/job-portal/joined-month`, {
+      headers: { 'x-job-portal-secret': pushSecret() }, signal: AbortSignal.timeout(60000),
+    });
+    if (!out.ok) return res.status(502).json({ error: 'TeamLink did not answer' });
+    return res.json(await out.json());
+  }));
   r.get('/tl-addon/app-selection.js', (_req, res) => {
     res.set('Content-Type', 'application/javascript; charset=utf-8');
     res.set('Cache-Control', 'no-cache');
