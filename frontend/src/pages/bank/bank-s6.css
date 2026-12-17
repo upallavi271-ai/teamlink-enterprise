@@ -3,7 +3,7 @@
    screen, its Hand loans popup and its View line popup. Nothing here reaches
    another page. 8px grid. */
 
-.s6-bank, .s6-modal, .bks, .bk-plan {
+.s6-bank, .s6-modal, .bks, .bk-plan, .s6-vars {
   --s6-navy: #1e3a5f;
   --s6-navy-deep: #152b47;
   --s6-gold: #c08a00;
@@ -126,6 +126,7 @@
   padding: 10px 12px; text-align: left; white-space: nowrap; border: 0;
 }
 .s6-tbl thead th.num { text-align: right; }
+.s6-tbl table table thead th { position: static; }
 .s6-tbl thead th.sort::after { content: ' ▾'; opacity: .7; }
 .s6-tbl tbody td { padding: 10px 12px; border-top: 1px solid var(--s6-line-soft); vertical-align: middle; background: #fff; }
 .s6-tbl tbody tr:nth-child(even) td { background: #fafbfd; }
