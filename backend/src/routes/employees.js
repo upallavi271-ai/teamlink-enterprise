@@ -3440,8 +3440,15 @@ router.delete('/:id', require('../utils/internalHr').blockRoute('employee.delete
   const docFiles = (await prisma.employeeDocument.findMany({
     where: { employeeId: req.params.id }, select: { file: true },
   })).map((d) => d.file);
+  // Punch selfies are stored files too.
+  const punchImages = (await prisma.attendancePunch.findMany({
+    where: { employeeId: req.params.id, imageFile: { not: null } }, select: { imageFile: true },
+  })).map((p) => p.imageFile);
   await prisma.$transaction([
     prisma.employee.updateMany({ where: { reportingManagerId: req.params.id }, data: { reportingManagerId: null } }),
+    prisma.attendancePunch.deleteMany({ where: { employeeId: req.params.id } }),
+    prisma.latePermission.deleteMany({ where: { employeeId: req.params.id } }),
+    prisma.leaveBalance.deleteMany({ where: { employeeId: req.params.id } }),
     prisma.employeeDocument.deleteMany({ where: { employeeId: req.params.id } }),
     prisma.employeeRecord.deleteMany({ where: { employeeId: req.params.id } }),
     prisma.stationeryIssue.deleteMany({ where: { employeeId: req.params.id } }), // the default kit etc. (no FK on this table)
@@ -3459,7 +3466,7 @@ router.delete('/:id', require('../utils/internalHr').blockRoute('employee.delete
     prisma.acknowledgment.deleteMany({ where: { employeeId: req.params.id } }),
     prisma.employee.delete({ where: { id: req.params.id } }),
   ]);
-  docFiles.forEach((f) => attachments.remove(f));
+  docFiles.concat(punchImages).forEach((f) => attachments.remove(f));
   await logAudit({ userId: req.user.id, action: 'Employee deleted', entity: 'Employee', entityId: req.params.id, fromValue: existing.name });
   res.json({ ok: true });
 });
