@@ -55,6 +55,15 @@ E.reply = async (...a) => { const o = await withFooter(...a); return o && o.repl
     assert.match(require('../src/omniwa/silentRemind').message(1, 3, { edu: { registerAsk: true, answers: {} } }), /have you registered/);
     assert.match(require('../src/omniwa/silentRemind').message(1, 3, {}), /are you busy/);
     assert.equal(require('../src/omniwa/silentRemind').DEFAULTS.everyHours, 1);
+    const J2 = require('../src/omniwa/educationJobs');
+    assert.equal(J2.placeOf('Ap lo kavali').name, 'Andhra Pradesh'); assert.equal(J2.placeOf('Near kkd').name, 'Kakinada');
+    const y = F.turn('Yes', at('interview', {}, { askedWhen: true }), 'c1'); assert.match(y.reply, /interested/); assert.doesNotMatch(y.reply, /interview date/); assert.ok(!y.state.answers.interview);
+    const seenAt = { model: async () => ({ reply: 'MODEL' }), history: [], job: { available: false }, save: async () => {}, openJobs: async (t, x, p) => (!p ? null : p.name === 'Andhra Pradesh' ? { list: '1. Assistant professor - Chittoor', places: ['Chittoor'] } : null) };
+    const ap = await E.reply({ campaignId: 'c1' }, 'Ap lo kavali', { ...seenAt, state: at('interview', { name: 'A' }) });
+    assert.match(ap.reply, /Andhra Pradesh[\s\S]*Chittoor/);
+    const kkd = await E.reply({ campaignId: 'c1' }, 'Near kkd', { ...seenAt, state: at('interview', { name: 'A' }) });
+    assert.match(kkd.reply, /Kakinada/); assert.doesNotMatch(kkd.reply, /its number/);
+    console.log(ap.reply); console.log(kkd.reply);
     const J = require('../src/omniwa/educationJobs');
     const rows = [{ department: 'Education', experience: '0-2 yrs', client: { name: 'G.Pullaiah College' } }, { department: 'Education', client: { name: 'Geethanjali College' } }, { department: 'Education', experience: '2-6 yrs', client: { name: 'Other' } }];
     assert.equal(J.narrow(rows, { qualification: 'PhD', teaching: '10 years' }).length, 1);

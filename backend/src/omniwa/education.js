@@ -77,7 +77,7 @@ const fitsProfile = (line, p) => {
   const named = branchesOf(line.replace(/^\s*\d+\.\s*/, ''));
   return !p.branches.length || !named.length || named.some((b) => p.branches.includes(b));
 };
-const PLACE_ASK = /\b(interested|intrested|intersted|interest|looking|prefer\w*|openings?|vacanc\w*|jobs?|kavali|unda|undha|unnaya)\b/i;
+const PLACE_ASK = /\b(near|daggar\w*|interested|intrested|intersted|interest|looking|prefer\w*|openings?|vacanc\w*|jobs?|kavali|unda|undha|unnaya)\b/i;
 const JOB_Q = /\b(jd|job description|job role|role|salary|ctc|package|location|qualification|eligib\w*|experience|skills?|timings?|shift|openings?|vacanc\w*|joining|responsibilit\w*|work mode|specialisation|specialization|college|designation|position)\b|జీతం|అర్హత/i;
 
 // a bare "Yes" to our invitation or an "ok" is not a question: the model answered it "our recruiter will confirm it"
@@ -515,6 +515,8 @@ async function replyOnce(conv, input, deps) {
     ? { ctx: { links: [], handoff: null, notInterested: false, facts: [] }, calls: [], written: true, reply: `${te ? 'Ee form lo mee details fill cheyyandi:' : 'Please fill your details in this form:'}\n${url}` }
     : unrepeated(await answer(conv, input, deps), deps.history);
   if (!out.reply) return out;
+  // only our own questions ask for a YES: the model copied the promotion's "reply YES" (founder 2026-12-17: "Dayachesi YES reply cheyandi" to "Ap lo kavali")
+  if (!out.written && /\byes\b[^.\n]{0,12}\breply\b|\breply\b[^.\n]{0,8}\byes\b/i.test(out.reply)) out.reply = noted(te);
   const done = FINISHED.test(out.reply);
   const add = url && !asked && (done || GREETED.test(out.reply)) ? `\n\n${formLine(te, done)}\n${url}` : '';
   // the form line is kept whole: the list above it is shortened first
@@ -802,6 +804,8 @@ async function answer(conv, typed, deps) {
     const there = await findJobs(said0, mine(old), place).catch(() => null);
     const near = there ? null : await nearbyJobs(findJobs, said0, mine(old), place);
     const other = there || near ? null : await findJobs(said0, mine(old)).catch(() => null);
+    // "which of these would you attend?" has no "these" when nothing is listed for the place they now ask for
+    if (state.key === 'interview' && !there) { state.key = null; state.done = true; }
     if (deps.save) await deps.save(near ? { ...state, nearOffer: near.list } : state);
     if (near) {
       ctx.handoff = `An education candidate wants ${place.name}, with nothing open there now`;

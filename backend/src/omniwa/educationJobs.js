@@ -16,7 +16,7 @@ function departmentOf(text) {
 
 // the states candidates name, with the cities an ATS location may carry instead of the state
 const STATES = {
-  'Andhra Pradesh': 'vijayawada guntur visakhapatnam vizag tirupati nellore kurnool kakinada rajahmundry anantapur kadapa ongole eluru',
+  'Andhra Pradesh': 'vijayawada guntur visakhapatnam vizag tirupati nellore kurnool kakinada rajahmundry anantapur kadapa ongole eluru chittoor',
   Telangana: 'hyderabad secunderabad warangal karimnagar nizamabad khammam',
   'Tamil Nadu': 'chennai coimbatore madurai trichy salem vellore',
   Karnataka: 'bangalore bengaluru banglore mysore mysuru mangalore hubli belgaum',
@@ -42,8 +42,10 @@ const STATES = {
 const ALIASES = ['vizag visakhapatnam', 'bangalore bengaluru banglore', 'mysore mysuru', 'kochi cochin', 'trivandrum thiruvananthapuram', 'calicut kozhikode', 'gurgaon gurugram', 'prayagraj allahabad'].map((a) => a.split(' '));
 const has1 = (t, w) => new RegExp('\\b' + w + '\\b', 'i').test(t);
 /** The state or city named in the words: { name, words } (words = what an ATS location may say), or null. */
+// the short names candidates type (founder 2026-12-17: "Ap lo kavali", "Near kkd" were not understood as places)
+const SHORT = [[/\bap\b/gi, 'andhra pradesh'], [/\bts\b/gi, 'telangana'], [/\bkkd\b/gi, 'kakinada'], [/\b(hyd|hyb)\b/gi, 'hyderabad'], [/\bvja\b/gi, 'vijayawada'], [/\b(vzg|vsp)\b/gi, 'visakhapatnam'], [/\brjy\b/gi, 'rajahmundry']];
 function placeOf(text) {
-  const t = String(text || '');
+  const t = SHORT.reduce((v, [re, full]) => v.replace(re, full), String(text || ''));
   for (const [state, cities] of Object.entries(STATES)) {
     const list = cities.split(' ').filter((c) => c !== 'new');
     if (has1(t, state)) return { name: state, words: [state.toLowerCase(), ...list] };

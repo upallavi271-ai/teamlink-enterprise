@@ -432,6 +432,11 @@ function turnOnce(input, state, campaignId, record) {
   if (asked === 'interview') {
     // one honest reason, once; their second answer is accepted
     if (/^\s*(no|vaddu|ledu)\b/i.test(t) && !s.askedWhy) return { reply: say(te, 'I understand. Attending does not commit you to joining, and we do not charge you: you decide after seeing the offer. What is holding you back: salary, location or timing?', 'Ardham ayindi andi. Interview attend ayithe join avvalani em ledu, memu charge cheyyamu: offer chusaake decide cheyyavachu. Enduku aalochistunnaru: salary, location, leda timing?'), state: { ...s, askedWhy: true } };
+    // a bare "yes" chooses no opening and no time (founder 2026-12-17: it was answered as an interview booked): asked once, then left to the team
+    if (/^\s*(yes|ya|ok|okay|sare|sari|avunu|avnu|haan)(\s+(sir|madam|mam|andi))?\W*$/i.test(t)) {
+      if (!s.askedWhen) return { reply: say(te, 'Please tell me which opening (its number) and which day and time suit you, for example: 1, tomorrow 11 am.', 'Ee opening (number), ee roju, ee time veelo cheppandi. Example: 1, repu 11 am.'), state: { ...s, askedWhen: true } };
+      return { reply: say(te, 'Okay, noted that you are interested. Our team will contact you about suitable openings.', 'Sare andi, mee interest note chesamu. Suitable openings gurinchi maa team meeku contact chestundi.'), state: { ...s, key: null, done: true }, handoff: 'An education candidate is interested but has not chosen an opening or a time: please contact them' };
+    }
     // "80%" is not a role, a day or a time: asked once more
     if (!NAMES_A_SLOT.test(t) && !s.askedWhen) return { reply: say(te, 'Please tell me which opening (its number) and which day and time suit you, for example: 1, tomorrow 11 am.', 'Ee opening (number), ee roju, ee time veelo cheppandi. Example: 1, repu 11 am.'), state: { ...s, askedWhen: true } };
     s.answers.interview = t.slice(0, 300);
