@@ -10,7 +10,7 @@ const S = require('../outreach/store');
 const KEY = 'omni.wa.silentReminder';
 const HOUR = 3600000;
 const BEFORE = 23 * HOUR; // free text must go inside Meta's 24 hours
-const DEFAULTS = { on: false, everyHours: 2, max: 3 };
+const DEFAULTS = { on: false, everyHours: 1, max: 3 }; // every 1 hour (founder 2026-12-17)
 const PER_ROUND = 20; // one round a minute: a morning after quiet hours does not send everything at once
 const SLACK = 3 * 60000; // Omni-Channel stamps our own mirrored message a moment after TeamLink does
 
@@ -70,8 +70,9 @@ function message(n, max, { edu = null, asked = '', te = false } = {}) {
   const last = n >= max && max > 1;
   let lead;
   if (last) lead = te ? 'Mee nundi inka reply raaledu andi. Interest unte ikkada eppudaina reply ivvandi.' : 'We have not heard from you. If you are still interested, reply here any time.';
-  else if (n === 1) lead = te ? 'Namaskaram andi, mee reply kosam chusthunnamu. Meeru free ga unnappudu reply ivvandi.' : 'Hello, we are waiting for your reply. Please reply when you are free.';
-  else lead = te ? 'Chinna reminder andi: mee reply inka raaledu. Reply isthe mee application munduku teesukeltamu.' : 'Just a reminder: your reply is still pending. Please reply here so that we can take your application forward.';
+  // founder 2026-12-17: "are you busy?" goes when they have not answered
+  else if (n === 1) lead = te ? 'Namaskaram andi, meeru busy na? Free ga unnappudu reply ivvandi.' : 'Hello, are you busy? Please reply when you are free.';
+  else lead = te ? 'Meeru busy na andi? Mee reply inka raaledu. Reply isthe mee application munduku teesukeltamu.' : 'Are you busy? Your reply is still pending. Please reply here so that we can take your application forward.';
   // they were sent the portal link because they will not move (founder 2026-12-17): ask whether they registered
   if (edu && edu.registerAsk && !edu.key && !(edu.answers && edu.answers.registered)) {
     const url = require('./educationFlow').REGISTER_LINK; // eslint-disable-line global-require
@@ -134,7 +135,9 @@ async function remindOne(conv, { now, rule, cfg, omni }) {
   const early = (await S.q('SELECT 1 AS x FROM "OmniWaMessage" WHERE convId = ? AND direction = \'OUT\' AND at > ? AND (body LIKE \'%are you busy right now%\' OR body LIKE \'%busy ga unnara%\') LIMIT 1', conv.id, lastIn)).length;
   if (done + early >= rule.max) return false;
   // the first reminder needs a question of the AI's still unanswered; the later ones follow it
-  if (!done && !toRegister && !askedLine(lastOut.body) && !(mem.edu && mem.edu.key)) return false;
+  // "any other doubts? ask us here" and "please reply" wait for them too (founder 2026-12-17: no reminder went after a voice note)
+  const waitingOn = askedLine(lastOut.body) || OFFER.test(String(lastOut.body || '')) || /\bplease reply\b|reply ivvandi/i.test(String(lastOut.body || ''));
+  if (!done && !toRegister && !waitingOn && !(mem.edu && mem.edu.key)) return false;
   const G = require('./guard');
   if ((await Cfg.forNumber(cfg, conv.numberId)).numberOff && !(Number(mem.aiByBotUntil) > now)) return false;
   if (!G.insideHours(cfg, now)) return false;

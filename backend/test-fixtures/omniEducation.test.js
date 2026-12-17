@@ -53,6 +53,8 @@ E.reply = async (...a) => { const o = await withFooter(...a); return o && o.repl
     x = F.turn('I will not relocate', at('preferred', { name: 'A' }), 'c1');
     assert.match(x.reply, /notification/); assert.equal(x.link, F.REGISTER_LINK); assert.equal(x.state.registerAsk, true);
     assert.match(require('../src/omniwa/silentRemind').message(1, 3, { edu: { registerAsk: true, answers: {} } }), /have you registered/);
+    assert.match(require('../src/omniwa/silentRemind').message(1, 3, {}), /are you busy/);
+    assert.equal(require('../src/omniwa/silentRemind').DEFAULTS.everyHours, 1);
     const J = require('../src/omniwa/educationJobs');
     const rows = [{ department: 'Education', experience: '0-2 yrs', client: { name: 'G.Pullaiah College' } }, { department: 'Education', client: { name: 'Geethanjali College' } }, { department: 'Education', experience: '2-6 yrs', client: { name: 'Other' } }];
     assert.equal(J.narrow(rows, { qualification: 'PhD', teaching: '10 years' }).length, 1);
