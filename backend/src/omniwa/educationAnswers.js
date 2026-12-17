@@ -55,6 +55,8 @@ const CHECKS = {
   passing: has(/\b(19|20)\d\d\b|\d{2}(\.\d+)?\s*(%|percent)|\b\d\.\d{1,2}\b|\b(cgpa|gpa|percentage|aggregate)\b\D{0,10}\d|^\s*\d{2}(\.\d+)?\s*$|\b(pursuing|final year|this year|last year|ongoing)\b/i),
   teaching: has(/\d|\b(fresher|nil|none|ledu|months?|years?|yrs?)\b|^\s*no\b|\bno (teaching |work )?(experience|exp)\b/i),
   salary: has(/\d|\b(negotiable|norms|as per|standard|fresher|nil|none|nothing|not working|no salary|lakhs?|lpa|thousand)\b|^\s*no\b/i),
+  expected: has(/\d|\b(negotiable|norms|as per|standard|fresher|nil|none|lakhs?|lpa|thousand)\b|^\s*no\b/i),
+  ratification: has(/\b(19|20)\d\d\b|^\s*(no|not|nil|none|ledu|yes|avunu)\b|\b(not ratified|ratified|ratification|pending|avvaledu)\b/i),
   working: has(/^\s*(yes|yeah|no|nope|avunu|ledu)\b|\b(working|work|available|imm?[ei]d\w*|resigned|relieved|fresher|currently|presently|job|chest\w*|chesthu\w*|notice|college|school|company)\b/i),
   notice: has(/\d|\b(days?|weeks?|months?|imm?[ei]d\w*|nil|none|no notice|serving|academic year|semester|resigned|relieved)\b|^\s*no\b/i),
   joining: has(/\d|\b(imm?[ei]d\w*|join\w*|any ?time|asap|today|tomorrow|now|ready|days?|weeks?|months?|after|next|notice|academic year|semester|january|february|march|april|may|june|july|august|september|october|november|december|ventane)\b/i),
@@ -84,9 +86,10 @@ const RETRY = {
   location: ['Please send just the city and area (for example: Guntur, Brodipet).', 'City, area peru matrame pampandi (example: Guntur, Brodipet).'],
   preferred: ['Please send just the city you prefer (for example: Hyderabad), or "any".', 'Meeku kavalsina city peru matrame pampandi (example: Hyderabad), leda "any".'],
   teaching: ['Please send your experience in years (for example: 2 years), or "fresher".', 'Experience years lo pampandi (example: 2 years), leda "fresher".'],
-  salary: ['Please send the amounts (for example: current 30000, expected 40000 per month).', 'Amount pampandi (example: current 30000, expected 40000 monthly).'],
+  salary: ['Please send your current salary amount (for example: 30000 per month), or "none".', 'Current salary amount pampandi (example: 30000 monthly), leda "none".'],
   qualification: ['Please send your degree and branch (for example: M.Tech CSE).', 'Mee degree, branch pampandi (example: M.Tech CSE).'],
   passing: ['Please send the passing year and percentage (for example: 2024, 72%).', 'Passing year, percentage pampandi (example: 2024, 72%).'],
+  expected: ['Please send the amount you expect (for example: 40000 per month).', 'Expected amount pampandi (example: 40000 monthly).'],
   joining: ['Please send when you can join (for example: immediately, or 15 days).', 'Eppudu join avvagalaro pampandi (example: immediately, leda 15 days).'],
 };
 const retryText = (key, te) => {

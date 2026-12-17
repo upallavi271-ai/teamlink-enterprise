@@ -112,14 +112,32 @@ function rank(rows, words, limit = 6) {
 const specOf = (r) => (r.specialisation && !String(r.title).toLowerCase().includes(String(r.specialisation).toLowerCase()) ? ` (${r.specialisation})` : '');
 const line = (r, i) => `${i + 1}. ${r.title}${specOf(r)}${r.location ? ` - ${r.location}` : ''}${r.experience ? ` - ${r.experience}` : ''}${forFresher(r) ? ' (freshers can apply)' : ''}`;
 
+// A COMPLETED Ph.D. (founder 2026-12-17): no fresher openings; with experience too, only these two colleges' openings (never named to the candidate)
+const PHD_COLLEGES = /pull?aiah|geethanjali/i;
+function phdDone(a) {
+  const q = String((a && a.qualification) || '');
+  const state = String((a && a.phd) || '');
+  if (!/ph\.?\s?d|doctorate/i.test(q)) return false;
+  return /complet|awarded|\bdone\b/i.test(state) || !/pursu|ongoing|on going|\bdoing\b|course ?work|submitted|registered/i.test(`${q} ${state}`);
+}
+const experienced = (a) => { const t = String((a && a.teaching) || ''); return /[1-9]/.test(t) && !/fresher/i.test(t); };
+/** The requirement rows (with department, experience, client) this person may be shown; rows of other departments are left as they are. */
+function narrow(rows, answers) {
+  if (!rows || !phdDone(answers)) return rows;
+  const two = experienced(answers);
+  return rows.filter((r) => r.department !== 'Education' || (!forFresher(r) && (!two || PHD_COLLEGES.test((r.client && r.client.name) || ''))));
+}
+
 /** { list: '1. …', matched, department } or null when nothing of that department is open. */
-async function openJobs(text, extra = '', place = null) {
+async function openJobs(text, extra = '', place = null, answers = null) {
   const dept = departmentOf(text);
   if (!dept) return null;
   const prisma = require('../db'); // eslint-disable-line global-require
   const { REQUIREMENT_LIVE_STATUSES } = require('../utils/atsVocab'); // eslint-disable-line global-require
-  const rows = await prisma.requirement.findMany({ where: { status: { in: REQUIREMENT_LIVE_STATUSES }, internal: false, department: { in: dept } }, orderBy: { createdAt: 'desc' }, take: 300 });
-  const picked = rank(rows.filter((r) => !place || inPlace(r.location, place)).map((r) => ({ title: r.title, specialisation: r.specialisation, qualifications: r.qualifications || r.education, location: r.location, experience: r.experience || null })), wordsOf(`${text} ${extra}`));
+  const rows = await prisma.requirement.findMany({ where: { status: { in: REQUIREMENT_LIVE_STATUSES }, internal: false, department: { in: dept } }, orderBy: { createdAt: 'desc' }, take: 300, include: { client: { select: { name: true } } } });
+  // the two colleges' openings carry no city in the ATS, so a place does not filter them out
+  const doctor = dept[0] === 'Education' && phdDone(answers) && experienced(answers);
+  const picked = rank(narrow(rows, answers).filter((r) => !place || doctor || inPlace(r.location, place)).map((r) => ({ title: r.title, specialisation: r.specialisation, qualifications: r.qualifications || r.education, location: r.location, experience: r.experience || null })), wordsOf(`${text} ${extra}`));
   if (!picked.rows.length) return null;
   return { list: picked.rows.map(line).join('\n'), places: picked.rows.map((r) => r.location).filter(Boolean), matched: picked.matched, department: dept[0] };
 }
@@ -178,4 +196,4 @@ async function jobOf(text) {
   return rows.find((r) => norm(line({ ...r, experience: r.experience || null }, 0).replace(/^1\. /, '')) === want) || null;
 }
 
-module.exports = { jobOf, STATE_CITIES: STATES, nearbyOf, placeOf, inPlace, departmentOf, wordsOf, rank, openJobs, ASKS_OPENINGS, ASKS_HR, hrJobs, specialityOf, specJobs, roleAsked, covers };
+module.exports = { narrow, phdDone, jobOf, STATE_CITIES: STATES, nearbyOf, placeOf, inPlace, departmentOf, wordsOf, rank, openJobs, ASKS_OPENINGS, ASKS_HR, hrJobs, specialityOf, specJobs, roleAsked, covers };

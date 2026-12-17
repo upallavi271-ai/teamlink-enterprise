@@ -59,6 +59,7 @@ async function longReply(input, deps) {
   if (!rows) return null;
   // a teacher's message is never matched to another department's job
   const teacher = require('./educationLane').saysTeaching(text); // eslint-disable-line global-require
+  rows.splice(0, rows.length, ...require('./educationJobs').narrow(rows, state.answers)); // eslint-disable-line global-require
   const named = pickRole(text, teacher ? rows.filter((r) => r.department === 'Education') : rows);
   const kept = !named && !teacher && state.answers && state.answers.role ? rows.find((r) => norm(r.title) === norm(state.answers.role)) : null;
   const job = named || kept;

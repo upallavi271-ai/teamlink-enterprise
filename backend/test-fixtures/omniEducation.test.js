@@ -33,17 +33,50 @@ E.reply = async (...a) => { const o = await withFooter(...a); return o && o.repl
   assert.match(seen, /No job description is linked/);
   // the modules document: greeting + name, one question at a time, conditional questions, consent, registration link
   const F = require('../src/omniwa/educationFlow');
+  // founder 2026-12-17
+  {
+    const at = (key, answers, more) => ({ campaignId: 'c1', key, answers, ...more });
+    let x = F.turn('30000 per month', at('salary', { name: 'A', location: 'Guntur', teaching: '2 years' }), 'c1');
+    assert.equal(x.state.key, 'expected'); assert.match(x.reply, /expecting/);
+    x = F.turn('2 years', at('salary', { name: 'A', location: 'Guntur' }), 'c1');
+    assert.equal(x.state.answers.teaching, '2 years'); assert.equal(x.state.answers.salary, undefined); assert.match(x.reply, /current salary/);
+    x = F.turn('19,000', at('qualification', { name: 'A' }), 'c1');
+    assert.match(x.reply, /current salary or the salary you expect/);
+    x = F.turn('expected', x.state, 'c1'); assert.equal(x.state.answers.expected, '19,000'); assert.equal(x.state.key, 'location');
+    x = F.turn('I am expecting 40k per month', at('salary', { name: 'A', location: 'G', teaching: '2 years' }), 'c1');
+    assert.equal(x.state.key, 'salary'); assert.ok(x.state.answers.expected); assert.match(x.reply, /current salary/);
+    // 15+ years: qualification, the two salaries, ratification, notice, resume
+    const asked = [];
+    let s = at('teaching', { name: 'A', location: 'Guntur' });
+    for (const a of ['18 years', 'Ph.D completed in CSE', '90000 per month', '110000 per month', '2015', '1 month', 'later']) { x = F.turn(a, s, 'c1'); s = x.state; asked.push(s.key); if (s.resumeAsk) break; }
+    assert.deepEqual(asked.slice(0, 6), ['qualification', 'salary', 'expected', 'ratification', 'notice', 'resume']);
+    x = F.turn('I will not relocate', at('preferred', { name: 'A' }), 'c1');
+    assert.match(x.reply, /notification/); assert.equal(x.link, F.REGISTER_LINK); assert.equal(x.state.registerAsk, true);
+    assert.match(require('../src/omniwa/silentRemind').message(1, 3, { edu: { registerAsk: true, answers: {} } }), /have you registered/);
+    const J = require('../src/omniwa/educationJobs');
+    const rows = [{ department: 'Education', experience: '0-2 yrs', client: { name: 'G.Pullaiah College' } }, { department: 'Education', client: { name: 'Geethanjali College' } }, { department: 'Education', experience: '2-6 yrs', client: { name: 'Other' } }];
+    assert.equal(J.narrow(rows, { qualification: 'PhD', teaching: '10 years' }).length, 1);
+    assert.equal(J.narrow(rows, { qualification: 'PhD', teaching: 'fresher' }).length, 2);
+    assert.equal(J.narrow(rows, { qualification: 'PhD pursuing', teaching: '10 years' }).length, 3);
+    const { junk } = require('../src/omniwa/spam');
+    assert.equal(junk('You have won a lottery, click here http://bit.ly/abc'), 'fraud');
+    assert.equal(junk('my profile https://linkedin.com/in/x'), null);
+    const fwd = 'Thank you for contacting us. We will get back to you soon.';
+    assert.equal(junk(fwd, [fwd]), 'repeat'); assert.equal(junk('yes', ['yes']), null);
+  }
+
   let r = F.turn('Interested', undefined, 'c1');
   assert.match(r.reply, /full name/); assert.equal(r.state.key, 'name');
   r = F.turn('Ravi Kumar', r.state, 'c1');
   assert.match(r.reply, /Thank you, Ravi Kumar\..*city/);
   // location, experience and salary are asked of everybody, right after the name
   r = F.turn('Guntur', r.state, 'c1'); assert.match(r.reply, /teaching experience/);
-  r = F.turn('fresher', r.state, 'c1'); assert.match(r.reply, /expected salary/);
+  r = F.turn('fresher', r.state, 'c1'); assert.match(r.reply, /current salary/);
   assert.match(r.reply, /per month or per year/);
   const bare = F.turn('30, 40', r.state, 'c1'); assert.equal(bare.state.key, 'salary'); assert.match(bare.reply, /per month or per year\?/);
   const unit = F.turn('monthly', bare.state, 'c1'); assert.equal(unit.state.answers.salary, '30, 40 monthly'); assert.match(unit.reply, /qualification/);
-  r = F.turn('3 lpa', r.state, 'c1'); assert.match(r.reply, /qualification/);
+  r = F.turn('3 lpa', r.state, 'c1'); assert.match(r.reply, /expecting/);
+  r = F.turn('4 lpa', r.state, 'c1'); assert.match(r.reply, /qualification/);
   assert.equal(F.turn('what is the salary?', r.state, 'c1'), null);
   assert.match(F.again(r.state), /qualification/);
   r = F.turn('M.Sc Maths', r.state, 'c1');
@@ -67,7 +100,7 @@ E.reply = async (...a) => { const o = await withFooter(...a); return o && o.repl
   let n = F.turn('not interested', undefined, 'c3');
   assert.match(n.reply, /why you are not interested/); assert.equal(F.turn('nonit', n.state, 'c3').search, 'nonit');
   const mid = F.turn('Ravi', F.turn('Interested', undefined, 'p1').state, 'p1').state;
-  const atQual = ['Guntur', 'fresher', '3 lpa'].reduce((x, w) => F.turn(w, x, 'p1').state, mid);
+  const atQual = ['Guntur', 'fresher', '3 lpa', '4 lpa'].reduce((x, w) => F.turn(w, x, 'p1').state, mid);
   const moved = F.turn('M.Tech IT', atQual, 'p2'); // a new promotion in the middle keeps the place
   assert.equal(moved.state.answers.qualification, 'M.Tech IT'); assert.equal(moved.state.key, 'passing'); assert.ok(!moved.state.itTalked);
   for (const w of ['I am interested in teaching and IT both', 'naaku IT lo interest undi', 'I prefer software field', 'IT loo interested', 'it lo interest undi']) { const x = F.turn(w, mid, 'p1'); assert.ok(x.showOpen, w); assert.match(x.reply, /qualification/); assert.equal(x.state.itStep, 'qual'); }
@@ -280,7 +313,7 @@ ${q}` }];
   await E.reply({}, 'can I become associate professor without phd', { model, history: [], job, openJobs: async () => null });
   assert.match(seen, /KNOWLEDGE BASE:\s*\[/);
   // what they already gave is not asked again
-  const told = { netset: 'no', name: 'A', location: 'Hyd', teaching: 'fresher', salary: '3', qualification: 'btech ece, mtech cse' };
+  const told = { netset: 'no', name: 'A', location: 'Hyd', teaching: 'fresher', salary: '3', expected: '4', qualification: 'btech ece, mtech cse' };
   const ug = F.turn('btech 2019,mtech -2022 - 58%,605', { campaignId: 'u', key: 'passing', answers: told }, 'u');
   assert.equal(ug.state.key, 'industry', ug.state.key); assert.doesNotMatch(ug.reply, /thank/i);
   assert.equal(F.nextKey({ ...told, qualification: 'mtech cse', passing: '2022' }), 'ug');
@@ -329,7 +362,7 @@ ${q}` }];
     const ok = F.turn('yes', fix.state, 'k');
     assert.equal(ok.state.key, 'consent');
     assert.match(F.turn('yes', ok.state, 'k').handoff, /Corrected: location: Vijayawada/);
-    assert.equal(F.nextKey({ name: 'a', location: 'a', teaching: 'a', salary: 'a', qualification: 'Ph.D', phd: 'a' }), 'research');
+    assert.equal(F.nextKey({ name: 'a', location: 'a', teaching: 'a', salary: 'a', expected: 'a', qualification: 'Ph.D', phd: 'a' }), 'research');
     assert.deepEqual(C.corrections('my name is Ravi Teja').changes, { name: 'Ravi Teja' });
   }
   // founder 2026-12-05: only a real answer to that question is kept; the chat in the screenshot saved every line as a detail
@@ -371,7 +404,7 @@ ${q}` }];
   }
   // founder 2026-12-05: NET / SET for Humanities & Sciences only; a lab post; "company akkada vundi"
   {
-    const base = { name: 'a', location: 'a', teaching: 'a', salary: 'a' };
+    const base = { name: 'a', location: 'a', teaching: 'a', salary: 'a', expected: 'a' };
     for (const q of ['M.Sc Maths', 'MA English', 'M.Com', 'M.Sc Chemistry, Ph.D']) assert.equal(F.nextKey({ ...base, qualification: q, phd: 'a', research: 'a' }), 'netset', q);
     for (const q of ['M.Tech CSE', 'MBA', 'MCA', 'M.Pharm', 'B.Tech ECE']) assert.notEqual(F.nextKey({ ...base, qualification: q }), 'netset', q);
     const lab = await E.reply({}, 'I want as lab assistant', { model, history: [], job, openJobs: async () => null });
@@ -394,7 +427,7 @@ ${q}` }];
   // founder 2026-12-08: "YES" to a NEW promotion got "Sorry for repeating" and nothing was asked. It is a fresh application for THIS job: every detail is asked
   // again, once, even when the old chat asked them all; a second "yes" goes on with the questions
   {
-    const held = { campaignId: 'old', key: null, answers: { name: 'Kota Maneesha', location: 'Kolkata', teaching: '8 years', salary: '1 lpm', email: 'a@b.com', qualification: 'M.Tech (CSE)', preferred: 'Hyderabad', notice: '15 days', confirm: 'checked', consent: 'yes' }, done: true };
+    const held = { campaignId: 'old', key: null, answers: { name: 'Kota Maneesha', location: 'Kolkata', teaching: '8 years', salary: '1 lpm', expected: '', email: 'a@b.com', qualification: 'M.Tech (CSE)', preferred: 'Hyderabad', notice: '15 days', confirm: 'checked', consent: 'yes' }, done: true };
     const history = [...F.STEPS.slice(0, 5).map((st) => ({ role: 'assistant', content: st[2] })), { role: 'assistant', content: 'Okay, we have your details.\nDo you have any other doubts? Please ask us here.' }];
     let state = held;
     const say = async (q) => { const o = await E.reply({ campaignId: 'new' }, q, { model, history: [...history], job, openJobs: async () => null, state, save: async (s) => { state = s; }, sent: [] }); history.push({ role: 'user', content: q }, { role: 'assistant', content: o.reply }); return o.reply; }; // eslint-disable-line no-await-in-loop
@@ -406,8 +439,9 @@ ${q}` }];
     assert.doesNotMatch(said, /Sorry for repeating|doubts/);
     assert.match(await say('Kota Maneesha'), /Which city/);
     assert.match(await say('Hyderabad, Kukatpally'), /teaching experience/);
-    assert.match(await say('8 years'), /expected salary/);
-    assert.match(await say('6 LPA'), /qualification/);
+    assert.match(await say('8 years'), /current salary/);
+    assert.match(await say('6 LPA'), /expecting/);
+    assert.match(await say('8 LPA'), /qualification/);
     // the same promotion: "YES" after "any doubts?" is not "Sorry for repeating"
     const o3 = await E.reply({ campaignId: 'old' }, 'YES', { model, history: [{ role: 'assistant', content: 'Okay, we have your details.\nDo you have any other doubts? Please ask us here.' }], job, openJobs: async () => null, state: held, save: async () => {}, sent: [] });
     assert.doesNotMatch(o3.reply, /Sorry for repeating/);
@@ -613,7 +647,7 @@ ${q}` }];
   {
     // founder 2026-12-08: the resume is asked for after the email ID; a file is taken, 'later' is fine, a photo is asked once as a file
     const Fr = require('../src/omniwa/educationFlow');
-    const a = { name: 'R', location: 'x', teaching: '1', salary: '1 lpa', qualification: 'M.Tech CSE', passing: '2020', ug: 'B.Tech', preferred: 'x', working: 'no', joining: 'now', docs10: 'yes', docsug: 'yes', docspg: 'yes', docsexp: 'yes' };
+    const a = { name: 'R', location: 'x', teaching: '1', salary: '1 lpa', expected: '', qualification: 'M.Tech CSE', passing: '2020', ug: 'B.Tech', preferred: 'x', working: 'no', joining: 'now', docs10: 'yes', docsug: 'yes', docspg: 'yes', docsexp: 'yes' };
     const m = Fr.turn('ravi@gmail.com', { campaignId: 'k', key: 'email', answers: a }, 'k');
     assert.equal(m.state.key, 'resume'); assert.match(m.reply, /send your resume here as a PDF or Word file/);
     const f1 = Fr.turn('[Document: Ravi_CV.pdf]', m.state, 'k');
@@ -774,7 +808,7 @@ ${q}` }];
   const Ex = require('../src/omniwa/education');
   const askedQ = ['how many years of teaching experience do you have?', 'may i know your current and expected salary?'];
   const turn = async (text, key, history) => (await Ex.reply({ campaignId: 'c1' }, text, { state: { campaignId: 'c1', key, answers: key === 'teaching' ? { name: 'siri', location: 'kukatpally' } : { name: 'siri' }, askedQ }, save: async () => {}, history, sent: [], openJobs: async () => null })).reply;
-  assert.match(await turn("I'm Fresher", 'teaching', []), /current and expected salary\? Please mention/);
+  assert.match(await turn("I'm Fresher", 'teaching', []), /What is your current salary/);
   const asked = [{ role: 'assistant', content: 'How many years of teaching experience do you have? (Fresher is also fine)' }, { role: 'assistant', content: 'Please send just the city and area (for example: Guntur, Brodipet).' }];
   const r = await turn('kukatpally', 'location', asked);
   assert.match(r, /teaching experience/i, r); assert.doesNotMatch(r, /Okay, noted/);
@@ -783,7 +817,7 @@ ${q}` }];
 {
   const F = require('../src/omniwa/educationFlow'), A = require('../src/omniwa/educationAnswers');
   assert.ok(A.check('joining', 'immeditely will join')); assert.ok(A.check('notice', 'imediate'));
-  const base = { name: 'siri', location: 'kukatpally', teaching: 'fresher', salary: '3 lpa', qualification: 'B.Tech CSE', passing: '2024 70%', industry: 'no', preferred: 'Hyderabad' };
+  const base = { name: 'siri', location: 'kukatpally', teaching: 'fresher', salary: '3 lpa', expected: '', qualification: 'B.Tech CSE', passing: '2024 70%', industry: 'no', preferred: 'Hyderabad' };
   let r = F.turn('Available to join', { campaignId: 'c1', key: 'working', answers: { ...base } }, 'c1');
   assert.ok(!['notice', 'joining'].includes(r.state.key), r.state.key);
   r = F.turn('immediate', { campaignId: 'c1', key: 'notice', answers: { ...base, working: 'yes working' } }, 'c1');
@@ -866,7 +900,7 @@ ${q}` }];
 // founder's SOP 2026-12-11: a missing certificate is followed up (never rejected, never promised), a long notice period is asked once for an early release
 {
   const Ex = require('../src/omniwa/education'), Sop = require('../src/omniwa/educationSop');
-  const base = { name: 'A', location: 'Hyderabad', teaching: '5 years', salary: '30k per month', qualification: 'M.Tech CSE', passing: '2018', ug: 'B.Tech CSE 2016', preferred: 'Hyderabad', working: 'working' };
+  const base = { name: 'A', location: 'Hyderabad', teaching: '5 years', salary: '30k per month', expected: '', qualification: 'M.Tech CSE', passing: '2018', ug: 'B.Tech CSE 2016', preferred: 'Hyderabad', working: 'working' };
   let st = { campaignId: 'c1', key: 'docsug', answers: { ...base, notice: '15 days', joining: '15 days', docs10: 'yes' } };
   const ask = async (m) => (await Ex.reply({ campaignId: 'c1' }, m, { rows: async () => [], state: st, save: async (v) => { st = v; }, history: [], sent: [], job: {}, openJobs: async () => null, model: async () => ({ reply: 'ok' }) })).reply;
   assert.match(await ask('yes I Dont have OD'), /does not stop us.*applied for your OD/s);

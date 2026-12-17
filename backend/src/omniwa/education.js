@@ -420,12 +420,23 @@ async function withPortal(r, history, state, save) {
   return { ...r, reply: text, trusted: [...(r.trusted || []), url] };
 }
 
+// founder 2026-12-17: two cities in a list read as "only there": the list says there are vacancies in many places
+const MANY = { en: 'We have faculty vacancies in many locations: Telangana, Andhra Pradesh, Karnataka, Tamil Nadu, Maharashtra and other states. Tell us the place you prefer.', te: 'Telangana, Andhra Pradesh, Karnataka, Tamil Nadu, Maharashtra inka vere states lo, chala locations lo faculty vacancies unnayi andi. Meeku ee place kavalo cheppandi.' };
+function everywhere(r, state) {
+  const text = String(r.reply || '');
+  const teaching = text.split('\n').some((l) => /^\d+\. .*(faculty|professor|lecturer|computers|aiml|software engineering|m\.tech)/i.test(l));
+  if (!teaching || /many locations|chala locations/i.test(text) || Jobs.phdDone(state && state.answers)) return r;
+  const line = state && state.te ? MANY.te : MANY.en;
+  const out = `${text}\n\n${line}`;
+  return out.length + String(r.again || '').length > 700 ? r : { ...r, reply: out };
+}
+
 async function reply(conv, input, deps) {
   let latest = deps.state;
   const save = deps.save ? async (x) => { latest = x; await deps.save(x); } : undefined;
   const out = await replyOnce(conv, input, { ...deps, save });
   if (!out.reply) return out;
-  const shaped = (r) => withPortal({ ...r, reply: require('./educationPoints').points(require('./educationPoints').plain(r.reply)) }, deps.history, () => latest, save); // eslint-disable-line global-require
+  const shaped = async (r) => everywhere(await withPortal({ ...r, reply: require('./educationPoints').points(require('./educationPoints').plain(r.reply)) }, deps.history, () => latest, save), latest); // eslint-disable-line global-require
   // a new greeting starts the talk afresh: what was asked before it does not count (founder 2026-12-11: after the name only "Okay, noted" came, the city was never asked)
   const before = new Set(GREETING.test(out.reply) ? [] : (deps.state && deps.state.askedQ) || []);
   const now = [];
@@ -483,7 +494,7 @@ async function replyOnce(conv, input, deps) {
   const long = await require('./educationLong').longReply(input, deps); // eslint-disable-line global-require
   if (long) return long;
   if (!Jobs.ASKS_HR.test(String(input || ''))) {
-    const laned = await Lane.answer(input, { ...deps, rows: deps.rows || require('./educationLong').openRows }, Flow.isQuestion(input)); // eslint-disable-line global-require
+    const laned = await Lane.answer(input, { ...deps, rows: deps.rows || (async () => Jobs.narrow(await require('./educationLong').openRows(), deps.state && deps.state.answers)) }, Flow.isQuestion(input)); // eslint-disable-line global-require
     if (laned) return laned;
   }
   // "I will attend the interview" (2026-12-05: it got "Sorry for repeating"): thanked, and the team is told to arrange it
@@ -748,7 +759,10 @@ async function answer(conv, typed, deps) {
   const qual = String((deps.state && deps.state.answers && deps.state.answers.qualification) || '');
   const ugOnly = NO_PG.test(theySaid) || (UG_DEGREE.test(qual) && !PG_DEGREE.test(qual));
   const profile = profileOf(qual, theySaid, ugOnly);
-  const allJobs = deps.openJobs || Jobs.openJobs;
+  const openNow = deps.openJobs || Jobs.openJobs;
+  const mineNow = (deps.state && deps.state.answers) || {};
+  // a completed Ph.D. is shown only its own openings (founder 2026-12-17)
+  const allJobs = Jobs.phdDone(mineNow) ? (text, extra, place) => openNow(text, extra, place, mineNow) : openNow;
   // another industry (healthcare, IT, manufacturing) is not narrowed to their teaching qualification
   const findJobs = !profile ? allJobs : async (...a) => {
     const f = await allJobs(...a);

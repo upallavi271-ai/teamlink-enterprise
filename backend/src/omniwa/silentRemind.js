@@ -72,6 +72,11 @@ function message(n, max, { edu = null, asked = '', te = false } = {}) {
   if (last) lead = te ? 'Mee nundi inka reply raaledu andi. Interest unte ikkada eppudaina reply ivvandi.' : 'We have not heard from you. If you are still interested, reply here any time.';
   else if (n === 1) lead = te ? 'Namaskaram andi, mee reply kosam chusthunnamu. Meeru free ga unnappudu reply ivvandi.' : 'Hello, we are waiting for your reply. Please reply when you are free.';
   else lead = te ? 'Chinna reminder andi: mee reply inka raaledu. Reply isthe mee application munduku teesukeltamu.' : 'Just a reminder: your reply is still pending. Please reply here so that we can take your application forward.';
+  // they were sent the portal link because they will not move (founder 2026-12-17): ask whether they registered
+  if (edu && edu.registerAsk && !edu.key && !(edu.answers && edu.answers.registered)) {
+    const url = require('./educationFlow').REGISTER_LINK; // eslint-disable-line global-require
+    return te || edu.te ? `Sir / Madam, maa Job Portal lo register ayyara andi? Inka kakapothe ikkada register avvandi:\n${url}` : `Sir / Madam, have you registered on our Job Portal? If not yet, please register here:\n${url}`;
+  }
   if (last) return lead;
   const owed = edu && edu.key ? require('./educationFlow').again(edu).trim() : asked; // eslint-disable-line global-require
   return owed ? `${lead}\n\n${owed}` : lead;
@@ -122,13 +127,14 @@ async function remindOne(conv, { now, rule, cfg, omni }) {
   const theirs = (await S.q('SELECT body FROM "OmniWaMessage" WHERE convId = ? AND direction = \'IN\' ORDER BY at DESC LIMIT 1', conv.id))[0];
   const said = String((theirs && theirs.body) || '');
   const T = require('./tools');
-  if (T.isClosing(said) || T.isNo(said) || [THANKS, LATER, REFUSED, WILL_DO].some((re) => re.test(said))) return false;
+  const toRegister = !!(mem.edu && mem.edu.registerAsk && !mem.edu.key && !(mem.edu.answers && mem.edu.answers.registered));
+  if (toRegister ? REFUSED.test(said) && !/reloca|location/i.test(said) : T.isClosing(said) || T.isNo(said) || [THANKS, LATER, REFUSED, WILL_DO].some((re) => re.test(said))) return false;
   const done = sentSoFar(mem, lastIn);
   // the Education talk's own "are you busy?" after 20 minutes (educationRemind.js) is one of the three
   const early = (await S.q('SELECT 1 AS x FROM "OmniWaMessage" WHERE convId = ? AND direction = \'OUT\' AND at > ? AND (body LIKE \'%are you busy right now%\' OR body LIKE \'%busy ga unnara%\') LIMIT 1', conv.id, lastIn)).length;
   if (done + early >= rule.max) return false;
   // the first reminder needs a question of the AI's still unanswered; the later ones follow it
-  if (!done && !askedLine(lastOut.body) && !(mem.edu && mem.edu.key)) return false;
+  if (!done && !toRegister && !askedLine(lastOut.body) && !(mem.edu && mem.edu.key)) return false;
   const G = require('./guard');
   if ((await Cfg.forNumber(cfg, conv.numberId)).numberOff && !(Number(mem.aiByBotUntil) > now)) return false;
   if (!G.insideHours(cfg, now)) return false;

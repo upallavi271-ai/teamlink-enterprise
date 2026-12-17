@@ -15,7 +15,9 @@ const FIELDS = [
   ['passing', 'Passed / %', 'passing( year)?|passed out|passed|year of passing|percentage|cgpa'],
   ['teaching', 'Experience', 'teaching experience|experience|exp'],
   ['company', 'Working at', 'current (company|college|employer)|company|college|working at|employer'],
-  ['salary', 'Salary (current / expected)', '(current |expected )?(salary|ctc)'],
+  ['expected', 'Expected salary', 'expected (salary|ctc)'],
+  ['salary', 'Current salary', '(current )?(salary|ctc)'],
+  ['ratification', 'Ratification', 'ratification( year)?'],
   ['notice', 'Notice period', 'notice( period)?'],
   ['joining', 'Can join', 'joining( date)?'],
   ['phd', 'Ph.D.', 'ph\\.? ?d\\.?( status)?'],
@@ -57,7 +59,7 @@ function values(key, label, v) {
     if (score) out.push(['Percentage / CGPA', score.replace(/\s*(cgpa|gpa)/i, '').replace(/\s*percent\w*/i, '%').trim()]);
     return out.length ? out : [[label, v]];
   }
-  if (key === 'salary') {
+  if (key === 'salary' || key === 'expected') {
     const found = [...v.matchAll(AMOUNT)].map((m) => `${m[1]}${unit(m[2])}`);
     if (!found.length) return [[label, v]];
     const month = /per month|monthly|\bpm\b|\/ ?month|nelaki/i.test(v) ? ' per month' : '';
@@ -66,7 +68,7 @@ function values(key, label, v) {
       const [x, y] = first >= 0 && first < v.search(/current|present|drawing/i) ? [found[1], found[0]] : found;
       return [['Current salary', x + month], ['Expected salary', y + month]];
     }
-    const which = /expect|fresher|looking|want/i.test(v) ? 'Expected salary' : /current|present|drawing/i.test(v) ? 'Current salary' : 'Salary';
+    const which = key === 'expected' || /expect|looking|want/i.test(v) ? 'Expected salary' : 'Current salary';
     return [[which, found[0] + month]];
   }
   if (key === 'teaching') {

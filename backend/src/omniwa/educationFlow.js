@@ -21,15 +21,41 @@ const toldUg = (a) => /\bb\.?\s?tech\W{0,4}(ece|cse|eee|it|mech\w*|civil|chem\w*
 // NET / SET / SLET is asked of Humanities & Sciences postgraduates only (founder 2026-12-05), not of engineering, MBA, MCA or pharmacy
 const hsSubject = (a) => postGrad(a) && !/m\.?\s?tech|m\.?e\b|mca|mba|pharm/i.test(a.qualification || '') && /english|math|physics|chemistry|botany|zoology|bio|statistic|economic|commerce|telugu|hindi|sanskrit|history|politic|sociology|psychology|humanities|h\s?&\s?s|m\.\s?a\b|\bma\b|m\.?\s?com/i.test(a.qualification || '');
 
+// years of experience as they wrote it: "18 years", "18+", "18"
+const yearsOf = (a) => Number((String((a && a.teaching) || '').match(/(\d{1,2})(\.\d)?\s*\+?\s*(years?|yrs?)\b/i) || String((a && a.teaching) || '').match(/^\s*(\d{1,2})(\.\d)?\s*\+?\s*$/) || [])[1]) || 0;
+const senior = (a) => yearsOf(a) >= 15;
+const SENIOR = ['name', 'teaching', 'qualification', 'salary', 'expected', 'ratification', 'notice', 'resume', 'consent'];
+
+// WHICH QUESTION IS THIS THE ANSWER TO? (founder 2026-12-17: "they answer the earlier question and it is taken for the present one")
+const AMOUNT_ONLY = /^\s*(?:rs\.?|inr|₹)?\s*(\d[\d,]{3,8}|\d{1,3}(\.\d+)?\s*(k|lpa|lakhs?|thousand))\s*(\/-)?\s*$/i;
+const isMoney = (t) => AMOUNT_ONLY.test(t) && !/^\s*(19[5-9]\d|20[0-4]\d)\s*$/.test(t);
+const YEARS_ONLY = /^\W*\d{1,2}(\.\d)?\s*\+?\s*(years?|yrs?)(\s+(of\s+)?(teaching\s+)?(experience|exp))?\W*$/i;
+const SCORE_ONLY = /^\W*((19|20)\d\d\W{0,6})?\d{2}(\.\d+)?\s*(%|percent\w*)\W*((19|20)\d\d)?\W*$|^\W*((19|20)\d\d\W{0,6})?\d(\.\d{1,2})?\s*cgpa\W*$/i;
+const MAIL_ONLY = /^\s*[^\s@,;]+@[^\s@,;]+\.[a-z]{2,}\s*$/i;
+/** -> [detail, value] when the text plainly belongs to another question than the one asked; else null. */
+function otherAnswer(t, asked) {
+  const v = String(t).trim();
+  if (MAIL_ONLY.test(v)) return asked === 'email' ? null : ['email', v];
+  if (YEARS_ONLY.test(v)) return ['teaching', 'dexp', 'industry', 'research', 'joining', 'notice', 'passing', 'ratification'].includes(asked) ? null : ['teaching', v];
+  if (SCORE_ONLY.test(v)) return ['passing', 'ug', 'ratification'].includes(asked) ? null : ['passing', v];
+  return null;
+}
+
+const WONT_MOVE = /\b(not|no|can'?t|cannot|won'?t|unable|don'?t)\b[^.?\n]{0,30}\breloca\w*|\breloca\w*\b[^.?\n]{0,25}\b(not|no|ledu|avvanu|avvalenu|cheyyanu|cheyanu|cheyyalenu|kaanu|kudaradu)\b|\b(location|place)\b[^.?\n]{0,15}\b(not ok\w*|not suitable|set avvadu|kudaradu|nacchaledu)\b|\bnot interested\b[^.?\n]{0,15}\b(location|place)\b|రీలొకేట్/i;
+
 // [key, applies when, English, Tenglish]
 const STEPS = [
   ['name', null, 'May I know your full name, please?', 'Mee full name cheppagalara?'],
   ['location', null, 'Which city are you in now, and which area?', 'Ippudu ee city lo, ee area lo untunnaru?'],
   ['teaching', null, 'How many years of teaching experience do you have? (Fresher is also fine)', 'Mee teaching experience entha? (Fresher ayina parledu)'],
-  ['salary', null, 'May I know your current and expected salary? Please mention if it is per month or per year.', 'Mee current salary, expected salary entha? Monthly aa, yearly aa kooda cheppandi.'],
+  // founder 2026-12-17: current and expected salary are two questions, never one
+  ['salary', null, 'What is your current salary, monthly or yearly ("none" if you are not working)?', 'Mee current salary entha, monthly aa yearly aa (work cheyakapothe "none" anandi)?'],
+  ['expected', null, 'What salary are you expecting? (per month or per year)', 'Meeru entha salary expect chesthunnaru? (monthly / yearly)'],
   ['qualification', null, 'May I know your highest qualification and specialization?', 'Mee highest qualification, specialization enti?'],
   ['phd', hasPhd, 'Is your Ph.D. completed or ongoing, and from which university?', 'Mee Ph.D. complete ayinda, ongoing aa? Ee university?'],
   ['research', hasPhd, 'How many research publications (SCI / Scopus / UGC-CARE) do you have, and have you guided any Ph.D. scholars?', 'Mee research publications (SCI / Scopus / UGC-CARE) enni? Ph.D. scholars ki guide chesara?'],
+  // founder 2026-12-17: asked of candidates with 15+ years
+  ['ratification', (a) => senior(a), 'In which year was your ratification completed? (say "no" if not ratified)', 'Mee ratification ee year lo complete ayindi? (avvakapothe "no" anandi)'],
   ['netset', hsSubject, 'Have you qualified NET / SET / SLET? If yes, which subject and year?', 'NET / SET / SLET qualify ayyara? Ayite ee subject, ee year?'],
   ['passing', null, 'Which year did you complete it, and with what percentage / CGPA?', 'Ee year lo complete chesaru? Percentage / CGPA entha?'],
   ['ug', (a) => postGrad(a) && !toldUg(a), 'What is your B.Tech / degree specialization and passing year?', 'Mee B.Tech / degree specialization, passing year enti?'],
@@ -119,7 +145,7 @@ const DEPT_STEPS = {
     ['stack', null, 'Which skills or tools do you use in this role?', 'Ee role lo ee skills / tools vadutaru?'],
   ],
 };
-const DEPT_ORDER = ['name', 'location', 'qualification', 'passing', '@dept', 'salary', 'preferred', 'working', 'notice', 'joining', 'email', 'resume', 'confirm', 'consent'];
+const DEPT_ORDER = ['name', 'location', 'qualification', 'passing', '@dept', 'salary', 'expected', 'preferred', 'working', 'notice', 'joining', 'email', 'resume', 'confirm', 'consent'];
 const ALL_STEPS = [...STEPS, ...Object.values(DEPT_STEPS).flat()];
 const stepOf = (key, dept) => (dept && DEPT_STEPS[dept] && DEPT_STEPS[dept].find((s) => s[0] === key)) || STEPS.find((s) => s[0] === key) || null;
 const nextKey = (answers) => {
@@ -133,6 +159,9 @@ const nextKey = (answers) => {
     }
     return null;
   }
+  // 15+ years (founder 2026-12-17): after name and qualification only the two salaries, ratification, notice period and resume (consent to keep the details stays)
+  const short = senior(answers || {});
+  if (short) return SENIOR.find((key) => answers[key] === undefined) || null;
   const s = STEPS.find(([key, when]) => answers[key] === undefined && (!when || when(answers)));
   return s ? s[0] : null;
 };
@@ -143,6 +172,12 @@ const ask = (key, te, state) => {
   if (key !== 'confirm' || !state) return q;
   return `${te ? 'Maa daggara unna mee details:' : 'These are the details we have:'}\n${Confirm.summary(state.answers, state.record)}\n\n${q}`;
 };
+
+// both figures given to the first question: "expected" is not asked again (the summary shows them apart)
+function bothSalaries(a) {
+  const v = String(a.salary || '');
+  if (a.expected === undefined && /expect/i.test(v) === /current|present|drawing/i.test(v) && (v.match(/\d[\d,.]*/g) || []).length > 1) a.expected = '';
+}
 
 // the next step of the IT / Software talk (see turnOnce)
 function itNext(s, te) {
@@ -197,12 +232,13 @@ function turnOnce(input, state, campaignId, record) {
   const s = same ? { ...state, campaignId: campaignId || null, answers: { ...(state.answers || {}) } } : { campaignId: campaignId || null, key: null, answers: fresh ? {} : { ...((state && state.answers) || {}) } };
   const te = TENGLISH.test(t) || !!s.te;
   s.te = te;
+  bothSalaries(s.answers); // chats from before 2026-12-17 gave both in one answer
   if (record) s.record = record;
   if (record && record.email && s.answers.email === undefined) s.answers.email = record.email;
   const owed = () => (s.key ? ask(s.key, te, s) : '');
 
   // "I have registered" (founder 2026-12-12): thanked, told we will update them, and the talk goes on
-  if (REGISTERED.test(t) && !NOT_REGISTERED.test(t) && !isQuestion(t)) {
+  if (((REGISTERED.test(t) && !NOT_REGISTERED.test(t)) || (s.registerAsk && !s.key && /^\s*(yes|done|avunu|ayyanu|ayindi|chesanu)(\s+(sir|madam|andi))?\W*$/i.test(t))) && !isQuestion(t)) {
     if (s.resumeAsk) { s.resumeAsk = false; if (!s.done) s.key = nextKey(s.answers); }
     s.answers.registered = 'yes';
     return { reply: `${say(te, 'Thank you for registering. We will update you here about your details and your upcoming interview.', 'Register ayinanduku thanks andi. Mee details, interview gurinchi ikkade update chestamu.')}${s.key ? `\n\n${ask(s.key, te, s)}` : ''}`, state: s };
@@ -229,6 +265,14 @@ function turnOnce(input, state, campaignId, record) {
       ? `${say(te, 'These are the details you have given us in this chat:', 'Ee chat lo meeru ichina details ivi andi:')}\n${held}\n${say(te, 'We use them only to find suitable openings for you, and we share them with a college only with your consent.', 'Veetini meeku suitable openings chudadaniki matrame vaadutamu; mee consent tho matrame college ki pamputamu.')}`
       : say(te, 'We do not have any of your details from this chat yet. We use them only to find suitable openings for you.', 'Ee chat lo mee details inka emi maa daggara levu andi. Veetini meeku suitable openings chudadaniki matrame vaadutamu.');
     return { reply: `${head}${owed() ? `\n\n${owed()}` : ''}`, state: s };
+  }
+  // they will not move (founder 2026-12-17): the portal link, a notification when something comes up, and silentRemind.js asks whether they registered
+  if (WONT_MOVE.test(t) && !isQuestion(t)) {
+    s.registerAsk = true;
+    s.portalSent = true;
+    if (s.key === 'preferred') { s.answers.preferred = t.slice(0, 200); s.key = nextKey(s.answers); }
+    const head = say(te, 'No problem. Please register on our TeamLink Job Portal. When a vacancy matches your profile and location, you will get a notification:', 'Parledu andi. Maa TeamLink Job Portal lo register avvandi. Mee profile, location ki taggadi vacancy vasthe meeku notification vasthundi:');
+    return { reply: `${head}\n${REGISTER_LINK}${s.key ? `\n\n${ask(s.key, te, s)}` : ''}`, state: s, link: REGISTER_LINK };
   }
   if (CALL_ME.test(t) && !s.callAsked) {
     return { reply: say(te, 'Sure. Our HR team will call you on this number. What time suits you today or tomorrow?', 'Tappakunda andi. Maa HR team ee number ki call chestundi. Ivala leda repu ee time meeku veelu?'), state: { ...s, callAsked: true }, handoff: 'An education candidate asked for a call' };
@@ -361,6 +405,30 @@ function turnOnce(input, state, campaignId, record) {
   if (isQuestion(t)) return null; // answered as usual; the owed question follows it
 
   const asked = s.key;
+  // we asked "current or expected?" about a bare amount
+  if (s.moneyAsk) {
+    const amount = s.moneyAsk;
+    const which = /expect|kavali|kosam/i.test(t) ? 'expected' : /current|present|drawing|ippud|ippati|salary now/i.test(t) ? 'salary' : null;
+    delete s.moneyAsk;
+    if (which) {
+      s.answers[which] = amount;
+      s.key = nextKey(s.answers);
+      return { reply: `${say(te, 'Noted.', 'Sare andi.')} ${owed()}`.trim(), state: s };
+    }
+  }
+  if (asked !== 'interview' && asked !== 'consent') {
+    // the question they got with both salaries in one (chats from before 2026-12-17) leaves a bare amount unclear too
+    const oldAsk = asked === 'salary' && (s.askedQ || []).some((q) => /current and expected salary|current salary, expected salary/.test(q));
+    if (isMoney(t) && (oldAsk || !['salary', 'expected', 'passing', 'ratification', 'research', 'ug'].includes(asked))) {
+      return { reply: say(te, `Is ${t} your current salary or the salary you expect?`, `${t} mee current salary aa, leda expected salary aa andi?`), state: { ...s, moneyAsk: t } };
+    }
+    const other = otherAnswer(t, asked);
+    if (other) {
+      s.answers[other[0]] = other[1].slice(0, 300);
+      if (other[0] === 'teaching') s.key = nextKey(s.answers); // 15+ years changes which questions are left
+      return { reply: `${say(te, 'Noted.', 'Sare andi.')} ${owed()}`.trim(), state: s };
+    }
+  }
   if (asked === 'interview') {
     // one honest reason, once; their second answer is accepted
     if (/^\s*(no|vaddu|ledu)\b/i.test(t) && !s.askedWhy) return { reply: say(te, 'I understand. Attending does not commit you to joining, and we do not charge you: you decide after seeing the offer. What is holding you back: salary, location or timing?', 'Ardham ayindi andi. Interview attend ayithe join avvalani em ledu, memu charge cheyyamu: offer chusaake decide cheyyavachu. Enduku aalochistunnaru: salary, location, leda timing?'), state: { ...s, askedWhy: true } };
@@ -395,25 +463,32 @@ function turnOnce(input, state, campaignId, record) {
     return { reply: owed(), state: s.key ? s : { ...s, done: true } };
   };
   // the second half of the salary question ("monthly") is read with the figure already held
-  let value = asked === 'email' || asked === 'consent' || (asked === 'resume' && SAYS_LATER.test(t)) || (asked === 'salary' && s.unitAsked) ? t : Answers.check(asked, t);
+  let value = asked === 'email' || asked === 'consent' || (asked === 'resume' && SAYS_LATER.test(t)) || ((asked === 'salary' || asked === 'expected') && s.unitAsked) ? t : Answers.check(asked, t);
   if (value === null) return unclear(Answers.retryText(asked, te));
   // a figure with no period: monthly or yearly is asked once, and kept with the figure
-  if (asked === 'salary') {
+  if (asked === 'salary' || asked === 'expected') {
     if (s.unitAsked) {
-      if (!Answers.isNoise(t) && /\d|month|annum|annual|year|\byrs?\b|lpa|lakh|lac|\bp\.?\s?[ma]\b|\bctc\b|nela|samvatsar/i.test(t)) s.answers.salary = `${s.answers.salary || ''} ${t}`.trim().slice(0, 300);
+      if (!Answers.isNoise(t) && /\d|month|annum|annual|year|\byrs?\b|lpa|lakh|lac|\bp\.?\s?[ma]\b|\bctc\b|nela|samvatsar/i.test(t)) s.answers[asked] = `${s.answers[asked] || ''} ${t}`.trim().slice(0, 300);
     }
     else if (/\d/.test(t) && !/month|annum|annual|year|\byrs?\b|lpa|\bp\.?\s?[ma]\b|\bctc\b|nela|samvatsar/i.test(t)) {
       // founder 2026-12-10: "18k and 35k" or thousands is a monthly salary, lakhs is a yearly one; only a bare small figure is asked about
       const period = /lakh|\blacs?\b|\d\s*l\b|\d,\d{2},\d{3}|\d{6,}/i.test(t) ? 'per year' : /\d\s*k\b|thousand|\bvelu\b|(?<![\d,.])\d{1,2},?\d{3}(?![\d,])/i.test(t) ? 'per month' : null;
       if (!period) {
-        s.answers.salary = t.slice(0, 300);
+        s.answers[asked] = t.slice(0, 300);
         return { reply: say(te, 'Is that per month or per year?', 'Adi monthly aa, yearly aa?'), state: { ...s, unitAsked: true } };
       }
       value = `${String(value).slice(0, 280)} (${period})`;
     }
     if (s.unitAsked) {
+      s.unitAsked = false;
+      bothSalaries(s.answers);
       s.key = nextKey(s.answers);
       return { reply: owed(), state: s };
+    }
+    // only what they expect, given to "current salary?": kept as expected, and the current one is asked again
+    if (asked === 'salary' && /expect/i.test(t) && !/current|present|drawing/i.test(t) && (t.match(/\d[\d,.]*/g) || []).length === 1 && s.answers.expected === undefined) {
+      s.answers.expected = value.slice(0, 300);
+      return { reply: say(te, 'Noted your expected salary. And what is your current salary?', 'Expected salary note chesamu andi. Mee current salary entha?'), state: s };
     }
   }
   // the resume: a PDF / Word file, or "later"; a photo is asked once more as a file
@@ -443,6 +518,7 @@ function turnOnce(input, state, campaignId, record) {
   }
   s.answers[asked] = value.slice(0, 300);
   volunteered();
+  if (asked === 'salary') bothSalaries(s.answers);
   if (asked === 'consent') {
     const done = { ...s, key: null, done: true };
     const refused = /^\s*(no|2|vaddu|ledu)\b|\b(do not|don'?t) save\b/i.test(t);

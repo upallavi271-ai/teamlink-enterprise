@@ -92,7 +92,7 @@ async function onFile(conv, media, deps = {}) {
         // teaching openings only, unless they have asked for another field (founder 2026-12-16)
         const st = (mem.edu) || {};
         const other = (!!(st.answers && st.answers.dept) && st.answers.dept !== 'Education') || st.teachPref === 'NOT_INTERESTED';
-        const jobs = await suitableJobs(candidate.id, other ? deps : { ...deps, departments: ['Education'] });
+        const jobs = await suitableJobs(candidate.id, other ? deps : { ...deps, departments: ['Education'], answers: (() => { try { return (JSON.parse(now.collected || '{}').edu || {}).answers; } catch { return null; } })() });
         if (!jobs) return;
         await A.sendText({ ...now, candidateId: now.candidateId || candidate.id }, jobsText(jobs, te));
         log(`${tail4(conv.e164)}: ${jobs.rows.length} matching openings sent`);
@@ -120,10 +120,11 @@ async function suitableJobs(candidateId, deps = {}) {
   let parsed = null; try { parsed = r.parsed ? JSON.parse(r.parsed) : null; } catch { parsed = null; }
   const { REQUIREMENT_LIVE_STATUSES } = require('../utils/atsVocab'); // eslint-disable-line global-require
   const reqs = await prisma.requirement.findMany({ where: { status: { in: REQUIREMENT_LIVE_STATUSES }, internal: false, ...(deps.departments ? { department: { in: deps.departments } } : {}) }, include: { client: { select: { location: true } } }, orderBy: { createdAt: 'desc' }, take: 400 });
+  const allowed = require('./educationJobs').narrow(reqs, deps.answers); // eslint-disable-line global-require
   const seen = new Set();
   // the Fit % alone is high for almost every job with no skills typed: the job's own subject must be in the resume too (omniwa/educationFit.js)
   const { relevant } = require('./educationFit'); // eslint-disable-line global-require
-  const rows = reqs.map((q) => { let m = null; try { m = match(c, q, { resume: { text: r.text, parsed } }); } catch { m = null; } return { q, fit: Number(m && m.overall) || 0, ok: relevant(q, r.text, m) }; })
+  const rows = allowed.map((q) => { let m = null; try { m = match(c, q, { resume: { text: r.text, parsed } }); } catch { m = null; } return { q, fit: Number(m && m.overall) || 0, ok: relevant(q, r.text, m) }; })
     .filter((x) => x.ok && x.fit >= (deps.minFit || 58))
     .sort((a, b) => b.fit - a.fit)
     .filter(({ q }) => { const k = `${q.title}|${q.location || ''}`.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; })
