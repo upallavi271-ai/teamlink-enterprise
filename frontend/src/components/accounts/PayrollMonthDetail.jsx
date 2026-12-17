@@ -34,6 +34,17 @@ export default function PayrollMonthDetail({ month, onBack, onChanged = () => {}
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
   const seq = useRef(0);
+  // founder 2026-12-17: "HRMS laagaa" - the sheet reads like HRMS -> Payroll: what each person gets. The salary parts open on a button.
+  const [parts, setParts] = useState(false);
+  const [hrms, setHrms] = useState({}); // record id -> Monthly CTC and loss-of-pay days, as HRMS shows them
+  useEffect(() => {
+    let live = true;
+    setHrms({});
+    api.get(`/payroll/entries?month=${month}`).then((r) => {
+      if (live) setHrms(Object.fromEntries((r.data.entries || []).map((e) => [e.id, { ctc: e.monthlyCtc, lop: e.daysLop }])));
+    }).catch(() => {}); // the sheet still reads without them
+    return () => { live = false; };
+  }, [month, reload]);
 
   useEffect(() => { const t = setTimeout(() => setQDeb(q.trim()), 300); return () => clearTimeout(t); }, [q]);
   const qs = () => [qDeb && `q=${encodeURIComponent(qDeb)}`, dept && `department=${encodeURIComponent(dept)}`, pay && `paymentStatus=${encodeURIComponent(pay)}`].filter(Boolean).join('&');
@@ -107,16 +118,20 @@ export default function PayrollMonthDetail({ month, onBack, onChanged = () => {}
                 : <>No employee matches these filters. <button type="button" className="link-btn" onClick={clear}>Clear filters</button></>}
             </EmptyMini>
           ) : (
-            <div className="tbl-wrap acc-scroll pmd-wrap">
+            <>
+              <div style={{ padding: '0 18px 8px' }}>
+                <button type="button" className="btn btn-sm" aria-expanded={parts} data-testid="pmd-parts" onClick={() => setParts((x) => !x)}>{parts ? 'Hide salary parts' : 'Show salary parts (Basic, HRA …)'}</button>
+              </div>
+              <div className="tbl-wrap acc-scroll pmd-wrap">
               <table className="lb-tbl pmd-tbl tl-sticky-table">
                 <thead>
                   <tr>
-                    <th className="tl-stick-id">Employee ID</th><th className="tl-stick-name">Name</th><th>Department</th><th>Designation</th>
-                    <th className="lb-num">Working days</th><th className="lb-num">Paid days</th>
-                    <th className="lb-num">Basic</th><th className="lb-num">HRA</th><th className="lb-num">Conveyance</th><th className="lb-num">Arrears</th>
-                    <th className="lb-num">Other allowances</th><th className="lb-num">Incentives</th><th className="lb-num">Gross</th>
-                    <th className="lb-num">PF</th><th className="lb-num">ESI</th><th className="lb-num">TDS</th><th className="lb-num" title="Pay cut for days not worked">Loss of pay</th>
-                    <th className="lb-num" title="Professional tax and any other deduction">Other deductions</th><th className="lb-num">Total deductions</th>
+                    <th className="tl-stick-id">Code</th><th className="tl-stick-name">Name</th><th>Department</th>
+                    <th className="lb-num" title="Cost to company per month, as HRMS shows it">Monthly CTC</th>
+                    <th className="lb-num">Paid days</th><th className="lb-num" title="Days not paid">Loss of pay days</th>
+                    {parts && (<><th className="lb-num">Basic</th><th className="lb-num">HRA</th><th className="lb-num">Conveyance</th><th className="lb-num">Arrears</th><th className="lb-num">Other allowances</th><th className="lb-num">Incentives</th><th className="lb-num">Gross</th><th className="lb-num">Loss of pay ₹</th></>)}
+                    <th className="lb-num" title="Gross less loss of pay">Earned gross</th>
+                    <th className="lb-num">PF</th><th className="lb-num">ESI</th><th className="lb-num" title="Professional tax and any other deduction">Prof. tax &amp; other</th><th className="lb-num">TDS</th>
                     <th className="lb-num">Net pay</th><th>Payment status</th>
                   </tr>
                 </thead>
@@ -126,16 +141,12 @@ export default function PayrollMonthDetail({ month, onBack, onChanged = () => {}
                       <td className="tl-stick-id"><b>{r.employeeCode || '—'}</b></td>
                       <td className="tl-stick-name">{r.name}</td>
                       <td className="cell-muted">{r.department || '—'}</td>
-                      <td className="cell-muted">{r.designation || '—'}</td>
-                      <td className="lb-num">{num(r.workingDays)}</td>
-                      <td className="lb-num">{num(r.paidDays)}</td>
-                      <td className="lb-num">{part(r.basic)}</td><td className="lb-num">{part(r.hra)}</td>
-                      <td className="lb-num">{part(r.conveyance)}</td><td className="lb-num">{part(r.arrears)}</td>
-                      <td className="lb-num">{part(r.otherAllowances)}</td><td className="lb-num">{part(r.incentive)}</td>
-                      <td className="lb-num"><b>{num(r.gross)}</b></td>
-                      <td className="lb-num">{part(r.pf)}</td><td className="lb-num">{part(r.esi)}</td><td className="lb-num">{part(r.tds)}</td>
-                      <td className="lb-num">{part(r.lossOfPay)}</td><td className="lb-num">{part(r.otherDeductions)}</td>
-                      <td className="lb-num">{num(r.totalDeductions)}</td>
+                      <td className="lb-num">{part(hrms[r.id]?.ctc)}</td>
+                      <td className="lb-num">{num(r.paidDays)}<span className="cell-muted"> / {num(r.workingDays)}</span></td>
+                      <td className="lb-num">{part(hrms[r.id] ? hrms[r.id].lop : Math.max(0, r.workingDays - r.paidDays))}</td>
+                      {parts && (<><td className="lb-num">{part(r.basic)}</td><td className="lb-num">{part(r.hra)}</td><td className="lb-num">{part(r.conveyance)}</td><td className="lb-num">{part(r.arrears)}</td><td className="lb-num">{part(r.otherAllowances)}</td><td className="lb-num">{part(r.incentive)}</td><td className="lb-num">{num(r.gross)}</td><td className="lb-num">{part(r.lossOfPay)}</td></>)}
+                      <td className="lb-num">{num(r.gross - r.lossOfPay)}</td>
+                      <td className="lb-num">{part(r.pf)}</td><td className="lb-num">{part(r.esi)}</td><td className="lb-num">{part(r.otherDeductions)}</td><td className="lb-num">{part(r.tds)}</td>
                       <td className="lb-num"><b>{num(r.netPay)}</b>{r.netNote && <span className="pmd-info" title={r.netNote} aria-label={r.netNote}> ⓘ</span>}</td>
                       <td>
                         {r.paymentStatus === 'Paid'
@@ -147,16 +158,16 @@ export default function PayrollMonthDetail({ month, onBack, onChanged = () => {}
                   <tr className="lb-tot tl-stick-total">
                     <td className="tl-stick-id">TOTAL ·</td>
                     <td className="tl-stick-name">{t.employees} employee{t.employees === 1 ? '' : 's'}</td>
-                    <td colSpan="2" />
-                    <td /><td />
-                    <td className="lb-num">{part(t.basic)}</td><td className="lb-num">{part(t.hra)}</td><td className="lb-num">{part(t.conveyance)}</td><td className="lb-num">{part(t.arrears)}</td>
-                    <td className="lb-num">{part(t.otherAllowances)}</td><td className="lb-num">{part(t.incentive)}</td><td className="lb-num">{num(t.gross)}</td>
-                    <td className="lb-num">{part(t.pf)}</td><td className="lb-num">{part(t.esi)}</td><td className="lb-num">{part(t.tds)}</td><td className="lb-num">{part(t.lossOfPay)}</td><td className="lb-num">{part(t.otherDeductions)}</td>
-                    <td className="lb-num">{num(t.totalDeductions)}</td><td className="lb-num">{num(t.netPay)}</td><td>Paid {num(t.totalPaid)}</td>
+                    <td /><td /><td /><td />
+                    {parts && (<><td className="lb-num">{part(t.basic)}</td><td className="lb-num">{part(t.hra)}</td><td className="lb-num">{part(t.conveyance)}</td><td className="lb-num">{part(t.arrears)}</td><td className="lb-num">{part(t.otherAllowances)}</td><td className="lb-num">{part(t.incentive)}</td><td className="lb-num">{num(t.gross)}</td><td className="lb-num">{part(t.lossOfPay)}</td></>)}
+                    <td className="lb-num">{num(t.gross - t.lossOfPay)}</td>
+                    <td className="lb-num">{part(t.pf)}</td><td className="lb-num">{part(t.esi)}</td><td className="lb-num">{part(t.otherDeductions)}</td><td className="lb-num">{part(t.tds)}</td>
+                    <td className="lb-num">{num(t.netPay)}</td><td>Paid {num(t.totalPaid)}</td>
                   </tr>
                 </tbody>
               </table>
-            </div>
+              </div>
+            </>
           )}
           <div className="lb-note" style={{ padding: '8px 18px 14px' }}>
             Salary parts are the full-month figures; days not worked show as <b>Loss of pay</b>. Figures from the pay register sheets are shown exactly as stored. A dash (—) means nothing in that part. {data.rows.some((r) => r.netNote) ? 'ⓘ marks a net pay that is the register’s figure and differs from gross minus deductions — hover to read why.' : ''}
