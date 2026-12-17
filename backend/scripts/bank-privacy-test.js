@@ -17,6 +17,7 @@ if (!truthy(process.env.TEST_MODE) && !truthy(process.env.TEAMLINK_SANDBOX)) {
 }
 const bcrypt = require('bcryptjs');
 const prisma = require('../src/db');
+const { WORK_FIELDS } = require('../src/utils/workDetails');
 
 const PORT = Number(process.env.BANK_PRIVACY_TEST_PORT) || 4093;
 const API = `http://127.0.0.1:${PORT}/api`;
@@ -134,21 +135,34 @@ const LEADS = ['tl', 'stl', 'mgr', 'am'];
         assert.deepStrictEqual(leaks, [], `full numbers in: ${leaks.join(', ')}`);
       });
     }
+    // Attendance and leave lists send work details only (utils/workDetails.js, 2026-12-17): no number, not even the last four, to anybody.
+    await t('lists: attendance and leave send work details only - no number, address, birth date or phone', async () => {
+      for (const who of [...LEADS, 'hr', 'admin', 's1']) {
+        for (const url of ['/attendance', '/attendance/punches', '/attendance/regularizations', '/leave']) {
+          const r = await call(who, 'GET', url);
+          if (r.status === 403) continue;
+          const mine = r.data.find((x) => x.employeeId === sid);
+          assert.ok(mine && mine.employee && mine.employee.name === 'ZZ BP s1', `${who} ${url}: the row and the name are there`);
+          const extra = Object.keys(mine.employee).filter((k) => !WORK_FIELDS.includes(k));
+          assert.deepStrictEqual(extra, [], `${who} ${url} also sends: ${extra.join(', ')}`);
+          assert.deepStrictEqual(full(r.text), [], `${who} ${url} carries numbers`);
+        }
+      }
+    });
+    // The masking of the other lists is checked on the help desk, which still sends the whole record.
     await t('lists: a Team Lead still gets the row, the name and the last four digits', async () => {
-      const r = await call('tl', 'GET', '/attendance');
-      const mine = r.data.find((x) => x.employeeId === sid);
-      assert.ok(mine && mine.employee && mine.employee.name === 'ZZ BP s1', 'the row and the name are there');
-      assert.strictEqual(mine.employee.bankAccountNumber, `XXXX${N.bankAccountNumber.slice(-4)}`);
-      assert.strictEqual(mine.employee.ifscCode, `XXXX${N.ifscCode.slice(-4)}`);
+      const r = await call('tl', 'GET', '/helpdesk');
+      assert.ok(r.text.includes('ZZ BP s1'), 'the row and the name are there');
+      assert.ok(r.text.includes(`XXXX${N.bankAccountNumber.slice(-4)}`) && r.text.includes(`XXXX${N.ifscCode.slice(-4)}`), 'last four digits');
     });
     await t('lists: HR and Admin still receive the full numbers, as before', async () => {
       for (const who of ['hr', 'admin']) {
-        const r = await call(who, 'GET', '/attendance');
+        const r = await call(who, 'GET', '/helpdesk');
         assert.ok(r.text.includes(N.bankAccountNumber) && r.text.includes(N.panNumber), `${who} lost the full numbers`);
       }
     });
     await t('lists: a person still sees their own numbers in their own rows', async () => {
-      const r = await call('s1', 'GET', '/attendance');
+      const r = await call('s1', 'GET', '/helpdesk');
       assert.ok(r.text.includes(N.bankAccountNumber), 'own account number');
     });
     await t('lists: an ordinary employee receives nothing of another person', async () => {

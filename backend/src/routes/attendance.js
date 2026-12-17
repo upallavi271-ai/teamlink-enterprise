@@ -1,5 +1,6 @@
 const express = require('express');
 const prisma = require('../db');
+const { withWorkDetails } = require('../utils/workDetails'); // lists send work fields only, never bank / PAN / address
 const { requireAuth, requirePerm, can } = require('../middleware/auth');
 const { logAudit } = require('../utils/audit');
 const { employeeWhere, employeeRecordWhere, employeeInScope, OUT_OF_SCOPE } = require('../utils/scope');
@@ -246,7 +247,7 @@ router.get('/', async (req, res) => {
       attendance.forEach((a) => { const x = pc.get(`${a.employeeId}|${a.date}`); if (x) a.pcActivity = x; });
     }
   } catch { /* monitoring not set up: attendance as before */ }
-  res.json(attendance);
+  res.json(attendance.map(withWorkDetails));
 });
 
 // ---- SUPER ADMIN POWERS ON A DAY (founder 2026-10-26) ------------------------------------------------------------------------------
@@ -457,7 +458,7 @@ router.get('/regularizations', async (req, res) => {
   const regularizations = await prisma.attendanceRegularization.findMany({ where, include: { employee: true }, orderBy: { createdAt: 'desc' } });
   // Each row carries its own chain summary, so the list can say WHO IT IS
   // WAITING ON instead of a bare "Pending".
-  res.json(await chain.decorate(WF_REG, regularizations));
+  res.json((await chain.decorate(WF_REG, regularizations)).map(withWorkDetails));
 });
 
 router.post('/regularizations', async (req, res) => {
@@ -512,7 +513,7 @@ router.patch('/regularizations/:id/decision', requirePerm(null, 'hrms', 'Attenda
       fromValue: step.result.level,
       toValue: step.result.nextLevel || step.result.outcome,
     });
-    return res.json({ ...existing, status: 'Pending', workflow: step.view });
+    return res.json(withWorkDetails({ ...existing, status: 'Pending', workflow: step.view }));
   }
   const regularization = await prisma.attendanceRegularization.update({ where: { id: req.params.id }, data: { status, decidedAt: new Date() } });
   if (status === 'Approved') {
@@ -786,7 +787,7 @@ router.get('/punches', async (req, res) => {
     if (req.query.to) where.date.lte = req.query.to;
   }
   const punches = await prisma.attendancePunch.findMany({ where, include: { employee: true }, orderBy: [{ date: 'desc' }, { time: 'desc' }] });
-  res.json(punches.map((p) => ({ ...p, sourceKey: PSRC.sourceKeyOf(p), sourceLabel: PSRC.LABEL[PSRC.sourceKeyOf(p)] })));
+  res.json(punches.map((p) => withWorkDetails({ ...p, sourceKey: PSRC.sourceKeyOf(p), sourceLabel: PSRC.LABEL[PSRC.sourceKeyOf(p)] })));
 });
 
 // Record a punch. Employees punch for themselves; HR can punch on anyone's behalf
@@ -1087,7 +1088,7 @@ router.get('/dashboard', requirePerm(null, 'hrms', 'Attendance & Time', 'export'
   const [latest, note, regularizations] = await Promise.all([
     latestDataDate(rep.all.map((e) => e.id)),
     headcountNote(req, rep, to),
-    prisma.attendanceRegularization.findMany({ where: { employeeId: { in: rep.employees.map((e) => e.id) } }, include: { employee: true }, orderBy: { createdAt: 'desc' }, take: 5 }),
+    prisma.attendanceRegularization.findMany({ where: { employeeId: { in: rep.employees.map((e) => e.id) } }, include: { employee: true }, orderBy: { createdAt: 'desc' }, take: 5 }).then((list) => list.map(withWorkDetails)),
   ]);
 
   if (!r.single) {

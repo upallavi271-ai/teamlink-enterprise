@@ -1,5 +1,6 @@
 const express = require('express');
 const prisma = require('../db');
+const { withWorkDetails } = require('../utils/workDetails'); // lists send work fields only, never bank / PAN / address
 const { requireAuth, requirePerm } = require('../middleware/auth');
 const { logAudit } = require('../utils/audit');
 const { employeeWhere, employeeRecordWhere, employeeInScope, scopeDepartments, OUT_OF_SCOPE } = require('../utils/scope');
@@ -241,7 +242,7 @@ router.get('/', async (req, res, next) => {
       const ev = earlyOf.get(l.id);
       const mine = !!(ownEmp && l.employeeId === ownEmp.id);
       return {
-        ...l,
+        ...withWorkDetails(l),
         // The person's own request: they may cancel it (POST /:id/cancel), whatever their role.
         mine,
         canSelfCancel: mine && (l.status === 'Pending' || ((l.status === 'Approved' || l.status === 'Cancellation Requested') && String(l.fromDate || '') > istToday())),
@@ -995,7 +996,7 @@ router.patch('/:id/decision', requirePerm(null, 'hrms', 'Leave & Holidays', 'app
         }
       }
       const view = await workflow.view(WF, existing.id, req.user, { canAct: false });
-      return res.json({ ...existing, status: 'Pending', workflow: view, ...(sentToSuperAdmin ? { sentToSuperAdmin: true, waitingFor: 'Super Admin', message: `${leadRule.SENT_MESSAGE}.` } : {}) });
+      return res.json(withWorkDetails({ ...existing, status: 'Pending', workflow: view, ...(sentToSuperAdmin ? { sentToSuperAdmin: true, waitingFor: 'Super Admin', message: `${leadRule.SENT_MESSAGE}.` } : {}) }));
     }
   }
 
