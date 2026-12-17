@@ -264,7 +264,7 @@ export function OfficeCards({
     setStar(null);
     api.get('/bank/auto/queue', { params: { search: 'STAR POWERZ', pageSize: 100 } }).then((r) => {
       if (!live) return;
-      const list = (r.data.rows || []).filter((t) => t.type === 'Credit' && (!from || (String(t.date).slice(0, 10) >= from && String(t.date).slice(0, 10) <= to)))
+      const list = (r.data.rows || []).filter((t) => t.type === 'Credit' && t.state !== 'Reversed' && (!from || (String(t.date).slice(0, 10) >= from && String(t.date).slice(0, 10) <= to)))
         .sort((a, b) => String(b.date).localeCompare(String(a.date)));
       setStar(list);
     }).catch(() => { if (live) setStar(null); });
