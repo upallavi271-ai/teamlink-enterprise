@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import api from '../../api';
 import { Panel, PanelHead, EmptyMini, Modal, Status } from '../../components/proto.jsx';
 import Combo from '../../components/Combo.jsx';
+import EmployeeStatusTag from '../../components/EmployeeStatusTag.jsx';
+import { EMPLOYEE_STATUS_CHOICES, ALL_EMPLOYEE_STATUSES, DEFAULT_EMPLOYEE_STATUS } from '../../hrStatus';
 import LeaveRequestScreen from './LeaveRequestScreen.jsx';
 import './LeaveExtras.css';
 
@@ -288,7 +290,7 @@ export function MonthlyBalance({ employees = null }) {
 // THE MONTH-WISE REPORT — taken per month for everyone in scope, with export. This is the one view of the three month-wise screens.
 export function MonthlyReport({ canExport, allowRelieved = false }) {
   const [pick, setPick] = useState(null); // the year chosen by hand; none = the leave year running now (the server says which)
-  const [includeRelieved, setIncludeRelieved] = useState(false);
+  const [empStatus, setEmpStatus] = useState(DEFAULT_EMPLOYEE_STATUS); // Employee status: opens on the people still here; '' = everybody
   const [type, setType] = useState('Casual Leave');
   const [data, setData] = useState(null);
   const year = pick || data?.year || new Date().getFullYear();
@@ -301,9 +303,9 @@ export function MonthlyReport({ canExport, allowRelieved = false }) {
   const [peek, setPeek] = useState(null); // a number: { employeeId, name, type, month }
   const [who, setWho] = useState(null); // a name: { employeeId, name }
   useEffect(() => {
-    api.get('/leave/monthly-report', { params: { year: pick || undefined, type: type || undefined, includeRelieved: includeRelieved ? 1 : undefined } })
+    api.get('/leave/monthly-report', { params: { year: pick || undefined, type: type || undefined, status: empStatus } })
       .then((r) => { setError(''); setData(r.data); }).catch((e) => setError(e.response?.data?.error || 'Could not load the report.'));
-  }, [pick, type, includeRelieved, reload]);
+  }, [pick, type, empStatus, reload]);
   const all = data?.rows || [];
   const departments = useMemo(() => [...new Set(all.map((r) => r.department).filter(Boolean))].sort(), [all]);
   const teams = useMemo(() => [...new Set(all.filter((r) => !department || r.department === department).map((r) => r.team).filter(Boolean))].sort(), [all, department]);
@@ -320,7 +322,7 @@ export function MonthlyReport({ canExport, allowRelieved = false }) {
   const employeeNow = employees.some((e) => e.id === employee) ? employee : ''; // a pick that the year / type / department no longer has counts as "everyone"
   const monthKeys = data?.rows?.[0]?.months?.map((m) => m.month) || [];
   // saved days end with the leave year, so they are shown with this year only
-  const carry = useCarry({ includeRelieved: includeRelieved ? 1 : undefined }, year === new Date().getFullYear(), reload);
+  const carry = useCarry({ includeRelieved: empStatus === DEFAULT_EMPLOYEE_STATUS ? undefined : 1 }, year === new Date().getFullYear(), reload);
   const monthKey = month ? monthKeys.find((k) => k.endsWith(`-${month}`)) || '' : '';
   const monthName = (mm) => new Date(`2000-${mm}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long' });
   const byPerson = useMemo(() => all.filter((r) => (!department || r.department === department) && (!team || (r.team || '') === team)
@@ -332,7 +334,7 @@ export function MonthlyReport({ canExport, allowRelieved = false }) {
   async function exportXlsx() {
     setError('');
     try {
-      const res = await api.get('/leave/monthly-report', { params: { year, type: type || undefined, includeRelieved: includeRelieved ? 1 : undefined, format: 'xlsx' }, responseType: 'blob' });
+      const res = await api.get('/leave/monthly-report', { params: { year, type: type || undefined, status: empStatus, format: 'xlsx' }, responseType: 'blob' });
       saveBlob(res, `leave-monthly-${year}.xlsx`);
     } catch { setError('Export is not included in your role’s permissions.'); }
   }
@@ -371,9 +373,10 @@ export function MonthlyReport({ canExport, allowRelieved = false }) {
             {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).map((mm) => <option key={mm} value={mm}>{monthName(mm)}</option>)}
           </Combo>
           {allowRelieved && (
-          <label className="lvx-muted" style={{ display: 'flex', gap: 4, alignItems: 'center' }} title="The report opens with the people who are still here. Tick to add the employees who have left (Exited and Relieved).">
-            <input type="checkbox" style={{ width: 'auto' }} checked={includeRelieved} onChange={(e) => setIncludeRelieved(e.target.checked)} /> Include people who left
-          </label>
+          <Combo value={empStatus} onChange={(e) => setEmpStatus(e.target.value)} style={{ minWidth: 150 }} title="Employee status: Active = everybody who has not left (including probation and notice period)">
+            <option value="">{ALL_EMPLOYEE_STATUSES}</option>
+            {EMPLOYEE_STATUS_CHOICES.map((s) => <option key={s}>{s}</option>)}
+          </Combo>
           )}
           {canExport && <button className="btn btn-sm" onClick={exportXlsx}>Export Excel</button>}
         </span>
@@ -413,7 +416,7 @@ export function MonthlyReport({ canExport, allowRelieved = false }) {
                 {rows.map((r) => (
                   <tr key={`${r.id}-${r.type}`}>
                     <td>{r.employeeCode}</td>
-                    <td><button type="button" className="link-btn" title="This person, month by month, for every leave type" onClick={() => setWho({ employeeId: r.id, name: r.name })}>{r.name}</button></td>
+                    <td><button type="button" className="link-btn" title="This person, month by month, for every leave type" onClick={() => setWho({ employeeId: r.id, name: r.name })}>{r.name}</button><EmployeeStatusTag employmentStatus={r.employmentStatus} /></td>
                     <td className="lvx-muted">{r.team || '—'}</td><td className="lvx-muted">{r.designation || '—'}</td>
                     <td className="lvx-muted">{r.type}</td>
                     <td>{r.creditKnown ? r.totals.credited : <span className="lvx-muted" title="Entitlement not on record for this year">n/a</span>}</td>

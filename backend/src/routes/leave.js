@@ -25,6 +25,7 @@ const markedLeave = require('../utils/markedLeave');
 const leaveSplit = require('../utils/leaveSplit'); // pay-month rule: first days Team Lead then HR, the rest Super Admin (2026-11-27)
 const PC = require('../utils/payrollCycle');
 const P27 = require('../utils/policy2027'); // the leave policy of 16 Dec 2026
+const { employeeStatusMatches } = require('../utils/hrStatus'); // the Employee status choice (Active / Exited / Relieved ...) every people list offers
 const sickFirst = require('../utils/sickFirst'); // the first leave of every pay month counts as Sick Leave (2026-12-04)
 const deadline = require('../utils/leaveDeadline'); // a leave not decided by its date is rejected (policy of 16 Dec 2026)
 const accrual = require('../utils/leaveAccrual'); // Casual / Sick are earned one a month (2026-12-12)
@@ -1417,7 +1418,7 @@ async function monthlyData(employees, year) {
     if (sick) {
       byType.forEach((t) => t.months.forEach((m) => { const c = PC.cycleOf(m.month, sick.cycle); if (c.custom) m.range = c.rangeText; }));
     }
-    return { employee: { id: e.id, employeeCode: e.employeeCode, name: e.name, department: e.department, team: e.team, designation: e.designation }, types: byType };
+    return { employee: { id: e.id, employeeCode: e.employeeCode, name: e.name, department: e.department, team: e.team, designation: e.designation, employmentStatus: e.employmentStatus }, types: byType };
   });
 }
 // CARRY-FORWARD LEAVE, TO BE SEEN (founder 2026-12-04: "where do I see that this employee has carry forward leaves"): the days saved from
@@ -1509,11 +1510,16 @@ router.get('/monthly-report', async (req, res, next) => {
       return res.status(403).json({ error: "Export isn't included in your role's permissions" });
     }
     const includeRelieved = req.query.includeRelieved === '1' || req.query.includeRelieved === 'true';
+    // EMPLOYEE STATUS FILTER (founder 2026-12-18): ?status=Active | Exited | Relieved | ... ('' = everybody) picks the people by the same
+    // choice every people list offers (utils/hrStatus.js). Without ?status the old rule stays: the people still here, and includeRelieved=1 adds the rest.
+    const statusAsked = req.query.status !== undefined;
+    const statusChoice = String(req.query.status || '');
     // ACTIVE EMPLOYEES FIRST (founder 2026-11-14): the report opens with the people who are still here; Exited and Relieved come back with includeRelieved=1.
     // Every figure is per person, so nothing else on the sheet moves.
-    const where = withoutSystemAccounts({ ...employeeWhere(req.user), ...(includeRelieved ? {} : { employmentStatus: { notIn: ['Relieved', 'Exited'] } }) });
+    const where = withoutSystemAccounts({ ...employeeWhere(req.user), ...(includeRelieved || statusAsked ? {} : { employmentStatus: { notIn: ['Relieved', 'Exited'] } }) });
     if (req.query.department) where.department = String(req.query.department);
-    const employees = await prisma.employee.findMany({ where, orderBy: { name: 'asc' } });
+    let employees = await prisma.employee.findMany({ where, orderBy: { name: 'asc' } });
+    if (statusAsked && statusChoice) employees = employees.filter((e) => employeeStatusMatches(statusChoice, e.employmentStatus));
     const data = await monthlyData(employees, year);
     const typeFilter = req.query.type ? String(req.query.type) : null;
     const combined = typeFilter === policy.COMBINED; // Casual + Sick + Planned on one line (utils/leavePolicy.js)
