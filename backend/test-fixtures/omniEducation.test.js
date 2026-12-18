@@ -909,6 +909,13 @@ ${q}` }];
   assert.match(await ask('which company?'), /once your profile is shortlisted/);
   assert.equal(R.payOf({ salary: '₹30000L - ₹40000L', salaryType: 'Monthly' }), '₹30000 - ₹40000 per month');
 }
+// founder 2026-12-18: an "Ok" to a screening question that is still open does not stop the reminders
+{
+  const R = require('../src/omniwa/silentRemind');
+  for (const ok of ['Ok', 'okay', 'Ok 👍', '👍', 'sare']) assert.ok(R.JUST_OK.test(ok), ok);
+  for (const no of ['Thanks', 'ok thank you', 'Tamilnadu', 'no', 'Tomorrow']) assert.ok(!R.JUST_OK.test(no), no);
+}
+
 // founder 2026-12-18: a LATE answer goes to the earlier question that was left blank
 {
   const F = require('../src/omniwa/educationFlow');

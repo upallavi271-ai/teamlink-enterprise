@@ -39,6 +39,8 @@ const REFUSED = /\b(not\s+(interested|intrested|intersted|intrsted|looking)|no\s
 const WILL_DO = /\b(((i\s+(will|shall))|i'?ll|will)\s+(\w+\s+){0,2}?(send|share|give|update|inform|let|check|apply|confirm|reply|call|message|msg)|latter|pampista|pampisthanu|pamputanu|chestanu|chesthanu|cheptanu|chepthanu)\b/i;
 // "any other doubts? ask us here" is an offer, not a question we are waiting on
 const OFFER = /\b(any\s+(other\s+|more\s+)?(doubts?|questions?|queries|help)|anything else|ask (us|me) here)\b/i;
+// only "ok", "okay", "k", "sare", "hmm" or an emoji (no thanks, no goodbye)
+const JUST_OK = /^\W*(ok+|okay+|k|kk|sare|sari|hmm+|fine|yes|avunu)?[\W\p{Extended_Pictographic}]*$/iu;
 const TELUGU = /\b(andi|meeru|meeku|mee|cheppandi|unnara|cheddama)\b/i;
 
 /** How many reminders this silence has had already. A new message from them starts a new count. */
@@ -129,7 +131,9 @@ async function remindOne(conv, { now, rule, cfg, omni }) {
   const said = String((theirs && theirs.body) || '');
   const T = require('./tools');
   const toRegister = !!(mem.edu && mem.edu.registerAsk && !mem.edu.key && !(mem.edu.answers && mem.edu.answers.registered));
-  if (toRegister ? REFUSED.test(said) && !/reloca|location/i.test(said) : T.isClosing(said) || T.isNo(said) || [THANKS, LATER, REFUSED, WILL_DO].some((re) => re.test(said))) return false;
+  // founder 2026-12-18: "Ok" / "Okay" / a thumbs-up to a screening question still open is not an answer and not goodbye: the reminders go on
+  const questionOpen = !!(mem.edu && mem.edu.key) && JUST_OK.test(said);
+  if (toRegister ? REFUSED.test(said) && !/reloca|location/i.test(said) : (!questionOpen && (T.isClosing(said) || THANKS.test(said))) || T.isNo(said) || [LATER, REFUSED, WILL_DO].some((re) => re.test(said))) return false;
   const done = sentSoFar(mem, lastIn);
   // the Education talk's own "are you busy?" after 20 minutes (educationRemind.js) is one of the three
   const early = (await S.q('SELECT 1 AS x FROM "OmniWaMessage" WHERE convId = ? AND direction = \'OUT\' AND at > ? AND (body LIKE \'%are you busy right now%\' OR body LIKE \'%busy ga unnara%\') LIMIT 1', conv.id, lastIn)).length;
@@ -192,4 +196,4 @@ function start() {
   if (timer.unref) timer.unref();
 }
 
-module.exports = { read, save, sweep, start, open, message, askedLine, writtenInOmni, DEFAULTS };
+module.exports = { read, save, sweep, start, open, message, askedLine, writtenInOmni, DEFAULTS, JUST_OK };
