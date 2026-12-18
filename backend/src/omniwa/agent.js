@@ -577,6 +577,9 @@ async function askModel(conv, cfg, input) {
     calls.push({ tool: 'send_apply_link', args: {}, result: link });
     if (link && link.sent) return { ctx, calls, reply: `You do not need to send your resume to a number. ${T.applyWords(link, 'Please apply here:')}`, again: await again(), written: true };
   }
+  // founder 2026-12-18: "your name / who are you / bot or human?" gets the name of the person whose login ran the campaign, never "recruitment assistant" alone
+  const idr = require('./education').identityReply(input, conv.ownerName); // eslint-disable-line global-require
+  if (idr) return { ctx, calls, reply: idr, again: await again(), written: true };
   // a question about this chat's job: answered from the ATS requirement, the model is not asked
   if (job.available) {
     const justShown = !!JSON.parse(conv.collected || '{}').cardShown;

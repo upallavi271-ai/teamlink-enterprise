@@ -151,6 +151,8 @@ E.reply = async (...a) => { const o = await withFooter(...a); return o && o.repl
   assert.match(me.reply, /virtual assistant of Sneha's team/); assert.match(me.reply, /full name/);
   const botQ = (await E.reply({ ownerName: 'Sravanthi' }, 'are you a bot or human?', { model, history: [], job, openJobs: async () => null })).reply;
   assert.match(botQ, /virtual assistant of Sravanthi's team/); assert.ok(!/\b(i am|i'm) (a )?(human|person|real)/i.test(botQ), botQ);
+  assert.match(E.identityReply('may i know your name', 'Sravanthi'), /virtual assistant of Sravanthi's team/); assert.match(E.identityReply('name', 'Sravanthi'), /Sravanthi/);
+  assert.equal(E.identityReply('may i know your name', ''), null); assert.equal(E.identityReply('what is the salary', 'Sravanthi'), null);
   assert.match((await E.reply({}, 'are you a bot?', { model, history: [], job, openJobs: async () => null })).reply, /virtual assistant/);
   assert.match((await E.reply({ ownerName: 'Edu 1' }, 'mee peru enti', { model, history: [], job, openJobs: async () => null })).reply, /virtual assistant ni andi, Edu 1 team/);
   const iv = { campaignId: 'i', key: 'interview', answers: {} };

@@ -180,7 +180,7 @@ function trustReply(input) {
 }
 
 // "who is this?": the person whose login sent the promotion (founder 2026-12-05). Asked whether it is a bot, we say so: a person's name never stands for "a person is typing".
-const WHO = /\bwho\s+(is|are)\s+(this|you|u)\b|\b(your|ur)\s+(good\s+)?name\b|\bwho am i (talking|speaking|chatting)\b|\b(mee|meeru|mi)\s+(peru|evaru)\b|^\s*(evaru|evaru (idi|meeru)|idi evaru)\s*\??\s*$/i;
+const WHO = /\bwho\s+(is|are)\s+(this|you|u)\b|\b(your|ur)\s+(good\s+)?name\b|\bwho am i (talking|speaking|chatting)\b|\b(mee|meeru|mi)\s+(peru|evaru)\b|^\s*(evaru|evaru (idi|meeru)|idi evaru|name|ur name|your name)\s*\??\s*$/i;
 const BOT = /\b(are you|is this|r u|meeru)\b[^?.]{0,20}\b(bot|robot|chat ?bot|automated|computer|ai|human|real person|manishi)\b/i;
 // the assistant's name is Vasavi (founder 2026-12-12), whoever sent the promotion; asked whether it is a bot, it still says so
 const ASSISTANT = 'Vasavi';
@@ -1070,4 +1070,6 @@ ${found.list}${Flow.again(state)}` : '';
   return { ctx, calls, reply: said, education: true, ...(owed ? { again: owed } : {}) };
 }
 
-module.exports = { KEY, WEBSITE, ADDRESS, numbers, isEducationNumber, topicReply, ackReply, trustReply, faqSearch, jobText, reply };
+/** Any job chat (not only Education): who / name / bot-or-human, answered with the campaign person's name. null when nobody ran a campaign (the model answers as before). */
+const identityReply = (input, owner) => (String(owner || '').trim() ? whoReply(input, /[ఀ-౿]/.test(String(input || '')), owner) : null);
+module.exports = { identityReply, KEY, WEBSITE, ADDRESS, numbers, isEducationNumber, topicReply, ackReply, trustReply, faqSearch, jobText, reply };
