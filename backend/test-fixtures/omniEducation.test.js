@@ -86,7 +86,9 @@ E.reply = async (...a) => { const o = await withFooter(...a); return o && o.repl
   assert.match(r.reply, /Thank you, Ravi Kumar\..*city/);
   // location, experience and salary are asked of everybody, right after the name
   r = F.turn('Guntur', r.state, 'c1'); assert.match(r.reply, /teaching experience/);
-  r = F.turn('fresher', r.state, 'c1'); assert.match(r.reply, /current salary/);
+  // founder 2026-12-18: a fresher has no current salary, so it is not asked
+  assert.match(F.turn('fresher', r.state, 'c1').reply, /expecting/);
+  r = F.turn('2 years', r.state, 'c1'); assert.match(r.reply, /current salary/);
   assert.match(r.reply, /monthly or yearly/);
   const bare = F.turn('30, 40', r.state, 'c1'); assert.equal(bare.state.key, 'salary'); assert.match(bare.reply, /per month or per year\?/);
   const unit = F.turn('monthly', bare.state, 'c1'); assert.equal(unit.state.answers.salary, '30, 40 monthly'); assert.match(unit.reply, /qualification/);
@@ -99,7 +101,7 @@ E.reply = async (...a) => { const o = await withFooter(...a); return o && o.repl
   r = F.turn('NET 2019', r.state, 'c1');
   assert.match(r.reply, /Which year/);
   assert.match(F.turn('salary is low', r.state, 'c1').reply, /final salary/i);
-  let s = r.state; const keys = [];
+  let s = { ...r.state, answers: { ...r.state.answers, teaching: 'fresher' } }; const keys = [];
   while (s.key !== 'consent') { keys.push(s.key); s = F.turn(s.key === 'teaching' ? 'fresher' : 'answer', s, 'c1').state; }
   assert.ok(keys.includes('industry') && keys.includes('docspg') && !keys.includes('phd') && !keys.includes('docsexp'), keys.join(','));
   const end = F.turn('yes', s, 'c1');
@@ -829,7 +831,7 @@ ${q}` }];
   const Ex = require('../src/omniwa/education');
   const askedQ = ['how many years of teaching experience do you have?', 'may i know your current and expected salary?'];
   const turn = async (text, key, history) => (await Ex.reply({ campaignId: 'c1' }, text, { state: { campaignId: 'c1', key, answers: key === 'teaching' ? { name: 'siri', location: 'kukatpally' } : { name: 'siri' }, askedQ }, save: async () => {}, history, sent: [], openJobs: async () => null })).reply;
-  assert.match(await turn("I'm Fresher", 'teaching', []), /What is your current salary/);
+  assert.match(await turn("I'm Fresher", 'teaching', []), /salary are you expecting/); // a fresher has no current salary (founder 2026-12-18)
   const asked = [{ role: 'assistant', content: 'How many years of teaching experience do you have? (Fresher is also fine)' }, { role: 'assistant', content: 'Please send just the city and area (for example: Guntur, Brodipet).' }];
   const r = await turn('kukatpally', 'location', asked);
   assert.match(r, /teaching experience/i, r); assert.doesNotMatch(r, /Okay, noted/);

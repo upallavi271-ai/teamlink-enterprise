@@ -49,7 +49,8 @@ const STEPS = [
   ['location', null, 'Which city are you in now, and which area?', 'Ippudu ee city lo, ee area lo untunnaru?'],
   ['teaching', null, 'How many years of teaching experience do you have? (Fresher is also fine)', 'Mee teaching experience entha? (Fresher ayina parledu)'],
   // founder 2026-12-17: current and expected salary are two questions, never one
-  ['salary', null, 'What is your current salary, monthly or yearly ("none" if you are not working)?', 'Mee current salary entha, monthly aa yearly aa (work cheyakapothe "none" anandi)?'],
+  // a fresher has no current salary (founder 2026-12-18: "fresher annakaa malli current salary radhu"): it is not asked
+  ['salary', (a) => !/\bfresher\b/i.test(a.teaching || ''), 'What is your current salary, monthly or yearly ("none" if you are not working)?', 'Mee current salary entha, monthly aa yearly aa (work cheyakapothe "none" anandi)?'],
   ['expected', null, 'What salary are you expecting? (per month or per year)', 'Meeru entha salary expect chesthunnaru? (monthly / yearly)'],
   ['qualification', null, 'May I know your highest qualification and specialization?', 'Mee highest qualification, specialization enti?'],
   ['phd', hasPhd, 'Is your Ph.D. completed or ongoing, and from which university?', 'Mee Ph.D. complete ayinda, ongoing aa? Ee university?'],
