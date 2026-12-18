@@ -605,8 +605,41 @@ function turnOnce(input, state, campaignId, record) {
 const again = (state) => (state && state.key ? `\n\n${ask(state.key, state.te, state)}` : '');
 
 // a candidate in another department reads "employers", not "colleges" (spec 6.3-6.5)
+// The master instructions (founder 2026-12-18, "AI_Voice_Calling_Agent_with_Master_Instructions"): a wrong number, an application made before, the final status with its
+// reason, and a short summary of what the candidate said, for the recruiter.
+const WRONG_NUMBER = /\b(wrong\s*number|you (have|got) (the )?wrong|not the (right )?(person|candidate)|this is not (my|the) (number|job)|number\s*(tappu|thappu)|nenu\s*(kaadu|kadu)|galat\s*number)\b/i;
+const APPLIED_BEFORE = /\b(already|earlier|before|previously)\b[^.\n]{0,25}\b(appl(ied|ication)|submitted|shared (my )?(resume|profile)|sent (my )?(resume|cv))\b|\b(appl(ied|ication)|submitted)\b[^.\n]{0,25}\b(already|earlier|before|previously)\b|\b(ippatike|munde)\b[^.\n]{0,20}\b(apply|chesanu|pampanu)\b/i;
+const SUMMARY_KEYS = [['name', 'Name'], ['qualification', 'Qualification'], ['teaching', 'Experience'], ['salary', 'Current'], ['expected', 'Expected'], ['location', 'Location'], ['preferred', 'Prefers'], ['notice', 'Notice']];
+const summaryLine = (answers) => SUMMARY_KEYS.map(([k, l]) => (answers && answers[k] ? `${l}: ${String(answers[k]).replace(/\s+/g, ' ').slice(0, 30)}` : '')).filter(Boolean).join(', ');
+/** The final status of this turn, in the words of the script's dispositions. */
+function disposition(r, wrong, dup) {
+  if (wrong) return 'WN - Wrong Number';
+  if (dup) return 'DUP - Duplicate Application';
+  if (r.notInterested) return 'NI - Not Interested';
+  const h = String((r && r.handoff) || '');
+  if (/finished the screening and said no|without a clear yes/i.test(h)) return 'INT - Interested (details not saved)';
+  if (/call the education|asked for a call/i.test(h)) return 'CB - Callback Required';
+  if (/resume later|will send the resume/i.test(h)) return 'FU - Follow-up (resume pending)';
+  if (/arrange an interview|interested/i.test(h)) return 'INT - Interested Candidate';
+  if (/friend or relative/i.test(h)) return 'FU - Follow-up (referral)';
+  return 'HR - Human Recruiter Required';
+}
 function turn(input, state, campaignId, record) {
+  const text = String(input || '').trim();
+  const te0 = TENGLISH.test(text) || !!(state && state.te);
+  if (WRONG_NUMBER.test(text) && !isQuestion(text)) {
+    const s0 = { ...(state || {}), campaignId: campaignId || null, answers: { ...((state && state.answers) || {}) }, key: null, done: true, te: te0 };
+    return { reply: say(te0, 'Sorry for the trouble. We will correct our records. Thank you for your time.', 'Sorry andi, ibbandi kaligindi. Maa records sari chestamu. Mee time ki thanks.'), state: s0, notInterested: true, handoff: 'WN - Wrong Number: this person says it is the wrong number' };
+  }
   const r = turnOnce(input, state, campaignId, record);
+  const dup = !!(r && !r.handoff && APPLIED_BEFORE.test(text) && !isQuestion(text));
+  if (dup) r.handoff = 'An education candidate says they applied before';
+  if (dup) r.reply = `${say(te0, 'Noted, you applied with us earlier. Our team will check that application.', 'Sare andi, mundu apply chesaru ani note chesamu. Maa team aa application check chestundi.')}${r.reply ? `\n\n${r.reply}` : ''}`;
+  if (r && r.handoff && !/^(WN|NI|INT|CB|FU|HR|DUP) - /.test(String(r.handoff || ''))) {
+    const tag = disposition(r, false, dup);
+    const sum = summaryLine(r.state && r.state.answers);
+    r.handoff = `${tag}. ${String(r.handoff).slice(0, 95)}${sum ? ` | ${sum}` : ''}`.slice(0, 200);
+  }
   const dept = r && r.state && r.state.answers && r.state.answers.dept;
   if (dept && r.reply) r.reply = r.reply.replace(/matching colleges/g, 'matching employers').replace(/match ayye colleges/g, 'match ayye employers');
   return r;
