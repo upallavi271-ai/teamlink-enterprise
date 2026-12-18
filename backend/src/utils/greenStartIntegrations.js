@@ -342,10 +342,10 @@ async function waMapView() {
   let workspacesError = null;
   try { const { token } = await signIn(); workspaces = (await workspacesOf(token)).map((w) => ({ id: w.id, name: w.name })); } catch (err) { workspacesError = err.message; }
   return {
-    // verifiedName = the name Meta shows for the number; suggestedName = what a workspace made for it is called (utils/omniWsNames.js)
+    // verifiedName = the name Meta shows for the number; wsName = the name TeamLink gives it (a workspace is named after THIS, founder 2026-12-18); suggestedName = what a workspace made for it is called (utils/omniWsNames.js)
     numbers: nums.map((n) => ({
-      id: n.id, label: n.label, display: n.display, verifiedName: n.verifiedName || '', isDefault: n.isDefault, departments: n.departments,
-      suggestedName: n.departments.length === 1 ? require('./omniWsNames').nameFor({ dept: n.departments[0], meta: n.verifiedName }) : '', // eslint-disable-line global-require
+      id: n.id, label: n.label, wsName: n.label, display: n.display, verifiedName: n.verifiedName || '', isDefault: n.isDefault, departments: n.departments,
+      suggestedName: n.departments.length === 1 ? require('./omniWsNames').nameFor({ dept: n.departments[0], meta: n.label || n.verifiedName }) : '', // eslint-disable-line global-require
       ready: !!(n.cfg && n.cfg.configured && !n.cfg.testMode), problem: n.cfg && !n.cfg.configured ? n.cfg.reason : null,
     })),
     workspaces, workspacesError, map: await readWaMap(),

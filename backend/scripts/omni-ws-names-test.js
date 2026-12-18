@@ -129,6 +129,14 @@ const eq = (n, got, want) => check(n, JSON.stringify(got) === JSON.stringify(wan
     const n3ws = (await readMap()).n3.workspaceId;
     check('C3 two numbers with the same Meta name get "- 2" on the later one, never the same name twice', gs.find((w) => w.id === n3ws).name === 'Nonit Medical Group · Medical dept - 2' && new Set(gs.map((w) => w.name.toLowerCase())).size === gs.length, names());
 
+    // E. the workspace follows the number's TeamLink name (wsName), not Meta's (founder 2026-12-18)
+    nums[0] = { ...num('n1', 'WA Med', 'Medical', 'Nonit Medical Group'), wsName: 'Team Link Medical Consultants' }; calls = [];
+    await D.run({ why: 'team link name', pushChannels: false });
+    check('E1 a workspace is named after the number\'s TeamLink name + department, not Meta\'s', names()['ws-med'] === 'Team Link Medical Consultants · Medical dept', names());
+    await D.run({ why: 'team link name again', pushChannels: false });
+    check('E2 a second run keeps that name', names()['ws-med'] === 'Team Link Medical Consultants · Medical dept', names());
+    nums[0] = num('n1', 'WA Med', 'Medical', 'Nonit Medical Group');
+
     // D. the Meta name changes but Omni-Channel refuses the rename
     nums[3] = num('n4', 'WA Man', 'Manufacturing', 'Nonit Manufacturing Plant'); patchFails = true;
     const r4 = await D.run({ why: 'refused', pushChannels: false });

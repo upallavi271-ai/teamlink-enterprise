@@ -152,8 +152,8 @@ async function run({ why = 'manual', pushChannels = true } = {}) {
         let madeName = '';
         if (!ws) {
           // else a NEW workspace, named after the number's Meta name and its department ("- 2", "- 3" when that name is already taken)
-          madeName = wsNameFor(dept, 1, n.verifiedName);
-          for (let i = 2; sameName(madeName) && i <= 20; i += 1) madeName = wsNameFor(dept, i, n.verifiedName);
+          madeName = wsNameFor(dept, 1, n.wsName || n.verifiedName);
+          for (let i = 2; sameName(madeName) && i <= 20; i += 1) madeName = wsNameFor(dept, i, n.wsName || n.verifiedName);
           if (sameName(madeName)) {
             result.departments.push({ dept: title(dept), number: n.label, state: 'failed', words: `${title(dept)} has too many WhatsApp numbers for Omni-Channel workspaces.` });
             delete map[n.id];

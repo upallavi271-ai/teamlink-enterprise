@@ -65,7 +65,7 @@ async function renameWorkspaces({ plan, wss, call, canon = lower }) {
   const taken = (nm, id) => wss.some((w) => w.id !== id && lower(w.name) === lower(nm));
   for (const p of plan) {
     if (!p || !p.ws || !p.ws.id) continue; // eslint-disable-line no-continue
-    const meta = cleanMeta(p.number && p.number.verifiedName);
+    const meta = cleanMeta(p.number && (p.number.wsName || p.number.verifiedName)); // the number's TeamLink name first (founder 2026-12-18), Meta's name only when it has none
     if (!meta) continue; // eslint-disable-line no-continue -- Meta has not given a name yet: the workspace keeps the name it has
     const cur = String(p.ws.name || '');
     const owned = deptOfName(cur);
