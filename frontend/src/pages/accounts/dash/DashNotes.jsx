@@ -52,13 +52,13 @@ export default function DashNotes() {
   return (
     <section className="acd-sec" id="dash-notes" data-testid="acd-notes">
       <h2>Pending to pay</h2>
-      <p className="acd-q">Type anything with its date and the amount still to pay. When it is paid, click Paid and it leaves this list. It is only a notebook: it is not added to the dashboard figures.</p>
+      <p className="acd-q">Type anything with its date and the amount still to pay. When it is paid, click Paid and it leaves this list. It is not added to the dashboard figures.</p>
       <form onSubmit={save} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', margin: '0 0 10px' }} data-testid="acd-notes-form">
         <label className="small-muted" style={{ display: 'grid', gap: 3 }}>Date (optional)
           <input type="date" value={form.date} onChange={set('date')} aria-label="Date" />
         </label>
-        <label className="small-muted" style={{ display: 'grid', gap: 3, flex: '1 1 260px' }}>Note
-          <input type="text" value={form.text} onChange={set('text')} maxLength={500} placeholder="Type anything…" aria-label="Note" />
+        <label className="small-muted" style={{ display: 'grid', gap: 3, flex: '1 1 260px' }}>Details
+          <input type="text" value={form.text} onChange={set('text')} maxLength={500} placeholder="Type anything…" aria-label="Details" />
         </label>
         <label className="small-muted" style={{ display: 'grid', gap: 3 }}>Pending to pay ₹
           <input type="number" min="0" step="0.01" value={form.pending} onChange={set('pending')} style={{ width: 150 }} aria-label="Pending to pay amount" />
@@ -71,7 +71,7 @@ export default function DashNotes() {
       {pendingList.length > 0 && (
         <div className="tbl-wrap" style={{ maxHeight: 380, overflow: 'auto' }}>
           <table data-testid="acd-notes-table">
-            <thead><tr><th>Date</th><th>Note</th><th style={{ textAlign: 'right' }}>Pending to pay</th><th>Added by</th><th /></tr></thead>
+            <thead><tr><th>Date</th><th>Details</th><th style={{ textAlign: 'right' }}>Pending to pay</th><th>Added by</th><th /></tr></thead>
             <tbody>
               {pendingList.map((n) => (
                 <tr key={n.id}>
@@ -97,7 +97,7 @@ export default function DashNotes() {
           {showPaid && (
             <div className="tbl-wrap" style={{ marginTop: 8, maxHeight: 300, overflow: 'auto' }}>
               <table data-testid="acd-notes-paid">
-                <thead><tr><th>Date</th><th>Note</th><th style={{ textAlign: 'right' }}>Amount</th><th>Paid on</th><th /></tr></thead>
+                <thead><tr><th>Date</th><th>Details</th><th style={{ textAlign: 'right' }}>Amount</th><th>Paid on</th><th /></tr></thead>
                 <tbody>
                   {paidList.map((n) => (
                     <tr key={n.id}>
