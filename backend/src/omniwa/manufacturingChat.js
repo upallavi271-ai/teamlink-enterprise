@@ -296,7 +296,14 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   // "not interested" at the start of the talk: the reason is asked, once
   if (!isQuestion && /not interested|no interest|interest ledu/i.test(t)) { s.asked = 'reason'; s.step = null; say(ASK_REASON); return done(); }
   // the same answer is not sent twice in five minutes: several messages often arrive together
-  const answer = (f) => {
+  // founder 2026-12-18: "who are you / bot or human?" names the person whose team runs the campaign; it stays true: a virtual assistant, never a person
+  const owner = String((conv && conv.ownerName) || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  const answer = (f0) => {
+    const f = f0.id === 'who' && owner ? {
+      id: 'who',
+      en: `I am the virtual assistant of ${owner}'s team at TeamLink Consultants. If you would like to speak to ${owner} directly, tell me a convenient time and they will contact you.`,
+      te: `Nenu TeamLink Consultants virtual assistant ni andi, ${owner} team tho kalisi pani chestunna. ${owner} tho direct ga matladalante meeku convenient time cheppandi, vaaru contact chestaru.`,
+    } : f0;
     if (s.last === f.id && Date.now() - s.lastAt < 300000) say({ en: 'As mentioned above.', te: 'Paina cheppinattu andi.' });
     else say(f);
     s.last = f.id; s.lastAt = Date.now();

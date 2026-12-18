@@ -46,7 +46,7 @@ const chat = () => {
   await c.say('4 years');
   await c.say('steel');
   await c.say('Area Sales Executive');
-  assert.match((await c.say('who are you?')).reply, /automated assistant/);
+  assert.match((await c.say('who are you?')).reply, /virtual assistant/);
   assert.match((await c.say('May I know who is this')).reply, /As mentioned above[\s\S]*dealers/);
   assert.match((await c.say('Are you there?')).reply, /I'm here[\s\S]*dealers/);
   assert.match((await c.say('why are you asking this many times?')).reply, /Sorry for repeating/);
@@ -109,6 +109,12 @@ const chat = () => {
   for (const [q2, want] of asks) { const d = chat(); await d.say('English'); const got = await d.say(q2); assert.match(got.reply, want, q2); assert.ok(!got.ctx.notInterested, q2); }
   c = chat(); await c.say('English');
   assert.match((await c.say('I only want commission basis work')).reply, /full-time/);
+
+  // the campaign person's name; never "bot", never "human"
+  let st = {};
+  const named = await M.reply({ ownerName: 'Sravanthi' }, 'are you a bot or human?', { state: st, save: async () => {} });
+  assert.match(named.reply, /virtual assistant of Sravanthi's team/);
+  assert.ok(!/\b(i am|i'm) (a )?(human|person|bot)\b/i.test(named.reply), named.reply);
 
   // only manufacturing numbers, only this job, only while it is open
   const prisma = (status) => ({ requirement: { findUnique: async () => ({ status }) } });
