@@ -19,6 +19,7 @@ import ClientTable from './accounts/dash/ClientTable.jsx';
 import { flatInvoices } from './accounts/dash/Drill.jsx';
 import MoreTools from './accounts/dash/MoreTools.jsx';
 import HandLoanSection from './accounts/dash/HandLoanSection.jsx';
+import DashNotes from './accounts/dash/DashNotes.jsx';
 import DashboardExport from '../components/dashboard/DashboardExport.jsx';
 // Profit & Loss + forecast (founder 2026-11-25: "profit & loss button dashboard lo ivvu"): the same screen as Accounts > Reports > Profit & Loss
 import ProfitLoss from './reports/ProfitLoss.jsx';
@@ -138,6 +139,7 @@ export default function AccountsDashboard() {
             <div style={{ opacity: loading ? 0.6 : 1, transition: 'opacity .15s' }}>
               <Summary s={data.summary} from={isAllTime(f.period) ? '' : f.period.from} to={isAllTime(f.period) ? '' : f.period.to} peopleFilter={data.peopleFilter} invoices={flatInvoices(data.clients)} bills={data.office.rows} />
               <PayoutApprovals />
+              <DashNotes />
               <HandLoanSection />
               <ProofReminder proof={data.proof} filters={serverFilters} onChanged={() => changed(false)} flash={flash} />
               {data.joinings && <Joinings j={data.joinings} />}
