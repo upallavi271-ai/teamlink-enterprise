@@ -909,6 +909,29 @@ ${q}` }];
   assert.match(await ask('which company?'), /once your profile is shortlisted/);
   assert.equal(R.payOf({ salary: '₹30000L - ₹40000L', salaryType: 'Monthly' }), '₹30000 - ₹40000 per month');
 }
+// founder 2026-12-18: a LATE answer goes to the earlier question that was left blank
+{
+  const F = require('../src/omniwa/educationFlow');
+  const base = { name: 'A B', location: 'Guntur', teaching: '3 years', salary: '30000 per month' };
+  let r = F.turn('45000', { campaignId: 'c1', key: 'qualification', answers: { ...base, expected: '' } }, 'c1');
+  assert.strictEqual(r.state.answers.expected, '45000 (per month)');
+  assert.match(r.reply, /expected salary/);
+  assert.strictEqual(r.state.key, 'qualification');
+  assert.match(r.reply, /qualif|degree/i);
+  r = F.turn('45k expected', { campaignId: 'c1', key: 'qualification', answers: { ...base, expected: '', salary: '' } }, 'c1');
+  assert.strictEqual(r.state.answers.expected, '45k expected (per month)');
+  // both blank: still asked which one
+  r = F.turn('45000', { campaignId: 'c1', key: 'qualification', answers: { ...base, expected: '', salary: '' } }, 'c1');
+  assert.match(r.reply, /current salary or the salary you expect/);
+  // a place sent late goes to the location that was left blank, not to the open teaching question
+  r = F.turn('Vijayawada', { campaignId: 'c1', key: 'teaching', answers: { name: 'A B', location: '' } }, 'c1');
+  assert.strictEqual(r.state.answers.location, 'Vijayawada');
+  assert.strictEqual(r.state.key, 'teaching');
+  // an answer that fits the open question stays that answer
+  r = F.turn('M.Tech CSE', { campaignId: 'c1', key: 'qualification', answers: { ...base, expected: '' } }, 'c1');
+  assert.strictEqual(r.state.answers.qualification, 'M.Tech CSE');
+}
+
 // founder 2026-12-18: "this month" as the notice period names the month and asks the date
 {
   const F = require('../src/omniwa/educationFlow');

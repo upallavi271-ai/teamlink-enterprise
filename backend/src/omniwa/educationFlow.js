@@ -223,6 +223,33 @@ const VOLUNTEERED = [
  * One turn. state: { campaignId, key, answers, declined, done } (or empty). null = the ordinary answering takes this message (a question, or a chat that has not
  * started). Otherwise { reply, state, handoff?, notInterested? }.
  */
+const LATE_LABEL = { salary: ['current salary', 'Current salary'], expected: ['expected salary', 'Expected salary'], location: ['current location', 'Current location'], preferred: ['preferred location', 'Preferred location'], teaching: ['teaching experience', 'Teaching experience'], qualification: ['qualification', 'Qualification'], passing: ['passing year and percentage', 'Passing year, percentage'], notice: ['notice period', 'Notice period'], joining: ['joining time', 'Joining time'] };
+const LATE_KEYS = Object.keys(LATE_LABEL);
+const SAYS_EXPECT = /expect|kavali|kosam/i;
+const SAYS_CURRENT = /current|present|drawing|ippud|ippati/i;
+/** A figure with its period when the text shows it (thousands = monthly, lakhs = yearly). */
+const lateValue = (key, t) => {
+  if (key !== 'salary' && key !== 'expected') return String(t).trim().slice(0, 300);
+  const period = /month|annum|annual|year|\byrs?\b|lpa|\bp\.?\s?[ma]\b|\bctc\b|nela|samvatsar/i.test(t) ? '' : /lakh|\blacs?\b|\d\s*l\b|\d,\d{2},\d{3}|\d{6,}/i.test(t) ? ' (per year)' : /\d\s*k\b|thousand|\bvelu\b|(?<![\d,.])\d{1,2},?\d{3}(?![\d,])/i.test(t) ? ' (per month)' : '';
+  return `${String(t).trim().slice(0, 280)}${period}`;
+};
+/** The earlier question this text answers, while another one (`asked`) is open; null when it is not one. */
+function lateKey(t, asked, answers) {
+  const v = String(t).trim();
+  const blank = LATE_KEYS.filter((k) => k !== asked && answers[k] === '');
+  // an amount: the earlier salary question that was left blank; with both (or none) blank, or the open one being a salary, the old "current or expected?" stays
+  const bare = v.replace(/\b(my|is|am|i|expecting|expected|expect|current|presently|present|salary|drawing|now|please|rs|inr|per|month|monthly)\b/gi, ' ').replace(/[:=,.\s]+/g, ' ').trim();
+  if (isMoney(bare) && !['salary', 'expected', 'passing', 'ratification', 'research', 'ug'].includes(asked)) {
+    if (SAYS_EXPECT.test(v) !== SAYS_CURRENT.test(v) && blank.includes(SAYS_EXPECT.test(v) ? 'expected' : 'salary')) return SAYS_EXPECT.test(v) ? 'expected' : 'salary';
+    const money = blank.filter((k) => k === 'salary' || k === 'expected');
+    return money.length === 1 ? money[0] : null;
+  }
+  if (isMoney(bare) || MAIL_ONLY.test(v) || YEARS_ONLY.test(v) || SCORE_ONLY.test(v) || Answers.isNoise(v) || Answers.isFiller(v)) return null;
+  if (Answers.check(asked, v)) return null; // it fits the open question: it is that answer
+  for (const k of blank.filter((x) => x !== 'salary' && x !== 'expected').reverse()) if (Answers.check(k, v)) return k;
+  return null;
+}
+
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 /** The name of this month in India (or the next one). */
 const monthName = (plus = 0) => MONTH_NAMES[(new Date(Date.now() + 19800000).getUTCMonth() + plus) % 12];
@@ -428,6 +455,15 @@ function turnOnce(input, state, campaignId, record) {
     const whatTe = asked === 'notice' ? 'mee last working day' : 'join avvagalaru';
     s.monthAsked = true;
     return { reply: say(te, `Which date in ${month} ${what}? (for example 25 ${month})`, `${month} lo ye date ki ${whatTe}? (example: 25 ${month})`), state: { ...s, monthAsk: { key: asked, v: t.slice(0, 80), month } } };
+  }
+  // a LATE answer (founder 2026-12-18: "previous question ki answer istey AI teesukovatledhu"): a question asked earlier was left blank, another one is open now, and what they send
+  // fits the earlier one and not the open one. It is kept under the earlier question and the open question is asked again.
+  if (asked && asked !== 'interview' && asked !== 'consent' && asked !== 'resume' && !s.unitAsked) {
+    const late = lateKey(t, asked, s.answers);
+    if (late) {
+      s.answers[late] = lateValue(late, t);
+      return { reply: `${say(te, `Noted as your ${LATE_LABEL[late][0]}.`, `${LATE_LABEL[late][1]} ga note chesamu andi.`)} ${owed()}`.trim(), state: s };
+    }
   }
   // we asked "current or expected?" about a bare amount
   if (s.moneyAsk) {
