@@ -628,6 +628,12 @@ function disposition(r, wrong, dup) {
 function turn(input, state, campaignId, record) {
   const text = String(input || '').trim();
   const te0 = TENGLISH.test(text) || !!(state && state.te);
+  // an emoji is never an answer (founder 2026-12-18: a thumbs-up became the name, the city, the experience): the open question is asked again in words.
+  // A thumbs-up to "are these details correct?" or "may we save them?" is a Yes, as before.
+  if (state && state.key && text && !/[\p{L}\p{N}]/u.test(text) && !['confirm', 'consent', 'resume'].includes(state.key)) {
+    const s1 = { ...state, answers: { ...(state.answers || {}) }, te: te0 };
+    return { reply: `${say(te0, 'Please type your answer in words so that I can note it correctly.', 'Mee answer ni words lo type cheyyandi, appudu correct ga note chestanu.')}\n\n${ask(s1.key, te0, s1)}`, state: s1 };
+  }
   if (WRONG_NUMBER.test(text) && !isQuestion(text)) {
     const s0 = { ...(state || {}), campaignId: campaignId || null, answers: { ...((state && state.answers) || {}) }, key: null, done: true, te: te0 };
     return { reply: say(te0, 'Sorry for the trouble. We will correct our records. Thank you for your time.', 'Sorry andi, ibbandi kaligindi. Maa records sari chestamu. Mee time ki thanks.'), state: s0, notInterested: true, handoff: 'WN - Wrong Number: this person says it is the wrong number' };

@@ -15,8 +15,10 @@ const SHORT_OK = /^\W*(yes|yeah|yep|ya|no|nope|ok+|okay|sare|sari|avunu|ledu|hi+
 function junk(input, earlier = []) {
   const t = norm(input);
   if (!t) return null;
-  // only emoji or marks, nothing to answer (founder 2026-12-18: 😂😂😂 got "Okay. Do you have any other doubts?" again and again); a thumbs-up, folded hands or tick is still a reply
-  if (!/[\p{L}\p{N}]/u.test(t) && !/^[\s👍🙏✅👌🤝]+$/u.test(t)) return 'noise';
+  // only emoji or marks: the first one is answered (the open question is asked again in words); one after another get no reply (founder 2026-12-18: 😂😂😂 was answered again and
+  // again). A thumbs-up, folded hands or tick is a yes and is always answered.
+  const NO_TEXT = (x) => !/[\p{L}\p{N}]/u.test(String(x || ''));
+  if (NO_TEXT(t) && !/^[\s👍🙏✅👌🤝]+$/u.test(t) && earlier.some((e) => e && NO_TEXT(e) && !/^[\s👍🙏✅👌🤝]+$/u.test(String(e)))) return 'noise';
   // a link that is not a resume / profile / meeting page: with bait words, or nearly nothing else in the message
   if (LINK.test(t) && !FINE.test(t) && (BAIT.test(t) || WORDS(t) <= 6)) return 'fraud';
   // the same message again (a forward, an auto-reply, one sent over and over). "yes", "ok", "hi" repeated are answered as before.

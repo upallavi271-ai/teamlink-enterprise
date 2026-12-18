@@ -74,7 +74,7 @@ E.reply = async (...a) => { const o = await withFooter(...a); return o && o.repl
     assert.equal(junk('You have won a lottery, click here http://bit.ly/abc'), 'fraud');
     assert.equal(junk('my profile https://linkedin.com/in/x'), null);
     // founder 2026-12-18: only emoji gets no reply; a thumbs-up still does
-    assert.equal(junk('😂😂😂'), 'noise'); assert.equal(junk('👍'), null); assert.equal(junk('yes'), null);
+    assert.equal(junk('😂😂😂'), null); assert.equal(junk('😂😂😂', ['😂']), 'noise'); assert.equal(junk('👍'), null); assert.equal(junk('yes'), null);
     const fwd = 'Thank you for contacting us. We will get back to you soon.';
     assert.equal(junk(fwd, [fwd]), 'repeat'); assert.equal(junk('yes', ['yes']), null);
     // founder 2026-12-18: a bare unknown link, and a message sent over and over, get no reply; a resume link and a place name repeated stay answered
