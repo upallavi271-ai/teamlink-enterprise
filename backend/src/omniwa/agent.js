@@ -260,7 +260,8 @@ async function sendText(conv, text, { user = null, ai: byAi = true } = {}) {
   if (await isBlocked(conv.e164)) return { ok: false, code: 'OPTED_OUT', error: 'This person asked us to stop. Nothing can be sent.' };
   if (!(await windowOpen(conv))) return { ok: false, code: 'OUTSIDE_24H', error: 'More than 24 hours since their last message: only an approved template can go now.' };
   const actor = user ? user.id : conv.ownerUserId || null;
-  const name = user ? user.name : AI_NAME;
+  // founder 2026-12-18: a message the chatbot sends carries the name of the person who ran the campaign ("Ravi (AI chatbot)"); no owner = "AI assistant"
+  const name = user ? user.name : (byAi && conv.ownerName ? `${String(conv.ownerName).slice(0, 60)} (AI chatbot)` : AI_NAME);
   const res = await require('../utils/messaging').send('WhatsApp', { // eslint-disable-line global-require
     to: `+${conv.e164}`, kind: 'text', text: body, vars: [body], actorUserId: actor, ...(conv.numberId ? { numberId: conv.numberId, automatic: true } : {}),
     meta: { purpose: byAi ? 'ai_agent' : 'chat', template: byAi ? AI_NAME : 'Chat', personName: conv.name, audience: conv.candidateId ? 'candidates' : undefined, personId: conv.candidateId || undefined },
