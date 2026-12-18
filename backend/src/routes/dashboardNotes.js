@@ -22,13 +22,16 @@ router.use(requireProduct('accounts'));
 router.use(requirePerm('accounts', 'accounts', 'Accounts Dashboard', 'view'));
 
 const parse = (row) => { try { const v = JSON.parse(row.value); return Array.isArray(v) ? v : []; } catch { return []; } };
-const sorted = (list) => [...list].sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.createdAt).localeCompare(String(a.createdAt)));
+// an entry with no date sorts by the day it was added
+const dayOf = (n) => String(n.date || n.createdAt || '').slice(0, 10);
+const sorted = (list) => [...list].sort((a, b) => dayOf(b).localeCompare(dayOf(a)) || String(b.createdAt).localeCompare(String(a.createdAt)));
 const who = (req) => (req.user && (req.user.name || req.user.email)) || 'Unknown';
 
 function clean(body) {
   const b = body || {};
+  // the date is optional (founder: "date petakaa poyinaa tisukovali")
   const date = String(b.date || '').slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return { error: 'Pick the date.' };
+  if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`)))) return { error: 'That date is not valid.' };
   const text = String(b.text || '').trim().slice(0, 500);
   const num = (v) => {
     if (v === '' || v == null) return { v: null };

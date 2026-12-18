@@ -7,7 +7,8 @@ import { money2, todayIso } from '../../invoices/invFormat';
 
 const EMPTY = () => ({ date: todayIso(), text: '', pending: '' });
 const dayName = (d) => {
-  const k = String(d).slice(0, 10);
+  const k = String(d || '').slice(0, 10);
+  if (!k) return '—';
   const M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return /^\d{4}-\d{2}-\d{2}$/.test(k) ? `${k.slice(8, 10)} ${M[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}` : k;
 };
@@ -41,7 +42,7 @@ export default function DashNotes() {
     if (!window.confirm(`Delete this entry (${dayName(n.date)}${n.text ? `: ${n.text.slice(0, 40)}` : ''})? This cannot be undone.`)) return;
     try { await api.delete(`/dashboard-notes/${n.id}`); if (editId === n.id) { setEditId(''); setForm(EMPTY()); } await load(); } catch (err) { setMsg(err.response?.data?.error || 'Could not delete.'); }
   }
-  const edit = (n) => { setEditId(n.id); setForm({ date: n.date, text: n.text || '', pending: n.pending ?? '' }); };
+  const edit = (n) => { setEditId(n.id); setForm({ date: n.date || '', text: n.text || '', pending: n.pending ?? '' }); };
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const pendingList = (notes || []).filter((n) => !n.paidOn);
@@ -53,8 +54,8 @@ export default function DashNotes() {
       <h2>Pending to pay</h2>
       <p className="acd-q">Type anything with its date and the amount still to pay. When it is paid, click Paid and it leaves this list. It is only a notebook: it is not added to the dashboard figures.</p>
       <form onSubmit={save} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', margin: '0 0 10px' }} data-testid="acd-notes-form">
-        <label className="small-muted" style={{ display: 'grid', gap: 3 }}>Date
-          <input type="date" value={form.date} onChange={set('date')} aria-label="Date" required />
+        <label className="small-muted" style={{ display: 'grid', gap: 3 }}>Date (optional)
+          <input type="date" value={form.date} onChange={set('date')} aria-label="Date" />
         </label>
         <label className="small-muted" style={{ display: 'grid', gap: 3, flex: '1 1 260px' }}>Note
           <input type="text" value={form.text} onChange={set('text')} maxLength={500} placeholder="Type anything…" aria-label="Note" />
