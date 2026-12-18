@@ -488,8 +488,12 @@ async function askModel(conv, cfg, input) {
     return { ctx, calls, reply: 'Work from home is not mentioned for this job. Our recruiter will confirm it and get back to you.', again: await again(), written: true };
   }
   if (((!job.available && !picked) || asksOther) && !answering && !ourJobAsked) {
+    const before = (JSON.parse(conv.collected || '{}').jobChoices || []).join(',');
     const found = await T.offerJobs(conv, input).catch(() => ({ searched: false, jobs: [] }));
-    if (found.jobs.length) return { ctx, calls, reply: T.jobListText(found.jobs, found.total), written: true };
+    if (found.jobs.length) {
+      const same = before && before === (JSON.parse(conv.collected || '{}').jobChoices || []).join(',');
+      return { ctx, calls, reply: same ? T.sameJobsText(found.jobs, found.total) : T.jobListText(found.jobs, found.total), written: true };
+    }
     if (found.searched && T.askedAboutJob(input)) return { ctx, calls, reply: T.NO_MATCH_TEXT, written: true }; // "sounds good" asks for no job: that is the model's
     if (!conv.promoAt && T.mentionsJobs(input)) return { ctx, calls, reply: T.GREETING_TEXT, written: true }; // "any jobs?" names no work to search for: ask which
   }

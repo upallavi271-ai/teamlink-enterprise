@@ -151,7 +151,7 @@ E.reply = async (...a) => { const o = await withFooter(...a); return o && o.repl
   assert.match(me.reply, /virtual assistant of Sneha's team/); assert.match(me.reply, /full name/);
   const botQ = (await E.reply({ ownerName: 'Sravanthi' }, 'are you a bot or human?', { model, history: [], job, openJobs: async () => null })).reply;
   assert.match(botQ, /virtual assistant of Sravanthi's team/); assert.ok(!/\b(i am|i'm) (a )?(human|person|real)/i.test(botQ), botQ);
-  { const T = require('../src/omniwa/tools'); assert.ok(T.asksWfh('there is any possible for work from home') && !T.asksWfh('what is the salary'));
+  { const T = require('../src/omniwa/tools'); const l = T.sameJobsText([{ number: 1, title: 'Hardware Engineer', location: 'Hyderabad' }], 1); assert.match(l, /only jobs open right now/); assert.match(l, /1\. Hardware Engineer - Hyderabad/); assert.ok(T.asksWfh('there is any possible for work from home') && !T.asksWfh('what is the salary'));
     assert.match(T.wfhAnswer({ location: 'Hyderabad (Onsite)' }).text, /^No, work from home is not available/); assert.match(T.wfhAnswer({ workMode: 'Remote' }).text, /^Yes/); assert.ok(T.wfhAnswer({ location: 'Pune' }).missing); }
   assert.match(E.identityReply('may i know your name', 'Sravanthi'), /virtual assistant of Sravanthi's team/); assert.match(E.identityReply('name', 'Sravanthi'), /Sravanthi/);
   assert.equal(E.identityReply('may i know your name', ''), null); assert.equal(E.identityReply('what is the salary', 'Sravanthi'), null);
