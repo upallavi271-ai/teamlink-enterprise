@@ -11,8 +11,14 @@ async function send(conv, cfg, messageId) {
   try {
     if (!cfg.enabled || !messageId || !String(messageId).startsWith('wamid')) return false;
     if (conv.mode !== 'ai' && conv.mode != null) return false;
-    if (conv.state === 'stopped' || (cfg.testNumbers.length && !cfg.testNumbers.includes(conv.e164))) return false;
-    if (!(await require('./education').isEducationNumber(conv.numberId))) return false;
+    if (conv.state === 'stopped') return false;
+    if (await require('./education').isEducationNumber(conv.numberId)) {
+      if (cfg.testNumbers.length && !cfg.testNumbers.includes(conv.e164)) return false;
+    } else {
+      // founder 2026-12-18: "typing..." was not shown on the Manufacturing number: it shows there too, for the phones the bot answers (omniwa/manufacturingChat.js)
+      const M = require('./manufacturingChat');
+      if (!(await M.handles(conv)) || !(await M.allowed(conv))) return false;
+    }
     if ((await require('./config').forNumber(cfg, conv.numberId)).numberOff) return false;
     const W = require('../utils/whatsappCloud');
     const r = await W.route({ numberId: conv.numberId, automatic: true });
