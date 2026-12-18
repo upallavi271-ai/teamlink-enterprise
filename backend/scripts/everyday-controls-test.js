@@ -116,7 +116,9 @@ const KEYS = ['expense.rules', 'requests.oldDates', 'promotion.rules', 'shift.re
     await t('old dates: no limit until set; then a limit and a reason, the Super Admin excepted', async () => {
       const send = (who, back, reason) => call(who, 'POST', '/attendance/regularizations', { date: ymd(now - back * DAY), requestedCheckIn: '09:30', requestedCheckOut: '18:00', reason });
       const clean = async (r) => { if (r.data && r.data.id) made.other.push(['attendanceRegularization', r.data.id]); return r; };
-      assert.strictEqual((await clean(await send('ann', 40, ''))).status, 201);
+      // since 2026-12-18 every correction must be asked within 2 working days (utils/regularizationPolicy.js), with a proper reason: that is stricter than any old-date limit
+      const wide = await clean(await send('ann', 40, 'ZZ forgot to punch at the gate'));
+      assert.ok(wide.status === 400 && wide.data.code === 'WINDOW', `${wide.status} ${wide.data.error || ''}`);
       await refused(403, 'hr', 'PUT', '/hr-controls/old-date-rules', { correctionDaysBack: 5 });
       await refused(400, 'boss', 'PUT', '/hr-controls/old-date-rules', { correctionDaysBack: -2 });
       await good('boss', 'PUT', '/hr-controls/old-date-rules', { correctionDaysBack: 30, leaveDaysBack: 30, reasonAfterDays: 7 });
@@ -125,8 +127,9 @@ const KEYS = ['expense.rules', 'requests.oldDates', 'promotion.rules', 'shift.re
       assert.strictEqual(far.data.code, 'OLD_DATE');
       const noWhy = await clean(await send('ann', 12, ''));
       assert.ok(noWhy.status === 400 && /Write the reason/.test(noWhy.data.error), noWhy.data.error);
-      assert.strictEqual((await clean(await send('ann', 12, 'ZZ forgot'))).status, 201);
-      assert.strictEqual((await clean(await send('ann', 2, ''))).status, 201);
+      const past = await clean(await send('ann', 12, 'ZZ forgot to punch at the gate'));
+      assert.ok(past.status === 400 && past.data.code === 'WINDOW', 'with a reason it gets past the old-date rule and meets the 2-working-day rule');
+      assert.strictEqual((await clean(await send('ann', 1, 'ZZ forgot to punch out'))).status, 201);
       const leave = await call('ann', 'POST', '/leave', { type: 'Casual Leave', fromDate: ymd(now - 45 * DAY), toDate: ymd(now - 45 * DAY), reason: 'ZZ old' });
       assert.strictEqual(leave.data.code, 'OLD_DATE', `${leave.status} ${leave.data.error || ''}`);
     });

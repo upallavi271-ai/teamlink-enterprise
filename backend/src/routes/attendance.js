@@ -12,6 +12,7 @@ const {
 const { toCsv, toXlsx } = require('../utils/tabularExport');
 const { notifyDataIo } = require('../utils/dataIoNotify');
 const chain = require('../utils/chainRoute');
+const RP = require('../utils/regularizationPolicy'); // how many corrections a month, who approves each, the 2-working-day window, a proper reason (founder 2026-12-18)
 const { withoutSystemAccounts, systemRequesterError } = require('../utils/systemAccounts');
 const { hrStatusOf } = require('../utils/hrStatus');
 const {
@@ -458,23 +459,36 @@ router.get('/regularizations', async (req, res) => {
   const regularizations = await prisma.attendanceRegularization.findMany({ where, include: { employee: true }, orderBy: { createdAt: 'desc' } });
   // Each row carries its own chain summary, so the list can say WHO IT IS
   // WAITING ON instead of a bare "Pending".
-  res.json((await chain.decorate(WF_REG, regularizations)).map(withWorkDetails));
+  // `multi`: it needs more than the TL (the 3rd correction of a pay month and later): the screen then does not offer Internal HR a jump over the steps.
+  res.json((await chain.decorate(WF_REG, regularizations)).map(withWorkDetails).map((x) => ({ ...x, multi: RP.isMulti(x.monthNo) })));
+});
+
+// What the form says before it is sent (founder 2026-12-18): which correction of the pay month this would be ("your 3rd this month"), who has to approve,
+// and whether the day is still inside the 2-working-day window. GET /attendance/regularizations/policy?date=YYYY-MM-DD
+router.get('/regularizations/policy', async (req, res) => {
+  const own = await ownEmployee(req);
+  if (!own) return res.status(404).json({ error: 'No employee record linked to this account' });
+  const out = await RP.describe({ user: req.user, employee: own, date: req.query.date });
+  if (out.error) return res.status(out.error.status).json(out.error.body);
+  res.json(out);
 });
 
 router.post('/regularizations', async (req, res) => {
-  const { date, requestedCheckIn, requestedCheckOut, reason } = req.body;
   const own = await prisma.employee.findUnique({ where: { userId: req.user.id } });
   if (!own) return res.status(404).json({ error: 'No employee record linked to this account' });
   { const sys = await systemRequesterError(own, 'attendance regularization'); if (sys) return res.status(403).json({ error: sys }); }
-  if (!date) return res.status(400).json({ error: 'date is required' });
-  { const old = await require('../utils/everydayControls').oldDateRefusal(req.user, 'correction', date, reason); if (old) return res.status(400).json({ error: old, code: 'OLD_DATE' }); } // no limit until set
-  const regularization = await prisma.attendanceRegularization.create({ data: { employeeId: own.id, date, requestedCheckIn, requestedCheckOut, reason } });
-  await logAudit({ userId: req.user.id, action: 'Attendance regularization requested', entity: 'AttendanceRegularization', entityId: regularization.id });
-  // The chain goes down with the request. If the ladder has no rung above
-  // whoever raised it, raise() comes back not pending and the request simply
+  if (!req.body.date) return res.status(400).json({ error: 'date is required' });
+  { const old = await require('../utils/everydayControls').oldDateRefusal(req.user, 'correction', req.body.date, req.body.reason); if (old) return res.status(400).json({ error: old, code: 'OLD_DATE' }); } // no limit until set
+  // THE POLICY (founder 2026-12-18): the day, the time(s) and a proper reason; asked within 2 working days; and which correction of the pay month this is.
+  const checked = await RP.assess({ user: req.user, employee: own, body: req.body });
+  if (checked.error) return res.status(checked.error.status).json(checked.error.body);
+  const regularization = await prisma.attendanceRegularization.create({ data: { employeeId: own.id, ...checked.values, monthNo: checked.monthNo } });
+  await logAudit({ userId: req.user.id, action: 'Attendance regularization requested', entity: 'AttendanceRegularization', entityId: regularization.id, toValue: `${RP.ordinal(checked.monthNo)} this month` });
+  // The chain goes down with the request: the 1st and 2nd by the TL alone, the 3rd by TL then HR, the 4th and later also the Super Admin (RP.BANDS).
+  // If the ladder has no rung above whoever raised it, raise() comes back not pending and the request simply
   // waits for a decision the way it always did.
-  const started = await chain.raise(WF_REG, { recordId: regularization.id, employee: own });
-  // HRMS item 2: the first approver hears at once (bell + email). Additive; never blocks the request.
+  const started = await chain.raise(WF_REG, { recordId: regularization.id, employee: own, gate: checked.band.gate });
+  // HRMS item 2: the first approver hears at once (bell + email), with the day, the time(s) and the reason. Additive; never blocks the request.
   require('../utils/hrmsNotify').regularizationRaised({ reg: regularization, employee: own }).catch((e) => console.error('[attendance] notify approver failed', e.message));
   res.status(201).json({ ...regularization, workflow: started.summary });
 });
@@ -498,8 +512,10 @@ router.patch('/regularizations/:id/decision', requirePerm(null, 'hrms', 'Attenda
 
   // A request raised before the chain shipped gets one now, so it climbs the
   // ladder rather than being decided in a single click.
-  await chain.ensure(WF_REG, { recordId: existing.id, employee: existing.employee, open: true });
-  const step = await chain.decide(WF_REG, existing.id, req.user, { decision: status, note: req.body.reason || req.body.rejectReason });
+  // From the 3rd correction of a month the request needs more than the TL: Internal HR cannot jump over the TL / HR / Super Admin steps (RP.isMulti).
+  const multi = RP.isMulti(existing.monthNo);
+  await chain.ensure(WF_REG, { recordId: existing.id, employee: existing.employee, open: true, gate: multi ? RP.bandFor(existing.monthNo).gate : null });
+  const step = await chain.decide(WF_REG, existing.id, req.user, { decision: status, note: req.body.reason || req.body.rejectReason, multi });
   if (step.error) return res.status(step.error.status).json(step.error.body);
 
   // STILL CLIMBING — nothing is written to the attendance record and the
@@ -513,6 +529,11 @@ router.patch('/regularizations/:id/decision', requirePerm(null, 'hrms', 'Attenda
       fromValue: step.result.level,
       toValue: step.result.nextLevel || step.result.outcome,
     });
+    // a correction that needs several people: the next one (HR after the TL, the Super Admin after HR) hears now, with the same details
+    const nextUserId = step.view && step.view.currentOwner && step.view.currentOwner.userId;
+    if (multi && status === 'Approved' && nextUserId) {
+      require('../utils/hrmsNotify').regularizationRaised({ reg: existing, employee: existing.employee, toUserId: nextUserId }).catch((e) => console.error('[attendance] notify next approver failed', e.message));
+    }
     return res.json(withWorkDetails({ ...existing, status: 'Pending', workflow: step.view }));
   }
   const regularization = await prisma.attendanceRegularization.update({ where: { id: req.params.id }, data: { status, decidedAt: new Date() } });

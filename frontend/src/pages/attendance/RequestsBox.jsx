@@ -19,7 +19,7 @@ import { Panel } from '../../components/proto.jsx';
 import { can, isSuperAdmin } from '../../permissions';
 import { TellWhyDialog } from './LatePermission.jsx';
 import LateCounts from './LateCounts.jsx';
-import RequestHistory, { historyRows, RegularizeDayDialog, KIND_SAY, KIND_TONE } from './RequestHistory.jsx';
+import RequestHistory, { historyRows, RegularizeDayDialog, KIND_SAY, KIND_TONE, ordinal } from './RequestHistory.jsx';
 import './late-permission.css';
 
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -72,8 +72,9 @@ export default function RequestsBox({ isHR, canDecide, want }) {
   const own = (r) => !!r.employee?.userId && r.employee.userId === user?.id;
   const open = (r) => canDecide && r.status === 'Pending' && !own(r);
   const myTurn = (r) => open(r) && r.ownerUserId === user?.id;
-  // the Super Admin (and Internal HR) may decide a request that is waiting on someone else (the server checks it)
-  const mayDecide = (r) => myTurn(r) || (open(r) && (isSuperAdmin(user) || !!user?.internalHr));
+  // the Super Admin (and Internal HR) may decide a request that is waiting on someone else (the server checks it) - except that Internal HR does not jump
+  // over the steps of a correction that needs the TL and HR (and the Super Admin): the 3rd of a month and later (founder 2026-12-18)
+  const mayDecide = (r) => myTurn(r) || (open(r) && (isSuperAdmin(user) || (!!user?.internalHr && !r.multi)));
   // own requests; HR / TL may also cancel a late coming or early logout they added for somebody, or one that is not theirs to decide
   const mayCancel = (r) => r.status === 'Pending' && (own(r) || (r.kind !== 'reg' && canDecide && isHR && (!mayDecide(r) || r.appliedBy === user?.name)));
 
@@ -190,7 +191,7 @@ export default function RequestsBox({ isHR, canDecide, want }) {
                     <tr key={r.key}>
                       {mine.length > 0 && <td>{myTurn(r) && <input type="checkbox" aria-label="Tick" checked={ticked.includes(r.key)} onChange={(e) => setTicked((t) => (e.target.checked ? [...t, r.key] : t.filter((x) => x !== r.key)))} />}</td>}
                       {seesOthers && <td><b>{r.employee?.name || '—'}</b><EmployeeStatusTag employee={r.employee} /><div className="small-muted">{r.employee?.employeeCode}{r.employee?.department ? ` · ${r.employee.department}` : ''}</div></td>}
-                      <td><span className={`lp-chip tone-${KIND_TONE[r.kind]}`}>{KIND_SAY[r.kind]}</span></td>
+                      <td><span className={`lp-chip tone-${KIND_TONE[r.kind]}`}>{KIND_SAY[r.kind]}</span>{r.monthNo ? <div className="small-muted">{ordinal(r.monthNo)} this month</div> : null}</td>
                       <td style={{ whiteSpace: 'nowrap' }}>{dayName(r.date)}<div className="small-muted">{r.asked}</div></td>
                       <td className="cell-muted">
                         {r.reason || '—'}
@@ -202,6 +203,7 @@ export default function RequestsBox({ isHR, canDecide, want }) {
                         {mayDecide(r) && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => { setRejecting([r]); setWhy(''); }}>Reject</button>}{' '}
                         {mayCancel(r) && <button type="button" className="btn btn-sm" onClick={() => cancel(r)}>Cancel request</button>}
                         {!mayDecide(r) && r.waitingOn ? <div className="small-muted">With {r.waitingOn}</div> : null}
+                        {r.chainText ? <div className="small-muted" title="Everyone who has to approve, in order">{r.chainText}</div> : null}
                       </td>
                     </tr>
                   ))}
@@ -288,7 +290,7 @@ function ApplyPopup({ kind, isHR, canDecide, userId, onPick, onClose, onOpen }) 
         <div className="lp-picks">
           {choice('late', 'Late coming', 'You came late, or will come late')}
           {choice('early', 'Early logout', 'You left early, or will leave early')}
-          {choice('reg', 'Regularization', 'A check-in or check-out time is wrong or missing')}
+          {choice('reg', 'Regularization', 'A check-in or check-out is missing or wrong (ask within 2 working days)')}
         </div>
       </Modal>
     );

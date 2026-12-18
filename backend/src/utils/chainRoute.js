@@ -56,13 +56,14 @@ async function hasChain(wf, recordId) {
 // nobody configured — and the caller applies the effect immediately, exactly
 // as it did before any of this existed.
 // ---------------------------------------------------------------------------
-async function raise(wf, { recordId, employee, applicantUserId, applicantName }) {
+async function raise(wf, { recordId, employee, applicantUserId, applicantName, gate = null }) {
   const steps = await quietly('raise', () => workflow.start({
     workflow: wf,
     recordId,
     employee,
     applicantUserId: applicantUserId || employee.userId || null,
     applicantName: applicantName || employee.name,
+    gate,
   }), []);
   return {
     steps,
@@ -75,7 +76,7 @@ async function raise(wf, { recordId, employee, applicantUserId, applicantName })
 // this shipped shows a real chain on its next read rather than a blank, and
 // because it only ever fires on a record that is still open it can never take
 // a decided request back to Pending.
-async function ensure(wf, { recordId, employee, open }) {
+async function ensure(wf, { recordId, employee, open, gate = null }) {
   if (!open || !employee) return null;
   return quietly('ensure', async () => {
     if (await hasChain(wf, recordId)) return null;
@@ -85,6 +86,7 @@ async function ensure(wf, { recordId, employee, open }) {
       employee,
       applicantUserId: employee.userId || null,
       applicantName: employee.name,
+      gate,
     });
   });
 }
@@ -118,7 +120,7 @@ async function mayTouch(wf, recordId, user, employee) {
 //                             returns `view`; true = the ladder is finished and
 //                             the caller applies the outcome.
 // ---------------------------------------------------------------------------
-async function decide(wf, recordId, user, { decision, note }) {
+async function decide(wf, recordId, user, { decision, note, multi = false }) {
   const steps = await workflow.loadSteps(wf, recordId);
   const pending = steps.find((s) => s.status === workflow.STEP_STATUS.PENDING);
   if (!pending) return { chained: false };
@@ -132,6 +134,7 @@ async function decide(wf, recordId, user, { decision, note }) {
   const result = await workflow.act(wf, recordId, user, {
     decision,
     note: note ? String(note).trim() : null,
+    multi,
   });
   if (result.error) return { error: result.error };
 

@@ -46,18 +46,20 @@ async function mk(tag, role) {
     const emp = await mk('EMP', 'EMPLOYEE');
     await prisma.employee.update({ where: { id: emp.e.id }, data: { reportingManagerId: tl.e.id, tl: tl.e.name } });
     await mk('HR', 'HR');
-    // recent working days (Sundays skipped), so the request is inside the allowed past window
-    const days = [];
-    for (let n = 1; days.length < 5; n += 1) { const d = new Date(Date.now() + 330 * 60000 - n * 86400000); if (d.getUTCDay() !== 0) days.push(d.toISOString().slice(0, 10)); }
-    let next = 0;
+    // a day the policy still allows (inside the 2 working days), not asked for yet by this person; a person's 3rd correction of the month is no longer
+    // a one-approver request (founder 2026-12-18), so each case below uses a person with at most two
+    const used = new Map();
     const ask = async (who) => {
-      for (; next < days.length; next += 1) {
-        const r = await call(who.t, 'POST', '/attendance/regularizations', { date: days[next], requestedCheckIn: '09:10', requestedCheckOut: '18:15', reason: 'zz test' });
-        if (r.status === 201) { next += 1; return r.body; }
-        console.log(`  (day ${days[next]} refused: ${r.text.slice(0, 120)})`);
+      const done = used.get(who.e.id) || []; used.set(who.e.id, done);
+      for (let i = 0; i <= 14; i += 1) {
+        const d = new Date(Date.now() + 330 * 60000 - i * 86400000).toISOString().slice(0, 10);
+        if (done.includes(d)) continue; // eslint-disable-line no-continue
+        const r = await call(who.t, 'POST', '/attendance/regularizations', { date: d, requestedCheckIn: '09:10', requestedCheckOut: '18:15', reason: 'Forgot to punch, the biometric was offline' });
+        if (r.status === 201) { done.push(d); return r.body; }
       }
       throw new Error('no day could be asked for');
     };
+    const newEmp = async (tag) => { const x = await mk(tag, 'EMPLOYEE'); await prisma.employee.update({ where: { id: x.e.id }, data: { reportingManagerId: tl.e.id, tl: tl.e.name } }); return x; };
     const steps = (id) => prisma.approvalStep.findMany({ where: { workflow: 'regularization', recordId: id }, orderBy: { seq: 'asc' } });
     const shape = (list) => list.filter((s) => !['Skipped', 'Applied'].includes(s.status)).map((s) => `${s.level}:${s.status}`).join(' ');
     const row = (id) => prisma.attendanceRegularization.findUnique({ where: { id } });
@@ -88,13 +90,15 @@ async function mk(tag, role) {
     ok(r.status === 200 && (await row(q.id)).status === 'Approved', 'the Super Admin approves it', r.text);
 
     console.log('\nC. The Super Admin decides one that is waiting on the TL');
-    q = await ask(emp);
+    const emp2 = await newEmp('EMP2');
+    q = await ask(emp2);
     const admin = await prisma.user.findFirst({ where: { role: 'SUPER_ADMIN', status: 'Active' } });
     r = await decide(await tokenFor(admin.id), q.id);
     ok(r.status === 200 && (await row(q.id)).status === 'Approved', 'approved directly', r.text);
 
     console.log('\nD. A request raised before this rule (higher levels still waiting behind the TL)');
-    q = await ask(emp);
+    const emp3 = await newEmp('EMP3');
+    q = await ask(emp3);
     await prisma.approvalStep.updateMany({ where: { workflow: 'regularization', recordId: q.id, level: { in: ['HR', 'SUPER_ADMIN'] } }, data: { status: 'Waiting', mode: 'required', note: null } });
     r = await decide(tl.t, q.id);
     ok(r.status === 200 && r.body.status === 'Approved', 'the TL approval is enough for it too', `${r.text} ${shape(await steps(q.id))}`);

@@ -1307,6 +1307,7 @@ model AttendanceRegularization {
   status            String    @default("Pending") // Pending | Approved | Rejected
   createdAt         DateTime  @default(now())
   decidedAt         DateTime?
+  monthNo           Int?      // the 1st, 2nd, 3rd ... correction of the pay month when it was made (utils/regularizationPolicy.js); null = made before the policy
 }
 
 // LATE COMING (user, 2026-10-09 "late permission", 2026-10-10 "late coming apply + higher-role approval").

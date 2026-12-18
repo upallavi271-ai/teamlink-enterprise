@@ -466,7 +466,24 @@ function keepOneApprover(data, levels) {
   });
 }
 
-async function start({ workflow, recordId, employee, applicantUserId, applicantName }) {
+// MORE THAN ONE APPROVER (attendance regularization from the 3rd correction of a month, founder 2026-12-18): `gate` = { all: [levels], backup }.
+// Every listed level that is on the request must approve, one after the other (ladder order); every other rung only sees it. A listed rung that is
+// not on the request (the TL's own request, nobody holds HR) is stood in for by `backup` (the Super Admin), once. A rung that Organization Structure
+// made see-only for this workflow is made to approve again: the founder's rule is not undone by that setting.
+function keepGate(data, { all, backup = null }) {
+  const usable = (lv) => data.find((d) => d.level === lv && (d.status === ST.WAITING || (d.status === ST.VISIBILITY && d.approverUserId && !VIEW_ONLY_LEVELS.includes(lv) && d.note !== BACKUP)));
+  const gating = new Set();
+  let missing = false;
+  all.forEach((lv) => { if (usable(lv)) gating.add(lv); else missing = true; });
+  if (missing && backup && usable(backup)) gating.add(backup);
+  data.forEach((d) => {
+    if (gating.has(d.level) && d.status !== ST.WAITING) Object.assign(d, { status: ST.WAITING, mode: MODE_REQUIRED, note: null });
+    else if (!gating.has(d.level) && d.status === ST.WAITING) Object.assign(d, { status: ST.VISIBILITY, mode: MODE_VISIBILITY, note: d.level === backup ? BACKUP : SEE_ONLY });
+  });
+}
+
+// The rows a chain would be laid down with, written nowhere. start() writes them; preview() says who would have to approve.
+async function plan({ workflow, recordId, employee, applicantUserId, applicantName, gate = null }) {
   const lad = await ladder();
   const cfg = await levelConfig(workflow, lad.levels);
   const chain = await resolveChain(employee, lad);
@@ -577,11 +594,24 @@ async function start({ workflow, recordId, employee, applicantUserId, applicantN
   });
 
   const one = WORKFLOWS[workflow] && WORKFLOWS[workflow].oneApprover;
-  if (one) keepOneApprover(data, one);
+  if (gate) keepGate(data, gate);
+  else if (one) keepOneApprover(data, one);
+  return data;
+}
 
+async function start(opts) {
+  const data = await plan(opts);
   await prisma.approvalStep.createMany({ data });
-  await activateNext(workflow, recordId);
-  return loadSteps(workflow, recordId);
+  await activateNext(opts.workflow, opts.recordId);
+  return loadSteps(opts.workflow, opts.recordId);
+}
+
+// Who would have to approve a request raised now by this person: [{ level, label, short, name }] in ladder order. Writes nothing.
+async function preview(opts) {
+  const data = await plan({ ...opts, recordId: opts.recordId || 'preview' });
+  return data
+    .filter((d) => d.level !== 'EMPLOYEE' && d.status === ST.WAITING && d.mode === MODE_REQUIRED)
+    .map((d) => ({ level: d.level, label: labelFor(d.level).label, short: labelFor(d.level).short || labelFor(d.level).label, name: d.approverName || null }));
 }
 
 function loadSteps(workflow, recordId) {
@@ -829,6 +859,7 @@ function trackOf(steps) {
       level: s.level,
       short: shortOf(s),
       status: s.status,
+      mode: s.mode,
       name: s.actedByName || s.approverName || null,
       direct: !!s.direct,
     })),
@@ -995,12 +1026,14 @@ function isSuperAdmin(user) {
 
 // Who may decide a request out of turn: the Super Admin (any chain), and an Internal HR login
 // on the attendance / leave chains (utils/internalHr.js), never on their own request.
-function hasDirectPower(user, workflowId, steps) {
+function hasDirectPower(user, workflowId, steps, multi = false) {
   if (isSuperAdmin(user)) {
     // an HR-super delegate (utils/hrSuper.js) decides at any step but never their own request
     if (user.hrSuper) { const own = (steps || []).find((s) => s.status === ST.APPLIED); return !(own && own.approverUserId && own.approverUserId === user.id); }
     return true;
   }
+  // a request that needs TL AND HR (and the Super Admin) cannot be jumped by an Internal HR login: each of them decides their own step
+  if (multi) return false;
   if (!require('./internalHr').mayDecideDirect(user, workflowId)) return false; // eslint-disable-line global-require
   const applied = (steps || []).find((s) => s.status === ST.APPLIED);
   return !(applied && applied.approverUserId && applied.approverUserId === user.id);
@@ -1068,7 +1101,8 @@ async function decideDirect(workflowId, recordId, steps, current, user, { decisi
 // ACT — the only transition. Approving OUT OF TURN IS REFUSED HERE, by the
 // API, and not merely hidden in the browser.
 // ---------------------------------------------------------------------------
-async function act(workflowId, recordId, user, { decision, note }) {
+// `multi`: the request needs more than one approver (regularization from the 3rd of a month): the one-approver shortcut below does not apply.
+async function act(workflowId, recordId, user, { decision, note, multi = false }) {
   if (!['Approved', 'Rejected'].includes(decision)) {
     return { error: { status: 400, body: { error: 'decision must be Approved or Rejected' } } };
   }
@@ -1104,7 +1138,7 @@ async function act(workflowId, recordId, user, { decision, note }) {
   // step it is on, without waiting for the levels below. It is recorded as a
   // "Direct Super Admin Approval" — see decideDirect() — never disguised as a
   // normal turn.
-  if (!isOwner && hasDirectPower(user, workflowId, steps)) {
+  if (!isOwner && hasDirectPower(user, workflowId, steps, multi)) {
     return decideDirect(workflowId, recordId, steps, current, user, { decision, note });
   }
   if (!isOwner) {
@@ -1150,7 +1184,7 @@ async function act(workflowId, recordId, user, { decision, note }) {
 
   // One approval is enough: a request raised before that rule still has rungs waiting behind the TL - they only see it now.
   const one = WORKFLOWS[workflowId] && WORKFLOWS[workflowId].oneApprover;
-  if (one && current.level === one[0]) {
+  if (one && !multi && current.level === one[0]) {
     await prisma.approvalStep.updateMany({
       where: { workflow: workflowId, recordId, status: ST.WAITING },
       data: { status: ST.VISIBILITY, mode: MODE_VISIBILITY, note: SEE_ONLY },
@@ -1303,6 +1337,7 @@ module.exports = {
   labelFor,
   reroutePausedSteps,
   reopenOwnLeads,
+  preview,
   activateNext, // utils/approverLeft.js passes a leaver's step to the next level
   isSpare: (s) => s.status === ST.VISIBILITY && s.note === BACKUP, // one-approver chain: the Super Admin rung held in reserve
   resolveChain,

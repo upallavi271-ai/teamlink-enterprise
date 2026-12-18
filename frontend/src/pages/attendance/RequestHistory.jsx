@@ -4,7 +4,7 @@
 //   * RegularizeDayDialog: a small popup opened from a day row in My Attendance; the day and the times already there are filled in.
 //   * RequestHistory: ONE read-only list of the three kinds - type, month, department and status filters, who decided and why.
 // ---------------------------------------------------------------------------
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import api from '../../api';
 import Modal from '../../components/Modal.jsx';
 import Pager, { usePaged } from '../../components/Pager.jsx';
@@ -22,17 +22,26 @@ const TONE = { Pending: 'orange', Approved: 'green', Rejected: 'red', Cancelled:
 const SAY = { Pending: 'Waiting', Approved: 'Approved', Rejected: 'Rejected', Cancelled: 'Cancelled' };
 export const KIND_SAY = { reg: 'Regularization', late: 'Late coming', early: 'Early logout' };
 export const KIND_TONE = { reg: 'blue', late: 'orange', early: 'grey' };
+export const ordinal = (n) => { const r = n % 100; if (r >= 11 && r <= 13) return `${n}th`; return `${n}${{ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th'}`; };
+
+// Who has to approve a correction, as one line: "TL ✓ → HR ⏳". Only when more than one person must (the 3rd of a month and later; founder 2026-12-18).
+const MARK = { Approved: ' ✓', Rejected: ' ✗', Pending: ' ⏳' };
+export function chainLine(wf) {
+  const gating = ((wf && wf.chain) || []).filter((c) => c.mode === 'required' && !['Skipped', 'Applied'].includes(c.status));
+  return gating.length >= 2 ? gating.map((c) => `${c.short}${MARK[c.status] || ''}`).join(' → ') : '';
+}
 
 // ---- One list of both kinds, newest day first ----------------------------------------------------------------------------
 export function historyRows(reg, late) {
   const out = [];
   (reg || []).forEach((r) => {
     const wf = r.workflow || {};
-    const times = [r.requestedCheckIn ? `In ${t12(r.requestedCheckIn) || r.requestedCheckIn}` : '', r.requestedCheckOut ? `Out ${t12(r.requestedCheckOut) || r.requestedCheckOut}` : ''].filter(Boolean).join(' · ');
+    const times = [r.requestedCheckIn ? `Check-in ${t12(r.requestedCheckIn) || r.requestedCheckIn}` : '', r.requestedCheckOut ? `Check-out ${t12(r.requestedCheckOut) || r.requestedCheckOut}` : ''].filter(Boolean).join(' · ');
     out.push({
       key: `reg:${r.id}`, id: r.id, kind: 'reg', date: r.date, status: r.status, employee: r.employee || {}, made: r.createdAt || '',
       asked: times || 'Time correction', reason: r.reason || '', by: wf.decidedBy || '', remarks: wf.remarks || '',
       waitingOn: wf.currentOwnerName || '', ownerUserId: wf.currentOwnerUserId || null,
+      monthNo: r.monthNo || null, multi: !!r.multi, chainText: chainLine(wf),
     });
   });
   (late || []).forEach((r) => {
@@ -115,7 +124,7 @@ export default function RequestHistory({ reg, late, seesOthers = false, isHR = f
               return (
                 <tr key={r.key}>
                   {seesOthers && <td><b>{r.employee.name || '—'}</b><EmployeeStatusTag employee={r.employee} /><div className="small-muted">{r.employee.employeeCode || ''}</div></td>}
-                  <td>{KIND_SAY[r.kind]}</td>
+                  <td>{KIND_SAY[r.kind]}{r.monthNo ? <div className="small-muted">{ordinal(r.monthNo)} this month</div> : null}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{dayText(r.date)}</td>
                   <td className="cell-muted">{r.asked}{r.reason ? <div className="small-muted">{r.reason}</div> : null}</td>
                   <td><span className={`lp-chip tone-${TONE[r.status] || 'grey'}`}>{SAY[r.status] || r.status}</span></td>
@@ -123,6 +132,7 @@ export default function RequestHistory({ reg, late, seesOthers = false, isHR = f
                     {r.status === 'Pending' ? (r.waitingOn ? `With ${r.waitingOn}` : 'Waiting for an approver')
                       : r.status === 'Cancelled' ? 'Cancelled by the person'
                         : `${r.by ? `By ${r.by}` : 'Decided'}${r.remarks ? ` — ${r.remarks}` : ''}`}
+                    {r.chainText ? <div className="small-muted" title="Everyone who has to approve, in order">{r.chainText}</div> : null}
                   </td>
                 </tr>
               );
@@ -137,24 +147,41 @@ export default function RequestHistory({ reg, late, seesOthers = false, isHR = f
   );
 }
 
-// ---- "Regularize this day": the popup opened from a day row in My Attendance ----------------------------------------------
+// ---- "Regularize this day": the popup opened from a day row in My Attendance, or from "+ Apply" -------------------------------
+// THE POLICY (founder 2026-12-18): say the day, which time is missing (check-in, check-out or both) and what it should be, and a proper reason; it must be
+// asked within 2 working days of the day. Before it is sent the form says which correction of the pay month this is and who has to approve
+// (GET /attendance/regularizations/policy), and an old day is closed with the reason said plainly. The approver is told by bell and email with the same details.
+const MISSING = [['checkIn', 'Check-in'], ['checkOut', 'Check-out'], ['both', 'Both']];
+const MIN_REASON = 10;
 export function RegularizeDayDialog({ day, onClose, onDone }) {
   const [date, setDate] = useState(day.date); // day.pick: opened from "+ Apply", the person chooses the day
+  const [missing, setMissing] = useState(day.checkIn && !day.checkOut ? 'checkOut' : (!day.checkIn && day.checkOut ? 'checkIn' : 'both'));
   const [inTime, setInTime] = useState(day.checkIn ? String(day.checkIn).slice(0, 5) : '');
   const [outTime, setOutTime] = useState(day.checkOut ? String(day.checkOut).slice(0, 5) : '');
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(null);
+  const [policy, setPolicy] = useState(null); // what the server says about this day: which one of the month, who approves, is it still open
+  useEffect(() => {
+    let live = true;
+    setPolicy(null);
+    api.get('/attendance/regularizations/policy', { params: { date } }).then((r) => { if (live) setPolicy(r.data); }).catch(() => { if (live) setPolicy(false); });
+    return () => { live = false; };
+  }, [date]);
 
+  const needIn = missing === 'checkIn' || missing === 'both';
+  const needOut = missing === 'checkOut' || missing === 'both';
   async function send() {
     setError('');
-    if (!inTime && !outTime) { setError('Fill the check-in or the check-out time that should be on this day.'); return; }
-    if (inTime && outTime && outTime <= inTime) { setError('The check-out must be after the check-in.'); return; }
-    if (reason.trim().length < 3) { setError('Write a short reason.'); return; }
+    if (policy && policy.blocked) { setError(policy.blocked.message); return; }
+    if (needIn && !inTime) { setError('Fill the check-in time that should be on this day.'); return; }
+    if (needOut && !outTime) { setError('Fill the check-out time that should be on this day.'); return; }
+    if (needIn && needOut && outTime <= inTime) { setError('The check-out must be after the check-in.'); return; }
+    if (reason.trim().length < MIN_REASON) { setError(`Write a proper reason (at least ${MIN_REASON} letters): why the time is missing or wrong.`); return; }
     setBusy(true);
     try {
-      const r = await api.post('/attendance/regularizations', { date, requestedCheckIn: inTime || undefined, requestedCheckOut: outTime || undefined, reason: reason.trim() });
+      const r = await api.post('/attendance/regularizations', { date, requestedCheckIn: needIn ? inTime : undefined, requestedCheckOut: needOut ? outTime : undefined, reason: reason.trim() });
       setSent(r.data);
       if (onDone) onDone(r.data);
     } catch (e) { setError(e.response?.data?.error || 'Could not send. Please try again.'); } finally { setBusy(false); }
@@ -163,22 +190,43 @@ export function RegularizeDayDialog({ day, onClose, onDone }) {
   const title = day.pick ? 'Regularization' : `Regularize ${dayText(day.date)}`;
   if (sent) {
     const who = sent.workflow && sent.workflow.currentOwnerName;
+    const line = chainLine(sent.workflow);
     return (
       <Modal title={title} onClose={onClose} footer={<button type="button" className="btn btn-primary" onClick={onClose}>Done</button>}>
         <div className="notice green">Sent for approval{who ? `. It is with ${who}` : ''}.</div>
+        {sent.monthNo ? <p className="small-muted" style={{ marginTop: 8 }}>This is your {ordinal(sent.monthNo)} correction this month.{line ? ` It needs: ${line.replace(/ ⏳| ✓| ✗/g, '')}.` : ''} They are told with the day, the time and your reason.</p> : null}
         <p className="small-muted" style={{ marginTop: 8 }}>You can see where it stands on this day, and in History on the Dashboard.</p>
       </Modal>
     );
   }
   return (
-    <Modal title={title} onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>Close</button><button type="button" className="btn btn-primary" disabled={busy} onClick={send}>Send for approval</button></>}>
-      <p className="small-muted" style={{ marginTop: 0 }}>{day.status ? `This day reads "${day.status}". ` : ''}Put the times that should be on it.</p>
+    <Modal title={title} onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>Close</button><button type="button" className="btn btn-primary" disabled={busy || !!(policy && policy.blocked)} onClick={send}>Send for approval</button></>}>
+      <p className="small-muted" style={{ marginTop: 0 }}>{day.status ? `This day reads "${day.status}". ` : ''}Say which time is missing and put the time that should be on it.</p>
       {day.pick && <div className="field"><label>Day</label><input type="date" value={date} max={todayText()} onChange={(e) => e.target.value && setDate(e.target.value)} /></div>}
-      <div className="grid-2">
-        <div className="field"><label>Check-in</label><input type="time" value={inTime} onChange={(e) => setInTime(e.target.value)} /></div>
-        <div className="field"><label>Check-out</label><input type="time" value={outTime} onChange={(e) => setOutTime(e.target.value)} /></div>
+      {policy && policy.blocked && <div className="notice red" role="alert" data-testid="reg-blocked">{policy.blocked.message}</div>}
+      {policy && !policy.blocked && (
+        <div className={`notice ${policy.multi ? 'amber' : ''}`} data-testid="reg-policy">
+          <div>
+            {policy.message}
+            {policy.window ? <div className="small-muted" style={{ marginTop: 4 }}>A correction has to be asked within {policy.window.limit} working days of the day (for this day: by {dayText(policy.window.lastDay)}).</div> : null}
+          </div>
+        </div>
+      )}
+      <div className="field">
+        <label>What is missing?</label>
+        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }} role="radiogroup" aria-label="What is missing">
+          {MISSING.map(([k, label]) => <label key={k} style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontWeight: 400 }}><input type="radio" name="reg-missing" checked={missing === k} onChange={() => setMissing(k)} /> {label}</label>)}
+        </div>
       </div>
-      <div className="field"><label>Reason</label><textarea rows={3} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: forgot to tap out" /></div>
+      <div className="grid-2">
+        {needIn && <div className="field"><label>Check-in time</label><input type="time" value={inTime} onChange={(e) => setInTime(e.target.value)} /></div>}
+        {needOut && <div className="field"><label>Check-out time</label><input type="time" value={outTime} onChange={(e) => setOutTime(e.target.value)} /></div>}
+      </div>
+      <div className="field">
+        <label>Reason</label>
+        <textarea rows={3} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: the biometric was offline at the gate and I forgot to tap out" />
+        <div className="small-muted">{reason.trim().length < MIN_REASON ? `At least ${MIN_REASON} letters (${reason.trim().length} so far).` : 'Thank you.'}</div>
+      </div>
       {error && <div className="notice red">{error}</div>}
     </Modal>
   );

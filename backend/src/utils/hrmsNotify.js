@@ -392,11 +392,23 @@ async function leaveRaised({ leave, employee, early = null, reassignedBy = null,
   const title = `${reassignedBy ? 'Leave request handed to you' : 'Leave request'} — ${e.name}, ${leave.type}, ${dmy(from)}${to !== from ? ` to ${dmy(to)}` : ''}`;
   return approvalRaised({ workflow: 'leave', recordId: leave.id, employee: e, title, line, openPath: `/leave?tab=requests&open=${leave.id}`, also: [note, early && early.text], reassignedBy, toUserId, mailer });
 }
-async function regularizationRaised({ reg, employee, mailer = sendMail }) {
+// A correction asked: the approver gets the day, the time(s) and the reason (founder 2026-12-18: "drop a mail with a proper reason, the date, and whether it is
+// check-in or check-out with the times"). toUserId: tell only that approver (the next one up, after somebody approved).
+async function regularizationRaised({ reg, employee, toUserId = null, mailer = sendMail }) {
+  const RP = require('./regularizationPolicy'); // eslint-disable-line global-require
   const e = employee || await prisma.employee.findUnique({ where: { id: reg.employeeId } });
   const date = String(reg.date).slice(0, 10);
   const line = `${e.name} asks to correct attendance for ${dmy(date)}.`;
-  return approvalRaised({ workflow: 'regularization', recordId: reg.id, employee: e, title: `Attendance correction — ${e.name}, ${dmy(date)}`, line, openPath: '/attendance?tab=regularization', mailer });
+  const times = [reg.requestedCheckIn ? `Check-in ${reg.requestedCheckIn}` : null, reg.requestedCheckOut ? `Check-out ${reg.requestedCheckOut}` : null].filter(Boolean).join(' · ');
+  const nth = Number(reg.monthNo) || 0;
+  const also = [
+    `Day: ${dayName(date)} ${dmy(date)}`,
+    times ? `Time to put on the day: ${times}` : null,
+    reg.reason ? `Reason: ${reg.reason}` : null,
+    nth ? `This is ${e.name}'s ${RP.ordinal(nth)} correction this month${RP.bandFor(nth).note ? `: it ${RP.bandFor(nth).note}` : ''}.` : null,
+  ];
+  const title = `Attendance correction — ${e.name}, ${dmy(date)}${nth >= 3 ? ` (${RP.ordinal(nth)} this month)` : ''}`;
+  return approvalRaised({ workflow: 'regularization', recordId: reg.id, employee: e, title, line, openPath: '/attendance?tab=regularization', also, toUserId, mailer });
 }
 
 async function taskAssigned(task, by, opts = {}) {
