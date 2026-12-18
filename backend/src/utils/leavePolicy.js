@@ -253,11 +253,13 @@ function monthlyFor({ year, types, balances, requests, currentYear, currentMonth
       creditKnown = false;
     }
     let running = 0;
+    const monthly = !!(own && own.lapsed && ['casual', 'sick'].includes(require('./policy2027').kindOf(t.name))); // eslint-disable-line global-require
     const rows = months.map((k) => {
-      const opening = round2(running);
+      const opening = monthly ? 0 : round2(running); // Casual / Sick: each pay month starts with its own day only
       const c = credited[k] || 0; const tk = round2(taken[k] || 0); const pe = round2(pending[k] || 0);
-      running = opening + c - tk;
-      return { month: k, label: monthLabel(k), opening, credited: c, taken: tk, pending: pe, closing: round2(running), ...(own && own.cut[k] ? { noLeaveCut: own.cut[k] } : {}) };
+      const lp = monthly ? round2(own.lapsed[k] || 0) : 0; // the month's day that was not used lapses when the pay month ends
+      running = opening + c - tk - lp;
+      return { month: k, label: monthLabel(k), opening, credited: c, taken: tk, pending: pe, closing: round2(running), ...(lp ? { lapsed: lp } : {}) };
     });
     const takenYear = round2(rows.reduce((s, r) => s + r.taken, 0));
     const pendingYear = round2(rows.reduce((s, r) => s + r.pending, 0));
@@ -265,7 +267,7 @@ function monthlyFor({ year, types, balances, requests, currentYear, currentMonth
       type: t.name, code: t.code, unit: t.unit, cap: t.cap,
       creditKnown,
       months: rows,
-      totals: { credited: round2(rows.reduce((s, r) => s + r.credited, 0)), taken: takenYear, pending: pendingYear, closing: rows[11].closing },
+      totals: { credited: round2(rows.reduce((s, r) => s + r.credited, 0)), taken: takenYear, pending: pendingYear, closing: monthly ? round2(rows.reduce((s, r) => s + r.closing, 0)) : rows[11].closing },
       onRecord: bal && year === currentYear ? { total: bal.total, taken: bal.taken, remaining: Math.max(0, bal.total - bal.taken) } : null,
       reconcileNote: bal && year === currentYear && Math.abs(bal.taken - takenYear) > 1e-9
         ? `Balance on record counts ${bal.taken} day(s) taken; approved requests in ${year} add up to ${takenYear}. The difference is days the PulseHRM export counted (e.g. pending leave) or leave taken outside this history.`

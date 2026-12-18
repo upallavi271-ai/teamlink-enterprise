@@ -658,7 +658,11 @@ router.post('/', async (req, res, next) => {
     const laid = async (r, half) => (await leaveSplit.daysOnDates({ fromDate: r.fromDate, toDate: r.toDate, days: r.days, halfDay: half }))
       .map((d) => ({ ...d, type: r.type }));
     const existing = (await Promise.all(mine.map((r) => laid(r, leaveText.halfOf(r))))).flat();
-    const monthly = P27.casualSickProblem({ type, wanted: await laid({ type, fromDate, toDate, days }, halfDay), existing, cycle });
+    const wantedDays = await laid({ type, fromDate, toDate, days }, halfDay);
+    // Casual and Sick are released one a pay month, in turn (founder 2026-12-18): the wrong one of the two for that month is refused
+    const notReleased = P27.releaseProblem({ type, wanted: wantedDays, cycle });
+    if (notReleased) return res.status(400).json({ error: notReleased, code: 'LEAVE_NOT_RELEASED' });
+    const monthly = P27.casualSickProblem({ type, wanted: wantedDays, existing, cycle });
     if (monthly) return res.status(400).json({ error: monthly, code: 'LEAVE_MONTH_LIMIT' });
     // a team mate takes over first (for Sick Leave it is told with the message to the approver)
     if (P27.kindOf(type) !== 'sick') {
@@ -1237,7 +1241,9 @@ async function availabilityFor(employeeId, { on = null } = {}) {
   // Casual / Sick earned one a month (utils/leaveAccrual.js), read for the leave year of `on`
   const earned = await accrual.context();
   const year = earned ? accrual.yearFor(on, earned) : null;
-  const rows = earned ? await accrual.apply(balances, { ctx: earned, year }) : balances;
+  // Casual / Sick are released a pay month at a time (utils/policy2027.js): read for the pay month of the leave date, else the running one
+  const readMonth = earned && earned.policy ? (on ? PC.monthOfDate(String(on).slice(0, 10), earned.cycle).month : earned.month) : null;
+  const rows = earned ? await accrual.apply(balances, { ctx: earned, year, month: on ? readMonth : null }) : balances;
   const counted = new Set((await prisma.auditLog.findMany({
     where: { action: LEAVE_PRECOUNTED, entityId: { in: pending.map((p) => p.id) } }, select: { entityId: true },
   })).map((a) => a.entityId));
@@ -1246,13 +1252,16 @@ async function availabilityFor(employeeId, { on = null } = {}) {
   const shift = accrual.capShift(sickFirst.shiftOf((await sickFirst.movesFor([employeeId], sick)).get(employeeId), sick ? (year || sickFirst.balanceYear(sick)) : 0), rows, earned);
   return types.map((t) => {
     const b = sickFirst.adjustBalance(rows.find((x) => x.type === t.name), shift, sick);
-    const pend = sickFirst.adjustPending(t.name, pending.filter((p) => p.type === t.name && !counted.has(p.id) && accrual.pendingCounts(p, earned, year)).reduce((s, p) => s + Number(p.days ?? 1), 0), shift, sick);
+    // a waiting Casual / Sick day uses the day of its own pay month only
+    const ownMonth = (p) => !readMonth || !['casual', 'sick'].includes(P27.kindOf(t.name)) || !p.fromDate || PC.monthOfDate(String(p.fromDate).slice(0, 10), earned.cycle).month === readMonth;
+    const pend = sickFirst.adjustPending(t.name, pending.filter((p) => p.type === t.name && !counted.has(p.id) && accrual.pendingCounts(p, earned, year) && ownMonth(p)).reduce((s, p) => s + Number(p.days ?? 1), 0), shift, sick);
     const remaining = b ? Math.max(0, b.total - b.taken) : 0;
     // Only a type with an entitlement (cap > 0, not unpaid) is held to it.
     const limited = t.unit !== 'unpaid' && Number(t.cap || 0) > 0;
     return {
       type: t.name, code: t.code, unit: t.unit, limited, earned: !!(earned && earned.types.has(t.name)),
-      total: b ? b.total : 0, taken: b ? b.taken : 0, remaining, pending: pend, ...(b && b.noLeaveCut ? { noLeaveCut: b.noLeaveCut } : {}),
+      total: b ? b.total : 0, taken: b ? b.taken : 0, remaining, pending: pend,
+      ...(b && b.yearTotal != null ? { yearTotal: b.yearTotal, used: b.used, lapsed: b.lapsed, releaseMonths: b.months, ...(readMonth ? { readMonth } : {}) } : {}), // Casual / Sick: released one a pay month
       ...(b && b.carried != null ? { carried: b.carried, added: b.added } : {}), // Earned Leave: brought in from the year before + added in this one
       available: limited ? Math.max(0, Math.round((remaining - pend) * 100) / 100) : null,
     };

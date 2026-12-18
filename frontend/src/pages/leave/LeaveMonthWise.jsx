@@ -165,13 +165,15 @@ function CarryBox({ employeeId }) {
 }
 
 // What the head of each leave type's table says about how it is credited. In the leave year of the leave policy (from 16 Dec 2026) Casual and
-// Sick are credited for the whole year in the first month, Earned Leave is added every month and carried on, Planned Leave has no limit.
+// Sick are released one a pay month, in turn, and lapse with it; Earned Leave is added every month and carried on, Planned Leave has no limit.
 const noLimit = (t, policyYear) => !!policyYear && t.unit !== 'unpaid' && !Number(t.cap); // Planned Leave in the policy's year: no balance to count down
 function typeLine(t, policyYear) {
   if (t.unit === 'unpaid') return 'unpaid';
   if (policyYear) {
     if (/^earned\b/i.test(t.type)) return '1 added every month · carried to the next year';
     if (noLimit(t, policyYear)) return 'no limit · paid from Earned Leave while any is left';
+    if (/^casual\b/i.test(t.type)) return '1 released in Feb, Apr, Jun, Aug, Oct, Dec · lapses when the pay month ends';
+    if (/^sick\b/i.test(t.type)) return '1 released in Jan, Mar, May, Jul, Sep, Nov · lapses when the pay month ends';
     return 'yearly entitlement';
   }
   return t.unit === 'month' ? `${t.cap} credited per month` : 'yearly entitlement';
@@ -183,10 +185,10 @@ function EmployeeMonthTables({ data, onPeek }) {
     <div style={{ padding: '6px 18px 14px' }}>
       <div className="lvx-muted" style={{ marginBottom: 8 }}>
         <b>{data.employee.name}</b> ({data.employee.employeeCode}) · {data.employee.department || '—'}{data.employee.team ? ` · ${data.employee.team}` : ''} · {data.leaveYear}.
-        {' '}{data.policyYear ? 'Months are pay months. Casual and Sick Leave are there from the first month, 1 Earned Leave is added every month, and a month with no leave takes 1 Casual. Taken = approved days.' : data.sickFirst
+        {' '}{data.policyYear ? 'Months are pay months. 1 Casual or 1 Sick Leave is released each month, in turn (Sick in Jan, Mar, May ...; Casual in Feb, Apr, Jun ...) and lapses when the month ends; 1 Earned Leave is added every month. Taken = approved days.' : data.sickFirst
           ? <>Months are pay months. <b>The first leave day of each month counts as {data.sickFirst.sickType}</b>, even when Casual or Planned Leave was applied for. Taken = approved days (a half day counts 0.5).</>
           : 'Taken = approved days in the month (a half day counts 0.5; a leave spanning two months is split by calendar days).'}
-        {' '}Pending is shown but not deducted. A yearly leave type is credited in the first month of the leave year. Click a number to see the leave.
+        {' '}Pending is shown but not deducted.{data.policyYear ? '' : ' A yearly leave type is credited in the first month of the leave year.'} Click a number to see the leave.
       </div>
       <CarryBox employeeId={data.employee.id} />
       {data.types.map((t) => (
@@ -204,7 +206,7 @@ function EmployeeMonthTables({ data, onPeek }) {
                 {t.months.map((m) => (
                   <tr key={m.month} className={m.taken || m.pending || m.credited ? '' : 'lvx-quiet'}>
                     <td>{m.label}{m.range && <div className="lvx-muted">{m.range}</div>}</td><td>{noLimit(t, data.policyYear) ? '—' : m.opening}</td><td>{m.credited || '—'}</td>
-                    <td>{m.taken ? <MonthNumber taken={m.taken} onClick={() => onPeek(t.type, m.month)} /> : '—'}{m.noLeaveCut ? <span className="lvx-muted"> ({m.noLeaveCut} cut: no leave)</span> : null}</td>
+                    <td>{m.taken ? <MonthNumber taken={m.taken} onClick={() => onPeek(t.type, m.month)} /> : '—'}{m.lapsed ? <span className="lvx-muted"> ({m.lapsed} lapsed)</span> : null}</td>
                     <td>{m.pending ? <button type="button" className="link-btn" title="Click: the pending leave" onClick={() => onPeek(t.type, m.month)}>{m.pending}</button> : '—'}</td>
                     <td className={!noLimit(t, data.policyYear) && m.closing < 0 ? 'lvx-neg' : ''}>{noLimit(t, data.policyYear) ? '—' : m.closing}</td>
                   </tr>
@@ -386,7 +388,7 @@ export function MonthlyReport({ canExport, allowRelieved = false }) {
         <>
           <div className="lvx-muted" style={{ margin: '0 18px 6px', fontSize: 12 }}>
             Click a number to see the leave: the dates, who approved it and the reason. Click a name for that person&apos;s month-by-month balance. <b>Balance now</b> is the balance on record today.
-            {years.find((y) => y.year === year)?.label && ` Months are pay months, 16th to 15th: Jan is 16 Dec ${year - 1} – 15 Jan ${year}. Casual and Sick Leave are credited in the first month; 1 Earned Leave is added every month.`}
+            {years.find((y) => y.year === year)?.label && ` Months are pay months, 16th to 15th: Jan is 16 Dec ${year - 1} – 15 Jan ${year}. 1 Casual or Sick Leave is released each month, in turn (it lapses when the month ends); 1 Earned Leave is added every month.`}
           </div>
           {type === 'combined' && (
             <div className="lvx-muted" style={{ margin: '0 18px 6px', fontSize: 12 }} data-testid="combined-note">

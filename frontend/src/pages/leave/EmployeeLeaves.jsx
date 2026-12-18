@@ -219,9 +219,13 @@ export default function EmployeeLeaves({ data, name }) {
                   <td>{b.type}</td>
                   <td>
                     {b.limited ? b.total : '—'}
+                    {b.limited && b.yearTotal != null && <div className="lvx-muted" title="Casual and Sick Leave are released one a pay month, in turn">released so far · {b.yearTotal} a year</div>}
                     {b.limited && b.carried != null && <div className="lvx-muted" title="Earned Leave not used is carried into the next leave year">carried {b.carried} + added {b.added}</div>}
                   </td>
-                  <td>{b.taken}</td>
+                  <td>
+                    {b.yearTotal != null ? b.used : b.taken}
+                    {b.yearTotal != null && b.lapsed > 0 && <div className="lvx-muted" title="The month's day that was not used lapsed when the pay month ended">{b.lapsed} lapsed</div>}
+                  </td>
                   <td>{b.pending}</td>
                   <td><b>{b.limited ? b.available : 'No limit'}</b></td>
                 </tr>

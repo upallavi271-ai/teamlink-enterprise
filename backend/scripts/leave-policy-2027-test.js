@@ -136,20 +136,25 @@ async function liveTypes() {
 const approved = (e, type, date, extra = {}) => prisma.leaveRequest.create({ data: { employeeId: e.id, type, fromDate: date, toDate: date, days: 1, status: 'Approved', reason: 'ZZLP', decidedBy: 'ZZLP', decidedAt: new Date(), ...extra } });
 
 async function balancesAndSalary() {
-  console.log('Balances: 6 Casual, 6 Sick, 1 Earned a month; a month with no leave takes 1 Casual');
+  console.log('Balances: 1 Casual or Sick released a pay month in turn (Jan Sick, Feb Casual ...), lapsing with the month; 1 Earned a month');
   await liveTypes();
   const idle = await newEmp('No leave');
   const joiner = await newEmp('Joiner 16 Mar');
   await prisma.employee.update({ where: { id: joiner.id }, data: { dateOfJoining: new Date('2027-03-16T00:00:00Z') } });
   const cycle = { startDay: 16, effectiveFrom: '2000-01' };
+  const jan = (await P27.balanceViews([idle.id], 2027, { month: '2027-01', cycle })).get(idle.id);
+  ok(jan.sick.total === 1 && jan.sick.taken === 0 && jan.casual.total === 0, 'pay month 16 Dec - 15 Jan releases 1 Sick, no Casual', jan);
   const feb = (await P27.balanceViews([idle.id], 2027, { month: '2027-02', cycle })).get(idle.id);
-  ok(feb.casual.total === 6 && feb.casual.taken === 1 && feb.casual.noLeaveCut === 1, 'no leave in 16 Dec - 15 Jan: Casual reads 5 of 6', feb);
-  ok(feb.sick.total === 6 && feb.sick.taken === 0, 'Sick stays 6 of 6', feb.sick);
+  ok(feb.casual.total === 1 && feb.casual.taken === 0 && feb.casual.yearTotal === 6, 'Feb releases 1 Casual (6 a year)', feb.casual);
+  ok(feb.sick.total === 1 && feb.sick.lapsed === 1 && feb.sick.taken === 1 && feb.sick.total - feb.sick.taken === 0, 'January\'s unused Sick day lapsed: nothing of Sick left in Feb', feb.sick);
   ok(feb.earned.total === 2 && feb.earned.taken === 0, 'Earned: 2 by 16 Jan', feb.earned);
+  const cast = (await P27.balanceViews([idle.id], 2027, { month: '2027-01', cycle, castMonth: '2027-02' })).get(idle.id);
+  ok(cast.casual.total - cast.casual.taken === 1 && cast.sick.total - cast.sick.taken === 0 && cast.earned.total === 1, 'read for a leave dated in Feb: Casual 1, Sick 0, Earned still as of the running month', cast);
   const dec = (await P27.balanceViews([joiner.id], 2027, { month: '2027-12', cycle })).get(joiner.id);
-  ok(dec.casual.total === 3 && dec.sick.total === 6 && dec.earned.total === 9, 'joining 16 Mar 2027: Casual 3, Sick 6, Earned 9', dec);
+  ok(dec.casual.yearTotal === 5 && dec.sick.yearTotal === 4 && dec.casual.total === 5 && dec.sick.total === 4 && dec.earned.total === 9, 'joining 16 Mar 2027: Casual 5, Sick 4, Earned 9', dec);
   const next = (await P27.balanceViews([idle.id], 2028, { month: '2028-01', cycle })).get(idle.id);
-  ok(next.casual.total === 6 && next.casual.taken === 0 && next.earned.total === 13, 'new year: Casual starts again at 6, unused Earned 12 carried + 1', next);
+  ok(next.sick.total === 1 && next.sick.taken === 0 && next.casual.total === 0 && next.earned.total === 13, 'new year: Sick is released again in its first month, unused Earned 12 carried + 1', next);
+  ok(P27.releasedKind('2027-01') === 'sick' && P27.releasedKind('2027-02') === 'casual' && P27.releasedKind('2027-11') === 'sick' && P27.releasedKind('2027-12') === 'casual', 'Jan Sick, Feb Casual ... Nov Sick, Dec Casual');
   const accrual = require('../src/utils/leaveAccrual');
   const ctx = await accrual.context(Date.parse('2026-12-14T06:00:00Z'));
   const rows = await accrual.apply([{ id: 'x1', employeeId: idle.id, type: 'Earned Leave', total: 12, taken: 0 }], { ctx, year: 2026 });
@@ -163,12 +168,14 @@ async function balancesAndSalary() {
     return calc(e);
   };
   const none = await lopOf('Base', async () => {}, []);
-  const two = await lopOf('CL and EL', async (e) => { await approved(e, 'Casual Leave', '2026-12-17'); await approved(e, 'Earned Leave', '2026-12-18'); }, ['2026-12-17', '2026-12-18']);
-  ok(two.daysLop === none.daysLop, '1 Casual + 1 Earned in the month: no LOP', [none.daysLop, two.daysLop, two.detail.unpaidLeave]);
-  const three = await lopOf('Three', async (e) => { await approved(e, 'Casual Leave', '2026-12-17'); await approved(e, 'Earned Leave', '2026-12-18'); await approved(e, 'Planned Leave', '2026-12-21'); }, ['2026-12-17', '2026-12-18', '2026-12-21']);
+  const two = await lopOf('SL and EL', async (e) => { await approved(e, 'Sick Leave', '2026-12-17'); await approved(e, 'Earned Leave', '2026-12-18'); }, ['2026-12-17', '2026-12-18']);
+  ok(two.daysLop === none.daysLop, '1 Sick (the month\'s day) + 1 Earned in the month: no LOP', [none.daysLop, two.daysLop, two.detail.unpaidLeave]);
+  const three = await lopOf('Three', async (e) => { await approved(e, 'Sick Leave', '2026-12-17'); await approved(e, 'Earned Leave', '2026-12-18'); await approved(e, 'Planned Leave', '2026-12-21'); }, ['2026-12-17', '2026-12-18', '2026-12-21']);
   ok(three.daysLop - none.daysLop === 1, 'a 3rd day with no Earned balance: 1 LOP', [none.daysLop, three.daysLop]);
   const both = await lopOf('CL and SL', async (e) => { await approved(e, 'Casual Leave', '2026-12-17'); await approved(e, 'Sick Leave', '2026-12-18'); }, ['2026-12-17', '2026-12-18']);
-  ok(both.daysLop === none.daysLop, 'a 2nd day is paid while there is Earned balance', [none.daysLop, both.daysLop]);
+  ok(both.daysLop === none.daysLop, 'Casual in a Sick month has no Casual day: paid from Earned; the month\'s Sick day is paid', [none.daysLop, both.daysLop]);
+  const wrong = await lopOf('CL in a Sick month', async (e) => { await approved(e, 'Casual Leave', '2026-12-17'); await approved(e, 'Casual Leave', '2026-12-18'); }, ['2026-12-17', '2026-12-18']);
+  ok(wrong.daysLop - none.daysLop === 1, 'two Casual days in a Sick month: no Casual day, 1 from Earned, 1 LOP', [none.daysLop, wrong.daysLop]);
   const waiting = await lopOf('Not approved', async (e) => { await approved(e, 'Casual Leave', '2026-12-17', { status: 'Pending', decidedBy: null, decidedAt: null }); }, ['2026-12-17']);
   ok(waiting.daysLop - none.daysLop === 2, 'not approved and absent: 2 LOP (no free day any more)', [none.daysLop, waiting.daysLop]);
   const refused = await lopOf('Rejected', async (e) => { await approved(e, 'Casual Leave', '2026-12-17', { status: 'Rejected' }); }, ['2026-12-17']);
@@ -191,6 +198,9 @@ async function balancesAndSalary() {
   ok(!!P27.casualSickProblem({ type: 'Sick Leave', wanted: [d('Sick Leave', '2026-12-28')], existing: [d('Casual Leave', '2026-12-17')], cycle }), 'Casual used: no Sick in that month');
   ok(!!P27.casualSickProblem({ type: 'Casual Leave', wanted: [d('Casual Leave', '2026-12-28'), d('Casual Leave', '2026-12-29')], existing: [], cycle }), '2 Casual days in a month are refused');
   ok(!P27.casualSickProblem({ type: 'Casual Leave', wanted: [d('Casual Leave', '2027-01-18')], existing: [d('Sick Leave', '2026-12-17')], cycle }), 'the next month is free again');
+  ok(!!P27.releaseProblem({ type: 'Casual Leave', wanted: [d('Casual Leave', '2026-12-28')], cycle }), 'Casual in a month that releases Sick is refused');
+  ok(!P27.releaseProblem({ type: 'Casual Leave', wanted: [d('Casual Leave', '2027-01-18')], cycle }) && !P27.releaseProblem({ type: 'Sick Leave', wanted: [d('Sick Leave', '2026-12-28')], cycle }), 'Casual in Feb and Sick in Jan are fine');
+  ok(!!P27.releaseProblem({ type: 'Sick Leave', wanted: [d('Sick Leave', '2027-01-18')], cycle }) && !P27.releaseProblem({ type: 'Earned Leave', wanted: [d('Earned Leave', '2027-01-18')], cycle }), 'Sick in Feb is refused; Earned is not held to it');
 }
 
 async function deadlineRule() {
@@ -239,17 +249,21 @@ async function applying() {
   const apply = (who, type, from, extra = {}) => call(who, 'POST', '/leave', { type, fromDate: from, toDate: from, reason: 'ZZLP', ...extra });
   let r = await apply(a, 'Earned Leave', '2026-12-16', hand);
   ok(r.status === 400 && r.body.code === 'LEAVE_NOTICE', 'Earned Leave at 2 days notice is refused', r.body);
-  r = await apply(a, 'Casual Leave', '2026-12-17');
-  ok(r.status === 400 && r.body.code === 'HANDOVER_NEEDED', 'no team mate named: refused', r.body);
   r = await apply(a, 'Casual Leave', '2026-12-17', hand);
-  ok(r.status === 201 && r.body.status === 'Pending', 'Casual Leave with handover: waits', r.body);
+  ok(r.status === 400 && r.body.code === 'LEAVE_NOT_RELEASED', 'Casual in the pay month that releases Sick: refused', r.body);
+  r = await apply(a, 'Casual Leave', '2027-01-18');
+  ok(r.status === 400 && r.body.code === 'HANDOVER_NEEDED', 'no team mate named: refused', r.body);
+  r = await apply(a, 'Casual Leave', '2027-01-18', hand);
+  ok(r.status === 201 && r.body.status === 'Pending', 'Casual Leave in a Casual month, with handover: waits', r.body);
   const cl = r.body.id;
   const steps = await prisma.approvalStep.findMany({ where: { workflow: 'leave', recordId: cl }, orderBy: { seq: 'asc' } });
   ok(steps.some((x) => x.level === 'TL' && x.status === 'Pending') && !steps.some((x) => x.level === 'HR' && ['Pending', 'Waiting'].includes(x.status)), 'the Team Lead alone approves (no HR step)', steps.map((x) => [x.level, x.status]));
-  r = await apply(a, 'Sick Leave', '2026-12-18', hand);
-  ok(r.status === 400 && r.body.code === 'LEAVE_MONTH_LIMIT', 'Sick in a month that has Casual: refused', r.body);
+  r = await apply(a, 'Sick Leave', '2027-01-19', hand);
+  ok(r.status === 400 && r.body.code === 'LEAVE_NOT_RELEASED', 'Sick in the pay month that releases Casual: refused', r.body);
   r = await call(tl, 'PATCH', `/leave/${cl}/decision`, { status: 'Approved', comment: 'ok' });
   ok(r.status === 200 && r.body.status === 'Approved', 'the Team Lead approving grants it', r.body);
+  r = await apply(a, 'Sick Leave', '2026-12-17');
+  ok(r.status === 201 && r.body.status === 'Pending', 'Sick Leave in January: waits for the Team Lead', r.body);
   r = await apply(b, 'Sick Leave', '2026-12-18');
   ok(r.status === 201 && r.body.status === 'Pending', 'Sick Leave waits for the Team Lead: nothing is approved by itself', r.body);
   const sl = r.body.id;
@@ -273,9 +287,12 @@ async function applying() {
   const meta = r.body.id ? await prisma.appSetting.findUnique({ where: { key: `leave.meta.${r.body.id}` } }) : null;
   ok(r.status === 201 && meta && JSON.parse(meta.value).split.kind === 'sa', 'a 3rd leave is the Super Admin\'s', meta && meta.value);
   r = await call(b, 'GET', '/leave/availability?on=2026-12-18');
-  const types = r.body.types || [];
+  let types = r.body.types || [];
   const bal = (n) => types.find((t) => t.type === n) || {};
-  ok(bal('Sick Leave').total === 6 && bal('Sick Leave').available === 5 && bal('Casual Leave').total === 6 && bal('Earned Leave').total === 1, 'the balance card: Sick 5 of 6, Casual 6 of 6, Earned 1', types.map((t) => [t.type, t.available, t.total]));
+  ok(bal('Sick Leave').total === 1 && bal('Sick Leave').used === 1 && bal('Sick Leave').available === 0 && bal('Casual Leave').total === 0 && bal('Earned Leave').total === 1, 'the balance card for a January date: Sick used (0 left), no Casual released, Earned 1', types.map((t) => [t.type, t.available, t.total]));
+  r = await call(b, 'GET', '/leave/availability?on=2027-01-18');
+  types = r.body.types || [];
+  ok(bal('Casual Leave').available === 1 && bal('Casual Leave').yearTotal === 6 && bal('Sick Leave').available === 0 && bal('Earned Leave').total === 1, 'the balance card for a February date: 1 Casual, no Sick, Earned as of now', types.map((t) => [t.type, t.available, t.total]));
 }
 
 async function cleanupTypes() {

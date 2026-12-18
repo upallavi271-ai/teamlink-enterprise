@@ -1,13 +1,14 @@
 // ---------------------------------------------------------------------------
 // THE LEAVE POLICY OF 16 DECEMBER 2026 (founder 2026-12-14: "implement the new leave policy completely in HRMS"), in one place.
 // Dates before 16 Dec 2026 keep the earlier rules; nothing stored is rewritten.
-//  * a leave year is 16 Dec to 15 Dec. 6 Casual and 6 Sick are there from its first day and close with it; 1 Earned is added on
-//    each 16th; Earned not used is carried forward;
-//  * somebody who joins inside the year gets 1 Casual less for every pay month missed (joining 16 Mar 2027 = 3 Casual, and 9 Earned
-//    by the year's end); Sick stays 6 (founder 2026-12-14);
-//  * 2 paid leaves a pay month: 1 Casual OR Sick, and 1 Earned. Every further day is planned leave (the Super Admin approves): paid
-//    while there is Earned balance, else 1 LOP a day;
-//  * a pay month with no leave at all takes 1 Casual from the balance;
+//  * a leave year is 16 Dec to 15 Dec. CASUAL AND SICK ARE RELEASED MONTH BY MONTH, ONE A PAY MONTH, IN TURN (founder 2026-12-18:
+//    "Jan Sick, Feb Casual, alternately"): the 1st, 3rd, 5th ... pay month of the year release 1 Sick Leave, the 2nd, 4th, 6th ...
+//    release 1 Casual Leave (6 + 6 a year). The month's day has to be used in that pay month: what is not used LAPSES when the pay month
+//    ends and nothing is carried to the next month. 1 Earned is added on each 16th; Earned not used is carried forward;
+//  * somebody who joins inside the year is given the days of the pay months from their joining month on (joining 16 Mar 2027 =
+//    5 Casual + 4 Sick, and 9 Earned by the year's end);
+//  * 2 paid leaves a pay month: 1 Casual OR Sick (the month's own), and 1 Earned. Every further day is planned leave (the Super Admin
+//    approves): paid while there is Earned balance, else 1 LOP a day;
 //  * a leave not approved by its date is rejected (utils/leaveDeadline.js); absent without approval is 2 LOP (the payroll rules);
 //  * nothing is ever approved by itself (founder 2026-12-17): Sick Leave waits for the Team Lead like every other leave;
 //  * salary on a 30-day basis. No free day, no saved days, no "the first leave of the month is Sick".
@@ -20,7 +21,6 @@ const KEY = 'leave.policy2027';
 const FROM = '2026-12-16';
 const FIRST_MONTH = '2027-01'; // the pay month 16 Dec - 15 Jan
 const FIRST_YEAR = 2027; // the leave year 16 Dec 2026 - 15 Dec 2027
-const CASUAL_SICK = 6;
 const DAY_BASIS = 30;
 const USED = ['Approved', 'Cancellation Requested'];
 
@@ -51,12 +51,19 @@ const inGap = (key, cycle, gaps) => { const c = PC.cycleOf(key, cycle); return (
 const joinMonth = (joinedOn, cycle) => (joinedOn ? PC.monthOfDate(day(joinedOn), cycle).month : null);
 const onRolls = (key, p) => !(p.joined && key < p.joined) && !inGap(key, p.cycle, p.gaps);
 
-// Casual and Sick days of a leave year. Casual: 6, less 1 for every pay month of the year the person was not on the rolls (a joiner of
-// 16 Mar 2027 missed 3 months: 3). Sick: 6 for anybody on the rolls in that year. -> { casual, sick }
+// WHICH OF THE TWO A PAY MONTH RELEASES (founder 2026-12-18): the 1st, 3rd, 5th ... pay month of the leave year (Jan, Mar, May ...) releases
+// 1 Sick, the 2nd, 4th, 6th ... (Feb, Apr, Jun ...) 1 Casual. 'January' is the pay month 16 Dec - 15 Jan.
+const releasedKind = (key) => (Number(String(key).slice(5)) % 2 === 1 ? 'sick' : 'casual');
+
+// Casual and Sick days a leave year gives one person: 1 for every pay month of the year they are on the rolls, Sick in the odd months and
+// Casual in the even ones (a full year 6 + 6; a joiner of 16 Mar 2027 is on the rolls from April: 5 Casual + 4 Sick). -> { casual, sick }
 function entitlement(year, p) {
-  let on = 0;
-  for (let m = 1; m <= 12; m += 1) if (onRolls(`${year}-${String(m).padStart(2, '0')}`, p)) on += 1;
-  return { casual: Math.max(0, CASUAL_SICK - (12 - on)), sick: on ? CASUAL_SICK : 0 };
+  const out = { casual: 0, sick: 0 };
+  for (let m = 1; m <= 12; m += 1) {
+    const key = `${year}-${String(m).padStart(2, '0')}`;
+    if (onRolls(key, p)) out[releasedKind(key)] += 1;
+  }
+  return out;
 }
 
 // ---- what one day of leave comes out of ------------------------------------
@@ -99,36 +106,40 @@ function withSundays(days) {
 
 /**
  * ONE person's approved leave from 16 Dec 2026, month after month.
- * days: [{ date, type, amount }]; p: { joined (month key), gaps, cycle }; upto: the running (or asked) pay month - months before it
- * are over (a month with no leave takes 1 Casual), Earned days are added up to it.
- * -> Map(monthKey -> { entitlement, earned, before: {cl,sl,el}, after: {cl,sl,el}, deducted })
+ * days: [{ date, type, amount }]; p: { joined (month key), gaps, cycle }; upto: the running pay month - Earned days are added up to it;
+ * ref: the pay month the balance is read for (the running one, or the month of a leave being applied for): the Casual / Sick day of a
+ * pay month before it has lapsed.
+ * -> Map(monthKey -> { entitlement, earned, released ('casual' | 'sick' | null: the day this month releases), before: {cl,sl,el} (the
+ *    month's balance as it opens), after: {cl,sl,el}, used: {cl,sl}, lapsed: {cl,sl} })
  */
-function walk(days, p, upto) {
+function walk(days, p, upto, ref = upto) {
   const byMonth = new Map();
   withSundays(days.filter((d) => d.date >= FROM)).forEach((d) => {
     const key = PC.monthOfDate(d.date, p.cycle).month;
     if (!byMonth.has(key)) byMonth.set(key, []);
     byMonth.get(key).push(d);
   });
-  const lastDay = [...byMonth.keys(), String(upto), FIRST_MONTH].sort().pop();
+  const lastDay = [...byMonth.keys(), String(upto), String(ref), FIRST_MONTH].sort().pop();
   const out = new Map();
   const bal = { cl: 0, sl: 0, el: 0 };
   for (let key = FIRST_MONTH; key <= lastDay; key = PC.addMonths(key, 1)) {
     const year = Number(key.slice(0, 4));
-    if (key.endsWith('-01')) { const e = entitlement(year, p); bal.cl = e.casual; bal.sl = e.sick; }
-    const earned = key <= upto && onRolls(key, p) ? 1 : 0;
+    const rolls = onRolls(key, p);
+    const earned = key <= upto && rolls ? 1 : 0;
     bal.el = r2(bal.el + earned);
+    // the month's Casual or Sick day replaces what was left of the month before: it lapsed when that pay month ended
+    const released = rolls ? releasedKind(key) : null;
+    bal.cl = released === 'casual' ? 1 : 0;
+    bal.sl = released === 'sick' ? 1 : 0;
     const before = { ...bal };
     const list = byMonth.get(key) || [];
     const take = monthAllocator(bal);
     list.forEach((d) => take(d.type, d.amount));
-    // a whole month worked with no leave at all (not the month somebody joins in part)
-    let deducted = 0;
-    if (key < upto && !list.length && onRolls(key, p) && !(p.joinedOn && p.joinedOn > PC.cycleOf(key, p.cycle).from) && bal.cl > 0) {
-      deducted = Math.min(1, bal.cl);
-      bal.cl = r2(bal.cl - deducted);
-    }
-    out.set(key, { entitlement: entitlement(year, p), earned, before, after: { ...bal }, deducted });
+    const used = { cl: r2(before.cl - bal.cl), sl: r2(before.sl - bal.sl) };
+    // a pay month that is over: what is left of its day lapses (the month being read still has it)
+    const lapsed = key < ref ? { cl: bal.cl, sl: bal.sl } : { cl: 0, sl: 0 };
+    if (key < ref) { bal.cl = 0; bal.sl = 0; }
+    out.set(key, { entitlement: entitlement(year, p), earned, released, before, after: { ...bal }, used, lapsed });
   }
   return out;
 }
@@ -167,32 +178,48 @@ async function approvedDays(employeeIds) {
 }
 
 // -> Map(employeeId -> walk() result), with the Earned days up to the pay month `upto`.
-async function ledgers(employeeIds, upto, cycle = null) {
+async function ledgers(employeeIds, upto, cycle = null, ref = upto) {
   const c = cycle || (await require('./leaveMonths').load()).cycle; // eslint-disable-line global-require
   const [who, days] = await Promise.all([people(employeeIds, c), approvedDays(employeeIds)]);
   return new Map(employeeIds.map((id) => {
     const p = who.get(id) || { cycle: c, gaps: [], joined: null, joinedOn: null };
-    return [id, { months: walk(days.get(id) || [], p, upto), person: p }];
+    return [id, { months: walk(days.get(id) || [], p, upto, ref), person: p }];
   }));
 }
 
-// The balances of one leave year as the screens show them.
-// -> Map(employeeId -> { casual: { total, taken }, sick: {..}, earned: {..} })
-async function balanceViews(employeeIds, year, { month, cycle = null } = {}) {
+// The pay months of a leave year that release each of the two (for the screens): Jan, Mar, ... Sick; Feb, Apr, ... Casual.
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const releaseMonths = (kind) => MONTH_NAMES.filter((_, i) => releasedKind(`2000-${String(i + 1).padStart(2, '0')}`) === kind);
+
+// The balances of one leave year as the screens show them. `month` is the running pay month, `castMonth` the pay month the balance is read
+// for (a leave being applied for): Casual and Sick are read for that month (this month's day, if it is of that kind and not yet used),
+// Earned for the running month.
+// -> Map(employeeId -> { casual: { total, taken, used, lapsed, yearTotal, months }, sick: {..}, earned: {..} })
+//    casual / sick: total = days released so far in the year, taken = used + lapsed (what the month's day lapsed unused), so that
+//    total - taken is what can be used now: this month's day, or nothing.
+async function balanceViews(employeeIds, year, { month, cycle = null, castMonth = null } = {}) {
   const upto = month < FIRST_MONTH ? FIRST_MONTH : month;
-  const all = await ledgers(employeeIds, upto, cycle);
+  const ref = castMonth ? (castMonth < FIRST_MONTH ? FIRST_MONTH : castMonth) : upto;
+  const all = await ledgers(employeeIds, upto, cycle, ref);
   const out = new Map();
   all.forEach(({ months, person }, id) => {
-    const inYear = [...months].filter(([k]) => Number(k.slice(0, 4)) === year).map(([, v]) => v);
+    const inYear = [...months].filter(([k]) => Number(k.slice(0, 4)) === year).map(([k, v]) => [k, v]);
     const ent = entitlement(year, person);
-    let cl = ent.casual; let sl = ent.sick; let elTotal = 0; let elLeft = 0; let elCarried = 0;
-    if (inYear.length) {
-      const first = inYear[0];
-      const end = inYear[inYear.length - 1].after;
-      cl = end.cl; sl = end.sl; elLeft = end.el;
-      const carried = r2(first.before.el - first.earned);
-      elCarried = carried;
-      elTotal = r2(carried + inYear.reduce((n, m) => n + m.earned, 0));
+    const readTo = ref > `${year}-12` ? `${year}-12` : ref; // a finished year is read to its end
+    const read = inYear.filter(([k]) => k <= readTo).map(([, v]) => v);
+    const kindView = (kind) => {
+      const k = kind === 'casual' ? 'cl' : 'sl';
+      const used = r2(read.reduce((n, m) => n + m.used[k], 0));
+      const lapsed = r2(read.reduce((n, m) => n + m.lapsed[k], 0));
+      return { total: r2(read.filter((m) => m.released === kind).length), taken: r2(used + lapsed), used, lapsed, yearTotal: ent[kind], months: releaseMonths(kind) };
+    };
+    const items = inYear.map(([, v]) => v);
+    let elTotal = 0; let elLeft = 0; let elCarried = 0;
+    if (items.length) {
+      const first = items[0];
+      elLeft = items[items.length - 1].after.el;
+      elCarried = r2(first.before.el - first.earned);
+      elTotal = r2(elCarried + items.reduce((n, m) => n + m.earned, 0));
     } else {
       // a year no leave month of which has started: only what is carried into it
       const before = [...months].filter(([k]) => Number(k.slice(0, 4)) < year).pop();
@@ -200,9 +227,8 @@ async function balanceViews(employeeIds, year, { month, cycle = null } = {}) {
       elLeft = elTotal;
       elCarried = elTotal;
     }
-    const noLeaveCut = r2(inYear.reduce((n, m) => n + m.deducted, 0));
     out.set(id, {
-      casual: { total: ent.casual, taken: r2(ent.casual - cl), ...(noLeaveCut ? { noLeaveCut } : {}) }, sick: { total: ent.sick, taken: r2(ent.sick - sl) },
+      casual: kindView('casual'), sick: kindView('sick'),
       earned: { total: elTotal, taken: r2(elTotal - elLeft), carried: elCarried, added: r2(elTotal - elCarried) }, // carried in from the year before + added in this one
     });
   });
@@ -210,18 +236,18 @@ async function balanceViews(employeeIds, year, { month, cycle = null } = {}) {
 }
 
 // One leave year month by month (the Month-wise screen), from a ledgers() entry. A year before the policy: no Earned Leave yet.
-// -> { casual: { credited: {key: n}, taken: {key: n}, cut: {key: n} }, sick: {..}, earned: {..} }
+// -> { casual: { credited: {key: n}, taken: {key: n}, lapsed: {key: n} }, sick: {..}, earned: {..} }
+// credited = the day the pay month releases (Casual in the even months, Sick in the odd ones); lapsed = that day when the month ended unused.
 function monthView(entry, year) {
-  if (year < FIRST_YEAR) return { earned: { credited: {}, taken: {}, cut: {} } };
+  if (year < FIRST_YEAR) return { earned: { credited: {}, taken: {}, lapsed: {} } };
   const out = {};
-  ['casual', 'sick', 'earned'].forEach((k) => { out[k] = { credited: {}, taken: {}, cut: {} }; });
-  const ent = entitlement(year, entry.person);
-  out.casual.credited[`${year}-01`] = ent.casual;
-  out.sick.credited[`${year}-01`] = ent.sick;
+  ['casual', 'sick', 'earned'].forEach((k) => { out[k] = { credited: {}, taken: {}, lapsed: {} }; });
   [...entry.months].filter(([key]) => Number(key.slice(0, 4)) === year).forEach(([key, m]) => {
-    out.casual.taken[key] = r2(m.before.cl - m.after.cl);
-    out.casual.cut[key] = m.deducted;
-    out.sick.taken[key] = r2(m.before.sl - m.after.sl);
+    if (m.released) out[m.released].credited[key] = 1;
+    out.casual.taken[key] = m.used.cl;
+    out.casual.lapsed[key] = m.lapsed.cl;
+    out.sick.taken[key] = m.used.sl;
+    out.sick.lapsed[key] = m.lapsed.sl;
     out.earned.credited[key] = m.earned;
     out.earned.taken[key] = r2(m.before.el - m.after.el);
     if (key.endsWith('-01')) out.earned.credited[key] = r2(m.before.el); // with what was carried forward
@@ -307,9 +333,22 @@ function casualSickProblem({ type, wanted, existing, cycle }) {
   return null;
 }
 
-const NOTE = 'From 16 December 2026: 6 Casual and 6 Sick Leave a year, 1 Earned Leave added on the 16th of each month (carried forward). In a pay month (16th to 15th) 1 Casual or Sick and 1 Earned Leave are paid; further days are planned leave. A month with no leave takes 1 Casual Leave from the balance.';
+// "Casual Leave is released in the even pay months": what stops an own application for the wrong one of the two. wanted: [{ date, type, amount }]
+function releaseProblem({ type, wanted, cycle }) {
+  const kind = kindOf(type);
+  if (kind !== 'casual' && kind !== 'sick') return null;
+  for (const d of wanted) { // eslint-disable-line no-restricted-syntax
+    const m = PC.monthOfDate(d.date, cycle).month;
+    if (m < FIRST_MONTH || releasedKind(m) === kind) continue; // eslint-disable-line no-continue
+    const other = kind === 'casual' ? 'Sick' : 'Casual';
+    return `${kind === 'casual' ? 'Casual' : 'Sick'} Leave is released in ${releaseMonths(kind).join(', ')} (one a month, in turn). The pay month of ${d.date} (${PC.cycleOf(m, cycle).rangeText}) releases ${other} Leave: apply ${other}, Earned or Planned Leave for that date.`;
+  }
+  return null;
+}
+
+const NOTE = 'From 16 December 2026: 1 Casual or 1 Sick Leave is released each pay month, in turn (Sick in Jan, Mar, May, Jul, Sep, Nov; Casual in Feb, Apr, Jun, Aug, Oct, Dec: 6 + 6 a year); the day lapses when the pay month ends. 1 Earned Leave is added on the 16th of each month (carried forward). In a pay month (16th to 15th) the month\'s Casual or Sick day and 1 Earned Leave are paid; further days are planned leave.';
 
 module.exports = {
-  KEY, FROM, FIRST_MONTH, FIRST_YEAR, DAY_BASIS, NOTE, getSettings, isOn, appliesTo, appliesMonth, kindOf, entitlement, monthAllocator, withSundays,
-  walk, ledgers, balanceViews, monthView, approvedDays, allocateRows, isPartMonth, noticeProblem, casualSickProblem,
+  KEY, FROM, FIRST_MONTH, FIRST_YEAR, DAY_BASIS, NOTE, getSettings, isOn, appliesTo, appliesMonth, kindOf, entitlement, releasedKind, releaseMonths, monthAllocator, withSundays,
+  walk, ledgers, balanceViews, monthView, approvedDays, allocateRows, isPartMonth, noticeProblem, casualSickProblem, releaseProblem,
 };

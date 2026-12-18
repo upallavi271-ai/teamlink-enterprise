@@ -138,7 +138,10 @@ export function LeaveBalanceCards({ avail, picked, onPick }) {
           <div style={{ fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--ink-faint)', fontWeight: 700 }}>{t.type}</div>
           <div style={{ fontSize: 20, fontWeight: 600, lineHeight: 1.2 }}>{t.limited ? <>{t.available}<span style={{ fontSize: 13, fontWeight: 500, color: 'var(--muted, #667)' }}>/{t.total}</span></> : '∞'}</div>
           <div style={{ fontSize: 11, color: 'var(--ink-soft)' }}>
-            {t.limited ? `${t.remaining} left of ${t.total}` : 'No limit'}{t.pending ? ` · ${t.pending} waiting` : ''}{t.noLeaveCut ? ` · ${t.noLeaveCut} cut (month with no leave)` : ''}
+            {t.limited
+              ? (t.yearTotal != null ? `${t.remaining} left this pay month` : `${t.remaining} left of ${t.total}`)
+              : 'No limit'}{t.pending ? ` · ${t.pending} waiting` : ''}
+            {t.yearTotal != null && <div style={{ fontSize: 10.5, color: 'var(--ink-faint)' }}>1 a month in turn: {(t.releaseMonths || []).join(', ')}{t.lapsed ? ` · ${t.lapsed} lapsed` : ''}</div>}
           </div>
         </button>
       ))}
@@ -877,9 +880,9 @@ function PoliciesTab({ isHR, canEditPolicy, canConfigure, canManageHolidays, can
                     <b>Leave policy from 16 December 2026</b><br />
                     <span className="cell-muted" style={{ fontSize: 11.5 }}>
                       Leave year 16 Dec – 15 Dec; pay month 16th – 15th.
-                      {' '}<b>Casual and Sick:</b> 6 each a year, but only 1 Casual or 1 Sick in a pay month — the employee chooses which, and the leave counts under the type applied for (Sick applied = Sick 5 of 6). The month's Casual / Sick is closed when the pay month ends: nothing of Casual or Sick is carried to the next month or year, and a month with no leave takes 1 Casual (5 of 6).
+                      {' '}<b>Casual and Sick:</b> released one a pay month, in turn — <b>Sick in Jan, Mar, May, Jul, Sep, Nov</b> and <b>Casual in Feb, Apr, Jun, Aug, Oct, Dec</b> (6 each a year). The day has to be used in the pay month it is released for: it lapses when the pay month ends, and nothing of Casual or Sick is carried to the next month or year.
                       {' '}<b>Earned:</b> 1 is added on every 16th and more can be applied while the balance lasts; what is not used moves to the next month, and at the year end (15 December 2027) it is carried to the next year or paid.
-                      {' '}A new joiner gets 1 Casual less for every month missed (joining 16 March 2027: Casual 3, Sick 6, Earned 9).
+                      {' '}A new joiner gets the days of the pay months from the joining month on (joining 16 March 2027: Casual 5, Sick 4, Earned 9).
                     </span>
                   </span>
                   <span className="status active">From 16 Dec 2026</span>

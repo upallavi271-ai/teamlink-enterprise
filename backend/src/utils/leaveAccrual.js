@@ -9,7 +9,7 @@
 // A total HR sets by hand is shown exactly as set until the leave year ends.
 const prisma = require('../db');
 const PC = require('./payrollCycle');
-const P27 = require('./policy2027'); // the leave policy of 16 Dec 2026: 6 + 6 upfront, Earned 1 a month and carried
+const P27 = require('./policy2027'); // the leave policy of 16 Dec 2026: 1 Casual or Sick released a pay month in turn, Earned 1 a month and carried
 
 const KEY = 'leave.accrual';
 const HAND = 'Leave balance set by hand';
@@ -77,7 +77,7 @@ function yearsOf(row, amount, ctx, calendar) {
  * The stored balance rows as they read under the rule, for one leave year.
  * Rows of other leave types, and every row while the rule is off, come back untouched.
  */
-async function apply(rows, { ctx = undefined, on = null, year = null } = {}) {
+async function apply(rows, { ctx = undefined, on = null, year = null, month = null } = {}) {
   const c = ctx === undefined ? await context() : ctx;
   if (!c || !rows.length) return rows;
   const mine = rows.filter((b) => c.types.has(b.type));
@@ -86,7 +86,8 @@ async function apply(rows, { ctx = undefined, on = null, year = null } = {}) {
   const ids = [...new Set(mine.map((b) => b.employeeId))];
   // FROM THE LEAVE YEAR 16 Dec 2026 - 15 Dec 2027 the new policy's own counting (utils/policy2027.js)
   if (c.policy && wanted >= P27.FIRST_YEAR) {
-    const views = await P27.balanceViews(ids, wanted, { month: c.month, cycle: c.cycle });
+    // month: the pay month of a leave being applied for (Casual / Sick are read for it); else the running one
+    const views = await P27.balanceViews(ids, wanted, { month: c.month, cycle: c.cycle, castMonth: month || null });
     const typed = new Set((await prisma.auditLog.findMany({
       where: { action: HAND, entityId: { in: mine.map((b) => b.id).filter(Boolean) }, createdAt: { gte: new Date(`${PC.cycleOf(`${wanted}-01`, c.cycle).from}T00:00:00+05:30`) } },
       select: { entityId: true },
@@ -94,7 +95,11 @@ async function apply(rows, { ctx = undefined, on = null, year = null } = {}) {
     return rows.map((b) => {
       const v = c.types.has(b.type) && !typed.has(b.id) && views.get(b.employeeId);
       const mineNow = v && v[P27.kindOf(b.type)];
-      return mineNow ? { ...b, total: mineNow.total, taken: mineNow.taken, ...(mineNow.noLeaveCut ? { noLeaveCut: mineNow.noLeaveCut } : {}), ...(mineNow.carried != null ? { carried: mineNow.carried, added: mineNow.added } : {}) } : b;
+      return mineNow ? {
+        ...b, total: mineNow.total, taken: mineNow.taken,
+        ...(mineNow.yearTotal != null ? { used: mineNow.used, lapsed: mineNow.lapsed, yearTotal: mineNow.yearTotal, months: mineNow.months } : {}), // Casual / Sick: released a month at a time
+        ...(mineNow.carried != null ? { carried: mineNow.carried, added: mineNow.added } : {}),
+      } : b;
     });
   }
   const [emps, requests, byHand] = await Promise.all([
