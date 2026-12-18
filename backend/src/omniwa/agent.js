@@ -799,7 +799,7 @@ async function tick(now = Date.now(), { force = false } = {}) {
   try {
     await ensure();
     cfg = await Cfg.read();
-    const before = force ? now : now - (cfg.debounceSeconds <= 1 ? 400 : cfg.debounceSeconds * 1000); // 1 second in Settings = wait 0.4 s for a second message (founder 2026-12-18: replies must come in 2-3 seconds)
+    const before = force ? now : now - (cfg.debounceSeconds <= 1 ? 100 : cfg.debounceSeconds * 1000); // 1 second in Settings = wait 0.1 s for a second message (founder 2026-12-18: replies must come in 2-3 seconds)
     const rows = await S.q('SELECT * FROM "OmniWaConv" WHERE pendingAt IS NOT NULL AND pendingAt <= ? AND (runningAt IS NULL OR runningAt < ?) ORDER BY pendingAt ASC LIMIT ?', before, now - 300000, MAX_TURNS_AT_ONCE - active);
     convs = rows.map((row) => ({ ...row, pendingAt: num(row.pendingAt) }));
     for (const conv of convs) await S.run('UPDATE "OmniWaConv" SET runningAt = ? WHERE id = ?', now, conv.id); // eslint-disable-line no-await-in-loop
@@ -850,7 +850,7 @@ let timer = null;
 function start() {
   if (timer || process.env.NODE_ENV === 'test' || require('../utils/sandbox').isSandbox()) return; // eslint-disable-line global-require
   setTimeout(() => { recoverInterrupted().catch((e) => console.error('[omni-wa] recover:', e && e.message)); }, 3000).unref(); // eslint-disable-line no-console
-  timer = setInterval(() => { tick().catch((e) => console.error('[omni-wa] tick:', e && e.message)); }, 250); // eslint-disable-line no-console -- every quarter second (founder 2026-12-07: replies felt slow)
+  timer = setInterval(() => { tick().catch((e) => console.error('[omni-wa] tick:', e && e.message)); }, 100); // eslint-disable-line no-console -- every quarter second (founder 2026-12-07: replies felt slow)
   if (timer.unref) timer.unref();
 }
 
