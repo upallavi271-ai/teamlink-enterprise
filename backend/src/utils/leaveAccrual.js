@@ -49,7 +49,8 @@ const yearOf = (date, ctx) => Number(payMonth(date, ctx).slice(0, 4));
 const yearFor = (on, ctx) => (on ? Math.max(ctx.ledgerYear, yearOf(on, ctx)) : ctx.year);
 
 // The pay months that earn a day in `year`: this year up to the running pay month, a coming year its first month, a past year all twelve.
-function monthKeys(joinedOn, year, ctx, gaps = []) {
+// leftOn = the last working day of somebody who has left: the pay months that start after it earn nothing.
+function monthKeys(joinedOn, year, ctx, gaps = [], leftOn = null) {
   const upto = year === ctx.year ? Number(ctx.month.slice(5)) : (year > ctx.year ? 1 : 12);
   const joined = joinedOn ? payMonth(joinedOn, ctx) : null;
   const out = [];
@@ -58,6 +59,7 @@ function monthKeys(joinedOn, year, ctx, gaps = []) {
     if (joined && key < joined) continue; // eslint-disable-line no-continue
     const c = PC.cycleOf(key, ctx.cycle);
     if (gaps.some((g) => g.from <= c.from && g.to >= c.to)) continue; // eslint-disable-line no-continue
+    if (leftOn && c.from > leftOn) continue; // eslint-disable-line no-continue
     out.push(key);
   }
   return out;

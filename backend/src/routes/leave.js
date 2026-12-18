@@ -1378,12 +1378,46 @@ router.get('/availability', async (req, res, next) => {
 // ---- MONTH-WISE BALANCE ----------------------------------------------------
 // Opening · Credited · Taken (approved, half days as 0.5) · Pending · Closing,
 // month by month for one leave year (calendar year), per leave type.
+// The days a leave year covers: the twelve pay months (16th - 15th) while pay months are in use, else the calendar year.
+async function yearRange(year, sick = undefined) {
+  const s = sick === undefined ? await sickFirst.context() : sick;
+  return s ? { from: PC.cycleOf(`${year}-01`, s.cycle).from, to: PC.cycleOf(`${year}-12`, s.cycle).to } : { from: `${year}-01-01`, to: `${year}-12-31` };
+}
+
+// WHO WAS HERE IN A LEAVE YEAR (founder 2026-12-18: "2027 fresh; 2026 in detail for those who exited then and those who did not"): everybody
+// who was on the rolls at any time of the year - joined by its end, and not gone before its start. A leaver's last working day is read
+// from the resignation record (utils/exitDate.js); a leaver with no date on record counts for the years up to the day their record was last
+// changed. Anybody with leave in the year is listed whatever the dates say, so no history is ever hidden.
+const LEFT = ['Relieved', 'Exited', 'Terminated'];
+async function onTheRollsIn(employees, year) {
+  if (!employees.length) return employees;
+  const range = await yearRange(year);
+  const current = await currentLeaveYear();
+  const day = (v) => (v instanceof Date ? v.toISOString() : String(v || '')).slice(0, 10);
+  const exits = await require('../utils/exitDate').exitDatesFor(employees.map((e) => e.id)).catch(() => new Map()); // eslint-disable-line global-require
+  const here = (e) => {
+    const joined = day(e.dateOfJoining);
+    if (joined && joined > range.to) return false;
+    const left = (exits.get(e.id) || {}).date;
+    if (left) return left >= range.from;
+    if (!LEFT.includes(e.employmentStatus)) return true;
+    return Number(year) < current && day(e.updatedAt) >= range.from;
+  };
+  const rest = employees.filter((e) => !here(e));
+  if (!rest.length) return employees;
+  const had = new Set((await prisma.leaveRequest.findMany({
+    where: { employeeId: { in: rest.map((e) => e.id) }, status: { in: ['Approved', 'Pending', 'Cancellation Requested'] }, fromDate: { lte: range.to }, toDate: { gte: range.from } },
+    select: { employeeId: true },
+  })).map((r) => r.employeeId));
+  return employees.filter((e) => here(e) || had.has(e.id));
+}
+
 async function monthlyData(employees, year) {
   const types = (await prisma.leaveType.findMany({ orderBy: { name: 'asc' } })).filter((t) => t.active);
   const ids = employees.map((e) => e.id);
   // With the first-leave-is-Sick rule the twelve months are pay months (utils/sickFirst.js).
   const sick = await sickFirst.context();
-  const range = sick ? { from: PC.cycleOf(`${year}-01`, sick.cycle).from, to: PC.cycleOf(`${year}-12`, sick.cycle).to } : { from: `${year}-01-01`, to: `${year}-12-31` };
+  const range = await yearRange(year, sick);
   const [balances, requests] = await Promise.all([
     prisma.leaveBalance.findMany({ where: { employeeId: { in: ids } } }),
     prisma.leaveRequest.findMany({
@@ -1403,6 +1437,8 @@ async function monthlyData(employees, year) {
   const earned = await accrual.context();
   const shown = earned ? await accrual.apply(balances, { ctx: earned }) : balances;
   const gaps = earned ? await require('../utils/attendanceDays').rejoinGapsFor(prisma, ids) : new Map(); // eslint-disable-line global-require
+  // the last working day of those who have left: the pay months after it earn nothing
+  const exits = earned ? await require('../utils/exitDate').exitDatesFor(ids).catch(() => new Map()) : new Map(); // eslint-disable-line global-require
   // the leave policy of 16 Dec 2026 (utils/policy2027.js): its own month by month
   const policyMonth = earned && earned.policy ? (earned.month < P27.FIRST_MONTH ? P27.FIRST_MONTH : earned.month) : null;
   const ledgers = policyMonth ? await P27.ledgers(ids, policyMonth, earned.cycle) : null;
@@ -1416,7 +1452,7 @@ async function monthlyData(employees, year) {
       types,
       balances: shown.filter((b) => b.employeeId === e.id).map((b) => sickFirst.adjustBalance(b, shift, sick)),
       ...(earned && Number(year) >= earned.ledgerYear ? {
-        earned: { types: new Set(earned.types.keys()), perMonth: earned.perMonth, months: new Set(accrual.monthKeys(e.dateOfJoining, Number(year), earned, gaps.get(e.id) || [])) },
+        earned: { types: new Set(earned.types.keys()), perMonth: earned.perMonth, months: new Set(accrual.monthKeys(e.dateOfJoining, Number(year), earned, gaps.get(e.id) || [], (exits.get(e.id) || {}).date || null)) },
       } : {}),
       requests: mine,
       currentYear,
@@ -1529,6 +1565,7 @@ router.get('/monthly-report', async (req, res, next) => {
     if (req.query.department) where.department = String(req.query.department);
     let employees = await prisma.employee.findMany({ where, orderBy: { name: 'asc' } });
     if (statusAsked && statusChoice) employees = employees.filter((e) => employeeStatusMatches(statusChoice, e.employmentStatus));
+    employees = await onTheRollsIn(employees, year); // only the people who were here in that leave year (those who left earlier have nothing in it)
     const data = await monthlyData(employees, year);
     const typeFilter = req.query.type ? String(req.query.type) : null;
     const combined = typeFilter === policy.COMBINED; // Casual + Sick + Planned on one line (utils/leavePolicy.js)

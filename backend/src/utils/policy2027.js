@@ -6,7 +6,8 @@
 //    release 1 Casual Leave (6 + 6 a year). The month's day has to be used in that pay month: what is not used LAPSES when the pay month
 //    ends and nothing is carried to the next month. 1 Earned is added on each 16th; Earned not used is carried forward;
 //  * somebody who joins inside the year is given the days of the pay months from their joining month on (joining 16 Mar 2027 =
-//    5 Casual + 4 Sick, and 9 Earned by the year's end);
+//    5 Casual + 4 Sick, and 9 Earned by the year's end); somebody who has left is given nothing for the pay months that start after their
+//    last working day (founder 2026-12-18: the new year starts fresh for the people who are here; what the leavers had stays in the year they left);
 //  * 2 paid leaves a pay month: 1 Casual OR Sick (the month's own), and 1 Earned. Every further day is planned leave (the Super Admin
 //    approves): paid while there is Earned balance, else 1 LOP a day;
 //  * a leave not approved by its date is rejected (utils/leaveDeadline.js); absent without approval is 2 LOP (the payroll rules);
@@ -49,7 +50,9 @@ const kindOf = (type) => {
 // ---- who gets what -------------------------------------------------------
 const inGap = (key, cycle, gaps) => { const c = PC.cycleOf(key, cycle); return (gaps || []).some((g) => g.from <= c.from && g.to >= c.to); };
 const joinMonth = (joinedOn, cycle) => (joinedOn ? PC.monthOfDate(day(joinedOn), cycle).month : null);
-const onRolls = (key, p) => !(p.joined && key < p.joined) && !inGap(key, p.cycle, p.gaps);
+// A pay month that starts after the person's last working day is not theirs: nobody who has left is released a new day.
+const leftBefore = (key, p) => !!(p.leftOn && PC.cycleOf(key, p.cycle).from > p.leftOn);
+const onRolls = (key, p) => !(p.joined && key < p.joined) && !inGap(key, p.cycle, p.gaps) && !leftBefore(key, p);
 
 // WHICH OF THE TWO A PAY MONTH RELEASES (founder 2026-12-18): the 1st, 3rd, 5th ... pay month of the leave year (Jan, Mar, May ...) releases
 // 1 Sick, the 2nd, 4th, 6th ... (Feb, Apr, Jun ...) 1 Casual. 'January' is the pay month 16 Dec - 15 Jan.
@@ -148,8 +151,10 @@ function walk(days, p, upto, ref = upto) {
 async function people(employeeIds, cycle) {
   const rows = await prisma.employee.findMany({ where: { id: { in: employeeIds } }, select: { id: true, dateOfJoining: true } });
   const gaps = await require('./attendanceDays').rejoinGapsFor(prisma, employeeIds); // eslint-disable-line global-require
+  const exits = await require('./exitDate').exitDatesFor(employeeIds).catch(() => new Map()); // eslint-disable-line global-require
   return new Map(rows.map((e) => [e.id, {
     cycle, gaps: gaps.get(e.id) || [], joined: joinMonth(e.dateOfJoining, cycle), joinedOn: e.dateOfJoining ? day(e.dateOfJoining) : null,
+    leftOn: (exits.get(e.id) || {}).date || null, // the last working day, when the person has one on record
   }]));
 }
 

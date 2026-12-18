@@ -29,7 +29,7 @@ D.loadDays = (p, o) => realLoad(p, { asOf: AS_OF, ...o });
 let pass = 0; let fail = 0;
 const ok = (cond, name, extra = '') => { if (cond) { pass += 1; console.log(`  ok   ${name}`); } else { fail += 1; console.log(`  FAIL ${name} ${String(typeof extra === 'string' ? extra : JSON.stringify(extra)).slice(0, 400)}`); } };
 const RUN = Date.now().toString(36);
-const made = { users: [], emps: [], holidays: [] };
+const made = { users: [], emps: [], holidays: [], records: [] };
 let seq = 0;
 
 async function newEmp(label) {
@@ -152,6 +152,18 @@ async function balancesAndSalary() {
   ok(cast.casual.total - cast.casual.taken === 1 && cast.sick.total - cast.sick.taken === 0 && cast.earned.total === 1, 'read for a leave dated in Feb: Casual 1, Sick 0, Earned still as of the running month', cast);
   const dec = (await P27.balanceViews([joiner.id], 2027, { month: '2027-12', cycle })).get(joiner.id);
   ok(dec.casual.yearTotal === 5 && dec.sick.yearTotal === 4 && dec.casual.total === 5 && dec.sick.total === 4 && dec.earned.total === 9, 'joining 16 Mar 2027: Casual 5, Sick 4, Earned 9', dec);
+  // somebody who has left is given nothing for the pay months that start after their last working day (founder 2026-12-18: 2027 starts fresh for the people who are here)
+  const leaver = await newEmp('Left 20 Mar 2027');
+  const gone = await newEmp('Left before 16 Dec 2026');
+  for (const [e, date] of [[leaver, '2027-03-20'], [gone, '2026-12-10']]) {
+    made.records.push((await prisma.employeeRecord.create({ data: { type: 'RESIGNATION', employeeId: e.id, title: 'ZZLP exit', status: 'Relieved', date } })).id); // eslint-disable-line no-await-in-loop
+    await prisma.employee.update({ where: { id: e.id }, data: { employmentStatus: 'Relieved' } }); // eslint-disable-line no-await-in-loop
+  }
+  const lv = await P27.balanceViews([leaver.id, gone.id], 2027, { month: '2027-12', cycle });
+  const lw = lv.get(leaver.id);
+  ok(lw.casual.total === 2 && lw.sick.total === 2 && lw.earned.total === 4 && lw.casual.yearTotal === 2 && lw.sick.yearTotal === 2, 'left on 20 Mar 2027: the pay months to April (it starts 16 Mar) give Casual 2, Sick 2, Earned 4 and nothing after', lw);
+  const gw = lv.get(gone.id);
+  ok(gw.casual.total === 0 && gw.sick.total === 0 && gw.earned.total === 0 && gw.sick.yearTotal === 0, 'left before 16 Dec 2026: nothing at all in the new year', gw);
   const next = (await P27.balanceViews([idle.id], 2028, { month: '2028-01', cycle })).get(idle.id);
   ok(next.sick.total === 1 && next.sick.taken === 0 && next.casual.total === 0 && next.earned.total === 13, 'new year: Sick is released again in its first month, unused Earned 12 carried + 1', next);
   ok(P27.releasedKind('2027-01') === 'sick' && P27.releasedKind('2027-02') === 'casual' && P27.releasedKind('2027-11') === 'sick' && P27.releasedKind('2027-12') === 'casual', 'Jan Sick, Feb Casual ... Nov Sick, Dec Casual');
@@ -159,6 +171,7 @@ async function balancesAndSalary() {
   const ctx = await accrual.context(Date.parse('2026-12-14T06:00:00Z'));
   const rows = await accrual.apply([{ id: 'x1', employeeId: idle.id, type: 'Earned Leave', total: 12, taken: 0 }], { ctx, year: 2026 });
   ok(rows[0].total === 0, 'before 16 Dec 2026 there is no Earned Leave', rows[0]);
+  ok(accrual.monthKeys(null, 2025, ctx, [], '2025-03-10').join() === '2025-01,2025-02,2025-03' && accrual.monthKeys(null, 2025, ctx, []).length === 12, 'a past year credits a leaver only up to the pay month of the last working day', accrual.monthKeys(null, 2025, ctx, [], '2025-03-10'));
 
   console.log('Salary for January 2027 (16 Dec - 15 Jan): paid from the balances');
   const lopOf = async (label, setup, skip) => {
@@ -312,6 +325,7 @@ async function cleanup() {
   await prisma.latePermission.deleteMany({ where: { employeeId: { in: made.emps } } }).catch(() => {});
   await prisma.attendance.deleteMany({ where: { employeeId: { in: made.emps } } });
   await prisma.leaveRequest.deleteMany({ where: { employeeId: { in: made.emps } } });
+  await prisma.employeeRecord.deleteMany({ where: { id: { in: made.records } } });
   await prisma.employee.deleteMany({ where: { id: { in: made.emps } } });
   await prisma.user.deleteMany({ where: { id: { in: made.users } } });
   await prisma.holiday.deleteMany({ where: { id: { in: made.holidays } } });

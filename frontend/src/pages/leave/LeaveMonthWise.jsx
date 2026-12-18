@@ -292,10 +292,12 @@ export function MonthlyBalance({ employees = null }) {
 // THE MONTH-WISE REPORT — taken per month for everyone in scope, with export. This is the one view of the three month-wise screens.
 export function MonthlyReport({ canExport, allowRelieved = false }) {
   const [pick, setPick] = useState(null); // the year chosen by hand; none = the leave year running now (the server says which)
-  const [empStatus, setEmpStatus] = useState(DEFAULT_EMPLOYEE_STATUS); // Employee status: opens on the people still here; '' = everybody
+  const [chosenStatus, setChosenStatus] = useState(null); // Employee status chosen by hand; none = the running leave year opens on the people still here, an earlier year on everybody who was in it
   const [type, setType] = useState('Casual Leave');
   const [data, setData] = useState(null);
   const year = pick || data?.year || new Date().getFullYear();
+  const earlierYear = !!(pick && data?.currentYear && pick < data.currentYear); // an earlier leave year (2026): the people who left that year are part of it
+  const empStatus = chosenStatus !== null ? chosenStatus : (earlierYear ? '' : DEFAULT_EMPLOYEE_STATUS); // '' = everybody
   const [department, setDepartment] = useState('');
   const [employee, setEmployee] = useState(''); // an employee id ('' = everyone in the department)
   const [team, setTeam] = useState('');
@@ -375,7 +377,7 @@ export function MonthlyReport({ canExport, allowRelieved = false }) {
             {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).map((mm) => <option key={mm} value={mm}>{monthName(mm)}</option>)}
           </Combo>
           {allowRelieved && (
-          <Combo value={empStatus} onChange={(e) => setEmpStatus(e.target.value)} style={{ minWidth: 150 }} title="Employee status: Active = everybody who has not left (including probation and notice period)">
+          <Combo value={empStatus} onChange={(e) => setChosenStatus(e.target.value)} style={{ minWidth: 150 }} title="Employee status: Active = everybody who has not left (including probation and notice period)">
             <option value="">{ALL_EMPLOYEE_STATUSES}</option>
             {EMPLOYEE_STATUS_CHOICES.map((s) => <option key={s}>{s}</option>)}
           </Combo>
@@ -389,6 +391,11 @@ export function MonthlyReport({ canExport, allowRelieved = false }) {
           <div className="lvx-muted" style={{ margin: '0 18px 6px', fontSize: 12 }}>
             Click a number to see the leave: the dates, who approved it and the reason. Click a name for that person&apos;s month-by-month balance. <b>Balance now</b> is the balance on record today.
             {years.find((y) => y.year === year)?.label && ` Months are pay months, 16th to 15th: Jan is 16 Dec ${year - 1} – 15 Jan ${year}. 1 Casual or Sick Leave is released each month, in turn (it lapses when the month ends); 1 Earned Leave is added every month.`}
+          </div>
+          <div className="lvx-muted" style={{ margin: '0 18px 6px', fontSize: 12 }} data-testid="year-rolls-note">
+            {year === data?.currentYear
+              ? years.find((y) => y.year === year)?.label && <><b>Leave year {year} starts fresh:</b> Casual, Sick and Earned begin on 16 Dec {year - 1} with nothing brought from the year before, and are given only to the people who are here. What everybody had in {year - 1}, with the people who left that year, stays under {year - 1}.</>
+              : year < data?.currentYear && <><b>Leave year {year}:</b> everybody who was here at any time in it, including the people who left that year (their status is written beside the name), with their balance and leave as they were. Pick Employee status to narrow it.</>}
           </div>
           {type === 'combined' && (
             <div className="lvx-muted" style={{ margin: '0 18px 6px', fontSize: 12 }} data-testid="combined-note">
