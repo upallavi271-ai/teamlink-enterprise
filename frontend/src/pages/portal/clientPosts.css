@@ -5,7 +5,7 @@
 .cpx .cpx-sub { color: var(--muted, #64748b); font-size: 13px; margin-bottom: 12px; }
 .cpx .cpx-tabs { display: flex; gap: 6px; margin: 8px 0 14px; }
 .cpx .cpx-tab { flex: 1 1 0; border: 1px solid var(--line, #e2e8f0); background: #fff; border-radius: 10px; padding: 11px 8px; font: inherit; font-size: 14px; font-weight: 600; color: inherit; cursor: pointer; }
-.cpx .cpx-tab.on { background: #0a74bd; border-color: #0a74bd; color: #fff; }
+.cpx .cpx-tab.on { background: var(--sky-fill, #0a74bd); border-color: var(--sky, #0a74bd); color: #fff; }
 .cpx .cpx-list { display: grid; gap: 12px; }
 .cpx .cpx-card { background: #fff; border: 1px solid var(--line, #e2e8f0); border-radius: 12px; overflow: hidden; }
 .cpx .cpx-card.need { border-color: #f1c15b; box-shadow: 0 0 0 2px #fdf1d3; }
@@ -20,7 +20,7 @@
 .cpx .cpx-chip.green { background: #e1f5e8; color: #14532d; }
 .cpx .cpx-chip.red { background: #fde7e4; color: #8a1c13; }
 .cpx .cpx-chip.blue { background: #dbeafe; color: #1e3a8a; }
-.cpx .cpx-btn { display: block; width: 100%; box-sizing: border-box; border: 0; border-radius: 10px; padding: 14px 16px; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; background: #0a74bd; color: #fff; margin-top: 12px; text-align: center; }
+.cpx .cpx-btn { display: block; width: 100%; box-sizing: border-box; border: 0; border-radius: 10px; padding: 14px 16px; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; background: var(--sky-fill, #0a74bd); color: #fff; margin-top: 12px; text-align: center; }
 .cpx .cpx-btn.ok { background: #15803d; }
 .cpx .cpx-btn.no { background: #fff; color: #8a1c13; border: 2px solid #d9534f; }
 .cpx .cpx-btn.plain { background: #fff; color: #1e293b; border: 1px solid var(--line, #cbd5e1); }
@@ -31,7 +31,7 @@
 .cpx .cpx-words { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 15px; line-height: 1.6; background: #f4f6f5; border-radius: 10px; padding: 12px 14px; margin: 0; }
 .cpx .cpx-pills { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 8px; }
 .cpx .cpx-pill { border: 1px solid #cbd5e1; background: #fff; border-radius: 18px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
-.cpx .cpx-pill.on { background: #0a74bd; border-color: #0a74bd; color: #fff; }
+.cpx .cpx-pill.on { background: var(--sky-fill, #0a74bd); border-color: var(--sky, #0a74bd); color: #fff; }
 .cpx .cpx-box { background: #f4f6f5; border: 1px solid #cfd8d3; border-radius: 10px; padding: 12px 14px; margin-top: 14px; font-size: 14px; line-height: 1.5; }
 .cpx .cpx-box label { display: flex; gap: 10px; align-items: flex-start; margin-top: 10px; cursor: pointer; }
 .cpx .cpx-box input[type=checkbox] { width: 20px; height: 20px; margin-top: 2px; flex: 0 0 auto; }
@@ -41,10 +41,10 @@
 .cpx .cpx-msg.ok { background: #e1f5e8; color: #14532d; }
 .cpx .cpx-msg.err { background: #fde7e4; color: #8a1c13; }
 .cpx .cpx-msg.info { background: #eef6ff; color: #1d4fa8; }
-.cpx .cpx-back { border: 0; background: none; color: #0a74bd; font: inherit; font-size: 15px; font-weight: 700; padding: 6px 0 10px; cursor: pointer; }
+.cpx .cpx-back { border: 0; background: none; color: var(--sky-deep, #0a74bd); font: inherit; font-size: 15px; font-weight: 700; padding: 6px 0 10px; cursor: pointer; }
 .cpx .cpx-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 14px; }
 .cpx .cpx-stat { background: #fff; border: 1px solid var(--line, #e2e8f0); border-radius: 12px; padding: 10px 6px; text-align: center; }
-.cpx .cpx-stat b { display: block; font-size: 22px; color: #0a74bd; }
+.cpx .cpx-stat b { display: block; font-size: 22px; color: var(--sky-deep, #0a74bd); }
 .cpx .cpx-stat span { font-size: 12px; color: var(--muted, #64748b); }
 .cpx .cpx-acct { display: flex; gap: 12px; align-items: flex-start; }
 .cpx .cpx-ico { flex: 0 0 auto; width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px; background: #e8eef5; }
@@ -52,21 +52,21 @@
 .cpx .cpx-kv span:nth-child(odd) { color: #475569; }
 .cpx .cpx-kv span:nth-child(even) { font-weight: 700; text-align: right; }
 .cpx h2 { font-size: 15px; margin: 18px 0 8px; }
-.cpx a { color: #0a74bd; }
+.cpx a { color: var(--sky-deep, #0a74bd); }
 
 /* ---- the dashboard (ClientHome.jsx, 2026-11-25): one column on a phone, two on a computer ---- */
 .cpx.cpx-home { max-width: 1040px; }
 .cpx .cpx-h { font-size: 15px; margin: 0 0 8px; }
 .cpx .cpx-month { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 17px; }
 .cpx .cpx-month b { min-width: 150px; text-align: center; }
-.cpx .cpx-step { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line, #cbd5e1); background: #fff; font-size: 22px; line-height: 1; cursor: pointer; color: #0a74bd; }
+.cpx .cpx-step { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line, #cbd5e1); background: #fff; font-size: 22px; line-height: 1; cursor: pointer; color: var(--sky-deep, #0a74bd); }
 .cpx .cpx-step[disabled] { opacity: .35; cursor: default; }
-.cpx .cpx-link { border: 0; background: none; color: #0a74bd; font: inherit; font-size: 14px; font-weight: 700; padding: 8px 4px; cursor: pointer; text-decoration: none; display: inline-block; }
+.cpx .cpx-link { border: 0; background: none; color: var(--sky-deep, #0a74bd); font: inherit; font-size: 14px; font-weight: 700; padding: 8px 4px; cursor: pointer; text-decoration: none; display: inline-block; }
 .cpx .cpx-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; margin: 0 0 14px; }
 .cpx .cpx-tile { border: 1px solid var(--line, #e2e8f0); background: #fff; border-radius: 12px; padding: 12px 6px; text-align: center; font: inherit; cursor: pointer; color: inherit; }
-.cpx .cpx-tile b { display: block; font-size: 26px; color: #0a74bd; }
+.cpx .cpx-tile b { display: block; font-size: 26px; color: var(--sky-deep, #0a74bd); }
 .cpx .cpx-tile span { font-size: 12.5px; color: #475569; }
-.cpx .cpx-tile.on { background: #0a74bd; border-color: #0a74bd; }
+.cpx .cpx-tile.on { background: var(--sky-fill, #0a74bd); border-color: var(--sky, #0a74bd); }
 .cpx .cpx-tile.on b, .cpx .cpx-tile.on span { color: #fff; }
 .cpx .cpx-two { display: grid; grid-template-columns: 1fr; gap: 14px; }
 @media (min-width: 900px) { .cpx .cpx-two { grid-template-columns: 1fr 1fr; align-items: start; } }
@@ -76,7 +76,7 @@
 .cpx .cpx-cal-day { position: relative; min-height: 46px; border: 1px solid #eef2f7; background: #f8fafc; border-radius: 10px; padding: 4px 2px; font: inherit; color: #94a3b8; cursor: default; display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
 .cpx .cpx-cal-day.has { background: #fff; border-color: #cfe0f1; color: #0f172a; cursor: pointer; }
 .cpx .cpx-cal-day.today { box-shadow: 0 0 0 2px #f1c15b; }
-.cpx .cpx-cal-day.on { background: #0a74bd; border-color: #0a74bd; color: #fff; }
+.cpx .cpx-cal-day.on { background: var(--sky-fill, #0a74bd); border-color: var(--sky, #0a74bd); color: #fff; }
 .cpx .cpx-cal-n { font-size: 13px; font-weight: 700; }
 .cpx .cpx-cal-dots { display: flex; gap: 3px; align-items: center; justify-content: center; flex-wrap: wrap; min-height: 9px; }
 .cpx .cpx-cal-dots i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; border: 1px solid rgba(255,255,255,.85); }
@@ -86,22 +86,22 @@
 .cpx .cpx-legend i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 .cpx .cpx-bars { display: grid; gap: 8px; }
 .cpx .cpx-bar { display: block; width: 100%; text-align: left; font: inherit; color: inherit; border: 1px solid var(--line, #e2e8f0); background: #fff; border-radius: 12px; padding: 10px 12px; cursor: pointer; }
-.cpx .cpx-bar.on { border-color: #0a74bd; box-shadow: 0 0 0 2px #cfe6f7; }
+.cpx .cpx-bar.on { border-color: var(--sky, #0a74bd); box-shadow: 0 0 0 2px #cfe6f7; }
 .cpx .cpx-bar-top { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; margin-bottom: 6px; }
 .cpx .cpx-bar-ico { display: inline-flex; width: 22px; height: 22px; border-radius: 6px; background: #e8eef5; align-items: center; justify-content: center; font-size: 12px; margin-right: 4px; }
 .cpx .cpx-bar-track { display: block; height: 10px; border-radius: 6px; background: #e2e8f0; overflow: hidden; margin-bottom: 4px; }
-.cpx .cpx-bar-fill { display: block; height: 100%; border-radius: 6px; background: #0a74bd; }
+.cpx .cpx-bar-fill { display: block; height: 100%; border-radius: 6px; background: var(--sky-fill, #0a74bd); }
 .cpx .cpx-prog { margin: 8px 0; }
 .cpx .cpx-prog-top { display: flex; justify-content: space-between; gap: 8px; font-size: 13.5px; margin-bottom: 4px; }
 .cpx .cpx-det { margin-top: 10px; font-size: 13.5px; }
-.cpx .cpx-det summary { cursor: pointer; font-weight: 700; color: #0a74bd; padding: 6px 0; }
+.cpx .cpx-det summary { cursor: pointer; font-weight: 700; color: var(--sky-deep, #0a74bd); padding: 6px 0; }
 .cpx .cpx-det ul { margin: 4px 0 0; padding-left: 18px; line-height: 1.5; color: #334155; }
 .cpx .cpx-acc { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid #eef2f7; }
 .cpx .cpx-acc-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; overflow-wrap: anywhere; }
 .cpx .cpx-listhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .cpx .cpx-rows { display: grid; gap: 8px; }
 .cpx .cpx-row { display: flex; gap: 10px; align-items: center; text-decoration: none; color: inherit; border: 1px solid var(--line, #e2e8f0); border-radius: 12px; padding: 10px; background: #fff; }
-.cpx .cpx-row:hover { border-color: #0a74bd; }
+.cpx .cpx-row:hover { border-color: var(--sky, #0a74bd); }
 .cpx .cpx-row-thumb { flex: 0 0 auto; width: 56px; height: 56px; border-radius: 10px; background: #e8eef5; display: flex; align-items: center; justify-content: center; font-size: 20px; overflow: hidden; }
 .cpx .cpx-row-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .cpx .cpx-row-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -136,11 +136,11 @@
 @media (prefers-reduced-motion: reduce) { .cpx .sk { animation: none; } }
 .cpx .cpx-tile.static { cursor: default; }
 .cpx .cpx-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-.cpx .cpx-act { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 16px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: #0a74bd; font-size: 14px; font-weight: 700; text-decoration: none; }
-.cpx .cpx-act:hover { border-color: #0a74bd; }
+.cpx .cpx-act { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 16px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: var(--sky-deep, #0a74bd); font-size: 14px; font-weight: 700; text-decoration: none; }
+.cpx .cpx-act:hover { border-color: var(--sky, #0a74bd); }
 /* Ask for a post (2026-12-08): the one-line boxes, the focus ring, 40px pills */
 .cpx .cpx-in { display: block; width: 100%; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 10px; padding: 11px 12px; font: inherit; font-size: 15px; margin-top: 6px; background: #fff; color: inherit; }
-.cpx .cpx-in:focus, .cpx textarea:focus { outline: 2px solid #0a74bd; outline-offset: 1px; border-color: #0a74bd; }
+.cpx .cpx-in:focus, .cpx textarea:focus { outline: 2px solid var(--sky, #0a74bd); outline-offset: 1px; border-color: var(--sky, #0a74bd); }
 .cpx .cpx-pill[aria-pressed] { min-height: 40px; padding: 8px 14px; font-size: 14px; }
 /* Brand kit (2026-12-08): the logo box, the two colour cards, the line on the Ask for a post form */
 .cpx .cpx-logo { height: 104px; border: 1px dashed #cbd5e1; border-radius: 12px; background: #f8fafc; display: flex; align-items: center; justify-content: center; margin-top: 6px; color: #64748b; font-size: 14px; }
@@ -174,16 +174,16 @@
 .cpx .cpx-tiles > :nth-child(5n+3), .cpx .cpx-stats > :nth-child(5n+3) { background: #e3f6ec; }
 .cpx .cpx-tiles > :nth-child(5n+4), .cpx .cpx-stats > :nth-child(5n+4) { background: #f0e9fe; }
 .cpx .cpx-tiles > :nth-child(5n+5), .cpx .cpx-stats > :nth-child(5n+5) { background: #e9f0f7; }
-.cpx .cpx-tiles > .cpx-tile.on { background: #0a74bd; border-color: #0a74bd; }
+.cpx .cpx-tiles > .cpx-tile.on { background: var(--sky-fill, #0a74bd); border-color: var(--sky, #0a74bd); }
 .cpx .cpx-tile b, .cpx .cpx-stat b { color: var(--ink, #06235f); font-weight: 800; }
 .cpx .cpx-tile span, .cpx .cpx-stat span { color: var(--ink-soft, #44587f); font-weight: 600; }
 /* pill buttons, tabs and choices */
 .cpx .cpx-btn { border-radius: 999px; min-height: 50px; }
 .cpx .cpx-btn.no { border-width: 1.5px; }
 .cpx .cpx-tab, .cpx .cpx-act { border-radius: 999px; border-color: var(--line-input, #c9d6e4); }
-.cpx .cpx-tab.on { border-color: #0a74bd; }
+.cpx .cpx-tab.on { border-color: var(--sky, #0a74bd); }
 .cpx .cpx-pill { border-color: var(--line-input, #c9d6e4); }
-.cpx .cpx-pill.on { border-color: #0a74bd; }
+.cpx .cpx-pill.on { border-color: var(--sky, #0a74bd); }
 .cpx .cpx-step { border-radius: 50%; border-color: var(--line-input, #c9d6e4); }
 /* My plan and the yellow / blue lines on Home */
 .cpx.cpl .cpl-plan, .cpx.cpl .cpl-sum { border-radius: 20px; }
@@ -204,3 +204,88 @@
 .cal-card .cal-later { min-height: 48px; padding: 0 12px; }
 .cpx .cpx-kv a { display: inline-block; padding: 16px 0 16px 12px; margin: -16px 0; }
 .cpx .cpx-meta { color: #576377; }
+
+/* ==========================================================================================================================
+   THE SKY LOOK (2026-12-18, the owner: make the client page as professional as the app he showed, in the sky blue of our logo).
+   Colours, shadows, corners, and one new card on Home (the company card). Nothing here changes what a screen shows or does.
+   Everything is under .app-shell.client-app (the "Social posts" client login only), so no staff screen is touched.
+   --sky is the logo's own light blue (#0090f8). --sky-deep is the same blue a little darker, for small text and links (5:1 on white).
+   --sky-ink is the logo's dark blue, for headings. White words on the sky buttons are about 4:1 (3.3 at the lightest corner).
+   ========================================================================================================================== */
+.app-shell.client-app {
+  --sky: #0090f8; --sky-deep: #0071c9; --sky-ink: #001860; --sky-soft: #e8f5ff; --sky-line: #cfe6fa; --sky-hi: #4cb8ff;
+  --sky-fill: linear-gradient(135deg, #0090f8 0%, #0071c9 100%);
+  --sky-glow: 0 8px 18px rgba(0, 144, 248, .30);
+  --sky-card: 0 6px 20px rgba(0, 40, 110, .07);
+  background-color: #f4f9ff;
+  background-image: linear-gradient(180deg, #e0f1ff 0, rgba(244, 249, 255, 0) 300px);
+  background-repeat: no-repeat;
+}
+.app-shell.client-app .cpx h1, .app-shell.client-app .cpx h2, .app-shell.client-app .cpx .cpx-h { color: var(--sky-ink); }
+.app-shell.client-app .cpx .cpx-greet { color: var(--sky-deep); font-weight: 700; }
+.app-shell.client-app .cpx .cpx-card { border-color: var(--sky-line); box-shadow: var(--sky-card); }
+.app-shell.client-app .cpx .cpx-card.need { border: 1.5px solid #f1c15b; background: #fffaf0; box-shadow: 0 6px 20px rgba(200, 140, 20, .12); }
+.app-shell.client-app .cpx .cpx-row, .app-shell.client-app .cpx .cpx-bar, .app-shell.client-app .cpx .cpx-kit { border-color: var(--sky-line); }
+.app-shell.client-app .cpx .cpx-row:hover { border-color: var(--sky); }
+
+/* the company card on Home: the company's first letter in a sky circle, its name, and where the plan stands */
+.app-shell.client-app .cpx .cpx-hero { display: flex; align-items: center; gap: 14px; padding: 14px 16px; margin: 6px 0 14px; border-radius: 24px; border: 1px solid var(--sky-line); background: linear-gradient(135deg, #dff0ff 0%, #f1f9ff 55%, #fff 100%); box-shadow: var(--sky-card); }
+.app-shell.client-app .cpx .cpx-avatar { position: relative; flex: 0 0 54px; width: 54px; height: 54px; border-radius: 50%; background: var(--sky-fill); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 800; box-shadow: var(--sky-glow); }
+.app-shell.client-app .cpx .cpx-avatar i { position: absolute; right: -2px; bottom: -2px; width: 18px; height: 18px; border-radius: 50%; background: #16a34a; border: 2px solid #fff; box-sizing: border-box; }
+.app-shell.client-app .cpx .cpx-avatar i::after { content: ""; position: absolute; left: 4px; top: 2px; width: 4px; height: 7px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.app-shell.client-app .cpx .cpx-hero-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.app-shell.client-app .cpx .cpx-hero-main h1 { margin: 0; font-size: 19px; line-height: 1.2; overflow-wrap: anywhere; }
+
+/* buttons: sky pills with a soft glow; Approve stays green and Reject stays red, because those colours mean something */
+.app-shell.client-app .cpx .cpx-btn { background: var(--sky-fill); color: #fff; box-shadow: var(--sky-glow); }
+.app-shell.client-app .cpx .cpx-btn.ok { background: linear-gradient(135deg, #1fa152 0%, #15803d 100%); box-shadow: 0 8px 18px rgba(21, 128, 61, .28); }
+.app-shell.client-app .cpx .cpx-btn.no { background: #fff; color: #b3261e; border: 1.5px solid #e5a29c; box-shadow: none; }
+.app-shell.client-app .cpx .cpx-btn.plain { background: #fff; color: var(--sky-deep); border: 1.5px solid var(--sky-line); box-shadow: none; }
+.app-shell.client-app .cpx .cpx-btn.plain:hover { border-color: var(--sky); }
+.app-shell.client-app .cpl-banner-go { background: var(--sky-fill); color: #fff; box-shadow: var(--sky-glow); }
+.app-shell.client-app .cal-card { background: var(--sky-soft); color: #00386b; border: 1px solid var(--sky-line); }
+.app-shell.client-app .cal-later { color: var(--sky-deep); }
+
+/* the two tabs on My posts: one rounded track, the chosen one lifted */
+.app-shell.client-app .cpx .cpx-tabs { gap: 4px; padding: 4px; background: var(--sky-soft); border-radius: 999px; }
+.app-shell.client-app .cpx .cpx-tab { border: 0; background: transparent; color: #3b5578; min-height: 46px; }
+.app-shell.client-app .cpx .cpx-tab.on { background: #fff; color: var(--sky-deep); box-shadow: 0 2px 8px rgba(0, 60, 140, .16); }
+.app-shell.client-app .cpx .cpx-pill.on { background: var(--sky-fill); border-color: var(--sky); color: #fff; }
+
+/* the five numbers: white cards, a coloured top edge, the number in the same colour; the chosen one fills with sky */
+.app-shell.client-app .cpx .cpx-tile, .app-shell.client-app .cpx .cpx-stat { background: #fff; border: 1px solid var(--sky-line); border-top: 3px solid var(--sky); border-radius: 18px; box-shadow: var(--sky-card); }
+.app-shell.client-app .cpx .cpx-tiles > :nth-child(5n+1) b { color: var(--sky-ink); }
+.app-shell.client-app .cpx .cpx-tiles > :nth-child(5n+2) { background: #fff; border-top-color: #e0a100; }
+.app-shell.client-app .cpx .cpx-tiles > :nth-child(5n+2) b { color: #a16207; }
+.app-shell.client-app .cpx .cpx-tiles > :nth-child(5n+3) { background: #fff; border-top-color: var(--sky); }
+.app-shell.client-app .cpx .cpx-tiles > :nth-child(5n+3) b { color: var(--sky-deep); }
+.app-shell.client-app .cpx .cpx-tiles > :nth-child(5n+4) { background: #fff; border-top-color: #16a34a; }
+.app-shell.client-app .cpx .cpx-tiles > :nth-child(5n+4) b { color: #15803d; }
+.app-shell.client-app .cpx .cpx-tiles > :nth-child(5n+5) { background: #fff; border-top-color: #d9534f; }
+.app-shell.client-app .cpx .cpx-tiles > :nth-child(5n+5) b { color: #b3261e; }
+.app-shell.client-app .cpx .cpx-stats > * { background: #fff; }
+.app-shell.client-app .cpx .cpx-tiles > .cpx-tile.on { background: var(--sky-fill); border-color: var(--sky); box-shadow: var(--sky-glow); }
+.app-shell.client-app .cpx .cpx-tiles > .cpx-tile.on b, .app-shell.client-app .cpx .cpx-tiles > .cpx-tile.on span { color: #fff; }
+
+/* small things: chips, lines, bars, the calendar, the plan cards */
+.app-shell.client-app .cpx .cpx-chip.blue { background: var(--sky-soft); color: var(--sky-deep); }
+.app-shell.client-app .cpx .cpx-msg.info { background: var(--sky-soft); color: #0a4f8f; }
+.app-shell.client-app .cpx .cpx-bar-track { background: #e3eef9; }
+.app-shell.client-app .cpx .cpx-bar-fill { background: linear-gradient(90deg, var(--sky-hi), var(--sky)); }
+.app-shell.client-app .cpx .cpx-bar.on { box-shadow: 0 0 0 3px var(--sky-soft); }
+.app-shell.client-app .cpx .cpx-cal-day.has { border-color: var(--sky-line); }
+.app-shell.client-app .cpx .cpx-cal-day.on { background: var(--sky-fill); border-color: var(--sky); color: #fff; }
+.app-shell.client-app .cpx .cpx-step { border-color: var(--sky-line); }
+.app-shell.client-app .cpx .cpx-act { border-color: var(--sky-line); }
+.app-shell.client-app .cpx .cpx-in:focus, .app-shell.client-app .cpx textarea:focus { outline: 2px solid var(--sky); border-color: var(--sky); }
+.app-shell.client-app .cpx.cpl .cpl-plan.on { border-color: var(--sky); box-shadow: 0 0 0 4px var(--sky-soft), var(--sky-card); }
+.app-shell.client-app .cpx.cpl .cpl-month.on { background: var(--sky-soft); border-color: var(--sky); color: var(--sky-deep); }
+.app-shell.client-app .cpx .cpx-welcome { background: #f1f9ff; }
+
+/* an empty list: a sky circle with a line icon, in place of the party-hat and folder pictures */
+.app-shell.client-app .cpx .cpx-empty-ico { width: 64px; height: 64px; margin: 0 auto 10px; border-radius: 50%; background: var(--sky-soft); color: var(--sky); display: flex; align-items: center; justify-content: center; }
+.app-shell.client-app .cpx .cpx-empty-ico svg { width: 32px; height: 32px; }
+/* icon squares and the Enquiries numbers (the fifth number there is not "changes asked", so it is not red) */
+.app-shell.client-app .cpx .cpx-row-thumb, .app-shell.client-app .cpx .cpx-ico, .app-shell.client-app .cpx .cpx-bar-ico { background: var(--sky-soft); color: var(--sky-deep); }
+.app-shell.client-app .cpx .cpx-tiles > .cpx-tile.static:nth-child(5n+5) { border-top-color: #7f56d9; }
+.app-shell.client-app .cpx .cpx-tiles > .cpx-tile.static:nth-child(5n+5) b { color: #5b3fb0; }

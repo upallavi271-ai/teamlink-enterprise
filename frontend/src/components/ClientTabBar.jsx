@@ -2,7 +2,7 @@ import { Link, useLocation } from 'react-router-dom';
 import './clientTabBar.css';
 
 // THE CLIENT PHONE APP'S TAB BAR (2026-12-08). The "Social posts" client login (nav.js isPostsOnlyClient) gets five big buttons at the bottom of a PHONE screen, like an app:
-// Home, Approve, Enquiries, Reports, My plan. The menu (☰) keeps every screen (Answered, My social accounts...). On a computer the bar is not shown (clientTabBar.css).
+// Home, Enquiries, Approve (the big round one in the middle), Reports, My plan. The menu (☰) keeps every screen (Answered, My social accounts...). On a computer the bar is not shown (clientTabBar.css).
 // Mounted by components/Shell.jsx for that login only.
 const ICON = {
   home: <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" />,
@@ -29,8 +29,8 @@ export const CLIENT_NAV_ICON = {
 };
 const TABS = [
   { to: '/client-home', label: 'Home', icon: 'home' },
-  { to: '/client-posts', label: 'Approve', icon: 'approve', on: (p, s) => p === '/client-posts' && !/tab=done/.test(s) },
   { to: '/client-leads', label: 'Enquiries', icon: 'leads' },
+  { to: '/client-posts', label: 'Approve', icon: 'approve', mid: true, on: (p, s) => p === '/client-posts' && !/tab=done/.test(s) },
   { to: '/client-reports', label: 'Reports', icon: 'reports' },
   { to: '/client-plan', label: 'My plan', icon: 'plan' },
 ];
@@ -44,7 +44,7 @@ export default function ClientTabBar() {
         {TABS.map((t) => {
           const on = t.on ? t.on(pathname, search) : pathname === t.to;
           return (
-            <Link key={t.to} to={t.to} className={`ctb-item${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined}>
+            <Link key={t.to} to={t.to} className={`ctb-item${on ? ' on' : ''}${t.mid ? ' mid' : ''}`} aria-current={on ? 'page' : undefined}>
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICON[t.icon]}</svg>
               <span>{t.label}</span>
             </Link>

@@ -186,7 +186,9 @@ export default function ClientPosts() {
       {err ? <div className="cpx-msg err">{err}</div> : null}
       {items.length === 0 ? (
         <div className="cpx-card"><div className="cpx-body" style={{ textAlign: 'center', padding: '28px 14px' }}>
-          <div style={{ fontSize: 34 }} aria-hidden="true">{tab === 'done' ? '🗂️' : '🎉'}</div>
+          <div className="cpx-empty-ico" aria-hidden="true">{tab === 'done'
+            ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 8v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8" /><path d="M1 3h22v5H1z" /><path d="M10 12h4" /></svg>
+            : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M8 12.5l2.7 2.7L16 9.8" /></svg>}</div>
           <h3 className="cpx-title">{tab === 'done' ? 'Nothing here yet' : 'Nothing is waiting for you'}</h3>
           <div className="cpx-meta">{tab === 'done' ? 'Posts you answer show here, with where each one stands.' : 'When TeamLink has a new post for you, it shows here and you get an alert.'}</div>
         </div></div>

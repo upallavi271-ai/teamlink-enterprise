@@ -72,7 +72,7 @@ function AskPost() {
   return (
     <>
       {n ? <Link className="cpx-msg info" style={{ display: 'block', textDecoration: 'none', margin: '0 0 10px' }} to="/client-ask"><b>{n} request{n === 1 ? '' : 's'} waiting for your choice</b> ›</Link> : null}
-      <Link className="cpx-btn plain" style={{ textDecoration: 'none', margin: '0 0 14px' }} to="/client-ask?new=1">+ Ask for a post</Link>
+      <Link className="cpx-btn" style={{ textDecoration: 'none', margin: '0 0 14px' }} to="/client-ask?new=1">+ Ask for a post</Link>
     </>
   );
 }
@@ -137,7 +137,13 @@ export default function ClientHome() {
     <div className="cpx cpx-home">
       {/* the greeting and the company name (2026-12-08); a login name such as "teamlink-medical" is not used as a person's name */}
       <div className="cpx-greet">{greeting()}{d.hello && /^[A-Z][^\d_@-]*$/.test(d.hello) ? `, ${d.hello}` : ''}</div>
-      <h1>{d.company}</h1>
+      <div className="cpx-hero">{/* the company card (2026-12-18): the company's first letter, its name, and where the plan stands */}
+        <span className="cpx-avatar" aria-hidden="true">{String(d.company || 'T').trim().charAt(0).toUpperCase()}<i /></span>
+        <div className="cpx-hero-main">
+          <h1>{d.company}</h1>
+          <span className={`cpx-chip ${plan ? pTone : ''}`}>{plan ? `${plan.label} plan · ${pState}` : 'No plan yet'}</span>
+        </div>
+      </div>
       <PlanBanner />
       <ClientAlerts />
       <ClientWelcome />
@@ -217,7 +223,7 @@ export default function ClientHome() {
               {plan.progress.map((x) => (
                 <div key={x.item} className="cpx-prog">
                   <div className="cpx-prog-top"><span>{x.label}</span><b>{x.done} of {x.quota}{x.over ? ` (+${x.over} extra)` : ''}</b></div>
-                  <div className="cpx-bar-track"><span className="cpx-bar-fill" style={{ width: `${x.pct}%`, background: x.done >= x.quota ? '#15803d' : '#0a74bd' }} /></div>
+                  <div className="cpx-bar-track"><span className="cpx-bar-fill" style={{ width: `${x.pct}%`, background: x.done >= x.quota ? '#15803d' : 'var(--sky, #0a74bd)' }} /></div>
                 </div>
               ))}
               {(plan.services || []).map((x) => (
