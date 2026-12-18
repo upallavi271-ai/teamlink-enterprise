@@ -218,7 +218,6 @@ function DashboardTab({ isHR, canMark, canDecide, want, goTab, canImportHistory 
 
   return (
     <div className="att-day">
-      <RequestsBox isHR={isHR} canDecide={canDecide} want={want} />
       {/* PEOPLE, NOT RECORDS. One day: the people on the rolls that day, each
           in exactly one bucket. A range: people with at least one such day
           and per-day averages, plus the date-wise totals. The same
@@ -244,6 +243,9 @@ function DashboardTab({ isHR, canMark, canDecide, want, goTab, canImportHistory 
         <KpiReport key={wfhSeen} onRangeChange={(f, t) => { if (f !== range.from || t !== range.to) pickRange(f, t); }} preset={reportPreset} onOpenSummary={() => setShowSummary(true)} />
       </Panel>
       {wfhOpen && <WorkFromHome onClose={() => { setWfhOpen(false); setWfhSeen((n) => n + 1); load(); }} />}
+
+      {/* Late coming, early logout and regularization: one box, directly under the Attendance report (founder 2026-12-18; it sat above it). */}
+      <RequestsBox isHR={isHR} canDecide={canDecide} want={want} />
 
       {/* What used to sit on the Punch log screen for HR: tries refused for being outside the office, and the face check review. */}
       <RefusedAttempts from={range.from} to={range.to} />
