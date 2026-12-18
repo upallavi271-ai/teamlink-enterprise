@@ -3,8 +3,9 @@
 // notebook: nothing here is added to any dashboard total. Kept as one JSON list in AppSetting, changed inside a transaction.
 //
 //   GET    /api/dashboard-notes        the list, newest date first
-//   POST   /api/dashboard-notes        { date, text, paid, pending }
+//   POST   /api/dashboard-notes        { date, text, pending }
 //   PUT    /api/dashboard-notes/:id    same fields
+//   POST   /api/dashboard-notes/:id/paid   { undo? }  mark an entry paid (it leaves the pending list, stays as history) or back
 //   DELETE /api/dashboard-notes/:id
 const express = require('express');
 const crypto = require('crypto');
@@ -34,11 +35,10 @@ function clean(body) {
     const n = Number(String(v).replace(/,/g, ''));
     return Number.isFinite(n) && n >= 0 && n < 1e12 ? { v: Math.round(n * 100) / 100 } : { error: true };
   };
-  const paid = num(b.paid);
   const pending = num(b.pending);
-  if (paid.error || pending.error) return { error: 'Paid and Pending to pay must be amounts (0 or more).' };
-  if (!text && paid.v == null && pending.v == null) return { error: 'Type a note or an amount.' };
-  return { date, text, paid: paid.v, pending: pending.v };
+  if (pending.error) return { error: 'Pending to pay must be an amount (0 or more).' };
+  if (!text && pending.v == null) return { error: 'Type a note or an amount.' };
+  return { date, text, pending: pending.v };
 }
 
 async function change(fn) {
@@ -66,7 +66,7 @@ router.post('/', async (req, res) => {
     return { list: [...list, note], note };
   });
   if (out.error) return res.status(400).json({ error: out.error });
-  await logAudit({ userId: req.user.id, action: 'Dashboard note added', entity: 'AppSetting', entityId: KEY, toValue: `${c.date} ${c.text.slice(0, 80)} paid ${c.paid ?? '-'} pending ${c.pending ?? '-'}` }).catch(() => null);
+  await logAudit({ userId: req.user.id, action: 'Dashboard note added', entity: 'AppSetting', entityId: KEY, toValue: `${c.date} ${c.text.slice(0, 80)} pending ${c.pending ?? '-'}` }).catch(() => null);
   res.json({ note: out.note });
 });
 
@@ -80,7 +80,22 @@ router.put('/:id', async (req, res) => {
     return { list: list.map((n, k) => (k === i ? note : n)), note };
   });
   if (out.error) return res.status(404).json({ error: out.error });
-  await logAudit({ userId: req.user.id, action: 'Dashboard note changed', entity: 'AppSetting', entityId: KEY, toValue: `${c.date} ${c.text.slice(0, 80)} paid ${c.paid ?? '-'} pending ${c.pending ?? '-'}` }).catch(() => null);
+  await logAudit({ userId: req.user.id, action: 'Dashboard note changed', entity: 'AppSetting', entityId: KEY, toValue: `${c.date} ${c.text.slice(0, 80)} pending ${c.pending ?? '-'}` }).catch(() => null);
+  res.json({ note: out.note });
+});
+
+router.post('/:id/paid', async (req, res) => {
+  const undo = !!(req.body && req.body.undo);
+  const today = new Date().toISOString().slice(0, 10);
+  const out = await change((list) => {
+    const i = list.findIndex((n) => n.id === req.params.id);
+    if (i < 0) return { error: 'That entry is no longer there.' };
+    const note = { ...list[i] };
+    if (undo) { delete note.paidOn; delete note.paidBy; } else { note.paidOn = today; note.paidBy = who(req); }
+    return { list: list.map((n, k) => (k === i ? note : n)), note };
+  });
+  if (out.error) return res.status(404).json({ error: out.error });
+  await logAudit({ userId: req.user.id, action: undo ? 'Dashboard note back to pending' : 'Dashboard note marked paid', entity: 'AppSetting', entityId: KEY, toValue: `${out.note.date} ${String(out.note.text).slice(0, 80)} pending ${out.note.pending ?? '-'}` }).catch(() => null);
   res.json({ note: out.note });
 });
 
@@ -92,7 +107,7 @@ router.delete('/:id', async (req, res) => {
     return { list: list.filter((n) => n.id !== req.params.id) };
   });
   if (out.error) return res.status(404).json({ error: out.error });
-  await logAudit({ userId: req.user.id, action: 'Dashboard note deleted', entity: 'AppSetting', entityId: KEY, fromValue: `${gone.date} ${String(gone.text).slice(0, 80)} paid ${gone.paid ?? '-'} pending ${gone.pending ?? '-'}` }).catch(() => null);
+  await logAudit({ userId: req.user.id, action: 'Dashboard note deleted', entity: 'AppSetting', entityId: KEY, fromValue: `${gone.date} ${String(gone.text).slice(0, 80)} pending ${gone.pending ?? '-'}` }).catch(() => null);
   res.json({ ok: true });
 });
 
