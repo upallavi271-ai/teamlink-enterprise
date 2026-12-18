@@ -31,7 +31,7 @@ export default function ClientLeads() {
       {err ? <div className="cpx-msg err">{err}</div> : null}
       {!d.shared ? (
         <div className="cpx-card"><div className="cpx-body" style={{ textAlign: 'center', padding: '28px 14px' }}>
-          <div style={{ fontSize: 34 }} aria-hidden="true">📨</div>
+          <div className="cpx-empty-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></svg></div>
           <h3 className="cpx-title">Not shared yet</h3>
           <div className="cpx-meta">Ask your TeamLink contact to share your enquiry list.</div>
         </div></div>

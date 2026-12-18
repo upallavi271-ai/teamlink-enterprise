@@ -99,7 +99,7 @@ export default function ClientAccounts() {
       {d.counts.waiting > 0 ? <Link className="cpx-btn" style={{ textDecoration: 'none', marginTop: 0, marginBottom: 14 }} to="/client-posts">Look at the {d.counts.waiting} post{d.counts.waiting === 1 ? '' : 's'} waiting for you</Link> : null}
       {d.accounts.length === 0 ? (
         <div className="cpx-card"><div className="cpx-body" style={{ textAlign: 'center', padding: '24px 14px' }}>
-          <div style={{ fontSize: 34 }} aria-hidden="true">📣</div>
+          <div className="cpx-empty-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" /></svg></div>
           <h3 className="cpx-title">No account is connected yet</h3>
           <div className="cpx-meta">Connect yours below, or ask your TeamLink contact.</div>
         </div></div>
