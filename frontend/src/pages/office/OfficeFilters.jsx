@@ -257,6 +257,22 @@ export function OfficeCards({
   }, [from, to]);
   const [gstList, setGstList] = useState(null); // 'IGST' | 'CGST' | 'SGST'
   const [cashList, setCashList] = useState(false);
+  // founder 2026-12-18: the 4 GST boxes - "other incomes GST" is TYPED by hand (date, details, GST); the entries inside the period are added to the GST to pay.
+  const [otherGst, setOtherGst] = useState([]);
+  const [otherOpen, setOtherOpen] = useState(false);
+  const [otherForm, setOtherForm] = useState({ date: '', text: '', amount: '' });
+  const [otherMsg, setOtherMsg] = useState('');
+  const loadOther = () => api.get('/other-income-gst').then((r) => setOtherGst(r.data.entries || [])).catch(() => setOtherGst([]));
+  useEffect(() => { loadOther(); }, []);
+  async function addOther(e) {
+    e.preventDefault(); setOtherMsg('');
+    try { await api.post('/other-income-gst', otherForm); setOtherForm({ date: '', text: '', amount: '' }); await loadOther(); } catch (err) { setOtherMsg(err.response?.data?.error || 'Could not save - try again.'); }
+  }
+  async function removeOther(x) {
+    if (!window.confirm(`Delete this other income GST (${String(x.date).slice(0, 10)}${x.text ? `: ${x.text.slice(0, 40)}` : ''}, ₹${x.amount})? This cannot be undone.`)) return;
+    setOtherMsg('');
+    try { await api.delete(`/other-income-gst/${x.id}`); await loadOther(); } catch (err) { setOtherMsg(err.response?.data?.error || 'Could not delete.'); }
+  }
   // founder 2026-12-17: "star power separate ga oka box lo" - every time money came from Star Powerz, from the bank statement
   const [star, setStar] = useState(null);
   useEffect(() => {
@@ -281,7 +297,11 @@ export function OfficeCards({
   // bills as soon as it is entered ("automatic ga"). The part with no vendor GSTIN is said on the card.
   // Founder 2026-12-09: the card takes off the SAME vendor GST the "GST paid to vendors" card shows (kpi.gst), so 1,58,085 - 1,13,189 = 44,895
   // and not a smaller figure that left out the yearly bills paid in the month.
-  const payNow = o.charged - kpi.gst;
+  // the other incomes' GST typed by hand, inside this period (all of it when no dates are set)
+  const otherIn = otherGst.filter((x) => (!from || String(x.date).slice(0, 10) >= from) && (!to || String(x.date).slice(0, 10) <= to));
+  const other = otherIn.reduce((a, x) => a + (Number(x.amount) || 0), 0);
+  // founder 2026-12-18: GST to pay = GST received from clients + other incomes' GST - GST paid to vendors
+  const payNow = o.charged + other - kpi.gst;
   const noGstin = Math.max(0, recon.inward.gstPaid - recon.inward.claimable);
   const credit = payNow < 0;
   // Profit / Loss: the founder's fixed rule (usePnl.js) - the filters of this screen do not change it.
@@ -336,26 +356,6 @@ export function OfficeCards({
       tone: kpi.pending > 0.5 ? 'orange' : 'green', go: kpi.pendingCount ? () => show({ status: 'PENDING' }) : null,
     },
     {
-      k: 'gstin', l: 'GST charged to clients', v: money(o.charged), s: `on ${n(o.invoices, 'invoice')}`, tone: 'gold',
-      t: 'GST we charged clients on the invoices of this period (from Invoices; only the period filter applies)',
-      split: true,
-    },
-    { k: 'gstout', l: 'GST paid to vendors', v: money(kpi.gst), s: `on ${n(kpi.withGstCount, 'bill')}`, tone: 'gold', big: true, lines: billLines(bills && bills.gst, 'gst', 'GST'), go: kpi.withGstCount ? () => show({ gst: 'with' }) : null },
-    {
-      // Founder 2026-11-30: one figure - what we have to pay Government (clients' GST less vendors' GST), never below zero.
-      k: 'payable', l: 'GST to pay to government', v: money(Math.max(0, payNow)), tone: credit ? 'green' : 'red',
-      // founder 2026-12-17: "balance ani petu" - the two figures and the balance under the card's amount
-      s: noGstin > 0.5 ? `${money(noGstin)} of it has no vendor GSTIN: without it you would pay ${money(Math.max(0, payNow + noGstin))}` : 'GST charged to clients − GST paid to vendors',
-      lines: [
-        ['GST charged to clients', money(o.charged)],
-        ['GST paid to vendors', money(kpi.gst)],
-        [credit ? 'Balance (credit left over)' : 'Balance to pay', money(Math.abs(payNow)), true],
-      ],
-      t: 'GST on every invoice raised in this period, whether or not the client has paid yet, less the GST on vendor bills. The government gives credit only for bills with the vendor GSTIN; check the final figure on the GST portal.',
-      x: recon.ourGstin ? `Our GSTIN ${recon.ourGstin}${recon.ourState ? ` · ${recon.ourState}` : ''}` : 'Our GSTIN: not set — add it in Business details',
-      xBad: !recon.ourGstin,
-    },
-    {
       k: 'cash', l: 'Received in cash', v: money(o.cashReceived || 0), tone: 'gold',
       s: `GST inside it ${money(o.cashGst || 0)}`,
       x: `By bank transfer / other: ${money(o.bankReceived || 0)}${o.unitemised > 0.5 ? ` (${money(o.unitemised)} has no receipt detail, counted as bank)` : ''}`,
@@ -364,16 +364,44 @@ export function OfficeCards({
     },
     { k: 'tds', l: 'TDS we cut from vendors', v: money(kpi.tds), s: kpi.tdsCount ? `on ${n(kpi.tdsCount, 'bill')} · from vendors, not clients` : 'No TDS cut from vendors', t: 'TDS we held back from vendors and pay to the government for them', big: true, lines: billLines(bills && bills.tds, 'tds', 'TDS') },
   ];
+  // The four GST boxes, in one line (founder 2026-12-18).
+  const gstItems = [
+    {
+      k: 'gstin', l: 'GST received from clients', v: money(o.charged), s: `charged on ${n(o.invoices, 'invoice')}, paid or not yet`, tone: 'gold',
+      t: 'GST we charged clients on the invoices of this period (from Invoices; only the period filter applies)',
+      split: true,
+    },
+    { k: 'gstout', l: 'GST paid to vendors', v: money(kpi.gst), s: `on ${n(kpi.withGstCount, 'bill')}`, tone: 'gold', lines: billLines(bills && bills.gst, 'gst', 'GST'), go: kpi.withGstCount ? () => show({ gst: 'with' }) : null },
+    {
+      k: 'othergst', l: 'Other incomes GST', v: money(other), s: otherIn.length ? n(otherIn.length, 'entry').replace('entrys', 'entries') : 'None typed in this period', tone: 'gold',
+      t: 'GST on other incomes (not client invoices), typed in by hand. The entries inside this period are added to the GST to pay.',
+      extra: <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start', marginTop: 2 }} data-testid="ofk-othergst-open" onClick={() => setOtherOpen(true)}>Add / see</button>,
+    },
+    {
+      // Founder 2026-12-18: one figure - GST received from clients + other incomes' GST - GST paid to vendors (a minus is shown as a credit).
+      k: 'payable', l: 'GST to pay to government', v: money(Math.abs(payNow)), tone: credit ? 'green' : 'red',
+      s: credit ? 'Credit left over (vendors\' GST is more)' : (noGstin > 0.5 ? `${money(noGstin)} of the vendors' GST has no vendor GSTIN: without it you would pay ${money(Math.max(0, payNow + noGstin))}` : 'Clients\' GST + other incomes GST − vendors\' GST'),
+      lines: [
+        ['GST received from clients', money(o.charged)],
+        ['+ Other incomes GST', money(other)],
+        ['− GST paid to vendors', money(kpi.gst)],
+        [credit ? 'Balance (credit left over)' : 'Final amount to pay', money(Math.abs(payNow)), true],
+      ],
+      t: 'GST on every invoice raised in this period, whether or not the client has paid yet, plus the GST on other incomes, less the GST on vendor bills. The government gives credit only for bills with the vendor GSTIN; check the final figure on the GST portal.',
+      x: recon.ourGstin ? `Our GSTIN ${recon.ourGstin}${recon.ourState ? ` · ${recon.ourState}` : ''}` : 'Our GSTIN: not set — add it in Business details',
+      xBad: !recon.ourGstin,
+    },
+  ];
   // plain = shown on another screen (Accounts dashboard): the very same cards, but nothing here jumps to the Office table
-  const items = plain ? items0.map((x) => (x.k === 'cash' || x.split ? x : { ...x, go: null })) : items0;
+  const fixGo = (arr) => (plain ? arr.map((x) => (x.k === 'cash' || x.split ? x : { ...x, go: null })) : arr);
+  const items = fixGo(items0);
+  const gstRow = fixGo(gstItems);
   // CGST + SGST invoices give half to each; IGST invoices give all of it to IGST (founder 2026-12-10).
   const side = (k) => (o.byType || {})[k === 'IGST' ? 'IGST' : 'CGST_SGST'] || { gst: 0, clients: [] };
   const half = (v) => Math.round((v / 2) * 100) / 100;
   const amountOf = (k, v) => (k === 'IGST' ? v : half(v));
   const picked = gstList ? side(gstList) : null;
-  return (
-    <div className="ofk ofk-cards" role="list">
-      {items.map((x) => {
+  const renderItem = (x) => {
         const isList = ['recv', 'joins', 'gstout', 'tds', 'star'].includes(x.k) && x.lines && x.lines.length > 0;
         const body = (
           <>
@@ -384,6 +412,7 @@ export function OfficeCards({
             {isList && (
               <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start', marginTop: 2 }} aria-expanded={!!openLists[x.k]} data-testid={`ofk-list-${x.k}`} onClick={() => setOpenLists((o) => ({ ...o, [x.k]: !o[x.k] }))}>{openLists[x.k] ? 'Hide list' : 'See the list'}</button>
             )}
+            {x.extra}
             {x.lines && (!isList || openLists[x.k]) && x.lines.map(([a, b, bold]) => <span key={a} className="ofk-x" style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontWeight: bold ? 700 : undefined }}><span>{a}</span><span>{b}</span></span>)}
           </>
         );
@@ -406,7 +435,14 @@ export function OfficeCards({
         ) : (
           <div key={x.k} role="listitem" className={`ofk-i${x.tone ? ` ${x.tone}` : ''}${x.big ? ' ofk-big' : ''}`} title={x.t}>{body}</div>
         );
-      })}
+  };
+  return (
+    <>
+    <div className="ofk ofk-gst4" role="list" data-testid="gst-four">
+      {gstRow.map(renderItem)}
+    </div>
+    <div className="ofk ofk-cards" role="list">
+      {items.map(renderItem)}
       {!plain && <BalanceCard label="In the GST portal" value={balances?.gst ?? null} portalName="GST portal" canEdit={canManage} onSave={(v) => onSaveBalance({ gst: v })} />}
       {!plain && <BalanceCard label="In TRACES" value={balances?.traces ?? null} portalName="TRACES portal" canEdit={canManage} onSave={(v) => onSaveBalance({ traces: v })} />}
       {cashList && (() => {
@@ -449,6 +485,41 @@ export function OfficeCards({
           )}
         </Modal>
       )}
+      {otherOpen && (
+        <Modal title="Other incomes GST" onClose={() => { setOtherOpen(false); setOtherMsg(''); }}>
+          <p className="small-muted" style={{ marginTop: 0 }}>GST on incomes that are not client invoices. Type it here: the entries inside the chosen period are added to the GST to pay to government.</p>
+          <form onSubmit={addOther} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', margin: '0 0 10px' }} data-testid="othergst-form">
+            <label className="small-muted" style={{ display: 'grid', gap: 3 }}>Date
+              <input type="date" value={otherForm.date} onChange={(e) => setOtherForm((v) => ({ ...v, date: e.target.value }))} required aria-label="Date" />
+            </label>
+            <label className="small-muted" style={{ display: 'grid', gap: 3, flex: '1 1 200px' }}>Details
+              <input type="text" value={otherForm.text} maxLength={300} onChange={(e) => setOtherForm((v) => ({ ...v, text: e.target.value }))} placeholder="Which income" aria-label="Details" />
+            </label>
+            <label className="small-muted" style={{ display: 'grid', gap: 3 }}>GST ₹
+              <input type="number" min="0" step="0.01" value={otherForm.amount} onChange={(e) => setOtherForm((v) => ({ ...v, amount: e.target.value }))} required style={{ width: 130 }} aria-label="GST amount" />
+            </label>
+            <button type="submit" className="btn btn-primary btn-sm">Add</button>
+          </form>
+          {otherMsg && <div className="error-text" style={{ margin: '0 0 8px' }}>{otherMsg}</div>}
+          {!otherGst.length ? <p className="small-muted">Nothing typed yet.</p> : (
+            <div className="ofk-tbl">
+              <table className="table">
+                <thead><tr><th>Date</th><th>Details</th><th>GST</th><th>In this period</th><th /></tr></thead>
+                <tbody>
+                  {otherGst.map((x) => (
+                    <tr key={x.id}>
+                      <td style={{ whiteSpace: 'nowrap' }}>{String(x.date).slice(0, 10)}</td><td>{x.text || '—'}</td><td>{money(x.amount)}</td>
+                      <td>{otherIn.includes(x) ? 'Yes' : 'No'}</td>
+                      <td><button type="button" className="btn btn-sm" onClick={() => removeOther(x)}>Delete</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Modal>
+      )}
     </div>
+    </>
   );
 }

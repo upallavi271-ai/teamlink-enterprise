@@ -419,6 +419,7 @@ app.use('/api/banks', require('./routes/banks')); // Accounts S4 — bank-wise s
 // /api/accounts and must be reachable without a user token for the service call.
 app.use('/api/accounts', require('./routes/journal'));
 app.use('/api/accounts-import', require('./routes/accountsImport'));
+app.use('/api/other-income-gst', require('./routes/otherIncomeGst')); // typed GST on other incomes (2026-12-18)
 app.use('/api/dashboard-notes', require('./routes/dashboardNotes')); // Accounts Dashboard notebook (2026-12-18)
 // The new Job Portal's door in: GET /config and the portal's application push.
 // Ahead of publicRoutes, which keeps the classic careers pages and feeds.
