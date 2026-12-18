@@ -185,22 +185,25 @@ async function balanceViews(employeeIds, year, { month, cycle = null } = {}) {
   all.forEach(({ months, person }, id) => {
     const inYear = [...months].filter(([k]) => Number(k.slice(0, 4)) === year).map(([, v]) => v);
     const ent = entitlement(year, person);
-    let cl = ent.casual; let sl = ent.sick; let elTotal = 0; let elLeft = 0;
+    let cl = ent.casual; let sl = ent.sick; let elTotal = 0; let elLeft = 0; let elCarried = 0;
     if (inYear.length) {
       const first = inYear[0];
       const end = inYear[inYear.length - 1].after;
       cl = end.cl; sl = end.sl; elLeft = end.el;
       const carried = r2(first.before.el - first.earned);
+      elCarried = carried;
       elTotal = r2(carried + inYear.reduce((n, m) => n + m.earned, 0));
     } else {
       // a year no leave month of which has started: only what is carried into it
       const before = [...months].filter(([k]) => Number(k.slice(0, 4)) < year).pop();
       elTotal = before ? before[1].after.el : 0;
       elLeft = elTotal;
+      elCarried = elTotal;
     }
     const noLeaveCut = r2(inYear.reduce((n, m) => n + m.deducted, 0));
     out.set(id, {
-      casual: { total: ent.casual, taken: r2(ent.casual - cl), ...(noLeaveCut ? { noLeaveCut } : {}) }, sick: { total: ent.sick, taken: r2(ent.sick - sl) }, earned: { total: elTotal, taken: r2(elTotal - elLeft) },
+      casual: { total: ent.casual, taken: r2(ent.casual - cl), ...(noLeaveCut ? { noLeaveCut } : {}) }, sick: { total: ent.sick, taken: r2(ent.sick - sl) },
+      earned: { total: elTotal, taken: r2(elTotal - elLeft), carried: elCarried, added: r2(elTotal - elCarried) }, // carried in from the year before + added in this one
     });
   });
   return out;

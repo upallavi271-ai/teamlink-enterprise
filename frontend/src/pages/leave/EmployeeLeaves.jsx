@@ -177,7 +177,7 @@ function RecentLeaves({ recent, requests }) {
 export default function EmployeeLeaves({ data, name }) {
   const [showOlder, setShowOlder] = useState(false);
   if (!data) return null;
-  const { totals, year, balances = [], requests = [], count, recent } = data;
+  const { totals, year, yearLabel, policyNote, requestInYear = true, balances = [], requests = [], count, recent } = data;
   const lately = requests.filter((r) => r.recent);
   const older = requests.filter((r) => !r.recent);
   const olderCount = count - (recent ? recent.count : lately.length);
@@ -201,7 +201,7 @@ export default function EmployeeLeaves({ data, name }) {
         </>
       )}
 
-      <SectionLabel style={{ marginTop: 14 }}>{`Totals for ${year} and balance`}</SectionLabel>
+      <SectionLabel style={{ marginTop: 14 }}>{yearLabel ? `Totals for the leave year ${yearLabel} and balance` : `Totals for ${year} and balance`}</SectionLabel>
       <div className="lvx-totals">
         <Total label="Days approved" t={totals.approved} tone="ok" />
         <Total label="Days waiting" t={totals.pending} tone="wait" />
@@ -217,7 +217,10 @@ export default function EmployeeLeaves({ data, name }) {
               {balances.map((b) => (
                 <tr key={b.type}>
                   <td>{b.type}</td>
-                  <td>{b.limited ? b.total : '—'}</td>
+                  <td>
+                    {b.limited ? b.total : '—'}
+                    {b.limited && b.carried != null && <div className="lvx-muted" title="Earned Leave not used is carried into the next leave year">carried {b.carried} + added {b.added}</div>}
+                  </td>
                   <td>{b.taken}</td>
                   <td>{b.pending}</td>
                   <td><b>{b.limited ? b.available : 'No limit'}</b></td>
@@ -225,7 +228,12 @@ export default function EmployeeLeaves({ data, name }) {
               ))}
             </tbody>
           </table>
-          <div className="lvx-muted" style={{ padding: '2px 8px 4px' }}>* Waiting includes the request on this screen.</div>
+          <div className="lvx-muted" style={{ padding: '2px 8px 4px' }}>
+            {requestInYear
+              ? '* Waiting includes the request on this screen.'
+              : '* This leave is dated before the leave year above, so it is not in these figures.'}
+          </div>
+          {policyNote && <div className="lvx-muted" style={{ padding: '2px 8px 4px' }}>{policyNote} Planned Leave has no limit: it is paid from Earned Leave while any is left, otherwise it is loss of pay.</div>}
         </div>
       )}
     </div>

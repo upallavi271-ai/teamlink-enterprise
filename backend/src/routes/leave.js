@@ -1252,6 +1252,7 @@ async function availabilityFor(employeeId, { on = null } = {}) {
     return {
       type: t.name, code: t.code, unit: t.unit, limited, earned: !!(earned && earned.types.has(t.name)),
       total: b ? b.total : 0, taken: b ? b.taken : 0, remaining, pending: pend, ...(b && b.noLeaveCut ? { noLeaveCut: b.noLeaveCut } : {}),
+      ...(b && b.carried != null ? { carried: b.carried, added: b.added } : {}), // Earned Leave: brought in from the year before + added in this one
       available: limited ? Math.max(0, Math.round((remaining - pend) * 100) / 100) : null,
     };
   });
@@ -1264,6 +1265,32 @@ async function sickDaysOf(employeeId) {
   return out;
 }
 
+// THE LEAVE YEAR OF THE LEAVE POLICY (founder 2026-12-18: "wherever it says this year for an employee it is from 16 Dec, with the new
+// rules"): 16 Dec 2026 - 15 Dec 2027 is leave year 2027. { year, from, to, label } for the leave year `year`, or null while the policy is off
+// (NISH) or for a year before it. Read with accrual.context(), so it follows the company's leave months.
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const niceDate = (iso) => { const [y, m, d] = String(iso).slice(0, 10).split('-'); return `${Number(d)} ${SHORT_MONTHS[Number(m) - 1]} ${y}`; };
+function leaveYearBounds(year, ctx) {
+  if (!ctx || !ctx.policy || year < P27.FIRST_YEAR) return null;
+  const a = PC.cycleOf(`${year}-01`, ctx.cycle);
+  const z = PC.cycleOf(`${year}-12`, ctx.cycle);
+  return { year, from: a.from, to: z.to, label: `${niceDate(a.from)} – ${niceDate(z.to)}` };
+}
+// The leave year running today: the policy's own year while it is on, else the calendar year as before.
+async function currentLeaveYear() {
+  const c = await accrual.context();
+  return c && c.policy && c.year >= P27.FIRST_YEAR ? c.year : new Date().getFullYear();
+}
+// The year the history of one request is read for: the leave year of the request when it is dated inside the policy, otherwise the leave
+// year running now (a leave from before 16 Dec 2026 still waiting is then seen against the new year, not the old calendar one).
+async function leaveYearFor(refDate) {
+  const c = await accrual.context();
+  if (!c || !c.policy) return null;
+  const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+  const ref = refDate && String(refDate).slice(0, 10) >= P27.FROM ? String(refDate).slice(0, 10) : today;
+  return leaveYearBounds(Number(PC.monthOfDate(ref, c.cycle).month.slice(0, 4)), c);
+}
+
 // EVERY OTHER LEAVE OF ONE EMPLOYEE, with what was decided, plus the balance - shown where the approver decides (GET /:id/workflow).
 // `recent` = the last 3 months month by month (founder 2026-11-27); totals are for the calendar year of the request being decided; the
 // list is the latest 60, newest dates first, and every leave of the last 3 months is always in it (marked `recent`).
@@ -1272,10 +1299,13 @@ async function employeeLeaveFor(request, current = null) {
     where: { employeeId: request.employeeId, id: { not: request.id } },
     orderBy: [{ fromDate: 'desc' }, { createdAt: 'desc' }],
   });
-  const year = String(request.fromDate).slice(0, 4);
+  // the leave policy of 16 Dec 2026: the totals and the balance are for ITS leave year (16 Dec - 15 Dec), not the calendar year
+  const span = await leaveYearFor(request.fromDate);
+  const year = span ? String(span.year) : String(request.fromDate).slice(0, 4);
+  const inYear = (r) => (span ? String(r.fromDate).slice(0, 10) >= span.from && String(r.fromDate).slice(0, 10) <= span.to : String(r.fromDate).slice(0, 4) === year);
   const totals = { approved: { requests: 0, days: 0 }, pending: { requests: 0, days: 0 }, rejected: { requests: 0, days: 0 }, cancelled: { requests: 0, days: 0 } };
   const BUCKET = { Approved: 'approved', 'Cancellation Requested': 'approved', Pending: 'pending', Rejected: 'rejected', Cancelled: 'cancelled' };
-  rows.filter((r) => String(r.fromDate).slice(0, 4) === year).forEach((r) => {
+  rows.filter(inYear).forEach((r) => {
     const b = totals[BUCKET[r.status]];
     if (!b) return;
     b.requests += 1;
@@ -1291,12 +1321,24 @@ async function employeeLeaveFor(request, current = null) {
   const metaOf = await leaveMeta.metaMap(ids).catch(() => new Map());
   const approvals = await leaveSplit.approvalsFor(ids).catch(() => new Map()); // everyone who approved or rejected, level by level
   const sickDays = await sickDaysOf(request.employeeId).catch(() => new Map());
+  let balances = await availabilityFor(request.employeeId, { on: span ? span.from : request.fromDate });
+  if (span) {
+    // a type with no yearly limit (Planned Leave) keeps no balance of its own: its days are counted from the leave of this leave year
+    const sum = (list) => Math.round(list.reduce((s, r) => s + Number(r.days ?? 1), 0) * 100) / 100;
+    const waiting = request.status === 'Pending' ? [...rows, request] : rows;
+    balances = balances.map((b) => (b.limited || b.unit === 'unpaid' ? b : {
+      ...b,
+      taken: sum(rows.filter((r) => r.type === b.type && inYear(r) && (r.status === 'Approved' || r.status === 'Cancellation Requested'))),
+      pending: sum(waiting.filter((r) => r.type === b.type && r.status === 'Pending' && inYear(r))),
+    }));
+  }
   return {
     year,
+    ...(span ? { yearLabel: span.label, policyNote: P27.NOTE, requestInYear: inYear(request) } : {}),
     totals,
     count: rows.length,
     recent: { ...recent, count: isRecent.size },
-    balances: await availabilityFor(request.employeeId, { on: request.fromDate }),
+    balances,
     requests: shown.map((r) => {
       const sp = (metaOf.get(r.id) || {}).split;
       return {
@@ -1428,21 +1470,33 @@ router.get('/carry-forward', async (req, res, next) => {
   } catch (err) { return next(err); }
 });
 
-const yearOf = (q) => {
+// The year asked for; none asked = the leave year running now (the leave policy's own year from 16 Dec 2026, see currentLeaveYear).
+const yearOf = async (q) => {
   const y = Number(q.year);
-  return Number.isInteger(y) && y > 2000 && y < 2100 ? y : new Date().getFullYear();
+  return Number.isInteger(y) && y > 2000 && y < 2100 ? y : currentLeaveYear();
 };
+// The years the month-wise screens offer, newest first, with a name for each leave year of the policy (null = the screen's usual name).
+async function leaveYearChoices(shown) {
+  const c = await accrual.context();
+  const top = Math.max(await currentLeaveYear(), Number(shown) || 0);
+  const years = [];
+  for (let y = top; y >= 2025; y -= 1) {
+    const span = leaveYearBounds(y, c);
+    years.push({ year: y, label: span ? `Leave year ${y} · ${span.label} · new rules` : null });
+  }
+  return { currentYear: await currentLeaveYear(), years };
+}
 
 router.get('/monthly', async (req, res, next) => {
   try {
     const emp = await balanceSubject(req, res);
     if (!emp) return undefined;
-    const year = yearOf(req.query);
+    const year = await yearOf(req.query);
     const [data] = await monthlyData([emp], year);
     const sick = await sickFirst.context();
     // from the leave year 16 Dec 2026 - 15 Dec 2027 the new policy counts (utils/policy2027.js): no "first leave is Sick"
     const policyYear = Number(year) >= P27.FIRST_YEAR && (await P27.isOn());
-    return res.json({ year, leaveYear: policyYear ? `16 Dec ${year - 1} – 15 Dec ${year}` : `Jan – Dec ${year}`, sickFirst: sick && !policyYear ? { sickType: sick.sick } : null, ...(policyYear ? { policyYear } : {}), ...data });
+    return res.json({ year, leaveYear: policyYear ? `16 Dec ${year - 1} – 15 Dec ${year}` : `Jan – Dec ${year}`, sickFirst: sick && !policyYear ? { sickType: sick.sick } : null, ...(policyYear ? { policyYear } : {}), ...(await leaveYearChoices(year)), ...data });
   } catch (err) { return next(err); }
 });
 
@@ -1450,7 +1504,7 @@ router.get('/monthly', async (req, res, next) => {
 // leave type, taken per month; ?format=xlsx downloads it.
 router.get('/monthly-report', async (req, res, next) => {
   try {
-    const year = yearOf(req.query);
+    const year = await yearOf(req.query);
     if (req.query.format === 'xlsx' && !await can(req.user, 'hrms', 'hrms', 'Leave & Holidays', 'export')) {
       return res.status(403).json({ error: "Export isn't included in your role's permissions" });
     }
@@ -1464,8 +1518,9 @@ router.get('/monthly-report', async (req, res, next) => {
     const typeFilter = req.query.type ? String(req.query.type) : null;
     const combined = typeFilter === policy.COMBINED; // Casual + Sick + Planned on one line (utils/leavePolicy.js)
     const rows = [];
+    const policyYear = year >= P27.FIRST_YEAR && (await P27.isOn()); // the leave policy's year: Planned Leave has no balance to count down
     data.forEach((d) => (combined ? [policy.combineTypes(d.types)].filter(Boolean) : d.types.filter((t) => !typeFilter || t.type === typeFilter)).forEach((t) => rows.push({
-      ...d.employee, type: t.type, ...(t.combined ? { typeKey: policy.COMBINED } : {}), creditKnown: t.creditKnown, months: t.months.map((m) => ({ month: m.month, taken: m.taken, pending: m.pending, closing: m.closing })),
+      ...d.employee, type: t.type, ...(t.combined ? { typeKey: policy.COMBINED } : {}), ...(policyYear && !t.combined && t.unit !== 'unpaid' && !Number(t.cap) ? { noLimit: true } : {}), creditKnown: t.creditKnown, months: t.months.map((m) => ({ month: m.month, taken: m.taken, pending: m.pending, closing: m.closing })),
       totals: t.totals, onRecord: t.onRecord,
     })));
     if (req.query.format === 'xlsx') {
@@ -1475,14 +1530,14 @@ router.get('/monthly-report', async (req, res, next) => {
         ...monthKeys.map((k) => `Taken ${policy.monthLabel(k)}`), 'Taken (year)', 'Pending', 'Closing', 'Balance on record', ...(carry ? ['Carry-forward left'] : [])];
       const body = rows.map((r) => [r.employeeCode, r.name, r.department || '', r.team || '', r.designation || '', r.type,
         r.creditKnown ? r.totals.credited : 'not on record', ...r.months.map((m) => m.taken), r.totals.taken, r.totals.pending,
-        r.creditKnown ? r.totals.closing : '', r.onRecord ? r.onRecord.remaining : '', ...(carry ? [carry.left(r.id)] : [])]);
+        r.creditKnown && !r.noLimit ? r.totals.closing : '', r.onRecord ? r.onRecord.remaining : '', ...(carry ? [carry.left(r.id)] : [])]);
       await logAudit({ userId: req.user.id, actorName: req.user.name, action: 'Leave month-wise report exported (XLSX)', entity: 'LeaveBalance', toValue: `${year} · ${rows.length} rows` });
       await notifyDataIo(req, { kind: 'export', module: 'Leave', count: rows.length, what: 'rows of the leave month-wise report', format: 'xlsx', detail: `year ${year}` });
       res.setHeader('Content-Disposition', `attachment; filename="leave-monthly-${year}.xlsx"`);
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       return res.send(toXlsxBook([{ name: `Leave ${year}`, headers, rows: body }]));
     }
-    return res.json({ year, rows });
+    return res.json({ year, ...(await leaveYearChoices(year)), rows });
   } catch (err) { return next(err); }
 });
 

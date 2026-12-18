@@ -94,7 +94,7 @@ async function apply(rows, { ctx = undefined, on = null, year = null } = {}) {
     return rows.map((b) => {
       const v = c.types.has(b.type) && !typed.has(b.id) && views.get(b.employeeId);
       const mineNow = v && v[P27.kindOf(b.type)];
-      return mineNow ? { ...b, total: mineNow.total, taken: mineNow.taken, ...(mineNow.noLeaveCut ? { noLeaveCut: mineNow.noLeaveCut } : {}) } : b;
+      return mineNow ? { ...b, total: mineNow.total, taken: mineNow.taken, ...(mineNow.noLeaveCut ? { noLeaveCut: mineNow.noLeaveCut } : {}), ...(mineNow.carried != null ? { carried: mineNow.carried, added: mineNow.added } : {}) } : b;
     });
   }
   const [emps, requests, byHand] = await Promise.all([

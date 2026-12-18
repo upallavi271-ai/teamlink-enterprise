@@ -162,6 +162,19 @@ function CarryBox({ employeeId }) {
   );
 }
 
+// What the head of each leave type's table says about how it is credited. In the leave year of the leave policy (from 16 Dec 2026) Casual and
+// Sick are credited for the whole year in the first month, Earned Leave is added every month and carried on, Planned Leave has no limit.
+const noLimit = (t, policyYear) => !!policyYear && t.unit !== 'unpaid' && !Number(t.cap); // Planned Leave in the policy's year: no balance to count down
+function typeLine(t, policyYear) {
+  if (t.unit === 'unpaid') return 'unpaid';
+  if (policyYear) {
+    if (/^earned\b/i.test(t.type)) return '1 added every month · carried to the next year';
+    if (noLimit(t, policyYear)) return 'no limit · paid from Earned Leave while any is left';
+    return 'yearly entitlement';
+  }
+  return t.unit === 'month' ? `${t.cap} credited per month` : 'yearly entitlement';
+}
+
 // ONE EMPLOYEE, every leave type, month by month: Opening / Credited / Taken / Pending / Closing.
 function EmployeeMonthTables({ data, onPeek }) {
   return (
@@ -177,8 +190,8 @@ function EmployeeMonthTables({ data, onPeek }) {
       {data.types.map((t) => (
         <div key={t.type} className="lvx-month">
           <div className="lvx-month-head">
-            <b>{t.type}</b> <span className="lvx-muted">{t.unit === 'month' ? `${t.cap} credited per month` : t.unit === 'unpaid' ? 'unpaid' : 'yearly entitlement'}</span>
-            {t.onRecord && <span className="lvx-muted"> · balance on record: <b>{t.onRecord.remaining}</b> of {t.onRecord.total} ({t.onRecord.taken} taken)</span>}
+            <b>{t.type}</b> <span className="lvx-muted">{typeLine(t, data.policyYear)}</span>
+            {t.onRecord && !noLimit(t, data.policyYear) && <span className="lvx-muted"> · balance on record: <b>{t.onRecord.remaining}</b> of {t.onRecord.total} ({t.onRecord.taken} taken)</span>}
           </div>
           {!t.creditKnown && <div className="lvx-note">The entitlement for {data.year} is not on record (the imported balances are for the current leave year), so nothing is credited — taken and pending days are still shown.</div>}
           {t.reconcileNote && <div className="lvx-note">{t.reconcileNote}</div>}
@@ -188,14 +201,14 @@ function EmployeeMonthTables({ data, onPeek }) {
               <tbody>
                 {t.months.map((m) => (
                   <tr key={m.month} className={m.taken || m.pending || m.credited ? '' : 'lvx-quiet'}>
-                    <td>{m.label}{m.range && <div className="lvx-muted">{m.range}</div>}</td><td>{m.opening}</td><td>{m.credited || '—'}</td>
+                    <td>{m.label}{m.range && <div className="lvx-muted">{m.range}</div>}</td><td>{noLimit(t, data.policyYear) ? '—' : m.opening}</td><td>{m.credited || '—'}</td>
                     <td>{m.taken ? <MonthNumber taken={m.taken} onClick={() => onPeek(t.type, m.month)} /> : '—'}{m.noLeaveCut ? <span className="lvx-muted"> ({m.noLeaveCut} cut: no leave)</span> : null}</td>
                     <td>{m.pending ? <button type="button" className="link-btn" title="Click: the pending leave" onClick={() => onPeek(t.type, m.month)}>{m.pending}</button> : '—'}</td>
-                    <td className={m.closing < 0 ? 'lvx-neg' : ''}>{m.closing}</td>
+                    <td className={!noLimit(t, data.policyYear) && m.closing < 0 ? 'lvx-neg' : ''}>{noLimit(t, data.policyYear) ? '—' : m.closing}</td>
                   </tr>
                 ))}
               </tbody>
-              <tfoot><tr><td>Year</td><td /><td>{t.totals.credited}</td><td>{t.totals.taken}</td><td>{t.totals.pending}</td><td className={t.totals.closing < 0 ? 'lvx-neg' : ''}>{t.totals.closing}</td></tr></tfoot>
+              <tfoot><tr><td>Year</td><td /><td>{t.totals.credited}</td><td>{t.totals.taken}</td><td>{t.totals.pending}</td><td className={!noLimit(t, data.policyYear) && t.totals.closing < 0 ? 'lvx-neg' : ''}>{noLimit(t, data.policyYear) ? '—' : t.totals.closing}</td></tr></tfoot>
             </table>
           </div>
         </div>
@@ -231,20 +244,20 @@ function EmployeeMonthsModal({ employeeId, name, year, onClose, onActed }) {
 // MONTH-WISE BALANCE — one employee (own, or picked by HR / TL within scope). Kept for a login that sees only itself.
 export function MonthlyBalance({ employees = null }) {
   const [employeeId, setEmployeeId] = useState('');
-  const [year, setYear] = useState(new Date().getFullYear());
+  const [pick, setPick] = useState(null); // the year chosen by hand; none = the leave year running now (the server says which: from 16 Dec 2026 it is the new policy's year)
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [peek, setPeek] = useState(null);
   const [reload, setReload] = useState(0);
+  const year = pick || data?.year || new Date().getFullYear();
   useEffect(() => {
     setError('');
     if (employees && employees.length && !employeeId) return;
-    api.get('/leave/monthly', { params: { year, employeeId: employeeId || undefined } })
+    api.get('/leave/monthly', { params: { year: pick || undefined, employeeId: employeeId || undefined } })
       .then((r) => setData(r.data))
       .catch((e) => { setData(null); setError(e.response?.data?.error || 'Could not load the month-wise balance.'); });
-  }, [employeeId, year, employees, reload]);
-  const years = [];
-  for (let y = new Date().getFullYear(); y >= 2025; y -= 1) years.push(y);
+  }, [employeeId, pick, employees, reload]);
+  const years = data?.years?.length ? data.years : [{ year, label: null }];
 
   return (
     <Panel style={{ marginTop: 16 }}>
@@ -259,8 +272,8 @@ export function MonthlyBalance({ employees = null }) {
               </Combo>
             </label>
           )}
-          <Combo value={String(year)} onChange={(e) => setYear(Number(e.target.value))} style={{ minWidth: 110 }}>
-            {years.map((y) => <option key={y} value={String(y)}>{`Leave year ${y}`}</option>)}
+          <Combo value={String(year)} onChange={(e) => setPick(Number(e.target.value))} style={{ minWidth: 110 }}>
+            {years.map((y) => <option key={y.year} value={String(y.year)}>{y.label || `Leave year ${y.year}`}</option>)}
           </Combo>
         </span>
       </PanelHead>
@@ -274,10 +287,11 @@ export function MonthlyBalance({ employees = null }) {
 
 // THE MONTH-WISE REPORT — taken per month for everyone in scope, with export. This is the one view of the three month-wise screens.
 export function MonthlyReport({ canExport, allowRelieved = false }) {
-  const [year, setYear] = useState(new Date().getFullYear());
+  const [pick, setPick] = useState(null); // the year chosen by hand; none = the leave year running now (the server says which)
   const [includeRelieved, setIncludeRelieved] = useState(false);
   const [type, setType] = useState('Casual Leave');
   const [data, setData] = useState(null);
+  const year = pick || data?.year || new Date().getFullYear();
   const [department, setDepartment] = useState('');
   const [employee, setEmployee] = useState(''); // an employee id ('' = everyone in the department)
   const [team, setTeam] = useState('');
@@ -287,9 +301,9 @@ export function MonthlyReport({ canExport, allowRelieved = false }) {
   const [peek, setPeek] = useState(null); // a number: { employeeId, name, type, month }
   const [who, setWho] = useState(null); // a name: { employeeId, name }
   useEffect(() => {
-    api.get('/leave/monthly-report', { params: { year, type: type || undefined, includeRelieved: includeRelieved ? 1 : undefined } })
+    api.get('/leave/monthly-report', { params: { year: pick || undefined, type: type || undefined, includeRelieved: includeRelieved ? 1 : undefined } })
       .then((r) => { setError(''); setData(r.data); }).catch((e) => setError(e.response?.data?.error || 'Could not load the report.'));
-  }, [year, type, includeRelieved, reload]);
+  }, [pick, type, includeRelieved, reload]);
   const all = data?.rows || [];
   const departments = useMemo(() => [...new Set(all.map((r) => r.department).filter(Boolean))].sort(), [all]);
   const teams = useMemo(() => [...new Set(all.filter((r) => !department || r.department === department).map((r) => r.team).filter(Boolean))].sort(), [all, department]);
@@ -322,8 +336,7 @@ export function MonthlyReport({ canExport, allowRelieved = false }) {
       saveBlob(res, `leave-monthly-${year}.xlsx`);
     } catch { setError('Export is not included in your role’s permissions.'); }
   }
-  const years = [];
-  for (let y = new Date().getFullYear(); y >= 2025; y -= 1) years.push(y);
+  const years = data?.years?.length ? data.years : [{ year, label: null }];
   const months = monthKey ? [monthKey] : monthKeys; // the month columns on screen
   const mLabel = (k) => new Date(`${k}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'short' });
   return (
@@ -346,11 +359,12 @@ export function MonthlyReport({ canExport, allowRelieved = false }) {
             <option value="">All leave types</option>
             <option value="combined">All leaves together (Casual + Sick + Planned)</option>
             <option>Casual Leave</option>
+            {years.some((y) => y.label) && <option>Earned Leave</option>}
             <option>Planned Leave</option>
             <option>Sick Leave</option>
           </Combo>
-          <Combo value={String(year)} onChange={(e) => setYear(Number(e.target.value))} style={{ minWidth: 100 }}>
-            {years.map((y) => <option key={y} value={String(y)}>{String(y)}</option>)}
+          <Combo value={String(year)} onChange={(e) => setPick(Number(e.target.value))} style={{ minWidth: 100 }}>
+            {years.map((y) => <option key={y.year} value={String(y.year)}>{y.label || String(y.year)}</option>)}
           </Combo>
           <Combo value={month} onChange={(e) => setMonth(e.target.value)} style={{ minWidth: 130 }} title="Month">
             <option value="">All months</option>
@@ -369,6 +383,7 @@ export function MonthlyReport({ canExport, allowRelieved = false }) {
         <>
           <div className="lvx-muted" style={{ margin: '0 18px 6px', fontSize: 12 }}>
             Click a number to see the leave: the dates, who approved it and the reason. Click a name for that person&apos;s month-by-month balance. <b>Balance now</b> is the balance on record today.
+            {years.find((y) => y.year === year)?.label && ` Months are pay months, 16th to 15th: Jan is 16 Dec ${year - 1} – 15 Jan ${year}. Casual and Sick Leave are credited in the first month; 1 Earned Leave is added every month.`}
           </div>
           {type === 'combined' && (
             <div className="lvx-muted" style={{ margin: '0 18px 6px', fontSize: 12 }} data-testid="combined-note">
@@ -408,7 +423,7 @@ export function MonthlyReport({ canExport, allowRelieved = false }) {
                       </td>
                     ))}
                     <td><b>{r.totals.taken}</b></td><td>{r.totals.pending || ''}</td>
-                    <td className={r.totals.closing < 0 ? 'lvx-neg' : ''}>{r.creditKnown ? r.totals.closing : ''}</td>
+                    <td className={!r.noLimit && r.totals.closing < 0 ? 'lvx-neg' : ''}>{r.creditKnown && !r.noLimit ? r.totals.closing : ''}</td>
                     <td title={r.onRecord ? `Entitled ${r.onRecord.total} · taken ${r.onRecord.taken}` : 'Only the current leave year has a balance on record'}>
                       {r.onRecord ? <><b>{r.onRecord.remaining}</b><span className="lvx-muted"> of {r.onRecord.total}</span></> : <span className="lvx-muted">—</span>}
                     </td>
