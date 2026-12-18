@@ -53,7 +53,14 @@ const GREETING = /^\s*(hi+|hello+|hey+|hai|namaste|good (morning|afternoon|eveni
 const FILE = /^\s*\[Documents?: [^\]]*\]\s*$|\.(pdf|docx?)\b/i;
 const QUESTION = /\?\s*$|^\s*(what|which|who|where|when|why|how|is|are|can|could|will|do|does|may i|shall i)\b|\b(entha|enti|unda|undha|untaya|untayi|untunda|istara|ekkada|eppudu|ela|cheppandi|kya|kitna)\s*[.!]*\s*$/i;
 // things people simply state (no question mark) that the document still answers; other words in an answer ("insurance industry") stay an answer
-const STATEMENTS = new Set(['noemployer', 'noncompete', 'vehicle', 'namemismatch', 'distance', 'lowsalary', 'negotiate', 'joindate', 'withdraw', 'joining', 'reschedule', 'link', 'feedback', 'bond', 'relieving', 'otheroffer', 'manager', 'samecompany', 'otherconsultant', 'nowhatsapp', 'details', 'whynumber']);
+const STATEMENTS = new Set(['noemployer', 'noncompete', 'vehicle', 'namemismatch', 'distance', 'lowsalary', 'negotiate', 'joindate', 'withdraw', 'joining', 'reschedule', 'link', 'feedback', 'bond', 'relieving', 'otheroffer', 'manager', 'samecompany', 'otherconsultant', 'nowhatsapp', 'details', 'whynumber', 'aboutjob', 'fieldjob', 'wfh', 'salaryhigh', 'nokannada', 'travelocc', 'notarget', 'excel', 'voice', 'duplicate', 'salaryoffer', 'betteroffer', 'lowerpost', 'shareprofile', 'penalty2', 'legal', 'explainexp', 'longterm', 'beforeinterview', 'sendresume', 'targets', 'reportstruct', 'complaintown', 'orderprocess', 'paymentcoll', 'softwareworry', 'expuseful', 'rejectfear', 'counteroffer', 'joindate2', 'afterresume', 'privacy', 'whysalary', 'who']);
+// a note these are not answered while that very question is being asked (the answer itself is then the answer)
+const END_AFTER = new Set(['betteroffer', 'duplicate']); // the talk is closed after these: no screening question
+const NOT_IN = { salaryhigh: ['salary', 'expected'], nokannada: ['languages'] };
+const NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
+const digits = (t) => String(t).replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/gi, (w) => NUMW[w.toLowerCase()]);
+const YEARS = /\b\d+(\.\d+)?\s*(\+)?\s*(years?|yrs?)\b/i;
+const LEFT_JOB = /\b(left|resigned|quit|laid off|unemployed|jobless|not working|between jobs|no job)\b/i;
 
 // ---------- things that end or park the talk, whatever was being asked ----------
 const EXITS = [
@@ -67,15 +74,21 @@ const EXITS = [
     en: 'No problem. What time would be convenient for us to reach you again?', te: 'Parledu andi. Meeku ye time lo convenient ga untundi?', wait: 'callback' },
   { tag: 'CB - Recruiter Contact Number Requested', re: /(another|alternate|direct|recruiter'?s?|hr) (contact |phone |mobile )?number|number (ivvandi|ivvu|send)|give me (a|the|your) number/i,
     en: "I don't have a verified direct number to share. I will ask our recruitment team to contact you. What time is convenient?", te: 'Share cheyadaniki verified direct number naa daggara ledu andi. Maa recruitment team contact chestundi. Meeku ye time convenient?', wait: 'callback' },
-  { tag: 'CB - Human Recruiter Callback Requested', re: /(speak|talk|matlad\w*).{0,30}(recruiter|person|human|hr|sir|madam)|recruiter (tho|se) (matlad|baat)/i,
+  { tag: 'CB - Human Recruiter Callback Requested', re: /(speak|talk|matlad\w*).{0,30}(recruiter|person|human|hr|sir|madam|team|someone)|recruiter (tho|se) (matlad|baat)|arrange (a )?(discussion|call|meeting)|(prefer|want) (a )?(human|person)|(automated|ai|bot|machine|robot) (caller|call)\b/i,
     en: 'Certainly. Our recruitment team will speak with you directly. What time is convenient for their call?', te: 'Sare andi, maa recruitment team direct ga matladutundi. Meeku ye time convenient?', wait: 'callback' },
+  { tag: 'CB - Callback Required', re: /\bwhen (will|would|can).{0,25}(call|contact|reach)\b/i,
+    en: 'I cannot confirm an exact time. Tell me a convenient time and I will pass it to our recruitment team.', te: 'Exact time confirm cheyalenu andi. Convenient time cheppandi, maa recruitment team ki pamputanu.', wait: 'callback' },
+  { tag: 'FU - Candidate Details Pending', re: /(can|may) i (call|get back|reply|revert|come back).{0,25}(back|later|after)|(let me|i will|i'll) (check|confirm).{0,30}(get back|revert|come back|tell you)/i,
+    en: 'Sure, you can reply here whenever you are ready. I have noted that your details are pending.', te: 'Sare andi, ready ayyaka ikkade reply ivvandi. Mee details pending ani note chesanu.' },
+  { tag: 'CB - Callback Required', re: /\b\d{1,2}(:\d{2})?\s*(am|pm)\b/i,
+    en: 'Noted. Our recruitment team will contact you then.', te: 'Note chesanu andi. Maa recruitment team appudu contact chestundi.' },
   { tag: 'FU - Family Discussion Pending', re: /(discuss|talk|ask|matlad\w*).{0,25}(family|parents|wife|home|intlo)|intlo (adig|matlad)/i,
     en: `Certainly, it is an important decision. Here are the details to review with your family:\n${DETAILS.en}\nMay we follow up with you in two days?`, te: `Sare andi, important decision kada. Family tho chudadaniki details:\n${DETAILS.te}\n2 rojula tarvata malli adagocha?`, wait: 'followup' },
-  { tag: 'FU - Candidate Decision Pending', re: /(need|want|give me).{0,20}(time|\d+ days?|two days|few days).{0,20}(decide|think)|think (about it|and (tell|let))|alochis|sochna/i,
+  { tag: 'FU - Candidate Decision Pending', re: /(need|want|give me).{0,20}(time|\d+ days?|two days|few days|(two|three|\d+) or (two|three|\d+) days).{0,20}(decide|think)|think (about it|and (tell|let))|alochis|sochna/i,
     en: `Certainly. Here are the details for you to review:\n${DETAILS.en}\nMay I follow up with you after three days?`, te: `Sare andi. Chusi decide cheyadaniki details:\n${DETAILS.te}\n3 rojula tarvata malli adagocha?`, wait: 'followup' },
   { tag: 'NI - Preparing for Higher Studies', re: /higher studies|\b(mba|m\.?tech) (chestunna|prepar)|preparing for (studies|exam|higher)|chaduvu(kuntunna)?\b.{0,15}(focus|priority)/i,
     en: 'All the best with your studies. I have updated our records; whenever you look for a job in future, we will be happy to help.', te: 'Mee studies ki all the best andi. Records update chesanu; future lo job kavalante help chestamu.', end: true },
-  { tag: 'NI - Work-from-Home Preference', re: /(only|looking for|want|kavali).{0,30}(work ?from ?home|wfh|remote)|(work ?from ?home|wfh).{0,20}(only|matrame|kavali)/i,
+  { tag: 'NI - Work-from-Home Preference', re: /(only|looking for|want|kavali).{0,30}(work[ -]?from[ -]?home|wfh|remote)|(work[ -]?from[ -]?home|wfh).{0,20}(only|matrame|kavali)/i,
     en: 'Understood. This role needs regular field visits, so it may not match your preference. May we keep your profile and contact you if a suitable work-from-home opening comes?', te: 'Sare andi. Ee role lo regular field visits untayi, mee preference ki match kakapovachu. Work from home openings vaste cheppadaniki mee profile unchamantara?', wait: 'keep' },
   { tag: 'NI - Part-Time Preference', re: /part[- ]?time|(only|prefer|want).{0,20}(freelanc\w*|commission)|freelanc\w* only|commission (basis|only)|on commission/i,
     en: 'Thank you. This is a full-time position with field visits, so it may not suit your availability. May we note your preference for part-time openings?', te: 'Thanks andi. Idi full-time position, field visits untayi. Part-time openings kosam mee preference note cheyyala?', wait: 'keep' },
@@ -139,7 +152,24 @@ function alsoSaid(t, s) {
 }
 
 /** A note that goes with the answer just given (what the document says after that answer). */
-function remark(key, t, s) {
+function remark(key, t0, s) {
+  const t = digits(t0);
+  if (key === 'experience' && /inside sales|tele ?(sales|calling)|calls? and (online )?enquir|mostly (inside|office|calls)|office[- ]?based/i.test(t)) {
+    s.flags.push('HR - Experience mostly inside sales');
+    return { en: 'Thank you. This role needs regular field visits and customer meetings, not inside sales. Have you done field or dealer visits? Our team will review your profile.', te: 'Thanks andi. Ee role lo regular field visits, customer meetings untayi, inside sales kaadu. Field leda dealer visits chesara? Maa team mee profile chustundi.' };
+  }
+  if (key === 'experience' && /\b(area|regional|zonal|senior|assistant|deputy|general) (sales )?manager\b|\b(agm|dgm|gm)\b|sales head/i.test(t)) {
+    s.flags.push('HR - Seniority review');
+    return { en: 'Thank you. This is a Sales Officer role (individual field sales); our team will review whether it suits your seniority.', te: 'Thanks andi. Idi Sales Officer role (individual field sales); mee seniority ki suit avutundo ledo maa team chustundi.' };
+  }
+  if (key === 'experience' && /\b(\d+) (companies|jobs|organi[sz]ations)\b/i.test(t)) {
+    s.flags.push('HR - Frequent job changes');
+    return { en: 'Noted. Our team may ask about the reasons for the changes.', te: 'Note chesanu andi. Marpulaku reasons maa team adugochu.' };
+  }
+  if (key === 'customers' && /(manager|boss|senior|team lead).{0,25}(close|closes|handle|handles|finali[sz]e)/i.test(t)) {
+    s.flags.push('HR - Does not close orders independently');
+    return { en: 'Noted. This role needs closing orders independently; our team will review your profile.', te: 'Note chesanu andi. Ee role lo orders meere close cheyali; maa team mee profile chustundi.' };
+  }
   if (key === 'experience') {
     const m = String(t).match(/(\d+(\.\d+)?)\s*(\+)?\s*(years?|yrs?|samvatsar|saal)?/i);
     const none = /fresher|no experience|experience ledu/i.test(t);
@@ -269,6 +299,17 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     say(KEEP); s.wait = 'keep'; tell(s.exit || 'NI - Not Interested (Reason Captured)'); return done();
   }
 
+  if (s.asked === 'concern') {
+    s.asked = null;
+    if (!QUESTION.test(t)) {
+      s.answers.concern = t.slice(0, 160);
+      say({ en: 'Thank you for telling me. I have noted it; our recruitment team will address it.', te: 'Cheppinanduku thanks andi. Note chesanu; maa recruitment team address chestundi.' });
+      tell('HR - Candidate concern');
+      if (s.step === 'done') return done();
+      again();
+      return done();
+    }
+  }
   const fixed = s.step && FIX.test(t) && !/wrong (number|person)/i.test(t) ? fixKey(t) : null;
   if (fixed && s.answers[fixed]) {
     s.answers[fixed] = `${t.slice(0, 160)} (corrected)`;
@@ -277,6 +318,19 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     return done();
   }
 
+  if (/\b(have|got) (one|a|some|1)( small)? (concern|doubt|condition|question|clarification|query)\b|\bone (concern|condition|doubt)\b/i.test(t) && !QUESTION.test(t)) {
+    s.asked = 'concern';
+    say({ en: 'Sure, please tell me your concern.', te: 'Cheppandi andi, mee concern enti?' });
+    return done();
+  }
+  // "Bangalore is too far for me": the preferred place is asked, as the document does
+  if (s.step && s.step !== 'location' && s.step !== 'done' && /too far|far (for|from) me|dooram|not (my )?preferred location|can'?t (move|relocate|shift)|bangalore.{0,25}(far|not (suitable|possible|preferred))/i.test(t)) {
+    s.asked = 'detail'; s.exit = 'NI - Location Mismatch';
+    if (/(salary|pay|package).{0,25}(low|less)|expect/i.test(t)) say({ en: `The approved salary range for this position is ${RANGE} per month, by skills and experience.`, te: `Ee position approved salary range ${RANGE} per month (skills, experience batti).` });
+    say({ en: 'I understand. This position is based in Bangalore. Which work location would you prefer? I will note it.', te: 'Ardham ayyindi andi. Ee position Bangalore lo untundi. Meeku ye work location kavali? Note chestanu.' });
+    tell('NI - Location Mismatch');
+    return done();
+  }
   const exit = EXITS.find((e) => e.re.test(t));
   if (exit) {
     say(exit);
@@ -290,7 +344,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   // "are you there?" and "why again / I told you": one short line and the question they owe
   if (s.step && /are you (there|online)|unnara\b|^\s*hello\s*\?+\s*$/i.test(t)) { say({ en: "Yes, I'm here.", te: 'Unnanu andi.' }); again(); return done(); }
   if (s.step && /many times|again and again|same question|(already|informed|told).{0,15}(already|informed|told|you)|malli malli|cheppanu kada/i.test(t)) { say({ en: 'Sorry for repeating.', te: 'Malli adiginanduku sorry andi.' }); again(); return done(); }
-  const hit = FAQ.find((f) => f.re.test(t));
+  const hit = FAQ.find((f) => f.re.test(t) && !(NOT_IN[f.id] || []).includes(s.step));
   // "yeah, I have worked with contractors?" is their answer, however it is punctuated
   const isQuestion = QUESTION.test(t) && !(stepOf(s.step) && !hit && /^\s*(yes|yeah|yep|no|avunu|ledu|i (have|am|was|worked|handled))\b/i.test(t));
   // "not interested" at the start of the talk: the reason is asked, once
@@ -299,6 +353,15 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   // founder 2026-12-18: "who are you / bot or human?" names the person whose team runs the campaign; it stays true: a virtual assistant, never a person
   const owner = String((conv && conv.ownerName) || '').replace(/\s+/g, ' ').trim().slice(0, 60);
   const answer = (f0) => {
+    // a figure inside the approved range is only noted
+    if (f0.id === 'salaryhigh') {
+      const nums = moneyOf(t);
+      if (nums.length && nums[nums.length - 1] <= JOB.max && !/\blow\b|\bless\b|not enough|minimum/i.test(t)) {
+        if (!s.answers.expected) s.answers.expected = t.slice(0, 160);
+        say({ en: `Noted. That is within the approved range of ${RANGE} per month.`, te: `Note chesanu andi. Idi approved range ${RANGE} per month lo ne undi.` });
+        return true;
+      }
+    }
     const f = f0.id === 'who' && owner ? {
       id: 'who',
       en: `I am the virtual assistant of ${owner}'s team at TeamLink Consultants. If you would like to speak to ${owner} directly, tell me a convenient time and they will contact you.`,
@@ -307,11 +370,13 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     if (s.last === f.id && Date.now() - s.lastAt < 300000) say({ en: 'As mentioned above.', te: 'Paina cheppinattu andi.' });
     else say(f);
     s.last = f.id; s.lastAt = Date.now();
+    return false;
   };
   if (hit && (isQuestion || s.step === null || s.step === 'interest' || STATEMENTS.has(hit.id))) {
-    answer(hit);
+    const inRange = answer(hit);
     calls.push({ tool: 'mfg_faq', args: {}, result: { id: hit.id } });
-    if (hit.tag) tell(hit.tag);
+    if (hit.tag && !inRange) tell(hit.tag);
+    if (END_AFTER.has(hit.id)) { s.step = 'done'; return done(); }
     if (!s.step) s.step = 'interest';
     again();
     return done();
@@ -328,10 +393,17 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
 
   if (!s.step) { s.step = 'interest'; if (YES.test(t)) { askStep('experience'); return done(); } say(INTRO); return done(); }
   if (s.step === 'interest') {
+    // their experience, or that they left their job, is information, never a refusal ("No, I left my company two months ago")
+    if (YEARS.test(digits(t)) && !/not interested/i.test(t)) { s.step = 'experience'; }
+    else if (LEFT_JOB.test(t) && !/not interested|no interest/i.test(t)) {
+      s.answers.working = t.slice(0, 160); if (!s.answers.salary) s.answers.salary = 'not working now';
+      say({ en: 'Thank you for sharing.', te: 'Cheppinanduku thanks andi.' }); askStep('experience'); return done();
+    }
+  }
+  if (s.step === 'interest') {
     if (NO.test(t)) { s.asked = 'reason'; s.step = null; say(ASK_REASON); return done(); }
     if (YES.test(t)) { say({ en: 'Great!', te: 'Super andi!' }); askStep('experience'); return done(); }
-    if (/\d+\s*(\+)?\s*(years?|yrs?)/i.test(t)) { s.step = 'experience'; } // they answered with their experience
-    else { say({ en: 'May I know if you are interested in this Sales Officer opening? I can share more details too.', te: 'Ee Sales Officer opening meeku interest unda? Kavalante inka details cheptanu.' }); return done(); }
+    { say({ en: 'May I know if you are interested in this Sales Officer opening? I can share more details too.', te: 'Ee Sales Officer opening meeku interest unda? Kavalante inka details cheptanu.' }); return done(); }
   }
   if (s.step === 'done') {
     say(/thank|thanks|ok\b|okay|sare/i.test(t) ? { en: "You're welcome. Have a good day!", te: 'Welcome andi!' } : TEAM);
