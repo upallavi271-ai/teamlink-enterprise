@@ -480,6 +480,13 @@ async function askModel(conv, cfg, input) {
   if (promoJob && asksOther && !answering) return { ctx, calls, reply: T.onlyThisJobText(job), written: true };
   // the job of our message ("what is the job role", "shift timings?"): answered below, not searched (a search found "Shift Production supervisor")
   const ourJobAsked = (conv.promoAt || mem.intakeOn) && (T.aboutThisJob(input) || T.asksDetail(input));
+  // "is work from home possible?": Yes or No for this job, never the open-jobs list again (founder 2026-12-18)
+  if (job.available && T.asksWfh(input)) {
+    const w = T.wfhAnswer(job);
+    if (w.text) return { ctx, calls, reply: w.text, again: await again(), written: true };
+    ctx.handoff = 'They asked whether work from home is possible, which is not on the requirement';
+    return { ctx, calls, reply: 'Work from home is not mentioned for this job. Our recruiter will confirm it and get back to you.', again: await again(), written: true };
+  }
   if (((!job.available && !picked) || asksOther) && !answering && !ourJobAsked) {
     const found = await T.offerJobs(conv, input).catch(() => ({ searched: false, jobs: [] }));
     if (found.jobs.length) return { ctx, calls, reply: T.jobListText(found.jobs, found.total), written: true };

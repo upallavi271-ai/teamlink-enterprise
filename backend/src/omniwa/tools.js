@@ -300,6 +300,16 @@ const ASKS = [
   // last: "where is the post" is the location, "what is the job role" is the role (founder 2026-11-09)
   ['role', 'title', 'The job role', /\b(role|designation|job title|job profile|position|post)\b|\bwhat (is the |is this |is that )?job\b/i],
 ];
+// "is work from home possible?" (founder 2026-12-18: the open-jobs list was sent twice instead of Yes / No): answered from this job's work mode and place
+const WFH = /\b(work(ing)?\s*(from|at)\s*home|wfh|remote(ly)?|home[- ]based|from home)\b/i;
+const asksWfh = (t) => WFH.test(String(t || ''));
+function wfhAnswer(job) {
+  const mode = [job && job.workMode, job && job.location, job && job.employmentType].filter(Boolean).join(' ');
+  const where = job && job.location ? ` at ${job.location}` : '';
+  if (/\b(remote|hybrid|work from home|wfh)\b/i.test(mode)) return { text: `Yes, this job allows ${/hybrid/i.test(mode) ? 'hybrid work (part of the week from home)' : 'work from home'}${where}.` };
+  if (/on-?site|office|on-?field|field/i.test(mode)) return { text: `No, work from home is not available for this job. It is an onsite job${where.replace(/\s*\((on-?site)\)/i, '')}.` };
+  return { missing: 'work from home option' };
+}
 const YES_TO_CARD = /^\W*(yes|yeah|yep|ok|okay|sure|interested|i am interested|im interested|avunu|haan|ha)\W*$/i;
 // { text } answered | { apply: true } they want the link | { missing } the ATS has no such detail | null not a job question
 function quickAnswer(job, text, { justShown = false } = {}) {
@@ -513,4 +523,4 @@ async function run(name, args, conv, ctx) {
 }
 
 const NAMES = ['get_candidate_profile', 'get_job_details', 'search_knowledge_base', 'save_candidate_data', 'send_apply_link', 'send_interview_link', 'handoff_to_recruiter'];
-module.exports = { asksResume, volunteered, isQuestion, aboutThisJob, asksDetail, promoAnswer, sentBodies, contactNumber, applyWords, templateLink, withApply, daysOf, isJoiningQuestion, joiningGap, joiningNudgeText, answerFits, askAgainText, questionKind, employedStatement, notLooking, employedFollowUp, employedYesText, GREETING_TEXT, isGreeting, isClosing, mentionsJobs, isYes, isNo, nextQuestion, fieldOf, jobOfCampaign, onlyThisJobText, jobCardText, quickAnswer, run, jobFacts, searchJobs, offerJobs, selectJob, jobListText, NO_MATCH_TEXT, askedAboutJob, pickedNumber, titleHas, collectedView, NAMES, TOOL_HELP };
+module.exports = { asksWfh, wfhAnswer, asksResume, volunteered, isQuestion, aboutThisJob, asksDetail, promoAnswer, sentBodies, contactNumber, applyWords, templateLink, withApply, daysOf, isJoiningQuestion, joiningGap, joiningNudgeText, answerFits, askAgainText, questionKind, employedStatement, notLooking, employedFollowUp, employedYesText, GREETING_TEXT, isGreeting, isClosing, mentionsJobs, isYes, isNo, nextQuestion, fieldOf, jobOfCampaign, onlyThisJobText, jobCardText, quickAnswer, run, jobFacts, searchJobs, offerJobs, selectJob, jobListText, NO_MATCH_TEXT, askedAboutJob, pickedNumber, titleHas, collectedView, NAMES, TOOL_HELP };
