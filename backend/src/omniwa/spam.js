@@ -4,17 +4,21 @@
 // ---------------------------------------------------------------------------
 const LINK = /(https?:\/\/|www\.)\S+|\b(bit\.ly|tinyurl\.com|t\.me|wa\.me|cutt\.ly|rb\.gy)\/\S+|\.apk\b/i;
 // what candidates really send us: their resume or profile, and our own pages
-const FINE = /linkedin\.com|drive\.google|docs\.google|naukri|teamlinks?\.in|teamlink\./i;
+const FINE = /linkedin\.com|drive\.google|docs\.google|naukri|teamlinks?\.in|teamlink\.|onedrive|1drv\.ms|dropbox\.com|meet\.google|zoom\.us/i;
 const BAIT = /\b(lottery|winner|you('ve| have)? won|prize|reward|cash ?back|loan|kyc|otp|crypto|bitcoin|trading|betting|casino|invest(ment)?|earn (money|rs|₹|daily|up ?to)|work from home earn|free (gift|recharge|data|money)|click (here|the link|below)|claim|offer (ends|expires)|account (is )?(blocked|suspended))\b|₹\s?\d[\d,]*\s*(per|\/)\s*day|\.apk\b/i;
 const norm = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 /** earlier = their messages before this one (last 24 hours). -> 'fraud' | 'repeat' | null */
+// founder 2026-12-18: "unwanted links, fraud links: no reply; the same message again and again: no reply"
+const WORDS = (t) => t.replace(LINK, ' ').split(/[^\p{L}\p{N}]+/u).filter(Boolean).length;
+const SHORT_OK = /^\W*(yes|yeah|yep|ya|no|nope|ok+|okay|sare|sari|avunu|ledu|hi+|hello+|thanks?|thank you|k|kk|hmm+)\W*$/i;
 function junk(input, earlier = []) {
   const t = norm(input);
   if (!t) return null;
-  if (LINK.test(t) && !FINE.test(t) && BAIT.test(t)) return 'fraud';
-  // the same long message or link again (a forward, an auto-reply of theirs). "yes", "ok", "hi" repeated are answered as before.
-  if ((t.length >= 40 || LINK.test(t)) && earlier.some((e) => norm(e) === t)) return 'repeat';
+  // a link that is not a resume / profile / meeting page: with bait words, or nearly nothing else in the message
+  if (LINK.test(t) && !FINE.test(t) && (BAIT.test(t) || WORDS(t) <= 6)) return 'fraud';
+  // the same message again (a forward, an auto-reply, one sent over and over). "yes", "ok", "hi" repeated are answered as before.
+  if (!SHORT_OK.test(t) && (t.length >= 12 || LINK.test(t)) && earlier.some((e) => norm(e) === t)) return 'repeat';
   return null;
 }
 

@@ -75,6 +75,9 @@ E.reply = async (...a) => { const o = await withFooter(...a); return o && o.repl
     assert.equal(junk('my profile https://linkedin.com/in/x'), null);
     const fwd = 'Thank you for contacting us. We will get back to you soon.';
     assert.equal(junk(fwd, [fwd]), 'repeat'); assert.equal(junk('yes', ['yes']), null);
+    // founder 2026-12-18: a bare unknown link, and a message sent over and over, get no reply; a resume link and a place name repeated stay answered
+    assert.equal(junk('http://sketchy.example/xyz'), 'fraud'); assert.equal(junk('https://drive.google.com/file/d/1/view my resume'), null);
+    assert.equal(junk('Hello sir good morning', ['Hello sir good morning']), 'repeat'); assert.equal(junk('Hyderabad', ['Hyderabad']), null); assert.equal(junk('30000', ['30000']), null);
   }
 
   let r = F.turn('Interested', undefined, 'c1');
@@ -145,9 +148,11 @@ E.reply = async (...a) => { const o = await withFooter(...a); return o && o.repl
   assert.ok(askf.reply.includes(url));
   // who is this: the promotion sender's name; a bot is admitted when asked
   const me = await E.reply({ ownerName: 'Sneha' }, 'who is this may i know your name', { model, history: [], job, openJobs: async () => null, state: { key: 'name', answers: {} } });
-  assert.match(me.reply, /^Hi, this is Vasavi from the HR department/); assert.match(me.reply, /full name/);
-  assert.match((await E.reply({ ownerName: 'Sneha' }, 'are you a bot?', { model, history: [], job, openJobs: async () => null })).reply, /automated assistant/);
-  assert.match((await E.reply({ ownerName: 'Edu 1' }, 'mee peru enti', { model, history: [], job, openJobs: async () => null })).reply, /HR department/);
+  assert.match(me.reply, /virtual assistant of Sneha's team/); assert.match(me.reply, /full name/);
+  const botQ = (await E.reply({ ownerName: 'Sravanthi' }, 'are you a bot or human?', { model, history: [], job, openJobs: async () => null })).reply;
+  assert.match(botQ, /virtual assistant of Sravanthi's team/); assert.ok(!/\b(i am|i'm) (a )?(human|person|real)/i.test(botQ), botQ);
+  assert.match((await E.reply({}, 'are you a bot?', { model, history: [], job, openJobs: async () => null })).reply, /virtual assistant/);
+  assert.match((await E.reply({ ownerName: 'Edu 1' }, 'mee peru enti', { model, history: [], job, openJobs: async () => null })).reply, /virtual assistant ni andi, Edu 1 team/);
   const iv = { campaignId: 'i', key: 'interview', answers: {} };
   const pct = F.turn('80%', iv, 'i'); assert.equal(pct.state.key, 'interview'); assert.ok(!pct.handoff && /which day and time/.test(pct.reply));
   for (const w of ['1, tomorrow 11 am', '2', 'repu 11 ki', 'Monday morning']) assert.ok(F.turn(w, iv, 'i').handoff, w);

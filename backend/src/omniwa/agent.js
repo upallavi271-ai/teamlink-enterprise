@@ -679,7 +679,7 @@ async function runTurn(row, defaults, now = Date.now()) {
   if (await isBlocked(conv.e164)) return skip('stopped', 'This number asked to stop (or is on a stop list).');
   // a fraud link, or the same long message again: no reply (omniwa/spam.js)
   const ids = new Set(waiting.map((m) => m.id));
-  const earlier = (await S.q('SELECT id, body FROM "OmniWaMessage" WHERE convId = ? AND direction = \'IN\' AND at >= ? ORDER BY at DESC LIMIT 30', conv.id, now - 86400000)).filter((m) => !ids.has(m.id));
+  const earlier = (await S.q('SELECT id, body FROM "OmniWaMessage" WHERE convId = ? AND direction = \'IN\' AND at >= ? ORDER BY at DESC LIMIT 60', conv.id, now - 86400000)).filter((m) => !ids.has(m.id));
   const spam = require('./spam').junk(input, earlier.map((m) => m.body)); // eslint-disable-line global-require
   if (spam) return skip(spam, spam === 'fraud' ? 'Looks like a fraud / unwanted link: not answered.' : 'The same message again: not answered.');
   const human = await humanSentSince(conv);

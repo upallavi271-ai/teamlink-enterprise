@@ -184,11 +184,19 @@ const WHO = /\bwho\s+(is|are)\s+(this|you|u)\b|\b(your|ur)\s+(good\s+)?name\b|\b
 const BOT = /\b(are you|is this|r u|meeru)\b[^?.]{0,20}\b(bot|robot|chat ?bot|automated|computer|ai|human|real person|manishi)\b/i;
 // the assistant's name is Vasavi (founder 2026-12-12), whoever sent the promotion; asked whether it is a bot, it still says so
 const ASSISTANT = 'Vasavi';
-function whoReply(input, te) {
+// founder 2026-12-18: the name of the person whose login ran the campaign is the one given ("Sravanthi's team"). Asked "are you a bot or a human?" the answer stays true:
+// the virtual assistant of that person's team, who will speak to them herself / himself if they like. It never says it is a person.
+function whoReply(input, te, owner = '') {
   const t = String(input || '');
   const bot = BOT.test(t);
   if (!bot && !WHO.test(t)) return null;
-  if (bot) return te ? `Nenu ${ASSISTANT} ni andi, TeamLink automated assistant ni.` : `I am ${ASSISTANT}, TeamLink's automated assistant.`;
+  const by = String(owner || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (by) {
+    return te
+      ? `Nenu TeamLink Consultants virtual assistant ni andi, ${by} team tho kalisi pani chestunna. ${by} tho direct ga matladalante meeku convenient time cheppandi, vaaru contact chestaru.`
+      : `I am the virtual assistant of ${by}'s team at TeamLink Consultants. If you would like to speak to ${by} directly, tell me a convenient time and they will contact you.`;
+  }
+  if (bot) return te ? `Nenu ${ASSISTANT} ni andi, TeamLink virtual assistant ni.` : `I am ${ASSISTANT}, TeamLink's virtual assistant.`;
   return te ? `Namaskaram andi, nenu ${ASSISTANT}, TeamLink Consultants HR department nunchi.` : `Hi, this is ${ASSISTANT} from the HR department, TeamLink Consultants.`;
 }
 
@@ -712,7 +720,7 @@ async function answer(conv, typed, deps) {
   }
   const lab = labReply(input, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
   if (lab) return { ctx, calls, reply: `${lab}${owed}`, written: true };
-  const who = whoReply(input, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te));
+  const who = whoReply(input, TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te), conv && conv.ownerName);
   // "who are you, is this genuine?" gets both answers
   if (who) return { ctx, calls, reply: `${who}${fixed ? `\n${fixed}` : ''}${owed}`, written: true, ...(fixed ? { trusted: [WEBSITE] } : {}) };
   if (fixed) return { ctx, calls, reply: `${fixed}${owed}`, written: true, trusted: [WEBSITE] };
