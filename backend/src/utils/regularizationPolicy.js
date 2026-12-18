@@ -145,4 +145,4 @@ async function describe({ user, employee, date, today = K.istToday() }) {
   };
 }
 
-module.exports = { WF, WINDOW_WORKING_DAYS, MIN_REASON, MAX_REASON, BANDS, bandFor, isMulti, ordinal, payMonthOf, usedInMonth, windowFor, needsText, assess, describe };
+module.exports = { WF, WINDOW_WORKING_DAYS, MIN_REASON, MAX_REASON, BANDS, bandFor, isMulti, ordinal, payMonthOf, usedInMonth, windowFor, needsText, cleanTime, assess, describe };

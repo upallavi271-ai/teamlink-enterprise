@@ -31,6 +31,21 @@ export function chainLine(wf) {
   return gating.length >= 2 ? gating.map((c) => `${c.short}${MARK[c.status] || ''}`).join(' → ') : '';
 }
 
+// EVERY CHANGE MADE TO AN APPROVED CORRECTION (founder 2026-12-18): only HR and the Super Admin may change one, with a reason, and each change stays on the request:
+// "Changed by <name> (HR) on <date> <time>: <was> -> <now>. Reason: ...".
+export function ChangeLines({ changes }) {
+  if (!changes || !changes.length) return null;
+  return (
+    <div data-testid="correction-changes" style={{ marginTop: 6 }}>
+      {changes.map((c) => (
+        <div key={c.id} className="small-muted" style={{ marginTop: 2 }}>
+          <b>Changed by {c.byName} ({c.byRole})</b> on {c.atText}: {c.fromText} → {c.toText}. Reason: {c.reason}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // ---- One list of both kinds, newest day first ----------------------------------------------------------------------------
 export function historyRows(reg, late) {
   const out = [];
@@ -42,6 +57,7 @@ export function historyRows(reg, late) {
       asked: times || 'Time correction', reason: r.reason || '', by: wf.decidedBy || '', remarks: wf.remarks || '',
       waitingOn: wf.currentOwnerName || '', ownerUserId: wf.currentOwnerUserId || null,
       monthNo: r.monthNo || null, multi: !!r.multi, chainText: chainLine(wf),
+      changes: r.changes || [], canChange: !!r.canChange, reqIn: r.requestedCheckIn || '', reqOut: r.requestedCheckOut || '',
     });
   });
   (late || []).forEach((r) => {
@@ -58,8 +74,9 @@ export function historyRows(reg, late) {
   return out.sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.made).localeCompare(String(a.made)));
 }
 
-export default function RequestHistory({ reg, late, seesOthers = false, isHR = false, startType = 'all' }) {
+export default function RequestHistory({ reg, late, seesOthers = false, isHR = false, startType = 'all', onChanged = null }) {
   const [type, setType] = useState(startType);
+  const [changing, setChanging] = useState(null); // the approved correction being changed (HR / Super Admin)
   const [dept, setDept] = useState('');
   // ACTIVE EMPLOYEES FIRST (founder 2026-11-14): HR opens on the people still here; Exited / Relieved are one choice away.
   const [empStatus, setEmpStatus] = useState(isHR ? DEFAULT_EMPLOYEE_STATUS : '');
@@ -133,6 +150,8 @@ export default function RequestHistory({ reg, late, seesOthers = false, isHR = f
                       : r.status === 'Cancelled' ? 'Cancelled by the person'
                         : `${r.by ? `By ${r.by}` : 'Decided'}${r.remarks ? ` — ${r.remarks}` : ''}`}
                     {r.chainText ? <div className="small-muted" title="Everyone who has to approve, in order">{r.chainText}</div> : null}
+                    <ChangeLines changes={r.changes} />
+                    {r.canChange && r.status === 'Approved' ? <div style={{ marginTop: 6 }}><button type="button" className="btn btn-sm" onClick={() => setChanging(r)}>Change</button></div> : null}
                   </td>
                 </tr>
               );
@@ -143,7 +162,47 @@ export default function RequestHistory({ reg, late, seesOthers = false, isHR = f
         </table>
       </div>
       {page.total > 0 && <Pager page={page} noun="requests" />}
+      {changing && <ChangeCorrectionDialog row={changing} onClose={() => setChanging(null)} onDone={() => { setChanging(null); if (onChanged) onChanged(); }} />}
     </div>
+  );
+}
+
+// ---- Change an approved correction (HR and the Super Admin only) --------------------------------------------------------------
+// The times of the request are changed and the day follows. A reason is a must; the change stays on the request with the name, the role, what it was, what it is now
+// and when. When HR changes it the Super Admin is told (bell, and email when Admin has emails on).
+export function ChangeCorrectionDialog({ row, onClose, onDone }) {
+  const [inTime, setInTime] = useState(String(row.reqIn || '').slice(0, 5));
+  const [outTime, setOutTime] = useState(String(row.reqOut || '').slice(0, 5));
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const now = [row.reqIn ? `Check-in ${t12(row.reqIn)}` : '', row.reqOut ? `Check-out ${t12(row.reqOut)}` : ''].filter(Boolean).join(' · ');
+  async function save() {
+    setError('');
+    if (inTime === String(row.reqIn || '').slice(0, 5) && outTime === String(row.reqOut || '').slice(0, 5)) { setError('Change the check-in or the check-out time first.'); return; }
+    if (inTime && outTime && outTime <= inTime) { setError('The check-out must be after the check-in.'); return; }
+    if (reason.trim().length < MIN_REASON) { setError(`Write the reason for the change (at least ${MIN_REASON} letters).`); return; }
+    setBusy(true);
+    try {
+      await api.patch(`/attendance/regularizations/${row.id}/change`, { requestedCheckIn: inTime || undefined, requestedCheckOut: outTime || undefined, reason: reason.trim() });
+      onDone();
+    } catch (e) { setError(e.response?.data?.error || 'Could not change it. Please try again.'); } finally { setBusy(false); }
+  }
+  return (
+    <Modal title={`Change the correction for ${dayText(row.date)}`} onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>Close</button><button type="button" className="btn btn-primary" disabled={busy} onClick={save}>Save the change</button></>}>
+      <p className="small-muted" style={{ marginTop: 0 }}><b>{row.employee.name}</b>{row.employee.employeeCode ? ` · ${row.employee.employeeCode}` : ''} — approved as: {now || '—'}.</p>
+      <p className="small-muted">Only HR and the Super Admin can change an approved correction. Your name, the date and time, what it was, what it is now and your reason stay on the request, and the Super Admin is told when HR changes one.</p>
+      <div className="grid-2">
+        <div className="field"><label>Check-in time</label><input type="time" value={inTime} onChange={(e) => setInTime(e.target.value)} /></div>
+        <div className="field"><label>Check-out time</label><input type="time" value={outTime} onChange={(e) => setOutTime(e.target.value)} /></div>
+      </div>
+      <div className="field">
+        <label>Reason for the change</label>
+        <textarea rows={3} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: the gate register shows he left at 6:45 PM" />
+        <div className="small-muted">{reason.trim().length < MIN_REASON ? `At least ${MIN_REASON} letters (${reason.trim().length} so far).` : 'Thank you.'}</div>
+      </div>
+      {error && <div className="notice red">{error}</div>}
+    </Modal>
   );
 }
 

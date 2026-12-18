@@ -1308,6 +1308,26 @@ model AttendanceRegularization {
   createdAt         DateTime  @default(now())
   decidedAt         DateTime?
   monthNo           Int?      // the 1st, 2nd, 3rd ... correction of the pay month when it was made (utils/regularizationPolicy.js); null = made before the policy
+  changes           AttendanceRegularizationChange[]
+}
+
+// AN APPROVED CORRECTION CHANGED LATER (founder 2026-12-18): once it is approved only HR and the Super Admin may change it, with a reason. Every change is kept
+// here (who, in which role, what it was, what it is now, when, why): utils/regularizationChange.js. The request row itself carries the times as they stand now.
+model AttendanceRegularizationChange {
+  id               String                   @id @default(cuid())
+  regularizationId String
+  regularization   AttendanceRegularization @relation(fields: [regularizationId], references: [id], onDelete: Cascade)
+  changedByUserId  String?
+  changedByName    String
+  changedByRole    String // 'HR' | 'Super Admin'
+  fromCheckIn      String?
+  fromCheckOut     String?
+  toCheckIn        String?
+  toCheckOut       String?
+  reason           String
+  createdAt        DateTime                 @default(now())
+
+  @@index([regularizationId])
 }
 
 // LATE COMING (user, 2026-10-09 "late permission", 2026-10-10 "late coming apply + higher-role approval").

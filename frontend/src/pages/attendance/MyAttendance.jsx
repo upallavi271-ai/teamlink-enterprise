@@ -13,7 +13,7 @@ import Pager, { usePaged } from '../../components/Pager.jsx';
 import { SourceChips, SourceFilter, PunchToggle, PunchDetails } from '../../components/PunchSourceChip.jsx';
 import { HalfLeaveChip } from './DayReport.jsx';
 import { TellWhyDialog } from './LatePermission.jsx';
-import { RegularizeDayDialog } from './RequestHistory.jsx';
+import { RegularizeDayDialog, ChangeLines } from './RequestHistory.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import '../../components/payroll/payrollCycleCard.css';
 import './attendance-self.css';
@@ -243,6 +243,7 @@ function RegCell({ r, today, done, onAsk }) {
     <div>
       {st ? <span className={`hl-chip tone-${REG_TONE[st] || 'grey'}`} title={by ? `${by}${why ? ` - ${why}` : ''}` : undefined}>{REG_SAY[st] || st}</span> : null}
       {st && (st === 'Approved' || st === 'Rejected') && by ? <div className="small-muted att-note">{`by ${by}${why ? ` — ${why}` : ''}`}</div> : null}
+      {st === 'Approved' && done && done.changes && done.changes.length ? <><span className="hl-chip tone-orange" title="HR or the Super Admin changed this correction after it was approved">Changed {done.changes.length > 1 ? `${done.changes.length} times` : 'after approval'}</span><ChangeLines changes={done.changes} /></> : null}
       {fixable && st !== 'Pending' && st !== 'Approved' && (
         <div><button type="button" className="btn btn-sm att-tellwhy" onClick={() => onAsk(r)}>{st ? 'Ask again' : 'Regularize this day'}</button></div>
       )}

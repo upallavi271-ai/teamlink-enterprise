@@ -218,7 +218,7 @@ export default function RequestsBox({ isHR, canDecide, want }) {
 
         {view === 'history' && (
           <div role="tabpanel">
-            <RequestHistory reg={reg} late={late} seesOthers={seesOthers} isHR={isHR} startType={type} />
+            <RequestHistory reg={reg} late={late} seesOthers={seesOthers} isHR={isHR} startType={type} onChanged={load} />
           </div>
         )}
       </Panel>

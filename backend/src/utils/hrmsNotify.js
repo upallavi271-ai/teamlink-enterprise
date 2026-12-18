@@ -42,6 +42,8 @@ const EVENTS = {
   // 2026-10-13 (HRMS item 2): the approver whose turn it is hears at once (bell + email) about a new leave /
   // attendance-correction request, and about one handed over to them.
   approvalRaised: { label: 'A request is waiting for your decision (leave, attendance correction)', instant: true },
+  // 2026-12-18 (founder): HR changed an approved attendance correction - the Super Admin is told who, when, what it was, what it is now and why (utils/regularizationChange.js)
+  regularizationChanged: { label: 'HR changed an approved attendance correction (Super Admin told)', instant: true },
   // 2026-10-17 (Joining and drop): a candidate joined / a joined candidate dropped / the client decided about a replacement.
   // The per-person switches live in Administration -> Step timing -> Joinings and drops; email still needs the master switch below.
   joinNotice: { label: 'A candidate joined (client, recruiter, TL, BDE, HR told)', instant: true },
@@ -409,6 +411,31 @@ async function regularizationRaised({ reg, employee, toUserId = null, mailer = s
   ];
   const title = `Attendance correction — ${e.name}, ${dmy(date)}${nth >= 3 ? ` (${RP.ordinal(nth)} this month)` : ''}`;
   return approvalRaised({ workflow: 'regularization', recordId: reg.id, employee: e, title, line, openPath: '/attendance?tab=regularization', also, toUserId, mailer });
+}
+
+// An approved correction was changed by HR: every Super Admin (not the person who changed it) gets a bell and an email naming the HR person and the role, the day,
+// what it was and what it is now, when it was changed and the reason (founder 2026-12-18). A change by the Super Admin himself needs no notice.
+async function regularizationChanged({ reg, employee, change, by = null, mailer = sendMail }) {
+  const e = employee || await prisma.employee.findUnique({ where: { id: reg.employeeId } });
+  const date = String(reg.date).slice(0, 10);
+  const who = `${change.byRole} (${change.byName})`;
+  const line = `${who} changed an approved attendance correction for ${e.name} on ${change.atText}.`;
+  const also = [`Day corrected: ${dayName(date)} ${dmy(date)}`, `Was: ${change.fromText}`, `Now: ${change.toText}`, `Reason: ${change.reason}`];
+  const hhmm = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(change.at));
+  const title = `${change.byRole} changed an approved attendance correction — ${e.name}, ${dmy(date)} (${hhmm})`;
+  const admins = await prisma.user.findMany({ where: { status: 'Active', OR: [{ role: 'SUPER_ADMIN' }, { hrmsRole: 'SUPER_ADMIN' }] }, select: { id: true, name: true, email: true } });
+  const openPath = '/attendance?tab=regularization';
+  const M = require('./reportMailHtml'); // eslint-disable-line global-require
+  const link = require('./pendingWork').absolute(openPath); // eslint-disable-line global-require
+  const message = [line, ...also, `Open: ${openPath}`].join(String.fromCharCode(10));
+  const html = M.page(title, M.p(line) + also.map((t) => M.p(t)).join('') + M.button(link, 'Open the correction'));
+  const out = [];
+  for (const u of admins) { // eslint-disable-line no-restricted-syntax
+    if (by && u.id === by) continue; // eslint-disable-line no-continue
+    // eslint-disable-next-line no-await-in-loop
+    out.push({ userId: u.id, ...(await notify('regularizationChanged', { userId: u.id, name: u.name, email: u.email }, { title, message, html }, { mailer })) });
+  }
+  return out;
 }
 
 async function taskAssigned(task, by, opts = {}) {
@@ -809,5 +836,5 @@ function registerRoutes(router, { requirePerm }) {
 module.exports = {
   STORE_ID, EVENTS, EVENT_KEYS, WAITING, ATTENDANCE_EVENT,
   MODES, ATTENDANCE_MAIL_EVENTS, EMAILS_OFF, NOT_SET_UP, NO_ADDRESS, modeOf, displayStatus, retryFailed, waitingOnes, sendWaiting, resend,
-  getSettings, saveSettings, notify, bellsToEmail, approvalRaised, leaveRaised, regularizationRaised, dayName, KIND_WORDS, leaveDecided, latePermissionRaised, latePermissionDecided, taskAssigned, mailsGone, taskDone, taskChanged, reminders, sendDigests, run, registerRoutes, whoOfEmployee, sendDayEnd,
+  getSettings, saveSettings, notify, bellsToEmail, approvalRaised, leaveRaised, regularizationRaised, regularizationChanged, dayName, KIND_WORDS, leaveDecided, latePermissionRaised, latePermissionDecided, taskAssigned, mailsGone, taskDone, taskChanged, reminders, sendDigests, run, registerRoutes, whoOfEmployee, sendDayEnd,
 };

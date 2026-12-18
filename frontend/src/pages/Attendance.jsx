@@ -131,10 +131,13 @@ function DashboardTab({ isHR, canMark, canDecide, want, goTab, canImportHistory 
   useEffect(() => { if (isHR) load(); }, [range.from, range.to, isHR]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function mark(employeeId, status) {
-    const res = await api.post('/attendance', { employeeId, date, status });
-    // a Leave mark is a leave WAITING for approval (founder 2026-10-28): the server says who it waits for
-    if (res && res.data && res.data.message) setMarkMsg(res.data.message);
-    load();
+    setMarkMsg('');
+    try {
+      const res = await api.post('/attendance', { employeeId, date, status });
+      // a Leave mark is a leave WAITING for approval (founder 2026-10-28): the server says who it waits for
+      if (res && res.data && res.data.message) setMarkMsg(res.data.message);
+      load();
+    } catch (e) { setMarkMsg(errOf(e, 'The day could not be marked.')); } // e.g. a day an approved correction stands on (founder 2026-12-18): only HR / the Super Admin change it, from the correction
   }
   // SUPER ADMIN POWERS (founder 2026-10-26): change the in / out times (HR too when the Super Admin allows it) and unlock a day that is
   // locked after the person's check-out. The server decides; these flags only show the buttons.

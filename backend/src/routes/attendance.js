@@ -12,6 +12,7 @@ const {
 const { toCsv, toXlsx } = require('../utils/tabularExport');
 const { notifyDataIo } = require('../utils/dataIoNotify');
 const chain = require('../utils/chainRoute');
+const RC = require('../utils/regularizationChange'); // who may change an approved correction (HR and the Super Admin only), with a reason, kept on the request (founder 2026-12-18)
 const RP = require('../utils/regularizationPolicy'); // how many corrections a month, who approves each, the 2-working-day window, a proper reason (founder 2026-12-18)
 const { withoutSystemAccounts, systemRequesterError } = require('../utils/systemAccounts');
 const { hrStatusOf } = require('../utils/hrStatus');
@@ -325,6 +326,7 @@ router.post('/', async (req, res) => {
     if (!employeeInScope(req.user, target)) return res.status(403).json(OUT_OF_SCOPE);
   }
 
+  { const corrected = await RC.dayRefusal(req.user, employeeId, date); if (corrected) return res.status(corrected.status).json(corrected.body); } // a day an approved correction stands on: HR / Super Admin change it from the correction
   const locked = await require('../utils/payrollFreeze').refusal(req.user, date); // the payroll lock
   if (locked) return res.status(409).json({ error: locked, code: 'PAYROLL_LOCKED' });
   const before = await prisma.attendance.findUnique({ where: { employeeId_date: { employeeId, date } } });
@@ -402,10 +404,11 @@ router.post('/bulk', async (req, res, next) => {
     const outOfScope = employees.filter((e) => !employeeInScope(req.user, e)).map((e) => e.name);
     const people = employees.filter((e) => employeeInScope(req.user, e));
     const joined = (e) => (e.dateOfJoining ? new Date(e.dateOfJoining).toISOString().slice(0, 10) : null);
-    let marked = 0; let beforeJoining = 0;
+    let marked = 0; let beforeJoining = 0; let corrected = 0;
     const leaves = [];
+    const standing = await RC.correctedKeys(people.map((p) => p.id), days[0], days[days.length - 1]); // days an approved correction stands on stay as they are
     for (const e of people) {
-      const mine = days.filter((d) => { const j = joined(e); if (j && d < j) { beforeJoining += 1; return false; } return true; });
+      const mine = days.filter((d) => { const j = joined(e); if (j && d < j) { beforeJoining += 1; return false; } if (standing.has(`${e.id}|${d}`)) { corrected += 1; return false; } return true; });
       for (const date of mine) {
         // eslint-disable-next-line no-await-in-loop
         await prisma.attendance.upsert({ where: { employeeId_date: { employeeId: e.id, date } }, update: { status }, create: { employeeId: e.id, date, status } });
@@ -424,9 +427,10 @@ router.post('/bulk', async (req, res, next) => {
     const parts = [`${status} marked on ${marked} day(s) for ${people.length} employee(s), ${from} to ${to}.`];
     if (offSkipped) parts.push(`${all.length - days.length} Sunday / holiday date(s) left alone.`);
     if (beforeJoining) parts.push(`${beforeJoining} day(s) before someone's joining date left alone.`);
+    if (corrected) parts.push(`${corrected} day(s) with an approved correction left alone (HR or the Super Admin change those from the correction).`);
     if (outOfScope.length) parts.push(`Not in your scope, not marked: ${outOfScope.join(', ')}.`);
     if (leaves.length) parts.push(`Leave: ${leaves.filter((l) => l.created).length} request(s) raised, Pending until approved.`);
-    return res.status(201).json({ marked, people: people.length, days: days.length, offSkipped, beforeJoining, outOfScope, leaves, message: parts.join(' ') });
+    return res.status(201).json({ marked, people: people.length, days: days.length, offSkipped, beforeJoining, correctedDaysLeft: corrected, outOfScope, leaves, message: parts.join(' ') });
   } catch (err) { return next(err); }
 });
 
@@ -460,7 +464,9 @@ router.get('/regularizations', async (req, res) => {
   // Each row carries its own chain summary, so the list can say WHO IT IS
   // WAITING ON instead of a bare "Pending".
   // `multi`: it needs more than the TL (the 3rd correction of a pay month and later): the screen then does not offer Internal HR a jump over the steps.
-  res.json((await chain.decorate(WF_REG, regularizations)).map(withWorkDetails).map((x) => ({ ...x, multi: RP.isMulti(x.monthNo) })));
+  // `changes`: every change made after it was approved (who, in which role, was, now, when, why). `canChange`: this login may change it (HR / Super Admin, once approved).
+  const changes = await RC.changesFor(regularizations.map((r) => r.id));
+  res.json((await chain.decorate(WF_REG, regularizations)).map(withWorkDetails).map((x) => ({ ...x, multi: RP.isMulti(x.monthNo), changes: changes.get(x.id) || [], canChange: x.status === 'Approved' && RC.mayChange(req.user) })));
 });
 
 // What the form says before it is sent (founder 2026-12-18): which correction of the pay month this would be ("your 3rd this month"), who has to approve,
@@ -549,6 +555,26 @@ router.patch('/regularizations/:id/decision', requirePerm(null, 'hrms', 'Attenda
   // Items 4/6: a corrected day can change what an approved leave uses.
   if (status === 'Approved') leaveCharge.afterAttendanceChange(existing.employeeId, existing.date);
   res.json(regularization);
+});
+
+// CHANGE AN APPROVED CORRECTION (founder 2026-12-18): once approved, only HR and the Super Admin may change it - the TL, the employee and everybody else cannot -
+// and a reason is a must. The change is kept on the request (every one of them), written to the audit log, and when HR makes it the Super Admin is told.
+// Nobody can re-decide it (the decision route refuses a request that is not waiting) or cancel it (so does cancel).
+router.patch('/regularizations/:id/change', async (req, res) => {
+  if (!RC.mayChange(req.user)) return res.status(403).json({ error: 'Only HR or the Super Admin can change an approved correction.', code: 'NOT_ALLOWED' });
+  const existing = await prisma.attendanceRegularization.findUnique({ where: { id: req.params.id }, include: { employee: true } });
+  if (!existing) return res.status(404).json({ error: 'Request not found' });
+  if (!employeeInScope(req.user, existing.employee)) return res.status(403).json(OUT_OF_SCOPE);
+  const locked = await require('../utils/payrollFreeze').refusal(req.user, existing.date); // the payroll lock
+  if (locked) return res.status(409).json({ error: locked, code: 'PAYROLL_LOCKED' });
+  const done = await RC.change({ user: req.user, reg: existing, body: req.body });
+  if (done.error) return res.status(done.error.status).json(done.error.body);
+  // HR changed it: the Super Admin hears (bell, and email when Admin has emails on). A change by the Super Admin needs no notice.
+  if (done.change.byRole === 'HR') {
+    require('../utils/hrmsNotify').regularizationChanged({ reg: done.regularization, employee: existing.employee, change: done.change, by: req.user.id }).catch((e) => console.error('[attendance] notify Super Admin failed', e.message));
+  }
+  const changes = (await RC.changesFor([existing.id])).get(existing.id) || [];
+  res.json({ ...withWorkDetails({ ...done.regularization, employee: existing.employee }), changes, canChange: true, multi: RP.isMulti(existing.monthNo) });
 });
 
 // The requester withdraws their own request while it is still pending. Any
@@ -834,6 +860,7 @@ router.post('/punches', async (req, res) => {
     if (!employeeInScope(req.user, employee)) return res.status(403).json(OUT_OF_SCOPE);
   }
   employeeId = employee.id;
+  if (!forSelf) { const corrected = await RC.dayRefusal(req.user, employeeId, date || localDate()); if (corrected) return res.status(corrected.status).json(corrected.body); } // a manual punch cannot undo an approved correction
 
   // Only a method Super Admin has assigned to THIS employee.
   const allowed = methodsOf(employee);
