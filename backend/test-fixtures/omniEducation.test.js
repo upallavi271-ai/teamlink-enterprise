@@ -909,6 +909,22 @@ ${q}` }];
   assert.match(await ask('which company?'), /once your profile is shortlisted/);
   assert.equal(R.payOf({ salary: '₹30000L - ₹40000L', salaryType: 'Monthly' }), '₹30000 - ₹40000 per month');
 }
+// founder 2026-12-18: "this month" as the notice period names the month and asks the date
+{
+  const F = require('../src/omniwa/educationFlow');
+  const month = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][new Date(Date.now() + 19800000).getUTCMonth()];
+  const base = { name: 'A B', location: 'Guntur', teaching: '3 years', qualification: 'M.Tech', passing: '2023', preferred: 'AP', salary: '40000', expected: '45000', working: 'yes' };
+  let r = F.turn('This month', { campaignId: 'c1', key: 'notice', answers: { ...base } }, 'c1');
+  assert.match(r.reply, new RegExp('Which date in ' + month));
+  assert.strictEqual(r.state.key, 'notice');
+  r = F.turn('25th', r.state, 'c1');
+  assert.match(r.state.answers.notice, new RegExp('This month \\(' + month + '\\), date: 25 ' + month));
+  assert.notStrictEqual(r.state.key, 'notice');
+  // a real duration is not asked again
+  r = F.turn('30 days', { campaignId: 'c1', key: 'notice', answers: { ...base } }, 'c1');
+  assert.ok(!/Which date/.test(r.reply));
+}
+
 // founder's SOP 2026-12-11: a missing certificate is followed up (never rejected, never promised), a long notice period is asked once for an early release
 {
   const Ex = require('../src/omniwa/education'), Sop = require('../src/omniwa/educationSop');

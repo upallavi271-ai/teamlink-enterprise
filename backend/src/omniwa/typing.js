@@ -2,7 +2,8 @@
 // Only a chat the AI is going to answer: Education number, AI on, a test number (when a list is set), nobody has taken the chat over. WhatsApp marks their message read with it.
 // Founder 2026-12-07: it was still not seen, because the answer came in about 2 seconds. The AI's answer now waits until "typing..." has shown for SHOW_MS.
 // Founder 2026-12-11: "reply within 3 seconds" - 2.5 s of that was this wait, so "typing..." now shows for a short 1.2 s.
-const SHOW_MS = 1200;
+// Founder 2026-12-18: "replies fast ga": no wait at all now; "typing..." still shows while the answer is prepared (about a second).
+const SHOW_MS = 0;
 const shown = new Map(); // conv id -> { at, done: Promise<boolean> } of the last "typing..." sent
 
 async function send(conv, cfg, messageId) {

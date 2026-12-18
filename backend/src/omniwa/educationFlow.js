@@ -223,6 +223,12 @@ const VOLUNTEERED = [
  * One turn. state: { campaignId, key, answers, declined, done } (or empty). null = the ordinary answering takes this message (a question, or a chat that has not
  * started). Otherwise { reply, state, handoff?, notInterested? }.
  */
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** The name of this month in India (or the next one). */
+const monthName = (plus = 0) => MONTH_NAMES[(new Date(Date.now() + 19800000).getUTCMonth() + plus) % 12];
+// a month and no date: "this month", "next month", "end of the month", "within a month"
+const MONTH_ONLY = /\b(this|current|next|coming|end of( the| this)?|within( a| the| this| one)?|by (the )?end of( the| this)?)\s+month\b|\bmonth[- ]?end\b|\bee nela(lo)?\b|\bvache nela(lo)?\b/i;
+
 function turnOnce(input, state, campaignId, record) {
   const t = String(input || '').trim();
   // A new promotion in the MIDDLE of the questions keeps the place (2026-12-04: the same question came again and again); a fresh "yes" to it, or a finished chat, starts over.
@@ -405,6 +411,24 @@ function turnOnce(input, state, campaignId, record) {
   if (isQuestion(t)) return null; // answered as usual; the owed question follows it
 
   const asked = s.key;
+  // "this month" / "next month" as a notice period or joining time (founder 2026-12-18: "this month ante December, aa date adagali"): the month is named and its date asked
+  if (s.monthAsk) {
+    const m = s.monthAsk;
+    delete s.monthAsk;
+    const day = t.match(/\b(\d{1,2})\s*(st|nd|rd|th)?\b/i);
+    if (day && Number(day[1]) >= 1 && Number(day[1]) <= 31) {
+      s.answers[m.key] = `${m.v} (${m.month}), date: ${Number(day[1])} ${m.month}`.slice(0, 300);
+      s.key = nextKey(s.answers);
+      return { reply: `${say(te, 'Noted.', 'Sare andi.')} ${owed()}`.trim(), state: s };
+    }
+  }
+  if ((asked === 'notice' || asked === 'joining') && MONTH_ONLY.test(t) && !/\d/.test(t) && !s.monthAsked) {
+    const month = monthName(/next|coming|vache|next nela/i.test(t) ? 1 : 0);
+    const what = asked === 'notice' ? 'is your last working day' : 'can you join';
+    const whatTe = asked === 'notice' ? 'mee last working day' : 'join avvagalaru';
+    s.monthAsked = true;
+    return { reply: say(te, `Which date in ${month} ${what}? (for example 25 ${month})`, `${month} lo ye date ki ${whatTe}? (example: 25 ${month})`), state: { ...s, monthAsk: { key: asked, v: t.slice(0, 80), month } } };
+  }
   // we asked "current or expected?" about a bare amount
   if (s.moneyAsk) {
     const amount = s.moneyAsk;
