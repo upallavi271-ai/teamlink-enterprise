@@ -104,6 +104,7 @@ const Bank = lazy(() => import('./pages/Bank.jsx'));
 const CrmPage = lazy(() => import('./pages/crm/CrmPage.jsx')); // the sales CRM (2026-11-02): Dashboard, Leads, Deals, Accounts & Contacts
 const Office = lazy(() => import('./pages/Office.jsx'));
 const JournalLedger = lazy(() => import('./pages/accounts/JournalLedger.jsx'));
+const SmartPay = lazy(() => import('./pages/accounts/smartpay/SmartPay.jsx')); // Accounts > Smart Scan & Pay
 const AtsReports = lazy(() => import('./pages/reports/AtsReports.jsx'));
 const AtsReportsRedirect = lazy(() => import('./pages/reports/AtsReports.jsx').then((m) => ({ default: m.AtsReportsRedirect })));
 const JobPortalReports = lazy(() => import('./pages/reports/JobPortalReports.jsx'));
@@ -471,6 +472,7 @@ export default function App() {
         <Route path="office" element={<Office />} />
         <Route path="accounts/dashboard" element={<AccountsDashboard />} />
         <Route path="accounts/journal" element={<JournalLedger />} />
+        <Route path="accounts/smart-pay" element={<SmartPay />} />
         {/* Signed client agreements for the accounts desk (read-only). */}
         <Route path="accounts/agreements" element={<Agreements />} />
 

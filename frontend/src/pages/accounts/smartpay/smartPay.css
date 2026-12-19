@@ -1,0 +1,34 @@
+/* Smart Scan & Pay - uses the Accounts panel / table / modal styles; only what is new is here. */
+.sp-wrap { display: grid; gap: 14px; }
+.sp-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.sp-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.sp-stat { background: var(--card, #fff); border: 1px solid var(--line, #e3e6ec); border-radius: 10px; padding: 10px 12px; }
+.sp-stat b { display: block; font-size: 20px; }
+.sp-stat span { font-size: 11.5px; color: var(--ink-soft, #667); }
+.sp-video { position: relative; background: #0b0f17; border-radius: 12px; overflow: hidden; aspect-ratio: 4 / 3; max-height: 60vh; }
+.sp-video video { width: 100%; height: 100%; object-fit: cover; }
+.sp-frame { position: absolute; inset: 18% 18%; border: 3px solid rgba(255, 255, 255, .85); border-radius: 14px; box-shadow: 0 0 0 999px rgba(0, 0, 0, .35); pointer-events: none; }
+.sp-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sp-apps { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.sp-apps a { text-align: center; text-decoration: none; }
+.sp-kv { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 6px 12px; font-size: 13px; }
+.sp-kv dt { color: var(--ink-soft, #667); }
+.sp-kv dd { margin: 0; overflow-wrap: anywhere; }
+.sp-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; padding: 10px 14px; }
+.sp-filters .field { margin: 0; min-width: 130px; }
+.sp-tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #eef2ff; color: #3b4cca; white-space: nowrap; }
+.sp-tag.emp { background: #fff4e0; color: #8a5a00; }
+.sp-trail { font-size: 12px; border-left: 2px solid var(--line, #e3e6ec); padding-left: 10px; margin: 0; list-style: none; }
+.sp-trail li { margin: 0 0 6px; }
+.sp-table-wrap { overflow-x: auto; }
+.sp-cards { display: none; }
+@media (max-width: 800px) {
+  .sp-cols { grid-template-columns: minmax(0, 1fr); }
+  .sp-table-wrap.sp-hide-mobile { display: none; }
+  .sp-cards { display: grid; gap: 8px; padding: 10px; }
+  .sp-card { border: 1px solid var(--line, #e3e6ec); border-radius: 10px; padding: 10px 12px; background: var(--card, #fff); cursor: pointer; }
+  .sp-card .top { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
+  .sp-card .sub { font-size: 12px; color: var(--ink-soft, #667); margin-top: 3px; }
+  .sp-kv { grid-template-columns: 110px minmax(0, 1fr); }
+  .sp-filters .field { min-width: 45%; flex: 1; }
+}

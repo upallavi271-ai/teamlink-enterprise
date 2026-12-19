@@ -300,6 +300,8 @@ export const ACCOUNTS_ITEMS = [
   leaf('🏢', '/office', 'Office / Business', [['accounts', 'Office & Expenses', 'view']]),
   leaf('🧾', '/invoices', 'Invoices', [['accounts', 'Invoices', 'view']]),
   leaf('🏦', '/bank', 'Bank & Reconciliation', [['accounts', 'Bank & Reconciliation', 'view']]),
+  // Smart Scan & Pay (2026-12-19): scan a UPI QR, confirm, pay, verify - same access as Office & Expenses (routes/smartPay.js).
+  leaf('📲', '/accounts/smart-pay', 'Smart Scan & Pay', [['accounts', 'Office & Expenses', 'view']]),
   // SPEC B: the payroll journal, the ledger and the payroll reconciliation.
   leaf('📒', '/accounts/journal', 'Journal & Ledger', [['accounts', 'Journal & Ledger', 'view']]),
   // Signed client agreements, read-only for the accounts desk (routes/agreementSeal.js).

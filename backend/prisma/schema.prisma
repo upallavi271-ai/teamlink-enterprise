@@ -6866,3 +6866,71 @@ model HrShiftRequest {
   @@index([employeeId])
   @@index([status])
 }
+
+// SMART SCAN & PAY (Accounts, founder 2026-12-19). One row per scanned UPI payment, company-bank or personal-UPI.
+// `VERIFIED` is the only paid state and is set only by a verifier / the bank provider (utils/smartPay.js); the OfficeExpense
+// (expenseId) is created at that moment and never before. No PIN, password or full account number is ever stored.
+model SmartPayment {
+  id             String  @id @default(cuid())
+  code           String? @unique // SP-000001
+  idempotencyKey String  @unique // one per confirm screen: a double click / retry returns the same row
+  method         String // PERSONAL_UPI | COMPANY_BANK
+  status         String // AWAITING_PAYMENT | AWAITING_VERIFICATION | PENDING_APPROVAL | APPROVED | SENT | VERIFIED | FAILED | REJECTED | CANCELLED
+
+  receiverName String
+  upiId        String
+  amount       Float
+  note         String?
+  category     String
+  vendorId     String?
+  vendorName   String?
+  paymentDate  String
+  billNumber   String?
+  vendorGstin  String?
+  qrRaw        String?
+
+  // Personal UPI: the employee who paid from their own money (reimbursable).
+  payerName     String?
+  payerUserId   String?
+  reimbursable  Boolean @default(false)
+  reimbursedOn  String?
+  createdById   String?
+  createdByName String?
+
+  // Company bank: the masked account label only, the approval, and what the provider said.
+  bankAccountLabel  String?
+  approvedById      String?
+  approvedByName    String?
+  approvedAt        DateTime?
+  rejectReason      String?
+  provider          String?
+  providerRef       String?
+  providerStatus    String?
+  providerCheckedAt DateTime?
+  sentAt            DateTime?
+
+  // The real transaction reference and how it was verified.
+  txnRef         String? @unique
+  txnRefSource   String? // ENTERED (typed from the UPI app) | PROVIDER (the bank provider's answer)
+  verifiedById   String?
+  verifiedByName String?
+  verifiedAt     DateTime?
+  verifyMethod   String? // BANK_STATEMENT | PROOF_CHECKED | PROVIDER_API
+  verifyNote     String?
+  bankTxnId      String?
+  failReason     String?
+
+  proofName String?
+  proofMime String?
+  proofSize Int?
+  proofFile String?
+  proofAt   DateTime?
+
+  expenseId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([method, createdAt])
+  @@index([paymentDate])
+}

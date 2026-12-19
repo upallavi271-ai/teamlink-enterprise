@@ -553,6 +553,8 @@ app.use('/api/accounts-reminders', require('./routes/accountsReminders'));
 // WhatsApp click-to-chat (free wa.me links, nothing is sent from the server): routes/waChat.js.
 app.use('/api/wa', require('./routes/waChat'));
 app.use('/api/office-expenses', officeRoutes);
+// Smart Scan & Pay (Accounts): scan a UPI QR, confirm, pay (company bank via an authorised provider, or personal UPI + proof), verify, history (routes/smartPay.js).
+app.use('/api/smart-pay', require('./routes/smartPay'));
 // Vendor portal: Accounts' review of repair bills vendors UPLOADED as photos / PDFs, read by AI (routes/vendorBillUploads.js). Before /api/vendor-bills.
 app.use('/api/vendor-bills/uploads', require('./routes/vendorBillUploads'));
 // Vendor portal (P3): Accounts review of bills vendors sent (routes/vendorBills.js).
