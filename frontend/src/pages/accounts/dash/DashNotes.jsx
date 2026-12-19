@@ -6,6 +6,7 @@ import api from '../../../api';
 import { money2, todayIso } from '../../invoices/invFormat';
 
 const EMPTY = () => ({ date: todayIso(), text: '', pending: '' });
+const monthName = (k) => { const M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']; return /^\d{4}-\d{2}$/.test(k) ? `${M[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}` : k; };
 const dayName = (d) => {
   const k = String(d || '').slice(0, 10);
   if (!k) return '—';
@@ -15,6 +16,8 @@ const dayName = (d) => {
 
 export default function DashNotes() {
   const [notes, setNotes] = useState(null);
+  const [months, setMonths] = useState([]); // what was paid on Office & Expenses, month by month
+  const [showMonths, setShowMonths] = useState(false);
   const [form, setForm] = useState(EMPTY);
   const [editId, setEditId] = useState('');
   const [busy, setBusy] = useState(false);
@@ -23,7 +26,8 @@ export default function DashNotes() {
   const [payFor, setPayFor] = useState(''); // the entry whose paid date is being asked
   const [payDate, setPayDate] = useState(todayIso());
 
-  const load = () => api.get('/dashboard-notes').then((r) => setNotes(r.data.notes || [])).catch((e) => { setNotes([]); setMsg(e.response?.status === 403 ? '' : 'The notes could not be loaded - reload the page.'); });
+  const load = () => api.get('/dashboard-notes').then((r) => { setNotes(r.data.notes || []); setMonths(r.data.paidByMonth || []); }).catch(
+(e) => { setNotes([]); setMsg(e.response?.status === 403 ? '' : 'The notes could not be loaded - reload the page.'); });
   useEffect(() => { load(); }, []);
 
   async function save(e) {
@@ -101,6 +105,23 @@ export default function DashNotes() {
             </tbody>
             <tfoot><tr><td colSpan={2}><b>Total pending to pay</b></td><td style={{ textAlign: 'right' }}><b>{money2(total)}</b></td><td colSpan={2} /></tr></tfoot>
           </table>
+        </div>
+      )}
+      {months.length > 0 && (
+        <div style={{ marginTop: 10 }}>
+          <button type="button" className="btn btn-sm" aria-expanded={showMonths} data-testid="acd-paid-months-btn" onClick={() => setShowMonths((o) => !o)}>{showMonths ? 'Hide what we paid, month by month' : 'What we paid, month by month'}</button>
+          {showMonths && (
+            <div className="tbl-wrap" style={{ marginTop: 8, maxHeight: 300, overflow: 'auto' }}>
+              <table data-testid="acd-paid-months">
+                <thead><tr><th>Month</th><th style={{ textAlign: 'right' }}>Bills paid</th><th style={{ textAlign: 'right' }}>Amount paid</th></tr></thead>
+                <tbody>
+                  {months.map((m) => <tr key={m.month}><td>{monthName(m.month)}</td><td style={{ textAlign: 'right' }}>{m.bills}</td><td style={{ textAlign: 'right' }}>{money2(m.amount)}</td></tr>)}
+                </tbody>
+                <tfoot><tr><td><b>Total</b></td><td style={{ textAlign: 'right' }}><b>{months.reduce((a, m) => a + m.bills, 0)}</b></td><td style={{ textAlign: 'right' }}><b>{money2(months.reduce((a, m) => a + m.amount, 0))}</b></td></tr></tfoot>
+              </table>
+            </div>
+          )}
+          <div className="small-muted" style={{ marginTop: 4 }}>The bills marked paid on Office &amp; Expenses, by the day they were paid (amount after GST and TDS).</div>
         </div>
       )}
       {paidList.length > 0 && (

@@ -35,15 +35,34 @@ const near = (a, b) => Math.abs(Number(a) - Number(b)) < 0.51;
 const dayOnly = (v) => { const m = String(v || '').match(/^\d{4}-\d{2}-\d{2}/); return m ? m[0] : ''; };
 
 // For each unpaid entry, the paid Office & Expenses bill with the same amount (as billed, with GST, or after TDS) and a shared name word; a bill is used once.
-async function withOfficePaid(list) {
-  const open = list.filter((n) => !n.paidOn && !n.autoOff && Number(n.pending) > 0);
-  if (!open.length) return list;
-  const bills = await prisma.officeExpense.findMany({
+async function paidBills() {
+  return prisma.officeExpense.findMany({
     where: { paidStatus: 'Paid', NOT: { entryKind: 'hand' } },
     select: { id: true, expenseCode: true, vendor: true, category: true, description: true, notes: true, monthlyAmount: true, gstAmount: true, tdsAmount: true, paymentDate: true, paidAt: true, expenseDate: true, proofName: true, proofFile: true, bankTxnId: true },
     orderBy: { createdAt: 'desc' },
     take: 5000,
   }).catch(() => []);
+}
+
+// Every bill paid on Office & Expenses, month by month, by the day it was paid (founder 2026-12-19: "e month em pay chesam adhi kuda ravali").
+const billPaidOn = (b) => dayOnly(b.paymentDate) || dayOnly(b.paidAt) || dayOnly(b.expenseDate);
+function paidByMonth(bills) {
+  const by = new Map();
+  for (const b of bills) {
+    const d = billPaidOn(b);
+    if (!d) continue;
+    const m = d.slice(0, 7);
+    const net = (Number(b.monthlyAmount) || 0) + (Number(b.gstAmount) || 0) - (Number(b.tdsAmount) || 0);
+    const row = by.get(m) || { month: m, bills: 0, amount: 0 };
+    row.bills += 1; row.amount = Math.round((row.amount + net) * 100) / 100;
+    by.set(m, row);
+  }
+  return [...by.values()].sort((a, b) => b.month.localeCompare(a.month));
+}
+
+function withOfficePaid(list, bills) {
+  const open = list.filter((n) => !n.paidOn && !n.autoOff && Number(n.pending) > 0);
+  if (!open.length) return list;
   const used = new Set();
   const found = new Map();
   for (const n of open) {
@@ -58,7 +77,7 @@ async function withOfficePaid(list) {
     });
     if (hit) {
       used.add(hit.id);
-      found.set(n.id, { billId: hit.id, code: hit.expenseCode || null, vendor: hit.vendor || hit.category || '', proof: !!(hit.proofFile || hit.proofName || hit.bankTxnId), paidOn: dayOnly(hit.paymentDate) || dayOnly(hit.paidAt) || dayOnly(hit.expenseDate) });
+      found.set(n.id, { billId: hit.id, code: hit.expenseCode || null, vendor: hit.vendor || hit.category || '', proof: !!(hit.proofFile || hit.proofName || hit.bankTxnId), paidOn: billPaidOn(hit) });
     }
   }
   return list.map((n) => (found.has(n.id) ? { ...n, paidOn: found.get(n.id).paidOn || dayOnly(n.createdAt), paidVia: found.get(n.id) } : n));
@@ -96,7 +115,8 @@ async function change(fn) {
 
 router.get('/', async (req, res) => {
   const row = await prisma.appSetting.findUnique({ where: { key: KEY } });
-  res.json({ notes: sorted(await withOfficePaid(row ? parse(row) : [])) });
+  const bills = await paidBills();
+  res.json({ notes: sorted(withOfficePaid(row ? parse(row) : [], bills)), paidByMonth: paidByMonth(bills) });
 });
 
 router.post('/', async (req, res) => {

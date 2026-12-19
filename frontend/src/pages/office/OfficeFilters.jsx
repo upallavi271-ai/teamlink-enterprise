@@ -217,6 +217,56 @@ function BalanceCard({
   );
 }
 
+// A typed list of GST amounts (date, details, GST): "Other incomes GST" and "GST paid to government" (founder 2026-12-18 / 2026-12-19).
+// entries = the whole list; inPeriod = those inside the chosen period (they are the ones the card adds up).
+function TypedGstModal({ title, intro, path, entries, inPeriod, reload, onClose, noun }) {
+  const [form, setForm] = useState({ date: '', text: '', amount: '' });
+  const [msg, setMsg] = useState('');
+  async function add(e) {
+    e.preventDefault(); setMsg('');
+    try { await api.post(path, form); setForm({ date: '', text: '', amount: '' }); await reload(); } catch (err) { setMsg(err.response?.data?.error || 'Could not save - try again.'); }
+  }
+  async function remove(x) {
+    if (!window.confirm(`Delete this ${noun} (${String(x.date).slice(0, 10)}${x.text ? `: ${x.text.slice(0, 40)}` : ''}, ₹${x.amount})? This cannot be undone.`)) return;
+    setMsg('');
+    try { await api.delete(`${path}/${x.id}`); await reload(); } catch (err) { setMsg(err.response?.data?.error || 'Could not delete.'); }
+  }
+  return (
+    <Modal title={title} onClose={onClose}>
+      <p className="small-muted" style={{ marginTop: 0 }}>{intro}</p>
+      <form onSubmit={add} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', margin: '0 0 10px' }} data-testid="typedgst-form">
+        <label className="small-muted" style={{ display: 'grid', gap: 3 }}>Date
+          <input type="date" value={form.date} onChange={(e) => setForm((v) => ({ ...v, date: e.target.value }))} required aria-label="Date" />
+        </label>
+        <label className="small-muted" style={{ display: 'grid', gap: 3, flex: '1 1 200px' }}>Details
+          <input type="text" value={form.text} maxLength={300} onChange={(e) => setForm((v) => ({ ...v, text: e.target.value }))} placeholder="Type anything" aria-label="Details" />
+        </label>
+        <label className="small-muted" style={{ display: 'grid', gap: 3 }}>GST ₹
+          <input type="number" min="0" step="0.01" value={form.amount} onChange={(e) => setForm((v) => ({ ...v, amount: e.target.value }))} required style={{ width: 130 }} aria-label="GST amount" />
+        </label>
+        <button type="submit" className="btn btn-primary btn-sm">Add</button>
+      </form>
+      {msg && <div className="error-text" style={{ margin: '0 0 8px' }}>{msg}</div>}
+      {!entries.length ? <p className="small-muted">Nothing typed yet.</p> : (
+        <div className="ofk-tbl">
+          <table className="table">
+            <thead><tr><th>Date</th><th>Details</th><th>GST</th><th>In this period</th><th /></tr></thead>
+            <tbody>
+              {entries.map((x) => (
+                <tr key={x.id}>
+                  <td style={{ whiteSpace: 'nowrap' }}>{String(x.date).slice(0, 10)}</td><td>{x.text || '—'}</td><td>{money(x.amount)}</td>
+                  <td>{inPeriod.includes(x) ? 'Yes' : 'No'}</td>
+                  <td><button type="button" className="btn btn-sm" onClick={() => remove(x)}>Delete</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 export function OfficeCards({
   kpi, recon, balances, canManage, onSaveBalance, f, setF, onJump, from, to, plain, bills,
 }) {
@@ -260,19 +310,13 @@ export function OfficeCards({
   // founder 2026-12-18: the 4 GST boxes - "other incomes GST" is TYPED by hand (date, details, GST); the entries inside the period are added to the GST to pay.
   const [otherGst, setOtherGst] = useState([]);
   const [otherOpen, setOtherOpen] = useState(false);
-  const [otherForm, setOtherForm] = useState({ date: '', text: '', amount: '' });
-  const [otherMsg, setOtherMsg] = useState('');
   const loadOther = () => api.get('/other-income-gst').then((r) => setOtherGst(r.data.entries || [])).catch(() => setOtherGst([]));
   useEffect(() => { loadOther(); }, []);
-  async function addOther(e) {
-    e.preventDefault(); setOtherMsg('');
-    try { await api.post('/other-income-gst', otherForm); setOtherForm({ date: '', text: '', amount: '' }); await loadOther(); } catch (err) { setOtherMsg(err.response?.data?.error || 'Could not save - try again.'); }
-  }
-  async function removeOther(x) {
-    if (!window.confirm(`Delete this other income GST (${String(x.date).slice(0, 10)}${x.text ? `: ${x.text.slice(0, 40)}` : ''}, ₹${x.amount})? This cannot be undone.`)) return;
-    setOtherMsg('');
-    try { await api.delete(`/other-income-gst/${x.id}`); await loadOther(); } catch (err) { setOtherMsg(err.response?.data?.error || 'Could not delete.'); }
-  }
+  // founder 2026-12-19: the GST already paid to the government is typed in too; it is taken off the GST to pay
+  const [govPaid, setGovPaid] = useState([]);
+  const [govOpen, setGovOpen] = useState(false);
+  const loadGov = () => api.get('/gst-paid-govt').then((r) => setGovPaid(r.data.entries || [])).catch(() => setGovPaid([]));
+  useEffect(() => { loadGov(); }, []);
   // founder 2026-12-17: "star power separate ga oka box lo" - every time money came from Star Powerz, from the bank statement
   const [star, setStar] = useState(null);
   useEffect(() => {
@@ -298,10 +342,15 @@ export function OfficeCards({
   // Founder 2026-12-09: the card takes off the SAME vendor GST the "GST paid to vendors" card shows (kpi.gst), so 1,58,085 - 1,13,189 = 44,895
   // and not a smaller figure that left out the yearly bills paid in the month.
   // the other incomes' GST typed by hand, inside this period (all of it when no dates are set)
-  const otherIn = otherGst.filter((x) => (!from || String(x.date).slice(0, 10) >= from) && (!to || String(x.date).slice(0, 10) <= to));
+  const inPeriodOf = (arr) => arr.filter((x) => (!from || String(x.date).slice(0, 10) >= from) && (!to || String(x.date).slice(0, 10) <= to));
+  const otherIn = inPeriodOf(otherGst);
   const other = otherIn.reduce((a, x) => a + (Number(x.amount) || 0), 0);
   // founder 2026-12-18: GST to pay = GST received from clients + other incomes' GST - GST paid to vendors
-  const payNow = o.charged + other - kpi.gst;
+  const govIn = inPeriodOf(govPaid);
+  const gov = govIn.reduce((a, x) => a + (Number(x.amount) || 0), 0);
+  const dueBefore = o.charged + other - kpi.gst; // what is to pay before the payments already made to the government
+  // founder 2026-12-19: final = GST to pay - GST already paid to the government
+  const payNow = dueBefore - gov;
   const noGstin = Math.max(0, recon.inward.gstPaid - recon.inward.claimable);
   const credit = payNow < 0;
   // Profit / Loss: the founder's fixed rule (usePnl.js) - the filters of this screen do not change it.
@@ -378,16 +427,19 @@ export function OfficeCards({
       extra: <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start', marginTop: 2 }} data-testid="ofk-othergst-open" onClick={() => setOtherOpen(true)}>Add / see</button>,
     },
     {
-      // Founder 2026-12-18: one figure - GST received from clients + other incomes' GST - GST paid to vendors (a minus is shown as a credit).
-      k: 'payable', l: 'GST to pay to government', v: money(Math.abs(payNow)), tone: credit ? 'green' : 'red',
-      s: credit ? 'Credit left over (vendors\' GST is more)' : (noGstin > 0.5 ? `${money(noGstin)} of the vendors' GST has no vendor GSTIN: without it you would pay ${money(Math.max(0, payNow + noGstin))}` : 'Clients\' GST + other incomes GST − vendors\' GST'),
+      // Founder 2026-12-19: GST received from clients + other incomes' GST - GST paid to vendors - GST already paid to the government = what is still payable.
+      k: 'payable', l: 'GST payable to government', v: money(Math.abs(payNow)), tone: credit ? 'green' : 'red',
+      s: credit ? 'Credit left over' : (noGstin > 0.5 ? `${money(noGstin)} of the vendors' GST has no vendor GSTIN: without it you would pay ${money(Math.max(0, payNow + noGstin))}` : 'Final amount still to pay'),
       lines: [
         ['GST received from clients', money(o.charged)],
         ['+ Other incomes GST', money(other)],
         ['− GST paid to vendors', money(kpi.gst)],
-        [credit ? 'Balance (credit left over)' : 'Final amount to pay', money(Math.abs(payNow)), true],
+        ['= GST to pay', money(dueBefore)],
+        ['− Already paid to government', money(gov)],
+        [credit ? 'Balance (credit left over)' : 'Final payable', money(Math.abs(payNow)), true],
       ],
-      t: 'GST on every invoice raised in this period, whether or not the client has paid yet, plus the GST on other incomes, less the GST on vendor bills. The government gives credit only for bills with the vendor GSTIN; check the final figure on the GST portal.',
+      extra: <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start', marginTop: 2 }} data-testid="ofk-govpaid-open" onClick={() => setGovOpen(true)}>Add / see paid to government</button>,
+      t: 'GST on every invoice raised in this period (paid or not yet) plus the GST on other incomes, less the GST on vendor bills, less the GST already paid to the government (typed in). Check the final figure on the GST portal.',
       x: recon.ourGstin ? `Our GSTIN ${recon.ourGstin}${recon.ourState ? ` · ${recon.ourState}` : ''}` : 'Our GSTIN: not set — add it in Business details',
       xBad: !recon.ourGstin,
     },
@@ -486,38 +538,12 @@ export function OfficeCards({
         </Modal>
       )}
       {otherOpen && (
-        <Modal title="Other incomes GST" onClose={() => { setOtherOpen(false); setOtherMsg(''); }}>
-          <p className="small-muted" style={{ marginTop: 0 }}>GST on incomes that are not client invoices. Type it here: the entries inside the chosen period are added to the GST to pay to government.</p>
-          <form onSubmit={addOther} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', margin: '0 0 10px' }} data-testid="othergst-form">
-            <label className="small-muted" style={{ display: 'grid', gap: 3 }}>Date
-              <input type="date" value={otherForm.date} onChange={(e) => setOtherForm((v) => ({ ...v, date: e.target.value }))} required aria-label="Date" />
-            </label>
-            <label className="small-muted" style={{ display: 'grid', gap: 3, flex: '1 1 200px' }}>Details
-              <input type="text" value={otherForm.text} maxLength={300} onChange={(e) => setOtherForm((v) => ({ ...v, text: e.target.value }))} placeholder="Which income" aria-label="Details" />
-            </label>
-            <label className="small-muted" style={{ display: 'grid', gap: 3 }}>GST ₹
-              <input type="number" min="0" step="0.01" value={otherForm.amount} onChange={(e) => setOtherForm((v) => ({ ...v, amount: e.target.value }))} required style={{ width: 130 }} aria-label="GST amount" />
-            </label>
-            <button type="submit" className="btn btn-primary btn-sm">Add</button>
-          </form>
-          {otherMsg && <div className="error-text" style={{ margin: '0 0 8px' }}>{otherMsg}</div>}
-          {!otherGst.length ? <p className="small-muted">Nothing typed yet.</p> : (
-            <div className="ofk-tbl">
-              <table className="table">
-                <thead><tr><th>Date</th><th>Details</th><th>GST</th><th>In this period</th><th /></tr></thead>
-                <tbody>
-                  {otherGst.map((x) => (
-                    <tr key={x.id}>
-                      <td style={{ whiteSpace: 'nowrap' }}>{String(x.date).slice(0, 10)}</td><td>{x.text || '—'}</td><td>{money(x.amount)}</td>
-                      <td>{otherIn.includes(x) ? 'Yes' : 'No'}</td>
-                      <td><button type="button" className="btn btn-sm" onClick={() => removeOther(x)}>Delete</button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Modal>
+        <TypedGstModal title="Other incomes GST" noun="other income GST" path="/other-income-gst" entries={otherGst} inPeriod={otherIn} reload={loadOther} onClose={() => setOtherOpen(false)}
+          intro="GST on incomes that are not client invoices. Type it here: the entries inside the chosen period are added to the GST to pay." />
+      )}
+      {govOpen && (
+        <TypedGstModal title="GST paid to government" noun="GST payment" path="/gst-paid-govt" entries={govPaid} inPeriod={govIn} reload={loadGov} onClose={() => setGovOpen(false)}
+          intro="GST we have already paid to the government. Type each payment here: the ones inside the chosen period are taken off the GST to pay, and the rest is the final amount payable." />
       )}
     </div>
     </>
