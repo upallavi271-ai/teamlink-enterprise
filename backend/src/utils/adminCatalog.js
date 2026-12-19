@@ -308,7 +308,7 @@ const INTEGRATION_CATALOG = [
     desc: 'Stops bots on the public careers apply form. Free Cloudflare account: Turnstile → Add site → paste the Site key and Secret key here. Not configured = honeypot + rate limit only, applies never blocked.',
     fields: [['Site key', '0x4AAAAAAA…'], ['Secret key', '']] },
   { id: 'ai-claude', name: 'AI Assistant (Anthropic Claude)', group: 'AI', glyph: '\u{1F916}',
-    desc: 'Claude for the AI Assistant (Ask) and the AI Agent (Do) — and nothing else — always inside the asking user’s permissions and scope. AI calls, the AI meeting, the weekly-idea screener, bill reading and the job portal do not use this key. When Claude has no credits left, the Assistant and the Agent answer with the local model instead. The bill-reading fields below are not used while Claude is reserved for the Assistant and the Agent.',
+    desc: 'Claude for the AI Assistant (Ask) and the AI Agent (Do) — and nothing else — always inside the asking user’s permissions and scope. AI calls, the AI meeting, the weekly-idea screener, bill reading and the job portal do not use this key. Whenever Claude cannot answer (no credits left, an error, too slow), the local model (Ollama) answers instead. How much Claude was used (answers, tokens, estimated cost) is in Administration > AI governance &amp; automation > AI calls. The bill-reading fields below are not used while Claude is reserved for the Assistant and the Agent.',
     fields: [['Anthropic API key', 'sk-ant-...'], ['Model', 'claude-opus-5'],
       ['Max answer tokens', '1500'], ['Questions per user per hour', '30'],
       ['Bill reading model', 'claude-opus-5-5'], ['Bill reads per vendor per day', '30']] },

@@ -10,7 +10,7 @@ const TABLES = [
   'CREATE TABLE IF NOT EXISTS "MktSetting" ("key" TEXT PRIMARY KEY, "value" TEXT, "byName" TEXT, "at" TEXT)',
   `CREATE TABLE IF NOT EXISTS "AiCallLog" ("id" TEXT PRIMARY KEY, "at" TEXT NOT NULL, "userId" TEXT, "userName" TEXT, "role" TEXT, "purpose" TEXT,
     "path" TEXT, "channel" TEXT, "provider" TEXT, "model" TEXT, "inChars" INTEGER, "outChars" INTEGER, "masked" INTEGER, "maskedKinds" TEXT,
-    "ms" INTEGER, "outcome" TEXT, "error" TEXT)`,
+    "ms" INTEGER, "outcome" TEXT, "error" TEXT, "inTokens" INTEGER, "outTokens" INTEGER)`,
   'CREATE INDEX IF NOT EXISTS "AiCallLog_at" ON "AiCallLog" ("at")',
   'CREATE INDEX IF NOT EXISTS "AiCallLog_user" ON "AiCallLog" ("userId", "at")',
   `CREATE TABLE IF NOT EXISTS "AiFlag" ("id" TEXT PRIMARY KEY, "at" TEXT NOT NULL, "userId" TEXT, "userName" TEXT, "feature" TEXT, "refType" TEXT,
@@ -70,11 +70,19 @@ const TABLES = [
   'CREATE TABLE IF NOT EXISTS "MktHealthRun" ("id" TEXT PRIMARY KEY, "at" TEXT, "byName" TEXT, "result" TEXT, "fixed" INTEGER DEFAULT 0)',
 ];
 
+// Columns added after a table was first made (CREATE TABLE IF NOT EXISTS leaves an old table as it was): added once, never removed.
+// 2026-12-19: the tokens Claude reports for each call, so the AI calls screen can show how much Claude was used.
+const ADD_COLUMNS = [['AiCallLog', 'inTokens', 'INTEGER'], ['AiCallLog', 'outTokens', 'INTEGER']];
+
 let READY = null;
 function ensure() {
   if (!READY) {
     READY = (async () => {
       for (const sql of TABLES) await prisma.$executeRawUnsafe(sql); // eslint-disable-line no-await-in-loop
+      for (const [table, column, type] of ADD_COLUMNS) {
+        const have = await prisma.$queryRawUnsafe(`PRAGMA table_info("${table}")`); // eslint-disable-line no-await-in-loop
+        if (!have.some((c) => c.name === column)) await prisma.$executeRawUnsafe(`ALTER TABLE "${table}" ADD COLUMN "${column}" ${type}`); // eslint-disable-line no-await-in-loop
+      }
     })().catch((e) => { READY = null; throw e; });
   }
   return READY;
@@ -104,6 +112,7 @@ const SWITCHES = {
   'mcp.on': { type: 'bool', def: false, label: 'MCP server (read-only)', note: 'When ON, an AI tool holding one of your MCP tokens can read your own scoped ATS data (search people, read a requirement). It changes nothing unless an Admin also turns on the ATS write tools (Sourcing & AI connectors: add a note, add a follow-up, move a step).' },
   'feedbackBlind.on': { type: 'bool', def: true, label: 'Feedback blinding', note: 'An interviewer on a panel does not see the other panelists\' scores until they have submitted their own.' },
   'ai.monthlyLimit': { type: 'number', def: 0, label: 'AI calls per login per month', note: '0 = no limit. When a login reaches the limit, its AI features answer from the built-in rules until next month.' },
+  'ai.claudeCreditsUsd': { type: 'number', def: 200, label: 'Claude monthly credits (US$)', note: 'The API credits your Claude plan gives each month (Ultra: 200). Only used on the AI calls screen to show about how much of them Claude has used; it does not limit anything. 0 = do not show a share.' },
   'stale.days': { type: 'number', def: 180, label: 'A profile is stale after (days)', note: 'Used by the stale-profile list and reminders.' },
 };
 let cache = null; let cachedAt = 0;

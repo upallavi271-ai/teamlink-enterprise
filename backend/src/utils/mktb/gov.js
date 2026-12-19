@@ -102,9 +102,10 @@ async function checkLimit(userId) {
 }
 
 function log(row) {
-  return S.x(`INSERT INTO "AiCallLog" ("id","at","userId","userName","role","purpose","path","channel","provider","model","inChars","outChars","masked","maskedKinds","ms","outcome","error")
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, S.newId(), S.now(), row.userId, row.userName, row.role, row.purpose, row.path, row.channel, row.provider || null,
-  row.model || null, row.inChars || 0, row.outChars || 0, row.masked || 0, row.maskedKinds || null, row.ms || 0, row.outcome, row.error ? String(row.error).slice(0, 200) : null)
+  return S.x(`INSERT INTO "AiCallLog" ("id","at","userId","userName","role","purpose","path","channel","provider","model","inChars","outChars","masked","maskedKinds","ms","outcome","error","inTokens","outTokens")
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, S.newId(), S.now(), row.userId, row.userName, row.role, row.purpose, row.path, row.channel, row.provider || null,
+  row.model || null, row.inChars || 0, row.outChars || 0, row.masked || 0, row.maskedKinds || null, row.ms || 0, row.outcome, row.error ? String(row.error).slice(0, 200) : null,
+  row.inTokens || null, row.outTokens || null)
     .catch(() => {});
 }
 
@@ -128,10 +129,13 @@ async function wrap(channel, fn, system, history, opts = {}) {
     const out = await callStore.run({ on: true }, () => fn(sys, hist, { ...opts, meta }));
     const provider = out && typeof out === 'object' && out.provider ? out.provider : (meta.provider || null);
     const model = out && typeof out === 'object' && out.model ? out.model : (meta.model || null);
-    await log({ ...base, provider, model, outChars: textLen(out), ms: Date.now() - t0, outcome: 'ok' });
+    // tokens: what Claude itself reported for this call (utils/ai.js fills meta); meta.fellBack: Claude was not used / did not answer and the local model did
+    await log({ ...base, provider, model, outChars: textLen(out), ms: Date.now() - t0, outcome: 'ok', inTokens: meta.provider === 'claude' ? meta.inputTokens : null, outTokens: meta.provider === 'claude' ? meta.outputTokens : null, error: meta.fellBack || null });
     return m.unmask(out);
   } catch (e) {
-    await log({ ...base, ms: Date.now() - t0, outcome: e && (e.code === 'sandbox' || e.status === 403) ? 'refused' : 'failed', error: e && e.message });
+    // a call Claude answered but was then refused still used tokens (meta is only filled after Claude replied)
+    const claudeUsed = meta.provider === 'claude';
+    await log({ ...base, ms: Date.now() - t0, outcome: e && (e.code === 'sandbox' || e.status === 403) ? 'refused' : 'failed', error: e && e.message, provider: claudeUsed ? 'claude' : null, model: claudeUsed ? meta.model : null, inTokens: claudeUsed ? meta.inputTokens : null, outTokens: claudeUsed ? meta.outputTokens : null });
     throw e;
   }
 }
@@ -142,7 +146,30 @@ async function callLog({ limit = 100, userId = null, purpose = null } = {}) {
   if (userId) { where.push('"userId" = ?'); args.push(userId); }
   if (purpose) { where.push('"purpose" = ?'); args.push(purpose); }
   const rows = await S.q(`SELECT * FROM "AiCallLog" ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY "at" DESC LIMIT ${Math.min(500, Math.max(1, Number(limit) || 100))}`, ...args);
-  return rows.map((r) => ({ ...r, inChars: S.num(r.inChars), outChars: S.num(r.outChars), masked: S.num(r.masked), ms: S.num(r.ms) }));
+  return rows.map((r) => ({ ...r, inChars: S.num(r.inChars), outChars: S.num(r.outChars), masked: S.num(r.masked), ms: S.num(r.ms), inTokens: S.num(r.inTokens), outTokens: S.num(r.outTokens) }));
+}
+// Claude this month, from the call log: answers, the tokens Claude reported, an estimate in US$ (utils/claudePrices.js) and how many times the
+// local model answered instead (Claude not ready / did not answer). The real credit balance is only in the Claude Console.
+async function claudeUsage(since) {
+  const { priceOf, costUsd } = require('../claudePrices'); // eslint-disable-line global-require
+  const byModel = await S.q('SELECT "model", COUNT(*) AS n, SUM("inTokens") AS i, SUM("outTokens") AS o FROM "AiCallLog" WHERE "at" >= ? AND "provider" = \'claude\' GROUP BY "model"', since);
+  const [fb] = await S.q('SELECT COUNT(*) AS n, MAX("at") AS lastAt FROM "AiCallLog" WHERE "at" >= ? AND "outcome" = \'ok\' AND "error" LIKE \'Claude %\'', since);
+  const [lastFb] = await S.q('SELECT "at","error" FROM "AiCallLog" WHERE "at" >= ? AND "outcome" = \'ok\' AND "error" LIKE \'Claude %\' ORDER BY "at" DESC LIMIT 1', since);
+  let calls = 0; let inTokens = 0; let outTokens = 0; let usd = 0; let unpriced = false;
+  const models = byModel.map((r) => {
+    const n = S.num(r.n); const i = S.num(r.i); const o = S.num(r.o);
+    const cost = costUsd(r.model, i, o);
+    calls += n; inTokens += i; outTokens += o;
+    if (cost == null) unpriced = true; else usd += cost;
+    const p = priceOf(r.model);
+    return { model: r.model || '-', calls: n, inTokens: i, outTokens: o, estUsd: cost == null ? null : Math.round(cost * 10000) / 10000, priced: p ? `US$${p.input} in / US$${p.output} out per million tokens` : null };
+  });
+  const credits = Number(await S.setting('ai.claudeCreditsUsd')) || 0;
+  return {
+    calls, inTokens, outTokens, estUsd: Math.round(usd * 100) / 100, unpriced, credits,
+    usedPercent: credits ? Math.round((usd / credits) * 1000) / 10 : null,
+    models, localInstead: S.num(fb && fb.n), lastLocalInstead: lastFb ? { at: lastFb.at, why: lastFb.error } : null,
+  };
 }
 async function summary() {
   const since = monthStart();
@@ -157,7 +184,7 @@ async function summary() {
     p.calls += n; if (r.outcome === 'ok') p.ok += n; else p.failed += n;
   });
   return {
-    since, total, ok, maskedValues: masked, limit, purposes: Object.values(purposes).sort((a, b) => b.calls - a.calls),
+    since, claude: await claudeUsage(since), total, ok, maskedValues: masked, limit, purposes: Object.values(purposes).sort((a, b) => b.calls - a.calls),
     byUser: byUser.map((u) => ({ userId: u.userId, userName: u.userName || 'system', calls: S.num(u.n), left: limit ? Math.max(0, limit - S.num(u.n)) : null })),
   };
 }

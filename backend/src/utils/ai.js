@@ -378,35 +378,53 @@ const useClaude = (opts = {}) => (opts.provider === 'claude' ? true : (opts.prov
 const CLAUDE_SURFACES = ['assistant', 'agent'];
 const isSurface = (s) => CLAUDE_SURFACES.includes(s);
 const purposeOf = (opts) => (isSurface(opts.surface) ? opts.surface : (opts.provider === 'claude' ? 'other' : 'app'));
-async function claudeReady(surface) {
-  if (TEST && TEST.claude) return true;
+const assistantClaudeOff = () => /^(0|off|false|no)$/i.test(String(process.env.AI_ASSISTANT_CLAUDE || ''));
+// null = Claude is ready for this surface; otherwise { why, quiet }: the plain reason it is not (no key, channel off, key refused, no credits left).
+// quiet = Claude was never set up on this site, so using the local model is the normal state and is not recorded as "instead of Claude".
+async function claudeBlocker(surface) {
+  if (TEST && TEST.claude) return null;
   let cfg;
-  try { cfg = await agentConfig(surface); } catch { return false; }
-  if (!cfg.configured || (rejectedKeyHash && rejectedKeyHash === keyHash(cfg.apiKey))) return false;
-  return !require('./aiAgent').creditHeld(cfg.apiKey); // eslint-disable-line global-require
+  try { cfg = await agentConfig(surface); } catch { return { why: 'its settings could not be read', quiet: false }; }
+  if (!cfg.configured) return { why: String(cfg.reason || 'it is not configured').slice(0, 120), quiet: true };
+  if (rejectedKeyHash && rejectedKeyHash === keyHash(cfg.apiKey)) return { why: 'Anthropic refused the key', quiet: false };
+  if (require('./aiAgent').creditHeld(cfg.apiKey)) return { why: 'no credits left', quiet: false }; // eslint-disable-line global-require
+  return null;
 }
 // 'claude' | 'ollama': the provider this surface is answered by right now (any other caller: the server's own provider).
 async function providerFor(surface) {
-  if (!isSurface(surface) || /^(0|off|false|no)$/i.test(String(process.env.AI_ASSISTANT_CLAUDE || ''))) return provider();
-  return (await claudeReady(surface)) ? 'claude' : provider();
+  if (!isSurface(surface) || assistantClaudeOff()) return provider();
+  return (await claudeBlocker(surface)) ? provider() : 'claude';
 }
-async function viaSurface(surface, claudeFn, localFn) {
-  if ((await providerFor(surface)) !== 'claude') return localFn();
+// Whatever stops Claude from answering - not ready, an error, too slow - the local model answers instead (founder 2026-12-19: "keep Ollama as the
+// replacement"). Only a refusal, an empty question and the sandbox / view-as guards are passed on. meta.fellBack records why, for the AI call log.
+const NO_LOCAL_FALLBACK = ['refusal', 'empty', 'view_as', 'sandbox'];
+async function viaSurface(surface, claudeFn, localFn, timeoutMs, meta) {
+  if (assistantClaudeOff()) return provider() === 'claude' ? claudeFn() : localFn();
+  const blocker = await claudeBlocker(surface);
+  if (blocker) {
+    if (meta && !blocker.quiet) meta.fellBack = `Claude not used (${blocker.why}); the local model answered`;
+    return localFn();
+  }
+  const t0 = Date.now();
   try {
     return await claudeFn();
   } catch (err) {
-    // no credits left / key refused: this call is answered locally, and the next ones too while the hold lasts
-    if (err instanceof AiError && (err.code === 'no_credit' || err.code === 'not_configured')) { statusCache = null; return localFn(); }
-    throw err;
+    if (!(err instanceof AiError) || NO_LOCAL_FALLBACK.includes(err.code)) throw err;
+    statusCache = null;
+    if (meta) meta.fellBack = `Claude did not answer (${String(err.message || err.code).replace(/\s+/g, ' ').slice(0, 110)}); the local model answered`;
+    // the local model gets what is left of the screen's time (never less than 8 seconds)
+    return localFn(timeoutMs ? Math.max(8000, timeoutMs - (Date.now() - t0)) : null);
   }
 }
+// Claude gets 60% of a screen's time, so the local model still has time when Claude is slow.
+const claudeShare = (opts) => (isSurface(opts.surface) && opts.timeoutMs ? Math.max(8000, Math.round(opts.timeoutMs * 0.6)) : opts.timeoutMs);
 
 // Plain text reply.
 async function chatRaw(systemPrompt, history, opts = {}) {
   refuseWhileViewingAs();
-  const asClaude = () => claudeChat(systemPrompt, history, { model: opts.model, maxTokens: opts.maxTokens, effort: opts.effort || (isSurface(opts.surface) ? 'low' : null), fallbacks: opts.fallbacks, timeoutMs: opts.timeoutMs, meta: opts.meta, purpose: purposeOf(opts) });
-  const asLocal = () => localChat(systemPrompt, history, { timeoutMs: opts.timeoutMs, waitMs: opts.waitMs, meta: opts.meta });
-  if (isSurface(opts.surface)) return viaSurface(opts.surface, asClaude, asLocal);
+  const asClaude = () => claudeChat(systemPrompt, history, { model: opts.model, maxTokens: opts.maxTokens, effort: opts.effort || (isSurface(opts.surface) ? 'low' : null), fallbacks: opts.fallbacks, timeoutMs: claudeShare(opts), meta: opts.meta, purpose: purposeOf(opts) });
+  const asLocal = (leftMs) => localChat(systemPrompt, history, { timeoutMs: leftMs || opts.timeoutMs, waitMs: opts.waitMs, meta: opts.meta });
+  if (isSurface(opts.surface)) return viaSurface(opts.surface, asClaude, asLocal, opts.timeoutMs, opts.meta);
   return useClaude(opts) ? asClaude() : asLocal();
 }
 async function localChat(systemPrompt, history, { json = false, model = null, timeoutMs = null, waitMs = null, meta = null } = {}) {
@@ -421,9 +439,9 @@ async function localChat(systemPrompt, history, { json = false, model = null, ti
 // opts: { model, timeoutMs, waitMs } for one call (the WhatsApp agent's own settings; AI Marketing's quick plan); empty = the app's model and time limit.
 async function chatJsonRaw(systemPrompt, history, opts = {}) {
   refuseWhileViewingAs();
-  const asClaude = () => claudeChat(systemPrompt, history, { json: true, model: opts.provider === 'claude' ? opts.model : (opts.claudeModel || opts.model), maxTokens: opts.maxTokens, effort: opts.effort || (isSurface(opts.surface) ? 'low' : null), fallbacks: opts.fallbacks, timeoutMs: opts.timeoutMs, meta: opts.meta, purpose: purposeOf(opts) });
-  const asLocal = () => localChat(systemPrompt, history, { json: true, model: opts.provider === 'claude' ? null : opts.model, timeoutMs: opts.timeoutMs, waitMs: opts.waitMs, meta: opts.meta });
-  const text = isSurface(opts.surface) ? await viaSurface(opts.surface, asClaude, asLocal) : (useClaude(opts) ? await asClaude() : await asLocal());
+  const asClaude = () => claudeChat(systemPrompt, history, { json: true, model: opts.provider === 'claude' ? opts.model : (opts.claudeModel || opts.model), maxTokens: opts.maxTokens, effort: opts.effort || (isSurface(opts.surface) ? 'low' : null), fallbacks: opts.fallbacks, timeoutMs: claudeShare(opts), meta: opts.meta, purpose: purposeOf(opts) });
+  const asLocal = (leftMs) => localChat(systemPrompt, history, { json: true, model: opts.provider === 'claude' ? null : opts.model, timeoutMs: leftMs || opts.timeoutMs, waitMs: opts.waitMs, meta: opts.meta });
+  const text = isSurface(opts.surface) ? await viaSurface(opts.surface, asClaude, asLocal, opts.timeoutMs, opts.meta) : (useClaude(opts) ? await asClaude() : await asLocal());
   const parsed = parseJsonLoose(text);
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ...CLARIFY_UNREADABLE };
   return parsed;

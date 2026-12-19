@@ -69,6 +69,26 @@ function Overview() {
   );
 }
 
+const fmt = (n) => Number(n || 0).toLocaleString('en-IN');
+
+// Claude this month (2026-12-19, founder: "where do we see how many credits and tokens Claude used"). From the call log: the tokens Claude
+// reported for each answer, an estimate in US$ from the published prices, and how often the local model answered instead.
+function ClaudeUsage({ c }) {
+  if (!c) return null;
+  return (
+    <Card title={`Claude this month: ${fmt(c.calls)} calls · ${fmt(c.inTokens)} tokens in · ${fmt(c.outTokens)} tokens out`} testid="mkb-claude-usage" note="Counted from Claude's own replies (only the AI Assistant and the AI Agent use Claude). The dollar figure is an estimate from Anthropic's published prices. The exact credit balance is only in the Claude Console (Billing): Anthropic does not let TeamLink read it. Months here are calendar months; your plan's credits follow their own billing date.">
+      <Chips items={[
+        { key: 'usd', label: 'Estimated cost', value: `US$${c.estUsd.toFixed(2)}${c.unpriced ? ' (a model without a price is not counted)' : ''}` },
+        ...(c.credits ? [{ key: 'cr', label: 'Of the monthly credits', value: `US$${c.credits} · about ${c.usedPercent}% used` }] : []),
+        { key: 'loc', label: 'Answered by the local model instead', value: String(c.localInstead) },
+      ]} />
+      {c.models.length > 0 && <ul className="mkb-list">{c.models.map((m) => <li key={m.model}><span>{m.model}</span><span className="small-muted">{`${fmt(m.calls)} calls · ${fmt(m.inTokens)} in / ${fmt(m.outTokens)} out${m.estUsd != null ? ` · about US$${m.estUsd.toFixed(2)}` : ' · no price known'}`}</span></li>)}</ul>}
+      {c.lastLocalInstead && <div className="small-muted">{`Last time the local model answered instead: ${when(c.lastLocalInstead.at)} - ${c.lastLocalInstead.why}`}</div>}
+      {!c.calls && <Empty>No Claude calls yet this month.</Empty>}
+    </Card>
+  );
+}
+
 function Calls() {
   const sum = useGet(`${M}/gov/summary`);
   const [purpose, setPurpose] = useState('');
@@ -76,6 +96,7 @@ function Calls() {
   const s = sum.data;
   return (
     <div>
+      {s && <ClaudeUsage c={s.claude} />}
       {s && (
         <Card title={`This month: ${s.total} AI calls, ${s.ok} answered, ${s.maskedValues} values masked`} note={s.limit ? `Limit: ${s.limit} calls per login per month (change it under Overview).` : 'No monthly limit per login (set one under Overview).'}>
           <div className="mkb-two">
@@ -93,10 +114,10 @@ function Calls() {
       <Card title={`AI call log${purpose ? `: ${purpose}` : ''}`} testid="mkb-calls" note="One row per call. The text itself is never kept: only its size after masking.">
         <div className="table-wrap mkb-table">
           <table className="table">
-            <thead><tr><th>When</th><th>Who</th><th>Purpose</th><th>Model</th><th>Text sent</th><th>Masked</th><th>Outcome</th></tr></thead>
+            <thead><tr><th>When</th><th>Who</th><th>Purpose</th><th>Model</th><th>Text sent</th><th>Tokens (Claude)</th><th>Masked</th><th>Outcome</th></tr></thead>
             <tbody>
               {((calls.data && calls.data.rows) || []).map((r) => (
-                <tr key={r.id}><td>{when(r.at)}</td><td>{r.userName || 'system'}</td><td>{r.purpose}</td><td className="small-muted">{[r.provider, r.model].filter(Boolean).join(' · ') || '-'}</td><td>{`${r.inChars} chars`}</td><td>{r.masked ? `${r.masked} (${r.maskedKinds})` : '0'}</td><td><span className={`mkb-chip ${r.outcome === 'ok' ? 'good' : 'bad'}`}>{r.outcome}</span>{r.error && <div className="small-muted">{r.error}</div>}</td></tr>
+                <tr key={r.id}><td>{when(r.at)}</td><td>{r.userName || 'system'}</td><td>{r.purpose}</td><td className="small-muted">{[r.provider, r.model].filter(Boolean).join(' · ') || '-'}</td><td>{`${r.inChars} chars`}</td><td className="small-muted">{r.inTokens || r.outTokens ? `${fmt(r.inTokens)} in / ${fmt(r.outTokens)} out` : '-'}</td><td>{r.masked ? `${r.masked} (${r.maskedKinds})` : '0'}</td><td><span className={`mkb-chip ${r.outcome === 'ok' ? 'good' : 'bad'}`}>{r.outcome}</span>{r.error && <div className="small-muted">{r.error}</div>}</td></tr>
               ))}
             </tbody>
           </table>
