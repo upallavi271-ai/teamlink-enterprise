@@ -5,7 +5,11 @@
 //   GET    /api/dashboard-notes        the list, newest date first
 //   POST   /api/dashboard-notes        { date, text, pending }
 //   PUT    /api/dashboard-notes/:id    same fields
-//   POST   /api/dashboard-notes/:id/paid   { undo? }  mark an entry paid (it leaves the pending list, stays as history) or back
+//   POST   /api/dashboard-notes/:id/paid   { paidOn?, undo? }  mark an entry paid on a day (it leaves the pending list, stays as history) or back
+//
+// An unpaid entry whose amount AND name match a bill already PAID on Office & Expenses (founder 2026-12-19: "proof already office and
+// expenses loo pay chesam ... adhi ikkada change ayipovali") is shown as paid by that bill, on the bill's payment date, with its proof.
+// This is worked out on every read and written nowhere; "Back to pending" on such an entry keeps it pending (autoOff).
 //   DELETE /api/dashboard-notes/:id
 const express = require('express');
 const crypto = require('crypto');
@@ -25,6 +29,41 @@ const parse = (row) => { try { const v = JSON.parse(row.value); return Array.isA
 // an entry with no date sorts by the day it was added
 const dayOf = (n) => String(n.date || n.createdAt || '').slice(0, 10);
 const sorted = (list) => [...list].sort((a, b) => dayOf(b).localeCompare(dayOf(a)) || String(b.createdAt).localeCompare(String(a.createdAt)));
+const STOP = new Set(['payment', 'payments', 'bill', 'bills', 'pending', 'paid', 'pay', 'the', 'and', 'for', 'with', 'details', 'amount', 'charges', 'charge', 'fee', 'fees']);
+const tokens = (s) => String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP.has(w));
+const near = (a, b) => Math.abs(Number(a) - Number(b)) < 0.51;
+const dayOnly = (v) => { const m = String(v || '').match(/^\d{4}-\d{2}-\d{2}/); return m ? m[0] : ''; };
+
+// For each unpaid entry, the paid Office & Expenses bill with the same amount (as billed, with GST, or after TDS) and a shared name word; a bill is used once.
+async function withOfficePaid(list) {
+  const open = list.filter((n) => !n.paidOn && !n.autoOff && Number(n.pending) > 0);
+  if (!open.length) return list;
+  const bills = await prisma.officeExpense.findMany({
+    where: { paidStatus: 'Paid', NOT: { entryKind: 'hand' } },
+    select: { id: true, expenseCode: true, vendor: true, category: true, description: true, notes: true, monthlyAmount: true, gstAmount: true, tdsAmount: true, paymentDate: true, paidAt: true, expenseDate: true, proofName: true, proofFile: true, bankTxnId: true },
+    orderBy: { createdAt: 'desc' },
+    take: 5000,
+  }).catch(() => []);
+  const used = new Set();
+  const found = new Map();
+  for (const n of open) {
+    const words = tokens(n.text);
+    if (!words.length) continue;
+    const hit = bills.find((b) => {
+      if (used.has(b.id)) return false;
+      const m = Number(b.monthlyAmount) || 0; const g = Number(b.gstAmount) || 0; const t = Number(b.tdsAmount) || 0;
+      if (![m, m + g, m + g - t, m - t].some((a) => near(a, n.pending))) return false;
+      const hay = new Set(tokens(`${b.vendor} ${b.category} ${b.description} ${b.notes}`));
+      return words.some((w) => hay.has(w));
+    });
+    if (hit) {
+      used.add(hit.id);
+      found.set(n.id, { billId: hit.id, code: hit.expenseCode || null, vendor: hit.vendor || hit.category || '', proof: !!(hit.proofFile || hit.proofName || hit.bankTxnId), paidOn: dayOnly(hit.paymentDate) || dayOnly(hit.paidAt) || dayOnly(hit.expenseDate) });
+    }
+  }
+  return list.map((n) => (found.has(n.id) ? { ...n, paidOn: found.get(n.id).paidOn || dayOnly(n.createdAt), paidVia: found.get(n.id) } : n));
+}
+
 const who = (req) => (req.user && (req.user.name || req.user.email)) || 'Unknown';
 
 function clean(body) {
@@ -57,7 +96,7 @@ async function change(fn) {
 
 router.get('/', async (req, res) => {
   const row = await prisma.appSetting.findUnique({ where: { key: KEY } });
-  res.json({ notes: sorted(row ? parse(row) : []) });
+  res.json({ notes: sorted(await withOfficePaid(row ? parse(row) : [])) });
 });
 
 router.post('/', async (req, res) => {
@@ -90,11 +129,14 @@ router.put('/:id', async (req, res) => {
 router.post('/:id/paid', async (req, res) => {
   const undo = !!(req.body && req.body.undo);
   const today = new Date().toISOString().slice(0, 10);
+  const asked = String((req.body && req.body.paidOn) || '').slice(0, 10);
+  if (!undo && asked && (!/^\d{4}-\d{2}-\d{2}$/.test(asked) || Number.isNaN(Date.parse(`${asked}T00:00:00Z`)))) return res.status(400).json({ error: 'That paid date is not valid.' });
   const out = await change((list) => {
     const i = list.findIndex((n) => n.id === req.params.id);
     if (i < 0) return { error: 'That entry is no longer there.' };
     const note = { ...list[i] };
-    if (undo) { delete note.paidOn; delete note.paidBy; } else { note.paidOn = today; note.paidBy = who(req); }
+    // back to pending also stops the Office & Expenses match from paying it again
+    if (undo) { delete note.paidOn; delete note.paidBy; note.autoOff = true; } else { note.paidOn = asked || today; note.paidBy = who(req); delete note.autoOff; }
     return { list: list.map((n, k) => (k === i ? note : n)), note };
   });
   if (out.error) return res.status(404).json({ error: out.error });

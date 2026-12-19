@@ -20,6 +20,8 @@ export default function DashNotes() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [showPaid, setShowPaid] = useState(false);
+  const [payFor, setPayFor] = useState(''); // the entry whose paid date is being asked
+  const [payDate, setPayDate] = useState(todayIso());
 
   const load = () => api.get('/dashboard-notes').then((r) => setNotes(r.data.notes || [])).catch((e) => { setNotes([]); setMsg(e.response?.status === 403 ? '' : 'The notes could not be loaded - reload the page.'); });
   useEffect(() => { load(); }, []);
@@ -36,7 +38,7 @@ export default function DashNotes() {
   }
   async function paid(n, undo) {
     setMsg('');
-    try { await api.post(`/dashboard-notes/${n.id}/paid`, { undo }); await load(); } catch (err) { setMsg(err.response?.data?.error || 'Could not save - try again.'); }
+    try { await api.post(`/dashboard-notes/${n.id}/paid`, { undo, paidOn: undo ? undefined : payDate }); setPayFor(''); await load(); } catch (err) { setMsg(err.response?.data?.error || 'Could not save - try again.'); }
   }
   async function remove(n) {
     if (!window.confirm(`Delete this entry (${dayName(n.date)}${n.text ? `: ${n.text.slice(0, 40)}` : ''})? This cannot be undone.`)) return;
@@ -80,9 +82,19 @@ export default function DashNotes() {
                   <td style={{ textAlign: 'right' }}>{n.pending != null ? money2(n.pending) : '—'}</td>
                   <td className="small-muted">{n.by || '—'}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
-                    <button type="button" className="btn btn-sm btn-primary" onClick={() => paid(n, false)}>Paid</button>{' '}
+                    {payFor === n.id ? (
+                      <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                        <input type="date" value={payDate} max={todayIso()} onChange={(e) => setPayDate(e.target.value)} aria-label="Date paid" />
+                        <button type="button" className="btn btn-sm btn-primary" onClick={() => paid(n, false)}>Save</button>
+                        <button type="button" className="btn btn-sm" onClick={() => setPayFor('')}>Cancel</button>
+                      </span>
+                    ) : (
+                      <>
+                        <button type="button" className="btn btn-sm btn-primary" title="Paid - pick the day it was paid" onClick={() => { setPayFor(n.id); setPayDate(todayIso()); }}>Paid</button>{' '}
                     <button type="button" className="btn btn-sm" onClick={() => edit(n)}>Edit</button>{' '}
                     <button type="button" className="btn btn-sm" onClick={() => remove(n)}>Delete</button>
+                      </>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -97,7 +109,7 @@ export default function DashNotes() {
           {showPaid && (
             <div className="tbl-wrap" style={{ marginTop: 8, maxHeight: 300, overflow: 'auto' }}>
               <table data-testid="acd-notes-paid">
-                <thead><tr><th>Date</th><th>Details</th><th style={{ textAlign: 'right' }}>Amount</th><th>Paid on</th><th /></tr></thead>
+                <thead><tr><th>Date</th><th>Details</th><th style={{ textAlign: 'right' }}>Amount</th><th>Paid on</th><th>How</th><th /></tr></thead>
                 <tbody>
                   {paidList.map((n) => (
                     <tr key={n.id}>
@@ -105,6 +117,7 @@ export default function DashNotes() {
                       <td>{n.text || '—'}</td>
                       <td style={{ textAlign: 'right' }}>{n.pending != null ? money2(n.pending) : '—'}</td>
                       <td style={{ whiteSpace: 'nowrap' }}>{dayName(n.paidOn)}</td>
+                      <td className="small-muted">{n.paidVia ? `Paid on Office & Expenses${n.paidVia.code ? ` (${n.paidVia.code})` : ''}${n.paidVia.proof ? ' · proof attached' : ' · no proof yet'}` : `Marked paid here${n.paidBy ? ` by ${n.paidBy}` : ''}`}</td>
                       <td><button type="button" className="btn btn-sm" onClick={() => paid(n, true)}>Back to pending</button></td>
                     </tr>
                   ))}
