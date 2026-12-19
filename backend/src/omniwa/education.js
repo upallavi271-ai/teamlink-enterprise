@@ -488,7 +488,9 @@ async function replyOnce(conv, input, deps) {
   if (moved) { deps = { ...deps, state: moved }; if (deps.save) await deps.save(moved); }
   // a missing certificate or a long notice period gets its own short follow-up first (founder's SOP 2026-12-11)
   // "any other fields / industries?": only when they ask are the other fields named (founder 2026-12-16: "talk about education only")
-  if (OTHER_FIELDS.test(String(input || ''))) {
+  // "Currently working in other sector" is the answer to "are you working?", not a question about our other fields (founder 2026-12-18: it asked which field, then said Sorry to "Medical")
+  const SAYS_WORKING = /\b(currently|presently|now|i am|i'm|iam)\b[^.?!\n]{0,15}\bworking\b|\bworking (in|at|as|for)\b/i;
+  if (OTHER_FIELDS.test(String(input || '')) && !(SAYS_WORKING.test(String(input || '')) && !/\?/.test(String(input || '')))) {
     const sp = TENGLISH.test(String(input || '')) || !!(deps.state && deps.state.te);
     return { ctx: { links: [], handoff: null, notInterested: false, facts: [] }, calls: [], written: true,
       reply: (sp ? 'Teaching tho paatu Medical, IT / Software requirements ki kooda hiring chestamu andi. Meeku ye field lo interest undi?' : 'Apart from teaching, we also hire for Medical and IT / Software requirements. Which field are you interested in?') };

@@ -57,7 +57,7 @@ const CHECKS = {
   salary: has(/\d|\b(negotiable|norms|as per|standard|fresher|nil|none|nothing|not working|no salary|lakhs?|lpa|thousand)\b|^\s*no\b/i),
   expected: has(/\d|\b(negotiable|norms|as per|standard|fresher|nil|none|lakhs?|lpa|thousand)\b|^\s*no\b/i),
   ratification: has(/\b(19|20)\d\d\b|^\s*(no|not|nil|none|ledu|yes|avunu)\b|\b(not ratified|ratified|ratification|pending|avvaledu)\b/i),
-  working: has(/^\s*(yes|yeah|no|nope|avunu|ledu)\b|\b(working|work|available|imm?[ei]d\w*|resigned|relieved|fresher|currently|presently|job|chest\w*|chesthu\w*|notice|college|school|company)\b/i),
+  working: has(/^\s*(yes|yeah|no|nope|avunu|ledu)\b|\b(working|work|available|imm?[ei]d\w*|resigned|relieved|fresher|currently|presently|job|chest\w*|chesthu\w*|notice|college|school|company|medical|hospital|clinic|pharma\w*|nurs\w*|software|it|banking|bank|manufactur\w*|sector|industry|sales|marketing)\b/i),
   notice: has(/\d|\b(days?|weeks?|months?|imm?[ei]d\w*|nil|none|no notice|serving|academic year|semester|resigned|relieved)\b|^\s*no\b/i),
   joining: has(/\d|\b(imm?[ei]d\w*|join\w*|any ?time|asap|today|tomorrow|now|ready|days?|weeks?|months?|after|next|notice|academic year|semester|january|february|march|april|may|june|july|august|september|october|november|december|ventane)\b/i),
   netset: has(/^\s*(yes|no|nope|not|nil|none|ledu|avunu)\b|\b(net|set|slet|gate|qualified|preparing|applied|not yet)\b/i),

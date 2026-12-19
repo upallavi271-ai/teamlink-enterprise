@@ -1027,3 +1027,14 @@ console.log('omniEducation: all passed');
   require('assert').strictEqual(J.placeOf('I want in banglore location').name, 'Banglore');
 }
 })().catch((e) => { console.error(e); process.exit(1); });
+{ // "Currently working in other sector" answers "are you working?"; a bare "Medical" is an answer there too, never "Sorry" (founder 2026-12-18)
+  const F = require('../src/omniwa/educationFlow');
+  const st = { campaignId: 'c1', key: 'working', answers: { name: 'A', location: 'Guntur', qualification: 'M.Sc', salary: '25000', expected: '30000', preferred: 'Guntur' } };
+  for (const t of ['Currently working in other sector', 'Medical', 'Hospital']) {
+    const x = F.turn(t, st, 'c1');
+    require('assert').doesNotMatch(String(x.reply), /did not get that/, t);
+    require('assert').notEqual(x.state.key, 'working', t);
+  }
+  require('assert').match(String(F.turn('blah blah', st, 'c1').reply), /did not get that/);
+  console.log('omniEducation working-in-other-sector: passed');
+}
