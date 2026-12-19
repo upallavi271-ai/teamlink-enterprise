@@ -468,6 +468,8 @@ export default function Integrations() {
                             {c.state === 'Not Connected' ? 'Connect' : 'Reconnect'}
                           </button>
                         )}
+                        {/* where the usage is shown (founder 2026-12-19): the existing AI governance screen, AI calls tab */}
+                        {c.id === 'ai-claude' && <Link className="btn btn-sm" to="/admin/ai-governance?tab=calls" title="How many times Claude answered, the tokens it used and about what that cost this month">Claude usage →</Link>}
                         <button className="btn btn-sm" onClick={() => openHistory(c)}>History</button>
                         <button className="btn btn-sm" onClick={() => openConfigure(c)}>Configure →</button>
                       </span>
