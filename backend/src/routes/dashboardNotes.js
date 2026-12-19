@@ -68,8 +68,12 @@ function withOfficePaid(list, bills) {
   for (const n of open) {
     const words = tokens(n.text);
     if (!words.length) continue;
+    // a bill paid long before the entry was made is a different month's bill (rent repeats every month with the same amount)
+    const since = new Date(`${dayOnly(n.date) || dayOnly(n.createdAt)}T00:00:00Z`).getTime() - 45 * 86400000;
     const hit = bills.find((b) => {
       if (used.has(b.id)) return false;
+      const paid = billPaidOn(b);
+      if (!paid || new Date(`${paid}T00:00:00Z`).getTime() < since) return false;
       const m = Number(b.monthlyAmount) || 0; const g = Number(b.gstAmount) || 0; const t = Number(b.tdsAmount) || 0;
       if (![m, m + g, m + g - t, m - t].some((a) => near(a, n.pending))) return false;
       const hay = new Set(tokens(`${b.vendor} ${b.category} ${b.description} ${b.notes}`));
