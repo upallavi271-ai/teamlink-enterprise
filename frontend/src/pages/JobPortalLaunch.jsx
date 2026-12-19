@@ -11,11 +11,11 @@ import { BRAND } from '../brand.js';
 // A login without Job Portal staff pages goes to the public portal.
 // ---------------------------------------------------------------------------
 
-// The same rule as the backend's portalRoleOf: Super Admin / Admin, or an ATS Recruiter / TL / STL.
+// The same rule as the backend's portalRoleOf: Super Admin / Admin, or an ATS Recruiter / TL / STL / BDE (BDEs from 2026-12-19).
 export function canOpenJobPortalStaff(user) {
   const role = String((user && user.role) || '').toUpperCase();
   const ats = String((user && user.atsRole) || '').toUpperCase();
-  return role === 'SUPER_ADMIN' || role === 'ADMIN' || role === 'RECRUITER' || ['RECRUITER', 'TL', 'STL'].includes(ats);
+  return role === 'SUPER_ADMIN' || role === 'ADMIN' || role === 'RECRUITER' || role === 'BDE' || ['RECRUITER', 'TL', 'STL', 'BDE'].includes(ats);
 }
 
 export default function JobPortalLaunch() {
