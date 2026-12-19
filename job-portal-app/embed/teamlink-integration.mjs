@@ -1731,6 +1731,58 @@ export function teamlinkFrontRouter({ root, express }) {
    * stages; an application already at that stage is left alone. No
    * notification is raised from here: the ATS owns candidate messaging.
    */
+  // ATS CANDIDATES INTO THE PORTAL'S DATABASE (founder 2026-12-19: "ATS lo unna vallu andaru job portal lo kanipinchali, duplicates remove chesi import cheyyi"):
+  // TeamLink sends { people: [{ name, email, phone, location, title, company, expYears, skills, education }], dryRun } in small batches.
+  // Somebody the portal already has (the same last 10 digits of the phone, or the same e-mail) is left alone and counted; everybody else is added
+  // as a plain candidate (source 'TeamLink ATS', no owner, NO login, nothing is mailed or messaged). Safe to repeat: a second run adds nobody.
+  r.post('/api/integrations/teamlink/candidates/add-from-ats', wrap(async (req, res) => {
+    const { withUser } = await portal();
+    const { randomBytes } = await import('node:crypto');
+    const dryRun = req.body?.dryRun === true;
+    const people = (Array.isArray(req.body?.people) ? req.body.people : []).slice(0, 200);
+    const clean = (v, max) => { const t = String(v == null ? '' : v).trim(); return t ? t.slice(0, max) : null; };
+    const out = { received: people.length, added: 0, alreadyThere: 0, repeatedInBatch: 0, noContact: 0, noName: 0 };
+    const items = [];
+    for (const x of people) {
+      const name = clean(x && x.name, 120);
+      const emailRaw = clean(x && x.email, 160);
+      const email = emailRaw && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw) ? emailRaw.toLowerCase() : null;
+      const d = String((x && x.phone) || '').replace(/\D/g, '').slice(-10);
+      const phone = d.length === 10 ? d : null;
+      if (!name || name.length < 2) { out.noName += 1; continue; }
+      if (!email && !phone) { out.noContact += 1; continue; }
+      const yrs = Number(x && x.expYears);
+      const skills = String((x && x.skills) || '').split(',').map((k) => k.trim()).filter(Boolean).slice(0, 40);
+      items.push({ name, email, phone, location: clean(x && x.location, 120), title: clean(x && x.title, 120), company: clean(x && x.company, 120),
+        expYears: Number.isFinite(yrs) && yrs >= 0 && yrs < 60 ? yrs : null, skills, education: clean(x && x.education, 200) });
+    }
+    if (items.length) {
+      await withUser(SYSTEM, async (c) => {
+        const phones = [...new Set(items.map((i) => i.phone).filter(Boolean))];
+        const mails = [...new Set(items.map((i) => i.email).filter(Boolean))];
+        const have = (await c.query(
+          `select lower(email) as email, right(regexp_replace(coalesce(phone,''), '\\D', '', 'g'), 10) as ph from candidates
+            where right(regexp_replace(coalesce(phone,''), '\\D', '', 'g'), 10) = any($1) or lower(email) = any($2)`, [phones, mails])).rows;
+        const seenPh = new Set(have.map((h) => h.ph).filter(Boolean));
+        const seenMail = new Set(have.map((h) => h.email).filter(Boolean));
+        for (const i of items) {
+          if ((i.phone && seenPh.has(i.phone)) || (i.email && seenMail.has(i.email))) { out.alreadyThere += 1; continue; }
+          if (i.phone) seenPh.add(i.phone);
+          if (i.email) seenMail.add(i.email);
+          if (dryRun) { out.added += 1; continue; }
+          const id = `cand_${randomBytes(8).toString('hex')}`;
+          // eslint-disable-next-line no-await-in-loop
+          await c.query(
+            `insert into candidates (id, name, email, phone, location, title, current_company, exp_years, skills, education, source, source_details)
+             values ($1,$2,$3,$4,$5,$6,$7,$8,$9::text[],$10, candidate_source_canonical('TeamLink ATS'), 'TeamLink ATS')`,
+            [id, i.name, i.email, i.phone, i.location, i.title, i.company, i.expYears, i.skills, i.education]);
+          out.added += 1;
+        }
+      });
+    }
+    res.json({ dryRun, ...out });
+  }));
+
   // JOINED IN THE ATS, SHOWN AS JOINED IN THE PORTAL (2026-12-19, "ATS lo joined ayithe portal lo joined ani chupinchali"): TeamLink sends every
   // ATS joining as { requirementId, phone, email, joinedOn }. The portal candidate is found by the last 10 digits of the phone, else the e-mail;
   // their application on that requirement's job is set to Joined, or made (import_method 'ats_joined', hidden from TeamLink's pull) when there is none.
