@@ -18,7 +18,7 @@ let server; let base; let who = admin; let ipN = 0;
 const sent = []; let sendOk = true;
 let clock = Date.now();
 CP.hooks.now = () => clock;
-CP.hooks.send = async ({ mobile, code }) => { sent.push({ mobile, code }); return sendOk ? { ok: true, via: 'SMS', tried: ['SMS: Sent'] } : { ok: false, tried: ['SMS: Failed', 'WhatsApp: Not configured'] }; };
+CP.hooks.send = async ({ kind, mobile, email, code }) => { sent.push({ kind, mobile: mobile || email, code }); return sendOk ? { ok: true, via: kind === 'email' ? 'Email' : 'SMS', tried: ['Sent'] } : { ok: false, tried: ['Failed'] }; };
 const lastCode = () => sent[sent.length - 1].code;
 const tick = (s) => { clock += s * 1000; };
 
@@ -28,8 +28,8 @@ async function call(method, url, body, opts = {}) {
   const r = await fetch(`${base}${url}`, { method, headers: { 'content-type': 'application/json', 'x-forwarded-for': opts.ip || `10.1.${Math.floor(++ipN / 250)}.${ipN % 250}` }, body: body ? JSON.stringify(body) : undefined });
   return { status: r.status, body: await r.json().catch(() => ({})) };
 }
-const send = (mobile, opts) => call('POST', '/api/auth/phone/send', { mobile }, opts);
-const verify = (mobile, code, opts) => call('POST', '/api/auth/phone/verify', { mobile, code }, opts);
+const send = (who, opts) => call('POST', '/api/auth/phone/send', { who }, opts);
+const verify = (who, code, opts) => call('POST', '/api/auth/phone/verify', { who, code }, opts);
 const signup = (b, opts) => call('POST', '/api/auth/phone/signup', b, opts);
 const mkUser = (data) => prisma.user.create({ data: { passwordHash: 'x', role: 'CLIENT', atsRole: 'CLIENT', hrmsRole: 'NONE', atsAccess: true, hrmsAccess: false, portalType: 'MARKETING', status: 'Active', ...data } });
 
@@ -44,18 +44,18 @@ const mkUser = (data) => prisma.user.create({ data: { passwordHash: 'x', role: '
   base = `http://127.0.0.1:${server.address().port}`;
 
   // ---- the number must be an Indian mobile ----
-  for (const bad of ['', '12345', 'abcdefghij', '+1 415 555 2671', '5123456789']) {
+  for (const bad of ['', '12345', 'abcdefghij', '+1 415 555 2671', '5123456789', 'a@b', 'no spaces@x.com', 'x@y']) {
     const r = await send(bad); assert.equal(r.status, 400, `${bad}: ${JSON.stringify(r.body)}`);
   }
   assert.equal(sent.length, 0, 'nothing was sent for a bad number');
-  console.log('PASS only a 10-digit Indian mobile is accepted (no code is sent for anything else)');
+  console.log('PASS only a 10-digit Indian mobile or a real-looking email is accepted (no code is sent for anything else)');
 
   // ---- an existing digital marketing client signs in with a code ----
   const co = await prisma.client.create({ data: { name: 'Phone Test Clinic', marketingOnly: true, contactName: 'Dr Rao', contactPhone: '+91 98765 43210', contactEmail: 'owner@phone-clinic.example.test', agreementStatus: 'DRAFT' } });
   const owner = await mkUser({ name: 'Dr Rao', email: 'owner@phone-clinic.example.test', clientId: co.id });
   const second = await mkUser({ name: 'Front Desk', email: 'desk@phone-clinic.example.test', clientId: co.id });
   const r1 = await send('9876543210'); assert.equal(r1.status, 200, JSON.stringify(r1.body));
-  assert.deepEqual(Object.keys(r1.body).sort(), ['masked', 'resendInSeconds', 'sentVia', 'ttlMinutes']);
+  assert.deepEqual(Object.keys(r1.body).sort(), ['kind', 'masked', 'resendInSeconds', 'sentVia', 'ttlMinutes']);
   assert.equal(sent.length, 1); assert.match(sent[0].code, /^\d{6}$/);
   const ghost = await send('9123456780'); assert.equal(ghost.status, 200, 'an unknown number gets the same answer');
   assert.deepEqual(Object.keys(ghost.body).sort(), Object.keys(r1.body).sort());
@@ -165,6 +165,53 @@ const mkUser = (data) => prisma.user.create({ data: { passwordHash: 'x', role: '
   assert.equal(await prisma.user.count({ where: { email: 'ravi@ravi-shop.example.test' } }), 0, 'nothing made for a declined sign-up');
   console.log('PASS Admin declines: nothing is made, the number is told TeamLink could not open a login');
 
+  // ---- the same with an EMAIL, and choosing a password right after the code ----
+  clock += 2 * 3600e3;
+  const OWNER_MAIL = 'owner@phone-clinic.example.test';
+  tick(61); const es = await send(OWNER_MAIL); assert.equal(es.status, 200, JSON.stringify(es.body)); assert.equal(es.body.kind, 'email'); assert.equal(es.body.sentVia, 'Email');
+  assert.ok(!JSON.stringify(es.body).includes('owner@'), 'the answer shows the email masked'); assert.equal(sent[sent.length - 1].kind, 'email');
+  tick(61); const ghostMail = await send('nobody-here@phone-test.example.test'); assert.equal(ghostMail.status, 200, 'an unknown email gets the same answer'); assert.deepEqual(Object.keys(ghostMail.body).sort(), Object.keys(es.body).sort());
+  const ev = await verify(OWNER_MAIL.toUpperCase(), sent[sent.length - 2].code); assert.equal(ev.status, 200, JSON.stringify(ev.body)); assert.ok(ev.body.token, 'signed in by email + code (typed in capitals)');
+  assert.equal(ev.body.user.email, OWNER_MAIL); assert.equal(ev.body.passwordNotSet, true, 'never chose a password: the page offers to');
+  console.log('PASS email + code: a login signs in with its own email (same answer for an unknown email); a login with no password of its own is told so');
+
+  const asOwner = { id: owner.id, name: 'Dr Rao', role: 'CLIENT', atsRole: 'CLIENT', clientId: co.id, products: { ats: true } };
+  const PW = '/api/auth/phone/password'; const GOOD = 'Clinic#Garden2026!';
+  who = { ...asOwner, id: second.id }; assert.equal((await call('POST', PW, { newPassword: GOOD, confirmPassword: GOOD })).status, 403, 'a login that did not just come in by a code cannot use this step');
+  who = asOwner;
+  assert.equal((await call('POST', PW, { newPassword: 'abc', confirmPassword: 'abc' })).status, 400, 'a weak password is refused');
+  assert.equal((await call('POST', PW, { newPassword: GOOD, confirmPassword: GOOD + 'x' })).status, 400, 'two different passwords are refused');
+  const okPw = await call('POST', PW, { newPassword: GOOD, confirmPassword: GOOD }); assert.equal(okPw.status, 200, JSON.stringify(okPw.body)); assert.ok(okPw.body.token, 'a fresh session token');
+  const bcrypt = require('bcryptjs'); const afterPw = await prisma.user.findUnique({ where: { id: owner.id } });
+  assert.ok(await bcrypt.compare(GOOD, afterPw.passwordHash) && afterPw.passwordChangedAt, 'the password is saved');
+  assert.equal((await call('POST', PW, { newPassword: GOOD + '2', confirmPassword: GOOD + '2' })).status, 403, 'once per code sign-in');
+  who = admin;
+  const withPw = await call('POST', '/api/auth/login', { email: OWNER_MAIL, password: GOOD }); assert.equal(withPw.status, 200, JSON.stringify(withPw.body)); assert.ok(withPw.body.token, 'then the email and the new password sign in as always');
+  tick(61); await send(OWNER_MAIL); const ev2 = await verify(OWNER_MAIL, lastCode()); assert.equal(ev2.body.passwordNotSet, false, 'not asked again once a password is chosen');
+  console.log('PASS choose a password after a code: only right after a code sign-in and once, strength and match checked, then the email + password sign in works and the page does not ask again');
+
+  const STAFF = 'staff-person@phone-test.example.test';
+  await prisma.user.create({ data: { name: 'Staff Person', email: STAFF, passwordHash: 'x', role: 'EMPLOYEE', status: 'Active' } });
+  tick(61); await send(STAFF); const sv3 = await verify(STAFF, lastCode()); assert.ok(!sv3.body.token, 'a staff email never signs in this way'); assert.equal(sv3.body.state, 'new');
+  assert.equal((await signup({ ticket: sv3.body.ticket, name: 'Staff Person', business: 'Some Shop' })).status, 409, 'and cannot sign up with it either');
+  console.log('PASS a staff email never signs in or signs up through this page');
+
+  const NEWMAIL = 'kiran@kiran-studio.example.test';
+  tick(61); assert.equal((await send(NEWMAIL)).status, 200);
+  const nv = await verify(NEWMAIL, lastCode()); assert.equal(nv.status, 200); assert.equal(nv.body.state, 'new'); assert.equal(nv.body.kind, 'email'); assert.ok(nv.body.ticket && !nv.body.token);
+  assert.equal((await signup({ ticket: nv.body.ticket, name: 'Kiran Rao', business: 'Kiran Studio', mobile: '12345' })).status, 400, 'a mobile number that is not one is refused');
+  const kReq = await signup({ ticket: nv.body.ticket, name: 'Kiran Rao', business: 'Kiran Studio', mobile: '' }); assert.equal(kReq.status, 200, JSON.stringify(kReq.body)); assert.equal(kReq.body.waiting, true);
+  const kList = await call('GET', '/api/portal/logins/phone-signups'); const kRow = kList.body.pending.find((p) => p.email === NEWMAIL);
+  assert.ok(kRow && kRow.mobile === '' && kRow.verifiedBy === 'email', JSON.stringify(kList.body.pending));
+  tick(61); await send(NEWMAIL); assert.equal((await verify(NEWMAIL, lastCode())).body.state, 'waiting', 'still waiting for TeamLink');
+  const kAppr = await call('POST', `/api/portal/logins/phone-signups/${kRow.id}/approve`, {}); assert.equal(kAppr.status, 201, JSON.stringify(kAppr.body));
+  const kCo = await prisma.client.findFirst({ where: { name: 'Kiran Studio', marketingOnly: true } }); assert.ok(kCo && kCo.contactPhone === null && kCo.contactEmail === NEWMAIL, 'a company with no mobile number yet');
+  tick(61); await send(NEWMAIL); const kIn = await verify(NEWMAIL, lastCode()); assert.equal(kIn.status, 200, JSON.stringify(kIn.body)); assert.ok(kIn.body.token); assert.equal(kIn.body.passwordNotSet, true);
+  console.log('PASS new client with an EMAIL: code, then name + business (mobile optional), waits, Admin approves, and the email + code signs in (asked to choose a password)');
+
+  tick(61); sendOk = false; const mailFail = await send('someone@phone-test.example.test'); assert.equal(mailFail.status, 500); sendOk = true;
+  console.log('PASS when an email code cannot be sent the page is told so');
+
   // ---- a delivery that fails leaves no working code ----
   clock += 2 * 3600e3; sendOk = false; tick(61);
   const failed = await send('9567890123'); assert.equal(failed.status, 500); assert.match(failed.body.error, /email and password/);
@@ -172,10 +219,10 @@ const mkUser = (data) => prisma.user.create({ data: { passwordHash: 'x', role: '
   console.log('PASS when no code can be delivered the page is told so (and sent to its email sign-in); that code is dead');
 
   // ---- the audit trail never holds a code ----
-  const rows = await prisma.auditLog.findMany({ where: { OR: [{ action: { startsWith: 'Client mobile' } }, { action: { startsWith: 'Signed in with a mobile code' } }] }, select: { action: true, toValue: true, reason: true } });
+  const rows = await prisma.auditLog.findMany({ where: { OR: [{ action: { startsWith: 'Client code' } }, { action: { startsWith: 'Signed in with a code' } }] }, select: { action: true, toValue: true, reason: true } });
   assert.ok(rows.length > 5, 'the steps are audited');
   const blob = JSON.stringify(rows); for (const s of sent) assert.ok(!blob.includes(`"${s.code}"`) && !new RegExp(`\\b${s.code}\\b`).test(blob.replace(/\d{10,}/g, '')), 'no code in the audit');
-  assert.ok(!blob.includes('9876543210'), 'only the masked number is audited');
+  assert.ok(!blob.includes('9876543210') && !blob.includes('owner@'), 'only the masked number / email is audited');
   console.log('PASS audit: code sent / wrong / used / refused are written with the masked number, never the code');
 
   // ---- the SMS template of this code is its own ----

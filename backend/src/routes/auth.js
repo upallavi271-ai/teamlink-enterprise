@@ -441,6 +441,36 @@ async function changeOwnPassword(req, currentPassword, newPassword) {
   return { status: 200, token: identity ? jwt.sign({ ...tokenPayload(identity), tms: Date.now() }, process.env.JWT_SECRET, { expiresIn: `${require('../utils/sessions').signInHours(identity)}h` }) : null }; // eslint-disable-line global-require
 }
 
+// CHOOSING A PASSWORD RIGHT AFTER A CODE SIGN-IN (2026-12-19, the digital marketing client: utils/clientPhoneLogin.js). A client who came in with a code sent to their mobile / email has no password yet (or lost it):
+// the code proved who they are, so, like a reset link, the new password needs no old one. Only for 15 minutes after that code sign-in, once, and only for the login that code opened. Same strength and
+// no-reuse rules as every password; older sessions end and this one gets a fresh token.
+router.post('/phone/password', requireAuth, async (req, res) => {
+  const { newPassword, confirmPassword } = req.body || {};
+  if (!newPassword) return res.status(400).json({ field: 'newPassword', error: 'Enter a new password.' });
+  if (confirmPassword !== undefined && confirmPassword !== newPassword) return res.status(400).json({ field: 'confirmPassword', error: 'The two passwords do not match.' });
+  const CP = require('../utils/clientPhoneLogin'); // eslint-disable-line global-require
+  const codeId = await CP.mayChoosePassword(req.user.id);
+  if (!codeId) return res.status(403).json({ error: 'This step has run out. Please sign in with a code again, or use Forgot Password.' });
+  const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+  if (!user) return res.status(404).json({ error: 'Account not found' });
+  const weak = strengthError(newPassword, { email: user.email, name: user.name });
+  if (weak) return res.status(400).json({ field: 'newPassword', error: weak });
+  { const reused = await require('../utils/securityPolicy').reuseError(user, newPassword); if (reused) return res.status(400).json({ field: 'newPassword', error: reused }); } // eslint-disable-line global-require
+  await require('../utils/securityPolicy').remember(user.id, user.passwordHash).catch(() => {}); // eslint-disable-line global-require
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { passwordHash: await bcrypt.hash(String(newPassword), 10), ...passwordEventData('self'), setPasswordTokenHash: null, setPasswordExpiresAt: null },
+  });
+  await CP.passwordDone(codeId);
+  await logAudit({ userId: user.id, action: 'Password chosen after a code sign-in', entity: 'User', entityId: user.id, toValue: 'Changed', reason: `IP ${ipOf(req)}` });
+  const fresh = await prisma.user.findUnique({ where: { id: user.id } });
+  require('../utils/seedPasswords').forget(user.id); // eslint-disable-line global-require
+  await passwordReset.afterPasswordChange({ user: fresh, method: 'my_profile' });
+  const identity = await resolveIdentity(user.id, fresh);
+  const token = identity ? jwt.sign({ ...tokenPayload(identity), tms: Date.now() }, process.env.JWT_SECRET, { expiresIn: `${require('../utils/sessions').signInHours(identity)}h` }) : undefined; // eslint-disable-line global-require
+  return res.json({ ok: true, message: 'Your password is saved. Next time you can sign in with your email and this password.', token });
+});
+
 router.post('/change-password', requireAuth, async (req, res) => {
   const { currentPassword, newPassword, confirmPassword } = req.body || {};
   if (confirmPassword !== undefined && confirmPassword !== newPassword) {

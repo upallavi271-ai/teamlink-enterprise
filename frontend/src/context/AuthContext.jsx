@@ -118,16 +118,21 @@ export function AuthProvider({ children }) {
     return { user: res.data.user, recoveryCodes: res.data.recoveryCodes || null, recoveryLeft: res.data.recoveryLeft, commit: () => setUser(res.data.user) };
   }
 
-  // MOBILE SIGN-IN of the digital marketing client (2026-12-19; backend routes/clientPhoneAuth.js): send / verify / signup. A right code answers with the normal session, so it is stored here;
-  // every other answer (the next step to show) goes back to the page as it is.
+  // SIGN-IN WITH A CODE for the digital marketing client (2026-12-19; backend routes/clientPhoneAuth.js): send / verify / signup. A right code answers with the normal session, so its token is stored here;
+  // the page then shows "choose a password" if the login has none, and calls commit() to open the app (the same hand-over as finishMfa). Every other answer (the next step to show) goes back as it is.
   async function phoneStep(step, body) {
     const res = await api.post(`/auth/phone/${step}`, body);
     if (res.data && res.data.token) {
       localStorage.setItem('tl_token', res.data.token);
       clearKeptState();
-      setUser(res.data.user);
-      return { signedIn: true, user: res.data.user };
+      return { signedIn: true, user: res.data.user, passwordNotSet: !!res.data.passwordNotSet, commit: () => setUser(res.data.user) };
     }
+    return res.data;
+  }
+  // choose a password right after the code (backend routes/auth.js POST /phone/password); the fresh session token replaces the old one
+  async function phoneSetPassword(newPassword, confirmPassword) {
+    const res = await api.post('/auth/phone/password', { newPassword, confirmPassword });
+    if (res.data && res.data.token) localStorage.setItem('tl_token', res.data.token);
     return res.data;
   }
 
@@ -178,7 +183,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, chooseLogin, finishMfa, phoneStep, logout, endSessionWithNotice, switchWorkspace }}>
+    <AuthContext.Provider value={{ user, loading, login, chooseLogin, finishMfa, phoneStep, phoneSetPassword, logout, endSessionWithNotice, switchWorkspace }}>
       {children}
     </AuthContext.Provider>
   );

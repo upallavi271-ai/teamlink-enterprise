@@ -338,7 +338,7 @@ function LoginsBox({ reload, onOpen, onList }) {
   );
 }
 
-// NEW SIGN-UPS (2026-12-19): a new client who signed in with a mobile number and a code and filled name, business and email waits here. Nothing exists for them until an Admin approves:
+// NEW SIGN-UPS (2026-12-19): a new client who signed in with a mobile number or an email and a code, and filled name, business and the other contact, waits here. Nothing exists for them until an Admin approves:
 // Approve makes the AI Marketing-only company record and the "Social posts" login (an email link to set the password goes out as for Give login), and the number then signs in with a code.
 // Admin only (the box is not shown to anyone else). Routes: routes/portalLogins.js GET /phone-signups, POST /phone-signups/:id/approve | decline.
 function SignupsBox({ reload, onChanged, toast }) {
@@ -369,7 +369,7 @@ function SignupsBox({ reload, onChanged, toast }) {
               <tr key={r.id}>
                 <td style={TD}><b>{r.business}</b></td>
                 <td style={TD}>{r.name}</td>
-                <td style={TD}>+91 {r.mobile}</td>
+                <td style={TD}>{r.mobile ? `+91 ${r.mobile}` : '—'}</td>
                 <td style={{ ...TD, overflowWrap: 'anywhere' }}>{r.email}</td>
                 <td style={{ ...TD, fontSize: 12.5 }}>{fmtDate(r.createdAt)}</td>
                 <td style={{ ...TD, whiteSpace: 'nowrap' }}>
