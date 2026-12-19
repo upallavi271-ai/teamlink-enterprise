@@ -67,6 +67,9 @@ function portalRoleOf(user) {
   if (role === 'SUPER_ADMIN' || role === 'ADMIN') return role;
   const ats = String((user && user.atsRole) || '').toUpperCase();
   if (ATS_RECRUITER_ROLES.has(ats) || role === 'RECRUITER') return 'RECRUITER';
+  // BDEs (2026-12-19: "job portal bde vallaki open avatledhu, access denied"): they work in the portal's recruiter workspace (the portal has no
+  // separate BDE screens); their login is made by utils/jobPortalRecruiters.js ensureBdes.
+  if (ats === 'BDE' || role === 'BDE') return 'RECRUITER';
   return '';
 }
 

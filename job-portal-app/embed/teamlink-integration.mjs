@@ -1298,7 +1298,7 @@ export function teamlinkFrontRouter({ root, express }) {
   r.post('/api/integrations/teamlink/recruiters/ensure', wrap(async (req, res) => {
     const people = Array.isArray(req.body && req.body.people) ? req.body.people.slice(0, 1000) : [];
     const dryRun = !(req.body && req.body.dryRun === false);
-    const { withUser } = await portal();
+    const { withUser, getPool } = await portal();
     const { hashPassword } = await import(pathToFileURL(join(ROOT, 'api', 'src', 'auth.js')).href);
     const { randomBytes } = await import('node:crypto');
     const txt = (v, max) => { const s = String(v == null ? '' : v).trim(); return s ? s.slice(0, max) : null; };
@@ -1307,6 +1307,20 @@ export function teamlinkFrontRouter({ root, express }) {
       const email = txt(p && p.email, 160);
       const name = txt(p && p.name, 120);
       if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !name || name.length < 2) { results.push({ email, result: 'skipped', reason: 'no name or email' }); continue; } // eslint-disable-line no-continue
+      // An old BDE-kind login on this address (the portal has no BDE screens) is set aside by renaming - not deleted - so the recruiter login can be made.
+      // app_api cannot write users (0027): the owner connection, and before withUser takes the pool's only connection.
+      if (p && p.replaceBde === true && !dryRun) {
+        // eslint-disable-next-line no-await-in-loop
+        const own = await getPool().connect();
+        try {
+          const aside = email.toLowerCase().replace(/^([^@]*)@/, '$1+old-bde@');
+          await own.query('begin'); // eslint-disable-line no-await-in-loop
+          const moved = await own.query(`update users u set email = $2 where lower(u.email) = lower($1) and u.role = 'bde'
+                                          and not exists (select 1 from recruiters r where r.user_id = u.id)`, [email, aside]); // eslint-disable-line no-await-in-loop
+          if (moved.rowCount) await own.query('update bde_users set email = $2 where lower(email) = lower($1)', [email, aside]); // eslint-disable-line no-await-in-loop
+          await own.query('commit'); // eslint-disable-line no-await-in-loop
+        } catch { await own.query('rollback').catch(() => {}); /* eslint-disable-line no-await-in-loop */ } finally { own.release(); }
+      }
       // eslint-disable-next-line no-await-in-loop
       const out = await withUser(SYSTEM, async (c) => {
         const u = (await c.query(`select u.role, u.status, r.id as recruiter_id, r.department, r.employee_id from users u
@@ -1322,8 +1336,10 @@ export function teamlinkFrontRouter({ root, express }) {
                           where id = $1`, [u.recruiter_id, dept, code]);
           return { email, result: 'updated', id: u.recruiter_id, from: u.department || null, to: dept || u.department || null, active: u.status === 'active' };
         }
-        if (u) return { email, result: 'clash', reason: `this email already signs in to the portal as ${u.role}` };
-        if (dryRun) return { email, result: 'would-create' };
+        // An old BDE-kind login (the portal has no BDE screens): set aside by renaming, then the recruiter login is made (TeamLink BDEs, replaceBde)
+        const oldBde = u && u.role === 'bde' && p.replaceBde === true && dryRun;
+        if (u && !oldBde) return { email, result: 'clash', reason: `this email already signs in to the portal as ${u.role}` };
+        if (dryRun) return { email, result: oldBde ? 'would-replace-bde' : 'would-create' };
         const co = (await c.query('select id from companies where id = $1', [companyId()])).rows[0];
         const made = (await c.query('select staff_recruiter_create($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) as out', [
           name, email.toLowerCase(), await hashPassword(randomBytes(24).toString('base64url')), txt(p.designation, 120) || 'Recruiter',

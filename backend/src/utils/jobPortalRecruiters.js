@@ -157,4 +157,31 @@ function ensureAdminsQuietly(opts = {}) {
     .catch(() => null);
 }
 
-module.exports = { people, seatData, seatList, successorOf, ensure, ensureQuietly, admins, ensureAdmins, ensureAdminsQuietly, ROLES };
+// EVERY TEAMLINK BDE HAS A PORTAL LOGIN (2026-12-19). The portal's staff screens are the recruiter's; a BDE gets a recruiter login (department
+// BDE, title Business Development Executive). A portal login of the old BDE kind on the same address (the portal never had screens for it)
+// is set aside - renamed, not deleted - and replaced (replaceBde). users = one login only (launch).
+async function bdes() {
+  const rows = await prisma.user.findMany({ where: { OR: [{ role: 'BDE' }, { atsRole: 'BDE' }] }, select: { name: true, email: true, status: true, employee: { select: { employeeCode: true } } } });
+  return rows.filter((u) => String(u.status || 'Active') === 'Active' && emailOf(u)).map((u) => ({ name: u.name, email: emailOf(u), employeeId: (u.employee && u.employee.employeeCode) || undefined }));
+}
+async function ensureBdes({ apply = false, users = null } = {}) {
+  const list = users || await bdes();
+  if (!list.length) return { dryRun: !apply, results: [] };
+  const { portalFetch } = require('./jobPortalBridge'); // eslint-disable-line global-require
+  const res = await portalFetch('/integrations/teamlink/recruiters/ensure', {
+    method: 'POST', timeoutMs: 60000,
+    body: { people: list.map((p) => ({ name: p.name, email: p.email, employeeId: p.employeeId, department: 'BDE', designation: 'Business Development Executive', replaceBde: true })), dryRun: !apply },
+  });
+  return { dryRun: !!(res && res.dryRun), results: (res && res.results) || [] };
+}
+function ensureBdesQuietly(opts = {}) {
+  return ensureBdes({ apply: true, ...opts })
+    .then((out) => {
+      const made = out.results.filter((r) => r.result === 'created').length;
+      if (made) console.log(`[job-portal] ${made} BDE login(s) added to the Job Portal`);
+      return out;
+    })
+    .catch(() => null);
+}
+
+module.exports = { bdes, ensureBdes, ensureBdesQuietly, people, seatData, seatList, successorOf, ensure, ensureQuietly, admins, ensureAdmins, ensureAdminsQuietly, ROLES };
