@@ -611,6 +611,8 @@ async function pullApplications(out, pullDays, fetchFn) {
 // leaves anyone already Joined alone, so repeating is harmless.
 let joinedSwept = false;
 async function pushJoinedToPortal(out, fetchFn) {
+  // OFF until JOB_PORTAL_JOINED_SYNC=on (2026-12-19): the first all-time sweep held the portal's single database connection and the portal stopped answering.
+  if (String(process.env.JOB_PORTAL_JOINED_SYNC || '').toLowerCase() !== 'on') return;
   try {
     const days = joinedSwept ? 60 : 3650;
     const since = new Date(Date.now() - days * 86400000);
