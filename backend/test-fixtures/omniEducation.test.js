@@ -73,6 +73,8 @@ E.reply = async (...a) => { const o = await withFooter(...a); return o && o.repl
     const { junk } = require('../src/omniwa/spam');
     assert.equal(junk('You have won a lottery, click here http://bit.ly/abc'), 'fraud');
     assert.equal(junk('my profile https://linkedin.com/in/x'), null);
+    // founder 2026-12-19: a YouTube link alone gets one line; the next link, and a bait link, get nothing
+    assert.equal(junk('https://youtube.com/shorts/abc'), 'nudge'); assert.equal(junk('https://youtube.com/shorts/abc', ['https://youtu.be/x']), 'fraud'); assert.equal(junk('https://bit.ly/abc'), 'fraud');
     // founder 2026-12-18: only emoji gets no reply; a thumbs-up still does
     assert.equal(junk('😂😂😂'), null); assert.equal(junk('😂😂😂', ['😂']), 'noise'); assert.equal(junk('👍'), null); assert.equal(junk('yes'), null);
     const fwd = 'Thank you for contacting us. We will get back to you soon.';

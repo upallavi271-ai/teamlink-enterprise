@@ -695,9 +695,17 @@ async function runTurn(row, defaults, now = Date.now()) {
   const ids = new Set(waiting.map((m) => m.id));
   const earlier = (await S.q('SELECT id, body FROM "OmniWaMessage" WHERE convId = ? AND direction = \'IN\' AND at >= ? ORDER BY at DESC LIMIT 60', conv.id, now - 86400000)).filter((m) => !ids.has(m.id));
   const spam = require('./spam').junk(input, earlier.map((m) => m.body)); // eslint-disable-line global-require
-  if (spam) return skip(spam, spam === 'fraud' ? 'Looks like a fraud / unwanted link: not answered.' : spam === 'noise' ? 'Only an emoji: nothing to answer.' : 'The same message again: not answered.');
+  if (spam && spam !== 'nudge') return skip(spam, spam === 'fraud' ? 'Looks like a fraud / unwanted link: not answered.' : spam === 'noise' ? 'Only an emoji: nothing to answer.' : 'The same message again: not answered.');
   const human = await humanSentSince(conv);
   if (human) { await pause(conv, human.senderName, now); await stamp('paused', { output: `${human.senderName || 'A recruiter'} is answering this chat.` }); return { skipped: 'human' }; }
+  // a video / social link alone: one line back, in the language they use (the next one gets nothing)
+  if (spam === 'nudge') {
+    const te = /[ఀ-౿]/.test(input);
+    const said = te ? 'Mee message ki thanks andi. Ee job meeku interest unte "Yes" ani reply ivvandi, leda mee question ikkade type cheyyandi.' : 'Thank you for your message. If you are interested in this job, please reply Yes, or type your question here.';
+    const sent = await sendText(conv, said);
+    await stamp(sent.ok ? 'replied' : 'send_failed', { output: said });
+    return { replied: sent.ok };
+  }
   const ongoing = !!conv.aiStartedAt;
   let promoted = conv.promoAt && Number(conv.promoAt) >= now - cfg.promoDays * 86400000;
   // a campaign sent inside Omni-Channel (Green Start) is not in TeamLink's log: ask there, also in a running chat, because a NEW campaign changes what the chat is about
