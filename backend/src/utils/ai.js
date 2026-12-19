@@ -16,6 +16,8 @@
 //           credential the weekly-idea screener uses.
 //
 // Switch with AI_PROVIDER=ollama|claude in backend/.env (default ollama).
+// 2026-12-19 (founder): the AI Assistant and the AI Agent - and ONLY they - use Claude whenever it is ready, whatever AI_PROVIDER says
+// (calls pass opts.surface; see providerFor below). Everything else stays on the server's own provider.
 //
 // THE KEY NEVER LEAVES THIS PROCESS. No error message, status payload or log
 // line below contains it.
@@ -223,8 +225,10 @@ let rejectedKeyHash = null;
 const keyHash = (key) => crypto.createHash('sha256').update(String(key)).digest('hex');
 const KEY_REJECTED = 'Anthropic rejected the stored API key — re-enter it in Administration → Integrations → AI Assistant.';
 
-async function claudeConfig() {
-  const cfg = await agentConfig();
+// purpose: who is asking (utils/aiAgent.js CLAUDE_PURPOSES) - the key is only handed to the AI Assistant, the AI Agent and the server's own provider.
+async function claudeConfig(purpose) {
+  const cfg = await agentConfig(purpose);
+  if (cfg.reserved) throw new AiError(cfg.reason, 503, 'not_configured');
   if (!cfg.configured) {
     throw new AiError(
       `Claude is not configured${cfg.reason ? ` — ${cfg.reason}` : '.'} Add the Anthropic API key in Administration → Integrations → AI Assistant, or set AI_PROVIDER=ollama.`,
@@ -248,12 +252,16 @@ function setTestProviders(t) {
 // it (a 400 that names it), the call is sent again without it, and it is not asked for again until a restart.
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 let fallbackUnavailable = false;
+// A model that does not take the effort setting (a 400 that names it) is sent the call again without it, and is not sent it again until a restart.
+let effortUnavailable = false;
 
 // maxTokens: optional, for ONE call that needs a longer answer (AI Marketing writes several versions at once); empty = the Assistant's setting (still never above 4000)
 // effort: 'low' | 'medium' | 'high' ... (output_config.effort; thinking stays on - Claude Opus 5.5 refuses it off), fallbacks: the refusal fallback,
 // timeoutMs: one try within this time (no retries: the caller has its own fallback), meta: an object filled with provider, model, time and tokens
-async function claudeChat(systemPrompt, history, { json = false, model: wanted = null, maxTokens = null, effort = null, fallbacks = false, timeoutMs = null, meta = null } = {}) {
-  const cfg = TEST && TEST.claude ? { apiKey: 'test', model: 'test' } : await claudeConfig();
+// purpose: who asks (see claudeConfig). A caller that may not use Claude is refused before anything is sent - also in the sandbox tests.
+async function claudeChat(systemPrompt, history, { json = false, model: wanted = null, maxTokens = null, effort = null, fallbacks = false, timeoutMs = null, meta = null, purpose = 'app' } = {}) {
+  if (!require('./aiAgent').claudeAllowedFor(purpose)) throw new AiError(require('./aiAgent').RESERVED, 503, 'not_configured'); // eslint-disable-line global-require
+  const cfg = TEST && TEST.claude ? { apiKey: 'test', model: 'test' } : await claudeConfig(purpose);
   if (!(TEST && TEST.claude) && require('./aiAgent').creditHeld(cfg.apiKey)) throw new AiError(require('./aiAgent').NO_CREDITS, 503, 'no_credit'); // eslint-disable-line global-require
   const messages = claudeMessages(history);
   if (!messages.length) throw new AiError('Ask a question first.', 400, 'empty');
@@ -265,7 +273,7 @@ async function claudeChat(systemPrompt, history, { json = false, model: wanted =
     max_tokens: Math.min(Number(maxTokens) || cfg.maxTokens || CLAUDE_MAX_TOKENS, 4000),
     system,
     messages,
-    ...(effort ? { output_config: { effort } } : {}),
+    ...(effort && !effortUnavailable ? { output_config: { effort } } : {}),
   };
   const useFallbacks = fallbacks && !fallbackUnavailable;
   const send = (withFallbacks) => {
@@ -280,9 +288,15 @@ async function claudeChat(systemPrompt, history, { json = false, model: wanted =
     try {
       response = await send(useFallbacks);
     } catch (err) {
-      if (!(useFallbacks && err && err.status === 400 && /fallback|beta/i.test(String(err.message || '')))) throw err;
-      fallbackUnavailable = true;
-      response = await send(false);
+      const msg = String((err && err.message) || '');
+      if (useFallbacks && err && err.status === 400 && /fallback|beta/i.test(msg)) {
+        fallbackUnavailable = true;
+        response = await send(false);
+      } else if (params.output_config && err && err.status === 400 && /effort|output_config/i.test(msg)) {
+        effortUnavailable = true;
+        delete params.output_config;
+        response = await send(useFallbacks && !fallbackUnavailable);
+      } else throw err;
     }
   } catch (err) {
     if (err && err.status === 401) {
@@ -290,8 +304,10 @@ async function claudeChat(systemPrompt, history, { json = false, model: wanted =
       statusCache = null;
       throw new AiError(`Claude is not configured — ${KEY_REJECTED}`, 503, 'not_configured');
     }
-    // apiError() words the provider's failure without the key or the prompt.
-    throw new AiError(apiError(err), 502, 'provider');
+    // apiError() words the provider's failure without the key or the prompt. "No credits left" has its own code: the Assistant and the Agent
+    // answer that call (and the next ones, while the hold lasts) with the local model instead of an error.
+    const said = apiError(err);
+    throw new AiError(said, 502, said === require('./aiAgent').NO_CREDITS ? 'no_credit' : 'provider'); // eslint-disable-line global-require
   }
   if (meta) {
     const u = (response && response.usage) || {};
@@ -315,7 +331,7 @@ async function claudeStatus() {
   // dot never costs a token. The Integrations "Test" button does the live check.
   let cfg;
   try {
-    cfg = await agentConfig();
+    cfg = await agentConfig('status');
   } catch {
     cfg = { configured: false, reason: 'The Claude configuration could not be read.' };
   }
@@ -354,12 +370,44 @@ function refuseWhileViewingAs() {
 // fallback go to Claude only; the local model ignores them.
 const useClaude = (opts = {}) => (opts.provider === 'claude' ? true : (opts.provider === 'ollama' ? false : provider() === 'claude'));
 
+// ONLY THE AI ASSISTANT (Ask) AND THE AI AGENT (Do) USE CLAUDE (founder 2026-12-19: "not for AI calling, not for anything else"). Their calls say
+// opts.surface = 'assistant' | 'agent'. While Claude is ready (key saved, channel on, key not refused, credits left) they go to Claude; when it is
+// not, they use the server's own provider (the local model) instead of an error. Every other call keeps the server's own provider, and an explicit
+// opts.provider = 'claude' from a feature that is not one of these two is refused (utils/aiAgent.js CLAUDE_PURPOSES).
+// AI_ASSISTANT_CLAUDE=off in backend/.env puts the two back on the server's own provider.
+const CLAUDE_SURFACES = ['assistant', 'agent'];
+const isSurface = (s) => CLAUDE_SURFACES.includes(s);
+const purposeOf = (opts) => (isSurface(opts.surface) ? opts.surface : (opts.provider === 'claude' ? 'other' : 'app'));
+async function claudeReady(surface) {
+  if (TEST && TEST.claude) return true;
+  let cfg;
+  try { cfg = await agentConfig(surface); } catch { return false; }
+  if (!cfg.configured || (rejectedKeyHash && rejectedKeyHash === keyHash(cfg.apiKey))) return false;
+  return !require('./aiAgent').creditHeld(cfg.apiKey); // eslint-disable-line global-require
+}
+// 'claude' | 'ollama': the provider this surface is answered by right now (any other caller: the server's own provider).
+async function providerFor(surface) {
+  if (!isSurface(surface) || /^(0|off|false|no)$/i.test(String(process.env.AI_ASSISTANT_CLAUDE || ''))) return provider();
+  return (await claudeReady(surface)) ? 'claude' : provider();
+}
+async function viaSurface(surface, claudeFn, localFn) {
+  if ((await providerFor(surface)) !== 'claude') return localFn();
+  try {
+    return await claudeFn();
+  } catch (err) {
+    // no credits left / key refused: this call is answered locally, and the next ones too while the hold lasts
+    if (err instanceof AiError && (err.code === 'no_credit' || err.code === 'not_configured')) { statusCache = null; return localFn(); }
+    throw err;
+  }
+}
+
 // Plain text reply.
 async function chatRaw(systemPrompt, history, opts = {}) {
   refuseWhileViewingAs();
-  return useClaude(opts)
-    ? claudeChat(systemPrompt, history, { model: opts.model, maxTokens: opts.maxTokens, effort: opts.effort, fallbacks: opts.fallbacks, timeoutMs: opts.timeoutMs, meta: opts.meta })
-    : localChat(systemPrompt, history, { timeoutMs: opts.timeoutMs, waitMs: opts.waitMs, meta: opts.meta });
+  const asClaude = () => claudeChat(systemPrompt, history, { model: opts.model, maxTokens: opts.maxTokens, effort: opts.effort || (isSurface(opts.surface) ? 'low' : null), fallbacks: opts.fallbacks, timeoutMs: opts.timeoutMs, meta: opts.meta, purpose: purposeOf(opts) });
+  const asLocal = () => localChat(systemPrompt, history, { timeoutMs: opts.timeoutMs, waitMs: opts.waitMs, meta: opts.meta });
+  if (isSurface(opts.surface)) return viaSurface(opts.surface, asClaude, asLocal);
+  return useClaude(opts) ? asClaude() : asLocal();
 }
 async function localChat(systemPrompt, history, { json = false, model = null, timeoutMs = null, waitMs = null, meta = null } = {}) {
   const t0 = Date.now();
@@ -373,9 +421,9 @@ async function localChat(systemPrompt, history, { json = false, model = null, ti
 // opts: { model, timeoutMs, waitMs } for one call (the WhatsApp agent's own settings; AI Marketing's quick plan); empty = the app's model and time limit.
 async function chatJsonRaw(systemPrompt, history, opts = {}) {
   refuseWhileViewingAs();
-  const text = useClaude(opts)
-    ? await claudeChat(systemPrompt, history, { json: true, model: opts.provider === 'claude' ? opts.model : (opts.claudeModel || opts.model), maxTokens: opts.maxTokens, effort: opts.effort, fallbacks: opts.fallbacks, timeoutMs: opts.timeoutMs, meta: opts.meta })
-    : await localChat(systemPrompt, history, { json: true, model: opts.provider === 'claude' ? null : opts.model, timeoutMs: opts.timeoutMs, waitMs: opts.waitMs, meta: opts.meta });
+  const asClaude = () => claudeChat(systemPrompt, history, { json: true, model: opts.provider === 'claude' ? opts.model : (opts.claudeModel || opts.model), maxTokens: opts.maxTokens, effort: opts.effort || (isSurface(opts.surface) ? 'low' : null), fallbacks: opts.fallbacks, timeoutMs: opts.timeoutMs, meta: opts.meta, purpose: purposeOf(opts) });
+  const asLocal = () => localChat(systemPrompt, history, { json: true, model: opts.provider === 'claude' ? null : opts.model, timeoutMs: opts.timeoutMs, waitMs: opts.waitMs, meta: opts.meta });
+  const text = isSurface(opts.surface) ? await viaSurface(opts.surface, asClaude, asLocal) : (useClaude(opts) ? await asClaude() : await asLocal());
   const parsed = parseJsonLoose(text);
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ...CLARIFY_UNREADABLE };
   return parsed;
@@ -389,8 +437,9 @@ const chatJson = (systemPrompt, history, opts = {}) => require('./mktb/gov').wra
 // { provider, available, modelPulled, model, reason } — cached, because every
 // open tab polls it for the status dot.
 let statusCache = null; // { at, provider, value }
-async function checkStatus() {
-  const which = provider();
+// opts.surface ('assistant' | 'agent'): the status of the provider that surface is answered by right now.
+async function checkStatus(opts = {}) {
+  const which = isSurface(opts.surface) ? await providerFor(opts.surface) : provider();
   const sb = require('./sandbox');
   if (sb.isSandbox() && !sb.allowAi()) return { provider: which, available: false, modelPulled: false, model: null, reason: sb.aiRefusal() };
   if (statusCache && statusCache.provider === which && Date.now() - statusCache.at < STATUS_CACHE_MS) {
@@ -404,5 +453,5 @@ async function checkStatus() {
 function resetStatusCache() { statusCache = null; }
 
 module.exports = {
-  SCREEN_LIMIT, chat, chatJson, checkStatus, resetStatusCache, provider, parseJsonLoose, AiError, OLLAMA_OFFLINE, setTestProviders,
+  SCREEN_LIMIT, chat, chatJson, checkStatus, resetStatusCache, provider, providerFor, parseJsonLoose, AiError, OLLAMA_OFFLINE, setTestProviders,
 };

@@ -39,10 +39,25 @@ function num(value, fallback) {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
+// --- Who may use the key -----------------------------------------------------
+// FOUNDER 2026-12-19: "use Claude only for the AI Agent and the Assistant - not for AI calling, not for anything else".
+// agentConfig(purpose) hands the key out ONLY for these purposes; every other caller (AI calling, the weekly-idea screener,
+// bill reading, the job portal, the AI meeting) is told "not configured" and uses its own fallback (the script, the fixed
+// rules, the free fast AI, the local model). To let one more feature use Claude later, add its purpose here and pass it.
+//   assistant / agent  the two tabs of the AI panel (utils/ai.js: opts.surface)
+//   app                the server's own provider when AI_PROVIDER=claude is set in backend/.env
+//   status / test      the status dot and the Integrations "Test" button (no conversation, no user data)
+const CLAUDE_PURPOSES = new Set(['assistant', 'agent', 'app', 'status', 'test']);
+const RESERVED = 'Claude is reserved for the AI Assistant and the AI Agent.';
+const claudeAllowedFor = (purpose) => CLAUDE_PURPOSES.has(purpose);
+
 // --- Configuration ---------------------------------------------------------
 // Never throws. A credential store that cannot be read is an UNCONFIGURED
 // channel, not a 500.
-async function agentConfig() {
+async function agentConfig(purpose) {
+  if (!claudeAllowedFor(purpose)) {
+    return { apiKey: '', model: DEFAULT_MODEL, maxTokens: DEFAULT_MAX_TOKENS, perHour: DEFAULT_PER_HOUR, configured: false, reserved: true, reason: RESERVED };
+  }
   let cfg;
   try {
     cfg = await readConfig(CHANNEL);
@@ -185,7 +200,7 @@ function apiError(err) {
 // The Integrations "Test" button: a one-token round trip that proves the key
 // and the model id, and reports the provider's real error otherwise.
 async function testConnection() {
-  const cfg = await agentConfig();
+  const cfg = await agentConfig('test');
   if (!cfg.configured) return { ok: false, notConfigured: true, error: cfg.reason };
   // Test is the live check after buying credits — never answered from the hold.
   clearCreditHold();
@@ -203,7 +218,7 @@ async function testConnection() {
 }
 
 module.exports = {
-  CHANNEL, agentConfig, testConnection, resetClient,
+  CHANNEL, agentConfig, testConnection, resetClient, claudeAllowedFor, RESERVED,
   // clientFor / rateCheck / apiError are shared with utils/ai.js and
   // utils/ideaAi.js, so every AI feature uses the same key handling, the same
   // cached client and the SAME per-user hourly budget.

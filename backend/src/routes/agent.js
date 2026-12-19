@@ -52,7 +52,7 @@ function usableActions(ctx) {
 }
 
 router.get('/status', aiAccess.requireAi('ask'), async (req, res) => {
-  res.json(await ai.checkStatus());
+  res.json(await ai.checkStatus({ surface: 'assistant' }));
 });
 
 router.use(aiAccess.requireAi('agent'));
@@ -76,7 +76,7 @@ router.get('/context', async (req, res) => {
     can: Object.fromEntries(ALLOWED_ACTIONS.map((n) => [n, actions.some((a) => a.name === n)])),
     actions: actions.map((a) => ({ name: a.name, label: a.label, area: a.area })),
     chips: actions.filter((a) => a.chip).map((a) => ({ action: a.name, label: a.label, prompt: a.chip, area: a.area })),
-    provider: ai.provider(),
+    provider: await ai.providerFor('agent'),
     executeWithoutConfirm: !!req.user.ai.executeWithoutConfirm,
   });
 });
@@ -145,7 +145,7 @@ router.post('/plan', async (req, res) => {
 
   if (!out) try {
     const note = aiAccess.voicePromptNote(voice);
-    out = await ai.chatJson(note ? [planPrompt(ctx, actions), '', note].join(String.fromCharCode(10)) : planPrompt(ctx, actions), [...history, { role: 'user', content: message }], { timeoutMs: 35000, waitMs: 2000 });
+    out = await ai.chatJson(note ? [planPrompt(ctx, actions), '', note].join(String.fromCharCode(10)) : planPrompt(ctx, actions), [...history, { role: 'user', content: message }], { timeoutMs: 35000, waitMs: 2000, surface: 'agent' });
   } catch (err) {
     if (err instanceof ai.AiError && err.code === 'timeout') return res.json(clarify('I could not work that out quickly enough. Say it in one line with who, what and when - for example "Apply casual leave on 21 December".'));
     if (err instanceof ai.AiError) return res.status(err.status).json({ error: err.message, code: err.code });

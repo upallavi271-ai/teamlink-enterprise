@@ -63,8 +63,8 @@ function sanitizeHistory(history, keep) {
 }
 
 async function limitFor(user) {
-  if (ai.provider() !== 'claude') return rateCheck(user.id, OLLAMA_PER_HOUR);
-  const cfg = await agentConfig();
+  if ((await ai.providerFor('assistant')) !== 'claude') return rateCheck(user.id, OLLAMA_PER_HOUR);
+  const cfg = await agentConfig('assistant');
   return rateCheck(user.id, cfg.perHour);
 }
 
@@ -206,14 +206,14 @@ router.post('/ask', async (req, res) => {
   const question = [message, ...history.filter((m) => m.role === 'user').slice(-2).map((m) => m.content)].join(' | ');
   let facts;
   try {
-    facts = await withinMs(buildFacts(req.user, page, { maxChars: ai.provider() === 'claude' ? 9000 : 4500, question: topicOfFirst(message, question) }), Math.min(15000, left() - 12000));
+    facts = await withinMs(buildFacts(req.user, page, { maxChars: (await ai.providerFor('assistant')) === 'claude' ? 9000 : 4500, question: topicOfFirst(message, question) }), Math.min(15000, left() - 12000));
   } catch (err) {
     // eslint-disable-next-line no-console
     console.error('[ai-ask] the facts for the model took too long:', err && err.message);
     return res.json({ answer: TOO_SLOW, options: [], clarify: false });
   }
   try {
-    const raw = await ai.chat(systemPrompt(facts.text, [aiAccess.voicePromptNote(voice), apBlind ? 'RULE: this person must never be told anything about client agreements (status, steps, dates, fees, links, signing). If asked, say agreements are not part of their role.' : ''].filter(Boolean).join('\n')), [...history, { role: 'user', content: message }], { ...ai.SCREEN_LIMIT, timeoutMs: Math.max(10000, Math.min(ai.SCREEN_LIMIT.timeoutMs, left() - 3000)) });
+    const raw = await ai.chat(systemPrompt(facts.text, [aiAccess.voicePromptNote(voice), apBlind ? 'RULE: this person must never be told anything about client agreements (status, steps, dates, fees, links, signing). If asked, say agreements are not part of their role.' : ''].filter(Boolean).join('\n')), [...history, { role: 'user', content: message }], { ...ai.SCREEN_LIMIT, timeoutMs: Math.max(10000, Math.min(ai.SCREEN_LIMIT.timeoutMs, left() - 3000)), surface: 'assistant' });
     const { text, options } = aiAccess.splitOptions(raw);
     return res.json({
       answer: text || (options.length ? 'Which of these did you mean?' : 'I could not put an answer together for that.'),

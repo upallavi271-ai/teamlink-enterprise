@@ -31,13 +31,13 @@ function promptFor(tools) {
 // -> async (text, user) => { tool, slots } | null     (or null when no model is set up)
 async function make() {
   let status;
-  try { status = await ai.checkStatus(); } catch { return null; }
+  try { status = await ai.checkStatus({ surface: 'agent' }); } catch { return null; }
   if (!status || !status.available || status.modelPulled === false) return null;
   return async (text, user) => {
     const tools = registry.allTools().filter((t) => t.status === 'ready');
     let out;
     try {
-      out = await ai.chatJson(promptFor(tools), [{ role: 'user', content: String(text).slice(0, 600) }], { timeoutMs: 15000, waitMs: 2000 }); // a short try: the planner is asked next
+      out = await ai.chatJson(promptFor(tools), [{ role: 'user', content: String(text).slice(0, 600) }], { timeoutMs: 15000, waitMs: 2000, surface: 'agent' }); // a short try: the planner is asked next
     } catch { return null; }
     if (!out || typeof out !== 'object') return null;
     const tool = tools.find((t) => t.name === out.tool);

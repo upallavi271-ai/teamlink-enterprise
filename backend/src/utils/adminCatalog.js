@@ -170,7 +170,7 @@ const INTEGRATION_CATALOG = [
   // when a key is saved here (utils/openaiCalling.js). Empty = the calls use the Claude channel (AI group) exactly as before. The key is encrypted at
   // rest, only this server calls OpenAI, and there is no fallback to an OPENAI_API_KEY in .env.
   { id: 'ai-calling-openai', name: 'AI Calling brain (OpenAI)', group: 'Calling', glyph: '\u{1F916}',
-    desc: 'Lets AI phone calls think with OpenAI. Paste an OpenAI API key (platform.openai.com > API keys; the account needs credit). With a key saved, each answer a candidate gives is understood by OpenAI and the call replies in a natural way. The call flow, the honesty rules and the fixed script do not change, and if OpenAI is slow or fails the call simply goes on with the script. Leave it empty and AI calls keep using the Claude channel (AI group). Press Test connection after saving.',
+    desc: 'Lets AI phone calls think with OpenAI. Paste an OpenAI API key (platform.openai.com > API keys; the account needs credit). With a key saved, each answer a candidate gives is understood by OpenAI and the call replies in a natural way. The call flow, the honesty rules and the fixed script do not change, and if OpenAI is slow or fails the call simply goes on with the script. Leave it empty and AI calls follow the fixed script (the Claude channel in the AI group is kept for the AI Assistant and the AI Agent only). Press Test connection after saving.',
     fields: [['OpenAI API key', 'sk-...'], ['Model', 'gpt-4.1-mini']], hints: ['Model'] },
   { id: 'click-to-call', name: 'Click-to-Call Widget', group: 'Calling', glyph: '\u{1F4F2}',
     desc: 'Dial a candidate or client contact straight from any list or profile page.',
@@ -308,7 +308,7 @@ const INTEGRATION_CATALOG = [
     desc: 'Stops bots on the public careers apply form. Free Cloudflare account: Turnstile → Add site → paste the Site key and Secret key here. Not configured = honeypot + rate limit only, applies never blocked.',
     fields: [['Site key', '0x4AAAAAAA…'], ['Secret key', '']] },
   { id: 'ai-claude', name: 'AI Assistant (Anthropic Claude)', group: 'AI', glyph: '\u{1F916}',
-    desc: 'Claude for the AI Assistant and Agent (when AI_PROVIDER=claude), the weekly-idea screener and reading vendors’ uploaded repair bills (handwritten or printed) — always inside the asking user’s permissions and scope. The same key reads the bills: leave "Bill reading model" empty for the default.',
+    desc: 'Claude for the AI Assistant (Ask) and the AI Agent (Do) — and nothing else — always inside the asking user’s permissions and scope. AI calls, the AI meeting, the weekly-idea screener, bill reading and the job portal do not use this key. When Claude has no credits left, the Assistant and the Agent answer with the local model instead. The bill-reading fields below are not used while Claude is reserved for the Assistant and the Agent.',
     fields: [['Anthropic API key', 'sk-ant-...'], ['Model', 'claude-opus-5'],
       ['Max answer tokens', '1500'], ['Questions per user per hour', '30'],
       ['Bill reading model', 'claude-opus-5-5'], ['Bill reads per vendor per day', '30']] },

@@ -93,10 +93,10 @@ const stub = (rel, exports) => { const p = require.resolve(rel); const was = req
   const smsCfg = await require('../src/utils/smsGateway').smsConfig();
   console.log(`      (this copy: WhatsApp ${v.whatsapp ? 'handed over' : 'not ready'}, SMS ${smsCfg.configured ? 'ready' : `not ready: ${smsCfg.reason}`})`);
   check('A3 SMS: handed over as "TeamLink sends it" (no SMS key leaves TeamLink), exactly when the SMS channel is ready', (!!v.sms === !!smsCfg.configured) && (!v.sms || v.sms.relay === true) && !JSON.stringify(v.sms || {}).includes(FAKE.smsKey), { sms: v.sms, ready: smsCfg.configured, why: smsCfg.reason });
-  check('A4 AI: the AI Assistant (Claude) key - the portal\'s AI speaks Anthropic - and never the Groq key', v.ai && v.ai.apiKey === FAKE.claudeKey && !JSON.stringify(v).includes(FAKE.groqKey));
+  check('A4 AI: since 2026-12-19 the Claude key is reserved for the AI Assistant and the AI Agent - the portal gets no AI key at all (never the Claude key, never the Groq key)', !v.ai && !JSON.stringify(v).includes(FAKE.claudeKey) && !JSON.stringify(v).includes(FAKE.groqKey), v.ai && Object.keys(v.ai));
   await prisma.integration.update({ where: { id: 'email' }, data: { enabled: false } });
   const off = await PI.valuesForPortal();
-  check('A5 a channel switched off in Integrations is not handed over', !off.email && !!off.ai);
+  check('A5 a channel switched off in Integrations is not handed over', !off.email && !off.ai);
   await prisma.integration.update({ where: { id: 'email' }, data: { enabled: true } });
   check('A6 a nudge in the sandbox never contacts the portal', (await PI.pushAll()).email.skipped === 'sandbox');
 
@@ -131,7 +131,7 @@ const stub = (rel, exports) => { const p = require.resolve(rel); const was = req
   await SA.save(admin, { on: true, maxPerDay: 20, useClaude: true });
   const L2 = await mkLead(`ZZTEST BRIDGE SMS ${process.pid}`);
   const out = await SA.respond({ channel: 'SMS', lead: L2, message: 'Does the client get its own login?' }, { deps: {} });
-  check('A8 the AI assistant: Claude failed, the fast AI (Integrations > Fast AI) answered, the local model was not needed', claudeCalls >= 1 && fastCalls.length >= 1 && localCalls === 0, { claudeCalls, fast: fastCalls.length, localCalls, out });
+  check('A8 the CRM AI assistant: Claude is not called (reserved), the fast AI (Integrations > Fast AI) answered, the local model was not needed', claudeCalls === 0 && fastCalls.length >= 1 && localCalls === 0, { claudeCalls, fast: fastCalls.length, localCalls, out });
   check('A9 its SMS goes as the Bulk / General kind (the DLT template of Integrations > SMS), not an unknown kind', sms.length === 1 && sms[0].channel === 'SMS' && sms[0].kind === 'bulk' && /own login/.test(sms[0].text), sms);
   const pageMeta = {};
   const page = await PS.askAi('You write a product page. Reply as JSON.', [{ role: 'user', content: 'NARRATION' }], 'page', pageMeta);
@@ -165,7 +165,7 @@ const stub = (rel, exports) => { const p = require.resolve(rel); const was = req
   check('B4 ...X-Real-IP too: 404', r.status === 404, r.status);
   r = await door({ 'x-job-portal-secret': PUSH_SECRET });
   let body = null; try { body = JSON.parse(r.text); } catch { /* */ }
-  check('B5 this machine + the secret (the portal process): the values, not cached', r.status === 200 && body && body.email && body.email.pass === FAKE.smtpPass && body.ai && body.ai.apiKey === FAKE.claudeKey && /no-store/.test(r.cache || ''), { status: r.status, cache: r.cache });
+  check('B5 this machine + the secret (the portal process): the values, not cached', r.status === 200 && body && body.email && body.email.pass === FAKE.smtpPass && !body.ai && !String(r.text).includes(FAKE.claudeKey) && /no-store/.test(r.cache || ''), { status: r.status, cache: r.cache });
 
   // the portal's side of the bridge
   const embed = await import(pathToFileURL(path.join(ROOT, 'job-portal-app', 'embed', 'teamlink-integration.mjs')).href);
