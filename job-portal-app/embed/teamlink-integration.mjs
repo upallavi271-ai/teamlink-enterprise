@@ -437,7 +437,8 @@ const APPLICATION_SQL = `
   select a.*, j.title as job_title
     from applications a
     join jobs j on j.id = a.job_id
-   where a.job_id like 'tl\\_%'`;
+   where a.job_id like 'tl\\_%'
+     and coalesce(a.import_method, '') <> 'ats_joined'`; // 'ats_joined' = a Joined mark TeamLink itself wrote (below): never handed back to it
 
 async function shapeApplication(c, row) {
   const { toCandidate } = await portal();
@@ -1714,6 +1715,48 @@ export function teamlinkFrontRouter({ root, express }) {
    * stages; an application already at that stage is left alone. No
    * notification is raised from here: the ATS owns candidate messaging.
    */
+  // JOINED IN THE ATS, SHOWN AS JOINED IN THE PORTAL (2026-12-19, "ATS lo joined ayithe portal lo joined ani chupinchali"): TeamLink sends every
+  // ATS joining as { requirementId, phone, email, joinedOn }. The portal candidate is found by the last 10 digits of the phone, else the e-mail;
+  // their application on that requirement's job is set to Joined, or made (import_method 'ats_joined', hidden from TeamLink's pull) when there is none.
+  // Nobody is created, mailed or notified; one that is Joined already is left alone.
+  r.post('/api/integrations/teamlink/candidates/joined', wrap(async (req, res) => {
+    const { withUser } = await portal();
+    const items = (Array.isArray(req.body?.items) ? req.body.items : []).slice(0, 500);
+    const digits = (v) => String(v || '').replace(/\D/g, '').slice(-10);
+    const out = { received: items.length, marked: 0, created: 0, already: 0, noCandidate: 0, noJob: 0 };
+    await withUser(SYSTEM, async (c) => {
+      const phones = [...new Set(items.map((x) => digits(x && x.phone)).filter((d) => d.length === 10))];
+      const mails = [...new Set(items.map((x) => String((x && x.email) || '').trim().toLowerCase()).filter(Boolean))];
+      const cands = (await c.query(
+        `select id, lower(email) as email, right(regexp_replace(coalesce(phone,''), '\\D', '', 'g'), 10) as ph from candidates
+          where right(regexp_replace(coalesce(phone,''), '\\D', '', 'g'), 10) = any($1) or lower(email) = any($2)`, [phones, mails])).rows;
+      const byPhone = new Map(); const byMail = new Map();
+      cands.forEach((x) => { if (x.ph && !byPhone.has(x.ph)) byPhone.set(x.ph, x.id); if (x.email && !byMail.has(x.email)) byMail.set(x.email, x.id); });
+      for (const it of items) {
+        const cid = byPhone.get(digits(it && it.phone)) || byMail.get(String((it && it.email) || '').trim().toLowerCase());
+        if (!cid) { out.noCandidate += 1; continue; }
+        const jobId = `tl_${str(it.requirementId, 60)}`;
+        const job = (await c.query('select id, recruiter_id from jobs where id = $1', [jobId])).rows[0];
+        if (!job) { out.noJob += 1; continue; }
+        const cur = (await c.query('select id, stage from applications where candidate_id = $1 and job_id = $2', [cid, jobId])).rows[0];
+        if (cur) {
+          if (cur.stage === 'joined') { out.already += 1; continue; }
+          await c.query(`select set_config('app.stage_note', $1, true)`, ['TeamLink ATS: Joined']);
+          await c.query(`update applications set stage = 'joined' where id = $1`, [cur.id]);
+          out.marked += 1;
+        } else {
+          const when = /^\d{4}-\d{2}-\d{2}/.test(String(it.joinedOn || '')) ? String(it.joinedOn).slice(0, 10) : null;
+          await c.query(`select set_config('app.stage_note', $1, true)`, ['TeamLink ATS: Joined']);
+          await c.query(
+            `insert into applications (id, job_id, candidate_id, recruiter_id, stage, source, posting_type, applied_at, applied_on, import_method)
+             values ($1, $2, $3, $4, 'joined', 'teamlink', 'job', coalesce($5::date, current_date)::timestamptz, coalesce($5::date, current_date), 'ats_joined')`,
+            [`app_atsj_${cid}_${str(it.requirementId, 60)}`.slice(0, 120), jobId, cid, job.recruiter_id || null, when]);
+          out.created += 1;
+        }
+      }
+    });
+    res.json(out);
+  }));
   r.post('/api/integrations/teamlink/applications/stages', wrap(async (req, res) => {
     const { withUser } = await portal();
     const updates = Array.isArray(req.body?.updates) ? req.body.updates.slice(0, 5000) : [];

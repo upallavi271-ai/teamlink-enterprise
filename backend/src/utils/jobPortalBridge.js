@@ -601,6 +601,38 @@ async function pullApplications(out, pullDays, fetchFn) {
         out.errors.push(`status updates not sent to the portal: ${err.message}`);
       }
     }
+    await pushJoinedToPortal(out, fetchFn);
+}
+
+// EVERY ATS JOINING SHOWN AS JOINED IN THE PORTAL (2026-12-19: "present job portal loo unna valla lo ats loo joined vallu untey joined ani chupinchali").
+// The status push above covers only applications that came through the portal. This sends each ATS joining (JOINED / HIRED) as
+// { requirementId, phone, email, joinedOn }; the portal finds the person by phone / e-mail and marks the application on that requirement Joined
+// (embed POST /candidates/joined). The first run after a restart looks back over everything, later ones over the last 60 days; the portal
+// leaves anyone already Joined alone, so repeating is harmless.
+let joinedSwept = false;
+async function pushJoinedToPortal(out, fetchFn) {
+  try {
+    const days = joinedSwept ? 60 : 3650;
+    const since = new Date(Date.now() - days * 86400000);
+    const rows = await prisma.application.findMany({
+      where: { stage: { in: ['JOINED', 'HIRED'] }, OR: [{ joinedAt: { gte: since } }, { joiningDate: { gte: since.toISOString().slice(0, 10) } }, ...(joinedSwept ? [] : [{ joinedAt: null }])] },
+      select: { requirementId: true, joiningDate: true, joinedAt: true, candidate: { select: { phone: true, email: true } } },
+    });
+    const items = rows
+      .filter((a) => a.requirementId && a.candidate && (a.candidate.phone || a.candidate.email))
+      .map((a) => ({ requirementId: a.requirementId, phone: a.candidate.phone || '', email: a.candidate.email || '', joinedOn: (a.joiningDate && String(a.joiningDate).slice(0, 10)) || (a.joinedAt ? a.joinedAt.toISOString().slice(0, 10) : null) }));
+    const sum = { marked: 0, created: 0 };
+    for (let i = 0; i < items.length; i += 300) {
+      // eslint-disable-next-line no-await-in-loop
+      const r = await fetchFn('/integrations/teamlink/candidates/joined', { method: 'POST', timeoutMs: 60000, body: { items: items.slice(i, i + 300) } });
+      sum.marked += (r && r.marked) || 0; sum.created += (r && r.created) || 0;
+    }
+    joinedSwept = true;
+    out.joinedMarked = sum.marked + sum.created;
+    if (sum.marked || sum.created) console.log(`[job-portal] ATS joinings shown as Joined in the portal: ${sum.marked} updated, ${sum.created} added`); // eslint-disable-line no-console
+  } catch (err) {
+    out.errors.push(`joinings not sent to the portal: ${err.message}`);
+  }
 }
 
 // STAGE TO THE PORTAL RIGHT AWAY (founder 2026-11-10: "stage maaragane portal lo kuda ventane maarali"). A stage change on a portal
