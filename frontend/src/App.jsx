@@ -27,6 +27,7 @@ import ClientHome from './pages/portal/ClientHome.jsx'; // the "Social posts" cl
 // (pages/careers/) are no longer routed: /careers* forwards to /jobs.
 import BRAND from './brand.js'; // NISH (IT staffing) only screens
 import ForgotPassword from './pages/ForgotPassword.jsx';
+import ClientPhoneLogin from './pages/ClientPhoneLogin.jsx';
 import NewPassword from './pages/NewPassword.jsx';
 // Super Admin "View as" (read-only): the picker and the banner on every page.
 import { ViewAsBanner } from './components/ViewAs.jsx';
@@ -214,6 +215,8 @@ export default function App() {
       <Route path="/login" element={<Login />} />
       {/* Forgot password (2026-10-12). /new-password, NOT /reset-password: that path is the Job Portal's. */}
       <Route path="/forgot-password" element={<ForgotPassword />} />
+      {/* Mobile number + code, for the digital marketing client (2026-12-19) */}
+      <Route path="/phone-login" element={<ClientPhoneLogin />} />
       <Route path="/new-password" element={<NewPassword />} />
       <Route path="/bridge" element={<CompanyBridge />} />
       {/* Vendor Portal — separate login, own top bar, no sidebar. */}

@@ -24,6 +24,7 @@ const STRICT = [
   { name: 'monitor-live', re: /^\/api\/monitoring\/live\/?$/i, methods: ['POST'], max: 60 }, // at most one every 2 seconds, from the PC itself
   { name: 'monitor-agent', re: /^\/api\/monitoring\/(activity|heartbeat|consent)\/?$/i, methods: ['POST'], max: 30 },
   { name: 'login', re: /^\/api\/auth\/login(\/choose)?\/?$/i, methods: ['POST'], max: 20, byIp: true },
+  { name: 'phone-sign-in', re: /^\/api\/auth\/phone\/(send|verify|signup)\/?$/i, methods: ['POST'], max: 20, byIp: true }, // mobile sign-in of the digital marketing client (routes/clientPhoneAuth.js has hourly limits too)
   { name: 'reset', re: /^\/api\/auth\/(forgot-password|reset-password)(\/|$)/i, methods: ['POST'], max: 10, byIp: true },
   { name: 'export', re: /(\/export([./]|$)|\/export-|\.(xlsx|csv|pdf)$|\/download-all|\/zip$)/i, methods: ['GET', 'POST'], max: 30 },
   { name: 'bulk', re: /(\/bulk[-/]|\/bulk$|\/send-all|\/broadcast|\/send-bulk|\/message-these)/i, methods: ['POST'], max: 20 },

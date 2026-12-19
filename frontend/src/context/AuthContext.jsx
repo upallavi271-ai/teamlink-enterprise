@@ -118,6 +118,19 @@ export function AuthProvider({ children }) {
     return { user: res.data.user, recoveryCodes: res.data.recoveryCodes || null, recoveryLeft: res.data.recoveryLeft, commit: () => setUser(res.data.user) };
   }
 
+  // MOBILE SIGN-IN of the digital marketing client (2026-12-19; backend routes/clientPhoneAuth.js): send / verify / signup. A right code answers with the normal session, so it is stored here;
+  // every other answer (the next step to show) goes back to the page as it is.
+  async function phoneStep(step, body) {
+    const res = await api.post(`/auth/phone/${step}`, body);
+    if (res.data && res.data.token) {
+      localStorage.setItem('tl_token', res.data.token);
+      clearKeptState();
+      setUser(res.data.user);
+      return { signedIn: true, user: res.data.user };
+    }
+    return res.data;
+  }
+
   async function chooseLogin(selectionToken, choice) {
     const res = await api.post('/auth/login/choose', { selectionToken, choice });
     // A vendor login on the same email was picked: the page signs it in through the vendor sign-in.
@@ -165,7 +178,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, chooseLogin, finishMfa, logout, endSessionWithNotice, switchWorkspace }}>
+    <AuthContext.Provider value={{ user, loading, login, chooseLogin, finishMfa, phoneStep, logout, endSessionWithNotice, switchWorkspace }}>
       {children}
     </AuthContext.Provider>
   );

@@ -137,10 +137,11 @@ async function smsConfig({ ignoreSwitch = false } = {}) {
     key: String(v[F.key] || '').trim(),
     sid: valOf(v, F.sid),
     templates: isPush
-      ? { link: valOf(v, F.pushLinkTpl), otp: valOf(v, F.pushOtpTpl), bulk: valOf(v, F.pushBulkTpl), login: valOf(v, F.pushLoginTpl) }
+      ? { link: valOf(v, F.pushLinkTpl), otp: valOf(v, F.pushOtpTpl), bulk: valOf(v, F.pushBulkTpl), login: valOf(v, F.pushLoginTpl), clientOtp: valOf(v, F.pushClientOtpTpl) }
       : { link: valOf(v, F.linkTpl), otp: valOf(v, F.otpTpl), bulk: valOf(v, F.bulkTpl) },
     otpText: isPush ? valOf(v, F.pushOtpText) : '',
     loginText: isPush ? valOf(v, F.pushLoginText) : '',
+    clientOtpText: isPush ? valOf(v, F.pushClientOtpText) : '', // the digital marketing client's mobile sign-in code (utils/clientPhoneLogin.js)
     dlrSecret: String(v[F.dlrSecret] || '').trim(),
     push: {
       url: valOf(v, F.pushUrl) || `${BASES.SMSGW}/smsapi/httpapi.jsp`,
@@ -166,7 +167,7 @@ async function smsConfig({ ignoreSwitch = false } = {}) {
       else if (!/^[A-Za-z0-9]{3,11}$/.test(out.sender)) problems.push('The SMS Push Platform Sender ID must be 3-11 letters or digits (e.g. a 6-letter DLT header).');
       if (!out.push.pe) problems.push('SMS Push Platform needs the DLT Principal Entity ID (PE ID).');
       else if (!/^\d{10,25}$/.test(out.push.pe)) problems.push('The DLT Principal Entity ID (PE ID) is a number from your DLT registration (usually 19 digits), not a template id.');
-      ['bulk', 'link', 'otp'].forEach((k) => { const t = out.templates[k]; if (t && !/^\d{6,25}$/.test(t)) problems.push(`The SMS Push Platform ${k === 'bulk' ? 'Bulk / General' : k === 'link' ? 'Agreement Link' : 'OTP'} DLT Template ID must be the approved template's number (digits only), not the message text.`); });
+      ['bulk', 'link', 'otp', 'clientOtp'].forEach((k) => { const t = out.templates[k]; if (t && !/^\d{6,25}$/.test(t)) problems.push(`The SMS Push Platform ${k === 'bulk' ? 'Bulk / General' : k === 'link' ? 'Agreement Link' : k === 'clientOtp' ? 'Client sign-in code' : 'OTP'} DLT Template ID must be the approved template's number (digits only), not the message text.`); });
       if (out.push.pe && out.push.pe === out.templates.bulk) problems.push('The PE ID and the Bulk / General DLT Template ID are the same number: the PE ID is your entity id, the template id belongs to one message.');
       if (!core.devOverride(v) && !pushHostOk(out.push.url)) problems.push('The SMS Push Platform HTTP API endpoint must be the provider\'s full public https address (for example https://web.smsgw.in/smsapi/httpapi.jsp) - not http, an IP address or an internal name.');
       const np = pushNamesProblem(out.push.names); if (np) problems.push(np);
@@ -406,7 +407,8 @@ async function sendSms({ to, kind = 'bulk', text, vars, templateId, senderId, pr
   // delivery report has ever reached us from this provider. It still needs one accepted Test SMS. It is known by naming the OTP DLT template,
   // which only utils/employeeVerification.js sendCode does. Everything automatic stays held until a delivery report is received.
   if (cfg.provider === 'SMSGW' && !proving) {
-    const ownCode = kind === 'otp' && !!templateId && templateId === cfg.templates.otp;
+    // the client's mobile sign-in code is the same kind of thing: the person presses Send and sees at once whether it arrives (2026-12-19)
+    const ownCode = kind === 'otp' && !!templateId && (templateId === cfg.templates.otp || templateId === cfg.templates.clientOtp);
     const accepted = await pushLastAccepted();
     const dlr = accepted && !ownCode ? await require('./smsPushDlrReport').dlrSeen() : null; // eslint-disable-line global-require
     if (!accepted || (!dlr && !ownCode)) {
@@ -476,8 +478,8 @@ function dltBlankProblem(text) {
 // 2026-12-05 (founder: "it shows the same {#num#}"): the text is often pasted straight from the DLT portal, which writes the variable as
 // {#num#} or {#var#}. When there is no {code} and the text has exactly ONE DLT blank, of one of those two kinds, that place is the code.
 // More than one blank is left alone: we cannot know which is which.
-function otpText(cfg, code, minutes, fallback) {
-  let t = cfg && cfg.otpText;
+function otpText(cfg, code, minutes, fallback, which = 'otpText') {
+  let t = cfg && cfg[which];
   if (t && !/\{code\}/i.test(t)) {
     const blanks = t.match(new RegExp(DLT_BLANK, 'g')) || [];
     if (blanks.length === 1 && /^\{#(num|var)#\}$/i.test(blanks[0])) t = t.replace(blanks[0], '{code}');

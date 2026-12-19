@@ -144,6 +144,7 @@ function ClientsTab({ cat, toast, onAudit }) {
         <Field label="MONTH SHOWN"><input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></Field>
         <Btn primary onClick={() => setForm(blank())}>＋ Add a client on a plan</Btn>
       </div>
+      <SignupsBox reload={loginsKey} onChanged={again} toast={toast} />
       <LoginsBox reload={loginsKey} onOpen={(p) => setPhone(p)} onList={setNoLogin} />
       {form ? (
         <Panel title="A client on a plan" style={{ marginBottom: 12 }} right={<Btn primary disabled={busy || !form.clientName.trim()} onClick={add}>Save</Btn>}>
@@ -333,6 +334,53 @@ function LoginsBox({ reload, onOpen, onList }) {
           })}
         </tbody>
       </table>
+    </Panel>
+  );
+}
+
+// NEW SIGN-UPS (2026-12-19): a new client who signed in with a mobile number and a code and filled name, business and email waits here. Nothing exists for them until an Admin approves:
+// Approve makes the AI Marketing-only company record and the "Social posts" login (an email link to set the password goes out as for Give login), and the number then signs in with a code.
+// Admin only (the box is not shown to anyone else). Routes: routes/portalLogins.js GET /phone-signups, POST /phone-signups/:id/approve | decline.
+function SignupsBox({ reload, onChanged, toast }) {
+  const [d, setD] = useState(null); const [err, setErr] = useState(''); const [hide, setHide] = useState(false); const [busy, setBusy] = useState(''); const [done, setDone] = useState(null);
+  const load = useCallback(() => api.get('/portal/logins/phone-signups').then((r) => { setD(r.data); setErr(''); })
+    .catch((e) => { if (e && e.response && e.response.status === 403) setHide(true); else setErr(errOf(e, 'The new sign-ups could not be read.')); }), []);
+  useEffect(() => { load(); }, [load, reload]);
+  if (hide) return null;
+  if (err) return <Banner tone="error">{err}</Banner>;
+  if (!d || (!d.pending.length && !done)) return null;
+  const approve = async (r) => {
+    setBusy(r.id); setDone(null);
+    try { const x = await api.post(`/portal/logins/phone-signups/${r.id}/approve`, {}); setDone(x.data); toast('Login opened'); await load(); if (onChanged) onChanged(); } catch (e) { toast(errOf(e, 'It could not be approved.')); } finally { setBusy(''); }
+  };
+  const decline = async (r) => {
+    if (!window.confirm(`Decline the sign-up of ${r.name} (${r.business})? Nothing is made for them.`)) return;
+    setBusy(r.id); setDone(null);
+    try { await api.post(`/portal/logins/phone-signups/${r.id}/decline`, {}); toast('Sign-up declined'); await load(); } catch (e) { toast(errOf(e, 'It could not be declined.')); } finally { setBusy(''); }
+  };
+  return (
+    <Panel title={`New sign-ups${d.pending.length ? ` (${d.pending.length})` : ''}`} style={{ marginBottom: 12 }}>
+      {done ? <Banner tone="ok">{done.message}</Banner> : null}
+      {d.pending.length ? (
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+          <thead><tr><th style={TH}>Business</th><th style={TH}>Name</th><th style={TH}>Mobile</th><th style={TH}>Email</th><th style={TH}>Asked</th><th style={TH} /></tr></thead>
+          <tbody>
+            {d.pending.map((r) => (
+              <tr key={r.id}>
+                <td style={TD}><b>{r.business}</b></td>
+                <td style={TD}>{r.name}</td>
+                <td style={TD}>+91 {r.mobile}</td>
+                <td style={{ ...TD, overflowWrap: 'anywhere' }}>{r.email}</td>
+                <td style={{ ...TD, fontSize: 12.5 }}>{fmtDate(r.createdAt)}</td>
+                <td style={{ ...TD, whiteSpace: 'nowrap' }}>
+                  <TinyBtn disabled={!!busy} onClick={() => approve(r)}>{busy === r.id ? 'Working…' : 'Approve'}</TinyBtn>{' '}
+                  <TinyBtn disabled={!!busy} onClick={() => decline(r)}>Decline</TinyBtn>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
     </Panel>
   );
 }

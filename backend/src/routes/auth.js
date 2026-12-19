@@ -346,6 +346,9 @@ router.use('/', require('./sessions')); // eslint-disable-line global-require
 // Two-step sign-in: the code after the password, set-up, the company rule, admin reset (routes/mfa.js).
 router.use('/mfa', require('./mfa')({ finishSignIn })); // eslint-disable-line global-require
 
+// Mobile sign-in for the digital marketing client (the "Social posts" login): a code to the mobile number, and a sign-up that waits for an Admin (routes/clientPhoneAuth.js).
+router.use('/phone', require('./clientPhoneAuth')({ finishSignIn })); // eslint-disable-line global-require
+
 // Step 2 of "Choose your account": the signed token proves the password, the person names which one in the list (choice = its position).
 router.post('/login/choose', async (req, res) => {
   const { selectionToken, choice } = req.body || {};

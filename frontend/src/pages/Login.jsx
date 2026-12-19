@@ -310,6 +310,8 @@ export default function Login() {
           {busy ? 'Signing in…' : 'Sign In'}
         </button>
         <SsoButtons />
+        {/* the digital marketing client can sign in with a mobile number and a code instead (the server lets no other login use it) */}
+        <div style={{ marginTop: 14, textAlign: 'center' }}><Link to="/phone-login" data-testid="phone-login-link">Sign in with mobile number</Link></div>
         {play ? <div style={{ marginTop: 14, textAlign: 'center' }}><Link to="/privacy/social-posts">Privacy</Link></div> : null}
       </form>
     </div>

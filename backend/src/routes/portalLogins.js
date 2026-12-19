@@ -412,6 +412,59 @@ router.post('/marketing-plan/:planId/login', wrap(async (req, res) => {
   });
 }));
 
+// ---- AI Marketing > Client plans > "New sign-ups" (2026-12-19) --------------------------------------------------------------------------------------------------
+//   GET  /phone-signups                   the people who signed up with their mobile number (routes/clientPhoneAuth.js) and wait: { pending, recent }
+//   POST /phone-signups/:id/approve       makes the AI Marketing-only company record and the "Social posts" login (email invite as for Give login); the number then signs in with a code
+//   POST /phone-signups/:id/decline       { note? }  nothing is made; the number is told TeamLink could not open a login
+// Admin only (the same right as the Client logins box). Nothing exists for a sign-up until an Admin approves it.
+const PS = require('../utils/clientPhoneLogin');
+router.get('/phone-signups', wrap(async (req, res) => {
+  const base = await baseRights(req.user);
+  if (!base.approve) return res.status(403).json({ error: 'Only the Admin can see the new sign-ups.' });
+  return res.json(await PS.listSignups());
+}));
+router.post('/phone-signups/:id/approve', wrap(async (req, res) => {
+  const u = req.user;
+  const base = await baseRights(u);
+  if (!base.approve) return res.status(403).json({ error: 'Only the Admin can approve a sign-up.' });
+  const row = await PS.getSignup(req.params.id);
+  if (!row) return res.status(404).json({ error: 'Sign-up not found.' });
+  if (row.status !== 'Pending') return res.status(409).json({ error: `This sign-up is already ${String(row.status).toLowerCase()}.` });
+  const email = norm(row.email);
+  const caps = T.normalise(T.PRESET_CAPS.MARKETING);
+  // every rule of Give login (a valid email nobody else has) BEFORE a company record is made, so a refusal never leaves an empty record behind
+  const no = await whyNot({ client: { id: '', agreementStatus: 'DRAFT' }, email, caps, forRequest: false });
+  if (no) return res.status(409).json({ error: no });
+  const clash = await PS.numberTaken(row.mobile);
+  if (clash) return res.status(409).json({ error: `This mobile number is already the contact number of ${clash.name}.` });
+  // an AI Marketing-only record: hidden from ATS (marketingOnly), no ATS client ID, no agreement; the mobile number is its contact number, which is what the code sign-in looks for
+  const client = await prisma.client.create({
+    data: { name: String(row.business).trim(), marketingOnly: true, contactName: row.name, contactPhone: row.mobile, contactEmail: email, agreementStatus: 'DRAFT' },
+  });
+  // the first words of this line are what the migration 20261125160000 looks for to flag records made before the column existed: keep them
+  await logAudit({ userId: u.id, actorName: u.name, action: 'Client created', entity: 'Client', entityId: client.id, toValue: 'Made from AI Marketing > Client plans > New sign-ups for a client login (digital marketing only: not an ATS client)' });
+  const out = await addDirect({ client, u, name: row.name, email, caps, reason: `From a mobile sign-up (${row.business})`, req });
+  await PS.decide(row.id, 'Approved', u, { clientId: client.id, userId: out.user.id });
+  await logAudit({ userId: u.id, actorName: u.name, action: 'Omni-Channel AI Marketing: mobile sign-up approved', entity: 'MkPhoneSignup', entityId: row.id, toValue: `${row.business}: ${email}` });
+  return res.status(201).json({
+    approved: true, client: { id: client.id, name: client.name },
+    message: `Login opened for ${row.name} (${row.business}). They sign in with the mobile number ${row.mobile} and a code. ${out.invite.message}`,
+    link: out.invite.link,
+  });
+}));
+router.post('/phone-signups/:id/decline', wrap(async (req, res) => {
+  const u = req.user;
+  const base = await baseRights(u);
+  if (!base.approve) return res.status(403).json({ error: 'Only the Admin can decline a sign-up.' });
+  const row = await PS.getSignup(req.params.id);
+  if (!row) return res.status(404).json({ error: 'Sign-up not found.' });
+  if (row.status !== 'Pending') return res.status(409).json({ error: `This sign-up is already ${String(row.status).toLowerCase()}.` });
+  const note = String((req.body || {}).note || '').trim().slice(0, 300);
+  await PS.decide(row.id, 'Declined', u, { note });
+  await logAudit({ userId: u.id, actorName: u.name, action: 'Omni-Channel AI Marketing: mobile sign-up declined', entity: 'MkPhoneSignup', entityId: row.id, toValue: row.business, reason: note || undefined });
+  return res.json({ declined: true });
+}));
+
 // ---- AI Marketing > Client plans > "Client logins" box (2026-12-08) ------------------------------------------------------------------------------------------------------
 //   GET  /marketing-plans/logins          every client on a plan in this login's area: its plan state, the logins of its AI Marketing-only company record (state, last sign-in) and the counts
 // Why: the logins could be seen only one client at a time (the Client login button); with many clients the team needs "how many are using it" in one place. Read only: nothing is sent
