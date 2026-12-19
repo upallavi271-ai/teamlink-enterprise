@@ -44,7 +44,8 @@ router.post('/launch', async (req, res) => {
   if (['ADMIN', 'SUPER_ADMIN'].includes(sso.portalRoleOf(req.user))) {
     await require('../utils/jobPortalRecruiters').ensureAdminsQuietly({ users: [{ name: req.user.name, email: String(req.user.email).trim().toLowerCase(), role: req.user.role }] }); // eslint-disable-line global-require
   }
-  if (sso.portalRoleOf(req.user) === 'RECRUITER' && (String(req.user.role).toUpperCase() === 'BDE' || String(req.user.atsRole || '').toUpperCase() === 'BDE')) {
+  const isBdeDesk = String(req.user.role).toUpperCase() === 'BDE' || String(req.user.atsRole || '').toUpperCase() === 'BDE' || String(req.user.atsDepartment || '').toUpperCase() === 'BDE';
+  if (sso.portalRoleOf(req.user) === 'RECRUITER' && isBdeDesk) {
     await require('../utils/jobPortalRecruiters').ensureBdesQuietly({ users: [{ name: req.user.name, email: String(req.user.email).trim().toLowerCase()}] }); // eslint-disable-line global-require
   }
   await logAudit({ userId: req.user.id, actorName: req.user.name, action: 'Opened the Job Portal (signed in from TeamLink)', entity: 'JobPortal' }).catch(() => {});

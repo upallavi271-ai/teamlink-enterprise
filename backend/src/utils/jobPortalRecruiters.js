@@ -161,7 +161,7 @@ function ensureAdminsQuietly(opts = {}) {
 // BDE, title Business Development Executive). A portal login of the old BDE kind on the same address (the portal never had screens for it)
 // is set aside - renamed, not deleted - and replaced (replaceBde). users = one login only (launch).
 async function bdes() {
-  const rows = await prisma.user.findMany({ where: { OR: [{ role: 'BDE' }, { atsRole: 'BDE' }] }, select: { name: true, email: true, status: true, employee: { select: { employeeCode: true } } } });
+  const rows = await prisma.user.findMany({ where: { OR: [{ role: 'BDE' }, { atsRole: 'BDE' }, { atsDepartment: 'BDE' }, { employee: { department: 'BDE' } }] }, select: { name: true, email: true, status: true, employee: { select: { employeeCode: true } } } });
   return rows.filter((u) => String(u.status || 'Active') === 'Active' && emailOf(u)).map((u) => ({ name: u.name, email: emailOf(u), employeeId: (u.employee && u.employee.employeeCode) || undefined }));
 }
 async function ensureBdes({ apply = false, users = null } = {}) {
