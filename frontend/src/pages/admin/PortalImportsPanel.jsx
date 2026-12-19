@@ -20,7 +20,7 @@ export default function PortalImportsPanel() {
     <div className="card" style={{ marginTop: 16 }}>
       <div className="row-actions" style={{ alignItems: 'center' }}>
         <h3 style={{ margin: 0 }}>Job Portal imports: who imported how much</h3>
-        <span className="small-muted">{d ? `${total} imported candidates across ${(d.recruiters || []).filter((r) => r.candidates || r.files).length} recruiters${d.withoutOwner ? `, ${d.withoutOwner} with no owner` : ''}` : ''}</span>
+        <span className="small-muted">{d ? `${total} imported candidates across ${(d.recruiters || []).filter((r) => r.candidates || r.files).length} recruiters and BDEs${d.withoutOwner ? `, ${d.withoutOwner} with no owner` : ''}` : ''}</span>
         <input className="input" style={{ marginLeft: 'auto', maxWidth: 220 }} placeholder="Find a recruiter…" value={q} onChange={(e) => setQ(e.target.value)} />
         <button type="button" className="btn btn-sm btn-ghost" onClick={load}>Refresh</button>
       </div>

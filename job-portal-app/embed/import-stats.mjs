@@ -19,11 +19,32 @@ export async function importSummary(withUser, SYSTEM) {
                select coalesce(x.source, 'Unknown') as src, count(*)::int as n from candidates x
                 where x.owner_recruiter_id = r.id and candidate_is_imported(x.id) group by 1) s) as by_source
        from recruiters r order by 4 desc, r.name`)).rows);
+  // BDE logins import too (2026-12-19): the portal records their uploads by login (candidate_imports.imported_by), not by recruiter, so they are
+  // counted from that, from the first import on. A candidate belongs to the BDE whose upload created it.
+  const bdes = await withUser(SYSTEM, async (c) => (await c.query(
+    `select b.id, b.name,
+            (select count(*)::int from candidates x join candidate_imports i on i.id = x.import_id
+              where i.imported_by = b.user_id and x.owner_recruiter_id is null and candidate_is_imported(x.id)) as candidates,
+            (select count(*)::int from candidate_imports i where i.imported_by = b.user_id) as files,
+            (select coalesce(sum(i.total_rows),0)::int from candidate_imports i where i.imported_by = b.user_id) as rows_read,
+            (select coalesce(sum(i.created_count),0)::int from candidate_imports i where i.imported_by = b.user_id) as created,
+            (select coalesce(sum(i.merged_count),0)::int from candidate_imports i where i.imported_by = b.user_id) as merged,
+            (select coalesce(sum(i.skipped_count),0)::int from candidate_imports i where i.imported_by = b.user_id) as skipped,
+            (select max(i.created_at) from candidate_imports i where i.imported_by = b.user_id) as last_import,
+            (select coalesce(jsonb_object_agg(s.src, s.n), '{}'::jsonb) from (
+               select coalesce(x.source, 'Unknown') as src, count(*)::int as n from candidates x join candidate_imports i on i.id = x.import_id
+                where i.imported_by = b.user_id and x.owner_recruiter_id is null and candidate_is_imported(x.id) group by 1) s) as by_source
+       from bde_users b`)).rows);
   const loose = await withUser(SYSTEM, async (c) => (await c.query(
-    `select count(*)::int as n from candidates x where x.owner_recruiter_id is null and candidate_is_imported(x.id)`)).rows[0]);
+    `select count(*)::int as n from candidates x
+      where x.owner_recruiter_id is null and candidate_is_imported(x.id)
+        and not exists (select 1 from candidate_imports i join bde_users b on b.user_id = i.imported_by where i.id = x.import_id)`)).rows[0]);
+  const all = rows.map((r) => ({ ...r, department: r.department || '' }))
+    .concat(bdes.map((r) => ({ ...r, department: 'BDE' })))
+    .sort((x, y) => y.candidates - x.candidates || String(x.name).localeCompare(String(y.name)));
   return {
-    recruiters: rows.map((r) => ({
-      id: r.id, name: r.name, department: r.department || '', candidates: r.candidates, files: r.files, rowsRead: r.rows_read, created: r.created,
+    recruiters: all.map((r) => ({
+      id: r.id, name: r.name, department: r.department, candidates: r.candidates, files: r.files, rowsRead: r.rows_read, created: r.created,
       merged: r.merged, skipped: r.skipped, lastImport: r.last_import, bySource: r.by_source || {},
     })),
     withoutOwner: loose ? loose.n : 0,
@@ -40,7 +61,10 @@ export function tagImportedBy(withUser, SYSTEM) {
       const ids = list.map((c) => c && c.id).filter(Boolean).slice(0, 500);
       withUser(SYSTEM, async (c) => (await c.query(
         `select x.id, r.name from candidates x join recruiters r on r.id = x.owner_recruiter_id
-          where x.id = any($1) and candidate_is_imported(x.id)`, [ids])).rows)
+          where x.id = any($1) and candidate_is_imported(x.id)
+         union all
+         select x.id, b.name from candidates x join candidate_imports i on i.id = x.import_id join bde_users b on b.user_id = i.imported_by
+          where x.id = any($1) and x.owner_recruiter_id is null and candidate_is_imported(x.id)`, [ids])).rows)
         .then((rows) => {
           const by = new Map(rows.map((r) => [r.id, r.name]));
           list.forEach((c) => {

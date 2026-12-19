@@ -24,7 +24,15 @@ test('the summary maps one row per recruiter', async () => {
   let n = 0;
   const withUser = async (_s, fn) => fn({ query: async () => (++n === 1
     ? { rows: [{ id: 'r1', name: 'Ravi', department: 'Medical', candidates: 12, files: 2, rows_read: 20, created: 10, merged: 2, skipped: 8, last_import: '2026-11-19', by_source: { 'Bulk Import': 12 } }] }
-    : { rows: [{ n: 3 }] }) });
+    : n === 2 ? { rows: [] } : { rows: [{ n: 3 }] }) });
   const out = await importSummary(withUser, {});
   assert.equal(out.recruiters.length, 1); assert.equal(out.recruiters[0].candidates, 12); assert.equal(out.recruiters[0].bySource['Bulk Import'], 12); assert.equal(out.withoutOwner, 3);
+});
+test('BDE logins are listed with their imports, labelled BDE', async () => {
+  let n = 0;
+  const withUser = async (_s, fn) => fn({ query: async () => (++n === 1 ? { rows: [] }
+    : n === 2 ? { rows: [{ id: 'bde1', name: 'Kiran', candidates: 40, files: 3, rows_read: 60, created: 40, merged: 5, skipped: 15, last_import: '2026-12-01', by_source: { 'Bulk Import': 40 } }] }
+    : { rows: [{ n: 0 }] }) });
+  const out = await importSummary(withUser, {});
+  assert.equal(out.recruiters.length, 1); assert.equal(out.recruiters[0].name, 'Kiran'); assert.equal(out.recruiters[0].department, 'BDE'); assert.equal(out.recruiters[0].candidates, 40);
 });
