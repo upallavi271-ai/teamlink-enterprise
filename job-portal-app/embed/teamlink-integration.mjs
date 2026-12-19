@@ -792,6 +792,30 @@ export function teamlinkFrontRouter({ root, express }) {
     if (!out.ok) return res.status(502).json({ error: 'TeamLink did not answer' });
     return res.json(await out.json());
   }));
+  // ROWS AN IMPORT DID NOT SAVE (2026-12-19): who uploaded which file, which row, the first cells of it and why it was left out. Portal admins only.
+  //   GET /api/teamlink/import-skipped            -> { total, rows: [...] }      GET /api/teamlink/import-skipped?format=csv -> a CSV to download
+  r.get('/api/teamlink/import-skipped', wrap(async (req, res) => {
+    const auth = await import(pathToFileURL(join(ROOT, 'api', 'src', 'auth.js')).href);
+    const cookieParser = createRequire(join(ROOT, 'api', 'package.json'))('cookie-parser');
+    const guard = [cookieParser(), auth.attachSession(), auth.requireAuth(), auth.requireRole('admin')];
+    for (const mw of guard) {
+      const err = await new Promise((done) => mw(req, res, done));
+      if (err) return res.status(err.status || 401).json({ error: err.message });
+    }
+    const { withUser } = await portal();
+    const files = await withUser(SYSTEM, async (c) => (await c.query(
+      `select i.id, i.filename, i.created_at, i.skipped_count, i.skipped_rows, coalesce(r.name, u.name, '') as by_whom
+         from candidate_imports i left join recruiters r on r.id = i.recruiter_id left join users u on u.id = i.imported_by
+        where i.skipped_rows is not null and jsonb_array_length(i.skipped_rows) > 0 order by i.created_at desc limit 200`)).rows);
+    const rows = [];
+    for (const f of files) for (const x of (f.skipped_rows || [])) rows.push({ file: f.filename, by: f.by_whom, on: f.created_at, line: x.line, name: x.name || '', reason: x.reason || '', cells: (x.raw || []).join(' | ') });
+    if (String(req.query.format || '') === 'csv') {
+      const q = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+      res.set('Content-Type', 'text/csv; charset=utf-8'); res.set('Content-Disposition', 'attachment; filename="import-skipped-rows.csv"');
+      return res.send(['file,uploaded by,uploaded on,line,name,reason,first cells'].concat(rows.map((x) => [x.file, x.by, x.on, x.line, x.name, x.reason, x.cells].map(q).join(','))).join('\n'));
+    }
+    return res.json({ total: rows.length, rows: rows.slice(0, 2000) });
+  }));
   r.get('/tl-addon/app-selection.js', (_req, res) => {
     res.set('Content-Type', 'application/javascript; charset=utf-8');
     res.set('Cache-Control', 'no-cache');
@@ -1765,6 +1789,17 @@ export function teamlinkFrontRouter({ root, express }) {
             where right(regexp_replace(coalesce(phone,''), '\\D', '', 'g'), 10) = any($1) or lower(email) = any($2)`, [phones, mails])).rows;
         const seenPh = new Set(have.map((h) => h.ph).filter(Boolean));
         const seenMail = new Set(have.map((h) => h.email).filter(Boolean));
+        // THE CANDIDATE NUMBER (TL-CAN-000123) comes from a counter. If that counter is behind the highest number already given out, every new
+        // candidate fails with a duplicate: bring it up to the highest first (only moves forward, once).
+        if (!dryRun) {
+          const hi = Number((await c.query(`select coalesce(max(substring(candidate_code from 9)::int), 0) as m from candidates where candidate_code ~ '^TL-CAN-[0-9]+$'`)).rows[0].m) || 0;
+          let at = Number((await c.query(`select split_part(next_candidate_code(), '-', 3)::int as n`)).rows[0].n) || 0;
+          out.counter = { was: at, highest: hi };
+          for (let k = 0; at <= hi && k < 60000; k += 1) {
+            // eslint-disable-next-line no-await-in-loop
+            at = Number((await c.query(`select split_part(next_candidate_code(), '-', 3)::int as n`)).rows[0].n) || at + 1;
+          }
+        }
         for (const i of items) {
           if ((i.phone && seenPh.has(i.phone)) || (i.email && seenMail.has(i.email))) { out.alreadyThere += 1; continue; }
           if (i.phone) seenPh.add(i.phone);
