@@ -491,7 +491,12 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     return done();
   }
   if (key === 'resume') {
-    say({ en: 'Sure. Send your resume here whenever it is ready. If you cannot use WhatsApp for it, tell me your email.', te: 'Sare andi. Resume ready ayyaka ikkade pampandi.' });
+    // never the same line twice (master instructions): the first time it is asked, the second time the team is promised, then only short thanks
+    s.resumeNudge = (s.resumeNudge || 0) + 1;
+    if (NO.test(t)) say({ en: 'No problem. You can share your resume here whenever you are ready.', te: 'Parledu andi. Ready ayinappudu resume ikkade pampandi.' });
+    else if (s.resumeNudge === 1) say({ en: 'Sure. Please send your resume here whenever it is ready, or tell me your email.', te: 'Sare andi. Resume ready ayyaka ikkade pampandi, leda mee email cheppandi.' });
+    else if (s.resumeNudge === 2) say({ en: 'Noted. Our recruitment team will follow up on your resume.', te: 'Note chesanu andi. Maa recruitment team mee resume gurinchi follow up chestundi.' });
+    else say({ en: 'Thank you. Our recruitment team will take it from here.', te: 'Thanks andi. Maa recruitment team munduku teesukeltundi.' });
     tell('INT - Resume Awaited');
     return done();
   }
