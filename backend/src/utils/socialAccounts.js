@@ -77,6 +77,22 @@ async function list() {
   return out;
 }
 
+// Google revoked the YouTube sign-in (found when TeamLink hands the channel to Omni-Channel): the default channel says
+// "Needs reconnect" instead of "Connected". Connecting YouTube again (upsert) puts it back to Connected.
+async function markYoutubeRevoked(words) {
+  const all = await readAll();
+  let changed = false;
+  for (const a of all) {
+    if (a.platform === 'youtube' && a.isDefault && a.status !== 'Removed' && a.status !== 'Needs reconnect') {
+      a.status = 'Needs reconnect';
+      a.error = `Google revoked this YouTube sign-in${words ? ` (${String(words).slice(0, 120)})` : ''}. Press Connect YouTube channel again.`;
+      changed = true;
+    }
+  }
+  if (changed) await writeAll(all);
+  return changed;
+}
+
 function upsert(all, acc, token, user) {
   const i = all.findIndex((a) => a.platform === acc.platform && a.externalId === acc.externalId);
   const base = i >= 0 ? all[i] : { id: crypto.randomUUID(), isDefault: false, connectedAt: new Date().toISOString() };
@@ -359,5 +375,5 @@ async function setNumbers(user, id, { numberIds, withInstagram = true } = {}) {
   return { ok: true, account: shape(acc), numberIds: picked, labels, changed: changed.map((t) => ({ id: t.id, platform: t.platform, name: t.name })), alsoInstagram: targets.length - 1 };
 }
 
-module.exports = { addX, defaultXKeys, defaultLinkedin, defaultYoutube, edit, list, addFacebookPages, refreshInstagram, addThreads, addLinkedin, addYoutube, tokenOf, setDefault, remove, writeThreadsChannel, readAll, withToken, setDepartments, setNumbers, PLATFORMS,
+module.exports = { markYoutubeRevoked, addX, defaultXKeys, defaultLinkedin, defaultYoutube, edit, list, addFacebookPages, refreshInstagram, addThreads, addLinkedin, addYoutube, tokenOf, setDefault, remove, writeThreadsChannel, readAll, withToken, setDepartments, setNumbers, PLATFORMS,
   writeAll, instagramOf }; // + the client's own accounts (marketing/clientSocial.js, 2026-12-08)

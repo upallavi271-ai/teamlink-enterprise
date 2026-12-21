@@ -448,6 +448,9 @@ async function sync({ force = false, why = 'manual', by = null } = {}) {
       // Omni-Channel (expired / logged out / invalid), TeamLink's own WhatsApp card must not keep saying "Connected".
       const waDead = result.workspaces.map((w) => w.channels.whatsapp).find((c) => c && c.state === 'failed' && TOKEN_DEAD.test(c.words || ''));
       if (waDead) await markWhatsappTokenRejected(waDead.words);
+      // Google revoked the YouTube sign-in: TeamLink's YouTube row must say "Needs reconnect", not "Connected"
+      const ytDead = result.workspaces.map((w) => w.channels.youtube).find((c) => c && c.state === 'failed' && /revoked/i.test(c.words || ''));
+      if (ytDead) await require('./socialAccounts').markYoutubeRevoked(ytDead.words).catch(() => {}); // eslint-disable-line global-require
       result.ok = !bad.length;
       result.words = bad.length ? `Not everything reached Omni-Channel: ${bad.join(' | ')}` : 'Omni-Channel uses the same Email, SMS, WhatsApp, Facebook, Instagram, Threads, RCS, X, LinkedIn and YouTube as TeamLink.';
     } catch (err) {
