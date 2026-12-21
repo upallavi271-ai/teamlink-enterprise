@@ -424,7 +424,39 @@ async function askMarketing(conv, cfg, input) {
   return { ctx, calls, reply, marketing: true };
 }
 
+// Manufacturing campaign YES (founder 2026-12-21): the name / fresher-or-experienced / salary / resume questions (omniwa/mfgFlow.js), the way the Education chat asks them.
+// A question from the candidate in between is answered by the ordinary path and the owed question is added to that answer.
 async function askModel(conv, cfg, input) {
+  const mem = JSON.parse(conv.collected || '{}');
+  let owed = '';
+  if (!(await Cfg.isMarketingNumber(conv.numberId).catch(() => false)) && !(await require('./education').isEducationNumber(conv.numberId).catch(() => false))) { // eslint-disable-line global-require
+    const Mfg = require('./mfgFlow'); // eslint-disable-line global-require
+    let on = !!(mem.mfg && (mem.mfg.key || mem.mfg.done));
+    let sent = null;
+    if (!on && Mfg.starts(input) && !mem.intakeOn && !mem.intakeDone && conv.campaignId) {
+      sent = await T.sentBodies(conv).catch(() => []);
+      const job = await T.jobFacts(conv.requirementId).catch(() => ({ available: false }));
+      on = Mfg.isManufacturing({ department: job.department, campaignName: conv.campaignName, sent });
+    }
+    if (on) {
+      const step = Mfg.turn(input, mem.mfg, conv.campaignId);
+      if (step) {
+        const ctx = { links: [], handoff: step.handoff || null, notInterested: !!step.notInterested, facts: [] };
+        const calls = [];
+        conv.collected = JSON.stringify({ ...mem, mfg: step.state, intakeOn: false, intakeDone: true }); // the old interview-date questions never start in this chat
+        await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
+        if (step.interested) await T.run('save_candidate_data', { interested: true }, conv, ctx);
+        return { ctx, calls, reply: step.reply, written: true };
+      }
+      owed = Mfg.again(mem.mfg);
+    }
+  }
+  const got = await askModelOrdinary(conv, cfg, input);
+  if (owed && got && !got.again && got.reply) got.again = owed;
+  return got;
+}
+
+async function askModelOrdinary(conv, cfg, input) {
   if (await Cfg.isMarketingNumber(conv.numberId).catch(() => false)) return askMarketing(conv, cfg, input);
   // Education numbers: only what was asked, from the job description and the education script (omniwa/education.js, founder 2026-12-01)
   const Edu = require('./education'); // eslint-disable-line global-require
