@@ -45,10 +45,14 @@ function num(value, fallback) {
 // bill reading, the job portal, the AI meeting) is told "not configured" and uses its own fallback (the script, the fixed
 // rules, the free fast AI, the local model). To let one more feature use Claude later, add its purpose here and pass it.
 //   assistant / agent  the two tabs of the AI panel (utils/ai.js: opts.surface)
+//   omni               the Omni-Channel WhatsApp AI bot (omniwa/agent.js; founder 2026-12-21: "connect the agent to the Omni-Channel AI bot too,
+//                      token based, and Ollama as the backup when the tokens run out"). It has its own model and its own monthly token limit.
 //   app                the server's own provider when AI_PROVIDER=claude is set in backend/.env
 //   status / test      the status dot and the Integrations "Test" button (no conversation, no user data)
-const CLAUDE_PURPOSES = new Set(['assistant', 'agent', 'app', 'status', 'test']);
-const RESERVED = 'Claude is reserved for the AI Assistant and the AI Agent.';
+const CLAUDE_PURPOSES = new Set(['assistant', 'agent', 'omni', 'app', 'status', 'test']);
+const RESERVED = 'Claude is reserved for the AI Assistant, the AI Agent and the Omni-Channel AI bot.';
+// The Omni-Channel bot answers many short WhatsApp messages a day, so unless the card says otherwise it uses the cheaper Sonnet model, not the Assistant's.
+const DEFAULT_OMNI_MODEL = 'claude-sonnet-5-5';
 const claudeAllowedFor = (purpose) => CLAUDE_PURPOSES.has(purpose);
 
 // --- Configuration ---------------------------------------------------------
@@ -82,9 +86,13 @@ async function agentConfig(purpose) {
   }
   if (cfg.row && !cfg.row.enabled) problems.push('The channel is switched off.');
   else if (cfg.row && !cfg.connected) problems.push('The channel is disconnected — reconnect it in Administration → Integrations.');
+  const model = String(values.Model || '').trim() || DEFAULT_MODEL;
   return {
     apiKey,
-    model: String(values.Model || '').trim() || DEFAULT_MODEL,
+    model: purpose === 'omni' ? (String(values['Omni bot model'] || '').trim() || DEFAULT_OMNI_MODEL) : model,
+    // monthly limits in tokens (in + out), 0 = no limit: one for all Claude use, one for the Omni-Channel bot alone (utils/ai.js claudeBlocker)
+    tokenLimit: Math.floor(num(values['Monthly token limit (all Claude use)'], 0)),
+    omniTokenLimit: Math.floor(num(values['Monthly token limit (Omni bot)'], 0)),
     maxTokens: Math.min(num(values['Max answer tokens'], DEFAULT_MAX_TOKENS), 4000),
     perHour: Math.min(num(values['Questions per user per hour'], DEFAULT_PER_HOUR), 200),
     configured: problems.length === 0,

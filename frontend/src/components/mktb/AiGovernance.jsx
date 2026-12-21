@@ -75,7 +75,7 @@ const fmt = (n) => Number(n || 0).toLocaleString('en-IN');
 // reported for each answer, an estimate in US$ from the published prices, and how often the local model answered instead.
 // 2026-12-21 (founder: "where it is used and who uses it"): the same figures by feature (Ask / Do), by person and by day. A person's name opens
 // their calls in the log below.
-const shortFeature = (k) => (k === 'AI Assistant (Ask)' ? 'Ask' : k === 'AI Agent (Do)' ? 'Do' : k);
+const shortFeature = (k) => (k === 'AI Assistant (Ask)' ? 'Ask' : k === 'AI Agent (Do)' ? 'Do' : k === 'Omni-Channel AI bot' ? 'Omni bot' : k);
 const usd = (v, unpriced) => (unpriced && !v ? 'no price' : `US$${Number(v || 0).toFixed(2)}`);
 function ClaudeUsage({ c, person, onPerson }) {
   if (!c) return null;
@@ -126,14 +126,17 @@ function ClaudeUsage({ c, person, onPerson }) {
 
 function ClaudeTotals({ c }) {
   return (
-    <Card title={`Claude this month: ${fmt(c.calls)} calls · ${fmt(c.inTokens)} tokens in · ${fmt(c.outTokens)} tokens out`} testid="mkb-claude-usage" note="Counted from Claude's own replies (only the AI Assistant and the AI Agent use Claude). The dollar figure is an estimate from Anthropic's published prices. The exact credit balance is only in the Claude Console (Billing): Anthropic does not let TeamLink read it. Months here are calendar months; your plan's credits follow their own billing date.">
+    <Card title={`Claude this month: ${fmt(c.calls)} calls · ${fmt(c.inTokens)} tokens in · ${fmt(c.outTokens)} tokens out`} testid="mkb-claude-usage" note="Counted from Claude's own replies (only the AI Assistant, the AI Agent and the Omni-Channel AI bot use Claude). The dollar figure is an estimate from Anthropic's published prices. The exact credit balance is only in the Claude Console (Billing): Anthropic does not let TeamLink read it. Months here are calendar months; your plan's credits follow their own billing date.">
       <Chips items={[
         { key: 'usd', label: 'Estimated cost', value: `US$${c.estUsd.toFixed(2)}${c.unpriced ? ' (a model without a price is not counted)' : ''}` },
         ...(c.credits ? [{ key: 'cr', label: 'Of the monthly credits', value: `US$${c.credits} · about ${c.usedPercent}% used` }] : []),
-        { key: 'loc', label: 'Answered by the local model instead', value: String(c.localInstead) },
+        { key: 'loc', label: 'Answered by the backup instead', value: String(c.localInstead) },
+        { key: 'tl', label: 'Monthly token limit (all Claude use)', value: c.tokenLimit ? `${fmt(c.tokensUsed)} of ${fmt(c.tokenLimit)} used (${c.tokenLimitPercent}%)` : `none set · ${fmt(c.tokensUsed)} used` },
+        { key: 'ol', label: 'Monthly token limit (Omni bot)', value: c.omniTokenLimit ? `${fmt(c.omniTokensUsed)} of ${fmt(c.omniTokenLimit)} used (${c.omniTokenLimitPercent}%)` : `none set · ${fmt(c.omniTokensUsed)} used` },
       ]} />
+      <div className="small-muted">The limits are set on Administration → Integrations → AI Assistant (Anthropic Claude). When one is used up, the backup answers until the next month; raise or clear it there.</div>
       {c.models.length > 0 && <ul className="mkb-list">{c.models.map((m) => <li key={m.model}><span>{m.model}</span><span className="small-muted">{`${fmt(m.calls)} calls · ${fmt(m.inTokens)} in / ${fmt(m.outTokens)} out${m.estUsd != null ? ` · about US$${m.estUsd.toFixed(2)}` : ' · no price known'}`}</span></li>)}</ul>}
-      {c.lastLocalInstead && <div className="small-muted">{`Last time the local model answered instead: ${when(c.lastLocalInstead.at)} - ${c.lastLocalInstead.why}`}</div>}
+      {c.lastLocalInstead && <div className="small-muted">{`Last time the backup answered instead: ${when(c.lastLocalInstead.at)} - ${c.lastLocalInstead.why}`}</div>}
       {!c.calls && <Empty>No Claude calls yet this month.</Empty>}
     </Card>
   );

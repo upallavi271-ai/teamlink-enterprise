@@ -166,7 +166,7 @@ router.get('/stream', (req, res) => {
 // ---- Admin ------------------------------------------------------------------------------------------------------------------------------------------
 router.get('/settings', adminOnly, wrap(async (req, res) => {
   const ai = require('../utils/ai'); // eslint-disable-line global-require
-  res.json({ config: await Cfg.read(), model: await ai.checkStatus().catch(() => null), reminder: await require('../omniwa/silentRemind').read() }); // eslint-disable-line global-require
+  res.json({ config: await Cfg.read(), model: await ai.checkStatus().catch(() => null), claude: await ai.claudeInfo('omni').catch(() => null), reminder: await require('../omniwa/silentRemind').read() }); // eslint-disable-line global-require
 }));
 router.put('/settings', adminOnly, wrap(async (req, res) => {
   const before = await Cfg.read();

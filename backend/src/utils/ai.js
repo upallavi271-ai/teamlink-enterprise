@@ -370,24 +370,36 @@ function refuseWhileViewingAs() {
 // fallback go to Claude only; the local model ignores them.
 const useClaude = (opts = {}) => (opts.provider === 'claude' ? true : (opts.provider === 'ollama' ? false : provider() === 'claude'));
 
-// ONLY THE AI ASSISTANT (Ask) AND THE AI AGENT (Do) USE CLAUDE (founder 2026-12-19: "not for AI calling, not for anything else"). Their calls say
-// opts.surface = 'assistant' | 'agent'. While Claude is ready (key saved, channel on, key not refused, credits left) they go to Claude; when it is
-// not, they use the server's own provider (the local model) instead of an error. Every other call keeps the server's own provider, and an explicit
-// opts.provider = 'claude' from a feature that is not one of these two is refused (utils/aiAgent.js CLAUDE_PURPOSES).
-// AI_ASSISTANT_CLAUDE=off in backend/.env puts the two back on the server's own provider.
-const CLAUDE_SURFACES = ['assistant', 'agent'];
+// ONLY THE AI ASSISTANT (Ask), THE AI AGENT (Do) AND THE OMNI-CHANNEL AI BOT USE CLAUDE (founder 2026-12-19: "not for AI calling, not for anything else";
+// 2026-12-21: "connect the Omni-Channel AI bot too"). Their calls say opts.surface = 'assistant' | 'agent' | 'omni'. While Claude is ready (key saved, channel
+// on, key not refused, credits left, monthly token limit not used up) they go to Claude; when it is not, they use the backup instead of an error: the server's
+// own provider (the local model), or for the Omni bot opts.localFallback (the free fast AI first, then the local model - the way it answered before).
+// Every other call keeps the server's own provider, and an explicit opts.provider = 'claude' from a feature that is not one of these is refused
+// (utils/aiAgent.js CLAUDE_PURPOSES). AI_ASSISTANT_CLAUDE=off in backend/.env puts them back on the server's own provider.
+const CLAUDE_SURFACES = ['assistant', 'agent', 'omni'];
 const isSurface = (s) => CLAUDE_SURFACES.includes(s);
 const purposeOf = (opts) => (isSurface(opts.surface) ? opts.surface : (opts.provider === 'claude' ? 'other' : 'app'));
 const assistantClaudeOff = () => /^(0|off|false|no)$/i.test(String(process.env.AI_ASSISTANT_CLAUDE || ''));
-// null = Claude is ready for this surface; otherwise { why, quiet }: the plain reason it is not (no key, channel off, key refused, no credits left).
-// quiet = Claude was never set up on this site, so using the local model is the normal state and is not recorded as "instead of Claude".
+const inr = (n) => Number(n || 0).toLocaleString('en-IN');
+// null = Claude is ready for this surface; otherwise { why, quiet }: the plain reason it is not (no key, channel off, key refused, no credits left,
+// the monthly token limit used up). quiet = Claude was never set up on this site, so the backup is the normal state and is not recorded as "instead of Claude".
 async function claudeBlocker(surface) {
-  if (TEST && TEST.claude) return null;
-  let cfg;
-  try { cfg = await agentConfig(surface); } catch { return { why: 'its settings could not be read', quiet: false }; }
-  if (!cfg.configured) return { why: String(cfg.reason || 'it is not configured').slice(0, 120), quiet: true };
-  if (rejectedKeyHash && rejectedKeyHash === keyHash(cfg.apiKey)) return { why: 'Anthropic refused the key', quiet: false };
-  if (require('./aiAgent').creditHeld(cfg.apiKey)) return { why: 'no credits left', quiet: false }; // eslint-disable-line global-require
+  let cfg = null;
+  if (!(TEST && TEST.claude)) {
+    try { cfg = await agentConfig(surface); } catch { return { why: 'its settings could not be read', quiet: false }; }
+    if (!cfg.configured) return { why: String(cfg.reason || 'it is not configured').slice(0, 120), quiet: true };
+    if (rejectedKeyHash && rejectedKeyHash === keyHash(cfg.apiKey)) return { why: 'Anthropic refused the key', quiet: false };
+    if (require('./aiAgent').creditHeld(cfg.apiKey)) return { why: 'no credits left', quiet: false }; // eslint-disable-line global-require
+  }
+  // Monthly token limits (Integrations > AI Assistant card, 0 = none): one for all Claude use, one for the Omni-Channel bot alone, so a busy bot cannot
+  // use up what the Assistant and the Agent need. Counted from the AI call log (utils/mktb/gov.js claudeTokens). A limit that cannot be read is no limit.
+  const lim = TEST && TEST.limits ? TEST.limits : cfg;
+  if (lim && (lim.tokenLimit || (surface === 'omni' && lim.omniTokenLimit))) {
+    let used = null;
+    try { used = await require('./mktb/gov').claudeTokens(); } catch { used = null; } // eslint-disable-line global-require
+    if (used && lim.tokenLimit && used.total >= lim.tokenLimit) return { why: `the monthly token limit for Claude, ${inr(lim.tokenLimit)}, is used up`, quiet: false };
+    if (used && surface === 'omni' && lim.omniTokenLimit && used.omni >= lim.omniTokenLimit) return { why: `the Omni-Channel bot's monthly token limit, ${inr(lim.omniTokenLimit)}, is used up`, quiet: false };
+  }
   return null;
 }
 // 'claude' | 'ollama': the provider this surface is answered by right now (any other caller: the server's own provider).
@@ -402,7 +414,7 @@ async function viaSurface(surface, claudeFn, localFn, timeoutMs, meta) {
   if (assistantClaudeOff()) return provider() === 'claude' ? claudeFn() : localFn();
   const blocker = await claudeBlocker(surface);
   if (blocker) {
-    if (meta && !blocker.quiet) meta.fellBack = `Claude not used (${blocker.why}); the local model answered`;
+    if (meta && !blocker.quiet) meta.fellBack = `Claude not used (${blocker.why}); the backup model answered`;
     return localFn();
   }
   const t0 = Date.now();
@@ -411,19 +423,36 @@ async function viaSurface(surface, claudeFn, localFn, timeoutMs, meta) {
   } catch (err) {
     if (!(err instanceof AiError) || NO_LOCAL_FALLBACK.includes(err.code)) throw err;
     statusCache = null;
-    if (meta) meta.fellBack = `Claude did not answer (${String(err.message || err.code).replace(/\s+/g, ' ').slice(0, 110)}); the local model answered`;
-    // the local model gets what is left of the screen's time (never less than 8 seconds)
+    if (meta) meta.fellBack = `Claude did not answer (${String(err.message || err.code).replace(/\s+/g, ' ').slice(0, 110)}); the backup model answered`;
+    // the backup gets what is left of the screen's time (never less than 8 seconds)
     return localFn(timeoutMs ? Math.max(8000, timeoutMs - (Date.now() - t0)) : null);
   }
 }
-// Claude gets 60% of a screen's time, so the local model still has time when Claude is slow.
-const claudeShare = (opts) => (isSurface(opts.surface) && opts.timeoutMs ? Math.max(8000, Math.round(opts.timeoutMs * 0.6)) : opts.timeoutMs);
+// Claude gets 60% of a screen's time, so the backup still has time when Claude is slow. The Omni-Channel bot waits for Claude at most 20 seconds: a person
+// is waiting for the WhatsApp answer (founder 2026-11-20: a reply within about 10 seconds).
+const claudeShare = (opts) => {
+  if (!(isSurface(opts.surface) && opts.timeoutMs)) return opts.timeoutMs;
+  const share = Math.max(8000, Math.round(opts.timeoutMs * 0.6));
+  return opts.surface === 'omni' ? Math.min(share, 20000) : share;
+};
+// The model Claude is asked for. The Omni bot passes its LOCAL model name as opts.model (the Omni settings), which Claude does not know: it only takes
+// opts.claudeModel, else the Integrations card's "Omni bot model" (utils/aiAgent.js agentConfig('omni')).
+const claudeModelOf = (opts, jsonCall) => {
+  if (opts.surface === 'omni') return opts.claudeModel || null;
+  return jsonCall && opts.provider !== 'claude' ? (opts.claudeModel || opts.model) : opts.model;
+};
+// The backup of a surface: its own chain (opts.localFallback(system, history, opts) - the Omni bot's free fast AI, then the local model; it may return text or an
+// already parsed object) or just the local model. It is called inside the same logged call, so the log shows ONE row with the reason Claude was not used.
+const backupOf = (systemPrompt, history, opts, json) => async (leftMs) => {
+  if (opts.localFallback) return opts.localFallback(systemPrompt, history, { ...opts, timeoutMs: leftMs || opts.timeoutMs, localFallback: undefined, surface: undefined });
+  return localChat(systemPrompt, history, { json, model: json && opts.provider !== 'claude' ? opts.model : null, timeoutMs: leftMs || opts.timeoutMs, waitMs: opts.waitMs, meta: opts.meta });
+};
 
 // Plain text reply.
 async function chatRaw(systemPrompt, history, opts = {}) {
   refuseWhileViewingAs();
-  const asClaude = () => claudeChat(systemPrompt, history, { model: opts.model, maxTokens: opts.maxTokens, effort: opts.effort || (isSurface(opts.surface) ? 'low' : null), fallbacks: opts.fallbacks, timeoutMs: claudeShare(opts), meta: opts.meta, purpose: purposeOf(opts) });
-  const asLocal = (leftMs) => localChat(systemPrompt, history, { timeoutMs: leftMs || opts.timeoutMs, waitMs: opts.waitMs, meta: opts.meta });
+  const asClaude = () => claudeChat(systemPrompt, history, { model: claudeModelOf(opts, false), maxTokens: opts.maxTokens, effort: opts.effort || (isSurface(opts.surface) ? 'low' : null), fallbacks: opts.fallbacks, timeoutMs: claudeShare(opts), meta: opts.meta, purpose: purposeOf(opts) });
+  const asLocal = backupOf(systemPrompt, history, opts, false);
   if (isSurface(opts.surface)) return viaSurface(opts.surface, asClaude, asLocal, opts.timeoutMs, opts.meta);
   return useClaude(opts) ? asClaude() : asLocal();
 }
@@ -439,9 +468,10 @@ async function localChat(systemPrompt, history, { json = false, model = null, ti
 // opts: { model, timeoutMs, waitMs } for one call (the WhatsApp agent's own settings; AI Marketing's quick plan); empty = the app's model and time limit.
 async function chatJsonRaw(systemPrompt, history, opts = {}) {
   refuseWhileViewingAs();
-  const asClaude = () => claudeChat(systemPrompt, history, { json: true, model: opts.provider === 'claude' ? opts.model : (opts.claudeModel || opts.model), maxTokens: opts.maxTokens, effort: opts.effort || (isSurface(opts.surface) ? 'low' : null), fallbacks: opts.fallbacks, timeoutMs: claudeShare(opts), meta: opts.meta, purpose: purposeOf(opts) });
-  const asLocal = (leftMs) => localChat(systemPrompt, history, { json: true, model: opts.provider === 'claude' ? null : opts.model, timeoutMs: leftMs || opts.timeoutMs, waitMs: opts.waitMs, meta: opts.meta });
+  const asClaude = () => claudeChat(systemPrompt, history, { json: true, model: claudeModelOf(opts, true), maxTokens: opts.maxTokens, effort: opts.effort || (isSurface(opts.surface) ? 'low' : null), fallbacks: opts.fallbacks, timeoutMs: claudeShare(opts), meta: opts.meta, purpose: purposeOf(opts) });
+  const asLocal = backupOf(systemPrompt, history, opts, true);
   const text = isSurface(opts.surface) ? await viaSurface(opts.surface, asClaude, asLocal, opts.timeoutMs, opts.meta) : (useClaude(opts) ? await asClaude() : await asLocal());
+  if (text && typeof text === 'object') return Array.isArray(text) ? { ...CLARIFY_UNREADABLE } : text; // the Omni bot's backup chain gives a parsed object
   const parsed = parseJsonLoose(text);
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ...CLARIFY_UNREADABLE };
   return parsed;
@@ -470,6 +500,21 @@ async function checkStatus(opts = {}) {
 
 function resetStatusCache() { statusCache = null; }
 
+// What a Claude surface is doing right now, for the screens: { ready, why, quiet, model, tokensUsed, tokenLimit, omniTokensUsed, omniTokenLimit } (limits 0 = none).
+// Reads settings and the call log only - nothing is sent to Anthropic.
+async function claudeInfo(surface) {
+  const off = assistantClaudeOff();
+  const blocker = off ? { why: 'switched off on this server (AI_ASSISTANT_CLAUDE=off)', quiet: false } : await claudeBlocker(surface);
+  let cfg = {};
+  try { cfg = await agentConfig(surface); } catch { cfg = {}; }
+  let used = { total: 0, omni: 0 };
+  try { used = await require('./mktb/gov').claudeTokens(); } catch { /* shown as 0 */ } // eslint-disable-line global-require
+  return {
+    surface, ready: !blocker, why: blocker ? blocker.why : null, quiet: !!(blocker && blocker.quiet), model: cfg.model || null,
+    tokensUsed: used.total, tokenLimit: cfg.tokenLimit || 0, omniTokensUsed: used.omni, omniTokenLimit: cfg.omniTokenLimit || 0,
+  };
+}
+
 module.exports = {
-  SCREEN_LIMIT, chat, chatJson, checkStatus, resetStatusCache, provider, providerFor, parseJsonLoose, AiError, OLLAMA_OFFLINE, setTestProviders,
+  SCREEN_LIMIT, chat, chatJson, checkStatus, resetStatusCache, provider, providerFor, claudeInfo, parseJsonLoose, AiError, OLLAMA_OFFLINE, setTestProviders,
 };

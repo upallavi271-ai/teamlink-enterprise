@@ -77,7 +77,7 @@ const fresh = () => { claudeCalls = []; localCalls = []; localDoes = 'answer'; }
   fresh();
   const t1 = await PS.meetingSay(tok, 'clients ATS lo em chestharu?', 'te-IN');
   const m1 = await lastMeta();
-  check('3 a Telugu question: Claude is NOT called, the local model answers, and the refusal reason is recorded for the team', !claudeCalls.length && localCalls.length >= 1 && t1.reply && m1.meta.provider === 'local' && /reserved for the AI Assistant and the AI Agent/.test(m1.meta.claudeError || ''), { t1, meta: m1.meta, c: claudeCalls.length, l: localCalls.length });
+  check('3 a Telugu question: Claude is NOT called, the local model answers, and the refusal reason is recorded for the team', !claudeCalls.length && localCalls.length >= 1 && t1.reply && m1.meta.provider === 'local' && /reserved for the AI Assistant, the AI Agent and the Omni-Channel AI bot/.test(m1.meta.claudeError || ''), { t1, meta: m1.meta, c: claudeCalls.length, l: localCalls.length });
   const page = await PS.meetingFor(tok);
   check('6 the lead never sees which provider answered (the meeting page reads only who and text)', page && page.meeting.transcript.some((x) => x.meta));
 

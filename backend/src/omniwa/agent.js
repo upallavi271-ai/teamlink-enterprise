@@ -216,15 +216,25 @@ async function unblock(e164, user, reason) {
 // as before. WA_AI_FAST=0 in backend/.env keeps everything on the local model (the chat texts then never leave this server).
 // A free-plan limit (Groq 429 when several chats come at once) asks for a few seconds' wait: up to 20 s for the fast AI is still far quicker than the local model's ~45 s (founder 2026-12-08)
 const FAST_DEADLINE_MS = 20000;
-async function modelJson(system, history, opts = {}) {
+// CLAUDE FIRST (founder 2026-12-21: "connect the agent to the Omni-Channel AI bot too, token based, and when the tokens run out Ollama as the backup"). Every model step of a chat
+// is asked as ai.chatJson surface 'omni': while Claude is ready (key saved, channel on, credits left, the monthly token limit of the Integrations > AI Assistant card not used up)
+// Claude answers; when it is not, or it errors or is slow (20 s), utils/ai.js calls fastThenLocal() below - exactly what answered before Claude was connected: the free fast AI,
+// then the local model (Ollama). The reason Claude was not used, and the tokens it used, are in the AI call log as "Omni-Channel AI bot".
+async function fastThenLocal(system, history, opts = {}) {
   if (String(process.env.WA_AI_FAST || '1') !== '0') {
     try {
       const r = await require('../utils/fastAi').chat(system, history, { json: true, maxTokens: 500, timeoutMs: 8000, deadlineMs: FAST_DEADLINE_MS, fallbackToApp: false }); // eslint-disable-line global-require
       const parsed = ai.parseJsonLoose(r.text);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        if (opts.meta) Object.assign(opts.meta, { provider: String(r.provider || 'fast AI').toLowerCase(), model: r.model || null }); // the call log names who answered
+        return parsed;
+      }
     } catch { /* the local model answers */ }
   }
   return ai.chatJson(system, history, opts);
+}
+async function modelJson(system, history, opts = {}) {
+  return ai.chatJson(system, history, { ...opts, surface: 'omni', localFallback: fastThenLocal });
 }
 
 // ---- memory ----------------------------------------------------------------------------------------------------------------------------------------
@@ -862,4 +872,4 @@ function start() {
   if (timer.unref) timer.unref();
 }
 
-module.exports = { blockState, unblock, onInbound, tick, start, recoverInterrupted, runTurn, sendText, pause, resume, noteHumanSend, ownsChat, optOut, convOf, isBlocked, windowOpen, handoff, AI_NAME, parseMeta };
+module.exports = { modelJson, blockState, unblock, onInbound, tick, start, recoverInterrupted, runTurn, sendText, pause, resume, noteHumanSend, ownsChat, optOut, convOf, isBlocked, windowOpen, handoff, AI_NAME, parseMeta };

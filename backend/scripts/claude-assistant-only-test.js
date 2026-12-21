@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * CLAUDE ONLY FOR THE AI ASSISTANT AND THE AI AGENT (founder 2026-12-19: "not for AI calling, not for anything else").
+ * CLAUDE ONLY FOR THE AI ASSISTANT, THE AI AGENT AND THE OMNI-CHANNEL AI BOT (founder 2026-12-19: "not for AI calling, not for anything else"; 2026-12-21: the Omni bot too,
+ * token based, Ollama as the backup).
  * Stand-ins for both providers (utils/ai.js setTestProviders): which provider each kind of call goes to, the effort sent, the
  * "no credits" and "model does not take effort" answers, the switch that puts the two back on the local model, and that the key is
  * handed out to no other feature (utils/aiAgent.js agentConfig).
@@ -76,7 +77,7 @@ const hist = [{ role: 'user', content: 'How many casual leaves do I have?' }];
   fresh();
   let err = null;
   try { await AI.chatJson('You answer a lead.', hist, { provider: 'claude', model: 'claude-opus-5-5', effort: 'low', fallbacks: true, timeoutMs: 20000 }); } catch (e) { err = e; }
-  check('5 a feature asking for Claude by name is refused, Claude not called', err instanceof AI.AiError && err.code === 'not_configured' && /reserved for the AI Assistant and the AI Agent/.test(err.message) && !claudeCalls.length, { code: err && err.code, msg: err && err.message, c: claudeCalls.length });
+  check('5 a feature asking for Claude by name is refused, Claude not called', err instanceof AI.AiError && err.code === 'not_configured' && /reserved for the AI Assistant, the AI Agent and the Omni-Channel AI bot/.test(err.message) && !claudeCalls.length, { code: err && err.code, msg: err && err.message, c: claudeCalls.length });
   fresh();
   err = null;
   try { await AI.chat('You answer a lead.', hist, { provider: 'claude' }); } catch (e) { err = e; }
@@ -114,7 +115,7 @@ const hist = [{ role: 'user', content: 'How many casual leaves do I have?' }];
   const none = await agentLib.agentConfig();
   const calling = await agentLib.agentConfig('ai-calling');
   const idea = await agentLib.agentConfig('idea');
-  check('14 no purpose / AI calling / idea screener: no key, "not configured", reserved', [none, calling, idea].every((c) => c.configured === false && c.apiKey === '' && c.reserved === true && /reserved for the AI Assistant and the AI Agent/.test(c.reason)), [none, calling, idea]);
+  check('14 no purpose / AI calling / idea screener: no key, "not configured", reserved', [none, calling, idea].every((c) => c.configured === false && c.apiKey === '' && c.reserved === true && /reserved for the AI Assistant, the AI Agent and the Omni-Channel AI bot/.test(c.reason)), [none, calling, idea]);
   const asst = await agentLib.agentConfig('assistant');
   const ag = await agentLib.agentConfig('agent');
   const tst = await agentLib.agentConfig('test');
@@ -232,6 +233,81 @@ const hist = [{ role: 'user', content: 'How many casual leaves do I have?' }];
   const onlyAsha = await gov.callLog({ limit: 50, userId: 'U1' });
   check('40 the call log can be filtered to one person (their 5 rows: 4 Claude + 1 local), with tokens', onlyAsha.length === 5 && onlyAsha.every((r) => r.userId === 'U1') && onlyAsha.filter((r) => r.inTokens > 0).length === 4, onlyAsha.length);
   check('41 the screen shows Where Claude is used / Who uses Claude / Day by day, and a name filters the log', /Where Claude is used/.test(jsx) && /Who uses Claude this month/.test(jsx) && /Day by day/.test(jsx) && /userId=/.test(jsx));
+
+
+  // ---- 2026-12-21: the Omni-Channel WhatsApp AI bot uses Claude too; monthly token limits; the backup answers when Claude cannot ----
+  const omniOpts = (extra = {}) => ({ surface: 'omni', timeoutMs: 120000, model: 'qwen3:4b', localFallback: async (sys, h, o) => { localCalls.push('omni-backup'); if (o.meta) o.meta.provider = 'groq'; return { reply: 'from the backup' }; }, ...extra });
+  // 42 the key and the model of the bot
+  const om = await agentLib.agentConfig('omni');
+  const as2 = await agentLib.agentConfig('assistant');
+  check('42 omni: not reserved, its own default model (Sonnet 5.5); the Assistant keeps its own model', om.reserved !== true && om.model === 'claude-sonnet-5-5' && as2.model === 'claude-opus-5' && om.tokenLimit === 0 && om.omniTokenLimit === 0, { om: om.model, as: as2.model });
+  check('43 providerFor: omni -> claude while Claude is ready', (await AI.providerFor('omni')) === 'claude');
+
+  // 44 Claude answers the bot: the backup is not called, the local model's name is not sent to Claude, the row says "Omni-Channel AI bot" with tokens
+  fresh(); gov.resetTokenCache();
+  const o1 = await AI.chatJson('You are the WhatsApp assistant.', hist, omniOpts());
+  const row44 = await lastRow();
+  check('44 omni: Claude answers (JSON), the backup chain is not called', o1.summary === 'from claude' && claudeCalls.length === 1 && !localCalls.length, { o1, c: claudeCalls.length, l: localCalls });
+  check('45 omni: Claude is not asked for the LOCAL model name (qwen3:4b)', claudeCalls[0] && claudeCalls[0].model !== 'qwen3:4b', claudeCalls[0] && claudeCalls[0].model);
+  check('46 omni: logged as "Omni-Channel AI bot" / "Omni-Channel bot", Claude, with its tokens', row44.purpose === 'Omni-Channel AI bot' && row44.userName === 'Omni-Channel bot' && row44.provider === 'claude' && row44.inTokens === 900 && row44.outTokens === 20, row44);
+
+  // 47-48 Claude fails -> the bot's backup chain answers inside the same call, one log row with the reason
+  fresh(); claudeDoes = 'overloaded';
+  const o2 = await AI.chatJson('You are the WhatsApp assistant.', hist, omniOpts());
+  const row47 = await lastRow();
+  check('47 omni: Claude overloaded -> the backup chain answers (its parsed answer is returned as is)', o2.reply === 'from the backup' && claudeCalls.length === 1 && localCalls.join() === 'omni-backup', { o2, l: localCalls });
+  check('48 omni: ONE log row, "Claude did not answer ... backup", provider of the backup', row47.purpose === 'Omni-Channel AI bot' && /Claude did not answer/.test(row47.error || '') && /backup/.test(row47.error || '') && row47.provider === 'groq', row47);
+  fresh(); claudeDoes = 'overloaded';
+  const o2b = await AI.chatJson('You are the WhatsApp assistant.', hist, omniOpts({ localFallback: undefined }));
+  check('49 omni without a backup chain: the local model (Ollama) answers, as for the Assistant', o2b.summary === 'from local' && localCalls.join() === 'json', { o2b, l: localCalls });
+
+  // 50-53 monthly token limits (the log of this month already holds far more than 1,000 Claude tokens, and some of it is the bot's)
+  gov.resetTokenCache();
+  const used = await gov.claudeTokens();
+  check('50 claudeTokens: this month\'s Claude tokens in all and by the bot (local answers not counted)', used.total > 10000 && used.omni >= 920 && used.omni < used.total, used);
+  fresh(); PROVIDERS.limits = { tokenLimit: 1000, omniTokenLimit: 0 };
+  const o3 = await AI.chatJson('You are the WhatsApp assistant.', hist, omniOpts());
+  const row51 = await lastRow();
+  check('51 all-Claude monthly limit used up: the bot goes to the backup, Claude is not called, the reason is logged', o3.reply === 'from the backup' && !claudeCalls.length && /monthly token limit for Claude, 1,000, is used up/.test(row51.error || ''), { o3, c: claudeCalls.length, err: row51.error });
+  fresh();
+  const a3 = await AI.chat('You answer from the facts.', hist, { surface: 'assistant', timeoutMs: 30000 });
+  check('52 ... and the Assistant is held by the all-Claude limit too (the local model answers)', /local model/.test(a3) && !claudeCalls.length, { a3 });
+  fresh(); PROVIDERS.limits = { tokenLimit: 0, omniTokenLimit: 5 };
+  const o4 = await AI.chatJson('You are the WhatsApp assistant.', hist, omniOpts());
+  const row53 = await lastRow();
+  const a4 = await AI.chat('You answer from the facts.', hist, { surface: 'assistant', timeoutMs: 30000 });
+  check('53 the bot\'s own limit stops only the bot: the backup answers it, Claude still answers the Assistant', o4.reply === 'from the backup' && /Omni-Channel bot's monthly token limit, 5, is used up/.test(row53.error || '') && /Claude says/.test(a4) && claudeCalls.length === 1, { o4, row: row53.error, a4 });
+  fresh(); PROVIDERS.limits = { tokenLimit: 100000000, omniTokenLimit: 100000000 };
+  const o5 = await AI.chatJson('You are the WhatsApp assistant.', hist, omniOpts());
+  check('54 limits far above the use: Claude answers the bot again', o5.summary === 'from claude' && claudeCalls.length === 1 && !localCalls.length, { o5 });
+  fresh(); PROVIDERS.limits = { tokenLimit: 0, omniTokenLimit: 5 };
+  const info = await AI.claudeInfo('omni');
+  const infoOk = await AI.claudeInfo('assistant');
+  check('55 claudeInfo (the Omni settings screen): omni is not ready with the reason and the numbers; the Assistant is ready', info.ready === false && /monthly token limit/.test(info.why) && info.omniTokenLimit === 0 && infoOk.ready === true && infoOk.model, { info, infoOk });
+  delete PROVIDERS.limits; gov.resetTokenCache();
+
+  // 56 the summary and the screens
+  const sm = (await gov.summary()).claude;
+  check('56 summary: tokensUsed, omniTokensUsed and the limits (0 = none) are there; the bot is its own feature row', sm.tokensUsed > 0 && sm.omniTokensUsed > 0 && sm.tokenLimit === 0 && sm.omniTokenLimit === 0 && sm.tokenLimitPercent === null && sm.byFeature.some((f) => f.purpose === 'Omni-Channel AI bot'), { t: sm.tokensUsed, o: sm.omniTokensUsed, f: sm.byFeature.map((f) => f.purpose) });
+  const agentSrc = read('omniwa/agent.js');
+  check('57 omniwa/agent.js asks every model step as surface "omni" with the fast-AI-then-local chain as the backup', /surface: 'omni', localFallback: fastThenLocal/.test(agentSrc) && /async function fastThenLocal/.test(agentSrc));
+  const cat = read('utils/adminCatalog.js');
+  const store = read('utils/integrationStore.js');
+  check('58 the Claude card has the Omni bot model and the two monthly token limits, and the limits are not treated as secrets', /'Omni bot model'/.test(cat) && /'Monthly token limit \(all Claude use\)'/.test(cat) && /'Monthly token limit \(Omni bot\)'/.test(cat) && /NOT_SECRET[\s\S]*Monthly token limit \(all Claude use\)/.test(store));
+  check('59 the screens: Omni AI settings page shows Claude/backup and the usage card shows both limits', /Claude \(\{claude\.model\}\) answers first/.test(fs.readFileSync(path.resolve(__dirname, '..', '..', 'frontend', 'src', 'components', 'omni', 'pages', 'WaAiSettingsPage.jsx'), 'utf8')) && /Monthly token limit \(Omni bot\)/.test(jsx));
+  check('60 routes/omniWa.js settings returns the Claude status', /claude: await ai\.claudeInfo\('omni'\)/.test(read('routes/omniWa.js')));
+
+
+  // 61-62 the bot's real entry point (omniwa/agent.js modelJson): Claude first; when Claude fails, what answered before (fast AI - no key in this copy - then the local model)
+  const Omni = require('../src/omniwa/agent');
+  fresh();
+  const m1 = await Omni.modelJson('You are the WhatsApp assistant.', hist, { model: 'qwen3:4b', timeoutMs: 120000 });
+  check('61 Omni agent modelJson: Claude answers first, the local model is not asked', m1.summary === 'from claude' && claudeCalls.length === 1 && !localCalls.length, { m1, l: localCalls });
+  fresh(); claudeDoes = 'nocredit';
+  const m2 = await Omni.modelJson('You are the WhatsApp assistant.', hist, { model: 'qwen3:4b', timeoutMs: 120000 });
+  const rowM2 = await lastRow();
+  check('62 Omni agent modelJson: Claude has no credits -> the local model (Ollama) answers with the bot\'s own model name, one log row says why', m2.summary === 'from local' && claudeCalls.length === 1 && localCalls.length === 1 && rowM2.purpose === 'Omni-Channel AI bot' && /no credit|credit/i.test(rowM2.error || ''), { m2, l: localCalls, err: rowM2.error });
+  fresh(); gov.resetTokenCache();
 
   try { fs.rmSync(COPY, { force: true }); fs.rmSync(`${COPY}-wal`, { force: true }); fs.rmSync(`${COPY}-shm`, { force: true }); } catch { /* temp copy */ }
   console.log(`\n${total - failed}/${total} passed`);

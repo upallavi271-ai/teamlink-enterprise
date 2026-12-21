@@ -79,14 +79,16 @@ const PURPOSES = [
   [/\/api\/(candidates|applications|ats)/, 'ATS'], [/marketing/, 'AI Marketing'],
 ];
 // The panel's two modes are told apart in the log (founder 2026-12-21: "where it is used, who uses it"): Ask = the Assistant, Do = the Agent.
-const SURFACE_PURPOSE = { assistant: 'AI Assistant (Ask)', agent: 'AI Agent (Do)' };
+// omni = the Omni-Channel WhatsApp AI bot (omniwa/agent.js; no logged-in person asks, so "who" is the bot itself)
+const SURFACE_PURPOSE = { assistant: 'AI Assistant (Ask)', agent: 'AI Agent (Do)', omni: 'Omni-Channel AI bot' };
+const OMNI_PURPOSE = SURFACE_PURPOSE.omni;
 function context(opts = {}) {
   const st = reqStore.getStore();
   const req = st && st.req;
   const u = req && req.user;
   const path = req ? String(req.originalUrl || req.url || '').split('?')[0].slice(0, 160) : null;
   const purpose = opts.purpose || SURFACE_PURPOSE[opts.surface] || (path ? (PURPOSES.find(([re]) => re.test(path)) || [null, 'Other'])[1] : 'Background job');
-  return { userId: u ? u.id : null, userName: u ? u.name : 'system', role: u ? (u.atsRole || u.role || null) : null, path, purpose };
+  return { userId: u ? u.id : null, userName: u ? u.name : (opts.surface === 'omni' ? 'Omni-Channel bot' : 'system'), role: u ? (u.atsRole || u.role || null) : null, path, purpose };
 }
 
 const monthStart = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString(); };
@@ -103,7 +105,21 @@ async function checkLimit(userId) {
   return used >= limit ? `This login has used its ${limit} AI calls for this month. The built-in rules answer until next month (Admin can raise the limit in AI governance).` : null;
 }
 
+// Tokens Claude has used this month (in + out, every Claude call incl. one that was then refused), in all and by the Omni-Channel bot: what the monthly token
+// limits on the Integrations > AI Assistant card are checked against (utils/ai.js claudeBlocker). Kept for 15 s and dropped whenever a Claude call is logged.
+let tokenCache = null;
+async function claudeTokens() {
+  if (tokenCache && Date.now() - tokenCache.at < 15000) return tokenCache.value;
+  const rows = await S.q('SELECT "purpose", SUM(COALESCE("inTokens",0) + COALESCE("outTokens",0)) AS t FROM "AiCallLog" WHERE "at" >= ? AND "provider" = \'claude\' GROUP BY "purpose"', monthStart());
+  const value = { total: 0, omni: 0 };
+  rows.forEach((r) => { const t = S.num(r.t); value.total += t; if (r.purpose === OMNI_PURPOSE) value.omni += t; });
+  tokenCache = { at: Date.now(), value };
+  return value;
+}
+const resetTokenCache = () => { tokenCache = null; };
+
 function log(row) {
+  if (row.provider === 'claude') tokenCache = null;
   return S.x(`INSERT INTO "AiCallLog" ("id","at","userId","userName","role","purpose","path","channel","provider","model","inChars","outChars","masked","maskedKinds","ms","outcome","error","inTokens","outTokens")
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, S.newId(), S.now(), row.userId, row.userName, row.role, row.purpose, row.path, row.channel, row.provider || null,
   row.model || null, row.inChars || 0, row.outChars || 0, row.masked || 0, row.maskedKinds || null, row.ms || 0, row.outcome, row.error ? String(row.error).slice(0, 200) : null,
@@ -167,6 +183,11 @@ async function claudeUsage(since) {
     return { model: r.model || '-', calls: n, inTokens: i, outTokens: o, estUsd: cost == null ? null : Math.round(cost * 10000) / 10000, priced: p ? `US$${p.input} in / US$${p.output} out per million tokens` : null };
   });
   const credits = Number(await S.setting('ai.claudeCreditsUsd')) || 0;
+  // the monthly token limits of the Integrations card, and how much of them is used (0 = no limit)
+  let limits = { tokenLimit: 0, omniTokenLimit: 0 };
+  try { limits = await require('../aiAgent').agentConfig('status'); } catch { /* shown as no limit */ } // eslint-disable-line global-require
+  const used = await claudeTokens();
+  const pct = (u, l) => (l ? Math.round((u / l) * 1000) / 10 : null);
   // Who, where (which feature) and when: one grouped read, added up three ways. A day is an Indian day (UTC + 5:30).
   const detail = await S.q(`SELECT "userId","userName","role","purpose","model", substr(datetime("at",'+330 minutes'),1,10) AS day, COUNT(*) AS n,
     SUM("inTokens") AS i, SUM("outTokens") AS o, MAX("at") AS lastAt FROM "AiCallLog" WHERE "at" >= ? AND "provider" = 'claude'
@@ -195,6 +216,8 @@ async function claudeUsage(since) {
   return {
     calls, inTokens, outTokens, estUsd: Math.round(usd * 100) / 100, unpriced, credits,
     usedPercent: credits ? Math.round((usd / credits) * 1000) / 10 : null,
+    tokenLimit: limits.tokenLimit || 0, tokensUsed: used.total, tokenLimitPercent: pct(used.total, limits.tokenLimit),
+    omniTokenLimit: limits.omniTokenLimit || 0, omniTokensUsed: used.omni, omniTokenLimitPercent: pct(used.omni, limits.omniTokenLimit),
     models, byFeature, byPerson, byDay, localInstead: S.num(fb && fb.n), lastLocalInstead: lastFb ? { at: lastFb.at, why: lastFb.error } : null,
   };
 }
@@ -338,6 +361,6 @@ const PLEDGE = [
 ];
 
 module.exports = {
-  requestContext, runAs, wrap, maskText, newMasker, context, AiLimitError, callLog, summary, usedThisMonth, checkLimit,
+  requestContext, runAs, wrap, maskText, newMasker, context, AiLimitError, callLog, summary, usedThisMonth, checkLimit, claudeTokens, resetTokenCache,
   addFlag, flags, closeFlag, FLAG_KINDS, addReview, reviews, decideReview, pairedFairness, audit, audits, PLEDGE,
 };

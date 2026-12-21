@@ -40,10 +40,11 @@ function AiForm() {
   const { toast } = useOmni();
   const [c, setC] = useState(null);
   const [model, setModel] = useState(null);
+  const [claude, setClaude] = useState(null);
   const [rule, setRule] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  useEffect(() => { api.get(`${BASE}/settings`).then((r) => { setC({ ...r.data.config, testNumbers: r.data.config.testNumbers.join(', '), reminderOn: !!(r.data.reminder && r.data.reminder.on) }); setRule(r.data.reminder || null); setModel(r.data.model); }).catch((e) => setErr(errOf(e, 'The settings could not be read.'))); }, []);
+  useEffect(() => { api.get(`${BASE}/settings`).then((r) => { setC({ ...r.data.config, testNumbers: r.data.config.testNumbers.join(', '), reminderOn: !!(r.data.reminder && r.data.reminder.on) }); setRule(r.data.reminder || null); setModel(r.data.model); setClaude(r.data.claude || null); }).catch((e) => setErr(errOf(e, 'The settings could not be read.'))); }, []);
   if (err && !c) return <Banner tone="warn">{err}</Banner>;
   if (!c) return <div className="small-muted">Loading…</div>;
   const set = (k) => (e) => setC((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
@@ -53,11 +54,15 @@ function AiForm() {
   };
   return (
     <Panel title="AI assistant" sub="It answers only people who replied to a promotion, or a chat it is already in. Everyone else is left to your team.">
+      {claude && (claude.ready
+        ? <Banner tone="info">Claude ({claude.model}) answers first. If Claude cannot answer (no credits left, the monthly token limit used up, an error or too slow), the free fast AI and then the local model answer instead.{' '}
+          Used this month: {Number(claude.omniTokensUsed || 0).toLocaleString('en-IN')} tokens{claude.omniTokenLimit ? ` of ${Number(claude.omniTokenLimit).toLocaleString('en-IN')} for this bot` : ' (no limit set for this bot)'}. Keys, model and limits: Administration → Integrations → AI Assistant (Anthropic Claude).</Banner>
+        : !claude.quiet && <Banner tone="warn">Claude is not answering this bot right now ({claude.why}). The free fast AI and the local model answer instead.</Banner>)}
       {model && !model.available && <Banner tone="warn">The AI model is not ready: {model.reason || 'it does not answer'}. Until then people get the fallback message and the chat goes to a recruiter.</Banner>}
       {err && <Banner tone="warn">{err}</Banner>}
       <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '8px 0' }}><input type="checkbox" checked={c.enabled} onChange={set('enabled')} /><b>AI replies on WhatsApp</b></label>
       <Field label="Only these numbers (for a test)" hint="Leave empty to answer everybody. With numbers here the AI answers only them."><input className="input" value={c.testNumbers} onChange={set('testNumbers')} placeholder="919876543210" /></Field>
-      <Field label="Model" hint={`Empty = the app's model${model && model.model ? ` (${model.model})` : ''}`}><input className="input" value={c.model} onChange={set('model')} /></Field>
+      <Field label="Backup model (local)" hint={`Used when Claude is not answering. Empty = the app's model${model && model.model ? ` (${model.model})` : ''}`}><input className="input" value={c.model} onChange={set('model')} /></Field>
       <Field label="System prompt" hint="Who the assistant is and how it talks. The safety rules are added by TeamLink and cannot be removed here."><textarea className="input" rows={6} value={c.systemPrompt} onChange={set('systemPrompt')} /></Field>
       <Field label="Fallback message" hint="One short message, 300 letters at most. Sent when the AI cannot answer, outside working hours and when a chat goes to a person. Long rules go in the system prompt."><textarea className="input" rows={2} value={c.fallbackMessage} onChange={set('fallbackMessage')} /></Field>
       <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '8px 0' }}><input type="checkbox" checked={!!c.reminderOn} onChange={set('reminderOn')} /><span>Remind a candidate who does not answer</span></label>
