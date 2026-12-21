@@ -9,7 +9,7 @@ const HR_PHONE = '9032321414';
 
 const FAQ = [
   // 1. interview and rescheduling
-  [/re-?schedul|postpone|another (day|date|time)|change (the |my )?interview|can'?t (attend|come)|cannot (attend|come)|raale(nu|ka)|ralenu/, 'Can I reschedule my interview?', 'Sure. May I know your availability? We can reschedule it for the next day or after two days, based on your availability.'],
+  [/re-?schedul|schedul(e|ed|ing)\b.{0,30}(mon|tue|wed|thu|fri|sat|tmr|tomorrow|day|date|time)|(won'?t|will not|not|cannot|can'?t) (be )?(available|free)|postpone|another (day|date|time)|change (the |my )?interview|can'?t (attend|come)|cannot (attend|come)|raale(nu|ka)|ralenu/, 'Can I reschedule my interview?', 'Sure. May I know your availability? We can reschedule it for the next day or after two days, based on your availability.'],
   [/after 3|3 ?pm (tarvata|taruvata|after)|(come|attend|raava).{0,20}\b(4|5|6) ?(pm|o)/, 'Can I come after 3 PM?', 'Our interview timings are 9 AM to 3 PM. Kindly plan your visit within these timings.'],
   [/next week|vache vaaram|next monday/, 'Can I attend next week?', 'Please let us know your preferred date so we can check and confirm.'],
   [/(attend|come|visit|ravacha|ravachaa|vasta).{0,15}(tomorrow|repu)|(tomorrow|repu).{0,15}(attend|come|visit|ravacha|rava)|interview tim|timings? (of|for) (the )?interview/, 'Can I attend tomorrow?', 'Yes, you can attend tomorrow between 9 AM and 3 PM.'],

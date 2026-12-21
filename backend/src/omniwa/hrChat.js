@@ -71,6 +71,7 @@ const lastDateOf = (jd) => { // the JD's closing date: the last day an interview
   if (!Number.isFinite(t)) return null;
   const d = new Date(t); return new Date(Date.UTC(d.getFullYear() > 2000 ? d.getUTCFullYear() : d.getFullYear(), d.getUTCMonth(), d.getUTCDate()));
 };
+const CTC_ANSWER = 'For the first 3 months we will provide ₹12,500 per month, and after 3 months, based on your performance, it will be up to 3 LPA.';
 const THANKS_ONCE = 'Thank you. All the best for your interview!';
 /** The JD the chat talks about: the chat's own job, else the one open HR job. */
 async function jdOf(conv, given) {
@@ -224,7 +225,8 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
       const about = String(jd.jobDescription || jd.description || '').replace(/\s+/g, ' ').trim().slice(0, 260);
       return done(`The role is ${jd.title}${jd.location ? ` in ${jd.location}` : ''}.${about ? ` ${about}` : ''}${jd.skills ? ` Skills: ${jd.skills}.` : ''}`);
     }
-    if (jd && /\bsalary\b|\bctc\b|\bpackage\b|\bpay\b|jeet?h?am/i.test(ask) && jd.salary && !/negotia|deduct|\bpf\b|\besi/i.test(ask)) return done(`The salary for this role is ${jd.salary}${jd.salaryType ? ` (${jd.salaryType})` : ''}.`);
+    // CTC / salary: the founder's fixed answer (2026-12-21)
+    if (/\bsalary\b|\bctc\b|\bpackage\b|\bpay\b|jeet?h?am|stipend|in.?hand|take.?home|break.?up/i.test(ask) && !/negotia|deduct|\bpf\b|\besi|credit|when|expect|\bdate\b/i.test(ask)) return done(CTC_ANSWER);
     if (jd && /\bexperience\b/i.test(ask) && /\?|how much|how many|required|need/i.test(ask) && jd.experience) return done(`The experience required is ${jd.experience} years.`);
     if (jd && /\b(location|where is (the )?(job|office)|which (city|place))\b/i.test(ask) && /\?|which|where/i.test(ask) && jd.location && !/\bmy\b|\bprefer/i.test(ask)) return done(`The job location is ${jd.location}.`);
     if (/\b(last date|closing date|till when|until when|how long)\b.{0,25}\b(interview|apply|walk|open)\b|\b(interview|walk.?in)\b.{0,25}\b(last date|till when|until when)\b/i.test(ask)) {
@@ -268,4 +270,4 @@ async function isHrNumber(numberId) {
   return (rows || []).some((a) => a.kind === 'DEPARTMENT' && String(a.refId).trim().toLowerCase() === 'hr');
 }
 
-module.exports = { THANKS_ONCE, interviewDay, dayText, lastDateOf, reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS, TODAY, TOMORROW, ASK_WHEN, IN_TWO_DAYS, ASK_CALLED, NOT_SELECTED, AFTER_PROCESS, ASK_REASON, ASK_SALARY, ASK_PLACE, ASK_FIELD, REASON_NOTED, NO_PROBLEM };
+module.exports = { CTC_ANSWER, THANKS_ONCE, interviewDay, dayText, lastDateOf, reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS, TODAY, TOMORROW, ASK_WHEN, IN_TWO_DAYS, ASK_CALLED, NOT_SELECTED, AFTER_PROCESS, ASK_REASON, ASK_SALARY, ASK_PLACE, ASK_FIELD, REASON_NOTED, NO_PROBLEM };

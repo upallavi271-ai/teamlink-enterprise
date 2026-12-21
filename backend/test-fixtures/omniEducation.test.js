@@ -1058,6 +1058,8 @@ console.log('omniEducation: all passed');
   const jd = { title: 'HR Recruiter', location: 'Hyderabad', salary: '2.4L', closingDate: '2026-12-24', description: 'Walk-in interviews every day.', skills: 'Calling' };
   let st = {}; const save = async (s) => { st = JSON.parse(JSON.stringify(s)); };
   const ask = async (q) => H.reply({}, q, { state: st, save, jd, now });
+  assert.match((await ask('CTC details?')).reply, /first 3 months[\s\S]*12,500[\s\S]*3 LPA/);
+  assert.match((await ask('what is the salary?')).reply, /12,500/);
   assert.match((await ask('what is the job role?')).reply, /HR Recruiter in Hyderabad/);
   assert.match((await ask('YES')).reply, /interview is tomorrow, Tuesday 22 Dec/);
   assert.match((await ask('Can I reschedule my interview?')).reply, /within 2 days, by Wednesday 23 Dec[\s\S]*last date[\s\S]*24 Dec/);
