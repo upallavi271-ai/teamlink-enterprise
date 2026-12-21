@@ -43,6 +43,9 @@ import ReminderDetailsFields from './reminders/ReminderDetailsFields.jsx';
 // ---------------------------------------------------------------------------
 const initials = (n) => String(n || '?').replace(/^ZZTEST\S*\s*/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
 const todayIst = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+// RECORD A PAST INTERVIEW (founder 2026-12-21): the oldest day the date box offers (the server refuses more than a year back) and the time now
+const yearAgoIst = () => new Date(Date.now() + 330 * 60000 - 365 * 86400000).toISOString().slice(0, 10);
+const nowHmIst = () => new Date(Date.now() + 330 * 60000).toISOString().slice(11, 16);
 
 function Who({ row, onChange }) {
   return (
@@ -107,6 +110,8 @@ export default function ScheduleInterview({
   const [list, setList] = useState(null);
   const [form, setForm] = useState({ date: '', time: '', mode: 'Online', meetingLink: '', location: '', interviewer: '', provider: 'Google Meet', roundType: '' });
   const [panel, setPanel] = useState([]);
+  // "This interview already happened": it is recorded as done on its real day; nothing is sent to anybody (POST .../record-past)
+  const [past, setPast] = useState(false);
   const [venue, setVenue] = useState({}); // venue name, map link, contact person / phone, what to carry (optional, "needed for offline reminders")
   const [rem, setRem] = useState({ steps: [], ready: false }); // the reminder plan chosen below
   const [busy, setBusy] = useState(false);
@@ -118,7 +123,7 @@ export default function ScheduleInterview({
   const [slot, setSlot] = useState(null);
   const panelKey = panel.map((p) => p.userId || p.name).join('|');
   useEffect(() => {
-    if (!chosen || !form.date || !panel.length) { setSlot(null); return undefined; }
+    if (!chosen || !form.date || !panel.length || past) { setSlot(null); return undefined; }
     let live = true;
     const t = setTimeout(() => {
       api.post('/ats/team-tools/slot-check', {
@@ -127,8 +132,8 @@ export default function ScheduleInterview({
       }).then((r) => { if (live) setSlot(r.data); }).catch(() => { if (live) setSlot(null); });
     }, 300);
     return () => { live = false; clearTimeout(t); };
-  }, [chosen && chosen.id, form.date, form.time, panelKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const clashes = (slot && form.time && slot.clashes) || [];
+  }, [chosen && chosen.id, form.date, form.time, panelKey, past]); // eslint-disable-line react-hooks/exhaustive-deps
+  const clashes = (!past && slot && form.time && slot.clashes) || [];
 
   // Shortlisted people first; typing finds anyone else in your area.
   useEffect(() => {
@@ -143,10 +148,25 @@ export default function ScheduleInterview({
 
   const linkState = form.provider === 'Google Meet' ? linkCheck(form.meetingLink).state : providerCheck(form.provider, form.meetingLink).state;
   // an online interview needs its meeting link (founder 2026-12-04, "Paste link at booking": no more Jitsi rooms that wait for a host)
-  const needLink = form.mode === 'Online' && !form.meetingLink.trim();
-  const ready = chosen && form.date && form.time && panel.length > 0 && !(form.mode === 'Online' && linkState === 'bad') && !needLink;
+  const needLink = !past && form.mode === 'Online' && !form.meetingLink.trim();
+  // a past interview: the day is today or earlier, and today's time is not later than now (the server checks the same)
+  const pastOk = !past || (form.date && form.time && (form.date < todayIst() || (form.date === todayIst() && form.time <= nowHmIst())));
+  const ready = chosen && form.date && form.time && panel.length > 0 && (past || !(form.mode === 'Online' && linkState === 'bad')) && !needLink && pastOk;
+  const togglePast = (on) => {
+    setPast(on);
+    setError('');
+    // a date the other way round is let go: a past interview cannot be in the future, a booking cannot be in the past
+    if (form.date && ((on && form.date > todayIst()) || (!on && form.date < todayIst()))) set({ date: '', time: '' });
+  };
 
-  const body = (row, i) => ({
+  const body = (row, i) => (past ? {
+    round: many.length > 1 && !roundAll ? roundOf({ round: row.suggestedRound }) : round,
+    date: form.date,
+    time: form.time,
+    mode: form.mode,
+    roundType: form.roundType || undefined,
+    panel: panel.map((p) => (p.userId ? { userId: p.userId } : { name: p.name, email: p.email || null })),
+  } : {
     round: many.length > 1 && !roundAll ? roundOf({ round: row.suggestedRound }) : round,
     viaPopup: true, // the "now tell them" window tells the candidate, so no automatic step message is sent too
     date: form.date,
@@ -169,10 +189,10 @@ export default function ScheduleInterview({
       const b = body(row, i);
       try {
         // eslint-disable-next-line no-await-in-loop
-        const r = await api.post(`/ats/interviews/${row.id}/book`, b);
+        const r = await api.post(`/ats/interviews/${row.id}/${past ? 'record-past' : 'book'}`, b);
         out.push({ row, ok: true, time: b.time, round: (r.data && r.data.round) || b.round, message: r.data && r.data.message });
       } catch (err) {
-        out.push({ row, ok: false, time: b.time, round: b.round, error: err.response?.data?.error || 'Could not book.' });
+        out.push({ row, ok: false, time: b.time, round: b.round, error: err.response?.data?.error || (past ? 'Could not save.' : 'Could not book.') });
       }
     }
     setBusy(false);
@@ -183,6 +203,17 @@ export default function ScheduleInterview({
   async function submit() {
     if (many.length > 1) { await submitMany(); return; }
     setError(''); setBusy(true);
+    if (past) {
+      // already happened: saved as done, nothing to tell anybody, so the "now tell them" window is skipped
+      try {
+        const r = await api.post(`/ats/interviews/${chosen.id}/record-past`, body(chosen, 0));
+        if (onBooked) onBooked(r.data);
+        onScheduled(r.data.message || 'Saved. The past interview is recorded.');
+      } catch (err) {
+        setError(err.response?.data?.error || 'Could not save the interview. Please try again.');
+      } finally { setBusy(false); }
+      return;
+    }
     try {
       const r = await api.post(`/ats/interviews/${chosen.id}/book`, {
         round,
@@ -219,11 +250,13 @@ export default function ScheduleInterview({
   }
   if (results) {
     const okN = results.filter((x) => x.ok).length;
-    const finish = () => onScheduled(`${okN} of ${results.length} interviews booked.`);
+    const finish = () => onScheduled(past ? `${okN} of ${results.length} past interviews recorded as done.` : `${okN} of ${results.length} interviews booked.`);
     return (
-      <Modal title={`Booked ${okN} of ${results.length}`} onClose={finish} footer={<button type="button" className="btn btn-primary" onClick={finish}>Done</button>}>
+      <Modal title={`${past ? 'Recorded' : 'Booked'} ${okN} of ${results.length}`} onClose={finish} footer={<button type="button" className="btn btn-primary" onClick={finish}>Done</button>}>
         <div className="ivx-book">
-          <div className="ivx-hint">{`${form.date.split('-').reverse().join('/')} · ${form.mode === 'In Person' ? 'Offline (in person)' : 'Online'}. Tell each person by Call, WhatsApp, SMS or Mail with "Tell them".`}</div>
+          <div className="ivx-hint">{past
+            ? `${form.date.split('-').reverse().join('/')} · ${form.mode === 'In Person' ? 'Offline (in person)' : 'Online'}. Saved as done. Nothing was sent to anybody. Add the feedback in Interview Calendar > "Interview done, no feedback".`
+            : `${form.date.split('-').reverse().join('/')} · ${form.mode === 'In Person' ? 'Offline (in person)' : 'Online'}. Tell each person by Call, WhatsApp, SMS or Mail with "Tell them".`}</div>
           <div className="ivx-many">
             {results.map((x) => (
               <div key={x.row.id} className="ivx-many-row">
@@ -231,7 +264,7 @@ export default function ScheduleInterview({
                   <b>{x.row.candidate.name}</b>
                   <div>{x.ok ? `${x.time} · Round ${x.round}` : <span className="error-text">{x.error}</span>}</div>
                 </span>
-                {x.ok ? <button type="button" className="btn btn-sm" onClick={() => setTellFor(x)}>Tell them</button> : <span className="ivx-pill">Not booked</span>}
+                {x.ok ? (past ? <span className="ivx-pill green">Recorded</span> : <button type="button" className="btn btn-sm" onClick={() => setTellFor(x)}>Tell them</button>) : <span className="ivx-pill">{past ? 'Not saved' : 'Not booked'}</span>}
               </div>
             ))}
           </div>
@@ -256,11 +289,13 @@ export default function ScheduleInterview({
 
   return (
     <Modal
-      title="Book an interview"
+      title={past ? 'Record a past interview' : 'Book an interview'}
       onClose={onClose}
       footer={(
         <button type="button" className="btn btn-primary" disabled={busy || !ready} onClick={submit}>
-          {busy ? 'Booking…' : many.length > 1 ? `Book ${many.length} interviews` : clashes.length ? 'Book anyway' : 'Book interview'}
+          {past
+            ? (busy ? 'Saving…' : many.length > 1 ? `Save ${many.length} as done` : 'Save as done')
+            : (busy ? 'Booking…' : many.length > 1 ? `Book ${many.length} interviews` : clashes.length ? 'Book anyway' : 'Book interview')}
         </button>
       )}
     >
@@ -351,11 +386,17 @@ export default function ScheduleInterview({
 
         <div className="ivx-sec">
           <b>When</b>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '4px 0 8px', cursor: 'pointer' }}>
+            <input type="checkbox" checked={past} onChange={(e) => togglePast(e.target.checked)} />
+            <span>This interview already happened (record it)</span>
+          </label>
+          {past && <div className="ivx-hint" style={{ marginBottom: 6 }}>Pick the day and time it really was. It is saved as done. Nothing is sent to the candidate or the team.</div>}
           <div className="ivx-two">
-            <input type="date" aria-label="Date" min={todayIst()} value={form.date} onChange={(e) => set({ date: e.target.value })} />
+            <input type="date" aria-label="Date" {...(past ? { min: yearAgoIst(), max: todayIst() } : { min: todayIst() })} value={form.date} onChange={(e) => set({ date: e.target.value })} />
             <input type="time" aria-label="Time" value={form.time} onChange={(e) => set({ time: e.target.value })} />
           </div>
-          {many.length > 1 && (
+          {past && form.date && form.time && !pastOk && <div className="small-muted" style={{ marginTop: 4, color: 'var(--warn, #b45309)' }}>That time has not come yet. Pick a time that has passed.</div>}
+          {many.length > 1 && !past && (
             <div style={{ marginTop: 8 }}>
               <select aria-label="Time for each person" value={gap} onChange={(e) => setGap(Number(e.target.value))}>
                 <option value={0}>Everyone at the same time</option>
@@ -373,6 +414,7 @@ export default function ScheduleInterview({
               <button key={v} type="button" role="radio" aria-checked={form.mode === v} className={`ivx-mode${form.mode === v ? ' is-on' : ''}`} onClick={() => set({ mode: v })}>{label}</button>
             ))}
           </div>
+          {!past && (
           <div style={{ marginTop: 8 }}>
             {form.mode === 'Online' ? (
               <>
@@ -391,8 +433,10 @@ export default function ScheduleInterview({
               </div>
             )}
           </div>
+          )}
         </div>
 
+        {!past && (
         <div className="ivx-sec">
           <RemindersPlanEditor
             applicationId={chosen ? chosen.id : null}
@@ -403,6 +447,7 @@ export default function ScheduleInterview({
             onChange={setRem}
           />
         </div>
+        )}
 
         <div className="ivx-sec">
           <b>Interviewers (panel)</b>
@@ -442,8 +487,12 @@ export default function ScheduleInterview({
         )}
 
         {/* The button is greyed until these are filled — say why. */}
-        {!ready && !busy && <div className="ivx-hint">Pick a person, date, time and at least one interviewer first.</div>}
+        {!ready && !busy && <div className="ivx-hint">{past ? 'Pick a person, the day and time it happened and at least one interviewer first.' : 'Pick a person, date, time and at least one interviewer first.'}</div>}
+        {past ? (
+          <div className="ivx-hint">The interview is saved as done on the day you picked. No invite, reminder, message or notice is sent to anybody. It shows in Interview Calendar under "Interview done, no feedback", where the feedback is added.</div>
+        ) : (
         <div className="ivx-hint">After saving you tell the candidate by Call, WhatsApp, SMS or Mail, and the recruiter, TL and client manager (BDE) by one button. The panel and the team also get an app notice, a list of today's interviews at 8:30 am and a bell 1 hour before. An e-mail with a calendar invite goes to the candidate and the interviewers when you book. For an online interview, press "Create a Meet link" and paste it, or add it later.</div>
+        )}
         {error && <div className="error-text" style={{ marginTop: 8 }}>{error}</div>}
       </div>
     </Modal>

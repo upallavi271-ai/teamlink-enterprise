@@ -1850,6 +1850,15 @@ router.post('/interviews/:id/book', mayBookHere, async (req, res) => {
   });
 });
 
+// RECORD A PAST INTERVIEW (founder 2026-12-21): an interview that already happened and was never booked here is written down today
+// with its real date. Nothing is sent to anybody (utils/interviewRecordPast.js says why). Same people as /book: the BDE side, HR, Admin.
+router.post('/interviews/:id/record-past', mayBookHere, async (req, res) => {
+  const app = await loadScoped(req, res);
+  if (!app) return;
+  const out = await require('../utils/interviewRecordPast').record(req.user, app, req.body || {}); // eslint-disable-line global-require
+  return res.status(out.status).json(out.body);
+});
+
 // "Send on WhatsApp" was pressed (layout v3). The message was opened in the
 // user's OWN WhatsApp through a wa.me link — the server sends nothing and
 // cannot see whether it was sent. This logs it as a follow-up: the open
