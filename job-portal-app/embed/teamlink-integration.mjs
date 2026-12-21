@@ -776,6 +776,37 @@ export function teamlinkFrontRouter({ root, express }) {
     const guard = [cookieParser(), auth.attachSession(), auth.csrfProtection(), auth.requireAuth(), auth.requireRole('recruiter', 'admin')];
     return M.sendToAtsForStubs({ withUser, guard, api: teamlinkApi(), secret: pushSecret() })(req, res, next);
   }));
+  // RECRUITER HOME NUMBERS (founder 2026-12-21: total / new candidates / applications must count everyone who came in - Naukri / Shine mail,
+  // file imports, the ATS, registrations - not only people who applied to this recruiter's posts). Signed-in recruiters and admins.
+  // One answer for the whole portal, kept 60 s (the counts walk every candidate once; the portal has one database connection).
+  let homeCache = null;
+  r.get('/api/teamlink/home-counts', wrap(async (req, res) => {
+    const auth = await import(pathToFileURL(join(ROOT, 'api', 'src', 'auth.js')).href);
+    const cookieParser = createRequire(join(ROOT, 'api', 'package.json'))('cookie-parser');
+    const guard = [cookieParser(), auth.attachSession(), auth.requireAuth(), auth.requireRole('recruiter', 'admin')];
+    for (const mw of guard) {
+      const err = await new Promise((done) => mw(req, res, done));
+      if (err) return res.status(err.status || 401).json({ error: err.message });
+    }
+    if (homeCache && Date.now() - homeCache.at < 60000) return res.json(homeCache.out);
+    const { withUser } = await portal();
+    const row = await withUser(SYSTEM, async (c) => (await c.query(
+      `select count(*)::int as total,
+              count(*) filter (where x.user_id is not null)::int as registered,
+              count(*) filter (where x.user_id is null and candidate_is_imported(x.id))::int as imported,
+              count(*) filter (where x.created_at >= now() - interval '7 days' or u.created_at >= now() - interval '7 days')::int as new7,
+              count(*) filter (where u.created_at >= now() - interval '7 days')::int as new7_registered,
+              count(*) filter (where x.created_at >= now() - interval '7 days' and u.id is null and candidate_is_imported(x.id))::int as new7_imported,
+              count(*) filter (where x.created_at >= now() - interval '7 days' and u.id is null and x.source_details = 'TeamLink ATS')::int as new7_ats
+         from candidates x left join users u on u.id = x.user_id`)).rows[0]);
+    const out = {
+      total: row.total, registered: row.registered, imported: row.imported,
+      new7: row.new7, new7Registered: row.new7_registered, new7Imported: row.new7_imported, new7Ats: row.new7_ats,
+      new7Other: Math.max(0, row.new7 - row.new7_registered - row.new7_imported - row.new7_ats),
+    };
+    homeCache = { at: Date.now(), out };
+    return res.json(out);
+  }));
   // JOINED THIS MONTH on the admin Recruiters page: TeamLink's own figures (backend utils/portalJoined.js). Portal admins only.
   r.get('/api/teamlink/joined-month', wrap(async (req, res) => {
     const auth = await import(pathToFileURL(join(ROOT, 'api', 'src', 'auth.js')).href);
