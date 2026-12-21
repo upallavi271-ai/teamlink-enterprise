@@ -159,5 +159,12 @@ const chat = () => {
     assert.match((await ask('Any openings in Pune')).reply, /don't see an opening in Pune/);
     assert.match((await ask('Do you have other location jobs?')).reply, /Chennai, Kotturpuram; Bachupally/);
     assert.doesNotMatch((await ask('I am in Chennai')).reply, /openings/);
+    // no experience: no fresher job in the ATS -> the Job Portal link; a fresher job -> that job
+    const noExp = async (q, step, list) => M.reply({ e164: '9199' }, q, { state: { step }, save: async () => {}, jobs: async () => list });
+    const r1 = await noExp('if there is no experience then how', 'resume', await jobs());
+    assert.match(r1.reply, /at least 3 years[\s\S]*teamlink\.teamlinks\.in\/careers/);
+    assert.match((await noExp('no experience', 'experience', await jobs())).reply, /Job Portal/);
+    assert.match((await noExp('I am a fresher', 'resume', [{ title: 'Trainee Operator', location: 'Hyderabad', experience: 'Fresher' }])).reply, /Trainee Operator \(Hyderabad\)/);
+    assert.doesNotMatch((await noExp("No, I don't have experience in manufacturing", 'industry', await jobs())).reply, /Job Portal/);
   }
 })().catch((e) => { console.error(e); process.exit(1); });

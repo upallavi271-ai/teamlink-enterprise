@@ -373,6 +373,22 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   // "are you there?" and "why again / I told you": one short line and the question they owe
   if (s.step && /are you (there|online)|unnara\b|^\s*hello\s*\?+\s*$/i.test(t)) { say({ en: "Yes, I'm here.", te: 'Unnanu andi.' }); again(); return done(); }
   if (s.step && /many times|again and again|same question|(already|informed|told).{0,15}(already|informed|told|you)|malli malli|cheppanu kada/i.test(t)) { say({ en: 'Sorry for repeating.', te: 'Malli adiginanduku sorry andi.' }); again(); return done(); }
+  // no experience: related jobs without an experience need from the ATS, else the Job Portal link (founder 2026-12-21)
+  {
+    const O = require('./mfgOpenings'); // eslint-disable-line global-require
+    const freeText = !['industry', 'customers', 'designation', 'working', 'notice', 'salary', 'expected', 'location', 'visits', 'languages'].includes(s.step);
+    if (!s.noExpSent && O.NO_EXPERIENCE.test(t) && (s.step === 'experience' || (freeText && (/\?|\bhow\b|\bthen\b/i.test(t) || ['resume', 'proceed', 'slot', 'done', 'interest', null].includes(s.step))))) {
+      const list = await (jobs ? jobs() : O.openJobs()).catch(() => []);
+      s.noExpSent = true;
+      s.flags.push('HR - No experience (jobs / Job Portal link given)');
+      const link = require('./educationFlow').REGISTER_LINK; // eslint-disable-line global-require
+      say({ en: O.noExperienceAnswer(list, 'en', link), te: O.noExperienceAnswer(list, 'te', link) });
+      calls.push({ tool: 'mfg_no_experience', args: {}, result: { fresherJobs: O.forFreshers(list).length } });
+      s.step = 'done';
+      tell('HR - No experience (jobs / Job Portal link given)');
+      return done();
+    }
+  }
   // jobs in another place: the ATS is looked at (founder 2026-12-21)
   if (/\b(jobs?|openings?|vacanc\w+|positions?|requirements?|roles?|opportunit\w+|locations?|cit(y|ies)|places?)\b|\blo\b/i.test(t)) {
     const O = require('./mfgOpenings'); // eslint-disable-line global-require
@@ -509,6 +525,11 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   }
   if (key === 'resume') {
     // never the same line twice (master instructions): the first time it is asked, the second time the team is promised, then only short thanks
+    // they did not understand, or want an answer first: say what the resume is for, without counting it as a nudge
+    if (/(didn'?t|did not|don'?t|do not|not) (get|understand|follow)|what do you mean|samajh|artham kaledu|answer (first|without)|without (a )?resume|need (the )?answer/i.test(t)) {
+      say({ en: 'Sorry for the confusion. You can ask me your question about the job first, and share your resume whenever you are ready.', te: 'Confusion ki sorry andi. Mundu job gurinchi mee question adagandi, resume ready ayinappudu pampandi.' });
+      return done();
+    }
     s.resumeNudge = (s.resumeNudge || 0) + 1;
     if (NO.test(t)) say({ en: 'No problem. You can share your resume here whenever you are ready.', te: 'Parledu andi. Ready ayinappudu resume ikkade pampandi.' });
     else if (s.resumeNudge === 1) say({ en: 'Sure. Please send your resume here whenever it is ready, or tell me your email.', te: 'Sare andi. Resume ready ayyaka ikkade pampandi, leda mee email cheppandi.' });

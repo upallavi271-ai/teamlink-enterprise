@@ -13,11 +13,30 @@ const tokens = (loc) => String(loc || '').toLowerCase().split(/[^a-z]+/).filter(
 async function openJobs(prisma) {
   const p = prisma || require('../db'); // eslint-disable-line global-require
   const rows = await p.requirement.findMany({ where: { status: 'OPEN', department: { contains: 'anufactur' } }, select: { title: true, location: true, experience: true }, take: 60 });
-  return rows.filter((r) => r.location && String(r.location).trim());
+  return rows;
+}
+
+/** Jobs that take people without experience (the ATS says fresher / 0 years). */
+const forFreshers = (jobs) => jobs.filter((j) => /fresher|no experience|^\s*0\b/i.test(String(j.experience || '')));
+
+const NO_EXPERIENCE = /\b(no|without|zero|lack of|not having|(do not|don'?t|dont) have)\s+(any\s+)?(work\s+|field\s+|sales\s+)*experience\b|\bfresher\b|experience\s+(ledu|ledhu|lekunda)|\bno exp\b/i;
+
+/** What a candidate with no experience is told: fresher jobs from the ATS, else the Job Portal link. */
+function noExperienceAnswer(jobs, lang, link) {
+  const te = lang === 'te';
+  const f = forFreshers(jobs).slice(0, 3);
+  if (f.length) {
+    const list = f.map((j) => `${j.title}${j.location ? ` (${String(j.location).replace(/\s+/g, ' ').trim()})` : ''}`).join('; ');
+    return te ? `Experience lekunda ee openings unnayi: ${list}. Maa team details share chestundi.` : `For candidates without experience we have: ${list}. Our team can share the details.`;
+  }
+  return te
+    ? `Ee Sales Officer role ki minimum 3 years field sales experience kavali, manufacturing lo experience lekunda ippudu openings levu. Maa TeamLink Job Portal lo register avvandi: ${link}. Mee ku suitable jobs vaste apply cheskovachu.`
+    : `This Sales Officer role needs at least 3 years of field sales experience, and we have no manufacturing openings without experience right now. Please register on our TeamLink Job Portal here: ${link}. If suitable jobs come, you can apply.`;
 }
 
 /** null = not about other places; else { place, jobs[] }. */
 function ask(text, jobs) {
+  jobs = jobs.filter((j) => j.location && String(j.location).trim());
   const t = String(text || '');
   const known = new Map(); // token -> jobs
   for (const j of jobs) for (const w of tokens(j.location)) { if (!known.has(w)) known.set(w, []); known.get(w).push(j); }
@@ -50,4 +69,4 @@ function answer(found, lang) {
   }
   return te ? 'Ippudu vere location openings ledu andi; note chesanu, maa team cheptundi.' : 'I do not see openings in other locations right now; I have noted it and our team will tell you if one opens.';
 }
-module.exports = { openJobs, ask, answer };
+module.exports = { openJobs, ask, answer, forFreshers, NO_EXPERIENCE, noExperienceAnswer };
