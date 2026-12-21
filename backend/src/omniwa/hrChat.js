@@ -53,6 +53,36 @@ const aboutThemselves = (t) => !/\?\s*$/.test(t) && /^\s*(my (name|qualification
 const isGreeting = (t) => /^\s*(hi+|hello|hey|hai|namaste|namaskaram|good (morning|afternoon|evening))(\s+(sir|madam|mam|team))?\s*[.!]*\s*$/i.test(t);
 // "Sure thank you", "Ok thanks sir", "thank you so much" (founder 2026-12-21: it answered the same "I will confirm with HR" to a thank you): a short message of only such words is a thank you
 const THANK_WORDS = /^(ok|okay|k|sure|fine|thanks?|thank|you|u|so|much|very|tq|tqs|bye|noted|great|good|nice|welcome|sir|madam|mam|ma'am|team|hr|alright|right|got|it|will|do|thankyou|thanku|thx|ty|dhanyavadalu|thanks+|sare|ok+)$/i;
+// ---- the job description and the dates (founder 2026-12-21) ----
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const IST = 19800000;
+const istDate = (ms) => new Date(ms + IST); // read with the UTC getters: this is the date and day in India
+const dayText = (d) => `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+/** The interview day that is n days from today, Sundays skipped (interviews are Monday to Saturday). */
+function interviewDay(now, n) {
+  let d = istDate(now + n * 86400000);
+  if (d.getUTCDay() === 0) d = new Date(d.getTime() + 86400000);
+  return d;
+}
+const lastDateOf = (jd) => { // the JD's closing date: the last day an interview can be
+  if (!jd || !jd.closingDate) return null;
+  const t = Date.parse(String(jd.closingDate));
+  if (!Number.isFinite(t)) return null;
+  const d = new Date(t); return new Date(Date.UTC(d.getFullYear() > 2000 ? d.getUTCFullYear() : d.getFullYear(), d.getUTCMonth(), d.getUTCDate()));
+};
+const THANKS_ONCE = 'Thank you. All the best for your interview!';
+/** The JD the chat talks about: the chat's own job, else the one open HR job. */
+async function jdOf(conv, given) {
+  if (given !== undefined) return given;
+  try {
+    const prisma = require('../db'); // eslint-disable-line global-require
+    const sel = { id: true, title: true, location: true, salary: true, salaryType: true, experience: true, closingDate: true, jobDescription: true, description: true, skills: true };
+    if (conv && conv.requirementId) { const r = await prisma.requirement.findUnique({ where: { id: conv.requirementId }, select: sel }); if (r) return r; }
+    const open = await prisma.requirement.findMany({ where: { department: 'HR', status: 'OPEN' }, select: sel, take: 2 });
+    return open.length === 1 ? open[0] : null;
+  } catch { return null; }
+}
 const isThanks = (t) => {
   const w = String(t || '').toLowerCase().replace(/[^\p{L}\s']/gu, ' ').split(/\s+/).filter(Boolean);
   return w.length > 0 && w.length <= 6 && !/\?/.test(t) && w.every((x) => THANK_WORDS.test(x)) && w.some((x) => /^(thanks?|thank|tq|tqs|thankyou|thanku|thx|ty|ok|okay|k|sure|fine|bye|noted|great|good|nice|alright|sare|dhanyavadalu|ok+)$/i.test(x));
@@ -79,7 +109,7 @@ async function pick(model, input) {
   return FAQ[Number(out && out.n) - 1] || null;
 }
 
-async function reply(conv, input, { state = {}, save: save0 = async () => {}, model = null } = {}) {
+async function reply(conv, input, { state = {}, save: save0 = async () => {}, model = null, jd: jdGiven, now = Date.now() } = {}) {
   let cur = state || {}; // the newest state, so a late save never writes an older one over it
   const save = async (x) => { cur = x; return save0(x); };
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
@@ -88,16 +118,22 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
   const done = (text) => {
     // the same "I will confirm with HR" is not sent twice running (founder 2026-12-21): the second time it is one short line
     if (text === UNKNOWN && cur.lastAnswer === UNKNOWN) text = `Noted. Our HR team will get back to you; you can also call HR on ${HR_PHONE}.`;
-    if (text === UNKNOWN) Promise.resolve(save({ ...cur, lastAnswer: UNKNOWN })).catch(() => {});
-    else if (cur.lastAnswer) Promise.resolve(save({ ...cur, lastAnswer: null })).catch(() => {});
+    if (text === UNKNOWN) Promise.resolve(save({ ...cur, lastAnswer: UNKNOWN, thanked: false })).catch(() => {});
+    else if (cur.lastAnswer || cur.thanked) Promise.resolve(save({ ...cur, lastAnswer: null, thanked: false })).catch(() => {});
     (text.match(/https?:\/\/\S+/g) || []).forEach((u) => trusted.push(u));
     return { ctx, calls, reply: text, written: true, trusted };
+  };
+  // a thank you or okay is answered once, never again (founder 2026-12-21); anything else asked later starts it afresh
+  const thanks = async () => {
+    if (cur.thanked) return { ctx, calls, reply: '', silent: true, written: true, trusted };
+    await save({ ...cur, thanked: true });
+    return { ctx, calls, reply: THANKS_ONCE, written: true, trusted };
   };
   const about = `"${String(input).slice(0, 100)}"`;
   if (state && state.reason && !/\?\s*$/.test(input)) {
     const noMore = notInterested(input) || /^\s*(no+|nothing|no thanks?( you)?|not required|vaddu|ledu)\s*[.!]*\s*$/i.test(input);
     if (noMore) { await save({ ...state, reason: null }); ctx.handoff = `Not interested: ${about}`; return done(NO_PROBLEM); }
-    if (isThanks(input)) return done(THANKS);
+    if (isThanks(input)) return thanks();
     const next = state.reason === 'why' ? reasonAsk(input) : null;
     // a bare reason ("salary", "location issue") is asked about; one that already says what they want is noted
     if (next && String(input).trim().split(/\s+/).length <= 4 && !/\d/.test(input)) {
@@ -166,18 +202,39 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
     return done(comeReply(input));
   }
   if (isInterested(input)) {
-    await save({ ...state, askedDay: true });
-    return done(INTERESTED);
+    await save({ ...cur, askedDay: true });
+    const jd = await jdOf(conv, jdGiven);
+    const last = lastDateOf(jd);
+    const day = interviewDay(now, 1);
+    if (last && day.getTime() > last.getTime()) return done(`The interview dates for this opening are over (last date ${dayText(last)}). Our HR team will tell you if a new date opens.`);
+    return done(`Yes, the interview is tomorrow, ${dayText(day)}, between 9 AM and 3 PM. Please come with your updated resume.${WHERE}`);
   }
   if (aboutThemselves(input)) {
     ctx.handoff = `Sent their details: "${String(input).slice(0, 120)}"`;
     return done(DETAILS);
   }
-  if (/^\s*\[reaction\]\s*$/i.test(input)) return done(THANKS);
+  if (/^\s*\[reaction\]\s*$/i.test(input)) return thanks();
+  // what the job description says: salary, location, experience, the last date (founder 2026-12-21: "answer from the JD")
+  {
+    const jd = await jdOf(conv, jdGiven);
+    const last = lastDateOf(jd);
+    const ask = String(input);
+    // "what is the job role / what work / responsibilities / skills" (founder 2026-12-21: no answer came): from the JD
+    if (jd && jd.title && /\b(job role|which (job|role|position|post)|what (is|are) (the |this |that )?(job|role|position|post|work|responsibilit\w*|skills?)|(job|role|position) (details?|enti|gurinchi)|job description|jd\b|responsibilit\w+|designation|work (enti|details?)|skills? (required|needed))\b/i.test(ask)) {
+      const about = String(jd.jobDescription || jd.description || '').replace(/\s+/g, ' ').trim().slice(0, 260);
+      return done(`The role is ${jd.title}${jd.location ? ` in ${jd.location}` : ''}.${about ? ` ${about}` : ''}${jd.skills ? ` Skills: ${jd.skills}.` : ''}`);
+    }
+    if (jd && /\bsalary\b|\bctc\b|\bpackage\b|\bpay\b|jeet?h?am/i.test(ask) && jd.salary && !/negotia|deduct|\bpf\b|\besi/i.test(ask)) return done(`The salary for this role is ${jd.salary}${jd.salaryType ? ` (${jd.salaryType})` : ''}.`);
+    if (jd && /\bexperience\b/i.test(ask) && /\?|how much|how many|required|need/i.test(ask) && jd.experience) return done(`The experience required is ${jd.experience} years.`);
+    if (jd && /\b(location|where is (the )?(job|office)|which (city|place))\b/i.test(ask) && /\?|which|where/i.test(ask) && jd.location && !/\bmy\b|\bprefer/i.test(ask)) return done(`The job location is ${jd.location}.`);
+    if (/\b(last date|closing date|till when|until when|how long)\b.{0,25}\b(interview|apply|walk|open)\b|\b(interview|walk.?in)\b.{0,25}\b(last date|till when|until when)\b/i.test(ask)) {
+      return done(last ? `The last date for the interview is ${dayText(last)}, between 9 AM and 3 PM.` : 'Interviews are held Monday to Saturday, between 9 AM and 3 PM.');
+    }
+  }
   let hits = match(input);
   if (!hits.length) {
     if (isGreeting(input)) return done(GREETING);
-    if (isThanks(input)) return done(THANKS);
+    if (isThanks(input)) return thanks();
     const chosen = await pick(model, input);
     if (chosen && chosen.q === 'When will I get interview feedback?') { await save({ ...state, update: 'when' }); return done(ASK_WHEN); }
     if (chosen) hits = [chosen];
@@ -193,7 +250,16 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
   }
   calls.push({ tool: 'hr_faq', args: {}, result: { questions: hits.map((h) => h.q) } });
   if (hits.some((h) => h.q === 'Can I reschedule my interview?')) await save({ ...state, askedAvailability: true });
-  return done(hits.map((h) => (h.q === 'Can I attend tomorrow?' ? comeReply(input) : h.a)).join('\n\n'));
+  // a new interview day: within 2 days, and never after the last date of the JD (founder 2026-12-21)
+  const jd2 = hits.some((h) => h.q === 'Can I reschedule my interview?') ? await jdOf(conv, jdGiven) : null;
+  const within = () => {
+    const last = lastDateOf(jd2);
+    let limit = interviewDay(now, 2);
+    if (last && limit.getTime() > last.getTime()) limit = last;
+    if (last && interviewDay(now, 0).getTime() > last.getTime()) return `The interview dates for this opening are over (last date ${dayText(last)}). Our HR team will tell you if a new date opens.`;
+    return `Sure. You can reschedule, but please attend within 2 days, by ${dayText(limit)}, between 9 AM and 3 PM.${last ? ` The last date for this opening is ${dayText(last)}.` : ''}`;
+  };
+  return done(hits.map((h) => (h.q === 'Can I attend tomorrow?' ? comeReply(input) : h.q === 'Can I reschedule my interview?' ? within() : h.a)).join('\n\n'));
 }
 
 async function isHrNumber(numberId) {
@@ -202,4 +268,4 @@ async function isHrNumber(numberId) {
   return (rows || []).some((a) => a.kind === 'DEPARTMENT' && String(a.refId).trim().toLowerCase() === 'hr');
 }
 
-module.exports = { reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS, TODAY, TOMORROW, ASK_WHEN, IN_TWO_DAYS, ASK_CALLED, NOT_SELECTED, AFTER_PROCESS, ASK_REASON, ASK_SALARY, ASK_PLACE, ASK_FIELD, REASON_NOTED, NO_PROBLEM };
+module.exports = { THANKS_ONCE, interviewDay, dayText, lastDateOf, reply, match, isHrNumber, UNKNOWN, GREETING, NOTED, INTERESTED, VISIT, DETAILS, TODAY, TOMORROW, ASK_WHEN, IN_TWO_DAYS, ASK_CALLED, NOT_SELECTED, AFTER_PROCESS, ASK_REASON, ASK_SALARY, ASK_PLACE, ASK_FIELD, REASON_NOTED, NO_PROBLEM };

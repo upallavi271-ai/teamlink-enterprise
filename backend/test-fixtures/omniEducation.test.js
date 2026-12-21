@@ -1051,5 +1051,19 @@ console.log('omniEducation: all passed');
   assert.match(M.medicalReply('Which college is it?', st).reply, /name is shared only when/);
   assert.equal(M.medicalReply('Is accommodation provided?', { state: { answers: { dept: 'Engineering' } }, history: [] }), null);
 }
+// founder 2026-12-21: the HR chat answers from the job description, the interview is tomorrow, a thank you is answered once
+(async () => {
+  const H = require('../src/omniwa/hrChat');
+  const now = Date.UTC(2026, 11, 21, 9, 0);
+  const jd = { title: 'HR Recruiter', location: 'Hyderabad', salary: '2.4L', closingDate: '2026-12-24', description: 'Walk-in interviews every day.', skills: 'Calling' };
+  let st = {}; const save = async (s) => { st = JSON.parse(JSON.stringify(s)); };
+  const ask = async (q) => H.reply({}, q, { state: st, save, jd, now });
+  assert.match((await ask('what is the job role?')).reply, /HR Recruiter in Hyderabad/);
+  assert.match((await ask('YES')).reply, /interview is tomorrow, Tuesday 22 Dec/);
+  assert.match((await ask('Can I reschedule my interview?')).reply, /within 2 days, by Wednesday 23 Dec[\s\S]*last date[\s\S]*24 Dec/);
+  assert.match((await ask('Sure thank you')).reply, /All the best for your interview/);
+  assert.equal((await ask('ok')).silent, true);
+  assert.match((await H.reply({}, 'yes', { state: {}, save, jd: { closingDate: '2026-12-21' }, now })).reply, /dates for this opening are over/);
+})().catch((e) => { console.error(e); process.exit(1); });
 console.log('omniEducation working-in-other-sector: passed');
 }
