@@ -111,6 +111,9 @@ const STEPS = [
   ['location', 'Are you currently based in Bangalore, or open to relocating?', 'Meeru ippudu Bangalore lo unnara, leka relocate avvagalara?'],
   ['fieldwork', 'Are you comfortable with regular field visits and monthly sales targets?', 'Regular field visits, monthly sales targets meeku okay na?'],
   ['languages', 'Can you communicate in English, Kannada and Hindi?', 'English, Kannada, Hindi lo matladagalara?'],
+  // founder 2026-12-21 (master instructions, strict flow): after the screening interest is confirmed again, and only then is an interview day and exact time asked
+  ['proceed', 'Thank you for sharing your details. Based on our discussion, your experience looks relevant for this Sales Officer role. Would you be comfortable proceeding to the next stage?', 'Details share chesinanduku thanks andi. Mee experience ee Sales Officer role ki relevant ga undi. Next stage ki munduku veltaaraa?'],
+  ['slot', 'Which day and time would be convenient for an interview?', 'Interview ki meeku ye roju, ye time convenient?'],
   ['resume', 'Please share your updated resume here on WhatsApp.', 'Mee updated resume ikkade WhatsApp lo pampandi.'],
 ];
 const stepOf = (key) => STEPS.find((s) => s[0] === key);
@@ -125,7 +128,7 @@ const KEEP = { en: 'May we keep your profile and contact you about openings that
 const BYE = { en: 'Thank you for your time. Wish you all the best!', te: 'Mee time ki thanks andi. All the best!' };
 const DONE = { en: 'Thank you. Our recruitment team will review your profile and contact you about the next steps.', te: 'Thanks andi. Maa recruitment team mee profile chusi next steps gurinchi contact chestundi.' };
 const TEAM = { en: 'I have noted your question; our recruitment team will confirm it with you.', te: 'Mee question note chesanu andi; maa recruitment team confirm chestundi.' };
-const LABEL = { experience: 'Field sales experience', industry: 'Industry', designation: 'Designation / company', customers: 'Customers / closures', working: 'Working', notice: 'Notice / joining', salary: 'Current salary', expected: 'Expected salary', location: 'Location', fieldwork: 'Field visits & targets', languages: 'Languages', resume: 'Resume' };
+const LABEL = { experience: 'Field sales experience', industry: 'Industry', designation: 'Designation / company', customers: 'Customers / closures', working: 'Working', notice: 'Notice / joining', salary: 'Current salary', expected: 'Expected salary', location: 'Location', fieldwork: 'Field visits & targets', proceed: 'Proceed to next stage', slot: 'Interview time asked', languages: 'Languages', resume: 'Resume' };
 const summary = (s) => Object.entries(s.answers || {}).map(([k, v]) => `${LABEL[k] || k}: ${String(v).slice(0, 80)}`).join(' | ');
 
 /** Monthly rupee figures in what they wrote ("30k", "4.5 LPA", "32,000"). */
@@ -331,7 +334,8 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     tell('NI - Location Mismatch');
     return done();
   }
-  const exit = EXITS.find((e) => e.re.test(t));
+  // "tomorrow at 11 AM" at the interview question is their answer, not a request to call back
+  const exit = EXITS.find((e) => e.re.test(t) && !(s.step === 'slot' && e.re.source.startsWith('\\b\\d{1,2}')));
   if (exit) {
     say(exit);
     s.exit = exit.tag;
@@ -412,6 +416,29 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   }
   // the answer to the question they were asked
   const key = s.step;
+  if (key === 'proceed') {
+    if (NO.test(t)) { s.asked = 'reason'; s.step = null; say(ASK_REASON); return done(); }
+    if (!YES.test(t)) { say({ en: 'Would you like to proceed to the next stage for this opening? Please reply Yes or No.', te: 'Ee opening ki next stage ki munduku veltaara? Yes leda No cheppandi.' }); return done(); }
+    s.answers.proceed = 'yes';
+    askStep('slot');
+    return done();
+  }
+  if (key === 'slot') {
+    const clock = /\b\d{1,2}(:\d{2})?\s*(am|pm|o'?clock|baje)\b|\b\d{1,2}:\d{2}\b|\bat \d{1,2}\b/i.test(t);
+    const day = /\b(today|tomorrow|tmrw|day after|monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|wed|thu|fri|sat|sun|repu|ee roju|rey)\b|\b\d{1,2}(st|nd|rd|th)?\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(t);
+    if (NO.test(t)) { say({ en: 'No problem. Tell me whenever a day and time suits you.', te: 'Parledu andi. Meeku convenient ayye roju, time eppudaina cheppandi.' }); return done(); }
+    if (!clock) {
+      // a bare "yes" or only a day is not an interview time (master instructions): the exact time is asked, once more if still unclear
+      const dayWord = (t.match(/\b(today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i) || [])[1];
+      say(dayWord ? { en: `Sure. Would ${dayWord.toLowerCase()} at 11 AM be convenient for you?`, te: `Sare andi. ${dayWord.toLowerCase()} 11 AM ki convenient aa?` } : { en: 'Sure. Please tell me the day and the exact time that suit you, for example tomorrow at 11 AM.', te: 'Sare andi. Meeku convenient ayye roju, exact time cheppandi, udaharanaki repu 11 AM.' });
+      return done();
+    }
+    s.answers.slot = t.slice(0, 120);
+    say({ en: `Noted: ${t.slice(0, 80)}. I will pass your preferred time to our recruitment team. The interview is confirmed only after the team confirms it with you.`, te: `Note chesanu: ${t.slice(0, 80)}. Mee preferred time ni maa recruitment team ki pamputanu. Team confirm chesaake maatrame interview fix.` });
+    tell('INT - Interview time requested');
+    askStep('resume');
+    return done();
+  }
   if (key === 'resume') {
     say({ en: 'Sure. Send your resume here whenever it is ready. If you cannot use WhatsApp for it, tell me your email.', te: 'Sare andi. Resume ready ayyaka ikkade pampandi.' });
     tell('INT - Resume Awaited');
@@ -433,8 +460,10 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   const note = remark(key, t, s);
   if (note) say(note);
   const next = STEPS.find(([k]) => k !== 'resume' && !s.answers[k]);
-  if (next) askStep(next[0]);
-  else {
+  if (next) {
+    askStep(next[0]);
+    if (next[0] === 'proceed') tell(s.flags.some((f) => /^HR|^NI/.test(f)) ? 'HR - Profile Review Required' : 'INT - Interested Candidate (screening done)');
+  } else {
     askStep('resume');
     tell(s.flags.some((f) => /^HR|^NI/.test(f)) ? 'HR - Profile Review Required' : 'INT - Interested Candidate (screening done)');
   }

@@ -28,8 +28,16 @@ const chat = () => {
   assert.match((await c.say('Bangalore lo unnanu')).reply, /field visits/);
   assert.match((await c.say('yes')).reply, /Kannada/);
   const last = await c.say('yes all three');
-  assert.match(last.reply, /resume/);
+  assert.match(last.reply, /proceeding|next stage|munduku/);
   assert.match(last.ctx.handoff, /INT - Interested Candidate[\s\S]*4 years/);
+  // master instructions 2026-12-21: interest again, then the interview day and exact time; a bare yes or only a day is not a time; nothing is called confirmed
+  assert.match((await c.say('yes')).reply, /day and time|roju/);
+  assert.match((await c.say('yes')).reply, /exact time/);
+  assert.match((await c.say('tomorrow')).reply, /tomorrow.{0,6}11 AM/i);
+  const slot = await c.say('tomorrow at 11 AM');
+  assert.match(slot.reply, /confirmed only after the team|fix/);
+  assert.match(slot.reply, /resume/);
+  assert.match(slot.ctx.handoff, /Interview time requested/);
   assert.match((await c.say('[Document: ravi_resume.pdf]')).ctx.handoff, /resume received/);
 
   // a word of a question inside an answer stays an answer; a Tenglish question without "?" is a question
@@ -93,7 +101,7 @@ const chat = () => {
   assert.match((await c.say("I don't want to disclose")).reply, /completely fine[\s\S]*expect/);
   assert.match((await c.say('I need to check')).reply, /no need to guess[\s\S]*Bangalore/);
   await c.say('yes Bangalore'); await c.say('yes');
-  assert.match((await c.say('English and Hindi, no Kannada')).reply, /Kannada is a listed requirement[\s\S]*resume/);
+  assert.match((await c.say('English and Hindi, no Kannada')).reply, /Kannada is a listed requirement[\s\S]*(proceeding|resume)/);
   assert.strictEqual(c.state().lang, 'en');
   // new questions of the document are answered, without promising anything
   const asks = [
