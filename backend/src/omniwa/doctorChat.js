@@ -74,9 +74,9 @@ const SUMMARY = ['qual', 'reg', 'status', 'exp', 'hospital', 'roletype', 'locati
 
 // the opening and the job explanation
 const Q = {
-  identity: ID('Hello Doctor! This is TeamLink Consultants\' assistant. Am I speaking with the right person?', 'Hello Doctor! Nenu TeamLink Consultants assistant ni. Meetho matladutunnana?'),
-  reason: (role, city) => ID(`Thank you! I am TeamLink Consultants' assistant, contacting you about the ${role} position${city ? ` in ${city}` : ''}. Is this a good time to chat?`,
-    `Thank you! Nenu TeamLink Consultants assistant ni, ${role} position${city ? ` (${city})` : ''} gurinchi contact chesthunnanu. Ippudu matladataniki time undaa?`),
+  identity: (by) => ID(`Hello Doctor! This is ${by ? `${by} from ` : ''}TeamLink Consultants. Am I speaking with the right person?`, `Hello Doctor! Nenu ${by ? `${by}, ` : ''}TeamLink Consultants nunchi. Meetho matladutunnana?`),
+  reason: (role, city, by) => ID(`Thank you! I am ${by ? `${by} from ` : ''}TeamLink Consultants, contacting you about the ${role} position${city ? ` in ${city}` : ''}. Is this a good time to chat?`,
+    `Thank you! Nenu ${by ? `${by}, ` : ''}TeamLink Consultants nunchi, ${role} position${city ? ` (${city})` : ''} gurinchi contact chesthunnanu. Ippudu matladataniki time undaa?`),
   name: ID('May I know your full name, please?', 'Mee full name cheppandi (medical registration lo unnattu).'),
   howare: (n) => ID(`Nice to connect with you, Doctor ${n}. How are you today?`, `Parichayam ayyinanduku santosham Doctor ${n}. Ela unnaru?`),
   permission: ID('Would you like to hear a little about this opportunity?', 'Ee opportunity gurinchi koncham cheppana?'),
@@ -144,8 +144,8 @@ Ik('fraud', /\b(asked (me )?for (money|payment|fees?)|took money|cheated|fraud|s
 Ik('nmc', /\b(report (you|this)|complain\w* (to|against)|nmc|consumer court|police)\b/i, () => ID('I understand, Doctor. I have shared your concern with a senior team member, who will contact you.', 'Ardham chesukunnanu Doctor. Senior team member ki cheppanu, vallu contact chestaru.'), 'HUMAN_REVIEW - Complaint');
 Ik('abuse', /\b(useless|stupid|idiot|rubbish|nonsense bot|waste)\b/i, () => ID('I am sorry for the trouble, Doctor. I can connect you to a recruiter if you prefer.', 'Ibbandiki kshaminchandi Doctor. Kavalante recruiter ni connect chestanu.'), 'HUMAN_REVIEW - Upset doctor');
 Ik('human', /\b(talk|speak|connect|call)\b[^.?]{0,30}\b(someone|somebody|recruiter|human|person|executive|manager)\b|\b(recruiter|human|real person)\b[^.?]{0,20}\b(please|now|call)\b|talk to someone/i, () => ID('Of course, Doctor. I have asked a recruiter to contact you, and I have shared your details so you need not repeat them.', 'Sare Doctor. Recruiter ni contact cheyamani cheppanu, mee vivaralu pampanu, malli cheppakkarledu.'), 'HUMAN_REVIEW - Doctor asked for a recruiter');
-Ik('bot', /\b(are you|r u|u r)\b[^.?]{0,15}\b(bot|robot|real|human|ai|machine|person)\b|\bbot\b\s*\?|\bbot (aa|ah|ya)\b|manishi(va|vaa)?\b/i, () => ID('I am TeamLink\'s virtual assistant, Doctor, and a recruiter can take over any time. Would you like to speak to one?', 'Nenu TeamLink virtual assistant ni Doctor, recruiter eppudaina takeover cheyyagalaru. Recruiter tho matladalana?'));
-Ik('who', /\b(who (is this|are you|r u|is it)|which (company|firm|consultancy)|what is teamlink|evaru|kaun)\b/i, () => ID('Doctor, this is TeamLink Consultants\' assistant. We help doctors find hospital and medical college roles.', 'Doctor, nenu TeamLink Consultants assistant ni. Hospital, medical college roles lo doctors ki sahayam chestamu.'));
+Ik('bot', /\b(are you|r u|u r)\b[^.?]{0,15}\b(bot|robot|real|human|ai|machine|person)\b|\bbot\b\s*\?|\bbot (aa|ah|ya)\b|manishi(va|vaa)?\b/i, (v, s, by) => (by ? ID(`I am the virtual assistant of ${by}'s team at TeamLink Consultants, Doctor. If you would like to speak to ${by} or a recruiter directly, tell me a convenient time.`, `Nenu ${by} team lo TeamLink Consultants virtual assistant ni Doctor. ${by} tho leda recruiter tho direct ga matladalante convenient time cheppandi.`) : ID('I am TeamLink\'s virtual assistant, Doctor, and a recruiter can take over any time. Would you like to speak to one?', 'Nenu TeamLink virtual assistant ni Doctor, recruiter eppudaina takeover cheyyagalaru. Recruiter tho matladalana?')));
+Ik('who', /\b(who (is this|are you|r u|is it)|which (company|firm|consultancy)|what is teamlink|evaru|kaun)\b/i, (v, s, by) => ID(`Doctor, this is ${by ? `${by} from ` : ''}TeamLink Consultants. We help doctors find hospital and medical college roles.`, `Doctor, nenu ${by ? `${by}, ` : ''}TeamLink Consultants nunchi. Hospital, medical college roles lo doctors ki sahayam chestamu.`));
 Ik('source', /\b(how did you (get|find)|where did you get|source of)\b[^.?]{0,25}\b(number|contact|details)\b/i, () => ID('Your number is in our records, Doctor. Would you like me to stop messages?', 'Mee number maa records lo undi Doctor. Messages aapamantara?'), 'HUMAN_REVIEW - Doctor asked where we got the number');
 Ik('genuine', /\b(genuine|legit|fake|trust\w*|real company|is (this|teamlink) (real|true))\b/i, () => ID('TeamLink Consultants is a medical recruitment firm, Doctor. Would you like a recruiter to call you to verify?', 'TeamLink Consultants oka medical recruitment firm Doctor. Verify cheyataniki recruiter call cheyyala?'), 'HUMAN_REVIEW - Doctor doubts it is genuine');
 Ik('fee', /\b(fee|fees|charge|charges|commission|money|payment|registration fee)\b/i, () => ESC, 'HUMAN_REVIEW - Doctor asked about a fee (no approved fee statement)');
@@ -200,6 +200,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   const out = [];
   const say = (x) => { if (x) out.push(s.lang === 'te' ? x.te : x.en); };
   const tell = (tag) => { ctx.handoff = [tag, ...s.flags.filter((f) => f !== tag), summary(s), `They wrote: "${t.slice(0, 100)}"`].filter(Boolean).join(' | ').slice(0, 900); };
+  const owner = String((conv && conv.ownerName) || '').replace(/\s+/g, ' ').trim().slice(0, 60); // the person whose login ran the campaign (founder 2026-12-21: never "assistant", the name)
   const role = (v && v.title) || 'doctor';
   const city = v && v.location;
   const name = () => String(s.answers.name || '').trim();
@@ -224,7 +225,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   else if (s.lang === 'en' && TELUGU.test(t) && t.length > 12) s.lang = 'te';
   const switched = out.length > 0;
   // only a request for a language: the state is kept and the pending question is asked again in it
-  if (switched && t.length < 45) { if (s.step && s.step !== 'later') resume(s, say, v); else if (!s.step) say(Q.identity); return finish(); }
+  if (switched && t.length < 45) { if (s.step && s.step !== 'later') resume(s, say, v); else if (!s.step) say(Q.identity(owner)); return finish(); }
 
   // a closed chat stays quiet (wrong person, stopped)
   if (s.step === 'closed') return silent();
@@ -294,7 +295,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   if (ordered.length && !(switched && ordered.length === 0)) {
     const first = ordered[0];
     for (const h of ordered.slice(1)) if (!s.queue.includes(h.id) && !queued) s.queue.push(h.id);
-    const ans = first.answer(v, s);
+    const ans = first.answer(v, s, owner);
     if (s.step === 'job' && ans) { if (first.id === 'duties') s.parts = Math.max(s.parts, 1); if (first.id === 'salaryq') s.parts = Math.max(s.parts, 2); }
     if (ans) say(ans); else { say(NC); tell(`QUESTION - not in the approved record: "${t.slice(0, 120)}"`); }
     if (first.tag) tell(first.tag);
@@ -315,13 +316,13 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   const confirmAsk = (k) => { s.confirm += 1; say(ID(`Just to confirm, Doctor, ${CONFIRMS[k][0]}?`, `Confirm cheskovadaniki Doctor, ${CONFIRMS[k][1]}?`)); return finish(); };
 
   if (!s.step) {
-    if (GREET.test(t) || ambig || !t) { s.step = 'identity'; say(Q.identity); return finish(); }
-    if (yes) { s.step = 'name'; say(ID('Thank you! May I know your full name as on your medical registration?', 'Thank you! Medical registration lo unnattu mee full name cheppandi.')); return finish(); }
-    s.step = 'identity'; say(Q.identity); return finish();
+    if (GREET.test(t) || ambig || !t) { s.step = 'identity'; say(Q.identity(owner)); return finish(); }
+    if (yes) { s.step = 'name'; say(ID(`Thank you! ${owner ? `This is ${owner} from TeamLink Consultants. ` : ''}May I know your full name as on your medical registration?`, `Thank you! ${owner ? `Nenu ${owner}, TeamLink Consultants nunchi. ` : ''}Medical registration lo unnattu mee full name cheppandi.`)); return finish(); }
+    s.step = 'identity'; say(Q.identity(owner)); return finish();
   }
   if (s.step === 'identity') {
     if (no) { s.step = 'closed'; say(ID('I am sorry for the trouble, and I will not message this number again.', 'Ibbandiki kshaminchandi, malli message cheyamu.')); tell('WRONG_NUMBER'); return finish(); }
-    s.step = 'reason'; say(Q.reason(role, city)); return finish();
+    s.step = 'reason'; say(Q.reason(role, city, owner)); return finish();
   }
   if (s.step === 'reason') {
     if (no) { s.step = 'later'; say(ID('No problem, Doctor. What time should we message you again?', 'Parledu Doctor. Malli eppudu message cheyyali?')); tell('FU - Contact later'); return finish(); }
