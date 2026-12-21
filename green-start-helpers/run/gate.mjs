@@ -95,6 +95,25 @@ const KEEP_TAB = `(function () {
 })();`;
 const KEEP_TAB_TAG = '<script src="/__gate/keep-tab.js"></script>';
 
+// GREEN STAYS GREEN (founder 2026-12-21: "Green Start was green, why did it turn blue" - "Green back now"). Green Start's own release of 21 Dec 13:28 (submodule
+// green-start-app@b2f388d, live 13:32) added a "Royal Blue + Navy" block to its stylesheet (src/styles/globals.css, `body.gs-app{...}`) that replaces the green
+// colours of the signed-in app. That is the Green Start repo's file, which TeamLink does not edit, so the gate gives the signed-in pages ONE small stylesheet
+// (served at /__gate/green-look.css, no secrets) that sets the same colour names back to the green values the app had before (taken from the 9 Dec build). Only colours:
+// sizes, corners and every screen stay as Green Start made them. `html body.gs-app` is stronger than Green Start's `body.gs-app`, so it wins whatever the file order.
+// Switch it off with GATE_GREEN_LOOK=off in the gate's environment (or delete this block and the two uses of GREEN_LOOK below) once Green Start's own repo is green again.
+const GREEN_LOOK_ON = !/^(0|off|false|no)$/i.test(String(process.env.GATE_GREEN_LOOK || '').trim());
+const GREEN_LOOK = `/* TeamLink: Green Start keeps its green look (see gate.mjs GREEN_LOOK) */
+html body.gs-app {
+  --bg: #f6f7f9; --surface: #fff; --surface-2: #f9fafb; --ink: #111827; --muted: #5f6b7a; --line: #e5e7eb;
+  --green: #11985a; --green-2: #087844; --green-3: #e8f7ef; --blue: #4d7ddb; --violet: #7867d9; --orange: #ef9b35;
+  --accent: #10894f; --accent-2: #0b6b3d; --accent-soft: #e9f6ef; --accent-tint: #f4faf7;
+  --shadow: 0 12px 32px rgba(16, 24, 40, .1); --shadow-sm: 0 1px 2px rgba(16, 24, 40, .05);
+  --nav: #fff; --nav-ink: #374151; --nav-muted: #6b7280; --nav-hover: #f3f4f6; --nav-active: #e9f6ef; --nav-active-ink: #0b6b3d;
+  --side: #0f2c1d; --side-2: #143a27; --side-ink: #dfeee6; --side-muted: #8fb3a1;
+}
+`;
+const GREEN_LOOK_TAG = '<link rel="stylesheet" href="/__gate/green-look.css">';
+
 const cookieOf = (req, name) => {
   for (const part of String(req.headers.cookie || '').split(';')) {
     const i = part.indexOf('=');
@@ -196,7 +215,7 @@ function serveStatic(req, res) {
     let shell = null;
     try { shell = fs.readFileSync(file, 'utf8'); } catch { shell = null; }
     if (shell !== null && /<head[^>]*>/i.test(shell)) {
-      const buf = Buffer.from(shell.replace(/<head[^>]*>/i, (m) => `${m}${KEEP_TAB_TAG}`), 'utf8');
+      const buf = Buffer.from(shell.replace(/<head[^>]*>/i, (m) => `${m}${KEEP_TAB_TAG}${GREEN_LOOK_ON ? GREEN_LOOK_TAG : ''}`), 'utf8');
       headers['content-length'] = buf.length;
       res.writeHead(200, headers);
       return req.method === 'HEAD' ? res.end() : res.end(buf);
@@ -213,6 +232,10 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/__gate/keep-tab.js' && (req.method === 'GET' || req.method === 'HEAD')) { // the script of KEEP_TAB: nothing secret, so no pass is needed
     res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'content-length': Buffer.byteLength(KEEP_TAB) });
     return req.method === 'HEAD' ? res.end() : res.end(KEEP_TAB);
+  }
+  if (pathname === '/__gate/green-look.css' && GREEN_LOOK_ON && (req.method === 'GET' || req.method === 'HEAD')) { // the colours of GREEN_LOOK: nothing secret, so no pass is needed
+    res.writeHead(200, { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'content-length': Buffer.byteLength(GREEN_LOOK) });
+    return req.method === 'HEAD' ? res.end() : res.end(GREEN_LOOK);
   }
   const isApi = pathname.startsWith('/api/') || pathname.startsWith('/media/');
   // PUBLIC MEDIA (founder 2026-10-31, asked and approved: "media public cheyyi"): a Facebook post with an image failed "Missing or invalid
