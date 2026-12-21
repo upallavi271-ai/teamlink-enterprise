@@ -292,6 +292,13 @@ const FAQ = [
   F('salaryhigh', 'I expect more salary / the salary is low / my expectation is fixed', /(feels?|is|too|bit) (too )?low|expect(ing|ed|ation)?\b.{0,25}\d{2}|\b\d{2,3}(,\d{3}|k)\b.{0,25}(minimum|expect|fixed|per month)|(minimum|at ?least|not (less|below)|cannot accept|can'?t accept).{0,25}\d|expectation (is )?fixed|(better|higher|more) (salary|package|pay)|(some )?flexibility/i,
     `Noted. The approved range for this position is ${RANGE} per month, by skills and experience. I cannot promise flexibility; if the company allows after your profile is evaluated, our team will discuss it.`,
     `Note chesanu andi. Ee position approved range ${RANGE} per month (skills, experience batti). Flexibility promise cheyalenu; company allow chesthe profile evaluation tarvata maa team matladutundi.`, 'FU - Salary Negotiation Required'),
+  // founder 2026-12-21: the master document read again; answers it gives that the chat still left to the team
+  F('canapply', 'Can I apply / can I still attend the interview / am I eligible with my experience', /\b(can|may|could) i (still )?(apply|attend|get (the )?(job|selected|interview))\b|\bam i (eligible|suitable|qualified)\b|\bwill i be (considered|selected|eligible)\b|\b(considered|eligible) (even )?without\b|\bwithout (formal |company |any |prior )?(experience|graduation|degree)\b|\binstead of (graduation|degree)\b/i,
+    'Thank you. I cannot guarantee eligibility or selection, but I will record your experience and our recruitment team will review your profile.',
+    'Thanks andi. Eligibility, selection guarantee cheyalenu, kani mee experience record chestanu; maa recruitment team mee profile review chestundi.'),
+  F('updateafter', 'Will I get an update after I send my resume', /\b(get|receive|share|give) (me )?(an? )?(update|feedback|response|reply)\b|\bhear back\b|\bstatus of my (application|resume|profile)\b|\bwhat happens after\b.{0,20}\b(resume|apply|application)\b/i,
+    'I will record your interest. Our recruitment team will review your resume and update you as per their process.',
+    'Mee interest record chestanu andi. Maa recruitment team mee resume review chesi, process prakaram update istundi.'),
 ];
 
 module.exports = { JOB, RANGE, DETAILS, FAQ };
