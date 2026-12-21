@@ -1097,7 +1097,12 @@ async function saveDetails(user, applicationId, kind, details) {
 
 // ------------------------------------------------------------------ sending
 function creditActor(row) { return row.createdById || null; }
-async function whatsappSend(row, to, text, purpose = 'Interview and joining reminder', utility = null) {
+// AUTOMATIC MESSAGES ARE NEVER HELD BACK BY A PERSON'S CREDITS (owner 2026-12-21: a recruiter's 200 credits were used up, so the interview
+// confirmation of a candidate whose interview was that afternoon failed with "You have used all 200 credits this month"). The interview and joining
+// reminders and the automatic ATS messages (utils/messageSchedules.js triggers) are the company's own messages to a candidate, not a person's choice to
+// send: they skip the guard (the same rule as an automatic answer to a candidate who wrote to us, utils/messaging.js). They are still written to the
+// ledger, so the person's usage still counts; a message a PERSON schedules by hand still needs that person's credits.
+async function whatsappSend(row, to, text, purpose = 'Interview and joining reminder', utility = null, skipCreditGuard = false) {
   const core = require('./messagingCore'); // eslint-disable-line global-require
   const delivery = require('./messageDelivery'); // eslint-disable-line global-require
   const m = core.normalizeMobile(to);
@@ -1115,7 +1120,7 @@ async function whatsappSend(row, to, text, purpose = 'Interview and joining remi
     }
   }
   return require('./messaging').send('WhatsApp', { // eslint-disable-line global-require
-    to: m.e164, text, kind: open ? 'session' : 'bulk', ...(open ? {} : useUtility ? { vars: utility.vars, template: { name: utility.name, language: utility.language || 'en' } } : { vars: [text] }), automatic: true, actorUserId: creditActor(row) || undefined,
+    to: m.e164, text, kind: open ? 'session' : 'bulk', ...(open ? {} : useUtility ? { vars: utility.vars, template: { name: utility.name, language: utility.language || 'en' } } : { vars: [text] }), automatic: true, actorUserId: creditActor(row) || undefined, ...(skipCreditGuard ? { skipCreditGuard: true } : {}),
     meta: { audience: 'candidates', personId: row.candidateId, senderUserId: creditActor(row) || undefined, purpose, template: useUtility ? utility.name : row.templateKey, module: 'ATS', ...(row.idemKey ? { idempotencyKey: row.idemKey } : {}) },
   });
 }
@@ -1125,7 +1130,7 @@ async function deliver(row, app, settings, tpls) {
   const m = await buildMessage(app, { kind: row.kind, mode: modeOf(app), language: row.language, sendAt: row.sendAt, eventAt: row.eventAt, stepKey: row.stepKey }, info, settings, tpls);
   const messaging = require('./messaging'); // eslint-disable-line global-require
   let res;
-  if (row.channel === 'WhatsApp') res = await whatsappSend(row, cand.phone, m.text, undefined, m.utility);
+  if (row.channel === 'WhatsApp') res = await whatsappSend(row, cand.phone, m.text, undefined, m.utility, true); // the reminder plan is the company's own message: no personal credit guard
   else if (row.channel === 'SMS') {
     const proven = await smsProven();
     if (!proven.ok) res = { ok: false, notConfigured: true, error: proven.why };
@@ -1133,11 +1138,11 @@ async function deliver(row, app, settings, tpls) {
       const to = require('./messagingCore').normalizeMobile(cand.phone); // eslint-disable-line global-require
       if (!to.ok) res = { ok: false, invalid: true, error: `The mobile number does not look right: ${to.reason}` };
       else if (await require('./messageDelivery').optedOut('SMS', to.e164)) res = { ok: false, optout: true, error: 'They replied STOP to our SMS, so nothing more is sent to them there.' }; // eslint-disable-line global-require
-      else res = await messaging.send('SMS', { to: to.e164, kind: 'bulk', text: m.text, vars: [m.text], actorUserId: creditActor(row) || undefined, meta: { audience: 'candidates', personId: row.candidateId, senderUserId: creditActor(row) || undefined, purpose: 'Interview and joining reminder', template: row.templateKey, module: 'ATS' } });
+      else res = await messaging.send('SMS', { to: to.e164, kind: 'bulk', text: m.text, vars: [m.text], actorUserId: creditActor(row) || undefined, skipCreditGuard: true, meta: { audience: 'candidates', personId: row.candidateId, senderUserId: creditActor(row) || undefined, purpose: 'Interview and joining reminder', template: row.templateKey, module: 'ATS' } });
     }
   } else {
     res = await messaging.send('Email', {
-      to: String(cand.email || '').trim(), subject: m.subject, text: m.text, fromName: 'TeamLink', actorUserId: creditActor(row) || undefined,
+      to: String(cand.email || '').trim(), subject: m.subject, text: m.text, fromName: 'TeamLink', actorUserId: creditActor(row) || undefined, skipCreditGuard: true,
       meta: { audience: 'candidates', personId: row.candidateId, senderUserId: creditActor(row) || undefined, purpose: 'Interview and joining reminder', template: row.templateKey, module: 'ATS' },
     });
   }

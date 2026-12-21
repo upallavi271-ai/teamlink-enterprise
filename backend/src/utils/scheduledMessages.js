@@ -426,6 +426,9 @@ function interviewUtility(g, ctx) {
   return { name, language: 'en', vars: [(ctx && ctx.name) || 'there', role, `${dateWords(at)}, ${timeWords(at)}`] };
 }
 
+// is this row part of a schedule an ATS trigger made (not one a person scheduled by hand)?
+function autoSchedule(g) { return !!(g && g.schedule && g.schedule.trigger); }
+
 // One due row. -> { kind: 'none'|'deferred'|'sent'|'failed'|'skipped'|'retried', status, reason, sent }
 async function runRow(r, { now = new Date(), settings } = {}) {
   const I = SR.internals;
@@ -482,12 +485,15 @@ async function runRow(r, { now = new Date(), settings } = {}) {
   const core = require('./messagingCore'); // eslint-disable-line global-require
   const delivery = require('./messageDelivery'); // eslint-disable-line global-require
   const actor = r.createdById || undefined;
-  const meta = { audience: 'candidates', personId: r.candidateId, senderUserId: actor, purpose: 'Scheduled message', template: 'custom', module: 'ATS', ...(r.idemKey ? { idempotencyKey: r.idemKey } : {}) };
+  // a message made by an ATS TRIGGER (interview confirmation, selection, follow-ups ...) is the company's own, so the personal credits of the
+  // recruiter it is filed under never hold it back (owner 2026-12-21); one a person schedules by hand still needs that person's credits
+  const sys = autoSchedule(g);
+  const meta ={ audience: 'candidates', personId: r.candidateId, senderUserId: actor, purpose: 'Scheduled message', template: 'custom', module: 'ATS', ...(r.idemKey ? { idempotencyKey: r.idemKey } : {}) };
   let res;
   // the provider is about to be called: from here a crash means "it may have gone", and it is never sent again by itself
   await x('UPDATE "ScheduledReminder" SET "providerCallAt" = ? WHERE "id" = ?', nowIso(), r.id);
   try {
-    if (r.channel === 'WhatsApp') res = await I.whatsappSend(r, cand.phone, text, 'Scheduled message', tpl ? TP.waSpec(tpl, tk) : interviewUtility(g, ctx));
+    if (r.channel === 'WhatsApp') res = await I.whatsappSend(r, cand.phone, text, 'Scheduled message', tpl ? TP.waSpec(tpl, tk) : interviewUtility(g, ctx), sys);
     else if (r.channel === 'SMS') {
       const proven = await I.smsProven();
       const to = core.normalizeMobile(cand.phone);
@@ -500,9 +506,9 @@ async function runRow(r, { now = new Date(), settings } = {}) {
       else {
         const blank = require('./smsGateway').dltBlankProblem(text); // eslint-disable-line global-require
         const sp = TP.smsSpec(tpl, tk, blankVals);
-        res = blank ? { ok: false, invalid: true, error: blank } : await messaging.send('SMS', { to: to.e164, kind: 'bulk', text, templateId: sp.templateId, senderId: sp.senderId, vars: sp.vars, actorUserId: actor, meta: { ...meta, template: tpl.name } });
+        res = blank ? { ok: false, invalid: true, error: blank } : await messaging.send('SMS', { to: to.e164, kind: 'bulk', text, templateId: sp.templateId, senderId: sp.senderId, vars: sp.vars, actorUserId: actor, ...(sys ? { skipCreditGuard: true } : {}), meta: { ...meta, template: tpl.name } });
       }
-    } else res = await messaging.send('Email', { to: String(cand.email || '').trim(), subject, text, fromName: 'TeamLink', actorUserId: actor, meta });
+    } else res = await messaging.send('Email', { to: String(cand.email || '').trim(), subject, text, fromName: 'TeamLink', actorUserId: actor, ...(sys ? { skipCreditGuard: true } : {}), meta });
   } catch (e) { res = { ok: false, transient: true, error: `Internal error: ${e.message}` }; }
   const attempts = (Number(r.attempts) || 0) + 1;
   if (res && res.ok) {
@@ -535,5 +541,5 @@ function labelOf(r, g) {
 
 module.exports = {
   CHANNELS, MAX_PLANNED, MAX_BODY, PLACEHOLDERS, TEMPLATES, FOOTER, DEFAULT_SUBJECT, templatesForScreens,
-  accessOf, list, create, edit, cancel, runRow, failBell, fill, finalText, contextFor, checkTime, shape, checkMessage, unknownPlaceholders, interviewUtility,
+  accessOf, list, create, edit, cancel, runRow, failBell, fill, finalText, contextFor, checkTime, shape, checkMessage, unknownPlaceholders, interviewUtility, autoSchedule,
 };
