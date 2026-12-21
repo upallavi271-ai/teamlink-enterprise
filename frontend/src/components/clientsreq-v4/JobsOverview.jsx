@@ -81,11 +81,15 @@ export function JobsKpis({
       key: 'reopened', icon: 'refresh', tone: 'teal', label: 'Reopened', value: num(c.reopened),
       sub: `${fmtNum(num(c.reopenedOpen))} open now`, onClick: onLife ? () => onLife('reopened') : undefined, active: filters.life === 'reopened',
     },
-    // STILL OPEN? (owner 2026-12-21): live requirements with no activity for a while (backend utils/reqLife.js quiet), so a person who inherits
-    // old work can close, hold or keep them. Drawn only when there is something to review (or while it is the chosen list).
-    (num(c.quiet) > 0 || filters.life === 'quiet') && {
-      key: 'quiet', icon: 'clock', tone: 'amber', label: `No activity ${num(c.quietDays) || 60}+ days`, value: num(c.quiet),
-      sub: 'Still open? Close, hold or keep', onClick: onLife ? () => onLife('quiet') : undefined, active: filters.life === 'quiet',
+    // STILL OPEN? (owner 2026-12-21): open requirements that look finished (backend utils/reqLife.js), so a person who inherits old work can
+    // close, hold or keep them. Each is drawn only when there is something to review (or while it is the chosen list).
+    (num(c.filled) > 0 || filters.life === 'filled') && {
+      key: 'filled', icon: 'check', tone: 'teal', label: 'Filled, still open', value: num(c.filled),
+      sub: 'All openings joined. Close it?', onClick: onLife ? () => onLife('filled') : undefined, active: filters.life === 'filled',
+    },
+    (num(c.idle) > 0 || filters.life === 'idle') && {
+      key: 'idle', icon: 'clock', tone: 'amber', label: 'Nobody in process', value: num(c.idle),
+      sub: 'Everyone joined or rejected. Source more, or close', onClick: onLife ? () => onLife('idle') : undefined, active: filters.life === 'idle',
     },
     c.needsTl !== null && c.needsTl !== undefined && has('needstl') && {
       key: 'needstl', icon: 'user', tone: 'amber', label: 'Needs Team Lead', value: num(c.needsTl),

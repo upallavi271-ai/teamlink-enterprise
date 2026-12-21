@@ -546,7 +546,7 @@ export default function Requirements() {
     { key: 'mine', label: 'Mine', value: filters.mine ? 'Yes' : '', onRemove: () => removeFilter({ mine: '' }) },
     { key: 'sla', label: 'Late', value: filters.sla === 'overdue' ? 'Yes' : '', onRemove: () => removeFilter({ sla: '' }) },
     { key: 'fresh', label: 'Show', value: filters.fresh === '1' ? 'New (posted in the last 7 days)' : '', onRemove: () => removeFilter({ fresh: '' }) },
-    { key: 'life', label: 'Show', value: filters.life === 'hold' ? 'On hold' : filters.life === 'reopened' ? 'Reopened' : filters.life === 'quiet' ? 'No activity for 60+ days' : '', onRemove: () => { removeFilter({ life: '' }); setView(defaultView); } },
+    { key: 'life', label: 'Show', value: filters.life === 'hold' ? 'On hold' : filters.life === 'reopened' ? 'Reopened' : filters.life === 'filled' ? 'Filled, still open' : filters.life === 'idle' ? 'Nobody in process' : '', onRemove: () => { removeFilter({ life: '' }); setView(defaultView); } },
     { key: 'closing', label: 'Closing', value: filters.closing === 'week' ? 'This week' : '', onRemove: () => removeFilter({ closing: '' }) },
     { key: 'nocand', label: 'People', value: filters.nocand ? 'None yet' : '', onRemove: () => removeFilter({ nocand: '' }) },
     { key: 'search', label: 'Search', value: filters.search, onRemove: () => removeFilter({ search: '' }) },
@@ -1236,9 +1236,12 @@ export default function Requirements() {
         {topFilters}
       </FilterCard>
 
-      {filters.life === 'quiet' && (
+      {(filters.life === 'filled' || filters.life === 'idle') && (
         <div className="notice" role="status" style={{ marginBottom: 10 }}>
-          These open requirements have had no activity for {(sum && sum.cards && sum.cards.quietDays) || 60}+ days. For each one, check with the client: close it if it is filled or cancelled, put it on hold if the client will come back, or leave it open.
+          {filters.life === 'filled'
+            ? 'These requirements are still open, but as many people have joined as it has openings.'
+            : 'These requirements are still open, but every person on them has joined or been rejected.'}
+          {' '}For each one, check with the client: close it if the work is done, put it on hold if the client will come back, or leave it open{filters.life === 'idle' ? ' and add new people' : ''}.
           {' '}If you cannot close or hold it yourself, open it and press &quot;Ask the client manager to edit or close this requirement&quot;.
         </div>
       )}

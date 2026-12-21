@@ -2266,7 +2266,9 @@ router.get('/summary', async (req, res, next) => {
       prisma.requirement.groupBy({ by: ['clientId'], where: within(OPEN_WHERE), _count: { _all: true } }),
     ]);
     const RL = require('../utils/reqLife'); // eslint-disable-line global-require
-    const [onHold, reopened, reopenedOpen, quiet] = await Promise.all([count(within(await RL.where('hold'))), count(within(await RL.where('reopened'))), count(within({ AND: [await RL.where('reopened'), OPEN_WHERE] })), RL.where('quiet').then((w) => count(within(w))).catch(() => null)]); // quiet: open, no activity for RL.QUIET_DAYS days (never stops the cards)
+    // filled / idle: open requirements that look finished (RL.loadReview); a failure there never stops the other cards
+    const reviewCount = (k) => RL.where(k).then((w) => count(within(w))).catch(() => null);
+    const [onHold, reopened, reopenedOpen, filled, idle] = await Promise.all([count(within(await RL.where('hold'))), count(within(await RL.where('reopened'))), count(within({ AND: [await RL.where('reopened'), OPEN_WHERE] })), reviewCount('filled'), reviewCount('idle')]);
     const topClients = byClient.sort((a, b) => b._count._all - a._count._all).slice(0, 8);
     const names = topClients.length
       ? new Map((await prisma.client.findMany({ where: { id: { in: topClients.map((c) => c.clientId) } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]))
@@ -2276,7 +2278,7 @@ router.get('/summary', async (req, res, next) => {
       total,
       cards: {
         open, needsTl, needsRecruiter: needsRec, late, waitingAgreement: waiting,
-        closed: total - open, onHold, reopened, reopenedOpen, quiet, quietDays: RL.QUIET_DAYS,
+        closed: total - open, onHold, reopened, reopenedOpen, filled, idle,
       },
       chain: reqDisplay.DISPLAY_STATUSES.map((s, i) => ({
         key: s.key, label: s.label, tone: s.tone, hint: s.hint, count: chainCounts[i],
