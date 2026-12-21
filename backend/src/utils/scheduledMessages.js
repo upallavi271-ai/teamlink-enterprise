@@ -410,6 +410,22 @@ async function logToCandidate(row, cand, text, subject, res, label = null) {
   } catch { /* the log line is a courtesy */ }
 }
 
+// AN AUTOMATIC INTERVIEW CONFIRMATION OUTSIDE THE 24-HOUR WINDOW (owner 2026-12-21, "ats lo schedule msgs work avvatledu"): with no approved template
+// attached it went on the company's general template, which Meta files as MARKETING and stops for a person who already had several (131049:
+// 29 of the 79 confirmations were refused). It now goes on the approved UTILITY template the interview reminders already use (tl_interview_fixed:
+// first name, role, date and time - utils/scheduledReminders.js buildMessage). Inside the 24-hour window the words go as before. -> the template
+// spec whatsappSend takes, or null (any other message, or the interview time is not on the schedule).
+function interviewUtility(g, ctx) {
+  const s = g && g.schedule;
+  const name = SR.UTILITY_TPL && SR.UTILITY_TPL.interview;
+  if (!s || s.trigger !== 'interview_confirmation' || !s.triggerAnchor || !name) return null;
+  const at = new Date(s.triggerAnchor);
+  if (Number.isNaN(at.getTime())) return null;
+  const { dateWords, timeWords } = SR.internals;
+  const role = ctx && ctx.requirement && ctx.requirement !== 'the role' ? ctx.requirement : 'new';
+  return { name, language: 'en', vars: [(ctx && ctx.name) || 'there', role, `${dateWords(at)}, ${timeWords(at)}`] };
+}
+
 // One due row. -> { kind: 'none'|'deferred'|'sent'|'failed'|'skipped'|'retried', status, reason, sent }
 async function runRow(r, { now = new Date(), settings } = {}) {
   const I = SR.internals;
@@ -471,7 +487,7 @@ async function runRow(r, { now = new Date(), settings } = {}) {
   // the provider is about to be called: from here a crash means "it may have gone", and it is never sent again by itself
   await x('UPDATE "ScheduledReminder" SET "providerCallAt" = ? WHERE "id" = ?', nowIso(), r.id);
   try {
-    if (r.channel === 'WhatsApp') res = await I.whatsappSend(r, cand.phone, text, 'Scheduled message', tpl ? TP.waSpec(tpl, tk) : null);
+    if (r.channel === 'WhatsApp') res = await I.whatsappSend(r, cand.phone, text, 'Scheduled message', tpl ? TP.waSpec(tpl, tk) : interviewUtility(g, ctx));
     else if (r.channel === 'SMS') {
       const proven = await I.smsProven();
       const to = core.normalizeMobile(cand.phone);
@@ -519,5 +535,5 @@ function labelOf(r, g) {
 
 module.exports = {
   CHANNELS, MAX_PLANNED, MAX_BODY, PLACEHOLDERS, TEMPLATES, FOOTER, DEFAULT_SUBJECT, templatesForScreens,
-  accessOf, list, create, edit, cancel, runRow, failBell, fill, finalText, contextFor, checkTime, shape, checkMessage, unknownPlaceholders,
+  accessOf, list, create, edit, cancel, runRow, failBell, fill, finalText, contextFor, checkTime, shape, checkMessage, unknownPlaceholders, interviewUtility,
 };

@@ -1646,7 +1646,7 @@ function startSweep() {
 
 module.exports = {
   backfillPlans,
-  SETTINGS_KEY, TEMPLATES_KEY, KINDS, CHANNELS, LANGS, TOKENS, TEMPLATE_KEYS, DEFAULTS, DEFAULT_STEPS, MAX_STEPS, MAX_TRIES, QUICK,
+  SETTINGS_KEY, TEMPLATES_KEY, KINDS, CHANNELS, LANGS, TOKENS, TEMPLATE_KEYS, DEFAULTS, DEFAULT_STEPS, MAX_STEPS, MAX_TRIES, QUICK, UTILITY_TPL,
   loadSettings, saveSettings, loadTemplates, saveTemplates, computePlan, labelFor, buildMessage, channelsFor, languageOf, modeOf, eventOf,
   sync, panel, listForCandidate, suggest, previewOne, patchRow, addRow, cancelAll, saveDetails, sendNow, sendTest, run, digestBells, applyDeliveryStatus, upcoming, forInterview,
   coversInterview, startSweep, autoSyncMiddleware, summaryOf, rowsOf, infoOf, saveInfo, ensure, accessOf, cleanInfo, stepKeyOf, istDay,
