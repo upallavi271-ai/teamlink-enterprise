@@ -67,9 +67,28 @@ const STEPS = [
   ['salary', ID('What monthly salary do you expect? Sharing your current salary is optional.', 'Meeru expect chese monthly salary entha? Current salary cheppadam optional.')],
   ['notice', ID('What is your notice period, and when can you join at the earliest?', 'Mee notice period entha, earliest ga eppudu join avvagalaru?')],
   ['accom', ID('Do you need accommodation, yes or no?', 'Meeku accommodation kavala, avunu leda ledu?')],
-  ['cv', ID('Please send your CV here, or tell me if you will send it later.', 'Mee CV ikkade pampandi, leda tarvata pampistara cheppandi.')],
+  ['cv', ID('Last one, Doctor. Would you like to send your CV now, or later?', 'Last one Doctor. Mee CV ippude pampistara, leda tarvata?')],
 ];
-const stepOf = (k) => STEPS.find((x) => x[0] === k);
+// follow-ups asked only when the answer left the detail out, and the extra questions of faculty and hospital roles (conversation guide 2.4)
+const EXTRA = [
+  ['college', ID('Which college did you study at, and in which year did you pass?', 'E college lo chadivaru, e year lo pass ayyaru?')],
+  ['regvalid', ID('Until which date is your registration valid?', 'Mee registration e date varaku valid?')],
+  ['designation', ID('What is your current designation?', 'Mee current designation enti?')],
+  ['fac_des', ID('Which teaching designations have you held, and during which years?', 'Meeru e teaching designations lo, e years lo chesaru?')],
+  ['fac_pub', ID('Have you published any research papers?', 'Meeru e research papers publish chesaru?')],
+  ['fac_train', ID('Have you completed the faculty training courses this post requires?', 'Ee post ki kavalsina faculty training courses chesara?')],
+  ['fac_count', ID('Are you currently counted as faculty at another college?', 'Ippudu veroka college lo faculty ga count avutunnara?')],
+  ['hos_proc', ID('Which procedures or surgical work have you done?', 'Meeru e procedures, surgical work chesaru?')],
+  ['hos_icu', ID('Do you have ICU or emergency experience?', 'Meeku ICU leda emergency experience undaa?')],
+  ['hos_night', ID('Are you comfortable with night duty and on-call?', 'Night duty, on-call ki ok na?')],
+];
+const stepOf = (k) => STEPS.find((x) => x[0] === k) || EXTRA.find((x) => x[0] === k);
+const roleKind = (v) => (/\b(professor|tutor|lecturer|faculty|demonstrator|reader)\b/i.test((v && v.title) || '') ? 'faculty' : /\b(medical officer|consultant|duty|casualty|resident|physician|surgeon|intensivist|emergency|specialist)\b/i.test((v && v.title) || '') ? 'hospital' : '');
+const needs = {
+  college: (s) => !/\b(19|20)\d\d\b|college|university|institute/i.test(String(s.answers.qual || '')),
+  regvalid: (s) => !/\b(19|20)\d\d\b|valid|till|until|expir/i.test(String(s.answers.reg || '')),
+  designation: (s) => String(s.answers.status || '').trim().split(/\s+/).length <= 2 && !/\b(professor|consultant|resident|officer|physician|surgeon|registrar|tutor|intern|specialist|lecturer)\b/i.test(String(s.answers.status || '')),
+};
 const SUMMARY = ['qual', 'reg', 'status', 'exp', 'hospital', 'roletype', 'location', 'duty', 'salary', 'notice', 'accom', 'cv'];
 
 // the opening and the job explanation
@@ -171,7 +190,21 @@ Ik('accom', /\b(accommodation|hostel|quarters|stay|food|mess|family|relocat\w+|t
 Ik('elig', /\b(eligib\w+|will (my|the) (dnb|diploma|degree|qualification)|counted|age limit|foreign (degree|qualification|mbbs)|registered in another state|another state|awaiting registration|pg resident|retired)\b/i, () => ID('Our recruiter will confirm eligibility against the current rules and the employer\'s needs, Doctor. I have noted your question.', 'Eligibility ni recruiter current rules, employer avasaralatho check chesi confirm chestaru Doctor. Mee question note chesanu.'), 'HUMAN_REVIEW - Eligibility question');
 Ik('faculty', /\b(faculty|nmc (rules|norms)|publications?|assistant professor|associate professor|professor|tutor|senior resident|teaching (experience|designation))\b[^.?]*\?/i, nc);
 Ik('process', /\b(how (to|do i) apply|application status|status of my|interview (date|mode|time|panel|slot)|when (is|will) (the )?interview|result|offer letter|joining date|background check|selected|selection|apply (to|for) (more|several|other))\b/i, nc);
-Ik('docs', /\b(documents?|what (should|do) i (send|bring)|relieving|experience letters?|certificates?|originals?)\b/i, () => ID('Please send only your CV for now, Doctor. Do not send OTPs, bank details or original documents; the recruiter will tell you the document list.', 'Ippudu mee CV matrame pampandi Doctor. OTP, bank details, originals pampakandi; documents list recruiter cheptaru.'));
+Ik('voicenote', /\b(send|share|record)\b[^.?]{0,12}\bvoice (note|message)s?\b|\bvoice note\b[^.?]*\?/i, () => ID('I cannot reliably process voice notes, Doctor. May I ask a recruiter to call you instead?', 'Voice notes ni nenu sarigga artham chesukoleka potunnanu Doctor. Recruiter call cheyyala?'));
+Ik('otherstate', /\bregistered (in|with) (karnataka|tamil ?nadu|maharashtra|kerala|andhra|odisha|another state|other state|a different state)|registration (is )?(in|from) (another|other|a different) state/i, () => ID('Thank you, Doctor. I have noted it, and our recruiter will check whether an additional registration or transfer is needed.', 'Thank you Doctor. Note chesanu, additional registration leda transfer kavalo recruiter check chestaru.'), 'HUMAN_REVIEW - Registered in another state');
+Ik('regexpired', /\b(registration|reg\.?|council)\b[^.?]{0,25}\b(expired|lapsed|not valid|renewal)\b|expired registration/i, () => ID('Thank you for telling me, Doctor. Our recruiter will review this before any role is shared.', 'Cheppinanduku thanks Doctor. Role share cheyyadaniki mundu recruiter idi review chestaru.'), 'HUMAN_REVIEW - Registration expired');
+Ik('abroad', /\b(mbbs|degree|studied|qualification|graduat\w+)\b[^.?]{0,25}\b(abroad|russia|ukraine|china|philippines|kyrgyz\w*|georgia|nepal|bangladesh)\b|\bforeign (medical )?(degree|graduate|qualification)|\bfmge\b/i, () => ID('Our recruiter will verify the recognition and registration of your qualification, Doctor. May I note the country and university?', 'Mee qualification recognition, registration ni recruiter verify chestaru Doctor. Country, university note chesukonda?'), 'HUMAN_REVIEW - Foreign qualification');
+Ik('namediff', /\bname\b[^.?]{0,35}\b(spelt|spelled|spelling|different|differs|changed|married|initial)\b|\b(spelt|spelled) differently\b/i, () => ID('Thank you, Doctor. I have noted both spellings, and our recruiter will verify them before your profile is submitted.', 'Thank you Doctor. Rendu spellings note chesanu, profile submit cheyyadaniki mundu recruiter verify chestaru.'), 'HUMAN_REVIEW - Name differs between records');
+Ik('pgresident', /\b(final[- ]year )?pg (resident|student)\b|\bpursuing (md|ms|dnb)\b|\bawaiting registration\b/i, (v, s) => { s.step = 'alerts'; return ID('Thank you, Doctor. May I add you to our future database for roles that suit you after your course?', 'Thank you Doctor. Course tarvata suit ayye roles kosam future database lo add cheyyacha?'); }, 'FUTURE_DATABASE - PG resident');
+Ik('age', /\b(i am|i'm|age is|aged)\s*(6\d|7\d)\b|\bretired\b|\babove (60|65)\b/i, () => ID('Age conditions depend on current rules and the employer, Doctor. I have sent your details to the recruiter to check.', 'Age conditions current rules, employer meeda adharapadi untayi Doctor. Mee vivaralu recruiter ki pampanu.'), 'HUMAN_REVIEW - Age');
+Ik('mbbsprof', /\bmbbs\b[^.?]{0,40}\b(assistant professor|associate professor|professor|faculty)\b|\bapply (for|to) (assistant|associate) professor\b/i, () => ID('Assistant Professor roles usually need a PG qualification, Doctor, and the vacancy sets the exact need. I can show MBBS roles that suit you. Would you like that?', 'Assistant Professor roles ki sadharanam PG qualification kavali Doctor, exact avasaram vacancy lo untundi. MBBS roles chupinchana?'), 'HUMAN_REVIEW - MBBS asked about a faculty role');
+Ik('selected', /\b(am i selected|selected or not|selection (result|status)|any update on (my )?selection|did i get (the )?(job|selected))\b/i, () => ID('I do not see a selection recorded yet, Doctor. Our recruitment team will confirm the employer\'s decision as soon as it is received.', 'Selection inka record kaledu Doctor. Employer decision ravagane recruitment team confirm chestundi.'));
+Ik('resched', /\b(re-?schedul\w*|change (the |my )?(interview|slot)|another (day|date|time) for (the )?interview)\b/i, (v, s) => { s.step = 'resched'; return ID('Yes, Doctor, I can request that. What date would suit you?', 'Avunu Doctor, adi request cheyagalanu. Meeku e date suit avutundi?'); });
+Ik('cannotattend', /\b(can'?t|cannot|unable to|won'?t be able to) (attend|come|make it)\b/i, (v, s) => { s.step = 'rw'; return ID('Thank you for telling me, Doctor. Would you like to reschedule or withdraw?', 'Cheppinanduku thanks Doctor. Reschedule cheyala leda withdraw cheyala?'); });
+Ik('joinlater', /\b(join|joining)\b[^.?]{0,25}\b(after|in) \d+ (days?|weeks?|months?)\b|\bafter \d+ (days?|weeks?|months?)\b[^.?]{0,15}\bjoin/i, () => ID('I have noted that as your earliest joining, Doctor. The employer must confirm the date.', 'Idi mee earliest joining ga note chesanu Doctor. Employer date confirm cheyyali.'), 'FU - Earliest joining noted');
+Ik('joined', /\bi (have )?joined\b|\bjoined (yesterday|today|last week|already)\b/i, () => ID('Congratulations, Doctor! I have noted it, and our team will verify your joining.', 'Congratulations Doctor! Note chesanu, maa team mee joining verify chestundi.'), 'JOINED_CLAIM - to be verified');
+Ik('status', /\b(application status|status of my|my application)\b/i, nc);
+Ik('docs', /\b(documents?|what (should|do) i (send|bring)|relieving|experience letters?|certificates?|originals?)\b/i, () => ID('The usual documents are your CV, registration proof and experience letters, Doctor. Please keep your originals, and do not send them here.', 'Sadharanam kavalsinavi mee CV, registration proof, experience letters Doctor. Originals mee daggare unchandi, ikkada pampakandi.'));
 Ik('overseas', /\b(uk|usa|gulf|abroad|overseas|dubai|saudi|australia|canada)\b/i, () => ID('I do not have approved overseas roles, Doctor. I have noted your interest for the recruiter.', 'Overseas roles approved ga naa daggara levu Doctor. Mee interest recruiter ki note chesanu.'), 'FU - Overseas interest noted');
 Ik('othermed', /\b(dentist|dental|bds|mds|nurse|nursing|physiotherap\w+|pharmacist|ayush|bams|bhms|veterinar\w+)\b/i, () => ID('Thank you, Doctor. I have noted your qualification, and our recruiter will check whether a suitable role is available.', 'Thank you Doctor. Mee qualification note chesanu, suitable role undo recruiter check chestaru.'), 'HUMAN_REVIEW - Other qualification');
 Ik('othersalary', /\b(other hospitals?|other employers?|market rate|others pay|what do (others|other hospitals) pay)\b/i, () => ID('I can only share approved details of roles matched to you, Doctor. Shall I check roles for you?', 'Mee ku match ayye roles approved details matrame cheptanu Doctor. Roles check cheyyala?'));
@@ -188,7 +221,11 @@ async function translate(model, text, lang) {
   return out && typeof out.t === 'string' && out.t.trim() ? out.t.trim() : text;
 }
 
-async function reply(conv, input, { state = {}, save = async () => {}, model = null, vacancy, optOut } = {}) {
+// "what details?" / "tell me more" is a request for the next piece; a message that only gives information ("MBBS", "4 years of experience") is taken in, not answered with the same question again
+const DETAILS = /\b(what|which) details?\b|\bdetails?\s*\??\s*$|\bmore (details?|info)\b|\btell me more\b|\bexplain\b|\bvivaralu\b/i;
+const INFO = (t) => DEGREE.test(t) || YEARS.test(t) || (CITIES.test(t) && String(t).split(/\s+/).length <= 4);
+
+async function reply(conv, input, { state = {}, save = async () => {}, model = null, vacancy, optOut, sent = [] } = {}) {
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
   const calls = [];
   const s = { lang: null, step: null, answers: {}, flags: [], queue: [], shown: [], confirm: 0, ...state, answers: { ...(state.answers || {}) }, flags: [...(state.flags || [])], queue: [...(state.queue || [])], shown: [...(state.shown || [])] };
@@ -198,6 +235,9 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   const say = (x) => { if (x) out.push(s.lang === 'te' ? x.te : x.en); };
   const tell = (tag) => { ctx.handoff = [tag, ...s.flags.filter((f) => f !== tag), summary(s), `They wrote: "${t.slice(0, 100)}"`].filter(Boolean).join(' | ').slice(0, 900); };
   const owner = String((conv && conv.ownerName) || '').replace(/\s+/g, ' ').trim().slice(0, 60); // the person whose login ran the campaign (founder 2026-12-21: never "assistant", the name)
+  const firstSent = String((sent && sent[sent.length - 1]) || (sent && sent[0]) || '');
+  const availKind = /interview availability|profile (is|has been) (under review|shortlisted|submitted)|share your (interview )?availability/i.test((sent || []).join(' '));
+  const startedByDoctor = !(sent && sent.length) && !(conv && conv.campaignId);
   const role = (v && v.title) || 'doctor';
   const city = v && v.location;
   const name = () => String(s.answers.name || '').trim();
@@ -207,6 +247,9 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     const firstAsk = pieces.findIndex((p) => /\?/.test(p));
     if (firstAsk >= 0 && firstAsk < pieces.length - 1) pieces.length = firstAsk + 1;
     let text = pieces.join('\n\n');
+    // never the same message twice in a row (guide 1.2): the second time a different, open question is asked
+    if (text && text === s.lastText) { text = s.lang === 'te' ? 'Meeku em telusukovalo cheppandi Doctor, leda recruiter tho call cheyyala?' : 'Is there anything specific you would like to know, Doctor, or shall a recruiter call you?'; pieces.length = 0; pieces.push(text); }
+    s.lastText = text;
     s.last = pieces[0] ? pieces[0].replace(/\?[^?]*$/, '').slice(0, 300) : s.last;
     await save(s);
     text = await translate(model, text, s.lang);
@@ -271,7 +314,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     return finish();
   }
   if (/^\s*\[(audio|voice)[^\]]*\]/i.test(t)) {
-    say(ID('Thank you, Doctor. Could you please type the key detail, or shall a recruiter call you?', 'Thank you Doctor. Mukhyamaina vivaram type cheyandi, leda recruiter call cheyyala?'));
+    say(ID('I cannot reliably process voice notes, Doctor. May I ask a recruiter to call you instead?', 'Voice notes ni nenu sarigga artham chesukoleka potunnanu Doctor. Recruiter call cheyyala?'));
     return finish();
   }
 
@@ -281,14 +324,14 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   const hits = [];
   for (const q of I) if (q.re.test(t)) hits.push(q);
   hits.sort((a, b) => t.search(a.re) - t.search(b.re)); // in the order the doctor asked
-  const SUPPRESS = { negotiable: ['salaryq', 'fixed'], othersalary: ['salaryq', 'fixed'], hospital: ['role'], fee: ['salaryq', 'fixed'], human: ['who'], genuine: ['who', 'fee'], neverapplied: ['who'], source: ['who'], delete: ['mydata'], elig: ['faculty'] };
+  const SUPPRESS = { negotiable: ['salaryq', 'fixed'], othersalary: ['salaryq', 'fixed'], hospital: ['role'], fee: ['salaryq', 'fixed'], human: ['who'], genuine: ['who', 'fee'], neverapplied: ['who'], source: ['who'], delete: ['mydata'], elig: ['faculty', 'process'], pgresident: ['elig'], age: ['elig'], mbbsprof: ['elig', 'faculty'], regexpired: ['elig'], abroad: ['elig'], selected: ['process'], resched: ['process'], cannotattend: ['process'], joinlater: ['process'], joined: ['process'], status: ['process'], voicenote: ['docs'] };
   const hidden = new Set(hits.flatMap((h) => SUPPRESS[h.id] || []));
   const pickable = hits.filter((h) => !hidden.has(h.id)).filter((h) => !(h.id === 'fixed' && hits.some((x) => x.id === 'salaryq' && !/\b(fixed|variable|in[- ]?hand|incentive|increment|bonus|advance|date|tax|tds)\b/i.test(t))));
   // the answer to a screening question can mention a city or years: not a question unless it asks
   const asking = QUESTION.test(t) || /\b(is there|are there|do you|can i|will i|any)\b/i.test(t);
-  const answeringStep = s.step && (stepOf(s.step) || ['reject', 'alerts', 'name'].includes(s.step)) && !asking;
+  const answeringStep = s.step && (stepOf(s.step) || ['reject', 'alerts', 'name', 'avail', 'resched', 'rw'].includes(s.step)) && !asking;
   const queued = s.queue.length && !asking ? s.queue.shift() : null;
-  const ordered = queued ? [I.find((q) => q.id === queued)].filter(Boolean) : (asking || !answeringStep ? pickable : pickable.filter((h) => ['clinical', 'legal', 'inject', 'distress', 'fraud', 'nmc', 'abuse', 'human', 'delete', 'neverapplied', 'exclude', 'newnumber', 'othermed', 'overseas', 'repeat', 'bot', 'who'].includes(h.id)));
+  const ordered = queued ? [I.find((q) => q.id === queued)].filter(Boolean) : (asking || !answeringStep ? pickable : pickable.filter((h) => ['clinical', 'legal', 'inject', 'distress', 'fraud', 'nmc', 'abuse', 'human', 'delete', 'neverapplied', 'exclude', 'newnumber', 'othermed', 'overseas', 'repeat', 'bot', 'who', 'otherstate', 'regexpired', 'abroad', 'namediff', 'pgresident', 'age', 'mbbsprof', 'voicenote', 'joined', 'joinlater'].includes(h.id)));
   if (ordered.length && !(switched && ordered.length === 0)) {
     const first = ordered[0];
     for (const h of ordered.slice(1)) if (!s.queue.includes(h.id) && !queued) s.queue.push(h.id);
@@ -310,8 +353,54 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   const no = NO.test(t) && !yes;
   const ambig = AMBIG.test(t);
   const CONFIRMS = { chat: ['is this a good time to chat', 'ippudu matladataniki time undaa'], share: ['shall I share the role details with you', 'role details cheppana'], next: ['would you like me to share the next detail', 'next detail cheppana'], interest: ['are you interested in this role', 'meeku ee role meeda interest undaa'], ask: ['may I ask a few questions about your background', 'mee background gurinchi konni questions adagacha'] };
-  const confirmAsk = (k) => { s.confirm += 1; say(ID(`Just to confirm, Doctor, ${CONFIRMS[k][0]}?`, `Confirm cheskovadaniki Doctor, ${CONFIRMS[k][1]}?`)); return finish(); };
+  const confirmAsk = (k) => {
+    s.confirm = s.confirmKey === k ? (s.confirm || 0) + 1 : 1; s.confirmKey = k;
+    if (s.confirm >= 2) say(ID('No problem, Doctor. Reply YES if you would like to hear more, or tell me what you would like to know.', 'Parledu Doctor. Inka vinali ante YES ani cheppandi, leda meeku em telusukovalo cheppandi.'));
+    else say(ID(`Just to confirm, Doctor, ${CONFIRMS[k][0]}?`, `Confirm cheskovadaniki Doctor, ${CONFIRMS[k][1]}?`));
+    return finish();
+  };
 
+  if (!s.step && availKind) {
+    // the profile is already submitted: no introduction, no pitch (guide 2.3)
+    s.skipRapport = true;
+    if (yes) { s.step = 'avail'; say(ID('Thank you, Doctor. Which date and time would suit you for the interview?', 'Thank you Doctor. Interview ki e date, time meeku suit avutundi?')); return finish(); }
+    if (ambig || GREET.test(t)) { say(ID('Thank you, Doctor. Shall I help you share your interview availability?', 'Thank you Doctor. Interview availability share cheyyadam lo sahayam cheyyala?')); return finish(); }
+    s.answers.note = t.slice(0, 120);
+    s.step = 'name';
+    say(ID('Thank you, Doctor, I have noted that. May I have your full name as on your medical registration?', 'Thank you Doctor, note chesanu. Medical registration lo unnattu mee full name cheppandi.'));
+    return finish();
+  }
+  if (!s.step && startedByDoctor) {
+    s.skipRapport = true; s.inbound = true;
+    if (GREET.test(t) || ambig || !t) { s.step = 'purpose'; say(ID('Hello Doctor! Welcome to TeamLink Consultants. How can I help you today?', 'Hello Doctor! TeamLink Consultants ki swagatham. Ela sahayam cheyyali?')); return finish(); }
+    s.step = 'purpose';
+  }
+  if (s.step === 'purpose') {
+    if (/\b(post|saw|advert|vacancy|job id|opening)\b/i.test(t) && !/\blooking for a job\b/i.test(t)) { s.step = 'vacancy_wait'; say(ID('Thank you, Doctor. Could you share the Job ID or the city from the post?', 'Thank you Doctor. Post lo unna Job ID leda city cheppandi.')); return finish(); }
+    s.step = 'name'; say(ID('Happy to help, Doctor. May I know your full name, please?', 'Sahayam chestanu Doctor. Mee full name cheppandi.')); return finish();
+  }
+  if (s.step === 'vacancy_wait') {
+    s.answers.postCity = t.slice(0, 60); s.step = 'name';
+    say(ID('Thank you, Doctor. May I know your full name, please?', 'Thank you Doctor. Mee full name cheppandi.'));
+    tell(`FU - Doctor saw a post: "${t.slice(0, 60)}"`);
+    return finish();
+  }
+  if (s.step === 'avail') {
+    s.answers.availability = t.slice(0, 160); s.step = 'done';
+    say(ID(`Noted, Doctor. I have recorded "${t.slice(0, 80)}" as your preferred slot. The employer will confirm the final time.`, `Note chesanu Doctor. "${t.slice(0, 80)}" ni mee preferred slot ga record chesanu. Final time employer confirm chestaru.`));
+    tell(`INT - Interview availability: ${t.slice(0, 80)}`);
+    return finish();
+  }
+  if (s.step === 'resched') {
+    s.answers.reschedule = t.slice(0, 120); s.step = 'done';
+    say(ID(`Noted. I have asked our recruiter to check "${t.slice(0, 60)}" with the employer, and we will update you.`, `Note chesanu. "${t.slice(0, 60)}" ni employer tho recruiter check chestaru, meeku update istamu.`));
+    tell(`FU - Interview reschedule requested: ${t.slice(0, 60)}`);
+    return finish();
+  }
+  if (s.step === 'rw') {
+    if (/withdraw|cancel|drop/i.test(t)) { s.step = 'done'; say(ID('Understood, Doctor. I have noted your withdrawal, and our recruiter will update the record.', 'Ardham ayyindi Doctor. Mee withdrawal note chesanu, recruiter record update chestaru.')); tell('WITHDRAWN - Doctor withdrew from the interview'); return finish(); }
+    s.step = 'resched'; say(ID('Of course, Doctor. What date would suit you?', 'Sare Doctor. Meeku e date suit avutundi?')); return finish();
+  }
   if (!s.step) {
     if (GREET.test(t) || ambig || !t) { s.step = 'identity'; say(Q.identity(owner)); return finish(); }
     if (yes) { s.step = 'name'; say(ID(`Thank you! ${owner ? `This is ${owner} from TeamLink Consultants. ` : ''}May I know your full name as on your medical registration?`, `Thank you! ${owner ? `Nenu ${owner}, TeamLink Consultants nunchi. ` : ''}Medical registration lo unnattu mee full name cheppandi.`)); return finish(); }
@@ -331,7 +420,9 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     const words = clean.split(/\s+/).filter(Boolean);
     if (!clean || words.length > 6 || NO.test(t)) { say(Q.name); return finish(); }
     if (words.length < 2) { s.answers.namePartial = clean; say(ID('Thank you, Doctor. Could you share your full name as on your medical registration?', 'Thank you Doctor. Medical registration lo unnattu full name cheppandi.')); return finish(); }
-    s.answers.name = clean; s.step = 'howare'; say(Q.howare(clean)); return finish();
+    s.answers.name = clean;
+    if (s.skipRapport) { say(ID(`Nice to meet you, Doctor ${clean}.`, `Parichayam ayyinanduku santosham Doctor ${clean}.`)); return nextQuestion(s, say, tell, finish, v, false); }
+    s.step = 'howare'; say(Q.howare(clean)); return finish();
   }
   if (s.step === 'howare') {
     s.step = 'permission';
@@ -341,7 +432,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   if ((s.step === 'permission' || s.step === 'job') && /\b(interested|insterested|intrested|interest)\b/i.test(t) && !/\bnot\b/i.test(t) && !asking) { s.step = 'interest'; }
   if (s.step === 'permission') {
     if (no) { s.step = 'reject'; say(ID('Thank you for your time, Doctor. May I ask the reason, so that we send only suitable roles?', 'Mee time ki thanks Doctor. Reason cheppagalara, suitable roles matrame pampistamu?')); return finish(); }
-    if (ambig || !yes) return confirmAsk('share');
+    if (!ambig && !yes && !INFO(t) && !DETAILS.test(t)) return confirmAsk('share');
     const first = nextPart(s, v);
     say(ID(`This is the ${role} role${city ? ` in ${city}` : ''}.`, `Idi ${role} role${city ? ` (${city})` : ''}.`));
     if (first) { s.step = 'job'; say(ASKS[first]); } else { s.step = 'interest'; say(Q.interest); }
@@ -349,7 +440,8 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   }
   if (s.step === 'job') {
     if (no) { s.step = 'interest'; say(Q.interest); return finish(); }
-    if (ambig || !yes) return confirmAsk('next');
+    if (!ambig && !yes && !INFO(t) && !DETAILS.test(t)) return confirmAsk('next');
+    if (INFO(t) && !yes && !ambig && !DETAILS.test(t)) say(ACKS[(s.acks = (s.acks || 0) + 1) % ACKS.length]);
     const k = nextPart(s, v);
     if (!k) { s.step = 'interest'; say(Q.interest); return finish(); }
     say(partText(k, v)); s.shown = [...(s.shown || []), k];
@@ -359,13 +451,15 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   }
   if (s.step === 'interest') {
     if (no) { s.step = 'reject'; say(ID('Thank you for your time, Doctor. May I ask the reason, so that we send only suitable roles?', 'Mee time ki thanks Doctor. Reason cheppagalara, suitable roles matrame pampistamu?')); return finish(); }
+    if (DETAILS.test(t)) { const k = nextPart(s, v); if (k) { say(partText(k, v)); s.shown = [...(s.shown || []), k]; const after = nextPart(s, v); if (after) say(ASKS[after]); else say(Q.interest); } else { say(ID(`It is the ${role} role${city ? ` in ${city}` : ''}, Doctor. The rest will be confirmed by our recruitment team.`, `Idi ${role} role${city ? ` (${city})` : ''} Doctor. Migilinavi recruitment team confirm chestundi.`)); say(Q.interest); } return finish(); }
+    if (INFO(t) && !yes && !ambig) { say(ID('Noted, Doctor. Does this role interest you?', 'Note chesanu Doctor. Ee role meeku interest ga undaa?')); return finish(); }
     if (ambig || !yes) return confirmAsk('interest');
     s.flags.push('INTERESTED'); s.step = 'screenok'; say(Q.screenok); return finish();
   }
   if (s.step === 'screenok') {
     if (no) { s.step = 'done'; say(ID('No problem, Doctor. Our recruiter will get in touch with you.', 'Parledu Doctor. Recruiter contact chestaru.')); tell('INT - Interested Doctor (screening declined)'); return finish(); }
     if (ambig || !yes) return confirmAsk('ask');
-    return nextQuestion(s, say, tell, finish);
+    return nextQuestion(s, say, tell, finish, v, false);
   }
   if (s.step === 'reject') {
     s.answers.reason = t.slice(0, 120);
@@ -391,7 +485,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     if (s.step === 'accom' && !s.answers.accom) s.answers.accom = t.slice(0, 80);
     if (s.step === 'reg' && /\b(expired|lapsed|not valid|renewal pending)\b/i.test(t)) { s.flags.push('HUMAN_REVIEW: registration expired'); tell('HUMAN_REVIEW - Registration expired'); }
     if (s.step === 'qual' && /\b(foreign|russia|ukraine|china|philippines|kyrgyz|georgia|fmge|neet)\b/i.test(t)) s.flags.push('HUMAN_REVIEW: foreign qualification');
-    return nextQuestion(s, say, tell, finish);
+    return nextQuestion(s, say, tell, finish, v, true);
   }
   // done: anything else is a short note for the recruiter
   if (ambig) return silent();
@@ -412,14 +506,23 @@ const REASONS = [
   [/\b(neet|pg (preparation|exam)|studies|studying|exam)\b/i, ID('All the best, Doctor! May I send you suitable roles after your exams?', 'All the best Doctor! Exams tarvata suitable roles pampacha?')],
 ];
 
-function nextQuestion(s, say, tell, finish) {
-  const k = STEPS.map((x) => x[0]).find((key) => !s.answers[key]);
+const ACKS = [ID('Noted.', 'Note chesanu.'), ID('Thank you.', 'Thank you.'), ID('Understood.', 'Ardham ayyindi.')];
+function order(s, v) {
+  const kind = roleKind(v);
+  const base = ['qual', 'college', 'reg', 'regvalid', 'status', 'designation', 'exp', 'hospital', 'roletype', 'location', 'duty', 'salary', 'notice', 'accom'];
+  const extra = kind === 'faculty' ? ['fac_des', 'fac_pub', 'fac_train', 'fac_count'] : kind === 'hospital' ? ['hos_proc', 'hos_icu', 'hos_night'] : [];
+  return [...base, ...extra, 'cv'].filter((k) => !needs[k] || needs[k](s));
+}
+function nextQuestion(s, say, tell, finish, v, ack) {
+  const k = order(s, v).find((key) => !s.answers[key]);
   if (!k) {
     s.step = 'done';
-    say(ID('Thank you, Doctor, that is all I need. Our recruiter will review your profile and update you on the next step.', 'Thank you Doctor, antha chalu. Recruiter mee profile review chesi next step cheptaru.'));
+    const kind = roleKind(v);
+    say(kind === 'faculty' ? ID('Thank you, Doctor. Our recruiter will check your eligibility against the current rules and update you on the next step.', 'Thank you Doctor. Recruiter current rules prakaaram mee eligibility check chesi next step cheptaru.') : ID('Thank you, Doctor, that is all I need. Our recruiter will review your profile and update you on the next step.', 'Thank you Doctor, antha chalu. Recruiter mee profile review chesi next step cheptaru.'));
     tell('INT - Interested Doctor (screening complete)');
     return finish();
   }
+  if (ack) { s.acks = (s.acks || 0) + 1; say(ACKS[s.acks % ACKS.length]); }
   s.step = k; say(stepOf(k)[1]);
   return finish();
 }
@@ -436,6 +539,11 @@ function resume(s, say, v) {
     const next = nextPart(s, v);
     if (next) say(ASKS[next]); else say(Q.interest);
   }
+  else if (s.step === 'avail') say(ID('Which date and time would suit you for the interview?', 'Interview ki e date, time meeku suit avutundi?'));
+  else if (s.step === 'purpose') say(ID('How can I help you today?', 'Ela sahayam cheyyali?'));
+  else if (s.step === 'alerts') say(ID('May I keep your profile for future suitable roles?', 'Future suitable roles kosam mee profile unchavacha?'));
+  else if (s.step === 'resched') say(ID('What date would suit you?', 'Meeku e date suit avutundi?'));
+  else if (s.step === 'rw') say(ID('Would you like to reschedule or withdraw?', 'Reschedule cheyala leda withdraw cheyala?'));
   else if (s.step === 'reason') say(ID('Is this a good time to chat?', 'Ippudu matladataniki time undaa?'));
 }
 

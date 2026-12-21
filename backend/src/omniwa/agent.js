@@ -466,7 +466,7 @@ async function askModelOrdinary(conv, cfg, input) {
       conv.collected = JSON.stringify({ ...JSON.parse(conv.collected || '{}'), doc: state });
       await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
     };
-    return Doc.reply(conv, input, { state: JSON.parse(conv.collected || '{}').doc || {}, save, optOut: (text) => optOut(conv, text), model: (sys, hist) => Promise.race([modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: MODEL_TIMEOUT_MS }), new Promise((r) => { setTimeout(() => r(null), 1500); })]) });
+    return Doc.reply(conv, input, { state: JSON.parse(conv.collected || '{}').doc || {}, save, sent: await T.sentBodies(conv).catch(() => []), optOut: (text) => optOut(conv, text), model: (sys, hist) => Promise.race([modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: MODEL_TIMEOUT_MS }), new Promise((r) => { setTimeout(() => r(null), 1500); })]) });
   }
   const Edu = require('./education'); // eslint-disable-line global-require
   if (await Edu.isEducationNumber(conv.numberId).catch(() => false)) {
