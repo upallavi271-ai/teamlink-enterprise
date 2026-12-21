@@ -459,6 +459,15 @@ async function askModel(conv, cfg, input) {
 async function askModelOrdinary(conv, cfg, input) {
   if (await Cfg.isMarketingNumber(conv.numberId).catch(() => false)) return askMarketing(conv, cfg, input);
   // Education numbers: only what was asked, from the job description and the education script (omniwa/education.js, founder 2026-12-01)
+  // the Medical department's number (without Education access): the Doctor Recruitment Chat Agent of the founder's v1.4 specification (omniwa/doctorChat.js, 2026-12-21)
+  const Doc = require('./doctorChat'); // eslint-disable-line global-require
+  if (await Doc.handles(conv).catch(() => false)) {
+    const save = async (state) => {
+      conv.collected = JSON.stringify({ ...JSON.parse(conv.collected || '{}'), doc: state });
+      await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', conv.collected, conv.id);
+    };
+    return Doc.reply(conv, input, { state: JSON.parse(conv.collected || '{}').doc || {}, save, optOut: (text) => optOut(conv, text), model: (sys, hist) => Promise.race([modelJson(sys, hist, { model: cfg.model || undefined, timeoutMs: MODEL_TIMEOUT_MS }), new Promise((r) => { setTimeout(() => r(null), 1500); })]) });
+  }
   const Edu = require('./education'); // eslint-disable-line global-require
   if (await Edu.isEducationNumber(conv.numberId).catch(() => false)) {
     const save = async (state) => {
