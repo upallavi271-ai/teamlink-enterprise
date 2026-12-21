@@ -243,7 +243,7 @@ async function translate(model, text, lang) {
   return out && typeof out.t === 'string' && out.t.trim() ? out.t.trim() : text;
 }
 
-async function reply(conv, input, { state = {}, save = async () => {}, model = null } = {}) {
+async function reply(conv, input, { state = {}, save = async () => {}, model = null, jobs = null } = {}) {
   const ctx = { links: [], handoff: null, notInterested: false, facts: [] };
   const calls = [];
   const s = { lang: null, step: null, asked: null, wait: null, answers: {}, flags: [], ...state, answers: { ...(state.answers || {}) }, flags: [...(state.flags || [])] };
@@ -373,6 +373,21 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   // "are you there?" and "why again / I told you": one short line and the question they owe
   if (s.step && /are you (there|online)|unnara\b|^\s*hello\s*\?+\s*$/i.test(t)) { say({ en: "Yes, I'm here.", te: 'Unnanu andi.' }); again(); return done(); }
   if (s.step && /many times|again and again|same question|(already|informed|told).{0,15}(already|informed|told|you)|malli malli|cheppanu kada/i.test(t)) { say({ en: 'Sorry for repeating.', te: 'Malli adiginanduku sorry andi.' }); again(); return done(); }
+  // jobs in another place: the ATS is looked at (founder 2026-12-21)
+  if (/\b(jobs?|openings?|vacanc\w+|positions?|requirements?|roles?|opportunit\w+|locations?|cit(y|ies)|places?)\b|\blo\b/i.test(t)) {
+    const O = require('./mfgOpenings'); // eslint-disable-line global-require
+    const list = await (jobs ? jobs() : O.openJobs()).catch(() => null);
+    const found = list ? O.ask(t, list) : null;
+    if (found) {
+      s.flags.push('INT - Other Location Interest');
+      say({ en: O.answer(found, 'en'), te: O.answer(found, 'te') });
+      calls.push({ tool: 'mfg_openings', args: { place: found.place }, result: { n: found.jobs.length } });
+      if (!s.step) s.step = 'interest';
+      again();
+      tell('INT - Other Location Interest');
+      return done();
+    }
+  }
   const hit = FAQ.find((f) => f.re.test(t) && !(NOT_IN[f.id] || []).includes(s.step));
   // "yeah, I have worked with contractors?" is their answer, however it is punctuated
   const isQuestion = QUESTION.test(t) && !(stepOf(s.step) && !hit && /^\s*(yes|yeah|yep|no|avunu|ledu|i (have|am|was|worked|handled))\b/i.test(t));

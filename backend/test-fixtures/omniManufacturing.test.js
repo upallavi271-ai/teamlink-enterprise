@@ -151,4 +151,13 @@ const chat = () => {
   assert.strictEqual(await M.allowed({ numberId: 'm', e164: '919000000000' }, list(null)), true);
   console.log('omniManufacturing: all passed');
   process.exit(0);
+  // jobs in another place come from the ATS (founder 2026-12-21)
+  {
+    const jobs = async () => [{ title: 'Sales Engineer', location: 'Chennai, Kotturpuram', experience: '2-6 yrs' }, { title: 'Crusher Shift Incharge', location: 'Bachupally', experience: '4-5 yrs' }];
+    const ask = async (q) => M.reply({ e164: '9199' }, q, { state: { step: 'experience' }, save: async () => {}, jobs });
+    assert.match((await ask('Any jobs in Chennai?')).reply, /openings in Chennai: Sales Engineer[\s\S]*field sales experience/);
+    assert.match((await ask('Any openings in Pune')).reply, /don't see an opening in Pune/);
+    assert.match((await ask('Do you have other location jobs?')).reply, /Chennai, Kotturpuram; Bachupally/);
+    assert.doesNotMatch((await ask('I am in Chennai')).reply, /openings/);
+  }
 })().catch((e) => { console.error(e); process.exit(1); });
