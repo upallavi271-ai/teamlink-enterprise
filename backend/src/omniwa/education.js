@@ -40,7 +40,16 @@ async function numbers() {
   const row = await prisma.appSetting.findUnique({ where: { key: KEY } });
   try { return JSON.parse((row && row.value) || '[]'); } catch { return []; }
 }
-async function isEducationNumber(numberId) { return !!numberId && (await numbers()).includes(String(numberId)); }
+// founder 2026-12-21: the department given to a number in Omni-Channel decides its chat, with no list to keep: Education or Medical access = this chat
+// (Manufacturing and HR numbers follow their department the same way). The old list stays as an extra way to name a number.
+async function isEducationNumber(numberId) {
+  if (!numberId) return false;
+  if ((await numbers()).includes(String(numberId))) return true;
+  try {
+    const rows = await require('../utils/waNumbers').accessOf(numberId); // eslint-disable-line global-require
+    return (rows || []).some((a) => a.kind === 'DEPARTMENT' && ['education', 'medical'].includes(String(a.refId).trim().toLowerCase()));
+  } catch { return false; }
+}
 
 const TENGLISH = /\b(meeru|miru|mee|meedi|andi|ledu|ledha|chestara|chestaara|chesthara|cheppandi|cheppu|ekkada|unda|undha|undi|unnaya|unnayi|naku|naaku|kavali|kaavali|ela|elaa|enti|nijama|nijamena|dabbulu?)\b/i;
 const CHARGE = /\b(you|meeru|miru|consultancy|teamlink|team link|any|registration)\b[^?.]*\b(charge[sd]?|charges|fees?|commission)\b|\b(charge[sd]?|charges|fees?|commission|money|dabbulu?|amount)\b[^?.]*\b(you|meeru|miru|teesukunt\w*|tisukunt\w*|chestaa?ra|chesthara|kattaa?li|ivvaa?li|to pay|should i pay|do i pay)\b|^\s*(any\s+)?(charges?|fees?)\s*\??\s*$|ఫీజు|ఛార్జ్|డబ్బు(లు)? (తీసుకుంటారా|కట్టాలా)/i;
