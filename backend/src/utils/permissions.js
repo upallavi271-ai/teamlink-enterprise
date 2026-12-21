@@ -1530,6 +1530,7 @@ async function can(user, product, moduleId, feature, action, record = undefined)
 //   Recruiter  up to Team lead         TL / STL  up to With BDE         BDE  up to BDE TL, and the interview
 //   BDE TL     to the client and everything after it (BDE_TL_STAGES)    Client  Selected, Rejected, Joined
 // Reject and Hold stay with the Recruiter, TL and BDE only while a candidate has not reached the client (LATE_FROM_PHASE). Manager, HR (internal hiring) and Admin are as before.
+// One exception (2026-12-21): a BDE records the client's "no" (Reject) while the person waits on the client's answer - bdeRecordsClientNo below.
 const STAGE_OWNERS = {
   NEW: ['RECRUITER', 'TL', 'STL', 'MANAGER', 'ASSISTANT_MANAGER', 'HR'],
   AI_INTERVIEW_REQUIRED: ['RECRUITER', 'TL', 'STL', 'MANAGER', 'ASSISTANT_MANAGER', 'HR'],
@@ -1660,6 +1661,13 @@ function lateForRole(user, fromStage, { internal = false } = {}) {
   return SIDE_ROLES.includes(stageRoleOf(user)) && (require('./atsVocab').STAGE_PHASE[fromStage] || 0) >= LATE_FROM_PHASE;
 }
 const AFTER_CLIENT = 'This candidate has reached the client, so this step is with the BDE TL.';
+// THE CLIENT SAYS NO (owner 2026-12-21: "TL okkare kakunda aa team members ki kuda reject cheyse option evvu": a BDE who talks to the client was refused
+// with "this step is with the BDE TL" on the "Client said no" button). A BDE (the client manager desk, not only its TL) may record a Reject while
+// the person is still waiting on the client's answer: Sent to client, Client review, Client shortlisted. Anything later (Interview, Selected,
+// Offer, Joined) and every Hold stay with the BDE TL; a Recruiter / TL / STL still stop at the client. Scope (the client's own desk) is checked
+// by routes/applications.js applyStageMove as before.
+const CLIENT_ANSWER_STAGES = ['SHARED_WITH_CLIENT', 'CLIENT_REVIEW', 'CLIENT_SHORTLISTED'];
+const bdeRecordsClientNo = (user, stage, fromStage) => stage === 'REJECTED' && stageRoleOf(user) === 'BDE' && CLIENT_ANSWER_STAGES.includes(fromStage);
 
 async function allowedStagesFor(user) {
   // Super Admin / Admin own every stage, as they always have.
@@ -1690,7 +1698,7 @@ async function canMoveToStage(user, stage, ctx = {}) {
     return { status: 403, body: { error: "This action isn't included in your role's permissions" } };
   }
   const global = stageGlobal(user);
-  if (['REJECTED', 'HOLD'].includes(stage) && lateForRole(user, ctx.fromStage, ctx)) return { status: 403, body: { error: AFTER_CLIENT, code: 'BDE_TL_STEP' } };
+  if (['REJECTED', 'HOLD'].includes(stage) && !bdeRecordsClientNo(user, stage, ctx.fromStage) && lateForRole(user, ctx.fromStage, ctx)) return { status: 403, body: { error: AFTER_CLIENT, code: 'BDE_TL_STEP' } };
   if (!global && !ownsStage(user, stage) && !isInterviewBooker(user, stage, ctx)) {
     if (SIDE_ROLES.includes(stageRoleOf(user)) && stage !== 'INTERVIEW_SCHEDULED') return { status: 403, body: { error: ctx.fromStage ? AFTER_CLIENT : "Moving to this stage isn't included in your role's permissions", code: 'BDE_TL_STEP' } };
     if (stage === 'INTERVIEW_SCHEDULED') return { status: 403, body: { error: BOOKED_BY_BDE, code: 'BDE_BOOKS' } };

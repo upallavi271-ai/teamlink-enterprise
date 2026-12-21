@@ -606,7 +606,9 @@ export function CandidateActions({
   // a candidate who reached the client is the BDE TL's: Reject, Hold and Dropped stop there for the Recruiter, TL and BDE (founder 2026-11-06)
   const pastClient = !!stage && !isInternalApp(app) && !(user.workflow && user.workflow.bdeTl) && ['recruiter', 'tl', 'bde'].includes(viewerStageRole(user)) && !['NEW', 'AI_INTERVIEW_REQUIRED', 'AI_INTERVIEW_SCHEDULED', 'AI_INTERVIEW_COMPLETED', 'RECRUITER_REVIEW', 'RECRUITER_APPROVED', 'TL_REVIEW', 'WITH_BDE', 'BDE_APPROVED', 'HOLD', 'REJECTED'].includes(stage);
   const mayHold = !!stage && !pastClient && !['HOLD', ...CLOSED].includes(stage) && canMoveToStage(user, 'HOLD');
-  const mayReject = !!stage && !pastClient && stage !== 'REJECTED' && canMoveToStage(user, 'REJECTED');
+  // the exception (owner 2026-12-21): a BDE records the client's "no" while the person waits on the client's answer (backend permissions.js bdeRecordsClientNo)
+  const bdeClientNo = viewerStageRole(user) === 'bde' && ['SHARED_WITH_CLIENT', 'CLIENT_REVIEW', 'CLIENT_SHORTLISTED'].includes(stage);
+  const mayReject = !!stage && (!pastClient || bdeClientNo) && stage !== 'REJECTED' && canMoveToStage(user, 'REJECTED');
   const otherStages = stage
     ? workflowStages(user).filter((s) => s !== stage && !['HOLD', 'REJECTED'].includes(s) && !next.some((f) => f.to === s) && moveStepAllowed(user, stage, s) && stageUsed(pipelines, appDept, s))
     : [];
