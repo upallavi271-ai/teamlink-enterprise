@@ -141,7 +141,10 @@ const chat = () => {
   const mfg = { isNumber: async (id) => id === 'm', prisma: prisma('OPEN') };
   assert.strictEqual(await M.handles({ numberId: 'm' }, mfg), true);
   assert.strictEqual(await M.handles({ numberId: 'edu' }, mfg), false);
-  assert.strictEqual(await M.handles({ numberId: 'm', requirementId: 'other' }, mfg), false);
+  // another Manufacturing job (Hardware Engineer) stays with the general agent; a link to another department's old campaign does not stop this chat (founder 2026-12-21)
+  const byDept = (department) => ({ ...mfg, prisma: { requirement: { findUnique: async () => ({ status: 'OPEN', department }) } } });
+  assert.strictEqual(await M.handles({ numberId: 'm', requirementId: 'other' }, byDept('Manufacturing')), false);
+  assert.strictEqual(await M.handles({ numberId: 'm', requirementId: 'other' }, byDept('HR')), true);
   assert.strictEqual(await M.handles({ numberId: 'm', requirementId: JOB.requirementId }, { ...mfg, prisma: prisma('CLOSED') }), false);
   // the trial list: only those phones on a manufacturing number; other numbers are not touched
   const list = (v) => ({ isNumber: mfg.isNumber, prisma: { appSetting: { findUnique: async () => (v ? { value: v } : null) } } });

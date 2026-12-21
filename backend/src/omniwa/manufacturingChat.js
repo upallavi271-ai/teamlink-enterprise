@@ -27,9 +27,14 @@ async function allowed(conv, deps = {}) {
 
 /** This bot answers only chats about this job (or about no job), and only while it is open. */
 async function handles(conv, deps = {}) {
-  if (conv.requirementId && conv.requirementId !== JOB.requirementId) return false;
   if (!(await (deps.isNumber || isMfgNumber)(conv.numberId).catch(() => false))) return false;
   const prisma = deps.prisma || require('../db'); // eslint-disable-line global-require
+  // founder 2026-12-21: on a Manufacturing number the document's chat answers. Only a chat for ANOTHER Manufacturing job (Hardware Engineer ...) is left to the general agent;
+  // a link to some other department's old campaign (an HR Recruiter test, a closed doctor job) is not a reason to answer from that job
+  if (conv.requirementId && conv.requirementId !== JOB.requirementId) {
+    const other = await prisma.requirement.findUnique({ where: { id: conv.requirementId }, select: { department: true } }).catch(() => null);
+    if (!other || String(other.department || '').trim().toLowerCase() === 'manufacturing') return false;
+  }
   const r = await prisma.requirement.findUnique({ where: { id: JOB.requirementId }, select: { status: true } }).catch(() => null);
   const { REQUIREMENT_LIVE_STATUSES } = require('../utils/atsVocab'); // eslint-disable-line global-require
   return !!r && REQUIREMENT_LIVE_STATUSES.includes(r.status);
