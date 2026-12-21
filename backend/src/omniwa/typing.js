@@ -3,7 +3,8 @@
 // Founder 2026-12-07: it was still not seen, because the answer came in about 2 seconds. The AI's answer now waits until "typing..." has shown for SHOW_MS.
 // Founder 2026-12-11: "reply within 3 seconds" - 2.5 s of that was this wait, so "typing..." now shows for a short 1.2 s.
 // Founder 2026-12-18: "replies fast ga": no wait at all now; "typing..." still shows while the answer is prepared (about a second).
-const SHOW_MS = 0;
+// Founder 2026-12-21: "typing... is not even coming, the reply must be within 1.5 seconds": the answer goes 1 s after "typing..." started (it was 0 and the 50 ms answer wiped it at once).
+const SHOW_MS = 1000;
 const shown = new Map(); // conv id -> { at, done: Promise<boolean> } of the last "typing..." sent
 
 async function send(conv, cfg, messageId) {
@@ -14,6 +15,8 @@ async function send(conv, cfg, messageId) {
     if (conv.state === 'stopped') return false;
     if (await require('./education').isEducationNumber(conv.numberId)) {
       if (cfg.testNumbers.length && !cfg.testNumbers.includes(conv.e164)) return false;
+    } else if (await require('./hrChat').isHrNumber(conv.numberId)) {
+      // the HR number shows "typing..." too (founder 2026-12-21)
     } else {
       // founder 2026-12-18: "typing..." was not shown on the Manufacturing number: it shows there too, for the phones the bot answers (omniwa/manufacturingChat.js)
       const M = require('./manufacturingChat');
