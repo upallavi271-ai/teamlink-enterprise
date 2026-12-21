@@ -57,6 +57,7 @@ router.post('/test', wrap(async (req, res) => reply(res, await MS.sendTest(req.u
 router.get('/drafts', wrap(async (req, res) => reply(res, await MS.listDrafts(req.user))));
 router.post('/drafts', wrap(async (req, res) => reply(res, await MS.saveDraft(req.user, req.body || {}))));
 router.delete('/drafts/:id', wrap(async (req, res) => reply(res, await MS.deleteDraft(req.user, req.params.id))));
+router.post('/sms-request', wrap(async (req, res) => reply(res, await MS.requestSmsWording(req.user, req.body || {}))));
 router.post('/', wrap(async (req, res) => reply(res, await MS.create(req.user, req.body || {}))));
 router.get('/candidate/:id', wrap(async (req, res) => reply(res, await MS.forCandidate(req.user, req.params.id))));
 router.get('/triggers', wrap(async (req, res) => {

@@ -8,6 +8,7 @@ import { istDate, addDays, when } from '../../components/reminders/remUtil.js';
 import '../../components/reminders/reminders.css';
 import '../../components/reminders/compose.css';
 import PhonePreview from '../../components/reminders/PhonePreview.jsx';
+import SmsOwnRequest from '../../components/reminders/SmsOwnRequest.jsx';
 import { fillTemplate, DltBlanks, dltLeft } from '../../components/reminders/MessageSide.jsx';
 import './CreateSchedule.css';
 
@@ -247,6 +248,7 @@ export default function CreateSchedule() {
                 {f.channel === 'SMS' && !approvedHere.length && <small className="csx-err" data-testid="cs-no-sms-tpl">No approved SMS template with a DLT id yet: add one in Administration &gt; Message templates.</small>}
               </label>
             </div>
+            {f.channel === 'SMS' && <SmsOwnRequest />}
             <div className="csx-f"><span className="csx-lab"><span>Channel <i>*</i></span></span>
               <div className="csx-ways">
                 {opt.channels.map((c) => (

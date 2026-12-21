@@ -1737,9 +1737,35 @@ async function deleteDraft(user, id) {
   return { status: 200, ok: true };
 }
 
+// "WRITE MY OWN" SMS (owner 2026-12-21: "sms lo templates builtin ve send cheyachu ... write your own option kuda pettu"). In India an SMS reaches the
+// phone only when it is word for word a template registered on the DLT portal (TRAI), so the scheduler never sends free words by SMS. The person writes
+// the words here instead and they are kept as an SMS template WITHOUT a DLT Template ID (Administration > Message templates, "No DLT id"): the company
+// registers those words on the DLT portal, an Admin adds the id, and the template then shows in the Template list of the scheduler. Nothing is sent
+// or scheduled here. The same words twice make no second template. -> { ok, state: 'requested' | 'waiting' | 'approved', name, message }
+const OWN_SMS_LABEL = 'SMS to register on DLT';
+async function requestSmsWording(user, b = {}) {
+  const acc = await scopeOf(user);
+  if (acc.error) return acc;
+  if (!acc.canCreate) return { status: 403, error: READ_ONLY_MSG };
+  const TPL = require('./messageTemplates'); // eslint-disable-line global-require
+  if (!TPL.supported()) return { status: 503, error: 'Message templates are not set up on this server yet.' };
+  const body = String(b.body == null ? '' : b.body).replace(/\r/g, '').trim();
+  if (!body) return { status: 400, error: 'Write the words of the SMS first.' };
+  const same = await prisma.messageTemplate.findFirst({ where: { channel: 'SMS', body, active: true }, select: { name: true, dltTemplateId: true } }).catch(() => null);
+  if (same && String(same.dltTemplateId || '').trim()) return { status: 200, ok: true, state: 'approved', name: same.name, message: `These exact words are already a DLT-approved template: "${same.name}". Pick it in Template.` };
+  if (same) return { status: 200, ok: true, state: 'waiting', name: same.name, message: `These words were already sent for DLT approval ("${same.name}"). They can be scheduled once an Admin adds the DLT Template ID.` };
+  const name = `${OWN_SMS_LABEL}: ${body.replace(/\s+/g, ' ').slice(0, 40)}`;
+  const out = await TPL.create(user, { channel: 'SMS', audience: 'candidate', language: 'English', purpose: 'CUSTOM', purposeLabel: OWN_SMS_LABEL, name, body, active: true });
+  if (out.error) return { status: out.status || 400, error: out.error };
+  return {
+    status: 201, ok: true, state: 'requested', name,
+    message: 'Saved, but NOT sent or scheduled. An SMS reaches the phone only after its words are registered on the DLT portal: give them to your Admin (they are in Administration > Message templates, "No DLT id"). Once the DLT Template ID is added, pick the template here.',
+  };
+}
+
 module.exports = {
   READ_ONLY_MSG,
-  recipients, sendTest, saveDraft, listDrafts, deleteDraft, pickers, findCandidates, MESSAGE_TYPES,
+  recipients, sendTest, saveDraft, listDrafts, deleteDraft, requestSmsWording, pickers, findCandidates, MESSAGE_TYPES,
   stopIds,
   CHANNELS, TIMEZONES, TRIGGERS, TRIGGER_KEY, STATUSES, OCC_STATUSES, MAX_OCCURRENCES, MAX_PLANNED_CANDIDATE, WINDOW_DAYS, WINDOW_MAX, EXPORT_HEADERS, NO_RESPONSE,
   ensure, migrateExisting, adoptRow, timesOf, planTimes, summaryOf, cleanSpec, validateSpec, frequencyLabel,

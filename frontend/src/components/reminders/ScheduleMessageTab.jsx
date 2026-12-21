@@ -9,6 +9,7 @@ import AdvancedScheduler, {
 } from './AdvancedScheduler.jsx';
 import ScheduleList from './ScheduleList.jsx';
 import MessageSide, { DeliveryTiles, fillWords, fillTemplate, T_KEYS, isDelivered, DltBlanks, dltBlanks, dltLeft } from './MessageSide.jsx';
+import SmsOwnRequest from './SmsOwnRequest.jsx';
 import './reminders.css';
 import './compose.css';
 
@@ -603,6 +604,7 @@ export default function ScheduleMessageTab({ candidateId, applicationId = null }
                 <small className={channel === 'WhatsApp' && isMt && !tpl.waApproved ? 'csx-warn' : ''}>{tplNote}</small>
               </label>
               {channel === 'SMS' && !approvedHere.length && <div className="rem-warn" data-testid="sm-no-sms-tpl">No approved SMS template with a DLT id yet. Add one in Administration &gt; Message templates; until then SMS cannot be scheduled.</div>}
+              {channel === 'SMS' && <SmsOwnRequest />}
             </Section>
 
             <Section n={4} title="Message" summary={body.trim() ? `${cut(body, 50)} (${body.length})` : 'Not written yet'} open={isOpen('msg')} onToggle={() => toggle('msg')} testid="sm-sec-message">
