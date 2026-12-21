@@ -16,8 +16,15 @@ const chat = () => {
   assert.match((await c.say('4')).reply, /Sales Officer[\s\S]*peru/);
   assert.match((await c.say('my name is ravi kumar')).reply, /Ravi Kumar[\s\S]*Ela unnaru/);
   assert.match((await c.say('bagunnanu')).reply, /Santosham[\s\S]*interest unda/);
-  assert.match((await c.say('yes')).reply, /27,000[\s\S]*relevant/);
-  assert.match((await c.say('yes')).reply, /background[\s\S]*Okay na/);
+  // one short message at a time (master instructions 2026-12-21): the job is explained in three small messages, each waiting for the candidate
+  const j1 = (await c.say('yes')).reply;
+  assert.match(j1, /Bangalore[\s\S]*Responsibilities/);
+  const j2 = (await c.say('yes')).reply;
+  assert.match(j2, /lead generation|Lead generation/);
+  assert.doesNotMatch(j2, /27,000/);
+  const j3 = (await c.say('ok')).reply;
+  assert.match(j3, /27,000/);
+  assert.match((await c.say('yes')).reply, /background|questions/);
   assert.match((await c.say('yes')).reply, /field sales lo enni years/);
   assert.match((await c.say('4 years')).reply, /manufacturing industry/);
   assert.match((await c.say('ledu, FMCG')).reply, /consider chestaru[\s\S]*designation/);
@@ -40,7 +47,7 @@ const chat = () => {
   assert.match((await c.say('yes')).reply, /exact time/);
   assert.match((await c.say('tomorrow')).reply, /tomorrow.{0,6}11 AM/i);
   const slot = await c.say('tomorrow at 11 AM');
-  assert.match(slot.reply, /confirmed only after the team|fix/);
+  assert.match(slot.reply, /team will confirm|team confirm/);
   assert.match(slot.reply, /resume/);
   assert.match(slot.ctx.handoff, /Interview time requested/);
   assert.match((await c.say('[Document: ravi_resume.pdf]')).ctx.handoff, /resume received/);

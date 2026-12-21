@@ -101,9 +101,9 @@ const EXITS = [
 // ---------- the screening, in the document's order ----------
 const STEPS = [
   ['experience', 'May I know how many years of field sales experience you have?', 'Meeku field sales lo enni years experience undi?'],
-  ['industry', 'Have you worked in the steel or manufacturing industry? If not, which industry?', 'Steel leda manufacturing industry lo pani chesara? Leda aithe ye industry?'],
+  ['industry', 'Have you worked in the steel or manufacturing industry, or another one?', 'Steel leda manufacturing industry lo pani chesara, leka vere industry aa?'],
   ['designation', 'What is your current (or last) designation and company?', 'Mee current (leda last) designation, company enti?'],
-  ['customers', 'Have you handled dealers, contractors, builders, fabricators or distributors, and closed orders yourself?', 'Dealers, contractors, builders, fabricators ni handle chesara? Orders meere close chesara?'],
+  ['customers', 'Have you handled dealers, contractors, builders or fabricators and closed orders yourself?', 'Dealers, contractors, builders, fabricators ni handle chesi orders meere close chesara?'],
   ['working', 'Are you currently working?', 'Meeru ippudu work chestunnara?'],
   ['notice', 'What is your notice period, or how soon can you join?', 'Mee notice period entha, leda eppudu join avvagalaru?'],
   ['salary', 'What is your current monthly salary?', 'Mee current monthly salary entha?'],
@@ -112,16 +112,20 @@ const STEPS = [
   ['fieldwork', 'Are you comfortable with regular field visits and monthly sales targets?', 'Regular field visits, monthly sales targets meeku okay na?'],
   ['languages', 'Can you communicate in English, Kannada and Hindi?', 'English, Kannada, Hindi lo matladagalara?'],
   // founder 2026-12-21 (master instructions, strict flow): after the screening interest is confirmed again, and only then is an interview day and exact time asked
-  ['proceed', 'Thank you for sharing your details. Based on our discussion, your experience looks relevant for this Sales Officer role. Would you be comfortable proceeding to the next stage?', 'Details share chesinanduku thanks andi. Mee experience ee Sales Officer role ki relevant ga undi. Next stage ki munduku veltaaraa?'],
+  ['proceed', 'Thank you for sharing your details. Would you be comfortable proceeding to the next stage?', 'Details share chesinanduku thanks andi. Next stage ki munduku veltaaraa?'],
   ['slot', 'Which day and time would be convenient for an interview?', 'Interview ki meeku ye roju, ye time convenient?'],
   ['resume', 'Please share your updated resume here on WhatsApp.', 'Mee updated resume ikkade WhatsApp lo pampandi.'],
 ];
 // founder 2026-12-21 (master instructions, priority 1): a friendly start before any job details or screening: name, how are you, permission, the job, relevance, then "is that okay?"
 const RAPPORT = [
-  ['name', 'Hello! This is TeamLink Consultants, regarding a Sales Officer opportunity with Jindal Steel Limited in Bangalore. May I know your name, please?', 'Hello andi! Nenu TeamLink Consultants nundi, Jindal Steel Limited, Bangalore lo Sales Officer opportunity gurinchi. Mee peru cheppagalara?'],
+  // founder 2026-12-21 (master instructions): one message, one or two short sentences, one question, then wait; the job is explained in small parts
+  ['name', 'Hello! This is TeamLink Consultants, about a Sales Officer opportunity with Jindal Steel Limited in Bangalore. May I know your name, please?', 'Hello andi! Nenu TeamLink Consultants nundi, Jindal Steel Limited, Bangalore lo Sales Officer opportunity gurinchi. Mee peru cheppagalara?'],
   ['howare', 'How are you doing today?', 'Ela unnaru andi?'],
-  ['permission', 'We currently have a Sales Officer opportunity with Jindal Steel Limited in Bangalore. Would you be interested in hearing a little about this opportunity?', 'Prastutam Jindal Steel Limited, Bangalore lo Sales Officer opportunity undi. Daani gurinchi koncham vinataniki interest unda?'],
-  ['ready', "Great! I'd like to understand a little about your professional background so I can check whether this opportunity matches your experience. Is that okay?", 'Super andi! Mee professional background koncham telusukuni, ee opportunity mee experience ki match avutundo chudali. Okay na?'],
+  ['permission', 'Would you be interested in hearing about a Sales Officer opportunity with Jindal Steel Limited in Bangalore?', 'Jindal Steel Limited, Bangalore lo Sales Officer opportunity gurinchi vinataniki interest unda?'],
+  ['job1', 'It is a field sales role with Jindal Steel Limited in Bangalore. Would you like to know the responsibilities?', 'Idi Bangalore lo Jindal Steel Limited field sales role. Responsibilities telusukovalani unda?'],
+  ['job2', 'You will do lead generation, meet dealers, builders and contractors, and close sales orders. Would you like to know the salary and experience needed?', 'Lead generation, dealers, builders, contractors ni kalavadam, sales orders close cheyadam untayi. Salary, experience telusukovalani unda?'],
+  ['job3', `The salary is ${RANGE} per month for 3+ years of field sales, steel or manufacturing preferred. Does this sound relevant to your experience?`, `Salary ${RANGE} per month, 3+ years field sales (steel / manufacturing preferred). Idi mee experience ki relevant ga anipistunda?`],
+  ['ready', "Great! May I ask a few questions about your background?", 'Super andi! Mee background gurinchi konni questions adagocha?'],
 ];
 const stepOf = (key) => STEPS.find((s) => s[0] === key) || RAPPORT.find((s) => s[0] === key);
 const nameOf = (t) => {
@@ -131,13 +135,9 @@ const nameOf = (t) => {
 };
 
 const ASK_LANG = 'Hello! This is TeamLink Consultants\' recruitment team, about a job opening.\nWhich language are you comfortable with?\n1. English\n2. Hindi\n3. Telugu\n4. Telugu + English\n5. Hindi + English\n6. Kannada';
-const INTRO2 = {
-  en: `Here are the details: Sales Officer with Jindal Steel Limited, Bangalore.\n• Field sales, lead generation, meeting builders, contractors, dealers and fabricators, and closing sales orders\n• 3+ years field sales (steel / manufacturing preferred)\n• Salary ${RANGE} per month\nDoes this opportunity sound relevant to your experience and career interests?`,
-  te: `Details ivi andi: Jindal Steel Limited, Bangalore lo Sales Officer.\n• Field sales, lead generation; builders, contractors, dealers, fabricators ni kalavadam, sales orders close cheyadam\n• 3+ years field sales (steel / manufacturing preferred)\n• Salary ${RANGE} per month\nIdi mee experience, career interests ki relevant ga anipistunda?`,
-};
 const INTRO = {
-  en: `We have an opening for a Sales Officer with Jindal Steel Limited, Bangalore.\n• Field sales, meeting builders, contractors and dealers\n• 3+ years field sales (steel / manufacturing preferred)\n• Salary ${RANGE} per month\nWould you be interested?`,
-  te: `Jindal Steel Limited, Bangalore lo Sales Officer opening undi andi.\n• Field sales; builders, contractors, dealers ni kalavali\n• 3+ years field sales (steel / manufacturing preferred)\n• Salary ${RANGE} per month\nMeeku interest unda?`,
+  en: `This is a field sales opening for a Sales Officer with Jindal Steel Limited, Bangalore, at ${RANGE} per month. Would you be interested?`,
+  te: `Idi Jindal Steel Limited, Bangalore lo Sales Officer field sales opening, ${RANGE} per month. Meeku interest unda?`,
 };
 const ASK_REASON = { en: 'No problem. May I know the reason: location, salary, field sales, job role or career plans? It helps us find better openings for you.', te: 'Parledu andi. Reason cheppagalara: location, salary, field sales, job role leda career plans? Meeku saripoye openings cheppadaniki help avutundi.' };
 const KEEP = { en: 'May we keep your profile and contact you about openings that match?', te: 'Match ayye openings vaste cheppadaniki mee profile unchamantara?' };
@@ -427,7 +427,19 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   }
   if (s.step === 'permission') {
     if (NO.test(t)) { s.asked = 'reason'; s.step = null; say(ASK_REASON); return done(); }
-    s.step = 'interest'; say(INTRO2); return done();
+    askStep('job1');
+    return done();
+  }
+  if (s.step === 'job1' || s.step === 'job2') {
+    if (NO.test(t)) { s.asked = 'reason'; s.step = null; say(ASK_REASON); return done(); }
+    askStep(s.step === 'job1' ? 'job2' : 'job3');
+    return done();
+  }
+  if (s.step === 'job3') {
+    if (NO.test(t)) { s.asked = 'reason'; s.step = null; say(ASK_REASON); return done(); }
+    if (!YES.test(t)) { say({ en: 'Does this opportunity sound relevant to you? Please reply Yes or No.', te: 'Idi mee ki relevant ga anipistunda? Yes leda No cheppandi.' }); return done(); }
+    askStep('ready');
+    return done();
   }
   if (s.step === 'ready') {
     if (NO.test(t)) { s.asked = 'reason'; s.step = null; say(ASK_REASON); return done(); }
@@ -473,9 +485,9 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
       return done();
     }
     s.answers.slot = t.slice(0, 120);
-    say({ en: `Noted: ${t.slice(0, 80)}. I will pass your preferred time to our recruitment team. The interview is confirmed only after the team confirms it with you.`, te: `Note chesanu: ${t.slice(0, 80)}. Mee preferred time ni maa recruitment team ki pamputanu. Team confirm chesaake maatrame interview fix.` });
+    say({ en: 'Noted your preferred time; our team will confirm it. Please share your updated resume here on WhatsApp.', te: 'Mee preferred time note chesanu, maa team confirm chestundi. Mee updated resume ikkade WhatsApp lo pampandi.' });
     tell('INT - Interview time requested');
-    askStep('resume');
+    s.step = 'resume';
     return done();
   }
   if (key === 'resume') {
