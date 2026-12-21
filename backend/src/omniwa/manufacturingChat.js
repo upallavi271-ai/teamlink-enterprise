@@ -116,9 +116,25 @@ const STEPS = [
   ['slot', 'Which day and time would be convenient for an interview?', 'Interview ki meeku ye roju, ye time convenient?'],
   ['resume', 'Please share your updated resume here on WhatsApp.', 'Mee updated resume ikkade WhatsApp lo pampandi.'],
 ];
-const stepOf = (key) => STEPS.find((s) => s[0] === key);
+// founder 2026-12-21 (master instructions, priority 1): a friendly start before any job details or screening: name, how are you, permission, the job, relevance, then "is that okay?"
+const RAPPORT = [
+  ['name', 'Hello! This is TeamLink Consultants, regarding a Sales Officer opportunity with Jindal Steel Limited in Bangalore. May I know your name, please?', 'Hello andi! Nenu TeamLink Consultants nundi, Jindal Steel Limited, Bangalore lo Sales Officer opportunity gurinchi. Mee peru cheppagalara?'],
+  ['howare', 'How are you doing today?', 'Ela unnaru andi?'],
+  ['permission', 'We currently have a Sales Officer opportunity with Jindal Steel Limited in Bangalore. Would you be interested in hearing a little about this opportunity?', 'Prastutam Jindal Steel Limited, Bangalore lo Sales Officer opportunity undi. Daani gurinchi koncham vinataniki interest unda?'],
+  ['ready', "Great! I'd like to understand a little about your professional background so I can check whether this opportunity matches your experience. Is that okay?", 'Super andi! Mee professional background koncham telusukuni, ee opportunity mee experience ki match avutundo chudali. Okay na?'],
+];
+const stepOf = (key) => STEPS.find((s) => s[0] === key) || RAPPORT.find((s) => s[0] === key);
+const nameOf = (t) => {
+  const w = String(t).replace(/^(?:hi|hello|hey)\b[\s,!.]*/i, '').replace(/^(?:my name is|this is|i am|i'm|im|naa peru|na peru|nenu|peru)\s+/i, '').replace(/[^\p{L}\s.]/gu, ' ').trim().split(/\s+/).filter(Boolean).slice(0, 3).join(' ');
+  if (/^(yes|yeah|ok|okay|no|nope|sure|hi|hello|hey|avunu|ledu|sare|why|who|what|interested|busy|tell|ask)\b/i.test(w)) return '';
+  return /^[\p{L}][\p{L}\s.]{0,38}$/u.test(w) && w.split(/\s+/).length <= 3 ? w.replace(/\b\p{L}/gu, (x) => x.toUpperCase()) : '';
+};
 
 const ASK_LANG = 'Hello! This is TeamLink Consultants\' recruitment team, about a job opening.\nWhich language are you comfortable with?\n1. English\n2. Hindi\n3. Telugu\n4. Telugu + English\n5. Hindi + English\n6. Kannada';
+const INTRO2 = {
+  en: `Here are the details: Sales Officer with Jindal Steel Limited, Bangalore.\n• Field sales, lead generation, meeting builders, contractors, dealers and fabricators, and closing sales orders\n• 3+ years field sales (steel / manufacturing preferred)\n• Salary ${RANGE} per month\nDoes this opportunity sound relevant to your experience and career interests?`,
+  te: `Details ivi andi: Jindal Steel Limited, Bangalore lo Sales Officer.\n• Field sales, lead generation; builders, contractors, dealers, fabricators ni kalavadam, sales orders close cheyadam\n• 3+ years field sales (steel / manufacturing preferred)\n• Salary ${RANGE} per month\nIdi mee experience, career interests ki relevant ga anipistunda?`,
+};
 const INTRO = {
   en: `We have an opening for a Sales Officer with Jindal Steel Limited, Bangalore.\n• Field sales, meeting builders, contractors and dealers\n• 3+ years field sales (steel / manufacturing preferred)\n• Salary ${RANGE} per month\nWould you be interested?`,
   te: `Jindal Steel Limited, Bangalore lo Sales Officer opening undi andi.\n• Field sales; builders, contractors, dealers ni kalavali\n• 3+ years field sales (steel / manufacturing preferred)\n• Salary ${RANGE} per month\nMeeku interest unda?`,
@@ -128,7 +144,7 @@ const KEEP = { en: 'May we keep your profile and contact you about openings that
 const BYE = { en: 'Thank you for your time. Wish you all the best!', te: 'Mee time ki thanks andi. All the best!' };
 const DONE = { en: 'Thank you. Our recruitment team will review your profile and contact you about the next steps.', te: 'Thanks andi. Maa recruitment team mee profile chusi next steps gurinchi contact chestundi.' };
 const TEAM = { en: 'I have noted your question; our recruitment team will confirm it with you.', te: 'Mee question note chesanu andi; maa recruitment team confirm chestundi.' };
-const LABEL = { experience: 'Field sales experience', industry: 'Industry', designation: 'Designation / company', customers: 'Customers / closures', working: 'Working', notice: 'Notice / joining', salary: 'Current salary', expected: 'Expected salary', location: 'Location', fieldwork: 'Field visits & targets', proceed: 'Proceed to next stage', slot: 'Interview time asked', languages: 'Languages', resume: 'Resume' };
+const LABEL = { experience: 'Field sales experience', industry: 'Industry', designation: 'Designation / company', customers: 'Customers / closures', working: 'Working', notice: 'Notice / joining', salary: 'Current salary', expected: 'Expected salary', location: 'Location', fieldwork: 'Field visits & targets', proceed: 'Proceed to next stage', slot: 'Interview time asked', name: 'Name', languages: 'Languages', resume: 'Resume' };
 const summary = (s) => Object.entries(s.answers || {}).map(([k, v]) => `${LABEL[k] || k}: ${String(v).slice(0, 80)}`).join(' | ');
 
 /** Monthly rupee figures in what they wrote ("30k", "4.5 LPA", "32,000"). */
@@ -234,7 +250,8 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   const tell = (tag) => { ctx.handoff = [tag, ...s.flags.filter((f) => f !== tag), summary(s), `They wrote: "${t.slice(0, 100)}"`].filter(Boolean).join(' | ').slice(0, 900); };
   const askStep = (key) => { s.step = key; const q = stepOf(key); say({ en: q[1], te: q[2] }); };
   const again = () => {
-    if (s.step === 'interest') say({ en: 'Would you like to go ahead with this opening?', te: 'Ee opening ki mundhuku velladama?' });
+    if (s.step === 'interest' && s.rapport) say({ en: 'Does this opportunity sound relevant to your experience and career interests?', te: 'Idi mee experience, career interests ki relevant ga anipistunda?' });
+    else if (s.step === 'interest') say({ en: 'Would you like to go ahead with this opening?', te: 'Ee opening ki mundhuku velladama?' });
     else if (stepOf(s.step)) askStep(s.step);
   };
   const done = async () => {
@@ -249,7 +266,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     if (chosenLang && (s.asked === 'lang' || t.length < 40)) { s.lang = chosenLang; s.asked = null; }
     else if (GREETING.test(t) && s.asked !== 'lang') { s.asked = 'lang'; out.push(ASK_LANG); return done(); }
     else s.lang = HI.test(t) ? 'hi' : TE.test(t) ? 'te' : 'en';
-    if (chosenLang && t.length < 40) { s.step = 'interest'; say(INTRO); return done(); }
+    if (chosenLang && t.length < 40) { s.rapport = true; askStep('name'); return done(); }
   } else if (chosenLang && t.length < 40 && /[a-zऀ-ॿఀ-౿]{3}/i.test(t)
     && (s.step !== 'languages' || /speak in|talk in|reply in|lo (cheppandi|matlad|pampandi)|mein (bolo|bataiye)/i.test(t))) { // "speak in Hindi"; at the languages question it is their answer
     s.lang = chosenLang;
@@ -395,7 +412,29 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     return done();
   }
 
-  if (!s.step) { s.step = 'interest'; if (YES.test(t)) { askStep('experience'); return done(); } say(INTRO); return done(); }
+  if (!s.step) { if (YES.test(t)) { s.step = 'interest'; askStep('experience'); return done(); } s.rapport = true; askStep('name'); return done(); }
+  if (s.step === 'name') {
+    const nm = nameOf(t);
+    if (nm) s.answers.name = nm;
+    say({ en: nm ? `Nice to connect with you, ${nm}.` : 'Nice to connect with you.', te: nm ? `${nm} garu, miru kalavadam santosham.` : 'Mimmalni kalavadam santosham andi.' });
+    askStep('howare');
+    return done();
+  }
+  if (s.step === 'howare') {
+    say(/\b(not (good|well|fine)|bad|sick|tired|problem)\b/i.test(t) ? { en: 'Sorry to hear that. I hope things get better soon.', te: 'Ayyo, sorry andi. Tvaraga bagavutundi anukuntunnanu.' } : { en: 'Glad to hear that!', te: 'Santosham andi!' });
+    askStep('permission');
+    return done();
+  }
+  if (s.step === 'permission') {
+    if (NO.test(t)) { s.asked = 'reason'; s.step = null; say(ASK_REASON); return done(); }
+    s.step = 'interest'; say(INTRO2); return done();
+  }
+  if (s.step === 'ready') {
+    if (NO.test(t)) { s.asked = 'reason'; s.step = null; say(ASK_REASON); return done(); }
+    if (!YES.test(t)) { say({ en: 'May I ask a few questions about your background? Please reply Yes or No.', te: 'Mee background gurinchi konni questions adagocha? Yes leda No cheppandi.' }); return done(); }
+    askStep('experience');
+    return done();
+  }
   if (s.step === 'interest') {
     // their experience, or that they left their job, is information, never a refusal ("No, I left my company two months ago")
     if (YEARS.test(digits(t)) && !/not interested/i.test(t)) { s.step = 'experience'; }
@@ -406,7 +445,7 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   }
   if (s.step === 'interest') {
     if (NO.test(t)) { s.asked = 'reason'; s.step = null; say(ASK_REASON); return done(); }
-    if (YES.test(t)) { say({ en: 'Great!', te: 'Super andi!' }); askStep('experience'); return done(); }
+    if (YES.test(t)) { if (s.rapport) { askStep('ready'); return done(); } say({ en: 'Great!', te: 'Super andi!' }); askStep('experience'); return done(); }
     { say({ en: 'May I know if you are interested in this Sales Officer opening? I can share more details too.', te: 'Ee Sales Officer opening meeku interest unda? Kavalante inka details cheptanu.' }); return done(); }
   }
   if (s.step === 'done') {

@@ -12,7 +12,12 @@ const chat = () => {
   // the whole screening, in Tenglish
   let c = chat();
   assert.match((await c.say('hi')).reply, /Which language/);
-  assert.match((await c.say('4')).reply, /Sales Officer[\s\S]*interest unda/);
+  // master instructions 2026-12-21 (priority 1): name, how are you, permission, the job, relevance, "is that okay?", and only then the screening
+  assert.match((await c.say('4')).reply, /Sales Officer[\s\S]*peru/);
+  assert.match((await c.say('my name is ravi kumar')).reply, /Ravi Kumar[\s\S]*Ela unnaru/);
+  assert.match((await c.say('bagunnanu')).reply, /Santosham[\s\S]*interest unda/);
+  assert.match((await c.say('yes')).reply, /27,000[\s\S]*relevant/);
+  assert.match((await c.say('yes')).reply, /background[\s\S]*Okay na/);
   assert.match((await c.say('yes')).reply, /field sales lo enni years/);
   assert.match((await c.say('4 years')).reply, /manufacturing industry/);
   assert.match((await c.say('ledu, FMCG')).reply, /consider chestaru[\s\S]*designation/);
