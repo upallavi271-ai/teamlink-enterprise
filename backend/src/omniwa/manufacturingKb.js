@@ -9,9 +9,9 @@ const JOB = {
   company: 'Jindal Steel Limited',
   city: 'Bangalore',
   min: 27000,
-  max: 38000,
+  max: 30000,
 };
-const RANGE = '₹27,000 - ₹38,000';
+const RANGE = '₹27,000 - ₹30,000';
 
 const DETAILS = {
   en: `Sales Officer - Jindal Steel Limited, Bangalore\n• Field sales, new customers and lead generation\n• Meeting builders, contractors, dealers and fabricators\n• Monthly sales targets\n• Experience: 3+ years field sales (steel / manufacturing preferred)\n• Salary: ${RANGE} per month (by skills and experience)\n• Timings: 10:00 AM - 7:15 PM, full time\n• Languages: English, Kannada, Hindi`,
@@ -190,8 +190,8 @@ const FAQ = [
     `I understand. The range for this position is ${RANGE} per month by skills and experience. The final salary is subject to the company's approval; our team can discuss your expectation.`,
     `Ardham ayyindi andi. Ee position range ${RANGE} per month (skills, experience batti). Final salary company approval meeda untundi; mee expectation maa team matladutundi.`, 'INT - Salary Discussion Required'),
   F('ctc', 'Is the salary in-hand or CTC? Salary breakup in writing', /in[- ]?hand|\bctc\b.{0,10}(or|aa)\b|take[- ]?home|break[- ]?up|deductions|in writing/i,
-    'The details mention a monthly salary of ₹27,000 - ₹38,000. I don\'t have the confirmed in-hand / CTC breakup. I have noted it; our team will share the approved salary details if available, before you decide.',
-    'Monthly salary ₹27,000 - ₹38,000 ani undi andi. In-hand / CTC breakup confirm ga naa daggara ledu. Note chesanu, maa team cheptundi.', 'HR - Salary Structure Clarification'),
+    'The details mention a monthly salary of ₹27,000 - ₹30,000. I don\'t have the confirmed in-hand / CTC breakup. I have noted it; our team will share the approved salary details if available, before you decide.',
+    'Monthly salary ₹27,000 - ₹30,000 ani undi andi. In-hand / CTC breakup confirm ga naa daggara ledu. Note chesanu, maa team cheptundi.', 'HR - Salary Structure Clarification'),
   ask('incentive', 'Incentives or commission?', /incentive|commission|bonus/i, 'the incentive / commission structure', 'INT - Incentive Clarification Required'),
   ask('travel', 'Fuel expenses / travel allowance?', /fuel|petrol|travel(ling)? allowance|\bta\b|reimburse|conveyance/i, 'fuel reimbursement or travel allowance', 'INT - Travel Allowance Clarification'),
   ask('benefits', 'What benefits does the company provide?', /benefit|insurance|\bpf\b|\besi\b|leave policy|facilities/i, 'the company benefits (incentives, travel allowance, insurance, leave policy)', 'INT - Benefits Clarification'),

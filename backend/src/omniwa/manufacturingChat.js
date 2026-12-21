@@ -127,9 +127,7 @@ const RAPPORT = [
   ['name', 'Hello! This is TeamLink Consultants, about a Sales Officer opportunity with Jindal Steel Limited in Bangalore. May I know your name, please?', 'Hello andi! Nenu TeamLink Consultants nundi, Jindal Steel Limited, Bangalore lo Sales Officer opportunity gurinchi. Mee peru cheppagalara?'],
   ['howare', 'How are you doing today?', 'Ela unnaru andi?'],
   ['permission', 'Would you be interested in hearing about a Sales Officer opportunity with Jindal Steel Limited in Bangalore?', 'Jindal Steel Limited, Bangalore lo Sales Officer opportunity gurinchi vinataniki interest unda?'],
-  ['job1', 'It is a field sales role with Jindal Steel Limited in Bangalore. Would you like to know the responsibilities?', 'Idi Bangalore lo Jindal Steel Limited field sales role. Responsibilities telusukovalani unda?'],
-  ['job2', 'You will do lead generation, meet dealers, builders and contractors, and close sales orders. Would you like to know the salary and experience needed?', 'Lead generation, dealers, builders, contractors ni kalavadam, sales orders close cheyadam untayi. Salary, experience telusukovalani unda?'],
-  ['job3', `The salary is ${RANGE} per month for 3+ years of field sales, steel or manufacturing preferred. Does this sound relevant to your experience?`, `Salary ${RANGE} per month, 3+ years field sales (steel / manufacturing preferred). Idi mee experience ki relevant ga anipistunda?`],
+  ['job1', `We have a Sales Officer opening with Jindal Steel Limited in Bangalore: field sales, lead generation and meeting builders, contractors, dealers and fabricators, with at least 3 years of field sales experience (steel or manufacturing preferred) and a salary of ${RANGE} per month. Would you be interested in knowing more about this opportunity?`, `Jindal Steel Limited, Bangalore lo Sales Officer opening undi: field sales, lead generation, builders, contractors, dealers, fabricators ni kalavadam, minimum 3 years field sales experience (steel / manufacturing preferred), salary ${RANGE} per month. Ee opportunity gurinchi inka telusukovalani unda?`],
   ['ready', "Great! May I ask a few questions about your background?", 'Super andi! Mee background gurinchi konni questions adagocha?'],
 ];
 const stepOf = (key) => STEPS.find((s) => s[0] === key) || RAPPORT.find((s) => s[0] === key);
@@ -261,7 +259,12 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   };
   const done = async () => {
     await save(s);
-    let text = out.join('\n\n');
+    const pieces = out.filter(Boolean);
+    while (pieces.length > 1 && pieces[0].length < 48 && !/\?/.test(pieces[0]) && /^(great|super|okay|ok|noted|sure|thank you|thanks|glad|understood|perfect|excellent|nice|santosham|sare|parledu|note chesanu)\b/i.test(pieces[0])) pieces.shift();
+    // one question per message (master script): an answer that already asks something is not followed by the re-asked screening question
+    const firstAsk = pieces.findIndex((p) => /\?/.test(p));
+    if (firstAsk >= 0 && firstAsk < pieces.length - 1) pieces.length = firstAsk + 1;
+    let text = pieces.join('\n\n');
     if (TRANSLATE[s.lang]) text = await translate(model, text, s.lang);
     return { ctx, calls, reply: text, written: true, trusted: [] };
   };
@@ -421,12 +424,11 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
   if (s.step === 'name') {
     const nm = nameOf(t);
     if (nm) s.answers.name = nm;
-    say({ en: nm ? `Nice to connect with you, ${nm}.` : 'Nice to connect with you.', te: nm ? `${nm} garu, miru kalavadam santosham.` : 'Mimmalni kalavadam santosham andi.' });
-    askStep('howare');
+    s.step = 'howare';
+    say({ en: nm ? `Nice to connect with you, ${nm}, how are you doing today?` : 'Nice to connect with you, how are you doing today?', te: nm ? `${nm} garu, mimmalni kalavadam santosham, ela unnaru?` : 'Mimmalni kalavadam santosham andi, ela unnaru?' });
     return done();
   }
   if (s.step === 'howare') {
-    say(/\b(not (good|well|fine)|bad|sick|tired|problem)\b/i.test(t) ? { en: 'Sorry to hear that. I hope things get better soon.', te: 'Ayyo, sorry andi. Tvaraga bagavutundi anukuntunnanu.' } : { en: 'Glad to hear that!', te: 'Santosham andi!' });
     askStep('permission');
     return done();
   }
@@ -435,14 +437,9 @@ async function reply(conv, input, { state = {}, save = async () => {}, model = n
     askStep('job1');
     return done();
   }
-  if (s.step === 'job1' || s.step === 'job2') {
+  if (s.step === 'job1') {
     if (NO.test(t)) { s.asked = 'reason'; s.step = null; say(ASK_REASON); return done(); }
-    askStep(s.step === 'job1' ? 'job2' : 'job3');
-    return done();
-  }
-  if (s.step === 'job3') {
-    if (NO.test(t)) { s.asked = 'reason'; s.step = null; say(ASK_REASON); return done(); }
-    if (!YES.test(t)) { say({ en: 'Does this opportunity sound relevant to you? Please reply Yes or No.', te: 'Idi mee ki relevant ga anipistunda? Yes leda No cheppandi.' }); return done(); }
+    if (!YES.test(t) && !/more|tell|details|cheppandi/i.test(t)) { say({ en: 'Would you like to know more about this opportunity? Please reply Yes or No.', te: 'Ee opportunity gurinchi inka telusukovalani unda? Yes leda No cheppandi.' }); return done(); }
     askStep('ready');
     return done();
   }

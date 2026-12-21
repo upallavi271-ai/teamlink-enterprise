@@ -14,16 +14,12 @@ const chat = () => {
   assert.match((await c.say('hi')).reply, /Which language/);
   // master instructions 2026-12-21 (priority 1): name, how are you, permission, the job, relevance, "is that okay?", and only then the screening
   assert.match((await c.say('4')).reply, /Sales Officer[\s\S]*peru/);
-  assert.match((await c.say('my name is ravi kumar')).reply, /Ravi Kumar[\s\S]*Ela unnaru/);
-  assert.match((await c.say('bagunnanu')).reply, /Santosham[\s\S]*interest unda/);
-  // one short message at a time (master instructions 2026-12-21): the job is explained in three small messages, each waiting for the candidate
+  assert.match((await c.say('my name is ravi kumar')).reply, /Ravi Kumar[\s\S]*ela unnaru/);
+  assert.match((await c.say('bagunnanu')).reply, /interest unda/);
+  // the job is explained in ONE message, with the approved range ₹27,000-₹30,000 (master script 2026-12-21), then the interest question
   const j1 = (await c.say('yes')).reply;
-  assert.match(j1, /Bangalore[\s\S]*Responsibilities/);
-  const j2 = (await c.say('yes')).reply;
-  assert.match(j2, /lead generation|Lead generation/);
-  assert.doesNotMatch(j2, /27,000/);
-  const j3 = (await c.say('ok')).reply;
-  assert.match(j3, /27,000/);
+  assert.match(j1, /3 years[\s\S]*27,000 - ₹30,000[\s\S]*telusukovalani unda/);
+  assert.doesNotMatch(j1, /38,000/);
   assert.match((await c.say('yes')).reply, /background|questions/);
   assert.match((await c.say('yes')).reply, /field sales lo enni years/);
   assert.match((await c.say('4 years')).reply, /manufacturing industry/);
