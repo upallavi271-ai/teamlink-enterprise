@@ -263,7 +263,7 @@ async function sendText(conv, text, { user = null, ai: byAi = true } = {}) {
   // founder 2026-12-18: a message the chatbot sends carries the name of the person who ran the campaign ("Ravi (AI chatbot)"); no owner = "AI assistant"
   const name = user ? user.name : (byAi && conv.ownerName ? `${String(conv.ownerName).slice(0, 60)} (AI chatbot)` : AI_NAME);
   const res = await require('../utils/messaging').send('WhatsApp', { // eslint-disable-line global-require
-    to: `+${conv.e164}`, kind: 'text', text: body, vars: [body], actorUserId: actor, ...(conv.numberId ? { numberId: conv.numberId, automatic: true } : {}),
+    to: `+${conv.e164}`, kind: 'text', text: body, vars: [body], actorUserId: actor, skipCreditGuard: byAi && !user, ...(conv.numberId ? { numberId: conv.numberId, automatic: true } : {}),
     meta: { purpose: byAi ? 'ai_agent' : 'chat', template: byAi ? AI_NAME : 'Chat', personName: conv.name, audience: conv.candidateId ? 'candidates' : undefined, personId: conv.candidateId || undefined },
   });
   if (!res.ok) return { ok: false, error: clip(res.error || 'WhatsApp did not take the message.', 200) };

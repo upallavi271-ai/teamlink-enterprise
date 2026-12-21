@@ -99,7 +99,8 @@ async function send(channel, opts = {}) {
   try { credits = require('../outreach/credits'); } catch { credits = null; } // eslint-disable-line global-require
   const actor = (opts && (opts.actorUserId || (opts.meta && opts.meta.senderUserId))) || null;
   const key = String(channel || '').toLowerCase();
-  if (credits && actor) {
+  // an automatic answer to a candidate who wrote to us is never held back by the credits of the person who ran the campaign (founder 2026-12-21)
+  if (credits && actor && !opts.skipCreditGuard) {
     const g = await credits.guard({ userId: actor, channel: key, mode: 'live' });
     if (!g.ok) return shape({ ok: false, invalid: true, creditsBlocked: true, error: g.message });
   }
