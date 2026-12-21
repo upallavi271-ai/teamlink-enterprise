@@ -1039,5 +1039,17 @@ console.log('omniEducation: all passed');
     require('assert').notEqual(x.state.key, 'working', t);
   }
   require('assert').match(String(F.turn('blah blah', st, 'c1').reply), /did not get that/);
-  console.log('omniEducation working-in-other-sector: passed');
+  // founder 2026-12-21: a doctor's question about the Anatomy, Hyderabad opening is answered from the CEO's document, never guessed
+{
+  const M = require('../src/omniwa/educationMedical');
+  const st = { state: { answers: { dept: 'Medical' } }, history: [] };
+  assert.match(M.medicalReply('Is accommodation or transport provided?', st).reply, /not been confirmed/);
+  assert.match(M.medicalReply('What are the working hours?', st).reply, /six days a week, from 9:00 AM to 4:00 PM/);
+  assert.match(M.medicalReply('How many vacancies are there?', st).reply, /not able to share vacancy numbers/);
+  assert.match(M.medicalReply('What is the salary for Associate Professor?', st).reply, /1\.6 to 2 lakh[\s\S]*not confirmed/);
+  assert.match(M.medicalReply('Is that monthly?', st).reply, /not been confirmed/);
+  assert.match(M.medicalReply('Which college is it?', st).reply, /name is shared only when/);
+  assert.equal(M.medicalReply('Is accommodation provided?', { state: { answers: { dept: 'Engineering' } }, history: [] }), null);
+}
+console.log('omniEducation working-in-other-sector: passed');
 }

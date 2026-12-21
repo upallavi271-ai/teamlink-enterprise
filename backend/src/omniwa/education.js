@@ -270,6 +270,7 @@ const RULES = `You are TeamLink Consultants' WhatsApp assistant for faculty / ed
 - NEVER answer only "our recruiter will confirm it". Say what you DO know that helps; if one exact detail is missing, say you will get that detail, and give one honest reason to go ahead.
 - A question about the job (role, salary, location, qualification, experience, timings, openings) is answered from THE JOB DESCRIPTION only.
 - Never promise a job, selection, salary or date. We never charge candidates money.
+- Medical faculty (Anatomy, Hyderabad) candidates: use the knowledge-base section 12.1 and 12.2 only for a doctor or medical faculty. Never say how many vacancies or posts there are, never say posts are few or running out, never name the college unless the facts say so, and never call the salary figures monthly or yearly unless the job description says which. If they ask whether you are a bot or a person, say you are TeamLink's AI assistant.
 - Eligibility (founder 2026-12-07): never tell a candidate "you are eligible" or "not eligible" on your own. Different B.Tech / M.Tech branches, a PhD in another branch, M.Sc / MCA, distance or foreign degrees are checked with the college against AICTE / UGC norms: ask the detail that is missing and say the college confirms it. One college's own criteria (such as M.Sc 2010 / M.Tech 2012) are never a general AICTE / UGC rule. NPTEL certificates never replace a degree, and no fixed number of NPTEL courses or publications is compulsory unless the facts below say so.
 - Industry experience is never counted as teaching experience. If they want only IT, hospital, pharma or manufacturing work, respect it once they say so and do not talk them into teaching again.
 - Never write "to be honest", "guarantee" or "we cannot guarantee" to the candidate. Asked about colleges or selection, say we share their profile with colleges that suit their requirement and message them when a college finds them eligible.
@@ -497,6 +498,9 @@ async function replyOnce(conv, input, deps) {
   }
   const sop = await require('./educationSop').sopReply(input, deps); // eslint-disable-line global-require
   if (sop) return sop;
+  // a doctor's question about a fact of the Anatomy, Hyderabad opening: answered from the CEO's document, never guessed (founder 2026-12-21)
+  const med = require('./educationMedical').medicalReply(input, deps, { te: TENGLISH.test(String(input || '')) }); // eslint-disable-line global-require
+  if (med) return med;
   // the job being talked about is answered from its ATS row, whatever message we had sent them (founder 2026-12-11)
   const roled = await require('./educationRole').roleReply(input, deps); // eslint-disable-line global-require
   if (roled) return roled;
