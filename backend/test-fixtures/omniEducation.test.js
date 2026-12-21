@@ -52,7 +52,10 @@ E.reply = async (...a) => { const o = await withFooter(...a); return o && o.repl
     assert.deepEqual(asked.slice(0, 6), ['qualification', 'salary', 'expected', 'ratification', 'notice', 'resume']);
     x = F.turn('I will not relocate', at('preferred', { name: 'A' }), 'c1');
     assert.match(x.reply, /notification/); assert.equal(x.link, F.REGISTER_LINK); assert.equal(x.state.registerAsk, true);
-    assert.match(require('../src/omniwa/silentRemind').message(1, 3, { edu: { registerAsk: true, answers: {} } }), /have you registered/);
+    assert.match(require('../src/omniwa/silentRemind').message(1, 3, { edu: { registerAsk: true, answers: {} } }), /not registered on our Job Portal yet[\s\S]*more good jobs/);
+    // founder 2026-12-21: also those sent the link at the end of the screening; the registered ones are thanked and told to apply
+    assert.match(require('../src/omniwa/silentRemind').message(1, 3, { edu: { portalSent: true, answers: {} } }), /not registered on our Job Portal yet/);
+    assert.match(require('../src/omniwa/silentRemind').registeredMessage(false), /registered on our TeamLink Job Portal[\s\S]*apply/);
     assert.match(require('../src/omniwa/silentRemind').message(1, 3, {}), /are you busy/);
     assert.equal(require('../src/omniwa/silentRemind').DEFAULTS.everyHours, 1);
     const J2 = require('../src/omniwa/educationJobs');

@@ -135,13 +135,19 @@ async function suitableJobs(candidateId, deps = {}) {
 }
 
 /** The chat message for the matches (English / Tenglish). */
+// founder 2026-12-21: the resume is on their Job Portal profile; the link shows it and the other jobs to apply to
+function portalLine(te) {
+  const url = require('./educationFlow').REGISTER_LINK; // eslint-disable-line global-require
+  return te ? `\n\nMee resume maa TeamLink Job Portal profile lo save chesamu. Ikkada inka chaala manchi jobs unnayi, apply cheyyandi:\n${url}`
+    : `\n\nYour resume is saved on your TeamLink Job Portal profile. See and apply to more good jobs here:\n${url}`;
+}
 function jobsText(jobs, te) {
   if (!jobs.rows.length) {
-    return te ? 'Mee resume chadivamu andi. Ippudu mee profile ki match ayye opening maa daggara ledu; note chesamu, open avvagane ikkade cheptamu.'
-      : 'We have read your resume. Right now we have no opening that matches your profile; we have noted it and will tell you here as soon as one opens.';
+    return (te ? 'Mee resume chadivamu andi. Ippudu mee profile ki match ayye opening maa daggara ledu; note chesamu, open avvagane ikkade cheptamu.'
+      : 'We have read your resume. Right now we have no opening that matches your profile; we have noted it and will tell you here as soon as one opens.') + portalLine(te);
   }
-  return te ? `Mee resume chadivamu andi. Mee profile ki match ayye ippati openings ivi:\n${jobs.list}\nVeetilo edi kavalo cheppandi, maa team mundhuku teesukeltundi.`
-    : `We have read your resume. These open jobs match your profile:\n${jobs.list}\nTell us which one you would like, and our team will take it forward.`;
+  return (te ? `Mee resume chadivamu andi. Mee profile ki match ayye ippati openings ivi:\n${jobs.list}\nVeetilo edi kavalo cheppandi, maa team mundhuku teesukeltundi.`
+    : `We have read your resume. These open jobs match your profile:\n${jobs.list}\nTell us which one you would like, and our team will take it forward.`) + portalLine(te);
 }
 
 module.exports = { onFile, isResume, fieldsOf, suitableJobs, jobsText, PORTAL_SOURCE };

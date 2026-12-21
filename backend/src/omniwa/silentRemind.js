@@ -60,6 +60,19 @@ function open(conv, now, rule, testNumbers) {
   return sentSoFar(mem, last) < rule.max;
 }
 
+const PORTAL_SOURCES = ['TeamLink Job Portal', 'TeamLink Website'];
+/** Is this person on the Job Portal? Looked up by phone number in the candidate records (founder 2026-12-21). */
+async function onPortal(conv) {
+  const p10 = String(conv.e164 || '').replace(/\D/g, '').slice(-10);
+  if (p10.length < 10) return false;
+  const row = await prisma.candidate.findFirst({ where: { phone: { endsWith: p10 }, OR: [{ source: { in: PORTAL_SOURCES } }, { firstSource: { in: PORTAL_SOURCES } }] }, select: { id: true } }).catch(() => null);
+  return !!row;
+}
+/** They have registered: thanks, and the jobs are there to apply to. */
+const registeredMessage = (te) => (te
+  ? `Thank you andi, meeru maa Job Portal lo register ayyaru. Ikkada chaala manchi jobs unnayi: login ayyi meeku nachina jobs ki apply cheyyandi:\n${require('./educationFlow').REGISTER_LINK}` // eslint-disable-line global-require
+  : `Thank you, you are registered on our TeamLink Job Portal. There are many good jobs there: please log in and apply to the ones you like:\n${require('./educationFlow').REGISTER_LINK}`); // eslint-disable-line global-require
+
 /** The question the AI is waiting on, as one line; '' = it asked nothing. */
 function askedLine(text) {
   const lines = String(text || '').split('\n').map((l) => l.split(/(?<=[.?!])\s+/).filter((s) => !OFFER.test(s)).join(' ').trim()).filter((l) => l.includes('?') && !/https?:\/\//i.test(l));
@@ -76,9 +89,10 @@ function message(n, max, { edu = null, asked = '', te = false } = {}) {
   else if (n === 1) lead = te ? 'Namaskaram andi, meeru busy na? Free ga unnappudu reply ivvandi.' : 'Hello, are you busy? Please reply when you are free.';
   else lead = te ? 'Meeru busy na andi? Mee reply inka raaledu. Reply isthe mee application munduku teesukeltamu.' : 'Are you busy? Your reply is still pending. Please reply here so that we can take your application forward.';
   // they were sent the portal link because they will not move (founder 2026-12-17): ask whether they registered
-  if (edu && edu.registerAsk && !edu.key && !(edu.answers && edu.answers.registered)) {
+  // (founder 2026-12-21: everybody sent the link, and only if they have NOT registered: register, and there are more jobs on the portal)
+  if (edu && (edu.registerAsk || edu.portalSent) && !edu.key && !(edu.answers && edu.answers.registered)) {
     const url = require('./educationFlow').REGISTER_LINK; // eslint-disable-line global-require
-    return te || edu.te ? `Sir / Madam, maa Job Portal lo register ayyara andi? Inka kakapothe ikkada register avvandi:\n${url}` : `Sir / Madam, have you registered on our Job Portal? If not yet, please register here:\n${url}`;
+    return te || edu.te ? `Sir / Madam, maa Job Portal lo meeru inka register avvaledu andi. Register ayite meeku nachina chaala manchi jobs ikkada unnayi, apply cheyochu:\n${url}` : `Sir / Madam, you have not registered on our Job Portal yet. Please register here: there are many more good jobs for you on the portal, and you can apply to them directly:\n${url}`;
   }
   if (last) return lead;
   const owed = edu && edu.key ? require('./educationFlow').again(edu).trim() : asked; // eslint-disable-line global-require
@@ -130,7 +144,7 @@ async function remindOne(conv, { now, rule, cfg, omni }) {
   const theirs = (await S.q('SELECT body FROM "OmniWaMessage" WHERE convId = ? AND direction = \'IN\' ORDER BY at DESC LIMIT 1', conv.id))[0];
   const said = String((theirs && theirs.body) || '');
   const T = require('./tools');
-  const toRegister = !!(mem.edu && mem.edu.registerAsk && !mem.edu.key && !(mem.edu.answers && mem.edu.answers.registered));
+  const toRegister = !!(mem.edu && (mem.edu.registerAsk || mem.edu.portalSent) && !mem.edu.key && !(mem.edu.answers && mem.edu.answers.registered));
   // founder 2026-12-18: "Ok" / "Okay" / a thumbs-up to a screening question still open is not an answer and not goodbye: the reminders go on
   const questionOpen = !!(mem.edu && mem.edu.key) && JUST_OK.test(said);
   if (toRegister ? REFUSED.test(said) && !/reloca|location/i.test(said) : (!questionOpen && (T.isClosing(said) || THANKS.test(said))) || T.isNo(said) || [LATER, REFUSED, WILL_DO].some((re) => re.test(said))) return false;
@@ -159,6 +173,12 @@ async function remindOne(conv, { now, rule, cfg, omni }) {
   // the question and the language are read once, from the AI's own message, and kept for the next reminders
   const talk = done ? { asked: (cur.silent && cur.silent.q) || '', te: !!(cur.silent && cur.silent.te) } : { asked: askedLine(lastOut.body), te: TELUGU.test(String(lastOut.body || '')) };
   const te = talk.te || !!(cur.edu && cur.edu.te);
+  // sent the link and already on the portal: not asked again, thanked once and told to apply (founder 2026-12-21)
+  if (toRegister && await onPortal(fresh)) {
+    const doneEdu = { ...(cur.edu || {}), answers: { ...((cur.edu && cur.edu.answers) || {}), registered: 'yes' } };
+    await S.run('UPDATE "OmniWaConv" SET collected = ? WHERE id = ?', JSON.stringify({ ...cur, edu: doneEdu, silent: { of: lastIn, n: done + 1, at: now, q: talk.asked, te } }), conv.id);
+    return !!(await Agent.sendText(fresh, registeredMessage(te))).ok;
+  }
   const text = message(done + 1 + early, rule.max, { edu: cur.edu || null, asked: talk.asked, te });
   // counted first: a send that fails is not tried again and again
   const edu = cur.edu && cur.edu.awaitTime ? { ...cur.edu, awaitTime: false } : cur.edu;
@@ -196,4 +216,4 @@ function start() {
   if (timer.unref) timer.unref();
 }
 
-module.exports = { read, save, sweep, start, open, message, askedLine, writtenInOmni, DEFAULTS, JUST_OK };
+module.exports = { read, save, sweep, start, open, message, askedLine, writtenInOmni, DEFAULTS, JUST_OK, registeredMessage, onPortal };
