@@ -91,6 +91,10 @@ function cards(H, c, b, k, choices, mine) {
       [H.rangedOf(c) ? 'Candidates added' : 'Candidates', new Set(added.map((x) => x.a.candidateId || x.a.id)), added],
       ...(mine ? [] : [['Joined', new Set(sel.filter((x) => H.joinedSince(x, c.period.from, c.period.to, c.period.key === 'all')).map((x) => x.a.id))]]),
     ];
+    // with dates picked, the Open requirements number stays as of today and the card adds how many requirements were added and how many were
+    // closed in those dates (owner 2026-12-21); a requirement that is open again now is not counted as closed
+    const mv = k.reqMoves;
+    sets.moves = mv ? { added: reqs.filter((r) => mv.added.has(r.id)).length, closed: reqs.filter((r) => mv.closed.has(r.id) && !H.isLiveReq(r)).length, word: mv.word } : null;
     return sets;
   };
   const picked = c.f.department || '';
@@ -133,7 +137,7 @@ function cards(H, c, b, k, choices, mine) {
       return [l, { a: parts.a.length, b: parts.b.length, both: parts.both.length, none: parts.none.length, ids }];
     });
   };
-  return got.map((g) => ({ value: g.it.value, label: g.it.label, on: g.it.department === picked && g.it.eduTeam === teams, n: g.sets.map(([l, s]) => [l, s.size]), ...(splitOf(g) ? { split: splitOf(g) } : {}) }));
+  return got.map((g) => ({ value: g.it.value, label: g.it.label, on: g.it.department === picked && g.it.eduTeam === teams, n: g.sets.map(([l, s]) => (l === 'Open requirements' && g.sets.moves ? [l, s.size, g.sets.moves] : [l, s.size])), ...(splitOf(g) ? { split: splitOf(g) } : {}) }));
 }
 
 // ---- the lists behind the line of numbers that the dashboard did not have yet ------------------------------------------------------------

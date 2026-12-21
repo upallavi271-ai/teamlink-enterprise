@@ -114,6 +114,28 @@ const and = (...parts) => {
 };
 const istStart = (day) => new Date(`${day}T00:00:00+05:30`);
 const addDays = (day, n) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+// REQUIREMENTS CLOSED INSIDE THE PICKED DATES (owner 2026-12-21: "this month, this year, today ... open requirements 217, clients 250 anni same
+// ga vastunnayi"): the Open requirements number is as of today, so the card also says how many were added and how many closed in the dates.
+// The closes come from the audit log, read the way a requirement's own open / close history reads them (utils/reqOpenClose.js eventOf).
+// A close whose day was never recorded (an older import) has no line here and is not guessed.
+async function closedIdsIn(p) {
+  const { eventOf } = require('./reqOpenClose'); // eslint-disable-line global-require
+  const rows = await prisma.auditLog.findMany({
+    where: {
+      entity: 'Requirement',
+      createdAt: { gte: istStart(p.from), lt: istStart(addDays(p.to, 1)) },
+      OR: [
+        { action: { startsWith: 'Requirement closed' } }, { action: { startsWith: 'Job closed' } },
+        { action: { startsWith: 'Requirement paused' } }, { action: { startsWith: 'Job paused' } },
+        { action: { startsWith: 'Requirement status' } }, { action: 'Requirement activated' },
+      ],
+    },
+    select: { entityId: true, action: true, fromValue: true, toValue: true, reason: true },
+  });
+  const ids = new Set();
+  rows.forEach((a) => { const e = eventOf(a); if (e && e.kind === 'closed' && a.entityId) ids.add(a.entityId); });
+  return ids;
+}
 const fmtN = (n) => Number(n || 0).toLocaleString('en-IN');
 const plural = (n, one, many) => `${fmtN(n)} ${n === 1 ? one : many}`;
 const msOf = (v) => { if (!v) return 0; const t = new Date(v).getTime(); return Number.isNaN(t) ? 0 : t; };
@@ -2604,6 +2626,15 @@ async function buildHome(user, req) {
     const mine = ['recruiter', 'tl', 'stl'].includes(c.layout) && b.sets.has('my-joins');
     const when = ranged ? ` ${c.word}` : '';
     k.sheet = sheet;
+    // the Open requirements card keeps its number as of today and, with dates picked, adds how many were added and closed in them; if the
+    // audit read fails the card simply shows no such line
+    k.reqMoves = null;
+    if (ranged) {
+      try {
+        const addedIds = new Set(w.reqs.filter((r) => inPeriod(msOf(r.createdAt), c.period) && real(r.createdAt)).map((r) => r.id));
+        k.reqMoves = { word: c.word, added: addedIds, closed: await closedIdsIn(c.period) };
+      } catch (err) { console.error('[atsHome] requirement moves failed:', err.message); } // eslint-disable-line no-console
+    }
     const dn = await DEPT.sets(DEPT_H, c, b, k);
     b.depts = DEPT.cards(DEPT_H, c, b, k, b.deptChoices, mine);
     b.flow = [

@@ -67,7 +67,7 @@ export default function DeptHome({ data, params, listUrl, reload, loading, onPic
           {cards.map((c) => (
             <button key={c.value || 'all'} type="button" className={c.on ? 'is-on' : ''} aria-pressed={c.on} onClick={() => onPick(c.value)}>
               <b>{c.label}</b>
-              <span>{c.n.map(([l, v], i) => {
+              <span>{c.n.map(([l, v, mv], i) => {
                 const s = c.split && c.split[i] && c.split[i][1];
                 // each part is pressable: its list opens under the cards (12 only Team A -> those 12 clients)
                 const parts = s ? [['a', 'only Team A'], ['b', 'only Team B'], ['both', 'both teams'], ['none', 'no team yet']].filter(([p]) => s[p]) : [];
@@ -77,6 +77,10 @@ export default function DeptHome({ data, params, listUrl, reload, loading, onPic
                     <small className="dph-split">{parts.map(([p, w], j) => (
                       <span key={p}>{j > 0 && ' · '}<span role="button" tabIndex={0} className={`dph-splitn${isOpen(s.ids && s.ids[p]) ? ' is-on' : ''}`} onClick={(e) => press(e, s.ids && s.ids[p])} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') press(e, s.ids && s.ids[p]); }}>{`${n0(s[p])} ${w}`}</span></span>
                     ))}</small>
+                  )}
+                  {mv && (
+                    // Open requirements is as of today; with dates picked, this line says how many were added and closed in them
+                    <small className="dph-split" title="Open requirements is counted as of today. Added and closed count the dates you picked.">{`+${n0(mv.added)} added · −${n0(mv.closed)} closed ${mv.word}`}</small>
                   )}</i>
                 );
               })}</span>
