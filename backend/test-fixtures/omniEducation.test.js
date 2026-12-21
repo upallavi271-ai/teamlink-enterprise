@@ -1065,6 +1065,11 @@ console.log('omniEducation: all passed');
   assert.match((await ask('Can I reschedule my interview?')).reply, /within 2 days, by Wednesday 23 Dec[\s\S]*last date[\s\S]*24 Dec/);
   assert.match((await ask('Sure thank you')).reply, /All the best for your interview/);
   assert.equal((await ask('ok')).silent, true);
+  // an answer in between does not bring the thanks back; a lone dot and 'oh ok' are not questions
+  assert.match((await ask('Work from home available aa')).reply, /office-based/);
+  assert.equal((await ask('Oh ok')).silent, true);
+  assert.equal((await ask('.')).silent, true);
+  assert.equal((await ask('Ok')).silent, true);
   assert.match((await H.reply({}, 'yes', { state: {}, save, jd: { closingDate: '2026-12-21' }, now })).reply, /dates for this opening are over/);
   // not interested: a later thank you or reaction is answered 'Thank you for your response.', once
   let st2 = {}; const save2 = async (x) => { st2 = JSON.parse(JSON.stringify(x)); };

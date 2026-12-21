@@ -52,7 +52,7 @@ const aboutThemselves = (t) => !/\?\s*$/.test(t) && /^\s*(my (name|qualification
 
 const isGreeting = (t) => /^\s*(hi+|hello|hey|hai|namaste|namaskaram|good (morning|afternoon|evening))(\s+(sir|madam|mam|team))?\s*[.!]*\s*$/i.test(t);
 // "Sure thank you", "Ok thanks sir", "thank you so much" (founder 2026-12-21: it answered the same "I will confirm with HR" to a thank you): a short message of only such words is a thank you
-const THANK_WORDS = /^(ok|okay|k|sure|fine|thanks?|thank|you|u|so|much|very|tq|tqs|bye|noted|great|good|nice|welcome|sir|madam|mam|ma'am|team|hr|alright|right|got|it|will|do|thankyou|thanku|thx|ty|dhanyavadalu|thanks+|sare|ok+)$/i;
+const THANK_WORDS = /^(ok|okay|k|sure|fine|thanks?|thank|you|u|so|much|very|tq|tqs|bye|noted|great|good|nice|welcome|sir|madam|mam|ma'am|team|hr|alright|right|got|it|will|do|oh|hmm+|hm+|okk+|okey|yes ok|ohh+|yeah|ya|yep|thankyou|thanku|thx|ty|dhanyavadalu|thanks+|sare|ok+)$/i;
 // ---- the job description and the dates (founder 2026-12-21) ----
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -119,17 +119,19 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
   const done = (text) => {
     // the same "I will confirm with HR" is not sent twice running (founder 2026-12-21): the second time it is one short line
     if (text === UNKNOWN && cur.lastAnswer === UNKNOWN) text = `Noted. Our HR team will get back to you; you can also call HR on ${HR_PHONE}.`;
-    if (text === UNKNOWN) Promise.resolve(save({ ...cur, lastAnswer: UNKNOWN, thanked: false })).catch(() => {});
-    else if (cur.lastAnswer || cur.thanked) Promise.resolve(save({ ...cur, lastAnswer: null, thanked: false })).catch(() => {});
+    if (text === UNKNOWN) Promise.resolve(save({ ...cur, lastAnswer: UNKNOWN })).catch(() => {});
+    else if (cur.lastAnswer) Promise.resolve(save({ ...cur, lastAnswer: null })).catch(() => {});
     (text.match(/https?:\/\/\S+/g) || []).forEach((u) => trusted.push(u));
     return { ctx, calls, reply: text, written: true, trusted };
   };
   // a thank you or okay is answered once, never again (founder 2026-12-21); anything else asked later starts it afresh
   const thanks = async () => {
-    if (cur.thanked) return { ctx, calls, reply: '', silent: true, written: true, trusted };
-    await save({ ...cur, thanked: true });
-    // someone who said they are not interested is thanked for the response, not wished luck for an interview (founder 2026-12-21)
-    return { ctx, calls, reply: cur.declined ? 'Thank you for your response.' : THANKS_ONCE, written: true, trusted };
+    // the kind of thanks this candidate gets: not interested -> for the response; said yes / asked about the interview -> all the best; nothing said yet -> for the response
+    const interested = !cur.declined && (cur.askedDay || cur.askedAvailability || cur.update || cur.availability);
+    const kind = interested ? 'interview' : 'response';
+    if (cur.thanked === kind || cur.thanked === 'both') return { ctx, calls, reply: '', silent: true, written: true, trusted };
+    await save({ ...cur, thanked: cur.thanked ? 'both' : kind });
+    return { ctx, calls, reply: interested ? THANKS_ONCE : 'Thank you for your response.', written: true, trusted };
   };
   const about = `"${String(input).slice(0, 100)}"`;
   if (state && state.reason && !/\?\s*$/.test(input)) {
@@ -203,6 +205,13 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
     ctx.handoff = `Coming for interview: "${String(input).slice(0, 100)}"`;
     return done(comeReply(input));
   }
+  // a bare "No" to the campaign (nothing else being asked) is a refusal: the reason is asked, once
+  if (!state.update && !state.askedAvailability && /^\s*(no+|nope|nahi|not now|no thanks?( you)?|vaddu)\s*[.!]*\s*$/i.test(input)) {
+    await save({ ...state, declined: true, reason: 'why', askedDay: false, askedAvailability: false, update: null });
+    ctx.handoff = `Not interested: ${about}`;
+    ctx.notInterested = true;
+    return done(ASK_REASON);
+  }
   if (isInterested(input)) {
     await save({ ...cur, askedDay: true, declined: false });
     const jd = await jdOf(conv, jdGiven);
@@ -216,6 +225,8 @@ async function reply(conv, input, { state = {}, save: save0 = async () => {}, mo
     return done(DETAILS);
   }
   if (/^\s*\[reaction\]\s*$/i.test(input)) return thanks();
+  // "." or "?" alone says nothing: no answer
+  if (!/[\p{L}\p{N}]/u.test(String(input || ''))) return { ctx, calls, reply: '', silent: true, written: true, trusted };
   // what the job description says: salary, location, experience, the last date (founder 2026-12-21: "answer from the JD")
   {
     const jd = await jdOf(conv, jdGiven);
