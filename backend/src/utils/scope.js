@@ -815,6 +815,11 @@ const BDE_CANDIDATE_STAGES = [
 const SPLIT_SHARED_STAGES = ['WITH_BDE', 'BDE_APPROVED', 'SHARED_WITH_CLIENT', 'CLIENT_REVIEW', 'CLIENT_SHORTLISTED', 'INTERVIEW_SCHEDULED', 'INTERVIEW_COMPLETED', 'SELECTED', 'OFFER', 'OFFER_ACCEPTED', 'JOINED', 'HIRED'];
 function bdeDeskShareWhere(user, s) {
   if (s.atsRole !== 'BDE' || isBdeTl(user)) return null;
+  // EACH SEAT ITS OWN CANDIDATES (owner 2026-12-21: "sailaja ki inka harshitha ki eddarivi eddariki kanipisthunai kani evarivi vallake kanipinchali"):
+  // with both Education BDE seats filled, a seat sees the candidates of ITS requirements only (requirementWhere's split: the job's BDE, or an
+  // unnamed job of its own clients), not the other seat's. This ends the 2026-11-30 / 12-02 / 12-09 sharing of the client steps, the joinings and
+  // the profiles waiting for the BDE check: a profile on a job that names one BDE is that BDE's to check, book and send feedback on.
+  if (user && user.atsBdeSplit) return null;
   const depts = s.bdeDeskRequirementDepartments || [];
   if (!depts.length) return null;
   // ...and one REJECTED after an interview (founder 2026-12-09, "This record is outside your access scope" on Send feedback): the seat that
